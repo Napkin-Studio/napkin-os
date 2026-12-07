@@ -24,6 +24,11 @@ GOLDEN = HERE / "fixtures" / "graphics" / "golden_lumen_graphics.json"
 FILES = {"a": "a_requirements.json", "b": "b_storyline.json", "c": "c_territories.json", "d": "d_idea.json"}
 
 
+#: The flags the production look adds on top of look v3 + graphics. The recorded plan below was made with only those two on, so the
+#: golden test pins the rest off (the production plan merges slides and picks recipe layouts; its own tests cover that).
+OTHER_PRODUCTION_FLAGS = ("RECIPES", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS", "AUTOPICK", "LESS_TEXT")
+
+
 @pytest.fixture
 def gr(monkeypatch):
     monkeypatch.setattr(spec, "LOOK_V3", True)
@@ -340,6 +345,7 @@ def test_journey_row_and_grid_points_are_picked_and_carry_icons(gr, tmp_path):
 
 def test_flag_off_has_no_diagram_layout(monkeypatch):
     monkeypatch.setattr(spec, "LOOK_V3", True)
+    monkeypatch.setattr(spec, "GRAPHICS", False)   # graphics is on by default in production: this test is about it being off
     lib = layouts.load()
     assert not set(spec.LAYOUT_IDS_GRAPHICS) & set(lib) and len(lib) == 42
     monkeypatch.setattr(spec, "GRAPHICS", True)
@@ -366,9 +372,12 @@ def _graphics_plan(d, r) -> dict:
     return {sid: {"layout": r.layouts[sid], "icons": (r.icons_drawn.get(sid) or {}).get("ids", [])} for sid in d["order"]}
 
 
-def test_the_lumen_graphics_plan_matches_its_recording(gr, tmp_path):
+def test_the_lumen_graphics_plan_matches_its_recording(gr, tmp_path, monkeypatch):
     """The golden re-record with DECK_GRAPHICS on (slice 9): Lumen's layouts and icons under LOOK_V3 + GRAPHICS, recorded once in
     fixtures/graphics/golden_lumen_graphics.json. With the flag off every existing golden is unchanged (their own tests)."""
+    for flag in OTHER_PRODUCTION_FLAGS:
+        if hasattr(spec, flag):
+            monkeypatch.setattr(spec, flag, False)
     d, inp = _deck()
     r, _ = _render(d, inp, tmp_path)
     assert _graphics_plan(d, r) == json.loads(GOLDEN.read_text())["plan"]

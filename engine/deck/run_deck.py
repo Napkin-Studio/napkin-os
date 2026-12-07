@@ -34,8 +34,12 @@ import tempfile
 import time
 from pathlib import Path
 
+from . import picture_controls as pc
 from . import assemble, export_clean, from_production, from_territory, imagegen, images, inputs, intake, look, profiles, qa_render, render_hyperframes, render_pptx, render_web, repair, spec, validate
 from . import theme as themes
+from . import issues as issues_mod
+from . import lean_cap
+from . import runlog
 
 #: Stage a0 (intake) comes first: it fills the brief fields the brief does not supply.
 STAGE_FILES = {"a0": "a0_intake.json", "a": "a_requirements.json", "b": "b_storyline.json", "c": "c_territories.json", "d": "d_idea.json"}
@@ -61,7 +65,10 @@ def _close(a, rep: dict, t0: float) -> dict:
     return rep
 
 
-#: A client build whose checks fail writes nothing (``_withheld``). The suite sets this False (tests/conftest.py): many tests read the files of a client
+#: The checks that hold back a client file (owner decision 3, 2026-12-05): only an unsourced number. Every other error is a needs-you item
+#: (meta.needs_you) on a file that is written.
+GATE_CHECKS = ("numbers_trace", "numbers_uncited", "unverified_fig")
+#: A client build whose number checks fail writes nothing (``_withheld``). The suite sets this False (tests/conftest.py): many tests read the files of a client
 #: render of the invented fixtures, which carry unresolved placeholders and so always fail the gate. tests/test_design_fixes.py sets it back to True.
 WITHHOLD_FAILING_CLIENT = True
 
@@ -84,12 +91,78 @@ def _withheld(a, rep: dict, deck: dict, findings: list, t0: float) -> dict:
     return rep
 
 
+#: Package 54: what report.client_copy says when the client copy is held back by the number checks (owner decision 3).
+CLIENT_COPY_HELD = "The client copy was not written: a number on a slide has no source. Fix it on Review, then build again."
+
+
+def held_from_client(deck: dict) -> list[str]:
+    """Package 54: the pictures a review render draws that a client render leaves out (not approved for their own asset), every slide
+    counted (the PowerPoint carries the appendix too): ``["<slide>.<slot>", ...]``. A designed panel is no picture and is never held."""
+    client = images.drawn(deck, "client")
+    return sorted(f"{s}.{n}" for (s, n), im in images.drawn(deck, "review").items() if (s, n) not in client and not images.is_panel(im))
+
+
+def _client_copy(a, inp, deck: dict, findings: list, sources: dict) -> dict:
+    """Package 54 (owner, 2026-12-06): a review build keeps showing every draft picture (Review and Present approve them in place), and
+    beside it writes the client copy into ``--client-copy``: the same finished deck (after the plan and any repair round) drawn for the client,
+    approved pictures only and designed panels always (images.drawn). Only the client's pictures are derived into it; no original is copied.
+    With nothing held back the review files are the client's too, so no copy is written (``same``). A number with no source holds it back,
+    as a client build is (``withheld``). A PDF that cannot be made leaves the copy without one; the review build never fails for it."""
+    dst = Path(a.client_copy)
+    shutil.rmtree(dst, ignore_errors=True)   # never a copy an earlier build left
+    held = held_from_client(deck)
+    if not held:
+        return {"same": True, "held": 0, "files": []}
+    if WITHHOLD_FAILING_CLIENT and any(f["level"] == "error" and f["check"] in GATE_CHECKS for f in findings):
+        return {"same": False, "held": len(held), "files": [], "withheld": CLIENT_COPY_HELD}
+    import copy as _copy   # noqa: PLC0415
+    cdeck = _copy.deepcopy(deck)
+    cdeck["meta"]["audience"] = "client"
+    dst.mkdir(parents=True, exist_ok=True)
+    pics = images.copy_assets(cdeck, dst, "client", [a.stages], sources) if images.drawn(cdeck, "client") else None
+    placed, icons = set(), {}
+    pptx = render_pptx.render(cdeck, inp, dst / "deck.pptx", a.master, list(findings), animate=a.animate or False, layouts_out=dst / "layouts.json",
+                              pictures=pics, picture_findings=[], placed=placed, notes=not a.no_notes, no_plan=a.no_layout_plan, icons=icons,
+                              clean=a.clean_export, protect=_protect_boxes(a, cdeck) if themes.size_of(cdeck) != spec.SIZE_DEFAULT else None)
+    render_web.render(cdeck, inp, dst / "deck.html", findings, pictures=pics, placed=placed if pics else None, look=not a.no_layout_plan, icons=icons,
+                      clean=a.clean_export)
+    out = {"same": False, "held": len(held), "slots": held}
+    if not web_render():
+        try:
+            to_pdf(pptx, dst)
+        except (subprocess.SubprocessError, RuntimeError, OSError) as e:
+            out["pdf_failed"] = f"{type(e).__name__}: {e}"[:200]
+    out["files"] = [n for n in ("deck.html", "deck.pptx", "deck.pdf") if (dst / n).is_file()]
+    return out
+
+
 def _stopped(a, rep: dict, t0: float, at: str) -> dict:
     """A run stopped by ``--until``: nothing past ``at`` ran or was written. The stage outputs are in --stages, so a later run carries on from them."""
     rep["until"] = at
     _close(a, rep, t0)
     print(json.dumps({"until": at, "usd_total": rep["usd_total"], "wall_secs": rep["wall_secs"]}, indent=1))
     return rep
+
+
+class RenderFailed(RuntimeError):
+    """The PDF or the page pictures could not be made. deck.json, deck.html, deck.pptx and every stage file are kept, report.json says what
+    is missing, and building again redoes the files from the recorded stages with no model call (package 03)."""
+
+
+#: What the person reads when the render step fails (the server shows it as the run's error).
+RENDER_FAILED = ("The deck is built and saved, but the {what} could not be made. Try again: it redoes only the files, from the finished "
+                 "steps, with no new writing and no new cost.")
+
+
+def _render_failed(a, rep: dict, deck: dict, t0: float, e: BaseException):
+    """Record a failed PDF / page-picture step in report.json, keep everything already written, and raise RenderFailed."""
+    missing = (["deck.pdf"] if not (a.out / "deck.pdf").exists() else []) + ["png"]
+    kept = [n for n in ("deck.json", "deck.html", "deck.pptx", "deck.pdf") if (a.out / n).exists()]
+    rep["render_failed"] = {"missing": missing, "kept": kept, "error": f"{type(e).__name__}: {e}"[:300], "retry": "render only, no model call"}
+    rep["slides"] = len(deck["order"])
+    rep["slides_by_status"] = {s: sum(1 for x in deck["slides"].values() if x["status"] == s) for s in ("from_source", "drafted", "needs_human")}
+    _close(a, rep, t0)
+    raise RenderFailed(RENDER_FAILED.format(what="PDF and the page pictures" if "deck.pdf" in missing else "page pictures")) from e
 
 
 def _soffice() -> str:
@@ -207,7 +280,11 @@ def web_render() -> bool:
 
 
 #: What report.qa says when the PowerPoint was not drawn and looked at (web render mode).
-NO_PPTX_CHECK = "The PowerPoint was not visually checked here (no LibreOffice in this environment): the web deck and the PDF fit their text in the browser."
+NO_PPTX_CHECK = ("The PowerPoint was not visually checked here (no LibreOffice in this environment): its geometry was checked by estimate, and "
+                 "the web deck and the PDF fit their text in the browser down to a floor; a slide whose words still do not fit is on What needs you.")
+#: The geometry checks (qa_render, on the pptx with no PDF) whose findings say a slide's words do not fit; in web render mode no repair loop
+#: takes them, so each such slide is one line on meta.needs_you (pitch_ready.sync_fit_needs).
+WEB_FIT_CHECKS = ("text_overflow", "word_break")
 
 
 def to_pdf(pptx, outdir, timeout: int = 180):
@@ -252,6 +329,30 @@ def _recorded_stages(stages: Path) -> set:
     """The model stages already recorded in a stages folder (their files exist): what a type change can reuse for free."""
     files = {**STAGE_FILES, **INVESTOR_STAGE_FILES}
     return {k for k, fn in files.items() if (stages / fn).exists()}
+
+
+def _keep_cached(a, k: str, p: Path, rep: dict) -> bool:
+    """Package 12 (stage checks): whether the recorded stage file ``p`` (stage ``k``) is replayed. On a live run a file that fails its stored
+    check (stages.missing_fields with stored=True: what the assembler cannot build from) is dropped, with the files written after it, so the
+    stage is made again instead of replayed; the drop is in ``rep['dropped']``. Never on a replay (nothing could make it again: it replays as
+    before) and never a file a person edited (its ``person`` record): their words are not thrown away."""
+    if not a.live:
+        return True
+    from . import gate_edit, stages   # noqa: PLC0415
+    try:
+        obj = json.loads(p.read_text())
+    except ValueError:
+        obj = None
+    if isinstance(obj, dict) and obj.get("person"):
+        return True
+    gone = stages.missing_fields(k, obj, stored=True)
+    if not gone:
+        return True
+    p.unlink()
+    later = gate_edit._drop(a.stages, list(gate_edit.COMPANIONS.get(k, ())) + (gate_edit.downstream(k) if k in gate_edit.ORDER else []))
+    rep.setdefault("dropped", []).append({"stage": k, "file": p.name, "missing": gone, **({"also": later} if later else {})})
+    print(f"[!] {p.name} dropped, to be written again: it has no {'; '.join(gone)}", file=sys.stderr)
+    return False
 
 
 def _type_change(a, profile: dict) -> dict:
@@ -471,6 +572,86 @@ def _stamp_pinned(a, deck: dict, deck_ctx: dict | None) -> set:
     return out
 
 
+def _review_vouched(a) -> dict:
+    """Package 65 (I vouch for it): ``review.vouched`` of the ``--review`` file, ``{<part id>: {by, at}}`` (the document's
+    ``intake.verified`` entries that name a part of a slide, as the middleware carries them); {} when there is none."""
+    if not getattr(a, "review", None) or not a.review.exists():
+        return {}
+    try:
+        raw = json.loads(a.review.read_text())
+    except (OSError, ValueError):
+        return {}
+    rv = raw.get("review", raw) if isinstance(raw, dict) else {}
+    got = rv.get("vouched") if isinstance(rv, dict) else None
+    return {str(k): {"by": str(v.get("by") or ""), "at": str(v.get("at") or ""), **({"sha": str(v["sha"])[:64]} if v.get("sha") else {})}
+            for k, v in got.items() if isinstance(v, dict)} if isinstance(got, dict) else {}   # sha: the words vouched for (slide_edit.vouch_holds)
+
+
+def _apply_slide_edits(a, deck: dict, deck_ctx: dict | None, rep: dict) -> dict:
+    """Package 64: the person's changes on built slides (``review.edits``, read as ``_stamp_pinned`` reads the review) applied to the deck in
+    place by slide_edit, before the plan, the lean cut, the repair loop and validate, so every check reads the person's words. An entry that
+    could not be applied is one line on meta.needs_you, never a failed build; ``rep['slide_edits']`` says what was done."""
+    from . import slide_edit   # noqa: PLC0415
+    from .pitch_ready import add_needs   # noqa: PLC0415
+    review = {}
+    if a.review and a.review.exists():
+        raw = json.loads(a.review.read_text())
+        review = raw.get("review", raw) if isinstance(raw, dict) else {}
+    elif (deck_ctx or {}).get("review"):
+        review = deck_ctx["review"]
+    edits = review.get("edits") if isinstance(review, dict) else None
+    if not edits:
+        return {"applied": [], "skipped": []}
+    got = slide_edit.apply(deck, edits)
+    for sid, text in slide_edit.needs_lines(deck, got):
+        add_needs(deck, "check", text, sid, check="slide_edit")
+    rep["slide_edits"] = {"applied": len(got["applied"]), "skipped": got["skipped"]}
+    # which entries these files hold, by id, for the page: it shows a skipped one as skipped (never its words on the slide) and hashes the
+    # next edit of that line from deck.json; the server's built_review counts only the applied ones (and the quiet skips) as built
+    deck.setdefault("meta", {})["slide_edits"] = {"applied": list(got["applied"]), "theirs": list(got.get("theirs") or []),
+                                                  "skipped": [{k: x[k] for k in ("id", "part", "why", "quiet") if k in x} for x in got["skipped"]]}
+    return got
+
+
+def _density_level(a, deck_ctx, size, rec: dict | None) -> tuple:
+    """``(level, the document's own level or None)``: the density the layout plan runs at (deck-types: person > size (A4: detailed) > recipe >
+    default; no notes means nowhere for a moved point to go, so nothing leaves the slide). Read before stage e too, so its copy chief is held
+    to the lean caps the plan and validate will hold the slides to (owner decision 10)."""
+    lk = (deck_ctx.get("look") if isinstance(deck_ctx, dict) else None) or {}
+    dl = lk.get("density")
+    dl = dl.get("level") if isinstance(dl, dict) else dl
+    dl = dl if dl in spec.DENSITY_LEVELS else None
+    level = a.density or dl or ((spec.SIZE_DENSITY_DEFAULTS.get(size) or (rec["density"]["level"] if rec else spec.DENSITY_DEFAULTS.get(a.format))) if spec.LOOK_V2 else None)
+    if a.no_notes:
+        level = "detailed"
+    return level, dl
+
+
+def _room_plan(a, deck: dict, deck_ctx, size, profile: dict, rec: dict | None):
+    """Package 49: the layout plan as this build will run it after the pictures (density, text mode, notes, the type's preferences and the
+    person's layout swaps), for imagegen.hold_no_room to ask before anything is paid for. Returns ``fn(deck) -> planned deck``."""
+    from . import layouts, less_text   # noqa: PLC0415
+    level, _dl = _density_level(a, deck_ctx, size, rec)
+    lk = (deck_ctx.get("look") if isinstance(deck_ctx, dict) else None) or {}
+    swaps = {k: v for k, v in (lk.get("layouts") or {}).items() if isinstance(v, str)}
+    swaps.update(item.split("=", 1) for item in a.layout if "=" in item)
+    tm = (deck["meta"].get("preferences") or {}).get("text_mode")
+    tm = tm.get("mode") if isinstance(tm, dict) else tm
+    asked = a.text_mode or (deck_ctx or {}).get("text_mode")
+    tm = asked if asked in spec.TEXT_MODES else tm
+    lt_level = level if less_text.lean_applies(deck, level) else None
+    prefs = {"density": level, "text_mode": tm, "notes": not a.no_notes, **_recipe_prefs(profile, a.format, lt_level), **_lean_prefs(profile)}
+
+    def plan_fn(d):   # the trial copy as the plan will see it: a clean export's planning lines in the notes, lean's split lines
+        if a.clean_export and profile.get("kind") != "investor":
+            export_clean.scrub(d)
+        if lt_level:
+            less_text.split_insight(d, lt_level)
+            less_text.split_routes(d, lt_level)
+        return layouts.plan(d, prefs=prefs, swaps={k: v for k, v in swaps.items() if k in d["slides"]})[0]
+    return plan_fn
+
+
 def _repair(a, inp, profile: dict, deck: dict, findings: list, qa: dict, pics, placed: set, rep: dict, base_deck: dict, pinned: set, swaps: dict, level, tm, policy: dict, pptx):
     """The repair loop (repair.py) on the finished build: round 0 is what was just written into ``a.out``. Writes issues.json always (the loop is on), and
     when a round ran: repair.json, repair_record.json, out/repair/ (the base deck, every round's folder, round 0's files) and the report's repair section;
@@ -554,7 +735,7 @@ def _repair(a, inp, profile: dict, deck: dict, findings: list, qa: dict, pics, p
             elif name == "deck.pdf":
                 (out / name).unlink(missing_ok=True)
         deck, findings, placed = final["deck"], final["findings"], (final.get("placed") or placed)
-        rep["validation"] = validate.summary(findings)
+        rep["validation"] = validate.summary(findings, deck)
         render_web.render(deck, inp, out / "deck.html", findings, pictures=pics, placed=placed if pics else None, look=not a.no_layout_plan,
                           icons=final.get("icons"), clean=a.clean_export)
         if a.hyperframes:
@@ -665,6 +846,165 @@ def _criterion_answers(a, inp, st: dict, profile: dict, rep: dict) -> None:
         rep["stages"]["d_criteria"].update(stages._sum(usages))
 
 
+#: Package 03 (calls that survive): the optional steps. One that still has no usable reply after its call's retries (stages._call: a transport
+#: retry on the same model, a same-prompt retry, a repair call) is skipped: the deck is finished without it and report.json says so, in words.
+SKIP_WORDS = {
+    "insight_judge": "The insight check got no answer after retrying, so the deck uses the writer's chosen insight, unchecked.",
+    "insight_retry": "The storyline rewrite after the insight check got no answer after retrying, so the first storyline stands.",
+    "fit": "The check that each headline's evidence holds it up got no answer after retrying, so headlines were not narrowed to their evidence.",
+    "e": "Copy tightening got no answer after retrying, so long slides keep their full wording.",
+    "red_team": "The skeptical buyer's read got no answer after retrying, so the deck has no objections from it.",
+}
+#: Where the skips are kept, in the stages folder: a later segment or a rebuild (a render retry, a Review action) reads the skip and makes no
+#: call, so the deck does not change under the person. Its top-level usage is what the failed tries spent (the cost cap reads it, run_state.spent).
+SKIPPED_FILE = "skipped.json"
+_CORE = ("a_requirements.json", "b_storyline.json", "c_territories.json", "d_idea.json", "i_investor.json")
+#: The stage files each optional step reads: a skip stands only while they are byte for byte what it was skipped on (a gate retry re-runs it).
+SKIP_DEPS = {"insight_judge": ("b_storyline.json",), "insight_retry": ("b_storyline.json",), "fit": _CORE,
+             "e": _CORE + ("fit.json",), "red_team": _CORE + ("fit.json", "e_copy.json")}
+
+
+def _no_reply(e: BaseException) -> bool:
+    """The model layer's 'no usable reply after the retries' (brief_llm.NoClaudeAvailable), never a cost-cap stop or another error."""
+    L = sys.modules.get("brief_llm")
+    return bool(L) and isinstance(e, getattr(L, "NoClaudeAvailable", ()))
+
+
+def _skip_key(stages_dir: Path, step: str) -> str:
+    h = hashlib.sha256()
+    for fn in SKIP_DEPS[step]:
+        p = stages_dir / fn
+        h.update(fn.encode() + b"\0" + (p.read_bytes() if p.exists() else b"-") + b"\0")
+    return h.hexdigest()[:16]
+
+
+def _optional(a, rep: dict, step: str, call):
+    """Run an optional step's model call. A skip recorded on the same inputs stands (no call); a call with no usable reply after its retries
+    is recorded as skipped (report row ``source: skipped: ...``, ``reason`` in words, ``rep['skipped']``) and None is returned."""
+    path = a.stages / SKIPPED_FILE
+    rec = (json.loads(path.read_text()) if path.exists() else None) or {}
+    key = _skip_key(a.stages, step)
+    held = (rec.get("steps") or {}).get(step)
+    usage = {}
+    if not (held and held.get("key") == key):
+        try:
+            return call()
+        except Exception as e:   # noqa: BLE001  (only a no-reply is a skip: everything else, the cost cap above all, goes on up)
+            if not _no_reply(e):
+                raise
+            usage = dict(getattr(e, "usage", None) or {})
+            held = {"key": key, "reason": SKIP_WORDS[step], "error": str(e)[:300], "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+            rec.setdefault("steps", {})[step] = held
+            spent = float((rec.get("usage") or {}).get("usd") or 0) + float(usage.get("usd") or 0)
+            rec["usage"] = {"usd": round(spent, 4)}
+            path.write_text(json.dumps(rec, indent=1, ensure_ascii=False))
+            print(f"[!] {step} skipped: {held['error']}", file=sys.stderr)
+    rep["stages"][step] = {**usage, "source": "skipped: no answer after retries", "reason": held["reason"]}
+    rep["skipped"] = [x for x in rep.get("skipped", []) if x.get("stage") != step] + [{"stage": step, "reason": held["reason"]}]
+    return None
+
+
+def _errors_to_needs(deck: dict, findings: list) -> int:
+    """Each validation error that is not a number check (GATE_CHECKS) goes on meta.needs_you as a ``check`` item: the slide's title and the
+    check's message. A criteria_map error a criterion line already names is not said twice. Returns how many were added."""
+    from .pitch_ready import add_needs   # noqa: PLC0415
+    named = " ".join(x.get("text", "") for x in (deck.get("meta") or {}).get("needs_you") or [] if x.get("kind") == "criterion")
+    n = 0
+    for f in findings:
+        if f.get("level") != "error" or f.get("check") in GATE_CHECKS or f.get("check") in validate.LEAN_CHECKS:   # lean: one line a slide (lean_cap)
+            continue
+        crit = re.search(r"'([^']+)'", str(f.get("message") or "")) if f["check"] == "criteria_map" else None
+        if crit and f"\u201c{crit.group(1)}\u201d" in named:
+            continue
+        sl = (deck.get("slides") or {}).get(f.get("slide")) or {}
+        where = str(sl.get("title") or "").strip()
+        n += add_needs(deck, "check", (f"{where}: " if where else "") + str(f.get("message") or f["check"]), f.get("slide") if sl else None,
+                       check=f["check"])
+    return n
+
+
+COVERAGE_FILE, NOTES_FILE = "coverage.json", "working_notes.md"
+
+
+def working_notes(deck: dict, findings: list | None = None) -> str:
+    """working_notes.md: the agency's own page beside the deck (never sent): every item on meta.needs_you and every requirement no presented
+    slide answers, in plain words; and what the checks found on slides held in the reserve (``findings``: validation.json), which the
+    document never carries (run_state.doc_issues): a person reads them here before asking for one of those slides."""
+    m = deck.get("meta") or {}
+    cov = (m.get("requirement_coverage") or {}).get("rows") or []
+    need = [x for x in m.get("needs_you") or [] if isinstance(x, dict) and not (cov and x.get("kind") == "requirement")]   # those are listed below
+    open_ = [r for r in cov if r["status"] in ("unanswered", "held")]
+    head = " · ".join(str(x) for x in (m.get("client"), m.get("project")) if str(x or "").strip() and not str(x).startswith("["))
+    lines = [f"# Working notes{': ' + head if head else ''}", "", "For the team, not the client: what the deck still needs before it is sent.", ""]
+    crit = [x for x in need if x.get("kind") == "criterion"]
+    if crit:   # owner decision 3: the deck is not held back for it, but nobody should send it without knowing
+        lines += [f"## Scored criteria with no answer yet ({len(crit)})", "",
+                  "The buyer scores these and no presented slide answers them: the deck can go, but each scores as missing until it is filled.", ""]
+        lines += [f"- {x['text']}" for x in crit] + [""]
+    lines += [f"## What needs you ({len(need)})", ""] + ([f"- {x['text']}" for x in need] or ["- Nothing."]) + [""]
+    if cov:
+        n_ans = sum(1 for r in cov if r["status"] == "answered")
+        lines += [f"## Requirements no presented slide answers ({len(open_)})", ""]
+        lines += [f"- {r['id']} ({r['kind'] or 'requirement'}): {r['text']}" + (f" Held in the reserve: {', '.join(h['title'] for h in r['held_in'])}." if r.get("held_in") else "")
+                  for r in open_] or ["- None."]
+        lines += ["", f"{n_ans} of {sum(1 for r in cov if r['status'] != 'rule')} requirements are answered on a presented slide. "
+                      + ("The coverage table is built behind the story." if (m.get("requirement_coverage") or {}).get("table") else
+                         f"Ask for the coverage table ({(m.get('requirement_coverage') or {}).get('table_id')}) to build it."), ""]
+    held = {it["id"]: it for it in deck.get("reserve") or [] if isinstance(it, dict) and it.get("id")}
+    on_held = [f for f in findings or [] if isinstance(f, dict) and f.get("slide") in held]
+    if on_held:
+        lines += [f"## Checks on slides held in the reserve ({len(on_held)})", "",
+                  "Not in the presented deck, so not on the Review: fix these when you ask for the slide.", ""]
+        lines += [f"- {held[f['slide']].get('title') or f['slide']} ({f['slide']}): {f.get('message') or f.get('check')}" for f in on_held] + [""]
+    return "\n".join(lines)
+
+
+def _write_working_files(out: Path, deck: dict, findings: list | None = None) -> None:
+    """coverage.json and working_notes.md beside deck.json under the reserve rule (pitch_ready.reserve_rule); an earlier build's are removed
+    otherwise, so they are always this deck's."""
+    m = deck.get("meta") or {}
+    if isinstance(m.get("present"), dict):
+        cov = m.get("requirement_coverage") or {"rows": []}
+        rows = cov.get("rows") or []
+        (out / COVERAGE_FILE).write_text(json.dumps({**cov, "answered": sum(1 for r in rows if r["status"] == "answered"),
+                                                     "open": sum(1 for r in rows if r["status"] in ("unanswered", "held"))}, indent=1, ensure_ascii=False))
+        (out / NOTES_FILE).write_text(working_notes(deck, findings))
+        return
+    for fn in (COVERAGE_FILE, NOTES_FILE):
+        (out / fn).unlink(missing_ok=True)
+
+
+def _hold_unplaced_in_coverage(deck: dict, needs: list) -> None:
+    """A message requirement whose line no slide carries is not 'answered' just because a slide cites the requirement: coverage.json lists it
+    as held (with its line), so the open count and working_notes.md show it beside the needs-you item."""
+    cov = (deck.get("meta") or {}).get("requirement_coverage")
+    if not isinstance(cov, dict):
+        return
+    by = {n["req"]: n for n in needs}
+    for row in cov.get("rows") or []:
+        n = by.get(row.get("id"))
+        if n and row.get("status") != "held":
+            row["status"] = "held"
+            row["line"] = n["line"]
+            row["slides"] = []
+
+
+def _unplaced_needs(st: dict) -> list:
+    """Package 19 (the message-carry pass): each message requirement whose line no work in stage d carries (stages.unplaced_messages, which
+    stage d already asked again for once when it was written live), as ``{req, line, text}`` with the needs-a-person line in agency words.
+    Read from stage d itself, so an older recording that predates the pass says so too. Empty when every line is carried or there is no d."""
+    from . import stages   # noqa: PLC0415
+    out = []
+    for g in stages.unplaced_messages(st.get("d"), (st.get("a") or {}).get("requirements")):
+        what = " ".join(g["text"].split())
+        what = what if len(what) <= 100 else what[:100].rsplit(" ", 1)[0]
+        text = (f"Held: brief message {g['req']} ({what}): no slide carries its line \u201c{g['line']}\u201d; give it to a piece of work, or agree with the "
+                "client it can go" if g["line"] else
+                f"Held: brief message {g['req']} ({what}): no line of the work carries it; write one for a piece of work, or agree with the client it can go")
+        out.append({"req": g["req"], "line": g["line"], "text": text})
+    return out
+
+
 def _judge_insight(a, inp, st: dict, profile: dict, rep: dict) -> None:
     """The insight judge step: when stage b wrote insight candidates, read the recorded ``insight_judge.json`` into ``st``.
     With none recorded and no --live the step is skipped quietly (``skipped: no recorded output``) and the deck is built
@@ -686,23 +1026,34 @@ def _judge_insight(a, inp, st: dict, profile: dict, rep: dict) -> None:
         return {"source": "live", **usage}
 
     b_live = (rep["stages"].get("b") or {}).get("source") == "live"
-    if jp.exists() and not b_live:   # verdicts are keyed by candidate id: a recorded file never describes candidates written this run
+    if jp.exists() and not b_live and _keep_cached(a, "insight_judge", jp, rep):   # verdicts are keyed by candidate id: a recorded file never describes candidates written this run
         st["insight_judge"] = json.loads(jp.read_text())
         rep["stages"]["insight_judge"] = {"source": "recorded", "produced_by": st["insight_judge"].get("produced_by"), **(st["insight_judge"].get("usage") or {})}
         return
     if not a.live:
         rep["stages"]["insight_judge"] = {"source": "skipped: no recorded output"}
         return
-    rep["stages"]["insight_judge"] = live_judge()
+    row = _optional(a, rep, "insight_judge", live_judge)   # package 03: no answer after retries, the writer's pick stands, said so
+    if row is None:
+        return
+    rep["stages"]["insight_judge"] = row
     verdicts = assemble.judge_verdicts(st["insight_judge"])
     if verdicts and not any(v["pass"] for v in verdicts.values()) and (rep["stages"].get("b") or {}).get("source") == "live" and not st["b"].get("insight_retry"):
         reasons = [f"{i}: {v['reason'] or ', '.join(v['failed'])}" for i, v in verdicts.items()]
         first = [str(c["id"]) for c in assemble.valid_candidates(st["b"])]
-        st["b"], usage = stages.storyline(inp, st, profile, retry_reasons=reasons)
+        got = _optional(a, rep, "insight_retry", lambda: stages.storyline(inp, st, profile, retry_reasons=reasons))
+        if not got:   # the first storyline and its verdicts stand
+            return
+        st["b"], usage = got
         st["b"].update(usage=usage, insight_retry={"reasons": reasons, "first_candidates": first})   # a logged decision, bounded to one
         bp.write_text(json.dumps(st["b"], indent=1, ensure_ascii=False))
         rep["stages"]["insight_retry"] = {"source": "live", **usage}
-        rep["stages"]["insight_judge"] = live_judge()
+        row = _optional(a, rep, "insight_judge", live_judge)
+        if row is None:   # the verdicts on file judged the first candidates, not these: never kept beside them
+            jp.unlink(missing_ok=True)
+            st.pop("insight_judge", None)
+            return
+        rep["stages"]["insight_judge"] = row
 
 
 def _follow_judge(a, st: dict, rep: dict) -> None:
@@ -727,12 +1078,15 @@ def _red_team(a, deck: dict, inp, profile: dict, rep: dict) -> None:
     (stages.red_team) is made and recorded first. The objections go to ``deck.meta.red_team`` and each is a decision in
     ``report.json`` (``decisions``), applied by assemble.apply_red_team only when safe. The report carries a cost note."""
     rp = a.stages / "red_team.json"
-    if rp.exists():
+    if rp.exists() and _keep_cached(a, "red_team", rp, rep):
         rt = json.loads(rp.read_text())
         row = {"source": "recorded", "produced_by": rt.get("produced_by"), **(rt.get("usage") or {})}
     elif a.live:
         from . import stages
-        rt, usage = stages.red_team(deck, inp, profile)
+        got = _optional(a, rep, "red_team", lambda: stages.red_team(deck, inp, profile))   # package 03: no answer after retries, a skipped line
+        if not got:
+            return
+        rt, usage = got
         rt["usage"] = usage
         rp.write_text(json.dumps(rt, indent=1, ensure_ascii=False))
         row = {"source": "live", **usage}
@@ -759,9 +1113,17 @@ def _picture_style(a, deck_ctx, client: str):
     return vstyle.load(None)
 
 
+def _brand_examples(deck_ctx: dict | None, placeable: bool = True) -> list:
+    """The Brand Clan's example picture files (inputs.brand_clan_copy ``_example_files``; I-1), only those a placeable right was stated for
+    unless ``placeable`` is False, or []."""
+    b = (deck_ctx or {}).get("brand")
+    exs = b.get("_example_files") if isinstance(b, dict) else None
+    return [x for x in exs or [] if not placeable or x.get("rights") in images.BRAND_PLACEABLE]
+
+
 def _brand_upstream(a, deck_ctx: dict | None) -> dict | None:
-    """``--brand-upstream FILE`` (JSON ``{id, version?, data, logos}``, the engine server's way: the middleware sends the Brand Clan the deck
-    wears, with its logo files in base64): the deck context the look reads, as ``--deck`` gives it (inputs.brand_clan_copy). A ``--deck``
+    """``--brand-upstream FILE`` (JSON ``{id, version?, data, logos, examples?}``, the engine server's way: the middleware sends the Brand Clan
+    the deck wears, with its logo files and its example pictures (I-1) in base64): the deck context the look reads, as ``--deck`` gives it (inputs.brand_clan_copy). A ``--deck``
     wins. Acceptance A60: never sent before, so a deck whose Start said it wore the client's Brand Clan was built in the default look."""
     if not getattr(a, "brand_upstream", None) or getattr(a, "deck", None):
         return deck_ctx
@@ -774,13 +1136,16 @@ def _brand_upstream(a, deck_ctx: dict | None) -> dict | None:
         raise SystemExit("refused: --brand-upstream must be a JSON file {id, data, logos}: the Brand Clan's document id, its data and its logo files")
     import base64   # noqa: PLC0415
     logos = raw.get("logos") if isinstance(raw.get("logos"), dict) else {}
+    examples = raw.get("examples") if isinstance(raw.get("examples"), dict) else {}   # I-1: the example pictures, keyed and encoded as the logos
 
-    def read(entry: str):
-        try:
-            return base64.b64decode(logos[entry], validate=True) if isinstance(logos.get(entry), str) else None
-        except ValueError:
-            return None
-    return {**(deck_ctx or {}), "brand": inputs.brand_clan_copy(raw["id"], raw["data"], read)}
+    def reader(files: dict):
+        def read(entry: str):
+            try:
+                return base64.b64decode(files[entry], validate=True) if isinstance(files.get(entry), str) else None
+            except ValueError:
+                return None
+        return read
+    return {**(deck_ctx or {}), "brand": inputs.brand_clan_copy(raw["id"], raw["data"], reader(logos), reader(examples))}
 
 
 def _brief_upstream(a, inp) -> bool:
@@ -871,7 +1236,63 @@ def _add_marks(a, inp) -> None:
         inp.marks = (inp.marks or []) + raw
 
 
-def _image_step(a, deck: dict, inp, terr: list, review: dict, wrapped: bool, deck_ctx, rep: dict, generate: str = "all"):
+def _picture_ledger(a, inp, deck: dict):
+    """The deck's picture ledger and id (the cap's one count across builds)."""
+    from visuals import jobs as vjobs   # noqa: PLC0415
+    deck_id = a.deck_id or _deck_id(a, inp, deck)
+    led = a.ledger or Path(os.environ.get("NAPKIN_DECK_LEDGER") or Path.home() / ".napkin" / "deck-images" / "ledger.jsonl")
+    return vjobs.Ledger(led, deck_id), deck_id
+
+
+def _picture_room(a, inp, deck: dict) -> tuple:
+    """``(spent, cap, room)``: what this deck's pictures have spent, its cap, and whether one more gap-fill picture fits (deck-picture-controls:
+    the spare fill may repeat a picture only when generation is off or capped out)."""
+    from visuals import jobs as vjobs   # noqa: PLC0415
+    ledger, _ = _picture_ledger(a, inp, deck)
+    spent = vjobs.spent_usd(vjobs.load_manifest(a.images_cache or (a.stages / "images")), ledger)
+    cap = pc.deck_cap(a.cap_usd, (_cap_raise(a, inp, deck) or {}).get("usd", 0.0))
+    return spent, cap, pc.fill_model(cap - spent) is not None
+
+
+def _picture_check(a, inp, deck: dict, pictures: str, ptypes) -> dict:
+    """report.pictures for a build that placed no picture: the count of the places that want one (picture_controls.check), the deck's spend
+    and cap read from its ledger, and the one line. Reads files only: no model, no Runway, no spend."""
+    chk = pc.check(deck, pictures, ptypes)
+    spent, cap, _ = _picture_room(a, inp, deck)
+    auto = a.images == "auto"
+    out = {"slots": sum(1 for _ in images.image_slots(deck)), "drawn": len(images.drawn(deck, a.audience)), "held": [],
+           "wanted": chk["wanted"], "distinct": chk["distinct"], "repeats": chk["repeats"], "short": chk["short"],
+           "made": chk["by_source"].get("generated", 0), "spent_usd": round(spent, 2), "cap_usd": round(cap, 2), "auto": auto,
+           "line": pc.line(chk, spent, cap, auto, drafts=not pc.has_final(deck))}
+    _raise_fields(out, _cap_raise(a, inp, deck), spent, cap, chk.get("short"))
+    return out
+
+
+def _raise_fields(pics: dict, cap_raise: dict | None, spent: float, cap: float, short) -> None:
+    """report.pictures' raise fields (deck-picture-rule, decision 14): ``cap_raise`` (who, when, from, to, or why it was refused) and its
+    ``cap_raise_line``; ``raise_offer`` {from_usd, to_usd} when pictures stopped at the cap and the deck's one raise is unused."""
+    if cap_raise:
+        pics["cap_raise"] = cap_raise
+        if pc.raise_line(cap_raise):
+            pics["cap_raise_line"] = pc.raise_line(cap_raise)
+    offer = pc.raise_offer(spent, cap, list(short or []), cap_raise)
+    if offer:
+        pics["raise_offer"] = offer
+
+
+def _cap_raise(a, inp, deck: dict) -> dict | None:
+    """deck-picture-rule (owner decisions 11 and 14): the deck's one recorded raise of its picture cap (``--cap-raise FILE``), settled once
+    per build beside the spend ledger (picture_controls.settle_raise). None when the deck has none; refusals are said, never fatal."""
+    if not hasattr(a, "_cap_raise"):
+        ledger, deck_id = _picture_ledger(a, inp, deck)
+        a._cap_raise = None
+        if a.cap_raise_req is not None or pc.raises_path(ledger.path).exists():
+            a._cap_raise = pc.settle_raise(pc.raises_path(ledger.path), deck_id, pc.deck_cap(a.cap_usd), a.cap_raise_req)
+    return a._cap_raise
+
+
+def _image_step(a, deck: dict, inp, terr: list, review: dict, wrapped: bool, deck_ctx, rep: dict, generate: str = "all", only=None,
+                extra_refs=(), acts=(), store=None):
     """The picture step (deck-image-gen), between the placed pictures and the layout plan. Prints the open card(s); makes pictures only for a
     ``--yes-cost`` that names a card's id. ``generate`` (deck-types: the type's recipe) narrows which empty slots generation may plan.
     Returns what imagegen.step returns."""
@@ -879,24 +1300,40 @@ def _image_step(a, deck: dict, inp, terr: list, review: dict, wrapped: bool, dec
         if a.images_reviewed:
             imagegen.record_safe_review(review, inp, deck, a.by)
             a.review.write_text(json.dumps({"review": review} if wrapped else review, indent=1, ensure_ascii=False))
-        deck_id = a.deck_id or _deck_id(a, inp, deck)
-        led = a.ledger or Path(os.environ.get("NAPKIN_DECK_LEDGER") or Path.home() / ".napkin" / "deck-images" / "ledger.jsonl")
+        ledger, deck_id = _picture_ledger(a, inp, deck)
         from visuals import jobs as vjobs   # noqa: PLC0415
-        ctx = imagegen.Ctx(deck, inp, terr, _picture_style(a, deck_ctx, a.client), a.stages, a.images_cache or (a.stages / "images"), vjobs.Ledger(led, deck_id), deck_id,
-                           review=review, approver=a.approver, cap_usd=a.cap_usd, banned_extra=look.brand_tokens((deck_ctx or {}).get("brand")).get("imagery_bans") or [],
-                           territory_usd=_territory_usd(a.stages), generate=generate)
+        bt = look.brand_tokens((deck_ctx or {}).get("brand"))
+        fill = a.images == "auto"
+        ctx = imagegen.Ctx(deck, inp, terr, _picture_style(a, deck_ctx, a.client), a.stages, a.images_cache or (a.stages / "images"), ledger, deck_id,
+                           review=review, approver=a.approver, cap_usd=a.cap_usd, banned_extra=bt.get("imagery_bans") or [],
+                           territory_usd=_territory_usd(a.stages), generate=generate, only=only if fill else None, fill=fill,
+                           extra_refs=extra_refs, palette=pc.palette_line(bt), cap_raise_usd=(_cap_raise(a, inp, deck) or {}).get("usd", 0.0),
+                           cap_raise=_cap_raise(a, inp, deck))
         ctx.production_note = (rep.get("production") or {}).get("card")   # 'Production: N picked, M not reachable' on the card (no cost)
         res = imagegen.step(ctx, a.images, a.yes_cost, a.hero, a.retry_unknown, a.remake_style, remake=[x.strip() for v in a.remake for x in v.split(',') if x.strip()])
+        if acts and store is not None:   # deck-picture-controls: the person's paid clicks (Try again, Change this picture, Make final)
+            ctx.extra_refs = list(extra_refs or ())[:3]
+            imagegen.run_picture_actions(ctx, store, list(acts), deck, pc.library(deck, [a.stages]))
     except (imagegen.GenError, images.ImageError) as e:
         raise SystemExit(f"refused: {e}")
-    rep["images"] = {"mode": a.images, "cards": {k: {"id": c["id"], "usd": c["usd"]} for k, c in res["cards"].items()},
+    rep["images"] = {"mode": a.images, "cards": {k: {"id": c["id"], "usd": c["usd"]} for k, c in res["cards"].items()}, "stopped_fill": res.get("stopped"),
                      "spent_usd": vjobs.spent_usd(ctx.manifest, ctx.ledger), "cap_usd": ctx.cap,
                      "client_to_runway": res["plan"].get("client_to_runway"),   # the policy that applied, said in the report too
                      "made": (res["made"] or {}).get("created", 0), "stopped": (res["made"] or {}).get("stopped"),
+                     "failed": list((res["made"] or {}).get("failed") or []), "unknown": list((res["made"] or {}).get("unknown") or []),   # Runway jobs (the run log reads their errors)
                      "held": [f"{r['slide']}.{r['slot']}: {r.get('reason')}" for r in res["plan"]["slots"].values() if r["status"] in ("held", "rejected")],
-                     "refusals": [{"slot": f"{r['slide']}.{r['slot']}", "reason": r["subject_refused"], "used": "generic template"}
+                     "refusals": [{"slot": f"{r['slide']}.{r['slot']}", "reason": r["subject_refused"], "used": _refusal_used(r)}
                                   for r in res["plan"]["slots"].values() if r.get("subject_refused")]}
     return res
+
+
+def _refusal_used(r: dict) -> str:
+    """What a slot whose brief the lint refused got instead, in words (deck-picture-controls: never 'generic template' when nothing was made)."""
+    if r.get("status") == "held":
+        return "no picture"
+    return {"template": "generic template", "stripped": "the brief with the refused words taken out", "slide": "a scene from the slide's own words",
+            "territory": "a subject from the territory"}.get(
+        r.get("subject_source"), "generic template")
 
 
 def _shorten_ledger(a, inp, deck: dict):
@@ -966,6 +1403,20 @@ def main(argv=None):
     ap.add_argument("--live", action="store_true", help="run missing model stages (paid)")
     ap.add_argument("--format", choices=("pitch", "full"), default="pitch",
                     help="pitch (default): the presented story, then an appendix; full: every slide in story order")
+    ap.add_argument("--max-slides", type=int, default=None, metavar="N",
+                    help="the ten-slide target (spec.RESERVE): aim at N presented slides in place of 10. A deck never presents more than 15: a larger N "
+                         "is held to 15, with a note. A limit the buyer, the brief or a document states, and a tender's or credentials deck's own limit, still win")
+    ap.add_argument("--add-slide", action="append", default=[], metavar="ID",
+                    help="build this slide from the reserve into the deck (an id from reserve.json, rv-<type>-<hash>; repeatable): it is checked like any "
+                         "slide and the target rises by one for it. An id the reserve does not hold, or one past the 15-slide ceiling, is refused")
+    ap.add_argument("--slide-asks", type=Path, metavar="FILE",
+                    help="the person's recorded 'Make this slide' asks from the Deck page (JSON [{id, by: human:<id>, at}], the document's run.add_slides): "
+                         "each is built in like --add-slide, but one past the 15-slide ceiling, or one the reserve no longer holds, is listed in "
+                         "meta.present.refused with why and the deck is built without it")
+    ap.add_argument("--slide-level", type=Path, metavar="FILE",
+                    help="package 67: the slide view's whole-slide actions from the Deck page (JSON {edits: [review.edits slide_again and undo "
+                         "entries], appendix: [review.appendix moves]}): each slide asked for is written again once (live only) and put back on "
+                         "every build; each move takes a slide out of the presented story to the front of the appendix (deck/slide_level.py)")
     ap.add_argument("--audience", choices=("review", "client"), default="review",
                     help="client: drop agency notes and fail the gate on any agency-only text left on screen")
     ap.add_argument("--animate", choices=("auto", "click"), help="native PowerPoint animations: builds play on their own, or one per click")
@@ -1034,9 +1485,13 @@ def main(argv=None):
     ap.add_argument("--clean-export", action="store_true",
                     help="the exported files carry no internal check banner (DRAFT, CHECK FAILED), no bracket placeholder and no open 'to confirm' on a slide: "
                          "open items go to the appendix, and the page numbers and notes carry no ids (the cloud's web render)")
+    ap.add_argument("--client-copy", type=Path, metavar="DIR",
+                    help="a review build also writes the client copy into DIR (deck.pptx, deck.html, deck.pdf): the same finished deck drawn for the "
+                         "client, approved pictures only and designed panels always. Written only when a picture is held back; else DIR is removed "
+                         "(the review files are the client's too). report.client_copy says which")
     ap.add_argument("--brand-upstream", type=Path, metavar="FILE",
-                    help="the Brand Clan the deck wears, JSON {id, version?, data, logos} as the engine server writes it from the middleware's "
-                         "request (its logo files in base64, keyed human/assets/brand/<id>/<file>); a --deck wins")
+                    help="the Brand Clan the deck wears, JSON {id, version?, data, logos, examples?} as the engine server writes it from the middleware's "
+                         "request (its logo files and example pictures in base64, keyed human/assets/brand/<id>/<file>); a --deck wins")
     ap.add_argument("--brief-upstream", type=Path, metavar="FILE",
                     help="the brief this deck was spun off from, carried whole (JSON {id, data}: the source document id and its shared/data.yaml): the deck "
                          "builds from its fields (the engine server's way: the middleware sends it). A --brief or --deck wins")
@@ -1069,7 +1524,8 @@ def main(argv=None):
                     help="existing: only pictures we already have. generated: also pictures made for empty slots (same as --images plan unless --images says more)")
     ap.add_argument("--images", choices=imagegen.MODES, default="off",
                     help="make pictures for the empty slots (deck-image-gen): subjects (the subject card; with --yes-cost the one model call), plan (the "
-                         "picture card, no network) or live (make exactly the jobs on the card --yes-cost names). off: nothing is planned")
+                         "picture card, no network) or live (make exactly the jobs on the card --yes-cost names). auto (deck-picture-controls, the "
+                         "switch on): the slots the deck is short of get pictures at once, within the cap, no card. off: nothing is planned")
     ap.add_argument("--yes-cost", metavar="CARD_ID", help="a person's yes to ONE card: its id (c_ and 8 hex). A missing, different or stale id is refused before any call")
     ap.add_argument("--hero", action="append", default=[], metavar="SLIDE.SLOT", help="ask for a final (pro) picture of an approved, guard-checked draft (a card of its own)")
     ap.add_argument("--retry-unknown", action="store_true", help="put jobs whose create got no answer (they may be charged) on the card again")
@@ -1078,11 +1534,15 @@ def main(argv=None):
     ap.add_argument("--remake-style", action="store_true", help="put pictures made with another Style Pack on the card (a changed pack never remakes by itself)")
     ap.add_argument("--marks", type=Path, help="the parts marked Confidential, JSON [{path, text, kind}] (an empty list is a real answer); they no longer hold a picture or a shorten request (owner, 26 Nov 2026)")
     ap.add_argument("--images-cache", type=Path, help="where the picture jobs, plan and manifest live (default: <stages>/images)")
+    ap.add_argument("--pictures-store", type=Path, help="deck-picture-controls: where each slot's picture versions live (default: the images cache); "
+                                                         "the server keeps it per document so a rebuild keeps every version")
     ap.add_argument("--deck-id", help="DEV ONLY (needs --dev): the id the spend ledger counts this deck under. Normally it comes from the deck's content (the document id, "
                                       "or a hash of the brief and the deck title), so a copied folder shares one cap")
     ap.add_argument("--ledger", type=Path, help="DEV ONLY (needs --dev): the spend ledger file (normally $NAPKIN_DECK_LEDGER or ~/.napkin/deck-images/ledger.jsonl)")
     ap.add_argument("--dev", action="store_true", help="allow --deck-id and --ledger: they can split one deck's spend across ledgers, so they are for tests and tools that own both")
-    ap.add_argument("--cap-usd", type=float, default=None, help="a LOWER cap for this deck's pictures (default and most 2.50; the subject call and failures count)")
+    ap.add_argument("--cap-usd", type=float, default=None, help="a cap for this deck's pictures (default 2.00, at most 2.50 for this flag; a person's one --cap-raise of at most 1.00 lifts the cap, never past a 3.00 ceiling; the subject call, the gap fill, Review actions and failures count)")
+    ap.add_argument("--cap-raise", type=Path, help="a person's one raise of this deck's picture cap, JSON {by: human:<id>, at, usd} (usd at most 1.00; "
+                                                    "never past 3.00; recorded beside the spend ledger, refused if one was already used)")
     ap.add_argument("--images-reviewed", action="store_true", help="record a person's review of a sensitive brief in --review (needs --by human:<id>)")
     ap.add_argument("--by", help="who reviewed (human:<id>) with --images-reviewed")
     ap.add_argument("--images-only", action="store_true", help="rebuild from the recorded stages only (never a text model); refuses if any text stage is missing")
@@ -1106,6 +1566,12 @@ def main(argv=None):
         ap.error("--images-only never calls a text model: drop --live")
     if a.cap_usd is not None and not (0 < a.cap_usd <= 2.5):
         ap.error("--cap-usd must be above 0 and at most 2.50: the per-deck cap is Sai's and nothing raises it")
+    a.cap_raise_req = None
+    if a.cap_raise:
+        try:
+            a.cap_raise_req = pc.read_raise(json.loads(a.cap_raise.read_text()))
+        except (OSError, ValueError) as e:   # pc.ControlError is a ValueError
+            ap.error(f"--cap-raise: {e}")
     if (a.deck_id or a.ledger) and not a.dev:
         ap.error("--deck-id and --ledger split a deck's spend across ledgers and need --dev")
     if a.dev and (a.deck_id or a.ledger):
@@ -1127,9 +1593,11 @@ def main(argv=None):
         ap.error("nothing to build a deck from: give a prompt (--prompt-text or --prompt-file), a document (--doc), a brief (--brief) or research (--research)")
     a.out.mkdir(parents=True, exist_ok=True)
     images.wipe_stale(a.out)   # every build, --until deck included: no repair round, repair.json, issues.json or qa.json from an earlier build
+    if a.client_copy:   # package 54: an earlier build's client copy never stands beside this build's files (a build that stops early writes none)
+        shutil.rmtree(a.client_copy, ignore_errors=True)
     if a.live:
         a.stages.mkdir(parents=True, exist_ok=True)   # a live run writes each stage here as it goes; a missing folder used to fail after the first paid call
-    rep = {"stages": {}, "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
+    rep = {"stages": runlog.StageRows(), "started": time.strftime("%Y-%m-%dT%H:%M:%S")}   # each row set is a line in the service log (server runs)
     t0 = time.time()
 
     t = time.time()
@@ -1160,6 +1628,10 @@ def main(argv=None):
             inputs.apply_research(inp, json.loads(a.members.read_text()))
         except (OSError, ValueError) as e:
             raise SystemExit(f"refused: --members must be a JSON file of the carried research ({e})")
+    vouched = _review_vouched(a)
+    if vouched:   # package 65: the parts a person vouched for (intake.verified.<part id>, carried in the review), validate reads them
+        have = inp.verified or {}   # the document's own entry stands, unless only the review's names the words vouched for (sha)
+        inp.verified = {**vouched, **{k: v for k, v in have.items() if not (k in vouched and vouched[k].get("sha") and not (isinstance(v, dict) and v.get("sha")))}}
     _brief_upstream(a, inp)   # spun off a brief: its fields (before a Production project's, which yields to it)
     deck_ctx = _brand_upstream(a, deck_ctx)   # the Brand Clan the deck wears, as the middleware carries it (acceptance A60)
     _add_marks(a, inp)
@@ -1173,6 +1645,8 @@ def main(argv=None):
     prod_up = _production_upstream(a, inp, deck_ctx)   # production-spinoff: the Production project carried whole, unless a --production file was given
     terr_up = _territories_upstream(a, deck_ctx)   # territories-spinoff-out-deck: the routes sent from Territories, carried whole
     if prod_up and a.pictures is None:
+        a.pictures = "creative_cover"
+    if _brand_examples(deck_ctx) and a.pictures is None:   # deck-more-pictures: the Brand Clan's own pictures are placed like Production's
         a.pictures = "creative_cover"
     rep["stages"]["inputs"] = {"secs": round(time.time() - t, 2), "model": None, "tokens_in": 0, "tokens_out": 0, "usd": 0}
     pick = a.deck_type or (deck_ctx or {}).get("deck_type")   # deck-types: the person's explicit pick (--type, or the document's inputs.deck_type)
@@ -1189,6 +1663,8 @@ def main(argv=None):
         prod_up = None
         if kind == "investor" and not a.pictures_asked and a.images == "off":
             a.pictures = None
+    elif kind == "investor" and _brand_examples(deck_ctx) and not a.pictures_asked and a.images == "off" and not a.production:
+        a.pictures = None   # deck-more-pictures: the Brand Clan's examples are a pitch's pictures, as Production's (an investor deck takes none)
     if a.production and kind == "investor":   # never silently ignored, and refused before any stage runs or spends
         raise SystemExit("refused: --production places the Production Tool's campaign pictures on a pitch deck's cover, idea and executions; "
                          "an investor deck has none of those slides. Drop --production")
@@ -1222,7 +1698,7 @@ def main(argv=None):
             if a.until == k:
                 return _stopped(a, rep, t0, k)
             continue   # intake adds no stage, and no cost, when the brief supplies everything or there is nothing else to read
-        if p.exists():
+        if p.exists() and _keep_cached(a, k, p, rep):   # package 12: a recorded stage that fails its check is made again, not replayed
             st[k] = json.loads(p.read_text())
             if k == "a0":
                 errs = intake.validate_a0(st[k])
@@ -1240,7 +1716,8 @@ def main(argv=None):
             rep["stages"][k] = {"source": "territories", **usage}
         elif a.live:
             from . import stages
-            st[k], usage = stages.run_stage(k, inp, st, profile)
+            with stages.part_files(a.stages):   # package 19: stage d's parts are kept here until the whole stage is written
+                st[k], usage = stages.run_stage(k, inp, st, profile)
             st[k]["usage"] = usage   # kept with the output, so a later recorded run still reports its cost
             p.write_text(json.dumps(st[k], indent=1, ensure_ascii=False))
             rep["stages"][k] = {"source": "live", **usage}
@@ -1314,17 +1791,30 @@ def main(argv=None):
         extra["production"] = True
         _doc = (prod_up[1] if prod_up else getattr(picker_src, "doc", None)) or {}
         extra["working_title"] = str(((_doc.get("project") or {}) if isinstance(_doc, dict) else {}).get("title") or "")   # the name Start prefilled: not a cover title
-    build = lambda f: builder(inp, st, client=a.client, project=a.project, agency=a.agency, fmt=a.format, fit=f, profile=profile, **extra)
+    if a.max_slides is not None or a.add_slide or a.slide_asks:   # the ten-slide cap: the person asks for more slides, or for slides from the reserve
+        try:
+            asked = json.loads(a.slide_asks.read_text()) if a.slide_asks else None   # package 40: 'Make this slide', as the document records it
+            extra["present"] = assemble.check_present_ask(a.max_slides, a.add_slide, asked)
+        except (OSError, ValueError) as e:   # assemble.ReserveError is a ValueError, as is a file that is not JSON
+            raise SystemExit(f"refused: {'--slide-asks: ' if not isinstance(e, assemble.ReserveError) else ''}{e}") from None
+
+    def build(f):
+        try:
+            return builder(inp, st, client=a.client, project=a.project, agency=a.agency, fmt=a.format, fit=f, profile=profile, **extra)
+        except assemble.ReserveError as e:   # an --add-slide id this deck's reserve does not hold: refused, never a deck without it
+            raise SystemExit(f"refused: {e}") from None
     deck = build(fit)
     if fit:
         rep["stages"]["fit"] = {"source": "recorded", "produced_by": fit.get("produced_by"), **(fit.get("usage") or {})}
     elif a.live and profiles.runs(profile, "fit"):
         from . import stages
-        fit, usage = stages.fit(deck, inp, profile)
-        fit["usage"] = usage
-        fp.write_text(json.dumps(fit, indent=1, ensure_ascii=False))
-        rep["stages"]["fit"] = {"source": "live", **usage}
-        deck = build(fit)
+        got = _optional(a, rep, "fit", lambda: stages.fit(deck, inp, profile))   # package 03: no answer after retries, the deck is built without it
+        if got:
+            fit, usage = got
+            fit["usage"] = usage
+            fp.write_text(json.dumps(fit, indent=1, ensure_ascii=False))
+            rep["stages"]["fit"] = {"source": "live", **usage}
+            deck = build(fit)
     else:
         rep["stages"]["fit"] = {"source": "missing"}
     deck["meta"]["audience"] = a.audience
@@ -1354,10 +1844,15 @@ def main(argv=None):
         rep["stages"]["e"] = {"source": "recorded", "produced_by": ecopy.get("produced_by"), **(ecopy.get("usage") or {})}
     elif a.live and profiles.runs(profile, "e"):
         from . import stages
-        ecopy, usage = stages.copy(deck, inp, profile)
-        ecopy["usage"] = usage
-        ep.write_text(json.dumps(ecopy, indent=1, ensure_ascii=False))
-        rep["stages"]["e"] = {"source": "live", **usage}
+        from . import less_text as _lt   # noqa: PLC0415
+        lean_e = not a.no_layout_plan and _lt.lean_applies(deck, _density_level(a, deck_ctx, size, rec)[0])   # package 33: the lean caps are the budget
+        got = _optional(a, rep, "e", lambda: stages.copy(deck, inp, profile, lean=lean_e))   # package 03: no answer after retries, slides keep their words
+        ecopy = None
+        if got:
+            ecopy, usage = got
+            ecopy["usage"] = usage
+            ep.write_text(json.dumps(ecopy, indent=1, ensure_ascii=False))
+            rep["stages"]["e"] = {"source": "live", **usage}
     else:
         ecopy = None
         rep["stages"]["e"] = {"source": "missing"}
@@ -1365,6 +1860,9 @@ def main(argv=None):
         rep["stages"]["e"]["applied"] = assemble.apply_copy(deck, ecopy.get("edits") or [])
         if ecopy.get("narrowed"):   # headline narrowing: a recorded e_copy.json without it changes nothing
             rep["stages"]["e"]["narrowing"] = assemble.apply_narrowing(deck, ecopy["narrowed"])
+    if a.slide_level:   # package 67: Make this slide again and Move to appendix, over stage e's words and before every later check
+        from . import slide_level   # noqa: PLC0415
+        rep["slide_level"] = slide_level.run(a.slide_level, deck, a.stages, live=a.live, profile=profile)
     _red_team(a, deck, inp, profile, rep)
     if spec.FINISH:   # finish fixes: stage e's and the red team's words pass the same annotation rule as the build's (notes, never the slide)
         from . import finish as _finish   # noqa: PLC0415
@@ -1381,6 +1879,12 @@ def main(argv=None):
                 bmeta = None
         rep["pitch_ready"] = pitch_ready.apply(deck, inp, st, client=a.client, project=a.project, agency=a.agency,
                                                brief_meta=bmeta if isinstance(bmeta, dict) else None)
+    needs = _unplaced_needs(st) if kind != "investor" else []   # package 19: a message line no work carries is a person's to place, never dropped
+    if needs:
+        rep["needs_you"] = [*rep.get("needs_you", []), *({"kind": "message_unplaced", **n} for n in needs)]
+        if spec.PITCH_READY:   # on the needs-a-person list (the appendix slide and the cover's notes)
+            pitch_ready.list_lines(deck, [n["text"] for n in needs], kind="message_unplaced")
+        _hold_unplaced_in_coverage(deck, needs)
     from . import figures   # the figure guard: a number no input states never reaches a slide (stage b and d's figures rule, backstopped)
     cut = figures.guard(deck, inp)   # after pitch-ready, so a figure its evidence pass licenses stays
     if cut:
@@ -1390,34 +1894,46 @@ def main(argv=None):
     paged = assemble.paginate_sources(deck)   # a Sources table too long for one slide goes on as many pages as it needs
     if paged:
         rep["sources_pages"] = 1 + paged
-    sources, held, plan_res, stale_gen = {}, [], None, []
+    sources, held, plan_res, stale_gen, pview = {}, [], None, [], None
     if a.pictures or supplied:   # pictures that already exist: records and assets only; nothing is made, sent or spent
         try:
             if bound and bound["assets"]:
                 images.register_assets(deck, bound["assets"])
             held = images.place_supplied(deck, supplied, images.deck_names(deck), sources)
+            brief_doc = next((d for d, app in ((deck_ctx or {}).get("apps") or {}).items() if app == "ie.napkin.brief-maker"), None)
+            bx = (images.brand_example_assets(_brand_examples(deck_ctx, placeable=False), a.stages)   # every file: the reference ones are counted
+                  if a.pictures and _brand_examples(deck_ctx) and kind != "investor" else None)
+            # deck-picture-controls: with the gap fill on and money under the cap, a repeated picture is released for a made one after the
+            # binders ran (release_repeats), and given back if none is made: the check before the fill and the report agree
+            fill_room = a.images == "auto" and a.pictures != "none" and _picture_room(a, inp, deck)[2]
+            spare_reuse = not (bx and bx["pool"])   # Brand Clan examples wait: an unused example is shown before a Production picture repeats
             if prod or picker_src:   # after a person's own pictures (kept), before the empty slots and the image step (a filled or rights-pending slot is never planned)
-                brief_doc = next((d for d, app in ((deck_ctx or {}).get("apps") or {}).items() if app == "ie.napkin.brief-maker"), None)
                 if picker_src:
                     rvw = json.loads(a.review.read_text()) if a.review else {}
                     rvw = rvw.get("review", rvw) if isinstance(rvw, dict) else {}   # the app's {review: ...} wrapper, or the bare object
                     swaps = {**prod_picker.choices_from_review(rvw), **prod_picks}
                     pres = prod_picker.run(deck, picker_src, a.stages, a.pictures, images.deck_names(deck), brief_doc, fetch=a.production_fetch,
                                            agent=a.production_agent, look=a.production_look, choices=swaps,
-                                           relay=prod_picker.relay_for(a.stages) if picker_src.kind == "upstream" else None)
+                                           relay=prod_picker.relay_for(a.stages) if picker_src.kind == "upstream" else None, spare_reuse=spare_reuse)
                     prod = images.load_production(a.stages)
                     for name, u in (("production_agent", pres["usage"]["agent"]), ("production_look", pres["usage"]["look"])):
                         if u:   # only on its flag: pulling itself never spends
                             rep["stages"][name] = {"source": "live", **u}
                     print(pres["card"] + (f"  ({pres['picker']['fetch']['refused']})" if pres["picker"]["fetch"]["refused"] else ""))
                 else:
-                    pres = images.bind_production(deck, prod, a.pictures, images.deck_names(deck), brief_doc)
+                    pres = images.bind_production(deck, prod, a.pictures, images.deck_names(deck), brief_doc, spare_reuse=spare_reuse)
                 held = held + pres["held"]
                 rep["production"] = {"project": (prod.get("project") or {}).get("id"), "offer_sha256": prod.get("offer_sha256"),
                                      "placed": pres["placed"], "held": len(pres["held"]), "kept": pres["kept"], "usd": 0,
                                      "key_visual": pres["master"]}
                 if picker_src:
                     rep["production"].update(picker=pres["picker"], card=pres["card"])
+            if bx is not None:   # deck-more-pictures: the Brand Clan's examples after Production, before territory frames and generation
+                nb = images.place_brand_examples(deck, bx, a.pictures, images.deck_names(deck), reuse=False)
+                if prod and a.pictures != "none":   # then a Production picture repeats, then an example repeats: an empty slot last
+                    images.fill_spare(deck, prod, images.deck_names(deck), brief_doc, reuse=True)
+                nb += images.place_brand_examples(deck, bx, a.pictures, images.deck_names(deck), reuse=True)
+                rep["brand_examples"] = {"examples": len(bx["pool"]), "placed": nb, "reference_only": bx["reference"], "refused": bx["refused"]}
             if a.pictures:   # deck-types: the type's picture types narrow the empty slots when the person set no picture preference
                 images.add_empty_slots(deck, a.pictures, rec["pictures"]["types"] if rec and not a.pictures_asked else None)
             review = json.loads(a.review.read_text()) if a.review else {}
@@ -1434,14 +1950,41 @@ def main(argv=None):
                         evm = ""
                 deck["meta"]["scene"] = scn.scene_brief(inp, st, evm)
                 deck["meta"]["scene_names"] = scn.names_for(inp, a.client, [a.project, a.agency])
+            # deck-picture-controls: the person's Review actions on the pictures, the versions they picked, and the enough-pictures check
+            refs_map = pc.slot_refs(deck, terr)
+            pstore = pc.Store(a.pictures_store or a.images_cache or (a.stages / "images"))
+            acts = pc.pending(review, refs_map, pstore)
+            pc.apply_free(pstore, acts, deck, pc.library(deck, [a.stages]), prod, bx, images.deck_names(deck), a.stages)
+            pc.place(deck, pstore, refs_map, a.stages)
+            ptypes = rec["pictures"]["types"] if rec and not a.pictures_asked else None
+            pre = pc.check(deck, a.pictures or "none", ptypes)
+            released = {}
+            if fill_room:
+                released = pc.release_repeats(deck, pre["repeats"], pstore, refs_map)
+                pc.ensure_slots(deck, pre["short"])
+            short_keys = [refs_map[r] for r in pre["short"] if r in refs_map]
+            paid = [x for x in acts if x["action"] in pc.PAID]
+            if paid and a.images == "off":
+                for x in paid:
+                    pstore.messages[x["ref"]] = "Making pictures is off on this engine, so nothing was made or spent"
+            xrefs = imagegen.production_refs(prod, a.stages) if a.images != "off" and ((fill_room and short_keys) or paid) else []
+            if a.images != "off" and not a.no_layout_plan:   # package 49: no picture is planned or paid for where the slide cannot show it
+                held = held + imagegen.hold_no_room(deck, terr, rec["pictures"]["generate"] if rec else "all", _room_plan(a, deck, deck_ctx, size, profile, rec))
             if a.images != "off":
-                plan_res = _image_step(a, deck, inp, terr, review, wrapped, deck_ctx, rep, generate=rec["pictures"]["generate"] if rec else "all")
+                plan_res = _image_step(a, deck, inp, terr, review, wrapped, deck_ctx, rep, generate=rec["pictures"]["generate"] if rec else "all",
+                                       only=short_keys, extra_refs=xrefs, acts=paid, store=pstore)
             gen = images.load_generated(a.stages) if a.pictures else None
             if gen:
                 bound_gen = images.bind_generated(deck, gen, terr, images.deck_names(deck), imagegen.words_sha(deck))
                 if bound_gen.get("stale"):
                     stale_gen.append({"check": "image_missing", "level": "warn", "slide": deck["order"][0],
                                       "message": f"{bound_gen['stale']} generated picture(s) were made for other words than this deck now has, so none was used: make them again from a card"})
+            if released:   # a repeat the gap fill did not replace comes back: a repeat before an empty slot
+                pc.restore_released(deck, released)
+            pc.place(deck, pstore, refs_map, a.stages)   # the person's picks and Make final win over every binding
+            pc.settle(deck, pstore, refs_map, pc.library(deck, [a.stages]))
+            if plan_res and plan_res.get("panels"):   # package 47: a slot the plan could not fill gets a designed panel, never a hole
+                imagegen.place_panels(deck, plan_res["panels"], a.stages)
             images.prune_assets(deck)
             stamped = images.stamp_review(deck, review, a.approver)
             hold = deck["meta"].get("style_hold") or (frames or {}).get("style_hold")   # one hold: a failed pack load (look stamping) or the frames plan's
@@ -1458,25 +2001,46 @@ def main(argv=None):
             deck["meta"]["built_from"] = {**deck["meta"]["built_from"], "territory_run": {
                 "file": frames["run"]["file"], "sha256_12": frames["run"]["sha256_12"], "frames_version": frames.get("version"),
                 "same_brief": frames["run"]["same_brief"]}}
-        rep["pictures"] = {"slots": sum(1 for _ in images.image_slots(deck)), "drawn": len(images.drawn(deck, a.audience)), "held": held, "review": stamped}
+        rep["pictures"] = {"slots": sum(1 for _ in images.image_slots(deck)), "drawn": len(images.drawn(deck, a.audience)), "held": held, "review": stamped,
+                           "approval": images.approval_counts(deck, review, a.approver)}   # package 53: approved in place, and what a client file leaves out
+        post = pc.check(deck, a.pictures or "none", ptypes)
+        spent, cap, _ = _picture_room(a, inp, deck)
+        auto = a.images == "auto"
+        rep["pictures"].update(wanted=post["wanted"], distinct=post["distinct"], repeats=post["repeats"], short=post["short"],
+                               made=post["by_source"].get("generated", 0), spent_usd=round(spent, 2), cap_usd=round(cap, 2), auto=auto,
+                               line=pc.line(post, spent, cap, auto, drafts=not pc.has_final(deck)))
+        panels = {f"{sid}.{n}": im.get("reason") for sid, n, im in images.image_slots(deck) if (im.get("from") or {}).get("kind") == "panel"}
+        if panels:   # package 47: each designed panel, with why the picture was replaced
+            rep["pictures"]["panels"] = panels
+        stopped = ((rep.get("images") or {}).get("stopped_fill")) if auto else None
+        if stopped:
+            rep["pictures"]["stopped"] = stopped
+        _raise_fields(rep["pictures"], _cap_raise(a, inp, deck), spent, cap, post.get("short"))   # deck-picture-rule: the raise, or its offer
+        pview = pc.pictures_view(deck, pstore, refs_map, pc.library(deck, [a.stages]), post, spent=spent, cap=cap, auto=auto,
+                                              on=a.images != "off", stopped=stopped,
+                                              refs_count=len(xrefs) or (len(imagegen.production_refs(prod, a.stages)) if prod and a.images != "off" else 0))
+        pc.write_view(a.out, pview)
+    else:   # deck-picture-rule (owner decisions 11 and 14): the enough-pictures check runs on every build and says what it found. Here no
+        # picture was asked for, so it only counts (the deck is not touched): no slot is written, nothing is planned, sent or spent
+        rep["pictures"] = _picture_check(a, inp, deck, "none" if kind == "investor" else (rec["pictures"]["on"] if rec else "creative_cover"),
+                                         rec["pictures"]["types"] if rec and not a.pictures_asked else None)
     if a.images != "off" and plan_res:
         imagegen.mark_planned(deck, plan_res["plan"])
     rep["stages"]["assemble"] = {"secs": round(time.time() - t, 2), "model": None, "usd": 0}
 
     if a.clean_export and kind != "investor":   # the exported files carry no agency-only text: open items move to one appendix slide
         rep["export_clean"] = export_clean.scrub(deck)
+    if a.clean_export:   # deck-more-pictures (decision 5): a Production picture flagged for a look is left out of an export, with why
+        chk = images.hold_flagged_for_export(deck)
+        if chk:
+            rep.setdefault("pictures", {}).setdefault("held", []).extend(chk)
     plan_issues = []
     loop_on, policy, base_deck, pinned_ids, swaps, level, tm = False, None, None, set(), {}, None, None
     if not a.no_layout_plan:   # the layout plan (deck-layout-library): after stage e, the red team and the pictures, before validate
         from . import layouts
         t = time.time()
         lk = (deck_ctx.get("look") if isinstance(deck_ctx, dict) else None) or {}   # the document's look: density (a person's choice) and layouts (their swaps)
-        dl = lk.get("density")
-        dl = dl.get("level") if isinstance(dl, dict) else dl
-        dl = dl if dl in spec.DENSITY_LEVELS else None
-        level = a.density or dl or ((spec.SIZE_DENSITY_DEFAULTS.get(size) or (rec["density"]["level"] if rec else spec.DENSITY_DEFAULTS.get(a.format))) if spec.LOOK_V2 else None)   # deck-types: the type's level (person > size (A4: detailed) > recipe > default)
-        if a.no_notes:   # no notes means nowhere for a moved point to go: nothing leaves the slide
-            level = "detailed"
+        level, dl = _density_level(a, deck_ctx, size, rec)
         if level:
             deck["meta"].setdefault("preferences", {})["density"] = {"level": level, "source": "person" if (a.density or dl or a.no_notes) else "default"}
         from . import less_text   # noqa: PLC0415
@@ -1496,6 +2060,7 @@ def main(argv=None):
         if asked_tm in spec.TEXT_MODES:   # the person's choice (or the document's): condense lets the loop move points to the notes and shorten; absent: the loop does neither (a paid shorten needs the explicit choice) while the plan's density still moves points to the notes unless preserve
             tm = asked_tm
             deck["meta"].setdefault("preferences", {})["text_mode"] = {"mode": tm, "source": "person" if a.text_mode else "default"}
+        _apply_slide_edits(a, deck, deck_ctx, rep)   # package 64: the person's words on built slides, before the plan, lean_cap, repair and validate
         pinned_ids = _stamp_pinned(a, deck, deck_ctx)
         loop_on = not a.no_repair and not a.no_qa and a.until is None and not web_render()
         policy = repair.load_policy(profile, a.repair_policy) if loop_on else None
@@ -1513,11 +2078,29 @@ def main(argv=None):
         if layouts.unmade_planned(deck):   # slots planned for pictures nobody has paid for: back to empty (in the base deck too, so a repair round never plans them), then plan again without them (free, in code)
             imagegen.unplan(base_deck, rep.get("images") or {})
             deck, plan_issues, _pending = replan(base_deck)
+        cut = lean_cap.trim(base_deck, deck, profile, tm) if kind != "investor" else []   # package 33: still over the lean caps after stage e and the plan
+        if cut:   # whole bullets off the slide, each kept in the speaker notes; then planned again from the shortened base
+            deck, plan_issues, _pending = replan(base_deck)
+            rep["lean_cap"] = {"cut": len(cut), "slides": sorted({c["slide"] for c in cut}), "words": sum(c["words"] for c in cut)}
         rungs = (deck["meta"].get("layout_plan") or {}).get("rungs", {})
         rep["layout_plan"] = {"secs": round(time.time() - t, 3), "rungs": rungs, "variety_swaps": (deck["meta"].get("layout_plan") or {}).get("variety_swaps", 0), "skipped": ["condense"]}
         rep["stages"]["layout_plan"] = {"secs": round(time.time() - t, 3), "model": None, "usd": 0}
+        undrawn = layouts.undrawn(deck, a.audience)   # package 49: a picture made in an earlier build that its slide cannot show is said, never 'made' alone
+        if undrawn and isinstance(rep.get("pictures"), dict):
+            rp = rep["pictures"]
+            rp["undrawn"] = undrawn
+            rp["drawn"] = max(0, int(rp.get("drawn") or 0) - len(undrawn))
+            more = f", {len(undrawn)} not drawn: {'its slide has no place for it' if len(undrawn) == 1 else 'their slides have no place for them'}"
+            rp["line"] = (rp.get("line") or "Pictures:") + more
+            if pview:
+                pview["line"] = rp["line"]
+                for ref, why in undrawn.items():
+                    if ref in pview["slots"]:
+                        pview["slots"][ref]["message"] = why
+                pc.write_view(a.out, pview)
     else:   # no plan: a slot still planned for a picture nobody paid for goes back to empty here too, so deck.json holds no prompt or subject for it
         from . import layouts
+        _apply_slide_edits(a, deck, deck_ctx, rep)   # package 64: validate reads the person's words with no plan too
         if layouts.unmade_planned(deck):
             imagegen.unplan(deck, rep.get("images") or {})
     t = time.time()
@@ -1525,7 +2108,7 @@ def main(argv=None):
     for x in plan_issues:   # the six slot and layout names, warn (slot_missing on a required slot: error)
         findings.append({k: v for k, v in (("check", x["check"]), ("level", x["level"]), ("slide", x["slide"]), ("slot", x.get("slot")),
                                            ("message", x["message"]), ("evidence", x.get("evidence"))) if v is not None})
-    rep["validation"] = validate.summary(findings)
+    rep["validation"] = validate.summary(findings, deck)
     ws = validate.weight_share_report(deck)   # the buyer's weights against the words spent on each criterion: record only
     if ws["rows"]:
         rep["weight_share"] = ws
@@ -1535,7 +2118,15 @@ def main(argv=None):
     if deck["meta"].get("insight"):
         rep["insight"] = {**deck["meta"]["insight"], "candidates": len(deck["meta"].get("insight_candidates") or [])}
     rep["stages"]["validate"] = {"secs": round(time.time() - t, 2), "model": None, "usd": 0}
+    if kind != "investor":   # owner decision 3: every error but an unsourced number is a needs-you item, not a reason to hold the file back
+        _errors_to_needs(deck, findings)
+        lean_cap.sync_needs(deck, findings, profile)   # package 33: a slide still over its lean caps is one 'too long' line, never a failure
     (a.out / "deck.json").write_text(json.dumps(deck, indent=1, ensure_ascii=False, default=str))
+    if "reserve" in deck:   # the ten-slide cap: the slides held as data, beside the deck (a person asks for one by its id: --add-slide)
+        (a.out / "reserve.json").write_text(json.dumps({"present": deck["meta"].get("present"), "reserve": deck["reserve"]}, indent=1, ensure_ascii=False, default=str))
+    elif (a.out / "reserve.json").exists():   # a full deck, or the cap off: an earlier build's reserve is not this deck's
+        (a.out / "reserve.json").unlink()
+    _write_working_files(a.out, deck, findings)   # the reserve rule: the requirement coverage and the needs-you list as files, never slides
     (a.out / "validation.json").write_text(json.dumps(findings, indent=1, ensure_ascii=False))
     if spec.SHOW_WORK and kind != "investor" and (st.get("d") or {}).get("campaign_line"):   # the concept pack beside the deck (deck/concept_pack.py)
         from . import concept_pack   # noqa: PLC0415
@@ -1547,8 +2138,8 @@ def main(argv=None):
         rep["slides_by_status"] = {s: sum(1 for x in deck["slides"].values() if x["status"] == s) for s in ("from_source", "drafted", "needs_human")}
         return _stopped(a, rep, t0, "deck")
 
-    if a.audience == "client" and WITHHOLD_FAILING_CLIENT and any(f["level"] == "error" for f in findings):   # a client file with a failing check is never written
-        return _withheld(a, rep, deck, findings, t0)
+    if a.audience == "client" and WITHHOLD_FAILING_CLIENT and any(f["level"] == "error" and f["check"] in GATE_CHECKS for f in findings):   # an unsourced number: never written
+        return _withheld(a, rep, deck, [f for f in findings if f["check"] in GATE_CHECKS], t0)
 
     pics, pic_findings, placed, icons = None, [], set(), {}
     if a.pictures or supplied or a.audience == "client":   # never ship what an earlier build left in a reused --out (a client folder above all)
@@ -1572,13 +2163,15 @@ def main(argv=None):
         for f in pic_findings:
             f["slide_no"] = deck["order"].index(f["slide"]) + 1
         findings.extend(pic_findings)
-        rep["validation"] = validate.summary(findings)
+        rep["validation"] = validate.summary(findings, deck)
         (a.out / "validation.json").write_text(json.dumps(findings, indent=1, ensure_ascii=False))
     rep["stages"]["render_pptx"] = {"secs": round(time.time() - t, 2), "model": None, "usd": 0}
 
+    over: set = set()   # web render mode: the slides whose words do not fit (no repair loop takes them there)
     t = time.time()
+    marks = []   # the slides the web deck's fit() is expected to mark over-full (the plan's no_fit: an estimate)
     render_web.render(deck, inp, a.out / "deck.html", findings, pictures=pics, placed=placed if pics else None, look=not a.no_layout_plan, icons=icons,
-                      clean=a.clean_export)
+                      clean=a.clean_export, marks=marks)
     if a.hyperframes:
         render_hyperframes.render(deck, inp, a.out / "hyperframes", findings, builds=a.builds, pictures=pics, placed=placed if pics else None, look=not a.no_layout_plan)
     rep["stages"]["render_web"] = {"secs": round(time.time() - t, 2), "model": None, "usd": 0}
@@ -1586,28 +2179,54 @@ def main(argv=None):
     web_only = web_render()
     if not web_only:
         t = time.time()
-        to_pdf(pptx, a.out)   # a private profile per call: a shared one made a second LibreOffice exit 0 with no PDF
-        (a.out / "png").mkdir(exist_ok=True)   # pdftoppm overwrites by name; nothing is deleted
-        subprocess.run(["pdftoppm", "-png", "-r", "60", str(a.out / "deck.pdf"), str(a.out / "png" / "slide")], check=True)
+        (a.out / "deck.pdf").unlink(missing_ok=True)   # an earlier build's PDF must never pass for this deck's
+        try:
+            to_pdf(pptx, a.out)   # a private profile per call: a shared one made a second LibreOffice exit 0 with no PDF
+            (a.out / "png").mkdir(exist_ok=True)   # pdftoppm overwrites by name; nothing is deleted
+            subprocess.run(["pdftoppm", "-png", "-r", "60", str(a.out / "deck.pdf"), str(a.out / "png" / "slide")], check=True)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
+            _render_failed(a, rep, deck, t0, e)
         rep["stages"]["render_pdf_png"] = {"secs": round(time.time() - t, 2), "model": None, "usd": 0}
     else:
         rep["qa"] = NO_PPTX_CHECK
+        over = {m["slide"] for m in marks}
+        if not a.no_qa:   # the geometry checks need no PDF: text_overflow, word_break and min_font by estimate on the pptx (pixels skipped)
+            t = time.time()
+            qa = qa_render.run(pptx, None, a.out, findings, client=a.audience == "client" or a.clean_export)
+            rep["qa_geometry"] = _qa_line(qa["summary"], len(deck["order"]))
+            rep["stages"]["qa_render"] = {"secs": round(time.time() - t, 2), "model": None, "usd": 0}
+            over |= {issues_mod.slide_id_of(n, deck) for n, fs in qa["slides"].items() if any(f.get("check") in WEB_FIT_CHECKS for f in fs)}
 
     # ---- stage h: rendered-slide QA (qa_render.py). It never blocks the build: a finding is only reported. ----
     if not a.no_qa and not web_only:
         t = time.time()
-        qa = (qa_seam or qa_render.run)(pptx, a.out / "deck.pdf", a.out, findings)
+        client_file = a.audience == "client" or a.clean_export   # a file that is sent: the banned working words are an error on it
+        qa = qa_seam(pptx, a.out / "deck.pdf", a.out, findings) if qa_seam else qa_render.run(pptx, a.out / "deck.pdf", a.out, findings, client=client_file)
         qa = repair.stamp_qa(a.out, qa)   # deck_sha: the hash of the deck.json these checks read (the same stamp in every round folder)
         rep["qa"] = _qa_line(qa["summary"], len(deck["order"]))
         rep["stages"]["qa_render"] = {"secs": round(time.time() - t, 2), "model": None, "usd": 0}
         print(rep["qa"])
         if loop_on:
             deck, findings, placed = _repair(a, inp, profile, deck, findings, qa, pics, placed, rep, base_deck, pinned_ids, swaps, level, tm, policy, pptx)
+            if kind != "investor" and lean_cap.sync_needs(deck, findings, profile):   # package 33: the 'too long' lines as the loop left the slides
+                (a.out / "deck.json").write_text(json.dumps(deck, indent=1, ensure_ascii=False, default=str))
+                _write_working_files(a.out, deck, findings)
     # ---- end stage h ----
+    from . import pitch_ready   # noqa: PLC0415
+    if pitch_ready.sync_fit_needs(deck, over):   # a person's words that overfill a slide (never cut), and in web mode every slide that does not fit
+        (a.out / "deck.json").write_text(json.dumps(deck, indent=1, ensure_ascii=False, default=str))
+        _write_working_files(a.out, deck, findings)
 
     if spec.GRAPHICS:   # deck-graphics: what the FINAL render drew (after any repair round) and, for a deck with no chart or diagram, why
         from . import graphics   # noqa: PLC0415
         rep["graphics"] = graphics.report(deck, a.out / "layouts.json", a.out / "deck.pptx")
+    if a.client_copy and a.audience != "client":   # package 54: beside the review files, the client copy (approved pictures only) when any is held back
+        try:
+            rep["client_copy"] = _client_copy(a, inp, deck, findings, sources)
+        except images.ImageError as e:   # a picture file gone missing: no client copy, said, and the review files stand
+            shutil.rmtree(a.client_copy, ignore_errors=True)
+            rep["client_copy"] = {"same": False, "held": len(held_from_client(deck)), "files": [],
+                                  "withheld": "The client copy could not be written: an approved picture's file is missing. Build again.", "error": str(e)[:300]}
     rep["slides"] = len(deck["order"])
     rep["slides_by_status"] = {s: sum(1 for x in deck["slides"].values() if x["status"] == s) for s in ("from_source", "drafted", "needs_human")}
     _close(a, rep, t0)

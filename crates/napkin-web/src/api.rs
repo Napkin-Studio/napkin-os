@@ -767,6 +767,17 @@ async fn settle_job(
         return Err(ApiError::new(400, "not a job id"));
     }
     let (ws, session, id) = doc_session(&ctx, &tenant, &doc)?;
+    // A job id names one document's job. One the host heard on another document is refused before
+    // anything is asked or applied (UAT 2026-12-01: a Halden job was settled from the Tidewell tab;
+    // the middleware scopes job_status to the document as well, `server/napkin/jobs.py` JobStore.get).
+    if let Some(owner) = ws.library.runs().doc_of(&job) {
+        if owner != id {
+            return Err(ApiError::new(
+                409,
+                "That job belongs to another document; nothing was changed",
+            ));
+        }
+    }
     // A Production document's jobs run in the relay, not the middleware: the host reads
     // the job there and keeps a finished one's outcome in the document's inbox.
     if session.app_id().as_deref() == Some(crate::save::PRODUCTION_APP_ID) {

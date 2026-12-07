@@ -40,6 +40,20 @@ def no_socket(monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", refuse)
 
 
+@pytest.fixture(autouse=True)
+def no_storyboard_strip(monkeypatch):
+    """The slot counts below are the picker's one picture per execution. Under the shipped look (spec.GRAPHICS) a film execution also gets one
+    slot per storyboard shot (shot_1, shot_2, ...), which test_deck_graphics_frames covers; pin that switch off here, in this process and in a
+    subprocess's environment (a no-op with the flags off)."""
+    monkeypatch.setattr(spec, "GRAPHICS", False)
+    monkeypatch.setenv("DECK_GRAPHICS", "0")
+
+
+#: These runs draw without the layout plan only under the old look: the shipped look says each sentence once, so a poster whose line the idea
+#: slide already carries has no copy block, which the plan-less drawing of an execution cannot draw (the plan draws it).
+LEGACY_DRAW = () if spec.LOOK_V3 else ("--no-layout-plan",)
+
+
 @pytest.fixture(scope="module")
 def pics():
     return {k: mb.draw(*v) for k, v in mb.PICTURES.items()}
@@ -500,7 +514,7 @@ def clan_stages(tmp_path, demo_stages):
 
 def test_run_deck_takes_a_clan_spends_nothing_and_reports_the_picker(tmp_path, clan_stages, build_demo):
     c = clan(tmp_path, embed=("master",))
-    run = build_demo(clan_stages, tmp_path / "a", "--production", str(c), "--no-layout-plan")
+    run = build_demo(clan_stages, tmp_path / "a", "--production", str(c), *LEGACY_DRAW)
     rep = json.loads((run / "report.json").read_text())
     pr = rep["production"]
     assert pr["usd"] == 0 and rep.get("usd_total", 0) == 0 and pr["card"].startswith("Production: ")
@@ -621,7 +635,7 @@ def test_run_deck_takes_a_production_pick(tmp_path, clan_stages, build_demo):
     c = clan(tmp_path, embed=("master",))
     with pytest.raises(SystemExit):
         build_demo(clan_stages, tmp_path / "x", "--production", str(c), "--production-pick", "nope")
-    run = build_demo(clan_stages, tmp_path / "a", "--production", str(c), "--production-pick", f"s99.picture={mb.S_SIX}", "--no-layout-plan")
+    run = build_demo(clan_stages, tmp_path / "a", "--production", str(c), "--production-pick", f"s99.picture={mb.S_SIX}", *LEGACY_DRAW)
     rec = json.loads((clan_stages / pp.CHOICES_FILE).read_text())
     assert rec["clan_sha256"] == hashlib.sha256(c.read_bytes()).hexdigest() and "s99.picture" not in rec["choices"]   # no such slot: not kept
     assert json.loads((run / "report.json").read_text())["production"]["picker"]

@@ -113,12 +113,17 @@ def haiku_route(jpeg: bytes, q: str):
     """Claude Haiku through brief_llm's Anthropic client: the answer text, or None with no key or on a failed call. Never Gemini."""
     try:
         import brief_llm as L   # noqa: PLC0415
-        msg = L._anthropic_client().messages.create(model=L.HAIKU, max_tokens=300, messages=[{"role": "user", "content": [
+        msg = L._anthropic_client().messages.create(model=HAIKU_ALIAS, max_tokens=300, messages=[{"role": "user", "content": [
             {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": base64.b64encode(jpeg).decode()}},
             {"type": "text", "text": q}]}])
     except Exception:   # noqa: BLE001
         return None
     return next((b.text for b in msg.content if getattr(b, "type", None) == "text"), "")
+
+
+#: The alias the Bedrock id table knows (brief_llm.L.HAIKU is the dated id, which that table does not map, so Bedrock refused it
+#: and the look came back as "no vision model reachable"). The Anthropic API accepts the alias too.
+HAIKU_ALIAS = "claude-haiku-4-5"
 
 
 def check(data: bytes, card: dict, ollama=None, haiku=None) -> dict:

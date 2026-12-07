@@ -106,6 +106,20 @@ def deck_type_of(inputs: dict) -> dict | None:
 SIZES = ("16:9", "4:3", "a4")
 
 
+#: A part of a built slide, as the page names it (render_web's data-part): a title, a block or an item of one.
+_PART_ID = re.compile(r"s[0-9]{2,3}\.(?:title|b[0-9]{1,3}(?:\.i[0-9]{1,3})?)")
+
+
+def vouched_of(data: dict) -> dict:
+    """Editable Deck slides (package 65): the lines the person vouched for, ``{<part id>: {by, at}}``, read from the document's
+    ``intake.verified`` (I vouch for it writes ``intake.verified.<part id>``, the way a confirm item is verified). Only keys that name a
+    part of a slide; {} when there is none. The engine reads them as ``review.vouched``: a figure on such a line is the person's word."""
+    intake = data.get("intake") if isinstance(data.get("intake"), dict) else {}
+    ver = intake.get("verified") if isinstance(intake.get("verified"), dict) else {}
+    return {k: {"by": str(v.get("by") or ""), "at": str(v.get("at") or "")} for k, v in ver.items()
+            if isinstance(k, str) and _PART_ID.fullmatch(k) and isinstance(v, dict)}
+
+
 def size_of(data: dict) -> str | None:
     """The person's slide size: ``look.size.canvas`` (Start, Review), else their answer to the intake's ``q_pref_size`` card
     (``intake.answers.q_pref_size.option_id``, not a skip); None when neither names one of the three (the engine then uses the recipe's or 16:9)."""
@@ -118,6 +132,45 @@ def size_of(data: dict) -> str | None:
     if isinstance(ans, dict) and not ans.get("skipped") and ans.get("option_id") in SIZES:
         return ans["option_id"]
     return None
+
+
+def make_pictures_of(data: dict) -> bool | None:
+    """deck-picture-controls: the person's 'Make pictures when the deck is short' switch, ``look.make_pictures.on`` (Start); None when they
+    never set it (the engine's default, on, applies). Sent as ``look.make_pictures``, a boolean."""
+    look = data.get("look") if isinstance(data.get("look"), dict) else {}
+    mp = look.get("make_pictures")
+    v = mp.get("on") if isinstance(mp, dict) else mp
+    return v if isinstance(v, bool) else None
+
+
+def picture_cap_raise_of(run: dict) -> dict | None:
+    """deck-picture-rule (decision 14): the person's one raise of this deck's picture limit, ``run.picture_cap_raise {by, at, usd}``, written
+    when they press 'Raise the limit' on Review. Sent on every build as ``picture_cap_raise``: the engine records the first one beside the
+    deck's spend ledger and says in the report why any other (a second raise, one past $3.00) was refused. Only those three keys go."""
+    v = run.get("picture_cap_raise")
+    return {k: v[k] for k in ("by", "at", "usd") if k in v} if isinstance(v, dict) else None
+
+
+#: A reserve id as the engine writes it (engine assemble._RESERVE_ID): rv-<slide type>-<8 hex>, a repeat numbered.
+_RESERVE_ID = re.compile(r"^rv-[a-z_]+-[0-9a-f]{8}(?:-\d+)?$")
+#: The most asks sent: a deck never presents more than 15 slides (engine spec.PRESENT_CEILING).
+ADD_SLIDES_MAX = 15
+
+
+def add_slides_of(run: dict) -> list:
+    """Package 40 (owner decisions 7 and 15): the person's 'Make this slide' asks, ``run.add_slides [{id, by, at}]``, written when they press
+    it on a held-back slide in Review. Sent on every build as ``add_slides`` (those three keys only), so a slide asked for stays in the deck;
+    the engine builds each from the reserve and refuses, with why, one past the 15-slide limit. An ask that is not a reserve id, a person
+    (human:<id>) and a time is left out, so one bad entry never stops the deck from building; the first ask for an id is kept."""
+    out, seen = [], set()
+    for q in run.get("add_slides") if isinstance(run.get("add_slides"), list) else []:
+        if not (isinstance(q, dict) and isinstance(q.get("id"), str) and _RESERVE_ID.match(q["id"]) and q["id"] not in seen
+                and isinstance(q.get("by"), str) and re.fullmatch(r"human:\S{1,120}", q["by"])
+                and isinstance(q.get("at"), str) and q["at"].strip() and len(q["at"]) <= 64):
+            continue
+        seen.add(q["id"])
+        out.append({"id": q["id"], "by": q["by"], "at": q["at"]})
+    return out[:ADD_SLIDES_MAX]
 
 
 def with_production(data: dict, pu) -> dict:
@@ -219,11 +272,12 @@ def members_of(clan) -> dict | None:
 
 #: The most logo bytes (base64) a Brand Clan carries to the engine (the host caps the files at 4 MB; base64 adds a third).
 BRAND_LOGOS_MAX = 6 * 1024 * 1024
+BRAND_EXAMPLES_MAX = 24 * 1024 * 1024
 
 
 def brand_upstream_of(clan) -> dict | None:
-    """``{id, version, data, logos}``: the Brand Clan the Deck wears, as the host sends it beside the upstream index (``clan.brand_upstream``:
-    its frozen copy and its logo files, ``human/assets/brand/<id>/<file>`` to base64). Anything else is dropped, never forwarded. Acceptance
+    """``{id, version, data, logos, examples}``: the Brand Clan the Deck wears, as the host sends it beside the upstream index (``clan.brand_upstream``:
+    its frozen copy and its logo/example files, ``human/assets/brand/<id>/<file>`` to base64). Anything else is dropped, never forwarded. Acceptance
     A60: only the index reached the engine, so a deck whose Start said it wore the client's Brand Clan was built in the default look."""
     bc = (clan or {}).get("brand_upstream") if isinstance(clan, dict) else None
     if not isinstance(bc, dict) or not isinstance(bc.get("id"), str) or not bc["id"] or not isinstance(bc.get("data"), dict):
@@ -237,9 +291,66 @@ def brand_upstream_of(clan) -> dict | None:
             if size > BRAND_LOGOS_MAX:
                 break
             kept[k] = v
-    out = {"id": bc["id"], "data": bc["data"], "logos": kept}
+    examples = bc.get("examples") if isinstance(bc.get("examples"), dict) else {}
+    kept_examples, example_size = {}, 0
+    for k, v in examples.items():
+        if isinstance(k, str) and k.startswith(prefix) and ".." not in k and isinstance(v, str):
+            example_size += len(v)
+            if example_size > BRAND_EXAMPLES_MAX:
+                break
+            kept_examples[k] = v
+    out = {"id": bc["id"], "data": bc["data"], "logos": kept, "examples": kept_examples}
     if isinstance(bc.get("version"), int):
         out["version"] = bc["version"]
+    return out
+
+
+#: The most characters of one attached document's text the build carries (the page keeps no more: schema.json inputs.documents[].text).
+DOC_TEXT_MAX = 120_000
+#: The most base64 characters of one attached file the build carries (the host sends at most 10 MB a file), and how many files (the engine's cap).
+DOC_DATA_MAX = (10 * 1024 * 1024 + 2) // 3 * 4
+DOC_MAX = 20
+
+
+def _attached(clan) -> dict:
+    """``{name: entry}`` of what the host sent of the attached files (``clan.attached_documents``, package 61): ``{name, data}`` the bytes in
+    base64, ``{name, text, why}`` an oversized file's extracted words, ``{name, skipped}`` a file not sent and why. A malformed entry is dropped."""
+    raw = (clan or {}).get("attached_documents") if isinstance(clan, dict) else None
+    out = {}
+    for x in raw if isinstance(raw, list) else []:
+        name = x.get("name") if isinstance(x, dict) else None
+        if not (isinstance(name, str) and name.strip()) or name in out:
+            continue
+        if isinstance(x.get("data"), str) and x["data"] and len(x["data"]) <= DOC_DATA_MAX:
+            out[name] = {"name": name, "data": x["data"]}
+        elif isinstance(x.get("text"), str) and x["text"].strip() and len(x["text"]) <= DOC_TEXT_MAX:
+            out[name] = {"name": name, "text": x["text"], **({"why": x["why"][:300]} if isinstance(x.get("why"), str) and x["why"].strip() else {})}
+        elif isinstance(x.get("skipped"), str) and x["skipped"].strip():
+            out[name] = {"name": name, "skipped": x["skipped"][:300]}
+    return out
+
+
+def documents_of(inputs: dict, clan=None) -> list:
+    """The attached documents as the engine reads them (``--doc``), in the order the person attached them: ``{name, text}`` for a file whose
+    words the page kept (inputs.documents[].text, package 58), else what the host sent of the file (``clan.attached_documents``, package 61):
+    ``{name, data}`` its bytes, ``{name, text, why}`` an oversized file's words, ``{name, skipped}`` a file not sent, which the engine lists as
+    not read with that reason, never silently dropped. A file the host sent nothing for (an older host) is left out, as before; so is a
+    malformed entry or one past the cap. Package 58: a .txt brief never reached the engine; package 61: neither did a PDF, Word or PowerPoint."""
+    out, seen = [], set()
+    sent = _attached(clan)
+    docs = inputs.get("documents")
+    for x in docs if isinstance(docs, list) else []:
+        name = x if isinstance(x, str) else (x.get("name") if isinstance(x, dict) else None)
+        if not (isinstance(name, str) and name.strip()) or name in seen or len(out) >= DOC_MAX:
+            continue
+        text = x.get("text") if isinstance(x, dict) else None
+        if isinstance(text, str) and text.strip() and len(text) <= DOC_TEXT_MAX:
+            out.append({"name": name, "text": text})
+        elif name.strip() in sent:   # the host trims the name it reads the file by
+            out.append({**sent[name.strip()], "name": name})
+        else:
+            continue
+        seen.add(name)
     return out
 
 
@@ -261,8 +372,9 @@ def start(req, caps, settings, jid):
     data = marks.without_internal_upstream(with_brief(with_territories(with_production(ctx_data(req.clan), (req.clan or {}).get("production_upstream")), (req.clan or {}).get("territories_upstream")), (req.clan or {}).get("brief_upstream")))   # Internal only parts never reach the engine
     inputs = data.get("inputs") if isinstance(data.get("inputs"), dict) else {}
     prompt = inputs.get("prompt") if isinstance(inputs.get("prompt"), dict) else {}
-    if not str(prompt.get("text") or "").strip():
-        raise bad("give the deck something to build from: inputs.prompt.text is empty")
+    docs = documents_of(inputs, req.clan)
+    if not str(prompt.get("text") or "").strip() and not docs:   # package 60: a readable document alone builds a polished deck of it
+        raise bad("give the deck something to build from: write what the deck is for, or attach a document it can read")
     port = eng.port_for(settings)
     if port is None:
         raise TaskError(503, "engine_unavailable", "no deck engine is configured for this middleware (NAPKIN_DECK_ENGINE_URL)")
@@ -277,6 +389,8 @@ def start(req, caps, settings, jid):
     if re.fullmatch(r"(sha256:)?[0-9a-f]{64}", str(prod.get("sha256") or "")):   # the person's Production file (attach_production), on every build
         body["inputs"]["production"] = {"sha256": str(prod["sha256"]).removeprefix("sha256:"), "fetch": prod.get("fetch") is True,
                                         "look": prod.get("look") is True}
+    if docs:   # packages 58, 61: the attached files (kept words, or the bytes the host sent), as sources the engine reads (--doc)
+        body["documents"] = docs
     members = members_of(req.clan)
     if members:   # the research this deck carries: the engine's evidence (and its panel) knows it, not only the prompt
         body["members"] = members
@@ -312,15 +426,32 @@ def start(req, caps, settings, jid):
     dt = deck_type_of(inputs)
     if dt:   # deck-types: the person's pick on the type picker (and any new writing they confirmed): the engine builds that type, not the kind's default
         body["inputs"]["deck_type"] = dt
+    stop = inputs.get("stop_at_every_step")
+    if stop is not None:   # the straight-through run (engine owner decision 2026-12-05): true holds all three gates; absent lets the engine pass gates 2 and 3
+        if not isinstance(stop, bool):
+            raise bad("inputs.stop_at_every_step must be true or false")
+        body["stop_at_every_step"] = stop
     size = size_of(data)
     if size:   # deck-slide-size: the person's slide size (Start, Review, or the intake card's answer); the engine forwards it as --size
         body["look"] = {"size": {"canvas": size}}
+    mp = make_pictures_of(data)
+    if mp is not None:   # deck-picture-controls: the gap-fill switch (absent: the engine's default, on)
+        body.setdefault("look", {})["make_pictures"] = mp
+    cr = picture_cap_raise_of(run)
+    if cr is not None:   # the person's one raise of the picture limit: the engine checks it (by, at, usd <= 1.00) and records it once
+        body["picture_cap_raise"] = cr
+    make = add_slides_of(run)
+    if make:   # package 40: the held-back slides the person asked to be made; the engine builds them in, never past 15 presented
+        body["add_slides"] = make
     if inputs.get("text_mode") in ("condense", "preserve"):   # the person's choice: condense lets the repair loop move points to the notes and shorten
         body["inputs"]["text_mode"] = inputs["text_mode"]
-    if isinstance(data.get("review"), dict) and data["review"]:   # the person's whole review (pictures and pins): the picture step reads it, the engine takes the pins from it
+    if isinstance(data.get("review"), dict) and data["review"]:   # the person's whole review (pictures, picture actions in review.pictures, and pins): the picture step reads it, the engine takes the pins from it
         body["review"] = data["review"]
         if data["review"].get("pinned"):   # the slides the person pinned: the repair loop leaves them alone
             body["inputs"]["review"] = {"pinned": data["review"]["pinned"]}
+    vouched = vouched_of(data)
+    if vouched:   # editable Deck slides (package 65): I vouch for it on a line, carried in the review so the engine's checks read it
+        body["review"] = {**(body.get("review") or {}), "vouched": vouched}
     approver = str((((inputs.get("pictures") or {}).get("approval") or {}).get("user")) or "")
     if approver:
         body["approver"] = approver

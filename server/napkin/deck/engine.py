@@ -4,6 +4,7 @@
   GET  <url>/run/<doc>    {state, run, notices, payload?, error?}  poll it: state is building, gate, done or failed
   POST <url>/production   {doc, name, data_b64}  keep a Production .clan or export zip for the document (deck-prod-picker)
   GET  <url>/file/<doc>/<name>  a finished file's bytes (deck.html, deck.pptx; fetch_deck_file)
+  POST <url>/cancel/<doc>  stop the document's running segment at its next safe point (cancel_job, cancel_deck); answers the run
 
 The engine keeps each run's stage outputs in a cache of its own, so a segment resumes where the last one stopped; this port holds
 no state. A failing, slow or unreadable engine is an `EngineError` carrying what it said (or why it could not be read); the job
@@ -26,6 +27,12 @@ class EngineError(Exception):
         super().__init__(message)
         self.status, self.etype, self.message = status, etype, message
 
+    @property
+    def transient(self) -> bool:
+        """Worth asking again: no answer (a timeout, a dropped connection while the engine is deployed or restarts), a 5xx (a load
+        balancer's 502 or 503 included) or a 429. A refusal (4xx) is the engine's answer and is not asked again."""
+        return self.status == 0 or self.status >= 500 or self.status == 429
+
 
 class DeckEnginePort:
     def __init__(self, url: str, timeout: float = TIMEOUT, transport=None):
@@ -38,7 +45,7 @@ class DeckEnginePort:
         except httpx.TimeoutException as e:
             raise EngineError(0, "engine_timeout", "the deck engine did not answer in time") from e
         except httpx.HTTPError as e:
-            raise EngineError(0, "engine_unreachable", f"the deck engine could not be reached ({type(e).__name__})") from e
+            raise EngineError(0, "engine_unreachable", "the deck engine could not be reached") from e
         try:
             data = r.json()
         except ValueError as e:
@@ -62,6 +69,11 @@ class DeckEnginePort:
     def poll(self, doc: str) -> dict:
         return self._call("GET", f"/run/{doc}")
 
+    def cancel(self, doc: str) -> dict:
+        """Ask the engine to stop the document's running segment at its next safe point; the run as it stands (still ``building`` until
+        the segment reaches that point, then ``failed`` with ``error.kind`` ``stopped``)."""
+        return self._call("POST", f"/cancel/{doc}", {})
+
     def store_production(self, body: dict) -> dict:
         """Hand the engine a Production file for one document: ``{ok, sha256, name, kind, rows, eligible}``."""
         return self._call("POST", "/production", body, run=False)
@@ -73,7 +85,7 @@ class DeckEnginePort:
         except httpx.TimeoutException as e:
             raise EngineError(0, "engine_timeout", "the deck engine did not answer in time") from e
         except httpx.HTTPError as e:
-            raise EngineError(0, "engine_unreachable", f"the deck engine could not be reached ({type(e).__name__})") from e
+            raise EngineError(0, "engine_unreachable", "the deck engine could not be reached") from e
         if r.status_code == 404:
             raise EngineError(404, "no_file", f"the deck engine holds no {name} for this document yet")
         if r.status_code != 200:

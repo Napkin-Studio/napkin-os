@@ -51,7 +51,7 @@ BUILTIN_PIPELINE = {
     "run_ideation": "run_ideation@1", "fetch_ideation_file": "fetch_ideation_file@1",
     "brand_identify": "brand_identify@1", "brand_build": "brand_build@1",
 }
-TASKS = set(BUILTIN_PIPELINE) | {"job_status", "cancel_job"}
+TASKS = set(BUILTIN_PIPELINE) | {"job_status", "cancel_job", "cancel_deck"}   # cancel_deck: stop a Deck build by its document (app.cancel_deck)
 
 
 class RegistryError(Exception):

@@ -1,0 +1,241 @@
+{
+ "stage": "a_requirements",
+ "produced_by": "live claude-sonnet-5-5",
+ "requirements": [
+  {
+   "id": "r1",
+   "kind": "objective",
+   "text": "Lift single-bar sales in convenience by 15 percent by the end of June 2027.",
+   "ref": "brief:Objectives"
+  },
+  {
+   "id": "r2",
+   "kind": "objective",
+   "text": "Take value share from 7 percent to 9 percent by the end of June 2027.",
+   "ref": "brief:Objectives"
+  },
+  {
+   "id": "r3",
+   "kind": "objective",
+   "text": "Get people to pick up a Crumbly Jack's bar on the way, at full price rather than only on deal.",
+   "ref": "brief:Objectives"
+  },
+  {
+   "id": "r4",
+   "kind": "objective",
+   "text": "Get people to try a new flavour, starting with Toffee Apple Crumble in February.",
+   "ref": "brief:Objectives"
+  },
+  {
+   "id": "r5",
+   "kind": "objective",
+   "text": "Shift Crumbly Jack's from 'whatever is on offer' to a bar worth choosing for its flavour and its oats.",
+   "ref": "brief:Objectives"
+  },
+  {
+   "id": "r6",
+   "kind": "audience",
+   "text": "Adults aged 20 to 45, especially people at work or on the move, who want something sweet but tell themselves it is a little bit good for them (the commuter or office worker grabbing something at a convenience store on the way in, at the mid-afternoon slump, or on the way home).",
+   "ref": "brief:Audience"
+  },
+  {
+   "id": "r7",
+   "kind": "audience",
+   "text": "The audience is not the parent buying a kids' bar, nor the committed protein-bar buyer.",
+   "ref": "brief:Audience"
+  },
+  {
+   "id": "r8",
+   "kind": "message",
+   "text": "Single-minded proposition: a sweet treat you can feel good about choosing, with 28 percent oats.",
+   "ref": "brief:Single-minded proposition"
+  },
+  {
+   "id": "r9",
+   "kind": "message",
+   "text": "Reason to believe: 28 percent oats.",
+   "ref": "brief:Reasons to believe"
+  },
+  {
+   "id": "r10",
+   "kind": "message",
+   "text": "Answer the objection: 'They're all much the same, so why not just take whichever bar is on offer?'",
+   "ref": "brief:Objection"
+  },
+  {
+   "id": "r11",
+   "kind": "message",
+   "text": "Overcome the barrier that oat bars look interchangeable, so a bar at the till is a throwaway grab where nothing says why one brand beats another or which flavour is worth trying.",
+   "ref": "brief:Barrier"
+  },
+  {
+   "id": "r12",
+   "kind": "message",
+   "text": "Desired thought: Crumbly Jack's is the tastier, properly oaty bar, and worth picking over the rest.",
+   "ref": "brief:Desired response"
+  },
+  {
+   "id": "r13",
+   "kind": "message",
+   "text": "Desired feeling: treated, and fine about it, a small, easy lift with no guilt.",
+   "ref": "brief:Desired response"
+  },
+  {
+   "id": "r14",
+   "kind": "message",
+   "text": "Desired action: pick up a bar at the till at full price, and try Toffee Apple Crumble or another new flavour.",
+   "ref": "brief:Desired response"
+  },
+  {
+   "id": "r15",
+   "kind": "tone",
+   "text": "Warm, playful and down to earth.",
+   "ref": "brief:Tone and world"
+  },
+  {
+   "id": "r16",
+   "kind": "tone",
+   "text": "Proudly family-made.",
+   "ref": "brief:Tone and world"
+  },
+  {
+   "id": "r17",
+   "kind": "tone",
+   "text": "Appetising and flavour-led.",
+   "ref": "brief:Tone and world"
+  },
+  {
+   "id": "r18",
+   "kind": "tone",
+   "text": "A little humour for the daily grab.",
+   "ref": "brief:Tone and world"
+  },
+  {
+   "id": "r19",
+   "kind": "mandatory",
+   "text": "The Crumbly Jack's logo must always appear.",
+   "ref": "brief:Mandatories"
+  },
+  {
+   "id": "r20",
+   "kind": "mandatory",
+   "text": "The 28 percent oats claim must always appear.",
+   "ref": "brief:Mandatories"
+  },
+  {
+   "id": "r21",
+   "kind": "scope",
+   "text": "Deliver a launch campaign for Toffee Apple Crumble.",
+   "ref": "brief:Budget and scope"
+  },
+  {
+   "id": "r22",
+   "kind": "scope",
+   "text": "Deliver a sustained till-moment campaign for the full range.",
+   "ref": "brief:Budget and scope"
+  },
+  {
+   "id": "r23",
+   "kind": "scope",
+   "text": "Adapt the campaigns for Ireland and the UK.",
+   "ref": "brief:Budget and scope"
+  },
+  {
+   "id": "r24",
+   "kind": "scope",
+   "text": "Expect mostly social, outdoor and in-store, with TV not ruled out.",
+   "ref": "brief:Budget and scope"
+  },
+  {
+   "id": "r25",
+   "kind": "scope",
+   "text": "Social's role: flavour news and trial among 20-to-45s.",
+   "ref": "brief:Media roles"
+  },
+  {
+   "id": "r26",
+   "kind": "scope",
+   "text": "Outdoor's role: reach commuters near convenience stores.",
+   "ref": "brief:Media roles"
+  },
+  {
+   "id": "r27",
+   "kind": "scope",
+   "text": "In-store's role: win the till moment.",
+   "ref": "brief:Media roles"
+  },
+  {
+   "id": "r28",
+   "kind": "scope",
+   "text": "TV's role: the agency's proposal, only if budget allows, to test.",
+   "ref": "brief:Media roles"
+  },
+  {
+   "id": "r29",
+   "kind": "scope",
+   "text": "Compete with Meadow Crest, Grainwell Fruit Bars, Nibble Box, Plain Oat Co and Shopwise Own Label for the same till and shelf space.",
+   "ref": "brief:Competitor context"
+  },
+  {
+   "id": "r30",
+   "kind": "commercial",
+   "text": "Budget of €700,000 for Ireland and £900,000 for the UK.",
+   "ref": "brief:Budget and scope"
+  },
+  {
+   "id": "r31",
+   "kind": "commercial",
+   "text": "The client needs to know whether the budgets include VAT and whether media sits inside them.",
+   "ref": "brief:Budget and scope"
+  },
+  {
+   "id": "r32",
+   "kind": "timing",
+   "text": "Campaign runs January to June, with Toffee Apple Crumble launching in February.",
+   "ref": "brief:Budget and scope"
+  },
+  {
+   "id": "r33",
+   "kind": "scope",
+   "text": "Measurement: judged by single-bar sales in convenience (+15 percent) and value share (9 percent) by end June 2027.",
+   "ref": "brief:Measurement"
+  },
+  {
+   "id": "r34",
+   "kind": "scope",
+   "text": "Measurement: proposed attribution by matched-store or geo holdout.",
+   "ref": "brief:Measurement"
+  },
+  {
+   "id": "r35",
+   "kind": "scope",
+   "text": "Measurement: proposed tracker wave before launch on 'choose on purpose'.",
+   "ref": "brief:Measurement"
+  },
+  {
+   "id": "r36",
+   "kind": "scope",
+   "text": "Measurement in flight: Toffee Apple Crumble trial and rate of sale.",
+   "ref": "brief:Measurement"
+  },
+  {
+   "id": "r37",
+   "kind": "scope",
+   "text": "Measurement lag: sales show in flight; share lands after.",
+   "ref": "brief:Measurement"
+  }
+ ],
+ "scoring": [],
+ "rules": [],
+ "usage": {
+  "calls": 1,
+  "secs": 19.1,
+  "model": "claude-sonnet-5-5",
+  "prompt_tokens": 5264,
+  "completion_tokens": 3286,
+  "cache_read_tokens": 0,
+  "cache_creation_tokens": 0,
+  "usd": 0.0434,
+  "usd_estimated": true
+ }
+}

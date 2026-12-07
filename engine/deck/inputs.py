@@ -7,7 +7,7 @@ brief or research, in any combination; at least a prompt, a document or a brief)
 * the brief maker's ``brief_object.json`` (fields, provenance, fact_refs, how_to_win, open questions);
 * a research CLAN (``shared/facts.yaml``, ``findings.yaml``, ``sources.yaml``, the decision chain,
   and the client documents' extracted text under ``human/assets/.extracted/``);
-* documents the person attached (``--doc``: .docx, .pdf, .txt, .md, .eml, images);
+* documents the person attached (``--doc``: .docx, .pdf, .pptx, .xlsx, .txt, .md, .csv, .eml, images);
 * client-document figures read from pages whose text layer is unusable (``doc_facts.json``,
   written by the vision read stage; see stages.py ``read_doc_figures``).
 
@@ -16,9 +16,12 @@ can report that nothing was dropped (Sai's rule: never drop input).
 """
 from __future__ import annotations
 
+import contextlib
 import copy
+import hashlib
 import json
 import re
+import threading
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -371,18 +374,199 @@ def load_brief_clan(clan: Path) -> tuple[dict, dict, list, dict]:
     return brief_from_data(yaml.safe_load(z.read("shared/data.yaml")) or {}, chain or [])
 
 
-def _pdf_pages(path: Path) -> tuple[str, int] | None:
+#: Review A: the most characters of one attached document the deck reads (server.DOC_TEXT_MAX is this number), and of all of them
+#: together; past them the rest is left out and the person is told (doc_note). Before, a long PDF went into every prompt whole.
+DOC_TEXT_MAX = 120_000
+DOCS_TEXT_MAX = 300_000
+#: Seconds pdfinfo may take on a file, and pdftotext on one page: a damaged PDF never hangs a build.
+PDF_INFO_TIMEOUT_S = 30
+PDF_PAGE_TIMEOUT_S = 30
+
+
+def _pdf_pages(path: Path, max_chars: int | None = DOC_TEXT_MAX) -> tuple[str, int] | None:
     """A PDF page by page with pdftotext, each page opened with its [pN] locator, or None when
-    pdftotext is not installed. Returns (text, page count)."""
+    pdftotext is not installed (or pdfinfo does not answer in time). Returns (text, page count). Pages past ``max_chars`` of text are
+    not extracted: they would be cut (doc_cap) anyway. A page pdftotext does not finish in time reads as empty."""
     import subprocess
     try:
-        info = subprocess.run(["pdfinfo", str(path)], capture_output=True, text=True).stdout
+        info = subprocess.run(["pdfinfo", str(path)], capture_output=True, text=True, timeout=PDF_INFO_TIMEOUT_S).stdout
         pages = int(next((l.split()[-1] for l in info.splitlines() if l.startswith("Pages:")), "0"))
-        text = "\n".join(f"[p{n}]\n" + subprocess.run(["pdftotext", "-layout", "-f", str(n), "-l", str(n), str(path), "-"], capture_output=True, text=True).stdout
-                         for n in range(1, pages + 1))
-    except FileNotFoundError:
+        parts, size = [], 0
+        for n in range(1, pages + 1):
+            try:
+                page = subprocess.run(["pdftotext", "-layout", "-f", str(n), "-l", str(n), str(path), "-"], capture_output=True, text=True,
+                                      timeout=PDF_PAGE_TIMEOUT_S).stdout
+            except subprocess.TimeoutExpired:
+                page = ""
+            parts.append(f"[p{n}]\n" + page)
+            size += len(parts[-1]) + 1
+            if max_chars and size > max_chars:
+                break
+        text = "\n".join(parts)
+    except (FileNotFoundError, subprocess.TimeoutExpired, ValueError):
         return None
     return text, pages
+
+
+# ── reading the attached documents for one segment: once per file, inside the cap, an unreadable one left out ──────────────────────
+#: What the server sets around run_deck.main on the segment's thread (``reading``): where read texts are kept, the cap's check and
+#: spend for a paid page read, and the notes the person reads. Unset (a command-line run): no cache, no cap, notes only on the doc.
+_RUN = threading.local()
+
+
+@contextlib.contextmanager
+def reading(cache: Path | None = None, check=None, spend=None, transcribe=None):
+    """For the block, on this thread: ``cache`` a folder where each attached file's read text is kept by its content hash (a scan is read
+    by the model once per document, not on every run_deck.main of a straight-through build); ``check()`` is asked before each paid page
+    read (it raises to stop: the cost cap, a stop); ``spend(usd, what)`` gets each one's cost (the cap and the spend ledger);
+    ``transcribe`` replaces the page reader (tests). Yields the list of notes ({key, name, kind, ...}) the reads leave for the person."""
+    prev = {k: getattr(_RUN, k, None) for k in ("cache", "check", "spend", "transcribe", "notes")}
+    notes: list = []
+    _RUN.cache, _RUN.check, _RUN.spend, _RUN.transcribe, _RUN.notes = cache, check, spend, transcribe, notes
+    try:
+        yield notes
+    finally:
+        for k, v in prev.items():
+            setattr(_RUN, k, v)
+
+
+def doc_note(kind: str, name: str, pages: int | None = None, of: int | None = None, chars: int | None = None) -> str:
+    """The person's one line about an attached file the deck did not read whole: ``cut`` (only the first pages or characters were read),
+    ``skipped`` (it could not be read and was left out) or ``over`` (the documents before it filled what the deck reads)."""
+    if kind == "skipped":
+        return f"{name} could not be read and was left out."
+    if kind == "over":
+        return f"{name} was left out: the documents before it already fill what the deck reads at once."
+    if pages:
+        return f"Only the first {pages} of {of} pages of {name} were read." if of and of > pages else f"Only the first {pages} pages of {name} were read."
+    return f"Only the first {chars:,} characters of {name} were read."
+
+
+def doc_cap(d: dict, limit: int) -> dict | None:
+    """Cut one read document to ``limit`` characters, at the start of a page where it has pages (whole pages only, unless the first page
+    alone is longer). Changes ``d`` (text, chars, note, cut) and returns the note's parts, or None when nothing was cut."""
+    text = d.get("text") or ""
+    if len(text) <= limit:
+        return None
+    marks = [m.start() for m in re.finditer(r"(?m)^\[p\d+\]$", text)]
+    at = max((i for i in marks if 0 < i <= limit), default=None)
+    if at is not None:
+        kept = text[:at].rstrip()
+        parts = {"kind": "cut", "pages": sum(1 for i in marks if i < at), "of": d.get("pages") or len(marks)}
+    else:
+        kept = text[:limit]
+        parts = {"kind": "cut", "chars": limit}
+    d.update(text=kept, chars=len(kept), cut=True, note=doc_note(name=d.get("name") or "the document", **parts))
+    return parts
+
+
+def _note(key: str, name: str, **parts) -> None:
+    notes = getattr(_RUN, "notes", None)
+    if notes is not None:
+        notes.append({"key": key, "name": name, **parts})
+
+
+def _paid_check() -> None:
+    check = getattr(_RUN, "check", None)
+    if check:
+        check()
+
+
+def _transcriber():
+    return getattr(_RUN, "transcribe", None) or claude_transcribe
+
+
+def read_doc(key: str, path: Path) -> dict | None:
+    """One attached document, read once per document: from the cache (by the file's content hash) when it was read before, else read
+    (load_doc) and kept. An unreadable file is None, with a ``skipped`` note (it is cached too, so a scan nobody can read is not paid for
+    again on every segment). A stop raised by the cap or a person goes on up."""
+    path = Path(path).expanduser()
+    cache = getattr(_RUN, "cache", None)
+    entry = None
+    if cache:
+        try:
+            h = hashlib.sha256(path.read_bytes()).hexdigest()
+            entry = Path(cache) / f"{h}.json"
+            got = json.loads(entry.read_text()) if entry.exists() else None
+        except (OSError, ValueError):
+            got = None
+        if isinstance(got, dict) and (isinstance(got.get("text"), str) or got.get("unreadable")):
+            if got.get("unreadable"):
+                _note(key, path.name, kind="skipped")
+                return None
+            return {**got, "name": path.name}
+    try:
+        d = load_doc(path)
+    except ValueError as e:   # no readable text: a scan nobody could read, an empty file. Left out and said, never a failed build
+        print(f"[!] {path.name}: left out ({e})", file=__import__("sys").stderr)
+        _keep(entry, {"unreadable": True})
+        _note(key, path.name, kind="skipped")
+        return None
+    _keep(entry, d)
+    return d
+
+
+def _keep(entry: Path | None, rec: dict) -> None:
+    if entry is None:
+        return
+    try:
+        entry.parent.mkdir(parents=True, exist_ok=True)
+        tmp = entry.with_suffix(f".{threading.get_ident()}.tmp")
+        tmp.write_text(json.dumps(rec, ensure_ascii=False))
+        tmp.replace(entry)
+    except OSError:
+        pass
+
+
+#: Most pages of a scanned PDF that Claude transcribes (a longer scan is cut here and the note says so).
+SCAN_PAGES_MAX = 20
+
+
+def claude_transcribe(png: bytes, label: str = "page") -> str:
+    """One scanned page or picture as text, read by Claude (model stages are Claude-only, ADR 0006) through brief_llm's client, so
+    Bedrock is used where it is set. '' when no model is reachable or the call fails: the caller says so, it never invents."""
+    import base64   # noqa: PLC0415
+    try:
+        import brief_llm as L   # noqa: PLC0415
+        from brief_ingest import _VISION_PROMPT   # noqa: PLC0415
+        from visuals.fit import HAIKU_ALIAS   # noqa: PLC0415
+        msg = L._anthropic_client().messages.create(model=HAIKU_ALIAS, max_tokens=4000, messages=[{"role": "user", "content": [
+            {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": base64.b64encode(png).decode()}},
+            {"type": "text", "text": _VISION_PROMPT}]}])
+    except Exception as e:   # noqa: BLE001
+        print(f"[i] {label}: Claude could not read the page: {type(e).__name__}", file=__import__("sys").stderr)
+        return ""
+    spend = getattr(_RUN, "spend", None)
+    if spend:   # review A: a page read is a paid call: it counts in the deck's cap and its spend ledger
+        try:
+            import price_table   # noqa: PLC0415 (engine/price_table.py)
+            u = getattr(msg, "usage", None)
+            spend(price_table.usd(HAIKU_ALIAS, getattr(u, "input_tokens", 0) or 0, getattr(u, "output_tokens", 0) or 0), "transcribe")
+        except (ImportError, AttributeError, TypeError, ValueError):
+            pass
+    return "".join(b.text for b in msg.content if getattr(b, "type", None) == "text").strip()
+
+
+def scan_text(path: Path, transcribe=None) -> tuple[str, int]:
+    """The text of a scanned PDF (or a picture) read page by page by Claude: ``[pN]`` per page, and the page count."""
+    import io   # noqa: PLC0415
+    transcribe = transcribe or _transcriber()
+    if path.suffix.lower() != ".pdf":
+        _paid_check()
+        return "[p1]\n" + transcribe(path.read_bytes(), path.name), 1
+    import pypdfium2 as pdfium   # noqa: PLC0415 (ships with pdfplumber)
+    doc = pdfium.PdfDocument(str(path))
+    try:
+        n = len(doc)
+        parts = []
+        for i in range(min(n, SCAN_PAGES_MAX)):
+            buf = io.BytesIO()
+            doc[i].render(scale=150 / 72).to_pil().save(buf, format="PNG")
+            _paid_check()   # each page is a paid call: the cap (or a stop) is asked first
+            parts.append(f"[p{i + 1}]\n" + transcribe(buf.getvalue(), f"{path.name} p{i + 1}"))
+    finally:
+        doc.close()
+    return "\n".join(parts), n
 
 
 def load_doc(path: Path) -> dict:
@@ -390,7 +574,8 @@ def load_doc(path: Path) -> dict:
     ``brief_ingest.ingest``; a PDF page by page, each page opened with its [pN] locator (cite it as
     doc:<key>#pN). A PDF with no usable text layer (a scan) is transcribed by ingest and carried
     whole under [p1], with ``transcribed`` saying so. Never drops a page: ``pages`` counts them.
-    A suffix ingest does not know is read as text, as it always was."""
+    A PowerPoint is read slide by slide and an Excel workbook sheet by sheet, each a [pN] (package 61).
+    A suffix ingest does not know is read as text, as it always was (check_doc says first whether it is text)."""
     path = Path(path).expanduser()
     suffix = path.suffix.lower()
     out = {"name": path.name}
@@ -407,20 +592,209 @@ def load_doc(path: Path) -> dict:
                 text, pages = "[p1]\n" + alt, pages or 1
                 if _INGEST_NOTES.get("transcribed"):
                     out["transcribed"] = _INGEST_NOTES["transcribed"]
+            if len(re.sub(r"\[p\d+\]|\s", "", text)) < 40:   # still nothing: Claude reads the pages as pictures
+                got_text, got_pages = scan_text(path)
+                if len(re.sub(r"\[p\d+\]|\s", "", got_text)) > len(re.sub(r"\[p\d+\]|\s", "", text)):
+                    text, pages = got_text, got_pages
+                    out["transcribed"] = "Claude read the scanned pages"
+                    if got_pages > SCAN_PAGES_MAX:   # the scan was read as far as SCAN_PAGES_MAX: the person is told (load)
+                        out["scan_read"] = SCAN_PAGES_MAX
         out["pages"] = pages
+    elif suffix == ".pptx":   # package 61: a PowerPoint slide by slide, each slide opened with its [pN] locator (cite it as doc:<key>#pN)
+        text, pages = pptx_text(path)
+        out["pages"] = pages
+    elif suffix == ".xlsx":   # package 61: a spreadsheet sheet by sheet, each sheet one [pN]
+        text, pages, cut = xlsx_text(path)
+        out["pages"] = pages
+        if cut:
+            out["note"] = cut
     elif suffix in INGEST_SUFFIXES:
         from brief_ingest import _INGEST_NOTES, ingest   # noqa: PLC0415
         text, _ = ingest(path)
         if _INGEST_NOTES.get("transcribed"):
             out["transcribed"] = _INGEST_NOTES["transcribed"]
+        if suffix in IMAGE_SUFFIXES and not text.strip():   # no NIM or local vision endpoint: Claude reads the picture
+            text, _ = scan_text(path)
+            out["transcribed"] = "Claude read the picture"
     else:
         text = path.read_text(encoding="utf-8", errors="replace")
+    if not re.sub(r"\[p\d+\]|\s", "", text):
+        raise ValueError(f"{path.name} gave no readable text (a scan Claude could not read, or an empty file): paste its text or attach a text copy")
     out.update(text=text, chars=len(text))
     return out
 
 
 #: Suffixes brief_ingest.ingest reads (a PDF is read page by page above).
 INGEST_SUFFIXES = (".txt", ".md", ".text", ".eml", ".docx", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")
+#: Package 61: what an attached file may be for the deck to read it (a PDF, Word, PowerPoint, Excel, email, picture or plain text).
+IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")
+TEXT_SUFFIXES = (".txt", ".text", ".md", ".markdown", ".csv", ".tsv", ".json", ".yaml", ".yml", ".log")
+#: Formats a person may attach that the deck cannot read, with what to do instead.
+OLD_FORMATS = {".doc": "Word 97-2003 (.doc) files cannot be read: save it as .docx or PDF",
+               ".ppt": "PowerPoint 97-2003 (.ppt) files cannot be read: save it as .pptx or PDF",
+               ".xls": "Excel 97-2003 (.xls) files cannot be read: save it as .xlsx or CSV",
+               ".key": "Keynote files cannot be read: export it as PowerPoint (.pptx) or PDF",
+               ".pages": "Pages files cannot be read: export it as Word (.docx) or PDF",
+               ".numbers": "Numbers files cannot be read: export it as Excel (.xlsx) or CSV"}
+#: The first bytes of an encrypted Office file (a password-protected .docx, .pptx or .xlsx is an OLE container, not a zip).
+_OLE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+_IMAGE_MAGIC = {".png": (b"\x89PNG",), ".jpg": (b"\xff\xd8",), ".jpeg": (b"\xff\xd8",), ".gif": (b"GIF8",), ".bmp": (b"BM",), ".webp": (b"RIFF",)}
+#: Most rows read of one sheet, and most cells' text of a whole workbook: past them the read says what it left out.
+XLSX_ROWS_MAX = 2000
+XLSX_CHARS_MAX = 400_000
+#: Most bytes of a part of an Office zip that is unpacked (a zip bomb stops here, never fills the disk or memory).
+_PART_MAX = 64 * 1024 * 1024
+
+
+def pptx_text(path: Path) -> tuple[str, int]:
+    """The words of a PowerPoint, slide by slide: each slide's text boxes, tables and speaker notes under its [pN] locator. Returns
+    (text, slide count)."""
+    from pptx import Presentation   # noqa: PLC0415 (the deck's own render dependency)
+    prs = Presentation(str(path))
+    parts, n = [], 0
+    for n, slide in enumerate(prs.slides, 1):
+        lines = []
+        for shape in slide.shapes:
+            lines += _shape_lines(shape)
+        notes = slide.notes_slide.notes_text_frame.text.strip() if slide.has_notes_slide and slide.notes_slide.notes_text_frame else ""
+        if notes:
+            lines.append(f"Notes: {notes}")
+        parts.append(f"[p{n}]\n" + "\n".join(lines))
+    return "\n".join(parts), n
+
+
+def _shape_lines(shape) -> list:
+    """The text lines of one slide shape: a text box's paragraphs, a table's rows (cells joined with ' | '), a group's shapes in order."""
+    from pptx.shapes.group import GroupShape   # noqa: PLC0415
+    out = []
+    if isinstance(shape, GroupShape):
+        for s in shape.shapes:
+            out += _shape_lines(s)
+        return out
+    if getattr(shape, "has_text_frame", False) and shape.has_text_frame:
+        out += [p.text for p in shape.text_frame.paragraphs if p.text.strip()]
+    if getattr(shape, "has_table", False) and shape.has_table:
+        out += [" | ".join(c.text.strip() for c in row.cells) for row in shape.table.rows]
+    return out
+
+
+def xlsx_text(path: Path) -> tuple[str, int, str]:
+    """The cells of an Excel workbook, sheet by sheet (stdlib only: the .xlsx zip's shared strings and sheet XML), each sheet one [pN]
+    headed by its name, a row as its cells joined with tabs. Returns (text, sheet count, what was left out or '')."""
+    import xml.etree.ElementTree as ET   # noqa: PLC0415
+    ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+          "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships"}
+    with zipfile.ZipFile(path) as z:
+        def part(name):
+            info = z.getinfo(name)
+            if info.file_size > _PART_MAX:
+                raise ValueError(f"a part of it is over {_PART_MAX // (1024 * 1024)} MB unpacked")
+            return ET.fromstring(z.read(info))
+        names = set(z.namelist())
+        shared = []
+        if "xl/sharedStrings.xml" in names:
+            shared = ["".join(t.text or "" for t in si.iter(f"{{{ns['m']}}}t")) for si in part("xl/sharedStrings.xml").findall("m:si", ns)]
+        book = part("xl/workbook.xml")
+        rels = {}
+        if "xl/_rels/workbook.xml.rels" in names:
+            for r in part("xl/_rels/workbook.xml.rels"):
+                rels[r.get("Id")] = r.get("Target", "")
+        out, chars, cut, n = [], 0, "", 0
+        for n, sh in enumerate(book.findall("m:sheets/m:sheet", ns), 1):
+            target = rels.get(sh.get(f"{{{ns['r']}}}id"), f"worksheets/sheet{n}.xml").lstrip("/")
+            target = target if target.startswith("xl/") else "xl/" + target
+            rows = []
+            if target in names:
+                for i, row in enumerate(part(target).iter(f"{{{ns['m']}}}row")):
+                    if i >= XLSX_ROWS_MAX:
+                        cut = cut or f"only the first {XLSX_ROWS_MAX} rows of a sheet are read"
+                        break
+                    cells = []
+                    for c in row.findall("m:c", ns):
+                        v, t = c.find("m:v", ns), c.get("t")
+                        if t == "s" and v is not None and (v.text or "").isdigit() and int(v.text) < len(shared):
+                            cells.append(shared[int(v.text)])
+                        elif t == "inlineStr":
+                            cells.append("".join(x.text or "" for x in c.iter(f"{{{ns['m']}}}t")))
+                        else:
+                            cells.append(v.text if v is not None and v.text else "")
+                    if any(x.strip() for x in cells):
+                        rows.append("\t".join(cells).rstrip("\t"))
+            block = f"[p{n}]\nSheet: {sh.get('name') or n}\n" + "\n".join(rows)
+            if chars + len(block) > XLSX_CHARS_MAX:
+                cut = f"only the first {XLSX_CHARS_MAX:,} characters of the workbook are read"
+                block = block[:max(0, XLSX_CHARS_MAX - chars)]
+            out.append(block)
+            chars += len(block)
+            if chars >= XLSX_CHARS_MAX:
+                break
+    return "\n".join(out), n, cut
+
+
+def _locked(e: BaseException) -> bool:
+    """True when a PDF reader's error (or one it wraps) says the file needs a password."""
+    seen = set()
+    while e is not None and id(e) not in seen:
+        seen.add(id(e))
+        if "Password" in type(e).__name__:
+            return True
+        e = next((a for a in getattr(e, "args", ()) if isinstance(a, BaseException)), None) or e.__cause__ or e.__context__
+    return False
+
+
+def check_doc(path: Path) -> str | None:
+    """Package 61: why the deck cannot read an attached file, in words a person reads ('it is password-protected'), or None when it can.
+    Opens the file as load_doc will, without any model call (a scanned PDF passes: run_deck transcribes it). Never raises."""
+    path = Path(path)
+    suffix = path.suffix.lower()
+    try:
+        head = path.read_bytes()[:8192]
+    except OSError:
+        return "the file could not be opened"
+    if not head:
+        return "the file is empty"
+    if suffix in OLD_FORMATS:
+        return OLD_FORMATS[suffix]
+    try:
+        if suffix == ".pdf":
+            if not head.startswith(b"%PDF") and b"%PDF" not in head[:1024]:
+                return "it is not a PDF (the file may be damaged or renamed)"
+            import pdfplumber   # noqa: PLC0415 (a core dependency)
+            try:
+                with pdfplumber.open(str(path)) as pdf:
+                    if not pdf.pages:
+                        return "the PDF has no pages"
+            except Exception as e:   # noqa: BLE001  (pdfplumber wraps pdfminer's password error in its own)
+                if _locked(e):
+                    return "it is password-protected: save a copy without the password"
+                raise
+            return None
+        if suffix in (".docx", ".pptx", ".xlsx"):
+            kind = {".docx": "Word", ".pptx": "PowerPoint", ".xlsx": "Excel"}[suffix]
+            if head.startswith(_OLE):
+                return f"it is password-protected or saved in an old {kind} format: save a copy without the password as {suffix}"
+            if not zipfile.is_zipfile(path):
+                return f"it is not a {kind} file (the file may be damaged or renamed)"
+            if suffix == ".docx":
+                from brief_ingest import docx_text   # noqa: PLC0415
+                text = docx_text(path)
+            elif suffix == ".pptx":
+                text = pptx_text(path)[0]
+            else:
+                text = xlsx_text(path)[0]
+            return None if re.sub(r"\[p\d+\]|Sheet: .*|\s", "", text) else f"no words were found in this {kind} file"
+        if suffix in IMAGE_SUFFIXES:
+            ok = any(head.startswith(m) for m in _IMAGE_MAGIC[suffix]) and (suffix != ".webp" or head[8:12] == b"WEBP")
+            return None if ok else "it is not a picture this deck can read (the file may be damaged or renamed)"
+        if suffix == ".eml" or suffix in TEXT_SUFFIXES or not suffix or suffix not in INGEST_SUFFIXES:
+            if b"\x00" in head:
+                known = suffix == ".eml" or suffix in TEXT_SUFFIXES
+                return ("it is not a text file (the file may be damaged or renamed)" if known else
+                        f"this kind of file ({suffix or 'no extension'}) cannot be read: save it as PDF, Word (.docx), PowerPoint (.pptx) or text")
+            return None if path.read_text(encoding="utf-8", errors="replace").strip() else "the file has no words in it"
+        return None
+    except Exception as e:   # noqa: BLE001  (any reader failure is an honest 'could not read', never a crash of the build)
+        return f"it could not be read ({type(e).__name__}): the file may be damaged"
 
 
 def _research_coverage(inp: Inputs, chain_len: int) -> dict:
@@ -459,10 +833,25 @@ def load(brief: Path | None, research: Path | None = None, doc_facts: Path | Non
         inp.facts, inp.findings, inp.sources, inp.docs = r["facts"], r["findings"], r["sources"], r["docs"]
         inp.rejected_pins, inp.research_doc_id, inp.research_title = r["rejected_pins"], r["doc_id"], r["title"]
         cov.update(_research_coverage(inp, r["chain_len"]))
+    left = DOCS_TEXT_MAX
     for key, path in docs or []:
         if key in inp.docs:
             raise ValueError(f"document key {key!r} is used twice: each document needs its own key")
-        inp.docs[key] = load_doc(path)
+        d = read_doc(key, path)   # once per document (cached by content), an unreadable file left out with a note, never a failed build
+        if d is None:
+            continue
+        name = d.get("name") or Path(path).name
+        if left <= 0:   # the documents before it fill what the deck reads at once
+            _note(key, name, kind="over")
+            continue
+        if d.get("scan_read"):
+            d["note"] = doc_note("cut", name, pages=d["scan_read"], of=d.get("pages"))
+            _note(key, name, kind="cut", pages=d["scan_read"], of=d.get("pages"))
+        cut = doc_cap(d, min(DOC_TEXT_MAX, left))
+        if cut:
+            _note(key, name, **cut)
+        left -= d.get("chars") or len(d.get("text") or "")
+        inp.docs[key] = d
     if docs:
         cov["docs"] = {k: d["chars"] for k, d in inp.docs.items()}
     if doc_facts and Path(doc_facts).exists():
@@ -730,12 +1119,29 @@ def from_upstream(data: dict, members: dict | None = None, docs: dict | None = N
     return inp
 
 
-def brand_clan_copy(did: str, data: dict, read) -> dict:
+def brand_clan_copy(did: str, data: dict, read, read_example=None) -> dict:
     """The Brand Clan a deck wears, as look.brand_tokens reads it: its frozen copy, its document id, and its logo files by variant
     (``_logo_files``). Its logo files travel with it (owner 2026-11-24, "Yes it reaches deck"): the host copies each published logo to
     human/assets/brand/<brand document id>/<file> on attach and Update (napkin-host library::brand_logo_entry). ``read(entry)`` gives a
-    file's bytes or None: from the deck document (--deck) or from what the middleware carried (--brand-upstream, acceptance A60)."""
+    file's bytes or None: from the deck document (--deck) or from what the middleware carried (--brand-upstream, acceptance A60).
+
+    Its example pictures (``imagery.examples[]``, interface I-1, deck-more-pictures) travel the same way, at the same path scheme: each file
+    found is matched to its example by the asset's file name for its ``rights`` and ``note`` and listed in ``_example_files`` as
+    ``[{id, name, bytes, rights, note}]`` (images.brand_example_assets places only stated rights). ``read_example`` reads them (default
+    ``read``: the deck document holds both)."""
     brand = {**data, "_document_id": did}
+    exs = []
+    for ex in ((brand.get("imagery") or {}).get("examples") or []) if isinstance(brand.get("imagery"), dict) else []:
+        a = str((ex or {}).get("asset") or "") if isinstance(ex, dict) else ""
+        if not a:
+            continue
+        name = a.rsplit("/", 1)[-1]
+        got = (read_example or read)(f"human/assets/brand/{did}/{name}")
+        if got:
+            exs.append({"id": str(ex.get("id") or name), "name": name, "bytes": got, "rights": str(ex.get("rights") or "unknown"),
+                        "note": str(ex.get("note") or "")})
+    if exs:
+        brand["_example_files"] = exs
     files = {}
     for lg in ((brand.get("visual") or {}).get("logos") or []):
         a = str((lg or {}).get("asset") or "")

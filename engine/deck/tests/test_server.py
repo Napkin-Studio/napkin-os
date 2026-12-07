@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from deck import server as srv
+from deck import server as srv, spec
 
 FERN = Path(__file__).parent / "fixtures" / "fernley"
 PROMPT = (FERN / "prompt.txt").read_text().strip()
@@ -53,7 +53,7 @@ def wait(base: str, doc: str, until=("gate", "done", "failed")) -> dict:
 
 
 def start(e, doc="doc1", approvals=None, **kw):
-    return call(e.base, "/run", {"doc": doc, "inputs": INPUTS, "approvals": approvals or {}, "mode": "replay", "render": False, **kw})
+    return call(e.base, "/run", {"doc": doc, "inputs": INPUTS, "approvals": approvals or {}, "mode": "replay", "render": False, "stop_at_every_step": True, **kw})   # all three gates held, as before the straight-through run (DECK_AUTOPICK)
 
 
 def stage_files(e, doc="doc1") -> set[str]:
@@ -97,7 +97,7 @@ def test_after_the_last_gate_the_deck_is_built_and_the_document_gets_everything_
     assert v["state"] == "done" and v["run"]["stage"] == "review" and v["run"]["done"]["slides"] > 0
     p = v["payload"]
     assert set(p) == {"deck", "validation", "evidence", "report", "exports", "done"} and p["deck"]["order"] and p["evidence"]
-    assert p["report"]["cost_usd"] == 0 and p["report"]["mode"] == "replay" and p["exports"] == {}
+    assert p["report"]["cost_usd"] == 0 and p["report"]["mode"] == "replay" and p["exports"] == ({"notes": p["exports"]["notes"], "coverage": p["exports"]["coverage"]} if spec.RESERVE else {})   # under the reserve rule the run writes the working notes and the coverage
     assert call(engine.base, "/file/doc1/deck.pdf")[0] == 404, "a file that was not written is not served"
 
 
@@ -175,7 +175,7 @@ def test_the_last_step_without_a_renderer_is_refused_before_it_starts(engine, mo
     start(engine, approvals={"storyline": done["storyline"]}); wait(engine.base, "doc1")
     start(engine, approvals={k: done[k] for k in ("storyline", "territories")}); wait(engine.base, "doc1")
     monkeypatch.setattr(srv.shutil, "which", lambda name: None)
-    status, err = call(engine.base, "/run", {"doc": "doc1", "inputs": INPUTS, "approvals": done, "mode": "replay"})
+    status, err = call(engine.base, "/run", {"doc": "doc1", "inputs": INPUTS, "approvals": done, "mode": "replay", "stop_at_every_step": True})
     assert status == 409 and err["error"]["type"] == "no_renderer" and "soffice" in err["error"]["message"]
 
 
@@ -188,14 +188,14 @@ def test_web_render_builds_the_pptx_and_the_web_deck_with_no_libreoffice(engine,
     start(engine, approvals={k: done[k] for k in ("storyline", "territories")}); wait(engine.base, "doc1")
     monkeypatch.setattr(srv.shutil, "which", lambda name: None)
     monkeypatch.setenv("NAPKIN_DECK_RENDER", "web")
-    status, _ = call(engine.base, "/run", {"doc": "doc1", "inputs": INPUTS, "approvals": done, "mode": "replay"})
+    status, _ = call(engine.base, "/run", {"doc": "doc1", "inputs": INPUTS, "approvals": done, "mode": "replay", "stop_at_every_step": True})
     assert status == 202
     v = wait(engine.base, "doc1")
     assert v["state"] == "done", v
     files = {p.name for p in (engine.dir / "doc1").rglob("*") if p.is_file()}
     assert {"deck.pptx", "deck.html"} <= files and "deck.pdf" not in files
     assert "not visually checked" in v["payload"]["report"]["qa"]
-    assert set(v["payload"]["exports"]) == {"web", "pptx"}
+    assert set(v["payload"]["exports"]) == {"web", "pptx"} | ({"notes", "coverage"} if spec.RESERVE else set())   # the reserve rule writes the two working files
 
 
 def test_a_territory_picked_in_a_replay_is_said_not_applied(engine):
@@ -217,7 +217,8 @@ def test_live_stops_at_the_cap_before_it_spends_more(tmp_path):
         time.sleep(0.05)
     with pytest.raises(srv.Refused) as e:
         s.run({"doc": "d", "inputs": INPUTS, "mode": "live", "approvals": {"storyline": {"decision": "approve"}}, "render": False})
-    assert e.value.status == 402 and e.value.kind == "cost_cap" and "NAPKIN_DECK_MAX_USD" in e.value.message
+    assert e.value.status == 402 and e.value.kind == "cost_cap" and e.value.message == srv.COST_CAP
+    assert "NAPKIN_DECK_MAX_USD" not in e.value.message, "the person reads plain words, never the setting's name"
 
 
 def test_the_cap_adds_what_each_call_cost_and_refuses_the_next():
@@ -305,7 +306,7 @@ def _built_web_deck(engine, monkeypatch, doc="doc1"):
     start(engine, doc=doc, approvals={k: done[k] for k in ("storyline", "territories")}); wait(engine.base, doc)
     monkeypatch.setattr(srv.shutil, "which", lambda name: None)
     monkeypatch.setenv("NAPKIN_DECK_RENDER", "web")
-    call(engine.base, "/run", {"doc": doc, "inputs": INPUTS, "approvals": done, "mode": "replay"})
+    call(engine.base, "/run", {"doc": doc, "inputs": INPUTS, "approvals": done, "mode": "replay", "stop_at_every_step": True})
     return wait(engine.base, doc)
 
 
@@ -320,6 +321,26 @@ def test_a_built_deck_is_still_served_after_the_engine_restarts(engine, monkeypa
     again = fresh.get("doc1")
     assert again["state"] == "done" and again["payload"]["exports"] == v["payload"]["exports"]
     assert again["run"]["done"] == v["run"]["done"]
+
+
+def test_the_working_notes_and_the_coverage_are_listed_and_served_by_name(engine, monkeypatch):
+    """The Deck page's Working notes and Coverage downloads: the engine lists the two working files with the exports (names and sizes) and
+    serves them by name, the notes as markdown; a name that is not on the list is still refused. (run_deck._write_working_files writes them
+    under the reserve rule; here they are put beside a built deck as it would.)"""
+    from deck import run_state as rs
+    v = _built_web_deck(engine, monkeypatch)
+    assert v["state"] == "done" and ("notes" in v["payload"]["exports"]) is bool(spec.RESERVE), "a file that does not exist is not listed"
+    out = next(p.parent for p in (engine.dir / "doc1").rglob("deck.html"))
+    (out / "working_notes.md").write_text("# Working notes: Fernley\n\nFor the team, not the client.\n")
+    (out / "coverage.json").write_text(json.dumps({"rows": [], "answered": 0, "open": 0}))
+    ex = rs.exports_for(out)
+    assert ex["notes"] == {"file": "working_notes.md", "bytes": (out / "working_notes.md").stat().st_size}
+    assert ex["coverage"] == {"file": "coverage.json", "bytes": (out / "coverage.json").stat().st_size}
+    data, ctype = srv.Server(engine.cfg).file("doc1", "working_notes.md")
+    assert data.startswith(b"# Working notes") and ctype.startswith("text/markdown")
+    status, cov = call(engine.base, "/file/doc1/coverage.json")
+    assert status == 200 and cov == {"rows": [], "answered": 0, "open": 0}
+    assert call(engine.base, "/file/doc1/deck.json")[0] == 404, "only the listed files are served"
 
 
 def test_a_build_the_restart_cut_short_says_build_again(engine):
@@ -338,3 +359,130 @@ def test_a_document_the_engine_never_ran_is_still_no_run(engine):
     with pytest.raises(srv.Refused) as e:
         srv.Server(engine.cfg).get("never")
     assert e.value.status == 404 and e.value.kind == "no_run"
+
+
+# ── package 58: an attached plain-text file is read as a source ──────────────────────────────────────────────────────────────────
+BRIEF_TXT = ("Zestcrate (FICTIONAL) client brief\n\nZestcrate delivers 14,000 citrus boxes a month to offices in three cities.\n"
+             "Objective: grow repeat orders by 20% in 2027.\nAudience: office managers who order for 30 or more people.\n")
+DOCS = [{"name": "zestcrate-brief.txt", "text": BRIEF_TXT}]
+
+
+def test_an_attached_text_document_reaches_the_engine_as_a_source(tmp_path, monkeypatch):
+    """The middleware sends the page's kept words as documents; the server writes each under its own name and passes it as --doc, so
+    run_deck reads it. Before package 58 the request carried no documents and the deck was built from the prompt alone."""
+    cfg = srv.Settings({"NAPKIN_DECK_DATA": str(tmp_path / "runs"), "NAPKIN_DECK_REPLAY": str(FERN / "stages"), "NAPKIN_DECK_PORT": "0"})
+    s = srv.Server(cfg)
+    d = srv.Doc(tmp_path / "doc", "doc")
+    d.folder = tmp_path / "doc" / "k"
+    seen = []
+    monkeypatch.setattr(srv.run_deck, "main", lambda argv: seen.append(list(argv)) or {})
+    req = srv.validate_request({"doc": "doc", "inputs": INPUTS, "documents": DOCS, "mode": "replay", "render": True}, cfg)
+    s.call_engine(d, req, None)
+    argv = seen[0]
+    key, _, path = argv[argv.index("--doc") + 1].partition("=")
+    assert key == "zestcrate_brief" and Path(path).name == "zestcrate-brief.txt" and Path(path).read_text() == BRIEF_TXT
+    s.call_engine(d, srv.validate_request({"doc": "doc", "inputs": INPUTS, "mode": "replay", "render": True}, cfg), None)
+    assert "--doc" not in seen[1], "a request with no documents passes none"
+    assert not (tmp_path / "doc" / "documents").exists(), "a document taken off the deck is not read again"
+
+
+def test_the_engine_reads_the_written_document_and_built_from_names_it(tmp_path):
+    """What run_deck makes of the server's --doc: the text is read (a .txt goes through brief_ingest), and built_from names the file."""
+    from deck import inputs, intake
+    argv = srv.doc_args(tmp_path, DOCS + [{"name": "notes/scan.pdf", "text": "Scan transcript: 9 stores."}])
+    docs = [tuple(argv[i + 1].split("=", 1)) for i in range(0, len(argv), 2)]
+    inp = inputs.load(None, docs=[(k, Path(p)) for k, p in docs], prompt_text="Pitch for Zestcrate")
+    assert inp.docs["zestcrate_brief"]["text"] == BRIEF_TXT and "14,000" in inp.docs["zestcrate_brief"]["text"]
+    assert inp.docs["scan_pdf"]["text"] == "Scan transcript: 9 stores.", "words sent under a PDF's name are read as the text they are"
+    bf = intake.tier(inp)
+    assert bf["tier"] == "prompt+documents" and bf["documents"] == ["zestcrate-brief.txt", "scan.pdf.txt"]
+
+
+def test_attaching_a_document_starts_a_fresh_run():
+    base = {"inputs": INPUTS}
+    assert srv.inputs_key(INPUTS, {**base, "documents": []}) == srv.inputs_key(INPUTS, base), "no documents: the key it always had"
+    with_doc = srv.inputs_key(INPUTS, {**base, "documents": DOCS})
+    assert with_doc != srv.inputs_key(INPUTS, base)
+    assert with_doc != srv.inputs_key(INPUTS, {**base, "documents": [{**DOCS[0], "text": BRIEF_TXT + "Budget: 80k.\n"}]})
+
+
+@pytest.mark.parametrize("docs", [
+    "zestcrate-brief.txt",
+    [{"name": "a.txt"}],
+    [{"name": "", "text": "words"}],
+    [{"name": "a.txt", "text": "   "}],
+    [{"name": "a.txt", "text": "x" * (srv.DOC_TEXT_MAX + 1)}],
+    [{"name": "a.txt", "text": "one"}, {"name": "a.txt", "text": "two"}],
+    [{"name": f"d{i}.txt", "text": "w"} for i in range(srv.DOC_MAX + 1)],
+])
+def test_malformed_documents_are_refused_before_any_run(engine, docs):
+    got, err = call(engine.base, "/run", {"doc": "d", "inputs": INPUTS, "documents": docs, "mode": "replay"})
+    assert got == 400 and err["error"]["type"] == "bad_request" and "documents" in err["error"]["message"]
+    assert not any(engine.dir.glob("*")), "nothing is written for a refused request"
+
+
+def test_a_deck_built_with_an_attached_document_names_it_in_built_from(engine, monkeypatch):
+    """End to end on the recording: the attached brief is a source of the built deck, so the 'Built from' line names it."""
+    done = {"storyline": {"decision": "approve"}, "territories": {"decision": "approve"}, "idea": {"decision": "approve"}}
+    for gates in ((), ("storyline",), ("storyline", "territories")):
+        start(engine, doc="zc", approvals={g: done[g] for g in gates}, documents=DOCS); wait(engine.base, "zc")
+    monkeypatch.setattr(srv.shutil, "which", lambda name: None)
+    monkeypatch.setenv("NAPKIN_DECK_RENDER", "web")
+    call(engine.base, "/run", {"doc": "zc", "inputs": INPUTS, "approvals": done, "mode": "replay", "documents": DOCS})
+    v = wait(engine.base, "zc")
+    assert v["state"] == "done", v.get("error")
+    deck = json.loads(next((engine.dir / "zc").rglob("out*/deck.json")).read_text())
+    bf = deck["meta"]["built_from"]
+    assert bf["documents"] == ["zestcrate-brief.txt"] and bf["tier"] == "prompt+documents"
+    assert deck["meta"]["coverage"]["docs"] == {"zestcrate_brief": len(BRIEF_TXT)}
+
+
+# ── package 60 (owner decision): no prompt but a readable document builds a polished deck of the document ─────────────────────────
+LABELLED_TXT = ("Brand-new stores open in spring.\nClient: Zestcrate (FICTIONAL) is launching office boxes\nProject: To confirm: Citrus at work 2027\n"
+                "Zestcrate delivers 14,000 citrus boxes a month.\n")
+EMPTY = {**INPUTS, "prompt": {"text": "  ", "client": "", "project": "", "agency": ""}}
+
+
+def test_no_prompt_and_a_readable_document_runs_on_a_default_prompt_with_names_from_the_document(tmp_path, monkeypatch):
+    cfg = srv.Settings({"NAPKIN_DECK_DATA": str(tmp_path / "runs"), "NAPKIN_DECK_REPLAY": str(FERN / "stages"), "NAPKIN_DECK_PORT": "0"})
+    docs = [{"name": "zestcrate-brief.txt", "text": LABELLED_TXT}]
+    req = srv.validate_request({"doc": "doc", "inputs": EMPTY, "documents": docs, "mode": "replay"}, cfg)
+    assert req["doc_only"] == "zestcrate-brief.txt"
+    assert req["prompt"]["text"].startswith("Turn the attached document (zestcrate-brief.txt) into a polished pitch deck")
+    assert (req["prompt"]["client"], req["prompt"]["project"]) == ("Zestcrate", "Citrus at work 2027"), "'Brand-new' is not a label"
+    assert req["inputs"]["prompt"]["text"] == "  ", "the document's inputs are not rewritten: the run key stays the person's"
+    seen = []
+    monkeypatch.setattr(srv.run_deck, "main", lambda argv: seen.append(list(argv)) or {})
+    d = srv.Doc(tmp_path / "doc", "doc")
+    d.folder = tmp_path / "doc" / "k"
+    srv.Server(cfg).call_engine(d, req, None)
+    argv = seen[0]
+    assert argv[argv.index("--prompt-text") + 1] == req["prompt"]["text"] and "--doc" in argv
+    assert argv[argv.index("--client") + 1] == "Zestcrate" and argv[argv.index("--project") + 1] == "Citrus at work 2027"
+    mine = srv.validate_request({"doc": "doc", "inputs": {**EMPTY, "prompt": {**EMPTY["prompt"], "client": "Zest Co"}}, "documents": docs,
+                                 "mode": "replay"}, cfg)
+    assert mine["prompt"]["client"] == "Zest Co", "a client the person typed wins over the document's"
+
+
+def test_a_given_prompt_stays_the_lead_when_a_document_is_attached(tmp_path):
+    cfg = srv.Settings({"NAPKIN_DECK_DATA": str(tmp_path / "runs"), "NAPKIN_DECK_REPLAY": str(FERN / "stages"), "NAPKIN_DECK_PORT": "0"})
+    req = srv.validate_request({"doc": "doc", "inputs": INPUTS, "documents": DOCS, "mode": "replay"}, cfg)
+    assert req["prompt"] == INPUTS["prompt"] and req["doc_only"] is None
+
+
+def test_the_names_of_several_documents_and_the_line_the_page_shows():
+    two = [{"name": "a.txt", "text": "x"}, {"name": "b.md", "text": "y"}]
+    assert srv.doc_only_name(two) == "a.txt and b.md" and srv.doc_only_name(two + [{"name": "c.txt", "text": "z"}]) == "a.txt and 2 more documents"
+    assert srv.doc_only_line("a.txt") == "No prompt given: building a polished deck from a.txt."
+    assert "the attached documents (a.txt and b.md)" in srv.doc_only_prompt({}, two)["text"]
+    assert srv.doc_names([{"name": "a.txt", "text": BRIEF_TXT}]) == {"client": "", "project": ""}, "an unlabelled document: nothing is guessed"
+
+
+def test_a_deck_from_a_document_alone_builds_and_says_so_on_the_page(engine):
+    status, _ = call(engine.base, "/run", {"doc": "solo", "inputs": EMPTY, "approvals": {}, "mode": "replay", "render": False, "documents": DOCS})
+    assert status == 202
+    v = wait(engine.base, "solo")
+    assert v["state"] == "gate" and v["run"]["gate"]["id"] == "storyline"
+    assert "No prompt given: building a polished deck from zestcrate-brief.txt." in v["notices"]
+    got, err = call(engine.base, "/run", {"doc": "none", "inputs": EMPTY, "mode": "replay"})
+    assert got == 400 and err["error"]["type"] == "no_inputs" and "no readable document" in err["error"]["message"]

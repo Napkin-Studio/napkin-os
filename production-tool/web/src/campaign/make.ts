@@ -18,6 +18,7 @@ import type { JobCtx } from '../doc/ui'
 import { assetRef } from '../jobs/assets'
 import { resolveMediaUrl } from '../lib/media'
 import { getBlob, putBlobAs } from '../lib/blobs'
+import { ensureVideoPosters } from '../lib/videoPoster'
 import { landingWhy } from '../jobs/landing'
 import type { JobRunner } from '../jobs/runner'
 import type { Relay } from '../relay'
@@ -315,7 +316,9 @@ export async function landSize(store: DocumentStore, job: Job, ctx: Extract<JobC
   const look = plate && PAID.has(s.method) && d.format_sets[s.set_id]?.master.asset
     ? await lookOf(await getBlob(d.format_sets[s.set_id].master.asset!), await getBlob(plate.sha256)).catch(() => undefined)
     : undefined
-  return landUpdate(store, (x) => { applySize(x, job, ctx.sizeId, plate, look) }, landingWhy(store, job.jobId, what))
+  const landed = await landUpdate(store, (x) => { applySize(x, job, ctx.sizeId, plate, look) }, landingWhy(store, job.jobId, what))
+  void ensureVideoPosters(store)
+  return landed
 }
 
 /** Sizes that are out of date: their master changed (and they are not locked), or they were marked stale. */

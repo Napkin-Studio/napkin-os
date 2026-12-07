@@ -98,11 +98,19 @@ name the stand-in, its port, or branch on which implementation answered.
   chain holds on its research names that document, and `marks_of` and the engine's marks check read it there. A mark naming a document
   the Deck does not hold is still refused.
 - **`brand_upstream`** (2026-11-25, acceptance A60): on a Deck Maker document that wears a Brand Clan (its `lineage.attached[]` entry of app
-  `ie.napkin.brand`), the host sends `{id, version, data, logos}`: the frozen copy at `data.upstream.<id>` whole, the version held, and its
-  logo files as the host copied them in on attach or Update (`logos`: `human/assets/brand/<id>/<file>` to base64; at most 4 MB of files).
+  `ie.napkin.brand`), the host sends `{id, version, data, logos, examples}`: the frozen copy at `data.upstream.<id>` whole, the version held, and its
+  logo and example files as the host copied them in on attach or Update (`logos` and `examples`: `human/assets/brand/<id>/<file>` to base64; at most 4 MB of logo files and 24 MB of example files).
   `build_deck@1` forwards it to the engine as `brand_upstream` (anything else is dropped), and the engine dresses the deck from it as from a
   deck document (`run_deck --brand-upstream`): the Brand Clan's colours, type and logo. Absent when the Deck wears none. (Before it, a deck
   whose Start said it wore the client's Brand Clan was built in the default look: the middleware saw only the index.)
+- **`attached_documents`** (2026-12-06, package 61, `features/deck-maker-intake.clan`): on a Deck Maker document's **`build_deck`**
+  request only (never on `job_status` or any other task, never on another app), the files the person attached (`data.inputs.documents`)
+  whose words the page did not keep, in that order: `{name, data}` the file's bytes in base64 as uploaded (`human/assets/<name>`, read from
+  the workspace file store when it is a link); `{name, text, why}` for a file over a cap whose text the host extracted on upload
+  (`human/assets/.extracted/<name>.txt`, at most 120,000 characters): its words only; `{name, skipped}` a file not sent, with the reason
+  a person reads (over a cap with no extracted text, no longer in the document, past 20 files). Caps: **10 MB a file, 16 MB together**
+  (raw bytes; base64 adds a third). With a Brand Clan's 4 MB of logos and 24 MB of examples the body stays under the middleware's 64 MiB.
+  Absent when no attached file needs sending (`crates/napkin-host/src/ops/read.rs` `attach_deck_documents`).
 - **`upstream_ask`** (2026-11-09, features/spinoff-and-links): on a document
   whose pipeline declares `extract_ask`, the ask of the brief it carries:
   `{document_id, direct, fields: {<path>: text}}`, the paths drawn only from
@@ -1829,26 +1837,45 @@ deck engine (`engine/deck/server.py`) and writes what the engine reports into th
   An investor deck has the storyline gate only.
 - **The change.** Each poll that finds the engine's report changed carries one staged change. Its `data_patch` writes the run keys
   the engine owns (`run.state`, `run.stage`, `run.stages`, `run.gate`, `run.agent`, `run.checks`, `run.error`, `run.done`,
-  `run.images`, `run.human` and `run.mode` (deck-gate-edits), never a cost; a key the run no longer has, such as the agent at a gate or the gate once approved, is set to `null`), and once the deck
+  `run.images`, `run.human` and `run.mode` (deck-gate-edits), `run.auto`, `run.documents` (package 61), never a cost; a key the run no longer has, such as the agent at a gate or the gate once approved, is set to `null`), and once the deck
   is built `deck`, `validation`, `evidence`, `report` and `exports` (file names and sizes: the files stay on the engine's disk). It never writes
   `run.approvals`, `run.decisions` or `run.gate_requests`: the person writes those beside it, so the **read-set** names `run.<key>`, never
   the whole `run`, and a decision the person made while the job ran does not make the host judge the job's base stale. Each change
   carries one `edit` decision by `build_deck@1.x/engine` with its reasoning; its `targets` are the paths it writes. The merged data
   validates against the app's `schema.json`. A repeated poll of a finished job returns the same change, and the host skips it (§5).
+- **A dropped engine is asked again** (review A, 2026-12-06). A call that gets no answer, times out or gets a 5xx or 429 (the engine
+  being deployed or restarted, a load balancer's 502) is asked again with growing waits (1, 2, 4, 8, 15, then 30 s): a start for up to
+  2 minutes, a poll for up to 10. A refusal (another 4xx) is the engine's answer and is not asked again.
+- **Already building is not a failure.** The engine's own `409 job_state` on the start (another tab's job, a job the middleware lost in a
+  restart, a start whose answer was lost and asked again) attaches the job to the build under way: it reads that build to its end and
+  writes it as its own. When that build ends because a person stopped it (`error.kind: stopped`), the job then starts its own build once.
 - **Failure is shown as failure.** An engine that answers an error, does not answer in time, cannot be reached, or answers something that
-  is not a run ends the job `failed` with its message (`job.error.type`: the engine's own type, or `engine_timeout`, `engine_unreachable`,
-  `engine_garbage`), and the run is written `failed` with the same message in `run.error` (`retryable: true`, the running row marked
-  `failed`, the agent in its `error` state). Nothing is ever made up: no deck, no cost, no percentage. What the engine had already written
-  stays in its cache, so the next call resumes there.
-- **Errors at the call.** `400 invalid_input` when `inputs.prompt.text` is empty; `503 engine_unavailable` when no engine is configured
-  (`NAPKIN_DECK_ENGINE_URL` unset); `409 job_state` when a `build_deck` for this document is still running (one segment at a time). The
-  engine itself runs one segment at a time too: its own 409 ends this job `failed`, with its message.
-- **Cancel.** `cancel_job` stops the job at once. The engine's segment cannot be stopped from here: it finishes, and its stage outputs
-  stay in the engine's cache.
+  is not a run ends the job `failed` with its message (`job.error.type`: the engine's own type, its `error.kind` (`cost_cap`, `stopped`,
+  `deadline`) when the engine's run failed, or `engine_timeout`, `engine_unreachable`, `engine_garbage`), and the run is written `failed`
+  with the same message in `run.error` (the running row marked `failed`, the agent in its `error` state). `retryable` is `false` for a
+  spending-limit stop (`cost_cap`: a person approves more spend first) and `true` otherwise. **A `failed` is never written while the
+  engine's last answer was `building`**: then only the job fails (`job.error`), the run keeps the engine's own state, and the app builds
+  again, which attaches to the build (above). Nothing is ever made up: no deck, no cost, no percentage. What the engine had already
+  written stays in its cache, so the next call resumes there.
+- **Errors at the call.** `400 invalid_input` when the prompt is empty and no readable document is attached; `503 engine_unavailable`
+  when no engine is configured (`NAPKIN_DECK_ENGINE_URL` unset); `409 job_state` when a `build_deck` for this document is still running
+  (one segment at a time), with `error.job_id`: the running job, which the app reads with `job_status` (a new tab or a reload attaches
+  to it instead of showing Building with no job).
+- **Cancel.** `cancel_job` (by `job_id`) or `cancel_deck` (by the document: `input {}`, for an app that lost the job id) ends the job
+  `cancelled` at once and asks the engine to stop the segment (`POST /cancel/<doc>`). The engine stops it at its next safe point (its next
+  paid model call is refused; it checks between steps), so the run still reads `building` (with the notice "Stopping: ...") until the call
+  under way ends, then `failed` with `run.error.kind: stopped`, `retryable: true`, every finished stage kept. The cancelled job goes on
+  reading the engine (up to 15 minutes) and writes that end, so the app keeps polling `job_status` until `run.state` leaves `building`.
+  `cancel_deck` with no job running asks the engine directly and answers a finished short job: `result {summary, engine {state, mode,
+  notices}}`, change `null` (summary "Nothing is building on this document." when the engine has no run of it). Building again picks
+  up from the last finished step.
 - **Cost.** No cost reaches the document or the app: costs are for the Napkin team only, never in the product (Sai,
   19 Nov 2026). The engine's `run.cost_usd` and its report's `cost_usd`, `engine_usd_total` and `usd_basis` are dropped here, and
   an older document's `run.cost_usd` is set to `null`. The picture cards keep their prices: a yes to a spend names it. `trace.usage` reports
-  zeros: the engine's model calls are its own, capped there (`NAPKIN_DECK_MAX_USD`), not metered by this middleware.
+  zeros: the engine's model calls are its own, capped there (`NAPKIN_DECK_MAX_USD`), not metered by this middleware. Since review A
+  (2026-12-06) the cap is the document's whole life: the engine keeps a spend total per document that only goes up
+  (`<data>/<doc>/spend.json`; a prompt edit, a retry or a pick at a gate no longer resets it), scanned-page reads included. The person
+  reads "This deck has reached its spending limit. Ask a person on your team who can approve more spend." (`run.error.kind: cost_cap`).
 - **The person's words and asks at the gates** (deck-beat-editor 2026-11-25, deck-gate-edits 2026-11-29). Beside `run.approvals` the body
   carries, each only when the document has it, as the app wrote it (the middleware never writes these keys):
   - `storyline_edit {base, beats: [{key, title, words}], proposition?, by, at}` from `run.storyline_edit`: the person's storyline at
@@ -1864,8 +1891,22 @@ deck engine (`engine/deck/server.py`) and writes what the engine reports into th
   each request once, at the gate the run holds; one for a gate the run has not reached waits, one for a gate it has passed is refused in
   words. A retry and an own idea need a live run: on a replay both are refused in words and change nothing. The engine reports
   `run.human {requests: {<id>: {gate, kind, status: done|refused, message}}}` and `run.mode` (`replay` | `live`), which this task writes.
-- **Not yet.** `ask_change` (rewrite one slide's words; no handler, so a request for it is `400 unknown_task`), the document's brief and
-  research as inputs, the person's intake answers, attached documents, acting on an `edit` decision without words, and a poll that survives a
+- **Attached documents** (package 58, 2026-12-06; package 61, 2026-12-06). The engine is sent `documents`, a list of at most 20 in the
+  person's order, each name once, each exactly one of: `{name, text}` (the words the page kept for a plain-text file,
+  `inputs.documents[].text`, at most 120,000 characters; or the host's extracted words of an oversized file, then with `why`),
+  `{name, data}` (the file's own bytes in base64 from `clan.attached_documents`, at most 10 MB decoded) or `{name, skipped}` (a file the host
+  did not send, and why). `build_deck` forwards only names that are in `inputs.documents`; a file the host sent nothing for (an older host)
+  is left out as before; a malformed entry is dropped. The engine refuses a malformed list with `400 bad_request` before any run. It writes
+  each file under its own name (bytes keep their suffix) and opens it first with no model call (`engine/deck/inputs.py` `check_doc`): PDF,
+  Word (.docx), PowerPoint (.pptx, slide by slide), Excel (.xlsx, sheet by sheet), email (.eml), pictures and plain text are read; a
+  password-protected, damaged or old-format file (.doc, .ppt, .xls, Keynote, Pages, Numbers) gets no `--doc`. Each readable file is a
+  source cited `doc:<key>#pN`. The engine reports **`run.documents`** `[{name, read, why?, note?, pages?}]`, one per document, which this
+  task writes (a run key it owns): `read: false` carries `why`, and the Documents list shows "Could not read <name>: <why>"; a partial read
+  carries `note`. Never a silent drop, never a read that did not happen. Attaching or changing a document starts a fresh run (it is part of
+  the engine's inputs key).
+- **Not yet.** `ask_change` (rewrite one slide's words; no handler, so a request for it is `400 unknown_task`; the app no longer writes
+  `change_requests`, which nothing read: package 65 writes `review.edits` instead), the document's brief and
+  research as inputs, the person's intake answers, acting on an `edit` decision without words, and a poll that survives a
   restart of the middleware (an in-memory job store, as everywhere here: the next `build_deck` resumes from the engine's cache).
 - **Pictures (deck-image-gen).** With `NAPKIN_DECK_IMAGES=1` on the engine, the request may carry `marks` (always sent by `build_deck`: the
   document's Confidential parts, `[]` when none), `review` and `approver`, and `run.approvals.images {decision approve, by human:<id>, at,
@@ -1874,6 +1915,31 @@ deck engine (`engine/deck/server.py`) and writes what the engine reports into th
   over_cap, prompts {<slide>.<slot>: prompt}`. The app does no arithmetic and the middleware makes no picture: the engine plans, makes only
   for a yes naming an open card, and a yes for a card that is no longer open fails the segment with `stale_card`. The API key is the
   engine host's environment (`RUNWAYML_API_SECRET`) and never travels in a request.
+- **Picture controls (deck-picture-controls, 2026-12-01).** `build_deck` sends `look.make_pictures` (a boolean, from the document's
+  `look.make_pictures.on`; absent when never set, and the engine reads absent as on) beside `look.size`. On, the engine's last segment
+  makes draft pictures for the slides short of one within the deck's picture cap ($2.00 by default) with no card; off, the cards above
+  wait for a yes. The person's picture actions travel inside `review` as `review.pictures['<slide>.<slot>'] = {action, by, at, version?,
+  words?, mode?, source?, key?}` (action: `try_again`, `change` {words, mode parts|redraw}, `final`, `pick` / `apply` / `keep_both` /
+  `discard` / `delete` {version}, `replace` {source, key}, `remove`), one row per slot, which the app replaces whole with a merge patch
+  (unused fields null). The engine applies each action once and writes what happened, the versions with thumbnails and the spend line to
+  `pictures.json`, which `fetch_deck_file` serves. No new route.
+- **Slide edits (editable Deck slides, packages 64 to 67, 2026-12-06).** The person's changes on built slides travel inside `review` as
+  `review.edits`, an append-only log the app writes whole: `[{id, part, op, before?, after?, base_sha?, note?, undoes?, refs?, asked_by?,
+  by, at}]`, op `words` | `rewrite` | `slide_again` | `undo`. `part` is the web deck's `data-part` id (`s04.title`, `s04.b2`,
+  `s04.b2.i3`, counted from 0), `s04` for the whole slide and `s04.notes` for its speaker notes. An undo names its entry (`undoes`) and
+  carries that entry's `before` as its `after`. `refs` on a words entry are the sources the person attached (Attach a source); a
+  `rewrite` entry is `by: agent:deck` with the line's `refs` and `asked_by`. `base_sha` is one rule on both sides: the first 12 hex of
+  the sha256 of the part's value as the page showed it, as canonical JSON (keys sorted, no spaces; `slide_edit.fingerprint`, a shared
+  test vector in the engine's and the app's tests); empty for a whole-slide or notes entry. A stale entry is refused in words on
+  `meta.needs_you`. The asks to write one line again are `review.rewrites` (`[{id, part, before, refs, slide, base_sha, note?, by,
+  at}]`): the engine acts on each once with Claude (`engine/deck/slide_rewrite.py`) and adds the done ones to `review.edits` for that
+  build (the page records them). Move to appendix is `review.appendix` (`[{id, slide, title, to: appendix|story, by, at}]`); a
+  `slide_again` without its words, and its undo, are written by `engine/deck/slide_level.py`, not `slide_edit`. `build_deck` passes
+  `review` whole and adds `review.vouched` (`{<part id>: {by, at}}`): the document's `intake.verified` entries that name a part (I
+  vouch for it), which the engine's numbers checks read for that line. The document schema checks each entry's shape. The engine writes
+  them into the run's review file, keys the out folder by a hash of the edits, the moves and the vouches (a change rebuilds from the
+  cached stages, never a paid stage), and applies them before the layout plan (`engine/deck/slide_edit.py`). An entry it cannot apply
+  is one line on `meta.needs_you`, never a failed segment. No new route.
 - **Production pictures (deck-prod-picker).** `attach_production@1` (short, writes nothing) takes `input {name, data_b64}`: a Production
   `.clan` or export `.zip` the person attached, base64, at most 64 MB (`413 too_large` above; `400` for any other name or bad base64). It
   sends the bytes to the engine's `POST /production {doc, name, data_b64}`, which checks the file as its picker reads it and keeps it by
@@ -1881,7 +1947,7 @@ deck engine (`engine/deck/server.py`) and writes what the engine reports into th
   passes `inputs.production {sha256, fetch, look}` on every segment (absent when the document names no file); the engine adds
   `--production FILE`, and `--production-fetch` / `--production-look` only when the person turned them on. The payload gains
   `production` (the picker's view, never a location). Nothing is fetched by the middleware.
-- **Deck files (deck-cloud).** `fetch_deck_file@1` (short, writes nothing) takes `input {name}`, `deck.html` or `deck.pptx`, and answers `result {name, media_type, bytes, data_b64}` from the deck engine's `GET /file/<doc>/<name>`; any other name is a 400, a file not built yet a 404 `no_file`, no engine a 503. The PDF is not served: the app sends `deck.html` to the host's Chromium export.
+- **Deck files (deck-cloud).** `fetch_deck_file@1` (short, writes nothing) takes `input {name}`, `deck.html`, `deck.pptx` or `pictures.json` (Review's picture panel, deck-picture-controls), and answers `result {name, media_type, bytes, data_b64}` from the deck engine's `GET /file/<doc>/<name>`; any other name is a 400, a file not built yet a 404 `no_file`, no engine a 503. The PDF is not served: the app sends `deck.html` to the host's Chromium export.
 
 ## 13. Route steps and moves (Territories' tasks, removed)
 

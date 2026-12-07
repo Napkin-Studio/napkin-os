@@ -12,6 +12,8 @@ from deck import assemble, spec
 @pytest.fixture(autouse=True)
 def look(monkeypatch):
     monkeypatch.setattr(spec, "LOOK_V3", True)
+    monkeypatch.setattr(spec, "RESERVE", False)
+    monkeypatch.setattr(spec, "SHOW_WORK", False)   # the arrangement under test is the cap's, not the agency order of show the work   # the cap's own folds and moves; under the reserve a pitch is held to ten slides and the rest is data
 
 
 def _measurement(rows: int):

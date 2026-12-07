@@ -37,6 +37,8 @@ IDEA = "A water diary printed on every bill, one tap at a time."
 
 @pytest.fixture
 def on(monkeypatch):
+    for flag in ("RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS", "AUTOPICK"):
+        monkeypatch.setattr(spec, flag, False)   # less text on its own, as the flags-off run has it (the shipped look merges and moves slides these tests count)
     monkeypatch.setattr(less_text, "ON", True)
     monkeypatch.setattr(spec, "LOOK_V2", True)
     monkeypatch.setattr(spec, "LOOK_V3", True)

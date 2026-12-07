@@ -21,6 +21,7 @@ Stdlib only.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field, replace
 
 HEX = re.compile(r"^[0-9A-Fa-f]{6}$")
@@ -278,13 +279,30 @@ def fit_wf(font: str, bold: bool = False, caps: bool = False) -> float | None:
     return round(max(own, fb_w or 0.0) * WIDTH_MARGIN, 4)
 
 
+#: The unit a display figure may end in: '€1.2bn', '12m', '40k', '+12pp', '3.4x' are figures, measured as one (a word after it is not).
+FIGURE_UNIT = r"(?:bn|mn|m|k|pp|pts?|bps|x|\u00d7)?"
+
+
 def is_figure(text) -> bool:
-    """A display figure ('20,000', '15%', '€1.5'): at least two digits and nothing but digits, separators, signs and currency symbols (a
-    figure with words, 'EUR 120,000' or '12 months', keeps the running-text estimate its layouts were tuned on). Digits are set
-    wider than a running text's average glyph (Archivo bold: 0.60 em against 0.48 mixed), so a figure is fitted on the capitals' widths
-    (the wider of the two), never the mixed-case average: the hero '20,000' that wrapped onto 'By when' (19 Nov 2026) was fitted on it."""
+    """A display figure ('20,000', '15%', '€1.5', '€1.2bn', '+12pp', '3.4x'): at least two digits and nothing but digits, separators, signs
+    and currency symbols, with at most one unit at the end (FIGURE_UNIT; a figure with words, 'EUR 120,000' or '12 months', keeps the
+    running-text estimate its layouts were tuned on). Digits are set wider than a running text's average glyph (Archivo bold: 0.60 em
+    against 0.48 mixed), so a figure is fitted on the capitals' widths (the wider of the two), never the mixed-case average: the hero
+    '20,000' that wrapped onto 'By when' (19 Nov 2026) was fitted on it."""
     t = re.sub(r"\s", "", str(text or ""))
-    return sum(c.isdigit() for c in t) >= 2 and re.fullmatch(r"[\d.,%+\-\u2212\u2013€$£¥]+", t) is not None
+    return sum(c.isdigit() for c in t) >= 2 and re.fullmatch(r"[\d.,%+\-\u2212\u2013€$£¥]+" + FIGURE_UNIT, t, re.I) is not None
+
+
+def char_units(text, k: float):
+    """The length of ``text`` in average glyphs of ``k`` em (the estimators' unit): one per character, except an East Asian wide or full-width
+    character (unicodedata.east_asian_width W or F), which is set about 1.0 em wide and so counts ``1 / k``. Text with none (all Latin)
+    gives exactly ``len(text)``, an int, so every Latin estimate stays what it was."""
+    t = str(text)
+    n = len(t)
+    if t.isascii():
+        return n
+    wide = sum(1 for c in t if unicodedata.east_asian_width(c) in "WF")
+    return n + wide * (1.0 / k - 1.0) if wide and k else n
 
 
 @dataclass(frozen=True)

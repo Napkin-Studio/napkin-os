@@ -1,0 +1,263 @@
+{
+ "stage": "a0_intake",
+ "fields": {
+  "background": {
+   "value": "Crumbly Jack's is a family-owned maker of chocolate-coated oat bars and flapjack bites in Co. Laois. It is number four in the UK and Ireland oat bar category with 7 percent value share, and has grown steadily under family ownership. Eleven flavours, from salted caramel to orange and ginger, are sold in multipacks of six and as single bars at the till in convenience stores. The category is bunching up, with a protein bar, a fruit bar and a kids' bar from everyone. Shoppers trade between brands on promotion, and when a price deal ends the volume falls off a cliff. Single bars at the till are the best-margin line and are down 8 percent as people buy fewer impulse items. Toffee Apple Crumble launches in February, which gives the brand news to build the push around.",
+   "kind": "document",
+   "refs": [
+    "doc:brief"
+   ]
+  },
+  "objectives": {
+   "value": {
+    "attitudinal": "Shift Crumbly Jack's from 'whatever is on offer' to a bar worth choosing for its flavour and its oats.",
+    "behavioural": "Get people to pick up a Crumbly Jack's bar on the way, at full price rather than only on deal, and to try a new flavour, starting with Toffee Apple Crumble in February. Commercial goal: lift single-bar sales in convenience by 15 percent and take value share from 7 percent to 9 percent by the end of June 2027."
+   },
+   "kind": "document",
+   "refs": [
+    "doc:brief"
+   ]
+  },
+  "audience": {
+   "value": "Adults aged 20 to 45, especially people at work or on the move, who want something sweet but tell themselves it is a little bit good for them. Think of the commuter or office worker grabbing something at a convenience store on the way in, at the mid-afternoon slump, or on the way home. They buy on impulse and often on offer, and want a treat they can feel fine about. This is not the parent buying a kids' bar, nor the committed protein-bar buyer.",
+   "kind": "document",
+   "refs": [
+    "doc:brief"
+   ]
+  },
+  "competitor_context": {
+   "value": "Meadow Crest, Grainwell Fruit Bars, Nibble Box, Plain Oat Co and Shopwise Own Label are the rivals for the same till and shelf space. The category is bunching up, with everyone offering a protein bar, a fruit bar and a kids' bar, and Crumbly Jack's is fourth on 7 percent value share. What each rival claims, and where any gap lies, has not yet been established.",
+   "kind": "document",
+   "refs": [
+    "doc:brief"
+   ]
+  },
+  "insight": {
+   "value": "People reaching for a sweet bar at the till want to feel they've made a sensible choice. When every bar looks the same, price is the only difference they can see. Give them a believable reason to feel fine about the treat, and they have something to pick on besides the deal.",
+   "kind": "document",
+   "refs": [
+    "doc:brief"
+   ]
+  },
+  "smp": {
+   "value": "A sweet treat you can feel good about choosing, with 28 percent oats.",
+   "kind": "document",
+   "refs": [
+    "doc:brief"
+   ]
+  },
+  "reasons_to_believe": {
+   "value": [
+    "28 percent oats"
+   ],
+   "kind": "document",
+   "refs": [
+    "doc:brief"
+   ]
+  },
+  "desired_response": {
+   "value": "Think: Crumbly Jack's is the tastier, properly oaty bar, and worth picking over the rest. Feel: treated, and fine about it, a small, easy lift with no guilt. Do: pick up a bar at the till at full price, and try Toffee Apple Crumble or another new flavour.",
+   "kind": "document",
+   "refs": [
+    "doc:brief"
+   ]
+  },
+  "tone_world_assets": {
+   "value": "Warm, playful and down to earth. Proudly family-made. Appetising and flavour-led. A little humour for the daily grab.",
+   "kind": "document",
+   "refs": [
+    "doc:brief"
+   ]
+  },
+  "budget_scope": {
+   "value": "€700,000 for Ireland and £900,000 for the UK, January to June, with Toffee Apple Crumble launching in February. Expect mostly social, outdoor and in-store, with TV not ruled out (a proposal, only if budget allows, to test). Deliverables are a launch campaign for Toffee Apple Crumble and a sustained till-moment campaign for the full range, adapted for Ireland and the UK. Whether the budgets include VAT and whether media sits inside them is still to be confirmed.",
+   "kind": "document",
+   "refs": [
+    "doc:brief"
+   ]
+  },
+  "mandatories": {
+   "value": [
+    "The Crumbly Jack's logo must always appear.",
+    "The 28 percent oats claim must always appear."
+   ],
+   "kind": "document",
+   "refs": [
+    "doc:brief"
+   ]
+  }
+ },
+ "abstained": [],
+ "gaps": {
+  "brief_fields": [],
+  "slide_types": []
+ },
+ "questions": [
+  {
+   "id": "q_deck_type",
+   "text": "What kind of deck is this?",
+   "options": [
+    {
+     "id": "agency_pitch",
+     "label": "Agency pitch: An agency answers a client's brief with strategy, one idea, a plan and a price; the default.",
+     "value": "agency_pitch",
+     "origin": "proposed"
+    },
+    {
+     "id": "tender_response",
+     "label": "Tender response: A public or large buyer scores your answer against published criteria; compliance first.",
+     "value": "tender_response",
+     "origin": "asked"
+    },
+    {
+     "id": "investor_seed",
+     "label": "Investor deck: A company raises a seed round: problem, why now, traction, market and the ask.",
+     "value": "investor_seed",
+     "origin": "asked"
+    },
+    {
+     "id": "credentials",
+     "label": "Credentials deck: A short deck for a chemistry meeting: team and proof first, how we work, questions for you.",
+     "value": "credentials",
+     "origin": "asked"
+    },
+    {
+     "id": "creative_work",
+     "label": "Creative work session: Routes shown for the client's reaction before a pitch: a tissue session, no price and no team.",
+     "value": "creative_work",
+     "origin": "asked"
+    }
+   ],
+   "allow_text": true,
+   "address": "deck.type",
+   "skippable": true,
+   "default": "agency_pitch"
+  },
+  {
+   "id": "q_client",
+   "text": "Who is the client, and what is the project or campaign called?",
+   "options": [],
+   "allow_text": true,
+   "address": "brief.background"
+  },
+  {
+   "id": "q_audience",
+   "text": "Who is the deck for, and who is the target audience for the work?",
+   "options": [],
+   "allow_text": true,
+   "address": "brief.audience"
+  },
+  {
+   "id": "q_objective",
+   "text": "What does success look like (a measure and a date)?",
+   "options": [],
+   "allow_text": true,
+   "address": "brief.objectives"
+  },
+  {
+   "id": "q_budget",
+   "text": "What is the budget or scope for this work?",
+   "options": [],
+   "allow_text": true,
+   "address": "brief.budget_scope"
+  }
+ ],
+ "brief_issues": [
+  {
+   "id": "bi_01",
+   "kind": "contradiction",
+   "topic": "mandatories",
+   "what": "The brief asks for the percent in the work, and also asks to cut it back.",
+   "why_it_matters": "The agency would have to guess which instruction wins, and the client may reject either answer.",
+   "question": "Should the percent be in the work, and how prominently?",
+   "quote": "Meanwhile, our single bars at the till, which are our best margin, are down 8 percent as people are buying fewer impulse items.",
+   "source": "rule"
+  },
+  {
+   "id": "bi_02",
+   "kind": "missing",
+   "topic": "objective",
+   "what": "No measurable objective (a number and a date) is given.",
+   "why_it_matters": "The pitch cannot show how success will be judged.",
+   "question": "What result do you want, by when?",
+   "quote": "",
+   "source": "model"
+  },
+  {
+   "id": "bi_03",
+   "kind": "missing",
+   "topic": "objective",
+   "what": "The targets of +15 percent single-bar sales and 9 percent share have no baseline figures by market and no named data source.",
+   "why_it_matters": "Without a baseline and source nobody can say whether the objective was met.",
+   "question": "What are your current single-bar sales and share by market, and which data will be used to judge them?",
+   "quote": "",
+   "source": "model"
+  },
+  {
+   "id": "bi_04",
+   "kind": "missing",
+   "topic": "audience",
+   "what": "The brief does not say who the audience is.",
+   "why_it_matters": "The deck's message and tone cannot be pitched at the right people.",
+   "question": "Who are you pitching to, and who is the end audience?",
+   "quote": "",
+   "source": "model"
+  },
+  {
+   "id": "bi_05",
+   "kind": "missing",
+   "topic": "budget",
+   "what": "No budget figure is given.",
+   "why_it_matters": "Recommendations could be out of scope or unaffordable.",
+   "question": "What budget do you have in mind?",
+   "quote": "",
+   "source": "model"
+  },
+  {
+   "id": "bi_06",
+   "kind": "missing",
+   "topic": "budget",
+   "what": "The brief gives €700,000 and £900,000 but no split by channel and no word on VAT or media costs.",
+   "why_it_matters": "The plan could be built on money that is not really there, or that is split wrongly between markets and channels.",
+   "question": "How are the budgets split by channel, and do they include VAT and media?",
+   "quote": "",
+   "source": "model"
+  },
+  {
+   "id": "bi_07",
+   "kind": "missing",
+   "topic": "timing",
+   "what": "No timing or deadline is given.",
+   "why_it_matters": "The plan and the deck's schedule cannot be set.",
+   "question": "When does the work need to start and finish, and when is the pitch?",
+   "quote": "",
+   "source": "model"
+  },
+  {
+   "id": "bi_08",
+   "kind": "missing",
+   "topic": "timing",
+   "what": "Trade promotions and retailer commitments for January to June are not stated.",
+   "why_it_matters": "Promotions could clash with a campaign meant to win full-price purchase.",
+   "question": "What trade promotions and retailer commitments are planned from January to June?",
+   "quote": "",
+   "source": "model"
+  }
+ ],
+ "produced_by": "live claude-sonnet-5-5",
+ "names": {
+  "client": "Crumbly Jack's",
+  "project": "Pick Me Up"
+ },
+ "usage": {
+  "calls": 2,
+  "secs": 29.4,
+  "model": "claude-sonnet-5-5",
+  "prompt_tokens": 10347,
+  "completion_tokens": 4004,
+  "cache_read_tokens": 0,
+  "cache_creation_tokens": 0,
+  "usd": 0.0608,
+  "usd_estimated": true
+ }
+}

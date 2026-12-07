@@ -26,7 +26,8 @@ use clan_sdk::{
 use std::fs;
 use std::path::{Path, PathBuf};
 
-// The agent engine every Napkin app draws (only the sphere is used here).
+// What every Napkin app shares: the OS's fields, the source cards and the agent
+// sphere (the mark is the app's own icon.svg here).
 #[allow(dead_code)]
 #[path = "shared/app_ui.rs"]
 mod app_ui;
@@ -74,11 +75,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_else(|| "deck-maker.example.clan".to_string());
 
     let schema = fs::read_to_string(dir.join("schema.json"))?;
-    // The agent engine is inlined at build, at the template's agent-sphere marker.
+    // The OS's fields (ClanFields: where a fact or finding came from, opened in
+    // the Booth), the source cards (NapkinSource: a source in its tool's own
+    // identity) and the agent engine are inlined at build, one snippet each at
+    // the template's markers, as Brief Maker's packer does.
     let index_html = app_ui::inline_sphere(
         &dir.join(".."),
-        &fs::read_to_string(dir.join("index.html"))?,
+        &app_ui::inline_source_card(
+            &dir.join(".."),
+            &app_ui::inline_fields(
+                &dir.join(".."),
+                &fs::read_to_string(dir.join("index.html"))?,
+            )?,
+        )?,
     )?;
+    for marker in [app_ui::FIELDS_MARKER, app_ui::SOURCE_MARKER] {
+        assert!(
+            !index_html.contains(marker),
+            "{marker} was left in the packed Deck page"
+        );
+    }
+    assert!(
+        index_html.contains("var ClanFields=") && index_html.contains("var NapkinSource="),
+        "the Deck page lost the OS's fields or the source cards: its Built from shows sources through them"
+    );
     let requirements = fs::read_to_string(dir.join("agent/requirements.yaml"))?;
     let pipeline = fs::read_to_string(dir.join("app/pipeline.yaml"))?;
     let context = fs::read_to_string(dir.join("context.md"))?;

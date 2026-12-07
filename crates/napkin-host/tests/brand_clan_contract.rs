@@ -75,6 +75,7 @@ fn the_schema_refuses_what_the_contract_forbids() {
     bad(&|v| v["visual"]["colours"][0]["id"] = json!("Not An Id"));
     bad(&|v| v["visual"]["logos"][0]["asset"] = json!("../x.svg")); // an asset of this document
     bad(&|v| v["visual"]["logos"][0]["variant"] = json!("neon"));
+    bad(&|v| v["imagery"]["examples"][0]["rights"] = json!("unclear"));
     bad(&|v| v["voice"]["rules"][0]["kind"] = json!("maybe"));
     bad(&|v| v["invented"] = json!(1)); // no unknown section
     bad(&|v| {

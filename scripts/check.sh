@@ -10,6 +10,9 @@
 #   scripts/check.sh --list            say which suites would run, run nothing
 #
 # Suites: rust wasm conformance frontend desktop engine middleware mock-backend terraform production-tool image licences
+# `deck-flags-on` (ADVISORY, never fails the check) runs the deck suite with DECK_FLAGS=prod, the ten DECK_* flags at their
+# production defaults, and prints the failures; it runs only when named (`--only deck-flags-on`, about 9 minutes). The triage is
+# engine/deck/tests/FLAGS_ON_TRIAGE.md; it becomes a blocking suite when that list is empty.
 # `e2e` (the Playwright smoke in app/e2e against a seeded local stack) runs only when named
 # (`--only e2e`): it needs a browser (`cd app && npx playwright install chromium`) and a cold run
 # builds the shell and napkin-web first.
@@ -46,7 +49,7 @@ for b in chromium chromium-browser google-chrome-stable google-chrome; do
 done
 ALL=(rust wasm conformance frontend desktop engine middleware mock-backend terraform production-tool image licences)
 # Suites that only run when named; never part of --all or of what a change reaches.
-OPTIONAL=(e2e)
+OPTIONAL=(e2e deck-flags-on)
 
 base="" range="" only="" list=0 all=0
 while [[ $# -gt 0 ]]; do
@@ -211,6 +214,13 @@ suite_engine() {
   ( cd engine && BRIEF_TESTS_OFFLINE=1 PYTHONPATH=. uv run -q --no-project --python 3.12 "${PY_ENGINE_DEPS[@]}" python -m pytest -q -p no:cacheprovider territory/tests ) &&
   ( cd engine && uv run -q --no-project --python 3.12 "${PY_ENGINE_DEPS[@]}" python -c "$PY_DECK_IMPORTS" ) &&
   ( cd engine && PYTHONPATH=. BRIEF_TESTS_OFFLINE=1 DECK_SKIP_GUARD=1 DECK_REQUIRE_SOFFICE=1 uv run -q --no-project --python 3.12 "${PY_ENGINE_DEPS[@]}" python -m pytest -q -p no:cacheprovider -p pytest_skipguard deck/tests )
+}
+# ADVISORY: the deck suite as production runs it (all ten DECK_* flags at their defaults). Always exits 0; read the output.
+suite_deck-flags-on() {
+  echo "ADVISORY (non-blocking): deck suite with DECK_FLAGS=prod; see engine/deck/tests/FLAGS_ON_TRIAGE.md"
+  ( cd engine && DECK_FLAGS=prod PYTHONPATH=. BRIEF_TESTS_OFFLINE=1 uv run -q --no-project --python 3.12 "${PY_ENGINE_DEPS[@]}" python -m pytest -q -p no:cacheprovider -rf deck/tests ) ||
+    echo "ADVISORY: flags-on deck suite has failures (not blocking)"
+  return 0
 }
 suite_middleware() {
   ( cd server && uv run -q --python 3.12 pytest -q )

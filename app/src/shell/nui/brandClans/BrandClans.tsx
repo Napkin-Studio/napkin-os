@@ -184,6 +184,7 @@ function Screen({ s, c, view, name, src }: { s: BrandState; c: BrandClansControl
     removeRule: id => c.edit(b => M.removeRule(b, id)),
     setStyle: t => c.edit(b => M.setImageryStyle(b, t)),
     setBans: bans => c.edit(b => M.setBans(b, bans)),
+    setExampleRights: (id, rights) => c.edit(b => M.setExampleRights(b, id, rights)),
     removeExample: id => c.edit(b => M.removeExample(b, id)),
     pick: (kind, file, id) => {
       void file.arrayBuffer().then(async buf => {

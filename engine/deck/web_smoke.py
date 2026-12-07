@@ -56,8 +56,9 @@ def main() -> int:
             if r.status != 200 or not r.read(16):
                 print(name, "is empty")
                 return 1
-    if exports != {"web", "pptx"}:
-        print("exports should be web and pptx only, got", sorted(exports))
+    # web and pptx are the decks; the working notes and the coverage file (run_deck._write_working_files) sit beside them. No pdf.
+    if not {"web", "pptx"} <= exports or exports & {"pdf", "client_pdf"}:
+        print("exports should hold web and pptx and no pdf, got", sorted(exports))
         return 1
     if "not visually checked" not in qa:
         print("the report does not say the PowerPoint was not checked:", qa)

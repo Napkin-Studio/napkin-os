@@ -89,6 +89,9 @@ def deck_data(approvals=None):
 @pytest.fixture
 def deck(tmp_path, monkeypatch):
     monkeypatch.setattr(deck_job, "POLL", 0)
+    monkeypatch.setattr(deck_job, "RETRY_DELAYS", (0.01,))   # a transient engine error is asked again (test_deck_robust): briefly here
+    monkeypatch.setattr(deck_job, "START_WINDOW", 0.2)
+    monkeypatch.setattr(deck_job, "POLL_WINDOW", 0.2)
     s = Server(tmp_path, settings_kw={"deck_engine_url": "http://deck.test"})
     yield s
     s.stop()
@@ -246,7 +249,8 @@ def test_a_repeated_poll_of_a_finished_job_changes_nothing(deck, monkeypatch):
 
 @pytest.mark.parametrize("fake_kw,message", [
     ({"post_status": 500, "post_body": {"error": {"type": "model_down", "message": "the model said no"}}}, "the model said no"),
-    ({"post_status": 409, "post_body": {"error": {"type": "job_state", "message": "a run is already going (other)"}}}, "a run is already going"),
+    # a 409 job_state is no longer a failure: the job attaches to the build under way (test_deck_robust); another refusal still fails
+    ({"post_status": 409, "post_body": {"error": {"type": "storyline_changed", "message": "The storyline changed since you edited it"}}}, "storyline changed"),
     ({"post_status": 200, "post_body": {"hello": "world"}}, "not a run"),
 ])
 def test_an_engine_that_fails_ends_the_job_failed_with_its_message_and_the_run_failed_too(deck, monkeypatch, fake_kw, message):
@@ -321,6 +325,8 @@ def test_the_task_says_plainly_when_there_is_no_prompt_or_no_engine(deck, tmp_pa
 
 
 def test_a_cancelled_job_stops_and_says_what_stays(deck, monkeypatch):
+    monkeypatch.setattr(deck_job, "STOP_WAIT", 0.5)   # this stub never stops building: the job reads it for half a second, then lets go
+    monkeypatch.setattr(deck_job, "STOP_POLL", 0.05)
     hold = threading.Event()
     use(monkeypatch, FakeEngine(view("building"), view("building"), hold=hold))
     host = Host(data=deck_data(), schema=SCHEMA)
@@ -549,20 +555,32 @@ class BrandHost(IndexHost):
         return c
 
 
-def test_a_deck_wearing_a_brand_clan_sends_it_and_its_logos_to_the_engine(deck, monkeypatch):
+def test_a_deck_wearing_a_brand_clan_sends_it_and_its_logos_and_examples_to_the_engine(deck, monkeypatch):
     """Acceptance A60: Start said the deck wore Copperell Original and the build wore the default look: the Brand Clan never reached the
     engine. The host's carrier goes through as it came; anything not shaped like it is dropped, never forwarded."""
     copy = {"name": "Copperell Original", "kit": {"version": 2}, "visual": {"colours": [{"id": "amber", "hex": "#D99A2B", "role": "accent"}],
             "typography": [{"id": "head", "family": "Libre Caslon", "role": "head"}], "logos": [{"id": "w", "variant": "dark", "asset": "human/assets/ab-w.png"}]}}
     logos = {"human/assets/brand/doc-brand/ab-w.png": "iVBORw0KGgo=", "human/assets/other.png": "eA==", "human/assets/brand/doc-brand/../x": "eA=="}
     fake = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
-    host = BrandHost(data=deck_data(), schema=SCHEMA, brand={"id": "doc-brand", "version": 2, "data": copy, "logos": logos})
+    examples = {"human/assets/brand/doc-brand/example.webp": "cG5n", "human/assets/brand/other/skip.webp": "eA=="}
+    host = BrandHost(data=deck_data(), schema=SCHEMA, brand={"id": "doc-brand", "version": 2, "data": copy, "logos": logos, "examples": examples})
     build(deck, host)
-    assert fake.posts[0]["brand_upstream"] == {"id": "doc-brand", "version": 2, "data": copy, "logos": {"human/assets/brand/doc-brand/ab-w.png": "iVBORw0KGgo="}}
+    assert fake.posts[0]["brand_upstream"] == {"id": "doc-brand", "version": 2, "data": copy, "logos": {"human/assets/brand/doc-brand/ab-w.png": "iVBORw0KGgo="}, "examples": {"human/assets/brand/doc-brand/example.webp": "cG5n"}}
     for bad in ({"id": "", "data": copy}, {"id": "doc-brand", "data": "x"}, "nope"):
         fake2 = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
         build(deck, BrandHost(data=deck_data(), schema=SCHEMA, brand=bad))
         assert "brand_upstream" not in fake2.posts[0]
+
+
+def test_brand_upstream_caps_examples_independently(deck, monkeypatch):
+    import napkin.handlers.build_deck as handler
+    monkeypatch.setattr(handler, "BRAND_EXAMPLES_MAX", 4)
+    fake = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
+    brand = {"id": "doc-brand", "data": {}, "logos": {"human/assets/brand/doc-brand/logo.png": "kept"}, "examples": {
+        "human/assets/brand/doc-brand/a.png": "1234", "human/assets/brand/doc-brand/b.png": "5"}}
+    build(deck, BrandHost(data=deck_data(), schema=SCHEMA, brand=brand))
+    assert fake.posts[0]["brand_upstream"]["logos"] == {"human/assets/brand/doc-brand/logo.png": "kept"}
+    assert fake.posts[0]["brand_upstream"]["examples"] == {"human/assets/brand/doc-brand/a.png": "1234"}
 
 
 PASS = "v1." + "e30" + "." + "c2ln"
@@ -663,3 +681,20 @@ def test_the_research_a_deck_carries_goes_to_the_engine_as_its_evidence(deck, mo
     fake2 = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
     build(deck, Host(data=deck_data(), schema=SCHEMA))
     assert "members" not in fake2.posts[0]
+
+
+def test_a_deck_job_asked_for_under_another_document_is_unknown_and_left_running(deck, monkeypatch):
+    """UAT 2026-12-01: two clients' decks open at once. A job id is one document's: polled or cancelled under another document it is
+    the same 404 as an id that never existed, and the job goes on untouched for its own document."""
+    hold = threading.Event()
+    use(monkeypatch, FakeEngine(view("building"), view("gate", gate=GATE1), hold=hold))
+    halden = Host(data=deck_data(), schema=SCHEMA)
+    st, first = post(deck, "build_deck", {}, halden.clan())
+    jid = first["job"]["id"]
+    tidewell = {**Host(data=deck_data(), schema=SCHEMA).clan(), "id": "doc-tidewell"}
+    for task in ("job_status", "cancel_job"):
+        st, err = post(deck, task, {"job_id": jid}, tidewell)
+        assert st == 404 and err["error"]["type"] == "unknown_job", (task, err)
+    hold.set()
+    st, own = post(deck, "job_status", {"job_id": jid}, halden.clan())
+    assert st == 200 and own["job"]["state"] != "cancelled", "the job goes on for its own document"

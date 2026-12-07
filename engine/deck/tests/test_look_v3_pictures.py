@@ -15,7 +15,7 @@ import pytest
 from PIL import Image
 from pptx import Presentation
 
-from deck import assemble, imagegen, images, inputs, layouts, qa_render, render_pptx as R, spec, validate
+from deck import assemble, imagegen, images, inputs, layouts, less_text, qa_render, render_pptx as R, spec, validate
 from deck.inputs import Inputs
 
 HERE = Path(__file__).parent
@@ -25,9 +25,26 @@ EMU = 914400
 INK, PAPER = (0x1B, 0x24, 0x30), (0xFA, 0xF7, 0xF1)
 
 
+#: Every other production flag (recipes, finish, pitch ready, show the work, less text, ...). These tests were written for look v3 alone, against
+#: the old stage-text slides; under DECK_FLAGS=prod the other flags merge and reword slides themselves, so the fixtures below hold them off.
+_OTHER_FLAGS = ("RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS", "AUTOPICK")
+
+
+def _only_look_v3(monkeypatch, on: bool):
+    monkeypatch.setattr(spec, "LOOK_V3", on)
+    for flag in _OTHER_FLAGS:
+        monkeypatch.setattr(spec, flag, False)
+    monkeypatch.setattr(less_text, "ON", False)
+
+
 @pytest.fixture
 def v3(monkeypatch):
-    monkeypatch.setattr(spec, "LOOK_V3", True)
+    _only_look_v3(monkeypatch, True)
+
+
+@pytest.fixture
+def old_look(monkeypatch):
+    _only_look_v3(monkeypatch, False)
 
 
 def _st() -> dict:
@@ -150,7 +167,7 @@ def test_no_zone_keeps_the_words_beside_the_picture_and_says_so(v3):
     assert len(fb) == 1 and fb[0]["slide"] == i and "beside the picture" in fb[0]["message"] and "too busy" in fb[0]["message"]
 
 
-def test_the_bleed_layouts_need_the_flag():
+def test_the_bleed_layouts_need_the_flag(old_look):
     lib = layouts.load()
     assert "cover_bleed" not in lib and lib["full_bleed_statement"]["pick"] == "offer"
 
@@ -204,7 +221,7 @@ def test_a_bleed_draws_the_measured_scrim_and_the_label_in_the_opposite_corner(v
         assert g.left <= wm.left and wm.left + wm.width <= g.left + g.width + 1
 
 
-def test_the_prompt_asks_for_the_calm_zone_only_under_the_flag(monkeypatch):
+def test_the_prompt_asks_for_the_calm_zone_only_under_the_flag(monkeypatch, old_look):
     assert imagegen.composition("idea") == imagegen.COMPOSITION["idea"]
     monkeypatch.setattr(spec, "LOOK_V3", True)
     assert "lower left calm" in imagegen.composition("idea") and "lower left calm" in imagegen.composition("title")
@@ -320,14 +337,14 @@ def test_said_once_keeps_an_idea_titles_new_sentence():
     assert f"{spec.SAID_ONCE_NOTE.format(n=1)} Every drop has a story." in S[1]["notes"]
 
 
-def test_said_once_drops_a_block_only_when_every_line_was_said():
+def test_said_once_drops_a_block_only_when_every_line_was_said(v3):
     S = [assemble._slide("proposition", "Every drop has a story.", [{"kind": "text", "text": "One line", "basis": "opinion"}]),
          assemble._slide("execution", "The poster", [{"kind": "copy", "lines": ["Every drop has a story."], "answer": "Poster"}])]
     assemble._say_once(S)
     assert S[1]["blocks"] == [] and "Every drop has a story. (Poster)" in S[1]["notes"]
 
 
-def test_said_once_needs_the_flag():
+def test_said_once_needs_the_flag(old_look):
     d = _build()
     assert d["slides"][_of(d, "idea")]["title"] == "Every drop has a story."
 

@@ -28,9 +28,19 @@ RECIPES_GOLD = FIX / "recipes_on"
 TEMPLATE_SCHEMA = HERE.parents[2] / "app" / "templates" / "deck-maker" / "schema.json"
 
 
-def _on(monkeypatch, recipes=True, look=True):
+#: The other production switches (graphics, finish, reserve, less text ...). A test that records or compares what look v3 plus the recipes do
+#: on their own pins these off (``_on(..., only=True)``), as the suite's default flags-off run has them.
+_REST = ("GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS", "AUTOPICK")
+
+
+def _on(monkeypatch, recipes=True, look=True, only=False):
     monkeypatch.setattr(spec, "LOOK_V3", look)
     monkeypatch.setattr(spec, "RECIPES", recipes)
+    if only:
+        from deck import less_text
+        for flag in _REST:
+            monkeypatch.setattr(spec, flag, False)
+        monkeypatch.setattr(less_text, "ON", False)
 
 
 def _stages(folder: Path) -> dict:
@@ -235,7 +245,7 @@ def test_creative_work_builds_every_route_at_most_three_executions(monkeypatch):
 def test_creative_work_keeps_every_word_the_stages_wrote(monkeypatch):
     """Per-word survival: every word of stages c and d is on a slide, in the appendix or in the notes (the slides a work session does not
     present sit behind the divider; nothing a stage wrote is dropped)."""
-    _on(monkeypatch)
+    _on(monkeypatch, only=True)
     monkeypatch.setattr(assemble, "_sketch", lambda inp: False)
     deck, _, _ = _build(TYPES / "creative_work", "creative_work")
     st = _stages(TYPES / "creative_work")
@@ -341,7 +351,7 @@ def test_a_change_that_needs_a_model_stage_is_refused_live_without_a_yes(tmp_pat
 
 
 def test_a_free_change_keeps_the_words_of_every_slide_and_switching_back_restores_the_deck(monkeypatch):
-    _on(monkeypatch)
+    _on(monkeypatch, only=True)
     strip = lambda d: json.dumps({**d, "meta": {k: v for k, v in d["meta"].items() if k != "built_at"}}, sort_keys=True)   # noqa: E731
     agency, _, _ = _build(LUMEN, "agency_pitch")
     work, _, _ = _build(LUMEN, "creative_work")
@@ -476,7 +486,7 @@ def recipe_golden(folder: Path, pid: str) -> dict:
 
 @pytest.mark.parametrize("name,folder,pid", RECIPE_GOLDENS)
 def test_recipes_on_golden(monkeypatch, name, folder, pid):
-    _on(monkeypatch)
+    _on(monkeypatch, only=True)
     layouts._CACHE.clear()
     got = recipe_golden(folder, pid)
     path = RECIPES_GOLD / f"{name}.json"

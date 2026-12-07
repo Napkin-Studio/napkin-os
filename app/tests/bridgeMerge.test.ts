@@ -27,13 +27,17 @@ function frame(data: Record<string, unknown>) {
     addEventListener: () => {}, removeEventListener: () => {},
     dispatchEvent: (e: { type: string }) => { events.push(e.type); return true },
   }
-  const fetch = (url: string) => Promise.resolve({ json: () => Promise.resolve(url.endsWith('/patch-data') ? { ok: true } : {}) })
+  const bodies: Record<string, unknown>[] = []
+  const fetch = (url: string, init?: { body?: string }) => {
+    if (url.endsWith('/patch-data') && init?.body) bodies.push(JSON.parse(init.body))
+    return Promise.resolve({ json: () => Promise.resolve(url.endsWith('/patch-data') ? { ok: true } : {}) })
+  }
   const doc = { documentElement: { setAttribute() {}, style: {}, outerHTML: '' }, querySelectorAll: () => [] }
   class CE { type: string; detail: unknown; constructor(t: string, o?: { detail?: unknown }) { this.type = t; this.detail = o?.detail } }
   class MO { observe() {} disconnect() {} }
   new Function('window', 'document', 'CustomEvent', 'MutationObserver', 'setInterval', 'setTimeout', 'clearTimeout', 'fetch', src)(
     win, doc, CE, MO, () => 0, () => 0, () => {}, fetch)
-  return { win, events, clan: win.clan as { patchData: (p: unknown, o?: unknown) => Promise<unknown> } }
+  return { win, events, bodies, clan: win.clan as { patchData: (p: unknown, o?: unknown) => Promise<unknown> } }
 }
 
 test('a patch of one part of a nested object keeps its other parts on the page, as the host does', async () => {
@@ -52,4 +56,15 @@ test('null removes a key, arrays and scalars replace, as a JSON merge patch does
   const f = frame({ a: { keep: 1, drop: 2, list: [1, 2] }, b: 'old' })
   await f.clan.patchData({ a: { drop: null, list: [3] }, b: 'new', c: { d: 1 } })
   assert.deepEqual((f.win.__CLAN__ as { data: unknown }).data, { a: { keep: 1, list: [3] }, b: 'new', c: { d: 1 } })
+})
+
+test('append_keys go to the host, and the page adds the entries to the array there, as the host does (no lost edit from a stale tab)', async () => {
+  const f = frame({ review: { edits: [{ id: 'ed_other_tab' }], vouched: { x: 1 } } })
+  await f.clan.patchData({ review: { edits: [{ id: 'ed_mine' }] } }, { append_keys: ['review.edits'] })
+  assert.deepEqual(f.bodies[0].append_keys, ['review.edits'])
+  assert.deepEqual((f.win.__CLAN__ as { data: unknown }).data, { review: { edits: [{ id: 'ed_other_tab' }, { id: 'ed_mine' }], vouched: { x: 1 } } })
+  await f.clan.patchData({ review: { appendix: [{ id: 'ax_1' }] } }, { append_keys: ['review.appendix'] })
+  assert.deepEqual(((f.win.__CLAN__ as { data: { review: { appendix: unknown } } }).data.review.appendix), [{ id: 'ax_1' }], 'a first entry makes the array')
+  await f.clan.patchData({ review: { edits: [{ id: 'ed_whole' }] } })
+  assert.equal(f.bodies[2].append_keys, undefined, 'no append_keys: a merge patch, as before')
 })

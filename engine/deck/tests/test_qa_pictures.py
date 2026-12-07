@@ -17,6 +17,16 @@ from deck import qa_render, spec
 SOFFICE = shutil.which("soffice") or next((p for p in ("/Applications/LibreOffice.app/Contents/MacOS/soffice",) if Path(p).exists()), None)
 
 
+@pytest.fixture
+def old_look(monkeypatch):
+    """Pin every deck feature switch OFF for the test: it reads the territory frames slide, which the production look holds in the reserve
+    (one routes slide is presented), so it asserts the pre-19 Nov look (the same as the suite's default flags-off run)."""
+    from deck import less_text
+    for flag in ("LOOK_V3", "RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS", "AUTOPICK"):
+        monkeypatch.setattr(spec, flag, False)
+    monkeypatch.setattr(less_text, "ON", False)
+
+
 def checks(res) -> list:
     return [(n, f["check"], f["level"]) for n, fs in res["slides"].items() for f in fs]
 
@@ -140,6 +150,7 @@ def test_text_on_image_contrast_on_a_real_soffice_render(tmp_path):
 
 # ---------------------------------------------------------------- the demo deck
 
+@pytest.mark.usefixtures("old_look")
 def test_the_demo_deck_gives_none_of_the_three_except_the_deliberate_low_resolution_picture(demo_stages, build_demo, tmp_path):
     demo = Path(__file__).resolve().parent / "fixtures" / "frames_demo"
     run = build_demo(demo_stages, tmp_path / "o", "--pictures", "creative_cover", "--image", f"s01.picture={demo / 'cover.png'}", "--image-rights", "s01.picture=own",
@@ -149,6 +160,7 @@ def test_the_demo_deck_gives_none_of_the_three_except_the_deliberate_low_resolut
     assert got == [("5", "picture_lowres", "warn")], got
 
 
+@pytest.mark.usefixtures("old_look")
 def test_the_picture_label_text_is_a_caption_frame_with_a_solid_pill(demo_stages, build_demo, tmp_path):
     run = build_demo(demo_stages, tmp_path / "o", "--pictures", "creative_cover")
     prs = Presentation(str(run / "deck.pptx"))

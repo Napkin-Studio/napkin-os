@@ -163,7 +163,8 @@ export interface BrandLogo { id: string; label: string; variant: 'light' | 'dark
 export interface BrandColour { id: string; name: string; hex: string; role?: string }
 export interface BrandFace { id: string; family: string; weight?: string; use?: string; role?: 'head' | 'body' | 'other' }
 export interface BrandRule { id: string; text: string; kind?: 'do' | 'dont' }
-export interface BrandExample { id: string; asset?: string; note?: string }
+export type BrandPictureRights = 'own' | 'licensed' | 'client_supplied' | 'generated' | 'unknown'
+export interface BrandExample { id: string; asset?: string; note?: string; rights?: BrandPictureRights }
 export interface BrandSource { file: string; asset?: string; kind?: string; pages?: number; by?: string; at?: string }
 export interface BrandFrom { kind: 'create' | 'build' | 'upload' | 'edit' | 'restore'; file?: string; version?: number }
 

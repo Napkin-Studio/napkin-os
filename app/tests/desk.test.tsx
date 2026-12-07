@@ -343,7 +343,7 @@ test('desk: its reads wait for the open document’s page', async () => {
   const app = readFileSync('src/App.tsx', 'utf8')
   const rt = readFileSync('src/shell/AppRuntime.tsx', 'utf8')
   assert.match(rt, /onLoad=\{\(\) => \{[\s\S]*window\.dispatchEvent\(new Event\(DOC_LOADED\)\)/)
-  assert.match(app, /const deskMayRead = !openDocPath \|\| docIn === openDocPath/)
+  assert.match(app, /const deskMayRead = !launchPending && !loading && \(!openDocPath \|\| docIn === openDocPath\)/)
   assert.match(app, /useDeskFacts\(landing\.data\?\.items \?\? null,\s*landing\.state === 'ready' && !\(device && !serverless\) && deskMayRead\)/)
 })
 

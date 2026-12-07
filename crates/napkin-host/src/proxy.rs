@@ -14,6 +14,10 @@ use crate::event::HostEvent;
 use crate::ops::middleware;
 use crate::session::Session;
 
+/// How long a proxied call may take to connect, and in all.
+pub const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+pub const CALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+
 /// POST `payload` verbatim to the endpoint resolved for `request_kind`, add
 /// host-side auth, return a structured envelope. RAG, model choice, prompt
 /// assembly — all backend concerns behind the endpoint.
@@ -29,7 +33,19 @@ pub async fn proxy_call(cfg: &dyn HostConfig, request_kind: &str, payload: Value
     if url.trim().is_empty() {
         return serde_json::json!({ "ok": false, "status": 0, "error": format!("no endpoint configured for kind '{request_kind}'") });
     }
-    let client = reqwest::Client::new();
+    // A middleware or agent that never answers must not hold the app for ever.
+    // A task's submit returns quickly (a long job is polled, each poll its own
+    // call), so two minutes in all is generous; a connection gets ten seconds.
+    let client = match reqwest::Client::builder()
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(CALL_TIMEOUT)
+        .build()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            return serde_json::json!({ "ok": false, "status": 0, "endpoint": url, "error": format!("could not set up the call: {e}") })
+        }
+    };
     let mut rb = client.post(&url).json(&payload);
     if let Some(k) = &key {
         rb = match auth_kind.as_deref() {
@@ -121,6 +137,11 @@ pub async fn api_proxy(
     // into the payload so the agent reads document contents, not just filenames.
     session.attach_extracted_text(&mut payload);
     let mut clan_ctx = session.clan_context_for_agent();
+    // A Deck's build reads the files the person attached: their bytes go with
+    // that one task, never with its polls (middleware-api §12).
+    if kind == middleware::REQUEST_KIND {
+        session.attach_deck_documents(&payload, &mut clan_ctx);
+    }
     // The open document's client's model settings (features/ideation-fable-consent.clan): the host's word, never
     // the page's, so a page cannot claim a client agreed to a model.
     if clan_ctx.is_object() {
@@ -144,6 +165,12 @@ pub async fn agent_prompt(cfg: &dyn HostConfig, text: &str) -> Value {
 mod tests {
     use super::*;
     use crate::config::NoConfig;
+
+    #[test]
+    fn a_proxied_call_is_bounded_in_time() {
+        assert_eq!(CONNECT_TIMEOUT.as_secs(), 10);
+        assert!(CALL_TIMEOUT.as_secs() >= 60 && CALL_TIMEOUT.as_secs() <= 300);
+    }
 
     #[test]
     fn a_middleware_request_never_falls_back_to_the_agent_url() {

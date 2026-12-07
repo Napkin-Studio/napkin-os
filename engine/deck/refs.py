@@ -156,6 +156,25 @@ def prompt_from_brief(inp) -> bool:
     return not str(getattr(inp, "prompt_text", "") or "").strip() and bool(getattr(inp, "brief_source", None))
 
 
+def has_words(v) -> bool:
+    """True when a brief value holds something written: a non-blank string, a number or a yes/no, or a dict or list with such a value
+    somewhere in it. None, blank strings and dicts or lists of nothing else have no words."""
+    if v is None:
+        return False
+    if isinstance(v, str):
+        return bool(v.strip())
+    if isinstance(v, dict):
+        return any(has_words(x) for x in v.values())
+    if isinstance(v, (list, tuple)):
+        return any(has_words(x) for x in v)
+    return True
+
+
+#: The Sources line of a ref to the brief's fields: the client's brief, in the room's words (each field's provenance stays in the speaker
+#: notes' Evidence lines). It used to name the tool and 'engine run', which a blind judge read as a working draft (2026-12-05).
+BRIEF_SOURCE = "The client's brief"
+
+
 class Resolver:
     """Look up any ref against one run's Inputs."""
 
@@ -193,6 +212,13 @@ class Resolver:
         for p in parts[1:]:
             v = v.get(p) if isinstance(v, dict) else None
         return v
+
+    def brief_empty(self, ref) -> bool:
+        """True for a ref to a brief field that exists in this run and has no words in it (``has_words``): ``brief:insight`` when the
+        insight is blank, ``brief:objectives.attitudinal`` when that kind is missing or blank. Such a ref supports nothing (owner decision
+        2026-12-06: a missing source is a gap, never a cite). It reads ``brief_value``, as the Evidence tab does (run_state.evidence_for),
+        so a sub-field of a field that is plain text is empty here as it is there. A ref to a field the run lacks is unknown_ref's, not this."""
+        return isinstance(ref, str) and self.kind(ref) == "brief" and not has_words(self.brief_value(ref[6:]))
 
     def numbers(self, ref: str) -> set:
         """Numbers this ref licenses on a slide."""
@@ -237,7 +263,7 @@ class Resolver:
             name = self.inp.docs.get(dk, {}).get("name", dk)
             return ("doc:" + dk, f"Client document: {name}", None)
         if k == "brief":
-            return ("brief", "Brief maker brief (engine run), with each field's provenance", None)
+            return ("brief", BRIEF_SOURCE, None)
         if k == "req":
             return ("req", "Requirement list read from the client's tender documents", None)
         if k == "prompt":
@@ -250,8 +276,11 @@ class Resolver:
             return ("calc", "Calculated from the figures cited on the slide", None)
         return ("unknown", ref, None)
 
-    def describe(self, ref: str) -> str:
-        """One line for speaker notes: id, value and provenance."""
+    def describe(self, ref: str, limit: int = 140, texts: bool = False) -> str:
+        """One line for speaker notes: id, value and provenance. Free text (finding, brief field, prompt sentence, answer,
+        requirement, document) is cut to ``limit`` characters: 140 for notes, more for the insight judge (stages._candidate_evidence),
+        which must read the evidence it is asked to check; ``texts`` also gives the text of a requirement or a client
+        document (the notes list those by id only, which the golden decks pin)."""
         k = self.kind(ref)
         if k == "fact":
             f = self.inp.facts[ref]
@@ -261,16 +290,20 @@ class Resolver:
             return f"[{ref}] {f.get('label')} = {fmt(f)} (page {f.get('page')})"
         if k == "finding":
             f = self.inp.findings[ref]
-            return f"[{ref}] finding, {f.get('status')}: {str(f.get('statement'))[:140]}"
+            return f"[{ref}] finding, {f.get('status')}: {str(f.get('statement'))[:limit]}"
         if k == "brief":
             b = self.inp.brief.get(ref[6:].split(".")[0], {})
             v = self.brief_value(ref[6:])
             text = " ".join(f"{k}: {x}" for k, x in v.items() if x) if isinstance(v, dict) else "; ".join(map(str, v)) if isinstance(v, list) else str(v or "")
             under = [r for r in b.get("refs") or [] if isinstance(r, str)] or [r for r in b.get("fact_refs") or [] if isinstance(r, str)]
-            return (f"[{ref}] brief field ({b.get('mark') or b.get('kind')})" + (f": {text[:140]}" if text.strip() else "")
+            return (f"[{ref}] brief field ({b.get('mark') or b.get('kind')})" + (f": {text[:limit]}" if text.strip() else "")
                     + (f" (rests on {', '.join(under)})" if under else ""))
         if k == "prompt":
-            return f"[{ref}] {'the brief' if prompt_from_brief(self.inp) else 'prompt'}: {prompt_sentence(self.inp, int(ref[7:]))[:140]}"
+            return f"[{ref}] {'the brief' if prompt_from_brief(self.inp) else 'prompt'}: {prompt_sentence(self.inp, int(ref[7:]))[:limit]}"
         if k == "answer":
-            return f"[{ref}] the person's answer: {answer_text(self.inp, ref[7:])[:140]}"
+            return f"[{ref}] the person's answer: {answer_text(self.inp, ref[7:])[:limit]}"
+        if k == "req" and texts:
+            return f"[{ref}] requirement: {str(self.reqs[ref[4:]].get('text'))[:limit]}"
+        if k == "doc" and texts:
+            return f"[{ref}] client document: {str(self.inp.docs[ref[4:].split('#')[0]].get('text') or '')[:limit]}"
         return f"[{ref}]"

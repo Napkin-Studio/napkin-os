@@ -14,11 +14,25 @@ import pytest
 from PIL import Image
 from pptx import Presentation
 
-from deck import images
+from deck import images, spec
 
 HERE = Path(__file__).resolve().parent
 DEMO = HERE / "fixtures" / "frames_demo"
 A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def old_look():
+    """Pin every deck feature switch OFF for this file: the picture renders below assert the pre-19 Nov look (slide types, slots and
+    layouts the shipped look merges or moves). Module scope because the demo runs are built once per module; the same as the default
+    flags-off run."""
+    from deck import less_text
+    mp = pytest.MonkeyPatch()
+    for flag in ("LOOK_V3", "RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS", "AUTOPICK"):
+        mp.setattr(spec, flag, False)
+    mp.setattr(less_text, "ON", False)
+    yield
+    mp.undo()
 
 
 def jdeck(run: Path) -> dict:

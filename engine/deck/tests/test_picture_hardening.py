@@ -11,7 +11,7 @@ import pytest
 from PIL import Image, PngImagePlugin
 from pptx import Presentation
 
-from deck import from_territory, images, inputs, render_pptx, render_web, validate
+from deck import from_territory, images, inputs, render_pptx, render_web, spec, validate
 
 HERE = Path(__file__).resolve().parent
 DEMO = HERE / "fixtures" / "frames_demo"
@@ -80,7 +80,10 @@ def test_a_slide_the_pptx_draws_without_its_picture_is_drawn_without_it_in_every
     assert hf.count("<figure") == pp and len(list((run / "hyperframes" / "assets").iterdir())) == len(set(__import__("re").findall(r'src="assets/([^"]+)"', hf)))
 
 
-def test_the_classic_theme_draws_no_picture_anywhere_and_says_so_for_every_slot(demo_stages, build_demo, tmp_path):
+def test_the_classic_theme_draws_no_picture_anywhere_and_says_so_for_every_slot(demo_stages, build_demo, tmp_path, monkeypatch):
+    # the classic theme is the old look's renderer: it reads the old execution slide (a copy block), which the production look folds into
+    # its own layout, so this test holds the old look on (look v3 off)
+    monkeypatch.setattr(spec, "LOOK_V3", False)
     run = build_demo(demo_stages, tmp_path / "o", "--pictures", "creative_cover")
     d = jdeck(run)
     pics = images.copy_assets(d, tmp_path / "x", "review", [demo_stages])
@@ -160,10 +163,12 @@ def test_a_client_folder_carries_no_exif_gps_and_no_png_text_chunk(demo_stages, 
     meta.add_text("Comment", "SecretPngComment 53.3498 N")
     Image.new("RGB", (1200, 900), (120, 90, 30)).save(png, pnginfo=meta)
     assert b"SecretCameraMaker" in jpg.read_bytes() and b"SecretPngComment" in png.read_bytes()
-    args = ["--pictures", "creative", "--image", f"s12.picture={jpg}", "--image-rights", "s12.picture=own", "--image", f"s13.picture={png}", "--image-rights", "s13.picture=own"]
+    pre = jdeck(build_demo(demo_stages, tmp_path / "pre", "--pictures", "creative"))
+    s_jpg, s_png = [sid for sid in pre["order"] if pre["slides"][sid]["type"] == "execution" and "picture" in pre["slides"][sid]["slots"]][:2]   # s12, s13 in the old look; the execution slides move up in the production look
+    args = ["--pictures", "creative", "--image", f"{s_jpg}.picture={jpg}", "--image-rights", f"{s_jpg}.picture=own", "--image", f"{s_png}.picture={png}", "--image-rights", f"{s_png}.picture=own"]
     rev = build_demo(demo_stages, tmp_path / "r", *args)
     d = jdeck(rev)
-    review = {"images": {sid: {"picture": {"asset": d["slides"][sid]["slots"]["picture"]["image"]["asset"], "decision": "approve", "by": "human:x", "at": "2026-11-17T10:00:00+00:00"}} for sid in ("s12", "s13")}}
+    review = {"images": {sid: {"picture": {"asset": d["slides"][sid]["slots"]["picture"]["image"]["asset"], "decision": "approve", "by": "human:x", "at": "2026-11-17T10:00:00+00:00"}} for sid in (s_jpg, s_png)}}
     rj = tmp_path / "rv.json"
     rj.write_text(json.dumps(review))
     out = build_demo(demo_stages, tmp_path / "c", *args, "--audience", "client", "--review", str(rj), "--approver", "human:x", "--hyperframes")
@@ -232,13 +237,15 @@ def test_a_held_style_pack_raises_a_major_finding_and_prints_a_line(demo_stages,
 def test_a_review_warns_when_a_person_approved_a_flagged_or_unchecked_frame(demo_stages, build_demo, tmp_path):
     d = jdeck(build_demo(demo_stages, tmp_path / "o", "--pictures", "creative_cover"))
     review = {"images": {}}
-    for sid, slot in (("s09", "frame_3"), ("s10", "frame_3")):   # t2's flagged frame, t3's never-checked frame
+    terr = [sid for sid in d["order"] if d["slides"][sid]["type"] == "territory"]   # s09..s11 in the old look, s04..s06 in the production look
+    sid_flagged, sid_unchecked = terr[1], terr[2]
+    for sid, slot in ((sid_flagged, "frame_3"), (sid_unchecked, "frame_3")):   # t2's flagged frame, t3's never-checked frame
         im = d["slides"][sid]["slots"][slot]["image"]
         review["images"][sid] = {slot: {"asset": im["asset"], "decision": "approve", "by": "human:x", "at": "2026-11-17T10:00:00+00:00"}}
     rj = tmp_path / "r.json"
     rj.write_text(json.dumps(review))
     run = build_demo(demo_stages, tmp_path / "p", "--pictures", "creative_cover", "--review", str(rj), "--approver", "human:x")
     p = jdeck(run)
-    assert p["slides"]["s09"]["slots"]["frame_3"]["image"]["status"] == "approved"      # the contract lets a person approve it
+    assert p["slides"][sid_flagged]["slots"]["frame_3"]["image"]["status"] == "approved"      # the contract lets a person approve it
     msgs = {f["slide"]: f["message"] for f in json.loads((run / "validation.json").read_text()) if f["check"] == "image_flagged"}
-    assert "guard flagged it" in msgs["s09"] and "no guard looked" in msgs["s10"] and all(f["level"] == "warn" for f in json.loads((run / "validation.json").read_text()) if f["check"] == "image_flagged")
+    assert "guard flagged it" in msgs[sid_flagged] and "no guard looked" in msgs[sid_unchecked] and all(f["level"] == "warn" for f in json.loads((run / "validation.json").read_text()) if f["check"] == "image_flagged")

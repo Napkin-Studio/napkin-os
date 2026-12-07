@@ -2,7 +2,7 @@ id: picture_column
 version: 2
 group: content
 purpose: image
-description: A full-height picture column bleeding off one side (sides alternate), the title, a lead and up to three labelled points or table rows beside it.
+description: A full-height picture column bleeding off one side (sides alternate), the title, a lead or a from-to and up to three labelled points or table rows beside it.
 slot_summary: title (hero), lead, copy, points (0-3, or a table's rows), picture
 for_types:
 - audience
@@ -11,6 +11,7 @@ for_types:
 - idea
 - solution
 - product
+- proposition
 when:
   test: image_ready
 priority: 97
@@ -36,6 +37,7 @@ slots:
     from_blocks:
     - statement
     - text
+    - fromto
     max_chars: 163
   copy:
     kind: copy

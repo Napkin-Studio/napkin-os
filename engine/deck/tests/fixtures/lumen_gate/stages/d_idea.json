@@ -31,8 +31,8 @@
  "measurement": [
   {
    "kpi": "Household use",
-   "baseline": null,
-   "how": "Utility meter data",
+   "baseline": "Meter reads before launch",
+   "how": "Meter data",
    "refs": [
     "brief:objectives.behavioural"
    ]

@@ -1,0 +1,308 @@
+# Deck suite with the flags at production defaults: triage
+
+Run: `DECK_FLAGS=prod` (engine/deck/tests/conftest.py), full `deck/tests`, 2026-12-05: 270 failed, 2128 passed, 2 skipped, 1 xfailed (one of the 270 is a setup error).
+Classification is by the first assertion message and the test area; a reviewer should confirm each "real bug" row before fixing. Empty this list to make the flags-on run blocking.
+
+## Summary
+
+- encodes old-look behaviour: 228
+- fixture staleness: 32
+- real bug the old-look suite hid: 10
+
+## real bug the old-look suite hid (10)
+
+- `test_intake.py::test_empty_brief_builds_and_labels_thin_slides`: a deck built from a fixture whose stage b has no proposition line fails validation with flags on (the known missing-proposition error)
+- `test_look_v3_length.py::test_rows_aside_draws_every_word_of_both_slides`: execution role text exceeds the drawn box under the shipped look (capacity check) or is dropped by the merged rows layout
+- `test_look_v3_length.py::test_the_merged_slides_take_rows_aside_without_a_picture`: execution role text exceeds the drawn box under the shipped look (capacity check) or is dropped by the merged rows layout
+- `test_look_v3_length.py::test_word_windows_are_advisory_and_no_sentence_is_repeated`: a deck built from a fixture whose stage b has no proposition line fails validation with flags on (the known missing-proposition error)
+- `test_profiles.py::test_every_profile_builds_a_valid_deck_from_its_fixture[agency_pitch]`: a deck built from a fixture whose stage b has no proposition line fails validation with flags on (the known missing-proposition error)
+- `test_profiles.py::test_every_profile_builds_a_valid_deck_from_its_fixture[tender_response]`: a deck built from a fixture whose stage b has no proposition line fails validation with flags on (the known missing-proposition error)
+- `test_render_layouts.py::test_every_word_survives`: a supplied budget line ("Budget given: ...") is lost from the slide and the notes under the shipped look
+- `test_render_layouts.py::test_every_word_survives_at_lean_on_the_slide_or_in_the_notes`: a supplied budget line ("Budget given: ...") is lost from the slide and the notes under the shipped look
+- `test_slide_size.py::test_capacity_never_exceeds_the_drawn_box[4:3]`: execution role text exceeds the drawn box under the shipped look (capacity check) or is dropped by the merged rows layout
+- `test_slide_size.py::test_capacity_never_exceeds_the_drawn_box[a4]`: execution role text exceeds the drawn box under the shipped look (capacity check) or is dropped by the merged rows layout
+
+## fixture staleness (32)
+
+- `test_checklist.py::test_the_frames_demo_answers_every_picture_item_with_a_real_value`: the demo fixture assigns pictures to slide types or slots (concept, territory frames) the shipped slide types refuse
+- `test_deck_polish.py::test_a_storyboard_heading_that_says_what_it_shows_keeps_its_words`: fixture predates the 29 Nov stage prompt rewrites
+- `test_design_fixes.py::test_the_execution_picture_takes_half_the_slide_at_full_content_height`: the demo fixture assigns pictures to slide types or slots (concept, territory frames) the shipped slide types refuse
+- `test_images.py::test_a_decision_is_stamped_only_by_the_approver_for_the_slots_own_asset`: picture-plan fixtures predate the shipped picture plan (slot names, asset and subject fields, merged slides)
+- `test_images.py::test_changing_the_frame_file_returns_the_slot_to_made`: picture-plan fixtures predate the shipped picture plan (slot names, asset and subject fields, merged slides)
+- `test_images.py::test_one_file_used_twice_is_one_asset`: the demo fixture assigns pictures to slide types or slots (concept, territory frames) the shipped slide types refuse
+- `test_images.py::test_replace_and_remove_mark_the_picture_rejected`: picture-plan fixtures predate the shipped picture plan (slot names, asset and subject fields, merged slides)
+- `test_images.py::test_the_demo_deck_validates_against_the_deck_schema`: the demo fixture assigns pictures to slide types or slots (concept, territory frames) the shipped slide types refuse
+- `test_images_gen.py::test_a_subject_with_a_name_a_spelled_number_or_a_style_is_not_sent`: picture-plan fixtures predate the shipped picture plan (slot names, asset and subject fields, merged slides)
+- `test_images_gen.py::test_at_most_three_heroes_per_deck`: picture-plan fixtures predate the shipped picture plan (slot names, asset and subject fields, merged slides)
+- `test_images_gen.py::test_generated_json_records_the_template_source_and_the_refusal`: picture-plan fixtures predate the shipped picture plan (slot names, asset and subject fields, merged slides)
+- `test_images_gen.py::test_made_pictures_are_labelled_assets_with_the_record_slice_three_reads`: picture-plan fixtures predate the shipped picture plan (slot names, asset and subject fields, merged slides)
+- `test_look_v3_length.py::test_the_first_presented_execution_is_absorbed`: picture-plan fixtures predate the shipped picture plan (slot names, asset and subject fields, merged slides)
+- `test_picture_hardening.py::test_a_client_folder_carries_no_exif_gps_and_no_png_text_chunk`: the demo fixture assigns pictures to slide types or slots (concept, territory frames) the shipped slide types refuse
+- `test_picture_hardening.py::test_a_review_warns_when_a_person_approved_a_flagged_or_unchecked_frame`: picture-plan fixtures predate the shipped picture plan (slot names, asset and subject fields, merged slides)
+- `test_polish.py::test_a_needs_human_answer_does_not_push_a_real_slide_behind_the_appendix`: fixture predates the 29 Nov stage prompt rewrites
+- `test_polish.py::test_a_stated_limit_trims_the_new_slides_last`: fixture predates the 29 Nov stage prompt rewrites
+- `test_polish.py::test_each_new_type_has_its_layout_and_keeps_every_word`: fixture predates the 29 Nov stage prompt rewrites
+- `test_polish.py::test_investor_golden_is_unchanged_by_the_new_types`: fixture predates the 29 Nov stage prompt rewrites
+- `test_polish.py::test_investor_story_puts_the_objective_second_and_what_we_know_after_traction`: fixture predates the 29 Nov stage prompt rewrites
+- `test_polish.py::test_placeholder_risks_and_competition_render_as_placeholder_cards`: fixture predates the 29 Nov stage prompt rewrites
+- `test_polish.py::test_the_agency_deck_presents_risks_before_the_investment_and_never_last`: fixture predates the 29 Nov stage prompt rewrites
+- `test_polish.py::test_without_recorded_alternatives_competition_and_risks_are_labelled_placeholders`: fixture predates the 29 Nov stage prompt rewrites
+- `test_redteam.py::test_a_change_is_never_applied_to_a_placeholder_a_number_or_a_non_claim`: fixture predates the 29 Nov stage prompt rewrites
+- `test_redteam.py::test_an_order_change_moves_one_presented_slide_and_never_the_cover_or_objective`: fixture predates the 29 Nov stage prompt rewrites
+- `test_render_pictures.py::test_an_approval_that_names_another_asset_is_not_drawn_for_a_client`: picture-plan fixtures predate the shipped picture plan (slot names, asset and subject fields, merged slides)
+- `test_repair.py::test_a_layout_swap_round_is_kept_and_the_rounds_are_real`: picture-plan fixtures predate the shipped picture plan (slot names, asset and subject fields, merged slides)
+- `test_repair.py::test_at_most_two_rounds_and_a_stop_is_named`: picture-plan fixtures predate the shipped picture plan (slot names, asset and subject fields, merged slides)
+- `test_repair.py::test_repair_writes_no_key_under_review_look_or_inputs`: picture-plan fixtures predate the shipped picture plan (slot names, asset and subject fields, merged slides)
+- `test_thinking.py::test_idea_single_fires_on_a_channel_list_and_on_two_ideas`: fixture predates the 29 Nov stage prompt rewrites
+- `test_thinking.py::test_idea_single_fires_over_the_word_limit`: fixture predates the 29 Nov stage prompt rewrites
+- `test_thinking.py::test_relay_test_is_recorded_without_a_model`: fixture predates the 29 Nov stage prompt rewrites
+
+## encodes old-look behaviour (228)
+
+- `test_brief_gaps.py::test_the_slide_is_off_with_the_flag_off`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_checklist.py::test_p_all_approved_is_a_number_in_review_and_the_client_item_is_yes_or_no`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_checklist.py::test_the_demo_assets_resolve_in_the_run_folder_for_the_drawn_pictures`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_core.py::test_a_prompt_only_build_is_a_sketch_of_at_most_ten_slides_and_the_cover_says_so`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_core.py::test_objective_slide_is_second_in_the_agency_pitch_and_the_brief_read_back_stays_in_the_appendix`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_core.py::test_the_agency_pitch_holds_to_a_limit_stated_in_the_prompt`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_core.py::test_the_credentials_questions_slide_is_in_the_presented_spine`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_gate_kv.py::test_a_territorys_risks_list_reads_as_sentences_in_the_slides_and_the_appendix`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_gate_kv.py::test_an_objective_already_on_slide_two_is_not_said_again_in_the_briefs_words`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_graphics.py::test_flag_off_draws_no_icon_and_reads_no_vendor_file`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_graphics.py::test_flag_on_changes_only_the_icon_slides`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_graphics.py::test_icon_checks_pass_on_a_good_render_and_fail_on_a_doctored_one`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_graphics.py::test_lumen_channel_rows_get_their_icons`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_graphics.py::test_the_flag_needs_look_v3_and_is_on_by_default`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_graphics.py::test_web_draws_exactly_the_pptx_icons`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_graphics_charts.py::test_flag_off_has_no_diagram_layout`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_graphics_charts.py::test_the_lumen_graphics_plan_matches_its_recording`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_graphics_frames.py::test_flag_off_binds_exactly_as_before`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_graphics_frames.py::test_flag_off_draws_no_frame`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_graphics_frames.py::test_the_artwork_rule_changes_only_the_system_text_under_the_flag`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_types.py::test_an_env_target_still_wins_over_the_recipe`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_types.py::test_plan_keeps_a_preference_that_fits_with_chosen_by_rule_and_a_recipe_why`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_types.py::test_the_pitch_target_comes_from_the_recipe_when_on[agency_pitch-10]`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_types.py::test_the_pitch_target_comes_from_the_recipe_when_on[investor_seed-12]`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_types.py::test_with_recipes_off_the_target_is_spec_pitch_target`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_types_full.py::test_recipes_on_golden[investor_seed-folder1-investor_seed]`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_types_full.py::test_recipes_on_golden[lumen_agency_pitch-folder0-agency_pitch]`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_types_full.py::test_recipes_on_golden[lumen_creative_work-folder2-creative_work]`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_uat_fixes.py::test_a_clean_render_has_no_draft_mark_or_check_banner`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_uat_fixes.py::test_a_production_deck_keeps_its_out_of_home_execution_on_its_own_slide`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_uat_round2.py::test_a_clearance_rule_is_a_note_not_a_line_on_the_slide`: asserts the pre-19 Nov look or layout (flags forced off): layout plan / lookless render
+- `test_deck_uat_round3.py::test_a_deck_with_no_open_question_has_no_questions_slide`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_uat_round4_deck2.py::test_a_pitch_with_no_stated_limit_holds_to_its_types_cap_by_folding_first`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_uat_round4_deck2.py::test_a_story_of_only_what_never_moves_stays_over_the_cap`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_uat_round4_deck2.py::test_the_key_visual_slide_never_prints_the_legal_line_as_its_copy`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_deck_uat_round4_deck3.py::test_a_full_table_and_a_long_list_are_two_slides_never_one_drawn_small`: asserts the pre-19 Nov look or layout (flags forced off): layout plan / lookless render
+- `test_deck_uat_round4_deck3.py::test_a_small_table_and_a_short_list_still_merge_as_designed`: asserts the pre-19 Nov look or layout (flags forced off): layout plan / lookless render
+- `test_deck_uat_round4_deck3.py::test_the_split_slide_counts_toward_the_cap_and_the_caps_rules_still_apply`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_design_fixes.py::test_a_client_render_never_prints_check_ids_but_a_review_render_keeps_them`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_design_fixes.py::test_a_known_agency_keeps_its_line_on_the_cover`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_design_fixes.py::test_the_cover_moves_unresolved_placeholder_lines_to_the_notes_and_drops_nothing`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_design_fixes.py::test_the_thin_slides_of_the_fixture_are_drawn_big_with_every_word_and_the_same_words_sha[s12-words0]`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_design_fixes.py::test_the_thin_slides_of_the_fixture_are_drawn_big_with_every_word_and_the_same_words_sha[s13-words1]`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_design_fixes.py::test_the_words_sha_does_not_move_with_the_cover_fix`: asserts the pre-19 Nov look or layout (flags forced off): layout plan / lookless render
+- `test_design_fixes.py::test_with_no_notes_nothing_leaves_the_cover`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_fernley_replay.py::test_the_recording_replays_to_the_golden`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_final_fixes.py::test_a_client_build_leaves_no_stale_repair_output_from_an_earlier_review_build`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_final_fixes.py::test_a_marked_phrase_is_shortened_like_any_other_words`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_final_fixes.py::test_no_layout_plan_resets_planned_slots_and_their_prompts`: asserts the pre-19 Nov look or layout (flags forced off): layout plan / lookless render
+- `test_final_fixes.py::test_the_repair_record_survives_the_wipe`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_finish.py::test_a_client_file_carries_no_review_lines`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_from_production.py::test_a_flagged_size_is_flagged_with_its_reason_and_a_stale_one_is_never_placed`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_from_production.py::test_an_unfit_execution_slot_is_left_empty_with_its_reason`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_from_production.py::test_bind_production_slots`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_from_production.py::test_run_deck_production_places_pictures_spends_nothing_and_keeps_the_words`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_human.py::test_documents_fill_human_only_slides_traced_to_their_page`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_human.py::test_investment_credentials_and_next_step_fill_from_their_cards`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_human.py::test_old_decks_are_unchanged_when_nothing_is_supplied`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_human.py::test_pitch_merge_keeps_supplied_when_only_credentials_is_answered`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_images.py::test_a_frame_shared_by_the_cover_and_a_territory_slide_is_approved_per_slot`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_images.py::test_approving_a_territory_needs_a_person_and_skips_flagged_unchecked_and_refused`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_images.py::test_creative_alone_leaves_the_cover_and_the_divider_without_a_slot`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_images.py::test_frames_json_with_no_pictures_flag_changes_nothing`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_images.py::test_pictures_none_places_nothing_and_conflicts_with_image`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_images.py::test_supplied_pictures_need_a_right_or_they_are_reference_only_and_not_placed`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_images.py::test_the_approve_command_writes_the_review_file`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_images.py::test_the_flagged_slot_stays_flagged_after_the_review_and_a_territory_approval`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_images_adv.py::test_pictures_made_for_other_words_are_not_bound`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_images_gen.py::test_a_changed_style_pack_never_remakes_a_picture_by_itself`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_images_gen.py::test_a_hero_is_a_candidate_beside_the_draft_and_only_an_approval_promotes_it`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_images_gen.py::test_a_hero_needs_an_approved_clean_draft_a_person_asking_and_a_card_of_its_own`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_images_gen.py::test_a_second_replace_is_not_automatic_two_pictures_is_the_limit`: asserts the pre-19 Nov look or layout (flags forced off): layout plan / lookless render
+- `test_images_gen.py::test_live_makes_exactly_the_jobs_on_the_card_and_a_rerun_makes_none`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_images_gen.py::test_on_a_sensitive_deck_an_unreachable_guard_flags_and_an_unchecked_picture_cannot_be_approved`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_images_gen.py::test_only_the_approvers_decision_on_the_slots_own_asset_approves_and_replace_goes_on_the_next_card`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_images_gen.py::test_remake_puts_made_slots_on_a_new_card_with_their_stage_g_prompt_and_is_never_automatic`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_images_gen.py::test_remove_empties_the_slot_for_good_and_the_layout_falls_back`: asserts the pre-19 Nov look or layout (flags forced off): layout plan / lookless render
+- `test_images_gen.py::test_territory_slides_with_no_frames_get_one_mood_picture_slot_never_four_and_it_is_held_until_a_layout_draws_it`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_images_gen.py::test_the_server_passes_the_picture_cards_through_and_never_makes_a_picture_without_a_yes`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_images_gen.py::test_with_no_mark_data_pictures_are_still_planned`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_intake.py::test_brief_only_deck_is_the_golden_deck_apart_from_built_from`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_intake.py::test_prompt_only_deck_with_recorded_intake_validates_and_matches_the_schema`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_intake.py::test_run_deck_with_a_brief_writes_the_golden_deck`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_layout_render.py::test_the_idea_and_cover_pictures_take_a_proper_share_of_the_slide`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_layout_run.py::test_no_layout_plan_reproduces_todays_layouts`: asserts the pre-19 Nov look or layout (flags forced off): layout plan / lookless render
+- `test_layouts.py::test_capacity_equals_each_max_chars`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_layouts.py::test_close_and_next_step_take_the_dark_close_layout_unless_they_hold_a_human_item`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_layouts.py::test_golden_plan_json_equals_the_plan_of_the_golden_deck_and_the_deck_is_unchanged_after_strip[lumen_water]`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_layouts.py::test_golden_plan_json_equals_the_plan_of_the_golden_deck_and_the_deck_is_unchanged_after_strip[types/investor_seed]`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_layouts.py::test_no_layout_plan_turns_the_look_css_off_in_web_and_hyperframes`: asserts the pre-19 Nov look or layout (flags forced off): layout plan / lookless render
+- `test_layouts.py::test_pick_equals_the_frozen_rule_table_on_every_fixture_slide`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_layouts.py::test_pick_equals_the_frozen_rule_table_over_every_type_and_block_kind`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_layouts.py::test_the_36_files_load_and_validate`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_less_text_layout.py::test_aside_flags_are_set_where_the_design_says`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_less_text_layout.py::test_aside_moves_first_and_whole_at_lean`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_less_text_layout.py::test_the_legal_line_and_the_answer_are_in_the_notes`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look.py::test_a_brand_file_alone_is_applied_exactly_as_before`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look.py::test_a_brand_pointer_cannot_sidestep_wears_agency`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look.py::test_a_client_brand_adds_only_its_logo_and_bans_when_the_deck_wears_the_agency`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look.py::test_a_pack_that_breaks_its_rules_is_held_loudly_and_the_deck_still_builds`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look.py::test_a_stale_update_request_does_not_reread_the_agency_look_on_every_build`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look.py::test_a_style_pack_literal_outranks_the_agency_look`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look.py::test_every_agency_look_on_lumen_adds_no_qa_finding`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look.py::test_no_look_input_leaves_the_golden_and_the_report_untouched`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look.py::test_opting_out_or_having_no_agency_look_leaves_the_golden_untouched`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look.py::test_runner_path_a_brand_clan_with_no_wears_chosen_wears_the_client_over_the_agency_look`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look.py::test_the_runner_path_reads_the_look_preferences_of_the_document`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look.py::test_the_words_are_frozen_when_an_agency_look_and_a_style_pack_are_attached`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3.py::test_flag_default_is_on_and_0_turns_it_off`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3.py::test_flag_off_keeps_the_old_look`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3.py::test_flag_off_still_draws_the_stripes`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3.py::test_web_flag_off_is_unchanged`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3_layouts.py::test_close_reworked_keeps_every_heading_and_dashes_what_a_person_supplies`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3_layouts.py::test_flag_off_keeps_the_old_map`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3_layouts.py::test_reframe_draws_a_hero_line_and_a_notes_row`: asserts the pre-19 Nov look or layout (flags forced off): layout plan / lookless render
+- `test_look_v3_layouts.py::test_the_new_layouts_exist_only_under_the_flag`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3_layouts.py::test_the_qa_measures_holes_only_under_the_flag`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3_length.py::test_a_stated_limit_still_wins`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3_length.py::test_a_story_already_at_the_target_moves_nothing`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3_length.py::test_density_by_role_keeps_argument_points_on_screen`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3_length.py::test_flag_off_keeps_sixteen`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3_length.py::test_how_it_runs_carries_the_executions_picture`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3_length.py::test_how_it_runs_keeps_its_own_title_and_heads_the_execution_with_its_title`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3_length.py::test_moved_slides_wait_in_the_appendix_and_its_to_supply_part`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3_length.py::test_nothing_is_dropped_every_slide_type_is_still_there`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3_length.py::test_the_close_counts_what_is_to_supply_in_review_only`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3_length.py::test_the_insight_anchors_its_quote_in_the_title_column`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3_length.py::test_the_lumen_pitch_presents_ten_in_the_designed_order`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3_length.py::test_the_merges_need_the_flag`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3_length.py::test_the_target_is_easy_to_change`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3_length.py::test_the_target_is_soft_and_the_cap_only_advises`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3_length.py::test_the_v3_words_sha_is_re_recorded_deliberately`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3_pictures.py::test_a_bleed_draws_the_measured_scrim_and_the_label_in_the_opposite_corner[idea]`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3_pictures.py::test_a_bleed_draws_the_measured_scrim_and_the_label_in_the_opposite_corner[title]`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3_pictures.py::test_said_once_drops_a_block_only_when_every_line_was_said`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3_pictures.py::test_said_once_needs_the_flag`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3_pictures.py::test_the_bleed_layouts_need_the_flag`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_look_v3_pictures.py::test_the_prompt_asks_for_the_calm_zone_only_under_the_flag`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_lumen_gate.py::test_every_text_run_meets_aa_including_text_on_pictures[on]`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_lumen_gate.py::test_no_gate_item_of_the_checklist_regresses`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_lumen_gate.py::test_the_hole_gate_is_reported[on]`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_more_pictures.py::test_a_backup_slide_and_an_evidence_slide_take_no_spare_picture`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_more_pictures.py::test_the_audience_and_the_proposition_take_unused_pictures_first`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_picture_hardening.py::test_the_classic_theme_draws_no_picture_anywhere_and_says_so_for_every_slot`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_picture_plan.py::test_three_to_five_pictures_cover_idea_hero_and_audience`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_pitch_ready.py::test_the_draft_is_a_quiet_footer_tag_and_the_list_is_in_the_notes_and_appendix`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_prod_picker.py::test_each_fetch_failure_is_not_reachable_with_its_reason_and_no_placement[404]`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_prod_picker.py::test_each_fetch_failure_is_not_reachable_with_its_reason_and_no_placement[410]`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_prod_picker.py::test_each_fetch_failure_is_not_reachable_with_its_reason_and_no_placement[oversize header]`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_prod_picker.py::test_each_fetch_failure_is_not_reachable_with_its_reason_and_no_placement[redirect off host]`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_prod_picker.py::test_each_fetch_failure_is_not_reachable_with_its_reason_and_no_placement[redirect to http]`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_prod_picker.py::test_each_fetch_failure_is_not_reachable_with_its_reason_and_no_placement[timeout]`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_prod_picker.py::test_each_fetch_failure_is_not_reachable_with_its_reason_and_no_placement[wrong sha]`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_prod_picker.py::test_each_fetch_failure_is_not_reachable_with_its_reason_and_no_placement[wrong type]`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_prod_picker.py::test_embedded_first_then_https_then_the_zip`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_prod_picker.py::test_fetch_pulls_only_the_picked_and_verifies_them`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_prod_picker.py::test_fetch_refuses_while_the_allow_list_is_empty_and_says_where_to_add_hosts`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_prod_picker.py::test_images_only_and_the_aspect_tolerance_hold`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_prod_picker.py::test_run_deck_takes_a_clan_spends_nothing_and_reports_the_picker`: asserts the pre-19 Nov look or layout (flags forced off): layout plan / lookless render
+- `test_prod_picker.py::test_run_deck_takes_a_production_pick`: asserts the pre-19 Nov look or layout (flags forced off): layout plan / lookless render
+- `test_prod_picker.py::test_the_look_only_flags_and_exempts_a_sizes_own_branding`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_prod_picker.py::test_the_payload_gives_the_app_the_picker_without_a_location`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_production_spinoff.py::test_a_still_frame_marked_final_stands_in_for_its_shots_pick_and_every_other_shot_keeps_its_pick`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_production_spinoff.py::test_an_explicit_production_file_beats_the_carried_project`: asserts the pre-19 Nov look or layout (flags forced off): layout plan / lookless render
+- `test_production_spinoff.py::test_run_deck_builds_from_the_carried_project_with_no_key_and_no_spend`: asserts the pre-19 Nov look or layout (flags forced off): layout plan / lookless render
+- `test_profiles.py::test_a_skipped_type_question_defaults_to_agency_and_says_so`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_profiles.py::test_agency_pitch_profile_builds_the_golden_deck`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_profiles.py::test_investor_deck_is_the_recorded_golden`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_profiles.py::test_kind_tender_and_credentials_build_through_the_cli`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_profiles.py::test_type_question_card_shape`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_qa_pictures.py::test_the_demo_deck_gives_none_of_the_three_except_the_deliberate_low_resolution_picture`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_qa_pictures.py::test_the_picture_label_text_is_a_caption_frame_with_a_solid_pill`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_render_layouts.py::test_chart_has_one_scale_and_does_not_repeat_its_bars_as_number_panels`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_render_layouts.py::test_dark_panel_and_its_neighbours_end_on_one_line`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_render_layouts.py::test_execution_closing_line_sits_a_fixed_gap_under_the_copy`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_render_layouts.py::test_fonts_are_the_ones_already_named`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_render_layouts.py::test_kpi_figures_share_one_baseline`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_render_layouts.py::test_layout_chosen_per_type_as_documented`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_render_layouts.py::test_no_min_font_findings_on_slides_that_fit_at_the_floors`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_render_layouts.py::test_non_string_brand_fonts_are_ignored`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_render_layouts.py::test_notes_sections_watermark_and_hidden_appendix_kept`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_render_layouts.py::test_nothing_past_the_slide_and_no_small_type`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_render_layouts.py::test_paired_cards_in_a_row_share_one_height`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_render_layouts.py::test_placeholder_marks_survive_a_layout_fallback`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_render_layouts.py::test_role_grid_has_both_cells_in_every_row`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_render_layouts.py::test_short_content_cards_reach_the_foot_of_the_content_area`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_render_parity.py::test_the_fixture_decks_keep_their_recorded_render_signatures`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_render_pictures.py::test_a_territory_slide_draws_four_pictures_cropped_with_alt_text_and_a_name`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_render_pictures.py::test_approved_pictures_carry_no_label_in_a_review_render`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_render_pictures.py::test_crop_values_in_the_xml_match_images_crop_box`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_render_pictures.py::test_every_unapproved_picture_carries_the_label_on_a_pill_and_the_flagged_one_says_so`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_render_pictures.py::test_the_client_render_draws_only_approved_pictures_and_refuses_the_rest_in_validation`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_render_pictures.py::test_the_picture_label_flag_changes_the_word`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_render_pictures.py::test_the_pictured_execution_drops_the_image_prompt_note_and_the_layout_is_unchanged`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_render_pictures.py::test_the_text_diff_between_pictured_and_plain_holds_only_the_label_flagged_and_the_prompt_note`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_render_pictures.py::test_the_web_deck_has_img_with_alt_cover_crop_the_label_and_data_uris`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_render_pictures.py::test_the_web_markup_is_one_source_for_both_outputs`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_repair.py::test_a_client_deck_is_shortened_only_with_a_persons_yes`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_repair.py::test_a_failing_paid_call_still_delivers_the_deck_and_lists_the_skipped_rung`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_repair.py::test_a_pinned_slide_is_left_alone_and_a_persons_layout_is_never_switched`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_repair.py::test_a_record_in_out_is_used_only_for_the_same_stages`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_repair.py::test_a_recorded_repair_replays_byte_for_byte_without_measuring_and_the_replay_ran_real_rounds`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_repair.py::test_a_replay_is_refused_without_the_clients_approval_and_a_hand_edited_record_is_refused`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_repair.py::test_a_reply_that_swaps_a_word_or_a_number_is_refused_and_listed_and_the_deck_keeps_its_words`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_repair.py::test_a_request_never_carries_a_quote_a_statement_or_an_evidence_item`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_repair.py::test_a_shortening_report_lists_what_it_deleted_with_the_words_marked`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_repair.py::test_a_stale_record_is_listed_and_the_run_decides_afresh`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_repair.py::test_adapters_map_slides_and_slots_keep_ids_stable_and_validate`: asserts the pre-19 Nov look or layout (flags forced off): layout plan / lookless render
+- `test_repair.py::test_an_approval_is_bound_to_the_exact_words_and_a_bare_flag_is_not_a_yes`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_repair.py::test_every_round_plans_from_the_base_deck_never_from_the_last_planned_deck`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_repair.py::test_qa_json_carries_the_hash_of_its_own_deck_json_in_out_and_every_round_folder_and_the_checklist_reads_it`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_repair.py::test_shorten_is_a_guarded_deleting_edit_kept_with_the_words_still_in_the_ledger_and_the_notes`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_repair.py::test_text_mode_preserve_and_absent_never_shorten_or_move_text`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_repair.py::test_the_ladder_goes_shrink_then_switch_across_rounds_and_a_rung_is_never_tried_twice`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_repair.py::test_the_ledger_passes_an_untouched_slide_and_refuses_every_adversarial_row`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_repair.py::test_the_ledger_reads_moved_points_from_the_notes_and_refuses_a_line_that_differs_by_one_character`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_repair.py::test_the_overlap_fixture_is_cleared_by_the_free_rungs_and_the_shrink_floor_is_the_policys`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_repair.py::test_the_overlong_fixture_reaches_zero_blockers_or_is_left_for_the_person_and_adds_no_validator_finding`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_show_work.py::test_the_flag_off_builds_as_before`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_territories_upstream.py::test_every_carried_field_reaches_the_deck_reader`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_validate.py::test_copy_edits_apply_by_title_and_field_and_skip_stale_ones`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_validate.py::test_illustrative_quote_is_labelled_and_internal_dropped_for_client`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_validate.py::test_pitch_arrangement_presents_the_story_and_backs_up_the_rest`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_validate.py::test_pitch_presents_as_many_routes_as_the_brief_asks`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_whynow.py::test_a_supported_why_now_stays_presented[points0]`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_whynow.py::test_a_supported_why_now_stays_presented[points1]`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_whynow.py::test_an_answer_to_the_card_brings_the_slide_back_into_the_story`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+- `test_whynow.py::test_the_presented_count_and_limit_are_unaffected`: asserts the pre-19 Nov look or layout (flags forced off): section order, sizes, fonts, drawn text or golden output
+
+## encodes gate-by-gate behaviour (DECK_AUTOPICK, added 2026-12-05)
+
+With `DECK_AUTOPICK` at its production default the engine passes gates 2 and 3 by itself, so these tests, which walk all three gates
+without `stop_at_every_step`, stop failing only when they send it (or pin `spec.AUTOPICK` off): `test_live_gates.py` (1),
+`test_server.py` (2: each approval runs only the next stage; a replay pick is said), `test_deck_gate_edits.py` (2: an idea ask waits at
+gate two; gate two and three edits over http), `test_territories_upstream.py` (5 of its gate walks), `test_deck_beat_editor.py` (1: the
+server applies the storyline). `test_autopick.py` holds the straight-through behaviour itself.
+
+## Stale fixtures (not re-recorded: that needs live calls)
+
+Last change dates are from git. A fixture is stale when its stage prompt was rewritten after it.
+
+- `fixtures/thinking/*` (insight_judge pass, fail, overrule; b_storyline; d_idea; d_idea_extras), last changed 2026-10-19: predate the 29 Nov rewrites of `prompts/b_storyline.md` and `prompts/d_idea.md`; the judge replies are ones the judge accepts, so the always-failing insight judge never shows in the suite.
+- `fixtures/polish/*`, last changed 2026-10-19: predates the 22 Nov `e_copy.md` and `critic.md` rewrites and the 29 Nov b and d rewrites.
+- `fixtures/lumen_water_prompt/*`, last changed 2026-10-19: predates `a0_intake.md`, `b_storyline.md`, `d_idea.md` and `g_scene_cards.md` (all 29 Nov) and `a_requirements.md` (30 Nov).
+- `fixtures/lumen_water/*` (a-d, fit), last changed 2026-11-24: "recorded stand-ins" (stages.py), earlier than the 29-30 Nov rewrites of a0, a, b, d and g_scene_cards.
+- `fixtures/lunasa_live/stages`, last changed 2026-11-30: rebuilt from a deck and screenshots, not recorded.
+- Prompts with no fixture re-record since 2026-10-19: `c_judge.md`, `fit_judge.md`, `i_investor.md`, `insight_judge.md`, `red_team.md`, `tender_answer.md`; their replies are stubs older than the prompts around them.

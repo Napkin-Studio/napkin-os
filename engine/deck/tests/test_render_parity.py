@@ -19,11 +19,22 @@ import pytest
 from pptx import Presentation
 from pptx.util import Emu
 
+from deck import spec
 from deck.bench import fixtures
 
 #: The pictured fixture draws pictures on purpose, so it is not part of the no-pictures parity.
 PARITY_NAMES = [n for n in fixtures.FIXTURES if n != fixtures.PICTURED]
-RECORDED = Path(__file__).with_name("fixtures") / "render_parity.json"
+#: The recording at the merge base is the pre-look-v3 render, so it holds with the flags off. With the production flags on (look v3 and the rest) the
+#: same decks render in the production look: ``render_parity_prod.json`` records that render, so a deck built with no pictures must not drift there either.
+RECORDED = Path(__file__).with_name("fixtures") / ("render_parity_prod.json" if spec.LOOK_V3 else "render_parity.json")
+
+
+#: The production cover carries the build month ("DECEMBER 2026", pitch_ready.month_year): stand it in so the recording does not age.
+_MONTH_YEAR = re.compile(r"\b(?:JANUARY|FEBRUARY|MARCH|APRIL|MAY|JUNE|JULY|AUGUST|SEPTEMBER|OCTOBER|NOVEMBER|DECEMBER) \d{4}\b", re.I)
+
+
+def _no_month(text):
+    return _MONTH_YEAR.sub("MONTH YEAR", text) if spec.LOOK_V3 and isinstance(text, str) else text
 
 
 def pptx_signature(path: Path) -> list:
@@ -33,7 +44,7 @@ def pptx_signature(path: Path) -> list:
         shapes = []
         for sh in sl.shapes:
             geo = [round(Emu(v).inches, 2) if v is not None else None for v in (sh.left, sh.top, sh.width, sh.height)]
-            shapes.append([sh.name, type(sh).__name__, geo, sh.text_frame.text if sh.has_text_frame else None])
+            shapes.append([sh.name, type(sh).__name__, geo, _no_month(sh.text_frame.text) if sh.has_text_frame else None])
         out.append(shapes)
     return out
 
@@ -42,6 +53,7 @@ def fingerprint(run_dir: Path) -> dict:
     # deck.html carries the build time in a comment or meta line: hash it with digit runs of a timestamp shape removed
     html = (run_dir / "deck.html").read_text()
     html = re.sub(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}", "T", html)
+    html = _no_month(html)
     return {"pptx": pptx_signature(run_dir / "deck.pptx"), "html_sha256": hashlib.sha256(html.encode()).hexdigest(),
             "layouts_sha256": hashlib.sha256((run_dir / "layouts.json").read_bytes()).hexdigest()}
 

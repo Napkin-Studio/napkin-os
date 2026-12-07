@@ -50,7 +50,7 @@ stop() { for p in "${pids[@]:-}"; do kill "$p" 2>/dev/null || true; done; }
 trap stop EXIT INT TERM
 
 ( cd "$ROOT/engine" && NAPKIN_DECK_DATA="$RUN/engine" NAPKIN_DECK_PORT="$ENGINE_PORT" NAPKIN_DECK_REPLAY="$REPLAY" NAPKIN_DECK_RENDER="${DECK_ENGINE_RENDER:-}" PYTHONPATH=. \
-  exec uv run --quiet --no-project --python 3.12 --with pdfplumber --with python-docx --with PyYAML --with python-pptx --with lxml --with jsonschema --with anthropic --with pillow \
+  exec uv run --quiet --no-project --python 3.12 --with numpy --with requests --with httpx --with pypdf --with fonttools --with python-dotenv --with boto3 --with pdfplumber --with python-docx --with PyYAML --with python-pptx --with lxml --with jsonschema --with anthropic --with pillow \
   python -m deck.server ) > "$RUN/logs/engine.log" 2>&1 &
 pids+=($!)
 

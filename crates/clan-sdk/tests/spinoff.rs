@@ -828,6 +828,22 @@ fn the_packed_deck_maker_declares_its_spinoff_contract() {
     );
     assert!(spec.upstream);
     assert!(spec.map.is_none() && spec.lift.is_empty());
+    // Built from shows each line's sources as the Brief does: the OS's fields (ClanFields opens where a
+    // fact or finding came from) and the source cards are spliced into the page, at their markers.
+    let page = packed.read_entry_string("human/index.html").unwrap();
+    assert!(
+        page.contains("var ClanFields="),
+        "the OS's fields are in the Deck page"
+    );
+    assert!(
+        page.contains("var NapkinSource="),
+        "the source cards are in the Deck page"
+    );
+    assert!(
+        !page.contains("<!-- @napkin:clan-fields -->")
+            && !page.contains("<!-- @napkin:source-card -->"),
+        "no marker is left"
+    );
 }
 
 /// Runs the real packer for Ideation (`examples/make_ideation.rs`) and returns the packed template. (Territories, which this test

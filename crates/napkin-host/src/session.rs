@@ -437,6 +437,15 @@ impl Session {
         }
     }
 
+    /// Put a Deck's attached files into `context` for its `build_deck`
+    /// request ([`read::attach_deck_documents`]). A no-op with nothing open,
+    /// for any other task and for any other app.
+    pub fn attach_deck_documents(&self, payload: &Value, context: &mut Value) {
+        if let Some(d) = self.view.lock().unwrap().open.as_ref() {
+            read::attach_deck_documents(d, self.store.blobs(), payload, context);
+        }
+    }
+
     /// The open document's client: its registry record, when the document names a client the registry knows.
     pub fn open_client(&self) -> Option<crate::clients::ClientRecord> {
         let id = self
