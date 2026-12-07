@@ -55,7 +55,7 @@ export function SignInGate({ children, check }: { children: ReactNode; check: bo
       .then(([r]) => {
         if (!live) return
         if (r.status === 401) {
-          const b = (r.body ?? {}) as { password?: unknown; signin?: unknown }
+          const b = (r.body ?? {}) as { password?: unknown; signin?: unknown; claims?: unknown }
           if (b && b.password === false) setAsksPassword(false)
           if (b && b.claims === true) setClaims(true)
           setGate(b && b.signin ? 'signin' : 'open')
