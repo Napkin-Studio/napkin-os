@@ -55,8 +55,9 @@ const PRODUCT = [178, 95, 52]
 const TEXT = [52, 87, 178]
 const near = (a: number[], b: number[]) => a.every((v, i) => Math.abs(v - b[i]!) <= 12)
 
-test('split the master, re-lay a 4:1 and a 9:16 from its layers, drag a layer on one, Update sizes keeps it, Reset to plan', async ({ page }) => {
-  test.setTimeout(180_000)
+/** A poster on the canvas, Make all sizes with the 96-sheet (4:1) and the Reels story (9:16) ticked. `splitFirst`: Make's
+ *  "Split the master into layers first" (on by default with flags.layers; UAT 2026-12-07, finding 3). */
+async function makeTwo(page: Page, splitFirst: boolean) {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/?mockDelay=150')
   await page.waitForFunction(() => !!window.__seed, null, { timeout: 30_000 })
@@ -101,7 +102,16 @@ test('split the master, re-lay a 4:1 and a 9:16 from its layers, drag a layer on
     const want = /^96-sheet/i.test(name) || /^Reels 9:16$|Reels/i.test(name) && !/·/.test(name)
     if ((await box.isChecked()) !== want) await box.click()
   }
+  const first = page.getByRole('checkbox', { name: /Split the master into layers first/ })
+  await expect(first).toBeChecked()
+  if (!splitFirst) await first.uncheck()
   await page.getByRole('button', { name: /^Make 2 sizes$/ }).click()
+}
+
+test('split the master, re-lay a 4:1 and a 9:16 from its layers, drag a layer on one, Update sizes keeps it, Reset to plan', async ({ page }) => {
+  test.setTimeout(180_000)
+  // Split later (this test): Make's "Split the master into layers first" unticked.
+  await makeTwo(page, false)
   await expect.poll(async () => {
     const s = await sizes(page)
     return s.length === 2 && s.every((z) => z.status !== 'making' && z.asset)
@@ -197,4 +207,13 @@ test('split the master, re-lay a 4:1 and a 9:16 from its layers, drag a layer on
   await expect(onSize).toContainText('Placed by you')
   await onSize.getByRole('button', { name: 'Reset to plan' }).click()
   await expect.poll(async () => (await sizes(page)).find((s) => s.id === wide.id)?.placed?.layers[carton.id], { timeout: 10_000 }).toBeUndefined()
+})
+
+test('Make splits the master first: the sizes are planned with its layers and re-laid at Make', async ({ page }) => {
+  test.setTimeout(120_000)
+  await makeTwo(page, true)
+  // The split, its read, then the plan with the stack: both sizes re-laid from the layers, never redrawn first.
+  await expect.poll(async () => (await master(page)).layers.length, { timeout: 30_000 }).toBe(6)
+  await expect.poll(async () => (await sizes(page)).map((s) => [s.method, s.status !== 'making' && !!s.asset]), { timeout: 60_000 })
+    .toEqual([['relayout', true], ['relayout', true]])
 })

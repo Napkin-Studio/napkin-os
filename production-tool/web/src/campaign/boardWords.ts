@@ -1,6 +1,7 @@
 // The Campaign board's header words (QA 2026-11-17: "1 formats"; a failed size counted as "making").
 
 import type { Size } from '../contracts/types'
+import type { MakeStage } from './make'
 
 export interface BoardCounts { ready: number; look: number; making: number; failed: number; notMade: number }
 
@@ -30,4 +31,12 @@ export function countLine(total: number, c: BoardCounts): string {
 export function sheetLine(on: number, unticked: number, unavailable: number, paid: number): string {
   return [`${n(on, 'size')} to make`, unticked ? `${unticked} left out` : '', unavailable ? `${unavailable} cannot be made now` : '',
     paid ? `${paid} on a model` : ''].filter(Boolean).join(' · ')
+}
+
+/** The Make button's words while it waits: what Make is doing now (UAT 2026-12-07: "Starting…" for ~80 s). */
+export function stageWords(stage: MakeStage | null): string {
+  if (!stage) return 'Starting…'
+  if (stage.kind === 'splitting') return 'Splitting the master into layers…'
+  const n = `${stage.sizes} ${stage.sizes === 1 ? 'size' : 'sizes'}`
+  return stage.by === 'claude' ? `Claude is planning ${n}…` : `Planning ${n} by the house rules…`
 }

@@ -35,6 +35,7 @@ import { fitOfSize, methodOffered, methodWhy } from './fit'
 import { checksFor, flagged } from './checks'
 import { lookOf } from './look'
 import { brandKit, layersFor, layoutPanel, panelCrop } from './layout'
+import { splitThenPlan } from './masterLayers'
 import { layeredStack, masterStack, personHidden, personPlaced, placementFromPlan, redrawsBackground, resetToPlan, wireStack } from './relayout'
 
 export const FRAME_PAD = 32
@@ -72,7 +73,15 @@ export interface MakeRequest {
   planner?: SizePlanner
   /** flags.layers (features/delayering.clan): a split master's sizes may be re-laid from its layers. */
   layers?: boolean
+  /** Split the master into layers first (UAT 2026-12-07, finding 3; with `layers`): the split and its read run before the
+   *  plan, so the planner gets the stack and picks re-lay or redraw per size at Make. */
+  splitFirst?: { max: number; words?: string }
+  /** What Make is doing now, for the sheet's button while it waits (UAT 2026-12-07: it sat on "Starting…" ~80 s). */
+  onStage?(stage: MakeStage): void
 }
+
+/** What Make is doing, in the sheet's words. */
+export type MakeStage = { kind: 'splitting' } | { kind: 'planning'; sizes: number; by: 'claude' | 'rules' }
 
 type Box = { x: number; y: number; w: number; h: number }
 
@@ -167,8 +176,23 @@ export async function makeAllSizes(deps: CampaignDeps, req: MakeRequest, by: Per
   canvas.select([el.id])
   // The master goes up once before the sizes fan out (QA 2026-11-17).
   if (set.master.asset) await assetRef(deps.relay, set.master.asset, doc.get()).catch(() => undefined)
+  const making = sizes.filter((s) => s.status === 'making').map((s) => s.id)
+  // Split first (UAT 2026-12-07, finding 3): the sizes wait on the split; its read lands the stack, then they are planned
+  // with it (masterLayers.planAfterSplit). A split that cannot be sent: planned as before, saying so.
+  if (req.splitFirst && req.layers && req.master.media === 'image' && set.master.asset && making.length) {
+    req.onStage?.({ kind: 'splitting' })
+    try {
+      if (await splitThenPlan(deps, setId, making, { ...req.splitFirst, available: req.available })) return { setId, el }
+    } catch (e) {
+      console.warn('the master could not be split; planned without its layers', e)
+      req.onStage?.({ kind: 'planning', sizes: making.length, by: req.planner ? 'claude' : 'rules' })
+      await planThenSend(deps, setId, making, by, req.available, req.layers, splitFell(e))
+      return { setId, el }
+    }
+  }
   // Each size is planned first (slice C: Claude, or the rules), then made with its plan when the plan lands.
-  await planThenSend(deps, setId, sizes.filter((s) => s.status === 'making').map((s) => s.id), by, req.available, req.layers)
+  req.onStage?.({ kind: 'planning', sizes: making.length, by: req.planner ? 'claude' : 'rules' })
+  await planThenSend(deps, setId, making, by, req.available, req.layers)
   return { setId, el }
 }
 
@@ -321,6 +345,21 @@ async function sendRelayout(deps: SendDeps, set: FormatSet, size: Size): Promise
 export const PLAN_CHUNK = 2
 /** Redo with words: the person's words by plan job, kept on the size's plan when it lands (shown in the Booth). */
 const askedNotes = new Map<string, string>()
+/** What the plan's words must also say, by plan job (a split that failed before the plan: UAT 2026-12-07, finding 3). */
+const planSaid = new Map<string, string>()
+
+/** A plan's words with a sentence added, within the document's 600 characters (cut at a word). */
+export function withSaid(words: string, said: string): string {
+  const room = 600 - said.length - 1
+  if (words.length <= room) return `${words} ${said}`
+  return `${words.slice(0, room - 1).replace(/\s+\S*$/, '')}… ${said}`
+}
+
+/** The words a size's plan says when the master could not be split first. */
+export function splitFell(e?: unknown): string {
+  const why = e instanceof Error && e.message ? ` (${e.message.slice(0, 120)})` : ''
+  return `The master could not be split into layers${why}, so this size was planned without them.`
+}
 
 /** The methods the planner may choose for a size (owner, 2026-12-06: every still size is redrawn at its own shape). A
  *  size made by redraw is offered regenerate alone, so the planner picks only its model. An older size made another way
@@ -493,10 +532,12 @@ export function applyPlan(d: ProductionDocument, jobId: string, e: SizePlanEntry
 
 /** Plan these sizes, then make them; when the plan cannot be asked for (the relay is not reached), each is made by the
  *  rules at once, as before the planner. */
-export async function planThenSend(deps: SendDeps, setId: string, ids: readonly string[], by?: PersonRef, available?: ReadonlySet<SizeMethod>, layers?: boolean) {
+export async function planThenSend(deps: SendDeps, setId: string, ids: readonly string[], by?: PersonRef, available?: ReadonlySet<SizeMethod>, layers?: boolean, said?: string) {
   if (!ids.length) return
   try {
-    if ((await planSizes(deps, setId, ids, { available, layers })).length) return
+    const jobs = await planSizes(deps, setId, ids, { available, layers })
+    if (said) for (const j of jobs) planSaid.set(j, said)
+    if (jobs.length) return
   } catch (e) {
     console.warn('the sizes could not be planned; made by the rules', e)
   }
@@ -534,9 +575,11 @@ export async function landSizePlan(deps: SendDeps, job: Job, ctx: { setId: strin
   if (!waiting.length) return
   const asked = askedNotes.get(job.jobId)
   askedNotes.delete(job.jobId)
+  const said = planSaid.get(job.jobId)
+  planSaid.delete(job.jobId)
   await landUpdate(deps.doc, (x) => {
     adoptMasterCopy(x, ctx.setId, plan.masterCopy)
-    for (const e of waiting) applyPlan(x, job.jobId, e, plan.by, waiting.length === 1 ? asked : undefined)
+    for (const e of waiting) applyPlan(x, job.jobId, said ? { ...e, words: withSaid(e.words, said) } : e, plan.by, waiting.length === 1 ? asked : undefined)
   },
     landingWhy(deps.doc, job.jobId, `the plan of ${waiting.length} ${waiting.length === 1 ? 'size' : 'sizes'}`))
   for (const e of waiting) void sendSize(deps, ctx.setId, e.sizeId, by).catch((err) => console.warn('the size was not sent', err))

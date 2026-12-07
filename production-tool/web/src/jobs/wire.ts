@@ -21,7 +21,7 @@ import type { Job } from '../contracts/types'
 import { landWrites } from '../script/skye'
 import { landSize, landSizePlan } from '../campaign/make'
 import { landFilmPlan, landReframe } from '../campaign/filmJobs'
-import { advanceMasterSplit } from '../campaign/masterLayers'
+import { advanceMasterSplit, planAfterFailedSplits } from '../campaign/masterLayers'
 import { placeJoinedTake } from '../rooms/editOps'
 
 const warn = (what: string) => (e: unknown) => console.warn(`${what} stopped`, e)
@@ -107,6 +107,8 @@ export function wireJobs(deps: FrameDeps) {
     if (ctx.for === 'read') void landRead(doc, job, ctx).catch(warn('the read'))
   })
   const failing = new Set<string>()
+  // Make's split first (UAT 2026-12-07, finding 3): a split that failed or was stopped plans its waiting sizes without it.
+  doc.onChange?.((d) => { void planAfterFailedSplits(deps, d).catch(warn("the sizes after the master's split")) })
   doc.onChange?.((d) => {
     for (const j of Object.values(d.jobs ?? {})) {
       if (j.op !== 'read' || (j.state !== 'failed' && j.state !== 'cancelled') || j.node?.kind !== 'document' || failing.has(j.id)) continue

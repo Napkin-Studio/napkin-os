@@ -331,6 +331,11 @@
 .artdir-failbox p { margin: 0; }
 .artdir-failmsg { padding: 8px 10px; border-radius: 8px; background: var(--soft); color: var(--danger); font-size: 12.5px; word-break: break-word; }
 
+/* Split the master into layers first (UAT 2026-12-07, finding 3): the Make sheet's tray, above the planner. */
+.cf-splitfirst { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.45; color: var(--ink); }
+.cf-splitfirst input { margin-top: 3px; flex: none; }
+.cf-splitfirst .faint { display: block; font-size: 12px; }
+
 /* The size planner's choice (features/art-director.clan, decision A): the sheet's tray and the Booth's set view. */
 .cf-planner { display: flex; flex-direction: column; gap: 8px; }
 .cf-plannerrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

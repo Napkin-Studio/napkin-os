@@ -7,8 +7,8 @@
 // after the person confirms the words. Each marks the relaid sizes out of date.
 
 import { newUlidId } from '../../../clan-store/src'
-import type { DelayerResult, DocJob, PersonRef, ProductionDocument, StackLayer } from '../contracts/types'
-import { landUpdate, updateDoc } from '../doc/store'
+import type { DelayerResult, DocJob, PersonRef, ProductionDocument, SizeMethod, StackLayer } from '../contracts/types'
+import { landUpdate, systemUpdate, updateDoc } from '../doc/store'
 import type { DocumentStore } from '../doc/types'
 import type { JobLocal } from '../doc/ui'
 import { assetRef } from '../jobs/assets'
@@ -20,7 +20,7 @@ import type { UiStore } from '../projects/uiStore'
 import type { Relay } from '../relay'
 import { readInput, splitInput } from '../stages/imageEditor/layerJobs'
 import { checksFor } from './checks'
-import { sizesOf } from './make'
+import { planThenSend, sizesOf, splitFell, type SendDeps } from './make'
 
 export interface MasterSplitDeps { doc: DocumentStore; runner: JobRunner; relay: Relay; ui: Pick<UiStore, 'get' | 'update'> }
 
@@ -52,7 +52,7 @@ export function masterSplitState(d: ProductionDocument, setId: string, stateOf: 
 
 /** Split the master into layers: the paid split on the master's picture (by the hash the relay now holds), the person's
  *  words as they are (none: the relay's house words). Its read follows when it lands (advanceMasterSplit). */
-export async function splitMaster(deps: MasterSplitDeps, setId: string, words: string | undefined, max: number): Promise<string | null> {
+export async function splitMaster(deps: Pick<MasterSplitDeps, 'doc' | 'runner' | 'relay'>, setId: string, words: string | undefined, max: number): Promise<string | null> {
   const set = deps.doc.get().format_sets[setId]
   if (!set?.master.asset) return null
   const picture = await assetRef(deps.relay, set.master.asset, deps.doc.get())
@@ -62,6 +62,60 @@ export async function splitMaster(deps: MasterSplitDeps, setId: string, words: s
 }
 
 const sent = new Set<string>()
+
+// ── Make all sizes with "Split the master into layers first" (UAT 2026-12-07, finding 3) ─────────────────────────────
+// The master was split only after Make, so every size was planned without layers and made by redraw. Now, with
+// flags.layers on, Make may split first: the sizes wait on the split job (job_id, making), the read lands the stack as
+// the set's master stack (advanceMasterSplit), and then the waiting sizes are planned with it (planAfterSplit). A split
+// that fails or is stopped plans them as before, and each plan says so. One person action: the Make.
+
+/** The methods the agency runs, kept for the plan after the split (this browser; a reload plans with the planner's own). */
+const afterSplit = new Map<string, readonly SizeMethod[]>()
+
+/** Split the master, the set's sizes waiting on it. Returns the split job's id. */
+export async function splitThenPlan(deps: SendDeps, setId: string, sizeIds: readonly string[], opts: { max: number; words?: string; available?: ReadonlySet<SizeMethod> }): Promise<string | null> {
+  const jobId = await splitMaster(deps, setId, opts.words, opts.max)
+  if (!jobId) return null
+  if (opts.available) afterSplit.set(jobId, [...opts.available])
+  await systemUpdate(deps.doc, (x) => {
+    for (const id of sizeIds) {
+      const s = x.sizes[id]
+      if (!s || s.set_id !== setId) continue
+      s.job_id = jobId
+      s.status = 'making'
+    }
+  }, 'sync')
+  return jobId
+}
+
+/** The set's sizes still waiting on this split (Make's split first). */
+export function waitingOnSplit(d: ProductionDocument, setId: string, splitId: string): string[] {
+  return sizesOf(d, setId).filter((s) => s.job_id === splitId && s.status === 'making' && s.media === 'image').map((s) => s.id)
+}
+
+/** The sizes that waited on the split are planned now: with the stack once it landed, else (`fell`) without it, saying
+ *  so. How many. Safe to call again: a size is planned once (it then names its plan job). */
+export async function planAfterSplit(deps: SendDeps, setId: string, splitId: string, fell?: string): Promise<number> {
+  const ids = waitingOnSplit(deps.doc.get(), setId, splitId)
+  if (!ids.length) return 0
+  const kept = afterSplit.get(splitId)
+  afterSplit.delete(splitId)
+  await planThenSend(deps, setId, ids, undefined, kept ? new Set(kept) : undefined, !fell, fell)
+  return ids.length
+}
+
+/** Splits that failed or were stopped with sizes still waiting on them: each set's sizes planned without the layers. */
+export async function planAfterFailedSplits(deps: SendDeps, d: ProductionDocument): Promise<number> {
+  let n = 0
+  for (const j of Object.values(d.jobs ?? {})) {
+    const p = purposeOf(j)
+    if (p?.for !== 'master_layers' || p.step !== 'split' || !over(j.state) || sent.has(`fell:${j.id}`)) continue
+    if (!waitingOnSplit(d, p.setId, j.id).length) continue
+    sent.add(`fell:${j.id}`)
+    n += await planAfterSplit(deps, p.setId, j.id, splitFell(j.error?.message ? new Error(j.error.message) : undefined))
+  }
+  return n
+}
 
 /** The next step of the set's split: send the read once the split landed; land the layers once the read did (or the
  *  split's own names, kinds by rule, when the read fails). Safe to call again: each step goes once. */
@@ -87,6 +141,8 @@ export async function advanceMasterSplit(deps: MasterSplitDeps, setId: string, n
   if (!result || sent.has(`land:${split.id}`)) return null
   sent.add(`land:${split.id}`)
   await landMasterStack(deps.doc, setId, result, split.id, split.provider, now)
+  // Make's split first: the sizes waiting on this split are planned now, with the stack.
+  await planAfterSplit(deps, setId, split.id)
   return 'landed'
 }
 

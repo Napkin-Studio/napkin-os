@@ -105,6 +105,8 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
   const stale = staleSizes(doc, canvas.elements(), set.id)
   const ms = layersOn ? masterStack(doc, set) : undefined
   const layered = ms && stackFresh(set, ms) && ms.layers.length > 1 ? ms : undefined
+  // The split found the master's own logo (UAT 2026-12-07): it counts as the set's logo when the Brand board has none.
+  const masterLogo = !!layered?.layers.some((l) => l.kind === 'logo' && l.visible !== false)
   const splitState = layersOn ? masterSplitState(doc, set.id, (id) => services.runner.liveInfo(id)?.state) : { kind: 'none' as const }
   // A split whose read landed or failed while this browser was away: its layers land now (each step goes once).
   useEffect(() => {
@@ -563,7 +565,9 @@ export function ArtDirectorScreen({ set, canvas, title, startAt, onClose }: { se
                         Draw the logo again · {noLogoYet.length}</button>
                     )}
                   </div>
-                  {!brandKit(doc, set.id).logo && <p className="faint">No logo on the Brand board or a linked Brand Clan: no size has one.</p>}
+                  {!brandKit(doc, set.id).logo && (masterLogo
+                    ? <p className="faint">The logo is the master's own Logo layer: kept exactly on every size re-laid from the layers.</p>
+                    : <p className="faint">No logo on the Brand board or a linked Brand Clan: no size has one.</p>)}
                 </div>
               )}
               <div className="bsec">
