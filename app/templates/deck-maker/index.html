@@ -6781,14 +6781,14 @@ var DeckSources = (function () {
       main = askStage(who, false, '<h1 class="sm u-mb">' + (rv.title ? esc(rv.title) : 'Waiting') + '</h1>' +
         '<p class="note">' + (rv.title ? 'Next in line. This step is waiting for the deck builder, which is not connected to this document yet.' : 'Nothing is running.') + '</p>' +
         waitingCard() + stopRow(run));
-    } else if (live) main = runBody(rv);
+    } else if (live) main = rv.kind === 'running' ? askStage(who, false, runBody(rv)) : runBody(rv);   // a build under way: the agent's sphere in the middle, as Brief's and Research's runs draw it
     // A gate's own checks when it wrote them (even none), else what the run has checked.
     var gateChecks = !!gate && Array.isArray(gate.checks), list = gateChecks ? gate.checks : run.checks;
     var checks = Array.isArray(list) && (gateChecks || list.length) ? checkedFold(list) : '';
     // one-booth: the Booth is one panel. booth-agent: its top is Brief's job block, shown only while an agent works (boothJob); a
     // sign-off waiting for you is said as Brief says it, by the Booth's Needs you and its count (boothWaiting), never an agent card.
     // booth-plain: its body is Brief's side tab, plain (buildWhole): where the build is, what needs you, the one main button, folds.
-    var agent = sideHtml(sideJob = boothJob('build', run, rv, who));
+    var agent = sideHtml(sideJob = null);   // the working agent is the sphere in the middle on this screen, never also in the Booth (Brief's side block is for in-place work on a finished sheet: Review's Booth, boothJob('review'))
     return '<main class="build' + boothOff() + '"><aside class="frost u-pad"><div class="eyebrow u-mb">How the deck gets built</div>' + stages + '</aside>' +
       '<section>' + main + runBar(s) + '</section>' + buildBooth(s, agent, buildWhole(s, gv, rv, list, checks, acts)) + '</main>';
   }
@@ -6908,7 +6908,7 @@ var DeckSources = (function () {
     } else if (rv && rv.kind === 'failed') {
       button = review(false); why = 'The build stopped before the deck was ready. Try again from the step that stopped.';
     } else if (rv && rv.kind === 'running') {
-      button = review(false); why = 'The agents stop at the next sign-off, or when the deck is ready.'; hint = 'Press the agent at the top to see what it is working on.';   // booth-agent: no circle to press while it works
+      button = review(false); why = 'The agents stop at the next sign-off, or when the deck is ready.'; hint = 'Press the circle in the middle to ask what it is working on.';   // the working agent is the sphere in the middle of Build, not in the Booth
     } else {
       button = review(false); why = 'Nothing runs until the deck builder is connected to this document.'; hint = HINT;
     }

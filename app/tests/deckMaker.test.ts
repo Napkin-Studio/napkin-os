@@ -1824,27 +1824,21 @@ test('the hand-off sphere names both agents and carries who takes over', () => {
 })
 
 for (const n of RUNNING) {
-  test(`Build, ${n}: the working agent comes first in the Booth, as Brief's job block, then the content box shows what is being done`, () => {
-    const f = fixture(n), h = mount(f).app.innerHTML, who = L.agentState(f.run), rv = L.runView(f.run, f.deck)
+  test(`Build, ${n}: the working agent is the sphere in the middle, as Brief's and Research's runs draw it, not in the Booth; the content box shows what is being done`, () => {
+    const f = fixture(n), h = mount(f).app.innerHTML, who = L.agentState(f.run)
     const aside = rightAside(h), [i, of] = stepIn(f.run)
-    const low = (t: string) => t.charAt(0).toLowerCase() + t.slice(1)
-    // booth-agent: the block the shared engine draws for Brief and Research (ROLES.sideSet), in Brief's element, first under the head
-    const doing = who.handoff ? `handing the work to ${L.AGENTS[who.to].the}` : low(rv.title)
-    const title = who.handoff ? `${L.AGENTS[who.agent].name} → ${L.AGENTS[who.to].name} · ${L.AGENTS[who.agent].role} → ${L.AGENTS[who.to].role}` : `${L.AGENTS[who.agent].name} · ${L.AGENTS[who.agent].role}`
     assert.ok(i > 0 && of === 8, 'the step and the count are Build’s own list (package 42)')
-    const status = `step ${i} of ${of}` + (f.run.agent.slow ? ' · taking longer than usual' : '')
-    const want = jobHtml(who.agent, { doing, title, status, progress: Math.round((i - 1) / of * 1000) / 1000 })
-    assert.ok(nkg(aside).startsWith(nkg(want)), 'the agent block comes first, under the head, exactly as the shared engine draws it')
-    assert.equal(nkg(agentLine(h)), nkg(want))
-    // what it says: the role in caps, what it is doing, the step; its sphere is the role's, working, hidden from screen readers (the words say it)
-    assert.ok(want.includes(`<span class="nk-job-role">${R.caption(who.agent)}</span>`) && want.includes(`<span class="nk-job-st">${status}</span>`))
-    assert.match(want, new RegExp(`<span class="nk-ag nk-side" data-nk-agent="${who.agent}" data-nk-state="working"[^>]* data-nk-progress="${Math.round((i - 1) / of * 1000) / 1000}"[^>]*aria-hidden="true">`), 'the ring shows the steps done')
-    assert.ok(want.includes('<span class="nk-job-do">' + doing.charAt(0).toUpperCase() + doing.slice(1) + '</span>'))
-    // one agent, once: no old status card, no second sphere, no enlarged circle to press in the Booth
-    assert.equal((aside.match(/class="nk-ag /g) || []).length, 1, 'one sphere in the Booth')
-    assert.ok(boothBody(h).includes('<p class="bhint" data-booth-hint>Press the agent at the top to see what it is working on.</p>'), 'the hint names what can be pressed')
-    assert.equal(h.includes('Press the circle'), false, 'no circle to press while an agent works')
-    assert.equal(/side-agent status|data-orb|data-say|class="sword/.test(aside), false, 'no old agent card beside it')
+    // the middle: the run's stage, one pressable sphere that names the agent, the line under it, then the title and the content box
+    assert.ok(h.includes('<div class="dkstage" data-nk-stage'), 'the stage is drawn, not asking')
+    assert.equal((h.match(/data-orb/g) || []).length, 1, 'one sphere to press, in the middle')
+    assert.ok(h.includes(`aria-label="${L.AGENTS[who.agent].name}`), 'the sphere names the working agent')
+    assert.ok(h.includes('<p class="say" data-say aria-live="polite">Press the circle to ask what is happening.</p>'))
+    assert.ok(h.indexOf('data-orb') < h.indexOf('<h1 class="sm u-mb">'), 'the sphere comes before the title')
+    // the Booth: no agent block and no sphere in it (Brief's block there is for work in place on a finished sheet: Review)
+    assert.equal(agentLine(h), SIDE_IDLE, 'the Booth\'s agent block is empty and hidden on Build')
+    assert.equal((aside.match(/class="nk-ag /g) || []).length, 0, 'no sphere in the Booth')
+    assert.ok(boothBody(h).includes('<p class="bhint" data-booth-hint>Press the circle in the middle to ask what it is working on.</p>'), 'the hint names what can be pressed, and where')
+    assert.equal(/side-agent status|data-say|class="sword/.test(aside), false, 'no old agent card beside it')
     // booth-plain: the one body opens with where the build is; what was checked is a quiet fold in it
     assert.ok(boothBody(h).startsWith('<div class="bplain" data-booth-whole><div class="bst"><b>Deck<span class="bst-chip plain">Building</span></b>'), 'the one body opens with where the build is, in the bar’s words')
     assert.match(boothBody(h), /<button type="button" class="bmain" data-booth-main disabled>Review the deck<\/button><p class="bwhy" data-booth-why>The agents stop at the next sign-off, or when the deck is ready\.<\/p><\/div><details class="bfold" data-checked><summary>Checked so far<small>\d+ of \d+ passed<\/small><\/summary>/, 'greyed, with why; then what was checked')
@@ -1877,11 +1871,12 @@ test('circleSizeFor: 130 while it works or waits, 60 when a person is needed, on
 })
 
 // booth-agent (package 31): the Booth shows the working agent the way Brief and Research do, and only while one works.
-test('the Booth\'s agent block: shown while an agent works, hidden at a sign-off, on failure, when done and while nothing runs', () => {
+test('the Booth\'s agent block: on Build it is always empty (the working agent is the sphere in the middle); hidden at a sign-off, on failure, when done and while nothing runs', () => {
   for (const n of RUNNING) {
-    const line = agentLine(mount(fixture(n)).app.innerHTML)
-    assert.ok(line.startsWith('<div class="side-agent" id="sideAgent" role="status" aria-live="polite"><div class="nk-job"><div class="nk-job-go" role="button" tabindex="0" data-go="1"'), n)
-    assert.match(line, /<span class="nk-ag nk-side" data-nk-agent="\w+" data-nk-state="working"/, n)
+    const h = mount(fixture(n)).app.innerHTML
+    assert.equal(agentLine(h), SIDE_IDLE, n)
+    assert.equal(rightAside(h).includes('nk-ag'), false, `${n}: the agent is in the middle, not the Booth`)
+    assert.ok(h.includes('data-orb'), `${n}: the sphere is in the middle`)
   }
   for (const n of ['failed', 'done', 'gate1', 'gate2', 'gate3']) {
     const m = mount(fixture(n))
@@ -1919,8 +1914,12 @@ test('the agent block in a live page: render() hands the job to ROLES.sideSet, a
   const el: { hidden: boolean; innerHTML: string; parentNode: null } = { hidden: true, innerHTML: '', parentNode: null }
   const f = fixture('copy')
   mount(f, undefined, { sideAgent: el })
+  assert.equal(el.hidden, true, 'not in the Booth on Build: the sphere in the middle is the working agent')
+  // on Review, with a build under way (work in place on a finished sheet), the Booth shows it as Brief's side block does
+  const rev = mount({ ...fixture('review-ready'), run: f.run }, undefined, { sideAgent: el })
+  rev.click({ go: 'review' })
   const who = L.agentState(f.run), [i, of] = stepIn(f.run)
-  assert.equal(el.hidden, false, 'shown while the Copy agent writes')
+  assert.equal(el.hidden, false, 'shown on Review while the Copy agent writes')
   assert.equal(nkg(el.innerHTML), nkg(R.side('copy', { doing: 'writing the slide copy', title: `${L.AGENTS.copy.name} · ${L.AGENTS.copy.role}`, status: `step ${i} of ${of}`, progress: Math.round((i - 1) / of * 1000) / 1000, go: true })))
   assert.ok(el.innerHTML.includes('>COPY AGENT<') && el.innerHTML.includes('>Writing the slide copy<') && el.innerHTML.includes(`>step ${i} of ${of}<`), `${who.agent}: role, what it does, the step`)
   // the same element, a sign-off now open: sideSet is told there is no job, and the block goes
@@ -1931,7 +1930,9 @@ test('the agent block in a live page: render() hands the job to ROLES.sideSet, a
 })
 
 test('the agent block says the agent in words once; its sphere says nothing; the waiting screen keeps its circle and prompt', () => {
-  const line = agentLine(mount(fixture('copy')).app.innerHTML)
+  const rm = mount({ ...fixture('review-ready'), run: fixture('copy').run })
+  rm.click({ go: 'review' })
+  const line = reviewAgent(rm.app.innerHTML)
   assert.equal(/aria-label=|role="img"/.test(line), false, 'the words name the agent; nothing says it twice')
   assert.match(line, /<span class="nk-ag nk-side" data-nk-agent="copy"[^>]*aria-hidden="true">/)
   assert.ok(line.includes('<span class="nk-job-role">COPY AGENT</span><span class="nk-job-do">Writing the slide copy</span>'))
@@ -1980,9 +1981,12 @@ test('pressing the circle shows one honest line after another, and a flurry gets
   assert.equal(say.textContent, "Pressing faster won't start it sooner. Sorry.")
 })
 
-test('Build, hand-off: the agent block names who hands the work to whom, both agents and their jobs in its title', () => {
+test('Build, hand-off: the sphere in the middle names who hands the work to whom; the Booth block (on Review) names both agents and their jobs in its title', () => {
   const h = mount(fixture('handoff')).app.innerHTML
-  const line = agentLine(h)
+  assert.ok(h.includes('aria-label="Brief agent → Strategy agent, '), 'the middle sphere names both agents')
+  const hm = mount({ ...fixture('review-ready'), run: fixture('handoff').run })
+  hm.click({ go: 'review' })
+  const line = reviewAgent(hm.app.innerHTML)
   assert.ok(line.includes('<span class="nk-job-role">BRIEF AGENT</span><span class="nk-job-do">Handing the work to the Strategy agent</span>'))
   assert.ok(line.includes('title="Brief agent → Strategy agent · Writes the brief → Plans the work"'))
   assert.match(line, /<span class="nk-ag nk-side" data-nk-agent="brief" data-nk-state="working"[^>]*aria-hidden="true"/)
@@ -1991,8 +1995,10 @@ test('Build, hand-off: the agent block names who hands the work to whom, both ag
 
 test('Build, slow: the state word says it takes longer, the line says nothing is wrong', () => {
   const f = fixture('slow'), h = mount(f).app.innerHTML, [i, of] = stepIn(f.run)
-  assert.ok(agentLine(h).includes(`<span class="nk-job-st">step ${i} of ${of} · taking longer than usual</span>`))
   assert.ok(h.includes('Nothing is wrong'))
+  const sm = mount({ ...fixture('review-ready'), run: f.run })
+  sm.click({ go: 'review' })
+  assert.ok(reviewAgent(sm.app.innerHTML).includes(`<span class="nk-job-st">step ${i} of ${of} · taking longer than usual</span>`), 'on Review the Booth block says it too')
 })
 
 test('Build, deck: a grid of slides with the one being built marked, and the appendix line under it', () => {
