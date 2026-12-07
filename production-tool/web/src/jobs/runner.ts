@@ -12,7 +12,7 @@
 
 import { crewFor } from '../../../clan-store/src'
 import type {
-  AgentBlock, AnswerConflict, Ask, AskAnswer, ClipQuality, ContractError, CrewId, DocAsset, DocJob, Job, JobAnswer, JobInput, JobInputRow, JobRequest, JobState,
+  AgentBlock, AnswerConflict, Ask, AskAnswer, ClipQuality, ContractError, CrewId, DocAsset, DocJob, Job, JobAnswer, JobContext, JobInput, JobInputRow, JobRequest, JobState,
   LinkEndpoint, LogEntry, Mime, ModelChoice, Op, ProductionDocument, Region, RemakeWith,
 } from '../contracts/types'
 import { CONTRACT_VERSION, TERMINAL_STATES } from '../contracts/types'
@@ -27,6 +27,7 @@ import { withLinkedText } from './linkedText'
 import { flagsOf, recordBriefFlags, withBrief } from '../brief/model'
 import { onePictureOnce } from './onePicture'
 import { withContext, type BrandChoice } from './context'
+import { autoEligible } from '../capabilities'
 import { checkFronts } from '../lib/names'
 import { deadRefs, lifeOf, liveGet, liveInput } from '../model/live'
 import { plainJobError } from './errorWords'
@@ -84,6 +85,11 @@ export interface SubmitExtras {
   briefFrom?: LinkEndpoint
   /** The person's ticks on the brand in the Generate tray (jobs/context.ts BrandChoice; UAT round 3 R3-2). */
   brand?: BrandChoice
+  /** The selection a canvas Generate is made from (features/claude-layer.clan item 1): its job's node is one nothing links
+   *  into, so the linked notes, the brief, the Brand Clan and the documents are read from these nodes' scopes. */
+  scopeFrom?: LinkEndpoint[]
+  /** Context items the caller adds, first (item 6: an edit's review flag and its size plan's words, as `note` items). */
+  context?: JobContext[]
 }
 
 /** A person's answer to a job's question. */
@@ -233,20 +239,25 @@ export class JobRunner {
     if (this.unstarted.delete(jobId)) this.emit()
     const node = extras.node ?? purposeNode(d, purpose, jobId)
     // The texts linked into the node are its input words (features/canvas-text.clan).
-    const linked = withLinkedText(d, op, node, input)
+    const from = extras.scopeFrom ?? []
+    const linked = withLinkedText(d, op, node, input, from)
     input = linked.input
     // The brief in the node's scope, its spine only (features/brief-node.clan).
-    const briefed = withBrief(d, op, extras.briefFrom ?? node, input)
+    const briefed = withBrief(d, op, extras.briefFrom ?? node, input, from)
     input = briefed.input
     // The project's brand rules and the documents linked in (features/pt-dex-context.clan).
-    const contexted = withContext(d, op, node, input, extras.brand)
+    const contexted = withContext(d, op, node, input, extras.brand, extras.context, from)
     input = contexted.input
     const words = purposeWords(purpose)
     // A fresh nonce for every job: another take is never deduped with the one running (ui-behaviour 4.3).
     const nonce = ulid()
+    // Auto (features/claude-layer.clan item 13): with no pick, on an Auto op the agency runs Claude for, Dex picks the
+    // model. The person's pick always wins (it goes as modelChoice, never with autoModel); the relay has the last say.
+    const auto = !modelChoice && autoEligible(op, input) && this.ui.get().me?.allow?.claude !== false
     const request: JobRequest = {
       contractVersion: CONTRACT_VERSION, jobId, op, projectId: d.project.id, nonce, purpose: words, node, parentIds, input,
       ...(modelChoice ? { modelChoice } : {}),
+      ...(auto ? { autoModel: true } : {}),
       ...(extras.quality && (op === 'clip' || op === 'clip_edit') ? { quality: extras.quality } : {}),
       ...(extras.promoteFrom && (op === 'clip' || op === 'clip_edit') ? { promoteFrom: extras.promoteFrom } : {}),
       ...(extras.remakeWith && (op === 'clip' || op === 'clip_patch' || op === 'clip_edit') ? { remakeWith: extras.remakeWith } : {}),
@@ -717,6 +728,10 @@ export class JobRunner {
     const patch: Partial<DocJob> = { state: done ? 'fetching' : job.state, cost: job.cost }
     if (job.provider) patch.provider = job.provider
     if (job.model) patch.model = job.model
+    // The relay ran it on Auto: the job's model line says "Auto · <model>" (kept in this browser; not a document field).
+    if (job.autoModel && !(this.ui.get().jobs[job.jobId] as JobLocal | undefined)?.autoModel) {
+      this.ui.update((u) => { const c = u.jobs[job.jobId]; if (c) c.autoModel = true })
+    }
     if (job.requestId) patch.remote_id = job.requestId
     if (job.director) {
       patch.director = agentForDocument(job.director)

@@ -19,3 +19,31 @@ describe("a film size's tile says the file's real length (R4-F8)", () => {
     expect(sizeSeconds({ assets: { [sha]: { duration_s: 4.52 } } } as never, { asset: sha, length_s: 6 })).toBe(4.5)
   })
 })
+
+// features/claude-layer.clan item 6: the cut planner gets each shot's timed beats and the film's on-screen words, so a cut
+// never lands inside a line and a kept super keeps its whole span.
+describe('the cut plan reads the beats and the supers', () => {
+  it('a shot\'s lines, VO and sound go in shot time, a camera note does not; the end card gives the line and the legal', async () => {
+    const { cutBeats, cutSupers } = await import('./filmJobs')
+    const { loadJson } = await import('../test/schemas')
+    const d = structuredClone(loadJson<import('../contracts/types').ProductionDocument>('examples/document.ad.json'))
+    const shot = Object.values(d.shots).find((s) => s.kind === 'shot')!
+    const rank = (n: number) => `a${n}`
+    d.beats = {
+      beat_a: { id: 'beat_a', v: 1, field_v: {}, shot_id: shot.id, rank: rank(1), at_s: 0.4, kind: 'line', speaker: 'MAYA', text: 'Good boy.' },
+      beat_b: { id: 'beat_b', v: 1, field_v: {}, shot_id: shot.id, rank: rank(2), at_s: 1.5, kind: 'camera', text: 'Push in.' },
+      beat_c: { id: 'beat_c', v: 1, field_v: {}, shot_id: shot.id, rank: rank(3), at_s: 2, kind: 'sound', text: 'Kettle clicks.' },
+    } as never
+    expect(cutBeats(d, shot.id)).toEqual([
+      { kind: 'line', at_s: 0.4, text: 'Good boy.', speaker: 'MAYA' },
+      { kind: 'sound', at_s: 2, text: 'Kettle clicks.' },
+    ])
+    const video = Object.keys(d.videos)[0]
+    const supers = cutSupers(d, video)
+    expect(supers.map((s) => [s.role, s.text])).toEqual(expect.arrayContaining([['super', 'First light, every day.'], ['end_line', 'Wake up with it.']]))
+    for (const s of supers) {
+      expect(s.toS).toBeGreaterThan(s.fromS)
+      expect(['line', 'legal', 'super', 'end_line']).toContain(s.role)
+    }
+  })
+})

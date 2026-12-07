@@ -21,7 +21,7 @@ import { MockRelay, type MockRenderer } from '../relay/mock'
 import { MAYA } from '../test/jobFixtures'
 import { makeClip, renderAd } from './clips'
 import { drawFrame, type FrameDeps } from './frames'
-import { planInput, planOrJoin, runningPlan } from './plan'
+import { PLAN_SCRIPT_MAX, planInput, planOrJoin, planScript, runningPlan } from './plan'
 import { JobRunner } from './runner'
 import { wireJobs } from './wire'
 
@@ -89,6 +89,43 @@ async function setup() {
   }
   return { store, ui, runner, relay, deps, land, script, sb, video }
 }
+
+describe('the shot list reads the whole script (features/claude-layer.clan item 3)', () => {
+  const line = (n: number) => `MAYA\nLine ${n}: the rain keeps on and the bus is late again tonight.\n`
+  const script = (chars: number) => { let s = ''; for (let i = 0; s.length < chars; i++) s += line(i); return s.slice(0, chars) }
+
+  it('a 9,000-character script is sent whole; a 14,000-character one is cut at a line end, and the words say so', async () => {
+    expect(planScript(script(9000))).toBe(script(9000))
+    const long = script(14000)
+    const cut = planScript(long)
+    expect(cut.length).toBeLessThanOrEqual(PLAN_SCRIPT_MAX)
+    expect(cut.length).toBeGreaterThan(PLAN_SCRIPT_MAX - 200)
+    expect(long.startsWith(cut)).toBe(true)
+    expect(long[cut.length]).toBe('\n')
+
+    const { store, relay, sb, script: s } = await setup()
+    await updateDoc(store, (d) => {
+      for (const sc of Object.values(d.scenes)) if (sc.script_id === s.id) sc.text = long
+    }, 'a long script')
+    const input = await planInput(relay, store.get(), 'keep it moody', sb.id)
+    expect(input.script!.length).toBeLessThanOrEqual(PLAN_SCRIPT_MAX)
+    expect(input.text).toMatch(/^keep it moody\nPlanned from the first \d+ of \d+ characters of the script\.$/)
+  })
+})
+
+describe('the continuity sheet lands with the plan on the CLAN store (features/claude-layer.clan item 12)', () => {
+  it('the storyboard keeps the sheet and its job, in the plan\'s one undo step', async () => {
+    const { store, deps, land, sb, script } = await setup()
+    await updateDoc(store, (d) => {
+      for (const sc of Object.values(d.scenes)) if (sc.script_id === script.id) sc.text = 'EXT. HARBOUR - DAWN\nLeo, a man in his forties with a grey beard, cycles along the quay. He stops.'
+    }, 'a script with a look')
+    const { jobId } = await planOrJoin(deps, { storyboardId: sb.id })
+    await land()
+    await vi.waitFor(() => expect(store.get().storyboards[sb.id].continuity).toBeDefined(), { timeout: 4000, interval: 10 })
+    expect(store.get().storyboards[sb.id].continuity?.people?.[0]).toMatchObject({ name: 'Leo' })
+    expect(store.get().storyboards[sb.id].continuity_job).toBe(jobId)
+  })
+})
 
 describe('Plan shots on a second storyboard', () => {
   it('sends the words of the script that drives it, and lands its shots there, not on the main storyboard', async () => {

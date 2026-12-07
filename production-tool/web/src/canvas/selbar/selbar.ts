@@ -88,7 +88,7 @@ export function barFor(s: SelInfo): BarAction[] {
     switch (s.cards[0]) {
       case 'script': return [act('open', 'Open'), act('plan-shots', 'Plan shots'), act('make-video', 'Make film')]
       case 'storyboard': return [act('open', 'Open'), act('make-clips', 'Make clips…'), act('make-video', 'Make film')]
-      case 'video': return [act('open', 'Open'), act('render-ad', 'Render ad…'), act('make-sizes', 'Make all sizes…')]
+      case 'video': return [act('open', 'Open'), act('render-ad', 'Render ad…'), act('make-sizes', 'Art Director…')]
     }
   }
   if (s.links === s.units) return [DELETE]

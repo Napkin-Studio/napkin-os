@@ -53,6 +53,14 @@ director.v14) redraws a product insert with no character picture and no cast fra
 ask, no_continuity and length it scores places (each main object in `expect.objects` named in a sentence that
 PLACE_WORDS reads as a place), who (frameEdit.who names each and where) and no_people (no person brought in); a
 redraw need not start with the words, so it has no words_first.
+
+The Claude layer (features/claude-layer.clan, `since` director.v19): Dex sees what the job is about and writes for the
+model, as the relay sends it (Relay._pictures_for): a region_edit with `mask_box` sees its picture with the box tinted
+blue (one picture), a clip its first frame, a frame @anchor and @previous; a case with `auto` reads those candidates
+(autoModels) and one with `clipModel` plans to that model's lengths. Checks: absolute (a fill's words are a finished
+thing, never "make it…", and never the tint), max_shot (no shot past `max_shot_s`), continuity (the sheet names each of
+`continuity`), auto_pick (a candidate is picked) and picked_said (the rationale starts "Picked "). Not recorded: fixtures
+and checks only, recorded on the owner's say (`record director.v19 --model opus`); `score` lists them as unrecorded.
 """
 
 from __future__ import annotations
@@ -81,7 +89,8 @@ RECORDED = HERE / "recorded"
 FRAMES = HERE / "fixtures" / "frames"  # frame_edit stills, drawn by make_frames.py (SOURCES.md)
 PROMPTS = HERE.parent / "prompts"
 REPLAY = "director.v17"  # what a recording from a prompt no longer bundled replays under: the recordings are only replies
-MODELS = {"haiku": "eu.anthropic.claude-haiku-4-5-20251001-v1:0", "sonnet": "eu.anthropic.claude-sonnet-5-5"}
+MODELS = {"haiku": "eu.anthropic.claude-haiku-4-5-20251001-v1:0", "sonnet": "eu.anthropic.claude-sonnet-5-5",
+          "opus": "eu.anthropic.claude-opus-5-5"}
 CDN = "https://cdn.test/in"
 
 
@@ -106,6 +115,53 @@ def frame_images(case: dict, data: dict) -> list | None:
     return [{"media_type": media_type, "data": b64}]
 
 
+def mask_bytes(case: dict) -> bytes | None:
+    """A region_edit case's mask (`mask_box`: x, y, w, h, 0-1 of its picture), drawn white on black at the picture's size."""
+    box = case.get("mask_box")
+    raw = frame_bytes(load(), case["input"].get("image")) if box else None
+    if raw is None:
+        return None
+    import io
+
+    from PIL import Image
+    w, h = Image.open(io.BytesIO(raw)).size
+    m = Image.new("L", (w, h), 0)
+    m.paste(255, (round(box[0] * w), round(box[1] * h), round((box[0] + box[2]) * w), round((box[1] + box[3]) * h)))
+    out = io.BytesIO()
+    m.save(out, "PNG")
+    return out.getvalue()
+
+
+def seen(case: dict, data: dict) -> tuple[list | None, list | None]:
+    """What Dex sees on a director.v19 case, as the relay sends it (Relay._pictures_for): (images, labels)."""
+    if case["op"] not in ("region_edit", "clip", "frame") or not case.get("since") or _number(case["since"]) < 19:
+        return None, None
+    from cards import downscale
+    from region import image_ops
+    inp = case["input"]
+    items: list[tuple[bytes, int, str]] = []
+    if case["op"] == "region_edit":
+        raw, mask = frame_bytes(data, inp.get("image")), mask_bytes(case)
+        if raw is not None:
+            items.append((image_ops.mask_overlay(raw, mask) if mask else raw, 768,
+                          "the picture, with the area to change tinted blue" if mask else "the picture to change"))
+    elif case["op"] == "clip":
+        raw = frame_bytes(data, inp.get("image"))
+        if raw is not None:
+            items.append((raw, 768, "the first frame"))
+    else:
+        for key, said in (("anchorFrame", "@anchor, shot 1's frame"), ("previousFrame", "@previous, the frame before")):
+            raw = frame_bytes(data, inp.get(key))
+            if raw is not None:
+                items.append((raw, 512, said))
+    images, labels = [], []
+    for raw, px, said in items:
+        media_type, b64 = downscale(raw, px)
+        images.append({"media_type": media_type, "data": b64})
+        labels.append({"picture": len(images), "is": said})
+    return (images, labels) if images else (None, None)
+
+
 def job_input(case: dict, data: dict) -> dict:
     """The case's input as the relay hands it to the director: asset refs, cards on refs, wire tags."""
     def asset(key: str) -> dict:
@@ -113,6 +169,12 @@ def job_input(case: dict, data: dict) -> dict:
         sha = "sha256:" + hashlib.sha256(raw).hexdigest() if raw is not None else data["assets"][key]
         return {"sha256": sha, "url": f"{CDN}/{sha}", "mime": "image/png"}
     inp = json.loads(json.dumps(case["input"]))
+    drawn = mask_bytes(case)
+    if drawn is not None:  # the mask drawn from mask_box, with the box as the region
+        sha = "sha256:" + hashlib.sha256(drawn).hexdigest()
+        inp["mask"] = {"sha256": sha, "url": f"{CDN}/{sha}", "mime": "image/png"}
+        x, y, w, h = case["mask_box"]
+        inp.setdefault("region", {"x": x, "y": y, "w": w, "h": h})
     for field in ("image", "mask", "anchorFrame", "previousFrame", "video"):
         if isinstance(inp.get(field), str):
             inp[field] = asset(inp[field])
@@ -168,7 +230,9 @@ def answer(case: dict, data: dict, version: str, wire=None, model: str = MODELS[
         d = director(wire, version, model)
         if sheet is not None:
             d.sheets = {**d.sheets, case["provider"]: sheet}
-        return d.run(case["op"], inp, case.get("provider"), job_id=case["id"], images=frame_images(case, data)).output
+        images, labels = seen(case, data)
+        return d.run(case["op"], inp, case.get("provider"), job_id=case["id"], images=images or frame_images(case, data),
+                     pictures=labels, auto_models=case.get("auto"), clip_model=case.get("clipModel")).output
     except (DirectorError, ModelError) as e:
         return {"error": str(e)[:300]}
 
@@ -210,6 +274,12 @@ def score(case: dict, out: dict) -> dict:
         res["exact_refs"] = sorted(n for n, r in roles.items() if r != "current") == sorted(case["expect_refs"])
     if "frame" in case:
         res["frame"] = bool(job.get("firstFrame")) == case["frame"]
+    if case.get("absolute"):
+        # A fill says what is inside the area as a finished thing (director.v19), never an instruction or the tint.
+        res["absolute"] = not re.match(r"\s*(?:make|change|turn|replace)\b", prompt) and not re.search(r"\b(?:blue tint|tinted|outlined)\b", prompt)
+    if case.get("auto"):
+        res["auto_pick"] = job.get("model") in {a["model"] for a in case["auto"]}
+        res["picked_said"] = (out.get("rationale") or "").startswith("Picked ")
     if "ties" in case:
         # Each shot follows its own frame (since director.v11, features/join-or-cut-shots.clan): shot k's line
         # says "follows image n" (n: the frame's place in the job's refs, features/pt-dex-context.clan) and the
@@ -320,6 +390,12 @@ def _score_shot_list(case: dict, out: dict) -> dict:
         w in t for t in texts for w in case.get("forbid", []))
     if case.get("expect_brief"):
         res.update(_score_brief_plan(case, out, shots, texts))
+    if case.get("max_shot_s"):
+        res["max_shot"] = all((s.get("duration_s") or 0) <= case["max_shot_s"] for s in shots if s.get("kind") != "end_card")
+    if case.get("continuity"):
+        sheet = out.get("continuity") or {}
+        named = _words(" ".join(e.get("name") or "" for e in (sheet.get("people") or []) + (sheet.get("places") or [])))
+        res["continuity"] = all(n.lower() in named for n in case["continuity"])
     return res
 
 
@@ -423,6 +499,14 @@ def main(argv=None) -> None:
     for v, rows in t.items():
         ok, n = totals(rows)
         print(f"{v:14} {ok:3}/{n:<3}", "  ".join(f"{cid}:{sum(r.values())}/{len(r)}" for cid, r in rows.items()))
+    for case_id in unrecorded(data):
+        print(f"unrecorded     {case_id} (since {next(c['since'] for c in data['cases'] if c['id'] == case_id)})")
+
+
+def unrecorded(data: dict) -> list[str]:
+    """The cases no recording of a prompt they apply to has answered yet (director.v9 on: recorded on the owner's say)."""
+    recorded_ids = {p.stem for d in RECORDED.glob("director.*") if d.is_dir() for p in d.glob("*.json")}
+    return [c["id"] for c in data["cases"] if c.get("since") and _number(c["since"]) >= 9 and c["id"] not in recorded_ids]
 
 
 if __name__ == "__main__":

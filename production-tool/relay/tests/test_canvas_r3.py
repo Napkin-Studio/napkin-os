@@ -12,7 +12,7 @@ import pytest
 from PIL import Image, ImageStat
 
 import formats
-from director.director import (EFFORT, MAX_TOKENS, MAX_TOKENS_DEFAULT, Director, _palette_as_accents, drop_sections,
+from director.director import (EFFORT_DEFAULT, MAX_TOKENS, MAX_TOKENS_DEFAULT, Director, _palette_as_accents, drop_sections,
                                schema_for, sheet_for, _sheet_for_dex, strict_palette, without_descriptions)
 from director.model import ModelPort, Reply
 from names import TAG, fit_tag, wire_tags
@@ -88,13 +88,18 @@ def test_the_shared_sections_go_only_with_the_input_they_are_for():
     assert drop_sections("## A\nx\n## The brief\ny\n", None) == "## A\nx\n## The brief\ny\n"
 
 
-def test_small_jobs_think_less_and_a_frame_writes_less():
+def test_every_step_thinks_at_medium_unless_config_says_and_the_caps_leave_room_for_thinking():
+    """features/claude-layer.clan: Opus 5.5 at effort medium everywhere (owner 2026-12-06); config director.efforts lowers a
+    step with no deploy; Opus's thinking counts against max_tokens, so the caps are per op."""
     d, wire = director()
     d.run("generate", {"text": "a cottage at midday", "ratio": "4:5"}, "runway")
     sent = wire.calls[0]
-    assert sent["effort"] == EFFORT["generate"] == "low"
-    assert sent["max_tokens"] == MAX_TOKENS_DEFAULT
-    assert EFFORT.get("shot_list") is None and MAX_TOKENS["frame"] == 2000 and MAX_TOKENS["shot_list"] == 6000
+    assert sent["effort"] == EFFORT_DEFAULT == "medium"
+    assert sent["max_tokens"] == MAX_TOKENS["generate"] == 6000
+    assert MAX_TOKENS["frame"] == 8000 and MAX_TOKENS["shot_list"] == 20000 and MAX_TOKENS_DEFAULT == 8000
+    d.efforts = {"generate": "low"}
+    d.run("generate", {"text": "a cottage at midday", "ratio": "4:5"}, "runway")
+    assert wire.calls[1]["effort"] == "low"
 
 
 # ── R3-2: a palette is accents ────────────────────────────────────────────────
@@ -258,7 +263,7 @@ def test_each_steps_request_is_an_ideogram_mask_edit_of_its_own_canvas():
         canvas = h.blobs.fetch(f"{CDN}/ads/scratch/{job['jobId']}/canvas-{k}.jpg")
         mask = h.blobs.fetch(f"{CDN}/ads/scratch/{job['jobId']}/mask-{k}.png")
         import hashlib
-        assert sent["model"] == "ideogram_4_5" and sent["prompt"] == formats.EXTEND_PROMPT and "ratio" not in sent
+        assert sent["model"] == "ideogram_4_5" and sent["prompt"] == formats.extend_prompt("ideogram_4_5") and "ratio" not in sent
         assert sent["refs"] == [{"sha256": "sha256:" + hashlib.sha256(canvas).hexdigest(), "name": "current", "role": "current"}]
         assert sent["mask"] == "sha256:" + hashlib.sha256(mask).hexdigest()
         shas.append(sent["mask"])

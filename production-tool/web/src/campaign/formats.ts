@@ -3,7 +3,7 @@
 // each with its Campaign board lane and, for a film, the lengths it is cut to.
 
 import packsFile from '../../../contracts/format-packs.json'
-import type { DeliveryPx, FormatChannel, SafeArea } from '../contracts/types'
+import type { DeliveryPx, FormatChannel, ReadAt, SafeArea } from '../contracts/types'
 
 export interface PackFormat {
   id: string
@@ -19,6 +19,8 @@ export interface PackFormat {
   bleed_mm?: number
   notes?: string
   verified: boolean
+  /** How far away it is read (features/art-director.clan, slice F): the size planner sizes the type for it. */
+  read_at?: ReadAt
 }
 export interface Pack { id: string; name: string; formats: PackFormat[] }
 export interface Plan { id: string; name: string; note?: string; items: { pack_id: string; format_id: string; lengths_s?: number[] }[] }

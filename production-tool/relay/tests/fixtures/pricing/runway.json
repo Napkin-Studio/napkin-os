@@ -205,7 +205,41 @@
    "`wan3_prime` (480p) | 6.8 credits per second",
    "`wan3_prime` (720p) | 14 credits per second",
    "`wan3_prime` (1080p) | 28 credits per second"
+  ],
+  "gpt_image_2_6_sunburst": [
+   "`gpt_image_2_6_sunburst` | 2–19 credits per PNG, JPEG, or WebP image, plus 1 credit per reference image; GIF and SVG priced separately ([details](#gpt-image-26-flare-and-sunburst))"
+  ],
+  "seedream5.5": [
+   "`seedream5.5` | 2 credits per 1K or 1.5K image, 4 credits per 2K image, plus 0.8 credits per reference image ([details](#seedream-55))",
+   "`seedream5.5` is billed as `outputCount × (perImage + referenceCount × 0.8)`, rounded up to a whole credit per request. `auto_1k`, `auto_1.5k` and `auto_2k` bill at the 1K, 1.5K and 2K rates. For example, four 2K images with two reference images is `4 × (4 + 1.6)` = 22.4, charged as 23 credits."
+  ],
+  "seedream5.5_layers": [
+   "`seedream5.5_layers` | 2 credits per 1K or 1.5K image, 4 credits per 2K or auto image, for the base image and each layer ([details](#seedream-55-layers))",
+   "`seedream5.5_layers` is billed per returned image, counting the base image and each layer, plus 0.8 credits for the source image, rounded up to a whole credit. A decomposition reserves credits for `maxImages` (default 30), then settles to the images returned. With the default, it reserves 61 credits at 1K or 1.5K and 121 credits at 2K or auto. For example, a 2K decomposition that returns a base image and 8 layers costs 37 credits. A task needs enough credits for the full reservation to start, so set a lower `maxImages` to reserve less."
+  ],
+  "seedream5_pro_layers": [
+   "`seedream5_pro_layers` | 3 credits per 1K or 1.5K image, 5 credits per 2K or auto image, for the base image and each layer ([details](#seedream-5-pro-layers))",
+   "`seedream5_pro_layers` is billed per returned image, counting the base image and each layer. A decomposition returns at most 17 images (a base image plus 16 layers), so it reserves 51 credits at 1K or 1.5K and 85 credits at 2K or auto, then settles to the images returned. For example, a 2K decomposition that returns a base image and 8 layers costs 45 credits. A task needs enough credits for the full reservation to start."
   ]
  },
- "source": "https://docs.dev.runwayml.com/guides/pricing.md"
+ "source": "https://docs.dev.runwayml.com/guides/pricing.md",
+ "added": [
+  {
+   "fetched": "2026-12-06",
+   "models": [
+    "gpt_image_2_6_sunburst",
+    "seedream5.5",
+    "nano_banana_2.1"
+   ],
+   "note": "Rows for the image models added to the sheet by features/art-director.clan (2026-12-06), copied verbatim from pricing.md that day; every other row is the 2026-10-15 fetch (the weekly runway-sheet-sync check diffs the rest)."
+  },
+  {
+   "fetched": "2026-12-06",
+   "models": [
+    "seedream5.5_layers",
+    "seedream5_pro_layers"
+   ],
+   "note": "Rows for the layer models added to the sheet by features/delayering.clan (2026-12-06), copied verbatim from pricing.md that day by scripts/refresh_provider_schemas.py's parser; their request schemas were added to schemas/runway/v1__text_to_image.json from openapi.json the same day."
+  }
+ ]
 }

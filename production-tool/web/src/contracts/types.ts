@@ -5,6 +5,12 @@
 // types and the schemas shows up as a failing test. Do not change a type here
 // without the contract changing first.
 
+import type { DelayerInput, DelayerResult, LayerStack, Placement, RelayoutPlan, StackLayer, WireStack } from '../layers/types'
+
+// Picture layer stacks (features/delayering.clan): contracts/layer-stack.schema.json's types live in src/layers/types.ts
+// (the layer base every tool shares) and are named here beside the document's other entities.
+export type { BackgroundMethod, DelayerInput, DelayerResult, LayerBox, LayerKind, LayerRead, LayerStack, Placement, RelayoutPlan, SplitLayer, StackLayer, WireLayer, WireStack } from '../layers/types'
+
 // ── common.schema.json ──────────────────────────────────────────────────────
 
 export type ContractVersion = '3'
@@ -114,7 +120,9 @@ export interface PxBox { x: number; y: number; w: number; h: number }
 export interface ProtectBox extends PxBox { role: 'subject' | 'product' | 'other'; label?: string }
 export const FORMAT_CHANNELS = ['film', 'social', 'ooh', 'print', 'display'] as const
 export type FormatChannel = (typeof FORMAT_CHANNELS)[number]
-export const SIZE_METHODS = ['crop', 'extend', 'nearest', 'reframe', 'regenerate', 'layout', 'reedit'] as const
+/** relayout (features/delayering.clan): a size re-laid from the master's layer stack (Size.placed); free on the relay except its
+ *  background. */
+export const SIZE_METHODS = ['crop', 'extend', 'nearest', 'reframe', 'regenerate', 'layout', 'reedit', 'relayout'] as const
 export type SizeMethod = (typeof SIZE_METHODS)[number]
 export const TYPE_LAYER_KINDS = ['line', 'logo', 'supers', 'legal', 'captions'] as const
 export type TypeLayerKind = (typeof TYPE_LAYER_KINDS)[number]
@@ -211,7 +219,7 @@ export type Provider = (typeof PROVIDERS)[number]
 /** madeBy: the provider that made an output, as recorded then. Free text, not Provider. */
 export type MadeBy = string
 
-export const OPS = ['generate', 'view', 'shot_list', 'frame', 'region_edit', 'clip', 'clip_edit', 'stitch', 'frame_edit', 'clip_patch', 'cutout', 'write', 'resize', 'cutdown', 'upscale'] as const
+export const OPS = ['generate', 'view', 'shot_list', 'frame', 'region_edit', 'clip', 'clip_edit', 'stitch', 'frame_edit', 'clip_patch', 'cutout', 'write', 'resize', 'cutdown', 'upscale', 'read', 'delayer'] as const
 export type Op = (typeof OPS)[number]
 
 export type QuotaClass = 'image' | 'video' | 'render' | 'text'
@@ -348,7 +356,8 @@ export interface ModelSheet {
   maker: string
   endpoint?: string
   label: string
-  ratios?: { ratio: string; tier?: string }[]
+  /** aspect: the price column GPT Image prices the ratio by (features/art-director.clan, 2026-12-06). */
+  ratios?: { ratio: string; tier?: string; aspect?: '1:1' | '4:5' | '3:4' | '2:3' | '9:16' | '21:9' }[]
   durationsS?: number[]
   inputS?: { min?: number; max?: number; maxFps?: number }
   outputs?: number[]
@@ -374,6 +383,8 @@ export interface ModelSheet {
   draftPromote?: boolean
   /** The width / height range of a picture it is sent; the relay pads one outside it (pt-film-r2 F5). */
   refAspect?: { min: number; max: number }
+  /** The fields besides uri each reference picture takes (absent: tag and subject; features/art-director.clan). */
+  refFields?: ('tag' | 'subject')[]
   pricing: { unit: 'image' | 'second' | 'frame'; source: string[]; [k: string]: unknown }
 }
 
@@ -390,6 +401,10 @@ export interface VideoTake {
   field?: 'prompt' | 'multiPrompt'
 }
 
+/** How a prompt names reference pictures: @tag, by name, or by their place (GPT Image "the first image", Seedream
+ *  "Figure 1"; features/art-director.clan, 2026-12-06). */
+export type TagSyntax = 'at_tag' | 'none' | 'order_image' | 'order_figure'
+
 export interface CapabilitySheet {
   contractVersion: ContractVersion
   provider: Provider
@@ -398,7 +413,7 @@ export interface CapabilitySheet {
   sources: { url: string; fetched: string }[]
   ops: Partial<Record<Op, OpSheet>>
   models: Record<string, ModelSheet>
-  tagSyntax: 'at_tag' | 'none'
+  tagSyntax: TagSyntax
   refs: { max: number; maxCharacter?: number; maxObject?: number }
   seed: boolean
   outputsPerCall?: number
@@ -445,6 +460,14 @@ export interface Flags {
   clipPatch: boolean
   /** Shots made as runs that join (features/connected-video.clan; default on, false is the kill switch). */
   connectedVideo: boolean
+  /** The size planner (features/art-director.clan; default on, false is the kill switch: the rules plan). */
+  artDirectorPlan?: boolean
+  /** Auto: with no pick, Dex picks the model on generate, frame, region_edit and single clips (features/claude-layer.clan;
+   *  default on, false is the kill switch: the routed default). */
+  autoModel?: boolean
+  /** Split into layers in the Image editor and the Art Director (features/delayering.clan; default off until the owner's
+   *  UAT walk; off, a delayer job answers flag_off). */
+  layers?: boolean
 }
 
 /** Fix this moment's settings (config.schema clipPatch); every key optional. */
@@ -456,6 +479,11 @@ export interface ClipPatchSettings {
   crossfadeS?: number
   seamMin?: number
 }
+
+/** How hard a Claude step thinks (config.schema director.efforts; features/claude-layer.clan). */
+export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+export type EffortStep = 'generate' | 'view' | 'frame' | 'frame_edit' | 'region_edit' | 'clip' | 'clip_edit' | 'clip_patch' | 'shot_list' | 'write' | 'cutdown' | 'edit_plan' | 'read'
+  | 'delayer' | 'layer_read'
 
 /** config.json as uploaded: routing, director and flags optional (config.schema.json). */
 export type ConfigFile = Omit<Config, 'routing' | 'flags' | 'allow'> & {
@@ -469,7 +497,19 @@ export interface Config {
    *  Runway is the floor of every job routed to it (features/runway-fallback.clan). */
   routing: Partial<Record<Op, Provider[]>>
   /** Optional, every key too: the relay runs its newest prompt and its own models when absent. */
-  director?: { promptVersion?: string; perClickModel?: string; shotListModel?: string; prices?: Record<string, { inputPerMTok: number; outputPerMTok: number }> }
+  director?: {
+    promptVersion?: string; perClickModel?: string; shotListModel?: string
+    /** The size planner's model and effort (features/art-director.clan); absent: Opus 5.5 at medium. */
+    sizePlanModel?: string; sizePlanEffort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+    /** The agency's default planner for a set with no choice of its own, the Fable planner's Bedrock id and its Bedrock
+     *  project (features/art-director.clan, decision A). Absent: opus; the relay's own. */
+    sizePlanner?: SizePlanner; fableModel?: string; fableProject?: string
+    prices?: Record<string, { inputPerMTok: number; outputPerMTok: number }>
+    /** How hard each Claude step thinks (features/claude-layer.clan); absent: medium for every step. */
+    efforts?: Partial<Record<EffortStep, Effort>>
+    /** The picture cards' model (relay cards.py); absent: Sonnet 5.5. */
+    cardModel?: string
+  }
   quotas: { image: number; video: number; render: number }
   inFlightPerParticipant: number
   jobTimeoutS: { image: number; video: number }
@@ -597,7 +637,17 @@ export interface Scene extends EntityBase {
   text?: string
   last_writer?: ActorRef
 }
-export interface Storyboard extends EntityBase { title: string; ratio: Ratio; target_s: number; implicit?: boolean; video_id?: Id }
+export interface Storyboard extends EntityBase {
+  title: string; ratio: Ratio; target_s: number; implicit?: boolean; video_id?: Id
+  /** The continuity sheet from the shot list that planned these shots, and that job (features/claude-layer.clan). */
+  continuity?: Continuity
+  continuity_job?: Id
+}
+/** common.schema.json continuity: per person what they look like, wear and carry; per place its look and light. */
+export interface Continuity {
+  people?: { name: string; look?: string; wardrobe?: string; props?: string }[]
+  places?: { name: string; look?: string; light?: string }[]
+}
 export type ShotStatus = 'planned' | 'needs_review' | 'locked'
 export interface Shot extends EntityBase {
   storyboard_id: Id
@@ -653,6 +703,8 @@ export interface Frame extends EntityBase {
   provider?: MadeBy
   edits?: FrameEdit[]
   cropped_to?: { from: Aspect; to: Aspect }
+  /** This version's layers (features/delayering.clan): asset stays the composite; never changed after Apply. */
+  stack_id?: Id
 }
 /** Where a take ends: on the next shot's storyboard frame (frame_id, the version it was sent), or nowhere given. */
 export interface TakeEnd {
@@ -907,13 +959,17 @@ export interface BriefNode extends EntityBase {
 }
 export interface FormatSet extends EntityBase {
   /** picture: a canvas picture node (its id is the node's). asset, w, h: the master's picture when the set was made. */
-  master: { kind: 'frame' | 'ref' | 'render' | 'video' | 'picture'; id: string; asset?: Sha256; w?: number; h?: number }
+  master: { kind: 'frame' | 'ref' | 'render' | 'video' | 'picture'; id: string; asset?: Sha256; w?: number; h?: number
+    /** The master split into layers (features/delayering.clan): the stack every relaid size reads. */
+    stack_id?: Id }
   pack: { pack_id: string; pack_version: string; client_id?: string }
   plan?: { kind: 'pack' | 'plan'; id: string; lengths_s?: number[] }
   protect?: { boxes?: ProtectBox[]; generations?: Record<Id, ProtectBox[]>; keep_middle?: boolean }
   copy?: { line?: string; legal?: string; supers?: string[] }
   /** A film's shots made again for a shape, keyed `<generation id>@<w>x<h>`. */
   reframes?: Record<string, Reframe>
+  /** The size planner the person chose for this set (features/art-director.clan, decision A); absent: the agency's default. */
+  planner?: SizePlanner
 }
 export interface Size extends EntityBase {
   set_id: Id
@@ -943,10 +999,20 @@ export interface Size extends EntityBase {
   checks?: Partial<Record<FormatCheckCode, FormatCheck>>
   /** The picture before its type layers: Edit type draws on it again for free; Export at full size upscales it. */
   plate?: Sha256
+  /** Edited by hand in the image editor: the version (a frame with size_id) the plate is now. Update sizes and the
+   *  other remakes leave it alone unless the person says so; cleared when the size is made again from the master. */
+  edited?: { frame: Id; by?: PersonRef; at: string }
+  /** The size planner's plan (features/art-director.clan, slice C): the plan in words for the Booth, the method and model,
+   *  the scene words, where the line, the logo and the product go; by claude or the rules. notes: Redo with words. */
+  plan?: { words: string; method: SizeMethod; model?: string; scene?: string; boxes?: PlanBoxes; legalOff?: boolean; product?: ProductPlace; relayout?: RelayoutPlan; notes?: string; by: 'claude' | 'rules'; at: string }
+  /** person: the person chose the method over the plan's (features/delayering.clan, owner Q3), so a new plan keeps it. */
+  method_by?: 'plan' | 'person'
   /** Facts measured when the picture landed (Jude reads them): type layers the relay drew, and how far its look is from the master's (0-1). */
   render?: { drawn?: number; look?: number; product?: 'kept' | 'restored' | 'changed' }
   /** The delivery-size file Export at full size made, for the asset it was made for (from). */
   full?: { asset?: Sha256; job_id?: Id; from: Sha256; scale?: 4 | 8 }
+  /** method relayout (features/delayering.clan): how this size shows its master's layer stack. */
+  placed?: Placement
 }
 export interface Check extends EntityBase {
   target: Target
@@ -1072,10 +1138,14 @@ export interface EntityMaps {
   jobs: Record<Id, DocJob>
   stale: Record<Id, StaleMark>
   exports: Record<Id, ExportEntry>
+  /** Optional: picture layer stacks and their layers (features/delayering.clan); a document made before them has none. */
+  layer_stacks?: Record<Id, LayerStack>
+  stack_layers?: Record<Id, StackLayer>
 }
 export type MapName = keyof EntityMaps
 export const MAP_NAMES: readonly MapName[] = ['boards', 'sketches', 'scripts', 'scenes', 'storyboards', 'shots', 'beats', 'frames', 'videos', 'generations', 'renders', 'reviews',
-  'links', 'keys', 'refs', 'documents', 'texts', 'briefs', 'brand_clans', 'finals', 'format_sets', 'sizes', 'checks', 'asks', 'suggestions', 'spin_ins', 'jobs', 'stale', 'exports']
+  'links', 'keys', 'refs', 'documents', 'texts', 'briefs', 'brand_clans', 'finals', 'format_sets', 'sizes', 'checks', 'asks', 'suggestions', 'spin_ins', 'jobs', 'stale', 'exports',
+  'layer_stacks', 'stack_layers']
 
 export interface ProductionDocument extends EntityMaps {
   contract_version: ContractVersion
@@ -1167,7 +1237,9 @@ export interface JobShot {
   beats?: PlannedBeat[]
 }
 
-export interface JobContext { kind: 'note' | 'document' | 'brand_rule' | 'palette' | 'typography'; title?: string; text: string }
+/** imagery (features/claude-layer.clan): a brand's imagery bans and imagery style, kept apart from its voice so picture
+ *  ops read them first. */
+export interface JobContext { kind: 'note' | 'document' | 'brand_rule' | 'imagery' | 'palette' | 'typography'; title?: string; text: string }
 
 export interface JobBrief { title: string; spine: BriefSpine; route?: JobRoute }
 /** The route a job on a Territories node reads: words and palette, its pictures by hash with their rights. */
@@ -1230,11 +1302,87 @@ export interface JobInput {
   cutdown?: CutdownInput
   /** stitch in timeline mode: the video's timeline as one compiled plan (never with clips). */
   timeline?: TimelinePlan
+  /** region_edit: one step of an edit plan (Job.editPlan), run on the passthrough director (features/claude-layer.clan). */
+  planned?: { planJobId: Id; step: number }
+  /** region_edit, step plan: two to eight masks with their words, planned in one free call. */
+  editPlan?: EditPlanRequest
+  /** read: the file Nell reads (application/pdf or text/plain). */
+  document?: { asset: AssetRef; fileName: string; title?: string }
+  /** delayer (features/delayering.clan): split a picture the agency holds, or read a split job's layers. */
+  delayer?: DelayerInput
 }
 
+/** relay-api JobInput.editPlan (features/claude-layer.clan). */
+export interface EditPlanRequest { step: 'plan'; masks: { n: number; mask: AssetRef; region: Region; text?: string; remove?: true }[] }
+/** relay-api Job.editPlan: one pass on a whole-picture model, or ordered masked steps. */
+export interface EditPlan {
+  mode: 'one_pass' | 'steps'
+  by: 'claude' | 'rules'
+  /** one_pass: the whole-picture model and its prompt. */
+  model?: string
+  prompt?: string
+  /** steps: each with its masks (by n), model, prompt and the refs it sends (by name). */
+  steps?: { n: number; masks: number[]; model: string; prompt: string; refs?: string[]; remove?: true }[]
+  words: string
+}
+/** relay-api Job.excerpt: what Nell kept of a document. */
+export interface DocumentExcerpt { text: string; pages: number }
+
+/** How far away a format is read (format-packs read_at; features/art-director.clan slice F). */
+export type ReadAt = 'phone' | 'arm' | '2m' | '50m'
+export type ProductAnchor = 'top-left' | 'top' | 'top-right' | 'left' | 'centre' | 'right' | 'bottom-left' | 'bottom' | 'bottom-right'
+/** Where the size planner puts the product: the part of the size and the share of its height. */
+export interface ProductPlace { anchor: ProductAnchor; scale: number }
+/** Where the size planner puts the line and the logo, 0-1 of the size. */
+export interface PlanBoxes { line?: Region; logo?: Region }
+/** One size as the size planner reads it (resize step plan). */
+export interface PlanSize {
+  sizeId: Id; formatId: string; name?: string; channel: FormatChannel; delivery: DeliveryPx; safe?: Region; readAt?: ReadAt
+  methods: SizeMethod[]; rule: SizeMethod
+}
+/** relay-api Job.sizePlan: one plan per size asked for (features/art-director.clan, slice C). */
+export interface SizePlanEntry {
+  sizeId: Id; method: SizeMethod; model?: string; scene?: string; words: string; boxes?: PlanBoxes; product?: ProductPlace
+  /** The size's own line, only when the person's words on it asked for words (Redo with words): written as the size's
+   *  line text (layers.line.text) and laid by our type engine (features/art-director.clan, 2026-12-06). */
+  lineText?: string
+  /** The plan left the set's legal off this size (UAT 2026-12-07): the type engine does not lay it there. */
+  legalOff?: boolean
+  /** method relayout (features/delayering.clan, phase 2c): the plan's placement of the master's layers on this size. */
+  relayout?: RelayoutPlan
+}
+/** The master's own words as the planner read them off a finished design (features/art-director.clan, UAT 2026-12-06):
+ *  written as the set's copy only when the set has none, so our type engine lays the poster's headline on every size. */
+export interface MasterCopy { line: string; support?: string[]; legal?: string }
+/** The size planner a person may pick (features/art-director.clan, decision A): Claude Opus 5.5 on Bedrock's EU route, or
+ *  Claude Fable 5.2 on its global route (the web warns before Fable takes effect). */
+export type SizePlanner = 'opus' | 'fable'
+/** Which planner answered: the one asked for, the one used, and a note when they differ (a Fable call that failed). */
+export interface SizePlanPlanner { asked: SizePlanner; used?: SizePlanner; note?: string }
+export interface SizePlanResult { by: 'claude' | 'rules'; sizes: SizePlanEntry[]; masterCopy?: MasterCopy; planner?: SizePlanPlanner }
+/** A reference picture linked to the set, for the planner to look at (decision B); never sent to the image model. */
+export interface PlanPicture { asset: AssetRef; role: RefRole; label?: string }
+
 export interface ResizeInput {
-  method: SizeMethod
+  /** Absent on the size planner's step. */
+  method?: SizeMethod
   masterSize: Aspect
+  /** plan: the size planner (features/art-director.clan, slice C); absent or make: one size is made. */
+  step?: 'plan' | 'make'
+  /** step plan: the sizes to plan, at most 6 (one channel's). */
+  sizes?: PlanSize[]
+  /** step plan: the words every size lays (the relay draws them; never sent to the image model). */
+  copy?: { line?: string; legal?: string }
+  /** step plan, one size: Redo with words (to the planner only). */
+  notes?: string
+  /** step plan: the planner the set's person chose (decision A); absent: the agency's default. */
+  planner?: SizePlanner
+  /** step plan: up to 4 reference pictures linked to the set, for the planner only (decision B). */
+  pictures?: PlanPicture[]
+  /** extend and regenerate: the planner's scene words (the relay wraps them in its fixed rules). */
+  scene?: string
+  /** regenerate: where the planner put the product. */
+  product?: ProductPlace
   protect?: ProtectBox[]
   crop?: PxBox
   previewMaxPx?: number
@@ -1243,15 +1391,24 @@ export interface ResizeInput {
   panel?: Region
   layers?: TypeLayer[]
   /** regenerate: what the picture is; a sketch (a scamp) is drawn as a finished picture. */
-  source?: 'picture' | 'sketch'
+  source?: 'picture' | 'sketch' | 'background'
   /** regenerate: another size of the same ad, made already, whose look the new picture matches (art-director). */
   look?: AssetRef
+  /** The master's layer stack (features/delayering.clan, phase 2c): the planner reads it (step plan); relayout composes it. */
+  stack?: WireStack
+  /** relayout: how this size shows the stack (Size.placed). */
+  placed?: Placement
 }
 /** A shot of the master as Dex's plan reads it (cutdown step plan). */
 export interface CutdownShot {
   shotId: Id; takeId?: Id; words?: string; spoken?: string; inS: number; outS: number; takeS?: number
   takeSize?: Aspect; endCard?: boolean; stills?: AssetRef[]
+  /** plan: the shot's timed beats in shot time, so a cut never lands mid-line (features/claude-layer.clan). */
+  beats?: CutdownBeat[]
 }
+export interface CutdownBeat { kind: 'line' | 'vo' | 'music' | 'sound' | 'moment'; at_s: number; text: string; speaker?: string }
+/** plan: the film's on-screen words and when they show, in master film time. */
+export interface CutdownSuper { text: string; fromS: number; toS: number; role?: 'line' | 'legal' | 'super' | 'end_line' }
 export type AlephRatio = '16:9' | '4:3' | '3:2' | '1:1' | '2:3' | '3:4' | '9:16' | '21:9'
 export interface CutdownClip { asset: AssetRef; inS: number; outS: number; takeSize?: Aspect; crop?: PxBox; cropKeys?: CropKey[]; outpaint?: boolean; endCard?: boolean }
 /** relay-api cutdown: plan (Dex's beats and crops, free), render (stitch, free; the default), outpaint (Aleph 2, paid). */
@@ -1259,6 +1416,7 @@ export interface CutdownInput {
   step?: 'plan' | 'render' | 'outpaint'
   lengthS?: number
   shots?: CutdownShot[]
+  supers?: CutdownSuper[]
   lengths?: number[]
   aspects?: Aspect[]
   targetRatio?: AlephRatio
@@ -1297,7 +1455,8 @@ export interface WriteInput {
   name?: string
   /** A person pressed it on a target Skye was asked to leave alone. */
   explicit?: boolean
-  context: { script_title?: string; target_s?: number; scene_heading?: string; neighbours: string; refs: { name: string; role: RefRole; label?: string }[] }
+  /** refs[].asset: the front picture, only for refs the item's words name (features/claude-layer.clan). */
+  context: { script_title?: string; target_s?: number; scene_heading?: string; neighbours: string; refs: { name: string; role: RefRole; label?: string; asset?: AssetRef }[] }
 }
 /** The mode a write runs in: explicit, else draft for the draft intent and revise for the rest. */
 export function writeMode(w: { intent: WriteInput['intent']; mode?: WriteInput['mode'] }): WriteMode {
@@ -1333,6 +1492,8 @@ export interface JobRequest {
   promoteFrom?: Id
   /** clip, clip_patch, clip_edit: a new take from a parent with one thing changed (Change this…, features/make-and-edit.clan). input is {}. */
   remakeWith?: RemakeWith
+  /** Auto (features/claude-layer.clan): Dex picks the model; ignored with modelChoice (the person's pick wins). */
+  autoModel?: boolean
 }
 
 /** relay-api RemakeDelta: one change to the parent's held request. */
@@ -1415,6 +1576,8 @@ export interface Job {
   resize?: { method: SizeMethod; crop: PxBox; previewPx: DeliveryPx; layers?: number; plate?: Output; product?: { state: 'kept' | 'restored' | 'changed'; score?: number } }
   /** cutdown step plan only. */
   cutdownPlan?: CutdownPlan
+  /** resize step plan only (features/art-director.clan, slice C). */
+  sizePlan?: SizePlanResult
   /** A remake (JobRequest.remakeWith): its parent and what changed, `from` filled from the parent's held request. */
   remake?: { parentJobId: Id; parentId?: Id; delta: { field: RemakeDelta['field']; shotId?: Id; from?: unknown; to: unknown }[]; window?: { from_s: number; to_s: number }; atS?: number }
   /** The person chose another op when asked, and this job was cancelled, free: a clip_patch's "Remake the whole
@@ -1423,6 +1586,16 @@ export interface Job {
   handoff?: { op: 'clip' } | { op: 'frame_edit'; mode: 'redraw' }
   /** frame_edit and region_edit: the picture came back the same as the one sent, so no Apply is offered. */
   unchanged?: boolean
+  /** The job ran on Auto: model is the one Dex picked (features/claude-layer.clan). */
+  autoModel?: boolean
+  /** shot_list: the continuity sheet the plan came with. */
+  continuity?: Continuity
+  /** region_edit with input.editPlan: the plan. */
+  editPlan?: EditPlan
+  /** read: what Nell kept of the document. */
+  excerpt?: DocumentExcerpt
+  /** delayer: the layers a split landed, and after the read step their names, kinds and words. */
+  layers?: DelayerResult
   createdAt: string
   updatedAt: string
 }

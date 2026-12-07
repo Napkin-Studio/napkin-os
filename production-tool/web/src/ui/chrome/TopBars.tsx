@@ -33,10 +33,13 @@ export function CanvasBar() {
  *  the film's ▾ menu holds the editor's own rows (and, on a tight window, the view switch and Undo/Redo).
  *  Under it, the band: ← Canvas, the meta pills, the view switch, the editor's own controls, its primary and
  *  Undo/Redo. Escape goes back too, when nothing else takes it (useEscapeBack). */
-export function EditorBar({ className = '', back, onBack, icon, title, meta, view, afterView, right, undo = false, history, moreHead, more, primary, holdEscape = false, escapeBack = true }: {
+export function EditorBar({ className = '', back, onBack, toCanvas: canvasCrumb, icon, title, meta, view, afterView, right, undo = false, history, moreHead, more, primary, holdEscape = false, escapeBack = true }: {
   className?: string
   back: string
   onBack: () => void
+  /** What the crumb's Canvas does when Back goes elsewhere first and the page is over the canvas (a size in the image
+   *  editor: Back is the Art Director screen, Canvas closes both). Default: the stage back to the canvas. */
+  toCanvas?: () => void
   icon: NodeKind
   title: string
   meta?: ReactNode
@@ -64,7 +67,8 @@ export function EditorBar({ className = '', back, onBack, icon, title, meta, vie
   const tight = level === 'tight'
   const undoMore = undo && undoInMore(level, coarse)
   // Always "› Canvas › … › this page" (Shrey 2026-11-19): Canvas is a link even when Back goes elsewhere first.
-  const toCanvas = useToCanvas()
+  const stageToCanvas = useToCanvas()
+  const toCanvas = canvasCrumb ?? stageToCanvas
   const crumb: Crumb[] = back === 'Canvas'
     ? [{ label: 'Canvas', onClick: onBack }, { label: title }]
     : [{ label: 'Canvas', onClick: toCanvas }, { label: back, onClick: onBack }, { label: title }]

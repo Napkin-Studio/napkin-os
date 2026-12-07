@@ -23,6 +23,8 @@ import re
 # turned) reads none.
 BRIEF_OPS = ("write", "shot_list", "generate", "frame", "frame_edit", "region_edit", "clip", "clip_edit", "clip_patch",
              "cutdown", "resize")
+# Keys of BUDGET that are not ops (the web's BRIEF_OPS lists ops only).
+NOT_OPS = ("edit_plan",)
 
 # Per op: the characters of spine it reads in all, and its parts in priority order (features/pt-film-r1.clan, UAT
 # 2026-11-21: the Script agent's 900 characters went on the proposition, audience, tone, feel and insight, and the
@@ -31,7 +33,8 @@ BRIEF_OPS = ("write", "shot_list", "generate", "frame", "frame_edit", "region_ed
 BUDGET: dict[str, tuple[int, tuple[str, ...]]] = {
     "write": (900, ("mandatories", "donts", "proposition", "|", "tone", "feel", "audience", "insight", "format")),
     "shot_list": (900, ("mandatories", "donts", "proposition", "|", "tone", "feel", "audience", "format", "insight")),
-    "generate": (200, ("donts", "|", "tone", "feel")),
+    # A Generate reads the mandatories too since features/claude-layer.clan (item 6).
+    "generate": (260, ("donts", "mandatories", "|", "tone", "feel")),
     "frame": (360, ("donts", "|", "tone", "feel", "audience", "mandatories")),
     "frame_edit": (240, ("donts", "|", "tone", "feel")),
     "region_edit": (160, ("donts",)),
@@ -39,7 +42,12 @@ BUDGET: dict[str, tuple[int, tuple[str, ...]]] = {
     "clip_edit": (200, ("donts", "|", "tone")),
     "clip_patch": (160, ("donts", "|", "tone")),
     "cutdown": (600, ("mandatories", "donts", "proposition", "|", "format", "tone")),
-    "resize": (300, ("mandatories", "donts", "proposition")),
+    # The edit planner (not an op: a region_edit with input.editPlan; relay editplan.py): the don'ts and the
+    # mandatories, which every change of the plan keeps (features/claude-layer.clan).
+    "edit_plan": (300, ("donts", "mandatories")),
+    # The size planner reads the whole spine (owner 2026-12-06, decision B): the most a spine holds (common.schema.json
+    # briefSpine) fits, once per plan call of two sizes.
+    "resize": (3200, ("mandatories", "donts", "proposition", "|", "tone", "feel", "audience", "insight", "format")),
 }
 LISTS = ("mandatories", "donts")
 MIN_CUT = 40  # a text part is cut at a word only when at least this much room is left

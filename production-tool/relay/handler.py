@@ -29,7 +29,7 @@ from contracts import Contracts
 from director import load_director
 from providers import load_registry
 from runtime import CachedConfig, EnvSecrets
-from service import Raw, Relay
+from service import Raw, Relay, use_lambda_room
 from store import DynamoStore
 
 logging.getLogger().setLevel(logging.INFO)
@@ -80,7 +80,18 @@ def relay() -> Relay:
     return _relay
 
 
+def _remaining_ms(context) -> int | None:
+    """The invocation's remaining milliseconds, or None with no Lambda context (a local call)."""
+    get = getattr(context, "get_remaining_time_in_millis", None)
+    try:
+        return int(get()) if callable(get) else None
+    except Exception:
+        return None
+
+
 def handler(event, context):
+    # The request's room is the Lambda's own remaining time (service.REQUEST_ROOM): a longer timeout reaches every step.
+    use_lambda_room(_remaining_ms(context))
     if event.get("source") == "aws.events" or event.get("sweep"):
         n = relay().sweep()
         print(json.dumps({"kind": "sweep", "advanced": n}))

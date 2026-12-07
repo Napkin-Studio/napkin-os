@@ -123,14 +123,16 @@
 .cb-tick { display: inline-flex; align-items: center; gap: 4px; }
 .cb-warn { margin: 0; font-size: 12px; color: var(--warn); }
 /* The tile's and the board's send tray (phase 4): method and model per size, never a price. */
-.cb-tray { position: fixed; z-index: 30; width: 380px; max-height: 60vh; padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; pointer-events: auto; }
+.cb-tray { position: fixed; z-index: 30; width: min(440px, calc(100vw - 32px)); max-height: 60vh; padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; pointer-events: auto; }
 .cb-trayhead { display: flex; align-items: baseline; gap: 8px; }
 .cb-trayrows { display: flex; flex-direction: column; gap: 4px; overflow: auto; }
 .cb-trayrow { display: flex; align-items: baseline; gap: 6px; }
 .cb-trayrow.off { opacity: .5; }
 .cb-trayrow input { margin: 0; align-self: center; }
-.cb-trayname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
-.cb-traywords { white-space: nowrap; color: var(--ink2); }
+/* The method words wrap rather than run past the tray (UAT 2026-12-07: "Regenerate · Gemini 3 Pro" was cut off); the name
+   keeps one line, cut with an ellipsis. */
+.cb-trayname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 4em; max-width: 48%; }
+.cb-traywords { flex: 0 1 auto; min-width: 0; color: var(--ink2); text-align: right; overflow-wrap: anywhere; }
 /* The picked tile's bar and Jude's flag list (pick.ts): on the page, one at a time, placed like the
    canvas's floating toolbars (above the tile, below only without room), never scaled with the canvas. */
 .cb-float { position: fixed; z-index: 30; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: auto; }
@@ -237,3 +239,110 @@
 .ov-why { margin-top: 6px; padding: 6px 10px; border-radius: 8px; background: var(--paper); color: var(--ink); border: 1px solid var(--line); font-size: 12.5px; max-width: 420px; }
 .ov-preview { margin-top: 6px; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 6px; max-width: 420px; }
 .ov-preview video, .ov-preview img { display: block; max-width: 100%; max-height: 60vh; border-radius: 4px; }
+
+/* ── the Art Director node's card (features/art-director.clan, round 2; mock artboard 1) ── */
+.artcard-box { position: absolute; transform-origin: 0 0; pointer-events: none; }
+.artcard { box-sizing: border-box; width: 100%; height: 100%; display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line-soft); border-radius: 14px; box-shadow: var(--shadow-card); color: var(--ink); overflow: hidden; }
+.artcard.selected { outline: 2px solid var(--tool); outline-offset: 3px; }
+.artcard-head { padding: 12px 16px 10px; border-bottom: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 3px; }
+.artcard-row { display: flex; align-items: center; gap: 6px; }
+.artcard-eye { font: 500 10.5px var(--f-mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink2); }
+.artcard-chip { height: 20px; padding: 0 8px; border-radius: var(--r-pill); font-size: 11px; font-weight: 500; display: inline-flex; align-items: center; }
+.artcard-chip.ok { background: var(--ok-bg); color: var(--ok-fg); }
+.artcard-chip.look { background: var(--warn-bg); color: var(--warn); }
+.artcard-chip.run { background: var(--tool-soft); color: var(--tool); }
+.artcard-title { font-size: 16px; font-weight: 600; margin-top: 2px; }
+.artcard-sub { font-size: 12px; color: var(--ink2); }
+.artcard-groups { flex: 1; min-height: 0; padding: 8px 16px 0; display: flex; flex-direction: column; }
+.artcard-group { height: 80px; box-sizing: border-box; padding-top: 4px; }
+.artcard-glabel { display: block; font: 500 10px var(--f-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink2); }
+.artcard-tiles { margin-top: 6px; height: 46px; display: flex; align-items: flex-end; gap: 8px; overflow: hidden; }
+.artcard-tile { position: relative; flex: none; border-radius: 3px; background: var(--soft); outline: 1px solid var(--line-soft); overflow: hidden; display: block; }
+.artcard-tile img, .artdir-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.artcard-tile.making { opacity: .5; }
+.artcard-film { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 10px; color: var(--ink3); }
+.artcard-dot { position: absolute; right: 3px; top: 3px; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid #fff; box-sizing: content-box; background: var(--ink3); }
+.artcard-dot.ok { background: var(--ok); } .artcard-dot.look { background: var(--warn); } .artcard-dot.run { background: var(--tool); } .artcard-dot.none { display: none; }
+.artcard-foot { flex: none; height: 56px; box-sizing: border-box; padding: 0 16px; display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--line-soft); font-size: 12px; }
+.artcard-open { pointer-events: auto; }
+
+/* ── the Art Director screen (mock artboard 2): one size at a time, a strip of all, the Booth ── */
+.artdir { background: var(--desk, var(--paper)); bottom: 28px; }
+.artdir-type .cb-typeedit { position: static; width: auto; padding: 0; border: 0; box-shadow: none; background: none; transform: none !important; }
+.artdir-head { background: var(--paper); }
+.artdir-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.artdir-head .btn .pt-mono { font-size: 11px; opacity: .7; margin-left: 2px; }
+.artdir-row { padding: 16px 16px 16px 0; box-sizing: border-box; gap: 16px; }
+.artdir-row .booth-col { align-self: stretch; }
+.artdir-surface { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding-left: 16px; }
+.artdir-pos { text-align: center; font-size: 11.5px; letter-spacing: .08em; color: var(--ink2); text-transform: uppercase; height: 20px; }
+.artdir-stage { position: relative; flex: 1; min-height: 160px; display: flex; align-items: center; justify-content: center; }
+.artdir-pic { position: relative; flex: none; box-shadow: 0 10px 30px -12px rgba(40, 25, 10, .45), 0 1px 3px rgba(20, 20, 19, .12); border-radius: 6px; }
+.artdir-pic .cb-tile { position: absolute; cursor: default; }
+.artdir-arrow { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 22px; line-height: 1; cursor: pointer; box-shadow: var(--shadow-pill); z-index: 2; }
+.artdir-arrow.prev { left: 12px; } .artdir-arrow.next { right: 12px; }
+.artdir-arrow:hover { border-color: var(--tool); }
+.artdir-arrow:focus-visible, .artdir-thumb:focus-visible { outline: 2px solid var(--tool); outline-offset: 2px; }
+.artdir-cap { height: 40px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 14px; }
+.artdir-cap .pt-mono { font-size: 12.5px; }
+.artdir-status { height: 22px; padding: 0 9px; border-radius: var(--r-pill); font-size: 11.5px; font-weight: 500; display: inline-flex; align-items: center; background: var(--soft); color: var(--ink2); }
+.artdir-status.ready { background: var(--ok-bg); color: var(--ok-fg); }
+.artdir-status.look, .artdir-status.stale { background: var(--warn-bg); color: var(--warn); }
+.artdir-status.making { background: var(--tool-soft); color: var(--tool); }
+.artdir-status.failed { background: var(--danger-bg); color: var(--danger); }
+.artdir-strip { flex: none; height: 112px; box-sizing: border-box; padding: 10px 16px; display: flex; gap: 22px; overflow-x: auto; overflow-y: hidden; background: var(--card); border: 1px solid var(--line-soft); border-radius: 14px; }
+.artdir-sgroup { flex: none; display: flex; flex-direction: column; gap: 8px; }
+.artdir-slabel { font: 500 10px var(--f-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink2); white-space: nowrap; }
+.artdir-sthumbs { height: 60px; display: flex; align-items: flex-end; gap: 10px; }
+.artdir-thumb { position: relative; flex: none; padding: 0; border: 0; border-radius: 3px; background: var(--soft); outline: 1px solid var(--line-soft); overflow: hidden; cursor: pointer; }
+.artdir-thumb.making img { opacity: .45; }
+.artdir-thumb.on { outline: 2px solid var(--tool); outline-offset: 3px; }
+.artdir-boxes { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.artdir-box { position: absolute; border: 1.5px solid var(--tool); background: color-mix(in srgb, var(--tool) 10%, transparent); box-sizing: border-box; }
+.artdir-box i { position: absolute; left: -1.5px; top: 0; transform: translateY(-100%); padding: 1px 5px; background: var(--tool); color: var(--action-fg, #fff); font: 500 10px var(--f-mono); font-style: normal; white-space: nowrap; }
+.artdir-bhead { display: flex; flex-direction: column; gap: 3px; }
+.artdir-bhead > b { font-size: 16px; font-weight: 600; }
+.artdir-bhead .faint { font-size: 12.5px; }
+.artdir-fail { font-size: 12.5px; color: var(--danger); }
+.artdir-made { margin: 0; line-height: 1.5; }
+.artdir-checks { display: flex; flex-direction: column; gap: 8px; }
+.artdir-check { display: grid; grid-template-columns: 16px 1fr; gap: 4px 8px; align-items: start; font-size: 12.5px; line-height: 1.45; }
+.artdir-ck { width: 16px; height: 16px; margin-top: 1px; border-radius: 50%; background: var(--warn); color: #fff; font-size: 10px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.artdir-check.unverified .artdir-ck { background: var(--ink3); }
+.artdir-ckacts { grid-column: 2; display: flex; gap: 6px; align-items: center; }
+.artdir-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.artdir-acts + .artdir-acts { margin-top: 6px; }
+.artdir-rows { display: flex; flex-direction: column; gap: 5px; font-size: 13px; margin-bottom: 6px; }
+.artdir-rows > div { display: flex; justify-content: space-between; gap: 12px; }
+.artdir-rows > div > span:last-child { text-align: right; }
+.artdir-keys { font-size: 12px; margin: 0; }
+.artdir-note { position: fixed; left: 50%; bottom: 24px; right: auto; transform: translateX(-50%); z-index: 30; }
+.artdir-film .cb-tools { position: static; }
+/* A size in the image editor, over the canvas and its bar (features/art-director.clan, slice B). */
+/* Above the canvas's own top bar (z 50: the editor brings its bar, "Canvas › Art Director › the size"), under a Float (60). */
+.artdir-editor { position: fixed; inset: 0; z-index: 55; background: var(--canvas-bg, var(--paper)); }
+/* The size planner's plan in the Booth (features/art-director.clan, slice C). */
+.artdir-planwords { margin: 0; line-height: 1.45; color: var(--ink); }
+.artdir-plan .faint { margin: 4px 0 0; }
+.artdir-asked { font-style: italic; }
+
+/* The Art Director guard (ArtDirectorBoundary): what went wrong, and the way back. */
+.artdir-failed { align-items: center; justify-content: center; }
+.artdir-failbox { max-width: 520px; padding: 20px 22px; display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; line-height: 1.5; }
+.artdir-failbox > b { font-size: 16px; }
+.artdir-failbox p { margin: 0; }
+.artdir-failmsg { padding: 8px 10px; border-radius: 8px; background: var(--soft); color: var(--danger); font-size: 12.5px; word-break: break-word; }
+
+/* Split the master into layers first (UAT 2026-12-07, finding 3): the Make sheet's tray, above the planner. */
+.cf-splitfirst { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.45; color: var(--ink); }
+.cf-splitfirst input { margin-top: 3px; flex: none; }
+.cf-splitfirst .faint { display: block; font-size: 12px; }
+
+/* The size planner's choice (features/art-director.clan, decision A): the sheet's tray and the Booth's set view. */
+.cf-planner { display: flex; flex-direction: column; gap: 8px; }
+.cf-plannerrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cf-plannerlabel { font-size: 12px; color: var(--ink3); text-transform: uppercase; letter-spacing: 0.06em; }
+.cf-planwarn { border: 1px solid var(--line); border-left: 3px solid var(--danger); border-radius: var(--r-card); padding: 10px 12px; background: var(--panel, transparent); }
+.cf-planwarn p { margin: 0 0 8px; font-size: 13px; line-height: 1.45; color: var(--ink); }
+.cf-planwarnacts { display: flex; gap: 8px; justify-content: flex-end; }
+.cf-planon { color: var(--ink2); }

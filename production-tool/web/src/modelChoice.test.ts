@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { choiceToSend, modelChoicesFor, modelLabel } from './capabilities'
+import { autoEligible, autoOffered, choiceToSend, modelChoicesFor, modelLabel } from './capabilities'
 import { CONFIGS } from './contracts/load'
 import type { Config } from './contracts/types'
 import { fellBack, otherModels } from './ui/modelChoice'
@@ -31,12 +31,27 @@ describe('the regenerate menu', () => {
     expect(modelChoicesFor('clip', live)[0]).toEqual({ provider: 'runway', model: 'veo3.1', label: 'Veo 3.1', note: undefined })
   })
 
-  it('sends no pick for the routing default, so the job routes as before', () => {
-    expect(choiceToSend('clip', live, { provider: 'runway', model: 'veo3.1' })).toBeUndefined()
+  it('sends the pick as picked, the routing default too: no pick means Auto now (features/claude-layer.clan item 13)', () => {
+    expect(choiceToSend('clip', live, { provider: 'runway', model: 'veo3.1' })).toEqual({ provider: 'runway', model: 'veo3.1' })
     expect(choiceToSend('clip', live, undefined)).toBeUndefined()
     expect(choiceToSend('clip', live, { provider: 'runway', model: 'veo3.1_fast' })).toEqual({ provider: 'runway', model: 'veo3.1_fast' })
-    expect(choiceToSend('clip', both, { provider: 'mock', model: 'mock' })).toBeUndefined()
+    expect(choiceToSend('clip', both, { provider: 'mock', model: 'mock' })).toEqual({ provider: 'mock', model: 'mock' })
     expect(choiceToSend('clip', both, { provider: 'runway', model: 'veo3.1' })).toEqual({ provider: 'runway', model: 'veo3.1' })
+  })
+
+  it('offers Auto on the Auto ops with two models or more, Claude on and the flag not off; a take never goes Auto', () => {
+    expect(autoOffered('frame', live)).toBe(true)
+    expect(autoOffered('clip', live)).toBe(true)
+    expect(autoOffered('view', live)).toBe(false)
+    expect(autoOffered('clip_edit', live)).toBe(false)
+    expect(autoOffered('frame', { ...live, flags: { ...live.flags, autoModel: false } })).toBe(false)
+    expect(autoOffered('frame', { ...live, allow: { claude: false, makers: ['google', 'runway'] } })).toBe(false)
+    expect(autoEligible('clip', {})).toBe(true)
+    expect(autoEligible('clip', { mode: 'frames' })).toBe(true)
+    expect(autoEligible('clip', { mode: 'take' })).toBe(false)
+    expect(autoEligible('region_edit', { editPlan: { step: 'plan', masks: [] } } as never)).toBe(false)
+    expect(autoEligible('region_edit', { planned: { planJobId: 'job_x', step: 1 } } as never)).toBe(false)
+    expect(autoEligible('generate', {})).toBe(true)
   })
 
   it('offers a failed job every other model, another provider first, the failed one left out', () => {

@@ -63,10 +63,10 @@ ALIASES = {
     "fable-5.2":  {"anthropic": "claude-fable-5-2", "bedrock": "global.anthropic.claude-fable-5-2"},
 }
 # Where no routes file says otherwise (it always wins): the detection call is Haiku, about a cent a file (Brand Clan, owner 2026-11-23);
-# the build reads a whole brand book with a stronger model.
+# the build reads a whole brand book on Opus 5.5 at effort medium (features/claude-layer.clan, owner 2026-12-06).
 BUILTIN_PURPOSES = {"brand_identify": {"model": "haiku-4.5", "schema": "prompt"},
-                    "brand_build_piece": {"model": "sonnet-5.5", "schema": "prompt"},
-                    "brand_build_pictures": {"model": "sonnet-5.5", "schema": "prompt"}}
+                    "brand_build_piece": {"model": "opus-5.5", "effort": "medium", "schema": "prompt"},
+                    "brand_build_pictures": {"model": "opus-5.5", "effort": "medium", "schema": "prompt"}}
 # Models that refuse output_config.effort (a 400 on every call if it were sent).
 NO_EFFORT = ("haiku-4-5",)
 

@@ -189,7 +189,7 @@ export function centreCrop(size: Aspect, aspect: Aspect): Rect {
 
 /** More than this share lost to the crop gets the warning line (open question 7). */
 export const BIG_CROP = 0.25
-export const BIG_CROP_LINE = 'Most of the picture will be cropped. Make all sizes can extend it instead.'
+export const BIG_CROP_LINE = 'Most of the picture will be cropped. Art Director can extend it instead.'
 
 /** The caption of a picture the relay cropped: "1344×756 · cropped to 16:9". */
 export function croppedCaption(out: Aspect, to: Aspect): string {

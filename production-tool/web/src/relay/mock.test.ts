@@ -230,3 +230,85 @@ describe('the mock workspace library', () => {
     await expect(relay.libraryEntry('lamp')).rejects.toMatchObject({ status: 404 })
   })
 })
+
+// features/claude-layer.clan: the mock answers the new pieces as the relay's passthroughs do, and its jobs stay valid.
+describe('mock relay: the Claude layer', () => {
+  const validateJob = makeAjv().compile({ $ref: SCHEMA('relay-api') + '#/$defs/Job' })
+  const asset = { sha256: `sha256:${'a'.repeat(64)}`, url: 'https://cdn.test/a', mime: 'image/png' } as const
+  const done = async (req: JobRequest) => {
+    const { relay, advance } = setup()
+    await relay.createJob(req)
+    advance(4000)
+    await relay.getJob(req.jobId)
+    await relay.settled()
+    const job = await relay.getJob(req.jobId)
+    expect(validateJob(job) ? true : validateJob.errors).toBe(true)
+    return job
+  }
+
+  it('a job with no pick and autoModel says it ran on Auto; a pick never does', async () => {
+    expect((await done({ ...request('generate'), autoModel: true })).autoModel).toBe(true)
+    expect((await done({ ...request('generate'), autoModel: true, modelChoice: { provider: 'mock', model: 'mock' } })).autoModel).toBeUndefined()
+  })
+
+  it('an edit plan: one step per mask with the words, by the rules; #onepass makes one pass', async () => {
+    const masks = [{ n: 1, mask: asset, region: { x: 0, y: 0, w: 0.2, h: 0.2 }, text: 'a red scarf' }, { n: 2, mask: asset, region: { x: 0.5, y: 0.5, w: 0.2, h: 0.2 }, remove: true as const }]
+    const job = await done(request('region_edit', '', { image: asset, editPlan: { step: 'plan', masks } }))
+    expect(job.outputs ?? []).toEqual([])
+    expect(job.editPlan).toMatchObject({ mode: 'steps', by: 'rules', steps: [{ n: 1, masks: [1], model: 'mock', prompt: 'a red scarf' }, { n: 2, masks: [2], remove: true }] })
+    const one = await done(request('region_edit', '', { image: asset, editPlan: { step: 'plan', masks: [{ ...masks[0], text: 'a red scarf #onepass' }, masks[1]] } }))
+    expect(one.editPlan).toMatchObject({ mode: 'one_pass', model: 'mock' })
+  })
+
+  it('a read gives a canned excerpt; a read with no file is refused', async () => {
+    const job = await done(request('read', '', { document: { asset: { ...asset, mime: 'application/pdf' }, fileName: 'Brand book.pdf' } }))
+    expect(job.excerpt).toMatchObject({ pages: 3, text: expect.stringContaining('Brand book.pdf') })
+    const { relay } = setup()
+    await expect(relay.createJob(request('read', ''))).rejects.toThrow('A read needs the file')
+  })
+
+  it('a shot list comes with a continuity sheet from the script', async () => {
+    const job = await done(request('shot_list', '', { script: 'EXT. HARBOUR - DAWN\nLeo, a man in his forties with a grey beard, cycles along the quay.' }))
+    expect(job.continuity).toEqual({ people: [{ name: 'Leo', look: 'a man in his forties with a grey beard' }], places: [{ name: 'Harbour', light: 'dawn light' }] })
+  })
+})
+
+// features/delayering.clan: the mock answers a split with the probe's split B and a read with its names, so e2e can walk
+// the Layers tools without a relay; its jobs stay valid.
+describe('mock relay: delayering', () => {
+  const validateJob = makeAjv().compile({ $ref: SCHEMA('relay-api') + '#/$defs/Job' })
+  const image = `sha256:${'b'.repeat(64)}`
+  const finish = async (relay: MockRelay, advance: (ms: number) => void, req: JobRequest) => {
+    await relay.createJob(req)
+    advance(4000)
+    await relay.getJob(req.jobId)
+    await relay.settled()
+    const job = await relay.getJob(req.jobId)
+    expect(validateJob(job) ? true : validateJob.errors).toBe(true)
+    return job
+  }
+  const split = (input: NonNullable<JobRequest['input']['delayer']>): JobRequest => ({ ...request('delayer', ''), input: { delayer: input } })
+
+  it('a split gives the probe\'s layers bottom first, each kept as a picture; the read names them', async () => {
+    const { relay, advance } = setup()
+    const job = await finish(relay, advance, split({ step: 'split', image, words: 'the carton, the headline' }))
+    expect(job.op).toBe('delayer')
+    expect(job.crew).toBe('rhea')
+    expect(job.layers?.layers.map((l) => l.name)).toEqual(['Background', 'Kestrel oat milk carton', 'Headline and subhead',
+      'Kestrel logo with dark green bird icon and text', 'Dark green rounded button with white text', 'Small print at the bottom'])
+    expect(job.layers?.source).toBe(image)
+    expect(job.outputs?.map((o) => o.sha256)).toEqual(job.layers?.layers.map((l) => l.asset))
+    expect(await relay.fetchOutput(job.outputs![1]!)).toBeInstanceOf(Blob)
+    const read = await finish(relay, advance, split({ step: 'read', split_job: job.jobId }))
+    expect(read.layers?.read_by).toBe('claude')
+    expect(read.layers?.read?.map((r) => r.name)).toContain('Oat milk carton')
+    expect(read.outputs ?? []).toEqual([])
+  })
+
+  it('a read of no split is refused; #fail in the words fails the split', async () => {
+    const { relay, advance } = setup()
+    await expect(relay.createJob(split({ step: 'read', split_job: newId('job') }))).rejects.toThrow('Split the picture first')
+    const failed = await finish(relay, advance, split({ step: 'split', image, words: 'the logo #fail' }))
+    expect(failed.state).toBe('failed')
+  })
+})

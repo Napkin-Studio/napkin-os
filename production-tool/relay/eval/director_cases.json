@@ -1753,6 +1753,248 @@
           "%"
         ]
       }
+    },
+    {
+      "id": "v19_region_fill_overlay",
+      "since": "director.v19",
+      "op": "region_edit",
+      "provider": "runway",
+      "why": "features/claude-layer.clan: Dex sees the picture with the area to change tinted blue and writes what is inside it as a finished thing, never 'make it…' and never the tint.",
+      "input": {
+        "text": "a glass of orange juice",
+        "chips": [],
+        "image": "F2",
+        "aspect": {
+          "w": 1344,
+          "h": 768
+        }
+      },
+      "mask_box": [
+        0.62,
+        0.55,
+        0.18,
+        0.3
+      ],
+      "absolute": true,
+      "must": [
+        [
+          "orange"
+        ]
+      ],
+      "forbid": [
+        "blue",
+        "tint"
+      ],
+      "budget": 250,
+      "model": "ideogram_4_5"
+    },
+    {
+      "id": "v19_clip_first_frame",
+      "since": "director.v19",
+      "op": "clip",
+      "provider": "runway",
+      "why": "features/claude-layer.clan: Dex sees the first frame and writes only what moves and where the camera can go, never the still again.",
+      "input": {
+        "image": "F3",
+        "ratio": "16:9",
+        "shot": {
+          "id": "shot_01K6XB0000000000000000C1",
+          "kind": "shot",
+          "duration_s": 6,
+          "camera": {
+            "size": "wide",
+            "movement": "pan",
+            "movement_speed": "slow"
+          },
+          "action": "A cyclist rides past the shopfronts.",
+          "refs": []
+        },
+        "refs": []
+      },
+      "frame": true,
+      "must": [
+        [
+          "camera"
+        ],
+        [
+          "cyclist",
+          "rides"
+        ]
+      ],
+      "forbid": [
+        "the image shows",
+        "in the picture"
+      ],
+      "budget": 300
+    },
+    {
+      "id": "v19_frame_continuity",
+      "since": "director.v19",
+      "op": "frame",
+      "provider": "runway",
+      "why": "features/claude-layer.clan: @anchor and @previous are attached; the frame carries the Look lines' wardrobe over and changes the framing and the moment.",
+      "input": {
+        "ratio": "16:9",
+        "anchorFrame": "F3",
+        "previousFrame": "F1",
+        "shot": {
+          "id": "shot_01K6XB0000000000000000C2",
+          "kind": "shot",
+          "duration_s": 4,
+          "camera": {
+            "size": "medium",
+            "angle": "eye_level"
+          },
+          "action": "Leo locks the bike to a railing.",
+          "refs": [],
+          "direction": "Look: Leo, late twenties, short dark curls; wears a navy rain shell; carries a black bike."
+        },
+        "refs": []
+      },
+      "must": [
+        [
+          "navy"
+        ]
+      ],
+      "budget": 500
+    },
+    {
+      "id": "v19_shot_list_clip_max",
+      "since": "director.v19",
+      "op": "shot_list",
+      "why": "features/claude-layer.clan: No shot is longer than the clip model makes: a long moment is two shots.",
+      "input": {
+        "script": "Leo cycles home along the canal at dusk, past the lock gates and the moored boats, then lifts his bike up the steps to his front door and switches off the light.",
+        "targetS": 30
+      },
+      "clipModel": {
+        "model": "veo3.1",
+        "label": "Veo 3.1",
+        "durationsS": [
+          4,
+          6,
+          8
+        ],
+        "maxShotS": 8
+      },
+      "expect": {
+        "shots": [
+          4,
+          10
+        ]
+      },
+      "must": [
+        [
+          "canal"
+        ],
+        [
+          "door"
+        ]
+      ],
+      "max_shot_s": 8
+    },
+    {
+      "id": "v19_shot_list_continuity",
+      "since": "director.v19",
+      "op": "shot_list",
+      "why": "features/claude-layer.clan: The same call returns the continuity sheet: one entry per person and place the script names, nothing invented.",
+      "input": {
+        "script": "EXT. CANAL PATH - DUSK\nLeo, late twenties in a navy rain shell, rides a matte-black bike.\nINT. LEO'S FLAT - NIGHT\nLeo hangs the shell on a hook and smiles.",
+        "targetS": 15
+      },
+      "clipModel": {
+        "model": "veo3.1",
+        "label": "Veo 3.1",
+        "durationsS": [
+          4,
+          6,
+          8
+        ],
+        "maxShotS": 8
+      },
+      "expect": {
+        "shots": [
+          2,
+          6
+        ]
+      },
+      "must": [
+        [
+          "leo"
+        ]
+      ],
+      "continuity": [
+        "leo",
+        "canal"
+      ]
+    },
+    {
+      "id": "v19_auto_image",
+      "since": "director.v19",
+      "op": "generate",
+      "provider": "runway",
+      "why": "features/claude-layer.clan: Auto: Dex picks the model whose card best serves the job, best result first, and says why.",
+      "input": {
+        "text": "a poster of a red bike light with the words 'Seen at 300 m' in bold type",
+        "chips": [],
+        "refs": [],
+        "ratio": "4:5"
+      },
+      "auto": [
+        {
+          "model": "gemini_image3_pro",
+          "label": "Gemini 3 Pro",
+          "relativeCost": 2.86
+        },
+        {
+          "model": "gemini_image3.1_flash",
+          "label": "Gemini 3.1 Flash",
+          "relativeCost": 1.0
+        }
+      ],
+      "must": [
+        [
+          "300"
+        ]
+      ],
+      "budget": 250
+    },
+    {
+      "id": "v19_auto_video",
+      "since": "director.v19",
+      "op": "clip",
+      "provider": "runway",
+      "why": "features/claude-layer.clan: Auto on a 10 s shot: a model that makes 10 s, or the best within its lengths, picked and said.",
+      "input": {
+        "image": "F3",
+        "ratio": "16:9",
+        "shot": {
+          "id": "shot_01K6XB0000000000000000C3",
+          "kind": "shot",
+          "duration_s": 10,
+          "camera": {
+            "size": "wide",
+            "movement": "track"
+          },
+          "action": "The cyclist rides the length of the street.",
+          "refs": []
+        },
+        "refs": []
+      },
+      "auto": [
+        {
+          "model": "veo3.1",
+          "label": "Veo 3.1",
+          "relativeCost": 1.78
+        },
+        {
+          "model": "kling3.0_standard",
+          "label": "Kling 3.0",
+          "relativeCost": 1.0
+        }
+      ],
+      "frame": true,
+      "budget": 300
     }
   ],
   "frames": {

@@ -189,6 +189,19 @@ describe('a person’s frame used in Generate becomes a sketch area', () => {
   })
 })
 
+describe('Generate reads the scope of the selection (features/claude-layer.clan item 1)', () => {
+  it('the job is sent with the selection as its scope: the sketch area, and a note as its node', async () => {
+    withFrame(t)
+    t.canvas.els.push(text('T', 1000, 1000, 'warm light'))
+    await t.ctrl.generate(['F', 'T'], 'a jogger in the park')
+    const runner = (t.ctrl as unknown as { s: { runner: { submit: { mock: { calls: unknown[][] } } } } }).s.runner
+    const extras = runner.submit.mock.calls[0][6] as { scopeFrom: { kind: string; id: string }[] }
+    const kinds = extras.scopeFrom.map((e) => e.kind)
+    expect(kinds).toContain('sketch')
+    expect(kinds).toContain('note')
+  })
+})
+
 describe('Generate on a sketch area', () => {
   it('sends one export of exactly the area as a layout, at its ratio, and makes no drawn frame', async () => {
     withFrame(t)

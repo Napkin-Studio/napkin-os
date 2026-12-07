@@ -1,6 +1,8 @@
 // Bundle production-tool/contracts/document.schema.json into one
-// self-contained schema: every `common.schema.json#/$defs/X` and
-// `director.schema.json#/$defs/X` becomes a local `#/$defs/<file>.X`.
+// self-contained schema: every `common.schema.json#/$defs/X`,
+// `director.schema.json#/$defs/X` and `layer-stack.schema.json#/$defs/X` becomes a local `#/$defs/<file>.X`
+// (a pointer outside $defs, `layer-stack.schema.json#/properties/layer_stacks`, becomes
+// `#/$defs/layer-stack.properties.layer_stacks`).
 //
 // The SDK validates each data write against the schema the .clan carries
 // (agent/output-schema.json), and it resolves no external `$ref`, so the
@@ -16,7 +18,8 @@ const read = name => JSON.parse(readFileSync(join(contracts, name), 'utf8'))
 
 export function bundle() {
   const doc = read('document.schema.json')
-  const files = { 'common.schema.json': read('common.schema.json'), 'director.schema.json': read('director.schema.json') }
+  const files = { 'common.schema.json': read('common.schema.json'), 'director.schema.json': read('director.schema.json'),
+    'layer-stack.schema.json': read('layer-stack.schema.json') }
   const defs = { ...doc.$defs }
   const pulled = new Set()
 
@@ -33,11 +36,12 @@ export function bundle() {
         if (target === 'document.schema.json') {
           out[k] = `#${frag}`
         } else {
-          const def = frag.replace('/$defs/', '')
+          const path = frag.split('/').filter(Boolean)
+          const def = path[0] === '$defs' ? path.slice(1).join('.') : path.join('.')
           const name = local(target, def)
           if (!pulled.has(name)) {
             pulled.add(name)
-            const src = files[target]?.$defs?.[def]
+            const src = path.reduce((node, key) => node?.[key], files[target])
             if (!src) throw new Error(`unresolved $ref ${v}`)
             defs[name] = null // reserve, so a cycle terminates
             defs[name] = rewrite(src, target)

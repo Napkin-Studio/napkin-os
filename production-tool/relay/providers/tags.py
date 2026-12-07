@@ -64,25 +64,40 @@ def unsent_in_words(prompt: str, names: Sequence[str], characters: Iterable[str]
 TIED_TAG = re.compile(r"(follows image \d+)[ \t]*\(@[a-z][a-z0-9_]*\)", re.I)
 
 
-def _render(syntax: str, name: str, characters: Iterable[str] = ()) -> str:
+ORDINALS = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh",
+            "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth")
+# A model that reads its pictures by their place in the request (features/art-director.clan, 2026-12-06): GPT Image
+# ("Tags are not sent to the model... refer to images by their order", its schema) and Seedream ("Figure 1, Figure 2").
+BY_ORDER = ("order_image", "order_figure")
+
+
+def _render(syntax: str, name: str, characters: Iterable[str] = (), place: int = 0) -> str:
     if syntax == "at_tag":
         return f"@{name}"
     if syntax == "none":  # a model that names no picture by tag: the name as words ("Maya", "hat"; R5-F8)
         return as_words(name, characters)
+    if syntax == "order_image":  # `place`: 1 for the first picture the request sends
+        return f"the {ORDINALS[place - 1]} image" if place <= len(ORDINALS) else f"image {place}"
+    if syntax == "order_figure":
+        return f"Figure {place}"
     raise ValueError(f"unknown tagSyntax {syntax!r}")
 
 
 def rewrite_tags(prompt: str, names: Sequence[str], syntax: str, characters: Iterable[str] = ()) -> str:
-    """Replace each `@name` with the provider's form. `names` lists the refs sent to the provider; `characters` the
-    keys the job knows as characters (said as names by a tagless model)."""
+    """Replace each `@name` with the provider's form. `names` lists the refs sent to the provider, in the order they are
+    sent (a by-order model reads a picture by its place); `characters` the keys the job knows as characters (said as
+    names by a tagless model)."""
     known, cast = set(names), set(characters)
+    places = {n: i + 1 for i, n in reversed(list(enumerate(names)))}
 
     def sub(m: re.Match) -> str:
         name = m.group(1)
         if name not in known:
             raise UnknownTag(f"@{name} is not one of the refs {list(names)}")
-        return _render(syntax, name, cast)
+        return _render(syntax, name, cast, places[name])
 
+    if syntax in BY_ORDER:
+        return TAG.sub(sub, TIED_TAG.sub(r"\1", prompt))
     if syntax == "none":
         # A take's "follows image 2 (@in_2)": a tagless model knows a picture by its place only, so the tag in
         # brackets goes, not said as words ("follows image 1 (in 1)", UAT 2026-11-21).

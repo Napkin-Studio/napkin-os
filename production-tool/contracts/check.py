@@ -46,10 +46,12 @@ def link_problem(link: dict, kinds_of_board: dict) -> str | None:
     return f"no link rule lets a {fk} feed a {tk} as {role}"
 
 
-def document_rules(doc: dict) -> list[str]:
+def document_rules(doc: dict, layers: bool = True) -> list[str]:
     problems = []
     if not isinstance(doc, dict):
         return problems
+    if layers:
+        problems += layer_rules(doc)
     for name, value in doc.items():
         if not isinstance(value, dict) or name in ("project", "upstream"):
             continue
@@ -118,6 +120,41 @@ def timeline_rules(doc: dict) -> list[str]:
         for (_, end, a), (start, _, b) in zip(v1, v1[1:]):
             if start < end - 1e-3:
                 problems.append(f"videos[{vid}].timeline: {b} starts inside {a} (V1 never overlaps)")
+    return problems
+
+
+def layer_stack_rules(doc: dict) -> list[str]:
+    """Layer stacks (features/delayering.clan): each map's keys are ids (document_rules), and layer_rules."""
+    return document_rules(doc, layers=False) + layer_rules(doc)
+
+
+def layer_rules(doc: dict) -> list[str]:
+    """Every layer's stack is there, a stack holds 25 layers at most (the background and 24) and no two of its layers
+    share a rank. In a document, every stack an owner names (Frame.stack_id, format_set.master.stack_id, Size.placed)
+    is there too."""
+    problems = []
+    stacks = doc.get("layer_stacks") or {}
+    seen: dict[str, dict[str, str]] = {}
+    for lid, layer in (doc.get("stack_layers") or {}).items():
+        sid = layer.get("stack_id")
+        if sid not in stacks:
+            problems.append(f"stack_layers[{lid}]: its stack {sid} is not in the document")
+            continue
+        ranks = seen.setdefault(sid, {})
+        if layer.get("rank") in ranks:
+            problems.append(f"stack_layers[{lid}]: rank {layer['rank']} is also {ranks[layer['rank']]}'s")
+        ranks[layer.get("rank")] = lid
+    for sid, ranks in seen.items():
+        if len(ranks) > 25:
+            problems.append(f"layer_stacks[{sid}]: {len(ranks)} layers, over the 25 a stack holds")
+    named = [(f"frames[{k}]", f.get("stack_id")) for k, f in (doc.get("frames") or {}).items() if isinstance(f, dict)]
+    named += [(f"format_sets[{k}].master", (f.get("master") or {}).get("stack_id")) for k, f in (doc.get("format_sets") or {}).items()
+              if isinstance(f, dict)]
+    named += [(f"sizes[{k}].placed", (z.get("placed") or {}).get("stack_id")) for k, z in (doc.get("sizes") or {}).items()
+              if isinstance(z, dict)]
+    for where, sid in named:
+        if sid and sid not in stacks:
+            problems.append(f"{where}: its stack {sid} is not in the document")
     return problems
 
 
@@ -218,9 +255,16 @@ CASES = [
     ("examples/director.*.json", "director.schema.json", "", None),
     ("examples/customdata.*.json", "customdata.schema.json", "", None),
     ("examples/document*.json", "document.schema.json", "", document_rules),
+    ("examples/layer-stack.*.json", "layer-stack.schema.json", "", layer_stack_rules),
+    ("examples/layer-placement.*.json", "layer-stack.schema.json", "#/$defs/placement", None),
+    ("examples/delayer-input.*.json", "layer-stack.schema.json", "#/$defs/delayerInput", None),
+    ("examples/delayer-result.*.json", "layer-stack.schema.json", "#/$defs/delayerResult", None),
     ("examples/patch-batch.*.json", "patch.schema.json", "#/$defs/PatchBatch", None),
     ("examples/patch-result.*.json", "patch.schema.json", "#/$defs/PatchResult", None),
     ("format-packs.json", "format-packs.schema.json", "", None),
+    ("format-guide.json", "format-guide.schema.json", "", None),
+    ("image-model-guide.json", "image-model-guide.schema.json", "", None),
+    ("video-model-guide.json", "video-model-guide.schema.json", "", None),
 ]
 # Each examples/invalid/<schema stem>.<case>.json must be refused by that schema (or its rules).
 INVALID_TARGETS = {
@@ -233,6 +277,9 @@ INVALID_TARGETS = {
     "question": ("common.schema.json", "#/$defs/question", None),
     "director": ("director.schema.json", "", None),
     "config": ("config.schema.json", "", None),
+    "layer-stack": ("layer-stack.schema.json", "", layer_stack_rules),
+    "layer-placement": ("layer-stack.schema.json", "#/$defs/placement", None),
+    "delayer-input": ("layer-stack.schema.json", "#/$defs/delayerInput", None),
 }
 
 failures = 0
@@ -358,11 +405,12 @@ for f in sorted(HERE.glob("examples/config.*.json")):
                 fail(f"✗ {f.relative_to(HERE)}: routes {op} to {p}, whose sheet does not support it")
     if "fallbackOnly" in cfg:  # no longer read (features/runway-fallback.clan)
         fail(f"✗ {f.relative_to(HERE)}: fallbackOnly is no longer read; drop it")
-    # The relay bundles director.v18 (the default) and director.v17 for a rollback (features/pt-cleanup.clan,
-    # 2026-12-02). Absent, the relay runs its newest bundled prompt (relay/director/claude.py PROMPT_VERSION);
-    # rolling back is naming v17.
-    if "promptVersion" in cfg.get("director", {}) and cfg["director"]["promptVersion"] not in ("director.v17", "director.v18"):
-        fail(f"✗ {f.relative_to(HERE)}: promptVersion is {cfg['director']['promptVersion']}; the relay bundles director.v17 and director.v18")
+    # The relay bundles director.v19 (the default, features/claude-layer.clan) and director.v17 and v18 for a
+    # rollback. Absent, the relay runs its newest bundled prompt (relay/director/claude.py PROMPT_VERSION);
+    # rolling back is naming an older one.
+    BUNDLED = ("director.v17", "director.v18", "director.v19")
+    if "promptVersion" in cfg.get("director", {}) and cfg["director"]["promptVersion"] not in BUNDLED:
+        fail(f"✗ {f.relative_to(HERE)}: promptVersion is {cfg['director']['promptVersion']}; the relay bundles {', '.join(BUNDLED)}")
 
 # Runway is the only paid provider (features/drop-hackathon-extras.clan): the live config routes
 # every op to ['runway'] (or nothing), and no sheet or example names a provider that is gone.
@@ -500,6 +548,64 @@ for plan in packs.get("plans", []):
         if item["format_id"] in seen:
             fail(f"✗ format-packs.json: plan {plan['id']} names {item['format_id']} twice")
         seen.add(item["format_id"])
+# The size planner's format guide (features/art-director.clan, 2026-12-06): every override names a format of the packs
+# that is not a film, and every shape band is a real band.
+guide = json.loads((HERE / "format-guide.json").read_text())
+all_formats = {fmt["id"]: fmt for pack in packs["packs"] for fmt in pack["formats"]}
+for fid in guide["formats"]:
+    if fid not in all_formats:
+        fail(f"✗ format-guide.json: {fid} is not a format of format-packs.json")
+    elif all_formats[fid].get("channel") not in guide["channels"]:
+        fail(f"✗ format-guide.json: {fid} is in the {all_formats[fid].get('channel')} lane, which the guide has no channel for")
+for band in guide["shapes"]:
+    if band["minRatio"] >= band["maxRatio"]:
+        fail(f"✗ format-guide.json: shape {band['id']} has an empty band")
+print("✓ format-guide.json names only formats of the packs")
+# The image model guide (features/art-director.clan, decision C): every card names a model of a capability sheet, and a
+# card's reference syntax is the sheet's own for that model (the provider rewrites @master to it).
+model_guide = json.loads((HERE / "image-model-guide.json").read_text())
+for mid, card in model_guide["models"].items():
+    if card.get("routed") is False:  # a card kept for later: never offered, so on no sheet yet
+        if any(mid in (sh.get("models") or {}) for sh in sheets.values()):
+            fail(f"✗ image-model-guide.json: {mid} is on a sheet, so its card is routed")
+        continue
+    homes = [(p, sh) for p, sh in sheets.items() if mid in (sh.get("models") or {})]
+    if not homes:
+        fail(f"✗ image-model-guide.json: {mid} is not a model of any capability sheet")
+        continue
+    for p, sh in homes:
+        specs = [s for s in [sh["ops"].get("resize") or {}, *((sh["ops"].get("resize") or {}).get("alternates") or [])] if s.get("model") == mid]
+        syntax = (specs[0].get("tagSyntax") if specs else None) or sh.get("tagSyntax")
+        if specs and syntax != card["references"]["syntax"]:
+            fail(f"✗ image-model-guide.json: {mid} reads its pictures as {card['references']['syntax']}, the {p} sheet says {syntax}")
+print("✓ image-model-guide.json names only models of the sheets, with their own reference syntax")
+# The video model guide (features/claude-layer.clan): every card names a model of a video op (clip, clip_edit,
+# clip_patch, cutdown) on a capability sheet, unless it is kept for later (routed false, on no sheet yet).
+VIDEO_OPS = ("clip", "clip_edit", "clip_patch", "cutdown")
+video_guide = json.loads((HERE / "video-model-guide.json").read_text())
+video_models = {s["model"] for sh in sheets.values() for op in VIDEO_OPS if sh["ops"].get(op)
+                for s in [sh["ops"][op], *sh["ops"][op].get("alternates", [])]}
+for mid, card in video_guide["models"].items():
+    if card.get("routed") is False:
+        if mid in video_models:
+            fail(f"✗ video-model-guide.json: {mid} is on a sheet's video op, so its card is routed")
+        continue
+    if mid not in video_models:
+        fail(f"✗ video-model-guide.json: {mid} is not a model of a video op (clip, clip_edit, clip_patch, cutdown) on any sheet")
+print("✓ video-model-guide.json names only models of the sheets' video ops")
+# And the other way (features/claude-layer.clan, lane C): every model a sheet routes on a video op has a card, so Dex
+# always writes for a video model in its own dialect. The mock models (maker napkin) take no prompt worth a card.
+for p, sh in sheets.items():
+    for op in VIDEO_OPS:
+        spec = sh["ops"].get(op)
+        for s in ([spec, *spec.get("alternates", [])] if spec else []):
+            maker = ((sh.get("models") or {}).get(s["model"]) or {}).get("maker")
+            if maker == "napkin":
+                continue
+            card = video_guide["models"].get(s["model"])
+            if not card or card.get("routed") is False:
+                fail(f"✗ video-model-guide.json: capabilities/{p}.json routes {s['model']} on {op}, but it has no card")
+print("✓ every video-op model of the sheets has a card in video-model-guide.json")
 # Make all sizes reads the method each resize and cutdown model serves from the sheet (the method table).
 for provider, sheet in sheets.items():
     for op in ("resize", "cutdown"):

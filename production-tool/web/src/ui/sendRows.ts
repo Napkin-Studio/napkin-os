@@ -44,7 +44,8 @@ export function brandClanSendRow(d: ProductionDocument, nodeId: Id, op?: Op): Se
   const rules = rows.filter((r) => r.kind === 'brand_rule')
   const tone = rules.some((r) => r.key === 'tone')
   const n = rules.length - (tone ? 1 : 0)
-  const parts = [tone ? 'tone' : '', n ? `${n} ${n === 1 ? 'rule' : 'rules'}` : '', rows.some((r) => r.kind === 'palette') ? 'colours' : '', rows.some((r) => r.kind === 'typography') ? 'type' : ''].filter(Boolean)
+  // Imagery bans and style are their own kind (features/claude-layer.clan item 2): "imagery", not more rules.
+  const parts = [tone ? 'tone' : '', n ? `${n} ${n === 1 ? 'rule' : 'rules'}` : '', rows.some((r) => r.kind === 'imagery') ? 'imagery' : '', rows.some((r) => r.kind === 'palette') ? 'colours' : '', rows.some((r) => r.kind === 'typography') ? 'type' : ''].filter(Boolean)
   const t = bc.at
   const named = (kind: string, title: string | undefined) => (title?.trim() && title.trim().toLowerCase() !== kind.toLowerCase() ? `${kind} · ${title.trim()}` : `the ${kind}`)
   const from = bc.via === 'link' ? 'linked'

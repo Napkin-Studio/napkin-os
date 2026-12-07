@@ -18,7 +18,8 @@ import { diffMergePatch, mergePatch } from './merge-patch'
 import { migrateToGenerations, needsGenerations } from './migrate'
 import { indexedDbPersistence, type Persistence } from './persist'
 import { MAP_NAMES, type Doc, type DocumentStore, type Person, type Why } from './types'
-import { assertValid, InvalidDocument } from './validate'
+import { assertValid, InvalidDocument, problems } from './validate'
+import { allowing, newProblems, unexpectedNames } from './schemaUnion'
 
 export interface ClanStoreOptions {
   /** Where napkin_wasm_bg.wasm comes from. Browser default: beside the glue. */
@@ -382,7 +383,13 @@ export class ClanDocumentStore implements DocumentStore, ClanStoreApi {
       if ('upstream' in mergePatchBody) throw new InvalidDocument(['/upstream is read-only: the host writes it at spin-off'], 'the patch')
       const before = this.get()
       const next = mergePatch(before, mergePatchBody)
-      assertValid(next, 'the patched document')
+      // Refused only for what this write brings: a field another build left in the document (UAT 2026-12-06: a
+      // video's `poster`) is not this write's problem, or every write to that document would be refused.
+      const wrong = problems(next)
+      if (wrong.length) {
+        const brought = newProblems(wrong, problems(before))
+        if (brought.length) throw new InvalidDocument(brought, 'the patched document')
+      }
       assertIntegrity(before, next)
       // A body without `agent` writes the data and no decision (the host's
       // rule), which is what a quiet write is.
@@ -696,11 +703,24 @@ export class ClanDocumentStore implements DocumentStore, ClanStoreApi {
     }
     // A document keeps the schema it was made with; one made under an older
     // contract-3 schema moves to the app's when it opens (loosening only).
+    // One saved by another build carries fields this build does not know: it moves to the app's schema with exactly
+    // those names allowed (schemaUnion.ts), rather than keeping its own, which would refuse this build's new fields.
     let upgraded = moved
-    try {
-      upgraded = !!route<{ changed?: boolean }>(h, '/patch-schema', APP_SCHEMA)?.changed || moved
-    } catch (e) {
-      console.warn('kept the document\'s own schema: it did not move to the app\'s', e)
+    let names: string[] = []
+    for (let round = 0; round < 4; round++) {
+      try {
+        const target = names.length ? allowing(APP_SCHEMA, names) : APP_SCHEMA
+        upgraded = !!route<{ changed?: boolean }>(h, '/patch-schema', target)?.changed || moved
+        if (names.length) console.warn(`moved to the app's schema, keeping fields this build does not know: ${names.join(', ')}`)
+        break
+      } catch (e) {
+        const more = unexpectedNames(e).filter((n) => !names.includes(n))
+        if (!more.length || round === 3) {
+          console.warn('kept the document\'s own schema: it did not move to the app\'s', e)
+          break
+        }
+        names = [...names, ...more]
+      }
     }
     this.swapHost(h)
     this.doc = data

@@ -175,7 +175,9 @@ class PassthroughDirector:
     prompt_version = "director.v0"
     sees_images = False  # never sent a picture (a frame_edit's frame goes only to a model that reads it)
 
-    def direct(self, job_request: dict, sheet: dict | None, images: list | None = None) -> dict:
+    def direct(self, job_request: dict, sheet: dict | None, images: list | None = None, **_) -> dict:
+        """The words as written. What a model director reads besides (pictures, Auto's candidates, the clip model,
+        the deadline: features/claude-layer.clan) is ignored: the routed model makes it."""
         op = job_request["op"]
         inp = job_request.get("input", {})
         if ASK_HOOK in (inp.get("text") or inp.get("script") or "") and not inp.get("answer"):
@@ -193,6 +195,8 @@ class PassthroughDirector:
             return self._resize(job_request, sheet)
         if op == "cutdown":
             return self._cutdown(job_request, sheet)
+        if op == "delayer":
+            return self._delayer(job_request, sheet)
         provider = (sheet or {}).get("provider", "mock")
         model = ((sheet or {}).get("ops", {}).get(op) or {}).get("model", "unknown")
         refs = []
@@ -295,6 +299,15 @@ class PassthroughDirector:
         job = {"provider": provider, "model": model, "prompt": method, "refs": [], "outputs": 1}
         return {"op": "resize", "providerJob": job, "question": None, "confidence": 0.1,
                 "rationale": f"passthrough: {method}, nothing to write"}
+
+    def _delayer(self, job_request: dict, sheet: dict | None) -> dict:
+        """A split into layers (features/delayering.clan): nothing to write. The relay builds the job (the picture, the
+        person's words as they are or its house words, the layer count and the resolution: service._delayer_provider_job)."""
+        provider = (sheet or {}).get("provider", "mock")
+        model = ((sheet or {}).get("ops", {}).get("delayer") or {}).get("model", "unknown")
+        job = {"provider": provider, "model": model, "prompt": "split into layers", "refs": [], "outputs": 1}
+        return {"op": "delayer", "providerJob": job, "question": None, "confidence": 0.1,
+                "rationale": "passthrough: a split into layers, nothing to write"}
 
     def _cutdown(self, job_request: dict, sheet: dict | None) -> dict:
         """A film shot's new edges for a shape (features/campaign-formats.clan, phase 6): the take as it is, the

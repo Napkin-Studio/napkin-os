@@ -5,6 +5,7 @@ import type { Aspect, JobRequest, KeyframeRef, Ratio, StitchTransition, View } f
 import { aspectOfRatio, centreCrop, sameShape } from '../canvas/core/sketch'
 import { runwaySize } from '../lib/runwaySizes'
 import type { MockRenderer, RenderedOutput } from './mock'
+import { compose as composeSteps, drawPlan } from '../layers/compose'
 
 const ACCENT = '#FF4F2E'
 const INK = '#14161B'
@@ -224,6 +225,44 @@ async function renderImage(req: JobRequest, input: Input): Promise<RenderedOutpu
     wrapText(ctx, inp.text || inp.shot?.action || '', w * 0.06, h * 0.04, w * 0.88, w * 0.05, 3)
     stamp(ctx, w, h, `shot · ${inp.shot?.camera.size ?? ''} · ${inp.shot?.camera.movement ?? ''}`)
     return { blob: await toBlob(c), mime: 'image/png', w, h, ...(croppedFrom ? { croppedFrom } : {}) }
+  }
+  if (req.op === 'resize' && inp.resize && inp.delivery) {
+    // A size (features/campaign-formats.clan, art-director slice B): the crop of input.image at the preview size, as the
+    // relay's formats.render makes it (a retype is a crop of the size's own plate, so an edit shows through); a paid
+    // method's picture is the master laid in the shape, stamped. No type is drawn: the plate and the picture are one.
+    const k = Math.min(1, (inp.resize.previewMaxPx ?? 2048) / Math.max(inp.delivery.width, inp.delivery.height))
+    const w = Math.max(1, Math.round(inp.delivery.width * k))
+    const h = Math.max(1, Math.round(inp.delivery.height * k))
+    const { c, ctx } = canvas(w, h)
+    paper(ctx, w, h, n)
+    if (inp.resize.method === 'relayout' && inp.resize.stack) {
+      // A relaid size (features/delayering.clan, phase 2c): the stack drawn as the size places it, by the shared
+      // compositor (layers/compose.ts, the relay's layercompose.py arithmetic); a layer set as type or off is not drawn.
+      const st = inp.resize.stack
+      const layers = st.layers.filter((l) => l.asset).map((l) => ({ id: l.id, rank: l.rank, kind: l.kind, asset: l.asset!.sha256, box: l.box,
+        rotation: l.rotation ?? 0, opacity: l.opacity ?? 1, visible: l.visible !== false && !l.as_type }))
+      const steps = drawPlan(st, layers, { w, h }, inp.resize.placed ?? { layers: {} }, { w: inp.delivery.width, h: inp.delivery.height })
+      // A plain background (the plan's, UAT 2026-12-07): the size drawn on its colour, as relay/relayout.py paper().
+      if (inp.resize.placed?.fill) { ctx.fillStyle = inp.resize.placed.fill; ctx.fillRect(0, 0, w, h) }
+      const pics = new Map<string, ImageBitmap>()
+      for (const sha of new Set(steps.map((x) => x.asset))) { const b = await bitmap(input, sha); if (b) pics.set(sha, b) }
+      const layer = canvas(w, h)
+      composeSteps(layer.ctx, steps, { w, h }, (sha) => pics.get(sha))
+      ctx.drawImage(layer.c, 0, 0)
+      return { blob: await toBlob(c), mime: 'image/png', w, h }
+    }
+    const img = await bitmap(input, inp.image?.sha256)
+    const crop = inp.resize.crop
+    const ms = inp.resize.masterSize
+    if (img && crop && (inp.resize.method === 'crop' || inp.resize.method === 'layout')) {
+      const sx = img.width / (ms.w || img.width)
+      const sy = img.height / (ms.h || img.height)
+      ctx.drawImage(img, crop.x * sx, crop.y * sy, crop.w * sx, crop.h * sy, 0, 0, w, h)
+    } else if (img) {
+      contain(ctx, img, 0, 0, w, h)
+      stamp(ctx, w, h, `${inp.resize.method ?? 'size'}${inp.resize.scene ? ` · ${inp.resize.scene}` : ''}`)
+    }
+    return { blob: await toBlob(c), mime: 'image/png', w, h }
   }
   // generate, view
   const { w, h, croppedFrom } = mockImageSize(inp, { w: 768, h: 1024 })
@@ -539,7 +578,38 @@ async function renderStitch(req: JobRequest, input: Input): Promise<RenderedOutp
   return out
 }
 
+/** A split's layer (features/delayering.clan): the background as paper filling its size, any other layer a rounded
+ *  shape in its kind's colour with its name, on transparency, at the layer's own pixel size. */
+async function renderLayer(px: { w: number; h: number }, kind: string, name: string, z: number): Promise<Blob> {
+  const { c, ctx } = canvas(px.w, px.h)
+  if (kind === 'background') {
+    paper(ctx, px.w, px.h, z + 3)
+  } else {
+    const hue = ({ product: 20, text: 220, logo: 140, graphic: 280, person: 40, shadow: 0, object: 180 } as Record<string, number>)[kind] ?? 180
+    ctx.fillStyle = kind === 'shadow' ? 'rgba(0,0,0,0.35)' : `hsl(${hue} 55% 45%)`
+    const r = Math.min(px.w, px.h) * 0.12
+    ctx.beginPath()
+    ctx.roundRect(0, 0, px.w, px.h, r)
+    ctx.fill()
+    ctx.fillStyle = '#fff'
+    ctx.font = `700 ${Math.max(12, Math.round(Math.min(px.w / 12, px.h / 3)))}px Geist, Helvetica, Arial, sans-serif`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(`${z} · ${name}`.slice(0, 40), px.w / 2, px.h / 2, px.w * 0.9)
+  }
+  return toBlob(c)
+}
+
 export const browserRenderer: MockRenderer = {
+  layer: renderLayer,
+  async size(blob) {
+    try {
+      const b = await createImageBitmap(blob)
+      return { w: b.width, h: b.height }
+    } catch {
+      return null
+    }
+  },
   async render(req, input) {
     switch (req.op) {
       case 'clip':

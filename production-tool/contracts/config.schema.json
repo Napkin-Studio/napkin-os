@@ -8,22 +8,34 @@
     "contractVersion": { "$ref": "common.schema.json#/$defs/contractVersion" },
     "routing": {
       "type": "object",
-      "description": "Per op, providers in order of preference. The relay sends a job to the first one whose capability sheet supports the op and that has a free slot; the UI shows controls from the first provider's sheet. An empty list turns the op off. Optional, every op too: an op the file does not name takes this default's entry (shot_list, stitch and cutout run on no provider: []), and an op the default does not name goes to runway. When an op routes to runway, Runway is the floor of every job for it, picks included: a job that fails on another provider for a provider or account reason is made again once on Runway's default model (features/runway-fallback.clan).",
+      "description": "Per op, providers in order of preference. The relay sends a job to the first one whose capability sheet supports the op and that has a free slot; the UI shows controls from the first provider's sheet. An empty list turns the op off. Optional, every op too: an op the file does not name takes this default's entry (shot_list, stitch, cutout and read run on no provider: []), and an op the default does not name goes to runway. When an op routes to runway, Runway is the floor of every job for it, picks included: a job that fails on another provider for a provider or account reason is made again once on Runway's default model (features/runway-fallback.clan).",
       "propertyNames": { "$ref": "common.schema.json#/$defs/op" },
       "additionalProperties": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/provider" }, "uniqueItems": true },
       "default": {
         "generate": ["runway"], "view": ["runway"], "shot_list": [],
         "frame": ["runway"], "region_edit": ["runway"], "frame_edit": ["runway"], "clip": ["runway"], "clip_edit": ["runway"], "clip_patch": ["runway"], "stitch": [],
-        "upscale": ["runway"], "resize": ["runway"], "cutdown": ["runway"], "cutout": []
+        "upscale": ["runway"], "resize": ["runway"], "cutdown": ["runway"], "cutout": [], "read": []
       }
     },
     "director": {
       "type": "object",
-      "description": "Optional, every key too. Absent promptVersion: the newest director prompt the relay bundles (relay/director/claude.py PROMPT_VERSION); a value pins it, for a rollback. Absent model ids: the relay's own (eu.anthropic.claude-sonnet-5-5 per click and for the shot list).",
+      "description": "Optional, every key too. Absent promptVersion: the newest director prompt the relay bundles (relay/director/claude.py PROMPT_VERSION); a value pins it, for a rollback. Absent model ids: the relay's own (eu.anthropic.claude-opus-5-5 per click and for the shot list since features/claude-layer.clan, and at effort medium for the size planner; eu.anthropic.claude-sonnet-5-5 for the picture cards).",
       "properties": {
         "promptVersion": { "type": "string", "pattern": "^director\\.v[0-9]+(\\.[0-9]+)?$" },
         "perClickModel": { "type": "string" },
         "shotListModel": { "type": "string" },
+        "sizePlanModel": { "type": "string", "description": "The size planner's Claude model (features/art-director.clan). Absent: eu.anthropic.claude-opus-5-5 (relay sizeplan.py PLAN_MODEL). Added 2026-12-06 (additive)." },
+        "sizePlanEffort": { "enum": ["low", "medium", "high", "xhigh", "max"], "description": "The size planner's effort. Absent: medium (relay sizeplan.py PLAN_EFFORT). Added 2026-12-06 (additive)." },
+        "sizePlanner": { "enum": ["opus", "fable"], "description": "The agency's default size planner for a set whose person has not chosen one (features/art-director.clan, decision A). Absent: opus (Claude Opus 5.5, EU route). fable runs on Bedrock's global route: the web still warns before a set uses it. Added 2026-12-06 (additive)." },
+        "fableModel": { "type": "string", "pattern": "^global\\.anthropic\\.[a-z0-9.-]+$", "description": "The Bedrock id of the Fable planner. Fable on Bedrock is offered on the global cross-region profile only. Absent: global.anthropic.claude-fable-5-2 (relay sizeplan.py FABLE_MODEL). Added 2026-12-06 (additive)." },
+        "fableProject": { "type": "string", "pattern": "^proj_[a-z0-9]{6,64}$", "description": "The Bedrock project every Fable request names (header X-Amzn-Bedrock-ProjectIdentifier): Bedrock refuses Fable without it (400: data retention mode 'default' is not available for this model). An identifier, not a secret. Absent: the relay's default (sizeplan.py FABLE_PROJECT). Added 2026-12-06 (additive)." },
+        "efforts": {
+          "type": "object",
+          "description": "How hard each Claude step thinks (features/claude-layer.clan). Absent: medium for every step (owner 2026-12-06). The size planner keeps sizePlanEffort. delayer and layer_read: the read step that names a split's layers (features/delayering.clan; layer_read is the one the relay reads, delayer is kept for the op's own later steps). Added 2026-12-06 (additive).",
+          "propertyNames": { "enum": ["generate", "view", "frame", "frame_edit", "region_edit", "clip", "clip_edit", "clip_patch", "shot_list", "write", "cutdown", "edit_plan", "read", "delayer", "layer_read"] },
+          "additionalProperties": { "enum": ["low", "medium", "high", "xhigh", "max"] }
+        },
+        "cardModel": { "type": "string", "description": "The picture cards' model (relay cards.py). Absent: eu.anthropic.claude-sonnet-5-5. Added 2026-12-06 (additive)." },
         "prices": {
           "type": "object",
           "description": "USD per million tokens by Claude model id (matched by the id's tail), for the agents' cost on each job (relay agent_cost.py, pt-film-r2 F21). Absent: the relay's list prices.",
@@ -81,7 +93,10 @@
         "moreOptions": { "type": "boolean", "default": false, "description": "Ask for 4 variants instead of 1." },
         "dogfood": { "type": "boolean", "description": "The beta's record (features/production-tool-dogfood.clan): the notice, the Beta tag and the thumbs in the web app, and POST /dogfood/* on the relay.", "default": false },
         "clipPatch": { "type": "boolean", "description": "Fix this moment (features/clip-moment-edit.clan): op clip_patch regenerates only a note's window and splices it back. Off, clip_patch answers flag_off. Separate from videoRegionEdit, which also unlocks boxed Aleph region edits.", "default": false },
-        "connectedVideo": { "type": "boolean", "description": "Connected video (features/connected-video.clan): How shots join (As one film), run planning, takes over several shots, landing frames, Remake just this shot; and on the relay, a clip's mode, lastFrame, cuts and redo window. false is the kill switch: those are refused flag_off and Make clips sends each shot alone.", "default": true }
+        "connectedVideo": { "type": "boolean", "description": "Connected video (features/connected-video.clan): How shots join (As one film), run planning, takes over several shots, landing frames, Remake just this shot; and on the relay, a clip's mode, lastFrame, cuts and redo window. false is the kill switch: those are refused flag_off and Make clips sends each shot alone.", "default": true },
+        "artDirectorPlan": { "type": "boolean", "description": "The size planner (features/art-director.clan, slice C): Claude plans each size of an Art Director set before it is made. false is the kill switch: the plan step answers with the rules (today's methods, models and type layout), free.", "default": true },
+        "autoModel": { "type": "boolean", "default": true, "description": "Auto: with no pick, Dex picks the model on generate, frame, region_edit and single clips (features/claude-layer.clan). false: the routed default, as before." },
+        "layers": { "type": "boolean", "default": false, "description": "Split into layers in the Image editor and the Art Director (features/delayering.clan): op delayer and its controls. Off until the owner's UAT walk; off, a delayer job answers flag_off." }
       },
       "additionalProperties": false
     },

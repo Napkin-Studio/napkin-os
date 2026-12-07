@@ -31,7 +31,9 @@ jobs nobody is polling, so no worker is needed.
 
 from __future__ import annotations
 
+import contextvars
 import hashlib
+import inspect
 import io
 import json
 import logging
@@ -51,6 +53,12 @@ import names
 import writer as writers
 import connected
 import cutdowns
+import delayer
+import docread
+import editplan
+import layerread
+import pictures
+import sizeplan
 import soften
 import sameness
 import sized
@@ -62,7 +70,7 @@ import agent_cost
 from blobs import checksum_header
 from contracts import Contracts, api
 from contracts_dir import contracts_dir, pricing
-from director.director import say_unrecognisable
+from director.director import ROOM_S, say_unrecognisable
 from director.base import Director, PassthroughDirector, PromptTooOld, fit_duration, new_id
 from ledger import Ledger, LimitReached, SpendStop
 from providers import Registry
@@ -119,14 +127,53 @@ LIMIT_REACHED = "Your agency's monthly limit is reached, so nothing new can be m
 BUDGET_USED = "The generation budget is used up."
 CLAUDE_OFF_PLAN = "Dex plans shots with Claude, which your agency has turned off."
 CLAUDE_OFF_WRITE = "Skye writes with Claude, which your agency has turned off."
+CLAUDE_OFF_READ = "Nell reads files with Claude, which your agency has turned off."
+# Auto (features/claude-layer.clan): the ops where Dex may pick the model, and what History says when the month's limit left
+# room for the routed model only.
+AUTO_OPS = ("generate", "frame", "region_edit", "clip")
+AUTO_OFF = "Auto was off: this month's limit left room for {label} only."
 # Each maker's name for the not_allowed line ("made by Google"), from the notice.
 MAKER_NAMES = {e["id"]: e["name"] for e in json.loads((contracts_dir() / "subprocessors.json").read_text())["entries"]}
 CONTRACT = _COMMON["contractVersion"]["const"]  # "3"
 STALE_BUILD = "This build reads contract 3; reload the page."
 # Each op's daily quota class (common opQuotaClass).
 QUOTA_CLASS = dict(_COMMON["opQuotaClass"]["const"])
-# No provider: the director, the stitch Lambda or Skye (writer.py).
-INTERNAL_OPS = {"shot_list", "stitch", "write"}
+# No provider: the director, the stitch Lambda, Skye (writer.py) or Nell reading a document (docread.py).
+INTERNAL_OPS = {"shot_list", "stitch", "write", "read"}
+# The start of the request a job is being worked in (features/claude-layer.clan): every POST /jobs runs in one Lambda, so
+# each Claude step gets what is left of the request's room (REQUEST_ROOM, else director.ROOM_S). None: no request clock.
+REQUEST_T0: contextvars.ContextVar[float | None] = contextvars.ContextVar("relay_request_t0", default=None)
+# The room of the request being worked, in seconds from its start (UAT 2026-12-07, round 2): the Lambda's own remaining
+# time less LAMBDA_RESERVE_S, set by handler.py from the invocation's context (use_lambda_room), so raising the Lambda's
+# timeout gives every Claude step more room with no code change. None: director.ROOM_S (the local server, the tests).
+REQUEST_ROOM: contextvars.ContextVar[float | None] = contextvars.ContextVar("relay_request_room", default=None)
+# What the handler keeps of the Lambda's time for itself: the answer to write and log, after the steps' own reserves
+# (60 s less this is director.ROOM_S, the room before the room came from the context).
+LAMBDA_RESERVE_S = 8.0
+
+
+def use_lambda_room(remaining_ms: float | int | None) -> float | None:
+    """This request's room from the Lambda's remaining milliseconds (context.get_remaining_time_in_millis()), less
+    LAMBDA_RESERVE_S; None (no context, a bad value) keeps director.ROOM_S. Returns the room set."""
+    try:
+        room = max(0.0, float(remaining_ms) / 1000.0 - LAMBDA_RESERVE_S) if remaining_ms is not None else None
+    except (TypeError, ValueError):
+        room = None
+    REQUEST_ROOM.set(room)
+    return room
+
+
+def call_with(fn, *args, **kw):
+    """`fn(*args, **kw)` with only the keywords it takes: an agent built before a keyword (a test double, a passthrough)
+    is called as before. A function that takes **kwargs gets them all."""
+    try:
+        params = inspect.signature(fn).parameters.values()
+    except (TypeError, ValueError):
+        return fn(*args, **kw)
+    if any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params):
+        return fn(*args, **kw)
+    names_ = {p.name for p in params}
+    return fn(*args, **{k: v for k, v in kw.items() if k in names_})
 
 ASSET_HASH = re.compile(r"sha256:[0-9a-f]{64}")
 
@@ -157,12 +204,16 @@ def words_for_remove(inp: dict) -> dict:
 
 
 BUILT_OPS = {"generate", "view", "shot_list", "frame", "region_edit", "frame_edit", "clip", "clip_edit", "clip_patch",
-             "stitch", "write", "upscale", "resize", "cutdown"}
+             "stitch", "write", "upscale", "resize", "cutdown", "read", "delayer"}
 # cutout (Remove background) is not built: the editor no longer offers it (owner, 2026-10-16). The op stays
 # in the contract for the cut-out jobs older documents hold.
+# Ops whose request shows Dex the pictures it is about (features/claude-layer.clan; a frame_edit and a clip_patch fetch their
+# own frame, _frame_image).
+SEEN_OPS = ("region_edit", "clip", "frame")
 # Ops whose job is the picture itself: no words for the director to write (features/image-editor.clan);
 # a cutdown's outpaint sends fixed words that ask for new edges only (cutdowns.OUTPAINT_PROMPT).
-NO_DIRECTOR_OPS = {"upscale", "resize", "cutdown"}
+# A split into layers (features/delayering.clan) sends the person's words to Seedream as they are (else the house words).
+NO_DIRECTOR_OPS = {"upscale", "resize", "cutdown", "delayer"}
 # Ops with Draft, Standard and Final (features/clip-quality.clan); Remake as Final promotes a draft within this.
 QUALITY_OPS = ("clip", "clip_edit")
 # Change this… (features/make-and-edit.clan): the op each change runs as, and the jobs a take can be changed from.
@@ -173,25 +224,48 @@ UNBUILT_OPS = set(QUOTA_CLASS) - BUILT_OPS
 # Ops whose models the capability sheets list for the Make all sizes method table (features/campaign-formats.clan)
 # but no adapter builds yet: none since phase 6 (cutdown's outpaint runs on Aleph 2).
 NO_ADAPTER_YET: set[str] = set()
+RELAYOUT_NOT_OURS = ("A layer of this size is not one of this project's pictures. Split the master again, then make the "
+                     "size again.")
 NOT_YET_METHOD = ("{method} comes with a later build of Make all sizes. Change this size's method to Crop, Extend "
                   "or Regenerate, or keep it for when {method} lands.")
 
 
-def free_resize(req: dict) -> bool:
+def free_request(req: dict) -> bool:
     """Make all sizes' free methods (formats.py): no provider, no spend, no quota, no in-flight place.
     A crop lands in about a second, and a campaign sends twenty at once. A film's plan and its renders
-    (cutdowns.py: Dex's beats and crops, stitch's cutdown) are free the same way; only an outpaint is paid."""
+    (cutdowns.py: Dex's beats and crops, stitch's cutdown) are free the same way; only an outpaint is paid. An edit plan
+    (a region_edit with input.editPlan, editplan.py; features/claude-layer.clan) is free too: Claude's cost is booked after."""
     import formats
     inp = req.get("input") or {}
+    if req.get("op") == "region_edit" and inp.get("editPlan"):
+        return True
+    if req.get("op") == "delayer":  # the read step names a split's layers (features/delayering.clan): Claude's cost after
+        return (inp.get("delayer") or {}).get("step") == "read"
     if req.get("op") == "cutdown":
         return (inp.get("cutdown") or {}).get("step", "render") in ("plan", "render")
-    return req.get("op") == "resize" and (inp.get("resize") or {}).get("method") in formats.FREE_METHODS
+    rz = inp.get("resize") or {}
+    # The size planner's step (features/art-director.clan, slice C) is free the same way: Claude's cost is booked after.
+    # A relaid size (features/delayering.clan, phase 2c) is composed here from the master's layers: free the same way; its
+    # redrawn background, when the plan asks for one, is its own paid resize (source background) before it.
+    return req.get("op") == "resize" and (rz.get("step") == "plan" or rz.get("method") in (*formats.FREE_METHODS, "relayout"))
+
+
+free_resize = free_request  # the name the size steps knew it by
 
 
 def crew_for(op: str) -> str:
     """Who works an op (ui-behaviour 5.1; clan-store's attribution.crewFor)."""
     return {"shot_list": "dex", "frame_edit": "dex", "write": "skye", "cutout": "rhea", "upscale": "rhea",
-            "region_edit": "rhea", "clip_patch": "edie", "stitch": "edie", "cutdown": "edie"}.get(op, "wren")
+            "region_edit": "rhea", "clip_patch": "edie", "stitch": "edie", "cutdown": "edie", "read": "ellis",
+            "delayer": "rhea"}.get(op, "wren")
+
+
+def auto_eligible(op: str, inp: dict) -> bool:
+    """Auto may pick the model (features/claude-layer.clan): generate, frame, region_edit, and a clip made alone or between
+    two frames (no take, take_refs or redo window: those keep the rule's model). Never a step of an edit plan."""
+    if op not in AUTO_OPS or inp.get("planned") or inp.get("editPlan"):
+        return False
+    return op != "clip" or connected.mode_of(inp) in (None, "frames")
 TERMINAL = {"completed", "failed", "cancelled", "uncertain"}
 
 def whole_picture_models(sheet: dict, op: str) -> list[str]:
@@ -237,6 +311,10 @@ PATCH_DEFAULTS = {"model": None, "contextS": 0, "crossfadeS": 0.25, "seamMin": 0
 PATCH_BUSY = "A fix is already running on this take ({window}). Wait for it to land, then fix again."
 PATCH_UNAVAILABLE = ("Aleph 2 on Runway isn't available on our account right now, so nothing was made. "
                      "Try again later, or remake the whole clip.")
+# Delayering (features/delayering.clan): what a split or a read of one says when it cannot be made.
+SPLIT_NOT_OURS = "Rhea splits only pictures this project holds. Upload the picture first."
+READ_NO_SPLIT = "Rhea reads the layers of a finished split of this project's. Split the picture first."
+LAND_RESERVE_S = 8.0  # a split's land starts no new copy or layer with less than this left of the request's room
 PATCH_SPLICE_FAILED = "The fix was made, but it could not be put back into the take. Fix this moment again."
 
 
@@ -338,6 +416,15 @@ def asset_refs(node) -> list[dict]:
     return found
 
 
+def input_hashes(inp: dict) -> list[str]:
+    """The hashes a job takes in: every assetRef, and a split's picture (input.delayer.image names it by hash alone)."""
+    found = {a["sha256"] for a in asset_refs(inp)}
+    image = (inp.get("delayer") or {}).get("image")
+    if isinstance(image, str) and ASSET_HASH.fullmatch(image):
+        found.add(image)
+    return sorted(found)
+
+
 def public(job: dict) -> dict:
     return {k: v for k, v in job.items() if not k.startswith("_") and v is not None}
 
@@ -345,7 +432,7 @@ def public(job: dict) -> dict:
 class Relay:
     def __init__(self, *, store, blobs, registry: Registry, director: Director, config,
                  contracts: Contracts | None = None, clock=time.time, stitch=None, cards=None,
-                 who=identity.who, writer=None, cutter=None):
+                 who=identity.who, writer=None, cutter=None, planner=None):
         """config: () -> config.json dict (cached by the caller); read through runtime.with_defaults, so
         every op is routed and every flag set (features/config-defaults.clan).
         stitch: (payload dict) -> None, starts the stitch Lambda asynchronously.
@@ -358,6 +445,8 @@ class Relay:
         self.writer = writer if writer is not None else writers.make(director)
         # Dex's cutdown plans (cutdowns.py): on the director's model port, or the passthrough without one.
         self.cutter = cutter if cutter is not None else cutdowns.make(director)
+        # The size planner (sizeplan.py; features/art-director.clan): the same port, or the rules without one.
+        self.planner = planner if planner is not None else sizeplan.make(director)
         self.config = lambda: with_defaults(config())
         self.who = who
         self.contracts = contracts or Contracts()
@@ -539,10 +628,19 @@ class Relay:
             model = pick["model"] if self._model_on(provider, pick["model"], allow) else None
         elif op == "clip_edit" and (inp.get("region") or inp.get("mask")) and spec.get("regionModel"):
             return spec["regionModel"] if self._model_on(provider, spec["regionModel"], allow) else None
+        elif op == "delayer" and (inp.get("delayer") or {}).get("model") in op_models(sheet, op):
+            # A split names its model in input.delayer.model (features/delayering.clan): Seedream 5 Pro Layers, the alternate.
+            named = inp["delayer"]["model"]
+            return named if self._model_on(provider, named, allow) else None
         elif op == "resize":  # the size's method names the model (the op's own, or the alternate for it)
             method = (inp.get("resize") or {}).get("method")
-            model = next((s["model"] for s in [spec, *spec.get("alternates", [])] if s.get("method") == method), None)
-            return model if model and self._model_on(provider, model, allow) else None
+            models = [s["model"] for s in [spec, *spec.get("alternates", [])]
+                      if s.get("method") == method and s.get("model") and self._model_on(provider, s["model"], allow)]
+            if not models:
+                return None
+            # A redraw with no model named runs on the sheet's first for the method (Gemini 3 Pro): the model is picked
+            # for quality by the planner and sent as the pick, never chosen here by its ratios (owner, 2026-12-06).
+            return models[0]
         else:
             model = next((m for m in op_models(sheet, op) if self._model_on(provider, m, allow)), None)
         if model is None or op not in QUALITY_OPS:
@@ -831,14 +929,21 @@ class Relay:
         return [p for p in chain if self._run_model(p, op, pick, inp or {}, allow)]
 
     # ── a model the person picked (features/model-choice.clan) ──────────────
-    def _check_pick(self, cfg: dict, op: str, pick: dict | None) -> None:
-        """Refuse, before any spend or quota, a pick the routing or the sheet does not allow."""
+    def _check_pick(self, cfg: dict, op: str, pick: dict | None, inp: dict | None = None) -> None:
+        """Refuse, before any spend or quota, a pick the routing or the sheet does not allow. A size's pick must be a
+        model of its method (features/art-director.clan, slice D): a mask-less Gemini on an extend is refused."""
         if pick is None:
             return
         provider, model = pick["provider"], pick["model"]
         sheet = self.registry.sheet(provider) if provider in cfg["routing"].get(op, []) else None
         if op in INTERNAL_OPS or not sheet or model not in op_models(sheet, op):
             raise ApiError("invalid_input", f"{model} on {provider} cannot make this step. Pick another model.")
+        if op == "resize":
+            rz = (inp or {}).get("resize") or {}
+            spec = (sheet.get("ops") or {}).get("resize") or {}
+            methods = {s.get("method") for s in [spec, *spec.get("alternates", [])] if s.get("model") == model}
+            if rz.get("method") not in methods:
+                raise ApiError("invalid_input", f"{model} cannot make a size by {rz.get('method') or 'this method'}. Pick another model.")
 
     def _check_allowed(self, cfg: dict, req: dict, allow: dict) -> None:
         """Refuse up front, before any quota or spend, what the agency's allowlist rules out
@@ -850,6 +955,8 @@ class Relay:
         if op == "write" and not allow["claude"]:
             # Script text is the agency's: it goes to the text model only where the agency allows Claude.
             raise ApiError("not_allowed", CLAUDE_OFF_WRITE)
+        if op == "read" and not allow["claude"]:
+            raise ApiError("not_allowed", CLAUDE_OFF_READ)
         if op in INTERNAL_OPS or free_resize(req):  # a crop or a layout runs on our server, on no model
             return
         if pick and not self._model_on(pick["provider"], pick["model"], allow):
@@ -874,7 +981,9 @@ class Relay:
     def _check_flags(self, cfg: dict, req: dict) -> None:
         op, inp, flags = req["op"], req["input"], cfg["flags"]
         off = None
-        if op in ("clip", "clip_edit") and not flags["video"]:
+        if op == "delayer" and not flags.get("layers"):  # features/delayering.clan: off until the owner's UAT walk
+            off = "Splitting into layers is switched off for now."
+        elif op in ("clip", "clip_edit") and not flags["video"]:
             off = "Video is switched off for now."
         elif op == "clip_patch" and not flags["clipPatch"]:
             off = "Fix this moment is switched off for now."
@@ -904,10 +1013,20 @@ class Relay:
                 billed = max(spec.get("minS", 0), math.ceil(seconds - 1e-9))
                 settings["inputS" if spec.get("mode") != "first_last" else "durationS"] = billed
             return settings
+        if op == "delayer":  # every image the split may return, which Runway holds up front (features/delayering.clan)
+            dl = inp.get("delayer") or {}
+            split = (((sheet.get("models") or {}).get(spec.get("model")) or {}).get("layerSplit"))
+            settings["outputs"] = delayer.images_for(split, int(dl.get("max_layers") or delayer.DEFAULT_MAX_LAYERS))
+            if dl.get("resolution"):
+                settings["resolution"] = dl["resolution"]
+            return settings
         if op == "resize":  # regenerate: the ratio it is sent at sets Gemini's tier; extend: the sheet's quality
             ratio = Relay._resize_ratio(sheet, spec.get("model"), inp)
             if ratio:
                 settings["ratio"] = ratio
+            price = ((sheet.get("models") or {}).get(spec.get("model")) or {}).get("pricing") or {}
+            if ratio and price.get("perRefPerImage"):  # GPT Image 2.6, Seedream 5.5: each picture sent is charged
+                settings["refs"] = 1  # the master alone (_resize_provider_job)
             return settings
         if op == "cutdown":  # an outpaint: Aleph 2 bills the seconds of the clip it reads (minimum on the sheet)
             clip = ((inp.get("cutdown") or {}).get("clips") or [{}])[0]
@@ -925,8 +1044,11 @@ class Relay:
                     settings["inputPx"] = max(formats.delivery_input((a["w"], a["h"]), (d["width"], d["height"]), settings["scaleFactor"]))
             return settings
         price = ((sheet.get("models") or {}).get(spec.get("model")) or {}).get("pricing") or {}
-        if op == "region_edit" and "byQuality" in price:  # ideogram_4_5: the image is a reference
-            settings["refs"] = 1
+        if op == "region_edit" and ("byQuality" in price or price.get("perRefPerImage")):
+            # ideogram_4_5: the image is a reference, and so is each picture the words name that goes with it (a product,
+            # a logo; features/claude-layer.clan), up to what the model takes.
+            limit = int(((sheet.get("refs") or {}).get("max")) or 1)
+            settings["refs"] = 1 + min(len(inp.get("refs") or []), max(0, limit - 1))
             if not inp.get("region") and not inp.get("mask") and spec.get("preciseEdit"):
                 settings["preciseEdit"] = True
         if op in ("clip", "clip_edit") and price.get("perRef"):
@@ -1045,6 +1167,7 @@ class Relay:
             raise ApiError("invalid_input", why)
 
     def create_job(self, who: dict, req: dict) -> dict:
+        REQUEST_T0.set(self.clock())  # this request's room starts now (director.ROOM_S)
         existing = self.store.get_job(req["jobId"])
         if existing:
             return self._existing(who, existing)
@@ -1054,6 +1177,11 @@ class Relay:
             raise ApiError("capability_missing", "This step is not built yet.")
         if op == "write" and not isinstance(req["input"].get("write"), dict):
             raise ApiError("invalid_input", "A write job says what to write (input.write).")
+        if op == "read" and not isinstance(req["input"].get("document"), dict):
+            raise ApiError("invalid_input", "A read job says which file to read (input.document).")
+        if op == "delayer":
+            self._check_flags(cfg, req)  # off: said before anything else is looked at
+            self._check_delayer(cfg, who, req)
         if req.get("promoteFrom"):  # Remake as Final: the draft's own request, at the asked level
             req = self._promotion(who, req)
         remade = None
@@ -1071,7 +1199,7 @@ class Relay:
         qclass = QUOTA_CLASS[op]
         self._check_flags(cfg, req)
         pick = req.get("modelChoice")
-        self._check_pick(cfg, op, pick)
+        self._check_pick(cfg, op, pick, req["input"])
         tenant = who["tenant"]["id"]
         policy = self._policy(tenant)
         self._check_allowed(cfg, req, policy["allow"])
@@ -1095,16 +1223,34 @@ class Relay:
                       for p in candidates]
             estimate = max(p for p, _ in prices)
             unknown = any(u for _, u in prices)
+        # Auto (features/claude-layer.clan): with no pick, Dex picks among the models that can make it; the dearest is
+        # reserved now and the reservation settles to Dex's pick before the submit (_submit, as _reserve_as does).
+        auto = None
+        if (req.get("autoModel") and not pick and not free and policy["allow"]["claude"]
+                and cfg["flags"].get("autoModel", True) and auto_eligible(op, req["input"])):
+            cands = self._auto_models(cfg, op, req["input"], policy["allow"], req.get("quality"))
+            if len(cands) >= 2:
+                auto = cands
+        routed_estimate = estimate
+        if auto:
+            estimate = max(estimate, *(c["usd"] for c in auto))
         # Admitted only when this job fits under the agency's month and the global stop, atomically
         # (ledger.py): two batches at once cannot both take the last of either.
         pid = who["pid"]
         if patch:  # one patch per take at a time: a claim that expires, so a missed release frees itself
             self._claim_take(cfg, req["jobId"], patch["lock"])
+        auto_off = None
         try:
             month = self._reserve(tenant, estimate, cfg, policy)
-        except ApiError:
-            self._release_take(patch, req["jobId"])
-            raise
+        except ApiError as e:
+            if not (auto and e.code == "limit_reached"):
+                self._release_take(patch, req["jobId"])
+                raise
+            # The month has room for the routed model only: the job runs on it, and History says Auto was off.
+            month = self._reserve(tenant, routed_estimate, cfg, policy)
+            estimate, auto_off = routed_estimate, self._label_of(auto[0]["provider"], self._run_model(
+                auto[0]["provider"], op, None, req["input"], policy["allow"], req.get("quality")))
+            auto = None
         if not free and not self.store.incr(f"inflight#{pid}", "n", 1, cfg["inFlightPerParticipant"]):
             self.ledger.adjust(tenant, month, -estimate)
             self._release_take(patch, req["jobId"])
@@ -1125,7 +1271,7 @@ class Relay:
             "contractVersion": CONTRACT, "jobId": req["jobId"], "participantId": pid,
             "tenantId": who["tenant"]["id"], "projectId": req["projectId"], "startedBy": f"human:{pid}",
             "crew": crew_for(op), "node": req["node"], "nonce": req["nonce"], "purpose": req.get("purpose"),
-            "op": op, "quotaClass": qclass, "state": "queued", "inputHashes": sorted({a["sha256"] for a in asset_refs(req["input"])}),
+            "op": op, "quotaClass": qclass, "state": "queued", "inputHashes": input_hashes(req["input"]),
             "cost": {"estimate": estimate, "reserved": estimate, "currency": "USD", "unknown": unknown},
             "createdAt": iso(now), "updatedAt": iso(now),
             "_req": req, "_day": day, "_counted": counted, "_queue": "q", "_tenant": who["tenant"]["id"],
@@ -1139,6 +1285,10 @@ class Relay:
                 job["_keepSeed"] = remade["seed"]
         if pick:  # where the job meant to run, for fallbackFrom
             job["_first"] = {"provider": pick["provider"], "model": pick["model"]}
+        if auto:  # Dex picks among these on the first routed provider (_submit settles to the pick)
+            job.update(_auto=[{k: c[k] for k in ("model", "label", "usd")} for c in auto], _autoProvider=auto[0]["provider"])
+        if auto_off:
+            job["_autoOff"] = auto_off
         steps = self._extend_calls(op, req["input"])
         if steps > 1:  # a stepped extend says which step it is on (round 4, S1-1: "step 1 of 3")
             job["progress"] = {"step": 1, "steps": steps}
@@ -1483,9 +1633,17 @@ class Relay:
             return self._run_shot_list(job, cfg)
         if op == "write":
             return self._run_write(job)
+        if op == "read":
+            return self._run_read(job)
+        if job.get("_free") and op == "region_edit" and job["_req"]["input"].get("editPlan"):
+            return self._run_edit_plan(job, cfg)
         if job.get("_free") and op == "cutdown":
             step = (job["_req"]["input"].get("cutdown") or {}).get("step", "render")
             return self._run_cutdown_plan(job) if step == "plan" else self._run_cutdown_render(job, cfg)
+        if job.get("_free") and op == "resize" and (job["_req"]["input"].get("resize") or {}).get("step") == "plan":
+            return self._run_size_plan(job, cfg)
+        if job.get("_free") and op == "delayer":
+            return self._run_layer_read(job)
         if job.get("_free"):
             return self._run_resize_free(job)
         if op == "stitch":
@@ -1597,9 +1755,16 @@ class Relay:
         # first alternate the agency allows when it has turned the default's maker off. A clip_patch's
         # model was chosen before the job ran (config clipPatch.model), its price by the cut's length.
         picked = job.get("model") if job["op"] == "clip_patch" else self._picked(job, provider)
+        # Auto (features/claude-layer.clan): on the provider its candidates are on, Dex reads the raw sheet (every
+        # candidate's entry) and the reservation stays at the dearest until Dex has picked.
+        auto = job.get("_auto") if provider == job.get("_autoProvider") else None
+        if auto:
+            picked = None
         sheet = effective_sheet(self.registry.sheet(provider), job["op"], picked)
         estimate, unknown = self._estimate(job["op"], provider, picked, job["_req"]["input"], seconds=self._cut_seconds(job),
                                            level=self._level(job))
+        if auto:
+            estimate, unknown = max(estimate, *(c["usd"] for c in auto)), unknown
         refused, new_month = self._floor_admission(job, cfg, estimate)
         if refused is not None:
             self.store.incr(slot, "n", -1)
@@ -1624,11 +1789,15 @@ class Relay:
 
         reused = self._promote_job(job, provider, model) if job["_req"].get("promoteFrom") else None
         try:
-            directed, block = ({"providerJob": reused[0]}, reused[1]) if reused else self._direct(job, sheet)
+            directed, block = ({"providerJob": reused[0]}, reused[1]) if reused else self._direct(job, sheet, auto=auto)
         except ApiError as e:
             return self._fail(job, e.code, e.message, paid=False, refund=True)
+        if job.get("_autoOff"):
+            block = {**block, "rationale": f"{AUTO_OFF.format(label=job['_autoOff'])} {block.get('rationale') or ''}".strip()}
         if directed.get("question"):
             return self._ask(job, directed["question"], block)
+        if auto and directed.get("providerJob"):
+            job, sheet, model = self._settle_auto(job, provider, auto, directed["providerJob"], model)
         # Change this frame runs as the op Dex resolved (features/frame-change-edit.clan): the adapter,
         # its sheet and its price are that op's, and a change of camera movement only draws nothing.
         run_as = job["op"]
@@ -1652,6 +1821,11 @@ class Relay:
                 pjob, made = (self._resize_provider_job(job, pjob, provider, sheet) if job["op"] == "resize"
                               else self._delivery_provider_job(job, pjob))
             except ApiError as e:
+                return self._fail(job, e.code, e.message, paid=False, refund=True, director=block)
+        if job["op"] == "delayer":
+            try:
+                pjob, made = self._delayer_provider_job(job, provider, sheet)
+            except ApiError as e:  # a picture Runway would refuse: said plainly, before any spend
                 return self._fail(job, e.code, e.message, paid=False, refund=True, director=block)
         if job["op"] == "clip" and job.get("_frames"):  # a take's stills the clip starts and lands on
             made += list(job["_frames"].values())
@@ -1807,6 +1981,77 @@ class Relay:
             pjob["ratio"] = shape
         return {"level": level, "size": tier_label(entry["tier"])}
 
+    def _settle_auto(self, job: dict, provider: str, auto: list[dict], pjob: dict, default: str) -> tuple[dict, dict, str]:
+        """Auto, once Dex has picked (features/claude-layer.clan): the model is Dex's pick when it is a candidate, else the
+        routed default; the reservation moves from the dearest to its price, and the job says it ran on Auto. Returns the
+        job, the sheet it runs on and its model."""
+        chosen = pjob.get("model") if pjob.get("model") in {c["model"] for c in auto} else default
+        pjob["model"] = chosen
+        estimate, unknown = self._estimate(job["op"], provider, chosen, job["_req"]["input"], level=self._level(job))
+        delta = estimate - job["cost"].get("reserved", 0)
+        saved = self._save(job, model=chosen, autoModel=True,
+                           cost={**job["cost"], "estimate": estimate, "reserved": estimate, "unknown": unknown})
+        if saved is None:
+            saved = job
+        elif delta:
+            self.ledger.adjust(job.get("_tenant"), job.get("_month"), delta)
+        self._stage(saved, "auto_picked", model=chosen, candidates=[c["model"] for c in auto])
+        return saved, effective_sheet(self.registry.sheet(provider), job["op"], chosen), chosen
+
+    def _label_of(self, provider: str, model: str | None) -> str:
+        """A model's name for people: its label on the sheet, else its id."""
+        m = ((self.registry.sheet(provider) or {}).get("models") or {}).get(model or "") or {}
+        return m.get("familyLabel") or m.get("label") or (model or "the routed model")
+
+    def _auto_models(self, cfg: dict, op: str, inp: dict, allow: dict, level: str | None) -> list[dict]:
+        """Auto's candidates (features/claude-layer.clan): the models of `op` on its first routed provider that the agency
+        allows, that can make this request, and that have a price: [{provider, model, label, usd}] in the sheet's order.
+        A region_edit with a mask offers the mask models, without one the whole-picture models; a request with more refs
+        than a model takes, a last frame on a model without one, or a character with no frame on a model that needs a
+        frame, leaves that model out. A family (Kling O3) is one candidate, its member for the level."""
+        chain = self._chain(cfg, op, None, allow, inp)
+        if not chain:
+            return []
+        provider = chain[0]
+        sheet = self.registry.sheet(provider) or {}
+        models = [m for m in op_models(sheet, op) if self._model_on(provider, m, allow)]
+        if op == "region_edit":
+            whole = set(whole_picture_models(sheet, op))
+            models = [m for m in models if (m not in whole) == bool(inp.get("mask") and inp.get("region"))]
+        out: list[dict] = []
+        seen: set[str] = set()
+        for m in models:
+            if op in QUALITY_OPS:
+                m = quality_choice(sheet, op, m, level)[0]
+            if m in seen or not self._model_on(provider, m, allow):
+                continue
+            seen.add(m)
+            es = effective_sheet(sheet, op, m)
+            most = (es.get("refs") or {}).get("max")
+            sends = len(inp.get("refs") or []) + (1 if op == "region_edit" else 0)  # an edit sends its picture too
+            if inp.get("refs") and most is not None and sends > int(most):
+                continue
+            if op == "clip":
+                video = es.get("video") or {}
+                if inp.get("lastFrame") and not video.get("lastFrame"):
+                    continue
+                character = any(r.get("role") == "character" and not r.get("optional") for r in inp.get("refs") or [])
+                if not inp.get("image") and character and not video.get("refsWithoutFrame"):
+                    continue
+                if connected.problems(inp, es, es["ops"]["clip"]):
+                    continue
+            usd, unknown = self._estimate(op, provider, m, inp, level=level)
+            if unknown:
+                continue
+            out.append({"provider": provider, "model": m, "label": self._label_of(provider, m), "usd": usd})
+        return out
+
+    @staticmethod
+    def _relative(auto: list[dict]) -> list[dict]:
+        """Auto's candidates as Dex reads them: each price over the cheapest (for Claude only, never shown)."""
+        low = min((c["usd"] for c in auto if c["usd"] > 0), default=0) or 1
+        return [{"model": c["model"], "label": c["label"], "relativeCost": round(c["usd"] / low, 2)} for c in auto]
+
     def _reserve_as(self, job: dict, provider: str, op: str) -> dict:
         """A frame_edit reserved the dearer of its two ops; once Dex has read the words, the reservation
         follows the op it runs as, priced at the request's settings (contracts/pricing.py), and the
@@ -1853,13 +2098,19 @@ class Relay:
             pool.shutdown(wait=False)
         return [{"media_type": media_type, "data": b64}], None
 
-    def _direct(self, job: dict, sheet: dict | None, refused: str | None = None) -> tuple[dict, dict]:
-        """`refused`: words the provider's text check refused; the director makes them plainer (soften.py)."""
+    def _direct(self, job: dict, sheet: dict | None, refused: str | None = None, *, auto: list | None = None,
+                clip_model: dict | None = None) -> tuple[dict, dict]:
+        """`refused`: words the provider's text check refused; the director makes them plainer (soften.py). `auto`: Auto's
+        candidates, which Dex picks among; `clip_model`: the shot list's clip model (features/claude-layer.clan)."""
         start = self.clock()
         # An agency that turned Claude off gets the passthrough director and no cards (features/tenant-limits.clan);
         # a frame_edit Dex cannot look at gets the passthrough too (features/frame-change-edit.clan).
         claude = self._policy(job.get("_tenant"))["allow"]["claude"]
         director = self.director if claude and job["op"] not in NO_DIRECTOR_OPS else PassthroughDirector()
+        if ((job["_req"].get("input") or {}).get("planned")):
+            # A step of an edit plan: its words are the plan's, already Claude's and in the model's dialect, so no
+            # second call per step (features/claude-layer.clan, item 11).
+            director = PassthroughDirector()
         try:
             self._use_director_config(director)
             req = job["_req"]
@@ -1876,7 +2127,9 @@ class Relay:
             inp, dropped = names.fit_refs(req["op"], raw, sheet)
             if dropped:
                 log.info("job %s: left out %s for %s's ref limits", job["jobId"], ", ".join(dropped), job.get("provider"))
-            inp, kinds = self._with_cards(job, inp) if claude else (inp, {})
+            # The refs' cards and the pictures the job is about, fetched together: at most the cards' budget before Dex.
+            sees = claude and getattr(director, "sees_images", False) and req["op"] in SEEN_OPS
+            inp, kinds, extra_cards, (seen, labels, unseen_picture) = self._cards_and_pictures(job, inp, claude, sees)
             # The director sees wire tags (names.py); the ledger keeps the participant's names.
             wired = names.to_wire(req["op"], inp)
             if refused:
@@ -1903,10 +2156,23 @@ class Relay:
                 images, _ = self._frame_image(job, inp["still"]["url"])  # Dex looks at the moment; without it, the words
                 if images:
                     kw = {"images": images}
-            out = dict(director.direct({**req, "input": wired}, sheet, **kw))
+            elif seen:
+                kw = {"images": seen, "pictures": labels}
+            elif req["op"] == "region_edit" and unseen_picture:
+                # Dex cannot see the picture it would edit: the words go as they are, and the History says why.
+                director, unseen = PassthroughDirector(), unseen_picture
+            if auto and director is self.director:
+                kw["auto_models"] = self._relative(auto)
+            if clip_model:
+                kw["clip_model"] = clip_model
+            room = self._room()
+            if room is not None:
+                kw["room_s"] = room
+            out = dict(call_with(director.direct, {**req, "input": wired}, sheet, **kw))
             say_unrecognisable(out, req["op"], raw.get("brief"), sheet, wired)  # a passthrough take had no such line (Tidewell UAT)
             if unseen:
-                out["rationale"] = f"Dex could not look at the frame ({unseen}), so your words went as they are."[:300]
+                what = "picture" if req["op"] == "region_edit" else "frame"
+                out["rationale"] = f"Dex could not look at the {what} ({unseen}), so your words went as they are."[:300]
         except PromptTooOld as e:  # a config with director.v5 under contract 3: said plainly, never run
             log.error("%s", e)
             raise ApiError("internal", str(e)) from e
@@ -1931,29 +2197,125 @@ class Relay:
         # What the director was told each picture shows (the History's "What the director saw").
         used = [{"tag": r["tag"], "sha256": r["asset"]["sha256"], "kind": kinds.get(r["asset"]["sha256"], "other"), "card": r["card"]}
                 for r in wired.get("refs") or [] if r.get("card") and r.get("tag")]
+        used += [c for c in extra_cards if c["sha256"] not in {u["sha256"] for u in used}]
         if used:
             block["cards"] = used
         return out, block
 
-    def _with_cards(self, job: dict, inp: dict) -> tuple[dict, dict[str, str]]:
-        """The refs the job sends, each with its character card where one is ready (cards.py), and
-        each carded picture's kind. Never fails the job: without a card the director works from
-        names, as before."""
-        if self.cards is None or job["op"] == "shot_list" or not inp.get("refs"):
-            return inp, {}
+    def _with_cards(self, job: dict, inp: dict) -> tuple[dict, dict[str, str], list[dict]]:
+        """The refs the job sends, each with its character card where one is ready (cards.py), each carded picture's
+        kind, and the cards of pictures that are not refs: a region_edit's edited picture, as @current, so History's
+        "What the director saw" describes it (features/claude-layer.clan). A shot list reads its refs' cards too. Never
+        fails the job: without a card the director works from names, as before."""
+        refs = list(inp.get("refs") or [])
+        current = inp.get("image") if job["op"] == "region_edit" and isinstance(inp.get("image"), dict) else None
+        if self.cards is None or not (refs or current):
+            return inp, {}, []
+        if hasattr(self.cards, "use_config"):
+            self.cards.use_config(self.config().get("director") or {})  # config director.cardModel
+        extra = [{"id": "current", "role": "current", "asset": current}] if current else []
         try:
-            got = self.cards.attach(inp["refs"], job["jobId"])
+            got = self.cards.attach(refs + extra, job["jobId"])
         except Exception:
             log.exception("job %s: cards failed; the director goes on without them", job["jobId"])
-            return inp, {}
-        return {**inp, "refs": got.refs}, {c["sha256"]: c["kind"] for c in got.cards}
+            return inp, {}, []
+        kinds = {c["sha256"]: c["kind"] for c in got.cards}
+        cards = [{"tag": "current", "sha256": r["asset"]["sha256"], "kind": kinds.get(r["asset"]["sha256"], "other"),
+                  "card": r["card"]} for r in got.refs[len(refs):] if r.get("card")]
+        return ({**inp, "refs": got.refs[:len(refs)]} if refs else inp), kinds, cards
+
+    def _cards_and_pictures(self, job: dict, inp: dict, claude: bool, sees: bool) -> tuple:
+        """The refs' cards and the pictures Dex looks at, fetched in parallel (features/claude-layer.clan): (input with
+        cards, kinds, extra cards, (images, labels, why unseen)). Nothing at all when the agency keeps Claude off."""
+        if not claude:
+            return inp, {}, [], ([], [], None)
+        from concurrent.futures import ThreadPoolExecutor
+        pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="direct")
+        try:
+            cards = pool.submit(self._with_cards, job, inp)
+            looked = pool.submit(self._pictures_for, job, inp) if sees else None
+            got_inp, kinds, extra = cards.result()
+            seen = looked.result() if looked else ([], [], None)
+        finally:
+            pool.shutdown(wait=False)
+        return got_inp, kinds, extra, seen
+
+    def _fetch_ours(self, url: str) -> bytes:
+        """A picture or file from our own store only: never an outside fetch on a job's clock."""
+        if not url or self.blobs.key_for_url(url) is None:
+            raise ValueError("not one of ours")
+        return self.blobs.fetch(url)
+
+    def _room(self) -> float | None:
+        """What is left of this request's room for Dex and the submit (the Lambda's own remaining time, REQUEST_ROOM, else
+        director.ROOM_S), or None with no request clock."""
+        t0 = REQUEST_T0.get()
+        if t0 is None:
+            return None
+        room = REQUEST_ROOM.get()
+        return (ROOM_S if room is None else room) - (self.clock() - t0)
+
+    def _pictures_for(self, job: dict, inp: dict) -> tuple[list, list, str | None]:
+        """The pictures a job is about, for Dex to look at (features/claude-layer.clan, items 8-10), from our own store
+        within FRAME_FETCH_S for them all: (images, labels [{picture, is}], why none when it matters). A region_edit
+        sends one picture: with a mask, the area tinted (image_ops.mask_overlay); a clip its first frame at 768 px and
+        the frame it lands on at 512 (a take up to four of its frames at 384); a frame @anchor and @previous at 512, once
+        when they are the same picture. Never raises."""
+        from cards import downscale
+        from region import image_ops
+        op = job["op"]
+        try:
+            if op == "region_edit":
+                image = inp.get("image") or {}
+                mask = inp.get("mask") if inp.get("mask") and inp.get("region") else None
+                if self.blobs.key_for_url(image.get("url") or "") is None:
+                    return [], [], "the picture is not one of ours"
+                got = pictures.fetch_many(self._fetch_ours, [image.get("url"), (mask or {}).get("url")], self.FRAME_FETCH_S)
+                if got[0] is None:
+                    return [], [], f"the picture did not load within {self.FRAME_FETCH_S:g} s"
+                if mask and got[1] is not None:
+                    data, said = image_ops.mask_overlay(got[0], got[1]), "the picture, with the area to change tinted blue"
+                else:
+                    data, said = got[0], "the picture to change"
+                media_type, b64 = downscale(data, 768)
+                return [{"media_type": media_type, "data": b64}], [{"picture": 1, "is": said}], None
+            items: list[tuple[str, int, str]] = []
+            if op == "clip":
+                if (inp.get("image") or {}).get("url"):
+                    items.append((inp["image"]["url"], 768, "the first frame"))
+                last = inp.get("lastFrame")
+                if connected.is_picture(last) and last.get("url"):
+                    items.append((last["url"], 512, "the frame the clip lands on"))
+                if connected.mode_of(inp) in connected.TAKE_MODES:
+                    frames = [r for r in inp.get("refs") or [] if r.get("role") == "composition" and (r.get("asset") or {}).get("url")]
+                    items += [(r["asset"]["url"], 384, r.get("label") or "a storyboard frame of the take") for r in frames[:4]]
+            elif op == "frame":
+                anchor, previous = inp.get("anchorFrame") or {}, inp.get("previousFrame") or {}
+                if anchor.get("url"):
+                    items.append((anchor["url"], 512, "@anchor, shot 1's frame"))
+                if previous.get("url") and previous.get("sha256") != anchor.get("sha256"):
+                    items.append((previous["url"], 512, "@previous, the frame before"))
+                elif previous.get("url"):
+                    items[-1] = (anchor["url"], 512, "@anchor and @previous, shot 1's frame and the frame before")
+            got = pictures.fetch_many(self._fetch_ours, [u for u, _, _ in items], self.FRAME_FETCH_S)
+            images, labels = [], []
+            for (url, px, said), data in zip(items, got):
+                if data is None:
+                    continue
+                media_type, b64 = downscale(data, px)
+                images.append({"media_type": media_type, "data": b64})
+                labels.append({"picture": len(images), "is": said})
+            return images, labels, None
+        except Exception as e:
+            log.warning("job %s: the pictures for Dex could not be read (%s); the words go on", job["jobId"], e)
+            return [], [], "the picture could not be read"
 
     def _run_shot_list(self, job: dict, cfg: dict) -> dict:
         saved = self._save(job, state="submitting", _queue="r")
         if saved is None:
             return self._reload(job)
         try:
-            out, block = self._direct(saved, None)
+            out, block = self._direct(saved, None, clip_model=self._plan_clip_model(cfg, self._policy(saved.get("_tenant"))["allow"]))
         except ApiError as e:
             return self._fail(saved, e.code, e.message, paid=False, refund=True)
         if out.get("question"):
@@ -1967,8 +2329,35 @@ class Relay:
         shots, timed = sound.spoken_floor(shots, ((saved.get("_req") or {}).get("input") or {}).get("targetS"))
         if timed:
             log.info("job %s: timed the spoken lines: %s", saved["jobId"], "; ".join(timed)[:300])
-        return self._finish(saved, "completed", shots=shots, director=block, outputs=[],
+        # The continuity sheet from the same call (features/claude-layer.clan, item 12): the web keeps it on the storyboard.
+        return self._finish(saved, "completed", shots=shots, director=block, outputs=[], continuity=out.get("continuity"),
                             kind="generated", paid=False)
+
+    def _plan_clip_model(self, cfg: dict, allow: dict) -> dict | None:
+        """The model a shot's clip runs on with no pick (features/claude-layer.clan, item 4): the first routed provider's,
+        for this agency, as the shot list plans to it: {model, label, durationsS?, minS?, maxS?, maxShotS}. None when no
+        clip can be made."""
+        chain = self._chain(cfg, "clip", None, allow, {})
+        if not chain:
+            return None
+        provider = chain[0]
+        model = self._run_model(provider, "clip", None, {}, allow)
+        spec = (effective_sheet(self.registry.sheet(provider) or {}, "clip", model).get("ops") or {}).get("clip") or {}
+        if not spec:
+            return None
+        out = {"model": spec.get("model") or model, "label": self._label_of(provider, spec.get("model") or model)}
+        for k in ("durationsS", "minS", "maxS"):
+            if spec.get(k) is not None:
+                out[k] = spec[k]
+        longest = max(spec["durationsS"]) if spec.get("durationsS") else spec.get("maxS")
+        if longest:
+            out["maxShotS"] = longest
+        return out
+
+    def _effort(self, step: str) -> str:
+        """How hard a Claude step thinks: config director.efforts, else medium (features/claude-layer.clan)."""
+        got = ((self.config().get("director") or {}).get("efforts") or {}).get(step)
+        return got if got in ("low", "medium", "high", "xhigh", "max") else "medium"
 
     def _agent_spend(self, job: dict, usage: dict | None, model: str | None) -> None:
         """An agent's Claude calls for this job, at the model's price (agent_cost.py): added to the job's
@@ -2001,9 +2390,13 @@ class Relay:
         start = self.clock()
         try:
             self._use_director_config(self.director)
-            out = dict(self.writer.write({**req, "jobId": saved["jobId"]}))
+            claude = self._policy(saved.get("_tenant"))["allow"]["claude"]
+            # Skye sees the cast: the named refs' cards and, on a draft, their pictures (features/claude-layer.clan, item 7).
+            out = dict(self.writer.write({**req, "jobId": saved["jobId"]}, fetch=self._fetch_ours,
+                                         cards=self.cards if claude else None, effort=self._effort("write")))
         except Exception as e:
             log.exception("writer failed")
+            self._agent_spend(saved, getattr(e, "usage", None), getattr(self.writer, "model", None))  # what the call spent
             return self._fail(saved, "internal", f"Skye could not write this ({type(e).__name__}).", paid=False, refund=True)
         latency = out.pop("_latencyMs", int((self.clock() - start) * 1000))
         usage = out.pop("_usage", None)
@@ -2034,6 +2427,8 @@ class Relay:
         inp = saved["_req"]["input"]
         rz = inp["resize"]
         start = self.clock()
+        if rz["method"] == "relayout":
+            return self._run_relayout(saved, start)
         try:
             data = self.blobs.fetch(inp["image"]["url"])
             ms = rz["masterSize"]
@@ -2061,6 +2456,42 @@ class Relay:
                   "plate": self._keep_png(saved, plate, out_w, out_h)}
         return self._finish(saved, "completed", outputs=[out], kind="generated", paid=False, resize=result)
 
+    def _run_relayout(self, saved: dict, start: float) -> dict:
+        """A size re-laid from the master's layers (relayout.py; features/delayering.clan, phase 2c): the stack drawn as the
+        size places it on its own background, the type layers over it. Every picture it reads is one the agency holds (the
+        split's layers, the size's redrawn background). No provider, no spend, nothing counted."""
+        import formats
+        import relayout
+        inp = saved["_req"]["input"]
+        rz = inp["resize"]
+        tenant = saved.get("_tenant")
+        stack, placed = rz.get("stack") or {}, rz.get("placed")
+        wanted = [((w.get("asset") or {}).get("sha256")) for w in stack.get("layers") or [] if w.get("visible", True) is not False]
+        if (placed or {}).get("background"):
+            wanted.append(placed["background"])
+        if any(not sha or self._held_key(tenant, sha) is None for sha in wanted):
+            return self._fail(saved, "invalid_input", RELAYOUT_NOT_OURS, paid=False, refund=True)
+
+        def open_asset(sha: str) -> bytes:
+            data = self.blobs.get(self._held_key(tenant, sha) or "")
+            if data is None:
+                raise ValueError("a layer is gone")
+            return data
+        try:
+            out_w, out_h = formats.preview_size(inp["delivery"], rz.get("previewMaxPx"))
+            plate, png, drawn = relayout.render(stack, placed, inp["delivery"], (out_w, out_h), open_asset,
+                                                rz.get("layers"), self.blobs.fetch)
+        except Exception as e:
+            log.exception("relayout of %s failed", saved["jobId"])
+            return self._fail(saved, "internal", f"Wren could not lay this size out from the layers ({type(e).__name__}).",
+                              retryable=True, paid=False, refund=True)
+        out = self._keep_png(saved, png, out_w, out_h)
+        log.info("job %s: relayout size %dx%d in %d ms", saved["jobId"], out_w, out_h, int((self.clock() - start) * 1000))
+        ms = rz["masterSize"]
+        result = {"method": "relayout", "crop": {"x": 0, "y": 0, "w": ms["w"], "h": ms["h"]},
+                  "previewPx": {"width": out_w, "height": out_h}, "layers": drawn, "plate": self._keep_png(saved, plate, out_w, out_h)}
+        return self._finish(saved, "completed", outputs=[out], kind="generated", paid=False, resize=result)
+
     def _run_cutdown_plan(self, job: dict) -> dict:
         """Dex's plan of a film's cutdowns and shapes (cutdowns.py; features/campaign-formats.clan): the beats
         of each length and the crop of each shot at each shape, from Claude looking at stills of the shots
@@ -2077,7 +2508,7 @@ class Relay:
                 raise ValueError("not one of ours")
             return self.blobs.fetch(url)
         try:
-            out = dict(cutter.plan({**saved["_req"], "jobId": saved["jobId"]}, fetch))
+            out = dict(cutter.plan({**saved["_req"], "jobId": saved["jobId"]}, fetch, effort=self._effort("cutdown")))
         except Exception as e:
             log.exception("cutdown plan of %s failed", saved["jobId"])
             if cutter is self.cutter and not isinstance(cutter, cutdowns.PassthroughCutter):
@@ -2107,6 +2538,219 @@ class Relay:
                             **({"briefFlags": out["briefFlags"]} if out.get("briefFlags") else {})},
                  "rationale": rationale[:2000], "latencyMs": latency}
         return self._finish(saved, "completed", cutdownPlan=plan, director=block, outputs=[], kind="generated", paid=False)
+
+    # ── Nell reads a document (features/claude-layer.clan, item 5) ───────────
+    @staticmethod
+    def _excerpt_key(sha256: str) -> str:
+        return f"excerpts/{sha256.removeprefix('sha256:')}.json"
+
+    def _run_read(self, job: dict) -> dict:
+        """op read: Nell reads a PDF or a text file once (docread.py) and keeps its excerpt; the excerpt of a file read
+        before answers at once, for free. Our own store only, and only a file the agency holds. No provider, no spend
+        on a maker; Claude's cost is booked on the job (agentUsd)."""
+        saved = self._save(job, state="submitting", _queue="r")
+        if saved is None:
+            return self._reload(job)
+        req = saved["_req"]
+        asset = (req["input"].get("document") or {}).get("asset") or {}
+        sha = asset.get("sha256") or ""
+        if self.blobs.key_for_url(asset.get("url") or "") is None or not self.store.holds(saved.get("_tenant"), sha):
+            return self._fail(saved, "invalid_input", "Nell reads only files uploaded to this project. Upload it first.",
+                              paid=False, refund=True)
+        key = self._excerpt_key(sha)
+        try:
+            kept = self.blobs.get_json(key)
+        except Exception:
+            kept = None
+        if kept and isinstance(kept.get("excerpt"), dict):
+            block = {"model": kept.get("model") or "unknown", "promptVersion": kept.get("promptVersion") or docread.PROMPT_VERSION,
+                     "output": {"pages": kept["excerpt"].get("pages", 0), "cached": True},
+                     "rationale": "Read before: the excerpt kept then.", "latencyMs": 0}
+            return self._finish(saved, "completed", excerpt=kept["excerpt"], director=block, outputs=[], kind="generated",
+                                paid=False)
+        reader = docread.make(self.director)
+        self._use_director_config(self.director)
+        start = self.clock()
+        try:
+            out = dict(reader.read({**req, "jobId": saved["jobId"]}, self._fetch_ours, effort=self._effort("read")))
+        except docread.Unreadable as e:
+            self._agent_spend(saved, getattr(e, "usage", None), getattr(reader, "model", None))
+            return self._fail(saved, "invalid_input", str(e), paid=False, refund=True)
+        except Exception as e:
+            log.exception("read of %s failed", saved["jobId"])
+            self._agent_spend(saved, getattr(e, "usage", None), getattr(reader, "model", None))
+            return self._fail(saved, "internal", f"Nell could not read this file ({type(e).__name__}).", retryable=True,
+                              paid=False, refund=True)
+        latency = out.pop("_latencyMs", int((self.clock() - start) * 1000))
+        usage = out.pop("_usage", None)
+        model = out.pop("_model", None) or getattr(reader, "model", "unknown")
+        self._agent_spend(saved, usage, model)
+        jobtrace.trace("director", saved["jobId"], op="read", model=model,
+                       promptVersion=getattr(reader, "prompt_version", None), latencyMs=latency, usage=usage)
+        excerpt = out.get("excerpt") or {}
+        errors = self.contracts.errors("relay-api.schema.json#/$defs/Job/properties/excerpt", excerpt)
+        if errors:
+            return self._fail(saved, "internal", f"Nell's excerpt did not match its schema: {errors[0]}", paid=False, refund=True)
+        version = getattr(reader, "prompt_version", docread.PROMPT_VERSION)
+        try:
+            self.blobs.put(key, json.dumps({"excerpt": excerpt, "model": model, "promptVersion": version}).encode(),
+                           "application/json")
+        except Exception:
+            log.exception("job %s: could not keep the excerpt", saved["jobId"])
+        block = {"model": model, "promptVersion": version, "output": {"pages": excerpt.get("pages", 0)},
+                 "rationale": (out.get("rationale") or "")[:2000], "latencyMs": latency}
+        return self._finish(saved, "completed", excerpt=excerpt, director=block, outputs=[], kind="generated", paid=False)
+
+    # ── one call plans a multi-mask edit (features/claude-layer.clan, item 11) ─
+    def _edit_models(self, cfg: dict, allow: dict) -> dict[str, list[str]]:
+        """The models an edit plan may use, for this agency, from the first routed provider's region_edit: those that
+        change the whole picture from words (mask "none") and the mask models, each in the sheet's order."""
+        chain = self._chain(cfg, "region_edit", None, allow, {})
+        if not chain:
+            return {"whole": [], "masked": []}
+        provider = chain[0]
+        sheet = self.registry.sheet(provider) or {}
+        allowed = [m for m in op_models(sheet, "region_edit") if self._model_on(provider, m, allow)]
+        whole = set(whole_picture_models(sheet, "region_edit"))
+        return {"whole": [m for m in allowed if m in whole], "masked": [m for m in allowed if m not in whole]}
+
+    def _run_edit_plan(self, job: dict, cfg: dict) -> dict:
+        """A region_edit with input.editPlan: two or more masks planned in one call (editplan.py) as one pass on a
+        whole-picture model or ordered masked steps. Claude, or the rules (one step per mask, the person's words) when
+        the agency has Claude off or the call fails, said so. No provider, nothing counted; Claude's cost is the job's."""
+        saved = self._save(job, state="submitting", _queue="r")
+        if saved is None:
+            return self._reload(job)
+        allow = self._policy(saved.get("_tenant"))["allow"]
+        planner = editplan.make(self.director) if allow["claude"] else editplan.PassthroughEditPlanner()
+        self._use_director_config(self.director)
+        models = self._edit_models(cfg, allow)
+        req = {**saved["_req"], "jobId": saved["jobId"]}
+        start = self.clock()
+        try:
+            out = dict(planner.plan(req, self._fetch_ours, models=models, effort=self._effort("edit_plan")))
+        except Exception as e:
+            log.exception("edit plan of %s failed", saved["jobId"])
+            if isinstance(planner, editplan.PassthroughEditPlanner):
+                return self._fail(saved, "internal", f"The changes could not be planned ({type(e).__name__}).",
+                                  retryable=True, paid=False, refund=True)
+            self._agent_spend(saved, getattr(e, "usage", None), getattr(planner, "model", None))
+            planner = editplan.PassthroughEditPlanner()
+            out = dict(planner.plan(req, None, models=models))
+            out["rationale"] = (f"Dex could not plan these changes ({type(e).__name__}), so each mask runs as its own step, "
+                                "with your words.")
+        latency = out.pop("_latencyMs", None) or int((self.clock() - start) * 1000)
+        usage = out.pop("_usage", None)
+        model = out.pop("_model", None) or getattr(planner, "model", "unknown")
+        self._agent_spend(saved, usage, model)
+        jobtrace.trace("director", saved["jobId"], op="region_edit", step="plan", model=model,
+                       promptVersion=getattr(planner, "prompt_version", None), latencyMs=latency, usage=usage)
+        plan = out.get("editPlan") or {}
+        errors = self.contracts.errors("relay-api.schema.json#/$defs/Job/properties/editPlan", plan)
+        if errors:
+            return self._fail(saved, "internal", f"The edit plan did not match its schema: {errors[0]}", paid=False, refund=True)
+        block = {"model": model, "promptVersion": getattr(planner, "prompt_version", editplan.PROMPT_VERSION),
+                 "output": {"mode": plan.get("mode"), "by": plan.get("by"), "steps": len(plan.get("steps") or [])},
+                 "rationale": (out.get("rationale") or plan.get("words") or "")[:2000], "latencyMs": latency}
+        return self._finish(saved, "completed", editPlan=plan, director=block, outputs=[], kind="generated", paid=False)
+
+    def _resize_models(self, cfg: dict, allow: dict) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+        """The models a paid size may run on for this agency, by method, from the routed providers' sheets (the op's own
+        and its alternates, each with its method), in the sheet's order; and the ratios each draws (1K and 2K tiers)."""
+        models: dict[str, list[str]] = {}
+        ratios: dict[str, list[str]] = {}
+        for provider in self._candidates(cfg, "resize"):
+            sheet = self.registry.sheet(provider) or {}
+            spec = (sheet.get("ops") or {}).get("resize") or {}
+            for s in [spec, *spec.get("alternates", [])]:
+                m, model = s.get("method"), s.get("model")
+                if not m or not model or not self._model_on(provider, model, allow) or model in models.get(m, []):
+                    continue
+                models.setdefault(m, []).append(model)
+                ratios[model] = sizeplan.sheet_ratios(sheet, model)
+        return models, ratios
+
+    def _run_size_plan(self, job: dict, cfg: dict) -> dict:
+        """The size planner (sizeplan.py; features/art-director.clan, slice C): up to 6 sizes of a set planned from the
+        master, the formats, the brief and the brand. Claude, or the rules when the agency has Claude off, the kill switch
+        flags.artDirectorPlan is false, the relay has no model, or the call fails (said so, with what Claude spent kept).
+        No provider, no spend on a maker, nothing counted: Claude's cost is booked on the job.
+        The planner is the one the set asked for (input.resize.planner, else config director.sizePlanner, else Opus;
+        decision A, 2026-12-06): an allow-list, refused before any call; a Fable call that fails is made again on Opus,
+        else the rules, and the plan says so."""
+        saved = self._save(job, state="submitting", _queue="r")
+        if saved is None:
+            return self._reload(job)
+        claude = self._policy(saved.get("_tenant"))["allow"]["claude"]
+        on = cfg.get("flags", {}).get("artDirectorPlan", True)
+        director_cfg = cfg.get("director") or {}
+        try:
+            route = sizeplan.planner_route((saved["_req"]["input"].get("resize") or {}).get("planner"), director_cfg)
+        except sizeplan.UnknownPlanner as e:
+            return self._fail(saved, "invalid_input", f"The sizes could not be planned: {e}.", paid=False, refund=True)
+        planner = self.planner if claude and on else sizeplan.PassthroughPlanner()
+        if hasattr(planner, "use_config"):  # director.sizePlanModel / sizePlanEffort, else Opus 5.5 at medium
+            planner.use_config(director_cfg)
+        allow = self._policy(saved.get("_tenant"))["allow"]
+        models, ratios = self._resize_models(cfg, allow)
+        req = {**saved["_req"], "jobId": saved["jobId"]}
+        notes = (req["input"].get("resize") or {}).get("notes")
+        start = self.clock()
+
+        def fetch(url: str) -> bytes:
+            if self.blobs.key_for_url(url) is None:
+                raise ValueError("not one of ours")
+            return self.blobs.fetch(url)
+        note = None
+        if notes and isinstance(planner, sizeplan.PassthroughPlanner):
+            note = ("Your words were not used: planning with Claude is off for your agency." if not claude
+                    else "Your words were not used: the size planner is switched off.")
+        said = {"asked": route["planner"]}
+        try:
+            if isinstance(planner, sizeplan.PassthroughPlanner):
+                out = dict(planner.plan(req, fetch, models, note, ratios))
+            else:
+                # Each size its own call, together, inside what is left of this request's room (UAT 2026-12-07).
+                out = dict(call_with(planner.plan, req, fetch, models, ratios, route=route, director=director_cfg,
+                                     room_s=self._room()))
+        except Exception as e:
+            log.exception("size plan of %s failed", saved["jobId"])
+            if planner is self.planner and not isinstance(planner, sizeplan.PassthroughPlanner):
+                # What Claude spent before failing is still on the job (as the cut plan's, F21): each call at its model.
+                for usage, model in getattr(e, "spend", None) or [(getattr(e, "usage", None), getattr(e, "model", None) or route["model"])]:
+                    self._agent_spend(saved, usage, model)
+                fell = getattr(e, "planner_note", None) or f"The planner could not answer ({type(e).__name__}), so this size is made by the house rules."
+                # Never to the rules silently (decision A; UAT 2026-12-07): each size's words say why.
+                out = dict(sizeplan.PassthroughPlanner().plan(req, None, models, fell, ratios))
+                out["rationale"] = fell
+                said["note"] = fell[:300]
+                planner = sizeplan.PassthroughPlanner()
+            else:
+                return self._fail(saved, "internal", f"The sizes could not be planned ({type(e).__name__}).",
+                                  retryable=True, paid=False, refund=True)
+        latency = out.pop("_latencyMs", int((self.clock() - start) * 1000))
+        usage = out.pop("_usage", None)
+        spend = out.pop("_spend", None)
+        model = out.pop("_model", None) or getattr(planner, "model", "unknown")
+        said.update(out.pop("_planner", None) or {})
+        if spend is not None:
+            for u, m in spend:
+                self._agent_spend(saved, u, m)
+        else:
+            self._agent_spend(saved, usage, model)
+        jobtrace.trace("director", saved["jobId"], op="resize", step="plan", model=model,
+                       promptVersion=getattr(planner, "prompt_version", None), latencyMs=latency, usage=usage)
+        rationale = out.pop("rationale", "") or ""
+        plan = {"by": getattr(planner, "by", "rules"), "sizes": out["sizes"], "planner": said,
+                # the master's own words, read off the picture (a finished poster): the web lays them when the set has none
+                **({"masterCopy": out["masterCopy"]} if out.get("masterCopy") else {})}
+        errors = self.contracts.errors("relay-api.schema.json#/$defs/Job/properties/sizePlan", plan)
+        if errors:
+            return self._fail(saved, "internal", f"The size plan did not match its schema: {errors[0]}", paid=False, refund=True)
+        block = {"model": model, "promptVersion": getattr(planner, "prompt_version", sizeplan.PROMPT_VERSION),
+                 "output": {"sizes": len(plan["sizes"]), "by": plan["by"], **({"masterCopy": True} if plan.get("masterCopy") else {})},
+                 "rationale": rationale[:2000], "latencyMs": latency}
+        return self._finish(saved, "completed", sizePlan=plan, director=block, outputs=[], kind="generated", paid=False)
 
     def _run_cutdown_render(self, job: dict, cfg: dict) -> dict:
         """One length of the film at one shape (cutdowns.py, stitch cutdown.py): the windows of the same takes,
@@ -2181,7 +2825,7 @@ class Relay:
         if rz.get("method") != "regenerate" or not a.get("w") or not a.get("h"):
             return None
         ratios = [r for r in (((sheet.get("models") or {}).get(model) or {}).get("ratios") or [])
-                  if r.get("ratio") != "auto" and r.get("tier") in (None, "1K", "2K")]
+                  if re.fullmatch(r"[0-9]+:[0-9]+", r.get("ratio") or "") and r.get("tier") in sizeplan.PREVIEW_TIERS]
         if not ratios:
             g = math.gcd(int(a["w"]), int(a["h"])) or 1
             return f"{int(a['w']) // g}:{int(a['h']) // g}"
@@ -2196,7 +2840,9 @@ class Relay:
         """The provider job for a paid size, built here from the master's clean plate (input.image), never
         with a word of the size's type. extend: the padded canvas as the picture to edit and our mask
         (white = fill); regenerate: the master as @master at the nearest ratio. (providerJob, the
-        relay's own assets it names)."""
+        relay's own assets it names). A regenerate sends the master and nothing else (owner, UAT 2026-12-06: a size
+        already made, a product crop or a character's views came back pasted into the scene); the protected product is
+        named in words and checked once when the picture lands (formats.keep_product)."""
         import formats
         from providers import ProviderJob, check_capabilities
         from providers.types import CapabilityMissing
@@ -2221,47 +2867,18 @@ class Relay:
             scratch = self._scratch(job)
             plate = self._put_made(f"{scratch}/canvas-{step + 1}.jpg", canvas, "image/jpeg")
             ours = self._put_made(f"{scratch}/mask-{step + 1}.png", mask, "image/png")
-            pjob.update(prompt=formats.EXTEND_PROMPT, refs=[{"sha256": plate["sha256"], "name": "current", "role": "current"}],
+            # The size planner's scene words, wrapped in the fixed rules (features/art-director.clan, slice C).
+            pjob.update(prompt=formats.extend_prompt(model) + formats.scene_words(rz, model), refs=[{"sha256": plate["sha256"], "name": "current", "role": "current"}],
                         mask=ours["sha256"])
             made = [plate, ours]
         else:  # regenerate
             ratio = self._resize_ratio(sheet, model, inp)
-            prompt = (formats.REGENERATE_SKETCH_PROMPT if rz.get("source") == "sketch" else formats.REGENERATE_PROMPT).format(
-                shape=formats.shape_words(aw, ah))
+            # The model's own wrapping when its card has one (image-model-guide.json; decision C), else the house's.
+            prompt = formats.regenerate_prompt(model, formats.shape_words(aw, ah), sketch=rz.get("source") == "sketch",
+                                               background=rz.get("source") == "background")
             prompt += formats.keep_words(rz.get("protect"), rz.get("masterSize") or {})
             refs = [{"sha256": inp["image"]["sha256"], "name": "master", "role": "object"}]
-            # A named picture's other views as tagged references, so a character stays itself
-            # (features/resize-selection.clan); extend and crop send the picture only.
-            views = [r for r in inp.get("refs") or [] if (r.get("asset") or {}).get("sha256") != inp["image"]["sha256"]]
-            views = views[:formats.REGENERATE_REFS_MAX]
-            # The protected product's own pixels as a hard reference (features/pt-final-and-fit.clan).
-            product = None
-            boxes = [] if rz.get("source") == "sketch" else formats.product_boxes(rz.get("protect"))
-            if boxes:
-                try:
-                    cut = formats.product_crop(self.blobs.fetch(inp["image"]["url"]), rz["masterSize"], boxes[0])
-                    product = self._put_made(f"{self._scratch(job)}/product.png", cut, "image/png")
-                    made.append(product)
-                except Exception:
-                    log.exception("job %s: could not cut the product from the master", job["jobId"])
-            look = rz.get("look")  # another size of this ad, already made: the look to match
-            if look:
-                refs.append({"sha256": look["sha256"], "name": "sibling", "role": "object"})
-                prompt += formats.REGENERATE_LOOK
-            if product:
-                ptag = names.wire_tags([{"id": "master", "name": "master"}, *([{"id": "sibling", "name": "sibling"}] if look else []),
-                                        {"id": "product", "name": "product"}, *views])["product"]
-                refs.append({"sha256": product["sha256"], "name": ptag, "role": "object"})
-                label = " ".join(str(boxes[0].get("label") or "").replace("@", "").split())[:40]
-                prompt += formats.REGENERATE_PRODUCT.format(tag=ptag, thing=label or "product")
-            if views:
-                tags = names.wire_tags([{"id": "master", "name": "master"}, *([{"id": "sibling", "name": "sibling"}] if look else []),
-                                        *([{"id": "product", "name": "product"}] if product else []), *views])
-                human = any(r.get("role") == "character" for r in views)
-                refs += [{"sha256": r["asset"]["sha256"], "name": tags[r["id"]],
-                          "role": "character" if r.get("role") == "character" else "object"} for r in views]
-                prompt += formats.REGENERATE_REFS.format(tags=", ".join(f"@{tags[r['id']]}" for r in views),
-                                                         what="character" if human else "subject")
+            prompt += formats.scene_words(rz, model)  # the planner's scene and product place, the no-type rule again last
             pjob.update(prompt=prompt, refs=refs, ratio=ratio)
         try:
             check_capabilities(sheet, ProviderJob.from_director("resize", pjob))
@@ -2273,6 +2890,269 @@ class Relay:
         """A picture the relay made for a provider to read (an extend's canvas and mask): its assetRef."""
         self.blobs.put(key, data, mime)
         return {"sha256": "sha256:" + hashlib.sha256(data).hexdigest(), "url": self.blobs.public_url(key), "mime": mime}
+
+    # ── Delayering: split a picture into layers, then name them (features/delayering.clan, phase 2b) ──
+    def _held_key(self, tenant: str | None, sha: str | None) -> str | None:
+        """Where a picture the agency holds lives in our store (in/ or out/), or None: as GET /assets/{sha} decides."""
+        if not tenant or not isinstance(sha, str) or not ASSET_HASH.fullmatch(sha) or not self.store.holds(tenant, sha):
+            return None
+        return next((k for k in (f"in/{sha}", f"out/{sha}") if self.blobs.exists(k)), None)
+
+    def _split_of(self, tenant: str | None, job_id: str | None) -> dict | None:
+        """The finished split job a read names, of the same agency only, or None."""
+        j = self.store.get_job(job_id) if isinstance(job_id, str) else None
+        if not j or not tenant or j.get("_tenant") != tenant or j.get("op") != "delayer" or j.get("state") != "completed":
+            return None
+        return j if isinstance(j.get("layers"), dict) and j["layers"].get("layers") else None
+
+    def _check_delayer(self, cfg: dict, who: dict, req: dict) -> None:
+        """A split names a picture the agency holds and a model the routing offers for it; a read names a finished split
+        of the agency's. Refused here, before quota or spend, as the person's request."""
+        dl = req["input"].get("delayer")
+        if not isinstance(dl, dict):
+            raise ApiError("invalid_input", "A split says what to split (input.delayer).")
+        tenant = who["tenant"]["id"]
+        if dl.get("step") == "read":
+            if self._split_of(tenant, dl.get("split_job")) is None:
+                raise ApiError("invalid_input", READ_NO_SPLIT)
+            return
+        if self._held_key(tenant, dl.get("image")) is None:
+            raise ApiError("invalid_input", SPLIT_NOT_OURS)
+        named = dl.get("model")
+        if named:
+            offered = [m for p in cfg["routing"].get("delayer", []) for m in op_models(self.registry.sheet(p) or {"ops": {}}, "delayer")]
+            if named not in offered:
+                labels = ", ".join(self._label_of(p, m) for p in cfg["routing"].get("delayer", [])
+                                   for m in op_models(self.registry.sheet(p) or {"ops": {}}, "delayer")) or "no model here"
+                raise ApiError("invalid_input", f"{named} cannot split a picture into layers here. Pick one of: {labels}.")
+
+    def _delayer_provider_job(self, job: dict, provider: str, sheet: dict) -> tuple[dict, list]:
+        """The provider job for a split, built here: the picture as Runway's layer models take it (delayer.prepare_source:
+        PNG or JPEG, flattened, within the size and shape limits; a refusal is the person's, before any spend), sent by our
+        own URL (a converted copy is kept under the job's scratch); the person's words as they are, else the house words;
+        maxImages (outputs) and the resolution the hold was priced at. (providerJob, the relay's own assets it names)"""
+        from providers import ProviderJob, check_capabilities
+        from providers.types import CapabilityMissing, ProviderError as SplitRefused
+
+        dl = job["_req"]["input"]["delayer"]
+        sha = dl["image"]
+        key = self._held_key(job.get("_tenant"), sha)
+        data = self.blobs.get(key) if key else None
+        if data is None:
+            raise ApiError("invalid_input", SPLIT_NOT_OURS)
+        try:
+            src = delayer.prepare_source(data)
+        except SplitRefused as e:
+            raise ApiError("invalid_input", e.message) from e
+        if src.converted:  # WebP, a transparent picture or one too big for a URL: a PNG or JPEG copy goes instead
+            ref = self._put_made(f"{self._scratch(job)}/source.{'png' if src.mime == 'image/png' else 'jpg'}", src.data, src.mime)
+        else:
+            ref = {"sha256": sha, "url": self.blobs.public_url(key), "mime": src.mime}
+        spec = sheet["ops"]["delayer"]
+        model = spec["model"]
+        split = ((sheet.get("models") or {}).get(model) or {}).get("layerSplit")
+        pjob = {"provider": provider, "model": model, "prompt": (dl.get("words") or "").strip() or delayer.HOUSE_WORDS,
+                "refs": [{"sha256": ref["sha256"], "name": "source", "role": "current"}],
+                "outputs": delayer.images_for(split, int(dl.get("max_layers") or delayer.DEFAULT_MAX_LAYERS)),
+                "resolution": dl.get("resolution") or (spec.get("defaults") or {}).get("resolution") or delayer.DEFAULT_RESOLUTION}
+        try:
+            check_capabilities(sheet, ProviderJob.from_director("delayer", pjob))
+        except CapabilityMissing as e:
+            raise ApiError("capability_missing", sheet_refusal("delayer", f"{provider}: {e}")) from e
+        # What the land maps the layers into: the person's picture, its own pixels (a converted copy keeps them).
+        job["_delayer"] = {"source": sha, "w": src.w, "h": src.h, "model": model}
+        self._stage(job, "delayer_source", w=src.w, h=src.h, converted=True if src.converted else None,
+                    outputs=pjob["outputs"], resolution=pjob["resolution"])
+        return pjob, [ref]
+
+    def _room_left(self) -> float:
+        room = self._room()
+        if room is not None:
+            return room
+        whole = REQUEST_ROOM.get()
+        return ROOM_S if whole is None else whole
+
+    def _land_later(self, job: dict, stage: str, **changes) -> dict:
+        """A split's land paused before the request's room ran out: what is done is kept on the job, and the next poll
+        (a fresh status, so fresh URLs) carries on from there."""
+        saved = self._save(job, state="submitted", _leaseUntil=None, _nextCheckAt=self.clock(), **changes)
+        self._stage(job, "land_paused", step=stage, copied=len((changes.get("_layerCopies") or job.get("_layerCopies") or {})),
+                    made=len(changes.get("_layerMade") or job.get("_layerMade") or {}))
+        return self._with_poll(saved or self._reload(job))
+
+    @staticmethod
+    def _raw_layer(o: dict) -> "delayer.RawLayer":
+        d = o.get("layer") or {}
+        return delayer.RawLayer(url=o["url"], name=d.get("name"), z=d.get("z"), box=d.get("box"), box_norm=d.get("boxNorm"))
+
+    def _layer_keeper(self, job: dict):
+        tenant = job.get("_tenant")
+        return delayer.blob_keeper(self.blobs, (lambda sha: self.store.hold(tenant, sha)) if tenant else None)
+
+    def _fetch_layers(self, job: dict, st, now: float) -> dict:
+        """A finished split: every returned picture copied to out/<sha> (in parallel, delayer.land) before its URL
+        expires, each marked on the job as it lands, so a poll that runs short of room stops and the next carries on.
+        Then _land_layers. The provider's bill stands whatever happens here."""
+        claimed = self._save(job, state="fetching", _leaseUntil=now + FETCH_LEASE_S)
+        if claimed is None:
+            return self._reload(job)
+        outputs = list(st.outputs or [])
+        copies = dict(claimed.get("_layerCopies") or {})
+        if not copies:
+            self._stage(job, "provider_done", since=job.get("_submittedAt"), taskId=job.get("requestId"),
+                        attempt=(job.get("_fetchErrors") or 0) + 1, costUsd=st.cost_usd, outputs=len(outputs))
+        done = {int(k): delayer.Landed(v["sha256"], v["bytes"]) for k, v in copies.items()}
+        try:
+            if not outputs:
+                raise ValueError("the provider reported success with no pictures")
+            whole = delayer.land([self._raw_layer(o) for o in outputs], self.blobs.fetch, self._layer_keeper(claimed), done,
+                                 room_s=max(0.0, self._room_left() - LAND_RESERVE_S), clock=self.clock)
+        except Exception as e:
+            copies = {str(k): {"sha256": v.sha256, "bytes": v.bytes} for k, v in done.items()}
+            log.exception("copying the layers of %s failed", job["jobId"])
+            self._stage(job, "fetch_failed", since=now, taskId=job.get("requestId"), error=type(e).__name__,
+                        message=jobtrace.clip(str(e), 500))
+            attempts = claimed.get("_fetchErrors", 0) + 1
+            if attempts >= MAX_FETCH_ATTEMPTS:
+                return self._fail(claimed, "provider_failed", f"Could not copy the layers ({type(e).__name__}).",
+                                  retryable=True, confirmed=st.cost_usd)
+            back = self._save(claimed, state="submitted", _fetchErrors=attempts, _nextCheckAt=now + 2, _leaseUntil=None,
+                              _layerCopies=copies)
+            return self._with_poll(back or claimed)
+        copies = {str(k): {"sha256": v.sha256, "bytes": v.bytes} for k, v in done.items()}
+        if not whole:
+            return self._land_later(claimed, "copy", _layerCopies=copies)
+        claimed["_fetchedAt"] = self.clock()
+        claimed["_layerCopies"] = copies
+        self._stage(claimed, "fetched", since=now, taskId=job.get("requestId"), outputs=len(outputs),
+                    bytes=sum(v["bytes"] for v in copies.values()))
+        return self._land_layers(claimed, outputs, st.cost_usd)
+
+    @staticmethod
+    def _made_entry(layer: "delayer.NormalLayer", sha: str) -> dict:
+        out = {"sha256": sha, "px": {"w": layer.px[0], "h": layer.px[1]}, "box": layer.box, "name": layer.name,
+               "kind": layer.kind, "bytes": len(layer.png)}
+        for k in ("guessed", "words", "model_name", "model_box"):
+            if getattr(layer, k):
+                out[k] = getattr(layer, k)
+        return out
+
+    def _out_bytes(self, sha: str) -> bytes:
+        data = self.blobs.get(f"out/{sha}")
+        if data is None:
+            raise ValueError(f"the landed picture {sha} is gone")
+        return data
+
+    def _split_source(self, job: dict, info: dict) -> bytes | None:
+        """The picture a split was made from, as the agency holds it (where a button's pill the split left behind is
+        found), or None (the base stands in)."""
+        key = self._held_key(job.get("_tenant"), info.get("source"))
+        try:
+            return self.blobs.get(key) if key else None
+        except Exception:
+            log.warning("the source of split %s could not be read; the base stands in", job.get("jobId"))
+            return None
+
+    def _land_layers(self, job: dict, outputs: list[dict], cost_usd: float | None) -> dict:
+        """The copied pictures as the stack's layers (delayer.normalise, one layer at a time and marked on the job, so a
+        poll short of room stops and the next carries on): the base as the guessed Background, each other layer cropped to
+        its visible pixels and kept (out/<sha>, held for the agency) with its box in the source picture's pixels. Job.layers
+        is the split (contracts layer-stack delayerResult); outputs the layers' assetRefs, bottom first."""
+        info = job.get("_delayer") or {}
+        copies = job["_layerCopies"]
+        made = dict(job.get("_layerMade") or {})
+        raw = [self._raw_layer(o) for o in outputs]
+        keep = self._layer_keeper(job)
+        try:
+            sw, sh = int(info["w"]), int(info["h"])
+            base_i, others = delayer.layer_order(raw)
+            if "base" not in made:
+                made["base"] = self._made_entry(delayer.normalise_base(raw[base_i], self._out_bytes(copies[str(base_i)]["sha256"]),
+                                                                       sw, sh), copies[str(base_i)]["sha256"])
+            base_px = (made["base"]["px"]["w"], made["base"]["px"]["h"])
+            for i in others:
+                if str(i) in made:
+                    continue
+                if self._room_left() < LAND_RESERVE_S:
+                    return self._land_later(job, "layers", _layerMade=made)
+                layer = delayer.normalise_layer(raw[i], self._out_bytes(copies[str(i)]["sha256"]), base_px, sw, sh)
+                made[str(i)] = None if layer is None else self._made_entry(layer, keep(layer.png, "image/png"))
+            if self._room_left() < LAND_RESERVE_S:
+                return self._land_later(job, "layers", _layerMade=made)
+            entries = [made["base"], *(made[str(i)] for i in others if made.get(str(i)))]
+            dropped = len(others) + 1 - len(entries)
+            layers = [delayer.NormalLayer(png=self._out_bytes(e["sha256"]), px=(e["px"]["w"], e["px"]["h"]), box=e["box"],
+                                          z=z, name=e["name"], kind=e["kind"], guessed=bool(e.get("guessed")),
+                                          words=e.get("words"), model_name=e.get("model_name"), model_box=e.get("model_box"))
+                      for z, e in enumerate(entries)]
+            # a button's words and its shape as one layer (the live check, 2026-12-06): one go, deterministic, so a
+            # retried land gives the same layers
+            kept = {id(layer): e for layer, e in zip(layers, entries)}
+            layers, joined = delayer.join_buttons(layers, sw, sh, self._split_source(job, info))
+            entries = [kept.get(id(layer)) or self._made_entry(layer, keep(layer.png, "image/png")) for layer in layers]
+            if joined:
+                self._stage(job, "buttons_joined", joined=joined)
+            result = delayer.result_of(layers, [e["sha256"] for e in entries], info["source"], sw, sh,
+                                       info.get("model") or job.get("model") or "")
+        except Exception as e:
+            log.exception("landing the layers of %s failed", job["jobId"])
+            return self._fail(job, "internal", f"Rhea split the picture but could not finish its layers ({type(e).__name__}). "
+                                               "Split it again.", retryable=True, confirmed=cost_usd)
+        errors = self.contracts.errors("relay-api.schema.json#/$defs/Job/properties/layers", result)
+        if errors:
+            return self._fail(job, "internal", f"The layers did not match their schema: {errors[0]}", retryable=True,
+                              confirmed=cost_usd)
+        refs = []
+        for e in entries:
+            data_mime = "image/png"
+            refs.append({"sha256": e["sha256"], "url": self.blobs.public_url(f"out/{e['sha256']}"), "mime": data_mime,
+                         "bytes": e["bytes"], "w": e["px"]["w"], "h": e["px"]["h"]})
+        self._stage(job, "layers_landed", layers=len(entries), dropped=dropped or None)
+        kind = "mock" if job.get("provider") == "mock" else "generated"
+        return self._finish(job, "completed", outputs=refs, layers=result, kind=kind, confirmed=cost_usd,
+                            _layerCopies=None, _layerMade=None)
+
+    def _run_layer_read(self, job: dict) -> dict:
+        """The read step (input.delayer.step read): Rhea names a finished split's layers, sets their kinds and reads their
+        words (layerread.py, layer_read.v1), or the rules when the agency has Claude off, the relay has no model, or the call
+        fails (said so, with what it spent). Free: no provider, nothing counted; Claude's cost is booked on the job. The
+        job always completes: Job.layers is the split with read and read_by."""
+        saved = self._save(job, state="submitting", _queue="r")
+        if saved is None:
+            return self._reload(job)
+        split = self._split_of(saved.get("_tenant"), saved["_req"]["input"]["delayer"].get("split_job"))
+        if split is None:
+            return self._fail(saved, "invalid_input", READ_NO_SPLIT, paid=False, refund=True)
+        result = split["layers"]
+        claude = self._policy(saved.get("_tenant"))["allow"]["claude"]
+        reader = layerread.make(self.director) if claude else layerread.RulesReader()
+        self._use_director_config(self.director)
+        start = self.clock()
+        req = {**saved["_req"], "jobId": saved["jobId"]}
+        try:
+            out = dict(reader.read(req, result, self._out_bytes, effort=self._effort("layer_read"), room_s=self._room()))
+        except Exception as e:  # never fails the job: the split's own names stay
+            log.exception("layer read of %s failed", saved["jobId"])
+            self._agent_spend(saved, getattr(e, "usage", None), getattr(reader, "model", None))
+            reader = layerread.RulesReader()
+            out = dict(reader.read(req, result, why=f"Rhea could not read the layers ({type(e).__name__}), so they keep "
+                                                    "the names the split gave them."))
+        latency = out.pop("_latencyMs", None) or int((self.clock() - start) * 1000)
+        usage = out.pop("_usage", None)
+        model = out.pop("_model", None) or getattr(reader, "model", "unknown")
+        self._agent_spend(saved, usage, model)
+        jobtrace.trace("director", saved["jobId"], op="delayer", step="read", model=model,
+                       promptVersion=getattr(reader, "prompt_version", None), latencyMs=latency, usage=usage)
+        layers = {**result, "read": out["read"], "read_by": out["read_by"]}
+        errors = self.contracts.errors("relay-api.schema.json#/$defs/Job/properties/layers", layers)
+        if errors:
+            layers = {**result, **{k: v for k, v in layerread.RulesReader().read(req, result).items() if k in ("read", "read_by")}}
+            log.error("job %s: the read did not match its schema (%s); the rules' read stands", saved["jobId"], errors[0])
+        block = {"model": model, "promptVersion": layerread.PROMPT_VERSION,
+                 "output": {"layers": len(layers["read"]), "text": sum(r["kind"] == "text" for r in layers["read"]),
+                            "by": layers["read_by"], **({"repeats": out["repeats"]} if out.get("repeats") else {})},
+                 "rationale": (out.get("rationale") or "")[:2000], "latencyMs": latency}
+        return self._finish(saved, "completed", layers=layers, director=block, outputs=[], kind="generated", paid=False)
 
     @staticmethod
     def _extend_plan(inp: dict, data: bytes) -> dict:
@@ -2458,6 +3338,7 @@ class Relay:
     def answer(self, who: dict, job: dict, body: dict) -> tuple[int, dict]:
         """POST /jobs/{jobId}/answer: anyone in the job's agency answers; the first answer wins. The same
         job resumes, on its starter's budget (participantId and startedBy stay theirs)."""
+        REQUEST_T0.set(self.clock())  # the resumed job is directed within this request's room
         if job.get("answeredBy") or job["state"] != "needs_input":
             return self._answer_conflict(job)
         q = job.get("question") or {}
@@ -3011,6 +3892,7 @@ class Relay:
     def advance(self, job: dict) -> dict:
         cfg = self.config()
         now = self.clock()
+        REQUEST_T0.set(now)  # a queued job dispatched here has this request's room
         state = job["state"]
         if state in TERMINAL or state == "needs_input":  # an ask waits for a person, never for a clock
             return self._with_poll(job)
@@ -3106,6 +3988,8 @@ class Relay:
         return st if st.state == "succeeded" and st.outputs else None
 
     def _fetch(self, job: dict, st, now: float) -> dict:
+        if job["op"] == "delayer":  # every layer copied and normalised, resumable across polls (features/delayering.clan)
+            return self._fetch_layers(job, st, now)
         claimed = self._save(job, state="fetching", _leaseUntil=now + FETCH_LEASE_S)
         if claimed is None:
             return self._reload(job)

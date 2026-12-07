@@ -253,6 +253,14 @@
       },
       "maxProperties": 500
     },
+    "layer_stacks": {
+      "$ref": "layer-stack.schema.json#/properties/layer_stacks",
+      "description": "Picture layer stacks (features/delayering.clan): one per split picture, read by its owners (Frame.stack_id, format_set.master.stack_id, Size.placed). Optional: a document made before it has none. Added 2026-12-06 (additive)."
+    },
+    "stack_layers": {
+      "$ref": "layer-stack.schema.json#/properties/stack_layers",
+      "description": "The layers of the stacks, one entity each (a reorder is one rank write). Optional. Added 2026-12-06 (additive)."
+    },
     "texts": {
       "type": "object",
       "description": "Texts written on the canvas (features/canvas-text.clan, 2026-10-16): each holds its words and the canvas element it is, so a node a text is linked into reads its words without the canvas. Optional: a document made before it has none.",
@@ -913,6 +921,15 @@
           "type": "string",
           "pattern": "^video_[0-9A-HJKMNP-TV-Z]{26}$",
           "description": "The Video whose own shot list this is (decided 2026-10-15): set when the shots were planned straight from the script into that Video. With implicit it needs no renders link; shown as a node, deleting the node puts the shots back in the Video (implicit again) instead of deleting them."
+        },
+        "continuity": {
+          "$ref": "common.schema.json#/$defs/continuity",
+          "description": "The continuity sheet from the shot list that planned these shots (features/claude-layer.clan): frames and clips read it as Look lines. Added 2026-12-06 (additive)."
+        },
+        "continuity_job": {
+          "type": "string",
+          "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$",
+          "description": "The shot_list job the sheet came from."
         }
       },
       "required": [
@@ -1230,6 +1247,10 @@
             "to"
           ],
           "additionalProperties": false
+        },
+        "stack_id": {
+          "$ref": "layer-stack.schema.json#/$defs/stackId",
+          "description": "This version's layers (features/delayering.clan): its picture split into a stack; asset stays the composite, so every reader of the flat picture is unchanged. Never changed after Apply: the next version copies the stack. Added 2026-12-06 (additive)."
         }
       },
       "required": [
@@ -2628,6 +2649,10 @@
             "h": {
               "type": "integer",
               "minimum": 1
+            },
+            "stack_id": {
+              "$ref": "layer-stack.schema.json#/$defs/stackId",
+              "description": "The master split into layers (features/delayering.clan): the stack every relaid size (Size.placed) reads. Added 2026-12-06 (additive)."
             }
           },
           "required": [
@@ -2743,6 +2768,10 @@
             }
           },
           "additionalProperties": false
+        },
+        "planner": {
+          "enum": ["opus", "fable"],
+          "description": "The size planner the person chose for this set (features/art-director.clan, owner 2026-12-06, decision A): opus, Claude Opus 5.5 on the EU route; fable, Claude Fable 5.2 on the global route, chosen only after its warning (the master, the brief and the linked context may be processed outside the EU). Absent: the agency's default (config director.sizePlanner, else opus). Added 2026-12-06 (additive)."
         },
         "reframes": {
           "type": "object",
@@ -2893,6 +2922,55 @@
         "plate": {
           "$ref": "common.schema.json#/$defs/sha256",
           "description": "The size's picture before its type layers (the relay's resize result plate): Edit type draws on it again for free, without making the picture again, and Export at full size upscales it. Added 2026-10-16 (phase 4, additive)."
+        },
+        "method_by": {
+          "enum": ["plan", "person"],
+          "description": "person: the person chose this size's method over the plan's in the Booth (features/delayering.clan, owner Q3: the method is overridable per size), so a new plan (Update sizes) keeps it. Absent or plan: the plan's method. Added 2026-12-06 (additive)."
+        },
+        "placed": {
+          "$ref": "layer-stack.schema.json#/$defs/placement",
+          "description": "method relayout (features/delayering.clan): how this size shows its master's layer stack, per layer, a person's placements kept over the plan's. Added 2026-12-06 (additive)."
+        },
+        "plan": {
+          "type": "object",
+          "description": "The size planner's plan for this size (features/art-director.clan, slice C): the plan in words shown in the Booth, the method and model it chose, the scene words the image model gets (wrapped by the relay's fixed rules), where the line, the logo and the product go. by: claude, or rules when the agency has Claude off or the planner could not answer. notes: the person's words from Redo with words, which reached the planner only. Added 2026-12-05 (additive).",
+          "properties": {
+            "words": { "type": "string", "maxLength": 600 },
+            "method": { "$ref": "common.schema.json#/$defs/sizeMethod" },
+            "model": { "type": "string", "maxLength": 120 },
+            "scene": { "type": "string", "maxLength": 600 },
+            "boxes": { "$ref": "common.schema.json#/$defs/planBoxes" },
+            "legalOff": { "type": "boolean", "description": "The plan left the set's legal off this size (Job.sizePlan.sizes[].legalOff): the type engine does not lay it unless a person writes it on this size. Added 2026-12-07 (additive)." },
+            "product": { "$ref": "common.schema.json#/$defs/productPlace" },
+            "relayout": { "$ref": "layer-stack.schema.json#/$defs/relayoutPlan", "description": "method relayout (features/delayering.clan, phase 2c): the plan's own placement of the master's layers on this size, its background method and the lettering too small here. Kept beside Size.placed so Reset to plan brings back the plan's box after a person moved a layer. Added 2026-12-06 (additive)." },
+            "notes": { "type": "string", "maxLength": 600 },
+            "by": { "enum": ["claude", "rules"] },
+            "at": { "type": "string", "format": "date-time" }
+          },
+          "required": ["words", "method", "by", "at"],
+          "additionalProperties": false
+        },
+        "edited": {
+          "type": "object",
+          "description": "Edited by hand in the image editor (features/art-director.clan, slice B): frame is the size's version (a frame with size_id) whose picture is the plate now. Update sizes, Change method and What must stay leave an edited size alone unless the person says so; Edit type draws on the edited plate. Cleared when the size is made again from the master. Added 2026-12-05 (additive).",
+          "properties": {
+            "frame": {
+              "type": "string",
+              "pattern": "^frame_[0-9A-HJKMNP-TV-Z]{26}$"
+            },
+            "by": {
+              "$ref": "common.schema.json#/$defs/personRef"
+            },
+            "at": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "frame",
+            "at"
+          ],
+          "additionalProperties": false
         },
         "render": {
           "type": "object",
