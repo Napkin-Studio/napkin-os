@@ -12,7 +12,7 @@
 use std::sync::Arc;
 
 use axum::body::Body;
-use axum::extract::Path;
+use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post, put};
@@ -49,6 +49,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/admin/agencies/{id}/publish", post(publish))
         .route("/admin/agencies/{id}/name", delete(reset_name))
         .route("/admin/agencies/{id}/export", get(export_agency))
+        .route("/admin/flags", get(get_flags).put(put_flags))
         .route(
             "/agency-looks",
             get(agency_looks).layer(axum::middleware::from_fn(crate::etag::revalidate)),
@@ -627,6 +628,99 @@ async fn export_agency(Extension(identity): Id, who: Who, Path(id): Path<String>
         "people_rs": rust,
     }))
     .into_response()
+}
+
+// ── Feature flags (features/catalog-push) ───────────────────────────────────
+
+/// 403 unless the signed-in person is an admin: the flags change how the
+/// whole server answers, for every agency.
+fn flags_admin(who: &Who) -> Result<String, Box<Response>> {
+    let who = acct(who).map(|a| a.username.clone()).unwrap_or_default();
+    if !is_admin(&who) {
+        tracing::warn!(target: "napkin_web::people", account = %who, "refused: flags need an admin");
+        return Err(Box::new(answer(
+            StatusCode::FORBIDDEN,
+            "Only a Napkin admin can read or change the feature flags.",
+        )));
+    }
+    Ok(who)
+}
+
+/// The flags this server runs with now (`<root>/.napkin/flags.json`, re-read every 10 s).
+async fn get_flags(State(ctx): State<Arc<AppCtx>>, who: Who) -> Response {
+    if let Err(r) = flags_admin(&who) {
+        return *r;
+    }
+    let flags = ctx.flags.read().clone();
+    Json(flags).into_response()
+}
+
+/// Set every flag at once: the body is the whole `Flags` object (a flag left
+/// out is off). A name this server does not know, or a value that is not
+/// true or false, is refused with 400 rather than ignored. Written durably to
+/// `<root>/.napkin/flags.json` and taken at once by this process; others
+/// sharing the root take it at their next reload.
+async fn put_flags(State(ctx): State<Arc<AppCtx>>, who: Who, Json(body): Json<Value>) -> Response {
+    let by = match flags_admin(&who) {
+        Ok(by) => by,
+        Err(r) => return *r,
+    };
+    let known = serde_json::to_value(crate::flags::Flags::default()).unwrap_or_default();
+    let Some(given) = body.as_object() else {
+        return answer(
+            StatusCode::BAD_REQUEST,
+            "The flags are a JSON object of true or false values.",
+        );
+    };
+    for (name, value) in given {
+        if known.get(name).is_none() {
+            return answer(
+                StatusCode::BAD_REQUEST,
+                &format!("There is no flag {name}."),
+            );
+        }
+        if !value.is_boolean() {
+            return answer(
+                StatusCode::BAD_REQUEST,
+                &format!("The flag {name} is true or false."),
+            );
+        }
+    }
+    let flags: crate::flags::Flags = match serde_json::from_value(body.clone()) {
+        Ok(f) => f,
+        Err(e) => {
+            return answer(
+                StatusCode::BAD_REQUEST,
+                &format!("The flags do not read: {e}."),
+            )
+        }
+    };
+    let bytes = match serde_json::to_vec_pretty(&flags) {
+        Ok(b) => b,
+        Err(e) => return answer(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
+    };
+    let root = ctx.root().to_path_buf();
+    let written = crate::lanes::blocking(crate::lanes::Lane::Write, move || {
+        let target = crate::flags::path(&root);
+        let dir = target
+            .parent()
+            .map(std::path::Path::to_path_buf)
+            .unwrap_or(root);
+        std::fs::create_dir_all(&dir)
+            .map_err(|e| e.to_string())
+            .and_then(|_| crate::store::write_durably(&dir, &target, &bytes).map_err(|e| e.message))
+    })
+    .await;
+    if let Err(e) = written {
+        tracing::error!(error = %e, "flags not written");
+        return answer(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "The flags could not be written.",
+        );
+    }
+    *ctx.flags.write() = flags.clone();
+    tracing::info!(by = %by, flags = %serde_json::to_string(&flags).unwrap_or_default(), "flags changed");
+    Json(flags).into_response()
 }
 
 /// The published looks, for the shell's registry: basic agencies' whole
