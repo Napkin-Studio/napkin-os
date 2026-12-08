@@ -53,13 +53,13 @@ pub use ctx::{Actor, Ctx, Scope};
 pub use document::{Base, Change, Document, Version};
 pub use error::{HostError, HostResult};
 pub use event::HostEvent;
+pub use handoff::HandoffSummary;
 pub use inbox::{InboxStore, MemInbox};
 pub use library::{
     create_instance, create_instance_for, ensure_home, home_change, install_app, install_change,
     instance_change, scan_apps, scan_recent, spinoff_change, spinoff_document, spinoff_targets,
     InstalledApp, RecentDoc, SpinoffTarget,
 };
-pub use handoff::HandoffSummary;
 pub use listing::{
     scan_library, LibraryCache, LibraryFilter, LibraryItem, LibraryListing, RunInfo,
 };
