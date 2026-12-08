@@ -824,6 +824,9 @@ export interface HostEvents {
   'clan-patch-saved': { id: string; content: string; path: string }
   /** A document's data changed. `path` names it (`OpenResult.path`); act only on your own. */
   'clan-data-changed': { path: string; [key: string]: unknown }
+  /** Someone took, released or took over a field, asked for one, or an agent waits on one (napkin-web edit_locks).
+   * `path` names the document; ids and names only, never a value. The shell passes it to the frame (shell/editLocks.ts). */
+  'clan-edit-lock': { path: string; field?: string; state: string; [key: string]: unknown }
 }
 
 export type Unlisten = () => void
