@@ -152,9 +152,8 @@ pub fn note_copy(
                 return None;
             }
         };
-        let Some(change) = outcome.changes.into_iter().next() else {
-            return None;
-        };
+        // nothing to note (not assigned now, or this copy is listed already)
+        let change = outcome.changes.into_iter().next()?;
         match store.apply(&change) {
             Ok(v) => return Some((doc.version().clone(), v)),
             Err(e) if e.status == 409 => continue,
