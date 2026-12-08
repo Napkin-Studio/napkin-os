@@ -349,6 +349,9 @@ def inputs_key(inp: dict, req: dict | None = None) -> str:
     up = upstream_hashes(req)
     if up:
         key["u"] = up
+    fresh = (req or {}).get("fresh") or []
+    if fresh:   # deck-simple-plan: the parts asked to be written fresh decide the stage outputs; none asked keeps the key it always had
+        key["fresh"] = list(fresh)
     docs = (req or {}).get("documents")
     if docs:   # package 58: attaching (or changing) a document starts a fresh run; a request with none keeps the key it always had
         key["d"] = hashlib.sha256(json.dumps(docs, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
@@ -543,14 +546,21 @@ def validate_request(body: dict, settings: Settings) -> dict:
     stop_all = body.get("stop_at_every_step", False)
     if not isinstance(stop_all, bool):   # the straight-through run: true holds gates 2 and 3 for the person, as before the switch
         raise Refused(400, "bad_request", "stop_at_every_step must be true or false")
+    try:   # deck-simple-plan: the parts the person asked to be written fresh rather than reused from the sources
+        fresh = sourced.check_fresh(inp.get("fresh_parts"))
+    except ValueError as e:
+        raise Refused(400, "bad_request", f"inputs.{e}") from None
+    excluded = excluded_upstream(inp)
     size = picked_size(body)
     prof = profiles.load(picked_type(inp)) if picked_type(inp) else profiles.default_for_kind(kind)
     return {"size": size, "make_pictures": make_pictures(body), "picture_cap_raise": picture_cap_raise(body), "add_slides": slide_asks(body), "doc": doc, "inputs": inp, "prompt": prompt, "kind": kind, "format": inp.get("format", "pitch"), "mode": mode,
             "type": prof["id"], "picked": bool(picked_type(inp)), "type_stages": list(prof["stages"]), "confirmed": confirmed_stages(body, inp),
             "approvals": approvals, "render": body.get("render", True) is not False, "marks": marks,
             "review": body.get("review") if isinstance(body.get("review"), dict) else {}, "approver": str(body.get("approver") or ""),
-            "production_upstream": production_upstream(body), "production_assets": production_assets(body), "members": members_of(body),
-            "territories_upstream": territories_upstream(body), "brief_upstream": brief_upstream(body), "brand_upstream": brand_upstream(body), "storyline_edit": se_edit,
+            "production_upstream": _kept(production_upstream(body), excluded), "production_assets": production_assets(body),
+            "members": None if "research" in excluded else members_of(body),
+            "territories_upstream": _kept(territories_upstream(body), excluded), "brief_upstream": _kept(brief_upstream(body), excluded),
+            "brand_upstream": _kept(brand_upstream(body), excluded), "fresh": fresh, "excluded": sorted(excluded), "storyline_edit": se_edit,
             "territories_edit": edits.get("territories_edit"), "idea_edit": edits.get("idea_edit"), "requests": requests,
             "stop_at_every_step": stop_all, "documents": docs, "doc_only": doc_only}
 
@@ -558,6 +568,22 @@ def validate_request(body: dict, settings: Settings) -> dict:
 #: Where a brief's client field stops naming the client and starts describing the launch: "Copperell Home Ltd is launching Copperell
 #: Refill: a ribbed amber glass…" (acceptance A32: the whole sentence ran past 80 characters, so the deck said '[Client]').
 _CLIENT_STOP = re.compile(r"\s+(?:is|are|was|were|has|have|will|wants|want|needs|need|launch(?:es|ing)?|makes|sells|plans|\()\b|\s*[:–—(]|\s+-\s+", re.I)
+
+
+def excluded_upstream(inp: dict) -> set:
+    """deck-simple-plan: ``inputs.exclude_upstream``, the attached sources the person left out of this deck: document ids (a brief, a
+    Territories/Ideation board, a Production project, a Brand Clan) and ``research`` for the carried research. A left-out source is not
+    sent to the engine, so the run key (its upstream hashes) changes with it. Refused (400) unless it is a list of non-empty strings."""
+    v = inp.get("exclude_upstream")
+    if v in (None, []):
+        return set()
+    if not isinstance(v, list) or not all(isinstance(x, str) and x.strip() for x in v):
+        raise Refused(400, "bad_request", "inputs.exclude_upstream must be a list of document ids (or 'research')")
+    return {x.strip() for x in v}
+
+
+def _kept(up: dict | None, excluded: set) -> dict | None:
+    return None if up and str(up.get("id")) in excluded else up
 
 
 def client_name(text) -> str:
@@ -1691,6 +1717,8 @@ class Server:
             tf = d.root / "territories_upstream.json"
             tf.write_text(json.dumps(tu, ensure_ascii=False, sort_keys=True))
             argv += ["--territories-upstream", str(tf)]
+        if req.get("fresh"):   # deck-simple-plan: the parts to write fresh instead of reusing the sources
+            argv += ["--fresh", ",".join(req["fresh"])]
         ap_id = inp.get("approve_shorten")
         if isinstance(ap_id, str) and ap_id.startswith("apv_"):   # an approval id bound to the shortenable words' hash, never a bare yes
             argv += ["--approve-shorten", ap_id]

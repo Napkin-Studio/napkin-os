@@ -284,19 +284,87 @@ def finish(obj: dict, inp, smap: dict, c: dict) -> tuple[dict, dict]:
     return b, d
 
 
-def fill(inp, smap: dict, c: dict, profile: dict | None = None) -> tuple[dict, dict, dict]:
-    """``(stage b, stage d, usage)``: one Sonnet call from the source map, then finish(). Opus is called once more only when a slide with no
-    source has a base in the brief (gap_fill)."""
+#: The parts a person may ask to be written fresh instead of reused from the sources (inputs.fresh_parts; owner, 2026-12-08). Each is
+#: written by today's writer for that part only: the storyline by stage b (Opus), the idea, the executions, the plan and measurement, and
+#: the case (competition, risks, chain, innovation, concept) by stage d's own parts (Opus). The rest stays the map-and-fill's.
+FRESH_PARTS = ("storyline", "idea", "executions", "plan", "case")
+
+
+def check_fresh(v) -> list:
+    """The fresh parts asked for, sorted and unique; ValueError for anything that is not a list of FRESH_PARTS names."""
+    if v in (None, []):
+        return []
+    if not isinstance(v, list) or not all(isinstance(x, str) and x in FRESH_PARTS for x in v):
+        raise ValueError(f"fresh_parts must be a list of: {', '.join(FRESH_PARTS)}")
+    return sorted(set(v), key=FRESH_PARTS.index)
+
+
+def fill(inp, smap: dict, c: dict, profile: dict | None = None, fresh=(), st: dict | None = None) -> tuple[dict, dict, dict]:
+    """``(stage b, stage d, usage)``: one Sonnet call from the source map, then finish(). Opus is called only for a part the person asked
+    to be written fresh (``fresh``, write_fresh) and for a slide with no source but a base in the brief (gap_fill)."""
     from . import stages   # noqa: PLC0415
     obj, usage = stages._call(STAGE, _user(smap), stages._sysmsg("m_map_fill.md", STAGE, profile))
     b, d = finish(obj, inp, smap, c)
     usages = [usage]
+    fresh = check_fresh(list(fresh or []))
+    if "storyline" in fresh:   # today's storyline writer; the work below is then written against it
+        nb, u = stages.storyline(inp, {**(st or {}), "c": c}, profile)
+        b = {**nb, "sourced": True, "fresh": True}
+        usages.append(u)
+    dparts = [p for p in fresh if p != "storyline"]
+    if dparts:
+        got, us = write_fresh(inp, {**(st or {}), "b": b, "c": c}, profile, dparts, d)
+        d.update(got)
+        if "idea" in dparts:
+            d.pop("idea_from", None)   # the idea is no longer the route's
+        usages += us
+    if fresh:
+        d["fresh"] = fresh
     todo = [g for g in smap.get("no_source") or [] if g.get("base")]
     if todo:
         extra, u = gap_fill(smap, d, todo, profile)
         d.update(extra)
         usages.append(u)
     return b, d, stages._sum(usages)
+
+
+def write_fresh(inp, st: dict, profile: dict | None, parts: list, d: dict) -> tuple[dict, list]:
+    """The parts of stage d the person asked to be written fresh, each by stage d's own part (Opus, today's prompts and input), and only
+    those: ``({field: value}, [usage])``. The idea part leaves out the route's fixed line; executions are written for the channels the
+    map-and-fill chose (or the new idea's plan); plan and case read the executions as they now stand."""
+    from . import stages as S   # noqa: PLC0415
+    user, reqs, fixed, _ = S.idea_input(inp, st, keep_route="idea" not in parts)
+    system = S._sysmsg("d_idea.md", "d", profile)
+    msgs = S.message_requirements(reqs)
+    texts = {m["id"]: m["text"] for m in msgs}
+    usages: list = []
+    out: dict = {}
+    head = None
+    if "idea" in parts:
+        head = S._part("idea", "d_idea", user + S._idea_part_text(msgs), system, usages)
+        out.update({k: head[k] for k in ("campaign_line", "idea", "how_it_answers") if head.get(k)})
+    core = {k: (out.get(k) or d.get(k)) for k in ("campaign_line", "idea", "how_it_answers") if out.get(k) or d.get(k)}
+    if "executions" in parts:
+        raw = head.get("executions") if head else [{"id": x.get("id"), "channel": x.get("channel"), "carries": []} for x in d.get("executions") or []]
+        plan = S._exec_plan(raw, msgs)
+        ctx = f"\n<idea>{json.dumps(core, ensure_ascii=False)}</idea>\n<execution_plan>{json.dumps(plan, ensure_ascii=False)}</execution_plan>"
+        written, lines = {}, []
+        for n, i in enumerate(range(0, len(plan), S.EXEC_BATCH), 1):
+            batch = plan[i:i + S.EXEC_BATCH]
+            got = S._part(f"exec_{n}", "d_exec", user + ctx + S._exec_part_text(batch, texts), system, usages, expect={"batch": batch, "plan": plan})
+            written.update({pid: {**x, "id": pid} for pid, x in S._match(got.get("executions"), batch, plan).items()})
+            lines += [m for m in got.get("messages") or [] if isinstance(m, dict) and m.get("req")]
+        out["executions"] = [written[p["id"]] for p in plan if p["id"] in written]
+        out["messages"] = lines
+    work = [{k: x.get(k) for k in ("id", "channel", "role", "copy", "answer")} for x in out.get("executions") or d.get("executions") or []]
+    ctx = f"\n<idea>{json.dumps(core, ensure_ascii=False)}</idea>\n<executions>{json.dumps(work, ensure_ascii=False)}</executions>"
+    if "plan" in parts:
+        out.update(S._owned(S._part("plan", "d_plan", user + ctx + S.PLAN_PART, system, usages), S.PLAN_FIELDS))
+    if "case" in parts:
+        meas = out.get("measurement") if isinstance(out.get("measurement"), list) else d.get("measurement") or []
+        out.update(S._owned(S._part("case", "d_case", user + ctx + f"\n<measurement>{json.dumps(meas, ensure_ascii=False)}</measurement>" + S.CASE_PART,
+                                    system, usages), S.CASE_FIELDS))
+    return out, usages
 
 
 def gap_fill(smap: dict, d: dict, todo: list, profile: dict | None = None) -> tuple[dict, dict]:
@@ -338,4 +406,5 @@ def view(smap: dict | None) -> dict | None:
             "touchpoints": [t["label"] for t in (smap.get("route") or {}).get("touchpoints") or []],
             "brief_fields": sorted((smap.get("brief") or {}).keys()), "findings": len((smap.get("research") or {}).get("findings") or []),
             "pins": len((smap.get("research") or {}).get("pins") or []), "brand": smap.get("brand"),
-            "no_source": smap.get("no_source"), "to_confirm": smap.get("to_confirm")}
+            "no_source": smap.get("no_source"), "to_confirm": smap.get("to_confirm"), "fresh": smap.get("fresh") or [],
+            "parts": list(FRESH_PARTS)}

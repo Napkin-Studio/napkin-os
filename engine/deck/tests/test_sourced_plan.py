@@ -192,3 +192,57 @@ def test_stage_e_never_narrows_a_sourced_decks_brief_headlines():
     assert not sourced.keeps_brief_words(sourced_deck, {"type": "audience"}, ["brief:audience"])
     b, _ = sourced.finish(_reply(_c()), _inp(), sourced.source_map(_inp(), None, _c(), (DOC, BOARD)), _c())
     assert sourced.is_sourced_deck({"meta": {"stages": {"b": b["produced_by"]}}})
+
+
+def test_fresh_parts_are_checked():
+    assert sourced.check_fresh(None) == [] and sourced.check_fresh(["case", "storyline", "case"]) == ["storyline", "case"]
+    with pytest.raises(ValueError):
+        sourced.check_fresh(["everything"])
+
+
+def test_a_part_asked_fresh_is_the_only_extra_call(monkeypatch):
+    inp, c = _inp(), _c()
+    m = sourced.source_map(inp, None, c, (DOC, BOARD))
+    calls = []
+
+    def fake(stage, user, system):
+        part = stages._PART.check if getattr(stages._PART, "check", None) else stage
+        calls.append(part)
+        if stage == "m":
+            return _reply(c), {"calls": 1, "secs": 1.0, "model": stages.MODELS[stage], "usd": 0.1}
+        return ({"channel_roles": [{"channel": "Stations", "role": "fresh"}], "measurement": [], "timeline": [], "process": []},
+                {"calls": 1, "secs": 1.0, "model": stages.MODELS[stage], "usd": 0.5})
+    monkeypatch.setattr(stages, "_call", fake)
+    b, d, usage = sourced.fill(inp, m, c, PROFILE, ["plan"], {"a": {"requirements": []}})
+    assert calls == ["m", "d_plan"], "reuse everything else; one Opus part for the plan"
+    assert d["channel_roles"][0]["role"] == "fresh" and d["fresh"] == ["plan"]
+    assert d["campaign_line"] == stages.carried_idea(next(t for t in c["territories"] if t["id"] == c["chosen"]))["campaign_line"]
+    assert usage["usd"] == 0.6
+
+
+HERE = Path(__file__).parent
+
+
+def _key(body):
+    req = server.validate_request(body, server.Settings({"NAPKIN_DECK_REPLAY": str(HERE)}))
+    return server.inputs_key(req["inputs"], req), req
+
+
+def _body(**inp):
+    return {"doc": "d", "inputs": {"prompt": {"text": "x", "client": "Acme", "project": "p", "agency": ""}, "kind": "agency", **inp},
+            "brief_upstream": {"id": "b1", "data": {"objectives": "sell"}}, "territories_upstream": {"id": "t1", "data": BOARD},
+            "members": {"facts": [{"id": "f1", "claim": "one"}], "findings": []}}
+
+
+def test_fresh_parts_and_left_out_sources_are_in_the_run_key():
+    base, _ = _key(_body())
+    assert _key(_body(fresh_parts=[]))[0] == base, "nothing asked fresh keeps the key"
+    k1, r1 = _key(_body(fresh_parts=["plan"]))
+    k2, _ = _key(_body(fresh_parts=["plan", "case"]))
+    assert len({base, k1, k2}) == 3 and r1["fresh"] == ["plan"]
+    k3, r3 = _key(_body(exclude_upstream=["t1", "research"]))
+    assert k3 != base and r3["territories_upstream"] is None and r3["members"] is None and r3["brief_upstream"]
+    with pytest.raises(server.Refused):
+        _key(_body(fresh_parts=["all"]))
+    with pytest.raises(server.Refused):
+        _key(_body(exclude_upstream="t1"))

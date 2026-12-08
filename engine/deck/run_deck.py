@@ -1015,7 +1015,7 @@ def _judge_insight(a, inp, st: dict, profile: dict, rep: dict) -> None:
     from . import stages
     if not assemble.valid_candidates(st.get("b") or {}) or not profiles.runs(profile, "b"):
         return
-    if (st.get("b") or {}).get("sourced"):   # deck-simple-plan: the insight is the brief's and the research's, reviewed there; no judge, no Opus retry
+    if (st.get("b") or {}).get("sourced") and not st["b"].get("fresh"):   # deck-simple-plan: the insight is the brief's and the research's, reviewed there; no judge, no Opus retry
         rep["stages"]["insight_judge"] = {"source": "skipped: the storyline was taken from the brief and the research (sourced)"}
         return
     jp, bp = a.stages / "insight_judge.json", a.stages / STAGE_FILES["b"]
@@ -1190,8 +1190,10 @@ def _sourced_plan(a, inp, st: dict, profile: dict, terr_up, deck_ctx, rep: dict)
         st["c"]["usage"] = dict(zero)
         cp.write_text(json.dumps(st["c"], indent=1, ensure_ascii=False))
     smap = sourced.source_map(inp, st.get("a"), st["c"], terr_up, (deck_ctx or {}).get("brand"))
+    fresh = sourced.check_fresh([x.strip() for x in (getattr(a, "fresh", "") or "").split(",") if x.strip()])
+    smap["fresh"] = fresh
+    b, d, usage = sourced.fill(inp, smap, st["c"], profile, fresh, st)
     (a.stages / sourced.MAP_FILE).write_text(json.dumps(smap, indent=1, ensure_ascii=False))
-    b, d, usage = sourced.fill(inp, smap, st["c"], profile)
     b["usage"] = usage
     d["usage"] = {**zero, "with": "b_storyline (the same map-and-fill call)"}
     (a.stages / STAGE_FILES["d"]).write_text(json.dumps(d, indent=1, ensure_ascii=False))
@@ -1555,6 +1557,9 @@ def main(argv=None):
                     help="the Territories document this deck was spun off from, carried whole (JSON {id, data}): the routes the person sent are gate 2's "
                          "territories (the judge's first pre-picked) and the route picked is the one the idea is written from, with its own lines. No model "
                          "is called for stage c. A --deck document that carries one under data.upstream needs no flag. A stage c already recorded stands")
+    ap.add_argument("--fresh", default="", metavar="PARTS",
+                    help="deck-simple-plan: on a deck planned from its sources, the parts to write fresh with today's writers instead of reusing "
+                         "the sources (comma list of storyline, idea, executions, plan, case). Each is one model call or a few, for that part only")
     ap.add_argument("--production-fetch", action="store_true",
                     help="with --production FILE: download picked pictures from their https:// locations (hosts on policy/production_fetch.yaml only; "
                          "empty by default, so it refuses until the hosts are named). Off: nothing is downloaded")
@@ -1616,6 +1621,11 @@ def main(argv=None):
         prod_picks[sk] = {"key": key, "by": "a person (--production-pick)", "at": time.strftime("%Y-%m-%dT%H:%M:%S")}
     if a.images_only and a.live:
         ap.error("--images-only never calls a text model: drop --live")
+    try:   # deck-simple-plan: the parts to write fresh are checked before any stage
+        from . import sourced as _sourced   # noqa: PLC0415
+        _sourced.check_fresh([x.strip() for x in a.fresh.split(",") if x.strip()])
+    except ValueError as e:
+        ap.error(f"--fresh: {e}")
     if a.cap_usd is not None and not (0 < a.cap_usd <= 2.5):
         ap.error("--cap-usd must be above 0 and at most 2.50: the per-deck cap is Sai's and nothing raises it")
     a.cap_raise_req = None
