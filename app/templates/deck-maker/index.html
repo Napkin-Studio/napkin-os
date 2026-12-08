@@ -5858,7 +5858,11 @@ var DeckSources = (function () {
       endBuild(); return;
     }
     var err = hostErr(res);
-    if (err) { j.state = 'failed'; j.error = err; endBuild(); toast(err, true); return; }
+    if (err) {
+      j.state = 'failed'; j.error = err; endBuild(); toast(err, true);
+      if (j.id && d().run.state === 'building') syncLater();   // deck-simple-page: the middleware did not answer the poll; the engine may still build: read it again soon
+      return;
+    }
     var b = mwBody(res);
     var refused = landingRefusal(b);
     if (refused) { LANDING_ERROR = refused; j.state = 'failed'; j.error = refused; endBuild(); toast(refused, true); return; }
@@ -5906,6 +5910,7 @@ var DeckSources = (function () {
     j.pollFails = 0; j.state = 'failed';
     j.error = 'This page lost touch with the deck builder, so it cannot say how the build is going. The deck may still be building: reload the page to pick it up again.';
     render(); toast(j.error, true);   // the job id stays stored: a reload resumes it
+    if (d().run.state === 'building') syncLater();   // deck-simple-page: and the page reads the engine itself, with growing waits, until it answers
   }
   function buildUnreachable(e) {
     if (!JOB) return;
@@ -5956,15 +5961,23 @@ var DeckSources = (function () {
     SYNC.busy = true; SYNC.last = Date.now(); view.syncing = why || 'check';
     render();
     window.clan.apiProxy('middleware', { task: 'sync_deck', input: {} }).then(onSyncReply, function () {
-      SYNC.busy = false; view.syncing = false; render();
-      toast('The deck builder could not be reached to check on the build. Press Check now again in a moment.', true);
+      SYNC.busy = false; view.syncing = false; SYNC.fails = (SYNC.fails || 0) + 1; render();
+      toast('The deck builder could not be reached to check on the build. This page tries again by itself.', true);
+      if (d().run.state === 'building') syncLater();
     });
     return true;
+  }
+  /** Read the engine again after a wait that grows (5 s, 10 s, 20 s, then every 60 s) while the document says building and nothing answers. */
+  function syncLater() {
+    clearTimeout(SYNC.t);
+    var wait = Math.min(SYNC_POLL_MS * Math.pow(2, SYNC.fails || 0), 60000);
+    SYNC.t = setTimeout(function () { if (d().run.state === 'building') syncDeck('retry'); }, wait);
   }
   function onSyncReply(res) {
     SYNC.busy = false; view.syncing = false;
     var err = hostErr(res);
-    if (err) { render(); toast(err, true); return; }
+    if (err) { SYNC.fails = (SYNC.fails || 0) + 1; render(); toast(err, true); if (d().run.state === 'building') syncLater(); return; }
+    SYNC.fails = 0;
     var b = mwBody(res), job = b && b.job;
     // a build_deck job of this document still runs in the middleware: follow it, as after a 409 job_state
     if (b.task === 'build_deck' && job && typeof job.id === 'string' && BUSY_JOB[job.state] && !(JOB && BUSY_JOB[JOB.state])) {
@@ -6347,7 +6360,8 @@ var DeckSources = (function () {
       (open ? '<div class="pkm-m" role="menu" aria-label="' + esc(label) + '"' + (keep ? ' data-keep-menu' : '') + '>' + body + '</div>' : '') + '</div>';
   }
   function menuItem(attr, label, note, on) {
-    return '<button type="button" class="pkm-i" role="menuitemradio" aria-checked="' + !!on + '" ' + attr + '><b>' + esc(label) + '</b>' + (note ? '<em>' + esc(note) + '</em>' : '') + '</button>';
+    var notes = Array.isArray(note) ? note : note ? [note] : [];
+    return '<button type="button" class="pkm-i" role="menuitemradio" aria-checked="' + !!on + '" ' + attr + '><b>' + esc(label) + '</b>' + notes.map(function (n, i) { return '<em' + (i ? ' class="mono"' : '') + '>' + esc(n) + '</em>'; }).join('') + '</button>';
   }
   /** The Change sheet a different type opens on a deck already built (the type picker's own, unchanged). */
   function typeSheet(s) {
@@ -6363,7 +6377,7 @@ var DeckSources = (function () {
   function pickRow(s, format) {
     var t = L.deckTypeOf(s.raw), on = shownType(t), card = L.cardOf(t.id);
     var tval = (card ? card.label : 'Agency pitch') + (t.source === 'inferred' ? ' (suggested)' : t.source === 'default' ? ' (default)' : '');
-    var types = L.offeredCards(s.raw).map(function (c) { return menuItem('data-dpick="' + esc(c.id) + '"', c.label, c.one_line + ' ' + L.typeCaption(c, format, L.recipesOn(s.raw)), on === c.id); }).join('') +
+    var types = L.offeredCards(s.raw).map(function (c) { return menuItem('data-dpick="' + esc(c.id) + '"', c.label, [c.one_line, L.typeCaption(c, format, L.recipesOn(s.raw))], on === c.id); }).join('') +
       menuItem('data-dpick="none"', 'Not sure', 'Decide from my brief: an agency pitch when nothing says otherwise.', !on);
     var use = menuItem('data-format="pitch"', 'Presented', 'Short slides you talk to, then a hidden appendix.', format !== 'full') +
       menuItem('data-format="full"', 'Sent to read', 'A leave-behind, read without you.', format === 'full');
@@ -6374,8 +6388,8 @@ var DeckSources = (function () {
     var signs = menuItem('data-stopall="0"', 'Storyline only', 'One stop for your OK on the storyline; the deck builder picks the route and the idea when the choice is clear, and says why.', !every) +
       menuItem('data-stopall="1"', 'Every step', 'Stops at the storyline, the territory and the idea.', every);
     var looks = (L.DECK_TYPES.filter(function (x) { return x.id === t.id; })[0] || {}).looks, hints = L.typeHints(t.id, s.raw);
-    if (hints.line) types += '<p class="hint" data-type-hints>' + esc(hints.line) + '</p>';
-    var say = t.source === 'inferred' ? '<p class="hint" data-type-say>' + esc('Looks like ' + looks + (t.quote ? ': you wrote "' + t.quote + '"' + (/[.!?]$/.test(t.quote) ? '' : '.') : '.')) + ' <button type="button" class="lnk" data-menu="type">Change</button></p>' : '';
+    if (hints.line) types += '<p class="note u-small" data-type-hints>' + esc(hints.line) + '</p>';
+    var say = t.source === 'inferred' ? '<p class="note u-small" data-type-say>' + esc('Looks like ' + looks + (t.quote ? ': you wrote "' + t.quote + '"' + (/[.!?]$/.test(t.quote) ? '' : '.') : '.')) + ' <button type="button" class="lnk" data-menu="type">Change</button></p>' : '';
     return '<div class="picks" data-picks>' + pickMenu('type', 'Type', tval, types) + pickMenu('use', 'Use', format === 'full' ? 'Sent to read' : 'Presented', use) +
       pickMenu('look', 'Look', lval, lookBody(s) || '<p class="note">No look to choose yet: the deck wears the standard look.</p>', true) +
       pickMenu('signoffs', 'Sign-offs', every ? 'Every step' : 'Storyline only', signs) + '</div>' + say;
@@ -6421,7 +6435,7 @@ var DeckSources = (function () {
       chips.map(function (c) {
         return '<button type="button" class="uchip' + (c.on ? '' : ' off') + '" role="checkbox" aria-checked="' + c.on + '" data-src-toggle="' + esc(c.key) + '" data-src-kind="' + esc(c.kind) + '"' + (c.none ? ' disabled' : '') + '>' +
           '<span class="ubox" aria-hidden="true">' + (c.on ? '✓' : '') + '</span>' + esc(c.name) + ' <span class="usub">' + esc(c.sub) + '</span></button>';
-      }).join('') + '</div><p class="hint" data-using-hint>' + esc(hint) + '</p></div>';
+      }).join('') + '</div><p class="note u-small u-mt" data-using-hint>' + esc(hint) + '</p></div>';
   }
   /** Change (folded): who it is for, the agency, slide size, pictures when short, the Production file, and Reuse or Write fresh per part. */
   function changeArea(s, format, ch) {
@@ -6440,7 +6454,7 @@ var DeckSources = (function () {
         return '<button class="pick" data-size="' + z.id + '" aria-pressed="' + (sz.canvas === z.id) + '"><b>' + esc(z.label) + '</b><span>' + esc(z.note) + (sz.dflt === z.id ? ' (default)' : '') + '</span></button>';
       }).join('') + '</div>' + mkPicsSwitch(s) + prodSourceCard(s) +
       '<div class="eyebrow dark u-mt u-mb">Reuse or write fresh</div><div class="parts" data-parts>' + parts + '</div>' +
-      '<p class="hint">Reuse is the default wherever a source has the part. Write fresh asks the model for that part only.</p></details>';
+      '<p class="note u-small u-mt">Reuse is the default wherever a source has the part. Write fresh asks the model for that part only.</p></details>';
   }
   /** The files attached, one small line each, with what the build read of them (package 61). */
   function docLines(s, docs) {
@@ -7037,7 +7051,7 @@ var DeckSources = (function () {
   function runCaption(s, rv, who) {
     var n = nameOf(who), meta = runMeta(s), slow = view.slowShown && s.run.state === 'building';
     var tail = rv.tail.map(function (t) { return '<div class="ctail">' + esc(t) + '</div>'; }).join('');
-    var lost = s.run.state === 'building' && mwOn() && !isReplay() && !(JOB && BUSY_JOB[JOB.state]) && !stoppingNow(s.run);
+    var lost = s.run.state === 'building' && mwOn() && !(JOB && BUSY_JOB[JOB.state]) && !stoppingNow(s.run);   // a replay too: reading costs nothing
     return '<div class="dkcap" data-run-caption><div class="dkag">' + esc(n.name) + '</div><h1 class="sm u-mb">' + esc(view.syncing ? 'Checking where the deck is' : rv.title) + '</h1>' +
       '<p class="note">' + esc(view.syncing ? 'Reading the deck builder’s real state. It takes a second and costs nothing.' : rv.lede) + '</p>' +
       (meta ? '<p class="note" data-run-meta>' + esc(meta) + '</p>' : '') + (tail ? '<div class="dkruntail">' + tail + '</div>' : '') +
