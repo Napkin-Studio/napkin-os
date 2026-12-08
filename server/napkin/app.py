@@ -296,6 +296,18 @@ class Middleware:
             self.jobs.add(job)
             job.start()
             return self.brief_envelope(job, job.reply_change(clan))
+        if mod.KIND == "deck_sync":
+            # sync_deck (deck-simple-page): a build_deck job of this document still running here is the truth, and its reply is the
+            # answer (the page follows it, as after a 409 job_state); else the engine is read once and its state written back.
+            running = self.jobs.unfinished(scope, doc, ("build_deck",))
+            if running:
+                return self.brief_envelope(running[0], running[0].reply_change(clan))
+            caps = self.caps(handler)
+            jid = self.jobs.new_id()
+            t0 = iso()
+            result, change = mod.run(req, caps, self.settings, jid)
+            job = {"id": jid, "state": "done", "progress": {"done": 1, "total": 1}, "started_at": t0, "finished_at": iso(), "error": None}
+            return self.envelope(task, handler, job, result, change, caps)
         if mod.KIND in ("deck_file", "territories_file"):   # attach_production: hand the deck engine the person's Production file; no change to the document
             caps = self.caps(handler)
             jid = self.jobs.new_id()
