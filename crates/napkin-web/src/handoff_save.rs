@@ -246,15 +246,17 @@ fn chain_of(clan: &ClanFile) -> clan_sdk::Result<DecisionChain> {
     DecisionChain::from_yaml(&clan.read_entry(CHAIN)?)
 }
 
-/// The stored document's `lease` decisions the sent chain does not hold, in
-/// the stored (newest-first) order: what the handoff writes added.
+/// The stored document's handoff steps (`lease` decisions with a handoff
+/// action, [`handoff::is_handoff_step`]) the sent chain does not hold, in the
+/// stored (newest-first) order: what the handoff writes added. An edit-lock
+/// take-over is a `lease` too, but an edit: it is never carried.
 fn unseen_leases(stored: &ClanFile, sent: &ClanFile) -> clan_sdk::Result<Vec<Decision>> {
     let theirs = chain_of(sent)?;
     let known = theirs.ids();
     Ok(chain_of(stored)?
         .decisions
         .into_iter()
-        .filter(|d| d.kind.as_deref() == Some(handoff::LEASE_KIND))
+        .filter(handoff::is_handoff_step)
         .filter(|d| d.id.as_deref().is_some_and(|id| !known.contains(id)))
         .collect())
 }
@@ -275,6 +277,56 @@ mod tests {
         assert!(!log.reaches("doc-1", "v9", "v2"), "a base nobody recorded");
         assert!(!log.reaches("doc-2", "v0", "v2"), "another document's list");
         assert!(!log.reaches("doc-1", "v0", "v3"));
+    }
+
+    fn with_chain(decisions: Vec<Decision>) -> ClanFile {
+        let bytes = clan_sdk::create(clan_sdk::CreateOptions {
+            title: "Invented".into(),
+            brief: String::new(),
+            document_type: None,
+            no_render: true,
+            schema: None,
+        })
+        .unwrap();
+        let clan = ClanFile::from_bytes(bytes).unwrap();
+        let mut chain = DecisionChain::default();
+        for d in decisions.into_iter().rev() {
+            chain.prepend(d);
+        }
+        let mut b = ClanBuilder::new(clan.manifest().clone());
+        for (path, bytes) in clan.read_all_entries().unwrap() {
+            if path != MANIFEST_PATH && path != CHAIN {
+                b.add_entry(path, bytes);
+            }
+        }
+        b.add_entry(CHAIN, chain.to_yaml().unwrap());
+        ClanFile::from_bytes(b.build().unwrap()).unwrap()
+    }
+
+    fn with_id(mut d: Decision, id: &str) -> Decision {
+        d.id = Some(id.into());
+        d
+    }
+
+    #[test]
+    fn only_handoff_steps_are_carried_never_a_take_over() {
+        let assign = with_id(
+            handoff::lease_decision(handoff::action::ASSIGN, "to keith", "t2", "doc", &[]),
+            "d_assign",
+        );
+        let mut takeover = Decision::new("human:aoife@wk", "lock_takeover", "took insight", "t1");
+        takeover.kind = Some(handoff::LEASE_KIND.into());
+        let takeover = with_id(takeover, "d_takeover");
+        let edit = with_id(Decision::new("human:sam@wk", "patch", "", "t0"), "d_edit");
+
+        let stored = with_chain(vec![assign, takeover, edit.clone()]);
+        let sent = with_chain(vec![edit]);
+        let carried: Vec<String> = unseen_leases(&stored, &sent)
+            .unwrap()
+            .into_iter()
+            .filter_map(|d| d.id)
+            .collect();
+        assert_eq!(carried, vec!["d_assign".to_string()]);
     }
 
     #[test]

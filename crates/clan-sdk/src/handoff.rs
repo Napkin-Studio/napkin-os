@@ -63,6 +63,19 @@ pub mod action {
     /// A copy of the document was made (a spin-off) while it was assigned.
     /// Written beside the entry update, in the same change.
     pub const COPY_MADE: &str = "copy_made";
+
+    /// Every handoff step's action. `lease` is not the handoff's alone: an
+    /// edit-lock take-over is a `lease` too (`lock_takeover`), and it is an
+    /// edit, not a handoff step.
+    pub const ALL: [&str; 7] = [ASSIGN, REASSIGN, RECALL, OPENED, DONE, COMPLETE, COPY_MADE];
+}
+
+/// Whether `d` is a handoff step: a `lease` decision whose action is one of
+/// [`action::ALL`]. Another `lease` (a take-over, `lock_takeover`) is an
+/// ordinary edit: it names its actor as the last editor, and a whole-project
+/// save never carries it as a handoff write.
+pub fn is_handoff_step(d: &Decision) -> bool {
+    d.kind.as_deref() == Some(LEASE_KIND) && action::ALL.contains(&d.action.as_str())
 }
 
 /// Whether a `lease` decision with this action is pinned. Only `opened` is
@@ -728,6 +741,22 @@ mod tests {
             assert!(d.kind_is_known());
         }
         assert!(!lease_decision(action::OPENED, "why", "t", "doc", &[]).pinned);
+    }
+
+    #[test]
+    fn only_the_handoff_actions_of_a_lease_are_handoff_steps() {
+        for step in action::ALL {
+            let d = lease_decision(step, "why", "t", "doc", &people(&[KEITH]));
+            assert!(is_handoff_step(&d), "{step} is a handoff step");
+        }
+        // an edit-lock take-over is a lease too, and an edit
+        let mut takeover = Decision::new(KEITH, "lock_takeover", "took over insight", "t");
+        takeover.kind = Some(LEASE_KIND.to_string());
+        assert!(!is_handoff_step(&takeover));
+        // a handoff word on another kind is not a handoff step either
+        let mut other = Decision::new(KEITH, action::ASSIGN, "why", "t");
+        other.kind = Some("patch".to_string());
+        assert!(!is_handoff_step(&other));
     }
 
     #[test]

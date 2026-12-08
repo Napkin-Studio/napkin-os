@@ -231,7 +231,7 @@ pub fn winner(
     chain
         .decisions
         .iter()
-        .filter(|d| d.kind.as_deref() != Some(clan_sdk::handoff::LEASE_KIND))
+        .filter(|d| !clan_sdk::handoff::is_handoff_step(d))
         .find_map(|d| {
             let id = d.actor.as_deref()?.strip_prefix("human:")?.to_string();
             Some((id.clone(), display(&id), Some(d.timestamp.clone())))

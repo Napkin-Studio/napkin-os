@@ -551,3 +551,41 @@ fn the_session_reads_the_entry_it_has_open() {
     let h = w.session().handoff().unwrap().unwrap();
     assert_eq!(h.to(), who(&[KEITH]));
 }
+
+// An edit-lock take-over is a `lease` too, but an edit: it names its taker as
+// the last editor, where a handoff step (opened) never does.
+#[test]
+fn a_take_over_is_an_edit_for_the_listing_and_a_handoff_step_is_not() {
+    use napkin_host::ops::edit_lock::{record_takeover, Takeover, Why};
+    let w = World::new();
+    assert_ne!(w.item().last_editor.as_deref(), Some("aoife@wk"));
+
+    w.session()
+        .perform(&as_person(AOIFE), |c, d| {
+            record_takeover(
+                c,
+                d,
+                &Takeover {
+                    field: "insight".into(),
+                    from: "sam@wk".into(),
+                    why: Why::Idle,
+                },
+            )
+        })
+        .unwrap();
+    assert_eq!(w.leases("lock_takeover").len(), 1);
+    assert_eq!(
+        w.item().last_editor.as_deref(),
+        Some("aoife@wk"),
+        "a take-over is someone editing"
+    );
+
+    w.assign(SAM, &[KEITH]);
+    w.session().handoff_opened_as(&as_person(KEITH)).unwrap();
+    assert_eq!(w.leases("opened").len(), 1);
+    assert_eq!(
+        w.item().last_editor.as_deref(),
+        Some("aoife@wk"),
+        "assign and opened are not edits"
+    );
+}

@@ -115,10 +115,11 @@ pub fn summary(clan: &ClanFile) -> Option<HandoffSummary> {
 }
 
 /// A decision the listing must not count as someone editing the document:
-/// every handoff step is a `lease` (Q-H3: "opened" must not move the pick-up
-/// row's `last_editor`).
+/// a handoff step (Q-H3: "opened" must not move the pick-up row's
+/// `last_editor`). Only the handoff's own `lease` actions: an edit-lock
+/// take-over (`lease`, `lock_takeover`) is an edit like any other.
 pub fn is_handoff_decision(d: &clan_sdk::Decision) -> bool {
-    d.kind.as_deref() == Some(clan_sdk::handoff::LEASE_KIND)
+    clan_sdk::handoff::is_handoff_step(d)
 }
 
 /// A spin-off from an assigned source: the copy noted in the source's entry,
