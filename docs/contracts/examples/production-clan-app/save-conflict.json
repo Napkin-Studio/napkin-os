@@ -7,7 +7,11 @@
     "S0-3",
     "S1-10"
   ],
-  "description": "Two saves from V0: the second is refused with the winner's version and nothing is overwritten.",
+  "description": "Two saves from V0: the second is refused with the winner's version, who saved it and when (by, saved_at), and nothing is overwritten.",
+  "person": {
+    "id": "orla@wk",
+    "name": "Orla Byrne"
+  },
   "documents": [
     {
       "tenant": "5b6f3c1e-9d2a-5c4b-8e7f-0a1b2c3d4e5f",
@@ -68,7 +72,12 @@
             "code": "conflict",
             "message": "This project was saved from somewhere else since you opened it."
           },
-          "latest": "sha256:6254c5234e7d2bde4ec7b5248b8d4cba486fde69f2a6e4edb1d8be6242c869ef"
+          "latest": "sha256:6254c5234e7d2bde4ec7b5248b8d4cba486fde69f2a6e4edb1d8be6242c869ef",
+          "by": {
+            "id": "orla@wk",
+            "name": "Orla Byrne"
+          },
+          "saved_at": "2026-11-23T10:00:00Z"
         }
       }
     },
