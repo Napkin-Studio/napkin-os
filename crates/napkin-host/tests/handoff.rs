@@ -191,9 +191,17 @@ impl World {
         .unwrap();
         let brief = create_instance(&*store, BRIEF, Some("Lúnasa brief".into())).unwrap();
         let w = Self { store, brief };
-        // sam worked in it: a person's edit, under the agency's scope
+        // sam worked in it: a person's edit, under the agency's scope. A title
+        // change records no decision, so sam also writes a field with one:
+        // that is what makes him the listing's last editor.
         w.session()
             .set_title_as(&as_person(SAM), "Lúnasa brief (draft)")
+            .unwrap();
+        w.session()
+            .patch_data_as(
+                &as_person(SAM),
+                r#"{"patch":{"insight":"Harvest is a Friday thing"},"agent":"human","action":"edit insight","rationale":"first draft"}"#,
+            )
             .unwrap();
         w
     }
@@ -435,8 +443,11 @@ fn a_spin_off_of_a_document_never_assigned_writes_nothing_to_it() {
 #[test]
 fn anyone_reassigns_or_recalls_and_copies_stay() {
     let w = World::new();
-    w.assign(SAM, &[KEITH]);
+    // Two assignees, so keith's copy does not finish the handoff (the
+    // automatic completion needs every assignee) and it can still be moved.
+    w.assign(SAM, &[KEITH, AOIFE]);
     let copy = w.spin_off(KEITH);
+    assert_eq!(w.entry().state, HandoffState::Assigned);
     w.session()
         .handoff_reassign_as(&as_person(AOIFE), &who(&[SAM]), None)
         .unwrap();
