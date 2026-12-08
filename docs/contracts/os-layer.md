@@ -1828,11 +1828,18 @@ Always on (additive: a shell that ignores ids sees what it saw before):
 - **Ids.** Every event of a tenant takes the next number of that tenant's
   sequence (from 1) and is sent with `id: <boot>.<seq>`. `boot` is a random
   nonce per server process (`events.rs`; to become Phase 0's `boot`).
-- **Ring and replay.** The last 512 events of each tenant are kept. A stream
-  opened with `Last-Event-ID: <boot>.<n>` (the browser sends it on its own
-  reconnect) is first sent every kept event numbered above `n`, in order.
+- **Ring and replay.** Only refresh signals are replayable:
+  `clan-library-changed`, `apps-changed`, `clients-changed`,
+  `clan-brand-changed`, `napkin-job-settled`. The last 512 of those are kept
+  per tenant. A stream opened with `Last-Event-ID: <boot>.<n>` (the browser
+  sends it on its own reconnect) is first sent every kept one numbered above
+  `n`, in order. Every other event (`clan-open-document`,
+  `clan-request-save`, `clan-export-request`, `napkin-notify`, …) is a
+  request to a shell that was live when it was raised: it has an id but is
+  never replayed, as before ids existed.
 - **`resync`** (`data: {}`) instead of a replay when the id is another
-  process's or unreadable, ahead of the sequence, or older than the ring; it
+  process's or unreadable, ahead of the sequence, or older than a replayable
+  event that has fallen out of the ring; it
   carries `id: <boot>.<head>`. A receiver that falls more than 512 events
   behind is sent `resync` with no id and carries on. A shell answers `resync`
   by reading everything again.

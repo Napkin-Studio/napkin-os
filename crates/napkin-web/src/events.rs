@@ -9,10 +9,12 @@
 //! and the route table stays the only source of truth for what can be raised.
 //!
 //! Every event a tenant is sent gets the next number of that tenant's
-//! sequence and is kept in a ring of the last [`RING`], so a tab that
-//! reconnects with `Last-Event-ID: <boot>.<seq>` is sent what it missed, or
-//! `resync` when that cannot be known (another process's id, an id older than
-//! the ring, a receiver that lagged). The push events of features/catalog-push
+//! sequence. The replayable ones ([`REPLAYED`]: refresh signals) are kept in a
+//! ring of the last [`RING`], so a tab that reconnects with
+//! `Last-Event-ID: <boot>.<seq>` is sent those it missed, or `resync` when
+//! that cannot be known (another process's id, a replayable event that fell
+//! out of the ring since, a receiver that lagged). Requests to a live shell are
+//! never replayed. The push events of features/catalog-push
 //! (`clan-library-changed`, `apps-changed`, `clients-changed`,
 //! `clan-brand-changed`) are napkin-web's own and come from the catalog through
 //! [`PushSink`]; they are not `HostEvent`s.
@@ -62,19 +64,43 @@ pub struct ServerEvent {
 /// under the same lock misses nothing and is sent nothing twice.
 struct Channel {
     seq: AtomicU64,
-    ring: parking_lot::Mutex<VecDeque<(u64, ServerEvent)>>,
+    /// Replayable events only ([`REPLAYED`]), and the number of the newest
+    /// one that fell out of it (0 when none has).
+    ring: parking_lot::Mutex<Ring>,
     tx: broadcast::Sender<ServerEvent>,
+}
+
+#[derive(Default)]
+struct Ring {
+    kept: VecDeque<(u64, ServerEvent)>,
+    dropped: u64,
 }
 
 impl Channel {
     fn new() -> Self {
         Self {
             seq: AtomicU64::new(0),
-            ring: parking_lot::Mutex::new(VecDeque::with_capacity(RING)),
+            ring: parking_lot::Mutex::new(Ring {
+                kept: VecDeque::with_capacity(RING),
+                dropped: 0,
+            }),
             tx: broadcast::channel(BACKLOG).0,
         }
     }
 }
+
+/// The events a reconnecting tab is replayed: state-refresh signals, safe to
+/// hear late. Every other event (`clan-open-document`, `clan-request-save`,
+/// `clan-export-request`, `napkin-notify`, …) is a request to a shell that was
+/// live when it was raised: it keeps an id but is never replayed, as before
+/// the ring existed.
+pub const REPLAYED: &[&str] = &[
+    "clan-library-changed",
+    "apps-changed",
+    "clients-changed",
+    "clan-brand-changed",
+    "napkin-job-settled",
+];
 
 struct Inner {
     /// This process's name in every event id.
@@ -177,12 +203,13 @@ impl EventBus {
             // Within one process an id ahead of the sequence cannot happen; say resync.
             Some(Some(n)) if n > head => (Vec::new(), Some(Resync::Boot)),
             Some(Some(n)) if n == head => (Vec::new(), None),
+            // Only a replayable event that fell out of the ring after `n` is a loss.
             Some(Some(n)) => {
-                let oldest = ring.front().map_or(head + 1, |(s, _)| *s);
-                if n + 1 < oldest {
+                if n < ring.dropped {
                     (Vec::new(), Some(Resync::Old))
                 } else {
                     let missed = ring
+                        .kept
                         .iter()
                         .filter(|(s, _)| *s > n)
                         .map(|(_, e)| e.clone())
@@ -219,10 +246,14 @@ impl EventBus {
             data: data(seq),
             seq,
         };
-        if ring.len() >= RING {
-            ring.pop_front();
+        if REPLAYED.contains(&name) {
+            if ring.kept.len() >= RING {
+                if let Some((s, _)) = ring.kept.pop_front() {
+                    ring.dropped = s;
+                }
+            }
+            ring.kept.push_back((seq, event.clone()));
         }
-        ring.push_back((seq, event.clone()));
         let _ = ch.tx.send(event);
         seq
     }

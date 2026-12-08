@@ -143,7 +143,7 @@ impl Stream {
 fn note(s: &Server, p: &Person, n: u64) -> u64 {
     s.ctx
         .events
-        .publish_raw(&p.tenant, "probe", json!({ "n": n }))
+        .publish_raw(&p.tenant, "apps-changed", json!({ "n": n }))
 }
 
 #[tokio::test]
@@ -169,7 +169,7 @@ async fn a_new_stream_says_hello_with_the_current_id_and_keeps_no_hello() {
     // The hello took no number: the next event is the next one.
     assert_eq!(note(&s, &me, 2), head + 1);
     let next = st.event().await;
-    assert_eq!(next.event, "probe");
+    assert_eq!(next.event, "apps-changed");
     assert_eq!(next.seq(), head + 1);
     // A second tab's opening is not a run of hellos either.
     let mut again = Stream::open(&s, &me, Some(&s.ctx.events.id_of(head + 1))).await;
@@ -190,7 +190,7 @@ async fn a_reconnect_is_replayed_what_it_missed_in_order() {
     let opening = st.until_hello().await;
     let replayed: Vec<u64> = opening
         .iter()
-        .filter(|g| g.event == "probe")
+        .filter(|g| g.event == "apps-changed")
         .map(Got::seq)
         .collect();
     assert_eq!(replayed, seqs[2..].to_vec());
@@ -228,7 +228,7 @@ fn subscribe_from_says_why_it_cannot_replay() {
     let bus = EventBus::with_boot("b00t");
     let t = TenantId::mint();
     for n in 0..3 {
-        bus.publish_raw(&t, "probe", json!({ "n": n }));
+        bus.publish_raw(&t, "apps-changed", json!({ "n": n }));
     }
     let sub = bus.subscribe_from(&t, Some("b00t.1"));
     assert_eq!(sub.resync, None);
@@ -247,7 +247,7 @@ fn subscribe_from_says_why_it_cannot_replay() {
     );
     assert!(bus.subscribe_from(&t, None).replay.is_empty());
     for n in 0..RING {
-        bus.publish_raw(&t, "probe", json!({ "n": n }));
+        bus.publish_raw(&t, "apps-changed", json!({ "n": n }));
     }
     assert_eq!(
         bus.subscribe_from(&t, Some("b00t.1")).resync,
@@ -281,7 +281,7 @@ async fn a_stream_that_lags_is_told_to_resync_and_carries_on() {
     );
     // It carries on with what the receiver still holds, and what comes next.
     let after = st.event().await;
-    assert_eq!(after.event, "probe");
+    assert_eq!(after.event, "apps-changed");
     let n = note(&s, &me, 9999);
     loop {
         let g = st.event().await;
@@ -648,4 +648,36 @@ async fn a_flag_flip_is_said_again_to_every_open_stream_and_never_replayed() {
     let opening = c.until_hello().await;
     assert_eq!(opening.len(), 1);
     assert_eq!(opening[0].json(), json!({ "push": false }));
+}
+
+#[tokio::test]
+async fn a_reconnect_is_never_replayed_a_request_to_a_live_shell() {
+    let s = server();
+    let me = sign_in(&s, "visionary", "napkin").await;
+    let mut st = Stream::open(&s, &me, None).await;
+    let start = s.ctx.events.id_of(st.until_hello().await[0].seq());
+    let bus = &s.ctx.events;
+    let t = &me.tenant;
+    let a = bus.publish_raw(t, "apps-changed", json!({}));
+    let open = bus.publish_raw(t, "clan-open-document", json!({ "path": "doc-x" }));
+    let save = bus.publish_raw(t, "clan-request-save", json!({}));
+    let lib = bus.publish_raw(t, "clan-library-changed", json!({ "docs": ["doc-x"] }));
+    // A live tab hears every one, each with an id.
+    let mut heard = Vec::new();
+    for _ in 0..4 {
+        heard.push(st.event().await.seq());
+    }
+    assert_eq!(heard, vec![a, open, save, lib]);
+    // A reconnect is replayed the refresh signals only, and no resync.
+    let mut again = Stream::open(&s, &me, Some(&start)).await;
+    let opening = again.until_hello().await;
+    let names: Vec<&str> = opening.iter().map(|g| g.event.as_str()).collect();
+    assert_eq!(names, vec!["apps-changed", "clan-library-changed", "hello"]);
+    // Requests passing the ring's size are no loss: nothing to resync.
+    for _ in 0..RING + 10 {
+        bus.publish_raw(t, "clan-open-document", json!({ "path": "doc-y" }));
+    }
+    let mut later = Stream::open(&s, &me, Some(&bus.id_of(lib))).await;
+    let opening = later.until_hello().await;
+    assert_eq!(opening.len(), 1, "{opening:?}");
 }
