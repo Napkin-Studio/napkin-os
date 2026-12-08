@@ -164,7 +164,7 @@ export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDoc
   const blank = useProductionBlank(tool?.id === 'prod' ? ofTool : NONE)
   const inTool = tool?.id === 'prod' ? visibleProductions(ofTool, blank) : ofTool
   const lenses = useLensDots(tool?.id === 'research' ? inTool : NONE)
-  const boards = useDocCounts(tool?.id === 'ideation' ? inTool : NONE, boardCount)
+  const boards = useDocCounts(tool?.id === 'ideation' ? inTool : NONE, boardCount, a => a.board)
   // a repeated word is still a change to the region, so it is said again
   const say = soon?.key === key ? soon.text + (soon.n % 2 ? '' : ' ') : arrival(route, {
     agency: who.agency, client: client?.name, tool: tool?.full, tools: CLIENT_TOOL_ORDER.length, open: inTool.length,

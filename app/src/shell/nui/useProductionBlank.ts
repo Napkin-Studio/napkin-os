@@ -3,11 +3,13 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // Reads each untitled Production project's data for the client's Production page, as useLensDots does for
-// Research's (features/prod-gallery.clan). The rule is productionBlank.ts.
+// Research's (features/prod-gallery.clan). The rule is productionBlank.ts. The desk read answers them all at
+// once (deskRoute.ts); a project it cannot answer is opened.
 
 import { useEffect, useState } from 'react'
 import { host, hasServer } from '../../host'
 import { PRODUCTION_UNTITLED, productionFilmBlank } from './productionBlank'
+import { askDesk, deskData, deskFilmBlank } from './deskRoute'
 
 /** Each Production project's blankness, by path: true blank, false not (or could not be read); absent while its
  *  read is out. Read again only when an item changes. */
@@ -20,10 +22,20 @@ export function useProductionBlank(items: readonly { path: string; updated_at: s
     if (!read.length) return
     let live = true
     const set = (path: string, b: boolean) => { if (live) setBlank(p => (p[path] === b ? p : { ...p, [path]: b })) }
-    for (const i of read) {
-      if (!hasServer || typeof host.docOps !== 'function') { set(i.path, false); continue }
-      void host.docOps(i.path).then(async d => productionFilmBlank(await d.data(), d.manifest?.file_count)).then(b => set(i.path, b), () => set(i.path, false))
+    if (!hasServer || typeof host.docOps !== 'function') {
+      for (const i of read) set(i.path, false)
+      return () => { live = false }
     }
+    const old = (path: string) => {
+      void host.docOps!(path).then(async d => productionFilmBlank(await d.data(), d.manifest?.file_count)).then(b => set(path, b), () => set(path, false))
+    }
+    void askDesk(host, read.map(i => i.path)).then(got => {
+      for (const i of read) {
+        const a = deskData(got?.[i.path])
+        if (a) set(i.path, deskFilmBlank(a))
+        else old(i.path)
+      }
+    })
     return () => { live = false }
     // `key` stands for the items read: read again only when one changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps

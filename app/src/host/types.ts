@@ -844,6 +844,37 @@ export interface HostEvents {
 
 export type Unlisten = () => void
 
+/** One document's data facts in a desk answer: its files, its board's counts, its lenses, whether its data is blank. */
+export interface DeskData {
+  path: string
+  version: string
+  /** `manifest.file_count`. */
+  fileCount: number
+  /** `boardCount(data)`. */
+  board: { cards: number; themes: number; greenlit: number }
+  /** Each lens once, in first-named order, from `lenses_run` and `lenses_skipped`. */
+  lenses: { run: string[]; skipped: string[] }
+  /** `productionDataBlank(data)`. */
+  dataBlank: boolean
+}
+
+/** A desk answer whose decision chain read: the facts the desk shows (useDeskFacts). */
+export interface DeskFacts extends DeskData {
+  /** The newest decision not superseded (else the newest); `you` is the shell's to work out from `actor`. */
+  editor: { id: string; kind: string; name: string; actor: string | null; at: string } | null
+  /** `needsOf(view)`. */
+  calls: (AttentionItem & { by?: 'person' | 'agent' })[]
+  /** `thinOf(view.attention)`. */
+  thin: { text: string; kind: 'finding' | 'fact' | 'point' }[]
+  upstreamChanged: { title: string | null; path: string | null } | null
+  locked: boolean
+  canLock: boolean
+  decisions: number
+}
+
+/** One path's desk answer: its facts; its data facts only, when its chain does not read (`problem`); or why it could not be read. */
+export type DeskAnswer = DeskFacts | (DeskData & { problem: string }) | { path: string; error: string }
+
 /**
  * Who this page is signed in as: the actor the host records a person's writes
  * under (`Ctx.actor`), which is what the decision view calls "You". Nobody
@@ -1035,6 +1066,12 @@ export interface Host {
   /** A document's data as JSON (napkin-web GET /d/{doc}/data): the Brand Clans section reads research found competitors from it. Absent where the host has no such route. */
   documentData?(path: string): Promise<{ data: unknown; title?: string }>
   docOps?(path: string): Promise<DocOps>
+  /**
+   * What the desk and the tool pages show of many documents, in one read (`GET /desk?paths=…`, os-layer §12.7):
+   * no frame token, no frame opened. Keyed by path; null when the host has no such route (a server older than
+   * the shell), so the caller reads each document as before. Absent on a host with one document at a time.
+   */
+  desk?(paths: readonly string[]): Promise<Record<string, DeskAnswer> | null>
 
   // ── Branching one document into another app ───────────────────────────────
   /**

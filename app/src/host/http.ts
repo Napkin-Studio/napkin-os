@@ -29,6 +29,7 @@ import type {
   ClientReopenReply,
   ClientReviewReply,
   DecisionsView,
+  DeskAnswer,
   Host,
   HostEvents,
   InstalledApp,
@@ -136,6 +137,9 @@ async function text(path: string, init?: RequestInit): Promise<string> {
 function postJson(body: unknown): RequestInit {
   return { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
 }
+
+/** The most paths one desk read names (napkin-web desk.rs MAX_PATHS). */
+export const DESK_MAX = 200
 
 /** What napkin-web says as `code` when the token itself is refused (sandbox.rs `STALE_TOKEN`). */
 export const STALE_TOKEN = 'sandbox_token'
@@ -439,6 +443,20 @@ export const httpHost: Host = {
   documentData: (path: string) => json<{ data: unknown; title?: string }>(`/d/${encodeURIComponent(path)}/data`),
   settleJob: (path: string, jobId: string) =>
     json<unknown>(`/d/${encodeURIComponent(path)}/jobs/${encodeURIComponent(jobId)}/settle`, { method: 'POST' }),
+  // One read per 200 paths (the route's most); a path with a comma cannot be named in the list and is left out.
+  desk: async (paths: readonly string[]) => {
+    const want = [...new Set(paths)].filter(p => !p.includes(','))
+    const docs: Record<string, DeskAnswer> = {}
+    for (let at = 0; at < want.length; at += DESK_MAX) {
+      const q = want.slice(at, at + DESK_MAX).map(encodeURIComponent).join(',')
+      const resp = await fetch(`${await base()}/desk?paths=${q}`, { credentials: 'same-origin' })
+      // A server older than the shell: no desk route, and the shell reads each document as before.
+      if (resp.status === 404 || resp.status === 405) return null
+      if (!resp.ok) throw new Error(`desk: ${resp.status}`)
+      Object.assign(docs, ((await resp.json()) as { docs?: Record<string, DeskAnswer> }).docs ?? {})
+    }
+    return docs
+  },
   docOps: async (path: string) => {
     const view = await json<OpenView>(`/d/${encodeURIComponent(path)}`)
     const origin = `${view.sandbox_origin ?? window.location.origin}/s/${view.token}`
