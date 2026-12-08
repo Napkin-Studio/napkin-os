@@ -1914,9 +1914,9 @@ answers `410` with the reason for one release, then goes.
 `docs/contracts/production-clan-app.md` sections 1 to 4 and `docs/contracts/examples/production-clan-app/`).*
 
 - **Save.** `PUT /api/t/{t}/d/{doc}/save` takes the whole `.clan` (`Content-Type: application/vnd.clan+zip`,
-  at most 32 MiB) with `If-Match: "V"` (required; 428 without) and `X-Clan-Reason: interval|accept|manual|handoff|export|landing`.
-  200 answers `{"version","saved_at","snapshot"}` and `ETag`; 409 `{"error":{"code":"conflict",...},"latest":"V3"}`
-  leaves the store untouched; 422 when the document is not an instance of `ie.napkin.production` or the archive's
+  at most 32 MiB) with `If-Match: "V"` (required; 428 without) and `X-Clan-Reason: interval|accept|manual|handoff|export|landing|conflict` (`conflict`: "Save this as a new version" after a 409).
+  200 answers `{"version","saved_at","snapshot"}` and `ETag`; 409 `{"error":{"code":"conflict",...},"latest":"V3","by":{"id","name"}|null,"saved_at"}`
+  (who made the stored version and when; `by`/`saved_at` added 2026-12-08) leaves the store untouched; 422 when the document is not an instance of `ie.napkin.production` or the archive's
   document identity (`manifest.document_id`, else `manifest.id`) is not this document's; 413 over 32 MiB; 404 for a
   missing document or another tenant's. A download of a Production document returns the stored bytes exactly and
   carries `ETag` and `X-Saved-At`, so `If-Match` is the sha256 of what the tool downloaded.
@@ -1928,8 +1928,9 @@ answers `410` with the reason for one release, then goes.
   `crates/napkin-web/src/store.rs`; `napkin-host` stays wasm32-clean (no `std::fs` outside `native`). Every writer,
   not only `save`, passes through it.
 - **Snapshots (host-internal, never a route).** `<store root>/<tenant>/snapshots/<doc-slug>/<unix-ms>-<reason>-<hex12>.clan`.
-  Taken for `accept`, `handoff`, `export`; and for `interval`, `manual`, `landing` when the newest is 10 minutes or
-  older. The newest 50 are kept, the newest is never deleted, they are not listed in the library, and each tenant's
+  Taken for `accept`, `handoff`, `export`, `conflict`; and for `interval`, `manual`, `landing` when the newest is 10 minutes or
+  older. A save that replaces a version someone else saved (reason `conflict`, or over another person's last save) first
+  snapshots the replaced version with reason `replaced`, whatever the clock says (baseline C5; never sent by a browser). The newest 50 are kept, the newest is never deleted, they are not listed in the library, and each tenant's
   ring is inside the tenant's directory. **Restore** is a documented copy, never a route: a person with access to the store takes the wanted snapshot file and uploads it as a new document (`POST /api/t/{t}/documents/upload`, the same call the tool's "open a file" uses), or copies it over the document's file in the tenant's directory while the server is stopped. The snapshot ring is read, never overwritten.
 - **Trash.** `DELETE /d/{doc}` moves a document to `<tenant>/trash/` for 30 days and keeps its title, tool, client and who deleted it; `GET /trash[?client=]` lists them (`production-clan-app.md` 8a). Every tool shares this one Trash.
 - **Decision: whole-document save is a stepping stone.** The approved design (owner: Shrey) saves the whole file and
