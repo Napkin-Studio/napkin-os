@@ -6,9 +6,9 @@
 // elsewhere: the link chip, the update notice, and its own name once its app
 // renames it (features/spinoff-and-links). The library listing the shell
 // already reads every 5 s says when any document changed and what each is
-// called now. With push, an event filter takes over from the stamp (eventTouches). Pure: no host, no React.
+// called now. With push, events take over from the stamp (linksAgain, targetsAgain). Pure: no host, no React.
 
-import type { LibraryItem, RelatedView, UpstreamView } from '../host'
+import type { LibraryItem } from '../host'
 
 /** Changes whenever a document other than `docPath` changes: what makes the open one read its links again. */
 export function othersStamp(items: readonly LibraryItem[] | null | undefined, docPath: string): string {
@@ -20,48 +20,33 @@ export function othersStamp(items: readonly LibraryItem[] | null | undefined, do
 }
 
 /**
- * With push (features/catalog-push) the side reads follow events instead of `othersStamp`: what the open document
- * shows of others can change only when one of these changes. `linked` are the paths of what it was made from and
- * what was made from it (`/related`, `/upstream`); `unnamed` says some of them came without a path, or they were not
- * read yet, so an event cannot be told apart from them; `accepts` are the apps it may link (`attach.accepts`).
+ * With push (features/catalog-push) the side reads follow `clan-library-changed` instead of `othersStamp`. What the
+ * open document links and was made from (`/related`, `/upstream`) can change with any other document: one made
+ * from it in another tab is new to its downstream, and its path is in no list the shell holds. So those are read
+ * again on any event that names another document, as the stamp did (`linksAgain`); only what it may link
+ * (`/attach-targets`) is filtered, by the apps it accepts (`targetsAgain`). `accepts` are `attach.accepts`.
  */
-export interface SideReadScope {
+export interface TargetScope {
   docPath: string
-  linked: readonly string[]
-  unnamed: boolean
   accepts: readonly string[]
   items: readonly LibraryItem[] | null | undefined
 }
 
-/** The paths the open document's upstream and downstream views name, and whether any of them is named by id alone. */
-export function linkedOf(related: RelatedView | null | undefined, upstream: UpstreamView | null | undefined): { linked: string[]; unnamed: boolean } {
-  // Not read yet: nothing is known, so every event counts.
-  if (!related || !upstream) return { linked: [], unnamed: true }
-  const entries = [...related.upstream, ...related.downstream, ...upstream.upstream]
-  const byId = new Map<string, string>()
-  let unnamed = false
-  for (const e of entries) {
-    if (e.path) byId.set(e.document_id, e.path)
-    else unnamed = true
-  }
-  // What it carries is named by id; it is the same document as an upstream entry with a path, or unknown.
-  if (upstream.carried && !byId.has(upstream.carried.document_id)) unnamed = true
-  return { linked: [...new Set(byId.values())], unnamed }
+/** Whether an event naming `docs` is one to read links and source again for: it names a document other than the open one (its own write is read by its own hooks), or does not say which. */
+export function linksAgain(docs: readonly string[] | null | undefined, docPath: string): boolean {
+  return !Array.isArray(docs) || docs.some(d => d !== docPath)
 }
 
 /**
- * Whether an event naming `docs` (`clan-library-changed`) is one the open document's side reads must read again for:
- * it names the open document, a document it was made from or that was made from it, or a document of an app it may
- * link. Where the shell cannot tell, it reads again rather than miss one: no list of documents, a linked document
- * known by id alone or not read yet (upstream and downstream are not all known client-side), or a document the
- * library listing does not have (new, or the listing is behind) so its app is unknown.
+ * Whether an event naming `docs` is one to read the link targets again for: another document of an app it may
+ * link, or one the listing does not have (new, or the listing is behind), whose app is not known. Where the shell
+ * cannot tell, it reads again.
  */
-export function eventTouches(docs: readonly string[] | null | undefined, scope: SideReadScope): boolean {
+export function targetsAgain(docs: readonly string[] | null | undefined, scope: TargetScope): boolean {
   if (!Array.isArray(docs)) return true
   const items = new Map((scope.items ?? []).map(i => [i.path, i]))
   return docs.some(d => {
-    if (d === scope.docPath) return true
-    if (scope.unnamed || scope.linked.includes(d)) return true
+    if (d === scope.docPath) return false
     const item = items.get(d)
     if (!item) return true
     return !!item.app_id && scope.accepts.includes(item.app_id)

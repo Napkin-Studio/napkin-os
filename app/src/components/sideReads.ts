@@ -37,27 +37,53 @@ export function readUpstream(h: Pick<Host, 'upstream'>, enabled: boolean, got: (
   return () => { live = false }
 }
 
-/** Ask for the link targets and what is related, or nothing yet while the page is still coming in. */
-export function readLinks(h: Pick<Host, 'attachTargets' | 'related'>, enabled: boolean, got: (targets: AttachTarget[] | null, related: RelatedView | null) => void): (() => void) | undefined {
+/**
+ * Ask for the link targets and what is related, or nothing yet while the page is still coming in. Without
+ * `targetsToo` only what is related is asked, and `got` hears null targets (the ones held stand).
+ */
+export function readLinks(h: Pick<Host, 'attachTargets' | 'related'>, enabled: boolean, got: (targets: AttachTarget[] | null, related: RelatedView | null) => void, targetsToo = true): (() => void) | undefined {
   if (!enabled) return undefined
   let live = true
   // Chrome, never the document: a host that cannot answer offers nothing new.
   Promise.all([
-    h.attachTargets().catch(() => null),
+    targetsToo ? h.attachTargets().catch(() => null) : Promise.resolve(null),
     h.related().catch(() => null),
   ]).then(([targets, related]) => { if (live) got(targets, related) })
   return () => { live = false }
 }
 
+/** Which side reads to read again: links and source (`/related`, `/upstream`), and the link targets (`/attach-targets`). */
+export interface Reread { links: boolean; targets: boolean }
+
+/** How long pushed changes are gathered before the side reads are read again: a burst of writes reads once. */
+export const REREAD_MS = 300
 
 /**
- * With push (features/catalog-push): read the side reads again when `clan-library-changed` names a document
- * `touches` says matters (docFreshness.ts eventTouches), on `resync`, and when the stream is back after a drop
- * (what it missed). Returns how to stop. A host that never pushes never calls `reread`: the stamp does, as before.
+ * With push (features/catalog-push): read the side reads again for `clan-library-changed` as `which` says
+ * (docFreshness.ts linksAgain, targetsAgain), and all of them on `resync` and when the stream is back after a
+ * drop (what it missed). Changes within REREAD_MS of each other are read once. Returns how to stop. A host that
+ * never pushes never calls `reread`: the stamp does, as before.
  */
-export function watchSideReads(h: StreamHost, touches: (docs: readonly string[] | null | undefined) => boolean, reread: () => void): () => void {
-  return followStream(h, {
-    'clan-library-changed': e => { if (touches(e?.docs)) reread() },
-    resync: () => reread(),
-  }, { back: reread })
+export function watchSideReads(h: StreamHost, which: (docs: readonly string[] | null | undefined) => Reread, reread: (r: Reread) => void): () => void {
+  let due: Reread = { links: false, targets: false }
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const add = (r: Reread) => {
+    due = { links: due.links || r.links, targets: due.targets || r.targets }
+    if (!due.links && !due.targets) return
+    timer ??= setTimeout(() => {
+      timer = null
+      const now = due
+      due = { links: false, targets: false }
+      reread(now)
+    }, REREAD_MS)
+  }
+  const all = () => add({ links: true, targets: true })
+  const stop = followStream(h, {
+    'clan-library-changed': e => add(which(e?.docs)),
+    resync: all,
+  }, { back: all })
+  return () => {
+    stop()
+    if (timer) clearTimeout(timer)
+  }
 }

@@ -16,8 +16,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 import type { LibraryItem } from '../src/host/types.ts'
 import SaveStatus from '../src/components/SaveStatus.tsx'
-import { eventTouches, lastSaved, linkedOf, listedTitle, listedUpdated, othersStamp, savedWords, type SideReadScope } from '../src/shell/docFreshness.ts'
-import type { RelatedView, UpstreamView } from '../src/host/types.ts'
+import { lastSaved, linksAgain, listedTitle, listedUpdated, othersStamp, savedWords, targetsAgain, type TargetScope } from '../src/shell/docFreshness.ts'
 
 const it = (path: string, updated_at: string, title = path): LibraryItem => ({
   path, app_id: 'ie.napkin.campaign-research', title, updated_at, client: null, run: null,
@@ -66,39 +65,32 @@ test('the saved line is the open document’s own updated_at, never a workspace-
   assert.doesNotMatch(src, /host\.on\(|from '\.\.\/host'/)
 })
 
-// features/catalog-push: with push, the side reads follow events that touch the open document's links.
+// features/catalog-push: with push, the side reads follow events. Links and source are read again for any other
+// document's change, as the stamp did; the link targets only for a document of an app it may link.
 const lib = (path: string, app_id: string): LibraryItem => ({ path, app_id, title: path, updated_at: 't', client: null, run: null })
-const items = [lib('d.clan', 'ie.napkin.deck-maker'), lib('b.clan', 'ie.napkin.brief-maker'), lib('r.clan', 'ie.napkin.campaign-research'),
+const items = [lib('r.clan', 'ie.napkin.campaign-research'), lib('b.clan', 'ie.napkin.brief-maker'),
   lib('bc.clan', 'ie.napkin.brand'), lib('x.clan', 'ie.napkin.ideation')]
-const scope = (over: Partial<SideReadScope> = {}): SideReadScope =>
-  ({ docPath: 'd.clan', linked: ['b.clan'], unnamed: false, accepts: ['ie.napkin.brand'], items, ...over })
+const scope = (over: Partial<TargetScope> = {}): TargetScope => ({ docPath: 'r.clan', accepts: ['ie.napkin.brand'], items, ...over })
 
-test('an event re-reads the side reads when it names the open document, a linked one, or one of an app it may link', () => {
-  assert.equal(eventTouches(['d.clan'], scope()), true, 'the open document')
-  assert.equal(eventTouches(['b.clan'], scope()), true, 'made from it, or made from this')
-  assert.equal(eventTouches(['bc.clan'], scope()), true, 'a Brand Clan: what it may link changed')
-  assert.equal(eventTouches(['x.clan', 'r.clan'], scope()), false, 'unrelated documents of apps it does not link')
-  assert.equal(eventTouches(['x.clan', 'b.clan'], scope()), true, 'any one is enough')
-  assert.equal(eventTouches([], scope()), false)
+test('a Brief made from the open Research in another tab reads its links again, though Research does not link briefs', () => {
+  // The Brief is new to the Research's downstream and in no list the shell holds; the listing already has it.
+  assert.equal(linksAgain(['b.clan'], 'r.clan'), true, '/related and /upstream are read again')
+  assert.equal(targetsAgain(['b.clan'], scope()), false, '/attach-targets is not: a brief is not something it links')
 })
 
-test('where the shell cannot tell, it reads again rather than miss one', () => {
-  assert.equal(eventTouches(['x.clan'], scope({ unnamed: true })), true, 'a linked document known by id alone, or not read yet')
-  assert.equal(eventTouches(['new.clan'], scope()), true, 'a document the listing does not have yet')
-  assert.equal(eventTouches(['x.clan'], scope({ items: null })), true, 'no listing yet')
-  assert.equal(eventTouches(undefined, scope()), true, 'an event that names nothing')
-  assert.equal(eventTouches(['bc.clan'], scope({ accepts: [] })), false, 'an app with no attach rules links nothing')
+test('links are read again for any other document; never for its own write alone', () => {
+  assert.equal(linksAgain(['r.clan'], 'r.clan'), false, 'its own write is read by its own hooks')
+  assert.equal(linksAgain(['r.clan', 'x.clan'], 'r.clan'), true)
+  assert.equal(linksAgain([], 'r.clan'), false)
+  assert.equal(linksAgain(undefined, 'r.clan'), true, 'an event that names nothing')
 })
 
-test('the linked paths come from /related and /upstream; an entry with no path, or nothing read yet, is unnamed', () => {
-  const related: RelatedView = { document_id: 'D', upstream: [{ document_id: 'B', path: 'b.clan', how: 'made_from' }],
-    downstream: [{ document_id: 'P', path: 'p.clan', how: 'made_into' }] }
-  const upstream = { document_id: 'D', carried: { document_id: 'B' }, upstream: [{ document_id: 'B', path: 'b.clan' }] } as unknown as UpstreamView
-  assert.deepEqual(linkedOf(related, upstream), { linked: ['b.clan', 'p.clan'], unnamed: false })
-  assert.equal(linkedOf(null, upstream).unnamed, true)
-  assert.equal(linkedOf(related, null).unnamed, true)
-  const idOnly: RelatedView = { ...related, downstream: [{ document_id: 'Q', how: 'linked_in' }] }
-  assert.equal(linkedOf(idOnly, upstream).unnamed, true)
-  const carriedElsewhere = { ...upstream, carried: { document_id: 'Z' } } as unknown as UpstreamView
-  assert.equal(linkedOf(related, carriedElsewhere).unnamed, true)
+test('the link targets are read again for a document of an app it may link, or one the shell cannot place', () => {
+  assert.equal(targetsAgain(['bc.clan'], scope()), true, 'a Brand Clan published')
+  assert.equal(targetsAgain(['x.clan'], scope()), false)
+  assert.equal(targetsAgain(['r.clan'], scope()), false, 'its own write')
+  assert.equal(targetsAgain(['new.clan'], scope()), true, 'a document the listing does not have yet')
+  assert.equal(targetsAgain(['x.clan'], scope({ items: null })), true, 'no listing yet')
+  assert.equal(targetsAgain(undefined, scope()), true)
+  assert.equal(targetsAgain(['bc.clan'], scope({ accepts: [] })), false, 'an app with no attach rules links nothing')
 })

@@ -37,7 +37,7 @@ import type { ClientPartRef, ClientWho, InstalledApp, LibraryItem, RunInfo } fro
 import { useEngaged } from '../components/markStore'
 import type { AgencyLogo } from './agency/palette'
 import { isProductApp, markTarget, pageRunOf } from '../components/medallionMotion'
-import { eventTouches, linkedOf, listedTitle, othersStamp, listedUpdated, type SideReadScope } from './docFreshness'
+import { linksAgain, listedTitle, othersStamp, listedUpdated, targetsAgain, type TargetScope } from './docFreshness'
 import { watchSideReads } from '../components/sideReads'
 import { useStreamLive } from './stream'
 import { PoweredByClan } from '../brand/PoweredByClan'
@@ -175,14 +175,18 @@ export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave
   const barTitle = open.is_template ? open.manifest.title
     : docTitle(listedTitle(library, docPath) ?? open.manifest.title, open.manifest.app?.app_id, open.manifest.app?.name, tool?.home?.untitled).text
   // Read links and the source again when another document changes, or the page is back in view. While the
-  // stream pushes (features/catalog-push), only an event that touches this document's links does (eventTouches);
-  // otherwise any other document's change in the polled library, as before.
+  // stream pushes (features/catalog-push), on an event naming another document (linksAgain), and the link
+  // targets only for one of an app it may link (targetsAgain); otherwise any other document's change in the
+  // polled library, as before.
   const wake = useWakeTick()
   const live = useStreamLive(host)
-  const [pushed, setPushed] = useState(0)
-  const scope = useRef<SideReadScope>({ docPath, linked: [], unnamed: true, accepts: [], items: library })
-  useEffect(() => watchSideReads(host, docs => eventTouches(docs, scope.current), () => setPushed(t => t + 1)), [])
-  const others = live ? `push:${pushed}` : othersStamp(library, docPath)
+  const [pushed, setPushed] = useState({ links: 0, targets: 0 })
+  const scope = useRef<TargetScope>({ docPath, accepts: [], items: library })
+  useEffect(() => watchSideReads(host,
+    docs => ({ links: linksAgain(docs, scope.current.docPath), targets: targetsAgain(docs, scope.current) }),
+    r => setPushed(p => ({ links: p.links + (r.links ? 1 : 0), targets: p.targets + (r.targets ? 1 : 0) }))), [])
+  const others = live ? `push:${pushed.links}` : othersStamp(library, docPath)
+  const othersTargets = live ? `push:${pushed.targets}` : others
   // The document's runs the host has not seen finish, for its page to pick up (clan:jobs). The list
   // is keyed by its contents, so a re-read listing with the same jobs posts nothing new.
   const jobsKey = openDocJobs(library, docPath).join('\n')
@@ -287,13 +291,13 @@ export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave
   const [linkError, setLinkError] = useState<{ docPath: string; message: string } | null>(null)
   const onLinkError = useCallback((message: string) => setLinkError({ docPath, message }), [docPath])
   const onLinked = useCallback(() => { setLinkError(null); changed() }, [changed])
-  const links = useLinks(docPath, onLinked, onLinkError, stamp, frameReady)
+  const links = useLinks(docPath, onLinked, onLinkError, stamp, frameReady, `${wake}:${othersTargets}`)
   const { linked, madeInto } = linksOf(links.related)
   // What the event filter reads: kept current on every render, read when an event comes.
   const accepts = tool?.attach?.accepts
   useEffect(() => {
-    scope.current = { docPath, ...linkedOf(links.related, upstream), accepts: accepts ?? [], items: library }
-  }, [docPath, links.related, upstream, accepts, library])
+    scope.current = { docPath, accepts: accepts ?? [], items: library }
+  }, [docPath, accepts, library])
   const changedLinks = linked.filter(l => l.dir === 'in' && l.changed)
 
   const save = useCallback(async () => {
