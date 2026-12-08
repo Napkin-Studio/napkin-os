@@ -28,8 +28,6 @@ use crate::library::{is_blank_in, recent_state, RecentState};
 use crate::runs::RunTracker;
 use crate::store::{DocId, DocStore};
 
-const DATA: &str = "shared/data.yaml";
-
 /// What the library route can narrow to.
 #[derive(Default, Debug, Clone, PartialEq)]
 pub struct LibraryFilter {
@@ -52,7 +50,7 @@ impl LibraryFilter {
 }
 
 /// A tool running on a document, as the landing says it.
-#[derive(Serialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
 pub struct RunInfo {
     /// `idle`, `working`, `waiting` (on a person), `failed` or `done`.
     pub state: String,
@@ -325,10 +323,14 @@ pub(crate) fn recorded_run_at(
 /// `run.state` draft|building|gate|done|failed, `run.stage`, `run.since`).
 /// Anything else is not a run: `None`.
 fn run_of(clan: &ClanFile) -> Option<RunInfo> {
-    let data: serde_yaml::Value = serde_yaml::from_slice(&clan.read_entry(DATA).ok()?).ok()?;
+    run_in(&crate::ops::read::data_raw_of(clan))
+}
+
+/// [`run_of`] from the data as [`crate::ops::read::data_raw`] reads it.
+pub(crate) fn run_in(data: &serde_json::Value) -> Option<RunInfo> {
     let run = data.get("run")?;
     let state = run.get("state")?.as_str()?;
-    let stage = run.get("stage").and_then(serde_yaml::Value::as_str);
+    let stage = run.get("stage").and_then(serde_json::Value::as_str);
     let (state, label) = match state {
         "building" => (
             "working",
@@ -346,7 +348,7 @@ fn run_of(clan: &ClanFile) -> Option<RunInfo> {
         stage: stage.map(String::from),
         since: run
             .get("since")
-            .and_then(serde_yaml::Value::as_str)
+            .and_then(serde_json::Value::as_str)
             .map(String::from),
         progress: None,
     })

@@ -161,6 +161,23 @@ pub fn data_json(doc: &Document) -> Value {
     view_data(doc.clan())
 }
 
+/// `shared/data.yaml` as JSON, exactly as stored: never a computed summary
+/// or a rebuilt projection. `null` when the document has none or it does
+/// not parse. Every reader that does not feed a view reads this; only
+/// [`data_json`] (the view's) adds what is computed.
+pub fn data_raw(doc: &Document) -> Value {
+    data_raw_of(doc.clan())
+}
+
+/// [`data_raw`] of an archive.
+pub fn data_raw_of(clan: &ClanFile) -> Value {
+    clan.read_entry("shared/data.yaml")
+        .ok()
+        .and_then(|b| serde_yaml::from_slice::<serde_yaml::Value>(&b).ok())
+        .and_then(|y| serde_json::to_value(y).ok())
+        .unwrap_or(Value::Null)
+}
+
 /// The document's data as a view is given it. A projection built before its
 /// schema's room for sources was seen (2026-10-03: Brief Maker's `$ref` was
 /// not followed, so every brief was projected without its sources and
@@ -1177,7 +1194,7 @@ pub fn upstream_status(doc: &Document, parent: impl Fn(&str) -> Option<Document>
     if carried.is_none() && attached.is_empty() {
         return json!({ "document_id": here, "carried": null, "upstream": [] });
     }
-    let data = data_json(doc);
+    let data = data_raw(doc);
     let mut ids: Vec<String> = data
         .get(UPSTREAM_KEY)
         .and_then(Value::as_object)
@@ -1439,7 +1456,7 @@ fn contest_changes(
     let was: BTreeMap<&str, &Value> = contests(&frozen)
         .filter_map(|c| Some((str_of(c, "id")?, c)))
         .collect();
-    let parent_data = data_json(p);
+    let parent_data = data_raw(p);
     let now: BTreeMap<&str, &Value> = contests(&parent_data)
         .filter_map(|c| Some((str_of(c, "id")?, c)))
         .collect();

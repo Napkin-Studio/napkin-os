@@ -110,7 +110,7 @@ pub fn source_cards(
     // A chain that does not read gives cards without reviews; the decision
     // view is where that problem is said.
     let chain = read_chain(clan).unwrap_or_default();
-    let data = read::data_json(doc);
+    let data = read::data_raw(doc);
     let schema = read_schema(clan);
     let ctx = Lookup {
         doc_id: &doc_id,

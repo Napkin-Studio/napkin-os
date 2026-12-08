@@ -75,7 +75,7 @@ pub struct RecentDoc {
 }
 
 /// A recent document's state, as its decisions have it.
-#[derive(Serialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
 pub struct RecentState {
     /// Things a person must check before the lock, one per place: the same
     /// count as the document's "Needs you".
@@ -88,6 +88,11 @@ pub struct RecentState {
 pub(crate) fn recent_state(id: DocId, bytes: Vec<u8>) -> Option<RecentState> {
     let doc = Document::from_bytes(id, bytes).ok()?;
     let view = crate::ops::decisions::decisions(&doc).ok()?;
+    recent_state_of(&view)
+}
+
+/// [`recent_state`] from a decision view already worked out.
+pub(crate) fn recent_state_of(view: &crate::ops::decisions::DecisionsView) -> Option<RecentState> {
     if view.problem.is_some() {
         return None;
     }
@@ -987,7 +992,7 @@ pub fn write_backrefs(
 
 /// The keys of `child`'s `data.upstream`: every ancestor it carries.
 fn upstream_ids(child: &Document) -> Vec<String> {
-    crate::ops::read::data_json(child)
+    crate::ops::read::data_raw(child)
         .get(UPSTREAM_KEY)
         .and_then(Value::as_object)
         .map(|o| o.keys().cloned().collect())
