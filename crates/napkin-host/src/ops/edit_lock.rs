@@ -28,7 +28,7 @@ use crate::event::HostEvent;
 
 use super::assemble::{assemble, data_of, Members};
 use super::edit::attributed;
-use super::field_contest::person_name;
+use super::field_contest::name_for;
 use super::Outcome;
 
 /// The decision kind a take-over is recorded as (os-layer.md §2: `lease`).
@@ -89,9 +89,9 @@ pub fn record_takeover(ctx: &Ctx, doc: &Document, t: &Takeover) -> HostResult<Ou
     let clan = doc.clan();
     let doc_id = clan.document_id().to_string();
     let now = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
-    let to_name = person_name(ctx.actor.as_str());
+    let to_name = name_for(&ctx.names, ctx.actor.as_str());
     let from_actor = format!("human:{}", t.from);
-    let from_name = person_name(&from_actor);
+    let from_name = name_for(&ctx.names, &from_actor);
     let mut d: Decision = attributed(ctx, "", LEASE);
     d.id = Some(clan_sdk::decision::new_decision_id());
     d.agent = ctx.actor.to_string();

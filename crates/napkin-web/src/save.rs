@@ -150,7 +150,7 @@ async fn save(
         body.to_vec(),
     )) {
         Ok(v) => v,
-        Err(e) if e.status == 409 => return Ok(refused(&ws, ring.as_ref(), &doc, e)),
+        Err(e) if e.status == 409 => return Ok(refused(&ws, ring.as_ref(), &ctx.names, &doc, e)),
         Err(e) => return Err(e.into()),
     };
 
@@ -199,28 +199,21 @@ async fn save(
     Ok(resp)
 }
 
-/// `keith@wk` as a person reads it: "Keith".
-fn display(id: &str) -> String {
-    let user = id.split('@').next().unwrap_or(id);
-    let mut c = user.chars();
-    c.next()
-        .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
-        .unwrap_or_default()
-}
-
 /// Who made the version now stored, and when: the whole-document save that
 /// made it, when one did; else the newest person's write in its chain (a
-/// handoff step is not a write to the work). `None` when neither says.
+/// handoff step is not a write to the work), named as their account says.
+/// `None` when neither says.
 pub fn winner(
     ws: &crate::state::Workspace,
     ring: Option<&crate::snapshots::Ring>,
+    names: &crate::names::Directory,
     doc: &str,
 ) -> Option<(String, String, Option<String>)> {
     let bytes = ws.store.read(&DocId::new(doc)).ok()?;
     let latest = Version::of_archive(&bytes);
     if let Some(l) = ring.and_then(|r| r.last_save(doc)) {
         if l.version == latest.as_str() && !l.by.is_empty() {
-            let name = l.name.clone().unwrap_or_else(|| display(&l.by));
+            let name = l.name.clone().unwrap_or_else(|| names.name(&l.by));
             return Some((l.by, name, Some(l.at)));
         }
     }
@@ -234,7 +227,7 @@ pub fn winner(
         .filter(|d| !clan_sdk::handoff::is_handoff_step(d))
         .find_map(|d| {
             let id = d.actor.as_deref()?.strip_prefix("human:")?.to_string();
-            Some((id.clone(), display(&id), Some(d.timestamp.clone())))
+            Some((id.clone(), names.name(&id), Some(d.timestamp.clone())))
         })
 }
 
@@ -243,10 +236,11 @@ pub fn winner(
 fn refused(
     ws: &crate::state::Workspace,
     ring: Option<&crate::snapshots::Ring>,
+    names: &crate::names::Directory,
     doc: &str,
     e: napkin_host::HostError,
 ) -> Response {
-    let who = winner(ws, ring, doc);
+    let who = winner(ws, ring, names, doc);
     let by = who
         .as_ref()
         .map(|(id, name, _)| json!({ "id": id, "name": name }));

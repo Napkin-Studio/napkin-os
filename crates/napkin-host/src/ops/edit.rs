@@ -430,7 +430,8 @@ pub fn patch_data(ctx: &Ctx, doc: &Document, mut input: PatchData) -> HostResult
             .unwrap_or_default();
         let doc_id = doc.clan().document_id().to_string();
         let version = doc.version().as_str().to_string();
-        let current = |k: &str| field_contest::current_side(&chain, &doc_id, k, &version);
+        let current =
+            |k: &str| field_contest::current_side(&chain, &doc_id, k, &version, &ctx.names);
         let mut incoming = field_contest::writer(ctx, &now, &version);
         incoming.decision = Some(decision_id.clone());
         let mut j = field_contest::judge_with(
@@ -591,7 +592,7 @@ pub fn patch_data(ctx: &Ctx, doc: &Document, mut input: PatchData) -> HostResult
             .map(|h| format!("{doc_id}#selection.contested[{}]", h.contest))
             .collect();
         typed.cites = j.held.iter().map(|k| format!("{doc_id}#{k}")).collect();
-        let who = field_contest::person_name(&field_contest::writer(ctx, &now, "").by);
+        let who = field_contest::writer(ctx, &now, "").name;
         decision = Some(DecisionEntry {
             agent_name: claimed,
             action: "held a second version".into(),

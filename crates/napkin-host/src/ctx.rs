@@ -110,6 +110,38 @@ pub struct Ctx {
     /// (multi-user-sync, agents wait; `ops::agent_wait`). Empty unless the
     /// shell keeps edit locks (napkin-web) and this is a middleware call.
     pub waits: FieldWaits,
+    /// The display names of the people this shell knows (sign-in id → the
+    /// name on their account), so a picker entry or a take-over names a
+    /// person as their colleagues know them. Empty on the desktop and in
+    /// tests; a person not in it is named from their id
+    /// (`ops::field_contest::name_for`).
+    pub names: Names,
+}
+
+/// Sign-in id (`keith@wk`) → display name ("Keith Byrne"), as the shell's
+/// accounts give them. The host keeps no people store of its own.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Names(std::collections::BTreeMap<String, String>);
+
+impl Names {
+    pub fn insert(&mut self, id: impl Into<String>, name: impl Into<String>) {
+        self.0.insert(id.into(), name.into());
+    }
+
+    /// The name of the person signed in as `id` (no `human:`), if known.
+    pub fn get(&self, id: &str) -> Option<&str> {
+        self.0.get(id).map(String::as_str)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+impl FromIterator<(String, String)> for Names {
+    fn from_iter<I: IntoIterator<Item = (String, String)>>(iter: I) -> Self {
+        Self(iter.into_iter().collect())
+    }
 }
 
 /// What the shell's edit locks say about a document's fields when a job's
@@ -140,6 +172,7 @@ impl Ctx {
             handler: None,
             backend: None,
             waits: FieldWaits::default(),
+            names: Names::default(),
         }
     }
 
@@ -161,6 +194,12 @@ impl Ctx {
 
     pub fn with_backend(mut self, backend: impl Into<String>) -> Self {
         self.backend = Some(backend.into());
+        self
+    }
+
+    /// The people's display names the shell knows (see [`Names`]).
+    pub fn with_names(mut self, names: Names) -> Self {
+        self.names = names;
         self
     }
 

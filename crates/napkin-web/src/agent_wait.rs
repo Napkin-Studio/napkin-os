@@ -224,7 +224,7 @@ pub fn tick(ctx: &AppCtx, tenant: &TenantId, doc: &DocId) -> bool {
     };
     for (p, land, capped) in due {
         let still: Vec<String> = if capped { Vec::new() } else { held.clone() };
-        let host_ctx = tenant.ctx_for(&p.person).with_waits(FieldWaits {
+        let host_ctx = ctx.names.ctx_for(tenant, &p.person).with_waits(FieldWaits {
             held: still,
             settle: land.clone(),
         });

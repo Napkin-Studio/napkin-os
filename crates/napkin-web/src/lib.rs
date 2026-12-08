@@ -31,6 +31,7 @@ pub mod handoff;
 pub mod handoff_save;
 pub mod media;
 pub mod meter;
+pub mod names;
 pub mod people;
 pub mod production;
 pub mod relay_client;
@@ -152,6 +153,8 @@ pub fn router_full(
     production: Option<Arc<production::Relay>>,
 ) -> Router {
     let production = production.filter(|_| matches!(identity.mode, tenant::Mode::Accounts { .. }));
+    // Every host context built outside a request names people from here.
+    ctx.names.set(identity.clone());
     let mut api = api::router()
         // inside the tenant layer, so it knows the signed-in account
         .layer(axum::middleware::from_fn_with_state(

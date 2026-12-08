@@ -412,6 +412,7 @@ fn plan(
                 open_id,
                 &c.path,
                 doc.version().as_str(),
+                &ctx.names,
             );
             let job = super::field_contest::Side {
                 by: handler.clone(),
@@ -966,7 +967,7 @@ fn contest_decision(
     // Who wrote each side, not only where it sits: the document's value by
     // the person (or agent) whose decision last wrote the field, the job's by
     // its handler (ops::field_contest). `from` stays for older readers.
-    let cur = super::field_contest::current_side_of(doc, &c.path);
+    let cur = super::field_contest::current_side_of(doc, &c.path, &ctx.names);
     let values = serde_json::json!([
         { "value": c.current, "from": "document", "version": doc.version().as_str(),
           "by": cur.by, "name": cur.name, "at": cur.at },

@@ -799,7 +799,7 @@ async fn settle_job(
         "payload": { "task": "job_status", "input": { "job_id": job } },
     });
     let resp = napkin_host::dispatch_async(
-        &tenant.ctx_for(&person),
+        &ctx.names.ctx_for(&tenant, &person),
         &session,
         &*ctx.config,
         napkin_host::HostRequest::new("/api-proxy", "", body.to_string().into_bytes()),

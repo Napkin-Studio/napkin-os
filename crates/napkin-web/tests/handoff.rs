@@ -467,6 +467,7 @@ fn the_account_and_the_host_context_carry_no_role() {
         handler: None,
         backend: None,
         waits: napkin_host::FieldWaits::default(),
+        names: napkin_host::Names::default(),
     };
     assert_eq!(ctx, TenantId::of_agency("wk").ctx_for("keith@wk"));
 }

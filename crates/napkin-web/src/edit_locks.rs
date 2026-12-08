@@ -39,7 +39,6 @@ use std::time::{Duration, Instant};
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use napkin_host::ops::edit_lock::{record_takeover, Takeover, Why};
-use napkin_host::ops::field_contest::person_name;
 use napkin_host::{FieldWaits, HostEvent};
 use serde_json::{json, Value};
 
@@ -220,6 +219,8 @@ pub struct EditLocks {
     clock: RwLock<Arc<dyn Clock>>,
     timings: RwLock<Timings>,
     pub(crate) waits: crate::agent_wait::Waits,
+    /// Whose names the list and the events say: the accounts' (crate::names).
+    pub(crate) names: crate::names::Directory,
 }
 
 impl Default for EditLocks {
@@ -229,27 +230,37 @@ impl Default for EditLocks {
             clock: RwLock::new(Arc::new(SystemClock::default())),
             timings: RwLock::new(Timings::default()),
             waits: Default::default(),
+            names: Default::default(),
         }
     }
-}
-
-fn name_of(person: &str) -> String {
-    person_name(&format!("human:{person}"))
 }
 
 fn wall() -> String {
     chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
-/// The event every tab of the agency hears: ids and names, never a value.
-pub fn event(state: &str, doc: &str, field: &str, who: &Who) -> Value {
-    json!({
-        "path": doc, "doc": doc, "field": field, "state": state,
-        "person": who.person, "name": name_of(&who.person), "tab": who.tab, "at": wall(),
-    })
-}
-
 impl EditLocks {
+    /// A table that names people from `names` (the server's directory).
+    pub fn with_names(names: crate::names::Directory) -> Self {
+        Self {
+            names,
+            ..Default::default()
+        }
+    }
+
+    /// `person`'s name as their account gives it (crate::names), else read from the id.
+    pub fn name_of(&self, person: &str) -> String {
+        self.names.name(person)
+    }
+
+    /// The event every tab of the agency hears: ids and names, never a value.
+    pub fn event(&self, state: &str, doc: &str, field: &str, who: &Who) -> Value {
+        json!({
+            "path": doc, "doc": doc, "field": field, "state": state,
+            "person": who.person, "name": self.name_of(&who.person), "tab": who.tab, "at": wall(),
+        })
+    }
+
     /// Run on another clock (tests).
     pub fn use_clock(&self, clock: Arc<dyn Clock>) {
         *self.clock.write().unwrap() = clock;
@@ -283,7 +294,7 @@ impl EditLocks {
         };
         Holder {
             person: l.who.person.clone(),
-            name: name_of(&l.who.person),
+            name: self.name_of(&l.who.person),
             tab: l.who.tab.clone(),
             mine,
             stale,
@@ -332,7 +343,7 @@ impl EditLocks {
                 locks.insert(field.to_string(), self.fresh(who, now));
                 (
                     Take::Granted { again: false },
-                    vec![event("taken", doc, field, who)],
+                    vec![self.event("taken", doc, field, who)],
                 )
             }
             Some(l) if l.who == *who => {
@@ -378,7 +389,7 @@ impl EditLocks {
                     Beat::Held
                 }
                 Some(l) => Beat::Lost {
-                    by: lost.or_else(|| Some((l.who.person.clone(), name_of(&l.who.person)))),
+                    by: lost.or_else(|| Some((l.who.person.clone(), self.name_of(&l.who.person)))),
                 },
                 None if lost.is_some() => Beat::Lost { by: lost },
                 None => Beat::Gone,
@@ -411,10 +422,10 @@ impl EditLocks {
         let mut events = Vec::new();
         for f in &mine {
             let l = locks.remove(f).expect("listed above");
-            events.push(event("released", doc, f, who));
+            events.push(self.event("released", doc, f, who));
             if let Some(asker) = l.asked {
                 locks.insert(f.clone(), self.fresh(&asker, now));
-                let mut e = event("taken", doc, f, &asker);
+                let mut e = self.event("taken", doc, f, &asker);
                 e["after_ask"] = true.into();
                 events.push(e);
             }
@@ -450,7 +461,7 @@ impl EditLocks {
                     .insert(field.to_string(), self.fresh(who, now));
                 (
                     TakeOver::Granted { from: None },
-                    vec![event("taken", doc, field, who)],
+                    vec![self.event("taken", doc, field, who)],
                 )
             }
             Some(l) if l.who == *who => (TakeOver::Granted { from: None }, Vec::new()),
@@ -468,15 +479,15 @@ impl EditLocks {
                 };
                 table.lost.insert(
                     (key.clone(), field.to_string(), l.who.clone()),
-                    (who.person.clone(), name_of(&who.person), now),
+                    (who.person.clone(), self.name_of(&who.person), now),
                 );
                 table
                     .docs
                     .entry(key)
                     .or_default()
                     .insert(field.to_string(), self.fresh(who, now));
-                let mut e = event("taken_over", doc, field, who);
-                e["from"] = json!({ "person": l.who.person, "name": name_of(&l.who.person), "tab": l.who.tab });
+                let mut e = self.event("taken_over", doc, field, who);
+                e["from"] = json!({ "person": l.who.person, "name": self.name_of(&l.who.person), "tab": l.who.tab });
                 e["why"] = why.as_str().into();
                 (
                     TakeOver::Granted {
@@ -509,7 +520,7 @@ impl EditLocks {
         }
         l.asked = Some(who.clone());
         let l = l.clone();
-        let mut e = event("asked", doc, field, who);
+        let mut e = self.event("asked", doc, field, who);
         e["to"] = json!({ "person": l.who.person, "tab": l.who.tab });
         (Some(self.view(&l, who, now, &t)), vec![e])
     }
@@ -649,7 +660,7 @@ pub fn route(ctx: &AppCtx, grant: &Grant, path: &str, body: &[u8]) -> Option<Res
     let need = field.filter(|f| field_ok(f));
     const NEED: &str = "`field` is the part's dotted data path";
     let locks = &ctx.edit_locks;
-    let you = json!({ "person": who.person, "name": name_of(&who.person), "tab": who.tab });
+    let you = json!({ "person": who.person, "name": ctx.edit_locks.name_of(&who.person), "tab": who.tab });
     Some(match op {
         "take" => {
             let Some(f) = need else {
@@ -683,7 +694,7 @@ pub fn route(ctx: &AppCtx, grant: &Grant, path: &str, body: &[u8]) -> Option<Res
                     let mut recorded = Value::Null;
                     let mut from_json = Value::Null;
                     if let Some((prev, why)) = from {
-                        from_json = json!({ "person": prev.person, "name": name_of(&prev.person), "tab": prev.tab, "why": why.as_str() });
+                        from_json = json!({ "person": prev.person, "name": ctx.edit_locks.name_of(&prev.person), "tab": prev.tab, "why": why.as_str() });
                         // A take-over is a recorded decision; the lock is the
                         // taker's whether or not the document could take it.
                         recorded = record(ctx, grant, f, &prev, why);
@@ -749,7 +760,7 @@ pub fn route(ctx: &AppCtx, grant: &Grant, path: &str, body: &[u8]) -> Option<Res
 /// Record a take-over in the document as the taker. The decision's id, or
 /// null when it could not be written (logged; the lock stands).
 fn record(ctx: &AppCtx, grant: &Grant, field: &str, from: &Who, why: Why) -> Value {
-    let host_ctx = grant.tenant.ctx_for(&grant.person);
+    let host_ctx = ctx.names.ctx_for(&grant.tenant, &grant.person);
     let t = Takeover {
         field: field.to_string(),
         from: from.person.clone(),

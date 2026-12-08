@@ -124,7 +124,7 @@ async fn dispatch(
     // its own actor or scope.
     // A job's result does not land on a field someone is editing: the host is
     // told which are held, and which waited and are free (crate::agent_wait).
-    let mut host_ctx = grant.tenant.ctx_for(&grant.person);
+    let mut host_ctx = ctx.names.ctx_for(&grant.tenant, &grant.person);
     if path == "/api-proxy" {
         host_ctx = host_ctx.with_waits(
             ctx.edit_locks

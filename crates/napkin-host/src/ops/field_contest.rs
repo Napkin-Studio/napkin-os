@@ -64,7 +64,7 @@
 use clan_sdk::{ClanFile, Decision, DecisionChain};
 use serde_json::{Map, Value};
 
-use crate::ctx::Ctx;
+use crate::ctx::{Ctx, Names};
 use crate::document::Document;
 use crate::error::{HostError, HostResult};
 
@@ -185,6 +185,15 @@ pub fn person_name(by: &str) -> String {
     format!("{} agent", title(name))
 }
 
+/// A person by the name on their account when the shell gave the host one
+/// ([`Ctx::names`]), else [`person_name`] from the id; an agent by its handler.
+pub fn name_for(names: &Names, by: &str) -> String {
+    by.strip_prefix("human:")
+        .and_then(|id| names.get(id))
+        .map(String::from)
+        .unwrap_or_else(|| person_name(by))
+}
+
 /// The side a person or job writing now is on.
 pub fn writer(ctx: &Ctx, now: &str, version: &str) -> Side {
     let by = if ctx.actor.is_human() {
@@ -193,7 +202,7 @@ pub fn writer(ctx: &Ctx, now: &str, version: &str) -> Side {
         ctx.handler.clone().unwrap_or_else(|| ctx.actor.to_string())
     };
     Side {
-        name: person_name(&by),
+        name: name_for(&ctx.names, &by),
         by,
         at: now.to_string(),
         version: Some(version.to_string()),
@@ -205,7 +214,13 @@ pub fn writer(ctx: &Ctx, now: &str, version: &str) -> Side {
 /// `fields_changed` covers it (the field, its top-level key, or a parent), or
 /// whose targets name it. A person by their actor, an agent by its handler.
 /// Nobody on record reads as "An earlier version".
-pub fn current_side(chain: &DecisionChain, doc_id: &str, path: &str, version: &str) -> Side {
+pub fn current_side(
+    chain: &DecisionChain,
+    doc_id: &str,
+    path: &str,
+    version: &str,
+    names: &Names,
+) -> Side {
     let top = path.split('.').next().unwrap_or(path);
     let target = format!("{doc_id}#{path}");
     let covers = |d: &Decision| {
@@ -229,7 +244,7 @@ pub fn current_side(chain: &DecisionChain, doc_id: &str, path: &str, version: &s
                     .unwrap_or_else(|| "document".into()),
             };
             Side {
-                name: person_name(&by),
+                name: name_for(names, &by),
                 by,
                 at: d.timestamp.clone(),
                 version: Some(version.to_string()),
@@ -247,7 +262,7 @@ pub fn current_side(chain: &DecisionChain, doc_id: &str, path: &str, version: &s
 }
 
 /// [`current_side`], reading the chain from the document.
-pub fn current_side_of(doc: &Document, path: &str) -> Side {
+pub fn current_side_of(doc: &Document, path: &str, names: &Names) -> Side {
     let chain = doc
         .clan()
         .read_entry(CHAIN)
@@ -259,6 +274,7 @@ pub fn current_side_of(doc: &Document, path: &str) -> Side {
         doc.clan().document_id(),
         path,
         doc.version().as_str(),
+        names,
     )
 }
 
@@ -843,6 +859,17 @@ mod tests {
             "d_TEST",
             "2026-12-08T10:01:00Z",
         )
+    }
+
+    #[test]
+    fn an_account_name_the_shell_gave_wins_over_the_id() {
+        let mut names = Names::default();
+        names.insert("strat1@wk", "Siobhan Kerr");
+        assert_eq!(name_for(&names, "human:strat1@wk"), "Siobhan Kerr");
+        assert_eq!(name_for(&names, "human:creative1@wk"), "Creative1");
+        assert_eq!(name_for(&names, "draft_brief@1.0"), "Draft Brief agent");
+        let ctx = Ctx::new(crate::ctx::Actor::human("strat1@wk").unwrap()).with_names(names);
+        assert_eq!(writer(&ctx, "t", "v").name, "Siobhan Kerr");
     }
 
     #[test]
