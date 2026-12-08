@@ -59,7 +59,7 @@ pub const DERIVER_VERSION: u32 = 1;
 /// when [`DERIVER_VERSION`] and [`CARD_SCHEMA`] were last set. A test fails
 /// when this file changes without this being updated, which is the moment to
 /// ask whether either must be bumped.
-pub const DERIVER_SRC_HASH: &str = "d3a96cc7e311a0c9";
+pub const DERIVER_SRC_HASH: &str = "bb7ae55165b9eccb";
 
 /// The hash [`DERIVER_SRC_HASH`] records: of `src` (this file's text), its
 /// own line left out, line endings ignored.
@@ -299,6 +299,26 @@ impl Card {
                 .filter(|p| p.version == version.as_str())
                 .and_then(|p| p.rich.clone()),
         }
+    }
+
+    /// A whole card from a file's bytes: the thin half, the rich half and the
+    /// validation, from one parse; and the snapshot it was read as (for
+    /// reading only: its signature is not checked). What the deriver and a
+    /// boot pass make. `None` when the bytes are not a CLAN archive.
+    pub fn full_from_bytes(
+        path: &str,
+        bytes: Vec<u8>,
+        version: Version,
+        stamp: Option<Stamp>,
+        prev: Option<&Card>,
+    ) -> Option<(Card, Document)> {
+        let clan = ClanFile::from_bytes(bytes).ok()?;
+        let mut card = Self::thin_from_clan(path, &clan, version.clone(), stamp, prev);
+        let doc = Document::for_reading(DocId::new(path), clan, version);
+        let mut rich = Self::derive(&doc);
+        rich.validated = Some(Self::validation_of(&doc));
+        card.rich = Some(rich);
+        Some((card, doc))
     }
 
     /// The rich half of a card for `doc`: what the desk and the library list

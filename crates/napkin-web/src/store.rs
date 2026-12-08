@@ -79,6 +79,11 @@ pub struct TenantStore {
     /// Told after every durable write (apply, trash, restore, purge).
     // TODO(phase-0): Shrey's 0b registry.
     listeners: parking_lot::RwLock<Vec<StoreListener>>,
+    /// The tenant's catalog, once the `catalog` flag has been on for one of
+    /// its requests (`catalog_store.rs`). Never set while the flag is off.
+    catalog: std::sync::OnceLock<Arc<crate::catalog_store::CatalogStore>>,
+    /// Bytes of documents (`doc-…`) read from disk, for tests and logs.
+    doc_bytes_read: AtomicU64,
 }
 
 /// Distinguishes the temp files of concurrent writers within one process.
@@ -90,7 +95,35 @@ impl TenantStore {
             root,
             locks: Mutex::new(HashMap::new()),
             listeners: parking_lot::RwLock::new(Vec::new()),
+            catalog: std::sync::OnceLock::new(),
+            doc_bytes_read: AtomicU64::new(0),
         }
+    }
+
+    /// Give this store its catalog; `false` when it has one already.
+    pub fn set_catalog(&self, c: Arc<crate::catalog_store::CatalogStore>) -> bool {
+        self.catalog.set(c).is_ok()
+    }
+
+    /// The tenant's catalog, when one was made (whether or not it may answer).
+    pub fn catalog_store(&self) -> Option<&Arc<crate::catalog_store::CatalogStore>> {
+        self.catalog.get()
+    }
+
+    /// How many bytes of documents this store has read from disk.
+    pub fn document_bytes_read(&self) -> u64 {
+        self.doc_bytes_read.load(Ordering::Relaxed)
+    }
+
+    fn count_read(&self, id: &DocId, n: usize) {
+        if id.as_str().starts_with("doc-") {
+            self.doc_bytes_read.fetch_add(n as u64, Ordering::Relaxed);
+        }
+    }
+
+    /// Where `id` lives on disk, or a refusal (see `path_for`).
+    pub fn file_of(&self, id: &DocId) -> HostResult<PathBuf> {
+        self.path_for(id)
     }
 
     /// Be told after every durable write to this tenant's documents.
@@ -472,7 +505,27 @@ pub fn app_id(app: &str) -> DocId {
 impl PartStore for TenantStore {
     fn read(&self, id: &DocId) -> HostResult<Vec<u8>> {
         let path = self.path_for(id)?;
-        std::fs::read(&path).map_err(|e| HostError::not_found(format!("{id}: {e}")))
+        let bytes = std::fs::read(&path).map_err(|e| HostError::not_found(format!("{id}: {e}")))?;
+        self.count_read(id, bytes.len());
+        Ok(bytes)
+    }
+
+    /// Open, `fstat` the descriptor, read through it: the stamp is of the very
+    /// file the bytes came from.
+    fn read_stamped(&self, id: &DocId) -> HostResult<(Vec<u8>, Option<Stamp>)> {
+        use std::io::Read as _;
+        let path = self.path_for(id)?;
+        let nf = |e: std::io::Error| HostError::not_found(format!("{id}: {e}"));
+        let mut f = std::fs::File::open(&path).map_err(nf)?;
+        let m = f.metadata().map_err(nf)?;
+        let mut bytes = Vec::with_capacity(m.len() as usize);
+        f.read_to_end(&mut bytes).map_err(nf)?;
+        self.count_read(id, bytes.len());
+        Ok((bytes, Some(stamp_of_meta(&m))))
+    }
+
+    fn stamp(&self, id: &DocId) -> Option<Stamp> {
+        stamp_of(&self.path_for(id).ok()?)
     }
 
     fn exists(&self, id: &DocId) -> bool {
@@ -689,6 +742,15 @@ impl Library for TenantStore {
     fn home(&self, version_tag: &str) -> HostResult<DocId> {
         std::fs::create_dir_all(&self.root).map_err(|e| HostError::internal(e.to_string()))?;
         Ok(DocId::new(format!("home-{}", slugify(version_tag))))
+    }
+
+    /// The catalog, while the `catalog` flag is on (checked at each call).
+    fn catalog(&self) -> Option<&napkin_host::catalog::Catalog> {
+        self.catalog.get().and_then(|c| c.answering())
+    }
+
+    fn catalog_rescan(&self) -> usize {
+        self.catalog.get().map_or(0, |c| c.rescan())
     }
 
     fn fork_branch(&self, parent: &DocId, agent: &str) -> DocId {

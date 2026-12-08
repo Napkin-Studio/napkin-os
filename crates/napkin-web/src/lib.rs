@@ -21,6 +21,7 @@ pub mod auth;
 pub mod blobs;
 pub mod brand_clan;
 pub mod catalog_change;
+pub mod catalog_store;
 pub mod dogfood;
 pub mod error;
 pub mod etag;

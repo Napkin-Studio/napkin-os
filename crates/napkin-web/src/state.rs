@@ -144,6 +144,9 @@ pub struct AppCtx {
     /// Run once when the process is told to stop (SIGTERM, Ctrl-C).
     // TODO(phase-0): Shrey's 0a SIGTERM drain.
     shutdown_hooks: parking_lot::Mutex<Vec<Box<dyn FnOnce() + Send>>>,
+    /// Where each tenant's catalog tells what changed (`catalog_change.rs`):
+    /// nothing until the event bus is wired in ([`Self::set_catalog_sink`]).
+    catalog_sink: parking_lot::RwLock<Arc<dyn crate::catalog_change::ChangeSink>>,
 }
 
 impl AppCtx {
@@ -165,7 +168,11 @@ impl AppCtx {
             media_base: None,
             workspaces: Mutex::new(HashMap::new()),
             flags: parking_lot::RwLock::new(crate::flags::load(&root)),
-            shutdown_hooks: parking_lot::Mutex::new(Vec::new()),
+            // Every catalog of the process is flushed, and its handoff left, on stop.
+            shutdown_hooks: parking_lot::Mutex::new(vec![Box::new(
+                crate::catalog_store::shutdown_all,
+            )]),
+            catalog_sink: parking_lot::RwLock::new(Arc::new(crate::catalog_change::NoSink)),
             root,
         }
     }
@@ -217,7 +224,26 @@ impl AppCtx {
         self.workspaces.lock().unwrap().insert(tenant.clone(), ws);
     }
 
+    /// Where the catalogs made from now on tell what changed.
+    pub fn set_catalog_sink(&self, sink: Arc<dyn crate::catalog_change::ChangeSink>) {
+        *self.catalog_sink.write() = sink;
+    }
+
+    /// The workspace of `tenant`, its catalog turned on or off as the
+    /// `catalog` flag says now (`catalog_store::activate`; off, none is made).
     pub fn workspace(&self, tenant: &TenantId) -> Arc<Workspace> {
+        let ws = self.workspace_only(tenant);
+        if let Some(ts) = &ws.tenant_store {
+            let flag = self.flags.read().catalog;
+            if flag || ts.catalog_store().is_some() {
+                let sink = self.catalog_sink.read().clone();
+                crate::catalog_store::activate(ts, &tenant.ctx(), flag, &sink);
+            }
+        }
+        ws
+    }
+
+    fn workspace_only(&self, tenant: &TenantId) -> Arc<Workspace> {
         let mut workspaces = self.workspaces.lock().unwrap();
         if let Some(existing) = workspaces.get(tenant) {
             return existing.clone();
