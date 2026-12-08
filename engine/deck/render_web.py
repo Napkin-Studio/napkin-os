@@ -1360,36 +1360,6 @@ LOOK_V3_CSS = """
 """
 
 
-#: A brand's face the engine carries (OFL, vendored under fonts/, licences/fonts.toml): family (lower case) -> [(style, weights, file)].
-#: The web deck embeds it inline when the deck's head or body names it, so the page and its printed PDF draw the brand's own type, not
-#: the fallback. A family not listed here is named in the stack and falls back to the faces above (said in fonts/README.md).
-BRAND_FONTS = {"newsreader": ("Newsreader", [("normal", "200 800", "Newsreader/Newsreader[opsz,wght].ttf"),
-                                            ("italic", "200 800", "Newsreader/Newsreader-Italic[opsz,wght].ttf")])}
-
-
-def _families(stack: str | None) -> list:
-    return [p.strip().strip("'\"").lower() for p in str(stack or "").split(",") if p.strip()]
-
-
-def brand_font_faces(*stacks) -> str:
-    """The @font-face rules (data: URLs, read once) for every vendored brand face the given font stacks name; '' when none."""
-    import base64   # noqa: PLC0415
-    out, seen = [], set()
-    for st in stacks:
-        for fam in _families(st):
-            if fam in BRAND_FONTS and fam not in seen:
-                seen.add(fam)
-                name, faces = BRAND_FONTS[fam]
-                for style, weights, rel in faces:
-                    key = "BRAND:" + rel
-                    if key not in _FONT_DATA:
-                        raw = (Path(__file__).resolve().parent / "fonts" / rel).read_bytes()
-                        _FONT_DATA[key] = "data:font/ttf;base64," + base64.b64encode(raw).decode("ascii")
-                    out.append(f"@font-face{{font-family:'{name}';font-style:{style};font-weight:{weights};"
-                               f"src:local('{name}'),url({_FONT_DATA[key]}) format('truetype')}}")
-    return "\n".join(out) + ("\n" if out else "")
-
-
 _FAMILY_OK = re.compile(r"[A-Za-z0-9][A-Za-z0-9 \-]*")
 _GENERIC = {"serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui"}
 
@@ -1428,7 +1398,6 @@ def theme_css(css: str | None = None, head: str | None = None, body: str | None 
     body = _with_fallback(body, LOOK_V3_BODY) if (body and v3) else body or (LOOK_V3_BODY if v3 else BODY_FONT)
     css = _font_css((css or CSS_LAYOUT + (LOOK_CSS if (spec.LOOK_V2 and look) else "") + CSS_UI + (LOOK_V3_CSS + LOOK_V3_LAYOUT_CSS if v3 else "")
                      + (FINISH_CSS if spec.FINISH else "")).replace("HEAD", head).replace("BODY", body))
-    css = brand_font_faces(head, body) + css   # deck-simple-plan: a Brand Clan's vendored face (Newsreader) is drawn, not its fallback
     T = {**THEME, **{k: v.lstrip("#") for k, v in (colors or {}).items()}}
     if T.get("panel"):   # a brand may name the card fill by its Theme field as well as by the legacy key
         T["tint"] = T["panel"]
