@@ -2118,7 +2118,7 @@ test('approveGate at gate 2 records the pick and the decision; a pick that is no
   const next = L.approveGate(r, 'territories', 'Sai', at, { picked: 't2' }) as unknown as Fx
   assert.deepEqual(plain(next.approvals.territories), { by: 'Sai', at, decision: 'approve', picked: 't2' })
   assert.deepEqual(plain(next.approvals.storyline), plain(r.approvals.storyline), 'earlier approvals are kept')
-  assert.deepEqual(plain(next.decisions.map((d: Fx) => [d.gate, d.kind])), [['storyline', 'approve'], ['territories', 'approve']])
+  assert.deepEqual(plain(next.decisions.map((d: Fx) => [d.gate, d.kind])), [['territories', 'approve']], 'only the new decision: the host appends it to run.decisions')
   assert.deepEqual(plain([next.gate, next.stage, next.agent]), [null, 'idea', null])
   assert.equal(next.stages.find((s: Fx) => s.id === 'idea').status, 'now')
   assert.equal(L.approveGate(r, 'territories', 'Sai', at, { picked: 'zz' }), null)
@@ -2127,7 +2127,7 @@ test('approveGate at gate 2 records the pick and the decision; a pick that is no
   assert.equal(r.decisions.length, 1, 'the old run is not changed')
   const n3 = L.approveGate(fixture('gate3').run, 'idea', 'Sai', at, { note: ' keep the tone ' }) as unknown as Fx
   assert.deepEqual(plain(n3.approvals.idea), { by: 'Sai', at, decision: 'approve', note: 'keep the tone' })
-  assert.deepEqual(plain([n3.stage, n3.decisions.length]), ['copy', 3])
+  assert.deepEqual(plain([n3.stage, n3.decisions.length]), ['copy', 1], 'only the new decision: the host appends it')
 })
 
 test('gateRequest: an edit or a retry at the open gate is recorded, waiting, and launches nothing', () => {
@@ -2135,7 +2135,7 @@ test('gateRequest: an edit or a retry at the open gate is recorded, waiting, and
   const q = L.gateRequest(r, 'territories', 'edit', 'Sai', at)!
   assert.deepEqual(plain(q.gate_requests), [{ gate: 'territories', kind: 'edit', at, status: 'waiting' }])
   assert.deepEqual(plain(q.decisions.at(-1)), { gate: 'territories', kind: 'edit', by: 'Sai', at })
-  assert.equal(q.decisions.length, 2)
+  assert.equal(q.decisions.length, 1, 'only the new decision: the host appends it')
   assert.deepEqual(plain(Object.keys(q).sort()), ['decisions', 'gate_requests'], 'nothing else in the run is written')
   assert.equal(L.gateRequest(r, 'idea', 'retry', 'Sai', at), null)
   assert.equal(L.gateRequest(r, 'territories', 'approve', 'Sai', at), null)
@@ -2215,7 +2215,7 @@ test('Build, gate 3: the idea line, three executions, what it rests on, Approve 
   m.click({}, 'approve')
   const w = (m.writes[0].obj as Write).run
   assert.equal(m.writes[0].action, 'approve idea')
-  assert.deepEqual(plain([w.approvals.idea.decision, 'picked' in w.approvals.idea, w.stage, w.decisions.length]), ['approve', false, 'copy', 3])
+  assert.deepEqual(plain([w.approvals.idea.decision, 'picked' in w.approvals.idea, w.stage, w.decisions.length]), ['approve', false, 'copy', 1])
 })
 
 test('Edit and Ask the Deck agent at any gate record a request and say it waits; the gate then shows it', () => {
@@ -2370,7 +2370,7 @@ test('approveDeck records the approval like a gate: approvals.deck, a decision, 
   assert.deepEqual(next.approvals.deck, { by: 'Sai', at, decision: 'approve' })
   assert.deepEqual(next.approvals.territories, r.approvals.territories, 'earlier approvals are kept')
   assert.deepEqual(next.decisions.at(-1), { gate: 'deck', kind: 'approve', by: 'Sai', at })
-  assert.equal(next.decisions.length, r.decisions.length + 1)
+  assert.equal(next.decisions.length, 1, 'only the new decision: the host appends it after the run\'s ' + r.decisions.length)
   assert.equal(next.agent, null)
   assert.deepEqual(next.stages.map((s: Fx) => s.status), r.stages.map((s: Fx) => (s.id === 'review' ? 'done' : s.status)))
   assert.equal(JSON.stringify(r), before, 'the run passed in is not changed')

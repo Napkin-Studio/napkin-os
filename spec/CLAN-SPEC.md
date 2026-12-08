@@ -118,6 +118,7 @@ human/styles.css          ← document styles
 human/patches.yaml        ← human text edits
 human/assets/*            ← SVG, images, fonts
 agent/next-agent-brief.md ← instructions for the agent after this one
+shared/handoff.yaml       ← person handoff: who the document is assigned to (§6)
 spec/schemas/*            ← JSON Schema files for validation
 ```
 
@@ -259,6 +260,7 @@ absent.
 | `agent-schema` | JSON Schema defining valid agent output |
 | `agent-chain` | Ordered provenance record of agent decisions |
 | `agent-brief` | Instructions for the next agent in the pipeline |
+| `handoff` | The person handoff record, `shared/handoff.yaml` (optional, §6) |
 | `human-view` | Human-renderable content (HTML, multiple allowed with priority) |
 | `human-style` | Stylesheet for human content |
 | `human-patch` | Human edit patches applied at render time |
@@ -307,6 +309,40 @@ line_items:
 - No computed or derived values — only canonical facts
 - Values are not duplicated in `agent/state.yaml` or `human/index.html`
 - Agents update this file via the SDK; they do not write it directly
+
+### shared/handoff.yaml (optional)
+
+The person handoff record: which people a document is assigned to, by whom,
+and how far each has got. It is a visible convention, not a guard
+(`enforce: none`): it never stops anyone else editing. No file means the
+document was never assigned. Napkin Studio OS writes it; the full behaviour is
+in `docs/contracts/os-layer.md` §14.
+
+```yaml
+v: 1
+enforce: none          # reserved: a later version can say assignee_only without a migration
+state: assigned        # assigned | recalled | completed
+by: human:sam@wk       # who made this change, stamped by the host from the session, never from the app
+at: 2026-12-07T10:00:00Z
+note: "Brief is ready; deck for Friday."   # short; the long note stays in agent/next-agent-brief.md
+assignees:
+  - who: human:keith@wk
+    state: pending     # pending | opened | copy_made | done
+    opened_at: null
+    copies: []         # [{doc, at}]: filled from spin-off backrefs
+decision: d_…          # the lease decision behind this state
+```
+
+- When present it is registered in the manifest file list with role `handoff`,
+  so its hash is checked. It is not a required file: a validator does not ask
+  for it, and a writer that does not know it carries it forward unchanged.
+- Every change to it is also one decision of kind `lease` in
+  `agent/decision-chain.yaml`, with an `action` (`assign`, `reassign`,
+  `recall`, `opened`, `done`, `complete`). All are pinned except `opened`.
+- It is kept out of `shared/data.yaml` on purpose: app schemas refuse unknown
+  top-level keys there, and data is frozen into every spin-off.
+- A spin-off does not carry it. The free-text note for the next person or
+  agent stays in `agent/next-agent-brief.md`.
 
 ---
 

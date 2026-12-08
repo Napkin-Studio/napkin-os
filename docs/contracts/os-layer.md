@@ -61,8 +61,22 @@ The server holds every document. The viewer never downloads a working copy.
 3. **Changes fan out.** Every open view of the document receives
    `{doc, version, change}` over SSE and re-renders from `window.__CLAN__.data`.
    The editing client updates optimistically and reconciles on the ack.
-4. **One editor at a time.** A lease with heartbeat, presence and a visible
-   handoff (N1). A force-take is a recorded decision.
+4. **One editor per element or field, never the whole document** (owner,
+   2026-12-07; it narrows the whole-document lease written here before). The
+   lease covers one field, element or card (Brief `<path>`, Production
+   `elements/<id>` or `<entity>/<id>/<leaf>`), with heartbeat, presence and a
+   visible handoff (N1). It is held in the live channel, not the document
+   (Production: relay awareness; template tools: a napkin-web lock table per
+   agency and document, broadcast on the SSE). Heartbeat every 10 s; stale
+   after 30 s with no beat. A blocked person sees who holds it, can ask them to
+   release it, or take it over after 2 minutes idle (at once if stale). A
+   take-over (force-take) is a recorded decision, and the previous holder's
+   unsaved text goes to the picker as a contest entry, never lost. An agent job
+   that needs a held or changed field waits (at most 10 minutes), then lands its
+   value in the picker under its own name: it never overwrites a person.
+   Free text inside a held element keeps character merging. Design:
+   `docs/analysis/multi-user-sync/03-fix-options.md` §3. The person handoff
+   (§14) is a separate, whole-document convention with no enforcement.
 5. **A `.clan` file is packed on demand** for export, client handoff and the
    offline presenter. A packed file is a snapshot, never a working copy.
 
@@ -375,7 +389,7 @@ shape. An app that does not opt in (below) spins off as before.
 | All data, frozen, under the source's doc id — without its `projection` | The source app's view (`human/index.html`) |
 | Facts member (pins), findings member and sources member, merged | The source app's task text (`agent/context.md`) |
 | The entire chain: verdicts, classify marks, approvals, open contests | `human/patches.yaml` and `shared/edits.yaml` |
-| Unmerged agent branches and the merge report, as collisions | View state, the lease, secrets |
+| Unmerged agent branches and the merge report, as collisions | View state, the lease, the handoff entry `shared/handoff.yaml` (§14), secrets |
 | Assets (by hash on the server) | |
 | Lineage, plus the carried hashes and last carried decision id | |
 
@@ -2268,3 +2282,67 @@ style switch `null` puts it back to the default), `rev`, `published_rev`, `chang
 published_by/at}}`. Wordmarks are files under `_people/logos/<id>/wordmark-<sha256-8>.svg`;
 an old one is kept when replaced. Unknown keys are refused on write and
 ignored on read.
+
+## 14. Person handoff: `shared/handoff.yaml` (features/person-handoff.clan)
+
+A floor, not a guard (owner, 2026-12-07): a visible, recorded convention that
+a document is assigned to someone. **`enforce: none`**: nothing refuses an
+edit by anyone else, there are no role checks, and anyone signed in to the
+workspace may assign, reassign, recall or mark done, so a handoff never gets
+stuck. The shell shows a banner ("Assigned to Keith") and an **Assigned to
+me** section on the landing; in-app only. Design:
+`docs/analysis/multi-user-sync/04-handoff-design.md`.
+
+**The entry.** An optional `shared/handoff.yaml`, registered in the manifest
+file list with role `handoff` so its hash is checked. No file means never
+assigned. `clan validate` does not require it and `pack` carries it forward,
+so older writers keep it.
+
+```yaml
+v: 1
+enforce: none          # reserved: a later version can say assignee_only without a migration
+state: assigned        # assigned | recalled | completed
+by: human:sam@wk       # who made this change: the host's ctx.actor, never the app
+at: 2026-12-07T10:00:00Z
+note: "Brief is ready; deck for Friday."   # short; the long note stays in agent/next-agent-brief.md
+assignees:
+  - who: human:keith@wk
+    state: pending     # pending | opened | copy_made | done
+    opened_at: null
+    copies: []         # [{doc, at}]: filled from spin-off backrefs
+decision: d_…          # the lease decision behind this state
+```
+
+**`lease` decisions.** Every change writes the entry and one chain decision of
+kind `lease` (§3), with the actor and an `action`, in the same change:
+`assign`, `reassign`, `recall`, `done`, `complete` and `opened`. All are pinned
+except `opened`.
+
+| From | Event | To | `lease` action |
+|---|---|---|---|
+| none, recalled or completed | Assign to one or several people, with a note | `assigned`, each assignee `pending` | `assign` |
+| none | Spin off and assign (Portals) | the child `assigned`; the source gets only its normal backref (§7.4) | `assign`, in the child |
+| assigned | An assignee opens it for the first time in this handoff | that person `opened` | `opened`, not pinned, written once per person per handoff by a separate shell call after the open, never by the GET; later opens write nothing |
+| assigned | An assignee spins it off | that person `copy_made`, with the copy | the existing backref plus the entry update, in the same change |
+| assigned | Done, for someone who finishes without a copy | that person `done` | `done` |
+| assigned | The last current assignee reaches `copy_made` or `done` | `completed`, worked out from the states in the same change, with no timer | `complete`; actor: the person whose step finished it |
+| assigned | Reassign | `assigned`, the new people `pending` | `reassign` |
+| assigned | Recall | `recalled`, which reads as no handoff | `recall` |
+
+Only current assignees count towards completion: a copy made by anyone else
+does not, and a reassign resets the list. Copies made before a recall stay.
+
+**Rules.**
+- The entry does not travel: spin-off does not carry it (§5, as the lease does
+  not). Spin off and assign writes a fresh entry in the child.
+- The `opened` write sets no `last_editor` for the pick-up rows: the listing
+  skips `lease` decisions when it works that out.
+- The listing carries a summary, `LibraryItem.handoff {state, to[], by, at}`,
+  and the agency stream carries `handoff-changed {doc, to[], state}`: ids
+  only, never the title or note.
+- Production's whole-project save (§8.5) keeps the stored entry: a save whose
+  only intervening writes are handoff writes is accepted, with the stored
+  `shared/handoff.yaml` and the new `lease` decisions carried into the
+  incoming bytes.
+- A later guard (`enforce: assignee_only`) would hook `Session::perform` and
+  the direct save routes; nothing is enforced now.
