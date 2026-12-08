@@ -843,3 +843,20 @@ REPAIR_KEEP_ROUND_IF = "blockers_and_majors_not_up_and_no_new_validator_error"
 RUBRIC_FIXES = ("switch_layout", "regen_image", "crop_image", "add_scrim", "none")
 RUBRIC_PASS_IS = ("yes", "no")
 RUBRIC_SEVERITIES = ("major", "minor")
+
+
+def _name_words(s) -> list:
+    return re.findall(r"[\w']+", str(s or "").lower())
+
+
+def client_and(client, rest) -> str:
+    """deck-simple-plan (owner 2026-12-08): 'Client: rest' said once. When ``rest`` (a project name, a line) already starts with the client's
+    name, it is the whole title ('Marl and Maker Barista Launch', never 'Marl and Maker: Marl and Maker Barista Launch'); the same name
+    twice is said once; either one missing leaves the other."""
+    c, r = str(client or "").strip(), str(rest or "").strip()
+    if not c or not r:
+        return c or r
+    cw, rw = _name_words(c), _name_words(r)
+    if cw and rw[:len(cw)] == cw:
+        return r
+    return f"{c}: {r}"

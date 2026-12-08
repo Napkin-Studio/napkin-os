@@ -4537,7 +4537,7 @@ class Renderer:
             self.slide(sid, self.deck["slides"][sid], nums[sid])
         self._sections()
         _strike_runs(self.prs)
-        self.prs.core_properties.title = f"{self.deck['meta']['client']}: {self.deck['meta']['project']}"
+        self.prs.core_properties.title = spec.client_and(self.deck['meta']['client'], self.deck['meta']['project'])   # the client said once
         self.prs.core_properties.author = "Napkin Deck Maker"
         self.prs.save(str(out))
         if layouts_out is not None:

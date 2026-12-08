@@ -522,6 +522,7 @@ def undouble(title: str) -> str:
     out = []
     for x in parts:
         if x and not any(_same(x, y) for y in out):
+            out = [y for y in out if spec.client_and(y, x) != x]   # deck-simple-plan: 'Marl and Maker: Marl and Maker Barista Launch' -> the second
             out.append(x)
     return ": ".join(out) if out else str(title or "")
 
@@ -565,9 +566,9 @@ def cover(deck: dict, st: dict, client: str = "", project: str = "", agency: str
     if c and not stand_in(project) and not stand_in(client):
         title = sl["title"]   # the run named both: assemble's title stands (finish has held its scope words to the brief)
     elif c and p:
-        title = f"{c}: {p}"
+        title = spec.client_and(c, p)
     elif c:
-        title = f"{c}: {camp}" if camp else c
+        title = spec.client_and(c, camp) if camp else c
     else:   # no real client name: the campaign (or the project) is the title, and the job label goes in the kicker, never doubled
         title = f"{p}: {camp}" if p and camp and not _same(p, camp) else (camp or p or sl["title"])
     if stand_in(title.split(":")[0]) or re.search(r"(?i)\bresponse deck\b", title):
