@@ -1217,7 +1217,9 @@ indexed as before and Sources names it without quoting it.
   the parent) does not lock the brief. Locked, both tasks are `400
   invalid_input`. A key in `data.locked_fields` — or whose top-level key is
   there — is locked: not drafted, not written, not proposed; its
-  `result.fields` state is `kept`.
+  `result.fields` state is `kept`. A brief keeps a lock per part as
+  `data.field_locks.<key>: {on, at}` (2026-12-08, multi-user-sync); a key
+  the map holds says it for that part over the older list.
 - **Human-held.** A field is held by a person when the latest decision in
   `clan.decision_chain` that wrote it is a person's: its `actor` begins
   `human` (or, with no `actor`, its `agent` does). A decision *wrote* key `K`
@@ -1582,7 +1584,7 @@ field whose decisions are all in the chain.
   a claim (none is left untied and unmarked); no `because` point that states
   a figure cites nothing; and every value equals what the drafter wrote (the
   cleaner never edits one).
-- A key in `locked_fields` is in no patch; a field last written by a human
+- A key in `locked_fields` (or `field_locks` with `on: true`) is in no patch; a field last written by a human
   decision is in no patch and is in `result.proposals`.
 - `regenerate_field` for an unknown or a locked field → `400`; a second
   `draft_brief` while one runs → `409`.
