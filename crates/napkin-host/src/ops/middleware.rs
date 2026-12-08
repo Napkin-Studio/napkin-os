@@ -760,7 +760,12 @@ fn split_patch(
         if let Some(w) = whole {
             json_merge(&mut proposed, &w);
         }
-        json_merge(&mut proposed, &sub);
+        // Only the leaves below the key: an empty object merged over a whole
+        // value (a string) would turn it into `{}` (a merge patch object
+        // replaces a non-object), and the picker would then offer `{}`.
+        if sub.as_object().is_some_and(|o| !o.is_empty()) {
+            json_merge(&mut proposed, &sub);
+        }
 
         if now == was || now == proposed {
             apply_group(&mut patch);
