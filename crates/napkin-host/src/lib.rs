@@ -22,6 +22,7 @@
 
 pub mod blobs;
 pub mod brand_clan;
+pub mod catalog;
 pub mod clients;
 pub mod config;
 pub mod ctx;

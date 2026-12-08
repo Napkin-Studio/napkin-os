@@ -100,6 +100,20 @@ pub trait PartStore: Send + Sync {
     fn blobs(&self) -> Option<&dyn BlobStore> {
         None
     }
+
+    /// The document as it stands now, with the file's [`Stamp`] taken from the
+    /// same descriptor the bytes were read through. A store without files (the
+    /// default) has no stamp: `(read, None)`.
+    fn read_stamped(&self, id: &DocId) -> HostResult<(Vec<u8>, Option<Stamp>)> {
+        Ok((self.read(id)?, None))
+    }
+
+    /// The file's [`Stamp`] now, without reading it; `None` when the store has
+    /// no files (the default) or it cannot be had. What a memo keyed on a file
+    /// that is not a document (the client registry) is keyed on.
+    fn stamp(&self, _id: &DocId) -> Option<Stamp> {
+        None
+    }
 }
 
 /// One stored file, as the sweep sees it.
@@ -153,6 +167,24 @@ pub trait Library: Send + Sync {
 
     /// Where a fork branch for `agent` belongs, relative to `parent`.
     fn fork_branch(&self, parent: &DocId, agent: &str) -> DocId;
+
+    /// The tenant's catalog (`crate::catalog`), when the store keeps one and
+    /// it may be used. `None` — the default, and every store but the web's
+    /// with the `catalog` flag on — keeps every route scanning as it always
+    /// has. A route uses it only when it is also [`Catalog::ready`].
+    ///
+    /// [`Catalog::ready`]: crate::catalog::Catalog::ready
+    fn catalog(&self) -> Option<&crate::catalog::Catalog> {
+        None
+    }
+
+    /// The catalog missed a document a route looked for: read the documents
+    /// directory again and add to the catalog every name it does not know
+    /// (only those are opened). Returns how many were added. The default
+    /// keeps no catalog and adds none.
+    fn catalog_rescan(&self) -> usize {
+        0
+    }
 }
 
 /// A store that is both — what every shell actually has, and what the library

@@ -339,8 +339,25 @@ fn client_ref(clan: &ClanFile) -> Value {
         .unwrap_or(Value::Null)
 }
 
-/// Every document that carries this Brand Clan: `(path, clan, held version)`.
-fn carriers(store: &dyn DocStore, brand_id: &str) -> Vec<(String, ClanFile, Option<u64>)> {
+/// Every document that carries this Brand Clan: `(path, title, app id, held version)`.
+fn carriers(
+    store: &dyn DocStore,
+    brand_id: &str,
+) -> Vec<(String, String, Option<String>, Option<u64>)> {
+    if let Some(cat) = library::ready_catalog(store) {
+        return cat
+            .children_of(brand_id)
+            .into_iter()
+            .filter_map(|c| {
+                let held = c
+                    .attached
+                    .iter()
+                    .find(|a| a.document_id == brand_id)
+                    .map(|a| a.held)?;
+                Some((c.path.clone(), c.title.clone(), c.app_id.clone(), held))
+            })
+            .collect();
+    }
     let mut out = Vec::new();
     for id in store.documents() {
         let Ok(bytes) = store.read(&id) else { continue };
@@ -354,7 +371,13 @@ fn carriers(store: &dyn DocStore, brand_id: &str) -> Vec<(String, ClanFile, Opti
             .find(|a| a.carried.document_id == brand_id)
             .map(|a| a.version);
         if let Some(h) = held {
-            out.push((id.to_string(), clan, h));
+            let m = clan.manifest();
+            out.push((
+                id.to_string(),
+                m.title.clone(),
+                m.app.as_ref().map(|a| a.app_id.clone()),
+                h,
+            ));
         }
     }
     out
@@ -399,11 +422,11 @@ fn view(store: &dyn DocStore, path: &str, version: Option<u64>) -> HostResult<Va
     };
     let used_by: Vec<Value> = carriers(store, &brand_id)
         .into_iter()
-        .map(|(p, c, held)| {
+        .map(|(p, title, app_id, held)| {
             json!({
                 "path": p,
-                "title": c.manifest().title,
-                "app_id": c.manifest().app.as_ref().map(|a| a.app_id.clone()),
+                "title": title,
+                "app_id": app_id,
                 "held": held,
                 "behind": held.is_some_and(|h| h < current),
             })
@@ -485,7 +508,18 @@ fn list(store: &dyn DocStore, client_id: &str) -> HostResult<Value> {
     let mut rows: Vec<(String, Value)> = Vec::new(); // (sort key, summary)
     let default = client.default_brand_clan.clone();
     let mut default_found: Option<String> = None;
-    for id in store.documents() {
+    let cat = library::ready_catalog(store);
+    // With a catalog, only this client's Brand Clans are read.
+    let ids: Vec<DocId> = match cat {
+        Some(cat) => cat
+            .by_app(APP_ID)
+            .into_iter()
+            .filter(|c| c.client.as_ref().map(|r| r.id.as_str()) == Some(client_id))
+            .map(|c| c.id())
+            .collect(),
+        None => store.documents(),
+    };
+    for id in ids {
         let Ok(bytes) = store.read(&id) else { continue };
         let Ok(clan) = ClanFile::from_bytes(bytes) else {
             continue;
@@ -517,7 +551,34 @@ fn list(store: &dyn DocStore, client_id: &str) -> HostResult<Value> {
         db.cmp(&da).then_with(|| a.0.cmp(&b.0))
     });
     let mut behind = Vec::new();
-    if !brand_ids.is_empty() {
+    if let (Some(cat), false) = (cat, brand_ids.is_empty()) {
+        // The documents that link one of them, by path, each from its card.
+        let mut paths = std::collections::BTreeMap::new();
+        for (d, _, _) in &brand_ids {
+            for c in cat.children_of(d) {
+                paths.insert(c.path.clone(), c);
+            }
+        }
+        for c in paths.into_values() {
+            for a in &c.attached {
+                if let Some((_, name, current)) =
+                    brand_ids.iter().find(|(d, _, _)| *d == a.document_id)
+                {
+                    if a.held.is_some_and(|h| h < *current) {
+                        behind.push(json!({
+                            "path": c.path,
+                            "title": c.title,
+                            "app_id": c.app_id,
+                            "brand_clan": a.document_id,
+                            "brand_name": name,
+                            "held": a.held,
+                            "current": current,
+                        }));
+                    }
+                }
+            }
+        }
+    } else if !brand_ids.is_empty() {
         for id in store.documents() {
             let Ok(bytes) = store.read(&id) else { continue };
             let Ok(clan) = ClanFile::from_bytes(bytes) else {
@@ -729,6 +790,12 @@ fn create(store: &dyn DocStore, ctx: &Ctx, client_id: &str, input: &Value) -> Ho
 }
 
 fn document_exists(store: &dyn DocStore, brand_id: &str) -> bool {
+    if let Some(cat) = library::ready_catalog(store) {
+        return cat
+            .by_document_id(brand_id)
+            .iter()
+            .any(|c| c.app_id.as_deref() == Some(APP_ID));
+    }
     store.documents().into_iter().any(|id| {
         store
             .read(&id)
@@ -1185,18 +1252,24 @@ fn default_set(
         .and_then(Value::as_str)
         .ok_or_else(|| HostError::bad_request("missing document_id"))?;
     let client = clients::get(store, client_id)?;
-    let ok = store.documents().into_iter().any(|id| {
-        store
-            .read(&id)
-            .ok()
-            .and_then(|b| ClanFile::from_bytes(b).ok())
-            .is_some_and(|c| {
-                let m = c.manifest();
-                m.document_id() == want
-                    && m.app.as_ref().map(|a| a.app_id.as_str()) == Some(APP_ID)
-                    && m.client.as_ref().map(|r| r.id.as_str()) == Some(client.id.as_str())
-            })
-    });
+    let ok = match library::ready_catalog(store) {
+        Some(cat) => cat.by_document_id(want).iter().any(|c| {
+            c.app_id.as_deref() == Some(APP_ID)
+                && c.client.as_ref().map(|r| r.id.as_str()) == Some(client.id.as_str())
+        }),
+        None => store.documents().into_iter().any(|id| {
+            store
+                .read(&id)
+                .ok()
+                .and_then(|b| ClanFile::from_bytes(b).ok())
+                .is_some_and(|c| {
+                    let m = c.manifest();
+                    m.document_id() == want
+                        && m.app.as_ref().map(|a| a.app_id.as_str()) == Some(APP_ID)
+                        && m.client.as_ref().map(|r| r.id.as_str()) == Some(client.id.as_str())
+                })
+        }),
+    };
     if !ok {
         return Err(HostError::new(
             422,

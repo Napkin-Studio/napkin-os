@@ -122,6 +122,38 @@ impl Document {
         })
     }
 
+    /// A snapshot of `bytes` at `version`, which the caller vouches for: the
+    /// catalog's card has the same stamp as the file the bytes were read
+    /// from, and the card recorded the version those bytes hash to. Skips
+    /// the hash; the app's signature is still checked.
+    pub fn from_bytes_with_version(
+        id: DocId,
+        bytes: Vec<u8>,
+        version: Version,
+    ) -> HostResult<Self> {
+        let clan = ClanFile::from_bytes(bytes)?;
+        let trusted = clan_sdk::verify_app(&clan, NAPKIN_PUBLIC_KEY);
+        Ok(Self {
+            version,
+            id,
+            clan,
+            trusted,
+            library_view: None,
+        })
+    }
+
+    /// A snapshot for reading only (the catalog's deriver): `clan` at
+    /// `version`, its signature not checked, so never [`Self::trusted`].
+    pub(crate) fn for_reading(id: DocId, clan: ClanFile, version: Version) -> Self {
+        Self {
+            version,
+            id,
+            clan,
+            trusted: false,
+            library_view: None,
+        }
+    }
+
     /// This snapshot, shown with `view` — the installed app's — instead of its
     /// own. From here on [`Self::trusted`] is the template's trust, because the
     /// code that runs is the template's.

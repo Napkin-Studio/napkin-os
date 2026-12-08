@@ -131,7 +131,7 @@ struct Registry {
 /// is a few hundred bytes and written by a person clicking.
 static WRITE: Mutex<()> = Mutex::new(());
 
-fn registry_id(store: &dyn DocStore) -> HostResult<DocId> {
+pub(crate) fn registry_id(store: &dyn DocStore) -> HostResult<DocId> {
     store.home(REGISTRY_TAG)
 }
 
@@ -490,7 +490,23 @@ pub fn adopt(store: &dyn DocStore, ctx: &Ctx, names: &[String]) -> HostResult<Ad
         write_registry(store, &reg, base, ctx.actor.as_str())?;
     }
     let mut linked = 0;
-    for doc in store.documents() {
+    // With a catalog, only the documents whose card says they name a chosen
+    // client are read; each is checked again from its bytes below.
+    let docs: Vec<DocId> = match crate::library::ready_catalog(store) {
+        Some(cat) => cat
+            .cards()
+            .into_iter()
+            .filter(|c| c.client.is_none())
+            .filter(|c| {
+                c.legacy_name
+                    .as_ref()
+                    .is_some_and(|l| chosen.iter().any(|ch| name_key(&ch.name) == name_key(l)))
+            })
+            .map(|c| c.id())
+            .collect(),
+        None => store.documents(),
+    };
+    for doc in docs {
         let Ok(bytes) = store.read(&doc) else {
             continue;
         };
@@ -527,29 +543,37 @@ pub fn legacy_names(store: &dyn DocStore) -> HostResult<Vec<(String, usize)>> {
         .map(|c| name_key(&c.name))
         .collect();
     let mut counts: std::collections::BTreeMap<String, (String, usize)> = Default::default();
-    for doc in store.documents() {
-        let Ok(bytes) = store.read(&doc) else {
-            continue;
-        };
-        let Ok(clan) = ClanFile::from_bytes(bytes) else {
-            continue;
-        };
-        if clan.manifest().client.is_some() {
+    let names: Vec<String> = match crate::library::ready_catalog(store) {
+        Some(cat) => cat
+            .cards()
+            .into_iter()
+            .filter(|c| c.client.is_none())
+            .filter_map(|c| c.legacy_name.clone())
+            .collect(),
+        None => store
+            .documents()
+            .into_iter()
+            .filter_map(|doc| {
+                let clan = ClanFile::from_bytes(store.read(&doc).ok()?).ok()?;
+                if clan.manifest().client.is_some() {
+                    return None;
+                }
+                legacy_name(&clan)
+            })
+            .collect(),
+    };
+    for name in names {
+        let key = name_key(&name);
+        if known.contains(&key) {
             continue;
         }
-        if let Some(name) = legacy_name(&clan) {
-            let key = name_key(&name);
-            if known.contains(&key) {
-                continue;
-            }
-            let seen = counts.entry(key).or_insert((name.clone(), 0));
-            // Of several spellings the first in sort order is offered, so the
-            // answer does not depend on the order the store lists documents.
-            if name < seen.0 {
-                seen.0 = name;
-            }
-            seen.1 += 1;
+        let seen = counts.entry(key).or_insert((name.clone(), 0));
+        // Of several spellings the first in sort order is offered, so the
+        // answer does not depend on the order the store lists documents.
+        if name < seen.0 {
+            seen.0 = name;
         }
+        seen.1 += 1;
     }
     let mut out: Vec<(String, usize)> = counts.into_values().collect();
     out.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));

@@ -161,6 +161,9 @@ pub fn scan_library(
     cache: &LibraryCache,
     filter: &LibraryFilter,
 ) -> LibraryListing {
+    if let Some(cat) = crate::library::ready_catalog(store) {
+        return library_from_catalog(store, cat, cache, filter);
+    }
     let (registry, registry_error): (HashMap<String, ClientRecord>, Option<String>) =
         match clients::list(store, true) {
             Ok(list) => (list.into_iter().map(|c| (c.id.clone(), c)).collect(), None),
@@ -249,6 +252,87 @@ pub fn scan_library(
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .retain(|k, _| live.contains(k));
+    items.sort_by(|a, b| {
+        b.updated_at
+            .cmp(&a.updated_at)
+            .then_with(|| a.path.cmp(&b.path))
+    });
+    LibraryListing {
+        items,
+        clients_unassigned: unassigned,
+        registry_error,
+    }
+}
+
+/// [`scan_library`] from the catalog's cards: no document is read but one
+/// whose rich half is missing or behind its file. Viewer-independent, as the
+/// scan is: `last_editor` is an id, and the shell works out "you".
+fn library_from_catalog(
+    store: &dyn DocStore,
+    cat: &crate::catalog::Catalog,
+    cache: &LibraryCache,
+    filter: &LibraryFilter,
+) -> LibraryListing {
+    let reg = crate::library::registry_of(store);
+    let empty = HashMap::new();
+    let (registry, registry_error) = match reg.as_ref() {
+        Ok(map) => (map, None),
+        Err(e) => (&empty, Some(e.clone())),
+    };
+    let mut items = Vec::new();
+    let mut unassigned = 0;
+    for card in cat.cards() {
+        if card.template || crate::library::card_is_blank(store, cat, &card) {
+            continue;
+        }
+        let Some(card) = crate::catalog::with_rich(cat, store.parts(), card) else {
+            continue;
+        };
+        // Read again, the file may have moved on.
+        if card.template || crate::library::card_is_blank(store, cat, &card) {
+            continue;
+        }
+        let Some(rich) = card.rich.as_ref() else {
+            continue;
+        };
+        if card.client.is_none() {
+            unassigned += 1;
+        }
+        if filter
+            .client
+            .as_deref()
+            .is_some_and(|c| card.client.as_ref().map(|r| r.id.as_str()) != Some(c))
+        {
+            continue;
+        }
+        if filter
+            .app
+            .as_deref()
+            .is_some_and(|a| card.app_id.as_deref() != Some(a))
+        {
+            continue;
+        }
+        let id = card.id();
+        let client = card.client.clone().map(|r| match registry.get(&r.id) {
+            Some(rec) => rec.as_ref(),
+            None => r,
+        });
+        let run = cache
+            .runs
+            .run_for(&id)
+            .or_else(|| recorded_run_at(rich.run.clone(), &card.updated_at, chrono::Utc::now()));
+        items.push(LibraryItem {
+            path: card.path.clone(),
+            app_id: card.app_id.clone(),
+            title: card.title.clone(),
+            updated_at: card.updated_at.clone(),
+            client,
+            state: rich.state.clone(),
+            run,
+            jobs: cache.runs.unsettled(&id),
+            last_editor: rich.last_editor.clone(),
+        });
+    }
     items.sort_by(|a, b| {
         b.updated_at
             .cmp(&a.updated_at)

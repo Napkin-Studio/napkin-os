@@ -1195,20 +1195,7 @@ pub fn upstream_status(doc: &Document, parent: impl Fn(&str) -> Option<Document>
         return json!({ "document_id": here, "carried": null, "upstream": [] });
     }
     let data = data_raw(doc);
-    let mut ids: Vec<String> = data
-        .get(UPSTREAM_KEY)
-        .and_then(Value::as_object)
-        .map(|o| o.keys().cloned().collect())
-        .unwrap_or_default();
-    for id in carried
-        .map(|c| c.document_id.clone())
-        .into_iter()
-        .chain(attached.iter().map(|a| a.carried.document_id.clone()))
-    {
-        if !ids.contains(&id) {
-            ids.push(id);
-        }
-    }
+    let mut ids = upstream_ids_in(clan, &data);
     let direct_id = carried.map(|c| c.document_id.as_str());
     let linked = |id: &str| attached.iter().find(|a| a.carried.document_id == id);
     // Direct first, then what is linked; the rest keep key order.
@@ -1283,6 +1270,33 @@ pub fn upstream_status(doc: &Document, parent: impl Fn(&str) -> Option<Document>
         })
         .collect();
     json!({ "document_id": here, "carried": carried, "upstream": upstream })
+}
+
+/// Every ancestor [`upstream_status`] reports on for `doc`, before it orders
+/// them: the keys of `data.upstream`, then what it was made from and what is
+/// linked into it.
+pub fn upstream_ids_of(doc: &Document) -> Vec<String> {
+    upstream_ids_in(doc.clan(), &data_raw(doc))
+}
+
+fn upstream_ids_in(clan: &ClanFile, data: &Value) -> Vec<String> {
+    let m = clan.manifest();
+    let mut ids: Vec<String> = data
+        .get(UPSTREAM_KEY)
+        .and_then(Value::as_object)
+        .map(|o| o.keys().cloned().collect())
+        .unwrap_or_default();
+    for id in m
+        .carried()
+        .map(|c| c.document_id.clone())
+        .into_iter()
+        .chain(m.attached().iter().map(|a| a.carried.document_id.clone()))
+    {
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    ids
 }
 
 /// How many of a linked document's facts and findings `doc` holds now: what
