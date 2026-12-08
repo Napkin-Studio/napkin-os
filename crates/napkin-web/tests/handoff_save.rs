@@ -230,3 +230,61 @@ async fn a_handoff_save_always_snapshots() {
     assert_eq!(r.status, StatusCode::OK);
     assert_eq!(r.json()["snapshot"], true, "handoff always snapshots");
 }
+
+// HO-B9 round 2: the stale-tab path. A tab opened before the entry was written,
+// behind a real edit too, is refused (409); "Save this as a new version" then
+// saves the tab's older bytes on the newest version, and the entry stays.
+#[tokio::test]
+async fn a_stale_tab_saving_as_a_new_version_keeps_the_entry() {
+    let s = server();
+    let me = sign_in(&s, "visionary", "napkin").await;
+    let doc = instance(&s, &me, PRODUCTION, "Hollow Oak");
+    let (opened_at, _) = me.download(&s, &doc).await;
+    let v0 = version_of(&opened_at);
+    assert!(!ClanFile::from_bytes(opened_at.clone())
+        .unwrap()
+        .has_entry(HANDOFF_PATH));
+
+    step(
+        &s,
+        &me,
+        &doc,
+        "assign",
+        json!({ "to": ["visionary@napkin"] }),
+    )
+    .await;
+    let r = me
+        .json(
+            &s,
+            "POST",
+            &format!("/d/{doc}/title"),
+            json!({ "title": "Renamed" }),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK);
+
+    let edited = big_doc::with_entry(&opened_at, "shared/data.yaml", b"marker: tab\n".to_vec());
+    let refused = me.save(&s, &doc, &v0, &edited, None).await;
+    assert_eq!(refused.status, StatusCode::CONFLICT);
+    let latest = refused.json()["latest"].as_str().unwrap().to_string();
+
+    // the browser's "Save this as a new version": its own bytes, on the newest version
+    let r = me.save(&s, &doc, &latest, &edited, Some("manual")).await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    let after = stored(&s, &me, &doc);
+    assert!(after.has_entry(HANDOFF_PATH), "the entry did not vanish");
+    assert!(
+        after.manifest().file_by_path(HANDOFF_PATH).is_some(),
+        "nor its registry line"
+    );
+    assert!(after
+        .read_entry_string("shared/data.yaml")
+        .unwrap()
+        .contains("marker: tab"));
+    assert!(clan_sdk::validate(&after).integrity.is_empty());
+}
