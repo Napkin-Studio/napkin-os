@@ -325,7 +325,11 @@ def fill(inp, smap: dict, c: dict, profile: dict | None = None, fresh=(), st: di
         extra, u = gap_fill(smap, d, todo, profile)
         d.update(extra)
         usages.append(u)
-    return b, d, stages._sum(usages)
+    total = stages._sum(usages)
+    names = ["map_and_fill"] + [u.get("part") or ("storyline" if n == 1 and "storyline" in fresh else "gaps") for n, u in enumerate(usages[1:], 1)]
+    total["parts"] = [{"part": nm, "model": u.get("model"), "calls": u.get("calls", 1), "usd": u.get("usd"), "secs": u.get("secs")}
+                      for nm, u in zip(names, usages)]   # what each call cost: the map-and-fill and each part written fresh
+    return b, d, total
 
 
 def write_fresh(inp, st: dict, profile: dict | None, parts: list, d: dict) -> tuple[dict, list]:
