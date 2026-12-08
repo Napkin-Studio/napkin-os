@@ -53,7 +53,10 @@ pub fn spawn_reload(ctx: Arc<AppCtx>) {
             let root = ctx.root().to_path_buf();
             let flags =
                 crate::lanes::blocking(crate::lanes::Lane::Background, move || load(&root)).await;
+            let push = flags.catalog;
             *ctx.flags.write() = flags;
+            // A catalog flip is told to open streams as a fresh hello (events.rs).
+            ctx.events.set_push(push);
         }
     });
 }

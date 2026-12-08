@@ -1836,10 +1836,14 @@ Always on (additive: a shell that ignores ids sees what it saw before):
   carries `id: <boot>.<head>`. A receiver that falls more than 512 events
   behind is sent `resync` with no id and carries on. A shell answers `resync`
   by reading everything again.
-- **`hello`** (`data: {}`, `id: <boot>.<head>`): the last event of every
-  stream's opening (after the replay or `resync`). It is sent to that stream
-  only and never kept, so it takes no number and is never replayed. The shell
-  counts a stream as pushing once an id'd event arrives (`http.ts` `PUSH_ID`).
+- **`hello`** (`data: {"push": <bool>}`, `id: <boot>.<head>`): the last
+  event of every stream's opening (after the replay or `resync`). `push` is
+  whether this process pushes library changes now (the `catalog` flag). When
+  the flag flips (`PUT /api/admin/flags` or the 10 s reload of `flags.json`),
+  every open stream of every tenant is sent a fresh `hello` with the new value
+  and no id. A hello is sent to streams only and never kept, so it takes no
+  number and is never replayed. The shell counts a stream as pushing only
+  while the last hello said `push: true`.
 - **Shutdown.** Every stream ends when the process is told to stop (a
   shutdown hook), so graceful shutdown does not wait on open streams.
 

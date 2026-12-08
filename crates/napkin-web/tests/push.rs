@@ -156,7 +156,11 @@ async fn a_new_stream_says_hello_with_the_current_id_and_keeps_no_hello() {
     assert_eq!(opening.len(), 1, "a first connection is replayed nothing");
     let hello = &opening[0];
     assert_eq!(hello.event, "hello");
-    assert_eq!(hello.data, "{}");
+    assert_eq!(
+        hello.json(),
+        json!({ "push": false }),
+        "catalog off: nothing is pushed"
+    );
     assert_eq!(
         hello.id.as_deref(),
         Some(s.ctx.events.id_of(head).as_str()),
@@ -577,4 +581,71 @@ async fn a_publish_pushes_the_brand_kit_and_a_draft_does_not() {
         brand[0].data,
         json!({ "client": client, "document_id": document_id, "kit_version": "2" })
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn with_the_catalog_on_hello_says_push() {
+    let s = brand_server_with_catalog();
+    let me = sign_in(&s, "visionary", "napkin").await;
+    let mut st = Stream::open(&s, &me, None).await;
+    let hello = st.until_hello().await.pop().unwrap();
+    assert_eq!(hello.json(), json!({ "push": true }));
+    assert!(hello.id.is_some());
+}
+
+async fn hello_says(st: &mut Stream, push: bool) {
+    loop {
+        let g = st.event().await;
+        if g.event == "hello" {
+            assert_eq!(g.json(), json!({ "push": push }));
+            assert!(g.id.is_none(), "a re-hello keeps the tab's last id");
+            return;
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_flag_flip_is_said_again_to_every_open_stream_and_never_replayed() {
+    let s = server();
+    let admin = sign_in(&s, "engineer", "napkin").await;
+    let pia = sign_in(&s, "planner", "javelin").await;
+    let mut a = Stream::open(&s, &admin, None).await;
+    let mut b = Stream::open(&s, &pia, None).await;
+    assert_eq!(a.until_hello().await.pop().unwrap().json()["push"], false);
+    assert_eq!(b.until_hello().await.pop().unwrap().json()["push"], false);
+
+    let put = |body: Value| {
+        let s = &s;
+        let admin = &admin;
+        async move {
+            let r = send(
+                s,
+                Request::put("/api/admin/flags")
+                    .header(header::COOKIE, &admin.cookie)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(body.to_string()))
+                    .unwrap(),
+            )
+            .await;
+            assert_eq!(r.status, StatusCode::OK);
+        }
+    };
+    put(json!({ "catalog": true })).await;
+    hello_says(&mut a, true).await;
+    hello_says(&mut b, true).await;
+    // Setting it to what it is already says nothing.
+    put(json!({ "catalog": true, "gen_etag": true })).await;
+    assert!(matches!(
+        a.next(Duration::from_millis(300)).await,
+        Next::Quiet
+    ));
+    put(json!({})).await;
+    hello_says(&mut a, false).await;
+    hello_says(&mut b, false).await;
+
+    // Not kept: a reconnect is replayed no hello, and its own says the flag now.
+    let mut c = Stream::open(&s, &pia, Some(&s.ctx.events.id_of(0))).await;
+    let opening = c.until_hello().await;
+    assert_eq!(opening.len(), 1);
+    assert_eq!(opening[0].json(), json!({ "push": false }));
 }

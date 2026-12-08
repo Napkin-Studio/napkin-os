@@ -83,6 +83,9 @@ struct Inner {
     channels: parking_lot::Mutex<HashMap<TenantId, Arc<Channel>>>,
     /// Set once when the process is told to stop: every open stream ends.
     shutdown: watch::Sender<bool>,
+    /// Whether this process pushes library changes (the `catalog` flag):
+    /// what every `hello` says, and a change is said again to open streams.
+    push: watch::Sender<bool>,
 }
 
 /// The tenants' event streams. Cheap to clone: every clone is the same bus.
@@ -125,6 +128,7 @@ impl EventBus {
                 boot: boot.into(),
                 channels: parking_lot::Mutex::new(HashMap::new()),
                 shutdown: watch::channel(false).0,
+                push: watch::channel(false).0,
             }),
         }
     }
@@ -259,6 +263,22 @@ impl EventBus {
         self.inner.shutdown.send_replace(true);
     }
 
+    /// Say whether library changes are pushed (the `catalog` flag, as it is
+    /// now). A change is sent at once to every open stream of every tenant
+    /// as a fresh `hello {push}`; it is never kept in a ring.
+    pub fn set_push(&self, on: bool) {
+        self.inner.push.send_if_modified(|v| {
+            let changed = *v != on;
+            *v = on;
+            changed
+        });
+    }
+
+    /// What `hello` says now.
+    pub fn pushes(&self) -> bool {
+        *self.inner.push.borrow()
+    }
+
     /// Whether [`Self::shut_down`] was called.
     pub fn is_shut_down(&self) -> bool {
         *self.inner.shutdown.borrow()
@@ -288,12 +308,16 @@ impl EventBus {
             opening.push(self.frame(e));
         }
         // Sent to this tab only, under the current number: it is not kept,
-        // so a reconnect is never replayed a run of hellos.
+        // so a reconnect is never replayed a run of hellos. It says whether
+        // library changes are pushed; the push watch is taken first, so a
+        // flip after this is sent again below.
+        let mut push_rx = self.inner.push.subscribe();
+        let push = *push_rx.borrow_and_update();
         opening.push(
             Event::default()
                 .event("hello")
                 .id(self.id_of(sub.head))
-                .data("{}"),
+                .data(json!({ "push": push }).to_string()),
         );
 
         let bus = self.clone();
@@ -315,8 +339,17 @@ impl EventBus {
                 Item::Skip
             }
         });
+        // A flip of the flag: a fresh hello, with no id (the tab's last id
+        // stays the last event it really saw).
+        let rehello = WatchStream::from_changes(push_rx).map(|on| {
+            Item::Event(
+                Event::default()
+                    .event("hello")
+                    .data(json!({ "push": on }).to_string()),
+            )
+        });
         tokio_stream::iter(opening.into_iter().map(Item::Event))
-            .chain(live)
+            .chain(live.merge(rehello))
             .merge(stop)
             .take_while(|i| !matches!(i, Item::Stop))
             .filter_map(|i| match i {

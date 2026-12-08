@@ -719,6 +719,7 @@ async fn put_flags(State(ctx): State<Arc<AppCtx>>, who: Who, Json(body): Json<Va
         );
     }
     *ctx.flags.write() = flags.clone();
+    ctx.events.set_push(flags.catalog);
     tracing::info!(by = %by, flags = %serde_json::to_string(&flags).unwrap_or_default(), "flags changed");
     Json(flags).into_response()
 }

@@ -188,6 +188,8 @@ impl AppCtx {
         // Open event streams end as the stop arrives: graceful shutdown waits on them.
         let bus = ctx.events.clone();
         ctx.on_shutdown(Box::new(move || bus.shut_down()));
+        // Every stream's hello says whether library changes are pushed.
+        ctx.events.set_push(ctx.flags.read().catalog);
         ctx
     }
 
