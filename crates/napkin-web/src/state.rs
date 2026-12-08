@@ -185,9 +185,12 @@ impl AppCtx {
             catalog_sink: parking_lot::RwLock::new(push_sink),
             root,
         };
-        // Open event streams end as the stop arrives: graceful shutdown waits on them.
+        // Open event streams end as the stop arrives, before any other hook
+        // (the catalogs' flush is slow on EFS): graceful shutdown waits on them.
         let bus = ctx.events.clone();
-        ctx.on_shutdown(Box::new(move || bus.shut_down()));
+        ctx.shutdown_hooks
+            .lock()
+            .insert(0, Box::new(move || bus.shut_down()));
         // Every stream's hello says whether library changes are pushed.
         ctx.events.set_push(ctx.flags.read().catalog);
         ctx
@@ -400,6 +403,17 @@ mod tests {
         fn fork_branch(&self, parent: &DocId, agent: &str) -> DocId {
             self.inner.fork_branch(parent, agent)
         }
+    }
+
+    // Review 2026-12-08: the catalogs' flush ran first, so open streams
+    // waited on every tenant's EFS write before they were ended.
+    #[test]
+    fn the_event_streams_end_before_any_other_shutdown_hook_runs() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = AppCtx::new(dir.path().to_path_buf(), Arc::new(NoConfig), None, 0);
+        let first = ctx.shutdown_hooks.lock().remove(0);
+        first();
+        assert!(ctx.events.is_shut_down());
     }
 
     // UAT round 12: on a cache miss, GET /d/<doc> opened the document in
