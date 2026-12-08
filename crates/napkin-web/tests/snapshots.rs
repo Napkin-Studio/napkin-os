@@ -121,7 +121,25 @@ async fn s0_5_through_the_route_snapshots_follow_the_reason_and_stay_out_of_the_
         .join(me.tenant.as_str())
         .join("snapshots")
         .join(&doc);
-    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 4);
+    // four snapshots; beside them only who made the last save (last-save.json,
+    // person-handoff), which is not a snapshot
+    let names: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(
+        names.iter().filter(|n| n.ends_with(".clan")).count(),
+        4,
+        "{names:?}"
+    );
+    assert_eq!(
+        names
+            .iter()
+            .filter(|n| !n.ends_with(".clan"))
+            .collect::<Vec<_>>(),
+        vec!["last-save.json"],
+        "{names:?}"
+    );
     let lib = me.get(&s, "/library").await.json().to_string();
     assert!(!lib.contains("snapshots") && !lib.contains("accept-"));
     // the other agency has none
