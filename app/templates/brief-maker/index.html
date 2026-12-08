@@ -6487,6 +6487,8 @@
   }
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) poll(); });
   if (typeof setInterval === 'function') { var timer = setInterval(poll, POLL_MS); if (timer && timer.unref) timer.unref(); }
+  // The shell says at once when a Brand Clan of this client published (clan:brand-changed, content-free); the poll stays.
+  window.addEventListener('message', function(e){ if (e.source===window.parent && e.data && e.data.type==='clan:brand-changed') poll(); });
   window.__bcChip = { reload: load, poll: poll, state: S };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', load); else load();
 })();
