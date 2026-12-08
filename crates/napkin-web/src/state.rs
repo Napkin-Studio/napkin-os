@@ -296,6 +296,18 @@ impl AppCtx {
         }
         retire_removed_tools(&tenant_store, tenant);
         let mut workspace = Workspace::new(store, tenant.ctx());
+        // A job's run moving (working, needs input, failed, done) changes what
+        // `/library` lists: pushed as a library change while push is on.
+        let (bus, push, name) = (self.events.clone(), self.push.clone(), tenant.to_string());
+        workspace.library.runs().observe(Box::new(move |doc| {
+            if bus.pushes() {
+                crate::catalog_change::ChangeSink::send(
+                    &*push,
+                    &name,
+                    crate::catalog_change::CatalogChange::Docs(vec![doc.as_str().to_string()]),
+                );
+            }
+        }));
         workspace.tenant_store = Some(tenant_store);
         let workspace = Arc::new(workspace);
         workspaces.insert(tenant.clone(), workspace.clone());

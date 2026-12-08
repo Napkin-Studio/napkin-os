@@ -681,3 +681,39 @@ async fn a_reconnect_is_never_replayed_a_request_to_a_live_shell() {
     let opening = later.until_hello().await;
     assert_eq!(opening.len(), 1, "{opening:?}");
 }
+
+// Review 2026-12-08: a job's run (working, needs input, failed) is in the
+// listing but came from the in-memory tracker, which told nobody.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_run_that_moves_is_pushed_as_a_library_change_only_with_push_on() {
+    for on in [true, false] {
+        let s = if on {
+            brand_server_with_catalog()
+        } else {
+            server()
+        };
+        let me = sign_in(&s, "visionary", "napkin").await;
+        let doc = instance(&s, &me, "ie.napkin.brief-maker", "Running");
+        let mut st = Stream::open(&s, &me, None).await;
+        st.until_hello().await;
+        // Let the creation's own library change go by.
+        while let Next::Event(_) = st.next(Duration::from_millis(600)).await {}
+        let runs = s.ctx.workspace(&me.tenant).library.runs();
+        let id = napkin_host::DocId::new(&doc);
+        runs.record(&id, &json!({ "job": { "id": "j1", "state": "running" } }));
+        runs.record(
+            &id,
+            &json!({ "job": { "id": "j1", "state": "needs_input" } }),
+        );
+        match st.next(Duration::from_millis(900)).await {
+            Next::Event(g) if on => {
+                assert_eq!(g.event, "clan-library-changed");
+                assert_eq!(g.json()["docs"], json!([doc]), "both moves, one event");
+            }
+            Next::Quiet if !on => {}
+            Next::Event(g) => panic!("push is off, yet {g:?}"),
+            Next::Quiet => panic!("the run change was not pushed"),
+            Next::End => panic!("the stream ended"),
+        }
+    }
+}
