@@ -1861,17 +1861,30 @@
   // <doc-id>#K or #T — how the middleware says what it wrote — or, with no
   // targets, when its `fields_changed` holds T and, for a nested field, its
   // action names no sibling (how a person's patch-data says it).
-  var CHAIN={state:'idle', decisions:[]}, chainT=null;
+  var CHAIN={state:'idle', decisions:[]}, chainT=null, chainRetryT=null, CHAIN_TRIES=0, CHAIN_TOLD=false;
+  // A read that fails is tried again (1.5 s, 4 s, 10 s), never left as "nothing needs you": until it lands, a
+  // part's Needs your call mark follows the host's lock list (partCallOpen), and a person is told once that the
+  // notes did not load. A failed /chain once took every part mark off the sheet while the list still said Needs you.
+  var CHAIN_RETRY=[1500, 4000, 10000];
   function loadChain(){
-    clearTimeout(chainT);
+    clearTimeout(chainT); clearTimeout(chainRetryT);
     chainT=setTimeout(function(){
       if(CHAIN.state==='idle') CHAIN.state='loading';
       fetch(clanScheme+'/chain').then(function(r){ if(!r.ok) throw new Error('status '+r.status); return r.json(); })
-        .then(function(c){ CHAIN={state:'ok', decisions:arr(c&&c.decisions)}; })
-        .catch(function(e){ CHAIN={state:'unavailable', decisions:[], err:String(e&&e.message||e)}; })
+        .then(function(c){ CHAIN={state:'ok', decisions:arr(c&&c.decisions)}; CHAIN_TRIES=0; CHAIN_TOLD=false; })
+        .catch(function(e){
+          // A refresh that fails after a good read keeps what was read (flagged stale), never an empty history: Antigravity's
+          // review of this page found a failed refresh wiped every verdict and proposal with no sign.
+          var err=String(e&&e.message||e);
+          CHAIN=CHAIN.state==='ok'?{state:'ok', decisions:CHAIN.decisions, stale:true, err:err}:{state:'unavailable', decisions:[], err:err};
+        })
         .then(function(){ chainMoved(); if(phase!=='doc') return; refreshWhy(); renderLinkNote();
           // The selected part's calls follow the chain, unless someone is typing in the panel.
-          var sp=$('selPart'); if(sp&&sp.contains(document.activeElement)) renderProv(); else renderSelPart(); });
+          var sp=$('selPart'); if(sp&&sp.contains(document.activeElement)) renderProv(); else renderSelPart();
+          if(CHAIN.state==='unavailable'||CHAIN.stale){
+            if(CHAIN_TRIES<CHAIN_RETRY.length) chainRetryT=setTimeout(loadChain, CHAIN_RETRY[CHAIN_TRIES++]);
+            else if(!CHAIN_TOLD){ CHAIN_TOLD=true; toast(CHAIN.stale?'The review notes could not be refreshed, so what shows may be out of date. Reload the page to try again.':'The review notes did not load. The marks on the parts follow the Needs you list for now. Reload the page to try again.'); }
+          } });
     }, 120);
   }
   // A new version arrived (a job landed, a call settled): the chain has a new
@@ -2515,6 +2528,7 @@
       var w=row.querySelector('.why'); if(w) w.innerHTML=whyHtml(f);
       var n=row.querySelector('.notes'); if(n){ n.innerHTML=notesHtml(f); bindNotes(n,f); }
     });
+    syncNeedsMarks();
     renderCrewline(); renderReview();
   }
   function provHtml(f){
@@ -2765,7 +2779,7 @@
     var crew=$('crewline'), hasCrew=!!(crew&&crew.innerHTML.trim());
     if(!sc&&!hasCrew){ el.hidden=true; return; }
     var dims=sc?arr(sc.dimensions):[], gaps=dims.filter(function(x){ return x&&x.verdict!=='pass'; }), ok=dims.length-gaps.length;
-    var held=0; if(CHAIN.state==='ok') FIELDS.forEach(function(f){ var v=ownVerdictOf(f.key); if(v&&!v.bad&&!v.open) held++; });
+    var held=0; if(CHAIN.state==='ok') FIELDS.forEach(function(f){ var v=ownVerdictOf(f.key); if(v&&!v.bad&&!v.open&&!partCallOpen(f)) held++; });   // a part with a cross-part check or a proposal still open does not hold up: the crew line counts it failed
     var notes=gaps.length+FIELDS.filter(function(f){ return partCallOpen(f); }).length;
     el.hidden=false;
     $('reviewSum').textContent=(notes===1?'1 note':notes+' notes')+' · '+(held||ok)+' '+((held||ok)===1?'part holds':'parts hold')+' up'+(j&&typeof j.health==='number'?' · '+healthWords(j.health):'');
@@ -3934,12 +3948,23 @@
     list[i]=(p?'['+p+'] ':'')+q+' — '+(kind==='left'?'Left open':'Answer')+': '+String(words).trim();
     return patch('open_questions', list, {actor:'human', pinned:true, action:kind==='left'?'leave an open question, with why':'answer an open question', rationale:(kind==='left'?'Left open: ':'Answered: ')+String(words).trim()});
   }
+  // The host's lock list names this part (a note still stands on it). It is read apart from /chain, so it is what a part's
+  // mark follows while the chain has not loaded or failed: the sheet never says nothing while Needs you says something.
+  function hostFlagged(key){ return lockItems().some(function(x){ return x.field&&x.field.key===key; }); }
   function partCallOpen(f){
-    if(CHAIN.state!=='ok') return false;
+    if(CHAIN.state!=='ok') return hostFlagged(f.key);
     var v=ownVerdictOf(f.key);
     return !!((v&&v.open)||crossVerdictsOf(f.key).some(function(c){ return c.open; })||(proposalOf(f.key)&&!docLocked()));
   }
   function needsCall(f){ return !!f&&(partCallOpen(f)||(f.key==='open_questions'&&!docLocked()&&openQsLeft().length>0)); }
+  // The Needs your call mark is set when a row is drawn, so it is set again whenever what it reads moves: the chain
+  // landing or failing (refreshWhy) and the host's lock list changing (renderLock).
+  function syncNeedsMarks(){
+    document.querySelectorAll('#fields .row[data-clan-part]').forEach(function(row){
+      var f=FIELDS[+row.getAttribute('data-i')]; if(!f) return;
+      var on=needsCall(f); if(row.classList.contains('needs')!==on) row.classList.toggle('needs', on);
+    });
+  }
   // ---------- the new UI's sheet head, labels and part kinds (gaps.md §5 S1–S4) ----------
   // The sheet's heading for a part: the mock's words; a nested part names its group.
   var SHEET_HEAD={project_name:'Project', client:'Client', background:'Where we are', audience:'Who we are talking to', insight:'Consumer insight', tone_and_world:'Tone & world', budget_and_scope:'Budget & scope'};
@@ -4204,7 +4229,9 @@
     // Keep as is is the one flag for "hold this part" (the old per-edit pin was the same flag): it rides along.
     var rationale=why||('Changed from "'+short(oldText)+'" to "'+short(newText)+'"');
     Promise.resolve(window.clan.patchData(f.key,value,{actor:'human',pinned:isLocked(f.key),action:'edit '+f.key,rationale:rationale})).then(function(res){
-      if(res&&res.ok===false){ fail('That did not save. '+hostErrText(res)); return; }
+      // Only an answer that says ok is a save: a null or an answer with no ok (a refusal in another shape) used to close the
+      // editor and say Saved while the host held nothing.
+      if(!(res&&res.ok)){ fail('That did not save. '+hostErrText(res)); return; }
       if(f.key==='project_name'&&value&&shortName(value)) window.clan.setTitle(shortName(value));
       done();
     },function(){ fail('That did not go through. Check your connection and try again.'); });
@@ -4875,7 +4902,7 @@
       +'<ul class="b-gate-l">'+items.slice(0,8).map(function(x){ return '<li>'+lkItemHtml(x)+'</li>'; }).join('')+'</ul>'
       +(more?'<span class="b-gate-more">and '+more+' more, in Decisions</span>':'');
   }
-  function renderLock(){ renderLockBtn(); renderPill(); renderReopen(); renderClientAnswer(); sendBar(); }
+  function renderLock(){ renderLockBtn(); renderPill(); renderReopen(); renderClientAnswer(); sendBar(); syncNeedsMarks(); }
   // Slot 4 of the brief view: Lock the brief (the view's one primary), and why it waits; locked, it holds
   // "Locked for handoff · v2", Record the client's answer and Reopen a part…. Unlock is the OS bar's.
   var NEEDS_N=null, READY_NUDGE=false;
@@ -5515,7 +5542,7 @@
     var q=DRAFT&&DRAFT.inPlace&&DRAFT.state==='needs_input'?1:0;
     if(q||draftLive()) return q;
     var l=lockState(), A=approveLocked(), re=l?arr(l.reopened):[];
-    if(!l||(A&&!re.length)||get('locked')===true||!hasContent()) return 0;
+    if(!l||(A&&!re.length)||(get('locked')===true&&!A)||!hasContent()) return 0;   // the old locked flag only counts when /approve is not the lock: a reopened part still waits
     var n=needsRows().length; return n>0?n:(l.can_lock?1:0);
   }
   (function(){
