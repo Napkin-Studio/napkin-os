@@ -2,6 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Creative Brief",
   "type": "object",
+  "x-clan-field-picker": true,
   "additionalProperties": true,
   "properties": {
     "project_name": { "title": "Project name", "type": "string" },
