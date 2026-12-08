@@ -27,7 +27,7 @@ use napkin_host::{
     install_app, scan_library, Change, Ctx, DocId, Document, Library, LibraryCache, LibraryFilter,
     NoConfig, PartStore,
 };
-use napkin_web::catalog_change::NoSink;
+use napkin_web::catalog_change::{CatalogChange, ChangeSink, NoSink};
 use napkin_web::catalog_store::{persisted_path, Boot, CatalogStore};
 use napkin_web::state::AppCtx;
 use napkin_web::store::{doc_id, TenantStore};
@@ -143,8 +143,12 @@ struct Tenant {
 }
 
 fn tenant_with(dir: tempfile::TempDir, boot: Boot) -> Tenant {
+    tenant_sink(dir, boot, Arc::new(NoSink))
+}
+
+fn tenant_sink(dir: tempfile::TempDir, boot: Boot, sink: Arc<dyn ChangeSink>) -> Tenant {
     let store = Arc::new(TenantStore::new(dir.path().join("tenant-a")));
-    let cat = CatalogStore::new(&store, ctx(), Arc::new(NoSink), boot);
+    let cat = CatalogStore::new(&store, ctx(), sink, boot);
     assert!(store.set_catalog(cat.clone()));
     cat.attach(&store);
     cat.touch(true);
@@ -213,11 +217,11 @@ fn sort_by_path(v: &mut Value) {
     }
 }
 
+/// The catalog's answers equal a fresh scan: the scan from a store of the same
+/// directory that has no catalog.
 fn assert_same(t: &Tenant) {
     t.cat.drain();
-    t.cat.touch(false);
-    let scan = answers(&t.store);
-    t.cat.touch(true);
+    let scan = answers(&TenantStore::new(t.store.root().to_path_buf()));
     assert!(t.cat.catalog().ready());
     let cat = answers(&t.store);
     assert_eq!(cat, scan);
@@ -724,4 +728,165 @@ fn the_deriver_source_hash_matches_catalog_rs() {
          DERIVER_VERSION if what a card says changed (CARD_SCHEMA for its shape), \
          then set DERIVER_SRC_HASH to {now}"
     );
+}
+
+// ── Regressions from review ─────────────────────────────────────────────────
+
+/// A sink that keeps what it was told.
+#[derive(Default)]
+struct Heard(std::sync::Mutex<Vec<CatalogChange>>);
+
+impl ChangeSink for Heard {
+    fn send(&self, _tenant: &str, change: CatalogChange) {
+        self.0.lock().unwrap().push(change);
+    }
+}
+
+impl Heard {
+    fn docs(&self) -> Vec<String> {
+        self.0
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|c| match c {
+                CatalogChange::Docs(d) => Some(d.clone()),
+                _ => None,
+            })
+            .flatten()
+            .collect()
+    }
+}
+
+#[test]
+fn a_panic_on_one_document_stops_neither_the_deriver_nor_the_watch_nor_a_write() {
+    let t = tenant();
+    let s = &*t.store;
+    let (r, b1, ..) = chain(s);
+    t.cat.boot_now();
+    t.cat.drain();
+    t.cat.panic_on(Some(r.as_str()));
+    // The write lands; the hook's panic is swallowed.
+    set_data(s, &r, "summary: under a panic\n");
+    // The deriver skips it and goes on to the next.
+    t.cat.push(r.as_str());
+    t.cat.push(b1.as_str());
+    let before = t.cat.derived();
+    t.cat.drain();
+    assert_eq!(t.cat.derived(), before + 2);
+    // The watch skips it too.
+    let other = TenantStore::new(s.root().to_path_buf());
+    set_data(&other, &r, "summary: elsewhere\n");
+    let _ = t.cat.tick();
+    // Once the document is good again, the next look puts it right.
+    t.cat.panic_on(None);
+    assert!(t.cat.tick().contains(&r.to_string()));
+    assert_same(&t);
+}
+
+#[test]
+fn boot_fstats_every_hinted_card_before_it_is_ready() {
+    let t = tenant_with(tempfile::tempdir().unwrap(), boot("aaaa", 1000));
+    let (r, b1, ..) = chain(&t.store);
+    t.cat.boot_now();
+    t.cat.drain();
+    assert!(t.cat.flush());
+    // No handoff marker: the file changes keeping its name and inode.
+    let other = t.store.read(&b1).unwrap();
+    std::thread::sleep(Duration::from_millis(5));
+    overwrite_in_place(&t.store.file_of(&r).unwrap(), &other);
+    let store = Arc::new(TenantStore::new(t.store.root().to_path_buf()));
+    let next = CatalogStore::new(&store, ctx(), Arc::new(NoSink), boot("bbbb", 2000));
+    store.set_catalog(next.clone());
+    next.attach(&store);
+    next.touch(true);
+    next.boot_now();
+    assert!(next.catalog().ready());
+    let card = next.catalog().card(r.as_str()).unwrap();
+    assert_eq!(
+        card.version,
+        napkin_host::Version::of_archive(&other).as_str()
+    );
+}
+
+#[test]
+fn every_flip_on_is_not_ready_until_it_boots_again() {
+    let t = tenant();
+    let s = &*t.store;
+    chain(s);
+    t.cat.boot_now();
+    t.cat.touch(false);
+    // Written while off: the hook follows nothing.
+    let id = library::create_instance(s, RESEARCH, Some("While off".into())).unwrap();
+    t.cat.touch(true);
+    assert!(
+        !t.cat.catalog().ready(),
+        "a flip on never answers from what was kept while off"
+    );
+    assert!(t.cat.catalog().card(id.as_str()).is_none());
+    t.cat.boot_now();
+    assert!(t.cat.catalog().card(id.as_str()).is_some());
+    assert_same(&t);
+}
+
+#[test]
+fn the_watch_says_a_removal_and_marks_the_catalog_dirty() {
+    let heard = Arc::new(Heard::default());
+    let t = tenant_sink(tempfile::tempdir().unwrap(), Boot::new(), heard.clone());
+    let (r, ..) = chain(&t.store);
+    t.cat.boot_now();
+    t.cat.drain();
+    assert!(t.cat.flush());
+    assert!(!t.cat.is_dirty());
+    heard.0.lock().unwrap().clear();
+    std::fs::remove_file(t.store.file_of(&r).unwrap()).unwrap();
+    assert!(t.cat.tick().contains(&r.to_string()));
+    assert!(heard.docs().contains(&r.to_string()));
+    assert!(t.cat.is_dirty());
+    assert!(t.cat.catalog().card(r.as_str()).is_none());
+}
+
+#[test]
+fn a_purge_of_an_old_copy_keeps_the_live_documents_card() {
+    let t = tenant();
+    let s = &*t.store;
+    t.cat.boot_now();
+    let id = doc_id("same-name");
+    s.apply(&Change::create(id.clone(), a_clan("First")))
+        .unwrap();
+    s.trash(&id, 1, None).unwrap();
+    s.apply(&Change::create(id.clone(), a_clan("Second")))
+        .unwrap();
+    s.purge_trash(u128::MAX, false).unwrap();
+    let card = t
+        .cat
+        .catalog()
+        .card(id.as_str())
+        .expect("the live one stays");
+    assert_eq!(card.title, "Second");
+    assert_same(&t);
+}
+
+#[test]
+fn flushes_at_once_each_write_their_own_temp_file() {
+    let t = tenant();
+    chain(&t.store);
+    t.cat.boot_now();
+    let threads: Vec<_> = (0..8)
+        .map(|_| {
+            let c = t.cat.clone();
+            std::thread::spawn(move || c.flush())
+        })
+        .collect();
+    for th in threads {
+        assert!(th.join().unwrap());
+    }
+    let path = persisted_path(t.store.root());
+    let file: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert!(!file["cards"].as_array().unwrap().is_empty());
+    let leftovers = std::fs::read_dir(path.parent().unwrap())
+        .unwrap()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+        .count();
+    assert_eq!(leftovers, 0);
 }
