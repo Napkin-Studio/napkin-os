@@ -59,7 +59,7 @@ pub const DERIVER_VERSION: u32 = 1;
 /// when [`DERIVER_VERSION`] and [`CARD_SCHEMA`] were last set. A test fails
 /// when this file changes without this being updated, which is the moment to
 /// ask whether either must be bumped.
-pub const DERIVER_SRC_HASH: &str = "bb7ae55165b9eccb";
+pub const DERIVER_SRC_HASH: &str = "a0fb89424e5420e0";
 
 /// The hash [`DERIVER_SRC_HASH`] records: of `src` (this file's text), its
 /// own line left out, line endings ignored.
@@ -865,6 +865,15 @@ impl Catalog {
             .get(path)
             .map(|c| c.looks.clone())
             .unwrap_or_default()
+    }
+
+    /// Drop every memo (upstream, attach targets, registry): they are worked
+    /// out again as routes ask. For memory pressure, and for tests that
+    /// measure a cold answer.
+    pub fn forget_memos(&self) {
+        *lock(&self.upstream) = Lru::new(MEMO_CAP);
+        *lock(&self.attach) = Lru::new(MEMO_CAP);
+        *lock(&self.registry) = None;
     }
 
     /// What `upstream_status` last worked out for `path`.
