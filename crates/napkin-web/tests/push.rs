@@ -461,6 +461,43 @@ fn ok(r: &Reply) -> Value {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_write_through_the_store_reaches_an_open_stream_as_one_library_change() {
+    let s = brand_server_with_catalog();
+    let me = sign_in(&s, "visionary", "napkin").await;
+    // The first request made the catalog, with the push sink in it.
+    let mut st = Stream::open(&s, &me, None).await;
+    st.until_hello().await;
+    let doc = instance(&s, &me, "ie.napkin.brief-maker", "Pushed");
+    let renamed = me
+        .json(
+            &s,
+            "POST",
+            &format!("/d/{doc}/title"),
+            json!({"title": "Pushed again"}),
+        )
+        .await;
+    ok(&renamed);
+    let mut seen = Vec::new();
+    let got = loop {
+        let g = st.event().await;
+        if g.event == "clan-library-changed" {
+            break g;
+        }
+        seen.push(g.event);
+    };
+    assert!(got.id.is_some());
+    let data = got.json();
+    assert_eq!(data["docs"], json!([doc]), "both writes, one event: {data}");
+    assert_eq!(data["seq"], got.seq());
+    // Nothing else comes for those two writes.
+    match st.next(Duration::from_millis(600)).await {
+        Next::Event(g) => assert_ne!(g.event, "clan-library-changed", "{g:?}"),
+        Next::End => panic!("the stream ended"),
+        Next::Quiet => {}
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_publish_pushes_the_brand_kit_and_a_draft_does_not() {
     let s = brand_server_with_catalog();
     let me = sign_in(&s, "visionary", "napkin").await;
