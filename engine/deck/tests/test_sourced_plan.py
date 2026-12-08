@@ -1,0 +1,170 @@
+"""deck-simple-plan: a Deck carrying a brief and a greenlit route is planned from them (deck/sourced.py): a source map in code, one Sonnet
+map-and-fill call for stages b and d, the route's own words kept, the brief's proposition kept, one sign-off (the storyline gate). The
+board is Ideation's own invented sample (app/templates/ideation/example/data.json, brand Linea); the brief is invented here."""
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+
+import pytest
+
+from deck import autopick, from_territory as ft, inputs, run_deck, server, sourced, spec, stages
+from deck.refs import Resolver
+
+ROOT = Path(__file__).resolve().parents[3]
+BOARD = json.loads((ROOT / "app" / "templates" / "ideation" / "example" / "data.json").read_text())
+BOARD.pop("upstream", None)
+DOC = "ideation-doc-1"
+BRIEF = {"background": "Linea runs trains from Dublin to the west.", "objectives": {"commercial": "Sell more weekend returns this spring."},
+         "audience": "Dublin couples who drive west for the weekend.", "insight": "The weekend starts on the motorway, tired.",
+         "single_minded_proposition": "To confirm: The weekend starts when you sit down.",
+         "reasons_to_believe": ["Two hours to Galway.", "A table seat and a kettle."],
+         "barrier": "The car feels free once it is bought.", "objection": "To confirm: \"The train is dearer for two.\"",
+         "media_roles": ["Stations: own the Friday platform.", "Social: show the first hour of the weekend."],
+         "measurement": ["Weekend return sales against last spring."]}
+PROFILE = {"id": "agency_pitch", "stages": ["a0", "a", "b", "c", "d", "fit", "e"]}
+
+
+@pytest.fixture
+def on(monkeypatch):
+    monkeypatch.setenv("DECK_SOURCED", "1")
+
+
+def _inp():
+    inp = inputs.from_upstream({"upstream": {DOC: copy.deepcopy(BOARD), "brief-1": copy.deepcopy(BRIEF)}}, {})
+    sourced.add_brief_extras(inp, BRIEF)
+    return inp
+
+
+def _c():
+    return ft.stage_c_from_document(DOC, copy.deepcopy(BOARD))
+
+
+def _reply(c, extra_line="A brand new line nobody approved."):
+    tp = sourced.touchpoints(sourced.route_of((DOC, BOARD), c["chosen"]))
+    first = tp[0]
+    return {"storyline": {"reframe": {"title": "Weekend returns grow when the trip itself is the weekend.", "line": "x", "claims": []},
+                          "insight_candidates": [{"id": "c1", "observation": "Couples drive west tired.", "refs": ["brief:insight"],
+                                                  "tension": "They want rest, yet start with traffic.", "implication": "So start the rest at the seat."}],
+                          "insight": {"chosen_candidate_id": "c1", "why": "the brief's", "title": "The weekend starts tired.", "evidence": []},
+                          "proposition": {"line": "A sharper line the model wrote", "rtbs": []}},
+            "idea": {"campaign_line": "A different line", "idea": "A different idea", "how_it_answers": "It makes the seat the start of the weekend.",
+                     "executions": [{"id": "e1", "from": first["key"], "channel": "Stations", "role": "Owns the platform.",
+                                     "copy": [first["lines"][0], extra_line], "answer": "the rest half"},
+                                    {"id": "e2", "from": first["key"], "channel": "Social", "role": "Shows the first hour.", "copy": [extra_line],
+                                     "answer": "the tired half"}],
+                     "chain": {"insight_phrase": "drive west tired", "strategy_phrase": "made up", "idea_phrase": "made up", "proof_phrase": "x",
+                               "because": {"insight_to_idea": "a", "idea_to_proof": "b"}}}}
+
+
+def test_applies_only_with_a_brief_a_live_route_and_the_switch(on, monkeypatch):
+    inp, tu = _inp(), (DOC, BOARD)
+    assert sourced.applies(True, "agency", PROFILE, inp, tu)
+    assert not sourced.applies(False, "agency", PROFILE, inp, tu), "a replay never plans live"
+    assert not sourced.applies(True, "agency", PROFILE, inp, None), "no route: today's path"
+    assert not sourced.applies(True, "investor", PROFILE, inp, tu)
+    assert not sourced.applies(True, "agency", {"id": "credentials", "stages": ["a", "b"]}, inp, tu), "a type without stages c and d"
+    assert not sourced.applies(True, "agency", PROFILE, inputs.from_upstream({"upstream": {DOC: BOARD}}, {}), tu), "no brief"
+    killed = copy.deepcopy(BOARD)
+    for t in killed["territories"]:
+        t["status"] = "killed"
+    assert not sourced.applies(True, "agency", PROFILE, inp, (DOC, killed))
+    monkeypatch.setenv("DECK_SOURCED", "0")
+    assert not sourced.applies(True, "agency", PROFILE, inp, tu)
+
+
+def test_the_brief_extras_become_citable_brief_fields():
+    inp = _inp()
+    for f in ("barrier", "objection", "media_roles", "measurement"):
+        assert Resolver(inp).kind(f"brief:{f}") == "brief"
+    assert sourced.add_brief_extras(inp, {"barrier": "another"}) == [], "a field the brief has is never replaced"
+
+
+def test_the_source_map_lists_the_route_world_the_brief_and_what_has_no_source():
+    inp, c = _inp(), _c()
+    m = sourced.source_map(inp, {"requirements": []}, c, (DOC, BOARD))
+    keys = [t["key"] for t in m["route"]["touchpoints"]]
+    assert m["route"]["id"] == c["chosen"] and {"headlines", "tv", "radio"} <= set(keys)
+    assert m["brief"]["smp"]["text"] == "The weekend starts when you sit down." and "smp" in m["to_confirm"]
+    assert "barrier" in m["brief"] and "media_roles" in m["brief"]
+    assert {g["slide"] for g in m["no_source"]} == {"innovation", "concept"} and all(g["base"] is None for g in m["no_source"])
+    assert len(m["research"]["pins"]) <= sourced.MAX_PINS
+    v = sourced.view(m)
+    assert v["route"]["name"] and v["touchpoints"] and "smp" in v["to_confirm"]
+
+
+def test_finish_keeps_the_route_and_the_brief_words():
+    inp, c = _inp(), _c()
+    m = sourced.source_map(inp, None, c, (DOC, BOARD))
+    b, d = sourced.finish(_reply(c), inp, m, c)
+    fixed = stages.carried_idea(next(t for t in c["territories"] if t["id"] == c["chosen"]))
+    assert d["campaign_line"] == fixed["campaign_line"] and d["idea"] == fixed["idea"], "the route's line and idea, never the model's"
+    assert b["proposition"]["line"] == "The weekend starts when you sit down.", "the brief's proposition word for word, prefix stripped"
+    assert [r["text"] for r in b["proposition"]["rtbs"]] == BRIEF["reasons_to_believe"]
+    tp = m["route"]["touchpoints"][0]
+    assert d["executions"][0]["copy"] == [tp["lines"][0]], "an invented copy line is dropped"
+    assert d["executions"][1]["copy"] == tp["lines"][:3], "a touchpoint left with no line takes its own"
+    assert d["chain"]["strategy_phrase"] == b["proposition"]["line"]
+    assert b["sourced"] and d["sourced"]
+    assert stages.missing_fields("d", d, stored=True) == [] and stages.missing_fields("b", b, stored=True) == []
+    assert autopick.idea_pick(d), "gate 3 has the engine's reason, so the person is not stopped there"
+
+
+def test_fill_is_one_sonnet_call_and_no_opus(monkeypatch):
+    inp, c = _inp(), _c()
+    m = sourced.source_map(inp, None, c, (DOC, BOARD))
+    calls = []
+
+    def fake(stage, user, system):
+        calls.append(stage)
+        assert "<source_map>" in user and len(user) < 60_000
+        return _reply(c), {"calls": 1, "secs": 1.0, "model": stages.MODELS[stage], "usd": 0.05, "prompt_tokens": 10, "completion_tokens": 5}
+    monkeypatch.setattr(stages, "_call", fake)
+    b, d, usage = sourced.fill(inp, m, c)
+    assert calls == ["m"] and stages.MODELS["m"].startswith("claude-sonnet")
+    assert usage["usd"] == 0.05 and usage["calls"] == 1
+
+
+def test_a_gap_with_a_brief_base_is_the_only_opus_call(monkeypatch):
+    inp, c = _inp(), _c()
+    m = sourced.source_map(inp, {"requirements": [{"id": "R1", "kind": "scored", "text": "Innovation and impact, 20%"}]}, c, (DOC, BOARD))
+    assert next(g for g in m["no_source"] if g["slide"] == "innovation")["base"]
+    calls = []
+
+    def fake(stage, user, system):
+        calls.append(stage)
+        out = _reply(c) if stage == "m" else {"innovation": {"title": "t", "points": []}}
+        return out, {"calls": 1, "secs": 1.0, "model": stages.MODELS[stage], "usd": 0.1}
+    monkeypatch.setattr(stages, "_call", fake)
+    _, d, usage = sourced.fill(inp, m, c)
+    assert calls == ["m", "d"] and d["innovation"]["title"] == "t" and usage["calls"] == 2
+
+
+def test_the_plan_writes_b_c_d_once_and_counts_the_call_on_b(on, monkeypatch, tmp_path):
+    inp, c = _inp(), _c()
+    monkeypatch.setattr(stages, "_call", lambda stage, user, system: (_reply(c), {"calls": 1, "secs": 1.0, "model": stages.MODELS[stage], "usd": 0.07}))
+    a = type("A", (), {"stages": tmp_path, "live": True})()
+    st, rep = {"a": {"requirements": []}}, {"stages": {}}
+    run_deck._sourced_plan(a, inp, st, PROFILE, (DOC, BOARD), None, rep)
+    for fn in ("b_storyline.json", "c_territories.json", "d_idea.json", sourced.MAP_FILE):
+        assert (tmp_path / fn).exists()
+    from deck import run_state as rs
+    assert rs.spent(tmp_path) == 0.07, "the one call is counted once"
+    assert rep["stages"]["b"]["source"] == "sourced"
+
+
+def test_one_sign_off_the_storyline_gate(monkeypatch, tmp_path):
+    monkeypatch.setattr(spec, "AUTOPICK", True)
+    inp, c = _inp(), _c()
+    m = sourced.source_map(inp, None, c, (DOC, BOARD))
+    b, d = sourced.finish(_reply(c), inp, m, c)
+    for fn, obj in (("b_storyline.json", b), ("c_territories.json", c), ("d_idea.json", d)):
+        (tmp_path / fn).write_text(json.dumps(obj))
+    present = {p.name for p in tmp_path.glob("*.json")}
+    req = {"approvals": {}}
+    auto = frozenset(g for g in autopick.GATES if autopick.may_pass(tmp_path, req, g))
+    assert auto == {"territories", "idea"}, "the ranked route and the route's idea pass by themselves"
+    assert server.plan_segment("agency", present, {}, None, auto) == (None, "storyline")
+    yes = {"storyline": {"decision": "approve", "by": "human:x"}}
+    assert server.plan_segment("agency", present, yes, None, auto) == (None, None), "after the one sign-off the deck builds"

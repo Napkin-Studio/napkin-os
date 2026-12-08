@@ -55,7 +55,8 @@ MODELS["d_criterion"] = "claude-opus-5-5"   # one tender criterion's written ans
 MODELS["g"] = "claude-sonnet-5-5"   # the picture subjects (deck-image-gen): one call per deck, on its own card
 MODELS["insight_judge"] = "claude-sonnet-5-5"   # never the writer's model (ADR 0006: Claude only; a non-Claude judge is not wired here)
 MODELS["production_pick"] = "claude-sonnet-5-5"   # deck-prod-picker: the optional tie-break on metadata rows only (Claude only, never Gemini)
-EFFORT = {"g": "low", "a0": "medium", "a": "medium", "b": "high", "c": "high", "c_judge": "low", "d": "high", "fit": "medium", "e": "low", "i": "high", "insight_judge": "low", "red_team": "medium", "d_criterion": "medium", "production_pick": "low"}   # copy tightening is mechanical: low effort (medium cost up to $1.27 a deck)
+MODELS["m"] = "claude-sonnet-5-5"   # deck-simple-plan: the one map-and-fill call that writes stages b and d from the attached sources (deck/sourced.py)
+EFFORT = {"m": "medium","g": "low", "a0": "medium", "a": "medium", "b": "high", "c": "high", "c_judge": "low", "d": "high", "fit": "medium", "e": "low", "i": "high", "insight_judge": "low", "red_team": "medium", "d_criterion": "medium", "production_pick": "low"}   # copy tightening is mechanical: low effort (medium cost up to $1.27 a deck)
 #: Slide types whose headlines make claims the fit judge reads.
 JUDGED = ("real_question", "chart", "insight", "audience", "proposition", "measurement", "innovation",
           "problem", "why_now", "solution", "product", "market", "business_model", "traction", "competition", "gtm",
@@ -1024,6 +1025,15 @@ def missing_fields(stage: str, obj, stored: bool = False, expect: dict | None = 
         vs = obj.get("verdicts")
         if not isinstance(vs, list) or not [v for v in vs if isinstance(v, dict) and v.get("id")]:
             out.append("the verdicts, one per candidate with its id and its four tests (verdicts)")
+    elif stage == "m":   # deck-simple-plan: the map-and-fill reply holds the storyline and the work
+        if not isinstance(obj.get("storyline"), dict) or not obj["storyline"]:
+            out.append("the storyline (storyline: an object with reframe, barrier, insight_candidates, insight, audience, proposition)")
+        idea = obj.get("idea") if isinstance(obj.get("idea"), dict) else {}
+        ex = idea.get("executions")
+        if not isinstance(ex, list) or not any(isinstance(x, dict) and _text(x.get("from")) and isinstance(x.get("copy"), list) for x in ex):
+            out.append("the executions (idea.executions: a list, each with from, channel, role, copy and answer)")
+        if not _text(idea.get("how_it_answers")):
+            out.append("how the route answers the brief (idea.how_it_answers)")
     elif stage == "red_team" and not isinstance(obj.get("objections"), list):
         out.append("the objections (objections: a list, empty when there are none)")
     return out

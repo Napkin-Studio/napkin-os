@@ -68,6 +68,7 @@ from urllib.parse import unquote, urlparse
 from . import inputs as inputs_mod
 from . import autopick, gate_edit, profiles, prod_picker, slide_rewrite, spec, storyline_edit
 from . import slide_level
+from . import sourced
 from . import run_deck, run_state as rs, runlog
 
 #: The stage files each gate's stage writes, and what a replay copies in for each step. Order is the pipeline's.
@@ -1149,6 +1150,9 @@ class Server:
         auto = autopick.view(d.stages)
         if auto:   # straight-through: the gates the engine passed by itself, each with who chose and why
             run = {**run, "auto": auto}
+        srcs = sourced.view(rs.stage_file(d.stages, sourced.MAP_FILE))
+        if srcs:   # deck-simple-plan: what the deck takes from each attached source, and the slides with none
+            run = {**run, "sources": srcs}
         run = {**run, "types": type_offers()}   # deck-types: which types this engine offers (the picker hides one that needs the recipes while they are off)
         out = {"doc": d.name, "state": d.state, "run": run, "notices": list(d.notices), "mode": d.req["mode"] if d.req else None}
         if d.state == "done" and d.pay:
@@ -1423,7 +1427,8 @@ class Server:
         b = json.loads(raw)
         if storyline_edit.applied(b, edit):
             return
-        if "c_territories.json" in present:   # the run is past gate 1 on the agents' storyline: never rewritten under later stages
+        if "c_territories.json" in present and not b.get("sourced"):   # the run is past gate 1 on the agents' storyline: never rewritten under later stages
+            # (deck-simple-plan: a sourced storyline is the exception: its routes and idea were taken from the sources, not from it)
             d.notices.append("Your storyline edit came after the territories were written, so it was not applied. Build again from Start to use it.")
             return
         try:

@@ -1,0 +1,291 @@
+"""Sourced deck planning (features/deck-simple-plan.clan): when a Deck carries a brief and a greenlit route from Territories or Ideation,
+the deck takes its story and its work from them instead of writing them again.
+
+* ``source_map`` (code, no model): what the deck takes from each source, slide by slide: the brief's fields (its barrier, objection, media
+  roles and measurement too, which the brief mapping does not read), the research findings and only the pins they and the route cite, the
+  chosen route's world (its headlines, film, radio, social, email and in-venue lines), the Brand Clan's look; and the slides with no source.
+* ``fill`` (ONE Sonnet call): stage b and stage d in their usual shapes, written from the map. In code afterwards: the campaign line and the
+  idea are the route's (stages.carried_idea), the proposition and its reasons are the brief's, and every execution copy line must be found
+  in the route's own words (a line that is not is dropped; a touchpoint left with none takes its own lines).
+* Opus only for a slide the map lists with no source but a base in the brief (``gaps``), in one call writing just those fields.
+
+Stage c still comes from the route with no model (from_territory). The files keep their shapes, so assemble, validate, the gate edits and
+autopick read them as ever; autopick passes gates 2 and 3, so the person signs off once, at the storyline. ``DECK_SOURCED=0`` turns it off.
+"""
+from __future__ import annotations
+
+import json
+import re
+
+from . import from_territory, spec
+
+STAGE = "m"
+MAP_FILE = "source_map.json"
+#: The brief fields Brief Maker writes that the brief mapping (inputs.CLAN_FIELDS) does not read: the sourced path reads them as brief fields.
+EXTRA_FIELDS = {"barrier": "barrier", "objection": "objection", "media_roles": "media_roles", "measurement": "measurement", "job": "job"}
+#: A route's touchpoints, in the order a deck shows them: (key in route.world, label).
+TOUCHPOINTS = (("headlines", "Posters and print"), ("social", "Social"), ("crm", "Email to owners"), ("seat", "In-venue line"),
+               ("tv", "Film"), ("radio", "Radio"), ("lines", "Lines"))
+#: Slide -> the sources it takes (the spine's story and work slides; the rest are built by the assembler from these).
+SLIDES = (("objective", ["brief:objectives", "brief:background"]), ("real_question", ["brief:objectives", "brief:background"]),
+          ("insight", ["brief:insight", "research findings"]), ("audience", ["brief:audience"]), ("proposition", ["brief:smp", "brief:reasons_to_believe"]),
+          ("territory", ["greenlit routes"]), ("idea", ["route: lead line and thought"]), ("execution", ["route: touchpoints"]),
+          ("channel_roles", ["brief:media_roles"]), ("measurement", ["brief:measurement", "brief:objectives"]),
+          ("risks", ["route: risks", "brief:mandatories"]), ("competition", ["brief:competitor_context"]), ("investment", ["brief:budget_scope"]))
+MAX_PINS = 40
+_CONFIRM = re.compile(r"^\s*to confirm:\s*", re.I)
+
+
+def on() -> bool:
+    return spec.flag_on("DECK_SOURCED")
+
+
+def applies(live: bool, kind: str, profile: dict | None, inp, terr_up) -> bool:
+    """The sourced path runs: the switch is on, a live run of the agency kind whose type writes stages b, c and d, with a brief and a
+    Territories/Ideation document carrying at least one sent or greenlit route still live."""
+    if not (on() and live and kind == "agency" and terr_up and inp.has_brief()):
+        return False
+    if profile and not all(s in (profile.get("stages") or []) for s in ("b", "c", "d")):
+        return False
+    try:
+        ids, _, _ = from_territory.sent_ids(terr_up[1])
+    except (AttributeError, TypeError):
+        return False
+    live_ids = {t.get("id") for t in terr_up[1].get("territories") or [] if isinstance(t, dict) and t.get("status") != "killed"}
+    return any(i in live_ids for i in ids)
+
+
+def clean(v):
+    """A brief value without its 'To confirm:' prefixes (lists and dicts too)."""
+    if isinstance(v, str):
+        return _CONFIRM.sub("", v).strip()
+    if isinstance(v, list):
+        return [clean(x) for x in v if clean(x)]
+    if isinstance(v, dict):
+        return {k: clean(x) for k, x in v.items() if clean(x)}
+    return v
+
+
+def _confirm_marked(v) -> bool:
+    if isinstance(v, str):
+        return bool(_CONFIRM.match(v))
+    if isinstance(v, list):
+        return any(_confirm_marked(x) for x in v)
+    if isinstance(v, dict):
+        return any(_confirm_marked(x) for x in v.values())
+    return False
+
+
+def add_brief_extras(inp, brief_raw: dict | None) -> list:
+    """Brief Maker's barrier, objection, media roles, measurement and job as brief fields the deck can cite (brief:<field>), on the sourced
+    path only. A field the brief already has is never replaced. Returns the fields added."""
+    added = []
+    for fid, key in EXTRA_FIELDS.items():
+        v = (brief_raw or {}).get(key)
+        if fid in inp.brief or v in (None, "", [], {}):
+            continue
+        inp.brief[fid] = {"value": v, "kind": "brief-maker", "mark": "", "fact_refs": [], "reason": None, "rejected_attempt": None,
+                          "review": None, "rival": None}
+        added.append(fid)
+    return added
+
+
+def route_of(terr_up, rid: str) -> dict:
+    return next((t for t in (terr_up[1].get("territories") or []) if isinstance(t, dict) and t.get("id") == rid), {}) if terr_up else {}
+
+
+def touchpoints(route: dict) -> list:
+    """``[{key, label, lines}]``: the route's world, one entry per touchpoint that holds words (the words as the route has them)."""
+    w = route.get("world") if isinstance(route.get("world"), dict) else {}
+    out = []
+    for key, label in TOUCHPOINTS:
+        v = w.get(key)
+        if key == "headlines" and isinstance(v, dict):
+            lines = [x for x in v.values() if isinstance(x, str)]
+        elif key in ("tv", "radio") and isinstance(v, list):
+            lines = [str(x.get("text") or "") for x in v if isinstance(x, dict)]
+        elif isinstance(v, list):
+            lines = [x for x in v if isinstance(x, str)]
+        elif isinstance(v, str):
+            lines = [v]
+        else:
+            lines = []
+        lines = [" ".join(x.split()) for x in lines if x and x.strip()]
+        if lines:
+            out.append({"key": key, "label": label, "lines": lines})
+    return out
+
+
+def _cited_pins(inp, route: dict) -> list:
+    """The pins the research findings, the route and the brief cite (never the whole research), at most MAX_PINS."""
+    ids = []
+    for f in inp.findings.values():
+        if f.get("status") != "rejected":
+            ids += [c for c in f.get("cites") or [] if isinstance(c, str)]
+    ids += [e for e in route.get("evidence") or [] if isinstance(e, str) and e.startswith("f_")]
+    for fld in inp.brief.values():
+        ids += [r for r in fld.get("fact_refs") or [] if isinstance(r, str)]
+    out = []
+    for i in dict.fromkeys(ids):
+        f = inp.facts.get(i)
+        if f and i not in inp.rejected_pins:
+            out.append({"id": i, "text": f"{f.get('key')} = {f.get('value')} {f.get('unit', '') if f.get('unit') != 'text' else ''}".strip(),
+                        "market": f.get("market"), "as_of": f.get("as_of"), "confidence": f.get("confidence")})
+    return out[:MAX_PINS]
+
+
+def _brand_line(brand: dict | None) -> dict | None:
+    if not isinstance(brand, dict):
+        return None
+    from . import look   # noqa: PLC0415
+    t = look.brand_tokens(brand)
+    return {"name": t.get("name"), "colours": t.get("colours"), "fonts": t.get("fonts"), "logo": bool(t.get("logos")),
+            "examples": len(brand.get("_example_files") or []), "imagery_bans": t.get("imagery_bans") or []}
+
+
+def gaps(inp, reqs: dict | None) -> list:
+    """The slides with no source: ``[{slide, why, base}]``; ``base`` is the brief's or the requirements' words a writer could build on
+    (None: the slide is left out, said here)."""
+    rows = (reqs or {}).get("requirements") or []
+    scoring = (reqs or {}).get("scoring") or []
+    inn = next((str(r.get("text") or r.get("criterion") or "") for r in list(scoring) + list(rows)
+                if isinstance(r, dict) and "innovat" in str(r.get("text") or r.get("criterion") or "").lower()), None)
+    return [{"slide": "innovation", "why": "no source names how the plan works harder than its media list", "base": inn},
+            {"slide": "concept", "why": "no source holds a manifesto or a three-year stretch; the route's film is shown as an execution", "base": None}]
+
+
+def source_map(inp, reqs: dict | None, c: dict, terr_up, brand: dict | None = None) -> dict:
+    """What the deck takes from each source (code, no model). ``c`` is stage c from the route; its chosen route is the idea's."""
+    route = route_of(terr_up, c.get("chosen"))
+    brief = {fid: {"text": clean(f.get("value")), "ref": f"brief:{fid}", **({"to_confirm": True} if _confirm_marked(f.get("value")) else {})}
+             for fid, f in inp.brief.items() if f.get("value") not in (None, "", [], {})}
+    findings = [{"id": i, "text": f.get("statement"), "status": f.get("status"), "cites": f.get("cites") or []}
+                for i, f in inp.findings.items() if f.get("status") != "rejected"]
+    lead = (route.get("world") or {}).get("lead") if isinstance(route.get("world"), dict) else None
+    carried = None
+    for t in c.get("territories") or []:
+        if t.get("id") == c.get("chosen"):
+            from .stages import carried_idea   # noqa: PLC0415
+            carried = carried_idea(t)
+    return {"stage": "source_map", "produced_by": "deck.sourced (code, no model call)",
+            "brief": brief, "research": {"findings": findings, "pins": _cited_pins(inp, route)},
+            "route": {"id": route.get("id"), "name": route.get("name"), "thought": route.get("thought"), "why": route.get("why"),
+                      "tension": route.get("tension"), "risks": route.get("risks") or [], "lead": lead,
+                      "line": (carried or {}).get("campaign_line"), "touchpoints": touchpoints(route),
+                      "evidence": [e for e in route.get("evidence") or [] if isinstance(e, str)]},
+            "other_routes": [{"id": t.get("id"), "name": t.get("name"), "thought": t.get("thought")} for t in c.get("territories") or []
+                             if t.get("id") != c.get("chosen")],
+            "requirements": [{k: r.get(k) for k in ("id", "kind", "text") if r.get(k)} for r in (reqs or {}).get("requirements") or [] if isinstance(r, dict)],
+            "brand": _brand_line(brand),
+            "slides": [{"slide": s, "from": f} for s, f in SLIDES],
+            "no_source": gaps(inp, reqs),
+            "to_confirm": sorted(k for k, v in brief.items() if v.get("to_confirm"))}
+
+
+def _norm(s) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", str(s or "").lower()).strip()
+
+
+def keep_route_copy(executions: list, tps: list) -> list:
+    """Each execution's copy cut to lines the route holds (normalised match, inside one of its touchpoint lines); a touchpoint whose lines
+    were all dropped takes its own first lines. An execution naming no known touchpoint keeps only lines found anywhere in the route."""
+    by = {t["key"]: t for t in tps}
+    every = [_norm(x) for t in tps for x in t["lines"]]
+    out = []
+    for x in executions or []:
+        if not isinstance(x, dict):
+            continue
+        tp = by.get(str(x.get("from") or ""))
+        pool = [_norm(l) for l in tp["lines"]] if tp else every
+        copy = [l for l in x.get("copy") or [] if isinstance(l, str) and _norm(l) and any(_norm(l) in p for p in pool)]
+        if not copy and tp:
+            copy = tp["lines"][:3]
+        if copy:
+            out.append({**x, "copy": copy})
+    return out
+
+
+def _proposition(b: dict, inp) -> None:
+    """The proposition is the brief's single-minded proposition and its reasons to believe, word for word."""
+    smp = clean((inp.brief.get("smp") or {}).get("value"))
+    pr = b["proposition"] = dict(b["proposition"]) if isinstance(b.get("proposition"), dict) else {}
+    if isinstance(smp, str) and smp:
+        pr["line"] = smp
+    rtbs = clean((inp.brief.get("reasons_to_believe") or {}).get("value"))
+    if isinstance(rtbs, list) and rtbs and not pr.get("rtbs"):
+        pr["rtbs"] = [{"text": r, "refs": ["brief:reasons_to_believe"]} for r in rtbs if isinstance(r, str)]
+
+
+def _user(smap: dict) -> str:
+    shown = {k: v for k, v in smap.items() if k not in ("stage", "produced_by", "slides", "brand")}
+    return f"<source_map>\n{json.dumps(shown, ensure_ascii=False)}\n</source_map>"
+
+
+def finish(obj: dict, inp, smap: dict, c: dict) -> tuple[dict, dict]:
+    """The model's reply as stage b and stage d, with the sources' words put back in code. Raises ValueError when it holds neither."""
+    b = dict(obj.get("storyline") or {}) if isinstance(obj.get("storyline"), dict) else {}
+    d = dict(obj.get("idea") or {}) if isinstance(obj.get("idea"), dict) else {}
+    if not b or not d:
+        raise ValueError("the map-and-fill reply held no storyline or no idea")
+    _proposition(b, inp)
+    from .stages import carried_idea   # noqa: PLC0415
+    chosen = next((t for t in c.get("territories") or [] if t.get("id") == c.get("chosen")), None)
+    fixed = carried_idea(chosen)
+    if fixed:
+        d.update(fixed)
+        d["idea_from"] = {"territory": chosen["id"], "name": chosen.get("name")}
+    d["executions"] = keep_route_copy(d.get("executions") or [], smap["route"]["touchpoints"])
+    for n, x in enumerate(d["executions"], 1):
+        x.setdefault("id", f"e{n}")
+        x.setdefault("answer", "")
+        x.setdefault("role", "")
+        x.setdefault("channel", x.get("from") or "")
+    ch = d.get("chain") if isinstance(d.get("chain"), dict) else None
+    if ch and fixed and str(ch.get("idea_phrase") or "") not in fixed["idea"]:
+        ch["idea_phrase"] = " ".join(fixed["idea"].split()[:8])
+    if ch and isinstance(b.get("proposition"), dict) and str(ch.get("strategy_phrase") or "") not in str(b["proposition"].get("line") or ""):
+        ch["strategy_phrase"] = str(b["proposition"].get("line") or "")
+    b.update(stage="b_storyline", sourced=True, produced_by="live claude-sonnet-5-5 (sourced: one map-and-fill call)")
+    d.update(stage="d_idea_and_executions", sourced=True, produced_by="live claude-sonnet-5-5 (sourced: the same map-and-fill call)")
+    return b, d
+
+
+def fill(inp, smap: dict, c: dict, profile: dict | None = None) -> tuple[dict, dict, dict]:
+    """``(stage b, stage d, usage)``: one Sonnet call from the source map, then finish(). Opus is called once more only when a slide with no
+    source has a base in the brief (gap_fill)."""
+    from . import stages   # noqa: PLC0415
+    obj, usage = stages._call(STAGE, _user(smap), stages._sysmsg("m_map_fill.md", STAGE, profile))
+    b, d = finish(obj, inp, smap, c)
+    usages = [usage]
+    todo = [g for g in smap.get("no_source") or [] if g.get("base")]
+    if todo:
+        extra, u = gap_fill(smap, d, todo, profile)
+        d.update(extra)
+        usages.append(u)
+    return b, d, stages._sum(usages)
+
+
+def gap_fill(smap: dict, d: dict, todo: list, profile: dict | None = None) -> tuple[dict, dict]:
+    """One Opus call (stage d's model) for the slides with no source but a base: only their fields come back."""
+    from . import stages   # noqa: PLC0415
+    fields = {"innovation": "innovation{title,points[{text,refs,basis}]}", "concept": "concept{platform,key_visual,manifesto,script,stretch}"}
+    asked = [g for g in todo if g["slide"] in fields]
+    if not asked:
+        return {}, {"calls": 0, "usd": 0}
+    user = (_user(smap) + f"\n<idea>{json.dumps({k: d.get(k) for k in ('campaign_line', 'idea', 'executions')}, ensure_ascii=False)}</idea>"
+            f"\n<part name=\"gaps\">Write ONLY these keys as one JSON object: {', '.join(fields[g['slide']] for g in asked)}. Base each on: "
+            + "; ".join(f"{g['slide']}: {g['base']}" for g in asked) + "</part>")
+    with stages._checked_as("d_gap"):
+        obj, u = stages._call("d", user, stages._sysmsg("d_idea.md", "d", profile))
+    return {g["slide"]: obj[g["slide"]] for g in asked if isinstance(obj.get(g["slide"]), dict)}, u
+
+
+def view(smap: dict | None) -> dict | None:
+    """``run.sources``: the map in the words the gate screen can show (None when the deck was not planned from sources)."""
+    if not isinstance(smap, dict):
+        return None
+    return {"slides": smap.get("slides"), "route": {k: (smap.get("route") or {}).get(k) for k in ("id", "name", "line")},
+            "touchpoints": [t["label"] for t in (smap.get("route") or {}).get("touchpoints") or []],
+            "brief_fields": sorted((smap.get("brief") or {}).keys()), "findings": len((smap.get("research") or {}).get("findings") or []),
+            "pins": len((smap.get("research") or {}).get("pins") or []), "brand": smap.get("brand"),
+            "no_source": smap.get("no_source"), "to_confirm": smap.get("to_confirm")}

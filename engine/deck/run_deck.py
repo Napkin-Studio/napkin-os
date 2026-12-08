@@ -1015,6 +1015,9 @@ def _judge_insight(a, inp, st: dict, profile: dict, rep: dict) -> None:
     from . import stages
     if not assemble.valid_candidates(st.get("b") or {}) or not profiles.runs(profile, "b"):
         return
+    if (st.get("b") or {}).get("sourced"):   # deck-simple-plan: the insight is the brief's and the research's, reviewed there; no judge, no Opus retry
+        rep["stages"]["insight_judge"] = {"source": "skipped: the storyline was taken from the brief and the research (sourced)"}
+        return
     jp, bp = a.stages / "insight_judge.json", a.stages / STAGE_FILES["b"]
 
     def live_judge():
@@ -1146,6 +1149,54 @@ def _brand_upstream(a, deck_ctx: dict | None) -> dict | None:
                 return None
         return read
     return {**(deck_ctx or {}), "brand": inputs.brand_clan_copy(raw["id"], raw["data"], reader(logos), reader(examples))}
+
+
+def _sourced_setup(a, inp, kind: str, profile: dict, terr_up, rep: dict) -> bool:
+    """deck-simple-plan: whether this run plans from its sources (sourced.applies), and, for such a run or one whose recorded stage b was
+    planned so, the brief's barrier, objection, media roles, measurement and job as citable brief fields (every segment reads them the same)."""
+    from . import sourced   # noqa: PLC0415
+    on = sourced.applies(a.live, kind, profile, inp, terr_up)
+    b = a.stages / STAGE_FILES["b"]
+    try:
+        was = b.exists() and bool(json.loads(b.read_text()).get("sourced"))
+    except (OSError, ValueError):
+        was = False
+    if on or was:
+        raw = None
+        if getattr(a, "brief_upstream", None):
+            try:
+                raw = (json.loads(a.brief_upstream.read_text()) or {}).get("data")
+            except (OSError, ValueError):
+                raw = None
+        added = sourced.add_brief_extras(inp, raw if isinstance(raw, dict) else None)
+        rep["sourced"] = {"on": True, "brief_fields_added": added}
+    return on
+
+
+def _sourced_plan(a, inp, st: dict, profile: dict, terr_up, deck_ctx, rep: dict) -> None:
+    """deck-simple-plan: stage c from the route (no model), the source map (no model), then stages b and d from ONE Sonnet call
+    (sourced.fill). The fill's usage is kept on stage b only; c and d say they cost nothing of their own."""
+    from . import sourced   # noqa: PLC0415
+    zero = {"tokens_in": 0, "tokens_out": 0, "usd": 0, "secs": 0, "model": None}
+    cp = a.stages / STAGE_FILES["c"]
+    if cp.exists():
+        st["c"] = json.loads(cp.read_text())
+    else:
+        try:
+            st["c"] = from_territory.stage_c_from_document(*terr_up)
+        except from_territory.FromTerritoryError as e:
+            raise SystemExit(f"refused: {e}")
+        st["c"]["usage"] = dict(zero)
+        cp.write_text(json.dumps(st["c"], indent=1, ensure_ascii=False))
+    smap = sourced.source_map(inp, st.get("a"), st["c"], terr_up, (deck_ctx or {}).get("brand"))
+    (a.stages / sourced.MAP_FILE).write_text(json.dumps(smap, indent=1, ensure_ascii=False))
+    b, d, usage = sourced.fill(inp, smap, st["c"], profile)
+    b["usage"] = usage
+    d["usage"] = {**zero, "with": "b_storyline (the same map-and-fill call)"}
+    (a.stages / STAGE_FILES["d"]).write_text(json.dumps(d, indent=1, ensure_ascii=False))
+    (a.stages / STAGE_FILES["b"]).write_text(json.dumps(b, indent=1, ensure_ascii=False))
+    st["b"], st["d"] = b, d
+    rep["stages"]["b"] = {"source": "sourced", **usage}
 
 
 def _brief_upstream(a, inp) -> bool:
@@ -1682,6 +1733,7 @@ def main(argv=None):
         rep["doc_pages"] = pages   # every page of every document read (never dropped)
 
     names = profiles.stage_names(profile, INVESTOR_STAGE_FILES if kind == "investor" else STAGE_FILES)
+    src_on = _sourced_setup(a, inp, kind, profile, terr_up, rep)   # deck-simple-plan: plan from the attached brief and greenlit route
     if rec:   # deck-types slice 6: a type change re-plans for free from recorded stages, and asks first when it needs a model stage
         rep["type_change"] = _type_change(a, profile)
     if a.until not in (None, "deck") and a.until not in names:
@@ -1706,6 +1758,8 @@ def main(argv=None):
                     raise SystemExit(f"{p} is not a valid a0 intake: " + "; ".join(errs[:5]))
             rep["stages"][k] = {"source": "recorded", "produced_by": st[k].get("produced_by"),
                                 **(st[k].get("usage") or {"tokens_in": 0, "tokens_out": 0, "usd": 0, "secs": 0})}
+        elif a.live and k == "b" and src_on:   # deck-simple-plan: stages b, c and d from the sources, in one Sonnet call
+            _sourced_plan(a, inp, st, profile, terr_up, deck_ctx, rep)
         elif a.live and k == "c" and terr_up:   # the routes the person sent are the territories: no model call, no invented ones
             try:
                 st[k], usage = from_territory.stage_c_from_document(*terr_up), {"tokens_in": 0, "tokens_out": 0, "usd": 0, "secs": 0, "model": None}
