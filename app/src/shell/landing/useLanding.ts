@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addClient, adoptNames, loadArchived, loadLegacy, loadLanding, renameClient, setArchived, type LandingData, type LandingHost, type ManageHost } from './store'
 import { makeSettler, type SettleHost } from './settle'
 import type { StreamHost } from '../stream'
-import { followLanding, leanRead, pollEvery, POLL_MS } from './push'
+import { followLanding, leanRead, pollEvery, somethingRuns } from './push'
 import type { ClientMaterial, ClientRecord, LegacyName } from '../../host'
 
 export type LandingState = 'loading' | 'ready' | 'unavailable'
@@ -83,12 +83,14 @@ export function useLanding(host: LandingHost & ManageHost & SettleHost & StreamH
     }
   }, [reload, active, enabled])
 
-  // The poll: every 5 s, or every 60 s while the stream pushes what changed.
+  // The poll: every 5 s, or every 60 s while the stream pushes what changed and nothing in the listing runs
+  // (a run's state or an unsettled job is not a library write, so it keeps the 5 s poll; settle.ts asks each read).
+  const running = somethingRuns(data?.items)
   useEffect(() => {
     if (!enabled || !active) return
-    const id = window.setInterval(() => { if (!document.hidden) void reload() }, pollEvery(live))
+    const id = window.setInterval(() => { if (!document.hidden) void reload() }, pollEvery(live, running))
     return () => window.clearInterval(id)
-  }, [reload, active, enabled, live])
+  }, [reload, active, enabled, live, running])
 
   // Pushed changes (features/catalog-push): the library on `clan-library-changed`, everything on `apps-changed`,
   // `clients-changed`, `resync` and a reconnect (whatever it missed). A server that sends none leaves the poll above.
@@ -109,17 +111,6 @@ export function useLanding(host: LandingHost & ManageHost & SettleHost & StreamH
       shown: () => !document.hidden,
     })
   }, [host, reload, whole, active, enabled])
-
-  // Middleware jobs say nothing when they settle: while the slow poll stands, the watcher still asks every 5 s
-  // over the last listing (settle.ts). Without push the poll above does it on each read, as before.
-  useEffect(() => {
-    if (!enabled || !active || !live) return
-    const id = window.setInterval(() => {
-      const items = last.current?.items
-      if (!document.hidden && items) void settler.settle(items, open.current)
-    }, POLL_MS)
-    return () => window.clearInterval(id)
-  }, [settler, active, enabled, live])
 
   const add = useCallback(async (name: string, material?: ClientMaterial) => {
     const refused = await addClient(host, name, material)

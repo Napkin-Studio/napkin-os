@@ -14,8 +14,8 @@
 // poll with `already applied` and nothing to redraw from.
 
 //
-// With push (features/catalog-push) the landing reads the library only when it changed, so the watcher keeps its
-// own 5 s round over the last listing (useLanding): only Production says when a job settled
+// With push (features/catalog-push) the landing keeps its 5 s poll while any job is unsettled (push.ts
+// somethingRuns), so this still asks on every read: only Production says when a job settled
 // (`napkin-job-settled`, production.rs), and middleware jobs still have to be asked.
 
 import type { Host, HostEvents, LibraryItem } from '../../host'

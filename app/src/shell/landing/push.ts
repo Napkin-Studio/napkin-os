@@ -5,7 +5,7 @@
 // What the landing does with the pushed events (features/catalog-push), apart from React so a test can drive it
 // with a fake host. useLanding wires it to its reads. A server that sends none of these leaves the 5 s poll.
 
-import type { ClientRecord, LibraryItem } from '../../host'
+import type { ClientRecord, LibraryItem, RunInfo } from '../../host'
 import { followStream, type StreamHost } from '../stream'
 import { settledRefreshes } from './settle'
 import type { LeanRead } from './store'
@@ -15,8 +15,17 @@ export const POLL_MS = 5000
 /** How often it re-reads while the stream pushes what changed: a safety net only. */
 export const PUSH_POLL_MS = 60_000
 
-/** The landing's poll: slow while the stream pushes, else as it always was. */
-export const pollEvery = (live: boolean): number => (live ? PUSH_POLL_MS : POLL_MS)
+/**
+ * Whether anything in the listing is running: a run working or waiting, or a job not yet settled. A run's state
+ * and a middleware job's end are not library writes, so nothing is pushed for them reliably: the 5 s poll stays.
+ */
+export function somethingRuns(items: readonly LibraryItem[] | null | undefined): boolean {
+  const busy: readonly RunInfo['state'][] = ['working', 'waiting']
+  return (items ?? []).some(i => (i.run && busy.includes(i.run.state)) || (i.jobs?.length ?? 0) > 0)
+}
+
+/** The landing's poll: slow while the stream pushes and nothing runs, else as it always was. */
+export const pollEvery = (live: boolean, running = false): number => (live && !running ? PUSH_POLL_MS : POLL_MS)
 
 /**
  * Whether a read may leave `/apps` and `/clients` out: a document is open (`skip`), the stream pushes their

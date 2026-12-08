@@ -14,8 +14,8 @@ import { test } from 'node:test'
 import type { HostEvents, LibraryItem } from '../src/host/types.ts'
 import { httpHost } from '../src/host/http.ts'
 import { followStream, type StreamHost } from '../src/shell/stream.ts'
-import { followLanding, leanRead, pollEvery, POLL_MS, PUSH_POLL_MS } from '../src/shell/landing/push.ts'
-import { watchSideReads } from '../src/components/sideReads.ts'
+import { followLanding, leanRead, pollEvery, POLL_MS, PUSH_POLL_MS, somethingRuns } from '../src/shell/landing/push.ts'
+import { REREAD_MS, watchSideReads, type Reread } from '../src/components/sideReads.ts'
 import { BRAND_CHANGED, brandChangedFor } from '../src/shell/brandChanged.ts'
 
 // ── a fake stream host ───────────────────────────────────────────────────────
@@ -111,11 +111,23 @@ test('a host without a stream, or one that refuses, is simply not followed', asy
 
 // ── the landing ──────────────────────────────────────────────────────────────
 
-test('the landing polls every 5 s, and every 60 s only while the stream pushes', () => {
+test('the landing polls every 5 s, and every 60 s only while the stream pushes and nothing runs', () => {
   assert.equal(POLL_MS, 5000)
   assert.equal(PUSH_POLL_MS, 60_000)
   assert.equal(pollEvery(false), POLL_MS)
   assert.equal(pollEvery(true), PUSH_POLL_MS)
+  assert.equal(pollEvery(true, true), POLL_MS, 'a run or a job keeps the 5 s poll')
+  assert.equal(pollEvery(false, true), POLL_MS)
+})
+
+test('something runs while a run works or waits, or a job is not settled', () => {
+  const it = (over: Partial<LibraryItem>): LibraryItem => ({ path: 'a', app_id: null, title: 'a', updated_at: 't', client: null, run: null, ...over })
+  const run = (state: 'idle' | 'working' | 'waiting' | 'failed' | 'done') => ({ state, label: '' })
+  assert.equal(somethingRuns(null), false)
+  assert.equal(somethingRuns([it({}), it({ run: run('idle') }), it({ run: run('done') }), it({ run: run('failed') }), it({ jobs: [] })]), false)
+  assert.equal(somethingRuns([it({}), it({ run: run('working') })]), true)
+  assert.equal(somethingRuns([it({ run: run('waiting') })]), true)
+  assert.equal(somethingRuns([it({ jobs: ['job_1'] })]), true)
 })
 
 test('in a document the reads leave /apps and /clients out only while the stream pushes their changes', () => {
@@ -184,22 +196,31 @@ test('a hidden page reads on resync, and leaves the rest to its wake', async () 
 
 // ── side reads ───────────────────────────────────────────────────────────────
 
-test('side reads read again on an event that touches the open document, on resync, and on a reconnect', async () => {
+test('side reads: pushed changes within 300 ms read once, links and targets as each event says; resync and a reconnect read all', async () => {
   const f = fakeHost()
-  let n = 0
-  const stop = watchSideReads(f.h, docs => !!docs?.includes('mine.clan'), () => { n++ })
+  const reads: Reread[] = []
+  const stop = watchSideReads(f.h, docs => ({ links: !!docs?.some(d => d !== 'mine.clan'), targets: !!docs?.includes('kit.clan') }), r => reads.push(r))
   await tick()
-  f.emit('clan-library-changed', { seq: 1, gen: 1, docs: ['other.clan'] })
-  assert.equal(n, 0, 'nothing of its own changed')
-  f.emit('clan-library-changed', { seq: 2, gen: 2, docs: ['other.clan', 'mine.clan'] })
-  assert.equal(n, 1)
+  const wait = () => new Promise(r => setTimeout(r, REREAD_MS + 50))
+  f.emit('clan-library-changed', { seq: 1, gen: 1, docs: ['mine.clan'] })
+  await wait()
+  assert.deepEqual(reads, [], 'its own write alone')
+  f.emit('clan-library-changed', { seq: 2, gen: 2, docs: ['brief.clan'] })
+  f.emit('clan-library-changed', { seq: 3, gen: 3, docs: ['other.clan'] })
+  await wait()
+  assert.deepEqual(reads, [{ links: true, targets: false }], 'a burst reads once; a brief made from it reads its links')
+  f.emit('clan-library-changed', { seq: 4, gen: 4, docs: ['kit.clan'] })
+  await wait()
+  assert.deepEqual(reads[1], { links: true, targets: true })
   f.emit('resync', {})
-  assert.equal(n, 2)
+  await wait()
   f.live(true); f.live(false); f.live(true)
-  assert.equal(n, 3)
-  stop()
+  await wait()
+  assert.deepEqual(reads.slice(2), [{ links: true, targets: true }, { links: true, targets: true }])
   f.emit('resync', {})
-  assert.equal(n, 3)
+  stop()
+  await wait()
+  assert.equal(reads.length, 4, 'stopped: a change still gathering is dropped')
 })
 
 // ── the Brand chip ───────────────────────────────────────────────────────────
