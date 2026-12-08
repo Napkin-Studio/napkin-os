@@ -1482,6 +1482,9 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
         if filled:
             fin["brackets"] = [{"slide": t, "slot": b_, "shown": v} for t, b_, v in filled]
         fin["market"] = "metric" if finish.metric_market(None, finish.stated_text(inp)) else "as_given"
+        figs = finish.source_figures(inp) if fin["market"] == "metric" else []
+        if figs:   # deck-simple-plan: the sources' own imperial figures stay as written (render time; the engine's own still read in metric)
+            fin["source_figures"] = figs
 
     # Requirement mapping, trace and sources slides go last (they read the slides above).
     for r in reqs:

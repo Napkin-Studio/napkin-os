@@ -430,16 +430,35 @@ def _round3(v: float) -> str:
     return f"{v:.1f}".rstrip("0").rstrip(".") if v < 100 else f"{int(round(v)):,}"
 
 
-def metric_text(text: str) -> str:
+def figure_key(s: str) -> str:
+    """An imperial figure as it is compared (lower case, spaces collapsed): '30 Miles' and '30  miles' are one figure."""
+    return " ".join(str(s or "").lower().split())
+
+
+def source_figures(inp) -> list:
+    """deck-simple-plan (owner 2026-12-08): the imperial figures the sources themselves state (the brief, the prompt, the research's pins
+    and findings, the routes carried from Territories), as figure_key gives them. A figure a source wrote is carried as the source wrote
+    it; only a figure the engine writes is put in metric (metric_text ``keep``)."""
+    parts = [stated_text(inp, lower=False), str(getattr(inp, "carried_text", "") or "")]
+    parts += [str((f or {}).get("value") or "") for f in (getattr(inp, "facts", None) or {}).values()]
+    parts += [str((f or {}).get("statement") or "") for f in (getattr(inp, "findings", None) or {}).values()]
+    text = "\n".join(parts)
+    return sorted({figure_key(m.group(0)) for pat, *_ in _UNITS for m in pat.finditer(text)})
+
+
+def metric_text(text: str, keep=()) -> str:
     """``text`` with an imperial figure written in metric first, labelled with the market it comes from: '9,300 gallons' reads
     'about 35,200 litres (US figure: 9,300 gallons)'. Render time only, like numfmt: the stored words and their trace do not change.
-    Converting a converted text changes nothing (a figure already followed by its bracket is left alone)."""
+    Converting a converted text changes nothing (a figure already followed by its bracket is left alone). A figure in ``keep`` (the
+    sources' own, source_figures) is left exactly as written."""
     if not text or not any(c.isdigit() for c in text):
         return text
     out = text
     for pat, k, unit, mkt in _UNITS:
         def one(m, k=k, unit=unit, mkt=mkt):
             if m.string[max(0, m.start() - 8):m.start()].endswith("figure: "):   # already converted: the original kept in its bracket
+                return m.group(0)
+            if keep and figure_key(m.group(0)) in keep:   # the source's own figure: verbatim, no conversion, no market label
                 return m.group(0)
             try:
                 v = float(m.group(1).replace(",", "")) * k
