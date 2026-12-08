@@ -373,7 +373,23 @@ The free baseline was run by a Sonnet agent on the local stack with invented dat
 - G3: no free `draft_brief` stand-in.
 - UI cases B4, B6, F1, F4, H1.
 
-The order to run them in is at the top of `02-test-plan.md`.
+The order to run them in is at the top of `02-test-plan.md`. A6, C5, F5, HO-B9 and F1 ran in round 2, below.
+
+### Baseline round 2 (2026-12-08)
+
+The Production cases and F1, on the local mock stack (`run-production-local` copy, and `stack-mu.mjs` for F1), invented data, no paid call.
+- Results: `/Users/saieeshwar/Projects/Work/work/napkin/multi-user-sync-baseline-2026-12-07/round2/` (`summary.md`, `results.md`, `evidence/<ID>/`; scripts `hob9.mjs`, `a6.mjs`, `c5f5.mjs`, F1 on `harness/b-brief.mjs`).
+
+- **HO-B9: Production's save keeps `shared/handoff.yaml` only when the entry existed before the tab opened.**
+  - Entry first, then the browser opens, edits and saves: kept byte for byte, manifest still lists it (role `handoff`, hash ok), **18/18** (solo, a second tab, a second user's tab, Ctrl+S and the 60 s autosave). The browser store does not drop unknown entries.
+  - Tab open first, entry written server-side afterwards (the real handoff case): the next save is refused 409, and "Save this as a new version" stores the tab's older bytes, so the entry is **lost 9/9**. `save.rs` stores the bytes it is sent whole. The `save.rs` re-apply in `04-handoff-design.md` §3 is required, for that stale-tab path.
+  - Side effect: every handoff write bumps the version, so every open Production tab, the assignee's own included, gets the "saved somewhere else" box on its next save (9/9).
+- **A6: PASS 20/20.** Four users save with the same `If-Match`: exactly one 200, three 409 naming the winner's version, the winner's bytes stored, the winner snapshotted.
+- **C5: BROKEN 8/8, and worse than predicted.** After "Save this as a new version" the first user's card is gone from the newest version. Her version survives as a snapshot only when it was the document's first save (4/4); when a snapshot under 10 minutes old existed (4/4), the replaced version is **on the server nowhere** (the snapshot gap rule, `snapshots.rs` `MIN_GAP_MS`, makes the loss permanent). The chosen save was not snapshotted either, and the box names nobody (8/8).
+- **F5: detection works 6/6** (the second tab gets the 409 box, the server is unchanged; the repo spec S1-10 passes), but it fails the owner bar: no names, no both-versions view, no pick.
+- **F1: BROKEN 6/6.** One person, two tabs, one Brief field: one of their own two edits is silently lost, with no conflict (tab 1 won 4, tab 2 won 2).
+
+What the build does about them: the person-handoff package rebases a Production save over handoff-only writes and carries the entry in (HO-B9 stale-tab path), snapshots the replaced version with reason `replaced` before a save over someone else's version and names who saved in the 409 (C5, F5's names); the Brief picker package holds a second version of a field for a person to pick (F1). They are verified when the AFTER cases run.
 
 ## 6. Questions: answered and open
 

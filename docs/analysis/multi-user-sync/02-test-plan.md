@@ -42,7 +42,7 @@ Cheapest first: A, B, C, D, E, F, G, H, R0, HO-B (BEFORE), then HO, P, L, R once
 | A3 | BROKEN | 50/50 (1 of 8 survives) | `api-races.mjs` |
 | A4 | PASS | 0 of 240 lost | `api-races.mjs` |
 | A5 | BROKEN (rename) | create PASS; rename 30/30 with no conflict | `api-races.mjs` |
-| A6 | NOT RUN | needs `run-production-local` | — |
+| A6 | PASS (round 2) | 20/20: one 200, three 409 naming the winner | `round2/a6.mjs` |
 | A7 | BROKEN | 20/20, 121 of 160 keys lost; safe_patch half NOT TESTABLE (Q4) | `cli-races.sh` |
 | A8 | BROKEN (rare) | 23 of 1444 reads failed | `cli-races.sh` |
 | A9 | PASS | single run | `api-races.mjs` |
@@ -60,7 +60,7 @@ Cheapest first: A, B, C, D, E, F, G, H, R0, HO-B (BEFORE), then HO, P, L, R once
 | C2 | BROKEN (b) | `run.decisions` 30/30 | `c-api.mjs` |
 | C3 | BROKEN (b) | `board.dismissed` 30/30; (a) invalid | `c-api.mjs` |
 | C4 | BROKEN | 6/6 | `b-brief.mjs` |
-| C5 | NOT RUN | needs `run-production-local` | — |
+| C5 | BROKEN (round 2), worse than predicted | 8/8 lost; replaced version on the server nowhere 4/4 (a snapshot under 10 min existed); box names nobody 8/8 | `round2/c5f5.mjs` |
 | D1 | PASS | 10 reps | `g-phase.mjs` |
 | D2 | NOT TESTABLE | deck-local replay not set up; live deck is paid | — |
 | D3 | PASS (one job); both presses charged | 8 reps | `g-phase.mjs` |
@@ -71,11 +71,11 @@ Cheapest first: A, B, C, D, E, F, G, H, R0, HO-B (BEFORE), then HO, P, L, R once
 | E4 | PASS | single run | `scale.mjs` |
 | E5 | BROKEN (policy) | single run | `e5.mjs` |
 | E6 | PASS | 20 streams | `scale.mjs` |
-| F1 | NOT RUN | script fixed, not re-run | `b-brief.mjs` |
+| F1 | BROKEN (round 2) | 6/6, one of the person's own two edits lost (tab 1 won 4, tab 2 won 2) | `b-brief.mjs` |
 | F2 | PASS (prediction WRONG) | 0/6 restored | `b-brief.mjs` |
 | F3 | PASS; words not in localStorage 0/6 | 6/6 | `b-brief.mjs` |
 | F4 | NOT RUN | — | — |
-| F5 | NOT RUN | needs `run-production-local` | — |
+| F5 | PARTLY (round 2): detection PASS, owner bar BROKEN | 6/6 409 box, server unchanged; no names, no both versions, no pick | `round2/c5f5.mjs` |
 | F6 | BROKEN | single run | `f6.mjs` via `run-f6.sh` |
 | G1 | PARTLY (fails owner bar) | 20/20 | `g-phase.mjs` |
 | G2 | PASS | 20/20 (with cap 1000) | `g-phase.mjs` |
@@ -93,9 +93,11 @@ Cheapest first: A, B, C, D, E, F, G, H, R0, HO-B (BEFORE), then HO, P, L, R once
 | HO-B1 to HO-B4, HO-B6 | as predicted (HO-B4 BROKEN by design) | — | `ho-b.mjs` |
 | HO-B5 | PASS; prediction WRONG for the installed CLI | — | `ho-b.mjs` |
 | HO-B7, HO-B8 | BROKEN | — | `ho-b.mjs` |
-| HO-B9 | NEW, not run | needs `run-production-local` | to write |
+| HO-B9 | entry before the tab opens: PASS 18/18; tab open before the entry: BROKEN 9/9 (lost after "Save this as a new version") | round 2 | `round2/hob9.mjs` |
 
 ### What to run next, in order
+
+Items 1 to 3 ran in round 2 (2026-12-08): results in the table above and in `01-findings.md` §5a "Baseline round 2". The order stands for the rest.
 
 1. **HO-B9: Production save keeps `shared/handoff.yaml`.** Needs `scripts/run-production-local` (mock, free) and a small script using `ziptool.py`. It decides whether the `save.rs` re-apply is required. It is the handoff build's first unknown, so run it before the handoff build.
 2. **A6, C5, F5: the Production races.** They need the same `run-production-local` stack, so run them in the same session. They confirm the whole-file 409 and the "save as new version" loss that Step 4 fixes.
@@ -230,6 +232,7 @@ Run each Phase A case **10 times**, since races are probabilistic. Record the co
 - **A6 · Production whole-file save race.** Needs `run-production-local`. 4 users `PUT …/save` with the same `If-Match`.
   - Assert: exactly one 200; the rest 409 naming the winner's version; a snapshot was taken.
   - Prediction: **SAFE** at the store level.
+  - Baseline round 2: PASS 20/20.
 - **A7 · CLI parallel patch.**
   - Steps: `clan create` a throwaway file in the evidence dir. Then run 8 parallel `clan patch-data f '{"k<i>":"MARKER"}' --no-decision`.
   - Assert: 8 keys present; `clan validate` passes.
@@ -290,6 +293,7 @@ Cases:
   - Assert: the second sees the conflict box.
   - Then choose "Save this as a new version", re-open as the first user, and check whether their card edit survives.
   - Prediction: **BREAK** (their edit lost from the newest version, kept only in a snapshot). Also record that the box names nobody.
+  - Baseline round 2: BROKEN 8/8, worse than predicted. Kept as a snapshot only when it was the first save (4/4); otherwise on the server nowhere (4/4, `MIN_GAP_MS`). The box named nobody 8/8.
 
 ### Phase D — different tools, same project or client
 
@@ -334,6 +338,7 @@ Three real browser contexts watch the UI and take a screenshot every 30 s.
 ### Phase F — one user, many tabs; offline and PWA
 
 - **F1 · Two tabs, same Brief field.** Same as B1 inside one context. Prediction: **BREAK** (one user loses their own words).
+  - Baseline round 2: BROKEN 6/6 (tab 1 won 4, tab 2 won 2), no conflict shown.
 - **F2 · Unsent-draft resurrection.**
   - Steps: Tab 1 types into `insight` without saving, which writes localStorage. Tab 2 saves a new `insight`. Tab 1 reloads and opens the field again.
   - Assert: the restore warns that the server value changed.
@@ -348,6 +353,7 @@ Three real browser contexts watch the UI and take a screenshot every 30 s.
   - Reuse the existing spec `production-tool/web/e2e/clan-app/two-tabs.spec.ts` if it runs against the local stack. Otherwise do it by hand: two tabs, edit, both save.
   - Assert: the conflict box appears in the second tab.
   - Prediction: **SAFE** detection, **BREAK** against the owner bar.
+  - Baseline round 2: as predicted. Detection 6/6 (and S1-10 passes); no names, no both-versions view, no pick.
 - **F6 · Server restart mid-session.** Restart napkin-web (tokens are in memory, `crates/napkin-web/src/tokens.rs`), then edit.
   - Assert: the page recovers, or says to reload, and no words are lost.
   - Prediction: recovers. The stale-token retry is in `app/src/host/http.ts:144-190`.
@@ -461,6 +467,7 @@ Cases:
     3. Open the project in the browser, move a card, and let autosave run (60 s), or press Save.
     4. Download again.
   - Expect, today: **unknown**. If the entry is gone, the browser store drops unknown entries, and the `save.rs` re-apply in `04-handoff-design.md` §3 is required, not optional.
+  - Baseline round 2 (2026-12-08): entry written before the tab opened, kept 18/18; tab open before the entry was written, lost 9/9 after the 409 and "Save this as a new version". The `save.rs` re-apply is required for that path.
   - Also record: any conflict box, and the stored version before and after.
 
 **HO: AFTER acceptance (13 cases, from `04-handoff-design.md` §8).** NOT TESTABLE UNTIL BUILT. Run on `stack-mu.mjs` with users sam, keith and aoife, plus tia@tbwa. HO10 also needs `run-production-local`. Each case names its BEFORE test.
