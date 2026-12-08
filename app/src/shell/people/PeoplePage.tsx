@@ -21,6 +21,7 @@ import { httpPeopleApi, PeopleError, type PeopleApi, type PeopleList } from './a
 import {
   PAGE_CLASS, addedLine, agencyColours, agencyFieldFromSignInName, agencySlug, findPeople, isPeopleAdmin,
   claimLine, napkinPageCss, newAgencyLook, pillStyle, recogniseAgency, signInNameOf, type AgencyRow, type PersonRow,
+  ROLE_MAX, ROLE_SUGGESTIONS,
 } from './model'
 import './PeoplePage.css'
 import './agencies/agencies.css'
@@ -71,6 +72,7 @@ export default function PeoplePage({ user, onClose, api = httpPeopleApi, initial
   const [fresh, setFresh] = useState<string | null>(null)
   const [removing, setRemoving] = useState<PersonRow | null>(null)
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
+  const [roling, setRoling] = useState<{ id: string; role: string } | null>(null)
 
   const failed = useCallback((e: unknown) => {
     if (e instanceof PeopleError && e.status === 403) { setDenied(true); return }
@@ -164,6 +166,16 @@ export default function PeoplePage({ user, onClose, api = httpPeopleApi, initial
     } catch (e) { failed(e) } finally { setBusy(false) }
   }
 
+  const saveRole = async () => {
+    if (!roling || !api.setRole) return
+    setBusy(true)
+    try {
+      await api.setRole(roling.id, roling.role.trim() || null)
+      setRoling(null)
+      await reload()
+    } catch (e) { failed(e) } finally { setBusy(false) }
+  }
+
   const people = list?.people.filter(p => !p.removed_at) ?? []
   const crumb = tab === 'people' ? 'Account ▸ People' : editor ? `Account ▸ People ▸ Agencies ▸ ${editor.look.name || 'New agency'}` : 'Account ▸ People ▸ Agencies'
   const go = (t: 'people' | 'agencies') => { setTab(t); setEditor(null); setDraft(null); setFlash(null) }
@@ -242,12 +254,28 @@ export default function PeoplePage({ user, onClose, api = httpPeopleApi, initial
                             <br /><small>{p.id}</small>
                           </td>
                           <td className="pa-ag" data-agency={p.agency}>{look ? <LookPill colours={look} small /> : p.agency}</td>
-                          <td>{p.admin ? <span className="pa-tag pa-admin">ADMIN</span> : fresh === p.id ? <span className="pa-tag pa-new">NEW</span> : <small>member</small>}</td>
+                          <td>
+                            {p.admin ? <span className="pa-tag pa-admin">ADMIN</span> : fresh === p.id ? <span className="pa-tag pa-new">NEW</span> : <small>member</small>}
+                            {roling?.id === p.id ? (
+                              <span className="pa-rename">
+                                <input aria-label={`Role for ${p.id}`} value={roling.role} autoFocus list="pa-roles" maxLength={ROLE_MAX}
+                                  onChange={e => setRoling({ id: p.id, role: e.target.value })}
+                                  onKeyDown={e => { if (e.key === 'Enter') void saveRole() }} />
+                                <datalist id="pa-roles">{ROLE_SUGGESTIONS.map(r => <option key={r} value={r} />)}</datalist>
+                                <button type="button" className="pa-btn" onClick={() => setRoling(null)}>Cancel</button>
+                                <button type="button" className="pa-btn pa-primary" disabled={busy} onClick={() => void saveRole()}>Save</button>
+                              </span>
+                            ) : p.role ? <small className="pa-role" data-testid={`role-${p.id}`}><br />{p.role}</small> : null}
+                          </td>
                           <td>
                             <small>{addedLine(p, fresh === p.id)}</small>
                             {list?.passwords && claimLine(p) && <small className="pa-claim" data-testid={`claim-${p.id}`}><br />{claimLine(p)}</small>}
                             <span className="pa-act">
                               <button type="button" className="pa-link" onClick={() => setRenaming({ id: p.id, name: p.name ?? '' })}>Rename</button>
+                              {api.setRole && (
+                                <button type="button" className="pa-link" aria-label={`Role for ${p.id}`} title="A label shown beside their name when work is assigned. It changes nothing they can do."
+                                  onClick={() => setRoling({ id: p.id, role: p.role ?? '' })}>Role</button>
+                              )}
                               {list?.passwords && p.claimable && (
                                 <button type="button" className="pa-link" aria-label={`Close claim for ${p.id}`} disabled={busy} onClick={() => { setFlash(null); void closeClaim(p) }}>Close claim</button>
                               )}

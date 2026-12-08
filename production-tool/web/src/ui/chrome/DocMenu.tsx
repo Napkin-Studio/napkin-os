@@ -21,6 +21,7 @@ import { libraryHref } from '../shell/bar'
 import { NodeIcon } from './Bar'
 import { LinkIcon } from './MoreMenu'
 import { TRASH_GO, TRASH_HINT, TRASH_LABEL, TRASH_SUB, trashQuestion } from '../../projects/deleteWords'
+import { askAssign } from './handoffModel'
 
 const SOON = 'Not in this version yet'
 
@@ -103,6 +104,9 @@ export function DocMenu({ close, page, part = 'more', card = false }: { close: (
           disabled={saving.state.kind === 'saving'} onSelect={() => { close(); void saving.save() }}>
           {saving.state.kind === 'saving' ? 'Saving…' : 'Save now'}
         </MenuItem>
+      )}
+      {saving.can && shell.deps.server?.signedIn && (
+        <MenuItem icon="→" hint="Hand it to someone: they see it under Assigned to me in Napkin Studio" onSelect={() => { close(); askAssign() }}>Assign…</MenuItem>
       )}
       {page && (page.head || page.rows) && (
         <>

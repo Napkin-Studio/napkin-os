@@ -19,7 +19,7 @@
 //                   knowledge-layer updates wait for the layers service (decided scope)
 //   desk calls      per-document /decisions of recent documents (DocFacts.calls)
 
-import type { AttentionItem, ClientRecord, LibraryItem } from '../../host'
+import type { AttentionItem, ClientRecord, DecisionBlock, LibraryItem } from '../../host'
 import { initialsOf, needsYou, ordered, summarise, type ClientSummary } from '../landing/model'
 import { toolOfApp } from '../landing/tools'
 import type { ToolId } from '../route'
@@ -212,6 +212,13 @@ function pickSub(item: LibraryItem, facts: DocFacts | undefined, me: string | nu
   if (e?.you) return `${client} · edited by you ${ago(e.at, now)}`
   if (e) return `${client} · ${e.name.split(/\s+/)[0]}, ${ago(e.at, now)}`
   return `${client} · ${ago(item.updated_at, now)}`
+}
+
+/** The newest decision someone made in the work itself: a handoff step (a `lease`: assign, opened, done…) is not an
+ *  edit, so it never makes its actor the last editor and never moves "Pick up where you left off" (Q-H3). */
+export function newestEdit(decisions: readonly DecisionBlock[]): DecisionBlock | undefined {
+  const edits = decisions.filter(b => b.decision.kind !== 'lease')
+  return edits.find(b => !b.superseded) ?? edits[0]
 }
 
 /** Whether this person last wrote it: the library's last_editor; an entry without one is not theirs. */

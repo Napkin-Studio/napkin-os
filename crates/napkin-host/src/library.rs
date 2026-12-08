@@ -514,6 +514,9 @@ pub fn spinoff_document_as(
         map,
     )?;
     store.apply(&change)?;
+    // An assigned source notes the copy (person handoff): in one change to
+    // the source, with the automatic completion when it was the last one.
+    crate::handoff::note_copy(store, ctx, source, &change.doc);
     Ok(change.doc)
 }
 

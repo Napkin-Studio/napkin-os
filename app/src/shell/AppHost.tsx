@@ -45,6 +45,7 @@ import { openDocJobs } from './openJobs'
 import '../components/chrome.css'
 import './clientReview/ClientReview.css'
 import { afterLock, editOn, setEditFor, type EditState } from './editMode'
+import { useDocHandoff } from './handoff/useDocHandoff'
 
 interface Props {
   /** The installed tool this document belongs to, when it is one (its app.home names it). */
@@ -413,6 +414,9 @@ export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave
     }
   }, [docClient, library, toolKey, client?.name, docPath, onOpenDocument, onStartFresh, onToolPage, onNewFrom])
 
+  // Person handoff: the banner, Assign and Spin off and assign (shell/handoff; web only).
+  const handoff = useDocHandoff({ path: docPath, enabled: !open.is_template, onOpenDocument })
+
   // What the top bar and the bottom line show of this document (features/os-bar-portals.clan): one object for both.
   const docBar: DocBar = {
     title: barTitle,
@@ -444,6 +448,7 @@ export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave
     onExport,
     targets,
     onSpinoff,
+    ...handoff.bar,
     madeFrom,
     madeInto,
     linked,
@@ -492,6 +497,7 @@ export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave
         doc={docBar}
       />
       {banner}
+      {handoff.chrome}
       {upError?.docPath === docPath && (
         <div className="ch-banner" role="alert">
           <span className="ch-banner-dot" aria-hidden />

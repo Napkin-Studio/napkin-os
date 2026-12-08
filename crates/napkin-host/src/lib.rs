@@ -31,6 +31,7 @@ pub mod event;
 #[cfg(feature = "native")]
 pub mod export;
 pub mod frame;
+pub mod handoff;
 pub mod html;
 pub mod inbox;
 pub mod library;
@@ -58,6 +59,7 @@ pub use library::{
     instance_change, scan_apps, scan_recent, spinoff_change, spinoff_document, spinoff_targets,
     InstalledApp, RecentDoc, SpinoffTarget,
 };
+pub use handoff::HandoffSummary;
 pub use listing::{
     scan_library, LibraryCache, LibraryFilter, LibraryItem, LibraryListing, RunInfo,
 };

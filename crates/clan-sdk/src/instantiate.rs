@@ -252,11 +252,19 @@ pub fn make_template(clan: &ClanFile, app: AppInfo, opts: MakeTemplateOptions) -
     );
 
     manifest.app = Some(app);
+    // An app is not handed to anyone: the lease does not travel.
+    manifest
+        .files
+        .retain(|f| f.path != crate::handoff::HANDOFF_PATH);
 
     let mut builder = ClanBuilder::new(manifest);
     for (path, bytes) in clan.read_all_entries()? {
         // Replace the scaffold's verbose context with the bare app context.
-        if path == MANIFEST_PATH || path == APP_MANIFEST_PATH || path == "agent/context.md" {
+        if path == MANIFEST_PATH
+            || path == APP_MANIFEST_PATH
+            || path == "agent/context.md"
+            || path == crate::handoff::HANDOFF_PATH
+        {
             continue;
         }
         builder.add_entry(path, bytes);
@@ -620,6 +628,10 @@ pub fn spinoff(template: &ClanFile, source: &ClanFile, opts: SpinoffOptions) -> 
         }
         carry_links(&mut manifest.files, src_manifest);
     }
+
+    // The lease does not travel (`os-layer.md` §5): a handoff of the source
+    // is not a handoff of the copy. Spin off and assign writes a fresh one.
+    crate::handoff::strip(&mut manifest.files, &mut entries);
 
     let mut builder = ClanBuilder::new(manifest);
     for (path, bytes) in entries {

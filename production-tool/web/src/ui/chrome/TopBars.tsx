@@ -10,6 +10,7 @@ import { MenuItem } from '../Float'
 import { UndoButtons, UndoMenuItems } from '../UndoButtons'
 import { type NodeKind } from './Bar'
 import { DocMenu } from './DocMenu'
+import { HandoffBand } from './Handoff'
 import { undoInMore, useFitLevel } from './fit'
 import { useEscapeBack } from './escapeBack'
 import { useCurrentCanvasPage } from './canvasPage'
@@ -24,8 +25,12 @@ export function CanvasBar() {
   const over = useCurrentCanvasPage()
   const crumb: Crumb[] = over ? [{ label: 'Canvas', onClick: over.close }, { label: over.label }] : [{ label: 'Canvas' }]
   return (
-    <ShellBar bar="canvas" className="ptbar" crumb={crumb}
-      menu={(close, card) => <DocMenu close={close} card={card} />} />
+    <>
+      <ShellBar bar="canvas" className="ptbar" crumb={crumb}
+        menu={(close, card) => <DocMenu close={close} card={card} />} />
+      {/* Person handoff: "Assigned to Keith", its actions and the Assign sheet (Handoff.tsx). */}
+      <HandoffBand />
+    </>
   )
 }
 
@@ -92,6 +97,7 @@ export function EditorBar({ className = '', back, onBack, icon, title, meta, vie
         {primary && <span className="band-primary">{primary}</span>}
         {undo && !undoMore && <UndoButtons />}
       </Band>
+      <HandoffBand />
     </div>
   )
 }

@@ -41,7 +41,14 @@ export interface PersonRow {
   claimed_at?: string
   /** The admin who closed the claim by hand. */
   claim_closed_by?: string
+  /** A label for their job (Strategist, Creative, …), shown here and in the Assign picker. Read by nothing. */
+  role?: string
 }
+
+/** The role labels the page suggests; any short text is fine (the server keeps 40 characters). */
+export const ROLE_SUGGESTIONS: readonly string[] = ['Strategist', 'Creative', 'Producer', 'Account', 'Lead']
+/** The longest role label the server keeps (people.rs ROLE_MAX). */
+export const ROLE_MAX = 40
 
 /** An agency as the server lists it (agencies/model.ts AgencyAdminRow): in code or basic, with how many people are in it. */
 export type AgencyRow = AgencyAdminRow

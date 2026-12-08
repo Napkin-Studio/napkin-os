@@ -61,10 +61,15 @@ export function plainSaveError(e: unknown): unknown {
 export interface Conflict {
   /** The relay's message: when it was saved elsewhere. */
   message: string
+  /** Who saved the newer version, by their display name, when the host says (save.rs `winner`). */
+  by?: string
+  /** When they saved it (RFC 3339), when the host says. */
+  at?: string
 }
 
 // The mirror's reasons are the host's X-Clan-Reason values as they are (handoff, export and landing take a snapshot too).
-type Reason = 'interval' | 'accept' | 'manual' | 'handoff' | 'export' | 'landing'
+// `conflict`: the save the person chose after a conflict ("Save this as a new version"): the host keeps the version it replaces.
+type Reason = 'interval' | 'accept' | 'manual' | 'handoff' | 'export' | 'landing' | 'conflict'
 
 export interface ServerCopyDeps {
   id: string
@@ -222,7 +227,7 @@ export class ServerCopy {
           await this.based({ etag: there.etag, savedAt: there.savedAt }, true)
           return this.postNow(bytes, meta, true)
         }
-        this.set({ message: e.message })
+        this.set({ message: e.message, ...(e.by ? { by: e.by } : {}), ...(e.at ? { at: e.at } : {}) })
       } else if (e instanceof RelayError && e.status >= 400 && e.status < 500) {
         // Refused outright (not a conflict): it did not land, so the bar must not keep an older "saved".
         this.unanswered = this.unanswered.filter((u) => u !== went)

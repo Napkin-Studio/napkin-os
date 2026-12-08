@@ -85,6 +85,8 @@ export interface PortalsInput {
   onUpdateLinked?: (id: string) => void
   onUnlink?: (id: string) => void
   onMake: (appId: string) => void
+  /** Make one and hand it to people (person handoff, "Spin off and assign"); absent where there is no server. */
+  onMakeAssign?: (appId: string, tool: string) => void
   /** Open the Link list; absent when there is nothing it could link. */
   onLinkList?: () => void
   /** What the Link list holds ("research", "brief"). */
@@ -130,6 +132,8 @@ export interface PortalsMake {
   made: number
   button: 'New' | 'Another'
   run: () => void
+  /** The row's second action: Spin off and assign. */
+  assign?: { label: string; hint: string; run: () => void }
 }
 
 export interface PortalsLink {
@@ -281,6 +285,13 @@ export function portalsOf(p: PortalsInput): Portals {
         made,
         button: made ? 'Another' as const : 'New' as const,
         run: () => p.onMake(t.appId),
+        ...(p.onMakeAssign ? {
+          assign: {
+            label: 'Spin off and assign',
+            hint: `Make the ${tool ? TOOL_NAME[tool] : shortTool(t.name)} and hand it to people`,
+            run: () => p.onMakeAssign!(t.appId, tool ? TOOL_NAME[tool] : shortTool(t.name)),
+          },
+        } : {}),
       }
     })
 

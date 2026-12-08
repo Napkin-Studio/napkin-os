@@ -18,12 +18,27 @@ import { accessOf, type Access } from '../relay/access'
 import { mediaUrls, setMediaBase, setWorkspace } from '../lib/media'
 
 /** Someone saved the project (from another browser or tab) since this one last saved or opened it. */
+/** `shared/handoff.yaml` as the host gives it (person handoff, the floor). */
+export interface HandoffEntry {
+  state: 'assigned' | 'recalled' | 'completed'
+  by: string
+  at: string
+  note?: string
+  assignees: { who: string; state: 'pending' | 'opened' | 'copy_made' | 'done'; opened_at: string | null; copies: { doc: string; at: string }[] }[]
+  decision?: string
+}
+
 export class SaveConflict extends Error {
   /** The version now on the host (bare hex), when it said. */
   readonly latest?: string
-  constructor(message: string, latest?: string) {
+  /** Who saved that version, by display name, and when (RFC 3339), when the host said. */
+  readonly by?: string
+  readonly at?: string
+  constructor(message: string, latest?: string, by?: string, at?: string) {
     super(message)
     this.latest = latest
+    this.by = by
+    this.at = at
   }
 }
 
@@ -110,6 +125,32 @@ export class ProjectServer {
     return `/t/${encodeURIComponent((await this.session()).tenant)}/d/${encodeURIComponent(id)}${rest}`
   }
 
+  // ── Person handoff (napkin-web handoff.rs): the same routes the shell calls ──
+
+  /** The project's handoff entry (`shared/handoff.yaml`), null when it was never assigned. */
+  async handoff(id: string): Promise<HandoffEntry | null> {
+    const res = await this.req(this.host, 'GET', await this.doc(id, '/handoff'))
+    if (!res.ok) return this.fail(res)
+    return ((await res.json()) as { handoff: HandoffEntry | null }).handoff
+  }
+
+  /** One handoff step: assign {to, note}, reassign {to, note}, recall, done, opened (after the project opened). */
+  async handoffStep(id: string, step: 'assign' | 'reassign' | 'recall' | 'done' | 'opened', body: Record<string, unknown> = {}): Promise<HandoffEntry | null> {
+    const res = await this.req(this.host, 'POST', await this.doc(id, `/handoff/${step}`), {
+      body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' },
+    })
+    if (!res.ok) return this.fail(res)
+    return ((await res.json()) as { handoff: HandoffEntry | null }).handoff
+  }
+
+  /** Who can be picked: the agency's active people, with their role label (display only), and who this is. */
+  async people(): Promise<{ me: string; people: { id: string; name: string | null; role: string | null }[] }> {
+    const t = encodeURIComponent((await this.session()).tenant)
+    const res = await this.req(this.host, 'GET', `/t/${t}/people`)
+    if (!res.ok) return this.fail(res)
+    return (await res.json()) as { me: string; people: { id: string; name: string | null; role: string | null }[] }
+  }
+
   /** The person's Production projects, newest first. `etag` is not in the listing (the version is asked for with `version`). */
   async list(): Promise<SavedProject[]> {
     const t = encodeURIComponent((await this.session()).tenant)
@@ -157,19 +198,23 @@ export class ProjectServer {
   }
 
   /** Save the project. `ifMatch`: the version this copy started from (required by the host); SaveConflict when someone saved since. */
-  async save(id: string, bytes: Uint8Array, opts: { reason: 'interval' | 'accept' | 'manual' | 'handoff' | 'export' | 'landing'; ifMatch?: string }): Promise<{ etag: string; savedAt: string }> {
+  async save(id: string, bytes: Uint8Array, opts: { reason: 'interval' | 'accept' | 'manual' | 'handoff' | 'export' | 'landing' | 'conflict'; ifMatch?: string }): Promise<{ etag: string; savedAt: string }> {
     if (!opts.ifMatch) throw new TypeError('a save needs the version it is based on')
     const headers: Record<string, string> = { 'Content-Type': 'application/vnd.clan+zip', 'X-Clan-Reason': opts.reason, 'If-Match': wire(opts.ifMatch) }
     const res = await this.req(this.host, 'PUT', await this.doc(id, '/save'), { body: bytes as unknown as BodyInit, headers })
     if (res.status === 409) {
       let message = 'This project was saved from somewhere else since you opened it.'
       let latest: string | undefined
+      let by: string | undefined
+      let at: string | undefined
       try {
-        const body = (await res.json()) as { error?: { message?: string }; latest?: string }
+        const body = (await res.json()) as { error?: { message?: string }; latest?: string; by?: { name?: string } | null; saved_at?: string | null }
         message = body.error?.message ?? message
         latest = body.latest ? bare(body.latest) : undefined
+        by = body.by?.name || undefined
+        at = body.saved_at || undefined
       } catch { /* keep ours */ }
-      throw new SaveConflict(message, latest)
+      throw new SaveConflict(message, latest, by, at)
     }
     if (!res.ok) return this.fail(res)
     const body = (await res.json()) as { version: string; saved_at: string }
