@@ -308,12 +308,30 @@ def _stable(o):
     return o
 
 
+#: The decision kinds the engine reads from the chain a Deck document carries (``members.decisions``): a ``verdict`` rejects a pin or a
+#: finding (inputs.parse_research), a ``classify`` marks a part Confidential (inputs.marks_from_data). Only these go into the run key.
+#: Every other decision (an edit, a gate approval, ...) leaves the stage outputs as they were: approving a gate appends one, and when it
+#: changed the key each approval opened a fresh run folder and re-ran the storyline stages live (fix-deck-approval-loop).
+_KEYED_DECISIONS = frozenset({"verdict", "classify"})
+
+
+def _keyed_members(m):
+    """``members`` with its decision chain cut to the decisions the engine reads (``_KEYED_DECISIONS``); facts, findings and sources whole."""
+    if not isinstance(m, dict) or "decisions" not in m:
+        return m
+    chain = inputs_mod._unwrap(m["decisions"], "decisions")
+    return {**m, "decisions": [d for d in chain if isinstance(d, dict) and d.get("kind") in _KEYED_DECISIONS]}
+
+
 def upstream_hashes(req: dict | None) -> dict:
     """A short hash of each upstream document the request carries (brief, territories, production, brand, research), over its canonical JSON
-    (sorted keys, volatile timestamps dropped); only the ones present."""
+    (sorted keys, volatile timestamps dropped); only the ones present. The research's decision chain counts only the decisions the engine
+    reads (``_KEYED_DECISIONS``)."""
     out = {}
     for k in _UPSTREAM_KEYS:
         v = (req or {}).get(k)
+        if k == "members":
+            v = _keyed_members(v)
         if v:
             blob = json.dumps(_stable(v), sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str)
             out[k] = hashlib.sha256(blob.encode()).hexdigest()[:16]
