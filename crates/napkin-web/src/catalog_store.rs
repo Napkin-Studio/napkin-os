@@ -130,8 +130,15 @@ pub struct CatalogStore {
     enabled: AtomicBool,
     /// A boot pass is running.
     booting: AtomicBool,
-    /// Writes arrived while the flag was off: the next enable reconciles.
-    stale: AtomicBool,
+    /// A boot was asked for while one ran: it runs again.
+    boot_again: AtomicBool,
+    /// Serialises an off→on flip.
+    flip: Mutex<()>,
+    /// One flush at a time, each with its own temp file.
+    flush_lock: Mutex<()>,
+    flush_seq: AtomicU64,
+    /// Tests: work on this path panics (to show a panic stops nothing).
+    panic_on: Mutex<Option<String>>,
     last_request_ms: AtomicU64,
     dirty: AtomicBool,
     last_flush_ms: AtomicU64,
@@ -171,7 +178,6 @@ pub fn activate(
             if store.set_catalog(c.clone()) {
                 c.attach(store);
                 c.touch(true);
-                c.start();
                 Some(c)
             } else {
                 store.catalog_store().cloned()
@@ -200,7 +206,11 @@ impl CatalogStore {
             boot,
             enabled: AtomicBool::new(false),
             booting: AtomicBool::new(false),
-            stale: AtomicBool::new(false),
+            boot_again: AtomicBool::new(false),
+            flip: Mutex::new(()),
+            flush_lock: Mutex::new(()),
+            flush_seq: AtomicU64::new(0),
+            panic_on: Mutex::new(None),
             last_request_ms: AtomicU64::new(now_ms()),
             dirty: AtomicBool::new(false),
             last_flush_ms: AtomicU64::new(now_ms()),
@@ -241,13 +251,70 @@ impl CatalogStore {
     }
 
     /// The flag as a request saw it, and that a request came.
+    ///
+    /// Every off→on flip makes the catalog not ready first, then turns it on,
+    /// then boots it again with every file `fstat`ed: what was kept while off
+    /// is never answered from. A test without a runtime runs
+    /// [`Self::boot_now`] itself.
     pub fn touch(self: &Arc<Self>, flag: bool) {
         self.last_request_ms.store(now_ms(), Ordering::Relaxed);
-        let was = self.enabled.swap(flag, Ordering::AcqRel);
-        if flag && !was && self.stale.swap(false, Ordering::AcqRel) {
-            // Back on after writes it did not follow: rebuild before answering.
-            self.catalog.set_ready(false);
-            self.start();
+        if !flag {
+            self.enabled.store(false, Ordering::Release);
+            return;
+        }
+        if self.enabled.load(Ordering::Acquire) {
+            return;
+        }
+        let _flip = self.flip.lock().unwrap_or_else(|e| e.into_inner());
+        if self.enabled.load(Ordering::Acquire) {
+            return;
+        }
+        self.catalog.set_ready(false);
+        self.enabled.store(true, Ordering::Release);
+        self.start();
+    }
+
+    /// Whether changes are waiting to be flushed.
+    pub fn is_dirty(&self) -> bool {
+        self.dirty.load(Ordering::Acquire)
+    }
+
+    #[doc(hidden)]
+    pub fn panic_on(&self, path: Option<&str>) {
+        *self.panic_on.lock().unwrap_or_else(|e| e.into_inner()) = path.map(String::from);
+    }
+
+    fn maybe_panic(&self, path: &str) {
+        let hit = self
+            .panic_on
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_deref()
+            == Some(path);
+        if hit {
+            panic!("catalog test panic on {path}");
+        }
+    }
+
+    /// Run `f`; a panic in it is logged and swallowed, so one bad document
+    /// never stops the deriver, the watch or a write.
+    fn guarded<T>(&self, what: &str, f: impl FnOnce() -> T) -> Option<T> {
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+            Ok(v) => Some(v),
+            Err(e) => {
+                let msg = e
+                    .downcast_ref::<String>()
+                    .cloned()
+                    .or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string()))
+                    .unwrap_or_default();
+                tracing::error!(
+                    tenant = %crate::timing::short_hash(&self.tenant),
+                    what,
+                    panic = %msg,
+                    "catalog work panicked; skipped"
+                );
+                None
+            }
         }
     }
 
@@ -270,12 +337,19 @@ impl CatalogStore {
         let Ok(rt) = tokio::runtime::Handle::try_current() else {
             return;
         };
+        self.boot_again.store(true, Ordering::Release);
         if !self.booting.swap(true, Ordering::AcqRel) {
             let me = self.clone();
             rt.spawn(async move {
-                let m = me.clone();
-                blocking(Lane::Background, move || m.boot_now()).await;
+                while me.boot_again.swap(false, Ordering::AcqRel) {
+                    let m = me.clone();
+                    blocking(Lane::Background, move || m.boot_now()).await;
+                }
                 me.booting.store(false, Ordering::Release);
+                // A boot asked for between the last look and now.
+                if me.boot_again.load(Ordering::Acquire) {
+                    me.start();
+                }
             });
         }
         self.spawn_deriver(&rt);
@@ -320,10 +394,15 @@ impl CatalogStore {
     /// What a durable write means for the catalog. Runs on the writer's
     /// thread, under the document's lock: cheap work only, the rest queued.
     pub fn on_event(&self, e: &StoreEvent) {
+        // Off, nothing is followed: the next flip on boots again.
         if !self.enabled.load(Ordering::Acquire) {
-            self.stale.store(true, Ordering::Release);
             return;
         }
+        // A panic here would fail the write that has already landed.
+        self.guarded("write hook", || self.on_event_inner(e));
+    }
+
+    fn on_event_inner(&self, e: &StoreEvent) {
         let path = e.path.as_str();
         match &e.kind {
             StoreEventKind::Written { .. } | StoreEventKind::Restored => {
@@ -342,6 +421,11 @@ impl CatalogStore {
                 }
             }
             StoreEventKind::Trashed | StoreEventKind::Purged => {
+                // A purge names a trashed copy: a live document of the same
+                // id keeps its card.
+                if path.starts_with("doc-") && self.doc_file(path).exists() {
+                    return;
+                }
                 if self.catalog.remove(path).is_some() {
                     self.dirty.store(true, Ordering::Release);
                     self.send(CatalogChange::Docs(vec![path.to_string()]));
@@ -355,6 +439,7 @@ impl CatalogStore {
         let Some(store) = self.store() else {
             return false;
         };
+        self.maybe_panic(path);
         let id = DocId::new(path);
         let prev = self.catalog.card(path);
         let card = store.read_stamped(&id).ok().and_then(|(bytes, stamp)| {
@@ -364,7 +449,7 @@ impl CatalogStore {
         match card {
             Some(card) => {
                 let brand = brand_moved(prev.as_deref(), &card);
-                self.catalog.upsert(card);
+                self.commit(card);
                 self.push(path);
                 self.dirty.store(true, Ordering::Release);
                 if let Some(b) = brand {
@@ -380,6 +465,19 @@ impl CatalogStore {
                 false
             }
         }
+    }
+
+    /// Put a card made from a read in, never over one from a later file; and
+    /// when the file has moved since it was read (`fstat` again now), queue it
+    /// for the deriver, which reads it again. Returns whether `card` went in.
+    fn commit(&self, card: Card) -> bool {
+        let path = card.path.clone();
+        let moved = stamp_of(&self.doc_file(&path)) != card.stamp;
+        let (_, put) = self.catalog.upsert_fresher(card);
+        if moved {
+            self.push(&path);
+        }
+        put
     }
 
     /// Read the app template at `path` again.
@@ -442,6 +540,17 @@ impl CatalogStore {
     /// queued for its parent's change finds its own card current and only
     /// warms its memo, so a cycle of links stops there.
     pub fn derive_one(&self, path: &str) {
+        if self
+            .guarded("deriver", || self.derive_inner(path))
+            .is_none()
+        {
+            // Skipped: the next write or watch tick queues it again.
+            self.derived.fetch_add(1, Ordering::AcqRel);
+        }
+    }
+
+    fn derive_inner(&self, path: &str) {
+        self.maybe_panic(path);
         let Some(store) = self.store() else { return };
         let id = DocId::new(path);
         let Ok((bytes, stamp)) = store.read_stamped(&id) else {
@@ -464,7 +573,7 @@ impl CatalogStore {
                     let moved = prev.as_ref().map_or(true, |p| p.version != card.version);
                     let brand = brand_moved(prev.as_deref(), &card);
                     let document_id = card.document_id.clone();
-                    self.catalog.upsert(card);
+                    self.commit(card);
                     self.dirty.store(true, Ordering::Release);
                     if moved {
                         if let Some(b) = brand {
@@ -506,6 +615,19 @@ impl CatalogStore {
     /// deploy handoff, every file is `open()+fstat`ed first; otherwise a
     /// readdir (name, inode) diff decides, and the full pass runs after ready.
     pub fn boot_now(&self) {
+        if self.guarded("boot", || self.boot_inner()).is_none() {
+            // Not ready: routes keep scanning until a boot succeeds.
+            self.catalog.set_ready(false);
+        }
+    }
+
+    /// Build the catalog: from the hint on disk for every file whose stamp
+    /// (inode, size, mtime) is the hinted card's, by reading the rest; only
+    /// then mark it ready. Every file is `fstat`ed before ready (a temp file
+    /// renamed over another can reuse an inode, so a name and an inode prove
+    /// nothing). A moved file gets its thin card now and its rich half from
+    /// the deriver; with no hint at all, each file is read whole.
+    fn boot_inner(&self) {
         let Some(store) = self.store() else { return };
         self.catalog.set_ready(false);
         self.boot_apps(&store);
@@ -515,8 +637,9 @@ impl CatalogStore {
             .unwrap_or_else(|e| e.into_inner()) = store.stamp(&DocId::new(REGISTRY));
 
         let hint = self.read_hint();
-        let handoff = self.take_handoffs();
-        let full = hint.is_none() || handoff;
+        // A handoff marker is taken; the pass below fstats every file anyway.
+        self.take_handoffs();
+        let cold = hint.is_none();
         let hinted: BTreeMap<String, Card> = match hint {
             Some(p) => {
                 let stale_rich = p.deriver_version != DERIVER_VERSION;
@@ -535,41 +658,31 @@ impl CatalogStore {
             None => BTreeMap::new(),
         };
         let on_disk = self.read_documents_dir();
-        let names: BTreeSet<&String> = on_disk.keys().collect();
         for p in self.catalog.cards() {
-            if !names.contains(&p.path) {
+            if !on_disk.contains_key(&p.path) {
                 self.catalog.remove(&p.path);
             }
         }
-        for (path, ino) in &on_disk {
-            let card = hinted.get(path).filter(|c| {
-                let Some(s) = c.stamp else { return false };
-                if full {
-                    stamp_of(&self.doc_file(path)) == Some(s)
-                } else {
-                    ino.map_or(true, |i| i == s.inode)
-                }
-            });
+        for path in on_disk.keys() {
+            let now = stamp_of(&self.doc_file(path));
+            let card = hinted
+                .get(path)
+                .filter(|c| c.stamp.is_some() && c.stamp == now);
             match card {
                 Some(c) => {
-                    self.catalog.upsert(c.clone());
+                    self.catalog.upsert_fresher(c.clone());
                     if c.rich_current().is_none() {
                         self.push(path);
                     }
                 }
-                None => self.load_full(&store, path),
+                None if cold => self.load_full(&store, path),
+                None => {
+                    self.thin_now(path);
+                }
             }
         }
         self.catalog.set_ready(true);
         self.dirty.store(true, Ordering::Release);
-        if !full {
-            // The hint agreed by name and inode; now every file, fresh.
-            for c in self.catalog.cards() {
-                if stamp_of(&self.doc_file(&c.path)) != c.stamp {
-                    self.thin_now(&c.path);
-                }
-            }
-        }
     }
 
     fn load_full(&self, store: &TenantStore, path: &str) {
@@ -578,7 +691,7 @@ impl CatalogStore {
         };
         let v = Version::of_archive(&bytes);
         if let Some((card, _)) = Card::full_from_bytes(path, bytes, v, stamp, None) {
-            self.catalog.upsert(card);
+            self.commit(card);
         }
     }
 
@@ -659,6 +772,14 @@ impl CatalogStore {
     /// Write the catalog to disk, unless the file there is a newer boot's.
     /// Returns whether it was written.
     pub fn flush(&self) -> bool {
+        self.guarded("flush", || self.flush_inner())
+            .unwrap_or(false)
+    }
+
+    fn flush_inner(&self) -> bool {
+        // One flush at a time: the watch's and the shutdown hook's never share
+        // a temp file or interleave their checks.
+        let _one = self.flush_lock.lock().unwrap_or_else(|e| e.into_inner());
         let path = persisted_path(&self.root);
         if let Some(on_disk) = self.read_hint_meta() {
             if on_disk.1 > self.boot.started_at && on_disk.0 != self.boot.nonce {
@@ -677,7 +798,9 @@ impl CatalogStore {
             return false;
         };
         self.dirty.store(false, Ordering::Release);
-        let ok = write_with_nonce(&path, &json, &self.boot.nonce).is_ok();
+        let seq = self.flush_seq.fetch_add(1, Ordering::AcqRel);
+        let tag = format!("{}-{seq}", self.boot.nonce);
+        let ok = write_with_nonce(&path, &json, &tag).is_ok();
         if ok {
             self.last_flush_ms.store(now_ms(), Ordering::Release);
         } else {
@@ -732,6 +855,11 @@ impl CatalogStore {
     /// `fstat`ed, the catalog flushed when due, the audit run when due.
     /// Returns the documents it found changed.
     pub fn tick(&self) -> Vec<String> {
+        self.guarded("watch", || self.tick_inner())
+            .unwrap_or_default()
+    }
+
+    fn tick_inner(&self) -> Vec<String> {
         if !self.enabled.load(Ordering::Acquire) || !self.catalog.ready() {
             return Vec::new();
         }
@@ -747,11 +875,13 @@ impl CatalogStore {
             .into_iter()
             .map(|c| (c.path.clone(), c))
             .collect();
-        for (path, card) in &cards {
+        for path in cards.keys() {
             if !on_disk.contains_key(path) && self.catalog.remove(path).is_some() {
+                // Deleted by another process: said like any removal.
+                self.dirty.store(true, Ordering::Release);
+                self.send(CatalogChange::Docs(vec![path.clone()]));
                 changed.push(path.clone());
             }
-            let _ = card;
         }
         for (path, ino) in &on_disk {
             let moved = match cards.get(path) {
@@ -761,6 +891,7 @@ impl CatalogStore {
                     _ => false,
                 },
             };
+            // thin_now says it (Docs) and marks the catalog dirty.
             if moved && self.thin_now(path) {
                 changed.push(path.clone());
             }
@@ -862,13 +993,19 @@ impl CatalogStore {
     /// right. Logs `{"kind":"catalog_audit","mismatches":N}` on the timing
     /// target and returns N.
     pub fn audit(&self) -> usize {
+        self.guarded("audit", || self.audit_inner()).unwrap_or(0)
+    }
+
+    fn audit_inner(&self) -> usize {
         self.last_audit_ms.store(now_ms(), Ordering::Release);
         let Some(store) = self.store() else { return 0 };
         let mut mismatches = 0;
         for c in self.catalog.cards() {
             let Ok((bytes, stamp)) = store.read_stamped(&DocId::new(&c.path)) else {
-                self.catalog.remove(&c.path);
-                mismatches += 1;
+                if !self.doc_file(&c.path).exists() && self.catalog.remove(&c.path).is_some() {
+                    mismatches += 1;
+                    self.send(CatalogChange::Docs(vec![c.path.clone()]));
+                }
                 continue;
             };
             let v = Version::of_archive(&bytes);
@@ -877,7 +1014,11 @@ impl CatalogStore {
             };
             if comparable(&fresh) != comparable(&c) {
                 mismatches += 1;
-                self.catalog.upsert(fresh);
+                self.commit(fresh);
+                // Derived again from the file as it is then: a write that
+                // raced the audit heals too.
+                self.push(&c.path);
+                self.dirty.store(true, Ordering::Release);
                 self.send(CatalogChange::Docs(vec![c.path.clone()]));
             }
             // Throttled: the audit never takes the CPU from requests.
@@ -928,10 +1069,10 @@ fn dir_ino(_e: &std::fs::DirEntry) -> Option<u64> {
     None
 }
 
-/// Temp file named for this boot, fsync, rename over `target`, fsync the
-/// directory: a crashed flush never leaves half a catalog, and two boots
-/// never write the same temp file.
-fn write_with_nonce(target: &Path, bytes: &[u8], nonce: &str) -> std::io::Result<()> {
+/// Temp file named for this boot and flush (`tag`), fsync, rename over
+/// `target`, fsync the directory: a crashed flush never leaves half a
+/// catalog, and no two flushes write the same temp file.
+fn write_with_nonce(target: &Path, bytes: &[u8], tag: &str) -> std::io::Result<()> {
     use std::io::Write as _;
     let dir = target.parent().unwrap_or(Path::new("."));
     std::fs::create_dir_all(dir)?;
@@ -939,7 +1080,7 @@ fn write_with_nonce(target: &Path, bytes: &[u8], nonce: &str) -> std::io::Result
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("catalog");
-    let tmp = dir.join(format!(".{name}.{nonce}.tmp"));
+    let tmp = dir.join(format!(".{name}.{tag}.tmp"));
     let written = (|| {
         let mut f = std::fs::File::create(&tmp)?;
         f.write_all(bytes)?;
