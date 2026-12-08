@@ -5020,7 +5020,10 @@ class Renderer:
         if lg:
             if lg.get("placement") == "none":
                 return None
-            rec = (self.deck.get("assets") or {}).get(lg.get("asset")) or {}
+            aid = lg.get("asset")
+            if getattr(getattr(self, "p", None), "dark", False) and (lg.get("on_dark") or {}).get("asset"):   # deck-simple-plan: the
+                aid = lg["on_dark"]["asset"]   # treatment that reads on a dark ground (as it is, a lighter variant, or on a paper plate)
+            rec = (self.deck.get("assets") or {}).get(aid) or {}
             return (self.assets_dir / rec["file"]) if rec.get("file") and self.assets_dir else None
         return (self.deck["meta"].get("brand") or {}).get("logo_dark_png")
 

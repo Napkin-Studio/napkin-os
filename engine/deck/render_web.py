@@ -853,12 +853,13 @@ LOOK_V3_LAYOUT_CSS = """
 """
 
 
-def _cover_logo(deck, assets_dir) -> str | None:
+def _cover_logo(deck, assets_dir, dark: bool = False) -> str | None:
     """The cover's logo markup: the client's logo the look cleared (``meta.theme.logo``, a PNG deck asset, as an image with alt text), else the
-    ``--brand`` file's inline SVG. Placement ``none`` means no logo."""
+    ``--brand`` file's inline SVG. Placement ``none`` means no logo. On a ``dark`` slide the treatment that reads there (``logo.on_dark``)."""
     lg = (deck["meta"].get("theme") or {}).get("logo")
     if lg:
-        rec = (deck.get("assets") or {}).get(lg.get("asset")) or {}
+        aid = (lg.get("on_dark") or {}).get("asset") if dark and (lg.get("on_dark") or {}).get("asset") else lg.get("asset")
+        rec = (deck.get("assets") or {}).get(aid) or {}
         f = Path(assets_dir) / rec["file"] if assets_dir and rec.get("file") else None
         if lg.get("placement") == "none" or not (f and f.is_file()):
             return None
@@ -895,7 +896,7 @@ def slide_views(deck, inp, findings: list | None = None, assets_dir=None, pictur
             b.icons = list(icons[sid]["ids"])
         v3 = bool(spec.LOOK_V3)
         dark = s["type"] in (dark_types(v3) if v3 else DARK_TYPES)
-        logo = _cover_logo(deck, assets_dir) if s["type"] in ("title",) + spec.CLOSE_LOGO_TYPES else None   # the close is signed too (decision 4)
+        logo = _cover_logo(deck, assets_dir, dark) if s["type"] in ("title",) + spec.CLOSE_LOGO_TYPES else None   # the close is signed too (decision 4)
         kick = (b.rv("brand-logo", logo, "div", 160) if logo and s["type"] == "title" else
                 b.rv("kicker", _e(KICKERS[s["type"]] or _kicker(deck["meta"])), "div", 120) if s["type"] in KICKERS else "")
         if v3 and s["type"] != "title":   # deck-look: the section band replaces the kicker (and the accent tick): a topic, never the title

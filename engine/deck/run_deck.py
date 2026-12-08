@@ -545,6 +545,7 @@ def _stamp_look(a, deck: dict, brand: dict | None, rep: dict, ctx: dict | None =
                 aid, rec = look.make_logo_asset(got.logo, a.out / "assets")
                 deck.setdefault("assets", {})[aid] = rec
                 got.theme["logo"] = {"asset": aid, "placement": got.logo["placement"]}
+                _logo_on_dark(a, deck, got)   # deck-simple-plan: the treatment that reads on the dark slides that carry the logo
             except look.LogoError as e:
                 note = f"The client's logo could not be placed: {e}"
                 got.theme.setdefault("held", []).append(note)
@@ -555,6 +556,24 @@ def _stamp_look(a, deck: dict, brand: dict | None, rep: dict, ctx: dict | None =
         deck["meta"].setdefault("preferences", {})["agency_look"] = {"use": use, "source": "person" if (a.no_agency_look or ((ctx.get("look") or {}).get("agency_look") or {}).get("by")) else "default"}
     if look_rep:
         rep["look"] = look_rep
+
+
+def _logo_on_dark(a, deck: dict, got) -> None:
+    """``meta.theme.logo.on_dark``: the logo every dark slide that carries it draws (the cover, the close, the next step), measured against
+    the theme's ink (the dark slides' ground): as it is when it reads, another of the kit's logos when that reads, else on a paper plate
+    (look.logo_on_ground). A logo that cannot be measured keeps today's drawing, and the deck says why."""
+    cols = (got.theme or {}).get("colors") or {}
+    if not (cols.get("ink") and cols.get("paper")):
+        return
+    try:
+        png, how, share = look.logo_on_ground(got.logo["data"], got.logos, cols["ink"], cols["paper"])
+        rec_id = got.theme["logo"]["asset"]
+        if how != "as_is":
+            rec_id, rec = look.make_logo_asset({"data": png}, a.out / "assets")
+            deck.setdefault("assets", {})[rec_id] = rec
+        got.theme["logo"]["on_dark"] = {"asset": rec_id, "treatment": how, "reads": share}
+    except Exception as e:   # noqa: BLE001 - the logo is still drawn as before
+        got.theme.setdefault("problems", []).append(f"The logo's contrast on the dark slides could not be checked: {e}")
 
 
 def _stamp_pinned(a, deck: dict, deck_ctx: dict | None) -> set:

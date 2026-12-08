@@ -500,3 +500,77 @@ def make_logo_asset(logo: dict, assets_dir) -> tuple[str, dict]:
     (d / f"{sha}.png").write_bytes(png)
     return "img_" + sha[:12], {"sha256": sha, "file": f"assets/{sha}.png", "mime": "image/png", "width": w, "height": h, "bytes": len(png),
                                "rights": "client_supplied"}
+
+
+# ---- the logo on the ground it sits on (deck-simple-plan, owner 2026-12-08) --------------------------------------------------------
+# A Brand Clan logo uploaded as 'other' is placed as the dark-ground logo, but it is often the dark logo: on the cover's dark panel its
+# dark shapes vanished (Marl and Maker's green wordmark on the green panel). Every slide that carries the logo on a dark ground now
+# takes the treatment that reads there: the logo as it is when its marks read, else another variant of the kit that reads, else the
+# logo on a plate of the deck's paper colour. Measured, never guessed: the share of the logo's visible pixels that reach 3:1 (WCAG's
+# floor for graphics) against the ground.
+
+#: The share of a logo's visible pixels that must reach 3:1 on the ground for it to be placed as it is.
+LOGO_READS = 0.9
+#: The plate's padding and corner, as shares of the logo's height.
+PLATE_PAD, PLATE_RADIUS = 0.22, 0.12
+
+
+def _png_of(data) -> bytes:
+    return rasterise_svg(sanitise_svg(data)) if isinstance(data, str) else bytes(data)
+
+
+def logo_reads(data, ground_hex: str) -> float:
+    """The share (0..1) of the logo's visible pixels (alpha at least half) whose colour reaches 3:1 against ``ground_hex``; 1.0 for a
+    logo with no visible pixel. ``data`` is PNG bytes or SVG text."""
+    from io import BytesIO   # noqa: PLC0415
+    from PIL import Image   # noqa: PLC0415
+    im = Image.open(BytesIO(_png_of(data))).convert("RGBA")
+    im.thumbnail((240, 240))
+    seen = ok = 0
+    cache: dict = {}
+    raw = im.tobytes()
+    for i in range(0, len(raw), 4):
+        r, g, b, a = raw[i], raw[i + 1], raw[i + 2], raw[i + 3]
+        if a < 128:
+            continue
+        seen += 1
+        key = (r >> 3, g >> 3, b >> 3)
+        if key not in cache:
+            cache[key] = themes.contrast(f"{r:02X}{g:02X}{b:02X}", ground_hex.lstrip("#")) >= 3.0
+        ok += cache[key]
+    return 1.0 if not seen else ok / seen
+
+
+def plated(data, plate_hex: str) -> bytes:
+    """The logo on a rounded plate of ``plate_hex`` (PNG bytes), padded by PLATE_PAD of its height."""
+    from io import BytesIO   # noqa: PLC0415
+    from PIL import Image, ImageDraw   # noqa: PLC0415
+    im = Image.open(BytesIO(_png_of(data))).convert("RGBA")
+    pad = max(4, round(im.height * PLATE_PAD))
+    w, h = im.width + 2 * pad, im.height + 2 * pad
+    plate = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    rgb = tuple(int(plate_hex.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+    ImageDraw.Draw(plate).rounded_rectangle((0, 0, w - 1, h - 1), radius=max(2, round(h * PLATE_RADIUS)), fill=(*rgb, 255))
+    plate.alpha_composite(im, (pad, pad))
+    buf = BytesIO()
+    plate.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def logo_on_ground(placed, variants: dict, ground_hex: str, plate_hex: str) -> tuple[bytes, str, float]:
+    """``(png, treatment, share)``: what to draw on ``ground_hex``. ``placed`` is the logo the look cleared; ``variants`` the kit's other
+    logos ({variant: data}). Treatment ``as_is`` (it reads), ``variant:<name>`` (another of the kit's logos reads), or ``plate`` (on the
+    paper colour, which the theme already holds to contrast with the ink)."""
+    share = logo_reads(placed, ground_hex)
+    if share >= LOGO_READS:
+        return _png_of(placed), "as_is", round(share, 3)
+    for name, data in (variants or {}).items():
+        if data is None or data is placed:
+            continue
+        try:
+            s2 = logo_reads(data, ground_hex)
+        except Exception:   # noqa: BLE001 - an unreadable variant is simply not chosen
+            continue
+        if s2 >= LOGO_READS:
+            return _png_of(data), f"variant:{name}", round(s2, 3)
+    return plated(placed, plate_hex), "plate", round(logo_reads(placed, plate_hex), 3)
