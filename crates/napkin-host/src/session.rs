@@ -163,6 +163,14 @@ pub struct Session {
     /// Where the jobs a middleware reply names are noted, so the library can say
     /// what is running. Absent for a session nobody lists (tests, one-offs).
     runs: Option<Arc<crate::runs::RunTracker>>,
+    /// The decision view of the open snapshot, worked out once per version for
+    /// every viewer ([`Self::decisions_view`]).
+    decisions: Mutex<Option<(Version, Arc<crate::ops::decisions::DecisionsView>)>>,
+    /// What an agent is shown of the open snapshot, once per version
+    /// ([`Self::clan_context_for_agent`]), without `upstream_payload`: that
+    /// is built at each call and never kept (clan-extract.md §1.2). The flag
+    /// says whether the context carries one.
+    agent_ctx: Mutex<Option<(Version, Arc<Value>, bool)>>,
 }
 
 /// Counts the legacy patches that reached the store, so tests can assert that
@@ -184,6 +192,8 @@ impl Session {
             ctx,
             view: Mutex::new(ViewState::default()),
             runs: None,
+            decisions: Mutex::new(None),
+            agent_ctx: Mutex::new(None),
         }
     }
 
@@ -371,13 +381,24 @@ impl Session {
         let mut state = self.view.lock().unwrap();
         mark(OpenMark::Locked);
         // One read: the snapshot holds the bytes it was built from (#10).
-        let bytes = self.store.parts().read(&id)?;
+        let (bytes, stamp) = self.store.parts().read_stamped(&id)?;
         mark(OpenMark::Read { bytes: bytes.len() });
-        let doc = Document::from_bytes(id, bytes)?;
+        // When the catalog's card was made from this very file (same stamp),
+        // its version is these bytes' version: the hash is not taken again.
+        let catalog = self.store.catalog().filter(|c| c.ready());
+        let known = catalog
+            .and_then(|c| c.card(id.as_str()))
+            .filter(|card| stamp.is_some() && card.stamp == stamp)
+            .map(|card| card.version());
+        let doc = match known {
+            Some(version) => Document::from_bytes_with_version(id, bytes, version)?,
+            None => Document::from_bytes(id, bytes)?,
+        };
         mark(OpenMark::Verified);
         let doc = view::resolve(&*self.store, doc, NAPKIN_PUBLIC_KEY);
         mark(OpenMark::Resolved);
-        let result = read::describe(&doc);
+        let validated = catalog.and_then(|c| c.validated(doc.version()));
+        let result = read::describe_with(&doc, validated);
         mark(OpenMark::Described);
         state.open = Some(doc);
         Ok(result)
@@ -465,15 +486,60 @@ impl Session {
         serde_json::json!({ "fable": self.open_client().map_or(true, |c| c.fable_on()) })
     }
 
-    /// The provenance bundle an agent reads; `null` with nothing open.
+    /// The provenance bundle an agent reads; `null` with nothing open. Worked
+    /// out once per version of the open snapshot.
     pub fn clan_context_for_agent(&self) -> Value {
-        self.view
-            .lock()
-            .unwrap()
-            .open
-            .as_ref()
-            .map(read::clan_context_for_agent)
-            .unwrap_or(Value::Null)
+        let view = self.view.lock().unwrap();
+        let Some(d) = view.open.as_ref() else {
+            return Value::Null;
+        };
+        // The research a brief carries is sent and thrown away, never kept
+        // (clan-extract.md §1.2): it is left out of what is cached and built
+        // again at each call.
+        let with_payload = |mut ctx: Value, has: bool| {
+            if has {
+                if let (Some(obj), Some(up)) = (ctx.as_object_mut(), read::upstream_payload(d)) {
+                    obj.insert("upstream_payload".into(), up.payload);
+                }
+            }
+            ctx
+        };
+        let mut cached = self.agent_ctx.lock().unwrap();
+        if let Some((v, ctx, has)) = cached.as_ref() {
+            if v == d.version() {
+                return with_payload((**ctx).clone(), *has);
+            }
+        }
+        let mut ctx = read::clan_context_for_agent(d);
+        let payload = ctx
+            .as_object_mut()
+            .and_then(|o| o.remove("upstream_payload"));
+        *cached = Some((
+            d.version().clone(),
+            Arc::new(ctx.clone()),
+            payload.is_some(),
+        ));
+        if let (Some(obj), Some(p)) = (ctx.as_object_mut(), payload) {
+            obj.insert("upstream_payload".into(), p);
+        }
+        ctx
+    }
+
+    /// `GET /decisions` of the open snapshot for no viewer in particular,
+    /// worked out once per version: a caller marks its own viewer with
+    /// [`crate::ops::decisions::mark_viewer`] on a clone.
+    pub fn decisions_view(&self) -> HostResult<Arc<crate::ops::decisions::DecisionsView>> {
+        self.read(|d| {
+            let mut cached = self.decisions.lock().unwrap();
+            if let Some((v, view)) = cached.as_ref() {
+                if v == d.version() {
+                    return Ok(view.clone());
+                }
+            }
+            let view = Arc::new(crate::ops::decisions::decisions_for(d, None)?);
+            *cached = Some((d.version().clone(), view.clone()));
+            Ok(view)
+        })
     }
 
     /// `GET /upstream` — what changed in each ancestor the open document

@@ -30,6 +30,12 @@ use super::{content_type_for, decisions, members, review};
 
 /// What a shell is told about a document it has just opened.
 pub fn describe(doc: &Document) -> OpenResult {
+    describe_with(doc, None)
+}
+
+/// [`describe`], with `clan_sdk::validate`'s display string for this version
+/// when the catalog has it already (`cached_validation`); `None` validates now.
+pub fn describe_with(doc: &Document, cached_validation: Option<String>) -> OpenResult {
     let clan = doc.clan();
     let manifest = clan.manifest();
     let is_authored = manifest.view.as_ref().and_then(|v| v.source.as_deref()) == Some("app");
@@ -62,7 +68,7 @@ pub fn describe(doc: &Document) -> OpenResult {
     OpenResult {
         path: doc.id().to_string(),
         manifest: info,
-        validation: validate(clan).display(),
+        validation: cached_validation.unwrap_or_else(|| validate(clan).display()),
         has_human_view: doc.view_clan().has_entry("human/index.html"),
         render_model: if is_authored {
             "authored".into()
