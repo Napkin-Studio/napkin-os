@@ -97,7 +97,11 @@ pub fn check_api(data: &Value) -> HostResult<()> {
 /// `process:middleware`, the handler and backend are the reply's, and the
 /// scope is the one the shell resolved for whoever asked — never the reply's.
 pub fn ctx_for(outer: &Ctx, reply: &Value) -> HostResult<Ctx> {
-    let mut ctx = Ctx::new(Actor::process(JOB)?).with_scope(outer.scope.clone());
+    // The fields someone is editing (agents wait, ops::agent_wait) are the
+    // shell's word about the document, whoever's job it is.
+    let mut ctx = Ctx::new(Actor::process(JOB)?)
+        .with_scope(outer.scope.clone())
+        .with_waits(outer.waits.clone());
     if let Some(h) = reply.get("handler").and_then(Value::as_str) {
         ctx = ctx.with_handler(h);
     }
@@ -252,7 +256,21 @@ fn plan(
     //    still W2-A4's; `Change::base` below is what the store compares.
     let stale = base_stale(change, doc);
     let current = data_json(clan)?;
-    let leaves = data_patch.map(patch_leaves).unwrap_or_default();
+    let mut leaves = data_patch.map(patch_leaves).unwrap_or_default();
+    // 3a. Agents wait (ops::agent_wait): a leaf on a field someone is editing
+    //     now waits, neither written nor contested; a leaf on a field that
+    //     waited and is free again lands as a second version for a person to
+    //     pick. Neither is judged by the stale-base rule below.
+    let waiting_groups = super::agent_wait::take_out(&mut leaves, &ctx.waits.held);
+    let settle_groups = super::agent_wait::take_out(&mut leaves, &ctx.waits.settle);
+    let waiting: Vec<String> = waiting_groups
+        .iter()
+        .filter(|(k, g)| {
+            let (now, after) = super::agent_wait::proposed(&current, k, g);
+            now != after
+        })
+        .map(|(k, _)| k.clone())
+        .collect();
     if stale && read.is_none() && !leaves.is_empty() {
         return Err(HostError::conflict("stale base and no read-set; rerun"));
     }
@@ -271,6 +289,25 @@ fn plan(
     let picker = super::field_contest::picker_enabled(doc);
     if picker {
         hold_open_fields(&mut split, &current, read);
+    }
+    // A field that waited for a person and is free again: the job's value is
+    // a second version beside whatever the person left there, never written
+    // over it (owner decision 2: an agent never overwrites a person).
+    for (key, group) in &settle_groups {
+        let (now, proposed) = super::agent_wait::proposed(&current, key, group);
+        if now == proposed {
+            continue;
+        }
+        let was = read
+            .and_then(|r| r.get(key))
+            .cloned()
+            .unwrap_or_else(|| now.clone());
+        split.contested.push(Contest {
+            path: key.clone(),
+            current: now,
+            read: was,
+            proposed,
+        });
     }
 
     // 4. What is already in the document is not added again: a pin or finding
@@ -308,7 +345,10 @@ fn plan(
 
     // A job decision about nothing but contested fields describes a write
     // that did not happen; it is kept inside the contest instead.
-    let contested_paths: Vec<&str> = split.contested.iter().map(|c| c.path.as_str()).collect();
+    // A decision about nothing but waiting fields is not recorded yet either:
+    // it comes back with the value, when the field is free.
+    let mut contested_paths: Vec<&str> = split.contested.iter().map(|c| c.path.as_str()).collect();
+    contested_paths.extend(waiting.iter().map(String::as_str));
     let (withheld, recorded): (Vec<&Value>, Vec<&Value>) = decisions
         .iter()
         .filter(|d| {
@@ -329,6 +369,15 @@ fn plan(
         && data == current
         && assets.is_empty()
     {
+        // Nothing lands now, but part of it waits for someone to finish
+        // editing: the reply says which, for the shell to land it later.
+        if !waiting.is_empty() {
+            return Ok(Outcome::unchanged(serde_json::json!({
+                "applied": true, "noop": true, "base_stale": stale,
+                "applied_fields": [], "contested_fields": [], "contests": [],
+                "waiting_fields": waiting,
+            })));
+        }
         return Err(HostError::conflict("already applied"));
     }
 
@@ -442,6 +491,7 @@ fn plan(
             "contested_fields": contested_fields,
             "contests": contest_ids,
             "assets_saved": saved,
+            "waiting_fields": waiting,
         }),
         change,
     ))

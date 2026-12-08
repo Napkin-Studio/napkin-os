@@ -182,6 +182,10 @@ pub struct PatchData {
     /// person to pick instead of being written over (ops::field_contest).
     /// Absent on old pages and scripts, which write as they always did.
     read: Option<serde_json::Map<String, Value>>,
+    /// `hold: true`: the words of someone whose edit lock was taken over. Each
+    /// field read and changed is held as a second version, even when nobody
+    /// changed it since (ops::field_contest::judge_with). Needs `read`.
+    hold: bool,
 }
 
 /// At most this many targets, and this many cites, on one write.
@@ -301,6 +305,16 @@ impl PatchData {
         }
         let cites = addresses(&json, "cites", MAX_CITES)?;
         let read = field_contest::parse_read(&json)?;
+        let hold = match json.get("hold") {
+            None | Some(Value::Null) | Some(Value::Bool(false)) => false,
+            Some(Value::Bool(true)) => true,
+            Some(_) => return Err(HostError::bad_request("`hold` is true or false")),
+        };
+        if hold && read.is_none() {
+            return Err(HostError::bad_request(
+                "`hold` keeps words beside what was read; send `read` with it",
+            ));
+        }
         if let Some(bad) = cites.iter().find(|c| !is_address(c) && !is_decision_id(c)) {
             return Err(HostError::bad_request(format!(
                 "cite {bad:?} is neither an address nor a decision id"
@@ -320,6 +334,7 @@ impl PatchData {
             targets,
             cites,
             read,
+            hold,
         })
     }
 }
@@ -418,7 +433,7 @@ pub fn patch_data(ctx: &Ctx, doc: &Document, mut input: PatchData) -> HostResult
         let current = |k: &str| field_contest::current_side(&chain, &doc_id, k, &version);
         let mut incoming = field_contest::writer(ctx, &now, &version);
         incoming.decision = Some(decision_id.clone());
-        let mut j = field_contest::judge(
+        let mut j = field_contest::judge_with(
             &existing,
             &input.patch,
             &input.append_keys,
@@ -428,6 +443,7 @@ pub fn patch_data(ctx: &Ctx, doc: &Document, mut input: PatchData) -> HostResult
             &incoming,
             &decision_id,
             &now,
+            input.hold,
         )?;
         // A value joined by a write that records no decision names none.
         if input.claim.is_none() && j.held.is_empty() {

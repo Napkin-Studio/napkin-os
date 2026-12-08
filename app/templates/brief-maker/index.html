@@ -1162,6 +1162,11 @@
   .sp-reason textarea:focus,.sp-regen textarea:focus,.sp-lf select:focus{outline:2px solid var(--ag-act);outline-offset:0}
   .sp-note{margin:0;font-size:12px;line-height:1.45;color:var(--nd-muted)}
   .sp-err{margin:0;font-size:12.5px;color:var(--nd-alert)}
+/* Someone else is writing this part (multi-user-sync, edit locks): who, Ask to release, Take over. */
+.sp-lockwait{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:10px;background:var(--amber-soft);color:var(--amber-ink)}
+.sp-lockwait .sp-lw-who{margin:0;font-weight:600;font-size:13px}
+.sp-lockwait .sp-note{color:inherit}
+.lockbadge.editing{color:var(--amber-ink);background:var(--amber-soft)}
   .sp-regen{display:grid;gap:6px;padding:10px;border:1px solid var(--nd-line);border-radius:6px;background:var(--nd-paper)}
   .sp-regen label{font:600 12px var(--font-ui);color:var(--nd-ink)}
   .sp-regen label .muted{font-weight:400;color:var(--nd-muted)}
@@ -4099,6 +4104,7 @@
       provHtml(f)+
       (locked?' <span class="lockbadge">'+IC.lock+'locked</span>':'')+
       versionsBadgeOf(f.key)+
+      (typeof ClanLocks==='object'&&ClanLocks?lockBadgeOf(f.key):'')+
       (reo?' <span class="lockbadge">open for the client’s change</span>':'')+
       (conf?' <span class="conftag" title="Confidential: Napkin will not learn from this part or reuse it. The agents can still read it to write this brief. The client copy still shows it.">Confidential</span>':'')+
       (isInternal(f.key)?' <span class="conftag" title="Internal only: the client copy leaves this part out. The agency views and exports still show it.">Internal only</span>':'')+
@@ -4168,6 +4174,8 @@
   // Words that cannot go back in the editor go to the picker as the person's version: the host keeps both.
   function draftToPicker(f, d){
     if(!window.clan||!d) return Promise.resolve(null);
+    // Words of a part someone took over: kept as a second version even if the part has not changed since (never written).
+    if(d.lost) return keepLostWords(f, d);
     var value=editValue(f, d.text);
     return Promise.resolve(window.clan.patchData(f.key, value, {actor:'human', pinned:isLocked(f.key), action:'edit '+f.key,
       rationale:d.reason||'Unsaved words from before, kept as a version', read:readSet(f.key, Object.prototype.hasOwnProperty.call(d,'read')?d.read:null)}))
@@ -4203,6 +4211,9 @@
     if(REGEN_OPEN) REGEN_OPEN=null;
     if(SEL!==f.key||SEL_ITEM!=null){ SEL=f.key; SEL_ITEM=null; markItem(); document.querySelectorAll('#fields .row.sel').forEach(function(r){ r.classList.remove('sel'); }); }
     row=rowOf(f.key)||row; var val=row&&row.querySelector('.val'); if(!val) return;
+    // Someone else is writing this part (as this page last heard): the panel says who, with Ask to release and Take over.
+    var LK=(typeof ClanLocks==='object'&&ClanLocks)||null;
+    if(LK&&LK.holder(f.key)&&!LK.holds(f.key)){ lockBlocked(f, LK.holder(f.key)); return; }
     row.classList.add('sel','is-editing');
     var cur=valToText(shown(get(f.key)),f.type), dr=draftGet(f), fate=draftFate(dr, get(f.key), cur), back=fate==='restore';
     // Words from before over a part someone changed since are not put back over it: they go to the picker as a second version.
@@ -4221,7 +4232,9 @@
       reason:why||(back&&dr.reason)||'', filled:!!why, err:'', saving:false,
       // what the part held when this edit began: the save says so (read), and so does the copy kept on this device
       read:back&&Object.prototype.hasOwnProperty.call(dr,'read')?dr.read:readNow(f.key)};
-    ed.addEventListener('input', function(){ if(EDIT&&EDIT.el===ed) draftPut(f,{text:editText(ed), reason:EDIT.reason, read:EDIT.read}); });
+    ed.addEventListener('input', function(){ if(EDIT&&EDIT.el===ed){ draftPut(f,{text:editText(ed), reason:EDIT.reason, read:EDIT.read}); if(LK) LK.touch(f.key); } });
+    // The part is taken before the first keystroke: the words can be typed once the server says it is this person's.
+    if(LK&&!LK.holds(f.key)){ ed.contentEditable='false'; EDIT.taking=true; lockTake(EDIT); } else if(LK) EDIT.locked=true;
     ed.addEventListener('keydown', editKeys);
     // Paste is plain text, in the part's own type; a name stays on one line.
     ed.addEventListener('paste', function(e){
@@ -4242,7 +4255,11 @@
     else if(e.key==='Enter'&&(e.metaKey||e.ctrlKey||(isLine(EDIT.f)&&e.target===EDIT.el))){ e.preventDefault(); commitEdit(); }
   }
   // The text goes back to what the record holds: the sheet is drawn again from the data.
-  function endEdit(){ EDIT=null; if(phase==='doc') renderStructured(); }
+  function endEdit(){
+    // Done, Cancel or a click elsewhere: the part is let go (someone who asked for it gets it).
+    var LK=(typeof ClanLocks==='object'&&ClanLocks)||null; if(LK&&EDIT) LK.release(EDIT.key);
+    EDIT=null; if(phase==='doc') renderStructured();
+  }
   function cancelEdit(){ if(!EDIT||EDIT.saving) return; draftPut(EDIT.f,null); endEdit(); }
   // Done. -> false only when it cannot go yet (a reopened part with no reason): the edit stays open.
   function commitEdit(){
@@ -4278,6 +4295,106 @@
     return true;
   }
   function heldWords(f){ return 'Someone else changed '+partLabel(f)+' while you were writing. Both versions are kept: tap “two versions” to pick one.'; }
+
+  // ---------- one person at a time on a part (multi-user-sync, edit locks) ----------
+  // A part is taken before the first keystroke, held while it is written (the page says so every few seconds), and let go on
+  // Done, Cancel, a click elsewhere or leaving. Someone else's part says who is writing it, with Ask to release and, once it
+  // is allowed, Take over. The OS's locks are ClanLocks (the fields snippet); without them writing works as it always did.
+  var LOCK_WAIT=null, LOCK_T=null;   // the part this person tried to write while someone else was: {key, asked}
+  // The take, answered: the person types, or (someone got there first) the part says who. Nothing was typed yet, so nothing is lost.
+  function lockTake(E){
+    var LK=ClanLocks;
+    return Promise.resolve(LK.take(E.key)).then(function(r){
+      if(EDIT!==E){ if(r&&r.held) LK.release(E.key); return r; }
+      E.taking=false;
+      if(r&&r.held){ E.locked=true; canType(E.el); try{ E.el.focus(); }catch(x){} renderSelPart(); return r; }
+      EDIT=null; if(phase==='doc') renderStructured();
+      lockBlocked(E.f, LK.holder(E.key)||{name:'Someone', mine:false, stale:false, canTakeOver:false, inMs:0});
+      return r;
+    }, function(){
+      // The lock could not be asked for (offline): write anyway. The save says what it read, so a clash still goes to the picker.
+      if(EDIT!==E) return null; E.taking=false; canType(E.el); renderSelPart(); return null;
+    });
+  }
+  // Someone else holds the part: show it selected, with who and what this person can do.
+  function lockBlocked(f, h){
+    LOCK_WAIT={key:f.key, asked:!!(LOCK_WAIT&&LOCK_WAIT.key===f.key&&LOCK_WAIT.asked)};
+    if(SEL!==f.key||SEL_ITEM!=null){ SEL=f.key; SEL_ITEM=null; markItem(); }
+    renderSelPart();
+    // When Take over becomes allowed, the panel asks again (if they simply finish, the stream says so first).
+    clearTimeout(LOCK_T);
+    if(h&&!h.canTakeOver&&h.inMs>0) LOCK_T=setTimeout(function(){ Promise.resolve(ClanLocks.list()).then(function(){ renderSelPart(); }); }, Math.min(h.inMs+300, 130000));
+  }
+  // The badge on the sheet: who is writing a part (or that this person is, in another tab).
+  function lockBadgeOf(key){
+    var h=ClanLocks.holder(key); if(!h) return '';
+    return ' <span class="lockbadge editing" title="'+esc(h.mine?'You are editing this in another tab':h.name+' is editing this')+'">'+esc(h.mine?'editing in another tab':h.name+' is editing')+'</span>';
+  }
+  // The panel for a part someone else is writing. Plain words: who, what the person can do, and when.
+  function lockWaitHtml(f){
+    var h=ClanLocks.holder(f.key); if(!h){ if(LOCK_WAIT&&LOCK_WAIT.key===f.key) LOCK_WAIT=null; return ''; }
+    var asked=!!(LOCK_WAIT&&LOCK_WAIT.key===f.key&&LOCK_WAIT.asked), n=esc(h.name||'Someone');
+    var who=h.mine?'You are editing this in another tab.':n+' is editing this.';
+    var note=h.mine?'Take over here and the other tab stops writing it.'
+      :h.stale?n+'’s connection dropped. You can take over now.'
+      :h.canTakeOver?n+' has not typed for a while. You can take over.'
+      :'You can take over if '+n+' stops typing for 2 minutes.';
+    return '<div class="sp-lockwait" role="status" data-lockwait="'+esc(f.key)+'"><p class="sp-lw-who">'+who+'</p><p class="sp-note">'+note+'</p>'
+      +'<div class="sp-acts">'+(h.mine?'':'<button type="button" class="sp-btn" data-sp="ask"'+(asked?' disabled':'')+'>'+(asked?'Asked':'Ask to release')+'</button>')
+      +'<button type="button" class="'+(h.canTakeOver?'btn-primary':'sp-btn')+'" data-sp="takeover"'+(h.canTakeOver?'':' disabled')+'>Take over</button></div>'
+      +(asked?'<p class="sp-note">'+n+' has been asked. The part is yours as soon as they finish.</p>':'')+'</div>';
+  }
+  function lockAsk(f){
+    return Promise.resolve(ClanLocks.ask(f.key)).then(function(r){
+      var h=ClanLocks.holder(f.key);
+      if(r&&r.asked){ LOCK_WAIT={key:f.key, asked:true}; toast('Asked '+((h&&h.name)||'them')+' to release '+partLabel(f)+'.'); }
+      else if(r&&r.ok){ LOCK_WAIT=null; startEdit(rowOf(f.key), f); return r; }
+      renderSelPart(); return r;
+    }, function(){ toast('That did not go through. Check your connection and try again.'); });
+  }
+  function lockTakeOver(f){
+    return Promise.resolve(ClanLocks.takeOver(f.key)).then(function(r){
+      if(r&&r.held){
+        LOCK_WAIT=null; startEdit(rowOf(f.key), f);
+        if(r.from&&r.from.name&&!(ClanLocks.me()&&r.from.person===ClanLocks.me())) toast('You took over '+partLabel(f)+' from '+r.from.name+'. Anything they had not saved is kept as a second version.');
+        return r;
+      }
+      toast(hostErrText(r)); renderSelPart(); return r;
+    }, function(){ toast('That did not go through. Check your connection and try again.'); });
+  }
+  // This page lost the part it was writing (someone took over, or the server forgot it and someone else had it): the words
+  // not yet saved go to the picker as this person's version, never over the new holder's. Offline, they wait on this device.
+  function lockLost(key, by){
+    var E=EDIT; if(!E||E.key!==key) return Promise.resolve(null);
+    var f=E.f, text=editText(E.el), name=(by&&by.name)||'Someone';
+    var changed=valToText(editValue(f,text),f.type)!==E.orig;
+    EDIT=null; if(phase==='doc') renderStructured();
+    if(!changed){ toast(name+' is editing '+partLabel(f)+' now.'); return Promise.resolve(null); }
+    var d={text:text, reason:E.reason, read:E.read, held:true, lost:true};
+    draftPut(f, d);
+    toast(name+' took over '+partLabel(f)+'. Your unsaved words are kept as a second version: tap “two versions” to pick one.');
+    return keepLostWords(f, d);
+  }
+  // Held whole (`hold`): a second version beside what the part holds, even when nobody changed it since it was read.
+  function keepLostWords(f, d){
+    var p={}; p[f.key]=editValue(f, d.text);
+    return Promise.resolve(hostPost('/patch-data', {patch:p, agent:'human', action:'edit '+f.key, pinned:false, hold:true,
+      rationale:d.reason||'Unsaved words, kept when someone else took over', read:readSet(f.key, Object.prototype.hasOwnProperty.call(d,'read')?d.read:null)}))
+      .then(function(res){
+        if(res&&res.ok){ draftPut(f, null); if(window.clan&&typeof window.clan.refreshData==='function') window.clan.refreshData('contested'); }
+        return res;
+      }, function(){ return null; });
+  }
+  // Someone asked for the part this person is writing: say so where they write. Done hands it over.
+  function lockAsked(key, by){ if(!EDIT||EDIT.key!==key) return; EDIT.asked=(by&&by.name)||'Someone'; toast(EDIT.asked+' asks to edit '+partLabel(EDIT.f)+'. Press Done when you are ready and it passes to them.'); renderSelPart(); }
+  // The part this person asked for is theirs now.
+  function lockGranted(key){ if(!LOCK_WAIT||LOCK_WAIT.key!==key) return; var f=fieldOf(key); LOCK_WAIT=null; if(!f) return; toast(partLabel(f)+' is yours now.'); startEdit(rowOf(key), f); }
+  // An agent's version waits for the person writing a part, or has landed in the picker.
+  function agentWaitWords(d){
+    var names=(d.fields||[]).map(function(k){ var f=fieldOf(k); return f?partLabel(f):k; }).join(', ');
+    if(d.state==='agent_waiting') return (d.name||'An agent')+' has a new version of '+names+'. It waits until whoever is writing it is done.';
+    return (d.name||'An agent')+'’s version of '+names+' is ready: tap “two versions” to pick one.';
+  }
   // A quiet "Saved" tick in the crumb, for a change made from the tab.
   var SAVED_T=null;
   function savedTick(){ var t=$('spSaved'); if(!t) return; t.hidden=false; clearTimeout(SAVED_T); SAVED_T=setTimeout(function(){ var x=$('spSaved'); if(x) x.hidden=true; }, 1600); }
@@ -5625,6 +5742,8 @@
     if(HIST===f.key){ renderHist(el, f); return; }
     var A=approveLocked(), kept=isLocked(f.key), conf=isConf(f.key), wr=canWrite(f.key), reo=A&&!!reopenedOf(f.key), items=layoutItems(), at=layoutIndex(items,f.key), lk=at>=0?items[at]:{}, can=layoutCanStep(items, f.key), kd=kindOf(f, lk.as), tone=lk.tone||'plain';
     var E=EDIT&&EDIT.key===f.key?EDIT:null;
+    // Someone else is writing this part: who, Ask to release, Take over (multi-user-sync, edit locks).
+    var LW=!E&&typeof ClanLocks==='object'&&ClanLocks?lockWaitHtml(f):'';
     var notes=notesHtml(f), qs=f.key==='open_questions'?openQs():[], ql=qs.filter(function(o){ return !o.kind; }).length;
     var ov=CHAIN.state==='ok'?ownVerdictOf(f.key):null, nOpen=ql+(CHAIN.state==='ok'?crossVerdictsOf(f.key).filter(function(c){ return c.open; }).length+(ov&&ov.open?1:0)+(proposalOf(f.key)&&!docLocked()?1:0):0);
     var calls=NEEDS_N||0, line=lineCrumb(f);
@@ -5643,7 +5762,12 @@
         +'<textarea class="sp-rat" id="spRat" rows="'+(need?3:2)+'"'+(need?' required':'')+' placeholder="'+(need?'What the client asked for':'Recorded with the change')+'">'+esc(E.reason)+'</textarea></label>'
         +(need?'<p class="sp-note">The rest of the brief stays as the client saw it.</p>':'')
         +(E.err?'<p class="sp-err" role="alert">'+esc(E.err)+'</p>':'')
+        +(E.taking?'<p class="sp-note">Checking that nobody else is writing this…</p>':'')
+        +(E.locked?'<p class="sp-note">Others see that you are editing this part.</p>':'')
+        +(E.asked?'<p class="sp-note" role="status">'+esc(E.asked)+' asks to edit this part. Done hands it over.</p>':'')
         +'<div class="sp-acts">'+keepBtn(f,A,kept)+confBtn(f,wr,conf)+intBtn(f,wr,isInternal(f.key))+'</div>';
+    } else if(LW){
+      h+=LW;
     } else if(A&&!reo){
       // Locked: one way in, for a change the client asked for.
       h+='<div class="sp-acts"><button type="button" class="btn-primary" data-sp="reopen" title="A part reopens for a change the client asked for; the rest stays locked">Reopen this part…</button>'+confBtn(f,wr,conf)+intBtn(f,wr,isInternal(f.key))+'</div>';
@@ -5685,6 +5809,8 @@
       else if(a==='conf') toggleConf(f);
       else if(a==='intl') toggleInternal(f);
       else if(a==='reopen') reopenPart(f);
+      else if(a==='ask') lockAsk(f);
+      else if(a==='takeover') lockTakeOver(f);
       else if(a==='hist') openHist(f);
       else if(a==='up'||a==='down') saveLayout(layoutStep(layoutItems(), f.key, a==='up'?-1:1), 'move '+headOf(f)+' '+a);
     }); });
@@ -6394,6 +6520,15 @@
   // Words kept on this device from before go back to their part, or to the picker (never over a newer save).
   setTimeout(sweepDrafts, 0);
   window.addEventListener('online', sweepDrafts);
+  // One person at a time on a part (multi-user-sync, edit locks): who is writing what, as the shell passes it in.
+  if(typeof ClanLocks==='object'&&ClanLocks){
+    ClanLocks.list();
+    window.addEventListener('clan:edit-lock', function(){ if(phase!=='doc') return; if(EDIT) renderSelPart(); else renderStructured(); });
+    window.addEventListener('clan:edit-lock-lost', function(e){ var d=e.detail||{}; lockLost(d.field, d.by); });
+    window.addEventListener('clan:edit-lock-asked', function(e){ var d=e.detail||{}; lockAsked(d.field, d.by); });
+    window.addEventListener('clan:edit-lock-granted', function(e){ var d=e.detail||{}; lockGranted(d.field); });
+    window.addEventListener('clan:agent-wait', function(e){ var d=e.detail||{}; if(d.fields&&d.fields.length) toast(agentWaitWords(d)); });
+  }
   checkMiddleware();
   announce();
   loadUpstream();

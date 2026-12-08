@@ -39,6 +39,11 @@ pub enum HostEvent {
     /// A job of a document finished while the host was settling it: its outcome
     /// waits in the document's inbox for the tool to land (`{doc, job, state}`).
     JobSettled(Value),
+    /// Someone took, released or took over the editing of one field, asked
+    /// for it, or a job's result waited on one (multi-user-sync, edit locks).
+    /// `{path, field, state, person, name, tab, …}`: ids and names, never a
+    /// field's value.
+    EditLock(Value),
 }
 
 impl HostEvent {
@@ -55,6 +60,7 @@ impl HostEvent {
             Self::Notify { .. } => "napkin-notify",
             Self::ThemeChanged(_) => "clan-theme-changed",
             Self::JobSettled(_) => "napkin-job-settled",
+            Self::EditLock(_) => "clan-edit-lock",
         }
     }
 
@@ -63,7 +69,8 @@ impl HostEvent {
             Self::PatchSaved(v)
             | Self::DataChanged(v)
             | Self::ThemeChanged(v)
-            | Self::JobSettled(v) => v.clone(),
+            | Self::JobSettled(v)
+            | Self::EditLock(v) => v.clone(),
             Self::OpenDocument(s) | Self::TitleChanged(s) => Value::String(s.clone()),
             Self::RequestSave | Self::OpenFileRequest => Value::Null,
             Self::ExportRequest {

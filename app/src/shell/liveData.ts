@@ -16,7 +16,8 @@
 
 import { useEffect } from 'react'
 import { host } from '../host'
-import { remoteDataChanged } from './appExport'
+import { editLockChanged, remoteDataChanged } from './appExport'
+import { relayEditLocks, type OnEditLock } from './editLocks'
 import { followRemoteWrites, type OnDataChanged } from './followRemote'
 
 export { followRemoteWrites } from './followRemote'
@@ -25,6 +26,9 @@ export { followRemoteWrites } from './followRemote'
 export function useLiveData(docPath: string, enabled = true) {
   useEffect(() => {
     if (!enabled) return
-    return followRemoteWrites(host.on as unknown as OnDataChanged, docPath, remoteDataChanged)
+    const stopWrites = followRemoteWrites(host.on as unknown as OnDataChanged, docPath, remoteDataChanged)
+    // Who is editing which field of it (shell/editLocks.ts): the frame cannot hear the stream itself.
+    const stopLocks = relayEditLocks(host.on as unknown as OnEditLock, docPath, editLockChanged)
+    return () => { stopWrites(); stopLocks() }
   }, [docPath, enabled])
 }

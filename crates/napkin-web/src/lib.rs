@@ -16,11 +16,13 @@
 //! Everything else is the built React app.
 
 pub mod admin;
+pub mod agent_wait;
 pub mod api;
 pub mod auth;
 pub mod blobs;
 pub mod brand_clan;
 pub mod dogfood;
+pub mod edit_locks;
 pub mod error;
 pub mod etag;
 pub mod events;

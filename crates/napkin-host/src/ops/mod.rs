@@ -14,11 +14,13 @@
 //! write and the server as one Postgres transaction without either copy of the
 //! operation knowing which.
 
+pub mod agent_wait;
 pub mod assemble;
 pub mod client_match;
 pub mod client_review;
 pub mod decisions;
 pub mod edit;
+pub mod edit_lock;
 pub mod field_contest;
 pub mod handoff;
 pub mod members;

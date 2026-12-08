@@ -193,6 +193,39 @@ met. `GET /document-now` answers the open document's `{id, revision, version,
 data, edits}` for a page that follows other people's writes. The entry's shape
 is documented where it is written: `crates/napkin-host/src/ops/field_contest.rs`.
 
+**Edit locks: one person at a time on a field** (2026-12-08,
+features/multi-user-sync.clan; 03-fix-options §3). The lease of §6 is held per
+field, not per document, and only while someone writes: napkin-web keeps, in
+memory, per agency and document, who (person and tab) holds which dotted data
+path, since when, their last heartbeat and last keystroke. A frame reaches it
+through `clan://edit-lock/{take, beat, release, take-over, ask, list}` (body
+`{field, tab}`; `beat` sends `{tab, fields, active}`), which the server answers
+before the host; a host alone (the desktop) answers every field as the asker's.
+`take` is a compare-and-set: the other person is told `holder: {person, name,
+mine, stale, can_take_over, take_over_in_ms}` at once. Heartbeat 10 s; stale
+after 30 s without one; take over at once from a stale lock or one's own other
+tab, otherwise after 2 minutes with no keystroke (`napkin_web::edit_locks::
+Timings`). A take-over is a pinned decision of kind `lease`, action
+`lock_takeover`, with `field`, `from`, `to` and `why` (`idle`, `stale`,
+`other_tab`), the taker its actor; the previous holder's page sends its unsaved
+words with `hold: true` on `/patch-data` (needs `read`): held as a second
+version even when the field did not change since. Ask to release passes the
+field to the asker when the holder lets go. Every change is the SSE event
+`clan-edit-lock` `{path, field, state, person, name, tab, at, from?, to?,
+why?}`; ids and names only, never a value. The shell passes a document's events
+into its frame as `clan:edit-lock`. A server restart loses the locks; pages take
+theirs again on their next beat, and a collision then goes to the picker.
+
+**Agents wait.** A middleware result whose leaves touch a field someone holds
+does not land there: the host is told the held fields on the `Ctx`
+(`FieldWaits`), lands the rest, and names the others in the reply's
+`waiting_fields`. The server lands them when the person lets go, or after 10
+minutes, through the job-contest path: a second version labelled with the
+handler (a `selection.contested` entry on a picker app, a chain `contest`
+elsewhere), never written over what the person saved. The job is then reported
+`done`, or `done (waiting for a choice)` after the cap, on `clan-edit-lock`
+(`agent_waiting`, `agent_landed`). No model is asked again.
+
 **What came first is the chain's order** (owner, 2026-09-30). The chain is
 newest first; a decision nearer the head came after one further down, and no
 rule anywhere — host, SDK, middleware or view — compares `timestamp`s to

@@ -838,6 +838,9 @@ export interface HostEvents {
   'clan-data-changed': { path: string; [key: string]: unknown }
   /** A document's handoff changed (napkin-web handoff.rs): ids only, never the title or the note. */
   'handoff-changed': { doc: string; to: string[]; state: string | null }
+  /** Someone took, released or took over a field, asked for one, or an agent waits on one (napkin-web edit_locks).
+   * `path` names the document; ids and names only, never a value. The shell passes it to the frame (shell/editLocks.ts). */
+  'clan-edit-lock': { path: string; field?: string; state: string; [key: string]: unknown }
 }
 
 export type Unlisten = () => void

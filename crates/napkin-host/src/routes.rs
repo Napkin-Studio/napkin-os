@@ -403,6 +403,17 @@ fn route(ctx: &Ctx, session: &Session, cfg: &dyn HostConfig, req: HostRequest) -
             None => HostResponse::error(404, "no document is open"),
         },
 
+        // One person at a time on a field (multi-user-sync, edit locks). The
+        // server keeps the locks and answers these before the host is asked
+        // (napkin-web `edit_locks`); a host alone (the desktop) has nobody to
+        // share with, so every field is the asker's (ops::edit_lock::solo).
+        p if p.starts_with("/edit-lock/") => {
+            match crate::ops::edit_lock::solo(&p["/edit-lock/".len()..], &req.body) {
+                Some(v) => HostResponse::json(200, &v),
+                None => HostResponse::unknown_route(),
+            }
+        }
+
         "/chain" => match session.chain_json() {
             Ok(v) => HostResponse::json(200, &v),
             Err(e) => e.into(),
