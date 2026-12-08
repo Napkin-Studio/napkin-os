@@ -31,6 +31,7 @@ import { takesBrandFiles } from './brand/brandFlow'
 import { assetNameOf, bodyOf, canReview, emptyDraft, knownClients, markedOf, nounOf, problemOf } from './clientReview/review'
 import type { Draft, Mark } from './clientReview/review'
 import { barAction, refreshApp } from './appExport'
+import { useLiveData } from './liveData'
 import { believePage, modeOf, statusOf, type BarItem } from './appBar'
 import { host } from '../host'
 import type { ClientPartRef, ClientWho, InstalledApp, LibraryItem, RunInfo } from '../host'
@@ -124,6 +125,8 @@ export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave
   // The host's view of the document, read once: the panel renders it, and
   // the bar and client review read the lock and the client's answers from it.
   const decisions = useDecisions(docPath, frameReady)
+  // Other people's writes reach the page as they land (shell/liveData.ts).
+  useLiveData(docPath, frameReady)
   // The needs-your-call count, from the one selector the drawer lists from,
   // less what this person set aside (it still blocks the lock).
   const aside = useSetAside(docPath)
