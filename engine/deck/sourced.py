@@ -279,8 +279,8 @@ def finish(obj: dict, inp, smap: dict, c: dict) -> tuple[dict, dict]:
         ch["idea_phrase"] = " ".join(fixed["idea"].split()[:8])
     if ch and isinstance(b.get("proposition"), dict) and str(ch.get("strategy_phrase") or "") not in str(b["proposition"].get("line") or ""):
         ch["strategy_phrase"] = str(b["proposition"].get("line") or "")
-    b.update(stage="b_storyline", sourced=True, produced_by="live claude-sonnet-5-5 (sourced: one map-and-fill call)")
-    d.update(stage="d_idea_and_executions", sourced=True, produced_by="live claude-sonnet-5-5 (sourced: the same map-and-fill call)")
+    b.update(stage="b_storyline", sourced=True, produced_by=f"live claude-sonnet-5-5 {MARK}: one map-and-fill call)")
+    d.update(stage="d_idea_and_executions", sourced=True, produced_by=f"live claude-sonnet-5-5 {MARK}: the same map-and-fill call)")
     return b, d
 
 
@@ -312,6 +312,22 @@ def gap_fill(smap: dict, d: dict, todo: list, profile: dict | None = None) -> tu
     with stages._checked_as("d_gap"):
         obj, u = stages._call("d", user, stages._sysmsg("d_idea.md", "d", profile))
     return {g["slide"]: obj[g["slide"]] for g in asked if isinstance(obj.get(g["slide"]), dict)}, u
+
+
+#: What stage b's and d's produced_by say on the sourced path (deck.meta.stages reads them).
+MARK = "(sourced"
+#: The slides whose headline a sourced deck takes from the brief: stage e never narrows them (the fit judge reads the brief restating
+#: itself as unsupported; the brief is the client's word, and the person signs it off at the storyline gate).
+KEPT_TYPES = ("insight", "proposition")
+
+
+def is_sourced_deck(deck: dict) -> bool:
+    return MARK in str(((deck.get("meta") or {}).get("stages") or {}).get("b") or "")
+
+
+def keeps_brief_words(deck: dict, slide: dict, refs) -> bool:
+    """True for a sourced deck's insight or proposition slide that cites the brief: its headline is not narrowed by stage e."""
+    return slide.get("type") in KEPT_TYPES and is_sourced_deck(deck) and any(str(r).startswith("brief:") for r in refs or [])
 
 
 def view(smap: dict | None) -> dict | None:

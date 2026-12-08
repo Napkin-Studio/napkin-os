@@ -823,10 +823,13 @@ def _narrow_candidates(deck, inp) -> list:
     from .validate import _texts, presented
     verdicts = {v.get("title"): v for v in (deck.get("fit") or {}).get("verdicts", []) if isinstance(v, dict)}
     R = Resolver(inp, list(deck.get("requirements", {}).values()))
+    from .sourced import keeps_brief_words   # noqa: PLC0415
     out = []
     for x in presented(deck):
         s = deck["slides"][x]
         v = verdicts.get(s["title"])
+        if keeps_brief_words(deck, s, slide_refs(s)):   # deck-simple-plan: a sourced deck's insight and proposition are the brief's words
+            continue
         if s["type"] in JUDGED and v and v.get("verdict") in ("not", "partly"):
             out.append({"slide": s["title"], "type": s["type"], "verdict": v["verdict"], "reason": v.get("reason", ""),
                         "shows": [str(t) for t, _ in _texts(s, internal=False)[1:] if str(t).strip()],

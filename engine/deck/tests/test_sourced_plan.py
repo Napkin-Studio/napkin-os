@@ -180,3 +180,15 @@ def test_a_message_the_route_already_says_is_placed_with_the_route_line():
     assert sourced.place_messages(d, reqs, tps) == ["R1"], "only a message the route says; never a new line"
     assert "Linea. The weekend starts when you sit down." in d["executions"][1]["copy"]
     assert d["messages"] == [{"req": "R1", "line": "Linea. The weekend starts when you sit down."}]
+
+
+def test_stage_e_never_narrows_a_sourced_decks_brief_headlines():
+    sourced_deck = {"meta": {"stages": {"b": "live claude-sonnet-5-5 (sourced: one map-and-fill call)"}}}
+    agents_deck = {"meta": {"stages": {"b": "live claude-opus-5-5"}}}
+    prop = {"type": "proposition", "title": "The weekend starts when you sit down."}
+    assert sourced.keeps_brief_words(sourced_deck, prop, ["brief:smp", "brief:reasons_to_believe"])
+    assert not sourced.keeps_brief_words(sourced_deck, prop, ["f_1"]), "a headline that cites no brief field is judged as ever"
+    assert not sourced.keeps_brief_words(agents_deck, prop, ["brief:smp"]), "today's path is unchanged"
+    assert not sourced.keeps_brief_words(sourced_deck, {"type": "audience"}, ["brief:audience"])
+    b, _ = sourced.finish(_reply(_c()), _inp(), sourced.source_map(_inp(), None, _c(), (DOC, BOARD)), _c())
+    assert sourced.is_sourced_deck({"meta": {"stages": {"b": b["produced_by"]}}})
