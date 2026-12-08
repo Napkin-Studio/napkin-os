@@ -9,6 +9,12 @@
 #   scripts/check.sh --only rust,wasm  just these suites
 #   scripts/check.sh --list            say which suites would run, run nothing
 #
+# Suites run one after another. `--parallel` (or NAPKIN_CHECK_PARALLEL=1) runs four lanes at once (cargo; the engine; the
+# frontend then the Production Tool; the light suites): about 5 minutes faster on a laptop, but the load makes
+# timing-sensitive tests fail (measured 2026-12-07: one suite flaked in each of 3 runs). So a suite that fails in
+# a parallel run is run again alone; it counts as passed if it passes then, and the report says so. Serial stays the
+# default: it is the gate that never flakes.
+# Local runs lower the snapshot test's seed count (NAPKIN_SNAPSHOT_SEEDS, default 50 here; CI and `cargo test` run all 500).
 # Suites: rust wasm conformance frontend desktop engine middleware mock-backend terraform production-tool image licences
 # `deck-flags-on` (ADVISORY, never fails the check) runs the deck suite with DECK_FLAGS=prod, the ten DECK_* flags at their
 # production defaults, and prints the failures; it runs only when named (`--only deck-flags-on`, about 9 minutes). The triage is
@@ -51,7 +57,10 @@ ALL=(rust wasm conformance frontend desktop engine middleware mock-backend terra
 # Suites that only run when named; never part of --all or of what a change reaches.
 OPTIONAL=(e2e deck-flags-on)
 
-base="" range="" only="" list=0 all=0
+base="" range="" only="" list=0 all=0 parallel="${NAPKIN_CHECK_PARALLEL:-0}"
+# The randomized snapshot test (crates/napkin-web/tests/snapshots.rs) writes real files: 500 seeds take ~2 minutes
+# on a laptop, 50 about 20 s. The full 500 stay in CI. Export NAPKIN_SNAPSHOT_SEEDS=500 to run them all here.
+export NAPKIN_SNAPSHOT_SEEDS="${NAPKIN_SNAPSHOT_SEEDS:-50}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --base)  base="$2"; shift 2 ;;
@@ -59,6 +68,8 @@ while [[ $# -gt 0 ]]; do
     --only)  only="$2"; shift 2 ;;
     --all)   all=1; shift ;;
     --list)  list=1; shift ;;
+    --parallel) parallel=1; shift ;;
+    --serial) parallel=0; shift ;;
     -h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "check.sh: unknown option $1" >&2; exit 2 ;;
   esac
@@ -185,7 +196,13 @@ PY_DECK_IMPORTS='import pptx, lxml, jsonschema, docx, fontTools'
 suite_rust() {
   cargo fmt "${CRATES[@]}" -- --check &&
   cargo clippy -q "${CRATES[@]}" --all-targets &&
-  cargo test -q "${CRATES[@]}" --all-targets
+  if cargo nextest --version >/dev/null 2>&1; then
+    # nextest runs each test binary in parallel; it does not run doctests, so those run on their own.
+    cargo nextest run --cargo-quiet "${CRATES[@]}" --all-targets --no-fail-fast &&
+    cargo test -q "${CRATES[@]}" --doc
+  else
+    cargo test -q "${CRATES[@]}" --all-targets
+  fi
 }
 suite_wasm() {
   cargo build -q -p clan-sdk --target wasm32-unknown-unknown &&
@@ -193,12 +210,14 @@ suite_wasm() {
   cargo build -q -p napkin-wasm --target wasm32-unknown-unknown
 }
 suite_conformance() {
-  cargo build -q -p clan-cli --release &&
-  node test-sandbox/pipeline/conformance.mjs --clan "$root/target/release/clan"
+  # The debug build rust already compiled: the harness drives the CLI by its commands, so the profile does not
+  # change what it checks (CI still builds and tests the release binary).
+  cargo build -q -p clan-cli &&
+  node test-sandbox/pipeline/conformance.mjs --clan "$root/target/debug/clan"
 }
 suite_frontend() {
   # tests/ideation.test.ts bundles the canvas engine's slice from its sources (app/scripts/canvas-engine.mjs): its runtime dependencies.
-  ( cd production-tool/canvas-engine && { [[ -f node_modules/rbush/package.json ]] || npm ci --omit=dev --no-audit --no-fund; } ) &&
+  ( cd production-tool/canvas-engine && { [[ -f node_modules/rbush/package.json ]] || npm ci --no-audit --no-fund; } ) &&
   ( cd app &&
     { [[ -d node_modules && node_modules/.package-lock.json -nt package-lock.json ]] || npm ci --no-audit --no-fund; } &&
     npm run -s lint && npm test && npm run -s build )
@@ -213,7 +232,11 @@ suite_engine() {
   ( cd mock-agent && uv run -q --no-project --python 3.12 "${PY_ENGINE_DEPS[@]}" python -m pytest -q -p no:cacheprovider ) &&
   ( cd engine && BRIEF_TESTS_OFFLINE=1 PYTHONPATH=. uv run -q --no-project --python 3.12 "${PY_ENGINE_DEPS[@]}" python -m pytest -q -p no:cacheprovider territory/tests ) &&
   ( cd engine && uv run -q --no-project --python 3.12 "${PY_ENGINE_DEPS[@]}" python -c "$PY_DECK_IMPORTS" ) &&
-  ( cd engine && PYTHONPATH=. BRIEF_TESTS_OFFLINE=1 DECK_SKIP_GUARD=1 DECK_REQUIRE_SOFFICE=1 uv run -q --no-project --python 3.12 "${PY_ENGINE_DEPS[@]}" python -m pytest -q -p no:cacheprovider -p pytest_skipguard deck/tests )
+  # The deck tests are ~2,800 small LibreOffice renders: 12 minutes in one process, under 3 across 6 workers
+  # (same pass/skip counts, measured 2026-12-07). NAPKIN_DECK_WORKERS=0 runs them in one process again.
+  local w="${NAPKIN_DECK_WORKERS:-6}" xd=()
+  [[ "$w" -gt 0 ]] && xd=(--with pytest-xdist) && w=(-n "$w" --dist loadfile) || w=()
+  ( cd engine && PYTHONPATH=. BRIEF_TESTS_OFFLINE=1 DECK_SKIP_GUARD=1 DECK_REQUIRE_SOFFICE=1 uv run -q --no-project --python 3.12 "${PY_ENGINE_DEPS[@]}" "${xd[@]}" python -m pytest -q -p no:cacheprovider -p pytest_skipguard deck/tests "${w[@]}" )
 }
 # ADVISORY: the deck suite as production runs it (all ten DECK_* flags at their defaults). Always exits 0; read the output.
 suite_deck-flags-on() {
@@ -328,20 +351,85 @@ suite_e2e() {
 logdir="$(mktemp -d "${TMPDIR:-/tmp}/napkin-check.XXXXXX")"
 declare -A result=()
 failed=0
-for s in "${run_list[@]}"; do
-  printf '── %-13s ' "$s"
-  start=$SECONDS
+
+# Run one suite; record pass/FAIL and seconds in $logdir/<suite>.result.
+run_suite() {
+  local s="$1" start=$SECONDS
   if "suite_$s" >"$logdir/$s.log" 2>&1; then
-    result[$s]=pass; printf 'pass  (%ss)\n' $((SECONDS - start))
+    echo "pass $((SECONDS - start))" >"$logdir/$s.result"
   else
-    result[$s]=FAIL; failed=1; printf 'FAIL  (%ss)  log: %s\n' $((SECONDS - start)) "$logdir/$s.log"
+    echo "FAIL $((SECONDS - start))" >"$logdir/$s.result"
+  fi
+}
+run_lane() { local s; for s in "$@"; do run_suite "$s"; done; }
+
+# Lanes: suites in one lane run in order, the lanes run at the same time. The heavy suites (cargo, the engine's deck
+# renders, the Production Tool) each get their own; everything light shares the last. cargo's build-directory lock
+# queues the cargo calls that the frontend and Production Tool suites make (wasm builds).
+# frontend and production-tool share one lane, in order: both install production-tool/canvas-engine's node_modules.
+LANE_DEFS=("rust wasm conformance desktop" "engine" "frontend production-tool" "middleware mock-backend terraform image licences")
+lanes=()
+for def in "${LANE_DEFS[@]}"; do
+  lane=""
+  for s in "${run_list[@]}"; do [[ " $def " == *" $s "* ]] && lane+="$s "; done
+  [[ -n "$lane" ]] && lanes+=("$lane")
+done
+# Anything named that no lane lists (the e2e and flags-on suites) goes last, alone in its lane.
+for s in "${run_list[@]}"; do
+  listed=0; for lane in "${lanes[@]}"; do [[ " $lane" == *" $s "* ]] && listed=1; done
+  [[ $listed -eq 0 ]] && lanes+=("$s ")
+done
+
+if [[ "$parallel" != 1 || ${#lanes[@]} -le 1 ]]; then
+  run_lane "${run_list[@]}"
+else
+  echo "lanes at the same time: $(printf '[%s] ' "${lanes[@]%% }")"
+  pids=()
+  for lane in "${lanes[@]}"; do
+    read -ra members <<<"$lane"
+    run_lane "${members[@]}" & pids+=($!)
+  done
+  wait "${pids[@]}"
+  # Timing-sensitive tests (a log line read right after a request, a job polled against a clock) can fail only
+  # because the lanes loaded the machine. A suite that failed here runs once more, alone: it counts as passed
+  # if it passes on a quiet machine, and the first run's log is kept and named in the report. A real failure
+  # fails both times and is reported as FAIL.
+  for s in "${run_list[@]}"; do
+    if read -r v _ <"$logdir/$s.result" 2>/dev/null && [[ "$v" == FAIL ]]; then
+      cp "$logdir/$s.log" "$logdir/$s.first-run.log"
+      echo "retry: $s failed while other suites were running; running it again alone"
+      run_suite "$s"
+      read -r v2 secs2 <"$logdir/$s.result"
+      [[ "$v2" == pass ]] && echo "retried $secs2" >"$logdir/$s.result"
+    fi
+  done
+fi
+
+# Report in suite order, whichever lane finished first.
+for s in "${run_list[@]}"; do
+  if ! read -r verdict secs <"$logdir/$s.result" 2>/dev/null; then
+    verdict=FAIL secs=0
+    echo "suite produced no result" >>"$logdir/$s.log"
+  fi
+  printf '── %-13s ' "$s"
+  if [[ "$verdict" == pass ]]; then
+    result[$s]=pass; printf 'pass  (%ss)\n' "$secs"
+  elif [[ "$verdict" == retried ]]; then
+    result[$s]=pass; printf 'pass  (%ss alone) after failing under load; first run: %s\n' "$secs" "$logdir/$s.first-run.log"
+    retried_any=1
+  else
+    result[$s]=FAIL; failed=1; printf 'FAIL  (%ss)  log: %s\n' "$secs" "$logdir/$s.log"
     tail -n 25 "$logdir/$s.log" | sed 's/^/   │ /'
   fi
 done
 
 if [[ $failed -eq 0 ]]; then
   echo "all checks passed: ${run_list[*]}"
-  rm -rf "$logdir"
+  if [[ -n "${retried_any:-}" ]]; then
+    echo "note: a suite passed only on its retry (see above); the first run's log is kept in $logdir"
+  else
+    rm -rf "$logdir"
+  fi
 else
   echo "checks failed; full logs in $logdir"
 fi

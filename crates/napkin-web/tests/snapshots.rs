@@ -36,7 +36,14 @@ fn s0_5_five_hundred_random_sequences_keep_the_rules() {
     let dir = tempfile::tempdir().unwrap();
     let other = Ring::new(dir.path().join("other-tenant"));
     other.record("doc-x", Reason::Accept, b"theirs", 1).unwrap();
-    for seed in 1..=500u64 {
+    // 500 seeds is the full bar (CI, plain `cargo test`). Every snapshot is a real file
+    // write, so they cost about 2 minutes on a laptop; scripts/check.sh sets
+    // NAPKIN_SNAPSHOT_SEEDS for the local pre-push run. Seeds are the same sequence from 1.
+    let seeds: u64 = std::env::var("NAPKIN_SNAPSHOT_SEEDS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(500);
+    for seed in 1..=seeds {
         let ring = Ring::new(dir.path().join(format!("t{seed}")));
         let mut rng = Rng(seed.wrapping_mul(0x9E3779B97F4A7C15) | 1);
         let mut now: u128 = 1_700_000_000_000;

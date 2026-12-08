@@ -61,7 +61,7 @@ suites, and `--list` to see what would run.
 |---|---|---|
 | rust | fmt, clippy, test on clan-sdk, clan-cli, napkin-host, napkin-web | `crates/`, `Cargo.*`, `spec/` |
 | wasm | wasm32 builds of clan-sdk, napkin-host (no `native`), napkin-wasm | sdk, host, wasm, `spec/` |
-| conformance | `test-sandbox/pipeline/conformance.mjs` against the release CLI | sdk, cli, `test-sandbox/` |
+| conformance | `test-sandbox/pipeline/conformance.mjs` against the debug CLI (CI builds the release one) | sdk, cli, `test-sandbox/` |
 | frontend | `npm run lint`, `npm test`, `npm run build` in `app/` | `app/` (not src-tauri), sdk |
 | desktop | `cargo check -p clan-app` (CI also bundles a .deb) | `app/src-tauri/` |
 | engine | offline pytest: engine/rag, engine/agent-server, mock-agent | `engine/`, `mock-agent/` |
@@ -77,6 +77,19 @@ refuses pushes to `main`, failing checks, code without a feature record, and
 records without an approved design. Never use `--no-verify`. The bypass
 variables `NAPKIN_ALLOW_MAIN`, `NAPKIN_SKIP_CHECKS` and `NAPKIN_NO_FEATURE`
 are only for a person to set.
+
+Running the checks so they don't fail for the wrong reason:
+
+- **One heavy push at a time.** Two at once load the machine enough that timing-sensitive tests fail (measured
+  2026-12-07: in 3 of 3 parallel runs, a different suite failed). If a suite fails, rerun it alone before
+  debugging. `scripts/check.sh` is serial by default; do not turn `--parallel` on in the hook.
+- **The first cargo build after pulling `develop` is a full rebuild** (the dev profile changed). Let it finish.
+- **Optional speed-ups:** `brew install cargo-nextest` (without it the Rust suite runs plain `cargo test`, as before).
+  `NAPKIN_DECK_WORKERS=3` runs the deck tests on fewer workers when the machine is busy (`0` = one process).
+- **Locally the snapshot test runs 50 sequences, CI runs 500.** Before a release, or after changing
+  `crates/napkin-web/src/snapshots.rs`, run `NAPKIN_SNAPSHOT_SEEDS=500 scripts/check.sh --only rust`.
+- **A `uv` older than 0.5 ignores `[dependency-groups]`** and fails on missing `moto`, `psycopg` or `pytest`. Use a
+  newer one first on PATH (on the laptop: `~/.local/share/uv-push/bin`).
 
 Licences: every dependency, font, binary and model weight must satisfy
 `licences/policy.toml` (`docs/contracts/licences.md`). A push that changes
