@@ -6,14 +6,7 @@ import { useState, useSyncExternalStore } from 'react'
 import { useServices, useShell } from '../app/context'
 import type { ServerCopy } from '../projects/serverCopy'
 import { saveThrough } from './useSave'
-
-/** " at 10:42" (today) or " on 3 Dec, 10:42"; nothing when the time is unknown. */
-export function whenOf(at: string | undefined, now = new Date()): string {
-  const t = at ? new Date(at) : null
-  if (!t || Number.isNaN(t.getTime())) return ''
-  const time = t.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
-  return t.toDateString() === now.toDateString() ? ` at ${time}` : ` on ${t.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${time}`
-}
+import { whenOf } from './conflictWhen'
 
 export function SaveConflictBox() {
   const { serverCopy, clan } = useServices()

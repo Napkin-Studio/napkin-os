@@ -18,6 +18,16 @@ import { accessOf, type Access } from '../relay/access'
 import { mediaUrls, setMediaBase, setWorkspace } from '../lib/media'
 
 /** Someone saved the project (from another browser or tab) since this one last saved or opened it. */
+/** `shared/handoff.yaml` as the host gives it (person handoff, the floor). */
+export interface HandoffEntry {
+  state: 'assigned' | 'recalled' | 'completed'
+  by: string
+  at: string
+  note?: string
+  assignees: { who: string; state: 'pending' | 'opened' | 'copy_made' | 'done'; opened_at: string | null; copies: { doc: string; at: string }[] }[]
+  decision?: string
+}
+
 export class SaveConflict extends Error {
   /** The version now on the host (bare hex), when it said. */
   readonly latest?: string
@@ -113,6 +123,32 @@ export class ProjectServer {
 
   private async doc(id: string, rest = ''): Promise<string> {
     return `/t/${encodeURIComponent((await this.session()).tenant)}/d/${encodeURIComponent(id)}${rest}`
+  }
+
+  // ── Person handoff (napkin-web handoff.rs): the same routes the shell calls ──
+
+  /** The project's handoff entry (`shared/handoff.yaml`), null when it was never assigned. */
+  async handoff(id: string): Promise<HandoffEntry | null> {
+    const res = await this.req(this.host, 'GET', await this.doc(id, '/handoff'))
+    if (!res.ok) return this.fail(res)
+    return ((await res.json()) as { handoff: HandoffEntry | null }).handoff
+  }
+
+  /** One handoff step: assign {to, note}, reassign {to, note}, recall, done, opened (after the project opened). */
+  async handoffStep(id: string, step: 'assign' | 'reassign' | 'recall' | 'done' | 'opened', body: Record<string, unknown> = {}): Promise<HandoffEntry | null> {
+    const res = await this.req(this.host, 'POST', await this.doc(id, `/handoff/${step}`), {
+      body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' },
+    })
+    if (!res.ok) return this.fail(res)
+    return ((await res.json()) as { handoff: HandoffEntry | null }).handoff
+  }
+
+  /** Who can be picked: the agency's active people, with their role label (display only), and who this is. */
+  async people(): Promise<{ me: string; people: { id: string; name: string | null; role: string | null }[] }> {
+    const t = encodeURIComponent((await this.session()).tenant)
+    const res = await this.req(this.host, 'GET', `/t/${t}/people`)
+    if (!res.ok) return this.fail(res)
+    return (await res.json()) as { me: string; people: { id: string; name: string | null; role: string | null }[] }
   }
 
   /** The person's Production projects, newest first. `etag` is not in the listing (the version is asked for with `version`). */

@@ -10,7 +10,8 @@ import type { ProductionDocument } from '../contracts/types'
 import { ProjectServer, SaveConflict } from '../projects/server'
 import { ServerCopy } from '../projects/serverCopy'
 import { memoryStorage } from '../projects/storage'
-import { SaveConflictBox, whenOf } from './SaveConflict'
+import { SaveConflictBox } from './SaveConflict'
+import { whenOf } from './conflictWhen'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
