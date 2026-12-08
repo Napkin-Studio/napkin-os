@@ -7811,3 +7811,17 @@ test('deck-simple-page: the Check panel left Start: what the deck could not fill
   const h = mount(withGaps).app.innerHTML
   assert.match(h, /<details class="chk u-mt" data-check-fold><summary>Check: what the deck could not fill from what you gave<\/summary><section class="card sec" id="check">/)
 })
+
+test('deck-simple-page: a run the deck builder lost (no_run) offers Continue and does not claim what was kept; a host transport error is said in plain words', async () => {
+  const f = fixture('failed')
+  f.run.error = { stage: 'idea', message: "The deck builder no longer holds this deck's run. Press Continue where it stopped: Build deck picks it up again.", retryable: true, kind: 'no_run' }
+  const h = mount(f).app.innerHTML
+  assert.ok(h.includes('data-run-meta>Continue builds it again from your ask.</p>') && h.includes('data-continue="1">Continue where it stopped</button>'))
+  assert.equal(h.includes('Everything finished is kept'), false)
+  const p = proxy(reply('queued'), { ok: false, status: 502, error: 'could not reach http://127.0.0.1:8795/v1/tasks: error sending request for url (http://127.0.0.1:8795/v1/tasks)' })
+  const m = mount({ inputs: { prompt: { client: 'C', project: 'P', text: 'A deck.' } } }, middleware(true), { ptext: { value: 'A deck.' } }, { apiProxy: p.apiProxy, timers: true })
+  await settle()
+  m.click({}, 'build'); await settle()
+  m.timers.splice(0).forEach(t => t.fn()); await settle()
+  assert.equal(m.toastEl.textContent, 'The deck builder could not be reached just now. This page tries again by itself.')
+})

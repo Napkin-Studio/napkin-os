@@ -5808,6 +5808,7 @@ var DeckSources = (function () {
       if (type === 'no_middleware') { MW.configured = false; return 'This workspace is not connected to the deck builder, so it cannot build yet.'; }
       if (HOST_WORDS[type]) return HOST_WORDS[type];
       var msg = typeof e === 'string' ? e : String(e.message || '');
+      if (/could not reach|error sending request|connection refused|timed out/i.test(msg)) return 'The deck builder could not be reached just now. This page tries again by itself.';   // deck-simple-page: a host's transport words are never shown
       return msg && !/^[a-z_]+$/.test(msg) ? plainError(msg, false) : 'The deck builder could not do that, so nothing changed. Try again.';
     }
     if (res.ok === false) return 'The deck builder could not do that, so nothing changed. Try again.';
@@ -7071,8 +7072,9 @@ var DeckSources = (function () {
   }
   function stopCaption(s, rv, who) {
     var cost = L.costSoFar(s.run), why = rv.stopped ? 'You stopped it.' : rv.costCap ? 'It stopped at a spending limit, which is off for now: Continue goes on.' : '';
+    var gone = !!(s.run.error && s.run.error.kind === 'no_run');   // the deck builder lost the run: nothing of it is kept there
     return '<div class="dkcap" data-run-caption><div class="dkag">' + esc(rv.stopped ? 'Stopped' : 'Stopped: needs you') + '</div><h1 class="sm u-mb">' + esc(rv.title) + '</h1>' +
-      '<p class="note">' + esc(rv.lede) + '</p><p class="note" data-run-meta>' + esc(['Everything finished is kept' + (cost ? ' (' + cost + ')' : '') + '.', why].filter(Boolean).join(' ')) + '</p>' +
+      '<p class="note">' + esc(rv.lede) + '</p><p class="note" data-run-meta>' + esc(gone ? 'Continue builds it again from your ask.' : ['Everything finished is kept' + (cost ? ' (' + cost + ')' : '') + '.', why].filter(Boolean).join(' ')) + '</p>' +
       continueRow(rv) + '</div>';
   }
 
