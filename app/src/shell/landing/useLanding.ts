@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addClient, adoptNames, loadArchived, loadLegacy, loadLanding, renameClient, setArchived, type LandingData, type LandingHost, type ManageHost } from './store'
 import { makeSettler, type SettleHost } from './settle'
 import type { ClientMaterial, ClientRecord, LegacyName } from '../../host'
+import { coalesced } from '../inflight'
 
 export type LandingState = 'loading' | 'ready' | 'unavailable'
 
@@ -44,7 +45,8 @@ export function useLanding(host: LandingHost & ManageHost & SettleHost, active: 
   const reload = useCallback(async () => {
     const n = ++seq.current
     try {
-      const d = await loadLanding(host, apps.current)
+      // One landing read in flight: a poll or a focus while one waits shares the next read.
+      const d = await coalesced(host, 'landing', () => loadLanding(host, apps.current))
       if (n !== seq.current) return
       apps.current = d.apps
       setData(d)

@@ -796,6 +796,10 @@ pub fn set_title(_ctx: &Ctx, doc: &Document, title: &str) -> HostResult<Outcome>
     let clan = doc.clan();
     let mut manifest = clan.manifest().clone();
     manifest.title = title.to_string();
+    // A rename is a change like any other: `updated_at` moves with it. It did not, and the library's cache
+    // (keyed by updated_at and archive length) kept the old title whenever the renamed archive came out the
+    // same length (features/phase-0b-gens.clan; UAT round 4's rename that the library did not show).
+    manifest.updated_at = chrono::Utc::now().to_rfc3339();
     let mut builder = ClanBuilder::new(manifest);
     for (p, b) in clan.read_all_entries()? {
         if p == "manifest.yaml" {

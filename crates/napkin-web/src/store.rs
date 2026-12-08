@@ -52,6 +52,117 @@ pub struct TenantStore {
     /// shared across requests is keyed by it, so no request is ever answered from work that began before a
     /// write it should see (features/phase-0a.clan).
     writes: AtomicU64,
+    /// What each kind of write changes, for caches and `ETag`s that answer before any work.
+    gens: Gens,
+    /// Told about every durable write, after it lands (see [`StoreEvent`]).
+    listeners: std::sync::RwLock<Vec<Listener>>,
+}
+
+/// A function told about every durable write of a tenant, on the thread that wrote (a blocking thread).
+pub type Listener = Arc<dyn Fn(&StoreEvent) + Send + Sync>;
+
+/// One durable write of a tenant, as listeners hear it.
+#[derive(Clone, Debug)]
+pub struct StoreEvent {
+    /// The tenant's directory.
+    pub tenant_root: PathBuf,
+    /// The document, template or registry written.
+    pub path: DocId,
+    pub kind: StoreEventKind,
+}
+
+#[derive(Clone, Debug)]
+pub enum StoreEventKind {
+    /// Written: `version` is the stored bytes' version, `stamp` the file as it now is on disk.
+    Written {
+        version: Version,
+        stamp: Option<Stamp>,
+    },
+    Trashed,
+    Restored,
+    Purged,
+}
+
+/// A file as the filesystem describes it: a change of any part means the file changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stamp {
+    pub inode: u64,
+    pub size: u64,
+    pub mtime_ns: i128,
+}
+
+impl Stamp {
+    /// The stamp of `path`, if it can be read.
+    pub fn of(path: &Path) -> Option<Stamp> {
+        let m = std::fs::metadata(path).ok()?;
+        #[cfg(unix)]
+        let inode = std::os::unix::fs::MetadataExt::ino(&m);
+        #[cfg(not(unix))]
+        let inode = 0;
+        let mtime_ns = m
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_nanos() as i128);
+        Some(Stamp {
+            inode,
+            size: m.len(),
+            mtime_ns,
+        })
+    }
+}
+
+/// A tenant's write generations (features/phase-0b-gens.clan). Each moves after a write of its kind lands,
+/// never before, so a cache keyed by them is never older than a write a request should see.
+#[derive(Default)]
+pub struct Gens {
+    /// Any library document written, trashed or restored.
+    pub doc: AtomicU64,
+    /// Any app template installed or removed.
+    pub apps: AtomicU64,
+    /// The client registry.
+    pub registry: AtomicU64,
+    per_app: Mutex<HashMap<String, u64>>,
+}
+
+impl Gens {
+    fn get(a: &AtomicU64) -> u64 {
+        a.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    fn bump(a: &AtomicU64) {
+        a.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+    /// Documents written, trashed or restored.
+    pub fn doc(&self) -> u64 {
+        Self::get(&self.doc)
+    }
+    /// Templates installed or removed.
+    pub fn apps(&self) -> u64 {
+        Self::get(&self.apps)
+    }
+    /// The client registry.
+    pub fn registry(&self) -> u64 {
+        Self::get(&self.registry)
+    }
+    /// Writes touching `app`'s documents or template.
+    pub fn app(&self, app: &str) -> u64 {
+        self.per_app
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(app)
+            .copied()
+            .unwrap_or(0)
+    }
+    fn bump_app(&self, app: Option<&str>) {
+        if let Some(app) = app {
+            *self
+                .per_app
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .entry(app.to_string())
+                .or_default() += 1;
+        }
+    }
 }
 
 /// Distinguishes the temp files of concurrent writers within one process.
@@ -63,6 +174,43 @@ impl TenantStore {
             root,
             locks: Mutex::new(HashMap::new()),
             writes: AtomicU64::new(0),
+            gens: Gens::default(),
+            listeners: std::sync::RwLock::new(Vec::new()),
+        }
+    }
+
+    /// The tenant's write generations.
+    pub fn gens(&self) -> &Gens {
+        &self.gens
+    }
+
+    /// Be told about every durable write of this tenant, after it lands.
+    pub fn add_listener(&self, listener: Listener) {
+        self.listeners
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(listener);
+    }
+
+    fn tell(&self, path: &DocId, kind: StoreEventKind) {
+        let listeners = self
+            .listeners
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        if listeners.is_empty() {
+            return;
+        }
+        let event = StoreEvent {
+            tenant_root: self.root.clone(),
+            path: path.clone(),
+            kind,
+        };
+        for l in listeners {
+            // A listener is told, never trusted: one that panics does not undo or fail the write.
+            if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| l(&event))).is_err() {
+                tracing::warn!(path = %event.path, "a store listener panicked");
+            }
         }
     }
 
@@ -76,18 +224,45 @@ impl TenantStore {
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     }
 
+    /// Move the generations a write of `id` changes (features/phase-0b-gens.clan): a document moves `doc` and
+    /// its app's; a template moves `apps` and that app's; the client registry moves `registry`.
+    fn after_write(&self, id: &DocId, bytes: &[u8]) {
+        let name = id.as_str();
+        let app_of = || {
+            clan_sdk::ClanFile::from_bytes(bytes.to_vec())
+                .ok()
+                .and_then(|c| c.manifest().app.as_ref().map(|a| a.app_id.clone()))
+        };
+        if name.starts_with("doc-") {
+            Gens::bump(&self.gens.doc);
+            self.gens.bump_app(app_of().as_deref());
+        } else if name.starts_with("app-") {
+            Gens::bump(&self.gens.apps);
+            self.gens.bump_app(app_of().as_deref());
+        } else if name.starts_with("home-clients-") {
+            Gens::bump(&self.gens.registry);
+        }
+        self.wrote();
+    }
+
     /// Move a document to the trash (see [`Self::trash_inner`]).
     pub fn trash(&self, id: &DocId, now_ms: u128, by: Option<&str>) -> HostResult<()> {
-        let out = self.trash_inner(id, now_ms, by);
+        let app = self.trash_inner(id, now_ms, by)?;
+        Gens::bump(&self.gens.doc);
+        self.gens.bump_app(app.as_deref());
         self.wrote();
-        out
+        self.tell(id, StoreEventKind::Trashed);
+        Ok(())
     }
 
     /// Bring a document back from the trash (see [`Self::restore_inner`]).
     pub fn restore(&self, id: &DocId) -> HostResult<()> {
-        let out = self.restore_inner(id);
+        let app = self.restore_inner(id)?;
+        Gens::bump(&self.gens.doc);
+        self.gens.bump_app(app.as_deref());
         self.wrote();
-        out
+        self.tell(id, StoreEventKind::Restored);
+        Ok(())
     }
 
     /// This tenant's directory.
@@ -119,7 +294,12 @@ impl TenantStore {
     /// Only `doc-` documents: an app template or the home page is never trashed.
     /// What the Trash page shows (title, tool, client, who) is read from the
     /// document and kept beside it in `<ms>-<slug>.json`.
-    fn trash_inner(&self, id: &DocId, now_ms: u128, by: Option<&str>) -> HostResult<()> {
+    fn trash_inner(
+        &self,
+        id: &DocId,
+        now_ms: u128,
+        by: Option<&str>,
+    ) -> HostResult<Option<String>> {
         if !id.as_str().starts_with("doc-") {
             return Err(HostError::bad_request("only a document can be deleted"));
         }
@@ -163,7 +343,7 @@ impl TenantStore {
         if let Some(d) = path.parent() {
             sync_dir(d);
         }
-        Ok(())
+        Ok(note.app_id)
     }
 
     /// Every trashed document, as `(id, trashed_at_ms)`, newest first. A
@@ -196,7 +376,7 @@ impl TenantStore {
 
     /// Put the newest trashed copy of `id` back. A 409 when a document of that
     /// id is in the library already, a 404 when nothing of it is in the trash.
-    fn restore_inner(&self, id: &DocId) -> HostResult<()> {
+    fn restore_inner(&self, id: &DocId) -> HostResult<Option<String>> {
         let path = self.path_for(id)?;
         let lock = self.lock_for(&path);
         let _held = lock.lock().unwrap_or_else(|p| p.into_inner());
@@ -214,6 +394,8 @@ impl TenantStore {
                 "{id} is in the library already"
             )));
         }
+        // The note goes with the restore: read which tool the document belongs to first.
+        let app_id = self.trash_note(id, ms).app_id;
         let io = |e: std::io::Error| HostError::internal(e.to_string());
         let dir = path.parent().expect("a document path has a parent");
         std::fs::create_dir_all(dir).map_err(io)?;
@@ -224,7 +406,7 @@ impl TenantStore {
         )));
         sync_dir(dir);
         sync_dir(&self.trash_dir());
-        Ok(())
+        Ok(app_id)
     }
 
     /// Retire the tools in `apps` from this tenant (features/territories-removal.clan): every
@@ -277,6 +459,9 @@ impl TenantStore {
                     continue;
                 }
                 sync_dir(&self.apps_dir());
+                Gens::bump(&self.gens.apps);
+                self.gens.bump_app(Some(app));
+                self.wrote();
             }
             if !failed.iter().any(|f| f == app) {
                 let _ = std::fs::create_dir_all(&done)
@@ -456,8 +641,17 @@ impl PartStore for TenantStore {
         let dir = path.parent().expect("a document path has a parent");
         std::fs::create_dir_all(dir).map_err(|e| HostError::internal(e.to_string()))?;
         write_durably(dir, &path, &change.bytes)?;
-        self.wrote();
-        Ok(change.archive_version())
+        let version = change.archive_version();
+        crate::timing::note_written(change.bytes.len());
+        self.after_write(&change.doc, &change.bytes);
+        self.tell(
+            &change.doc,
+            StoreEventKind::Written {
+                version: version.clone(),
+                stamp: Stamp::of(&path),
+            },
+        );
+        Ok(version)
     }
 
     fn blobs(&self) -> Option<&dyn BlobStore> {
