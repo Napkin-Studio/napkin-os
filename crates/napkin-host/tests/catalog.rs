@@ -996,3 +996,34 @@ fn memos_are_bounded() {
         ))
         .is_some());
 }
+
+#[test]
+fn an_older_read_never_puts_back_a_card_a_writer_moved_past() {
+    let lib = library();
+    let s: &CatStore = &lib.store;
+    let cat = Catalog::new();
+    let old = s.read(&lib.research).unwrap();
+    let new = s.read(&lib.brief).unwrap();
+    let stamped = |bytes: &[u8], mtime_ns: i64| {
+        Card::thin_from_bytes(
+            "docs/x.clan",
+            bytes,
+            Version::of_archive(bytes),
+            Some(Stamp {
+                inode: mtime_ns as u64,
+                size: bytes.len() as u64,
+                mtime_ns,
+            }),
+            None,
+        )
+        .unwrap()
+    };
+    // The writer's card (later file) is in; a read from before it comes late.
+    cat.upsert(stamped(&new, 20));
+    let (held, put) = cat.upsert_fresher(stamped(&old, 10));
+    assert!(!put);
+    assert_eq!(held.version, Version::of_archive(&new).as_str());
+    // A later read does replace it.
+    let (_, put) = cat.upsert_fresher(stamped(&old, 30));
+    assert!(put);
+}

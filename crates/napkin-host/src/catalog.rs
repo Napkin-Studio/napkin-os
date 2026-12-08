@@ -59,7 +59,7 @@ pub const DERIVER_VERSION: u32 = 1;
 /// when [`DERIVER_VERSION`] and [`CARD_SCHEMA`] were last set. A test fails
 /// when this file changes without this being updated, which is the moment to
 /// ask whether either must be bumped.
-pub const DERIVER_SRC_HASH: &str = "a0fb89424e5420e0";
+pub const DERIVER_SRC_HASH: &str = "11eec1f0e4bcc1b1";
 
 /// The hash [`DERIVER_SRC_HASH`] records: of `src` (this file's text), its
 /// own line left out, line endings ignored.
@@ -708,9 +708,38 @@ impl Catalog {
 
     /// Put a document's card in, replacing what the catalog held at its path.
     /// A rich half derived from the same version is kept.
-    pub fn upsert(&self, mut card: Card) -> Arc<Card> {
+    pub fn upsert(&self, card: Card) -> Arc<Card> {
+        self.put(card, false).0
+    }
+
+    /// [`Self::upsert`] for a card made from a read that may have raced a
+    /// write: the card the catalog holds is kept when it comes from a newer
+    /// file (a different stamp with a later mtime), so an older read never
+    /// puts back what a writer had moved past. Returns the card held after,
+    /// and whether `card` went in.
+    pub fn upsert_fresher(&self, card: Card) -> (Arc<Card>, bool) {
+        self.put(card, true)
+    }
+
+    fn put(&self, mut card: Card, only_if_fresher: bool) -> (Arc<Card>, bool) {
+        if only_if_fresher {
+            let inner = self.read();
+            if let Some(held) = inner.docs.get(&card.path) {
+                if newer_file(held.stamp, card.stamp) {
+                    return (held.clone(), false);
+                }
+            }
+        }
         let gen = self.bump();
         let mut inner = self.write();
+        if only_if_fresher {
+            // Again under the write lock: a writer may have got in between.
+            if let Some(held) = inner.docs.get(&card.path) {
+                if newer_file(held.stamp, card.stamp) {
+                    return (held.clone(), false);
+                }
+            }
+        }
         let old = inner.docs.remove(&card.path);
         if let Some(old) = &old {
             if card.rich.is_none() && old.version == card.version {
@@ -723,7 +752,7 @@ impl Catalog {
         inner.index(&card);
         let card = Arc::new(card);
         inner.docs.insert(card.path.clone(), card.clone());
-        card
+        (card, true)
     }
 
     /// Put an installed app's template card in (`apps/<app>/app.clan`).
@@ -942,7 +971,18 @@ impl Catalog {
         if card.rich_current().is_none() {
             card.rich = Some(Card::derive(&doc));
         }
-        Some(self.upsert(card))
+        // A writer may have moved the file on since it was read: never put an
+        // older card back over the one its write made.
+        Some(self.upsert_fresher(card).0)
+    }
+}
+
+/// `held` comes from a later file than `next`: both stamped, different, and
+/// `held` modified later.
+fn newer_file(held: Option<Stamp>, next: Option<Stamp>) -> bool {
+    match (held, next) {
+        (Some(h), Some(n)) => h != n && h.mtime_ns > n.mtime_ns,
+        _ => false,
     }
 }
 
