@@ -1281,7 +1281,8 @@ var DeckLogic = (function () {
 
   /**
    * One gate approved: that stage is done and the next one starts. Anything but the open gate is refused. The approval
-   * says what was decided ({by, at, decision: 'approve', picked?, note?}) and is added to run.decisions. At a gate that
+   * says what was decided ({by, at, decision: 'approve', picked?, note?}) and its decision is added to run.decisions: the
+   * patch carries only the new entry, which the host appends (append_keys ['run.decisions'], see appendKeys). At a gate that
    * offers territories, `choice.picked` names the one picked (else the gate's own pick, else the judge's first); a pick
    * that is not one of them is refused. The agent feed is cleared (agent: null), since it described the gate.
    */
@@ -1312,7 +1313,7 @@ var DeckLogic = (function () {
     return {
       state: 'building', stage: next ? next.id : run.stage,
       stages: stages, gate: null, approvals: approvals, agent: null,
-      decisions: decisionsOf(run).concat([{ gate: gateId, kind: 'approve', by: by, at: at }])
+      decisions: [{ gate: gateId, kind: 'approve', by: by, at: at }]
     };
   }
 
@@ -1326,13 +1327,15 @@ var DeckLogic = (function () {
     return full ? { approvals: full.approvals, decisions: full.decisions } : null;
   }
 
-  /** The decisions recorded so far, as a new list (the store replaces arrays, so a write carries the whole list). */
-  function decisionsOf(run) { return (isObj(run) && Array.isArray(run.decisions) ? run.decisions : []).filter(isObj); }
+  // run.decisions and run.gate_requests are append-only logs (multi-user-sync step 0, baseline C2b: two people approving at once
+  // lost one decision 30 times in 30 when each page wrote the whole list back). A write names only its new entry and the host
+  // appends it (the page's appendKeys), so a stale tab or a second person never drops another's entry. Documents written before
+  // hold the same array: nothing to migrate.
 
   /**
    * An edit or a retry asked at the open gate: recorded in run.decisions and run.gate_requests (status waiting), like
    * change_requests. It launches nothing: the engine acts on it once it is connected. Null for any gate but the open one,
-   * or another kind. The patch goes under `run`.
+   * or another kind. The patch goes under `run` and carries only the new entries, which the host appends (see above).
    */
   // deck-gate-edits (#264's asks): with `extra` the request carries an `id`, and the next build_deck sends it to the engine, which acts on it
   // once and reports run.human: `note` for a retry (live runs only: a replay refuses it in words), `own` {line, idea} for the person's own
@@ -1341,7 +1344,6 @@ var DeckLogic = (function () {
   var REQ_KINDS = { edit: 1, retry: 1, own: 1 }, NOTE_MAX = 1000, WORDS_MAX = 600;
   function gateRequest(run, gateId, kind, by, at, extra) {
     if (!isObj(run) || !isObj(run.gate) || run.gate.id !== gateId || !own(REQ_KINDS, kind)) return null;
-    var asked = (Array.isArray(run.gate_requests) ? run.gate_requests : []).filter(isObj);
     var q = { gate: gateId, kind: kind, at: at, status: 'waiting' };
     if (isObj(extra)) {
       if (!/^[A-Za-z0-9_.:-]{1,80}$/.test(str(extra.id)) || kind === 'edit') return null;
@@ -1354,8 +1356,8 @@ var DeckLogic = (function () {
       }
     } else if (kind === 'own') return null;
     return {
-      decisions: decisionsOf(run).concat([{ gate: gateId, kind: kind, by: by, at: at }]),
-      gate_requests: asked.concat([q])
+      decisions: [{ gate: gateId, kind: kind, by: by, at: at }],
+      gate_requests: [q]
     };
   }
 
@@ -2397,6 +2399,14 @@ var DeckLogic = (function () {
    * an approval by 'engine'), said as chosen by the deck builder, with its reason. A person's own approval at a gate wins over the engine's.
    * Each row: { gate, by: 'person' | 'engine', text, line? } (line: the idea the deck builder chose).
    */
+  /**
+   * Who approved, in words: a sign-off records the signed-in person as human:<id> (shown as the id), 'human:you' when the page could
+   * not ask who that is (shown as You); an older document's own words ('You', a name) are shown as written.
+   */
+  function approverName(by) {
+    var b = by == null ? '' : String(by);
+    return b === 'human:you' ? 'You' : b.replace(/^human:/, '');
+  }
   function historyRows(run) {
     var r = isObj(run) ? run : {}, ap = isObj(r.approvals) ? r.approvals : {};
     var auto = isObj(r.auto) && isObj(r.auto.approvals) ? r.auto.approvals : {}, rows = [];
@@ -2409,7 +2419,7 @@ var DeckLogic = (function () {
     Object.keys(ap).forEach(function (k) {
       var a = ap[k];
       if (!isObj(a)) return;
-      rows.push(a.by === 'engine' ? engineRow(k, a) : { gate: k, by: 'person', text: String(a.by == null ? '' : a.by) + ' approved the ' + k });
+      rows.push(a.by === 'engine' ? engineRow(k, a) : { gate: k, by: 'person', text: approverName(a.by) + ' approved the ' + k });
     });
     Object.keys(auto).forEach(function (k) {
       if (!isObj(auto[k]) || (Object.prototype.hasOwnProperty.call(ap, k) && isObj(ap[k]))) return;
@@ -3672,7 +3682,7 @@ var DeckLogic = (function () {
     var out = {
       state: ap ? 'approved' : 'open', agent: 'approval', name: a.name, role: a.role,
       activity: ap ? 'complete' : 'human', word: ap ? 'Approved' : ACTIVITY_WORD.human,
-      by: ap ? str(ap.by).trim() : '', at: ap ? str(ap.at) : '', step_index: null, step_total: null,
+      by: ap ? approverName(str(ap.by).trim()) : '', at: ap ? str(ap.at) : '', step_index: null, step_total: null,
       to_supply: t.count, verified: c.verified, total: c.total, open: c.open, needs: ny.total, listed: !!ny.top,
       clear: ny.total === 0 && t.count === 0 && c.open === 0
     };
@@ -3684,7 +3694,7 @@ var DeckLogic = (function () {
 
   /**
    * Approve the deck: recorded like a gate approval. run.approvals.deck = { by, at, decision: 'approve' }, a decision
-   * { gate: 'deck', kind: 'approve' } added to run.decisions, the review stage done, the agent feed cleared (the server
+   * { gate: 'deck', kind: 'approve' } appended to run.decisions (only the new entry is sent), the review stage done, the agent feed cleared (the server
    * writes the next one). Refused (null) unless the run is done with no gate open and the deck is not yet approved.
    * The patch goes under `run`; stages are copied whole (the store replaces arrays).
    */
@@ -3700,7 +3710,7 @@ var DeckLogic = (function () {
     var approvals = {};
     Object.keys(isObj(run.approvals) ? run.approvals : {}).forEach(function (k) { approvals[k] = run.approvals[k]; });
     approvals.deck = { by: by, at: at, decision: 'approve' };
-    return { stages: stages, approvals: approvals, agent: null, decisions: decisionsOf(run).concat([{ gate: 'deck', kind: 'approve', by: by, at: at }]) };
+    return { stages: stages, approvals: approvals, agent: null, decisions: [{ gate: 'deck', kind: 'approve', by: by, at: at }] };
   }
 
   // The four formats, in the order the Export card lists them: key, mark, name, action, what the older `true` shape says.
@@ -4148,7 +4158,7 @@ var DeckLogic = (function () {
     makePicturesOf: makePicturesOf, makePicturesPatch: makePicturesPatch, pictureActionPatch: pictureActionPatch, picturePanel: picturePanel, pictureTray: pictureTray,
     picturesFromHtml: picturesFromHtml, thumbsFromHtml: thumbsFromHtml, railThumb: railThumb, miniLook: miniLook, miniDark: miniDark, miniForm: miniForm, miniSlide: miniSlide, changedSinceBuilt: changedSinceBuilt, stageView: stageView, slideStep: slideStep, notesPreview: notesPreview, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, clientCopyOf: clientCopyOf, reportLine: reportLine,
     isCostCap: isCostCap, isStopped: isStopped, AGENTS: AGENTS, ACTIVITY_WORD: ACTIVITY_WORD, circleSvg: circleSvg, agentState: agentState, circleSizeFor: circleSizeFor, circleCentreSize: circleCentreSize, circleSays: circleSays, arcPath: arcPath, runView: runView, plainError: plainError, ENGINE_STATE: ENGINE_STATE,
-    upstreamSummary: upstreamSummary, startDefaults: startDefaults, readLine: readLine, promptChips: promptChips, stopAllOf: stopAllOf, stopAllPatch: stopAllPatch, historyRows: historyRows, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, docLine: docLine, DOC_TEXT_MAX: DOC_TEXT_MAX, isTextDoc: isTextDoc, docEntry: docEntry, docRead: docRead, canReadDoc: canReadDoc, docStatus: docStatus, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
+    upstreamSummary: upstreamSummary, startDefaults: startDefaults, readLine: readLine, promptChips: promptChips, stopAllOf: stopAllOf, stopAllPatch: stopAllPatch, historyRows: historyRows, approverName: approverName, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, docLine: docLine, DOC_TEXT_MAX: DOC_TEXT_MAX, isTextDoc: isTextDoc, docEntry: docEntry, docRead: docRead, canReadDoc: canReadDoc, docStatus: docStatus, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
     canBuild: canBuild, gapView: gapView, questionState: questionState, answerPatch: answerPatch,
     DECK_TYPES: DECK_TYPES, deckTypeOf: deckTypeOf, typeHints: typeHints, kindOfType: kindOfType, typePatch: typePatch,
     DECK_TYPE_CARDS: DECK_TYPE_CARDS, cardOf: cardOf, typeCaption: typeCaption, SIZES: SIZES, defaultSize: defaultSize, sizeOf: sizeOf, recipesOn: recipesOn, sizePatch: sizePatch, pickPatch: pickPatch, builtTypeOf: builtTypeOf, offeredCards: offeredCards,
@@ -5424,10 +5434,14 @@ var DeckSources = (function () {
   }
   // The person's logs (review.edits, review.rewrites, review.appendix) are appended by the host, never sent whole (Review B, blocker 2):
   // a write names only its new entries with append_keys, so a stale tab or two saves landing out of order never drop another's entry.
-  var APPEND_KEYS = ['edits', 'rewrites', 'appendix'];
+  // The run's logs (run.decisions, run.gate_requests: every approve, edit or retry at a gate) are appended the same way (multi-user-sync
+  // step 0): two people approving different gates, or two tabs, each keep their entry.
+  var APPEND_KEYS = ['edits', 'rewrites', 'appendix'], RUN_APPEND_KEYS = ['decisions', 'gate_requests'];
   function appendKeys(obj) {
-    var rv = obj && typeof obj === 'object' && obj.review;
-    return rv && typeof rv === 'object' ? APPEND_KEYS.filter(function (k) { return Array.isArray(rv[k]); }).map(function (k) { return 'review.' + k; }) : [];
+    var rv = obj && typeof obj === 'object' && obj.review, rn = obj && typeof obj === 'object' && obj.run;
+    var out = rv && typeof rv === 'object' ? APPEND_KEYS.filter(function (k) { return Array.isArray(rv[k]); }).map(function (k) { return 'review.' + k; }) : [];
+    if (rn && typeof rn === 'object') RUN_APPEND_KEYS.forEach(function (k) { if (Array.isArray(rn[k])) out.push('run.' + k); });
+    return out;
   }
   /** Why a write was not saved, in plain words (Review B, major 5: the log's 500-entry cap, a refused or lost write). */
   function notSaved(res) {
@@ -6712,7 +6726,7 @@ var DeckSources = (function () {
   }
   function sendAsk(s, kind, extra, said) {
     if (JOB && BUSY_JOB[JOB.state]) { toast('The deck builder is still working on this step.'); return; }
-    var gid = s.run.gate.id, req = L.gateRequest(s.run, gid, kind, 'You', now(), extra);
+    var gid = s.run.gate.id, req = L.gateRequest(s.run, gid, kind, approver(), now(), extra);
     if (!req) { toast(kind === 'own' ? 'Write the line and the sentence first.' : 'That cannot be sent at this sign-off.'); return; }
     var wrote = put({ run: req }, kind + ' ' + gid, 'gate ' + s.run.gate.n + ' of ' + s.run.gate.of + ': sent to the engine');
     toast(said);
@@ -7464,6 +7478,12 @@ var DeckSources = (function () {
   function editId(kind) { editSeq += 1; return (kind || 'ed') + '_' + Date.now().toString(36) + '_' + editSeq; }
   /** The person, as an edit records them: human:<id> (the shell's clan:me, asked once), human:you until it answers. */
   function meNow() { return 'human:' + (ME || 'you'); }
+  /**
+   * Who approves a gate or the deck, or asks at one (run.approvals, run.decisions): the signed-in person, human:<id> from the shell's
+   * clan:me, asked on load (multi-user-sync step 0: it was always 'You', so two people's sign-offs read the same). 'You' only where no
+   * shell answers (the page opened on its own).
+   */
+  function approver() { askMe(); return ME ? 'human:' + ME : 'You'; }
   function askMe() {
     if (ME || !(window.clan && typeof window.clan.me === 'function')) return;
     try {
@@ -9269,7 +9289,7 @@ var DeckSources = (function () {
       if (view.idea.editing !== null) { toast('Finish the words you are writing first: Done (' + MOD + '↵) or Cancel (Esc).'); return; }
       var own = { line: view.idea.line, idea: view.idea.idea };
       if (!mwOn()) {
-        var oq = L.gateRequest(s.run, s.run.gate.id, 'own', 'You', now(), { id: requestId(), own: own });
+        var oq = L.gateRequest(s.run, s.run.gate.id, 'own', approver(), now(), { id: requestId(), own: own });
         if (!oq) { toast('Write the line and the sentence first.'); return; }
         put({ run: oq }, 'own idea', 'gate 3 of 3: queued for the next build, launches nothing');
         toast('Queued: the work is written around your idea the next time the deck is built. Nothing has changed yet.');
@@ -9509,7 +9529,7 @@ var DeckSources = (function () {
     }
     if (a.approve === 'deck') {
       // Approve the deck: recorded like a gate approval (run.approvals.deck, run.decisions), with what was still open said.
-      var ds = L.deckApproval(s.raw), nd = ds && ds.state === 'open' ? L.approveDeck(s.run, 'You', now()) : null;
+      var ds = L.deckApproval(s.raw), nd = ds && ds.state === 'open' ? L.approveDeck(s.run, approver(), now()) : null;
       if (!nd) return;
       put({ run: nd }, 'approve deck', 'deck approved: ' + (ds.clear ? 'nothing open' : ds.to_supply + ' to supply, ' + (ds.total - ds.open) + ' of ' + ds.total + ' to confirm verified'));
       toast('Deck approved. Its files are in Downloads, under the slide.');
@@ -9543,7 +9563,7 @@ var DeckSources = (function () {
         // With an engine behind the document, approving writes only the person's decision. The engine's next stage is then asked for, and
         // what it reports lands as the middleware's change: the page never writes run.state, stages, gate or agent itself.
         if (JOB && BUSY_JOB[JOB.state]) { toast('The deck builder is still working on this step.'); return; }
-        var human = L.humanApproval(runNow(s.run), gv.id, 'You', now(), choice);
+        var human = L.humanApproval(runNow(s.run), gv.id, approver(), now(), choice);
         if (!human) { toast('That step cannot be approved from here. Reload the page and try again.'); return; }
         view.pick = null;
         if (sp) { human.storyline_edit = sp.storyline_edit; if (sp.storyline_edit) why += ': your storyline'; }
@@ -9561,7 +9581,7 @@ var DeckSources = (function () {
         thenBuild(wrote);
         return;
       }
-      var next = L.approveGate(runNow(s.run), gv.id, 'You', now(), choice);
+      var next = L.approveGate(runNow(s.run), gv.id, approver(), now(), choice);
       if (!next) { toast('That step cannot be approved from here. Reload the page and try again.'); return; }
       view.pick = null;
       if (sp) next.storyline_edit = sp.storyline_edit;
@@ -9587,7 +9607,7 @@ var DeckSources = (function () {
     if (a.retry && s.run.gate && mwOn()) { view.retry = s.run.gate.id; clearFields(); return render(); }   // #264: the note goes with the ask
     if (a.edit || a.retry) {
       // At the open gate an edit or a retry is recorded (run.decisions, run.gate_requests) and launches nothing.
-      var kind = a.edit ? 'edit' : 'retry', req = s.run.gate ? L.gateRequest(s.run, s.run.gate.id, kind, 'You', now()) : null;
+      var kind = a.edit ? 'edit' : 'retry', req = s.run.gate ? L.gateRequest(s.run, s.run.gate.id, kind, approver(), now()) : null;
       var asks = kind === 'edit' && s.run.gate && s.run.gate.id === 'storyline' ? storyNow(s) : null;   // deck-beat-editor: the person's beats are the agents' brief
       if (asks) {
         if (asks.editing !== null) { toast('Finish the beat you are writing first: Done (' + MOD + '↵) or Cancel (Esc).'); return; }
@@ -9816,6 +9836,8 @@ var DeckSources = (function () {
     // The bridge fires these when the document's data changes or loads, and sets data-color-scheme itself.
     window.addEventListener('clan:dataupdated', render);
     window.addEventListener('napkin:ready', render);
+    // Who signs off (approver): asked once the page has loaded, since the bridge is injected after this script.
+    window.addEventListener('load', function () { askMe(); });
     // The centred circle follows the window's size.
     window.addEventListener('resize', function () {
       var app = document.getElementById('app');

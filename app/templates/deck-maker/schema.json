@@ -775,7 +775,7 @@
         },
         "decisions": {
           "type": "array",
-          "description": "Every approve, edit or retry at a gate, in order, and the deck approval (gate `deck`).",
+          "description": "Every approve, edit or retry at a gate, in order, and the deck approval (gate `deck`). Append-only: the app sends only its new entry with append_keys ['run.decisions'], and the host appends it. `by` is the signed-in person (human:<id>); older documents may hold 'You'.",
           "items": {
             "type": "object",
             "required": [
@@ -804,7 +804,7 @@
         },
         "gate_requests": {
           "type": "array",
-          "description": "An edit, a retry or the person's own idea asked for at a gate. Without an id it is a record and launches nothing; with an id (deck-gate-edits) the next build sends it to the engine, which acts on it once and reports run.human.",
+          "description": "An edit, a retry or the person's own idea asked for at a gate, appended like run.decisions (append_keys ['run.gate_requests']). Without an id it is a record and launches nothing; with an id (deck-gate-edits) the next build sends it to the engine, which acts on it once and reports run.human.",
           "items": {
             "type": "object",
             "required": [
