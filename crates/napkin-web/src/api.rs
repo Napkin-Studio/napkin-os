@@ -367,13 +367,16 @@ async fn library_listing(
     use crate::timing::{blocking, single_flight, Lane};
     // One scan for every tab that asks while it runs (features/phase-0a.clan): ten polling tabs cost one
     // computation, in the scan lane, never a runtime worker.
-    let key = format!(
-        "library:{}:{}",
-        tenant.as_str(),
-        query.as_deref().unwrap_or("")
-    );
+    // Keyed by the tenant's write count: a request that comes after a write never joins a scan that began
+    // before it.
+    let ws = ctx.workspace(&tenant);
+    let (root, writes) = ws
+        .tenant_store
+        .as_ref()
+        .map(|t| (t.root().display().to_string(), t.generation()))
+        .unwrap_or_else(|| (format!("{:p}", Arc::as_ptr(&ws)), 0));
+    let key = format!("library:{root}:{writes}:{}", query.as_deref().unwrap_or(""));
     let json = single_flight(Lane::Scan, key, move || {
-        let ws = ctx.workspace(&tenant);
         let filter = LibraryFilter::from_query(query.as_deref().unwrap_or(""));
         let listing = napkin_host::scan_library(&*ws.store, &ws.library, &filter);
         Arc::new(serde_json::to_vec(&listing).unwrap_or_default())
