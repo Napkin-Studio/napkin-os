@@ -47,10 +47,13 @@ pub struct DeskMemo {
     inner: parking_lot::Mutex<Lru>,
 }
 
+/// When it was last used, the version it is for, and what was worked out.
+type Kept = (u64, String, Arc<Map<String, Value>>);
+
 #[derive(Default)]
 struct Lru {
     tick: u64,
-    map: HashMap<(TenantId, String), (u64, String, Arc<Map<String, Value>>)>,
+    map: HashMap<(TenantId, String), Kept>,
 }
 
 impl DeskMemo {
