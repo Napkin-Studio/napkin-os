@@ -21,6 +21,8 @@ export interface PeopleApi {
   list(): Promise<PeopleList>
   add(body: { name: string; agency: string; username?: string }): Promise<PersonRow>
   rename(id: string, name: string): Promise<PersonRow>
+  /** Set or clear a person's role label (PATCH /api/admin/people/{id} {role}): display only. */
+  setRole?(id: string, role: string | null): Promise<PersonRow>
   remove(id: string): Promise<PersonRow>
   /** Close a person's open blank-password claim (POST /api/admin/people/{id}/close-claim); answers the person. */
   closeClaim(id: string): Promise<PersonRow>
@@ -78,6 +80,7 @@ export const httpPeopleApi: PeopleApi = {
   list: () => call('GET', '/admin/people'),
   add: body => call('POST', '/admin/people', body),
   rename: (id, name) => call('PATCH', `/admin/people/${encodeURIComponent(id)}`, { name }),
+  setRole: (id, role) => call('PATCH', `/admin/people/${encodeURIComponent(id)}`, { role: role?.trim() || null }),
   remove: id => call('DELETE', `/admin/people/${encodeURIComponent(id)}`),
   closeClaim: id => call('POST', `/admin/people/${encodeURIComponent(id)}/close-claim`),
   agencies: async () => {

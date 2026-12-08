@@ -13,7 +13,7 @@ import { hasServer, host } from '../../host'
 import type { DecisionsView, LibraryItem, UpstreamView } from '../../host'
 import { needsOf } from '../decisions/needs'
 import { needsYou } from '../landing/model'
-import { thinOf, type DocFacts, type Facts } from './deskData'
+import { newestEdit, thinOf, type DocFacts, type Facts } from './deskData'
 import { limiter, READING } from './limiter'
 
 /** How many documents the desk reads: the newest, and every one that needs a call. */
@@ -33,7 +33,7 @@ const stampOf = (i: LibraryItem) => `${i.updated_at}:${i.state?.needs_you ?? 0}:
 
 /** The facts one document's chain and upstream give. */
 export function factsOf(view: DecisionsView, up: UpstreamView | null): DocFacts {
-  const newest = view.decisions.find(b => !b.superseded) ?? view.decisions[0]
+  const newest = newestEdit(view.decisions)
   const parent = up?.upstream.find(u => u.direct && u.status === 'changed')
   return {
     editor: newest ? { name: newest.who.name, you: !!newest.who.you, at: newest.decision.timestamp } : null,

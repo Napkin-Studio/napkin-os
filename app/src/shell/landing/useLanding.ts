@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addClient, adoptNames, loadArchived, loadLegacy, loadLanding, renameClient, setArchived, type LandingData, type LandingHost, type ManageHost } from './store'
 import { makeSettler, type SettleHost } from './settle'
+import { useHandoffChanged } from '../handoff/useHandoffChanged'
 import type { ClientMaterial, ClientRecord, LegacyName } from '../../host'
 
 export type LandingState = 'loading' | 'ready' | 'unavailable'
@@ -75,6 +76,9 @@ export function useLanding(host: LandingHost & ManageHost & SettleHost, active: 
       document.removeEventListener('visibilitychange', wake)
     }
   }, [reload, active, enabled])
+
+  // A handoff changed somewhere in the agency: read again at once, so Assigned to me is current within the event.
+  useHandoffChanged(reload, enabled)
 
   const add = useCallback(async (name: string, material?: ClientMaterial) => {
     const refused = await addClient(host, name, material)

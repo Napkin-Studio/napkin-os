@@ -47,6 +47,10 @@ export interface DocBar {
   /** Portals › Make from this …: the apps that take this document as a spin-off source (host.spinoffTargets()). */
   targets: SpinoffTarget[]
   onSpinoff: (appId: string) => void
+  /** Portals › Spin off and assign (person handoff): make it, then hand the new one to people. Absent off the server. */
+  onSpinoffAssign?: (appId: string, tool?: string) => void
+  /** Assign… (or Reassign…) in More ▾: hand this document to people (shell/handoff). Absent off the server. */
+  onAssign?: () => void
   /** A new document of the same app for the same client (Portals' last row until the plate's card holds it). */
   onStartFresh?: () => void
   /** What it was made from (`GET /upstream`); absent when it was made from nothing the host holds. */
@@ -298,6 +302,7 @@ export function portalsInput(doc: DocBar, openLinkList?: () => void): PortalsInp
     onUpdateLinked: doc.onUpdateLinked,
     onUnlink: doc.onUnlink,
     onMake: doc.onSpinoff,
+    onMakeAssign: doc.onSpinoffAssign,
     ...(targets.length ? { onLinkList: openLinkList, linkNoun: linkNoun(targets), linkLocked: targets.some(t => t.locked) || !doc.onLink || !openLinkList ? LINK_LOCKED : null } : {}),
     onStartFresh: doc.card ? undefined : doc.onStartFresh,
     onHistory: doc.onLineage,
@@ -312,6 +317,7 @@ export function moreItems(doc: DocBar, user?: string | null, onSignOut?: () => v
     ...(doc.onToggleEdit && !doc.editMode
       ? [{ label: 'Edit', hint: 'Change it yourself. Every change is kept as yours.', run: doc.onToggleEdit }]
       : []),
+    ...(doc.onAssign ? [{ label: 'Assign…', hint: 'Hand it to someone: they see it under Assigned to me', run: doc.onAssign }] : []),
     { label: 'Open…', hint: 'Open another .clan file', run: doc.onOpenFile },
     { label: 'Save as…', hint: 'Keep a copy of this file', run: doc.onSave },
     ...(doc.onKeepOffline
