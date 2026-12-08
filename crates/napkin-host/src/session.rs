@@ -222,6 +222,13 @@ pub(crate) static SAVE_COUNT: std::sync::atomic::AtomicUsize =
     std::sync::atomic::AtomicUsize::new(0);
 
 impl Session {
+    /// The view lock. A panic inside one request's operation must not make every later request on this
+    /// document panic too (features/phase-0a.clan), so a poisoned lock is taken back: operations build a new
+    /// snapshot and swap it in whole, so a panic leaves the last good one in place.
+    fn view_lock(&self) -> std::sync::MutexGuard<'_, ViewState> {
+        self.view.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     /// A session acting as the local user — what the desktop and browser
     /// shells want, and what every existing caller got before `Ctx` existed.
     pub fn new(store: Arc<dyn DocStore>) -> Self {
@@ -255,7 +262,7 @@ impl Session {
 
     /// The open snapshot: the view lock is held only to take a handle on it.
     fn snapshot_now(&self) -> Option<Arc<Document>> {
-        self.view.lock().unwrap().open.clone()
+        self.view_lock().open.clone()
     }
 
     /// Run a read against the open snapshot, or fail with "no file open".
@@ -303,7 +310,7 @@ impl Session {
         ctx: &Ctx,
         op: impl FnOnce(&Ctx, &Document) -> HostResult<Outcome>,
     ) -> HostResult<Applied> {
-        let mut view = self.view.lock().unwrap();
+        let mut view = self.view_lock();
         let open = view.open.clone().ok_or_else(HostError::no_file_open)?;
         // A document made before its app widened its schema is written under the app's newer
         // schema when that only widens ([`crate::ops::upgrade`], owner decision 2026-11-25).
@@ -346,7 +353,7 @@ impl Session {
     }
 
     pub fn is_open(&self) -> bool {
-        self.view.lock().unwrap().open.is_some()
+        self.view_lock().open.is_some()
     }
 
     pub fn trusted(&self) -> bool {
@@ -439,7 +446,7 @@ impl Session {
         mark: &mut dyn FnMut(OpenMark),
     ) -> HostResult<OpenResult> {
         loop {
-            let began = self.view.lock().unwrap().installs;
+            let began = self.view_lock().installs;
             // One read: the snapshot holds the bytes it was built from (#10).
             let bytes = self.store.parts().read(&id)?;
             mark(OpenMark::Read { bytes: bytes.len() });
@@ -448,7 +455,7 @@ impl Session {
             let doc = view::resolve(&*self.store, doc, NAPKIN_PUBLIC_KEY);
             mark(OpenMark::Resolved);
             let shown = {
-                let mut state = self.view.lock().unwrap();
+                let mut state = self.view_lock();
                 mark(OpenMark::Locked);
                 if state.installs == began {
                     let doc = Arc::new(doc);
@@ -527,7 +534,7 @@ impl Session {
     /// request ([`read::attach_deck_documents`]). A no-op with nothing open,
     /// for any other task and for any other app.
     pub fn attach_deck_documents(&self, payload: &Value, context: &mut Value) {
-        if let Some(d) = self.view.lock().unwrap().open.as_ref() {
+        if let Some(d) = self.view_lock().open.as_ref() {
             read::attach_deck_documents(d, self.store.blobs(), payload, context);
         }
     }
@@ -592,11 +599,11 @@ impl Session {
     // ── Transient view state ────────────────────────────────────────────────
 
     pub fn set_edit_mode(&self, active: bool) {
-        self.view.lock().unwrap().edit_mode = active;
+        self.view_lock().edit_mode = active;
     }
 
     pub fn edit_mode(&self) -> bool {
-        self.view.lock().unwrap().edit_mode
+        self.view_lock().edit_mode
     }
 
     // ── Writing ─────────────────────────────────────────────────────────────
@@ -852,6 +859,23 @@ mod tests {
 
     fn saves() -> usize {
         SAVE_COUNT.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    // features/phase-0a.clan: a panic while one request holds the view lock must not make every later request
+    // on the same document panic on a poisoned lock.
+    #[test]
+    fn a_panic_under_the_view_lock_does_not_poison_later_requests() {
+        let (_dir, session, _id) = open_temp_clan();
+        let session = std::sync::Arc::new(session);
+        let s = session.clone();
+        let _ = std::thread::spawn(move || {
+            let _held = s.view_lock();
+            panic!("an operation that panics");
+        })
+        .join();
+        assert!(session.view.is_poisoned());
+        assert!(session.is_open());
+        assert_eq!(session.title().unwrap(), "Viewer Test");
     }
 
     // Regression for #10: opening must not read the file from disk twice.
@@ -1538,9 +1562,7 @@ mod tests {
             read_of: Mutex::new(None),
             read: Park::new(),
         });
-        let session = Arc::new(
-            Session::new(store.clone()),
-        );
+        let session = Arc::new(Session::new(store.clone()));
         session.open(room.clone()).unwrap();
         (dir, store, session, room)
     }
@@ -1560,11 +1582,7 @@ mod tests {
     fn the_view_lock_is_free_while_a_read_scans_the_tenant() {
         let (_dir, store, session, _room) = room_on_a_parked_store();
         let mut held = Vec::new();
-        for path in [
-            "/related",
-            "/attach-targets",
-            "/upstream",
-        ] {
+        for path in ["/related", "/attach-targets", "/upstream"] {
             let (entered, release) = store.scan.arm();
             let scan = {
                 let session = session.clone();

@@ -125,6 +125,35 @@ pub async fn api_proxy(
     cfg: &dyn HostConfig,
     body: &str,
 ) -> HostResult<(Value, Vec<HostEvent>)> {
+    let prepared = proxy_prepare(session, body)?;
+    let reply = proxy_send(cfg, &prepared).await;
+    Ok(proxy_finish(ctx, session, &prepared, reply))
+}
+
+/// An `/api-proxy` call made ready to send: what [`proxy_prepare`] built from the document, owned, so the
+/// network wait holds no lock and no borrow (features/phase-0a.clan: a server runs the two synchronous
+/// halves on its blocking pool and only the wait on its runtime).
+#[derive(Debug, Clone)]
+pub struct Prepared {
+    kind: String,
+    outgoing: Value,
+}
+
+impl Prepared {
+    /// The request kind (`middleware`, `agent`, …).
+    pub fn kind(&self) -> &str {
+        &self.kind
+    }
+
+    /// Whether the reply is acted on ([`proxy_finish`] writes the document): a write, not a read.
+    pub fn writes(&self) -> bool {
+        self.kind == middleware::REQUEST_KIND
+    }
+}
+
+/// The synchronous first half of [`api_proxy`]: parse the body and build the outgoing call with the open
+/// artifact's intelligence layer (chain, data, schema, members, extracted text, attached deck files).
+pub fn proxy_prepare(session: &Session, body: &str) -> HostResult<Prepared> {
     let req: Value = serde_json::from_str(body)
         .map_err(|e| HostError::bad_request(format!("invalid JSON: {e}")))?;
     let kind = req
@@ -149,11 +178,26 @@ pub async fn api_proxy(
     }
     let outgoing =
         serde_json::json!({ "request_kind": kind, "payload": payload, "clan": clan_ctx });
-    let reply = proxy_call(cfg, &kind, outgoing).await;
-    if kind == middleware::REQUEST_KIND {
-        return Ok(session.settle_middleware(ctx, reply));
+    Ok(Prepared { kind, outgoing })
+}
+
+/// The network half of [`api_proxy`]: send the prepared call and wait for the answer.
+pub async fn proxy_send(cfg: &dyn HostConfig, prepared: &Prepared) -> Value {
+    proxy_call(cfg, &prepared.kind, prepared.outgoing.clone()).await
+}
+
+/// The synchronous last half of [`api_proxy`]: a middleware reply is settled into the document
+/// ([`Session::settle_middleware`]); any other reply goes back to the app as the endpoint answered.
+pub fn proxy_finish(
+    ctx: &Ctx,
+    session: &Session,
+    prepared: &Prepared,
+    reply: Value,
+) -> (Value, Vec<HostEvent>) {
+    if prepared.writes() {
+        return session.settle_middleware(ctx, reply);
     }
-    Ok((reply, Vec::new()))
+    (reply, Vec::new())
 }
 
 /// Home-screen prompt → the unified proxy with `request_kind = "agent"`.

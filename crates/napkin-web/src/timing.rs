@@ -88,8 +88,19 @@ fn with(f: impl FnOnce(&mut Record)) {
 /// reads the whole tenant holds a blocking thread, never one of the runtime's workers that every other tenant's
 /// requests run on. What `f` notes (phases, bytes, the document) is added to this request's line, and every
 /// host read it makes is timed ([`reads`]). A panic in `f` is the request's panic, as it would have been inline.
-pub async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+///
+/// `lane` bounds how many such jobs run at once (see [`Lane`]); the wait for a permit is the `lane` phase.
+pub async fn blocking<T: Send + 'static>(lane: Lane, f: impl FnOnce() -> T + Send + 'static) -> T {
+    let waited = Instant::now();
+    let _permit = match lane.semaphore() {
+        Some(s) => Some(s.acquire().await.expect("lane semaphores are never closed")),
+        None => None,
+    };
+    if lane != Lane::Free {
+        add("lane", ms_since(waited));
+    }
     let joined = tokio::task::spawn_blocking(move || {
+        let _job = jobs::start();
         BLOCKING.with(|b| *b.borrow_mut() = Some(Record::default()));
         let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| reads(f)));
         let noted = BLOCKING.with(|b| b.borrow_mut().take()).unwrap_or_default();
@@ -145,6 +156,159 @@ pub fn reads<T>(f: impl FnOnce() -> T) -> T {
         }),
         f,
     )
+}
+
+/// Where a blocking job runs (features/phase-0a.clan). A lane is a FIFO semaphore: at most this many jobs of
+/// its kind hold blocking threads at once, so on one vCPU heavy work cannot crowd out the rest.
+///
+/// - `Write`: writes and cold opens, 2 at a time.
+/// - `Scan`: cross-document reads (library, link targets, related), 2 at a time; pair with [`single_flight`].
+/// - `Export`: downloads, exports and PDFs, 1 at a time.
+/// - `Background`: derivers, sweeps, audits, 1 at a time, taken per item so it yields between documents.
+/// - `Free`: light, bounded work (a warm read, a small file): the blocking pool with no lane.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Lane {
+    Write,
+    Scan,
+    Export,
+    Background,
+    Free,
+}
+
+impl Lane {
+    /// Permits per lane.
+    pub const fn permits(self) -> usize {
+        match self {
+            Lane::Write | Lane::Scan => 2,
+            Lane::Export | Lane::Background => 1,
+            Lane::Free => 0,
+        }
+    }
+
+    fn semaphore(self) -> Option<&'static tokio::sync::Semaphore> {
+        use std::sync::OnceLock;
+        use tokio::sync::Semaphore;
+        static LANES: OnceLock<[Semaphore; 4]> = OnceLock::new();
+        let lanes = LANES.get_or_init(|| {
+            [
+                Semaphore::new(Lane::Write.permits()),
+                Semaphore::new(Lane::Scan.permits()),
+                Semaphore::new(Lane::Export.permits()),
+                Semaphore::new(Lane::Background.permits()),
+            ]
+        });
+        match self {
+            Lane::Write => Some(&lanes[0]),
+            Lane::Scan => Some(&lanes[1]),
+            Lane::Export => Some(&lanes[2]),
+            Lane::Background => Some(&lanes[3]),
+            Lane::Free => None,
+        }
+    }
+
+    /// Take a permit from a thread that is not on the runtime (a background loop). Returns when one is free.
+    pub fn acquire_blocking(self) -> Option<tokio::sync::SemaphorePermit<'static>> {
+        let s = self.semaphore()?;
+        loop {
+            if let Ok(p) = s.try_acquire() {
+                return Some(p);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+}
+
+/// Run `f` once for every caller that asks with the same `key` while it runs: they all get its result
+/// (one /library computation for ten tabs polling at once). The work runs in `lane`.
+pub async fn single_flight<T>(lane: Lane, key: String, f: impl FnOnce() -> T + Send + 'static) -> T
+where
+    T: Clone + Send + Sync + 'static,
+{
+    use std::any::Any;
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex, OnceLock};
+    type Cell<T> = tokio::sync::OnceCell<T>;
+    static FLIGHTS: OnceLock<Mutex<HashMap<String, Arc<dyn Any + Send + Sync>>>> = OnceLock::new();
+    let flights = FLIGHTS.get_or_init(Default::default);
+    let cell: Arc<Cell<T>> = {
+        let mut map = flights.lock().unwrap_or_else(|e| e.into_inner());
+        match map
+            .get(&key)
+            .and_then(|c| c.clone().downcast::<Cell<T>>().ok())
+        {
+            Some(c) => c,
+            None => {
+                let c = Arc::new(Cell::<T>::new());
+                map.insert(key.clone(), c.clone());
+                c
+            }
+        }
+    };
+    let mut f = Some(f);
+    let out = cell
+        .get_or_init(|| {
+            let f = f.take().expect("runs once");
+            blocking(lane, f)
+        })
+        .await
+        .clone();
+    if f.is_none() {
+        // This caller did the work: the next request computes afresh.
+        let mut map = flights.lock().unwrap_or_else(|e| e.into_inner());
+        if map
+            .get(&key)
+            .is_some_and(|c| Arc::as_ptr(c) as *const () == Arc::as_ptr(&cell) as *const ())
+        {
+            map.remove(&key);
+        }
+    }
+    out
+}
+
+/// Running blocking jobs, for the readiness check: the age of the oldest says whether the pool is stuck.
+pub mod jobs {
+    use std::collections::BTreeMap;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::{Mutex, OnceLock};
+    use std::time::Instant;
+
+    fn running() -> &'static Mutex<BTreeMap<u64, Instant>> {
+        static RUNNING: OnceLock<Mutex<BTreeMap<u64, Instant>>> = OnceLock::new();
+        RUNNING.get_or_init(Default::default)
+    }
+
+    /// Marks a job running until dropped.
+    pub struct Job(u64);
+
+    pub fn start() -> Job {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        running()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id, Instant::now());
+        Job(id)
+    }
+
+    impl Drop for Job {
+        fn drop(&mut self) {
+            running()
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&self.0);
+        }
+    }
+
+    /// Milliseconds the oldest running job has run, if any is running.
+    pub fn oldest_ms() -> Option<u128> {
+        let r = running().lock().unwrap_or_else(|e| e.into_inner());
+        r.values().min().map(|t| t.elapsed().as_millis())
+    }
+
+    /// How many jobs are running.
+    pub fn count() -> usize {
+        running().lock().unwrap_or_else(|e| e.into_inner()).len()
+    }
 }
 
 /// A short, stable stand-in for `s`: the first 8 hex digits of its sha256.

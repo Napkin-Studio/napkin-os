@@ -73,20 +73,23 @@ async fn trash_document(
     account: Option<Extension<Account>>,
     Path((_t, doc)): Path<(String, String)>,
 ) -> ApiResult<Json<Value>> {
-    let ws = ctx.workspace(&tenant);
-    let id = DocId::new(doc);
-    let at = now_ms();
-    let by = account.map(|Extension(a)| {
-        a.name
-            .filter(|n| !n.trim().is_empty())
-            .unwrap_or(a.username)
-    });
-    store(&ws)?.trash(&id, at, by.as_deref())?;
-    ws.forget(&id);
-    Ok(Json(json!({
-        "trashed": true,
-        "restorable_until": rfc3339(at + RETAIN_DAYS * DAY_MS),
-    })))
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        let ws = ctx.workspace(&tenant);
+        let id = DocId::new(doc);
+        let at = now_ms();
+        let by = account.map(|Extension(a)| {
+            a.name
+                .filter(|n| !n.trim().is_empty())
+                .unwrap_or(a.username)
+        });
+        store(&ws)?.trash(&id, at, by.as_deref())?;
+        ws.forget(&id);
+        Ok(Json(json!({
+            "trashed": true,
+            "restorable_until": rfc3339(at + RETAIN_DAYS * DAY_MS),
+        })))
+    })
+    .await
 }
 
 async fn restore_document(
@@ -94,11 +97,14 @@ async fn restore_document(
     Tenant(tenant): Tenant,
     Path((_t, doc)): Path<(String, String)>,
 ) -> ApiResult<Json<Value>> {
-    let ws = ctx.workspace(&tenant);
-    let id = DocId::new(doc.clone());
-    store(&ws)?.restore(&id)?;
-    ws.forget(&id);
-    Ok(Json(json!({ "restored": true, "path": doc })))
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        let ws = ctx.workspace(&tenant);
+        let id = DocId::new(doc.clone());
+        store(&ws)?.restore(&id)?;
+        ws.forget(&id);
+        Ok(Json(json!({ "restored": true, "path": doc })))
+    })
+    .await
 }
 
 async fn list_trash(
@@ -106,32 +112,35 @@ async fn list_trash(
     Tenant(tenant): Tenant,
     Query(q): Query<std::collections::HashMap<String, String>>,
 ) -> ApiResult<Json<Value>> {
-    let ws = ctx.workspace(&tenant);
-    let st = store(&ws)?;
-    let items: Vec<Value> = st
-        .trashed()
-        .into_iter()
-        .map(|(id, ms)| {
-            let n = st.trash_note(&id, ms);
-            (id, ms, n)
-        })
-        .filter(|(_, _, n)| {
-            q.get("client")
-                .map_or(true, |c| n.client_id.as_deref() == Some(c.as_str()))
-        })
-        .map(|(id, ms, n)| {
-            json!({
-                "path": id.as_str(),
-                "trashed_at": rfc3339(ms),
-                "restorable_until": rfc3339(ms + RETAIN_DAYS * DAY_MS),
-                "title": n.title,
-                "app_id": n.app_id,
-                "client_id": n.client_id,
-                "by": n.by,
+    crate::timing::blocking(crate::timing::Lane::Free, move || {
+        let ws = ctx.workspace(&tenant);
+        let st = store(&ws)?;
+        let items: Vec<Value> = st
+            .trashed()
+            .into_iter()
+            .map(|(id, ms)| {
+                let n = st.trash_note(&id, ms);
+                (id, ms, n)
             })
-        })
-        .collect();
-    Ok(Json(Value::Array(items)))
+            .filter(|(_, _, n)| {
+                q.get("client")
+                    .map_or(true, |c| n.client_id.as_deref() == Some(c.as_str()))
+            })
+            .map(|(id, ms, n)| {
+                json!({
+                    "path": id.as_str(),
+                    "trashed_at": rfc3339(ms),
+                    "restorable_until": rfc3339(ms + RETAIN_DAYS * DAY_MS),
+                    "title": n.title,
+                    "app_id": n.app_id,
+                    "client_id": n.client_id,
+                    "by": n.by,
+                })
+            })
+            .collect();
+        Ok(Json(Value::Array(items)))
+    })
+    .await
 }
 
 #[derive(Deserialize, Default)]
@@ -150,21 +159,24 @@ async fn purge(
     account: Option<Extension<Account>>,
     body: Option<Json<PurgeBody>>,
 ) -> ApiResult<Json<Value>> {
-    if let Some(Extension(a)) = &account {
-        if !is_admin(&a.username) {
-            return Err(ApiError::new(
-                403,
-                "Only a Napkin admin can empty the trash.",
-            ));
+    crate::timing::blocking(crate::timing::Lane::Background, move || {
+        if let Some(Extension(a)) = &account {
+            if !is_admin(&a.username) {
+                return Err(ApiError::new(
+                    403,
+                    "Only a Napkin admin can empty the trash.",
+                ));
+            }
         }
-    }
-    let dry_run = body.map_or(true, |Json(b)| b.dry_run);
-    let ws = ctx.workspace(&tenant);
-    let cutoff = now_ms().saturating_sub(RETAIN_DAYS * DAY_MS);
-    let gone = store(&ws)?.purge_trash(cutoff, dry_run)?;
-    Ok(Json(json!({
-        "dry_run": dry_run,
-        "older_than_days": RETAIN_DAYS,
-        "purged": gone.iter().map(|d| d.as_str()).collect::<Vec<_>>(),
-    })))
+        let dry_run = body.map_or(true, |Json(b)| b.dry_run);
+        let ws = ctx.workspace(&tenant);
+        let cutoff = now_ms().saturating_sub(RETAIN_DAYS * DAY_MS);
+        let gone = store(&ws)?.purge_trash(cutoff, dry_run)?;
+        Ok(Json(json!({
+            "dry_run": dry_run,
+            "older_than_days": RETAIN_DAYS,
+            "purged": gone.iter().map(|d| d.as_str()).collect::<Vec<_>>(),
+        })))
+    })
+    .await
 }

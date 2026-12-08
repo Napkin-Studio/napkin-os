@@ -21,8 +21,8 @@ use axum::routing::{get, patch as patch_method, post};
 use axum::{Extension, Json, Router};
 use futures_core::Stream;
 use napkin_host::{
-    clients, export, library, proxy, Change, DocId, InstalledApp, LibraryFilter, LibraryListing,
-    OpenResult, RecentDoc, SpinoffTarget,
+    clients, export, library, proxy, Change, DocId, InstalledApp, LibraryFilter, OpenResult,
+    RecentDoc, SpinoffTarget,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -39,7 +39,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
         // Unauthenticated on purpose: a platform health check has no session,
         // and this must answer before the first visitor ever arrives.
-        .route("/healthz", get(|| async { "ok" }))
+        .route("/healthz", get(crate::health::healthz))
         // Signing in: answered without a session (the identity layer lets
         // `/auth/*` through), and off in anonymous mode.
         .route("/auth/sign-in", post(sign_in))
@@ -343,11 +343,17 @@ async fn sign_out(Extension(identity): Extension<Arc<crate::tenant::Identity>>) 
 // ── The app library ──────────────────────────────────────────────────────────
 
 async fn list_apps(State(ctx): Ctx, Tenant(tenant): Tenant) -> Json<Vec<InstalledApp>> {
-    Json(library::scan_apps(&*ctx.workspace(&tenant).store))
+    crate::timing::blocking(crate::timing::Lane::Scan, move || {
+        Json(library::scan_apps(&*ctx.workspace(&tenant).store))
+    })
+    .await
 }
 
 async fn recent(State(ctx): Ctx, Tenant(tenant): Tenant) -> Json<Vec<RecentDoc>> {
-    Json(library::scan_recent(&*ctx.workspace(&tenant).store))
+    crate::timing::blocking(crate::timing::Lane::Scan, move || {
+        Json(library::scan_recent(&*ctx.workspace(&tenant).store))
+    })
+    .await
 }
 
 /// Every piece of work in the tenant, by client (`?client=<id>&app=<app_id>`).
@@ -356,10 +362,33 @@ async fn library_listing(
     State(ctx): Ctx,
     Tenant(tenant): Tenant,
     RawQuery(query): RawQuery,
-) -> Json<LibraryListing> {
-    let ws = ctx.workspace(&tenant);
-    let filter = LibraryFilter::from_query(query.as_deref().unwrap_or(""));
-    Json(napkin_host::scan_library(&*ws.store, &ws.library, &filter))
+    headers: axum::http::HeaderMap,
+) -> Response {
+    use crate::timing::{blocking, single_flight, Lane};
+    // One scan for every tab that asks while it runs (features/phase-0a.clan): ten polling tabs cost one
+    // computation, in the scan lane, never a runtime worker.
+    let key = format!(
+        "library:{}:{}",
+        tenant.as_str(),
+        query.as_deref().unwrap_or("")
+    );
+    let json = single_flight(Lane::Scan, key, move || {
+        let ws = ctx.workspace(&tenant);
+        let filter = LibraryFilter::from_query(query.as_deref().unwrap_or(""));
+        let listing = napkin_host::scan_library(&*ws.store, &ws.library, &filter);
+        Arc::new(serde_json::to_vec(&listing).unwrap_or_default())
+    })
+    .await;
+    let gzip = crate::precompress::accepts_gzip(&headers);
+    let mut resp = blocking(Lane::Free, move || {
+        crate::precompress::body(json.as_ref().clone(), gzip)
+    })
+    .await;
+    resp.headers_mut().insert(
+        header::CONTENT_TYPE,
+        header::HeaderValue::from_static("application/json"),
+    );
+    resp
 }
 
 // ── Clients ──────────────────────────────────────────────────────────────────
@@ -369,12 +398,15 @@ async fn list_clients(
     Tenant(tenant): Tenant,
     RawQuery(query): RawQuery,
 ) -> ApiResult<Json<Vec<clients::ClientRecord>>> {
-    let archived = napkin_host::routes::query_param(query.as_deref().unwrap_or(""), "archived")
-        .is_some_and(|v| v == "1" || v == "true");
-    Ok(Json(clients::list(
-        &*ctx.workspace(&tenant).store,
-        archived,
-    )?))
+    crate::timing::blocking(crate::timing::Lane::Free, move || {
+        let archived = napkin_host::routes::query_param(query.as_deref().unwrap_or(""), "archived")
+            .is_some_and(|v| v == "1" || v == "true");
+        Ok(Json(clients::list(
+            &*ctx.workspace(&tenant).store,
+            archived,
+        )?))
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -390,9 +422,12 @@ async fn create_client(
     Tenant(tenant): Tenant,
     Json(body): Json<NewClient>,
 ) -> ApiResult<(StatusCode, Json<clients::ClientRecord>)> {
-    let ws = ctx.workspace(&tenant);
-    let c = clients::create_client(&*ws.store, &acting, &body.name, body.material.as_deref())?;
-    Ok((StatusCode::CREATED, Json(c)))
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        let ws = ctx.workspace(&tenant);
+        let c = clients::create_client(&*ws.store, &acting, &body.name, body.material.as_deref())?;
+        Ok((StatusCode::CREATED, Json(c)))
+    })
+    .await
 }
 
 async fn update_client(
@@ -402,10 +437,13 @@ async fn update_client(
     Path((_t, id)): Path<(String, String)>,
     Json(body): Json<clients::ClientPatch>,
 ) -> ApiResult<Json<clients::ClientRecord>> {
-    let ws = ctx.workspace(&tenant);
-    Ok(Json(clients::update_client(
-        &*ws.store, &acting, &id, body,
-    )?))
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        let ws = ctx.workspace(&tenant);
+        Ok(Json(clients::update_client(
+            &*ws.store, &acting, &id, body,
+        )?))
+    })
+    .await
 }
 
 async fn archive_client(
@@ -414,8 +452,11 @@ async fn archive_client(
     Tenant(tenant): Tenant,
     Path((_t, id)): Path<(String, String)>,
 ) -> ApiResult<Json<clients::ClientRecord>> {
-    let ws = ctx.workspace(&tenant);
-    Ok(Json(clients::set_archived(&*ws.store, &acting, &id, true)?))
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        let ws = ctx.workspace(&tenant);
+        Ok(Json(clients::set_archived(&*ws.store, &acting, &id, true)?))
+    })
+    .await
 }
 
 async fn restore_client(
@@ -424,10 +465,13 @@ async fn restore_client(
     Tenant(tenant): Tenant,
     Path((_t, id)): Path<(String, String)>,
 ) -> ApiResult<Json<clients::ClientRecord>> {
-    let ws = ctx.workspace(&tenant);
-    Ok(Json(clients::set_archived(
-        &*ws.store, &acting, &id, false,
-    )?))
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        let ws = ctx.workspace(&tenant);
+        Ok(Json(clients::set_archived(
+            &*ws.store, &acting, &id, false,
+        )?))
+    })
+    .await
 }
 
 /// The free-text client names the documents carry that no client has yet:
@@ -436,7 +480,10 @@ async fn legacy_clients(
     State(ctx): Ctx,
     Tenant(tenant): Tenant,
 ) -> ApiResult<Json<Vec<clients::LegacyName>>> {
-    Ok(Json(clients::legacy_offer(&*ctx.workspace(&tenant).store)?))
+    crate::timing::blocking(crate::timing::Lane::Scan, move || {
+        Ok(Json(clients::legacy_offer(&*ctx.workspace(&tenant).store)?))
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -452,8 +499,11 @@ async fn adopt_clients(
     Tenant(tenant): Tenant,
     Json(body): Json<Adopt>,
 ) -> ApiResult<Json<clients::Adopted>> {
-    let ws = ctx.workspace(&tenant);
-    Ok(Json(clients::adopt(&*ws.store, &acting, &body.names)?))
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        let ws = ctx.workspace(&tenant);
+        Ok(Json(clients::adopt(&*ws.store, &acting, &body.names)?))
+    })
+    .await
 }
 
 /// Install a template the user has already uploaded — the web's answer to
@@ -463,9 +513,12 @@ async fn install_from_document(
     Tenant(tenant): Tenant,
     Path((_t, doc)): Path<(String, String)>,
 ) -> ApiResult<Json<InstalledApp>> {
-    let ws = ctx.workspace(&tenant);
-    let bytes = ws.store.read(&DocId::new(doc))?;
-    Ok(Json(library::install_app(&*ws.store, bytes)?))
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        let ws = ctx.workspace(&tenant);
+        let bytes = ws.store.read(&DocId::new(doc))?;
+        Ok(Json(library::install_app(&*ws.store, bytes)?))
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -486,10 +539,14 @@ async fn new_document(
     Extension(Person(person)): Extension<Person>,
     Json(body): Json<NewDocument>,
 ) -> ApiResult<Json<OpenView>> {
-    let ws = ctx.workspace(&tenant);
-    let client = clients::get_named(&*ws.store, body.client_id.as_deref())?;
-    let doc = library::create_instance_for(&*ws.store, &body.app_id, body.title, client.as_ref())?;
-    Ok(Json(open_view(&ctx, &tenant, &person, &ws, doc)?))
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        let ws = ctx.workspace(&tenant);
+        let client = clients::get_named(&*ws.store, body.client_id.as_deref())?;
+        let doc =
+            library::create_instance_for(&*ws.store, &body.app_id, body.title, client.as_ref())?;
+        Ok(Json(open_view(&ctx, &tenant, &person, &ws, doc)?))
+    })
+    .await
 }
 
 /// Which installed apps will take this document as a spin-off source.
@@ -498,7 +555,7 @@ async fn spinoff_targets(
     Tenant(tenant): Tenant,
     Path((_t, doc)): Path<(String, String)>,
 ) -> ApiResult<Json<Vec<SpinoffTarget>>> {
-    crate::timing::blocking(move || {
+    crate::timing::blocking(crate::timing::Lane::Scan, move || {
         let (ws, session, id) = doc_session(&ctx, &tenant, &doc)?;
         // The session may not have this document open yet; opening is what makes
         // `app_id` answerable.
@@ -531,16 +588,19 @@ async fn spinoff_document(
     Path((_t, doc)): Path<(String, String)>,
     Json(body): Json<Spinoff>,
 ) -> ApiResult<Json<OpenView>> {
-    let ws = ctx.workspace(&tenant);
-    let out = library::spinoff_document_as(
-        &*ws.store,
-        &acting,
-        &DocId::new(doc),
-        &body.app_id,
-        body.title,
-        body.map,
-    )?;
-    Ok(Json(open_view(&ctx, &tenant, &person, &ws, out)?))
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        let ws = ctx.workspace(&tenant);
+        let out = library::spinoff_document_as(
+            &*ws.store,
+            &acting,
+            &DocId::new(doc),
+            &body.app_id,
+            body.title,
+            body.map,
+        )?;
+        Ok(Json(open_view(&ctx, &tenant, &person, &ws, out)?))
+    })
+    .await
 }
 
 /// Accept an uploaded `.clan` as a document of this tenant and open it.
@@ -553,21 +613,24 @@ async fn upload_document(
     Extension(Person(person)): Extension<Person>,
     body: Bytes,
 ) -> ApiResult<Json<OpenView>> {
-    if body.is_empty() {
-        return Err(ApiError::new(400, "empty upload"));
-    }
-    let ws = ctx.workspace(&tenant);
-    let doc = doc_id(&format!("upload-{}", uuid::Uuid::new_v4().simple()));
-    // Refuse anything that is not a readable archive, rather than leaving a
-    // corrupt document in the library — so check before writing, not after.
-    if let Err(e) = clan_sdk::ClanFile::from_bytes(body.to_vec()) {
-        return Err(ApiError::new(400, format!("not a readable .clan: {e}")));
-    }
-    // A fresh uuid: this is a new document, never a replacement. A Production
-    // project also gets a new identity of its own (save.rs).
-    let bytes = crate::save::with_fresh_identity(&body);
-    ws.store.apply(&Change::create(doc.clone(), bytes))?;
-    Ok(Json(open_view(&ctx, &tenant, &person, &ws, doc)?))
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        if body.is_empty() {
+            return Err(ApiError::new(400, "empty upload"));
+        }
+        let ws = ctx.workspace(&tenant);
+        let doc = doc_id(&format!("upload-{}", uuid::Uuid::new_v4().simple()));
+        // Refuse anything that is not a readable archive, rather than leaving a
+        // corrupt document in the library — so check before writing, not after.
+        if let Err(e) = clan_sdk::ClanFile::from_bytes(body.to_vec()) {
+            return Err(ApiError::new(400, format!("not a readable .clan: {e}")));
+        }
+        // A fresh uuid: this is a new document, never a replacement. A Production
+        // project also gets a new identity of its own (save.rs).
+        let bytes = crate::save::with_fresh_identity(&body);
+        ws.store.apply(&Change::create(doc.clone(), bytes))?;
+        Ok(Json(open_view(&ctx, &tenant, &person, &ws, doc)?))
+    })
+    .await
 }
 
 async fn home(
@@ -575,9 +638,12 @@ async fn home(
     Tenant(tenant): Tenant,
     Extension(Person(person)): Extension<Person>,
 ) -> ApiResult<Json<OpenView>> {
-    let ws = ctx.workspace(&tenant);
-    let doc = library::ensure_home(&*ws.store)?;
-    Ok(Json(open_view(&ctx, &tenant, &person, &ws, doc)?))
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        let ws = ctx.workspace(&tenant);
+        let doc = library::ensure_home(&*ws.store)?;
+        Ok(Json(open_view(&ctx, &tenant, &person, &ws, doc)?))
+    })
+    .await
 }
 
 // ── One document ─────────────────────────────────────────────────────────────
@@ -601,7 +667,8 @@ async fn open_document(
     Path((_t, doc)): Path<(String, String)>,
 ) -> ApiResult<Json<OpenView>> {
     // An open reads and verifies the archive: blocking work, off the runtime's workers.
-    let open = crate::timing::blocking(move || {
+    let lane = ctx.workspace(&tenant).open_lane(&DocId::new(doc.as_str()));
+    let open = crate::timing::blocking(lane, move || {
         let ws = ctx.workspace(&tenant);
         open_view(&ctx, &tenant, &person, &ws, DocId::new(doc))
     })
@@ -614,9 +681,13 @@ async fn human_html(
     Tenant(tenant): Tenant,
     Path((_t, doc)): Path<(String, String)>,
 ) -> ApiResult<Response> {
-    let (_ws, session, _) = doc_session(&ctx, &tenant, &doc)?;
-    let html = session.human_html()?;
-    Ok(([(header::CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response())
+    let lane = ctx.workspace(&tenant).open_lane(&DocId::new(doc.as_str()));
+    crate::timing::blocking(lane, move || {
+        let (_ws, session, _) = doc_session(&ctx, &tenant, &doc)?;
+        let html = session.human_html()?;
+        Ok(([(header::CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response())
+    })
+    .await
 }
 
 async fn entry(
@@ -624,16 +695,20 @@ async fn entry(
     Tenant(tenant): Tenant,
     Path((_t, doc, which)): Path<(String, String, String)>,
 ) -> ApiResult<Response> {
-    let path = match which.as_str() {
-        "data" => "shared/data.yaml",
-        "chain" => "agent/decision-chain.yaml",
-        "state" => "agent/state.yaml",
-        "context" => "agent/context.md",
-        other => return Err(ApiError::new(404, format!("no such entry: {other}"))),
-    };
-    let (_ws, session, _) = doc_session(&ctx, &tenant, &doc)?;
-    let text = session.entry_string(path)?;
-    Ok(([(header::CONTENT_TYPE, "text/plain; charset=utf-8")], text).into_response())
+    let lane = ctx.workspace(&tenant).open_lane(&DocId::new(doc.as_str()));
+    crate::timing::blocking(lane, move || {
+        let path = match which.as_str() {
+            "data" => "shared/data.yaml",
+            "chain" => "agent/decision-chain.yaml",
+            "state" => "agent/state.yaml",
+            "context" => "agent/context.md",
+            other => return Err(ApiError::new(404, format!("no such entry: {other}"))),
+        };
+        let (_ws, session, _) = doc_session(&ctx, &tenant, &doc)?;
+        let text = session.entry_string(path)?;
+        Ok(([(header::CONTENT_TYPE, "text/plain; charset=utf-8")], text).into_response())
+    })
+    .await
 }
 
 /// One document's data as JSON, read as it stands now, with the hash the OS's
@@ -648,29 +723,33 @@ async fn document_data(
     Tenant(tenant): Tenant,
     Path((_t, doc)): Path<(String, String)>,
 ) -> ApiResult<Json<Value>> {
-    let ws = ctx.workspace(&tenant);
-    let (session, _) = crate::timing::phase("session", || ws.open(&DocId::new(doc.clone())))?;
-    let now = session
-        .document_now()
-        .ok_or_else(|| ApiError::new(404, "no such document"))?;
-    let yaml = session.entry_string("shared/data.yaml")?;
-    // The approvals count, as Brief Maker counts them for its "v2" (a person's
-    // version of the brief); `revision` is not that.
-    let approvals = session
-        .read(napkin_host::ops::decisions::decisions)
-        .map(|v| v.approvals())
-        .unwrap_or(0);
-    Ok(Json(serde_json::json!({
-        "document_id": now["id"],
-        "approvals": approvals,
-        "version": approvals.max(1),
-        "path": doc,
-        "app_id": session.app_id(),
-        "title": session.title()?,
-        "revision": now["revision"],
-        "data": now["data"],
-        "data_sha256": clan_sdk::hash::sha256_prefixed(yaml.as_bytes()),
-    })))
+    let lane = ctx.workspace(&tenant).open_lane(&DocId::new(doc.as_str()));
+    crate::timing::blocking(lane, move || {
+        let ws = ctx.workspace(&tenant);
+        let (session, _) = crate::timing::phase("session", || ws.open(&DocId::new(doc.clone())))?;
+        let now = session
+            .document_now()
+            .ok_or_else(|| ApiError::new(404, "no such document"))?;
+        let yaml = session.entry_string("shared/data.yaml")?;
+        // The approvals count, as Brief Maker counts them for its "v2" (a person's
+        // version of the brief); `revision` is not that.
+        let approvals = session
+            .read(napkin_host::ops::decisions::decisions)
+            .map(|v| v.approvals())
+            .unwrap_or(0);
+        Ok(Json(serde_json::json!({
+            "document_id": now["id"],
+            "approvals": approvals,
+            "version": approvals.max(1),
+            "path": doc,
+            "app_id": session.app_id(),
+            "title": session.title()?,
+            "revision": now["revision"],
+            "data": now["data"],
+            "data_sha256": clan_sdk::hash::sha256_prefixed(yaml.as_bytes()),
+        })))
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -684,7 +763,7 @@ async fn edit_mode(
     Path((_t, doc)): Path<(String, String)>,
     Json(body): Json<EditMode>,
 ) -> ApiResult<Json<Value>> {
-    crate::timing::blocking(move || {
+    crate::timing::blocking(crate::timing::Lane::Free, move || {
         let (_ws, session, _) = doc_session(&ctx, &tenant, &doc)?;
         session.set_edit_mode(body.active);
         Ok::<_, ApiError>(())
@@ -719,9 +798,12 @@ async fn patch(
     Path((_t, doc)): Path<(String, String)>,
     Json(body): Json<PatchBody>,
 ) -> ApiResult<Json<Value>> {
-    let (_ws, session, _) = doc_session(&ctx, &tenant, &doc)?;
-    session.save_patch_as(&acting, &body.id, &body.content)?;
-    Ok(Json(serde_json::json!({ "ok": true })))
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        let (_ws, session, _) = doc_session(&ctx, &tenant, &doc)?;
+        session.save_patch_as(&acting, &body.id, &body.content)?;
+        Ok(Json(serde_json::json!({ "ok": true })))
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -739,13 +821,16 @@ async fn set_title(
     Path((_t, doc)): Path<(String, String)>,
     Json(body): Json<TitleBody>,
 ) -> ApiResult<Json<Value>> {
-    let title = body.title.trim();
-    if title.is_empty() {
-        return Err(ApiError::new(400, "missing title"));
-    }
-    let (_ws, session, _) = doc_session(&ctx, &tenant, &doc)?;
-    let done = session.set_title_as(&acting, title)?;
-    Ok(Json(done.reply))
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        let title = body.title.trim();
+        if title.is_empty() {
+            return Err(ApiError::new(400, "missing title"));
+        }
+        let (_ws, session, _) = doc_session(&ctx, &tenant, &doc)?;
+        let done = session.set_title_as(&acting, title)?;
+        Ok(Json(done.reply))
+    })
+    .await
 }
 
 /// Poll one middleware job of a document the person may not have open, the
@@ -772,7 +857,11 @@ async fn settle_job(
     {
         return Err(ApiError::new(400, "not a job id"));
     }
-    let (ws, session, id) = doc_session(&ctx, &tenant, &doc)?;
+    let (ws, session, id) = {
+        let (c, t, d) = (ctx.clone(), tenant.clone(), doc.clone());
+        let lane = ctx.workspace(&tenant).open_lane(&DocId::new(doc.as_str()));
+        crate::timing::blocking(lane, move || doc_session(&c, &t, &d)).await?
+    };
     // A job id names one document's job. One the host heard on another document is refused before
     // anything is asked or applied (UAT 2026-12-01: a Halden job was settled from the Tidewell tab;
     // the middleware scopes job_status to the document as well, `server/napkin/jobs.py` JobStore.get).
@@ -798,11 +887,11 @@ async fn settle_job(
         "request_kind": "middleware",
         "payload": { "task": "job_status", "input": { "job_id": job } },
     });
-    let resp = napkin_host::dispatch_async(
-        &tenant.ctx_for(&person),
-        &session,
-        &*ctx.config,
-        napkin_host::HostRequest::new("/api-proxy", "", body.to_string().into_bytes()),
+    let resp = crate::sandbox::api_proxy(
+        ctx.config.clone(),
+        tenant.ctx_for(&person),
+        session.clone(),
+        body.to_string(),
     )
     .await;
     for e in &resp.events {
@@ -828,35 +917,38 @@ async fn download(
     Tenant(tenant): Tenant,
     Path((_t, doc)): Path<(String, String)>,
 ) -> ApiResult<Response> {
-    let (ws, session, id) = doc_session(&ctx, &tenant, &doc)?;
-    // A Production project is handed out exactly as stored: the tool saves
-    // these bytes back, and the version it names is their hash.
-    let bytes = if session.app_id().as_deref() == Some(crate::save::PRODUCTION_APP_ID) {
-        session.stored_bytes()?
-    } else {
-        session.raw_bytes()?
-    };
-    let name = format!(
-        "{}.clan",
-        filename_stem(&session.title().unwrap_or_default())
-    );
-    let mut resp = attachment("application/zip", &name, bytes);
-    // The version a save names in If-Match (contract 2.2): the stored one.
-    if let Some(v) = session.current_version() {
-        if let Ok(h) = header::HeaderValue::from_str(&format!("\"{v}\"")) {
-            resp.headers_mut().insert(header::ETAG, h);
-        }
-    }
-    if let Some(ms) = ws.tenant_store.as_ref().and_then(|t| t.saved_at_ms(&id)) {
-        if let Some(at) = chrono::DateTime::from_timestamp_millis(ms as i64) {
-            if let Ok(h) = header::HeaderValue::from_str(
-                &at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
-            ) {
-                resp.headers_mut().insert("x-saved-at", h);
+    crate::timing::blocking(crate::timing::Lane::Export, move || {
+        let (ws, session, id) = doc_session(&ctx, &tenant, &doc)?;
+        // A Production project is handed out exactly as stored: the tool saves
+        // these bytes back, and the version it names is their hash.
+        let bytes = if session.app_id().as_deref() == Some(crate::save::PRODUCTION_APP_ID) {
+            session.stored_bytes()?
+        } else {
+            session.raw_bytes()?
+        };
+        let name = format!(
+            "{}.clan",
+            filename_stem(&session.title().unwrap_or_default())
+        );
+        let mut resp = attachment("application/zip", &name, bytes);
+        // The version a save names in If-Match (contract 2.2): the stored one.
+        if let Some(v) = session.current_version() {
+            if let Ok(h) = header::HeaderValue::from_str(&format!("\"{v}\"")) {
+                resp.headers_mut().insert(header::ETAG, h);
             }
         }
-    }
-    Ok(resp)
+        if let Some(ms) = ws.tenant_store.as_ref().and_then(|t| t.saved_at_ms(&id)) {
+            if let Some(at) = chrono::DateTime::from_timestamp_millis(ms as i64) {
+                if let Ok(h) = header::HeaderValue::from_str(
+                    &at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+                ) {
+                    resp.headers_mut().insert("x-saved-at", h);
+                }
+            }
+        }
+        Ok(resp)
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -884,18 +976,21 @@ async fn export_document(
     Path((_t, doc)): Path<(String, String)>,
     Json(body): Json<ExportRequestBody>,
 ) -> ApiResult<Json<Value>> {
-    let kind = if body.kind == "pdf" { "pdf" } else { "html" };
-    let composed = doc_session(&ctx, &tenant, &doc).and_then(|(_ws, session, _)| {
-        let (html, filename) = session.compose_export(body.provenance, body.no_brand)?;
-        Ok::<_, ApiError>((export::write_temp_html(&html)?, filename))
-    });
-    let (tmp, filename) = composed.inspect_err(|e| {
-        tracing::warn!(tenant = %tenant, doc = %doc, error = %e.0.message, "export could not be composed");
-    })?;
-    let handle = ctx.exports.stash(&tenant, tmp, filename.clone(), None);
-    Ok(Json(serde_json::json!({
-        "ok": true, "handle": handle, "filename": filename, "kind": kind,
-    })))
+    crate::timing::blocking(crate::timing::Lane::Export, move || {
+        let kind = if body.kind == "pdf" { "pdf" } else { "html" };
+        let composed = doc_session(&ctx, &tenant, &doc).and_then(|(_ws, session, _)| {
+            let (html, filename) = session.compose_export(body.provenance, body.no_brand)?;
+            Ok::<_, ApiError>((export::write_temp_html(&html)?, filename))
+        });
+        let (tmp, filename) = composed.inspect_err(|e| {
+            tracing::warn!(tenant = %tenant, doc = %doc, error = %e.0.message, "export could not be composed");
+        })?;
+        let handle = ctx.exports.stash(&tenant, tmp, filename.clone(), None);
+        Ok(Json(serde_json::json!({
+            "ok": true, "handle": handle, "filename": filename, "kind": kind,
+        })))
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -914,34 +1009,37 @@ async fn export_download(
     Path((_t, handle)): Path<(String, String)>,
     Query(q): Query<ExportKind>,
 ) -> ApiResult<Response> {
-    let kind = match q.kind.as_str() {
-        "pdf" => "pdf",
-        "pptx" => "pptx",
-        "json" => "json",
-        _ => "html",
-    };
-    let (tmp, filename) = ctx
-        .exports
-        .take(&tenant, &handle, q.token.as_deref())
-        .ok_or_else(|| ApiError::new(404, "no such export (already claimed, or expired)"))?;
+    crate::timing::blocking(crate::timing::Lane::Export, move || {
+        let kind = match q.kind.as_str() {
+            "pdf" => "pdf",
+            "pptx" => "pptx",
+            "json" => "json",
+            _ => "html",
+        };
+        let (tmp, filename) = ctx
+            .exports
+            .take(&tenant, &handle, q.token.as_deref())
+            .ok_or_else(|| ApiError::new(404, "no such export (already claimed, or expired)"))?;
 
-    // finish_export writes to a destination and consumes the source; give it a
-    // temp destination and hand the bytes to the browser.
-    let dest = std::env::temp_dir().join(format!("napkin-export-{handle}.{kind}"));
-    let dest_str = dest.display().to_string();
-    export::finish_export(kind, &tmp, &dest_str).inspect_err(|e| {
-        tracing::warn!(tenant = %tenant, export = %filename, kind, error = %e.message, "export failed");
-    })?;
-    let bytes = std::fs::read(&dest).map_err(|e| ApiError::new(500, e.to_string()))?;
-    let _ = std::fs::remove_file(&dest);
+        // finish_export writes to a destination and consumes the source; give it a
+        // temp destination and hand the bytes to the browser.
+        let dest = std::env::temp_dir().join(format!("napkin-export-{handle}.{kind}"));
+        let dest_str = dest.display().to_string();
+        export::finish_export(kind, &tmp, &dest_str).inspect_err(|e| {
+            tracing::warn!(tenant = %tenant, export = %filename, kind, error = %e.message, "export failed");
+        })?;
+        let bytes = std::fs::read(&dest).map_err(|e| ApiError::new(500, e.to_string()))?;
+        let _ = std::fs::remove_file(&dest);
 
-    let ct = match kind {
-        "pdf" => "application/pdf",
-        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        "json" => "application/json",
-        _ => "text/html; charset=utf-8",
-    };
-    Ok(attachment(ct, &format!("{filename}.{kind}"), bytes))
+        let ct = match kind {
+            "pdf" => "application/pdf",
+            "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "json" => "application/json",
+            _ => "text/html; charset=utf-8",
+        };
+        Ok(attachment(ct, &format!("{filename}.{kind}"), bytes))
+    })
+    .await
 }
 
 // ── The agent ────────────────────────────────────────────────────────────────
@@ -987,13 +1085,29 @@ async fn events(
     Tenant(tenant): Tenant,
 ) -> Sse<impl Stream<Item = Result<Event, std::convert::Infallible>>> {
     let rx = ctx.events.subscribe(&tenant);
-    let stream = tokio_stream::wrappers::BroadcastStream::new(rx).filter_map(|msg| {
+    enum Item {
+        Event(Event),
+        Stop,
+    }
+    let events = tokio_stream::wrappers::BroadcastStream::new(rx).filter_map(|msg| {
         // A lagging receiver has missed events; the next one still arrives.
         let msg = msg.ok()?;
-        Some(Ok(Event::default()
-            .event(msg.name)
-            .data(msg.data.to_string())))
+        Some(Item::Event(
+            Event::default().event(msg.name).data(msg.data.to_string()),
+        ))
     });
+    // An open stream would hold graceful shutdown for its whole drain: it ends when shutdown begins
+    // (features/phase-0a.clan), and the browser reconnects to the next task.
+    let stop = tokio_stream::wrappers::WatchStream::new(ctx.shutdown_signal())
+        .filter(|down| *down)
+        .map(|_| Item::Stop);
+    let stream = events
+        .merge(stop)
+        .take_while(|i| matches!(i, Item::Event(_)))
+        .filter_map(|i| match i {
+            Item::Event(e) => Some(Ok(e)),
+            Item::Stop => None,
+        });
     Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(15)))
 }
 
