@@ -271,8 +271,45 @@ function saveBlob(blob: Blob, name: string) {
 let streamOnce: Promise<EventSource> | null = null
 
 function events(): Promise<EventSource> {
-  streamOnce ??= base().then(b => new EventSource(`${b}/events`, { withCredentials: true }))
+  streamOnce ??= base().then(b => watchStream(new EventSource(`${b}/events`, { withCredentials: true })))
   return streamOnce
+}
+
+// Whether the stream pushes (features/catalog-push). A server with push ids every event `<boot>.<seq>`; one
+// without (before it, or with it off) ids nothing, so the stream never reads as live and every consumer keeps
+// polling as it always has. Live is open *and* an id seen since it opened: a drop clears both, and the browser's
+// reconnect sends `Last-Event-ID` itself, so the server replays or says `resync`.
+const PUSH_ID = /^[^.\s]+\.\d+$/
+/** Every event the stream may carry, each watched for its id (an EventSource hears only the names it listens to). */
+const STREAM_EVENTS = [
+  'open-file', 'clan-open-document', 'clan-open-file-request', 'clan-request-save', 'clan-export-request',
+  'clan-title-changed', 'napkin-notify', 'clan-theme-changed', 'clan-patch-saved', 'clan-data-changed',
+  'napkin-job-settled', 'clan-library-changed', 'apps-changed', 'clients-changed', 'clan-brand-changed', 'resync',
+  // the first frame of a stream, when the server says hello (it need not)
+  'hello', 'message',
+] as const satisfies readonly (keyof HostEvents | 'hello' | 'message')[]
+const stream = { open: false, pushes: false, live: false }
+const streamWatchers = new Set<(live: boolean) => void>()
+
+function streamSays() {
+  const live = stream.open && stream.pushes
+  if (live === stream.live) return
+  stream.live = live
+  for (const w of [...streamWatchers]) w(live)
+}
+
+function watchStream(es: EventSource): EventSource {
+  es.addEventListener('open', () => { stream.open = true; streamSays() })
+  es.addEventListener('error', () => { stream.open = false; stream.pushes = false; streamSays() })
+  const seen = (e: Event) => {
+    if (!PUSH_ID.test((e as MessageEvent).lastEventId ?? '')) return
+    // An event arrived, so the stream is open (an `open` may not have been heard first).
+    stream.open = true
+    stream.pushes = true
+    streamSays()
+  }
+  for (const name of STREAM_EVENTS) es.addEventListener(name, seen)
+  return es
 }
 
 /**
@@ -535,5 +572,16 @@ export const httpHost: Host = {
     }
     source.addEventListener(event, listener as EventListener)
     return () => source.removeEventListener(event, listener as EventListener)
+  },
+
+  onStream: async cb => {
+    streamWatchers.add(cb)
+    try {
+      await events()
+    } catch {
+      // no session yet: nothing streams, and the watcher hears when it does
+    }
+    cb(stream.live)
+    return () => { streamWatchers.delete(cb) }
   },
 }

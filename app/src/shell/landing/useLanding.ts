@@ -10,12 +10,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addClient, adoptNames, loadArchived, loadLegacy, loadLanding, renameClient, setArchived, type LandingData, type LandingHost, type ManageHost } from './store'
 import { makeSettler, type SettleHost } from './settle'
+import type { StreamHost } from '../stream'
+import { followLanding, leanRead, pollEvery, POLL_MS } from './push'
 import type { ClientMaterial, ClientRecord, LegacyName } from '../../host'
 
 export type LandingState = 'loading' | 'ready' | 'unavailable'
 
-/** How often the landing re-reads while it is the screen. */
-export const POLL_MS = 5000
+export { POLL_MS, PUSH_POLL_MS } from './push'
 
 /** Looking after the registry from the screen; each write re-reads the landing and answers with the host's words on a refusal. */
 export interface Manage {
@@ -29,9 +30,10 @@ export interface Manage {
 
 /**
  * `openPath` is the document open in the shell, if any: its page polls its own
- * jobs, so the watcher leaves them to it (settle.ts).
+ * jobs, so the watcher leaves them to it (settle.ts). `skipAppsClients`: a document is open, so while the stream
+ * pushes their changes the reads leave `/apps` and `/clients` out (App.tsx).
  */
-export function useLanding(host: LandingHost & ManageHost & SettleHost, active: boolean, enabled = true, openPath: string | null = null) {
+export function useLanding(host: LandingHost & ManageHost & SettleHost & StreamHost, active: boolean, enabled = true, openPath: string | null = null, skipAppsClients = false) {
   const [state, setState] = useState<LandingState>('loading')
   const [data, setData] = useState<LandingData | null>(null)
   const seq = useRef(0)
@@ -40,13 +42,20 @@ export function useLanding(host: LandingHost & ManageHost & SettleHost, active: 
   const settler = useMemo(() => makeSettler(host), [host])
   const open = useRef<string | null>(openPath)
   useEffect(() => { open.current = openPath }, [openPath])
+  // Push (features/catalog-push): whether the stream is live, and whether a read may keep the last apps and clients.
+  const [live, setLive] = useState(false)
+  const lean = useRef(false)
+  const last = useRef<LandingData | null>(null)
+  useEffect(() => { lean.current = skipAppsClients && live }, [skipAppsClients, live])
 
   const reload = useCallback(async () => {
     const n = ++seq.current
+    const keep = leanRead(lean.current, true, last.current?.clients)
     try {
-      const d = await loadLanding(host, apps.current)
+      const d = await loadLanding(host, apps.current, keep)
       if (n !== seq.current) return
       apps.current = d.apps
+      last.current = d
       setData(d)
       setState('ready')
       void settler.settle(d.items, open.current)
@@ -65,16 +74,52 @@ export function useLanding(host: LandingHost & ManageHost & SettleHost, active: 
     // The load from the host: state is set when it answers.
     void reload()
     if (!active) return
-    const id = window.setInterval(() => { if (!document.hidden) void reload() }, POLL_MS)
     const wake = () => { if (!document.hidden) void reload() }
     window.addEventListener('focus', wake)
     document.addEventListener('visibilitychange', wake)
     return () => {
-      window.clearInterval(id)
       window.removeEventListener('focus', wake)
       document.removeEventListener('visibilitychange', wake)
     }
   }, [reload, active, enabled])
+
+  // The poll: every 5 s, or every 60 s while the stream pushes what changed.
+  useEffect(() => {
+    if (!enabled || !active) return
+    const id = window.setInterval(() => { if (!document.hidden) void reload() }, pollEvery(live))
+    return () => window.clearInterval(id)
+  }, [reload, active, enabled, live])
+
+  // Pushed changes (features/catalog-push): the library on `clan-library-changed`, everything on `apps-changed`,
+  // `clients-changed`, `resync` and a reconnect (whatever it missed). A server that sends none leaves the poll above.
+  const whole = useCallback(() => {
+    const was = lean.current
+    lean.current = false
+    const done = reload()  // reads `lean` before its first await
+    lean.current = was
+    return done
+  }, [reload])
+  useEffect(() => {
+    if (!enabled || !active) return
+    return followLanding(host, {
+      library: () => { void reload() },
+      whole: () => { void whole() },
+      live: setLive,
+      items: () => last.current?.items,
+      shown: () => !document.hidden,
+    })
+  }, [host, reload, whole, active, enabled])
+
+  // Middleware jobs say nothing when they settle: while the slow poll stands, the watcher still asks every 5 s
+  // over the last listing (settle.ts). Without push the poll above does it on each read, as before.
+  useEffect(() => {
+    if (!enabled || !active || !live) return
+    const id = window.setInterval(() => {
+      const items = last.current?.items
+      if (!document.hidden && items) void settler.settle(items, open.current)
+    }, POLL_MS)
+    return () => window.clearInterval(id)
+  }, [settler, active, enabled, live])
 
   const add = useCallback(async (name: string, material?: ClientMaterial) => {
     const refused = await addClient(host, name, material)
@@ -108,5 +153,5 @@ export function useLanding(host: LandingHost & ManageHost & SettleHost, active: 
     },
   }), [host, reload])
 
-  return { state, data, reload, add, manage }
+  return { state, data, reload, add, manage, live }
 }

@@ -61,6 +61,8 @@ export interface InstalledApp {
   icon?: string | null
   /** Its card on the OS home (`app.home` in its manifest), when it declares one. */
   home?: AppHome | null
+  /** The apps whose documents it may link (`app.attach.accepts`); absent from an older host, read as none. */
+  attach?: { accepts: string[] } | null
 }
 
 /** An app's card on the OS home, in the app's own words (clan-sdk `AppHome`). */
@@ -824,6 +826,20 @@ export interface HostEvents {
   'clan-patch-saved': { id: string; content: string; path: string }
   /** A document's data changed. `path` names it (`OpenResult.path`); act only on your own. */
   'clan-data-changed': { path: string; [key: string]: unknown }
+  /** A Production job finished while the host settled it; its outcome waits in the project's inbox (production.rs). */
+  'napkin-job-settled': { doc: string; job: string; state?: unknown }
+  // The push events below are napkin-web's own (events.rs, features/catalog-push), not `HostEvent`s: a server
+  // that never sends them leaves the shell polling as it always has.
+  /** Documents of the library were written, trashed, restored or purged (debounced 250 ms): their paths. */
+  'clan-library-changed': { seq: number; gen: number; docs: string[] }
+  /** An app was installed or changed: read `/apps` again. */
+  'apps-changed': Record<string, never>
+  /** The client registry changed: read `/clients` again. */
+  'clients-changed': Record<string, never>
+  /** A Brand Clan published a new kit. `client` is its client's id, or null when it has none. Shell only. */
+  'clan-brand-changed': { client: string | null; document_id: string; kit_version: unknown }
+  /** The server could not replay what this tab missed (a new server, too old an id, lag): read everything again. */
+  'resync': Record<string, never>
 }
 
 export type Unlisten = () => void
@@ -1056,4 +1072,10 @@ export interface Host {
     event: K,
     handler: (payload: HostEvents[K]) => void,
   ): Promise<Unlisten>
+  /**
+   * Whether the host's event stream is live and pushing (features/catalog-push): `true` once it is open and the
+   * server ids its events (`<boot>.<seq>`), `false` when it drops. Told once at once, then on every change. A
+   * host without it (the desktop, the device) never pushes, and the shell polls.
+   */
+  onStream?(cb: (live: boolean) => void): Promise<Unlisten>
 }

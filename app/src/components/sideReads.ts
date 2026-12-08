@@ -11,6 +11,7 @@
 // what is asked without a page.
 
 import type { AttachTarget, Host, RelatedView, SpinoffTarget, UpstreamView } from '../host/types'
+import { followStream, type StreamHost } from '../shell/stream'
 
 /** Ask for Continue in's targets, or nothing yet while the page is still coming in. The returned function drops a late answer. */
 export function readSpinoffTargets(h: Pick<Host, 'spinoffTargets'>, enabled: boolean, got: (targets: SpinoffTarget[]) => void): (() => void) | undefined {
@@ -48,3 +49,15 @@ export function readLinks(h: Pick<Host, 'attachTargets' | 'related'>, enabled: b
   return () => { live = false }
 }
 
+
+/**
+ * With push (features/catalog-push): read the side reads again when `clan-library-changed` names a document
+ * `touches` says matters (docFreshness.ts eventTouches), on `resync`, and when the stream is back after a drop
+ * (what it missed). Returns how to stop. A host that never pushes never calls `reread`: the stamp does, as before.
+ */
+export function watchSideReads(h: StreamHost, touches: (docs: readonly string[] | null | undefined) => boolean, reread: () => void): () => void {
+  return followStream(h, {
+    'clan-library-changed': e => { if (touches(e?.docs)) reread() },
+    resync: () => reread(),
+  }, { back: reread })
+}
