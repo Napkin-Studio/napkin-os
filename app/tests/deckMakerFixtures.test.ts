@@ -69,7 +69,7 @@ test('the checker bites on each added keyword: const, pattern, minimum, maximum,
   }
   const ok = { c: true, t: 1, p: 'img_0123456789ab', n: 5, a: [1], l: 'ab', m: { s01: true }, u: [1, 2] }
   assert.deepEqual(validate(ok, s), [])
-  const { t: _t, ...noThen } = ok // eslint-disable-line @typescript-eslint/no-unused-vars
+  const { t: _t, ...noThen } = ok
   assert.equal(validate(noThen, s).length, 1, 'then applies when if matches')
   assert.equal(validate({ ...noThen, c: false }, s).length, 1, 'c: false breaks const; then is skipped')
   for (const bad of [{ c: false }, { p: 'img_x' }, { n: -1 }, { n: 11 }, { a: [] }, { l: '' }, { l: 'abcd' }, { m: { slide1: true } }, { m: { s01: 'no' } }, { u: [1, 1] }]) {
