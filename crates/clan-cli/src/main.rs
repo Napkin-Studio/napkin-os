@@ -20,6 +20,9 @@
 
 use std::path::PathBuf;
 
+mod safe_write;
+use safe_write::{lock_for_rewrite, same_file, write_atomic};
+
 use anyhow::{Context, Result};
 use clan_sdk::{
     assemble, create, export_html, export_static, fork_with_contexts, generate_keypair,
@@ -949,7 +952,7 @@ fn cmd_create(
         bytes
     };
 
-    std::fs::write(&output, &bytes)
+    write_atomic(&output, &bytes)
         .with_context(|| format!("could not write {}", output.display()))?;
     let clan = ClanFile::from_bytes(bytes.clone())?;
     eprintln!(
@@ -996,7 +999,7 @@ fn cmd_fork(
         .with_context(|| format!("could not create {}", output_dir.display()))?;
     for (agent_id, bytes) in &branches {
         let path = output_dir.join(format!("{agent_id}.clan"));
-        std::fs::write(&path, bytes)
+        write_atomic(&path, bytes)
             .with_context(|| format!("could not write {}", path.display()))?;
         eprintln!("forked {} for agent '{agent_id}'", path.display());
     }
@@ -1032,7 +1035,7 @@ fn cmd_new(
         },
     )
     .context("failed to instantiate template")?;
-    std::fs::write(&output, &bytes)
+    write_atomic(&output, &bytes)
         .with_context(|| format!("could not write {}", output.display()))?;
     let clan = ClanFile::from_bytes(bytes.clone())?;
     eprintln!(
@@ -1078,7 +1081,7 @@ fn cmd_spinoff(
         },
     )
     .context("failed to spin off")?;
-    std::fs::write(&output, &bytes)
+    write_atomic(&output, &bytes)
         .with_context(|| format!("could not write {}", output.display()))?;
 
     let clan = ClanFile::from_bytes(bytes.clone())?;
@@ -1153,7 +1156,7 @@ fn cmd_app(command: AppCommands, hints: &Hints) -> Result<()> {
             };
             let bytes = make_template(&source, app, MakeTemplateOptions::default())
                 .context("failed to make template")?;
-            std::fs::write(&output, &bytes)
+            write_atomic(&output, &bytes)
                 .with_context(|| format!("could not write {}", output.display()))?;
             let clan = ClanFile::from_bytes(bytes.clone())?;
             // Surface any structural problems with the new template up front.
@@ -1188,11 +1191,18 @@ fn cmd_app(command: AppCommands, hints: &Hints) -> Result<()> {
             } else {
                 key.clone()
             };
+            let out = output.unwrap_or_else(|| file.clone());
+            // Signing in place is a read-modify-write: hold the lock across it.
+            let lock = if same_file(&out, &file) {
+                lock_for_rewrite(&file)
+            } else {
+                None
+            };
             let clan = open(&file)?;
             let signed = sign_app(&clan, &seed, Some(key_id)).context("signing failed")?;
-            let out = output.unwrap_or_else(|| file.clone());
-            std::fs::write(&out, &signed)
+            write_atomic(&out, &signed)
                 .with_context(|| format!("could not write {}", out.display()))?;
+            drop(lock);
             eprintln!("signed {} ({} bytes)", out.display(), signed.len());
             hints.emit(&["the viewer will grant this app scoped host access if its embedded public key matches".to_string()]);
             Ok(())
@@ -1300,7 +1310,7 @@ fn cmd_merge(
         },
     )
     .context("merge failed")?;
-    std::fs::write(&output, &outcome.bytes)
+    write_atomic(&output, &outcome.bytes)
         .with_context(|| format!("could not write {}", output.display()))?;
     eprintln!(
         "merged {} branches into {} ({} contested key(s))",
@@ -1327,9 +1337,11 @@ fn cmd_merge(
 }
 
 fn cmd_render(file: PathBuf, hints: &Hints) -> Result<()> {
+    let lock = lock_for_rewrite(&file);
     let clan = open(&file)?;
     let bytes = render(&clan).context("render failed")?;
-    std::fs::write(&file, &bytes)?;
+    write_atomic(&file, &bytes)?;
+    drop(lock);
     eprintln!("materialised human view in {}", file.display());
     hints.emit(&[format!(
         "open in the viewer, or `clan read human {}` to print the HTML",
@@ -1537,6 +1549,12 @@ fn cmd_pack(
     delta: Option<String>,
     hints: &Hints,
 ) -> Result<()> {
+    // Packing over the parent itself is a read-modify-write: lock it.
+    let lock = if same_file(&output, &parent_path) {
+        lock_for_rewrite(&parent_path)
+    } else {
+        None
+    };
     let parent = open(&parent_path)?;
 
     let json = read_source(&output_json)?;
@@ -1558,8 +1576,9 @@ fn cmd_pack(
         ..Default::default()
     };
     let bytes = pack(&parent, agent_output, opts, None).context("pack failed")?;
-    std::fs::write(&output, &bytes)
+    write_atomic(&output, &bytes)
         .with_context(|| format!("could not write {}", output.display()))?;
+    drop(lock);
     eprintln!("packed {} ({} bytes)", output.display(), bytes.len());
     hints.emit(&file_state_hints(
         &ClanFile::from_bytes(bytes)?,
@@ -1599,6 +1618,12 @@ fn cmd_pack_html(
     force: bool,
     hints: &Hints,
 ) -> Result<()> {
+    // Packing over the parent itself is a read-modify-write: lock it.
+    let lock = if same_file(&output, &parent_path) {
+        lock_for_rewrite(&parent_path)
+    } else {
+        None
+    };
     let parent = open(&parent_path)?;
     let raw_html = read_source(&html_file)?;
 
@@ -1656,8 +1681,9 @@ fn cmd_pack_html(
         None,
     )
     .context("pack-html failed")?;
-    std::fs::write(&output, &bytes)
+    write_atomic(&output, &bytes)
         .with_context(|| format!("could not write {}", output.display()))?;
+    drop(lock);
     eprintln!("packed {} ({} bytes)", output.display(), bytes.len());
 
     let mut hint_lines: Vec<String> = Vec::new();
@@ -1720,6 +1746,7 @@ fn cmd_patch_html(
     selector: Option<String>,
     patch_action: Option<String>,
 ) -> Result<()> {
+    let lock = lock_for_rewrite(&file);
     let clan = open(&file)?;
     let raw_html = read_source(&html_file)?;
 
@@ -1769,7 +1796,8 @@ fn cmd_patch_html(
         targeting,
         None,
     )?;
-    std::fs::write(&file, &bytes)?;
+    write_atomic(&file, &bytes)?;
+    drop(lock);
     eprintln!("Patched {} in-place", file.display());
     Ok(())
 }
@@ -1812,6 +1840,19 @@ fn cmd_edit(file: PathBuf) -> Result<()> {
         return Ok(());
     }
 
+    // The editor may stay open for minutes, so the lock is taken only for the
+    // write. If another writer changed the file meanwhile, writing our copy
+    // would drop their change: refuse, and keep the edited text on disk.
+    let lock = lock_for_rewrite(&file);
+    let current = open(&file)?;
+    if current.sha256() != clan.sha256() {
+        let kept = temp_dir.keep().join("index.html");
+        anyhow::bail!(
+            "{} changed while you were editing; nothing was written. Your edited text is kept at {}",
+            file.display(),
+            kept.display()
+        );
+    }
     let bytes = pack_html(
         &clan,
         &new_content,
@@ -1820,7 +1861,8 @@ fn cmd_edit(file: PathBuf) -> Result<()> {
         Some("interactive human edit".into()),
         None,
     )?;
-    std::fs::write(&file, &bytes)?;
+    write_atomic(&file, &bytes)?;
+    drop(lock);
     eprintln!("Updated {}", file.display());
     Ok(())
 }
@@ -2065,6 +2107,7 @@ fn cmd_patch_data(
     no_decision: bool,
     hints: &Hints,
 ) -> Result<()> {
+    let lock = lock_for_rewrite(&file);
     let clan = open(&file)?;
     let patch = resolve_json_patch(&json_file, &set)?;
 
@@ -2097,7 +2140,8 @@ fn cmd_patch_data(
         };
         clan_sdk::pack::patch_data_with(&clan, &patch, opts, None)?
     };
-    std::fs::write(&file, &bytes)?;
+    write_atomic(&file, &bytes)?;
+    drop(lock);
     eprintln!("Patched data in-place: {}", file.display());
 
     let next = ClanFile::from_bytes(bytes)?;
@@ -2141,11 +2185,13 @@ fn cmd_patch_data(
 }
 
 fn cmd_patch_schema(file: PathBuf, schema_file: String) -> Result<()> {
+    let lock = lock_for_rewrite(&file);
     let clan = open(&file)?;
     let raw_schema = read_source(&schema_file)?;
 
     let bytes = clan_sdk::pack::patch_schema(&clan, &raw_schema, None)?;
-    std::fs::write(&file, &bytes)?;
+    write_atomic(&file, &bytes)?;
+    drop(lock);
     eprintln!("Patched schema in-place: {}", file.display());
     Ok(())
 }
@@ -2158,6 +2204,7 @@ fn cmd_patch_decision(
     pinned: bool,
     hints: &Hints,
 ) -> Result<()> {
+    let lock = lock_for_rewrite(&file);
     let clan = open(&file)?;
     let forked_ns = clan.manifest().fork_namespace().map(str::to_string);
 
@@ -2171,7 +2218,8 @@ fn cmd_patch_decision(
     };
 
     let bytes = patch_decision(&clan, entry, None)?;
-    std::fs::write(&file, &bytes)?;
+    write_atomic(&file, &bytes)?;
+    drop(lock);
     eprintln!("Appended decision in-place: {}", file.display());
     if let Some(ns) = forked_ns {
         hints.emit(&[format!(
@@ -2182,21 +2230,25 @@ fn cmd_patch_decision(
 }
 
 fn cmd_patch_state(file: PathBuf, json_file: Option<String>, set: Vec<String>) -> Result<()> {
+    let lock = lock_for_rewrite(&file);
     let clan = open(&file)?;
     let patch = resolve_json_patch(&json_file, &set)?;
 
     let bytes = patch_state(&clan, &patch)?;
-    std::fs::write(&file, &bytes)?;
+    write_atomic(&file, &bytes)?;
+    drop(lock);
     eprintln!("Patched state in-place: {}", file.display());
     Ok(())
 }
 
 fn cmd_patch_context(file: PathBuf, markdown_file: String, append: bool) -> Result<()> {
+    let lock = lock_for_rewrite(&file);
     let clan = open(&file)?;
     let text = read_source(&markdown_file)?;
 
     let bytes = patch_context(&clan, &text, append)?;
-    std::fs::write(&file, &bytes)?;
+    write_atomic(&file, &bytes)?;
+    drop(lock);
     eprintln!("Patched context in-place: {}", file.display());
     Ok(())
 }
@@ -2212,6 +2264,7 @@ fn cmd_patch_asset(
     pinned: bool,
     no_decision: bool,
 ) -> Result<()> {
+    let lock = lock_for_rewrite(&file);
     let clan = open(&file)?;
     let bytes = std::fs::read(&local_file)
         .with_context(|| format!("could not read {}", local_file.display()))?;
@@ -2227,16 +2280,19 @@ fn cmd_patch_asset(
         &serde_json::Value::Object(Default::default()),
     )?;
     let out_bytes = clan_sdk::pack::patch_asset_with(&clan, &internal_path, bytes, decision)?;
-    std::fs::write(&file, &out_bytes)?;
+    write_atomic(&file, &out_bytes)?;
+    drop(lock);
     eprintln!("Patched asset in-place: {}", file.display());
     Ok(())
 }
 
 fn cmd_patch_requirements(file: PathBuf, requirements_file: String) -> Result<()> {
+    let lock = lock_for_rewrite(&file);
     let clan = open(&file)?;
     let yaml = read_source(&requirements_file)?;
     let bytes = patch_requirements(&clan, &yaml)?;
-    std::fs::write(&file, &bytes)?;
+    write_atomic(&file, &bytes)?;
+    drop(lock);
     eprintln!("Wrote requirements in-place: {}", file.display());
     Ok(())
 }

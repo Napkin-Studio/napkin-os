@@ -22,13 +22,20 @@ export interface StubDoc {
   saved_at: string
   trashed_at?: string
   restorable_until?: string
+  /** Who made the stored version through a save (napkin-web's last-save.json); unset until one did. */
+  saved_by?: StubPerson | null
   client?: { id: string; name: string } | null
   source_uri?: string
 }
 
+/** A signed-in person as the 409 names them (`by`). */
+export interface StubPerson { id: string; name: string | null }
+
 export interface HostStubOptions {
   tenant: string
   sessionCookie: string
+  /** Who the session cookie is: a save records them, and a refused save names them. */
+  person?: StubPerson
   /** A second cookie that is a Napkin admin (purge). */
   adminCookie?: string
   now?: () => string
@@ -162,7 +169,9 @@ export function createHostStub(opts: HostStubOptions): HostStub {
       if (ident !== doc.identity) return refuse(422, 'archive is not this document')
       if (fail !== null) { const s = fail; fail = null; return refuse(s, 'failed') }
       if (ifMatch.replace(/^"|"$/g, '') !== doc.version) {
-        return json(409, { error: { code: 'conflict', message: CONFLICT_MESSAGE }, latest: doc.version })
+        // who made the stored version and when (napkin-web save.rs `refused`); null when no save said
+        const by = doc.saved_by ?? null
+        return json(409, { error: { code: 'conflict', message: CONFLICT_MESSAGE }, latest: doc.version, by, saved_at: by ? doc.saved_at : null })
       }
       const version = versionOf(bytes)
       const reason = headers.get('x-clan-reason') ?? 'interval'
@@ -170,6 +179,7 @@ export function createHostStub(opts: HostStubOptions): HostStub {
       doc.bytes = bytes
       doc.version = version
       doc.saved_at = now()
+      doc.saved_by = opts.person ?? null
       saves.push({ doc: id, reason, version, ifMatch })
       return json(200, { version, saved_at: doc.saved_at, snapshot }, { ETag: `"${version}"` })
     }

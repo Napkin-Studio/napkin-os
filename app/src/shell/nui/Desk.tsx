@@ -27,6 +27,7 @@ import { Dial } from './Dial'
 import { ToolIcon, SearchIcon } from './icons'
 import { Pop } from './Pop'
 import { usePop } from './popKit'
+import { AssignedToMe } from '../handoff/AssignedToMe'
 
 interface Props {
   data: LandingData
@@ -271,6 +272,8 @@ export function Desk({ data, facts, live, first, manage, onAdd, onOpenClient, on
                         : 'Nothing to pick up yet. Open a client to start the first piece of work.'}</p>
                     )}
                   </div>
+                  {/* Person handoff: what is handed to this person and not finished by them (nothing when none). */}
+                  <AssignedToMe items={data.items} me={data.person?.id ?? null} onOpenDocument={onOpenDocument} />
                 </div>
                 <div>
                   <h3>Worth a look</h3>

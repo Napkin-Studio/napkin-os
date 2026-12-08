@@ -61,7 +61,7 @@ export interface ChainEntry {
  * Why the bytes are posted: the 5-minute interval, a lock (accept), a person's Save (manual), and,
  * with the canvas checkpoint (features/engine-store.clan), a handoff and an export.
  */
-export type MirrorReason = 'interval' | 'accept' | 'manual' | 'handoff' | 'export' | 'landing'
+export type MirrorReason = 'interval' | 'accept' | 'manual' | 'handoff' | 'export' | 'landing' | 'conflict'
 
 export type MirrorPost = (bytes: Uint8Array, meta: { handle: string; reason: MirrorReason }) => Promise<void>
 
@@ -824,7 +824,9 @@ export class ClanDocumentStore implements DocumentStore, ClanStoreApi {
 
   private async postMirrorNow(reason: MirrorReason) {
     const m = this.mirror
-    if (!m && reason !== 'manual') return
+    // A person's own Save, and their choice after a conflict, go (and fail) out loud.
+    const asked = reason === 'manual' || reason === 'conflict'
+    if (!m && !asked) return
     if (!this.host || !this.doc) return
     // The checkpoint moment: a quiet asset may be written first, and goes with these bytes.
     await this.runBeforeBytes(reason)
@@ -841,7 +843,7 @@ export class ClanDocumentStore implements DocumentStore, ClanStoreApi {
       // Nothing went: the server's copy is behind, and the person must see it (never an older "saved").
       this.saveFailed(e, 'server')
       m?.onError(e)
-      if (reason === 'manual') throw e
+      if (asked) throw e
       return
     }
     try {
@@ -849,7 +851,7 @@ export class ClanDocumentStore implements DocumentStore, ClanStoreApi {
       if (m) m.lastPosted = rev
     } catch (e) {
       m?.onError(e)
-      if (reason === 'manual') throw e
+      if (asked) throw e
     }
   }
 }

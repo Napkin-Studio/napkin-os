@@ -53,6 +53,11 @@ function Make({ m, close }: { m: PortalsMake; close: (refocus: boolean) => void 
       <small>{m.hint}{m.made > 0 && <> · <em>{m.made} already made</em></>}</small>
       <button type="button" role="menuitem" className="fr-b" aria-label={`${m.button} ${m.name}: ${m.hint}`}
         data-dogfood={`portals: make ${m.name}`} onClick={() => { close(true); m.run() }}>{m.button}</button>
+      {m.assign && (
+        <button type="button" role="menuitem" className="fr-b" aria-label={`${m.assign.label}: ${m.assign.hint}`} title={m.assign.hint}
+          data-testid="portals-make-assign" data-dogfood={`portals: make and assign ${m.name}`}
+          onClick={() => { close(true); m.assign!.run() }}>{m.assign.label}</button>
+      )}
     </div>
   )
 }

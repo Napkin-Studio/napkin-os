@@ -206,10 +206,17 @@ impl<S: Send + Sync> FromRequestParts<S> for Acting {
             )));
         }
         let person = parts.extensions.get::<Person>().map(|p| p.0.clone());
-        Ok(Acting(match person {
+        let ctx = match person {
             Some(p) => t.ctx_for(&p),
             None => t.ctx(),
-        }))
+        };
+        // People are named as their accounts say (crate::names).
+        let names = parts
+            .extensions
+            .get::<Arc<Identity>>()
+            .map(|i| crate::names::of_tenant(i, &t))
+            .unwrap_or_default();
+        Ok(Acting(ctx.with_names(names)))
     }
 }
 

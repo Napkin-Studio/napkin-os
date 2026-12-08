@@ -6,9 +6,9 @@ Notation: `{t}` the tenant id (`GET /api/session` `tenant`); `{doc}` the library
 
 ## 1. Save: `PUT /api/t/{t}/d/{doc}/save`
 
-- Request: `Content-Type: application/vnd.clan+zip`; `If-Match: "V"` (required); `X-Clan-Reason: interval|accept|manual|handoff|export|landing` (default `interval`); body the `.clan` bytes, at most 32 MiB.
+- Request: `Content-Type: application/vnd.clan+zip`; `If-Match: "V"` (required); `X-Clan-Reason: interval|accept|manual|handoff|export|landing|conflict` (default `interval`; `conflict` is "Save this as a new version" after a 409, added 2026-12-08 with features/person-handoff.clan); body the `.clan` bytes, at most 32 MiB.
 - 200: `{"version":"V2","saved_at":"<RFC 3339>","snapshot":true|false}` and `ETag: "V2"`. `V2` is the sha256 of the bytes sent.
-- 409: `{"error":{"code":"conflict","message":"This project was saved from somewhere else since you opened it."},"latest":"V3"}`; the store is untouched.
+- 409: `{"error":{"code":"conflict","message":"This project was saved from somewhere else since you opened it."},"latest":"V3"}`; the store is untouched. Since 2026-12-08 the body also carries `"by":{"id","name"}|null` and `"saved_at":"<RFC 3339>"|null`, who made the stored version and when (the last whole-document save, else the newest person's decision in its chain that is not a `lease`), so the conflict box can name them. Additive: a reader that ignores them is unchanged.
 - 428 no `If-Match`. 422 the document is not an instance of `ie.napkin.production` (another app, or a template), or the archive's document identity is not this document's. 400 unreadable archive. 413 over 32 MiB. 404 missing or another tenant's. 401 no session.
 - Document identity is `manifest.document_id`, falling back to `manifest.id` for older files. `manifest.id` is per revision and is never compared. (Clarified 2026-11-23 with the lead.)
 - The manifest's `client` and `title` in the saved bytes are taken as sent.
@@ -26,7 +26,7 @@ Also returns `ETag: "V"` and `X-Saved-At`. The version is also in `GET .../data`
 
 ## 4. Snapshots (host-internal)
 
-`<store root>/<tenant>/snapshots/<doc-slug>/<unix-ms>-<reason>-<hex12>.clan`. Taken for reasons `accept`, `handoff`, `export`, and for `interval`/`manual`/`landing` when the newest is 10 minutes or older. Keep the newest 50, never delete the newest, never list them in the library. Restore is a documented copy.
+`<store root>/<tenant>/snapshots/<doc-slug>/<unix-ms>-<reason>-<hex12>.clan`. Taken for reasons `accept`, `handoff`, `export`, `conflict`, and for `interval`/`manual`/`landing` when the newest is 10 minutes or older. Before a save that replaces a version someone else saved (reason `conflict`, or a save over another person's last save), the host first snapshots the version being replaced with reason `replaced`, whatever the 10-minute rule says, so that person's work is always kept (baseline C5; `replaced` is never sent by a browser). Who made each whole-document save is kept beside the snapshots in `<doc-slug>/last-save.json` (`{version, by, name?, at}`), and the handoff-only writes a save may rebase over in `<doc-slug>/handoff-only.jsonl` (os-layer.md §14); neither is a snapshot. Keep the newest 50, never delete the newest, never list them in the library. Restore is a documented copy.
 
 ## 5. Page and open path
 

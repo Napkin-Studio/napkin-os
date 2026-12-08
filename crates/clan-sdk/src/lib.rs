@@ -19,6 +19,7 @@ pub mod decision;
 pub mod error;
 pub mod export;
 pub mod extract;
+pub mod handoff;
 pub mod hash;
 pub mod inject;
 pub mod instantiate;

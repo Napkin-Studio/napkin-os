@@ -170,8 +170,27 @@ def put(patch: dict, key: str, value) -> dict:
     return patch
 
 
+def locked_keys(data: dict) -> set:
+    """The parts a person holds (Keep as is). A brief keeps them as one key per
+    part, `field_locks.<key>: {on: bool, at}` (multi-user-sync: two people
+    holding two parts never undo each other); an older brief's
+    `locked_fields` list is still read, and a key the map holds says it for
+    that part."""
+    lf = data.get("locked_fields")
+    keys = {str(k) for k in lf if isinstance(k, str)} if isinstance(lf, list) else set()
+    fl = data.get("field_locks")
+    if isinstance(fl, dict):
+        for k, v in fl.items():
+            on = v.get("on") is True if isinstance(v, dict) else v is True
+            if on:
+                keys.add(str(k))
+            else:
+                keys.discard(str(k))
+    return keys
+
+
 def locked(data: dict, key: str) -> bool:
-    lf = data.get("locked_fields") if isinstance(data.get("locked_fields"), list) else []
+    lf = locked_keys(data)
     return key in lf or key.split(".")[0] in lf
 
 

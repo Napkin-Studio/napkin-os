@@ -97,7 +97,11 @@ pub fn check_api(data: &Value) -> HostResult<()> {
 /// `process:middleware`, the handler and backend are the reply's, and the
 /// scope is the one the shell resolved for whoever asked — never the reply's.
 pub fn ctx_for(outer: &Ctx, reply: &Value) -> HostResult<Ctx> {
-    let mut ctx = Ctx::new(Actor::process(JOB)?).with_scope(outer.scope.clone());
+    // The fields someone is editing (agents wait, ops::agent_wait) are the
+    // shell's word about the document, whoever's job it is.
+    let mut ctx = Ctx::new(Actor::process(JOB)?)
+        .with_scope(outer.scope.clone())
+        .with_waits(outer.waits.clone());
     if let Some(h) = reply.get("handler").and_then(Value::as_str) {
         ctx = ctx.with_handler(h);
     }
@@ -252,7 +256,21 @@ fn plan(
     //    still W2-A4's; `Change::base` below is what the store compares.
     let stale = base_stale(change, doc);
     let current = data_json(clan)?;
-    let leaves = data_patch.map(patch_leaves).unwrap_or_default();
+    let mut leaves = data_patch.map(patch_leaves).unwrap_or_default();
+    // 3a. Agents wait (ops::agent_wait): a leaf on a field someone is editing
+    //     now waits, neither written nor contested; a leaf on a field that
+    //     waited and is free again lands as a second version for a person to
+    //     pick. Neither is judged by the stale-base rule below.
+    let waiting_groups = super::agent_wait::take_out(&mut leaves, &ctx.waits.held);
+    let settle_groups = super::agent_wait::take_out(&mut leaves, &ctx.waits.settle);
+    let waiting: Vec<String> = waiting_groups
+        .iter()
+        .filter(|(k, g)| {
+            let (now, after) = super::agent_wait::proposed(&current, k, g);
+            now != after
+        })
+        .map(|(k, _)| k.clone())
+        .collect();
     if stale && read.is_none() && !leaves.is_empty() {
         return Err(HostError::conflict("stale base and no read-set; rerun"));
     }
@@ -263,7 +281,34 @@ fn plan(
     };
     let known = known_decision_ids(&chain_before);
     let delivered = |field: &str| delivered_before(&decisions, open_id, &known, field);
-    let split = split_patch(&leaves, read, &current, stale, &delivered)?;
+    let mut split = split_patch(&leaves, read, &current, stale, &delivered)?;
+    // An app with the people's picker (ops::field_contest): a field a person
+    // contest holds open is not written by a job either, even when the job
+    // read what the document holds; its value joins the entry instead. An
+    // agent never lands over an open choice.
+    let picker = super::field_contest::picker_enabled(doc);
+    if picker {
+        hold_open_fields(&mut split, &current, read);
+    }
+    // A field that waited for a person and is free again: the job's value is
+    // a second version beside whatever the person left there, never written
+    // over it (owner decision 2: an agent never overwrites a person).
+    for (key, group) in &settle_groups {
+        let (now, proposed) = super::agent_wait::proposed(&current, key, group);
+        if now == proposed {
+            continue;
+        }
+        let was = read
+            .and_then(|r| r.get(key))
+            .cloned()
+            .unwrap_or_else(|| now.clone());
+        split.contested.push(Contest {
+            path: key.clone(),
+            current: now,
+            read: was,
+            proposed,
+        });
+    }
 
     // 4. What is already in the document is not added again: a pin or finding
     //    with the same id and content, a decision with the same id, a contest
@@ -300,7 +345,10 @@ fn plan(
 
     // A job decision about nothing but contested fields describes a write
     // that did not happen; it is kept inside the contest instead.
-    let contested_paths: Vec<&str> = split.contested.iter().map(|c| c.path.as_str()).collect();
+    // A decision about nothing but waiting fields is not recorded yet either:
+    // it comes back with the value, when the field is free.
+    let mut contested_paths: Vec<&str> = split.contested.iter().map(|c| c.path.as_str()).collect();
+    contested_paths.extend(waiting.iter().map(String::as_str));
     let (withheld, recorded): (Vec<&Value>, Vec<&Value>) = decisions
         .iter()
         .filter(|d| {
@@ -321,6 +369,15 @@ fn plan(
         && data == current
         && assets.is_empty()
     {
+        // Nothing lands now, but part of it waits for someone to finish
+        // editing: the reply says which, for the shell to land it later.
+        if !waiting.is_empty() {
+            return Ok(Outcome::unchanged(serde_json::json!({
+                "applied": true, "noop": true, "base_stale": stale,
+                "applied_fields": [], "contested_fields": [], "contests": [],
+                "waiting_fields": waiting,
+            })));
+        }
         return Err(HostError::conflict("already applied"));
     }
 
@@ -341,6 +398,39 @@ fn plan(
         let d = contest_decision(ctx, open_id, &handler, base, doc, c, &held, &now)?;
         contest_ids.push(d.id.clone().unwrap_or_default());
         prepend.push(d);
+    }
+
+    // 5b. On an app with the people's picker, each contest is also an entry
+    //     in `selection.contested` (kind `field`), the same list a person's
+    //     two versions go to: one picker for people and agents. A field with
+    //     an entry open already takes the job's value as one more version.
+    if picker {
+        let chain_doc = chain_before.clone();
+        for (c, id) in contests.iter().zip(&contest_ids) {
+            let cur = super::field_contest::current_side(
+                &chain_doc,
+                open_id,
+                &c.path,
+                doc.version().as_str(),
+                &ctx.names,
+            );
+            let job = super::field_contest::Side {
+                by: handler.clone(),
+                name: super::field_contest::person_name(&handler),
+                at: now.clone(),
+                version: Some(doc.version().as_str().to_string()),
+                decision: Some(id.clone()),
+                base_version: (!base.is_empty()).then(|| base.to_string()),
+            };
+            super::field_contest::open_or_join(
+                &mut data,
+                &c.path,
+                Some((&c.current, &cur)),
+                (&c.proposed, &job),
+                id,
+                &now,
+            )?;
+        }
     }
 
     // 6. One archive: the applicable part of the patch merged over what is
@@ -402,6 +492,7 @@ fn plan(
             "contested_fields": contested_fields,
             "contests": contest_ids,
             "assets_saved": saved,
+            "waiting_fields": waiting,
         }),
         change,
     ))
@@ -669,7 +760,12 @@ fn split_patch(
         if let Some(w) = whole {
             json_merge(&mut proposed, &w);
         }
-        json_merge(&mut proposed, &sub);
+        // Only the leaves below the key: an empty object merged over a whole
+        // value (a string) would turn it into `{}` (a merge patch object
+        // replaces a non-object), and the picker would then offer `{}`.
+        if sub.as_object().is_some_and(|o| !o.is_empty()) {
+            json_merge(&mut proposed, &sub);
+        }
 
         if now == was || now == proposed {
             apply_group(&mut patch);
@@ -688,6 +784,45 @@ fn split_patch(
         applied,
         contested,
     })
+}
+
+/// Move each applied field that has an open field entry (a person contest,
+/// ops::field_contest) out of the patch and into the contests: the job's
+/// value joins the entry rather than landing over an open choice.
+fn hold_open_fields(
+    split: &mut Split,
+    current: &Value,
+    read: Option<&serde_json::Map<String, Value>>,
+) {
+    let held: Vec<String> = split
+        .applied
+        .iter()
+        .filter(|k| super::field_contest::open_entry_index(current, k).is_some())
+        .cloned()
+        .collect();
+    for key in held {
+        let segs: Vec<&str> = key.split('.').collect();
+        let now = get_path(current, &segs).cloned().unwrap_or(Value::Null);
+        let mut after = current.clone();
+        json_merge(&mut after, &split.patch);
+        let proposed = get_path(&after, &segs).cloned().unwrap_or(Value::Null);
+        // Take the field's leaves back out of the patch.
+        super::field_contest::set_path(&mut split.patch, &key, Value::Null);
+        split.applied.retain(|k| *k != key);
+        if now == proposed {
+            continue;
+        }
+        let was = read
+            .and_then(|r| r.get(&key))
+            .cloned()
+            .unwrap_or_else(|| now.clone());
+        split.contested.push(Contest {
+            path: key,
+            current: now,
+            read: was,
+            proposed,
+        });
+    }
 }
 
 /// Every decision id the chain holds, including the job decisions a contest
@@ -834,9 +969,15 @@ fn contest_decision(
         .collect();
     d.reasoning = Some(contest_reasoning(doc_id, handler, base, doc, c, &d.cites));
     d.extra.insert("status".into(), "open".into());
+    // Who wrote each side, not only where it sits: the document's value by
+    // the person (or agent) whose decision last wrote the field, the job's by
+    // its handler (ops::field_contest). `from` stays for older readers.
+    let cur = super::field_contest::current_side_of(doc, &c.path, &ctx.names);
     let values = serde_json::json!([
-        { "value": c.current, "from": "document", "version": doc.version().as_str() },
-        { "value": c.proposed, "from": handler, "base_version": base, "read": c.read },
+        { "value": c.current, "from": "document", "version": doc.version().as_str(),
+          "by": cur.by, "name": cur.name, "at": cur.at },
+        { "value": c.proposed, "from": handler, "base_version": base, "read": c.read,
+          "by": handler, "name": super::field_contest::person_name(handler), "at": now },
     ]);
     d.extra.insert("values".into(), yaml(&values)?);
     if !held.is_empty() {

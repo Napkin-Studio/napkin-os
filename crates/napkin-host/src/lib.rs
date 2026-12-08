@@ -31,6 +31,7 @@ pub mod event;
 #[cfg(feature = "native")]
 pub mod export;
 pub mod frame;
+pub mod handoff;
 pub mod html;
 pub mod inbox;
 pub mod library;
@@ -48,10 +49,11 @@ pub mod view;
 #[cfg(feature = "native")]
 pub use config::FsConfig;
 pub use config::{agent_base_url, resolve_proxy, HostConfig, NoConfig, WorkspaceConfig};
-pub use ctx::{Actor, Ctx, Scope};
+pub use ctx::{Actor, Ctx, FieldWaits, Names, Scope};
 pub use document::{Base, Change, Document, Version};
 pub use error::{HostError, HostResult};
 pub use event::HostEvent;
+pub use handoff::HandoffSummary;
 pub use inbox::{InboxStore, MemInbox};
 pub use library::{
     create_instance, create_instance_for, ensure_home, home_change, install_app, install_change,

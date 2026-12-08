@@ -89,6 +89,11 @@ pub struct LibraryItem {
     /// person has written a decision yet (owner, 2026-11-09).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_editor: Option<String>,
+    /// Who the document is handed to (person handoff, the floor): what
+    /// "Assigned to me" on the landing is fed from. Ids only, never the
+    /// note. Absent when it was never assigned.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub handoff: Option<crate::handoff::HandoffSummary>,
     /// The middleware jobs on this document the host has not seen finish
     /// ([`crate::runs::RunTracker::unsettled`]): the shell polls each through
     /// the document, so a job that ends after its page closed still lands.
@@ -176,11 +181,14 @@ pub fn scan_library(
     for id in docs {
         let Ok(bytes) = store.read(&id) else { continue };
         live.push(id.clone());
+        // Read fresh every time, not cached: a handoff write keeps `updated_at`.
+        let handoff;
         let core = {
             // Parse the manifest only to make the key; the rest is cached.
             let Ok(clan) = ClanFile::from_bytes(bytes) else {
                 continue;
             };
+            handoff = crate::handoff::summary(&clan);
             let key: Key = (clan.manifest().updated_at.clone(), clan.raw_bytes().len());
             let cached = cache
                 .seen
@@ -243,6 +251,7 @@ pub fn scan_library(
             run,
             jobs: cache.runs.unsettled(&id),
             last_editor: core.last_editor,
+            handoff,
         });
     }
     // A document that is gone must not be remembered.
@@ -283,10 +292,13 @@ fn work_out(store: &dyn DocStore, id: &DocId, clan: &ClanFile) -> Option<Core> {
 }
 
 /// The newest decision a person made, by its actor (`human:<id>` → `<id>`).
+/// A handoff step (`lease`: assign, opened, done, …) is not an edit, so it
+/// never makes its actor the last editor (Q-H3).
 fn last_editor(clan: &ClanFile) -> Option<String> {
     crate::library::chain_of(clan)
         .decisions
         .iter()
+        .filter(|d| !crate::handoff::is_handoff_decision(d))
         .find_map(|d| d.actor.as_deref()?.strip_prefix("human:").map(String::from))
 }
 

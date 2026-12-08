@@ -16,7 +16,7 @@ per field with versions, CRDT text only where people type together.
 
 | Kind | What | Written by | Conflicts |
 |---|---|---|---|
-| **Field** | Every entity field that is not live text: camera, duration, rank, status, picks, roles, names, ratios, windows, links, jobs. | `PatchBus.apply(batch)`: field-level patches (`patch.schema.json`), validated against the whole document before they land. | Two writes to different fields both apply. A set whose `base_version` is older than its leaf's `field_v` is a conflict and is not applied; the writer sees the winning value (ui-behaviour 4.4). |
+| **Field** | Every entity field that is not live text: camera, duration, rank, status, picks, roles, names, ratios, windows, links, jobs. | `PatchBus.apply(batch)`: field-level patches (`patch.schema.json`), validated against the whole document before they land. | Two writes to different fields both apply. A set whose `base_version` is older than its leaf's `field_v` is a conflict and is not applied. The losing set goes to the picker as a contest entry that holds both values, each with who wrote it and when; a person picks one, and the other stays in the entry, superseded, never deleted. It does not just see the winning value (owner, 2026-12-07; `docs/analysis/multi-user-sync/03-fix-options.md` §2 item 3). Until the network PatchBus is built (live-sync), the local bus still reports the conflict and shows the winning value (ui-behaviour 4.4). |
 | **Live text** | A shot's action and direction, a beat's words, a scene's unplanned script text, a note's words. | People and crew typing into Yjs fragments through `TextBus`. | Never: Yjs merges characters. |
 
 Entities never go into the CRDT (overhaul-plan §8). Live text never goes into a

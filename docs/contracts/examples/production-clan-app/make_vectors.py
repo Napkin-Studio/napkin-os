@@ -39,6 +39,8 @@ ZIP = "application/vnd.clan+zip"
 SAVE = f"/api/t/{TENANT}/d/{DOC}/save"
 DOWN = f"/api/t/{TENANT}/d/{DOC}/download"
 CONFLICT = {"error": {"code": "conflict", "message": "This project was saved from somewhere else since you opened it."}}
+# Who the session is (invented), for the vectors that name who saved: the 409 says who made the stored version and when.
+PERSON = {"id": "orla@wk", "name": "Orla Byrne"}
 
 
 def put(body, if_match, reason=None, cookie=COOKIE, path=SAVE, tenant_path=None):
@@ -84,10 +86,10 @@ vectors["save-ok"] = dict(covers=["S0-2", "S1-9", "S1-11"], description="Save ov
         step("download", get(DOWN), 200, {"ETag": f'"{V1}"', "X-Saved-At": NOW, "Content-Type": ZIP}, body_base64=b64(B1)),
         step("save again from the new version", put(B2, V1, "interval"), 200, {"ETag": f'"{V2}"'}, {"version": V2, "saved_at": NOW, "snapshot": False}),
     ])
-vectors["save-conflict"] = dict(covers=["S0-3", "S1-10"], description="Two saves from V0: the second is refused with the winner's version and nothing is overwritten.",
-    documents=[doc()], steps=[
+vectors["save-conflict"] = dict(covers=["S0-3", "S1-10"], description="Two saves from V0: the second is refused with the winner's version, who saved it and when (by, saved_at), and nothing is overwritten.",
+    person=PERSON, documents=[doc()], steps=[
         step("first save wins", put(B1, V0, "manual"), 200, {"ETag": f'"{V1}"'}, {"version": V1, "saved_at": NOW, "snapshot": True}),
-        step("second save from V0 loses", put(B2, V0, "interval"), 409, {}, dict(CONFLICT, latest=V1)),
+        step("second save from V0 loses", put(B2, V0, "interval"), 409, {}, dict(CONFLICT, latest=V1, by=PERSON, saved_at=NOW)),
         step("download is the winner", get(DOWN), 200, {"ETag": f'"{V1}"'}, body_base64=b64(B1)),
     ])
 OTHER_ID = "99999999-8888-4777-8666-555555555555"

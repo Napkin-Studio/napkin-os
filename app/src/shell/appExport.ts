@@ -80,6 +80,24 @@ export function refreshApp() {
   frame?.postMessage({ type: 'clan:dataupdated', source: 'shell' }, '*')
 }
 
+/**
+ * Someone else wrote this document (the shell heard it on the event stream). A
+ * page that follows remote writes (the bridge's `clan.followRemote`) reads the
+ * document again from the host; any other page ignores it (shell/liveData.ts).
+ */
+export function remoteDataChanged() {
+  frame?.postMessage({ type: 'clan:remote-data' }, '*')
+}
+
+/**
+ * Someone took, released or took over a field of this document, asked for one,
+ * or an agent's result waits on one (shell/editLocks.ts): the frame's ClanLocks
+ * acts on it. Who and where only, never a field's words.
+ */
+export function editLockChanged(event: Record<string, unknown>) {
+  frame?.postMessage({ type: 'clan:edit-lock', event }, '*')
+}
+
 /** A tab or button the app put in the OS bar was pressed: tell the app which. */
 export function barAction(id: string) {
   frame?.postMessage({ type: 'clan:bar-action', id }, '*')

@@ -105,18 +105,41 @@
     // items, so a write that sends only its new entry never drops one another tab wrote meanwhile.
     var appendKeys = Array.isArray(opts.append_keys) ? opts.append_keys.filter(function(k) { return typeof k === 'string' && k; }) : [];
     if (appendKeys.length) body.append_keys = appendKeys;
+    // What the page showed at each field when the person began ({'insight': <value then>}): the host holds a field someone else changed
+    // meanwhile as a second version for a person to pick, instead of writing over it (multi-user-sync, the field picker).
+    if (opts.read && typeof opts.read === 'object' && !Array.isArray(opts.read)) body.read = opts.read;
     return fetch(clanScheme + '/patch-data', { method: 'POST', body: JSON.stringify(body) })
       .then(function(r) { return r.json(); })
       .then(function(res) {
+        if (res && res.ok && Array.isArray(res.contested) && res.contested.length) {
+          // Some of it was held as a second version (or joined an open one): the page reads the document as the host now has it.
+          window.dispatchEvent(new CustomEvent('clan:contested', { detail: { paths: res.contested, contests: res.contests || [], applied: res.applied !== false } }));
+          return refreshData('contested').then(function() { return res; });
+        }
         if (res && res.ok) {
           // The page's copy takes the patch as the host did: a JSON merge patch (nested objects merged, null removes a key). Replacing
           // each top-level key dropped its other fields: an 'Edit beats' write of run.decisions wiped run.gate on the page until a reload.
-          if (isObj) { mergeAppending(window.__CLAN__.data, patchObj, appendKeys); }
+          if (isObj || appendKeys.length) { mergeAppending(window.__CLAN__.data, patchObj, appendKeys); }
           else { setByPath(window.__CLAN__.data, path, value); }
           window.dispatchEvent(new CustomEvent('clan:dataupdated', { detail: {} }));
         }
         return res;
       });
+  }
+
+  // The document as the host holds it now (clan://document-now), into the page's copy: after a write held as a second version, and,
+  // for a page that follows other people's writes (followRemote), whenever the shell says this document changed.
+  function refreshData(source) {
+    return fetch(clanScheme + '/document-now')
+      .then(function(r) { return r.ok ? r.json() : null; })
+      .then(function(doc) {
+        if (doc && doc.data && typeof doc.data === 'object') {
+          window.__CLAN__.data = doc.data;
+          if (doc.edits) window.__CLAN__.edits = doc.edits;
+          window.dispatchEvent(new CustomEvent('clan:dataupdated', { detail: { source: source || 'remote', version: doc.version } }));
+        }
+        return doc;
+      }, function() { return null; });
   }
 
   function apiProxy(kind, payload) {
@@ -206,6 +229,9 @@
     requestSave: requestSave,
     setContext: setContext,
     exportDoc: exportDoc,
+    refreshData: refreshData,
+    // A page that shows other people's writes as they land asks for them: followRemote(true). Off by default.
+    followRemote: function(on) { window.__clan_follow_remote = on !== false; },
     isEditing: function() { return window.__clan_edit_mode; }
   };
 
@@ -253,6 +279,8 @@
     if (m && m.type === 'clan:dataupdated') {
       window.dispatchEvent(new CustomEvent('clan:dataupdated', { detail: { source: 'shell' } }));
     }
+    // Someone else wrote this document (the shell heard it on its event stream): a page that follows remote writes reads it again.
+    if (m && m.type === 'clan:remote-data' && window.__clan_follow_remote) refreshData('remote');
     // The shell is about to compose an export from this document's markup,
     // which for a client-rendered app is the empty shell it started as. Offer
     // the app the job first: call preventDefault() on clan:export to take it,

@@ -35,6 +35,7 @@ use crate::event::HostEvent;
 use super::assemble::{assemble, data_of, Members};
 use super::decisions;
 use super::edit::{attributed, upstream_read_only, UPSTREAM_KEY};
+use super::field_contest;
 use super::members::{self, FACTS, FINDINGS, SOURCES};
 use super::Outcome;
 
@@ -794,6 +795,16 @@ pub fn resolve(ctx: &Ctx, doc: &Document, input: Resolve) -> HostResult<Outcome>
             None => format!("contest {} is already resolved", input.contest),
         }));
     }
+    // Two writers' versions of a field (ops::field_contest): the pick is
+    // written to the field, not pinned as a fact.
+    if contest.get("kind").and_then(Value::as_str) == Some(field_contest::KIND_FIELD) {
+        if upstream.is_some() {
+            return Err(HostError::bad_request(format!(
+                "contest {ct} holds two versions of a field of the document it was carried from; it is settled there"
+            )));
+        }
+        return resolve_field(ctx, doc, &who, data, &ct, &contest_address, input, &now);
+    }
     if upstream.is_some() {
         let chain = chain_of(doc)?;
         if let Some(d) = chain.decisions.iter().find(|d| {
@@ -906,6 +917,76 @@ pub fn resolve(ctx: &Ctx, doc: &Document, input: Resolve) -> HostResult<Outcome>
             "a contest resolved"
         },
         &now,
+    )
+}
+
+/// Pick one version of a field two or more writers saved (a `kind: field`
+/// entry, ops::field_contest): the picked value is written to the field, the
+/// entry is marked resolved with `chosen`, `reason` and `decided_by`, and
+/// every other value stays in it, superseded and never deleted. The decision
+/// records what the field held before (`before`) and whose words were
+/// picked (`chosen_by`).
+#[allow(clippy::too_many_arguments)]
+fn resolve_field(
+    ctx: &Ctx,
+    doc: &Document,
+    who: &str,
+    mut data: Value,
+    ct: &str,
+    contest_address: &str,
+    input: Resolve,
+    now: &str,
+) -> HostResult<Outcome> {
+    let clan = doc.clan();
+    let i = contest_index(&data, ct).expect("found above");
+    let opened_by = data["selection"]["contested"][i]
+        .get("opened_by")
+        .and_then(Value::as_str)
+        .map(String::from);
+    let d_id = new_decision_id();
+    let picked = field_contest::choose(&mut data, i, &input.chosen, &input.rationale, &d_id, now)?;
+    let doc_id = clan.document_id().to_string();
+    let mut cites = Vec::new();
+    if let Some(o) = opened_by {
+        cites.push(o);
+    }
+    let mut d = decided(
+        ctx,
+        who,
+        "resolve",
+        "resolve_contest",
+        vec![contest_address.to_string(), address(&doc_id, &picked.key)],
+        cites,
+        input.rationale,
+        now,
+    );
+    d.id = Some(d_id);
+    let top = picked
+        .key
+        .split('.')
+        .next()
+        .unwrap_or(&picked.key)
+        .to_string();
+    d.fields_changed = if top == "selection" {
+        vec!["selection".into()]
+    } else {
+        vec![top, "selection".into()]
+    };
+    let mut before = serde_json::Map::new();
+    before.insert(picked.key.clone(), picked.before.clone());
+    d.extra
+        .insert("before".into(), to_yaml(&Value::Object(before))?);
+    d.extra.insert("chosen".into(), input.chosen.clone().into());
+    if !picked.by.is_empty() {
+        d.extra.insert("chosen_by".into(), picked.by.clone().into());
+    }
+    commit(
+        doc,
+        data,
+        Members::of(clan)?,
+        d,
+        "two versions of a field: one picked",
+        now,
     )
 }
 

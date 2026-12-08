@@ -714,8 +714,15 @@ impl<'a> Lookup<'a> {
                 (format!("Fact · {text}"), "fact")
             }
             [Seg::Name("selection"), Seg::Name("contested"), Seg::Key(id)] => {
-                let key = data
-                    .and_then(|d| contest_entry(d, id))
+                let entry = data.and_then(|d| contest_entry(d, id));
+                // Two writers' versions of one field (ops::field_contest).
+                if let Some(key) = entry
+                    .filter(|c| str_of(c, "kind") == Some(super::field_contest::KIND_FIELD))
+                    .and_then(|c| str_of(c, "key"))
+                {
+                    return (format!("Two versions · {}", field_words(key)), "contest");
+                }
+                let key = entry
                     .and_then(|c| c.get("key")?.as_str().map(contest_label))
                     .unwrap_or_else(|| id.to_string());
                 (format!("Contest · {key}"), "contest")
@@ -1117,16 +1124,27 @@ fn lock_blockers(ctx: &Lookup, clan: &clan_sdk::ClanFile) -> Vec<Attention> {
             .and_then(Value::as_array)
             .map_or(0, Vec::len);
         let key = str_of(c, "key").unwrap_or(id);
-        out.push(blocker(
-            "open_contest",
+        let text = if str_of(c, "kind") == Some(super::field_contest::KIND_FIELD) {
+            format!(
+                "{} versions of {} and nothing picked. A person has to pick one before lock.",
+                if n == 2 {
+                    "Two".to_string()
+                } else {
+                    n.to_string()
+                },
+                field_words(key)
+            )
+        } else {
             format!(
                 "Open contest on {key}: {} and nothing picked. A person has to resolve it before lock.",
                 plural(n, "value")
-            ),
-            opener,
-            Some(address),
-        ));
+            )
+        };
+        out.push(blocker("open_contest", text, opener, Some(address)));
     }
+    // A job's contest the people's picker holds as an entry is that entry,
+    // shown once (ops::field_contest).
+    let held_by_entries = super::field_contest::decisions_held(ctx.data);
     // A contest carried open in an ancestor's frozen copy: the copy never
     // changes, so it is open until a `resolve` in this chain names it
     // (Contract 4 §7.2, item 1).
@@ -1188,6 +1206,9 @@ fn lock_blockers(ctx: &Lookup, clan: &clan_sdk::ClanFile) -> Vec<Attention> {
     }
     for (i, d) in ctx.chain.decisions.iter().enumerate() {
         if !is_kind(d, "contest") || d.superseded_by.is_some() {
+            continue;
+        }
+        if d.id.as_ref().is_some_and(|id| held_by_entries.contains(id)) {
             continue;
         }
         let settled = d
@@ -2328,6 +2349,16 @@ pub(crate) fn fact_label(f: &Value) -> String {
 /// A contest as a person names it: the fact it is about, as [`fact_label`]
 /// names one. Its key is `<scope>:<fact key>@<market>`
 /// (`category/alcohol.cider:market.export_value@IE` → "Export value · IE").
+/// A field's dotted path as words: `single_minded_proposition` →
+/// "Single minded proposition", `campaign.problem` → "Problem".
+fn field_words(path: &str) -> String {
+    let last = path.rsplit('.').next().unwrap_or(path).replace('_', " ");
+    let mut c = last.chars();
+    c.next()
+        .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+        .unwrap_or_default()
+}
+
 fn contest_label(key: &str) -> String {
     let (rest, market) = match key.rsplit_once('@') {
         Some((r, m)) if !m.is_empty() => (r, Some(m)),

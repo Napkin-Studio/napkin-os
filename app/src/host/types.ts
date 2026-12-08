@@ -326,6 +326,18 @@ export interface LibraryItem {
   last_editor?: string
   /** Middleware jobs on it the host has not seen finish: the shell polls each (`settleJob`). */
   jobs?: string[]
+  /** Who it is handed to (person handoff, the floor): ids only. Absent when it was never assigned. */
+  handoff?: HandoffSummary
+}
+
+/** `LibraryItem.handoff`: the listing's summary of `shared/handoff.yaml` (napkin-host handoff.rs). */
+export interface HandoffSummary {
+  state: 'assigned' | 'recalled' | 'completed'
+  /** `human:<id>`, in order. */
+  to: string[]
+  assignees: { who: string; state: 'pending' | 'opened' | 'copy_made' | 'done' }[]
+  by: string
+  at: string
 }
 
 /** One deleted document, as the client's Trash lists it (`GET /trash`; production-clan-app.md 8a). The details are what it said when it was deleted, and are null for one deleted before they were kept. */
@@ -824,6 +836,11 @@ export interface HostEvents {
   'clan-patch-saved': { id: string; content: string; path: string }
   /** A document's data changed. `path` names it (`OpenResult.path`); act only on your own. */
   'clan-data-changed': { path: string; [key: string]: unknown }
+  /** A document's handoff changed (napkin-web handoff.rs): ids only, never the title or the note. */
+  'handoff-changed': { doc: string; to: string[]; state: string | null }
+  /** Someone took, released or took over a field, asked for one, or an agent waits on one (napkin-web edit_locks).
+   * `path` names the document; ids and names only, never a value. The shell passes it to the frame (shell/editLocks.ts). */
+  'clan-edit-lock': { path: string; field?: string; state: string; [key: string]: unknown }
 }
 
 export type Unlisten = () => void

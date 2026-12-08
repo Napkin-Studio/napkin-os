@@ -25,6 +25,7 @@ use crate::html::strip_scripts;
 use crate::log::log;
 use crate::store::DocStore;
 
+use super::field_contest;
 use super::members::{self, PROJECTION_KEY};
 use super::{extract_text, json_merge, sanitize_asset_name, Outcome};
 
@@ -176,6 +177,15 @@ pub struct PatchData {
     /// What the decision rests on: addresses on any document, or decision
     /// ids (`d_…`). Optional.
     cites: Vec<String>,
+    /// What the page showed at each field when editing began (`read`, the
+    /// read-set shape jobs send): a field that changed since is held for a
+    /// person to pick instead of being written over (ops::field_contest).
+    /// Absent on old pages and scripts, which write as they always did.
+    read: Option<serde_json::Map<String, Value>>,
+    /// `hold: true`: the words of someone whose edit lock was taken over. Each
+    /// field read and changed is held as a second version, even when nobody
+    /// changed it since (ops::field_contest::judge_with). Needs `read`.
+    hold: bool,
 }
 
 /// At most this many targets, and this many cites, on one write.
@@ -294,6 +304,17 @@ impl PatchData {
             )));
         }
         let cites = addresses(&json, "cites", MAX_CITES)?;
+        let read = field_contest::parse_read(&json)?;
+        let hold = match json.get("hold") {
+            None | Some(Value::Null) | Some(Value::Bool(false)) => false,
+            Some(Value::Bool(true)) => true,
+            Some(_) => return Err(HostError::bad_request("`hold` is true or false")),
+        };
+        if hold && read.is_none() {
+            return Err(HostError::bad_request(
+                "`hold` keeps words beside what was read; send `read` with it",
+            ));
+        }
         if let Some(bad) = cites.iter().find(|c| !is_address(c) && !is_decision_id(c)) {
             return Err(HostError::bad_request(format!(
                 "cite {bad:?} is neither an address nor a decision id"
@@ -312,6 +333,8 @@ impl PatchData {
             reasoning,
             targets,
             cites,
+            read,
+            hold,
         })
     }
 }
@@ -370,6 +393,12 @@ pub(crate) fn nested_appends(
 /// `POST /patch-data` — structured write to `shared/data.yaml`, recorded in the
 /// decision chain when the body names an agent (the provenance-native human/AI
 /// co-author write path).
+///
+/// With a read-set (`read`), each field is judged against what the page read
+/// (ops::field_contest): a field someone changed meanwhile is not written but
+/// held in a contest entry with both values, and the reply says so
+/// (`applied: false`, `contested`). Without one, the write applies as it
+/// always did.
 pub fn patch_data(ctx: &Ctx, doc: &Document, mut input: PatchData) -> HostResult<Outcome> {
     // A document with facts or findings members has a host-owned projection
     // of them in its data (Contract 3 §5). No agent or human patch writes it —
@@ -384,25 +413,109 @@ pub fn patch_data(ctx: &Ctx, doc: &Document, mut input: PatchData) -> HostResult
     if input.keys.iter().any(|k| k == UPSTREAM_KEY) {
         return Err(upstream_read_only(doc.clan(), upstream_named(&input.patch)));
     }
+    let existing = data_of(doc);
+
+    // Two writers on one field (ops::field_contest): judged only when the
+    // write says what it read, or the app keeps field contests and one is
+    // open. Anything else takes the path every write took before.
+    let now = chrono::Utc::now().to_rfc3339();
+    let decision_id = clan_sdk::decision::new_decision_id();
+    let picker = field_contest::picker_enabled(doc);
+    let judged = if input.read.is_some() || (picker && field_contest::any_open(&existing)) {
+        let chain = doc
+            .clan()
+            .read_entry(CHAIN_PATH)
+            .ok()
+            .and_then(|b| DecisionChain::from_yaml(&b).ok())
+            .unwrap_or_default();
+        let doc_id = doc.clan().document_id().to_string();
+        let version = doc.version().as_str().to_string();
+        let current =
+            |k: &str| field_contest::current_side(&chain, &doc_id, k, &version, &ctx.names);
+        let mut incoming = field_contest::writer(ctx, &now, &version);
+        incoming.decision = Some(decision_id.clone());
+        let mut j = field_contest::judge_with(
+            &existing,
+            &input.patch,
+            &input.append_keys,
+            input.read.as_ref(),
+            picker,
+            &current,
+            &incoming,
+            &decision_id,
+            &now,
+            input.hold,
+        )?;
+        // A value joined by a write that records no decision names none.
+        if input.claim.is_none() && j.held.is_empty() {
+            if let Some(Value::Array(list)) = j.selection.as_mut() {
+                for v in list
+                    .iter_mut()
+                    .filter_map(|c| c.get_mut("values").and_then(Value::as_array_mut))
+                    .flatten()
+                {
+                    if v.get("decision").and_then(Value::as_str) == Some(decision_id.as_str()) {
+                        v.as_object_mut().map(|o| o.remove("decision"));
+                    }
+                }
+            }
+        }
+        input.patch = j.patch.clone();
+        if let Some(sel) = &j.selection {
+            let obj = input
+                .patch
+                .as_object_mut()
+                .expect("a merge patch is an object");
+            let s = obj
+                .entry("selection")
+                .or_insert_with(|| Value::Object(Default::default()));
+            if !s.is_object() {
+                *s = Value::Object(Default::default());
+            }
+            s.as_object_mut()
+                .unwrap()
+                .insert("contested".into(), sel.clone());
+        }
+        input.keys = input
+            .patch
+            .as_object()
+            .map(|o| o.keys().cloned().collect())
+            .unwrap_or_default();
+        Some(j)
+    } else {
+        None
+    };
+    let contested_reply = |j: &field_contest::Judged| {
+        let mut contested: Vec<&String> = j.held.iter().collect();
+        contested.extend(j.joined.iter());
+        serde_json::json!({
+            "applied": !j.applied.is_empty(),
+            "applied_fields": j.applied,
+            "contested": contested,
+            "contests": j.contests.iter().map(|h| &h.contest).collect::<Vec<_>>(),
+        })
+    };
+    if let Some(j) = &judged {
+        if input.keys.is_empty() {
+            // The document already holds what the page wrote.
+            let mut reply = serde_json::json!({ "ok": true, "noop": true, "keys": [] });
+            merge_reply(&mut reply, contested_reply(j));
+            return Ok(Outcome::unchanged(reply));
+        }
+    }
+
     // A dotted append key (`review.edits`) names an array inside an object.
     // The SDK appends only at the top level, so the host lays the document's
     // array there now in front of the patch's items: a write that sends only
     // its new entry never replaces an entry another tab wrote meanwhile.
+    let appends_given = input.append_keys.clone();
     if input.append_keys.iter().any(|k| k.contains('.')) {
-        let existing = data_of(doc);
         input.append_keys = nested_appends(&existing, &mut input.patch, input.append_keys);
     }
     // No-op guard: if applying the patch changes nothing, skip entirely — no
     // rewrite, no decision-chain entry. Stops redundant "edits" (e.g. opening
     // a field and saving without changing it) from polluting the provenance.
     if input.append_keys.is_empty() {
-        let existing: Value = doc
-            .clan()
-            .read_entry("shared/data.yaml")
-            .ok()
-            .and_then(|b| serde_yaml::from_slice::<serde_yaml::Value>(&b).ok())
-            .and_then(|y| serde_json::to_value(y).ok())
-            .unwrap_or(Value::Object(Default::default()));
         let mut merged = existing.clone();
         json_merge(&mut merged, &input.patch);
         if merged == existing {
@@ -428,7 +541,17 @@ pub fn patch_data(ctx: &Ctx, doc: &Document, mut input: PatchData) -> HostResult
     // claim; who actually asked comes from `ctx`.
     let reasoning = input.reasoning;
     let (targets, cites) = (input.targets, input.cites);
-    let decision = input.claim.map(|(agent, action, rationale, pinned)| {
+    // What the write replaces, as data (`before`), so the overwritten words
+    // are kept on the decision and not only in a rationale's free text.
+    let mut written = input.patch.clone();
+    if judged.as_ref().is_some_and(|j| j.selection.is_some()) {
+        written.as_object_mut().map(|o| o.remove("selection"));
+    }
+    let before = field_contest::before_of(&existing, &written, &appends_given);
+    let only_held = judged
+        .as_ref()
+        .is_some_and(|j| j.applied.is_empty() && !j.held.is_empty());
+    let mut decision = input.claim.map(|(agent, action, rationale, pinned)| {
         let rationale = match (&reasoning, rationale.trim().is_empty()) {
             (Some(r), true) => r.summary(),
             _ => rationale,
@@ -442,23 +565,74 @@ pub fn patch_data(ctx: &Ctx, doc: &Document, mut input: PatchData) -> HostResult
             Some(input.keys.clone()),
         );
         if let Some(typed) = entry.typed.as_mut() {
+            typed.id = Some(decision_id.clone());
             typed.reasoning = reasoning;
             typed.targets = targets;
             typed.cites = cites;
+            if before.as_object().is_some_and(|o| !o.is_empty()) {
+                if let Ok(b) = serde_yaml::to_value(&before) {
+                    typed.extra.insert("before".into(), b);
+                }
+            }
         }
         entry
     });
+    // A write held whole in a contest wrote no field: it is recorded as the
+    // contest it opened or joined, as the person (or job) it came from.
+    if let Some(j) = judged.as_ref().filter(|_| only_held) {
+        let claimed = decision
+            .as_ref()
+            .map(|e| e.agent_name.clone())
+            .unwrap_or_else(|| ctx.actor.to_string());
+        let mut typed = attributed(ctx, &claimed, "contest");
+        typed.id = Some(decision_id.clone());
+        typed.targets = j
+            .contests
+            .iter()
+            .map(|h| format!("{doc_id}#selection.contested[{}]", h.contest))
+            .collect();
+        typed.cites = j.held.iter().map(|k| format!("{doc_id}#{k}")).collect();
+        let who = field_contest::writer(ctx, &now, "").name;
+        decision = Some(DecisionEntry {
+            agent_name: claimed,
+            action: "held a second version".into(),
+            rationale: format!(
+                "{who} saved {} after someone else changed it. Both versions are kept for a person to pick; neither was written over.",
+                j.held.join(", ")
+            ),
+            pinned: false,
+            fields_changed: Some(input.keys.clone()),
+            typed: Some(typed),
+        });
+    } else if let (Some(j), Some(entry)) = (&judged, decision.as_mut()) {
+        if !j.contests.is_empty() {
+            if let Some(typed) = entry.typed.as_mut() {
+                let ids: Vec<Value> = j
+                    .contests
+                    .iter()
+                    .map(|h| h.contest.clone().into())
+                    .collect();
+                if let Ok(v) = serde_yaml::to_value(Value::Array(ids)) {
+                    typed.extra.insert("contests".into(), v);
+                }
+            }
+        }
+    }
+    let mut reply = serde_json::json!({ "ok": true, "keys": input.keys });
+    if let Some(j) = &judged {
+        merge_reply(&mut reply, contested_reply(j));
+    }
     // A person changing only how the document looks (fields the app's schema
     // marks `x-clan-appearance`) asks for no reason and is not a decision
     // about the work: a run of such changes is one rolling entry.
+    let plain = judged.as_ref().map_or(true, |j| j.selection.is_none());
     if let Some(entry) = decision
         .as_ref()
-        .filter(|e| is_human_claim(ctx, &e.agent_name))
+        .filter(|e| plain && is_human_claim(ctx, &e.agent_name))
     {
         let looks = appearance_keys(doc);
         if input.append_keys.is_empty() && input.keys.iter().all(|k| looks.contains(k)) {
             let bytes = roll_look(ctx, doc.clan(), &input.patch, &input.keys, entry)?;
-            let reply = serde_json::json!({ "ok": true, "keys": input.keys });
             let change = doc
                 .change(bytes)?
                 .with_event(HostEvent::DataChanged(reply.clone()));
@@ -470,11 +644,17 @@ pub fn patch_data(ctx: &Ctx, doc: &Document, mut input: PatchData) -> HostResult
         decision,
     };
     let bytes = patch_data_with(doc.clan(), &input.patch, opts, None)?;
-    let reply = serde_json::json!({ "ok": true, "keys": input.keys });
     let change = doc
         .change(bytes)?
         .with_event(HostEvent::DataChanged(reply.clone()));
     Ok(Outcome::changed(reply, change))
+}
+
+/// Add `more`'s keys to the reply object.
+fn merge_reply(reply: &mut Value, more: Value) {
+    if let (Some(r), Value::Object(m)) = (reply.as_object_mut(), more) {
+        r.extend(m);
+    }
 }
 
 /// The action of the rolling entry a run of look changes is recorded as.

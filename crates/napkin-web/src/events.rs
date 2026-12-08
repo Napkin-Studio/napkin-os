@@ -69,6 +69,15 @@ impl EventBus {
         });
     }
 
+    /// Publish an event the shell raises itself rather than the host's table
+    /// (`handoff-changed`, crate::handoff): a name and its data.
+    pub fn publish_named(&self, tenant: &TenantId, name: &str, data: Value) {
+        let _ = self.channel(tenant).send(ServerEvent {
+            name: name.to_string(),
+            data,
+        });
+    }
+
     pub fn publish_all(&self, tenant: &TenantId, events: &[HostEvent]) {
         for e in events {
             self.publish(tenant, e);

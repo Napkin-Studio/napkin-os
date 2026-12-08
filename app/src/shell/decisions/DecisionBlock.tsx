@@ -46,6 +46,8 @@ const TITLE: Record<string, string> = {
   client_rejected: 'The client turned this part down',
   client_rejected_parts_unknown: 'The client turned it down. Which parts?',
 }
+/** An open contest between two writers of one field (the host's "Two versions · …"). */
+const TWO_VERSIONS = 'Two versions. Which one stays?'
 
 
 const WHERE = (
@@ -63,8 +65,10 @@ export function NeedsCard({ item, block, actions, aside }: { item: AttentionItem
   const ref = refOfAddress(item.address)
   const path = String(item.address ?? '').split('#')[1]
   const who = block ? whoOf(block) : null
+  // Two people's (or a person's and an agent's) versions of one field: the host labels it "Two versions · <field>".
+  const versions = item.code === 'open_contest' && /^Two versions · /.test(item.label ?? '')
   const statement = item.code === 'unverified_finding' || item.code === 'flagged_field' || item.code === 'open_contest'
-    ? withCountry((item.label ?? '').replace(/^(Finding|Fact|Contest) · /, '')) : withCountry(item.label ?? '')
+    ? withCountry((item.label ?? '').replace(/^(Finding|Fact|Contest|Two versions) · /, '')) : withCountry(item.label ?? '')
   // A client's answer is not something anyone "raised": the host's sentence says whose it is.
   const raisedBy = block && !item.code.startsWith('client_')
     ? `${who!.name} ${block.decision.kind === 'finding' ? 'found this' : 'raised it'}${sureWord(block.decision.reasoning?.certainty?.level) === 'Unsure' ? ', and is unsure' : ''}`
@@ -75,7 +79,7 @@ export function NeedsCard({ item, block, actions, aside }: { item: AttentionItem
         <Face block={block} size={40} needs />
         <div>
           {who && <Sign who={who} />}
-          <div className="dp-card-what">{item.code === 'bad_verdict' ? verdictWords(block?.who.kind ?? (item as Need).by) : TITLE[item.code] ?? 'Needs you'}</div>
+          <div className="dp-card-what">{item.code === 'bad_verdict' ? verdictWords(block?.who.kind ?? (item as Need).by) : versions ? TWO_VERSIONS : TITLE[item.code] ?? 'Needs you'}</div>
           {raisedBy && <div className="dp-card-who">{raisedBy}</div>}
         </div>
       </div>
@@ -86,7 +90,7 @@ export function NeedsCard({ item, block, actions, aside }: { item: AttentionItem
         {item.code === 'flagged_field' && /campaign\.audience/.test(path ?? '') && canRun('synthesise_findings') && (
           <button className="dp-btn" onClick={() => runInApp('synthesise_findings', { redo: 'audience' })}>Ask {roles.the('strategy')} to redo it</button>
         )}
-        <span className="dp-hint">{item.code === 'open_contest' ? 'you’ll pick one against its sources'
+        <span className="dp-hint">{versions ? 'you’ll see who wrote each, and pick one' : item.code === 'open_contest' ? 'you’ll pick one against its sources'
           : item.code === 'unverified_finding' ? 'you’ll check it against its sources'
             : item.code === 'client_rejected' ? 'change it there, saying why'
               : item.code === 'client_rejected_parts_unknown' ? 'mark the parts above the document' : 'settle it there'}</span>

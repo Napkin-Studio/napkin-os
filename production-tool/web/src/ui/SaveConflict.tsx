@@ -6,6 +6,7 @@ import { useState, useSyncExternalStore } from 'react'
 import { useServices, useShell } from '../app/context'
 import type { ServerCopy } from '../projects/serverCopy'
 import { saveThrough } from './useSave'
+import { whenOf } from './conflictWhen'
 
 export function SaveConflictBox() {
   const { serverCopy, clan } = useServices()
@@ -34,7 +35,9 @@ function Box({ copy, owner }: { copy: ServerCopy; owner: unknown }) {
   return (
     <div className="storenote conflict" role="alertdialog" aria-label="This project was saved somewhere else">
       <span>
-        <b>Not saved: this project was saved from another browser or tab since you opened it here.</b>{' '}
+        <b>{conflict.by
+          ? `Not saved: ${conflict.by} saved this project${whenOf(conflict.at)} since you opened it here.`
+          : 'Not saved: this project was saved from another browser or tab since you opened it here.'}</b>{' '}
         Nothing has been overwritten. Keep their version as a copy, or save yours as the newest version (theirs stays among the earlier saves).
         {error && <span className="conflict-error"> {error}</span>}
       </span>

@@ -61,8 +61,22 @@ The server holds every document. The viewer never downloads a working copy.
 3. **Changes fan out.** Every open view of the document receives
    `{doc, version, change}` over SSE and re-renders from `window.__CLAN__.data`.
    The editing client updates optimistically and reconciles on the ack.
-4. **One editor at a time.** A lease with heartbeat, presence and a visible
-   handoff (N1). A force-take is a recorded decision.
+4. **One editor per element or field, never the whole document** (owner,
+   2026-12-07; it narrows the whole-document lease written here before). The
+   lease covers one field, element or card (Brief `<path>`, Production
+   `elements/<id>` or `<entity>/<id>/<leaf>`), with heartbeat, presence and a
+   visible handoff (N1). It is held in the live channel, not the document
+   (Production: relay awareness; template tools: a napkin-web lock table per
+   agency and document, broadcast on the SSE). Heartbeat every 10 s; stale
+   after 30 s with no beat. A blocked person sees who holds it, can ask them to
+   release it, or take it over after 2 minutes idle (at once if stale). A
+   take-over (force-take) is a recorded decision, and the previous holder's
+   unsaved text goes to the picker as a contest entry, never lost. An agent job
+   that needs a held or changed field waits (at most 10 minutes), then lands its
+   value in the picker under its own name: it never overwrites a person.
+   Free text inside a held element keeps character merging. Design:
+   `docs/analysis/multi-user-sync/03-fix-options.md` §3. The person handoff
+   (§14) is a separate, whole-document convention with no enforcement.
 5. **A `.clan` file is packed on demand** for export, client handoff and the
    offline presenter. A packed file is a snapshot, never a working copy.
 
@@ -155,6 +169,63 @@ uses everywhere (`normalise_target`); a malformed address, a positional index
 `agent` is a 400. A body without them writes exactly the decision it always
 did. The kind stays `edit`; an app that needs finer kinds says them in its
 `action` (the Production Tool's verbs, production-tool/contracts/collab.md §8).
+
+**`read` on `/patch-data`: two writers on one field** (2026-12-08,
+features/multi-user-sync.clan, the field picker). A write may say what the
+page showed at each field when the person began: `read: {<dotted path>:
+<value>}`, the read-set shape jobs send (`napkin.middleware/1`, `read`). Each
+field is judged against what the document holds: unchanged since, it applies;
+changed since, it is **not written** and the host holds it in a
+`selection.contested[]` entry with `kind: field`, `key: <path>` and `values:
+[{id, value, by, name, at, version, decision?}]` (`by` is `human:<id>` as the
+host stamped it, or an agent's handler; `name` is the person's account name,
+which napkin-web hands the host on `Ctx.names`, else read from the id); the reply adds `applied`,
+`applied_fields`, `contested: [<path>]` and `contests: [<entry id>]`. A field
+with an open entry takes later values into the same entry. Only an app whose
+output schema says `"x-clan-field-picker": true` keeps entries (Brief Maker);
+another app answers a stale read-set write `409`. A write without `read`
+applies as it always did; on a picker app it also joins an open entry for the
+field, so the entry never goes stale. `/resolve` on a `kind: field` entry
+writes the chosen value (`chosen` is a value's `id`) to `key` and marks the
+entry resolved; every value stays. Every attributed `/patch-data` decision
+records what it replaced as `before: {<path>: <value>}`. A job's contest on a
+picker app is mirrored into the same list, naming the person whose value it
+met. `GET /document-now` answers the open document's `{id, revision, version,
+data, edits}` for a page that follows other people's writes. The entry's shape
+is documented where it is written: `crates/napkin-host/src/ops/field_contest.rs`.
+
+**Edit locks: one person at a time on a field** (2026-12-08,
+features/multi-user-sync.clan; 03-fix-options §3). The lease of §6 is held per
+field, not per document, and only while someone writes: napkin-web keeps, in
+memory, per agency and document, who (person and tab) holds which dotted data
+path, since when, their last heartbeat and last keystroke. A frame reaches it
+through `clan://edit-lock/{take, beat, release, take-over, ask, list}` (body
+`{field, tab}`; `beat` sends `{tab, fields, active}`), which the server answers
+before the host; a host alone (the desktop) answers every field as the asker's.
+`take` is a compare-and-set: the other person is told `holder: {person, name,
+mine, stale, can_take_over, take_over_in_ms}` at once. Heartbeat 10 s; stale
+after 30 s without one; take over at once from a stale lock or one's own other
+tab, otherwise after 2 minutes with no keystroke (`napkin_web::edit_locks::
+Timings`). A take-over is a pinned decision of kind `lease`, action
+`lock_takeover`, with `field`, `from`, `to` and `why` (`idle`, `stale`,
+`other_tab`), the taker its actor; the previous holder's page sends its unsaved
+words with `hold: true` on `/patch-data` (needs `read`): held as a second
+version even when the field did not change since. Ask to release passes the
+field to the asker when the holder lets go. Every change is the SSE event
+`clan-edit-lock` `{path, field, state, person, name, tab, at, from?, to?,
+why?}`; ids and names only, never a value. The shell passes a document's events
+into its frame as `clan:edit-lock`. A server restart loses the locks; pages take
+theirs again on their next beat, and a collision then goes to the picker.
+
+**Agents wait.** A middleware result whose leaves touch a field someone holds
+does not land there: the host is told the held fields on the `Ctx`
+(`FieldWaits`), lands the rest, and names the others in the reply's
+`waiting_fields`. The server lands them when the person lets go, or after 10
+minutes, through the job-contest path: a second version labelled with the
+handler (a `selection.contested` entry on a picker app, a chain `contest`
+elsewhere), never written over what the person saved. The job is then reported
+`done`, or `done (waiting for a choice)` after the cap, on `clan-edit-lock`
+(`agent_waiting`, `agent_landed`). No model is asked again.
 
 **What came first is the chain's order** (owner, 2026-09-30). The chain is
 newest first; a decision nearer the head came after one further down, and no
@@ -375,7 +446,7 @@ shape. An app that does not opt in (below) spins off as before.
 | All data, frozen, under the source's doc id — without its `projection` | The source app's view (`human/index.html`) |
 | Facts member (pins), findings member and sources member, merged | The source app's task text (`agent/context.md`) |
 | The entire chain: verdicts, classify marks, approvals, open contests | `human/patches.yaml` and `shared/edits.yaml` |
-| Unmerged agent branches and the merge report, as collisions | View state, the lease, secrets |
+| Unmerged agent branches and the merge report, as collisions | View state, the lease, the handoff entry `shared/handoff.yaml` (§14), secrets |
 | Assets (by hash on the server) | |
 | Lineage, plus the carried hashes and last carried decision id | |
 
@@ -1877,9 +1948,9 @@ answers `410` with the reason for one release, then goes.
 `docs/contracts/production-clan-app.md` sections 1 to 4 and `docs/contracts/examples/production-clan-app/`).*
 
 - **Save.** `PUT /api/t/{t}/d/{doc}/save` takes the whole `.clan` (`Content-Type: application/vnd.clan+zip`,
-  at most 32 MiB) with `If-Match: "V"` (required; 428 without) and `X-Clan-Reason: interval|accept|manual|handoff|export|landing`.
-  200 answers `{"version","saved_at","snapshot"}` and `ETag`; 409 `{"error":{"code":"conflict",...},"latest":"V3"}`
-  leaves the store untouched; 422 when the document is not an instance of `ie.napkin.production` or the archive's
+  at most 32 MiB) with `If-Match: "V"` (required; 428 without) and `X-Clan-Reason: interval|accept|manual|handoff|export|landing|conflict` (`conflict`: "Save this as a new version" after a 409).
+  200 answers `{"version","saved_at","snapshot"}` and `ETag`; 409 `{"error":{"code":"conflict",...},"latest":"V3","by":{"id","name"}|null,"saved_at"}`
+  (who made the stored version and when; `by`/`saved_at` added 2026-12-08) leaves the store untouched; 422 when the document is not an instance of `ie.napkin.production` or the archive's
   document identity (`manifest.document_id`, else `manifest.id`) is not this document's; 413 over 32 MiB; 404 for a
   missing document or another tenant's. A download of a Production document returns the stored bytes exactly and
   carries `ETag` and `X-Saved-At`, so `If-Match` is the sha256 of what the tool downloaded.
@@ -1891,8 +1962,9 @@ answers `410` with the reason for one release, then goes.
   `crates/napkin-web/src/store.rs`; `napkin-host` stays wasm32-clean (no `std::fs` outside `native`). Every writer,
   not only `save`, passes through it.
 - **Snapshots (host-internal, never a route).** `<store root>/<tenant>/snapshots/<doc-slug>/<unix-ms>-<reason>-<hex12>.clan`.
-  Taken for `accept`, `handoff`, `export`; and for `interval`, `manual`, `landing` when the newest is 10 minutes or
-  older. The newest 50 are kept, the newest is never deleted, they are not listed in the library, and each tenant's
+  Taken for `accept`, `handoff`, `export`, `conflict`; and for `interval`, `manual`, `landing` when the newest is 10 minutes or
+  older. A save that replaces a version someone else saved (reason `conflict`, or over another person's last save) first
+  snapshots the replaced version with reason `replaced`, whatever the clock says (baseline C5; never sent by a browser). The newest 50 are kept, the newest is never deleted, they are not listed in the library, and each tenant's
   ring is inside the tenant's directory. **Restore** is a documented copy, never a route: a person with access to the store takes the wanted snapshot file and uploads it as a new document (`POST /api/t/{t}/documents/upload`, the same call the tool's "open a file" uses), or copies it over the document's file in the tenant's directory while the server is stopped. The snapshot ring is read, never overwritten.
 - **Trash.** `DELETE /d/{doc}` moves a document to `<tenant>/trash/` for 30 days and keeps its title, tool, client and who deleted it; `GET /trash[?client=]` lists them (`production-clan-app.md` 8a). Every tool shares this one Trash.
 - **Decision: whole-document save is a stepping stone.** The approved design (owner: Shrey) saves the whole file and
@@ -2268,3 +2340,67 @@ style switch `null` puts it back to the default), `rev`, `published_rev`, `chang
 published_by/at}}`. Wordmarks are files under `_people/logos/<id>/wordmark-<sha256-8>.svg`;
 an old one is kept when replaced. Unknown keys are refused on write and
 ignored on read.
+
+## 14. Person handoff: `shared/handoff.yaml` (features/person-handoff.clan)
+
+A floor, not a guard (owner, 2026-12-07): a visible, recorded convention that
+a document is assigned to someone. **`enforce: none`**: nothing refuses an
+edit by anyone else, there are no role checks, and anyone signed in to the
+workspace may assign, reassign, recall or mark done, so a handoff never gets
+stuck. The shell shows a banner ("Assigned to Keith") and an **Assigned to
+me** section on the landing; in-app only. Design:
+`docs/analysis/multi-user-sync/04-handoff-design.md`.
+
+**The entry.** An optional `shared/handoff.yaml`, registered in the manifest
+file list with role `handoff` so its hash is checked. No file means never
+assigned. `clan validate` does not require it and `pack` carries it forward,
+so older writers keep it.
+
+```yaml
+v: 1
+enforce: none          # reserved: a later version can say assignee_only without a migration
+state: assigned        # assigned | recalled | completed
+by: human:sam@wk       # who made this change: the host's ctx.actor, never the app
+at: 2026-12-07T10:00:00Z
+note: "Brief is ready; deck for Friday."   # short; the long note stays in agent/next-agent-brief.md
+assignees:
+  - who: human:keith@wk
+    state: pending     # pending | opened | copy_made | done
+    opened_at: null
+    copies: []         # [{doc, at}]: filled from spin-off backrefs
+decision: d_…          # the lease decision behind this state
+```
+
+**`lease` decisions.** Every change writes the entry and one chain decision of
+kind `lease` (§3), with the actor and an `action`, in the same change:
+`assign`, `reassign`, `recall`, `done`, `complete` and `opened`. All are pinned
+except `opened`.
+
+| From | Event | To | `lease` action |
+|---|---|---|---|
+| none, recalled or completed | Assign to one or several people, with a note | `assigned`, each assignee `pending` | `assign` |
+| none | Spin off and assign (Portals) | the child `assigned`; the source gets only its normal backref (§7.4) | `assign`, in the child |
+| assigned | An assignee opens it for the first time in this handoff | that person `opened` | `opened`, not pinned, written once per person per handoff by a separate shell call after the open, never by the GET; later opens write nothing |
+| assigned | An assignee spins it off | that person `copy_made`, with the copy | the existing backref plus the entry update, in the same change |
+| assigned | Done, for someone who finishes without a copy | that person `done` | `done` |
+| assigned | The last current assignee reaches `copy_made` or `done` | `completed`, worked out from the states in the same change, with no timer | `complete`; actor: the person whose step finished it |
+| assigned | Reassign | `assigned`, the new people `pending` | `reassign` |
+| assigned | Recall | `recalled`, which reads as no handoff | `recall` |
+
+Only current assignees count towards completion: a copy made by anyone else
+does not, and a reassign resets the list. Copies made before a recall stay.
+
+**Rules.**
+- The entry does not travel: spin-off does not carry it (§5, as the lease does
+  not). Spin off and assign writes a fresh entry in the child.
+- The `opened` write sets no `last_editor` for the pick-up rows: the listing
+  skips `lease` decisions when it works that out.
+- The listing carries a summary, `LibraryItem.handoff {state, to[], by, at}`,
+  and the agency stream carries `handoff-changed {doc, to[], state}`: ids
+  only, never the title or note.
+- Production's whole-project save (§8.5) keeps the stored entry: a save whose
+  only intervening writes are handoff writes is accepted, with the stored
+  `shared/handoff.yaml` and the new `lease` decisions carried into the
+  incoming bytes.
+- A later guard (`enforce: assignee_only`) would hook `Session::perform` and
+  the direct save routes; nothing is enforced now.

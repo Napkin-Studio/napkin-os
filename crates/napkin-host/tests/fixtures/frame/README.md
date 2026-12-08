@@ -49,3 +49,9 @@ Re-recorded the 60 authored pages on 2026-12-06, when the structured bridge's
 entries on the page's copy as the host does (the Deck's edit log: a stale tab
 dropped another tab's edits). Each authored page grew by exactly 1343 bytes,
 the bridge's change; the legacy pages did not move.
+
+Re-recorded the 60 authored pages on 2026-12-08, when the structured bridge
+began sending what a page read (`read`), reading the document again after a
+write held as a second version, and following other people's writes for a page
+that asks (features/multi-user-sync.clan, the field picker). Each authored page
+grew by exactly 2094 bytes, the bridge's change; the legacy pages did not move.

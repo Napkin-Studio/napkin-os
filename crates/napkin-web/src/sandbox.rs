@@ -79,10 +79,17 @@ async fn dispatch(
 
     let path = format!("/{}", rest.trim_start_matches('/'));
 
+    // One person at a time on a field (multi-user-sync): the edit-lock routes
+    // are this server's live state, answered before the host is asked.
+    if let Some(r) = crate::edit_locks::route(&ctx, &grant, &path, &body) {
+        return r;
+    }
+
     // The one route that spends money is metered before it is dispatched —
     // every call through it but a middleware `job_status` poll, which waits on
     // work already charged (`meter::charged`; an unreadable body is charged).
-    if path == "/api-proxy" && crate::meter::charged(&body) {
+    let charged = path == "/api-proxy" && crate::meter::charged(&body);
+    if charged {
         if let Err(usage) = ctx.meter.try_spend(&grant.tenant) {
             return refuse(
                 StatusCode::TOO_MANY_REQUESTS,
@@ -115,13 +122,16 @@ async fn dispatch(
     let req = HostRequest::new(path.clone(), query.unwrap_or_default(), sent.to_vec());
     // The grant, not the request, says who this is: an app frame cannot name
     // its own actor or scope.
-    let resp = napkin_host::dispatch_async(
-        &grant.tenant.ctx_for(&grant.person),
-        &session,
-        &*ctx.config,
-        req,
-    )
-    .await;
+    // A job's result does not land on a field someone is editing: the host is
+    // told which are held, and which waited and are free (crate::agent_wait).
+    let mut host_ctx = ctx.names.ctx_for(&grant.tenant, &grant.person);
+    if path == "/api-proxy" {
+        host_ctx = host_ctx.with_waits(
+            ctx.edit_locks
+                .field_waits(&grant.tenant, grant.doc.as_str()),
+        );
+    }
+    let resp = napkin_host::dispatch_async(&host_ctx, &session, &*ctx.config, req).await;
     crate::timing::add_ms("dispatch", started);
     // An app that builds its own export (`clan://export`) gets back a temp file
     // on this server. The browser cannot fetch a server path, so it is stashed
@@ -151,6 +161,14 @@ async fn dispatch(
             ),
             other => ctx.events.publish(&grant.tenant, other),
         }
+    }
+    if path == "/api-proxy" {
+        // A second press refused because the job already runs started no work:
+        // its charge is given back (baseline D3).
+        if charged && crate::meter::refused_as_busy(&resp.body) {
+            ctx.meter.refund(&grant.tenant);
+        }
+        crate::agent_wait::after_proxy(&ctx, &grant.tenant, &grant.person, &grant.doc, &session);
     }
     let job = (ctx.dogfood.is_some() && path == "/api-proxy")
         .then(|| crate::dogfood::job_of(&resp.body))

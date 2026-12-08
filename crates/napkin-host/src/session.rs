@@ -163,6 +163,10 @@ pub struct Session {
     /// Where the jobs a middleware reply names are noted, so the library can say
     /// what is running. Absent for a session nobody lists (tests, one-offs).
     runs: Option<Arc<crate::runs::RunTracker>>,
+    /// Middleware results that could not land whole because someone was
+    /// editing a field they write (ops::agent_wait), kept until the shell
+    /// takes them to land later ([`Session::drain_waiting`]).
+    waiting: Mutex<Vec<crate::ops::agent_wait::Waiting>>,
 }
 
 /// Counts the legacy patches that reached the store, so tests can assert that
@@ -184,6 +188,7 @@ impl Session {
             ctx,
             view: Mutex::new(ViewState::default()),
             runs: None,
+            waiting: Mutex::new(Vec::new()),
         }
     }
 
@@ -644,6 +649,12 @@ impl Session {
         self.perform(ctx, |c, d| middleware::apply(c, d, reply, store.blobs()))
     }
 
+    /// The middleware results that waited on a field someone is editing since
+    /// this was last asked (ops::agent_wait), taken: each is handed out once.
+    pub fn drain_waiting(&self) -> Vec<crate::ops::agent_wait::Waiting> {
+        std::mem::take(&mut *self.waiting.lock().unwrap())
+    }
+
     /// Settle what the proxy brought back for `request_kind: "middleware"`:
     /// `envelope` is the proxy's `{ok, status, endpoint, data, error}`.
     ///
@@ -698,6 +709,33 @@ impl Session {
             }
             Err(e) => (middleware::refused(e.message), Vec::new()),
         };
+        // Part of it waits for someone to finish editing (ops::agent_wait):
+        // the reply is kept for the shell to land the rest when they let go.
+        let fields: Vec<String> = settled
+            .get("waiting_fields")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(String::from)
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !fields.is_empty() {
+            self.waiting
+                .lock()
+                .unwrap()
+                .push(crate::ops::agent_wait::Waiting {
+                    job: crate::ops::agent_wait::job_of(&data),
+                    handler: data
+                        .get("handler")
+                        .and_then(Value::as_str)
+                        .unwrap_or(middleware::JOB)
+                        .to_string(),
+                    fields,
+                    reply: data.clone(),
+                });
+        }
         let landed = settled.get("applied").and_then(Value::as_bool) == Some(true)
             && settled.get("noop").is_none();
         // Someone else's poll (the shell's job watcher, another tab) applied

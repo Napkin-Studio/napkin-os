@@ -101,6 +101,8 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .merge(crate::brand_clan::router())
         .merge(crate::save::router())
         .merge(crate::trash::router())
+        // Person handoff, the floor (handoff.rs)
+        .merge(crate::handoff::router())
 }
 
 /// An opened document, plus what the shell needs to render it: the capability
@@ -529,14 +531,18 @@ async fn spinoff_document(
     Json(body): Json<Spinoff>,
 ) -> ApiResult<Json<OpenView>> {
     let ws = ctx.workspace(&tenant);
+    let source = DocId::new(doc);
+    let before = crate::handoff::stored_version(&ws, &source);
     let out = library::spinoff_document_as(
         &*ws.store,
         &acting,
-        &DocId::new(doc),
+        &source,
         &body.app_id,
         body.title,
         body.map,
     )?;
+    // An assigned source noted the copy: tell its tabs (person handoff).
+    crate::handoff::after_spinoff(&ctx, &tenant, &ws, &source, before);
     Ok(Json(open_view(&ctx, &tenant, &person, &ws, out)?))
 }
 
@@ -793,7 +799,7 @@ async fn settle_job(
         "payload": { "task": "job_status", "input": { "job_id": job } },
     });
     let resp = napkin_host::dispatch_async(
-        &tenant.ctx_for(&person),
+        &ctx.names.ctx_for(&tenant, &person),
         &session,
         &*ctx.config,
         napkin_host::HostRequest::new("/api-proxy", "", body.to_string().into_bytes()),

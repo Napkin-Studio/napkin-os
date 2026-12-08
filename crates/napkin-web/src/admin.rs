@@ -273,20 +273,50 @@ async fn list_people(Extension(identity): Id, who: Who) -> Response {
     .into_response()
 }
 
-async fn add_person(Extension(identity): Id, who: Who, Json(b): Json<NewPerson>) -> Response {
+/// A new person, with the optional role label (person handoff, Q-H6: display only).
+#[derive(Deserialize)]
+struct AddBody {
+    #[serde(flatten)]
+    person: NewPerson,
+    #[serde(default)]
+    role: Option<String>,
+}
+
+async fn add_person(Extension(identity): Id, who: Who, Json(b): Json<AddBody>) -> Response {
     let (people, by) = match admin(&identity, acct(&who)) {
         Ok(x) => x,
         Err(r) => return *r,
     };
-    match people.add(&by, &b) {
-        Ok(p) => (StatusCode::CREATED, Json(p)).into_response(),
-        Err(e) => refused(e),
-    }
+    let added = match people.add(&by, &b.person) {
+        Ok(p) => p,
+        Err(e) => return refused(e),
+    };
+    let added = match crate::people::clean_role(b.role.as_deref()) {
+        Some(role) => match people.set_role(&by, &added.id, Some(&role)) {
+            Ok(p) => p,
+            Err(e) => return refused(e),
+        },
+        None => added,
+    };
+    (StatusCode::CREATED, Json(added)).into_response()
 }
 
+/// A change to a person: the name, the role label, or both. `role: null` or
+/// `""` clears the label; an absent key leaves it.
 #[derive(Deserialize)]
 struct Rename {
-    name: String,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default, deserialize_with = "some_value")]
+    role: Option<Option<String>>,
+}
+
+/// `Option<Option<T>>` read so that a key given as `null` is `Some(None)`.
+fn some_value<'de, D>(d: D) -> Result<Option<Option<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Option::<String>::deserialize(d).map(Some)
 }
 
 async fn rename_person(
@@ -299,10 +329,24 @@ async fn rename_person(
         Ok(x) => x,
         Err(r) => return *r,
     };
-    match people.rename(&by, &id.trim().to_ascii_lowercase(), &b.name) {
-        Ok(p) => Json(p).into_response(),
-        Err(e) => refused(e),
+    let id = id.trim().to_ascii_lowercase();
+    if b.name.is_none() && b.role.is_none() {
+        return answer(StatusCode::BAD_REQUEST, "Give the new name or role.");
     }
+    let mut out = None;
+    if let Some(name) = &b.name {
+        match people.rename(&by, &id, name) {
+            Ok(p) => out = Some(p),
+            Err(e) => return refused(e),
+        }
+    }
+    if let Some(role) = &b.role {
+        match people.set_role(&by, &id, role.as_deref()) {
+            Ok(p) => out = Some(p),
+            Err(e) => return refused(e),
+        }
+    }
+    Json(out).into_response()
 }
 
 async fn remove_person(Extension(identity): Id, who: Who, Path(id): Path<String>) -> Response {

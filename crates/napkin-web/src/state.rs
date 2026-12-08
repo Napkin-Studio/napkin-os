@@ -128,6 +128,12 @@ pub struct AppCtx {
     pub events: EventBus,
     pub exports: ExportStore,
     pub meter: Meter,
+    /// Who is editing which field of which document, and the agents' results
+    /// waiting on them (multi-user-sync, edit locks). Live state only.
+    pub edit_locks: crate::edit_locks::EditLocks,
+    /// People's display names from the accounts (crate::names), for the host
+    /// contexts built outside a request and for the lock list.
+    pub names: crate::names::Directory,
     /// Origin the app frame loads from. Same-origin until the sandbox gets its
     /// own hostname, at which point this is the only thing that changes here.
     pub sandbox_origin: Option<String>,
@@ -146,6 +152,8 @@ impl AppCtx {
         sandbox_origin: Option<String>,
         agent_cap: u32,
     ) -> Self {
+        let names = crate::names::Directory::default();
+        let edit_locks = crate::edit_locks::EditLocks::with_names(names.clone());
         Self {
             root,
             seed: None,
@@ -154,6 +162,8 @@ impl AppCtx {
             events: EventBus::default(),
             exports: ExportStore::default(),
             meter: Meter::new(agent_cap),
+            edit_locks,
+            names,
             sandbox_origin,
             dogfood: None,
             media_base: None,
