@@ -26,7 +26,6 @@ use napkin_host::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tokio_stream::StreamExt;
 
 use crate::error::{ApiError, ApiResult};
 use crate::state::{AppCtx, Workspace};
@@ -972,19 +971,16 @@ pub fn spend(ctx: &AppCtx, tenant: &TenantId) -> ApiResult<()> {
 // ── Host → shell ─────────────────────────────────────────────────────────────
 
 /// One SSE stream per tenant, carrying the same events the desktop delivers
-/// as Tauri events.
+/// as Tauri events, each with id `<boot>.<seq>`. A reconnect's
+/// `Last-Event-ID` is replayed what it missed, or told `resync`; every stream
+/// opens with `hello` and ends when the process stops (`events::EventBus::sse`).
 async fn events(
     State(ctx): Ctx,
     Tenant(tenant): Tenant,
+    headers: axum::http::HeaderMap,
 ) -> Sse<impl Stream<Item = Result<Event, std::convert::Infallible>>> {
-    let rx = ctx.events.subscribe(&tenant);
-    let stream = tokio_stream::wrappers::BroadcastStream::new(rx).filter_map(|msg| {
-        // A lagging receiver has missed events; the next one still arrives.
-        let msg = msg.ok()?;
-        Some(Ok(Event::default()
-            .event(msg.name)
-            .data(msg.data.to_string())))
-    });
+    let last = headers.get("last-event-id").and_then(|v| v.to_str().ok());
+    let stream = ctx.events.sse(&tenant, last);
     Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(15)))
 }
 

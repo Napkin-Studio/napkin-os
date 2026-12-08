@@ -1,0 +1,539 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Push instead of polling (features/catalog-push): the event stream's ids,
+//! replay from `Last-Event-ID`, `resync`, `hello`, the end of the stream on
+//! shutdown, and the push sink's debounce and Brand events.
+
+mod support;
+
+use std::time::Duration;
+
+use axum::body::Body;
+use axum::http::{header, Request, StatusCode};
+use clan_sdk::{AppInfo, ClanFile, CreateOptions, MakeTemplateOptions};
+use http_body_util::BodyExt;
+use napkin_web::catalog_change::{CatalogChange, ChangeSink};
+use napkin_web::events::{EventBus, PushSink, Resync, RING};
+use napkin_web::tenant::TenantId;
+use serde_json::{json, Value};
+use support::server::*;
+use tower::ServiceExt;
+
+/// One SSE event as the browser parses it.
+#[derive(Debug, Clone)]
+struct Got {
+    event: String,
+    id: Option<String>,
+    data: String,
+}
+
+impl Got {
+    fn json(&self) -> Value {
+        serde_json::from_str(&self.data).unwrap()
+    }
+    fn seq(&self) -> u64 {
+        self.id
+            .as_deref()
+            .unwrap()
+            .rsplit_once('.')
+            .unwrap()
+            .1
+            .parse()
+            .unwrap()
+    }
+}
+
+enum Next {
+    Event(Got),
+    End,
+    Quiet,
+}
+
+/// An open event stream, read frame by frame.
+struct Stream {
+    body: Body,
+    buf: String,
+}
+
+impl Stream {
+    async fn open(s: &Server, p: &Person, last: Option<&str>) -> Stream {
+        let mut b = Request::builder()
+            .uri(format!("/api/t/{}/events", p.tenant))
+            .header(header::COOKIE, &p.cookie);
+        if let Some(l) = last {
+            b = b.header("last-event-id", l);
+        }
+        let resp = s
+            .app
+            .clone()
+            .oneshot(b.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        Stream {
+            body: resp.into_body(),
+            buf: String::new(),
+        }
+    }
+
+    async fn next(&mut self, wait: Duration) -> Next {
+        loop {
+            if let Some(at) = self.buf.find("\n\n") {
+                let block: String = self.buf.drain(..at + 2).collect();
+                let mut got = Got {
+                    event: "message".into(),
+                    id: None,
+                    data: String::new(),
+                };
+                let mut any = false;
+                for line in block.lines() {
+                    if let Some(v) = line.strip_prefix("event:") {
+                        got.event = v.trim().into();
+                        any = true;
+                    } else if let Some(v) = line.strip_prefix("id:") {
+                        got.id = Some(v.trim().into());
+                        any = true;
+                    } else if let Some(v) = line.strip_prefix("data:") {
+                        got.data.push_str(v.trim_start());
+                        any = true;
+                    }
+                }
+                if any {
+                    return Next::Event(got);
+                }
+                continue; // a keep-alive comment
+            }
+            match tokio::time::timeout(wait, self.body.frame()).await {
+                Err(_) => return Next::Quiet,
+                Ok(None) => return Next::End,
+                Ok(Some(Err(e))) => panic!("stream error: {e}"),
+                Ok(Some(Ok(f))) => {
+                    if let Ok(d) = f.into_data() {
+                        self.buf.push_str(&String::from_utf8_lossy(&d));
+                    }
+                }
+            }
+        }
+    }
+
+    async fn event(&mut self) -> Got {
+        match self.next(Duration::from_secs(5)).await {
+            Next::Event(g) => g,
+            Next::End => panic!("the stream ended"),
+            Next::Quiet => panic!("no event came"),
+        }
+    }
+
+    /// Every event up to and including the opening `hello`.
+    async fn until_hello(&mut self) -> Vec<Got> {
+        let mut out = Vec::new();
+        loop {
+            let g = self.event().await;
+            let hello = g.event == "hello";
+            out.push(g);
+            if hello {
+                return out;
+            }
+        }
+    }
+}
+
+fn note(s: &Server, p: &Person, n: u64) -> u64 {
+    s.ctx
+        .events
+        .publish_raw(&p.tenant, "probe", json!({ "n": n }))
+}
+
+#[tokio::test]
+async fn a_new_stream_says_hello_with_the_current_id_and_keeps_no_hello() {
+    let s = server();
+    let me = sign_in(&s, "visionary", "napkin").await;
+    let head = note(&s, &me, 1);
+    let mut st = Stream::open(&s, &me, None).await;
+    let opening = st.until_hello().await;
+    assert_eq!(opening.len(), 1, "a first connection is replayed nothing");
+    let hello = &opening[0];
+    assert_eq!(hello.event, "hello");
+    assert_eq!(hello.data, "{}");
+    assert_eq!(
+        hello.id.as_deref(),
+        Some(s.ctx.events.id_of(head).as_str()),
+        "hello carries the id of the newest event"
+    );
+    // The hello took no number: the next event is the next one.
+    assert_eq!(note(&s, &me, 2), head + 1);
+    let next = st.event().await;
+    assert_eq!(next.event, "probe");
+    assert_eq!(next.seq(), head + 1);
+    // A second tab's opening is not a run of hellos either.
+    let mut again = Stream::open(&s, &me, Some(&s.ctx.events.id_of(head + 1))).await;
+    let opening = again.until_hello().await;
+    assert_eq!(opening.len(), 1);
+}
+
+#[tokio::test]
+async fn a_reconnect_is_replayed_what_it_missed_in_order() {
+    let s = server();
+    let me = sign_in(&s, "visionary", "napkin").await;
+    let mut seqs = Vec::new();
+    for n in 0..5 {
+        seqs.push(note(&s, &me, n));
+    }
+    let last = s.ctx.events.id_of(seqs[1]);
+    let mut st = Stream::open(&s, &me, Some(&last)).await;
+    let opening = st.until_hello().await;
+    let replayed: Vec<u64> = opening
+        .iter()
+        .filter(|g| g.event == "probe")
+        .map(Got::seq)
+        .collect();
+    assert_eq!(replayed, seqs[2..].to_vec());
+    assert_eq!(opening[0].json()["n"], 2);
+    assert!(opening.iter().all(|g| g.event != "resync"));
+    // Caught up: nothing replayed, still a hello.
+    let mut st = Stream::open(&s, &me, Some(&s.ctx.events.id_of(seqs[4]))).await;
+    assert_eq!(st.until_hello().await.len(), 1);
+}
+
+#[tokio::test]
+async fn another_boot_or_an_id_older_than_the_ring_is_told_to_resync() {
+    let s = server();
+    let me = sign_in(&s, "visionary", "napkin").await;
+    note(&s, &me, 0);
+    for last in ["0123456789ab.1", "garbage", "1"] {
+        let mut st = Stream::open(&s, &me, Some(last)).await;
+        let opening = st.until_hello().await;
+        assert_eq!(opening[0].event, "resync", "{last}");
+        assert!(opening[0].id.is_some(), "a resync moves the tab to now");
+        assert_eq!(opening.len(), 2, "nothing is replayed after a resync");
+    }
+    let first = s.ctx.events.id_of(1);
+    for n in 0..RING as u64 + 5 {
+        note(&s, &me, n);
+    }
+    let mut st = Stream::open(&s, &me, Some(&first)).await;
+    let opening = st.until_hello().await;
+    assert_eq!(opening[0].event, "resync");
+    assert_eq!(opening.len(), 2);
+}
+
+#[test]
+fn subscribe_from_says_why_it_cannot_replay() {
+    let bus = EventBus::with_boot("b00t");
+    let t = TenantId::mint();
+    for n in 0..3 {
+        bus.publish_raw(&t, "probe", json!({ "n": n }));
+    }
+    let sub = bus.subscribe_from(&t, Some("b00t.1"));
+    assert_eq!(sub.resync, None);
+    assert_eq!(
+        sub.replay.iter().map(|e| e.seq).collect::<Vec<_>>(),
+        vec![2, 3]
+    );
+    assert_eq!(sub.head, 3);
+    assert_eq!(
+        bus.subscribe_from(&t, Some("other.1")).resync,
+        Some(Resync::Boot)
+    );
+    assert_eq!(
+        bus.subscribe_from(&t, Some("b00t.9")).resync,
+        Some(Resync::Boot)
+    );
+    assert!(bus.subscribe_from(&t, None).replay.is_empty());
+    for n in 0..RING {
+        bus.publish_raw(&t, "probe", json!({ "n": n }));
+    }
+    assert_eq!(
+        bus.subscribe_from(&t, Some("b00t.1")).resync,
+        Some(Resync::Old)
+    );
+    // The oldest the ring still holds, minus one, replays the whole ring.
+    let oldest = bus.head(&t) - RING as u64 + 1;
+    let sub = bus.subscribe_from(&t, Some(&format!("b00t.{}", oldest - 1)));
+    assert_eq!(sub.resync, None);
+    assert_eq!(sub.replay.len(), RING);
+}
+
+#[tokio::test]
+async fn a_stream_that_lags_is_told_to_resync_and_carries_on() {
+    let s = server();
+    let me = sign_in(&s, "visionary", "napkin").await;
+    let mut st = Stream::open(&s, &me, None).await;
+    st.until_hello().await;
+    // More than the receiver holds, while nobody reads.
+    for n in 0..RING as u64 + 50 {
+        note(&s, &me, n);
+    }
+    let first = st.event().await;
+    assert_eq!(
+        first.event, "resync",
+        "a lagged receiver is not silently skipped"
+    );
+    assert!(
+        first.id.is_none(),
+        "the tab keeps the last id it really saw"
+    );
+    // It carries on with what the receiver still holds, and what comes next.
+    let after = st.event().await;
+    assert_eq!(after.event, "probe");
+    let n = note(&s, &me, 9999);
+    loop {
+        let g = st.event().await;
+        if g.seq() == n {
+            break;
+        }
+    }
+}
+
+#[tokio::test]
+async fn every_stream_ends_when_the_process_stops() {
+    let s = server();
+    let me = sign_in(&s, "visionary", "napkin").await;
+    let mut a = Stream::open(&s, &me, None).await;
+    let mut b = Stream::open(&s, &me, None).await;
+    a.until_hello().await;
+    b.until_hello().await;
+    s.ctx.run_shutdown_hooks();
+    for st in [&mut a, &mut b] {
+        loop {
+            match st.next(Duration::from_secs(5)).await {
+                Next::End => break,
+                Next::Quiet => panic!("the stream outlived the shutdown"),
+                Next::Event(_) => {}
+            }
+        }
+    }
+    // One opened after the stop ends at once too.
+    let mut late = Stream::open(&s, &me, None).await;
+    loop {
+        match late.next(Duration::from_secs(5)).await {
+            Next::End => break,
+            Next::Quiet => panic!("a stream opened after the stop stayed open"),
+            Next::Event(_) => {}
+        }
+    }
+}
+
+// ── The push sink ───────────────────────────────────────────────────────────
+
+/// Every event `rx` gets within `wait`.
+async fn drain(
+    rx: &mut tokio::sync::broadcast::Receiver<napkin_web::events::ServerEvent>,
+    wait: Duration,
+) -> Vec<napkin_web::events::ServerEvent> {
+    let mut out = Vec::new();
+    while let Ok(Ok(e)) = tokio::time::timeout(wait, rx.recv()).await {
+        out.push(e);
+    }
+    out
+}
+
+#[tokio::test]
+async fn the_sink_merges_a_burst_of_documents_into_one_event() {
+    let bus = EventBus::with_boot("b00t");
+    let t = TenantId::mint();
+    let sink = PushSink::new(bus.clone());
+    sink.register_gen(t.as_str(), std::sync::Arc::new(|| 42));
+    let mut rx = bus.subscribe(&t);
+    sink.send(t.as_str(), CatalogChange::Docs(vec!["doc-b".into()]));
+    sink.send(
+        t.as_str(),
+        CatalogChange::Docs(vec!["doc-a".into(), "doc-b".into()]),
+    );
+    sink.send(t.as_str(), CatalogChange::Apps);
+    sink.send(t.as_str(), CatalogChange::Clients);
+    sink.send(t.as_str(), CatalogChange::Docs(vec!["doc-c".into()]));
+    let got = drain(&mut rx, Duration::from_millis(700)).await;
+    let names: Vec<&str> = got.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(
+        names,
+        vec!["clan-library-changed", "apps-changed", "clients-changed"]
+    );
+    let lib = &got[0];
+    assert_eq!(lib.data["docs"], json!(["doc-a", "doc-b", "doc-c"]));
+    assert_eq!(lib.data["gen"], 42);
+    assert_eq!(lib.data["seq"], lib.seq, "seq is the event's own number");
+    // A later change is a later event.
+    sink.send(t.as_str(), CatalogChange::Docs(vec!["doc-d".into()]));
+    let got = drain(&mut rx, Duration::from_millis(700)).await;
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].data["docs"], json!(["doc-d"]));
+}
+
+#[tokio::test]
+async fn the_sink_sends_a_brand_kit_at_once_and_holds_it_apart() {
+    let bus = EventBus::with_boot("b00t");
+    let t = TenantId::mint();
+    let sink = PushSink::new(bus.clone());
+    let mut rx = bus.subscribe(&t);
+    let at = std::time::Instant::now();
+    sink.send(
+        t.as_str(),
+        CatalogChange::Brand {
+            client: None,
+            document_id: "bc-1".into(),
+            kit_version: "3".into(),
+        },
+    );
+    let e = tokio::time::timeout(Duration::from_secs(2), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(at.elapsed() < Duration::from_millis(200), "not debounced");
+    assert_eq!(e.name, "clan-brand-changed");
+    assert_eq!(
+        e.data,
+        json!({ "client": null, "document_id": "bc-1", "kit_version": "3" })
+    );
+    // A tenant that is not one of ours is dropped, not panicked on.
+    sink.send("not-a-tenant", CatalogChange::Docs(vec!["doc-x".into()]));
+    assert!(drain(&mut rx, Duration::from_millis(500)).await.is_empty());
+}
+
+// ── Through the real write path (catalog flag on) ───────────────────────────
+
+fn root() -> std::path::PathBuf {
+    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// A server with the catalog on whose seed also holds the Brand Clan app.
+fn brand_server_with_catalog() -> Server {
+    let dir = tempfile::tempdir().unwrap();
+    let napkin = dir.path().join("data").join(".napkin");
+    std::fs::create_dir_all(&napkin).unwrap();
+    std::fs::write(napkin.join("flags.json"), r#"{"catalog":true}"#).unwrap();
+    let seed = dir.path().join("seed");
+    std::fs::create_dir_all(&seed).unwrap();
+    let schema =
+        std::fs::read_to_string(root().join("app/templates/brand-clan/schema.json")).unwrap();
+    let base = clan_sdk::create(CreateOptions {
+        title: "Brand Clan".into(),
+        brief: "test".into(),
+        document_type: None,
+        no_render: false,
+        schema: Some(schema),
+    })
+    .unwrap();
+    let app = clan_sdk::make_template(
+        &ClanFile::from_bytes(base).unwrap(),
+        AppInfo {
+            home: None,
+            name: "Brand Clan".into(),
+            app_id: "ie.napkin.brand".into(),
+            version: "1.0.0".into(),
+            icon: None,
+            entry: "human/index.html".into(),
+            schema: None,
+            prompt_templates: vec![],
+            data_seed: None,
+            spinoff: None,
+            attach: None,
+        },
+        MakeTemplateOptions::default(),
+    )
+    .unwrap();
+    std::fs::write(seed.join("brand.app.clan"), app).unwrap();
+    server_in(dir, None)
+}
+
+fn bible() -> Value {
+    let mut v: Value = serde_json::from_str(
+        &std::fs::read_to_string(
+            root().join("docs/contracts/examples/brand-clan/data.zero-v2.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    v.as_object_mut().unwrap().remove("kit");
+    v
+}
+
+fn ok(r: &Reply) -> Value {
+    assert!(
+        r.status.is_success(),
+        "{} {}",
+        r.status,
+        String::from_utf8_lossy(&r.body)
+    );
+    r.json()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_publish_pushes_the_brand_kit_and_a_draft_does_not() {
+    let s = brand_server_with_catalog();
+    let me = sign_in(&s, "visionary", "napkin").await;
+    assert!(s.ctx.flags.read().catalog);
+    let mut rx = s.ctx.events.subscribe(&me.tenant);
+    let client = ok(&me
+        .json(&s, "POST", "/clients", json!({"name": "Tidewell"}))
+        .await)["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let made = me
+        .json(
+            &s,
+            "POST",
+            &format!("/clients/{client}/brand-clans"),
+            json!({"name": "Zero", "candidate": bible(), "from": {"kind": "build"}}),
+        )
+        .await;
+    assert_eq!(made.status, StatusCode::CREATED);
+    let made = made.json();
+    let path = made["path"].as_str().unwrap().to_string();
+    let document_id = made["document_id"].as_str().unwrap().to_string();
+    let first = drain(&mut rx, Duration::from_millis(800)).await;
+    assert!(
+        first.iter().any(|e| e.name == "clan-library-changed"
+            && e.data["docs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|d| d == &json!(path))),
+        "the new Brand Clan is a library change: {first:?}"
+    );
+    assert!(
+        first.iter().any(|e| e.name == "clients-changed"),
+        "the registry was written: {first:?}"
+    );
+
+    // A draft is a write that leaves the kit where it was.
+    let mut cand = bible();
+    cand["voice"]["tone"] = json!("Dry.");
+    ok(&me
+        .json(
+            &s,
+            "PUT",
+            &format!("/brand-clans/{path}/draft"),
+            json!({"candidate": cand}),
+        )
+        .await);
+    let drafted = drain(&mut rx, Duration::from_millis(800)).await;
+    assert!(
+        drafted.iter().all(|e| e.name != "clan-brand-changed"),
+        "no kit moved: {drafted:?}"
+    );
+    assert!(drafted.iter().any(|e| e.name == "clan-library-changed"));
+
+    let p = ok(&me
+        .json(
+            &s,
+            "POST",
+            &format!("/brand-clans/{path}/publish"),
+            json!({"expect_version": 1}),
+        )
+        .await);
+    assert_eq!(p["version"], 2);
+    let published = drain(&mut rx, Duration::from_millis(800)).await;
+    let brand: Vec<_> = published
+        .iter()
+        .filter(|e| e.name == "clan-brand-changed")
+        .collect();
+    assert_eq!(brand.len(), 1, "{published:?}");
+    assert_eq!(
+        brand[0].data,
+        json!({ "client": client, "document_id": document_id, "kit_version": "2" })
+    );
+}

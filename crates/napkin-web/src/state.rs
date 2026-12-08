@@ -126,6 +126,9 @@ pub struct AppCtx {
     pub config: Arc<dyn HostConfig>,
     pub tokens: TokenStore,
     pub events: EventBus,
+    /// Turns what the catalogs tell (`CatalogChange`) into pushed events on
+    /// [`Self::events`]; handed out by [`Self::change_sink`].
+    pub push: Arc<crate::events::PushSink>,
     pub exports: ExportStore,
     pub meter: Meter,
     /// Origin the app frame loads from. Same-origin until the sandbox gets its
@@ -156,11 +159,15 @@ impl AppCtx {
         sandbox_origin: Option<String>,
         agent_cap: u32,
     ) -> Self {
-        Self {
+        let events = EventBus::default();
+        let push = Arc::new(crate::events::PushSink::new(events.clone()));
+        let push_sink: Arc<dyn crate::catalog_change::ChangeSink> = push.clone();
+        let ctx = Self {
             seed: None,
             config,
             tokens: TokenStore::default(),
-            events: EventBus::default(),
+            events,
+            push,
             exports: ExportStore::default(),
             meter: Meter::new(agent_cap),
             sandbox_origin,
@@ -172,14 +179,24 @@ impl AppCtx {
             shutdown_hooks: parking_lot::Mutex::new(vec![Box::new(
                 crate::catalog_store::shutdown_all,
             )]),
-            catalog_sink: parking_lot::RwLock::new(Arc::new(crate::catalog_change::NoSink)),
+            catalog_sink: parking_lot::RwLock::new(push_sink),
             root,
-        }
+        };
+        // Open event streams end as the stop arrives: graceful shutdown waits on them.
+        let bus = ctx.events.clone();
+        ctx.on_shutdown(Box::new(move || bus.shut_down()));
+        ctx
     }
 
     /// The data root: every tenant's directory is under it.
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// Where a catalog tells what changed, to be pushed to the tenant's tabs
+    /// (`events::PushSink`).
+    pub fn change_sink(&self) -> Arc<dyn crate::catalog_change::ChangeSink> {
+        self.push.clone()
     }
 
     /// Run `f` once when the process is told to stop, before it exits.
