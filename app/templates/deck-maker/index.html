@@ -184,6 +184,50 @@ h1.sm{font-size:34px}
 /* screen 1: Brief's start width and padding (its .app.p-start, 1180 and 24px), its sheet 28px under the head */
 .start{max-width:1180px;margin:0 auto;padding:28px 24px 48px;display:grid;grid-template-columns:minmax(0,780px) 380px;gap:40px;justify-content:space-between;align-items:start}
 .stack{display:flex;flex-direction:column;gap:14px}
+/* deck-simple-page: the ask in one column, as Brief's and Research's (one box, small menus, the sources as chips, a folded Change) */
+.start.simple{display:block;max-width:860px}
+.start.simple .lede{margin-bottom:18px}
+.start.simple .upnote{margin-bottom:12px}
+.ask{display:flex;flex-direction:column;gap:12px}
+.ask .inp.ta{min-height:96px}
+.picks{display:flex;flex-wrap:wrap;gap:8px}
+.pkm{position:relative}
+.pkm-b{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+.pkm-b small{font-family:var(--f-mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2)}
+.pkm.open .pkm-b{border-color:var(--ink)}
+.pkm-m{position:absolute;z-index:20;top:calc(100% + 6px);left:0;min-width:260px;max-width:min(440px,86vw);max-height:60vh;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(20,20,19,.18);padding:6px}
+.pkm-m[data-keep-menu]{padding:12px;min-width:320px}
+.pkm-i{display:block;width:100%;text-align:left;border:0;background:none;border-radius:8px;padding:8px 10px;color:var(--ink);font:inherit;cursor:pointer}
+.pkm-i:hover,.pkm-i[aria-checked="true"]{background:var(--soft)}
+.pkm-i b{display:block;font-size:14px;font-weight:600}
+.pkm-i em{display:block;font-style:normal;font-size:12px;line-height:1.4;color:var(--ink2);margin-top:2px}
+.using{border-top:1px solid var(--line);padding-top:12px}
+.urow{display:flex;flex-wrap:wrap;gap:8px}
+.uchip{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+.uchip .ubox{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:4px;border:1.5px solid var(--nd-ok);background:var(--nd-ok);color:var(--on-fill);font-size:11px;line-height:1}
+.uchip.off{opacity:.6}.uchip.off .ubox{background:transparent}
+.uchip.off>:not(.ubox){text-decoration:line-through}
+.uchip:disabled{opacity:.45;cursor:default}.uchip:disabled .ubox{background:transparent;border-color:var(--line)}
+.uchip .usub{color:var(--ink2);font-size:12.5px}
+.chg{border-top:1px solid var(--line);padding-top:10px}
+.chg>summary{cursor:pointer;font-weight:600;font-size:14px}
+.chg[open]>summary{margin-bottom:10px}
+.parts{display:grid;gap:8px}
+.prt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--card);padding:6px 10px;font:inherit;font-size:13px;color:var(--ink);cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--card)}
+.seg button:disabled{cursor:default;opacity:.55}
+.seg small{opacity:.75}
+.dlines{display:flex;flex-direction:column;gap:4px}
+.dline{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;font-size:13px}
+.dline .ico{font-family:var(--f-mono);font-size:10px;color:var(--ink2)}
+.sfoot{display:flex;justify-content:space-between;align-items:center;gap:14px;border-top:1px solid var(--line);padding-top:12px}
+.sfoot-l{display:flex;align-items:center;gap:12px;min-width:0}
+.sfoot .plus{display:inline-grid;place-items:center;width:34px;height:34px;border:1px dashed var(--ink2);border-radius:50%;background:var(--card);font-size:20px;line-height:1;cursor:pointer;flex:none}
+.sfoot input[type=file]{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.sfoot .est{margin:0;font-size:13px;color:var(--ink2)}
+@media (max-width:640px){.sfoot{flex-direction:column;align-items:stretch}.prt{grid-template-columns:1fr}}
 .sec{padding:20px 22px}
 .sec-h{display:flex;align-items:center;gap:10px;margin-bottom:14px}
 .sec-h b{font-size:16px;font-weight:700}
@@ -370,6 +414,15 @@ label.lab{display:block;font-family:var(--f-mono);font-size:11px;letter-spacing:
 .dkrun .wchk{position:absolute;top:7px;right:8px;font-size:12px;font-weight:800;color:var(--ok-fg)}
 .dkrun .wchk.now{color:var(--create)} .dkrun .wchk.bad{color:var(--warn-fg)}
 .build.stage-only{display:block;max-width:1180px}
+.chk>summary{cursor:pointer;font-weight:600;font-size:14px;padding:10px 2px}
+/* deck-simple-page: under the circle, as Brief's caption: the agent, the step in bold, the line, Step n of m · time · cost */
+.dkcap{text-align:center;max-width:560px;margin:4px auto 0}
+.dkcap .dkag{font-family:var(--f-mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--tool-ink);margin-bottom:6px}
+.dkcap h1.sm{font-size:24px}
+.dkcap .note{margin:3px 0}
+.dkcap .u-row,.dkcap .dkacts{justify-content:center;flex-wrap:wrap}
+.dkcap .callout{text-align:left}
+.runbar [data-stop-build]{display:inline-flex;align-items:center}
 .dkpwrap{background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow-paper,0 1px 2px rgba(20,20,19,.06));overflow:hidden}
 .dkptop{padding:10px 16px;border-bottom:1px solid var(--line);background:var(--card)}
 .dkpills{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center}
@@ -4144,7 +4197,177 @@ var DeckLogic = (function () {
     return null;
   }
 
+  // ── deck-simple-page (2026-12-08): what Start uses, what the person leaves out, what is written fresh, and the estimate ──────
+  // inputs.exclude_upstream: an upstream document's id, 'research' (the research members) or '<Territories id>#<route id>'; build_deck
+  // leaves each out of what the engine reads (docs/contracts/deck-maker.md). inputs.fresh_parts: the parts written fresh, not reused.
+  var FRESH_PARTS = [
+    { k: 'story', n: 'Storyline', src: 'the brief’s insight, proposition and reasons to believe, in the deck type’s order', usd: 0.64, s: 109 },
+    { k: 'idea', n: 'The idea', src: 'the greenlit route: its thought, why and headlines', usd: 0.48, s: 19 },
+    { k: 'exec', n: 'Executions', src: 'the route’s world: its channels and pieces', usd: 1.0, s: 57 },
+    { k: 'plan', n: 'Plan and measurement', src: 'the brief: media roles, measurement, budget and scope', usd: 0.58, s: 67 },
+    { k: 'case', n: 'Competition, risks, case', src: 'the brief’s competitor context, the research and the route’s risks', usd: 0.65, s: 112 }
+  ];
+  /** The estimate's fixed part (reading, fitting, checks, pictures, assembly) and what each source left out adds: one UAT run, not a measurement. */
+  var EST_BASE = { usd: 0.25, s: 95 }, EST_OFF = { usd: 0.15, s: 12 };
+  var RESEARCH_TOKEN = 'research';
+  function excludedOf(data) {
+    var v = isObj(data) && isObj(data.inputs) ? data.inputs.exclude_upstream : null, out = [];
+    (Array.isArray(v) ? v : []).forEach(function (x) { if (typeof x === 'string' && x.trim() && out.indexOf(x.trim()) < 0) out.push(x.trim()); });
+    return out;
+  }
+  function freshPartsOf(data) {
+    var v = isObj(data) && isObj(data.inputs) ? data.inputs.fresh_parts : null;
+    return FRESH_PARTS.map(function (p) { return p.k; }).filter(function (k) { return Array.isArray(v) && v.indexOf(k) >= 0; });
+  }
+  /** The routes of a Territories document the deck would read, as territoriesSummary picks them: [{id, name}], ranked, at most five. */
+  function liveRoutes(doc) {
+    if (!isTerritories(doc)) return [];
+    var byId = {};
+    doc.territories.forEach(function (t) { if (isObj(t) && t.id) byId[t.id] = t; });
+    var sends = (Array.isArray(doc.sends) ? doc.sends : []).filter(function (x) { return isObj(x) && x.to === 'deck-maker' && (x.status === 'sent' || x.status === 'asked'); });
+    var last = sends.length ? sends[sends.length - 1] : null;
+    var ids = last ? (last.territory_ids || []) : doc.greenlit.map(function (g) { return isObj(g) ? g.territory_id : null; });
+    var live = ids.filter(function (id, i) { return typeof id === 'string' && ids.indexOf(id) === i && byId[id] && byId[id].status !== 'killed'; });
+    var rank = function (id) { return typeof byId[id].rank === 'number' ? byId[id].rank : 1e9; };
+    return live.map(function (id, i) { return { id: id, i: i }; }).sort(function (a, b) { return rank(a.id) - rank(b.id) || a.i - b.i; }).slice(0, 5)
+      .map(function (x) { return { id: x.id, name: String(byId[x.id].name || x.id) }; });
+  }
+  /** A Territories document without some routes (out of greenlit and every send), or null when no route the deck reads is left. */
+  function withoutRoutes(doc, routes) {
+    var greenlit = doc.greenlit.filter(function (g) { return !(isObj(g) && routes.indexOf(g.territory_id) >= 0); });
+    var sends = (Array.isArray(doc.sends) ? doc.sends : []).map(function (x) {
+      return isObj(x) && Array.isArray(x.territory_ids) ? Object.assign({}, x, { territory_ids: x.territory_ids.filter(function (t) { return routes.indexOf(t) < 0; }) }) : x;
+    });
+    var out = Object.assign({}, doc, { greenlit: greenlit, sends: sends });
+    return liveRoutes(out).length ? out : null;
+  }
+  /**
+   * The document as Start and its summaries read it: the sources the person unticked are not there (the same as build_deck sends the
+   * engine). The document itself is never changed; a document with nothing unticked is returned as it is.
+   */
+  function withoutExcluded(data) {
+    var ex = excludedOf(data);
+    if (!ex.length || !isObj(data)) return data;
+    var out = {}, up = isObj(data.upstream) ? data.upstream : {}, kept = {}, routes = {};
+    Object.keys(data).forEach(function (k) { out[k] = data[k]; });
+    ex.forEach(function (x) { var i = x.indexOf('#'); if (i > 0) (routes[x.slice(0, i)] = routes[x.slice(0, i)] || []).push(x.slice(i + 1)); });
+    Object.keys(up).forEach(function (id) {
+      if (ex.indexOf(id) >= 0) return;
+      var v = up[id];
+      if (routes[id] && isTerritories(v)) { v = withoutRoutes(v, routes[id]); if (!v) return; }
+      if (ex.indexOf(RESEARCH_TOKEN) >= 0 && isObj(v) && isObj(v.upstream) && !isProduction(v)) { var c = {}; Object.keys(v).forEach(function (k) { if (k !== 'upstream') c[k] = v[k]; }); v = c; }
+      kept[id] = v;
+    });
+    out.upstream = kept;
+    if (ex.indexOf(RESEARCH_TOKEN) >= 0) out.projection = null;
+    return out;
+  }
+  /**
+   * The chips under "Using what is already here": [{key, kind, ids, name, sub, on, none?}], from what the deck carries (the brief, the research,
+   * each greenlit route, the Brand Clan it wears, a Production project). `ids` are what unticking writes into inputs.exclude_upstream; `on`
+   * is false once they are all there. A Production chip with none says so and cannot be ticked. `brand` is brandLook(...).held, or null.
+   */
+  function sourceChips(data, brand) {
+    var x = isObj(data) ? data : {}, up = isObj(x.upstream) ? x.upstream : {}, ex = excludedOf(x), chips = [], brief = null, research = null, prod = null;
+    var on = function (ids) { return !ids.every(function (i) { return ex.indexOf(i) >= 0; }); };
+    Object.keys(up).forEach(function (id) {
+      var doc = up[id];
+      if (!isObj(doc) || isKit(doc)) return;
+      if (isProduction(doc)) { if (!prod) { var ps = productionSummary(doc); prod = { key: 'production', kind: 'production', ids: [id], name: 'Production', sub: ps ? ps.finals + (ps.finals === 1 ? ' final' : ' finals') : 'project' }; } return; }
+      if (isTerritories(doc)) {
+        liveRoutes(doc).forEach(function (r) { chips.push({ key: 'route:' + id + '#' + r.id, kind: 'route', ids: [id + '#' + r.id], name: r.name, sub: 'greenlit route' }); });
+        return;
+      }
+      var c = classifyUpstream(doc);
+      if (c.brief && !brief) brief = { key: 'brief', kind: 'brief', ids: [id], name: 'Brief', sub: c.brief.fields_filled + ' of ' + c.brief.fields_total + ' fields · ' + c.brief.mandatories + (c.brief.mandatories === 1 ? ' mandatory' : ' mandatories') };
+      var r = c.research || (isObj(doc.upstream) ? Object.keys(doc.upstream).map(function (k) { return classifyUpstream(doc.upstream[k]).research; }).filter(Boolean)[0] : null);
+      if (r && !research) research = { key: 'research', kind: 'research', ids: c.brief ? [RESEARCH_TOKEN] : [id, RESEARCH_TOKEN], name: 'Research', sub: r.findings != null ? r.findings + (r.findings === 1 ? ' finding' : ' findings') : 'report' };
+    });
+    if (!research) { var own0 = ownResearch(x.projection); if (own0) research = { key: 'research', kind: 'research', ids: [RESEARCH_TOKEN], name: 'Research', sub: own0.findings != null ? own0.findings + ' findings' : 'report' }; }
+    var out = [].concat(brief ? [brief] : [], research ? [research] : [], chips);
+    if (isObj(brand) && brand.id) out.push({ key: 'brand', kind: 'brand', ids: [String(brand.id)], name: 'Brand Clan', sub: String(brand.name || '') + (brand.version ? ' · v' + brand.version : '') });
+    out.push(prod || { key: 'production', kind: 'production', ids: [], name: 'Production', sub: 'none yet', none: true });
+    return out.map(function (c) { c.on = !c.none && on(c.ids); return c; });
+  }
+  /** The patch that ticks a chip on or off: the whole inputs.exclude_upstream list (a merge patch replaces an array). */
+  function excludePatch(data, ids, on) {
+    var ex = excludedOf(data).filter(function (i) { return !on || ids.indexOf(i) < 0; });
+    if (!on) ids.forEach(function (i) { if (typeof i === 'string' && i && ex.indexOf(i) < 0) ex.push(i); });
+    return { inputs: { exclude_upstream: ex } };
+  }
+  /** The patch for one part's switch: the whole inputs.fresh_parts list. 'all' (Write the rest fresh) writes every part. */
+  function freshPatch(data, k, fresh) {
+    if (k === 'all') return { inputs: { fresh_parts: FRESH_PARTS.map(function (p) { return p.k; }) } };
+    var cur = freshPartsOf(data);
+    if (fresh && cur.indexOf(k) < 0) cur.push(k);
+    if (!fresh) cur = cur.filter(function (x) { return x !== k; });
+    return { inputs: { fresh_parts: FRESH_PARTS.map(function (p) { return p.k; }).filter(function (x) { return cur.indexOf(x) >= 0; }) } };
+  }
+  /**
+   * Each part, Reuse or Write fresh: [{k, n, src, from, has, fresh, usd, s}]. `has` says a kept source holds it (the brief for the storyline,
+   * the plan and the case; a greenlit route for the idea and executions; research for the case); a part no source holds is written whatever
+   * the switch says. `from` names the source in words. Read from the document without the unticked sources (withoutExcluded).
+   */
+  function partsView(data) {
+    var k = withoutExcluded(data), up = isObj(k) && isObj(k.upstream) ? k.upstream : {}, brief = null, route = null, research = false;
+    Object.keys(up).forEach(function (id) {
+      var doc = up[id];
+      if (!isObj(doc) || isKit(doc) || isProduction(doc)) return;
+      if (isTerritories(doc)) { if (!route && liveRoutes(doc).length) route = liveRoutes(doc)[0].name; return; }
+      var c = classifyUpstream(doc);
+      if (c.brief && !brief) brief = doc;
+      if (c.research) research = true;
+    });
+    if (!research && ownResearch(isObj(k) ? k.projection : null)) research = true;
+    var has = function (doc, keys) { return !!doc && keys.some(function (f) { return filled(doc[f]); }); };
+    var fresh = freshPartsOf(data);
+    var src = {
+      story: has(brief, ['insight', 'single_minded_proposition', 'reasons_to_believe']) ? 'the brief' : '',
+      idea: route ? route + ' (greenlit route)' : '',
+      exec: route ? route + ' (greenlit route)' : '',
+      plan: has(brief, ['budget_and_scope', 'objectives']) ? 'the brief' : '',
+      'case': has(brief, ['competitor_context']) ? 'the brief' + (research ? ' and the research' : '') : research ? 'the research' : ''
+    };
+    return FRESH_PARTS.map(function (p) {
+      return { k: p.k, n: p.n, src: p.src, from: src[p.k], has: !!src[p.k], fresh: fresh.indexOf(p.k) >= 0 || !src[p.k], usd: p.usd, s: p.s };
+    });
+  }
+  /** Parts: n reused · n written, as the build's bar says it. */
+  function partsCount(data) {
+    var v = partsView(data), w = v.filter(function (p) { return p.fresh; }).length;
+    return { reused: v.length - w, written: w, line: 'Parts: ' + (v.length - w) + ' reused · ' + w + ' written' };
+  }
+  /** The line beside Build deck: about $x · y min · n sign-offs, always labelled an estimate (fixed figures from one UAT run). */
+  function estimateOf(data, chips) {
+    var usd = EST_BASE.usd, s = EST_BASE.s;
+    partsView(data).forEach(function (p) { if (p.fresh) { usd += p.usd; s += p.s; } });
+    var off = (chips || []).filter(function (c) { return !c.none && !c.on; }).length;
+    usd += off * EST_OFF.usd; s += off * EST_OFF.s;
+    var every = stopAllOf(data).on, signs = every ? 3 : 1;
+    return { usd: Math.round(usd * 100) / 100, min: Math.round(s / 6) / 10, signoffs: signs,
+      line: 'About $' + usd.toFixed(2) + ' · ' + (Math.round(s / 6) / 10) + ' min · ' + signs + (signs === 1 ? ' sign-off' : ' sign-offs') };
+  }
+  /** The watchdog (deck-simple-page): with no change to the run for 4 minutes the page reads the engine again (sync_deck); for 10 it says
+   *  Taking longer than usual, with Check now and Stop. 'ok' | 'sync' | 'slow'. */
+  var WATCH_SYNC_MS = 4 * 60 * 1000, WATCH_SLOW_MS = 10 * 60 * 1000;
+  function watchState(sinceMs) { return sinceMs >= WATCH_SLOW_MS ? 'slow' : sinceMs >= WATCH_SYNC_MS ? 'sync' : 'ok'; }
+  /** The run's cost so far as the engine reports it (run.cost_usd), in words; '' when it gave none. */
+  function costSoFar(run) {
+    var c = isObj(run) ? run.cost_usd : null;
+    return typeof c === 'number' && isFinite(c) && c >= 0 ? '$' + c.toFixed(2) + ' so far' : '';
+  }
+  /** Time so far, m:ss, from an ISO start (the job's started_at) to now. '' with no start. */
+  function timeSoFar(startIso, nowMs) {
+    var t = Date.parse(String(startIso || ''));
+    if (!isFinite(t)) return '';
+    var sec = Math.max(0, Math.round(((typeof nowMs === 'number' ? nowMs : Date.now()) - t) / 1000));
+    return Math.floor(sec / 60) + ':' + (sec % 60 < 10 ? '0' : '') + (sec % 60) + ' so far';
+  }
+
   return {
+    FRESH_PARTS: FRESH_PARTS, excludedOf: excludedOf, freshPartsOf: freshPartsOf, liveRoutes: liveRoutes, withoutExcluded: withoutExcluded, sourceChips: sourceChips,
+    excludePatch: excludePatch, freshPatch: freshPatch, partsView: partsView, partsCount: partsCount, estimateOf: estimateOf, WATCH_SYNC_MS: WATCH_SYNC_MS,
+    WATCH_SLOW_MS: WATCH_SLOW_MS, watchState: watchState, costSoFar: costSoFar, timeSoFar: timeSoFar,
     makePicturesOf: makePicturesOf, makePicturesPatch: makePicturesPatch, pictureActionPatch: pictureActionPatch, picturePanel: picturePanel, pictureTray: pictureTray,
     picturesFromHtml: picturesFromHtml, thumbsFromHtml: thumbsFromHtml, railThumb: railThumb, miniLook: miniLook, miniDark: miniDark, miniForm: miniForm, miniSlide: miniSlide, changedSinceBuilt: changedSinceBuilt, stageView: stageView, slideStep: slideStep, notesPreview: notesPreview, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, clientCopyOf: clientCopyOf, reportLine: reportLine,
     isCostCap: isCostCap, isStopped: isStopped, AGENTS: AGENTS, ACTIVITY_WORD: ACTIVITY_WORD, circleSvg: circleSvg, agentState: agentState, circleSizeFor: circleSizeFor, circleCentreSize: circleCentreSize, circleSays: circleSays, arcPath: arcPath, runView: runView, plainError: plainError, ENGINE_STATE: ENGINE_STATE,
@@ -5517,7 +5740,11 @@ var DeckSources = (function () {
     if (!configured) return;
     if (stored()) { PENDING_BUILD = false; resumeBuild(); return; }   // a job this page started before a reload: follow it
     if (HOST_JOBS.length) { PENDING_BUILD = false; resumeHostJobs(HOST_JOBS); return; }   // one the host says is running on this document
-    if (PENDING_BUILD || approvedWaiting(d().run)) { PENDING_BUILD = false; startBuild(); }
+    if (PENDING_BUILD || approvedWaiting(d().run)) { PENDING_BUILD = false; startBuild(); return; }
+    // deck-simple-page: the document says building and this page follows no job (a reload after a middleware restart, a new tab): the
+    // engine's real state is read first (sync_deck, read-only), so the page never shows a build that is not running
+    // (a moment first: the shell hands a second tab this document's running jobs, clan:jobs, on load; one of those is followed instead)
+    if (d().run.state === 'building') { view.syncing = 'load'; render(); setTimeout(function () { syncDeck('load'); }, LOAD_SYNC_MS); }
   }
   /** A gate the person approved that the engine never picked up (UAT round 4 F37: approved before the page reached the engine, the
    *  Territories gate stayed "Not connected" across reloads): the run still shows the gate, and its approval is there. */
@@ -5570,7 +5797,8 @@ var DeckSources = (function () {
     job_state: 'This deck is already building.',
     invalid_input: 'The deck builder was given nothing to build from: write a prompt or attach a document.',
     unknown_task: 'This page asked the deck builder for something it does not do yet.',
-    not_found: 'The deck builder no longer knows this build. Build deck on Start picks it up again.'
+    not_found: 'The deck builder no longer knows this build. Build deck on Start picks it up again.',
+    unknown_job: 'This page lost the build it was following (the service restarted). Checking where the deck is now.'
   };
   /** What went wrong with a reply, in plain words, or null when it is a good napkin.middleware/1 reply. */
   function hostErr(res) {
@@ -5624,6 +5852,11 @@ var DeckSources = (function () {
       clearTimeout(j.t); j.t = setTimeout(pollBuild, j.delay);
       render(); return;
     }
+    if (lostJob(res)) {   // deck-simple-page: the middleware restarted and forgot the job; the engine kept the run: read it (once)
+      j.state = 'failed'; j.error = null; store(null);
+      if (!j.synced) { j.synced = true; syncDeck('lost'); return; }
+      endBuild(); return;
+    }
     var err = hostErr(res);
     if (err) { j.state = 'failed'; j.error = err; endBuild(); toast(err, true); return; }
     var b = mwBody(res);
@@ -5632,6 +5865,7 @@ var DeckSources = (function () {
     if (b.change && b.change.applied === true) LANDING_ERROR = null;
     if (b.job && typeof b.job === 'object') {
       j.id = b.job.id || j.id; j.state = b.job.state || j.state;
+      if (typeof b.job.started_at === 'string') j.started = b.job.started_at;   // the segment's start: Build's time so far
       if (b.job.error) j.error = b.job.error.message || b.job.error.type || String(b.job.error);
     }
     if (j.id) store(BUSY_JOB[j.state] ? j.id : null);
@@ -5644,7 +5878,7 @@ var DeckSources = (function () {
       j.t = setTimeout(pollBuild, j.delay);
       j.delay = Math.min(Math.round(j.delay * 1.4), 2500);
     } else {
-      if (j.state === 'failed' && d().run.state === 'building') toast('This page lost track of the build, which may still be running. Press Check on the build to follow it.', true);   // the job failed, not the run
+      if (j.state === 'failed' && d().run.state === 'building') { toast('This page lost track of the build, which may still be running. Checking where it is.', true); endBuild(); syncDeck('lost'); return; }   // the job failed, not the run: read the engine
       else if (j.state === 'failed' && j.error) toast('The deck builder stopped: ' + plainError(j.error, true), true);
       endBuild();
     }
@@ -5695,6 +5929,7 @@ var DeckSources = (function () {
     HOST_JOBS = (Array.isArray(ids) ? ids : []).filter(function (x) { return typeof x === 'string' && /^[A-Za-z0-9_.:-]{1,120}$/.test(x); });
     if (!HOST_JOBS.length || (JOB && BUSY_JOB[JOB.state]) || !mwOn() || !(window.clan && window.clan.apiProxy)) return;
     JOB = { id: HOST_JOBS[HOST_JOBS.length - 1], state: 'running', delay: 900, t: 0, error: null, doc: docId(), resumed: true };
+    view.syncing = false;   // deck-simple-page: a job to follow: no need to read the engine on load
     pollBuild();
   }
   window.addEventListener('message', function (e) {
@@ -5702,6 +5937,64 @@ var DeckSources = (function () {
     if (!m || m.type !== 'clan:jobs' || (window.parent && e.source !== window.parent)) return;
     resumeHostJobs(m.jobs);
   });
+
+  // ── deck-simple-page: no hangs. The middleware's jobs live in its memory, the engine's run on its disk. sync_deck reads the engine's real
+  // state once and the host writes it into the document (gate, building, failed, done, or no run): it starts nothing and spends nothing.
+  // The page calls it on load when the document says building and no job is followed, when job_status says unknown_job, from Check on
+  // the build, every few seconds while the engine builds and no job is followed, and from the watchdog (no change for 4 minutes). ──
+  var SYNC_POLL_MS = 5000, WATCH_TICK_MS = 5000, LOAD_SYNC_MS = 1200;
+  var SYNC = { busy: false, t: 0, last: 0 };
+  /** A job_status reply that says the middleware no longer knows the job (404 unknown_job). */
+  function lostJob(res) { return !!(res && typeof res === 'object' && res.error && typeof res.error === 'object' && res.error.type === 'unknown_job'); }
+  function syncDeck(why) {
+    if (SYNC.busy) return false;
+    if (!(window.clan && window.clan.apiProxy) || !mwOn() || view.stopping || (JOB && BUSY_JOB[JOB.state])) {   // a job is followed: its own polls say where the deck is
+      if (view.syncing) { view.syncing = false; render(); }
+      return false;
+    }
+    clearTimeout(SYNC.t);
+    SYNC.busy = true; SYNC.last = Date.now(); view.syncing = why || 'check';
+    render();
+    window.clan.apiProxy('middleware', { task: 'sync_deck', input: {} }).then(onSyncReply, function () {
+      SYNC.busy = false; view.syncing = false; render();
+      toast('The deck builder could not be reached to check on the build. Press Check now again in a moment.', true);
+    });
+    return true;
+  }
+  function onSyncReply(res) {
+    SYNC.busy = false; view.syncing = false;
+    var err = hostErr(res);
+    if (err) { render(); toast(err, true); return; }
+    var b = mwBody(res), job = b && b.job;
+    // a build_deck job of this document still runs in the middleware: follow it, as after a 409 job_state
+    if (b.task === 'build_deck' && job && typeof job.id === 'string' && BUSY_JOB[job.state] && !(JOB && BUSY_JOB[JOB.state])) {
+      JOB = { id: job.id, state: job.state, delay: 900, t: 0, error: null, doc: docId(), started: job.started_at };
+      store(job.id); JOB.t = setTimeout(pollBuild, JOB.delay); render(); return;
+    }
+    var st = b.result && b.result.engine ? b.result.engine.state : null;
+    if (st === 'building') { clearTimeout(SYNC.t); SYNC.t = setTimeout(function () { if (d().run.state === 'building') syncDeck('poll'); }, SYNC_POLL_MS); }
+    if (st === 'no_run' && b.result && b.result.summary) toast(String(b.result.summary));
+    render();
+  }
+  // The watchdog: the run's last change, as this page saw it. No change for 4 minutes while it builds: read the engine (once per period);
+  // for 10: Build says Taking longer than usual, with Check now and Stop.
+  var WATCH = { sig: null, since: Date.now() };
+  function watchSeen(run) {
+    var sig = JSON.stringify([run.state, run.stage, run.gate && run.gate.id, run.stages, run.agent, run.cost_usd]);
+    if (sig !== WATCH.sig) { WATCH.sig = sig; WATCH.since = Date.now(); }
+    return L.watchState(Date.now() - WATCH.since);
+  }
+  function watchTick() {
+    var s = d();
+    if (s.run.state !== 'building') return;
+    var w = watchSeen(s.run);
+    if (w !== 'ok' && Date.now() - SYNC.last >= L.WATCH_SYNC_MS) syncDeck('watch');
+    if (w === 'slow' && !view.slowShown) { view.slowShown = true; render(); return; }
+    var meta = typeof document.querySelector === 'function' ? document.querySelector('[data-run-meta]') : null;   // the time so far, without drawing the page again
+    if (meta) meta.textContent = runMeta(s);
+  }
+  if (typeof setInterval === 'function') { var wt = setInterval(watchTick, WATCH_TICK_MS); if (wt && wt.unref) wt.unref(); }
+  window.__deckWatch = { tick: watchTick, state: WATCH, sync: syncDeck };
 
   /** A run as the screens read it: stages and approvals are always there, whatever a write or the engine left (UAT 2026-11-22:
    *  after an Edit or a Retry at a gate the page threw "reading 'map'" in Build and Approve did nothing until a reload). */
@@ -5713,9 +6006,10 @@ var DeckSources = (function () {
   }
   function d() {
     var x = withPending(data());   // package 65: the person's edits show at once, before the host hands the document back with them
+    var kx = L.withoutExcluded(x) || {};   // deck-simple-page: the sources the person unticked are not read by Start's summaries either
     return {
       inputs: Object.assign({ prompt: {}, kind: 'agency', format: 'pitch', library: { enabled: false } }, x.inputs || {}),
-      raw: x, upstream: x.upstream || {}, intake: x.intake || {}, asked: x.research_request || null,
+      raw: x, kept: kx, upstream: kx.upstream || {}, intake: x.intake || {}, asked: x.research_request || null,
       run: LANDING_ERROR && !(x.run && x.run.state === 'done')
         ? runOf(Object.assign({}, x.run || { stages: [], gate: null, approvals: {} }, { state: 'failed', gate: null, error: { stage: 'check', message: LANDING_ERROR, retryable: false } }))
         : runOf(x.run || { state: 'draft', stages: [], gate: null, approvals: {} }),
@@ -5850,94 +6144,8 @@ var DeckSources = (function () {
     return '<div class="bf" data-built-from>' + esc(x.line) + (chip || (x.type ? '<span>Deck type: ' + esc(x.type) + '</span>' : '')) + x.missing.map(function (m) { return '<span class="miss">' + esc(m) + '</span>'; }).join('') + '</div>';
   }
 
-  // ── the type picker: the first step of Start (features/deck-types.clan design.ui) ──
-  /** One mini slide's glyph for its layout purpose, in a 32 x 18 box (the 8 purposes; an unknown one draws as a statement). */
-  var GLYPH = {
-    title: '<rect class="g" x="5" y="6.5" width="16" height="2.6" rx=".6"/><rect class="g" x="5" y="10.6" width="9" height="1.3" rx=".5" opacity=".6"/>',
-    statement: '<rect class="g" x="5" y="4.6" width="22" height="2.3" rx=".6"/><rect class="g" x="5" y="8.3" width="16" height="2.3" rx=".6"/><rect class="g" x="5" y="12.6" width="8" height="1.2" rx=".5" opacity=".6"/>',
-    list: '<rect class="g" x="5" y="4.8" width="1.6" height="1.6" rx=".8"/><rect class="g" x="8" y="5" width="15" height="1.2" rx=".5"/><rect class="g" x="5" y="8.4" width="1.6" height="1.6" rx=".8"/><rect class="g" x="8" y="8.6" width="12" height="1.2" rx=".5"/><rect class="g" x="5" y="12" width="1.6" height="1.6" rx=".8"/><rect class="g" x="8" y="12.2" width="14" height="1.2" rx=".5"/>',
-    compare: '<rect class="g" x="4" y="4" width="11" height="10" rx="1" opacity=".45"/><rect class="g" x="17" y="4" width="11" height="10" rx="1" opacity=".45"/><rect class="g" x="6" y="6" width="6" height="1.4" rx=".5"/><rect class="g" x="19" y="6" width="6" height="1.4" rx=".5"/>',
-    data: '<rect class="g" x="7" y="10" width="3.2" height="4" rx=".4"/><rect class="g" x="12.5" y="7.5" width="3.2" height="6.5" rx=".4"/><rect class="g" x="18" y="4.5" width="3.2" height="9.5" rx=".4"/><rect class="g" x="5" y="14" width="20" height=".7" opacity=".6"/>',
-    timeline: '<rect class="g" x="4" y="8.6" width="24" height=".8" opacity=".6"/><circle class="g" cx="8" cy="9" r="1.7"/><circle class="g" cx="16" cy="9" r="1.7"/><circle class="g" cx="24" cy="9" r="1.7"/>',
-    image: '<rect class="g" x="3" y="3" width="26" height="12" rx="1" opacity=".3"/><circle class="g" cx="9" cy="7" r="1.6"/><path class="g" d="M5 14 L12 8 L17 12 L21 9 L27 14 Z" opacity=".7"/>',
-    people: '<circle class="g" cx="10" cy="7.4" r="2.1"/><circle class="g" cx="16" cy="7.4" r="2.1"/><circle class="g" cx="22" cy="7.4" r="2.1"/><rect class="g" x="7.2" y="10.5" width="5.6" height="3" rx="1.5" opacity=".6"/><rect class="g" x="13.2" y="10.5" width="5.6" height="3" rx="1.5" opacity=".6"/><rect class="g" x="19.2" y="10.5" width="5.6" height="3" rx="1.5" opacity=".6"/>'
-  };
-  /**
-   * A card's spine as a strip of mini slides (up to 12, six to a row, 16:9), one glyph each from the slide's layout purpose, drawn
-   * from the generated card, so it is the real spine. Each mini slide names its section. 'more' adds a '+N' after the strip.
-   */
-  function spineThumb(card) {
-    var sp = (Array.isArray(card.spine) ? card.spine : []).slice(0, 12), W = 32, H = 18, G = 4, PER = 6;
-    var rows = Math.max(1, Math.ceil(sp.length / PER)), vw = PER * W + (PER - 1) * G, vh = rows * H + (rows - 1) * G;
-    var minis = sp.map(function (x, i) {
-      var name = String(x.section || x.type || '') + (x.purpose ? ' (' + x.purpose + ')' : '');
-      var ax = x.section === 'Appendix' ? ' ax' : '';
-      return '<g class="mini-s" data-purpose="' + esc(x.purpose) + '" transform="translate(' + ((i % PER) * (W + G)) + ' ' + (Math.floor(i / PER) * (H + G)) + ')"><title>' + esc(name) + '</title>' +
-        '<rect class="ms' + ax + '" x=".5" y=".5" width="' + (W - 1) + '" height="' + (H - 1) + '" rx="2.2"/>' + (GLYPH[x.purpose] || GLYPH.statement) + '</g>';
-    }).join('');
-    return '<span class="dspine"><svg class="spine" viewBox="-1 -1 ' + (vw + 2) + ' ' + (vh + 2) + '" role="img" aria-label="' + esc(sp.length + ' slides: ' + sp.map(function (x) { return x.section; }).join(', ')) + '">' + minis + '</svg>' +
-      (card.more > 0 ? '<span class="more mono" data-more>+' + esc(card.more) + '</span>' : '') + '</span>';
-  }
-
   /** The type the picker shows as selected: the pick, the answer or the inference; null ('Not sure') when only the default applies. */
   function shownType(t) { return t.source === 'default' ? null : t.id; }
-
-  /**
-   * The type picker: five cards (the default first) and 'Not sure: decide from my brief', as a radio group with a roving tab stop.
-   * An inferred type is preselected with its quoted evidence, not a pick until clicked. With a deck already built, a different type
-   * shows the Change sheet first (view.typeAsk). Under the grid: what to bring, and the format switch.
-   */
-  function typePicker(s, format) {
-    var t = L.deckTypeOf(s.raw), on = shownType(t), ask = view.typeAsk && L.cardOf(view.typeAsk) ? view.typeAsk : null;
-    var tagOf = { picked: 'Your pick', answered: 'Your choice', inferred: 'Suggested' };
-    var cards = L.offeredCards(s.raw).map(function (c) {
-      var sel = on === c.id;
-      return '<button type="button" class="dtc' + (ask === c.id ? ' asking' : '') + '" role="radio" aria-checked="' + sel + '" tabindex="' + (sel ? 0 : -1) + '" data-dpick="' + esc(c.id) + '">' +
-        '<span class="dtc-h"><b>' + esc(c.label) + '</b>' + (sel ? '<span class="tag">' + tagOf[t.source] + '</span>' : '') + '</span>' +
-        '<span class="dtc-l">' + esc(c.one_line) + '</span>' + spineThumb(c) +
-        '<span class="dtc-c mono">' + esc(L.typeCaption(c, format, L.recipesOn(s.raw))) + '</span></button>';
-    }).join('') +
-      '<button type="button" class="dtc unsure" role="radio" aria-checked="' + !on + '" tabindex="' + (on ? -1 : 0) + '" data-dpick="none">' +
-        '<span class="dtc-h"><b>Not sure</b></span><span class="dtc-l">Decide from my brief: your prompt and documents choose, and an agency pitch when nothing says otherwise.</span>' +
-        '<span class="dspine"><span class="qbox" aria-hidden="true">?</span></span><span class="dtc-c mono">read from what you give</span></button>';
-    var looks = (L.DECK_TYPES.filter(function (x) { return x.id === t.id; })[0] || {}).looks;
-    var change = ' <button type="button" class="lnk" data-dfocus="1">Change</button>';
-    var say = t.source === 'inferred' && t.quote ? esc('Looks like ' + looks + ': you wrote "' + t.quote + '"' + (/[.!?]$/.test(t.quote) ? '' : '.')) + change
-      : t.source === 'inferred' ? esc('Looks like ' + looks + '.') + change
-      : t.source === 'picked' ? esc('Building ' + looks + '. You can change this.')
-      : t.source === 'answered' ? esc('Building ' + looks + '. You can change this.')
-      : 'Defaults to agency pitch until you pick one, or your brief says otherwise.';
-    var sheet = '';
-    if (ask) {
-      var cs = L.changeSheet(s.raw, ask), lab = L.cardOf(ask).label, was = L.cardOf(L.builtTypeOf(s.raw) || t.id);
-      sheet = '<div class="sheet" data-change-sheet role="group" aria-label="Change the deck type"><div class="eyebrow">Change sheet</div>' +
-        '<p class="sheet-l"><b>' + esc('Change to ' + lab + '?') + '</b> ' + esc(cs.line) + '</p>' +
-        '<div class="row u-mt"><button type="button" class="btn sm dark" data-dconfirm="' + esc(ask) + '">' + esc((cs.free ? 'Change to ' : 'Yes, write it: change to ') + lab.toLowerCase()) + '</button>' +
-        '<button type="button" class="btn sm" data-dcancel="1">' + esc('Keep ' + (was ? was.label.toLowerCase() : 'this type')) + '</button></div></div>';
-    }
-    var hints = L.typeHints(t.id, s.raw);
-    var sz = L.sizeOf(s.raw, L.cardOf(shownType(t)), format);
-    var pillTone = t.source === 'picked' || t.source === 'answered' ? 'ok' : 'plain';
-    var pillWord = t.source === 'picked' ? 'Picked' : t.source === 'answered' ? 'Chosen' : t.source === 'inferred' ? 'Suggested' : 'Not picked yet';
-    return '<section class="card sec" id="deck-type" data-type-picker><div class="sec-h"><span class="mono eyebrow">Type</span><b>What kind of deck?</b><div class="spacer"></div>' +
-      '<span class="pill ' + pillTone + '">' + pillWord + '</span></div>' +
-      '<p class="note u-mb">Pick first: the type decides which slides there are, their order and their layouts.</p>' +
-      '<div class="dtypes" role="radiogroup" aria-label="What kind of deck?">' + cards + '</div>' +
-      '<p class="note u-mt" data-type-say>' + say + '</p>' + sheet +
-      (hints.line ? '<div class="hint" data-type-hints>' + esc(hints.line) + '</div>' : '') +
-      '<div class="rule"></div>' +
-      '<div class="eyebrow dark u-mb" id="dfmt-h">How will it be used?</div>' +
-      '<div class="row" role="group" aria-labelledby="dfmt-h" data-format-switch>' +
-        pick('format', 'pitch', format, 'Presented on a screen', 'Short slides you talk to, then a hidden appendix') +
-        pick('format', 'full', format, 'Sent to be read', 'The leave-behind, read without you') + '</div>' +
-      '<div class="eyebrow dark u-mt u-mb" id="dsize-h">Slide size</div>' +
-      '<div class="row" role="group" aria-labelledby="dsize-h" data-size-switch>' + L.SIZES.map(function (z) {
-        return '<button class="pick" data-size="' + z.id + '" aria-pressed="' + (sz.canvas === z.id) + '"><b>' + esc(z.label) + '</b><span>' + esc(z.note) + (sz.dflt === z.id ? ' (default)' : '') + '</span></button>';
-      }).join('') + '</div>' +
-      (format === 'full' ? '<p class="note u-mt" data-format-note>Every slide in story order, more words per slide, pictures on the cover only. The pages default to A4 landscape; change it under Slide size above.</p>' : '') +
-      mkPicsSwitch(s) +
-      '</section>';
-  }
 
   /** The Check panel: the gap report, up to 5 questions, each skippable. Nothing here gates Build. */
   function checkPanel(s) {
@@ -6024,43 +6232,6 @@ var DeckSources = (function () {
     return '<div class="upnote" role="status" data-up-changed><b>' + esc(upChanged.map(function (c) { return c.title; }).join(', ')) + ' changed since this deck.</b> This deck keeps it as it was; it does not take the newer one on its own.</div>';
   }
 
-  /** The Brief and Research cards: derived from data.upstream, never stored, Optional when absent. */
-  function upstreamCards(s) {
-    var u = L.upstreamSummary({ upstream: s.upstream, projection: s.raw.projection });
-    var attached = '<span class="pill ok">Brought in</span>', opt = '<span class="pill plain">Optional</span>';
-    var r = u.research, b = u.brief, pr = u.production, tr = u.territories;
-    var kitNote = kitChanged.map(function (n) {
-      return '<div class="upnote" role="status" data-kit-notice="' + esc(n.kind) + '">' + esc(n.text) +
-        (n.canUpdate ? ' <button class="btn sm" data-kit-update="' + esc(n.document_id) + '">Update</button>' : '') + '</div>';
-    }).join('');
-    kitNote += prodChanged.map(function (n) {
-      return '<div class="upnote" role="status" data-prod-notice>' + esc(n.text) + ' <button class="btn sm" data-prod-update="' + esc(n.document_id) + '">Update from Production</button></div>';
-    }).join('');
-    var an = L.agencyLookNotice(s.raw);
-    if (an) kitNote += '<div class="upnote" role="status" data-agency-look-notice>' + esc(an.text) +
-      (an.canUpdate && !an.requested ? ' <button class="btn sm" data-agency-update>Update to current look</button>' : (an.requested ? ' <b>Asked: the next build takes it.</b>' : '')) + '</div>';
-    return '<div class="eyebrow dark"><span class="mono eyebrow">03</span> Bring in a brief, research or a Production project (optional)</div>' + changedNote() + kitNote + '<div class="three">' +
-      '<section class="card sec"><div class="sec-h"><b>Research</b><div class="spacer"></div>' + (r ? attached : opt) + '</div>' +
-        (r ? '<div class="doc"><span class="ico">.clan</span><div><div class="u-strong">' + esc(r.name) + '</div><div class="mono eyebrow u-plain">' + (r.findings == null ? 'report brought in' : esc(r.findings) + ' findings · ' + esc(r.rejected) + ' rejected') + '</div></div></div>' +
-          '<p class="note u-mt">Rejected findings are never used on a slide.' + (r.findings == null ? ' Finding counts show once the Research Tool shares them.' : '') + '</p>' : '<p class="note">No research brought in. Start one from a Research Tool document with Spin off.</p>') + '</section>' +
-      '<section class="card sec"><div class="sec-h"><b>Brief</b><div class="spacer"></div>' + (b ? attached : opt) + '</div>' +
-        (b ? '<div class="doc"><span class="ico">.clan</span><div><div class="u-strong">' + esc(b.name) + '</div><div class="mono eyebrow u-plain">' + esc(b.fields_filled) + ' of ' + esc(b.fields_total) + ' fields · ' + esc(b.mandatories) + ' mandatories</div></div></div>' +
-          '<p class="note u-mt">Mandatories become requirements the deck must answer.' + (b.from === 'production' ? ' This one came with the Production project.' : '') + '</p>' : '<p class="note">No brief brought in. The deck builds from your prompt and documents.</p>') + '</section>' +
-      '<section class="card sec" data-production-card><div class="sec-h"><b>Production</b><div class="spacer"></div>' + (pr ? attached : opt) + '</div>' +
-        (pr ? '<div class="doc"><span class="ico">.clan</span><div><div class="u-strong">' + esc(pr.name) + '</div><div class="mono eyebrow u-plain">' + esc(pr.finals) + (pr.finals === 1 ? ' final' : ' finals') + ' brought in' + (pr.to_supply ? ' · ' + esc(pr.to_supply) + ' rights to supply' : '') + '</div></div></div>' +
-          '<p class="note u-mt">The pictures marked final go on the cover, the idea and the executions first. The pictures stay in Production and are fetched when you build.' + (pr.to_supply ? ' A picture whose rights are not stated waits as Rights to supply.' : '') + '</p>' : '<p class="note">No Production project brought in. Start one from a Production project with New deck from this project.</p>') + '</section></div>' +
-      (tr ? territoriesCard(tr, attached) : '');
-  }
-
-  /** The Territories card: how many routes came through and which, shown only when the deck was spun off from a Territories document. */
-  function territoriesCard(tr, attached) {
-    var n = tr.sent, what = n + (n === 1 ? ' route' : ' routes') + ' from Territories' + (tr.by ? ', greenlit by ' + tr.by : '');
-    return '<div class="three"><section class="card sec" data-territories-card><div class="sec-h"><b>Territories</b><div class="spacer"></div>' + attached + '</div>' +
-      '<div class="doc"><span class="ico">.clan</span><div><div class="u-strong">' + esc(tr.name) + '</div><div class="mono eyebrow u-plain">' + esc(what) + '</div></div></div>' +
-      '<p class="note u-mt">' + esc(tr.names.join(', ')) + '. These are the territories you choose from at the second sign-off; the strongest by the blind judge is picked for you and you can change it.' +
-      (tr.not_chosen ? ' ' + esc(tr.not_chosen) + (tr.not_chosen === 1 ? ' route was' : ' routes were') + ' not chosen and stay in Territories.' : '') + '</p></section></div>';
-  }
-
   /** Start's "Look" card: the per-deck opt-out of the agency look, and (with the library on) the attached Style Pack and brand kit. */
   // Brand Clan look: the client's Brand Clans (/attach-targets), read once per page and after an Update look.
   var BCL = { targets: null, loading: false, open: false, pick: null, busy: false };
@@ -6117,42 +6288,11 @@ var DeckSources = (function () {
     var wins = b.held ? '<p class="note u-mt">' + (b.client ? esc(b.client) + '’s' : 'The client’s') + ' look wins over your agency’s. A look never changes what a slide says.</p>' : '';
     return '<div class="bclook" data-brand-look>' + row + menu + nb + wins + '</div>';
   }
-  function lookSection(s) {
-    var lp = L.lookPanel(s.raw), rows = '', bc = brandLookRow(s);
-    if (!lp.agency.shown && !lp.kits.shown && !bc) return '';
-    rows += bc;
-    if (lp.agency.shown) rows += '<label class="u-row"><input type="checkbox" id="agencyLook"' + (lp.agency.use ? ' checked' : '') + ' />' +
-      '<span><b class="u-strong">Use my agency\'s look</b><br><span class="note">If your agency has set up a look, every new deck wears it. Untick to use the standard look for this deck only.</span></span></label>';
-    if (lp.kits.shown) {
-      var line = function (k, noun) { return k ? '<div class="doc u-mt"><span class="ico">.clan</span><div><div class="u-strong">' + esc(k.name) + '</div><div class="mono eyebrow u-plain">' + noun + ' v' + esc(k.version) + '</div></div></div>' : ''; };
-      rows += line(lp.kits.pack, 'Style Pack') + line(lp.kits.brand, 'Brand kit');
-    }
-    return '<section class="card sec" data-look-panel><div class="sec-h"><span class="mono eyebrow">Look</span><b>How it looks</b><div class="spacer"></div></div>' + rows +
-      (bc && L.brandLook(s.raw, BCL.targets || []).held ? '' : '<p class="note u-mt">A look never changes what a slide says.</p>') + '</section>';
-  }
-
-  /**
-   * Deck type, format, slide size, look and the pictures switch, folded into one Options line that says the defaults in words.
-   * Change opens the controls in place. They are always drawn, only hidden while closed, so each keeps its behaviour and the
-   * values written (inputs.deck_type, inputs.format, look.size, look.make_pictures) are the same as before.
-   */
-  function optionsBlock(s, format) {
-    var t = L.deckTypeOf(s.raw), card = L.cardOf(t.id), sz = L.sizeOf(s.raw, L.cardOf(shownType(t)), format);
-    var lp = L.lookPanel(s.raw), bl = null;
-    try { bl = brandLookRow(s) ? L.brandLook(s.raw, BCL.targets || []).held : null; } catch (e) { bl = null; }
-    var look = bl ? String(bl.name) + ' look' : lp.agency.shown && lp.agency.use ? 'agency look' : 'standard look';
-    var line = [card ? card.label : 'Agency pitch', format === 'full' ? 'sent to be read' : 'presented', (L.SIZES.filter(function (z) { return z.id === sz.canvas; })[0] || { short: String(sz.canvas) }).short, look, L.makePicturesOf(s.raw).on ? 'pictures on' : 'pictures off'];
-    var open = !!(view.optionsOpen || view.typeAsk);
-    return '<section class="card sec" data-options><div class="sec-h"><span class="mono eyebrow">Options</span><b data-options-line>' + esc(line.join(' · ')) + '</b><div class="spacer"></div>' +
-      '<button type="button" class="lnk" data-options-toggle="1" aria-expanded="' + open + '" aria-controls="options-body">' + (open ? 'Hide' : 'Change') + '</button></div></section>' +
-      '<div id="options-body" class="stack"' + (open ? '' : ' hidden') + '>' + typePicker(s, format) + lookSection(s) + '</div>';
-  }
-
   // ── package 39: one line to start. The client and project chips, read from the line (L.readLine, no model call) and corrected in place;
   // Stop at every step. The chips keep the ids client and project, so a draft survives a re-render as the fields' did. ──
   /** Start's chips as they stand: the line as typed now, what was saved, what was brought in, and what was typed in a chip this visit. */
   function chipsNow(s) {
-    var p = s.inputs.prompt || {}, sd = L.startDefaults(s.raw, clanManifest());
+    var p = s.inputs.prompt || {}, sd = L.startDefaults(s.kept, clanManifest());
     var rd = L.documentsOf(s.raw).filter(L.docRead)[0];   // package 60: with no line, the chips read the attached document
     return L.promptChips({ stored: p, text: draft('text', p.text || sd.text), defaults: sd, edits: chipEdit, doc: rd ? rd.text : '' });
   }
@@ -6190,84 +6330,153 @@ var DeckSources = (function () {
   function syncBuild() {
     var s = d();
     if (screenOf(s) !== 'start') return;
-    var p = s.inputs.prompt || {}, sd = L.startDefaults(s.raw, clanManifest());
-    var g = L.canBuild({ prompt: { text: draft('text', p.text || sd.text) } }, s.upstream, L.documentsOf(s.raw), s.raw.projection);
+    var p = s.inputs.prompt || {}, sd = L.startDefaults(s.kept, clanManifest());
+    var g = L.canBuild({ prompt: { text: draft('text', p.text || sd.text) } }, s.upstream, L.documentsOf(s.raw), s.kept.projection);
     var b = document.getElementById('build'), why = document.getElementById('build_gate');
     if (b && mwKnown()) { b.disabled = !g.ok; if (typeof b.setAttribute === 'function') b.setAttribute('aria-disabled', String(!g.ok)); }
     if (why) why.textContent = g.line || g.message;
   }
-  function stopAllSwitch(on) {
-    return '<div class="row" role="group" aria-label="How often the build stops for you" data-stopall-switch><button type="button" class="btn sm" data-stopall="' + (on ? '0' : '1') + '" role="switch" aria-checked="' + on + '">' +
-      'Stop at every step: ' + (on ? 'On' : 'Off') + '</button></div>' +
-      '<p class="note u-mt" data-stopall-note>' + (on
-        ? 'You approve the storyline, pick a territory and approve the idea on the way. Then you review the finished deck.'
-        : 'You approve the storyline. Then the deck builder picks the territory and the idea itself when the choice is clear, and History says why; when it is not clear, it stops and asks you. Then you review the finished deck.') + '</p>';
+  // ── deck-simple-page (Sai, 2026-12-08): the ask as Brief and Research ask it. One heading, one box, four small menus under it (Type,
+  // Use, Look, Sign-offs), the sources already here as chips that can be unticked, a folded Change area, a '+' for files and one Build
+  // deck with its estimate. The ids the rest of the page and the host know stay: ptext, client, project, agency, attach, build, build_gate. ──
+  /** One small menu under the box: its name, the value now, and (open) its choices. One is open at a time (view.menu). */
+  function pickMenu(key, label, value, body, keep) {
+    var open = view.menu === key;
+    return '<div class="pkm' + (open ? ' open' : '') + '" data-pick-menu="' + key + '"><button type="button" class="pkm-b" data-menu="' + key + '" aria-expanded="' + open + '" aria-haspopup="true">' +
+      '<small>' + esc(label) + '</small> <span data-menu-value>' + esc(value) + '</span> <span aria-hidden="true">▾</span></button>' +
+      (open ? '<div class="pkm-m" role="menu" aria-label="' + esc(label) + '"' + (keep ? ' data-keep-menu' : '') + '>' + body + '</div>' : '') + '</div>';
   }
-
-  /** package 62: Build deck where Brief has Write the brief: at the foot of what you give, on the right, with its line on the left and,
-   *  under them, why it cannot build yet (the same button, id and gate as before; syncBuild finds them by id). */
-  function buildFoot(s, guard) {
-    return '<div class="cfoot" data-build-foot><p class="mono">' + (!mwKnown() ? esc(mwWaitWords()) : mwOn() ? 'Builds now and stops at the first sign-off. Nothing after a sign-off runs until you approve it.' : s.run.stages.length ? 'Opens the saved example. Building a new deck needs the deck builder.' : 'Live building needs the deck builder.') + '</p>' +
-      '<button class="btn go big" id="build"' + (!mwKnown() ? ' disabled aria-disabled="true" data-mw-wait' : guard.ok ? '' : ' disabled aria-disabled="true"') + ' aria-describedby="build_gate">Build deck</button>' +
-      buildGate(guard) + '</div>';
+  function menuItem(attr, label, note, on) {
+    return '<button type="button" class="pkm-i" role="menuitemradio" aria-checked="' + !!on + '" ' + attr + '><b>' + esc(label) + '</b>' + (note ? '<em>' + esc(note) + '</em>' : '') + '</button>';
+  }
+  /** The Change sheet a different type opens on a deck already built (the type picker's own, unchanged). */
+  function typeSheet(s) {
+    var t = L.deckTypeOf(s.raw), ask = view.typeAsk && L.cardOf(view.typeAsk) ? view.typeAsk : null;
+    if (!ask) return '';
+    var cs = L.changeSheet(s.raw, ask), lab = L.cardOf(ask).label, was = L.cardOf(L.builtTypeOf(s.raw) || t.id);
+    return '<div class="sheet" data-change-sheet role="group" aria-label="Change the deck type"><div class="eyebrow">Change sheet</div>' +
+      '<p class="sheet-l"><b>' + esc('Change to ' + lab + '?') + '</b> ' + esc(cs.line) + '</p>' +
+      '<div class="row u-mt"><button type="button" class="btn sm dark" data-dconfirm="' + esc(ask) + '">' + esc((cs.free ? 'Change to ' : 'Yes, write it: change to ') + lab.toLowerCase()) + '</button>' +
+      '<button type="button" class="btn sm" data-dcancel="1">' + esc('Keep ' + (was ? was.label.toLowerCase() : 'this type')) + '</button></div></div>';
+  }
+  /** The four menus: Type, Use, Look, Sign-offs. Each choice is the control that wrote it before (data-dpick, data-format, data-stopall). */
+  function pickRow(s, format) {
+    var t = L.deckTypeOf(s.raw), on = shownType(t), card = L.cardOf(t.id);
+    var tval = (card ? card.label : 'Agency pitch') + (t.source === 'inferred' ? ' (suggested)' : t.source === 'default' ? ' (default)' : '');
+    var types = L.offeredCards(s.raw).map(function (c) { return menuItem('data-dpick="' + esc(c.id) + '"', c.label, c.one_line + ' ' + L.typeCaption(c, format, L.recipesOn(s.raw)), on === c.id); }).join('') +
+      menuItem('data-dpick="none"', 'Not sure', 'Decide from my brief: an agency pitch when nothing says otherwise.', !on);
+    var use = menuItem('data-format="pitch"', 'Presented', 'Short slides you talk to, then a hidden appendix.', format !== 'full') +
+      menuItem('data-format="full"', 'Sent to read', 'A leave-behind, read without you.', format === 'full');
+    var lp = L.lookPanel(s.raw), bl = null;
+    try { bl = L.brandLook(s.raw, BCL.targets || []).held; } catch (e) { bl = null; }
+    var lval = bl ? String(bl.name) : lp.agency.shown && lp.agency.use ? 'My agency’s look' : 'Standard look';
+    var every = L.stopAllOf(s.raw).on;
+    var signs = menuItem('data-stopall="0"', 'Storyline only', 'One stop for your OK on the storyline; the deck builder picks the route and the idea when the choice is clear, and says why.', !every) +
+      menuItem('data-stopall="1"', 'Every step', 'Stops at the storyline, the territory and the idea.', every);
+    var looks = (L.DECK_TYPES.filter(function (x) { return x.id === t.id; })[0] || {}).looks, hints = L.typeHints(t.id, s.raw);
+    if (hints.line) types += '<p class="hint" data-type-hints>' + esc(hints.line) + '</p>';
+    var say = t.source === 'inferred' ? '<p class="hint" data-type-say>' + esc('Looks like ' + looks + (t.quote ? ': you wrote "' + t.quote + '"' + (/[.!?]$/.test(t.quote) ? '' : '.') : '.')) + ' <button type="button" class="lnk" data-menu="type">Change</button></p>' : '';
+    return '<div class="picks" data-picks>' + pickMenu('type', 'Type', tval, types) + pickMenu('use', 'Use', format === 'full' ? 'Sent to read' : 'Presented', use) +
+      pickMenu('look', 'Look', lval, lookBody(s) || '<p class="note">No look to choose yet: the deck wears the standard look.</p>', true) +
+      pickMenu('signoffs', 'Sign-offs', every ? 'Every step' : 'Storyline only', signs) + '</div>' + say;
+  }
+  /** The Look menu's body: the Brand Clan row (Update look, Choose a look) and the agency look switch, as the Look card had them. */
+  function lookBody(s) {
+    var lp = L.lookPanel(s.raw), rows = brandLookRow(s);
+    if (lp.agency.shown) rows += '<label class="u-row u-mt"><input type="checkbox" id="agencyLook"' + (lp.agency.use ? ' checked' : '') + ' />' +
+      '<span><b class="u-strong">Use my agency\'s look</b><br><span class="note">Only if the client has none. Untick for the standard look on this deck.</span></span></label>';
+    if (lp.kits.shown) {
+      var line = function (k, noun) { return k ? '<div class="doc u-mt"><span class="ico">.clan</span><div><div class="u-strong">' + esc(k.name) + '</div><div class="mono eyebrow u-plain">' + noun + ' v' + esc(k.version) + '</div></div></div>' : ''; };
+      rows += line(lp.kits.pack, 'Style Pack') + line(lp.kits.brand, 'Brand kit');
+    }
+    return rows ? rows + '<p class="note u-mt">A look never changes what a slide says.</p>' : '';
+  }
+  /** The notices about what was brought in (kit or Production changed, the agency look, a source changed since this deck). */
+  function noticesHtml(s) {
+    var out = changedNote() + kitChanged.map(function (n) {
+      return '<div class="upnote" role="status" data-kit-notice="' + esc(n.kind) + '">' + esc(n.text) +
+        (n.canUpdate ? ' <button class="btn sm" data-kit-update="' + esc(n.document_id) + '">Update</button>' : '') + '</div>';
+    }).join('') + prodChanged.map(function (n) {
+      return '<div class="upnote" role="status" data-prod-notice>' + esc(n.text) + ' <button class="btn sm" data-prod-update="' + esc(n.document_id) + '">Update from Production</button></div>';
+    }).join('');
+    var an = L.agencyLookNotice(s.raw);
+    if (an) out += '<div class="upnote" role="status" data-agency-look-notice>' + esc(an.text) +
+      (an.canUpdate && !an.requested ? ' <button class="btn sm" data-agency-update>Update to current look</button>' : (an.requested ? ' <b>Asked: the next build takes it.</b>' : '')) + '</div>';
+    return out;
+  }
+  /** The chips the Using row draws, with the Brand Clan this deck wears (null while the host has not said). */
+  function chipsOf(s) {
+    var brand = null;
+    try { brand = L.brandLook(s.raw, BCL.targets || []).held; } catch (e) { brand = null; }
+    return L.sourceChips(s.raw, brand);
+  }
+  /** Using what is already here: each source a chip, ticked; unticking writes inputs.exclude_upstream (build_deck leaves it out). */
+  function usingRow(s, chips) {
+    var real = chips.filter(function (c) { return !c.none; }), off = real.filter(function (c) { return !c.on; }).length, p = s.inputs.prompt || {};
+    var who = [String(p.client || '').trim(), String(p.project || '').trim()].filter(Boolean).join(' · ');
+    var hint = !real.length ? 'Nothing brought in yet. The deck builds from your line and any files you add.'
+      : off ? off + (off === 1 ? ' source' : ' sources') + ' left out: the deck writes those parts from what remains.'
+      : (who ? 'For ' + who + '. ' : '') + 'Nothing you ticked is written again unless you choose to under Change.';
+    return '<div class="using" data-using><div class="eyebrow u-mb">Using what is already here (untick to leave one out)</div><div class="urow" role="group" aria-label="Sources">' +
+      chips.map(function (c) {
+        return '<button type="button" class="uchip' + (c.on ? '' : ' off') + '" role="checkbox" aria-checked="' + c.on + '" data-src-toggle="' + esc(c.key) + '" data-src-kind="' + esc(c.kind) + '"' + (c.none ? ' disabled' : '') + '>' +
+          '<span class="ubox" aria-hidden="true">' + (c.on ? '✓' : '') + '</span>' + esc(c.name) + ' <span class="usub">' + esc(c.sub) + '</span></button>';
+      }).join('') + '</div><p class="hint" data-using-hint>' + esc(hint) + '</p></div>';
+  }
+  /** Change (folded): who it is for, the agency, slide size, pictures when short, the Production file, and Reuse or Write fresh per part. */
+  function changeArea(s, format, ch) {
+    var p = s.inputs.prompt || {}, t = L.deckTypeOf(s.raw), sz = L.sizeOf(s.raw, L.cardOf(shownType(t)), format);
+    var parts = L.partsView(s.raw).map(function (pt) {
+      var off = pt.has ? '' : ' disabled';
+      return '<div class="prt" data-part-row="' + pt.k + '"><div><div class="u-strong">' + esc(pt.n) + '</div><div class="note u-small">' +
+        esc(pt.has ? 'Reuse from ' + pt.from + ': ' + pt.src + '.' : 'No source has it, so it is written fresh.') + '</div></div>' +
+        '<div class="seg" role="group" aria-label="' + esc(pt.n) + '"><button type="button" data-fresh="' + pt.k + '" data-fresh-to="0" aria-pressed="' + !pt.fresh + '"' + off + '>Reuse</button>' +
+        '<button type="button" data-fresh="' + pt.k + '" data-fresh-to="1" aria-pressed="' + pt.fresh + '"' + off + '>Write fresh <small>~$' + pt.usd.toFixed(2) + ' · ~' + pt.s + ' s</small></button></div></div>';
+    }).join('');
+    return '<details class="chg" data-change' + (view.changeOpen ? ' open' : '') + '><summary>Change: who it is for, slide size, pictures, and reuse or write fresh, part by part</summary>' +
+      promptChipRow(ch) + '<div class="three u-mt"><div><label class="lab" for="agency">Agency (optional)</label><input class="inp" id="agency" value="' + esc(draft('agency', p.agency)) + '" placeholder="Left off the slides when empty" /></div></div>' +
+      '<div class="eyebrow dark u-mt u-mb" id="dsize-h">Slide size</div>' +
+      '<div class="row" role="group" aria-labelledby="dsize-h" data-size-switch>' + L.SIZES.map(function (z) {
+        return '<button class="pick" data-size="' + z.id + '" aria-pressed="' + (sz.canvas === z.id) + '"><b>' + esc(z.label) + '</b><span>' + esc(z.note) + (sz.dflt === z.id ? ' (default)' : '') + '</span></button>';
+      }).join('') + '</div>' + mkPicsSwitch(s) + prodSourceCard(s) +
+      '<div class="eyebrow dark u-mt u-mb">Reuse or write fresh</div><div class="parts" data-parts>' + parts + '</div>' +
+      '<p class="hint">Reuse is the default wherever a source has the part. Write fresh asks the model for that part only.</p></details>';
+  }
+  /** The files attached, one small line each, with what the build read of them (package 61). */
+  function docLines(s, docs) {
+    return docs.map(function (x) {
+      var st = L.docLine(s.raw, x.name);
+      var note = st && !st.read ? '<span class="note" data-doc-unread>' + esc(st.line) + '</span>' : st ? '<span class="note" data-doc-read>' + esc(st.line) + '</span>'
+        : L.docRead(x) || L.canReadDoc(x.name) ? '' : '<span class="note" data-doc-unread>The deck cannot read this kind of file. Save it as PDF, Word (.docx) or PowerPoint (.pptx), or paste what matters into the box.</span>';
+      return '<div class="dline"><span class="ico">DOC</span><b>' + esc(x.name) + '</b>' + (x.pages ? ' <span class="mono eyebrow u-plain">' + esc(x.pages) + ' pages</span>' : '') + ' ' + note + '</div>';
+    }).join('');
+  }
+  /** The foot: '+' for files, the estimate (labelled so), Build deck, and under it why it cannot build yet (the same ids and gate as before). */
+  function buildFoot(s, guard, chips) {
+    var est = L.estimateOf(s.raw, chips);
+    var mw = !mwKnown() ? mwWaitWords() : mwOn() ? '' : s.run.stages.length ? 'Opens the saved example. Building a new deck needs the deck builder.' : 'Live building needs the deck builder.';
+    return '<div class="sfoot" data-build-foot><div class="sfoot-l"><label class="plus" for="attach" title="Add files" aria-label="Add files">+</label><input type="file" id="attach" multiple aria-label="Attach documents" />' +
+      '<p class="est" data-estimate>' + esc(est.line) + ' <span class="pill plain">estimate</span></p></div>' +
+      '<button class="btn go big" id="build"' + (!mwKnown() ? ' disabled aria-disabled="true" data-mw-wait' : guard.ok ? '' : ' disabled aria-disabled="true"') + ' aria-describedby="build_gate">Build deck</button></div>' +
+      buildGate(guard) + (mw ? '<p class="mono note" data-mw-line>' + esc(mw) + '</p>' : '');
   }
 
   function start(s) {
     var inp = s.inputs, p = inp.prompt || {};
-    var dt = L.deckTypeOf(s.raw), typed = dt.source === 'picked' || dt.source === 'answered';
-    var kind = typed ? L.kindOfType(dt.id) : (pending.kind || inp.kind), format = pending.format || inp.format;
+    var format = pending.format || inp.format;
     var docs = L.documentsOf(s.raw);
-    var sd = L.startDefaults(s.raw, clanManifest());   // a deck of a Production project starts with its client and project named
+    var sd = L.startDefaults(s.kept, clanManifest());   // a deck of a Production project starts with its client and project named
     var text = draft('text', p.text || sd.text);
-    var ch = chipsNow(s);   // package 39: the client and project read from the line, as chips the person can correct
-    var sum = L.summaryOf({ prompt: Object.assign({}, p, { client: ch.client.value }), kind: kind, format: format, type: typed ? dt.id : null }, s.deck);
-    var stopAll = L.stopAllOf(s.raw).on;
-    var bf = L.builtFrom(inp, s.upstream, docs, typed ? dt.id : null, s.raw.projection);
-    function field(id, lab, val, ph) {
-      return '<div><label class="lab" for="' + id + '">' + lab + '</label><input class="inp" id="' + id + '" value="' + esc(draft(id, val)) + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + ' /></div>';
-    }
-    var hasText = !!String(text).trim();
-    var guard = L.canBuild({ prompt: { text: text } }, s.upstream, docs, s.raw.projection);   // package 60: Build's state and its reason, in words
-    var docList =docs.length ? docs.map(function (x) {
-      return '<div class="doc u-mb"><span class="ico">DOC</span><div><div class="u-strong">' + esc(x.name) + '</div>' + (x.pages ? '<div class="mono eyebrow u-plain">' + esc(x.pages) + ' pages</div>' : '') +
-        // package 61: the build reads PDF, Word, PowerPoint, Excel, email, pictures and text; after a build, what it read and why it could not
-        (function (st) {
-          if (st && !st.read) return '<div class="note" data-doc-unread>' + esc(st.line) + '</div>';
-          if (st) return '<div class="note" data-doc-read>' + esc(st.line) + '</div>';
-          return L.docRead(x) || L.canReadDoc(x.name) ? '' : '<div class="note" data-doc-unread>The deck cannot read this kind of file. Save it as PDF, Word (.docx) or PowerPoint (.pptx), or paste what matters into the prompt.</div>';
-        })(L.docLine(s.raw, x.name)) + '</div></div>';
-    }).join('') : '<p class="note">No documents attached. Attach a client brief, a deck or notes and every figure on a slide can point back to it.</p>';
-    return '<main class="start"><div>' +
-      unback(s) + '<h2 class="isec">What are we pitching?</h2>' +   // package 62: New deck and the tool's name are the head's; the question is Brief's (.isec)
-      '<p class="lede">Tell us in a line or paste everything you have, and attach any documents. A brief or research is optional. Nothing else is used, so every line on a slide traces back to what you gave.</p>' +
-      '<div class="stack">' + optionsBlock(s, format) +
-      '<section class="card sec"><div class="sec-h"><span class="mono eyebrow">01</span><b>Your prompt</b><div class="spacer"></div>' +
-        '<span class="pill ' + (hasText ? 'ok' : 'plain') + '">' + (hasText ? 'Ready' : 'A line is enough') + '</span></div>' +
-        '<div><label class="lab" for="ptext">What are we pitching? (a line is enough; paste everything you have)</label><textarea class="inp ta" id="ptext" placeholder="For example: Pitch for Tessaly Health, Calmora Night launch">' + esc(text) + '</textarea></div>' +
-        promptChipRow(ch) +
-        '<div class="three u-mt">' + field('agency', 'Agency (optional)', p.agency, 'Left off the slides when empty') + '</div></section>' +
-      '<section class="card sec"><div class="sec-h"><span class="mono eyebrow">02</span><b>Documents</b><div class="spacer"></div><span class="pill ' + (docs.length ? 'ok' : 'plain') + '">' + (docs.length ? docs.length + ' attached' : 'Optional') + '</span></div>' +
-        docList + '<div class="u-mt"><label class="btn sm" for="attach">Attach files</label><input type="file" id="attach" multiple aria-label="Attach documents" />' +
-        '<p class="note u-mt">Attaching works when the deck is open in Napkin. Files stay in this document.</p></div></section>' +
-      upstreamCards(s) +
-      checkPanel(s) + buildFoot(s, guard) + '</div></div>' +
-      '<aside class="stack">' + prodSourceCard(s) +
-      '<div class="frost summary"><div class="eyebrow">You will get</div><div class="t">' + esc(sum.title) + '</div><div class="note">' + esc(sum.note) + '</div><div class="rule"></div>' +
-        builtLine(bf, hasText) + '<div class="rule"></div>' +
-        '<div class="li"><span class="dot"></span><span><b class="u-strong">Web deck</b> to present in a browser, with a presenter view</span></div>' +
-        '<div class="li"><span class="dot"></span><span><b class="u-strong">PowerPoint</b> with notes and the appendix hidden</span></div>' +
-        '<div class="rule"></div>' + stopAllSwitch(stopAll) + '</div>' +
-      library(s) + '</aside></main>';
-  }
-
-  // The team-library shelf is off until ADR 0027 (the amendment to the deck input rule, ADR 0023) is approved.
-  function library(s) {
-    if (!s.inputs.library || !s.inputs.library.enabled) {
-      return '<div class="lib off"><div class="u-row"><b class="u-strong">From the team library</b><span class="pill plain">Off</span></div>' +
-        '<p class="note u-mt">A brand kit and pictures from your team library would be optional inputs. That changes the rule that a deck takes only the prompt, the research and the brief, so it stays off until that rule change is approved.</p></div>';
-    }
-    return '<div class="lib"><div class="u-row"><b class="u-strong">From the team library</b><span class="note">optional</span></div>' +
-      '<p class="note u-mt">Pictures replace the "illustrative" placeholders. Font files are never taken from a PDF.</p></div>';
+    var ch = chipsNow(s);   // package 39: the client and project read from the line, as chips the person can correct (under Change)
+    var guard = L.canBuild({ prompt: { text: text } }, s.upstream, docs, s.kept.projection);   // package 60: Build's state and its reason, in words
+    var chips = chipsOf(s);
+    return '<main class="start simple"><div>' + unback(s) + '<h2 class="isec">What are we pitching?</h2>' +
+      '<p class="lede">Turn what you have into a pitch deck. Every line points to its source.</p>' + noticesHtml(s) +
+      '<section class="card sec ask" data-ask><label class="lab" for="ptext">What to pitch, or anything to add</label>' +
+      '<textarea class="inp ta" id="ptext" placeholder="For example: Pitch for Tessaly Health, Calmora Night launch">' + esc(text) + '</textarea>' +
+      (docs.length ? '<div class="dlines" data-docs>' + docLines(s, docs) + '</div>' : '') +
+      pickRow(s, format) + typeSheet(s) + usingRow(s, chips) + changeArea(s, format, ch) + buildFoot(s, guard, chips) +
+      '</section></div></main>';
   }
 
   /**
@@ -6287,7 +6496,7 @@ var DeckSources = (function () {
   /** The built_from the engine recorded on the deck, else what Start would compute from the document. */
   function builtOf(s) {
     var m = s.deck && s.deck.meta && s.deck.meta.built_from;
-    return m && m.tier ? m : L.builtFrom(s.inputs, s.upstream, L.documentsOf(s.raw), L.deckTypeOf(s.raw).source !== 'default' ? L.deckTypeOf(s.raw).id : null, s.raw.projection);
+    return m && m.tier ? m : L.builtFrom(s.inputs, s.upstream, L.documentsOf(s.raw), L.deckTypeOf(s.raw).source !== 'default' ? L.deckTypeOf(s.raw).id : null, s.kept.projection);
   }
 
   // ── 2 · Build, with gates ─────────────────────────────────────────────
@@ -6793,16 +7002,74 @@ var DeckSources = (function () {
   }
   /** package 62: Brief's and Research's run bar under the working agents, with '← Back to the ask' on its left where theirs is. */
   function runBar(s) {
-    return '<div class="runbar">' + flowNav(s, 'build') + '<span class="sp"></span></div>';
+    var stop = stopRow(s.run), pc = s.run.state === 'done' ? '' : '<span class="note" data-parts-line>' + esc(L.partsCount(s.raw).line) + '</span>';
+    return '<div class="runbar">' + flowNav(s, 'build') + '<span class="sp"></span>' + pc + stop + '</div>';
   }
 
+  // ── deck-simple-page: Build is one stage, as Brief's run screen (mm-brief2): the steps as pills across the top, the agent's circle in
+  // the middle, what is reused from the sources on the left, what is being written on the right, under the circle the agent, a bold
+  // step title, Step n of m, the time and the cost so far; a bar under it with Back to the ask, the parts count and Stop. No side panels,
+  // at a sign-off too: the circle stays in the middle with the beats and Approve under it. Everything drawn is the run's own state. ──
+  /** Step n of m · time so far · cost so far, from the run (L.deckStatus, run.cost_usd) and the followed job's start. */
+  function runMeta(s) {
+    var ds = L.deckStatus(s.run);
+    return [ds.step ? 'Step ' + ds.step + ' of ' + ds.of : '', JOB && BUSY_JOB[JOB.state] && JOB.started ? L.timeSoFar(JOB.started) : '', L.costSoFar(s.run)].filter(Boolean).join(' · ');
+  }
+  /** The left rail: the parts reused from the sources (Reuse under Change), then the steps already done. */
+  function reusedRail(s, rv) {
+    var by = {}, reused = [];   // one box a source: the parts it gives, then where from
+    L.partsView(s.raw).filter(function (p) { return !p.fresh; }).forEach(function (p) {
+      if (!by[p.from]) reused.push(by[p.from] = { status: 'done', pill: p.n, title: 'From ' + p.from });
+      else by[p.from].pill += ' · ' + p.n;
+    });
+    var brand = chipsOf(s).filter(function (c) { return c.kind === 'brand' && c.on; })[0];
+    if (brand) reused.push({ status: 'done', pill: 'Look, logo, pictures', title: brand.sub || 'Brand Clan' });
+    var done = rv ? rv.items.filter(function (x) { return x.status === 'done'; }) : [];
+    return '<div class="wsec"><div class="wsec-h">Reused from your sources</div>' + (reused.length ? reused.slice(0, 4).map(wcard).join('')
+      : '<div class="wcard"><div class="wlab"><span>Nothing reused</span></div><div class="wsnip wait">Every part is written fresh.</div></div>') + '</div>' +
+      (done.length ? wsec('Done', done) : '');
+  }
+  /** The right rail: what is being written now, and what is still to write. */
+  function writingRail(rv) {
+    return wsec('Writing', rv ? rv.items.filter(function (x) { return x.status !== 'done'; }) : []);
+  }
+  /** Under the circle while it runs: the agent, the step in bold, the line under it, Step n of m and the time and cost so far. */
+  function runCaption(s, rv, who) {
+    var n = nameOf(who), meta = runMeta(s), slow = view.slowShown && s.run.state === 'building';
+    var tail = rv.tail.map(function (t) { return '<div class="ctail">' + esc(t) + '</div>'; }).join('');
+    var lost = s.run.state === 'building' && mwOn() && !isReplay() && !(JOB && BUSY_JOB[JOB.state]) && !stoppingNow(s.run);
+    return '<div class="dkcap" data-run-caption><div class="dkag">' + esc(n.name) + '</div><h1 class="sm u-mb">' + esc(view.syncing ? 'Checking where the deck is' : rv.title) + '</h1>' +
+      '<p class="note">' + esc(view.syncing ? 'Reading the deck builder’s real state. It takes a second and costs nothing.' : rv.lede) + '</p>' +
+      (meta ? '<p class="note" data-run-meta>' + esc(meta) + '</p>' : '') + (tail ? '<div class="dkruntail">' + tail + '</div>' : '') +
+      (rv.items.length || view.syncing ? '' : '<p class="note" data-empty-run="running">' + esc(EMPTY_RUN.running) + '</p>') +
+      (slow ? '<div class="callout u-mt" role="status" data-slow><b>Taking longer than usual.</b> Nothing has changed for 10 minutes. Check now reads where the deck is and costs nothing; Stop ends it after the step under way.' +
+        '<div class="u-row u-mt"><button type="button" class="btn tall go" data-build-attach="1">Check now</button><button type="button" class="btn tall" data-stop-build-go="1">Stop</button></div></div>'
+        : lost && !view.syncing ? '<div class="u-row u-mt" data-lost><button type="button" class="btn tall" data-build-attach="1">Check on the build</button><span class="note">This page is not following the build; it may still be running. Checking costs nothing and starts nothing.</span></div>' : '') +
+      '</div>';
+  }
+  /** A stopped or failed run: one primary button that does the right thing (Continue where it stopped, which picks up from the last
+   *  finished step; a held gate lands free), Write the rest fresh and Back to the ask. A spend-cap stop reads the same: the cap is off. */
+  function continueRow(v) {
+    var first = v.changeType ? '<button type="button" class="btn tall go" data-dask="1">Change deck type</button><button type="button" class="btn tall" data-continue="1">Continue where it stopped</button>'
+      : '<button type="button" class="btn tall go" data-continue="1">Continue where it stopped</button>';
+    return '<div class="u-row u-mt dkacts" data-continue-row' + (v.stopped ? ' data-stopped' : '') + '>' + first +
+      '<button type="button" class="btn tall" data-fresh-rest="1">Write the rest fresh</button><button type="button" class="btn tall" data-go="start">Back to the ask</button></div>';
+  }
+  function stopCaption(s, rv, who) {
+    var cost = L.costSoFar(s.run), why = rv.stopped ? 'You stopped it.' : rv.costCap ? 'It stopped at a spending limit, which is off for now: Continue goes on.' : '';
+    return '<div class="dkcap" data-run-caption><div class="dkag">' + esc(rv.stopped ? 'Stopped' : 'Stopped: needs you') + '</div><h1 class="sm u-mb">' + esc(rv.title) + '</h1>' +
+      '<p class="note">' + esc(rv.lede) + '</p><p class="note" data-run-meta>' + esc(['Everything finished is kept' + (cost ? ' (' + cost + ')' : '') + '.', why].filter(Boolean).join(' ')) + '</p>' +
+      continueRow(rv) + '</div>';
+  }
+
+  /** At a sign-off, under its actions: the gate's own checks when it wrote them (even none), else what the run has checked. */
+  function gateChecked(gate, run) {
+    var own = Array.isArray(gate.checks), list = own ? gate.checks : run.checks;
+    return Array.isArray(list) && (own || list.length) ? checkedFold(list) : '';
+  }
   function build(s) {
     s = startingOf(s);
     var run = s.run, gate = run.gate, who = L.agentState(run); // the circle: who is working and what they are doing
-    var stages = run.stages.map(function (st) {
-      var glyph = st.status === 'done' ? '✓' : st.status === 'now' ? '•' : st.status === 'failed' ? '!' : '';
-      return '<div class="stage ' + st.status + '"><span class="ring ' + st.status + '" aria-hidden="true">' + glyph + '</span><div><b>' + esc(st.name) + '</b><span class="s">' + esc(st.sub) + '</span></div></div>';
-    }).join('');
     var main, gv = gate ? L.gateView(runNow(run), view.pick) : null; // the gate registry: words and body for the open gate
     // An open gate: the agent asks. Its sphere rises and shrinks, and the gate card shows under it.
     var story = gate && gv.body === 'beats' ? storyNow(s) : null;   // gate 1 the person can edit (deck-beat-editor): its add row and cap line stay in view
@@ -6810,34 +7077,22 @@ var DeckSources = (function () {
     if (!gate || gv.body !== 'territories') view.terr = null;
     if (!gate || gv.body !== 'idea') view.idea = null;
     if (!gate || view.retry !== gate.id) view.retry = null;
-    var acts = '';   // booth-plain: the sign-off's own actions, kept so the Booth's main button says and does what its Approve does
     if (gate) main = askStage(who, true, gateHead(gv) + '<div class="card gcard">' + dexRow(gv) + '<div class="gbody' + (story || terr ? ' story' : '') + '">' + gateBody(gv, gate, s) + '</div>' +
-      (story ? storyFoot(s, story) : terr ? terrFoot(terr) : '') + '</div>' + (acts = gateActions(gv, s)));
+      (story ? storyFoot(s, story) : terr ? terrFoot(terr) : '') + '</div>' + gateActions(gv, s) + gateChecked(gate, run));
     else view.story = null;   // gate 1 closed: the working copy of the beats goes with it
     // With no gate open: running (a live feed), failed, done, or waiting for an engine that is not connected.
     var rv = gate ? null : L.runView(run, s.deck), live = rv && rv.kind !== 'waiting';
     if (rv && !live) {
-      main = askStage(who, false, '<h1 class="sm u-mb">' + (rv.title ? esc(rv.title) : 'Waiting') + '</h1>' +
-        '<p class="note">' + (rv.title ? 'Next in line. This step is waiting for the deck builder, which is not connected to this document yet.' : 'Nothing is running.') + '</p>' +
-        waitingCard() + stopRow(run));
-    } else if (live) main = rv.kind === 'running' ? askStage(who, false, runBody(rv, true), runRails(rv)) : runBody(rv);   // a build under way: the agent's sphere in the middle, as Brief's and Research's runs draw it
-    // A gate's own checks when it wrote them (even none), else what the run has checked.
-    var gateChecks = !!gate && Array.isArray(gate.checks), list = gateChecks ? gate.checks : run.checks;
-    var checks = Array.isArray(list) && (gateChecks || list.length) ? checkedFold(list) : '';
-    // one-booth: the Booth is one panel. booth-agent: its top is Brief's job block, shown only while an agent works (boothJob); a
-    // sign-off waiting for you is said as Brief says it, by the Booth's Needs you and its count (boothWaiting), never an agent card.
-    // booth-plain: its body is Brief's side tab, plain (buildWhole): where the build is, what needs you, the one main button, folds.
-    // Step 2 is Brief's run screen while the agents work: the stage alone, full width, the steps as pills above it, the sphere and its
-    // boxes below, no list of steps and no Booth beside it (stagePills). An open sign-off is where the person works with the Booth (a beat
-    // or a route opens there), so it keeps both panels.
-    if (!gate) {
-      sideJob = null;
-      return '<main class="build stage-only"><section><div class="dkpwrap">' + stagePills(run) + main + '</div>' + runBar(s) + '</section></main>';
-    }
-    // The working agent is the sphere in the middle, never also in the Booth (Brief's side block is for work in place on a finished sheet: Review's Booth, boothJob('review')).
-    var agent = sideHtml(sideJob = null);
-    return '<main class="build' + boothOff() + '"><aside class="frost u-pad"><div class="eyebrow u-mb">How the deck gets built</div>' + stages + '</aside>' +
-      '<section>' + main + runBar(s) + '</section>' + buildBooth(s, agent, buildWhole(s, gv, rv, list, checks, acts)) + '</main>';
+      main = askStage(who, false, '<h1 class="sm u-mb">' + (view.syncing ? 'Checking where the deck is' : rv.title ? esc(rv.title) : 'Waiting') + '</h1>' +
+        '<p class="note">' + (view.syncing ? 'Reading the deck builder’s real state. It takes a second and costs nothing.' : rv.title ? 'Next in line. This step is waiting for the deck builder, which is not connected to this document yet.' : 'Nothing is running.') + '</p>' +
+        (view.syncing ? '' : waitingCard()));
+    } else if (live && rv.kind === 'running') main = askStage(who, false, runCaption(s, rv, who), [reusedRail(s, rv), writingRail(rv)]);   // a build under way: the agent's sphere in the middle, as Brief's and Research's runs draw it
+    else if (live && rv.kind === 'failed') main = askStage(who, false, stopCaption(s, rv, who), [reusedRail(s, rv), writingRail(rv)]);
+    else if (live) main = runBody(rv);
+    sideJob = null;
+    var chk = checkPanel(s);   // deck-simple-page: the Check panel left Start; what the deck could not fill is asked here, folded, and never holds the build
+    return '<main class="build stage-only"><section><div class="dkpwrap">' + stagePills(run) + main + '</div>' + runBar(s) +
+      (chk ? '<details class="chk u-mt" data-check-fold><summary>Check: what the deck could not fill from what you gave</summary>' + chk + '</details>' : '') + '</section></main>';
   }
 
   // ── booth-plain (package 28): the Booth's body with nothing picked, as Brief's side tab and Research's inspector draw theirs ──
@@ -7103,12 +7358,8 @@ var DeckSources = (function () {
         }).join('');
     var tail = v.tail.map(function (t) { return '<div class="ctail">' + esc(t) + '</div>'; }).join('');
     var act = v.kind === 'done' ? '<div class="u-mt"><button class="btn go big" data-go="review">Open the deck</button></div>'
-      : v.kind === 'failed' && v.costCap ? spendAsk()
-      : v.kind === 'failed' && v.stopped ? '<div class="u-row u-mt" data-stopped><button class="btn tall go" data-retry="' + esc(v.stage) + '">Build again</button><span class="note">It picks up from the last finished step.</span></div>'
       : v.kind === 'running' ? stopRow(d().run)
-      : v.kind === 'failed' ? '<div class="u-row u-mt"><button class="btn tall' + (v.retryable ? '' : ' go') + '" data-retry="' + esc(v.stage) + '">' + (v.retryable ? 'Try again now' : 'Try again') + '</button>' +
-        (v.changeType ? '<button type="button" class="btn tall go" data-dask="1">Change deck type</button>' : '') +
-        '<span class="note">Nothing you approved is lost. Try again starts from the step that failed.</span></div>' : '';
+      : v.kind === 'failed' ? continueRow(v) : '';   // deck-simple-page: one primary way on from any stop
     // a build under way: the items are the boxes either side of the sphere (runRails), so what is left here is the words and the action
     if (inStage) return '<h1 class="sm u-mb">' + esc(v.title) + '</h1><p class="note">' + esc(v.lede) + '</p>' +
       (rows ? '' : '<p class="note" data-empty-run="' + esc(v.kind) + '">' + esc(EMPTY_RUN[v.kind] || EMPTY_RUN.running) + '</p>') + (tail ? '<div class="dkruntail">' + tail + '</div>' : '') + act;
@@ -7127,11 +7378,8 @@ var DeckSources = (function () {
   }
   function stopRow(run) {
     if (!run || run.state !== 'building' || !mwOn() || isReplay()) return '';
-    if (stoppingNow(run)) return '<div class="u-row u-mt" data-stop-build="stopping" role="status"><span class="note">Stopping. The step under way finishes first; what was finished is kept.</span></div>';
-    var lost = !(JOB && BUSY_JOB[JOB.state]);   // this page follows no job: the build may still be running (Review A, item 1)
-    return '<div class="u-row u-mt" data-stop-build="ready"><button type="button" class="btn tall" data-stop-build-go="1">Stop</button>' +
-      (lost ? '<button type="button" class="btn tall" data-build-attach="1">Check on the build</button>' : '') +
-      '<span class="note">' + (lost ? 'This page is not following the build; it may still be running. ' : '') + 'Stop ends it after the step under way; what was finished is kept.</span></div>';
+    if (stoppingNow(run)) return '<span class="note" data-stop-build="stopping" role="status">Stopping. The step under way finishes first; what was finished is kept.</span>';
+    return '<span data-stop-build="ready"><button type="button" class="btn tall" data-stop-build-go="1">Stop</button></span>';
   }
   function stopBuild() {
     if (view.stopping) return;
@@ -7150,19 +7398,6 @@ var DeckSources = (function () {
       JOB.t = setTimeout(pollBuild, JOB.delay);
     }, function () { view.stopping = false; render(); toast('Not stopped: the deck builder could not be reached. Try Stop again.', true); });
   }
-  /**
-   * The spend-limit stop's way out (Review D, item 5): no Try again (the engine would stop again), and one action that says exactly who can
-   * let it go on. There is no approval in Napkin yet, so the page says so rather than offering a button that does nothing.
-   */
-  function spendAsk() {
-    var open = !!view.spendAsk, dk = d().deck && d().deck.meta ? d().deck.meta : {}, p = d().inputs.prompt || {};
-    var name = [p.client || dk.client, p.project || dk.project].filter(Boolean).join(' · ') || 'this deck';
-    return '<div class="u-mt" data-cost-cap><div class="u-row"><button type="button" class="btn tall go" data-spend-ask="1" aria-expanded="' + open + '">Ask for more spend</button>' +
-      '<span class="note">Nothing you approved is lost.</span></div>' +
-      (open ? '<div class="callout" data-spend-ask-how role="region" aria-label="Ask for more spend"><p class="note u-small">Ask your workspace owner, the person who runs Napkin for your agency, to approve more spend for <b>' + esc(name) +
-        '</b>. Approving it is not in Napkin yet: they ask the Napkin team, who raise this deck\u2019s limit. Then press Build again here; it picks up from the last finished step.</p></div>' : '') + '</div>';
-  }
-
   // ── the deck's own status, on Review and Present (phase 4): the Approval agent asks for sign-off ──
   /** The circle and its word, inline: in the Review head beside Approve the deck, and in the Export card's head. The word is beside it, so the circle says only the name. */
   function deckStat(ds) {
@@ -7733,11 +7968,13 @@ var DeckSources = (function () {
   /** A click outside an open menu closes it (the page's one click listener asks first; the click then does what it does). */
   function menusOutside(e) {
     var t = e && e.target;
-    if (!(view.exportMenu || BCL.open) || !t || typeof t.closest !== 'function') return;
-    var was = !!view.exportMenu || !!BCL.open;
+    if (!(view.exportMenu || BCL.open || view.menu) || !t || typeof t.closest !== 'function') return;
+    var was = !!view.exportMenu || !!BCL.open || !!view.menu;
     if (view.exportMenu && !t.closest('.expw')) view.exportMenu = false;
     if (BCL.open && !t.closest('.bclook')) { BCL.open = false; BCL.pick = null; }
-    if (was && !view.exportMenu && !BCL.open && !t.closest('button')) render();   // a button's own action draws the page anyway
+    // deck-simple-page: Start's menus close on a click outside them, or on a choice (the Look menu's own controls keep it open)
+    if (view.menu && !t.closest('[data-keep-menu]') && !(t.closest('[data-menu]'))) view.menu = null;
+    if (was && !view.exportMenu && !BCL.open && !view.menu && !t.closest('button')) render();   // a button's own action draws the page anyway
   }
   // A double-click on a part writes it in place, as Edit does.
   document.addEventListener('dblclick', function (e) {
@@ -8075,7 +8312,7 @@ var DeckSources = (function () {
   var INFO_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 7.25v4"/><path d="M8 4.75v.01"/></svg>';
   function boothOff() { return BOOTH.open ? '' : ' booth-off'; }
   /** The small button on a beat that opens it in the Booth. */
-  function boothInfo(i) { return '<button class="ib bsel" type="button" data-sel="beat:' + i + '" aria-label="Beat ' + (i + 1) + ' in the Booth: where it comes from">' + INFO_SVG + '</button>'; }
+  function boothInfo(i) { return ''; }   // deck-simple-page: a sign-off has no Booth beside it now; a beat is edited in place (deck-beat-editor)
   function boothHead() {
     return '<div class="booth-hd"><span class="booth-nm">Booth</span><span class="booth-sp"></span><button type="button" class="booth-hide" data-booth="hide" aria-label="Hide the Booth" aria-expanded="true" aria-controls="booth" aria-keyshortcuts="]">Hide' +
       '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg></button></div>';
@@ -9121,8 +9358,8 @@ var DeckSources = (function () {
   function focusPicker() {
     if (typeof document.querySelector !== 'function') return;
     try {
-      var sec = document.getElementById('deck-type'); if (sec && sec.scrollIntoView) sec.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
-      var c = document.querySelector('#deck-type [role="radio"][tabindex="0"]'); if (c && c.focus) c.focus({ preventScroll: true });
+      var sec = document.querySelector('[data-pick-menu="type"]'); if (sec && sec.scrollIntoView) sec.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
+      var c = document.querySelector('[data-pick-menu="type"] [aria-checked="true"]'); if (c && c.focus) c.focus({ preventScroll: true });
     } catch (e) { /* nothing to focus */ }
   }
 
@@ -9145,6 +9382,11 @@ var DeckSources = (function () {
     if (t && t.dataset && t.dataset.bcpick) { BCL.pick = t.dataset.bcpick; render(); }
   });
 
+  // deck-simple-page: the Change area stays as the person left it when the page is drawn again
+  document.addEventListener('toggle', function (e) {
+    var el = e && e.target;
+    if (el && typeof el.getAttribute === 'function' && el.getAttribute('data-change') !== null) view.changeOpen = !!el.open;
+  }, true);
   document.addEventListener('click', function (e) {
     menusOutside(e);   // Review D, items 9-10
     if (stageDispatch(e)) return;   // packages 65, 66, 67: one dispatcher for the big slide (a picture, a part, the slide) and the way back
@@ -9153,6 +9395,19 @@ var DeckSources = (function () {
     if (!t) { offClick(t0); return; }
     var s = d(), a = t.dataset;
     if (a.orb !== undefined) return pressOrb();
+    if (a.menu) { stashDraft(); view.menu = view.menu === a.menu ? null : a.menu; return render(); }   // deck-simple-page: Start's small menus
+    if (a.srcToggle) {   // deck-simple-page: a source unticked (or ticked again): inputs.exclude_upstream, which build_deck leaves out
+      var chip = chipsOf(s).filter(function (c) { return c.key === a.srcToggle; })[0];
+      if (!chip || chip.none) return;
+      stashDraft();
+      put(L.excludePatch(s.raw, chip.ids, !chip.on), (chip.on ? 'leave out ' : 'use ') + chip.name, 'sources the deck uses');
+      return render();
+    }
+    if (a.fresh) {   // deck-simple-page: a part reused from its source or written fresh: inputs.fresh_parts
+      stashDraft();
+      put(L.freshPatch(s.raw, a.fresh, a.freshTo === '1'), (a.freshTo === '1' ? 'write fresh: ' : 'reuse: ') + a.fresh, 'parts the deck writes');
+      return render();
+    }
     if ((a.partDone || a.partCancel || a.partEdit || a.partRw || a.partRwgo || a.partRwx || a.partSrc || a.partVouch || a.partRef || a.partUndo) && partClick(s, a)) return;   // package 65: the part view
     if (a.srcOpen || a.provX || a.srcUp) return srcClick(a);   // package 68: a source card, and where it came from
     if (a.booth || a.sel) return boothClick(a);   // deck-booth: Hide, the edge tab, back to the whole view, and what opens in the Booth
@@ -9298,11 +9553,11 @@ var DeckSources = (function () {
     if (a.dask) {
       // From a refused type change: Start's picker with the Change sheet already open on the type that was picked, where the yes is given.
       var wantT = L.deckTypeOf(s.raw).id, builtT = L.builtTypeOf(s.raw);
-      view.screen = 'start'; view.optionsOpen = true; view.typeAsk = wantT && builtT && wantT !== builtT && L.cardOf(wantT) ? wantT : null; render(); focusPicker(); return;
+      view.screen = 'start'; view.optionsOpen = true; view.menu = 'type'; view.typeAsk = wantT && builtT && wantT !== builtT && L.cardOf(wantT) ? wantT : null; render(); focusPicker(); return;
     }
     if (a.optionsToggle) { view.optionsOpen = !view.optionsOpen; return render(); }
-    if (a.dfocus) { view.optionsOpen = true; render(); focusPicker(); return; }
-    if (a.dchange) { view.screen = 'start'; view.optionsOpen = true; view.typeAsk = null; render(); focusPicker(); return; }
+    if (a.dfocus) { view.optionsOpen = true; view.menu = 'type'; render(); focusPicker(); return; }
+    if (a.dchange) { view.screen = 'start'; view.optionsOpen = true; view.menu = 'type'; view.typeAsk = null; render(); focusPicker(); return; }
     if (a.dtype || a.dtskip) {
       stashDraft();
       var tp = L.typePatch(s.raw, a.dtype || null, now());
@@ -9385,11 +9640,11 @@ var DeckSources = (function () {
     if (a.pres) return presentStep(Number(a.pres));   // present-hero: kept to the presented slides
     if (t.id === 'build') {
       stashDraft();
-      var sdb = L.startDefaults(s.raw, clanManifest()), pb = s.inputs.prompt || {};
+      var sdb = L.startDefaults(s.kept, clanManifest()), pb = s.inputs.prompt || {};
       var chb = chipsNow(s);   // package 39: the client and project chips, read from the line or corrected by the person; an empty chip stays empty
       var prompt = { client: chb.client.value, project: chb.project.value, agency: draft('agency', ''), text: draft('text', pb.text || sdb.text) };
       Object.keys(prompt).forEach(function (k) { prompt[k] = String(prompt[k]).trim(); });
-      var guard = L.canBuild({ prompt: prompt }, s.upstream, L.documentsOf(s.raw), s.raw.projection);
+      var guard = L.canBuild({ prompt: prompt }, s.upstream, L.documentsOf(s.raw), s.kept.projection);
       if (!guard.ok) { toast(guard.message); return; }
       // Only the person's own inputs are written. The brief and research are read from upstream, never stored.
       var dtb = L.deckTypeOf(s.raw), kindOut = dtb.source === 'picked' || dtb.source === 'answered' ? L.kindOfType(dtb.id) : (pending.kind || s.inputs.kind);
@@ -9570,8 +9825,20 @@ var DeckSources = (function () {
       return;
     }
     if (a.stopBuildGo) { stopBuild(); return; }
-    if (a.buildAttach) { if (JOB && BUSY_JOB[JOB.state]) return; startBuild(); return; }   // build_deck attaches to the build under way
-    if (a.spendAsk) { view.spendAsk = !view.spendAsk; return render(); }
+    if (a.buildAttach) { if (JOB && BUSY_JOB[JOB.state]) return; syncDeck('check'); return; }   // deck-simple-page: read where the deck is (sync_deck), never a new segment
+    if (a.continue) {   // deck-simple-page: Continue where it stopped: build_deck picks up from the last finished step (a held gate lands free)
+      if (JOB && BUSY_JOB[JOB.state]) { toast('The deck builder is still working on this step.'); return; }
+      if (!mwOn()) { toast('Continuing needs the deck builder, and this page cannot reach it yet.', true); return; }
+      view.slowShown = false; toast('Continuing: it picks up from the last finished step.');
+      startBuild(); return;
+    }
+    if (a.freshRest) {   // deck-simple-page: Write the rest fresh: every part written fresh, then the build goes on
+      if (JOB && BUSY_JOB[JOB.state]) { toast('The deck builder is still working on this step.'); return; }
+      var wroteF = put(L.freshPatch(s.raw, 'all', true), 'write the rest fresh', 'parts the deck writes');
+      toast('Writing the rest fresh: it picks up from the last finished step.');
+      if (mwOn()) thenBuild(wroteF);
+      return;
+    }
     if (a.retry && !s.run.gate) {
       // Try again now on a failed run (UAT 2026-12-01: it only said this and did nothing): with the engine on, the run starts again
       // from the failed step, as Build deck does. It acts only on this document's own job; anything else is left to Build deck on Start.

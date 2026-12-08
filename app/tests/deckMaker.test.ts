@@ -478,7 +478,9 @@ test('the app draws no brand of its own: the OS bar above it already carries the
 
 test('the only inputs are the client and project chips, the agency field, the open prompt, the file picker, the gate-1 beat and the gate fields being written', () => {
   // package 39 (owner decision 2026-12-05): client and project are chips read from the line, no longer fields of their own up front
-  assert.deepEqual([...html.matchAll(/field\('(\w+)'/g)].map(m => m[1]), ['agency'])
+  // deck-simple-page: the agency field sits under Change, drawn once with its id (no field() helper any more)
+  assert.equal([...html.matchAll(/field\('(\w+)'/g)].length, 0)
+  assert.equal(html.match(/<input class="inp" id="agency"/g)?.length, 1)
   assert.deepEqual([...html.matchAll(/chip\('(\w+)', '/g)].map(m => m[1]), ['client', 'project'])
   assert.equal(html.match(/<input class="pchip-in"/g)?.length, 1, 'one chip input, drawn for each of the two chips')
   assert.equal(html.match(/<textarea/gi)?.length, 3) // the open prompt, the free-text box of a supply card, and the note for Write it again (package 65)
@@ -493,8 +495,10 @@ test('the only inputs are the client and project chips, the agency field, the op
   assert.deepEqual([...new Set(ids)].sort(), ['ideaEd_', 'propEd', 'retryNote', 'slAgainNote', 'slNotesEd', 'terrEd_name', 'terrEd_thought', 'terrEd_why'])
 })
 
-test('the team-library shelf is off unless the document turns it on', () => {
-  assert.match(html, /s\.inputs\.library \|\| !s\.inputs\.library\.enabled/)
+test('deck-simple-page: Start has no team-library card, no You will get panel, no export bullets and no Check panel', () => {
+  const h = mount(intakeData).app.innerHTML
+  for (const gone of ['From the team library', 'You will get', '<b class="u-strong">Web deck</b>', 'id="check"', 'class="lib']) assert.equal(h.includes(gone), false, gone)
+  assert.ok(h.includes('<main class="start simple">'))
 })
 
 // ── intake, upstream and the page, driven through a stub DOM ───────────────
@@ -884,8 +888,7 @@ const intakeData = {
 
 test('markup in a brief name, a document name, a gap or a question is escaped', () => {
   const m = mount(intakeData)
-  assert.ok(m.app.innerHTML.includes('Strengthen with research'))
-  assert.ok(m.app.innerHTML.includes('Bring in a brief, research or a Production project (optional)'))
+  assert.ok(m.app.innerHTML.includes('Using what is already here'))
   assert.equal(m.app.innerHTML.includes('<img'), false)
   assert.ok(m.app.innerHTML.includes('&lt;img'))
 })
@@ -910,27 +913,24 @@ test('the screens speak agency language: no engine, gate, replay, middleware or 
   }
 })
 
-test('the Start sections are numbered 01 to n in reading order; Options, Type and Look are named, not numbered', () => {
-  const nums = (h: string) => [...(/<main class="start">[\s\S]*?<aside/.exec(h)?.[0] ?? '').matchAll(/<span class="mono eyebrow">(\d+)<\/span>/g)].map(m => Number(m[1]))
-  const shut = mount(intakeData).app.innerHTML
-  const open = mount({ ...intakeData, inputs: { ...intakeData.inputs, deck_type: 'agency_pitch' } }, undefined, {}, {})
-  open.click({ optionsToggle: '1' })
-  for (const h of [shut, open.app.innerHTML]) {
-    const got = nums(h)
-    assert.deepEqual(got, got.map((_, i) => i + 1), `consecutive from 1: ${got.join(', ')}`)
-    assert.equal(got.length, 4, 'prompt, documents, bring in, check')
-    // a section's label is a number or a word, never a lone letter
-    for (const m of h.matchAll(/<div class="sec-h"><span class="mono eyebrow">([^<]*)<\/span>/g)) assert.match(m[1], /^(\d{2}|[A-Z][a-z]{2,})$/, m[1])
-  }
-  assert.ok(open.app.innerHTML.includes('<span class="mono eyebrow">Type</span><b>What kind of deck?</b>'))
-  assert.ok(nums(mount({ inputs: { prompt: {} } }).app.innerHTML).join() === '1,2,3', 'no gaps: no Check, and still 01 to 03')
+test('deck-simple-page: Start is one heading, one box, four small menus, the Using row, a folded Change and one Build deck', () => {
+  const h = mount(intakeData).app.innerHTML
+  const start = /<main class="start simple">([\s\S]*?)<\/main>/.exec(h)?.[1] ?? ''
+  assert.equal((start.match(/<h2 class="isec">/g) || []).length, 1, 'one heading')
+  assert.equal((start.match(/<textarea/g) || []).length, 1, 'one box')
+  assert.deepEqual([...start.matchAll(/data-pick-menu="(\w+)"/g)].map(m => m[1]), ['type', 'use', 'look', 'signoffs'])
+  assert.ok(start.indexOf('data-picks') < start.indexOf('data-using') && start.indexOf('data-using') < start.indexOf('data-change') && start.indexOf('data-change') < start.indexOf('id="build"'))
+  assert.match(start, /<details class="chg" data-change><summary>Change: /, 'Change is folded')
+  assert.equal((start.match(/id="build"/g) || []).length, 1)
+  assert.equal(/<span class="mono eyebrow">\d{2}<\/span>/.test(start), false, 'no numbered sections')
+  assert.match(start, /data-estimate>About \$\d+\.\d\d · [\d.]+ min · 1 sign-off <span class="pill plain">estimate<\/span>/, 'the estimate says it is one')
 })
 
-test('Start shows Optional with no upstream and offers Build with no brief', () => {
-  const m = mount({ inputs: { prompt: {} } })
-  assert.ok(m.app.innerHTML.includes('Optional'))
-  assert.ok(m.app.innerHTML.includes('Built from:'))
-  assert.ok(m.app.innerHTML.includes('numbers stay placeholders'))
+test('Start with nothing brought in says so and still offers Build', () => {
+  const m = mount({ inputs: { prompt: { text: 'a line' } } })
+  assert.ok(m.app.innerHTML.includes('Nothing brought in yet. The deck builds from your line and any files you add.'))
+  assert.ok(m.app.innerHTML.includes('data-src-toggle="production" data-src-kind="production" disabled>'), 'Production: none yet, not tickable')
+  assert.doesNotMatch(m.app.innerHTML, /id="build"[^>]*disabled/)
 })
 
 test('Build with nothing to build from is refused and writes nothing', () => {
@@ -985,7 +985,7 @@ test('a spun-off research document (no projection) shows no invented finding cou
   assert.deepEqual(plain(r), { name: 'R', findings: null, rejected: null })
   const m = mount({ inputs: { prompt: {} }, upstream: { d2: spunOff } })
   assert.equal(/0 findings|0 rejected/.test(m.app.innerHTML), false)
-  assert.ok(m.app.innerHTML.includes('report brought in'))
+  assert.ok(m.app.innerHTML.includes('Research <span class="usub">report</span>'), 'deck-simple-page: the Using chip says report, no count')
 })
 
 test('empty or all-rejected material is not a source', () => {
@@ -1105,18 +1105,16 @@ test('Start says which attached files the deck cannot read, and the Built from l
   const h = mount({ inputs: { prompt: { text: 'Pitch for Zestcrate' }, documents: [{ name: 'zestcrate-brief.txt', text: 'Brief words' }, { name: 'rate-card.pdf' },
     { name: 'brief.docx' }, { name: 'board.pptx' }, { name: 'pitch.key' }] } }).app.innerHTML
   assert.equal((h.match(/data-doc-unread/g) || []).length, 1, 'only the Keynote file is marked')
-  assert.match(h, /pitch\.key<\/div><div class="note" data-doc-unread>The deck cannot read this kind of file\. Save it as PDF, Word \(\.docx\) or PowerPoint \(\.pptx\)/)
-  assert.doesNotMatch(h, /rate-card\.pdf<\/div><div class="note"/, 'a PDF is no longer called unreadable')
-  assert.match(h, /Built from: your prompt, 5 documents/)
-  const two = mount({ inputs: { prompt: { text: 'Pitch for Zestcrate' }, documents: [{ name: 'zestcrate-brief.txt', text: 'Brief words' }, { name: 'rate-card.pdf' }] } }).app.innerHTML
-  assert.match(two, /Built from: your prompt, 2 documents \(zestcrate-brief\.txt, rate-card\.pdf\)/)
+  assert.match(h, /pitch\.key<\/b> <span class="note" data-doc-unread>The deck cannot read this kind of file\. Save it as PDF, Word \(\.docx\) or PowerPoint \(\.pptx\)/)
+  assert.doesNotMatch(h, /rate-card\.pdf<\/b> <span class="note"/, 'a PDF is no longer called unreadable')
+  assert.equal((h.match(/<div class="dline">/g) || []).length, 5, 'deck-simple-page: each file a line under the box')
   // after a build: what the engine read, and why not for a file it could not (run.documents)
   const after = mount({ inputs: { prompt: { text: 'Pitch' }, documents: [{ name: 'rate-card.pdf' }, { name: 'locked.pdf' }, { name: 'board.pptx' }] },
     run: { documents: [{ name: 'rate-card.pdf', read: true }, { name: 'locked.pdf', read: false, why: 'it is password-protected: save a copy without the password' },
       { name: 'board.pptx', read: true, note: 'it is over 10 MB, so only its words are read' }] } }).app.innerHTML
-  assert.match(after, /rate-card\.pdf<\/div><div class="note" data-doc-read>Read\.<\/div>/)
-  assert.match(after, /locked\.pdf<\/div><div class="note" data-doc-unread>Could not read locked\.pdf: it is password-protected: save a copy without the password\.<\/div>/)
-  assert.match(after, /board\.pptx<\/div><div class="note" data-doc-read>Read: it is over 10 MB, so only its words are read\.<\/div>/)
+  assert.match(after, /rate-card\.pdf<\/b> <span class="note" data-doc-read>Read\.<\/span>/)
+  assert.match(after, /locked\.pdf<\/b> <span class="note" data-doc-unread>Could not read locked\.pdf: it is password-protected: save a copy without the password\.<\/span>/)
+  assert.match(after, /board\.pptx<\/b> <span class="note" data-doc-read>Read: it is over 10 MB, so only its words are read\.<\/span>/)
   assert.equal(L.canReadDoc('Brief.DOCX'), true); assert.equal(L.canReadDoc('rates.xlsx'), true); assert.equal(L.canReadDoc('old.doc'), false)
   assert.equal(L.docStatus({ run: { documents: [{ name: 'a.pdf', read: false, why: 'x' }] } }, 'a.pdf')?.why, 'x')
   assert.equal(L.docStatus({}, 'a.pdf'), null)
@@ -1245,14 +1243,15 @@ test('builtFrom shows the type when given one, and describeBuiltFrom names it', 
   assert.equal('type' in L.builtFrom({}, {}, []), false)
 })
 
-test('Start shows the picker with the inferred type preselected and its quote, escaped', () => {
+test('Start shows the inferred type in the Type menu and says the words it read, escaped', () => {
   const m = mount({ inputs: { prompt: {} }, intake: { questions: [typeQ()] } })
-  assert.ok(m.app.innerHTML.includes('What kind of deck?'))
-  assert.ok(m.app.innerHTML.includes('Looks like a tender response: you wrote &quot;Response to ITT 4417 with scoring criteria&quot;.'))
-  assert.ok(m.app.innerHTML.includes('data-dfocus="1">Change</button>'))
-  assert.ok(m.app.innerHTML.includes('To make this one stronger, bring: the buyer'))
-  assert.ok(/aria-checked="true" tabindex="0" data-dpick="tender_response"><span class="dtc-h"><b>Tender response<\/b><span class="tag">Suggested/.test(m.app.innerHTML))
-  assert.ok(m.app.innerHTML.includes('aria-checked="false" tabindex="-1" data-dpick="none"'))
+  assert.ok(m.app.innerHTML.includes('<small>Type</small> <span data-menu-value>Tender response (suggested)</span>'))
+  assert.ok(m.app.innerHTML.includes('Looks like a tender response: you wrote &quot;Response to ITT 4417 with scoring criteria&quot;. <button type="button" class="lnk" data-menu="type">Change</button>'))
+  m.click({ menu: 'type' })
+  const h = m.app.innerHTML
+  assert.ok(h.includes('To make this one stronger, bring: the buyer'))
+  assert.ok(/aria-checked="true" data-dpick="tender_response"><b>Tender response<\/b>/.test(h))
+  assert.ok(h.includes('aria-checked="false" data-dpick="none"'))
   const bad = mount({ inputs: { prompt: {} }, intake: { questions: [typeQ({ options: [{ id: 'tender_response', label: 'T', value: 'tender_response', origin: 'proposed', source: hostile }] })] } })
   assert.equal(bad.app.innerHTML.includes('<img'), false)
   assert.ok(bad.app.innerHTML.includes('&lt;img'))
@@ -1260,7 +1259,7 @@ test('Start shows the picker with the inferred type preselected and its quote, e
 
 test('with no type question Start defaults to agency pitch', () => {
   const m = mount({ inputs: { prompt: {} } })
-  assert.ok(m.app.innerHTML.includes('Defaults to agency pitch'))
+  assert.ok(m.app.innerHTML.includes('<span data-menu-value>Agency pitch (default)</span>'))
 })
 
 test('choosing a type writes only intake.answers.q_deck_type', () => {
@@ -1651,15 +1650,11 @@ test('gate 1 is the agent asking: its sphere rises in the stage with the gate un
   // the gate card is under the sphere, in the same stage, and the first render plays no entrance
   assert.match(st, /<div class="dkask">[\s\S]*Approve the storyline[\s\S]*<div class="card gcard"[\s\S]*<div class="gbody">[\s\S]*id="approve"/)
   assert.match(st, /<div class="dex"><span data-activity="waiting" class="nk-ag cir s32" data-nk-agent="deck" data-nk-state="idle" data-nk-size="32"[^>]*aria-hidden="true">[\s\S]*?<\/span><span class="mono u-small">Deck agent<\/span>/)
-  // booth-agent: no agent works at a sign-off, so the Booth's agent block is Brief's, empty and hidden: no static 'Waiting' card,
-  // and the sphere asks in the stage, not again in the right column. That the run waits for you is the body's (Needs you, the hold words).
-  assert.equal(agentLine(h), SIDE_IDLE)
+  // deck-simple-page: a sign-off is one stage too, as Brief's: no Booth and no list of steps beside it, no agent card
+  assert.equal(h.includes(BOOTH_OPEN), false, 'no Booth at a sign-off')
+  assert.equal(h.includes('<aside class="frost u-pad">'), false, 'no list of steps beside it: the steps are the pills')
+  assert.match(h, /^[\s\S]*<main class="build stage-only"><section><div class="dkpwrap"><div class="dkptop">/)
   assert.equal(/Waiting for you\b|data-status=/.test(h), false, 'no agent card says it waits')
-  // booth-plain: the one body opens with where the build is (Deck, Needs you, the sign-off), then what it needs and its Approve with why
-  const bb = boothBody(h)
-  assert.ok(bb.startsWith('<div class="bplain" data-booth-whole><div class="bst"><b>Deck<span class="bst-chip">Waiting for your sign-off</span></b><span class="bst-t">Sign-off 1 of 3</span></div>'), 'what the sign-off asks of you opens the one body, in the bar’s words (package 42)')
-  assert.ok(bb.includes('<div class="bneeds" data-needs><div class="bneeds-h">Needs you · 1</div><ul><li><span>2 beats need details only you have</span></li></ul></div>'))
-  assert.ok(bb.includes('<button type="button" class="bmain" data-booth-main data-gate-approve="1">Approve and continue</button><p class="bwhy" data-booth-why>Nothing runs until you approve. Next, three territories are written'), 'the sign-off\'s Approve, that nothing runs until you do, and what happens next')
   assert.equal(h.includes('class="av"'), false)
   assert.equal(/class="spin"|qspin/.test(h), false)
   // the gate keeps its controls
@@ -1688,8 +1683,7 @@ test('the build screens show no percentage and no time range', () => {
   for (const r of runs) {
     const h = mount(buildData(r)).app.innerHTML
     // the stage's sphere at a sign-off or while nothing runs, the Booth's job block while an agent works; a failed run has no agent at work
-    if (r !== runs[2]) assert.ok(/class="nk-ag (cir( s60)?|nk-side)" data-nk-agent=/.test(h))
-    else assert.equal(h.includes('nk-ag'), false)
+    assert.ok(/class="nk-ag (cir( s60)?|nk-side)" data-nk-agent=/.test(h), 'deck-simple-page: a stopped run keeps the circle in the middle too')
     const text = h.replace(/<[^>]*>/g, ' ') // what the screen says, not its markup (a sphere's frame fills its box at 100%)
     assert.equal(/\d\s?%/.test(text), false)
     assert.equal(/\d+\s?(min|sec|hours?)\b/.test(text), false)
@@ -1841,7 +1835,10 @@ for (const n of RUNNING) {
     // the boxes either side of the sphere (Brief's rails): what is done on the left, what is under way and next on the right, at most four of each
     assert.equal(h.includes('class="card cbox'), false, 'no content box under a running build: its items are the boxes')
     const rows = rv.items as Fx[], done = rows.filter(x => x.status === 'done').length, rest = rows.filter(x => x.status !== 'done').length
-    assert.equal((h.match(/<div class="wcard" data-status="/g) || []).length, Math.min(4, done) + Math.min(4, rest), 'the boxes, four a rail at most')
+    const reused = new Set((L.partsView(f) as Fx[]).filter(p => !p.fresh).map(p => p.from)).size
+    assert.equal((h.match(/<div class="wcard" data-status="/g) || []).length, Math.min(4, reused) + Math.min(4, done) + Math.min(4, rest), 'the boxes, four a section at most')
+    assert.ok(h.includes('<div class="wsec"><div class="wsec-h">Reused from your sources</div>'), 'deck-simple-page: the left rail opens with what is reused')
+    assert.ok(h.includes('<div class="wsec-h">Writing'), 'and the right says what is being written')
     assert.equal((h.match(/<div class="rail" data-rail="(done|next)">/g) || []).length, 2, 'a rail either side of the sphere')
     assert.ok(h.indexOf('data-rail="done"') < h.indexOf('data-orb') && h.indexOf('data-orb') < h.indexOf('data-rail="next"'), 'left rail, sphere, right rail')
     assert.equal((h.match(/<div class="wcard" data-status="now"/g) || []).length, Math.min(4, rows.filter(x => x.status === 'now').length), 'what is under way is on the right, first')
@@ -1879,8 +1876,8 @@ test('the Booth\'s agent block: step 2 has no Booth while the agents work, wait,
   }
   for (const n of ['gate1', 'gate2', 'gate3']) {
     const h = mount(fixture(n)).app.innerHTML
-    assert.equal(agentLine(h), SIDE_IDLE, n)
-    assert.equal(rightAside(h).includes('nk-ag'), false, `${n}: no sphere in the Booth when no agent is at work`)
+    assert.equal(h.includes(BOOTH_OPEN), false, `${n}: deck-simple-page: no Booth at a sign-off either`)
+    assert.equal(h.includes('<span class="nk-ag nk-side"'), false, n)
   }
   // waiting for the deck builder (nothing reports progress): nothing runs, so no Booth either
   assert.equal(mount(buildData({ state: 'building', stages: stg([['inputs', 'done'], ['storyline', 'now']]), gate: null, approvals: {} })).app.innerHTML.includes(BOOTH_OPEN), false)
@@ -1920,8 +1917,7 @@ test('the agent block in a live page: render() hands the job to ROLES.sideSet, a
   assert.equal(nkg(el.innerHTML), nkg(R.side('copy', { doing: 'writing the slide copy', title: `${L.AGENTS.copy.name} · ${L.AGENTS.copy.role}`, status: `step ${i} of ${of}`, progress: Math.round((i - 1) / of * 1000) / 1000, go: true })))
   assert.ok(el.innerHTML.includes('>COPY AGENT<') && el.innerHTML.includes('>Writing the slide copy<') && el.innerHTML.includes(`>step ${i} of ${of}<`), `${who.agent}: role, what it does, the step`)
   // the same element, a sign-off now open: sideSet is told there is no job, and the block goes
-  const g = mount(fixture('gate2'), undefined, { sideAgent: el })
-  assert.ok(g.app.innerHTML.includes(SIDE_IDLE))
+  mount(fixture('gate2'), undefined, { sideAgent: el })
   assert.equal(el.hidden, true, 'hidden at a sign-off')
   assert.equal(el.innerHTML, '')
 })
@@ -2003,26 +1999,25 @@ test('Build, deck: a grid of slides with the one being built marked, and the app
   // the seven slides are the boxes either side of the sphere (the built on the left, the one being built and the rest on the right): four a rail at most
   const seven = L.runView(fixture('deck').run, fixture('deck').deck).items as Fx[]
   assert.equal(seven.length, 7)
-  assert.equal((h.match(/<div class="wcard" data-status="/g) || []).length, Math.min(4, seven.filter(x => x.status === 'done').length) + Math.min(4, seven.filter(x => x.status !== 'done').length))
+  const reused = new Set((L.partsView(fixture('deck')) as Fx[]).filter(p => !p.fresh).map(p => p.from)).size
+  assert.equal((h.match(/<div class="wcard" data-status="/g) || []).length, Math.min(4, reused) + Math.min(4, seven.filter(x => x.status === 'done').length) + Math.min(4, seven.filter(x => x.status !== 'done').length))
   assert.ok(h.includes('<div class="wcard" data-status="now"') && h.includes('Building now'))
   assert.ok(h.includes('<div class="dkruntail"><div class="ctail">Appendix: 5 slides to follow</div></div>'))
 })
 
-test('Build, failed: a failed run opens on Build with the failure, the failed row and a retry that writes nothing', () => {
+test('Build, failed: a failed run opens on Build with the failure, the circle in the middle and one way on: Continue where it stopped', () => {
   const f = fixture('failed'), m = mount(f), h = m.app.innerHTML
   assert.equal(stepOn(h), 'build', 'failed routes to Build, not Start')
-  assert.ok(h.includes('<main class="build'))
+  assert.ok(h.includes('<main class="build stage-only">'))
   assert.ok(h.includes('>Something failed</h1>') && h.includes(f.run.error.message))
-  // Brief's run screen: no Booth and no list of steps beside a failed build either
   assert.equal(h.includes(BOOTH_OPEN), false)
-  const b = box(h)!
-  assert.equal(b[1], 'failed')
-  assert.ok(b[2].includes('class="crow failed"') && b[2].includes('<span class="pill fail">Failed</span>'))
-  assert.match(h, /<button class="btn tall" [^>]*data-retry="check">Try again now<\/button>/)
+  assert.ok(h.includes('data-orb'), 'the circle stays in the middle')
+  assert.ok(h.includes('<div class="u-row u-mt dkacts" data-continue-row><button type="button" class="btn tall go" data-continue="1">Continue where it stopped</button><button type="button" class="btn tall" data-fresh-rest="1">Write the rest fresh</button><button type="button" class="btn tall" data-go="start">Back to the ask</button></div>'))
+  assert.equal((h.match(/class="btn tall go"/g) || []).length, 1, 'one primary button')
   assert.ok(h.includes('<span class="dkpill fail" role="listitem">! '), 'the pills mark the failed step')
-  m.click({ retry: 'check' })
-  assert.equal(m.writes.length, 0)
-  assert.match(m.toastEl.textContent, /Use Build deck on Start to run a step again/)
+  m.click({ continue: '1' })
+  assert.equal(m.writes.length, 0, 'Continue writes nothing: it asks the deck builder to pick up (here there is none)')
+  assert.match(m.toastEl.textContent, /needs the deck builder/)
 })
 
 test('Build, done: the deck is ready, what to supply is listed, and Open the deck goes to Review', () => {
@@ -2058,8 +2053,8 @@ test('the running views keep every button a big target and every word escaped', 
 test('the gate 1 fixture keeps the gate view, with no content box', () => {
   const h = mount(fixture('gate1')).app.innerHTML
   assert.equal(box(h), null)
-  assert.ok(h.includes('id="approve"') && h.includes('<span class="bst-chip">Waiting for your sign-off</span>') && h.includes('Approve the storyline'))
-  assert.ok(h.includes(SIDE_IDLE), 'no agent card: the Booth\'s agent block is hidden at a sign-off')
+  assert.ok(h.includes('id="approve"') && h.includes('Approve the storyline'))
+  assert.equal(h.includes(BOOTH_OPEN), false, 'deck-simple-page: no Booth at a sign-off')
 })
 
 // ── gates 2 and 3 (phase 3): the gate registry, the territory pick, the idea, and what the person decided ──────────
@@ -2157,11 +2152,8 @@ test('Build, gate 2: three territory buttons, the first pick marked and pressed,
   // the Deck agent's note sits beside its sphere and is marked as proposed; the Strategy agent asks above the card
   assert.match(h, /<div class="dex"><span data-activity="waiting" class="nk-ag cir s32" data-nk-agent="deck"[^>]*aria-hidden="true">[\s\S]*?<span class="mono u-small">Deck agent<\/span>[\s\S]*?<span class="pill plain dexp" title="The Deck agent's note here is our proposed wording, not yet agreed">Proposed<\/span><\/div>/)
   assert.match(h, /<div class="dkstage nk-asking" data-nk-stage[^>]*><div class="aglbox"><button type="button" class="orbb" data-orb aria-label="Strategy agent, Needs you\./)
-  const aside = rightAside(h)
-  assert.equal(aside.includes('nk-ag'), false, 'the sphere asks in the stage, not again here')
-  assert.equal(agentLine(h), SIDE_IDLE, 'no agent card at a sign-off')
-  assert.ok(aside.includes('data-booth-why>Nothing runs until you pick. Next, the idea and its work are developed from the territory you pick.<'))
-  assert.ok(aside.includes('Checked so far') && aside.includes('All 3 mandatories are still to confirm'))
+  assert.equal(h.includes(BOOTH_OPEN), false, 'deck-simple-page: no Booth at a sign-off')
+  assert.ok(stageOf(h).includes('Checked so far') && stageOf(h).includes('All 3 mandatories are still to confirm'), 'the checks under the sign-off')
   assert.equal(/\d\s?%/.test(h.replace(/<[^>]*>/g, ' ')), false)
   assert.equal(/\d+\s?(min|sec|hours?)\b/i.test(h), false)
 })
@@ -2211,7 +2203,7 @@ test('Build, gate 3: the idea line, three executions, what it rests on, Approve 
   assert.ok(h.includes('Every approve, edit or retry is recorded with who did it.'))
   assert.match(h, /data-orb aria-label="Idea agent, Needs you\. Press to ask what is happening\."><span data-activity="human" class="nk-ag cir" data-nk-agent="idea" data-nk-state="needs"/)
   assert.match(h, /<div class="dex"><span data-activity="waiting" class="nk-ag cir s32" data-nk-agent="deck"/)
-  assert.match(rightAside(h), /data-booth-why>Nothing runs until you approve\. After this sign-off the run goes on by itself: Copy, Deck and Review/)
+  assert.equal(h.includes(BOOTH_OPEN), false)
   m.click({}, 'approve')
   const w = (m.writes[0].obj as Write).run
   assert.equal(m.writes[0].action, 'approve idea')
@@ -2304,23 +2296,23 @@ test('Start and every Build state render byte-identical markup', () => {
 const review = (n: string | Fx) => mount(typeof n === 'string' ? fixture(n) : n)
 
 // ── costs are for the Napkin team only, never in the product (Sai, 19 Nov 2026) ──────────────
-test('no cost is ever shown: a stale run.cost_usd or report.cost_usd in an older document reaches no screen and no bar chip', () => {
+test('deck-simple-page: the run\'s cost so far shows under the circle while it builds or has stopped; never on Start, Review, a bar chip, or from the report', () => {
   const states = ['reading', 'handoff', 'storyline', 'territories', 'slow', 'gate1', 'gate2', 'idea', 'gate3', 'copy', 'deck', 'check', 'failed',
     'done', 'review-ready', 'export-ready', 'export-none']
   for (const n of states) {
     const d = fixture(n)
-    const old: Fx = { ...d, run: { ...d.run, cost_usd: 7.31 }, report: { ...(d.report ?? {}), cost_usd: 7.31, engine_usd_total: 7.31 } }
+    const old: Fx = { ...d, run: { ...d.run, cost_usd: 7.31 }, report: { ...(d.report ?? {}), cost_usd: 8.42, engine_usd_total: 8.42 } }
     const m = mount(old)
-    const shown = [m.app.innerHTML]
-    if (d.run.state === 'done') {
-      m.click({ go: 'build' }) // a finished run opens on Review: Build too
-      shown.push(m.app.innerHTML)
-    }
-    for (const h of shown) {
-      assert.ok(!h.includes('7.31'), `${n}: a cost figure is on the screen`)
-      assert.ok(!h.includes('chip cost') && !h.includes(' so far</span>') && !h.includes('Cost to build'), `${n}: a cost readout`)
-    }
+    const h = m.app.innerHTML
+    assert.ok(!h.includes('8.42'), `${n}: the report's cost reaches no screen`)
+    assert.ok(!h.includes('chip cost') && !h.includes('Cost to build'), `${n}: no cost chip`)
+    const shown = h.includes('$7.31 so far')
+    const where = RUNNING.includes(n) || n === 'failed'
+    assert.equal(shown, where, `${n}: the cost so far ${where ? 'shows' : 'does not show'}`)
+    if (where) assert.ok(/data-run-meta>[^<]*\$7\.31 so far/.test(h), `${n}: under the circle, in the run's line`)
   }
+  assert.equal(L.costSoFar({ cost_usd: 0.3 }), '$0.30 so far')
+  for (const j of [null, {}, { cost_usd: 'x' }, { cost_usd: -1 }, { cost_usd: NaN }]) assert.equal(L.costSoFar(j), '')
 })
 // deck-big-slide: the slide column is a section of its own (class stagecol); its toolbar ends where the thin About this deck line starts
 // one-booth: the left column is the slide rail only; the Booth's agent block is right under its head, as Brief's (package 42: no view
@@ -2683,7 +2675,7 @@ test('present-hero: Full screen on Review shows only the slide (the browser\'s f
   assert.ok(no.app.innerHTML.includes('<main class="present full"') && /Press Esc to leave/.test(no.toastEl.textContent))
   // leaving Review leaves Full screen; coming back is Review, not the full-screen slide
   no.click({ go: 'start' })
-  assert.ok(no.app.innerHTML.includes('<main class="start"') && !no.app.innerHTML.includes('class="present'))
+  assert.ok(no.app.innerHTML.includes('<main class="start simple"') && !no.app.innerHTML.includes('class="present'))
   no.click({ go: 'review' })
   assert.ok(no.app.innerHTML.includes('<main class="review') && !no.app.innerHTML.includes('class="present'))
   // an older control or OS message that named Present still presents: Full screen on Review
@@ -3003,7 +2995,7 @@ test('in the OS, Deck Maker draws no second bar, keeps its steps in its page, an
   assert.deepEqual(p.classes, ['in-shell'])
   // package 59: the steps are the page's own three-step line (Ask, Agents, Deck), as Brief and Research draw theirs; not tabs.
   // package 62: they sit where theirs do, on the right of the tool's own head at the top of the page (no bar of steps above it)
-  const top = /^<div class="ahead-wrap" data-at="start"><header class="ahead" id="appHead">[\s\S]*?<div class="ahead-right">([\s\S]*?)<\/div><\/header><\/div><main class="start">/.exec(p.app.innerHTML)?.[1] ?? ''
+  const top = /^<div class="ahead-wrap" data-at="start"><header class="ahead" id="appHead">[\s\S]*?<div class="ahead-right">([\s\S]*?)<\/div><\/header><\/div><main class="start simple">/.exec(p.app.innerHTML)?.[1] ?? ''
   assert.match(top, /^<ol class="flow" aria-label="Steps"><li><span class="fl-st on" data-flow="start" aria-current="step"><i>1<\/i><span>Ask<\/span><\/span><\/li><li><span class="fl-st" data-flow="build"><i>2<\/i><span>Agents<\/span><\/span><\/li><li><span class="fl-st" data-flow="review"><i>3<\/i><span>Deck<\/span><\/span><\/li><\/ol>$/)
   assert.equal(/<nav class="steps"|data-go="(start|build|review|present)"/.test(p.app.innerHTML), false, 'no tab strip, and nowhere to go before there is a build')
   assert.equal(p.posted.length, 1)
@@ -3102,17 +3094,17 @@ test('package 59: a finished deck shows Review on the same page; Back to the ask
   assert.ok(h.includes('<div class="ahead-right"><button type="button" class="side-link flow-go" data-go="start">← Back to the ask</button><ol class="flow"'))
   m.click({ go: 'start' })
   h = m.app.innerHTML
-  assert.ok(h.includes('<main class="start">') && h.includes('id="ptext"') && h.includes('>Build deck</button>'), 'the inputs, with Build deck to build again')
+  assert.ok(h.includes('<main class="start simple">') && h.includes('id="ptext"') && h.includes('>Build deck</button>'), 'the inputs, with Build deck to build again')
   assert.equal(stepOn(h), 'start')
   assert.equal(m.writes.length, 0, 'going back writes nothing: the deck and its state stay')
   // package 62: over the question, as Research's 'Back to where it stopped →'
-  assert.ok(h.includes('<main class="start"><div><p class="unback"><button type="button" class="side-link flow-go" data-go="review">Back to the deck →</button></p><h2 class="isec">What are we pitching?</h2>'))
+  assert.ok(h.includes('<main class="start simple"><div><p class="unback"><button type="button" class="side-link flow-go" data-go="review">Back to the deck →</button></p><h2 class="isec">What are we pitching?</h2>'))
   m.click({ go: 'review' })
   assert.ok(m.app.innerHTML.includes('<main class="review">'))
   // a build under way or waiting at a sign-off: the inputs offer the build; nothing yet: no button at all
   const g = mount(fixture('storyline'))
   // package 62: on Build, in the run bar under the working agents, on its left, where Brief's and Research's is
-  assert.ok(g.app.innerHTML.includes('<div class="runbar"><button type="button" class="side-link flow-go" data-go="start">← Back to the ask</button><span class="sp"></span></div></section>'), 'Build offers the inputs too')
+  assert.match(g.app.innerHTML, /<div class="runbar"><button type="button" class="side-link flow-go" data-go="start">← Back to the ask<\/button><span class="sp"><\/span><span class="note" data-parts-line>Parts: \d reused · \d written<\/span><\/div>(<details class="chk u-mt" data-check-fold>[\s\S]*?<\/details>)?<\/section>/, 'Build offers the inputs too, and says what is reused')
   g.click({ go: 'start' })
   assert.ok(g.app.innerHTML.includes('<p class="unback"><button type="button" class="side-link flow-go" data-go="build">See the build →</button></p>'))
   assert.equal(mount({ inputs: { prompt: { text: 'x' } } }).app.innerHTML.includes('flow-go'), false)
@@ -3161,14 +3153,10 @@ test('package 62: the steps live in the tool’s own head at the top of the page
   assert.match(css, /:root\.in-shell\{--barh:0px\}/, 'in the OS nothing of ours is sticky at the top, so the rail and the Booth stick from the top')
 })
 
-test('package 62: Build deck sits where Brief has Write the brief, at the foot of what you give, on the right; the summary card has no button', () => {
+test('package 62, deck-simple-page: Build deck sits at the foot of the box, on the right, with the + and the estimate on its left', () => {
   const h = mount(startData()).app.innerHTML
-  const left = /<main class="start"><div>([\s\S]*?)<\/div><aside class="stack">/.exec(h)?.[1] ?? ''
-  const aside = /<aside class="stack">([\s\S]*?)<\/aside><\/main>/.exec(h)?.[1] ?? ''
-  assert.match(left, /<div class="cfoot" data-build-foot><p class="mono">[^<]+<\/p><button class="btn go big" id="build"[^>]* aria-describedby="build_gate">Build deck<\/button><p class="note" id="build_gate" data-build-gate><\/p><\/div><\/div>$/, 'last in the inputs: its line, then Build deck, then why not (empty)')
-  assert.equal(/id="build"|data-build-gate/.test(aside), false, 'not in the summary card')
-  assert.ok(aside.includes('data-stopall-switch'), 'the summary keeps how often the build stops')
-  assert.match(css, /\.cfoot\{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var\(--nd-line\)\}/, 'Brief’s .cfoot')
+  const ask = /<section class="card sec ask" data-ask>([\s\S]*?)<\/section><\/div><\/main>/.exec(h)?.[1] ?? ''
+  assert.match(ask, /<div class="sfoot" data-build-foot><div class="sfoot-l"><label class="plus" for="attach" title="Add files" aria-label="Add files">\+<\/label><input type="file" id="attach" multiple aria-label="Attach documents" \/><p class="est" data-estimate>[^<]+<span class="pill plain">estimate<\/span><\/p><\/div><button class="btn go big" id="build"[^>]* aria-describedby="build_gate">Build deck<\/button><\/div><p class="note" id="build_gate" data-build-gate><\/p>(<p class="mono note" data-mw-line>[^<]*<\/p>)?$/, 'last in the box: +, the estimate, Build deck, then why not (empty), then whether the deck builder is there')
   assert.match(css, /#build\{[^}]*height:44px;[^}]*padding:0 24px;border-radius:var\(--r-sm\);font-size:15px\}/, 'Brief’s .paperc .go: 44px, 4px corners, 15px')
   assert.match(css, /#build_gate:empty\{display:none\}/, 'nothing to say: no space')
 })
@@ -3334,27 +3322,26 @@ test('a poll lost four times in a row marks the build failed, says the deck may 
   assert.ok([...sess.values()].some(v => v.includes('job_1')), 'the job id stays stored so a reload resumes it')
 })
 
-test('Build, failed and retryable: it says the run stopped and where Try again starts, and never claims it is trying again', () => {
+test('Build, failed and retryable: it says the run stopped, keeps what was finished, and never claims it is trying again', () => {
   const f = fixture('failed'), h = mount(f).app.innerHTML
   assert.doesNotMatch(h, /trying again|retrying|by itself/i)
-  assert.match(h, /Try again starts from the step that failed/)
-  assert.match(h, />Try again now<\/button>/)
+  assert.match(h, /data-run-meta>Everything finished is kept\./)
+  assert.match(h, />Continue where it stopped<\/button>/)
   assert.equal(L.agentState(f.run).word, 'Failed')
   assert.match(L.plainError('', true), /run stopped[\s\S]*Nothing you wrote is lost[\s\S]*Try again picks up at the step that failed/)
 })
 
-test('Build, spend limit: no Try again, plain words that nothing more is spent without a person\'s go-ahead', () => {
+test('Build, spend limit: the cap is off for now, so a cap stop shows Continue like any other stop, and no Ask for more spend', () => {
   const f = fixture('failed')
   f.run.error = { stage: 'check', message: 'The run stopped at its cost cap of 5.00 USD (spent 5.02). Raise NAPKIN_DECK_MAX_USD to go on; what was written stays.', retryable: false }
   const h = mount(f).app.innerHTML
   assert.ok(h.includes('>The deck reached its spend limit</h1>'))
-  assert.match(h, /reached its spend limit, so the run stopped[\s\S]*nothing more will be spent on it without a person/)
-  assert.equal(h.includes('data-retry="check"'), false, 'no Try again button')
-  assert.ok(h.includes('data-cost-cap'))
+  assert.ok(h.includes('data-continue="1">Continue where it stopped</button>'))
+  assert.equal(/Ask for more spend|data-spend-ask/.test(h), false)
+  assert.match(h, /a spending limit, which is off for now: Continue goes on\./)
   assert.doesNotMatch(h, /NAPKIN_DECK_MAX_USD|USD/)
   const v = L.runView(f.run, f.deck)
   assert.deepEqual(plain([v.kind, v.retryable, v.costCap]), ['failed', false, true])
-  // an error that names its type is read the same, whatever its words
   const typed = { ...f.run, error: { stage: 'check', message: 'stopped', retryable: false, type: 'cost_cap' } }
   assert.equal(L.runView(typed, f.deck).costCap, true)
   assert.equal(L.runView(fixture('failed').run, f.deck).costCap, false)
@@ -3385,14 +3372,14 @@ test('Review with no deck gives a way on: the build and Start', () => {
   assert.doesNotMatch(h, /Build a deck first/)
 })
 
-test('the Start screen says it builds and stops at the first sign-off, once there is one', async () => {
+test('the Start screen says when live building needs the deck builder, and nothing more once it is there', async () => {
   const data = { inputs: { prompt: { client: 'C', project: 'P', text: 'A deck.' }, kind: 'agency', format: 'pitch' } }
   const on = mount(data, middleware(true), {}, { apiProxy: proxy().apiProxy })
   await settle()
-  assert.match(on.app.innerHTML, /Builds now and stops at the first sign-off\. Nothing after a sign-off runs until you approve it\./)
+  assert.doesNotMatch(on.app.innerHTML, /data-mw-line/)
   const off = mount(data, middleware(false), {}, { apiProxy: proxy().apiProxy })
   await settle()
-  assert.match(off.app.innerHTML, /Live building needs the deck builder/)
+  assert.match(off.app.innerHTML, /data-mw-line>Live building needs the deck builder/)
 })
 
 test('humanApproval is the person\'s half of approveGate and is refused where approveGate is', () => {
@@ -3406,7 +3393,11 @@ test('humanApproval is the person\'s half of approveGate and is refused where ap
 // ── the type picker (deck-types slice 7): the generated cards, the pick, its precedence and the Change sheet ──────────
 const schema = JSON.parse(readFileSync(new URL('templates/deck-maker/schema.json', root), 'utf8'))
 const PURPOSES = ['title', 'statement', 'list', 'compare', 'data', 'timeline', 'image', 'people']
-const pickerOf = (h: string) => /<section class="card sec" id="deck-type" data-type-picker>([\s\S]*?)<\/section>/.exec(h)?.[1] ?? ''
+// deck-simple-page: the type picker is the Type menu under the box (its body while open), and size, pictures and the rest sit under Change
+const typeMenuOf = (h: string) => /<div class="pkm-m" role="menu" aria-label="Type">([\s\S]*?)<\/div><\/div><div class="pkm/.exec(h)?.[1] ?? ''
+const changeOf = (h: string) => /<details class="chg" data-change[^>]*>([\s\S]*?)<\/details>/.exec(h)?.[1] ?? ''
+const pickerOf = (h: string) => changeOf(h)
+const typeItems = (m: ReturnType<typeof mount>) => { m.click({ menu: 'type' }); return typeMenuOf(m.app.innerHTML) }
 
 test('DECK_TYPE_CARDS: five cards, agency_pitch first, ids equal the schema enums, every spine purpose one of the eight', () => {
   const ids = L.DECK_TYPE_CARDS.map(c => c.id)
@@ -3467,54 +3458,39 @@ test('a type that needs the deck recipes is shown only when the engine offers it
     ['agency_pitch', 'tender_response', 'investor_seed', 'credentials'])
   assert.deepEqual(plain(L.offeredCards({ run: { types: ALL_TYPES } }).map(c => c.id)), ALL_TYPES.offered)
   assert.deepEqual(plain(L.DECK_TYPE_CARDS.filter((c: { recipe_only: boolean }) => c.recipe_only).map((c: { id: string }) => c.id)), ['creative_work'])
-  const h = pickerOf(mount({ inputs: { prompt: {} } }).app.innerHTML)
+  const h = typeItems(mount({ inputs: { prompt: {} } }))
   assert.equal(h.includes('data-dpick="creative_work"'), false)
-  assert.equal((h.match(/role="radio"/g) || []).length, 5)
+  assert.equal((h.match(/role="menuitemradio"/g) || []).length, 5)
 })
 
-test('Start draws six cards in a radio group, the pick checked, one mini slide per spine entry and +N for more', () => {
+test('the Type menu lists every offered type and Not sure, the pick checked, each with its line and caption', () => {
   const m = mount({ inputs: { prompt: {}, deck_type: { id: 'investor_seed', by: 'person', at: 't' } }, run: { state: 'draft', stages: [], gate: null, types: ALL_TYPES } })
-  const h = pickerOf(m.app.innerHTML)
-  assert.ok(h.includes('<div class="dtypes" role="radiogroup" aria-label="What kind of deck?">'))
-  assert.equal((h.match(/role="radio"/g) || []).length, 6)
-  // the radio cards only: the section also holds the "Make pictures" switch (role="switch"), on by default
-  assert.equal((h.match(/<[^>]*role="radio"[^>]*aria-checked="true"/g) || []).length, 1)
-  assert.equal((h.match(/tabindex="0"/g) || []).length, 1)
-  assert.ok(h.includes('aria-checked="true" tabindex="0" data-dpick="investor_seed"'))
-  assert.ok(h.includes('<span class="tag">Your pick</span>'))
-  assert.ok(h.includes('<b>Not sure</b>'))
-  // the cards come in the generated order, each with its own spine and caption
+  assert.ok(m.app.innerHTML.includes('<span data-menu-value>Investor deck</span>'))
+  const h = typeItems(m)
+  assert.equal((h.match(/role="menuitemradio"/g) || []).length, 6)
+  assert.equal((h.match(/aria-checked="true"/g) || []).length, 1)
+  assert.ok(h.includes('aria-checked="true" data-dpick="investor_seed"'))
   assert.deepEqual([...h.matchAll(/data-dpick="([^"]+)"/g)].map(x => x[1]), ['agency_pitch', 'tender_response', 'investor_seed', 'credentials', 'creative_work', 'none'])
-  const cards = h.split('<button type="button" class="dtc').slice(1)
-  L.DECK_TYPE_CARDS.forEach((c, i) => {
-    const minis = [...cards[i].matchAll(/<g class="mini-s" data-purpose="([^"]+)"[^>]*><title>([^<]*)<\/title>/g)]
-    assert.equal(minis.length, Math.min(c.spine.length, 12), c.id)
-    assert.deepEqual(minis.map(x => x[1]), plain(c.spine.slice(0, 12).map(x => x.purpose)), c.id)
-    assert.equal(minis[0][2], `${c.spine[0].section} (${c.spine[0].purpose})`)
-    assert.equal(cards[i].includes('data-more>+' + c.more + '<'), c.more > 0, c.id)
-    assert.ok(cards[i].includes(L.typeCaption(c)), c.id)
-  })
-  assert.ok(cards[1].includes('data-more>+9<'))
-  assert.equal(m.app.innerHTML.includes('Building an investor deck. You can change this.'), true)
+  L.DECK_TYPE_CARDS.forEach(c => assert.ok(h.includes(L.typeCaption(c)), c.id))
 })
 
-test('with nothing picked and nothing inferred, Not sure is the checked card', () => {
-  const h = pickerOf(mount({ inputs: { prompt: {} } }).app.innerHTML)
-  assert.equal((h.match(/<[^>]*role="radio"[^>]*aria-checked="true"/g) || []).length, 1)
-  assert.ok(h.includes('aria-checked="true" tabindex="0" data-dpick="none"'))
+test('with nothing picked and nothing inferred, Not sure is the checked item', () => {
+  const h = typeItems(mount({ inputs: { prompt: {} } }))
+  assert.equal((h.match(/aria-checked="true"/g) || []).length, 1)
+  assert.ok(h.includes('aria-checked="true" data-dpick="none"'))
 })
 
-test('the format switch sits under the grid with both options, writes through Build, and explains Sent to be read', () => {
+test('the Use menu has both formats, the pick writes through Build, and says what Sent to read is', () => {
   const m = mount({ inputs: { prompt: { text: 'a line' }, format: 'pitch' }, upstream: { d1: briefDoc } })
-  const h = pickerOf(m.app.innerHTML)
-  assert.ok(h.includes('How will it be used?'))
-  assert.ok(h.includes('data-format="pitch" aria-pressed="true"><b>Presented on a screen</b>'))
-  assert.ok(h.includes('data-format="full" aria-pressed="false"><b>Sent to be read</b>'))
-  assert.equal(h.includes('data-format-note'), false)
-  assert.equal((m.app.innerHTML.match(/data-format=/g) || []).length, 2, 'no second format picker on Start')
-  assert.equal(m.app.innerHTML.includes('data-kind='), false, 'the kind comes from the type')
+  assert.ok(m.app.innerHTML.includes('<small>Use</small> <span data-menu-value>Presented</span>'))
+  m.click({ menu: 'use' })
+  const h = m.app.innerHTML
+  assert.ok(h.includes('aria-checked="true" data-format="pitch"><b>Presented</b>'))
+  assert.ok(h.includes('aria-checked="false" data-format="full"><b>Sent to read</b><em>A leave-behind, read without you.</em>'))
+  assert.equal((h.match(/data-format=/g) || []).length, 2, 'no second format picker on Start')
+  assert.equal(h.includes('data-kind='), false, 'the kind comes from the type')
   m.click({ format: 'full' })
-  assert.ok(m.app.innerHTML.includes('Every slide in story order, more words per slide, pictures on the cover only. The pages default to A4 landscape; change it under Slide size above.'))
+  assert.ok(m.app.innerHTML.includes('<small>Use</small> <span data-menu-value>Sent to read</span>'))
   m.click({}, 'build')
   assert.equal((m.writes[0].obj as { inputs: { format: string } }).inputs.format, 'full')
 })
@@ -3522,13 +3498,12 @@ test('the format switch sits under the grid with both options, writes through Bu
 const sizeOn = (h: string) => [...h.matchAll(/data-size="([^"]+)" aria-pressed="true"/g)].map(x => x[1])
 const sizeStart = (inputs: Record<string, unknown>, look?: unknown, types: unknown = ALL_TYPES) => mount({ inputs: { prompt: { text: 'a line' }, ...inputs }, ...(look ? { look } : {}), run: { state: 'draft', stages: [], gate: null, types }, upstream: { d1: briefDoc } })
 
-test('the slide size group renders three options after the format switch, the default marked', () => {
+test('the slide size group renders three options under Change, the default marked', () => {
   const m = sizeStart({ format: 'pitch' })
   const h = pickerOf(m.app.innerHTML)
   assert.ok(h.includes('Slide size'))
   assert.equal((h.match(/data-size="/g) || []).length, 3)
   for (const x of ['Widescreen 16:9', 'Standard 4:3', 'A4 landscape']) assert.ok(h.includes('<b>' + x + '</b>'), x)
-  assert.ok(h.indexOf('data-format-switch') < h.indexOf('data-size-switch'))
   assert.equal((h.match(/\(default\)/g) || []).length, 1)
 })
 
@@ -3562,12 +3537,10 @@ test('an explicit look.size wins over the default; an invalid stored canvas is i
   assert.deepEqual(sizeOn(sizeStart({ format: 'pitch' }, { size: { canvas: 'a5' } }).app.innerHTML), ['16:9'])
 })
 
-test('the type card caption shows A4 for a tender, and follows the format', () => {
-  const m = sizeStart({ format: 'pitch' })
-  assert.ok(pickerOf(m.app.innerHTML).includes('up to 18 slides · A4 · pictures: none generated'))
-  assert.ok(pickerOf(m.app.innerHTML).includes('about 10 slides · 16:9 · pictures: many'))
-  const f = sizeStart({ format: 'full' })
-  assert.ok(pickerOf(f.app.innerHTML).includes('about 10 slides · A4 · pictures: many'))
+test('the type caption shows A4 for a tender, and follows the format', () => {
+  assert.ok(typeItems(sizeStart({ format: 'pitch' })).includes('up to 18 slides · A4 · pictures: none generated'))
+  assert.ok(typeItems(sizeStart({ format: 'pitch' })).includes('about 10 slides · 16:9 · pictures: many'))
+  assert.ok(typeItems(sizeStart({ format: 'full' })).includes('about 10 slides · A4 · pictures: many'))
 })
 
 test('with the recipes off (or not yet known) no A4 is offered as the default: the engine would build 16:9', () => {
@@ -3575,7 +3548,7 @@ test('with the recipes off (or not yet known) no A4 is offered as the default: t
   for (const types of [off, null]) {   // null: the engine has not said yet
     const t = sizeStart({ format: 'full', deck_type: { id: 'tender_response', by: 'person', at: 't' } }, undefined, types)
     assert.deepEqual(sizeOn(t.app.innerHTML), ['16:9'])
-    const h = pickerOf(t.app.innerHTML)
+    const h = pickerOf(t.app.innerHTML) + typeItems(t)
     assert.ok(h.includes('Widescreen 16:9</b><span>For presenting on a screen (default)'))
     assert.equal(h.includes('To print as a leave-behind (default)'), false)
     assert.equal(h.includes('· A4 ·'), false)
@@ -3669,8 +3642,8 @@ test('Review shows the deck type as a chip with Change, which goes back to Start
   assert.ok(chip.includes('<span class="chip">Agency pitch</span>'))
   assert.ok(chip.includes('data-dchange="1">Change</button>'))
   m.click({ dchange: '1' })
-  assert.ok(m.app.innerHTML.includes('<main class="start">'))
-  assert.ok(m.app.innerHTML.includes('data-type-picker'))
+  assert.ok(m.app.innerHTML.includes('<main class="start simple">'))
+  assert.ok(m.app.innerHTML.includes('<div class="pkm open" data-pick-menu="type">'), 'Change opens the Type menu')
   // a type read from the brief says so, with the words it was read from
   const inf = fixture('done')
   inf.deck.meta.built_from.type = 'tender_response'
@@ -3909,6 +3882,7 @@ test('the Look card: the Brand Clan the deck wears, the newer version notice, an
   const posts: { url: string; body: string }[] = []
   const m = mount(lookData, bcFetch(posts))
   await tick()
+  m.click({ menu: 'look' })   // deck-simple-page: the Look card is the Look menu
   const h = m.app.innerHTML
   assert.match(h, /data-brand-look/)
   assert.match(h, /Tidewell · Zero<\/div>/)
@@ -3922,6 +3896,7 @@ test('Update look (e2): the menu lists each look with its swatches; the newer ve
   const posts: { url: string; body: string }[] = []
   const m = mount(lookData, bcFetch(posts))
   await tick()
+  m.click({ menu: 'look' })
   m.click({ bclook: 'open' })
   const h = m.app.innerHTML
   assert.match(h, /Re-theme this deck with/)
@@ -4003,7 +3978,7 @@ test('while the engine has not answered, Build deck is disabled and says it is c
   assert.doesNotMatch(m.app.innerHTML, /Live building needs the deck builder/)
   h.answer(true); await settle()   // applied the moment it comes (round 4: the footer kept 'needs the deck builder' ~12 s)
   assert.doesNotMatch(m.app.innerHTML, /id="build"[^>]*disabled/)
-  assert.match(m.app.innerHTML, /Builds now and stops at the first sign-off/)
+  assert.doesNotMatch(m.app.innerHTML, /data-mw-line/, 'connected: the foot says nothing more than its estimate')
 })
 
 test('a Build pressed before the engine answered starts the moment it is on, never skipped', async () => {
@@ -4032,7 +4007,7 @@ test('a failed engine check is tried again with backoff, and the page says so', 
   retry!.fn(); await settle()
   assert.equal(h.pending.length, 1, 'asked again')
   h.answer(true); await settle()
-  assert.match(m.app.innerHTML, /Builds now and stops at the first sign-off/)
+  assert.doesNotMatch(m.app.innerHTML, /data-mw-line|Cannot reach/)
 })
 
 test('UAT round 4 F37: Approve before the engine answered keeps the decision and starts the next step once it is on', async () => {
@@ -4095,8 +4070,7 @@ test('UAT round 4 F26: a brief-only deck counts the research the brief linked (t
   assert.equal(d.line, 'Built from: the brief, the research')
   assert.ok(!d.missing.includes('No research brought in'))
   const m = mount({ inputs: { prompt: { client: 'Copperell', project: 'Copperell Refill', text: '' } }, ...data })
-  assert.doesNotMatch(m.app.innerHTML, /No research brought in/)
-  assert.match(m.app.innerHTML, /Built from: [^<]*the research/)
+  assert.match(m.app.innerHTML, /data-src-toggle="research" data-src-kind="research"><span class="ubox" aria-hidden="true">✓<\/span>Research/, 'deck-simple-page: the Using row has the research the brief linked')
 })
 
 test('UAT round 4 F26: a deck made from a Production project counts it too, with every place saying the same', () => {
@@ -4120,6 +4094,7 @@ test('the Look card picks up a Brand Clan published while the deck is open, with
     : Promise.resolve({ ok: false, json: () => Promise.resolve(null) })
   const m = mount(lookData, fetchImpl)
   await tick()
+  m.click({ menu: 'look' })
   assert.doesNotMatch(m.app.innerHTML, /has a newer version/)
   const poll = m.win.__deckBrandPoll as () => Promise<boolean>
   assert.equal(await poll(), false, 'nothing new: the page is not re-rendered')
@@ -4536,10 +4511,10 @@ test('Update from Production: the Production card shows the new finals count at 
   const m = mount({ inputs: { prompt: {} }, upstream: { 'doc-prod': prodDoc() } }, fetchImpl)
   await new Promise((r) => setTimeout(r, 10))
   const before = L.productionSummary(prodDoc())!.finals
-  assert.ok(m.app.innerHTML.includes(`${before} finals brought in`))
+  assert.ok(m.app.innerHTML.includes(`Production <span class="usub">${before} finals</span>`))
   m.click({ prodUpdate: 'doc-prod' })
   await new Promise((r) => setTimeout(r, 10))
-  assert.ok(m.app.innerHTML.includes(`${before + 1} finals brought in`), 'no reload needed')
+  assert.ok(m.app.innerHTML.includes(`Production <span class="usub">${before + 1} finals</span>`), 'no reload needed')
 })
 
 test('a refused type change leads to a Change deck type control that opens the Change sheet', () => {
@@ -4550,7 +4525,7 @@ test('a refused type change leads to a Change deck type control that opens the C
   const m = mount(f)
   assert.ok(m.app.innerHTML.includes('data-dask="1">Change deck type</button>'))
   m.click({ dask: '1' })
-  assert.ok(m.app.innerHTML.includes('data-type-picker'))
+  assert.ok(m.app.innerHTML.includes('<div class="pkm open" data-pick-menu="type">'))
   assert.ok(m.app.innerHTML.includes('data-change-sheet'), 'the sheet where the yes is given is open')
   // an ordinary failure has no such control
   assert.equal(mount(fixture('failed')).app.innerHTML.includes('data-dask'), false)
@@ -4993,18 +4968,16 @@ test('step cuts: Review opens by itself when the build finishes, once, and Build
   assert.match(m.app.innerHTML, /data-go="review">Open the deck</)
 })
 
-test('step cuts: Start says the defaults in one Options line, and a person who never opens it builds with the same values', () => {
+test('step cuts: Start says the defaults on its four menus, and a person who never opens one builds with the same values', () => {
   const m = mount({ inputs: { prompt: { client: 'C', project: 'P', text: 'A deck.' }, kind: 'agency', format: 'pitch' } })
   const h = m.app.innerHTML
-  assert.match(h, /data-options-line>Agency pitch · presented · 16:9 · standard look · pictures on<\/b>/)
-  assert.match(h, /<div id="options-body" class="stack" hidden>/, 'closed until Change')
-  for (const c of ['data-dpick', 'data-format=', 'data-size=', 'data-mkpics=']) assert.ok(h.includes(c), c + ' still drawn, so each control keeps its behaviour')
-  m.click({ optionsToggle: '1' })
-  assert.equal(m.app.innerHTML.includes(' hidden>'), false, 'Change opens the controls in place')
-  assert.ok(m.app.innerHTML.includes('>Hide</button>'))
-  m.click({ format: 'full' })
-  m.click({ optionsToggle: '1' })
-  assert.match(m.app.innerHTML, /data-options-line>Agency pitch · sent to be read · /, 'the line follows the controls')
+  assert.deepEqual([...h.matchAll(/<span data-menu-value>([^<]*)<\/span>/g)].map(x => x[1]), ['Agency pitch (default)', 'Presented', 'Standard look', 'Storyline only'])
+  for (const c of ['data-size=', 'data-mkpics=']) assert.ok(h.includes(c), c + ' still drawn under Change, so each control keeps its behaviour')
+  assert.equal(h.includes('data-dpick'), false, 'a closed menu draws no choices')
+  m.click({ menu: 'type' })
+  assert.ok(m.app.innerHTML.includes('data-dpick'))
+  m.click({ menu: 'type' })
+  assert.equal(m.app.innerHTML.includes('data-dpick'), false, 'pressed again, it closes')
   const w = mount({ inputs: { prompt: { client: 'C', project: 'P', text: 'A deck.' }, kind: 'agency', format: 'pitch' } })
   w.click({ mkpics: '0' })
   assert.deepEqual(plain(w.writes.map(x => x.action)).length, 1)
@@ -5705,26 +5678,15 @@ test('booth-agent: DeckBooth.step counts what waits and brings a hidden Booth in
   assert.equal(DB.step({ open: false, ask: 1 }, null).ask, 1)
 })
 
-test('booth-agent: at a sign-off a hidden Booth shows what waits on its edge, and comes in when a new sign-off opens', () => {
+test('booth-agent: Build has no Booth at all now (deck-simple-page); on Review a hidden Booth shows what waits on its edge and stays hidden', () => {
   const ask = (m: { timers: { ms: number }[] }) => m.timers.filter(t => t.ms === DB.ASK_MS).length
-  // a sign-off with one check open: hidden by the person, the edge tab says 1 waits; nothing brings it back on its own
   const g = mount(buildData(gateRun()), undefined, {}, { timers: true })
-  g.click({ booth: 'hide' })
-  assert.match(g.app.innerHTML, /<main class="build booth-off">/)
-  assert.match(g.app.innerHTML, /<button type="button" class="booth-edge has" id="boothEdge"[^>]*aria-label="Open the Booth, 1 waiting for you"[^>]*>[\s\S]*?<span class="booth-ct">1<\/span><\/button>/)
-  assert.equal(ask(g), 0, 'already waiting when hidden: the person\'s choice stands')
-  // an agent at work with the Booth hidden, then the run stops at a sign-off: the Booth comes in on it, as Brief's does
+  assert.match(g.app.innerHTML, /<main class="build stage-only">/)
+  assert.equal(g.app.innerHTML.includes('id="boothEdge"'), false, 'no Booth, so no edge tab')
   const m = mount(fixture('copy'), undefined, {}, { timers: true })
-  m.click({ booth: 'hide' })
-  assert.match(m.app.innerHTML, /<main class="build stage-only">/, 'an agent at work: Brief\'s run screen, no Booth and no edge tab')
   ;(m.win.__CLAN__ as { data: unknown }).data = fixture('gate2')
   m.fire('clan:dataupdated', {})
-  assert.match(m.app.innerHTML, /<main class="build booth-off">[\s\S]*aria-label="Open the Booth, \d+ waiting for you"/)
-  assert.equal(ask(m), 1, 'it comes in after Brief\'s pause')
-  m.timers.filter(t => t.ms === DB.ASK_MS).forEach(t => t.fn())
-  assert.match(m.app.innerHTML, /<main class="build">/, 'the Booth is back, on the sign-off')
-  assert.ok(m.app.innerHTML.includes(SIDE_IDLE) && m.app.innerHTML.includes('<span class="bst-chip">Waiting for your sign-off</span>'), 'the sign-off waits in its body, with no agent card')
-  // Review: a Booth hidden there is the big slide the person asked for; what waits shows on the edge, and it stays hidden
+  assert.match(m.app.innerHTML, /<main class="build stage-only">/, 'a new sign-off opens in the same stage')
   const r = mount(boothDoc(), undefined, {}, { timers: true })
   r.click({ booth: 'hide' })
   r.fire('clan:dataupdated', {})
@@ -5748,37 +5710,16 @@ test('booth-agent: on Review the block shows an agent at work on the deck (a bui
   assert.ok(m.app.innerHTML.includes('<main class="build'), 'pressing it opens Build, where the work is shown')
 })
 
-test('booth on Build: the column is the Booth; a beat and a route open their view in place of the sign-off’s card', () => {
+test('deck-simple-page: Build has no Booth column; a beat is changed in place and a route is picked in the sign-off’s card', () => {
   const g1 = mount(buildData(storyRun()))
-  let h = g1.app.innerHTML
-  assert.ok(h.includes(BOOTH_OPEN))
-  assert.ok(boothCol(h).includes('Press the i beside a beat'))
-  assert.ok(h.includes('data-sel="beat:1" aria-label="Beat 2 in the Booth: where it comes from"'), 'each beat has its button')
-  g1.click({ sel: 'beat:1' })
-  h = g1.app.innerHTML
-  const v = boothViewOf(h)!
-  assert.equal(v[1], 'beat')
-  assert.ok(v[2].includes('“No germ-kill claim until the lab report”') && v[2].includes('Taking this beat out moves it to the guardrails slide.'))
-  assert.ok(v[2].includes('data-beat-edit="1"') && v[2].includes('← The sign-off'))
-  assert.equal(agentLine(h), SIDE_IDLE, 'the agent block stays in place, hidden while the sign-off waits for you')
-  assert.ok(boothBody(h).startsWith('<section class="bview" data-booth-view="beat"'), 'the body is the view')
-  assert.equal(boothBody(h).includes('class="bnext"') || boothBody(h).includes('Checked so far'), false, 'the view, not what the sign-off asks')
-  assert.equal(boothCol(h).includes('booth-sw'), false, 'Build has no view switch')
+  const h = g1.app.innerHTML
+  assert.equal(h.includes(BOOTH_OPEN), false)
+  assert.equal(h.includes('data-sel="beat:'), false, 'no button that opens a beat in a Booth that is not there')
   g1.click({ beatEdit: '2' })
-  assert.ok(boothViewOf(g1.app.innerHTML)![2].includes('One tablet, a shake.'), 'writing a beat shows it')
-  const ro = mount(buildData(gateRun()))
-  ro.click({ sel: 'beat:0' })
-  assert.equal(boothViewOf(ro.app.innerHTML)?.[1], 'beat', 'a read-only storyline too')
+  assert.ok(g1.app.innerHTML.includes('id="beatEd"'), 'the beat is written in place')
   const g2 = mount(editable('gate2', BASE2)), tid = fixture('gate2').run.gate.territories[1].id
   g2.click({ territory: tid })
-  const r = boothViewOf(g2.app.innerHTML)!
-  assert.equal(r[1], 'route')
-  assert.ok(r[2].includes('Your pick') && r[2].includes(`data-territory-go="${tid}"`))
-  g2.click({ go: 'review' })
-  assert.equal(boothViewOf(g2.app.innerHTML), null, 'a route is never a Review view')
-  assert.ok(g2.app.innerHTML.includes('data-booth-hint'))
-  g2.click({ go: 'build' })
-  assert.equal(boothViewOf(g2.app.innerHTML)?.[1], 'route', 'and is still picked back on Build')
+  assert.ok(g2.app.innerHTML.includes(`data-territory="${tid}" aria-pressed="true"`) || g2.app.innerHTML.includes(`data-territory-go="${tid}"`))
 })
 
 test('booth in the OS: the shell’s stored choice is heard on load and never echoed; the person’s change is said once', () => {
@@ -5804,7 +5745,6 @@ test('booth: its words are agency language, its controls are 44px buttons, and t
   const m = mount(boothDoc())
   views.push(boothCol(m.app.innerHTML))
   for (const sel of ['slide:s02', 'slide:s03', 'check:s02:0', 'confirm:slide:team', 'confirm:brief:objectives', 'reserve:rv-proof-1a2b3c4d']) { m.click({ sel }); views.push(boothViewOf(m.app.innerHTML)![0]) }
-  const g = mount(buildData(storyRun())); g.click({ sel: 'beat:1' }); views.push(boothViewOf(g.app.innerHTML)![0])
   const raw = (JSON.stringify(boothDoc()) + JSON.stringify(storyRun())).toLowerCase()
   for (const v of views) {
     for (const t of v.matchAll(/>([^<]+)</g)) {
@@ -5833,8 +5773,7 @@ const plainOf = (h: string) => /<div class="bplain" data-booth-whole>([\s\S]*)<\
 
 test('booth-plain: with nothing picked the body is one plain column: the title row, one Needs you block, one main button with why, folds, one hint', () => {
   const done = review('done')
-  const shots = { review: mount(boothDoc()).app.innerHTML, done: done.app.innerHTML, gate1: mount(buildData(gateRun())).app.innerHTML,
-    gate2: mount(fixture('gate2')).app.innerHTML }   // a build under way has no Booth (Brief's run screen)
+  const shots = { review: mount(boothDoc()).app.innerHTML, done: done.app.innerHTML }   // Build has no Booth (deck-simple-page: at a sign-off too)
   for (const [n, h] of Object.entries(shots)) {
     const p = plainOf(h)
     assert.ok(p.startsWith('<div class="bst"><b>Deck<span class="bst-chip'), `${n}: the title row first`)
@@ -5908,28 +5847,12 @@ test('booth-plain on Review: the Approval agent’s line is at the top of the bo
   assert.equal(css.includes('.booth-sw+.side-agent'), false)
 })
 
-test('booth-plain on Build: the main button is the sign-off’s own Approve, greyed with its reason while it cannot be pressed; Go to the sign-off', () => {
-  const a = mount(buildData(gateRun())); a.click({}, 'approve')
-  const b = mount(buildData(gateRun())); b.click({ gateApprove: '1' })
-  assert.equal(b.writes.length, 1, 'the Booth’s button approves')
-  assert.equal(b.writes[0].action, a.writes[0].action, 'as the sign-off’s Approve does')
-  const g1 = mount(buildData(storyRun()))
-  g1.click({ beatEdit: '2' })
-  g1.click({ booth: 'whole' })
-  const p = plainOf(g1.app.innerHTML)
-  assert.ok(p.includes('<button type="button" class="bmain" data-booth-main data-gate-approve="1" disabled>Approve and continue</button><p class="bwhy" data-booth-why>Finish the beat you are writing (⌘↵) before you approve.</p>'), 'greyed with the sign-off’s own reason')
-  assert.ok(p.endsWith('<p class="bhint" data-booth-hint>Change any beat: click its words to write, drag or use ↑ ↓ to move it, ✕ to take it out. Press the i beside a beat to see here where it comes from and any mandatory it carries.</p>'))
-  // done, stopped or failed, and under way: Brief's run screen, no Booth (done says Open the deck in the stage itself)
+test('deck-simple-page: Build has no Booth: done, stopped and failed draw the stage with their own way on', () => {
   const d = mount(fixture('done')); d.click({ go: 'build' })
   assert.equal(d.app.innerHTML.includes(BOOTH_OPEN), false)
   assert.ok(d.app.innerHTML.includes('data-go="review">Open the deck</button>'))
   assert.equal(mount(fixture('failed')).app.innerHTML.includes(BOOTH_OPEN), false)
-  // Go to the sign-off: its card into view, the keyboard on its Approve
-  const m = mount(buildData(gateRun())), asked: string[] = []
-  assert.ok(plainOf(m.app.innerHTML).includes('<button type="button" class="bfirst" data-booth-go="signoff">Go to the sign-off</button>'))
-  m.doc.querySelector = (q: string) => { asked.push(q); return { focus() {}, scrollIntoView() {} } }
-  m.click({ boothGo: 'signoff' })
-  assert.deepEqual(asked, ['.dkask .gcard', '#approve'])
+  assert.equal(mount(buildData(gateRun())).app.innerHTML.includes(BOOTH_OPEN), false)
 })
 
 test('booth-plain: no view switch on any screen, as Brief has none (package 42); the Booth stays 340px', () => {
@@ -6780,16 +6703,18 @@ test('Start: typing the line moves the chips the person has not touched, without
   assert.deepEqual(plain([p.client, p.project]), ['Tessaly Health', 'Night trains'])
 })
 
-test('Stop at every step: off by default, said on Start, and written at inputs.stop_at_every_step only when pressed', () => {
+test('Sign-offs: Storyline only by default, Every step written at inputs.stop_at_every_step only when picked', () => {
   const m = mount({ inputs: { prompt: { text: LINE } } })
+  assert.ok(m.app.innerHTML.includes('<small>Sign-offs</small> <span data-menu-value>Storyline only</span>'))
+  m.click({ menu: 'signoffs' })
   const h = m.app.innerHTML
-  assert.ok(h.includes('<button type="button" class="btn sm" data-stopall="1" role="switch" aria-checked="false">Stop at every step: Off</button>'))
-  assert.match(h, /data-stopall-note>You approve the storyline\. Then the deck builder picks the territory and the idea itself when the choice is clear, and History says why/)
+  assert.ok(h.includes('aria-checked="true" data-stopall="0"><b>Storyline only</b>'))
+  assert.ok(h.includes('aria-checked="false" data-stopall="1"><b>Every step</b><em>Stops at the storyline, the territory and the idea.</em>'))
   m.click({ stopall: '1' })
   assert.deepEqual(plain(m.writes[0]), { obj: { inputs: { stop_at_every_step: true } }, action: 'stop at every step: on' })
   const on = mount({ inputs: { prompt: { text: LINE }, stop_at_every_step: true } })
-  assert.ok(on.app.innerHTML.includes('data-stopall="0" role="switch" aria-checked="true">Stop at every step: On</button>'))
-  assert.ok(on.app.innerHTML.includes('data-stopall-note>You approve the storyline, pick a territory and approve the idea on the way.'))
+  assert.ok(on.app.innerHTML.includes('<span data-menu-value>Every step</span>'))
+  assert.match(on.app.innerHTML, /data-estimate>About \$[\d.]+ · [\d.]+ min · 3 sign-offs /, 'the estimate counts the sign-offs')
   on.click({ stopall: '0' })
   assert.deepEqual(plain(on.writes[0].obj), { inputs: { stop_at_every_step: false } })
   // Build still writes only the prompt, kind and format: the switch is its own write
@@ -7695,4 +7620,194 @@ test('UX review 1: a part reads changed from its words against the built words, 
   rebuilt.deck.slides.s04.blocks[0].text = 'New words.'
   assert.deepEqual(plain(DB65.editedSlides(rebuilt)), {}, 'built: nothing waits for the files')
   assert.equal(DB65.model(rebuilt, DB65.parseRef('part:s04.b0'))!.unbuilt, false)
+})
+
+// ── deck-simple-page (Sai, 2026-12-08): the simple ask, the one-stage build screen, and builds that never hang ──────────────────
+const SRC_BRIEF = { title: 'Marl brief', objectives: 'Win the barista', insight: 'Owners reorder by habit', single_minded_proposition: 'Your jug, your oat',
+  competitor_context: 'Two oat brands own the slot', budget_and_scope: 'EUR 120k', mandatories: ['Logo'] }
+const SRC_TERR = { title: 'Marl · Territories', crew: [], territories: [{ id: 't_a', name: 'The House Oat' }, { id: 't_b', name: 'The Trial Shift' }],
+  greenlit: [{ territory_id: 't_a', by: 'Sai' }, { territory_id: 't_b', by: 'Sai' }] }
+const SRC_BRAND = { name: 'Marl Original', kit: { version: 2 }, visual: { colours: [{ hex: '#112233' }] } }
+const srcData = (inputs: Fx = {}) => ({ inputs: { prompt: { client: 'Marl and Maker', project: 'Barista Launch', text: 'A pitch deck for Marl and Maker.' }, ...inputs },
+  upstream: { 'doc-brief': SRC_BRIEF, 'doc-terr': SRC_TERR, 'doc-brand': SRC_BRAND }, projection: { findings: { f1: { status: 'verified' }, f2: { status: 'verified' } } } })
+const chipKeys = (h: string) => [...h.matchAll(/data-src-toggle="([^"]+)"/g)].map(m => m[1])
+
+test('deck-simple-page: the Using chips: the brief, the research, each greenlit route, the Brand Clan and Production (none yet)', () => {
+  const brand = L.brandLook(srcData(), []).held
+  const chips = L.sourceChips(srcData(), brand) as Fx[]
+  assert.deepEqual(plain(chips.map(c => [c.key, c.ids, c.on])), [['brief', ['doc-brief'], true], ['research', ['research'], true],
+    ['route:doc-terr#t_a', ['doc-terr#t_a'], true], ['route:doc-terr#t_b', ['doc-terr#t_b'], true], ['brand', ['doc-brand'], true], ['production', [], false]])
+  assert.ok(chips[5].none)
+  const h = mount(srcData()).app.innerHTML
+  assert.deepEqual(chipKeys(h), ['brief', 'research', 'route:doc-terr#t_a', 'route:doc-terr#t_b', 'brand', 'production'])
+  assert.ok(h.includes('The House Oat <span class="usub">greenlit route</span>') && h.includes('Brand Clan <span class="usub">Marl Original · v2</span>'))
+  assert.ok(h.includes('For Marl and Maker · Barista Launch. Nothing you ticked is written again unless you choose to under Change.'))
+})
+
+test('deck-simple-page: unticking a chip writes inputs.exclude_upstream, ticking it again takes it out; Start then reads without it', () => {
+  const m = mount(srcData())
+  m.click({ srcToggle: 'brief' })
+  m.click({ srcToggle: 'route:doc-terr#t_b' })
+  m.click({ srcToggle: 'research' })
+  assert.deepEqual(plain(m.writes.map(w => w.obj)), [{ inputs: { exclude_upstream: ['doc-brief'] } }, { inputs: { exclude_upstream: ['doc-terr#t_b'] } }, { inputs: { exclude_upstream: ['research'] } }],
+    'each from the document as it was (the stub host does not write back)')
+  assert.deepEqual(plain(m.writes.map(w => w.action)), ['leave out Brief', 'leave out The Trial Shift', 'leave out Research'])
+  const off = mount(srcData({ exclude_upstream: ['doc-brief', 'doc-terr#t_b'] }))
+  const h = off.app.innerHTML
+  assert.match(h, /class="uchip off" role="checkbox" aria-checked="false" data-src-toggle="brief"/)
+  assert.ok(h.includes('2 sources left out: the deck writes those parts from what remains.'))
+  off.click({ srcToggle: 'brief' })
+  assert.deepEqual(plain(off.writes[0].obj), { inputs: { exclude_upstream: ['doc-terr#t_b'] } })
+  off.click({ srcToggle: 'production' })
+  assert.equal(off.writes.length, 1, 'Production with none brought in cannot be ticked')
+  // what Start reads skips them: no brief, one route
+  const k = L.withoutExcluded(srcData({ exclude_upstream: ['doc-brief', 'doc-terr#t_b', 'research'] })) as Fx
+  assert.deepEqual(Object.keys(k.upstream).sort(), ['doc-brand', 'doc-terr'])
+  assert.deepEqual(plain(L.liveRoutes(k.upstream['doc-terr']).map((r: Fx) => r.id)), ['t_a'])
+  assert.equal(k.projection, null)
+  assert.equal(L.upstreamSummary(k).brief, null)
+  const all = L.withoutExcluded(srcData({ exclude_upstream: ['doc-terr#t_a', 'doc-terr#t_b'] })) as Fx
+  assert.equal('doc-terr' in all.upstream, false, 'no route left: the Territories document is left out whole')
+  const same = srcData()
+  assert.equal(L.withoutExcluded(same), same, 'nothing unticked: the document as it is')
+})
+
+test('deck-simple-page: Change holds Reuse or Write fresh per part; a part no source has is written; the estimate follows, labelled an estimate', () => {
+  const v = L.partsView(srcData()) as Fx[]
+  assert.deepEqual(plain(v.map(p => [p.k, p.has, p.fresh])), [['story', true, false], ['idea', true, false], ['exec', true, false], ['plan', true, false], ['case', true, false]])
+  assert.equal(v[1].from, 'The House Oat (greenlit route)')
+  assert.equal(v[4].from, 'the brief and the research')
+  const bare = L.partsView({ inputs: { prompt: { text: 'x' } } }) as Fx[]
+  assert.ok(bare.every(p => !p.has && p.fresh), 'nothing brought in: every part is written')
+  const m = mount(srcData())
+  m.click({ fresh: 'plan', freshTo: '1' })
+  assert.deepEqual(plain(m.writes[0]), { obj: { inputs: { fresh_parts: ['plan'] } }, action: 'write fresh: plan' })
+  const f = mount(srcData({ fresh_parts: ['plan', 'story'] }))
+  const h = f.app.innerHTML
+  assert.ok(h.includes('data-fresh="plan" data-fresh-to="1" aria-pressed="true">Write fresh <small>~$0.58 · ~67 s</small>'))
+  f.click({ fresh: 'story', freshTo: '0' })
+  assert.deepEqual(plain(f.writes[0].obj), { inputs: { fresh_parts: ['plan'] } })
+  assert.deepEqual(plain(L.freshPatch({}, 'all', true)), { inputs: { fresh_parts: ['story', 'idea', 'exec', 'plan', 'case'] } })
+  // the estimate: the fixed part plus each part written fresh plus each source left out; one UAT run's figures, never a measurement
+  assert.equal(L.estimateOf(srcData(), []).line, 'About $0.25 · 1.6 min · 1 sign-off')
+  assert.equal(L.estimateOf(srcData({ fresh_parts: ['plan', 'story'] }), []).line, 'About $1.47 · 4.5 min · 1 sign-off')
+  assert.equal(L.estimateOf(bare.length ? { inputs: {} } : {}, [{ on: false }]).usd, 3.75)
+  assert.match(h, /data-estimate>About \$1\.47 · 4\.5 min · 1 sign-off <span class="pill plain">estimate<\/span>/)
+  const none = mount({ inputs: { prompt: { text: 'x' } } }).app.innerHTML
+  assert.ok(none.includes('data-fresh="story" data-fresh-to="0" aria-pressed="false" disabled>Reuse</button>'), 'no source: Reuse is off')
+})
+
+test('deck-simple-page: Build is one stage: pills, the circle in the middle, reused left, writing right, the agent, step, time and cost under it, the bar with the parts count', () => {
+  const f = fixture('copy')
+  const d: Fx = { ...f, ...srcData(), run: { ...f.run, cost_usd: 0.31 } }
+  const h = mount(d).app.innerHTML
+  assert.ok(h.includes('<div class="ahead-wrap" data-at="build">') && h.includes('<main class="build stage-only"><section><div class="dkpwrap"><div class="dkptop">'))
+  const st = stageOf(h)
+  assert.ok(st.indexOf('<div class="wsec-h">Reused from your sources</div>') < st.indexOf('data-orb') && st.indexOf('data-orb') < st.indexOf('<div class="wsec-h">Writing'))
+  assert.ok(st.includes('<div class="wlab"><span>Storyline · Plan and measurement</span></div><div class="wsnip">From the brief</div>'), 'one box a source')
+  assert.ok(st.includes('<div class="wlab"><span>The idea · Executions</span></div><div class="wsnip">From The House Oat (greenlit route)</div>'))
+  assert.ok(st.includes('<div class="wlab"><span>Look, logo, pictures</span></div><div class="wsnip">Marl Original · v2</div>'))
+  const ds = L.deckStatus(d.run)
+  assert.match(st, new RegExp(`<div class="dkcap" data-run-caption><div class="dkag">${L.AGENTS.copy.name}</div><h1 class="sm u-mb">[^<]+</h1><p class="note">[^<]*</p><p class="note" data-run-meta>Step ${ds.step} of ${ds.of} · \\$0\\.31 so far</p>`))
+  assert.match(h, /<div class="runbar"><button type="button" class="side-link flow-go" data-go="start">← Back to the ask<\/button><span class="sp"><\/span><span class="note" data-parts-line>Parts: 5 reused · 0 written<\/span><\/div>/)
+  assert.equal(h.includes('<aside'), false, 'no side panels')
+  assert.equal(L.timeSoFar('2026-12-08T10:00:00Z', Date.parse('2026-12-08T10:01:05Z')), '1:05 so far')
+  assert.equal(L.timeSoFar('junk'), '')
+})
+
+const env = (task: string, job: Fx, extra: Fx = {}) => ({ ok: true, status: 200, data: { api: 'napkin.middleware/1', task, job, change: null, ...extra } })
+const syncReply = (state: string, extra: Fx = {}) => env('sync_deck', { id: 'job_s', state: 'done' }, { result: { summary: 's', engine: { state, mode: 'replay', notices: [] } }, ...extra })
+const buildingDoc = () => ({ ...fixture('copy') })
+
+test('deck-simple-page: a page that loads on a building document and follows no job shows Checking where the deck is, then reads the engine (sync_deck), never build_deck', async () => {
+  const p = proxy(syncReply('gate'))
+  const m = mount(buildingDoc(), middleware(true), {}, { apiProxy: p.apiProxy, timers: true })
+  await settle()
+  assert.ok(m.app.innerHTML.includes('<h1 class="sm u-mb">Checking where the deck is</h1>'), 'nothing claims it builds before the engine is read')
+  assert.deepEqual(p.calls, [], 'a moment first: a second tab gets its job from the host')
+  m.timers.filter(t => t.ms === 1200).forEach(t => t.fn())
+  await settle()
+  assert.deepEqual(p.calls, [{ kind: 'middleware', task: 'sync_deck', input: {} }])
+  assert.equal(m.app.innerHTML.includes('Checking where the deck is'), false, 'the answer drawn')
+  // the host had a job for this document after all: it is followed, and no sync is made
+  const q = proxy(reply('running'))
+  const s2 = mount(buildingDoc(), middleware(true), {}, { apiProxy: q.apiProxy, timers: true })
+  await settle()
+  s2.fire('message', { data: { type: 'clan:jobs', jobs: ['job_7'] }, source: undefined })
+  await settle()
+  s2.timers.filter(t => t.ms === 1200).forEach(t => t.fn())
+  await settle()
+  assert.deepEqual(q.calls.map(c => c.task), ['job_status'])
+})
+
+test('deck-simple-page: job_status answering unknown_job (the middleware restarted) reads the engine once with sync_deck; a sync that finds a running build follows it', async () => {
+  const lost = { ok: false, status: 404, error: { type: 'unknown_job', message: 'no such job for this document' } }
+  const running = env('build_deck', { id: 'job_9', state: 'running', started_at: '2026-12-08T10:00:00Z' })
+  const p = proxy(reply('queued'), lost, running, reply('running'))
+  const m = mount({ inputs: { prompt: { client: 'C', project: 'P', text: 'A deck.' } } }, middleware(true), { ptext: { value: 'A deck.' } }, { apiProxy: p.apiProxy, timers: true })
+  await settle()
+  m.click({}, 'build'); await settle()
+  m.timers.splice(0).forEach(t => t.fn()); await settle()   // the poll: unknown_job
+  assert.deepEqual(p.calls.map(c => c.task), ['build_deck', 'job_status', 'sync_deck'], 'lost: the engine is read, nothing is built')
+  m.timers.splice(0).forEach(t => t.fn()); await settle()
+  assert.deepEqual(p.calls.at(-1), { kind: 'middleware', task: 'job_status', input: { job_id: 'job_9' } }, 'the running build the sync named is followed')
+  assert.equal(/This page lost/.test(m.toastEl.textContent) && /Press/.test(m.toastEl.textContent), false)
+})
+
+test('deck-simple-page: Check on the build reads the engine (sync_deck) and never starts a build', async () => {
+  const p = proxy(syncReply('building'))
+  const m = mount(buildingDoc(), middleware(true), {}, { apiProxy: p.apiProxy, timers: true })
+  await settle()
+  m.timers.filter(t => t.ms === 1200).forEach(t => t.fn()); await settle()   // the read on load: still building, no job here
+  assert.ok(m.app.innerHTML.includes('data-build-attach="1">Check on the build</button>'))
+  m.click({ buildAttach: '1' }); await settle()
+  assert.deepEqual(p.calls.map(c => c.task), ['sync_deck', 'sync_deck'])
+  assert.equal(p.calls.some(c => c.task === 'build_deck'), false)
+})
+
+test('deck-simple-page: the watchdog: no run change for 4 minutes reads the engine; for 10 it says Taking longer than usual, with Check now and Stop', async () => {
+  assert.deepEqual([L.watchState(0), L.watchState(L.WATCH_SYNC_MS), L.watchState(L.WATCH_SLOW_MS)], ['ok', 'sync', 'slow'])
+  const p = proxy(reply('running'), syncReply('building'))
+  const m = mount(buildingDoc(), middleware(true), {}, { apiProxy: p.apiProxy, timers: true })
+  await settle()
+  m.fire('message', { data: { type: 'clan:jobs', jobs: ['job_1'] }, source: undefined }); await settle()   // a followed job, not answering
+  const w = m.win.__deckWatch as { tick: () => void; state: { since: number; sig: string | null } }
+  w.tick()   // the run seen now
+  w.state.since = Date.now() - L.WATCH_SYNC_MS - 1000
+  w.tick(); await settle()
+  assert.deepEqual(p.calls.map(c => c.task), ['job_status'], 'a job is followed: its own polls say where the deck is')
+  const q = proxy(syncReply('building'))
+  const n = mount(buildingDoc(), middleware(true), {}, { apiProxy: q.apiProxy, timers: true })
+  await settle()
+  const v = n.win.__deckWatch as { tick: () => void; state: { since: number } }
+  v.tick(); v.state.since = Date.now() - L.WATCH_SYNC_MS - 1000
+  v.tick(); await settle()
+  assert.deepEqual(q.calls.map(c => c.task), ['sync_deck'], 'no change for 4 minutes: the engine is read')
+  v.state.since = Date.now() - L.WATCH_SLOW_MS - 1000
+  v.tick(); await settle()
+  const h = n.app.innerHTML
+  assert.ok(h.includes('<b>Taking longer than usual.</b>') && h.includes('data-build-attach="1">Check now</button>') && h.includes('data-stop-build-go="1">Stop</button>'))
+})
+
+test('deck-simple-page: Continue where it stopped asks build_deck; Write the rest fresh writes every part fresh, then builds', async () => {
+  const p = proxy(reply('queued'))
+  const m = mount(fixture('failed'), middleware(true), {}, { apiProxy: p.apiProxy, timers: true })
+  await settle()
+  m.click({ continue: '1' }); await settle()
+  assert.deepEqual(p.calls, [{ kind: 'middleware', task: 'build_deck', input: {} }])
+  assert.equal(m.writes.length, 0)
+  const q = proxy(reply('queued'))
+  const n = mount(fixture('failed'), middleware(true), {}, { apiProxy: q.apiProxy, timers: true })
+  await settle()
+  n.click({ freshRest: '1' }); await settle()
+  assert.deepEqual(plain(n.writes[0]), { obj: { inputs: { fresh_parts: ['story', 'idea', 'exec', 'plan', 'case'] } }, action: 'write the rest fresh' })
+  assert.deepEqual(q.calls.map(c => c.task), ['build_deck'])
+})
+
+test('deck-simple-page: the Check panel left Start: what the deck could not fill is asked under Build, folded, and never holds the build', () => {
+  const f = fixture('storyline')
+  const withGaps: Fx = { ...f, intake: intakeData.intake }
+  assert.equal(mount({ ...withGaps, run: { state: 'draft', stages: [], gate: null } }).app.innerHTML.includes('id="check"'), false, 'not on Start')
+  const h = mount(withGaps).app.innerHTML
+  assert.match(h, /<details class="chk u-mt" data-check-fold><summary>Check: what the deck could not fill from what you gave<\/summary><section class="card sec" id="check">/)
 })
