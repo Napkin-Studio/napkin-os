@@ -70,10 +70,14 @@ fn check_instance(clan: &clan_sdk::ClanFile) -> ApiResult<()> {
 async fn save(
     State(ctx): State<Arc<AppCtx>>,
     Tenant(tenant): Tenant,
+    person: Option<axum::Extension<crate::tenant::Person>>,
+    account: Option<axum::Extension<crate::auth::Account>>,
     Path((_t, doc)): Path<(String, String)>,
     headers: HeaderMap,
     body: Bytes,
 ) -> ApiResult<Response> {
+    let me = person.map(|axum::Extension(p)| p.0).unwrap_or_default();
+    let my_name = account.and_then(|axum::Extension(a)| a.name);
     let ws = ctx.workspace(&tenant);
     let id = DocId::new(doc.clone());
     // another tenant's document does not exist in this tenant's tree: 404
@@ -112,15 +116,43 @@ async fn save(
         .map(|ts| crate::handoff_save::HandoffLog::new(ts.snapshots_dir()));
     let prepared = crate::handoff_save::prepare(&stored, &sent, &base, log.as_ref(), &doc)
         .map_err(|e| ApiError::new(422, e.to_string()))?;
+    let ring = ws
+        .tenant_store
+        .as_ref()
+        .map(|ts| crate::snapshots::Ring::new(ts.snapshots_dir()));
+    // A save that replaces a version someone else saved ("Save this as a new
+    // version" after a conflict, or a save over another person's last save)
+    // first keeps the version it replaces, whatever the 10-minute rule says:
+    // otherwise their work is on the server nowhere (baseline C5).
+    let stored_version = Version::of_archive(stored.raw_bytes());
+    if let Some(ring) = &ring {
+        let theirs = ring
+            .last_save(&doc)
+            .is_some_and(|l| l.version == stored_version.as_str() && l.by != me);
+        if (reason == Reason::Conflict || theirs) && prepared.base == stored_version.as_str() {
+            if let Err(e) = ring.record(
+                &doc,
+                Reason::Replaced,
+                stored.raw_bytes(),
+                now_ms().saturating_sub(1),
+            ) {
+                tracing::warn!(doc = %id, error = %e, "the replaced version's snapshot was not taken");
+            }
+        }
+    }
     drop(stored);
     drop(sent);
     let body = Bytes::from(prepared.bytes);
 
-    let version: Version = ws.store.apply(&Change::replace(
+    let version: Version = match ws.store.apply(&Change::replace(
         id.clone(),
         Version::new(prepared.base),
         body.to_vec(),
-    ))?;
+    )) {
+        Ok(v) => v,
+        Err(e) if e.status == 409 => return Ok(refused(&ws, ring.as_ref(), &doc, e)),
+        Err(e) => return Err(e.into()),
+    };
 
     // Every open tab shares this one session: re-read it, so it is on the new
     // archive and the next patch from it is based on the new version.
@@ -135,12 +167,20 @@ async fn save(
     );
 
     let mut snapshot = false;
-    if let Some(ts) = &ws.tenant_store {
-        let ring = crate::snapshots::Ring::new(ts.snapshots_dir());
+    if let Some(ring) = &ring {
         match ring.record(&doc, reason, &body, now_ms()) {
             Ok(taken) => snapshot = taken,
             // the save already happened; a missing snapshot is logged, not an error
             Err(e) => tracing::warn!(doc = %id, error = %e, "snapshot not taken"),
+        }
+        let note = crate::snapshots::LastSave {
+            version: version.as_str().to_string(),
+            by: me.clone(),
+            name: my_name.clone(),
+            at: saved_at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        };
+        if let Err(e) = ring.note_save(&doc, &note) {
+            tracing::warn!(doc = %id, error = %e, "who saved was not noted");
         }
     }
 
@@ -157,6 +197,70 @@ async fn save(
         resp.headers_mut().insert(header::ETAG, v);
     }
     Ok(resp)
+}
+
+/// `keith@wk` as a person reads it: "Keith".
+fn display(id: &str) -> String {
+    let user = id.split('@').next().unwrap_or(id);
+    let mut c = user.chars();
+    c.next()
+        .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+        .unwrap_or_default()
+}
+
+/// Who made the version now stored, and when: the whole-document save that
+/// made it, when one did; else the newest person's write in its chain (a
+/// handoff step is not a write to the work). `None` when neither says.
+pub fn winner(
+    ws: &crate::state::Workspace,
+    ring: Option<&crate::snapshots::Ring>,
+    doc: &str,
+) -> Option<(String, String, Option<String>)> {
+    let bytes = ws.store.read(&DocId::new(doc)).ok()?;
+    let latest = Version::of_archive(&bytes);
+    if let Some(l) = ring.and_then(|r| r.last_save(doc)) {
+        if l.version == latest.as_str() && !l.by.is_empty() {
+            let name = l.name.clone().unwrap_or_else(|| display(&l.by));
+            return Some((l.by, name, Some(l.at)));
+        }
+    }
+    let clan = clan_sdk::ClanFile::from_bytes(bytes).ok()?;
+    let chain =
+        clan_sdk::DecisionChain::from_yaml(&clan.read_entry("agent/decision-chain.yaml").ok()?)
+            .ok()?;
+    chain
+        .decisions
+        .iter()
+        .filter(|d| d.kind.as_deref() != Some(clan_sdk::handoff::LEASE_KIND))
+        .find_map(|d| {
+            let id = d.actor.as_deref()?.strip_prefix("human:")?.to_string();
+            Some((id.clone(), display(&id), Some(d.timestamp.clone())))
+        })
+}
+
+/// The 409 a refused save answers: the winner's version, as always, and who
+/// saved it and when, so the conflict box can say "Keith saved this at 10:42".
+fn refused(
+    ws: &crate::state::Workspace,
+    ring: Option<&crate::snapshots::Ring>,
+    doc: &str,
+    e: napkin_host::HostError,
+) -> Response {
+    let who = winner(ws, ring, doc);
+    let by = who
+        .as_ref()
+        .map(|(id, name, _)| json!({ "id": id, "name": name }));
+    let at = who.and_then(|(_, _, at)| at);
+    (
+        StatusCode::CONFLICT,
+        Json(json!({
+            "error": { "code": "conflict", "message": e.message },
+            "latest": e.latest,
+            "by": by,
+            "saved_at": at,
+        })),
+    )
+        .into_response()
 }
 
 /// An uploaded copy or import of a Production project is a document of its own:

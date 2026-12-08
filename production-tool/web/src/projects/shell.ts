@@ -305,7 +305,8 @@ export class Shell {
     return this.serial('Saving…', async () => {
       const { session, copy, server } = this.inConflict()
       const latest = await server.version(session.id)
-      await this.saveOver(session, copy, latest)
+      // `conflict`: the host keeps the version this replaces among the earlier saves, whatever its clock says (C5).
+      await this.saveOver(session, copy, latest, 'conflict')
     })
   }
 
@@ -330,12 +331,12 @@ export class Shell {
   }
 
   /** Save the open project on top of `theirs` (the relay's newest copy; null when it has none). */
-  private async saveOver(session: ProjectSession, copy: ServerCopy, theirs: ServerMark | null) {
+  private async saveOver(session: ProjectSession, copy: ServerCopy, theirs: ServerMark | null, reason: 'manual' | 'conflict' = 'manual') {
     await copy.settle(theirs)
     const clan = session.services.clan
     if (clan) {
       await clan.flush()
-      await clan.clan.mirrorNow('manual')
+      await clan.clan.mirrorNow(reason)
     }
   }
 

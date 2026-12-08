@@ -21,9 +21,14 @@ import { mediaUrls, setMediaBase, setWorkspace } from '../lib/media'
 export class SaveConflict extends Error {
   /** The version now on the host (bare hex), when it said. */
   readonly latest?: string
-  constructor(message: string, latest?: string) {
+  /** Who saved that version, by display name, and when (RFC 3339), when the host said. */
+  readonly by?: string
+  readonly at?: string
+  constructor(message: string, latest?: string, by?: string, at?: string) {
     super(message)
     this.latest = latest
+    this.by = by
+    this.at = at
   }
 }
 
@@ -157,19 +162,23 @@ export class ProjectServer {
   }
 
   /** Save the project. `ifMatch`: the version this copy started from (required by the host); SaveConflict when someone saved since. */
-  async save(id: string, bytes: Uint8Array, opts: { reason: 'interval' | 'accept' | 'manual' | 'handoff' | 'export' | 'landing'; ifMatch?: string }): Promise<{ etag: string; savedAt: string }> {
+  async save(id: string, bytes: Uint8Array, opts: { reason: 'interval' | 'accept' | 'manual' | 'handoff' | 'export' | 'landing' | 'conflict'; ifMatch?: string }): Promise<{ etag: string; savedAt: string }> {
     if (!opts.ifMatch) throw new TypeError('a save needs the version it is based on')
     const headers: Record<string, string> = { 'Content-Type': 'application/vnd.clan+zip', 'X-Clan-Reason': opts.reason, 'If-Match': wire(opts.ifMatch) }
     const res = await this.req(this.host, 'PUT', await this.doc(id, '/save'), { body: bytes as unknown as BodyInit, headers })
     if (res.status === 409) {
       let message = 'This project was saved from somewhere else since you opened it.'
       let latest: string | undefined
+      let by: string | undefined
+      let at: string | undefined
       try {
-        const body = (await res.json()) as { error?: { message?: string }; latest?: string }
+        const body = (await res.json()) as { error?: { message?: string }; latest?: string; by?: { name?: string } | null; saved_at?: string | null }
         message = body.error?.message ?? message
         latest = body.latest ? bare(body.latest) : undefined
+        by = body.by?.name || undefined
+        at = body.saved_at || undefined
       } catch { /* keep ours */ }
-      throw new SaveConflict(message, latest)
+      throw new SaveConflict(message, latest, by, at)
     }
     if (!res.ok) return this.fail(res)
     const body = (await res.json()) as { version: string; saved_at: string }

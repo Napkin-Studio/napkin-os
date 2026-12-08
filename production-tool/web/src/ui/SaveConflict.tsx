@@ -7,6 +7,14 @@ import { useServices, useShell } from '../app/context'
 import type { ServerCopy } from '../projects/serverCopy'
 import { saveThrough } from './useSave'
 
+/** " at 10:42" (today) or " on 3 Dec, 10:42"; nothing when the time is unknown. */
+export function whenOf(at: string | undefined, now = new Date()): string {
+  const t = at ? new Date(at) : null
+  if (!t || Number.isNaN(t.getTime())) return ''
+  const time = t.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+  return t.toDateString() === now.toDateString() ? ` at ${time}` : ` on ${t.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${time}`
+}
+
 export function SaveConflictBox() {
   const { serverCopy, clan } = useServices()
   return serverCopy ? <Box copy={serverCopy} owner={clan} /> : null
@@ -34,7 +42,9 @@ function Box({ copy, owner }: { copy: ServerCopy; owner: unknown }) {
   return (
     <div className="storenote conflict" role="alertdialog" aria-label="This project was saved somewhere else">
       <span>
-        <b>Not saved: this project was saved from another browser or tab since you opened it here.</b>{' '}
+        <b>{conflict.by
+          ? `Not saved: ${conflict.by} saved this project${whenOf(conflict.at)} since you opened it here.`
+          : 'Not saved: this project was saved from another browser or tab since you opened it here.'}</b>{' '}
         Nothing has been overwritten. Keep their version as a copy, or save yours as the newest version (theirs stays among the earlier saves).
         {error && <span className="conflict-error"> {error}</span>}
       </span>

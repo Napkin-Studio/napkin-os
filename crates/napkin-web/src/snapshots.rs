@@ -9,8 +9,11 @@
 //! ```
 //!
 //! A snapshot of the saved bytes is taken when the save's reason is `accept`,
-//! `handoff` or `export`, and for `interval`, `manual` and `landing` when the
-//! newest snapshot is ten minutes old or more. The newest [`KEEP`] are kept and
+//! `handoff`, `export` or `conflict`, and for `interval`, `manual` and `landing`
+//! when the newest snapshot is ten minutes old or more. A save that replaces a
+//! version someone else saved (`conflict`: "Save this as a new version") first
+//! snapshots the version it replaces (`replaced`), whatever the clock says, so
+//! the other person's work is always kept (baseline C5). The newest [`KEEP`] are kept and
 //! the newest is never removed. The ring lives inside the tenant's directory,
 //! beside `documents/`, so the library never lists it and another tenant never
 //! reaches it. Restoring is a documented copy.
@@ -32,6 +35,11 @@ pub enum Reason {
     Handoff,
     Export,
     Landing,
+    /// "Save this as a new version" after a conflict: the chosen save.
+    Conflict,
+    /// The version a save replaced when it was someone else's (never sent by a
+    /// browser: the host takes it before such a save).
+    Replaced,
 }
 
 impl Reason {
@@ -43,6 +51,7 @@ impl Reason {
             "handoff" => Self::Handoff,
             "export" => Self::Export,
             "landing" => Self::Landing,
+            "conflict" => Self::Conflict,
             _ => return None,
         })
     }
@@ -55,12 +64,17 @@ impl Reason {
             Self::Handoff => "handoff",
             Self::Export => "export",
             Self::Landing => "landing",
+            Self::Conflict => "conflict",
+            Self::Replaced => "replaced",
         }
     }
 
     /// A snapshot is taken whatever the clock says.
     pub fn always(self) -> bool {
-        matches!(self, Self::Accept | Self::Handoff | Self::Export)
+        matches!(
+            self,
+            Self::Accept | Self::Handoff | Self::Export | Self::Conflict | Self::Replaced
+        )
     }
 }
 
@@ -152,6 +166,46 @@ impl Ring {
         for (_, p) in all.into_iter().take(excess) {
             let _ = std::fs::remove_file(p);
         }
+    }
+}
+
+/// Who saved a document's current version through the whole-document save,
+/// kept beside its snapshots (`<doc>/last-save.json`): what the conflict answer
+/// names ("Keith saved this at 10:42") and what tells a save over someone
+/// else's version from a save over one's own.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct LastSave {
+    /// The version the save made.
+    pub version: String,
+    /// The person, `user@agency`.
+    pub by: String,
+    /// Their display name, when the account has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// RFC 3339.
+    pub at: String,
+}
+
+/// The file [`LastSave`] lives in, in the document's snapshot directory.
+pub const LAST_SAVE: &str = "last-save.json";
+
+impl Ring {
+    /// The last whole-document save of `slug`, if one was recorded.
+    pub fn last_save(&self, slug: &str) -> Option<LastSave> {
+        let text = std::fs::read_to_string(self.doc_dir(slug).join(LAST_SAVE)).ok()?;
+        serde_json::from_str(&text).ok()
+    }
+
+    /// Record the save that made `slug`'s current version (replacing the last).
+    pub fn note_save(&self, slug: &str, save: &LastSave) -> std::io::Result<()> {
+        let dir = self.doc_dir(slug);
+        std::fs::create_dir_all(&dir)?;
+        let tmp = dir.join(format!(".last-save-{}.tmp", std::process::id()));
+        std::fs::write(
+            &tmp,
+            serde_json::to_vec(save).map_err(std::io::Error::other)?,
+        )?;
+        std::fs::rename(&tmp, dir.join(LAST_SAVE))
     }
 }
 
