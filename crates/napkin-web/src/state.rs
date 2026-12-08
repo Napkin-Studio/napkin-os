@@ -129,6 +129,8 @@ pub struct AppCtx {
     /// Turns what the catalogs tell (`CatalogChange`) into pushed events on
     /// [`Self::events`]; handed out by [`Self::change_sink`].
     pub push: Arc<crate::events::PushSink>,
+    /// What `GET /desk` worked out per document version (`desk.rs`).
+    pub desk: crate::desk::DeskMemo,
     pub exports: ExportStore,
     pub meter: Meter,
     /// Origin the app frame loads from. Same-origin until the sandbox gets its
@@ -168,6 +170,7 @@ impl AppCtx {
             tokens: TokenStore::default(),
             events,
             push,
+            desk: Default::default(),
             exports: ExportStore::default(),
             meter: Meter::new(agent_cap),
             sandbox_origin,

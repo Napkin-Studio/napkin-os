@@ -92,6 +92,8 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/t/{tenant}/agent/endpoint", get(agent_endpoint))
         .route("/t/{tenant}/agent/prompt", post(agent_prompt))
         .route("/t/{tenant}/events", get(events))
+        // What the desk shows of many documents at once, no frame opened (desk.rs)
+        .route("/t/{tenant}/desk", get(crate::desk::desk))
         // The People page: who signs in, and their agencies (admin only; admin.rs)
         .merge(crate::admin::router())
         // Production's calls to the relay, and its landing inbox (production.rs)
