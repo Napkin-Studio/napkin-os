@@ -319,9 +319,12 @@ async fn main() {
         .with_media_base(napkin_web::media::from_env()),
     );
 
+    // TODO(phase-0): Shrey's 0a reload.
+    napkin_web::flags::spawn_reload(ctx.clone());
+
     let production = production(&identity);
     let app = napkin_web::router_full(
-        ctx,
+        ctx.clone(),
         settings.static_dir.as_deref(),
         identity,
         production.clone(),
@@ -345,10 +348,42 @@ async fn main() {
     );
 
     axum::serve(listener, app)
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
+        .with_graceful_shutdown(async move {
+            stop_signal().await;
             tracing::info!("shutting down");
+            // The hooks run as the stop arrives, before the drain: a stream still
+            // open must not keep them from running.
+            // TODO(phase-0): Shrey's 0a SIGTERM drain runs the hooks.
+            let hooks = ctx.clone();
+            napkin_web::lanes::blocking(napkin_web::lanes::Lane::Background, move || {
+                hooks.run_shutdown_hooks()
+            })
+            .await;
         })
         .await
         .expect("server error");
+}
+
+/// Ctrl-C, or SIGTERM (what a container platform sends before it kills a task).
+// TODO(phase-0): Shrey's 0a SIGTERM drain.
+async fn stop_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        match signal(SignalKind::terminate()) {
+            Ok(mut term) => {
+                tokio::select! {
+                    _ = tokio::signal::ctrl_c() => {}
+                    _ = term.recv() => {}
+                }
+            }
+            Err(_) => {
+                let _ = tokio::signal::ctrl_c().await;
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+    }
 }

@@ -137,6 +137,13 @@ pub struct AppCtx {
     /// told to the tool in `/api/session`.
     pub media_base: Option<String>,
     workspaces: Mutex<HashMap<TenantId, Arc<Workspace>>>,
+    /// The feature flags, re-read from `<root>/.napkin/flags.json` every 10 s
+    /// (`crate::flags::spawn_reload`). All off by default.
+    // TODO(phase-0): Shrey's 0a reload.
+    pub flags: parking_lot::RwLock<crate::flags::Flags>,
+    /// Run once when the process is told to stop (SIGTERM, Ctrl-C).
+    // TODO(phase-0): Shrey's 0a SIGTERM drain.
+    shutdown_hooks: parking_lot::Mutex<Vec<Box<dyn FnOnce() + Send>>>,
 }
 
 impl AppCtx {
@@ -147,7 +154,6 @@ impl AppCtx {
         agent_cap: u32,
     ) -> Self {
         Self {
-            root,
             seed: None,
             config,
             tokens: TokenStore::default(),
@@ -158,6 +164,31 @@ impl AppCtx {
             dogfood: None,
             media_base: None,
             workspaces: Mutex::new(HashMap::new()),
+            flags: parking_lot::RwLock::new(crate::flags::load(&root)),
+            shutdown_hooks: parking_lot::Mutex::new(Vec::new()),
+            root,
+        }
+    }
+
+    /// The data root: every tenant's directory is under it.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Run `f` once when the process is told to stop, before it exits.
+    // TODO(phase-0): Shrey's 0a SIGTERM drain.
+    pub fn on_shutdown(&self, f: Box<dyn FnOnce() + Send>) {
+        self.shutdown_hooks.lock().push(f);
+    }
+
+    /// Run every shutdown hook once, in the order they were added. A hook
+    /// that panics does not stop the others.
+    pub fn run_shutdown_hooks(&self) {
+        let hooks = std::mem::take(&mut *self.shutdown_hooks.lock());
+        for hook in hooks {
+            if std::panic::catch_unwind(std::panic::AssertUnwindSafe(hook)).is_err() {
+                tracing::warn!("a shutdown hook panicked");
+            }
         }
     }
 

@@ -42,7 +42,7 @@ pub fn describe(doc: &Document) -> OpenResult {
         created_at: manifest.created_at.clone(),
         updated_at: manifest.updated_at.clone(),
         document_type: manifest.document_type.clone(),
-        sha256: clan.sha256(),
+        sha256: doc.version().as_str().into(),
         file_count: manifest.files.len(),
         lineage: manifest.lineage.as_ref().map(|l| LineageInfo {
             parent_id: l.parent_id.clone(),

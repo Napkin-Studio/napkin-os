@@ -27,7 +27,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use napkin_host::{
-    Base, BlobInfo, BlobStore, Change, DocId, HostError, HostResult, Library, PartStore, Version,
+    Base, BlobInfo, BlobStore, Change, DocId, HostError, HostResult, Library, PartStore, Stamp,
+    Version,
 };
 
 /// What a trashed document said about itself, and who trashed it.
@@ -43,11 +44,41 @@ pub struct TrashNote {
     pub by: Option<String>,
 }
 
+/// One durable change to a tenant's documents, as the write listeners hear it.
+// TODO(phase-0): Shrey's 0b write-listener registry replaces this fallback.
+#[derive(Debug, Clone)]
+pub struct StoreEvent {
+    /// The tenant's directory name.
+    pub tenant: String,
+    /// The document's id in this store (`doc-…`, `app-…`, `home-…`).
+    pub path: DocId,
+    pub kind: StoreEventKind,
+}
+
+#[derive(Debug, Clone)]
+pub enum StoreEventKind {
+    /// The bytes are on disk: `version` is the version of the bytes actually
+    /// stored, `stamp` the file as a fresh descriptor sees it after the write.
+    Written {
+        version: Version,
+        stamp: Option<Stamp>,
+    },
+    Trashed,
+    Restored,
+    Purged,
+}
+
+/// A write listener: called on the blocking thread after every durable write.
+pub type StoreListener = Arc<dyn Fn(&StoreEvent) + Send + Sync>;
+
 pub struct TenantStore {
     root: PathBuf,
     /// One lock per document path: the version check and the write are one
     /// critical section, so two writers from the same version cannot both win.
     locks: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
+    /// Told after every durable write (apply, trash, restore, purge).
+    // TODO(phase-0): Shrey's 0b registry.
+    listeners: parking_lot::RwLock<Vec<StoreListener>>,
 }
 
 /// Distinguishes the temp files of concurrent writers within one process.
@@ -58,6 +89,36 @@ impl TenantStore {
         Self {
             root,
             locks: Mutex::new(HashMap::new()),
+            listeners: parking_lot::RwLock::new(Vec::new()),
+        }
+    }
+
+    /// Be told after every durable write to this tenant's documents.
+    // TODO(phase-0): Shrey's 0b registry.
+    pub fn add_listener(&self, f: StoreListener) {
+        self.listeners.write().push(f);
+    }
+
+    /// The tenant this store holds: its directory's name.
+    pub fn tenant(&self) -> String {
+        self.root
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    }
+
+    fn notify(&self, path: &DocId, kind: StoreEventKind) {
+        let listeners = self.listeners.read().clone();
+        if listeners.is_empty() {
+            return;
+        }
+        let event = StoreEvent {
+            tenant: self.tenant(),
+            path: path.clone(),
+            kind,
+        };
+        for l in &listeners {
+            l(&event);
         }
     }
 
@@ -134,6 +195,7 @@ impl TenantStore {
         if let Some(d) = path.parent() {
             sync_dir(d);
         }
+        self.notify(id, StoreEventKind::Trashed);
         Ok(())
     }
 
@@ -195,6 +257,7 @@ impl TenantStore {
         )));
         sync_dir(dir);
         sync_dir(&self.trash_dir());
+        self.notify(id, StoreEventKind::Restored);
         Ok(())
     }
 
@@ -270,6 +333,7 @@ impl TenantStore {
                 std::fs::remove_file(self.trash_dir().join(&name))
                     .map_err(|e| HostError::internal(e.to_string()))?;
                 let _ = std::fs::remove_file(self.trash_dir().join(name.replace(".clan", ".json")));
+                self.notify(&id, StoreEventKind::Purged);
             }
             out.push(id);
         }
@@ -359,6 +423,38 @@ pub(crate) fn write_durably(dir: &Path, target: &Path, bytes: &[u8]) -> HostResu
     Ok(())
 }
 
+/// `path` as a fresh descriptor sees it: inode, size and mtime from `fstat`.
+pub fn stamp_of(path: &Path) -> Option<Stamp> {
+    let m = std::fs::File::open(path).ok()?.metadata().ok()?;
+    Some(stamp_of_meta(&m))
+}
+
+/// The [`Stamp`] of metadata already in hand.
+pub fn stamp_of_meta(m: &std::fs::Metadata) -> Stamp {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        Stamp {
+            inode: m.ino(),
+            size: m.size(),
+            mtime_ns: m.mtime().saturating_mul(1_000_000_000) + m.mtime_nsec(),
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let mtime_ns = m
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_nanos() as i64);
+        Stamp {
+            inode: 0,
+            size: m.len(),
+            mtime_ns,
+        }
+    }
+}
+
 fn sync_dir(dir: &Path) {
     if let Ok(d) = std::fs::File::open(dir) {
         let _ = d.sync_all();
@@ -424,7 +520,17 @@ impl PartStore for TenantStore {
         let dir = path.parent().expect("a document path has a parent");
         std::fs::create_dir_all(dir).map_err(|e| HostError::internal(e.to_string()))?;
         write_durably(dir, &path, &change.bytes)?;
-        Ok(change.archive_version())
+        let version = change.archive_version();
+        if !self.listeners.read().is_empty() {
+            self.notify(
+                &change.doc,
+                StoreEventKind::Written {
+                    version: version.clone(),
+                    stamp: stamp_of(&path),
+                },
+            );
+        }
+        Ok(version)
     }
 
     fn blobs(&self) -> Option<&dyn BlobStore> {

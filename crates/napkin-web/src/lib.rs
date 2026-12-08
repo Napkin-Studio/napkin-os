@@ -25,6 +25,8 @@ pub mod error;
 pub mod etag;
 pub mod events;
 pub mod exports;
+pub mod flags;
+pub mod lanes;
 pub mod media;
 pub mod meter;
 pub mod people;

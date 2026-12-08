@@ -63,6 +63,18 @@ impl From<PathBuf> for DocId {
     }
 }
 
+/// What a file looked like when it was last read or written: its inode, size
+/// and modification time, from `fstat` on a fresh descriptor. Equal stamps
+/// mean the bytes have not been replaced since (a write renames a new file
+/// over the old one, so it gets a new inode); a store that has no files has
+/// none. Plain data, so the browser build keeps it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub struct Stamp {
+    pub inode: u64,
+    pub size: u64,
+    pub mtime_ns: i64,
+}
+
 /// Document bytes, and the single write funnel.
 pub trait PartStore: Send + Sync {
     /// The document as it stands now.

@@ -71,5 +71,5 @@ pub use session::{
 };
 #[cfg(feature = "native")]
 pub use store::FsStore;
-pub use store::{BlobInfo, BlobStore, DocId, DocStore, Library, PartStore};
+pub use store::{BlobInfo, BlobStore, DocId, DocStore, Library, PartStore, Stamp};
 pub use view::{LibraryView, ViewSource};
