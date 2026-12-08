@@ -2230,12 +2230,14 @@ def main(argv=None):
 
     pics, pic_findings, placed, icons = None, [], set(), {}
     if a.pictures or supplied or a.audience == "client":   # never ship what an earlier build left in a reused --out (a client folder above all)
-        lg = (deck["meta"].get("theme") or {}).get("logo") or {}   # the cleared client logo is a deck asset, not a picture: it outlives the wipe
-        lrec = (deck.get("assets") or {}).get(lg.get("asset")) or {}
-        lfile = a.out / lrec["file"] if lrec.get("file") else None
-        lbytes = lfile.read_bytes() if lfile and lfile.is_file() else None
+        kept = []   # the cleared client logo (and its dark-ground treatment) are deck assets, not pictures: they outlive the wipe
+        for aid in sorted(look.logo_asset_ids(deck)):
+            lrec = (deck.get("assets") or {}).get(aid) or {}
+            lfile = a.out / lrec["file"] if lrec.get("file") else None
+            if lfile and lfile.is_file():
+                kept.append((lfile, lfile.read_bytes()))
         images.wipe_outputs(a.out)
-        if lbytes is not None:
+        for lfile, lbytes in kept:
             lfile.parent.mkdir(parents=True, exist_ok=True)
             lfile.write_bytes(lbytes)
     if a.pictures or supplied:   # only what this audience draws is copied or derived: a client folder holds no byte of an unapproved picture

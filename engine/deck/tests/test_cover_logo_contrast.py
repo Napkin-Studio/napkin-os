@@ -75,3 +75,19 @@ def test_the_pptx_takes_the_on_dark_asset_on_a_dark_palette(tmp_path):
     assert cls._logo_file(me) == tmp_path / "assets/plate.png"
     me.p = SimpleNamespace(dark=False)
     assert cls._logo_file(me) == tmp_path / "assets/plain.png"
+
+
+def test_the_dark_ground_logo_survives_the_asset_prune(tmp_path):
+    from deck import images
+    deck = _deck(tmp_path)
+    deck["slides"], deck["order"] = {}, []
+    deck["assets"]["img_stray"] = {"file": "assets/stray.png"}
+    assert look.logo_asset_ids(deck) == {"img_plain", "img_plate"}
+    images.prune_assets(deck)
+    assert set(deck["assets"]) == {"img_plain", "img_plate"}, "the local run lost the plate here: the logo vanished from the cover"
+
+
+def test_a_lost_treatment_falls_back_to_the_logo(tmp_path):
+    deck = _deck(tmp_path)
+    del deck["assets"]["img_plate"]
+    assert render_web._cover_logo(deck, tmp_path, dark=True), "never no logo because the treatment went missing"

@@ -557,6 +557,12 @@ def plated(data, plate_hex: str) -> bytes:
     return buf.getvalue()
 
 
+def logo_asset_ids(deck: dict) -> set:
+    """The deck assets the cleared logo uses (``meta.theme.logo.asset`` and its dark-ground treatment): kept like the pictures a slot holds."""
+    lg = (((deck or {}).get("meta") or {}).get("theme") or {}).get("logo") or {}
+    return {x for x in (lg.get("asset"), (lg.get("on_dark") or {}).get("asset")) if x}
+
+
 def logo_on_ground(placed, variants: dict, ground_hex: str, plate_hex: str) -> tuple[bytes, str, float]:
     """``(png, treatment, share)``: what to draw on ``ground_hex``. ``placed`` is the logo the look cleared; ``variants`` the kit's other
     logos ({variant: data}). Treatment ``as_is`` (it reads), ``variant:<name>`` (another of the kit's logos reads), or ``plate`` (on the

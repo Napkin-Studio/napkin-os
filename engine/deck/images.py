@@ -1300,7 +1300,8 @@ def register_assets(deck: dict, assets: dict) -> None:
 def prune_assets(deck: dict) -> None:
     """Drop asset records no slot holds (a supplied picture can replace a frame): one record per picture in use, none left over."""
     used = {im.get("asset") for _, _, im in image_slots(deck)} | {(im.get("candidate") or {}).get("asset") for _, _, im in image_slots(deck)}
-    used.add((((deck.get("meta") or {}).get("theme") or {}).get("logo") or {}).get("asset"))   # the cleared client logo is a deck asset no slot holds
+    from .look import logo_asset_ids   # noqa: PLC0415
+    used |= logo_asset_ids(deck)   # the cleared client logo (and its dark-ground treatment) are deck assets no slot holds
     for aid in [k for k in (deck.get("assets") or {}) if k not in used]:
         del deck["assets"][aid]
     if "assets" in deck and not deck["assets"]:

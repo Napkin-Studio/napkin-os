@@ -859,7 +859,7 @@ def _cover_logo(deck, assets_dir, dark: bool = False) -> str | None:
     lg = (deck["meta"].get("theme") or {}).get("logo")
     if lg:
         aid = (lg.get("on_dark") or {}).get("asset") if dark and (lg.get("on_dark") or {}).get("asset") else lg.get("asset")
-        rec = (deck.get("assets") or {}).get(aid) or {}
+        rec = (deck.get("assets") or {}).get(aid) or (deck.get("assets") or {}).get(lg.get("asset")) or {}   # a lost treatment: the logo as before
         f = Path(assets_dir) / rec["file"] if assets_dir and rec.get("file") else None
         if lg.get("placement") == "none" or not (f and f.is_file()):
             return None
