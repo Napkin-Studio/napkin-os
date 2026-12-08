@@ -228,6 +228,18 @@
           "type": "boolean",
           "description": "Stop at every step (owner decision 2026-12-05): true holds the build at the storyline, the territory and the idea for the person. False or absent: the person approves the storyline and the deck builder may pick the territory and the idea itself when the choice is clear (run.auto says which and why). Written by the Start switch; build_deck sends it to the engine unchanged."
         },
+        "exclude_upstream": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "type": "string", "minLength": 1, "maxLength": 240 },
+          "description": "deck-simple-page: the sources the person unticked on Start: an upstream document's id, 'research' (the research members) or '<Territories id>#<route id>'. build_deck leaves them out of what the engine reads and sends the list as inputs.exclude_upstream."
+        },
+        "fresh_parts": {
+          "type": "array",
+          "maxItems": 5,
+          "items": { "enum": ["story", "idea", "exec", "plan", "case"] },
+          "description": "deck-simple-page: the parts to write fresh instead of reusing what a source says (storyline, idea, executions, plan and measurement, competition/risks/case). Absent: reuse wherever a source has it."
+        },
         "text_mode": {
           "enum": [
             "condense",

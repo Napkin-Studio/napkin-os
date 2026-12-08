@@ -29,9 +29,11 @@ log = logging.getLogger("napkin.deck")
 #: The run keys the middleware writes. The app writes the others (approvals, decisions, gate_requests): never touched here.
 RUN_OWNED = ("state", "stage", "stages", "gate", "agent", "checks", "error", "done", "images", "types", "human", "mode", "auto", "documents")   # human, mode: deck-gate-edits; auto: the straight-through run (the engine's own passes at gates 2 and 3)
 #: documents (package 61): each attached file and whether the engine read it ({name, read, why?}), which the Start screen's Documents list shows.
-#: Costs are for the Napkin team only and never reach the product (Sai, 19 Nov 2026). The
-#: engine's view still carries its own figures; they are dropped here, at the edge: never written into the document, and an older document's
-#: run.cost_usd is deleted. The picture cards in run.images keep their prices: a person's yes to a spend must show what it spends.
+#: Costs: the rule of 19 Nov 2026 kept every cost out of the product. The approved Deck page (deck-simple-page, Sai 2026-12-08) shows the run's
+#: cost so far under the circle, so the engine's own run.cost_usd is written as it reports it (COST_TO_PAGE). False restores the old rule:
+#: the figure is dropped here, at the edge, and an older document's run.cost_usd is deleted. The report's cost figures stay dropped either
+#: way, and the picture cards in run.images keep their prices: a person's yes to a spend must show what it spends.
+COST_TO_PAGE = True
 COST_RUN_KEYS = ("cost_usd",)
 COST_REPORT_KEYS = ("cost_usd", "engine_usd_total", "usd_basis")
 
@@ -264,8 +266,11 @@ class DeckJob:
                         patch_run[k] = None   # a key the run no longer has (the agent at a gate, the gate once approved) is deleted
                 elif old.get(k) != nv:
                     patch_run[k] = diff(old.get(k), nv)
-            for k in COST_RUN_KEYS:   # an older document's cost readout is removed, never refreshed
-                if old.get(k) is not None:
+            for k in COST_RUN_KEYS:   # the engine's cost so far (COST_TO_PAGE), else an older document's readout is removed, never refreshed
+                nv = run.get(k) if COST_TO_PAGE and isinstance(run.get(k), (int, float)) and not isinstance(run.get(k), bool) else None
+                if nv is not None and old.get(k) != nv:
+                    patch_run[k] = nv
+                elif nv is None and old.get(k) is not None and not COST_TO_PAGE:
                     patch_run[k] = None
             payload = {}
             pv = no_costs(view.get("payload") or {})
@@ -329,3 +334,46 @@ class DeckJob:
             else:
                 s = "The deck engine is running." if self.state == "running" else "queued"
             return {"summary": s, "engine": {"state": self.engine_state, "mode": self.mode, "notices": list(self.notices)}}
+
+
+# -- sync_deck@1: the engine's real state, read once and written back (deck-simple-page) ------------------------------------------------
+#: How long one sync keeps asking an engine that does not answer (a restart, a deploy): short, a person is waiting on the page.
+SYNC_WINDOW = 6.0
+#: What a document that says it builds reads when the engine holds no run of it (a new engine, a wiped disk): Build deck starts it again.
+NO_RUN = "The deck builder no longer holds this deck's run. Press Continue where it stopped: Build deck picks it up again."
+SYNC_SUMMARY = {"building": "The deck is still building.", "gate": "The deck waits for your sign-off.", "done": "The deck is built.",
+                "failed": "The build stopped. What was finished is kept.", "no_run": NO_RUN}
+
+
+def sync(req, caps, port, jid) -> tuple[dict, object]:
+    """sync_deck: read ``GET /run/<doc>`` once and turn it into the change a build's poll would write (the same chunk, read-set and decision:
+    a DeckJob that is never started takes the one view). Read-only on the engine: no POST, so no segment starts and nothing is spent.
+    A 404 ``no_run`` writes the run failed and retryable when the document still says it builds or waits, so the page shows Continue;
+    otherwise it writes nothing. -> (result, change)."""
+    job = DeckJob(jid, "sync_deck", req.handler, req, caps, port=port, body={})
+    old = job.W.get("run") if isinstance(job.W.get("run"), dict) else {}
+    try:
+        view = job._ask(lambda: port.poll(req.doc), SYNC_WINDOW)
+    except eng.EngineError as e:
+        if e.status != 404:
+            raise
+        state = "no_run"
+        if old.get("state") in ("building", "gate"):
+            row = old.get("stage") or "inputs"
+            stages = []
+            for s in old.get("stages") or []:
+                s = dict(s)
+                if s.get("id") == row and s.get("status") == "now":
+                    s["status"], s["sub"] = "failed", "Stopped"
+                stages.append(s)
+            patch = {"state": "failed", "stage": row, "gate": None, "error": {"stage": row, "message": NO_RUN, "retryable": True, "kind": "no_run"},
+                     "agent": {"key": ROW_AGENT.get(row) or "deck", "activity": "error"}}
+            if stages:
+                patch["stages"] = stages
+            job._add(patch, {}, "no run of this document")
+        result = {"summary": NO_RUN, "engine": {"state": state, "mode": None, "notices": []}}
+        return result, combine(req.doc, job.chunks)
+    job._take(view)
+    result = {"summary": SYNC_SUMMARY.get(view["state"], "The deck's state was read."),
+              "engine": {"state": view["state"], "mode": view.get("mode"), "notices": list(view.get("notices") or [])}}
+    return result, job.reply_change(req.clan)

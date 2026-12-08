@@ -3,11 +3,12 @@
 #
 #   scripts/deck-local.sh            # replays a recorded run (Fernley, a fictional client): free, no model
 #   NAPKIN_DECK_LIVE=1 scripts/deck-local.sh   # the REAL engine: your prompt, paid model calls, about 0.65 to 1.25 USD a deck,
-#                                              # stopping at NAPKIN_DECK_MAX_USD (default 2.00) a run. No recording is replayed.
+#                                              # NAPKIN_DECK_MAX_USD defaults to 1000 here: the spend cap is off for local runs (deck-simple-page;
+#                                              # never 0, which the engine reads as a cap of nothing). No recording is replayed.
 #
 # Open http://127.0.0.1:8099/ , start a Deck Maker document, type a prompt and press Build deck. The run stops at the storyline,
 # territories and idea gates; approve each to go on. Ctrl-C stops everything. Ports: web 8099, middleware 8795, engine 8793
-# (override DECK_WEB_PORT, DECK_ENGINE_PORT, DECK_MW_PORT; DECK_ENGINE_RENDER=web makes the exports clean, as the cloud's are); it never touches 8787 or 8788. Env it reads: NAPKIN_DECK_LIVE, NAPKIN_DECK_MAX_USD (default 2.00),
+# (override DECK_WEB_PORT, DECK_ENGINE_PORT, DECK_MW_PORT; DECK_ENGINE_RENDER=web makes the exports clean, as the cloud's are); it never touches 8787 or 8788. Env it reads: NAPKIN_DECK_LIVE, NAPKIN_DECK_MAX_USD (default 1000 here: cap off),
 # NAPKIN_DECK_REPLAY (a folder of recorded stages), NAPKIN_DECK_RENDER (0 skips the pptx, web and pdf files: no LibreOffice needed;
 # default 0 here unless soffice and pdftoppm are installed), NAPKIN_WEB_BIN (a built napkin-web binary, else cargo run).
 # Live runs use the engine's own model access: ANTHROPIC_API_KEY, else the one local model backend (scripts/model-local,
@@ -49,7 +50,7 @@ pids=()
 stop() { for p in "${pids[@]:-}"; do kill "$p" 2>/dev/null || true; done; }
 trap stop EXIT INT TERM
 
-( cd "$ROOT/engine" && NAPKIN_DECK_DATA="$RUN/engine" NAPKIN_DECK_PORT="$ENGINE_PORT" NAPKIN_DECK_REPLAY="$REPLAY" NAPKIN_DECK_RENDER="${DECK_ENGINE_RENDER:-}" PYTHONPATH=. \
+( cd "$ROOT/engine" && NAPKIN_DECK_MAX_USD="${NAPKIN_DECK_MAX_USD:-1000}" NAPKIN_DECK_DATA="$RUN/engine" NAPKIN_DECK_PORT="$ENGINE_PORT" NAPKIN_DECK_REPLAY="$REPLAY" NAPKIN_DECK_RENDER="${DECK_ENGINE_RENDER:-}" PYTHONPATH=. \
   exec uv run --quiet --no-project --python 3.12 --with numpy --with requests --with httpx --with pypdf --with fonttools --with python-dotenv --with boto3 --with pdfplumber --with python-docx --with PyYAML --with python-pptx --with lxml --with jsonschema --with anthropic --with pillow \
   python -m deck.server ) > "$RUN/logs/engine.log" 2>&1 &
 pids+=($!)
@@ -69,6 +70,6 @@ for url in "http://127.0.0.1:$ENGINE_PORT/status" "http://127.0.0.1:$MW_PORT/hea
   curl -fs "$url" >/dev/null 2>&1 || { echo "did not start: $url (see $RUN/logs)"; exit 1; }
 done
 echo "Deck Maker: http://127.0.0.1:$WEB_PORT/   (engine :$ENGINE_PORT, middleware :$MW_PORT; logs in $RUN/logs)"
-if [ "${NAPKIN_DECK_LIVE:-}" = 1 ]; then echo "LIVE: the real engine on your prompt. Paid model calls ($MODEL_WIRE), capped at ${NAPKIN_DECK_MAX_USD:-2.00} USD a run."; else echo "Replay only: free, no model."; fi
+if [ "${NAPKIN_DECK_LIVE:-}" = 1 ]; then echo "LIVE: the real engine on your prompt. Paid model calls ($MODEL_WIRE), capped at ${NAPKIN_DECK_MAX_USD:-1000} USD a run (cap off locally)."; else echo "Replay only: free, no model."; fi
 [ "$RENDER" = 1 ] || echo "Files (pptx, web, pdf) are skipped: soffice and pdftoppm are not both installed."
 wait
