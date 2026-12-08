@@ -6,7 +6,9 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
-rust-version.workspace = true
+# 1.89: std::fs::File::lock, the advisory lock behind safe in-place rewrites
+# (src/safe_write.rs). The SDK keeps the workspace MSRV.
+rust-version = "1.89"
 keywords.workspace = true
 categories.workspace = true
 
