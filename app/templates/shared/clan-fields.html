@@ -3162,3 +3162,112 @@ var ClanFields=(function(){
           fieldContest:fieldContestOf, versionsBadge:versionsBadge, versionWho:whoWrote};
 })();
 </script>
+<script>
+/* One person at a time on a field (multi-user-sync, edit locks; docs/contracts/os-layer.md "Edit locks").
+   The server keeps who is editing which field of this document (napkin-web edit_locks). A page takes a
+   field before the first keystroke (take), says every few seconds that it still holds it and whether the
+   person typed (beat), and lets go on Done, Cancel or leaving (release). Ask to release and Take over are
+   the blocked person's. The shell passes the agency's lock events in (clan:edit-lock): a frame cannot open
+   a socket of its own. Answers and events carry who and where, never a field's words. A host alone (the
+   desktop) answers every field as yours (solo).
+   What it tells the page, on window: clan:edit-lock (anything changed: redraw), clan:edit-lock-lost
+   {field, by} (this page lost a field it held: keep its unsaved words in the picker), clan:edit-lock-asked
+   {field, by} (someone asks for a field this page holds), clan:edit-lock-granted {field} (a field this page
+   asked for is its now), clan:agent-wait {state, fields, name, jobState} (an agent's version waits or landed). */
+var ClanLocks=(function(){
+  var SCHEME=(navigator.userAgent.indexOf('Windows')!==-1)?'http://clan.localhost':'clan://localhost';
+  // This page's own name among the person's tabs: two tabs of one person are two holders.
+  var TAB='tab_'+Math.random().toString(36).slice(2,10)+Date.now().toString(36);
+  var HELD={}, TYPED={}, OTHERS={}, ME=null, TIMER=null, BEAT_MS=10000, SOLO=false;
+  function post(op, body){
+    body=body||{}; body.tab=TAB;
+    return fetch(SCHEME+'/edit-lock/'+op, {method:'POST', body:JSON.stringify(body), keepalive:op==='release'})
+      .then(function(r){ return r.json().catch(function(){ return {ok:false}; }); });
+  }
+  function tell(type, detail){ try{ window.dispatchEvent(new CustomEvent(type, {detail:detail})); }catch(e){} }
+  function heard(r){
+    if(r&&r.you&&typeof r.you.person==='string') ME=r.you.person;
+    if(r&&r.solo) SOLO=true;
+    if(r&&+r.beat_ms>=1000) BEAT_MS=+r.beat_ms;
+    return r;
+  }
+  // Someone else's hold, as the page draws it.
+  function other(h, field){
+    return {field:field, person:h.person, name:h.name||'Someone', mine:!!h.mine, stale:!!h.stale,
+      canTakeOver:!!h.can_take_over, inMs:Math.max(0, +h.take_over_in_ms||0)};
+  }
+  function start(){ if(!TIMER&&!SOLO) TIMER=setInterval(beat, BEAT_MS); }
+  function stop(){ if(TIMER&&!Object.keys(HELD).length){ clearInterval(TIMER); TIMER=null; } }
+  function mine(field){ HELD[field]=1; delete OTHERS[field]; start(); }
+  function answered(field){ return function(r){ heard(r); if(r&&r.held) mine(field); else if(r&&r.holder) OTHERS[field]=other(r.holder, field); return r; }; }
+  function take(field){ return post('take', {field:field}).then(answered(field)); }
+  function takeOver(field){ return post('take-over', {field:field}).then(answered(field)); }
+  function release(field){
+    if(!HELD[field]) return Promise.resolve(null);
+    delete HELD[field]; delete TYPED[field]; stop();
+    return post('release', {field:field}).catch(function(){ return null; });
+  }
+  function releaseAll(){ if(!Object.keys(HELD).length) return; HELD={}; TYPED={}; stop(); try{ post('release', {}).catch(function(){}); }catch(e){} }
+  function ask(field){ return post('ask', {field:field}).then(heard); }
+  // The person typed in a field this page holds: the next beat says so (Take over waits on it).
+  function touch(field){ if(HELD[field]) TYPED[field]=1; }
+  function lost(field, by){ delete HELD[field]; delete TYPED[field]; stop(); tell('clan:edit-lock-lost', {field:field, by:by||null}); }
+  function beat(){
+    var fields=Object.keys(HELD); if(!fields.length){ stop(); return Promise.resolve(null); }
+    var active=Object.keys(TYPED); TYPED={};
+    return post('beat', {fields:fields, active:active}).then(function(r){
+      if(!r||!r.ok) return r;
+      (r.lost||[]).forEach(function(x){ if(x&&HELD[x.field]) lost(x.field, x.by); });
+      // Nobody holds it and nothing says it was taken: the server restarted. Take it again; if someone else has it now,
+      // it is lost like a take-over (the words go to the picker).
+      (r.gone||[]).forEach(function(f){
+        if(!HELD[f]) return;
+        take(f).then(function(t){ if(!(t&&t.held)) lost(f, t&&t.holder?{person:t.holder.person, name:t.holder.name}:null); });
+      });
+      return r;
+    }, function(){ return null; });
+  }
+  // Every field someone holds on this document, as this person is told it.
+  function list(){
+    return post('list', {}).then(function(r){
+      heard(r);
+      if(r&&r.ok){ OTHERS={}; (r.locks||[]).forEach(function(l){ if(l&&!l.yours&&typeof l.field==='string') OTHERS[l.field]=other(l, l.field); }); tell('clan:edit-lock', {state:'list'}); }
+      return r;
+    }, function(){ return null; });
+  }
+  // A lock event from the agency's stream; the shell passes in only this document's.
+  function onEvent(e){
+    if(!e||typeof e!=='object'||typeof e.state!=='string') return;
+    var f=typeof e.field==='string'?e.field:'', here=e.tab===TAB, same=!!ME&&e.person===ME;
+    var held={field:f, person:e.person, name:e.name||'Someone', mine:same, stale:false, canTakeOver:same, inMs:0};
+    if(e.state==='taken'){
+      if(here){ if(!HELD[f]){ mine(f); tell('clan:edit-lock-granted', {field:f, afterAsk:!!e.after_ask}); } }
+      else OTHERS[f]=held;
+    } else if(e.state==='released'){
+      if(OTHERS[f]&&OTHERS[f].person===e.person) delete OTHERS[f];
+    } else if(e.state==='taken_over'){
+      var from=e.from||{};
+      if(from.tab===TAB&&HELD[f]) lost(f, {person:e.person, name:e.name});
+      if(here) mine(f); else OTHERS[f]=held;
+    } else if(e.state==='asked'){
+      var to=e.to||{};
+      if(to.tab===TAB&&HELD[f]) tell('clan:edit-lock-asked', {field:f, by:{person:e.person, name:e.name||'Someone'}});
+    } else if(e.state==='agent_waiting'||e.state==='agent_landed'){
+      tell('clan:agent-wait', {state:e.state, fields:Array.isArray(e.fields)?e.fields:(f?[f]:[]), name:e.name||'An agent', jobState:e.job_state||''});
+    }
+    tell('clan:edit-lock', {state:e.state, field:f});
+  }
+  window.addEventListener('message', function(e){
+    var m=e.data; if(e.source!==window.parent||!m||m.type!=='clan:edit-lock') return;
+    onEvent(m.event);
+  });
+  // Leaving lets go of everything this page holds; coming back online beats at once (a lost field is told then).
+  window.addEventListener('pagehide', releaseAll);
+  window.addEventListener('online', function(){ beat(); });
+  return {tab:TAB, take:take, takeOver:takeOver, release:release, releaseAll:releaseAll, ask:ask, touch:touch, beat:beat,
+          list:list, onEvent:onEvent, me:function(){ return ME; },
+          // Someone else (or this person in another tab) holding `field`, as this page last heard: {name, mine, stale,
+          // canTakeOver, inMs} or null. holds(field): this page holds it.
+          holder:function(field){ return OTHERS[field]||null; }, holds:function(field){ return !!HELD[field]; }};
+})();
+</script>
