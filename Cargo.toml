@@ -37,3 +37,9 @@ base64 = "0.22"
 clap = { version = "4", features = ["derive"] }
 anyhow = "1"
 tempfile = "3"
+
+[profile.dev]
+# Line tables keep panic and backtrace line numbers; dropping the variable-level debug info
+# shrinks target/ (each test binary was ~200 MB) and speeds cold builds. Set debug = true
+# locally when a debugger needs to step through variables.
+debug = "line-tables-only"

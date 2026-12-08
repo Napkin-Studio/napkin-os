@@ -61,7 +61,7 @@ suites, and `--list` to see what would run.
 |---|---|---|
 | rust | fmt, clippy, test on clan-sdk, clan-cli, napkin-host, napkin-web | `crates/`, `Cargo.*`, `spec/` |
 | wasm | wasm32 builds of clan-sdk, napkin-host (no `native`), napkin-wasm | sdk, host, wasm, `spec/` |
-| conformance | `test-sandbox/pipeline/conformance.mjs` against the release CLI | sdk, cli, `test-sandbox/` |
+| conformance | `test-sandbox/pipeline/conformance.mjs` against the debug CLI (CI builds the release one) | sdk, cli, `test-sandbox/` |
 | frontend | `npm run lint`, `npm test`, `npm run build` in `app/` | `app/` (not src-tauri), sdk |
 | desktop | `cargo check -p clan-app` (CI also bundles a .deb) | `app/src-tauri/` |
 | engine | offline pytest: engine/rag, engine/agent-server, mock-agent | `engine/`, `mock-agent/` |
