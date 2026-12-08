@@ -2189,9 +2189,9 @@ frame token minted and no frame opened (features/catalog-push §6). It replaces
 `Host.docOps(path)` (a `/d` open, a token, then `/decisions`, `/upstream` and
 `entry/data`) in `useDeskFacts.ts`, `useDocCounts.ts`, `lenses.ts` and
 `useProductionBlank.ts`. Tenant-gated like every `/api/t/{tenant}` route. Works
-with the `catalog` flag off (each document read as `/d` reads it) and on (an
-unmoved document answered from the catalog's version and upstream memo, with
-no document bytes read).
+with the `catalog` flag off (each document read once, transiently, never
+through the open-session cache) and on (an unmoved document answered from the
+catalog's version and upstream memo, with no document bytes read).
 
 `paths` is comma-separated store ids; each distinct path is answered once;
 more than 200 is a `400`. The reply is `{"docs": {"<path>": <answer>}}`:

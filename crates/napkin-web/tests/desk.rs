@@ -254,3 +254,25 @@ async fn another_agency_cannot_read_the_desk() {
     let v = desk(&s, &pia, &[&doc]).await.json();
     assert!(v["docs"][&doc]["error"].is_string());
 }
+
+// Review 2026-12-08: the desk read through the 32-entry session cache, so a
+// desk of many documents evicted the sessions people had open (and their caches).
+#[tokio::test]
+async fn the_desk_leaves_the_open_sessions_alone() {
+    let s = server();
+    let me = sign_in(&s, "visionary", "napkin").await;
+    let open = instance(&s, &me, RESEARCH, "Open");
+    let ws = s.ctx.workspace(&me.tenant);
+    ws.session(&DocId::new(&open)).unwrap().set_edit_mode(true);
+    let others: Vec<String> = (0..40)
+        .map(|i| instance(&s, &me, RESEARCH, &format!("Other {i}")))
+        .collect();
+    let refs: Vec<&str> = others.iter().map(String::as_str).collect();
+    let r = desk(&s, &me, &refs).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json()["docs"].as_object().unwrap().len(), 40);
+    assert!(
+        ws.session(&DocId::new(&open)).unwrap().edit_mode(),
+        "the open document's session is still the one it was"
+    );
+}

@@ -10,13 +10,13 @@
 //! `useProductionBlank.ts`). The shape is in docs/contracts/os-layer.md
 //! ("The desk route").
 //!
-//! Each answer is worked out from the session's decision view
-//! (`Session::decisions_view`), the stored data (`data_raw`) and the upstream
+//! Each answer is worked out from the decision view for no viewer (what
+//! `Session::decisions_view` caches), the stored data (`data_raw`) and the upstream
 //! status (from the catalog's memo when the catalog is on), and kept per
 //! document version. With the catalog on and ready, a document whose version
 //! and parents have not moved is answered inline from what was kept; anything
-//! else is worked out in the Scan lane. With it off, every path is read as
-//! `/d/{doc}` reads it, in the Scan lane. `you` is the shell's: the editor
+//! else is read once, transiently (never through the session cache), in the
+//! Scan lane. With it off, every path is read that way. `you` is the shell's: the editor
 //! carries the actor, and the shell compares it with its own.
 
 use std::collections::{HashMap, HashSet};
@@ -25,7 +25,7 @@ use std::sync::Arc;
 use axum::extract::{Query, State};
 use axum::{Extension, Json};
 use napkin_host::catalog::Catalog;
-use napkin_host::{Ctx, DocId, Session};
+use napkin_host::{Ctx, DocId, Document};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
@@ -210,34 +210,17 @@ fn work_out(ctx: &AppCtx, ws: &Workspace, tenant: &TenantId, actx: &Ctx, path: &
     if bad_path(path) {
         return refused(path, "not a document path");
     }
-    let id = DocId::new(path);
-    let known = ws
-        .store
-        .catalog()
-        .filter(|c| c.ready())
-        .and_then(|c| c.card(path))
-        .map(|c| c.version.clone());
-    // With the catalog's version in hand a cached session that holds it is
-    // used as it is; otherwise the document is read now, as `/d/{doc}` does.
-    let session = match known {
-        Some(v) => match ws.session(&id) {
-            Ok(s) if s.current_version().is_some_and(|c| c.as_str() == v) => Ok(s),
-            Ok(_) => ws.open(&id).map(|(s, _)| s),
-            Err(e) => Err(e),
-        },
-        None => ws.open(&id).map(|(s, _)| s),
-    };
-    let session = match session {
-        Ok(s) => s,
+    // A transient read, as the scan does: the workspace's session cache (32
+    // open documents, with their own caches) is neither filled nor reordered
+    // by a desk, whatever the flag.
+    let doc = match Document::load(ws.store.parts(), DocId::new(path)) {
+        Ok(d) => d,
         Err(e) => return refused(path, e.message),
     };
-    let Some(version) = session.current_version() else {
-        return refused(path, "no such document");
-    };
-    let version = version.as_str().to_string();
+    let version = doc.version().as_str().to_string();
     let facts = match ctx.desk.get(tenant, path, &version) {
         Some(f) => f,
-        None => match facts_of(&session) {
+        None => match facts_of(&doc) {
             Ok(f) => {
                 let f = Arc::new(f);
                 ctx.desk.put(tenant, path, &version, f.clone());
@@ -249,10 +232,9 @@ fn work_out(ctx: &AppCtx, ws: &Workspace, tenant: &TenantId, actx: &Ctx, path: &
     let up = if facts.contains_key("problem") {
         Value::Null
     } else {
-        session
-            .upstream_as(actx)
-            .map(|u| upstream_changed(&u))
-            .unwrap_or(Value::Null)
+        upstream_changed(&napkin_host::library::upstream_status(
+            &*ws.store, actx, &doc,
+        ))
     };
     assemble(path, &version, &facts, up)
 }
@@ -284,17 +266,12 @@ fn upstream_changed(up: &Value) -> Value {
 
 /// Everything kept per version: from the decision view (no viewer marked),
 /// the stored data and the manifest.
-fn facts_of(session: &Session) -> Result<Map<String, Value>, String> {
-    let view = session.decisions_view().map_err(|e| e.message)?;
-    let view = serde_json::to_value(&*view).map_err(|e| e.to_string())?;
-    let (data, file_count) = session
-        .read(|d| {
-            Ok((
-                napkin_host::ops::read::data_raw(d),
-                d.clan().manifest().files.len(),
-            ))
-        })
-        .map_err(|e| e.message)?;
+fn facts_of(doc: &Document) -> Result<Map<String, Value>, String> {
+    // What `Session::decisions_view` caches: the view for no viewer.
+    let view = napkin_host::ops::decisions::decisions_for(doc, None).map_err(|e| e.message)?;
+    let view = serde_json::to_value(&view).map_err(|e| e.to_string())?;
+    let data = napkin_host::ops::read::data_raw(doc);
+    let file_count = doc.clan().manifest().files.len();
     let mut out = Map::new();
     out.insert("fileCount".into(), json!(file_count));
     out.insert("board".into(), board_count(&data));
