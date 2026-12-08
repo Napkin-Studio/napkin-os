@@ -168,3 +168,15 @@ def test_one_sign_off_the_storyline_gate(monkeypatch, tmp_path):
     assert server.plan_segment("agency", present, {}, None, auto) == (None, "storyline")
     yes = {"storyline": {"decision": "approve", "by": "human:x"}}
     assert server.plan_segment("agency", present, yes, None, auto) == (None, None), "after the one sign-off the deck builds"
+
+
+def test_a_message_the_route_already_says_is_placed_with_the_route_line():
+    tps = [{"key": "radio", "label": "Radio", "lines": ["Weekend returns from 29 euro.", "Linea. The weekend starts when you sit down."]},
+           {"key": "headlines", "label": "Posters and print", "lines": ["Platform 4. Weekend already in progress."]}]
+    d = {"campaign_line": "x", "idea": "y", "executions": [{"id": "e1", "from": "headlines", "copy": ["Platform 4. Weekend already in progress."]},
+                                                           {"id": "e2", "from": "radio", "copy": ["Weekend returns from 29 euro."]}], "messages": []}
+    reqs = [{"id": "R1", "kind": "message", "text": "To confirm: proposition: The weekend starts when you sit down."},
+            {"id": "R2", "kind": "message", "text": "Kids travel free on Sundays."}]
+    assert sourced.place_messages(d, reqs, tps) == ["R1"], "only a message the route says; never a new line"
+    assert "Linea. The weekend starts when you sit down." in d["executions"][1]["copy"]
+    assert d["messages"] == [{"req": "R1", "line": "Linea. The weekend starts when you sit down."}]

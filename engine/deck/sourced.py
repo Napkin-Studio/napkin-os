@@ -205,6 +205,37 @@ def keep_route_copy(executions: list, tps: list) -> list:
     return out
 
 
+_STOP = frozenset("the a an and or of to in on for your our it its is be by with from that this not as at".split())
+
+
+def _words(s) -> set:
+    return {w for w in _norm(s).split() if len(w) > 2 and w not in _STOP}
+
+
+def place_messages(d: dict, reqs: list, tps: list) -> list:
+    """Each message requirement no work carries yet (stages.unplaced_messages) gets the route's own line that says it, when one does: the
+    line sharing at least two thirds of the message's words goes into the execution of its touchpoint (else the first) and into
+    ``messages``. Never a new line. Returns the requirement ids placed."""
+    from .stages import unplaced_messages   # noqa: PLC0415
+    placed = []
+    for g in unplaced_messages(d, reqs):
+        want = _words(_CONFIRM.sub("", re.sub(r"^[^:]{0,60}:\s*", "", g["text"])))
+        best, score = None, 0.0
+        for t in tps:
+            for line in t["lines"]:
+                s = len(want & _words(line)) / len(want) if want else 0.0
+                if s > score:
+                    best, score = (t["key"], line), s
+        if not best or score < 2 / 3 or not d.get("executions"):
+            continue
+        x = next((e for e in d["executions"] if e.get("from") == best[0]), d["executions"][0])
+        if best[1] not in x["copy"]:
+            x["copy"] = [*x["copy"], best[1]]
+        d["messages"] = [m for m in d.get("messages") or [] if isinstance(m, dict) and m.get("req") != g["req"]] + [{"req": g["req"], "line": best[1]}]
+        placed.append(g["req"])
+    return placed
+
+
 def _proposition(b: dict, inp) -> None:
     """The proposition is the brief's single-minded proposition and its reasons to believe, word for word."""
     smp = clean((inp.brief.get("smp") or {}).get("value"))
@@ -240,6 +271,9 @@ def finish(obj: dict, inp, smap: dict, c: dict) -> tuple[dict, dict]:
         x.setdefault("answer", "")
         x.setdefault("role", "")
         x.setdefault("channel", x.get("from") or "")
+    placed = place_messages(d, smap.get("requirements") or [], smap["route"]["touchpoints"])
+    if placed:
+        d["messages_from_route"] = placed
     ch = d.get("chain") if isinstance(d.get("chain"), dict) else None
     if ch and fixed and str(ch.get("idea_phrase") or "") not in fixed["idea"]:
         ch["idea_phrase"] = " ".join(fixed["idea"].split()[:8])

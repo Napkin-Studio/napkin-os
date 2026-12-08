@@ -1152,8 +1152,9 @@ def _brand_upstream(a, deck_ctx: dict | None) -> dict | None:
 
 
 def _sourced_setup(a, inp, kind: str, profile: dict, terr_up, rep: dict) -> bool:
-    """deck-simple-plan: whether this run plans from its sources (sourced.applies), and, for such a run or one whose recorded stage b was
-    planned so, the brief's barrier, objection, media roles, measurement and job as citable brief fields (every segment reads them the same)."""
+    """deck-simple-plan: whether this run plans from its sources (sourced.applies). For such a run, or one whose recorded stage b was planned
+    so, ``a.sourced_extras`` keeps the carried brief, whose barrier, objection, media roles, measurement and job become citable brief fields
+    once stage a is read (every segment adds them at the same point, so stage a's requirements are today's)."""
     from . import sourced   # noqa: PLC0415
     on = sourced.applies(a.live, kind, profile, inp, terr_up)
     b = a.stages / STAGE_FILES["b"]
@@ -1168,8 +1169,8 @@ def _sourced_setup(a, inp, kind: str, profile: dict, terr_up, rep: dict) -> bool
                 raw = (json.loads(a.brief_upstream.read_text()) or {}).get("data")
             except (OSError, ValueError):
                 raw = None
-        added = sourced.add_brief_extras(inp, raw if isinstance(raw, dict) else None)
-        rep["sourced"] = {"on": True, "brief_fields_added": added}
+        a.sourced_extras = raw if isinstance(raw, dict) else {}   # added after stage a reads the brief (its requirements stay as today's)
+        rep["sourced"] = {"on": True}
     return on
 
 
@@ -1777,6 +1778,9 @@ def main(argv=None):
             rep["stages"][k] = {"source": "live", **usage}
         else:
             rep["stages"][k] = {"source": "missing"}
+        if k == "a" and getattr(a, "sourced_extras", None) is not None:   # deck-simple-plan: the brief's other fields, after stage a
+            from . import sourced   # noqa: PLC0415
+            rep["sourced"]["brief_fields_added"] = sourced.add_brief_extras(inp, a.sourced_extras)
         if k == "a" and k in st:   # a requirement that cites the prompt as a document ('doc:prompt#1') cites it as prompt:<n>, which resolves
             from . import refs as _refs   # noqa: PLC0415
             _refs.repair_prompt_refs(st[k], inp)
