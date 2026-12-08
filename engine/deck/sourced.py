@@ -313,7 +313,7 @@ def fill(inp, smap: dict, c: dict, profile: dict | None = None, fresh=(), st: di
         usages.append(u)
     dparts = [p for p in fresh if p != "storyline"]
     if dparts:
-        got, us = write_fresh(inp, {**(st or {}), "b": b, "c": c}, profile, dparts, d)
+        got, us = write_fresh(inp, {**(st or {}), "b": b, "c": c}, profile, dparts, d, smap)
         d.update(got)
         if "idea" in dparts:
             d.pop("idea_from", None)   # the idea is no longer the route's
@@ -332,12 +332,20 @@ def fill(inp, smap: dict, c: dict, profile: dict | None = None, fresh=(), st: di
     return b, d, total
 
 
-def write_fresh(inp, st: dict, profile: dict | None, parts: list, d: dict) -> tuple[dict, list]:
+def evidence_lines(smap: dict) -> str:
+    """The research a part written fresh reads: the findings and the pins the map carries (never the whole research), one citable line each."""
+    r = smap.get("research") or {}
+    lines = [f"[{p['id']}] {p.get('text')} (as of {p.get('as_of')}, {p.get('confidence')})" for p in r.get("pins") or []]
+    lines += [f"[{f['id']}] FINDING ({f.get('status')}): {f.get('text')}" for f in r.get("findings") or []]
+    return "\n".join(lines)
+
+
+def write_fresh(inp, st: dict, profile: dict | None, parts: list, d: dict, smap: dict | None = None) -> tuple[dict, list]:
     """The parts of stage d the person asked to be written fresh, each by stage d's own part (Opus, today's prompts and input), and only
     those: ``({field: value}, [usage])``. The idea part leaves out the route's fixed line; executions are written for the channels the
     map-and-fill chose (or the new idea's plan); plan and case read the executions as they now stand."""
     from . import stages as S   # noqa: PLC0415
-    user, reqs, fixed, _ = S.idea_input(inp, st, keep_route="idea" not in parts)
+    user, reqs, fixed, _ = S.idea_input(inp, st, keep_route="idea" not in parts, evidence=evidence_lines(smap) if smap else None)
     system = S._sysmsg("d_idea.md", "d", profile)
     msgs = S.message_requirements(reqs)
     texts = {m["id"]: m["text"] for m in msgs}

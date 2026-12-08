@@ -503,13 +503,15 @@ def idea(inp, st, profile: dict | None = None) -> tuple[dict, dict]:
     return obj, u
 
 
-def idea_input(inp, st, keep_route: bool = True) -> tuple:
+def idea_input(inp, st, keep_route: bool = True, evidence: str | None = None) -> tuple:
     """Stage d's one input and what it rests on: ``(user, requirements, fixed idea or None, chosen territory)``. ``keep_route`` False
-    (deck-simple-plan: the person asked for the idea written fresh) leaves out the carried route's fixed line and idea."""
+    (deck-simple-plan: the person asked for the idea written fresh) leaves out the carried route's fixed line and idea. ``evidence``
+    replaces the whole research (deck-simple-plan: a part written fresh reads the findings and the pins they cite, not every pin)."""
     chosen = next((t for t in (st.get("c") or {}).get("territories", []) if t["id"] == (st.get("c") or {}).get("chosen")), None)
     reqs = (st.get("a") or {}).get("requirements", [])
     user = (f"<storyline>{json.dumps(st.get('b'), ensure_ascii=False)}</storyline>\n<territory>{json.dumps(chosen, ensure_ascii=False)}</territory>\n"
-            f"<requirements>{json.dumps(reqs, ensure_ascii=False)}</requirements>\n<evidence>\n{_facts_block(inp)}\n</evidence>{_prompt_block(inp)}{_visuals_block(inp)}")
+            f"<requirements>{json.dumps(reqs, ensure_ascii=False)}</requirements>\n<evidence>\n{_facts_block(inp) if evidence is None else evidence}\n</evidence>"
+            f"{_prompt_block(inp)}{_visuals_block(inp)}")
     fixed = carried_idea(chosen) if keep_route else None
     if fixed:
         user += (f"\n<fixed_idea>The idea belongs to the Territories route the person sent, and it is not rewritten. campaign_line is exactly "
