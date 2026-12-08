@@ -46,7 +46,7 @@
 //!         - id: v1              # what /resolve's `chosen` names
 //!           value: "…"          # the whole value at `key`
 //!           by: human:strat1@wk # human:<id> as the host stamped it, or an agent's handler (draft_brief@1.0)
-//!           name: Strat1        # a display name (the host's best reading of `by`)
+//!           name: Siobhan Kerr  # the account's name (Ctx.names), else read from `by` ("Strat1")
 //!           at: 2026-12-08T09:59:40Z
 //!           version: v_…        # the document version the value was read at or written in
 //!           decision: d_01JF…   # the decision that wrote or brought it (optional)
@@ -151,10 +151,11 @@ pub struct Side {
     pub base_version: Option<String>,
 }
 
-/// A person or an agent as a picker labels them. The host knows a person by
-/// their sign-in id only: `strat1@wk` reads "Strat1", `sam.jones@wk` "Sam
-/// Jones" (the shell's own rule, `app/src/shell/decisions/words.ts`
-/// personName). An agent reads by its handler's name ("Draft brief agent").
+/// A person or an agent as a picker labels them when no account name is
+/// known ([`name_for`] prefers the one on [`Ctx::names`]): `strat1@wk` reads
+/// "Strat1", `sam.jones@wk` "Sam Jones" (the shell's own rule,
+/// `app/src/shell/decisions/words.ts` personName). An agent reads by its
+/// handler's name ("Draft brief agent").
 pub fn person_name(by: &str) -> String {
     let title = |s: &str| {
         s.split(['.', '_', '-'])

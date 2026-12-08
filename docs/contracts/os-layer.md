@@ -178,7 +178,8 @@ field is judged against what the document holds: unchanged since, it applies;
 changed since, it is **not written** and the host holds it in a
 `selection.contested[]` entry with `kind: field`, `key: <path>` and `values:
 [{id, value, by, name, at, version, decision?}]` (`by` is `human:<id>` as the
-host stamped it, or an agent's handler); the reply adds `applied`,
+host stamped it, or an agent's handler; `name` is the person's account name,
+which napkin-web hands the host on `Ctx.names`, else read from the id); the reply adds `applied`,
 `applied_fields`, `contested: [<path>]` and `contests: [<entry id>]`. A field
 with an open entry takes later values into the same entry. Only an app whose
 output schema says `"x-clan-field-picker": true` keeps entries (Brief Maker);
