@@ -389,6 +389,11 @@ impl PushSink {
         self.shared.gens.write().insert(tenant.to_string(), gen);
     }
 
+    /// Whether `tenant` has a `gen` source registered.
+    pub fn has_gen(&self, tenant: &str) -> bool {
+        self.shared.gens.read().contains_key(tenant)
+    }
+
     fn sender(&self) -> Option<mpsc::UnboundedSender<(String, CatalogChange)>> {
         let mut tx = self.tx.lock();
         if tx.as_ref().is_some_and(|t| !t.is_closed()) {

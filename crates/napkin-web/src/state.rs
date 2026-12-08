@@ -255,9 +255,25 @@ impl AppCtx {
             if flag || ts.catalog_store().is_some() {
                 let sink = self.catalog_sink.read().clone();
                 crate::catalog_store::activate(ts, &tenant.ctx(), flag, &sink);
+                self.push_gen_of(tenant, ts);
             }
         }
         ws
+    }
+
+    /// Tell the push sink where `tenant`'s `clan-library-changed` reads its
+    /// `gen` from: its catalog, held weakly. Once per tenant.
+    fn push_gen_of(&self, tenant: &TenantId, ts: &TenantStore) {
+        if self.push.has_gen(tenant.as_str()) {
+            return;
+        }
+        if let Some(c) = ts.catalog_store() {
+            let c = Arc::downgrade(c);
+            self.push.register_gen(
+                tenant.as_str(),
+                Arc::new(move || c.upgrade().map_or(0, |c| c.catalog().gen())),
+            );
+        }
     }
 
     fn workspace_only(&self, tenant: &TenantId) -> Arc<Workspace> {

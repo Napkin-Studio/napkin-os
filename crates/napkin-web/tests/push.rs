@@ -489,6 +489,10 @@ async fn a_write_through_the_store_reaches_an_open_stream_as_one_library_change(
     let data = got.json();
     assert_eq!(data["docs"], json!([doc]), "both writes, one event: {data}");
     assert_eq!(data["seq"], got.seq());
+    assert!(
+        data["gen"].as_u64().unwrap() > 0,
+        "gen is the catalog's: {data}"
+    );
     // Nothing else comes for those two writes.
     match st.next(Duration::from_millis(600)).await {
         Next::Event(g) => assert_ne!(g.event, "clan-library-changed", "{g:?}"),
