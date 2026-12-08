@@ -17,33 +17,14 @@
 import { useEffect } from 'react'
 import { host } from '../host'
 import { remoteDataChanged } from './appExport'
-import { isFor } from './decisions/needs'
+import { followRemoteWrites, type OnDataChanged } from './followRemote'
 
-type On = (event: 'clan-data-changed', cb: (p: { path?: unknown } | null) => void) => Promise<() => void>
-
-/**
- * Listen on `on` for writes to `docPath`, and call `tell` once per burst. Pure
- * of React and the host, so a test can drive it. Returns the way to stop.
- */
-export function followRemoteWrites(on: On, docPath: string, tell: () => void, settleMs = 150): () => void {
-  let timer: ReturnType<typeof setTimeout> | null = null
-  let stopped = false
-  const off = on('clan-data-changed', p => {
-    if (stopped || !isFor(p, docPath)) return
-    if (timer) clearTimeout(timer)
-    timer = setTimeout(() => { timer = null; if (!stopped) tell() }, settleMs)
-  })
-  return () => {
-    stopped = true
-    if (timer) clearTimeout(timer)
-    off.then(f => f()).catch(() => {})
-  }
-}
+export { followRemoteWrites } from './followRemote'
 
 /** The shell's hook: while the document's page is in, its frame hears of every write to it. */
 export function useLiveData(docPath: string, enabled = true) {
   useEffect(() => {
     if (!enabled) return
-    return followRemoteWrites(host.on as unknown as On, docPath, remoteDataChanged)
+    return followRemoteWrites(host.on as unknown as OnDataChanged, docPath, remoteDataChanged)
   }, [docPath, enabled])
 }
