@@ -25,6 +25,8 @@ pub mod error;
 pub mod etag;
 pub mod events;
 pub mod exports;
+pub mod handoff;
+pub mod handoff_save;
 pub mod media;
 pub mod meter;
 pub mod people;

@@ -110,6 +110,25 @@ pub struct PersonRec {
     /// The admin who closed the claim by hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub claim_closed_by: Option<String>,
+    /// A label for the person's job (Strategist, Creative, …), free text of at
+    /// most [`ROLE_MAX`] characters, set on the People page (person handoff,
+    /// owner Q-H6). Display only: READ BY NOTHING for any decision. It is not
+    /// copied into the `Account`, the session cookie, the host's `Ctx`, a
+    /// sandbox token or any route check (tests pin it). Absent on old files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+}
+
+/// The longest role label kept.
+pub const ROLE_MAX: usize = 40;
+
+/// The labels the People page suggests; any other text up to [`ROLE_MAX`] is fine.
+pub const ROLE_SUGGESTIONS: &[&str] = &["Strategist", "Creative", "Producer", "Account", "Lead"];
+
+/// A role label as kept: trimmed, at most [`ROLE_MAX`] characters, none when empty.
+pub fn clean_role(role: Option<&str>) -> Option<String> {
+    let r = role?.trim();
+    (!r.is_empty()).then(|| r.chars().take(ROLE_MAX).collect())
 }
 
 impl PersonRec {
@@ -578,6 +597,7 @@ impl Book {
                 claimed_at: None,
                 claim_ip: None,
                 claim_closed_by: None,
+                role: None,
             });
         }
         Book {
@@ -864,6 +884,7 @@ impl People {
                 claimed_at: None,
                 claim_ip: None,
                 claim_closed_by: None,
+                role: None,
             };
             match book.people.iter_mut().find(|p| p.id == id) {
                 Some(p) if p.active() => {
@@ -895,6 +916,24 @@ impl People {
             Ok((
                 p.clone(),
                 serde_json::json!({ "person": id, "from": from, "to": name }),
+            ))
+        })
+    }
+
+    /// Set or clear a person's role label (display only; read by nothing). Logged
+    /// in `changes.jsonl` like any other change.
+    pub fn set_role(&self, by: &str, id: &str, role: Option<&str>) -> Change<PersonRec> {
+        let role = clean_role(role);
+        self.change(by, "role", |book| {
+            let p = book
+                .people
+                .iter_mut()
+                .find(|p| p.id == id && p.active())
+                .ok_or_else(|| Refusal::NotFound(format!("{id} is not on the list.")))?;
+            let from = std::mem::replace(&mut p.role, role.clone());
+            Ok((
+                p.clone(),
+                serde_json::json!({ "person": id, "from": from, "to": role }),
             ))
         })
     }

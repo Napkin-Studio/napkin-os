@@ -103,11 +103,22 @@ async fn save(
             "These bytes are another project's, not this one's.",
         ));
     }
+    // Person handoff (handoff_save.rs): the stored `shared/handoff.yaml` is
+    // kept whatever the browser sent, and a save whose base is behind only by
+    // handoff writes goes through on the stored version, carrying them.
+    let log = ws
+        .tenant_store
+        .as_ref()
+        .map(|ts| crate::handoff_save::HandoffLog::new(ts.snapshots_dir()));
+    let prepared = crate::handoff_save::prepare(&stored, &sent, &base, log.as_ref(), &doc)
+        .map_err(|e| ApiError::new(422, e.to_string()))?;
     drop(stored);
+    drop(sent);
+    let body = Bytes::from(prepared.bytes);
 
     let version: Version = ws.store.apply(&Change::replace(
         id.clone(),
-        Version::new(base),
+        Version::new(prepared.base),
         body.to_vec(),
     ))?;
 
