@@ -1074,7 +1074,7 @@ export interface Host {
   ): Promise<Unlisten>
   /**
    * Whether the host's event stream is live and pushing (features/catalog-push): `true` once it is open and the
-   * server ids its events (`<boot>.<seq>`), `false` when it drops. Told once at once, then on every change. A
+   * server's `hello` said `{"push": true}`, `false` when it drops or a later hello says otherwise. Told once at once, then on every change. A
    * host without it (the desktop, the device) never pushes, and the shell polls.
    */
   onStream?(cb: (live: boolean) => void): Promise<Unlisten>

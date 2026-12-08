@@ -275,19 +275,12 @@ function events(): Promise<EventSource> {
   return streamOnce
 }
 
-// Whether the stream pushes (features/catalog-push). A server with push ids every event `<boot>.<seq>`; one
-// without (before it, or with it off) ids nothing, so the stream never reads as live and every consumer keeps
-// polling as it always has. Live is open *and* an id seen since it opened: a drop clears both, and the browser's
-// reconnect sends `Last-Event-ID` itself, so the server replays or says `resync`.
-const PUSH_ID = /^[^.\s]+\.\d+$/
-/** Every event the stream may carry, each watched for its id (an EventSource hears only the names it listens to). */
-const STREAM_EVENTS = [
-  'open-file', 'clan-open-document', 'clan-open-file-request', 'clan-request-save', 'clan-export-request',
-  'clan-title-changed', 'napkin-notify', 'clan-theme-changed', 'clan-patch-saved', 'clan-data-changed',
-  'napkin-job-settled', 'clan-library-changed', 'apps-changed', 'clients-changed', 'clan-brand-changed', 'resync',
-  // the first frame of a stream, when the server says hello (it need not)
-  'hello', 'message',
-] as const satisfies readonly (keyof HostEvents | 'hello' | 'message')[]
+// Whether the stream pushes (features/catalog-push). napkin-web opens every stream with `hello` (id'd
+// `<boot>.<seq>`), and only a server whose push is on says `{"push": true}` in it: the library events come from
+// the catalog, which follows writes only while its flag is on. A server that says hello without `push: true`, or
+// no hello at all (before push), never reads as live, so every consumer keeps polling as it always has. A later
+// hello (the server re-greeting after its flag moved) says it again. A drop clears it until the next hello; the
+// browser's reconnect sends `Last-Event-ID` itself, so the server replays or says `resync`.
 const stream = { open: false, pushes: false, live: false }
 const streamWatchers = new Set<(live: boolean) => void>()
 
@@ -301,14 +294,14 @@ function streamSays() {
 function watchStream(es: EventSource): EventSource {
   es.addEventListener('open', () => { stream.open = true; streamSays() })
   es.addEventListener('error', () => { stream.open = false; stream.pushes = false; streamSays() })
-  const seen = (e: Event) => {
-    if (!PUSH_ID.test((e as MessageEvent).lastEventId ?? '')) return
-    // An event arrived, so the stream is open (an `open` may not have been heard first).
+  es.addEventListener('hello', e => {
+    let said: unknown = null
+    try { said = JSON.parse((e as MessageEvent<string>).data) } catch { /* not JSON: says nothing */ }
+    // A hello arrived, so the stream is open (an `open` may not have been heard first).
     stream.open = true
-    stream.pushes = true
+    stream.pushes = (said as { push?: unknown } | null)?.push === true
     streamSays()
-  }
-  for (const name of STREAM_EVENTS) es.addEventListener(name, seen)
+  })
   return es
 }
 

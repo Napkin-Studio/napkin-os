@@ -3,8 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 // Push instead of polling, the shell's side (features/catalog-push). The stream reads as live only once it is open
-// and the server ids its events `<boot>.<seq>`; a server that ids nothing (before push, or with it off) leaves
-// every consumer polling as before. Live, the landing polls every 60 s and reads on the events; `resync` and a
+// and the server's hello says `{"push": true}`; a server without push, or with it off, leaves every consumer
+// polling as before. Live, the landing polls every 60 s and reads on the events; `resync` and a
 // reconnect read everything; side reads follow only events that touch the open document; a Brand Clan's change
 // reaches only the pages of its client.
 
@@ -51,7 +51,7 @@ class FakeES {
   fire(name: string, e: Record<string, unknown> = {}) { this.listeners.get(name)?.forEach(f => f({ type: name, data: 'null', lastEventId: '', ...e })) }
 }
 
-test('the http stream is live only while open and once the server ids its events; a server that ids nothing never is', async () => {
+test('the http stream is live only while open and once the server\'s hello says it pushes; a hello without push never is', async () => {
   ;(globalThis as Record<string, unknown>).EventSource = FakeES
   globalThis.fetch = (async (input: string | URL) => {
     if (String(input) === '/api/session') return new Response(JSON.stringify({ tenant: 't1', sandbox_origin: null, quota: { used: 0, cap: 1 } }))
@@ -65,20 +65,26 @@ test('the http stream is live only while open and once the server ids its events
   const got: unknown[] = []
   await httpHost.on('clan-library-changed', p => got.push(p))
   es.fire('open')
-  es.fire('clan-data-changed', { data: JSON.stringify({ path: 'a' }) })
-  assert.deepEqual(said, [false], 'open, but today\'s server ids nothing: still polling')
-  es.fire('clan-library-changed', { data: JSON.stringify({ seq: 3, gen: 9, docs: ['a.clan'] }), lastEventId: 'b0ot.3' })
+  es.fire('clan-data-changed', { data: JSON.stringify({ path: 'a' }), lastEventId: 'b0ot.2' })
+  assert.deepEqual(said, [false], 'open, no hello (today\'s server): still polling')
+  es.fire('hello', { data: '{}', lastEventId: 'b0ot.2' })
+  assert.deepEqual(said, [false], 'a hello with push off: still polling')
+  es.fire('hello', { data: JSON.stringify({ push: true }), lastEventId: 'b0ot.2' })
   assert.deepEqual(said, [false, true])
+  es.fire('clan-library-changed', { data: JSON.stringify({ seq: 3, gen: 9, docs: ['a.clan'] }), lastEventId: 'b0ot.3' })
   assert.deepEqual(got, [{ seq: 3, gen: 9, docs: ['a.clan'] }])
+  es.fire('hello', { data: JSON.stringify({ push: false }), lastEventId: 'b0ot.3' })
+  assert.deepEqual(said, [false, true, false], 'the server turned push off')
+  es.fire('hello', { data: JSON.stringify({ push: true }), lastEventId: 'b0ot.3' })
   es.fire('error')
-  assert.deepEqual(said, [false, true, false], 'a drop')
+  assert.deepEqual(said, [false, true, false, true, false], 'a drop')
   es.fire('open')
-  assert.deepEqual(said, [false, true, false], 'reconnected, not yet known to push')
-  es.fire('hello', { lastEventId: 'b0ot.3' })
-  assert.deepEqual(said, [false, true, false, true])
+  assert.deepEqual(said, [false, true, false, true, false], 'reconnected, not yet greeted')
+  es.fire('hello', { data: JSON.stringify({ push: true }), lastEventId: 'b0ot.3' })
+  assert.deepEqual(said, [false, true, false, true, false, true])
   off()
   es.fire('error')
-  assert.equal(said.length, 4, 'stopped')
+  assert.equal(said.length, 6, 'stopped')
 })
 
 // ── stream.ts: followStream ──────────────────────────────────────────────────
