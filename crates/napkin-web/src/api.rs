@@ -654,10 +654,7 @@ async fn document_data(
     let yaml = session.entry_string("shared/data.yaml")?;
     // The approvals count, as Brief Maker counts them for its "v2" (a person's
     // version of the brief); `revision` is not that.
-    let approvals = session
-        .read(napkin_host::ops::decisions::decisions)
-        .map(|v| v.approvals())
-        .unwrap_or(0);
+    let approvals = session.decisions_view().map(|v| v.approvals()).unwrap_or(0);
     Ok(Json(serde_json::json!({
         "document_id": now["id"],
         "approvals": approvals,
