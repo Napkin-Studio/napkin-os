@@ -190,12 +190,13 @@ async fn sam_assigns_keith_everyone_at_wk_hears_ids_only_and_aoife_still_edits()
         .iter()
         .find(|(n, _)| n == "handoff-changed")
         .expect("handoff-changed on the agency's stream");
-    let keys: Vec<&str> = data
+    let mut keys: Vec<&str> = data
         .as_object()
         .unwrap()
         .keys()
         .map(String::as_str)
         .collect();
+    keys.sort_unstable();
     assert_eq!(keys, vec!["doc", "state", "to"], "ids only: {data}");
     assert_eq!(data["doc"], w.brief.as_str());
     assert_eq!(data["to"], json!(["human:keith@wk"]));
