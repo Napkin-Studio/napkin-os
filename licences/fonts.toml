@@ -135,3 +135,25 @@ files = ["SourceSans3-Regular.ttf"]
 licence = "OFL-1.1"
 sha256 = "4644c81b86ec9caaa76b634889968ed3c4f4f52f054855933acc7c2b21e53b0f"
 source_url = "https://github.com/adobe-fonts/source-sans/releases/tag/3.052R"
+
+# ---- Deck Maker brand faces (engine/deck/fonts/Newsreader, tracked) -----------------------
+# deck-simple-plan (2026-12-08): a Brand Clan naming Newsreader is drawn in it on the web deck (and
+# its printed PDF), embedded inline, instead of falling back to Archivo. Upstream variable files,
+# byte for byte, unmodified, from google/fonts at a pinned commit; OFL.txt beside them.
+# PENDING a person's approval (NAPKIN_LICENCE_APPROVED) before any push.
+
+[[family]]
+name = "Newsreader (Newsreader[opsz,wght].ttf)"
+shipped_by = "repo"
+files = ["Newsreader[[]opsz,wght].ttf"]
+licence = "OFL-1.1"
+sha256 = "8a08d13f8a6c0d51be379a60af84f945f65369a67e509ee3c3bdcc421254d7c1"
+source_url = "https://github.com/google/fonts/tree/8f0bd9221b9358fc2dca3cd8919ae95050546be7/ofl/newsreader"
+
+[[family]]
+name = "Newsreader (Newsreader-Italic[opsz,wght].ttf)"
+shipped_by = "repo"
+files = ["Newsreader-Italic[[]opsz,wght].ttf"]
+licence = "OFL-1.1"
+sha256 = "796668611f80b64d5adf182fde3b6f29ed83b4e7cbec7b96937e84ac01364792"
+source_url = "https://github.com/google/fonts/tree/8f0bd9221b9358fc2dca3cd8919ae95050546be7/ofl/newsreader"
