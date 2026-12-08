@@ -77,3 +77,15 @@ def test_drafting_never_runs_the_cli(monkeypatch):
     monkeypatch.setattr(mock, "USE_API", True)
     monkeypatch.setattr(mock, "call_claude_api", lambda p, s, t: {"result": "{}", "drafted": t})
     assert mock.synthesize("prefix", "suffix")["drafted"] == "draft_brief"
+
+
+def test_mock_reads_the_keyed_locks_over_the_older_list():
+    """Keep as is is one `field_locks` key per part (multi-user-sync); the older
+    `locked_fields` list is still read, and a key in the map says it for that part."""
+    clan = {"schema": CLAN["schema"],
+            "data": {"locked_fields": ["audience"],
+                     "field_locks": {"audience": {"on": False}, "insight": {"on": True, "at": "2026-12-08T10:00:00Z"}}}}
+    out = mock.filter_reply({"insight": "x", "audience": "z", "rationale": "r"}, clan)
+    assert out == {"audience": "z", "rationale": "r"}
+    with pytest.raises(mock.BadReply):
+        mock.filter_reply({"insight": "x"}, clan, field="insight")

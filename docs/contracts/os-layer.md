@@ -170,6 +170,29 @@ uses everywhere (`normalise_target`); a malformed address, a positional index
 did. The kind stays `edit`; an app that needs finer kinds says them in its
 `action` (the Production Tool's verbs, production-tool/contracts/collab.md §8).
 
+**`read` on `/patch-data`: two writers on one field** (2026-12-08,
+features/multi-user-sync.clan, the field picker). A write may say what the
+page showed at each field when the person began: `read: {<dotted path>:
+<value>}`, the read-set shape jobs send (`napkin.middleware/1`, `read`). Each
+field is judged against what the document holds: unchanged since, it applies;
+changed since, it is **not written** and the host holds it in a
+`selection.contested[]` entry with `kind: field`, `key: <path>` and `values:
+[{id, value, by, name, at, version, decision?}]` (`by` is `human:<id>` as the
+host stamped it, or an agent's handler); the reply adds `applied`,
+`applied_fields`, `contested: [<path>]` and `contests: [<entry id>]`. A field
+with an open entry takes later values into the same entry. Only an app whose
+output schema says `"x-clan-field-picker": true` keeps entries (Brief Maker);
+another app answers a stale read-set write `409`. A write without `read`
+applies as it always did; on a picker app it also joins an open entry for the
+field, so the entry never goes stale. `/resolve` on a `kind: field` entry
+writes the chosen value (`chosen` is a value's `id`) to `key` and marks the
+entry resolved; every value stays. Every attributed `/patch-data` decision
+records what it replaced as `before: {<path>: <value>}`. A job's contest on a
+picker app is mirrored into the same list, naming the person whose value it
+met. `GET /document-now` answers the open document's `{id, revision, version,
+data, edits}` for a page that follows other people's writes. The entry's shape
+is documented where it is written: `crates/napkin-host/src/ops/field_contest.rs`.
+
 **What came first is the chain's order** (owner, 2026-09-30). The chain is
 newest first; a decision nearer the head came after one further down, and no
 rule anywhere — host, SDK, middleware or view — compares `timestamp`s to

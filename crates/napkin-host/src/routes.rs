@@ -396,6 +396,13 @@ fn route(ctx: &Ctx, session: &Session, cfg: &dyn HostConfig, req: HostRequest) -
             }
         }
 
+        // The open document's data as it stands now, for a page that follows
+        // other people's writes (the shell's clan:remote-data; multi-user-sync).
+        "/document-now" => match session.document_now() {
+            Some(v) => HostResponse::json(200, &v),
+            None => HostResponse::error(404, "no document is open"),
+        },
+
         "/chain" => match session.chain_json() {
             Ok(v) => HostResponse::json(200, &v),
             Err(e) => e.into(),

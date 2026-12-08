@@ -99,7 +99,7 @@ const FIELDS = [
 ]
 
 /** The side tab and its editor, lifted together over one part of a stand-in brief. */
-function sideTab(o: { sel?: string | null; locked?: boolean; reopened?: Record<string, { answers: string; reason?: string }>; data?: Record<string, unknown>; kept?: string[]; docLocked?: boolean } = {}) {
+function sideTab(o: { sel?: string | null; locked?: boolean; reopened?: Record<string, { answers: string; reason?: string }>; data?: Record<string, unknown>; kept?: string[]; docLocked?: boolean; reply?: unknown; offline?: boolean } = {}) {
   const data: Record<string, unknown> = { background: 'Pubs are quiet on Mondays.', mandatories: ['No price promotion', 'Under-18s never shown'], open_questions: ['Does outdoor include Northern Ireland?'], project_name: 'First Round', ...o.data }
   const ids: Record<string, El> = { selPart: new El(), briefView: new El(), sideHint: new El(), stab: new El(), spSaved: new El(), spRat: new El('textarea') }
   const vals: Record<string, El> = {}, rows: Record<string, El> = {}
@@ -110,7 +110,13 @@ function sideTab(o: { sel?: string | null; locked?: boolean; reopened?: Record<s
   const env: Record<string, unknown> = {
     $: (id: string) => ids[id] ?? null,
     window: { localStorage: storage, getSelection: () => ({ removeAllRanges() {}, addRange() {} }),
-      clan: { patchData: (...a: unknown[]) => { patches.push(a); data[a[0] as string] = a[1]; return Promise.resolve({ ok: true }) }, setTitle: () => {} } },
+      clan: { patchData: (...a: unknown[]) => {
+        patches.push(a)
+        if (o.offline) return Promise.reject(new Error('offline'))
+        const r = (o.reply ?? { ok: true }) as { applied?: boolean }
+        if (r.applied !== false) data[a[0] as string] = a[1]
+        return Promise.resolve(r)
+      }, setTitle: () => {} } },
     document: { createElement: (t: string) => new El(t), createRange: () => { throw new Error('no ranges here') }, execCommand: () => true, querySelectorAll: () => [] },
     phase: 'doc', SEL: o.sel === undefined ? 'background' : o.sel, SEL_ITEM: null, PROV_INSPECT: false, HIST: null, EDIT: null,
     REGEN: {}, FIX: null, SAVED_T: null, REGEN_OPEN: null, REGEN_NOTE: '', REGEN_PRESETS: ['Shorter'], NEEDS_N: 2, READY_NUDGE: false, reduce: true,
@@ -131,7 +137,7 @@ function sideTab(o: { sel?: string | null; locked?: boolean; reopened?: Record<s
     hostPost: (...a: unknown[]) => { posts.push(a); return Promise.resolve({ ok: true }) }, hostErrText: () => '',
     select: (k: string | null) => { calls.push(`select:${k}`) },
   }
-  const names = ['renderSelPart', 'closedQ', 'keepBtn', 'confBtn', 'intBtn', 'asmBooth', 'bindAsm', 'chipsHtml', 'regenHtml', 'lineCrumb', 'hintShown', 'isLine', 'canType', 'draftKey', 'draftGet', 'draftPut', 'editText', 'editValue', 'startEdit', 'editKeys', 'endEdit', 'cancelEdit', 'commitEdit', 'savedTick', 'gridFlag', 'shown', 'assumed', 'qPrio', 'qText']
+  const names = ['renderSelPart', 'closedQ', 'keepBtn', 'confBtn', 'intBtn', 'asmBooth', 'bindAsm', 'chipsHtml', 'regenHtml', 'lineCrumb', 'hintShown', 'isLine', 'canType', 'draftKey', 'draftGet', 'draftPut', 'readNow', 'readSet', 'sameValue', 'draftFate', 'draftToPicker', 'heldWords', 'editText', 'editValue', 'startEdit', 'editKeys', 'endEdit', 'cancelEdit', 'commitEdit', 'savedTick', 'gridFlag', 'shown', 'assumed', 'qPrio', 'qText']
   const body = `${names.map(n => fn(BM, n)).join('\n')}
     return { ${names.join(',')}, edit: function(){ return EDIT; }, setSel: function(k){ SEL=k; } };`
   const T = new Function(...Object.keys(env), body)(...Object.values(env)) as Record<string, (...a: unknown[]) => unknown> & { edit(): null | { el: El; reason: string; err: string; saving: boolean } }
@@ -273,7 +279,8 @@ test('Done saves through the edit path with the reason; ⌘↵ is Done', async (
   t.T.edit()!.el.innerText = 'Pubs are quiet on Mondays, busy on Fridays.'
   t.T.edit()!.reason = 'The client said Fridays matter'
   assert.equal(t.T.commitEdit(), true)
-  assert.deepEqual(t.patches[0], ['background', 'Pubs are quiet on Mondays, busy on Fridays.', { actor: 'human', pinned: false, action: 'edit background', rationale: 'The client said Fridays matter' }])
+  // It says what the part held when the edit began (read), so the host can keep a colleague's newer save (multi-user-sync).
+  assert.deepEqual(t.patches[0], ['background', 'Pubs are quiet on Mondays, busy on Fridays.', { actor: 'human', pinned: false, action: 'edit background', rationale: 'The client said Fridays matter', read: { background: 'Pubs are quiet on Mondays.' } }])
   await flush()
   assert.equal(t.T.edit(), null, 'the edit is over')
   assert.ok(t.calls.includes('renderStructured'), 'the sheet is drawn again from the record')
@@ -316,6 +323,107 @@ test('Esc or Cancel puts back exactly what was there, and drops the kept draft',
   // storage that refuses is no error
   assert.match(fn(BM, 'draftGet'), /try\{[\s\S]*\}catch\(e\)\{ return null; \}/)
   assert.match(fn(BM, 'draftPut'), /try\{[\s\S]*\}catch\(e\)\{\}/)
+})
+
+// ── 3b. two people on one part (multi-user-sync, the field picker) ───────────
+
+test('a save someone else beat is kept as a second version: the person is told, and nothing stays only on the device', async () => {
+  const t = sideTab({ reply: { ok: true, applied: false, contested: ['background'], contests: ['ct_1'] } })
+  t.T.startEdit(t.rows.background, FIELDS[0])
+  t.T.edit()!.el.innerText = 'Mondays are slow, but the quiz nights are full.'
+  assert.equal(t.T.commitEdit(), true)
+  assert.deepEqual((t.patches[0][2] as { read: unknown }).read, { background: 'Pubs are quiet on Mondays.' }, 'what the part held when the edit began')
+  await flush()
+  assert.equal(t.T.edit(), null, 'the edit is over: the words are in the picker')
+  assert.ok(t.toasts.some(m => /Someone else changed Background while you were writing\. Both versions are kept/.test(m)), t.toasts.join(' | '))
+  assert.ok(!t.store.has('napkin.brief.draft:doc_1:background'), 'the host holds them now')
+})
+
+test('an offline Done keeps the words on this device, marked held, until they can go to the picker (baseline F3)', async () => {
+  const t = sideTab({ offline: true })
+  t.T.startEdit(t.rows.background, FIELDS[0])
+  t.T.edit()!.el.innerText = 'Written on the train.'
+  t.T.commitEdit()
+  await flush()
+  const kept = JSON.parse(t.store.get('napkin.brief.draft:doc_1:background') ?? 'null')
+  assert.equal(kept.text, 'Written on the train.')
+  assert.equal(kept.held, true)
+  assert.equal(kept.read, 'Pubs are quiet on Mondays.', 'with what it was written over')
+  assert.ok(t.T.edit(), 'the editor still holds them too')
+  // As soon as Done is pressed, before any answer, the words are on the device.
+  const u = sideTab()
+  u.T.startEdit(u.rows.background, FIELDS[0])
+  u.T.edit()!.el.innerText = 'Pressed Done.'
+  u.T.commitEdit()
+  assert.equal(JSON.parse(u.store.get('napkin.brief.draft:doc_1:background') ?? 'null').text, 'Pressed Done.')
+})
+
+test('kept words come back only if nobody changed the part since; else they go to the picker, never over the newer save (P7)', async () => {
+  const fate = (sideTab().T.draftFate as (d: unknown, now: unknown, cur: string) => string)
+  assert.equal(fate(null, 'x', 'x'), 'none')
+  assert.equal(fate({ text: 'x', read: 'old' }, 'x', 'x'), 'same')
+  assert.equal(fate({ text: 'mine', read: 'base' }, 'base', 'base'), 'restore')
+  assert.equal(fate({ text: 'mine', read: 'base' }, 'newer', 'newer'), 'picker')
+  assert.equal(fate({ text: 'mine', read: 'base', held: true }, 'base', 'base'), 'picker', 'a refused or unsent save goes to the picker')
+  assert.equal(fate({ text: 'mine' }, 'anything', 'anything'), 'restore', 'words kept before this change come back as they always did')
+
+  // The part moved since: the editor opens on the newer words, and the kept ones go to the picker as this person's version.
+  const t = sideTab({ data: { background: 'A colleague’s newer words.' }, reply: { ok: true, applied: false, contested: ['background'] } })
+  t.T.draftPut(FIELDS[0], { text: 'My older words', reason: 'mine', read: 'Pubs are quiet on Mondays.' })
+  t.T.startEdit(t.rows.background, FIELDS[0])
+  assert.equal(t.T.edit()!.el.textContent, 'A colleague’s newer words.', 'never put back over the newer save')
+  assert.deepEqual(t.patches[0].slice(0, 2), ['background', 'My older words'])
+  assert.deepEqual((t.patches[0][2] as { read: unknown }).read, { background: 'Pubs are quiet on Mondays.' })
+  await flush()
+  assert.ok(!t.store.has('napkin.brief.draft:doc_1:background'))
+  assert.ok(t.toasts.some(m => /kept as a second version/.test(m)))
+})
+
+test('locks are one key per part and dismissals are appended: no whole list is written back (P8; baseline A3, C4)', () => {
+  const lift = (names: string[], env: Record<string, unknown>) =>
+    new Function(...Object.keys(env), `${names.map(n => fn(BM, n)).join('\n')}; return { ${names.join(',')} };`)(...Object.values(env)) as Record<string, (...a: unknown[]) => unknown>
+  const data: Record<string, unknown> = { locked_fields: ['client', 'insight'], field_locks: { insight: { on: false }, audience: { on: true } } }
+  const L = lift(['lockMap', 'lockedList', 'isLocked', 'lockPatch'], { get: (k: string) => data[k] })
+  assert.deepEqual(L.lockedList(), ['client', 'audience'], 'the older list is read; a key in the map says it for that part')
+  assert.equal(L.isLocked('insight'), false)
+  assert.equal(L.isLocked('audience'), true)
+  assert.deepEqual(L.lockPatch('job', true, 't'), { field_locks: { job: { on: true, at: 't' } } })
+  assert.match(fn(BM, 'setLock'), /window\.clan\.patchData\(lockPatch\(key, on,/)
+  assert.doesNotMatch(fn(BM, 'setLock'), /'locked_fields'/, 'the whole list is never written')
+  assert.match(fn(BM, 'dismissProposal'), /patch\('dismissed_proposals', \[p\.d\.id\], \{[^}]*append_keys:\['dismissed_proposals'\]/)
+})
+
+test('a part holding two versions shows the badge, and the badge opens the card', () => {
+  assert.match(fn(BM, 'fieldRow'), /versionsBadgeOf\(f\.key\)/)
+  assert.match(fn(BM, 'fieldRow'), /querySelector\('\[data-clf-versions\]'\)[\s\S]*openVersions\(tv\.getAttribute\('data-clf-versions'\)\)/)
+  assert.match(fn(BM, 'versionsBadgeOf'), /F\.versionsBadge\(key\)/)
+  // The page follows other people's writes, and sends kept words on when it opens and when the connection is back.
+  assert.match(BM, /window\.clan\.followRemote\(true\)/)
+  assert.match(BM, /setTimeout\(sweepDrafts, 0\);\s*window\.addEventListener\('online', sweepDrafts\);/)
+})
+
+test('the fields snippet draws two writers’ versions: the badge, each value with who and when, and Keep this one', async () => {
+  const entry = { id: 'ct_1', kind: 'field', key: 'insight', status: 'open', opened_by: 'd_1', values: [
+    { id: 'v1', value: 'Strat’s insight', by: 'human:strat1@wk', name: 'Strat1', at: '2026-12-08T09:59:40Z' },
+    { id: 'v2', value: 'Creative’s insight', by: 'human:creative1@wk', name: 'Creative1', at: '2026-12-08T10:00:10Z' } ] }
+  const F = loadFields({ insight: 'Strat’s insight', selection: { contested: [entry] } }, { decisions: [], attention: [] }) as {
+    fieldContest(p: string): { id: string } | null; versionsBadge(p: string): string; versionWho(v: unknown): string; kindOf(r: string): string; named(r: string): string }
+  assert.equal(F.fieldContest('insight')?.id, 'ct_1')
+  assert.equal(F.fieldContest('audience'), null)
+  assert.match(F.versionsBadge('insight'), /<button type="button" class="clf-two" data-clf-versions="ct_1"[^>]*>two versions<\/button>/)
+  assert.equal(F.versionsBadge('audience'), '')
+  assert.equal(F.versionWho(entry.values[1]), 'Creative1')
+  assert.equal(F.kindOf('ct_1'), 'contest')
+  assert.equal(F.named('ct_1'), 'Insight')
+  // The card: each version with who wrote it, the pick goes to /resolve, and the others stay on record.
+  const card = fn(CLF, 'draw')
+  assert.match(card, /k==='contest'&&isFieldContest\(contest\(ref\)\)/)
+  assert.match(card, /name="pick" value="'\+esc\(v\.id\)\+'"/)
+  assert.match(card, /esc\(versionLine\(v,fcur\)\)/)
+  assert.match(card, /Keep this one/)
+  assert.match(card, /Not picked, kept on record/)
+  assert.match(fn(CLF, 'onDrawerSubmit'), /act\('\/resolve',\{contest:ref,chosen:fd\.get\('pick'\),rationale:why\}/)
+  assert.match(fn(CLF, 'versionLine'), /what it holds now/)
 })
 
 test('a reopened part needs its reason: Done waits for it, and the rest of the brief stays as the client saw it', async () => {

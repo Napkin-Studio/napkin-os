@@ -48,6 +48,11 @@ clan-tray{display:block}
 .clf.s-contest .split-v{display:inline-flex;align-items:baseline;gap:6px}
 .clf.s-contest .split-v s{text-decoration:none;opacity:.55;font-weight:400}
 .clf.s-contest.in{border-bottom:1.5px dashed var(--clf-create)}
+/* Two writers' versions of one field (a kind: field contest): the badge on the field, and who wrote each in the card */
+.clf-two{display:inline-flex;align-items:center;gap:4px;font-family:var(--clf-mono);font-size:10px;letter-spacing:.05em;text-transform:uppercase;border-radius:999px;padding:1px 8px;border:0;background:var(--clf-create);color:#fff;cursor:pointer;vertical-align:2px;white-space:nowrap;font-weight:500}
+.clf-two:hover{filter:brightness(1.08)}
+.clf-two:focus-visible{outline:2px solid var(--clf-create);outline-offset:2px}
+.clf.s-contest .split-v small{font-size:.78em;opacity:.7;font-weight:500}
 .clf.low .tag.conf-l{background:var(--clf-amber-soft);color:var(--clf-amber-ink)}
 .clf.conf.in,.clf.conf.claim{background:repeating-linear-gradient(135deg,transparent 0 5px,color-mix(in srgb,var(--clf-ink) 7%,transparent) 5px 6px)}
 .clf-cite{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px;font-family:var(--clf-mono);font-size:10.5px;letter-spacing:.02em;color:var(--clf-ink3);border:1px solid var(--clf-line);border-radius:999px;padding:0 7px;line-height:17px;vertical-align:1px;white-space:nowrap;margin-left:2px}
@@ -622,6 +627,16 @@ var ClanFields=(function(){
     return typeof n==='string'&&n?'“'+n+'”':typeof u.project_name==='string'&&u.project_name?'“'+u.project_name+'”':'the document this one started from'; }
   function gaps(){ return arr(obj(data().selection).gaps); }
   function contest(id){ return contests().filter(function(c){ return c.id===id; })[0]||null; }
+  // Two or more writers' versions of one field (a `kind: field` entry; napkin-host ops/field_contest.rs): in the same list as the
+  // sources' contests, so the same card picks one. Each value says who wrote it (`by`, `name`) and when (`at`).
+  function isFieldContest(c){ return !!c&&c.kind==='field'; }
+  function fieldContestOf(path){ return contests().filter(function(c){ return isFieldContest(c)&&c.status==='open'&&c.key===path; })[0]||null; }
+  function whoWrote(v){ var me=obj((window.__CLAN__||{}).me); return v&&v.by&&me.actor&&v.by===me.actor?'You':(v&&v.name)||'Someone'; }
+  function versionLine(v,cur){ var now=cur!==undefined&&JSON.stringify(v&&v.value)===JSON.stringify(cur);
+    return [whoWrote(v), v&&v.at?dayMonth(v.at,true):''].filter(Boolean).join(', ')+(now?' · what it holds now':''); }
+  // The badge a field shows while it holds an open choice: "two versions" (or how many), opening the card.
+  function versionsBadge(path){ var c=fieldContestOf(path); if(!c) return ''; var n=arr(c.values).length;
+    return '<button type="button" class="clf-two" data-clf-versions="'+esc(c.id)+'" title="'+esc(n+' people saved different words here. Open it to see who wrote each, and pick one.')+'">'+(n===2?'two':String(n))+' versions</button>'; }
   function gap(id){ return gaps().filter(function(g){ return g.id===id; })[0]||null; }
   function edits(){ return obj((window.__CLAN__||{}).edits); }
   function docId(){ if(VIEW&&VIEW.document_id) return VIEW.document_id; var m=obj((window.__CLAN__||{}).manifest); return m.document_id||m.id||''; }
@@ -1038,6 +1053,16 @@ var ClanFields=(function(){
   function renderField(el){
     var ref=el.getAttribute('ref')||'', as=el.getAttribute('as')||'inline', k=kindOf(ref), st=stateOf(ref);
     var cls={big:'big',stat:'stat',cell:'cell',claim:'claim'}[as]||'in';
+    if(k==='contest'&&isFieldContest(contest(ref))){
+      // Two writers' versions: each value with who wrote it, "A or B"; once picked, the one kept.
+      var fc=contest(ref), fv=arr(fc.values), fcap=el.getAttribute('caption')||words(fc.key), fopen=fc.status==='open';
+      var kept=fv.filter(function(x){ return x.id===fc.chosen; })[0];
+      var fh=fopen?'<span class="split-v">'+fv.map(function(x){ return esc(clip(textOf(x.value),80))+' <small>'+esc(whoWrote(x))+'</small>'; }).join('<s>or</s>')+'</span>'
+        :esc(textOf(kept&&kept.value));
+      el.innerHTML='<button type="button" class="clf '+cls+' s-'+(fopen?'contest':'resolved')+'" data-ref="'+esc(ref)+'" aria-label="'+esc(fcap+': '+(fopen?fv.length+' versions, nothing picked':'one version picked'))+'">'
+        +valueShape(as,fh,fcap,'',fopen?'<span class="tag">'+(fv.length===2?'two':fv.length)+' versions</span>':'',false)+'</button>';
+      return;
+    }
     if(el.hasAttribute('keep')||LINE_KINDS[k]){ renderLine(el, ref, k); return; }
     if(k==='path'){ renderPath(el, ref, as); return; }
     if(k==='passage'||k==='capture'||k==='material'){ renderEvidence(el, ref, k, as, cls); return; }
@@ -1076,7 +1101,8 @@ var ClanFields=(function(){
     var block=as==='block'||as==='big'||(typeof v==='string'&&v.length>80);
     el.innerHTML='<button type="button" class="clf txt-f'+(block?' blk':'')+(ok?' editable':'')+(need?' s-check':prop?' low':'')+'" data-ref="'+esc(path)+'" aria-label="'+esc((el.getAttribute('caption')||path)+': '+(t||'nothing yet')+(need?' — '+needTag(need):prop?' — a new version is proposed':''))+'">'
       +(t?esc(t):'<span class="empty">nothing yet</span>')+(org?'<span class="org">'+esc(org)+'</span>':'')
-      +(need?'<span class="tag">'+esc(needTag(need))+'</span>':prop?'<span class="tag conf-l">proposed</span>':'')+'</button>';
+      +(need?'<span class="tag">'+esc(needTag(need))+'</span>':prop?'<span class="tag conf-l">proposed</span>':'')
+      +(fieldContestOf(path)?' <span class="tag">'+(arr(fieldContestOf(path).values).length===2?'two':arr(fieldContestOf(path).values).length)+' versions</span>':'')+'</button>';
   }
   // A passage, a capture item or a material, as a field shows it.
   // A material by its name; the person's own typed words have none worth showing.
@@ -1584,7 +1610,7 @@ var ClanFields=(function(){
     if(k==='gap'){ var gg=gap(ref); return gg?gg.searched||gg.wanted||'Gap':''; }
     if(k==='finding') return (findings()[ref]||{}).statement||'';
     if(k==='pin') return label(pins()[ref]);
-    if(k==='contest'){ var c=contest(ref), v=c&&arr(c.values)[0]; return v?label(v.pin||pins()[v.fact_id]||{key:c.key}):''; }
+    if(k==='contest'){ var c=contest(ref), v=c&&arr(c.values)[0]; if(isFieldContest(c)) return words(c.key); return v?label(v.pin||pins()[v.fact_id]||{key:c.key}):''; }
     return '';
   }
   // The lock: an approve, not superseded, on THIS document (Contract 4 §7.1).
@@ -2335,6 +2361,24 @@ var ClanFields=(function(){
           +'<p class="clf-muted">Yes records it in this document as checked by you, and it is shared with the agency once the client accepts the work. No keeps it on record, crossed out, and flags anything that rests on it.</p></form>';
         b+=history('findings['+ref+']');
       }
+    } else if(k==='contest'&&isFieldContest(contest(ref))){
+      // Two or more people (or a person and an agent) saved different words in one field. Each value says who and when;
+      // the one picked is written to the field, and the others stay on record (never deleted).
+      var fc=contest(ref), fvs=arr(fc.values), fcur=valueAt(fc.key), fopen=fc.status==='open';
+      crumb=fvs.length>2?fvs.length+' versions':'Two versions';
+      b+='<div class="clf-dv"><span class="stmt">'+esc(words(fc.key))+'</span><span class="c">'+esc(fopen?fvs.length+' versions, saved by different people. Pick the one that stays.':'Settled: one version was picked.')+'</span></div>';
+      if(fopen&&!L){
+        b+='<form class="clf-form bare" data-clf-form="resolve"><div class="clf-sec"><h3 class="ask">Which one should stay?</h3><div class="clf-answers">'+fvs.map(function(v){
+          return '<label class="clf-opt"><input type="radio" name="pick" value="'+esc(v.id)+'" required><span class="v long">'+esc(textOf(v.value))+'</span><span class="s">'+esc(versionLine(v,fcur))+'</span></label>'; }).join('')+'</div></div>'
+          +'<div class="clf-then"><label><span>Why this one? <span class="req">needed</span></span><textarea name="why" required></textarea></label><div class="clf-err" hidden></div><div class="clf-answers"><button type="submit" class="clf-btn big primary">Keep this one</button></div><p class="clf-muted">'+(fvs.length>2?'The others stay on record, marked as not picked.':'The other stays on record, marked as not picked.')+'</p></div></form>';
+      } else if(fopen){
+        b+='<div class="clf-rows">'+fvs.map(function(v){ return '<div class="clf-row"><span>'+esc(textOf(v.value))+'<small>'+esc(versionLine(v,fcur))+'</small></span><b></b></div>'; }).join('')+'</div>';
+      } else {
+        var fch=fvs.filter(function(v){ return v.id===fc.chosen; })[0];
+        if(fch) b+='<div class="clf-sec"><h3>Kept</h3><p>'+esc(textOf(fch.value))+'</p><p class="clf-muted">'+esc(versionLine(fch))+(fc.reason?' · '+esc(fc.reason):'')+'</p></div>';
+        fvs.filter(function(v){ return v.id!==fc.chosen; }).forEach(function(v){ b+='<p class="clf-muted">Not picked, kept on record: “'+esc(clip(textOf(v.value),160))+'”, '+esc(versionLine(v))+'.</p>'; });
+      }
+      b+=history('selection.contested['+ref+']');
     } else if(k==='contest'){
       var c=contest(ref); crumb=arr(c&&c.values).length>2?'The sources disagree':'Two sources disagree';
       if(!c){ b+=gone(); }
@@ -2390,6 +2434,7 @@ var ClanFields=(function(){
       var env=envAt(ref), v=valueAt(ref), org=provenance(ref), cp=clientPart(ref), cs=clientSugg(ref)[0];
       b+='<div class="clf-dv"><span class="stmt">'+(textOf(v)?esc(textOf(v)):'<span class="clf-muted">Nothing here yet</span>')+'</span>'+(org?'<div class="clf-pills"><span class="clf-pill">'+esc(org.charAt(0).toUpperCase()+org.slice(1))+'</span></div>':'')+'</div>';
       b+=needsBlock(ref);
+      var fcp=fieldContestOf(ref); if(fcp) b+='<button type="button" class="clf-row" data-open="'+esc(fcp.id)+'"><span>'+(arr(fcp.values).length===2?'Two versions':arr(fcp.values).length+' versions')+'<small>different people saved different words: pick the one that stays</small></span><b>Open</b></button>';
       if(cp||cs) b+='<div class="clf-sec"><h3>What the client said</h3>'+popOf(ref,true)+'</div>';
       // An envelope says its source itself; any other value has the part's one view.
       if(env&&((env.source&&env.source.quote)||arr(env.fact_ids).length)) b+='<div class="clf-rv pv">'+(env.source&&env.source.quote?sec('From your words','<div class="pv-said">'+pvQuote(env.source.quote,600)+'<p class="rv-src">from your material</p></div>'):'')
@@ -2475,7 +2520,7 @@ var ClanFields=(function(){
         act('/verdict',{target:'findings['+ref+']',polarity:'bad',rationale:why},form,'Thanks. Saved as wrong.'); }
       else act('/verify',{finding:ref,rationale:why},form,'Thanks. Recorded as checked by you.');
     } else if(kind==='resolve'){ if(!fd.get('pick')){ showError(form,'Pick one first.'); return; } if(!why){ showError(form,'Say why you picked this one.'); return; }
-      act('/resolve',{contest:ref,chosen:fd.get('pick'),rationale:why},form,'Saved. The report uses your pick.'); }
+      act('/resolve',{contest:ref,chosen:fd.get('pick'),rationale:why},form,isFieldContest(contest(ref))?'Saved. Your pick stays; the other version is kept on record.':'Saved. The report uses your pick.'); }
     else if(kind==='correct'){ if(!String(fd.get('value')||'').trim()){ showError(form,'Write the right value.'); return; } if(!why){ showError(form,'Say why the old one is wrong.'); return; }
       top().fix=false; act('/correct',{fact:ref,value:String(fd.get('value')).trim(),source_uri:String(fd.get('src')||'').trim(),rationale:why},form,'Saved. The old value is kept on record.'); }
     else if(!why){ showError(form,kind==='bad'?'Say what is wrong, so it can be fixed.':kind==='aside'?'Say why this can go ahead without it.':'Say why, in a few words.'); return; }
@@ -2976,6 +3021,7 @@ var ClanFields=(function(){
   // Show all under Facts stays open for its part while the view redraws.
   document.addEventListener('toggle',function(e){ var d=e.target; if(d&&d.getAttribute&&d.hasAttribute('data-pv-facts')) PV_OPEN[d.getAttribute('data-pv-facts')]=d.open; },true);
   document.addEventListener('click',function(e){
+    var tv=e.target.closest&&e.target.closest('[data-clf-versions]'); if(tv){ e.preventDefault(); open(tv.getAttribute('data-clf-versions')); return; }
     var cr=e.target.closest&&e.target.closest('[data-clf-cr]'); if(cr&&onClientClick(cr)){ e.preventDefault(); return; }
     // A link inside a line's view: the app may show it itself (the research
     // inspector does, cancelling clan:cardgo); else it opens in the drawer.
@@ -3110,6 +3156,9 @@ var ClanFields=(function(){
           crumbs:crumbsHTML,
           lineView:function(ref){ return viewOf(ref); }, lineKind:function(ref){ var l=lineOf(ref); return l?lineKind(l):null; }, named:named,
           // The parts this page declares for client review, as sent to the shell.
-          parts:function(){ return declaredParts().map(partRef); }};
+          parts:function(){ return declaredParts().map(partRef); },
+          // Two writers' versions of a field (a `kind: field` contest): the open one at a path, the badge that opens its card,
+          // and who wrote a value as the card says it ("You" for the signed-in person).
+          fieldContest:fieldContestOf, versionsBadge:versionsBadge, versionWho:whoWrote};
 })();
 </script>

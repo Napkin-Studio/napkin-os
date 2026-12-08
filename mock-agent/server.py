@@ -62,6 +62,21 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path as _Path
 
 
+
+def _locked_keys(data: dict) -> set:
+    """The parts a person holds: the brief's `field_locks.<key>.on` (one key per
+    part), over an older brief's `locked_fields` list (server/napkin/brief/fields.py)."""
+    lf = data.get("locked_fields")
+    keys = {str(k) for k in lf} if isinstance(lf, list) else set()
+    fl = data.get("field_locks")
+    if isinstance(fl, dict):
+        for k, v in fl.items():
+            if (v.get("on") if isinstance(v, dict) else v) is True:
+                keys.add(str(k))
+            else:
+                keys.discard(str(k))
+    return keys
+
 def _load_env():
     """Load engine/.env so a key put there is visible without exporting it."""
     env_path = _Path(__file__).resolve().parent.parent / "engine" / ".env"
@@ -551,7 +566,7 @@ def filter_reply(fields, clan: dict, field: str | None = None) -> dict:
     if not isinstance(fields, dict):
         raise BadReply("reply is not a JSON object")
     data = clan.get("data") or {}
-    locked = {str(k) for k in (data.get("locked_fields") or [])}
+    locked = _locked_keys(data)
     if field:
         if field not in fields or fields[field] in (None, "", [], {}):
             raise BadReply(f"regeneration reply carries no '{field}'")
@@ -636,7 +651,7 @@ def build_prompt(payload: dict, clan: dict, grounding: str = ""):
                 _al.append("\n".join("    │ " + ln for ln in txt.splitlines()))
                 _al.append("    └─")
         att_lines = "\n".join(_al) or "  (none)"
-        locked = data.get("locked_fields") or []
+        locked = sorted(_locked_keys(data))
         lock_line = ", ".join(locked) if locked else "(none)"
         immersive = data.get("brief_style") == "immersive"
         theme_line = (
