@@ -1629,8 +1629,6 @@ const buildData = (r: unknown) => ({ inputs: { prompt: { client: 'Lumen', projec
 const stageOf = (h: string) => /<section>(?:<div class="dkpwrap"><div class="dkptop">[\s\S]*?<\/div><\/div>)?(<div class="dkstage[^"]*" data-nk-stage[\s\S]*?)<\/section>/.exec(h)?.[1] ?? ''
 // The right column is the Booth (deck-booth), one panel (one-booth): its head, the working agent's block (role=status), then one body.
 const BOOTH_OPEN = '<aside class="side booth" id="booth" aria-label="Booth: what you picked and where it came from"><div class="booth-hd">'
-// booth-agent (package 31): the working agent is Brief's job block, the whole element as drawn (Build: under the head; Review: under the switch)
-const agentLine = (h: string) => new RegExp(`${BOOTH_OPEN}[^]*?</div>(<div class="side-agent"[^>]*>[\\s\\S]*?</div>)<section class="bbody"`).exec(h)?.[1] ?? ''
 // No agent working: Brief's own empty, hidden block (brief-maker/index.html draws exactly this)
 const SIDE_IDLE = '<div class="side-agent" id="sideAgent" role="status" aria-live="polite" hidden></div>'
 // The shared engine's job block (NapkinRoles.side, what ROLES.sideSet draws in Brief and Research), inside Deck's block
