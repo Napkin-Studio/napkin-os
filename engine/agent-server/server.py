@@ -323,7 +323,8 @@ def do_regen(payload: dict, clan: dict) -> tuple[int, dict]:
 
     data_view = {k: v for k, v in clan_data.items()
                  if k not in ("field_styles", "theme", "reference_assets", "brief_input",
-                              "locked", "locked_fields", "brief_style")}
+                              "locked", "locked_fields", "field_locks", "selection",
+                              "brief_style")}
     # The regeneration is grounded in the client's brief (audit H14/F10): the brief text
     # goes in as data, factual fields may use only what it states, and the result is
     # checked by the same code rules as a drafted field before it reaches the app.
