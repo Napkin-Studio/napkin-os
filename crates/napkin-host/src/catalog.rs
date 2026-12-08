@@ -59,7 +59,7 @@ pub const DERIVER_VERSION: u32 = 1;
 /// when [`DERIVER_VERSION`] and [`CARD_SCHEMA`] were last set. A test fails
 /// when this file changes without this being updated, which is the moment to
 /// ask whether either must be bumped.
-pub const DERIVER_SRC_HASH: &str = "bc1d67325dce4264";
+pub const DERIVER_SRC_HASH: &str = "d3a96cc7e311a0c9";
 
 /// The hash [`DERIVER_SRC_HASH`] records: of `src` (this file's text), its
 /// own line left out, line endings ignored.
@@ -199,7 +199,9 @@ impl Card {
         let paths: Vec<String> = entries.unwrap_or_default();
 
         let blank_rest = blank_rest(clan, &mut chain, &paths, entries_ok);
-        let org = match prev.filter(|p| p.document_id == document_id) {
+        // A tenant's documents are written under its own org, so a card's org,
+        // once known, is carried; a document that named none yet is read again.
+        let org = match prev.filter(|p| p.document_id == document_id && p.org.is_some()) {
             Some(p) => p.org.clone(),
             None => {
                 let chain = chain.get_or_insert_with(|| crate::library::chain_of(clan));
@@ -397,7 +399,7 @@ fn blank_rest(
         return None;
     }
     let title = m.title.trim();
-    if !title.is_empty() && m.app.as_ref().is_none_or(|a| a.name != title) {
+    if !title.is_empty() && m.app.as_ref().map_or(true, |a| a.name != title) {
         return None;
     }
     let chain = chain.get_or_insert_with(|| crate::library::chain_of(clan));

@@ -444,7 +444,7 @@ pub fn blank_instance_for(
             {
                 continue;
             }
-            if best.as_ref().is_none_or(|(at, _)| card.created_at > *at) {
+            if best.as_ref().map_or(true, |(at, _)| card.created_at > *at) {
                 best = Some((card.created_at.clone(), card.id()));
             }
         }
