@@ -48,7 +48,7 @@ pub mod view;
 #[cfg(feature = "native")]
 pub use config::FsConfig;
 pub use config::{agent_base_url, resolve_proxy, HostConfig, NoConfig, WorkspaceConfig};
-pub use ctx::{Actor, Ctx, Scope};
+pub use ctx::{Actor, Ctx, FieldWaits, Scope};
 pub use document::{Base, Change, Document, Version};
 pub use error::{HostError, HostResult};
 pub use event::HostEvent;

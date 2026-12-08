@@ -556,6 +556,38 @@ pub fn judge(
     decision: &str,
     now: &str,
 ) -> HostResult<Judged> {
+    judge_with(
+        data,
+        patch,
+        append_keys,
+        read,
+        picker,
+        current,
+        incoming,
+        decision,
+        now,
+        false,
+    )
+}
+
+/// [`judge`], with `hold`: every field the write read and would change is
+/// held as a second version, even when nobody changed it since it was read.
+/// The write of someone whose edit lock was taken over (multi-user-sync,
+/// edit locks): their unsaved words go to the picker beside what the field
+/// holds, never written over the new holder's (L3, L5, L10).
+#[allow(clippy::too_many_arguments)]
+pub fn judge_with(
+    data: &Value,
+    patch: &Value,
+    append_keys: &[String],
+    read: Option<&Map<String, Value>>,
+    picker: bool,
+    current: &dyn Fn(&str) -> Side,
+    incoming: &Side,
+    decision: &str,
+    now: &str,
+    hold: bool,
+) -> HostResult<Judged> {
     let mut out = Judged {
         patch: Value::Object(Default::default()),
         ..Default::default()
@@ -640,7 +672,7 @@ pub fn judge(
             // The document already holds it: nothing to write or hold.
             continue;
         }
-        if open.is_none() && now_v == base {
+        if !hold && open.is_none() && now_v == base {
             apply(&mut out);
             out.applied.push(key);
             continue;
@@ -1020,6 +1052,49 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(e.status, 409);
+    }
+
+    #[test]
+    fn a_held_write_is_a_second_version_even_over_an_unchanged_field() {
+        // The previous holder's unsaved words after a take-over: the field still
+        // holds what they read, and still nothing is written over it.
+        let data = json!({ "insight": "Base" });
+        let read = json!({ "insight": "Base" }).as_object().unwrap().clone();
+        let cur = |_: &str| side("human:strat1@wk");
+        let j = judge_with(
+            &data,
+            &json!({ "insight": "Creative's unsaved" }),
+            &[],
+            Some(&read),
+            true,
+            &cur,
+            &side("human:creative1@wk"),
+            "d_T",
+            "t",
+            true,
+        )
+        .unwrap();
+        assert_eq!(j.patch, json!({}), "nothing written");
+        assert_eq!(j.held, vec!["insight"]);
+        let e = &j.selection.unwrap()[0];
+        assert_eq!(e["values"][0]["value"], "Base");
+        assert_eq!(e["values"][1]["value"], "Creative's unsaved");
+        assert_eq!(e["values"][1]["by"], "human:creative1@wk");
+        // Words that are what the field holds add nothing (L6: nothing to keep).
+        let same = judge_with(
+            &data,
+            &json!({ "insight": "Base" }),
+            &[],
+            Some(&read),
+            true,
+            &cur,
+            &side("human:creative1@wk"),
+            "d_T",
+            "t",
+            true,
+        )
+        .unwrap();
+        assert!(same.held.is_empty() && same.selection.is_none());
     }
 
     #[test]
