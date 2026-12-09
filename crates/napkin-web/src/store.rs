@@ -858,6 +858,57 @@ impl Library for TenantStore {
             .unwrap_or(parent.as_str());
         doc_id(&format!("{slug}.{agent}"))
     }
+
+    /// Trashed documents (`trash/<ms>-<slug>.clan`) and snapshots
+    /// (`snapshots/<slug>/<ms>-<reason>-<hex>.clan`), named from the tenant
+    /// root: both can come back, so the files they link must stay.
+    fn kept(&self) -> Vec<String> {
+        let clans = |dir: &Path| -> Vec<String> {
+            let Ok(rd) = std::fs::read_dir(dir) else {
+                return Vec::new();
+            };
+            rd.flatten()
+                .filter_map(|e| e.file_name().into_string().ok())
+                .filter(|n| n.ends_with(".clan") && !n.starts_with('.'))
+                .collect()
+        };
+        let mut out: Vec<String> = clans(&self.trash_dir())
+            .into_iter()
+            .map(|n| format!("trash/{n}"))
+            .collect();
+        if let Ok(rd) = std::fs::read_dir(self.snapshots_dir()) {
+            for d in rd.flatten().filter(|e| e.path().is_dir()) {
+                let Ok(slug) = d.file_name().into_string() else {
+                    continue;
+                };
+                out.extend(
+                    clans(&d.path())
+                        .into_iter()
+                        .map(|n| format!("snapshots/{slug}/{n}")),
+                );
+            }
+        }
+        out.sort();
+        out
+    }
+
+    fn read_kept(&self, name: &str) -> HostResult<Vec<u8>> {
+        let parts: Vec<&str> = name.split('/').collect();
+        let shaped = match parts.as_slice() {
+            ["trash", f] | ["snapshots", _, f] => f.ends_with(".clan"),
+            _ => false,
+        };
+        let plain = parts
+            .iter()
+            .all(|p| !p.is_empty() && *p != "." && *p != ".." && !p.contains('\\'));
+        if !shaped || !plain {
+            return Err(HostError::bad_request(format!(
+                "not a kept archive: {name}"
+            )));
+        }
+        std::fs::read(self.root.join(name))
+            .map_err(|_| HostError::not_found(format!("no kept archive {name}")))
+    }
 }
 
 #[cfg(test)]
