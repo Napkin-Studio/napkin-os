@@ -210,6 +210,9 @@ pub struct AppCtx {
     /// 16 hex digits drawn at start: part of every generation `ETag`, so counters that restart at zero in a
     /// new process never match a tag the old one gave out.
     pub boot: String,
+    /// Frame pages composed with no token in them, brotli-packed, while the
+    /// flag `frame_cache` is on ([`crate::frame_cache`]).
+    pub frame_cache: Arc<crate::frame_cache::FrameCache>,
 }
 
 impl AppCtx {
@@ -226,6 +229,7 @@ impl AppCtx {
             seed: None,
             config,
             tokens,
+            frame_cache: Arc::default(),
             events: EventBus::default(),
             exports: ExportStore::default(),
             meter: Meter::new(agent_cap),
