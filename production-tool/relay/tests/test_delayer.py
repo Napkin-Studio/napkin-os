@@ -291,7 +291,16 @@ def test_the_result_matches_the_contract_and_the_example():
     source = "sha256:" + hashlib.sha256(b"poster-kestrel-oat").hexdigest()
     result = result_of(layers, shas, source, 1080, 1350, "seedream5.5_layers")
     assert list(validator.iter_errors(result)) == []
-    assert result == json.loads((root / "examples" / "delayer-result.probe-b.json").read_text())
+    # The example is compared whole except each layer's `asset`: that is the sha256 of PNG bytes Pillow
+    # wrote, and the bytes depend on the zlib behind Pillow (zlib-ng on macOS wheels, classic zlib on the
+    # Linux CI image), so the same picture hashes differently per platform. Each asset is held to the
+    # hash of its own layer instead, so a result can never name a picture it did not land.
+    example = json.loads((root / "examples" / "delayer-result.probe-b.json").read_text())
+    assert [item["asset"] for item in result["layers"]] == shas
+    assert len(example["layers"]) == len(result["layers"])
+    for item, listed in zip(result["layers"], example["layers"]):
+        assert {**item, "asset": None} == {**listed, "asset": None}
+    assert {**result, "layers": None} == {**example, "layers": None}
     assert all(item["asset"].startswith("sha256:") for item in result["layers"])  # no provider URL in a result
 
 
