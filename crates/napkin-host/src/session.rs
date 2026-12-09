@@ -405,16 +405,7 @@ impl Session {
     /// link embedded again and the projection whole ([`view::full_form`]),
     /// made once for each version and view.
     fn served(&self, d: &Document) -> HostResult<Arc<Served>> {
-        let view = d.library_view().map(|v| {
-            let m = v.template().manifest();
-            format!(
-                "{}@{} {} {}",
-                v.template_id(),
-                v.version(),
-                m.id,
-                m.updated_at
-            )
-        });
+        let view = view::served_label(d);
         let mut cache = self.served.lock().unwrap();
         if let Some((_, s)) = cache
             .as_ref()
@@ -538,6 +529,28 @@ impl Session {
     pub fn frame_page(&self, query: &str, reach: crate::frame::Reach) -> HostResult<String> {
         let store = self.store.clone();
         self.read(|d| read::frame_page_with(d, query, reach, store.blobs()))
+    }
+
+    /// The frame page for `query` composed for [`crate::frame::Reach::Relative`],
+    /// with its key ([`read::frame_key`]), both read from one snapshot so they
+    /// agree. `held` is asked first: when it says the caller already holds the
+    /// page under that key, or the browser does, nothing is composed and the
+    /// page is `None`.
+    pub fn frame_page_keyed(
+        &self,
+        query: &str,
+        held: &mut dyn FnMut(&crate::frame::FrameKey) -> bool,
+    ) -> HostResult<(crate::frame::FrameKey, Option<String>)> {
+        let store = self.store.clone();
+        self.read(|d| {
+            let key = read::frame_key(d, query)?;
+            if held(&key) {
+                return Ok((key, None));
+            }
+            let page =
+                read::frame_page_with(d, query, crate::frame::Reach::Relative, store.blobs())?;
+            Ok((key, Some(page)))
+        })
     }
 
     /// `GET /assets/<rel>` — serve a binary asset from inside the artifact ZIP.
