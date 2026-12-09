@@ -353,7 +353,9 @@ impl AppCtx {
         // Seeding installs every template (a read, a hash and an fsync'd write each): only this tenant's
         // first requests wait for it.
         cell.get_or_init(|| {
-            let tenant_store = Arc::new(TenantStore::new(self.root.join(tenant.as_str())));
+            let tenant_store = Arc::new(
+                TenantStore::new(self.root.join(tenant.as_str())).with_flags(self.flags.clone()),
+            );
             let store: Arc<dyn DocStore> = tenant_store.clone();
             if let Some(seed) = &self.seed {
                 seed_library(&*store, seed);
