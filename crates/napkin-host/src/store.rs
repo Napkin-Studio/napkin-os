@@ -21,7 +21,6 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-#[cfg(feature = "native")]
 use crate::error::HostError;
 use crate::error::HostResult;
 
