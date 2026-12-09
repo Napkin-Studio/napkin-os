@@ -44,6 +44,9 @@ regex = "1"
 parking_lot = "0.12"
 # large dynamic bodies are gzipped on the blocking pool, not by the layer on a runtime worker (precompress.rs)
 flate2 = "1"
+# signed frame tokens: HMAC-SHA256 and the key's randomness (tokens.rs; already
+# in the tree through rustls)
+ring = "0.17"
 
 [dev-dependencies]
 tempfile = { workspace = true }
