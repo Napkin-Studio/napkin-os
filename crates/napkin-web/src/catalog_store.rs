@@ -51,6 +51,9 @@ pub const WATCH_EVERY: Duration = Duration::from_secs(10);
 pub const WATCH_IDLE_MS: u64 = 10 * 60 * 1000;
 /// The catalog is written at most this often while it changes.
 pub const FLUSH_EVERY_MS: u64 = 5 * 60 * 1000;
+/// How long the catalog is ready before a pass [`CatalogStore::requeue_all`] asked for runs.
+pub const WARM_AFTER_READY_MS: u64 = 120_000;
+
 /// Cards `fstat`ed per watch tick, at least.
 pub const ROTATE_MIN: usize = 32;
 /// The hour (UTC, 0–23) the daily audit runs in: `NAPKIN_CATALOG_AUDIT_HOUR`,
@@ -153,8 +156,11 @@ pub struct CatalogStore {
     on_derived: std::sync::OnceLock<DerivedHook>,
     /// Told after each flush that wrote (the desk's answers are kept beside the catalog).
     on_flushed: std::sync::OnceLock<FlushedHook>,
-    /// [`Self::requeue_all`] was asked for before the catalog was ready: it runs when the boot ends.
-    requeue_after_boot: AtomicBool,
+    /// [`Self::requeue_all`] was asked for: it runs from the watch once the catalog has been ready for
+    /// [`WARM_AFTER_READY_MS`], never in a deploy's cold first minutes.
+    warm_pending: AtomicBool,
+    /// When the catalog last became ready (ms since the epoch).
+    ready_since_ms: AtomicU64,
 }
 
 /// What the deriver tells about each document it built: its path and the document.
@@ -233,7 +239,8 @@ impl CatalogStore {
             derived: AtomicU64::new(0),
             on_derived: std::sync::OnceLock::new(),
             on_flushed: std::sync::OnceLock::new(),
-            requeue_after_boot: AtomicBool::new(false),
+            warm_pending: AtomicBool::new(false),
+            ready_since_ms: AtomicU64::new(0),
         });
         all()
             .lock()
@@ -251,26 +258,44 @@ impl CatalogStore {
         first
     }
 
+    /// Tests: say the catalog became ready `ms` earlier than it did.
+    #[doc(hidden)]
+    pub fn backdate_ready(&self, ms: u64) {
+        let _ = self
+            .ready_since_ms
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |v| {
+                Some(v.saturating_sub(ms))
+            });
+    }
+
+    /// Whether a boot pass is running now.
+    pub fn is_booting(&self) -> bool {
+        self.booting.load(Ordering::Acquire)
+    }
+
     /// Whether [`Self::set_hooks`] has run.
     pub fn has_hooks(&self) -> bool {
         self.on_derived.get().is_some()
     }
 
-    /// Queue every document the catalog knows for the deriver: its hooks see each one again. Asked for
-    /// before the catalog is ready, it runs as the boot ends (until then the catalog knows no documents).
+    /// Queue every document the catalog knows for the deriver, so its hooks see each one again. It runs
+    /// from the watch once the catalog has been ready for [`WARM_AFTER_READY_MS`]: a deploy's first minutes
+    /// are left to the boot and the first requests (UAT, 2026-12-09: a warm pass beside a cold `/library`
+    /// scan held a job for 145 s and readiness failed).
     pub fn requeue_all(&self) {
-        if !self.catalog.ready() {
-            self.requeue_after_boot.store(true, Ordering::Release);
-            if !self.catalog.ready() {
-                return;
-            }
-            // The boot ended between the two checks: take the request back and queue now.
-            if !self.requeue_after_boot.swap(false, Ordering::AcqRel) {
-                return;
-            }
+        self.warm_pending.store(true, Ordering::Release);
+    }
+
+    /// The pass [`Self::requeue_all`] asked for, when it is due.
+    fn warm_if_due(&self) {
+        let since = self.ready_since_ms.load(Ordering::Acquire);
+        if since == 0 || now_ms().saturating_sub(since) < WARM_AFTER_READY_MS {
+            return;
         }
-        for card in self.catalog.cards() {
-            self.push(&card.path);
+        if self.warm_pending.swap(false, Ordering::AcqRel) {
+            for card in self.catalog.cards() {
+                self.push(&card.path);
+            }
         }
     }
 
@@ -731,11 +756,7 @@ impl CatalogStore {
             }
         }
         self.catalog.set_ready(true);
-        if self.requeue_after_boot.swap(false, Ordering::AcqRel) {
-            for card in self.catalog.cards() {
-                self.push(&card.path);
-            }
-        }
+        self.ready_since_ms.store(now_ms(), Ordering::Release);
         self.dirty.store(true, Ordering::Release);
     }
 
@@ -920,6 +941,7 @@ impl CatalogStore {
         if !self.enabled.load(Ordering::Acquire) || !self.catalog.ready() {
             return Vec::new();
         }
+        self.warm_if_due();
         let Some(store) = self.store() else {
             return Vec::new();
         };
