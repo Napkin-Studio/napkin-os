@@ -2725,6 +2725,7 @@ dependencies = [
  "argon2",
  "axum",
  "base64 0.22.1",
+ "brotli 9.0.0",
  "chrono",
  "clan-sdk",
  "flate2",

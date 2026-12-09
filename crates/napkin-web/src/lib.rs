@@ -26,6 +26,7 @@ pub mod etag;
 pub mod events;
 pub mod exports;
 pub mod flags;
+pub mod frame_cache;
 pub mod gen_etag;
 pub mod health;
 pub mod media;
