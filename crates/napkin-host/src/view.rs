@@ -571,6 +571,33 @@ pub fn slim_form(
     Ok(Some(b.build()?))
 }
 
+/// The undo of [`slim_form`]: `bytes` with the page embedded again from
+/// `blobs` (checked against its hash) and the projection whole, or `None`
+/// when `bytes` is not kept slim. Any other linked file stays a link: it was
+/// one before any slimming (features/spinoff-asset-links). A page whose file
+/// is missing refuses, naming it.
+pub fn whole_form(bytes: &[u8], blobs: &dyn BlobStore) -> HostResult<Option<Vec<u8>>> {
+    let clan = ClanFile::from_bytes(bytes.to_vec())?;
+    let data = whole_data(&clan)?;
+    let page = match page_link(&clan) {
+        Some(sha) => Some(crate::blobs::linked_bytes(blobs, ENTRY, sha)?),
+        None => None,
+    };
+    if data.is_none() && page.is_none() {
+        return Ok(None);
+    }
+    let rewrite = data.is_some();
+    let mut b = ClanBuilder::new(clan.manifest().clone());
+    b.carry(&clan, |p| !(rewrite && p == DATA))?;
+    if let Some(p) = page {
+        b.add_entry(ENTRY, p);
+    }
+    if let Some(d) = data {
+        b.add_entry(DATA, d);
+    }
+    Ok(Some(b.build()?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::major;
