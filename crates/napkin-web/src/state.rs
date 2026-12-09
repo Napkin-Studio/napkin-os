@@ -219,11 +219,13 @@ impl AppCtx {
         sandbox_origin: Option<String>,
         agent_cap: u32,
     ) -> Self {
+        let flags = Arc::new(parking_lot::RwLock::new(Flags::default()));
+        let tokens = TokenStore::signing(&root, flags.clone());
         Self {
             root,
             seed: None,
             config,
-            tokens: TokenStore::default(),
+            tokens,
             events: EventBus::default(),
             exports: ExportStore::default(),
             meter: Meter::new(agent_cap),
@@ -233,7 +235,7 @@ impl AppCtx {
             workspaces: Mutex::new(HashMap::new()),
             shutdown: tokio::sync::watch::channel(false).0,
             shutdown_hooks: Mutex::new(Vec::new()),
-            flags: Arc::new(parking_lot::RwLock::new(Flags::default())),
+            flags,
             boot: uuid::Uuid::new_v4().simple().to_string()[..16].to_string(),
         }
     }
