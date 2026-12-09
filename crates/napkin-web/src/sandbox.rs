@@ -260,6 +260,12 @@ async fn document(
     let (response, app) = {
         let (ws, doc) = (ctx.workspace(&grant.tenant), grant.doc.clone());
         let lane = ws.open_lane(&doc);
+        // With the flag `frame_cache` on, the page holds no token and is kept under its key
+        // (features/slim-raw-copy.clan, crate::frame_cache); with it off, develop's page below.
+        let cached = ctx.flags.read().frame_cache.then(|| {
+            let asked = crate::frame_cache::Asked::of(&headers);
+            (ctx.frame_cache.clone(), grant.tenant.clone(), asked)
+        });
         let held_header = headers
             .get(header::IF_NONE_MATCH)
             .and_then(|v| v.to_str().ok())
@@ -269,6 +275,13 @@ async fn document(
                 Ok(s) => s,
                 Err(e) => return (refuse(status_of(e.status), &e.message), None),
             };
+            if let Some((cache, tenant, asked)) = cached {
+                let query = query.as_deref().unwrap_or("");
+                let response =
+                    crate::frame_cache::serve(&cache, &tenant, &doc, &session, query, &asked)
+                        .unwrap_or_else(|e| refuse(status_of(e.status), &e.message));
+                return (response, session.app_id());
+            }
             let page = crate::timing::phase("compose", || {
                 session.frame_page(query.as_deref().unwrap_or(""), Reach::Origin(origin))
             });
