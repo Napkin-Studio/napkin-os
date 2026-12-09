@@ -157,6 +157,39 @@ pub fn frame_page_with(
     reach: crate::frame::Reach,
     blobs: Option<&dyn BlobStore>,
 ) -> HostResult<String> {
+    let opts = crate::frame::FrameOptions::from_query(query, render_model(doc), reach);
+    Ok(crate::frame::compose(&human_html_with(doc, blobs)?, &opts))
+}
+
+/// The key of the page [`frame_page_with`] composes for `query` with
+/// [`crate::frame::Reach::Relative`] ([`crate::frame::FrameKey`]): read from
+/// the manifest and the view, without composing. Everything else the page is
+/// made from (the data, the patches, a linked page's bytes) is the document's
+/// and named by its version, or the view's and named by its label.
+pub fn frame_key(doc: &Document, query: &str) -> HostResult<crate::frame::FrameKey> {
+    let opts = crate::frame::FrameOptions::from_query(
+        query,
+        render_model(doc),
+        crate::frame::Reach::Relative,
+    );
+    Ok(crate::frame::FrameKey {
+        made_from: format!(
+            "{} {} {}",
+            doc.version().as_str(),
+            view::served_label(doc).as_deref().unwrap_or("-"),
+            view::page_hash(doc)?
+        ),
+        options: format!(
+            "{} {} {}",
+            opts.model.as_str(),
+            u8::from(opts.capture),
+            opts.theme.as_str()
+        ),
+    })
+}
+
+/// The document's own render model: authored when its view is an app's.
+fn render_model(doc: &Document) -> crate::frame::RenderModel {
     let authored = doc
         .clan()
         .manifest()
@@ -164,13 +197,11 @@ pub fn frame_page_with(
         .as_ref()
         .and_then(|v| v.source.as_deref())
         == Some("app");
-    let model = if authored {
+    if authored {
         crate::frame::RenderModel::Authored
     } else {
         crate::frame::RenderModel::Legacy
-    };
-    let opts = crate::frame::FrameOptions::from_query(query, model, reach);
-    Ok(crate::frame::compose(&human_html_with(doc, blobs)?, &opts))
+    }
 }
 
 /// `shared/data.yaml` as JSON — what a view holds as `window.__CLAN__.data`.

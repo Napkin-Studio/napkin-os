@@ -60,6 +60,22 @@ impl RenderModel {
     }
 }
 
+/// What one frame page is made from, without composing it: two requests
+/// with the same key, on the same build, get the same page, so a server can
+/// keep the page under its key and answer a revalidation without composing
+/// (napkin-web's frame cache, features/slim-raw-copy.clan). For
+/// [`Reach::Relative`] only: the other reaches put the token or the scheme in
+/// the page, which no key here names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FrameKey {
+    /// The document's version (its content hash), the library view it is
+    /// shown with (`-` for its own), and the served page's hash.
+    pub made_from: String,
+    /// The options the page is composed with: model, capture, theme. One
+    /// document has a page per options, each replaced as the version moves.
+    pub options: String,
+}
+
 /// The shell's colour scheme, stamped on `<html data-color-scheme>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Theme {

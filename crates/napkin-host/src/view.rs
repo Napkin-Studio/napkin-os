@@ -302,6 +302,36 @@ fn page_link(clan: &ClanFile) -> Option<&str> {
         .and_then(|f| f.sha256.as_deref())
 }
 
+/// The library view `d` is shown with, as the served cache and the frame
+/// key name it: template, version, revision and its time. `None` when `d` is
+/// shown with its own view.
+pub fn served_label(d: &Document) -> Option<String> {
+    d.library_view().map(|v| {
+        let m = v.template().manifest();
+        format!(
+            "{}@{} {} {}",
+            v.template_id(),
+            v.version(),
+            m.id,
+            m.updated_at
+        )
+    })
+}
+
+/// The hash of the page `doc` is shown with: its row's `sha256` in the view's
+/// registry, else the entry's own bytes hashed.
+pub fn page_hash(doc: &Document) -> HostResult<String> {
+    let view = doc.view_clan();
+    if let Some(sha) = view
+        .manifest()
+        .file_by_path(ENTRY)
+        .and_then(|f| f.sha256.clone())
+    {
+        return Ok(sha);
+    }
+    Ok(clan_sdk::hash::sha256_prefixed(&view.read_entry(ENTRY)?))
+}
+
 /// The page `doc` is shown with: the library view's, else the document's own
 /// entry, else the file its linked row names, read from `blobs` and checked
 /// against that hash.
