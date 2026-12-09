@@ -12,6 +12,8 @@
 
 pub use crate::state::Flags;
 
-/// The flags that switch code outside this crate, which cannot see `AppCtx`.
-/// Called on every reload.
-pub fn apply_process_wide(_flags: &Flags) {}
+/// The flags that switch code outside this crate, which cannot see `AppCtx`:
+/// `raw_copy` is clan-sdk's process-wide switch for every archive writer.
+pub fn apply_process_wide(flags: &Flags) {
+    clan_sdk::container::set_raw_copy(flags.raw_copy);
+}

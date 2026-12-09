@@ -166,14 +166,11 @@ pub fn with_fresh_identity(bytes: &[u8]) -> Vec<u8> {
     }
     let mut manifest = clan.manifest().clone();
     manifest.document_id = Some(uuid::Uuid::new_v4().to_string());
+    // Production stays on the full rebuild whatever the raw_copy flag says
+    // (clan-sdk FULL_REBUILD_APPS), so these bytes are what develop wrote.
     let mut b = clan_sdk::ClanBuilder::new(manifest);
-    let Ok(entries) = clan.read_all_entries() else {
+    if b.carry(&clan, |_| true).is_err() {
         return bytes.to_vec();
-    };
-    for (path, entry) in entries {
-        if path != clan_sdk::MANIFEST_PATH {
-            b.add_entry(path, entry);
-        }
     }
     b.build().unwrap_or_else(|_| bytes.to_vec())
 }
