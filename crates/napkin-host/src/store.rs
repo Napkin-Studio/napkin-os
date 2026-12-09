@@ -81,6 +81,21 @@ pub trait PartStore: Send + Sync {
     /// and a shell (or a library helper acting for one) hands it here.
     fn apply(&self, change: &Change) -> HostResult<Version>;
 
+    /// [`Self::apply`], with the bytes the store kept when they are not
+    /// `change.bytes` (a store may keep a stored form of a document; the
+    /// hosted web's tenant store does, features/slim-raw-copy). The version is
+    /// always that of the bytes stored, so a session holding them stays in
+    /// step with the store. The default re-reads the document only when the
+    /// version shows the store kept something else.
+    fn apply_stored(&self, change: &Change) -> HostResult<(Version, Option<Vec<u8>>)> {
+        let version = self.apply(change)?;
+        if version == change.archive_version() {
+            return Ok((version, None));
+        }
+        let kept = self.read(&change.doc)?;
+        Ok((Version::of_archive(&kept), Some(kept)))
+    }
+
     /// The workspace's content-addressed file store, for a store that has one
     /// (the hosted web's tenant store). `None` — the default — means assets
     /// stay inside the documents: the desktop and browser stores keep their

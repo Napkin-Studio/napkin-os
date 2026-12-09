@@ -270,6 +270,79 @@ impl TenantStore {
         &self.root
     }
 
+    /// The stored form of `bytes`, about to be written as `path`: called by
+    /// [`PartStore::apply`] before the version check and the durable write, and
+    /// the place any blob put of that write happens. The bytes unchanged
+    /// unless a flag says otherwise.
+    pub fn prepare(&self, path: &DocId, bytes: Vec<u8>) -> HostResult<Vec<u8>> {
+        let _ = path;
+        Ok(bytes)
+    }
+
+    /// Whether [`Self::prepare`] can change anything now: when not, a write
+    /// stores the change's bytes without copying them.
+    fn prepares(&self) -> bool {
+        false
+    }
+
+    /// [`PartStore::apply`], with the bytes it stored when they are not the
+    /// change's own.
+    fn apply_kept(&self, change: &Change) -> HostResult<(Version, Option<Vec<u8>>)> {
+        let prepared = if self.prepares() {
+            Some(self.prepare(&change.doc, change.bytes.clone())?)
+        } else {
+            None
+        }
+        .filter(|b| *b != change.bytes);
+        let stored: &[u8] = prepared.as_deref().unwrap_or(&change.bytes);
+        let path = self.path_for(&change.doc)?;
+        let lock = self.lock_for(&path);
+        let _held = lock.lock().unwrap_or_else(|p| p.into_inner());
+        let current = match std::fs::read(&path) {
+            Ok(b) => Some(Version::of_archive(&b)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(HostError::internal(e.to_string())),
+        };
+        match (&change.base, &current) {
+            (Base::Absent, Some(latest)) => {
+                return Err(HostError::conflict_with_latest(
+                    format!("{} already exists", change.doc),
+                    latest.as_str(),
+                ))
+            }
+            (Base::At(_), None) => {
+                return Err(HostError::not_found(format!(
+                    "{}: no such document",
+                    change.doc
+                )))
+            }
+            (Base::At(v), Some(latest)) if v != latest => {
+                return Err(HostError::conflict_with_latest(
+                    "This project was saved from somewhere else since you opened it.",
+                    latest.as_str(),
+                ))
+            }
+            _ => {}
+        }
+        let dir = path.parent().expect("a document path has a parent");
+        std::fs::create_dir_all(dir).map_err(|e| HostError::internal(e.to_string()))?;
+        write_durably(dir, &path, stored)?;
+        let version = match &prepared {
+            Some(b) => Version::of_archive(b),
+            None => change.archive_version(),
+        };
+        crate::timing::note_written(stored.len());
+        self.after_write(&change.doc, stored);
+        self.tell(
+            &change.doc,
+            StoreEventKind::Written {
+                version: version.clone(),
+                stamp: Stamp::of(&path),
+            },
+        );
+        Ok((version, prepared))
+    }
+
     /// Where this tenant's snapshots live (never listed in the library).
     pub fn snapshots_dir(&self) -> PathBuf {
         self.root.join("snapshots")
@@ -487,6 +560,7 @@ impl TenantStore {
                 std::fs::remove_file(self.trash_dir().join(&name))
                     .map_err(|e| HostError::internal(e.to_string()))?;
                 let _ = std::fs::remove_file(self.trash_dir().join(name.replace(".clan", ".json")));
+                self.tell(&id, StoreEventKind::Purged);
             }
             out.push(id);
         }
@@ -607,51 +681,14 @@ impl PartStore for TenantStore {
     /// `Base::At` on a missing document is a 404. The bytes go to a temp file
     /// beside the target, are fsynced, renamed over it, and the directory is
     /// fsynced, so an answered write survives a kill and a reader never sees
-    /// half a file.
+    /// half a file. The bytes written are [`TenantStore::prepare`]'s, and the
+    /// version returned is theirs.
     fn apply(&self, change: &Change) -> HostResult<Version> {
-        let path = self.path_for(&change.doc)?;
-        let lock = self.lock_for(&path);
-        let _held = lock.lock().unwrap_or_else(|p| p.into_inner());
-        let current = match std::fs::read(&path) {
-            Ok(b) => Some(Version::of_archive(&b)),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(e) => return Err(HostError::internal(e.to_string())),
-        };
-        match (&change.base, &current) {
-            (Base::Absent, Some(latest)) => {
-                return Err(HostError::conflict_with_latest(
-                    format!("{} already exists", change.doc),
-                    latest.as_str(),
-                ))
-            }
-            (Base::At(_), None) => {
-                return Err(HostError::not_found(format!(
-                    "{}: no such document",
-                    change.doc
-                )))
-            }
-            (Base::At(v), Some(latest)) if v != latest => {
-                return Err(HostError::conflict_with_latest(
-                    "This project was saved from somewhere else since you opened it.",
-                    latest.as_str(),
-                ))
-            }
-            _ => {}
-        }
-        let dir = path.parent().expect("a document path has a parent");
-        std::fs::create_dir_all(dir).map_err(|e| HostError::internal(e.to_string()))?;
-        write_durably(dir, &path, &change.bytes)?;
-        let version = change.archive_version();
-        crate::timing::note_written(change.bytes.len());
-        self.after_write(&change.doc, &change.bytes);
-        self.tell(
-            &change.doc,
-            StoreEventKind::Written {
-                version: version.clone(),
-                stamp: Stamp::of(&path),
-            },
-        );
-        Ok(version)
+        Ok(self.apply_kept(change)?.0)
+    }
+
+    fn apply_stored(&self, change: &Change) -> HostResult<(Version, Option<Vec<u8>>)> {
+        self.apply_kept(change)
     }
 
     fn blobs(&self) -> Option<&dyn BlobStore> {

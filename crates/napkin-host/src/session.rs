@@ -338,13 +338,14 @@ impl Session {
 
     /// Apply one change through the store — the only write a session makes —
     /// and, when it is to the open document, put in the snapshot at the
-    /// version the store now reports. The snapshot it replaces is not
-    /// touched: a read still working on it finishes on it.
+    /// version the store now reports, holding the bytes the store kept. The
+    /// snapshot it replaces is not touched: a read still working on it
+    /// finishes on it.
     fn commit(&self, view: &mut ViewState, change: &Change) -> HostResult<()> {
-        let version = self.store.apply(change)?;
+        let (version, stored) = self.store.apply_stored(change)?;
         if let Some(open) = view.open.as_ref() {
             if open.id() == &change.doc {
-                let next = open.advance(change, version)?;
+                let next = open.advance_to(change, version, stored)?;
                 view.open = Some(Arc::new(next));
                 view.installs += 1;
             }
