@@ -213,6 +213,20 @@ pub struct Session {
     /// Where the jobs a middleware reply names are noted, so the library can say
     /// what is running. Absent for a session nobody lists (tests, one-offs).
     runs: Option<Arc<crate::runs::RunTracker>>,
+    /// The open document as it leaves the workspace ([`view::full_form`] of
+    /// the served archive), kept for the version it was made from: a document
+    /// kept slim is made whole once, not on every download and export.
+    served: Mutex<Option<(Version, Arc<Served>)>>,
+}
+
+/// One handoff [`Session::served`] keeps: the view it carries (the installed
+/// template, its version and build time; `None` for the document's own), its
+/// bytes (`None` when they are the stored bytes as they are), and whether the
+/// stored form is slim ([`view::kept_slim`]).
+struct Served {
+    view: Option<String>,
+    bytes: Option<Vec<u8>>,
+    slim: bool,
 }
 
 /// Counts the legacy patches that reached the store, so tests can assert that
@@ -241,6 +255,7 @@ impl Session {
             ctx,
             view: Mutex::new(ViewState::default()),
             runs: None,
+            served: Mutex::new(None),
         }
     }
 
@@ -373,20 +388,48 @@ impl Session {
     /// The packed archive of the open snapshot as handed out — the single-file
     /// handoff ("save as", the web download). It carries the view the user
     /// sees: with a library view, that view is swapped into the copy
-    /// ([`view::served_archive`]). The stored document is not touched; see
-    /// [`Self::stored_bytes`] for it exactly as stored.
+    /// ([`view::served_archive`]). A file the workspace keeps as a link is
+    /// embedded again and a projection kept as its stamp is built out, so the
+    /// copy opens alone ([`view::full_form`]). The stored document is not
+    /// touched; see [`Self::stored_bytes`] for it exactly as stored.
     pub fn raw_bytes(&self) -> HostResult<Vec<u8>> {
-        let store = self.store.clone();
         self.read(|d| {
-            let served = view::served_archive(d)?;
-            // What leaves the workspace carries its files: a link is turned
-            // back into bytes so the download opens on its own.
-            if !d.clan().manifest().files.iter().any(|f| f.linked) {
-                return Ok(served.into_owned());
-            }
-            let clan = clan_sdk::ClanFile::from_bytes(served.into_owned())?;
-            crate::blobs::materialise(&clan, store.blobs())
+            Ok(match &self.served(d)?.bytes {
+                Some(bytes) => bytes.clone(),
+                None => d.bytes().to_vec(),
+            })
         })
+    }
+
+    /// `d` as it leaves the workspace: the library view swapped in, every
+    /// link embedded again and the projection whole ([`view::full_form`]),
+    /// made once for each version and view.
+    fn served(&self, d: &Document) -> HostResult<Arc<Served>> {
+        let view = d.library_view().map(|v| {
+            let m = v.template().manifest();
+            format!(
+                "{}@{} {} {}",
+                v.template_id(),
+                v.version(),
+                m.id,
+                m.updated_at
+            )
+        });
+        let mut cache = self.served.lock().unwrap();
+        if let Some((_, s)) = cache
+            .as_ref()
+            .filter(|(v, s)| v == d.version() && s.view == view)
+        {
+            return Ok(s.clone());
+        }
+        let bytes = match view::full_form(d, self.store.blobs())? {
+            std::borrow::Cow::Borrowed(_) => None,
+            std::borrow::Cow::Owned(bytes) => Some(bytes),
+        };
+        let slim = view::kept_slim(d.clan())?;
+        let s = Arc::new(Served { view, bytes, slim });
+        *cache = Some((d.version().clone(), s.clone()));
+        Ok(s)
     }
 
     /// The packed archive as it is kept, links and all: what a store or the
@@ -512,6 +555,13 @@ impl Session {
     pub fn compose_export(&self, provenance: bool, no_brand: bool) -> HostResult<(String, String)> {
         let store = self.store.clone();
         self.read(|d| {
+            let served = self.served(d)?;
+            if let (true, Some(bytes)) = (served.slim, &served.bytes) {
+                // Kept slim: the handoff carries the view, its page and the
+                // whole projection, and the export is composed from it.
+                let whole = Document::from_bytes(d.id().clone(), bytes.clone())?;
+                return read::compose_export(&whole, provenance, no_brand);
+            }
             if !d.clan().manifest().files.iter().any(|f| f.linked) {
                 return read::compose_export(d, provenance, no_brand);
             }
