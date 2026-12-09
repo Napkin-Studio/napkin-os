@@ -198,3 +198,50 @@ fn shutdown_hooks_run_once_in_order() {
     ctx.run_shutdown_hooks();
     assert_eq!(*seen.lock().unwrap(), vec![0, 2]);
 }
+
+/// An app's tenant-wide reads (Graph) fill their own lane, not the one the shell's polls use: with both Graph
+/// permits held by slow jobs, a Scan job still runs at once (UAT, 2026-12-09: `/apps` waited 16 s).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_full_graph_lane_does_not_hold_up_the_scan_lane() {
+    let slow: Vec<_> = (0..Lane::Graph.permits() + 1)
+        .map(|_| {
+            tokio::spawn(blocking(Lane::Graph, || {
+                std::thread::sleep(Duration::from_millis(800))
+            }))
+        })
+        .collect();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let started = Instant::now();
+    blocking(Lane::Scan, || ()).await;
+    assert!(
+        started.elapsed() < Duration::from_millis(300),
+        "a scan waited {:?} behind graph jobs",
+        started.elapsed()
+    );
+    for j in slow {
+        j.await.unwrap();
+    }
+}
+
+/// A request dropped while it queues for a lane is no longer counted as waiting.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_request_dropped_while_queued_stops_counting_as_waiting() {
+    use napkin_web::timing::lane_stats;
+    let holders: Vec<_> = (0..Lane::Background.permits())
+        .map(|_| {
+            tokio::spawn(blocking(Lane::Background, || {
+                std::thread::sleep(Duration::from_millis(400))
+            }))
+        })
+        .collect();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let queued = tokio::spawn(blocking(Lane::Background, || ()));
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(lane_stats::waiting(Lane::Background), 1);
+    queued.abort();
+    let _ = queued.await;
+    assert_eq!(lane_stats::waiting(Lane::Background), 0);
+    for h in holders {
+        h.await.unwrap();
+    }
+}
