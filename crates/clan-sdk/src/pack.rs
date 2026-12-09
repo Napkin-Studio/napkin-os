@@ -185,10 +185,7 @@ impl AgentOutput {
 
     /// Validate the output against the declared JSON Schema.
     pub fn validate_schema(&self, schema_json: &str) -> Result<()> {
-        let schema: Value = serde_json::from_str(schema_json)
-            .map_err(|e| Error::Schema(format!("invalid schema: {e}")))?;
-        let compiled = jsonschema::validator_for(&schema)
-            .map_err(|e| Error::Schema(format!("could not compile schema: {e}")))?;
+        let compiled = compiled_schema(schema_json)?;
 
         let mut payload_to_validate = self.structured.clone();
         if let Some(obj) = payload_to_validate.as_object_mut() {
@@ -206,6 +203,44 @@ impl AgentOutput {
     }
 }
 
+/// How many compiled output schemas [`compiled_schema`] keeps.
+const SCHEMA_CACHE: usize = 64;
+
+type SchemaCache = std::sync::Mutex<Vec<(String, std::sync::Arc<jsonschema::Validator>)>>;
+
+/// `schema_json` compiled, from a cache keyed by the sha256 of its text that
+/// keeps the [`SCHEMA_CACHE`] most recently used (features/slim-raw-copy).
+/// Every write of a document validates against the same few schemas, and
+/// compiling one costs more than the rest of the check.
+pub fn compiled_schema(schema_json: &str) -> Result<std::sync::Arc<jsonschema::Validator>> {
+    static CACHE: std::sync::OnceLock<SchemaCache> = std::sync::OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    let key = crate::hash::sha256_prefixed(schema_json.as_bytes());
+    {
+        let mut kept = cache.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(at) = kept.iter().position(|(k, _)| *k == key) {
+            let hit = kept.remove(at);
+            let validator = hit.1.clone();
+            kept.push(hit);
+            return Ok(validator);
+        }
+    }
+    let schema: Value = serde_json::from_str(schema_json)
+        .map_err(|e| Error::Schema(format!("invalid schema: {e}")))?;
+    let compiled = std::sync::Arc::new(
+        jsonschema::validator_for(&schema)
+            .map_err(|e| Error::Schema(format!("could not compile schema: {e}")))?,
+    );
+    let mut kept = cache.lock().unwrap_or_else(|p| p.into_inner());
+    if !kept.iter().any(|(k, _)| *k == key) {
+        if kept.len() >= SCHEMA_CACHE {
+            kept.remove(0);
+        }
+        kept.push((key, compiled.clone()));
+    }
+    Ok(compiled)
+}
+
 /// Options for the pack operation.
 #[derive(Debug, Default)]
 pub struct PackOptions {
@@ -219,6 +254,13 @@ pub struct PackOptions {
     /// Extra entries to write into the new archive, taking precedence over
     /// entries carried over from the parent.
     pub extra_entries: Vec<(String, Vec<u8>)>,
+    /// Decisions prepended to the chain in the order given (the last ends up
+    /// newest), after the agent's own and before the chain is compressed, so
+    /// a writer that records its own decisions needs no second build.
+    pub extra_decisions: Vec<Decision>,
+    /// File rows registered in the manifest when their path is not registered
+    /// yet (whoever registered it first wins). `build` fills in their sha256.
+    pub register_members: Vec<FileEntry>,
 }
 
 /// Teaching guard (spec §27.2): on a forked branch file only the branch
@@ -329,6 +371,10 @@ pub fn pack(
         }
     }
 
+    for d in opts.extra_decisions {
+        chain.prepend(d);
+    }
+
     compress_chain(&mut chain, &opts.compression, compressor);
     let new_chain_yaml = chain.to_yaml()?;
 
@@ -395,35 +441,31 @@ pub fn pack(
             .retain(|f| !(f.role.starts_with("human-") && f.role != "human-asset"));
     }
 
+    for row in opts.register_members {
+        if new_manifest.file_by_path(&row.path).is_none() {
+            new_manifest.files.push(row);
+        }
+    }
+
     // --- Assemble builder ---
     let mut builder = ClanBuilder::new(new_manifest);
 
-    // Carry over all parent entries unchanged, except ones we're replacing.
-    // Single-pass read: one ZipArchive instantiation for the whole archive.
-    for (path, bytes) in parent.read_all_entries()? {
-        if path == "manifest.yaml" {
-            continue;
+    // Carry over all parent entries unchanged, except ones we're replacing,
+    // in one pass over the parent (still compressed when raw copy is on).
+    let schema_overridden = opts.schema_override.is_some();
+    let full_html = output.mode == "full-html";
+    builder.carry(parent, |path| {
+        if path == "shared/data.yaml" || path == "agent/decision-chain.yaml" {
+            return false;
         }
-        if path == "shared/data.yaml" {
-            continue;
-        }
-        if path == "agent/decision-chain.yaml" {
-            continue;
-        }
-        if opts.schema_override.is_some() && path == "agent/output-schema.json" {
-            continue;
+        if schema_overridden && path == "agent/output-schema.json" {
+            return false;
         }
         // full-html drops the prior view + patches, but carries human/assets/
         // forward (F5 folded the patches into the chain above; F10 keeps assets).
-        if output.mode == "full-html"
-            && path.starts_with("human/")
-            && !path.starts_with("human/assets/")
-        {
-            continue;
-        }
-        // For patch-html, we keep existing human assets and index.html, we'll rewrite index.html below
-        builder.add_entry(path, bytes);
-    }
+        // patch-html keeps index.html here and rewrites it below.
+        !(full_html && path.starts_with("human/") && !path.starts_with("human/assets/"))
+    })?;
 
     if let Some(new_schema) = &opts.schema_override {
         builder.add_entry("agent/output-schema.json", new_schema.clone().into_bytes());
@@ -475,6 +517,18 @@ pub fn pack(
         }
         "patch-html" => {
             if let Some(h) = output.human {
+                // A page kept as a link (a workspace's stored form) has no
+                // bytes here: patching "" would drop it. The caller embeds it
+                // first.
+                let linked = parent
+                    .manifest()
+                    .file_by_path("human/index.html")
+                    .is_some_and(|f| f.linked);
+                if linked && !parent.has_entry("human/index.html") {
+                    return Err(Error::OutputRejected(
+                        "human/index.html is kept as a link; embed it before a patch-html".into(),
+                    ));
+                }
                 let existing = parent
                     .read_entry_string("human/index.html")
                     .unwrap_or_else(|_| "".to_string());

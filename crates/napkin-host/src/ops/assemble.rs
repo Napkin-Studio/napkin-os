@@ -12,17 +12,12 @@
 //! under their roles, and `pack` always validates the data against the
 //! document's schema.
 
-use clan_sdk::{
-    compress_chain, pack, AgentOutput, ClanBuilder, ClanFile, CompressionConfig, Decision,
-    DecisionChain, PackOptions,
-};
+use clan_sdk::{pack, AgentOutput, ClanFile, Decision, FileEntry, PackOptions};
 use serde_json::Value;
 
 use crate::error::HostResult;
 
 use super::members::{self, EDITS, FACTS, FINDINGS, PROJECTION_KEY, SOURCES};
-
-const CHAIN: &str = "agent/decision-chain.yaml";
 
 /// The three list members as they are to be written.
 pub struct Members {
@@ -122,7 +117,26 @@ pub fn assemble(
         );
     }
 
-    let packed = pack(
+    // One archive in one build: the data, the members written and
+    // registered with their roles, and the decisions prepended to the chain.
+    let mut register = Vec::new();
+    let mut extra = Vec::new();
+    if with_members {
+        register.push(member_row(FACTS));
+        register.push(member_row(FINDINGS));
+        extra.push((FACTS.path.to_string(), facts_bytes));
+        extra.push((FINDINGS.path.to_string(), findings_bytes));
+    }
+    if with_members && has_sources {
+        register.push(member_row(SOURCES));
+        extra.push((SOURCES.path.to_string(), sources_bytes));
+    }
+    if has_edits {
+        register.push(member_row(EDITS));
+        extra.push((EDITS.path.to_string(), edits_bytes));
+    }
+
+    Ok(pack(
         clan,
         AgentOutput {
             mode: "data-update".into(),
@@ -133,53 +147,25 @@ pub fn assemble(
         },
         PackOptions {
             delta: Some(delta.to_string()),
+            extra_entries: extra,
+            extra_decisions: decisions,
+            register_members: register,
             ..Default::default()
         },
         None,
-    )?;
+    )?)
+}
 
-    // One archive: the packed generation, the members registered with their
-    // roles, and the decisions prepended to its chain.
-    let packed = ClanFile::from_bytes(packed)?;
-    let mut manifest = packed.manifest().clone();
-    if with_members {
-        members::register(&mut manifest, FACTS);
-        members::register(&mut manifest, FINDINGS);
+/// The row [`members::register`] writes for `m`, for `pack` to register when
+/// the path is not registered yet (whoever registered it first wins).
+fn member_row(m: members::Member) -> FileEntry {
+    FileEntry {
+        id: m.role.to_string(),
+        path: m.path.to_string(),
+        role: m.role.to_string(),
+        content_type: "application/yaml".into(),
+        priority: None,
+        sha256: None,
+        linked: false,
     }
-    if with_members && has_sources {
-        members::register(&mut manifest, SOURCES);
-    }
-    if has_edits {
-        members::register(&mut manifest, EDITS);
-    }
-
-    let mut chain = if packed.has_entry(CHAIN) {
-        DecisionChain::from_yaml(&packed.read_entry(CHAIN)?)?
-    } else {
-        DecisionChain::default()
-    };
-    for d in decisions {
-        chain.prepend(d);
-    }
-    compress_chain(&mut chain, &CompressionConfig::default(), None);
-
-    let mut builder = ClanBuilder::new(manifest);
-    for (path, bytes) in packed.read_all_entries()? {
-        if path == clan_sdk::MANIFEST_PATH {
-            continue;
-        }
-        builder.add_entry(path, bytes);
-    }
-    if with_members {
-        builder.add_entry(FACTS.path, facts_bytes);
-        builder.add_entry(FINDINGS.path, findings_bytes);
-    }
-    if with_members && has_sources {
-        builder.add_entry(SOURCES.path, sources_bytes);
-    }
-    if has_edits {
-        builder.add_entry(EDITS.path, edits_bytes);
-    }
-    builder.add_entry(CHAIN, chain.to_yaml()?);
-    Ok(builder.build()?)
 }

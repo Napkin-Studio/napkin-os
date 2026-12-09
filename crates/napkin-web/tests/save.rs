@@ -423,6 +423,7 @@ fn s0_11_every_apply_caller_is_listed_with_its_base() {
         ("napkin-host/src/ops/edit.rs", 1, 0, 0),
         ("napkin-web/src/api.rs", 1, 0, 0),
         ("napkin-web/src/save.rs", 0, 1, 0),
+        ("napkin-web/src/slim_admin.rs", 0, 1, 0),
         ("napkin-web/src/store.rs", 0, 0, 3),
         ("napkin-wasm/src/lib.rs", 1, 1, 0),
     ];

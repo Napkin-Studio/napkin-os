@@ -213,6 +213,20 @@ pub struct Session {
     /// Where the jobs a middleware reply names are noted, so the library can say
     /// what is running. Absent for a session nobody lists (tests, one-offs).
     runs: Option<Arc<crate::runs::RunTracker>>,
+    /// The open document as it leaves the workspace ([`view::full_form`] of
+    /// the served archive), kept for the version it was made from: a document
+    /// kept slim is made whole once, not on every download and export.
+    served: Mutex<Option<(Version, Arc<Served>)>>,
+}
+
+/// One handoff [`Session::served`] keeps: the view it carries (the installed
+/// template, its version and build time; `None` for the document's own), its
+/// bytes (`None` when they are the stored bytes as they are), and whether the
+/// stored form is slim ([`view::kept_slim`]).
+struct Served {
+    view: Option<String>,
+    bytes: Option<Vec<u8>>,
+    slim: bool,
 }
 
 /// Counts the legacy patches that reached the store, so tests can assert that
@@ -241,6 +255,7 @@ impl Session {
             ctx,
             view: Mutex::new(ViewState::default()),
             runs: None,
+            served: Mutex::new(None),
         }
     }
 
@@ -338,13 +353,14 @@ impl Session {
 
     /// Apply one change through the store — the only write a session makes —
     /// and, when it is to the open document, put in the snapshot at the
-    /// version the store now reports. The snapshot it replaces is not
-    /// touched: a read still working on it finishes on it.
+    /// version the store now reports, holding the bytes the store kept. The
+    /// snapshot it replaces is not touched: a read still working on it
+    /// finishes on it.
     fn commit(&self, view: &mut ViewState, change: &Change) -> HostResult<()> {
-        let version = self.store.apply(change)?;
+        let (version, stored) = self.store.apply_stored(change)?;
         if let Some(open) = view.open.as_ref() {
             if open.id() == &change.doc {
-                let next = open.advance(change, version)?;
+                let next = open.advance_to(change, version, stored)?;
                 view.open = Some(Arc::new(next));
                 view.installs += 1;
             }
@@ -372,20 +388,39 @@ impl Session {
     /// The packed archive of the open snapshot as handed out — the single-file
     /// handoff ("save as", the web download). It carries the view the user
     /// sees: with a library view, that view is swapped into the copy
-    /// ([`view::served_archive`]). The stored document is not touched; see
-    /// [`Self::stored_bytes`] for it exactly as stored.
+    /// ([`view::served_archive`]). A file the workspace keeps as a link is
+    /// embedded again and a projection kept as its stamp is built out, so the
+    /// copy opens alone ([`view::full_form`]). The stored document is not
+    /// touched; see [`Self::stored_bytes`] for it exactly as stored.
     pub fn raw_bytes(&self) -> HostResult<Vec<u8>> {
-        let store = self.store.clone();
         self.read(|d| {
-            let served = view::served_archive(d)?;
-            // What leaves the workspace carries its files: a link is turned
-            // back into bytes so the download opens on its own.
-            if !d.clan().manifest().files.iter().any(|f| f.linked) {
-                return Ok(served.into_owned());
-            }
-            let clan = clan_sdk::ClanFile::from_bytes(served.into_owned())?;
-            crate::blobs::materialise(&clan, store.blobs())
+            Ok(match &self.served(d)?.bytes {
+                Some(bytes) => bytes.clone(),
+                None => d.bytes().to_vec(),
+            })
         })
+    }
+
+    /// `d` as it leaves the workspace: the library view swapped in, every
+    /// link embedded again and the projection whole ([`view::full_form`]),
+    /// made once for each version and view.
+    fn served(&self, d: &Document) -> HostResult<Arc<Served>> {
+        let view = view::served_label(d);
+        let mut cache = self.served.lock().unwrap();
+        if let Some((_, s)) = cache
+            .as_ref()
+            .filter(|(v, s)| v == d.version() && s.view == view)
+        {
+            return Ok(s.clone());
+        }
+        let bytes = match view::full_form(d, self.store.blobs())? {
+            std::borrow::Cow::Borrowed(_) => None,
+            std::borrow::Cow::Owned(bytes) => Some(bytes),
+        };
+        let slim = view::kept_slim(d.clan())?;
+        let s = Arc::new(Served { view, bytes, slim });
+        *cache = Some((d.version().clone(), s.clone()));
+        Ok(s)
     }
 
     /// The packed archive as it is kept, links and all: what a store or the
@@ -485,13 +520,37 @@ impl Session {
     }
 
     pub fn human_html(&self) -> HostResult<String> {
-        self.read(read::human_html)
+        let store = self.store.clone();
+        self.read(|d| read::human_html_with(d, store.blobs()))
     }
 
     /// The page the app frame loads (`clan://document?model=&capture=&theme=`),
     /// composed from the open view for the frame's `reach` ([`crate::frame`]).
     pub fn frame_page(&self, query: &str, reach: crate::frame::Reach) -> HostResult<String> {
-        self.read(|d| read::frame_page(d, query, reach))
+        let store = self.store.clone();
+        self.read(|d| read::frame_page_with(d, query, reach, store.blobs()))
+    }
+
+    /// The frame page for `query` composed for [`crate::frame::Reach::Relative`],
+    /// with its key ([`read::frame_key`]), both read from one snapshot so they
+    /// agree. `held` is asked first: when it says the caller already holds the
+    /// page under that key, or the browser does, nothing is composed and the
+    /// page is `None`.
+    pub fn frame_page_keyed(
+        &self,
+        query: &str,
+        held: &mut dyn FnMut(&crate::frame::FrameKey) -> bool,
+    ) -> HostResult<(crate::frame::FrameKey, Option<String>)> {
+        let store = self.store.clone();
+        self.read(|d| {
+            let key = read::frame_key(d, query)?;
+            if held(&key) {
+                return Ok((key, None));
+            }
+            let page =
+                read::frame_page_with(d, query, crate::frame::Reach::Relative, store.blobs())?;
+            Ok((key, Some(page)))
+        })
     }
 
     /// `GET /assets/<rel>` — serve a binary asset from inside the artifact ZIP.
@@ -511,6 +570,13 @@ impl Session {
     pub fn compose_export(&self, provenance: bool, no_brand: bool) -> HostResult<(String, String)> {
         let store = self.store.clone();
         self.read(|d| {
+            let served = self.served(d)?;
+            if let (true, Some(bytes)) = (served.slim, &served.bytes) {
+                // Kept slim: the handoff carries the view, its page and the
+                // whole projection, and the export is composed from it.
+                let whole = Document::from_bytes(d.id().clone(), bytes.clone())?;
+                return read::compose_export(&whole, provenance, no_brand);
+            }
             if !d.clan().manifest().files.iter().any(|f| f.linked) {
                 return read::compose_export(d, provenance, no_brand);
             }

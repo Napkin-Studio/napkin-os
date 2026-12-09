@@ -152,9 +152,10 @@ pub struct SweepReport {
 
 /// Remove the files no document of the workspace links to, once they are
 /// older than `grace_secs`. A document counts whether it is an instance or an
-/// installed app; a pinned hash counts too. A file that cannot be read as a
-/// document stops the sweep (nothing is removed), because a link it holds
-/// could be lost.
+/// installed app, and so does an archive the workspace keeps to bring back (a
+/// trashed document, a snapshot: [`crate::Library::kept`]); a pinned hash
+/// counts too. A file that cannot be read as a document stops the sweep
+/// (nothing is removed), because a link it holds could be lost.
 pub fn sweep(
     store: &dyn DocStore,
     now: u64,
@@ -176,11 +177,14 @@ pub fn sweep(
                 id.as_str()
             ))
         })?;
-        for f in clan.manifest().files.iter().filter(|f| f.linked) {
-            if let Some(s) = &f.sha256 {
-                referenced.insert(s.clone());
-            }
-        }
+        links_of(&clan, &mut referenced);
+    }
+    for name in store.kept() {
+        let bytes = store.read_kept(&name)?;
+        let clan = ClanFile::from_bytes(bytes).map_err(|e| {
+            HostError::internal(format!("sweep stopped: {name} is unreadable ({e})"))
+        })?;
+        links_of(&clan, &mut referenced);
     }
     let mut report = SweepReport {
         dry_run,
@@ -193,12 +197,28 @@ pub fn sweep(
             report.young += 1;
         } else {
             if !dry_run {
+                // Stored again since the listing (a save about to link it):
+                // young now, so it stays.
+                let again = blobs.written_at(&info.sha256);
+                if again.is_some_and(|t| now.saturating_sub(t) < grace_secs) {
+                    report.young += 1;
+                    continue;
+                }
                 blobs.remove(&info.sha256)?;
             }
             report.removed.push(info.sha256);
         }
     }
     Ok(report)
+}
+
+/// Add every hash `clan` links to `into`.
+fn links_of(clan: &ClanFile, into: &mut BTreeSet<String>) {
+    for f in clan.manifest().files.iter().filter(|f| f.linked) {
+        if let Some(s) = &f.sha256 {
+            into.insert(s.clone());
+        }
+    }
 }
 
 /// The hash of `bytes` as a link names it.

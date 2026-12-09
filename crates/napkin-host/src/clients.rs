@@ -208,11 +208,7 @@ fn rebuilt(clan: &ClanFile, data: Vec<u8>, _actor: &str) -> HostResult<Vec<u8>> 
     manifest.next_revision();
     manifest.updated_at = chrono::Utc::now().to_rfc3339();
     let mut b = ClanBuilder::new(manifest);
-    for (path, bytes) in clan.read_all_entries()? {
-        if path != "manifest.yaml" && path != DATA {
-            b.add_entry(path, bytes);
-        }
-    }
+    b.carry(clan, |path| path != DATA)?;
     b.add_entry(DATA, data);
     Ok(b.build()?)
 }

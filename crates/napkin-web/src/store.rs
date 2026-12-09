@@ -56,6 +56,10 @@ pub struct TenantStore {
     gens: Gens,
     /// Told about every durable write, after it lands (see [`StoreEvent`]).
     listeners: std::sync::RwLock<Vec<Listener>>,
+    /// The deployment's flags, shared with `AppCtx` so a reload reaches every
+    /// tenant; [`Self::prepare`] reads `slim_page` and `slim_summary`. None
+    /// in a store made without them: nothing is slimmed.
+    flags: Option<Arc<parking_lot::RwLock<crate::flags::Flags>>>,
 }
 
 /// A function told about every durable write of a tenant, on the thread that wrote (a blocking thread).
@@ -176,7 +180,22 @@ impl TenantStore {
             writes: AtomicU64::new(0),
             gens: Gens::default(),
             listeners: std::sync::RwLock::new(Vec::new()),
+            flags: None,
         }
+    }
+
+    /// Read the slim switches from `flags` on every write.
+    pub fn with_flags(mut self, flags: Arc<parking_lot::RwLock<crate::flags::Flags>>) -> Self {
+        self.flags = Some(flags);
+        self
+    }
+
+    /// `(slim_page, slim_summary)` as the flags say now.
+    fn slim_switches(&self) -> (bool, bool) {
+        self.flags.as_ref().map_or((false, false), |f| {
+            let f = f.read();
+            (f.slim_page, f.slim_summary)
+        })
     }
 
     /// The tenant's write generations.
@@ -268,6 +287,98 @@ impl TenantStore {
     /// This tenant's directory.
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// The stored form of `bytes`, about to be written as `path`: called by
+    /// [`PartStore::apply`] before the version check and the durable write, and
+    /// the place any blob put of that write happens. The bytes unchanged
+    /// unless a flag says otherwise.
+    ///
+    /// With `slim_page` or `slim_summary` on, a library document of the apps
+    /// [`napkin_host::view::SLIM_APPS`] names is kept slim
+    /// ([`napkin_host::view::slim_form`]): its page goes into this tenant's
+    /// file store and its projection is kept as its stamp. Never an app
+    /// template or the home page (not `doc-`), and never Production, whose
+    /// bytes are exact by contract (not in `SLIM_APPS`). A document that cannot
+    /// be slimmed is stored whole: slimming never costs a save.
+    pub fn prepare(&self, path: &DocId, bytes: Vec<u8>) -> HostResult<Vec<u8>> {
+        let (page, summary) = self.slim_switches();
+        if !(page || summary) || !path.as_str().starts_with("doc-") {
+            return Ok(bytes);
+        }
+        match napkin_host::view::slim_form(&bytes, self, page, summary) {
+            Ok(Some(slim)) => Ok(slim),
+            Ok(None) => Ok(bytes),
+            Err(e) => {
+                tracing::warn!(doc = %path, error = %e, "stored whole: no slim form");
+                Ok(bytes)
+            }
+        }
+    }
+
+    /// Whether [`Self::prepare`] can change anything now: when not, a write
+    /// stores the change's bytes without copying them.
+    fn prepares(&self) -> bool {
+        let (page, summary) = self.slim_switches();
+        page || summary
+    }
+
+    /// [`PartStore::apply`], with the bytes it stored when they are not the
+    /// change's own.
+    fn apply_kept(&self, change: &Change) -> HostResult<(Version, Option<Vec<u8>>)> {
+        let prepared = if self.prepares() {
+            Some(self.prepare(&change.doc, change.bytes.clone())?)
+        } else {
+            None
+        }
+        .filter(|b| *b != change.bytes);
+        let stored: &[u8] = prepared.as_deref().unwrap_or(&change.bytes);
+        let path = self.path_for(&change.doc)?;
+        let lock = self.lock_for(&path);
+        let _held = lock.lock().unwrap_or_else(|p| p.into_inner());
+        let current = match std::fs::read(&path) {
+            Ok(b) => Some(Version::of_archive(&b)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(HostError::internal(e.to_string())),
+        };
+        match (&change.base, &current) {
+            (Base::Absent, Some(latest)) => {
+                return Err(HostError::conflict_with_latest(
+                    format!("{} already exists", change.doc),
+                    latest.as_str(),
+                ))
+            }
+            (Base::At(_), None) => {
+                return Err(HostError::not_found(format!(
+                    "{}: no such document",
+                    change.doc
+                )))
+            }
+            (Base::At(v), Some(latest)) if v != latest => {
+                return Err(HostError::conflict_with_latest(
+                    "This project was saved from somewhere else since you opened it.",
+                    latest.as_str(),
+                ))
+            }
+            _ => {}
+        }
+        let dir = path.parent().expect("a document path has a parent");
+        std::fs::create_dir_all(dir).map_err(|e| HostError::internal(e.to_string()))?;
+        write_durably(dir, &path, stored)?;
+        let version = match &prepared {
+            Some(b) => Version::of_archive(b),
+            None => change.archive_version(),
+        };
+        crate::timing::note_written(stored.len());
+        self.after_write(&change.doc, stored);
+        self.tell(
+            &change.doc,
+            StoreEventKind::Written {
+                version: version.clone(),
+                stamp: Stamp::of(&path),
+            },
+        );
+        Ok((version, prepared))
     }
 
     /// Where this tenant's snapshots live (never listed in the library).
@@ -487,6 +598,7 @@ impl TenantStore {
                 std::fs::remove_file(self.trash_dir().join(&name))
                     .map_err(|e| HostError::internal(e.to_string()))?;
                 let _ = std::fs::remove_file(self.trash_dir().join(name.replace(".clan", ".json")));
+                self.tell(&id, StoreEventKind::Purged);
             }
             out.push(id);
         }
@@ -607,51 +719,14 @@ impl PartStore for TenantStore {
     /// `Base::At` on a missing document is a 404. The bytes go to a temp file
     /// beside the target, are fsynced, renamed over it, and the directory is
     /// fsynced, so an answered write survives a kill and a reader never sees
-    /// half a file.
+    /// half a file. The bytes written are [`TenantStore::prepare`]'s, and the
+    /// version returned is theirs.
     fn apply(&self, change: &Change) -> HostResult<Version> {
-        let path = self.path_for(&change.doc)?;
-        let lock = self.lock_for(&path);
-        let _held = lock.lock().unwrap_or_else(|p| p.into_inner());
-        let current = match std::fs::read(&path) {
-            Ok(b) => Some(Version::of_archive(&b)),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(e) => return Err(HostError::internal(e.to_string())),
-        };
-        match (&change.base, &current) {
-            (Base::Absent, Some(latest)) => {
-                return Err(HostError::conflict_with_latest(
-                    format!("{} already exists", change.doc),
-                    latest.as_str(),
-                ))
-            }
-            (Base::At(_), None) => {
-                return Err(HostError::not_found(format!(
-                    "{}: no such document",
-                    change.doc
-                )))
-            }
-            (Base::At(v), Some(latest)) if v != latest => {
-                return Err(HostError::conflict_with_latest(
-                    "This project was saved from somewhere else since you opened it.",
-                    latest.as_str(),
-                ))
-            }
-            _ => {}
-        }
-        let dir = path.parent().expect("a document path has a parent");
-        std::fs::create_dir_all(dir).map_err(|e| HostError::internal(e.to_string()))?;
-        write_durably(dir, &path, &change.bytes)?;
-        let version = change.archive_version();
-        crate::timing::note_written(change.bytes.len());
-        self.after_write(&change.doc, &change.bytes);
-        self.tell(
-            &change.doc,
-            StoreEventKind::Written {
-                version: version.clone(),
-                stamp: Stamp::of(&path),
-            },
-        );
-        Ok(version)
+        Ok(self.apply_kept(change)?.0)
+    }
+
+    fn apply_stored(&self, change: &Change) -> HostResult<(Version, Option<Vec<u8>>)> {
+        self.apply_kept(change)
     }
 
     fn blobs(&self) -> Option<&dyn BlobStore> {
@@ -686,19 +761,35 @@ impl TenantStore {
 }
 
 impl BlobStore for TenantStore {
+    /// Never overwritten: a file already stored only has its time refreshed,
+    /// so a sweep counts its grace period from the latest put and does not
+    /// remove a file a save is about to link again. A new file is written
+    /// whole under a name no other writer uses, synced, then renamed, so a
+    /// reader never sees half a file and a crash never leaves one.
     fn put(&self, bytes: &[u8]) -> HostResult<String> {
         let sha = clan_sdk::hash::sha256_prefixed(bytes);
         let path = self.blob_path(&sha)?;
-        if path.exists() {
-            return Ok(sha); // never overwritten
+        match std::fs::File::options().write(true).open(&path) {
+            Ok(f) => {
+                f.set_modified(std::time::SystemTime::now())
+                    .map_err(|e| HostError::internal(e.to_string()))?;
+                return Ok(sha);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(HostError::internal(e.to_string())),
         }
         let dir = path.parent().expect("a blob path has a parent");
         std::fs::create_dir_all(dir).map_err(|e| HostError::internal(e.to_string()))?;
-        // Written whole beside it, then renamed: a reader never sees half a file.
-        let tmp = dir.join(format!(".tmp-{}-{}", std::process::id(), &sha[7..15]));
-        std::fs::write(&tmp, bytes).map_err(|e| HostError::internal(e.to_string()))?;
-        std::fs::rename(&tmp, &path).map_err(|e| HostError::internal(e.to_string()))?;
+        write_durably(dir, &path, bytes)?;
         Ok(sha)
+    }
+
+    fn written_at(&self, sha256: &str) -> Option<u64> {
+        let m = std::fs::metadata(self.blob_path(sha256).ok()?).ok()?;
+        let t = m.modified().ok()?;
+        t.duration_since(std::time::UNIX_EPOCH)
+            .ok()
+            .map(|d| d.as_secs())
     }
 
     fn get(&self, sha256: &str) -> HostResult<Vec<u8>> {
@@ -726,7 +817,7 @@ impl BlobStore for TenantStore {
             for f in files.flatten() {
                 let hex = f.file_name().to_string_lossy().to_string();
                 if hex.len() != 64 {
-                    continue; // a .tmp- file mid-write
+                    continue; // a .tmp file mid-write
                 }
                 let written_at = f
                     .metadata()
@@ -820,6 +911,57 @@ impl Library for TenantStore {
             .strip_prefix("doc-")
             .unwrap_or(parent.as_str());
         doc_id(&format!("{slug}.{agent}"))
+    }
+
+    /// Trashed documents (`trash/<ms>-<slug>.clan`) and snapshots
+    /// (`snapshots/<slug>/<ms>-<reason>-<hex>.clan`), named from the tenant
+    /// root: both can come back, so the files they link must stay.
+    fn kept(&self) -> Vec<String> {
+        let clans = |dir: &Path| -> Vec<String> {
+            let Ok(rd) = std::fs::read_dir(dir) else {
+                return Vec::new();
+            };
+            rd.flatten()
+                .filter_map(|e| e.file_name().into_string().ok())
+                .filter(|n| n.ends_with(".clan") && !n.starts_with('.'))
+                .collect()
+        };
+        let mut out: Vec<String> = clans(&self.trash_dir())
+            .into_iter()
+            .map(|n| format!("trash/{n}"))
+            .collect();
+        if let Ok(rd) = std::fs::read_dir(self.snapshots_dir()) {
+            for d in rd.flatten().filter(|e| e.path().is_dir()) {
+                let Ok(slug) = d.file_name().into_string() else {
+                    continue;
+                };
+                out.extend(
+                    clans(&d.path())
+                        .into_iter()
+                        .map(|n| format!("snapshots/{slug}/{n}")),
+                );
+            }
+        }
+        out.sort();
+        out
+    }
+
+    fn read_kept(&self, name: &str) -> HostResult<Vec<u8>> {
+        let parts: Vec<&str> = name.split('/').collect();
+        let shaped = match parts.as_slice() {
+            ["trash", f] | ["snapshots", _, f] => f.ends_with(".clan"),
+            _ => false,
+        };
+        let plain = parts
+            .iter()
+            .all(|p| !p.is_empty() && *p != "." && *p != ".." && !p.contains('\\'));
+        if !shaped || !plain {
+            return Err(HostError::bad_request(format!(
+                "not a kept archive: {name}"
+            )));
+        }
+        std::fs::read(self.root.join(name))
+            .map_err(|_| HostError::not_found(format!("no kept archive {name}")))
     }
 }
 

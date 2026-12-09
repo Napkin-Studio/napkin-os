@@ -204,11 +204,15 @@ pub struct AppCtx {
     shutdown: tokio::sync::watch::Sender<bool>,
     /// Run once, in order, when the process shuts down (a cache flush, a handoff marker).
     shutdown_hooks: Mutex<Vec<Box<dyn FnOnce() + Send>>>,
-    /// The runtime flags (see [`Flags`]).
-    pub flags: parking_lot::RwLock<Flags>,
+    /// The runtime flags (see [`Flags`]). In an `Arc` so a tenant's store and
+    /// the token store read the same switches (features/slim-raw-copy.clan).
+    pub flags: Arc<parking_lot::RwLock<Flags>>,
     /// 16 hex digits drawn at start: part of every generation `ETag`, so counters that restart at zero in a
     /// new process never match a tag the old one gave out.
     pub boot: String,
+    /// Frame pages composed with no token in them, brotli-packed, while the
+    /// flag `frame_cache` is on ([`crate::frame_cache`]).
+    pub frame_cache: Arc<crate::frame_cache::FrameCache>,
 }
 
 impl AppCtx {
@@ -218,11 +222,14 @@ impl AppCtx {
         sandbox_origin: Option<String>,
         agent_cap: u32,
     ) -> Self {
+        let flags = Arc::new(parking_lot::RwLock::new(Flags::default()));
+        let tokens = TokenStore::signing(&root, flags.clone());
         Self {
             root,
             seed: None,
             config,
-            tokens: TokenStore::default(),
+            tokens,
+            frame_cache: Arc::default(),
             events: EventBus::default(),
             exports: ExportStore::default(),
             meter: Meter::new(agent_cap),
@@ -232,7 +239,7 @@ impl AppCtx {
             workspaces: Mutex::new(HashMap::new()),
             shutdown: tokio::sync::watch::channel(false).0,
             shutdown_hooks: Mutex::new(Vec::new()),
-            flags: parking_lot::RwLock::new(Flags::default()),
+            flags,
             boot: uuid::Uuid::new_v4().simple().to_string()[..16].to_string(),
         }
     }
@@ -265,6 +272,7 @@ impl AppCtx {
                 return;
             }
         };
+        crate::flags::apply_process_wide(&next);
         let mut flags = self.flags.write();
         if *flags != next {
             tracing::info!(flags = ?next, "runtime flags changed");
@@ -351,7 +359,9 @@ impl AppCtx {
         // Seeding installs every template (a read, a hash and an fsync'd write each): only this tenant's
         // first requests wait for it.
         cell.get_or_init(|| {
-            let tenant_store = Arc::new(TenantStore::new(self.root.join(tenant.as_str())));
+            let tenant_store = Arc::new(
+                TenantStore::new(self.root.join(tenant.as_str())).with_flags(self.flags.clone()),
+            );
             let store: Arc<dyn DocStore> = tenant_store.clone();
             if let Some(seed) = &self.seed {
                 seed_library(&*store, seed);

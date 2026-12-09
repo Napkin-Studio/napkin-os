@@ -249,6 +249,13 @@ workspace (download, export) MUST put the bytes back in so the file opens
 alone. Readers that do not know `linked` see a file entry whose entry is
 absent.
 
+A hosted workspace MAY also keep a document's page (`human/index.html`,
+role `human-view`) as a link in its stored copy: the slim stored form of the
+Napkin Studio OS (`docs/contracts/os-layer.md` section 8.6). The same rules
+hold: the row carries the page's `sha256`, the host reads the page from its
+store to show it, and a download or export embeds it again. A copy whose
+page row is a link is never handed out.
+
 ### Role Enumeration
 
 | Role | Description |
@@ -307,6 +314,19 @@ line_items:
 - No computed or derived values — only canonical facts
 - Values are not duplicated in `agent/state.yaml` or `human/index.html`
 - Agents update this file via the SDK; they do not write it directly
+
+### A stamped projection (stored form)
+
+Some apps keep a `projection` key: a block built from the document's
+members (the facts, findings and sources lists) and named by its
+`built_from`. A hosted workspace MAY store it as its *stamp*,
+`{built_from: …, pins: {}, findings: {}}`, but only when the members named
+in `built_from` build it back exactly. The host builds the stamp out
+before it shows the document's view. As with a linked page, a download,
+export or handoff carries the projection whole
+(`docs/contracts/os-layer.md` section 8.6). A reader that takes
+`shared/data.yaml` straight from the stored copy sees the stamp. A
+stamp whose members no longer build it stays as it is.
 
 ---
 

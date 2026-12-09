@@ -227,7 +227,18 @@ impl Document {
     /// The snapshot this document becomes once `change` has been applied and
     /// the store reported `version` for it. Trust carries over: see the field.
     pub fn advance(&self, change: &Change, version: Version) -> HostResult<Self> {
-        let clan = ClanFile::from_bytes(change.bytes.clone())?;
+        self.advance_to(change, version, None)
+    }
+
+    /// [`Self::advance`] onto the bytes the store kept (`stored`), when it kept
+    /// a stored form rather than `change.bytes` ([`crate::PartStore::apply_stored`]).
+    pub fn advance_to(
+        &self,
+        change: &Change,
+        version: Version,
+        stored: Option<Vec<u8>>,
+    ) -> HostResult<Self> {
+        let clan = ClanFile::from_bytes(stored.unwrap_or_else(|| change.bytes.clone()))?;
         Ok(Self {
             id: change.doc.clone(),
             version,

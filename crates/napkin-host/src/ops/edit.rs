@@ -118,12 +118,7 @@ pub fn snapshot(_ctx: &Ctx, doc: &Document, rendered_html: &str) -> HostResult<O
     log(&format!("snapshot: stripped len={}", clean.len()));
     let clan = doc.clan();
     let mut builder = ClanBuilder::new(clan.manifest().clone());
-    for (path, bytes) in clan.read_all_entries()? {
-        if path == "manifest.yaml" || path == "human/index.html" {
-            continue;
-        }
-        builder.add_entry(path, bytes);
-    }
+    builder.carry(clan, |path| path != "human/index.html")?;
     builder.add_entry("human/index.html", clean.into_bytes());
     Ok(Outcome::changed(Value::Null, doc.change(builder.build()?)?))
 }
@@ -671,11 +666,7 @@ fn set_looks(bytes: Vec<u8>, edit: impl FnOnce(&mut Vec<(String, String)>)) -> H
     d.extra
         .insert("looks".into(), serde_yaml::Value::Mapping(map));
     let mut b = ClanBuilder::new(clan.manifest().clone());
-    for (path, data) in clan.read_all_entries()? {
-        if path != "manifest.yaml" && path != CHAIN_PATH {
-            b.add_entry(path, data);
-        }
-    }
+    b.carry(&clan, |path| path != CHAIN_PATH)?;
     b.add_entry(CHAIN_PATH, chain.to_yaml()?);
     Ok(b.build()?)
 }
@@ -801,12 +792,7 @@ pub fn set_title(_ctx: &Ctx, doc: &Document, title: &str) -> HostResult<Outcome>
     // same length (features/phase-0b-gens.clan; UAT round 4's rename that the library did not show).
     manifest.updated_at = chrono::Utc::now().to_rfc3339();
     let mut builder = ClanBuilder::new(manifest);
-    for (p, b) in clan.read_all_entries()? {
-        if p == "manifest.yaml" {
-            continue;
-        }
-        builder.add_entry(p, b);
-    }
+    builder.carry(clan, |_| true)?;
     let change = doc
         .change(builder.build()?)?
         .with_event(HostEvent::TitleChanged(title.to_string()));
