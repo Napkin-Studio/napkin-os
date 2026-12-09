@@ -589,13 +589,14 @@ mod tests {
 /// cross-document reads with scans, the rest is light.
 fn host_lane(method: &Method, path: &str) -> crate::timing::Lane {
     use crate::timing::Lane;
-    const SCANS: &[&str] = &[
+    // The shell's own listings: quick, polled, and never queued behind an app's tenant-wide read.
+    const SCANS: &[&str] = &["/apps", "/recent"];
+    // An app's tenant-wide reads: seconds each on a large tenant (UAT, 2026-12-09), in their own lane.
+    const GRAPH: &[&str] = &[
         "/upstream",
         "/attach-targets",
         "/related",
         "/cite",
-        "/apps",
-        "/recent",
         "/spinoff-targets",
     ];
     const WRITES: &[&str] = &[
@@ -631,6 +632,8 @@ fn host_lane(method: &Method, path: &str) -> crate::timing::Lane {
         Lane::Write
     } else if SCANS.contains(&path) {
         Lane::Scan
+    } else if GRAPH.contains(&path) {
+        Lane::Graph
     } else if path == "/export" {
         Lane::Export
     } else {

@@ -98,10 +98,10 @@ pub async fn blocking<T: Send + 'static>(lane: Lane, f: impl FnOnce() -> T + Sen
     let waited = Instant::now();
     let _permit = match lane.semaphore() {
         Some(s) => {
-            lane_stats::waiting(lane, 1);
-            let p = s.acquire().await.expect("lane semaphores are never closed");
-            lane_stats::waiting(lane, -1);
-            Some(p)
+            // Counted down on drop, so a request the browser gives up on while it queues is not left
+            // counted as waiting for ever.
+            let _queued = lane_stats::Queued::new(lane);
+            Some(s.acquire().await.expect("lane semaphores are never closed"))
         }
         None => None,
     };
@@ -179,7 +179,10 @@ pub fn reads<T>(f: impl FnOnce() -> T) -> T {
 /// its kind hold blocking threads at once, so on one vCPU heavy work cannot crowd out the rest.
 ///
 /// - `Write`: writes and cold opens, 2 at a time.
-/// - `Scan`: cross-document reads (library, link targets, related), 2 at a time; pair with [`single_flight`].
+/// - `Scan`: the listings the shell polls (library, apps, recent), 2 at a time; pair with [`single_flight`].
+/// - `Graph`: an app's tenant-wide reads (upstream, link targets, related, cite), 2 at a time. They can run
+///   for seconds on a large tenant, so they have their own lane and never hold up the shell's polls (UAT,
+///   2026-12-09: `/apps` waited 16 s behind two `upstream` scans when they shared `Scan`).
 /// - `Export`: downloads, exports and PDFs, 1 at a time.
 /// - `Background`: derivers, sweeps, audits, 1 at a time, taken per item so it yields between documents.
 /// - `Free`: light, bounded work (a warm read, a small file): the blocking pool with no lane.
@@ -187,6 +190,7 @@ pub fn reads<T>(f: impl FnOnce() -> T) -> T {
 pub enum Lane {
     Write,
     Scan,
+    Graph,
     Export,
     Background,
     Free,
@@ -196,7 +200,7 @@ impl Lane {
     /// Permits per lane.
     pub const fn permits(self) -> usize {
         match self {
-            Lane::Write | Lane::Scan => 2,
+            Lane::Write | Lane::Scan | Lane::Graph => 2,
             Lane::Export | Lane::Background => 1,
             Lane::Free => 0,
         }
@@ -205,22 +209,17 @@ impl Lane {
     fn semaphore(self) -> Option<&'static tokio::sync::Semaphore> {
         use std::sync::OnceLock;
         use tokio::sync::Semaphore;
-        static LANES: OnceLock<[Semaphore; 4]> = OnceLock::new();
+        static LANES: OnceLock<[Semaphore; lane_stats::LANES]> = OnceLock::new();
         let lanes = LANES.get_or_init(|| {
             [
                 Semaphore::new(Lane::Write.permits()),
                 Semaphore::new(Lane::Scan.permits()),
+                Semaphore::new(Lane::Graph.permits()),
                 Semaphore::new(Lane::Export.permits()),
                 Semaphore::new(Lane::Background.permits()),
             ]
         });
-        match self {
-            Lane::Write => Some(&lanes[0]),
-            Lane::Scan => Some(&lanes[1]),
-            Lane::Export => Some(&lanes[2]),
-            Lane::Background => Some(&lanes[3]),
-            Lane::Free => None,
-        }
+        lane_stats::slot(self).map(|i| &lanes[i])
     }
 
     /// Take a permit from a thread that is not on the runtime (a background loop). Returns when one is free.
@@ -287,23 +286,48 @@ pub mod lane_stats {
     use super::Lane;
     use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 
-    static WAITING: [AtomicI64; 4] = [const { AtomicI64::new(0) }; 4];
-    static MAX_WAIT_US: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+    /// Lanes with permits, in slot order.
+    pub(super) const LANES: usize = 5;
+    const NAMES: [&str; LANES] = ["write", "scan", "graph", "export", "background"];
 
-    fn slot(lane: Lane) -> Option<usize> {
+    static WAITING: [AtomicI64; LANES] = [const { AtomicI64::new(0) }; LANES];
+    static MAX_WAIT_US: [AtomicU64; LANES] = [const { AtomicU64::new(0) }; LANES];
+
+    pub(super) fn slot(lane: Lane) -> Option<usize> {
         match lane {
             Lane::Write => Some(0),
             Lane::Scan => Some(1),
-            Lane::Export => Some(2),
-            Lane::Background => Some(3),
+            Lane::Graph => Some(2),
+            Lane::Export => Some(3),
+            Lane::Background => Some(4),
             Lane::Free => None,
         }
     }
 
-    pub(super) fn waiting(lane: Lane, delta: i64) {
-        if let Some(i) = slot(lane) {
-            WAITING[i].fetch_add(delta, Ordering::Relaxed);
+    /// One job queued for a lane, from creation until dropped (it got its permit, or its request went away).
+    pub(super) struct Queued(Option<usize>);
+
+    impl Queued {
+        pub(super) fn new(lane: Lane) -> Self {
+            let i = slot(lane);
+            if let Some(i) = i {
+                WAITING[i].fetch_add(1, Ordering::Relaxed);
+            }
+            Queued(i)
         }
+    }
+
+    impl Drop for Queued {
+        fn drop(&mut self) {
+            if let Some(i) = self.0 {
+                WAITING[i].fetch_sub(1, Ordering::Relaxed);
+            }
+        }
+    }
+
+    /// Jobs queued for `lane` now.
+    pub fn waiting(lane: Lane) -> i64 {
+        slot(lane).map_or(0, |i| WAITING[i].load(Ordering::Relaxed))
     }
 
     pub(super) fn waited(lane: Lane, ms: f64) {
@@ -314,7 +338,7 @@ pub mod lane_stats {
 
     /// `(name, waiting now, longest wait in ms since the last call)` per lane; the longest waits reset.
     pub fn take() -> Vec<(&'static str, i64, f64)> {
-        ["write", "scan", "export", "background"]
+        NAMES
             .into_iter()
             .enumerate()
             .map(|(i, name)| {
