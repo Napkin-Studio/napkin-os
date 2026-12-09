@@ -391,6 +391,7 @@ async fn library_listing(
 ) -> Response {
     use crate::timing::{blocking, single_flight, Lane};
     let ws = ctx.workspace(&tenant);
+    catalog_settled(&ctx, &ws).await;
     // With generation tags on, a poll that finds nothing changed costs no scan at all
     // (features/phase-0b-gens.clan).
     if let (true, Some(base)) = (ctx.flags().gen_etag, ws.library_base()) {
@@ -437,6 +438,28 @@ async fn library_listing(
         header::HeaderValue::from_static("application/json"),
     );
     resp
+}
+
+/// With the `catalog` flag on and the tenant's catalog still starting (a deploy's first requests), wait for
+/// it, up to 60 s, rather than read every document a second time beside its boot. Starting from the kept
+/// catalog only `fstat`s the files, so this is seconds (UAT, 2026-12-09: the first `/library` after a deploy
+/// scanned for 145 s beside the boot and readiness failed). Only while a boot runs: a catalog whose boot
+/// failed is not waited on, and a boot that runs past 60 s falls back to the scan.
+pub(crate) async fn catalog_settled(ctx: &AppCtx, ws: &crate::state::Workspace) {
+    if !ctx.flags().catalog {
+        return;
+    }
+    let Some(ts) = ws.tenant_store.as_ref() else {
+        return;
+    };
+    for _ in 0..600 {
+        match ts.catalog_store() {
+            Some(c) if !c.catalog().ready() && c.is_booting() => {
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await
+            }
+            _ => return,
+        }
+    }
 }
 
 // ── Clients ──────────────────────────────────────────────────────────────────

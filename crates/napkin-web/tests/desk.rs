@@ -352,3 +352,41 @@ async fn desk_answers_are_kept_for_this_build_only() {
         "another build's answers are not trusted"
     );
 }
+
+/// The pass that re-derives every document (a new build's desk answers) waits until the catalog has been
+/// ready for a while: a deploy's cold first minutes are left to the boot and the first requests (UAT,
+/// 2026-12-09: run beside a cold /library scan, one job ran 145 s and readiness failed).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_warm_pass_waits_until_the_catalog_has_settled() {
+    let s = catalog_server();
+    let me = sign_in(&s, "visionary", "napkin").await;
+    let (_doc, _token) = a_document(&s, &me, "Settle").await;
+    ready(&s, &me).await;
+    let ts = s.ctx.workspace(&me.tenant).tenant_store.clone().unwrap();
+    let c = ts.catalog_store().unwrap().clone();
+    // Let what the boot and the writes queued finish.
+    let mut last = c.derived();
+    loop {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        let now = c.derived();
+        if now == last {
+            break;
+        }
+        last = now;
+    }
+
+    c.requeue_all();
+    c.tick();
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(c.derived(), last, "not in the first minutes after ready");
+
+    c.backdate_ready(napkin_web::catalog_store::WARM_AFTER_READY_MS);
+    c.tick();
+    for _ in 0..250 {
+        if c.derived() > last {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("the warm pass never ran once it was due");
+}

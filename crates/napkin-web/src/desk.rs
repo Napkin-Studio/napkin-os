@@ -184,6 +184,7 @@ pub async fn desk(
         ));
     }
     let ws = ctx.workspace(&tenant);
+    crate::api::catalog_settled(&ctx, &ws).await;
     let actx = tenant.ctx_for(&person);
     let mut docs = Map::new();
     let mut misses = Vec::new();
