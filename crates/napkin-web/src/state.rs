@@ -191,7 +191,7 @@ pub struct AppCtx {
     /// [`Self::events`]; handed out by [`Self::change_sink`].
     pub push: Arc<crate::events::PushSink>,
     /// What `GET /desk` worked out per document version (`desk.rs`).
-    pub desk: crate::desk::DeskMemo,
+    pub desk: Arc<crate::desk::DeskMemo>,
     pub exports: ExportStore,
     pub meter: Meter,
     /// Origin the app frame loads from. Same-origin until the sandbox gets its
@@ -398,11 +398,35 @@ impl AppCtx {
             let flag = self.flags.read().catalog;
             if flag || ts.catalog_store().is_some() {
                 let sink = self.catalog_sink.read().clone();
-                crate::catalog_store::activate(ts, &tenant.ctx(), flag, &sink);
+                if let Some(c) = crate::catalog_store::activate(ts, &tenant.ctx(), flag, &sink) {
+                    self.desk_hooks(tenant, ts, &c);
+                }
                 self.push_gen_of(tenant, ts);
             }
         }
         ws
+    }
+
+    /// Once per tenant catalog: the deriver works out each document's desk answer as it builds the card,
+    /// and the answers are kept beside the catalog. A restart of the same build takes them back; a new
+    /// build re-derives every document's answer in the Background lane.
+    fn desk_hooks(
+        &self,
+        tenant: &TenantId,
+        ts: &TenantStore,
+        c: &Arc<crate::catalog_store::CatalogStore>,
+    ) {
+        if c.has_hooks() {
+            return;
+        }
+        let (desk, t) = (self.desk.clone(), tenant.clone());
+        let derived: crate::catalog_store::DerivedHook =
+            Arc::new(move |path: &str, doc: &napkin_host::Document| desk.warm(&t, path, doc));
+        let (desk, t, root) = (self.desk.clone(), tenant.clone(), ts.root().to_path_buf());
+        let flushed: crate::catalog_store::FlushedHook = Arc::new(move || desk.save(&t, &root));
+        if c.set_hooks(derived, flushed) && !self.desk.load(tenant, ts.root()) {
+            c.requeue_all();
+        }
     }
 
     /// Tell the push sink where `tenant`'s `clan-library-changed` reads its

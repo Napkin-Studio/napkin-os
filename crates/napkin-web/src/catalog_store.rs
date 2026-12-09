@@ -149,7 +149,18 @@ pub struct CatalogStore {
     registry_stamp: Mutex<Option<Stamp>>,
     /// How many items the deriver has finished (tests wait on it).
     derived: AtomicU64,
+    /// Told each document the deriver built, with its parsed form (the desk's answers).
+    on_derived: std::sync::OnceLock<DerivedHook>,
+    /// Told after each flush that wrote (the desk's answers are kept beside the catalog).
+    on_flushed: std::sync::OnceLock<FlushedHook>,
+    /// [`Self::requeue_all`] was asked for before the catalog was ready: it runs when the boot ends.
+    requeue_after_boot: AtomicBool,
 }
+
+/// What the deriver tells about each document it built: its path and the document.
+pub type DerivedHook = Arc<dyn Fn(&str, &Document) + Send + Sync>;
+/// What a flush that wrote tells.
+pub type FlushedHook = Arc<dyn Fn() + Send + Sync>;
 
 /// Every catalog made in this process, for the watch.
 fn all() -> &'static Mutex<Vec<Weak<CatalogStore>>> {
@@ -220,12 +231,47 @@ impl CatalogStore {
             rotate: AtomicUsize::new(0),
             registry_stamp: Mutex::new(None),
             derived: AtomicU64::new(0),
+            on_derived: std::sync::OnceLock::new(),
+            on_flushed: std::sync::OnceLock::new(),
+            requeue_after_boot: AtomicBool::new(false),
         });
         all()
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .push(Arc::downgrade(&c));
         c
+    }
+
+    /// Set the derive and flush hooks; `false` when they were set already (once per catalog).
+    pub fn set_hooks(&self, derived: DerivedHook, flushed: FlushedHook) -> bool {
+        let first = self.on_derived.set(derived).is_ok();
+        if first {
+            let _ = self.on_flushed.set(flushed);
+        }
+        first
+    }
+
+    /// Whether [`Self::set_hooks`] has run.
+    pub fn has_hooks(&self) -> bool {
+        self.on_derived.get().is_some()
+    }
+
+    /// Queue every document the catalog knows for the deriver: its hooks see each one again. Asked for
+    /// before the catalog is ready, it runs as the boot ends (until then the catalog knows no documents).
+    pub fn requeue_all(&self) {
+        if !self.catalog.ready() {
+            self.requeue_after_boot.store(true, Ordering::Release);
+            if !self.catalog.ready() {
+                return;
+            }
+            // The boot ended between the two checks: take the request back and queue now.
+            if !self.requeue_after_boot.swap(false, Ordering::AcqRel) {
+                return;
+            }
+        }
+        for card in self.catalog.cards() {
+            self.push(&card.path);
+        }
     }
 
     /// Listen to `store`'s writes.
@@ -599,6 +645,9 @@ impl CatalogStore {
             if self.catalog.ready() && (m.carried().is_some() || !m.attached().is_empty()) {
                 napkin_host::library::upstream_status(&*store, &self.ctx, &doc);
             }
+            if let Some(hook) = self.on_derived.get() {
+                hook(path, &doc);
+            }
         }
         self.derived.fetch_add(1, Ordering::AcqRel);
     }
@@ -682,6 +731,11 @@ impl CatalogStore {
             }
         }
         self.catalog.set_ready(true);
+        if self.requeue_after_boot.swap(false, Ordering::AcqRel) {
+            for card in self.catalog.cards() {
+                self.push(&card.path);
+            }
+        }
         self.dirty.store(true, Ordering::Release);
     }
 
@@ -803,6 +857,9 @@ impl CatalogStore {
         let ok = write_with_nonce(&path, &json, &tag).is_ok();
         if ok {
             self.last_flush_ms.store(now_ms(), Ordering::Release);
+            if let Some(hook) = self.on_flushed.get() {
+                hook();
+            }
         } else {
             self.dirty.store(true, Ordering::Release);
         }

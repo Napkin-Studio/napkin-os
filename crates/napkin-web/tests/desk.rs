@@ -276,3 +276,79 @@ async fn the_desk_leaves_the_open_sessions_alone() {
         "the open document's session is still the one it was"
     );
 }
+
+/// The deriver works out a document's desk answer as it builds the card: after a write, the FIRST desk
+/// call already reads no document bytes (UAT, 2026-12-09: misses loaded whole documents, 1-16 s a call).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn after_a_write_the_deriver_has_the_desk_answer_ready() {
+    let s = catalog_server();
+    let me = sign_in(&s, "visionary", "napkin").await;
+    let (doc, _token) = a_document(&s, &me, "Warm").await;
+    ready(&s, &me).await;
+    let ts = s.ctx.workspace(&me.tenant).tenant_store.clone().unwrap();
+    set_data(&s, &me, &doc, "greenlit: [a, b]\n");
+    let version = napkin_host::PartStore::version(&*ts, &DocId::new(doc.as_str())).unwrap();
+    // This write's card built at its new version, then one more finished item: the hook runs before the
+    // deriver counts the item.
+    let mut seen = None;
+    for _ in 0..250 {
+        let c = ts.catalog_store().unwrap();
+        let built = c
+            .catalog()
+            .card(&doc)
+            .is_some_and(|card| card.version == version.as_str() && card.rich_current().is_some());
+        if built {
+            seen = Some(c.derived());
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let n = seen.expect("the card was never built at the new version");
+    // The hook runs after the card is committed and before the item is counted: give that item up to 1 s
+    // to be counted (it may already have been, when the count read above included it).
+    let c = ts.catalog_store().unwrap();
+    for _ in 0..50 {
+        if c.derived() > n {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+
+    let before = ts.document_bytes_read();
+    let answer = desk(&s, &me, &[&doc]).await.json();
+    assert_eq!(
+        ts.document_bytes_read(),
+        before,
+        "the deriver had the answer waiting"
+    );
+    assert_eq!(answer["docs"][&doc]["board"]["greenlit"], 2);
+}
+
+/// The desk answers are kept beside the catalog on flush, for this build only.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn desk_answers_are_kept_for_this_build_only() {
+    let s = catalog_server();
+    let me = sign_in(&s, "visionary", "napkin").await;
+    let (doc, _token) = a_document(&s, &me, "Kept").await;
+    ready(&s, &me).await;
+    let _ = desk(&s, &me, &[&doc]).await;
+    let ts = s.ctx.workspace(&me.tenant).tenant_store.clone().unwrap();
+    assert!(ts.catalog_store().unwrap().flush());
+    let file = ts.root().join(".napkin").join("desk.v1.json");
+    let kept: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert!(kept["docs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|d| d["path"] == doc.as_str()));
+
+    let fresh = napkin_web::desk::DeskMemo::default();
+    assert!(fresh.load(&me.tenant, ts.root()), "same build: taken back");
+    let mut other = kept.clone();
+    other["build"] = json!("another-build");
+    std::fs::write(&file, serde_json::to_vec(&other).unwrap()).unwrap();
+    assert!(
+        !napkin_web::desk::DeskMemo::default().load(&me.tenant, ts.root()),
+        "another build's answers are not trusted"
+    );
+}
