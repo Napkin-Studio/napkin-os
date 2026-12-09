@@ -723,19 +723,35 @@ impl TenantStore {
 }
 
 impl BlobStore for TenantStore {
+    /// Never overwritten: a file already stored only has its time refreshed,
+    /// so a sweep counts its grace period from the latest put and does not
+    /// remove a file a save is about to link again. A new file is written
+    /// whole under a name no other writer uses, synced, then renamed, so a
+    /// reader never sees half a file and a crash never leaves one.
     fn put(&self, bytes: &[u8]) -> HostResult<String> {
         let sha = clan_sdk::hash::sha256_prefixed(bytes);
         let path = self.blob_path(&sha)?;
-        if path.exists() {
-            return Ok(sha); // never overwritten
+        match std::fs::File::options().write(true).open(&path) {
+            Ok(f) => {
+                f.set_modified(std::time::SystemTime::now())
+                    .map_err(|e| HostError::internal(e.to_string()))?;
+                return Ok(sha);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(HostError::internal(e.to_string())),
         }
         let dir = path.parent().expect("a blob path has a parent");
         std::fs::create_dir_all(dir).map_err(|e| HostError::internal(e.to_string()))?;
-        // Written whole beside it, then renamed: a reader never sees half a file.
-        let tmp = dir.join(format!(".tmp-{}-{}", std::process::id(), &sha[7..15]));
-        std::fs::write(&tmp, bytes).map_err(|e| HostError::internal(e.to_string()))?;
-        std::fs::rename(&tmp, &path).map_err(|e| HostError::internal(e.to_string()))?;
+        write_durably(dir, &path, bytes)?;
         Ok(sha)
+    }
+
+    fn written_at(&self, sha256: &str) -> Option<u64> {
+        let m = std::fs::metadata(self.blob_path(sha256).ok()?).ok()?;
+        let t = m.modified().ok()?;
+        t.duration_since(std::time::UNIX_EPOCH)
+            .ok()
+            .map(|d| d.as_secs())
     }
 
     fn get(&self, sha256: &str) -> HostResult<Vec<u8>> {
@@ -763,7 +779,7 @@ impl BlobStore for TenantStore {
             for f in files.flatten() {
                 let hex = f.file_name().to_string_lossy().to_string();
                 if hex.len() != 64 {
-                    continue; // a .tmp- file mid-write
+                    continue; // a .tmp file mid-write
                 }
                 let written_at = f
                     .metadata()
