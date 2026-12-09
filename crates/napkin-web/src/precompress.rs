@@ -31,6 +31,15 @@ pub fn accepts_gzip(headers: &HeaderMap) -> bool {
         })
 }
 
+/// `bytes` gzipped at the level [`body`] uses.
+pub fn gzip(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut enc = flate2::write::GzEncoder::new(
+        Vec::with_capacity(bytes.len() / 4),
+        flate2::Compression::new(5),
+    );
+    enc.write_all(bytes).and_then(|_| enc.finish()).ok()
+}
+
 /// A response whose body is `bytes`, gzip-compressed when `gzip` and the body is large enough. It always
 /// says `Vary: Accept-Encoding`.
 pub fn body(bytes: Vec<u8>, gzip: bool) -> Response {

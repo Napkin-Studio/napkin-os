@@ -56,6 +56,10 @@ struct Record {
     tenant: Option<String>,
     user: Option<String>,
     op: Option<String>,
+    /// The app of the document the request worked on.
+    app: Option<String>,
+    /// Bytes the request wrote to the store.
+    written: Option<usize>,
 }
 
 tokio::task_local! {
@@ -93,11 +97,18 @@ fn with(f: impl FnOnce(&mut Record)) {
 pub async fn blocking<T: Send + 'static>(lane: Lane, f: impl FnOnce() -> T + Send + 'static) -> T {
     let waited = Instant::now();
     let _permit = match lane.semaphore() {
-        Some(s) => Some(s.acquire().await.expect("lane semaphores are never closed")),
+        Some(s) => {
+            lane_stats::waiting(lane, 1);
+            let p = s.acquire().await.expect("lane semaphores are never closed");
+            lane_stats::waiting(lane, -1);
+            Some(p)
+        }
         None => None,
     };
     if lane != Lane::Free {
-        add("lane", ms_since(waited));
+        let ms = ms_since(waited);
+        lane_stats::waited(lane, ms);
+        add("lane", ms);
     }
     let joined = tokio::task::spawn_blocking(move || {
         let _job = jobs::start();
@@ -120,6 +131,12 @@ pub async fn blocking<T: Send + 'static>(lane: Lane, f: impl FnOnce() -> T + Sen
         }
         if let Some(b) = noted.bytes {
             r.bytes = Some(r.bytes.unwrap_or(0) + b);
+        }
+        if let Some(w) = noted.written {
+            r.written = Some(r.written.unwrap_or(0) + w);
+        }
+        if noted.app.is_some() {
+            r.app = noted.app;
         }
         for (mine, theirs) in [
             (&mut r.doc, noted.doc),
@@ -265,6 +282,52 @@ where
     out
 }
 
+/// Per-lane queue depth and the longest wait since last read, for the runtime line.
+pub mod lane_stats {
+    use super::Lane;
+    use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
+
+    static WAITING: [AtomicI64; 4] = [const { AtomicI64::new(0) }; 4];
+    static MAX_WAIT_US: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+
+    fn slot(lane: Lane) -> Option<usize> {
+        match lane {
+            Lane::Write => Some(0),
+            Lane::Scan => Some(1),
+            Lane::Export => Some(2),
+            Lane::Background => Some(3),
+            Lane::Free => None,
+        }
+    }
+
+    pub(super) fn waiting(lane: Lane, delta: i64) {
+        if let Some(i) = slot(lane) {
+            WAITING[i].fetch_add(delta, Ordering::Relaxed);
+        }
+    }
+
+    pub(super) fn waited(lane: Lane, ms: f64) {
+        if let Some(i) = slot(lane) {
+            MAX_WAIT_US[i].fetch_max((ms * 1000.0) as u64, Ordering::Relaxed);
+        }
+    }
+
+    /// `(name, waiting now, longest wait in ms since the last call)` per lane; the longest waits reset.
+    pub fn take() -> Vec<(&'static str, i64, f64)> {
+        ["write", "scan", "export", "background"]
+            .into_iter()
+            .enumerate()
+            .map(|(i, name)| {
+                (
+                    name,
+                    WAITING[i].load(Ordering::Relaxed),
+                    MAX_WAIT_US[i].swap(0, Ordering::Relaxed) as f64 / 1000.0,
+                )
+            })
+            .collect()
+    }
+}
+
 /// Running blocking jobs, for the readiness check: the age of the oldest says whether the pool is stuck.
 pub mod jobs {
     use std::collections::BTreeMap;
@@ -311,6 +374,12 @@ pub mod jobs {
     }
 }
 
+/// Write one JSON line beside the request lines (boot, runtime, a served page fallback): CloudWatch Logs
+/// Insights reads its fields by `kind`.
+pub fn emit(line: Value) {
+    tracing::info!(target: TARGET, "{line}");
+}
+
 /// A short, stable stand-in for `s`: the first 8 hex digits of its sha256.
 pub fn short_hash(s: &str) -> String {
     let digest = Sha256::digest(s.as_bytes());
@@ -341,6 +410,16 @@ pub fn add_ms(name: &'static str, since: Instant) {
 /// The size of what this request read or composed.
 pub fn note_bytes(n: usize) {
     with(|r| r.bytes = Some(r.bytes.unwrap_or(0) + n));
+}
+
+/// Note the app of the document this request works on.
+pub fn note_app(app: &str) {
+    with(|r| r.app = Some(app.to_string()));
+}
+
+/// Note bytes this request wrote to the store (the store calls it after a write lands).
+pub fn note_written(n: usize) {
+    with(|r| r.written = Some(r.written.unwrap_or(0) + n));
 }
 
 fn add(name: &'static str, ms: f64) {
@@ -382,22 +461,41 @@ pub fn note_op(path: &str) {
 /// snapshot in place) and `describe`; and noting the archive's size.
 pub fn open(session: &Session, id: DocId) -> HostResult<OpenResult> {
     let mut last = Instant::now();
-    session.open_observed(id, &mut |m| {
-        let ms = ms_since(last);
-        last = Instant::now();
-        let name = match m {
-            OpenMark::Locked => "lock",
-            OpenMark::Read { bytes } => {
-                note_bytes(bytes);
-                "read"
+    session
+        .open_observed(id, &mut |m| {
+            let ms = ms_since(last);
+            last = Instant::now();
+            let name = match m {
+                OpenMark::Locked => "lock",
+                OpenMark::Read { bytes } => {
+                    note_bytes(bytes);
+                    "read"
+                }
+                OpenMark::Verified => "verify",
+                OpenMark::Resolved => "resolve",
+                OpenMark::Described => "describe",
+                OpenMark::Asking | OpenMark::Worked => return,
+            };
+            add(name, ms);
+        })
+        .inspect(|open| {
+            if let Some(app) = &open.manifest.app {
+                note_app(&app.app_id);
             }
-            OpenMark::Verified => "verify",
-            OpenMark::Resolved => "resolve",
-            OpenMark::Described => "describe",
-            OpenMark::Asking | OpenMark::Worked => return,
-        };
-        add(name, ms);
-    })
+            // An app's document shown with its own copy of the page, not the installed app's: the installed app is
+            // another major, older, or missing. Each is logged, so the copies a document still needs are known
+            // before any are removed (features/phase-0b-gens.clan).
+            if open.render_model == "authored"
+                && !open.is_template
+                && open.view_source == napkin_host::ViewSource::Document
+            {
+                emit(json!({
+                    "kind": "view_fallback",
+                    "doc": short_hash(&open.path),
+                    "view_version": open.view_version,
+                }));
+            }
+        })
 }
 
 /// Time the request and write its line.
@@ -453,6 +551,12 @@ fn line(method: &str, route: &str, status: u16, total: f64, slow: bool, r: Recor
     }
     if let Some(b) = r.bytes {
         o.insert("bytes".into(), json!(b));
+    }
+    if let Some(a) = r.app {
+        o.insert("app".into(), json!(a));
+    }
+    if let Some(w) = r.written {
+        o.insert("written".into(), json!(w));
     }
     if !r.phases.is_empty() {
         let phases: Map<String, Value> = r

@@ -344,6 +344,25 @@ async fn run() {
         ),
     };
 
+    // The people list is refreshed by its own thread, never inside a request (features/phase-0b-gens.clan).
+    if let Mode::Accounts { provider, .. } = &identity.mode {
+        if let Some(people) = provider.people() {
+            people.keep_fresh();
+            let id = identity.clone();
+            std::thread::Builder::new()
+                .name("people-refresh".into())
+                .spawn(move || loop {
+                    if let Mode::Accounts { provider, .. } = &id.mode {
+                        if let Some(p) = provider.people() {
+                            p.recheck();
+                        }
+                    }
+                    std::thread::sleep(napkin_web::people::RECHECK);
+                })
+                .expect("cannot start the people refresh thread");
+        }
+    }
+
     let dogfood = dogfood(&settings.data_root);
     let ctx = Arc::new(
         AppCtx::new(
@@ -359,6 +378,21 @@ async fn run() {
 
     let production = production(&identity);
     napkin_web::health::start_sentinel(&settings.data_root);
+    napkin_web::health::boot_line(&settings.data_root, &ctx.boot);
+    tokio::spawn(napkin_web::health::runtime_lines());
+    // Runtime flags: read now, then every 10 s, off the runtime's workers.
+    ctx.reload_flags();
+    {
+        let ctx = ctx.clone();
+        tokio::spawn(async move {
+            let mut every = tokio::time::interval(std::time::Duration::from_secs(10));
+            loop {
+                every.tick().await;
+                let c = ctx.clone();
+                let _ = tokio::task::spawn_blocking(move || c.reload_flags()).await;
+            }
+        });
+    }
     let shutdown_ctx = ctx.clone();
     let app = napkin_web::router_full(
         ctx,

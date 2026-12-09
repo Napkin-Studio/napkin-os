@@ -40,6 +40,8 @@ argon2 = "0.5"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 # agency logos: the sanitiser keeps svgSanitise.ts's regular expressions (svg_sanitise.rs)
 regex = "1"
+# poison-free locks for the runtime flags and caches (features/phase-0b-gens.clan)
+parking_lot = "0.12"
 # large dynamic bodies are gzipped on the blocking pool, not by the layer on a runtime worker (precompress.rs)
 flate2 = "1"
 

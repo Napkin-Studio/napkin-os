@@ -342,11 +342,34 @@ async fn sign_out(Extension(identity): Extension<Arc<crate::tenant::Identity>>) 
 
 // ── The app library ──────────────────────────────────────────────────────────
 
-async fn list_apps(State(ctx): Ctx, Tenant(tenant): Tenant) -> Json<Vec<InstalledApp>> {
+async fn list_apps(
+    State(ctx): Ctx,
+    Tenant(tenant): Tenant,
+    headers: axum::http::HeaderMap,
+) -> Response {
+    let ws = ctx.workspace(&tenant);
+    if let (true, Some(t)) = (ctx.flags().gen_etag, ws.tenant_store.clone()) {
+        // Templates change only when one is installed or removed (features/phase-0b-gens.clan).
+        let base = format!("a{}", t.gens().apps());
+        let store = ws.store.clone();
+        return crate::gen_etag::serve(
+            ws.gen_cache.clone(),
+            "apps".into(),
+            base,
+            &headers,
+            crate::timing::Lane::Scan,
+            move || {
+                let apps = library::scan_apps(&*store);
+                (serde_json::to_vec(&apps).unwrap_or_default(), None)
+            },
+        )
+        .await;
+    }
     crate::timing::blocking(crate::timing::Lane::Scan, move || {
-        Json(library::scan_apps(&*ctx.workspace(&tenant).store))
+        Json(library::scan_apps(&*ws.store))
     })
     .await
+    .into_response()
 }
 
 async fn recent(State(ctx): Ctx, Tenant(tenant): Tenant) -> Json<Vec<RecentDoc>> {
@@ -365,11 +388,31 @@ async fn library_listing(
     headers: axum::http::HeaderMap,
 ) -> Response {
     use crate::timing::{blocking, single_flight, Lane};
+    let ws = ctx.workspace(&tenant);
+    // With generation tags on, a poll that finds nothing changed costs no scan at all
+    // (features/phase-0b-gens.clan).
+    if let (true, Some(base)) = (ctx.flags().gen_etag, ws.library_base()) {
+        let filter_text = query.as_deref().unwrap_or("").to_string();
+        let w = ws.clone();
+        return crate::gen_etag::serve(
+            ws.gen_cache.clone(),
+            format!("library:{filter_text}"),
+            base,
+            &headers,
+            Lane::Scan,
+            move || {
+                let filter = LibraryFilter::from_query(&filter_text);
+                let listing = napkin_host::scan_library(&*w.store, &w.library, &filter);
+                let until = crate::gen_etag::library_valid_until(&listing, &w.library.runs());
+                (serde_json::to_vec(&listing).unwrap_or_default(), until)
+            },
+        )
+        .await;
+    }
     // One scan for every tab that asks while it runs (features/phase-0a.clan): ten polling tabs cost one
     // computation, in the scan lane, never a runtime worker.
     // Keyed by the tenant's write count: a request that comes after a write never joins a scan that began
     // before it.
-    let ws = ctx.workspace(&tenant);
     let (root, writes) = ws
         .tenant_store
         .as_ref()
@@ -400,14 +443,38 @@ async fn list_clients(
     State(ctx): Ctx,
     Tenant(tenant): Tenant,
     RawQuery(query): RawQuery,
-) -> ApiResult<Json<Vec<clients::ClientRecord>>> {
+    headers: axum::http::HeaderMap,
+) -> ApiResult<Response> {
+    let archived = napkin_host::routes::query_param(query.as_deref().unwrap_or(""), "archived")
+        .is_some_and(|v| v == "1" || v == "true");
+    let ws = ctx.workspace(&tenant);
+    if let (true, Some(t)) = (ctx.flags().gen_etag, ws.tenant_store.clone()) {
+        // The client list changes only with the registry (features/phase-0b-gens.clan). An unreadable
+        // registry takes the slow path, which answers its error.
+        let base = format!("r{}", t.gens().registry());
+        let store = ws.store.clone();
+        let probe = store.clone();
+        let readable = crate::timing::blocking(crate::timing::Lane::Free, move || {
+            clients::list(&*probe, archived).is_ok()
+        })
+        .await;
+        if readable {
+            return Ok(crate::gen_etag::serve(
+                ws.gen_cache.clone(),
+                format!("clients:{archived}"),
+                base,
+                &headers,
+                crate::timing::Lane::Free,
+                move || {
+                    let list = clients::list(&*store, archived).unwrap_or_default();
+                    (serde_json::to_vec(&list).unwrap_or_default(), None)
+                },
+            )
+            .await);
+        }
+    }
     crate::timing::blocking(crate::timing::Lane::Free, move || {
-        let archived = napkin_host::routes::query_param(query.as_deref().unwrap_or(""), "archived")
-            .is_some_and(|v| v == "1" || v == "true");
-        Ok(Json(clients::list(
-            &*ctx.workspace(&tenant).store,
-            archived,
-        )?))
+        Ok(Json(clients::list(&*ws.store, archived)?).into_response())
     })
     .await
 }

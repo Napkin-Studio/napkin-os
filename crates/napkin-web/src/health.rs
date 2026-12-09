@@ -106,6 +106,99 @@ pub async fn healthz() -> Response {
     }
 }
 
+/// The boot line (features/phase-0b-gens.clan): what this task runs on, so speed can be compared across
+/// tasks and deploys. The EFS probe runs on its own thread and writes its own line, so readiness never
+/// waits on it.
+pub fn boot_line(data_root: &Path, boot: &str) {
+    let cpuinfo = std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
+    let model = cpuinfo
+        .lines()
+        .find(|l| l.starts_with("model name"))
+        .and_then(|l| l.split(':').nth(1))
+        .map(|m| m.trim().to_string());
+    let sha_ni = cpuinfo
+        .lines()
+        .find(|l| l.starts_with("flags"))
+        .map(|l| l.split_whitespace().any(|f| f == "sha_ni"));
+    let nproc = std::thread::available_parallelism().map_or(0, |n| n.get());
+    let cpu_max = std::fs::read_to_string("/sys/fs/cgroup/cpu.max")
+        .ok()
+        .map(|s| s.trim().to_string());
+    let workers = std::env::var("TOKIO_WORKER_THREADS").ok();
+    crate::timing::emit(serde_json::json!({
+        "kind": "boot", "boot": boot, "cpu_model": model, "sha_ni": sha_ni, "nproc": nproc,
+        "cpu_max": cpu_max, "tokio_workers": workers,
+    }));
+    let probe = data_root.join(".napkin").join("probe");
+    let boot = boot.to_string();
+    let _ = std::thread::Builder::new()
+        .name("efs-probe".into())
+        .spawn(move || {
+            let p50 = |mut v: Vec<f64>| {
+                v.sort_by(|a, b| a.total_cmp(b));
+                v.get(v.len() / 2).copied()
+            };
+            let _ = check_once(&probe);
+            let stats: Vec<f64> = (0..50)
+                .map(|_| {
+                    let t = Instant::now();
+                    let _ = std::fs::metadata(&probe);
+                    t.elapsed().as_secs_f64() * 1000.0
+                })
+                .collect();
+            let fsyncs: Vec<f64> = (0..10)
+                .filter_map(|_| {
+                    let t = Instant::now();
+                    let f = std::fs::OpenOptions::new().append(true).open(&probe).ok()?;
+                    f.sync_all().ok()?;
+                    Some(t.elapsed().as_secs_f64() * 1000.0)
+                })
+                .collect();
+            crate::timing::emit(serde_json::json!({
+                "kind": "efs_probe", "boot": boot,
+                "efs_stat_p50_ms": p50(stats), "efs_fsync_p50_ms": p50(fsyncs),
+            }));
+        });
+}
+
+/// The runtime line every 60 s: how late a 1 s timer fires on the runtime (heartbeat lag: a blocked worker
+/// shows here first), each lane's queue and longest wait, and the oldest running blocking job.
+pub async fn runtime_lines() {
+    let mut tick = tokio::time::interval(Duration::from_secs(1));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut last = Instant::now();
+    let mut lag_max_ms = 0.0f64;
+    let mut since_line = Instant::now();
+    loop {
+        tick.tick().await;
+        let now = Instant::now();
+        let lag = (now.duration_since(last).as_secs_f64() - 1.0).max(0.0) * 1000.0;
+        last = now;
+        lag_max_ms = lag_max_ms.max(lag);
+        if since_line.elapsed() >= Duration::from_secs(60) {
+            since_line = Instant::now();
+            let lanes: serde_json::Map<String, serde_json::Value> =
+                crate::timing::lane_stats::take()
+                    .into_iter()
+                    .map(|(name, waiting, max_ms)| {
+                        (
+                            name.to_string(),
+                            serde_json::json!({ "waiting": waiting, "wait_max_ms": max_ms }),
+                        )
+                    })
+                    .collect();
+            crate::timing::emit(serde_json::json!({
+                "kind": "runtime",
+                "heartbeat_lag_max_ms": (lag_max_ms * 10.0).round() / 10.0,
+                "lanes": lanes,
+                "blocking_running": crate::timing::jobs::count(),
+                "oldest_job_ms": crate::timing::jobs::oldest_ms(),
+            }));
+            lag_max_ms = 0.0;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

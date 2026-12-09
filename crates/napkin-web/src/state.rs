@@ -49,6 +49,8 @@ pub struct Workspace {
     /// save, snapshots and the trash need what the traits do not carry. `None`
     /// for a test's stand-in store.
     pub tenant_store: Option<Arc<TenantStore>>,
+    /// Cached `/library`, `/apps` and `/clients` answers, by write generation (gen_etag.rs).
+    pub gen_cache: Arc<crate::gen_etag::Cache>,
 }
 
 impl Workspace {
@@ -59,7 +61,22 @@ impl Workspace {
             ctx,
             sessions: Mutex::new(SessionCache::default()),
             library: LibraryCache::new(),
+            gen_cache: Arc::default(),
         }
+    }
+
+    /// The generations a library listing depends on, as one string, or `None` for a store that keeps
+    /// none (a test's stand-in): such a workspace always takes the slow path.
+    pub fn library_base(&self) -> Option<String> {
+        let t = self.tenant_store.as_ref()?;
+        let g = t.gens();
+        Some(format!(
+            "d{}.a{}.r{}.j{}",
+            g.doc(),
+            g.apps(),
+            g.registry(),
+            self.library.runs().gen()
+        ))
     }
 
     /// Drop the cached session of `doc` (it was deleted or restored), so the
@@ -107,14 +124,17 @@ impl Workspace {
     /// The cached session, or a new one with what its open described.
     fn cached_or_open(&self, doc: &DocId) -> HostResult<(Arc<Session>, Option<OpenResult>)> {
         crate::timing::note_doc(doc);
-        if let Some(s) = self
-            .sessions
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .open
-            .get(doc)
         {
-            return Ok((s.clone(), None));
+            // Least recently used, not first opened: a busy document stays cached however many others open.
+            let mut cache = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(s) = cache.open.get(doc).cloned() {
+                if let Some(at) = cache.order.iter().position(|d| d == doc) {
+                    if let Some(d) = cache.order.remove(at) {
+                        cache.order.push_back(d);
+                    }
+                }
+                return Ok((s, None));
+            }
         }
         // Open outside the lock: reading and validating an archive is real work
         // and must not block every other document of this tenant.
@@ -138,6 +158,25 @@ impl Workspace {
         }
         Ok((session, Some(opened)))
     }
+}
+
+/// Behaviour switches read from `<data>/.napkin/flags.json` every 10 s, so a change needs no restart
+/// (features/phase-0b-gens.clan). Every switch is off unless the file turns it on; off is today's behaviour.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Flags {
+    /// `/library`, `/apps` and `/clients` answer `304` from write generations, before any work.
+    pub gen_etag: bool,
+    /// Library-wide reads answer from the catalog (phase 1).
+    pub catalog: bool,
+    /// The frame page is cached per version, token-free (phase 1).
+    pub frame_cache: bool,
+    /// Saves copy unchanged archive entries without recompressing (phase 1).
+    pub raw_copy: bool,
+    /// Documents stop storing the app page (phase 2, step 1).
+    pub slim_page: bool,
+    /// Documents stop storing the summary block (phase 2, step 2).
+    pub slim_summary: bool,
 }
 
 pub struct AppCtx {
@@ -165,6 +204,11 @@ pub struct AppCtx {
     shutdown: tokio::sync::watch::Sender<bool>,
     /// Run once, in order, when the process shuts down (a cache flush, a handoff marker).
     shutdown_hooks: Mutex<Vec<Box<dyn FnOnce() + Send>>>,
+    /// The runtime flags (see [`Flags`]).
+    pub flags: parking_lot::RwLock<Flags>,
+    /// 16 hex digits drawn at start: part of every generation `ETag`, so counters that restart at zero in a
+    /// new process never match a tag the old one gave out.
+    pub boot: String,
 }
 
 impl AppCtx {
@@ -188,6 +232,43 @@ impl AppCtx {
             workspaces: Mutex::new(HashMap::new()),
             shutdown: tokio::sync::watch::channel(false).0,
             shutdown_hooks: Mutex::new(Vec::new()),
+            flags: parking_lot::RwLock::new(Flags::default()),
+            boot: uuid::Uuid::new_v4().simple().to_string()[..16].to_string(),
+        }
+    }
+
+    /// The runtime flags now.
+    pub fn flags(&self) -> Flags {
+        self.flags.read().clone()
+    }
+
+    /// Where the runtime flags are read from.
+    pub fn flags_path(&self) -> PathBuf {
+        self.root.join(".napkin").join("flags.json")
+    }
+
+    /// Read the flags file again. A missing file means every flag is off; an unreadable one keeps the flags
+    /// as they are, and says so.
+    pub fn reload_flags(&self) {
+        let path = self.flags_path();
+        let next = match std::fs::read(&path) {
+            Ok(bytes) => match serde_json::from_slice::<Flags>(&bytes) {
+                Ok(f) => f,
+                Err(e) => {
+                    tracing::warn!(path = %path.display(), error = %e, "flags file unreadable; flags unchanged");
+                    return;
+                }
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Flags::default(),
+            Err(e) => {
+                tracing::warn!(path = %path.display(), error = %e, "flags file unreadable; flags unchanged");
+                return;
+            }
+        };
+        let mut flags = self.flags.write();
+        if *flags != next {
+            tracing::info!(flags = ?next, "runtime flags changed");
+            *flags = next;
         }
     }
 
@@ -323,9 +404,18 @@ fn seed_library(store: &dyn DocStore, dir: &Path) {
         match std::fs::read(&path)
             .map_err(|e| e.to_string())
             .and_then(|bytes| {
-                napkin_host::library::install_app(store, bytes).map_err(|e| e.to_string())
+                // The same template as installed: nothing to write (features/phase-0b-gens.clan). Every boot
+                // used to rewrite every template, fsync included, and move the apps generation.
+                let (app, change) = napkin_host::library::install_change(store, bytes)
+                    .map_err(|e| e.to_string())?;
+                if change.base == napkin_host::Base::At(change.archive_version()) {
+                    return Ok((app, false));
+                }
+                store.apply(&change).map_err(|e| e.to_string())?;
+                Ok((app, true))
             }) {
-            Ok(app) => tracing::info!(app = %app.app_id, "seeded"),
+            Ok((app, true)) => tracing::info!(app = %app.app_id, "seeded"),
+            Ok((_, false)) => {}
             Err(e) => tracing::warn!(file = %path.display(), error = %e, "seed skipped"),
         }
     }
