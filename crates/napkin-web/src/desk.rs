@@ -81,8 +81,8 @@ impl DeskMemo {
         }
     }
 
-    /// Keep `tenant`'s answers at `<root>/.napkin/desk.v1.json`, stamped with this build, so a restart of
-    /// the same build answers from them at once.
+    /// Keep `tenant`'s answers at `<root>/.napkin/desk.v1.json`, stamped with [`facts_stamp`], so a restart
+    /// answers from them at once.
     pub fn save(&self, tenant: &TenantId, root: &std::path::Path) {
         let docs: Vec<Value> = {
             let lru = self.inner.lock();
@@ -94,7 +94,7 @@ impl DeskMemo {
                 })
                 .collect()
         };
-        let body = json!({ "build": crate::frame_cache::build(), "docs": docs });
+        let body = json!({ "facts": facts_stamp(), "docs": docs });
         let Ok(bytes) = serde_json::to_vec(&body) else {
             return;
         };
@@ -106,8 +106,8 @@ impl DeskMemo {
         }
     }
 
-    /// Take `tenant`'s kept answers. `false` when there were none from this build: a file from another
-    /// build is left unread, since what it worked out may have changed.
+    /// Take `tenant`'s kept answers. `false` when there were none made by this code ([`facts_stamp`]): a
+    /// file made by other code is left unread, since what it worked out may have changed.
     pub fn load(&self, tenant: &TenantId, root: &std::path::Path) -> bool {
         let Ok(bytes) = std::fs::read(desk_file(root)) else {
             return false;
@@ -115,7 +115,7 @@ impl DeskMemo {
         let Ok(kept) = serde_json::from_slice::<Value>(&bytes) else {
             return false;
         };
-        if kept["build"].as_str() != Some(crate::frame_cache::build()) {
+        if kept["facts"].as_str() != Some(facts_stamp()) {
             return false;
         }
         for d in kept["docs"].as_array().into_iter().flatten() {
@@ -149,6 +149,30 @@ impl DeskMemo {
             }
         }
     }
+}
+
+/// What made the kept answers: a hash of the source that works them out ([`facts_of`] and what it calls).
+/// A deploy that leaves that code alone keeps them; one that changes it re-derives them (UAT, 2026-12-09:
+/// stamped with the whole binary, every deploy threw them away and the first desk call took 39 s).
+pub fn facts_stamp() -> &'static str {
+    use sha2::{Digest, Sha256};
+    static STAMP: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    STAMP.get_or_init(|| {
+        let mut h = Sha256::new();
+        for src in [
+            include_str!("desk.rs"),
+            include_str!("../../napkin-host/src/ops/decisions.rs"),
+            include_str!("../../napkin-host/src/ops/decisions/card.rs"),
+            include_str!("../../napkin-host/src/ops/read.rs"),
+        ] {
+            h.update(src.as_bytes());
+            h.update([0]);
+        }
+        h.finalize()[..8]
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    })
 }
 
 /// Where a tenant's desk answers are kept between restarts.

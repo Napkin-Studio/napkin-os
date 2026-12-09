@@ -324,9 +324,9 @@ async fn after_a_write_the_deriver_has_the_desk_answer_ready() {
     assert_eq!(answer["docs"][&doc]["board"]["greenlit"], 2);
 }
 
-/// The desk answers are kept beside the catalog on flush, for this build only.
+/// The desk answers are kept beside the catalog on flush, for the code that made them only.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn desk_answers_are_kept_for_this_build_only() {
+async fn desk_answers_are_kept_for_the_code_that_made_them_only() {
     let s = catalog_server();
     let me = sign_in(&s, "visionary", "napkin").await;
     let (doc, _token) = a_document(&s, &me, "Kept").await;
@@ -343,13 +343,14 @@ async fn desk_answers_are_kept_for_this_build_only() {
         .any(|d| d["path"] == doc.as_str()));
 
     let fresh = napkin_web::desk::DeskMemo::default();
-    assert!(fresh.load(&me.tenant, ts.root()), "same build: taken back");
+    assert_eq!(kept["facts"], napkin_web::desk::facts_stamp());
+    assert!(fresh.load(&me.tenant, ts.root()), "same code: taken back");
     let mut other = kept.clone();
-    other["build"] = json!("another-build");
+    other["facts"] = json!("other-code");
     std::fs::write(&file, serde_json::to_vec(&other).unwrap()).unwrap();
     assert!(
         !napkin_web::desk::DeskMemo::default().load(&me.tenant, ts.root()),
-        "another build's answers are not trusted"
+        "answers made by other code are not trusted"
     );
 }
 
