@@ -56,6 +56,10 @@ pub struct TenantStore {
     gens: Gens,
     /// Told about every durable write, after it lands (see [`StoreEvent`]).
     listeners: std::sync::RwLock<Vec<Listener>>,
+    /// The deployment's flags, shared with `AppCtx` so a reload reaches every
+    /// tenant; [`Self::prepare`] reads `slim_page` and `slim_summary`. None
+    /// in a store made without them: nothing is slimmed.
+    flags: Option<Arc<parking_lot::RwLock<crate::flags::Flags>>>,
 }
 
 /// A function told about every durable write of a tenant, on the thread that wrote (a blocking thread).
@@ -176,7 +180,22 @@ impl TenantStore {
             writes: AtomicU64::new(0),
             gens: Gens::default(),
             listeners: std::sync::RwLock::new(Vec::new()),
+            flags: None,
         }
+    }
+
+    /// Read the slim switches from `flags` on every write.
+    pub fn with_flags(mut self, flags: Arc<parking_lot::RwLock<crate::flags::Flags>>) -> Self {
+        self.flags = Some(flags);
+        self
+    }
+
+    /// `(slim_page, slim_summary)` as the flags say now.
+    fn slim_switches(&self) -> (bool, bool) {
+        self.flags.as_ref().map_or((false, false), |f| {
+            let f = f.read();
+            (f.slim_page, f.slim_summary)
+        })
     }
 
     /// The tenant's write generations.
@@ -274,15 +293,34 @@ impl TenantStore {
     /// [`PartStore::apply`] before the version check and the durable write, and
     /// the place any blob put of that write happens. The bytes unchanged
     /// unless a flag says otherwise.
+    ///
+    /// With `slim_page` or `slim_summary` on, a library document of the apps
+    /// [`napkin_host::view::SLIM_APPS`] names is kept slim
+    /// ([`napkin_host::view::slim_form`]): its page goes into this tenant's
+    /// file store and its projection is kept as its stamp. Never an app
+    /// template or the home page (not `doc-`), and never Production, whose
+    /// bytes are exact by contract (not in `SLIM_APPS`). A document that cannot
+    /// be slimmed is stored whole: slimming never costs a save.
     pub fn prepare(&self, path: &DocId, bytes: Vec<u8>) -> HostResult<Vec<u8>> {
-        let _ = path;
-        Ok(bytes)
+        let (page, summary) = self.slim_switches();
+        if !(page || summary) || !path.as_str().starts_with("doc-") {
+            return Ok(bytes);
+        }
+        match napkin_host::view::slim_form(&bytes, self, page, summary) {
+            Ok(Some(slim)) => Ok(slim),
+            Ok(None) => Ok(bytes),
+            Err(e) => {
+                tracing::warn!(doc = %path, error = %e, "stored whole: no slim form");
+                Ok(bytes)
+            }
+        }
     }
 
     /// Whether [`Self::prepare`] can change anything now: when not, a write
     /// stores the change's bytes without copying them.
     fn prepares(&self) -> bool {
-        false
+        let (page, summary) = self.slim_switches();
+        page || summary
     }
 
     /// [`PartStore::apply`], with the bytes it stored when they are not the
