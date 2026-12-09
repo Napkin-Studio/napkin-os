@@ -69,6 +69,67 @@ impl DeskMemo {
         Some(e.2.clone())
     }
 
+    /// Work out `doc`'s answer now, unless it is kept for this version already: the catalog's deriver
+    /// calls this as it builds each card (Background lane), so `GET /desk` finds it waiting.
+    pub fn warm(&self, tenant: &TenantId, path: &str, doc: &Document) {
+        let version = doc.version().as_str();
+        if self.get(tenant, path, version).is_some() {
+            return;
+        }
+        if let Ok(f) = facts_of(doc) {
+            self.put(tenant, path, version, Arc::new(f));
+        }
+    }
+
+    /// Keep `tenant`'s answers at `<root>/.napkin/desk.v1.json`, stamped with this build, so a restart of
+    /// the same build answers from them at once.
+    pub fn save(&self, tenant: &TenantId, root: &std::path::Path) {
+        let docs: Vec<Value> = {
+            let lru = self.inner.lock();
+            lru.map
+                .iter()
+                .filter(|((t, _), _)| t == tenant)
+                .map(|((_, path), (_, version, facts))| {
+                    json!({ "path": path, "version": version, "facts": &**facts })
+                })
+                .collect()
+        };
+        let body = json!({ "build": crate::frame_cache::build(), "docs": docs });
+        let Ok(bytes) = serde_json::to_vec(&body) else {
+            return;
+        };
+        let dir = root.join(".napkin");
+        if std::fs::create_dir_all(&dir).is_ok() {
+            if let Err(e) = crate::store::write_durably(&dir, &desk_file(root), &bytes) {
+                tracing::warn!(error = %e.message, "desk answers not kept");
+            }
+        }
+    }
+
+    /// Take `tenant`'s kept answers. `false` when there were none from this build: a file from another
+    /// build is left unread, since what it worked out may have changed.
+    pub fn load(&self, tenant: &TenantId, root: &std::path::Path) -> bool {
+        let Ok(bytes) = std::fs::read(desk_file(root)) else {
+            return false;
+        };
+        let Ok(kept) = serde_json::from_slice::<Value>(&bytes) else {
+            return false;
+        };
+        if kept["build"].as_str() != Some(crate::frame_cache::build()) {
+            return false;
+        }
+        for d in kept["docs"].as_array().into_iter().flatten() {
+            if let (Some(path), Some(version), Some(facts)) = (
+                d["path"].as_str(),
+                d["version"].as_str(),
+                d["facts"].as_object(),
+            ) {
+                self.put(tenant, path, version, Arc::new(facts.clone()));
+            }
+        }
+        true
+    }
+
     fn put(&self, tenant: &TenantId, path: &str, version: &str, facts: Arc<Map<String, Value>>) {
         let mut lru = self.inner.lock();
         lru.tick += 1;
@@ -88,6 +149,11 @@ impl DeskMemo {
             }
         }
     }
+}
+
+/// Where a tenant's desk answers are kept between restarts.
+fn desk_file(root: &std::path::Path) -> std::path::PathBuf {
+    root.join(".napkin").join("desk.v1.json")
 }
 
 #[derive(Deserialize)]
@@ -132,7 +198,9 @@ pub async fn desk(
     if !misses.is_empty() {
         let worked = {
             let (ctx, ws, tenant) = (ctx.clone(), ws.clone(), tenant.clone());
-            blocking(Lane::Scan, move || {
+            // A miss loads whole documents: the Graph lane, so the shell's polled listings (Scan) never
+            // wait behind it (UAT, 2026-12-09: /library waited 5 s behind desk misses).
+            blocking(Lane::Graph, move || {
                 misses
                     .into_iter()
                     .map(|p| {
