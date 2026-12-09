@@ -127,6 +127,16 @@ pub trait BlobStore: Send + Sync {
     fn has(&self, sha256: &str) -> bool;
     /// Every stored file.
     fn list(&self) -> Vec<BlobInfo>;
+    /// When `sha256` was last stored (seconds since the epoch), or `None`
+    /// when it is not here. A sweep asks again just before removing a file,
+    /// because a put of a file already stored refreshes its time. By default
+    /// read from [`BlobStore::list`].
+    fn written_at(&self, sha256: &str) -> Option<u64> {
+        self.list()
+            .into_iter()
+            .find(|b| b.sha256 == sha256)
+            .map(|b| b.written_at)
+    }
     fn remove(&self, sha256: &str) -> HostResult<()>;
     /// Mark `sha256` as referenced by a document this workspace's library does
     /// not hold (a Production project in the relay), so a sweep keeps it.
@@ -156,6 +166,19 @@ pub trait Library: Send + Sync {
 
     /// Where a fork branch for `agent` belongs, relative to `parent`.
     fn fork_branch(&self, parent: &DocId, agent: &str) -> DocId;
+
+    /// Archives kept outside the library that can come back and may still
+    /// link stored files: trashed documents and snapshots. A blob sweep reads
+    /// each with [`Library::read_kept`] and keeps what it links. None by
+    /// default.
+    fn kept(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// The bytes of one of [`Library::kept`]'s archives.
+    fn read_kept(&self, name: &str) -> HostResult<Vec<u8>> {
+        Err(HostError::not_found(format!("no kept archive {name}")))
+    }
 }
 
 /// A store that is both — what every shell actually has, and what the library
