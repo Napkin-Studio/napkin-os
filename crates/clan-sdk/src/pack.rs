@@ -517,6 +517,18 @@ pub fn pack(
         }
         "patch-html" => {
             if let Some(h) = output.human {
+                // A page kept as a link (a workspace's stored form) has no
+                // bytes here: patching "" would drop it. The caller embeds it
+                // first.
+                let linked = parent
+                    .manifest()
+                    .file_by_path("human/index.html")
+                    .is_some_and(|f| f.linked);
+                if linked && !parent.has_entry("human/index.html") {
+                    return Err(Error::OutputRejected(
+                        "human/index.html is kept as a link; embed it before a patch-html".into(),
+                    ));
+                }
                 let existing = parent
                     .read_entry_string("human/index.html")
                     .unwrap_or_else(|_| "".to_string());
