@@ -13,6 +13,7 @@ import { makeSettler, type SettleHost } from './settle'
 import type { StreamHost } from '../stream'
 import { followLanding, leanRead, pollEvery, somethingRuns } from './push'
 import type { ClientMaterial, ClientRecord, LegacyName } from '../../host'
+import { coalesced } from '../inflight'
 
 export type LandingState = 'loading' | 'ready' | 'unavailable'
 
@@ -52,7 +53,8 @@ export function useLanding(host: LandingHost & ManageHost & SettleHost & StreamH
     const n = ++seq.current
     const keep = leanRead(lean.current, true, last.current?.clients)
     try {
-      const d = await loadLanding(host, apps.current, keep)
+      // One landing read in flight: a poll or a focus while one waits shares the next read.
+      const d = await coalesced(host, 'landing', () => loadLanding(host, apps.current, keep))
       if (n !== seq.current) return
       apps.current = d.apps
       last.current = d

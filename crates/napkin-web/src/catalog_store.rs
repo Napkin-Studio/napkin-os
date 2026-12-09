@@ -38,8 +38,8 @@ use napkin_host::{Ctx, DocId, Document, Library, PartStore, Stamp, Version};
 use serde::{Deserialize, Serialize};
 
 use crate::catalog_change::{CatalogChange, ChangeSink};
-use crate::lanes::{blocking, Lane};
 use crate::store::{stamp_of, StoreEvent, StoreEventKind, TenantStore};
+use crate::timing::{blocking, Lane};
 
 /// The Brand Clan app.
 const BRAND_APP: &str = napkin_host::library::BRAND_APP_ID;
@@ -376,7 +376,7 @@ impl CatalogStore {
                     Some(path) => {
                         let c2 = c.clone();
                         drop(c);
-                        // TODO(phase-0): timing::blocking(Lane::Background) takes a permit per item.
+                        // One Background permit per document: the lane yields between items.
                         blocking(Lane::Background, move || c2.derive_one(&path)).await;
                     }
                     None => {

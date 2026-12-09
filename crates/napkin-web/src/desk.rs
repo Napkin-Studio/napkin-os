@@ -30,9 +30,9 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 use crate::error::{ApiError, ApiResult};
-use crate::lanes::{blocking, Lane};
 use crate::state::{AppCtx, Workspace};
 use crate::tenant::{Person, Tenant, TenantId};
+use crate::timing::{blocking, Lane};
 
 /// The most paths one call may name.
 pub const MAX_PATHS: usize = 200;

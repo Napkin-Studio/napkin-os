@@ -62,6 +62,23 @@ def test_a_deck_type_change_keeps_the_key():
     assert _key(t) == _key(u) == _key(_body())
 
 
+def test_a_decision_the_engine_does_not_read_keeps_the_key():
+    # approving a gate appends a decision to the carried chain: it must not open a fresh run folder (fix-deck-approval-loop)
+    e = _body(); e["members"]["decisions"].append({"id": "dc_1", "kind": "edit", "by": "human:sai", "targets": ["deck#inputs.approvals"]})
+    a = _body(); a["members"]["decisions"] = {"decisions": [{"id": "dc_2", "kind": "approve", "by": "human:sai"}]}   # wrapped form too
+    assert _key(e) == _key(a) == _key(_body())
+
+
+def test_a_verdict_or_classify_decision_changes_the_key():
+    base = _key(_body())
+    v = _body(); v["members"]["decisions"].append({"id": "dc_1", "kind": "verdict", "polarity": "bad", "targets": ["f1"]})
+    c = _body(); c["members"]["decisions"].append({"id": "dc_2", "kind": "classify", "licence": {"exclusion": True}, "targets": ["b1#objective"]})
+    both = _body(); both["members"]["decisions"] += [*v["members"]["decisions"], {"id": "dc_3", "kind": "edit"}]
+    keys = {_key(x) for x in (v, c)}
+    assert base not in keys and len(keys) == 2
+    assert _key(both) == _key(v), "an edit beside a verdict counts only the verdict"
+
+
 def test_a_request_with_no_upstream_keeps_the_old_key():
     assert server.inputs_key(BASE_INPUTS) == server.inputs_key(BASE_INPUTS, {"inputs": BASE_INPUTS})
     assert server.inputs_key(BASE_INPUTS) == server.inputs_key(BASE_INPUTS, _plain())

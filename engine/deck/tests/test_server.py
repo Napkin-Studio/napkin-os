@@ -116,6 +116,18 @@ def test_a_changed_prompt_starts_the_run_again(engine):
     assert v["run"]["gate"]["id"] == "storyline" and len([p for p in (engine.dir / "doc1").iterdir() if p.is_dir()]) == 2   # two run folders, beside current.json
 
 
+def test_an_approval_that_adds_a_decision_goes_on_in_the_same_run(engine):
+    # fix-deck-approval-loop: approving the storyline appends a decision to the chain the deck carries; the run must go on to gate 2
+    # (until c) from the recorded storyline, not open a fresh folder and run the storyline again (until b)
+    members = {"facts": [], "findings": [], "sources": [], "decisions": [{"id": "dc_1", "kind": "verdict", "polarity": "good", "targets": ["f_1"]}]}
+    start(engine, members=members); wait(engine.base, "doc1")
+    more = {**members, "decisions": [*members["decisions"], {"id": "dc_2", "kind": "edit", "by": "human:sai", "targets": ["doc1#inputs.approvals"]}]}
+    start(engine, approvals={"storyline": {"decision": "approve"}}, members=more)
+    v = wait(engine.base, "doc1")
+    assert v["run"]["gate"]["id"] == "territories" and "c_territories.json" in stage_files(engine)
+    assert len([p for p in (engine.dir / "doc1").iterdir() if p.is_dir()]) == 1, "one run folder: the storyline was not run again"
+
+
 @pytest.mark.parametrize("body,status,kind", [
     ({"doc": "d", "inputs": {**INPUTS, "prompt": {"text": "  "}}}, 400, "no_inputs"),
     ({"doc": "../x", "inputs": INPUTS}, 400, "bad_doc"),

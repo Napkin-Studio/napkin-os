@@ -59,7 +59,7 @@ pub const DERIVER_VERSION: u32 = 1;
 /// when [`DERIVER_VERSION`] and [`CARD_SCHEMA`] were last set. A test fails
 /// when this file changes without this being updated, which is the moment to
 /// ask whether either must be bumped.
-pub const DERIVER_SRC_HASH: &str = "11eec1f0e4bcc1b1";
+pub const DERIVER_SRC_HASH: &str = "e98673a854a4502c";
 
 /// The hash [`DERIVER_SRC_HASH`] records: of `src` (this file's text), its
 /// own line left out, line endings ignored.
@@ -495,7 +495,6 @@ pub struct AttachKey {
 
 /// What the client registry is at: its file's stamp, when the store has one,
 /// and the catalog's own registry generation.
-// TODO(phase-0): registry_gen
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RegistryKey {
     pub stamp: Option<Stamp>,
@@ -689,13 +688,11 @@ impl Catalog {
     }
 
     /// The catalog's own count of client registry changes.
-    // TODO(phase-0): registry_gen
     pub fn registry_gen(&self) -> u64 {
         self.registry_gen.load(Ordering::Acquire)
     }
 
     /// The client registry was written (or a watch saw it change).
-    // TODO(phase-0): registry_gen
     pub fn note_registry_changed(&self) {
         self.registry_gen.fetch_add(1, Ordering::AcqRel);
         *lock(&self.registry) = None;

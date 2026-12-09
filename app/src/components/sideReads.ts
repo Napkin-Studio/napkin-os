@@ -12,6 +12,7 @@
 
 import type { AttachTarget, Host, RelatedView, SpinoffTarget, UpstreamView } from '../host/types'
 import { followStream, type StreamHost } from '../shell/stream'
+import { coalesced } from '../shell/inflight'
 
 /** Ask for Continue in's targets, or nothing yet while the page is still coming in. The returned function drops a late answer. */
 export function readSpinoffTargets(h: Pick<Host, 'spinoffTargets'>, enabled: boolean, got: (targets: SpinoffTarget[]) => void): (() => void) | undefined {
@@ -29,7 +30,8 @@ export function readSpinoffTargets(h: Pick<Host, 'spinoffTargets'>, enabled: boo
 export function readUpstream(h: Pick<Host, 'upstream'>, enabled: boolean, got: (view: UpstreamView | null) => void): (() => void) | undefined {
   if (!enabled) return undefined
   let live = true
-  h.upstream()
+  // One upstream read in flight at a time: a change while one is waiting asks once more after it.
+  coalesced(h, 'upstream', () => h.upstream())
     .then(view => { if (live) got(view) })
     // The desktop has no /upstream yet, and a host that cannot answer
     // offers nothing: chrome, never the document.
@@ -46,8 +48,8 @@ export function readLinks(h: Pick<Host, 'attachTargets' | 'related'>, enabled: b
   let live = true
   // Chrome, never the document: a host that cannot answer offers nothing new.
   Promise.all([
-    targetsToo ? h.attachTargets().catch(() => null) : Promise.resolve(null),
-    h.related().catch(() => null),
+    targetsToo ? coalesced(h, 'attachTargets', () => h.attachTargets()).catch(() => null) : Promise.resolve(null),
+    coalesced(h, 'related', () => h.related()).catch(() => null),
   ]).then(([targets, related]) => { if (live) got(targets, related) })
   return () => { live = false }
 }

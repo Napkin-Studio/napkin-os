@@ -72,19 +72,29 @@ fn with(mut body: Value, key: &str, v: &str) -> Value {
 }
 
 async fn run(
-    ctx: &AppCtx,
+    ctx: &Arc<AppCtx>,
     tenant: &crate::tenant::TenantId,
     acting: &napkin_host::Ctx,
     op: &str,
     input: Value,
     body: Vec<u8>,
 ) -> ApiResult<Reply> {
-    let ws = ctx.workspace(tenant);
-    Ok(call(&*ws.store, acting, op, &input, body)?)
+    // Brand Clan operations read or write documents (list and view scan the tenant): blocking work, in its
+    // lane (features/phase-0a.clan).
+    let lane = match op {
+        "list" | "get" | "history" | "asset.get" => crate::timing::Lane::Scan,
+        _ => crate::timing::Lane::Write,
+    };
+    let (ctx, tenant, acting, op) = (ctx.clone(), tenant.clone(), acting.clone(), op.to_string());
+    crate::timing::blocking(lane, move || {
+        let ws = ctx.workspace(&tenant);
+        Ok(call(&*ws.store, &acting, &op, &input, body)?)
+    })
+    .await
 }
 
 async fn json_op(
-    ctx: &AppCtx,
+    ctx: &Arc<AppCtx>,
     tenant: &crate::tenant::TenantId,
     acting: &napkin_host::Ctx,
     op: &str,

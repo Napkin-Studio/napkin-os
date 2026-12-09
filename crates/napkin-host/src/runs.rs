@@ -68,6 +68,10 @@ pub struct RunTracker {
     /// Told the document whose run changed (a job started, moved phase,
     /// stage or progress, or ended): the web server pushes it to open tabs.
     observer: std::sync::OnceLock<RunObserver>,
+    /// Moves whenever what the tracker reports could change (a job appears, goes, or changes phase, stage,
+    /// progress or start), never on a poll that only refreshes when a job was heard. A listing cached by it
+    /// is exact (features/phase-0b-gens.clan); the passing of time is [`Self::next_change_at`].
+    gen: std::sync::atomic::AtomicU64,
 }
 
 /// What [`RunTracker::observe`] is given.
@@ -76,6 +80,34 @@ pub type RunObserver = Box<dyn Fn(&DocId) + Send + Sync>;
 impl RunTracker {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The tracker's generation (see the field).
+    pub fn gen(&self) -> u64 {
+        self.gen.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn bump(&self) {
+        self.gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// The next moment at which what the tracker reports changes by time alone (a working job goes stale,
+    /// a failure or an unsettled job ages out), if any job is remembered.
+    pub fn next_change_at(&self) -> Option<DateTime<Utc>> {
+        let docs = self.docs.lock().unwrap_or_else(|e| e.into_inner());
+        docs.values()
+            .flat_map(|jobs| jobs.values())
+            .flat_map(|j| {
+                let live = match j.phase {
+                    Phase::Failed => Duration::seconds(FAILED_FOR_SECS),
+                    _ => Duration::seconds(STALE_AFTER_SECS),
+                };
+                let settle = (j.phase != Phase::Failed)
+                    .then(|| j.heard + Duration::seconds(SETTLE_FOR_SECS));
+                [Some(j.heard + live), settle]
+            })
+            .flatten()
+            .min()
     }
 
     /// Note a `napkin.middleware/1` reply for `doc`. A reply with no `job`
@@ -128,7 +160,10 @@ impl RunTracker {
         let Some(phase) = phase else {
             let mut gone = false;
             if let Some(jobs) = docs.get_mut(doc) {
-                gone = jobs.remove(id).is_some();
+                if jobs.remove(id).is_some() {
+                    gone = true;
+                    self.bump();
+                }
                 if jobs.is_empty() {
                     docs.remove(doc);
                 }
@@ -143,6 +178,9 @@ impl RunTracker {
             entry.retain(|_, j| j.phase != Phase::Failed);
             changed |= entry.len() != n;
         }
+        let seen_before = entry
+            .get(id)
+            .map(|b| (b.phase, b.stage.clone(), b.progress, b.since.clone()));
         let progress = job
             .get("progress")
             .and_then(|p| Some((p.get("done")?.as_u64()?, p.get("total")?.as_u64()?)));
@@ -167,6 +205,12 @@ impl RunTracker {
             b.phase != next.phase || b.stage != next.stage || b.progress != next.progress
         });
         entry.insert(id.to_string(), next);
+        let now_seen = entry
+            .get(id)
+            .map(|b| (b.phase, b.stage.clone(), b.progress, b.since.clone()));
+        if seen_before != now_seen {
+            self.bump();
+        }
         // Bounded: shed the document heard from least recently.
         while docs.len() > MAX_DOCS {
             let oldest = docs
@@ -178,6 +222,7 @@ impl RunTracker {
                 Some(d) => docs.remove(&d),
                 None => break,
             };
+            self.bump();
         }
         changed
     }
@@ -282,7 +327,10 @@ impl RunTracker {
         let mut docs = self.docs.lock().unwrap_or_else(|e| e.into_inner());
         let mut gone = false;
         if let Some(jobs) = docs.get_mut(doc) {
-            gone = jobs.remove(id).is_some();
+            if jobs.remove(id).is_some() {
+                gone = true;
+                self.bump();
+            }
             if jobs.is_empty() {
                 docs.remove(doc);
             }
@@ -295,10 +343,14 @@ impl RunTracker {
 
     /// Forget a document (it was deleted). Nothing else needs to.
     pub fn forget(&self, doc: &DocId) {
-        self.docs
+        let removed = self
+            .docs
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remove(doc);
+        if removed.is_some() {
+            self.bump();
+        }
     }
 
     /// How many documents are remembered: what a test reads.
@@ -331,6 +383,41 @@ mod tests {
             job["progress"] = json!({"done": d, "total": n});
         }
         json!({"api": "napkin.middleware/1", "job": job, "change": null})
+    }
+
+    // features/phase-0b-gens.clan: a job_status poll every few seconds must not move the generation, or
+    // the library's 304 path is defeated; a visible change must.
+    #[test]
+    fn the_generation_moves_on_visible_changes_only() {
+        let r = RunTracker::new();
+        let a = doc("a.clan");
+        let g0 = r.gen();
+        r.record_at(&a, &reply("j", "running", Some("drafting"), None), t(0));
+        let g1 = r.gen();
+        assert!(g1 > g0, "a new job is visible");
+        r.record_at(&a, &reply("j", "running", Some("drafting"), None), t(5));
+        assert_eq!(r.gen(), g1, "a poll that changes nothing visible");
+        r.record_at(
+            &a,
+            &reply("j", "running", Some("drafting"), Some((1, 4))),
+            t(10),
+        );
+        let g2 = r.gen();
+        assert!(g2 > g1, "progress is visible");
+        r.record_at(&a, &reply("j", "done", None, None), t(15));
+        let g3 = r.gen();
+        assert!(g3 > g2, "a finished job goes");
+        r.forget_job(&a, "j");
+        assert_eq!(r.gen(), g3, "forgetting nothing changes nothing");
+    }
+
+    #[test]
+    fn the_next_change_is_when_a_working_job_goes_stale() {
+        let r = RunTracker::new();
+        assert_eq!(r.next_change_at(), None);
+        let a = doc("a.clan");
+        r.record_at(&a, &reply("j", "running", None, None), t(0));
+        assert_eq!(r.next_change_at(), Some(t(STALE_AFTER_SECS)));
     }
 
     #[test]

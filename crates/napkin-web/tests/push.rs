@@ -299,6 +299,8 @@ async fn every_stream_ends_when_the_process_stops() {
     let mut b = Stream::open(&s, &me, None).await;
     a.until_hello().await;
     b.until_hello().await;
+    // As main stops the process: shutdown begins (the streams end), then the hooks run.
+    s.ctx.begin_shutdown();
     s.ctx.run_shutdown_hooks();
     for st in [&mut a, &mut b] {
         loop {

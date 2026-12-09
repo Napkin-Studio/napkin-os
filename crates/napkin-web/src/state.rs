@@ -49,6 +49,8 @@ pub struct Workspace {
     /// save, snapshots and the trash need what the traits do not carry. `None`
     /// for a test's stand-in store.
     pub tenant_store: Option<Arc<TenantStore>>,
+    /// Cached `/library`, `/apps` and `/clients` answers, by write generation (gen_etag.rs).
+    pub gen_cache: Arc<crate::gen_etag::Cache>,
 }
 
 impl Workspace {
@@ -59,15 +61,46 @@ impl Workspace {
             ctx,
             sessions: Mutex::new(SessionCache::default()),
             library: LibraryCache::new(),
+            gen_cache: Arc::default(),
         }
+    }
+
+    /// The generations a library listing depends on, as one string, or `None` for a store that keeps
+    /// none (a test's stand-in): such a workspace always takes the slow path.
+    pub fn library_base(&self) -> Option<String> {
+        let t = self.tenant_store.as_ref()?;
+        let g = t.gens();
+        Some(format!(
+            "d{}.a{}.r{}.j{}",
+            g.doc(),
+            g.apps(),
+            g.registry(),
+            self.library.runs().gen()
+        ))
     }
 
     /// Drop the cached session of `doc` (it was deleted or restored), so the
     /// next request reads the store afresh.
     pub fn forget(&self, doc: &DocId) {
-        let mut cache = self.sessions.lock().unwrap();
+        let mut cache = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
         cache.open.remove(doc);
         cache.order.retain(|d| d != doc);
+    }
+
+    /// The lane a request on `doc` belongs in: a cold open reads, parses and verifies the archive, so it
+    /// queues with the writes; a cached session is light.
+    pub fn open_lane(&self, doc: &DocId) -> crate::timing::Lane {
+        let cached = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .open
+            .contains_key(doc);
+        if cached {
+            crate::timing::Lane::Free
+        } else {
+            crate::timing::Lane::Write
+        }
     }
 
     /// The session for one document, opening it if this is the first request.
@@ -91,8 +124,17 @@ impl Workspace {
     /// The cached session, or a new one with what its open described.
     fn cached_or_open(&self, doc: &DocId) -> HostResult<(Arc<Session>, Option<OpenResult>)> {
         crate::timing::note_doc(doc);
-        if let Some(s) = self.sessions.lock().unwrap().open.get(doc) {
-            return Ok((s.clone(), None));
+        {
+            // Least recently used, not first opened: a busy document stays cached however many others open.
+            let mut cache = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(s) = cache.open.get(doc).cloned() {
+                if let Some(at) = cache.order.iter().position(|d| d == doc) {
+                    if let Some(d) = cache.order.remove(at) {
+                        cache.order.push_back(d);
+                    }
+                }
+                return Ok((s, None));
+            }
         }
         // Open outside the lock: reading and validating an archive is real work
         // and must not block every other document of this tenant.
@@ -101,7 +143,7 @@ impl Workspace {
         );
         let opened = crate::timing::open(&session, doc.clone())?;
 
-        let mut cache = self.sessions.lock().unwrap();
+        let mut cache = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
         // A concurrent request may have won the race; its session is as good,
         // but what it holds is its own read, so ours does not describe it.
         if let Some(existing) = cache.open.get(doc) {
@@ -116,6 +158,25 @@ impl Workspace {
         }
         Ok((session, Some(opened)))
     }
+}
+
+/// Behaviour switches read from `<data>/.napkin/flags.json` every 10 s, so a change needs no restart
+/// (features/phase-0b-gens.clan). Every switch is off unless the file turns it on; off is today's behaviour.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Flags {
+    /// `/library`, `/apps` and `/clients` answer `304` from write generations, before any work.
+    pub gen_etag: bool,
+    /// Library-wide reads answer from the catalog (phase 1).
+    pub catalog: bool,
+    /// The frame page is cached per version, token-free (phase 1).
+    pub frame_cache: bool,
+    /// Saves copy unchanged archive entries without recompressing (phase 1).
+    pub raw_copy: bool,
+    /// Documents stop storing the app page (phase 2, step 1).
+    pub slim_page: bool,
+    /// Documents stop storing the summary block (phase 2, step 2).
+    pub slim_summary: bool,
 }
 
 pub struct AppCtx {
@@ -141,14 +202,22 @@ pub struct AppCtx {
     /// Where Production's pictures live (`NAPKIN_PRODUCTION_MEDIA_BASE`),
     /// told to the tool in `/api/session`.
     pub media_base: Option<String>,
-    workspaces: Mutex<HashMap<TenantId, Arc<Workspace>>>,
-    /// The feature flags, re-read from `<root>/.napkin/flags.json` every 10 s
-    /// (`crate::flags::spawn_reload`). All off by default.
-    // TODO(phase-0): Shrey's 0a reload.
-    pub flags: parking_lot::RwLock<crate::flags::Flags>,
-    /// Run once when the process is told to stop (SIGTERM, Ctrl-C).
-    // TODO(phase-0): Shrey's 0a SIGTERM drain.
-    shutdown_hooks: parking_lot::Mutex<Vec<Box<dyn FnOnce() + Send>>>,
+    /// One cell per tenant: the global lock is held only to find the cell, and a tenant's first request
+    /// seeds its workspace without holding up any other tenant (features/phase-0a.clan).
+    workspaces: Mutex<HashMap<TenantId, Arc<std::sync::OnceLock<Arc<Workspace>>>>>,
+    /// Becomes true when the process starts shutting down: event streams end on it.
+    shutdown: tokio::sync::watch::Sender<bool>,
+    /// Run once, in order, when the process shuts down (a cache flush, a handoff marker).
+    shutdown_hooks: Mutex<Vec<Box<dyn FnOnce() + Send>>>,
+    /// The runtime flags (see [`Flags`]). In an `Arc` so a tenant's store and
+    /// the token store read the same switches (features/slim-raw-copy.clan).
+    pub flags: Arc<parking_lot::RwLock<Flags>>,
+    /// 16 hex digits drawn at start: part of every generation `ETag`, so counters that restart at zero in a
+    /// new process never match a tag the old one gave out.
+    pub boot: String,
+    /// Frame pages composed with no token in them, brotli-packed, while the
+    /// flag `frame_cache` is on ([`crate::frame_cache`]).
+    pub frame_cache: Arc<crate::frame_cache::FrameCache>,
     /// Where each tenant's catalog tells what changed (`catalog_change.rs`):
     /// nothing until the event bus is wired in ([`Self::set_catalog_sink`]).
     catalog_sink: parking_lot::RwLock<Arc<dyn crate::catalog_change::ChangeSink>>,
@@ -161,13 +230,18 @@ impl AppCtx {
         sandbox_origin: Option<String>,
         agent_cap: u32,
     ) -> Self {
-        let events = EventBus::default();
+        // One boot nonce per process: in generation `ETag`s and in every event id.
+        let boot = uuid::Uuid::new_v4().simple().to_string()[..16].to_string();
+        let events = EventBus::with_boot(boot.clone());
         let push = Arc::new(crate::events::PushSink::new(events.clone()));
         let push_sink: Arc<dyn crate::catalog_change::ChangeSink> = push.clone();
+        let flags = Arc::new(parking_lot::RwLock::new(crate::flags::load(&root)));
+        let tokens = TokenStore::signing(&root, flags.clone());
         let ctx = Self {
             seed: None,
             config,
-            tokens: TokenStore::default(),
+            tokens,
+            frame_cache: Arc::default(),
             events,
             push,
             desk: Default::default(),
@@ -177,20 +251,14 @@ impl AppCtx {
             dogfood: None,
             media_base: None,
             workspaces: Mutex::new(HashMap::new()),
-            flags: parking_lot::RwLock::new(crate::flags::load(&root)),
+            shutdown: tokio::sync::watch::channel(false).0,
             // Every catalog of the process is flushed, and its handoff left, on stop.
-            shutdown_hooks: parking_lot::Mutex::new(vec![Box::new(
-                crate::catalog_store::shutdown_all,
-            )]),
+            shutdown_hooks: Mutex::new(vec![Box::new(crate::catalog_store::shutdown_all)]),
+            flags,
+            boot,
             catalog_sink: parking_lot::RwLock::new(push_sink),
             root,
         };
-        // Open event streams end as the stop arrives, before any other hook
-        // (the catalogs' flush is slow on EFS): graceful shutdown waits on them.
-        let bus = ctx.events.clone();
-        ctx.shutdown_hooks
-            .lock()
-            .insert(0, Box::new(move || bus.shut_down()));
         // Every stream's hello says whether library changes are pushed.
         ctx.events.set_push(ctx.flags.read().catalog);
         ctx
@@ -207,16 +275,79 @@ impl AppCtx {
         self.push.clone()
     }
 
-    /// Run `f` once when the process is told to stop, before it exits.
-    // TODO(phase-0): Shrey's 0a SIGTERM drain.
-    pub fn on_shutdown(&self, f: Box<dyn FnOnce() + Send>) {
-        self.shutdown_hooks.lock().push(f);
+    /// The runtime flags now.
+    pub fn flags(&self) -> Flags {
+        self.flags.read().clone()
     }
 
-    /// Run every shutdown hook once, in the order they were added. A hook
-    /// that panics does not stop the others.
+    /// Where the runtime flags are read from.
+    pub fn flags_path(&self) -> PathBuf {
+        crate::flags::path(&self.root)
+    }
+
+    /// Read the flags file again. A missing file means every flag is off; an unreadable one keeps the flags
+    /// as they are, and says so. A `catalog` flip is told to open streams as a fresh hello (events.rs).
+    pub fn reload_flags(&self) {
+        let path = self.flags_path();
+        let next = match std::fs::read(&path) {
+            Ok(bytes) => match serde_json::from_slice::<Flags>(&bytes) {
+                Ok(f) => f,
+                Err(e) => {
+                    tracing::warn!(path = %path.display(), error = %e, "flags file unreadable; flags unchanged");
+                    return;
+                }
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Flags::default(),
+            Err(e) => {
+                tracing::warn!(path = %path.display(), error = %e, "flags file unreadable; flags unchanged");
+                return;
+            }
+        };
+        crate::flags::apply_process_wide(&next);
+        let push = next.catalog;
+        {
+            let mut flags = self.flags.write();
+            if *flags != next {
+                tracing::info!(flags = ?next, "runtime flags changed");
+                *flags = next;
+            }
+        }
+        self.events.set_push(push);
+    }
+
+    /// Run `hook` when the process shuts down (SIGTERM drain), before it exits.
+    pub fn on_shutdown(&self, hook: Box<dyn FnOnce() + Send>) {
+        self.shutdown_hooks
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(hook);
+    }
+
+    /// Watch for shutdown: the value turns true once it begins.
+    pub fn shutdown_signal(&self) -> tokio::sync::watch::Receiver<bool> {
+        self.shutdown.subscribe()
+    }
+
+    /// Whether shutdown has begun.
+    pub fn shutting_down(&self) -> bool {
+        *self.shutdown.borrow()
+    }
+
+    /// Begin shutting down: event streams end, before any hook runs (the catalogs' flush is slow on EFS).
+    /// Idempotent.
+    pub fn begin_shutdown(&self) {
+        self.shutdown.send_replace(true);
+        self.events.shut_down();
+    }
+
+    /// Run the shutdown hooks, each once. Idempotent.
     pub fn run_shutdown_hooks(&self) {
-        let hooks = std::mem::take(&mut *self.shutdown_hooks.lock());
+        let hooks = std::mem::take(
+            &mut *self
+                .shutdown_hooks
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()),
+        );
         for hook in hooks {
             if std::panic::catch_unwind(std::panic::AssertUnwindSafe(hook)).is_err() {
                 tracing::warn!("a shutdown hook panicked");
@@ -246,7 +377,12 @@ impl AppCtx {
     #[cfg(test)]
     pub(crate) fn put_workspace(&self, tenant: &TenantId, store: Arc<dyn DocStore>) {
         let ws = Arc::new(Workspace::new(store, tenant.ctx()));
-        self.workspaces.lock().unwrap().insert(tenant.clone(), ws);
+        let cell = std::sync::OnceLock::new();
+        let _ = cell.set(ws);
+        self.workspaces
+            .lock()
+            .unwrap()
+            .insert(tenant.clone(), Arc::new(cell));
     }
 
     /// Where the catalogs made from now on tell what changed.
@@ -284,34 +420,44 @@ impl AppCtx {
         }
     }
 
+    /// The workspace of `tenant`, made on its first request (features/phase-0a.clan): one cell per tenant,
+    /// so the global lock is held only to find the cell.
     fn workspace_only(&self, tenant: &TenantId) -> Arc<Workspace> {
-        let mut workspaces = self.workspaces.lock().unwrap();
-        if let Some(existing) = workspaces.get(tenant) {
-            return existing.clone();
-        }
-        let tenant_store = Arc::new(TenantStore::new(self.root.join(tenant.as_str())));
-        let store: Arc<dyn DocStore> = tenant_store.clone();
-        if let Some(seed) = &self.seed {
-            seed_library(&*store, seed);
-        }
-        retire_removed_tools(&tenant_store, tenant);
-        let mut workspace = Workspace::new(store, tenant.ctx());
-        // A job's run moving (working, needs input, failed, done) changes what
-        // `/library` lists: pushed as a library change while push is on.
-        let (bus, push, name) = (self.events.clone(), self.push.clone(), tenant.to_string());
-        workspace.library.runs().observe(Box::new(move |doc| {
-            if bus.pushes() {
-                crate::catalog_change::ChangeSink::send(
-                    &*push,
-                    &name,
-                    crate::catalog_change::CatalogChange::Docs(vec![doc.as_str().to_string()]),
-                );
+        let cell = self
+            .workspaces
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(tenant.clone())
+            .or_default()
+            .clone();
+        // Seeding installs every template (a read, a hash and an fsync'd write each): only this tenant's
+        // first requests wait for it.
+        cell.get_or_init(|| {
+            let tenant_store = Arc::new(
+                TenantStore::new(self.root.join(tenant.as_str())).with_flags(self.flags.clone()),
+            );
+            let store: Arc<dyn DocStore> = tenant_store.clone();
+            if let Some(seed) = &self.seed {
+                seed_library(&*store, seed);
             }
-        }));
-        workspace.tenant_store = Some(tenant_store);
-        let workspace = Arc::new(workspace);
-        workspaces.insert(tenant.clone(), workspace.clone());
-        workspace
+            retire_removed_tools(&tenant_store, tenant);
+            let mut workspace = Workspace::new(store, tenant.ctx());
+            // A job's run moving (working, needs input, failed, done) changes what
+            // `/library` lists: pushed as a library change while push is on.
+            let (bus, push, name) = (self.events.clone(), self.push.clone(), tenant.to_string());
+            workspace.library.runs().observe(Box::new(move |doc| {
+                if bus.pushes() {
+                    crate::catalog_change::ChangeSink::send(
+                        &*push,
+                        &name,
+                        crate::catalog_change::CatalogChange::Docs(vec![doc.as_str().to_string()]),
+                    );
+                }
+            }));
+            workspace.tenant_store = Some(tenant_store);
+            Arc::new(workspace)
+        })
+        .clone()
     }
 }
 
@@ -354,9 +500,18 @@ fn seed_library(store: &dyn DocStore, dir: &Path) {
         match std::fs::read(&path)
             .map_err(|e| e.to_string())
             .and_then(|bytes| {
-                napkin_host::library::install_app(store, bytes).map_err(|e| e.to_string())
+                // The same template as installed: nothing to write (features/phase-0b-gens.clan). Every boot
+                // used to rewrite every template, fsync included, and move the apps generation.
+                let (app, change) = napkin_host::library::install_change(store, bytes)
+                    .map_err(|e| e.to_string())?;
+                if change.base == napkin_host::Base::At(change.archive_version()) {
+                    return Ok((app, false));
+                }
+                store.apply(&change).map_err(|e| e.to_string())?;
+                Ok((app, true))
             }) {
-            Ok(app) => tracing::info!(app = %app.app_id, "seeded"),
+            Ok((app, true)) => tracing::info!(app = %app.app_id, "seeded"),
+            Ok((_, false)) => {}
             Err(e) => tracing::warn!(file = %path.display(), error = %e, "seed skipped"),
         }
     }
@@ -418,14 +573,19 @@ mod tests {
     }
 
     // Review 2026-12-08: the catalogs' flush ran first, so open streams
-    // waited on every tenant's EFS write before they were ended.
+    // waited on every tenant's EFS write before they were ended. The streams
+    // end when shutdown begins, before the drain and before any hook runs.
     #[test]
-    fn the_event_streams_end_before_any_other_shutdown_hook_runs() {
+    fn the_event_streams_end_before_any_shutdown_hook_runs() {
         let dir = tempfile::tempdir().unwrap();
         let ctx = AppCtx::new(dir.path().to_path_buf(), Arc::new(NoConfig), None, 0);
-        let first = ctx.shutdown_hooks.lock().remove(0);
-        first();
+        assert!(!ctx.events.is_shut_down());
+        ctx.begin_shutdown();
         assert!(ctx.events.is_shut_down());
+        assert!(
+            !ctx.shutdown_hooks.lock().unwrap().is_empty(),
+            "the catalogs' flush is still to run"
+        );
     }
 
     // UAT round 12: on a cache miss, GET /d/<doc> opened the document in

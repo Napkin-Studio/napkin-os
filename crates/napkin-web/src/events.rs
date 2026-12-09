@@ -104,7 +104,7 @@ pub const REPLAYED: &[&str] = &[
 
 struct Inner {
     /// This process's name in every event id.
-    // TODO(phase-0): boot from generations (Shrey's 0b `boot` nonce).
+    /// `AppCtx.boot` in the server, so event ids and generation `ETag`s name the same process.
     boot: String,
     channels: parking_lot::Mutex<HashMap<TenantId, Arc<Channel>>>,
     /// Set once when the process is told to stop: every open stream ends.
@@ -448,7 +448,8 @@ impl PushSink {
 
     /// Where `clan-library-changed` reads `tenant`'s `gen` from: its
     /// catalog's generation. A tenant with none registered says 0.
-    // TODO(phase-0): Shrey's 0b per-tenant `gen`.
+    /// The catalog's generation, not the store's `Gens`: it is what the shell compares with the
+    /// catalog-backed reads it makes on the event.
     pub fn register_gen(&self, tenant: &str, gen: GenSource) {
         self.shared.gens.write().insert(tenant.to_string(), gen);
     }

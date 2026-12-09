@@ -48,6 +48,8 @@ pub fn describe_with(doc: &Document, cached_validation: Option<String>) -> OpenR
         created_at: manifest.created_at.clone(),
         updated_at: manifest.updated_at.clone(),
         document_type: manifest.document_type.clone(),
+        // The version the open already computed (Version::of_archive): the same string, without hashing a
+        // second time (features/phase-0b-gens.clan).
         sha256: doc.version().as_str().into(),
         file_count: manifest.files.len(),
         lineage: manifest.lineage.as_ref().map(|l| LineageInfo {
@@ -69,7 +71,7 @@ pub fn describe_with(doc: &Document, cached_validation: Option<String>) -> OpenR
         path: doc.id().to_string(),
         manifest: info,
         validation: cached_validation.unwrap_or_else(|| validate(clan).display()),
-        has_human_view: doc.view_clan().has_entry("human/index.html"),
+        has_human_view: crate::view::has_page(doc.view_clan()),
         render_model: if is_authored {
             "authored".into()
         } else {
@@ -94,13 +96,19 @@ pub fn entry_string(doc: &Document, path: &str) -> HostResult<String> {
 /// the installed app's when [`crate::view`] chose it, else the document's own.
 /// Data, manifest and assets are always the document's.
 pub fn human_html(doc: &Document) -> HostResult<String> {
+    human_html_with(doc, None)
+}
+
+/// [`human_html`], reading a page the workspace keeps as a link from `blobs`
+/// ([`view::page`]).
+pub fn human_html_with(doc: &Document, blobs: Option<&dyn BlobStore>) -> HostResult<String> {
     log(&format!(
         "get_human_html: called ({:?} view)",
         doc.view_source()
     ));
     let clan = doc.clan();
     let view = doc.view_clan();
-    let html = view.read_entry_string("human/index.html")?;
+    let html = crate::view::page(doc, blobs)?;
 
     // Authored template apps (view.source == "app") render client-side
     // from window.__CLAN__.data. Legacy AI-generated views keep the
@@ -145,6 +153,49 @@ pub fn human_html(doc: &Document) -> HostResult<String> {
 /// `query`'s options (`model`, `capture`, `theme`; [`crate::frame`]), with the
 /// document's own render model when the query names none.
 pub fn frame_page(doc: &Document, query: &str, reach: crate::frame::Reach) -> HostResult<String> {
+    frame_page_with(doc, query, reach, None)
+}
+
+/// [`frame_page`], reading a page the workspace keeps as a link from `blobs`.
+pub fn frame_page_with(
+    doc: &Document,
+    query: &str,
+    reach: crate::frame::Reach,
+    blobs: Option<&dyn BlobStore>,
+) -> HostResult<String> {
+    let opts = crate::frame::FrameOptions::from_query(query, render_model(doc), reach);
+    Ok(crate::frame::compose(&human_html_with(doc, blobs)?, &opts))
+}
+
+/// The key of the page [`frame_page_with`] composes for `query` with
+/// [`crate::frame::Reach::Relative`] ([`crate::frame::FrameKey`]): read from
+/// the manifest and the view, without composing. Everything else the page is
+/// made from (the data, the patches, a linked page's bytes) is the document's
+/// and named by its version, or the view's and named by its label.
+pub fn frame_key(doc: &Document, query: &str) -> HostResult<crate::frame::FrameKey> {
+    let opts = crate::frame::FrameOptions::from_query(
+        query,
+        render_model(doc),
+        crate::frame::Reach::Relative,
+    );
+    Ok(crate::frame::FrameKey {
+        made_from: format!(
+            "{} {} {}",
+            doc.version().as_str(),
+            view::served_label(doc).as_deref().unwrap_or("-"),
+            view::page_hash(doc)?
+        ),
+        options: format!(
+            "{} {} {}",
+            opts.model.as_str(),
+            u8::from(opts.capture),
+            opts.theme.as_str()
+        ),
+    })
+}
+
+/// The document's own render model: authored when its view is an app's.
+fn render_model(doc: &Document) -> crate::frame::RenderModel {
     let authored = doc
         .clan()
         .manifest()
@@ -152,13 +203,11 @@ pub fn frame_page(doc: &Document, query: &str, reach: crate::frame::Reach) -> Ho
         .as_ref()
         .and_then(|v| v.source.as_deref())
         == Some("app");
-    let model = if authored {
+    if authored {
         crate::frame::RenderModel::Authored
     } else {
         crate::frame::RenderModel::Legacy
-    };
-    let opts = crate::frame::FrameOptions::from_query(query, model, reach);
-    Ok(crate::frame::compose(&human_html(doc)?, &opts))
+    }
 }
 
 /// `shared/data.yaml` as JSON — what a view holds as `window.__CLAN__.data`.
@@ -196,6 +245,8 @@ fn view_data(clan: &ClanFile) -> Value {
         .and_then(|b| serde_yaml::from_slice::<serde_yaml::Value>(&b).ok())
         .and_then(|y| serde_json::to_value(y).ok())
         .unwrap_or(Value::Null);
+    // A projection the workspace keeps as its stamp is built out first.
+    crate::view::full_projection(clan, &mut data);
     let stale = data
         .get(members::PROJECTION_KEY)
         .is_some_and(|p| p.get("sources").is_none());
@@ -566,7 +617,8 @@ pub fn clan_context_for_agent(doc: &Document) -> Value {
         .unwrap_or(Value::Null);
     let m = clan.manifest();
     let pipeline = yaml_to_json("app/pipeline.yaml");
-    let raw_data = yaml_to_json("shared/data.yaml");
+    let mut raw_data = yaml_to_json("shared/data.yaml");
+    crate::view::full_projection(clan, &mut raw_data);
     let production = production_upstream(&raw_data);
     let territories = territories_upstream(&raw_data);
     let carries = carries_upstream(doc.app_id());

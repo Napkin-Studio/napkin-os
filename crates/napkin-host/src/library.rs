@@ -68,7 +68,8 @@ pub(crate) fn registry_of(store: &dyn DocStore) -> Arc<Registry> {
 }
 
 /// What the client registry is at now, as a memo key.
-// TODO(phase-0): registry_gen
+/// The catalog's own registry generation: the host cannot see the server's `Gens`, and the same write
+/// listener bumps both.
 pub(crate) fn registry_key(store: &dyn DocStore, cat: &Catalog) -> RegistryKey {
     RegistryKey {
         stamp: crate::clients::registry_id(store)
@@ -809,12 +810,7 @@ fn with_projection(bytes: Vec<u8>) -> HostResult<Vec<u8>> {
     );
     let data = serde_yaml::to_string(&data).map_err(|e| HostError::internal(e.to_string()))?;
     let mut b = ClanBuilder::new(clan.manifest().clone());
-    for (path, entry) in clan.read_all_entries()? {
-        if path == clan_sdk::MANIFEST_PATH || path == DATA {
-            continue;
-        }
-        b.add_entry(path, entry);
-    }
+    b.carry(&clan, |path| path != DATA)?;
     b.add_entry(DATA, data.into_bytes());
     Ok(b.build()?)
 }
@@ -1186,12 +1182,7 @@ fn with_decision(doc: &Document, d: Decision) -> HostResult<Change> {
     };
     chain.prepend(d);
     let mut b = ClanBuilder::new(clan.manifest().clone());
-    for (path, bytes) in clan.read_all_entries()? {
-        if path == clan_sdk::MANIFEST_PATH || path == CHAIN {
-            continue;
-        }
-        b.add_entry(path, bytes);
-    }
+    b.carry(clan, |path| path != CHAIN)?;
     b.add_entry(CHAIN, chain.to_yaml()?);
     doc.change(b.build()?)
 }
@@ -1745,11 +1736,7 @@ fn attribute_attach(bytes: Vec<u8>, before: &ClanFile, ctx: &Ctx) -> HostResult<
         }
     }
     let mut b = ClanBuilder::new(clan.manifest().clone());
-    for (path, entry) in clan.read_all_entries()? {
-        if path != clan_sdk::MANIFEST_PATH && path != CHAIN {
-            b.add_entry(path, entry);
-        }
-    }
+    b.carry(&clan, |path| path != CHAIN)?;
     b.add_entry(CHAIN, chain.to_yaml()?);
     Ok(b.build()?)
 }
