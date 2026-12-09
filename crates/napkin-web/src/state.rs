@@ -204,8 +204,9 @@ pub struct AppCtx {
     shutdown: tokio::sync::watch::Sender<bool>,
     /// Run once, in order, when the process shuts down (a cache flush, a handoff marker).
     shutdown_hooks: Mutex<Vec<Box<dyn FnOnce() + Send>>>,
-    /// The runtime flags (see [`Flags`]).
-    pub flags: parking_lot::RwLock<Flags>,
+    /// The runtime flags (see [`Flags`]). In an `Arc` so a tenant's store and
+    /// the token store read the same switches (features/slim-raw-copy.clan).
+    pub flags: Arc<parking_lot::RwLock<Flags>>,
     /// 16 hex digits drawn at start: part of every generation `ETag`, so counters that restart at zero in a
     /// new process never match a tag the old one gave out.
     pub boot: String,
@@ -232,7 +233,7 @@ impl AppCtx {
             workspaces: Mutex::new(HashMap::new()),
             shutdown: tokio::sync::watch::channel(false).0,
             shutdown_hooks: Mutex::new(Vec::new()),
-            flags: parking_lot::RwLock::new(Flags::default()),
+            flags: Arc::new(parking_lot::RwLock::new(Flags::default())),
             boot: uuid::Uuid::new_v4().simple().to_string()[..16].to_string(),
         }
     }
@@ -265,6 +266,7 @@ impl AppCtx {
                 return;
             }
         };
+        crate::flags::apply_process_wide(&next);
         let mut flags = self.flags.write();
         if *flags != next {
             tracing::info!(flags = ?next, "runtime flags changed");
