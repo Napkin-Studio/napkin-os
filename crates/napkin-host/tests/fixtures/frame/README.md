@@ -49,3 +49,15 @@ Re-recorded the 60 authored pages on 2026-12-06, when the structured bridge's
 entries on the page's copy as the host does (the Deck's edit log: a stale tab
 dropped another tab's edits). Each authored page grew by exactly 1343 bytes,
 the bridge's change; the legacy pages did not move.
+
+Re-recorded the 40 `web` pages on 2026-12-09, when the web fetch shim learned
+to read its base from the frame's own address when given none, and to send a
+`./…` call to the current token after a renewal (features/slim-raw-copy.clan,
+the frame cache). Each web page grew by exactly 131 bytes, the shim's change;
+the desktop and device pages did not move.
+
+`expected-relative.json` holds the 40 `web-relative` pages (`Reach::Relative`:
+the web page with `clan://` rewritten to `.`, so the same bytes serve every
+token), recorded the same day by `tests/frame_relative.rs` with
+`FRAME_GOLDEN_RECORD=1`. That test also holds each to the `web` page with only
+its base changed.

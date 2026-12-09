@@ -13,7 +13,10 @@
 //!
 //!   * the web (napkin-web `/s/{token}/document`): served over HTTP at the
 //!     frame's token URL; the page's literal `clan://` bases are rewritten to
-//!     it and a fetch shim goes first in `<head>` ([`Reach::Origin`]);
+//!     it and a fetch shim goes first in `<head>` ([`Reach::Origin`]), or, so
+//!     one page serves every token (features/slim-raw-copy.clan, the frame
+//!     cache), to `.` with the shim reading the token URL from the frame's own
+//!     address ([`Reach::Relative`]);
 //!   * the desktop (`clan://localhost/document`): `clan://` is a real scheme,
 //!     nothing to rewrite ([`Reach::Scheme`]);
 //!   * the device (the WebAssembly host, frame loaded from `srcdoc`): no
@@ -88,6 +91,10 @@ pub enum Reach {
     Scheme,
     /// Over HTTP at this URL, the frame's token base (`https://host/s/{token}`).
     Origin(String),
+    /// Over HTTP, relative to the page's own address: `clan://` becomes `.`
+    /// and the shim takes its base from `location.href`, so the page holds no
+    /// token and the same bytes serve every token for the document.
+    Relative,
     /// No server (the device host): the frame posts each call to the shell.
     Device,
 }
@@ -178,6 +185,18 @@ pub fn compose(human_html: &str, opts: &FrameOptions) -> String {
             let shim = format!(
                 "<script>{}</script>",
                 script_body(WEB_SHIM).replacen("\"__CLAN_ORIGIN__\"", &base, 1)
+            );
+            inject_first(&rewritten, &shim)
+        }
+        Reach::Relative => {
+            // `./x` from `/s/{token}/document` is `/s/{token}/x`. An empty
+            // base is the shim's marker to read its base from the address.
+            let rewritten = themed
+                .replace("http://clan.localhost", ".")
+                .replace("clan://localhost", ".");
+            let shim = format!(
+                "<script>{}</script>",
+                script_body(WEB_SHIM).replacen("\"__CLAN_ORIGIN__\"", "\"\"", 1)
             );
             inject_first(&rewritten, &shim)
         }
