@@ -1871,6 +1871,33 @@ exports `setPreviewHtml` and `humanHtml`. `POST /api/t/{t}/d/{doc}/preview-html`
 answers `410` with the reason for one release, then goes.
 `GET /api/t/{t}/d/{doc}/human-html` stays (the view as stored, for tools).
 
+**The cached frame page (flag `frame_cache`, off by default).** *Added
+2026-12-09 (features/slim-raw-copy.clan).* With the flag on, the web composes
+the page with a fourth reach, **Relative**: the literal bases become `.`, and
+the fetch shim takes its base from the frame's own address
+(`location.href` without its query and its trailing `/document`). The page then
+holds no token, so one page serves every token for the document.
+`napkin_host::Session::frame_page_keyed` names the page by a `FrameKey` before
+composing anything. `made_from` is the document's version, the library view it
+is shown with (`-` for its own) and the served page's sha256. `options` is the
+model, capture and theme. napkin-web (`crates/napkin-web/src/frame_cache.rs`)
+works out the ETag from the key, the tenant, the document and this build
+(the sha256 of the running executable), not from the page's bytes. A browser
+that holds that tag gets a `304` with nothing composed or read. Otherwise the
+page is kept brotli-packed (quality 3, one slot per tenant, document and
+options, replaced as the version moves, least recently used out past 64 MiB or
+4096 slots, pages over 8 MiB not kept). It is sent as kept, with
+`Content-Encoding: br` and `Vary: accept-encoding`, to a browser that takes
+`br`, and unpacked (gzipped when taken) to one that does not. The flag also
+signs new frame tokens: `v1.<base64url claims>.<base64url HMAC-SHA256>`. The
+claims are the tenant, person, document and expiry (on the hour, 12 to 13
+hours on). The key is `<root>/.napkin/frame-token.key`. Any server on the
+volume reads the token, and the same grant gives the same token within the
+hour, so the page's URL and its tag outlive a restart of the same build.
+Memory tokens still resolve, and a signed token still reads after the flag goes
+off. Deleting the key file revokes every signed token. The desktop and the
+device keep `Scheme` and `Device`.
+
 ### 8.5 Saving a document: `PUT /d/{doc}/save`, the Base check, snapshots
 
 *Added 2026-11-23 (features/production-in-library.clan; normative text and vectors in
@@ -1900,6 +1927,68 @@ answers `410` with the reason for one release, then goes.
   uses the host's Version and goes through `PartStore::apply` with `Base::At`, the same funnel a later patch route
   (`/patch-data` with `base_version`) will use, so live sync replaces the transport, not the check. Until then two
   people saving one project get a 409 and choose; nothing is merged silently.
+
+### 8.6 The stored form of a library document, and raw-copy saves
+
+*Added 2026-12-09 (features/slim-raw-copy.clan; decisions of 2026-12-08: the
+packed `.clan` stays the truth, downloads and exports stay complete,
+production is never slimmed, clan-sdk produces full files).*
+
+- **The stored form ("slim").** The hosted workspace may store a library document with
+  less in it than the full file. Two flags, both off by default, control this:
+  - `slim_page`: the page (`human/index.html`) goes into the tenant's blob
+    store, and its file row becomes a link (`linked: true`, `sha256` naming the
+    page, CLAN-SPEC section 5).
+  - `slim_summary`: `shared/data.yaml`'s `projection` is kept as its stamp,
+    `{built_from, pins: {}, findings: {}}`. This happens only when the members
+    named in `built_from` build it back exactly.
+- **Who may be slim.** Only an instance of Brief Maker, Research Tool,
+  Ideation or Deck Maker that shows its app's view (`manifest.view.source:
+  app`) is eligible (`napkin_host::view::{SLIM_APPS, slim_eligible}`).
+  These never are: a template, a Production document, the Brand Clan, a
+  feature record, or a page an agent drew.
+- **One writer, one reader.** Only `TenantStore::prepare` (napkin-web, on its
+  durable write path, before the per-document lock) writes the stored form,
+  through `view::slim_form`. If that fails, it stores the bytes whole. Only
+  napkin-host undoes it: `view::full_form` for what leaves the workspace and
+  `view::whole_form` for the admin undo. The read side is always on,
+  whatever the flags say:
+  - opening reads a linked page from the blob store;
+  - `view_data` builds a stamped projection back out;
+  - a download, export or handoff carries the page and the whole projection
+    again, so the file opens alone.
+  - `PartStore::apply_stored` returns the bytes actually stored, and the open
+    session adopts them and their version, so its next write's base is the
+    stored one.
+- **Existing documents.** `POST /api/t/{tenant}/slim` (admins only,
+  `crates/napkin-web/src/slim_admin.rs`) slims a tenant's eligible documents
+  by the flags that are on, and answers 409 while both flags are off.
+  `?undo=true` writes every slim document back whole, and answers 409 while
+  either flag is on. It is a dry run that only reports unless `dry_run=false`.
+  Each document is its own background job (`Lane::Background`) and its own
+  `Base::At` write. A document saved in the meantime is reported as failed
+  (run again to take it), and an open session may see one `409` and reload.
+- **Blob safety (always on).** A blob put is durable (a unique temp file,
+  fsync, rename, fsync of the directory). Putting bytes that are already
+  there refreshes their age. The sweep keeps every blob linked by a live
+  document, a trashed one or a snapshot.
+- **Raw-copy saves (flag `raw_copy`, off by default).**
+  `clan_sdk::container::ClanBuilder::{add_raw, carry}` copy an unchanged member
+  from its source archive still compressed (its local header, data and CRC).
+  They do not inflate and deflate it again. A member the call writes is built
+  as before. The flag is a process-wide switch
+  (`clan_sdk::container::set_raw_copy`), set on every flags reload. With it
+  off, `add_raw` inflates and deflates exactly as `add_entry` does. Debug
+  builds and tests re-inflate and re-hash every raw entry. A golden per call
+  site (`crates/napkin-host/tests/raw_copy_golden.rs`) holds the entries to a
+  full rebuild's. Either way, the file is a complete `.clan`.
+
+The flags live in `<root>/.napkin/flags.json`, read at start and every 10 s
+(features/phase-0b-gens.clan). Turn them on one at a time, on UAT first:
+`raw_copy`, `frame_cache`, `slim_summary`, `slim_page`, then the backfill.
+To roll back, set a flag to false. Documents already slim stay readable.
+To make them whole, turn both slim flags off, wait for the reload, then run
+the backfill with `undo=true`.
 
 ---
 
