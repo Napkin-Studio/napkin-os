@@ -529,13 +529,15 @@ impl Session {
     }
 
     pub fn human_html(&self) -> HostResult<String> {
-        self.read(read::human_html)
+        let store = self.store.clone();
+        self.read(|d| read::human_html_with(d, store.blobs()))
     }
 
     /// The page the app frame loads (`clan://document?model=&capture=&theme=`),
     /// composed from the open view for the frame's `reach` ([`crate::frame`]).
     pub fn frame_page(&self, query: &str, reach: crate::frame::Reach) -> HostResult<String> {
-        self.read(|d| read::frame_page(d, query, reach))
+        let store = self.store.clone();
+        self.read(|d| read::frame_page_with(d, query, reach, store.blobs()))
     }
 
     /// `GET /assets/<rel>` — serve a binary asset from inside the artifact ZIP.
