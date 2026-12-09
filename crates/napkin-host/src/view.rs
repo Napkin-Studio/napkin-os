@@ -38,7 +38,7 @@
 
 use std::borrow::Cow;
 
-use clan_sdk::{ClanBuilder, ClanFile, FileEntry, MANIFEST_PATH};
+use clan_sdk::{ClanBuilder, ClanFile, FileEntry};
 use serde::{Deserialize, Serialize};
 
 use crate::document::Document;
@@ -225,22 +225,18 @@ pub fn served_archive(doc: &Document) -> HostResult<Cow<'_, [u8]>> {
     let clan = doc.clan();
     let tpl = view.template();
     let tm = tpl.manifest();
-    let mut manifest = clan.manifest().clone();
 
-    let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
-    for (path, bytes) in clan.read_all_entries()? {
-        if path == MANIFEST_PATH || VIEW_ENTRIES.contains(&path.as_str()) {
-            continue;
-        }
-        entries.push((path, bytes));
-    }
+    // The document's own members and the template's view and assets, all
+    // carried unchanged (still compressed when raw copy is on).
+    let mut b = ClanBuilder::new(clan.manifest().clone());
+    b.carry(clan, |path| !VIEW_ENTRIES.contains(&path))?;
 
     for &path in VIEW_ENTRIES {
         if tpl.has_entry(path) {
-            entries.push((path.to_string(), tpl.read_entry(path)?));
-            register(&mut manifest.files, tm.file_by_path(path), path);
+            b.add_raw(path, tpl)?;
+            register(&mut b.manifest_mut().files, tm.file_by_path(path), path);
         } else {
-            manifest.files.retain(|f| f.path != path);
+            b.manifest_mut().files.retain(|f| f.path != path);
         }
     }
 
@@ -252,14 +248,10 @@ pub fn served_archive(doc: &Document) -> HostResult<Cow<'_, [u8]>> {
         if !path.starts_with(ASSETS) || clan.has_entry(&path) || linked {
             continue;
         }
-        entries.push((path.clone(), tpl.read_entry(&path)?));
-        register(&mut manifest.files, tm.file_by_path(&path), &path);
+        b.add_raw(path.as_str(), tpl)?;
+        register(&mut b.manifest_mut().files, tm.file_by_path(&path), &path);
     }
 
-    let mut b = ClanBuilder::new(manifest);
-    for (path, bytes) in entries {
-        b.add_entry(path, bytes);
-    }
     Ok(Cow::Owned(b.build()?))
 }
 
