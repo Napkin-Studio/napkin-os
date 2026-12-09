@@ -259,29 +259,35 @@ fn body<T: serde::de::DeserializeOwned>(v: Value) -> Result<T, Box<Response>> {
 }
 
 async fn list_people(Extension(identity): Id, who: Who) -> Response {
-    let (people, _) = match admin(&identity, acct(&who)) {
-        Ok(x) => x,
-        Err(r) => return *r,
-    };
-    let book = people.book();
-    Json(serde_json::json!({
-        "people": book.people,
-        "agencies": agencies_of(people),
-        "admins": PEOPLE_ADMINS,
-        "passwords": uses_passwords(&identity),
-    }))
-    .into_response()
+    crate::timing::blocking(crate::timing::Lane::Free, move || {
+        let (people, _) = match admin(&identity, acct(&who)) {
+            Ok(x) => x,
+            Err(r) => return *r,
+        };
+        let book = people.book();
+        Json(serde_json::json!({
+            "people": book.people,
+            "agencies": agencies_of(people),
+            "admins": PEOPLE_ADMINS,
+            "passwords": uses_passwords(&identity),
+        }))
+        .into_response()
+    })
+    .await
 }
 
 async fn add_person(Extension(identity): Id, who: Who, Json(b): Json<NewPerson>) -> Response {
-    let (people, by) = match admin(&identity, acct(&who)) {
-        Ok(x) => x,
-        Err(r) => return *r,
-    };
-    match people.add(&by, &b) {
-        Ok(p) => (StatusCode::CREATED, Json(p)).into_response(),
-        Err(e) => refused(e),
-    }
+    crate::timing::blocking(crate::timing::Lane::Free, move || {
+        let (people, by) = match admin(&identity, acct(&who)) {
+            Ok(x) => x,
+            Err(r) => return *r,
+        };
+        match people.add(&by, &b) {
+            Ok(p) => (StatusCode::CREATED, Json(p)).into_response(),
+            Err(e) => refused(e),
+        }
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -295,62 +301,77 @@ async fn rename_person(
     Path(id): Path<String>,
     Json(b): Json<Rename>,
 ) -> Response {
-    let (people, by) = match admin(&identity, acct(&who)) {
-        Ok(x) => x,
-        Err(r) => return *r,
-    };
-    match people.rename(&by, &id.trim().to_ascii_lowercase(), &b.name) {
-        Ok(p) => Json(p).into_response(),
-        Err(e) => refused(e),
-    }
+    crate::timing::blocking(crate::timing::Lane::Free, move || {
+        let (people, by) = match admin(&identity, acct(&who)) {
+            Ok(x) => x,
+            Err(r) => return *r,
+        };
+        match people.rename(&by, &id.trim().to_ascii_lowercase(), &b.name) {
+            Ok(p) => Json(p).into_response(),
+            Err(e) => refused(e),
+        }
+    })
+    .await
 }
 
 async fn remove_person(Extension(identity): Id, who: Who, Path(id): Path<String>) -> Response {
-    let (people, by) = match admin(&identity, acct(&who)) {
-        Ok(x) => x,
-        Err(r) => return *r,
-    };
-    match people.remove(&by, &id.trim().to_ascii_lowercase()) {
-        Ok(p) => Json(p).into_response(),
-        Err(e) => refused(e),
-    }
+    crate::timing::blocking(crate::timing::Lane::Free, move || {
+        let (people, by) = match admin(&identity, acct(&who)) {
+            Ok(x) => x,
+            Err(r) => return *r,
+        };
+        match people.remove(&by, &id.trim().to_ascii_lowercase()) {
+            Ok(p) => Json(p).into_response(),
+            Err(e) => refused(e),
+        }
+    })
+    .await
 }
 
 /// Close a person's open claim by hand: a blank password no longer signs them in.
 async fn close_claim(Extension(identity): Id, who: Who, Path(id): Path<String>) -> Response {
-    let (people, by) = match admin(&identity, acct(&who)) {
-        Ok(x) => x,
-        Err(r) => return *r,
-    };
-    match people.close_claim(&by, &id.trim().to_ascii_lowercase()) {
-        Ok(p) => Json(p).into_response(),
-        Err(e) => refused(e),
-    }
+    crate::timing::blocking(crate::timing::Lane::Free, move || {
+        let (people, by) = match admin(&identity, acct(&who)) {
+            Ok(x) => x,
+            Err(r) => return *r,
+        };
+        match people.close_claim(&by, &id.trim().to_ascii_lowercase()) {
+            Ok(p) => Json(p).into_response(),
+            Err(e) => refused(e),
+        }
+    })
+    .await
 }
 
 async fn list_agencies(Extension(identity): Id, who: Who) -> Response {
-    match admin(&identity, acct(&who)) {
-        Ok((people, _)) => Json(agencies_of(people)).into_response(),
-        Err(r) => *r,
-    }
+    crate::timing::blocking(crate::timing::Lane::Free, move || {
+        match admin(&identity, acct(&who)) {
+            Ok((people, _)) => Json(agencies_of(people)).into_response(),
+            Err(r) => *r,
+        }
+    })
+    .await
 }
 
 async fn add_agency(Extension(identity): Id, who: Who, Json(b): Json<Value>) -> Response {
-    let (people, by) = match admin(&identity, acct(&who)) {
-        Ok(x) => x,
-        Err(r) => return *r,
-    };
-    let req: NewAgency = match body(b) {
-        Ok(r) => r,
-        Err(r) => return *r,
-    };
-    match people.add_agency(&by, &req) {
-        Ok(a) => match agency_row(people, &people.book(), &a.id) {
-            Some(r) => (StatusCode::CREATED, Json(r)).into_response(),
-            None => answer(StatusCode::NOT_FOUND, "The agency was not kept."),
-        },
-        Err(e) => refused(e),
-    }
+    crate::timing::blocking(crate::timing::Lane::Free, move || {
+        let (people, by) = match admin(&identity, acct(&who)) {
+            Ok(x) => x,
+            Err(r) => return *r,
+        };
+        let req: NewAgency = match body(b) {
+            Ok(r) => r,
+            Err(r) => return *r,
+        };
+        match people.add_agency(&by, &req) {
+            Ok(a) => match agency_row(people, &people.book(), &a.id) {
+                Some(r) => (StatusCode::CREATED, Json(r)).into_response(),
+                None => answer(StatusCode::NOT_FOUND, "The agency was not kept."),
+            },
+            Err(e) => refused(e),
+        }
+    })
+    .await
 }
 
 fn agency_id(id: &str) -> String {
@@ -363,35 +384,41 @@ async fn edit_draft(
     Path(id): Path<String>,
     Json(b): Json<Value>,
 ) -> Response {
-    let (people, by) = match admin(&identity, acct(&who)) {
-        Ok(x) => x,
-        Err(r) => return *r,
-    };
-    let req: DraftEdit = match body(b) {
-        Ok(r) => r,
-        Err(r) => return *r,
-    };
-    let id = agency_id(&id);
-    match people.edit_draft(&by, &id, &req) {
-        Ok(()) => row_after(people, &id),
-        Err(e) => refused(e),
-    }
+    crate::timing::blocking(crate::timing::Lane::Free, move || {
+        let (people, by) = match admin(&identity, acct(&who)) {
+            Ok(x) => x,
+            Err(r) => return *r,
+        };
+        let req: DraftEdit = match body(b) {
+            Ok(r) => r,
+            Err(r) => return *r,
+        };
+        let id = agency_id(&id);
+        match people.edit_draft(&by, &id, &req) {
+            Ok(()) => row_after(people, &id),
+            Err(e) => refused(e),
+        }
+    })
+    .await
 }
 
 async fn discard_draft(Extension(identity): Id, who: Who, Path(id): Path<String>) -> Response {
-    let (people, by) = match admin(&identity, acct(&who)) {
-        Ok(x) => x,
-        Err(r) => return *r,
-    };
-    let id = agency_id(&id);
-    match people.discard_draft(&by, &id) {
-        Ok(()) => match agency_row(people, &people.book(), &id) {
-            Some(r) => Json(r).into_response(),
-            // never published: the agency went with its draft
-            None => Json(json!({ "id": id, "removed": true })).into_response(),
-        },
-        Err(e) => refused(e),
-    }
+    crate::timing::blocking(crate::timing::Lane::Free, move || {
+        let (people, by) = match admin(&identity, acct(&who)) {
+            Ok(x) => x,
+            Err(r) => return *r,
+        };
+        let id = agency_id(&id);
+        match people.discard_draft(&by, &id) {
+            Ok(()) => match agency_row(people, &people.book(), &id) {
+                Some(r) => Json(r).into_response(),
+                // never published: the agency went with its draft
+                None => Json(json!({ "id": id, "removed": true })).into_response(),
+            },
+            Err(e) => refused(e),
+        }
+    })
+    .await
 }
 
 /// Why an upload was refused, as the route answers it.
@@ -480,15 +507,18 @@ async fn put_wordmark(
 }
 
 async fn delete_wordmark(Extension(identity): Id, who: Who, Path(id): Path<String>) -> Response {
-    let (people, by) = match admin(&identity, acct(&who)) {
-        Ok(x) => x,
-        Err(r) => return *r,
-    };
-    let id = agency_id(&id);
-    match people.remove_wordmark(&by, &id) {
-        Ok(()) => row_after(people, &id),
-        Err(e) => refused(e),
-    }
+    crate::timing::blocking(crate::timing::Lane::Free, move || {
+        let (people, by) = match admin(&identity, acct(&who)) {
+            Ok(x) => x,
+            Err(r) => return *r,
+        };
+        let id = agency_id(&id);
+        match people.remove_wordmark(&by, &id) {
+            Ok(()) => row_after(people, &id),
+            Err(e) => refused(e),
+        }
+    })
+    .await
 }
 
 async fn publish(
@@ -497,31 +527,37 @@ async fn publish(
     Path(id): Path<String>,
     Json(b): Json<Value>,
 ) -> Response {
-    let (people, by) = match admin(&identity, acct(&who)) {
-        Ok(x) => x,
-        Err(r) => return *r,
-    };
-    let req: Publish = match body(b) {
-        Ok(r) => r,
-        Err(r) => return *r,
-    };
-    let id = agency_id(&id);
-    match people.publish(&by, &id, &req) {
-        Ok(()) => row_after(people, &id),
-        Err(e) => refused(e),
-    }
+    crate::timing::blocking(crate::timing::Lane::Free, move || {
+        let (people, by) = match admin(&identity, acct(&who)) {
+            Ok(x) => x,
+            Err(r) => return *r,
+        };
+        let req: Publish = match body(b) {
+            Ok(r) => r,
+            Err(r) => return *r,
+        };
+        let id = agency_id(&id);
+        match people.publish(&by, &id, &req) {
+            Ok(()) => row_after(people, &id),
+            Err(e) => refused(e),
+        }
+    })
+    .await
 }
 
 async fn reset_name(Extension(identity): Id, who: Who, Path(id): Path<String>) -> Response {
-    let (people, by) = match admin(&identity, acct(&who)) {
-        Ok(x) => x,
-        Err(r) => return *r,
-    };
-    let id = agency_id(&id);
-    match people.reset_name(&by, &id) {
-        Ok(()) => row_after(people, &id),
-        Err(e) => refused(e),
-    }
+    crate::timing::blocking(crate::timing::Lane::Free, move || {
+        let (people, by) = match admin(&identity, acct(&who)) {
+            Ok(x) => x,
+            Err(r) => return *r,
+        };
+        let id = agency_id(&id);
+        match people.reset_name(&by, &id) {
+            Ok(()) => row_after(people, &id),
+            Err(e) => refused(e),
+        }
+    })
+    .await
 }
 
 /// A string as a single-quoted TypeScript literal.
@@ -538,136 +574,142 @@ fn rs_str(s: &str) -> String {
 /// PR that makes it an agency in code (palette.ts, its logo file, the
 /// agency-logos.mjs FILES line, people.rs's mirror).
 async fn export_agency(Extension(identity): Id, who: Who, Path(id): Path<String>) -> Response {
-    let (people, _) = match admin(&identity, acct(&who)) {
-        Ok(x) => x,
-        Err(r) => return *r,
-    };
-    let id = agency_id(&id);
-    let book = people.book();
-    if code_name(&id).is_some() {
-        return answer(StatusCode::CONFLICT, &format!("{id} is already in code."));
-    }
-    let Some(a) = book.agency(&id) else {
-        return answer(StatusCode::NOT_FOUND, &format!("There is no agency {id}."));
-    };
-    if !a.published {
-        return answer(
-            StatusCode::CONFLICT,
-            &format!(
-                "{} is not published yet. Publish it first; Copy to code takes the published look.",
-                a.name
-            ),
-        );
-    }
-    let plain = id
-        .chars()
-        .next()
-        .is_some_and(|c| c.is_ascii_lowercase() || c == '_')
-        && id
+    crate::timing::blocking(crate::timing::Lane::Free, move || {
+        let (people, _) = match admin(&identity, acct(&who)) {
+            Ok(x) => x,
+            Err(r) => return *r,
+        };
+        let id = agency_id(&id);
+        let book = people.book();
+        if code_name(&id).is_some() {
+            return answer(StatusCode::CONFLICT, &format!("{id} is already in code."));
+        }
+        let Some(a) = book.agency(&id) else {
+            return answer(StatusCode::NOT_FOUND, &format!("There is no agency {id}."));
+        };
+        if !a.published {
+            return answer(
+                StatusCode::CONFLICT,
+                &format!(
+                    "{} is not published yet. Publish it first; Copy to code takes the published look.",
+                    a.name
+                ),
+            );
+        }
+        let plain = id
             .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
-    let key = if plain { id.clone() } else { ts_str(&id) };
-    let member = if plain {
-        format!(".{id}")
-    } else {
-        format!("[{}]", ts_str(&id))
-    };
-    let svg = a
-        .wordmark
-        .as_ref()
-        .and_then(|w| people.wordmark_svg(&id, w));
-    let mut palette = format!(
-        "// AGENCY_COLOURS\n  {key}: {{\n    name: {}, base: {}, accent: {},",
-        ts_str(&a.name),
-        ts_str(&a.base),
-        ts_str(&a.accent)
-    );
-    // the style switches, only where not the default, as palette.ts names them
-    if a.pill == Some(Pill::Base) {
-        palette.push_str(" pill: 'base',");
-    }
-    if a.accent_use == Some(AccentUse::Line) {
-        palette.push_str(" accentUse: 'line',");
-    }
-    if a.surface == Some(Surface::Mono) {
-        palette.push_str(" surface: 'mono',");
-    }
-    if let Some(ink) = &a.accent_ink {
-        palette.push_str(&format!(" accentInk: {},", ts_str(ink)));
-    }
-    if svg.is_some() {
-        palette.push_str(&format!(
-            "\n    logo: svgUri(WORDMARK_SVG{member}),\n    logoOnDark: svgUri(recolourSvg(WORDMARK_SVG{member}, '#FFFFFF')),"
-        ));
-    }
-    palette.push_str("\n  },");
-    if !a.aliases.is_empty() {
-        palette.push_str("\n// AGENCY_ALIASES");
-        for al in &a.aliases {
-            palette.push_str(&format!("\n  {}: {},", ts_str(al), ts_str(&id)));
+            .next()
+            .is_some_and(|c| c.is_ascii_lowercase() || c == '_')
+            && id
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+        let key = if plain { id.clone() } else { ts_str(&id) };
+        let member = if plain {
+            format!(".{id}")
+        } else {
+            format!("[{}]", ts_str(&id))
+        };
+        let svg = a
+            .wordmark
+            .as_ref()
+            .and_then(|w| people.wordmark_svg(&id, w));
+        let mut palette = format!(
+            "// AGENCY_COLOURS\n  {key}: {{\n    name: {}, base: {}, accent: {},",
+            ts_str(&a.name),
+            ts_str(&a.base),
+            ts_str(&a.accent)
+        );
+        // the style switches, only where not the default, as palette.ts names them
+        if a.pill == Some(Pill::Base) {
+            palette.push_str(" pill: 'base',");
         }
-    }
-    let mut rust = format!(
-        "    (\"{}\", \"{}\", \"{}\", \"{}\"),",
-        rs_str(&id),
-        rs_str(&a.name),
-        a.base,
-        a.accent
-    );
-    if !a.aliases.is_empty() {
-        rust.push_str("\n// CODE_ALIASES");
-        for al in &a.aliases {
-            rust.push_str(&format!("\n    (\"{}\", \"{}\"),", rs_str(al), rs_str(&id)));
+        if a.accent_use == Some(AccentUse::Line) {
+            palette.push_str(" accentUse: 'line',");
         }
-    }
-    Json(json!({
-        "palette_ts": palette,
-        "agency_logos_files": svg.as_ref().map(|_| format!("  {key}: {{ logo: '{id}-logo.svg' }},")),
-        "svg": svg,
-        "people_rs": rust,
-    }))
-    .into_response()
+        if a.surface == Some(Surface::Mono) {
+            palette.push_str(" surface: 'mono',");
+        }
+        if let Some(ink) = &a.accent_ink {
+            palette.push_str(&format!(" accentInk: {},", ts_str(ink)));
+        }
+        if svg.is_some() {
+            palette.push_str(&format!(
+                "\n    logo: svgUri(WORDMARK_SVG{member}),\n    logoOnDark: svgUri(recolourSvg(WORDMARK_SVG{member}, '#FFFFFF')),"
+            ));
+        }
+        palette.push_str("\n  },");
+        if !a.aliases.is_empty() {
+            palette.push_str("\n// AGENCY_ALIASES");
+            for al in &a.aliases {
+                palette.push_str(&format!("\n  {}: {},", ts_str(al), ts_str(&id)));
+            }
+        }
+        let mut rust = format!(
+            "    (\"{}\", \"{}\", \"{}\", \"{}\"),",
+            rs_str(&id),
+            rs_str(&a.name),
+            a.base,
+            a.accent
+        );
+        if !a.aliases.is_empty() {
+            rust.push_str("\n// CODE_ALIASES");
+            for al in &a.aliases {
+                rust.push_str(&format!("\n    (\"{}\", \"{}\"),", rs_str(al), rs_str(&id)));
+            }
+        }
+        Json(json!({
+            "palette_ts": palette,
+            "agency_logos_files": svg.as_ref().map(|_| format!("  {key}: {{ logo: '{id}-logo.svg' }},")),
+            "svg": svg,
+            "people_rs": rust,
+        }))
+        .into_response()
+    })
+    .await
 }
 
 /// The published looks, for the shell's registry: basic agencies' whole
 /// looks (the wordmark inline) and the display names published for agencies
 /// in code. Public: the sign-in card wears them too. Never a draft.
 async fn agency_looks(Extension(identity): Id) -> Json<Vec<Value>> {
-    let Some(people) = store(&identity) else {
-        return Json(Vec::new());
-    };
-    let book = people.book();
-    let mut out: Vec<Value> = book
-        .agencies
-        .iter()
-        .filter(|a| a.published)
-        .map(|a| {
-            let mut look = json!({
-                "id": a.id,
-                "name": a.name,
-                "base": a.base,
-                "accent": a.accent,
-                "aliases": a.aliases,
-                "rev": a.published_rev,
-            });
-            if let Some(uri) = wordmark_uri(people, &a.id, a.wordmark.as_ref()) {
-                look["logo"] = Value::String(uri);
-            }
-            put_style(
-                &mut look,
-                a.pill,
-                a.accent_use,
-                a.surface,
-                a.accent_ink.as_deref(),
-            );
-            look
-        })
-        .collect();
-    out.extend(
-        book.names
+    crate::timing::blocking(crate::timing::Lane::Free, move || {
+        let Some(people) = store(&identity) else {
+            return Json(Vec::new());
+        };
+        let book = people.book();
+        let mut out: Vec<Value> = book
+            .agencies
             .iter()
-            .filter(|(id, n)| code_name(id) != Some(n.name.as_str()))
-            .map(|(id, n)| json!({ "id": id, "name": n.name, "rev": n.published_rev })),
-    );
-    Json(out)
+            .filter(|a| a.published)
+            .map(|a| {
+                let mut look = json!({
+                    "id": a.id,
+                    "name": a.name,
+                    "base": a.base,
+                    "accent": a.accent,
+                    "aliases": a.aliases,
+                    "rev": a.published_rev,
+                });
+                if let Some(uri) = wordmark_uri(people, &a.id, a.wordmark.as_ref()) {
+                    look["logo"] = Value::String(uri);
+                }
+                put_style(
+                    &mut look,
+                    a.pill,
+                    a.accent_use,
+                    a.surface,
+                    a.accent_ink.as_deref(),
+                );
+                look
+            })
+            .collect();
+        out.extend(
+            book.names
+                .iter()
+                .filter(|(id, n)| code_name(id) != Some(n.name.as_str()))
+                .map(|(id, n)| json!({ "id": id, "name": n.name, "rev": n.published_rev })),
+        );
+        Json(out)
+    })
+    .await
 }

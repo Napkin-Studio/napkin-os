@@ -62,8 +62,253 @@ tokio::task_local! {
     static REQUEST: RefCell<Record>;
 }
 
+thread_local! {
+    /// The record of the request whose blocking part runs on this thread ([`blocking`]): a blocking
+    /// thread has no task, so what it notes is gathered here and handed back to the request.
+    static BLOCKING: RefCell<Option<Record>> = const { RefCell::new(None) };
+}
+
 fn with(f: impl FnOnce(&mut Record)) {
-    let _ = REQUEST.try_with(|r| f(&mut r.borrow_mut()));
+    let mut f = Some(f);
+    let _ = REQUEST.try_with(|r| {
+        if let Some(f) = f.take() {
+            f(&mut r.borrow_mut())
+        }
+    });
+    if let Some(f) = f {
+        BLOCKING.with(|b| {
+            if let Some(r) = b.borrow_mut().as_mut() {
+                f(r)
+            }
+        });
+    }
+}
+
+/// Run `f` on tokio's blocking pool (`spawn_blocking`), so a request that waits for a document's view lock or
+/// reads the whole tenant holds a blocking thread, never one of the runtime's workers that every other tenant's
+/// requests run on. What `f` notes (phases, bytes, the document) is added to this request's line, and every
+/// host read it makes is timed ([`reads`]). A panic in `f` is the request's panic, as it would have been inline.
+///
+/// `lane` bounds how many such jobs run at once (see [`Lane`]); the wait for a permit is the `lane` phase.
+pub async fn blocking<T: Send + 'static>(lane: Lane, f: impl FnOnce() -> T + Send + 'static) -> T {
+    let waited = Instant::now();
+    let _permit = match lane.semaphore() {
+        Some(s) => Some(s.acquire().await.expect("lane semaphores are never closed")),
+        None => None,
+    };
+    if lane != Lane::Free {
+        add("lane", ms_since(waited));
+    }
+    let joined = tokio::task::spawn_blocking(move || {
+        let _job = jobs::start();
+        BLOCKING.with(|b| *b.borrow_mut() = Some(Record::default()));
+        let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| reads(f)));
+        let noted = BLOCKING.with(|b| b.borrow_mut().take()).unwrap_or_default();
+        (out, noted)
+    })
+    .await;
+    let (out, noted) = match joined {
+        Ok(done) => done,
+        Err(e) => std::panic::resume_unwind(e.into_panic()),
+    };
+    with(|r| {
+        for (name, ms) in noted.phases {
+            match r.phases.iter_mut().find(|(n, _)| *n == name) {
+                Some((_, total)) => *total += ms,
+                None => r.phases.push((name, ms)),
+            }
+        }
+        if let Some(b) = noted.bytes {
+            r.bytes = Some(r.bytes.unwrap_or(0) + b);
+        }
+        for (mine, theirs) in [
+            (&mut r.doc, noted.doc),
+            (&mut r.tenant, noted.tenant),
+            (&mut r.user, noted.user),
+            (&mut r.op, noted.op),
+        ] {
+            if theirs.is_some() {
+                *mine = theirs;
+            }
+        }
+    });
+    match out {
+        Ok(v) => v,
+        Err(p) => std::panic::resume_unwind(p),
+    }
+}
+
+/// Time every read the host makes on this thread while `f` runs, as two phases: `lock` (taking the
+/// document's snapshot, the wait for its view lock included) and `work` (what the read did with the snapshot,
+/// outside the lock). Reads add up when a request makes several.
+pub fn reads<T>(f: impl FnOnce() -> T) -> T {
+    let mut last = Instant::now();
+    napkin_host::session::observe_reads(
+        Box::new(move |m| {
+            let ms = ms_since(last);
+            last = Instant::now();
+            match m {
+                OpenMark::Locked => add("lock", ms),
+                OpenMark::Worked => add("work", ms),
+                // a read begins: what came before it is not its time
+                _ => {}
+            }
+        }),
+        f,
+    )
+}
+
+/// Where a blocking job runs (features/phase-0a.clan). A lane is a FIFO semaphore: at most this many jobs of
+/// its kind hold blocking threads at once, so on one vCPU heavy work cannot crowd out the rest.
+///
+/// - `Write`: writes and cold opens, 2 at a time.
+/// - `Scan`: cross-document reads (library, link targets, related), 2 at a time; pair with [`single_flight`].
+/// - `Export`: downloads, exports and PDFs, 1 at a time.
+/// - `Background`: derivers, sweeps, audits, 1 at a time, taken per item so it yields between documents.
+/// - `Free`: light, bounded work (a warm read, a small file): the blocking pool with no lane.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Lane {
+    Write,
+    Scan,
+    Export,
+    Background,
+    Free,
+}
+
+impl Lane {
+    /// Permits per lane.
+    pub const fn permits(self) -> usize {
+        match self {
+            Lane::Write | Lane::Scan => 2,
+            Lane::Export | Lane::Background => 1,
+            Lane::Free => 0,
+        }
+    }
+
+    fn semaphore(self) -> Option<&'static tokio::sync::Semaphore> {
+        use std::sync::OnceLock;
+        use tokio::sync::Semaphore;
+        static LANES: OnceLock<[Semaphore; 4]> = OnceLock::new();
+        let lanes = LANES.get_or_init(|| {
+            [
+                Semaphore::new(Lane::Write.permits()),
+                Semaphore::new(Lane::Scan.permits()),
+                Semaphore::new(Lane::Export.permits()),
+                Semaphore::new(Lane::Background.permits()),
+            ]
+        });
+        match self {
+            Lane::Write => Some(&lanes[0]),
+            Lane::Scan => Some(&lanes[1]),
+            Lane::Export => Some(&lanes[2]),
+            Lane::Background => Some(&lanes[3]),
+            Lane::Free => None,
+        }
+    }
+
+    /// Take a permit from a thread that is not on the runtime (a background loop). Returns when one is free.
+    pub fn acquire_blocking(self) -> Option<tokio::sync::SemaphorePermit<'static>> {
+        let s = self.semaphore()?;
+        loop {
+            if let Ok(p) = s.try_acquire() {
+                return Some(p);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+}
+
+/// Run `f` once for every caller that asks with the same `key` while it runs: they all get its result
+/// (one /library computation for ten tabs polling at once). The work runs in `lane`.
+pub async fn single_flight<T>(lane: Lane, key: String, f: impl FnOnce() -> T + Send + 'static) -> T
+where
+    T: Clone + Send + Sync + 'static,
+{
+    use std::any::Any;
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex, OnceLock};
+    type Cell<T> = tokio::sync::OnceCell<T>;
+    static FLIGHTS: OnceLock<Mutex<HashMap<String, Arc<dyn Any + Send + Sync>>>> = OnceLock::new();
+    let flights = FLIGHTS.get_or_init(Default::default);
+    let cell: Arc<Cell<T>> = {
+        let mut map = flights.lock().unwrap_or_else(|e| e.into_inner());
+        match map
+            .get(&key)
+            .and_then(|c| c.clone().downcast::<Cell<T>>().ok())
+        {
+            Some(c) => c,
+            None => {
+                let c = Arc::new(Cell::<T>::new());
+                map.insert(key.clone(), c.clone());
+                c
+            }
+        }
+    };
+    let mut f = Some(f);
+    let out = cell
+        .get_or_init(|| {
+            let f = f.take().expect("runs once");
+            blocking(lane, f)
+        })
+        .await
+        .clone();
+    if f.is_none() {
+        // This caller did the work: the next request computes afresh.
+        let mut map = flights.lock().unwrap_or_else(|e| e.into_inner());
+        if map
+            .get(&key)
+            .is_some_and(|c| Arc::as_ptr(c) as *const () == Arc::as_ptr(&cell) as *const ())
+        {
+            map.remove(&key);
+        }
+    }
+    out
+}
+
+/// Running blocking jobs, for the readiness check: the age of the oldest says whether the pool is stuck.
+pub mod jobs {
+    use std::collections::BTreeMap;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::{Mutex, OnceLock};
+    use std::time::Instant;
+
+    fn running() -> &'static Mutex<BTreeMap<u64, Instant>> {
+        static RUNNING: OnceLock<Mutex<BTreeMap<u64, Instant>>> = OnceLock::new();
+        RUNNING.get_or_init(Default::default)
+    }
+
+    /// Marks a job running until dropped.
+    pub struct Job(u64);
+
+    pub fn start() -> Job {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        running()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id, Instant::now());
+        Job(id)
+    }
+
+    impl Drop for Job {
+        fn drop(&mut self) {
+            running()
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&self.0);
+        }
+    }
+
+    /// Milliseconds the oldest running job has run, if any is running.
+    pub fn oldest_ms() -> Option<u128> {
+        let r = running().lock().unwrap_or_else(|e| e.into_inner());
+        r.values().min().map(|t| t.elapsed().as_millis())
+    }
+
+    /// How many jobs are running.
+    pub fn count() -> usize {
+        running().lock().unwrap_or_else(|e| e.into_inner()).len()
+    }
 }
 
 /// A short, stable stand-in for `s`: the first 8 hex digits of its sha256.
@@ -132,10 +377,9 @@ pub fn note_op(path: &str) {
     with(|r| r.op = Some(op));
 }
 
-/// Open `id` in `session` (holding its view lock across the read, as
-/// [`Session::open`] does), timing each step as a phase: `lock` (the wait for
-/// the view lock), `read`, `verify` (parse and signature), `resolve` (the
-/// installed app's view) and `describe`; and noting the archive's size.
+/// Open `id` in `session`, timing each step as a phase: `read`, `verify` (parse and signature), `resolve` (the
+/// installed app's view), all outside the view lock, then `lock` (the wait for the view lock to put the
+/// snapshot in place) and `describe`; and noting the archive's size.
 pub fn open(session: &Session, id: DocId) -> HostResult<OpenResult> {
     let mut last = Instant::now();
     session.open_observed(id, &mut |m| {
@@ -150,6 +394,7 @@ pub fn open(session: &Session, id: DocId) -> HostResult<OpenResult> {
             OpenMark::Verified => "verify",
             OpenMark::Resolved => "resolve",
             OpenMark::Described => "describe",
+            OpenMark::Asking | OpenMark::Worked => return,
         };
         add(name, ms);
     })
@@ -444,7 +689,7 @@ mod tests {
             .next()
             .unwrap();
         let doc = format!("doc-{}", docs.path().file_stem().unwrap().to_str().unwrap());
-        let status = app
+        let opened = app
             .clone()
             .oneshot(
                 axum::http::Request::get(format!("/api/t/{tenant}/d/{doc}"))
@@ -453,12 +698,40 @@ mod tests {
                     .unwrap(),
             )
             .await
+            .unwrap();
+        assert_eq!(opened.status(), 200);
+        let body = axum::body::to_bytes(opened.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let token = serde_json::from_slice::<Value>(&body).unwrap()["token"]
+            .as_str()
             .unwrap()
-            .status();
-        assert_eq!(status, 200);
+            .to_string();
+
+        // A sandbox read, run on the blocking pool: its line says how long it waited for the document's view
+        // lock and how long its work took, apart (features/store-scan-under-lock.clan).
+        let read = app
+            .clone()
+            .oneshot(
+                axum::http::Request::get(format!("/s/{token}/related"))
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(read.status(), 200);
 
         let lines = lines.0.lock().unwrap();
-        assert_eq!(lines.len(), 1);
+        assert_eq!(lines.len(), 2);
+        let sandbox = &lines[1].1;
+        assert_eq!(sandbox["op"], "related");
+        assert_eq!(sandbox["doc"], short_hash(&doc));
+        for p in ["session", "lock", "work", "dispatch"] {
+            assert!(
+                sandbox["phases"][p].is_number(),
+                "no {p} phase in {sandbox}"
+            );
+        }
         let line = &lines[0].1;
         assert_eq!(line["route"], "/api/t/{tenant}/d/{doc}");
         assert_eq!(line["tenant"], short_hash(&tenant));

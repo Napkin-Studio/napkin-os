@@ -65,9 +65,25 @@ impl Workspace {
     /// Drop the cached session of `doc` (it was deleted or restored), so the
     /// next request reads the store afresh.
     pub fn forget(&self, doc: &DocId) {
-        let mut cache = self.sessions.lock().unwrap();
+        let mut cache = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
         cache.open.remove(doc);
         cache.order.retain(|d| d != doc);
+    }
+
+    /// The lane a request on `doc` belongs in: a cold open reads, parses and verifies the archive, so it
+    /// queues with the writes; a cached session is light.
+    pub fn open_lane(&self, doc: &DocId) -> crate::timing::Lane {
+        let cached = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .open
+            .contains_key(doc);
+        if cached {
+            crate::timing::Lane::Free
+        } else {
+            crate::timing::Lane::Write
+        }
     }
 
     /// The session for one document, opening it if this is the first request.
@@ -91,7 +107,13 @@ impl Workspace {
     /// The cached session, or a new one with what its open described.
     fn cached_or_open(&self, doc: &DocId) -> HostResult<(Arc<Session>, Option<OpenResult>)> {
         crate::timing::note_doc(doc);
-        if let Some(s) = self.sessions.lock().unwrap().open.get(doc) {
+        if let Some(s) = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .open
+            .get(doc)
+        {
             return Ok((s.clone(), None));
         }
         // Open outside the lock: reading and validating an archive is real work
@@ -101,7 +123,7 @@ impl Workspace {
         );
         let opened = crate::timing::open(&session, doc.clone())?;
 
-        let mut cache = self.sessions.lock().unwrap();
+        let mut cache = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
         // A concurrent request may have won the race; its session is as good,
         // but what it holds is its own read, so ours does not describe it.
         if let Some(existing) = cache.open.get(doc) {
@@ -136,7 +158,13 @@ pub struct AppCtx {
     /// Where Production's pictures live (`NAPKIN_PRODUCTION_MEDIA_BASE`),
     /// told to the tool in `/api/session`.
     pub media_base: Option<String>,
-    workspaces: Mutex<HashMap<TenantId, Arc<Workspace>>>,
+    /// One cell per tenant: the global lock is held only to find the cell, and a tenant's first request
+    /// seeds its workspace without holding up any other tenant (features/phase-0a.clan).
+    workspaces: Mutex<HashMap<TenantId, Arc<std::sync::OnceLock<Arc<Workspace>>>>>,
+    /// Becomes true when the process starts shutting down: event streams end on it.
+    shutdown: tokio::sync::watch::Sender<bool>,
+    /// Run once, in order, when the process shuts down (a cache flush, a handoff marker).
+    shutdown_hooks: Mutex<Vec<Box<dyn FnOnce() + Send>>>,
 }
 
 impl AppCtx {
@@ -158,6 +186,46 @@ impl AppCtx {
             dogfood: None,
             media_base: None,
             workspaces: Mutex::new(HashMap::new()),
+            shutdown: tokio::sync::watch::channel(false).0,
+            shutdown_hooks: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// Run `hook` when the process shuts down (SIGTERM drain), before it exits.
+    pub fn on_shutdown(&self, hook: Box<dyn FnOnce() + Send>) {
+        self.shutdown_hooks
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(hook);
+    }
+
+    /// Watch for shutdown: the value turns true once it begins.
+    pub fn shutdown_signal(&self) -> tokio::sync::watch::Receiver<bool> {
+        self.shutdown.subscribe()
+    }
+
+    /// Whether shutdown has begun.
+    pub fn shutting_down(&self) -> bool {
+        *self.shutdown.borrow()
+    }
+
+    /// Begin shutting down: event streams end. Idempotent.
+    pub fn begin_shutdown(&self) {
+        self.shutdown.send_replace(true);
+    }
+
+    /// Run the shutdown hooks, each once. Idempotent.
+    pub fn run_shutdown_hooks(&self) {
+        let hooks = std::mem::take(
+            &mut *self
+                .shutdown_hooks
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()),
+        );
+        for hook in hooks {
+            if std::panic::catch_unwind(std::panic::AssertUnwindSafe(hook)).is_err() {
+                tracing::warn!("a shutdown hook panicked");
+            }
         }
     }
 
@@ -183,25 +251,36 @@ impl AppCtx {
     #[cfg(test)]
     pub(crate) fn put_workspace(&self, tenant: &TenantId, store: Arc<dyn DocStore>) {
         let ws = Arc::new(Workspace::new(store, tenant.ctx()));
-        self.workspaces.lock().unwrap().insert(tenant.clone(), ws);
+        let cell = std::sync::OnceLock::new();
+        let _ = cell.set(ws);
+        self.workspaces
+            .lock()
+            .unwrap()
+            .insert(tenant.clone(), Arc::new(cell));
     }
 
     pub fn workspace(&self, tenant: &TenantId) -> Arc<Workspace> {
-        let mut workspaces = self.workspaces.lock().unwrap();
-        if let Some(existing) = workspaces.get(tenant) {
-            return existing.clone();
-        }
-        let tenant_store = Arc::new(TenantStore::new(self.root.join(tenant.as_str())));
-        let store: Arc<dyn DocStore> = tenant_store.clone();
-        if let Some(seed) = &self.seed {
-            seed_library(&*store, seed);
-        }
-        retire_removed_tools(&tenant_store, tenant);
-        let mut workspace = Workspace::new(store, tenant.ctx());
-        workspace.tenant_store = Some(tenant_store);
-        let workspace = Arc::new(workspace);
-        workspaces.insert(tenant.clone(), workspace.clone());
-        workspace
+        let cell = self
+            .workspaces
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(tenant.clone())
+            .or_default()
+            .clone();
+        // Seeding installs every template (a read, a hash and an fsync'd write each): only this tenant's
+        // first requests wait for it.
+        cell.get_or_init(|| {
+            let tenant_store = Arc::new(TenantStore::new(self.root.join(tenant.as_str())));
+            let store: Arc<dyn DocStore> = tenant_store.clone();
+            if let Some(seed) = &self.seed {
+                seed_library(&*store, seed);
+            }
+            retire_removed_tools(&tenant_store, tenant);
+            let mut workspace = Workspace::new(store, tenant.ctx());
+            workspace.tenant_store = Some(tenant_store);
+            Arc::new(workspace)
+        })
+        .clone()
     }
 }
 

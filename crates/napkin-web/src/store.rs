@@ -48,6 +48,10 @@ pub struct TenantStore {
     /// One lock per document path: the version check and the write are one
     /// critical section, so two writers from the same version cannot both win.
     locks: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
+    /// Counts this process's completed writes to the tenant (documents, templates, trash). A read cached or
+    /// shared across requests is keyed by it, so no request is ever answered from work that began before a
+    /// write it should see (features/phase-0a.clan).
+    writes: AtomicU64,
 }
 
 /// Distinguishes the temp files of concurrent writers within one process.
@@ -58,7 +62,32 @@ impl TenantStore {
         Self {
             root,
             locks: Mutex::new(HashMap::new()),
+            writes: AtomicU64::new(0),
         }
+    }
+
+    /// How many writes this process has completed for the tenant.
+    pub fn generation(&self) -> u64 {
+        self.writes.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn wrote(&self) {
+        self.writes
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Move a document to the trash (see [`Self::trash_inner`]).
+    pub fn trash(&self, id: &DocId, now_ms: u128, by: Option<&str>) -> HostResult<()> {
+        let out = self.trash_inner(id, now_ms, by);
+        self.wrote();
+        out
+    }
+
+    /// Bring a document back from the trash (see [`Self::restore_inner`]).
+    pub fn restore(&self, id: &DocId) -> HostResult<()> {
+        let out = self.restore_inner(id);
+        self.wrote();
+        out
     }
 
     /// This tenant's directory.
@@ -90,7 +119,7 @@ impl TenantStore {
     /// Only `doc-` documents: an app template or the home page is never trashed.
     /// What the Trash page shows (title, tool, client, who) is read from the
     /// document and kept beside it in `<ms>-<slug>.json`.
-    pub fn trash(&self, id: &DocId, now_ms: u128, by: Option<&str>) -> HostResult<()> {
+    fn trash_inner(&self, id: &DocId, now_ms: u128, by: Option<&str>) -> HostResult<()> {
         if !id.as_str().starts_with("doc-") {
             return Err(HostError::bad_request("only a document can be deleted"));
         }
@@ -167,7 +196,7 @@ impl TenantStore {
 
     /// Put the newest trashed copy of `id` back. A 409 when a document of that
     /// id is in the library already, a 404 when nothing of it is in the trash.
-    pub fn restore(&self, id: &DocId) -> HostResult<()> {
+    fn restore_inner(&self, id: &DocId) -> HostResult<()> {
         let path = self.path_for(id)?;
         let lock = self.lock_for(&path);
         let _held = lock.lock().unwrap_or_else(|p| p.into_inner());
@@ -253,6 +282,9 @@ impl TenantStore {
                 let _ = std::fs::create_dir_all(&done)
                     .and_then(|()| std::fs::write(done.join(slugify(app)), format!("{now_ms}\n")));
             }
+        }
+        if !moved.is_empty() {
+            self.wrote();
         }
         moved
     }
@@ -424,6 +456,7 @@ impl PartStore for TenantStore {
         let dir = path.parent().expect("a document path has a parent");
         std::fs::create_dir_all(dir).map_err(|e| HostError::internal(e.to_string()))?;
         write_durably(dir, &path, &change.bytes)?;
+        self.wrote();
         Ok(change.archive_version())
     }
 
