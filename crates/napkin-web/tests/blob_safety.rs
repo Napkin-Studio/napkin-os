@@ -10,7 +10,13 @@
 //! - putting a stored file again refreshes its time, and a sweep asks again
 //!   before it removes one;
 //! - a sweep keeps the files trashed documents and snapshots link, because
-//!   both can come back.
+//!   both can come back;
+//! - putting a damaged file again writes it whole;
+//! - temp files carry the boot nonce, not the PID;
+//! - a place links are kept that cannot be listed stops a sweep, and one
+//!   sweep of a workspace runs at a time.
+
+mod support;
 
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -20,7 +26,7 @@ use napkin_host::blobs;
 use napkin_host::store::{BlobInfo, BlobStore, DocId, Library};
 use napkin_host::{Change, HostResult, PartStore, Version};
 use napkin_web::snapshots::{Reason, Ring};
-use napkin_web::store::{doc_id, TenantStore};
+use napkin_web::store::{boot_nonce, doc_id, temp_name, TenantStore};
 
 const HOUR: u64 = 3600;
 
@@ -294,4 +300,144 @@ fn a_file_stored_again_while_a_sweep_runs_stays() {
     let r = blobs::sweep(&store, now_secs(), HOUR, true).unwrap();
     assert_eq!(r.removed, vec![sha.clone()]);
     assert!(store.has(&sha));
+}
+
+#[test]
+fn putting_a_damaged_file_again_writes_it_whole() {
+    let (dir, store) = store();
+    let page = b"<!doctype html><p>the page</p>".to_vec();
+    let sha = store.put(&page).unwrap();
+    let file = blob_file(dir.path(), &sha);
+
+    // Cut short, then flipped: either way the put writes it again.
+    for damaged in [page[..10].to_vec(), {
+        let mut d = page.clone();
+        d[3] ^= 0xff;
+        d
+    }] {
+        std::fs::write(&file, &damaged).unwrap();
+        age(dir.path(), &sha);
+        assert_eq!(store.put(&page).unwrap(), sha);
+        assert_eq!(std::fs::read(&file).unwrap(), page);
+        assert!(now_secs() - store.written_at(&sha).unwrap() < 60);
+    }
+    let shard: Vec<_> = std::fs::read_dir(file.parent().unwrap())
+        .unwrap()
+        .flatten()
+        .collect();
+    assert_eq!(shard.len(), 1, "no temporary file is left");
+}
+
+#[test]
+fn a_snapshot_swept_then_restored_opens_with_its_linked_files() {
+    let (dir, store) = store();
+    let (doc, sha) = linked_doc(&store, b"<svg>kept by a snapshot</svg>");
+    let ring = Ring::new(store.snapshots_dir());
+    assert!(ring
+        .record("brief", Reason::Manual, &doc, now_ms())
+        .unwrap());
+    age(dir.path(), &sha);
+    let r = blobs::sweep(&store, now_secs(), HOUR, false).unwrap();
+    assert!(r.removed.is_empty(), "{r:?}");
+
+    // Restore is a documented copy: the snapshot uploaded as a new document.
+    let name = store
+        .kept()
+        .into_iter()
+        .find(|n| n.starts_with("snapshots/brief/"))
+        .unwrap();
+    let id = doc_id("brief-restored");
+    store
+        .apply(&Change::create(id.clone(), store.read_kept(&name).unwrap()))
+        .unwrap();
+    let back = ClanFile::from_bytes(store.read(&id).unwrap()).unwrap();
+    let whole = ClanFile::from_bytes(blobs::materialise(&back, Some(&store)).unwrap()).unwrap();
+    assert_eq!(
+        whole.read_entry("human/assets/mark.svg").unwrap(),
+        b"<svg>kept by a snapshot</svg>"
+    );
+}
+
+/// Two tasks of a deploy overlap each run as PID 1 on one file system: a
+/// temp name from the PID would be the same in both.
+#[test]
+fn temp_files_are_named_by_the_boot_nonce() {
+    let boot = boot_nonce();
+    assert_eq!(boot.len(), 16);
+    assert!(boot.bytes().all(|b| b.is_ascii_hexdigit()));
+    assert_eq!(boot, boot_nonce(), "one per process");
+    let (a, b) = (temp_name("brief.clan"), temp_name("brief.clan"));
+    assert_ne!(a, b);
+    for t in [&a, &b] {
+        assert!(t.starts_with(&format!(".brief.clan.{boot}-")), "{t}");
+        assert!(t.ends_with(".tmp"), "{t}");
+    }
+}
+
+/// A place links are kept that cannot be listed would read as "nothing links
+/// this": the sweep stops instead, before it removes anything.
+#[cfg(unix)]
+#[test]
+fn a_sweep_stops_when_it_cannot_list_where_links_are_kept() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (dir, store) = store();
+    let (doc, sha) = linked_doc(&store, b"<svg>only the trash links this</svg>");
+    let id = doc_id("brief");
+    store.apply(&Change::create(id.clone(), doc)).unwrap();
+    store.trash(&id, now_ms(), None).unwrap();
+    age(dir.path(), &sha);
+
+    let trash = dir.path().join("tenant/trash");
+    std::fs::set_permissions(&trash, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let listable = std::fs::read_dir(&trash).is_ok(); // root reads it anyway
+    let r = blobs::sweep(&store, now_secs(), HOUR, false);
+    std::fs::set_permissions(&trash, std::fs::Permissions::from_mode(0o755)).unwrap();
+    if listable {
+        return;
+    }
+    let e = r.unwrap_err();
+    assert!(e.to_string().contains("cannot be listed"), "{e}");
+    assert!(store.has(&sha), "nothing was removed");
+}
+
+#[tokio::test]
+async fn one_sweep_of_a_workspace_runs_at_a_time() {
+    use support::server::{call, server, sign_in};
+
+    let s = server();
+    let admin = sign_in(&s, "engineer", "napkin").await;
+    let ws = s.ctx.workspace(&admin.tenant);
+    let sweep = || {
+        call(
+            &s,
+            Some(&admin),
+            &admin.tenant,
+            "POST",
+            "/blobs/sweep",
+            &[],
+            vec![],
+        )
+    };
+
+    let turn = ws.sweeping().expect("no sweep runs yet");
+    assert!(ws.sweeping().is_none(), "one at a time");
+    let r = sweep().await;
+    assert_eq!(
+        r.status,
+        axum::http::StatusCode::CONFLICT,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+
+    drop(turn);
+    let r = sweep().await;
+    assert_eq!(
+        r.status,
+        axum::http::StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&r.body)
+    );
+    assert_eq!(r.json()["dry_run"], true);
+    assert!(ws.sweeping().is_some(), "the turn is given back");
 }

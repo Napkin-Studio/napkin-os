@@ -3323,6 +3323,33 @@ async fn the_frame_page_is_composed_from_the_view_for_the_query() {
     let page = String::from_utf8(r.body.to_vec()).unwrap();
     assert!(!page.contains("data-dogfood-capture"));
     assert!(page.contains("data-color-scheme=\"light\""));
+
+    // With the frame cache on (features/slim-raw-copy.clan), the same page is
+    // composed relative: no token and no host in it, the shim reading its base
+    // from the frame's own address, the query's bridge, listener and theme kept.
+    s.ctx.flags.write().frame_cache = true;
+    let r = send(
+        &s,
+        frame_get(&token, "?model=legacy&capture=1&theme=dark&v=1", &[]),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let page = String::from_utf8(r.body.to_vec()).unwrap();
+    assert!(
+        page.contains("var BASE=\"\";"),
+        "the shim takes its base from location.href"
+    );
+    for gone in [
+        token.as_str(),
+        "uat.example",
+        "clan://localhost",
+        "http://clan.localhost",
+    ] {
+        assert!(!page.contains(gone), "the relative page holds {gone}");
+    }
+    assert!(page.contains("__clan_bridge_listening"));
+    assert!(page.contains("data-dogfood-capture"));
+    assert!(page.contains("data-color-scheme=\"dark\""));
 }
 
 #[tokio::test]

@@ -91,7 +91,7 @@ pub struct TenantStore {
     /// Told about every durable write, after it lands (see [`StoreEvent`]).
     listeners: std::sync::RwLock<Vec<Listener>>,
     /// The deployment's flags, shared with `AppCtx` so a reload reaches every
-    /// tenant; [`Self::prepare`] reads `slim_page` and `slim_summary`. None
+    /// tenant; [`Self::prepare`] reads `slim_page`. None
     /// in a store made without them: nothing is slimmed.
     flags: Option<Arc<parking_lot::RwLock<crate::flags::Flags>>>,
 }
@@ -155,6 +155,26 @@ impl Gens {
 /// Distinguishes the temp files of concurrent writers within one process.
 static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
+/// 16 hex digits drawn once per process, the boot nonce of temp file names.
+/// Temp files carry it, not the PID: the tasks of a deploy overlap each start
+/// at PID 1 and write the same EFS directories (features/slim-raw-copy, blob
+/// safety).
+pub fn boot_nonce() -> &'static str {
+    static BOOT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    BOOT.get_or_init(|| uuid::Uuid::new_v4().simple().to_string()[..16].to_string())
+}
+
+/// A temp file name no other writer uses, in this process or another:
+/// `.{stem}.{boot nonce}-{seq}.tmp`. It starts with a dot and ends in `.tmp`,
+/// so no listing takes it for a document, a snapshot or a stored file.
+pub fn temp_name(stem: &str) -> String {
+    format!(
+        ".{stem}.{}-{}.tmp",
+        boot_nonce(),
+        TMP_SEQ.fetch_add(1, Ordering::Relaxed)
+    )
+}
+
 impl TenantStore {
     pub fn new(root: PathBuf) -> Self {
         Self {
@@ -209,12 +229,9 @@ impl TenantStore {
         self
     }
 
-    /// `(slim_page, slim_summary)` as the flags say now.
-    fn slim_switches(&self) -> (bool, bool) {
-        self.flags.as_ref().map_or((false, false), |f| {
-            let f = f.read();
-            (f.slim_page, f.slim_summary)
-        })
+    /// Whether `slim_page` is on now.
+    fn slim_page(&self) -> bool {
+        self.flags.as_ref().is_some_and(|f| f.read().slim_page)
     }
 
     /// The tenant's write generations.
@@ -314,19 +331,20 @@ impl TenantStore {
     /// the place any blob put of that write happens. The bytes unchanged
     /// unless a flag says otherwise.
     ///
-    /// With `slim_page` or `slim_summary` on, a library document of the apps
+    /// With `slim_page` on, a library document of the apps
     /// [`napkin_host::view::SLIM_APPS`] names is kept slim
     /// ([`napkin_host::view::slim_form`]): its page goes into this tenant's
-    /// file store and its projection is kept as its stamp. Never an app
-    /// template or the home page (not `doc-`), and never Production, whose
-    /// bytes are exact by contract (not in `SLIM_APPS`). A document that cannot
-    /// be slimmed is stored whole: slimming never costs a save.
+    /// file store. Never an app template or the home page (not `doc-`), and
+    /// never Production, whose bytes are exact by contract (not in
+    /// `SLIM_APPS`). A document that cannot be slimmed is stored whole:
+    /// slimming never costs a save. `slim_summary` is not this function's: the
+    /// save that writes `shared/data.yaml` leaves the summary out
+    /// ([`napkin_host::view::stores_summary`]).
     pub fn prepare(&self, path: &DocId, bytes: Vec<u8>) -> HostResult<Vec<u8>> {
-        let (page, summary) = self.slim_switches();
-        if !(page || summary) || !path.as_str().starts_with("doc-") {
+        if !self.slim_page() || !path.as_str().starts_with("doc-") {
             return Ok(bytes);
         }
-        match napkin_host::view::slim_form(&bytes, self, page, summary) {
+        match napkin_host::view::slim_form(&bytes, self) {
             Ok(Some(slim)) => Ok(slim),
             Ok(None) => Ok(bytes),
             Err(e) => {
@@ -339,14 +357,28 @@ impl TenantStore {
     /// Whether [`Self::prepare`] can change anything now: when not, a write
     /// stores the change's bytes without copying them.
     fn prepares(&self) -> bool {
-        let (page, summary) = self.slim_switches();
-        page || summary
+        self.slim_page()
+    }
+
+    /// [`PartStore::apply`] without [`Self::prepare`]: the change's bytes are
+    /// stored exactly as given, whatever the flags say. For an upload, the
+    /// file a person handed in (features/slim-raw-copy P7): it downloads
+    /// byte for byte as it came until its first save, which slims it like
+    /// any other.
+    pub fn apply_as_given(&self, change: &Change) -> HostResult<Version> {
+        Ok(self.write(change, false)?.0)
     }
 
     /// [`PartStore::apply`], with the bytes it stored when they are not the
     /// change's own.
     fn apply_kept(&self, change: &Change) -> HostResult<(Version, Option<Vec<u8>>)> {
-        let prepared = if self.prepares() {
+        self.write(change, true)
+    }
+
+    /// The one write: `change` checked against the version on disk and
+    /// stored durably, in its stored form when `prepare` is set.
+    fn write(&self, change: &Change, prepare: bool) -> HostResult<(Version, Option<Vec<u8>>)> {
+        let prepared = if prepare && self.prepares() {
             Some(self.prepare(&change.doc, change.bytes.clone())?)
         } else {
             None
@@ -688,11 +720,7 @@ fn slugify(s: &str) -> String {
 pub(crate) fn write_durably(dir: &Path, target: &Path, bytes: &[u8]) -> HostResult<()> {
     let io = |e: std::io::Error| HostError::internal(e.to_string());
     let name = target.file_name().and_then(|n| n.to_str()).unwrap_or("doc");
-    let tmp = dir.join(format!(
-        ".{name}.{}-{}.tmp",
-        std::process::id(),
-        TMP_SEQ.fetch_add(1, Ordering::SeqCst)
-    ));
+    let tmp = dir.join(temp_name(name));
     let written = (|| {
         let mut f = std::fs::File::create(&tmp)?;
         f.write_all(bytes)?;
@@ -833,25 +861,48 @@ impl TenantStore {
 }
 
 impl BlobStore for TenantStore {
-    /// Never overwritten: a file already stored only has its time refreshed,
-    /// so a sweep counts its grace period from the latest put and does not
-    /// remove a file a save is about to link again. A new file is written
-    /// whole under a name no other writer uses, synced, then renamed, so a
-    /// reader never sees half a file and a crash never leaves one.
+    /// A file already stored is checked against its hash: whole, it is kept
+    /// and only its time is refreshed (so a sweep counts its grace period from
+    /// the latest put and does not remove a file a save is about to link
+    /// again); damaged, it is written again. A new file is written whole under
+    /// a name no other writer uses ([`temp_name`]), synced, then renamed, and
+    /// the directory synced, so a reader never sees half a file and a crash
+    /// never leaves one. The refreshed time is synced too.
     fn put(&self, bytes: &[u8]) -> HostResult<String> {
+        let io = |e: std::io::Error| HostError::internal(e.to_string());
         let sha = clan_sdk::hash::sha256_prefixed(bytes);
         let path = self.blob_path(&sha)?;
-        match std::fs::File::options().write(true).open(&path) {
-            Ok(f) => {
-                f.set_modified(std::time::SystemTime::now())
-                    .map_err(|e| HostError::internal(e.to_string()))?;
+        let dir = path.parent().expect("a blob path has a parent");
+        match std::fs::read(&path) {
+            Ok(held)
+                if held.len() == bytes.len() && clan_sdk::hash::sha256_prefixed(&held) == sha =>
+            {
+                let f = std::fs::File::options()
+                    .write(true)
+                    .open(&path)
+                    .map_err(io)?;
+                f.set_modified(std::time::SystemTime::now()).map_err(io)?;
+                f.sync_all().map_err(io)?;
+                sync_dir(dir);
                 return Ok(sha);
             }
+            Ok(held) => tracing::warn!(
+                target: "napkin_web::blobs",
+                sha256 = %sha,
+                held = held.len(),
+                want = bytes.len(),
+                "a stored file did not match its hash: writing it again"
+            ),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(HostError::internal(e.to_string())),
+            Err(e) => return Err(io(e)),
         }
-        let dir = path.parent().expect("a blob path has a parent");
-        std::fs::create_dir_all(dir).map_err(|e| HostError::internal(e.to_string()))?;
+        if !dir.is_dir() {
+            std::fs::create_dir_all(dir).map_err(io)?;
+            // The new shard's own entry in `blobs/`.
+            if let Some(up) = dir.parent() {
+                sync_dir(up);
+            }
+        }
         write_durably(dir, &path, bytes)?;
         Ok(sha)
     }
@@ -1025,6 +1076,48 @@ impl Library for TenantStore {
         }
         out.sort();
         out
+    }
+
+    /// Every directory a sweep reads links from (documents, apps, trash,
+    /// each snapshot ring, the pins) either does not exist or can be listed.
+    /// One that cannot stops the sweep before it removes anything: a listing
+    /// that came back empty would otherwise read as "nothing links this".
+    fn sweep_roots(&self) -> HostResult<()> {
+        let listable = |dir: &Path| -> HostResult<()> {
+            match std::fs::read_dir(dir) {
+                Ok(rd) => {
+                    for e in rd {
+                        e.map_err(|e| {
+                            HostError::internal(format!(
+                                "sweep stopped: {} cannot be listed ({e})",
+                                dir.display()
+                            ))
+                        })?;
+                    }
+                    Ok(())
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                Err(e) => Err(HostError::internal(format!(
+                    "sweep stopped: {} cannot be listed ({e})",
+                    dir.display()
+                ))),
+            }
+        };
+        for dir in [
+            self.documents_dir(),
+            self.apps_dir(),
+            self.trash_dir(),
+            self.snapshots_dir(),
+            self.blobs_dir().join(".pins"),
+        ] {
+            listable(&dir)?;
+        }
+        if let Ok(rd) = std::fs::read_dir(self.snapshots_dir()) {
+            for d in rd.flatten().filter(|e| e.path().is_dir()) {
+                listable(&d.path())?;
+            }
+        }
+        Ok(())
     }
 
     fn read_kept(&self, name: &str) -> HostResult<Vec<u8>> {

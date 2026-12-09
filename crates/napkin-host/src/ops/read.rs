@@ -233,8 +233,9 @@ pub fn data_raw_of(clan: &ClanFile) -> Value {
         .unwrap_or(Value::Null)
 }
 
-/// The document's data as a view is given it. A projection built before its
-/// schema's room for sources was seen (2026-10-03: Brief Maker's `$ref` was
+/// The document's data as a view is given it, its projection whole: computed
+/// from the members when the workspace stores none ([`crate::view::with_summary`]).
+/// A projection built before its schema's room for sources was seen (2026-10-03: Brief Maker's `$ref` was
 /// not followed, so every brief was projected without its sources and
 /// quotes) is rebuilt from the members as it is read, with its build time
 /// kept; nothing is written. Every other document is served as it is stored.
@@ -245,8 +246,9 @@ fn view_data(clan: &ClanFile) -> Value {
         .and_then(|b| serde_yaml::from_slice::<serde_yaml::Value>(&b).ok())
         .and_then(|y| serde_json::to_value(y).ok())
         .unwrap_or(Value::Null);
-    // A projection the workspace keeps as its stamp is built out first.
-    crate::view::full_projection(clan, &mut data);
+    // A projection the workspace leaves out (slim step 2) is computed from
+    // the members.
+    crate::view::with_summary(clan, &mut data);
     let stale = data
         .get(members::PROJECTION_KEY)
         .is_some_and(|p| p.get("sources").is_none());
@@ -618,7 +620,7 @@ pub fn clan_context_for_agent(doc: &Document) -> Value {
     let m = clan.manifest();
     let pipeline = yaml_to_json("app/pipeline.yaml");
     let mut raw_data = yaml_to_json("shared/data.yaml");
-    crate::view::full_projection(clan, &mut raw_data);
+    crate::view::with_summary(clan, &mut raw_data);
     let production = production_upstream(&raw_data);
     let territories = territories_upstream(&raw_data);
     let carries = carries_upstream(doc.app_id());

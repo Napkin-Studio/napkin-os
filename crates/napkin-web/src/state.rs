@@ -51,6 +51,17 @@ pub struct Workspace {
     pub tenant_store: Option<Arc<TenantStore>>,
     /// Cached `/library`, `/apps` and `/clients` answers, by write generation (gen_etag.rs).
     pub gen_cache: Arc<crate::gen_etag::Cache>,
+    /// Set while a blob sweep of this workspace runs ([`Workspace::sweeping`]).
+    sweep_running: std::sync::atomic::AtomicBool,
+}
+
+/// Held while one blob sweep of a workspace runs; dropping it lets the next.
+pub struct SweepTurn<'a>(&'a std::sync::atomic::AtomicBool);
+
+impl Drop for SweepTurn<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, std::sync::atomic::Ordering::Release);
+    }
 }
 
 impl Workspace {
@@ -62,7 +73,19 @@ impl Workspace {
             sessions: Mutex::new(SessionCache::default()),
             library: LibraryCache::new(),
             gen_cache: Arc::default(),
+            sweep_running: std::sync::atomic::AtomicBool::new(false),
         }
+    }
+
+    /// The turn to sweep this workspace's stored files, or `None` while
+    /// another sweep of it runs: one at a time per tenant (features/slim-raw-copy,
+    /// blob safety), so two sweeps never list and remove past each other.
+    pub fn sweeping(&self) -> Option<SweepTurn<'_>> {
+        use std::sync::atomic::Ordering;
+        self.sweep_running
+            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+            .ok()
+            .map(|_| SweepTurn(&self.sweep_running))
     }
 
     /// The generations a library listing depends on, as one string, or `None` for a store that keeps
@@ -175,7 +198,9 @@ pub struct Flags {
     pub raw_copy: bool,
     /// Documents stop storing the app page (phase 2, step 1).
     pub slim_page: bool,
-    /// Documents stop storing the summary block (phase 2, step 2).
+    /// Documents stop storing the summary block (phase 2, step 2): it is
+    /// computed from the members as it is read (`napkin_host::view`), set
+    /// process-wide by `flags::apply_process_wide`.
     pub slim_summary: bool,
 }
 
@@ -236,7 +261,7 @@ impl AppCtx {
         let push = Arc::new(crate::events::PushSink::new(events.clone()));
         let push_sink: Arc<dyn crate::catalog_change::ChangeSink> = push.clone();
         let flags = Arc::new(parking_lot::RwLock::new(crate::flags::load(&root)));
-        let tokens = TokenStore::signing(&root, flags.clone());
+        let tokens = TokenStore::new(flags.clone());
         let ctx = Self {
             seed: None,
             config,
@@ -364,6 +389,14 @@ impl AppCtx {
     /// Record everything consenting accounts do (the dogfood build).
     pub fn with_dogfood(mut self, dogfood: Option<Arc<crate::dogfood::Dogfood>>) -> Self {
         self.dogfood = dogfood;
+        self
+    }
+
+    /// Seal frame tokens with keys drawn from `secret` (`NAPKIN_SESSION_SECRET`)
+    /// while the flag `frame_cache` is on, so they outlive a deploy
+    /// ([`crate::tokens`]). Without one, frame tokens stay in memory.
+    pub fn with_token_secret(mut self, secret: Option<Vec<u8>>) -> Self {
+        self.tokens = std::mem::take(&mut self.tokens).with_secret(secret.as_deref());
         self
     }
 

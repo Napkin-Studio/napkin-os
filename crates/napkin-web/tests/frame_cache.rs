@@ -8,6 +8,8 @@
 //! same build), a revalidation is a `304`, a browser that takes `br` gets the
 //! kept bytes as kept, and a write moves the tag.
 
+mod support;
+
 use std::sync::Arc;
 
 use axum::body::Body;
@@ -26,8 +28,15 @@ struct T {
     cookie: String,
 }
 
+/// The session secret every server in these tests shares, as tasks behind one
+/// load balancer do: frame tokens are sealed with it while the flag is on.
+const SECRET: &[u8] = b"the frame cache tests' session secret, 32+ bytes";
+
 fn server(root: &std::path::Path, frame_cache: bool) -> (Arc<AppCtx>, axum::Router) {
-    let ctx = Arc::new(AppCtx::new(root.to_path_buf(), Arc::new(NoConfig), None, 1));
+    let ctx = Arc::new(
+        AppCtx::new(root.to_path_buf(), Arc::new(NoConfig), None, 1)
+            .with_token_secret(Some(SECRET.to_vec())),
+    );
     ctx.flags.write().frame_cache = frame_cache;
     let app = napkin_web::router(ctx.clone(), None, false);
     (ctx, app)
@@ -209,7 +218,7 @@ async fn with_the_flag_on_one_page_serves_every_token_and_outlives_a_restart() {
     let dir = tempfile::tempdir().unwrap();
     let t = setup(&dir, true).await;
     let (doc, token) = t.upload("On").await;
-    assert!(token.starts_with("v1."), "signed: {token}");
+    assert!(token.starts_with("v1."), "sealed: {token}");
 
     let first = t.page(&token, None, None).await;
     assert_eq!(first.status, StatusCode::OK, "{}", first.text());
@@ -234,8 +243,9 @@ async fn with_the_flag_on_one_page_serves_every_token_and_outlives_a_restart() {
     assert_eq!(again.etag(), first.etag());
     assert_eq!(again.text(), page);
 
-    // A new server on the same volume and build: the token still reads, the
-    // tag is the same, so the browser's copy is still good.
+    // A new server on the same volume and build, with the same secret: the
+    // token still reads, the tag is the same, so the browser's copy is still
+    // good.
     let (ctx, app) = server(&t.root, true);
     let restarted = T {
         root: t.root.clone(),
@@ -313,4 +323,92 @@ async fn a_write_moves_the_tag_and_replaces_the_slot() {
     assert_ne!(dark.etag(), stale.etag());
     assert!(unbrotli(&dark.body).contains("data-color-scheme=\"dark\""));
     assert_eq!(t.ctx.frame_cache.size().0, 2);
+}
+
+/// `p` opens `doc`: the frame token the shell would put in the frame's URL.
+async fn open_as(s: &support::server::Server, p: &support::server::Person, doc: &str) -> String {
+    let r = p.get(s, &format!("/d/{doc}")).await;
+    assert_eq!(r.status, StatusCode::OK);
+    r.json()["token"].as_str().unwrap().to_string()
+}
+
+/// A call through a frame token, as the frame makes it: no cookie, the token
+/// in the path.
+async fn through(
+    s: &support::server::Server,
+    method: &str,
+    token: &str,
+    route: &str,
+    body: Option<Value>,
+) -> support::server::Reply {
+    let mut req = Request::builder()
+        .method(method)
+        .uri(format!("/s/{token}/{route}"))
+        .header(header::HOST, "studio.test");
+    if body.is_some() {
+        req = req.header(header::CONTENT_TYPE, "application/json");
+    }
+    let body = body.map_or_else(Body::empty, |b| Body::from(b.to_string()));
+    support::server::send(s, req.body(body).unwrap()).await
+}
+
+// The brief's two-person test: two people open one document. They are served
+// one kept page, the same bytes under the same tag with neither token in it,
+// and each one's calls carry their own token: a write through it is theirs.
+#[tokio::test]
+async fn two_people_share_one_page_and_each_call_carries_its_own_token() {
+    let s = support::server::server_sealing(SECRET);
+    s.ctx.flags.write().frame_cache = true;
+    let laurance = support::server::sign_in(&s, "visionary", "napkin").await;
+    let engineer = support::server::sign_in(&s, "engineer", "napkin").await;
+    assert_eq!(laurance.tenant, engineer.tenant, "one agency, one library");
+    let doc = support::server::instance(&s, &laurance, "ie.napkin.brief-maker", "Shared");
+
+    let mine = open_as(&s, &laurance, &doc).await;
+    let theirs = open_as(&s, &engineer, &doc).await;
+    assert_ne!(mine, theirs, "a token is one person's");
+
+    let a = through(&s, "GET", &mine, "document", None).await;
+    let b = through(&s, "GET", &theirs, "document", None).await;
+    assert_eq!((a.status, b.status), (StatusCode::OK, StatusCode::OK));
+    assert_eq!(a.header("etag"), b.header("etag"), "one page, one tag");
+    assert_eq!(a.body, b.body, "the same bytes");
+    let page = String::from_utf8(a.body.to_vec()).unwrap();
+    assert!(!page.contains(&mine) && !page.contains(&theirs));
+    assert_eq!(s.ctx.frame_cache.size().0, 1, "kept once, for both");
+
+    // Each write says who made it, from the token alone.
+    let chain_head = |bytes: &[u8]| {
+        let clan = clan_sdk::ClanFile::from_bytes(bytes.to_vec()).unwrap();
+        let chain = clan_sdk::decision::DecisionChain::from_yaml(
+            &clan.read_entry("agent/decision-chain.yaml").unwrap(),
+        )
+        .unwrap();
+        chain.decisions[0].actor.clone()
+    };
+    for (token, person, note) in [
+        (&mine, "visionary@napkin", "from Laurance"),
+        (&theirs, "engineer@napkin", "from the engineer"),
+    ] {
+        let r = through(
+            &s,
+            "POST",
+            token,
+            "patch-data",
+            // The body may claim an agent; the actor is the token's person.
+            Some(serde_json::json!({
+                "patch": { "note": note },
+                "agent": "brief-maker",
+                "action": "edit",
+            })),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        let (bytes, _) = laurance.download(&s, &doc).await;
+        assert_eq!(
+            chain_head(&bytes).as_deref(),
+            Some(format!("human:{person}").as_str()),
+            "the write through {person}'s token is theirs"
+        );
+    }
 }

@@ -222,6 +222,14 @@ pub trait Library: Send + Sync {
     fn read_kept(&self, name: &str) -> HostResult<Vec<u8>> {
         Err(HostError::not_found(format!("no kept archive {name}")))
     }
+
+    /// Whether a blob sweep can read every place links are kept: an error
+    /// (naming the place) stops it before it removes anything, since a place
+    /// it could not list would read as "nothing links this". Every place by
+    /// default.
+    fn sweep_roots(&self) -> HostResult<()> {
+        Ok(())
+    }
 }
 
 /// A store that is both — what every shell actually has, and what the library

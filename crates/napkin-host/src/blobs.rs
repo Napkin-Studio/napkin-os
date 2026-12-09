@@ -154,8 +154,9 @@ pub struct SweepReport {
 /// older than `grace_secs`. A document counts whether it is an instance or an
 /// installed app, and so does an archive the workspace keeps to bring back (a
 /// trashed document, a snapshot: [`crate::Library::kept`]); a pinned hash
-/// counts too. A file that cannot be read as a document stops the sweep
-/// (nothing is removed), because a link it holds could be lost.
+/// counts too. A file that cannot be read as a document, or a place links are
+/// kept that cannot be listed ([`crate::Library::sweep_roots`]), stops the
+/// sweep (nothing is removed), because a link it holds could be lost.
 pub fn sweep(
     store: &dyn DocStore,
     now: u64,
@@ -165,6 +166,7 @@ pub fn sweep(
     let blobs = store
         .blobs()
         .ok_or_else(|| HostError::conflict("this workspace holds no file store"))?;
+    store.sweep_roots()?;
     let mut referenced: BTreeSet<String> = blobs.pinned().into_iter().collect();
     let ids = store.documents().into_iter().chain(store.app_candidates());
     for id in ids {

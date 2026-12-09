@@ -2,10 +2,11 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Slim steps 1 and 2, the read side (decided 2026-12-08): a document a
-//! workspace keeps slim — its page a link into the file store, its projection
-//! kept as its stamp — opens, shows, exports and downloads exactly as the
-//! whole document it was made from. A document never slimmed reads as before.
+//! Slim steps 1 and 2, the read side (decided 2026-12-08, 2026-12-09): a
+//! document a workspace keeps slim — its page a link into the file store, its
+//! projection left out and computed from its members — opens, shows, exports
+//! and downloads exactly as the whole document it was made from. A document
+//! never slimmed reads as before.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
@@ -19,7 +20,7 @@ use napkin_host::frame::Reach;
 use napkin_host::ops::assemble::{assemble, Members};
 use napkin_host::ops::read::data_json;
 use napkin_host::store::BlobStore;
-use napkin_host::view::{self, full_projection, slim_eligible, slim_form};
+use napkin_host::view::{self, slim_eligible, slim_form};
 use napkin_host::{
     create_instance, install_app, Change, DocId, DocStore, Document, HostError, HostResult,
     Library, PartStore, Session, Version,
@@ -30,6 +31,9 @@ const APP: &str = "ie.napkin.brief-maker";
 const PAGE: &str = "human/index.html";
 const DATA: &str = "shared/data.yaml";
 const NOW: &str = "2026-12-08T10:00:00Z";
+/// When the fact below was pinned: the save that wrote the members, so the
+/// projection it stored was built then, and a computed one says the same.
+const PINNED: &str = "2026-09-21T09:00:04Z";
 /// Brief Maker's schema: its projection must hold `built_from`, `pins` and
 /// `findings`, and nothing else.
 const SCHEMA: &str = include_str!("../../../app/templates/brief-maker/schema.json");
@@ -178,7 +182,8 @@ fn members() -> Members {
 }
 
 /// A whole document: an instance of the template, with members and the
-/// projection built from them, as every save writes it today.
+/// projection built from them, as every save writes it with `slim_summary`
+/// off. Saved when its fact was pinned.
 fn whole_doc(store: &MemStore) -> (DocId, Vec<u8>) {
     let id = create_instance(store, APP, Some("Acme".into())).unwrap();
     let clan = ClanFile::from_bytes(store.get(&id)).unwrap();
@@ -189,7 +194,7 @@ fn whole_doc(store: &MemStore) -> (DocId, Vec<u8>) {
         members(),
         vec![Decision::new("tester", "pinned", "the rationale", NOW)],
         "members",
-        NOW,
+        PINNED,
         true,
     )
     .unwrap();
@@ -212,12 +217,8 @@ impl Fixture {
         install_app(&*store, template(APP, "1.0.0")).unwrap();
         let (whole, bytes) = whole_doc(&store);
         let slim = DocId::new("docs/slim.clan");
-        store.put(
-            &slim,
-            slim_form(&bytes, &store.blobs, true, true)
-                .unwrap()
-                .unwrap(),
-        );
+        let page_out = slim_form(&bytes, &store.blobs).unwrap().unwrap();
+        store.put(&slim, without_summary(&page_out));
         if !installed {
             store
                 .files
@@ -233,6 +234,18 @@ impl Fixture {
         s.open(id.clone()).unwrap();
         s
     }
+}
+
+/// `bytes` with no projection in its data, serialised as `assemble` writes
+/// data: what a save with `slim_summary` on stores.
+fn without_summary(bytes: &[u8]) -> Vec<u8> {
+    let clan = ClanFile::from_bytes(bytes.to_vec()).unwrap();
+    let mut data = data_of(bytes);
+    data.as_object_mut().unwrap().remove("projection").unwrap();
+    let mut b = ClanBuilder::new(clan.manifest().clone());
+    b.carry(&clan, |p| p != DATA).unwrap();
+    b.add_entry(DATA, serde_yaml::to_string(&data).unwrap().into_bytes());
+    b.build().unwrap()
 }
 
 fn data_of(bytes: &[u8]) -> Value {
@@ -275,26 +288,22 @@ fn the_stored_form_is_slim() {
         page
     );
 
-    // Step 2: the projection is kept as its stamp.
+    // Step 2: no projection is stored; the one computed from the members is
+    // the one the save stored, build time and all.
     let full = data_of(&whole)["projection"].clone();
-    let stamp = data_of(&slim)["projection"].clone();
     assert!(!full["pins"].as_object().unwrap().is_empty(), "{full}");
-    assert_eq!(
-        stamp,
-        json!({ "built_from": full["built_from"], "pins": {}, "findings": {} })
-    );
+    assert!(data_of(&slim).get("projection").is_none());
+    assert_eq!(view::computed_projection(&clan), Some(full));
     assert!(slim.len() < whole.len());
 
-    assert!(view::kept_slim(&clan).unwrap());
-    assert!(!view::kept_slim(&ClanFile::from_bytes(whole).unwrap()).unwrap());
+    assert!(view::kept_slim(&clan));
+    assert!(!view::kept_slim(&ClanFile::from_bytes(whole).unwrap()));
 
     // Still a valid file: a linked page counts as present.
     let report = clan_sdk::validate(&clan);
     assert!(report.structural.is_empty(), "{:?}", report.structural);
     // And slimming it again changes nothing.
-    assert!(slim_form(&slim, &f.store.blobs, true, true)
-        .unwrap()
-        .is_none());
+    assert!(slim_form(&slim, &f.store.blobs).unwrap().is_none());
 }
 
 #[test]
@@ -412,26 +421,32 @@ fn a_missing_page_file_refuses_naming_it() {
 }
 
 #[test]
-fn a_stamp_whose_members_changed_is_left_as_it_is() {
+fn a_summary_left_out_follows_its_members() {
     let f = Fixture::new(false);
     let clan = ClanFile::from_bytes(f.store.get(&f.slim)).unwrap();
     let mut b = ClanBuilder::new(clan.manifest().clone());
     b.carry(&clan, |p| p != "shared/facts.yaml").unwrap();
     b.add_entry("shared/facts.yaml", b"facts: []\n".to_vec());
     let changed = ClanFile::from_bytes(b.build().unwrap()).unwrap();
-    let mut data = data_of(changed.raw_bytes());
-    let stamp = data["projection"].clone();
-    assert_eq!(stamp["pins"], json!({}), "{stamp}");
-    assert!(!full_projection(&changed, &mut data));
-    assert_eq!(data["projection"], stamp);
+    let p = view::computed_projection(&changed).unwrap();
+    assert_eq!(p["pins"], json!({}), "{p}");
+    assert_eq!(
+        p["built_from"]["facts_sha256"],
+        clan_sdk::hash::sha256_prefixed(b"facts: []\n")
+    );
+    // A projection that is there is never replaced, whatever it says.
+    let mut data = data_of(f.store.get(&f.whole).as_slice());
+    let stored = data["projection"].clone();
+    assert!(!view::with_summary(&changed, &mut data));
+    assert_eq!(data["projection"], stored);
 }
 
 #[test]
 fn a_saved_slim_document_still_meets_its_schema() {
     let f = Fixture::new(false);
     let slim = f.session(&f.slim);
-    // A data patch merges into the stored data, stamp and all, and the result
-    // is checked against Brief Maker's schema.
+    // A data patch merges into the stored data, which has no projection, and
+    // the result is checked against Brief Maker's schema.
     slim.patch_data(
         &json!({ "patch": { "title": "Acme brief" }, "agent": "tester",
                  "action": "titled", "rationale": "test" })
@@ -460,19 +475,15 @@ fn only_eligible_documents_are_slimmed() {
     for app in view::SLIM_APPS {
         let bytes = whole(app);
         assert!(slim_eligible(&ClanFile::from_bytes(bytes.clone()).unwrap()));
-        assert!(slim_form(&bytes, &store.blobs, true, false)
-            .unwrap()
-            .is_some());
+        assert!(slim_form(&bytes, &store.blobs).unwrap().is_some());
     }
     for app in ["ie.napkin.production", "ie.napkin.brand", "ie.napkin.other"] {
         let bytes = whole(app);
-        assert!(slim_form(&bytes, &store.blobs, true, true)
-            .unwrap()
-            .is_none());
+        assert!(slim_form(&bytes, &store.blobs).unwrap().is_none());
     }
     // An app template is never slimmed.
     let t = template(APP, "1.0.0");
-    assert!(slim_form(&t, &store.blobs, true, true).unwrap().is_none());
+    assert!(slim_form(&t, &store.blobs).unwrap().is_none());
     // Nor a page an agent drew.
     let bytes = whole(APP);
     let clan = ClanFile::from_bytes(bytes).unwrap();
@@ -480,11 +491,44 @@ fn only_eligible_documents_are_slimmed() {
     b.manifest_mut().view.as_mut().unwrap().source = Some("agent".into());
     b.carry(&clan, |_| true).unwrap();
     let drawn = b.build().unwrap();
-    assert!(slim_form(&drawn, &store.blobs, true, true)
-        .unwrap()
-        .is_none());
-    // Both flags off: nothing.
-    assert!(slim_form(&whole(APP), &store.blobs, false, false)
-        .unwrap()
-        .is_none());
+    assert!(slim_form(&drawn, &store.blobs).unwrap().is_none());
+}
+
+/// A slim document keeps its app's signature: shown with its own page (no
+/// installed app to lend one, as when the app is retired or a major apart), it
+/// has the host access the whole one has. The link must name the signed page.
+#[test]
+fn a_slim_document_keeps_its_signature() {
+    let (private, public) = clan_sdk::generate_keypair();
+    let store = MemStore::default();
+    let tpl = ClanFile::from_bytes(template(APP, "1.0.0")).unwrap();
+    install_app(&store, clan_sdk::sign_app(&tpl, &private, None).unwrap()).unwrap();
+    let (id, whole) = whole_doc(&store);
+    let slim = slim_form(&whole, &store.blobs).unwrap().unwrap();
+    assert!(!ClanFile::from_bytes(slim.clone()).unwrap().has_entry(PAGE));
+
+    let trusted = |bytes: &[u8]| {
+        Document::from_bytes_with_key(id.clone(), bytes.to_vec(), &public)
+            .unwrap()
+            .document_trusted()
+    };
+    assert!(
+        trusted(&whole),
+        "an instance carries its template's signature"
+    );
+    assert!(trusted(&slim));
+
+    // The same link, naming a page the app was not signed with.
+    let clan = ClanFile::from_bytes(slim).unwrap();
+    let mut manifest = clan.manifest().clone();
+    let row = manifest.files.iter_mut().find(|f| f.path == PAGE).unwrap();
+    row.sha256 = Some(
+        store
+            .blobs
+            .put(b"<!doctype html><p>another page</p>")
+            .unwrap(),
+    );
+    let mut b = ClanBuilder::new(manifest);
+    b.carry(&clan, |_| true).unwrap();
+    assert!(!trusted(&b.build().unwrap()));
 }
