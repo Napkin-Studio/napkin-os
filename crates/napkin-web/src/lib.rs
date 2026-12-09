@@ -36,6 +36,7 @@ pub mod production;
 pub mod relay_client;
 pub mod sandbox;
 pub mod save;
+pub mod slim_admin;
 pub mod snapshots;
 pub mod state;
 pub mod store;
