@@ -395,7 +395,7 @@ async fn run() {
     }
     let shutdown_ctx = ctx.clone();
     let app = napkin_web::router_full(
-        ctx,
+        ctx.clone(),
         settings.static_dir.as_deref(),
         identity,
         production.clone(),

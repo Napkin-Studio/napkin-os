@@ -17,3 +17,16 @@ pub use crate::state::Flags;
 pub fn apply_process_wide(flags: &Flags) {
     clan_sdk::container::set_raw_copy(flags.raw_copy);
 }
+
+/// Where the flags live under the data root.
+pub fn path(root: &std::path::Path) -> std::path::PathBuf {
+    root.join(".napkin").join("flags.json")
+}
+
+/// The flags as the file says now; all off when it is missing or unreadable.
+pub fn load(root: &std::path::Path) -> Flags {
+    std::fs::read(path(root))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}

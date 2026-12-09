@@ -62,6 +62,18 @@ impl From<PathBuf> for DocId {
     }
 }
 
+/// What a file looked like when it was last read or written: its inode, size
+/// and modification time, from `fstat` on a fresh descriptor. Equal stamps
+/// mean the bytes have not been replaced since (a write renames a new file
+/// over the old one, so it gets a new inode); a store that has no files has
+/// none. Plain data, so the browser build keeps it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub struct Stamp {
+    pub inode: u64,
+    pub size: u64,
+    pub mtime_ns: i64,
+}
+
 /// Document bytes, and the single write funnel.
 pub trait PartStore: Send + Sync {
     /// The document as it stands now.
@@ -100,6 +112,20 @@ pub trait PartStore: Send + Sync {
     /// stay inside the documents: the desktop and browser stores keep their
     /// files self-contained because the person moves and emails them.
     fn blobs(&self) -> Option<&dyn BlobStore> {
+        None
+    }
+
+    /// The document as it stands now, with the file's [`Stamp`] taken from the
+    /// same descriptor the bytes were read through. A store without files (the
+    /// default) has no stamp: `(read, None)`.
+    fn read_stamped(&self, id: &DocId) -> HostResult<(Vec<u8>, Option<Stamp>)> {
+        Ok((self.read(id)?, None))
+    }
+
+    /// The file's [`Stamp`] now, without reading it; `None` when the store has
+    /// no files (the default) or it cannot be had. What a memo keyed on a file
+    /// that is not a document (the client registry) is keyed on.
+    fn stamp(&self, _id: &DocId) -> Option<Stamp> {
         None
     }
 }
@@ -165,6 +191,24 @@ pub trait Library: Send + Sync {
 
     /// Where a fork branch for `agent` belongs, relative to `parent`.
     fn fork_branch(&self, parent: &DocId, agent: &str) -> DocId;
+
+    /// The tenant's catalog (`crate::catalog`), when the store keeps one and
+    /// it may be used. `None` — the default, and every store but the web's
+    /// with the `catalog` flag on — keeps every route scanning as it always
+    /// has. A route uses it only when it is also [`Catalog::ready`].
+    ///
+    /// [`Catalog::ready`]: crate::catalog::Catalog::ready
+    fn catalog(&self) -> Option<&crate::catalog::Catalog> {
+        None
+    }
+
+    /// The catalog missed a document a route looked for: read the documents
+    /// directory again and add to the catalog every name it does not know
+    /// (only those are opened). Returns how many were added. The default
+    /// keeps no catalog and adds none.
+    fn catalog_rescan(&self) -> usize {
+        0
+    }
 
     /// Archives kept outside the library that can come back and may still
     /// link stored files: trashed documents and snapshots. A blob sweep reads

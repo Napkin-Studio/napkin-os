@@ -26,7 +26,6 @@ use napkin_host::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tokio_stream::StreamExt;
 
 use crate::error::{ApiError, ApiResult};
 use crate::state::{AppCtx, Workspace};
@@ -93,6 +92,8 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/t/{tenant}/agent/endpoint", get(agent_endpoint))
         .route("/t/{tenant}/agent/prompt", post(agent_prompt))
         .route("/t/{tenant}/events", get(events))
+        // What the desk shows of many documents at once, no frame opened (desk.rs)
+        .route("/t/{tenant}/desk", get(crate::desk::desk))
         // The People page: who signs in, and their agencies (admin only; admin.rs)
         .merge(crate::admin::router())
         // Production's calls to the relay, and its landing inbox (production.rs)
@@ -804,10 +805,7 @@ async fn document_data(
         let yaml = session.entry_string("shared/data.yaml")?;
         // The approvals count, as Brief Maker counts them for its "v2" (a person's
         // version of the brief); `revision` is not that.
-        let approvals = session
-            .read(napkin_host::ops::decisions::decisions)
-            .map(|v| v.approvals())
-            .unwrap_or(0);
+        let approvals = session.decisions_view().map(|v| v.approvals()).unwrap_or(0);
         Ok(Json(serde_json::json!({
             "document_id": now["id"],
             "approvals": approvals,
@@ -1150,35 +1148,16 @@ pub fn spend(ctx: &AppCtx, tenant: &TenantId) -> ApiResult<()> {
 // ── Host → shell ─────────────────────────────────────────────────────────────
 
 /// One SSE stream per tenant, carrying the same events the desktop delivers
-/// as Tauri events.
+/// as Tauri events, each with id `<boot>.<seq>`. A reconnect's
+/// `Last-Event-ID` is replayed what it missed, or told `resync`; every stream
+/// opens with `hello` and ends when the process stops (`events::EventBus::sse`).
 async fn events(
     State(ctx): Ctx,
     Tenant(tenant): Tenant,
+    headers: axum::http::HeaderMap,
 ) -> Sse<impl Stream<Item = Result<Event, std::convert::Infallible>>> {
-    let rx = ctx.events.subscribe(&tenant);
-    enum Item {
-        Event(Event),
-        Stop,
-    }
-    let events = tokio_stream::wrappers::BroadcastStream::new(rx).filter_map(|msg| {
-        // A lagging receiver has missed events; the next one still arrives.
-        let msg = msg.ok()?;
-        Some(Item::Event(
-            Event::default().event(msg.name).data(msg.data.to_string()),
-        ))
-    });
-    // An open stream would hold graceful shutdown for its whole drain: it ends when shutdown begins
-    // (features/phase-0a.clan), and the browser reconnects to the next task.
-    let stop = tokio_stream::wrappers::WatchStream::new(ctx.shutdown_signal())
-        .filter(|down| *down)
-        .map(|_| Item::Stop);
-    let stream = events
-        .merge(stop)
-        .take_while(|i| matches!(i, Item::Event(_)))
-        .filter_map(|i| match i {
-            Item::Event(e) => Some(Ok(e)),
-            Item::Stop => None,
-        });
+    let last = headers.get("last-event-id").and_then(|v| v.to_str().ok());
+    let stream = ctx.events.sse(&tenant, last);
     Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(15)))
 }
 

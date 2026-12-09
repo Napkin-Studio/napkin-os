@@ -361,3 +361,136 @@ test('with Production on, a client\'s page always has its Production section: th
   assert.doesNotMatch(some, /data-testid="group-other"/, 'a film is not Other')
   assert.doesNotMatch(page([]), /data-testid="group-prod"/, 'not when this person has no Production')
 })
+
+// ── the desk route (features/catalog-push §6, os-layer §12.7) ────────────────
+// One `GET /desk?paths=…` answers what the desk and the tool pages show, with no frame token and no frame opened.
+// It must say exactly what the old per-document reads said; a path it cannot answer, and every path on a server
+// without the route, is read the old way.
+
+import type { DecisionsView, DeskAnswer, DeskFacts as DeskFactsAnswer, UpstreamView } from '../src/host/types.ts'
+import { askDesk, deskData, deskDots, deskFacts, deskFactsOf, deskFilmBlank, followDesk } from '../src/shell/nui/deskRoute.ts'
+import { factsOf } from '../src/shell/nui/deskRoute.ts'
+import { lensDots } from '../src/shell/nui/lensDots.ts'
+import { productionFilmBlank } from '../src/shell/nui/productionBlank.ts'
+import { DESK_MAX, httpHost } from '../src/host/http.ts'
+
+const tickOut = () => new Promise(r => setTimeout(r, 5))
+const facts = (over: Partial<DeskFactsAnswer> = {}): DeskFactsAnswer => ({
+  path: 'doc-a', version: 'sha256:1', fileCount: 9, board: { cards: 2, themes: 1, greenlit: 0 },
+  lenses: { run: ['consumer', 'consumer', 'culture'], skipped: ['culture', 'media'] }, dataBlank: false,
+  editor: { id: 'ana@napkin', kind: 'person', name: 'Ana', actor: 'human:ana@napkin', at: '2026-12-08T10:00:00Z' },
+  calls: [], thin: [{ text: 'Sales up 40%', kind: 'finding' }], upstreamChanged: { title: null, path: 'doc-b' },
+  locked: false, canLock: true, decisions: 3, ...over,
+})
+
+test('desk route: asks made in the same moment go out as one call; a host without the route is read the old way from then on', async () => {
+  const calls: string[][] = []
+  let answer: Record<string, DeskAnswer> | null = { 'doc-a': facts(), 'doc-b': { path: 'doc-b', error: 'gone' } }
+  const h = { desk: async (paths: readonly string[]) => { calls.push([...paths]); return answer } }
+  const [one, two] = await Promise.all([askDesk(h, ['doc-a']), askDesk(h, ['doc-b', 'doc-a'])])
+  assert.deepEqual(calls, [['doc-a', 'doc-b']], 'one call, each path once')
+  assert.equal(one, two)
+  assert.deepEqual(await askDesk(h, []), {}, 'nothing to ask: no call')
+  answer = null // a server older than the shell: 404
+  assert.equal(await askDesk(h, ['doc-a']), null)
+  assert.equal(await askDesk(h, ['doc-a']), null)
+  assert.equal(calls.length, 2, 'not asked again')
+  assert.equal(await askDesk({}, ['doc-a']), null, 'a host with no desk at all')
+})
+
+test('desk route: a failed read falls back for that read only; the next one asks again', async () => {
+  let n = 0
+  const h = { desk: async () => { n++; if (n === 1) throw new Error('desk: 500'); return { 'doc-a': facts() } } }
+  assert.equal(await askDesk(h, ['doc-a']), null)
+  assert.ok((await askDesk(h, ['doc-a']))?.['doc-a'])
+})
+
+test('desk route: the web host names at most 200 paths a call, and a 404 says the server has no route', async () => {
+  const urls: string[] = []
+  let status = 200
+  globalThis.fetch = (async (input: string | URL) => {
+    const url = String(input)
+    if (url === '/api/session') return new Response(JSON.stringify({ tenant: 't1', sandbox_origin: null, quota: { used: 0, cap: 1 } }))
+    urls.push(url)
+    if (status !== 200) return new Response('not found', { status })
+    const paths = decodeURIComponent(new URL(url, 'https://x').searchParams.get('paths') ?? '').split(',')
+    return new Response(JSON.stringify({ docs: Object.fromEntries(paths.map(p => [p, { path: p, error: 'gone' }])) }))
+  }) as typeof fetch
+  const paths = Array.from({ length: DESK_MAX + 1 }, (_, i) => `doc-${i}`)
+  const got = await httpHost.desk!([...paths, 'doc-0', 'a,b'])
+  assert.equal(urls.length, 2)
+  assert.ok(urls.every(u => u.startsWith('/api/t/t1/desk?paths=')))
+  assert.equal(new URL(urls[0], 'https://x').searchParams.get('paths')!.split(',').length, DESK_MAX)
+  assert.equal(Object.keys(got!).length, DESK_MAX + 1, 'each path once; one with a comma cannot be named')
+  status = 404
+  assert.equal(await httpHost.desk!(['doc-0']), null)
+})
+
+test('desk route: the desk facts are what factsOf made from the chain, with "You" worked out in the shell', () => {
+  const view = {
+    document_id: 'D', version: 'v', cites: {}, attention: [],
+    decisions: [
+      { decision: { id: 'd2', timestamp: '2026-12-08T10:00:00Z', actor: 'human:ana@napkin' }, who: { id: 'ana@napkin', kind: 'person', name: 'You', you: true }, superseded: false },
+      { decision: { id: 'd1', timestamp: '2026-12-07T10:00:00Z', actor: 'agent:x' }, who: { id: 'x', kind: 'agent', name: 'Research agent' }, superseded: false },
+    ],
+    lock: { can_lock: true, blockers: 0, locked: false },
+  } as unknown as DecisionsView
+  const up = { document_id: 'D', carried: null, upstream: [{ document_id: 'B', direct: true, status: 'changed', title: '', path: 'doc-b' }] } as unknown as UpstreamView
+  const old = factsOf(view, up)
+  const fromDesk = deskFactsOf(facts({ thin: [], decisions: 2 }), 'human:ana@napkin')
+  assert.deepEqual(fromDesk, old)
+  assert.deepEqual(deskFactsOf(facts(), 'human:bo@napkin').editor, { name: 'Ana', you: false, at: '2026-12-08T10:00:00Z' }, 'another viewer')
+  const agent = facts({ editor: { id: 'x', kind: 'agent', name: 'Research agent', actor: 'human:ana@napkin', at: 't' } })
+  assert.equal(deskFactsOf(agent, 'human:ana@napkin').editor?.you, false, 'only a person is You')
+  assert.deepEqual(deskFactsOf(facts({ upstreamChanged: { title: 'The brief', path: null } }), null).upstreamChanged, { title: 'The brief' })
+  assert.equal(deskFactsOf(facts({ editor: null, upstreamChanged: null }), null).editor, null)
+})
+
+test('desk route: lens dots, board counts and a blank film read the same as from the data', () => {
+  const yaml = 'selection:\n  lenses_run:\n    - lens: consumer\n    - lens: consumer\n    - lens: culture\n  lenses_skipped:\n    - lens: culture\n    - lens: media\n'
+  assert.deepEqual(deskDots(facts()), lensDots(yaml))
+  assert.deepEqual(deskDots(facts()), ['filled', 'filled', 'none'])
+  const blank = '{"contract_version":"1","project":{"id":"p"},"assets":{}}'
+  for (const [files, dataBlank] of [[10, true], [11, true], [9, false]] as const) {
+    assert.equal(deskFilmBlank(facts({ fileCount: files, dataBlank })), productionFilmBlank(dataBlank ? blank : '{"shots":{"a":{}}}', files))
+  }
+})
+
+test('desk route: an answer with a problem still has its data facts but no desk facts; an error has neither', () => {
+  const problem: DeskAnswer = { path: 'doc-a', version: 'v', problem: 'the chain does not read', fileCount: 9, board: { cards: 1, themes: 0, greenlit: 0 }, lenses: { run: [], skipped: [] }, dataBlank: false }
+  assert.equal(deskFacts(problem), null, 'skipped, as the old read skips a view with a problem')
+  assert.deepEqual(deskData(problem)?.board, { cards: 1, themes: 0, greenlit: 0 })
+  assert.equal(deskData({ path: 'doc-a', error: 'gone' }), null)
+  assert.equal(deskFacts({ path: 'doc-a', error: 'gone' }), null)
+  assert.equal(deskData(undefined), null)
+})
+
+test('desk route: a pushed change to a document the desk read makes it due again; resync makes all of them due', async () => {
+  const handlers = new Map<string, (p: unknown) => void>()
+  let watcher: ((l: boolean) => void) | null = null
+  const h = {
+    on: async (event: string, f: (p: unknown) => void) => { handlers.set(event, f); return () => { handlers.delete(event) } },
+    onStream: async (cb: (l: boolean) => void) => { watcher = cb; cb(false); return () => { watcher = null } },
+  }
+  const due: (string[] | null)[] = []
+  const stop = followDesk(h as never, () => ['doc-a', 'doc-b'], p => due.push(p))
+  await tickOut()
+  handlers.get('clan-library-changed')!({ seq: 1, gen: 1, docs: ['doc-z'] })
+  handlers.get('clan-library-changed')!({ seq: 2, gen: 2, docs: ['doc-b', 'doc-z'] })
+  handlers.get('resync')!({})
+  watcher!(true); watcher!(false); watcher!(true)
+  assert.deepEqual(due, [['doc-b'], null, null])
+  stop()
+  assert.equal(handlers.size, 0)
+})
+
+test('desk route: the desk and the tool pages ask it first and keep the old read as the fallback', async () => {
+  const { readFileSync } = await import('node:fs')
+  for (const f of ['useDeskFacts.ts', 'useDocCounts.ts', 'lenses.ts', 'useProductionBlank.ts']) {
+    const src = readFileSync(`src/shell/nui/${f}`, 'utf8')
+    assert.match(src, /askDesk\(host, /, `${f} asks the desk`)
+    assert.match(src, /host\.docOps!?\(/, `${f} keeps the per-document read`)
+  }
+  const home = readFileSync('src/shell/landing/LandingHome.tsx', 'utf8')
+  assert.match(home, /useDocCounts\(tool\?\.id === 'ideation' \? inTool : NONE, boardCount, a => a\.board\)/)
+})

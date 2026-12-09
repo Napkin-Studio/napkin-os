@@ -187,6 +187,11 @@ pub struct AppCtx {
     pub config: Arc<dyn HostConfig>,
     pub tokens: TokenStore,
     pub events: EventBus,
+    /// Turns what the catalogs tell (`CatalogChange`) into pushed events on
+    /// [`Self::events`]; handed out by [`Self::change_sink`].
+    pub push: Arc<crate::events::PushSink>,
+    /// What `GET /desk` worked out per document version (`desk.rs`).
+    pub desk: crate::desk::DeskMemo,
     pub exports: ExportStore,
     pub meter: Meter,
     /// Origin the app frame loads from. Same-origin until the sandbox gets its
@@ -213,6 +218,9 @@ pub struct AppCtx {
     /// Frame pages composed with no token in them, brotli-packed, while the
     /// flag `frame_cache` is on ([`crate::frame_cache`]).
     pub frame_cache: Arc<crate::frame_cache::FrameCache>,
+    /// Where each tenant's catalog tells what changed (`catalog_change.rs`):
+    /// nothing until the event bus is wired in ([`Self::set_catalog_sink`]).
+    catalog_sink: parking_lot::RwLock<Arc<dyn crate::catalog_change::ChangeSink>>,
 }
 
 impl AppCtx {
@@ -222,15 +230,21 @@ impl AppCtx {
         sandbox_origin: Option<String>,
         agent_cap: u32,
     ) -> Self {
-        let flags = Arc::new(parking_lot::RwLock::new(Flags::default()));
+        // One boot nonce per process: in generation `ETag`s and in every event id.
+        let boot = uuid::Uuid::new_v4().simple().to_string()[..16].to_string();
+        let events = EventBus::with_boot(boot.clone());
+        let push = Arc::new(crate::events::PushSink::new(events.clone()));
+        let push_sink: Arc<dyn crate::catalog_change::ChangeSink> = push.clone();
+        let flags = Arc::new(parking_lot::RwLock::new(crate::flags::load(&root)));
         let tokens = TokenStore::signing(&root, flags.clone());
-        Self {
-            root,
+        let ctx = Self {
             seed: None,
             config,
             tokens,
             frame_cache: Arc::default(),
-            events: EventBus::default(),
+            events,
+            push,
+            desk: Default::default(),
             exports: ExportStore::default(),
             meter: Meter::new(agent_cap),
             sandbox_origin,
@@ -238,10 +252,27 @@ impl AppCtx {
             media_base: None,
             workspaces: Mutex::new(HashMap::new()),
             shutdown: tokio::sync::watch::channel(false).0,
-            shutdown_hooks: Mutex::new(Vec::new()),
+            // Every catalog of the process is flushed, and its handoff left, on stop.
+            shutdown_hooks: Mutex::new(vec![Box::new(crate::catalog_store::shutdown_all)]),
             flags,
-            boot: uuid::Uuid::new_v4().simple().to_string()[..16].to_string(),
-        }
+            boot,
+            catalog_sink: parking_lot::RwLock::new(push_sink),
+            root,
+        };
+        // Every stream's hello says whether library changes are pushed.
+        ctx.events.set_push(ctx.flags.read().catalog);
+        ctx
+    }
+
+    /// The data root: every tenant's directory is under it.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Where a catalog tells what changed, to be pushed to the tenant's tabs
+    /// (`events::PushSink`).
+    pub fn change_sink(&self) -> Arc<dyn crate::catalog_change::ChangeSink> {
+        self.push.clone()
     }
 
     /// The runtime flags now.
@@ -251,11 +282,11 @@ impl AppCtx {
 
     /// Where the runtime flags are read from.
     pub fn flags_path(&self) -> PathBuf {
-        self.root.join(".napkin").join("flags.json")
+        crate::flags::path(&self.root)
     }
 
     /// Read the flags file again. A missing file means every flag is off; an unreadable one keeps the flags
-    /// as they are, and says so.
+    /// as they are, and says so. A `catalog` flip is told to open streams as a fresh hello (events.rs).
     pub fn reload_flags(&self) {
         let path = self.flags_path();
         let next = match std::fs::read(&path) {
@@ -273,11 +304,15 @@ impl AppCtx {
             }
         };
         crate::flags::apply_process_wide(&next);
-        let mut flags = self.flags.write();
-        if *flags != next {
-            tracing::info!(flags = ?next, "runtime flags changed");
-            *flags = next;
+        let push = next.catalog;
+        {
+            let mut flags = self.flags.write();
+            if *flags != next {
+                tracing::info!(flags = ?next, "runtime flags changed");
+                *flags = next;
+            }
         }
+        self.events.set_push(push);
     }
 
     /// Run `hook` when the process shuts down (SIGTERM drain), before it exits.
@@ -298,9 +333,11 @@ impl AppCtx {
         *self.shutdown.borrow()
     }
 
-    /// Begin shutting down: event streams end. Idempotent.
+    /// Begin shutting down: event streams end, before any hook runs (the catalogs' flush is slow on EFS).
+    /// Idempotent.
     pub fn begin_shutdown(&self) {
         self.shutdown.send_replace(true);
+        self.events.shut_down();
     }
 
     /// Run the shutdown hooks, each once. Idempotent.
@@ -348,7 +385,44 @@ impl AppCtx {
             .insert(tenant.clone(), Arc::new(cell));
     }
 
+    /// Where the catalogs made from now on tell what changed.
+    pub fn set_catalog_sink(&self, sink: Arc<dyn crate::catalog_change::ChangeSink>) {
+        *self.catalog_sink.write() = sink;
+    }
+
+    /// The workspace of `tenant`, its catalog turned on or off as the
+    /// `catalog` flag says now (`catalog_store::activate`; off, none is made).
     pub fn workspace(&self, tenant: &TenantId) -> Arc<Workspace> {
+        let ws = self.workspace_only(tenant);
+        if let Some(ts) = &ws.tenant_store {
+            let flag = self.flags.read().catalog;
+            if flag || ts.catalog_store().is_some() {
+                let sink = self.catalog_sink.read().clone();
+                crate::catalog_store::activate(ts, &tenant.ctx(), flag, &sink);
+                self.push_gen_of(tenant, ts);
+            }
+        }
+        ws
+    }
+
+    /// Tell the push sink where `tenant`'s `clan-library-changed` reads its
+    /// `gen` from: its catalog, held weakly. Once per tenant.
+    fn push_gen_of(&self, tenant: &TenantId, ts: &TenantStore) {
+        if self.push.has_gen(tenant.as_str()) {
+            return;
+        }
+        if let Some(c) = ts.catalog_store() {
+            let c = Arc::downgrade(c);
+            self.push.register_gen(
+                tenant.as_str(),
+                Arc::new(move || c.upgrade().map_or(0, |c| c.catalog().gen())),
+            );
+        }
+    }
+
+    /// The workspace of `tenant`, made on its first request (features/phase-0a.clan): one cell per tenant,
+    /// so the global lock is held only to find the cell.
+    fn workspace_only(&self, tenant: &TenantId) -> Arc<Workspace> {
         let cell = self
             .workspaces
             .lock()
@@ -368,6 +442,18 @@ impl AppCtx {
             }
             retire_removed_tools(&tenant_store, tenant);
             let mut workspace = Workspace::new(store, tenant.ctx());
+            // A job's run moving (working, needs input, failed, done) changes what
+            // `/library` lists: pushed as a library change while push is on.
+            let (bus, push, name) = (self.events.clone(), self.push.clone(), tenant.to_string());
+            workspace.library.runs().observe(Box::new(move |doc| {
+                if bus.pushes() {
+                    crate::catalog_change::ChangeSink::send(
+                        &*push,
+                        &name,
+                        crate::catalog_change::CatalogChange::Docs(vec![doc.as_str().to_string()]),
+                    );
+                }
+            }));
             workspace.tenant_store = Some(tenant_store);
             Arc::new(workspace)
         })
@@ -484,6 +570,22 @@ mod tests {
         fn fork_branch(&self, parent: &DocId, agent: &str) -> DocId {
             self.inner.fork_branch(parent, agent)
         }
+    }
+
+    // Review 2026-12-08: the catalogs' flush ran first, so open streams
+    // waited on every tenant's EFS write before they were ended. The streams
+    // end when shutdown begins, before the drain and before any hook runs.
+    #[test]
+    fn the_event_streams_end_before_any_shutdown_hook_runs() {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = AppCtx::new(dir.path().to_path_buf(), Arc::new(NoConfig), None, 0);
+        assert!(!ctx.events.is_shut_down());
+        ctx.begin_shutdown();
+        assert!(ctx.events.is_shut_down());
+        assert!(
+            !ctx.shutdown_hooks.lock().unwrap().is_empty(),
+            "the catalogs' flush is still to run"
+        );
     }
 
     // UAT round 12: on a cache miss, GET /d/<doc> opened the document in

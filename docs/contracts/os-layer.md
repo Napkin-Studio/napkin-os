@@ -1821,6 +1821,52 @@ under `value`). A listener acts only on events whose `path` is its own
 document, and ignores one without a `path`
 (`app/src/shell/decisions/needs.ts isFor`). *Added 2026-11-12.*
 
+#### 8.4.1 Ids, replay and pushed library events (napkin-web, features/catalog-push)
+
+Always on (additive: a shell that ignores ids sees what it saw before):
+
+- **Ids.** Every event of a tenant takes the next number of that tenant's
+  sequence (from 1) and is sent with `id: <boot>.<seq>`. `boot` is a random
+  nonce per server process (`events.rs`; to become Phase 0's `boot`).
+- **Ring and replay.** Only refresh signals are replayable:
+  `clan-library-changed`, `apps-changed`, `clients-changed`,
+  `clan-brand-changed`, `napkin-job-settled`. The last 512 of those are kept
+  per tenant. A stream opened with `Last-Event-ID: <boot>.<n>` (the browser
+  sends it on its own reconnect) is first sent every kept one numbered above
+  `n`, in order. Every other event (`clan-open-document`,
+  `clan-request-save`, `clan-export-request`, `napkin-notify`, …) is a
+  request to a shell that was live when it was raised: it has an id but is
+  never replayed, as before ids existed.
+- **`resync`** (`data: {}`) instead of a replay when the id is another
+  process's or unreadable, ahead of the sequence, or older than a replayable
+  event that has fallen out of the ring; it
+  carries `id: <boot>.<head>`. A receiver that falls more than 512 events
+  behind is sent `resync` with no id and carries on. A shell answers `resync`
+  by reading everything again.
+- **`hello`** (`data: {"push": <bool>}`, `id: <boot>.<head>`): the last
+  event of every stream's opening (after the replay or `resync`). `push` is
+  whether this process pushes library changes now (the `catalog` flag). When
+  the flag flips (`PUT /api/admin/flags` or the 10 s reload of `flags.json`),
+  every open stream of every tenant is sent a fresh `hello` with the new value
+  and no id. A hello is sent to streams only and never kept, so it takes no
+  number and is never replayed. The shell counts a stream as pushing only
+  while the last hello said `push: true`.
+- **Shutdown.** Every stream ends when the process is told to stop (a
+  shutdown hook), so graceful shutdown does not wait on open streams.
+
+From the catalog, only when the `catalog` flag is on (the catalog is what
+produces them, `catalog_store.rs` → `events::PushSink`). Payloads carry paths
+and ids, never content:
+
+| Event | Payload | When |
+|---|---|---|
+| `clan-library-changed` | `{seq, gen, docs[]}` | documents written, trashed, restored, purged or found changed by the directory watch; debounced 250 ms of quiet (1 s at most) per tenant, `docs` merged, sorted, each the store id (`LibraryItem.path`). `seq` is the event's own number, `gen` the tenant catalog's generation |
+| `apps-changed` | `{}` | an app template was installed, changed or removed; sent with the same flush |
+| `clients-changed` | `{}` | the client registry was written; sent with the same flush |
+| `clan-brand-changed` | `{client, document_id, kit_version}` | a Brand Clan's `data.kit.version` moved (not on any other write); sent at once. `client` is the Brand Clan's client id or `null`; `kit_version` a string. The shell passes a content-free `{type:'clan:brand-changed'}` on to the frames concerned |
+
+*Added 2026-12-08.*
+
 ---
 
 ### 8.4 The frame's page: `/document` and `napkin_host::frame`
@@ -2224,6 +2270,57 @@ no switch. The 3D client-circle engine (`app/src/orbs/`), its "Flat circles"
 setting (`napkin.circles.flat`) and the `<html data-orbs…>` attributes are gone.
 The agents keep their spheres from the one agent engine
 (`app/templates/shared/agent-sphere`, `app/src/shell/agents/AgentSphere.tsx`).
+
+### 12.7 The desk route: `GET /api/t/{tenant}/desk?paths=a,b,c`
+
+What the desk and the tool pages read of many documents, in one call, with no
+frame token minted and no frame opened (features/catalog-push §6). It replaces
+`Host.docOps(path)` (a `/d` open, a token, then `/decisions`, `/upstream` and
+`entry/data`) in `useDeskFacts.ts`, `useDocCounts.ts`, `lenses.ts` and
+`useProductionBlank.ts`. Tenant-gated like every `/api/t/{tenant}` route. Works
+with the `catalog` flag off (each document read once, transiently, never
+through the open-session cache) and on (an unmoved document answered from the
+catalog's version and upstream memo, with no document bytes read).
+
+`paths` is comma-separated store ids; each distinct path is answered once;
+more than 200 is a `400`. The reply is `{"docs": {"<path>": <answer>}}`:
+
+```jsonc
+{
+  "path": "doc-…", "version": "sha256:…",   // the version this answer describes
+  "editor": { "id": "…", "kind": "person|agent", "name": "…",
+              "actor": "human:…" | null, "at": "<timestamp>" } | null,
+  "calls": [ /* AttentionItem & { by?: "person|agent" } */ ],  // needsOf(view)
+  "thin": [ { "text": "…", "kind": "finding|fact|point" } ],  // thinOf(view.attention)
+  "upstreamChanged": { "title": "…" | null, "path": "doc-…" | null } | null,
+  "locked": false,        // lock.locked && no reopened part
+  "canLock": true,        // lock.can_lock
+  "decisions": 3,         // view.decisions.length
+  "fileCount": 10,        // manifest.file_count
+  "board": { "cards": 2, "themes": 1, "greenlit": 0 },     // boardCount(data)
+  "lenses": { "run": ["consumer"], "skipped": ["media"] }, // lensDots' inputs
+  "dataBlank": false      // productionDataBlank(data)
+}
+```
+
+- `editor` is the newest decision not superseded (else the newest). `you` is
+  the shell's to work out (`kind == "person" && actor == whoAmI().actor`, then
+  the name "You"), so the answer is the same for every viewer.
+- `upstreamChanged` is the first direct parent whose status is `changed`;
+  its `title` is `null` when the parent has none, and the shell keeps its
+  own fallback words.
+- `lenses` lists each lens once, in first-named order, from the first
+  `lenses_run` / `lenses_skipped` list in the data; the dots are
+  `run` filled, then `skipped` not in `run` dashed.
+- A Production film is blank when `fileCount <= 10 && dataBlank`
+  (`productionFilmBlank`).
+- When the decision chain does not read, the answer is `{path, version,
+  problem, fileCount, board, lenses, dataBlank}` without the desk facts, as
+  `useDeskFacts` skips a view with a `problem`.
+- A path that cannot be read (gone, another tenant's, not a document path) is
+  `{path, error}`; the shell reads it again when it changes.
+
+*Added 2026-12-08.*
 
 ## 13. People and agencies (napkin-web only)
 

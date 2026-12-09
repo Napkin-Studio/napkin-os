@@ -10,6 +10,7 @@ import { getTheme, onThemeChange } from '../theme'
 import { setExportFrame } from './appExport'
 import { barFrom, type BarItem } from './appBar'
 import { jobsMessage } from './openJobs'
+import { BRAND_CHANGED, brandChangedFor } from './brandChanged'
 import { editModeMessage } from './editMode'
 import { boothFrom, boothKey, boothMessage, readBooth, writeBooth } from './booth'
 import { agencyIdOf, coloursOf } from './agency/palette'
@@ -289,6 +290,18 @@ export default function AppRuntime({
   }, [])
   // `jobs` is a new array only when its ids changed (AppHost keys it by them).
   useEffect(() => { jobsRef.current = jobs ?? []; postJobs() }, [jobs, postJobs])
+
+  // A Brand Clan of this document's client (or one with no client) published: the page reads its chip again now
+  // (`clan:brand-changed`, content-free; features/catalog-push). Pages of other clients hear nothing.
+  const docClient = manifest.client?.id ?? null
+  const docClientRef = useRef(docClient)
+  useEffect(() => { docClientRef.current = docClient }, [docClient])
+  useEffect(() => {
+    const unlisten = host.on('clan-brand-changed', e => {
+      if (brandChangedFor(e, docClientRef.current)) iframeRef.current?.contentWindow?.postMessage(BRAND_CHANGED, '*')
+    })
+    return () => { void unlisten.then(f => f(), () => {}) }
+  }, [])
 
   // The Booth hidden or shown (features/booth.clan): the page says it when the person changes it, and
   // hears the stored choice on every load. Kept per person and per tool, never in the frame (sandboxed).

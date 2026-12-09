@@ -27,7 +27,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use napkin_host::{
-    Base, BlobInfo, BlobStore, Change, DocId, HostError, HostResult, Library, PartStore, Version,
+    Base, BlobInfo, BlobStore, Change, DocId, HostError, HostResult, Library, PartStore, Stamp,
+    Version,
 };
 
 /// What a trashed document said about itself, and who trashed it.
@@ -43,11 +44,44 @@ pub struct TrashNote {
     pub by: Option<String>,
 }
 
+/// One durable change to a tenant's documents, as the write listeners hear it.
+#[derive(Debug, Clone)]
+pub struct StoreEvent {
+    /// The tenant's directory name.
+    pub tenant: String,
+    /// The tenant's directory.
+    pub tenant_root: PathBuf,
+    /// The document's id in this store (`doc-…`, `app-…`, `home-…`).
+    pub path: DocId,
+    pub kind: StoreEventKind,
+}
+
+#[derive(Debug, Clone)]
+pub enum StoreEventKind {
+    /// The bytes are on disk: `version` is the version of the bytes actually
+    /// stored, `stamp` the file as a fresh descriptor sees it after the write.
+    Written {
+        version: Version,
+        stamp: Option<Stamp>,
+    },
+    Trashed,
+    Restored,
+    Purged,
+}
+
+/// A write listener: called on the blocking thread after every durable write.
+pub type StoreListener = Arc<dyn Fn(&StoreEvent) + Send + Sync>;
+
 pub struct TenantStore {
     root: PathBuf,
     /// One lock per document path: the version check and the write are one
     /// critical section, so two writers from the same version cannot both win.
     locks: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
+    /// The tenant's catalog, once the `catalog` flag has been on for one of
+    /// its requests (`catalog_store.rs`). Never set while the flag is off.
+    catalog: std::sync::OnceLock<Arc<crate::catalog_store::CatalogStore>>,
+    /// Bytes of documents (`doc-…`) read from disk, for tests and logs.
+    doc_bytes_read: AtomicU64,
     /// Counts this process's completed writes to the tenant (documents, templates, trash). A read cached or
     /// shared across requests is keyed by it, so no request is ever answered from work that began before a
     /// write it should see (features/phase-0a.clan).
@@ -63,58 +97,7 @@ pub struct TenantStore {
 }
 
 /// A function told about every durable write of a tenant, on the thread that wrote (a blocking thread).
-pub type Listener = Arc<dyn Fn(&StoreEvent) + Send + Sync>;
-
-/// One durable write of a tenant, as listeners hear it.
-#[derive(Clone, Debug)]
-pub struct StoreEvent {
-    /// The tenant's directory.
-    pub tenant_root: PathBuf,
-    /// The document, template or registry written.
-    pub path: DocId,
-    pub kind: StoreEventKind,
-}
-
-#[derive(Clone, Debug)]
-pub enum StoreEventKind {
-    /// Written: `version` is the stored bytes' version, `stamp` the file as it now is on disk.
-    Written {
-        version: Version,
-        stamp: Option<Stamp>,
-    },
-    Trashed,
-    Restored,
-    Purged,
-}
-
-/// A file as the filesystem describes it: a change of any part means the file changed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Stamp {
-    pub inode: u64,
-    pub size: u64,
-    pub mtime_ns: i128,
-}
-
-impl Stamp {
-    /// The stamp of `path`, if it can be read.
-    pub fn of(path: &Path) -> Option<Stamp> {
-        let m = std::fs::metadata(path).ok()?;
-        #[cfg(unix)]
-        let inode = std::os::unix::fs::MetadataExt::ino(&m);
-        #[cfg(not(unix))]
-        let inode = 0;
-        let mtime_ns = m
-            .modified()
-            .ok()
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map_or(0, |d| d.as_nanos() as i128);
-        Some(Stamp {
-            inode,
-            size: m.len(),
-            mtime_ns,
-        })
-    }
-}
+pub type Listener = StoreListener;
 
 /// A tenant's write generations (features/phase-0b-gens.clan). Each moves after a write of its kind lands,
 /// never before, so a cache keyed by them is never older than a write a request should see.
@@ -181,7 +164,43 @@ impl TenantStore {
             gens: Gens::default(),
             listeners: std::sync::RwLock::new(Vec::new()),
             flags: None,
+            catalog: std::sync::OnceLock::new(),
+            doc_bytes_read: AtomicU64::new(0),
         }
+    }
+
+    /// Give this store its catalog; `false` when it has one already.
+    pub fn set_catalog(&self, c: Arc<crate::catalog_store::CatalogStore>) -> bool {
+        self.catalog.set(c).is_ok()
+    }
+
+    /// The tenant's catalog, when one was made (whether or not it may answer).
+    pub fn catalog_store(&self) -> Option<&Arc<crate::catalog_store::CatalogStore>> {
+        self.catalog.get()
+    }
+
+    /// How many bytes of documents this store has read from disk.
+    pub fn document_bytes_read(&self) -> u64 {
+        self.doc_bytes_read.load(Ordering::Relaxed)
+    }
+
+    fn count_read(&self, id: &DocId, n: usize) {
+        if id.as_str().starts_with("doc-") {
+            self.doc_bytes_read.fetch_add(n as u64, Ordering::Relaxed);
+        }
+    }
+
+    /// Where `id` lives on disk, or a refusal (see `path_for`).
+    pub fn file_of(&self, id: &DocId) -> HostResult<PathBuf> {
+        self.path_for(id)
+    }
+
+    /// The tenant this store holds: its directory's name.
+    pub fn tenant(&self) -> String {
+        self.root
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default()
     }
 
     /// Read the slim switches from `flags` on every write.
@@ -221,6 +240,7 @@ impl TenantStore {
             return;
         }
         let event = StoreEvent {
+            tenant: self.tenant(),
             tenant_root: self.root.clone(),
             path: path.clone(),
             kind,
@@ -375,7 +395,7 @@ impl TenantStore {
             &change.doc,
             StoreEventKind::Written {
                 version: version.clone(),
-                stamp: Stamp::of(&path),
+                stamp: stamp_of(&path),
             },
         );
         Ok((version, prepared))
@@ -688,6 +708,38 @@ pub(crate) fn write_durably(dir: &Path, target: &Path, bytes: &[u8]) -> HostResu
     Ok(())
 }
 
+/// `path` as a fresh descriptor sees it: inode, size and mtime from `fstat`.
+pub fn stamp_of(path: &Path) -> Option<Stamp> {
+    let m = std::fs::File::open(path).ok()?.metadata().ok()?;
+    Some(stamp_of_meta(&m))
+}
+
+/// The [`Stamp`] of metadata already in hand.
+pub fn stamp_of_meta(m: &std::fs::Metadata) -> Stamp {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        Stamp {
+            inode: m.ino(),
+            size: m.size(),
+            mtime_ns: m.mtime().saturating_mul(1_000_000_000) + m.mtime_nsec(),
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let mtime_ns = m
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_nanos() as i64);
+        Stamp {
+            inode: 0,
+            size: m.len(),
+            mtime_ns,
+        }
+    }
+}
+
 fn sync_dir(dir: &Path) {
     if let Ok(d) = std::fs::File::open(dir) {
         let _ = d.sync_all();
@@ -705,7 +757,27 @@ pub fn app_id(app: &str) -> DocId {
 impl PartStore for TenantStore {
     fn read(&self, id: &DocId) -> HostResult<Vec<u8>> {
         let path = self.path_for(id)?;
-        std::fs::read(&path).map_err(|e| HostError::not_found(format!("{id}: {e}")))
+        let bytes = std::fs::read(&path).map_err(|e| HostError::not_found(format!("{id}: {e}")))?;
+        self.count_read(id, bytes.len());
+        Ok(bytes)
+    }
+
+    /// Open, `fstat` the descriptor, read through it: the stamp is of the very
+    /// file the bytes came from.
+    fn read_stamped(&self, id: &DocId) -> HostResult<(Vec<u8>, Option<Stamp>)> {
+        use std::io::Read as _;
+        let path = self.path_for(id)?;
+        let nf = |e: std::io::Error| HostError::not_found(format!("{id}: {e}"));
+        let mut f = std::fs::File::open(&path).map_err(nf)?;
+        let m = f.metadata().map_err(nf)?;
+        let mut bytes = Vec::with_capacity(m.len() as usize);
+        f.read_to_end(&mut bytes).map_err(nf)?;
+        self.count_read(id, bytes.len());
+        Ok((bytes, Some(stamp_of_meta(&m))))
+    }
+
+    fn stamp(&self, id: &DocId) -> Option<Stamp> {
+        stamp_of(&self.path_for(id).ok()?)
     }
 
     fn exists(&self, id: &DocId) -> bool {
@@ -901,6 +973,15 @@ impl Library for TenantStore {
     fn home(&self, version_tag: &str) -> HostResult<DocId> {
         std::fs::create_dir_all(&self.root).map_err(|e| HostError::internal(e.to_string()))?;
         Ok(DocId::new(format!("home-{}", slugify(version_tag))))
+    }
+
+    /// The catalog, while the `catalog` flag is on (checked at each call).
+    fn catalog(&self) -> Option<&napkin_host::catalog::Catalog> {
+        self.catalog.get().and_then(|c| c.answering())
+    }
+
+    fn catalog_rescan(&self) -> usize {
+        self.catalog.get().map_or(0, |c| c.rescan())
     }
 
     fn fork_branch(&self, parent: &DocId, agent: &str) -> DocId {

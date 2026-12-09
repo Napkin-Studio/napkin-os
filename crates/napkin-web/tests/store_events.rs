@@ -82,3 +82,20 @@ fn with_every_flag_off_the_store_keeps_the_change_s_own_bytes() {
     assert!(kept.is_none(), "prepare is the identity when no flag is on");
     assert_eq!(store.prepare(&id, b"x".to_vec()).unwrap(), b"x".to_vec());
 }
+
+#[test]
+fn a_stamp_moves_when_the_file_is_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = TenantStore::new(dir.path().join("t"));
+    let id = doc_id("x");
+    let path = dir.path().join("t/documents/x.clan");
+    let v = store
+        .apply(&Change::create(id.clone(), b"one".to_vec()))
+        .unwrap();
+    let a = napkin_web::store::stamp_of(&path).unwrap();
+    store
+        .apply(&Change::replace(id, v, b"two!".to_vec()))
+        .unwrap();
+    let b = napkin_web::store::stamp_of(&path).unwrap();
+    assert_ne!(a, b, "a write renames a new file over the old one");
+}

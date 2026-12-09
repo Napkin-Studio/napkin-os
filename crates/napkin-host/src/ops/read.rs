@@ -30,6 +30,12 @@ use super::{content_type_for, decisions, members, review};
 
 /// What a shell is told about a document it has just opened.
 pub fn describe(doc: &Document) -> OpenResult {
+    describe_with(doc, None)
+}
+
+/// [`describe`], with `clan_sdk::validate`'s display string for this version
+/// when the catalog has it already (`cached_validation`); `None` validates now.
+pub fn describe_with(doc: &Document, cached_validation: Option<String>) -> OpenResult {
     let clan = doc.clan();
     let manifest = clan.manifest();
     let is_authored = manifest.view.as_ref().and_then(|v| v.source.as_deref()) == Some("app");
@@ -64,7 +70,7 @@ pub fn describe(doc: &Document) -> OpenResult {
     OpenResult {
         path: doc.id().to_string(),
         manifest: info,
-        validation: validate(clan).display(),
+        validation: cached_validation.unwrap_or_else(|| validate(clan).display()),
         has_human_view: crate::view::has_page(doc.view_clan()),
         render_model: if is_authored {
             "authored".into()
@@ -208,6 +214,23 @@ fn render_model(doc: &Document) -> crate::frame::RenderModel {
 /// `null` when the document has none or it does not parse.
 pub fn data_json(doc: &Document) -> Value {
     view_data(doc.clan())
+}
+
+/// `shared/data.yaml` as JSON, exactly as stored: never a computed summary
+/// or a rebuilt projection. `null` when the document has none or it does
+/// not parse. Every reader that does not feed a view reads this; only
+/// [`data_json`] (the view's) adds what is computed.
+pub fn data_raw(doc: &Document) -> Value {
+    data_raw_of(doc.clan())
+}
+
+/// [`data_raw`] of an archive.
+pub fn data_raw_of(clan: &ClanFile) -> Value {
+    clan.read_entry("shared/data.yaml")
+        .ok()
+        .and_then(|b| serde_yaml::from_slice::<serde_yaml::Value>(&b).ok())
+        .and_then(|y| serde_json::to_value(y).ok())
+        .unwrap_or(Value::Null)
 }
 
 /// The document's data as a view is given it. A projection built before its
@@ -1229,21 +1252,8 @@ pub fn upstream_status(doc: &Document, parent: impl Fn(&str) -> Option<Document>
     if carried.is_none() && attached.is_empty() {
         return json!({ "document_id": here, "carried": null, "upstream": [] });
     }
-    let data = data_json(doc);
-    let mut ids: Vec<String> = data
-        .get(UPSTREAM_KEY)
-        .and_then(Value::as_object)
-        .map(|o| o.keys().cloned().collect())
-        .unwrap_or_default();
-    for id in carried
-        .map(|c| c.document_id.clone())
-        .into_iter()
-        .chain(attached.iter().map(|a| a.carried.document_id.clone()))
-    {
-        if !ids.contains(&id) {
-            ids.push(id);
-        }
-    }
+    let data = data_raw(doc);
+    let mut ids = upstream_ids_in(clan, &data);
     let direct_id = carried.map(|c| c.document_id.as_str());
     let linked = |id: &str| attached.iter().find(|a| a.carried.document_id == id);
     // Direct first, then what is linked; the rest keep key order.
@@ -1318,6 +1328,33 @@ pub fn upstream_status(doc: &Document, parent: impl Fn(&str) -> Option<Document>
         })
         .collect();
     json!({ "document_id": here, "carried": carried, "upstream": upstream })
+}
+
+/// Every ancestor [`upstream_status`] reports on for `doc`, before it orders
+/// them: the keys of `data.upstream`, then what it was made from and what is
+/// linked into it.
+pub fn upstream_ids_of(doc: &Document) -> Vec<String> {
+    upstream_ids_in(doc.clan(), &data_raw(doc))
+}
+
+fn upstream_ids_in(clan: &ClanFile, data: &Value) -> Vec<String> {
+    let m = clan.manifest();
+    let mut ids: Vec<String> = data
+        .get(UPSTREAM_KEY)
+        .and_then(Value::as_object)
+        .map(|o| o.keys().cloned().collect())
+        .unwrap_or_default();
+    for id in m
+        .carried()
+        .map(|c| c.document_id.clone())
+        .into_iter()
+        .chain(m.attached().iter().map(|a| a.carried.document_id.clone()))
+    {
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    ids
 }
 
 /// How many of a linked document's facts and findings `doc` holds now: what
@@ -1491,7 +1528,7 @@ fn contest_changes(
     let was: BTreeMap<&str, &Value> = contests(&frozen)
         .filter_map(|c| Some((str_of(c, "id")?, c)))
         .collect();
-    let parent_data = data_json(p);
+    let parent_data = data_raw(p);
     let now: BTreeMap<&str, &Value> = contests(&parent_data)
         .filter_map(|c| Some((str_of(c, "id")?, c)))
         .collect();

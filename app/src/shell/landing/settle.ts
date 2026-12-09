@@ -13,7 +13,13 @@
 // and reloads what they wrote, and a watcher racing it would leave the page's
 // poll with `already applied` and nothing to redraw from.
 
-import type { Host, LibraryItem } from '../../host'
+//
+// With push (features/catalog-push) the landing keeps its 5 s poll while any job is unsettled (push.ts
+// somethingRuns), so this still asks on every read: only Production says when a job settled
+// (`napkin-job-settled`, production.rs), and middleware jobs still have to be asked.
+
+import type { Host, HostEvents, LibraryItem } from '../../host'
+import { PRODUCTION_APP_ID } from './tools'
 
 export type SettleHost = Pick<Host, 'settleJob'>
 
@@ -73,4 +79,13 @@ export function makeSettler(host: SettleHost, now: () => number = Date.now) {
     await Promise.all(todo)
   }
   return { settle, inFlight, failed, nextAt }
+}
+
+/**
+ * Whether a `napkin-job-settled` event is a reason to read the listing again: it names a Production project the
+ * listing has, or one it does not know yet. It never stands in for the poll of a middleware job.
+ */
+export function settledRefreshes(items: readonly LibraryItem[] | null | undefined, event: HostEvents['napkin-job-settled']): boolean {
+  const item = (items ?? []).find(i => i.path === event?.doc)
+  return !item || item.app_id === PRODUCTION_APP_ID
 }

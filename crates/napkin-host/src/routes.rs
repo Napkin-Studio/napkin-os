@@ -699,10 +699,12 @@ fn route(ctx: &Ctx, session: &Session, cfg: &dyn HostConfig, req: HostRequest) -
 
         // The decision view the shell's OS layer renders: every decision,
         // newest first, with what needs a person — derived here, not by the app.
-        "/decisions" => match session
-            .read(|d| crate::ops::decisions::decisions_for(d, Some(ctx.actor.as_str())))
-        {
-            Ok(v) => HostResponse::json(200, &serde_json::json!(v)),
+        "/decisions" => match session.decisions_view() {
+            Ok(v) => {
+                let mut v = (*v).clone();
+                crate::ops::decisions::mark_viewer(&mut v, Some(ctx.actor.as_str()));
+                HostResponse::json(200, &serde_json::json!(v))
+            }
             Err(e) => e.into(),
         },
 
