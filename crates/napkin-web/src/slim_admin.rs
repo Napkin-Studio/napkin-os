@@ -25,7 +25,7 @@ use std::sync::Arc;
 
 use axum::extract::{Query, State};
 use axum::{Extension, Json, Router};
-use napkin_host::{view, BlobInfo, BlobStore, Change, HostError, HostResult, Version};
+use napkin_host::{view, BlobInfo, BlobStore, Change, DocId, HostError, HostResult, Version};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -34,6 +34,7 @@ use crate::error::{ApiError, ApiResult};
 use crate::people::is_admin;
 use crate::state::{AppCtx, Workspace};
 use crate::tenant::Tenant;
+use crate::timing::Lane;
 
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new().route("/t/{tenant}/slim", axum::routing::post(slim))
@@ -121,61 +122,74 @@ impl BlobStore for Naming {
 /// overwrites a save made meanwhile; the document's cached session is then
 /// dropped, so the next request reads the new stored form.
 pub fn run(ws: &Workspace, pass: Pass, dry_run: bool) -> Report {
-    let mut report = Report {
-        dry_run,
-        undo: pass == Pass::Undo,
-        ..Report::default()
-    };
-    let Some(blobs) = ws.store.blobs() else {
-        return report;
-    };
-    let mut docs = ws.store.documents();
-    docs.sort_by(|a, b| a.as_str().cmp(b.as_str()));
-    for id in docs {
-        let fail = |e: &HostError| Failed {
-            doc: id.as_str().to_string(),
-            error: e.to_string(),
-        };
-        let bytes = match ws.store.read(&id) {
-            Ok(b) => b,
-            Err(e) => {
-                report.failed.push(fail(&e));
-                continue;
-            }
-        };
-        let next = match pass {
-            Pass::Slim { page, summary } => {
-                let into: &dyn BlobStore = if dry_run { &Naming } else { blobs };
-                view::slim_form(&bytes, into, page, summary)
-            }
-            Pass::Undo => view::whole_form(&bytes, blobs),
-        };
-        let next = match next {
-            Ok(Some(n)) => n,
-            Ok(None) => {
-                report.unchanged += 1;
-                continue;
-            }
-            Err(e) => {
-                report.failed.push(fail(&e));
-                continue;
-            }
-        };
-        if !dry_run {
-            let change = Change::replace(id.clone(), Version::of_archive(&bytes), next.clone());
-            if let Err(e) = ws.store.apply(&change) {
-                report.failed.push(fail(&e));
-                continue;
-            }
-            ws.forget(&id);
-        }
-        report.changed.push(Changed {
-            doc: id.as_str().to_string(),
-            before: bytes.len() as u64,
-            after: next.len() as u64,
-        });
+    let mut report = Report::of(pass, dry_run);
+    for id in documents(ws) {
+        one(ws, &id, pass, dry_run, &mut report);
     }
     report
+}
+
+impl Report {
+    fn of(pass: Pass, dry_run: bool) -> Report {
+        Report {
+            dry_run,
+            undo: pass == Pass::Undo,
+            ..Report::default()
+        }
+    }
+}
+
+/// The documents a pass visits, in id order: none in a store without a file
+/// store, where nothing can be slim.
+fn documents(ws: &Workspace) -> Vec<DocId> {
+    if ws.store.blobs().is_none() {
+        return Vec::new();
+    }
+    let mut docs = ws.store.documents();
+    docs.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+    docs
+}
+
+/// One document of a pass, into `report`.
+fn one(ws: &Workspace, id: &DocId, pass: Pass, dry_run: bool, report: &mut Report) {
+    let Some(blobs) = ws.store.blobs() else {
+        return;
+    };
+    let fail = |e: &HostError| Failed {
+        doc: id.as_str().to_string(),
+        error: e.to_string(),
+    };
+    let bytes = match ws.store.read(id) {
+        Ok(b) => b,
+        Err(e) => return report.failed.push(fail(&e)),
+    };
+    let next = match pass {
+        Pass::Slim { page, summary } => {
+            let into: &dyn BlobStore = if dry_run { &Naming } else { blobs };
+            view::slim_form(&bytes, into, page, summary)
+        }
+        Pass::Undo => view::whole_form(&bytes, blobs),
+    };
+    let next = match next {
+        Ok(Some(n)) => n,
+        Ok(None) => {
+            report.unchanged += 1;
+            return;
+        }
+        Err(e) => return report.failed.push(fail(&e)),
+    };
+    if !dry_run {
+        let change = Change::replace(id.clone(), Version::of_archive(&bytes), next.clone());
+        if let Err(e) = ws.store.apply(&change) {
+            return report.failed.push(fail(&e));
+        }
+        ws.forget(id);
+    }
+    report.changed.push(Changed {
+        doc: id.as_str().to_string(),
+        before: bytes.len() as u64,
+        after: next.len() as u64,
+    });
 }
 
 async fn slim(
@@ -211,10 +225,23 @@ async fn slim(
         (true, false) => Pass::Undo,
     };
     let ws = ctx.workspace(&tenant);
-    // TODO(phase-0): timing::blocking(Lane::Background)
-    let r = tokio::task::spawn_blocking(move || run(&ws, pass, q.dry_run))
-        .await
-        .map_err(|e| ApiError::new(500, e.to_string()))?;
+    let dry_run = q.dry_run;
+    // A backfill is background work: the lane is taken per document, so a
+    // save or a deriver waits for one document at most, never the whole pass.
+    let docs = {
+        let ws = ws.clone();
+        crate::timing::blocking(Lane::Background, move || documents(&ws)).await
+    };
+    let mut r = Report::of(pass, dry_run);
+    for id in docs {
+        let ws = ws.clone();
+        let mut report = std::mem::take(&mut r);
+        r = crate::timing::blocking(Lane::Background, move || {
+            one(&ws, &id, pass, dry_run, &mut report);
+            report
+        })
+        .await;
+    }
     let total = |f: fn(&Changed) -> u64| r.changed.iter().map(f).sum::<u64>();
     Ok(Json(json!({
         "ok": true,
