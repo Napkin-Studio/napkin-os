@@ -255,14 +255,14 @@ def _flagged_deck():
                        "s02": {"type": "audience", "slots": {"picture": {"kind": "image", "image": gen}}}}}
 
 
-def test_a_flagged_production_picture_is_shown_in_a_review_with_a_check_label(monkeypatch):
-    monkeypatch.setattr(spec, "PICTURE_PLAN", True)
+@pytest.mark.parametrize("plan", [True, False])
+def test_a_flagged_picture_is_never_drawn_production_or_generated(monkeypatch, plan):
+    """Owner 2026-12-10: a flagged picture is never drawn, in a review either (it was labelled 'Check this picture' before)."""
+    monkeypatch.setattr(spec, "PICTURE_PLAN", plan)
     d = _flagged_deck()
-    drawn = images.drawn(d, "review")
-    assert ("s01", "picture") in drawn and ("s02", "picture") not in drawn   # the picture plan still hides a flagged generated picture
-    im = drawn[("s01", "picture")]
-    assert images.picture_label(im, "Illustrative") == f"{spec.PRODUCTION_LABEL} · {spec.CHECK_PICTURE}" and images.flag_suffix(im) == ""
-    assert images.drawn(d, "client") == {}
+    assert images.drawn(d, "review") == {} and images.drawn(d, "client") == {}
+    im = _im(d, "s01")
+    assert images.picture_label(im, "Illustrative") == f"{spec.PRODUCTION_LABEL} · {spec.CHECK_PICTURE}"   # Review's controls still name it
 
 
 def test_a_clean_export_leaves_a_flagged_production_picture_out_and_says_why():
