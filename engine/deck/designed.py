@@ -124,7 +124,8 @@ def statement(bl: list) -> tuple | None:
         b = bl[0]
         if b["kind"] in ("text", "callout"):
             lead = b
-        elif b["kind"] == "bullets" and len([i for i in b.get("items") or [] if str(i.get("text") if isinstance(i, dict) else i).strip()]) == 1:
+        elif b["kind"] == "bullets" and len([i for i in b.get("items") or [] if str(i.get("text") if isinstance(i, dict) else i).strip()]) == 1 \
+                and not str(b.get("title") or "").strip():   # a titled list of one keeps its heading: a layout that draws it holds the slide
             lead = b
         else:
             return None
