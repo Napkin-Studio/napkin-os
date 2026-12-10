@@ -2,8 +2,14 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-import type { Still, Tour, TourId } from '../types'
-const empty = (id: TourId, name: string): Tour => ({ id, name, quick: [{ id: 'hello', title: 'Tours are coming', text: '…', card: true }], pro: [] })
-export const TOURS: Record<TourId, Tour> = { welcome: empty('welcome', 'Napkin Studio'), brief: empty('brief', 'Brief Maker'),
-  research: empty('research', 'Research'), ideation: empty('ideation', 'Ideation'), deck: empty('deck', 'Deck Maker'), prod: empty('prod', 'Production') }
-export const STILLS: Record<string, Still> = {}
+import type { Tour, TourId } from '../types'
+import { brief } from './brief'
+import { deck } from './deck'
+import { ideation } from './ideation'
+import { prod } from './prod'
+import { research } from './research'
+import { STILLS } from './stills'
+import { welcome } from './welcome'
+
+export const TOURS: Record<TourId, Tour> = { welcome, brief, research, ideation, deck, prod }
+export { STILLS }
