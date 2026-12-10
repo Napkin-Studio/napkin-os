@@ -96,3 +96,75 @@ def test_the_measurement_table_keeps_every_measure_and_moves_the_how_column_when
     assert note.startswith(assemble.HOW_NOTE) and all(f"- {r[0]}: {r[2]}" in note for r in rows[1:])
     short = [["What we measure", "Baseline", "How"], ["Recycling rate", "Set before launch", "Council figures"]]
     assert assemble.measurement_rows(short) == (short, "")
+
+
+def _lean(slides: dict) -> dict:
+    d = _deck(slides, density="lean")
+    d["meta"]["format"] = "pitch"
+    return d
+
+
+def test_any_lean_headline_over_its_cap_loses_its_last_clause_to_the_notes_and_its_verdict_follows():
+    """UAT 2026-12-10 (creative s03 19/16, s11 8/6): a headline with no caveat loses the clause after its last comma that leaves it
+    within the cap; an execution's channel loses its place; the full headline is in the notes, the judge's verdict moves with it."""
+    title = "Lumen's task is to make one household's small cut feel worth making, not to ask the region for less."
+    d = _lean({"s01": _slide("real_question", title, blocks=[{"kind": "statement", "text": "Our read, in a line."}]),
+               "s02": _slide("execution", "In-home point-of-use prompt at the sink and basin", blocks=[{"kind": "text", "text": "A marker by the tap."}])})
+    d["fit"] = {"verdicts": [{"title": title, "verdict": "partly", "reason": "r"}]}
+    lean_cap.fit(d, json.loads(json.dumps(d)))
+    s1, s2 = d["slides"]["s01"], d["slides"]["s02"]
+    assert s1["title"] == "Lumen's task is to make one household's small cut feel worth making"
+    assert s2["title"] == "In-home point-of-use prompt"
+    assert f"{lean_cap.TITLE_LABEL} {title}" in s1["notes"] and "at the sink and basin" in s2["notes"]
+    assert d["fit"]["verdicts"][0]["title"] == s1["title"], "the 'partly' verdict still reads its headline (never a stale warning)"
+    assert not [f for f in validate.run(d, _inp()) if f["check"] == "title_words"]
+    assert lean_cap.title_cut("Sales rose, up 12% in a year", 2) is None, "a figure stays in the headline"
+    assert lean_cap.title_cut("What you do at your own tap is where the saving happens.", 9) is None, "no clean break: the headline stays"
+
+
+def test_a_headline_tail_that_carries_a_chain_phrase_stays_on_the_slide_under_it():
+    """agency s07 18/10: the idea's headline joined the idea and the proof phrase; the proof phrase is said under the headline."""
+    title = "Lumen signs its own name to every ask, as the water supplier openly asking households to use less."
+    d = _lean({"s01": _slide("idea", title, blocks=[{"kind": "text", "text": "A water company is expected to want more use."}])})
+    d["meta"]["chain"] = {"idea_phrase": "Lumen signs its own name to every ask", "proof_phrase": "water supplier openly asking households to use less"}
+    lean_cap.fit(d, json.loads(json.dumps(d)))
+    s = d["slides"]["s01"]
+    assert s["title"] == "Lumen signs its own name to every ask"
+    assert s["blocks"][0]["text"] == "As the water supplier openly asking households to use less."
+    assert f"{lean_cap.TITLE_LABEL} {title}" in s["notes"]
+    assert not [f for f in validate.run(d, _inp()) if f["check"] == "title_words" or (f["check"] == "chain_links" and "is not on" in f["message"])]
+
+
+def test_cited_points_keep_their_claim_and_source_and_lose_their_reasoning_to_the_notes():
+    """creative s05 72/35, all of it cited: each reason keeps its claim and refs on the slide; ', so ...' goes to the notes."""
+    rtbs = [{"text": "The target is set per household, so each home's change is the unit that counts.", "refs": ["brief:a"]},
+            {"text": "The routes are shown as work in progress, so the claim can be tested before it is made.", "refs": ["brief:b"]},
+            {"text": "Use fell 12% in a pilot, so it can work: 12% of homes.", "refs": ["brief:c"]}]
+    fromto = {"kind": "fromto", "from": _s(16), "to": _s(17, 2), "refs": ["brief:a"]}
+    d = _lean({"s01": _slide("proposition", "One line", blocks=[fromto, {"kind": "bullets", "items": json.loads(json.dumps(rtbs))}])})
+    before = validate.words(d["slides"]["s01"])
+    got = lean_cap.fit(d, json.loads(json.dumps(d)))
+    items = d["slides"]["s01"]["blocks"][1]["items"]
+    assert [i["text"] for i in items[:2]] == ["The target is set per household.", "The routes are shown as work in progress."]
+    assert [i["refs"] for i in items] == [r["refs"] for r in rtbs], "every point keeps its source mark"
+    assert items[2]["text"] == rtbs[2]["text"], "reasoning that holds a figure stays with its point"
+    assert d["slides"]["s01"]["blocks"][0] == fromto
+    notes = d["slides"]["s01"]["notes"]
+    assert "- so each home's change is the unit that counts." in notes and "- so the claim can be tested before it is made." in notes
+    assert [g["words"] for g in got] == [9, 10] and validate.words(d["slides"]["s01"]) < before
+
+
+def test_a_plain_list_down_to_one_row_becomes_an_aside_and_a_kept_one_is_shortened_next_pass():
+    """creative s09 62/30: the route's 'why it fits' row, the one the plan keeps, is said in the notes when the slide keeps its thought;
+    when the plan holds it (its hole gate) the row keeps its first sentence."""
+    kv = {"kind": "kv", "items": [["Why it fits", _s(12) + " " + _s(10, 5)]], "basis": "creative"}
+    d = _lean({"s01": _slide("territory", "Territory: one", blocks=[{"kind": "statement", "text": _s(18), "basis": "creative"}, kv,
+                                                                    {"kind": "sketch", "text": _s(16, 3), "basis": "creative"}])})
+    got = lean_cap.fit(d, json.loads(json.dumps(d)))
+    b = d["slides"]["s01"]["blocks"][1]
+    assert got and b["aside"] == "why" and b["fit_aside"] is True and b["items"] == kv["items"], "no word changed: the plan moves it whole"
+    planned = json.loads(json.dumps(d))   # the plan's hole gate kept it on the slide: the next pass makes it a list again ...
+    assert lean_cap.fit(d, planned) and "aside" not in d["slides"]["s01"]["blocks"][1] and d["slides"]["s01"]["blocks"][1]["fit_aside"] == "kept"
+    lean_cap.fit(d, json.loads(json.dumps(d)))   # ... and the pass after keeps its first sentence
+    assert d["slides"]["s01"]["blocks"][1]["items"] == [["Why it fits", _s(12)]]
+    assert f"- {_s(10, 5)}" in d["slides"]["s01"]["notes"]
