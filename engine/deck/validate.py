@@ -266,21 +266,6 @@ def _block_chars(sl: dict, bi: int) -> int:
         (it.get("text") if isinstance(it, dict) else " ".join(map(str, it)) if isinstance(it, list) else it) for it in bl.get("items") or []] if t)
 
 
-def _kept_route_line(sl: dict) -> tuple | None:
-    """deck-looks round 4 (owner, 10 Dec 2026): ``(block, item, words)`` of the recommended route's line when the routes are drawn as
-    cards (the look's graphics on) and the line is on the slide. The plan never moves it to the notes (layouts._recommended_row): it is the
-    route's own creative line on its card, so the lean counts leave it out, as they leave out ad copy in its frame. None otherwise."""
-    from . import layouts   # noqa: PLC0415
-    for bi, b in enumerate(sl.get("blocks", [])):
-        if b.get("kind") != "kv" or not layouts._route_lines(sl, b):
-            continue
-        ii = layouts._recommended_row(sl, b)
-        if ii is None or ii in (spec.moved_map(sl).get(bi) or ()) or (bi in spec.moved_map(sl) and spec.moved_map(sl)[bi] is None):
-            return None
-        return bi, ii, len(str((b.get("items") or [])[ii][1]).split()) + len(str((b.get("items") or [])[ii][0]).split())
-    return None
-
-
 def lean_findings(deck: dict, sid: str, profile: dict | None = None, audience: str = "review") -> list:
     """The lean findings of one slide: ``lean_words`` (on-screen words over the body cap), ``title_words`` (the title over its cap) and
     ``paragraph`` (one run of prose in a block, ``_longest_run``, over the block cap), each an ERROR. Only for a presented slide of a lean deck (``lean_on``) that is not
@@ -301,9 +286,8 @@ def lean_findings(deck: dict, sid: str, profile: dict | None = None, audience: s
             f["slot"] = slot
             f["evidence"] = {"measured": ch, "limit": max(1, int(ch * cap / max(n, 1))), "unit": "chars"}
         out.append(f)
-    rk = _kept_route_line(sl)   # deck-looks round 4: the recommended route's own line on its card is the route, as ad copy is the work
-    sizes = [(_block_words(sl, bi) - (rk[2] if rk and bi == rk[0] else 0), bi) for bi in range(len(sl.get("blocks", [])))]
-    w = words(sl) - (rk[2] if rk else 0)
+    sizes = [(_block_words(sl, bi), bi) for bi in range(len(sl.get("blocks", [])))]
+    w = words(sl)
     if w > caps["body"]:
         n, bi = max(sizes) if sizes else (0, None)
         add("lean_words", f"{w} words on screen, lean budget {caps['body']} for {sl['type']} ({w - caps['body']} over)", bi if n else None, n,
@@ -312,8 +296,6 @@ def lean_findings(deck: dict, sid: str, profile: dict | None = None, audience: s
     if title_words > caps["title"]:
         add("title_words", f"{title_words} title words, lean cap {caps['title']} for {sl['type']}")
     for n, bi in sizes:
-        if rk and bi == rk[0]:   # the route lines: one line per card, its own words
-            continue
         run = _longest_run(sl, bi)
         if run > caps["block"]:   # the block shrinks by what its longest run is over the cap
             add("paragraph", f"text block has {run} words in one run, lean cap {caps['block']} for {sl['type']}", bi, n, max(0, n - (run - caps["block"])))
@@ -824,8 +806,7 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
         t = spec.norm_text(str(deck["slides"][x].get("title") or ""))
         if t and t in by_title and spec.LOOK_V3:   # the shipped look (the old one titles the proposition and the idea with one line)
             add("repeated_line", "error", x,
-                f"the same title as slide {story.index(by_title[t]) + 1}, \"{str(deck['slides'][x].get('title') or '')[:60]}\" (a title said twice): "
-                "say what this one does, or hold one in the reserve")
+                f"the same title as slide {story.index(by_title[t]) + 1} (a title said twice: \"{str(deck['slides'][x].get('title'))[:60]}\"): say what this one does, or hold one in the reserve")
         by_title.setdefault(t, x)
     seen, said_by = {}, {}
     v3 = bool(spec.LOOK_V3)   # deck-look (fix 2, Q13): a sentence is said once, the titles and the campaign line included, from four words

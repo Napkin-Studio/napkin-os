@@ -531,7 +531,38 @@ def _same(a: str, b: str) -> bool:
     return len(short.split()) >= 3 and f" {short} " in f" {long_} " and len(long_.split()) <= SAME_RATIO * len(short.split())
 
 
-def say_once(deck: dict) -> list:
+def spare_lines(st: dict, inp=None) -> dict:
+    """deck-carry (owner, 2026-12-10): ``{slide type: [{text, refs}]}``, the stages' own material a slide of that type may stand on when
+    say_once leaves it with nothing under its title: an investor section's statement, points and stats (stage i), and for a problem slide
+    the brief's barrier. Every line carries the refs its stage gave it; nothing is written here."""
+    out: dict = {}
+    for sec in ((st or {}).get("i") or {}).get("sections") or []:
+        if not isinstance(sec, dict) or not sec.get("type"):
+            continue
+        refs = list(dict.fromkeys(r for p in sec.get("points") or [] if isinstance(p, dict) for r in p.get("refs") or []))
+        rows = out.setdefault(sec["type"], [])
+        if str(sec.get("statement") or "").strip():
+            rows.append({"text": str(sec["statement"]).strip(), "refs": refs})
+        rows += [{"text": str(p["text"]).strip(), "refs": list(p.get("refs") or [])} for p in sec.get("points") or []
+                 if isinstance(p, dict) and str(p.get("text") or "").strip() and p.get("basis") != "proposal"]
+        rows += [{"text": f"{x['value']}: {x['label']}", "refs": list(x.get("refs") or [])} for x in sec.get("stats") or []
+                 if isinstance(x, dict) and x.get("value") and x.get("label") and x.get("refs")]
+    bar = ((getattr(inp, "brief", None) or {}).get("barrier") or {}) if inp is not None else {}
+    if isinstance(bar.get("value"), str) and bar["value"].strip():
+        out.setdefault("problem", []).append({"text": bar["value"].strip(), "refs": ["brief:barrier"]})
+    return out
+
+
+#: A spare line shares at most this share of its words with the title (else it says the title again in other words).
+SPARE_OVERLAP = 0.6
+
+
+def _close_to(a: str, b: str) -> bool:
+    wa, wb = set(spec.norm_text(a).split()), set(spec.norm_text(b).split())
+    return bool(wa and wb) and len(wa & wb) / max(len(wa), len(wb)) >= SPARE_OVERLAP
+
+
+def say_once(deck: dict, spare: dict | None = None) -> list:
     """A slide never says the same sentence twice (owner, 2026-12-10: an investor 'problem' slide said 'Farms lose water to guesswork.' as its
     title, its statement and its one point). Per slide, in reading order (the title, then statement, callout, quote, card and text blocks,
     then bullet points, then small print), a block or a bullet point whose words are the same as one already said (_same: case and
@@ -598,7 +629,16 @@ def say_once(deck: dict) -> list:
                 kept.append((t, b))
         if dropped:
             sl["blocks"] = [b for b in blocks if id(b) not in gone]
-            out.append({"slide": sid, "dropped": dropped})
+            row = {"slide": sid, "dropped": dropped}
+            if not any(not b.get("internal") for b in sl["blocks"]):   # nothing left under the title: the stages' own material, else the title alone
+                said = [str(sl.get("title") or "")] + dropped
+                got = next((x for x in (spare or {}).get(sl.get("type")) or [] if x.get("refs") and not any(_close_to(x["text"], t) for t in said)), None)
+                if got:
+                    sl["blocks"].append({"kind": "statement", "text": got["text"], "refs": list(got["refs"]), "basis": "fact"})
+                    row["filled"] = got["text"]
+                else:
+                    row["title_only"] = True
+            out.append(row)
     return out
 
 

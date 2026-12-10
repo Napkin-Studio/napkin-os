@@ -359,3 +359,57 @@ def test_a_route_name_that_is_the_campaign_line_stays_as_the_sign_off():
     deck = assemble.build(_inp(), st, client="Lumen Water", project="Water")
     sl = next(s for s in deck["slides"].values() if s["type"] == "execution" and s["title"] == "Out-of-home: posters")
     assert "route's name" not in sl["notes"]
+
+
+# a slide say_once leaves with its title alone (owner, 2026-12-10: never drawn as empty cards)
+
+def _bare_problem():
+    return {"type": "problem", "section": "Problem", "title": "Farms lose water to guesswork.", "claims": [], "status": "drafted", "requirements": [],
+            "footnotes": [], "notes": "", "blocks": [{"kind": "statement", "text": "Farms lose water to guesswork.", "refs": ["prompt:2"]}]}
+
+
+def test_a_slide_left_bare_takes_the_stages_own_material_with_its_refs_never_a_rewording():
+    st = {"i": {"sections": [{"type": "problem", "title": "Farms lose water because irrigation runs on guesswork.", "statement": "Farms lose water to guesswork.",
+                              "points": [{"text": "Farms water by habit and lose a third of it.", "refs": ["doc:3"], "basis": "fact"},
+                                         {"text": "We will ask the founders how much.", "refs": [], "basis": "proposal"}], "stats": []}]}}
+    spare = assemble.spare_lines(st)
+    sl = _bare_problem()
+    got = assemble.say_once({"order": ["s01"], "slides": {"s01": sl}}, spare)
+    assert got[0]["filled"] == "Farms water by habit and lose a third of it."
+    assert sl["blocks"] == [{"kind": "statement", "text": "Farms water by habit and lose a third of it.", "refs": ["doc:3"], "basis": "fact"}]
+    sl = _bare_problem()   # only the title said again in other words, or a line with no refs: the title alone
+    got = assemble.say_once({"order": ["s01"], "slides": {"s01": sl}}, {"problem": [{"text": "Farms lose their water to guesswork.", "refs": ["p"]},
+                                                                                   {"text": "Something new and unsourced here.", "refs": []}]})
+    assert got[0].get("title_only") and sl["blocks"] == []
+
+
+def test_a_title_alone_is_set_large_and_a_list_layout_never_takes_a_slide_with_nothing_on_it(monkeypatch):
+    from deck import layouts
+    monkeypatch.setattr(spec, "LOOK_V3", True)
+    lib = layouts.load(force=True)
+    sl = {**_bare_problem(), "blocks": []}
+    assert layouts.pick(sl, library=lib) == "big_statement"
+    assert not any(layouts._matches(lay, sl, [], frozenset()) for lay in lib.values() if lay.get("purpose") == "list")
+    small = {**sl, "blocks": [{"kind": "small", "text": "Source: the brief."}]}
+    assert layouts.pick(small, library=lib) not in [k for k, v in lib.items() if v.get("purpose") == "list"]
+    layouts.load(force=True)
+
+
+def test_the_pptx_draws_a_title_alone_large_never_as_cards(tmp_path, monkeypatch):
+    from pptx import Presentation
+
+    from deck import layouts, render_pptx
+    from deck.bench import fixtures as fx
+    monkeypatch.setattr(spec, "LOOK_V3", True)
+    layouts.load(force=True)
+    deck = json.loads((fx.FIXTURE_ROOT / "lumen_water" / "golden_deck.json").read_text())
+    sid = next(x for x in deck["order"] if deck["slides"][x]["type"] == "insight")
+    deck["slides"][sid]["blocks"] = []
+    render_pptx.render(deck, inputs.Inputs(brief={}), tmp_path / "a.pptx", layouts_out=tmp_path / "a.json")
+    rec = json.loads((tmp_path / "a.json").read_text())["slides"][sid]
+    assert rec["id"] == "big_statement" and not rec.get("fallback"), rec
+    sl = Presentation(str(tmp_path / "a.pptx")).slides[deck["order"].index(sid)]
+    title = next(sh for sh in sl.shapes if sh.name == "Title")
+    assert title.text_frame.text.lower().startswith(deck["slides"][sid]["title"].lower()[:12])
+    assert max(r.font.size.pt for p in title.text_frame.paragraphs for r in p.runs if r.font.size) >= 36
+    layouts.load(force=True)

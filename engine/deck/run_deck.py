@@ -2213,7 +2213,7 @@ def main(argv=None):
         rep["slide_level"] = slide_level.run(a.slide_level, deck, a.stages, live=a.live, profile=profile)
     _red_team(a, deck, inp, profile, rep)
     _stamp_pinned(a, deck, deck_ctx)   # a slide the person pinned is left as it is (stamped again, the same, before the plan)
-    said = assemble.say_once(deck)   # owner, 2026-12-10: after stage e and the red team, no slide says one sentence twice (every type)
+    said = assemble.say_once(deck, assemble.spare_lines(st, inp))   # owner, 2026-12-10: after stage e and the red team, no slide says one sentence twice (every type)
     if said:
         rep["said_once"] = said
     if spec.FINISH:   # finish fixes: stage e's and the red team's words pass the same annotation rule as the build's (notes, never the slide)
