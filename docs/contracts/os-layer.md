@@ -1412,6 +1412,15 @@ freely, never redefine.
   low certainty, and the §7 lock list. The shell renders it as the OS layer's
   decision blocks. `/open` above names the lock list alone; it is not built,
   and the path is taken today by the launcher's open-a-document route.
+- `/data` (landed 2026-12-10): the open document as it now stands,
+  `{id, revision, version, data, edits}`, the shape a `/api-proxy` reply's
+  `clan` has; `409` when no document is open. When the shell changes the
+  document outside the app (a link, a client's answer, a suggestion settled)
+  it posts `clan:dataupdated` to the frame; the frame's bridge reads `/data`,
+  puts its `data` in `window.__CLAN__.data`, then dispatches
+  `clan:dataupdated` with `detail {source: 'shell', version}`. A failed read
+  leaves the page's copy as it was and still dispatches
+  (features/shell-change-refreshes-page).
 - On the server, `/api-proxy` becomes a dispatch into the handler registry. The
   desktop keeps the transport; it does not assemble prompts.
 
