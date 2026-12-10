@@ -96,7 +96,8 @@
         "connectedVideo": { "type": "boolean", "description": "Connected video (features/connected-video.clan): How shots join (As one film), run planning, takes over several shots, landing frames, Remake just this shot; and on the relay, a clip's mode, lastFrame, cuts and redo window. false is the kill switch: those are refused flag_off and Make clips sends each shot alone.", "default": true },
         "artDirectorPlan": { "type": "boolean", "description": "The size planner (features/art-director.clan, slice C): Claude plans each size of an Art Director set before it is made. false is the kill switch: the plan step answers with the rules (today's methods, models and type layout), free.", "default": true },
         "autoModel": { "type": "boolean", "default": true, "description": "Auto: with no pick, Dex picks the model on generate, frame, region_edit and single clips (features/claude-layer.clan). false: the routed default, as before." },
-        "layers": { "type": "boolean", "default": false, "description": "Split into layers in the Image editor and the Art Director (features/delayering.clan): op delayer and its controls. Off until the owner's UAT walk; off, a delayer job answers flag_off." }
+        "layers": { "type": "boolean", "default": false, "description": "Split into layers in the Image editor and the Art Director (features/delayering.clan): op delayer and its controls. Off until the owner's UAT walk; off, a delayer job answers flag_off." },
+        "producer": { "type": "boolean", "default": false, "description": "Pro mode (features/pt-producer.clan): Make it for me on the Film node, the Producer's run up to clips. Off by default; absent means off. Web only: every job it sends is one the relay already takes." }
       },
       "additionalProperties": false
     },

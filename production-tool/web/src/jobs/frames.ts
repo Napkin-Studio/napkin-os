@@ -132,7 +132,7 @@ export async function frameInput(relay: Relay, d: ProductionDocument, index: num
 
 /** Draw the frame for the shot at `index` (of `opts.storyboardId`, else the main storyboard): a first
  *  version, or a new one of `parent`. */
-export async function drawFrame(deps: FrameDeps, index: number, how: FrameHow, opts: { text?: string; parent?: Frame; followRun?: string; modelChoice?: ModelChoice; storyboardId?: string; clipAfter?: { videoId?: string; modelChoice?: ModelChoice }; loose?: boolean } = {}): Promise<string> {
+export async function drawFrame(deps: FrameDeps, index: number, how: FrameHow, opts: { text?: string; parent?: Frame; followRun?: string; modelChoice?: ModelChoice; storyboardId?: string; clipAfter?: { videoId?: string; modelChoice?: ModelChoice }; loose?: boolean; jobId?: string } = {}): Promise<string> {
   const d = liveGet(deps.doc)
   const sb = boardOf(d, opts.storyboardId)
   const shot = shotsOf(d, sb?.id)[index]
@@ -142,7 +142,8 @@ export async function drawFrame(deps: FrameDeps, index: number, how: FrameHow, o
   const purpose: JobPurpose = { for: 'frame', shotId: shot.id, how, ...(opts.parent ? { parentFrameId: opts.parent.id } : {}) }
   const parents = opts.parent?.job_id ? [opts.parent.job_id] : []
   const local = { ...(opts.followRun ? { followRun: opts.followRun } : {}), ...(opts.clipAfter ? { clipAfter: opts.clipAfter } : {}) }
-  return deps.runner.submit('frame', input, parents, purpose, undefined, opts.modelChoice, Object.keys(local).length ? { local } : {})
+  // `jobId`: written down by the caller before it is sent (the Producer's run; features/pt-producer.clan).
+  return deps.runner.submit('frame', input, parents, purpose, opts.jobId, opts.modelChoice, Object.keys(local).length ? { local } : {})
 }
 
 /** A picture's own shape (its measured size), for a region edit: the relay asks for the nearest size and
@@ -215,7 +216,9 @@ export const PARALLEL_FRAMES = 2
  *  apart, both completions saw shot 4 open with no job yet, and shot 4 was started, and paid for, twice in the same
  *  ms). A shot is claimed synchronously, before the first await, and let go once its job is in the document. */
 const claimed = new WeakMap<object, Set<string>>()
-const claimsOf = (runner: object): Set<string> => {
+/** The shots claimed for drawing per runner: Draw the rest's and the Producer's (jobs/producer.ts), so neither starts a
+ *  shot the other has picked. */
+export const claimsOf = (runner: object): Set<string> => {
   let set = claimed.get(runner)
   if (!set) claimed.set(runner, (set = new Set()))
   return set

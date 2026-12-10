@@ -1,0 +1,505 @@
+// The Producer's run (features/pt-producer.clan): Make it for me on a Film, up to clips. The real store, runner and mock
+// relay; a stand-in canvas that records where pictures go.
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { rankBetween } from '../../../clan-store/src'
+import type { Board, JobRequest, ProductionDocument } from '../contracts/types'
+import { SnapshotDocumentStore, SnapshotStore, systemUpdate, updateDoc } from '../doc/store'
+import { putBlob } from '../lib/blobs'
+import { initialUi, type ProducerRun, type UiState } from '../doc/ui'
+import type { DocumentStore } from '../doc/types'
+import { newId } from '../lib/ulid'
+import { currentFrame, jobsList, mainStoryboard, mainVideo, refNamed, scriptText, shotsOf } from '../model/selectors'
+import { MockRelay, type MockRenderer } from '../relay/mock'
+import { RelayError } from '../relay'
+import { addRef, addScene, snapshotDoc } from '../test/jobFixtures'
+import { MAYA, modelStore, seedStages } from '../test/model'
+import { newBrief } from '../brief/model'
+import { checkOfInput, type CheckInput, type PictureCheck } from './check'
+import { startFollow } from './follow'
+import { drawFrame, type FrameDeps } from './frames'
+import {
+  carryOn, closeProducer, continueProducer, goProducer, itemState, keyOfName, openProducer, producerBlocked, producerView, stopProducer,
+} from './producer'
+import { producerCanvas, type ProducerCanvas } from './producerCanvas'
+import { JobRunner } from './runner'
+import { resumeChains, wireJobs } from './wire'
+
+const flush = async () => {
+  for (let i = 0; i < 30; i++) await new Promise<void>((r) => setImmediate(r))
+  // Hashing and the blob store answer off the event loop's immediate queue: a moment of real time for them.
+  await new Promise<void>((r) => setTimeout(r, 2))
+}
+
+// Maeve is in two shots (she gets her views); Tom in one (a front only); the harbour is a place (one wide).
+const SCRIPT = [
+  'Maeve, a woman in her sixties with a yellow raincoat, walks along the quay.',
+  'Maeve pours the tea at the window.',
+  'Tom, an old man with a white beard, waves from his boat.',
+].join(' ')
+
+let off: (() => void) | null = null
+afterEach(() => { off?.(); off = null })
+
+interface Placed { kind: 'reference' | 'views' | 'replace'; frameId?: string; key?: string; variant?: string; ids: string[] }
+
+/** The canvas, as the run sees it: boards in the document, every placement written down. */
+function fakeCanvas(doc: DocumentStore, placed: Placed[] = []): ProducerCanvas {
+  return {
+    async board(purpose) {
+      const there = Object.values(doc.get().boards).find((b) => b.purpose === purpose)
+      if (there) return { boardId: there.id, frameId: `frame_${there.id}`, made: false }
+      const id = newId('board')
+      const b: Board = { id, v: 1, field_v: {}, title: purpose === 'character' ? 'Characters' : 'Locations', purpose, rank: rankBetween(null, null) }
+      await systemUpdate(doc, (d) => { d.boards[id] = b }, 'add a board')
+      return { boardId: id, frameId: `frame_${id}`, made: true }
+    },
+    placeReference: (frameId, jobId, name) => void placed.push({ kind: 'reference', frameId, key: name.key, variant: name.variant, ids: [jobId] }),
+    placeViews: (key, views, ids) => void placed.push({ kind: 'views', key, ids: views.map((v) => ids[v]!) }),
+    replace: (old, next) => void placed.push({ kind: 'replace', ids: [old, next] }),
+    has: () => true,
+    reveal: () => {},
+  }
+}
+
+async function setup(opts: { check?: (c: CheckInput, req: JobRequest) => PictureCheck | undefined; script?: string } = {}) {
+  let t = 1_000_000
+  let renders = 0
+  const renderer: MockRenderer = {
+    async render(req) {
+      renders++
+      return [{ blob: new Blob([`${req.op}-${renders}-${Math.random()}`], { type: 'image/png' }), mime: 'image/png', w: 16, h: 9 }]
+    },
+  }
+  const relay = new MockRelay({ renderer, now: () => t, delayMs: 2000, persistKey: null, ...(opts.check ? { check: opts.check } : {}) })
+  const doc = snapshotDoc()
+  const ui = new SnapshotStore<UiState>(initialUi())
+  const runner = new JobRunner(relay, doc, ui)
+  const deps: FrameDeps = { relay, doc, ui, runner }
+  wireJobs(deps)
+  await updateDoc(doc, (d) => { addScene(d, opts.script ?? SCRIPT, 'EXT. HARBOUR - DAWN') })
+
+  // The canvas, as the run sees it: boards in the document, every placement written down.
+  const placed: Placed[] = []
+  const canvas = fakeCanvas(doc, placed)
+  off = producerCanvas.register(canvas)
+
+  let current = runner
+  const land = async () => {
+    t += 5000
+    await current.pollNow()
+    await relay.settled()
+    await current.pollNow()
+    await flush()
+  }
+  /** A reload: the page makes its stores again from what was kept, and a new runner; the old page is gone. */
+  const reload = async () => {
+    runner.stop()
+    const doc2 = new SnapshotDocumentStore(structuredClone(doc.get()), null, 0)
+    const ui2 = new SnapshotStore<UiState>(structuredClone(ui.get()))
+    current = new JobRunner(relay, doc2, ui2)
+    const next: FrameDeps = { relay, doc: doc2, ui: ui2, runner: current }
+    wireJobs(next)
+    current.resume()
+    await resumeChains(next)
+    const settle2 = async () => {
+      for (let i = 0; i < 60; i++) {
+        await flush()
+        const r = ui2.get().producer
+        if (!r || r.stage === 'done' || r.stopped) return
+        await land()
+      }
+    }
+    await settle2()
+    return next
+  }
+  const run = () => ui.get().producer
+  const running = () => jobsList(doc.get()).filter((j) => !['completed', 'failed', 'cancelled'].includes(j.state))
+  /** Land jobs until the run is done or stopped (each landing may start the next step). */
+  const settle = async (max = 60) => {
+    for (let i = 0; i < max; i++) {
+      await flush()
+      const r = run()
+      if (!r || r.stage === 'done' || (r.stopped && !running().length)) return
+      await land()
+    }
+    throw new Error(`the run did not finish: ${JSON.stringify({ stage: run()?.stage, stopped: run()?.stopped, items: run()?.items.map((i) => [i.id, i.tries, i.skipped]), jobs: jobsList(doc.get()).map((j) => [j.id, j.op, j.state, j.purpose]), frames: Object.values(doc.get().frames).map((f) => [f.job_id, f.shot_id]), t: Date.now() }, null, 1)}`)
+  }
+  const videoId = mainVideo(doc.get())!.id
+  const stages: string[] = []
+  ui.subscribe(() => { const s = ui.get().producer?.stage; if (s && stages.at(-1) !== s) stages.push(s) })
+  const ops = () => jobsList(doc.get()).sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0)).map((j) => j.op)
+  const go = async () => {
+    openProducer(deps, videoId)
+    await goProducer(deps)
+  }
+  return { deps, doc, ui, runner, relay, land, settle, run, running, videoId, placed, stages, ops, go, canvas, reload }
+}
+
+type Setup = Awaited<ReturnType<typeof setup>>
+
+const refs = (s: Setup) => Object.values(s.doc.get().refs).map((r) => `${r.key}_${r.variant}`).sort()
+const checks = (s: Setup) => jobsList(s.doc.get()).filter((j) => j.purpose === 'picture_check')
+const sent = (s: Setup, id: string) => s.ui.get().jobs[id]?.request
+
+describe('Make it for me: the whole run, up to clips', () => {
+  it('opens on the steps, starts nothing until Go, and Cancel makes nothing', async () => {
+    const s = await setup()
+    openProducer(s.deps, s.videoId)
+    expect(s.run()).toMatchObject({ reviewing: true, stage: 'script', items: [] })
+    await s.land()
+    expect(jobsList(s.doc.get())).toHaveLength(0)
+    await stopProducer(s.deps)
+    expect(s.run()).toBeUndefined()
+  })
+
+  it('runs its stages in order: script, plan, cast and sets, plan again, frames, then stops before clips', async () => {
+    const s = await setup()
+    await s.go()
+    await s.settle()
+    expect(s.stages).toEqual(['script', 'plan', 'cast', 'replan', 'frames', 'done'])
+    // The plan, the cast's pictures, the plan again, then the frames; never a clip.
+    const ops = s.ops()
+    expect(ops[0]).toBe('shot_list')
+    const second = ops.indexOf('shot_list', 1)
+    expect(second).toBeGreaterThan(ops.indexOf('generate'))
+    expect(ops.slice(1, second).every((o) => o === 'generate' || o === 'view' || o === 'frame')).toBe(true)
+    expect(ops).not.toContain('clip')
+    expect(s.run()?.stage).toBe('done')
+    // Every shot has its frame, made by the run.
+    const shots = shotsOf(s.doc.get())
+    expect(shots.length).toBeGreaterThan(0)
+    for (const sh of shots.filter((x) => x.kind !== 'end_card')) expect(currentFrame(s.doc.get(), sh)).toBeDefined()
+  })
+
+  it('makes the cast and sets: views only for people in two shots or more, named, on their boards, linked into the storyboard', async () => {
+    const s = await setup()
+    await s.go()
+    await s.settle()
+    const d = s.doc.get()
+    // Maeve is in two shots: a front and three views. Tom is in one: a front. The harbour: one wide.
+    expect(refs(s)).toEqual(['harbour_wide', 'maeve_back', 'maeve_front', 'maeve_side', 'maeve_three-quarter', 'tom_front'])
+    // Each named picture is the picture its job made, on the node its placeholder is.
+    for (const name of ['maeve_front', 'tom_front', 'harbour_wide']) {
+      const r = refNamed(d, name)!
+      expect(d.jobs[r.node!]?.outputs?.[0]).toBe(r.asset)
+    }
+    // Characters and Locations boards, made, each picture placed in its key's row there.
+    const boards = Object.values(d.boards)
+    const chars = boards.find((b) => b.purpose === 'character')!
+    const places = boards.find((b) => b.purpose === 'location')!
+    expect([chars.title, places.title]).toEqual(['Characters', 'Locations'])
+    expect(s.placed.filter((p) => p.kind === 'reference').map((p) => [p.frameId, p.key, p.variant])).toEqual([
+      [`frame_${chars.id}`, 'maeve', 'front'], [`frame_${chars.id}`, 'tom', 'front'], [`frame_${places.id}`, 'harbour', 'wide'],
+    ])
+    expect(s.placed.filter((p) => p.kind === 'views').map((p) => p.key)).toEqual(['maeve'])
+    // Both boards are linked into the storyboard as inputs.
+    const sb = mainStoryboard(d)!
+    const links = Object.values(d.links).filter((l) => l.from.kind === 'board' && l.to.kind === 'storyboard' && l.to.id === sb.id)
+    expect(links.map((l) => [l.from.id, l.role]).sort()).toEqual([[chars.id, 'input'], [places.id, 'input']].sort())
+    // A person's picture is made from the sheet's look; a place's says no people. The brief and Brand Clan come in
+    // through the Film's scope, as for any generate.
+    const front = sent(s, refNamed(d, 'maeve_front')!.node!)!
+    expect(front.input.text).toMatch(/Maeve: a woman in her sixties with a yellow raincoat/)
+    expect(sent(s, refNamed(d, 'harbour_wide')!.node!)!.input.text).toMatch(/no people/)
+    // The views come from Maeve's front.
+    const view = sent(s, refNamed(d, 'maeve_side')!.node!)!
+    expect(view.op).toBe('view')
+    expect(view.input.image?.sha256).toBe(refNamed(d, 'maeve_front')!.asset)
+    // The plan again was sent with them, so the shots name them.
+    const plans = jobsList(d).filter((j) => j.op === 'shot_list')
+    expect(plans).toHaveLength(2)
+    const again = sent(s, plans.sort((a, b) => (a.created_at < b.created_at ? -1 : 1))[1].id)!
+    expect(again.input.text).toMatch(/@maeve, @tom, @harbour_wide/)
+    expect((again.input.refs ?? []).map((r) => r.name)).toEqual(expect.arrayContaining(['maeve_front', 'tom_front', 'harbour_wide']))
+    // Nodes and boards it made are tagged for the person.
+    expect(s.ui.get().madeForYou).toEqual(expect.arrayContaining([chars.id, places.id]))
+  })
+
+  it('makes nothing a linked picture covers, and says it used it', async () => {
+    const s = await setup()
+    const sha = await putBlob(new Blob(['maeve, as the person drew her'], { type: 'image/png' }))
+    await updateDoc(s.doc, (d) => {
+      const r = addRef(d, 'maeve', 'front', sha)
+      const id = newId('link')
+      d.links[id] = { id, v: 1, field_v: {}, from: { kind: 'ref', id: r.id }, to: { kind: 'video', id: s.videoId }, role: 'character' }
+    })
+    await s.go()
+    await s.settle()
+    expect(refs(s)).toEqual(['harbour_wide', 'maeve_front', 'tom_front'])
+    expect(s.run()!.reused).toEqual([{ of: 'Maeve', name: '@maeve_front' }])
+    expect(s.placed.some((p) => p.key === 'maeve')).toBe(false)
+  })
+
+  it('checks every picture once it lands, against what it should show', async () => {
+    const s = await setup()
+    await s.go()
+    await s.settle()
+    const d = s.doc.get()
+    const items = s.run()!.items
+    const pictures = items.filter((i) => !i.skipped)
+    expect(checks(s)).toHaveLength(pictures.length)
+    for (const it of pictures) expect(itemState(d, it)).toBe('passed')
+    const front = items.find((i) => i.id === 'ref:maeve:front')!
+    const c = checkOfInput(sent(s, front.tries[0].check!)!.input)!
+    expect(c).toMatchObject({ kind: 'reference', picture: { sha256: refNamed(d, 'maeve_front')!.asset } })
+    expect(c.expect).toMatch(/@maeve_front, Maeve: a woman in her sixties/)
+    // A view is checked against its front; a frame against its shot's words and the references it was sent.
+    const side = items.find((i) => i.id === 'ref:maeve:side')!
+    expect(checkOfInput(sent(s, side.tries[0].check!)!.input)!.refs?.map((r) => r.name)).toEqual(['maeve_front'])
+    const frame = items.find((i) => i.kind === 'frame')!
+    const fc = checkOfInput(sent(s, frame.tries[0].check!)!.input)!
+    expect(fc.kind).toBe('frame')
+    expect(fc.expect).toMatch(/^Shot 1\./)
+    // A check is never sent on Auto: there is nothing to pick a model for.
+    expect(sent(s, front.tries[0].check!)!.autoModel).toBeUndefined()
+  })
+
+  it('makes a wrong picture again once with the check\'s words, then keeps it and flags it', async () => {
+    const s = await setup({
+      check: (c) => (c.expect.includes('@tom_front') ? { verdict: 'fix', problems: ['Tom has no beard.'], fixWords: 'Give Tom a full white beard.', by: 'claude' } : undefined),
+    })
+    await s.go()
+    await s.settle()
+    const tom = s.run()!.items.find((i) => i.id === 'ref:tom:front')!
+    expect(tom.tries).toHaveLength(2)
+    expect(itemState(s.doc.get(), tom)).toBe('flagged')
+    // Made again with the words, in place of the first, and the second check knew the first's problems.
+    const second = sent(s, tom.tries[1].job)!
+    expect(second.input.text).toMatch(/Give Tom a full white beard\./)
+    expect(s.placed.find((p) => p.kind === 'replace')?.ids).toEqual([tom.tries[0].job, tom.tries[1].job])
+    expect(checkOfInput(sent(s, tom.tries[1].check!)!.input)!.previous).toEqual({ problems: ['Tom has no beard.'] })
+    // The name moved to the picture made again.
+    expect(refNamed(s.doc.get(), 'tom_front')!.node).toBe(tom.tries[1].job)
+    // The report flags it; the run still finished.
+    expect(producerView(s.doc.get(), s.run()!).flagged.map((i) => i.id)).toEqual(['ref:tom:front'])
+    expect(s.run()!.stage).toBe('done')
+  })
+
+  it('makes a frame again once with the check\'s words, as a new version of it', async () => {
+    let n = 0
+    const s = await setup({ check: (c) => (c.kind === 'frame' && c.expect.startsWith('Shot 1.') && n++ === 0 ? { verdict: 'fix', problems: ['Two Maeves.'], fixWords: 'Only one Maeve.', by: 'claude' } : undefined) })
+    await s.go()
+    await s.settle()
+    const f = s.run()!.items.find((i) => i.kind === 'frame')!
+    expect(f.tries).toHaveLength(2)
+    expect(itemState(s.doc.get(), f)).toBe('passed')
+    const again = sent(s, f.tries[1].job)!
+    expect(again.input.text).toBe('Only one Maeve.')
+    expect(again.purpose).toBe('frame again')
+    expect(currentFrame(s.doc.get(), f.shotId)!.job_id).toBe(f.tries[1].job)
+  })
+
+  it('never makes a picture again when the check could not tell', async () => {
+    const s = await setup({ check: () => ({ verdict: 'unverifiable', problems: [], by: 'none' }) })
+    await s.go()
+    await s.settle()
+    const items = s.run()!.items.filter((i) => !i.skipped)
+    for (const it of items) expect(it.tries).toHaveLength(1)
+    expect(producerView(s.doc.get(), s.run()!).unchecked).toBe(items.length)
+  })
+
+  it('a check that fails reads as not checked and is never a reason to make it again', async () => {
+    const s = await setup()
+    const create = s.relay.createJob.bind(s.relay)
+    vi.spyOn(s.relay, 'createJob').mockImplementation(async (req) => {
+      if (req.op === 'frame' && checkOfInput(req.input)) throw new RelayError({ code: 'internal', message: 'The check timed out.', retryable: false }, 400)
+      return create(req)
+    })
+    await s.go()
+    await s.settle()
+    expect(s.run()!.stage).toBe('done')
+    for (const it of s.run()!.items.filter((i) => !i.skipped)) {
+      expect(it.tries).toHaveLength(1)
+      expect(itemState(s.doc.get(), it)).toBe('unchecked')
+    }
+  })
+})
+
+describe('stop, carry on, reload', () => {
+  it('Stop ends after the jobs running now; Carry on finishes without making anything twice', async () => {
+    const s = await setup()
+    await s.go()
+    for (let i = 0; i < 4 && s.run()!.stage !== 'cast'; i++) await s.land()
+    expect(s.run()!.stage).toBe('cast')
+    await flush()
+    const before = jobsList(s.doc.get()).length
+    await stopProducer(s.deps)
+    expect(s.run()!.cancel).toBe(true)
+    await s.settle()
+    expect(s.run()!.stopped).toEqual({})
+    // Nothing new started after Stop: only what was running landed (and nothing else was sent).
+    const afterStop = jobsList(s.doc.get()).length
+    expect(afterStop).toBe(before)
+    await s.land()
+    expect(jobsList(s.doc.get()).length).toBe(afterStop)
+    await carryOn(s.deps)
+    await s.settle()
+    expect(s.run()!.stage).toBe('done')
+    for (const it of s.run()!.items.filter((i) => !i.skipped)) expect(it.tries).toHaveLength(1)
+    expect(jobsList(s.doc.get()).filter((j) => j.op === 'generate')).toHaveLength(3)
+  })
+
+  it('a reload carries on from the jobs it wrote down, and never makes the same picture twice', async () => {
+    const s = await setup()
+    await s.go()
+    for (let i = 0; i < 3 && !s.run()!.items.some((it) => it.tries.length); i++) await s.land()
+    const inFlight = s.run()!.items.flatMap((it) => it.tries.map((t) => t.job))
+    expect(inFlight.length).toBeGreaterThan(0)
+    // The page closes and opens again: its stores from what was kept, a new runner.
+    const next = await s.reload()
+    const run = next.ui.get().producer!
+    expect(run.stage).toBe('done')
+    for (const it of run.items.filter((x) => !x.skipped)) expect(it.tries).toHaveLength(1)
+    expect(jobsList(next.doc.get()).filter((j) => j.op === 'generate')).toHaveLength(3)
+    for (const id of inFlight) expect(next.doc.get().jobs[id]?.state).toBe('completed')
+  })
+
+  it('a try written down and never sent is sent under the same id', async () => {
+    const s = await setup()
+    await s.go()
+    for (let i = 0; i < 4 && s.run()!.stage !== 'cast'; i++) await s.land()
+    await flush()
+    // As if the page closed between writing the try down and sending it.
+    const lost = newId('job')
+    s.ui.update((u) => {
+      const it = u.producer!.items.find((x) => x.id === 'ref:harbour:wide')!
+      it.tries = [{ job: lost }]
+    })
+    await continueProducer(s.deps)
+    await s.settle()
+    const harbour = s.run()!.items.find((x) => x.id === 'ref:harbour:wide')!
+    expect(harbour.tries.map((t) => t.job)).toEqual([lost])
+    expect(s.doc.get().jobs[lost]?.op).toBe('generate')
+    expect(refNamed(s.doc.get(), 'harbour_wide')!.node).toBe(lost)
+  })
+})
+
+describe('one run per film', () => {
+  it('refuses a second run while one is open, and a run while Update what follows runs', async () => {
+    const s = await setup()
+    await s.go()
+    expect(() => openProducer(s.deps, s.videoId)).not.toThrow() // the same film: the box is open already
+    const other = newId('video')
+    await updateDoc(s.doc, (d) => {
+      d.videos[other] = { ...structuredClone(d.videos[s.videoId]), id: other }
+      const l = newId('link')
+      d.links[l] = { id: l, v: 1, field_v: {}, from: { kind: 'script', id: Object.values(d.scripts)[0].id }, to: { kind: 'video', id: other }, role: 'drives' }
+    })
+    expect(producerBlocked(s.doc.get(), s.ui.get(), other)).toMatch(/making another film/)
+    expect(() => openProducer(s.deps, other)).toThrow(/making another film/)
+    // Update what follows refuses while the run is making the film.
+    await expect(startFollow(s.deps, undefined, { scope: { kind: 'missing' } })).rejects.toThrow(/The Producer is making this film/)
+    await s.settle()
+    closeProducer(s.deps)
+    // And the run refuses while an update runs.
+    s.ui.update((u) => { u.following = { id: 'follow_x', startedAt: '', ad: false, clipShots: [], framesDone: [], clipsDone: [], adDone: false } })
+    expect(producerBlocked(s.doc.get(), s.ui.get(), s.videoId)).toMatch(/An update is running/)
+    expect(() => openProducer(s.deps, s.videoId)).toThrow(/An update is running/)
+  })
+
+  it('passes by a shot the person draws themselves', async () => {
+    const s = await setup()
+    await s.go()
+    for (let i = 0; i < 20 && s.run()!.stage !== 'frames'; i++) await s.land()
+    await flush()
+    // The person draws shot 2 by hand before the run reaches it.
+    const shots = shotsOf(s.doc.get())
+    // Shot 2 waits for shot 1's frame, so the run has not started it.
+    expect(s.run()!.items.find((i) => i.shotId === shots[1].id)!.tries).toEqual([])
+    await drawFrame(s.deps, 1, 'next', { loose: true })
+    await s.settle()
+    expect(s.run()!.items.find((i) => i.shotId === shots[1].id)!.skipped).toBe('yours')
+    expect(s.run()!.stage).toBe('done')
+    expect(jobsList(s.doc.get()).filter((j) => j.op === 'frame' && j.node.kind === 'shot' && j.node.id === shots[1].id)).toHaveLength(1)
+  })
+
+  it('a job the relay refuses stops the run with its reason, and what was made stays', async () => {
+    const s = await setup()
+    const create = s.relay.createJob.bind(s.relay)
+    vi.spyOn(s.relay, 'createJob').mockImplementation(async (req) => {
+      if (req.op === 'generate' && /harbour/i.test(req.input.text ?? '')) throw new RelayError({ code: 'spend_stop', message: 'Your agency has reached its spending limit for now.', retryable: false }, 402)
+      return create(req)
+    })
+    await s.go()
+    await s.settle()
+    const run = s.run() as ProducerRun
+    expect(run.stopped?.reason).toMatch(/@harbour_wide: .*spending limit/)
+    expect(run.stage).toBe('cast')
+    // What was made stays, named.
+    expect(refNamed(s.doc.get(), 'maeve_front')?.asset).toBeDefined()
+  })
+})
+
+describe('the script', () => {
+  it('with no script, the Script agent drafts one from the linked brief and the run keeps it, then plans from it', async () => {
+    const store = modelStore()
+    await store.create(MAYA, 'Stay a while')
+    await store.flush()
+    await seedStages(store)
+    const d0 = store.get() as unknown as ProductionDocument
+    const videoId = mainVideo(d0)!.id
+    const brief = newBrief({ documentId: 'doc-kilbeg', title: 'Stay a while', appId: 'ie.napkin.brief-maker', dataSha256: `sha256:${'c'.repeat(64)}`, version: 1,
+      data: { title: 'Stay a while', proposition: 'The kettle is always on at the lighthouse.' } } as never, 'link')
+    await systemUpdate(store, (d) => {
+      d.briefs ??= {}
+      d.briefs[brief.id] = brief
+      const l = newId('link')
+      d.links[l] = { id: l, v: 1, field_v: {}, from: { kind: 'brief', id: brief.id }, to: { kind: 'video', id: videoId }, role: 'brief' }
+    }, 'seed')
+    await store.flush()
+    let t = 1_000_000
+    const relay = new MockRelay({ renderer: { async render(req) { return [{ blob: new Blob([`${req.op}-${Math.random()}`], { type: 'image/png' }), mime: 'image/png', w: 16, h: 9 }] } }, now: () => t, delayMs: 2000, persistKey: null })
+    const ui = new SnapshotStore<UiState>(initialUi())
+    const runner = new JobRunner(relay, store, ui)
+    const deps: FrameDeps = { relay, doc: store, ui, runner }
+    wireJobs(deps)
+    off = producerCanvas.register(fakeCanvas(store))
+    expect(producerBlocked(store.get() as unknown as ProductionDocument, ui.get(), videoId)).toBeNull()
+    openProducer(deps, videoId)
+    await goProducer(deps)
+    for (let i = 0; i < 60 && ui.get().producer?.stage !== 'done' && !ui.get().producer?.stopped; i++) {
+      t += 5000
+      await runner.pollNow()
+      await relay.settled()
+      await runner.pollNow()
+      await flush()
+      await store.flush()
+    }
+    const run = ui.get().producer!
+    expect(run.stopped).toBeUndefined()
+    expect(run.stage).toBe('done')
+    const d = store.get() as unknown as ProductionDocument
+    // The draft was a write job from the brief, kept: the script has its words and no open draft is left.
+    const write = jobsList(d).find((j) => j.op === 'write')!
+    expect(ui.get().jobs[write.id].request!.input.write).toMatchObject({ intent: 'draft', mode: 'draft' })
+    expect(run.scriptJob).toBe(write.id)
+    expect(run.made.script).toBe(true)
+    expect(scriptText(d, run.scriptId!)).toMatch(/kettle|lighthouse|Stay a while/i)
+    expect(Object.values(d.suggestions ?? {}).filter((x) => x.state === 'open')).toHaveLength(0)
+    // Then the plan, from those words.
+    const plan = jobsList(d).find((j) => j.op === 'shot_list')!
+    expect(ui.get().jobs[plan.id].request!.input.script).toMatch(/kettle|lighthouse|Stay a while/i)
+    expect(shotsOf(d, run.storyboardId).length).toBeGreaterThan(0)
+  })
+})
+
+describe('names', () => {
+  it('a sheet name becomes a key: lower case, letters and digits, its telling words', () => {
+    expect(keyOfName('Maeve')).toBe('maeve')
+    expect(keyOfName('Old Tom')).toBe('tom')
+    expect(keyOfName('The harbour')).toBe('harbour')
+    expect(keyOfName('Lamp room')).toBe('lamproom')
+    expect(keyOfName('3')).toBe('xx')
+  })
+
+  it('a taken key gets the next number, so a person\'s front stays front', async () => {
+    const s = await setup()
+    const sha = await putBlob(new Blob(['another tom'], { type: 'image/png' }))
+    await updateDoc(s.doc, (d) => { addRef(d, 'tom', 'front', sha) })
+    await s.go()
+    await s.settle()
+    expect(refs(s)).toEqual(expect.arrayContaining(['tom2_front', 'tom_front']))
+  })
+})
+
+export type { ProductionDocument }

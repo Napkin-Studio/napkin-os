@@ -274,7 +274,8 @@ export const AUTO_OPS: readonly Op[] = ['generate', 'frame', 'region_edit', 'cli
 /** Whether a request can go on Auto: an Auto op, not an edit plan or one of its steps (their models are the plan's), and a
  *  clip only with no mode or mode frames (a take, its refs or a window keep the rule's model). The relay has the last say. */
 export function autoEligible(op: Op, input: Pick<JobInput, 'mode' | 'editPlan' | 'planned'>): boolean {
-  if (!AUTO_OPS.includes(op) || input.editPlan || input.planned) return false
+  // A picture check makes nothing: there is no model to pick (features/pt-producer.clan).
+  if (!AUTO_OPS.includes(op) || input.editPlan || input.planned || !!(input as Pick<JobInput, 'check'>).check) return false
   return op !== 'clip' || !input.mode || input.mode === 'frames'
 }
 

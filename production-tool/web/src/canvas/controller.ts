@@ -19,6 +19,7 @@ import { systemUpdate } from '../doc/store'
 import { markStale } from '../doc/remove'
 import { assetRef } from '../jobs/assets'
 import { namedInput, unnamedInput } from '../jobs/select'
+import { viewInput, viewInputs } from '../jobs/views'
 import { linkedTexts } from '../jobs/linkedText'
 import { briefTrayRow } from '../stages/trayScope'
 import { brandRows, type BrandChoice, type BrandRow } from '../jobs/context'
@@ -27,7 +28,7 @@ import { countRefs, kindOfRole, type RefKind, type RefLimits } from './refBudget
 import { landingWhy } from '../jobs/landing'
 import { ratioInWords } from '../jobs/ratioInWords'
 import { boardFrame, fitInto, holdFields, tellFull, withFields } from './boards/fitting'
-import { bringIntoView } from './boards/boards'
+import { bringIntoView, newBoard } from './boards/boards'
 import { boardForRole, placeOnBoard, roleOfElement } from './boards/arrange'
 import { applySketchFrame } from '../jobs/handlers'
 import { LOCAL_PERSON } from '../jobs/runner'
@@ -956,28 +957,40 @@ export class CanvasController {
 
   // ── views: any named image is a key's front; the others are generated from it ──
 
-  /** What every view of a key is made from: its front's picture and shape, and the key's other named pictures. */
+  /** What every view of a key is made from (jobs/views.ts), with the front's element and its measured shape as the
+   *  fallback when the document has no size for its picture. */
   private async viewInputs(key: Key) {
     const doc = this.doc()
-    const front = refByName(doc, `${key}_front`)
-    if (!front) throw new Error(`Set an image as ${key}'s front first.`)
-    const frontEl = front.node ? this.nodeEl(front.node) : undefined
-    if (!front.asset) throw new Error(`${key}'s front has no picture.`)
-    const image = await assetRef(this.s.relay, front.asset)
-    // Other variants of the key keep the identity (up to 3, KEY_EXTRAS in lib/names.ts).
-    const refs: JobInputRef[] = []
-    for (const r of refsList(doc).filter((x) => x.key === key && x.id !== front.id && x.asset).slice(0, 3)) refs.push(await namedInput(this.s.relay, doc, r))
-    // The views keep the front's exact shape, so they line up with it (frame-aspect).
-    const known = doc.assets[front.asset]
-    const aspect: Aspect = known?.w && known?.h ? { w: known.w, h: known.h } : frontEl ? this.aspectOfEl(frontEl) : { w: 4, h: 5 }
-    // Who or what the views are of (UAT round 1 IMG-11): a character's front goes as a person, and the words say who.
-    const subject: JobInput['subject'] = { role: keyNamed(doc, key)?.role ?? front.role, name: key, ...(front.label?.trim() ? { label: front.label.trim().slice(0, 120) } : {}) }
-    return { front, frontEl, image, refs, aspect, subject, parents: front.node ? [front.node] : [] }
+    const named = refByName(doc, `${key}_front`)
+    const frontEl = named?.node ? this.nodeEl(named.node) : undefined
+    const v = await viewInputs(this.s.relay, doc, key, frontEl ? this.aspectOfEl(frontEl) : undefined)
+    return { ...v, frontEl }
   }
 
-  /** Generate the other views of a key from its front (any image named key_front). */
-  async makeViews(key: Key, views: View[] = OTHER_VIEWS, modelChoice?: ModelChoice) {
-    const { front, frontEl, image, refs, aspect, subject, parents } = await this.viewInputs(key)
+  /** Generate the other views of a key from its front (any image named key_front). `ids`: the job id of each view,
+   *  written down by the caller before anything is sent (the Producer's run, features/pt-producer.clan). */
+  async makeViews(key: Key, views: View[] = OTHER_VIEWS, modelChoice?: ModelChoice, ids: Partial<Record<View, string>> = {}) {
+    const v = await this.viewInputs(key)
+    const placed = this.placeViews(key, views, ids, v)
+    // Every view is written down at once, before any of them is answered: one at a time, a reload
+    // while the first was being directed left the others placed and never sent (2026-10-15).
+    // The front's own shape: the relay asks for the nearest size and crops back to it.
+    await Promise.all(placed.map((p) => this.s.runner.submit('view', viewInput(v, p.view), v.parents, { for: 'canvas' }, p.jobId, modelChoice)))
+  }
+
+  /**
+   * The placeholders of a key's views: a row right of its front (else under it), clear of anything there, each with
+   * an arrow from the front; on the front's board when it is on one, in its row. No job is sent. Returns each view's
+   * job id (the element's id). `v`: the views' inputs when the caller has them.
+   */
+  placeViews(key: Key, views: readonly View[], ids: Partial<Record<View, string>> = {}, v?: { front: NamedRef; aspect: Aspect; parents: string[] }): { jobId: string; view: View }[] {
+    const doc = this.doc()
+    const front = v?.front ?? refByName(doc, `${key}_front`)
+    if (!front) throw new Error(`Set an image as ${key}'s front first.`)
+    const frontEl = front.node ? this.nodeEl(front.node) : undefined
+    const known = front.asset ? doc.assets[front.asset] : undefined
+    const aspect: Aspect = v?.aspect ?? (known?.w && known?.h ? { w: known.w, h: known.h } : frontEl ? this.aspectOfEl(frontEl) : { w: 4, h: 5 })
+    const parents = v?.parents ?? (front.node ? [front.node] : [])
     const els = this.els()
     const anchor = frontEl ? bounds([frontEl]) : { minX: 0, minY: 0, maxX: 0, maxY: 0 }
     const size = nodeSize(aspect)
@@ -988,7 +1001,7 @@ export class CanvasController {
     let prev: El | undefined
     let x = slot.x
     for (const view of views) {
-      const jobId = newId('job')
+      const jobId = ids[view] ?? newId('job')
       let gen = makeGenPlaceholder(this.canvas, jobId, 'view', parents, { x, y: slot.y }, size, view)
       x += size.w + 40
       let all = this.onSourceBoard([...this.els(), gen], gen, frontEl, prev)
@@ -1002,10 +1015,52 @@ export class CanvasController {
       placed.push({ jobId, view })
     }
     this.reveal([...placed.map((p) => p.jobId), ...(frontEl ? [frontEl.id] : [])])
-    // Every view is written down at once, before any of them is answered: one at a time, a reload
-    // while the first was being directed left the others placed and never sent (2026-10-15).
-    // The front's own shape: the relay asks for the nearest size and crops back to it.
-    await Promise.all(placed.map((p) => this.s.runner.submit('view', { view: p.view, image, subject, ...(refs.length ? { refs } : {}), aspect }, parents, { for: 'canvas' }, p.jobId, modelChoice)))
+    return placed
+  }
+
+  /**
+   * A placeholder for a reference picture on a board (the Producer's cast and sets; features/pt-producer.clan): in its
+   * key's row, as the board's layout places a picture of that name (boards/arrange.ts placeOnBoard), the board growing
+   * to hold it. The name is not written: the run names the picture once it is made. `frameId`: the board's frame.
+   */
+  placeReference(frameId: string, jobId: string, name: { key: Key; variant: Variant; role: RefRole }, aspect: Aspect) {
+    const size = nodeSize(aspect)
+    const frame = this.els().find((e) => e.id === frameId)
+    const gen = makeGenPlaceholder(this.canvas, jobId, 'generate', [], { x: frame ? frame.x : 0, y: frame ? frame.y + frame.height + 80 : 0 }, size)
+    // The document as the name will leave it, so the layout finds the picture's row (its key's lane).
+    const after = structuredClone(this.doc())
+    const refId = `ref_${jobId}`
+    after.refs[refId] = { id: refId, v: 1, field_v: {}, key: name.key, variant: name.variant, role: name.role, node: jobId }
+    if (!keyNamed(after, name.key)) after.keys[`key_${jobId}`] = { id: `key_${jobId}`, v: 1, field_v: {}, key: name.key, role: name.role }
+    const els = [...this.els(), gen]
+    const fit = placeOnBoard(els, after, frameId, [gen.id])
+    tellFull(frameId, fit)
+    this.setEls(withFields(this.canvas, els, fit.fields))
+    this.reveal([gen.id])
+  }
+
+  /** The first board for this purpose (Characters, Locations) and its frame, made beside the others (the document's board
+   *  first, then its frame, as + New board does) when there is none. */
+  async boardFor(purpose: 'character' | 'location'): Promise<{ boardId: string; frameId: string; made: boolean }> {
+    const there = boardForRole(this.els(), this.doc(), purpose)
+    const id = (there?.customData as { id?: string } | undefined)?.id
+    if (there && id) return { boardId: id, frameId: there.id, made: false }
+    const { board, frame } = newBoard(this.canvas, this.doc(), { title: purpose === 'character' ? 'Characters' : 'Locations', purpose })
+    await systemUpdate(this.s.doc, (d) => { d.boards[board.id] = board }, 'add a board')
+    this.canvas.transact((els) => [frame, ...els], { undoable: true })
+    return { boardId: board.id, frameId: frame.id, made: true }
+  }
+
+  /** A picture made again (the Producer's redo after a check): a new placeholder where it is, under the new job id, its
+   *  arrows moved to it. The old picture goes; the name moves to the new one when it lands. */
+  replacePicture(oldNodeId: string, newJobId: string) {
+    this.retarget(oldNodeId, newJobId)
+  }
+
+  /** Is this node (a picture's own id) on the canvas now? */
+  hasNode(nodeId: string): boolean {
+    const el = this.nodeEl(nodeId)
+    return !!el && !el.isDeleted
   }
 
   /** Make a view whose placeholder never started (runner.adopt), into that same placeholder. */
@@ -1014,8 +1069,8 @@ export class CanvasController {
     if (c?.kind !== 'gen' || c.op !== 'view' || !c.view) throw new Error('This is not a view.')
     const key = c.parentIds[0] ? this.nameOn(c.parentIds[0])?.key : undefined
     if (!key) throw new Error('Its front has no name now: name the front, then make the views again.')
-    const { image, refs, aspect, subject, parents } = await this.viewInputs(key)
-    await this.s.runner.submit('view', { view: c.view, image, subject, ...(refs.length ? { refs } : {}), aspect }, parents, { for: 'canvas' }, jobId, modelChoice)
+    const v = await this.viewInputs(key)
+    await this.s.runner.submit('view', viewInput(v, c.view), v.parents, { for: 'canvas' }, jobId, modelChoice)
   }
 
   /**

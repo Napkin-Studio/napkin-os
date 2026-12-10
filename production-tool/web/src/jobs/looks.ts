@@ -76,7 +76,7 @@ function plannedWords(d: Doc, storyboardId: Id | undefined): string {
 }
 
 /** Whether a name is said in the shot's words. */
-const says = (shot: Shot, name: string) => new RegExp(`(^|[^a-z0-9_])@?${name}(?![a-z0-9])`, 'i').test(`${shot.action ?? ''} ${shot.direction ?? ''}`)
+const says = (shot: Pick<Shot, 'action' | 'direction'>, name: string) => new RegExp(`(^|[^a-z0-9_])@?${name}(?![a-z0-9])`, 'i').test(`${shot.action ?? ''} ${shot.direction ?? ''}`)
 
 /** The looks of the people this shot shows: each one it names; with none named but a person implied ("He rides…")
  *  and only one person described, that one. A shot that brings in someone else ("a flatmate") gets none. */
@@ -93,8 +93,9 @@ function looksFor(d: Doc, storyboardId: Id | undefined, shot: Shot): { name: str
 export const lookLine = (name: string, look: string) => `Look: ${name}, ${look}${/[.!?…]$/.test(look) ? '' : '.'}`
 
 const escape = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-/** Whether the shot's words name this person: their whole name, their first name, or its @key ("@leo"). */
-const names = (shot: Shot, name: string) => {
+/** Whether the shot's words name this person: their whole name, their first name, or its @key ("@leo"). The Producer
+ *  counts a person's shots with it (jobs/producer.ts: views only for people in two shots or more). */
+export const names = (shot: Pick<Shot, 'action' | 'direction'>, name: string) => {
   const first = name.trim().split(/\s+/)[0]
   return [name.trim(), first].some((n) => n.length > 1 && says(shot, escape(n)))
 }

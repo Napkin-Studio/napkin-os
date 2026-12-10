@@ -240,13 +240,15 @@ export class JobRunner {
     const node = extras.node ?? purposeNode(d, purpose, jobId)
     // The texts linked into the node are its input words (features/canvas-text.clan).
     const from = extras.scopeFrom ?? []
-    const linked = withLinkedText(d, op, node, input, from)
+    // A picture check sends its check and nothing else (features/pt-producer.clan): the relay reads the cards itself.
+    const plain = !!input.check
+    const linked = plain ? { input, rows: [] } : withLinkedText(d, op, node, input, from)
     input = linked.input
     // The brief in the node's scope, its spine only (features/brief-node.clan).
-    const briefed = withBrief(d, op, extras.briefFrom ?? node, input, from)
+    const briefed = plain ? { input, rows: [] } : withBrief(d, op, extras.briefFrom ?? node, input, from)
     input = briefed.input
     // The project's brand rules and the documents linked in (features/pt-dex-context.clan).
-    const contexted = withContext(d, op, node, input, extras.brand, extras.context, from)
+    const contexted = plain ? { input, rows: [] } : withContext(d, op, node, input, extras.brand, extras.context, from)
     input = contexted.input
     const words = purposeWords(purpose)
     // A fresh nonce for every job: another take is never deduped with the one running (ui-behaviour 4.3).

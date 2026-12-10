@@ -1,0 +1,1078 @@
+// Pro mode: the Producer makes the film up to clips (features/pt-producer.clan; owner 2026-12-10). "Make it for me" on a
+// Film node opens the run (the steps, no counts and no prices) and nothing is made until Go. Then, in order:
+//
+//   script   the Film has no script with words: the Script agent drafts one from the linked line or brief, and the
+//            run keeps it (script/skye.ts keep). A script linked or driving is used as it is.
+//   plan     the shots are planned on the Film's storyboard (made when it has none) with the continuity sheet
+//            (jobs/plan.ts planOrJoin). Shots already there are used as they are.
+//   cast     each person and place on the sheet that no linked picture covers gets a reference picture from the
+//            sheet's look, wardrobe and light, the brief and the Brand Clan read as any generate reads them: a person a
+//            front, and the three-quarter, side and back views when they are in two shots or more; a place one wide.
+//            Each is named (@key_front, @key_wide…), in its key's row on a Characters or Locations board (made when
+//            missing), and the boards are linked into the storyboard.
+//   replan   the shots are planned again so they @-name the new pictures: only while no shot has a frame (a
+//            re-plan merges by shot id; a person's words stay).
+//   frames   every shot's frame, shot 1 first, then two at a time (jobs/frames.ts drawFrame, claimed as Draw the rest
+//            claims a shot, so a shot the person draws is passed by).
+//
+// Every picture is checked by Claude once it lands (jobs/check.ts): pass is done; fix makes it again once with the
+// check's words, and a second fix keeps it and flags it for the person; unverifiable is never made again. The run stops
+// before clips with its report; "Continue to clips" hands over to Update what follows (jobs/follow.ts).
+//
+// The run is data in the UI state (ProjectUi.producer: its stage, each picture's tries and checks, the jobs), like
+// Follow's: every job id is written down before it is sent, and a step reads the document's jobs before it starts
+// anything, so a reload carries on and never makes the same picture twice. Nothing waits on a job: each step looks at
+// the jobs and starts what is next; landings and the document's changes move it on. Stop ends it after the jobs
+// running now; a job that fails (a relay refusal, the spend stop) stops it with its reason, and what was made stays.
+// Everything it makes is ordinary canvas content. The one canvas-bound part (placing pictures on boards) is behind
+// jobs/producerCanvas.ts, so the run can move to the relay later.
+
+import type { Aspect, CheckInput, Config, Id, Job, JobInput, JobInputRef, ProductionDocument, Ratio, Shot, View } from '../contracts/types'
+import type { ProducerItem, ProducerRun, ProducerTry, UiState } from '../doc/ui'
+import { briefOf } from '../brief/model'
+import { canvasActions } from '../canvas/chrome/actions'
+import { linkInput } from '../canvas/nodes/nodes'
+import { systemUpdate } from '../doc/store'
+import { newId } from '../lib/ulid'
+import { liveGet } from '../model/live'
+import { linkedWords, scopeOf } from '../model/scope'
+import { currentFrame, jobsList, keyNamed, mainStoryboard, refNamed, refsList, scriptOfStoryboard, scriptText, shotNumber, shotsOf, storyboardOfVideo } from '../model/selectors'
+import { ModelStore } from '../model/store'
+import { keep } from '../script/skye'
+import { assetRef } from './assets'
+import { checkJobInput, checkOf } from './check'
+import { startFollow } from './follow'
+import { claimsOf, drawFrame, needsFrame, type FrameDeps } from './frames'
+import { lookShot, names } from './looks'
+import { planOrJoin, runningPlan } from './plan'
+import { producerCanvas, type CastPurpose, type ProducerCanvas } from './producerCanvas'
+import { nameAsset, ownShotList, scriptFromBrief, scriptFromLine } from './prompt'
+import { isActive } from './runner'
+import { briefInto, ownScript } from './scriptFirst'
+import { scriptOfVideo } from './scriptVideo'
+import { jobShot, namedInput } from './select'
+import { viewInput, viewInputs } from './views'
+
+type Doc = ProductionDocument
+
+/** What a run needs: the job deps, and the canvas that places its pictures (absent: the one mounted now). */
+export interface ProducerDeps extends FrameDeps {
+  canvas?: () => ProducerCanvas | null
+}
+
+/** At most this many of the run's pictures are being made at once: the relay's in-flight limit per person. */
+export const PRODUCER_PARALLEL = 2
+/** The views a person in two shots or more gets besides the front. */
+export const PRODUCER_VIEWS: readonly ('three-quarter' | 'side' | 'back')[] = ['three-quarter', 'side', 'back']
+/** How long a finished draft has to land on the script before the run says nothing came. */
+const DRAFT_LANDS_S = 30
+/** People in this many shots or more get the other views. */
+export const VIEWS_FROM_SHOTS = 2
+
+/** The flag (config flags.producer, off by default; absent is off). */
+export function producerOn(config: Pick<Config, 'flags'>): boolean {
+  return config.flags.producer === true
+}
+
+// ── what the Film has ───────────────────────────────────────────────────────
+
+/** What is linked into a Film that the Producer reads: its brief, a script with words, a line, pictures, the Brand Clan. */
+export interface FilmInputs {
+  brief?: { id: Id; title: string }
+  scriptId?: Id
+  line?: string
+  /** Linked pictures, as @names. */
+  pictures: string[]
+  brandClan?: string
+  /** Notes and documents linked in. */
+  more: number
+}
+
+/** The script a Film's storyboard (or the Film itself) is driven by, when it has words. */
+function scriptWithWords(d: Doc, videoId: Id): Id | undefined {
+  const sb = storyboardOfVideo(d, videoId)
+  const ids = [sb ? scriptOfStoryboard(d, sb.id)?.id : undefined, scriptOfVideo(d, videoId)]
+  return ids.find((id) => !!id && !!scriptText(d, id).trim())
+}
+
+export function filmInputs(d: Doc, videoId: Id): FilmInputs {
+  const sb = storyboardOfVideo(d, videoId)
+  const items = [...scopeOf(d, videoId), ...(sb ? scopeOf(d, sb.id) : [])]
+  const brief = briefOf(d, videoId) ?? (sb ? briefOf(d, sb.id) : undefined)
+  const line = linkedWords(scopeOf(d, videoId)).map((t) => t.words).join('\n').trim()
+  const pictures: string[] = []
+  for (const it of items) {
+    if (it.via === 'mention') continue
+    const name = it.kind === 'ref' || it.kind === 'key' ? it.name : undefined
+    if (name && !pictures.includes(`@${name}`)) pictures.push(`@${name}`)
+  }
+  const clan = items.find((it) => it.kind === 'brand_clan' && it.via !== 'mention')
+  const more = items.filter((it) => it.via !== 'mention' && (it.kind === 'note' || it.kind === 'document' || (it.kind === 'text' && !line))).length
+  const scriptId = scriptWithWords(d, videoId)
+  return {
+    ...(brief ? { brief: { id: brief.brief.id, title: brief.brief.title?.trim() || 'Brief' } } : {}),
+    ...(scriptId ? { scriptId } : {}),
+    ...(line ? { line } : {}),
+    pictures,
+    ...(clan ? { brandClan: d.brand_clans?.[clan.id]?.title?.trim() || 'Brand Clan' } : {}),
+    more,
+  }
+}
+
+/** Is a run under way (from Go until it stops or is done)? */
+export function producerBusy(run: ProducerRun | undefined): boolean {
+  return !!run && !run.reviewing && !run.stopped && run.stage !== 'done'
+}
+
+/** Why "Make it for me" is off on this Film, or null. Nothing is checked for price: the relay's spend stop is the limit. */
+export function producerBlocked(d: Doc, ui: Pick<UiState, 'producer' | 'following'>, videoId: Id): string | null {
+  if (!d.videos[videoId]) return 'This film is gone.'
+  const f = filmInputs(d, videoId)
+  const sb = storyboardOfVideo(d, videoId)
+  const shots = sb ? shotsOf(d, sb.id).length : 0
+  if (!f.brief && !f.scriptId && !f.line && !f.pictures.length && !shots) return 'Link a brief, a script or pictures into the Film first.'
+  if (!f.brief && !f.scriptId && !f.line && !shots) return 'Link a brief, a script or a line too: the Producer writes the film from it.'
+  const run = ui.producer
+  if (run && run.videoId !== videoId && (producerBusy(run) || run.reviewing)) return 'The Producer is making another film. Let it finish or stop it first.'
+  if (ui.following) return 'An update is running. Let it finish or stop it first.'
+  return null
+}
+
+// ── the run's state, for the box and the Film card ──────────────────────────
+
+const note = (deps: FrameDeps, fn: (r: ProducerRun) => void) => deps.ui.update((u) => { if (u.producer) fn(u.producer) })
+const noteItem = (deps: FrameDeps, itemId: string, fn: (it: ProducerItem) => void) => note(deps, (r) => {
+  const it = r.items.find((x) => x.id === itemId)
+  if (it) fn(it)
+})
+const noteTry = (deps: FrameDeps, itemId: string, job: string, fn: (t: ProducerTry) => void) => noteItem(deps, itemId, (it) => {
+  const t = it.tries.find((x) => x.job === job)
+  if (t) fn(t)
+})
+
+/** Every job the run started (its stage jobs, each picture's tries and checks). */
+export function runJobIds(run: ProducerRun): string[] {
+  const out = [run.scriptJob, run.planJob, run.replanJob].filter((x): x is string => !!x)
+  for (const it of run.items) for (const t of it.tries) out.push(t.job, ...(t.check ? [t.check] : []))
+  return out
+}
+
+/** How many times a picture was found wrong. */
+const fixes = (it: ProducerItem) => it.tries.filter((t) => t.verdict === 'fix').length
+
+/** Where one picture is. */
+export type ItemState = 'todo' | 'making' | 'checking' | 'redo' | 'passed' | 'unchecked' | 'flagged' | 'failed' | 'skipped'
+
+export function itemState(d: Doc, it: ProducerItem): ItemState {
+  if (it.skipped) return 'skipped'
+  const last = it.tries.at(-1)
+  if (!last) return 'todo'
+  if (last.failed) return 'failed'
+  const j = d.jobs[last.job]
+  if (!j || isActive(j.state)) return 'making'
+  if (j.state !== 'completed') return 'failed'
+  if (!last.verdict) return 'checking'
+  if (last.verdict === 'pass') return 'passed'
+  if (last.verdict === 'unverifiable') return 'unchecked'
+  return fixes(it) >= 2 ? 'flagged' : 'redo'
+}
+
+const DONE_STATES: readonly ItemState[] = ['passed', 'unchecked', 'flagged', 'skipped']
+const doneItem = (d: Doc, it: ProducerItem) => DONE_STATES.includes(itemState(d, it))
+
+/** "@biscuit_front", "frame 4". */
+export function itemName(d: Doc, it: ProducerItem): string {
+  if (it.kind === 'frame') return `frame ${shotNumber(d, it.shotId)}`
+  return `@${it.key}_${it.variant}`
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/** The words for what the run is doing now, after "The Producer is …" (the Film card's line). */
+export function producerDoing(d: Doc, run: ProducerRun): string {
+  const frames = run.items.filter((i) => i.kind === 'frame')
+  const making = run.items.find((i) => itemState(d, i) === 'making' || itemState(d, i) === 'todo' || itemState(d, i) === 'redo')
+  switch (run.stage) {
+    case 'script': return 'writing the script'
+    case 'plan': return 'planning the shots'
+    case 'replan': return 'naming the cast in each shot'
+    case 'cast': return making ? `making ${itemName(d, making)}` : 'checking the cast and sets'
+    case 'frames': {
+      const now = frames.find((i) => itemState(d, i) === 'making') ?? making
+      const n = now?.shotId ? frames.findIndex((f) => f.id === now.id) + 1 : frames.filter((f) => doneItem(d, f)).length
+      return now ? `drawing frame ${n} of ${frames.length}` : 'checking the frames'
+    }
+    default: return 'done'
+  }
+}
+
+/** One row of the box's step list. */
+export interface ProducerRow { key: string; state: 'done' | 'now' | 'wait' | 'flag'; title: string; sub?: string }
+
+const STAGES = ['script', 'plan', 'cast', 'replan', 'frames', 'done'] as const
+const past = (run: ProducerRun, s: (typeof STAGES)[number]) => STAGES.indexOf(run.stage) > STAGES.indexOf(s)
+
+/** What the box and the card show: the steps with counts as the run learns them, and the report's numbers. */
+export function producerView(d: Doc, run: ProducerRun) {
+  const sb = run.storyboardId ? d.storyboards[run.storyboardId] : storyboardOfVideo(d, run.videoId)
+  const shots = sb ? shotsOf(d, sb.id) : []
+  const refs = run.items.filter((i) => i.kind === 'reference')
+  const frames = run.items.filter((i) => i.kind === 'frame')
+  const states = run.items.map((i) => ({ it: i, s: itemState(d, i) }))
+  const checked = states.filter(({ it }) => it.tries.some((t) => t.verdict === 'pass' || t.verdict === 'fix'))
+  const firstTime = states.filter(({ it, s }) => s === 'passed' && !it.tries.some((t) => t.verdict === 'fix')).length
+  const again = states.filter(({ it, s }) => s === 'passed' && it.tries.some((t) => t.verdict === 'fix')).length
+  const flagged = states.filter(({ s }) => s === 'flagged').map(({ it }) => it)
+  const unchecked = states.filter(({ s }) => s === 'unchecked').length
+  const drawn = frames.filter((f) => f.tries.some((t) => d.jobs[t.job]?.state === 'completed')).length
+  const madeRefs = refs.filter((r) => r.tries.some((t) => d.jobs[t.job]?.state === 'completed')).length
+  const lines = run.scriptId ? scriptText(d, run.scriptId).split('\n').filter((l) => l.trim()).length : 0
+  const stopped = !!run.stopped
+  const rowState = (s: (typeof STAGES)[number]): ProducerRow['state'] => (past(run, s) ? 'done' : run.stage === s && !stopped && !run.reviewing ? 'now' : 'wait')
+  const castWords = run.cast ? `${plural(run.cast.people, 'person', 'people')}, ${plural(run.cast.places, 'place')}` : ''
+  const nowFrame = frames.find((f) => itemState(d, f) === 'making')
+  const rows: ProducerRow[] = [
+    { key: 'script', state: rowState('script'), title: past(run, 'script') ? 'Script written' : 'Writing the script',
+      sub: past(run, 'script') ? (run.made.script ? `${plural(lines, 'line')}, kept on the Script node.` : 'Your script, as it is.') : undefined },
+    { key: 'plan', state: rowState('plan'), title: past(run, 'plan') ? 'Shots planned' : 'Planning the shots',
+      sub: past(run, 'plan') ? `${plural(shots.length, 'shot')} on the ${sb?.title?.trim() || 'Film\'s'} storyboard.` : undefined },
+    { key: 'cast', state: rowState('cast'), title: past(run, 'cast') ? 'Cast and sets made' : 'Making the cast and sets',
+      sub: run.stage === 'cast' || past(run, 'cast')
+        ? refs.length ? `${castWords}: ${plural(refs.length, 'picture')}${past(run, 'cast') ? ', named and on the boards' : `, ${madeRefs} made`}.` : 'Nothing to make: your pictures cover everyone.'
+        : undefined },
+    { key: 'frames', state: run.stage === 'replan' && !stopped ? 'now' : rowState('frames'), title: past(run, 'frames') ? 'Frames drawn' : 'Drawing the frames',
+      sub: frames.length ? `${drawn} of ${frames.length} drawn.${nowFrame ? ` Now: frame ${frames.indexOf(nowFrame) + 1}.` : ''}` : run.stage === 'replan' ? 'Naming the cast in each shot first.' : undefined },
+    { key: 'check', state: flagged.length && run.stage === 'done' ? 'flag' : run.stage === 'done' ? 'done' : checked.length || run.stage === 'cast' || run.stage === 'frames' ? (stopped ? 'wait' : 'now') : 'wait',
+      title: 'Checking each picture',
+      sub: checked.length || unchecked ? [`${checked.length} checked: ${firstTime} passed`, again ? `${again} made again and passed` : '', flagged.length ? `${flagged.length} flagged` : '', unchecked ? `${unchecked} not checked` : ''].filter(Boolean).join(', ') + '.' : undefined },
+  ]
+  return {
+    rows, shots, sb, refs, frames, drawn, firstTime, again, flagged, unchecked, checked: checked.length, lines,
+    total: run.items.filter((i) => !i.skipped).length,
+    frameNow: nowFrame ? frames.indexOf(nowFrame) + 1 : undefined,
+  }
+}
+
+// ── starting, stopping ──────────────────────────────────────────────────────
+
+/** "Make it for me": the run opens with its steps shown; nothing is made until Go. */
+export function openProducer(deps: FrameDeps, videoId: Id): ProducerRun {
+  // One run per film: pressed again, the run there is (the box shows it).
+  const there = deps.ui.get().producer
+  if (there?.videoId === videoId && !there.stopped && there.stage !== 'done') return there
+  const d = deps.doc.get()
+  const why = producerBlocked(d, deps.ui.get(), videoId)
+  if (why) throw new Error(why)
+  const run: ProducerRun = { id: newId('producer'), videoId, startedAt: new Date().toISOString(), stage: 'script', reviewing: true, made: { boards: {} }, reused: [], items: [] }
+  deps.ui.update((u) => { u.producer = run })
+  return run
+}
+
+/** Go: the run starts. Refused while Update what follows runs. */
+export async function goProducer(deps: ProducerDeps): Promise<void> {
+  const run = deps.ui.get().producer
+  if (!run?.reviewing) return
+  if (deps.ui.get().following) throw new Error('An update is running. Let it finish or stop it first.')
+  note(deps, (r) => { r.reviewing = false; r.startedAt = new Date().toISOString() })
+  await continueProducer(deps)
+}
+
+/** Cancel before Go (nothing was made, the run goes), or Stop: it ends after the jobs running now. */
+export async function stopProducer(deps: ProducerDeps): Promise<void> {
+  const run = deps.ui.get().producer
+  if (!run) return
+  if (run.reviewing) return void deps.ui.update((u) => { u.producer = undefined })
+  if (run.stopped || run.stage === 'done') return
+  note(deps, (r) => { r.cancel = true })
+  await continueProducer(deps)
+}
+
+/** Carry on after a stop: from the next picture; a picture whose try failed is made again. */
+export async function carryOn(deps: ProducerDeps): Promise<void> {
+  const run = deps.ui.get().producer
+  if (!run?.stopped) return
+  if (deps.ui.get().following) throw new Error('An update is running. Let it finish or stop it first.')
+  note(deps, (r) => { r.stopped = undefined; r.cancel = undefined })
+  await continueProducer(deps)
+}
+
+/** Close the box (a stopped run, or Done on the report). What was made stays, tagged until touched. */
+export function closeProducer(deps: FrameDeps) {
+  deps.ui.update((u) => { u.producer = undefined })
+}
+
+/** The storyboard Update what follows works on (jobs/follow.ts reads the project's main storyboard). */
+export function clipsBlocked(d: Doc, run: ProducerRun): string | null {
+  const sb = run.storyboardId ?? storyboardOfVideo(d, run.videoId)?.id
+  if (!sb || !shotsOf(d, sb).length) return 'There are no shots to film yet.'
+  if (mainStoryboard(d)?.id !== sb) return 'Make clips from the Film for this storyboard: the update reads the project\'s main storyboard.'
+  return null
+}
+
+/** "Continue to clips": the report closes and Update what follows makes each shot's clip from its frame, then the ad,
+ *  asking for models in the update box as it does today. */
+export async function continueToClips(deps: FrameDeps, config?: Config): Promise<void> {
+  const run = deps.ui.get().producer
+  if (!run || run.stage !== 'done') return
+  const d = deps.doc.get()
+  const why = clipsBlocked(d, run)
+  if (why) throw new Error(why)
+  const first = shotsOf(d, run.storyboardId ?? storyboardOfVideo(d, run.videoId)!.id).find(needsFrame)
+  if (!first) throw new Error('There are no shots to film yet.')
+  deps.ui.update((u) => { u.producer = undefined })
+  await startFollow(deps, config, { steer: true, scope: { kind: 'after', item: { kind: 'clip', shotId: first.id } } })
+}
+
+/** The person touched something the run made: it is theirs now (the "Made for you" tag goes). */
+export function touched(deps: Pick<FrameDeps, 'ui'>, id: string) {
+  if (!deps.ui.get().madeForYou?.includes(id)) return
+  deps.ui.update((u) => { u.madeForYou = (u.madeForYou ?? []).filter((x) => x !== id) })
+}
+
+const madeForYou = (deps: FrameDeps, ...ids: string[]) => deps.ui.update((u) => {
+  const now = u.madeForYou ?? []
+  u.madeForYou = [...now, ...ids.filter((id) => !now.includes(id))]
+})
+
+// ── a check lands ───────────────────────────────────────────────────────────
+
+/** A check job finished: its verdict goes on the try it checked. */
+export function landCheck(deps: FrameDeps, job: Job): boolean {
+  const run = deps.ui.get().producer
+  const c = checkOf(job)
+  if (!run || !c) return false
+  const it = run.items.find((i) => i.tries.some((t) => t.check === job.jobId))
+  if (!it) return false
+  noteTry(deps, it.id, it.tries.find((t) => t.check === job.jobId)!.job, (t) => {
+    t.verdict = c.verdict
+    t.problems = c.problems
+    if (c.fixWords) t.checkWords = c.fixWords
+  })
+  return true
+}
+
+// ── moving it on ────────────────────────────────────────────────────────────
+
+const busy = new WeakSet<object>()
+const again = new WeakSet<object>()
+/** What the runner says once its project is closed (jobs/runner.ts submit). */
+const CLOSED = 'the project was closed'
+/** Jobs being sent now (their input is being put together): not in the document yet, never sent twice. */
+const sending = new WeakMap<object, Set<string>>()
+const sendingOf = (deps: FrameDeps) => {
+  let s = sending.get(deps.ui)
+  if (!s) sending.set(deps.ui, (s = new Set()))
+  return s
+}
+
+/** Move the run one step: start what is next, or finish. Called on Go, on landings, on the document's changes and at
+ *  boot; safe to call any number of times. */
+export async function continueProducer(deps: ProducerDeps): Promise<void> {
+  if (busy.has(deps.ui)) {
+    again.add(deps.ui)
+    return
+  }
+  busy.add(deps.ui)
+  try {
+    await step(deps)
+  } catch (e) {
+    // A step that could not even be sent (an upload failed, a name was refused): stop, saying why.
+    const msg = e instanceof Error ? e.message : 'The Producer could not go on.'
+    // The project was closed under it: the run carries on when it is opened again (runner.stop, projects/session.ts).
+    if (msg !== CLOSED) {
+      if (deps.ui.get().producer && !deps.ui.get().producer!.stopped) note(deps, (r) => { r.stopped = { reason: msg }; r.cancel = undefined })
+      console.warn('the Producer stopped', e)
+    }
+  } finally {
+    busy.delete(deps.ui)
+  }
+  if (again.delete(deps.ui)) await continueProducer(deps)
+}
+
+/** The run's jobs moving now. */
+function activeJobs(d: Doc, run: ProducerRun): string[] {
+  return runJobIds(run).filter((id) => d.jobs[id] && isActive(d.jobs[id].state))
+}
+
+/** Why a job did not finish, in its own words. */
+function failedWhy(d: Doc, id: string): string {
+  const j = d.jobs[id]
+  return j?.error?.message?.trim() || (j?.state === 'cancelled' ? 'It was stopped.' : 'It did not finish.')
+}
+
+const stopWith = (deps: FrameDeps, reason: string) => note(deps, (r) => { r.stopped = { reason }; r.cancel = undefined })
+
+async function step(deps: ProducerDeps): Promise<void> {
+  const run = deps.ui.get().producer
+  if (!run || run.reviewing || run.stopped || run.stage === 'done') return
+  const d = liveGet(deps.doc)
+  if (!d.videos[run.videoId]) return stopWith(deps, 'The film is gone.')
+
+  // A picture whose job failed (a refusal, the spend stop) stops the run, once, with its reason.
+  for (const it of run.items) {
+    const last = it.tries.at(-1)
+    const j = last && d.jobs[last.job]
+    if (last && !last.failed && j && (j.state === 'failed' || j.state === 'cancelled')) {
+      const why = failedWhy(d, last.job)
+      noteTry(deps, it.id, last.job, (t) => { t.failed = why })
+      if (!run.cancel) return stopWith(deps, `${itemName(d, it)[0].toUpperCase()}${itemName(d, it).slice(1)}: ${why}`)
+    }
+  }
+  if (run.cancel) {
+    if (!activeJobs(d, run).length) note(deps, (r) => { r.stopped = {}; r.cancel = undefined })
+    return
+  }
+  // The answers of checks that finished while nothing heard them (a reload): asked of the relay once.
+  await readMissedChecks(deps, run, d)
+
+  switch (run.stage) {
+    case 'script': return scriptStage(deps, run, d)
+    case 'plan': return planStage(deps, run, d)
+    case 'cast': return castStage(deps, run, d)
+    case 'replan': return replanStage(deps, run, d)
+    case 'frames': return frameStage(deps, run, d)
+  }
+}
+
+const advance = (deps: ProducerDeps, stage: ProducerRun['stage']) => {
+  note(deps, (r) => { r.stage = stage })
+  again.add(deps.ui)
+}
+
+/** A stage's own job (the draft, the plan): failed or stopped stops the run once; after Carry on it is made again. */
+function stageJobFailed(deps: FrameDeps, d: Doc, id: string | undefined, field: 'scriptJob' | 'planJob' | 'replanJob', what: string): boolean {
+  const j = id ? d.jobs[id] : undefined
+  if (!j || (j.state !== 'failed' && j.state !== 'cancelled')) return false
+  const why = failedWhy(d, id!)
+  // Stopped for it before, and carried on since: forget it, so this stage starts it again.
+  const noted = deps.ui.get().producer?.noted ?? []
+  if (noted.includes(id!)) {
+    note(deps, (r) => { delete r[field] })
+    again.add(deps.ui)
+    return true
+  }
+  note(deps, (r) => { r.noted = [...noted, id!]; r.stopped = { reason: `${what}: ${why}` } })
+  return true
+}
+
+// ── 1. the script ──
+
+/** The Film's storyboard, made when it has none (its own shot list, shown as a Storyboard node on the canvas). */
+async function storyboardForFilm(deps: FrameDeps, videoId: Id): Promise<{ id: Id; made: boolean }> {
+  const d = deps.doc.get()
+  const there = storyboardOfVideo(d, videoId)
+  if (there && !there.implicit) return { id: there.id, made: false }
+  const own = there?.id ?? await ownShotList(deps.doc, videoId)
+  const node = canvasActions.storyboardFromShots(videoId)
+  if (node) return { id: (await node).storyboardId, made: true }
+  return { id: own, made: !there }
+}
+
+async function scriptStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
+  const has = scriptWithWords(d, run.videoId)
+  if (has && !run.scriptJob) {
+    note(deps, (r) => { r.scriptId = has })
+    return advance(deps, 'plan')
+  }
+  if (stageJobFailed(deps, d, run.scriptJob, 'scriptJob', 'The script')) return
+  if (run.scriptJob) {
+    const j = d.jobs[run.scriptJob]
+    if (j && isActive(j.state)) return
+    if (!j) return // still being sent
+    // The draft lands as a suggestion on the script (script/skye.ts landWrites): the run keeps it (the person can still
+    // change any of it). Until it has landed, the run waits; a draft that never lands (nothing written) stops it.
+    const mine = Object.values(d.suggestions ?? {}).filter((s) => s.job_id === run.scriptJob)
+    const sug = mine.find((s) => s.state === 'open')
+    if (sug && deps.doc instanceof ModelStore) {
+      await keep(deps.doc, sug.id)
+      again.add(deps.ui)
+      return
+    }
+    const words = run.scriptId && scriptText(liveGet(deps.doc), run.scriptId).trim()
+    if (words) return advance(deps, 'plan')
+    const age = Date.now() - Date.parse(j.updated_at ?? j.created_at)
+    if (!mine.length && !(age > DRAFT_LANDS_S * 1000)) return
+    return stopWith(deps, 'The Script agent wrote nothing to keep. Write a line or link a brief, then Carry on.')
+  }
+  if (!(deps.doc instanceof ModelStore)) return stopWith(deps, 'Write the script first: drafting one needs the project\'s history, which did not load.')
+  const f = filmInputs(d, run.videoId)
+  if (!f.line && !f.brief) return stopWith(deps, 'Link a brief, a script or a line into the Film: the Producer writes the film from it.')
+  const sb = run.storyboardId ? { id: run.storyboardId, made: false } : await storyboardForFilm(deps, run.videoId)
+  if (sb.made) madeForYou(deps, sb.id)
+  note(deps, (r) => { r.storyboardId = sb.id; if (sb.made) r.made.storyboard = true })
+  const before = new Set(Object.keys(deps.doc.get().scripts))
+  const scriptId = await ownScript(deps.doc, sb.id)
+  if (!before.has(scriptId)) madeForYou(deps, scriptId)
+  note(deps, (r) => { r.scriptId = scriptId; r.made.script = true })
+  // A line linked into the Film is what happens; else the brief decides (scriptFromBrief reads it through a link).
+  const store = deps.doc
+  if (f.line) {
+    const started = await scriptFromLine(deps, store, scriptId, f.line)
+    if ('jobId' in started) note(deps, (r) => { r.scriptJob = started.jobId })
+    else again.add(deps.ui)
+    return
+  }
+  await briefInto(store, f.brief!.id, scriptId)
+  const started = await scriptFromBrief(deps, store, scriptId, f.brief!.title)
+  if ('jobId' in started) note(deps, (r) => { r.scriptJob = started.jobId })
+}
+
+// ── 2. the plan ──
+
+async function planStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
+  let sbId = run.storyboardId
+  if (!sbId) {
+    const sb = await storyboardForFilm(deps, run.videoId)
+    if (sb.made) madeForYou(deps, sb.id)
+    note(deps, (r) => { r.storyboardId = sb.id; if (sb.made) r.made.storyboard = true })
+    sbId = sb.id
+    d = liveGet(deps.doc)
+  }
+  if (stageJobFailed(deps, d, run.planJob, 'planJob', 'The plan')) return
+  const shots = shotsOf(d, sbId)
+  if (!run.planJob) {
+    // Shots already there are the person's plan: used as they are.
+    if (shots.length) return advance(deps, 'cast')
+    const there = runningPlan(d, sbId)
+    if (there) return void note(deps, (r) => { r.planJob = there })
+    const r = await planOrJoin(deps, { storyboardId: sbId })
+    note(deps, (x) => { x.planJob = r.jobId })
+    return
+  }
+  const j = d.jobs[run.planJob]
+  if (!j || isActive(j.state)) return
+  if (!shots.length) return // landing
+  advance(deps, 'cast')
+}
+
+// ── 3. the cast and sets ──
+
+const STOP = new Set(['the', 'a', 'an', 'of', 'old', 'mr', 'mrs', 'ms', 'dr'])
+
+/** A key for a person or place on the sheet: its telling words in lower case, letters and digits ("Old Tom" → oldtom,
+ *  "The harbour" → harbour). */
+export function keyOfName(name: string): string {
+  const words = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean)
+  const telling = words.filter((w) => !STOP.has(w))
+  let key = (telling.length ? telling : words).join('').replace(/^[^a-z]+/, '').slice(0, 16)
+  if (key.length < 2) key = `${key || 'x'}x`
+  return key
+}
+
+/** A key no one uses yet: the name's own, else numbered (biscuit2). A person's front stays `front`, so its views follow. */
+function freeKey(d: Doc, base: string, taken: Set<string>): string {
+  const used = (k: string) => taken.has(k) || !!keyNamed(d, k) || refsList(d).some((r) => r.key === k)
+  if (!used(base)) return base
+  for (let n = 2; ; n++) {
+    const k = `${base.slice(0, 22)}${n}`
+    if (!used(k)) return k
+  }
+}
+
+/** The linked pictures that cover a sheet person or place: by key ("@maeve" for Maeve), or a picture whose label names them. */
+function coveredBy(d: Doc, videoId: Id, sbId: Id, name: string): string | undefined {
+  const items = [...scopeOf(d, videoId), ...scopeOf(d, sbId)].filter((it) => it.via !== 'mention')
+  const want = [keyOfName(name), keyOfName(name.trim().split(/\s+/)[0] ?? name)]
+  const low = name.trim().toLowerCase()
+  for (const it of items) {
+    if (it.kind === 'key' && it.name && want.includes(it.name)) return `@${it.name}`
+    if (it.kind === 'ref') {
+      const r = d.refs[it.id]
+      if (!r) continue
+      if (want.includes(r.key) || (r.label && r.label.toLowerCase().includes(low))) return `@${r.key}_${r.variant}`
+    }
+  }
+  return undefined
+}
+
+const clip = (s: string | undefined) => (s ?? '').trim().replace(/\s+/g, ' ').replace(/[.;,\s]+$/, '')
+
+/** What a person's or place's reference is made from (the generate's words) and what it should show (the check's). */
+function personWords(p: NonNullable<NonNullable<Doc['storyboards'][string]['continuity']>['people']>[number], key: string) {
+  const look = [clip(p.look), p.wardrobe?.trim() ? `wears ${clip(p.wardrobe)}` : '', p.props?.trim() ? `carries ${clip(p.props)}` : ''].filter(Boolean).join('; ')
+  const words = `A character reference picture of ${p.name.trim()}${look ? `: ${look}` : ''}. One person alone, the whole figure, facing the camera, plain light background, even light.`
+  const expect = `@${key}_front, ${p.name.trim()}${look ? `: ${look}` : ''}. One person alone, the whole figure, facing the camera. No one else.`
+  return { words: words.slice(0, 1000), expect }
+}
+
+function placeWords(p: NonNullable<NonNullable<Doc['storyboards'][string]['continuity']>['places']>[number], key: string) {
+  const look = clip(p.look)
+  const light = clip(p.light)
+  const words = `A location reference picture of ${p.name.trim()}${look ? `: ${look}` : ''}.${light ? ` Light: ${light}.` : ''} A wide establishing view, no people.`
+  const expect = `@${key}_wide, ${p.name.trim()}${look ? `: ${look}` : ''}.${light ? ` Light: ${light}.` : ''} A wide view of the place, no people.`
+  return { words: words.slice(0, 1000), expect }
+}
+
+const VIEW_WORDS: Record<string, string> = { 'three-quarter': 'three-quarter view', side: 'side view, in profile', back: 'from behind' }
+
+/** The cast and sets the run makes: every sheet person and place no linked picture covers. Written once, on entering. */
+function castItems(d: Doc, run: ProducerRun, sbId: Id): Pick<ProducerRun, 'items' | 'reused' | 'cast'> {
+  const sheet = d.storyboards[sbId]?.continuity ?? {}
+  const shots = shotsOf(d, sbId)
+  const taken = new Set<string>()
+  const items: ProducerItem[] = []
+  const reused: ProducerRun['reused'] = []
+  let people = 0
+  let places = 0
+  for (const p of (sheet.people ?? []).slice(0, 8)) {
+    const have = coveredBy(d, run.videoId, sbId, p.name)
+    if (have) { reused.push({ of: p.name.trim(), name: have }); continue }
+    const key = freeKey(d, keyOfName(p.name), taken)
+    taken.add(key)
+    people++
+    const w = personWords(p, key)
+    items.push({ id: `ref:${key}:front`, kind: 'reference', key, variant: 'front', role: 'character', of: p.name.trim(), expect: w.expect, words: w.words, tries: [] })
+    const inShots = shots.filter((s) => names(s, p.name)).length
+    if (inShots >= VIEWS_FROM_SHOTS) {
+      for (const view of PRODUCER_VIEWS) {
+        items.push({
+          id: `ref:${key}:${view}`, kind: 'reference', key, variant: view, view, role: 'character', of: p.name.trim(), tries: [],
+          expect: `@${key}_${view}: the same person as @${key}_front (${p.name.trim()}), ${VIEW_WORDS[view]}, the whole figure. One person alone.`,
+        })
+      }
+    }
+  }
+  for (const p of (sheet.places ?? []).slice(0, 8)) {
+    const have = coveredBy(d, run.videoId, sbId, p.name)
+    if (have) { reused.push({ of: p.name.trim(), name: have }); continue }
+    const key = freeKey(d, keyOfName(p.name), taken)
+    taken.add(key)
+    places++
+    const w = placeWords(p, key)
+    items.push({ id: `ref:${key}:wide`, kind: 'reference', key, variant: 'wide', role: 'location', of: p.name.trim(), expect: w.expect, words: w.words, tries: [] })
+  }
+  return { items, reused, cast: { people, places } }
+}
+
+const ASPECT: Record<CastPurpose, { ratio: Ratio; aspect: Aspect }> = {
+  character: { ratio: '4:5', aspect: { w: 4, h: 5 } },
+  location: { ratio: '16:9', aspect: { w: 16, h: 9 } },
+}
+
+/** The board for a purpose, made when missing, and linked into the storyboard once (its arrow draws itself). */
+async function boardFor(deps: ProducerDeps, run: ProducerRun, purpose: CastPurpose, canvas: ProducerCanvas): Promise<{ boardId: string; frameId: string }> {
+  const had = run.made.boards[purpose]
+  const live = had && canvas.has(had.frameId) ? had : undefined
+  const b = live ?? await canvas.board(purpose)
+  if (!live) {
+    if (b.made) madeForYou(deps, b.boardId)
+    note(deps, (r) => { r.made.boards[purpose] = { boardId: b.boardId, frameId: b.frameId, made: !!had?.made || b.made } })
+  }
+  const d = deps.doc.get()
+  const sbId = run.storyboardId!
+  const linked = Object.values(d.links ?? {}).some((l) => l.from.kind === 'board' && l.from.id === b.boardId && l.to.id === sbId)
+  if (!linked && d.boards?.[b.boardId]) {
+    const r = await linkInput(deps.doc, d, { kind: 'board', id: b.boardId }, { kind: 'storyboard', id: sbId })
+    if (!r.ok) console.warn('the Producer could not link its board', r.reason)
+  }
+  return b
+}
+
+/** A reference's first try, or one made again: its job id written down, its placeholder on the board, then sent. */
+async function makeReference(deps: ProducerDeps, run: ProducerRun, it: ProducerItem, canvas: ProducerCanvas, fixWords?: string) {
+  const purpose = it.role === 'location' ? 'location' : 'character'
+  const board = await boardFor(deps, run, purpose, canvas)
+  const jobId = newId('job')
+  const prev = it.tries.filter((t) => !t.failed).at(-1)
+  sendingOf(deps).add(jobId)
+  try {
+    noteItem(deps, it.id, (x) => { x.frameId = board.frameId; x.tries.push({ job: jobId, ...(fixWords ? { fixWords } : {}) }) })
+    if (prev && canvas.has(prev.job)) canvas.replace(prev.job, jobId)
+    else canvas.placeReference(board.frameId, jobId, { key: it.key!, variant: it.variant!, role: purpose }, ASPECT[purpose].aspect)
+    await sendReference(deps, run, it, jobId, fixWords)
+  } finally {
+    sendingOf(deps).delete(jobId)
+  }
+}
+
+/** Send a reference's job (again, under its own id, after a reload that lost it before it was written: the relay takes
+ *  a job id once). */
+async function sendReference(deps: ProducerDeps, run: ProducerRun, it: ProducerItem, jobId: string, fixWords?: string) {
+  const film = { kind: 'video' as const, id: run.videoId }
+  if (it.view) {
+    const v = await viewInputs(deps.relay, liveGet(deps.doc), it.key!)
+    await deps.runner.submit('view', viewInput(v, it.view, fixWords), v.parents, { for: 'canvas' }, jobId)
+    return
+  }
+  const purpose = it.role === 'location' ? 'location' : 'character'
+  const text = [it.words, fixWords].filter(Boolean).join(' ').slice(0, 1000)
+  const input: JobInput = { text, ratio: ASPECT[purpose].ratio }
+  // The brief, the Brand Clan and the documents linked into the Film are read as for any generate (scopeFrom).
+  await deps.runner.submit('generate', input, [], { for: 'canvas' }, jobId, undefined, { scopeFrom: [film] })
+}
+
+/** The views of a person, beside their front, once the front is done: their placeholders, then their jobs. */
+async function makeViews(deps: ProducerDeps, views: ProducerItem[], canvas: ProducerCanvas) {
+  const key = views[0].key!
+  const ids: Partial<Record<View, string>> = {}
+  for (const v of views) ids[v.view!] = newId('job')
+  const all = Object.values(ids) as string[]
+  for (const id of all) sendingOf(deps).add(id)
+  try {
+    for (const v of views) noteItem(deps, v.id, (x) => { x.tries.push({ job: ids[v.view!]! }) })
+    canvas.placeViews(key, views.map((v) => v.view!), ids)
+    const input = await viewInputs(deps.relay, liveGet(deps.doc), key)
+    await Promise.all(views.map((v) => deps.runner.submit('view', viewInput(input, v.view!), input.parents, { for: 'canvas' }, ids[v.view!]!)))
+  } finally {
+    for (const id of all) sendingOf(deps).delete(id)
+  }
+}
+
+/** Name a reference that landed (@key_variant on its picture): the run's own name moves to a try made again. */
+async function nameReference(deps: FrameDeps, it: ProducerItem, t: ProducerTry): Promise<void> {
+  const d = deps.doc.get()
+  const asset = d.jobs[t.job]?.outputs?.[0]
+  if (!asset) return
+  const full = `${it.key}_${it.variant}`
+  const there = refNamed(d, full)
+  if (there?.node === t.job && there.asset === asset) return void noteTry(deps, it.id, t.job, (x) => { x.named = true })
+  const ours = it.tries.some((x) => x.job === there?.node)
+  if (there && (ours || there.node === t.job)) {
+    await systemUpdate(deps.doc, (x) => { Object.assign(x.refs[there.id], { asset, node: t.job, named_at: new Date().toISOString() }) }, 'name')
+  } else {
+    await nameAsset(deps.doc, asset, { key: it.key!, variant: it.variant!, role: it.role === 'location' ? 'location' : 'character', ...(it.of ? { label: it.of } : {}) }, t.job)
+  }
+  noteTry(deps, it.id, t.job, (x) => { x.named = true })
+}
+
+async function castStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
+  const sbId = run.storyboardId ?? storyboardOfVideo(d, run.videoId)?.id
+  if (!sbId) return stopWith(deps, 'The film has no storyboard.')
+  if (!run.cast) {
+    const c = castItems(d, run, sbId)
+    note(deps, (r) => { r.storyboardId = sbId; r.items = [...r.items.filter((i) => i.kind !== 'reference'), ...c.items]; r.reused = c.reused; r.cast = c.cast })
+    again.add(deps.ui)
+    return
+  }
+  const refs = run.items.filter((i) => i.kind === 'reference')
+  if (refs.length) {
+    const canvas = (deps.canvas ?? producerCanvas.get)()
+    if (!canvas) return // the canvas places the pictures: the run waits for it (the app keeps it mounted)
+    // It did something: look again at once (a name or a check sent changes no job's state the watch would hear).
+    if (await tendPictures(deps, run, d, refs, canvas)) return void again.add(deps.ui)
+  }
+  if (!refs.every((i) => doneItem(liveGet(deps.doc), i))) return
+  advance(deps, 'replan')
+}
+
+/**
+ * The part every picture shares: name what landed, check it, make it again once with the check's words, and start
+ * what is next while fewer than PRODUCER_PARALLEL are being made. True when it did something this step.
+ */
+async function tendPictures(deps: ProducerDeps, run: ProducerRun, d: Doc, items: ProducerItem[], canvas: ProducerCanvas | null): Promise<boolean> {
+  const mine = sendingOf(deps)
+  const making = items.filter((i) => i.tries.some((t) => mine.has(t.job) || (d.jobs[t.job] && isActive(d.jobs[t.job].state)))).length
+  for (const it of items) {
+    if (it.skipped) continue
+    const last = it.tries.at(-1)
+    if (!last) continue
+    const j = d.jobs[last.job]
+    // Written down and never sent (a reload in between): sent now under the same id.
+    if (!j && !mine.has(last.job) && !last.failed) {
+      mine.add(last.job)
+      try {
+        if (it.kind === 'frame') await sendFrame(deps, run, it, last.job, last.fixWords)
+        else await sendReference(deps, run, it, last.job, last.fixWords)
+      } finally {
+        mine.delete(last.job)
+      }
+      return true
+    }
+    if (!j || j.state !== 'completed') continue
+    // A reference is named once it lands.
+    if (it.kind === 'reference' && !last.named) {
+      await nameReference(deps, it, last)
+      return true
+    }
+    // Checked once it lands (a frame once it is on its shot).
+    if (!last.check) {
+      const input = await checkInputFor(deps, run, it, last)
+      if (!input) continue
+      const checkId = newId('job')
+      noteTry(deps, it.id, last.job, (t) => { t.check = checkId })
+      mine.add(checkId)
+      try {
+        await deps.runner.submit('frame', checkJobInput(input), [last.job], { for: 'picture_check', storyboardId: run.storyboardId! }, checkId)
+      } finally {
+        mine.delete(checkId)
+      }
+      return true
+    }
+    const c = d.jobs[last.check]
+    if (!c && !mine.has(last.check)) {
+      // The check was written down and never sent: sent now.
+      const input = await checkInputFor(deps, run, it, last)
+      if (input) await deps.runner.submit('frame', checkJobInput(input), [last.job], { for: 'picture_check', storyboardId: run.storyboardId! }, last.check)
+      return true
+    }
+    // A check that could not run reads as unverifiable: never a reason to make the picture again.
+    if (c && (c.state === 'failed' || c.state === 'cancelled') && !last.verdict) {
+      noteTry(deps, it.id, last.job, (t) => { t.verdict = 'unverifiable'; t.problems = [] })
+      return true
+    }
+  }
+  // Made again once with the check's words: first, before anything new.
+  const fresh = liveGet(deps.doc)
+  for (const it of items) {
+    if (making >= PRODUCER_PARALLEL) break
+    if (itemState(fresh, it) !== 'redo') continue
+    const last = it.tries.at(-1)!
+    const words = last.checkWords || last.problems?.join(' ') || 'Make it again, closer to what was asked.'
+    if (it.kind === 'frame') {
+      if (!(await makeFrame(deps, run, it, words))) continue
+    } else {
+      if (!canvas) return false
+      await makeReference(deps, run, it, canvas, words)
+    }
+    return true
+  }
+  // A try that failed, after Carry on: made again (it does not count as made again after a check).
+  for (const it of items) {
+    if (making >= PRODUCER_PARALLEL) break
+    if (itemState(fresh, it) !== 'failed') continue
+    const last = it.tries.at(-1)!
+    if (it.kind === 'frame') {
+      if (!(await makeFrame(deps, run, it, last.fixWords))) continue
+    } else {
+      if (!canvas) return false
+      if (it.view) {
+        // A view made again in place of the one that failed.
+        const jobId = newId('job')
+        noteItem(deps, it.id, (x) => { x.tries.push({ job: jobId, ...(last.fixWords ? { fixWords: last.fixWords } : {}) }) })
+        if (canvas.has(last.job)) canvas.replace(last.job, jobId)
+        else canvas.placeViews(it.key!, [it.view], { [it.view]: jobId })
+        mine.add(jobId)
+        try { await sendReference(deps, run, it, jobId, last.fixWords) } finally { mine.delete(jobId) }
+      } else await makeReference(deps, run, it, canvas, last.fixWords)
+    }
+    return true
+  }
+  // What is next, in order, while there is room.
+  if (making >= PRODUCER_PARALLEL) return false
+  const todo = items.filter((i) => itemState(fresh, i) === 'todo')
+  for (const it of todo) {
+    if (it.kind === 'frame') {
+      if (await makeFrame(deps, run, it)) return true
+      continue
+    }
+    if (!canvas) return false
+    if (it.view) {
+      // A person's views wait for their front to be done (passed, flagged or not checked), named.
+      const front = items.find((x) => x.key === it.key && x.variant === 'front')
+      if (front && !doneItem(fresh, front)) continue
+      if (front?.skipped || !refNamed(fresh, `${it.key}_front`)?.asset) continue
+      const views = todo.filter((x) => x.key === it.key && x.view)
+      await makeViews(deps, views, canvas)
+      return true
+    }
+    await makeReference(deps, run, it, canvas)
+    return true
+  }
+  return false
+}
+
+/** What Claude is asked to check a picture against. */
+async function checkInputFor(deps: FrameDeps, run: ProducerRun, it: ProducerItem, t: ProducerTry): Promise<CheckInput | undefined> {
+  const d = liveGet(deps.doc)
+  const sha = it.kind === 'frame' ? Object.values(d.frames).find((f) => f.job_id === t.job)?.asset : d.jobs[t.job]?.outputs?.[0]
+  if (!sha) return undefined
+  const picture = await assetRef(deps.relay, sha, d)
+  const before = it.tries.filter((x) => x.verdict === 'fix' && x.job !== t.job).at(-1)
+  let refs: JobInputRef[] = []
+  let expect = it.expect
+  if (it.kind === 'frame') {
+    // The frame is checked against what it was sent: its shot's words with the Look and Light lines, and its references.
+    const shot = it.shotId ? d.shots[it.shotId] : undefined
+    if (shot) expect = frameExpect(d, run.storyboardId, shot)
+    refs = (deps.ui.get().jobs[t.job]?.request?.input.refs ?? []).slice(0, 14)
+  } else if (it.view) {
+    const front = refNamed(d, `${it.key}_front`)
+    if (front?.asset) refs = [await namedInput(deps.relay, d, front)]
+  }
+  return { picture, kind: it.kind, expect, ...(refs.length ? { refs } : {}), ...(before ? { previous: { problems: before.problems ?? [] } } : {}) }
+}
+
+/** What a shot's frame should show: its number, its words, and the Look and Light lines a frame is sent with. */
+function frameExpect(d: Doc, sbId: Id | undefined, shot: Shot): string {
+  const js = lookShot(d, sbId, shot, jobShot(d, shot))
+  return [`Shot ${shotNumber(d, shot.id)}.`, js.action, js.direction].filter((x) => x?.trim()).join('\n')
+}
+
+// ── 4. plan again, so the shots name the new pictures ──
+
+async function replanStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
+  const sbId = run.storyboardId!
+  const shots = shotsOf(d, sbId)
+  const made = run.items.filter((i) => i.kind === 'reference' && i.variant !== undefined && i.tries.some((t) => t.named))
+  // Never once a frame is drawn (a re-plan marks frames), and only when there is something new to name.
+  const drawn = shots.some((s) => !!currentFrame(d, s))
+  if (stageJobFailed(deps, d, run.replanJob, 'replanJob', 'Planning again')) return
+  if (!run.replanJob) {
+    if (drawn || !made.length || !shots.length) return advance(deps, 'frames')
+    // A person by their key (their front leads the views); a place by its picture (a location key needs no front).
+    const said = [...new Set(made.map((i) => (i.role === 'location' ? `@${i.key}_${i.variant}` : refNamed(d, `${i.key}_front`)?.asset ? `@${i.key}` : `@${i.key}_${i.variant}`)))]
+    const text = `Name the references in each shot that shows them: ${said.join(', ')}. Keep every shot, its words and its camera as they are otherwise.`
+    if (runningPlan(d, sbId)) return
+    const r = await planOrJoin(deps, { storyboardId: sbId, text: text.slice(0, 1000) })
+    note(deps, (x) => { x.replanJob = r.jobId })
+    return
+  }
+  const j = d.jobs[run.replanJob]
+  if (!j || isActive(j.state)) return
+  advance(deps, 'frames')
+}
+
+// ── 5. the frames ──
+
+/** Draw (or draw again) a shot's frame into the storyboard. False when it cannot start now (shot 1 first; a shot the
+ *  person or Draw the rest has; the frame before the first one drawn). */
+async function makeFrame(deps: ProducerDeps, run: ProducerRun, it: ProducerItem, fixWords?: string): Promise<boolean> {
+  const d = liveGet(deps.doc)
+  const sbId = run.storyboardId!
+  const shots = shotsOf(d, sbId)
+  const i = shots.findIndex((s) => s.id === it.shotId)
+  if (i < 0) {
+    noteItem(deps, it.id, (x) => { x.skipped = 'gone' })
+    return false
+  }
+  const shot = shots[i]
+  const claims = claimsOf(deps.runner)
+  const first = it.tries.length === 0
+  if (first) {
+    // Drawn by the person, or being drawn by someone else: passed by.
+    const other = jobsList(d).some((j) => isActive(j.state) && j.node?.kind === 'shot' && j.node.id === shot.id && j.op === 'frame' && !run.items.some((x) => x.tries.some((t) => t.job === j.id)))
+    if (currentFrame(d, shot) || other) {
+      noteItem(deps, it.id, (x) => { x.skipped = 'yours' })
+      again.add(deps.ui)
+      return false
+    }
+    if (claims.has(shot.id)) return false
+    // Shot 1 first: the others are drawn from its frame (and the one before, when it is there).
+    const firstShot = shots.find(needsFrame)
+    if (firstShot && firstShot.id !== shot.id && !currentFrame(d, firstShot)) return false
+  }
+  const jobId = newId('job')
+  claims.add(shot.id)
+  sendingOf(deps).add(jobId)
+  try {
+    noteItem(deps, it.id, (x) => { x.tries.push({ job: jobId, ...(fixWords ? { fixWords } : {}) }) })
+    await sendFrame(deps, run, it, jobId, fixWords)
+  } finally {
+    claims.delete(shot.id)
+    sendingOf(deps).delete(jobId)
+  }
+  return true
+}
+
+async function sendFrame(deps: ProducerDeps, run: ProducerRun, it: ProducerItem, jobId: string, fixWords?: string) {
+  const d = liveGet(deps.doc)
+  const shots = shotsOf(d, run.storyboardId!)
+  const i = shots.findIndex((s) => s.id === it.shotId)
+  if (i < 0) return
+  const parent = currentFrame(d, shots[i])
+  const ours = parent && it.tries.some((t) => t.job === parent.job_id)
+  await drawFrame(deps, i, ours ? 'again' : i === 0 ? 'first' : 'next', {
+    storyboardId: run.storyboardId, jobId, loose: i > 0, ...(ours ? { parent } : {}), ...(fixWords ? { text: fixWords } : {}),
+  })
+}
+
+async function frameStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
+  const sbId = run.storyboardId!
+  if (!run.items.some((i) => i.kind === 'frame')) {
+    const shots = shotsOf(d, sbId).filter((s) => needsFrame(s) && !currentFrame(d, s))
+    if (!shots.length) return advance(deps, 'done')
+    const items: ProducerItem[] = shots.map((s) => ({ id: `frame:${s.id}`, kind: 'frame', shotId: s.id, expect: '', tries: [] }))
+    note(deps, (r) => { r.items = [...r.items, ...items] })
+    again.add(deps.ui)
+    return
+  }
+  const frames = run.items.filter((i) => i.kind === 'frame')
+  if (await tendPictures(deps, run, d, frames, (deps.canvas ?? producerCanvas.get)())) return void again.add(deps.ui)
+  if (!frames.every((i) => doneItem(liveGet(deps.doc), i))) return
+  advance(deps, 'done')
+}
+
+// ── checks that landed unheard ──
+
+const asked = new WeakMap<object, Set<string>>()
+
+/** A check that finished while no one heard it (the page was closed): its answer, asked of the relay once. */
+async function readMissedChecks(deps: FrameDeps, run: ProducerRun, d: Doc) {
+  const seen = asked.get(deps.ui) ?? new Set<string>()
+  asked.set(deps.ui, seen)
+  for (const it of run.items) {
+    for (const t of it.tries) {
+      if (!t.check || t.verdict || seen.has(t.check) || d.jobs[t.check]?.state !== 'completed') continue
+      seen.add(t.check)
+      try {
+        const job = await deps.relay.getJob(t.check)
+        if (!landCheck(deps, job)) noteTry(deps, it.id, t.job, (x) => { x.verdict = 'unverifiable'; x.problems = [] })
+      } catch {
+        noteTry(deps, it.id, t.job, (x) => { x.verdict = 'unverifiable'; x.problems = [] })
+      }
+    }
+  }
+}
+
+// ── listening ──
+
+/** The run moves on when one of its jobs changes state, whatever moved it (a landing, a failure, a reload). */
+export function watchProducer(deps: ProducerDeps): () => void {
+  let sig = ''
+  const off = deps.doc.onChange?.((d) => {
+    const run = deps.ui.get().producer
+    if (!producerBusy(run) && !run?.cancel) return
+    const next = runJobIds(run!).map((id) => `${id}:${d.jobs?.[id]?.state ?? '-'}`).join('|') + `#${Object.keys(d.frames ?? {}).length}:${Object.keys(d.shots ?? {}).length}:${Object.keys(d.refs ?? {}).length}:${Object.keys(d.suggestions ?? {}).length}`
+    if (next === sig) return
+    sig = next
+    void continueProducer(deps)
+  })
+  return () => off?.()
+}
+
+/** The steps before Go (the mock's words): what it will do, no counts and no prices. */
+export const PRODUCER_STEPS: readonly { title: string; sub: string }[] = [
+  { title: 'Write the script', sub: 'The Script agent drafts one from the brief and keeps it.' },
+  { title: 'Plan the shots', sub: 'On a new storyboard linked to this Film.' },
+  { title: 'Make the cast and sets', sub: 'A picture for each person and place the shots need. People in 2 or more shots also get ¾, side and back.' },
+  { title: 'Draw every frame', sub: 'With the people and places named in each shot.' },
+  { title: 'Check every picture', sub: 'Claude looks at each one. A wrong one is made again once, then flagged for you.' },
+]
+
+/** "From your Brief, @maeve and the Kilbeg Brand Clan." */
+export function usedWords(f: FilmInputs): string {
+  const parts = [f.brief ? 'Brief' : '', f.scriptId ? 'script' : '', f.line && !f.scriptId ? 'line' : ''].filter(Boolean).map((p, i) => (i === 0 ? `your ${p}` : `the ${p}`))
+  const all = [...parts, ...f.pictures.slice(0, 3), ...(f.pictures.length > 3 ? [`${f.pictures.length - 3} more pictures`] : []), ...(f.brandClan ? [`the ${f.brandClan} Brand Clan`] : [])]
+  if (!all.length) return ''
+  const list = all.length === 1 ? all[0] : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`
+  return `From ${list}.`
+}
+
+/** The report's "Used yours": the brief, the pictures and the Brand Clan the run read, and those it used for the cast. */
+export function usedYours(f: FilmInputs, run: ProducerRun): string {
+  const parts = [f.brief ? 'The Brief' : '', f.scriptId && !run.made.script ? 'your script' : '', f.line && run.made.script ? 'your line' : '',
+    ...new Set([...f.pictures, ...run.reused.map((r) => r.name)]), f.brandClan ? `the ${f.brandClan} Brand Clan` : ''].filter(Boolean)
+  return parts.length ? parts.join(', ') : 'Nothing linked besides the film'
+}
+
+/** The report's "Made": "A script, 8 shots, 8 reference pictures (2 people, 3 places), 7 frames". */
+export function madeWords(d: Doc, run: ProducerRun): string {
+  const v = producerView(d, run)
+  const refs = v.refs.filter((r) => r.tries.some((t) => d.jobs[t.job]?.state === 'completed')).length
+  const parts = [
+    run.made.script ? 'a script' : '',
+    run.planJob ? plural(v.shots.length, 'shot') : '',
+    refs ? `${plural(refs, 'reference picture')}${run.cast ? ` (${plural(run.cast.people, 'person', 'people')}, ${plural(run.cast.places, 'place')})` : ''}` : '',
+    v.drawn ? plural(v.drawn, 'frame') : '',
+  ].filter(Boolean)
+  const s = parts.length ? parts.join(', ') : 'nothing new: your film had everything'
+  return s[0].toUpperCase() + s.slice(1)
+}
+
+/** The report's "Checked": "15 pictures: 13 right first time, 1 right when made again, 1 flagged". */
+export function checkedWords(d: Doc, run: ProducerRun): string {
+  const v = producerView(d, run)
+  const n = v.checked + v.unchecked
+  if (!n) return 'Nothing yet'
+  return [`${plural(n, 'picture')}: ${v.firstTime} right first time`, v.again ? `${v.again} right when made again` : '', v.flagged.length ? `${v.flagged.length} flagged` : '', v.unchecked ? `${v.unchecked} could not be checked` : ''].filter(Boolean).join(', ')
+}
