@@ -454,6 +454,14 @@ human:<id>` (decisions per asset), `--images-reviewed --by human:<id>` (a sensit
 environment only. Code: `deck/imagegen.py` (plan, cards, ledger use, records), `visuals/{runway,jobs,lint,guard,safety}.py`. Tests never call
 Runway or a model: `deck/tests/test_images_gen.py`, `visuals/tests/`.
 
+**The picture guard fails closed.** Every made picture is looked at for readable text, logos or brands and the banned imagery (`imagegen.guard_fn`,
+`visuals/guard.py`). `NAPKIN_DECK_GUARD`: `auto` (unset) asks the local Ollama model, and when it is not reachable Claude Haiku looks instead
+(`visuals.guard.ClaudeGuard`, `claude-haiku-5-5`, through brief_llm's client: Claude in Bedrock with the task role in the cloud; about $0.001 a
+picture; `NAPKIN_GUARD_MODEL` names another model); `local` asks Ollama only; `claude` asks Claude only. A picture no checker could look at
+(unreachable, an error, a refusal) is `flagged` with `checked: false` and the reason, so it waits for a person and never reaches a client file
+unapproved. The asset's `guard.by` says who looked (`ollama:<model>`, `claude:<model>`, `not checked`). Tests: `deck/tests/test_picture_guard_claude.py`
+(a fake Bedrock client; the suite's conftest makes the Claude check unavailable unless a test sets its own fake).
+
 ## The repair loop (`deck/repair.py`, `deck/ledger.py`, `deck/policy/repair.yaml`; feature deck-repair-loop)
 
 After the build and its QA, `run_deck` turns the findings into issues (`issues.py`) and runs at most two repair rounds (`repair.run`). Each round picks one action per
