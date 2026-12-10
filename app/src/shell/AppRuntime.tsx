@@ -8,6 +8,7 @@ import type { ClientAnswerKind, ClientPartRef, FrameOptions, ManifestInfo } from
 import { partsFrom } from './clientReview/review'
 import { getTheme, onThemeChange } from '../theme'
 import { setExportFrame } from './appExport'
+import { setTourFrame } from '../tour'
 import { barFrom, type BarItem } from './appBar'
 import { jobsMessage } from './openJobs'
 import { BRAND_CHANGED, brandChangedFor } from './brandChanged'
@@ -270,7 +271,7 @@ export default function AppRuntime({
       }
     }
     window.addEventListener('message', onMessage)
-    return () => { window.removeEventListener('message', onMessage); setFeedbackFrame(null) }
+    return () => { window.removeEventListener('message', onMessage); setFeedbackFrame(null); setTourFrame(null) }
   }, [])
 
   // What the glass chrome covers, sent whenever it changes (and on load).
@@ -384,6 +385,7 @@ export default function AppRuntime({
         iframeRef.current?.contentWindow?.postMessage({ type: 'clan:bar?' }, '*')
         setExportFrame(iframeRef.current?.contentWindow ?? null)
         setFeedbackFrame(iframeRef.current?.contentWindow ?? null)
+        setTourFrame(iframeRef.current)
         // A frame still empty while its page is composed (srcdoc, on the device) has not loaded the page.
         if (host.frameLoad === 'srcdoc' && !srcDoc) return
         // The page is in: the shell's side reads (the bar's menus, the desk's facts) may start (AppHost.tsx, App.tsx).

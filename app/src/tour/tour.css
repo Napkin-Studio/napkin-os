@@ -1,0 +1,106 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+   License, v. 2.0. If a copy of the MPL was not distributed with this
+   file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/* Guided tours: the owner's mock (.napkin-tours/tour/latest). Colours are the mock's, with fallbacks
+   so the same file works in Production's page, which has none of the shell's tokens. */
+.tour-help, .tour-menu, .tour-root, .tour-veil, .tour-toast {
+  --t-ink: #141413; --t-soft: #6D655A; --t-line: #E2D9C8; --t-paper: #FFFDF8; --t-blue: #515BFF; --t-blue-ink: #3A43D9;
+  --t-ring: #C8CBFF; --t-ring-pro: #9AA1FF; --t-ok: #1F7A4A; --t-dim: rgba(20, 20, 19, .55);
+  font-family: Geist, -apple-system, 'Helvetica Neue', Arial, sans-serif; font-size: 15px; line-height: 1.5; color: var(--t-ink);
+  box-sizing: border-box;
+}
+.tour-help *, .tour-menu *, .tour-root *, .tour-veil *, .tour-toast * { box-sizing: border-box; }
+.tour-help button:focus-visible, .tour-menu button:focus-visible, .tour-root button:focus-visible, .tour-veil button:focus-visible, .tour-help:focus-visible {
+  outline: 3px solid var(--t-blue); outline-offset: 2px;
+}
+
+/* The Help pill: bottom right, clear of Decisions and the bottom line. */
+.tour-help {
+  position: fixed; right: 18px; bottom: 44px; z-index: 250; height: 34px; padding: 0 14px 0 6px; border-radius: 999px;
+  border: 1.5px solid #2A2620; background: var(--t-paper); font-family: inherit; font-weight: 600; font-size: 14px; line-height: 1; color: var(--t-ink);
+  box-shadow: 0 4px 12px -4px rgba(20, 20, 19, .4); display: flex; align-items: center; gap: 6px; cursor: pointer;
+}
+.tour-help-q { width: 22px; height: 22px; border-radius: 50%; background: var(--t-ink); color: var(--t-paper); font-size: 13px; font-weight: 700; line-height: 22px; text-align: center; }
+
+.tour-menu {
+  position: fixed; right: 18px; bottom: 86px; z-index: 260; width: 310px; max-width: calc(100vw - 24px); padding: 8px; background: #fff;
+  border-radius: 14px; box-shadow: 0 18px 40px -12px rgba(20, 20, 19, .5);
+}
+.tour-mi { display: block; width: 100%; text-align: left; padding: 10px 12px; border: 0; border-radius: 8px; background: none; color: var(--t-ink); font-family: inherit; cursor: pointer; }
+.tour-mi:hover, .tour-mi:focus-visible { background: #F4F1EA; }
+.tour-mi b { display: block; font-size: 15px; }
+.tour-mi span { font-size: 13px; color: var(--t-soft); }
+.tour-mi b .tour-protag { color: var(--t-blue-ink); }
+.tour-protag { font: 700 10px 'Geist Mono', monospace; letter-spacing: .06em; color: var(--t-blue-ink); background: #EEF0FF; padding: 2px 6px; border-radius: 4px; vertical-align: 2px; }
+
+/* The overlay: above the shell's own layers. */
+.tour-root { position: fixed; inset: 0; z-index: 300; }
+.tour-dim { position: absolute; inset: 0; background: var(--t-dim); }
+.tour-dim[data-clear] { background: transparent; }
+.tour-spot {
+  position: absolute; border: 0; padding: 0; background: transparent; cursor: pointer; border-radius: 12px;
+  box-shadow: 0 0 0 3px var(--t-ring), 0 0 0 9999px var(--t-dim);
+}
+.tour-spot[data-pro] { box-shadow: 0 0 0 3px var(--t-ring-pro), 0 0 0 9999px var(--t-dim); }
+.tour-spot[data-round] { border-radius: 50%; }
+.tour-picture { position: absolute; overflow: hidden; background: #EAE6E3; }
+.tour-picture img { display: block; width: 100%; height: 100%; user-select: none; }
+.tour-panel { width: 100%; height: 100%; display: grid; place-items: center; text-align: center; padding: 24px; color: var(--t-soft); background: #EAE6E3; }
+
+.tour-bubble { position: absolute; background: #fff; border-radius: 14px; padding: 18px; box-shadow: 0 18px 40px -12px rgba(20, 20, 19, .5); max-height: 100%; overflow: auto; }
+.tour-bubble[data-pro] { border-top: 4px solid var(--t-blue); }
+.tour-bubble[data-sheet] { border-radius: 16px 16px 0 0; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
+.tour-bubble[data-sheet][data-side='sheet-top'] { border-radius: 0 0 16px 16px; }
+.tour-label { font: 600 11px 'Geist Mono', monospace; letter-spacing: .06em; color: var(--t-soft); }
+.tour-label[data-pro], .tour-pro { color: var(--t-blue-ink); }
+.tour-pro { font-weight: 700; letter-spacing: .08em; }
+.tour-ok { color: var(--t-ok); }
+.tour-bt { display: block; margin: 6px 0 4px; font-size: 17px; line-height: 1.3; }
+.tour-bp { margin: 0 0 14px; font-size: 14.5px; line-height: 1.5; white-space: pre-line; }
+.tour-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tour-fill { flex: 1; }
+.tour-right { margin-top: 16px; text-align: right; }
+
+.tour-btn, .tour-btn-line, .tour-link { font-family: inherit; cursor: pointer; font-size: 14px; }
+.tour-btn { height: 42px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--t-blue); color: #fff; font-weight: 600; }
+.tour-btn-line { height: 42px; padding: 0 14px; border: 1px solid var(--t-line); border-radius: 8px; background: #fff; color: #2A2620; }
+.tour-link { height: 40px; border: 0; background: none; color: var(--t-soft); text-decoration: underline; padding: 0 4px; }
+.tour-btn-big { height: 46px; padding: 0 20px; font-size: 15px; }
+.tour-btn-line.tour-btn-big { border: 1.5px solid var(--t-blue); color: var(--t-blue-ink); font-weight: 600; padding: 0 16px; }
+.tour-link-big { height: 46px; font-size: 15px; }
+
+/* Cards on a dim veil. */
+.tour-veil { position: fixed; inset: 0; z-index: 300; background: rgba(20, 20, 19, .55); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.tour-card { width: 460px; max-width: 100%; max-height: 100%; overflow: auto; padding: 30px; background: var(--t-paper); border-radius: 18px; box-shadow: 0 30px 60px -20px rgba(0, 0, 0, .5); }
+.tour-card-wide { width: 560px; padding: 28px; }
+.tour-h1 { margin: 8px 0 10px; font-size: 30px; line-height: 1.1; font-weight: 800; letter-spacing: -.02em; }
+.tour-h2 { margin: 0 0 8px; font-size: 28px; line-height: 1.1; font-weight: 800; letter-spacing: -.02em; }
+.tour-h3 { margin: 6px 0 8px; font-size: 26px; line-height: 1.15; font-weight: 800; letter-spacing: -.02em; }
+.tour-lead { margin: 0 0 22px; font-size: 16px; }
+.tour-body { margin: 0 0 20px; font-size: 15px; }
+.tour-soft { color: #4A443B; margin-bottom: 16px; }
+.tour-foot { margin: 18px 0 0; font-size: 13px; color: var(--t-soft); }
+.tour-grid { display: grid; gap: 8px; }
+.tour-chap { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; padding: 12px 14px; border: 1px solid var(--t-line); border-radius: 10px; background: #fff; color: var(--t-ink); font-family: inherit; cursor: pointer; }
+.tour-num { flex: none; width: 26px; height: 26px; border-radius: 50%; background: #EEF0FF; color: var(--t-blue-ink); font-family: inherit; font-weight: 700; font-size: 13px; line-height: 26px; text-align: center; }
+.tour-chap-t { flex: 1; }
+.tour-chap-t b { display: block; font-size: 15px; }
+.tour-chap-t span { font-size: 13px; color: var(--t-soft); }
+.tour-done { font-size: 12px; font-weight: 600; color: var(--t-ok); }
+
+.tour-toast {
+  position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 260; padding: 10px 18px; background: var(--t-ink); color: var(--t-paper);
+  border-radius: 999px; font-size: 14px; max-width: calc(100vw - 24px); text-align: center;
+}
+.tour-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+@media (max-width: 719px) {
+  .tour-help { bottom: 56px; }
+  .tour-card, .tour-card-wide { padding: 22px; }
+  .tour-h1 { font-size: 26px; }
+  .tour-toast { white-space: normal; bottom: 100px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tour-spot, .tour-bubble { transition: left .15s ease, top .15s ease, width .15s ease, height .15s ease; }
+}
