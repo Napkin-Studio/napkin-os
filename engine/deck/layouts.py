@@ -161,6 +161,16 @@ def has_human_item(s: dict, bl: list) -> bool:
     return human or (s["type"] in spec.HUMAN_ONLY_TYPES and s.get("status") == "needs_human")
 
 
+def keeps_reading_order(lid: str, bl: list) -> bool:
+    """False when layout ``lid`` would draw the blocks out of their order: placeholder_split sets the bullets a person must supply on the
+    left and every other block on the right, so a given block before them reads after them (the token ledger reads claims in order and
+    refuses that). Other layouts draw the blocks in order."""
+    if lid != "placeholder_split":
+        return True
+    side = [b["kind"] == "bullets" and any(isinstance(i, dict) and i.get("human") for i in b.get("items", [])) for b in bl]
+    return side == sorted(side, reverse=True)
+
+
 def compare_table(s: dict, bl: list) -> bool:
     """A three-column table flagged ``compare``."""
     return any(b.get("compare") and len(b["rows"][0]) == 3 for b in bl if b["kind"] == "table")
@@ -1275,12 +1285,12 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
     # pinned slide are never moved; a run with no other-family alternative that fits stays (and is listed by ``variety``)
     var_swaps = 0
 
-    def alt_for(sid_, avoid_fams):
+    def alt_for(sid_, avoid_fams, avoid_ids=()):
         s_ = deck["slides"][sid_]
         base_ = {k: v for k, v in s_.items() if k != "layout"}
         shown_ = {**base_, "blocks": spec.shown_blocks(base_, aud)}
         for a in _alternatives(lib, ids[sid_], base_, aud, ready.get(sid_, frozenset()), (fx.get(sid_) or {}).get("avoid", [])):
-            if lib[a]["family"] in avoid_fams or lib[a]["group"] != "content":
+            if lib[a]["family"] in avoid_fams or a in avoid_ids or lib[a]["group"] != "content" or not keeps_reading_order(a, shown_["blocks"]):
                 continue
             if ready.get(sid_) and not any(sl.get("kind") == "image" for sl in (lib[a].get("slots") or {}).values()):
                 continue   # a slide whose picture is made keeps a layout that draws it: variety never drops a picture
@@ -1303,6 +1313,22 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
                 a = alt_for(seq[i], {fam(seq[i])})
                 if a:
                     ids[seq[i]], why[seq[i]], var_swaps = a, "variety: three of one family in a row", var_swaps + 1
+        # the checklist's own rule (l_repeat_max2): no three content slides in a row on one layout id, a next step included (the family pass
+        # above leaves it out); a run of one slide type is exempt. The middle slide of the run moves first (it parts the run from both sides), to another family when one fits.
+        run_seq = [sid for sid in validate.presented(deck) if deck["slides"][sid]["type"] not in ("title", "appendix", "close")]
+        for i in range(2, len(run_seq)):
+            trio = run_seq[i - 2:i + 1]
+            if len({ids[x] for x in trio}) > 1 or len({deck["slides"][x]["type"] for x in trio}) == 1:
+                continue
+            for x in (trio[1], trio[2], trio[0]):
+                if not movable(x):
+                    continue
+                k = run_seq.index(x)
+                near = {ids[y] for y in run_seq[max(0, k - 2):k + 3] if y != x}
+                a = alt_for(x, {fam(x)}, near) or alt_for(x, set(), near)
+                if a:
+                    ids[x], why[x], var_swaps = a, "variety: three of one layout in a row", var_swaps + 1
+                    break
         for start in range(0, max(1, len(seq) - 9)):
             win = seq[start:start + 10]
             need = min(6, -(-len(win) * 6 // 10))
