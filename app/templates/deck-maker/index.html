@@ -3455,6 +3455,30 @@ var DeckLogic = (function () {
     return Array.from(base).slice(0, 80).join('').replace(/-+$/, '') || 'deck';
   }
 
+  /**
+   * The deck document's title from its client and project ("Lumen Water · Summer water saving"), '' when neither is named. UAT 2026-12-10:
+   * the browser tab said "Untitled document" on every deck. A project that already starts with the client's name is said once; clipped to 80
+   * characters at a word.
+   */
+  function deckTitleOf(meta) {
+    var m = isObj(meta) ? meta : {};
+    var named = function (v) { v = String(v || '').replace(/\s+/g, ' ').trim(); return /^\[.*\]$/.test(v) ? '' : v; };
+    var c = named(m.client), p = named(m.project);
+    if (c && p && p.toLowerCase().indexOf(c.toLowerCase()) === 0) c = '';
+    var t = [c, p].filter(Boolean).join(' \u00b7 ');
+    if (t.length > 80) t = t.slice(0, 80).replace(/\s+\S*$/, '') + '\u2026';
+    return t;
+  }
+  /**
+   * Whether the page gives the document ``want`` as its title: only over a title nobody chose (none, "Untitled…", the app's own name) or
+   * the one the page itself set before, never over a person's rename.
+   */
+  function retitle(current, want, lastSet) {
+    var t = String(current || '').trim();
+    if (!want || t === want) return false;
+    return !t || /^untitled\b/i.test(t) || /^deck( maker)?$/i.test(t) || (!!lastSet && t === lastSet);
+  }
+
   /** The strengthen request: recorded only, it launches nothing (launching needs the server feature). */
   function researchRequest(at) { return { research_request: { status: 'asked', at: at } }; }
 
@@ -4599,7 +4623,7 @@ var DeckLogic = (function () {
     DECK_TYPES: DECK_TYPES, deckTypeOf: deckTypeOf, typeHints: typeHints, kindOfType: kindOfType, typePatch: typePatch,
     DECK_TYPE_CARDS: DECK_TYPE_CARDS, cardOf: cardOf, typeCaption: typeCaption, SIZES: SIZES, defaultSize: defaultSize, sizeOf: sizeOf, recipesOn: recipesOn, sizePatch: sizePatch, pickPatch: pickPatch, builtTypeOf: builtTypeOf, offeredCards: offeredCards,
     recordedStages: recordedStages, changeSheet: changeSheet,
-    researchRequest: researchRequest, exportName: exportName, upstreamChanged: upstreamChanged, productionNotices: productionNotices, kitNotices: kitNotices, agencyLookNotice: agencyLookNotice, agencyUpdatePatch: agencyUpdatePatch, lookPanel: lookPanel, brandLook: brandLook, exportFailed: exportFailed, isBrandClan: isBrandClan, agencyPatch: agencyPatch, isKit: isKit,
+    researchRequest: researchRequest, exportName: exportName, deckTitleOf: deckTitleOf, retitle: retitle, upstreamChanged: upstreamChanged, productionNotices: productionNotices, kitNotices: kitNotices, agencyLookNotice: agencyLookNotice, agencyUpdatePatch: agencyUpdatePatch, lookPanel: lookPanel, brandLook: brandLook, exportFailed: exportFailed, isBrandClan: isBrandClan, agencyPatch: agencyPatch, isKit: isKit,
     supplyCards: supplyCards, toSupply: toSupply, confirmList: confirmList, verifyPatch: verifyPatch, sourcedCounts: sourcedCounts, needsYou: needsYou, needsWord: needsWord, deckStatus: deckStatus,
     NEED_GROUPS: NEED_GROUPS, plural: plural, needsGroups: needsGroups, NEEDS_TOP: NEEDS_TOP, needRank: needRank, needsTop: needsTop, needKind: needKind, needWhy: needWhy, needFact: needFact, picHeld: picHeld, keptOut: keptOut, coverageFile: coverageFile, workingNotes: workingNotes, workingNotesPage: workingNotesPage,
     printPresentedOnly: printPresentedOnly, noPictures: noPictures,
@@ -9174,6 +9198,15 @@ var DeckSources = (function () {
     if (Roles) Roles.ask(stage, askWant);
     askedLast = askWant;
   }
+  /** The document's title from the deck's client and project (L.deckTitleOf), once they are known, over no title a person chose. */
+  var TITLE_SET = '';
+  function nameDocument(s) {
+    var m = clanManifest(), want = L.deckTitleOf(s && s.deck && s.deck.meta);
+    if (!window.clan || typeof window.clan.setTitle !== 'function' || !L.retitle(m.title, want, TITLE_SET)) return;
+    TITLE_SET = want;
+    if (window.__CLAN__ && window.__CLAN__.manifest) window.__CLAN__.manifest.title = want;
+    Promise.resolve().then(function () { return window.clan.setTitle(want); }).catch(function () { TITLE_SET = ''; });
+  }
   function render() {
     var s = d(), scr = screenOf(s);
     // The build finished while the person watched Build: Review opens by itself, once per build, on the same page (package 59).
@@ -9200,6 +9233,7 @@ var DeckSources = (function () {
     askAgain(app); // the stage's sphere rises to ask, or comes back down, only when that changed
     sideAgent(kept); // the Booth's working agent: the block drawn last, put back and given the job (NapkinRoles.sideSet)
     document.title = 'Deck Maker';
+    nameDocument(s);
     restoreDrafts(s);
     restoreBeat();
     restoreFields();

@@ -101,7 +101,7 @@
    "calls": 1,
    "usd": 0.0833,
    "usd_estimated": true,
-   "applied": 17,
+   "applied": 14,
    "narrowing": {
     "applied": 1,
     "rejected": 2
@@ -410,25 +410,28 @@
   "auto": false,
   "line": "Pictures: 4 places, 4 still without a picture (making pictures is off)"
  },
+ "word_fit": {
+  "moved": 1,
+  "slides": [
+   "s05"
+  ],
+  "words": 18
+ },
  "validation": {
   "errors": 4,
-  "warnings": 18,
+  "warnings": 15,
   "by_check": {
    "bare_claim": {
     "error": 3,
     "warn": 0
    },
-   "word_budget": {
+   "empty_slot": {
     "error": 0,
     "warn": 2
    },
    "internal_leak": {
     "error": 0,
-    "warn": 2
-   },
-   "empty_slot": {
-    "error": 0,
-    "warn": 2
+    "warn": 1
    },
    "numbers_uncited": {
     "error": 0,

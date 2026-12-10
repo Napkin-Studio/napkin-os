@@ -793,7 +793,7 @@
     },
     {
      "kind": "small",
-     "text": "The objection it must beat: This insight rests on no research. We should not believe it yet. It is a testable hypothesis; we propose quick audience interviews to confirm or replace it before creative development."
+     "text": "The objection it must beat: This insight rests on no research. We should not believe it yet."
     }
    ],
    "claims": [
@@ -818,7 +818,7 @@
     "kind": "layout",
     "hint": "proposition"
    },
-   "notes": "Evidence:\n[brief:background] brief field (intake): Fernley Drinks is a Cork-based sparkling iced tea brand seeking an agency pitch for a spring-to-summer 2027 campaign in Ireland. (rests on prompt:1)\n[req:R2]",
+   "notes": "Evidence:\n[brief:background] brief field (intake): Fernley Drinks is a Cork-based sparkling iced tea brand seeking an agency pitch for a spring-to-summer 2027 campaign in Ireland. (rests on prompt:1)\n[req:R2]\n\nCut from the slide for length (said in full here):\n- It is a testable hypothesis; we propose quick audience interviews to confirm or replace it before creative development.",
    "status": "drafted",
    "requirements": [],
    "footnotes": [
@@ -868,23 +868,19 @@
      "rows": [
       [
        "What we measure",
-       "Baseline",
-       "How"
+       "Baseline"
       ],
       [
        "Awareness of Fernley among 18 to 34 year olds in Ireland",
-       "None in brief: set before launch",
-       "Survey before launch and after the spring to summer 2027 flight. No figure supplied; first wave sets the baseline."
+       "None in brief: set before launch"
       ],
       [
        "Trial of Fernley among 18 to 34 year olds in Ireland",
-       "None in brief: set before launch",
-       "Same survey asks about trying Fernley. Use of sales or stockist data is for the client to say."
+       "None in brief: set before launch"
       ],
       [
        "Tea seen as a cold summer choice, not only a home drink",
-       "None in brief: set before launch",
-       "Pre-development interviews test whether the audience would take tea off the kitchen table on a summer day; the survey then tracks it."
+       "None in brief: set before launch"
       ]
      ],
      "refs": [
@@ -925,7 +921,7 @@
     "kind": "layout",
     "hint": "measurement"
    },
-   "notes": "Evidence:\n[req:R1]\n[req:R3]\n[req:R2]\n[brief:desired_response] brief field (intake): Try Fernley sparkling iced tea. (rests on prompt:1)\n[prompt:1] prompt: Fernley Drinks, a Cork sparkling iced tea brand, wants an agency pitch for a spring-to-summer 2027 Irish campaign that makes it known among",
+   "notes": "How each measure is read (moved off the slide for length, word for word):\n- Awareness of Fernley among 18 to 34 year olds in Ireland: Survey of 18 to 34 year olds in Ireland before launch and again after the spring to summer 2027 flight. No figure was supplied, so the pre-launch wave sets the baseline.\n- Trial of Fernley among 18 to 34 year olds in Ireland: The same survey asks whether people have tried Fernley. Whether sales or stockist data can also be used is a question for the client.\n- Tea seen as a cold summer choice, not only a home drink: Interviews before creative development test whether the audience would take tea off the kitchen table on a summer day. The survey then tracks the same question before and after the campaign.\n\nEvidence:\n[req:R1]\n[req:R3]\n[req:R2]\n[brief:desired_response] brief field (intake): Try Fernley sparkling iced tea. (rests on prompt:1)\n[prompt:1] prompt: Fernley Drinks, a Cork sparkling iced tea brand, wants an agency pitch for a spring-to-summer 2027 Irish campaign that makes it known among",
    "status": "drafted",
    "requirements": [
     "R1",
@@ -1514,8 +1510,8 @@
   "s20": {
    "type": "execution",
    "section": "The work",
-   "title": "Social video (proposed channel; to agree with the client)",
-   "label": "Execution Social video (proposed channel; to agree with the client)",
+   "title": "Social video",
+   "label": "Execution Social video",
    "blocks": [
     {
      "kind": "text",
@@ -1545,7 +1541,7 @@
     "prompt": "Lo-fi, phone-shot vertical frame of two fictional young adults sitting on a sunny park bench in Ireland, mid-conversation, one handing the other a chilled unbranded can the way you would pass a mug of tea; a knitted tea cosy lies on the bench beside them as a wry nod to home; warm natural daylight, everyday not staged, no logos, no alcohol, no real people.",
     "status": "illustrative, not final"
    },
-   "notes": "Evidence:",
+   "notes": "On the channel: Social video (proposed channel; to agree with the client)\n\nEvidence:",
    "status": "drafted",
    "requirements": [],
    "footnotes": []
@@ -1553,8 +1549,8 @@
   "s21": {
    "type": "execution",
    "section": "The work",
-   "title": "Outdoor posters near where cold drinks are bought (proposed channel; to agree with the client)",
-   "label": "Execution Outdoor posters near where cold drinks are bought (proposed ",
+   "title": "Outdoor posters near where cold drinks are bought",
+   "label": "Execution Outdoor posters near where cold drinks are bought",
    "blocks": [
     {
      "kind": "text",
@@ -1583,7 +1579,7 @@
     "hint": "Large summer-sky photograph with one chilled can held up against it, condensation visible. Headline in two lines, top left; the brand line and 'sparkling iced tea from Cork' bottom right. No alcohol cues, no glassware that reads as a cocktail or mixer.",
     "status": "illustrative, not final"
    },
-   "notes": "Evidence:",
+   "notes": "On the channel: Outdoor posters near where cold drinks are bought (proposed channel; to agree with the client)\n\nEvidence:",
    "status": "drafted",
    "requirements": [],
    "footnotes": []
@@ -1591,8 +1587,8 @@
   "s22": {
    "type": "execution",
    "section": "The work",
-   "title": "Point of sale at the chiller (proposed channel; depends on retailer agreement)",
-   "label": "Execution Point of sale at the chiller (proposed channel; depends on r",
+   "title": "Point of sale at the chiller",
+   "label": "Execution Point of sale at the chiller",
    "blocks": [
     {
      "kind": "text",
@@ -1621,7 +1617,7 @@
     "hint": "Shelf strip or chiller-door sticker at eye level. 'It's tea.' is the largest line, so the drink is placed in one glance; a small illustrated teacup turning into a cold can sits beside the product. Plain, readable from a step away.",
     "status": "illustrative, not final"
    },
-   "notes": "Evidence:",
+   "notes": "On the channel: Point of sale at the chiller (proposed channel; depends on retailer agreement)\n\nEvidence:",
    "status": "drafted",
    "requirements": [],
    "footnotes": []
