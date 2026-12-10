@@ -148,20 +148,8 @@ async fn says_what_the_frame_says(s: &Server, me: &Person, doc: &str, token: &st
     assert_eq!(d["fileCount"], opened["manifest"]["file_count"]);
 }
 
-#[tokio::test]
-async fn the_desk_says_what_the_frame_routes_say_with_the_catalog_off() {
-    let s = server();
-    let me = sign_in(&s, "visionary", "napkin").await;
-    assert!(!s.ctx.flags.read().catalog);
-    let (doc, token) = a_document(&s, &me, "Desk").await;
-    says_what_the_frame_says(&s, &me, &doc, &token).await;
-}
-
 fn catalog_server() -> Server {
     let dir = tempfile::tempdir().unwrap();
-    let napkin = dir.path().join("data").join(".napkin");
-    std::fs::create_dir_all(&napkin).unwrap();
-    std::fs::write(napkin.join("flags.json"), r#"{"catalog":true}"#).unwrap();
     server_in(dir, None)
 }
 

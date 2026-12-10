@@ -2748,7 +2748,7 @@ async fn recent_is_unchanged_and_still_capped_at_twelve() {
 }
 
 #[tokio::test]
-async fn a_big_library_is_listed_whole_and_the_second_read_is_cached() {
+async fn a_big_library_is_listed_whole_and_reads_the_same_again() {
     let s = server(40);
     let b = browser(&s).await;
     install_app(&s, &b, "ie.napkin.test", "Test App").await;
@@ -2759,38 +2759,18 @@ async fn a_big_library_is_listed_whole_and_the_second_read_is_cached() {
         let r = new_doc(&s, &b, "ie.napkin.test", &format!("Doc {i:03}"), client).await;
         assert_eq!(r.status, StatusCode::OK);
     }
-    let tenant = napkin_web::tenant::TenantId::parse(&b.tenant).unwrap();
-    let ws = s.ctx.workspace(&tenant);
 
-    let first = std::time::Instant::now();
+    // The catalog answers (features/catalog-push): every document, once.
     let a = library(&s, &b, "").await;
-    let first = first.elapsed();
     assert_eq!(a["items"].as_array().unwrap().len(), n);
     assert_eq!(a["clients_unassigned"], n / 2);
-    let (hits0, misses0) = ws.library.stats();
-    // Every document on disk, the uploaded template included (it is not work,
-    // and remembering that is part of the cache).
-    let on_disk = n + 1;
-    assert_eq!(
-        misses0, on_disk,
-        "the first read works every document out once"
-    );
-    assert_eq!(hits0, 0);
-
-    let second = std::time::Instant::now();
     let again = library(&s, &b, "").await;
-    let second = second.elapsed();
-    assert_eq!(again, a, "the cache changes nothing about the answer");
-    let (hits1, misses1) = ws.library.stats();
-    assert_eq!(misses1, on_disk, "no document was worked out twice");
-    assert_eq!(hits1, on_disk);
-    eprintln!("library of {n}: first {first:?}, cached {second:?}");
+    assert_eq!(again, a, "a second read answers the same");
 
-    // A write makes that one document a miss, and only that one.
+    // A write is in the next listing.
     new_doc(&s, &b, "ie.napkin.test", "Doc 999", None).await;
-    library(&s, &b, "").await;
-    let (_, misses2) = ws.library.stats();
-    assert_eq!(misses2, on_disk + 1);
+    let after = library(&s, &b, "").await;
+    assert_eq!(after["items"].as_array().unwrap().len(), n + 1);
 }
 
 #[tokio::test]
@@ -3287,7 +3267,8 @@ fn frame_get(token: &str, query: &str, extra: &[(header::HeaderName, &str)]) -> 
 }
 
 // features/doc-open-direct.clan: the shell no longer composes and posts the
-// page; the frame's one GET is composed here from the session's view.
+// page; the frame's one GET is composed here from the session's view, relative:
+// no token and no host in it (the frame cache, features/slim-raw-copy.clan).
 #[tokio::test]
 async fn the_frame_page_is_composed_from_the_view_for_the_query() {
     let s = server(5);
@@ -3305,36 +3286,6 @@ async fn the_frame_page_is_composed_from_the_view_for_the_query() {
         "text/html; charset=utf-8"
     );
     let page = String::from_utf8(r.body.to_vec()).unwrap();
-    let base = format!("https://uat.example/s/{token}");
-    assert!(
-        page.contains(&format!("var BASE=\"{base}\";")),
-        "the fetch shim names the frame's own URL"
-    );
-    assert!(!page.contains("clan://localhost") && !page.contains("http://clan.localhost"));
-    assert!(
-        page.contains("__clan_bridge_listening"),
-        "the legacy bridge, as asked"
-    );
-    assert!(page.contains("data-dogfood-capture"));
-    assert!(page.contains("data-color-scheme=\"dark\""));
-
-    // Nothing asked: the document's own model, no listener, light.
-    let r = send(&s, frame_get(&token, "", &[])).await;
-    let page = String::from_utf8(r.body.to_vec()).unwrap();
-    assert!(!page.contains("data-dogfood-capture"));
-    assert!(page.contains("data-color-scheme=\"light\""));
-
-    // With the frame cache on (features/slim-raw-copy.clan), the same page is
-    // composed relative: no token and no host in it, the shim reading its base
-    // from the frame's own address, the query's bridge, listener and theme kept.
-    s.ctx.flags.write().frame_cache = true;
-    let r = send(
-        &s,
-        frame_get(&token, "?model=legacy&capture=1&theme=dark&v=1", &[]),
-    )
-    .await;
-    assert_eq!(r.status, StatusCode::OK);
-    let page = String::from_utf8(r.body.to_vec()).unwrap();
     assert!(
         page.contains("var BASE=\"\";"),
         "the shim takes its base from location.href"
@@ -3350,6 +3301,12 @@ async fn the_frame_page_is_composed_from_the_view_for_the_query() {
     assert!(page.contains("__clan_bridge_listening"));
     assert!(page.contains("data-dogfood-capture"));
     assert!(page.contains("data-color-scheme=\"dark\""));
+
+    // Nothing asked: the document's own model, no listener, light.
+    let r = send(&s, frame_get(&token, "", &[])).await;
+    let page = String::from_utf8(r.body.to_vec()).unwrap();
+    assert!(!page.contains("data-dogfood-capture"));
+    assert!(page.contains("data-color-scheme=\"light\""));
 }
 
 #[tokio::test]

@@ -14,50 +14,30 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use base64::Engine;
 
 use napkin_host::{DocId, NoConfig};
-use napkin_web::flags::Flags;
 use napkin_web::state::AppCtx;
 use napkin_web::tenant::TenantId;
 use napkin_web::tokens::TokenStore;
-use parking_lot::RwLock;
 
 const SECRET: &[u8] = b"a session secret of at least 32 bytes, as staging has";
 
-fn flags(frame_cache: bool) -> Arc<RwLock<Flags>> {
-    Arc::new(RwLock::new(Flags {
-        frame_cache,
-        ..Flags::default()
-    }))
-}
-
 fn sealing(secret: &[u8]) -> TokenStore {
-    TokenStore::new(flags(true)).with_secret(Some(secret))
+    TokenStore::new().with_secret(Some(secret))
 }
 
 fn ctx(root: &std::path::Path, secret: Option<&[u8]>) -> AppCtx {
     let ctx = AppCtx::new(root.to_path_buf(), Arc::new(NoConfig), None, 1)
         .with_token_secret(secret.map(<[u8]>::to_vec));
-    ctx.flags.write().frame_cache = true;
     ctx
 }
 
 #[test]
-fn with_the_flag_off_a_token_is_a_memory_token() {
-    let store = TokenStore::new(flags(false)).with_secret(Some(SECRET));
-    let (t, doc) = (TenantId::mint(), DocId::new("doc-x"));
-    let token = store.mint(&t, "p", &doc);
-    assert!(!token.starts_with("v1."), "develop's token: {token}");
-    assert_eq!(store.resolve(&token).unwrap().doc, doc);
-    assert!(store.resolve("v1.e30.AAAA").is_none());
-}
-
-#[test]
-fn without_a_secret_the_flag_still_mints_memory_tokens() {
+fn without_a_secret_tokens_are_memory_tokens() {
     let dir = tempfile::tempdir().unwrap();
     let (t, doc) = (TenantId::mint(), DocId::new("doc-x"));
     for store in [
-        TokenStore::new(flags(true)),
-        TokenStore::new(flags(true)).with_secret(None),
-        TokenStore::new(flags(true)).with_secret(Some(b"too short")),
+        TokenStore::new(),
+        TokenStore::new().with_secret(None),
+        TokenStore::new().with_secret(Some(b"too short")),
     ] {
         let token = store.mint(&t, "p", &doc);
         assert!(!token.starts_with("v1."), "{token}");
@@ -121,22 +101,6 @@ fn the_payload_keeps_who_and_what_out_of_the_url() {
     for plain in ["ann.person", "napkin.ie", t.as_str(), doc.as_str()] {
         assert!(!text.contains(plain), "{plain} readable in the payload");
     }
-}
-
-#[test]
-fn turning_the_flag_off_leaves_open_pages_working() {
-    let f = flags(true);
-    let store = TokenStore::new(f.clone()).with_secret(Some(SECRET));
-    let (t, doc) = (TenantId::mint(), DocId::new("doc-x"));
-    let sealed = store.mint(&t, "p", &doc);
-    assert!(sealed.starts_with("v1."));
-    f.write().frame_cache = false;
-    assert!(store.resolve(&sealed).is_some());
-    assert!(TokenStore::new(f)
-        .with_secret(Some(SECRET))
-        .resolve(&sealed)
-        .is_some());
-    assert!(!store.mint(&t, "p", &doc).starts_with("v1."));
 }
 
 #[test]

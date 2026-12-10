@@ -22,7 +22,6 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use axum::Extension;
 use axum::Router;
-use napkin_host::frame::Reach;
 use napkin_host::{HostEvent, HostRequest, HostResponse};
 
 use crate::production::Relay;
@@ -253,70 +252,24 @@ async fn document(
     };
     crate::timing::note_who(grant.tenant.as_str(), &grant.person);
     let started = std::time::Instant::now();
-    let origin = frame_origin(ctx.sandbox_origin.as_deref(), &headers, &token);
-    let gzip = crate::precompress::accepts_gzip(&headers);
     // Opening, composing (about 100 ms for a 1 MB page), hashing and compressing are blocking work: all of it
     // runs on the blocking pool (features/phase-0a.clan), and the body leaves already compressed.
     let (response, app) = {
         let (ws, doc) = (ctx.workspace(&grant.tenant), grant.doc.clone());
         let lane = ws.open_lane(&doc);
-        // With the flag `frame_cache` on, the page holds no token and is kept under its key
-        // (features/slim-raw-copy.clan, crate::frame_cache); with it off, develop's page below.
-        let cached = ctx.flags.read().frame_cache.then(|| {
-            let asked = crate::frame_cache::Asked::of(&headers);
-            (ctx.frame_cache.clone(), grant.tenant.clone(), asked)
-        });
-        let held_header = headers
-            .get(header::IF_NONE_MATCH)
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_string);
+        // The page holds no token and is kept under its key (features/slim-raw-copy.clan,
+        // crate::frame_cache).
+        let asked = crate::frame_cache::Asked::of(&headers);
+        let (cache, tenant) = (ctx.frame_cache.clone(), grant.tenant.clone());
         crate::timing::blocking(lane, move || {
             let session = match crate::timing::phase("session", || ws.session(&doc)) {
                 Ok(s) => s,
                 Err(e) => return (refuse(status_of(e.status), &e.message), None),
             };
-            if let Some((cache, tenant, asked)) = cached {
-                let query = query.as_deref().unwrap_or("");
-                let response =
-                    crate::frame_cache::serve(&cache, &tenant, &doc, &session, query, &asked)
-                        .unwrap_or_else(|e| refuse(status_of(e.status), &e.message));
-                return (response, session.app_id());
-            }
-            let page = crate::timing::phase("compose", || {
-                session.frame_page(query.as_deref().unwrap_or(""), Reach::Origin(origin))
-            });
-            let response = match page {
-                Ok(page) => {
-                    crate::timing::note_bytes(page.len());
-                    let tag = crate::timing::phase("etag", || crate::etag::tag_of(page.as_bytes()));
-                    let held = held_header
-                        .as_deref()
-                        .is_some_and(|h| crate::etag::matches(h, &tag));
-                    let tag =
-                        HeaderValue::from_str(&tag).expect("base64 and quotes are a valid header");
-                    let no_cache = HeaderValue::from_static("private, no-cache");
-                    if held {
-                        (
-                            StatusCode::NOT_MODIFIED,
-                            [(header::ETAG, tag), (header::CACHE_CONTROL, no_cache)],
-                        )
-                            .into_response()
-                    } else {
-                        let mut resp = crate::timing::phase("compress", || {
-                            crate::precompress::body(page.into_bytes(), gzip)
-                        });
-                        let h = resp.headers_mut();
-                        h.insert(
-                            header::CONTENT_TYPE,
-                            HeaderValue::from_static("text/html; charset=utf-8"),
-                        );
-                        h.insert(header::ETAG, tag);
-                        h.insert(header::CACHE_CONTROL, no_cache);
-                        resp
-                    }
-                }
-                Err(e) => refuse(status_of(e.status), &e.message),
-            };
+            let query = query.as_deref().unwrap_or("");
+            let response =
+                crate::frame_cache::serve(&cache, &tenant, &doc, &session, query, &asked)
+                    .unwrap_or_else(|e| refuse(status_of(e.status), &e.message));
             (response, session.app_id())
         })
         .await
@@ -339,30 +292,6 @@ async fn document(
         );
     }
     response
-}
-
-/// The frame's token base, as the shell's `clanOrigin()` names it: the
-/// sandbox origin when one is configured, else the origin the frame asked
-/// this server on (`Host`, and the scheme the load balancer says it took),
-/// then `/s/{token}`. With neither, the bare path, which the frame resolves
-/// against its own origin.
-fn frame_origin(configured: Option<&str>, headers: &HeaderMap, token: &str) -> String {
-    let base = configured.map(str::to_string).or_else(|| {
-        let host = headers.get(header::HOST)?.to_str().ok()?;
-        let plain = |b: u8| b.is_ascii_alphanumeric() || b"-.:[]".contains(&b);
-        if host.is_empty() || !host.bytes().all(plain) {
-            return None;
-        }
-        let scheme = headers
-            .get("x-forwarded-proto")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.split(',').next())
-            .map(str::trim)
-            .filter(|p| *p == "https" || *p == "http")
-            .unwrap_or("http");
-        Some(format!("{scheme}://{host}"))
-    });
-    format!("{}/s/{token}", base.unwrap_or_default())
 }
 
 fn status_of(code: u16) -> StatusCode {
@@ -563,38 +492,6 @@ mod tests {
             with_production_assets(b"nope", Some(&r), &g),
             b"nope".to_vec()
         );
-    }
-
-    fn headers(pairs: &[(&'static str, &str)]) -> HeaderMap {
-        let mut h = HeaderMap::new();
-        for (k, v) in pairs {
-            h.insert(*k, v.parse().unwrap());
-        }
-        h
-    }
-
-    #[test]
-    fn the_frame_origin_is_the_one_the_shell_would_name() {
-        let h = headers(&[
-            ("host", "uat.napkin.studio"),
-            ("x-forwarded-proto", "https"),
-        ]);
-        assert_eq!(
-            frame_origin(None, &h, "tok"),
-            "https://uat.napkin.studio/s/tok"
-        );
-        assert_eq!(
-            frame_origin(Some("https://sandbox.example"), &h, "tok"),
-            "https://sandbox.example/s/tok"
-        );
-        let local = headers(&[("host", "localhost:8080")]);
-        assert_eq!(frame_origin(None, &local, "t"), "http://localhost:8080/s/t");
-        let odd = headers(&[
-            ("host", "x\"><script>"),
-            ("x-forwarded-proto", "javascript"),
-        ]);
-        assert_eq!(frame_origin(None, &odd, "t"), "/s/t");
-        assert_eq!(frame_origin(None, &HeaderMap::new(), "t"), "/s/t");
     }
 }
 

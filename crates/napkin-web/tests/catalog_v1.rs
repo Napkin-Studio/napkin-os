@@ -398,8 +398,7 @@ async fn the_library_twice_over_2000_documents_reads_nothing_the_second_time() {
     let (_, scan) = get(&s, &lib, Some(&cookie)).await;
     assert_eq!(scan["items"].as_array().unwrap().len(), 2000);
 
-    s.ctx.flags.write().catalog = true;
-    get(&s, &lib, Some(&cookie)).await; // the first request with the flag on starts it
+    get(&s, &lib, Some(&cookie)).await; // the first request starts it
     let tid = napkin_web::tenant::TenantId::parse(&tenant).unwrap();
     let store = s.ctx.workspace(&tid).tenant_store.clone().unwrap();
     settle(&store).await;
@@ -415,13 +414,6 @@ async fn the_library_twice_over_2000_documents_reads_nothing_the_second_time() {
     );
     assert_eq!(first, scan);
     assert_eq!(second, scan);
-
-    // Flag off: develop again, the scan.
-    s.ctx.flags.write().catalog = false;
-    let before = store.document_bytes_read();
-    let (_, off) = get(&s, &lib, Some(&cookie)).await;
-    assert!(store.document_bytes_read() > before, "flag off scans");
-    assert_eq!(off, scan);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -431,7 +423,6 @@ async fn attach_targets_and_related_read_nothing_beyond_the_open() {
     let cookie = session["__cookie"].as_str().unwrap().to_string();
     let tenant = session["tenant"].as_str().unwrap().to_string();
     let tid = napkin_web::tenant::TenantId::parse(&tenant).unwrap();
-    s.ctx.flags.write().catalog = true;
     let store = s.ctx.workspace(&tid).tenant_store.clone().unwrap();
     let (_r, _b1, b2, _d) = chain(&store);
     settle(&store).await;

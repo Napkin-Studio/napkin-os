@@ -16,6 +16,10 @@ use napkin_web::state::AppCtx;
 use napkin_web::timing::{blocking, single_flight, Lane};
 use tower::ServiceExt;
 
+/// The lanes and their counts are process-wide, and every workspace boots its catalog in the Background
+/// lane: the tests that count a lane's queue, or open a workspace, take turns.
+static LANES: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 fn app() -> (tempfile::TempDir, Arc<AppCtx>, axum::Router) {
     let dir = tempfile::tempdir().unwrap();
     let ctx = Arc::new(AppCtx::new(
@@ -126,6 +130,7 @@ async fn single_flight_computes_once_for_concurrent_callers() {
 /// gzip, and still revalidates with its ETag.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_library_listing_leaves_compressed_and_revalidates() {
+    let _lanes = LANES.lock().await;
     let (_dir, _ctx, app) = app();
     let (_, session, cookie) = get(&app, "/api/session", None).await;
     let tenant = serde_json::from_str::<serde_json::Value>(&session).unwrap()["tenant"]
@@ -203,6 +208,7 @@ fn shutdown_hooks_run_once_in_order() {
 /// permits held by slow jobs, a Scan job still runs at once (UAT, 2026-12-09: `/apps` waited 16 s).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_full_graph_lane_does_not_hold_up_the_scan_lane() {
+    let _lanes = LANES.lock().await;
     let slow: Vec<_> = (0..Lane::Graph.permits() + 1)
         .map(|_| {
             tokio::spawn(blocking(Lane::Graph, || {
@@ -226,6 +232,7 @@ async fn a_full_graph_lane_does_not_hold_up_the_scan_lane() {
 /// A request dropped while it queues for a lane is no longer counted as waiting.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_request_dropped_while_queued_stops_counting_as_waiting() {
+    let _lanes = LANES.lock().await;
     use napkin_web::timing::lane_stats;
     let holders: Vec<_> = (0..Lane::Background.permits())
         .map(|_| {

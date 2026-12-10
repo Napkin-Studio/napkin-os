@@ -15,7 +15,7 @@
 //!
 //!   * a memory token, a random id this server remembers for 12 h. A deploy
 //!     forgets it, and the open page asks the shell for a new one;
-//!   * with the `frame_cache` flag on and a session secret set
+//!   * with a session secret set
 //!     (`NAPKIN_SESSION_SECRET`, through `AppCtx::with_token_secret`), a
 //!     sealed token, `v1.<payload>.<mac>`: the grant and its expiry,
 //!     encrypted and authenticated with ChaCha20-Poly1305 under a key drawn
@@ -36,7 +36,7 @@
 //! once (and every session cookie with it).
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
@@ -45,7 +45,6 @@ use napkin_host::DocId;
 use ring::{aead, hmac};
 use serde::{Deserialize, Serialize};
 
-use crate::flags::Flags;
 use crate::tenant::TenantId;
 
 /// A frame's public name: the tab that holds `token` knows it, and an event
@@ -80,24 +79,19 @@ pub struct TokenStore {
     /// Keys drawn from the session secret. None (no secret set, or a test's
     /// store): memory tokens only.
     sealer: Option<Sealer>,
-    /// The switches; sealed tokens are minted only while `frame_cache` is on.
-    /// None (a test's store): never.
-    flags: Option<Arc<parking_lot::RwLock<Flags>>>,
 }
 
 impl TokenStore {
-    /// A store that reads `flags`. It mints memory tokens until it is given a
-    /// secret ([`Self::with_secret`]).
-    pub fn new(flags: Arc<parking_lot::RwLock<Flags>>) -> Self {
+    /// A store that mints memory tokens until it is given a secret
+    /// ([`Self::with_secret`]).
+    pub fn new() -> Self {
         Self {
             entries: Mutex::default(),
             sealer: None,
-            flags: Some(flags),
         }
     }
 
-    /// Seal tokens with keys drawn from `secret` while `frame_cache` is on,
-    /// and read sealed tokens whatever the flag says. A secret shorter than
+    /// Seal tokens with keys drawn from `secret`, and read sealed tokens. A secret shorter than
     /// 32 bytes is refused, with a warning: memory tokens only.
     pub fn with_secret(mut self, secret: Option<&[u8]>) -> Self {
         self.sealer = match secret {
@@ -118,8 +112,7 @@ impl TokenStore {
     /// Re-use keeps a reload from stranding the previous token, and means the
     /// set never grows with page views — only with documents.
     pub fn mint(&self, tenant: &TenantId, person: &str, doc: &DocId) -> String {
-        let sealing = self.flags.as_ref().is_some_and(|f| f.read().frame_cache);
-        if let Some(sealer) = self.sealer.as_ref().filter(|_| sealing) {
+        if let Some(sealer) = self.sealer.as_ref() {
             if let Some(token) = sealer.seal(tenant, person, doc, unix_now()) {
                 return token;
             }

@@ -158,8 +158,8 @@ async fn a_new_stream_says_hello_with_the_current_id_and_keeps_no_hello() {
     assert_eq!(hello.event, "hello");
     assert_eq!(
         hello.json(),
-        json!({ "push": false }),
-        "catalog off: nothing is pushed"
+        json!({ "push": true }),
+        "library changes are pushed"
     );
     assert_eq!(
         hello.id.as_deref(),
@@ -407,9 +407,6 @@ fn root() -> std::path::PathBuf {
 /// A server with the catalog on whose seed also holds the Brand Clan app.
 fn brand_server_with_catalog() -> Server {
     let dir = tempfile::tempdir().unwrap();
-    let napkin = dir.path().join("data").join(".napkin");
-    std::fs::create_dir_all(&napkin).unwrap();
-    std::fs::write(napkin.join("flags.json"), r#"{"catalog":true}"#).unwrap();
     let seed = dir.path().join("seed");
     std::fs::create_dir_all(&seed).unwrap();
     let schema =
@@ -511,7 +508,6 @@ async fn a_write_through_the_store_reaches_an_open_stream_as_one_library_change(
 async fn a_publish_pushes_the_brand_kit_and_a_draft_does_not() {
     let s = brand_server_with_catalog();
     let me = sign_in(&s, "visionary", "napkin").await;
-    assert!(s.ctx.flags.read().catalog);
     let mut rx = s.ctx.events.subscribe(&me.tenant);
     let client = ok(&me
         .json(&s, "POST", "/clients", json!({"name": "Tidewell"}))
@@ -607,52 +603,6 @@ async fn hello_says(st: &mut Stream, push: bool) {
 }
 
 #[tokio::test]
-async fn a_flag_flip_is_said_again_to_every_open_stream_and_never_replayed() {
-    let s = server();
-    let admin = sign_in(&s, "engineer", "napkin").await;
-    let pia = sign_in(&s, "planner", "javelin").await;
-    let mut a = Stream::open(&s, &admin, None).await;
-    let mut b = Stream::open(&s, &pia, None).await;
-    assert_eq!(a.until_hello().await.pop().unwrap().json()["push"], false);
-    assert_eq!(b.until_hello().await.pop().unwrap().json()["push"], false);
-
-    let put = |body: Value| {
-        let s = &s;
-        let admin = &admin;
-        async move {
-            let r = send(
-                s,
-                Request::put("/api/admin/flags")
-                    .header(header::COOKIE, &admin.cookie)
-                    .header(header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(body.to_string()))
-                    .unwrap(),
-            )
-            .await;
-            assert_eq!(r.status, StatusCode::OK);
-        }
-    };
-    put(json!({ "catalog": true })).await;
-    hello_says(&mut a, true).await;
-    hello_says(&mut b, true).await;
-    // Setting it to what it is already says nothing.
-    put(json!({ "catalog": true, "gen_etag": true })).await;
-    assert!(matches!(
-        a.next(Duration::from_millis(300)).await,
-        Next::Quiet
-    ));
-    put(json!({})).await;
-    hello_says(&mut a, false).await;
-    hello_says(&mut b, false).await;
-
-    // Not kept: a reconnect is replayed no hello, and its own says the flag now.
-    let mut c = Stream::open(&s, &pia, Some(&s.ctx.events.id_of(0))).await;
-    let opening = c.until_hello().await;
-    assert_eq!(opening.len(), 1);
-    assert_eq!(opening[0].json(), json!({ "push": false }));
-}
-
-#[tokio::test]
 async fn a_reconnect_is_never_replayed_a_request_to_a_live_shell() {
     let s = server();
     let me = sign_in(&s, "visionary", "napkin").await;
@@ -687,13 +637,9 @@ async fn a_reconnect_is_never_replayed_a_request_to_a_live_shell() {
 // Review 2026-12-08: a job's run (working, needs input, failed) is in the
 // listing but came from the in-memory tracker, which told nobody.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_run_that_moves_is_pushed_as_a_library_change_only_with_push_on() {
-    for on in [true, false] {
-        let s = if on {
-            brand_server_with_catalog()
-        } else {
-            server()
-        };
+async fn a_run_that_moves_is_pushed_as_a_library_change() {
+    {
+        let s = brand_server_with_catalog();
         let me = sign_in(&s, "visionary", "napkin").await;
         let doc = instance(&s, &me, "ie.napkin.brief-maker", "Running");
         let mut st = Stream::open(&s, &me, None).await;
@@ -708,12 +654,10 @@ async fn a_run_that_moves_is_pushed_as_a_library_change_only_with_push_on() {
             &json!({ "job": { "id": "j1", "state": "needs_input" } }),
         );
         match st.next(Duration::from_millis(900)).await {
-            Next::Event(g) if on => {
+            Next::Event(g) => {
                 assert_eq!(g.event, "clan-library-changed");
                 assert_eq!(g.json()["docs"], json!([doc]), "both moves, one event");
             }
-            Next::Quiet if !on => {}
-            Next::Event(g) => panic!("push is off, yet {g:?}"),
             Next::Quiet => panic!("the run change was not pushed"),
             Next::End => panic!("the stream ended"),
         }

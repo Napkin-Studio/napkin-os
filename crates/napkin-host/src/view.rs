@@ -462,6 +462,45 @@ pub fn slim_form(bytes: &[u8], blobs: &dyn BlobStore) -> HostResult<Option<Vec<u
     Ok(Some(b.build()?))
 }
 
+/// `bytes` in its slim stored form, for the one-time migration of documents
+/// saved before slimming (napkin-web `slim_admin::migrate`; the owner,
+/// 2026-12-10): the page kept as a link ([`slim_form`]) and, for a
+/// [`summary_eligible`] document whose summary the readers can compute
+/// ([`computed_projection`]), the summary left out of `shared/data.yaml`,
+/// as a save leaves it out. `None` when it is slim already or never slims.
+pub fn migrated_form(bytes: &[u8], blobs: &dyn BlobStore) -> HostResult<Option<Vec<u8>>> {
+    let unsummarised = summary_dropped(bytes)?;
+    let current: &[u8] = unsummarised.as_deref().unwrap_or(bytes);
+    Ok(slim_form(current, blobs)?.or(unsummarised))
+}
+
+/// `bytes` with its stored summary left out, or `None` when it keeps it: not
+/// [`summary_eligible`], no summary stored, or none the readers could compute
+/// in its place (so nothing is ever lost).
+fn summary_dropped(bytes: &[u8]) -> HostResult<Option<Vec<u8>>> {
+    let clan = ClanFile::from_bytes(bytes.to_vec())?;
+    if !summary_eligible(&clan) || computed_projection(&clan).is_none() {
+        return Ok(None);
+    }
+    let Ok(raw) = clan.read_entry(DATA) else {
+        return Ok(None);
+    };
+    let Ok(mut data) = serde_yaml::from_slice::<Value>(&raw) else {
+        return Ok(None);
+    };
+    let Some(obj) = data.as_object_mut() else {
+        return Ok(None);
+    };
+    if obj.remove(PROJECTION_KEY).is_none() {
+        return Ok(None);
+    }
+    let out = serde_yaml::to_string(&data).map_err(|e| HostError::internal(e.to_string()))?;
+    let mut b = ClanBuilder::new(clan.manifest().clone());
+    b.carry(&clan, |p| p != DATA)?;
+    b.add_entry(DATA, out.into_bytes());
+    Ok(Some(b.build()?))
+}
+
 /// The undo of [`slim_form`]: `bytes` with the page embedded again from
 /// `blobs` (checked against its hash) and the projection whole, or `None`
 /// when `bytes` is not kept slim. Any other linked file stays a link: it was
