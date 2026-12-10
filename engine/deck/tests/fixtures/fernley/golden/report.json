@@ -383,6 +383,14 @@
    "why": "left for the person"
   }
  ],
+ "said_once": [
+  {
+   "slide": "s14",
+   "dropped": [
+    "18 to 34 year olds in Ireland."
+   ]
+  }
+ ],
  "pictures": {
   "slots": 0,
   "drawn": 0,
