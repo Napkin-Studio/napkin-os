@@ -399,7 +399,6 @@ def slide_scene(slide: dict, slide_type: str, names: dict | None = None) -> list
     every = " ".join([title, *lines]).lower()
     when = next((w for w in _WHEN if w in every), None)
     where = next((v for k, v in _WHERE.items() if re.search(rf"\b{k}", every)), None)
-    moment = ", ".join(x for x in ((None if not when else f"on the {when}" if when in ("commute", "weekend") else f"in the {when}"), where) if x)
     heads = ([lines[0]] if lines else []) + ([title] if title else []) + lines[1:2]
     out = []
     for h in heads:
@@ -407,6 +406,9 @@ def slide_scene(slide: dict, slide_type: str, names: dict | None = None) -> list
         if len(who.split()) < 3:
             continue
         who = re.sub(r"^(?:Our|Their|Your)\s+", "", who)
+        low = who.lower()   # a time or a place the line already names is not said twice ('every morning, in the morning')
+        moment = ", ".join(x for x in ((None if not when or re.search(rf"\b{when}", low) else f"on the {when}" if when in ("commute", "weekend") else f"in the {when}"),
+                                       None if not where or where.split()[-1] in low else where) if x)
         out.append(f"{who[:1].upper() + who[1:]}{', ' + moment if moment else ''}. A single moment, seen as it happens.")
     return out
 
@@ -423,6 +425,15 @@ def rescue_subject(subject: str, why: str, check, slide_type: str, names: dict |
         if cleaned and not reason:
             return cleaned[:SUBJECT_MAX], "stripped"
         cur = cleaned or cur
+        for _ in range(3):   # banned imagery a subject only names to rule out ('not dripping taps as guilt'): the prompt's 'Never show' says it
+            b = re.search(r"names banned imagery \((.{1,80})\)$", reason or "")
+            nxt = re.sub(rf",?\s*\b(?:not|no|never|without)\s+(?:any\s+)?{re.escape(b.group(1))}s?\b", "", cur, flags=re.I) if b else cur
+            nxt = re.sub(r"\s+([,.;])", r"\1", " ".join(nxt.split())).strip(" ,;").replace("..", ".")
+            if nxt == cur:
+                break
+            cur, reason = nxt, check(nxt)
+            if not reason:
+                return cur[:SUBJECT_MAX], "stripped"
         for _ in range(3):
             m = re.search(r"'([^']{1,40})'", reason or "")
             if not cur or not m:
@@ -963,7 +974,7 @@ def run_subjects(ctx: Ctx, plan: dict, call=None, log=print) -> dict:
     return rec
 
 
-def _cards_to_subjects(obj: dict, scene: dict) -> dict:
+def _cards_to_subjects(obj: dict, scene: dict, banned=()) -> dict:
     """Stage g's scene cards as subjects (deck.scene.subject_of), each kept with its card fields for the fit check."""
     from . import scene as scn   # noqa: PLC0415
     out = {}
@@ -971,7 +982,7 @@ def _cards_to_subjects(obj: dict, scene: dict) -> dict:
         if not isinstance(v, dict):
             continue
         v = {k: (lint.plain(x) if isinstance(x, str) else [lint.plain(y) for y in x] if isinstance(x, list) else x) for k, x in v.items()}   # ASCII forms
-        subj = scn.subject_of(v, scene) if v.get("key_visual") else str(v.get("subject") or "")
+        subj = scn.subject_of(v, scene, banned=banned) if v.get("key_visual") else str(v.get("subject") or "")
         nots = [str(x) for x in (v.get("not") or scene.get("must_not") or [])]
         out[k] = {"subject": subj, "kind": v.get("kind"), "key_visual": str(v.get("key_visual") or ""), "setting": str(v.get("setting") or scene.get("setting") or ""),
                   "must_not": nots}
@@ -984,7 +995,7 @@ def _scene_subjects(ctx: Ctx, req: dict, obj: dict, usage: dict, call, banned: l
     names = _names_deny(ctx)
     nums = sourced_numbers(ctx.deck, ctx.inp)
     scene = req.get("scene") or {}
-    subjects = _cards_to_subjects(obj, scene)
+    subjects = _cards_to_subjects(obj, scene, banned)
     bad = {k: (lint.lint_scene(v["subject"], banned, names, numbers=nums) if v["subject"] else "no scene card was written") for k, v in subjects.items()}
     bad.update({s["key"]: "no scene card was written" for s in req["slots"] if s["key"] not in subjects})
     bad = {k: w for k, w in bad.items() if w}
@@ -994,7 +1005,7 @@ def _scene_subjects(ctx: Ctx, req: dict, obj: dict, usage: dict, call, banned: l
         again, u2 = call({**req, "slots": [s for s in req["slots"] if s["key"] in bad], "redo": bad})
         with ctx.ledger.locked():
             ctx.ledger.append({"key": key + "_redo", "tier": "subjects", "kind": "subjects", "usd": float((u2 or {}).get("usd") or 0) or jobs.SUBJECTS_ESTIMATE_USD, "state": "done"})
-        fixed = _cards_to_subjects(again, scene)
+        fixed = _cards_to_subjects(again, scene, banned)
         for k in list(bad):
             v = fixed.get(k)
             why = (lint.lint_scene(v["subject"], banned, names, numbers=nums) if v and v["subject"] else "no scene card was written")
