@@ -1831,7 +1831,9 @@ class Server:
             d.documents = read   # run.documents: which attached files the deck read, and why not for each it could not
         argv.append("--clean-export")   # every file the Deck page offers for download is a clean export: no draft tag, bracket or open 'to confirm'
         # (the cloud's web render did this already; a local engine now does too. What still needs a person is on meta.needs_you.)
-        if not until and req["kind"] != "investor":   # package 54: the review files keep the draft pictures; the client copy carries approved ones only
+        # package 54: the review files keep the draft pictures; the client copy carries approved ones only. An investor deck too: its cover
+        # can carry a made picture (UAT 2026-12-10: Fenwick Labs, 1 held, and with no client copy the one PowerPoint sent the draft)
+        if not until:
             argv += ["--client-copy", str(d.out / CLIENT_DIR)]
         pu = req.get("production_upstream")
         if pu and req["kind"] != "investor" and not (prod and prod.get("sha256")):   # spun off from Production: finals first, pictures by link (an attached file wins)

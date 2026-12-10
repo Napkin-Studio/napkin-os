@@ -696,3 +696,18 @@ def test_with_every_production_flag_on_the_lumen_pitch_holds_to_the_cap_and_lose
     assert len(_presented(deck)) <= spec.PRESENT_MAX and "appendix" not in _types(deck)
     assert deck.get("reserve") and all(it.get("slide", {}).get("title") for it in deck["reserve"])
     assert not [f for f in validate.run(deck, _inp()) if f["check"] == "pitch_length" and f["level"] == "error"]
+
+
+def test_the_working_notes_name_a_slide_waiting_for_a_person_that_no_item_names():
+    """UAT 2026-12-10 (Fenwick Labs): an investor deck keeps no needs-you list, so its working notes said 'Nothing' under a Team slide 'to be
+    filled in by the founders'. A needs_human slide no item names is listed; one an item names is not listed twice."""
+    from deck import run_deck
+    slides = {"s01": {"status": "drafted", "title": "Fenwick Labs"}, "s06": {"status": "needs_human", "title": "Team: to be filled in by the founders"},
+              "s07": {"status": "needs_human", "title": "The ask."}}
+    deck = {"meta": {"client": "Fenwick Labs", "present": {}}, "order": ["s01", "s06", "s07"], "slides": slides}
+    md = run_deck.working_notes(deck)
+    assert "## What needs you (2)" in md and "- Nothing." not in md
+    assert "- Team: to be filled in by the founders: a person writes or supplies this slide" in md and "- The ask: a person writes" in md
+    deck["meta"]["needs_you"] = [{"kind": "slide", "slide": "s07", "text": "The ask: the amount and its use"}]
+    md = run_deck.working_notes(deck)
+    assert "## What needs you (2)" in md and md.count("The ask") == 1

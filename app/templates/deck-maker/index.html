@@ -3075,6 +3075,12 @@ var DeckLogic = (function () {
     var m = data && isObj(data.deck) && isObj(data.deck.meta) ? data.deck.meta : {};
     var rc = isObj(m.requirement_coverage) ? m.requirement_coverage : {}, cov = (Array.isArray(rc.rows) ? rc.rows : []).filter(isObj);
     var need = (Array.isArray(m.needs_you) ? m.needs_you : []).filter(function (x) { return isObj(x) && str(x.text).trim() && !(cov.length && x.kind === 'requirement'); });
+    // as the engine's (run_deck.unlisted_slides): a slide still waiting for a person that no item names is one (an investor deck keeps no list)
+    var dk = data && isObj(data.deck) ? data.deck : {}, named = need.map(function (x) { return str(x.slide); }), sl = isObj(dk.slides) ? dk.slides : {};
+    (Array.isArray(dk.order) ? dk.order : []).forEach(function (id) {
+      var x = isObj(sl[id]) ? sl[id] : null;
+      if (x && x.status === 'needs_human' && named.indexOf(str(id)) < 0) need.push({ kind: 'slide', slide: id, text: (str(x.title) || str(id)).replace(/\.+$/, '') + ': a person writes or supplies this slide' });
+    });
     var open = cov.filter(function (r) { return r.status === 'unanswered' || r.status === 'held'; });
     var head = [m.client, m.project].filter(function (x) { return str(x).trim() && str(x).charAt(0) !== '['; }).map(str).join(' · ');
     var lines = ['# Working notes' + (head ? ': ' + head : ''), '', 'For the team, not the client: what the deck still needs before it is sent.', ''];
@@ -3443,14 +3449,17 @@ var DeckLogic = (function () {
   }
 
   /**
-   * The exported file's name: the deck's project, else its client, else "deck". Letters of any language stay ("Brúach Switch"
-   * came out "Br-ach-Switch": UAT 5-tool run, 2026-11-26); anything else, a path included, is one hyphen. Never a placeholder
-   * ("[Project]" made "Project.pptx"). At most 80 characters.
+   * The exported file's name: the deck's client and project ("Brúach Kombucha-Brúach Switch"), the client once when the project already
+   * names it, either alone when the other is missing, else "deck" (owner, 2026-12-10: a file name says whose and which). Letters of any
+   * language stay ("Brúach Switch" came out "Br-ach-Switch": UAT 5-tool run, 2026-11-26); anything else, a path included, is one hyphen.
+   * Never a placeholder ("[Project]" made "Project.pptx"). At most 80 characters.
    */
   function exportName(meta) {
     var m = isObj(meta) ? meta : {};
     var named = function (v) { v = String(v || '').trim(); return /^\[.*\]$/.test(v) ? '' : v; };
-    var base = String(named(m.project) || named(m.client) || 'deck').normalize('NFC')
+    var c = named(m.client), p = named(m.project), lc = c.toLowerCase(), lp = p.toLowerCase();
+    var both = c && p ? (lp.indexOf(lc) >= 0 ? p : lc.indexOf(lp) >= 0 ? c : c + ' ' + p) : p || c;
+    var base = String(both || 'deck').normalize('NFC')
       .replace(/[^\p{L}\p{N}_]+/gu, '-').replace(/^-+|-+$/g, '');
     return Array.from(base).slice(0, 80).join('').replace(/-+$/, '') || 'deck';
   }

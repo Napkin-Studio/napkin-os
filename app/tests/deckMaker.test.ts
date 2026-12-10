@@ -620,7 +620,10 @@ test('UAT 5-tool run: a Final marked in Production after the deck opened shows U
 })
 
 test('UAT 5-tool run: an export keeps the letters of its name ("Brúach Switch", not "Br-ach-Switch")', () => {
-  assert.equal(L.exportName({ project: 'Brúach Switch', client: 'Brúach Kombucha' }), 'Brúach-Switch')
+  assert.equal(L.exportName({ project: 'Brúach Switch', client: 'Brúach Kombucha' }), 'Brúach-Kombucha-Brúach-Switch', 'whose and which')
+  assert.equal(L.exportName({ project: 'Lumen Water refill launch', client: 'Lumen Water' }), 'Lumen-Water-refill-launch', 'the client once')
+  assert.equal(L.exportName({ project: 'Refill', client: 'Lumen Water Refill Co' }), 'Lumen-Water-Refill-Co')
+  assert.equal(L.exportName({ client: 'Lumen Water' }), 'Lumen-Water')
   assert.equal(L.exportName({ project: 'Lúnasa: Seán’s €5 cup' }), 'Lúnasa-Seán-s-5-cup')
   assert.equal(L.exportName({ project: '[Project]', client: 'Café Ölmüller' }), 'Café-Ölmüller', 'never a placeholder')
   assert.equal(L.exportName({ project: '../../etc/passwd' }), 'etc-passwd', 'no path in a file name')
@@ -6278,19 +6281,29 @@ test('exportRows: a deck with working files lists Working notes and Coverage, ho
   assert.ok(r.app.innerHTML.includes('data-export="notes">Working notes · Download</button>') && r.app.innerHTML.includes('data-export="coverage">Coverage · Download</button>'))
 })
 
+test('UAT 2026-12-10: the working notes name a slide still waiting for a person that no needs-you item names (an investor deck keeps none)', () => {
+  const deck = { meta: { client: 'Fenwick Labs', present: {} }, order: ['s01', 's06'],
+    slides: { s01: { status: 'drafted', title: 'Fenwick Labs' }, s06: { status: 'needs_human', title: 'Team: to be filled in by the founders' } } }
+  const md = L.workingNotes({ deck }).split('\n')
+  assert.ok(md.includes('## What needs you (1)') && md.includes('- Team: to be filled in by the founders: a person writes or supplies this slide'))
+  const named = L.workingNotes({ deck: { ...deck, meta: { ...deck.meta, needs_you: [{ kind: 'slide', slide: 's06', text: 'Team: names and CVs' }] } } })
+  assert.equal((named.match(/Team/g) || []).length, 1, 'never twice')
+  assert.equal(L.workingNotes({}).includes('- Nothing.'), true)
+})
+
 test('the working files: written from the deck as the engine writes them, saved through the host; the engine\'s own when it lists them', async () => {
   const data = keptData()
   const notes = L.workingNotes(data).split('\n')
   assert.equal(notes[0], '# Working notes: Lumen · Spring loyalty')
   assert.ok(notes.includes('## Scored criteria with no answer yet (1)'))
-  assert.ok(notes.includes('## What needs you (5)'), 'the requirements are listed below with the coverage, not twice')
+  assert.ok(notes.includes('## What needs you (6)'), 'the requirements are listed below with the coverage, not twice; s03, waiting for a person and named by no item, is')
   assert.ok(notes.includes('## Requirements no presented slide answers (2)'))
   assert.ok(notes.includes('- R1 (mandatory): Show the loyalty uplift Held in the reserve: Team.') && notes.includes('- R2 (requirement): Name the media partner'))
   assert.ok(notes.includes('1 of 3 requirements are answered on a presented slide. Ask for the coverage table (rv-requirement_trace-1a2b3c4d) to build it.'))
   const cov = JSON.parse(L.coverageFile(data))
   assert.deepEqual([cov.answered, cov.open, cov.rows.length, cov.table_id], [1, 2, 3, 'rv-requirement_trace-1a2b3c4d'])
   const page = L.workingNotesPage(L.workingNotes(keptData({}, { client: hostile })), 'Working notes')
-  assert.ok(page.includes('<h1>Working notes: &lt;img') && page.includes('<h2>What needs you (5)</h2>') && page.includes('<li>Cover: who presents, and the date</li>'))
+  assert.ok(page.includes('<h1>Working notes: &lt;img') && page.includes('<h2>What needs you (6)</h2>') && page.includes('<li>Cover: who presents, and the date</li>'))
   assert.equal(page.includes('<img'), false)
   // the page writes them (the engine does not list them yet): no call to the engine
   const sent: { kind: string; name: string; html: string }[] = []
@@ -6301,7 +6314,7 @@ test('the working files: written from the deck as the engine writes them, saved 
   m.click({ export: 'coverage' })
   await new Promise(r => setTimeout(r, 20))
   assert.equal(p.calls.length, 0)
-  assert.deepEqual(plain(sent.map(x => [x.kind, x.name])), [['html', 'Spring-loyalty-working-notes'], ['json', 'Spring-loyalty-coverage']])
+  assert.deepEqual(plain(sent.map(x => [x.kind, x.name])), [['html', 'Lumen-Spring-loyalty-working-notes'], ['json', 'Lumen-Spring-loyalty-coverage']])
   assert.ok(sent[0].html.includes('<h1>Working notes: Lumen · Spring loyalty</h1>'))
   assert.equal(JSON.parse(sent[1].html).open, 2)
   // the engine lists it: its own file, through fetch_deck_file
