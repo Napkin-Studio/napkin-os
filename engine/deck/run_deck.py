@@ -930,7 +930,15 @@ def _graphics_pick(a, deck: dict, profile, rep: dict) -> None:
         rep["stages"]["v"] = {"source": "recorded", "produced_by": got.get("produced_by"), **(got.get("usage") or {})}
     elif a.live:
         from . import stages   # noqa: PLC0415
-        res = _optional(a, rep, "v", lambda: stages.graphics_pick(deck, profile))
+        try:
+            res = _optional(a, rep, "v", lambda: stages.graphics_pick(deck, profile))
+        except Exception as e:   # noqa: BLE001  an optional design step never stops a build: only a stop (cost cap, deadline, the person) goes up
+            if type(e).__name__ in ("Refused", "CapReached"):
+                raise
+            print(f"[!] v skipped: {type(e).__name__}: {str(e)[:200]}", file=sys.stderr)
+            rep["stages"]["v"] = {"source": "skipped: failed", "reason": SKIP_WORDS["v"], "error": f"{type(e).__name__}: {str(e)[:200]}"}
+            rep["skipped"] = [x for x in rep.get("skipped", []) if x.get("stage") != "v"] + [{"stage": "v", "reason": SKIP_WORDS["v"]}]
+            return
         if not res:
             return
         got, usage = res

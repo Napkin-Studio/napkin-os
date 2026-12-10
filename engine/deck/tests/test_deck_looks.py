@@ -353,3 +353,23 @@ def test_the_approach_slide_takes_the_route_cards_too(graphics_on, tmp_path):
     r, prs = M._render(d, tmp_path)
     sl = prs.slides[d["order"].index(sid)]
     assert len([sh for sh in sl.shapes if sh.name == "Route card"]) == 2, r.layouts[sid]
+
+
+def test_a_failing_graphics_choice_never_stops_the_build(tmp_path, monkeypatch, capsys):
+    """CI flags-on 2026-12-10: a test double with no answer for stage v made every server build fail. An optional design step falls back to
+    the keyword rules on any error but a stop (cost cap, deadline, the person)."""
+    from types import SimpleNamespace
+    from deck import run_deck, stages
+    monkeypatch.setattr(spec, "GRAPHICS", True)
+    monkeypatch.setattr(spec, "GRAPHICS_PICK", True)
+    monkeypatch.setattr(stages, "graphics_pick", lambda deck, profile: (_ for _ in ()).throw(FileNotFoundError("no such file")))
+    a = SimpleNamespace(stages=tmp_path, live=True)
+    rep = {"stages": {}}
+    run_deck._graphics_pick(a, {"slides": {}, "order": []}, None, rep)
+    assert rep["stages"]["v"]["source"].startswith("skipped") and rep["skipped"][0]["stage"] == "v"
+
+    class Refused(Exception):
+        pass
+    monkeypatch.setattr(stages, "graphics_pick", lambda deck, profile: (_ for _ in ()).throw(Refused("cost cap")))
+    with pytest.raises(Refused):
+        run_deck._graphics_pick(a, {"slides": {}, "order": []}, None, {"stages": {}})
