@@ -1081,6 +1081,34 @@ def _hold_unplaced_in_coverage(deck: dict, needs: list) -> None:
             row["slides"] = []
 
 
+#: deck-carry: the line the idea slide's speaker notes take for the brief messages no line of the work carries yet.
+UNCARRIED_NOTE = "Not carried by a line of the work yet (write one, or agree with the client it can go):"
+
+
+def _honest_messages(deck: dict, needs: list) -> list:
+    """deck-carry (owner, 2026-12-10): a brief message no line of the work carries is never claimed as covered. One a presented slide says in
+    the brief's own words (validate.message_said: the reasons to believe on the proposition) is carried there and leaves the list; each other
+    leaves every slide's requirement list (so the trace no longer says the proposition or the idea carries it) and is named in the idea
+    slide's speaker notes, beside its needs-a-person line. Returns the needs that stand."""
+    if not needs:
+        return needs
+    flat = validate.presented_text(deck)
+    reqs = deck.get("requirements") or {}
+    keep = [n for n in needs if not validate.message_said(reqs.get(n["req"]) or {}, flat)]
+    gone = {n["req"] for n in keep}
+    if gone:   # the validator reads it: a held message is named for a person, not answered by a slide
+        deck.setdefault("meta", {})["messages_held"] = sorted(gone)
+    for sid in deck.get("order") or []:
+        sl = deck["slides"][sid]
+        if gone & set(sl.get("requirements") or []):
+            sl["requirements"] = [r for r in sl["requirements"] if r not in gone]
+    idea = next((deck["slides"][x] for x in validate.presented(deck) if deck["slides"][x]["type"] == "idea"), None)
+    if idea is not None and keep:
+        lines = [f"- {n['req']}: {' '.join(str((reqs.get(n['req']) or {}).get('text') or '').split())}" for n in keep]
+        idea["notes"] = "\n\n".join(x for x in [str(idea.get("notes") or "").strip(), UNCARRIED_NOTE + "\n" + "\n".join(lines)] if x)
+    return keep
+
+
 def _unplaced_needs(st: dict) -> list:
     """Package 19 (the message-carry pass): each message requirement whose line no work in stage d carries (stages.unplaced_messages, which
     stage d already asked again for once when it was written live), as ``{req, line, text}`` with the needs-a-person line in agency words.
@@ -2202,6 +2230,7 @@ def main(argv=None):
         rep["pitch_ready"] = pitch_ready.apply(deck, inp, st, client=a.client, project=a.project, agency=a.agency,
                                                brief_meta=bmeta if isinstance(bmeta, dict) else None)
     needs = _unplaced_needs(st) if kind != "investor" else []   # package 19: a message line no work carries is a person's to place, never dropped
+    needs = _honest_messages(deck, needs)   # deck-carry: one a slide says in the brief's words is carried; the rest no slide claims
     if needs:
         rep["needs_you"] = [*rep.get("needs_you", []), *({"kind": "message_unplaced", **n} for n in needs)]
         if spec.PITCH_READY:   # on the needs-a-person list (the appendix slide and the cover's notes)

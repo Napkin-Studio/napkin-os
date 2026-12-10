@@ -287,3 +287,75 @@ def test_3_a_message_the_brief_says_on_a_presented_slide_is_a_warning_not_an_err
     deck = assemble.build(inp, st, client="Lumen", project="Water")
     got = {f["message"].split(":")[0].split(" ")[0]: f["level"] for f in validate.run(deck, inp) if f["check"] == "message_carried"}
     assert got == {"R7": "warn", "R10": "error"}, got
+
+
+# follow-up round (owner, 2026-12-10): one title per slide, distinct channels, no route name or capitals as a copy point, held messages honest
+
+def _two_ooh_st():
+    return {"a": {"requirements": [{"id": "R12", "kind": "message", "text": "Shorter showers are the easiest saving."}]},
+            "b": {"proposition": {"line": "Every drop has a story."}},
+            "c": {"chosen": "t1", "territories": [{"id": "t1", "name": "Your Water, Out Loud", "thought": "Say each home's week out loud.", "why": "It makes use visible."}]},
+            "d": {"campaign_line": "Every drop has a story.", "idea": "Show each home its water.",
+                  "messages": [{"req": "R12", "line": "This shower has a story."}],
+                  "executions": [
+                      {"id": "e1", "from": "headlines", "channel": "Out-of-home", "role": "r1", "answer": "",
+                       "copy": ["This week your home told a story in 1,204 litres.", "YOUR WATER. OUT LOUD.", "LUMEN WATER KNOWS YOUR WEEK."]},
+                      {"id": "e2", "from": "seat", "channel": "Out-of-home", "role": "r2", "answer": "", "copy": ["This shower has a story."]},
+                      {"id": "e3", "from": "social", "channel": "Social", "role": "r3", "answer": "", "copy": ["Guess your week, then check."]},
+                      {"id": "e4", "from": "tv", "channel": "Social", "role": "r4", "answer": "", "copy": ["A phone pings at breakfast."]}]}}
+
+
+def test_two_executions_in_one_channel_say_which_piece_each_is():
+    st = _two_ooh_st()
+    assert assemble.execution_titles(st["d"]["executions"]) == ["Out-of-home: posters", "Out-of-home: in-venue line", "Social: posts", "Social: film"]
+    same = [{"channel": "Radio", "copy": ["One line here."]}, {"channel": "Radio", "copy": ["Another line here."]}]
+    assert assemble.execution_titles(same) == ["Radio: One line here", "Radio: Another line here"]
+
+
+def test_the_shown_work_prefers_a_channel_not_yet_shown_and_no_two_slides_share_a_title():
+    deck = assemble.build(_inp(), _two_ooh_st(), client="Lumen Water", project="Water")
+    titles = [deck["slides"][x]["title"] for x in validate.presented(deck)]
+    assert len(titles) == len(set(titles)), titles
+    shown = [t for x, t in zip(validate.presented(deck), titles) if deck["slides"][x]["type"] == "execution"]
+    assert {t.split(":")[0] for t in shown} >= {"Out-of-home", "Social"}, shown
+
+
+def test_a_presented_title_said_twice_is_an_error(monkeypatch):
+    monkeypatch.setattr(spec, "LOOK_V3", True)   # the shipped look (the old look titles the proposition and the idea with one line: a warning)
+    deck = assemble.build(_inp(), _two_ooh_st(), client="Lumen Water", project="Water")
+    ex = [x for x in validate.presented(deck) if deck["slides"][x]["type"] == "execution"]
+    deck["slides"][ex[1]]["title"] = deck["slides"][ex[0]]["title"]
+    assert any(f["check"] == "repeated_line" and f["level"] == "error" and "title said twice" in f["message"] for f in validate.run(deck, _inp()))
+
+
+def test_the_route_name_leaves_the_copy_and_a_copy_point_is_never_in_capitals():
+    deck = assemble.build(_inp(), _two_ooh_st(), client="Lumen Water", project="Water")
+    sl = next(s for s in deck["slides"].values() if s["type"] == "execution" and s["title"] == "Out-of-home: posters")
+    lines = [ln for b in sl["blocks"] if b["kind"] == "copy" for ln in b["lines"]]
+    assert "YOUR WATER. OUT LOUD." not in lines and any("route's name" in sl["notes"] and "YOUR WATER. OUT LOUD." in sl["notes"] for _ in [0])
+    assert lines[0] == "This week your home told a story in 1,204 litres."   # the ad's headline is untouched
+    assert "Lumen Water knows your week." in lines, lines   # sentence case, the client's name kept
+
+
+def test_a_message_no_line_carries_is_held_honestly_not_claimed():
+    inp = _inp()
+    st = {"a": {"requirements": [{"id": "R10", "kind": "message", "text": "Desired thought: I use more water than I thought."}]},
+          "b": {"proposition": {"line": "Every drop has a story."}}, "c": {},
+          "d": {"campaign_line": "Every drop has a story.", "idea": "Show each home its water.", "messages": [],
+                "executions": [{"id": "e1", "channel": "Posters", "role": "r", "answer": "", "copy": ["Your week in water."]}]}}
+    deck = assemble.build(inp, st, client="Lumen", project="Water")
+    needs = run_deck._honest_messages(deck, [{"req": "R10", "line": "", "text": "Held: R10"}])
+    assert [n["req"] for n in needs] == ["R10"]
+    assert not any("R10" in s.get("requirements", []) for s in deck["slides"].values())
+    idea = next(s for s in deck["slides"].values() if s["type"] == "idea")
+    assert run_deck.UNCARRIED_NOTE in idea["notes"] and "R10: Desired thought" in idea["notes"]
+    got = {(f["check"], f["level"]) for f in validate.run(deck, inp) if "R10" in f["message"]}
+    assert got == {("requirement_map", "warn"), ("message_carried", "warn")}, got
+
+
+def test_a_route_name_that_is_the_campaign_line_stays_as_the_sign_off():
+    st = _two_ooh_st()
+    st["d"]["campaign_line"] = "Your water, out loud."
+    deck = assemble.build(_inp(), st, client="Lumen Water", project="Water")
+    sl = next(s for s in deck["slides"].values() if s["type"] == "execution" and s["title"] == "Out-of-home: posters")
+    assert "route's name" not in sl["notes"]
