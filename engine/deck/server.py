@@ -69,7 +69,7 @@ from . import inputs as inputs_mod
 from . import autopick, gate_edit, profiles, prod_picker, slide_rewrite, spec, storyline_edit
 from . import slide_level
 from . import sourced
-from . import run_deck, run_state as rs, runlog
+from . import imagegen, run_deck, run_state as rs, runlog
 
 #: The stage files each gate's stage writes, and what a replay copies in for each step. Order is the pipeline's.
 STAGE_FILES = {"a0": ("a0_intake.json",), "a": ("a_requirements.json",), "b": ("b_storyline.json", "insight_judge.json"),
@@ -2085,16 +2085,23 @@ class Server:
         a Runway job that failed or went unknown in this build, with its error (Runway's words, secrets scrubbed by visuals.runway and here)."""
         mode, why = self.picture_mode(req, None)
         im, pics = rep.get("images") or {}, rep.get("pictures") or {}
-        made = im.get("made") if im else pics.get("made")
+        # UAT 2026-12-10: 'made' is what the page counts (pictures placed that the deck made); 'sent' the Runway jobs this build sent,
+        # one blocked by content moderation included, so the page's '4 made' and the log no longer disagree
+        made = pics.get("made") if "made" in pics else im.get("made")
+        sent = im.get("made") if im else None
+        jobs_ = (rs.read_json(d.root / "images" / "manifest.json") or {}).get("jobs") or {} if im.get("failed") else {}
+        moderated = sum(1 for k in im.get("failed") or [] if imagegen.MODERATED.search(str((jobs_.get(k) or {}).get("error") or "")))
         cards = sorted((im.get("cards") or {}).keys())
-        outcome = "made" if made else "planned" if cards else "skipped" if mode in ("off", "none") else "none"
+        outcome = "made" if made or sent else "planned" if cards else "skipped" if mode in ("off", "none") else "none"
         held = im.get("held") if im else pics.get("held")
         runlog.event("pictures", outcome=outcome, mode=im.get("mode") or mode, why=why, said=NO_PICTURE_KEY if why == "no_runway_key" else None,
-                     made=made, cards=cards or None,
+                     made=made, sent=sent, moderated=moderated or None, cards=cards or None,
                      wanted=pics.get("wanted"), short=pics.get("short"), held=len(held) if isinstance(held, list) else None,
                      refused=len(im.get("refusals") or []) or None, failed=len(im.get("failed") or []) or None,
                      unknown=len(im.get("unknown") or []) or None, spent_usd=im.get("spent_usd", pics.get("spent_usd")),
                      cap_usd=im.get("cap_usd", pics.get("cap_usd")), stopped=im.get("stopped") or im.get("stopped_fill") or pics.get("stopped"))
+        for ref, w in sorted((pics.get("why") or {}).items()):   # each picture place with no picture, or one held by the check: why
+            runlog.event("picture_missing", slot=ref, why=w)
         bad = list(im.get("failed") or [])[:3] + list(im.get("unknown") or [])[:3]
         if bad:
             jobs = (rs.read_json(d.root / "images" / "manifest.json") or {}).get("jobs") or {}

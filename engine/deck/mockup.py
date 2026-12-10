@@ -230,6 +230,7 @@ class Scene:
         self.spill: list = []    # copy lines that did not fit the ad: the slide's left column carries them
         self.used: set = set()   # copy lines the ad carries
         self.slots: list = []    # picture slots drawn
+        self.brand_miss: list = []   # sign-off boxes whose typed name did not fit: the client's logo still goes there (_logos)
 
     def rect(self, x, y, w, h, fill=None, line=None, name="Mock-up shape", shape="rect", r=0.1):
         if w > 0.005 and h > 0.005:
@@ -247,6 +248,8 @@ class Scene:
         if not got:
             if src:
                 self.spill.append(src)
+            if name == "Mock-up brand":
+                self.brand_miss.append({"op": "none", "x": x, "y": y, "w": w, "h": h, "align": align, "color": color})
             return 0.0
         size, lines = got
         hh = height(len(lines), size)
@@ -282,6 +285,7 @@ def _ad(sc: Scene, x, y, w, h, cp: dict, pic: bool, slot: str = "picture", band_
     sc.spill += best.spill
     sc.used |= best.used
     sc.slots += best.slots
+    sc.brand_miss += best.brand_miss
 
 
 def _ad_face(sc: Scene, x, y, w, h, cp: dict, pic: bool, slot: str, band_frac: float, small: bool, brand: bool, dark: bool = False) -> None:
@@ -631,6 +635,7 @@ def _print(sc: Scene, cp: dict, pic: bool) -> None:
     sc.spill += sub.spill
     sc.used |= sub.used
     sc.slots += sub.slots
+    sc.brand_miss += sub.brand_miss
 
 
 def _page(sc: Scene, ax, ay, aw, ah, cp: dict, frac: float) -> None:
@@ -687,6 +692,68 @@ def _logos(sc: Scene, logo: dict) -> None:
         x = {"l": o["x"], "c": o["x"] + (o["w"] - w) / 2, "r": o["x"] + o["w"] - w}[o["align"]]
         sc.ops[i] = {"op": "logo", "x": x, "y": o["y"], "w": w, "h": h, "asset": logo["on_dark"] if o["color"] == "on_dark" else logo["asset"],
                      "name": "Mock-up logo", "fallback": o}   # the typed name, when a render cannot read the file
+    for o in sc.brand_miss:   # a client name too long for its sign-off box: the logo, sized to the box, signs off instead (never no sign-off)
+        h = max(min(o["h"], 0.4), 0.22)
+        w = min(o["w"], h * logo["ratio"])
+        h = w / logo["ratio"]
+        x = {"l": o["x"], "c": o["x"] + (o["w"] - w) / 2, "r": o["x"] + o["w"] - w}[o["align"]]
+        sc.ops.append({"op": "logo", "x": x, "y": o["y"], "w": w, "h": h, "asset": logo["on_dark"] if o["color"] == "on_dark" else logo["asset"],
+                       "name": "Mock-up logo", "fallback": o})   # nothing typed when the file cannot be read: the name did not fit
+    sc.brand_miss = []
+
+
+def signs_off(sc: Scene) -> bool:
+    """Whether the scene carries the brand's sign-off: the client's logo, or its typed name."""
+    return any(o.get("name") in ("Mock-up logo", "Mock-up brand") for o in sc.ops)
+
+
+#: A mandatory that asks for the client's logo on the work ('Show the Lumen Water logo on every execution'): the mock-ups' sign-off meets it.
+LOGO_ASK = re.compile(r"\blogo(?:s|type)?\b|\bbrand ?marks?\b|\bword ?marks?\b", re.I)
+#: The needs-you line when the executions cannot show the logo: no logo file reached the deck from the client's Brand Clan.
+LOGO_MISSING = ("Not shown on the work yet: {text} The executions sign off with the client's name, because no logo file from the client's "
+                "Brand Clan reached this deck. Attach the client's Brand Clan with its logo, then build again.")
+
+
+def logo_mandatories(deck: dict) -> list:
+    """The ids of the deck's mandatory requirements (stage a reads them from the brief's ``mandatories`` field) that ask for the logo."""
+    return [rid for rid, r in (deck.get("requirements") or {}).items()
+            if isinstance(r, dict) and r.get("kind") == "mandatory" and LOGO_ASK.search(str(r.get("text") or ""))]
+
+
+def carry_logo(deck: dict) -> dict:
+    """A logo mandatory is carried by the executions when every presented execution is drawn as a mock-up and the deck has the Brand
+    Clan's real logo file (``logo_of``): each mock-up signs off with that logo (``_logos``, never a made-up mark). Then each execution
+    slide cites the requirement, its coverage row is answered there and its needs-you line goes. When there is no logo file the line
+    says why (the executions show the client's name). Returns ``{carried: [ids], slides: [ids]}`` or ``{open: [ids], why}``; {} when
+    the deck has no logo mandatory. In place."""
+    rids = logo_mandatories(deck)
+    if not rids:
+        return {}
+    from . import validate   # noqa: PLC0415
+    execs = [sid for sid in validate.presented(deck) if (deck["slides"].get(sid) or {}).get("type") == "execution"]
+    if not execs:
+        return {"open": rids, "why": "no presented execution"}
+    if not all(applies(deck, sid) for sid in execs):
+        return {"open": rids, "why": "an execution is not drawn as a mock-up"}
+    meta = deck.setdefault("meta", {})
+    if logo_of(deck) is None:
+        reqs = deck.get("requirements") or {}
+        for n in meta.get("needs_you") or []:
+            if isinstance(n, dict) and n.get("kind") == "requirement" and n.get("req") in rids:
+                n["text"] = LOGO_MISSING.format(text=str(reqs[n["req"]].get("text") or "").strip())
+        return {"open": rids, "why": "no logo file from the Brand Clan"}
+    num = {sid: i for i, sid in enumerate(deck["order"], 1)}
+    for sid in execs:
+        rq = deck["slides"][sid].setdefault("requirements", [])
+        rq += [r for r in rids if r not in rq]
+    cov = meta.get("requirement_coverage")
+    for row in (cov.get("rows") or []) if isinstance(cov, dict) else []:
+        if row.get("id") in rids:
+            row.update(status="answered", slides=[num[s] for s in execs], carried_by="the logo on every execution's mock-up")
+            row.pop("held_in", None)
+    if isinstance(meta.get("needs_you"), list):
+        meta["needs_you"] = [n for n in meta["needs_you"] if not (isinstance(n, dict) and n.get("kind") == "requirement" and n.get("req") in rids)]
+    return {"carried": rids, "slides": execs}
 
 
 def left_blocks(sc: Scene, cp: dict) -> list:

@@ -1607,8 +1607,24 @@ def _image_step(a, deck: dict, inp, terr: list, review: dict, wrapped: bool, dec
                      "failed": list((res["made"] or {}).get("failed") or []), "unknown": list((res["made"] or {}).get("unknown") or []),   # Runway jobs (the run log reads their errors)
                      "held": [f"{r['slide']}.{r['slot']}: {r.get('reason')}" for r in res["plan"]["slots"].values() if r["status"] in ("held", "rejected")],
                      "refusals": [{"slot": f"{r['slide']}.{r['slot']}", "reason": r["subject_refused"], "used": _refusal_used(r)}
-                                  for r in res["plan"]["slots"].values() if r.get("subject_refused")]}
+                                  for r in res["plan"]["slots"].values() if r.get("subject_refused")],
+                     "why": imagegen.slot_reasons(ctx, res["plan"], res.get("stopped") or (res["made"] or {}).get("stopped"))}   # per slot: moderation, the check, or not made
     return res
+
+
+def _picture_why(deck: dict, post: dict, why: dict, auto: bool) -> dict:
+    """Why each picture place still without a picture (``post['short']``), or showing one the check held, has none: the picture step's own
+    reason (imagegen.slot_reasons: content moderation, refused by the check, not made), else 'not made' with the plain cause."""
+    out = {}
+    for ref in post.get("short") or [] if auto else []:   # with making pictures off, the line says that for every place
+        if ref in (post.get("repeats") or []):
+            out[ref] = why.get(ref) or "not made: the picture here repeats another slide's, and no new one was made"
+        else:
+            out[ref] = why.get(ref) or "not made: no picture was asked for it in this build"
+    for ref, w in why.items():   # a picture made but held by the check: shown to the team only, so it is said too
+        if ref not in out and w.startswith("held"):
+            out[ref] = w
+    return out
 
 
 def _refusal_used(r: dict) -> str:
@@ -2360,9 +2376,10 @@ def main(argv=None):
         post = pc.check(deck, a.pictures or "none", ptypes, pgen)
         spent, cap, _ = _picture_room(a, inp, deck)
         auto = a.images == "auto"
+        pwhy = _picture_why(deck, post, (rep.get("images") or {}).get("why") or {}, auto)
         rep["pictures"].update(wanted=post["wanted"], distinct=post["distinct"], repeats=post["repeats"], short=post["short"],
                                made=post["by_source"].get("generated", 0), spent_usd=round(spent, 2), cap_usd=round(cap, 2), auto=auto,
-                               line=pc.line(post, spent, cap, auto, drafts=not pc.has_final(deck)))
+                               line=pc.line(post, spent, cap, auto, drafts=not pc.has_final(deck), why=pwhy), **({"why": pwhy} if pwhy else {}))
         panels = {f"{sid}.{n}": im.get("reason") for sid, n, im in images.image_slots(deck) if (im.get("from") or {}).get("kind") == "panel"}
         if panels:   # package 47: each designed panel, with why the picture was replaced
             rep["pictures"]["panels"] = panels
@@ -2373,6 +2390,9 @@ def main(argv=None):
         pview = pc.pictures_view(deck, pstore, refs_map, pc.library(deck, [a.stages]), post, spent=spent, cap=cap, auto=auto,
                                               on=a.images != "off", stopped=stopped,
                                               refs_count=len(xrefs) or (len(imagegen.production_refs(prod, a.stages)) if prod and a.images != "off" else 0))
+        for ref, w in pwhy.items():   # each held or missing picture says why on its slot in Review
+            if ref in pview["slots"] and not pview["slots"][ref].get("message"):
+                pview["slots"][ref]["message"] = w
         pc.write_view(a.out, pview)
     else:   # deck-picture-rule (owner decisions 11 and 14): the enough-pictures check runs on every build and says what it found. Here no
         # picture was asked for, so it only counts (the deck is not touched): no slot is written, nothing is planned, sent or spent
@@ -2458,6 +2478,10 @@ def main(argv=None):
         if layouts.unmade_planned(deck):
             imagegen.unplan(deck, rep.get("images") or {})
     _graphics_pick(a, deck, profile, rep)   # deck-looks: Claude's graphic choice per slide (stage v), checked; the keyword rules otherwise
+    from . import mockup   # noqa: PLC0415
+    logo = mockup.carry_logo(deck)   # a 'show the logo' mandatory: met by the Brand Clan logo on every execution's mock-up
+    if logo:
+        rep["logo_mandatory"] = logo
     t = time.time()
     findings = validate.run(deck, inp, a.audience) + stale_gen
     for x in plan_issues:   # the six slot and layout names, warn (slot_missing on a required slot: error)

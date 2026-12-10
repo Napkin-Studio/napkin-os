@@ -30,7 +30,7 @@ from visuals import guard as vguard
 from visuals import jobs, lint, policy as vpolicy, runway, safety
 from visuals import style as vstyle
 
-from . import images, spec
+from . import images, runlog, spec
 from . import picture_controls as pc
 from . import theme as themes
 
@@ -923,10 +923,22 @@ def guard_fn(banned: list, safe: dict, post=None, claude=None, mode: str | None 
             else:
                 why.append(g.get("reason") or f"{vguard.CLAUDE_NAME} did not answer")
         if g.get("checked"):
+            _log_guard(mode, g, data)
             return g
         held = "not checked on a sensitive brief: needs a person" if safe.get("applies") else "not checked: held for a person"
-        return {**g, "checked": False, "flagged": True, "by": "not checked", "reason": f"{held} ({'; '.join(why)})"[:300]}
+        out = {**g, "checked": False, "flagged": True, "by": "not checked", "reason": f"{held} ({'; '.join(why)})"[:300]}
+        _log_guard(mode, out, data, why)
+        return out
     return check
+
+
+def _log_guard(mode: str, g: dict, data: bytes, why=()) -> None:
+    """The guard's verdict on one picture, one run-log line (``event=guard``): the checker, clean / flagged / not checked, and for a
+    flag the kinds found (their counts, never the words a picture shows); for an unchecked one the checkers' errors."""
+    verdict = "not_checked" if not g.get("checked") else "flagged" if g.get("flagged") else "clean"
+    found = {k: len(v) for k, v in (g.get("found") or {}).items() if v}
+    runlog.event("guard", mode=mode, by=g.get("by"), verdict=verdict, pic=hashlib.sha256(data or b"").hexdigest()[:12],
+                 found=",".join(f"{k}:{n}" for k, n in found.items()) or None, why="; ".join(why)[:200] or None)
 
 
 def run_subjects(ctx: Ctx, plan: dict, call=None, log=print) -> dict:
@@ -1324,6 +1336,46 @@ def panel_reasons(ctx: Ctx, plan: dict) -> dict:
             why = fit_failure(man.get(r.get("job"))) or "the picture was not checked against its scene"
         if why:
             out[f"{r['slide']}.{r['slot']}"] = why
+    return out
+
+
+#: A Runway failure that is the provider's content moderation ("Your request was blocked by this model provider's content moderation system").
+MODERATED = re.compile(r"moderation|content polic|safety (?:system|filter)", re.I)
+
+
+def slot_reasons(ctx: Ctx, plan: dict, stopped: str | None = None) -> dict:
+    """Why each picture slot of ``plan`` shows no usable picture after this build, ``{'<slide>.<slot>': why}``, in three plain kinds:
+    blocked by Runway's content moderation, held or refused by the check (the scene lint, or the picture guard), or not made (and why
+    not). A made picture the guard cleared is not here; a draft waiting for approval is said elsewhere."""
+    man = (getattr(ctx, "manifest", None) or {}).get("jobs") or {}
+    cache = getattr(ctx, "cache", None)
+    out = {}
+    for key, r in plan["slots"].items():
+        ref, st = f"{r['slide']}.{r['slot']}", r.get("status")
+        if st == "made":
+            g = (man.get(r.get("job")) or {}).get("guard") or {}
+            if g.get("flagged"):
+                out[ref] = (f"held by the picture check: {g.get('reason') or 'it found something to look at'}" if g.get("checked")
+                            else f"held: the picture check could not look at it ({g.get('reason') or 'no answer'})")[:300]
+            continue
+        if st in ("held", "rejected"):
+            if r.get("subject_refused"):
+                out[ref] = f"refused by the check: its scene description broke a rule ({r['subject_refused']}), so no picture was made"[:300]
+            else:
+                out[ref] = f"not made: {r.get('reason') or 'held'}"[:300]
+            continue
+        tried = sorted((j for _, j in slot_jobs({"jobs": man}, key, "draft")), key=lambda j: j.get("created_at") or "")
+        last = tried[-1] if tried else None
+        state = jobs.state(last, cache) if last is not None and cache is not None else (last or {}).get("state")
+        err = str((last or {}).get("error") or "")
+        if state == "failed" and MODERATED.search(err):
+            out[ref] = "blocked by Runway's content moderation: nothing was placed (Try again or Change asks for a new picture)"
+        elif state == "failed":
+            out[ref] = f"not made: Runway could not make it ({err[:120] or 'failed'})"
+        elif state == "unknown":
+            out[ref] = "not made: Runway did not answer the request (it may be charged; it is not sent again by itself)"
+        else:
+            out[ref] = f"not made: {stopped}" if stopped else "not made: no picture was asked for it in this build"
     return out
 
 
