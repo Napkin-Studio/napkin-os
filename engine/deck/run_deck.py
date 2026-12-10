@@ -1731,6 +1731,10 @@ def main(argv=None):
     ap.add_argument("--type", dest="deck_type", choices=profiles.ids(), default=None,
                     help="the person's explicit pick on the type picker (deck-types): ranks with --kind above an answer to q_deck_type, an inference "
                          "and the default. A Deck document's inputs.deck_type is the same pick; --kind wins for the run when both are given")
+    ap.add_argument("--inferred-type", dest="inferred_type", choices=profiles.ids(), default=None,
+                    help="the type the engine server read from a request with no pick ('Not sure') and planned its gates for (UAT 2026-12-10: "
+                         "a tissue-session prompt was built as an agency pitch because the server passed --kind agency). Ranks as an inference: "
+                         "below --kind, --type and an answer to q_deck_type")
     ap.add_argument("--confirm-stages", action="store_true",
                     help="a person's yes to the model stages a type change needs (deck-types, with --live): without it a change that needs new writing is "
                          "refused before any call, naming the stages. Pictures are never re-made by a type change either way")
@@ -1966,7 +1970,7 @@ def main(argv=None):
     rep["stages"]["inputs"] = {"secs": round(time.time() - t, 2), "model": None, "tokens_in": 0, "tokens_out": 0, "usd": 0}
     pick = a.deck_type or (deck_ctx or {}).get("deck_type")   # deck-types: the person's explicit pick (--type, or the document's inputs.deck_type)
     try:
-        choice = intake.chosen_type(inp, a.kind, pick)   # --kind, then the pick, then the person's answer, then (recipes on) a high-confidence inference, then the default
+        choice = intake.chosen_type(inp, a.kind, pick, getattr(a, "inferred_type", None))   # --kind, then the pick, then the person's answer, then (recipes on) a high-confidence inference, then the default
     except profiles.ProfileError as e:
         raise SystemExit(f"refused: {e}")
     profile = profiles.load(choice["type"])

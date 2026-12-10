@@ -543,6 +543,28 @@ def slide_allowed(sl: dict, R) -> set:
     return allowed
 
 
+#: A figure written with its scale ('€1.5m', '1.5 million', '2bn', '500k'): read at its full value too, so it traces to the same figure written
+#: out in the inputs ('1500000 euro') by exact equality. A bare 'm' counts only after a currency sign ('5m' alone may be metres or minutes).
+_SCALED = re.compile(r"(?<![\w.])([£$€]\s?)?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s?(thousand|million|billion|mn|bn|k|m)\b", re.I)
+_SCALE = {"thousand": 1e3, "k": 1e3, "million": 1e6, "mn": 1e6, "m": 1e6, "billion": 1e9, "bn": 1e9}
+
+
+def scaled_figures(text: str) -> dict:
+    """``{written value: full value}`` for each scaled figure in ``text`` (UAT 2026-12-10: 'We are raising €1.5 million' lost its 1.5,
+    because only 1500000 is in the inputs, and read 'We are raising million')."""
+    out = {}
+    for m in _SCALED.finditer(str(text or "")):
+        unit = m.group(3).lower()
+        if unit == "m" and not m.group(1):
+            continue
+        try:
+            n = float(m.group(2).replace(",", ""))
+        except ValueError:
+            continue
+        out[n] = round(n * _SCALE[unit], 6)
+    return out
+
+
 def untraced(n: float, allowed: set, corpus: set) -> bool:
     """True when ``n`` is a numbers_trace error: not licensed by the slide's refs and in none of the inputs (0 and 1 are never)."""
     if n in allowed or n in (0.0, 1.0) or round(n / 1000, 4) in allowed:   # $788K from a cited $0.788M
@@ -609,10 +631,14 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
         for text, basis in _texts(sl):
             if basis in ("creative", "proposal", "meta") or str(text) in vouched.get(sid, ()):
                 continue
-            for n in numbers_in(_figure_text(str(text), sl, deck["meta"])):
+            ft = _figure_text(str(text), sl, deck["meta"])
+            full = scaled_figures(ft)
+            for n in numbers_in(ft):
                 if n in allowed or n in (0.0, 1.0) or round(n / 1000, 4) in allowed:   # $788K from a cited $0.788M
                     continue
-                if not untraced(n, allowed, corpus):
+                if n in full and full[n] in allowed:   # '€1.5m' from a cited '1500000 euro': the same figure, exactly
+                    continue
+                if not untraced(n, allowed, corpus) or (n in full and not untraced(full[n], allowed, corpus)):
                     add("numbers_uncited", "warn", sid, f"'{n:g}' in \"{str(text)[:70]}\" is in the inputs but cited by no ref on this slide")
                 else:
                     add("numbers_trace", "error", sid, f"'{n:g}' in \"{str(text)[:70]}\" is in none of the inputs")
