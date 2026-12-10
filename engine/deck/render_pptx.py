@@ -3131,13 +3131,14 @@ class Renderer:
                 geo[i] = (r_, c_, len(idx))
         cw_of = lambda k: (W_ - G * (k - 1)) / k   # noqa: E731
         kick = [self._kick(header, 16)] if header else []
+        lone = has[0] if two and len(has) == 1 else None
         for dense in (False, True):
             try:
                 y0 = self.head(None, s, dense)
             except NoFit:
                 continue
             for nsize, lsize in ((36, 26), (32, 24), (28, 22), (26, 20), (24, 18), (22, 16), (20, 15), (18, 14)) + (((16, 13),) if two else ()):
-                bot = [self.para(t, lsize + 2, p.fg, line=1.2, after=6) for t, _ in lines]
+                bot = [self.para(t, min(lsize + 2, 22), p.fg, line=1.2, after=6) for t, _ in lines]   # round 4: the question never crowds the cards
                 bh = self.ph(bot, W_) if bot else 0
                 kh = self.ph(kick, W_) + 0.15 if kick else 0
                 total = g.body_end - y0 - 0.2 - kh - (bh + 0.3 if bot else 0)
@@ -3152,22 +3153,31 @@ class Renderer:
                     cells.append(ps)
                 pads = {i: lpad if geo[i][0] else pad for i in geo}
                 tws = {i: cw_of(geo[i][2]) - 2 * pads[i] for i in geo}
+                if lone is not None:   # round 4: one route with its line over the others: its name and its line side by side
+                    nw = tws[lone] * 0.4
+                    lw_ = tws[lone] - nw - 0.4
+                    need_lone = max(self.ph(cells[lone][:-1], nw), self.ph(cells[lone][-1:], lw_)) + 2 * pad + 0.12
                 if two:   # the lower row is as tall as its names need; the first row takes the rest
                     lo_h = max(self.ph(cells[i], tws[i]) + 2 * lpad + 0.12 for i in rows_[1])
                     hs = [total - lo_h - G, lo_h]
                 else:
                     hs = [total]
-                ok = all(self._units_fit(designed.route_parts(rts[i][0])[0], tws[i], cells[i][-1 if not rts[i][2] else -2]["size"], bold=True,
-                                         font=self.th.head) for i in geo) and \
-                    all(self.ph(cells[i], tws[i]) + 2 * pads[i] + 0.12 <= hs[geo[i][0]] for i in geo) and hs[0] >= 1.6
+                need = {i: self.ph(cells[i], tws[i]) + 2 * pads[i] + 0.12 for i in geo}
+                if lone is not None:
+                    need[lone] = need_lone
+                ok = all(self._units_fit(designed.route_parts(rts[i][0])[0], nw if i == lone else tws[i],
+                                         cells[i][-1 if not rts[i][2] else -2]["size"], bold=True, font=self.th.head) for i in geo) and \
+                    all(need[i] <= hs[geo[i][0]] for i in geo) and hs[0] >= (1.2 if lone is not None else 1.6)
                 if ok:
+                    if not has:   # round 4: no route kept its line: the cards are as tall as their names, never tall and empty
+                        hs = [min(total, max(need.values()) + 0.3)]
                     break
             else:
                 continue
             if sl is None:
                 return
             if sl is self._cur and self._sid:
-                self.design_pt[self._sid] = {"name": nsize, "text": lsize}
+                self.design_pt[self._sid] = {"name": nsize, "text": lsize, **({"lone": [round(nw, 2), round(lw_, 2)]} if lone is not None else {})}
             y = self.head(sl, s, dense) + 0.2
             if kick:
                 self.ptext(sl, self.x0, y, W_, self.ph(kick, W_), kick, name="slot:routes")
@@ -3185,8 +3195,12 @@ class Renderer:
                 self.rect(sl, x, yy, cw, ch, fill=ground, name="Route card")
                 self.rect(sl, x, yy, cw, 0.12, fill=self.th.accent if rec else p.rule, name="Route bar")
                 pd = lpad if r_ else pad
-                self.ptext(sl, x + pd, yy + 0.12 + pd, cw - 2 * pd, ch - 0.12 - 2 * pd, ps, name="slot:routes",
-                           **({"anchor": "middle"} if r_ else {}))
+                if i == lone:
+                    self.ptext(sl, x + pd, yy + 0.12 + pd, nw, ch - 0.12 - 2 * pd, ps[:-1], name="slot:routes", anchor="middle")
+                    self.ptext(sl, x + pd + nw + 0.4, yy + 0.12 + pd, lw_, ch - 0.12 - 2 * pd, ps[-1:], name="slot:routes", anchor="middle")
+                else:
+                    self.ptext(sl, x + pd, yy + 0.12 + pd, cw - 2 * pd, ch - 0.12 - 2 * pd, ps, name="slot:routes",
+                               **({"anchor": "middle"} if r_ else {}))
                 self._build(sl, m)
             self._rec_slot(sl, "routes")
             if bot:
