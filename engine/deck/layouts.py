@@ -943,7 +943,8 @@ def _aside_moves(s: dict, audience: str) -> list:
             continue
         if _route_lines(s, b):   # deck-looks round 3: a route card's line moves row by row, the last-ranked first and the recommended
             # route's last, so the cards keep as many lines as the budget holds (the renderer sets those cards larger, the rest by name)
-            out += [(bi, ii, item_verbatim(b, ii), list(b.get("refs") or [])) for ii in range(len(b.get("items") or []))]
+            keep = _recommended_row(s, b)   # round 4: the recommended route's card always says its line
+            out += [(bi, ii, item_verbatim(b, ii), list(b.get("refs") or [])) for ii in range(len(b.get("items") or [])) if ii != keep]
             continue
         refs = list(dict.fromkeys(r for _t, rs in lines for r in rs)) or list(b.get("refs") or [])
         text = item_verbatim(b, None)
@@ -980,6 +981,15 @@ def _route_lines(s: dict, b: dict) -> bool:
     from . import designed   # noqa: PLC0415
     got = designed.routes(s["blocks"])
     return bool(got) and any(ref is not None and ref[0] is b for _n, _r, _l, ref in got[1])
+
+
+def _recommended_row(s: dict, b: dict) -> int | None:
+    """deck-looks round 4: the row of the route-line kv ``b`` that is the recommended route's line (the route the table names as
+    recommended, else the first route), which stays on its card whatever the budget; None when no route takes a row of ``b``."""
+    from . import designed   # noqa: PLC0415
+    got = designed.routes(s["blocks"])
+    rows = [(rec, ref[1]) for _n, rec, _l, ref in (got[1] if got else []) if ref is not None and ref[0] is b]
+    return next((i for rec, i in rows if rec), rows[0][1] if rows else None)
 
 
 def _movable(deck: dict, sid: str, s: dict, audience: str, cat_exempt: bool, aside_first: bool = False) -> list:

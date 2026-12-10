@@ -402,7 +402,7 @@ def test_route_lines_move_row_by_row_and_the_cards_keep_the_rest(graphics_on, tm
     s = {"type": "territory_choice", "title": "Three routes", "blocks": [dict(b, **({"aside": "also"} if b["kind"] == "kv" else {}))
                                                                          for b in ROUTES]}
     moves = layouts._aside_moves(s, "review")
-    assert [(m[0], m[1]) for m in moves] == [(1, 1), (1, 0)], "the last-ranked line first, the recommended route's last, row by row"
+    assert [(m[0], m[1]) for m in moves] == [(1, 1)], "the last-ranked line first, row by row; the recommended route's never (round 4)"
     from deck.tests import test_look_v3_layouts as M
     d, sid = _routes_deck()
     r, prs = M._render(d, tmp_path)
@@ -481,3 +481,15 @@ def test_a_word_count_never_takes_the_recipes_layout_away():
     assert not ok and "recipe" in why, "another layout shows the same words"
     assert repair.available("switch_layout", {"slide": "s2", "check": "min_font"}, env)[0], "a fit finding still may"
     assert repair.available("switch_layout", {"slide": "s2", "check": "lean_words"}, {**env, "prefer": {}})[0]
+
+
+def test_the_recommended_route_keeps_its_line_and_cards_with_none_are_short(graphics_on, tmp_path):
+    from deck.tests import test_look_v3_layouts as M
+    d, sid = _routes_deck()
+    s = d["slides"][sid]
+    s["blocks"][1] = dict(s["blocks"][1], aside="also")
+    assert 0 not in [m[1] for m in layouts._aside_moves(s, "review")], "the recommended route's line is never moved to the notes"
+    s["blocks"] = [s["blocks"][0], s["blocks"][2]]   # no route has a line
+    r, prs = M._render(d, tmp_path)
+    cards = [sh for sh in M._slide_of(r, prs, sid).shapes if sh.name == "Route card"]
+    assert len(cards) == 3 and max(c.height for c in cards) / 914400 < 3.0, "names only: the cards are as tall as the names"
