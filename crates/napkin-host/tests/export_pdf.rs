@@ -116,3 +116,31 @@ fn a_laid_out_brief_prints_one_pdf_page_per_sheet_page() {
     let pages = text.matches("/Type /Page").count() - text.matches("/Type /Pages").count();
     assert_eq!(pages, 3, "one PDF page per sheet page");
 }
+
+// features/pdf-renders-offline: a page linking a stylesheet no one answers
+// (Google Fonts on UAT, 2026-12-10) prints in seconds. Before, the render
+// waited on it until the 60 s deadline and every brief PDF failed.
+#[test]
+fn a_page_linking_an_unreachable_stylesheet_prints_in_seconds() {
+    if !real_render_tests() {
+        return;
+    }
+    let tmp = write_temp_html(concat!(
+        "<!DOCTYPE html><html><head>",
+        // a non-routable address: a connection to it never answers
+        r#"<link rel="preconnect" href="https://10.255.255.1" />"#,
+        r#"<link href="https://10.255.255.1/css2?family=Geist&display=swap" rel="stylesheet" />"#,
+        "<style>body{font-family:Geist,sans-serif}</style></head><body><h1>Just Say OK</h1></body></html>"
+    ))
+    .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let dest = dir.path().join("brief.pdf");
+    let t = std::time::Instant::now();
+    napkin_host::export::render_pdf(&tmp, dest.to_str().unwrap()).expect("it prints");
+    assert!(std::fs::read(&dest).unwrap().starts_with(b"%PDF-"));
+    assert!(
+        t.elapsed() < std::time::Duration::from_secs(15),
+        "the render waited on the network ({:?})",
+        t.elapsed()
+    );
+}

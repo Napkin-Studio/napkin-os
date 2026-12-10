@@ -135,3 +135,41 @@ files = ["SourceSans3-Regular.ttf"]
 licence = "OFL-1.1"
 sha256 = "4644c81b86ec9caaa76b634889968ed3c4f4f52f054855933acc7c2b21e53b0f"
 source_url = "https://github.com/adobe-fonts/source-sans/releases/tag/3.052R"
+
+# ---- Web image PDF renderer (fonts/, tracked) ------------------------------------
+# The brief's families (Geist, Geist Mono, Newsreader), byte for byte from google/fonts,
+# installed in the web image so the server's PDF renderer prints the brief's look without
+# fetching Google Fonts (features/pdf-renders-offline). OFL.txt travels beside each family.
+# One entry per file to pin it. The browser keeps linking the same families (entries above).
+
+[[family]]
+name = "Geist (Geist[wght].ttf)"
+shipped_by = "repo"
+files = ["Geist[[]wght].ttf"]
+licence = "OFL-1.1"
+sha256 = "73894e0448cae90a92b6c2f8732b7bb9acb7b94c418bff559dad4a18e1de9659"
+source_url = "https://github.com/google/fonts/tree/1179807583d55291a13604e30b6affd988d08bb4/ofl/geist"
+
+[[family]]
+name = "Geist Mono (GeistMono[wght].ttf)"
+shipped_by = "repo"
+files = ["GeistMono[[]wght].ttf"]
+licence = "OFL-1.1"
+sha256 = "d00e590b8eb3a59acc329b2d044fd143ae935090b7da33199ebee27cc7de8196"
+source_url = "https://github.com/google/fonts/tree/1179807583d55291a13604e30b6affd988d08bb4/ofl/geistmono"
+
+[[family]]
+name = "Newsreader (Newsreader[opsz,wght].ttf)"
+shipped_by = "repo"
+files = ["Newsreader[[]opsz,wght].ttf"]
+licence = "OFL-1.1"
+sha256 = "8a08d13f8a6c0d51be379a60af84f945f65369a67e509ee3c3bdcc421254d7c1"
+source_url = "https://github.com/google/fonts/tree/1179807583d55291a13604e30b6affd988d08bb4/ofl/newsreader"
+
+[[family]]
+name = "Newsreader (Newsreader-Italic[opsz,wght].ttf)"
+shipped_by = "repo"
+files = ["Newsreader-Italic[[]opsz,wght].ttf"]
+licence = "OFL-1.1"
+sha256 = "796668611f80b64d5adf182fde3b6f29ed83b4e7cbec7b96937e84ac01364792"
+source_url = "https://github.com/google/fonts/tree/1179807583d55291a13604e30b6affd988d08bb4/ofl/newsreader"
