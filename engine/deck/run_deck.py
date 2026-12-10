@@ -121,7 +121,7 @@ def _client_copy(a, inp, deck: dict, findings: list, sources: dict) -> dict:
     dst.mkdir(parents=True, exist_ok=True)
     pics = images.copy_assets(cdeck, dst, "client", [a.stages], sources) if images.drawn(cdeck, "client") else None
     placed, icons = set(), {}
-    pptx = render_pptx.render(cdeck, inp, dst / "deck.pptx", a.master, list(findings), animate=a.animate or False, layouts_out=dst / "layouts.json",
+    pptx = render_pptx.render(cdeck, inp, dst / "deck.pptx", a.master, list(findings), animate=a.animate or spec.pptx_animate() or False, layouts_out=dst / "layouts.json",
                               pictures=pics, picture_findings=[], placed=placed, notes=not a.no_notes, no_plan=a.no_layout_plan, icons=icons,
                               clean=a.clean_export, protect=_protect_boxes(a, cdeck) if themes.size_of(cdeck) != spec.SIZE_DEFAULT else None)
     render_web.render(cdeck, inp, dst / "deck.html", findings, pictures=pics, placed=placed if pics else None, look=not a.no_layout_plan, icons=icons,
@@ -704,7 +704,7 @@ def _repair(a, inp, profile: dict, deck: dict, findings: list, qa: dict, pics, p
             got = render_seam(d, folder, f)
         else:
             pic_f, pl, ic = [], set(), {}
-            render_pptx.render(d, inp, folder / "deck.pptx", a.master, f, animate=a.animate or False, layouts_out=folder / "layouts.json", pictures=pics, picture_findings=pic_f,
+            render_pptx.render(d, inp, folder / "deck.pptx", a.master, f, animate=a.animate or spec.pptx_animate() or False, layouts_out=folder / "layouts.json", pictures=pics, picture_findings=pic_f,
                                placed=pl, notes=not a.no_notes, no_plan=a.no_layout_plan, icons=ic, clean=a.clean_export,
                                protect=_protect_boxes(a, d) if themes.size_of(d) != spec.SIZE_DEFAULT else None)   # deck-slide-size: as the first render
             got = {"pptx": folder / "deck.pptx", "pic_findings": pic_f, "placed": pl, "icons": ic}
@@ -887,6 +887,7 @@ def _criterion_answers(a, inp, st: dict, profile: dict, rep: dict) -> None:
 SKIP_WORDS = {
     "insight_judge": "The insight check got no answer after retrying, so the deck uses the writer's chosen insight, unchecked.",
     "insight_retry": "The storyline rewrite after the insight check got no answer after retrying, so the first storyline stands.",
+    "v": "The graphic choice got no answer after retrying, so each slide's graphic follows the keyword rules.",
     "fit": "The check that each headline's evidence holds it up got no answer after retrying, so headlines were not narrowed to their evidence.",
     "e": "Copy tightening got no answer after retrying, so long slides keep their full wording.",
     "red_team": "The skeptical buyer's read got no answer after retrying, so the deck has no objections from it.",
@@ -896,7 +897,7 @@ SKIP_WORDS = {
 SKIPPED_FILE = "skipped.json"
 _CORE = ("a_requirements.json", "b_storyline.json", "c_territories.json", "d_idea.json", "i_investor.json")
 #: The stage files each optional step reads: a skip stands only while they are byte for byte what it was skipped on (a gate retry re-runs it).
-SKIP_DEPS = {"insight_judge": ("b_storyline.json",), "insight_retry": ("b_storyline.json",), "fit": _CORE,
+SKIP_DEPS = {"v": _CORE + ("fit.json", "e_copy.json"), "insight_judge": ("b_storyline.json",), "insight_retry": ("b_storyline.json",), "fit": _CORE,
              "e": _CORE + ("fit.json",), "red_team": _CORE + ("fit.json", "e_copy.json")}
 
 
@@ -912,6 +913,34 @@ def _skip_key(stages_dir: Path, step: str) -> str:
         p = stages_dir / fn
         h.update(fn.encode() + b"\0" + (p.read_bytes() if p.exists() else b"-") + b"\0")
     return h.hexdigest()[:16]
+
+
+def _graphics_pick(a, deck: dict, profile, rep: dict) -> None:
+    """Stage v (deck-looks, owner 10 Dec 2026): the graphic and the animation of each presented slide, chosen by Claude (Haiku) from the
+    slide's words and drawn by code (deck/designed.py). Recorded as v_graphics.json and reused while the slides' words are the same (its
+    ``slides_sha``); called only with --live and spec.GRAPHICS_PICK; a reply with no usable answer is a skip (_optional), and every entry
+    that fails designed.check_pick is dropped, so those slides keep the keyword rules. Its cost is in the run's usage like any stage."""
+    from . import designed   # noqa: PLC0415
+    if not (spec.GRAPHICS and spec.GRAPHICS_PICK):
+        return   # off: no row, the report is as before
+    sha = hashlib.sha256(json.dumps(designed.pick_slides(deck), sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+    fp = a.stages / designed.PICK_FILE
+    got = json.loads(fp.read_text()) if fp.exists() else None
+    if got and got.get("slides_sha") == sha:
+        rep["stages"]["v"] = {"source": "recorded", "produced_by": got.get("produced_by"), **(got.get("usage") or {})}
+    elif a.live:
+        from . import stages   # noqa: PLC0415
+        res = _optional(a, rep, "v", lambda: stages.graphics_pick(deck, profile))
+        if not res:
+            return
+        got, usage = res
+        got.update(usage=usage, slides_sha=sha)
+        fp.write_text(json.dumps(got, indent=1, ensure_ascii=False))
+        rep["stages"]["v"] = {"source": "live", **usage}
+    else:
+        return   # an offline build with no recording: the keyword rules, no row
+    picks = designed.check_pick({"slides": got.get("slides") or []}, deck)
+    rep["stages"]["v"]["applied"] = designed.apply_pick(deck, picks)
 
 
 def _optional(a, rep: dict, step: str, call):
@@ -2302,6 +2331,7 @@ def main(argv=None):
         _apply_slide_edits(a, deck, deck_ctx, rep)   # package 64: validate reads the person's words with no plan too
         if layouts.unmade_planned(deck):
             imagegen.unplan(deck, rep.get("images") or {})
+    _graphics_pick(a, deck, profile, rep)   # deck-looks: Claude's graphic choice per slide (stage v), checked; the keyword rules otherwise
     t = time.time()
     findings = validate.run(deck, inp, a.audience) + stale_gen
     for x in plan_issues:   # the six slot and layout names, warn (slot_missing on a required slot: error)
@@ -2358,7 +2388,7 @@ def main(argv=None):
         except images.ImageError as e:
             raise SystemExit(f"refused: {e}")
     t = time.time()
-    pptx = render_pptx.render(deck, inp, a.out / "deck.pptx", a.master, findings, animate=a.animate or False, layouts_out=a.out / "layouts.json", pictures=pics, picture_findings=pic_findings, placed=placed,
+    pptx = render_pptx.render(deck, inp, a.out / "deck.pptx", a.master, findings, animate=a.animate or spec.pptx_animate() or False, layouts_out=a.out / "layouts.json", pictures=pics, picture_findings=pic_findings, placed=placed,
                               notes=not a.no_notes, no_plan=a.no_layout_plan, icons=icons, clean=a.clean_export, protect=_protect_boxes(a, deck) if size != spec.SIZE_DEFAULT else None)
     if pic_findings:   # a slide drawn without its picture because it would not fit beside it: say so in the findings
         for f in pic_findings:

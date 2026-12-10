@@ -37,3 +37,13 @@ def test_the_client_is_said_once():
     assert spec.client_and("", "Launch") == "Launch" and spec.client_and("Acme", "") == "Acme"
     assert pitch_ready.undouble("Marl and Maker: Marl and Maker Barista Launch") == "Marl and Maker Barista Launch"
     assert pitch_ready.undouble("Brief 1: Brief 1") == "Brief 1"
+
+
+def test_the_cover_never_repeats_the_client_the_project_names():
+    """deck-looks (design 10 Dec 2026): 'Fizzwell: Fizzwell Zero Launch' becomes 'Fizzwell Zero Launch' when the project already names the
+    client, wherever in the project the name sits."""
+    assert spec.client_and("Fizzwell", "Fizzwell Zero Launch") == "Fizzwell Zero Launch"
+    assert spec.client_and("Fizzwell", "Zero Launch for Fizzwell") == "Zero Launch for Fizzwell"
+    assert spec.client_and("Harbour County Council", "Recycling awareness") == "Harbour County Council: Recycling awareness"
+    assert spec.client_and("Fizz", "Fizzwell Zero Launch") == "Fizz: Fizzwell Zero Launch", "a whole word, not a part of one"
+    assert pitch_ready.undouble("Fizzwell: Fizzwell Zero Launch") == "Fizzwell Zero Launch"

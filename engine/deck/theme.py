@@ -279,6 +279,25 @@ def fit_wf(font: str, bold: bool = False, caps: bool = False) -> float | None:
     return round(max(own, fb_w or 0.0) * WIDTH_MARGIN, 4)
 
 
+_ARIAL_CHARS: dict = {}
+#: deck-looks: the margin over Arial's own advance widths a word is measured at (kerning and the renderer's rounding).
+WORD_MARGIN = 1.04
+
+
+def word_em(word: str, bold: bool = False, caps: bool = False) -> float:
+    """The width of ``word`` in em as Arial sets it (fonts/arial_chars.json, measured letter by letter; ``caps``: as capitals), times
+    WORD_MARGIN. deck-looks (owner, 10 Dec 2026): the PowerPoint is fitted against Arial, the font a machine without ours draws, so a word
+    that fits here never splits there. A character the table lacks counts as a capital M."""
+    if not _ARIAL_CHARS:
+        import json
+        from pathlib import Path
+        _ARIAL_CHARS.update(json.loads((Path(__file__).resolve().parent / "fonts" / "arial_chars.json").read_text(encoding="utf-8"))["chars"])
+    tab = _ARIAL_CHARS["bold" if bold else "regular"]
+    m = tab["M"]
+    t = str(word).upper() if caps else str(word)
+    return sum(tab.get(c, m) for c in t) * WORD_MARGIN
+
+
 #: The unit a display figure may end in: '€1.2bn', '12m', '40k', '+12pp', '3.4x' are figures, measured as one (a word after it is not).
 FIGURE_UNIT = r"(?:bn|mn|m|k|pp|pts?|bps|x|\u00d7)?"
 

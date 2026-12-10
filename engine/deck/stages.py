@@ -56,7 +56,8 @@ MODELS["g"] = "claude-sonnet-5-5"   # the picture subjects (deck-image-gen): one
 MODELS["insight_judge"] = "claude-sonnet-5-5"   # never the writer's model (ADR 0006: Claude only; a non-Claude judge is not wired here)
 MODELS["production_pick"] = "claude-sonnet-5-5"   # deck-prod-picker: the optional tie-break on metadata rows only (Claude only, never Gemini)
 MODELS["m"] = "claude-sonnet-5-5"   # deck-simple-plan: the one map-and-fill call that writes stages b and d from the attached sources (deck/sourced.py)
-EFFORT = {"m": "medium","g": "low", "a0": "medium", "a": "medium", "b": "high", "c": "high", "c_judge": "low", "d": "high", "fit": "medium", "e": "low", "i": "high", "insight_judge": "low", "red_team": "medium", "d_criterion": "medium", "production_pick": "low"}   # copy tightening is mechanical: low effort (medium cost up to $1.27 a deck)
+MODELS["v"] = "claude-haiku-4-5"   # deck-looks: the graphic choice per slide (designed.PICK_SCHEMA); the latest Haiku the Bedrock table maps
+EFFORT = {"v": "low", "m": "medium","g": "low", "a0": "medium", "a": "medium", "b": "high", "c": "high", "c_judge": "low", "d": "high", "fit": "medium", "e": "low", "i": "high", "insight_judge": "low", "red_team": "medium", "d_criterion": "medium", "production_pick": "low"}   # copy tightening is mechanical: low effort (medium cost up to $1.27 a deck)
 #: Slide types whose headlines make claims the fit judge reads.
 JUDGED = ("real_question", "chart", "insight", "audience", "proposition", "measurement", "innovation",
           "problem", "why_now", "solution", "product", "market", "business_model", "traction", "competition", "gtm",
@@ -899,6 +900,20 @@ def fit(deck, inp, profile: dict | None = None) -> tuple[dict, dict]:
     from .assemble import clean_fit
     obj = clean_fit(obj if isinstance(obj, dict) else {})   # recorded clean: every later reader keys verdicts by title (UAT round 4 KeyError)
     obj.update(stage="fit", produced_by=f"live {MODELS['fit']}")
+    return obj, u
+
+
+def graphics_pick(deck, profile: dict | None = None) -> tuple[dict, dict]:
+    """Stage v (deck-looks, owner 10 Dec 2026): Claude (Haiku) reads each presented slide's words and returns a small spec per slide: which
+    graphic (an allow-listed icon per point, numbers, a statement, the slide's own figure, or none) and which animation. Code draws it; the
+    reply is checked against designed.PICK_SCHEMA and the allow-list (designed.check_pick) by the caller, and a slide whose spec fails keeps
+    the keyword rules. One call per deck, recorded as v_graphics.json."""
+    from . import designed   # noqa: PLC0415
+    user = (f"<icons>{json.dumps(designed.allowed_icons())}</icons>\n"
+            f"<slides>\n{json.dumps(designed.pick_slides(deck), ensure_ascii=False)}\n</slides>")
+    obj, u = _call("v", user, _sysmsg("v_graphics.md", "v", profile))
+    obj = obj if isinstance(obj, dict) else {}
+    obj.update(stage="v", produced_by=f"live {MODELS['v']}")
     return obj, u
 
 

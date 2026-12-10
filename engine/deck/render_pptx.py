@@ -332,6 +332,23 @@ _XML_BAD = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff\ud800-\udfff]")
 _IMG_MAGIC = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF8", b"BM")
 
 
+#: deck-looks (owner, 10 Dec 2026: the PowerPoint is fitted against Arial): the widest an average capital of Arial Bold sets, as a share of
+#: the size ('PROPOSED' measures 0.70 em a letter in Liberation Sans Bold, Arial's metrics), with a margin. A one-word label's box is at
+#: least this wide, so where the brand font is missing the word is never split over two lines ('PROPOSE / D').
+ARIAL_CAPS_EM = 0.76
+
+
+def label_w(text: str, size: float, track: float = 0.0) -> float:
+    """The width in inches a one-line capitals label needs at ``size`` pt with ``track`` pt of letter spacing, measured as Arial Bold."""
+    return len(str(text)) * (size * ARIAL_CAPS_EM + track) / 72 + 0.06
+
+
+def graphics_ok(r) -> bool:
+    """Icons may stand on the accent marker of this renderer's slides (the marker's stroke reads on the accent: 3:1 or better)."""
+    from . import graphics   # noqa: PLC0415
+    return graphics.stroke_ok(r._mark_fg(), r.th.accent)
+
+
 def _clean_xml(v):
     """A copy of ``v`` (nested dicts, lists, strings) with characters XML 1.0 forbids (NUL, most control
     characters, lone surrogates) removed, so one stray character cannot abort the build."""
@@ -437,6 +454,7 @@ class Renderer:
             self._icons_on = graphics.icons_on(deck)
         self.icons_drawn = {}       # slide id -> {"layout", "ids"}: the icons really drawn, in item order (the web draws exactly these)
         self._exec_title = None     # deck-graphics: the execution title whose picture this slide shows (frames), else None
+        self.design_pt = {}         # deck-looks: slide id -> {text, statement, support, markers}: the sizes a designed layout set (the web sets the same)
         self.bleed_pt = {}          # package 49: slide id -> [title pt, lead pt] a bleed's words were set at (the web sets the same)
         self.mockups = {}           # spec.MOCKUPS: slide id -> {kind, pictures, typographic}: the executions drawn as mock-ups
         self._frame_blocked = None  # deck-graphics: a frame refused for contrast on the picture in hand (its shape is then checked plain)
@@ -532,6 +550,8 @@ class Renderer:
         """Record the shapes added since ``start`` as one build step (real slide, animate mode only)."""
         if not self.animate or sl is not self._cur:
             return
+        if not title and ((self.deck["slides"].get(self._sid) or {}).get("graphic") or {}).get("animation") == "none":
+            return   # deck-looks: the graphic choice (stage v) set this slide to appear whole
         ids = [sh.shape_id for sh in list(sl.shapes)[start:]]
         if ids:
             self.steps.append((ids, effect, title))
@@ -714,6 +734,10 @@ class Renderer:
             cur, row = 0, []
             for word in para.split(" "):
                 L = themes.char_units(word, wf)   # a wide (CJK) character counts about 1 em; Latin: len(word)
+                if self.th.v3 and word and L * 1.6 > per:   # deck-looks: a long word is measured as Arial sets it, letter by letter; one
+                    # wider than the line breaks inside itself where the brand font is missing, so it counts as the lines it would take
+                    La = themes.word_em(word.replace(NBSP, " "), bold, caps) / wf
+                    L = La if La > per else L
                 if not row:
                     cur, row = L, [word]
                 elif cur + 1 + L <= per:
@@ -1112,7 +1136,10 @@ class Renderer:
                 cx = x + k * (rcw + gap)
                 if kind == "human":
                     self.rect(sl, cx, yy, rcw, hr, line=p.acc_t, lw=1.5, dash=True)
-                    self.ptext(sl, cx + 0.25, yy + 0.2, 1.6, 0.25, [self.para(TAG, S.caption * sc, p.acc_t, bold=True, track=1.2, cap=True)])
+                    tg = self.para(TAG, S.caption * sc, p.acc_t, bold=True, track=1.2, cap=True)
+                    tb = self.ptext(sl, cx + 0.25, yy + 0.2, max(1.6, label_w(TAG, tg["size"], 1.2)), 0.25, [tg])
+                    if tb is not None:   # a label is one line: never broken inside its word where the brand font is missing (Arial)
+                        tb.text_frame.word_wrap = False
                     self.rect(sl, cx + rcw - 1.35, yy + 0.16, 1.15, 0.3, fill=p.acc_f)
                     self.ptext(sl, cx + rcw - 1.35, yy + 0.16, 1.15, 0.3,
                                [self.para(CHIP, S.min, p.chip_fg, bold=True, align="c", track=1, cap=True)], anchor="middle")
@@ -2700,6 +2727,268 @@ class Renderer:
             y += rh[r] + 0.45
         self._rec_slot(sl, "points")
 
+    # -- deck-looks (design 10 Dec 2026, step 4): the designed text layouts (deck/designed.py) ------------------------------------------
+    MARK_IN = 0.62   # an accent marker's diameter (a number or an icon in a disc)
+
+    def _mark_fg(self) -> str:
+        """The ink of a marker's number or icon on the accent disc: white or the theme's ink, whichever reads better on the accent."""
+        t = self.th
+        return "FFFFFF" if themes.contrast("FFFFFF", t.accent) >= themes.contrast(t.ink, t.accent) else t.ink
+
+    def _marker(self, sl, kind, value, x, y, d):
+        """One accent marker at (x, y), ``d`` inches across: a disc in the accent with the point's number in ink, or the icon its words name
+        (an allow-listed Lucide icon, graphics.icon_xml) stroked in ink on it. Decorative: the words beside it carry the meaning."""
+        if sl is None:
+            return
+        disc = self.rect(sl, x, y, d, d, fill=self.th.accent, shape=MSO_SHAPE.OVAL, name="Marker")
+        if kind == "icon" and self._sid is not None and sl is self._cur:
+            from . import graphics   # noqa: PLC0415
+            if graphics.stroke_ok(self._mark_fg(), self.th.accent):
+                pad = d * 0.22
+                ex, ey, es, _ = self._gk(x + pad, y + pad, d - 2 * pad, d - 2 * pad)
+                sl.shapes._spTree.append(etree.fromstring(graphics.icon_xml(sl.shapes._next_shape_id, value, int(ex), int(ey), int(es),
+                                                                             self._mark_fg(), d - 2 * pad)))
+                return
+            value = ""
+        if kind == "icon":   # a probe or the hole estimate: the disc alone is the ink
+            return
+        tb = self.ptext(sl, x, y, d, d, [self.para(value, max(12, round(d * 26)), self._mark_fg(), self.th.head, bold=True, align="c", cap=True)],
+                        anchor="middle", name="Marker number")
+        if disc is not None and tb is not None:
+            tb.text_frame.word_wrap = False
+
+    def _lay_numbered_points(self, sl, s):
+        """numbered_points: the title, then two to eight points under accent markers (designed.markers: an icon the point's own words name,
+        else its number). Up to three points as columns, four as 2 x 2, five or six as 3 x 2 (each a marker, a hairline and the words, set as
+        large as the body lets them), seven or eight as two columns of rows (the marker beside the words). The block sits in the middle of
+        the body, so the slide has no empty half. A list's title is a kicker over the points; one small line is a caption at the foot."""
+        from . import designed   # noqa: PLC0415
+        got = designed.split(s["blocks"])
+        if got is None or not designed.POINTS_MIN <= len(got[0]) <= designed.POINTS_MAX or len(got[1]) > 1:
+            raise NoFit("numbered points hold two to eight points")
+        pts, caps, ltitle = got
+        S, p, g = self.th.scale, self.p, self.th.grid
+        n = len(pts)
+        W_, G = self.x1 - self.x0, 0.45
+        rows_mode = n > designed.GRID_MAX
+        cols = 2 if (n == 4 or rows_mode) else min(n, 3)
+        nrows = -(-n // cols)
+        cw = (W_ - G * (cols - 1)) / cols
+        d = self.MARK_IN if not rows_mode else 0.5
+        marks = designed.markers(pts, self._icons_on and graphics_ok(self), self.deck["slides"].get(self._sid) if self._sid else None)
+        kick = [self._kick(ltitle, 14)] if ltitle else []
+        cap = [self.para(caps[0], S.small, p.mute, line=1.2)] if caps else []
+        sizes = (28, 26, 24, 22, 20, 18, 16, 14) if n <= 3 else (24, 22, 20, 18, 16, 14, 13, 12)
+        for dense in (False, True):
+            try:
+                y0 = self.head(None, s, dense)
+            except NoFit:
+                continue
+            avail = g.body_end - y0 - 0.2 - (self.ph(kick, W_) + 0.15 if kick else 0) - (self.ph(cap, W_) + 0.25 if cap else 0)
+            for bsize in sizes:
+                tw = cw - (d + 0.25 if rows_mode else 0)
+                cells = []
+                for pt in pts:
+                    ps = []
+                    if pt["heading"]:
+                        ps.append(self.para(pt["heading"], bsize + 2, p.fg, self.th.head, bold=True, line=1.05, after=6))
+                    ps.append(self.para(pt["text"], bsize, p.fg, line=1.2))
+                    cells.append(ps)
+                hs = [self.ph(c, tw) for c in cells]
+                if not all(self._units_fit(pt["text"], tw, bsize, bold=False, font=self.th.body) for pt in pts):
+                    continue
+                if rows_mode:
+                    rh = [max([max(hs[r * cols + c], d) for c in range(cols) if r * cols + c < n]) for r in range(nrows)]
+                    gap = 0.35
+                else:
+                    rh = [max(hs[r * cols:(r + 1) * cols]) + d + 0.3 for r in range(nrows)]
+                    gap = 0.5
+                need = sum(rh) + gap * (nrows - 1)
+                if need <= avail:
+                    break
+            else:
+                continue
+            if sl is None:
+                return
+            if sl is self._cur and self._sid:
+                self.design_pt[self._sid] = {"text": bsize, "markers": [list(m) for m in marks], "fg": self._mark_fg()}
+            y = self.head(sl, s, dense) + 0.2
+            y += max(0.0, (avail - need) * 0.45)   # the block sits in the body's middle (a touch high), never under an empty half
+            if kick:
+                m = self._mark(sl)
+                self.ptext(sl, self.x0, y, W_, self.ph(kick, W_), kick, name="slot:points")
+                self._build(sl, m)
+                y += self.ph(kick, W_) + 0.15
+            for r in range(nrows):
+                for c in range(cols):
+                    i = r * cols + c
+                    if i >= n:
+                        break
+                    x = self.x0 + c * (cw + G)
+                    m = self._mark(sl)
+                    if rows_mode:
+                        self._marker(sl, marks[i][0], marks[i][1], x, y, d)
+                        self.ptext(sl, x + d + 0.25, y + (0.04 if hs[i] < d else 0), tw, hs[i], cells[i], name="slot:points")
+                    else:
+                        self._marker(sl, marks[i][0], marks[i][1], x, y, d)
+                        self.hairline(sl, x + d + 0.2, y + d / 2, x + cw, y + d / 2)
+                        self.ptext(sl, x, y + d + 0.3, tw, hs[i], cells[i], name="slot:points")
+                    self._build(sl, m)
+                y += rh[r] + gap
+            self._rec_slot(sl, "points")
+            if cap:
+                m = self._mark(sl)
+                ch = self.ph(cap, W_)
+                self.ptext(sl, self.x0, g.body_end - ch, W_, ch, cap, name="slot:caption")
+                self._build(sl, m)
+                self._rec_slot(sl, "caption")
+            return
+        raise NoFit("the points do not fit")
+
+    def _lay_big_number(self, sl, s):
+        """big_number under the look's graphics (deck-looks): the one figure set very large in the display face on the left 6/12 with an
+        accent bar over it and its label under it, the slide's other lines in a column to the right of a hairline. The figure is the stats
+        block's own value (sourced: its refs stay in the footer), never computed. Without spec.GRAPHICS the standard composition, as before."""
+        if not spec.GRAPHICS:
+            return self._lay_stack(sl, s)
+        stats = [b for b in s["blocks"] if b["kind"] == "stats"]
+        if len(stats) != 1 or len(stats[0].get("items") or []) != 1:
+            raise NoFit("big number holds one figure")
+        it = stats[0]["items"][0]
+        val, lab = str(it.get("value") or "").strip(), str(it.get("label") or "").strip()
+        if not val:
+            raise NoFit("big number holds one figure")
+        rest = []
+        for b in s["blocks"]:
+            if b is stats[0]:
+                continue
+            if b["kind"] == "bullets":
+                rest += [str(i.get("text") if isinstance(i, dict) else i).strip() for i in b.get("items") or []]
+            elif b["kind"] in ("text", "small", "statement", "callout") and self._text_of(b):
+                rest.append(self._text_of(b))
+            elif b.get("items") or self._text_of(b):
+                raise NoFit("big number holds a figure and lines")
+        rest = [r for r in rest if r]
+        S, p, g = self.th.scale, self.p, self.th.grid
+        lw = self._span(6) if rest else self.x1 - self.x0
+        rx = self.x0 + self._span(6) + g.G + 0.3
+        rw = self.x1 - rx
+        for dense in (False, True):
+            try:
+                y0 = self.head(None, s, dense)
+            except NoFit:
+                continue
+            avail = g.body_end - y0 - 0.2
+            for vs in (160, 140, 120, 104, 96, 88, 80, 72):
+                if self.nlines(numfmt.format_text(val), lw, vs, True, self.th.head, True) <= 1 and self._units_fit(numfmt.format_text(val), lw, vs, True):
+                    break
+            else:
+                continue
+            fp = [self.para(val, vs, p.fg, self.th.head, bold=True, line=0.9)]
+            lp = [self.para(lab, 22, p.mute, bold=True, line=1.2)] if lab else []
+            lh = 0.25 + self.ph(fp, lw) + (0.2 + self.ph(lp, lw) if lp else 0)
+            for bsize in (24, 22, 20, 18, 16, 14):
+                rp = [self.para(r, bsize, p.fg, line=1.25, after=10) for r in rest]
+                rh = self.ph(rp, rw) if rp else 0
+                if rh <= avail:
+                    break
+            else:
+                continue
+            if lh > avail:
+                continue
+            if sl is None:
+                return
+            if sl is self._cur and self._sid:
+                self.design_pt[self._sid] = {"figure": vs, "text": rp[0]["size"] if rp else None}
+            y = self.head(sl, s, dense) + 0.2
+            block = max(lh, rh)
+            top = y + max(0.0, (avail - block) * 0.45)
+            m = self._mark(sl)
+            self.box(sl, self.x0, top, 1.2, 0.12, self.th.accent, shape=MSO_SHAPE.RECTANGLE, name="Accent bar")
+            self.ptext(sl, self.x0, top + 0.25, lw, self.ph(fp, lw), fp, name="slot:figure")
+            if lp:
+                self.ptext(sl, self.x0, top + 0.45 + self.ph(fp, lw), lw, self.ph(lp, lw), lp, name="slot:figure")
+            self._build(sl, m)
+            self._rec_slot(sl, "figure")
+            if rp:
+                m = self._mark(sl)
+                self.hairline(sl, rx - 0.3, top, rx - 0.3, top + block)
+                self.ptext(sl, rx, top + max(0.0, (block - rh) / 2), rw, rh, rp, name="slot:note")
+                self._build(sl, m)
+                self._rec_slot(sl, "note")
+            return
+        raise NoFit("the figure and its lines do not fit")
+
+    def _lay_statement_quote(self, sl, s):
+        """statement_quote: the title, then the statement set large in the display face beside a thick accent bar (a quote under a large
+        quotation mark in the accent instead), its support in a column to the right of a hairline (a kv key as its kicker) and the evidence
+        lines as captions under the statement. With no support the statement takes the width. Sits in the body's middle."""
+        from . import designed   # noqa: PLC0415
+        got = designed.statement(s["blocks"])
+        if got is None:
+            raise NoFit("statement quote holds one statement")
+        line, italic, support, caps = got
+        S, p, g = self.th.scale, self.p, self.th.grid
+        W_ = self.x1 - self.x0
+        side = bool(support)
+        lw = self._span(7) if side else W_ * 0.86
+        rx = self.x0 + self._span(7) + g.G + 0.2 if side else None
+        rw = (self.x1 - rx) if side else 0
+        bar, pad = 0.14, 0.45
+        tw = lw - pad
+        for dense in (False, True):
+            try:
+                y0 = self.head(None, s, dense)
+            except NoFit:
+                continue
+            avail = g.body_end - y0 - 0.2
+            for size in ((54, 48) if not side else ()) + (44, 40, 36, 32, 30, 28, 26, 24, 22):
+                sp = [self.para(line, size, p.fg, self.th.head, bold=not italic, italic=italic, line=1.1)]
+                if not self._units_fit(line, tw, size, bold=not italic):
+                    continue
+                cp = [self.para(c, S.small, p.mute, line=1.2, after=4) for c in caps]
+                lh = self.ph(sp, tw) + (0.35 + self.ph(cp, tw) if cp else 0)
+                rp = []
+                for lab, t_ in support:
+                    if lab:
+                        rp.append(self._kick(lab, 14))
+                    rp.append(self.para(t_, max(S.body, min(22, size - 14)), p.fg, line=1.25, after=12))
+                rh = self.ph(rp, rw) if rp else 0
+                if lh <= avail and rh <= avail:
+                    break
+            else:
+                continue
+            if sl is None:
+                return
+            if sl is self._cur and self._sid:
+                self.design_pt[self._sid] = {"statement": size, "support": rp[-1]["size"] if rp else None}
+            y = self.head(sl, s, dense) + 0.2
+            sh = self.ph(sp, tw)
+            block = max(lh, rh)
+            top = y + max(0.0, (avail - block) * 0.45)
+            m = self._mark(sl)
+            if italic:   # a person's words: under a large quotation mark in the accent
+                qm = [self.para("\u201c", 120, self.th.accent, self.th.head, bold=True, line=0.8)]
+                self.ptext(sl, self.x0 - 0.05, top - 0.35, 1.0, 1.1, qm, name="Quote mark")
+            else:
+                self.box(sl, self.x0, top + 0.05, bar, sh - 0.05, self.th.accent, shape=MSO_SHAPE.RECTANGLE, name="Accent bar")
+            self.ptext(sl, self.x0 + pad, top, tw, sh, sp, name="slot:statement")
+            self._build(sl, m)
+            self._rec_slot(sl, "statement")
+            if cp:
+                m = self._mark(sl)
+                self.ptext(sl, self.x0 + pad, top + sh + 0.35, tw, self.ph(cp, tw), cp, name="slot:captions")
+                self._build(sl, m)
+                self._rec_slot(sl, "captions")
+            if rp:
+                m = self._mark(sl)
+                self.hairline(sl, rx - 0.3, top, rx - 0.3, top + block)
+                self.ptext(sl, rx, top + max(0.0, (block - rh) / 2), rw, rh, rp, name="slot:support")
+                self._build(sl, m)
+                self._rec_slot(sl, "support")
+            return
+        raise NoFit("the statement does not fit")
+
     def _g_chart(self, sl, x, y, w, h, form, points, hero, title):
         """One native chart part (slices 4-5): bar (horizontal, ranked as given), column (periods), line (4 or more periods) or a 100%
         stacked bar (a stated whole's parts). Values from the ledger by ref, never computed; the value axis from zero and hidden (every mark
@@ -3348,7 +3637,10 @@ class Renderer:
         caps = caps or (self.th.v3 and themes.is_figure(text))   # a figure is measured on the capitals' widths (digits run wide)
         wf = self._wf(bold, font or self.th.head, caps)
         per = self._kx(w) * 72 / (size * wf)
-        return all(themes.char_units(u, wf) <= per for u in glue(str(text)).split(" "))
+        units = glue(str(text)).split(" ")
+        if self.th.v3 and not all(themes.word_em(u.replace(NBSP, " "), bold, caps) * size / 72 <= self._kx(w) for u in units if u):
+            return False   # deck-looks: a unit Arial sets wider than the line would break inside its word on a machine without our fonts
+        return all(themes.char_units(u, wf) <= per for u in units)
 
     def _frame(self, sl, xs, top, bottom):
         """Vertical hairlines at ``xs`` from ``top`` to ``bottom`` (the content frame and its column rules: open at top and bottom)."""
@@ -4362,7 +4654,7 @@ class Renderer:
     LAYOUT_FN = {"objective_panel": "_lay_objective", "risk_cards": "_lay_risks", "cover": "_lay_cover", "emphasis_bar": "_lay_emphasis", "chart": "_lay_chart", "execution": "_lay_execution",
                  "territory": "_lay_territory", "quote_cards": "_lay_quote", "role_grid": "_lay_role", "flow": "_lay_flow",
                  # the standard composition: the blocks stacked with their looks
-                 "comparison_grid": "_lay_stack", "placeholder_card": "_lay_stack", "comparison": "_lay_stack", "big_number": "_lay_stack",
+                 "comparison_grid": "_lay_stack", "placeholder_card": "_lay_stack", "comparison": "_lay_stack", "big_number": "_lay_big_number",
                  "kpi_row": "_lay_kpi_row", "timeline_strip": "_lay_timeline_strip", "native_table": "_lay_stack", "cards": "_lay_stack",
                  "cover_image": "_lay_cover_image", "section": "_lay_section", "image_text": "_lay_image_text", "image_left": "_lay_image_left",
                  "full_bleed_statement": "_lay_full_bleed", "frames_strip": "_lay_territory", "image_grid": "_lay_image_grid", "execution_visual": "_lay_execution",
@@ -4373,6 +4665,7 @@ class Renderer:
                  # deck-look steps 3-4 (spec.LOOK_V3 only: layouts/v3)
                  "process_chevrons": "_lay_process_chevrons", "matrix_2x2": "_lay_matrix", "journey_row": "_lay_journey", "grid_points": "_lay_grid_points",
                  "statement_points": "_lay_statement_points", "reframe": "_lay_reframe", "shift_line": "_lay_shift_line",
+                 "numbered_points": "_lay_numbered_points", "statement_quote": "_lay_statement_quote",
                  "picture_column": "_lay_picture_column", "rows_aside": "_lay_rows_aside", "cover_bleed": "_lay_cover_bleed"}
 
     # -- the plan's measuring: the renderer's own measure-only mode ---------------------------------
@@ -4537,6 +4830,8 @@ class Renderer:
             self.slide(sid, self.deck["slides"][sid], nums[sid])
         self._sections()
         _strike_runs(self.prs)
+        if self.th.v3:
+            _sans_hints(self.prs)
         self.prs.core_properties.title = spec.client_and(self.deck['meta']['client'], self.deck['meta']['project'])   # the client said once
         self.prs.core_properties.author = "Napkin Deck Maker"
         self.prs.save(str(out))
@@ -5243,6 +5538,19 @@ class Renderer:
                 etree.SubElement(sl, f"{{{P14}}}sldId").set("id", str(sid))
 
 
+def _sans_hints(prs) -> None:
+    """deck-looks (owner, 10 Dec 2026: the PowerPoint is fitted against Arial): every run set in the look's own faces (Archivo, Source Sans
+    3) says it is a proportional sans (``pitchFamily`` 34: variable pitch, Swiss family; ``charset`` 0), so a machine without them substitutes
+    a sans of Arial's kind, the font the fit was measured against, never a serif or a wider default."""
+    A = "http://schemas.openxmlformats.org/drawingml/2006/main"
+    ours = {themes.LOOK_HEAD, themes.LOOK_BODY}
+    for sl in prs.slides:
+        for el in sl._element.iter(f"{{{A}}}latin"):
+            if el.get("typeface") in ours:
+                el.set("pitchFamily", "34")
+                el.set("charset", "0")
+
+
 def _strike_runs(prs) -> None:
     """A ``~~word~~`` the copy wrote becomes a real strike-through run (``strike="sngStrike"``), the tildes gone, wherever the text sits (a
     text box, a card, a table cell). Speaker notes lose the tildes only. An odd tilde pair is dropped without a strike, never shown."""
@@ -5309,6 +5617,8 @@ def render(deck, inp, out: Path, master: Path | None = None, findings: list | No
         icons.update(r.icons_drawn)
         for sid, lid in r.fell_to.items():   # the web draws the layout the pptx fell to (B2, B3), not the plan's
             icons.setdefault(sid, {"layout": lid, "ids": []})["fell_to"] = lid
+        for sid, dz in r.design_pt.items():   # deck-looks: a designed layout's sizes and markers, so the web sets the same
+            icons.setdefault(sid, {"layout": r.layouts.get(sid), "ids": []})["design"] = dz
         for sid, pts in r.bleed_pt.items():   # package 49: the web sets a bleed's words at the pptx's sizes, at its top (slide 7 sat lower)
             icons.setdefault(sid, {"layout": r.layouts.get(sid), "ids": []})["bleed_pt"] = pts
         for sid, m in r.mockups.items():   # spec.MOCKUPS: the web draws the same scene in the same box, only where the pptx drew one

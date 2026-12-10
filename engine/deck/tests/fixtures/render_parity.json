@@ -1,6 +1,6 @@
 {
  "agency_pitch": {
-  "html_sha256": "d5ef40b1b0d88a2ab43366968894f67f0381ae60cb79c948f6ade233a4abfd36",
+  "html_sha256": "73a6cfeebbaf56fd5a6a38bef6500260d6cd83cfafb6f71e84113b86ec57594d",
   "layouts_sha256": "f43329f26a242c340751866616fbcb22b9df63f5582deae032dae4ea0fb9f594",
   "pptx": [
    [
@@ -970,7 +970,7 @@
      [
       0.9,
       1.61,
-      1.6,
+      1.67,
       0.25
      ],
      "PROPOSED"
@@ -2170,7 +2170,7 @@
      [
       0.9,
       2.07,
-      1.6,
+      1.67,
       0.25
      ],
      "PROPOSED"
@@ -3374,7 +3374,7 @@
   ]
  },
  "credentials": {
-  "html_sha256": "468be90c32fa888c2ce759b6a9e08803f17082abc03b2aa4cbe02c5e53d53f63",
+  "html_sha256": "6ea9bafc24771ee00a6bdf1bf9fafe68518b92fa9c9377d9fdf90d23e3a9ffc4",
   "layouts_sha256": "cb0fbe0dd97140ae4008afe61959ce5f1863ec0f3b1e73a7e4a5bacc61813b44",
   "pptx": [
    [
@@ -3850,7 +3850,7 @@
      [
       0.9,
       1.74,
-      1.6,
+      1.67,
       0.25
      ],
      "PROPOSED"
@@ -3905,7 +3905,7 @@
      [
       7.04,
       1.74,
-      1.6,
+      1.67,
       0.25
      ],
      "PROPOSED"
@@ -4375,7 +4375,7 @@
      [
       0.9,
       1.74,
-      1.6,
+      1.67,
       0.25
      ],
      "PROPOSED"
@@ -4430,7 +4430,7 @@
      [
       4.99,
       1.74,
-      1.6,
+      1.67,
       0.25
      ],
      "PROPOSED"
@@ -4485,7 +4485,7 @@
      [
       9.09,
       1.74,
-      1.6,
+      1.67,
       0.25
      ],
      "PROPOSED"
@@ -4942,7 +4942,7 @@
      [
       7.04,
       1.74,
-      1.6,
+      1.67,
       0.25
      ],
      "PROPOSED"
@@ -5399,7 +5399,7 @@
   ]
  },
  "investor_seed": {
-  "html_sha256": "4599e4ad64656fcebf25c555faa6d05f4b8b0d4e5bc852e79d98b0ce8e1b1418",
+  "html_sha256": "ae117526192526966a0e5f22924c1de3e327e1de2b3ed346696f5a5e1a3180b6",
   "layouts_sha256": "fe6601440aa09f6a68c64bd0b669fae5165e4396540e69ee2439cc2787bf93bd",
   "pptx": [
    [
@@ -6090,7 +6090,7 @@
   ]
  },
  "lumen_water": {
-  "html_sha256": "39bc5f5f33b89e28f3a5ae0986feca4cc7766dbfb3856ce5097557b4c6764ca3",
+  "html_sha256": "eff3ab11376c185769d0d474a803c23d0d9e7fdcaaad32b399a73f17d36f3114",
   "layouts_sha256": "8273b1a0c4af069e1cbafb5107a090605da82c5b84e14d7e615adc570460e5ff",
   "pptx": [
    [
@@ -6915,7 +6915,7 @@
      [
       0.9,
       2.07,
-      1.6,
+      1.67,
       0.25
      ],
      "PROPOSED"
@@ -7831,7 +7831,7 @@
      [
       0.9,
       1.61,
-      1.6,
+      1.67,
       0.25
      ],
      "PROPOSED"
@@ -9554,7 +9554,7 @@
   ]
  },
  "lumen_water_prompt": {
-  "html_sha256": "dff49aa7a874fdb273d3e25208c51d35771710b76e60caafbf742f0ca08ae8ce",
+  "html_sha256": "1a691de75a6af6c63142245115781e6684ca60e5662393b03e33f012280e5992",
   "layouts_sha256": "35020ad03fe4e5aca4525476031177f701a410d0e635b30abfb523d9948076ab",
   "pptx": [
    [
@@ -10480,7 +10480,7 @@
      [
       0.9,
       1.61,
-      1.6,
+      1.67,
       0.25
      ],
      "PROPOSED"
@@ -11680,7 +11680,7 @@
      [
       0.9,
       2.07,
-      1.6,
+      1.67,
       0.25
      ],
      "PROPOSED"
@@ -12225,7 +12225,7 @@
   ]
  },
  "tender_response": {
-  "html_sha256": "b602d6da264eca5c6c5abd26a13239d43ff5f253e724ee280c9620507da666aa",
+  "html_sha256": "43b6a2143ec32d6d6c19b9929c5f3b96797afa20ca622b5d598f913ed71cc48e",
   "layouts_sha256": "ed849329594a03fe30f368407c9de82f4968905668ecd38eb5ce61fc2cf7095a",
   "pptx": [
    [
@@ -13560,7 +13560,7 @@
      [
       0.9,
       2.56,
-      1.6,
+      1.67,
       0.25
      ],
      "PROPOSED"
@@ -13615,7 +13615,7 @@
      [
       7.04,
       2.56,
-      1.6,
+      1.67,
       0.25
      ],
      "PROPOSED"
@@ -13771,7 +13771,7 @@
      [
       7.04,
       1.74,
-      1.6,
+      1.67,
       0.25
      ],
      "PROPOSED"
@@ -15280,7 +15280,7 @@
      [
       0.9,
       1.74,
-      1.6,
+      1.67,
       0.25
      ],
      "PROPOSED"
@@ -15335,7 +15335,7 @@
      [
       7.04,
       1.74,
-      1.6,
+      1.67,
       0.25
      ],
      "PROPOSED"
