@@ -34,12 +34,22 @@ class EngineError(Exception):
         return self.status == 0 or self.status >= 500 or self.status == 429
 
 
+#: The run states a build's poll takes. ``draft`` (the engine knows the document, no build started) is read by sync_deck alone (poll_any).
+RUN_STATES = ("building", "gate", "done", "failed")
+
+
+class _AnyState:
+    """Every state string is accepted (``in`` is true for a non-empty string)."""
+    def __contains__(self, v) -> bool:
+        return isinstance(v, str) and bool(v)
+
+
 class DeckEnginePort:
     def __init__(self, url: str, timeout: float = TIMEOUT, transport=None):
         self.url = url.rstrip("/")
         self.client = httpx.Client(timeout=timeout, transport=transport)
 
-    def _call(self, method: str, path: str, body=None, run: bool = True) -> dict:
+    def _call(self, method: str, path: str, body=None, run: bool = True, states=RUN_STATES) -> dict:
         try:
             r = self.client.request(method, self.url + path, json=body)
         except httpx.TimeoutException as e:
@@ -59,7 +69,7 @@ class DeckEnginePort:
             if not isinstance(data, dict) or not data.get("ok"):
                 raise EngineError(r.status_code, "engine_garbage", "the deck engine's answer was not a stored file")
             return data
-        if not isinstance(data, dict) or data.get("state") not in ("building", "gate", "done", "failed") or not isinstance(data.get("run"), dict):
+        if not isinstance(data, dict) or data.get("state") not in states or not isinstance(data.get("run"), dict):
             raise EngineError(r.status_code, "engine_garbage", "the deck engine's answer was not a run")
         return data
 
@@ -68,6 +78,10 @@ class DeckEnginePort:
 
     def poll(self, doc: str) -> dict:
         return self._call("GET", f"/run/{doc}")
+
+    def poll_any(self, doc: str) -> dict:
+        """The run as the engine holds it, in any state it reports (sync_deck: ``draft`` too, and a state this middleware does not know)."""
+        return self._call("GET", f"/run/{doc}", states=_AnyState())
 
     def cancel(self, doc: str) -> dict:
         """Ask the engine to stop the document's running segment at its next safe point; the run as it stands (still ``building`` until

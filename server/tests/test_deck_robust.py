@@ -319,3 +319,33 @@ def test_sync_deck_with_no_engine_configured_is_503(tmp_path):
         assert st == 503 and c["error"]["type"] == "engine_unavailable"
     finally:
         s.stop()
+
+
+def test_sync_deck_on_another_404_keeps_a_building_deck_building(deck, monkeypatch):
+    """PR 434 review: any 404 was read as a lost run and a still-building deck was written failed. Only the engine's own no_run says that;
+    another 404 (a wrong route, an engine of another version) is an error, and the document is not written."""
+    use(monkeypatch, Reader((404, {"error": {"type": "not_found", "message": "no such route"}})))
+    host = Host(data=building_doc(), schema=SCHEMA)
+    st, c = post(deck, "sync_deck", {}, host.clan())
+    assert st == 404 and c["error"]["type"] == "not_found"
+    assert host.data["run"]["state"] == "building"
+
+
+def test_sync_deck_with_a_draft_on_the_engine_offers_continue(deck, monkeypatch):
+    """PR 434 review: 'draft' (the engine knows the document, no build started) was a 500. A document that says it builds is written
+    failed and retryable, as with no run at all; one that never built is left alone."""
+    r = use(monkeypatch, Reader({"state": "draft", "stages": [], "gate": None, "run": {"state": "draft", "stages": [], "gate": None}}))
+    host = Host(data=building_doc(), schema=SCHEMA)
+    c = sync(deck, host)
+    assert c["result"]["engine"]["state"] == "draft" and host.data["run"]["state"] == "failed"
+    assert host.data["run"]["error"]["retryable"] is True and r.posts == []
+    valid(host)
+    never = Host(data=deck_data(), schema=SCHEMA)
+    assert sync(deck, never)["change"] is None and never.data["run"]["state"] == "draft"
+
+
+def test_sync_deck_with_a_state_it_does_not_write_writes_nothing(deck, monkeypatch):
+    use(monkeypatch, Reader({"state": "card", "stages": [], "gate": None, "run": {"state": "card", "stages": [], "gate": None}}))
+    host = Host(data=building_doc(), schema=SCHEMA)
+    c = sync(deck, host)
+    assert c["change"] is None and c["result"]["engine"]["state"] == "card" and host.data["run"]["state"] == "building"

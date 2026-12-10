@@ -282,7 +282,8 @@ class DeckJob:
             if stale:   # a merge patch keeps keys it does not name: an older document's report loses its cost by name
                 payload["report"] = {**(payload.get("report") or {}), **{k: None for k in stale}}
             if patch_run or payload:
-                where = {"building": "under way", "gate": f"held at the {self.held} gate", "done": "the deck is built", "failed": "stopped"}[view["state"]]
+                where = {"building": "under way", "gate": f"held at the {self.held} gate", "done": "the deck is built",
+                         "failed": "stopped"}.get(view["state"], f"the state {view['state']!r}")   # PR 434 review: an unexpected state is no 500
                 self._add(patch_run, payload, f"the engine reports {where}")
 
     def _add(self, run_patch: dict, payload: dict, why: str):
@@ -345,35 +346,50 @@ SYNC_SUMMARY = {"building": "The deck is still building.", "gate": "The deck wai
                 "failed": "The build stopped. What was finished is kept.", "no_run": NO_RUN}
 
 
+#: The run states a build's poll writes into the document (job._take); anything else the engine reports is read and written nowhere.
+SYNC_STATES = ("building", "gate", "done", "failed")
+
+
 def sync(req, caps, port, jid) -> tuple[dict, object]:
     """sync_deck: read ``GET /run/<doc>`` once and turn it into the change a build's poll would write (the same chunk, read-set and decision:
     a DeckJob that is never started takes the one view). Read-only on the engine: no POST, so no segment starts and nothing is spent.
-    A 404 ``no_run`` writes the run failed and retryable when the document still says it builds or waits, so the page shows Continue;
-    otherwise it writes nothing. -> (result, change)."""
+    Only the engine's own 404 ``no_run``, or a run it knows but never started (``draft``), says the run is gone: then the run is written
+    failed and retryable when the document still says it builds or waits, so the page shows Continue; otherwise nothing is written. Any
+    other refusal (another 404 too: a wrong route is not a lost run) is raised, and a state the poll does not write is written nowhere
+    (PR 434 review: a still-building deck was marked failed on any 404, and 'draft' was a 500). -> (result, change)."""
     job = DeckJob(jid, "sync_deck", req.handler, req, caps, port=port, body={})
     old = job.W.get("run") if isinstance(job.W.get("run"), dict) else {}
     try:
-        view = job._ask(lambda: port.poll(req.doc), SYNC_WINDOW)
+        view = job._ask(lambda: port.poll_any(req.doc), SYNC_WINDOW)
     except eng.EngineError as e:
-        if e.status != 404:
+        if e.status != 404 or e.etype != "no_run":
             raise
-        state = "no_run"
-        if old.get("state") in ("building", "gate"):
-            row = old.get("stage") or "inputs"
-            stages = []
-            for s in old.get("stages") or []:
-                s = dict(s)
-                if s.get("id") == row and s.get("status") == "now":
-                    s["status"], s["sub"] = "failed", "Stopped"
-                stages.append(s)
-            patch = {"state": "failed", "stage": row, "gate": None, "error": {"stage": row, "message": NO_RUN, "retryable": True, "kind": "no_run"},
-                     "agent": {"key": ROW_AGENT.get(row) or "deck", "activity": "error"}}
-            if stages:
-                patch["stages"] = stages
-            job._add(patch, {}, "no run of this document")
-        result = {"summary": NO_RUN, "engine": {"state": state, "mode": None, "notices": []}}
-        return result, combine(req.doc, job.chunks)
+        return _gone(req, job, old, "no_run")
+    state = view.get("state")
+    if state == "draft":
+        return _gone(req, job, old, "draft")
+    if state not in SYNC_STATES:
+        return {"summary": "The deck's state was read; nothing was written.", "engine": {"state": state, "mode": view.get("mode"), "notices": []}}, None
     job._take(view)
-    result = {"summary": SYNC_SUMMARY.get(view["state"], "The deck's state was read."),
-              "engine": {"state": view["state"], "mode": view.get("mode"), "notices": list(view.get("notices") or [])}}
+    result = {"summary": SYNC_SUMMARY.get(state, "The deck's state was read."),
+              "engine": {"state": state, "mode": view.get("mode"), "notices": list(view.get("notices") or [])}}
     return result, job.reply_change(req.clan)
+
+
+def _gone(req, job, old: dict, state: str) -> tuple[dict, object]:
+    """No run of this document is under way on the engine: a run the document says builds or waits is written failed and retryable."""
+    if old.get("state") in ("building", "gate"):
+        row = old.get("stage") or "inputs"
+        stages = []
+        for s in old.get("stages") or []:
+            s = dict(s)
+            if s.get("id") == row and s.get("status") == "now":
+                s["status"], s["sub"] = "failed", "Stopped"
+            stages.append(s)
+        patch = {"state": "failed", "stage": row, "gate": None, "error": {"stage": row, "message": NO_RUN, "retryable": True, "kind": "no_run"},
+                 "agent": {"key": ROW_AGENT.get(row) or "deck", "activity": "error"}}
+        if stages:
+            patch["stages"] = stages
+        job._add(patch, {}, "no run of this document")
+    result = {"summary": NO_RUN, "engine": {"state": state, "mode": None, "notices": []}}
+    return result, combine(req.doc, job.chunks)
