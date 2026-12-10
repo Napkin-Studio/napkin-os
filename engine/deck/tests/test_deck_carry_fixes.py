@@ -413,3 +413,30 @@ def test_the_pptx_draws_a_title_alone_large_never_as_cards(tmp_path, monkeypatch
     assert title.text_frame.text.lower().startswith(deck["slides"][sid]["title"].lower()[:12])
     assert max(r.font.size.pt for p in title.text_frame.paragraphs for r in p.runs if r.font.size) >= 36
     layouts.load(force=True)
+
+
+# say_once: a near repeat (other words, the same content) goes; a line that adds a figure, a name or a clause stays
+
+def test_a_near_repeat_goes_to_the_more_prominent_line_with_its_refs():
+    sl = {"type": "objective", "title": "We are raising to build irrigation planning tools.", "claims": [],
+          "blocks": [{"kind": "statement", "text": "The seed round funds building tools that help small farms plan irrigation.", "refs": ["p:1"]},
+                     {"kind": "bullets", "items": [{"text": "Milestone: build tools that help small farms plan irrigation.", "refs": ["p:1", "b:bg"]}]}]}
+    sol = {"type": "solution", "title": "Fenwick Labs is building tools that help small farms plan irrigation.", "claims": [],
+           "blocks": [{"kind": "bullets", "items": [{"text": "Fenwick Labs builds tools that help small farms plan irrigation.", "refs": ["p:1"]}]}]}
+    got = assemble.say_once({"meta": {"client": "Fenwick Labs"}, "order": ["s1", "s2"], "slides": {"s1": sl, "s2": sol}})
+    assert [g["dropped"] for g in got] == [["Milestone: build tools that help small farms plan irrigation."],
+                                           ["Fenwick Labs builds tools that help small farms plan irrigation."]]
+    assert sl["blocks"][0]["refs"] == ["p:1", "b:bg"], "the dropped line's refs move to the statement it repeated"
+    assert any(c["refs"] == ["p:1"] for c in sol["claims"]), "a point that repeated the title leaves its refs on the title"
+
+
+def test_a_line_that_adds_a_figure_a_name_or_a_clause_stays():
+    said = "Tools help small farms plan irrigation."
+    for line in ("Tools help 12 small farms plan irrigation.",
+                 "Tools help small farms in Kerry plan irrigation.",
+                 "Tools help small farms plan irrigation, and cut the water they lose by a third through weekly advice.",
+                 "Farms plan."):   # too short to judge
+        assert not assemble.near_repeat(line, said), line
+    assert assemble.near_repeat("Small farms plan their irrigation with tools.", said)
+    sl = {"type": "problem", "title": said, "claims": [], "blocks": [{"kind": "bullets", "items": ["Tools help 12 small farms plan irrigation."]}]}
+    assert assemble.say_once({"order": ["s1"], "slides": {"s1": sl}}) == []

@@ -1242,15 +1242,6 @@
    "blocks": [
     {
      "kind": "text",
-     "text": "18 to 34 year olds in Ireland.",
-     "refs": [
-      "brief:audience",
-      "req:R3",
-      "prompt:1"
-     ]
-    },
-    {
-     "kind": "text",
      "text": "Not defined in the inputs. Proposed for research: people who drink tea at home and people who do not."
     },
     {
@@ -1262,7 +1253,17 @@
      "text": "No secondary audience was specified."
     }
    ],
-   "claims": [],
+   "claims": [
+    {
+     "text": "We are talking to 18 to 34 year olds in Ireland, and we do not yet know how they see tea.",
+     "refs": [
+      "brief:audience",
+      "req:R3",
+      "prompt:1"
+     ],
+     "basis": "sourced"
+    }
+   ],
    "visual": {
     "kind": "layout",
     "hint": "audience"

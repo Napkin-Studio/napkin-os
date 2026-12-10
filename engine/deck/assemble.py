@@ -562,6 +562,54 @@ def _close_to(a: str, b: str) -> bool:
     return bool(wa and wb) and len(wa & wb) / max(len(wa), len(wb)) >= SPARE_OVERLAP
 
 
+#: Words that carry no content of their own (a near repeat is judged on the rest).
+STOPWORDS = frozenset("""a an the and or but so of to in on at for by with from into over under as is are was were be been being it its this that these those
+we our us you your they their them he she his her i my me not no nor than then there here what which who whom whose how when where why will would
+can could shall should may might must do does did has have had just also only very more most such each every any all some one""".split())
+#: A line is a near repeat of one already said when at least this share of its content words is in that one (and it adds no figure or name).
+NEAR_SHARE = 0.8
+_WORD = re.compile(r"[A-Za-z][A-Za-z'’-]*|\d[\d.,%€$£]*")
+
+
+def _stem(w: str) -> str:
+    w = w.lower().strip("'’-").replace("’", "'")
+    w = re.sub(r"'s$", "", w)
+    for suf in ("ings", "ing", "ies", "ied", "es", "ed", "s"):
+        if len(w) > len(suf) + 2 and w.endswith(suf):
+            return w[: -len(suf)] + ("y" if suf in ("ies", "ied") else "")
+    return w
+
+
+def _content(text: str, drop: set) -> tuple:
+    """(content stems, figures, names) of a line: stopwords and the client's name left out; a name is a capitalised word not opening the line."""
+    toks = _WORD.findall(str(text or ""))
+    stems, figs, names = [], set(), set()
+    for i, w in enumerate(toks):
+        if w[0].isdigit():
+            figs.add(w.rstrip(".,"))
+            continue
+        lw = w.lower()
+        if lw in STOPWORDS or lw in drop:
+            continue
+        if i and w[0].isupper():
+            names.add(lw)
+        stems.append(_stem(w))
+    return stems, figs, names
+
+
+def near_repeat(line: str, said: str, client: str = "") -> bool:
+    """Whether ``line`` says again what ``said`` already said in other words: three or more content words, at least NEAR_SHARE of them in
+    ``said`` (stopwords and the client's name left out, plural and tense ignored), and no figure or name of its own. A line that adds a
+    figure, a name or a clause of its own (its content words mostly new) stays."""
+    drop = {w.lower() for w in _WORD.findall(client or "")}
+    c, cf, cn = _content(line, drop)
+    o, of, _ = _content(said, drop)
+    have = set(o)
+    if len(c) < 3 or not o or (cf - of) or any(_stem(x) not in have for x in cn):
+        return False
+    return sum(1 for w in c if w in have) / len(c) >= NEAR_SHARE
+
+
 def say_once(deck: dict, spare: dict | None = None) -> list:
     """A slide never says the same sentence twice (owner, 2026-12-10: an investor 'problem' slide said 'Farms lose water to guesswork.' as its
     title, its statement and its one point). Per slide, in reading order (the title, then statement, callout, quote, card and text blocks,
@@ -571,15 +619,16 @@ def say_once(deck: dict, spare: dict | None = None) -> list:
     block left empty goes. Never touched: ad copy (an execution slide), a slide the person pinned, a placeholder they fill, internal notes.
     Every deck type. Returns ``[{slide, dropped}]``."""
     out = []
+    client = str((deck.get("meta") or {}).get("client") or "")
     for sid in deck.get("order") or []:
         sl = deck["slides"].get(sid)
         if not isinstance(sl, dict) or sl.get("type") == "execution" or sl.get("pinned"):
             continue
-        kept = [(spec.norm_text(sl.get("title") or ""), None)]   # (words, the dict that holds refs; None: the title)
+        kept = [(spec.norm_text(sl.get("title") or ""), None, str(sl.get("title") or ""))]   # (words, the dict that holds refs (None: the title), as written)
         dropped = []
 
-        def seen(t: str):
-            return next((h for w, h in kept if _same(w, t)), False)
+        def seen(t: str, raw: str = ""):
+            return next((h for w, h, r in kept if _same(w, t) or (raw and near_repeat(raw, r, client))), False)
 
         def move_refs(refs, holder):
             refs = [r for r in refs or [] if isinstance(r, str)]
@@ -606,13 +655,13 @@ def say_once(deck: dict, spare: dict | None = None) -> list:
                         items.append(it)
                         continue
                     t = spec.norm_text(txt)
-                    h = seen(t)
+                    h = seen(t, str(txt))
                     if t and h is not False:
                         move_refs(it.get("refs") if isinstance(it, dict) else None, h)
                         dropped.append(str(txt))
                         continue
                     if t:
-                        kept.append((t, it if isinstance(it, dict) else b))
+                        kept.append((t, it if isinstance(it, dict) else b, str(txt)))
                     items.append(it)
                 if len(items) != len(b.get("items") or []):
                     b["items"] = items
@@ -620,13 +669,13 @@ def say_once(deck: dict, spare: dict | None = None) -> list:
                         gone.add(id(b))
                 continue
             t = spec.norm_text(b.get("text") or "")
-            h = seen(t) if t else False
+            h = seen(t, "" if b.get("kind") == "quote" else str(b.get("text") or "")) if t else False   # a quote is a voice: only its exact words repeat
             if t and h is not False:
                 move_refs(b.get("refs"), h)
                 dropped.append(str(b.get("text")))
                 gone.add(id(b))
             elif t:
-                kept.append((t, b))
+                kept.append((t, b, str(b.get("text") or "")))
         if dropped:
             sl["blocks"] = [b for b in blocks if id(b) not in gone]
             row = {"slide": sid, "dropped": dropped}
