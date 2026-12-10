@@ -129,7 +129,9 @@ def test_a_clean_tender_and_credentials_export_has_no_bare_headline(monkeypatch)
     for pid in ("tender_response", "credentials"):
         deck = _build(pid)
         cards = {sid for sid in validate.presented(deck) if export_clean._human_cards(deck["slides"][sid]) and deck["slides"][sid]["type"] != "title"}
-        assert cards, pid
+        # UAT 2026-12-10: the tender's team criterion (scored) is presented to fill; the credentials team and work of placeholders only wait
+        # in the reserve (assemble.fill_presented), under the reserve rule
+        assert cards or (pid == "credentials" and spec.RESERVE), pid
         export_clean.scrub(deck)
         for sid in cards:
             s = deck["slides"][sid]

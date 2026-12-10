@@ -640,6 +640,14 @@ def add_needs(deck: dict, kind: str, text: str, slide: str | None = None, top: b
     return True
 
 
+def fill_head(s: dict) -> str:
+    """What a 'for you to fill' slide answers, for its needs-you line: the scored criterion (with its weight in the title), else its topic."""
+    if s.get("criterion"):
+        m = re.search(r"\(([^)]*of the score)\)", str(s.get("title") or ""))
+        return f"Criterion “{s['criterion']}”" + (f" ({m.group(1)})" if m else "")
+    return str(s.get("section") or s.get("title") or "This slide")
+
+
 def needs_person(deck: dict, extra: list | None = None) -> list:
     """What still needs a person, slide by slide (``[text]``): every slide marked needs_human and every human placeholder on a slide, plus
     the cover's notes to-do and every slide the figure guard took a figure off (meta.figures_removed), then ``extra`` (lines that belong to no
@@ -669,6 +677,11 @@ def needs_person(deck: dict, extra: list | None = None) -> list:
             continue
         if s.get("status") == "needs_human" or hum:
             what = _what(hum) or "a person writes or supplies this slide"
+            if s.get("supply_ask"):   # a 'for you to fill' slide: the one question it asks, under the criterion or topic it answers
+                what = str(s["supply_ask"])
+                items.append(f"{fill_head(s)}: {what}")
+                kinds[items[-1]] = ("slide", sid)
+                continue
             items.append(f"{s['title']}: {what}")
             kinds[items[-1]] = ("slide", sid)
             line = f"Needs a person: {what}."

@@ -55,7 +55,7 @@ SCHEMA = {
     "spine": (list, True), "appendix": (list, False), "buyer_order": (list, False), "stages": (list, True),
     "length": (dict, True), "rubric_weights": (dict, True), "strict": (dict, True), "prompt_guidance": (dict, True),
     "questions": (list, True), "sources": (list, False), "recipe": (dict, False), "close": (dict, False), "core": (list, False),
-    "lineup": (list, False), "alternatives": (list, False),
+    "lineup": (list, False), "alternatives": (list, False), "fill_on_screen": (list, False),
 }
 #: type-flows: a type's own close (the last presented slide): its title, the statement ({line}: the campaign line, {route}: the chosen
 #: route; ``statement_bare`` when the deck has neither) and the one next step it names when nothing is open and no date is given.
@@ -124,6 +124,7 @@ def validate_profile(p) -> list:
         errs += recipe_errors(p["recipe"], p["spine"])
     for k in ("core", "lineup"):   # type-flows: core never held back; the line-up presented; the alternatives written beside it
         errs += [f"{k}: {t!r} is not in the spine" for t in p.get(k) or [] if t not in p["spine"]]
+    errs += [f"fill_on_screen: {t!r} is not in core" for t in p.get("fill_on_screen") or [] if t not in (p.get("core") or [])]
     errs += [f"alternatives: {t!r} is in neither the spine nor the appendix" for t in p.get("alternatives") or []
              if t not in p["spine"] and t not in (p.get("appendix") or [])]
     if "close" in p:

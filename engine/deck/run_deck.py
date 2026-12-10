@@ -1034,7 +1034,9 @@ def unlisted_slides(deck: dict, need: list) -> list:
     list, so its working notes said 'Nothing' under a Team slide 'to be filled in by the founders' (UAT 2026-12-10, Fenwick Labs)."""
     named = {x.get("slide") for x in need if isinstance(x, dict) and x.get("slide")}
     slides = deck.get("slides") or {}
-    return [{"kind": "slide", "slide": sid, "text": f"{str(slides[sid].get('title') or sid).rstrip('.')}: a person writes or supplies this slide"}
+    from .pitch_ready import fill_head   # noqa: PLC0415
+    return [{"kind": "slide", "slide": sid, "text": f"{fill_head(slides[sid])}: {slides[sid]['supply_ask']}" if slides[sid].get("supply_ask") else
+             f"{str(slides[sid].get('title') or sid).rstrip('.')}: a person writes or supplies this slide"}
             for sid in deck.get("order") or [] if isinstance(slides.get(sid), dict) and slides[sid].get("status") == "needs_human" and sid not in named]
 
 
@@ -2270,6 +2272,10 @@ def main(argv=None):
                 bmeta = None
         rep["pitch_ready"] = pitch_ready.apply(deck, inp, st, client=a.client, project=a.project, agency=a.agency,
                                                brief_meta=bmeta if isinstance(bmeta, dict) else None)
+    if kind == "investor":   # UAT 2026-12-10: a slide the founders fill, or one held until they do, is on what needs you with its question
+        from . import pitch_ready as _pr   # noqa: PLC0415
+        if _pr.reserve_rule(deck):
+            _pr.needs_person(deck)
     needs = _unplaced_needs(st) if kind != "investor" else []   # package 19: a message line no work carries is a person's to place, never dropped
     needs = _honest_messages(deck, needs)   # deck-carry: one a slide says in the brief's words is carried; the rest no slide claims
     if needs:

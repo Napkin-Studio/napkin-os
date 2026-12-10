@@ -123,8 +123,7 @@
     "layout": "close",
     "chosen_by": "rule",
     "alternatives": [
-     "placeholder_card",
-     "placeholder_split"
+     "placeholder_card"
     ],
     "rung": "as_is",
     "moved": []

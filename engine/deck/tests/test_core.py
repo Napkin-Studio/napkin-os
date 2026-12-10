@@ -133,11 +133,12 @@ def test_no_objective_in_the_inputs_means_no_objective_slide():
 
 def test_objective_is_slide_two_in_credentials_and_after_the_response_map_in_a_tender():
     """Credentials: position 2. Tender: after the response map, which stays second (compliance first); brief_restated is backup in both."""
-    # production (type-flows, owner 2026-12-10): the team is a credentials core slide, presented marked to fill, so it stays third; a tender
+    # production (type-flows, owner 2026-12-10): the team is a credentials core slide, but one of placeholders only answers no scored criterion
+    # or must-have, so it waits in the reserve (UAT 2026-12-10) and the slide after the objective is the deck's own content; a tender
     # presents its own line-up (criterion answers, the idea and its plan), in which the objective is an alternative filling room after the
     # cover, and the response map waits beside the deck (the criterion answers and the requirements table carry compliance)
     lined = spec.RESERVE
-    for pid, want in (("credentials", ["title", "objective", "team"]),
+    for pid, want in (("credentials", ["title", "objective"] if lined else ["title", "objective", "team"]),
                       ("tender_response", ["title", "objective"] if lined else ["title", "scoring", "objective"])):
         inp = inputs.load(None, prompt_text=(TYPES / pid / "prompt.txt").read_text().strip())
         _long_doc(inp)

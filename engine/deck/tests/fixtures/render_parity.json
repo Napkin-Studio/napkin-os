@@ -5399,8 +5399,8 @@
   ]
  },
  "investor_seed": {
-  "html_sha256": "b1645d7353e7769b348fb0f6f114c5b105ade57b04d49a3b1f0f569055f73fca",
-  "layouts_sha256": "9f44b466e49e513eb327c2598c1f4dd853738f4a09e707470360f76ef0ef82f8",
+  "html_sha256": "f3b81b44e9802cc92d9c8317b6d2a047f3cf144b0e13d22b09fd9e7ffd218121",
+  "layouts_sha256": "dc901e9b5d5ebb9fd0c9f1059baed000e059b467442a793ba445a9922589c61e",
   "pptx": [
    [
     [
@@ -5535,10 +5535,21 @@
       12.03,
       0.64
      ],
-     "Small farms lose water to guesswork"
+     "The problem Fenwick Labs is working on"
     ],
     [
-     "Rectangle 3",
+     "slot:lead",
+     "Shape",
+     [
+      0.65,
+      3.88,
+      10.08,
+      0.52
+     ],
+     "Farms lose water to guesswork."
+    ],
+    [
+     "Rectangle 4",
      "Shape",
      [
       0.65,
