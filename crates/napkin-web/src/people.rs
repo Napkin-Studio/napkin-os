@@ -716,6 +716,10 @@ struct Cache {
 pub struct People {
     dir: PathBuf,
     cache: Mutex<Cache>,
+    /// A background thread keeps the copy fresh ([`Self::keep_fresh`]), so a request never stats the file
+    /// itself: during a slow EFS moment that stat held every signed-in request's worker
+    /// (features/phase-0b-gens.clan).
+    background: std::sync::atomic::AtomicBool,
 }
 
 impl People {
@@ -752,6 +756,7 @@ impl People {
                 stamp,
                 checked: Instant::now(),
             }),
+            background: std::sync::atomic::AtomicBool::new(false),
         })
     }
 
@@ -761,24 +766,47 @@ impl People {
 
     /// The store as it is now (another server's write included, within [`RECHECK`]).
     pub fn book(&self) -> Book {
-        let mut c = self.cache.lock().unwrap();
-        if c.checked.elapsed() >= RECHECK {
+        if !self.background.load(std::sync::atomic::Ordering::Relaxed) {
+            self.recheck();
+        }
+        self.cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .book
+            .clone()
+    }
+
+    /// Read the file again if it changed and [`RECHECK`] has passed since the last look.
+    pub fn recheck(&self) {
+        {
+            let mut c = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+            if c.checked.elapsed() < RECHECK {
+                return;
+            }
             c.checked = Instant::now();
-            let stamp = stamp_of(&self.file());
-            if stamp != c.stamp {
-                // A file that will not read keeps the last good copy: nobody is locked out by a bad write.
-                match read_book(&self.dir) {
-                    Ok((b, s)) => {
-                        c.book = b;
-                        c.stamp = s;
-                    }
-                    Err(e) => {
-                        tracing::error!(target: "napkin_web::people", error = %e, "people store unreadable; kept the last copy")
-                    }
-                }
+        }
+        // The stat and the read happen outside the lock: requests keep reading the last copy meanwhile.
+        let stamp = stamp_of(&self.file());
+        if stamp == self.cache.lock().unwrap_or_else(|e| e.into_inner()).stamp {
+            return;
+        }
+        // A file that will not read keeps the last good copy: nobody is locked out by a bad write.
+        match read_book(&self.dir) {
+            Ok((b, s)) => {
+                let mut c = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+                c.book = b;
+                c.stamp = s;
+            }
+            Err(e) => {
+                tracing::error!(target: "napkin_web::people", error = %e, "people store unreadable; kept the last copy")
             }
         }
-        c.book.clone()
+    }
+
+    /// From now on a background caller (see `main`) keeps the copy fresh; requests only read it.
+    pub fn keep_fresh(&self) {
+        self.background
+            .store(true, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// The active person signing in as `username`, if there is one.

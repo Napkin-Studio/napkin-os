@@ -195,9 +195,18 @@ export class HttpRelay implements Relay {
     void this.tenantOf().then((tenant) => {
       if (stopped || typeof EventSource === 'undefined') return
       es = new EventSource(`${this.host}/t/${encodeURIComponent(tenant)}/events`, { withCredentials: true })
+      // A host that pushes ids its events (`<boot>.<seq>`) and may replay some after a reconnect: one already
+      // heard is not heard twice (features/catalog-push). An event with no id (an older host) always is.
+      const heard = new Set<string>()
       es.addEventListener('napkin-job-settled', (ev) => {
         try {
-          if ((JSON.parse((ev as MessageEvent<string>).data) as { doc?: string }).doc === doc) listener()
+          const id = (ev as MessageEvent<string>).lastEventId
+          if ((JSON.parse((ev as MessageEvent<string>).data) as { doc?: string }).doc !== doc) return
+          if (id) {
+            if (heard.has(id)) return
+            heard.add(id)
+          }
+          listener()
         } catch { /* not ours */ }
       })
     }).catch(() => { /* no stream: the next open lands it */ })

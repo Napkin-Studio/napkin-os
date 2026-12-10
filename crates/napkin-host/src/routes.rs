@@ -241,6 +241,21 @@ pub async fn dispatch_async(
     dispatch(ctx, session, cfg, req)
 }
 
+/// The answer to an `/api-proxy` call a server ran in halves ([`crate::proxy::proxy_prepare`],
+/// [`crate::proxy::proxy_send`], [`crate::proxy::proxy_finish`]): exactly what [`dispatch_async`] answers.
+#[cfg(feature = "native")]
+pub fn api_proxy_response(
+    session: &Session,
+    result: crate::error::HostResult<(serde_json::Value, Vec<HostEvent>)>,
+) -> HostResponse {
+    let doc = session.current_id();
+    let resp = match result {
+        Ok((v, events)) => HostResponse::json(200, &v).with_events(events),
+        Err(e) => e.into(),
+    };
+    name_document(resp, doc.as_ref())
+}
+
 /// Run a review operation and answer with its reply, fanning out its events.
 fn review(
     session: &Session,
@@ -684,10 +699,12 @@ fn route(ctx: &Ctx, session: &Session, cfg: &dyn HostConfig, req: HostRequest) -
 
         // The decision view the shell's OS layer renders: every decision,
         // newest first, with what needs a person — derived here, not by the app.
-        "/decisions" => match session
-            .read(|d| crate::ops::decisions::decisions_for(d, Some(ctx.actor.as_str())))
-        {
-            Ok(v) => HostResponse::json(200, &serde_json::json!(v)),
+        "/decisions" => match session.decisions_view() {
+            Ok(v) => {
+                let mut v = (*v).clone();
+                crate::ops::decisions::mark_viewer(&mut v, Some(ctx.actor.as_str()));
+                HostResponse::json(200, &serde_json::json!(v))
+            }
             Err(e) => e.into(),
         },
 

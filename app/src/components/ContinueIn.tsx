@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { host } from '../host'
 import type { SpinoffTarget, UpstreamView } from '../host'
@@ -77,14 +77,23 @@ export function useMadeFrom(docPath: string, onTaken: () => void, onError: (mess
  * the app's fields and the decisions read it again; `onError` gets the host's
  * own words for a refusal (a locked document says why).
  */
-export function useLinks(docPath: string, onChanged: () => void, onError: (message: string) => void, stamp = '', enabled = true) {
+export function useLinks(docPath: string, onChanged: () => void, onError: (message: string) => void, stamp = '', enabled = true, targetsStamp = stamp) {
   const [got, setGot] = useState<LinksRead | null>(null)
   const [tick, setTick] = useState(0)
 
   // `stamp`: a linked document changed, was unlinked or renamed elsewhere.
   // `tick`: a link was written here, or Continue in ▾ is opening (`refresh`).
-  useEffect(() => readLinks(host, enabled, (targets, related) => setGot(prev => linksRead(prev, docPath, targets, related))),
-    [docPath, tick, stamp, enabled])
+  // `targetsStamp`: what it may link changed (features/catalog-push); a change of `stamp` alone reads only what is related.
+  // The targets are kept as of the last read that answered: one dropped (a newer read went out) counts for nothing.
+  const targetsAt = useRef('')
+  useEffect(() => {
+    const at = `${docPath}\u0000${tick}\u0000${targetsStamp}`
+    const targetsToo = targetsAt.current !== at
+    return readLinks(host, enabled, (targets, related) => {
+      if (targetsToo) targetsAt.current = at
+      setGot(prev => linksRead(prev, docPath, targets, related))
+    }, targetsToo)
+  }, [docPath, tick, stamp, enabled, targetsStamp])
 
   const run = useCallback((write: () => Promise<unknown>, then?: (reply: unknown) => void) => {
     write()

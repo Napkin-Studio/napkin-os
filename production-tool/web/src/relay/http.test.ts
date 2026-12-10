@@ -281,4 +281,27 @@ describe('HttpRelay talks to napkin-web only (S3-1)', () => {
     stop()
     expect(sources[0].closed).toBe(true)
   })
+
+  it('a replayed event it already heard (the same id, after a reconnect) is not heard twice; one with no id always is', async () => {
+    const sources: { listeners: Record<string, (e: { data: string; lastEventId?: string }) => void> }[] = []
+    vi.stubGlobal('EventSource', class {
+      listeners: Record<string, (e: { data: string; lastEventId?: string }) => void> = {}
+      constructor() { sources.push(this as never) }
+      addEventListener(name: string, f: (e: { data: string; lastEventId?: string }) => void) { this.listeners[name] = f }
+      close() {}
+    })
+    const heard = vi.fn()
+    const stop = make().onSettled('doc-1', heard)
+    await vi.waitFor(() => expect(sources).toHaveLength(1))
+    const settled = sources[0].listeners['napkin-job-settled']
+    const data = JSON.stringify({ doc: 'doc-1', job: 'j' })
+    settled({ data, lastEventId: 'b0ot.7' })
+    settled({ data, lastEventId: 'b0ot.7' })
+    expect(heard).toHaveBeenCalledTimes(1)
+    settled({ data, lastEventId: 'b0ot.8' })
+    settled({ data, lastEventId: '' })
+    settled({ data, lastEventId: '' })
+    expect(heard).toHaveBeenCalledTimes(4)
+    stop()
+  })
 })

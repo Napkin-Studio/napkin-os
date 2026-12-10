@@ -17,9 +17,12 @@ use clan_sdk::{
     CreateOptions, Decision, DecisionChain, InstantiateOptions, MakeTemplateOptions,
     SpinoffOptions,
 };
+use std::sync::Arc;
+
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::catalog::{AttachKey, Card, Catalog, Registry, RegistryKey, UpstreamMemo};
 use crate::ctx::Ctx;
 use crate::document::Document;
 use crate::error::{HostError, HostResult};
@@ -31,6 +34,67 @@ use crate::store::{Change, DocId, DocStore};
 const CHAIN: &str = "agent/decision-chain.yaml";
 const DATA: &str = "shared/data.yaml";
 
+// ── The catalog (features/catalog-push.clan) ────────────────────────────────
+//
+// Each library-wide reader below answers from the store's catalog when it has
+// one that is ready, and scans exactly as before when it has not. The scan
+// stays the oracle: tests compare every catalog answer with it.
+
+/// The store's catalog, when it may answer: kept, and ready.
+pub(crate) fn ready_catalog(store: &dyn DocStore) -> Option<&Catalog> {
+    store.catalog().filter(|c| c.ready())
+}
+
+/// The client registry, by id, as the library reads it: from the catalog's
+/// memo while the registry file is unchanged, else read now.
+pub(crate) fn registry_of(store: &dyn DocStore) -> Arc<Registry> {
+    let read = || {
+        Arc::new(
+            crate::clients::list(store, true)
+                .map(|l| l.into_iter().map(|c| (c.id.clone(), c)).collect())
+                .map_err(|e| e.to_string()),
+        )
+    };
+    let Some(cat) = ready_catalog(store) else {
+        return read();
+    };
+    let key = registry_key(store, cat);
+    if let Some(r) = cat.registry_memo(&key) {
+        return r;
+    }
+    let r = read();
+    cat.set_registry_memo(key, r.clone());
+    r
+}
+
+/// What the client registry is at now, as a memo key.
+/// The catalog's own registry generation: the host cannot see the server's `Gens`, and the same write
+/// listener bumps both.
+pub(crate) fn registry_key(store: &dyn DocStore, cat: &Catalog) -> RegistryKey {
+    RegistryKey {
+        stamp: crate::clients::registry_id(store)
+            .ok()
+            .and_then(|id| store.stamp(&id)),
+        gen: cat.registry_gen(),
+    }
+}
+
+/// The look keys the installed template of `app_id` marks, from the catalog.
+fn catalog_template_looks(
+    store: &dyn DocStore,
+    cat: &Catalog,
+    app_id: Option<&str>,
+) -> Vec<String> {
+    app_id
+        .map(|a| cat.template_looks(store.app_template(a).as_str()))
+        .unwrap_or_default()
+}
+
+/// [`is_blank_in`] for a card.
+pub(crate) fn card_is_blank(store: &dyn DocStore, cat: &Catalog, card: &Card) -> bool {
+    card.is_blank_with(&catalog_template_looks(store, cat, card.app_id.as_deref()))
+}
+
 #[derive(Serialize)]
 pub struct InstalledApp {
     pub app_id: String,
@@ -41,6 +105,27 @@ pub struct InstalledApp {
     /// The app's card on the OS home (`app.home`), when it declares one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub home: Option<AppHome>,
+    /// Which apps' documents it lets be linked (`app.attach.accepts`), when it
+    /// declares any: what the shell's side reads listen for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attach: Option<AppAttach>,
+}
+
+/// What an installed app lets be linked, as `/apps` carries it.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+pub struct AppAttach {
+    pub accepts: Vec<String>,
+}
+
+impl AppAttach {
+    fn of(app: &AppInfo) -> Option<Self> {
+        app.attach
+            .as_ref()
+            .filter(|a| !a.accepts.is_empty())
+            .map(|a| Self {
+                accepts: a.accepts.clone(),
+            })
+    }
 }
 
 /// An installed app that will accept the open document as a spin-off source —
@@ -75,7 +160,7 @@ pub struct RecentDoc {
 }
 
 /// A recent document's state, as its decisions have it.
-#[derive(Serialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
 pub struct RecentState {
     /// Things a person must check before the lock, one per place: the same
     /// count as the document's "Needs you".
@@ -88,6 +173,11 @@ pub struct RecentState {
 pub(crate) fn recent_state(id: DocId, bytes: Vec<u8>) -> Option<RecentState> {
     let doc = Document::from_bytes(id, bytes).ok()?;
     let view = crate::ops::decisions::decisions(&doc).ok()?;
+    recent_state_of(&view)
+}
+
+/// [`recent_state`] from a decision view already worked out.
+pub(crate) fn recent_state_of(view: &crate::ops::decisions::DecisionsView) -> Option<RecentState> {
     if view.problem.is_some() {
         return None;
     }
@@ -126,6 +216,7 @@ pub fn scan_apps(store: &dyn DocStore) -> Vec<InstalledApp> {
                 path: id.to_string(),
                 icon: displayable_icon(&clan, a.icon.as_deref()),
                 home: a.home.clone(),
+                attach: AppAttach::of(a),
             });
         }
     }
@@ -225,6 +316,7 @@ pub fn install_change(store: &dyn DocStore, bytes: Vec<u8>) -> HostResult<(Insta
     } else {
         Change::create(dest.clone(), bytes)
     };
+    let attach = AppAttach::of(&a);
     Ok((
         InstalledApp {
             app_id: a.app_id,
@@ -233,6 +325,7 @@ pub fn install_change(store: &dyn DocStore, bytes: Vec<u8>) -> HostResult<(Insta
             path: dest.to_string(),
             icon: displayable_icon(&clan, a.icon.as_deref()),
             home: a.home,
+            attach,
         },
         change,
     ))
@@ -273,6 +366,11 @@ pub fn is_blank(clan: &ClanFile) -> bool {
 /// document made before its app marked them has none in its own schema.
 pub fn is_blank_in(store: &dyn DocStore, clan: &ClanFile) -> bool {
     let mut looks = clan_appearance_keys(clan);
+    if let Some(cat) = ready_catalog(store) {
+        let app = clan.manifest().app.as_ref().map(|a| a.app_id.as_str());
+        looks.extend(catalog_template_looks(store, cat, app));
+        return is_blank_with(clan, &looks);
+    }
     if let Some(app) = clan.manifest().app.as_ref() {
         if let Ok(t) = store
             .read(&store.app_template(&app.app_id))
@@ -339,6 +437,20 @@ pub fn blank_instance_for(
     app_id: &str,
     client_id: Option<&str>,
 ) -> Option<DocId> {
+    if let Some(cat) = ready_catalog(store) {
+        let mut best: Option<(String, DocId)> = None;
+        for card in cat.by_app(app_id) {
+            if card.client.as_ref().map(|c| c.id.as_str()) != client_id
+                || !card_is_blank(store, cat, &card)
+            {
+                continue;
+            }
+            if best.as_ref().map_or(true, |(at, _)| card.created_at > *at) {
+                best = Some((card.created_at.clone(), card.id()));
+            }
+        }
+        return best.map(|(_, id)| id);
+    }
     let mut best: Option<(String, DocId)> = None;
     for id in store.documents() {
         let Ok(bytes) = store.read(&id) else { continue };
@@ -698,12 +810,7 @@ fn with_projection(bytes: Vec<u8>) -> HostResult<Vec<u8>> {
     );
     let data = serde_yaml::to_string(&data).map_err(|e| HostError::internal(e.to_string()))?;
     let mut b = ClanBuilder::new(clan.manifest().clone());
-    for (path, entry) in clan.read_all_entries()? {
-        if path == clan_sdk::MANIFEST_PATH || path == DATA {
-            continue;
-        }
-        b.add_entry(path, entry);
-    }
+    b.carry(&clan, |path| path != DATA)?;
     b.add_entry(DATA, data.into_bytes());
     Ok(b.build()?)
 }
@@ -763,6 +870,76 @@ pub(crate) fn chain_of(clan: &ClanFile) -> DecisionChain {
 /// searched by `document_id`. A fork branch of the parent shares its id and is
 /// not the parent; a document of another tenant is skipped.
 pub fn find_upstream(
+    store: &dyn DocStore,
+    ctx: &Ctx,
+    child: &Document,
+    document_id: &str,
+) -> Option<Document> {
+    if let Some(cat) = ready_catalog(store) {
+        let card = find_upstream_card(store, cat, ctx, child, document_id, true)?;
+        let doc = Document::load(store.parts(), card.id()).ok()?;
+        let dm = doc.clan().manifest();
+        let still = doc.clan().document_id() == document_id
+            && dm.fork.is_none()
+            && dm.document_type.as_deref() != Some("template")
+            && !foreign(ctx, doc.clan());
+        if still {
+            return Some(doc);
+        }
+        // The card had fallen behind its file: put it right, then look as
+        // the scan does.
+        cat.refresh(store.parts(), &card.path);
+    }
+    find_upstream_scan(store, ctx, child, document_id)
+}
+
+/// The card of the document [`find_upstream`] finds, from the catalog alone:
+/// the recorded parent first, then the documents with that id by path. On a
+/// miss the documents directory is read again (`rescan`) and the lookup
+/// retried once; a miss after that is logged `backref_miss`.
+pub(crate) fn find_upstream_card(
+    store: &dyn DocStore,
+    cat: &Catalog,
+    ctx: &Ctx,
+    child: &Document,
+    document_id: &str,
+    rescan: bool,
+) -> Option<Arc<Card>> {
+    let m = child.clan().manifest();
+    let recorded = m
+        .carried()
+        .filter(|c| c.document_id == document_id)
+        .and(m.lineage.as_ref())
+        .and_then(|l| parse_source_uri(&l.parent_uri).ok())
+        .map(|(id, _)| id);
+    let look = || {
+        recorded
+            .as_ref()
+            .and_then(|r| cat.card(r.as_str()))
+            .into_iter()
+            .chain(cat.by_document_id(document_id))
+            .filter(|c| c.path != child.id().as_str())
+            .find(|c| c.document_id == document_id && !c.fork && !c.template && !c.foreign_to(ctx))
+    };
+    if let Some(c) = look() {
+        return Some(c);
+    }
+    if !rescan {
+        return None;
+    }
+    if store.catalog_rescan() > 0 {
+        if let Some(c) = look() {
+            return Some(c);
+        }
+    }
+    log(&format!(
+        "backref_miss: {document_id} (from {})",
+        child.id()
+    ));
+    None
+}
+
+fn find_upstream_scan(
     store: &dyn DocStore,
     ctx: &Ctx,
     child: &Document,
@@ -987,7 +1164,7 @@ pub fn write_backrefs(
 
 /// The keys of `child`'s `data.upstream`: every ancestor it carries.
 fn upstream_ids(child: &Document) -> Vec<String> {
-    crate::ops::read::data_json(child)
+    crate::ops::read::data_raw(child)
         .get(UPSTREAM_KEY)
         .and_then(Value::as_object)
         .map(|o| o.keys().cloned().collect())
@@ -1005,12 +1182,7 @@ fn with_decision(doc: &Document, d: Decision) -> HostResult<Change> {
     };
     chain.prepend(d);
     let mut b = ClanBuilder::new(clan.manifest().clone());
-    for (path, bytes) in clan.read_all_entries()? {
-        if path == clan_sdk::MANIFEST_PATH || path == CHAIN {
-            continue;
-        }
-        b.add_entry(path, bytes);
-    }
+    b.carry(clan, |path| path != CHAIN)?;
     b.add_entry(CHAIN, chain.to_yaml()?);
     doc.change(b.build()?)
 }
@@ -1019,7 +1191,70 @@ fn with_decision(doc: &Document, d: Decision) -> HostResult<Change> {
 /// it was spun off (Contract 4 §8.1, item 6), the ancestors as the store
 /// holds them for `ctx`. A read: nothing is written.
 pub fn upstream_status(store: &dyn DocStore, ctx: &Ctx, doc: &Document) -> Value {
+    if let Some(cat) = ready_catalog(store) {
+        return upstream_from_catalog(store, cat, ctx, doc);
+    }
     crate::ops::read::upstream_status(doc, |id| find_upstream(store, ctx, doc, id))
+}
+
+/// [`upstream_status`] from the catalog's memo, keyed on the document's
+/// version and the version each ancestor is at: a hit reads no bytes; a miss
+/// reads only the ancestors it names. A parent written since makes its
+/// children miss, so a child reads `changed` as soon as its parent moves.
+fn upstream_from_catalog(store: &dyn DocStore, cat: &Catalog, ctx: &Ctx, doc: &Document) -> Value {
+    let m = doc.clan().manifest();
+    if m.carried().is_none() && m.attached().is_empty() {
+        return crate::ops::read::upstream_status(doc, |_| None);
+    }
+    let path = doc.id().as_str();
+    let version = doc.version().as_str();
+    let org = ctx.scope.org.clone();
+    let memo = cat
+        .upstream_memo(path)
+        .filter(|memo| memo.version == version && memo.org == org);
+    if let Some(memo) = &memo {
+        let at: Vec<Option<(String, String)>> = memo
+            .ids
+            .iter()
+            .map(|id| {
+                find_upstream_card(store, cat, ctx, doc, id, false)
+                    .map(|c| (c.path.clone(), c.version.clone()))
+            })
+            .collect();
+        if at == memo.parents {
+            return (*memo.value).clone();
+        }
+    }
+    let ids = match &memo {
+        Some(memo) => memo.ids.clone(),
+        None => crate::ops::read::upstream_ids_of(doc),
+    };
+    let mut parents = Vec::with_capacity(ids.len());
+    let mut loaded: std::collections::HashMap<String, Document> = Default::default();
+    for id in &ids {
+        let found = find_upstream(store, ctx, doc, id);
+        parents.push(
+            found
+                .as_ref()
+                .map(|p| (p.id().to_string(), p.version().as_str().to_string())),
+        );
+        if let Some(p) = found {
+            loaded.insert(id.clone(), p);
+        }
+    }
+    let loaded = std::cell::RefCell::new(loaded);
+    let value = crate::ops::read::upstream_status(doc, |id| loaded.borrow_mut().remove(id));
+    cat.set_upstream_memo(
+        path,
+        UpstreamMemo {
+            version: version.to_string(),
+            org,
+            ids,
+            parents,
+            value: Arc::new(value.clone()),
+        },
+    );
+    value
 }
 
 /// `POST /upstream/update` for `doc`: take the direct parent's newer version
@@ -1229,7 +1464,7 @@ pub struct AttachTarget {
 }
 
 /// A Brand Clan's first colours, at most three, as `#RRGGBB`.
-fn brand_swatches(clan: &ClanFile) -> Vec<String> {
+pub(crate) fn brand_swatches(clan: &ClanFile) -> Vec<String> {
     let Some(data) = clan
         .read_entry(DATA)
         .ok()
@@ -1272,6 +1507,25 @@ pub fn attach_targets(store: &dyn DocStore, ctx: &Ctx, doc: &Document) -> Vec<At
         .unwrap_or_default();
     if spec.accepts.is_empty() {
         return Vec::new();
+    }
+    if let Some(cat) = ready_catalog(store) {
+        let key = AttachKey {
+            version: doc.version().as_str().to_string(),
+            org: ctx.scope.org.clone(),
+            apps: spec
+                .accepts
+                .iter()
+                .map(|a| (a.clone(), cat.app_gen(a)))
+                .collect(),
+            registry: registry_key(store, cat),
+        };
+        let path = doc.id().as_str();
+        if let Some(hit) = cat.attach_memo(path, &key) {
+            return (*hit).clone();
+        }
+        let out = attach_targets_from_cards(store, cat, ctx, doc, &spec);
+        cat.set_attach_memo(path, key, Arc::new(out.clone()));
+        return out;
     }
     let here = manifest.document_id().to_string();
     let here_client = manifest.client.as_ref().map(|c| c.id.clone());
@@ -1352,6 +1606,88 @@ pub fn attach_targets(store: &dyn DocStore, ctx: &Ctx, doc: &Document) -> Vec<At
     out
 }
 
+/// [`attach_targets`] from cards: the accepted apps' documents, filtered by
+/// the same rules on card fields. No document is opened, no hash or
+/// signature checked, no data parsed.
+fn attach_targets_from_cards(
+    store: &dyn DocStore,
+    cat: &Catalog,
+    ctx: &Ctx,
+    doc: &Document,
+    spec: &clan_sdk::AttachSpec,
+) -> Vec<AttachTarget> {
+    let manifest = doc.clan().manifest();
+    let here = manifest.document_id().to_string();
+    let here_client = manifest.client.as_ref().map(|c| c.id.clone());
+    let made_from = manifest.carried().map(|c| c.document_id.clone());
+    let held: std::collections::HashMap<String, Option<u64>> = manifest
+        .attached()
+        .iter()
+        .map(|a| (a.carried.document_id.clone(), a.version))
+        .collect();
+    let locked = locked_error(doc.clan()).is_some();
+    let registry = registry_of(store);
+    let empty = std::collections::HashMap::new();
+    let registry = registry.as_ref().as_ref().unwrap_or(&empty);
+    let mut seen = std::collections::BTreeSet::new();
+    let mut out = Vec::new();
+    for app in &spec.accepts {
+        if !seen.insert(app.as_str()) {
+            continue;
+        }
+        for c in cat.by_app(app) {
+            if c.path == doc.id().as_str()
+                || c.fork
+                || c.template
+                || c.document_id == here
+                || Some(&c.document_id) == made_from.as_ref()
+                || c.foreign_to(ctx)
+                || (app == BRAND_APP_ID
+                    && here_client.is_some()
+                    && c.client.as_ref().map(|r| &r.id) != here_client.as_ref())
+            {
+                continue;
+            }
+            let default = c
+                .client
+                .as_ref()
+                .and_then(|r| registry.get(&r.id))
+                .and_then(|rec| rec.default_brand_clan.as_deref())
+                .is_some_and(|d| d == c.document_id || d == c.path.as_str());
+            out.push(AttachTarget {
+                app_id: app.clone(),
+                app_name: c.app_name.clone().unwrap_or_default(),
+                held_version: held.get(&c.document_id).copied().flatten(),
+                default,
+                swatches: if app == BRAND_APP_ID {
+                    c.swatches.clone()
+                } else {
+                    Vec::new()
+                },
+                attached: held.contains_key(&c.document_id),
+                many: spec.many.contains(app),
+                locked,
+                document_id: c.document_id.clone(),
+                title: c.title.clone(),
+                version: c.kit_version,
+                path: c.path.clone(),
+                updated_at: c.updated_at.clone(),
+                client: c.client.clone().map(|r| match registry.get(&r.id) {
+                    Some(rec) => rec.as_ref(),
+                    None => r,
+                }),
+            });
+        }
+    }
+    out.sort_by(|a, b| {
+        a.title
+            .to_lowercase()
+            .cmp(&b.title.to_lowercase())
+            .then_with(|| a.path.cmp(&b.path))
+    });
+    out
+}
+
 /// Which of the two the caller means. `/attach` never silently updates and
 /// `/attach/update` never silently attaches: each says `409` when the
 /// document is not in the state the verb is for.
@@ -1400,11 +1736,7 @@ fn attribute_attach(bytes: Vec<u8>, before: &ClanFile, ctx: &Ctx) -> HostResult<
         }
     }
     let mut b = ClanBuilder::new(clan.manifest().clone());
-    for (path, entry) in clan.read_all_entries()? {
-        if path != clan_sdk::MANIFEST_PATH && path != CHAIN {
-            b.add_entry(path, entry);
-        }
-    }
+    b.carry(&clan, |path| path != CHAIN)?;
     b.add_entry(CHAIN, chain.to_yaml()?);
     Ok(b.build()?)
 }
@@ -1432,6 +1764,42 @@ pub(crate) fn find_source(
     doc: &Document,
     document_id: &str,
 ) -> HostResult<Document> {
+    if let Some(cat) = ready_catalog(store) {
+        let look = || {
+            cat.by_document_id(document_id)
+                .into_iter()
+                .find(|c| c.path != doc.id().as_str() && !c.fork && !c.template)
+        };
+        let card = look().or_else(|| (store.catalog_rescan() > 0).then(look).flatten());
+        let Some(card) = card else {
+            log(&format!("backref_miss: {document_id} (from {})", doc.id()));
+            return Err(HostError::not_found(format!(
+                "no document {document_id} in this workspace to link"
+            )));
+        };
+        if card.foreign_to(ctx) {
+            return Err(HostError::new(
+                403,
+                format!(
+                    "\"{}\" belongs to another workspace; a link stays in the workspace it starts in",
+                    card.title
+                ),
+            ));
+        }
+        if let Ok(d) = Document::load(store.parts(), card.id()) {
+            let m = d.clan().manifest();
+            if m.document_id() == document_id
+                && m.fork.is_none()
+                && m.document_type.as_deref() != Some("template")
+                && !foreign(ctx, d.clan())
+            {
+                return Ok(d);
+            }
+        }
+        // The card had fallen behind its file: put it right, then look as
+        // the scan does.
+        cat.refresh(store.parts(), &card.path);
+    }
     for id in store.documents() {
         if &id == doc.id() {
             continue;
@@ -1691,6 +2059,28 @@ pub fn related(store: &dyn DocStore, ctx: &Ctx, doc: &Document) -> Value {
         })
         .collect();
     let mut downstream = Vec::new();
+    if let Some(cat) = ready_catalog(store) {
+        for c in cat.children_of(&here) {
+            if c.path == doc.id().as_str() || c.fork || c.template || c.foreign_to(ctx) {
+                continue;
+            }
+            let how = if c.carried.as_ref().is_some_and(|p| p.document_id == here) {
+                "made_into"
+            } else if c.attached.iter().any(|a| a.document_id == here) {
+                "linked_in"
+            } else {
+                continue;
+            };
+            downstream.push(serde_json::json!({
+                "document_id": c.document_id, "title": c.title,
+                "app_id": c.app_id,
+                "noun": c.noun,
+                "path": c.path, "how": how, "updated_at": c.updated_at,
+            }));
+        }
+        downstream.sort_by(|a, b| b["updated_at"].as_str().cmp(&a["updated_at"].as_str()));
+        return serde_json::json!({ "document_id": here, "upstream": upstream, "downstream": downstream });
+    }
     for id in store.documents() {
         if &id == doc.id() {
             continue;

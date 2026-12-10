@@ -521,6 +521,17 @@ async fn doc_call(
     call(&ctx, &tenant, relay, account, Some(doc), &rest, request).await
 }
 
+/// [`production_doc`] on the blocking pool: a cold session opens the document (features/phase-0a.clan).
+async fn production_doc_off(
+    ctx: &Arc<AppCtx>,
+    tenant: &TenantId,
+    doc: &str,
+) -> Result<DocId, Response> {
+    let lane = ctx.workspace(tenant).open_lane(&DocId::new(doc));
+    let (ctx, tenant, doc) = (ctx.clone(), tenant.clone(), doc.to_string());
+    crate::timing::blocking(lane, move || production_doc(&ctx, &tenant, &doc)).await
+}
+
 /// `doc` is a Production document of this tenant's library, or a 404 in the relay's shape.
 fn production_doc(ctx: &AppCtx, tenant: &TenantId, doc: &str) -> Result<DocId, Response> {
     let missing = || {
@@ -539,7 +550,7 @@ fn production_doc(ctx: &AppCtx, tenant: &TenantId, doc: &str) -> Result<DocId, R
 }
 
 async fn call(
-    ctx: &AppCtx,
+    ctx: &Arc<AppCtx>,
     tenant: &TenantId,
     relay: Tool,
     account: Who,
@@ -578,7 +589,7 @@ async fn call(
         );
     }
     let doc_id = match &doc {
-        Some(d) => match production_doc(ctx, tenant, d) {
+        Some(d) => match production_doc_off(ctx, tenant, d).await {
             Ok(id) => Some(id),
             Err(r) => return r,
         },
@@ -839,7 +850,7 @@ async fn inbox_list(
     relay: Tool,
     UrlPath((_t, doc)): UrlPath<(String, String)>,
 ) -> Response {
-    let id = match production_doc(&ctx, &tenant, &doc) {
+    let id = match production_doc_off(&ctx, &tenant, &doc).await {
         Ok(i) => i,
         Err(r) => return r,
     };
@@ -872,7 +883,7 @@ async fn inbox_ack(
     crate::tenant::Tenant(tenant): crate::tenant::Tenant,
     UrlPath((_t, doc, job)): UrlPath<(String, String, String)>,
 ) -> Response {
-    let id = match production_doc(&ctx, &tenant, &doc) {
+    let id = match production_doc_off(&ctx, &tenant, &doc).await {
         Ok(i) => i,
         Err(r) => return r,
     };

@@ -254,8 +254,46 @@ impl Settings {
     }
 }
 
-#[tokio::main]
-async fn main() {
+/// How long SIGTERM waits for requests in flight before the process exits anyway. ECS gives 30 s before
+/// SIGKILL; the rest is for the shutdown hooks.
+const DRAIN: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// An explicit runtime (features/phase-0a.clan): `TOKIO_WORKER_THREADS` workers (default: the CPUs the
+/// container may use), and at most 32 blocking threads, so blocking work queues in its lanes instead of
+/// growing threads without bound on one vCPU.
+fn main() {
+    let mut rt = tokio::runtime::Builder::new_multi_thread();
+    rt.enable_all().max_blocking_threads(32);
+    if let Some(n) = std::env::var("TOKIO_WORKER_THREADS")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|n| *n > 0)
+    {
+        rt.worker_threads(n);
+    }
+    rt.build()
+        .expect("cannot start the tokio runtime")
+        .block_on(run());
+}
+
+/// Resolves on SIGTERM (ECS stopping the task) or Ctrl-C.
+async fn terminated() {
+    #[cfg(unix)]
+    {
+        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("cannot listen for SIGTERM");
+        tokio::select! {
+            _ = term.recv() => {}
+            _ = tokio::signal::ctrl_c() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+    }
+}
+
+async fn run() {
     // Every target through the ordinary formatter, but the per-request
     // timing lines, which go out as bare JSON objects (timing.rs).
     use tracing_subscriber::prelude::*;
@@ -306,6 +344,25 @@ async fn main() {
         ),
     };
 
+    // The people list is refreshed by its own thread, never inside a request (features/phase-0b-gens.clan).
+    if let Mode::Accounts { provider, .. } = &identity.mode {
+        if let Some(people) = provider.people() {
+            people.keep_fresh();
+            let id = identity.clone();
+            std::thread::Builder::new()
+                .name("people-refresh".into())
+                .spawn(move || loop {
+                    if let Mode::Accounts { provider, .. } = &id.mode {
+                        if let Some(p) = provider.people() {
+                            p.recheck();
+                        }
+                    }
+                    std::thread::sleep(napkin_web::people::RECHECK);
+                })
+                .expect("cannot start the people refresh thread");
+        }
+    }
+
     let dogfood = dogfood(&settings.data_root);
     let ctx = Arc::new(
         AppCtx::new(
@@ -320,8 +377,25 @@ async fn main() {
     );
 
     let production = production(&identity);
+    napkin_web::health::start_sentinel(&settings.data_root);
+    napkin_web::health::boot_line(&settings.data_root, &ctx.boot);
+    tokio::spawn(napkin_web::health::runtime_lines());
+    // Runtime flags: read now, then every 10 s, off the runtime's workers.
+    ctx.reload_flags();
+    {
+        let ctx = ctx.clone();
+        tokio::spawn(async move {
+            let mut every = tokio::time::interval(std::time::Duration::from_secs(10));
+            loop {
+                every.tick().await;
+                let c = ctx.clone();
+                let _ = tokio::task::spawn_blocking(move || c.reload_flags()).await;
+            }
+        });
+    }
+    let shutdown_ctx = ctx.clone();
     let app = napkin_web::router_full(
-        ctx,
+        ctx.clone(),
         settings.static_dir.as_deref(),
         identity,
         production.clone(),
@@ -344,11 +418,27 @@ async fn main() {
         "Napkin Studio OS — web",
     );
 
+    let drain_ctx = shutdown_ctx.clone();
     axum::serve(listener, app)
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-            tracing::info!("shutting down");
+        .with_graceful_shutdown(async move {
+            terminated().await;
+            tracing::info!(
+                drain_s = DRAIN.as_secs(),
+                "shutting down: draining requests in flight"
+            );
+            // Event streams end now, so they do not hold the drain open.
+            drain_ctx.begin_shutdown();
+            // A drain that outlives its budget still runs the hooks and exits cleanly.
+            let late = drain_ctx.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(DRAIN).await;
+                tracing::warn!("drain took too long: exiting with requests still in flight");
+                late.run_shutdown_hooks();
+                std::process::exit(0);
+            });
         })
         .await
         .expect("server error");
+    shutdown_ctx.run_shutdown_hooks();
+    tracing::info!("shut down");
 }

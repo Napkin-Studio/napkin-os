@@ -28,8 +28,6 @@ use crate::library::{is_blank_in, recent_state, RecentState};
 use crate::runs::RunTracker;
 use crate::store::{DocId, DocStore};
 
-const DATA: &str = "shared/data.yaml";
-
 /// What the library route can narrow to.
 #[derive(Default, Debug, Clone, PartialEq)]
 pub struct LibraryFilter {
@@ -52,7 +50,7 @@ impl LibraryFilter {
 }
 
 /// A tool running on a document, as the landing says it.
-#[derive(Serialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
 pub struct RunInfo {
     /// `idle`, `working`, `waiting` (on a person), `failed` or `done`.
     pub state: String,
@@ -163,6 +161,9 @@ pub fn scan_library(
     cache: &LibraryCache,
     filter: &LibraryFilter,
 ) -> LibraryListing {
+    if let Some(cat) = crate::library::ready_catalog(store) {
+        return library_from_catalog(store, cat, cache, filter);
+    }
     let (registry, registry_error): (HashMap<String, ClientRecord>, Option<String>) =
         match clients::list(store, true) {
             Ok(list) => (list.into_iter().map(|c| (c.id.clone(), c)).collect(), None),
@@ -263,6 +264,87 @@ pub fn scan_library(
     }
 }
 
+/// [`scan_library`] from the catalog's cards: no document is read but one
+/// whose rich half is missing or behind its file. Viewer-independent, as the
+/// scan is: `last_editor` is an id, and the shell works out "you".
+fn library_from_catalog(
+    store: &dyn DocStore,
+    cat: &crate::catalog::Catalog,
+    cache: &LibraryCache,
+    filter: &LibraryFilter,
+) -> LibraryListing {
+    let reg = crate::library::registry_of(store);
+    let empty = HashMap::new();
+    let (registry, registry_error) = match reg.as_ref() {
+        Ok(map) => (map, None),
+        Err(e) => (&empty, Some(e.clone())),
+    };
+    let mut items = Vec::new();
+    let mut unassigned = 0;
+    for card in cat.cards() {
+        if card.template || crate::library::card_is_blank(store, cat, &card) {
+            continue;
+        }
+        let Some(card) = crate::catalog::with_rich(cat, store.parts(), card) else {
+            continue;
+        };
+        // Read again, the file may have moved on.
+        if card.template || crate::library::card_is_blank(store, cat, &card) {
+            continue;
+        }
+        let Some(rich) = card.rich.as_ref() else {
+            continue;
+        };
+        if card.client.is_none() {
+            unassigned += 1;
+        }
+        if filter
+            .client
+            .as_deref()
+            .is_some_and(|c| card.client.as_ref().map(|r| r.id.as_str()) != Some(c))
+        {
+            continue;
+        }
+        if filter
+            .app
+            .as_deref()
+            .is_some_and(|a| card.app_id.as_deref() != Some(a))
+        {
+            continue;
+        }
+        let id = card.id();
+        let client = card.client.clone().map(|r| match registry.get(&r.id) {
+            Some(rec) => rec.as_ref(),
+            None => r,
+        });
+        let run = cache
+            .runs
+            .run_for(&id)
+            .or_else(|| recorded_run_at(rich.run.clone(), &card.updated_at, chrono::Utc::now()));
+        items.push(LibraryItem {
+            path: card.path.clone(),
+            app_id: card.app_id.clone(),
+            title: card.title.clone(),
+            updated_at: card.updated_at.clone(),
+            client,
+            state: rich.state.clone(),
+            run,
+            jobs: cache.runs.unsettled(&id),
+            last_editor: rich.last_editor.clone(),
+        });
+    }
+    items.sort_by(|a, b| {
+        b.updated_at
+            .cmp(&a.updated_at)
+            .then_with(|| a.path.cmp(&b.path))
+    });
+    LibraryListing {
+        items,
+        clients_unassigned: unassigned,
+        registry_error,
+    }
+}
+
 fn work_out(store: &dyn DocStore, id: &DocId, clan: &ClanFile) -> Option<Core> {
     // Opening a tool makes its document at once; until someone works in it,
     // it is not work (the same rule as the Launcher's recent list).
@@ -325,10 +407,14 @@ pub(crate) fn recorded_run_at(
 /// `run.state` draft|building|gate|done|failed, `run.stage`, `run.since`).
 /// Anything else is not a run: `None`.
 fn run_of(clan: &ClanFile) -> Option<RunInfo> {
-    let data: serde_yaml::Value = serde_yaml::from_slice(&clan.read_entry(DATA).ok()?).ok()?;
+    run_in(&crate::ops::read::data_raw_of(clan))
+}
+
+/// [`run_of`] from the data as [`crate::ops::read::data_raw`] reads it.
+pub(crate) fn run_in(data: &serde_json::Value) -> Option<RunInfo> {
     let run = data.get("run")?;
     let state = run.get("state")?.as_str()?;
-    let stage = run.get("stage").and_then(serde_yaml::Value::as_str);
+    let stage = run.get("stage").and_then(serde_json::Value::as_str);
     let (state, label) = match state {
         "building" => (
             "working",
@@ -346,7 +432,7 @@ fn run_of(clan: &ClanFile) -> Option<RunInfo> {
         stage: stage.map(String::from),
         since: run
             .get("since")
-            .and_then(serde_yaml::Value::as_str)
+            .and_then(serde_json::Value::as_str)
             .map(String::from),
         progress: None,
     })

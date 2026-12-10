@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import type { LibraryItem } from '../src/host/types.ts'
-import { GIVE_UP_AFTER, SLOW_AFTER_MS, SLOW_POLL_MS, makeSettler } from '../src/shell/landing/settle.ts'
+import { GIVE_UP_AFTER, SLOW_AFTER_MS, SLOW_POLL_MS, makeSettler, settledRefreshes } from '../src/shell/landing/settle.ts'
 
 const item = (path: string, jobs?: string[]): LibraryItem => ({
   path, app_id: 'ie.napkin.campaign-research', title: path, updated_at: '2026-11-09T06:00:00Z', client: null, run: null,
@@ -106,4 +106,14 @@ test('giving up still counts failures, not the backoff', async () => {
   const s = makeSettler({ settleJob: async () => { n += 1; throw new Error('502') } }, () => clock)
   for (let i = 0; i < GIVE_UP_AFTER + 2; i++, clock += 5_000) await s.settle([item('a.clan', ['job_1'])])
   assert.equal(n, GIVE_UP_AFTER)
+})
+
+// features/catalog-push: only Production says a job settled; the event refreshes its items, never a middleware poll.
+test('napkin-job-settled reads the listing again for a Production project, or one the listing does not know', () => {
+  const prod: LibraryItem = { ...item('p.clan'), app_id: 'ie.napkin.production' }
+  const list = [prod, item('a.clan', ['job_1'])]
+  assert.equal(settledRefreshes(list, { doc: 'p.clan', job: 'j' }), true)
+  assert.equal(settledRefreshes(list, { doc: 'new.clan', job: 'j' }), true, 'not listed yet')
+  assert.equal(settledRefreshes(list, { doc: 'a.clan', job: 'job_1' }), false, 'a middleware job is the poll\'s')
+  assert.equal(settledRefreshes(null, { doc: 'p.clan', job: 'j' }), true)
 })

@@ -74,78 +74,81 @@ async fn save(
     headers: HeaderMap,
     body: Bytes,
 ) -> ApiResult<Response> {
-    let ws = ctx.workspace(&tenant);
-    let id = DocId::new(doc.clone());
-    // another tenant's document does not exist in this tenant's tree: 404
-    if !ws.store.exists(&id) {
-        return Err(ApiError::new(404, "no such project"));
-    }
-    // an app template (or the home page) is not an instance of anything
-    if !id.as_str().starts_with("doc-") {
-        return Err(ApiError::new(422, "A template is not a project."));
-    }
-    let base = if_match(&headers)?;
-    let reason = match headers.get("x-clan-reason").and_then(|v| v.to_str().ok()) {
-        None => Reason::Interval,
-        Some(r) => Reason::parse(r.trim())
-            .ok_or_else(|| ApiError::new(400, format!("unknown X-Clan-Reason: {r}")))?,
-    };
-    // the stored document must itself be a Production instance
-    let stored = clan_sdk::ClanFile::from_bytes(ws.store.read(&id)?)
-        .map_err(|e| ApiError::new(422, e.to_string()))?;
-    check_instance(&stored)?;
-    let sent = clan_sdk::ClanFile::from_bytes(body.to_vec())
-        .map_err(|e| ApiError::new(400, format!("not a readable .clan: {e}")))?;
-    check_instance(&sent)?;
-    if sent.document_id() != stored.document_id() {
-        return Err(ApiError::new(
-            422,
-            "These bytes are another project's, not this one's.",
-        ));
-    }
-    drop(stored);
-
-    let version: Version = ws.store.apply(&Change::replace(
-        id.clone(),
-        Version::new(base),
-        body.to_vec(),
-    ))?;
-
-    // Every open tab shares this one session: re-read it, so it is on the new
-    // archive and the next patch from it is based on the new version.
-    if let Err(e) = ws.open(&id) {
-        tracing::warn!(doc = %id, error = %e, "saved, but the open session could not be refreshed");
-        ws.forget(&id);
-    }
-    let saved_at = chrono::Utc::now();
-    ctx.events.publish(
-        &tenant,
-        &HostEvent::DataChanged(json!({ "path": doc, "version": version.as_str() })),
-    );
-
-    let mut snapshot = false;
-    if let Some(ts) = &ws.tenant_store {
-        let ring = crate::snapshots::Ring::new(ts.snapshots_dir());
-        match ring.record(&doc, reason, &body, now_ms()) {
-            Ok(taken) => snapshot = taken,
-            // the save already happened; a missing snapshot is logged, not an error
-            Err(e) => tracing::warn!(doc = %id, error = %e, "snapshot not taken"),
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        let ws = ctx.workspace(&tenant);
+        let id = DocId::new(doc.clone());
+        // another tenant's document does not exist in this tenant's tree: 404
+        if !ws.store.exists(&id) {
+            return Err(ApiError::new(404, "no such project"));
         }
-    }
+        // an app template (or the home page) is not an instance of anything
+        if !id.as_str().starts_with("doc-") {
+            return Err(ApiError::new(422, "A template is not a project."));
+        }
+        let base = if_match(&headers)?;
+        let reason = match headers.get("x-clan-reason").and_then(|v| v.to_str().ok()) {
+            None => Reason::Interval,
+            Some(r) => Reason::parse(r.trim())
+                .ok_or_else(|| ApiError::new(400, format!("unknown X-Clan-Reason: {r}")))?,
+        };
+        // the stored document must itself be a Production instance
+        let stored = clan_sdk::ClanFile::from_bytes(ws.store.read(&id)?)
+            .map_err(|e| ApiError::new(422, e.to_string()))?;
+        check_instance(&stored)?;
+        let sent = clan_sdk::ClanFile::from_bytes(body.to_vec())
+            .map_err(|e| ApiError::new(400, format!("not a readable .clan: {e}")))?;
+        check_instance(&sent)?;
+        if sent.document_id() != stored.document_id() {
+            return Err(ApiError::new(
+                422,
+                "These bytes are another project's, not this one's.",
+            ));
+        }
+        drop(stored);
 
-    let mut resp = (
-        StatusCode::OK,
-        Json(json!({
-            "version": version.as_str(),
-            "saved_at": saved_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
-            "snapshot": snapshot,
-        })),
-    )
-        .into_response();
-    if let Ok(v) = HeaderValue::from_str(&format!("\"{version}\"")) {
-        resp.headers_mut().insert(header::ETAG, v);
-    }
-    Ok(resp)
+        let version: Version = ws.store.apply(&Change::replace(
+            id.clone(),
+            Version::new(base),
+            body.to_vec(),
+        ))?;
+
+        // Every open tab shares this one session: re-read it, so it is on the new
+        // archive and the next patch from it is based on the new version.
+        if let Err(e) = ws.open(&id) {
+            tracing::warn!(doc = %id, error = %e, "saved, but the open session could not be refreshed");
+            ws.forget(&id);
+        }
+        let saved_at = chrono::Utc::now();
+        ctx.events.publish(
+            &tenant,
+            &HostEvent::DataChanged(json!({ "path": doc, "version": version.as_str() })),
+        );
+
+        let mut snapshot = false;
+        if let Some(ts) = &ws.tenant_store {
+            let ring = crate::snapshots::Ring::new(ts.snapshots_dir());
+            match ring.record(&doc, reason, &body, now_ms()) {
+                Ok(taken) => snapshot = taken,
+                // the save already happened; a missing snapshot is logged, not an error
+                Err(e) => tracing::warn!(doc = %id, error = %e, "snapshot not taken"),
+            }
+        }
+
+        let mut resp = (
+            StatusCode::OK,
+            Json(json!({
+                "version": version.as_str(),
+                "saved_at": saved_at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+                "snapshot": snapshot,
+            })),
+        )
+            .into_response();
+        if let Ok(v) = HeaderValue::from_str(&format!("\"{version}\"")) {
+            resp.headers_mut().insert(header::ETAG, v);
+        }
+        Ok(resp)
+    })
+    .await
 }
 
 /// An uploaded copy or import of a Production project is a document of its own:
@@ -163,14 +166,11 @@ pub fn with_fresh_identity(bytes: &[u8]) -> Vec<u8> {
     }
     let mut manifest = clan.manifest().clone();
     manifest.document_id = Some(uuid::Uuid::new_v4().to_string());
+    // Production stays on the full rebuild whatever the raw_copy flag says
+    // (clan-sdk FULL_REBUILD_APPS), so these bytes are what develop wrote.
     let mut b = clan_sdk::ClanBuilder::new(manifest);
-    let Ok(entries) = clan.read_all_entries() else {
+    if b.carry(&clan, |_| true).is_err() {
         return bytes.to_vec();
-    };
-    for (path, entry) in entries {
-        if path != clan_sdk::MANIFEST_PATH {
-            b.add_entry(path, entry);
-        }
     }
     b.build().unwrap_or_else(|_| bytes.to_vec())
 }

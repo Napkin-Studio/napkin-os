@@ -1821,6 +1821,52 @@ under `value`). A listener acts only on events whose `path` is its own
 document, and ignores one without a `path`
 (`app/src/shell/decisions/needs.ts isFor`). *Added 2026-11-12.*
 
+#### 8.4.1 Ids, replay and pushed library events (napkin-web, features/catalog-push)
+
+Always on (additive: a shell that ignores ids sees what it saw before):
+
+- **Ids.** Every event of a tenant takes the next number of that tenant's
+  sequence (from 1) and is sent with `id: <boot>.<seq>`. `boot` is a random
+  nonce per server process (`events.rs`; to become Phase 0's `boot`).
+- **Ring and replay.** Only refresh signals are replayable:
+  `clan-library-changed`, `apps-changed`, `clients-changed`,
+  `clan-brand-changed`, `napkin-job-settled`. The last 512 of those are kept
+  per tenant. A stream opened with `Last-Event-ID: <boot>.<n>` (the browser
+  sends it on its own reconnect) is first sent every kept one numbered above
+  `n`, in order. Every other event (`clan-open-document`,
+  `clan-request-save`, `clan-export-request`, `napkin-notify`, …) is a
+  request to a shell that was live when it was raised: it has an id but is
+  never replayed, as before ids existed.
+- **`resync`** (`data: {}`) instead of a replay when the id is another
+  process's or unreadable, ahead of the sequence, or older than a replayable
+  event that has fallen out of the ring; it
+  carries `id: <boot>.<head>`. A receiver that falls more than 512 events
+  behind is sent `resync` with no id and carries on. A shell answers `resync`
+  by reading everything again.
+- **`hello`** (`data: {"push": <bool>}`, `id: <boot>.<head>`): the last
+  event of every stream's opening (after the replay or `resync`). `push` is
+  whether this process pushes library changes now (the `catalog` flag). When
+  the flag flips (`PUT /api/admin/flags` or the 10 s reload of `flags.json`),
+  every open stream of every tenant is sent a fresh `hello` with the new value
+  and no id. A hello is sent to streams only and never kept, so it takes no
+  number and is never replayed. The shell counts a stream as pushing only
+  while the last hello said `push: true`.
+- **Shutdown.** Every stream ends when the process is told to stop (a
+  shutdown hook), so graceful shutdown does not wait on open streams.
+
+From the catalog, only when the `catalog` flag is on (the catalog is what
+produces them, `catalog_store.rs` → `events::PushSink`). Payloads carry paths
+and ids, never content:
+
+| Event | Payload | When |
+|---|---|---|
+| `clan-library-changed` | `{seq, gen, docs[]}` | documents written, trashed, restored, purged or found changed by the directory watch; debounced 250 ms of quiet (1 s at most) per tenant, `docs` merged, sorted, each the store id (`LibraryItem.path`). `seq` is the event's own number, `gen` the tenant catalog's generation |
+| `apps-changed` | `{}` | an app template was installed, changed or removed; sent with the same flush |
+| `clients-changed` | `{}` | the client registry was written; sent with the same flush |
+| `clan-brand-changed` | `{client, document_id, kit_version}` | a Brand Clan's `data.kit.version` moved (not on any other write); sent at once. `client` is the Brand Clan's client id or `null`; `kit_version` a string. The shell passes a content-free `{type:'clan:brand-changed'}` on to the frames concerned |
+
+*Added 2026-12-08.*
+
 ---
 
 ### 8.4 The frame's page: `/document` and `napkin_host::frame`
@@ -1871,6 +1917,33 @@ exports `setPreviewHtml` and `humanHtml`. `POST /api/t/{t}/d/{doc}/preview-html`
 answers `410` with the reason for one release, then goes.
 `GET /api/t/{t}/d/{doc}/human-html` stays (the view as stored, for tools).
 
+**The cached frame page (flag `frame_cache`, off by default).** *Added
+2026-12-09 (features/slim-raw-copy.clan).* With the flag on, the web composes
+the page with a fourth reach, **Relative**: the literal bases become `.`, and
+the fetch shim takes its base from the frame's own address
+(`location.href` without its query and its trailing `/document`). The page then
+holds no token, so one page serves every token for the document.
+`napkin_host::Session::frame_page_keyed` names the page by a `FrameKey` before
+composing anything. `made_from` is the document's version, the library view it
+is shown with (`-` for its own) and the served page's sha256. `options` is the
+model, capture and theme. napkin-web (`crates/napkin-web/src/frame_cache.rs`)
+works out the ETag from the key, the tenant, the document and this build
+(the sha256 of the running executable), not from the page's bytes. A browser
+that holds that tag gets a `304` with nothing composed or read. Otherwise the
+page is kept brotli-packed (quality 3, one slot per tenant, document and
+options, replaced as the version moves, least recently used out past 64 MiB or
+4096 slots, pages over 8 MiB not kept). It is sent as kept, with
+`Content-Encoding: br` and `Vary: accept-encoding`, to a browser that takes
+`br`, and unpacked (gzipped when taken) to one that does not. The flag also
+signs new frame tokens: `v1.<base64url claims>.<base64url HMAC-SHA256>`. The
+claims are the tenant, person, document and expiry (on the hour, 12 to 13
+hours on). The key is `<root>/.napkin/frame-token.key`. Any server on the
+volume reads the token, and the same grant gives the same token within the
+hour, so the page's URL and its tag outlive a restart of the same build.
+Memory tokens still resolve, and a signed token still reads after the flag goes
+off. Deleting the key file revokes every signed token. The desktop and the
+device keep `Scheme` and `Device`.
+
 ### 8.5 Saving a document: `PUT /d/{doc}/save`, the Base check, snapshots
 
 *Added 2026-11-23 (features/production-in-library.clan; normative text and vectors in
@@ -1900,6 +1973,68 @@ answers `410` with the reason for one release, then goes.
   uses the host's Version and goes through `PartStore::apply` with `Base::At`, the same funnel a later patch route
   (`/patch-data` with `base_version`) will use, so live sync replaces the transport, not the check. Until then two
   people saving one project get a 409 and choose; nothing is merged silently.
+
+### 8.6 The stored form of a library document, and raw-copy saves
+
+*Added 2026-12-09 (features/slim-raw-copy.clan; decisions of 2026-12-08: the
+packed `.clan` stays the truth, downloads and exports stay complete,
+production is never slimmed, clan-sdk produces full files).*
+
+- **The stored form ("slim").** The hosted workspace may store a library document with
+  less in it than the full file. Two flags, both off by default, control this:
+  - `slim_page`: the page (`human/index.html`) goes into the tenant's blob
+    store, and its file row becomes a link (`linked: true`, `sha256` naming the
+    page, CLAN-SPEC section 5).
+  - `slim_summary`: `shared/data.yaml`'s `projection` is kept as its stamp,
+    `{built_from, pins: {}, findings: {}}`. This happens only when the members
+    named in `built_from` build it back exactly.
+- **Who may be slim.** Only an instance of Brief Maker, Research Tool,
+  Ideation or Deck Maker that shows its app's view (`manifest.view.source:
+  app`) is eligible (`napkin_host::view::{SLIM_APPS, slim_eligible}`).
+  These never are: a template, a Production document, the Brand Clan, a
+  feature record, or a page an agent drew.
+- **One writer, one reader.** Only `TenantStore::prepare` (napkin-web, on its
+  durable write path, before the per-document lock) writes the stored form,
+  through `view::slim_form`. If that fails, it stores the bytes whole. Only
+  napkin-host undoes it: `view::full_form` for what leaves the workspace and
+  `view::whole_form` for the admin undo. The read side is always on,
+  whatever the flags say:
+  - opening reads a linked page from the blob store;
+  - `view_data` builds a stamped projection back out;
+  - a download, export or handoff carries the page and the whole projection
+    again, so the file opens alone.
+  - `PartStore::apply_stored` returns the bytes actually stored, and the open
+    session adopts them and their version, so its next write's base is the
+    stored one.
+- **Existing documents.** `POST /api/t/{tenant}/slim` (admins only,
+  `crates/napkin-web/src/slim_admin.rs`) slims a tenant's eligible documents
+  by the flags that are on, and answers 409 while both flags are off.
+  `?undo=true` writes every slim document back whole, and answers 409 while
+  either flag is on. It is a dry run that only reports unless `dry_run=false`.
+  Each document is its own background job (`Lane::Background`) and its own
+  `Base::At` write. A document saved in the meantime is reported as failed
+  (run again to take it), and an open session may see one `409` and reload.
+- **Blob safety (always on).** A blob put is durable (a unique temp file,
+  fsync, rename, fsync of the directory). Putting bytes that are already
+  there refreshes their age. The sweep keeps every blob linked by a live
+  document, a trashed one or a snapshot.
+- **Raw-copy saves (flag `raw_copy`, off by default).**
+  `clan_sdk::container::ClanBuilder::{add_raw, carry}` copy an unchanged member
+  from its source archive still compressed (its local header, data and CRC).
+  They do not inflate and deflate it again. A member the call writes is built
+  as before. The flag is a process-wide switch
+  (`clan_sdk::container::set_raw_copy`), set on every flags reload. With it
+  off, `add_raw` inflates and deflates exactly as `add_entry` does. Debug
+  builds and tests re-inflate and re-hash every raw entry. A golden per call
+  site (`crates/napkin-host/tests/raw_copy_golden.rs`) holds the entries to a
+  full rebuild's. Either way, the file is a complete `.clan`.
+
+The flags live in `<root>/.napkin/flags.json`, read at start and every 10 s
+(features/phase-0b-gens.clan). Turn them on one at a time, on UAT first:
+`raw_copy`, `frame_cache`, `slim_summary`, `slim_page`, then the backfill.
+To roll back, set a flag to false. Documents already slim stay readable.
+To make them whole, turn both slim flags off, wait for the reload, then run
+the backfill with `undo=true`.
 
 ---
 
@@ -2135,6 +2270,57 @@ no switch. The 3D client-circle engine (`app/src/orbs/`), its "Flat circles"
 setting (`napkin.circles.flat`) and the `<html data-orbs…>` attributes are gone.
 The agents keep their spheres from the one agent engine
 (`app/templates/shared/agent-sphere`, `app/src/shell/agents/AgentSphere.tsx`).
+
+### 12.7 The desk route: `GET /api/t/{tenant}/desk?paths=a,b,c`
+
+What the desk and the tool pages read of many documents, in one call, with no
+frame token minted and no frame opened (features/catalog-push §6). It replaces
+`Host.docOps(path)` (a `/d` open, a token, then `/decisions`, `/upstream` and
+`entry/data`) in `useDeskFacts.ts`, `useDocCounts.ts`, `lenses.ts` and
+`useProductionBlank.ts`. Tenant-gated like every `/api/t/{tenant}` route. Works
+with the `catalog` flag off (each document read once, transiently, never
+through the open-session cache) and on (an unmoved document answered from the
+catalog's version and upstream memo, with no document bytes read).
+
+`paths` is comma-separated store ids; each distinct path is answered once;
+more than 200 is a `400`. The reply is `{"docs": {"<path>": <answer>}}`:
+
+```jsonc
+{
+  "path": "doc-…", "version": "sha256:…",   // the version this answer describes
+  "editor": { "id": "…", "kind": "person|agent", "name": "…",
+              "actor": "human:…" | null, "at": "<timestamp>" } | null,
+  "calls": [ /* AttentionItem & { by?: "person|agent" } */ ],  // needsOf(view)
+  "thin": [ { "text": "…", "kind": "finding|fact|point" } ],  // thinOf(view.attention)
+  "upstreamChanged": { "title": "…" | null, "path": "doc-…" | null } | null,
+  "locked": false,        // lock.locked && no reopened part
+  "canLock": true,        // lock.can_lock
+  "decisions": 3,         // view.decisions.length
+  "fileCount": 10,        // manifest.file_count
+  "board": { "cards": 2, "themes": 1, "greenlit": 0 },     // boardCount(data)
+  "lenses": { "run": ["consumer"], "skipped": ["media"] }, // lensDots' inputs
+  "dataBlank": false      // productionDataBlank(data)
+}
+```
+
+- `editor` is the newest decision not superseded (else the newest). `you` is
+  the shell's to work out (`kind == "person" && actor == whoAmI().actor`, then
+  the name "You"), so the answer is the same for every viewer.
+- `upstreamChanged` is the first direct parent whose status is `changed`;
+  its `title` is `null` when the parent has none, and the shell keeps its
+  own fallback words.
+- `lenses` lists each lens once, in first-named order, from the first
+  `lenses_run` / `lenses_skipped` list in the data; the dots are
+  `run` filled, then `skipped` not in `run` dashed.
+- A Production film is blank when `fileCount <= 10 && dataBlank`
+  (`productionFilmBlank`).
+- When the decision chain does not read, the answer is `{path, version,
+  problem, fileCount, board, lenses, dataBlank}` without the desk facts, as
+  `useDeskFacts` skips a view with a `problem`.
+- A path that cannot be read (gone, another tenant's, not a document path) is
+  `{path, error}`; the shell reads it again when it changes.
+
+*Added 2026-12-08.*
 
 ## 13. People and agencies (napkin-web only)
 

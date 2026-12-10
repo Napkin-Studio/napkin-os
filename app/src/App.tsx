@@ -18,6 +18,7 @@ import { askAppToExport } from './shell/appExport'
 import Launcher from './shell/Launcher'
 import { LandingHome } from './shell/landing/LandingHome'
 import { useLanding } from './shell/landing/useLanding'
+import { followStream } from './shell/stream'
 import { initialsOf, jobOf, routeOfDocument, whoIs } from './shell/landing/model'
 import { PRODUCTION_APP_ID, productionDocUrl, toolById, toolOfApp } from './shell/landing/tools'
 import Toolbar from './components/Toolbar'
@@ -121,8 +122,9 @@ export default function App() {
   const updateReady = useUpdateReady()
   // The landing's data, read through the host. Not on the device's own home.
   // In a document too: the crew in the bar shows an agent while one works on it (its run, from the same listing).
+  // In a document, while the stream pushes their changes, its reads leave /apps and /clients out (features/catalog-push).
   const landing = useLanding(host, screen === 'home' || screen === 'app', !(device && !serverless),
-    screen === 'app' ? running?.artifactPath ?? null : null)
+    screen === 'app' ? running?.artifactPath ?? null : null, screen === 'app')
   // On a server with accounts: who is signed in, for the bar's way out.
   const [user, setUser] = useState<string | null>(null)
   // Who the history entries the shell writes are for (lastOpen.ts).
@@ -189,6 +191,9 @@ export default function App() {
   // A load from the host: the state is set when it answers, not in the effect.
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void refreshApps() }, [refreshApps])
+  // And again when the server says an app changed, or that this tab missed what did (features/catalog-push).
+  useEffect(() => followStream(host, { 'apps-changed': () => { void refreshApps() }, resync: () => { void refreshApps() } },
+    { back: () => { void refreshApps() } }), [refreshApps])
 
   // Go home. The host still opens its home document, so its session stands
   // where it always has between documents, but the shell draws the home itself

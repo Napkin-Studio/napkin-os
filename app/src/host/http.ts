@@ -29,6 +29,7 @@ import type {
   ClientReopenReply,
   ClientReviewReply,
   DecisionsView,
+  DeskAnswer,
   Host,
   HostEvents,
   InstalledApp,
@@ -136,6 +137,9 @@ async function text(path: string, init?: RequestInit): Promise<string> {
 function postJson(body: unknown): RequestInit {
   return { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
 }
+
+/** The most paths one desk read names (napkin-web desk.rs MAX_PATHS). */
+export const DESK_MAX = 200
 
 /** What napkin-web says as `code` when the token itself is refused (sandbox.rs `STALE_TOKEN`). */
 export const STALE_TOKEN = 'sandbox_token'
@@ -271,8 +275,38 @@ function saveBlob(blob: Blob, name: string) {
 let streamOnce: Promise<EventSource> | null = null
 
 function events(): Promise<EventSource> {
-  streamOnce ??= base().then(b => new EventSource(`${b}/events`, { withCredentials: true }))
+  streamOnce ??= base().then(b => watchStream(new EventSource(`${b}/events`, { withCredentials: true })))
   return streamOnce
+}
+
+// Whether the stream pushes (features/catalog-push). napkin-web opens every stream with `hello` (id'd
+// `<boot>.<seq>`), and only a server whose push is on says `{"push": true}` in it: the library events come from
+// the catalog, which follows writes only while its flag is on. A server that says hello without `push: true`, or
+// no hello at all (before push), never reads as live, so every consumer keeps polling as it always has. A later
+// hello (the server re-greeting after its flag moved) says it again. A drop clears it until the next hello; the
+// browser's reconnect sends `Last-Event-ID` itself, so the server replays or says `resync`.
+const stream = { open: false, pushes: false, live: false }
+const streamWatchers = new Set<(live: boolean) => void>()
+
+function streamSays() {
+  const live = stream.open && stream.pushes
+  if (live === stream.live) return
+  stream.live = live
+  for (const w of [...streamWatchers]) w(live)
+}
+
+function watchStream(es: EventSource): EventSource {
+  es.addEventListener('open', () => { stream.open = true; streamSays() })
+  es.addEventListener('error', () => { stream.open = false; stream.pushes = false; streamSays() })
+  es.addEventListener('hello', e => {
+    let said: unknown = null
+    try { said = JSON.parse((e as MessageEvent<string>).data) } catch { /* not JSON: says nothing */ }
+    // A hello arrived, so the stream is open (an `open` may not have been heard first).
+    stream.open = true
+    stream.pushes = (said as { push?: unknown } | null)?.push === true
+    streamSays()
+  })
+  return es
 }
 
 /**
@@ -409,6 +443,20 @@ export const httpHost: Host = {
   documentData: (path: string) => json<{ data: unknown; title?: string }>(`/d/${encodeURIComponent(path)}/data`),
   settleJob: (path: string, jobId: string) =>
     json<unknown>(`/d/${encodeURIComponent(path)}/jobs/${encodeURIComponent(jobId)}/settle`, { method: 'POST' }),
+  // One read per 200 paths (the route's most); a path with a comma cannot be named in the list and is left out.
+  desk: async (paths: readonly string[]) => {
+    const want = [...new Set(paths)].filter(p => !p.includes(','))
+    const docs: Record<string, DeskAnswer> = {}
+    for (let at = 0; at < want.length; at += DESK_MAX) {
+      const q = want.slice(at, at + DESK_MAX).map(encodeURIComponent).join(',')
+      const resp = await fetch(`${await base()}/desk?paths=${q}`, { credentials: 'same-origin' })
+      // A server older than the shell: no desk route, and the shell reads each document as before.
+      if (resp.status === 404 || resp.status === 405) return null
+      if (!resp.ok) throw new Error(`desk: ${resp.status}`)
+      Object.assign(docs, ((await resp.json()) as { docs?: Record<string, DeskAnswer> }).docs ?? {})
+    }
+    return docs
+  },
   docOps: async (path: string) => {
     const view = await json<OpenView>(`/d/${encodeURIComponent(path)}`)
     const origin = `${view.sandbox_origin ?? window.location.origin}/s/${view.token}`
@@ -535,5 +583,16 @@ export const httpHost: Host = {
     }
     source.addEventListener(event, listener as EventListener)
     return () => source.removeEventListener(event, listener as EventListener)
+  },
+
+  onStream: async cb => {
+    streamWatchers.add(cb)
+    try {
+      await events()
+    } catch {
+      // no session yet: nothing streams, and the watcher hears when it does
+    }
+    cb(stream.live)
+    return () => { streamWatchers.delete(cb) }
   },
 }

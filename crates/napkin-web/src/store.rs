@@ -27,7 +27,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use napkin_host::{
-    Base, BlobInfo, BlobStore, Change, DocId, HostError, HostResult, Library, PartStore, Version,
+    Base, BlobInfo, BlobStore, Change, DocId, HostError, HostResult, Library, PartStore, Stamp,
+    Version,
 };
 
 /// What a trashed document said about itself, and who trashed it.
@@ -43,11 +44,112 @@ pub struct TrashNote {
     pub by: Option<String>,
 }
 
+/// One durable change to a tenant's documents, as the write listeners hear it.
+#[derive(Debug, Clone)]
+pub struct StoreEvent {
+    /// The tenant's directory name.
+    pub tenant: String,
+    /// The tenant's directory.
+    pub tenant_root: PathBuf,
+    /// The document's id in this store (`doc-…`, `app-…`, `home-…`).
+    pub path: DocId,
+    pub kind: StoreEventKind,
+}
+
+#[derive(Debug, Clone)]
+pub enum StoreEventKind {
+    /// The bytes are on disk: `version` is the version of the bytes actually
+    /// stored, `stamp` the file as a fresh descriptor sees it after the write.
+    Written {
+        version: Version,
+        stamp: Option<Stamp>,
+    },
+    Trashed,
+    Restored,
+    Purged,
+}
+
+/// A write listener: called on the blocking thread after every durable write.
+pub type StoreListener = Arc<dyn Fn(&StoreEvent) + Send + Sync>;
+
 pub struct TenantStore {
     root: PathBuf,
     /// One lock per document path: the version check and the write are one
     /// critical section, so two writers from the same version cannot both win.
     locks: Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>,
+    /// The tenant's catalog, once the `catalog` flag has been on for one of
+    /// its requests (`catalog_store.rs`). Never set while the flag is off.
+    catalog: std::sync::OnceLock<Arc<crate::catalog_store::CatalogStore>>,
+    /// Bytes of documents (`doc-…`) read from disk, for tests and logs.
+    doc_bytes_read: AtomicU64,
+    /// Counts this process's completed writes to the tenant (documents, templates, trash). A read cached or
+    /// shared across requests is keyed by it, so no request is ever answered from work that began before a
+    /// write it should see (features/phase-0a.clan).
+    writes: AtomicU64,
+    /// What each kind of write changes, for caches and `ETag`s that answer before any work.
+    gens: Gens,
+    /// Told about every durable write, after it lands (see [`StoreEvent`]).
+    listeners: std::sync::RwLock<Vec<Listener>>,
+    /// The deployment's flags, shared with `AppCtx` so a reload reaches every
+    /// tenant; [`Self::prepare`] reads `slim_page` and `slim_summary`. None
+    /// in a store made without them: nothing is slimmed.
+    flags: Option<Arc<parking_lot::RwLock<crate::flags::Flags>>>,
+}
+
+/// A function told about every durable write of a tenant, on the thread that wrote (a blocking thread).
+pub type Listener = StoreListener;
+
+/// A tenant's write generations (features/phase-0b-gens.clan). Each moves after a write of its kind lands,
+/// never before, so a cache keyed by them is never older than a write a request should see.
+#[derive(Default)]
+pub struct Gens {
+    /// Any library document written, trashed or restored.
+    pub doc: AtomicU64,
+    /// Any app template installed or removed.
+    pub apps: AtomicU64,
+    /// The client registry.
+    pub registry: AtomicU64,
+    per_app: Mutex<HashMap<String, u64>>,
+}
+
+impl Gens {
+    fn get(a: &AtomicU64) -> u64 {
+        a.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    fn bump(a: &AtomicU64) {
+        a.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+    /// Documents written, trashed or restored.
+    pub fn doc(&self) -> u64 {
+        Self::get(&self.doc)
+    }
+    /// Templates installed or removed.
+    pub fn apps(&self) -> u64 {
+        Self::get(&self.apps)
+    }
+    /// The client registry.
+    pub fn registry(&self) -> u64 {
+        Self::get(&self.registry)
+    }
+    /// Writes touching `app`'s documents or template.
+    pub fn app(&self, app: &str) -> u64 {
+        self.per_app
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(app)
+            .copied()
+            .unwrap_or(0)
+    }
+    fn bump_app(&self, app: Option<&str>) {
+        if let Some(app) = app {
+            *self
+                .per_app
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .entry(app.to_string())
+                .or_default() += 1;
+        }
+    }
 }
 
 /// Distinguishes the temp files of concurrent writers within one process.
@@ -58,12 +160,245 @@ impl TenantStore {
         Self {
             root,
             locks: Mutex::new(HashMap::new()),
+            writes: AtomicU64::new(0),
+            gens: Gens::default(),
+            listeners: std::sync::RwLock::new(Vec::new()),
+            flags: None,
+            catalog: std::sync::OnceLock::new(),
+            doc_bytes_read: AtomicU64::new(0),
         }
+    }
+
+    /// Give this store its catalog; `false` when it has one already.
+    pub fn set_catalog(&self, c: Arc<crate::catalog_store::CatalogStore>) -> bool {
+        self.catalog.set(c).is_ok()
+    }
+
+    /// The tenant's catalog, when one was made (whether or not it may answer).
+    pub fn catalog_store(&self) -> Option<&Arc<crate::catalog_store::CatalogStore>> {
+        self.catalog.get()
+    }
+
+    /// How many bytes of documents this store has read from disk.
+    pub fn document_bytes_read(&self) -> u64 {
+        self.doc_bytes_read.load(Ordering::Relaxed)
+    }
+
+    fn count_read(&self, id: &DocId, n: usize) {
+        if id.as_str().starts_with("doc-") {
+            self.doc_bytes_read.fetch_add(n as u64, Ordering::Relaxed);
+        }
+    }
+
+    /// Where `id` lives on disk, or a refusal (see `path_for`).
+    pub fn file_of(&self, id: &DocId) -> HostResult<PathBuf> {
+        self.path_for(id)
+    }
+
+    /// The tenant this store holds: its directory's name.
+    pub fn tenant(&self) -> String {
+        self.root
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    }
+
+    /// Read the slim switches from `flags` on every write.
+    pub fn with_flags(mut self, flags: Arc<parking_lot::RwLock<crate::flags::Flags>>) -> Self {
+        self.flags = Some(flags);
+        self
+    }
+
+    /// `(slim_page, slim_summary)` as the flags say now.
+    fn slim_switches(&self) -> (bool, bool) {
+        self.flags.as_ref().map_or((false, false), |f| {
+            let f = f.read();
+            (f.slim_page, f.slim_summary)
+        })
+    }
+
+    /// The tenant's write generations.
+    pub fn gens(&self) -> &Gens {
+        &self.gens
+    }
+
+    /// Be told about every durable write of this tenant, after it lands.
+    pub fn add_listener(&self, listener: Listener) {
+        self.listeners
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(listener);
+    }
+
+    fn tell(&self, path: &DocId, kind: StoreEventKind) {
+        let listeners = self
+            .listeners
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        if listeners.is_empty() {
+            return;
+        }
+        let event = StoreEvent {
+            tenant: self.tenant(),
+            tenant_root: self.root.clone(),
+            path: path.clone(),
+            kind,
+        };
+        for l in listeners {
+            // A listener is told, never trusted: one that panics does not undo or fail the write.
+            if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| l(&event))).is_err() {
+                tracing::warn!(path = %event.path, "a store listener panicked");
+            }
+        }
+    }
+
+    /// How many writes this process has completed for the tenant.
+    pub fn generation(&self) -> u64 {
+        self.writes.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn wrote(&self) {
+        self.writes
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Move the generations a write of `id` changes (features/phase-0b-gens.clan): a document moves `doc` and
+    /// its app's; a template moves `apps` and that app's; the client registry moves `registry`.
+    fn after_write(&self, id: &DocId, bytes: &[u8]) {
+        let name = id.as_str();
+        let app_of = || {
+            clan_sdk::ClanFile::from_bytes(bytes.to_vec())
+                .ok()
+                .and_then(|c| c.manifest().app.as_ref().map(|a| a.app_id.clone()))
+        };
+        if name.starts_with("doc-") {
+            Gens::bump(&self.gens.doc);
+            self.gens.bump_app(app_of().as_deref());
+        } else if name.starts_with("app-") {
+            Gens::bump(&self.gens.apps);
+            self.gens.bump_app(app_of().as_deref());
+        } else if name.starts_with("home-clients-") {
+            Gens::bump(&self.gens.registry);
+        }
+        self.wrote();
+    }
+
+    /// Move a document to the trash (see [`Self::trash_inner`]).
+    pub fn trash(&self, id: &DocId, now_ms: u128, by: Option<&str>) -> HostResult<()> {
+        let app = self.trash_inner(id, now_ms, by)?;
+        Gens::bump(&self.gens.doc);
+        self.gens.bump_app(app.as_deref());
+        self.wrote();
+        self.tell(id, StoreEventKind::Trashed);
+        Ok(())
+    }
+
+    /// Bring a document back from the trash (see [`Self::restore_inner`]).
+    pub fn restore(&self, id: &DocId) -> HostResult<()> {
+        let app = self.restore_inner(id)?;
+        Gens::bump(&self.gens.doc);
+        self.gens.bump_app(app.as_deref());
+        self.wrote();
+        self.tell(id, StoreEventKind::Restored);
+        Ok(())
     }
 
     /// This tenant's directory.
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// The stored form of `bytes`, about to be written as `path`: called by
+    /// [`PartStore::apply`] before the version check and the durable write, and
+    /// the place any blob put of that write happens. The bytes unchanged
+    /// unless a flag says otherwise.
+    ///
+    /// With `slim_page` or `slim_summary` on, a library document of the apps
+    /// [`napkin_host::view::SLIM_APPS`] names is kept slim
+    /// ([`napkin_host::view::slim_form`]): its page goes into this tenant's
+    /// file store and its projection is kept as its stamp. Never an app
+    /// template or the home page (not `doc-`), and never Production, whose
+    /// bytes are exact by contract (not in `SLIM_APPS`). A document that cannot
+    /// be slimmed is stored whole: slimming never costs a save.
+    pub fn prepare(&self, path: &DocId, bytes: Vec<u8>) -> HostResult<Vec<u8>> {
+        let (page, summary) = self.slim_switches();
+        if !(page || summary) || !path.as_str().starts_with("doc-") {
+            return Ok(bytes);
+        }
+        match napkin_host::view::slim_form(&bytes, self, page, summary) {
+            Ok(Some(slim)) => Ok(slim),
+            Ok(None) => Ok(bytes),
+            Err(e) => {
+                tracing::warn!(doc = %path, error = %e, "stored whole: no slim form");
+                Ok(bytes)
+            }
+        }
+    }
+
+    /// Whether [`Self::prepare`] can change anything now: when not, a write
+    /// stores the change's bytes without copying them.
+    fn prepares(&self) -> bool {
+        let (page, summary) = self.slim_switches();
+        page || summary
+    }
+
+    /// [`PartStore::apply`], with the bytes it stored when they are not the
+    /// change's own.
+    fn apply_kept(&self, change: &Change) -> HostResult<(Version, Option<Vec<u8>>)> {
+        let prepared = if self.prepares() {
+            Some(self.prepare(&change.doc, change.bytes.clone())?)
+        } else {
+            None
+        }
+        .filter(|b| *b != change.bytes);
+        let stored: &[u8] = prepared.as_deref().unwrap_or(&change.bytes);
+        let path = self.path_for(&change.doc)?;
+        let lock = self.lock_for(&path);
+        let _held = lock.lock().unwrap_or_else(|p| p.into_inner());
+        let current = match std::fs::read(&path) {
+            Ok(b) => Some(Version::of_archive(&b)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(HostError::internal(e.to_string())),
+        };
+        match (&change.base, &current) {
+            (Base::Absent, Some(latest)) => {
+                return Err(HostError::conflict_with_latest(
+                    format!("{} already exists", change.doc),
+                    latest.as_str(),
+                ))
+            }
+            (Base::At(_), None) => {
+                return Err(HostError::not_found(format!(
+                    "{}: no such document",
+                    change.doc
+                )))
+            }
+            (Base::At(v), Some(latest)) if v != latest => {
+                return Err(HostError::conflict_with_latest(
+                    "This project was saved from somewhere else since you opened it.",
+                    latest.as_str(),
+                ))
+            }
+            _ => {}
+        }
+        let dir = path.parent().expect("a document path has a parent");
+        std::fs::create_dir_all(dir).map_err(|e| HostError::internal(e.to_string()))?;
+        write_durably(dir, &path, stored)?;
+        let version = match &prepared {
+            Some(b) => Version::of_archive(b),
+            None => change.archive_version(),
+        };
+        crate::timing::note_written(stored.len());
+        self.after_write(&change.doc, stored);
+        self.tell(
+            &change.doc,
+            StoreEventKind::Written {
+                version: version.clone(),
+                stamp: stamp_of(&path),
+            },
+        );
+        Ok((version, prepared))
     }
 
     /// Where this tenant's snapshots live (never listed in the library).
@@ -90,7 +425,12 @@ impl TenantStore {
     /// Only `doc-` documents: an app template or the home page is never trashed.
     /// What the Trash page shows (title, tool, client, who) is read from the
     /// document and kept beside it in `<ms>-<slug>.json`.
-    pub fn trash(&self, id: &DocId, now_ms: u128, by: Option<&str>) -> HostResult<()> {
+    fn trash_inner(
+        &self,
+        id: &DocId,
+        now_ms: u128,
+        by: Option<&str>,
+    ) -> HostResult<Option<String>> {
         if !id.as_str().starts_with("doc-") {
             return Err(HostError::bad_request("only a document can be deleted"));
         }
@@ -134,7 +474,7 @@ impl TenantStore {
         if let Some(d) = path.parent() {
             sync_dir(d);
         }
-        Ok(())
+        Ok(note.app_id)
     }
 
     /// Every trashed document, as `(id, trashed_at_ms)`, newest first. A
@@ -167,7 +507,7 @@ impl TenantStore {
 
     /// Put the newest trashed copy of `id` back. A 409 when a document of that
     /// id is in the library already, a 404 when nothing of it is in the trash.
-    pub fn restore(&self, id: &DocId) -> HostResult<()> {
+    fn restore_inner(&self, id: &DocId) -> HostResult<Option<String>> {
         let path = self.path_for(id)?;
         let lock = self.lock_for(&path);
         let _held = lock.lock().unwrap_or_else(|p| p.into_inner());
@@ -185,6 +525,8 @@ impl TenantStore {
                 "{id} is in the library already"
             )));
         }
+        // The note goes with the restore: read which tool the document belongs to first.
+        let app_id = self.trash_note(id, ms).app_id;
         let io = |e: std::io::Error| HostError::internal(e.to_string());
         let dir = path.parent().expect("a document path has a parent");
         std::fs::create_dir_all(dir).map_err(io)?;
@@ -195,7 +537,7 @@ impl TenantStore {
         )));
         sync_dir(dir);
         sync_dir(&self.trash_dir());
-        Ok(())
+        Ok(app_id)
     }
 
     /// Retire the tools in `apps` from this tenant (features/territories-removal.clan): every
@@ -248,11 +590,17 @@ impl TenantStore {
                     continue;
                 }
                 sync_dir(&self.apps_dir());
+                Gens::bump(&self.gens.apps);
+                self.gens.bump_app(Some(app));
+                self.wrote();
             }
             if !failed.iter().any(|f| f == app) {
                 let _ = std::fs::create_dir_all(&done)
                     .and_then(|()| std::fs::write(done.join(slugify(app)), format!("{now_ms}\n")));
             }
+        }
+        if !moved.is_empty() {
+            self.wrote();
         }
         moved
     }
@@ -270,6 +618,7 @@ impl TenantStore {
                 std::fs::remove_file(self.trash_dir().join(&name))
                     .map_err(|e| HostError::internal(e.to_string()))?;
                 let _ = std::fs::remove_file(self.trash_dir().join(name.replace(".clan", ".json")));
+                self.tell(&id, StoreEventKind::Purged);
             }
             out.push(id);
         }
@@ -359,6 +708,38 @@ pub(crate) fn write_durably(dir: &Path, target: &Path, bytes: &[u8]) -> HostResu
     Ok(())
 }
 
+/// `path` as a fresh descriptor sees it: inode, size and mtime from `fstat`.
+pub fn stamp_of(path: &Path) -> Option<Stamp> {
+    let m = std::fs::File::open(path).ok()?.metadata().ok()?;
+    Some(stamp_of_meta(&m))
+}
+
+/// The [`Stamp`] of metadata already in hand.
+pub fn stamp_of_meta(m: &std::fs::Metadata) -> Stamp {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        Stamp {
+            inode: m.ino(),
+            size: m.size(),
+            mtime_ns: m.mtime().saturating_mul(1_000_000_000) + m.mtime_nsec(),
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let mtime_ns = m
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_nanos() as i64);
+        Stamp {
+            inode: 0,
+            size: m.len(),
+            mtime_ns,
+        }
+    }
+}
+
 fn sync_dir(dir: &Path) {
     if let Ok(d) = std::fs::File::open(dir) {
         let _ = d.sync_all();
@@ -376,7 +757,27 @@ pub fn app_id(app: &str) -> DocId {
 impl PartStore for TenantStore {
     fn read(&self, id: &DocId) -> HostResult<Vec<u8>> {
         let path = self.path_for(id)?;
-        std::fs::read(&path).map_err(|e| HostError::not_found(format!("{id}: {e}")))
+        let bytes = std::fs::read(&path).map_err(|e| HostError::not_found(format!("{id}: {e}")))?;
+        self.count_read(id, bytes.len());
+        Ok(bytes)
+    }
+
+    /// Open, `fstat` the descriptor, read through it: the stamp is of the very
+    /// file the bytes came from.
+    fn read_stamped(&self, id: &DocId) -> HostResult<(Vec<u8>, Option<Stamp>)> {
+        use std::io::Read as _;
+        let path = self.path_for(id)?;
+        let nf = |e: std::io::Error| HostError::not_found(format!("{id}: {e}"));
+        let mut f = std::fs::File::open(&path).map_err(nf)?;
+        let m = f.metadata().map_err(nf)?;
+        let mut bytes = Vec::with_capacity(m.len() as usize);
+        f.read_to_end(&mut bytes).map_err(nf)?;
+        self.count_read(id, bytes.len());
+        Ok((bytes, Some(stamp_of_meta(&m))))
+    }
+
+    fn stamp(&self, id: &DocId) -> Option<Stamp> {
+        stamp_of(&self.path_for(id).ok()?)
     }
 
     fn exists(&self, id: &DocId) -> bool {
@@ -390,41 +791,14 @@ impl PartStore for TenantStore {
     /// `Base::At` on a missing document is a 404. The bytes go to a temp file
     /// beside the target, are fsynced, renamed over it, and the directory is
     /// fsynced, so an answered write survives a kill and a reader never sees
-    /// half a file.
+    /// half a file. The bytes written are [`TenantStore::prepare`]'s, and the
+    /// version returned is theirs.
     fn apply(&self, change: &Change) -> HostResult<Version> {
-        let path = self.path_for(&change.doc)?;
-        let lock = self.lock_for(&path);
-        let _held = lock.lock().unwrap_or_else(|p| p.into_inner());
-        let current = match std::fs::read(&path) {
-            Ok(b) => Some(Version::of_archive(&b)),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(e) => return Err(HostError::internal(e.to_string())),
-        };
-        match (&change.base, &current) {
-            (Base::Absent, Some(latest)) => {
-                return Err(HostError::conflict_with_latest(
-                    format!("{} already exists", change.doc),
-                    latest.as_str(),
-                ))
-            }
-            (Base::At(_), None) => {
-                return Err(HostError::not_found(format!(
-                    "{}: no such document",
-                    change.doc
-                )))
-            }
-            (Base::At(v), Some(latest)) if v != latest => {
-                return Err(HostError::conflict_with_latest(
-                    "This project was saved from somewhere else since you opened it.",
-                    latest.as_str(),
-                ))
-            }
-            _ => {}
-        }
-        let dir = path.parent().expect("a document path has a parent");
-        std::fs::create_dir_all(dir).map_err(|e| HostError::internal(e.to_string()))?;
-        write_durably(dir, &path, &change.bytes)?;
-        Ok(change.archive_version())
+        Ok(self.apply_kept(change)?.0)
+    }
+
+    fn apply_stored(&self, change: &Change) -> HostResult<(Version, Option<Vec<u8>>)> {
+        self.apply_kept(change)
     }
 
     fn blobs(&self) -> Option<&dyn BlobStore> {
@@ -459,19 +833,35 @@ impl TenantStore {
 }
 
 impl BlobStore for TenantStore {
+    /// Never overwritten: a file already stored only has its time refreshed,
+    /// so a sweep counts its grace period from the latest put and does not
+    /// remove a file a save is about to link again. A new file is written
+    /// whole under a name no other writer uses, synced, then renamed, so a
+    /// reader never sees half a file and a crash never leaves one.
     fn put(&self, bytes: &[u8]) -> HostResult<String> {
         let sha = clan_sdk::hash::sha256_prefixed(bytes);
         let path = self.blob_path(&sha)?;
-        if path.exists() {
-            return Ok(sha); // never overwritten
+        match std::fs::File::options().write(true).open(&path) {
+            Ok(f) => {
+                f.set_modified(std::time::SystemTime::now())
+                    .map_err(|e| HostError::internal(e.to_string()))?;
+                return Ok(sha);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(HostError::internal(e.to_string())),
         }
         let dir = path.parent().expect("a blob path has a parent");
         std::fs::create_dir_all(dir).map_err(|e| HostError::internal(e.to_string()))?;
-        // Written whole beside it, then renamed: a reader never sees half a file.
-        let tmp = dir.join(format!(".tmp-{}-{}", std::process::id(), &sha[7..15]));
-        std::fs::write(&tmp, bytes).map_err(|e| HostError::internal(e.to_string()))?;
-        std::fs::rename(&tmp, &path).map_err(|e| HostError::internal(e.to_string()))?;
+        write_durably(dir, &path, bytes)?;
         Ok(sha)
+    }
+
+    fn written_at(&self, sha256: &str) -> Option<u64> {
+        let m = std::fs::metadata(self.blob_path(sha256).ok()?).ok()?;
+        let t = m.modified().ok()?;
+        t.duration_since(std::time::UNIX_EPOCH)
+            .ok()
+            .map(|d| d.as_secs())
     }
 
     fn get(&self, sha256: &str) -> HostResult<Vec<u8>> {
@@ -499,7 +889,7 @@ impl BlobStore for TenantStore {
             for f in files.flatten() {
                 let hex = f.file_name().to_string_lossy().to_string();
                 if hex.len() != 64 {
-                    continue; // a .tmp- file mid-write
+                    continue; // a .tmp file mid-write
                 }
                 let written_at = f
                     .metadata()
@@ -585,6 +975,15 @@ impl Library for TenantStore {
         Ok(DocId::new(format!("home-{}", slugify(version_tag))))
     }
 
+    /// The catalog, while the `catalog` flag is on (checked at each call).
+    fn catalog(&self) -> Option<&napkin_host::catalog::Catalog> {
+        self.catalog.get().and_then(|c| c.answering())
+    }
+
+    fn catalog_rescan(&self) -> usize {
+        self.catalog.get().map_or(0, |c| c.rescan())
+    }
+
     fn fork_branch(&self, parent: &DocId, agent: &str) -> DocId {
         // Branches are siblings of the parent, exactly as on disk: the id keeps
         // the parent's slug and gains the agent's name.
@@ -593,6 +992,57 @@ impl Library for TenantStore {
             .strip_prefix("doc-")
             .unwrap_or(parent.as_str());
         doc_id(&format!("{slug}.{agent}"))
+    }
+
+    /// Trashed documents (`trash/<ms>-<slug>.clan`) and snapshots
+    /// (`snapshots/<slug>/<ms>-<reason>-<hex>.clan`), named from the tenant
+    /// root: both can come back, so the files they link must stay.
+    fn kept(&self) -> Vec<String> {
+        let clans = |dir: &Path| -> Vec<String> {
+            let Ok(rd) = std::fs::read_dir(dir) else {
+                return Vec::new();
+            };
+            rd.flatten()
+                .filter_map(|e| e.file_name().into_string().ok())
+                .filter(|n| n.ends_with(".clan") && !n.starts_with('.'))
+                .collect()
+        };
+        let mut out: Vec<String> = clans(&self.trash_dir())
+            .into_iter()
+            .map(|n| format!("trash/{n}"))
+            .collect();
+        if let Ok(rd) = std::fs::read_dir(self.snapshots_dir()) {
+            for d in rd.flatten().filter(|e| e.path().is_dir()) {
+                let Ok(slug) = d.file_name().into_string() else {
+                    continue;
+                };
+                out.extend(
+                    clans(&d.path())
+                        .into_iter()
+                        .map(|n| format!("snapshots/{slug}/{n}")),
+                );
+            }
+        }
+        out.sort();
+        out
+    }
+
+    fn read_kept(&self, name: &str) -> HostResult<Vec<u8>> {
+        let parts: Vec<&str> = name.split('/').collect();
+        let shaped = match parts.as_slice() {
+            ["trash", f] | ["snapshots", _, f] => f.ends_with(".clan"),
+            _ => false,
+        };
+        let plain = parts
+            .iter()
+            .all(|p| !p.is_empty() && *p != "." && *p != ".." && !p.contains('\\'));
+        if !shaped || !plain {
+            return Err(HostError::bad_request(format!(
+                "not a kept archive: {name}"
+            )));
+        }
+        std::fs::read(self.root.join(name))
+            .map_err(|_| HostError::not_found(format!("no kept archive {name}")))
     }
 }
 

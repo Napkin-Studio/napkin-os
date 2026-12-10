@@ -61,27 +61,30 @@ async fn sweep(
     account: Option<Extension<Account>>,
     Query(q): Query<SweepQuery>,
 ) -> ApiResult<Json<Value>> {
-    if let Some(Extension(a)) = &account {
-        if !is_admin(&a.username) {
-            return Err(ApiError::new(
-                403,
-                "Only a Napkin admin can clear unused files.",
-            ));
+    crate::timing::blocking(crate::timing::Lane::Background, move || {
+        if let Some(Extension(a)) = &account {
+            if !is_admin(&a.username) {
+                return Err(ApiError::new(
+                    403,
+                    "Only a Napkin admin can clear unused files.",
+                ));
+            }
         }
-    }
-    let ws = ctx.workspace(&tenant);
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
-    let grace = q.grace_days.unwrap_or(DEFAULT_GRACE_DAYS) * 24 * 3600;
-    let r = blobs::sweep(&*ws.store, now, grace, q.dry_run)?;
-    Ok(Json(json!({
-        "ok": true,
-        "dry_run": r.dry_run,
-        "referenced": r.referenced,
-        "young": r.young,
-        "removed": r.removed,
-    })))
+        let ws = ctx.workspace(&tenant);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let grace = q.grace_days.unwrap_or(DEFAULT_GRACE_DAYS) * 24 * 3600;
+        let r = blobs::sweep(&*ws.store, now, grace, q.dry_run)?;
+        Ok(Json(json!({
+            "ok": true,
+            "dry_run": r.dry_run,
+            "referenced": r.referenced,
+            "young": r.young,
+            "removed": r.removed,
+        })))
+    })
+    .await
 }
 
 /// The picture type of `bytes` by its first bytes, or `None` when it is not a picture.
@@ -104,30 +107,33 @@ async fn picture(
     Tenant(tenant): Tenant,
     Path((_t, sha)): Path<(String, String)>,
 ) -> ApiResult<Response> {
-    let hex = sha.strip_prefix("sha256:").unwrap_or(&sha);
-    if hex.len() != 64
-        || !hex
-            .bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-    {
-        return Err(ApiError::new(400, "name a picture by its sha256"));
-    }
-    let ws = ctx.workspace(&tenant);
-    let not_here = || ApiError::new(404, "this workspace holds no such picture");
-    let store = ws.store.blobs().ok_or_else(not_here)?;
-    let bytes = store
-        .get(&format!("sha256:{hex}"))
-        .map_err(|_| not_here())?;
-    let ct = picture_type(&bytes).ok_or_else(not_here)?;
-    Ok((
-        [
-            (header::CONTENT_TYPE, ct),
-            (
-                header::CACHE_CONTROL,
-                "private, max-age=31536000, immutable",
-            ),
-        ],
-        bytes,
-    )
-        .into_response())
+    crate::timing::blocking(crate::timing::Lane::Free, move || {
+        let hex = sha.strip_prefix("sha256:").unwrap_or(&sha);
+        if hex.len() != 64
+            || !hex
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        {
+            return Err(ApiError::new(400, "name a picture by its sha256"));
+        }
+        let ws = ctx.workspace(&tenant);
+        let not_here = || ApiError::new(404, "this workspace holds no such picture");
+        let store = ws.store.blobs().ok_or_else(not_here)?;
+        let bytes = store
+            .get(&format!("sha256:{hex}"))
+            .map_err(|_| not_here())?;
+        let ct = picture_type(&bytes).ok_or_else(not_here)?;
+        Ok((
+            [
+                (header::CONTENT_TYPE, ct),
+                (
+                    header::CACHE_CONTROL,
+                    "private, max-age=31536000, immutable",
+                ),
+            ],
+            bytes,
+        )
+            .into_response())
+    })
+    .await
 }

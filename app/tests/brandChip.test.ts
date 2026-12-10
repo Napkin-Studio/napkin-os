@@ -46,7 +46,12 @@ function run(html: string, opts: { targets: Target[][]; data?: Record<string, un
     getElementById: (id: string) => (id === 'bcChip' ? mount : null),
     addEventListener: (t: string, f: (e: unknown) => void) => { (listeners[t] ??= []).push(f) },
   }
-  const window: Record<string, unknown> = { __CLAN__: { data: opts.data ?? {} }, addEventListener: () => {} }
+  const winListeners: Record<string, ((e: unknown) => void)[]> = {}
+  const parent = {}
+  const window: Record<string, unknown> = {
+    __CLAN__: { data: opts.data ?? {} }, parent,
+    addEventListener: (t: string, f: (e: unknown) => void) => { (winListeners[t] ??= []).push(f) },
+  }
   vm.runInNewContext(chipScript(html), { document, window, navigator: { userAgent: 'Linux' }, fetch, Promise, JSON, Date, isNaN, Array, Object, String })
   const chip = window.__bcChip as { reload: () => Promise<void>; poll: () => Promise<boolean>; state: { open: boolean } }
   const click = (sel: { attr: string; value?: string }) => {
@@ -54,7 +59,10 @@ function run(html: string, opts: { targets: Target[][]; data?: Record<string, un
     mount.contains = () => true
     listeners.click.forEach(f => f({ target }))
   }
-  return { mount, posts, chip, click }
+  /** A message posted to the page, from the shell (`window.parent`) unless another source is named. */
+  const message = (data: unknown, source: unknown = parent) => (winListeners.message ?? []).forEach(f => f({ source, data }))
+  const reads = () => calls
+  return { mount, posts, chip, click, message, reads }
 }
 const settle = () => new Promise(r => setTimeout(r, 20))
 
@@ -151,3 +159,27 @@ for (const [name, html] of [['Brief Maker', brief], ['Research', research]] as c
     assert.match(mount.innerHTML, /data-bc="update"/)
   })
 }
+
+const deck = readFileSync(new URL('templates/deck-maker/index.html', root), 'utf8')
+
+for (const [name, html] of [['Brief Maker', brief], ['Research', research]] as const) {
+  test(`${name}: the shell's clan:brand-changed reads the targets at once; the 20 s poll stays (features/catalog-push)`, async () => {
+    const held = T({ attached: true, version: 2, held_version: 2 })
+    const { mount, message, reads } = run(html, { targets: [[held], [{ ...held, version: 3 }]] })
+    await settle()
+    assert.equal(reads(), 1, 'the first load')
+    message({ type: 'clan:brand-changed' }, {})
+    message({ type: 'clan:other' })
+    await settle()
+    assert.equal(reads(), 1, 'another source, or another message, reads nothing')
+    message({ type: 'clan:brand-changed' })
+    await settle()
+    assert.equal(reads(), 2)
+    assert.match(mount.innerHTML, /Brand Clan updated/)
+    assert.match(html, /var POLL_MS = 20000;[\s\S]*setInterval\(poll, POLL_MS\)/)
+  })
+}
+
+test('Deck: the Look card hears clan:brand-changed from the shell beside its 20 s poll (features/catalog-push)', () => {
+  assert.match(deck, /setInterval\(pollBrandTargets, BC_POLL_MS\);[^\n]*\n[^\n]*\n {2}if \(typeof window !== 'undefined' && window\.addEventListener\) window\.addEventListener\('message', function \(e\) \{ if \(e\.source === window\.parent && e\.data && e\.data\.type === 'clan:brand-changed'\) pollBrandTargets\(\); \}\);/)
+})

@@ -147,7 +147,7 @@ The Deck never searches the web and never launches research on its own.
 ## Spin-off
 
 The Deck template declares `app.spinoff { accepts: [ie.napkin.brief-maker, ie.napkin.campaign-research,
-ie.napkin.production, ie.napkin.ideation], upstream: true }` (Territories was removed 2026-12-06), no map and no lift, and its version is `0.6.0` (`crates/clan-sdk/examples/make_deck_maker.rs`,
+ie.napkin.production, ie.napkin.ideation], upstream: true }` (Territories was removed 2026-12-06), no map and no lift, and its version is `0.7.0` (`crates/clan-sdk/examples/make_deck_maker.rs`,
 which asserts both; `crates/clan-sdk/tests/spinoff.rs` runs it).
 A deck spun off from a Brief Maker, Research Tool, Production, Territories or Ideation document (an Ideation board has Territories'
 shape, `docs/contracts/ideation.md`, and is read the same way) carries that document whole, frozen, under

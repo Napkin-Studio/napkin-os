@@ -10,10 +10,15 @@
 //! contract (spec §14) — callers only pay for the entries they request.
 //!
 //! [`ClanBuilder`] is the writer: it collects entries, computes their
-//! SHA-256 digests into the manifest, and serialises a new archive.
+//! SHA-256 digests into the manifest, and serialises a new archive. An entry
+//! carried unchanged from another archive ([`ClanBuilder::add_raw`],
+//! [`ClanBuilder::carry`]) can be copied still compressed, without inflating
+//! and deflating it again, when raw copy is on ([`set_raw_copy`]).
 
 use std::io::{Cursor, Read, Write};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
@@ -25,9 +30,42 @@ use crate::manifest::Manifest;
 /// The well-known path of the manifest within every archive.
 pub const MANIFEST_PATH: &str = "manifest.yaml";
 
+/// Raw copy for every [`ClanBuilder`] in the process that does not choose for
+/// itself (features/slim-raw-copy.clan, flag `raw_copy`). Off by default.
+static RAW_COPY: AtomicBool = AtomicBool::new(false);
+
+/// Turn raw copy on or off for every builder that does not choose for itself
+/// ([`ClanBuilder::raw_copy`]). The web host sets it from its `raw_copy` flag.
+pub fn set_raw_copy(on: bool) {
+    raw_copy_from_env();
+    RAW_COPY.store(on, Ordering::Relaxed);
+}
+
+/// Whether builders copy carried entries still compressed by default.
+pub fn raw_copy_enabled() -> bool {
+    raw_copy_from_env();
+    RAW_COPY.load(Ordering::Relaxed)
+}
+
+/// In debug builds, `CLAN_RAW_COPY=1` starts the process with raw copy on, so
+/// any test suite can be run both ways; [`set_raw_copy`] still wins. Release
+/// builds read only the switch, which the web host sets from its flags.
+fn raw_copy_from_env() {
+    #[cfg(debug_assertions)]
+    {
+        static ENV: std::sync::Once = std::sync::Once::new();
+        ENV.call_once(|| {
+            if std::env::var_os("CLAN_RAW_COPY").is_some_and(|v| v == "1") {
+                RAW_COPY.store(true, Ordering::Relaxed);
+            }
+        });
+    }
+}
+
 /// Lazy reader over an in-memory `.clan` archive.
 pub struct ClanFile {
-    raw: Vec<u8>,
+    // Shared, so a builder can carry entries out of it without copying it.
+    raw: Arc<Vec<u8>>,
     manifest: Manifest,
 }
 
@@ -43,7 +81,10 @@ impl ClanFile {
         // The manifest is the only guaranteed upfront read (spec §14).
         let manifest_bytes = read_named(&raw, MANIFEST_PATH)?;
         let manifest = Manifest::from_yaml(&manifest_bytes)?;
-        Ok(Self { raw, manifest })
+        Ok(Self {
+            raw: Arc::new(raw),
+            manifest,
+        })
     }
 
     /// The parsed manifest.
@@ -82,7 +123,7 @@ impl ClanFile {
     /// True if the archive contains an entry at `path`. Consults the ZIP
     /// central directory only — the entry is never decompressed.
     pub fn has_entry(&self, path: &str) -> bool {
-        let cursor = Cursor::new(&self.raw);
+        let cursor = Cursor::new(self.raw.as_slice());
         match ZipArchive::new(cursor) {
             Ok(archive) => archive.index_for_name(path).is_some(),
             Err(_) => false,
@@ -95,6 +136,12 @@ impl ClanFile {
         &self.raw
     }
 
+    /// The raw archive bytes, consuming the reader (no copy when nothing else
+    /// shares them).
+    pub fn into_raw_bytes(self) -> Vec<u8> {
+        Arc::try_unwrap(self.raw).unwrap_or_else(|shared| shared.as_ref().clone())
+    }
+
     /// `sha256:<hex>` digest of the whole archive.
     pub fn sha256(&self) -> String {
         hash::sha256_prefixed(&self.raw)
@@ -105,7 +152,7 @@ impl ClanFile {
     /// [`ClanFile::entry_paths`] + [`ClanFile::read_entry`], which would
     /// instantiate one `ZipArchive` per entry.
     pub fn read_all_entries(&self) -> Result<Vec<(String, Vec<u8>)>> {
-        let cursor = Cursor::new(&self.raw);
+        let cursor = Cursor::new(self.raw.as_slice());
         let mut archive = ZipArchive::new(cursor)?;
         let mut entries = Vec::with_capacity(archive.len());
         for i in 0..archive.len() {
@@ -119,7 +166,7 @@ impl ClanFile {
 
     /// List all entry paths in the archive (central-directory order).
     pub fn entry_paths(&self) -> Result<Vec<String>> {
-        let cursor = Cursor::new(&self.raw);
+        let cursor = Cursor::new(self.raw.as_slice());
         let mut archive = ZipArchive::new(cursor)?;
         let mut names = Vec::with_capacity(archive.len());
         for i in 0..archive.len() {
@@ -167,10 +214,26 @@ fn read_named(raw: &[u8], path: &str) -> Result<Vec<u8>> {
     read_zip_entry(file, size)
 }
 
+/// One entry of a [`ClanBuilder`]: bytes in hand, or a member of another
+/// archive carried unchanged.
+enum Entry {
+    Bytes(Vec<u8>),
+    Raw {
+        /// The source archive's bytes.
+        from: Arc<Vec<u8>>,
+        /// The member's name in the source archive.
+        name: String,
+        /// Its `sha256:<hex>`, from the source's manifest, or worked out at
+        /// build when the source names none.
+        sha256: Option<String>,
+    },
+}
+
 /// Writer for a new `.clan` archive.
 pub struct ClanBuilder {
     manifest: Manifest,
-    entries: Vec<(String, Vec<u8>)>,
+    entries: Vec<(String, Entry)>,
+    raw_copy: Option<bool>,
 }
 
 impl ClanBuilder {
@@ -181,18 +244,47 @@ impl ClanBuilder {
         Self {
             manifest,
             entries: Vec::new(),
+            raw_copy: None,
         }
     }
 
     /// Add (or replace) an entry by archive path.
     pub fn add_entry(&mut self, path: impl Into<String>, bytes: impl Into<Vec<u8>>) {
+        self.put(path.into(), Entry::Bytes(bytes.into()));
+    }
+
+    /// Add (or replace) the entry at `path` with `from`'s member at the same
+    /// path, unchanged. With raw copy on it is copied still compressed; off,
+    /// it is inflated and written like [`ClanBuilder::add_entry`].
+    pub fn add_raw(&mut self, path: impl Into<String>, from: &ClanFile) -> Result<()> {
         let path = path.into();
-        let bytes = bytes.into();
-        if let Some(existing) = self.entries.iter_mut().find(|(p, _)| *p == path) {
-            existing.1 = bytes;
-        } else {
-            self.entries.push((path, bytes));
+        if !from.has_entry(&path) {
+            return Err(Error::EntryNotFound(path));
         }
+        let entry = raw_entry(from, &path);
+        self.put(path, entry);
+        Ok(())
+    }
+
+    /// Carry every member of `from` that `keep` accepts, unchanged and in
+    /// `from`'s order (the manifest is never carried: the builder writes its
+    /// own). One pass over `from`'s central directory.
+    pub fn carry(&mut self, from: &ClanFile, mut keep: impl FnMut(&str) -> bool) -> Result<()> {
+        for name in from.entry_paths()? {
+            if name == MANIFEST_PATH || !keep(&name) {
+                continue;
+            }
+            let entry = raw_entry(from, &name);
+            self.put(name, entry);
+        }
+        Ok(())
+    }
+
+    /// Choose raw copy for this builder alone, whatever [`set_raw_copy`] says
+    /// (tests, goldens, and writers that must stay on the full rebuild).
+    pub fn raw_copy(mut self, on: bool) -> Self {
+        self.raw_copy = Some(on);
+        self
     }
 
     /// Mutable access to the manifest (e.g. to set timestamps before build).
@@ -200,14 +292,49 @@ impl ClanBuilder {
         &mut self.manifest
     }
 
+    fn put(&mut self, path: String, entry: Entry) {
+        if let Some(existing) = self.entries.iter_mut().find(|(p, _)| *p == path) {
+            existing.1 = entry;
+        } else {
+            self.entries.push((path, entry));
+        }
+    }
+
     /// Finalise: recompute per-entry SHA-256 digests into the manifest,
     /// serialise the manifest, and write the ZIP with `manifest.yaml` first.
+    /// A registered file whose bytes are in the archive is not a link.
     pub fn build(mut self) -> Result<Vec<u8>> {
-        // Compute sha256 for every registered file entry whose bytes we hold.
-        for entry in &mut self.manifest.files {
-            if let Some((_, bytes)) = self.entries.iter().find(|(p, _)| *p == entry.path) {
-                entry.sha256 = Some(hash::sha256_prefixed(bytes));
+        let raw_copy = self
+            .raw_copy
+            .unwrap_or_else(|| raw_copy_enabled() && !full_rebuild_only(&self.manifest));
+
+        // Off: a carried member is inflated here and written like any other,
+        // which is what every writer did before raw copy.
+        if !raw_copy {
+            for (_, entry) in &mut self.entries {
+                if let Entry::Raw { from, name, .. } = entry {
+                    *entry = Entry::Bytes(read_named(from, name)?);
+                }
             }
+        }
+
+        // Compute sha256 for every registered file entry whose bytes we hold.
+        for row in &mut self.manifest.files {
+            let Some((_, entry)) = self.entries.iter_mut().find(|(p, _)| *p == row.path) else {
+                continue;
+            };
+            row.sha256 = Some(match entry {
+                Entry::Bytes(bytes) => hash::sha256_prefixed(bytes),
+                Entry::Raw { from, name, sha256 } => match sha256 {
+                    Some(s) => s.clone(),
+                    None => {
+                        let s = hash::sha256_prefixed(&read_named(from, name)?);
+                        *sha256 = Some(s.clone());
+                        s
+                    }
+                },
+            });
+            row.linked = false;
         }
 
         let manifest_bytes = self.manifest.to_yaml()?;
@@ -222,16 +349,90 @@ impl ClanBuilder {
             zip.start_file(MANIFEST_PATH, options)?;
             zip.write_all(&manifest_bytes)?;
 
-            for (path, bytes) in &self.entries {
+            // One reader per source archive, opened on first use, found by
+            // the address of the bytes it reads.
+            type Source<'a> = (*const Vec<u8>, ZipArchive<Cursor<&'a [u8]>>);
+            let mut sources: Vec<Source> = Vec::new();
+            for (path, entry) in &self.entries {
                 if path == MANIFEST_PATH {
                     continue; // never write the manifest twice
                 }
-                zip.start_file(path.as_str(), options)?;
-                zip.write_all(bytes)?;
+                match entry {
+                    Entry::Bytes(bytes) => {
+                        zip.start_file(path.as_str(), options)?;
+                        zip.write_all(bytes)?;
+                    }
+                    Entry::Raw { from, name, .. } => {
+                        let key = Arc::as_ptr(from);
+                        let at = match sources.iter().position(|(k, _)| *k == key) {
+                            Some(at) => at,
+                            None => {
+                                sources.push((key, ZipArchive::new(Cursor::new(from.as_slice()))?));
+                                sources.len() - 1
+                            }
+                        };
+                        // Carried under its own name: the local header,
+                        // compressed bytes and CRC go across untouched.
+                        let file = sources[at]
+                            .1
+                            .by_name(name)
+                            .map_err(|_| Error::EntryNotFound(name.clone()))?;
+                        zip.raw_copy_file(file)?;
+                    }
+                }
             }
             zip.finish()?;
         }
-        Ok(out.into_inner())
+        let out = out.into_inner();
+
+        // Debug builds and tests re-inflate every member copied still
+        // compressed (the CRC is checked on the way) and re-hash the ones the
+        // manifest registers, so a carried hash that does not match its bytes
+        // is caught where it is made.
+        #[cfg(debug_assertions)]
+        if raw_copy {
+            for (path, entry) in &self.entries {
+                if !matches!(entry, Entry::Raw { .. }) || path == MANIFEST_PATH {
+                    continue;
+                }
+                let bytes = read_named(&out, path)?;
+                if let Some(row) = self.manifest.files.iter().find(|f| f.path == *path) {
+                    let expected = row.sha256.as_deref().unwrap_or_default();
+                    assert!(
+                        hash::verify_prefixed(&bytes, expected),
+                        "raw copy of {path} does not match its sha256 {expected}"
+                    );
+                }
+            }
+        }
+        Ok(out)
+    }
+}
+
+/// Apps whose documents stay on the full rebuild whatever the switch says,
+/// until each has its own golden (Production: the tool saves the stored
+/// bytes back and names their hash). [`ClanBuilder::raw_copy`] still forces it.
+const FULL_REBUILD_APPS: &[&str] = &["ie.napkin.production"];
+
+fn full_rebuild_only(m: &Manifest) -> bool {
+    m.app
+        .as_ref()
+        .is_some_and(|a| FULL_REBUILD_APPS.contains(&a.app_id.as_str()))
+}
+
+/// `from`'s member `name` as a carried entry, with the hash `from`'s manifest
+/// gives it (none when the manifest does not register it).
+fn raw_entry(from: &ClanFile, name: &str) -> Entry {
+    let sha256 = from
+        .manifest
+        .files
+        .iter()
+        .find(|f| f.path == name && !f.linked)
+        .and_then(|f| f.sha256.clone());
+    Entry::Raw {
+        from: from.raw.clone(),
+        name: name.to_string(),
+        sha256,
     }
 }
 
