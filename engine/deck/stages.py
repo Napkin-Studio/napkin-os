@@ -491,7 +491,7 @@ def idea(inp, st, profile: dict | None = None) -> tuple[dict, dict]:
     """Stage d: the line, the idea and 3-6 executions in the channels the brief names (after Gate 2). Written in parts (idea_in_parts):
     the idea and an execution plan, the executions in batches, the plan and the case, then one targeted re-ask for any message line no work
     carries. Every part is on stage d's own model, effort and token cap; the result has the one-reply shape assemble and validate read."""
-    user, reqs, fixed, chosen = idea_input(inp, st)
+    user, reqs, fixed, chosen = idea_input(inp, st, with_brief=True)
     from . import profiles   # noqa: PLC0415
     obj, u = idea_in_parts(user, _sysmsg("d_idea.md", "d", profile), reqs, fixed, wanted=profiles.wanted_types(profile))
     obj.update(stage="d_idea_and_executions", produced_by=f"live {MODELS['d']}")
@@ -504,15 +504,29 @@ def idea(inp, st, profile: dict | None = None) -> tuple[dict, dict]:
     return obj, u
 
 
-def idea_input(inp, st, keep_route: bool = True, evidence: str | None = None) -> tuple:
+def brief_block(inp) -> str:
+    """The brief's filled fields as stage d reads them (``brief:<field>`` citable), its how-to-win points beside them; empty when the brief
+    is. deck-carry: stage d's prompt names the brief as an input and its refs, but the brief never reached it, so the channel roles,
+    measurement, budget and mandatories a carried brief states were written without it."""
+    brief = {k: v["value"] for k, v in inp.brief.items() if v.get("value") not in (None, "", [], {})}
+    if not brief:
+        return ""
+    out = f"\n<brief>{json.dumps(brief, ensure_ascii=False)}</brief>"
+    if inp.how_to_win:
+        out += f"\n<how_to_win>{json.dumps(inp.how_to_win, ensure_ascii=False)}</how_to_win>"
+    return out
+
+
+def idea_input(inp, st, keep_route: bool = True, evidence: str | None = None, with_brief: bool = False) -> tuple:
     """Stage d's one input and what it rests on: ``(user, requirements, fixed idea or None, chosen territory)``. ``keep_route`` False
     (deck-simple-plan: the person asked for the idea written fresh) leaves out the carried route's fixed line and idea. ``evidence``
-    replaces the whole research (deck-simple-plan: a part written fresh reads the findings and the pins they cite, not every pin)."""
+    replaces the whole research (deck-simple-plan: a part written fresh reads the findings and the pins they cite, not every pin).
+    ``with_brief`` adds the brief (brief_block): stage d's own call reads it; a sourced part written fresh reads its map as before."""
     chosen = next((t for t in (st.get("c") or {}).get("territories", []) if t["id"] == (st.get("c") or {}).get("chosen")), None)
     reqs = (st.get("a") or {}).get("requirements", [])
     user = (f"<storyline>{json.dumps(st.get('b'), ensure_ascii=False)}</storyline>\n<territory>{json.dumps(chosen, ensure_ascii=False)}</territory>\n"
             f"<requirements>{json.dumps(reqs, ensure_ascii=False)}</requirements>\n<evidence>\n{_facts_block(inp) if evidence is None else evidence}\n</evidence>"
-            f"{_prompt_block(inp)}{_visuals_block(inp)}")
+            f"{brief_block(inp) if with_brief else ''}{_prompt_block(inp)}{_visuals_block(inp)}")
     fixed = carried_idea(chosen) if keep_route else None
     if fixed:
         user += (f"\n<fixed_idea>The idea belongs to the Territories route the person sent, and it is not rewritten. campaign_line is exactly "

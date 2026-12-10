@@ -88,3 +88,31 @@ def test_stage_b_and_stage_i_read_the_briefs_barrier_objection_and_measurement(m
         for v in (BRIEF["barrier"], BRIEF["objection"], BRIEF["media_roles"][0], BRIEF["measurement"][0]):
             assert v in user, (stage, v)
         assert BRIEF["job"] not in user
+
+
+def test_stage_d_reads_the_brief_and_a_sourced_part_written_fresh_does_not(monkeypatch):
+    got = {}
+
+    def parts(user, system, reqs, fixed=None, wanted=None):
+        got["user"] = user
+        return {}, {"calls": 1, "secs": 0, "model": "stub", "usd": 0}
+    monkeypatch.setattr(stages, "idea_in_parts", parts)
+    inp = _inp()
+    st = {"a": {"requirements": []}, "b": {"insight": {"title": "t"}}, "c": {"territories": [], "chosen": None}}
+    stages.idea(inp, st)
+    block = got["user"].split("<brief>", 1)[1].split("</brief>", 1)[0]
+    brief = json.loads(block)
+    assert brief["media_roles"] == BRIEF["media_roles"] and brief["measurement"] == BRIEF["measurement"]
+    assert brief["budget_scope"] == BRIEF["budget_and_scope"] and brief["mandatories"] == BRIEF["mandatories"]
+    assert "<how_to_win>" in got["user"] and "Win the Friday platform." in got["user"]
+    user, *_ = stages.idea_input(inp, st)
+    assert "<brief>" not in user, "a sourced part written fresh reads its map, as before"
+
+
+def test_the_brief_block_is_empty_for_an_empty_brief_and_drops_evidence_left_out():
+    inp = inputs.load(None, None, None, [], prompt_text="x")
+    assert stages.brief_block(inp) == ""
+    no_research = {**BRIEF, "capture": {"how_to_win": [{"kind": "points", "point": "Win the Friday platform."}]}}   # Research unticked
+    inp = inputs.load(None, None, None, [], prompt_text="x")
+    inputs.apply_upstream_brief(inp, "brief-1", no_research)
+    assert "40%" not in stages.brief_block(inp)
