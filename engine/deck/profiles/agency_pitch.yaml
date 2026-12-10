@@ -38,6 +38,7 @@ prompt_guidance:
   d:
     - "The idea is one sentence of twenty words or fewer."
     - "how_it_answers is sixty words or fewer, written for the presenter to say aloud (a presented pitch keeps it in the speaker notes), not for the room to read."
+    - "Each execution's role is one sentence of ten words or fewer (it is shown on the slide); its answer is twenty words or fewer."
 questions:
   - id: q_objective_number
     text: "What number should move, from what baseline, by when?"

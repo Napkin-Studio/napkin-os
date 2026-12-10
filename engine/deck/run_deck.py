@@ -688,6 +688,24 @@ def _room_plan(a, deck: dict, deck_ctx, size, profile: dict, rec: dict | None):
     return plan_fn
 
 
+def round_assets(out: Path, folder: Path, deck: dict) -> int:
+    """deck-carry fix 8: a repair round renders into its own folder (out/repair/round-N), and the renderer reads a deck asset (the cover's
+    logo above all: render_pptx._logo_file) from ``assets/`` beside the deck it writes. The round had none, so every round drew no logo, the
+    checklist's k_logo_cover got worse and the gate threw the round away (UAT all-features run, 2026-12-10: two rounds, nothing kept). Each
+    asset file the deck records is copied from the build's folder into the round's. Returns how many were copied."""
+    n = 0
+    for rec in (deck.get("assets") or {}).values():
+        f = rec.get("file") if isinstance(rec, dict) else None
+        if not f or Path(f).is_absolute() or ".." in Path(f).parts:
+            continue
+        src, dst = Path(out) / f, Path(folder) / f
+        if src.is_file() and not dst.exists():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+            n += 1
+    return n
+
+
 def _repair(a, inp, profile: dict, deck: dict, findings: list, qa: dict, pics, placed: set, rep: dict, base_deck: dict, pinned: set, swaps: dict, level, tm, policy: dict, pptx):
     """The repair loop (repair.py) on the finished build: round 0 is what was just written into ``a.out``. Writes issues.json always (the loop is on), and
     when a round ran: repair.json, repair_record.json, out/repair/ (the base deck, every round's folder, round 0's files) and the report's repair section;
@@ -700,6 +718,7 @@ def _repair(a, inp, profile: dict, deck: dict, findings: list, qa: dict, pics, p
         return deck, findings, placed
 
     def render_fn(d, folder, f):
+        round_assets(out, folder, d)   # the cover logo and every deck asset render from the round's own folder, as from the build's
         if render_seam:
             got = render_seam(d, folder, f)
         else:
@@ -1088,9 +1107,12 @@ def _judge_insight(a, inp, st: dict, profile: dict, rep: dict) -> None:
     from . import stages
     if not assemble.valid_candidates(st.get("b") or {}) or not profiles.runs(profile, "b"):
         return
-    if (st.get("b") or {}).get("sourced") and not st["b"].get("fresh"):   # deck-simple-plan: the insight is the brief's and the research's, reviewed there; no judge, no Opus retry
-        rep["stages"]["insight_judge"] = {"source": "skipped: the storyline was taken from the brief and the research (sourced)"}
-        return
+    contest = False
+    if (st.get("b") or {}).get("sourced") and not st["b"].get("fresh"):   # deck-simple-plan: the insight is the brief's and the research's, reviewed there; no Opus retry
+        contest = any(str(c.get("from") or "").lower() == "ideation" for c in assemble.valid_candidates(st["b"]))
+        if not contest:   # deck-carry fix 2: with an Ideation insight in the running, the blind judge reads every candidate and its evidence
+            rep["stages"]["insight_judge"] = {"source": "skipped: the storyline was taken from the brief and the research (sourced)"}
+            return
     jp, bp = a.stages / "insight_judge.json", a.stages / STAGE_FILES["b"]
 
     def live_judge():
@@ -1114,6 +1136,11 @@ def _judge_insight(a, inp, st: dict, profile: dict, rep: dict) -> None:
         return
     rep["stages"]["insight_judge"] = row
     verdicts = assemble.judge_verdicts(st["insight_judge"])
+    if contest and verdicts and not any(v["pass"] for v in verdicts.values()):   # a sourced storyline is never rewritten: the sources' pick stands, unchecked
+        st.pop("insight_judge", None)
+        jp.unlink(missing_ok=True)
+        rep["stages"]["insight_judge"] = {**row, "note": "no candidate passed: the storyline's own pick stands (sourced, never rewritten)"}
+        return
     if verdicts and not any(v["pass"] for v in verdicts.values()) and (rep["stages"].get("b") or {}).get("source") == "live" and not st["b"].get("insight_retry"):
         reasons = [f"{i}: {v['reason'] or ', '.join(v['failed'])}" for i, v in verdicts.items()]
         first = [str(c["id"]) for c in assemble.valid_candidates(st["b"])]

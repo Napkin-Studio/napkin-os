@@ -187,9 +187,14 @@ def _norm(s) -> str:
     return re.sub(r"[^a-z0-9]+", " ", str(s or "").lower()).strip()
 
 
-def keep_route_copy(executions: list, tps: list) -> list:
+def keep_route_copy(executions: list, tps: list, voice: dict | None = None) -> list:
     """Each execution's copy cut to lines the route holds (normalised match, inside one of its touchpoint lines); a touchpoint whose lines
-    were all dropped takes its own first lines. An execution naming no known touchpoint keeps only lines found anywhere in the route."""
+    were all dropped takes its own first lines. An execution naming no known touchpoint keeps only lines found anywhere in the route.
+    deck-carry fix 3: with a Brand Clan voice, a line that breaks one of its testable rules (inputs.voice_checks) is dropped too, and a
+    touchpoint's own first lines are taken from those that keep the voice; a line is never rewritten."""
+    from .inputs import breaks_voice, voice_checks   # noqa: PLC0415
+    vc = voice_checks(voice)
+    ok = lambda l: not breaks_voice(l, vc)   # noqa: E731
     by = {t["key"]: t for t in tps}
     every = [_norm(x) for t in tps for x in t["lines"]]
     out = []
@@ -198,9 +203,9 @@ def keep_route_copy(executions: list, tps: list) -> list:
             continue
         tp = by.get(str(x.get("from") or ""))
         pool = [_norm(l) for l in tp["lines"]] if tp else every
-        copy = [l for l in x.get("copy") or [] if isinstance(l, str) and _norm(l) and any(_norm(l) in p for p in pool)]
+        copy = [l for l in x.get("copy") or [] if isinstance(l, str) and _norm(l) and any(_norm(l) in p for p in pool) and ok(l)]
         if not copy and tp:
-            copy = tp["lines"][:3]
+            copy = [l for l in tp["lines"] if ok(l)][:3]
         if copy:
             out.append({**x, "copy": copy})
     return out
@@ -213,17 +218,21 @@ def _words(s) -> set:
     return {w for w in _norm(s).split() if len(w) > 2 and w not in _STOP}
 
 
-def place_messages(d: dict, reqs: list, tps: list) -> list:
+def place_messages(d: dict, reqs: list, tps: list, voice: dict | None = None) -> list:
     """Each message requirement no work carries yet (stages.unplaced_messages) gets the route's own line that says it, when one does: the
     line sharing at least two thirds of the message's words goes into the execution of its touchpoint (else the first) and into
     ``messages``. Never a new line. Returns the requirement ids placed."""
     from .stages import unplaced_messages   # noqa: PLC0415
+    from .inputs import breaks_voice, voice_checks   # noqa: PLC0415
+    vc = voice_checks(voice)   # deck-carry fix 3: a route line that breaks the client's voice never carries a message either
     placed = []
     for g in unplaced_messages(d, reqs):
         want = _words(_CONFIRM.sub("", re.sub(r"^[^:]{0,60}:\s*", "", g["text"])))
         best, score = None, 0.0
         for t in tps:
             for line in t["lines"]:
+                if breaks_voice(line, vc):
+                    continue
                 s = len(want & _words(line)) / len(want) if want else 0.0
                 if s > score:
                     best, score = (t["key"], line), s
@@ -248,9 +257,14 @@ def _proposition(b: dict, inp) -> None:
         pr["rtbs"] = [{"text": r, "refs": ["brief:reasons_to_believe"]} for r in rtbs if isinstance(r, str)]
 
 
-def _user(smap: dict) -> str:
+def _user(smap: dict, voice: dict | None = None) -> str:
     shown = {k: v for k, v in smap.items() if k not in ("stage", "produced_by", "slides", "brand")}
-    return f"<source_map>\n{json.dumps(shown, ensure_ascii=False)}\n</source_map>"
+    out = f"<source_map>\n{json.dumps(shown, ensure_ascii=False)}\n</source_map>"
+    if voice:   # deck-carry fix 3: the copy lines are picked from the route's words, in the client's voice (never written, never evidence)
+        out += ("\n<brand_voice>How the client's brand speaks. For each execution's copy, pick the route's lines that keep to this voice and "
+                "never one that breaks a rule; still copy them word for word. A style guide only: never evidence, never cited, and it changes "
+                "no other field.\n" + json.dumps(voice, ensure_ascii=False) + "\n</brand_voice>")
+    return out
 
 
 def finish(obj: dict, inp, smap: dict, c: dict) -> tuple[dict, dict]:
@@ -266,13 +280,13 @@ def finish(obj: dict, inp, smap: dict, c: dict) -> tuple[dict, dict]:
     if fixed:
         d.update(fixed)
         d["idea_from"] = {"territory": chosen["id"], "name": chosen.get("name")}
-    d["executions"] = keep_route_copy(d.get("executions") or [], smap["route"]["touchpoints"])
+    d["executions"] = keep_route_copy(d.get("executions") or [], smap["route"]["touchpoints"], getattr(inp, "brand_voice", None))
     for n, x in enumerate(d["executions"], 1):
         x.setdefault("id", f"e{n}")
         x.setdefault("answer", "")
         x.setdefault("role", "")
         x.setdefault("channel", x.get("from") or "")
-    placed = place_messages(d, smap.get("requirements") or [], smap["route"]["touchpoints"])
+    placed = place_messages(d, smap.get("requirements") or [], smap["route"]["touchpoints"], getattr(inp, "brand_voice", None))
     if placed:
         d["messages_from_route"] = placed
     ch = d.get("chain") if isinstance(d.get("chain"), dict) else None
@@ -304,7 +318,7 @@ def fill(inp, smap: dict, c: dict, profile: dict | None = None, fresh=(), st: di
     """``(stage b, stage d, usage)``: one Sonnet call from the source map, then finish(). Opus is called only for a part the person asked
     to be written fresh (``fresh``, write_fresh) and for a slide with no source but a base in the brief (gap_fill)."""
     from . import stages   # noqa: PLC0415
-    obj, usage = stages._call(STAGE, _user(smap), stages._sysmsg("m_map_fill.md", STAGE, profile))
+    obj, usage = stages._call(STAGE, _user(smap, getattr(inp, "brand_voice", None)), stages._sysmsg("m_map_fill.md", STAGE, profile))
     b, d = finish(obj, inp, smap, c)
     usages = [usage]
     fresh = check_fresh(list(fresh or []))

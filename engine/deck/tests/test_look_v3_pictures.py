@@ -327,14 +327,16 @@ def test_said_once_moves_only_the_repeated_sentence():
     assert "Book your free" not in S[1]["notes"]
 
 
-def test_said_once_keeps_an_idea_titles_new_sentence():
+def test_said_once_keeps_an_idea_titles_whole_campaign_line():
+    """deck-carry fix (owner, 2026-12-10: the idea slide carries the campaign line): a line that opens with the proposition's words and adds
+    its own stays whole on the idea slide; it is one line, never cut to its new half."""
     S = [assemble._slide("proposition", "Every drop has a story.", [{"kind": "text", "text": "One line", "basis": "opinion"}]),
          assemble._slide("idea", "Every drop has a story. Each household sees its own water use.",
                          [{"kind": "statement", "text": "A stage text that stays", "basis": "opinion"}])]
     assemble._say_once(S)
-    assert S[1]["title"] == "Each household sees its own water use."
+    assert S[1]["title"] == "Every drop has a story. Each household sees its own water use."
     assert [b["text"] for b in S[1]["blocks"]] == ["A stage text that stays"]
-    assert f"{spec.SAID_ONCE_NOTE.format(n=1)} Every drop has a story." in S[1]["notes"]
+    assert spec.SAID_ONCE_NOTE.split("{")[0] not in (S[1].get("notes") or "")
 
 
 def test_said_once_drops_a_block_only_when_every_line_was_said(v3):

@@ -59,7 +59,8 @@ style_pack_held  the Style Pack could not be read (a StyleError): the build went
 image_missing     an image slot that names an asset the deck does not hold (an error)
 imagery           an image prompt names a pack's banned imagery (method or location, in pictures too)
 copy_spec         execution copy over its channel's limit (spec.COPY_LIMITS: search characters,
-                  poster words, audio words for the spot length)
+                  poster words, audio words for the spot length), and a copy line that breaks a testable rule of
+                  the client's Brand Clan voice (inputs.voice_checks; a warning)
 budget_spread     more paid channels than the budget can carry (spec.SMALL_BUDGET_EUR rule of thumb)
 thin_evidence     a deck built from a prompt (or a prompt and documents) alone whose presented slides mostly
                   cite nothing (more than spec.THIN_EVIDENCE_SHARE): a review draft, check and ask first
@@ -115,7 +116,7 @@ def packs_for(inp) -> list:
     return out
 
 
-def _texts(sl, with_notes=False, internal=True, human=True):
+def _texts(sl, with_notes=False, internal=True, human=True, copy=True):
     """(text, basis) pairs of everything shown on a slide; ``internal``/``human``: include blocks
     marked internal, and labelled placeholders. A person's own words (slide_edit's ``person`` stamp) carry no basis here: a creative or
     proposal basis never lets a number they typed skip numbers_trace."""
@@ -124,7 +125,7 @@ def _texts(sl, with_notes=False, internal=True, human=True):
     for bi, bl in enumerate(sl.get("blocks", [])):
         if bi in moved and moved[bi] is None:
             continue
-        if (bl.get("internal") and not internal) or (bl.get("human") and not human):
+        if (bl.get("internal") and not internal) or (bl.get("human") and not human) or (bl.get("kind") == "copy" and not copy):
             continue
         basis = None if bl.get("person") else bl.get("basis")
         for k in ("text", "title", "from", "to", "answer"):
@@ -173,7 +174,8 @@ def words(sl) -> int:
     """On-screen slide text, title excluded (the budget rule). Labelled placeholders are not counted
     (a person replaces them), nor is ad copy: the work shown in its frame, held to its channel's
     limits by copy_spec instead."""
-    return sum(len(str(t).split()) for t, _ in _texts({**sl, "blocks": [b for b in sl.get("blocks", []) if b["kind"] != "copy"]}, human=False)[1:])
+    return sum(len(str(t).split()) for t, _ in _texts(sl, human=False, copy=False, internal=not spec.FINISH)[1:])   # the slide itself: the plan's
+    # moved overlay keys its blocks; an agency note is in the speaker notes under the finish fixes (spec._shown), never on the slide
 
 
 def _block_words(sl: dict, bi: int) -> int:
@@ -546,6 +548,8 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
     held = reserve_slides(deck)   # the ten-slide cap: the reserve is data, checked as backup (its numbers trace like any slide's), never shown
     backup |= set(held)
     corpus = number_corpus(deck, inp)   # every number the inputs state, for figures in creative copy
+    from .inputs import breaks_voice, voice_checks   # noqa: PLC0415
+    voice = voice_checks(getattr(inp, "brand_voice", None))
     vouched = vouched_texts(deck, getattr(inp, "verified", None), held)   # package 65: the lines a person vouched for, on their word
     from . import render_web as _web   # noqa: PLC0415  (package 49: a mock-up's copy never runs out of its phone or poster)
     for sid in story:
@@ -662,6 +666,11 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
         # channel copy limits
         if sl["type"] == "execution":
             _copy_spec(sl, lambda lvl, msg: add("copy_spec", lvl, sid, msg))
+            for b in sl["blocks"]:   # deck-carry fix 3: the client's Brand Clan voice is part of the copy's spec (inputs.voice_checks)
+                for ln in b.get("lines") or [] if b.get("kind") == "copy" else []:
+                    rule = breaks_voice(ln, voice)
+                    if rule:
+                        add("copy_spec", "warn", sid, f"copy line breaks the client's voice ({rule}): \"{str(ln)[:60]}\"")
         # safety
         alltext = " ".join(str(t) for t, _ in _texts(sl, with_notes=True)).lower()
         for p in packs:
@@ -760,12 +769,19 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
         ln = lines.get(rid, "").strip()
         parts = spec.message_parts(ln)
         flat = " ".join(on_screen.values())
-        if not ln:
+        core = re.sub(r"^(?:[^:]{0,80}:|.{0,80}?\bthat)\s+", "", str(r.get("text") or "").rstrip("."))   # the message without 'Support ... that'
+        own = [x for x in spec.message_parts(core) if len(x.split()) >= 5]
+        said = own and any(x in flat for x in own)   # deck-carry fix 3: a presented slide says the message in the brief's own words
+        if not ln and said:
+            add("message_carried", "warn", None, f"{rid}: no line of the work carries it; a presented slide says it in the brief's words")
+        elif not ln:
             add("message_carried", "error", None, f"{rid} ({r['text'][:60]}): no line of the work carries it")
         elif not any(x and x in flat for x in parts):
             kept = [k for k, v in held.items() if any(x and x in spec.norm_text(" ".join(str(t) for t, _ in _texts(v, internal=False))) for x in parts)]
             if kept:   # the ten-slide target: the slide that carries it waits in the reserve (as a requirement it answers stays mapped)
                 add("message_carried", "warn", None, f"{rid}: its line \"{ln[:50]}\" is on a slide held in the reserve ({kept[0]}): ask for that slide to show it")
+            elif said:   # deck-carry fix 3: its line left the work (it broke the client's voice) and the brief's
+                add("message_carried", "warn", None, f"{rid}: its line \"{ln[:50]}\" is not on the work; a presented slide says it in the brief's words")
             else:
                 add("message_carried", "error", None, f"{rid}: its line \"{ln[:50]}\" is on no presented slide")
     # titles are takeaways; a sentence is said once

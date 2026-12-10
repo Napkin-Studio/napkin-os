@@ -1,0 +1,289 @@
+"""deck-carry fixes (owner, 2026-12-10: "fix the weak spots"; "I want the user to get a really good deck"), from the live all-features
+build of the Lumen Water pitch: the research's answers and open questions reach the presented deck, the insight contest is fair to
+Ideation, the Brand Clan voice holds the copy on every path, the idea slide carries the campaign line, the insight shows its figure, the
+proposition's From is today, the graphic pick is offered only what a layout draws, a repair round draws the cover logo, and the lean word
+count reads the slide as drawn. No model is called: every call is stubbed or none is made. The brief and the research are invented."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from deck import assemble, designed, finish, inputs, run_deck, sourced, spec, stages, validate
+from deck.refs import Resolver
+
+VOICE = {"tone": "Warm and plain.", "rules": [
+    {"id": "v1", "kind": "do", "text": "Speak to one household: 'your home', never 'consumers'."},
+    {"id": "v2", "kind": "do", "text": "Use real litres and minutes, not abstract percentages, in ad lines."},
+    {"id": "v3", "kind": "dont", "text": "Never guilt or shame: no 'wasting'."},
+    {"id": "v4", "kind": "dont", "text": "Don't say 'every drop counts'."}]}
+
+
+def _inp():
+    inp = inputs.load(None, None, None, [], prompt_text="A pitch for Lumen Water.")
+    inp.brief["desired_response"] = {"value": {"think": "I use more water than I thought.", "do": "Take a shorter shower this week."},
+                                     "kind": "brief-maker", "mark": "", "fact_refs": []}
+    inp.brief["objection"] = {"value": "My bit makes no difference; the leaks are the real waste.", "kind": "brief-maker", "mark": "", "fact_refs": []}
+    inp.facts["f_GUESS"] = {"id": "f_GUESS", "key": "household.awareness.underestimate", "value": 0.68, "unit": "proportion"}
+    inp.facts["f_PILOT"] = {"id": "f_PILOT", "key": "trial.feedback.use_cut", "value": 0.05, "unit": "proportion"}
+    return inp
+
+
+RESEARCH = {"asks": {"ask_age": {"question": "Do adults know their use?", "in_report": True, "status": "answered",
+                                 "answer": [{"text": "Mostly not: 68% guessed less than half.", "cites": ["f_GUESS"]}]}},
+            "report": {"confirm": [{"label": "the region the campaign covers", "why": "Inferred."}],
+                       "not_researched": [{"lens": "competitor_set", "market": "IE", "reason": "No budget."}]}}
+
+
+# ── 1. the research's answers and open questions ────────────────────────────────────────────────────────────────────────────────────
+def test_1_a_claim_on_a_fact_a_research_answer_rests_on_cites_the_answer_too():
+    inp = _inp()
+    inputs.apply_research_notes(inp, "research-1", RESEARCH)
+    b = {"insight": {"evidence": [{"text": "68% guessed less than half their real use.", "refs": ["f_GUESS"]},
+                                  {"text": "The pilot cut use by 5%.", "refs": ["f_PILOT"]}]}}
+    got = assemble.cite_answers(b, inp)
+    assert got["insight"]["evidence"][0]["refs"] == ["f_GUESS", "fi_ask_ask_age"], "the answer joins its pin; the pin stays"
+    assert got["insight"]["evidence"][1]["refs"] == ["f_PILOT"], "no answer rests on this pin: unchanged"
+    assert b["insight"]["evidence"][0]["refs"] == ["f_GUESS"], "a copy: the recorded stage is untouched"
+    assert assemble.cite_answers(b, _inp()) is b, "no research answers: nothing changes"
+    key, label, _ = Resolver(inp, []).source_key("fi_ask_ask_age")
+    assert key == "research_answers" and "answers to the questions asked" in label and "research-1" in label and "None" not in label
+
+
+def test_1_the_research_open_questions_lead_the_close_and_the_rest_are_in_its_notes():
+    inp = _inp()
+    inputs.apply_research_notes(inp, "research-1", RESEARCH)
+    assert assemble.research_asks(inp, "confirm") == ["Can you confirm the region the campaign covers?"]
+    assert assemble.research_asks(inp, "not_researched") == ["What do you know about competitor set in IE?"]
+    close = assemble._slide("next_step", "What we would like to agree today", finish.close_blocks("Every drop has a story.", None, False))
+    story = [assemble._slide("title", "Lumen", []), close]
+    qs = finish.client_asks(assemble.research_asks(inp, "confirm"), [], None, assemble.research_asks(inp, "not_researched"))
+    assert qs == ["Can you confirm the region the campaign covers?", finish.DECISION_ASK, "What do you know about competitor set in IE?"]
+    assert assemble.fold_asks(story, qs, None)
+    rows = [i["text"] for i in close["blocks"][1]["items"]]
+    assert rows == ["Can you confirm the region the campaign covers?", finish.DECISION_ASK], "the generic next step gives way to real asks"
+    assert "Also to ask:\n- What do you know about competitor set in IE?" in close["notes"]
+
+
+def test_1_the_map_fill_and_storyline_prompts_stand_on_the_answers():
+    for name in ("m_map_fill.md", "b_storyline.md"):
+        text = (stages.PROMPTS / name).read_text()
+        assert "fi_ask_" in text and "stand on" in text, name
+
+
+# ── 2. a fair insight contest ───────────────────────────────────────────────────────────────────────────────────────────────────────
+def _cands():
+    return [{"id": "c1", "observation": "People care about water in the abstract.", "tension": "They care, yet never link it to the tap.",
+             "implication": "So show each home its water.", "refs": ["brief:insight"], "from": "brief"},
+            {"id": "c2", "observation": "Nobody can see the water they use, so nobody thinks their own use is the problem.",
+             "tension": "Water matters, yet its use stays invisible.", "implication": "So seeing comes first.", "refs": ["f_GUESS", "f_PILOT"],
+             "from": "ideation"}]
+
+
+def test_2_an_ideation_insight_a_person_chose_is_preferred_when_as_well_evidenced():
+    inp = _inp()
+    inp.ideation = {"routes": ["Your Water"], "insights": [{"text": "Nobody can see the water they use, so nobody thinks their own use is the problem.",
+                                                            "refs": ["f_GUESS"], "chosen_upstream": True}]}
+    c1, c2 = _cands()
+    assert assemble.upstream_pick([c1, c2], inp) == "c2", "passing, chosen upstream and better evidenced than the judge's first"
+    assert assemble.upstream_pick([c2, c1], inp) == "c2"
+    thin = {**c2, "refs": []}
+    assert assemble.upstream_pick([{**c1, "refs": ["f_GUESS"]}, thin], inp) is None, "less evidence than the judge's first: the judge stands"
+    inp.ideation["insights"][0].pop("chosen_upstream")
+    assert assemble.upstream_pick([c1, c2], inp) is None, "nobody chose it upstream: the judge's order stands"
+
+
+def test_2_the_slide_follows_the_upstream_pick_and_says_its_own_title():
+    inp = _inp()
+    inp.ideation = {"insights": [{"text": _cands()[1]["observation"], "refs": ["f_GUESS"], "behind_routes": ["Your Water"]}]}
+    b = {"sourced": True, "insight_candidates": _cands(), "insight": {"chosen_candidate_id": "c1", "title": "The writer's title for c1.", "evidence": []}}
+    tests = {k: {"answer": "no" if k == "generic" else "yes", "reason": ""} for k in ("generic", "human_tension", "specific", "follows")}
+    judge = {"verdicts": [{"id": "c1", "tests": tests, "paraphrase": "p"}, {"id": "c2", "tests": tests, "paraphrase": "p"}], "order": ["c1", "c2"]}
+    slide, rec, _ = assemble._insight(b, judge, inp)
+    assert rec["chosen"] == "c2" and "Ideation insight a person chose" in rec["chosen_by"]
+    assert slide["title"] == _cands()[1]["observation"], "the chosen insight's own words, not the title written for c1"
+
+
+def test_2_the_ideation_material_says_which_insight_a_person_ticked_and_the_map_fill_runs_a_fair_contest():
+    inp = _inp()
+    doc = {"territories": [{"id": "t1", "name": "Your Water", "evidence": ["in_v"], "theme": "Visible"}],
+           "focus": {"insights": [{"id": "in_v", "text": "Nobody can see it.", "evidence": ["f_GUESS"], "ticked": True, "rank": 1, "theme": "Visible"}]}}
+    m = inputs.ideation_material(doc, ["t1"], inp)
+    assert m["insights"][0]["chosen_upstream"] is True and m["insights"][0]["behind_routes"] == ["Your Water"]
+    text = (stages.PROMPTS / "m_map_fill.md").read_text()
+    assert "fair contest" in text and "unless a finding plainly contradicts it" not in text
+
+
+def test_2_a_sourced_storyline_with_an_ideation_candidate_is_judged_and_never_rewritten(monkeypatch, tmp_path):
+    calls = []
+
+    def judge(st, profile=None, inp=None):
+        calls.append(1)
+        return {"verdicts": [], "order": []}, {"usd": 0.01}
+    monkeypatch.setattr(stages, "insight_judge", judge)
+    monkeypatch.setattr(stages, "storyline", lambda *a, **k: (_ for _ in ()).throw(AssertionError("a sourced storyline is never rewritten")))
+    from argparse import Namespace
+    a = Namespace(stages=tmp_path, live=True)
+    st = {"b": {"sourced": True, "insight_candidates": _cands(), "insight": {"chosen_candidate_id": "c1"}}}
+    rep = {"stages": {"b": {"source": "sourced"}}}
+    monkeypatch.setattr(run_deck, "_optional", lambda a_, rep_, step, call: {"source": "live", **(call() or {})})
+    run_deck._judge_insight(a, _inp(), st, {"stages": ["b"]}, rep)
+    assert calls, "the blind judge read the candidates"
+    st2 = {"b": {"sourced": True, "insight_candidates": [_cands()[0]], "insight": {"chosen_candidate_id": "c1"}}}
+    rep2 = {"stages": {"b": {"source": "sourced"}}}
+    run_deck._judge_insight(a, _inp(), st2, {"stages": ["b"]}, rep2)
+    assert rep2["stages"]["insight_judge"]["source"].startswith("skipped"), "no Ideation candidate: no contest, no call"
+
+
+# ── 3. the brand voice holds the copy on every path ─────────────────────────────────────────────────────────────────────────────────
+def test_3_the_voice_rules_code_can_test():
+    vc = inputs.voice_checks(VOICE)
+    assert {c.get("phrase") or c["kind"] for c in vc} == {"consumers", "percent", "wasting", "every drop counts"}, "'your home' is a do, never banned"
+    assert inputs.breaks_voice("A weekly note cut use by 5% in our pilot.", vc) == VOICE["rules"][1]["text"]
+    assert inputs.breaks_voice("Stop wasting water.", vc) and inputs.breaks_voice("Every drop counts.", vc)
+    assert inputs.breaks_voice("This week your home used 1,204 litres.", vc) is None
+    assert inputs.voice_checks(None) == [] and inputs.breaks_voice("5%", []) is None
+
+
+def test_3_the_sourced_plan_picks_route_lines_in_the_voice_and_never_writes_one():
+    tps = [{"key": "headlines", "label": "Posters", "lines": ["Every drop counts.", "This week your home used 1,204 litres.", "Your water, out loud."]}]
+    got = sourced.keep_route_copy([{"from": "headlines", "copy": ["Every drop counts.", "Your water, out loud."]}], tps, VOICE)
+    assert got[0]["copy"] == ["Your water, out loud."]
+    got = sourced.keep_route_copy([{"from": "headlines", "copy": ["Every drop counts."]}], tps, VOICE)
+    assert got[0]["copy"] == ["This week your home used 1,204 litres.", "Your water, out loud."], "the touchpoint's own lines, in the voice"
+    assert sourced.keep_route_copy([{"from": "headlines", "copy": ["Every drop counts."]}], tps)[0]["copy"] == ["Every drop counts."], "no voice: as before"
+    assert "<brand_voice>" in sourced._user({"route": {}}, VOICE) and "<brand_voice>" not in sourced._user({"route": {}})
+    d = {"executions": [{"id": "e1", "from": "headlines", "copy": ["Your water, out loud."]}]}
+    reqs = [{"id": "R1", "kind": "message", "text": "Say: every drop counts"}]
+    assert sourced.place_messages(d, reqs, tps, VOICE) == [], "a line that breaks the voice never carries a message"
+
+
+def test_3_a_line_off_the_voice_leaves_the_work_for_the_notes_and_validate_flags_any_left():
+    inp = _inp()
+    inp.brand_voice = VOICE
+    st = {"a": {"requirements": []}, "b": {}, "c": {}, "d": {"campaign_line": "Every drop has a story.", "idea": "Show each home its water.",
+          "executions": [{"id": "e1", "channel": "Posters", "role": "Near the gym.", "answer": "",
+                          "copy": ["Your home used 1,204 litres this week.", "A weekly note cut use by 5% in our pilot."]},
+                         {"id": "e2", "channel": "Email", "role": "The note.", "answer": "", "copy": ["Stop wasting water."]}]}}
+    deck = assemble.build(inp, st, client="Lumen", project="Water")
+    ex = [deck["slides"][k] for k in deck["order"] if deck["slides"][k]["type"] == "execution"]
+    lines = [b["lines"] for b in ex[0]["blocks"] if b["kind"] == "copy"][0]
+    assert lines == ["Your home used 1,204 litres this week."] and assemble.VOICE_NOTE in ex[0]["notes"] and "5% in our pilot" in ex[0]["notes"]
+    assert [b["lines"] for b in ex[1]["blocks"] if b["kind"] == "copy"][0] == ["Stop wasting water."], "never the work's only line"
+    f = [x for x in validate.run(deck, inp) if x["check"] == "copy_spec" and "client's voice" in x["message"]]
+    assert f and all(x["level"] == "warn" for x in f) and "wasting" in f[0]["message"].lower()
+
+
+def test_3_the_fresh_copy_parts_are_told_the_rules_bind():
+    inp = _inp()
+    inp.brand_voice = VOICE
+    assert "bind every copy line" in stages.voice_block(inp) and "never turn it into a figure" in stages.voice_block(inp)
+
+
+# ── 4. the idea slide carries the campaign line ─────────────────────────────────────────────────────────────────────────────────────
+def test_4_a_greenlit_routes_line_is_never_cut_to_the_briefs_smp():
+    inp = _inp()
+    inp.brief["smp"] = {"value": "Every drop has a story.", "kind": "brief-maker", "mark": "", "fact_refs": []}
+    d = {"campaign_line": "Every drop has a story. This week, here's yours.", "idea": "Show each home its water.", "idea_from": {"territory": "t1"},
+         "executions": [{"id": "e1", "channel": "Posters", "role": "r", "answer": "", "copy": ["Every drop has a story. This week, here's yours."]}]}
+    deck = assemble.build(inp, {"a": {"requirements": []}, "b": {}, "c": {}, "d": d}, client="Lumen", project="Water")
+    idea = next(deck["slides"][k] for k in deck["order"] if deck["slides"][k]["type"] == "idea")
+    assert idea["title"] == "Every drop has a story. This week, here's yours."
+    deck = assemble.build(inp, {"a": {"requirements": []}, "b": {}, "c": {}, "d": {**d, "idea_from": None}}, client="Lumen", project="Water")
+    idea = next(deck["slides"][k] for k in deck["order"] if deck["slides"][k]["type"] == "idea")
+    assert idea["title"] != d["campaign_line"], "a line the model wrote over the brief's SMP is still cut to it"
+
+
+# ── 5. the insight shows its figure ─────────────────────────────────────────────────────────────────────────────────────────────────
+def test_5_the_insight_slide_keeps_its_sourced_figure_on_screen():
+    b = {"insight_candidates": [_cands()[0]], "insight": {"chosen_candidate_id": "c1", "title": "T.",
+                                                         "evidence": [{"text": "Few read their bill.", "refs": ["f_BILL"]},
+                                                                      {"text": "68% guessed less than half their use.", "refs": ["f_GUESS"]}]}}
+    slide, _, _ = assemble._insight(b, None, _inp())
+    fig = [x for x in slide["blocks"] if x.get("evidence")]
+    assert len(fig) == 1 and fig[0]["text"].startswith("68%") and fig[0]["refs"] == ["f_GUESS"]
+    assert any(x.get("text") == spec.INSIGHT_LABEL for x in slide["blocks"]), "the label stays: the figure is the evidence below it"
+    from deck import layouts
+    assert all(bi != slide["blocks"].index(fig[0]) for bi, *_ in layouts._aside_moves(slide, "review")), "the plan never moves it"
+    b["insight"]["evidence"] = [{"text": "Few read their bill.", "refs": ["f_BILL"]}]
+    slide, _, _ = assemble._insight(b, None, _inp())
+    assert not any(x.get("evidence") for x in slide["blocks"])
+    b["insight"]["evidence"] = [{"text": "Campaign: spring 2027.", "refs": ["brief:background"]}]
+    slide, _, _ = assemble._insight(b, None, _inp())
+    assert not any(x.get("evidence") for x in slide["blocks"]), "a year is not the insight's figure"
+
+
+def test_5_an_insight_sentence_opens_with_a_capital():
+    c = {**_cands()[0], "implication": "so show each home its water"}
+    slide, _, _ = assemble._insight({"insight_candidates": [c], "insight": {"chosen_candidate_id": "c1"}}, None, _inp())
+    assert "So show each home its water." in slide["blocks"][0]["text"]
+
+
+# ── 6. From is today ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+def test_6_a_desired_response_in_from_becomes_todays_belief():
+    inp = _inp()
+    got = assemble.today_from({"from": "I use more water than I thought.", "to": "Take a shorter shower this week.", "refs": ["brief:desired_response"]}, inp)
+    assert got == {"from": "My bit makes no difference.", "to": "Take a shorter shower this week.", "refs": ["brief:desired_response", "brief:objection"]}
+    ok = {"from": "I never think about my water.", "to": "I use more water than I thought.", "refs": []}
+    assert assemble.today_from(ok, inp) is ok
+    inp.brief.pop("objection")
+    assert assemble.today_from({"from": "I use more water than I thought.", "to": "x"}, inp)["from"] == "I use more water than I thought.", \
+        "no objection or barrier: as written"
+    for name in ("m_map_fill.md", "b_storyline.md"):
+        assert "never the from" in (stages.PROMPTS / name).read_text(), name
+
+
+# ── 7. the graphic pick is offered only what the layout draws ───────────────────────────────────────────────────────────────────────
+def test_7_a_slide_whose_layout_draws_no_marker_is_offered_none(monkeypatch):
+    monkeypatch.setattr(validate, "presented", lambda d: list(d["order"]))
+    s = {"type": "objective", "title": "T", "blocks": [{"kind": "bullets", "items": [{"text": "Cut use"}, {"text": "Change a habit"}]}],
+         "layout": {"id": "statement_points"}}
+    deck = {"order": ["s02"], "slides": {"s02": s}}
+    assert designed.pick_slides(deck)[0]["can"] == ["none"]
+    got = designed.check_pick({"slides": [{"id": "s02", "graphic": "icons", "icons": [designed.allowed_icons()[0], ""], "animation": "build"}]}, deck)
+    assert got == {"s02": {"graphic": "none", "icons": [], "animation": "build"}}, "the animation stands; the marker it cannot draw does not"
+    s["layout"]["id"] = "numbered_points"
+    assert designed.pick_slides(deck)[0]["can"] == ["icons", "numbers", "none"]
+    assert "can" in (stages.PROMPTS / "v_graphics.md").read_text()
+
+
+# ── 8. a repair round draws the cover logo ──────────────────────────────────────────────────────────────────────────────────────────
+def test_8_a_repair_round_gets_the_deck_assets_beside_it(tmp_path):
+    out, folder = tmp_path / "out", tmp_path / "out" / "repair" / "round-1"
+    (out / "assets").mkdir(parents=True)
+    (out / "assets" / "logo.png").write_bytes(b"png")
+    deck = {"assets": {"img_1": {"file": "assets/logo.png"}, "img_2": {"file": "assets/missing.png"}, "bad": {"file": "../x.png"}}}
+    assert run_deck.round_assets(out, folder, deck) == 1
+    assert (folder / "assets" / "logo.png").read_bytes() == b"png"
+    assert run_deck.round_assets(out, folder, deck) == 0, "never copied twice"
+
+
+def test_8_the_lean_word_count_reads_the_slide_as_drawn():
+    s = {"type": "execution", "title": "Poster", "blocks": [{"kind": "text", "text": "Role: near the gym."},
+                                                         {"kind": "copy", "lines": ["One two three four five six."]},
+                                                         {"kind": "small", "text": "A long reason for the presenter that the plan moved to the notes."},
+                                                         {"kind": "small", "text": "An agency note.", "internal": True}]}
+    s["layout"] = {"id": "execution", "fit": {"moved": [{"block": 2, "item": None}]}, "blocks_sha": spec.blocks_sha(s, "review")}
+    assert validate.words(s) == (4 if spec.FINISH else 7), "copy, the moved block and (under the finish fixes) the agency note are off the slide"
+
+
+def test_6_the_briefs_barrier_whole_in_from_is_cut_to_its_opening_clause():
+    inp = _inp()
+    inp.brief["barrier"] = {"value": "Nobody can see how much water they use, so nobody feels their own use is the problem.", "kind": "brief-maker",
+                            "mark": "", "fact_refs": []}
+    ft = {"from": "Nobody can see how much water they use, so nobody feels their own use is the problem.", "to": "Take a shorter shower.",
+          "refs": ["brief:barrier"]}
+    assert assemble.today_from(ft, inp) == {**ft, "from": "Nobody can see how much water they use."}
+    short = {**ft, "from": "Nobody can see how much water they use."}
+    assert assemble.today_from(short, inp) is short
+
+
+def test_3_a_message_the_brief_says_on_a_presented_slide_is_a_warning_not_an_error():
+    inp = _inp()
+    st = {"a": {"requirements": [{"id": "R7", "kind": "message", "text": "Support the message with the reason to believe that Lumen Water has served the region for 40 years."},
+                                 {"id": "R10", "kind": "message", "text": "Desired thought: I use more water than I thought."}]},
+          "b": {"proposition": {"line": "Every drop has a story.", "rtbs": [{"text": "Lumen Water has served the region for 40 years.", "refs": ["brief:reasons_to_believe"]}]}},
+          "c": {}, "d": {"campaign_line": "Every drop has a story.", "idea": "Show each home its water.", "messages": [],
+                         "executions": [{"id": "e1", "channel": "Posters", "role": "r", "answer": "", "copy": ["Your week in water."]}]}}
+    deck = assemble.build(inp, st, client="Lumen", project="Water")
+    got = {f["message"].split(":")[0].split(" ")[0]: f["level"] for f in validate.run(deck, inp) if f["check"] == "message_carried"}
+    assert got == {"R7": "warn", "R10": "error"}, got

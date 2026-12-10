@@ -275,8 +275,23 @@ def pick_slides(deck: dict) -> list:
         bl = spec.shown_blocks(s, "client")
         got = split(bl) or ([], [], "")
         pts = [p["text"] for p in got[0]] or [str(b.get("text") or "") for b in bl if str(b.get("text") or "").strip()]
-        out.append({"id": sid, "type": s["type"], "title": s["title"], "points": pts[:POINTS_MAX]})
+        out.append({"id": sid, "type": s["type"], "title": s["title"], "points": pts[:POINTS_MAX], "can": graphics_for(s)})
     return out
+
+
+#: deck-carry fix 7: the layouts that draw a point's marker (markers: an icon or its number). On any other layout a pick of icons or numbers
+#: draws nothing, so the call is offered only what the slide's layout can draw.
+MARKER_LAYOUTS = ("numbered_points",)
+
+
+def graphics_for(s: dict) -> list:
+    """The graphics a slide's planned layout can draw (stage v is offered only these): icons or numbers on a marker layout, else none.
+    'statement' and 'figure' are drawn by the slide's own layout from its words, never by the pick, so they are not offered. A slide with
+    no planned layout (the render picks it) is offered every graphic, as before."""
+    lid = (s.get("layout") or {}).get("id")
+    if not lid:
+        return list(PICK_GRAPHICS)
+    return ["icons", "numbers", "none"] if lid in MARKER_LAYOUTS else ["none"]
 
 
 def check_pick(obj, deck: dict) -> dict:
@@ -295,6 +310,9 @@ def check_pick(obj, deck: dict) -> dict:
         if sl is None or e["id"] in out:
             continue
         icons = [str(i).strip() for i in e.get("icons") or []]
+        if e["graphic"] not in (sl.get("can") or PICK_GRAPHICS):   # a graphic the slide's layout cannot draw: none (its animation stands)
+            out[e["id"]] = {"graphic": "none", "icons": [], "animation": e.get("animation") or "build"}
+            continue
         if e["graphic"] == "icons":
             named = [i for i in icons if i]
             if len(icons) != len(sl["points"]) or any(i not in ok_ids for i in named) or len(set(named)) != len(named) or not named:
