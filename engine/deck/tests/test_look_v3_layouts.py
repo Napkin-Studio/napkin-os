@@ -450,7 +450,7 @@ def test_the_qa_measures_holes_only_under_the_flag(tmp_path, monkeypatch, old_lo
     def fake(pdf_, work, dpi=30):
         out = []
         for i in range(n):
-            w, h, px = _canvas([] if i == 0 else [(0.1, 0.1, 0.9, 0.85)])
+            w, h, px = _canvas([] if i in (0, 1) else [(0.1, 0.1, 0.9, 0.85)])   # the cover and the first content slide empty
             p = work / f"p-{i + 1:02d}.ppm"
             p.write_bytes(b"P6\n%d %d\n255\n" % (w, h) + px)
             out.append(p)
@@ -460,8 +460,10 @@ def test_the_qa_measures_holes_only_under_the_flag(tmp_path, monkeypatch, old_lo
     assert "holes" not in off["summary"] and not any("hole" in v for v in off["pixels"].values())
     monkeypatch.setattr(spec, "LOOK_V3", True)
     on = qa_render.check_pptx(pptx, pdf)
-    assert on["summary"]["holes"]["max"] > 0.7 and on["summary"]["holes"]["over_gate"] == 1
-    assert any(f["check"] == "q_no_hole" for f in on["slides"]["1"])
+    assert on["summary"]["holes"]["max"] > 0.7 and on["summary"]["holes"]["over_gate"] == 2
+    assert any(f["check"] == "q_no_hole" for f in on["slides"]["2"])
+    assert not any(f["check"] == "q_no_hole" for f in on["slides"].get("1", [])), "deck-looks: a cover's open ground is not a hole"
+    assert on["pixels"]["1"]["hole"] > 0.7, "the cover is still measured, and recorded"
 
 
 # ================================================================================================ the web twin

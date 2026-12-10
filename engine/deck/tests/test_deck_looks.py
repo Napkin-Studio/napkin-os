@@ -107,7 +107,8 @@ def test_markers_are_icons_only_when_most_points_name_one_else_numbers(graphics_
     many = designed.markers(_pts("Radio in the morning", "Posters at the bus stop", "Email each month"), True)
     assert all(m[0] in ("icon", "number") for m in many)
     few = designed.markers(_pts("A thing", "Another thing", "Radio"), True)
-    assert [m[0] for m in few] == ["number"] * 3 or sum(m[0] == "icon" for m in few) * 2 >= 3
+    assert [m[0] for m in few] == ["number"] * 3, "a row is all icons or all numbers"
+    assert len({m[0] for m in many}) == 1
     assert designed.markers(_pts("Radio", "TV"), False) == [("number", "01"), ("number", "02")]
     from deck import graphics
     for m in many:
@@ -132,7 +133,9 @@ def test_a_checked_pick_sets_the_markers_and_a_bad_one_falls_back(graphics_on, m
     assert picks == {"s1": {"graphic": "icons", "icons": [ok_icon, ""], "animation": "none"}}
     assert designed.apply_pick(d, picks) == 1
     pts = designed.split(d["slides"]["s1"]["blocks"])[0]
-    assert designed.markers(pts, True, d["slides"]["s1"]) == [("icon", ok_icon), ("number", "02")]
+    assert designed.markers(pts, True, d["slides"]["s1"]) == [("number", "01"), ("number", "02")], "one point without an icon: all numbers"
+    d["slides"]["s1"]["graphic"]["icons"] = [ok_icon, designed.allowed_icons()[1]]
+    assert designed.markers(pts, True, d["slides"]["s1"]) == [("icon", ok_icon), ("icon", designed.allowed_icons()[1])]
     assert [b["items"][0]["text"] for b in d["slides"]["s1"]["blocks"]] == ["Radio in the morning"], "the words are untouched"
     bad = [{"slides": [{"id": "s1", "graphic": "icons", "icons": ["facebook", ""]}]},             # a brand is never an icon
            {"slides": [{"id": "s1", "graphic": "icons", "icons": ["trending-up", ""]}]},          # an icon that claims a change
@@ -248,3 +251,84 @@ def test_a_from_to_or_a_table_is_never_taken_for_a_statement():
     for odd in ({"kind": "fromto", "from": "A", "to": "B"}, {"kind": "table", "rows": [["a", "b"]]}):
         bl = [odd, {"kind": "bullets", "items": [{"text": "One reason"}]}]
         assert designed.statement(bl) is None and not designed.one_statement({"type": "proposition"}, bl)
+
+
+# ---------------------------------------------------------------------------------------------------------- round 2: the weak slides
+ROUTES = [{"kind": "table", "rows": [["Route"], ["A Small Ask (our recommendation)"], ["Turn It Down"], ["Everything Stays"]]},
+          {"kind": "kv", "items": [["A Small Ask", "We're asking for a little less."], ["Everything Stays", "Keep the long bath."]]},
+          {"kind": "text", "text": "Which route feels closest to you, and why?"}]
+
+
+def test_a_route_choice_reads_as_routes_with_the_recommended_one_marked():
+    header, rts, lines = designed.routes(ROUTES)
+    assert header == "Route" and [r[0] for r in rts] == ["A Small Ask (our recommendation)", "Turn It Down", "Everything Stays"]
+    assert [r[1] for r in rts] == [True, False, False]
+    assert [r[2] for r in rts] == ["We're asking for a little less.", "", "Keep the long bath."]
+    assert [t for t, _ in lines] == ["Which route feels closest to you, and why?"]
+    assert designed.route_parts(rts[0][0]) == ("A Small Ask", "our recommendation"), "only the brackets go"
+    assert designed.routes([ROUTES[0], {"kind": "chart"}]) is None
+    assert designed.routes([{"kind": "table", "rows": [["Territory", "Why"], ["A", "b"], ["C", "d"]]}]) is None, "a table of reasons stays a table"
+
+
+def _routes_deck():
+    from deck.tests import test_look_v3_layouts as M
+    d = M._deck()
+    sid = M._by_type(d)["territory_choice"]
+    d["slides"][sid]["blocks"] = [dict(b) for b in ROUTES]
+    d["slides"][sid].pop("layout", None)
+    return d, sid
+
+
+def test_the_pptx_draws_the_routes_as_cards_and_keeps_every_word(graphics_on, tmp_path):
+    from deck.tests import test_look_v3_layouts as M
+    d, sid = _routes_deck()
+    r, prs = M._render(d, tmp_path)
+    sl = prs.slides[d["order"].index(sid)]
+    cards = [sh for sh in sl.shapes if sh.name == "Route card"]
+    assert r.layouts[sid] == "native_table" and len(cards) == 3
+    text = " ".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame).replace("\xa0", " ")
+    for w in ("A Small Ask", "our recommendation", "Turn It Down", "Everything Stays", "We're asking for a little less.", "Keep the long bath.",
+              "Which route feels closest to you, and why?"):
+        assert w in text, w
+    fills = [str(c.fill.fore_color.rgb) for c in cards]
+    assert fills[0] != fills[1] == fills[2], "the recommended route's card stands out"
+
+
+def test_the_cover_is_named_so_the_hole_check_reads_content_slides_only(graphics_on, tmp_path):
+    from deck import render_pptx
+    from deck.tests import test_look_v3_layouts as M
+    r, prs = M._render(M._deck(), tmp_path)
+    names = [sl._element.find("{http://schemas.openxmlformats.org/presentationml/2006/main}cSld").get("name") for sl in prs.slides]
+    assert names[0] == render_pptx.COVER_NAME and render_pptx.COVER_NAME not in names[1:]
+
+
+def test_a_long_criterion_answer_shows_a_readable_part_and_says_where_the_rest_is(monkeypatch):
+    from deck import assemble
+    monkeypatch.setattr(spec, "GRAPHICS", True)
+    pts = [{"text": f"Point {i} " + "word " * 18, "refs": []} for i in range(10)]
+    st = {"d_criteria": {"answers": [{"criterion": "Strategy", "points": pts}]}}
+    sl = assemble._criterion_slides(st, [{"criterion": "Strategy", "weight": "40%"}])[0]
+    shown = sl["blocks"][0]["items"]
+    assert len(shown) <= assemble.CRITERION_POINTS_MAX and sum(len(p["text"].split()) for p in shown) <= assemble.CRITERION_WORDS_MAX
+    assert [p["text"] for p in shown] == [p["text"].strip() for p in pts[:len(shown)]], "whole points, in order, never cut"
+    more = sl["blocks"][1]
+    assert more["kind"] == "small" and more["text"] == f"{10 - len(shown)} more points in the written response."
+    assert all(p["text"].strip() in sl["notes"] for p in pts[len(shown):]), "the rest are in the notes, whole"
+    monkeypatch.setattr(spec, "GRAPHICS", False)
+    old = assemble._criterion_slides(st, [{"criterion": "Strategy", "weight": "40%"}])[0]
+    assert len(old["blocks"]) == 1, "flag off: as before"
+
+
+def test_the_web_draws_the_route_cards_the_idea_and_the_placeholders(graphics_on):
+    from deck import render_web
+    b = render_web._Slide(None)
+    s = {"type": "territory_choice", "title": "Three routes"}
+    html = render_web._designed_body(s, b, ROUTES, "native_table", {"name": 28, "text": 22})
+    assert 'class="rt rec"' in html and html.count('class="rt') >= 3 and "our recommendation" in html and "Keep the long bath." in html
+    idea = render_web._designed_body({"type": "idea", "title": "Every bin counts."}, render_web._Slide(None),
+                                     [{"kind": "statement", "text": "One line."}], "emphasis_bar", {"title": 72, "text": 30})
+    assert "dz-eb" in idea and "--ebt:144px" in idea and "One line." in idea
+    ph = render_web._designed_body({"type": "team", "title": "The team"}, render_web._Slide(None),
+                                   [{"kind": "bullets", "items": [{"text": "A named lead.", "human": True}, {"text": "A planner.", "human": True}]}],
+                                   "placeholder_card", {})
+    assert ph.count('class="ph"') == 2 and "TO SUPPLY" in ph and "A named lead." in ph

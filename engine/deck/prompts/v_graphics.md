@@ -10,7 +10,7 @@ Return JSON only: {"slides":[{"id","graphic","icons","animation"}]}, one entry p
   "figure": the slide's own figure (a number already in its words) is set large.
   "none": leave the slide as it is (a table, a picture, a mock-up, a cover, a close).
 - icons: only with "icons", one icon id per point in the same order, each from the list exactly as written, no id twice. Use "" for a
-  point no icon in the list names plainly; never stretch a meaning to find one.
+  point no icon in the list names plainly (the whole row is then numbered); never stretch a meaning to find one.
 - animation: "build" (the points appear one at a time as the presenter speaks: for lists of two or more points) or "none".
 
 Rules: never an icon that says more than the words beside it (no arrow up or down, no tick or cross, no star, no brand). Never a figure

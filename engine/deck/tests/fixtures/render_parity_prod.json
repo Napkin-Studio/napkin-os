@@ -1,7 +1,7 @@
 {
  "agency_pitch": {
-  "html_sha256": "63e7f707cea499af217b82bc715ea184cadce6392800af253521276a05a1d4c8",
-  "layouts_sha256": "433ca2d85402ffa8b56d44da786b8eea7751e798f83c7897707cd59b1a43e4e4",
+  "html_sha256": "469ff44333edfb9af9212f02483ff4d5ef8012633caf736aa629143aba46f066",
+  "layouts_sha256": "567880fc55e459bb20dbcfad41476c00fcf7e527b41766b31a163c9b939546f0",
   "pptx": [
    [
     [
@@ -110,9 +110,9 @@
      "Shape",
      [
       0.65,
-      2.79,
+      2.35,
       0.14,
-      2.96
+      3.95
      ],
      ""
     ],
@@ -121,9 +121,9 @@
      "Shape",
      [
       1.1,
-      2.74,
-      9.9,
-      3.01
+      2.3,
+      11.58,
+      4.0
      ],
      "What budget should the work fit, even as a range?"
     ],
@@ -196,95 +196,73 @@
      "What has to change, by how much and by when"
     ],
     [
-     "Rectangle 5",
+     "Accent bar",
      "Shape",
      [
       0.65,
-      1.73,
-      4.6,
-      5.02
+      2.05,
+      1.2,
+      0.12
      ],
      ""
     ],
     [
-     "Hairline",
-     "Connector",
-     [
-      0.69,
-      1.73,
-      0.0,
-      5.02
-     ],
-     null
-    ],
-    [
-     "Caption",
+     "slot:figure",
      "Shape",
      [
-      1.05,
-      3.11,
-      3.8,
-      0.22
+      0.65,
+      2.3,
+      5.89,
+      0.35
      ],
-     "THE TARGET"
+     "The target"
     ],
     [
-     "TextBox 8",
+     "slot:figure",
      "Shape",
      [
-      1.05,
-      3.41,
-      3.8,
-      1.04
+      0.65,
+      2.75,
+      5.89,
+      2.74
      ],
      "5%"
     ],
     [
-     "Caption",
+     "slot:figure",
      "Shape",
      [
-      1.05,
-      4.75,
-      3.8,
-      0.22
+      0.65,
+      5.69,
+      5.89,
+      0.91
      ],
-     "BY WHEN"
-    ],
-    [
-     "TextBox 10",
-     "Shape",
-     [
-      1.05,
-      5.02,
-      3.8,
-      0.35
-     ],
-     "in 12 months"
+     "By when\nin 12 months"
     ],
     [
      "Hairline",
      "Connector",
      [
-      5.54,
-      1.73,
+      6.79,
+      2.05,
       0.0,
-      5.02
+      4.55
      ],
      null
     ],
     [
-     "slot:points",
+     "slot:note",
      "Shape",
      [
-      5.82,
-      1.73,
-      6.86,
-      5.02
+      7.09,
+      3.49,
+      5.59,
+      1.68
      ],
-     "Cut household use by 5% in 12 months"
+     "Cut household use by 5% in 12 months"
     ],
     [
-     "Rectangle 13",
+     "Rectangle 11",
      "Shape",
      [
       0.65,
@@ -523,9 +501,9 @@
      "Shape",
      [
       0.65,
-      3.24,
+      2.35,
       0.14,
-      1.97
+      3.95
      ],
      ""
     ],
@@ -534,9 +512,9 @@
      "Shape",
      [
       1.1,
-      3.19,
-      9.9,
-      2.02
+      2.3,
+      11.58,
+      4.0
      ],
      "Adults 25 to 54 in the Lumen Water region."
     ],
@@ -925,9 +903,9 @@
      "Shape",
      [
       0.65,
-      1.9,
+      1.8,
       6.9,
-      1.51
+      4.04
      ],
      "Every drop has a story."
     ],
@@ -936,9 +914,9 @@
      "Connector",
      [
       8.49,
-      1.9,
+      1.8,
       0.0,
-      2.06
+      4.52
      ],
      null
     ],
@@ -947,9 +925,9 @@
      "Shape",
      [
       8.77,
-      1.9,
+      1.8,
       3.91,
-      2.06
+      4.52
      ],
      "Each household sees its own water story.\nIt links the tap to the person."
     ],
@@ -1083,9 +1061,9 @@
      "Shape",
      [
       0.65,
-      3.0,
+      3.78,
       3.69,
-      1.24
+      1.6
      ],
      "Agree 'Every drop has a story' as the campaign platform."
     ],
@@ -1105,18 +1083,18 @@
      "Shape",
      [
       5.04,
-      3.0,
-      7.01,
-      0.35
+      3.78,
+      7.44,
+      1.04
      ],
-     "Which alternatives are you weighing against this work?"
+     "Which alternatives are you weighing against this work?"
     ],
     [
      "Hairline",
      "Connector",
      [
       4.84,
-      3.45,
+      4.92,
       7.84,
       0.0
      ],
@@ -1127,9 +1105,9 @@
      "Shape",
      [
       5.04,
-      3.55,
-      7.01,
-      0.35
+      5.02,
+      7.44,
+      0.54
      ],
      "Which risks do you already see?"
     ],
@@ -1249,7 +1227,7 @@
   ]
  },
  "credentials": {
-  "html_sha256": "4b9f637aac89dbb9d87a2ec268ae88f68c6d3d4824182e4dc87034f907d394eb",
+  "html_sha256": "45fc15374b7d7204ef72761683272290fd3f96be72d6ec64bc1ab7f914e39497",
   "layouts_sha256": "1753fa099f1f47c3aa4ab64af0f39643bbf161dd6e7c4ede588aeb59e684eae2",
   "pptx": [
    [
@@ -2036,9 +2014,9 @@
      "Shape",
      [
       0.65,
-      4.02,
+      3.87,
       0.14,
-      0.98
+      1.31
      ],
      ""
     ],
@@ -2047,9 +2025,9 @@
      "Shape",
      [
       1.1,
-      3.97,
-      9.9,
-      1.03
+      3.82,
+      11.58,
+      1.36
      ],
      "Busy families."
     ],
@@ -2148,9 +2126,9 @@
      "Shape",
      [
       0.65,
-      2.79,
+      2.5,
       0.14,
-      2.96
+      3.62
      ],
      ""
     ],
@@ -2159,9 +2137,9 @@
      "Shape",
      [
       1.1,
-      2.74,
-      9.9,
-      3.01
+      2.45,
+      11.58,
+      3.67
      ],
      "The brief and research set no rules here: to agree with the client."
     ],
@@ -2416,7 +2394,7 @@
      "Shape",
      [
       0.65,
-      2.66,
+      2.05,
       0.62,
       0.62
      ],
@@ -2427,7 +2405,7 @@
      "Shape",
      [
       0.65,
-      2.66,
+      2.05,
       0.62,
       0.62
      ],
@@ -2438,7 +2416,7 @@
      "Connector",
      [
       1.47,
-      2.97,
+      2.36,
       2.89,
       0.0
      ],
@@ -2449,9 +2427,9 @@
      "Shape",
      [
       0.65,
-      3.58,
+      2.97,
       3.71,
-      2.28
+      3.64
      ],
      "What number should move, from what starting point, and by when?"
     ],
@@ -2460,29 +2438,29 @@
      "Shape",
      [
       4.81,
-      2.66,
+      2.05,
       0.62,
       0.62
      ],
      ""
     ],
     [
-     "Icon: wallet",
+     "Marker number",
      "Shape",
      [
-      4.95,
-      2.8,
-      0.35,
-      0.35
+      4.81,
+      2.05,
+      0.62,
+      0.62
      ],
-     ""
+     "02"
     ],
     [
      "Hairline",
      "Connector",
      [
       5.63,
-      2.97,
+      2.36,
       2.89,
       0.0
      ],
@@ -2493,9 +2471,9 @@
      "Shape",
      [
       4.81,
-      3.58,
+      2.97,
       3.71,
-      1.72
+      2.92
      ],
      "What budget should the work fit, even as a range?"
     ],
@@ -2504,29 +2482,29 @@
      "Shape",
      [
       8.97,
-      2.66,
+      2.05,
       0.62,
       0.62
      ],
      ""
     ],
     [
-     "Icon: rocket",
+     "Marker number",
      "Shape",
      [
-      9.11,
-      2.8,
-      0.35,
-      0.35
+      8.97,
+      2.05,
+      0.62,
+      0.62
      ],
-     ""
+     "03"
     ],
     [
      "Hairline",
      "Connector",
      [
       9.79,
-      2.97,
+      2.36,
       2.89,
       0.0
      ],
@@ -2537,9 +2515,9 @@
      "Shape",
      [
       8.97,
-      3.58,
+      2.97,
       3.71,
-      2.28
+      2.92
      ],
      "When should the work go live, and when will you decide?"
     ],
@@ -2605,9 +2583,9 @@
      "Shape",
      [
       0.65,
-      2.15,
+      2.45,
       3.69,
-      1.24
+      3.64
      ],
      "We would like to come back with a first point of view on your brief."
     ],
@@ -2627,9 +2605,9 @@
      "Shape",
      [
       5.04,
-      2.15,
-      7.01,
-      0.65
+      2.45,
+      7.44,
+      2.11
      ],
      "Answer the questions the brief leaves open, so the work can be finished."
     ],
@@ -2793,8 +2771,8 @@
   ]
  },
  "investor_seed": {
-  "html_sha256": "90b4be0008744d5e26000d3afd1792f6769d39ca042c997821fc724abeed658b",
-  "layouts_sha256": "e098d7432f6e4d3eab9f8ce62dceaa79ac15a714436accfeb0ba5ce741e66321",
+  "html_sha256": "cd56532e7114d70529b135cf72c9153697eaf67621c9be656c0d050049efa4cd",
+  "layouts_sha256": "1d35760ff9febc8b6258c54619971c1c97200665adcc9cdac05fefec41db17a2",
   "pptx": [
    [
     [
@@ -2869,7 +2847,7 @@
      [
       6.2,
       7.0,
-      5.6,
+      4.55,
       0.3
      ],
      "Sources [1]  (appendix)"
@@ -2884,6 +2862,17 @@
       0.3
      ],
      "1"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -3003,7 +2992,7 @@
      [
       6.2,
       7.0,
-      5.6,
+      4.55,
       0.3
      ],
      "Sources [1]  (appendix)"
@@ -3018,6 +3007,17 @@
       0.3
      ],
      "2"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -3070,7 +3070,7 @@
      "Shape",
      [
       0.65,
-      2.58,
+      2.45,
       1.2,
       0.12
      ],
@@ -3081,9 +3081,9 @@
      "Shape",
      [
       0.65,
-      2.83,
+      2.7,
       12.03,
-      2.44
+      2.74
      ],
      "12"
     ],
@@ -3092,7 +3092,7 @@
      "Shape",
      [
       0.65,
-      5.47,
+      5.64,
       7.77,
       0.48
      ],
@@ -3115,7 +3115,7 @@
      [
       6.2,
       7.0,
-      5.6,
+      4.55,
       0.3
      ],
      "Sources [1]  (appendix)"
@@ -3130,6 +3130,151 @@
       0.3
      ],
      "3"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
+    ]
+   ],
+   [
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.5,
+      12.03,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Band",
+     "Shape",
+     [
+      0.65,
+      0.54,
+      12.03,
+      0.24
+     ],
+     "Team"
+    ],
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.84,
+      12.03,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.94,
+      12.03,
+      0.64
+     ],
+     "Team: to be filled in by the founders"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      0.65,
+      1.73,
+      12.03,
+      5.02
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      0.9,
+      1.93,
+      1.67,
+      0.25
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      11.33,
+      1.89,
+      1.15,
+      0.3
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      11.33,
+      1.89,
+      1.15,
+      0.3
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      0.9,
+      2.28,
+      9.2,
+      4.27
+     ],
+     "Proposed (not given by the client): the team slide, in the founders' words [team]. To confirm: what the founders want investors to know about team."
+    ],
+    [
+     "Rectangle 10",
+     "Shape",
+     [
+      0.65,
+      6.9,
+      12.03,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      12.1,
+      7.0,
+      0.58,
+      0.3
+     ],
+     "4"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -3227,7 +3372,7 @@
      [
       6.2,
       7.0,
-      5.6,
+      4.55,
       0.3
      ],
      "Sources [1]  (appendix)"
@@ -3241,7 +3386,18 @@
       0.58,
       0.3
      ],
-     "4"
+     "5"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -3342,13 +3498,24 @@
       0.58,
       0.3
      ],
-     "5"
+     "6"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
     ]
    ]
   ]
  },
  "lumen_water": {
-  "html_sha256": "ce26ebc374f28e50306c9c364544fb84df6ae411ddb1a0d0a88a93da3c398f24",
+  "html_sha256": "b41e971aba5db47def80a86c01a7567e0712fab5906c52b6c45a1a2c1331c7d0",
   "layouts_sha256": "0bb9ced1fc3973115303cb83ca3d9b2b763d17672cdeb52fda583b01dfcadb43",
   "pptx": [
    [
@@ -4372,9 +4539,9 @@
      "Shape",
      [
       0.65,
-      1.9,
+      1.8,
       6.9,
-      1.51
+      4.04
      ],
      "Every drop has a story."
     ],
@@ -4383,9 +4550,9 @@
      "Connector",
      [
       8.49,
-      1.9,
+      1.8,
       0.0,
-      2.06
+      4.52
      ],
      null
     ],
@@ -4394,9 +4561,9 @@
      "Shape",
      [
       8.77,
-      1.9,
+      1.8,
       3.91,
-      2.06
+      4.52
      ],
      "Each household sees its own water story.\nIt links the tap to the person."
     ],
@@ -4530,9 +4697,9 @@
      "Shape",
      [
       0.65,
-      3.0,
+      3.59,
       3.69,
-      1.24
+      1.6
      ],
      "Agree 'Every drop has a story' as the campaign platform."
     ],
@@ -4552,18 +4719,18 @@
      "Shape",
      [
       5.04,
-      3.0,
-      7.01,
-      0.35
+      3.59,
+      7.44,
+      1.04
      ],
-     "Which alternatives are you weighing against this work?"
+     "Which alternatives are you weighing against this work?"
     ],
     [
      "Hairline",
      "Connector",
      [
       4.84,
-      3.45,
+      4.73,
       7.84,
       0.0
      ],
@@ -4574,11 +4741,11 @@
      "Shape",
      [
       5.04,
-      3.55,
-      7.01,
-      0.35
+      4.83,
+      7.44,
+      1.04
      ],
-     "Agree the next working session and its date."
+     "Agree the next working session and its date."
     ],
     [
      "Rectangle 8",
@@ -4696,8 +4863,8 @@
   ]
  },
  "lumen_water_prompt": {
-  "html_sha256": "fed302fe253f828ca6d49ec65057d214e483dc839bd8405435808e5541c6e8e3",
-  "layouts_sha256": "bb18cdd9750a5e857299ee8f668919ffacb1557cca57ff5d728e5c2fb7c88b58",
+  "html_sha256": "1b82c707baf48792fa15224de79b145df3ecf8b68a8d02b0be3c7f1f0e4cce2c",
+  "layouts_sha256": "993c7809be153923d321a86a47e567fbd8e785de19cfea3c36f2e171b5ac1386",
   "pptx": [
    [
     [
@@ -4806,9 +4973,9 @@
      "Shape",
      [
       0.65,
-      2.79,
+      2.35,
       0.14,
-      2.96
+      3.95
      ],
      ""
     ],
@@ -4817,9 +4984,9 @@
      "Shape",
      [
       1.1,
-      2.74,
-      9.9,
-      3.01
+      2.3,
+      11.58,
+      4.0
      ],
      "What budget should the work fit, even as a range?"
     ],
@@ -4892,95 +5059,73 @@
      "What has to change, by how much and by when"
     ],
     [
-     "Rectangle 5",
+     "Accent bar",
      "Shape",
      [
       0.65,
-      1.73,
-      4.6,
-      5.02
+      2.05,
+      1.2,
+      0.12
      ],
      ""
     ],
     [
-     "Hairline",
-     "Connector",
-     [
-      0.69,
-      1.73,
-      0.0,
-      5.02
-     ],
-     null
-    ],
-    [
-     "Caption",
+     "slot:figure",
      "Shape",
      [
-      1.05,
-      3.11,
-      3.8,
-      0.22
+      0.65,
+      2.3,
+      5.89,
+      0.35
      ],
-     "THE TARGET"
+     "The target"
     ],
     [
-     "TextBox 8",
+     "slot:figure",
      "Shape",
      [
-      1.05,
-      3.41,
-      3.8,
-      1.04
+      0.65,
+      2.75,
+      5.89,
+      2.74
      ],
      "5%"
     ],
     [
-     "Caption",
+     "slot:figure",
      "Shape",
      [
-      1.05,
-      4.75,
-      3.8,
-      0.22
+      0.65,
+      5.69,
+      5.89,
+      0.91
      ],
-     "BY WHEN"
-    ],
-    [
-     "TextBox 10",
-     "Shape",
-     [
-      1.05,
-      5.02,
-      3.8,
-      0.35
-     ],
-     "in 12 months"
+     "By when\nin 12 months"
     ],
     [
      "Hairline",
      "Connector",
      [
-      5.54,
-      1.73,
+      6.79,
+      2.05,
       0.0,
-      5.02
+      4.55
      ],
      null
     ],
     [
-     "slot:points",
+     "slot:note",
      "Shape",
      [
-      5.82,
-      1.73,
-      6.86,
-      5.02
+      7.09,
+      3.49,
+      5.59,
+      1.68
      ],
-     "Cut household use by 5% in 12 months"
+     "Cut household use by 5% in 12 months"
     ],
     [
-     "Rectangle 13",
+     "Rectangle 11",
      "Shape",
      [
       0.65,
@@ -5331,9 +5476,9 @@
      "Shape",
      [
       0.65,
-      3.24,
+      2.94,
       0.14,
-      1.97
+      2.63
      ],
      ""
     ],
@@ -5342,9 +5487,9 @@
      "Shape",
      [
       1.1,
-      3.19,
-      9.9,
-      2.02
+      2.89,
+      11.58,
+      2.68
      ],
      "Adults aged 25 to 54 in the region."
     ],
@@ -5610,9 +5755,9 @@
      "Shape",
      [
       0.65,
-      1.9,
+      1.8,
       6.9,
-      1.51
+      4.04
      ],
      "Every drop has a story."
     ],
@@ -5621,9 +5766,9 @@
      "Connector",
      [
       8.49,
-      1.9,
+      1.8,
       0.0,
-      2.06
+      4.52
      ],
      null
     ],
@@ -5632,9 +5777,9 @@
      "Shape",
      [
       8.77,
-      1.9,
+      1.8,
       3.91,
-      2.06
+      4.52
      ],
      "Each household sees its own water story.\nIt links the tap to the person."
     ],
@@ -5768,9 +5913,9 @@
      "Shape",
      [
       0.65,
-      3.0,
+      3.78,
       3.69,
-      1.24
+      1.6
      ],
      "Agree 'Every drop has a story' as the campaign platform."
     ],
@@ -5790,18 +5935,18 @@
      "Shape",
      [
       5.04,
-      3.0,
-      7.01,
-      0.35
+      3.78,
+      7.44,
+      1.04
      ],
-     "Which alternatives are you weighing against this work?"
+     "Which alternatives are you weighing against this work?"
     ],
     [
      "Hairline",
      "Connector",
      [
       4.84,
-      3.45,
+      4.92,
       7.84,
       0.0
      ],
@@ -5812,9 +5957,9 @@
      "Shape",
      [
       5.04,
-      3.55,
-      7.01,
-      0.35
+      5.02,
+      7.44,
+      0.54
      ],
      "Which risks do you already see?"
     ],
@@ -5934,8 +6079,8 @@
   ]
  },
  "tender_response": {
-  "html_sha256": "06c4782b89c49ad4245dd23198aab1fe009d2abe96b8684b957bc87fa5a8c195",
-  "layouts_sha256": "5c4817b904623565c8183acfe90be62aeb9da359d1d9816cb66f4fb3d7182b00",
+  "html_sha256": "4e42c88b56a22528ed874167dc8ff9c2a1f12fa98b7c82dc130d975f1281fa47",
+  "layouts_sha256": "14dc7ad28f2a1092dc43a6c032cefb1d18109dc88af91b4fe4109da2ad86107b",
   "pptx": [
    [
     [
@@ -6034,101 +6179,79 @@
      [
       0.65,
       0.94,
-      6.44,
-      1.27
+      10.39,
+      0.57
      ],
-     "What has to change, by how much and by when"
+     "What has to change, by how much and by when"
     ],
     [
-     "Rectangle 5",
+     "Accent bar",
      "Shape",
      [
       0.65,
-      2.38,
-      3.97,
-      5.13
+      2.02,
+      1.04,
+      0.14
      ],
      ""
     ],
     [
-     "Hairline",
-     "Connector",
-     [
-      0.69,
-      2.38,
-      0.0,
-      5.13
-     ],
-     null
-    ],
-    [
-     "Caption",
+     "slot:figure",
      "Shape",
      [
-      1.0,
-      3.64,
-      3.28,
-      0.26
+      0.65,
+      2.31,
+      5.09,
+      0.4
      ],
-     "THE TARGET"
+     "The target"
     ],
     [
-     "TextBox 8",
+     "slot:figure",
      "Shape",
      [
-      1.0,
-      3.99,
-      3.28,
-      1.21
+      0.65,
+      2.83,
+      5.09,
+      3.18
      ],
      "8%"
     ],
     [
-     "Caption",
+     "slot:figure",
      "Shape",
      [
-      1.0,
-      5.55,
-      3.28,
-      0.26
+      0.65,
+      6.25,
+      5.09,
+      1.06
      ],
-     "BY WHEN"
-    ],
-    [
-     "TextBox 10",
-     "Shape",
-     [
-      1.0,
-      5.85,
-      3.28,
-      0.41
-     ],
-     "in 12 months"
+     "By when\nin 12 months"
     ],
     [
      "Hairline",
      "Connector",
      [
-      4.88,
-      2.38,
+      5.95,
+      2.02,
       0.0,
-      5.13
+      5.28
      ],
      null
     ],
     [
-     "slot:points",
+     "slot:note",
      "Shape",
      [
-      5.12,
-      2.38,
-      5.93,
-      5.13
+      6.21,
+      3.25,
+      4.83,
+      2.82
      ],
      "Raise household recycling by 8% in 12 months"
     ],
     [
-     "Rectangle 13",
+     "Rectangle 11",
      "Shape",
      [
       0.65,
@@ -6468,20 +6591,20 @@
      "Shape",
      [
       0.65,
-      1.9,
+      1.7,
       5.96,
-      0.88
+      3.1
      ],
-     "Ready for bin day."
+     "Ready for bin day."
     ],
     [
      "Hairline",
      "Connector",
      [
       7.43,
-      1.9,
+      1.7,
       0.0,
-      2.54
+      5.46
      ],
      null
     ],
@@ -6490,11 +6613,11 @@
      "Shape",
      [
       7.66,
-      1.9,
+      1.7,
       3.38,
-      2.54
+      5.46
      ],
-     "Every household gets a simple weekly reminder.\nIt makes the habit easy."
+     "Every household gets a simple weekly reminder.\nIt makes the habit easy."
     ],
     [
      "Rectangle 7",
@@ -6951,9 +7074,9 @@
      "Shape",
      [
       0.65,
-      3.16,
+      3.4,
       3.19,
-      1.91
+      3.53
      ],
      "Each of your scored criteria is answered on its own slide, in your order."
     ],
@@ -6973,9 +7096,9 @@
      "Shape",
      [
       4.45,
-      3.16,
+      3.4,
       6.42,
-      0.76
+      2.05
      ],
      "Answer the questions the brief leaves open, so the work can be finished."
     ],

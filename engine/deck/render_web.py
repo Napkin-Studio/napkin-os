@@ -502,7 +502,7 @@ GRAPHICS_WEB = ("chart", "chart_full", "process_chevrons", "timeline_strip", "ma
 
 
 #: deck-looks (design 10 Dec 2026): the designed text layouts (deck/designed.py), drawn here in CSS at the pptx's own sizes.
-DESIGNED_WEB = ("numbered_points", "statement_quote", "big_number", "objective_panel")
+DESIGNED_WEB = ("numbered_points", "statement_quote", "big_number", "objective_panel", "native_table", "emphasis_bar", "placeholder_card")
 
 
 def _web_ids() -> tuple:
@@ -534,7 +534,7 @@ def _designed_body(s, b: "_Slide", bl: list, lid: str, dz: dict | None) -> str:
             head = b.rv("np-h", _e(pt["heading"]), "p", 80) if pt["heading"] else ""
             cells += (f'<div class="np"{_pa(parts[i])}>{b.rv("np-m", f"<span class=mk>{mk}</span><i></i>", "div", 120)}'
                       f'{head}{b.rv("np-t", _e(pt["text"]), "p", 120)}</div>')
-        mode = "rows" if n > designed.GRID_MAX else ("g4" if n == 4 else f"c{min(n, 3)}")
+        mode = "rows" if (n > designed.GRID_MAX or dz.get("rows")) else ("g4" if n == 4 else f"c{min(n, 3)}")
         kick = _kick(b, ltitle) if ltitle else ""
         cap = b.rv("np-cap", _e(caps[0]), "p", 100) if caps else ""
         return (f'<div class="body v3 dz dz-np {mode}" style="--np:{px}px{f';--mkfg:#{dz["fg"]}' if re.fullmatch(r"[0-9A-Fa-f]{6}", str(dz.get("fg") or "")) else ""}">{title}<div class="np-wrap">{kick}<div class="np-grid">{cells}</div></div>'
@@ -587,7 +587,7 @@ def _designed_body(s, b: "_Slide", bl: list, lid: str, dz: dict | None) -> str:
             elif str(x.get("text") or "").strip():
                 b.f += 1
                 side += b.rv("sm" if x["kind"] == "small" else "", _e(str(x["text"]).strip()), "p", 120, part=_bp(x))
-        return (f'<div class="body v3 dz dz-bn dz-ob" style="--bn:200px;--bnt:44px">{title}<div class="bn-wrap">'
+        return (f'<div class="body v3 dz dz-bn dz-ob" style="--bn:{round((dz.get("figure") or 100) * 2)}px;--bnt:{round((dz.get("text") or 22) * 2)}px">{title}<div class="bn-wrap">'
                 f'<div class="bn-fig"><i class="bn-bar"></i>{fig}</div><div class="bn-side">{side}</div></div></div>')
     if lid == "statement_quote":
         got = designed.statement(bl)
@@ -607,6 +607,55 @@ def _designed_body(s, b: "_Slide", bl: list, lid: str, dz: dict | None) -> str:
         side = f'<div class="sq-side">{rows}</div>' if rows else ""
         return (f'<div class="body v3 dz dz-sq{" wide" if not rows else ""}" style="--sq:{spx}px;--sqs:{upx}px">{title}'
                 f'<div class="sq-wrap"><div class="sq-main">{mark}<div>{st}{cp}</div></div>{side}</div></div>')
+    if lid == "native_table":   # deck-looks round 2: the route choice as cards (render_pptx._lay_route_cards); any other table as before
+        got = designed.routes(bl) if s["type"] == "territory_choice" else None
+        if got is None:
+            return ""
+        header, rts, lines = got
+        npx, lpx = round((dz.get("name") or 28) * 2), round((dz.get("text") or 22) * 2)
+        tb = next(x for x in bl if x["kind"] == "table")
+        cards = ""
+        for i, (name, rec, line, kv) in enumerate(rts):
+            b.f += 1
+            ln = b.rv("rt-l", _e(line), "p", 120, part=_ip(kv[0], kv[1]) if kv else None) if line else ""
+            base, tag = designed.route_parts(name)
+            cards += (f'<div class="rt{" rec" if rec else ""}"{_pa(_ip(tb, i + 1))}><i class="rt-bar"></i>{_kick(b, tag, "rt-k") if tag else ""}'
+                      f'{b.rv("rt-n", _e(base), "p", 120)}{ln}</div>')
+        foot = ""
+        for t_, x in lines:
+            b.f += 1
+            foot += b.rv("rt-q", _e(t_), "p", 120, part=_bp(x))
+        kick = _kick(b, header) if header else ""
+        return (f'<div class="body v3 dz dz-rt" style="--rtn:{npx}px;--rtl:{lpx}px">{title}{kick}<div class="rt-row n{len(rts)}">{cards}</div>'
+                f'{foot}</div>')
+    if lid == "placeholder_card":   # deck-looks round 2: what a person must supply as dashed cards filling the body, as the pptx draws them
+        from .render_pptx import CHIP, TAG   # noqa: PLC0415
+        if not bl or any(x["kind"] != "bullets" for x in bl):
+            return ""
+        items = [(x, n, i) for x in bl for n, i in enumerate(x.get("items") or []) if str(i.get("text") if isinstance(i, dict) else i).strip()]
+        if not items or not all(isinstance(i, dict) and i.get("human") for _, _, i in items):
+            return ""
+        cards = ""
+        for x, n, i in items:
+            b.f += 1
+            cards += (f'<div class="ph"{_pa(_ip(x, n))}><div class="ph-top"><span class="ph-tag">{_e(TAG)}</span><span class="ph-chip">{_e(CHIP)}</span></div>'
+                      f'{b.rv("ph-t", _e(str(i.get("text")).strip()), "p", 120)}</div>')
+        k = len(items)
+        cols = 1 if k == 1 else 2 if k in (2, 4) else 3
+        return f'<div class="body v3 dz dz-ph">{title}<div class="ph-grid" style="--phc:{cols}">{cards}</div></div>'
+    if lid == "emphasis_bar":   # deck-looks round 2: the idea set large, its words beside it under an accent bar (render_pptx._lay_emphasis)
+        if any(x["kind"] not in ("statement", "text", "small") for x in bl):
+            return ""
+        side = ""
+        for x in bl:
+            t_ = str(x.get("text") or "").strip()
+            if t_:
+                b.f += 1
+                side += b.rv("eb-" + x["kind"], _e(t_), "p", 140, part=_bp(x))
+        hero = b.rv("title eb-t", _e(s["title"]), "h1", 220, part=b.tp())
+        tpx, xpx = round((dz.get("title") or 54) * 2), round((dz.get("text") or 22) * 2)
+        return (f'<div class="body v3 dz dz-eb{" wide" if not side else ""}" style="--ebt:{tpx}px;--ebx:{xpx}px"><div class="eb-wrap">{hero}'
+                + (f'<div class="eb-side"><i class="eb-bar"></i><div>{side}</div></div>' if side else "") + "</div></div>")
     return ""
 
 
@@ -635,6 +684,23 @@ font:700 32px/1 var(--head);flex:none}.dz .mk svg{width:52px;height:52px}
 .dz-bn .bn-bar{display:block;width:172px;height:17px;background:var(--accent);margin-bottom:36px}
 .dz-bn .bn-v{display:block;font:700 var(--bn)/.9 var(--head);letter-spacing:-.01em}.dz-bn .bn-l{font:700 44px/1.2 var(--body);color:var(--muted);margin-top:28px}
 .dz-ob .bn-d{margin-top:34px}.dz-ob .bn-dv{font:700 56px/1.05 var(--head)}.dz-bn .bn-side p.sm{font-size:28px;color:var(--muted)}
+.dz-rt .rt-row{flex:1;display:grid;gap:0 50px;margin:8px 0 36px}.dz-rt .rt-row.n2{grid-template-columns:repeat(2,1fr)}
+.dz-rt .rt-row.n3{grid-template-columns:repeat(3,1fr)}.dz-rt .rt-row.n4{grid-template-columns:repeat(4,1fr)}
+.dz-rt .rt{background:var(--tint);position:relative;padding:68px 50px 50px}.dz-rt .rt-bar{position:absolute;left:0;top:0;right:0;height:17px;background:var(--line)}
+.dz-rt .rt.rec{background:var(--ink);color:var(--paper)}.dz-rt .rt.rec .kick{color:var(--accent)}.dz-rt .rt.rec .rt-bar{background:var(--accent)}
+.dz-rt .rt-n{font:700 var(--rtn)/1.05 var(--head);margin-bottom:20px}.dz-rt .rt-l{font-size:var(--rtl);line-height:1.25}
+.dz-rt .rt-q{font-size:calc(var(--rtl) + 4px);line-height:1.25;margin-bottom:8px}
+.dz-eb .eb-wrap{flex:1;display:grid;grid-template-columns:6.9fr 5fr;gap:0 130px;align-items:center;padding-bottom:40px}.dz-eb.wide .eb-wrap{grid-template-columns:1fr}
+.dz-eb h1.eb-t{font:700 var(--ebt)/1.0 var(--head);margin:0;max-width:none}.dz-eb .eb-side{display:flex;gap:46px}
+.dz-eb .eb-bar{flex:none;width:13px;background:var(--accent)}.dz-eb .eb-side p{font-size:var(--ebx);line-height:1.1;margin-bottom:20px}
+.dz-eb .eb-statement{font-family:var(--head)}.dz-eb .eb-small{color:var(--muted);font-size:calc(var(--ebx) * .7)!important}
+.dz-sq.wide .sq-main{max-width:none}
+.dz-ph .ph-grid{flex:1;display:grid;grid-template-columns:repeat(var(--phc),1fr);grid-auto-rows:1fr;gap:36px;margin:12px 0 40px}
+.dz-ph .ph{border:3px dashed var(--accent-ink);padding:30px 40px;display:flex;flex-direction:column}.dark .dz-ph .ph{border-color:var(--accent)}
+.dz-ph .ph-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+.dz-ph .ph-tag{font:700 22px/1 var(--body);letter-spacing:.12em;color:var(--accent-ink)}
+.dz-ph .ph-chip{font:700 18px/1 var(--body);letter-spacing:.08em;background:var(--accent);color:var(--paper);padding:8px 14px}
+.dz-ph .ph-t{flex:1;display:flex;align-items:center;font-size:34px;line-height:1.3}
 .dz-bn .bn-side{border-left:1.5px solid var(--ink);padding-left:56px;display:flex;flex-direction:column;gap:20px}.dz-bn .bn-side p{font-size:var(--bnt);line-height:1.25}
 """
 
@@ -937,7 +1003,10 @@ def _v3_body(s, b: "_Slide", bl: list, lid: str, deck: dict, bleed_pt=None, dz=N
                     words = f"{i[0]}: {i[1]}" if isinstance(i, (list, tuple)) else _item_text(i)
                     head = _kick(b, x.get("title") or "") if n == 0 and x.get("title") else ""
                     rows += f'<div class="row{" todo" if hum else ""}"{_pa(ipart(n))}>{head}{_kick(b, "To supply") if hum else ""}{b.rv("", _e(words), "p", 100)}</div>'
-        return (f'<div class="body v3 v3cl">{hero}'
+        dz = dz or {}
+        sz = (f' style="--clr:{round(dz["text"] * 2)}px' + (f';--cll:{round(dz["lead"] * 2)}px' if dz.get("lead") else "")
+              + (f';--clh:{round(dz["title"] * 2)}px' if dz.get("title") else "") + '"') if dz.get("text") else ""
+        return (f'<div class="body v3 v3cl"{sz}>{hero}'
                 f'<div class="grid"><div class="l">{stat or ""}{lead}</div><div class="r">{rows}</div></div></div>')
     return ""
 
@@ -970,10 +1039,12 @@ LOOK_V3_LAYOUT_CSS = """
 .dark .v3pc .pt{border-color:var(--dark-text)}
 .v3cv{display:flex;flex-direction:column;justify-content:center;padding-bottom:80px}.v3cv .hero{font-size:100px;margin:24px 0 44px}
 .v3cv .lead{font-size:44px;line-height:1.2}.v3cv .lead.small{font-size:28px;color:var(--muted)}
-.v3cl .hero{font-size:84px;margin:24px 0 36px}.v3cl .grid{display:grid;grid-template-columns:4fr 8fr;border-top:1.5px solid var(--ink);padding-top:36px}
+.v3cl .hero{font-size:var(--clh,84px);margin:24px 0 36px}.v3cl .grid{display:grid;grid-template-columns:4fr 8fr;border-top:1.5px solid var(--ink);padding-top:36px}
 .v3cl .r{border-left:1.5px solid var(--ink);padding-left:36px;display:flex;flex-direction:column;gap:22px}
-.v3cl .row p{font-size:30px;line-height:1.25}.v3cl .row.todo{outline:2px dashed var(--accent-ink);outline-offset:0;padding:18px 24px}
-.v3cl .lead{font-size:36px;line-height:1.25;margin-top:24px}
+.v3cl .row p{font-size:var(--clr,30px);line-height:1.25}.v3cl{display:flex;flex-direction:column}.v3cl .grid{flex:1}.v3cl .row.todo{outline:2px dashed var(--accent-ink);outline-offset:0;padding:18px 24px}
+section.slide .body.v3cl h1.hero{font-size:var(--clh,84px)}.l-close .body.v3cl{max-width:none}
+.dark .v3cl .grid,.dark .v3cl .r{border-color:var(--dark-text)}
+.v3cl .lead{font-size:var(--cll,36px);line-height:1.25;margin-top:24px}.v3cl .l{display:flex;flex-direction:column;justify-content:center}.v3cl .r{justify-content:center}
 .pics.col{position:absolute;top:0;bottom:0;width:720px;z-index:1}.pics.col.left{left:0}.pics.col.right{right:0}
 .pics.col .pic{height:100%;aspect-ratio:auto;border-radius:0}
 .pics.col .plabel{bottom:112px;left:72px}.pics.col.right .plabel{left:auto;right:72px}

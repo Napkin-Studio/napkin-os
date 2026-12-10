@@ -14,6 +14,8 @@ This module holds what both renderers read: the points and their markers, the st
 """
 from __future__ import annotations
 
+import re
+
 from . import spec
 
 #: Block kinds a numbered point may come from (a small line is a caption, never a numbered point).
@@ -87,7 +89,7 @@ def points_2_8(s: dict, bl: list) -> bool:
 def markers(pts: list, icons_on: bool, s: dict | None = None) -> list:
     """Per point, its marker: ``("icon", id)`` when icons are on and the point's heading (else its first ICON_WORDS words) names one icon
     of the allow-list that no earlier point of the slide took, else ``("number", "01")``. Never a brand, a claim or a guess: the keyword
-    map's own rules (graphics.icon_for). A slide where under half the points name an icon is numbered throughout (a mixed row reads as a
+    map's own rules (graphics.icon_for). A slide where any point names no icon is numbered throughout (owner, 10 Dec 2026: a mixed row reads as a
     mistake). ``s``: the slide, whose checked graphic choice (``slide['graphic']``, stage v) wins when it has one."""
     nums = [("number", f"{i + 1:02d}") for i in range(len(pts))]
     if not icons_on or not spec.GRAPHICS:
@@ -105,7 +107,7 @@ def markers(pts: list, icons_on: bool, s: dict | None = None) -> list:
             out.append(("icon", iid))
         else:
             out.append(nums[i])
-    return out if sum(1 for m in out if m[0] == "icon") * 2 >= len(out) else nums
+    return out if all(m[0] == "icon" for m in out) else nums   # deck-looks round 2 (owner): a row is all icons or all numbers, never mixed
 
 
 def statement(bl: list) -> tuple | None:
@@ -155,6 +157,59 @@ def one_statement(s: dict, bl: list) -> bool:
         return False
     line, _it, support, _caps = got
     return len(line) <= STATEMENT_MAX and len(support) <= 3
+
+
+# ---------------------------------------------------------------------------------------------------------- route cards
+#: deck-looks round 2 (owner, 10 Dec 2026): the route choice (territory_choice) as cards side by side, the recommended one marked, not a table.
+ROUTES_MIN, ROUTES_MAX = 2, 4
+_RECOMMENDED = re.compile(r"\((?:[^)]*\b)?recommend(?:ed|ation)\b[^)]*\)", re.I)
+
+
+def _bare(name: str) -> str:
+    return re.sub(r"\s*\([^)]*\)\s*$", "", str(name)).strip().casefold()
+
+
+def route_parts(name: str) -> tuple:
+    """``(name, tag)``: a route's name and, when its words say so, the recommendation in its parenthesis ('recommended', 'our
+    recommendation'), set as a tag over the name. Only the brackets go; the words are the route's own."""
+    m = _RECOMMENDED.search(name)
+    if not m:
+        return name, ""
+    return (name[:m.start()] + name[m.end():]).strip(), m.group(0)[1:-1].strip()
+
+
+def routes(bl: list) -> tuple | None:
+    """``(header, [(name, recommended, line, (kv block, row) or None)], lines)`` of a route choice: a one-column table whose rows after the header name
+    two to four routes (a row naming '(recommended)' or '(our recommendation)' is the recommended one, its words kept), each route's line
+    from a kv row keyed by its name (the parenthesis aside), and the slide's other lines (text, small, statement; a kv row no route takes)
+    as ``(text, block)``. None when the slide is not one."""
+    tables = [b for b in bl if b["kind"] == "table"]
+    if len(tables) != 1 or any(b["kind"] not in ("table", "kv", "text", "small", "statement", "callout") for b in bl):
+        return None
+    rows = [list(r) for r in tables[0].get("rows") or []]
+    if len(rows) < 1 + ROUTES_MIN or any(len(r) != 1 for r in rows) or len(rows) > 1 + ROUTES_MAX:
+        return None
+    header, names = str(rows[0][0]).strip(), [str(r[0]).strip() for r in rows[1:]]
+    if not all(names):
+        return None
+    lines_by, taken = {}, set()
+    for b in bl:
+        if b["kind"] == "kv":
+            for i, it in enumerate(b.get("items") or []):
+                lines_by.setdefault(_bare(it[0]), (str(it[1]).strip(), (b, i)))
+    out = []
+    for n in names:
+        got = lines_by.get(_bare(n))
+        if got:
+            taken.add((id(got[1][0]), got[1][1]))
+        out.append((n, bool(_RECOMMENDED.search(n)), got[0] if got else "", got[1] if got else None))
+    lines = []
+    for b in bl:
+        if b["kind"] == "kv":
+            lines += [(f"{it[0]}: {it[1]}", b) for i, it in enumerate(b.get("items") or []) if (id(b), i) not in taken and str(it[1]).strip()]
+        elif b["kind"] != "table" and _txt(b):
+            lines.append((_txt(b), b))
+    return header, out, lines
 
 
 # ---------------------------------------------------------------------------------------------------------- the graphic choice (stage v)
@@ -237,5 +292,7 @@ def picked_markers(s: dict | None, pts: list) -> list | None:
         return [("number", f"{i + 1:02d}") for i in range(len(pts))]
     if g.get("graphic") == "icons" and len(g.get("icons") or []) == len(pts):
         ok = set(allowed_icons())
-        return [("icon", i) if i in ok else ("number", f"{n + 1:02d}") for n, i in enumerate(g["icons"])]
+        if all(i in ok for i in g["icons"]):
+            return [("icon", i) for i in g["icons"]]
+        return [("number", f"{n + 1:02d}") for n in range(len(pts))]   # one point without an icon: the row is numbered (never mixed)
     return None

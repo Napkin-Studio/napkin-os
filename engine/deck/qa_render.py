@@ -868,6 +868,9 @@ HOLE_GRID = (96, 54)
 HOLE_X, HOLE_Y = (0.03, 0.97), (0.03, 0.90)
 
 
+_P_NS = "http://schemas.openxmlformats.org/presentationml/2006/main"
+
+
 def largest_empty_rect(w: int, h: int, px: bytes, tol: int = 36) -> float:
     """The largest empty axis-aligned rectangle of a rendered slide as a share of the slide (q_no_hole, design.checklist): the page is cut
     into 96 x 54 cells; a cell is empty when every pixel in it is within ``tol`` (sum of the channel differences) of the background (the
@@ -1008,6 +1011,7 @@ def check_pptx(pptx: Path, pdf: Path | None = None, validation: list | None = No
         W, H = prs.slide_width, prs.slide_height
         leaks = {f.get("slide_no") for f in (validation or []) if f.get("check") == "internal_leak"}
         presented = []
+        covers = {n for n, sl in enumerate(prs.slides, 1) if sl._element.find(f"{{{_P_NS}}}cSld").get("name") == "napkin:cover"}
         over = {}   # slide number -> text frames over a picture, measured on the render
         for n, sl in enumerate(prs.slides, 1):
             try:
@@ -1046,7 +1050,8 @@ def check_pptx(pptx: Path, pdf: Path | None = None, validation: list | None = No
                         found = _check_pixels(m)
                         if spec.LOOK_V3:   # deck-look q_no_hole: measured on every presented slide (advisory)
                             m["hole"] = largest_empty_rect(*read_ppm(pg))
-                            found += hole_findings(m["hole"])
+                            if n not in covers:   # deck-looks: a content slide's measure (design.checklist); a cover's ground is open by design
+                                found += hole_findings(m["hole"])
                         if n in over and n not in p10:
                             found += _check_text_on_image(over[n], W / EMU_IN, H / EMU_IN, *read_ppm(pg))
                         elif n in p10:

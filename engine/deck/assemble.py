@@ -878,6 +878,13 @@ def criterion_budgets(scoring: list) -> dict:
     return out
 
 
+#: deck-looks round 2 (owner, 10 Dec 2026): the most points a criterion answer's slide shows under the look's graphics; the rest are in its
+#: notes (and the written response), and a line on the slide says how many.
+CRITERION_POINTS_MAX = 6
+#: ... and the most words those points hold together, so they are set well above the 12 pt floor (about 16 pt on a 16:9 slide) and the slide reads at a glance.
+CRITERION_WORDS_MAX = 90
+
+
 def _criterion_slides(st: dict, scoring: list) -> list:
     """One ``criterion_answer`` slide per scored criterion that has a recorded written answer (``st['d_criteria']['answers']``, one
     model call per criterion), in the buyer's order. The slide holds the answer's points, whole, within the criterion's word budget
@@ -896,6 +903,8 @@ def _criterion_slides(st: dict, scoring: list) -> list:
         shown = _fit_rows(pts, budget, lambda p: len(p["text"].split()))
         if shown and sum(len(p["text"].split()) for p in shown) > budget:
             shown = []   # one point alone is past the budget: say so in the notes, never cut it
+        if spec.GRAPHICS and shown:   # deck-looks round 2: a readable slide (points at 16 pt and up), the rest in the notes and said on it
+            shown = _fit_rows(shown[:CRITERION_POINTS_MAX], CRITERION_WORDS_MAX, lambda p: len(p["text"].split())) or shown[:1]
         title = ans.get("title") or name
         if not shown:
             sl = _slide("criterion_answer", title,
@@ -904,7 +913,9 @@ def _criterion_slides(st: dict, scoring: list) -> list:
                         status="needs_human", label=name[:80])
         else:
             left = pts[len(shown):]
-            sl = _slide("criterion_answer", title, [{"kind": "bullets", "items": shown}], claims=pts,
+            more = [{"kind": "small", "text": f"{len(left)} more point{'s' if len(left) != 1 else ''} in the written response.", "basis": "meta"}] \
+                if spec.GRAPHICS and left else []
+            sl = _slide("criterion_answer", title, [{"kind": "bullets", "items": shown}] + more, claims=pts,
                         status="from_source" if all(p["refs"] for p in shown) else "drafted", label=name[:80],
                         notes=f"Written answer to '{name}' ({c.get('weight', '')}), budget {budget} words." + (f" {len(left)} further point(s) did not fit and are in the written response: " + " | ".join(p['text'] for p in left) if left else ""))
         sl["criterion"], sl["budget"] = name, budget
