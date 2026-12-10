@@ -154,7 +154,7 @@
     },
     "JobRequest": {
       "type": "object",
-      "description": "POST /jobs. The client makes jobId; sending the same jobId again returns the existing job and never pays twice. The job runs on the first provider of its op's routing (or the pick); Runway, the floor, makes it again once on its default model for the op when that provider fails for a provider or account reason before or after submit (Job.fallbackFrom and fallbackReason say so; features/runway-fallback.clan). Moderated or invalid input never falls back. frame_edit (Change this frame) needs the current frame (input.image), the shot with its camera and the words, may carry a region or mask, and takes no anchorFrame, previousFrame or modelChoice: Dex reads the words against the frame and the relay runs the op it resolves (features/frame-change-edit.clan). A Redo is a new frame_edit job with parentIds [the earlier job]. clip_patch (Fix this moment) needs the parent take (input.video), the note's window and atS in take time and the note's words; it regenerates only the window and splices it back (features/clip-moment-edit.clan). read (Nell reads a document) needs input.document; delayer needs input.delayer, a split of a picture or the read of a split (features/delayering.clan); a region_edit with input.editPlan plans two or more masks in one free call and makes no picture (features/claude-layer.clan).",
+      "description": "POST /jobs. The client makes jobId; sending the same jobId again returns the existing job and never pays twice. The job runs on the first provider of its op's routing (or the pick); Runway, the floor, makes it again once on its default model for the op when that provider fails for a provider or account reason before or after submit (Job.fallbackFrom and fallbackReason say so; features/runway-fallback.clan). Moderated or invalid input never falls back. frame_edit (Change this frame) needs the current frame (input.image), the shot with its camera and the words, may carry a region or mask, and takes no anchorFrame, previousFrame or modelChoice: Dex reads the words against the frame and the relay runs the op it resolves (features/frame-change-edit.clan). A Redo is a new frame_edit job with parentIds [the earlier job]. clip_patch (Fix this moment) needs the parent take (input.video), the note's window and atS in take time and the note's words; it regenerates only the window and splices it back (features/clip-moment-edit.clan). read (Nell reads a document) needs input.document; delayer needs input.delayer, a split of a picture or the read of a split (features/delayering.clan); a region_edit with input.editPlan plans two or more masks in one free call and makes no picture (features/claude-layer.clan). A frame with input.check is a check: one Claude vision call looks at one picture (a reference or a frame) against what it should show and answers Job.check; it makes no picture and is free on the provider, and Claude's spend is the job's agentUsd, as an edit plan's is (relay picturecheck.py, picture_check.v1; features/pt-producer.clan).",
       "properties": {
         "contractVersion": {
           "$ref": "common.schema.json#/$defs/contractVersion"
@@ -821,6 +821,27 @@
             "properties": {
               "op": {
                 "const": "region_edit"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "input": {
+                "required": [
+                  "check"
+                ]
+              }
+            },
+            "required": [
+              "input"
+            ]
+          },
+          "then": {
+            "properties": {
+              "op": {
+                "const": "frame"
               }
             }
           }
@@ -1856,6 +1877,56 @@
           ],
           "additionalProperties": false
         },
+        "check": {
+          "type": "object",
+          "description": "frame, a check (features/pt-producer.clan; relay picturecheck.py, picture_check.v1): one free Claude vision call looks at `picture` and says whether it shows what `expect` says, against the named references. Makes no picture; free on the provider, Claude's spend is the job's agentUsd. The relay never redoes a picture on its own: the web decides the one redo. Added 2026-12-10 (additive).",
+          "properties": {
+            "picture": {
+              "$ref": "common.schema.json#/$defs/assetRef",
+              "description": "The picture to check, from our own store."
+            },
+            "kind": {
+              "enum": [
+                "reference",
+                "frame"
+              ],
+              "description": "reference: a cast or place reference (the right person or place, one subject, a clean reference with no extra people and no text); frame: a storyboard frame (the right people and no others, each on model, the place, the light, what happens)."
+            },
+            "expect": {
+              "type": "string",
+              "maxLength": 4000,
+              "description": "What the picture should show, written by the web: who (by @name), where, what happens, the light."
+            },
+            "refs": {
+              "$ref": "#/$defs/JobInput/properties/refs",
+              "description": "The named references to compare faces and looks against, in JobInput.refs' shape; the relay adds each one's character card (relay cards.py)."
+            },
+            "previous": {
+              "type": "object",
+              "description": "The check after a redo: the first check's problems.",
+              "properties": {
+                "problems": {
+                  "type": "array",
+                  "maxItems": 8,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                }
+              },
+              "required": [
+                "problems"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "picture",
+            "kind",
+            "expect"
+          ],
+          "additionalProperties": false
+        },
         "delayer": {
           "$ref": "layer-stack.schema.json#/$defs/delayerInput",
           "description": "delayer (features/delayering.clan): split (the paid Runway call on a picture this agency holds, by its hash) or read (the free Claude step that names a split job's layers). Added 2026-12-06 (additive)."
@@ -2539,6 +2610,45 @@
             "mode",
             "by",
             "words"
+          ],
+          "additionalProperties": false
+        },
+        "check": {
+          "type": "object",
+          "description": "frame with input.check: the check (features/pt-producer.clan; relay picturecheck.py). pass: it shows what it should (problems empty); fix: it contradicts what it should show or its references, said in problems, with fixWords to send as the redo's words; unverifiable: it cannot be told (the picture could not be read, the expectation is too vague to judge, or no check ran), never a reason to redo. by: claude, or none when Claude was off, the call failed or timed out (then the verdict is unverifiable and problems is empty). The job completes either way. Added 2026-12-10 (additive).",
+          "properties": {
+            "verdict": {
+              "enum": [
+                "pass",
+                "fix",
+                "unverifiable"
+              ]
+            },
+            "problems": {
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "type": "string",
+                "maxLength": 300
+              },
+              "description": "What contradicts the expectation or the references, one plain sentence each. Empty on pass; on unverifiable by claude, why it could not be told."
+            },
+            "fixWords": {
+              "type": "string",
+              "maxLength": 1000,
+              "description": "fix: the words to send with the redo."
+            },
+            "by": {
+              "enum": [
+                "claude",
+                "none"
+              ]
+            }
+          },
+          "required": [
+            "verdict",
+            "problems",
+            "by"
           ],
           "additionalProperties": false
         },
