@@ -56,7 +56,7 @@ MODELS["g"] = "claude-sonnet-5-5"   # the picture subjects (deck-image-gen): one
 MODELS["insight_judge"] = "claude-sonnet-5-5"   # never the writer's model (ADR 0006: Claude only; a non-Claude judge is not wired here)
 MODELS["production_pick"] = "claude-sonnet-5-5"   # deck-prod-picker: the optional tie-break on metadata rows only (Claude only, never Gemini)
 MODELS["m"] = "claude-sonnet-5-5"   # deck-simple-plan: the one map-and-fill call that writes stages b and d from the attached sources (deck/sourced.py)
-MODELS["v"] = "claude-haiku-4-5"   # deck-looks: the graphic choice per slide (designed.PICK_SCHEMA); the latest Haiku the Bedrock table maps
+MODELS["v"] = "claude-haiku-5-5"   # deck-looks: the graphic choice per slide (designed.PICK_SCHEMA); on Bedrock as global.anthropic.claude-haiku-5-5 (checked 2026-12-10)
 EFFORT = {"v": "low", "m": "medium","g": "low", "a0": "medium", "a": "medium", "b": "high", "c": "high", "c_judge": "low", "d": "high", "fit": "medium", "e": "low", "i": "high", "insight_judge": "low", "red_team": "medium", "d_criterion": "medium", "production_pick": "low"}   # copy tightening is mechanical: low effort (medium cost up to $1.27 a deck)
 #: Slide types whose headlines make claims the fit judge reads.
 JUDGED = ("real_question", "chart", "insight", "audience", "proposition", "measurement", "innovation",

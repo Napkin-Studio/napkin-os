@@ -196,3 +196,9 @@ def test_an_investor_deck_always_shows_its_founders_slide_marked_to_fill(product
                                               "sections": [s for s in json.loads((TYPES / "investor_seed" / "i_investor.json").read_text())["sections"] if s.get("type") != "founders"]}})
     founders = [deck["slides"][x] for x in validate.presented(deck) if deck["slides"][x]["type"] == "founders"]
     assert founders and founders[0]["status"] == "needs_human"
+
+
+def test_a_claim_written_as_a_bare_sentence_is_kept_as_an_unsourced_claim():
+    """Live tender 2026-12-10: stage b's reframe gave its claims as plain strings and the build crashed (claims[i].get)."""
+    sl = assemble._slide("real_question", "T", [{"kind": "statement", "text": "x"}], claims=["The scope is a campaign (prompt:1).", ""])
+    assert sl["claims"] == [{"text": "The scope is a campaign (prompt:1).", "refs": [], "basis": "opinion"}]

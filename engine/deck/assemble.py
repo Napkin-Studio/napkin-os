@@ -141,7 +141,7 @@ def _scrub_planner_notes(S: list) -> None:
             if isinstance(b.get("lines"), list):
                 b["lines"] = [take_planner_notes(x)[0] if isinstance(x, str) else x for x in b["lines"]]
         for c in sl.get("claims") or []:
-            if isinstance(c.get("text"), str):
+            if isinstance(c, dict) and isinstance(c.get("text"), str):
                 c["text"] = take_planner_notes(c["text"])[0]
         if found:
             note = "Planner's note (not for the room): " + " ".join(dict.fromkeys(found))
@@ -169,7 +169,8 @@ def _drop_repeated_items(S: list) -> None:
 def _slide(type_, title, blocks, claims=None, status="drafted", visual=None, notes="", reqs=None, label=None, slots=None):
     """One slide record in the deck contract (deck.schema.json). ``slots`` (image slots, bound by territory id when pictures are asked
     for) is written only when given: a deck built with no pictures has no ``slots`` key, so every golden is byte-identical."""
-    claims = list(claims or [])
+    claims = [c if isinstance(c, dict) else {"text": str(c), "refs": [], "basis": "opinion"}   # a model's bare sentence is an unsourced claim
+              for c in claims or [] if isinstance(c, dict) or str(c or "").strip()]
     blocks = _flat_text_blocks(blocks)
     blocks = _dedupe_blocks(title, blocks, claims)
     sl = {"type": type_, "section": spec.SLIDE_TYPES[type_]["section"], "title": title,
