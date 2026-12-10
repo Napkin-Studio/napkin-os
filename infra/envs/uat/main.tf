@@ -317,7 +317,7 @@ module "services" {
   deck_render = var.deck_render
   # UAT ran NAPKIN_DECK_MAX_USD=6.00 (set by hand); kept so an apply from this branch does not lower it.
   deck_max_usd = var.deck_max_usd
-  deck_guard  = var.deck_guard
+  deck_guard   = var.deck_guard
   # The Territories store on EFS, so a deploy keeps each document's ledger, caps and stages (features/territories-cloud.clan).
   territory_enabled      = var.territory_enabled
   ideation_fable_project = var.ideation_fable_project
