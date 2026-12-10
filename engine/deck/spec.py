@@ -852,11 +852,12 @@ def _name_words(s) -> list:
 def client_and(client, rest) -> str:
     """deck-simple-plan (owner 2026-12-08): 'Client: rest' said once. When ``rest`` (a project name, a line) already starts with the client's
     name, it is the whole title ('Marl and Maker Barista Launch', never 'Marl and Maker: Marl and Maker Barista Launch'); the same name
-    twice is said once; either one missing leaves the other."""
+    twice is said once; either one missing leaves the other. deck-looks: a ``rest`` that names the client anywhere, as whole words, is the
+    whole title too ('Zero Launch for Fizzwell', never 'Fizzwell: Zero Launch for Fizzwell')."""
     c, r = str(client or "").strip(), str(rest or "").strip()
     if not c or not r:
         return c or r
     cw, rw = _name_words(c), _name_words(r)
-    if cw and rw[:len(cw)] == cw:
+    if cw and any(rw[i:i + len(cw)] == cw for i in range(len(rw) - len(cw) + 1)):
         return r
     return f"{c}: {r}"
