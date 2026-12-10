@@ -7954,3 +7954,66 @@ test('Review: More slides you can add after the deck, Move out on a slide, Add a
   cover.click({ slide: 's01' })
   assert.equal(cover.app.innerHTML.includes('data-move-out="s01"'), false, 'the cover always stays')
 })
+
+// ── deck-booth-clan (2026-12-10, owner: "make use of the booth like how brief tool uses it"): the engine's newer needs (a must-show slide
+// to supply, a fact the Clan does not back held back, a picture held with its reason, words moved to the notes) reach the Booth's
+// Needs you by their kind or its family, in plain words; Verify opens the Clan's own check (ClanFields.open(ref, …, review)) in the Booth. ──
+const clanNeeds = () => {
+  const d = keptData({}, { needs_you: [
+    { kind: 'fact_held', text: 'The market grew 23% last year', ref: 'fi_m1', reason_code: 'unbacked' },
+    { kind: 'unbacked_claim', text: 'Revenue doubled since launch', refs: ['brief:insight', 'f_r1'] },
+    { kind: 'must_show_team', text: 'Add your team: the tender scores this at 30%', slide: 's02' },
+    { kind: 'logo_missing', text: 'Add your logo: the brief asks for it on every slide', reason_code: 'no_logo' },
+    { kind: 'picture_held', text: 'Insight picture', slide: 's01', reason: 'Blocked by content moderation (ValidationException)' },
+    { kind: 'notes_moved', text: 'Two lines moved to the speaker notes to fit', slide: 's03' },
+    { kind: 'slide_long', text: 'Slide 3 is too long: say it in fewer words' },
+  ] }) as Record<string, unknown> & { deck: Fx }
+  d.deck.slides.s03.slots = { picture: { image: { status: 'empty', reason: 'the shot was refused by the picture check' } } }
+  return d
+}
+
+test('deck-booth-clan: a new kind reaches its fold by its family, with its reason in plain words and Verify on the fact it names', () => {
+  assert.deepEqual(['fact_held', 'unbacked_claim', 'must_show_team', 'logo_missing', 'picture_held', 'image_refused', 'notes_moved', 'slide_long', 'figure_check'].map(k => L.needKind({ kind: k })),
+    ['fact_held', 'fact_held', 'supply', 'supply', 'picture_held', 'picture_held', 'moved_to_notes', 'check', 'figure_check'])
+  assert.equal(L.needRank({ kind: 'slide_long' }), 6, 'an unknown kind no family takes still ranks last')
+  assert.equal(L.needRank({ kind: 'unbacked_claim' }), 1, 'a fact held back ranks with a figure to check')
+  const g = L.needsGroups(clanNeeds())!
+  const by = Object.fromEntries(g.groups.map(x => [x.key, x.items]))
+  assert.deepEqual(plain(by.verify), [
+    { text: 'The market grew 23% last year', ref: '', where: '', why: 'your Clan does not back it yet', verify: 'fi_m1' },
+    { text: 'Revenue doubled since launch', ref: '', where: '', verify: 'f_r1' }], 'Verify on the first fact or finding it names; a brief ref is not one')
+  assert.deepEqual(plain(by.slides.map(x => x.text)), ['Add your team: the tender scores this at 30%', 'Add your logo: the brief asks for it on every slide'])
+  assert.deepEqual(plain(by.pics_held), [
+    { text: 'Insight picture', ref: 'slide:s01', where: 'Slide 01', why: 'stopped by the picture service’s content check' },
+    { text: 'next_step title: no picture', ref: 'slide:s03', where: 'Slide 03', why: 'the shot was refused by the picture check' }],
+    'a held picture the engine lists, and one its slot holds back with a reason, each once, in plain words (no exception names)')
+  assert.deepEqual(plain(by.notes.map(x => x.text)), ['Two lines moved to the speaker notes to fit'])
+  assert.deepEqual(plain(by.checks.map(x => x.text)), ['Slide 3 is too long: say it in fewer words'])
+  for (const x of g.groups) assert.ok(x.say.length > 20 && !/_/.test(x.say + x.label), x.key)
+  assert.deepEqual(plain(L.picHeld({})), [])
+  assert.equal(L.needFact({ ref: 'fi_x"><script>' }), '', 'an unsafe ref gets no Verify')
+})
+
+test('deck-booth-clan: Needs you shows each reason and Verify; Verify opens the Clan’s check in the Booth, as Brief’s Verify or reject does', () => {
+  const m = mount(clanNeeds())
+  const b = boothBody(m.app.innerHTML)
+  assert.ok(b.includes('data-need-group="verify"') && b.includes('<b>Facts held back to verify</b>'), b.slice(0, 400))
+  assert.ok(b.includes('<p class="note u-small" data-need-why>Your Clan does not back it yet.</p><button type="button" class="btn sm" data-clan-verify="fi_m1">Verify</button>'))
+  assert.ok(b.includes('<p class="note u-small" data-need-why>Stopped by the picture service’s content check.</p>'))
+  const F = { opened: [] as unknown[][], host: null as null | ((ref: string | null, kind?: string) => unknown),
+    kindOf: (r: string) => (/^fi_/.test(r) ? 'finding' : /^f_/.test(r) ? 'pin' : null),
+    open(...a: unknown[]) { F.opened.push(a) }, closePanel() {}, setPanelHost(fn: (ref: string | null) => unknown) { F.host = fn } }
+  m.win.ClanFields = F
+  const provEl = { getAttribute: (k: string) => (k === 'data-prov-root' ? /data-prov-root="([^"]*)"/.exec(m.app.innerHTML)?.[1] ?? null : null) }
+  const byId = m.doc.getElementById as (id: string) => unknown
+  m.doc.getElementById = (id: string) => (id === 'bProv' ? (m.app.innerHTML.includes('<div id="bProv"') ? provEl : null) : byId(id))
+  m.click({ clanVerify: 'fi_m1' })
+  assert.deepEqual(F.opened, [['fi_m1', false, '', true]], 'the finding’s review step: the point and “Is this right?” alone (/verify, /verdict through the host)')
+  const v = boothViewOf(m.app.innerHTML)!
+  assert.equal(v[1], 'deck')
+  assert.ok(v[2].startsWith('<div id="bProv" class="bprov" data-prov-host="fi_m1" data-prov-root="Deck"></div>'), v[2].slice(0, 200))
+  assert.equal(typeof F.host, 'function', 'the page is the Clan fields’ panel host')
+  assert.equal((F.host!('fi_m1', 'finding') as { el: unknown }).el, provEl)
+  F.host!(null)
+  assert.ok(boothBody(m.app.innerHTML).includes('data-need-group="verify"'), 'recorded or closed: back to Needs you')
+})

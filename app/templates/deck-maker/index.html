@@ -2763,8 +2763,11 @@ var DeckLogic = (function () {
     { key: 'criteria', kinds: ['criterion'], label: 'Criteria with no answer yet', say: 'The buyer scores these and no presented slide answers them yet. The deck can go, but each scores as missing until it is filled.' },
     { key: 'cover', kinds: ['cover'], label: 'Cover', say: 'Who presents, and the date, before the deck is shown.' },
     { key: 'figures', kinds: ['figure_check', 'figure_removed'], label: 'Figures to check', say: 'Check each against your own source, or send the figure that was taken off the slide.' },
-    { key: 'slides', kinds: ['slide'], label: 'Slides only you can fill', say: 'The deck never invents these. What you give goes on the slide as you wrote it.' },
+    { key: 'verify', kinds: ['fact_held'], label: 'Facts held back to verify', say: 'Your Clan does not back these yet, so they are kept off the slides and in the notes. Verify one and the next build can use it.' },   // deck-booth-clan
+    { key: 'slides', kinds: ['slide', 'supply'], label: 'Slides only you can fill', say: 'The deck never invents these. What you give goes on the slide as you wrote it.' },
     { key: 'held', kinds: ['held'], label: 'Slides held back', say: 'Kept out of the client file until they are filled. Then ask for them to be built in.' },
+    { key: 'pics_held', kinds: ['picture_held'], label: 'Pictures held back', say: 'These pictures are not on their slides, each for the reason given. Open the slide to try another or add your own.' },   // deck-booth-clan
+    { key: 'notes', kinds: ['moved_to_notes'], label: 'Words moved to the speaker notes', say: 'Taken off the slide so it fits, kept word for word in its speaker notes.' },
     { key: 'pictures', kinds: ['picture'], label: 'Pictures to approve', say: 'Each draft stays out of the client file until you approve it where it sits on its slide. Open the slide to see it in place.' },   // package 53
     { key: 'messages', kinds: ['message_unplaced'], label: 'Brief messages no slide carries', say: 'Messages the brief asks for that nothing in the deck says yet.' },
     { key: 'open', kinds: ['open_point'], label: 'Open points taken off the slides', say: 'Taken off the client file. Settle each before the deck is sent.' },
@@ -2778,6 +2781,75 @@ var DeckLogic = (function () {
     t = t.replace(/^(?:To confirm|TBC)\b[\s:.,-]*/i, '').replace(/\s*\((?:to confirm|TBC)\)/gi, '').trim();   // no placeholder words in text people read
     t = t.replace(/^s\d{2,3}\b[\s:.,-]*/, '').replace(/\bs\d{2,3}\b/g, 'this slide');   // never a bare slide id (Review D, item 18)
     return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  // ── deck-booth-clan (2026-12-10, owner: "make use of the booth like how brief tool uses it"): the engine's newer needs reach the same
+  // folds without more host work. A kind the page does not name is read by its family (a slide to supply, a fact held back to verify, a
+  // picture held back, words moved to the notes), else as a check. An item's reason (why, reason, reason_code) is said in plain words
+  // under it, and a fact or finding it names (ref, fact, finding, refs) gets Verify, which opens the Clan's own check in the Booth. ──
+  /** The kind an item is read as: a kind NEED_GROUPS names, else its family by its words, else 'check'. */
+  function needKind(x) {
+    var k = isObj(x) && typeof x.kind === 'string' ? x.kind : '';
+    for (var i = 0; i < NEED_GROUPS.length; i++) if (NEED_GROUPS[i].kinds.indexOf(k) !== -1) return k;
+    var w = k.toLowerCase();
+    if (/(pic|image|photo|logo_file)/.test(w) && /(held|refus|moder|not_made|failed|blocked|skipped|missing)/.test(w)) return 'picture_held';
+    if (/(unback|unverif|verify|fact_held|held_fact|unsourced|not_backed)/.test(w)) return 'fact_held';
+    if (/(suppl|must_show|logo|^team|_team$|^ask$|investor_ask)/.test(w)) return 'supply';
+    if (/note/.test(w)) return 'moved_to_notes';
+    return 'check';
+  }
+  /** A reason the engine gives, in plain words: a known code said as a person would, else the engine's own words cleaned. */
+  var NEED_WHY = {
+    moderation: 'stopped by the picture service’s content check', content_moderation: 'stopped by the picture service’s content check',
+    refused: 'turned down by the picture check', check_refused: 'turned down by the picture check', vision_refused: 'turned down by the picture check',
+    not_made: 'not made in this build', budget: 'not made: the picture budget ran out', limit: 'not made: the picture limit was reached',
+    no_logo: 'your Brand Clan has no logo yet', unbacked: 'your Clan does not back it yet', no_source: 'your Clan does not back it yet'
+  };
+  function needWhy(x) {
+    if (!isObj(x)) return '';
+    var code = str(x.reason_code || x.code).toLowerCase();
+    if (own(NEED_WHY, code)) return NEED_WHY[code];
+    var t = str(x.why || x.reason).replace(/\s+/g, ' ').trim();
+    if (!t) return '';
+    if (own(NEED_WHY, t.toLowerCase())) return NEED_WHY[t.toLowerCase()];
+    if (/moderat|content (?:filter|policy)|safety system/i.test(t)) return NEED_WHY.moderation;
+    t = stripIds(t).replace(/[.\s]+$/, '');
+    return t.length > 200 ? t.slice(0, 199).replace(/\s+\S*$/, '') + '…' : t;
+  }
+  /** The fact or finding an item names, for Verify: the first f_ / fi_ ref in ref, fact, finding, refs. '' when none. */
+  function needFact(x) {
+    if (!isObj(x)) return '';
+    var c = [x.ref, x.fact, x.finding].concat(Array.isArray(x.refs) ? x.refs : []);
+    for (var i = 0; i < c.length; i++) if (typeof c[i] === 'string' && /^fi?_[A-Za-z0-9_.:-]{1,120}$/.test(c[i])) return c[i];
+    return '';
+  }
+  /**
+   * Pictures on the presented slides that the build left off, each with its reason: a slot whose picture is empty, held or refused and
+   * says why, then report.pictures.held ([{ slide, slot?, reason | reason_code }]). { slide, item: { text, ref, where, why } }. Never throws.
+   */
+  function picHeld(data) {
+    var out = [];
+    try {
+      var x = isObj(data) ? data : {}, deck = isObj(x.deck) && isObj(x.deck.slides) ? x.deck : null;
+      if (!deck) return out;
+      var pres = presented(deck), seen = {};
+      var add = function (sid, slot, r) {
+        var i = pres.indexOf(sid), why = needWhy(r);
+        if (i < 0 || !why || own(seen, sid + '.' + slot)) return;
+        seen[sid + '.' + slot] = true;
+        var sl = isObj(deck.slides[sid]) ? deck.slides[sid] : {}, t = str(sl.title || sl.section).trim() || 'This slide';
+        out.push({ slide: sid, item: { text: t + ': no picture', ref: 'slide:' + sid, where: 'Slide ' + (i < 9 ? '0' : '') + (i + 1), why: why } });
+      };
+      pres.forEach(function (sid) {
+        var slots = isObj(deck.slides[sid]) && isObj(deck.slides[sid].slots) ? deck.slides[sid].slots : {};
+        Object.keys(slots).sort().forEach(function (slot) {
+          var im = isObj(slots[slot]) && isObj(slots[slot].image) ? slots[slot].image : null;
+          if (im && /^(empty|held|refused|blocked)$/.test(str(im.status))) add(sid, slot, im);
+        });
+      });
+      var rh = isObj(x.report) && isObj(x.report.pictures) && Array.isArray(x.report.pictures.held) ? x.report.pictures.held : [];
+      rh.forEach(function (h) { if (isObj(h) && typeof h.slide === 'string') add(h.slide, str(h.slot || 'picture'), h); });
+    } catch (e) { return []; }
+    return out;
   }
   /**
    * deck.meta.needs_you grouped for the page: { total, groups: [{ key, label, say, count, shut, items: [{ text, ref, where }] }] } in
@@ -2818,7 +2890,7 @@ var DeckLogic = (function () {
     var es = [], said = {};   // package 42: an identical line (same group, same words, same place) is one thing, listed and counted once
     meta.needs_you.forEach(function (x, idx) {
       if (!isObj(x)) return;
-      var kind = typeof x.kind === 'string' && own(byKind, x.kind) ? x.kind : 'check', text = needText(kind, x.text);
+      var kind = needKind(x), text = needText(kind, x.text);
       if (text && kind === 'check' && typeof x.check === 'string' && !own(PLAIN_NEEDS, x.check)) {   // Review D, major 2: the engine's 'Slide title: message', the message in plain words (by the same mapper as a slide's Checks)
         var tt = isObj(slides[x.slide]) ? str(slides[x.slide].title).trim() : '', lead = tt && text.indexOf(tt + ': ') === 0 ? tt + ': ' : '';
         var pre = !lead && /^([^:]{1,80}): /.exec(text), say = own(CHECK_SAY, x.check) ? CHECK_SAY[x.check] : null;
@@ -2833,6 +2905,9 @@ var DeckLogic = (function () {
       var rv = typeof x.reserve === 'string' && held[x.reserve] ? x.reserve : (typeof x.req === 'string' && own(heldIn, x.req) ? heldIn[x.req] : '');
       var item = sid ? { text: text, ref: 'slide:' + sid, where: at >= 0 ? 'Slide ' + (at < 9 ? '0' : '') + (at + 1) : '' }
         : rv ? { text: text, ref: 'reserve:' + rv, where: 'Held back' } : { text: text, ref: '', where: '' };
+      var why = needWhy(x), fact = needFact(x);   // deck-booth-clan: the reason under the line, and Verify on a fact or finding it names
+      if (why && lineKey(text).indexOf(lineKey(why)) === -1) item.why = why;
+      if (fact) item.verify = fact;
       var sk = byKind[kind] + '\u0000' + lineKey(text) + '\u0000' + item.ref;
       if (own(said, sk)) return;
       said[sk] = true;
@@ -2842,6 +2917,12 @@ var DeckLogic = (function () {
     });
     picNeeds(data).forEach(function (n, k) {   // package 53: each picture still waiting for a yes, which opens its slide to approve it in place
       es.push({ key: 'pictures', rank: NEED_RANK_KIND.picture, pos: pres.indexOf(n.slide), idx: meta.needs_you.length + k, item: n.item });
+    });
+    var said2 = {};
+    es.forEach(function (e) { if (e.key === 'pics_held') said2[e.item.ref] = true; });
+    picHeld(data).forEach(function (n, k) {   // deck-booth-clan: a picture left off its slide, with its reason (once per slide the engine did not list)
+      if (own(said2, n.item.ref)) return;
+      es.push({ key: 'pics_held', rank: NEED_RANK_KIND.picture_held, pos: pres.indexOf(n.slide), idx: meta.needs_you.length + 1000 + k, item: n.item });
     });
     return es;
   }
@@ -2860,7 +2941,7 @@ var DeckLogic = (function () {
   // source, 2 a missing required part (cover, a slide only a person fills, a requirement or scored criterion not met), 3 a held slide or
   // held message, 4 a check, 5 a lean or shortening line, 6 everything else; within a rank, slide order, then the engine's order.
   var NEEDS_TOP = 8;
-  var NEED_RANK_KIND = { figure_removed: 1, figure_check: 1, criterion: 2, requirement: 2, slide: 2, cover: 2, held: 3, message_unplaced: 3, picture: 3, check: 4 };
+  var NEED_RANK_KIND = { figure_removed: 1, figure_check: 1, fact_held: 1, supply: 2, picture_held: 3, moved_to_notes: 5, criterion: 2, requirement: 2, slide: 2, cover: 2, held: 3, message_unplaced: 3, picture: 3, check: 4 };
   var NEED_RANK_CHECK = {
     numbers_trace: 1, numbers_uncited: 1, unverified_fig: 1, copy_number: 1,
     criteria_map: 2, requirement_map: 2, placeholder: 2, empty_slot: 2, missing: 2,
@@ -2869,7 +2950,8 @@ var DeckLogic = (function () {
   };
   /** A needs_you item's rank, 1 (matters most) to 6, from its kind and, for a check, the check that raised it. Pure; never throws. */
   function needRank(x) {
-    var kind = isObj(x) && typeof x.kind === 'string' ? x.kind : '', check = isObj(x) && typeof x.check === 'string' ? x.check : '';
+    var raw = isObj(x) && typeof x.kind === 'string' ? x.kind : '', kind = raw ? needKind(x) : '', check = isObj(x) && typeof x.check === 'string' ? x.check : '';
+    if (kind === 'check' && raw !== 'check') kind = raw;   // an unknown kind no family takes stays last, as before
     if (!own(NEED_RANK_KIND, kind)) return 6;
     if (kind === 'check' && own(NEED_RANK_CHECK, check)) return NEED_RANK_CHECK[check];
     return NEED_RANK_KIND[kind];
@@ -4519,7 +4601,7 @@ var DeckLogic = (function () {
     recordedStages: recordedStages, changeSheet: changeSheet,
     researchRequest: researchRequest, exportName: exportName, upstreamChanged: upstreamChanged, productionNotices: productionNotices, kitNotices: kitNotices, agencyLookNotice: agencyLookNotice, agencyUpdatePatch: agencyUpdatePatch, lookPanel: lookPanel, brandLook: brandLook, exportFailed: exportFailed, isBrandClan: isBrandClan, agencyPatch: agencyPatch, isKit: isKit,
     supplyCards: supplyCards, toSupply: toSupply, confirmList: confirmList, verifyPatch: verifyPatch, sourcedCounts: sourcedCounts, needsYou: needsYou, needsWord: needsWord, deckStatus: deckStatus,
-    NEED_GROUPS: NEED_GROUPS, plural: plural, needsGroups: needsGroups, NEEDS_TOP: NEEDS_TOP, needRank: needRank, needsTop: needsTop, keptOut: keptOut, coverageFile: coverageFile, workingNotes: workingNotes, workingNotesPage: workingNotesPage,
+    NEED_GROUPS: NEED_GROUPS, plural: plural, needsGroups: needsGroups, NEEDS_TOP: NEEDS_TOP, needRank: needRank, needsTop: needsTop, needKind: needKind, needWhy: needWhy, needFact: needFact, picHeld: picHeld, keptOut: keptOut, coverageFile: coverageFile, workingNotes: workingNotes, workingNotesPage: workingNotesPage,
     printPresentedOnly: printPresentedOnly, noPictures: noPictures,
     pictureLimit: pictureLimit, pictureLimitPatch: pictureLimitPatch, pictureApprovals: pictureApprovals, pictureApprovePatch: pictureApprovePatch, pictureApprover: pictureApprover, makeSlides: makeSlides, makeSlidePatch: makeSlidePatch, lineupOf: lineupOf, lineupPatch: lineupPatch, moreSlides: moreSlides, moreAddPatch: moreAddPatch, movableId: movableId, moveOutPatch: moveOutPatch, writeSlidePatch: writeSlidePatch,
     isPlaceholder: isPlaceholder, blockLines: blockLines, tableRows: tableRows, plainNotes: plainNotes, notesMoved: notesMoved, notesChip: notesChip, coverLook: coverLook, coverLogoFromHtml: coverLogoFromHtml, presented: presented, refsOf: refsOf, evidenceFor: evidenceFor, plainEvidence: plainEvidence, sourcesFor: sourcesFor,
@@ -7322,7 +7404,9 @@ var DeckSources = (function () {
         '<b>' + esc(g.label) + '</b>' + (g.nocount ? '' : '<span class="ng-ct">' + g.count + '</span>') + '</button>' +
         (on ? '<div id="' + id + '"><p class="note u-small">' + esc(g.say) + '</p><ul class="nlist">' + g.items.map(function (x) {
           return '<li>' + (x.ref ? '<button type="button" class="nit" data-sel="' + esc(x.ref) + '"><span>' + esc(x.text) + '</span>' + (x.where ? '<small>' + esc(x.where) + '</small>' : '') + '</button>'
-            : '<span>' + esc(x.text) + '</span>') + (s && g.key === 'held' && /^reserve:/.test(x.ref) ? makeSlideAct(s, x.ref.slice(8), true) : '') + '</li>';   // package 40
+            : '<span>' + esc(x.text) + '</span>') + (x.why ? '<p class="note u-small" data-need-why>' + esc(x.why.charAt(0).toUpperCase() + x.why.slice(1)) + '.</p>' : '') +   // deck-booth-clan: the reason, in plain words
+            (x.verify ? '<button type="button" class="btn sm" data-clan-verify="' + esc(x.verify) + '">Verify</button>' : '') +   // the Clan's own check, in the Booth
+            (s && g.key === 'held' && /^reserve:/.test(x.ref) ? makeSlideAct(s, x.ref.slice(8), true) : '') + '</li>';   // package 40
         }).join('') + '</ul></div>' : '') + '</section>';
     };
     var heldPart = ng.heldGroup ? group(ng.heldGroup, false) : '';
@@ -8420,6 +8504,7 @@ var DeckSources = (function () {
    * its reason, then short folds: what was checked, To supply (the cards), To verify (the confirm list), Held back, then History.
    */
   function reviewWhole(s, ds, ids, picks) {   // picks: the engine's own slide is on the stage, so its lines, figures and pictures take a click
+    if (provOn()) return provSection('deck', '', 'Deck');   // deck-booth-clan: Verify on a Needs you line opens the Clan's check here, as Brief's does
     var ny = L.needsYou(s.raw), st = L.deckStatus(s.run);
     var button, why;
     if (!ds) { button = '<button type="button" class="bmain" data-booth-main disabled>Approve the deck</button>'; why = st.key === 'signoff' ? 'The deck can be approved once it is built and checked. First, the sign-off on Build waits for you.' : 'The deck can be approved once it is built and checked.'; }
@@ -8709,7 +8794,7 @@ var DeckSources = (function () {
   function OSF() { return typeof ClanFields === 'object' && ClanFields ? ClanFields : window.ClanFields || null; }
   function viaFields(ref) { var F = OSF(); return !!(F && typeof F.open === 'function' && typeof F.kindOf === 'function' && OSF_KINDS[F.kindOf(ref)]); }
   function provOn() { return !!(view.prov && view.prov.sel === view.sel); }
-  function openSource(ref) { if (!ref) return; provHostOn(); view.prov = { ref: String(ref), sel: view.sel }; render(); }
+  function openSource(ref, review) { if (!ref) return; provHostOn(); view.prov = { ref: String(ref), sel: view.sel, review: !!review }; render(); }
   function provClose() { var F = OSF(); view.prov = null; if (F && typeof F.closePanel === 'function') F.closePanel(true); render(); }
   var PROV_WORD = { brief: 'Brief field', fact: 'Fact', finding: 'Finding', doc: 'Document', prompt: 'Your prompt', answer: 'Your answer', req: 'Requirement', calc: 'Calculation' };
   /** The Booth's view while a source shows: the inspector's host (ClanFields mounts into it), or the frame drawn here for the rest. */
@@ -8737,7 +8822,7 @@ var DeckSources = (function () {
     if (!view.prov) return;
     var F = OSF();
     if (!provOn()) { view.prov = null; if (F && typeof F.closePanel === 'function') F.closePanel(true); return; }
-    if (viaFields(view.prov.ref) && typeof document.getElementById === 'function' && document.getElementById('bProv')) F.open(view.prov.ref);
+    if (viaFields(view.prov.ref) && typeof document.getElementById === 'function' && document.getElementById('bProv')) F.open(view.prov.ref, false, '', !!view.prov.review);   // review: a finding's Verify or reject step
   }
   /** ClanFields asks the page where to show what it opens (setPanelHost, as Brief's provHost): in the Booth while a source is open there. */
   function provHost(ref) {
@@ -9621,6 +9706,7 @@ var DeckSources = (function () {
     }
     if ((a.partDone || a.partCancel || a.partEdit || a.partRw || a.partRwgo || a.partRwx || a.partSrc || a.partVouch || a.partRef || a.partUndo) && partClick(s, a)) return;   // package 65: the part view
     if (a.srcOpen || a.provX || a.srcUp) return srcClick(a);   // package 68: a source card, and where it came from
+    if (a.clanVerify) return openSource(a.clanVerify, true);   // deck-booth-clan: Verify on a Needs you line: the Clan's check (/verify, /verdict), in the Booth
     if (a.booth || a.sel) return boothClick(a);   // deck-booth: Hide, the edge tab, back to the whole view, and what opens in the Booth
     if (a.boothGo === 'signoff') return boothToSignoff();   // booth-plain: Go to the sign-off, from Build's Needs you
     if (a.updateFilesGo) return updateFiles();   // Update the files (or Try again), in the whole-deck Booth
