@@ -1636,12 +1636,12 @@ def build_investor(inp, st: dict, *, client: str, project: str, agency: str = "[
                       notes="Gap to fill: the inputs state nothing for this slide, so it sits behind the Appendix until the founders answer its question.")
         S.append(sl)
     have = {x["type"] for x in S}
-    for t in [t for t in (profile or {}).get("core") or [] if t not in have and t in spec.INVESTOR_TYPES and t in spec.SLIDE_TYPES]:
+    for t in [t for t in ((profile or {}).get("core") or [] if spec.RESERVE else []) if t not in have and t in spec.INVESTOR_TYPES and t in spec.SLIDE_TYPES]:
         # type-flows: a core slide the inputs say nothing about is still presented, marked for the founders to fill, never left out
         what = spec.SLIDE_TYPES[t]["section"]
         spine = list((profile or {}).get("spine") or [])   # at its place in the type's recipe
         S.insert(next((n for n, x in enumerate(S) if x["type"] in spine and spine.index(x["type"]) > spine.index(t)), len(S)) if t in spine else len(S),
-                 _slide(t, what, [{"kind": "bullets", "items": [{"text": _placeholder(what.lower(), f"the {what.lower()} slide, in the founders' words",
+                 _slide(t, f"{what}: to be filled in by the founders", [{"kind": "bullets", "items": [{"text": _placeholder(what.lower(), f"the {what.lower()} slide, in the founders' words",
                                                                                        f"what the founders want investors to know about {what.lower()}"), "human": True}]}],
                         status="needs_human", label=("To fill: " + what)[:80], notes="To fill: the inputs say nothing for this slide, and an investor deck always has it."))
     if i.get("conflicts"):
