@@ -188,3 +188,11 @@ def test_without_a_line_up_the_idea_stage_still_writes_every_part(monkeypatch):
     monkeypatch.setattr(stages, "missing_fields", lambda *a, **k: [])
     stages.idea_in_parts("brief", "system", [], wanted=None)
     assert any("<part name=\"plan\">" in t for t in asked) and any(stages.CASE_PART in t for t in asked)
+
+
+def test_an_investor_deck_always_shows_its_founders_slide_marked_to_fill(production):
+    """UAT 2026-12-10 rebuild: a three-sentence prompt gave no founders section, and the deck left the slide out altogether."""
+    deck = _type_deck("investor_seed", {"i": {**json.loads((TYPES / "investor_seed" / "i_investor.json").read_text()),
+                                              "sections": [s for s in json.loads((TYPES / "investor_seed" / "i_investor.json").read_text())["sections"] if s.get("type") != "founders"]}})
+    founders = [deck["slides"][x] for x in validate.presented(deck) if deck["slides"][x]["type"] == "founders"]
+    assert founders and founders[0]["status"] == "needs_human"
