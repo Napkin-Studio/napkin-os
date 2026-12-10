@@ -2613,14 +2613,16 @@ def _criterion_homes(story: list, pool: list, scoring: list) -> tuple:
 
 def _take_lineup(story: list, tail: list, held: dict, built: dict, lineup: list, alts: set, core: set, mandatory: set, target, limit) -> tuple:
     """type-flows: the presented story is the type's line-up (a type named twice takes two slides), in the order the arranger gave. Always
-    kept: the cover, the brief-gaps questions, a beat the person kept, the core slides and a slide that alone carries a mandatory requirement.
+    kept: the cover, the brief-gaps questions, a beat the person kept, the core slides, a chart of sourced figures (show_work.sourced_chart, brought
+    back from the held slides when the story lacks one) and a slide that alone carries a mandatory requirement.
     A line-up type the story lacks is brought back from the held slides at its place. A presented slide outside the line-up moves out, held
     as an alternative when the type names it so, else for length. Returns ``(story, moved, target)``; the target is unchanged."""
     want = {}
     for t in lineup:
         want[t] = want.get(t, 0) + 1
+    from .show_work import sourced_chart   # noqa: PLC0415
     pinned = lambda x: (x["type"] in ("title", "appendix_sources", "requirement_trace") or x.get("role") == "brief_gaps"   # noqa: E731
-                        or (x.get("beat") and x.get("beat_kept")) or x["type"] in core)
+                        or (x.get("beat") and x.get("beat_kept")) or x["type"] in core or sourced_chart(x))
     chosen = set()
     for x in story:
         if pinned(x):
@@ -2629,7 +2631,14 @@ def _take_lineup(story: list, tail: list, held: dict, built: dict, lineup: list,
             want[x["type"]] -= 1
             chosen.add(id(x))
     story = list(story)
+    chart = not any(sourced_chart(x) for x in story)
     for x in tail:
+        if chart and sourced_chart(x) and held.get(id(x)) in ("backup", "over_cap"):   # deck-looks: a chart of sourced figures is presented
+            chart = False
+            story.insert(_reserve_place(x, story, built), x)
+            del held[id(x)]
+            chosen.add(id(x))
+            continue
         if x["type"] != "appendix" and want.get(x["type"], 0) > 0 and held.get(id(x)) in ("backup", "over_cap"):
             want[x["type"]] -= 1
             story.insert(_reserve_place(x, story, built), x)
@@ -2711,7 +2720,8 @@ def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set 
         story.insert(_reserve_place(x, story, built), x)
         del held[id(x)]
         sole.add(id(x))
-    story, over = _trim(S, story, [], target, keep=sole | {id(x) for x in story if x["type"] in core}, mandatory=mandatory, messages=messages)
+    from .show_work import sourced_chart   # noqa: PLC0415   deck-looks: a chart of sourced figures stays; a weaker text slide goes instead
+    story, over = _trim(S, story, [], target, keep=sole | {id(x) for x in story if x["type"] in core or sourced_chart(x)}, mandatory=mandatory, messages=messages)
     for x in over:
         held[id(x)] = "over_cap"
     moved = [x for x in moved if id(x) in held and x not in over]   # one brought back to answer a criterion is presented, not held
