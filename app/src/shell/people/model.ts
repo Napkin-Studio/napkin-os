@@ -41,6 +41,51 @@ export interface PersonRow {
   claimed_at?: string
   /** The admin who closed the claim by hand. */
   claim_closed_by?: string
+  /** Where the welcome and password links go (features/welcome-invites.clan). */
+  email?: string
+  /** When an admin turned their sign-in off. */
+  disabled_at?: string
+  /** When the last welcome email went out. */
+  welcome_sent_at?: string
+  /** Why the last email to them failed. */
+  mail_error?: string
+  /** The server's word for where they stand. */
+  status?: PersonStatus
+}
+
+/** The status column's values, as napkin-web's PersonRec::status gives them. */
+export type PersonStatus = 'active' | 'waiting for first sign-in' | 'disabled' | 'no email' | 'email failed' | 'removed'
+
+/** How the status column reads, and its colour. */
+export function statusLabel(s: PersonStatus | undefined): { text: string; tone: 'ok' | 'wait' | 'off' | 'warn' } | null {
+  switch (s) {
+    case 'active': return { text: 'Active', tone: 'ok' }
+    case 'waiting for first sign-in': return { text: 'Waiting for first sign-in', tone: 'wait' }
+    case 'disabled': return { text: 'Disabled', tone: 'off' }
+    case 'no email': return { text: 'No email', tone: 'warn' }
+    case 'email failed': return { text: 'Email failed', tone: 'warn' }
+    default: return null
+  }
+}
+
+/** One line of a person's activity (napkin-web's change log). */
+export interface ActivityLine {
+  at: string
+  by: string
+  what: string
+  kind?: string
+  error?: string
+  from?: string | null
+  to?: string | null
+}
+
+/** "2026-12-10 14:02 · email sent (welcome) · by engineer@napkin". */
+export function activityText(a: ActivityLine): string {
+  const when = a.at.replace('T', ' ').slice(0, 16)
+  const what = a.what === 'email sent' || a.what === 'email failed'
+    ? `${a.what}${a.kind ? ` (${a.kind})` : ''}${a.error ? `: ${a.error}` : ''}`
+    : a.what === 'email changed' ? `email changed to ${a.to ?? '(none)'}` : a.what
+  return `${when} · ${what} · by ${a.by}`
 }
 
 /** An agency as the server lists it (agencies/model.ts AgencyAdminRow): in code or basic, with how many people are in it. */

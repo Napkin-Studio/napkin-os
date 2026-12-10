@@ -195,6 +195,7 @@ test('Close claim posts to the close-claim route; the add confirmation wording f
   await assert.rejects(() => fake.closeClaim('ann@napkin'), /has no open claim/)
   const src = readFileSync(join(repo(), 'app/src/shell/people/PeoplePage.tsx'), 'utf8')
   assert.match(src, /On the list as <b>\{p\.id\}<\/b>\. They need a temporary password from an admin before they can sign in\./)
+  assert.match(src, /Their welcome email, with the guide, went to <b>\{email\}<\/b>\./)
   assert.match(src, /can sign in now as <b>\{p\.id\}<\/b>\. Nothing to deploy\./)
 })
 
@@ -531,3 +532,97 @@ test('an agency in code lists its style read-only', () => {
 })
 
 const pick = (c: AgencyColours) => ({ pill: c.pill, accentUse: c.accentUse, surface: c.surface, accentInk: c.accentInk })
+
+// features/welcome-invites.clan
+
+const mailPage = (mail: 'email' | 'outbox' | 'off', people: PersonRow[], guide = false) => renderToStaticMarkup(createElement(PeoplePage, {
+  user: 'engineer@napkin', onClose: noop,
+  initial: { passwords: true, mail, guide, agencies: AGENCIES, people },
+}))
+
+test('a server that emails: a status per person, their email, and the account actions', () => {
+  const html = mailPage('email', [
+    { ...PEOPLE[0], status: 'active', email: 'shrey@napkin.ie' },
+    { ...PEOPLE[1], status: 'waiting for first sign-in', email: 'ann@example.com', claimable: true, welcome_sent_at: '2026-12-10T10:00:00Z' },
+    { ...PEOPLE[2], status: 'no email' },
+  ])
+  assert.match(html, /<th>STATUS<\/th>/)
+  assert.match(html, /data-testid="status-ann@napkin"><span class="pa-status pa-wait"[^>]*>Waiting for first sign-in</)
+  assert.match(html, /data-testid="status-plu@pluto"><span class="pa-status pa-warn"[^>]*>No email</)
+  assert.match(html, /data-testid="email-ann@napkin"[^>]*>ann@example.com</)
+  assert.match(html, /data-testid="email-plu@pluto"[^>]*>no email</)
+  assert.match(html, /aria-label="Send welcome to ann@napkin"[^>]*>Send welcome again</)
+  assert.match(html, /aria-label="Send password reset to ann@napkin"/)
+  assert.doesNotMatch(html, /Send welcome to plu@pluto/, 'no email, no welcome')
+  assert.match(html, />Add email</)
+  assert.match(html, /aria-label="Disable ann@napkin"/)
+  assert.doesNotMatch(html, /aria-label="Disable engineer@napkin"/, 'the admin cannot be turned off')
+  assert.match(html, /aria-label="Sign out ann@napkin everywhere"/)
+  assert.match(html, /data-testid="people-guide"/)
+  assert.match(html, /Welcome guide: <b>none yet<\/b>/)
+  assert.match(html, />Upload PDF…</)
+  assert.doesNotMatch(html, /people-outbox/)
+})
+
+test('a disabled person shows Enable and no emails; the outbox server says it sends none', () => {
+  const html = mailPage('outbox', [{ ...PEOPLE[1], status: 'disabled', email: 'ann@example.com', disabled_at: '2026-12-10T10:00:00Z' }], true)
+  assert.match(html, /pa-status pa-off[^>]*>Disabled</)
+  assert.match(html, /aria-label="Enable ann@napkin"/)
+  assert.doesNotMatch(html, /Send welcome to ann@napkin|Send password reset to ann@napkin/)
+  assert.match(html, /data-testid="people-outbox"/)
+  assert.match(html, /Welcome guide: <b>uploaded<\/b>/)
+  assert.match(html, />Replace PDF…</)
+})
+
+test('a server that sends no email (or a roster) shows none of it', () => {
+  for (const html of [mailPage('off', PEOPLE), page('engineer@napkin')]) {
+    assert.doesNotMatch(html, /STATUS|Send welcome|Send password reset|people-guide|Add email/)
+  }
+  // the add sheet asks for an email only where welcomes go out
+  const withMail = renderToStaticMarkup(createElement(AddSheet, { draft: { ...draft(), email: '' }, setDraft: noop, agencies: AGENCIES, busy: false, mails: true, onCancel: noop, onAdd: noop }))
+  assert.match(withMail, /id="pa-mail"/)
+  assert.match(withMail, /Never a password/)
+  assert.doesNotMatch(sheet({}), /id="pa-mail"/)
+})
+
+test('the status words and the activity lines read plainly', async () => {
+  const { statusLabel, activityText } = await import('../src/shell/people/model.ts')
+  assert.equal(statusLabel('email failed')?.text, 'Email failed')
+  assert.equal(statusLabel(undefined), null)
+  assert.equal(activityText({ at: '2026-12-10T14:02:11Z', by: 'engineer@napkin', what: 'email sent', kind: 'welcome' }), '2026-12-10 14:02 · email sent (welcome) · by engineer@napkin')
+  assert.equal(activityText({ at: '2026-12-10T14:02:11Z', by: 'engineer@napkin', what: 'email changed', to: 'a@b.ie' }), '2026-12-10 14:02 · email changed to a@b.ie · by engineer@napkin')
+})
+
+test('the account actions call their routes', async () => {
+  const g = globalThis as Record<string, unknown>
+  const had = g.fetch
+  const seen: string[] = []
+  g.fetch = async (url: string, init?: { method?: string; body?: unknown; headers?: Record<string, string> }) => {
+    seen.push(`${init?.method ?? 'GET'} ${url}${init?.headers?.['Content-Type'] === 'application/pdf' ? ' pdf' : ''}`)
+    if (url.endsWith('/welcome')) return { ok: false, status: 502, json: async () => ({ person: {}, mail: { sent: false, error: 'nope' } }) }
+    return { ok: true, status: 200, json: async () => ({}) }
+  }
+  try {
+    const { httpPeopleApi: a } = await import('../src/shell/people/api.ts')
+    const w = await a.welcome('ann@napkin')
+    assert.equal(w.mail.sent, false, 'a failed email is an answer, not a throw')
+    await a.sendReset('ann@napkin'); await a.disable('ann@napkin'); await a.enable('ann@napkin')
+    await a.signOut('ann@napkin'); await a.activity('ann@napkin'); await a.setEmail('ann@napkin', 'a@b.ie')
+    await a.putGuide(new Blob(['%PDF-1.7']))
+    assert.deepEqual(seen, [
+      'POST /api/admin/people/ann%40napkin/welcome',
+      'POST /api/admin/people/ann%40napkin/reset',
+      'POST /api/admin/people/ann%40napkin/disable',
+      'POST /api/admin/people/ann%40napkin/enable',
+      'POST /api/admin/people/ann%40napkin/sign-out',
+      'GET /api/admin/people/ann%40napkin/activity',
+      'PATCH /api/admin/people/ann%40napkin',
+      'PUT /api/admin/welcome-guide pdf',
+    ])
+  } finally { g.fetch = had }
+  const fake = fakePeopleApi({ people: [{ ...PEOPLE[1] }] })
+  assert.equal((await fake.welcome('ann@napkin')).mail.sent, false)
+  await fake.setEmail('ann@napkin', ' Ann@Example.com ')
+  assert.equal((await fake.welcome('ann@napkin')).mail.sent, true)
+  assert.equal((await fake.disable('ann@napkin')).status, 'disabled')
+})

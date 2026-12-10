@@ -7,19 +7,40 @@
 // Every one is refused with 403 for anyone but an admin.
 
 import type { AgencyAdminRow, CodeExport, NewBasicAgency, DraftPatch, Removed, WordmarkTaken } from './agencies/model'
-import type { PersonRow } from './model'
+import type { ActivityLine, PersonRow } from './model'
 
 export interface PeopleList {
   people: PersonRow[]
   agencies: AgencyAdminRow[]
   /** True when the server uses passwords: then a new person needs a temporary password, and claims show. */
   passwords?: boolean
+  /** Welcome emails here (features/welcome-invites.clan): "email" goes out, "outbox" is kept on the server, "off" none. */
+  mail?: 'email' | 'outbox' | 'off'
+  /** Whether a welcome guide PDF has been uploaded. */
+  guide?: boolean
 }
+
+/** What an email did: sent, or why not. */
+export interface MailOutcome { sent: boolean; error?: string }
 
 /** What the page asks the server; a test hands it a fake. */
 export interface PeopleApi {
   list(): Promise<PeopleList>
-  add(body: { name: string; agency: string; username?: string }): Promise<PersonRow>
+  /** With `send`, the welcome goes out at once when there is an email; the answer then carries `mail`. */
+  add(body: { name: string; agency: string; username?: string; email?: string; send?: boolean }): Promise<PersonRow & { mail?: MailOutcome }>
+  /** Set or clear (empty) a person's email (PATCH /api/admin/people/{id}). */
+  setEmail(id: string, email: string): Promise<PersonRow>
+  /** Send the welcome (again): their next blank-password sign-in chooses a password. */
+  welcome(id: string): Promise<{ person: PersonRow; mail: MailOutcome }>
+  /** Email a link to choose a new password. */
+  sendReset(id: string): Promise<{ person: PersonRow; mail: MailOutcome }>
+  disable(id: string): Promise<PersonRow>
+  enable(id: string): Promise<PersonRow>
+  /** End their sessions on every device. */
+  signOut(id: string): Promise<PersonRow>
+  activity(id: string): Promise<{ activity: ActivityLine[] }>
+  /** Replace the welcome guide PDF (PUT /api/admin/welcome-guide). */
+  putGuide(pdf: Blob): Promise<{ bytes: number }>
   rename(id: string, name: string): Promise<PersonRow>
   remove(id: string): Promise<PersonRow>
   /** Close a person's open blank-password claim (POST /api/admin/people/{id}/close-claim); answers the person. */
@@ -57,7 +78,7 @@ export class PeopleError extends Error {
   }
 }
 
-async function call<T>(method: string, path: string, body?: unknown, raw?: { type: string; text: string }): Promise<T> {
+async function call<T>(method: string, path: string, body?: unknown, raw?: { type: string; text: string | Blob }): Promise<T> {
   const r = await fetch(`/api${path}`, {
     method,
     credentials: 'same-origin',
@@ -65,6 +86,8 @@ async function call<T>(method: string, path: string, body?: unknown, raw?: { typ
       : body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
   })
   const data = await r.json().catch(() => ({}))
+  // an email that failed answers 502 with what happened: the page shows it, not a bare error
+  if (r.status === 502 && data && typeof data === 'object' && 'mail' in data) return data as T
   if (!r.ok) {
     const found = Array.isArray(data?.found) ? (data.found as FoundLine[]).filter(f => f && typeof f.what === 'string' && Number.isInteger(f.line)) : []
     throw new PeopleError(r.status, (data && typeof data.error === 'string' && data.error) || `The server answered ${r.status}.`, found)
@@ -80,6 +103,14 @@ export const httpPeopleApi: PeopleApi = {
   rename: (id, name) => call('PATCH', `/admin/people/${encodeURIComponent(id)}`, { name }),
   remove: id => call('DELETE', `/admin/people/${encodeURIComponent(id)}`),
   closeClaim: id => call('POST', `/admin/people/${encodeURIComponent(id)}/close-claim`),
+  setEmail: (id, email) => call('PATCH', `/admin/people/${encodeURIComponent(id)}`, { email }),
+  welcome: id => call('POST', `/admin/people/${encodeURIComponent(id)}/welcome`),
+  sendReset: id => call('POST', `/admin/people/${encodeURIComponent(id)}/reset`),
+  disable: id => call('POST', `/admin/people/${encodeURIComponent(id)}/disable`),
+  enable: id => call('POST', `/admin/people/${encodeURIComponent(id)}/enable`),
+  signOut: id => call('POST', `/admin/people/${encodeURIComponent(id)}/sign-out`),
+  activity: id => call('GET', `/admin/people/${encodeURIComponent(id)}/activity`),
+  putGuide: pdf => call('PUT', '/admin/welcome-guide', undefined, { type: 'application/pdf', text: pdf }),
   agencies: async () => {
     const d = await call<AgencyAdminRow[] | { agencies: AgencyAdminRow[] }>('GET', '/admin/agencies')
     return Array.isArray(d) ? d : d.agencies

@@ -311,11 +311,16 @@ pub async fn layer(
             // A password server takes only a cookie a password proved (a
             // roster-era cookie is no session there); the roster takes both.
             // A person removed from the People page is signed out at their next request.
+            // An admin's "sign out everywhere" ends sessions issued before it
+            // (features/welcome-invites.clan).
             let account = cookie_value(&parts, SESSION_COOKIE)
-                .and_then(|c| sessions.read(&c))
-                .filter(|(_, proven)| *proven || !provider.uses_passwords())
-                .map(|(a, _)| a)
-                .filter(|a| provider.still_allowed(&a.username));
+                .and_then(|c| sessions.read_issued(&c))
+                .filter(|(_, proven, _)| *proven || !provider.uses_passwords())
+                .filter(|(a, _, issued)| {
+                    provider.still_allowed(&a.username)
+                        && provider.session_stands(&a.username, *issued)
+                })
+                .map(|(a, _, _)| a);
             let path = parts.uri.path().to_string();
             match account {
                 Some(a) => {
@@ -339,6 +344,8 @@ pub async fn layer(
                         "signin": true,
                         "password": provider.uses_passwords(),
                         "claims": provider.takes_claims(),
+                        // whether "Forgot password?" emails a link here
+                        "forgot": provider.invites().is_some(),
                     })
                     .to_string();
                     return Response::builder()

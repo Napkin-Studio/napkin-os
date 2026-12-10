@@ -18,6 +18,7 @@
 pub mod admin;
 pub mod api;
 pub mod auth;
+pub mod aws;
 pub mod blobs;
 pub mod brand_clan;
 pub mod catalog_change;
@@ -32,6 +33,7 @@ pub mod flags;
 pub mod frame_cache;
 pub mod gen_etag;
 pub mod health;
+pub mod invites;
 pub mod media;
 pub mod meter;
 pub mod people;

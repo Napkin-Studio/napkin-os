@@ -123,6 +123,23 @@ data "aws_iam_policy_document" "web" {
     actions   = ["elasticfilesystem:ClientMount", "elasticfilesystem:ClientWrite"]
     resources = [aws_efs_file_system.web.arn]
   }
+  # Welcome emails (features/welcome-invites.clan): make an account and set its
+  # first-sign-in or chosen password, in this pool only.
+  dynamic "statement" {
+    for_each = var.web_invites ? [1] : []
+    content {
+      actions   = ["cognito-idp:AdminCreateUser", "cognito-idp:AdminSetUserPassword"]
+      resources = [var.cognito_user_pool_arn]
+    }
+  }
+  # ...and send them, as this one identity only.
+  dynamic "statement" {
+    for_each = var.web_invites ? [1] : []
+    content {
+      actions   = ["ses:SendEmail", "ses:SendRawEmail"]
+      resources = [var.web_mail_identity_arn]
+    }
+  }
 }
 
 resource "aws_iam_role_policy" "web" {
@@ -479,6 +496,12 @@ locals {
     [{ name = "PORT", value = "8080" }],
     local.web_auth_env,
     local.web_people_env,
+    # welcome emails and password links (features/welcome-invites.clan)
+    var.web_invites ? [
+      { name = "NAPKIN_COGNITO_POOL_ID", value = var.cognito_user_pool_id },
+      { name = "NAPKIN_MAIL_FROM", value = var.web_mail_from },
+      { name = "NAPKIN_STUDIO_URL", value = var.web_studio_url != "" ? var.web_studio_url : "${var.certificate_arn != "" ? "https" : "http"}://${aws_lb.web.dns_name}" },
+    ] : [],
     [
       { name = "NAPKIN_PROXY_MIDDLEWARE_URL", value = local.mw_url },
       { name = "NAPKIN_AGENT_CAP", value = "400" }, # task submissions per agency per server start (meter.rs)
