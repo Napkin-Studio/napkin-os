@@ -1,9 +1,9 @@
 name: Deploy
 
 # A push to main builds the images (web, middleware, and the deck engine where it has a repository) and deploys staging. Production is the
-# same pipeline, run by hand (Actions → Deploy → Run workflow → production):
-# the organisation's plan has no reviewer gate on private repositories, so the
-# deliberate run is the approval. Only people with write access can run it.
+# same pipeline, run by hand (Actions → Deploy → Run workflow → production),
+# from main, by a person the repository variable PRODUCTION_DEPLOYERS names:
+# the organisation's plan has no reviewer gate on private repositories.
 #
 # AWS is reached through an OIDC role (infra/modules/services: the main
 # branch only), named in the repository variables:
@@ -81,6 +81,26 @@ jobs:
             echo "::error::ref is for uat only; $TARGET deploys the code this run is on."
             exit 1
           fi
+
+      # Production is run only by the people the repository variable
+      # PRODUCTION_DEPLOYERS names (GitHub logins, comma-separated), and only
+      # from main: the plan has no reviewer gate on a private repository
+      # (features/production-environment). Unset, nobody can deploy production.
+      - name: Only the named people deploy production, from main
+        if: env.TARGET == 'production'
+        env:
+          DEPLOYERS: ${{ vars.PRODUCTION_DEPLOYERS }}
+          ACTOR: ${{ github.actor }}
+          RUN_REF: ${{ github.ref }}
+        run: |
+          if [ "$RUN_REF" != "refs/heads/main" ]; then
+            echo "::error::production deploys from main only; this run is on $RUN_REF."
+            exit 1
+          fi
+          case ",${DEPLOYERS// /}," in
+            *",$ACTOR,"*) echo "$ACTOR may deploy production." ;;
+            *) echo "::error::$ACTOR is not in PRODUCTION_DEPLOYERS; production is not deployed."; exit 1 ;;
+          esac
 
       - uses: actions/checkout@v4
         with:

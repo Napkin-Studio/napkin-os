@@ -345,6 +345,93 @@ To roll back: `web_auth = "roster"` and drop `web_people_list` and
 The People store is untouched, password-era cookies stay valid under the roster,
 and the Cognito accounts stay, inert.
 
+## Production, and the cutover from staging
+
+`infra/envs/production` (`napkin-production-*`, 10.42.0.0/16) is staging's stack
+with UAT's settings: password sign-in with the People list, the Deck engine,
+Ideation's store, paid pictures capped at USD 2.00 per deck and per Ideation
+document, the Production relay (shared with staging and UAT), daily EFS backup,
+and the `review` brief judge. Its stack test pins each of them. It has its own
+Tavily and jev keys, and its own HTTPS certificate for `studio.napkin.ie`. The
+certificate is issued without any DNS change, because staging's validation
+record at Blacknight already proves the name for this account. Decided
+2026-12-10 (features/production-environment).
+
+Testers reach production only once the `studio.napkin.ie` CNAME at Blacknight
+moves from staging's load balancer to production's. Until then, real users stay
+on staging, and staging does not redeploy: the repository variable
+`AWS_DEPLOY_ROLE_ARN_STAGING` is removed, so a push to main builds images only.
+
+### Standing it up (people's steps; an agent plans and reads only)
+
+1. In `infra/envs/production`, copy `backend.hcl.example` to `backend.hcl` and
+   put in production's `terraform.tfvars`. The values sit beside UAT's, in
+   `~/Code/Napkin/production-terraform/`: the OIDC provider, `agencies`, and the
+   relay URL and secrets.
+2. `terraform init -backend-config=backend.hcl`, then
+   `terraform plan -out=production.tfplan`. Read it: every name starts
+   `napkin-production`. The only things outside it are reads of staging (its
+   VPC, EFS, web group and admin role) and the DataSync location on staging's
+   EFS. Then `terraform apply production.tfplan`.
+3. Put production's own keys:
+   `aws secretsmanager put-secret-value --secret-id napkin-production/research/tavily-api-key --secret-string …`,
+   and the same for `jev-api-key`. Then run the `provision_databases` output.
+4. Repository variables: `AWS_DEPLOY_ROLE_ARN_PRODUCTION` (terraform output
+   `deploy_role_arn`) and `PRODUCTION_DEPLOYERS`, the GitHub logins that may
+   deploy production. With that unset, nobody can. Remove
+   `AWS_DEPLOY_ROLE_ARN_STAGING` before the release merges.
+5. Release develop to main (staging is not deployed), then Actions → Deploy →
+   Run workflow from main → production.
+
+### Rehearsing on a copy of staging's data
+
+`infra/scripts/copy-staging-to-production.sh all` copies:
+- the knowledge-layer databases (pg_dump through S3)
+- the Qdrant collections (snapshots through S3)
+- web's workspaces (a DataSync mirror of `/napkin-web`)
+
+It then prints counts from both sides. Production web is stopped during the
+mirror. When it restarts, each tenant's first request rebuilds the catalog and
+slims every document once (`<tenant>/migrated/slim-v1`).
+
+To test before the switch, point your own machine at production. Put one of
+`dig +short <production alb dns>`'s addresses into `/etc/hosts` as
+`studio.napkin.ie`, then check the following:
+- sign in with a blank password, then choose one
+- every document opens
+- Brief, Research, Production, Deck and Ideation each work once, plus one paid
+  picture each on Deck and Ideation
+- the People page
+- Trash, and restoring from it
+
+Fix on develop, then UAT, then release, deploy production and copy again,
+until it is clean.
+
+### The cutover (about 30 minutes, announced)
+
+1. At least a day before: ask for the `studio.napkin.ie` TTL at Blacknight to
+   be 300 (`handoff/email-ceo-dns.md`, outside the repo).
+2. `copy-staging-to-production.sh web staging 0`. Testers now get a 503.
+3. `copy-staging-to-production.sh all`. Read the counts.
+4. Open the site through your hosts file once, to trigger each tenant's
+   catalog and slim migration. Then run
+   `create-users.sh --claim --claim-secret-id napkin-production/web/claim-secret <production pool id> accounts.napkin.tsv`,
+   and have one tester sign in with a blank password.
+5. Blacknight: point the `studio.napkin.ie` CNAME at production's load
+   balancer. Check `dig studio.napkin.ie` and `/api/session`.
+6. Send the testers' note: sign in once with a blank password, then choose
+   your own.
+7. Leave staging stopped and untouched for a week. Then:
+   - delete `migration.tf` and apply
+   - restore `AWS_DEPLOY_ROLE_ARN_STAGING`
+   - make staging the test stage before production, as described in CLAUDE.md
+
+**Rollback after the cutover:** apply with `rollback_copy = true`, then run
+`copy-staging-to-production.sh rollback-workspaces`. It runs
+`napkin-web re-embed --apply` first, because staging's build can't read slim
+documents. Then point the CNAME back at staging. Before step 2 there is nothing
+for testers to undo.
+
 ## What comes next
 
 1. **Layers schema** (migrations, run as `<db>_owner`):

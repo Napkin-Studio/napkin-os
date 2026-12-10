@@ -326,6 +326,9 @@ module "services" {
     # Decided 2026-12-04 by blind tests; a person applies Terraform.
     NAPKIN_BRIEF_JUDGE        = "review"
     NAPKIN_BRIEF_RESEARCH_MAX = "6"
+    # Ideation's Claude spend over a document's whole life (engine/territory/spend.py; the engine's
+    # default is 3.00). Owner, 2026-12-10: 8.00, from UAT's documents (median 2.18, most 6.87).
+    NAPKIN_TERRITORY_MAX_USD = var.ideation_max_usd
     }, var.territory_images ? {
     # Ideation's Make pictures (features/ideation-pictures; the engine is territory/frames.py): Runway, from the middleware
     # process, for the greenlit campaigns only, capped per document. Client material goes too (visuals.policy, 2026-11-26).

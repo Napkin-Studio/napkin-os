@@ -383,6 +383,12 @@ jobs:
           terraform init -backend=false -input=false
           terraform validate
           terraform test
+      - name: Validate and test the production stack
+        working-directory: infra/envs/production
+        run: |
+          terraform init -backend=false -input=false
+          terraform validate
+          terraform test
       - name: Validate and test the hackathon stack
         working-directory: infra/envs/hackathon
         run: |

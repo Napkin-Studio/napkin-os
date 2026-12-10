@@ -75,6 +75,12 @@ variable "certificate_arn" {
   default     = ""
 }
 
+variable "https" {
+  description = "Serve HTTPS. Null: whenever certificate_arn is set. A stack that makes its certificate in the same apply says true, since the ARN is not known at plan time (features/production-environment)."
+  type        = bool
+  default     = null
+}
+
 variable "web_auth" {
   description = "How people sign in to napkin-web: cognito (user@agency and a password, the user pool) or roster (a user name and agency on the image's roster, no password; features/no-password-sign-in.clan)"
   type        = string
