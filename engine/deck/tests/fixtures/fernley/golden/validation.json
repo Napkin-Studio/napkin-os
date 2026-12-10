@@ -14,32 +14,11 @@
   "slide_no": 5
  },
  {
-  "check": "word_budget",
-  "level": "warn",
-  "slide": "s05",
-  "message": "87 words on screen, budget 80 for proposition",
-  "slide_no": 5
- },
- {
-  "check": "internal_leak",
-  "level": "warn",
-  "slide": "s05",
-  "message": "an open 'to confirm' on screen: 'to confirm' in \"The objection it must beat: This insight rests on no researc\"",
-  "slide_no": 5
- },
- {
   "check": "empty_slot",
   "level": "warn",
   "slide": "s06",
   "message": "empty text block (dropped at render)",
   "slide_no": 6
- },
- {
-  "check": "word_budget",
-  "level": "warn",
-  "slide": "s07",
-  "message": "116 words on screen, budget 110 for measurement",
-  "slide_no": 7
  },
  {
   "check": "bare_claim",

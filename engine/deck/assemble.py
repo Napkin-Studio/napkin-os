@@ -271,10 +271,29 @@ def _is_route_name(line, name) -> bool:
     return bool(name) and key(line) == key(name)
 
 
+_CAVEAT = re.compile(r"\s*\(([^()]*)\)\s*$|\s*;\s+(.*)$")
+
+
+def channel_caveat(channel) -> tuple:
+    """``(channel, caveat)``: a model's channel with its caveat taken off ('Online video (proposed; no channel is named in the requirements,
+    to agree)' -> 'Online video', 'proposed; no channel ...'). UAT 2026-12-10: that caveat was the slide's 12-word headline. The headline
+    stays the channel; the caveat goes to the slide's notes, word for word. A channel with no caveat comes back with ''."""
+    ch = str(channel or "").strip()
+    m = _CAVEAT.search(ch)
+    if not m or not ch[:m.start()].strip():
+        return ch, ""
+    return ch[:m.start()].strip(), next(g for g in m.groups() if g is not None).strip()
+
+
+#: The execution slide's notes label over its channel's caveat.
+CHANNEL_NOTE = "On the channel:"
+
+
 def execution_titles(executions: list) -> list:
     """deck-carry (owner, 2026-12-10: never two slides with one title): each execution's title, its channel; when two share a channel,
-    each says which piece it is: the route touchpoint it came from ('Out-of-home: in-venue line'), else its first copy line's opening words."""
-    chans = [str(x.get("channel") or "").strip() for x in executions]
+    each says which piece it is: the route touchpoint it came from ('Out-of-home: in-venue line'), else its first copy line's opening words.
+    A channel's caveat ('(proposed; to agree)') is never in the title (channel_caveat: the notes carry it)."""
+    chans = [channel_caveat(x.get("channel"))[0] for x in executions]
     out = []
     for x, ch in zip(executions, chans):
         t = ch[:1].upper() + ch[1:]
@@ -1124,6 +1143,22 @@ def _insight(b: dict, judge: dict | None, inp):
     return slide, record, listed
 
 
+#: The measurement slide's notes label over the 'How' column, when the column left the slide for length.
+HOW_NOTE = "How each measure is read (moved off the slide for length, word for word):"
+
+
+def measurement_rows(rows: list) -> tuple:
+    """``(rows, notes)``: the measurement table within its slide's word budget (UAT 2026-12-10: a tender's table ran to 201 words against
+    110 and shipped as is). Every measure and its baseline stay on the slide (what the claims and their sources read); when the table is
+    over the budget, the 'How' column goes to the speaker notes, one line per measure, word for word. Nothing is reworded."""
+    budget = spec.SLIDE_TYPES["measurement"]["words"]
+    count = lambda rs: sum(len(str(x).split()) for r in rs for x in r)   # noqa: E731
+    if count(rows) <= budget or not rows or len(rows[0]) < 3:
+        return rows, ""
+    lines = [f"- {r[0]}: {r[2]}" for r in rows[1:] if str(r[2]).strip()]
+    return [r[:2] for r in rows], (HOW_NOTE + "\n" + "\n".join(lines)) if lines else ""
+
+
 def _fit_rows(rows: list, budget: int, per_row) -> list:
     """The leading whole rows whose words stay within ``budget`` (``per_row`` counts one row's words); the first row is always
     kept. Nothing is reworded: a row is kept whole or left out (the slide's notes say how many were left out)."""
@@ -1661,8 +1696,9 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
         S.append(_slide("execution", titles[n_x],
                         [{"kind": "text", "text": "Role: " + x["role"]}, cp],
                         claims=[{"text": " / ".join(copy), "refs": [], "basis": "creative"}], status="drafted",
-                        visual=x.get("visual"), label=f"Execution {x['channel'][:60]}",
-                        notes="\n\n".join(t for t in [("The work carries the brief's legal line as small print: " + " ".join(took)) if (took and not less_text.on()) else "",
+                        visual=x.get("visual"), label=f"Execution {channel_caveat(x['channel'])[0][:60]}",
+                        notes="\n\n".join(t for t in [f"{CHANNEL_NOTE} {x['channel']}" if channel_caveat(x["channel"])[1] else "",
+                                                        ("The work carries the brief's legal line as small print: " + " ".join(took)) if (took and not less_text.on()) else "",
                                                         *[f"{VOICE_NOTE} {ln} (the voice says: {rule})" for ln, rule in off],
                                                         *[f"{ROUTE_NAME_NOTE} {ln}" for ln in named]] if t)))
     if spec.SHOW_WORK and d.get("campaign_line"):   # the concept on a page (deck/concept_pack.py): presented when it fits, else first in the appendix
@@ -1697,11 +1733,12 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
         # a model may write a baseline or a KPI as a bare number (23.8): every cell and claim is text
         base = lambda m: str(m.get("baseline") or "").strip() or "None in the brief: set before launch"
         rows = [["What we measure", "Baseline", "How"]] + [[str(m["kpi"]), base(m), str(m.get("how") or "")] for m in d["measurement"]]
+        rows, how_note = measurement_rows(rows)
         refs = sorted({r for m in d["measurement"] for r in m.get("refs", [])})
         S.append(_slide("measurement", d.get("measurement_title") or "How we will know it worked",
                         [{"kind": "table", "rows": rows, "refs": refs + [r["ref"] for r in reqs if r["kind"] == "objective"]}],
                         claims=[{"text": f"{m['kpi']} baseline {base(m)}", "refs": m.get("refs", []), "basis": m.get("basis", "sourced") if m.get("refs") else "proposal"} for m in d["measurement"]],
-                        status="drafted"))
+                        status="drafted", notes=how_note))
     mp = _measurement_plan_slide(d, reqs)   # 14b. the plan behind the measures: baseline, target, lag, confounders
     if mp:
         S.append(mp)
