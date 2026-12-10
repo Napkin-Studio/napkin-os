@@ -547,8 +547,8 @@ test('a server that emails: a status per person, their email, and the account ac
     { ...PEOPLE[2], status: 'no email' },
   ])
   assert.match(html, /<th>STATUS<\/th>/)
-  assert.match(html, /data-testid="status-ann@napkin"><span class="pa-status pa-wait"[^>]*>Waiting for first sign-in</)
-  assert.match(html, /data-testid="status-plu@pluto"><span class="pa-status pa-warn"[^>]*>No email</)
+  assert.match(html, /data-testid="status-ann@napkin"><span class="pa-status pa-st-wait"[^>]*>Waiting for first sign-in</)
+  assert.match(html, /data-testid="status-plu@pluto"><span class="pa-status pa-st-warn"[^>]*>No email</)
   assert.match(html, /data-testid="email-ann@napkin"[^>]*>ann@example.com</)
   assert.match(html, /data-testid="email-plu@pluto"[^>]*>no email</)
   assert.match(html, /aria-label="Send welcome to ann@napkin"[^>]*>Send welcome again</)
@@ -566,7 +566,7 @@ test('a server that emails: a status per person, their email, and the account ac
 
 test('a disabled person shows Enable and no emails; the outbox server says it sends none', () => {
   const html = mailPage('outbox', [{ ...PEOPLE[1], status: 'disabled', email: 'ann@example.com', disabled_at: '2026-12-10T10:00:00Z' }], true)
-  assert.match(html, /pa-status pa-off[^>]*>Disabled</)
+  assert.match(html, /pa-status pa-st-off[^>]*>Disabled</)
   assert.match(html, /aria-label="Enable ann@napkin"/)
   assert.doesNotMatch(html, /Send welcome to ann@napkin|Send password reset to ann@napkin/)
   assert.match(html, /data-testid="people-outbox"/)

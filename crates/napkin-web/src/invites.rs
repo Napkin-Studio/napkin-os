@@ -450,7 +450,7 @@ pub fn welcome_mail(p: &PersonRec, studio_url: &str, guide: Option<Vec<u8>>) -> 
     if has_guide {
         text += "\n\nThe short guide attached shows you around.";
     }
-    text += "\n\nForgot your password later? Press \"Forgot password?\" on the sign-in page.\nAny trouble: just reply to this email.\n\nSai\nNapkin";
+    text += "\n\nForgot your password later? Press \"Forgot your password?\" on the sign-in page.\nAny trouble: just reply to this email.\n\nSai\nNapkin";
     let mut html = vec![
         esc(&lines[0]),
         esc(&lines[1]),
@@ -463,7 +463,7 @@ pub fn welcome_mail(p: &PersonRec, studio_url: &str, guide: Option<Vec<u8>>) -> 
     if has_guide {
         html.push("The short guide attached shows you around.".into());
     }
-    html.push("Forgot your password later? Press <b>Forgot password?</b> on the sign-in page. Any trouble: just reply to this email.".into());
+    html.push("Forgot your password later? Press <b>Forgot your password?</b> on the sign-in page. Any trouble: just reply to this email.".into());
     html.push("Sai<br>Napkin".into());
     Mail {
         to: p.email.clone().unwrap_or_default(),

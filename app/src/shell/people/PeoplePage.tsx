@@ -295,7 +295,7 @@ export default function PeoplePage({ user, onClose, api = httpPeopleApi, initial
                     <button type="button" className="pa-btn pa-primary" onClick={() => { setFlash(null); setDraft({ ...FRESH }) }}>Add a person</button>
                   </div>
                 )}
-                <table className="pa-table">
+                <table className={mails ? 'pa-table pa-many' : 'pa-table'}>
                   <thead><tr><th>PERSON</th><th>AGENCY</th><th>ROLE</th>{mails && <th>STATUS</th>}<th>ADDED</th></tr></thead>
                   <tbody>
                     {!list && <tr><td colSpan={mails ? 5 : 4}><small>Reading who can sign in…</small></td></tr>}
@@ -331,7 +331,7 @@ export default function PeoplePage({ user, onClose, api = httpPeopleApi, initial
                           <td>{p.admin ? <span className="pa-tag pa-admin">ADMIN</span> : fresh === p.id ? <span className="pa-tag pa-new">NEW</span> : <small>member</small>}</td>
                           {mails && (
                             <td data-testid={`status-${p.id}`}>
-                              {st && <span className={`pa-status pa-${st.tone}`} title={p.mail_error ?? undefined}>{st.text}</span>}
+                              {st && <span className={`pa-status pa-st-${st.tone}`} title={p.mail_error ?? undefined}>{st.text}</span>}
                             </td>
                           )}
                           <td>
