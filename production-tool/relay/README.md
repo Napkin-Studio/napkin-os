@@ -153,7 +153,7 @@ spend stop applies again to Runway's price.
 
 Every Claude step runs on Opus 5.5 (`director/claude.py` PER_CLICK and SHOT_LIST) at effort medium, unless
 `config.json director.efforts.<step>` says otherwise (`generate`, `frame`, …, `shot_list`, `write`, `cutdown`,
-`edit_plan`, `read`; no deploy). The picture cards keep their own model (`cards.py` CARD_MODEL, Sonnet 5.5, or
+`edit_plan`, `read`, `picture_check`; no deploy). The picture cards keep their own model (`cards.py` CARD_MODEL, Sonnet 5.5, or
 `director.cardModel`). Rolling back is config too: `perClickModel`/`shotListModel` to Sonnet, `promptVersion`
 `director.v18`, `flags.autoModel` false.
 
@@ -168,6 +168,13 @@ Every Claude step runs on Opus 5.5 (`director/claude.py` PER_CLICK and SHOT_LIST
 - **New steps.** `read` (Nell reads a PDF or text file once, `docread.py`, the excerpt kept by hash under
   `excerpts/`), the free edit plan (a region_edit with `input.editPlan`, `editplan.py`) whose steps run on the
   passthrough, and the shot list's continuity sheet.
+- **The picture check** (features/pt-producer.clan). A frame with `input.check` makes no picture: Dex looks at one
+  reference or frame (1024 px), up to six of its references (512 px) and every reference's card, against what it
+  should show (`picturecheck.py`, `picture_check.v1`, one try of up to 40 s), and answers `Job.check` (pass, fix with
+  the redo's words, or unverifiable). Free on the provider, Claude's spend on the job. Claude off, a timeout, a failed
+  call or an answer off the contract read as unverifiable by none and the job completes; the relay never redoes the
+  picture (the web's Producer run decides its one redo). Effort: `director.efforts.picture_check`. Eval:
+  `eval/picture_check_eval.py` (hand-written recordings until the feature's live test records them).
 - `scripts/director_try.py --go` times each step on the real model (a person runs it; it calls nothing without
   `--go`).
 

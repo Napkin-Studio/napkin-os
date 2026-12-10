@@ -57,6 +57,7 @@ import delayer
 import docread
 import editplan
 import layerread
+import picturecheck
 import pictures
 import sizeplan
 import soften
@@ -234,10 +235,13 @@ def free_request(req: dict) -> bool:
     """Make all sizes' free methods (formats.py): no provider, no spend, no quota, no in-flight place.
     A crop lands in about a second, and a campaign sends twenty at once. A film's plan and its renders
     (cutdowns.py: Dex's beats and crops, stitch's cutdown) are free the same way; only an outpaint is paid. An edit plan
-    (a region_edit with input.editPlan, editplan.py; features/claude-layer.clan) is free too: Claude's cost is booked after."""
+    (a region_edit with input.editPlan, editplan.py; features/claude-layer.clan) is free too: Claude's cost is booked after,
+    and so is a picture check (a frame with input.check, picturecheck.py; features/pt-producer.clan)."""
     import formats
     inp = req.get("input") or {}
     if req.get("op") == "region_edit" and inp.get("editPlan"):
+        return True
+    if req.get("op") == "frame" and inp.get("check"):
         return True
     if req.get("op") == "delayer":  # the read step names a split's layers (features/delayering.clan): Claude's cost after
         return (inp.get("delayer") or {}).get("step") == "read"
@@ -253,8 +257,10 @@ def free_request(req: dict) -> bool:
 free_resize = free_request  # the name the size steps knew it by
 
 
-def crew_for(op: str) -> str:
-    """Who works an op (ui-behaviour 5.1; clan-store's attribution.crewFor)."""
+def crew_for(op: str, inp: dict | None = None) -> str:
+    """Who works an op (ui-behaviour 5.1; clan-store's attribution.crewFor). A picture check is Dex's."""
+    if op == "frame" and (inp or {}).get("check"):
+        return "dex"
     return {"shot_list": "dex", "frame_edit": "dex", "write": "skye", "cutout": "rhea", "upscale": "rhea",
             "region_edit": "rhea", "clip_patch": "edie", "stitch": "edie", "cutdown": "edie", "read": "ellis",
             "delayer": "rhea"}.get(op, "wren")
@@ -262,8 +268,8 @@ def crew_for(op: str) -> str:
 
 def auto_eligible(op: str, inp: dict) -> bool:
     """Auto may pick the model (features/claude-layer.clan): generate, frame, region_edit, and a clip made alone or between
-    two frames (no take, take_refs or redo window: those keep the rule's model). Never a step of an edit plan."""
-    if op not in AUTO_OPS or inp.get("planned") or inp.get("editPlan"):
+    two frames (no take, take_refs or redo window: those keep the rule's model). Never a step of an edit plan or a check."""
+    if op not in AUTO_OPS or inp.get("planned") or inp.get("editPlan") or inp.get("check"):
         return False
     return op != "clip" or connected.mode_of(inp) in (None, "frames")
 TERMINAL = {"completed", "failed", "cancelled", "uncertain"}
@@ -1270,7 +1276,7 @@ class Relay:
         job = {
             "contractVersion": CONTRACT, "jobId": req["jobId"], "participantId": pid,
             "tenantId": who["tenant"]["id"], "projectId": req["projectId"], "startedBy": f"human:{pid}",
-            "crew": crew_for(op), "node": req["node"], "nonce": req["nonce"], "purpose": req.get("purpose"),
+            "crew": crew_for(op, req["input"]), "node": req["node"], "nonce": req["nonce"], "purpose": req.get("purpose"),
             "op": op, "quotaClass": qclass, "state": "queued", "inputHashes": input_hashes(req["input"]),
             "cost": {"estimate": estimate, "reserved": estimate, "currency": "USD", "unknown": unknown},
             "createdAt": iso(now), "updatedAt": iso(now),
@@ -1637,6 +1643,8 @@ class Relay:
             return self._run_read(job)
         if job.get("_free") and op == "region_edit" and job["_req"]["input"].get("editPlan"):
             return self._run_edit_plan(job, cfg)
+        if job.get("_free") and op == "frame" and job["_req"]["input"].get("check"):
+            return self._run_picture_check(job)
         if job.get("_free") and op == "cutdown":
             step = (job["_req"]["input"].get("cutdown") or {}).get("step", "render")
             return self._run_cutdown_plan(job) if step == "plan" else self._run_cutdown_render(job, cfg)
@@ -2653,6 +2661,51 @@ class Relay:
                  "output": {"mode": plan.get("mode"), "by": plan.get("by"), "steps": len(plan.get("steps") or [])},
                  "rationale": (out.get("rationale") or plan.get("words") or "")[:2000], "latencyMs": latency}
         return self._finish(saved, "completed", editPlan=plan, director=block, outputs=[], kind="generated", paid=False)
+
+    # ── one call checks one picture (features/pt-producer.clan) ─────────────
+    def _run_picture_check(self, job: dict) -> dict:
+        """A frame with input.check: Dex looks at one picture against what it should show and its references
+        (picturecheck.py) and answers Job.check. No provider, nothing counted, no picture made; Claude's cost is the
+        job's. Claude off, no model, a failed or timed-out call, or an answer off the contract: unverifiable by none, and
+        the job completes all the same. Never redone here: the web decides the one redo."""
+        saved = self._save(job, state="submitting", _queue="r")
+        if saved is None:
+            return self._reload(job)
+        start = self.clock()
+        allow = self._policy(saved.get("_tenant"))["allow"]
+        checker = picturecheck.make(self.director) if allow["claude"] else picturecheck.NoChecker("Claude is off for this agency")
+        self._use_director_config(self.director)
+        req = {**saved["_req"], "jobId": saved["jobId"]}
+        chk = dict(req["input"]["check"])
+        if isinstance(checker, picturecheck.PictureChecker) and chk.get("refs"):
+            # Each ref's character card (cards.py, cached by hash), within the cards' own budget.
+            carded, _, _ = self._with_cards(saved, {"refs": chk["refs"]})
+            chk["refs"] = carded.get("refs") or chk["refs"]
+            req = {**req, "input": {**req["input"], "check": chk}}
+        room = self._room()   # what is left of this request's room (the Lambda's own), after the cards
+        try:
+            out = dict(checker.check(req, self._fetch_ours, effort=self._effort("picture_check"),
+                                     room_s=picturecheck.ROOM_S - (self.clock() - start) if room is None else room))
+        except Exception as e:  # the checker's own failures are unverifiable already; this is a bug, and still no fail
+            log.exception("picture check of %s failed", saved["jobId"])
+            out = {"check": picturecheck.unverifiable(), "rationale": f"No check ran ({type(e).__name__}).",
+                   "_usage": getattr(e, "usage", None), "_model": getattr(checker, "model", None)}
+        latency = out.pop("_latencyMs", None) or int((self.clock() - start) * 1000)
+        usage = out.pop("_usage", None)
+        model = out.pop("_model", None) or getattr(checker, "model", "unknown")
+        self._agent_spend(saved, usage, model)
+        jobtrace.trace("director", saved["jobId"], op="frame", step="check", model=model,
+                       promptVersion=getattr(checker, "prompt_version", None), latencyMs=latency, usage=usage)
+        check = out.get("check") or {}
+        errors = self.contracts.errors("relay-api.schema.json#/$defs/Job/properties/check", check)
+        rationale = out.get("rationale") or ""
+        if errors:
+            log.warning("picture check %s: off the contract (%s); unverifiable", saved["jobId"], errors[0])
+            check, rationale = picturecheck.unverifiable(), f"No check ran: the answer did not match its schema ({errors[0]})."
+        block = {"model": model, "promptVersion": getattr(checker, "prompt_version", picturecheck.PROMPT_VERSION),
+                 "output": {"verdict": check["verdict"], "by": check["by"], "problems": len(check["problems"])},
+                 "rationale": rationale[:2000], "latencyMs": latency}
+        return self._finish(saved, "completed", check=check, director=block, outputs=[], kind="generated", paid=False)
 
     def _resize_models(self, cfg: dict, allow: dict) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
         """The models a paid size may run on for this agency, by method, from the routed providers' sheets (the op's own
