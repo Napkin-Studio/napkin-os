@@ -3457,15 +3457,19 @@ test('pickPatch writes inputs.deck_type {id, by, at} for a type, null for Not su
 /** The engine's word that it offers every type (run.types, written through the middleware): the recipes are on. */
 const ALL_TYPES = { recipes: true, offered: ['agency_pitch', 'tender_response', 'investor_seed', 'credentials', 'creative_work'] }
 
-test('a type that needs the deck recipes is shown only when the engine offers it', () => {
-  assert.deepEqual(plain(L.offeredCards({}).map(c => c.id)), ['agency_pitch', 'tender_response', 'investor_seed', 'credentials'])
+test('a type that needs the deck recipes is hidden only when the engine says it does not offer it', () => {
+  // UAT 2026-12-10: a new deck (no run.types yet) offers every type, Creative work session too; an engine with the recipes off refuses the pick
+  assert.deepEqual(plain(L.offeredCards({}).map(c => c.id)), ALL_TYPES.offered)
   assert.deepEqual(plain(L.offeredCards({ run: { types: { recipes: false, offered: ['agency_pitch', 'tender_response', 'investor_seed', 'credentials'] } } }).map(c => c.id)),
     ['agency_pitch', 'tender_response', 'investor_seed', 'credentials'])
   assert.deepEqual(plain(L.offeredCards({ run: { types: ALL_TYPES } }).map(c => c.id)), ALL_TYPES.offered)
   assert.deepEqual(plain(L.DECK_TYPE_CARDS.filter((c: { recipe_only: boolean }) => c.recipe_only).map((c: { id: string }) => c.id)), ['creative_work'])
   const h = typeItems(mount({ inputs: { prompt: {} } }))
-  assert.equal(h.includes('data-dpick="creative_work"'), false)
-  assert.equal((h.match(/role="menuitemradio"/g) || []).length, 5)
+  assert.equal(h.includes('data-dpick="creative_work"'), true)
+  assert.equal((h.match(/role="menuitemradio"/g) || []).length, 6)
+  const off = typeItems(mount({ inputs: { prompt: {} }, run: { state: 'draft', stages: [], gate: null, types: { recipes: false, offered: ['agency_pitch', 'tender_response', 'investor_seed', 'credentials'] } } }))
+  assert.equal(off.includes('data-dpick="creative_work"'), false)
+  assert.equal((off.match(/role="menuitemradio"/g) || []).length, 5)
 })
 
 test('the Type menu lists every offered type and Not sure, the pick checked, each with its line and caption', () => {

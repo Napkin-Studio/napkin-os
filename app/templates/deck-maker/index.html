@@ -1967,13 +1967,15 @@ var DeckLogic = (function () {
 
   /**
    * The cards the picker shows: every generated card, except a type that joined with the deck recipes (recipe_only) unless the engine
-   * said it offers it (run.types.offered, written by the engine through the middleware). Before the engine has said anything, such a
-   * type is hidden: the safe side, since an engine with the recipes off refuses it.
+   * said it does not offer it (run.types.offered, written by the engine through the middleware, without it). Before the engine has said
+   * anything (a new deck: run.types arrives with the first build), every card shows: the recipes are on by default on every engine we
+   * deploy, and one with them off refuses the pick with a plain reason (400 type_off). UAT 2026-12-10: hiding it until the engine spoke
+   * meant a new deck never offered Creative work session at all.
    */
   function offeredCards(data) {
     var ty = data && isObj(data.run) && isObj(data.run.types) ? data.run.types : null;
     var offered = ty && Array.isArray(ty.offered) ? ty.offered : null;
-    return DECK_TYPE_CARDS.filter(function (c) { return !c.recipe_only || (offered && offered.indexOf(c.id) >= 0); });
+    return DECK_TYPE_CARDS.filter(function (c) { return !c.recipe_only || !offered || offered.indexOf(c.id) >= 0; });
   }
 
   /** What each model stage writes, in the Change sheet's words (engine profiles.STAGE_WORDS). */

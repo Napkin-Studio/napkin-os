@@ -368,6 +368,21 @@ def picked_type(inp: dict) -> str | None:
     return pid if isinstance(pid, str) and pid else None
 
 
+def inferred_type(inp: dict, prompt: dict, docs: list) -> str | None:
+    """'Not sure' (no pick, kind agency or unset): the type the request's own words point at with high confidence (intake.infer_type on the
+    prompt and the attached documents' text), or None for the default. The server plans its gates for it and passes it as --inferred-type, so
+    a tissue-session prompt is a creative work session, not the agency pitch a bare --kind agency forced (UAT 2026-12-10). Only with the
+    recipes on (intake._inferred); a type off on this engine is never inferred (profiles.offered)."""
+    from . import intake   # noqa: PLC0415
+    if picked_type(inp) or (inp.get("kind") or "agency") != "agency" or not profiles.recipes_on():
+        return None
+    texts = [d.get("text") for d in docs if isinstance(d, dict) and isinstance(d.get("text"), str)]
+    inf = intake.infer_type(str(prompt.get("text") or ""), texts)
+    if inf["confidence"] != intake.INFER_DECIDES or not inf["evidence"] or inf["type"] == spec.DEFAULT_TYPE or inf["type"] not in profiles.offered():
+        return None
+    return inf["type"]
+
+
 def picked_size(body: dict) -> str | None:
     """deck-slide-size: the document's ``look.size.canvas`` (the body's ``look``, or ``inputs.look``), forwarded as --size; None when absent.
     A value that is not a slide size is refused (400), never silently drawn at 16:9."""
@@ -528,6 +543,9 @@ def validate_request(body: dict, settings: Settings) -> dict:
         if not docs:
             raise Refused(400, "no_inputs", "give the deck something to build from: the prompt text is empty and no readable document is attached")
         prompt, doc_only = doc_only_prompt(prompt, docs), doc_only_name(docs)   # package 60: a polished deck of the attached document
+    guessed = inferred_type(inp, prompt, docs)
+    if guessed:   # 'Not sure': the type the request's words point at decides the assembler and the gate plan, as a pick would
+        kind = profiles.load(guessed)["kind"]
     mode = body.get("mode") or ("live" if settings.live and not settings.replay else "replay")
     if mode not in ("replay", "live"):
         raise Refused(400, "bad_request", "mode must be replay or live")
@@ -580,9 +598,9 @@ def validate_request(body: dict, settings: Settings) -> dict:
         raise Refused(400, "bad_request", f"inputs.{e}") from None
     excluded = excluded_upstream(inp)
     size = picked_size(body)
-    prof = profiles.load(picked_type(inp)) if picked_type(inp) else profiles.default_for_kind(kind)
+    prof = profiles.load(picked_type(inp) or guessed) if (picked_type(inp) or guessed) else profiles.default_for_kind(kind)
     return {**lineup_asks(body), "size": size, "make_pictures": make_pictures(body), "picture_cap_raise": picture_cap_raise(body), "add_slides": slide_asks(body), "doc": doc, "inputs": inp, "prompt": prompt, "kind": kind, "format": inp.get("format", "pitch"), "mode": mode,
-            "type": prof["id"], "picked": bool(picked_type(inp)), "type_stages": list(prof["stages"]), "confirmed": confirmed_stages(body, inp),
+            "type": prof["id"], "picked": bool(picked_type(inp)), "inferred": guessed, "type_stages": list(prof["stages"]), "confirmed": confirmed_stages(body, inp),
             "approvals": approvals, "render": body.get("render", True) is not False, "marks": marks,
             "review": body.get("review") if isinstance(body.get("review"), dict) else {}, "approver": str(body.get("approver") or ""),
             "production_upstream": _kept(production_upstream(body), excluded), "production_assets": production_assets(body),
@@ -1739,7 +1757,8 @@ class Server:
                 f.write_text(json.dumps(req[key], ensure_ascii=False))
                 argv += [flag, str(f)]
         # deck-types: the picker's pick is passed as --type (a --kind would outrank it); with no pick the kind is passed as before
-        argv += ["--type", picked_type(inp)] if picked_type(inp) else ["--kind", req["kind"]]
+        # (UAT 2026-12-10) 'Not sure' with words that point at a type: --inferred-type, so the run records an inference, not a pick
+        argv += ["--type", picked_type(inp)] if picked_type(inp) else (["--inferred-type", req["inferred"]] if req.get("inferred") else ["--kind", req["kind"]])
         if req.get("size"):   # deck-slide-size: the person's slide size (look.size.canvas)
             argv += ["--size", req["size"]]
         if req.get("confirm"):   # the person confirmed the new writing this type change needs (check_type_change)
