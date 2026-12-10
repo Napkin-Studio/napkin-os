@@ -14,6 +14,7 @@ import { PanelsContext, type AssetsTab } from './ui/chrome/panels'
 import { CLAN_DB } from './model/store'
 import { clanDbFor, INDEX_KEY } from './projects/storage'
 import { UpdateBox } from './ui/UpdateBox'
+import { ProducerBox } from './ui/ProducerBox'
 import { FallbackNotices } from './ui/FallbackNotices'
 import { FrameLine } from './ui/shell/FrameLine'
 import { SaveConflictBox } from './ui/SaveConflict'
@@ -86,6 +87,7 @@ export function App({ initialCanvas }: { initialCanvas: CanvasSnapshot | null })
       <FrameLine />
       {script && <Suspense fallback={<div className="se" role="status" aria-busy="true" />}><ScriptEditor key={script} scriptId={script} /></Suspense>}
       <UpdateBox />
+      <ProducerBox />
       <FallbackNotices />
       <UndoKeys />
       <SaveKeys />

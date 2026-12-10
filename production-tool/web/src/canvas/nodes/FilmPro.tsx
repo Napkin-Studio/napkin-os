@@ -1,0 +1,76 @@
+// "Make it for me" on the Film card (Pro mode; features/pt-producer.clan, mock producer-v1): the button with its Pro tag,
+// off with the reason when nothing is linked, busy while the box shows the steps; while the Producer works, one line
+// saying what it is doing; stopped, Carry on; done, Continue to clips. The run is jobs/producer.ts; its box ui/ProducerBox.
+
+import { useState } from 'react'
+import { useConfig, useDoc, useJobsTick, useServices, useUi } from '../../app/context'
+import { carryOn, clipsBlocked, continueToClips, openProducer, producerBlocked, producerDoing, producerOn, producerView } from '../../jobs/producer'
+import { AtWork } from './cards'
+
+const stop = (e: React.PointerEvent) => e.stopPropagation()
+
+/** The foot of the Film card, when the flag is on. */
+export function FilmPro({ videoId }: { videoId: string }) {
+  useJobsTick()
+  const { config } = useConfig()
+  const doc = useDoc()
+  const ui = useUi()
+  const services = useServices()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  if (!producerOn(config)) return null
+  const run = ui.producer?.videoId === videoId ? ui.producer : undefined
+  const act = (fn: () => unknown) => async () => {
+    setBusy(true)
+    setError(null)
+    try { await fn() } catch (e) { setError(e instanceof Error ? e.message : 'That did not start.') } finally { setBusy(false) }
+  }
+  const pro = <span className="pro-tag">Pro</span>
+  const err = error && <span className="film-pro-why" role="alert">{error}</span>
+  if (!run) {
+    const why = producerBlocked(doc, ui, videoId)
+    return (
+      <div className="film-pro">
+        <button type="button" className="btn sm primary" disabled={!!why || busy} title={why ?? 'The Producer writes, plans, makes the cast and sets and draws every frame, then stops before clips'}
+          onPointerDown={stop} onClick={act(() => openProducer(services, videoId))}>Make it for me {pro}</button>
+        {why && <span className="film-pro-why">{why}</span>}
+        {err}
+      </div>
+    )
+  }
+  if (run.reviewing) {
+    return (
+      <div className="film-pro">
+        <button type="button" className="btn sm primary busy" disabled aria-busy="true">Make it for me {pro}</button>
+        <span className="film-pro-why">Waiting for you: check what it will do, then Go.</span>
+      </div>
+    )
+  }
+  const v = producerView(doc, run)
+  if (run.stopped) {
+    const at = v.frames.length ? `Stopped after frame ${v.drawn} of ${v.frames.length}.` : 'Stopped.'
+    return (
+      <div className="film-pro">
+        <button type="button" className="btn sm" disabled={busy} onPointerDown={stop} onClick={act(() => carryOn(services))}>Carry on making it</button>
+        <span className="film-pro-why">{run.stopped.reason ? `Stopped: ${run.stopped.reason}` : at}</span>
+        {err}
+      </div>
+    )
+  }
+  if (run.stage === 'done') {
+    const why = clipsBlocked(doc, run)
+    const n = v.flagged.length
+    return (
+      <div className="film-pro">
+        <button type="button" className="btn sm primary" disabled={busy || !!why} title={why ?? undefined} onPointerDown={stop} onClick={act(() => continueToClips(services, config))}>Continue to clips</button>
+        <span className="film-pro-why">{why ?? (n ? `${n} ${n === 1 ? 'picture' : 'pictures'} flagged for you to check.` : 'Every picture is made and checked.')}</span>
+        {err}
+      </div>
+    )
+  }
+  return (
+    <div className="film-pro">
+      <AtWork agent="dex" line={run.cancel ? 'The Producer stops after the job running now' : `The Producer is ${producerDoing(doc, run)}`} />
+    </div>
+  )
+}

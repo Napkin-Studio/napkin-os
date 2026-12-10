@@ -179,3 +179,16 @@ html[data-theme='dark'] .bl-draft-hd { color: var(--ag-acc, #F6E36B); }
 .doc-read-failed { color: var(--danger); }
 .doc-excerpt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .doc-hint { font-size: 11.5px; color: var(--ink3); }
+
+/* Pro mode on the Film card (features/pt-producer.clan; mock producer-v1): Make it for me with its Pro tag, and why it is
+   off or what it waits for; a node the Producer made wears "Made for you" until the person touches it. */
+.node-layer .bl-card.pro { overflow: visible; }
+.node-layer .bl-cardbox:has(.bl-card.pro) { z-index: 1; }
+.film-pro { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
+.film-pro .btn { gap: 6px; }
+.film-pro .btn.busy { cursor: progress; }
+.film-pro-why { font: 400 11.5px var(--font-ui); color: var(--muted); }
+.pro-tag { font: 700 9.5px/18px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; padding: 0 7px; border-radius: 6px;
+  background: color-mix(in srgb, var(--action-fg) 22%, transparent); color: inherit; }
+.btn:not(.primary) .pro-tag { background: var(--tool-soft); color: var(--tool-ink); }
+.bl-card .paper-tag.made { background: var(--tool-soft); color: var(--tool-ink); border-color: color-mix(in srgb, var(--tool) 40%, transparent); }

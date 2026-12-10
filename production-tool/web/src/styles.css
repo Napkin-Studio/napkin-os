@@ -465,6 +465,33 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
 .ub-plan li { padding-left: 2px; }
 .ub-plan li b { margin-right: 6px; font-size: 12.5px; }
 .ub-plan li .faint { font-size: 12px; }
+/* The Producer's box (Pro mode, features/pt-producer.clan; mock producer-v1): the update box's shell, its steps, its report. */
+.producerbox { gap: 12px; }
+.producerbox .pb-from { font-size: 12px; }
+.pb-plan { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.pb-step { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 2px 8px; align-items: start; }
+.pb-step b { font-weight: 600; }
+.pb-step .pb-sub { grid-column: 2; color: var(--muted); font-size: 12px; }
+.pb-step.wait { color: var(--muted); }
+.pb-st { margin-top: 2px; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--line); display: grid; place-items: center; font-size: 9px; line-height: 1; }
+.pb-step.done .pb-st { background: var(--success); border-color: var(--success); color: var(--card); }
+.pb-step.flag .pb-st { background: var(--status-amber); border-color: var(--status-amber); color: var(--card); }
+.pb-step.now .pb-st { border: none; }
+.pb-spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--tool); border-right-color: transparent; animation: pb-rot .9s linear infinite; }
+@keyframes pb-rot { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pb-spin { animation: none; } }
+:root[data-motion='still'] .pb-spin { animation: none; }
+.pb-stopline { font-size: 12px; color: var(--muted); border-top: 1px solid var(--line-soft); padding-top: 10px; }
+.pb-reason { font-size: 12px; color: var(--ink); background: var(--warn-bg); border-radius: 8px; padding: 6px 8px; }
+.pb-error { color: var(--danger); font-weight: 600; font-size: 12.5px; }
+.pb-acts { justify-content: flex-end; }
+.pb-report { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; }
+.pb-report dt { color: var(--muted); font-size: 12px; }
+.pb-report dd { margin: 0; font-size: 12.5px; }
+.pb-flag { background: var(--warn-bg); border-radius: 10px; padding: 10px; display: flex; gap: 10px; align-items: flex-start; }
+.pb-flag img, .pb-flag .pb-flagpic { width: 72px; height: 41px; object-fit: cover; border-radius: 6px; flex-shrink: 0; outline: 2px solid var(--status-amber); outline-offset: 1px; background: var(--soft); }
+.pb-flag p { margin: 0; font-size: 12px; }
+.pb-flag .btn.link { height: auto; padding: 0 4px; text-decoration: underline; }
 
 /* ── Frame cards (stages/Storyboard.tsx FrameCard) ── */
 .vstrip { display: flex; align-items: center; gap: 6px; padding: 10px 12px 0; flex-wrap: wrap; }

@@ -48,6 +48,9 @@ import { LAYOUT_ONLY, waitingAsk } from '../ui/asks'
 import type { AnswerChoice } from '../jobs/runner'
 import type { BrandChoice, BrandRow } from '../jobs/context'
 import { alive, bounds, byOwnId, cd, imageOf, type Canvas, type El } from '../canvas/scene'
+import { producerCanvas } from '../jobs/producerCanvas'
+import { producerCanvasOf } from '../canvas/producerCanvas'
+import { touched } from '../jobs/producer'
 import { scriptToWrite } from './scriptToWrite'
 import { useCarriedBrief } from '../brief/useCarriedBrief'
 import { useDefaultBrandClan } from '../brandClan/canvas'
@@ -232,6 +235,18 @@ export function Character({ initial, active, onPictureEditor }: {
       setVs({ view: st, selected, els, version })
     })
   }, [canvas])
+
+  // The Producer's run places its pictures through this canvas while it is mounted (features/pt-producer.clan).
+  useEffect(() => (ctrl ? producerCanvas.register(producerCanvasOf(ctrl)) : undefined), [ctrl])
+  // A node or board the Producer made is the person's once they select it: its "Made for you" tag goes.
+  useEffect(() => {
+    const made = services.ui.get().madeForYou
+    if (!made?.length || !vs) return
+    for (const id of vs.selected) {
+      const c = cd(vs.els.find((e) => e.id === id)) as { id?: string } | undefined
+      if (c?.id && made.includes(c.id)) touched(services, c.id)
+    }
+  }, [vs, services])
 
   // Land canvas results; mirror job states into customData.
   useEffect(() => {

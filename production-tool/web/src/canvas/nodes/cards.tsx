@@ -9,6 +9,9 @@
 import { compileFor, readCut } from '../../rooms/timelineModel'
 import { useContext, useState, type CSSProperties, type ReactNode } from 'react'
 import { useDoc, useJobsTick, useServices, useUi } from '../../app/context'
+import { producerBusy } from '../../jobs/producer'
+import { FilmPro } from './FilmPro'
+import { useProducerOn } from './useProducerOn'
 import { discardDraft, keep as keepDraft } from '../../script/skye'
 import { draftLines } from '../../script/skyeBoothModel'
 import { cameraLabel } from '../../jobs/frameEdit'
@@ -38,16 +41,18 @@ const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).rep
 /** A node card as the mock draws it (production-new-ui-v2 .node): a head of icon, what it is, "· its name" in small
  *  caps and its facts on the right; the body; its inputs as chips at the foot. No Open in the head: a click
  *  selects it, and the selection bar's Open (or a double-click) opens it (`openButton` puts one in the head). */
-export function Card({ icon, kind, name, meta, extra, inputs, tag, onOpen, openButton = false, children, style, className = '' }: {
+export function Card({ icon, kind, name, meta, extra, inputs, tag, made = false, onOpen, openButton = false, children, style, className = '' }: {
   icon: CardKind; kind: string; name?: string; meta?: ReactNode; extra?: ReactNode; inputs?: ReactNode
   /** An agent's question waits on this node: the amber tag on its edge ("Needs your call"; mock "ask"). */
   tag?: string
+  /** The Producer made this node and the person has not touched it yet (features/pt-producer.clan). */
+  made?: boolean
   onOpen: () => void; openButton?: boolean; children: ReactNode; style?: CSSProperties; className?: string
 }) {
   const chrome = useContext(CardChromeContext)
   return (
-    <article className={`bl-card ${tag ? 'needs' : ''} ${className}`} style={style}>
-      {tag && <span className="paper-tag" role="status">{tag}</span>}
+    <article className={`bl-card ${tag || made ? 'needs' : ''} ${className}`} style={style}>
+      {tag ? <span className="paper-tag" role="status">{tag}</span> : made && <span className="paper-tag made">Made for you</span>}
       <div className="bl-cardhead">
         {chrome.icon(icon)}
         <b title={name ? `${kind} · ${name}` : kind}>{kind}</b>
@@ -113,6 +118,7 @@ export function ScriptCard({ id, onOpen, openButton }: { id?: string; onOpen: ()
   const draft = Object.values(doc.suggestions ?? {}).find((s) => s.state === 'open' && s.mode === 'draft' && s.target.kind === 'scene' && sceneIds.has(s.target.id))
   return (
     <Card icon="script" kind="Script" name={chrome.title(script?.title, 'Script', project)} meta={`${Math.round(script?.target_s ?? 15)} s`} onOpen={onOpen} openButton={openButton}
+      made={!!script && !!ui.madeForYou?.includes(script.id)}
       className={writing ? 'writing' : ''} tag={waiting ? 'Needs your call' : undefined} inputs={<InputsStrip nodeId={script?.id} />} style={{ height: 380 }}>
       {draft ? <DraftOnNode sug={draft} /> : shots.length ? (
         <div className="bl-av">
@@ -162,6 +168,7 @@ export function StoryboardCard({ id, onOpen, openButton }: { id?: string; onOpen
     <Card icon="storyboard" kind="Storyboard" name={own ? `${chrome.title(own, 'Storyboard', project)} · ${sb?.ratio ?? '16:9'}` : sb?.ratio ?? '16:9'}
       meta={drawingIdx >= 0 ? `drawing frame ${drawingIdx + 1} of ${shots.length}` : `${shots.length} shots · ${Math.round(total)} s`}
       extra={behind ? <span className="pt-pill warn">{behind} behind the script</span> : undefined} onOpen={onOpen} openButton={openButton}
+      made={!!sb && !!ui.madeForYou?.includes(sb.id)}
       className={planning || drawingIdx >= 0 ? 'writing' : ''} tag={asking ? 'Needs your call' : undefined} inputs={<InputsStrip nodeId={sb?.id} />} style={{ height: brandAsk ? 226 : 194 }}>
       {shots.length ? (
         <div className="bl-strip">
@@ -245,10 +252,13 @@ export function VideoCard({ id, onOpen, openButton }: { id?: string; onOpen: () 
   const fromScript = !sb && !!video && Object.values(doc.links ?? {}).some((l) => l.role === 'drives' && l.from.kind === 'script' && l.to.kind === 'video' && l.to.id === video.id)
   // Dex's ask on a video with no storyboard (3.17) is read whole: the card grows over what is below it.
   const asking = !planning && !!video && !!chrome.PromptStart && isEmptyNode(doc, 'video', video.id) && (!sb || !!waitsOnScriptAsk(doc, video.id))
+  // Pro mode (features/pt-producer.clan): Make it for me at the card's foot; the card grows to hold it.
+  const pro = useProducerOn() && !!video
+  const producing = !!video && ui.producer?.videoId === video.id && producerBusy(ui.producer)
   return (
     <Card icon="video" kind="Film" name={title} meta={fromScript ? 'from Script · no storyboard' : total ? `${total.toFixed(1)} s` : undefined} onOpen={onOpen} openButton={openButton}
-      className={[asking ? 'asking' : '', planning || takeRunning || clipRunning ? 'writing' : ''].filter(Boolean).join(' ')}
-      tag={asking ? 'Needs your call' : undefined} inputs={<InputsStrip nodeId={video?.id} />} style={asking ? { minHeight: 194 } : { height: 194 }}>
+      className={[asking ? 'asking' : '', pro ? 'pro' : '', planning || takeRunning || clipRunning || producing ? 'writing' : ''].filter(Boolean).join(' ')}
+      tag={asking ? 'Needs your call' : undefined} inputs={<InputsStrip nodeId={video?.id} />} style={asking || pro ? { minHeight: 194 } : { height: 194 }}>
       {planning ? <AtWork agent="dex" line="The Director agent is planning the shots from the script" /> : <Start kind="video" id={video?.id} fallback={
         <div className="bl-videorow">
           <span className="bl-poster">
@@ -263,6 +273,7 @@ export function VideoCard({ id, onOpen, openButton }: { id?: string; onOpen: () 
       } />}
       {takeRunning ? <AtWork agent="wren" warm line={`The Camera agent is filming ${takeRunning} as one take`} />
         : clipRunning && <AtWork agent="wren" warm line={`The Camera agent is filming clip ${clipRunning.i + 1}`} />}
+      {pro && video && <FilmPro videoId={video.id} />}
     </Card>
   )
 }

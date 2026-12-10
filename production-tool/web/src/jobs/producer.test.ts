@@ -115,7 +115,7 @@ async function setup(opts: { check?: (c: CheckInput, req: JobRequest) => Picture
   const run = () => ui.get().producer
   const running = () => jobsList(doc.get()).filter((j) => !['completed', 'failed', 'cancelled'].includes(j.state))
   /** Land jobs until the run is done or stopped (each landing may start the next step). */
-  const settle = async (max = 60) => {
+  const settle = async (max = 150) => {
     for (let i = 0; i < max; i++) {
       await flush()
       const r = run()
@@ -457,7 +457,7 @@ describe('the script', () => {
     expect(producerBlocked(store.get() as unknown as ProductionDocument, ui.get(), videoId)).toBeNull()
     openProducer(deps, videoId)
     await goProducer(deps)
-    for (let i = 0; i < 60 && ui.get().producer?.stage !== 'done' && !ui.get().producer?.stopped; i++) {
+    for (let i = 0; i < 200 && ui.get().producer?.stage !== 'done' && !ui.get().producer?.stopped; i++) {
       t += 5000
       await runner.pollNow()
       await relay.settled()

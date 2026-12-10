@@ -1,0 +1,170 @@
+// @vitest-environment happy-dom
+// Make it for me (features/pt-producer.clan, mock producer-v1): the Film card's button in each state, and the Producer's
+// box (Pressed, Making, Stopped, Done, minimised). The real store and UI state; the run's state is written as the run
+// writes it.
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, describe, expect, it } from 'vitest'
+import { ServicesContext, ShellContext, type Services } from '../app/context'
+import { VideoCard } from '../canvas/nodes/cards'
+import { CONFIGS } from '../contracts/load'
+import type { Config, ProductionDocument } from '../contracts/types'
+import { SnapshotStore, systemUpdate } from '../doc/store'
+import { initialUi, type ProducerRun, type UiState } from '../doc/ui'
+import { newId } from '../lib/ulid'
+import { mainStoryboard, mainVideo, shotsOf } from '../model/selectors'
+import { addScene, addShots, planned, snapshotDoc } from '../test/jobFixtures'
+import { ProducerBox } from './ProducerBox'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+let root: Root | null = null
+afterEach(() => {
+  act(() => root?.unmount())
+  root = null
+  document.body.innerHTML = ''
+})
+
+const withFlag = (on: boolean): Config => ({ ...CONFIGS.live, flags: { ...CONFIGS.live.flags, producer: on } })
+
+async function mount(opts: { flag?: boolean; linked?: boolean; run?: (d: ProductionDocument) => ProducerRun } = {}) {
+  const doc = snapshotDoc()
+  if (opts.linked !== false) await systemUpdate(doc, (d) => { addScene(d, 'Maeve pours the tea.') })
+  const ui = new SnapshotStore<UiState>({ ...initialUi(), configChoice: 'remote' })
+  if (opts.run) {
+    const r = opts.run(doc.get())
+    ui.update((u) => { u.producer = r })
+  }
+  const runner = { subscribe: () => () => {}, getVersion: () => 0, liveInfo: () => undefined }
+  const services = { doc, ui, runner, project: { id: 'p1' }, remoteConfig: withFlag(opts.flag !== false), relay: {} } as unknown as Services
+  const el = document.createElement('div')
+  document.body.appendChild(el)
+  const videoId = mainVideo(doc.get())!.id
+  const shell = { index: { get: () => ({ name: 'Stay a while' }), subscribe: () => () => {} } }
+  const render = () => act(() => {
+    root ??= createRoot(el)
+    root.render(createElement(ShellContext.Provider, { value: shell as never },
+      createElement(ServicesContext.Provider, { value: services },
+        createElement('div', null, createElement(VideoCard, { id: videoId, onOpen: () => {} }), createElement(ProducerBox)))))
+  })
+  render()
+  return { doc, ui, el, videoId, render, card: () => el.querySelector('.bl-card')!, box: () => el.querySelector('.producerbox') }
+}
+
+const run = (d: ProductionDocument, extra: Partial<ProducerRun> = {}): ProducerRun => ({
+  id: 'producer_1', videoId: mainVideo(d)!.id, startedAt: '', stage: 'script', made: { boards: {} }, reused: [], items: [], ...extra,
+})
+
+const button = (el: Element, words: RegExp) => [...el.querySelectorAll('button')].find((b) => words.test(b.textContent ?? '')) as HTMLButtonElement | undefined
+
+describe('the Film card: Make it for me', () => {
+  it('is not there with the flag off (absent is off)', async () => {
+    const m = await mount({ flag: false })
+    expect(button(m.card(), /Make it for me/)).toBeUndefined()
+  })
+
+  it('with nothing linked, it is off and says what to link', async () => {
+    const m = await mount({ linked: false })
+    const b = button(m.card(), /Make it for me/)!
+    expect(b.disabled).toBe(true)
+    expect(b.textContent).toContain('Pro')
+    expect(m.card().textContent).toContain('Link a brief, a script or pictures into the Film first.')
+  })
+
+  it('ready: pressing it opens the box on the steps, and the card waits for Go', async () => {
+    const m = await mount()
+    const b = button(m.card(), /Make it for me/)!
+    expect(b.disabled).toBe(false)
+    expect(b.className).toContain('primary')
+    act(() => b.click())
+    m.render()
+    expect(m.ui.get().producer).toMatchObject({ reviewing: true, videoId: m.videoId })
+    expect(button(m.card(), /Make it for me/)!.disabled).toBe(true)
+    expect(m.card().textContent).toContain('Waiting for you: check what it will do, then Go.')
+    // The box: the five steps, no counts, no prices; Cancel and Go.
+    const box = m.box()!
+    expect([...box.querySelectorAll('.pb-step b')].map((x) => x.textContent)).toEqual(['Write the script', 'Plan the shots', 'Make the cast and sets', 'Draw every frame', 'Check every picture'])
+    expect(box.textContent).toContain('Stops before clips. How many people, places and frames shows here once the shots are planned.')
+    expect(box.textContent).not.toMatch(/\$|cost|price/i)
+    expect(button(box, /^Cancel$/)).toBeDefined()
+    expect(button(box, /^Go$/)).toBeDefined()
+  })
+
+  it('making: the card says what the Producer is doing; the box shows the steps and Stop', async () => {
+    const m = await mount({ run: (d) => run(d, { stage: 'plan' }) })
+    expect(m.card().textContent).toContain('The Producer is planning the shots')
+    expect(button(m.card(), /Make it for me/)).toBeUndefined()
+    const box = m.box()!
+    expect([...box.querySelectorAll('.pb-step')].map((x) => x.className.split(' ')[1])).toEqual(['done', 'now', 'wait', 'wait', 'wait'])
+    expect(button(box, /^Stop$/)).toBeDefined()
+  })
+
+  it('drawing frames: "drawing frame 2 of 3" on the card and in the box', async () => {
+    const m = await mount({
+      run: (d) => {
+        addShots(d, [planned('One.'), planned('Two.'), planned('Three.')])
+        const shots = shotsOf(d)
+        const done = newId('job')
+        const now = newId('job')
+        d.jobs[done] = { id: done, v: 1, field_v: {}, op: 'frame', state: 'completed', node: { kind: 'shot', id: shots[0].id }, started_by: 'human:p', tenant_id: 't', nonce: 'n', crew: 'fin', parent_ids: [], input_hashes: [], created_at: '' } as never
+        d.jobs[now] = { ...d.jobs[done], id: now, state: 'running', node: { kind: 'shot', id: shots[1].id } } as never
+        return run(d, {
+          stage: 'frames', storyboardId: mainStoryboard(d)!.id, planJob: 'x',
+          items: shots.map((s, i) => ({ id: `frame:${s.id}`, kind: 'frame' as const, shotId: s.id, expect: '', tries: i === 0 ? [{ job: done, verdict: 'pass' as const }] : i === 1 ? [{ job: now }] : [] })),
+        })
+      },
+    })
+    expect(m.card().textContent).toContain('The Producer is drawing frame 2 of 3')
+    expect(m.box()!.querySelector('.row .faint')?.textContent).toBe('frame 2 of 3')
+    expect(m.box()!.textContent).toContain('1 of 3 drawn. Now: frame 2.')
+  })
+
+  it('stopped: Carry on on the card, Close and Carry on in the box, and why', async () => {
+    const m = await mount({ run: (d) => run(d, { stage: 'cast', stopped: { reason: '@harbour_wide: Your agency has reached its spending limit for now.' } }) })
+    expect(button(m.card(), /Carry on making it/)).toBeDefined()
+    expect(m.card().textContent).toContain('spending limit')
+    const box = m.box()!
+    expect(box.textContent).toContain('Everything made so far stays on the canvas.')
+    expect(box.textContent).toContain('Stopped: @harbour_wide')
+    expect(button(box, /^Close$/)).toBeDefined()
+    expect(button(box, /^Carry on$/)).toBeDefined()
+  })
+
+  it('done: the report, a card for each flagged picture with Show me, and Continue to clips', async () => {
+    const m = await mount({
+      run: (d) => {
+        addShots(d, [planned('Maeve and Biscuit on the cliff path.')])
+        const shot = shotsOf(d)[0]
+        const a = newId('job')
+        const b = newId('job')
+        const base = { v: 1, field_v: {}, op: 'frame', state: 'completed', node: { kind: 'shot', id: shot.id }, started_by: 'human:p', tenant_id: 't', nonce: 'n', crew: 'fin', parent_ids: [], input_hashes: [], created_at: '' }
+        d.jobs[a] = { ...base, id: a } as never
+        d.jobs[b] = { ...base, id: b } as never
+        return run(d, {
+          stage: 'done', storyboardId: mainStoryboard(d)!.id, planJob: 'x', cast: { people: 0, places: 0 },
+          items: [{ id: `frame:${shot.id}`, kind: 'frame', shotId: shot.id, expect: '', tries: [
+            { job: a, verdict: 'fix', problems: ['@biscuit is in it twice.'] }, { job: b, verdict: 'fix', problems: ['@biscuit is in it twice.'] },
+          ] }],
+        })
+      },
+    })
+    const box = m.box()!
+    expect([...box.querySelectorAll('.pb-report dt')].map((x) => x.textContent)).toEqual(['Made', 'Used yours', 'Checked'])
+    expect(box.textContent).toContain('1 picture: 0 right first time, 1 flagged')
+    expect(box.querySelector('.pb-flag')?.textContent).toContain('Frame 1 needs you. "@biscuit is in it twice." Made again once with that note and still wrong.')
+    expect(button(box, /Show me/)).toBeDefined()
+    expect(button(box, /Continue to clips/)!.disabled).toBe(false)
+    expect(button(m.card(), /Continue to clips/)).toBeDefined()
+    expect(m.card().textContent).toContain('1 picture flagged for you to check.')
+  })
+
+  it('minimises to a pill and opens again', async () => {
+    const m = await mount({ run: (d) => run(d, { reviewing: true }) })
+    act(() => button(m.box()!, /^–$/)!.click())
+    const pill = m.el.querySelector('.producer-pill')!
+    expect(pill.textContent).toContain('Make it for me')
+    expect(pill.textContent).toContain('waiting for you')
+    act(() => (pill as HTMLButtonElement).click())
+    expect(m.box()).not.toBeNull()
+  })
+})
