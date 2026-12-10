@@ -27,7 +27,7 @@ from pathlib import Path
 
 import yaml
 
-from . import images, less_text, spec
+from . import designed, images, less_text, spec
 from . import theme as themes
 
 DIR = Path(__file__).with_name("layouts")
@@ -78,7 +78,7 @@ def load(directory: Path | None = None, force: bool = False) -> dict:
         if lay["id"] != f.stem:
             raise LibraryError(f"{f.name}: id {lay['id']!r} is not the file name")
         if lay["id"] not in spec.LAYOUT_IDS and not (f.parent == V3_DIR and lay["id"] in spec.LAYOUT_IDS_V3) \
-                and not (f.parent == GRAPHICS_DIR and lay["id"] in spec.LAYOUT_IDS_GRAPHICS):
+                and not (f.parent == GRAPHICS_DIR and lay["id"] in spec.LAYOUT_IDS_GRAPHICS + spec.LAYOUT_IDS_DESIGNED):
             raise LibraryError(f"{f.name}: {lay['id']} is not in spec.LAYOUT_IDS")
         for t in lay["for_types"]:
             if t not in spec.SLIDE_TYPES:
@@ -296,7 +296,8 @@ def points_3_6(s: dict, bl: list) -> bool:
 
 TESTS = {"has_target_figure": has_target_figure, "has_human_item": has_human_item, "compare_table": compare_table, "role_rows": role_rows,
          "points_2_3": points_2_3, "rows_aside": rows_aside, "steps_3_6": steps_3_6, "timed_3_8": timed_3_8, "matrix_sourced": matrix_sourced,
-         "journey_3_5": journey_3_5, "points_3_6": points_3_6}
+         "journey_3_5": journey_3_5, "points_3_6": points_3_6,
+         "points_2_8": lambda s, bl: designed.points_2_8(s, bl), "one_statement": lambda s, bl: designed.one_statement(s, bl)}
 
 
 def has_text_zone(s: dict) -> bool:

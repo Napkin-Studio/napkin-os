@@ -350,7 +350,8 @@ def test_flag_off_has_no_diagram_layout(monkeypatch):
     assert not set(spec.LAYOUT_IDS_GRAPHICS) & set(lib) and len(lib) == 42
     monkeypatch.setattr(spec, "GRAPHICS", True)
     on = layouts.load()
-    assert set(spec.LAYOUT_IDS_GRAPHICS) <= set(on) and len(on) == 46 <= spec.LAYOUT_MAX
+    assert set(spec.LAYOUT_IDS_GRAPHICS) <= set(on) and len(on) == 48 <= spec.LAYOUT_MAX   # deck-looks: + numbered_points, statement_quote
+    assert set(spec.LAYOUT_IDS_DESIGNED) <= set(on) and not set(spec.LAYOUT_IDS_DESIGNED) & set(lib)
 
 
 def test_a_three_cell_step_never_breaks_the_old_looks(tmp_path):

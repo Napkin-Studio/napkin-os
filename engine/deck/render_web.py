@@ -501,8 +501,142 @@ PX_IN = 144   # px per inch on the 1920 x 1080 web slide
 GRAPHICS_WEB = ("chart", "chart_full", "process_chevrons", "timeline_strip", "matrix_2x2", "journey_row", "grid_points")
 
 
+#: deck-looks (design 10 Dec 2026): the designed text layouts (deck/designed.py), drawn here in CSS at the pptx's own sizes.
+DESIGNED_WEB = ("numbered_points", "statement_quote", "big_number", "objective_panel")
+
+
 def _web_ids() -> tuple:
-    return V3_WEB + (GRAPHICS_WEB if spec.GRAPHICS else ())
+    return V3_WEB + (GRAPHICS_WEB + DESIGNED_WEB if spec.GRAPHICS else ())
+
+
+def _designed_body(s, b: "_Slide", bl: list, lid: str, dz: dict | None) -> str:
+    """deck-looks on the web: numbered_points and statement_quote as the pptx draws them (render_pptx._lay_numbered_points,
+    _lay_statement_quote), at the sizes it set (``dz``: icons[sid]['design'], 2 px a point) and with the same markers. '' when the slide
+    does not read as one (the caller then draws the blocks as before). The words are the blocks' own, in their order."""
+    from . import designed, graphics   # noqa: PLC0415
+    dz = dz or {}
+    title = b.rv("title", _e(s["title"]), "h1", 220, part=b.tp())
+    if lid == "numbered_points":
+        got = designed.split(bl)
+        if got is None or not designed.POINTS_MIN <= len(got[0]) <= designed.POINTS_MAX:
+            return ""
+        pts, caps, ltitle = got
+        n = len(pts)
+        marks = [tuple(m) for m in dz.get("markers") or []]
+        if len(marks) != n:
+            marks = designed.markers(pts, False)
+        px = round((dz.get("text") or (22 if n <= 3 else 18)) * 2)
+        parts = _point_parts([x for x in bl if x["kind"] != "small"])
+        cells = ""
+        for i, (pt, (kind, val)) in enumerate(zip(pts, marks)):
+            b.f += 1
+            mk = (graphics.icon_svg(val, 0.36, "icon mk-i") if kind == "icon" and val in graphics.icons() else _e(val if kind == "number" else f"{i + 1:02d}"))
+            head = b.rv("np-h", _e(pt["heading"]), "p", 80) if pt["heading"] else ""
+            cells += (f'<div class="np"{_pa(parts[i])}>{b.rv("np-m", f"<span class=mk>{mk}</span><i></i>", "div", 120)}'
+                      f'{head}{b.rv("np-t", _e(pt["text"]), "p", 120)}</div>')
+        mode = "rows" if n > designed.GRID_MAX else ("g4" if n == 4 else f"c{min(n, 3)}")
+        kick = _kick(b, ltitle) if ltitle else ""
+        cap = b.rv("np-cap", _e(caps[0]), "p", 100) if caps else ""
+        return (f'<div class="body v3 dz dz-np {mode}" style="--np:{px}px{f';--mkfg:#{dz["fg"]}' if re.fullmatch(r"[0-9A-Fa-f]{6}", str(dz.get("fg") or "")) else ""}">{title}<div class="np-wrap">{kick}<div class="np-grid">{cells}</div></div>'
+                f'{cap}</div>')
+    if lid == "big_number":
+        stats = [x for x in bl if x["kind"] == "stats"]
+        if len(stats) != 1 or len(stats[0].get("items") or []) != 1 or not str(stats[0]["items"][0].get("value") or "").strip():
+            return ""
+        it = stats[0]["items"][0]
+        rest = []
+        for x in bl:
+            if x is stats[0]:
+                continue
+            if x["kind"] == "bullets":
+                rest += [(str(i.get("text") if isinstance(i, dict) else i).strip(), _ip(x, n)) for n, i in enumerate(x.get("items") or [])]
+            elif x["kind"] in ("text", "small", "statement", "callout") and str(x.get("text") or "").strip():
+                rest.append((str(x["text"]).strip(), _bp(x)))
+            elif x.get("items") or str(x.get("text") or "").strip():
+                return ""
+        b.f += 1
+        fpx, tpx = round((dz.get("figure") or 120) * 2), round((dz.get("text") or 20) * 2)
+        fig = (b.rv("bn-v", _e(it["value"]), "b", 260, part=_ip(stats[0], 0)) + (b.rv("bn-l", _e(it.get("label") or ""), "p", 100) if it.get("label") else ""))
+        side = ""
+        for t_, pp in rest:
+            if t_:
+                b.f += 1
+                side += b.rv("", _e(t_), "p", 120, part=pp)
+        return (f'<div class="body v3 dz dz-bn{" wide" if not side else ""}" style="--bn:{fpx}px;--bnt:{tpx}px">{title}<div class="bn-wrap">'
+                f'<div class="bn-fig"><i class="bn-bar"></i>{fig}</div>' + (f'<div class="bn-side">{side}</div>' if side else "") + "</div></div>")
+    if lid == "objective_panel":   # the target figure the objective's own words state (render_pptx._objective_facts), its date and baseline
+        from .render_pptx import _objective_facts   # noqa: PLC0415
+        texts = [str(x.get("text") or "") for x in bl if x["kind"] in ("callout", "text", "statement")] + \
+                [str(i.get("text") if isinstance(i, dict) else i) for x in bl if x["kind"] == "bullets" for i in x.get("items") or []]
+        facts = _objective_facts(texts)
+        if not facts or any(x["kind"] not in ("callout", "text", "statement", "bullets", "small") for x in bl):
+            return ""
+        b.f += 1
+        fig = _kick(b, "The target") + b.rv("bn-v", _e(facts["target"]), "b", 260)
+        for lab, key in (("Baseline", "baseline"), ("By when", "date")):
+            if facts.get(key):
+                fig += f'<div class="bn-d">{_kick(b, lab)}{b.rv("bn-dv", _e(facts[key]), "p", 120)}</div>'
+        side = ""
+        for x in bl:
+            if x["kind"] == "bullets":
+                for n, i in enumerate(x.get("items") or []):
+                    t_ = str(i.get("text") if isinstance(i, dict) else i).strip()
+                    if t_:
+                        b.f += 1
+                        side += b.rv("", _e(t_), "p", 120, part=_ip(x, n))
+            elif str(x.get("text") or "").strip():
+                b.f += 1
+                side += b.rv("sm" if x["kind"] == "small" else "", _e(str(x["text"]).strip()), "p", 120, part=_bp(x))
+        return (f'<div class="body v3 dz dz-bn dz-ob" style="--bn:200px;--bnt:44px">{title}<div class="bn-wrap">'
+                f'<div class="bn-fig"><i class="bn-bar"></i>{fig}</div><div class="bn-side">{side}</div></div></div>')
+    if lid == "statement_quote":
+        got = designed.statement(bl)
+        if got is None:
+            return ""
+        line, italic, support, caps = got
+        spx = round((dz.get("statement") or 36) * 2)
+        upx = round((dz.get("support") or 18) * 2)
+        b.f += 1
+        mark = '<i class="sq-q">\u201c</i>' if italic else '<i class="sq-bar"></i>'
+        st = b.rv("sq-s" + (" it" if italic else ""), _e(line), "p", 200)
+        cp = "".join(b.rv("sq-c", _e(c), "p", 80) for c in caps)
+        rows = ""
+        for lab, t_ in support:
+            b.f += 1
+            rows += f'<div class="sq-r">{_kick(b, lab) if lab else ""}{b.rv("", _e(t_), "p", 120)}</div>'
+        side = f'<div class="sq-side">{rows}</div>' if rows else ""
+        return (f'<div class="body v3 dz dz-sq{" wide" if not rows else ""}" style="--sq:{spx}px;--sqs:{upx}px">{title}'
+                f'<div class="sq-wrap"><div class="sq-main">{mark}<div>{st}{cp}</div></div>{side}</div></div>')
+    return ""
+
+
+DESIGNED_CSS = """
+.dz{display:flex;flex-direction:column}.dz h1.title{margin-bottom:12px}
+.dz-np .np-wrap{flex:1;display:flex;flex-direction:column;justify-content:center;padding-bottom:40px}
+.dz-np .np-grid{display:grid;column-gap:90px;row-gap:56px}
+.dz-np.c2 .np-grid,.dz-np.g4 .np-grid{grid-template-columns:repeat(2,1fr)}.dz-np.c3 .np-grid{grid-template-columns:repeat(3,1fr)}
+.dz-np.rows .np-grid{grid-template-columns:repeat(2,1fr);row-gap:36px}
+.dz-np .np-m{display:flex;align-items:center;gap:28px;margin-bottom:40px}.dz-np .np-m i{flex:1;height:1.5px;background:var(--ink)}
+.dz .mk{width:90px;height:90px;border-radius:50%;background:var(--accent);color:var(--mkfg,var(--ink));display:flex;align-items:center;justify-content:center;
+font:700 32px/1 var(--head);flex:none}.dz .mk svg{width:52px;height:52px}
+.dz-np.rows .np{display:grid;grid-template-columns:72px 1fr;column-gap:36px;align-items:start}.dz-np.rows .np-m{margin:0;grid-row:span 2}
+.dz-np.rows .np-m i{display:none}.dz-np.rows .mk{width:72px;height:72px;font-size:26px}.dz-np.rows .mk svg{width:42px;height:42px}
+.dz-np .np-h{font:700 calc(var(--np) + 4px)/1.1 var(--head);margin-bottom:12px}.dz-np .np-t{font-size:var(--np);line-height:1.25}
+.dz-np .np-cap{font-size:28px;color:var(--muted);margin-top:auto;padding-bottom:12px}
+.dz-sq .sq-wrap{flex:1;display:grid;grid-template-columns:7fr 5fr;gap:0 90px;align-items:center;padding-bottom:40px}
+.dz-sq.wide .sq-wrap{grid-template-columns:1fr}.dz-sq.wide .sq-main{max-width:1500px}
+.dz-sq .sq-main{display:flex;gap:56px;align-items:stretch}.dz-sq .sq-bar{flex:none;width:20px;background:var(--accent)}
+.dz-sq .sq-q{flex:none;font:700 240px/.8 var(--head);color:var(--accent);font-style:normal;margin-top:-20px}
+.dz-sq .sq-s{font:700 var(--sq)/1.1 var(--head);text-wrap:balance}.dz-sq .sq-s.it{font-weight:400;font-style:italic}
+.dz-sq .sq-c{font-size:28px;color:var(--muted);margin-top:26px;line-height:1.3}.dz-sq .sq-c+.sq-c{margin-top:8px}
+.dz-sq .sq-side{border-left:1.5px solid var(--ink);padding-left:56px;display:flex;flex-direction:column;gap:30px}
+.dz-sq .sq-side p{font-size:var(--sqs);line-height:1.3}
+.dz-bn .bn-wrap{flex:1;display:grid;grid-template-columns:6fr 6fr;gap:0 90px;align-items:center;padding-bottom:40px}.dz-bn.wide .bn-wrap{grid-template-columns:1fr}
+.dz-bn .bn-bar{display:block;width:172px;height:17px;background:var(--accent);margin-bottom:36px}
+.dz-bn .bn-v{display:block;font:700 var(--bn)/.9 var(--head);letter-spacing:-.01em}.dz-bn .bn-l{font:700 44px/1.2 var(--body);color:var(--muted);margin-top:28px}
+.dz-ob .bn-d{margin-top:34px}.dz-ob .bn-dv{font:700 56px/1.05 var(--head)}.dz-bn .bn-side p.sm{font-size:28px;color:var(--muted)}
+.dz-bn .bn-side{border-left:1.5px solid var(--ink);padding-left:56px;display:flex;flex-direction:column;gap:20px}.dz-bn .bn-side p{font-size:var(--bnt);line-height:1.25}
+"""
 
 
 def _graphics_body(s, b: "_Slide", bl: list, lid: str, deck: dict | None = None) -> str:
@@ -674,7 +808,7 @@ def _v3_points(bl: list) -> list:
     return [(p["heading"], p["text"], p["italic"], p["caption"]) for p in (layouts.statement_points(bl) or [])]
 
 
-def _v3_body(s, b: "_Slide", bl: list, lid: str, deck: dict, bleed_pt=None) -> str:
+def _v3_body(s, b: "_Slide", bl: list, lid: str, deck: dict, bleed_pt=None, dz=None) -> str:
     """The body markup of a deck-look layout (the title is part of it: these layouts place the title themselves)."""
     from .render_pptx import _FIG, _item_text, _objective_facts
     t = s["title"]
@@ -765,6 +899,8 @@ def _v3_body(s, b: "_Slide", bl: list, lid: str, deck: dict, bleed_pt=None) -> s
                 grid += f'<div class="pc-grid"{_pa(_bp(x))}>{cells}</div>'
         out += grid
         return f'<div class="body v3 v3pc{" nopts" if not (pts or grid) else ""}">{out}</div>'
+    if spec.GRAPHICS and lid in DESIGNED_WEB:
+        return _designed_body(s, b, bl, lid, dz)
     if spec.GRAPHICS and lid in GRAPHICS_WEB:
         return _graphics_body(s, b, bl, lid, deck)
     if lid in ("cover_bleed", "full_bleed_statement"):   # the words on the picture's measured zone, in the recorded colour
@@ -916,6 +1052,8 @@ def slide_views(deck, inp, findings: list | None = None, assets_dir=None, pictur
             probe.icons = b.icons
             if not _graphics_body(s, probe, _sb, v3lid, deck):
                 v3lid = None
+        if v3lid in DESIGNED_WEB and not _designed_body(s, _Slide(inp), _sb, v3lid, None):   # deck-looks: a slide that no longer reads as one
+            v3lid = None
         mock = (_mock_markup(sid, s, b, deck, _sb, drawn, pictures or {}, src, (icons or {}).get(sid, {}).get("mockup_box"),
                              icons is not None) if spec.MOCKUPS else None)
         if mock:   # spec.MOCKUPS: the execution as the work in situ, the same scene the pptx paints (deck/mockup.py)
@@ -925,7 +1063,7 @@ def slide_views(deck, inp, findings: list | None = None, assets_dir=None, pictur
             if v3lid in ("cover_image", "close"):
                 kick = b.rv("brand-logo", logo, "div", 160) if logo else ""   # the client's logo, as the pptx draws it on these layouts
             title = ""
-            body = _v3_body(s, b, _sb, v3lid, deck, (icons or {}).get(sid, {}).get("bleed_pt"))
+            body = _v3_body(s, b, _sb, v3lid, deck, (icons or {}).get(sid, {}).get("bleed_pt"), (icons or {}).get(sid, {}).get("design"))
             if pic_html and v3lid in ("cover_bleed", "full_bleed_statement"):
                 import re as _re
                 tz = _tz(s) or {"zone": "bottom_left", "colour": "1B2430", "alpha": images.SCRIM_FLOOR}
@@ -972,7 +1110,7 @@ def slide_views(deck, inp, findings: list | None = None, assets_dir=None, pictur
         if rv:
             notes += "\n\nFor the agency:\n" + "\n".join(rv)
         pt = (deck["meta"].get("layout_title_pt") or {}).get(lay.get("id")) if planned else None
-        out.append({"layout": lay["id"] if planned else None, "tpt": f' style="--tpt:{pt * 2}px"' if (spec.LOOK_V2 and pt) else "", "id": sid, "n": n, "type": s["type"], "section": s["section"], "dark": dark, "cls": pic_cls,
+        out.append({"layout": lay["id"] if planned else None, "tpt": f' style="--tpt:{pt * 2}px"' if (spec.LOOK_V2 and pt) else "", "id": sid, "n": n, "type": s["type"], "section": s["section"], "dark": dark, "cls": pic_cls, "calm": ((s.get("graphic") or {}).get("animation") == "none"),
                     "title": s["title"], "html": inner, "notes": notes, "steps": b.f, "status": s["status"],
                     "last": [max(v for k, v in b.last.items() if k <= f) for f in range(b.f + 1)]})
     return out
@@ -999,7 +1137,8 @@ def graphics_css(markup: str) -> str:
     deck.html and the HyperFrames project."""
     return ((ICON_CSS if ('data-icon="' in markup or 'class="pc-grid"' in markup) else "")
             + (FRAME_CSS if 'class="mockup"' in markup else "")
-            + (GRAPHICS_CSS if ('class="body v3 g-diag"' in markup or 'class="body v3 g-chartsl' in markup) else ""))
+            + (GRAPHICS_CSS if ('class="body v3 g-diag"' in markup or 'class="body v3 g-chartsl' in markup) else "")
+            + (DESIGNED_CSS if 'class="body v3 dz ' in markup else ""))
 
 
 #: deck-graphics frame and strip styles: added ONLY when a frame is drawn. Bezels in the ink token; the window keeps the picture's aspect.
@@ -1176,7 +1315,7 @@ html,body{height:100%;background:#0e1319;overflow:hidden}
 @keyframes quote{from{opacity:0;transform:scale(.96);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
 @keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @keyframes draw{from{stroke-dashoffset:120}to{stroke-dashoffset:0}}
-.still .rv,.still .w{opacity:1!important;animation:none!important}
+.still .rv,.still .w,.calm .rv,.calm .w,.motion-off .rv,.motion-off .w{opacity:1!important;animation:none!important}
 #bar{position:absolute;left:0;top:0;height:5px;background:var(--accent-line);transition:width .5s var(--ease);z-index:3}
 #ui{position:absolute;right:22px;bottom:18px;display:flex;gap:6px;align-items:center;z-index:4;opacity:0;transition:opacity .3s;
   background:rgba(14,19,25,.82);border-radius:999px;padding:6px 10px;color:#fff;font:600 14px/1 var(--body)}
@@ -1216,7 +1355,8 @@ const M=(k=>k<0?N:k)(S.findIndex(s=>s.hasAttribute('data-cut'))),D=M<N&&S[M].cla
 let back=null;
 const label=n=>n<M?`${n+1} / ${M}`:n===M&&D?'Appendix':`Appendix ${n-M+1-D} / ${N-M-D}`;
 const qs=new URLSearchParams(location.search);let i=0,f=0,build=qs.get('build')==='step',peer=null,quiet=false;
-const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches||qs.get('motion')==='off';   // deck-looks: ?motion=off is the off switch
+if(qs.get('motion')==='off')document.body.classList.add('motion-off');
 if(qs.has('audience'))document.body.classList.add('audience');
 function scale(box,el){const r=box.getBoundingClientRect(),k=Math.min(r.width/1920,r.height/1080);
   el.style.transform=box===view?`translate(-50%,-50%) scale(${k})`:`scale(${r.width/1920})`;}
@@ -1472,7 +1612,7 @@ def render(deck, inp, out: Path, findings: list | None = None, pictures: dict | 
     cut = next((v["id"] for v in views if v["id"] not in shown), None)
     cv = themes.canvas_of(deck)   # deck-slide-size: the stage at the deck's size (16:9: nothing added)
     slides = "\n".join(
-        f'<section class="slide t-{v["type"]}{" dark" if v["dark"] else ""}{" " + v["cls"] if v["cls"] else ""}{" l-" + v["layout"] if (spec.LOOK_V2 and v["layout"]) else ""}" id="{v["id"]}" data-steps="{v["steps"]}"{" data-layout=" + chr(34) + v["layout"] + chr(34) if (spec.LOOK_V2 and v["layout"]) else ""}{v["tpt"]}{" data-cut" if v["id"] == cut else ""} '
+        f'<section class="slide t-{v["type"]}{" dark" if v["dark"] else ""}{" " + v["cls"] if v["cls"] else ""}{" calm" if v.get("calm") else ""}{" l-" + v["layout"] if (spec.LOOK_V2 and v["layout"]) else ""}" id="{v["id"]}" data-steps="{v["steps"]}"{" data-layout=" + chr(34) + v["layout"] + chr(34) if (spec.LOOK_V2 and v["layout"]) else ""}{v["tpt"]}{" data-cut" if v["id"] == cut else ""} '
         f'aria-label="Slide {v["n"]}: {_a(v["title"])}">{v["html"]}</section>' for v in views)
     meta = json.dumps([{"id": v["id"], "section": v["section"], "notes": v["notes"]} for v in views], ensure_ascii=False)
     page = f"""<!doctype html>

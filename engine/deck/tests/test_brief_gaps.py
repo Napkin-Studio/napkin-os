@@ -204,7 +204,8 @@ def test_a_figure_is_fitted_on_its_digits_real_width(monkeypatch):
     r = R.Renderer(json.loads((FIX / "golden_deck.json").read_text()), Inputs(brief={}), theme="napkin")
     w = 6 * 98 * T.fit_wf("Archivo", True) / 72 + 0.05   # wide enough for six mean-width glyphs at 98 pt, not for six digits
     assert r.nlines("20,000", w, 98, True, r.th.head) == 2 and not r._units_fit("20,000", w, 98)
-    assert r.nlines("Abcdef", w, 98, True, r.th.head) == 1   # running text keeps the mean width
+    assert r.nlines("tiling", w, 98, True, r.th.head) == 1   # running text keeps the mean width (deck-looks: a long word is also
+    # measured as Arial sets it, so a word of wide letters such as 'Abcdef', wider than this line in Arial Bold, rightly takes two)
 
 
 def _deck_pptx(tmp_path, build):

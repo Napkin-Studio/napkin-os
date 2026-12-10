@@ -524,7 +524,7 @@ LAYOUT_IDS = ("cover", "emphasis_bar", "objective_panel", "risk_cards", "compari
               "timeline_rows", "execution_stack", "territory_wide", "people_cards")
 #: The tests a layout file's ``when.test`` may name; each is a function of the same name in layouts.py (and has a unit test).
 LAYOUT_TESTS = ("has_target_figure", "has_human_item", "compare_table", "role_rows", "image_ready", "points_2_3", "rows_aside", "bleed_ready",
-                "steps_3_6", "timed_3_8", "matrix_sourced", "journey_3_5", "points_3_6")
+                "steps_3_6", "timed_3_8", "matrix_sourced", "journey_3_5", "points_3_6", "points_2_8", "one_statement")
 #: deck-look steps 3-5: the layouts that exist only under ``LOOK_V3`` (``layouts/v3``; the same folder may also rework a layout
 #: of LAYOUT_IDS, such as ``close``). With the flag off the library is the 36 above, byte for byte. rows_aside (step 5) holds a
 #: merged slide: the kept slide's table as hairline rows, the absorbed slide's blocks in a column beside them.
@@ -533,6 +533,9 @@ LAYOUT_IDS_V3 = ("statement_points", "reframe", "shift_line", "picture_column", 
 #: deck-graphics (features/deck-graphics.clan): the diagram layouts and the grid of points, only under ``spec.GRAPHICS`` (``layouts/graphics``;
 #: the same folder reworks timeline_strip as an equally spaced strip). With the flag off the library is unchanged.
 LAYOUT_IDS_GRAPHICS = ("process_chevrons", "matrix_2x2", "journey_row", "grid_points")
+#: deck-looks (design 10 Dec 2026, step 4): the designed text layouts, laid over the library with the graphics (``layouts/graphics``) under
+#: ``spec.GRAPHICS`` only: numbered points under accent markers (an icon or a number) and one statement set large (deck/designed.py).
+LAYOUT_IDS_DESIGNED = ("numbered_points", "statement_quote")
 #: deck-look: a statement set in capitals only when it is at most this many characters (and two lines); sentence case beyond (Q10).
 CAPS_MAX_CHARS = 40
 #: deck-look q_no_hole (design.checklist): the largest empty rectangle of a presented content slide, as a share of the slide, on a
@@ -571,6 +574,19 @@ RECIPES = flag_on("DECK_RECIPES")
 #: LOOK_V3 (off with a warning when asked for by hand without it). ON by default; DECK_GRAPHICS=0 turns it off: nothing in graphics.py is
 #: read and the vendored icons are never loaded.
 GRAPHICS = flag_on("DECK_GRAPHICS") and LOOK_V3
+#: deck-looks (owner, 10 Dec 2026): stage v, Claude (Haiku) choosing each presented slide's graphic and animation, drawn by code
+#: (deck/designed.py). Read only with GRAPHICS on and a live build; ON by default; DECK_GRAPHICS_PICK=0 turns it off (the keyword rules).
+GRAPHICS_PICK = flag_on("DECK_GRAPHICS_PICK")
+
+
+def pptx_animate() -> str | None:
+    """deck-looks (owner, 10 Dec 2026): the PowerPoint's native entrance animations when a build names none (--animate): each point or block
+    fades in on a click, the title with the slide (render_pptx._animate: a fade per build step, one style per deck), so they play in
+    PowerPoint and Keynote and Google Slides ignores them. DECK_PPTX_ANIMATE=auto plays them on their own; 0 / off writes none."""
+    v = os.environ.get("DECK_PPTX_ANIMATE", "").strip().lower()
+    if v in _FLAG_OFF:
+        return None
+    return "auto" if v == "auto" else "click"
 if _flag_asked("DECK_GRAPHICS") and not LOOK_V3:
     import sys as _sys   # noqa: PLC0415
     print("deck: DECK_GRAPHICS=1 needs DECK_LOOK_V3 on (it is 0 for this run); graphics stay off for this run", file=_sys.stderr)
