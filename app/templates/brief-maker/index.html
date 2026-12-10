@@ -476,6 +476,10 @@
   @media (prefers-reduced-motion: reduce){.walker .wk-who,.walker .wk-fig{animation:none}}
   .toast{position:fixed;bottom:calc(22px + var(--clan-bottom,0px));left:50%;transform:translateX(-50%) translateY(20px);background:var(--text);color:var(--bg);padding:10px 18px;border-radius:var(--r-pill);font-size:13px;font-weight:500;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .25s var(--ease),transform .25s var(--ease);z-index:50;max-width:calc(100vw - 32px)}
   .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  .toast.ask{border-radius:14px;max-width:min(640px,calc(100vw - 32px));pointer-events:auto;line-height:1.45}
+  .toast-ask{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .toast-ask .toast-retry{margin-left:0}
+  .toast-ask .toast-retry.first{background:var(--bg);color:var(--text);border-color:var(--bg)}
   .toast-retry{pointer-events:auto;margin-left:10px;padding:3px 10px;border:1px solid currentColor;border-radius:var(--r-pill);background:transparent;color:inherit;font:inherit;cursor:pointer}
 
   @media (max-width:860px){
@@ -905,7 +909,8 @@
   .b-gate-h{font-weight:600;color:var(--nd-warn);margin-bottom:4px}
   .lk-acc{display:grid;gap:8px;margin:8px 0 12px}
   .lk-acc label{display:grid;gap:4px;font-size:12px}
-  .lk-why{width:100%;box-sizing:border-box}
+  .lk-why{width:100%;box-sizing:border-box;min-height:4.6em;resize:vertical;font:inherit;font-size:13px;line-height:1.45;padding:8px 10px;border:1px solid var(--line,#d8d2c6);border-radius:8px;background:var(--bg);color:var(--text)}
+  .lk-left{margin:0;font-size:12.5px;line-height:1.45;color:var(--text)}
   .b-gate-oq{margin:8px 0 0;font-size:12px}
   .b-gate-l{list-style:none;display:grid;gap:3px;margin:0;padding:0}
   .b-gate-l button{all:unset;cursor:pointer;text-align:left;color:var(--nd-ink-soft);font:400 13px/1.4 var(--font-ui);text-decoration:underline;text-decoration-color:var(--nd-line);text-underline-offset:3px}
@@ -4687,11 +4692,37 @@
     if(!gaps.length) return runExport(kind, style);
     var names=listWords(gaps.map(function(g){ return g.label.toLowerCase(); }));
     if(docLocked()||noMiddleware()){ toast('Still empty and not written here: '+names+'. Fill them in, then export.'); return; }
-    toast(WRITER_+' is writing '+names+' before the export…');
-    return fillParts(gaps.map(function(g){ return g.key; })).then(function(rejected){
-      var left=gridGaps(ctx);
-      if(left.length){ toast('Not exported: '+listWords(left.map(function(g){ return g.label.toLowerCase(); }))+' still needs writing. Ask '+WRITER+' again from its row.'); return; }
-      return runExport(kind, style, false, undefined, rejected);
+    // A download never changes the brief by itself (features/export-asks-before-rewrite): the person chooses.
+    var one=gaps.length===1;
+    return exportAsk(names.charAt(0).toUpperCase()+names.slice(1)+(one?' is':' are')+' empty, so this sheet cannot print yet. '+WRITER_+' can write '+(one?'it':'them')+' first; that changes the brief.',
+      [['write', 'Write '+(one?'it':'them')+', then download'], ['plain', 'Text-only PDF instead'], ['cancel', 'Cancel']]).then(function(c){
+      if(c==='plain') return runExport(kind, 'plain');
+      if(c!=='write'){ toast('Not exported. Nothing in the brief was changed.'); return; }
+      toast(WRITER_+' is writing '+names+' before the export…');
+      return fillParts(gaps.map(function(g){ return g.key; })).then(function(rejected){
+        var left=gridGaps(ctx);
+        if(left.length){ toast('Not exported: '+listWords(left.map(function(g){ return g.label.toLowerCase(); }))+' still needs writing. Ask '+WRITER+' again from its row.'); return; }
+        return runExport(kind, style, false, undefined, rejected);
+      });
+    });
+  }
+  // Ask before an export has the Brief agent change the brief: the question stays in the export toast with one
+  // button per choice until one is pressed. Resolves to the chosen key, or 'cancel' after two minutes unanswered.
+  function exportAsk(words, choices){
+    return new Promise(function(res){
+      var t=document.getElementById('toast');
+      if(!t||!t.appendChild){ toast(words); res('cancel'); return; }
+      var done=false, timer;
+      function pick(k){ if(done) return; done=true; clearTimeout(timer); t.classList.remove('on','ask'); res(k); }
+      clearTimeout(t._t); t.textContent=words; t.classList.add('on','ask');
+      var row=document.createElement('span'); row.className='toast-ask';
+      choices.forEach(function(c, i){
+        var b=document.createElement('button'); b.type='button'; b.className='toast-retry'+(i===0?' first':''); b.textContent=c[1];
+        b.onclick=function(){ pick(c[0]); }; row.appendChild(b);
+      });
+      t.appendChild(row);
+      try{ row.firstChild.focus({preventScroll:true}); }catch(e){}
+      timer=setTimeout(function(){ pick('cancel'); }, 120000);
     });
   }
   // A brief never leaves with a sheet clipped: one that runs past its footer has the Brief agent tighten the longest parts, once
@@ -4712,9 +4743,15 @@
         if(!long.length) long=gridLongest(2);  // nothing over its limit: the longest parts have no limit, so they go first
         var names=listWords(long.map(function(w){ return w.label.toLowerCase(); }));
         if(!retried&&long.length&&!docLocked()&&!noMiddleware()){
-          toast(WRITER_+' is tightening '+names+' to fit the sheet…');
-          return fillParts(long.map(function(w){ return w.key; }), function(k){ return gridLimit(k)?'Rewrite this part in at most '+gridLimit(k)+' words, keeping what matters most.':'Rewrite this part about a third shorter, keeping what matters most.'; })
-            .then(function(more){ return runExport(kind, style, true, tight, rejected.concat((more||[]).filter(function(l){ return rejected.indexOf(l)===-1; }))); });
+          var many=long.length>1;
+          return exportAsk('Sheet '+LAST_GRID_OVERFLOW[0]+' is too full: '+names+(many?' run':' runs')+' long. '+WRITER_+' can shorten '+(many?'them':'it')+' to fit; that changes the brief.',
+            [['shorten', 'Shorten '+(many?'them':'it')+', then download'], ['plain', 'Text-only PDF instead'], ['cancel', 'Cancel']]).then(function(c){
+            if(c==='plain') return runExport(kind, 'plain');
+            if(c!=='shorten'){ toast('Not exported. Nothing in the brief was changed.'); return null; }
+            toast(WRITER_+' is tightening '+names+' to fit the sheet…');
+            return fillParts(long.map(function(w){ return w.key; }), function(k){ return gridLimit(k)?'Rewrite this part in at most '+gridLimit(k)+' words, keeping what matters most.':'Rewrite this part about a third shorter, keeping what matters most.'; })
+              .then(function(more){ return runExport(kind, style, true, tight, rejected.concat((more||[]).filter(function(l){ return rejected.indexOf(l)===-1; }))); });
+          });
         }
         toast('Not exported: sheet '+LAST_GRID_OVERFLOW[0]+' is too full. Shorten '+(names||'its parts')+' and export again.');
         return null;
@@ -4842,8 +4879,13 @@
   // not in the list, so Next never lands where nothing is left to settle.
   function nextRow(){ return needsRows().filter(function(x){ return x.field||x.ref; })[0]||null; }
   var LOCK_REASON='Marked good as-is by the planner. Review note stays on record.';
+  // Accept the review notes, while it runs: {done, total}. The lock list draws its button from it, so every
+  // re-draw (one per write) shows the progress, and a second press starts nothing (UAT 2026-12-10: no
+  // progress for about 90 s, a second run beside the first; features/accept-review-notes).
+  var ACCEPT=null;
   // One action: one reason, one keep-as-is verdict per flagged part (the path overrideHere uses), then the lock.
   function acceptAndLock(why){
+    if(ACCEPT) return Promise.resolve(false);
     var lb=$('lockBtn'), seen={}, targets=[], otherBlockers=false, reason=String(why||'').trim()||LOCK_REASON;
     // Only a part-level bad verdict can be answered with a good verdict. Contested sources,
     // unverified findings, and other lock blockers have their own resolution flows.
@@ -4854,24 +4896,39 @@
     });
     if(!window.clan){ toast('Locking needs the Napkin host.'); return Promise.resolve(false); }
     if(lb) lb.disabled=true;
-    function failed(t){ if(lb) lb.disabled=false; toast(t); loadChain(); return false; }
+    if(targets.length){ ACCEPT={done:0, total:targets.length}; renderLock(); }
+    function failed(t){ ACCEPT=null; if(lb) lb.disabled=false; toast(t); loadChain(); renderLock(); return false; }
     function next(){
       if(!targets.length){
-        if(otherBlockers){ if(lb) lb.disabled=false; toast('The review notes are accepted. Resolve the other items above before locking.'); loadChain(); return false; }
+        var ran=!!ACCEPT; ACCEPT=null;
+        if(otherBlockers){ if(lb) lb.disabled=false; toast('The review notes are accepted. Resolve the other items above before locking.'); loadChain(); if(ran) renderLock(); return false; }
+        if(ran) renderLock();
         return postApprove(!!approveLocked());
       }
       return hostPost('/verdict',{target:targets.shift(), polarity:'good', rationale:reason}).then(function(res){
         if(!(res&&res.ok!==false&&!res.error)) return failed(hostErrText(res));
+        if(ACCEPT){ ACCEPT.done++; renderLock(); }
         return next();
       },function(){ return failed('That did not go through. Check your connection and try again.'); });
     }
     return next();
   }
   function lockListHtml(items, canAccept){
-    var more=items.length>8?items.length-8:0;
+    var more=items.length>8?items.length-8:0, seen={}, notes=0, others=0;
+    items.forEach(function(x){ var t=x.code==='bad_verdict'&&x.field&&x.field.key; if(t){ if(!seen[t]){ seen[t]=1; notes++; } } else others++; });
+    var acc='';
+    // Only review notes can be accepted here: with none in the list there is nothing for the button to do.
+    if(canAccept&&notes){
+      var nW=notes===1?'1 review note':notes+' review notes';
+      acc='<div class="lk-acc">'
+        +(others?'<p class="lk-left">'+esc('Accepting '+(notes===1?'it':'them')+' will not lock the brief yet: '+(others===1?'1 other item':others+' other items')+' in this list still '+(others===1?'needs':'need')+' you.')+'</p>':'')
+        +'<label class="muted">Reason, kept on record (you can change it)<textarea class="lk-why" rows="3">'+esc(LOCK_REASON)+'</textarea></label>'
+        +(ACCEPT?'<button type="button" class="lk-accept btn-primary" disabled aria-busy="true">Accepting '+Math.min(ACCEPT.done+1, ACCEPT.total)+' of '+ACCEPT.total+'…</button>'
+          :'<button type="button" class="lk-accept btn-primary">Accept '+nW+(others?'':' and lock')+'</button>')
+        +'</div>';
+    }
     return '<div class="b-gate-h">Needs you · '+items.length+'</div>'
-      +(canAccept?'<div class="lk-acc"><label class="muted">Reason, kept on record (you can change it)<input type="text" class="lk-why" value="'+esc(LOCK_REASON)+'"></label>'
-        +'<button type="button" class="lk-accept btn-primary">Accept the review notes and lock</button></div>':'')
+      +acc
       +'<ul class="b-gate-l">'+items.slice(0,8).map(function(x){ return '<li>'+lkItemHtml(x)+'</li>'; }).join('')+'</ul>'
       +(more?'<span class="b-gate-more">and '+more+' more, in Decisions</span>':'');
   }

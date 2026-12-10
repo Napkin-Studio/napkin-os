@@ -783,6 +783,9 @@ fn with_projection(bytes: Vec<u8>) -> HostResult<Vec<u8>> {
     if clan.manifest().carried().is_none() && clan.manifest().attached().is_empty() {
         return Ok(clan.raw_bytes().to_vec());
     }
+    if !crate::view::stores_summary(&clan) {
+        return without_projection(clan);
+    }
     let member = |m: members::Member| -> HostResult<(Vec<serde_yaml::Value>, Vec<u8>)> {
         let bytes = clan.read_entry(m.path).unwrap_or_default();
         Ok((members::read_list(&clan, m)?, bytes))
@@ -808,6 +811,25 @@ fn with_projection(bytes: Vec<u8>) -> HostResult<Vec<u8>> {
         PROJECTION_KEY.into(),
         serde_yaml::to_value(&projection).map_err(|e| HostError::internal(e.to_string()))?,
     );
+    let data = serde_yaml::to_string(&data).map_err(|e| HostError::internal(e.to_string()))?;
+    let mut b = ClanBuilder::new(clan.manifest().clone());
+    b.carry(&clan, |path| path != DATA)?;
+    b.add_entry(DATA, data.into_bytes());
+    Ok(b.build()?)
+}
+
+/// [`with_projection`] with `slim_summary` on: the summary is computed as it
+/// is read, so any the document arrived with (the source's, now stale) is
+/// dropped and none is built. A document with none is returned as it came.
+fn without_projection(clan: ClanFile) -> HostResult<Vec<u8>> {
+    let Ok(bytes) = clan.read_entry(DATA) else {
+        return Ok(clan.raw_bytes().to_vec());
+    };
+    let mut data: serde_yaml::Mapping =
+        serde_yaml::from_slice(&bytes).map_err(|e| HostError::internal(format!("{DATA}: {e}")))?;
+    if data.remove(PROJECTION_KEY).is_none() {
+        return Ok(clan.raw_bytes().to_vec());
+    }
     let data = serde_yaml::to_string(&data).map_err(|e| HostError::internal(e.to_string()))?;
     let mut b = ClanBuilder::new(clan.manifest().clone());
     b.carry(&clan, |path| path != DATA)?;
