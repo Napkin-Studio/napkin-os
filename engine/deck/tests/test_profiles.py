@@ -352,13 +352,22 @@ def test_agency_pitch_profile_builds_the_golden_deck():
 
 @pytest.mark.parametrize("pid", ["agency_pitch", "investor_seed"])
 def test_legacy_profiles_build_the_same_deck_as_no_profile(pid):
-    """With or without its profile, an agency or investor deck is identical (only built_from.type is added), and both formats."""
+    """With or without its profile, an agency or investor deck is identical (only built_from.type is added), and both formats.
+    Production (type-flows, owner 2026-12-10): the investor profile names core slides (problem, traction, founders, ask) that are
+    presented marked to fill when the inputs say nothing (UAT: an investor deck presented 3 slides); without a profile there are none,
+    so there the typed deck is the plain one plus its core slides."""
+    core = (profiles.load(pid).get("core") or []) if spec.RESERVE and profiles.load(pid)["kind"] == "investor" else []
     for fmt in ("pitch", "full"):
         plain, inp1 = _build(pid, None, fmt=fmt)
         typed, inp2 = _build(pid, fmt=fmt)
         for d in (plain, typed):
             d["meta"].pop("built_at")
         assert typed["meta"]["built_from"].pop("type") == pid
+        if core:
+            shown = {typed["slides"][x]["type"] for x in validate.presented(typed)}
+            assert set(core) <= shown, (core, shown)
+            assert {plain["slides"][x]["type"] for x in validate.presented(plain)} <= shown
+            continue
         assert typed == plain
         assert validate.run(typed, inp2) == validate.run(plain, inp1)
 
