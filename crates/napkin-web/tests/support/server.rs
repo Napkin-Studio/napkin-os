@@ -65,6 +65,16 @@ pub fn server() -> Server {
 
 /// `media_base` is what `NAPKIN_PRODUCTION_MEDIA_BASE` would have said.
 pub fn server_in(dir: tempfile::TempDir, media_base: Option<&str>) -> Server {
+    server_with(dir, media_base, None)
+}
+
+/// The same, sealing frame tokens with `secret` while the flag `frame_cache`
+/// is on (`NAPKIN_SESSION_SECRET` on a task).
+pub fn server_sealing(secret: &[u8]) -> Server {
+    server_with(tempfile::tempdir().unwrap(), None, Some(secret))
+}
+
+fn server_with(dir: tempfile::TempDir, media_base: Option<&str>, secret: Option<&[u8]>) -> Server {
     let seed = dir.path().join("seed");
     std::fs::create_dir_all(&seed).unwrap();
     for (i, (id, name)) in APPS.iter().enumerate() {
@@ -77,7 +87,8 @@ pub fn server_in(dir: tempfile::TempDir, media_base: Option<&str>) -> Server {
     let ctx = Arc::new(
         AppCtx::new(dir.path().join("data"), Arc::new(NoConfig), None, 40)
             .with_seed(Some(seed))
-            .with_media_base(media_base.map(String::from)),
+            .with_media_base(media_base.map(String::from))
+            .with_token_secret(secret.map(<[u8]>::to_vec)),
     );
     let roster = dir.path().join("accounts.tsv");
     std::fs::write(

@@ -13,9 +13,12 @@
 pub use crate::state::Flags;
 
 /// The flags that switch code outside this crate, which cannot see `AppCtx`:
-/// `raw_copy` is clan-sdk's process-wide switch for every archive writer.
+/// `raw_copy` is clan-sdk's process-wide switch for every archive writer, and
+/// `slim_summary` napkin-host's for the writers of a document's summary
+/// (`assemble`, `with_projection`).
 pub fn apply_process_wide(flags: &Flags) {
     clan_sdk::container::set_raw_copy(flags.raw_copy);
+    napkin_host::view::set_slim_summary(flags.slim_summary);
 }
 
 /// Where the flags live under the data root.
