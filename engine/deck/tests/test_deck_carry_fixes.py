@@ -264,3 +264,26 @@ def test_8_the_lean_word_count_reads_the_slide_as_drawn():
                                                          {"kind": "small", "text": "An agency note.", "internal": True}]}
     s["layout"] = {"id": "execution", "fit": {"moved": [{"block": 2, "item": None}]}, "blocks_sha": spec.blocks_sha(s, "review")}
     assert validate.words(s) == (4 if spec.FINISH else 7), "copy, the moved block and (under the finish fixes) the agency note are off the slide"
+
+
+def test_6_the_briefs_barrier_whole_in_from_is_cut_to_its_opening_clause():
+    inp = _inp()
+    inp.brief["barrier"] = {"value": "Nobody can see how much water they use, so nobody feels their own use is the problem.", "kind": "brief-maker",
+                            "mark": "", "fact_refs": []}
+    ft = {"from": "Nobody can see how much water they use, so nobody feels their own use is the problem.", "to": "Take a shorter shower.",
+          "refs": ["brief:barrier"]}
+    assert assemble.today_from(ft, inp) == {**ft, "from": "Nobody can see how much water they use."}
+    short = {**ft, "from": "Nobody can see how much water they use."}
+    assert assemble.today_from(short, inp) is short
+
+
+def test_3_a_message_the_brief_says_on_a_presented_slide_is_a_warning_not_an_error():
+    inp = _inp()
+    st = {"a": {"requirements": [{"id": "R7", "kind": "message", "text": "Support the message with the reason to believe that Lumen Water has served the region for 40 years."},
+                                 {"id": "R10", "kind": "message", "text": "Desired thought: I use more water than I thought."}]},
+          "b": {"proposition": {"line": "Every drop has a story.", "rtbs": [{"text": "Lumen Water has served the region for 40 years.", "refs": ["brief:reasons_to_believe"]}]}},
+          "c": {}, "d": {"campaign_line": "Every drop has a story.", "idea": "Show each home its water.", "messages": [],
+                         "executions": [{"id": "e1", "channel": "Posters", "role": "r", "answer": "", "copy": ["Your week in water."]}]}}
+    deck = assemble.build(inp, st, client="Lumen", project="Water")
+    got = {f["message"].split(":")[0].split(" ")[0]: f["level"] for f in validate.run(deck, inp) if f["check"] == "message_carried"}
+    assert got == {"R7": "warn", "R10": "error"}, got

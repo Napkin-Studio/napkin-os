@@ -228,17 +228,31 @@ def today_from(ft: dict, inp) -> dict:
     if not isinstance(ft, dict) or not str(ft.get("from") or "").strip():
         return ft
     key = lambda t: re.sub(r"\W+", " ", str(t or "").lower()).strip()   # noqa: E731
-    dr = ((getattr(inp, "brief", None) or {}).get("desired_response") or {}).get("value")
+    brief = getattr(inp, "brief", None) or {}
+    dr = (brief.get("desired_response") or {}).get("value")
     wants = {key(v) for v in (dr.values() if isinstance(dr, dict) else dr if isinstance(dr, list) else [dr]) if str(v or "").strip()}
+
+    def opening(fid):
+        v = (brief.get(fid) or {}).get("value")
+        v = _TO_CONFIRM.sub("", v).strip() if isinstance(v, str) else ""
+        start = re.split(r"\s*[;:,]\s+|(?<=[.!?])\s+", v)[0].strip().rstrip(".") if v else ""
+        return (start[:1].upper() + start[1:] + ".", v) if len(start.split()) >= 3 else (None, v)
+    for fid in ("objection", "barrier"):   # the brief's own words, whole and over a lean block: their opening clause says where they stand
+        start, whole = opening(fid)
+        if start and key(ft["from"]) == key(whole) and len(str(ft["from"]).split()) > LEAN_FROM_WORDS:
+            return {**ft, "from": start}
     if key(ft["from"]) not in wants | {key(ft.get("to"))}:
         return ft
     for fid in ("objection", "barrier"):
-        v = ((getattr(inp, "brief", None) or {}).get(fid) or {}).get("value")
-        v = _TO_CONFIRM.sub("", v).strip() if isinstance(v, str) else ""
-        start = re.split(r"\s*[;:,]\s+|(?<=[.!?])\s+", v)[0].strip().rstrip(".") if v else ""
-        if len(start.split()) >= 3:
-            return {**ft, "from": start[:1].upper() + start[1:] + ".", "refs": list(dict.fromkeys([*(ft.get("refs") or []), f"brief:{fid}"]))}
+        start, _ = opening(fid)
+        if start:
+            return {**ft, "from": start, "refs": list(dict.fromkeys([*(ft.get("refs") or []), f"brief:{fid}"]))}
     return ft
+
+
+#: deck-carry fix 6: a From longer than this (a lean proposition's block cap) that is the brief's barrier or objection whole is cut to its
+#: opening clause, the brief's own words.
+LEAN_FROM_WORDS = 12
 
 
 def _slide(type_, title, blocks, claims=None, status="drafted", visual=None, notes="", reqs=None, label=None, slots=None):

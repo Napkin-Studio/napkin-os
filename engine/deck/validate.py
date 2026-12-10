@@ -769,14 +769,18 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
         ln = lines.get(rid, "").strip()
         parts = spec.message_parts(ln)
         flat = " ".join(on_screen.values())
-        if not ln:
+        core = re.sub(r"^(?:[^:]{0,80}:|.{0,80}?\bthat)\s+", "", str(r.get("text") or "").rstrip("."))   # the message without 'Support ... that'
+        own = [x for x in spec.message_parts(core) if len(x.split()) >= 5]
+        said = own and any(x in flat for x in own)   # deck-carry fix 3: a presented slide says the message in the brief's own words
+        if not ln and said:
+            add("message_carried", "warn", None, f"{rid}: no line of the work carries it; a presented slide says it in the brief's words")
+        elif not ln:
             add("message_carried", "error", None, f"{rid} ({r['text'][:60]}): no line of the work carries it")
         elif not any(x and x in flat for x in parts):
             kept = [k for k, v in held.items() if any(x and x in spec.norm_text(" ".join(str(t) for t, _ in _texts(v, internal=False))) for x in parts)]
-            own = [x for x in spec.message_parts(re.sub(r"^[^:]{0,80}:\s*", "", str(r.get("text") or ""))) if len(x.split()) >= 5]
             if kept:   # the ten-slide target: the slide that carries it waits in the reserve (as a requirement it answers stays mapped)
                 add("message_carried", "warn", None, f"{rid}: its line \"{ln[:50]}\" is on a slide held in the reserve ({kept[0]}): ask for that slide to show it")
-            elif own and any(x in flat for x in own):   # deck-carry fix 3: its line left the work (it broke the client's voice) and the brief's
+            elif said:   # deck-carry fix 3: its line left the work (it broke the client's voice) and the brief's
                 add("message_carried", "warn", None, f"{rid}: its line \"{ln[:50]}\" is not on the work; a presented slide says it in the brief's words")
             else:
                 add("message_carried", "error", None, f"{rid}: its line \"{ln[:50]}\" is on no presented slide")
