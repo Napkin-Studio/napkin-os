@@ -390,7 +390,7 @@ def _framed_markup(s: dict, got: list, deck: dict, fig, label: str) -> tuple | N
 
 
 def _mock_markup(sid: str, s: dict, b: "_Slide", deck: dict, blocks: list, drawn: dict, pictures: dict, src, box=None,
-                 from_pptx: bool = False) -> tuple | None:
+                 from_pptx: bool = False, assets_dir=None) -> tuple | None:
     """spec.MOCKUPS on the web: ``(body, scene, class)`` for an execution drawn as a mock-up (mockup.applies), or None. The left column holds
     the role, the copy the ad does not carry and the answer; the scene is mockup.scene at the pptx's own box, as one inline SVG placed
     absolutely on the stage, with the 'Mock-up' label under it."""
@@ -412,7 +412,8 @@ def _mock_markup(sid: str, s: dict, b: "_Slide", deck: dict, blocks: list, drawn
     copy = mockup.copy_of(deck, cp)
     sc = mockup.scene(s["title"], box, copy, pics, {"head": th.head, "body": th.body})
     rest = [x for x in blocks if x["kind"] != "copy"] + mockup.left_blocks(sc, copy)
-    href = lambda slot: src(pics[slot]["asset"], pictures[pics[slot]["asset"]]) if slot in pics else ""   # noqa: E731
+    href = lambda slot: (_logo_uri(deck, assets_dir, slot[1]) if isinstance(slot, tuple) else   # noqa: E731  the client's logo file
+                         src(pics[slot]["asset"], pictures[pics[slot]["asset"]]) if slot in pics else "")
     px = mockup.PX
     scene = (f'<div class="mock-scene"{_pa(_bp(cp))} style="position:absolute;left:{box[0] * px:.0f}px;top:{box[1] * px:.0f}px;width:{box[2] * px:.0f}px">'
              f'{mockup.svg(sc, href)}<div class="f-pills"><span class="mockup">{_e(spec.MOCKUP_LABEL)}</span></div></div>')
@@ -1088,6 +1089,16 @@ section.slide .body.v3cl h1.hero{font-size:var(--clh,84px)}.l-close .body.v3cl{m
 """
 
 
+def _logo_uri(deck, assets_dir, aid: str) -> str:
+    """A logo asset's file as a data URI (a mock-up's sign-off), or '' when the run folder does not hold it."""
+    rec = (deck.get("assets") or {}).get(aid) or {}
+    f = Path(assets_dir) / rec["file"] if assets_dir and rec.get("file") else None
+    if not (f and f.is_file()):
+        return ""
+    import base64   # noqa: PLC0415
+    return f"data:{rec.get('mime') or 'image/png'};base64,{base64.b64encode(f.read_bytes()).decode()}"
+
+
 def _cover_logo(deck, assets_dir, dark: bool = False) -> str | None:
     """The cover's logo markup: the client's logo the look cleared (``meta.theme.logo``, a PNG deck asset, as an image with alt text), else the
     ``--brand`` file's inline SVG. Placement ``none`` means no logo. On a ``dark`` slide the treatment that reads there (``logo.on_dark``)."""
@@ -1154,7 +1165,7 @@ def slide_views(deck, inp, findings: list | None = None, assets_dir=None, pictur
         if v3lid in DESIGNED_WEB and not _designed_body(s, _Slide(inp), _sb, v3lid, None):   # deck-looks: a slide that no longer reads as one
             v3lid = None
         mock = (_mock_markup(sid, s, b, deck, _sb, drawn, pictures or {}, src, (icons or {}).get(sid, {}).get("mockup_box"),
-                             icons is not None) if spec.MOCKUPS else None)
+                             icons is not None, assets_dir) if spec.MOCKUPS else None)
         if mock:   # spec.MOCKUPS: the execution as the work in situ, the same scene the pptx paints (deck/mockup.py)
             title = b.rv("title", _e(s["title"]), "h1", 220, part=b.tp())
             body, pic_html, pic_cls = mock

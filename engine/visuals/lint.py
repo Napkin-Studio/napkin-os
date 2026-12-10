@@ -115,6 +115,7 @@ def lint_text(text: str, banned=(), allow=(), numbers=None) -> str | None:
 NOT_NAMES = frozenset("""a an the this that these those they them their there here he she his her it its we our you your i my me
 most many some several few all both each every any other others another one no none not but and or so yet if when while where after
 before because although though as at by for from in into of on onto to with without during per via also only just even still then
+never always often sometimes
 """.split())
 
 

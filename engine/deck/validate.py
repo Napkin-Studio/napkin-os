@@ -932,7 +932,7 @@ def _images(sl: dict, sid: str, deck: dict, audience: str, add) -> None:
             add("image_flagged", "warn", sid, f"{name} was approved by a person although " + ("the guard flagged it" if g.get("flagged") else "no guard looked at it") +
                 ": look at it again before a client sees it")
         elif im.get("status") == "flagged" or g.get("flagged"):
-            add("image_flagged", "warn", sid, f"{name} was flagged by the guard ({(im.get('reason') or 'needs a person')[:80]}) and waits for a person")
+            add("image_flagged", "warn", sid, f"{name} was flagged by the guard ({(im.get('reason') or 'needs a person')[:80]}): it is not drawn anywhere until a person approves or replaces it")
         a = im.get("approval")
         approved = im.get("status") == "approved" and isinstance(a, dict) and a.get("decision") == "approve" and a.get("asset") == aid and a.get("by")
         if audience == "client" and not approved:

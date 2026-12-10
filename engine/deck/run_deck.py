@@ -123,7 +123,8 @@ def _client_copy(a, inp, deck: dict, findings: list, sources: dict) -> dict:
     placed, icons = set(), {}
     pptx = render_pptx.render(cdeck, inp, dst / "deck.pptx", a.master, list(findings), animate=a.animate or spec.pptx_animate() or False, layouts_out=dst / "layouts.json",
                               pictures=pics, picture_findings=[], placed=placed, notes=not a.no_notes, no_plan=a.no_layout_plan, icons=icons,
-                              clean=a.clean_export, protect=_protect_boxes(a, cdeck) if themes.size_of(cdeck) != spec.SIZE_DEFAULT else None)
+                              clean=a.clean_export, protect=_protect_boxes(a, cdeck) if themes.size_of(cdeck) != spec.SIZE_DEFAULT else None,
+                              assets_dir=a.out)   # the client's logo, read from the run folder (drawn into the file, never copied as an original)
     render_web.render(cdeck, inp, dst / "deck.html", findings, pictures=pics, placed=placed if pics else None, look=not a.no_layout_plan, icons=icons,
                       clean=a.clean_export)
     out = {"same": False, "held": len(held), "slots": held}
@@ -706,7 +707,8 @@ def _repair(a, inp, profile: dict, deck: dict, findings: list, qa: dict, pics, p
             pic_f, pl, ic = [], set(), {}
             render_pptx.render(d, inp, folder / "deck.pptx", a.master, f, animate=a.animate or spec.pptx_animate() or False, layouts_out=folder / "layouts.json", pictures=pics, picture_findings=pic_f,
                                placed=pl, notes=not a.no_notes, no_plan=a.no_layout_plan, icons=ic, clean=a.clean_export,
-                               protect=_protect_boxes(a, d) if themes.size_of(d) != spec.SIZE_DEFAULT else None)   # deck-slide-size: as the first render
+                               protect=_protect_boxes(a, d) if themes.size_of(d) != spec.SIZE_DEFAULT else None,   # deck-slide-size: as the first render
+                               assets_dir=out)   # the logo is read from the run folder, never the round's own
             got = {"pptx": folder / "deck.pptx", "pic_findings": pic_f, "placed": pl, "icons": ic}
         return {**got, "pptx": got["pptx"] if got.get("pptx") and Path(got["pptx"]).exists() else None}
 
