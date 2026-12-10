@@ -74,6 +74,25 @@ def _ip(b, n: int) -> str | None:
     return ps[n] if ps and 0 <= n < len(ps) else None
 
 
+def _text_part(bl: list, text: str, label: str = "") -> str | None:
+    """The part id of the shown block (or its item) whose words are ``text``, for a layout that lays out the words, not the blocks (the
+    designed statement_quote): a block's own text, a list item, or a kv row ``label: text``. None when no block says it."""
+    t = str(text or "").strip()
+    for x in bl:
+        if not isinstance(x, dict) or not x.get("_part"):
+            continue
+        if str(x.get("text") or "").strip() == t:
+            return x["_part"]
+        for n, i in enumerate(x.get("items") or []):
+            if x.get("kind") == "kv" and isinstance(i, (list, tuple)) and len(i) > 1:
+                hit = str(i[1]).strip() == t and str(i[0]).strip() == str(label or "").strip()
+            else:
+                hit = str(i.get("text") if isinstance(i, dict) else i).strip() == t
+            if hit:
+                return _ip(x, n) or x["_part"]
+    return None
+
+
 def _tagged(sid: str, s: dict, audience: str) -> list:
     """``spec.shown_blocks`` with each block's part id (``_part``) and its shown items' ids (``_iparts``): the positions in deck.json, so an
     item the plan moved to the notes leaves a gap rather than renumbering the rest. The slide in deck.json is not changed."""
@@ -617,15 +636,15 @@ def _designed_body(s, b: "_Slide", bl: list, lid: str, dz: dict | None) -> str:
         upx = round((dz.get("support") or 18) * 2)
         b.f += 1
         mark = '<i class="sq-q">\u201c</i>' if italic else '<i class="sq-bar"></i>'
-        st = b.rv("sq-s" + (" it" if italic else ""), _e(line), "p", 200)
+        st = b.rv("sq-s" + (" it" if italic else ""), _e(line), "p", 200, part=_text_part(bl, line))
         fig = designed.lead_figure(bl) if dz.get("figure") and not support else None   # round 4: as the pptx set it, only where it did
         if fig:
             caps = [c for c in caps if c != designed._txt(fig[2])]
-        cp = "".join(b.rv("sq-c", _e(c), "p", 80) for c in caps)
+        cp = "".join(b.rv("sq-c", _e(c), "p", 80, part=_text_part(bl, c)) for c in caps)
         rows = ""
         for lab, t_ in support:
             b.f += 1
-            rows += f'<div class="sq-r">{_kick(b, lab) if lab else ""}{b.rv("", _e(t_), "p", 120)}</div>'
+            rows += f'<div class="sq-r"{_pa(_text_part(bl, t_, lab))}>{_kick(b, lab) if lab else ""}{b.rv("", _e(t_), "p", 120)}</div>'
         if fig:
             b.f += 1
             rows = (f'<div class="sq-r sq-fig"{_pa(_bp(fig[2]))}><b class="sq-fv" style="font-size:{round(dz["figure"] * 2)}px">{_e(fig[0])}</b>'
