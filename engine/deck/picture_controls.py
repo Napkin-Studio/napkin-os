@@ -787,8 +787,16 @@ def ensure_slots(deck: dict, refs: list) -> int:
     return n
 
 
-def line(chk: dict, spent: float, cap: float, auto: bool, drafts: bool = True) -> str:
-    """The one line Review shows: 'Pictures: 6 places, 2 from Production, 4 made (drafts, $0.32 of $2.00)'."""
+def _where(ref: str) -> str:
+    """'s08.picture' as people read it: 'slide 8' (the picture slot named only when it is not the slide's one picture)."""
+    sid, _, slot = str(ref).partition(".")
+    m = re.fullmatch(r"s0*(\d+)", sid)
+    return (f"slide {m.group(1)}" if m else sid) + (f" {slot.replace('_', ' ')}" if slot and slot != "picture" else "")
+
+
+def line(chk: dict, spent: float, cap: float, auto: bool, drafts: bool = True, why: dict | None = None) -> str:
+    """The one line Review shows: 'Pictures: 6 places, 2 from Production, 4 made (drafts, $0.32 of $2.00)'. ``why``: per held or missing
+    picture, its reason (content moderation, refused by the check, not made), said after the count."""
     parts = [f"{chk['wanted']} place{'s' if chk['wanted'] != 1 else ''}"]
     src = chk.get("by_source") or {}
     for k, w in (("production", "from Production"), ("brand", "from the Brand Clan"), ("territory_frame", "from Territories"), ("upload", "yours")):
@@ -804,9 +812,14 @@ def line(chk: dict, spent: float, cap: float, auto: bool, drafts: bool = True) -
     roomless = len(chk.get("no_room") or [])
     if roomless:   # package 49: a slide that cannot show a picture gets none made, and the line says so
         parts.append(f"{roomless} left without one: no room beside the words, so none was made")
+    why = why or {}
     gap = len(chk.get("short") or [])
     if gap:
-        parts.append(f"{gap} still without a picture" + ("" if auto else " (making pictures is off)"))
+        said = [f"{_where(r)}: {why[r]}" for r in chk.get("short") or [] if why.get(r)]
+        parts.append(f"{gap} still without a picture" + (f" ({'; '.join(said)})" if said else "" if auto else " (making pictures is off)"))
+    held = [r for r in why if r not in (chk.get("short") or []) and str(why[r]).startswith("held")]
+    if held:
+        parts.append(f"{len(held)} held by the picture check ({'; '.join(f'{_where(r)}: {why[r]}' for r in held)})")
     return "Pictures: " + ", ".join(parts)
 
 
