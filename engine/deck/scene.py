@@ -6,8 +6,9 @@ stage g never saw the brief's market, setting, category or audience, so pictures
 - ``scene_brief``: one per deck, built in code from the inputs and stages: the market (and its code-owned cue pack), the setting locked for
   the deck (from the channels and deliverables), the category as a generic noun, the audience, the key visual (the chosen territory and the
   idea), the near-miss settings it must not be. Stage g gets it with every slot.
-- ``slots_for``: 3 to 5 pictures a deck: the cover, the idea, the hero execution (the first presented one) and, when presented, the audience;
-  under spec.MOCKUPS each of the first two presented executions (their mock-ups' visual areas), the audience last, five at most.
+- ``slots_for``: 3 to 7 pictures a deck: the cover, the idea, the hero execution (the first presented one) and, when presented, the audience
+  and the insight (deck-type-flows step 6, owner 10 Dec 2026: the person in their moment on the text-heavy story slide); under spec.MOCKUPS
+  each of the first two presented executions (their mock-ups' visual areas), the audience and the insight last, seven at most.
 - ``subject_of``: stage g answers per slot with a scene card (key_visual, setting, props, person, not); code assembles the subject,
   literal first: the key visual and the setting in one sentence, then props, the person and the "not" list.
 - ``names_for``: the per-brief names deny-list for the scene lint (client, brands, competitors, people and places named in the brief).
@@ -38,8 +39,10 @@ SETTINGS = (
 NEAR_MISS = {"shop": ["not a home", "not a field", "not a kitchen"], "office": ["not a clinic", "not a hospital", "not a care home", "not a corridor"],
              "home": ["not a shop", "not an office", "not a field"], "street": ["not a field", "not an interior"]}
 #: Picture roles in the order the plan fills them, and the most a deck gets.
-ROLES = ("title", "idea", "execution", "audience")
-MAX_PICTURES = 5
+ROLES = ("title", "idea", "execution", "audience", "insight")
+#: The most a deck gets: owner, 10 Dec 2026 (deck-type-flows step 6), was 5. Seven drafts at the gap fill's dearest model are $1.40, under
+#: the $2.00 picture cap (spec.PICTURE_CAP_USD_DEFAULT), which still stops a deck first.
+MAX_PICTURES = 7
 MIN_PICTURES = 3
 #: spec.MOCKUPS: the presented executions that get a picture slot (the first two: the ones in the first ten slides).
 MOCKUP_EXECUTIONS = 2
@@ -99,8 +102,9 @@ def names_for(inp, client: str = "", extra=()) -> list:
 
 
 def slots_for(deck: dict, cands: list) -> list:
-    """The 3 to 5 slots a deck gets pictures in: the cover, the idea, the first presented execution (the hero) and, when presented, the
-    audience; a second execution only when the deck would otherwise have fewer than three. Slots of any other slide are left empty."""
+    """The 3 to 7 slots a deck gets pictures in: the cover, the idea, the first presented execution (the hero) and, when presented, the
+    audience and the insight; a second execution only when the deck would otherwise have fewer than three. Only presented slides: a slide
+    the type holds back (its alternatives, the reserve) never takes one. Slots of any other slide are left empty."""
     from . import validate   # noqa: PLC0415
     shown = set(validate.presented(deck))
     by_role: dict = {}
@@ -113,9 +117,9 @@ def slots_for(deck: dict, cands: list) -> list:
     from . import spec   # noqa: PLC0415
     if spec.MOCKUPS:   # execution mock-ups: a slot per presented execution (the first MOCKUP_EXECUTIONS), each filling its ad's visual area
         ex = (by_role.get("execution") or [])[:MOCKUP_EXECUTIONS]
-        out = [by_role[r][0] for r in ("title", "idea") if by_role.get(r)] + ex + ([by_role["audience"][0]] if by_role.get("audience") else [])
+        out = [by_role[r][0] for r in ("title", "idea") if by_role.get(r)] + ex + [by_role[r][0] for r in ("audience", "insight") if by_role.get(r)]
         return out[:MAX_PICTURES]
-    out = [by_role[r][0] for r in ("title", "idea", "execution", "audience") if by_role.get(r)]
+    out = [by_role[r][0] for r in ROLES if by_role.get(r)]
     if len(out) < MIN_PICTURES and len(by_role.get("execution") or []) > 1:
         out.append(by_role["execution"][1])
     return out[:MAX_PICTURES]

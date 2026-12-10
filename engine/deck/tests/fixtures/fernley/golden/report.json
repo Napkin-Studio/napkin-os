@@ -387,19 +387,20 @@
   "slots": 0,
   "drawn": 0,
   "held": [],
-  "wanted": 3,
+  "wanted": 4,
   "distinct": 0,
   "repeats": [],
   "short": [
    "s01.picture",
    "s03.picture",
+   "s04.picture",
    "s06.picture"
   ],
   "made": 0,
   "spent_usd": 0,
   "cap_usd": 2.0,
   "auto": false,
-  "line": "Pictures: 3 places, 3 still without a picture (making pictures is off)"
+  "line": "Pictures: 4 places, 4 still without a picture (making pictures is off)"
  },
  "validation": {
   "errors": 4,

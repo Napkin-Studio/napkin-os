@@ -242,15 +242,15 @@ def test_the_lean_layout_preferences_apply_at_lean_only(on, monkeypatch):
     p = profiles.load("agency_pitch")
     assert not profiles.validate_profile(p)
     lean = profiles.recipe(p, "pitch", "lean")["layouts"]
-    assert lean["insight"] == ["big_statement", "statement_points"] and lean["execution"] == ["execution_visual", "picture_column"]
+    assert lean["insight"] == ["picture_column", "big_statement", "statement_points"] and lean["execution"] == ["execution_visual", "picture_column"]
     for fmt, level in (("pitch", "detailed"), ("pitch", "standard"), ("pitch", None), ("full", "detailed"), ("full", "lean")):
         got = profiles.recipe(p, fmt, level)["layouts"]   # a pitch switched to detailed keeps today's insight and execution layouts
-        assert got.get("insight") == ["statement_points"] and "execution" not in got, (fmt, level)
+        assert got.get("insight") == ["picture_column", "statement_points"] and "execution" not in got, (fmt, level)   # its picture first, when made
     monkeypatch.setattr(spec, "RECIPES", True)
-    assert _recipe_prefs(p, "pitch", "lean")["prefer"]["insight"][0] == "big_statement"
-    assert _recipe_prefs(p, "pitch", "detailed")["prefer"]["insight"] == ["statement_points"]
+    assert _recipe_prefs(p, "pitch", "lean")["prefer"]["insight"][:2] == ["picture_column", "big_statement"]
+    assert _recipe_prefs(p, "pitch", "detailed")["prefer"]["insight"] == ["picture_column", "statement_points"]
     monkeypatch.setattr(less_text, "ON", False)
-    assert profiles.recipe(p, "pitch", "lean")["layouts"]["insight"] == ["statement_points"]   # off means off
+    assert profiles.recipe(p, "pitch", "lean")["layouts"]["insight"] == ["picture_column", "statement_points"]   # off means off
 
 
 def test_a_recipe_lean_cap_wins_over_the_types(on, budgets):
@@ -396,4 +396,4 @@ def test_full_and_a4_asked_for_at_lean_keep_the_detailed_text(on, budgets, fmt, 
         fit = (s.get("layout") or {}).get("fit") or {}
         assert not fit.get("answer_notes"), sid
         assert not any(s["blocks"][m["block"]].get("aside") for m in fit.get("moved", [])), sid
-    assert profiles.recipe(profiles.load("agency_pitch"), fmt, "lean" if less_text.lean_applies(d, "lean") else None)["layouts"]["insight"] == ["statement_points"]
+    assert profiles.recipe(profiles.load("agency_pitch"), fmt, "lean" if less_text.lean_applies(d, "lean") else None)["layouts"]["insight"] == ["picture_column", "statement_points"]

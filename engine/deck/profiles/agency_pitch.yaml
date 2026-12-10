@@ -60,14 +60,14 @@ recipe:
     title: [cover_bleed, cover_image]
     objective: [statement_points]
     real_question: [reframe]
-    insight: [statement_points]
+    insight: [picture_column, statement_points]   # deck-type-flows step 6: the person in their moment beside the words when the picture is made
     audience: [picture_column]
     proposition: [shift_line]
     territory: [picture_column]
     idea: [full_bleed_statement, big_statement]
     investment: [close]
   lean_layouts:                # deck-less-text: at density lean only (a pitch switched to standard or detailed keeps the layouts above)
-    insight: [big_statement, statement_points]     # the tension as one big line; the rest is in the notes
+    insight: [picture_column, big_statement, statement_points]   # with its picture beside the words; else the tension as one big line
     execution: [execution_visual, picture_column]  # the work picture-led; no picture: #265's typographic mock-up
   density: {level: lean}       # the default role windows: statement 10-35, argument 35-70 (spec.ROLE_OF_TYPE)
   pictures: {"on": creative_cover, generate: all}   # heavy: the creative slides, the cover and the divider

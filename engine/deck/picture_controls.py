@@ -46,7 +46,11 @@ LABELS = {"gemini_image3_pro": "Gemini 3 Pro", "gemini_image3.1_flash": "Gemini 
           "magnific_precision_upscaler_v2": "Magnific Precision Upscaler v2"}
 #: The slide types that want a picture when presented (the picture-taking types of deck-more-pictures). The proposition is optional
 #: (spec.OPTIONAL_PICTURE_TYPES: a picture only when Production or the Brand Clan gives one, never made) and a territory keeps its frames.
-WANT_TYPES = ("title", "idea", "audience", "real_question", "execution")
+WANT_TYPES = ("title", "idea", "audience", "real_question", "execution", "insight")
+#: deck-type-flows step 6 (owner, 10 Dec 2026): the insight's picture is the person in their moment, made for the deck; no Production or
+#: Brand Clan picture fills it. So it is wanted only where the type lets generation make it (recipe pictures.generate ``all``): a credentials
+#: deck (cover only) or a tender (none) is never left one short that nothing could fill.
+MADE_ONLY_TYPES = ("insight",)
 #: Brand work (Production's BrandChoice): a slide showing the work made for the brand. Only there do the palette words go in as accents.
 BRAND_WORK_TYPES = ("execution", "product", "solution")
 KINDS = ("production", "brand", "generated", "edited", "original", "upload")
@@ -652,12 +656,14 @@ def has_final(deck: dict) -> bool:
 
 # ---------------------------------------------------------------------------------------------------------- the enough-pictures check
 
-def wanted(deck: dict, pictures: str = "creative_cover", only=None) -> list:
+def wanted(deck: dict, pictures: str = "creative_cover", only=None, generate: str = "all") -> list:
     """The presented slots that want a picture: ``[(slide id, slot)]`` in order. The picture-taking types (WANT_TYPES; the cover only with
-    creative_cover, nothing with none), narrowed by a recipe's picture types (``only``); a slot a person removed is not wanted."""
+    creative_cover, nothing with none), narrowed by a recipe's picture types (``only``) and, for MADE_ONLY_TYPES, by its ``generate``
+    policy; a slot a person removed is not wanted."""
     if pictures == "none":
         return []
-    types = tuple(t for t in WANT_TYPES if (t != "title" or pictures == "creative_cover") and (only is None or t in only or t in images.FILL_TYPES))
+    types = tuple(t for t in WANT_TYPES if (t != "title" or pictures == "creative_cover") and (only is None or t in only or t in images.FILL_TYPES)
+                  and (t not in MADE_ONLY_TYPES or generate == "all"))
     out = []
     for sid in images.presented(deck):
         s = deck["slides"][sid]
@@ -691,15 +697,15 @@ def _shown(deck: dict, im: dict | None) -> bool:
 #: Which slot keeps a picture two slots share (the lower number keeps it; the other is the repeat): the cover and the idea keep their own
 #: picture, an execution next, a spare-filled audience or real question gives way first (Lúnasa 2026-12-01: the audience's reused still
 #: made the idea look like the repeat, so the fill briefed one slot and the report named another).
-KEEP_ORDER = {"title": 0, "idea": 1, "execution": 2, "audience": 3, "real_question": 4}
+KEEP_ORDER = {"title": 0, "idea": 1, "execution": 2, "audience": 3, "insight": 4, "real_question": 5}
 
 
-def check(deck: dict, pictures: str = "creative_cover", only=None) -> dict:
+def check(deck: dict, pictures: str = "creative_cover", only=None, generate: str = "all") -> dict:
     """The deterministic count (no model): ``{wanted, distinct, repeats, short, by_source}``. A picture appears at most once outside the
     execution slides and never on two presented slides in a row. When two slots share one, the slot that matters more keeps it
     (KEEP_ORDER: cover, idea, execution, then audience and real question; the earlier among equals) and the other is the repeat.
     ``short``: the wanted slots with no picture and the repeats, as ``<slide>.<slot>``, in slide order."""
-    want = wanted(deck, pictures, only)
+    want = wanted(deck, pictures, only, generate)
     assets = deck.get("assets") or {}
     order = {sid: i for i, sid in enumerate(images.presented(deck))}
     rows = []   # (ref, sid, ident or None, type)

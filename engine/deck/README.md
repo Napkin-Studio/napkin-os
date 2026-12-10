@@ -516,8 +516,9 @@ the first slide of the appendix. Tests: `tests/test_concept_pack.py`.
 
 ### The picture plan (`DECK_PICTURE_PLAN`, `deck/scene.py`, `visuals/fit.py`)
 
-On by default (`=0` builds as before; the suite sets it to 0). 3 to 5 pictures a deck: the cover, the idea, the hero execution and the
-audience when presented. `run_deck` writes one scene brief per deck (`deck.meta.scene`: the market and its code-owned cue pack, the setting
+On by default (`=0` builds as before; the suite sets it to 0). 3 to 7 pictures a deck (5 before 10 Dec 2026): the cover, the idea, the hero
+execution, and the audience and the insight when presented (the insight's card is written from its own tension and line; a type whose
+recipe makes no pictures past the cover never wants one there). Only presented slides take a picture, never a held-back alternative. `run_deck` writes one scene brief per deck (`deck.meta.scene`: the market and its code-owned cue pack, the setting
 locked from the channels and deliverables, the category, the audience, the key visual, the nearest wrong places) and the per-brief names
 (`deck.meta.scene_names`). Stage g gets the brief with each slot's role and returns scene cards as fields (`prompts/g_scene_cards.md`); code
 assembles the subject literal first. The scene lint (`visuals/lint.lint_scene`) keeps hard rules only (owner, 26 Nov 2026, #374): the
@@ -539,7 +540,7 @@ blank packs with a wobbler and a shelf strip, a radio script card with a wavefor
 or a printed page. The headline (the first copy line) and the line (the last) are typeset inside the ad on their own band, never on the
 picture; the brand is the client label, or "Your brand" when the label is a job id. An execution Production's finals fill keeps
 develop's framed layout (OOH sizes, the storyboard strip; `mockup.from_production`); otherwise the picture is the generated picture from the execution's scene card (stage g now has a slot per presented execution, the first two,
-five pictures a deck at most; `stages.MOCKUP_RULE` tells it the card is the ad's picture), else a typographic ad. Copy that does not fit
+seven pictures a deck at most; `stages.MOCKUP_RULE` tells it the card is the ad's picture), else a typographic ad. Copy that does not fit
 the ad moves to the left column, never cut. One scene (`mockup.scene`, inches) is painted from native shapes by `render_pptx`
 (`_lay_mockup`) and as one inline SVG by `render_web` in the pptx's own box; the pdf is the pptx's. The label is "Mock-up". The fit check
 asks an execution's picture whether it is the scene alone (`shows_an_ad`). `report.json` `graphics.mockups` lists what was drawn.
