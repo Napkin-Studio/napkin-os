@@ -273,10 +273,27 @@ def check_pdf_fonts(pptx, pdf) -> dict:
     return {"named": sorted(named), "embedded": sorted({n for n, e in rows if e})}
 
 
+#: The tools the full render needs on the PATH: LibreOffice for the PDF, poppler for the page PNGs (and pdffonts for the LOOK_V3 check).
+RENDER_TOOLS = ("soffice", "pdftoppm")
+
+
+def render_mode() -> str:
+    """``full`` or ``web``, from NAPKIN_DECK_RENDER. ``web``: always the web render. ``auto`` (the deck image's default): the full render
+    when LibreOffice and poppler are on this machine, else the web render, so an image without them never fails a build. Unset or
+    anything else: the full render (a machine without LibreOffice then fails the render step and says so)."""
+    mode = os.environ.get("NAPKIN_DECK_RENDER", "").strip().lower()
+    if mode == "web":
+        return "web"
+    if mode == "auto":
+        return "full" if all(shutil.which(t) for t in RENDER_TOOLS) else "web"
+    return "full"
+
+
 def web_render() -> bool:
-    """deck-cloud: NAPKIN_DECK_RENDER=web. The cloud image has no LibreOffice or poppler: the build writes deck.pptx (python-pptx) and deck.html
-    and skips only the LibreOffice PDF, the page PNGs and the PDF-based visual QA (so no repair loop). The PDF is printed from deck.html by the web host."""
-    return os.environ.get("NAPKIN_DECK_RENDER", "").strip().lower() == "web"
+    """deck-cloud: the web render (NAPKIN_DECK_RENDER=web, or auto on a machine without LibreOffice or poppler): the build writes deck.pptx
+    (python-pptx) and deck.html and skips only the LibreOffice PDF, the page PNGs and the PDF-based visual QA (so no repair loop). The PDF
+    is printed from deck.html by the web host. With LibreOffice in the image (auto) the full render runs and the repair loop with it."""
+    return render_mode() == "web"
 
 
 #: What report.qa says when the PowerPoint was not drawn and looked at (web render mode).

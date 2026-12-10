@@ -202,3 +202,25 @@ def test_wide_characters_count_about_one_em_and_latin_counts_its_length():
     cjk = qa_render._est_size(tb.text_frame, 4.0)[0]
     tb.text_frame.paragraphs[0].runs[0].text = "a" * 40
     assert cjk > qa_render._est_size(tb.text_frame, 4.0)[0]
+
+
+# ------------------------------------------------------------------------------------------------- the render mode (deck image with LibreOffice)
+
+@pytest.mark.parametrize("env, tools, want", [
+    ("web", True, "web"), ("web", False, "web"),   # web: always the web render, LibreOffice or not
+    ("auto", True, "full"), ("auto", False, "web"),   # auto (the image's default): LibreOffice when it is there
+    ("", True, "full"), ("", False, "full"), ("full", False, "full"),   # unset: the full render (a missing LibreOffice fails the render step)
+])
+def test_the_render_mode_uses_libreoffice_when_auto_finds_it(monkeypatch, env, tools, want):
+    from deck import run_deck
+    monkeypatch.setenv("NAPKIN_DECK_RENDER", env)
+    monkeypatch.setattr(run_deck.shutil, "which", lambda t: f"/usr/bin/{t}" if tools else None)
+    assert run_deck.render_mode() == want
+    assert run_deck.web_render() is (want == "web")
+
+
+def test_auto_needs_both_libreoffice_and_poppler(monkeypatch):
+    from deck import run_deck
+    monkeypatch.setenv("NAPKIN_DECK_RENDER", "AUTO ")
+    monkeypatch.setattr(run_deck.shutil, "which", lambda t: "/usr/bin/soffice" if t == "soffice" else None)
+    assert run_deck.web_render()   # no pdftoppm: no page PNGs, so no full render
