@@ -600,8 +600,8 @@ PITCH_READY = flag_on("DECK_PITCH_READY")
 #: never shows a fallback label (validate: proposition_line, an error). ON by default; DECK_SHOW_WORK=0 builds exactly as before (the
 #: suite sets it to 0).
 SHOW_WORK = flag_on("DECK_SHOW_WORK")
-#: the picture plan (Claude outputs/pipeline-test/picture-plan.md; deck/scene.py, visuals/fit.py): 3 to 5 pictures a deck (cover, idea, the
-#: hero execution, the audience when presented); one scene brief per deck (market and its cue pack, the setting locked from the channels,
+#: the picture plan (Claude outputs/pipeline-test/picture-plan.md; deck/scene.py, visuals/fit.py): 3 to 7 pictures a deck (cover, idea, the
+#: hero execution, the audience and the insight when presented; 5 before deck-type-flows step 6); one scene brief per deck (market and its cue pack, the setting locked from the channels,
 #: the category, the audience, the key visual, the nearest wrong places) and one scene card per slot from stage g, assembled literal first;
 #: the scene lint's deny-lists replace the allow-list (brands, per-brief names and Confidential parts stay fail-closed, counts pass); a
 #: refused card is re-asked once, then the slot has no picture (never a template); after generation a fit check (local Ollama, else Haiku;
@@ -618,7 +618,7 @@ RESERVE = flag_on("DECK_RESERVE")
 #: shelf wobbler, a radio script card with a waveform, three or four storyboard frames), its headline and line typeset inside the ad, the
 #: client label as the brand (a neutral placeholder when the label is a job id), the picture (Production final, else the execution's
 #: generated scene card picture) filling the ad's visual area, else a typographic ad; labelled Mock-up; stage g gets a picture slot per
-#: presented execution (5 a deck at most). 16:9 only. ON by default; DECK_MOCKUPS=0 builds exactly as before (the suite sets it to 0).
+#: presented execution (7 a deck at most). 16:9 only. ON by default; DECK_MOCKUPS=0 builds exactly as before (the suite sets it to 0).
 MOCKUPS = flag_on("DECK_MOCKUPS")
 #: the straight-through run (owner decision 2026-12-05; deck/autopick.py): the person stops at the storyline only; at gate 2 the engine takes
 #: the blind judge's first route and at gate 3 the idea stage d wrote, each recorded like an approval (by: engine, with the judge's own
@@ -754,7 +754,7 @@ PRODUCTION_NOT_REACHABLE = "not reachable — re-save or export in Production"
 PRODUCTION_FETCH_POLICY = "policy/production_fetch.yaml"
 #: Slide types that may carry a picture. Every other type is an evidence slide and takes none.
 PICTURE_SLIDE_TYPES = ("title", "appendix", "territory", "idea", "execution", "audience", "real_question", "close",
-                       "solution", "product", "proposition")
+                       "solution", "product", "proposition", "insight")
 #: deck-more-pictures: picture types that take a picture only when Production or the Brand Clan gives one (never asked for, never generated):
 #: drawn by their own text layouts otherwise, and not counted as a creative slide missing its picture.
 OPTIONAL_PICTURE_TYPES = ("proposition",)
