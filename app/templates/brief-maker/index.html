@@ -476,6 +476,10 @@
   @media (prefers-reduced-motion: reduce){.walker .wk-who,.walker .wk-fig{animation:none}}
   .toast{position:fixed;bottom:calc(22px + var(--clan-bottom,0px));left:50%;transform:translateX(-50%) translateY(20px);background:var(--text);color:var(--bg);padding:10px 18px;border-radius:var(--r-pill);font-size:13px;font-weight:500;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .25s var(--ease),transform .25s var(--ease);z-index:50;max-width:calc(100vw - 32px)}
   .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  .toast.ask{border-radius:14px;max-width:min(640px,calc(100vw - 32px));pointer-events:auto;line-height:1.45}
+  .toast-ask{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .toast-ask .toast-retry{margin-left:0}
+  .toast-ask .toast-retry.first{background:var(--bg);color:var(--text);border-color:var(--bg)}
   .toast-retry{pointer-events:auto;margin-left:10px;padding:3px 10px;border:1px solid currentColor;border-radius:var(--r-pill);background:transparent;color:inherit;font:inherit;cursor:pointer}
 
   @media (max-width:860px){
@@ -4687,11 +4691,37 @@
     if(!gaps.length) return runExport(kind, style);
     var names=listWords(gaps.map(function(g){ return g.label.toLowerCase(); }));
     if(docLocked()||noMiddleware()){ toast('Still empty and not written here: '+names+'. Fill them in, then export.'); return; }
-    toast(WRITER_+' is writing '+names+' before the export…');
-    return fillParts(gaps.map(function(g){ return g.key; })).then(function(rejected){
-      var left=gridGaps(ctx);
-      if(left.length){ toast('Not exported: '+listWords(left.map(function(g){ return g.label.toLowerCase(); }))+' still needs writing. Ask '+WRITER+' again from its row.'); return; }
-      return runExport(kind, style, false, undefined, rejected);
+    // A download never changes the brief by itself (features/export-asks-before-rewrite): the person chooses.
+    var one=gaps.length===1;
+    return exportAsk(names.charAt(0).toUpperCase()+names.slice(1)+(one?' is':' are')+' empty, so this sheet cannot print yet. '+WRITER_+' can write '+(one?'it':'them')+' first; that changes the brief.',
+      [['write', 'Write '+(one?'it':'them')+', then download'], ['plain', 'Text-only PDF instead'], ['cancel', 'Cancel']]).then(function(c){
+      if(c==='plain') return runExport(kind, 'plain');
+      if(c!=='write'){ toast('Not exported. Nothing in the brief was changed.'); return; }
+      toast(WRITER_+' is writing '+names+' before the export…');
+      return fillParts(gaps.map(function(g){ return g.key; })).then(function(rejected){
+        var left=gridGaps(ctx);
+        if(left.length){ toast('Not exported: '+listWords(left.map(function(g){ return g.label.toLowerCase(); }))+' still needs writing. Ask '+WRITER+' again from its row.'); return; }
+        return runExport(kind, style, false, undefined, rejected);
+      });
+    });
+  }
+  // Ask before an export has the Brief agent change the brief: the question stays in the export toast with one
+  // button per choice until one is pressed. Resolves to the chosen key, or 'cancel' after two minutes unanswered.
+  function exportAsk(words, choices){
+    return new Promise(function(res){
+      var t=document.getElementById('toast');
+      if(!t||!t.appendChild){ toast(words); res('cancel'); return; }
+      var done=false, timer;
+      function pick(k){ if(done) return; done=true; clearTimeout(timer); t.classList.remove('on','ask'); res(k); }
+      clearTimeout(t._t); t.textContent=words; t.classList.add('on','ask');
+      var row=document.createElement('span'); row.className='toast-ask';
+      choices.forEach(function(c, i){
+        var b=document.createElement('button'); b.type='button'; b.className='toast-retry'+(i===0?' first':''); b.textContent=c[1];
+        b.onclick=function(){ pick(c[0]); }; row.appendChild(b);
+      });
+      t.appendChild(row);
+      try{ row.firstChild.focus({preventScroll:true}); }catch(e){}
+      timer=setTimeout(function(){ pick('cancel'); }, 120000);
     });
   }
   // A brief never leaves with a sheet clipped: one that runs past its footer has the Brief agent tighten the longest parts, once
@@ -4712,9 +4742,15 @@
         if(!long.length) long=gridLongest(2);  // nothing over its limit: the longest parts have no limit, so they go first
         var names=listWords(long.map(function(w){ return w.label.toLowerCase(); }));
         if(!retried&&long.length&&!docLocked()&&!noMiddleware()){
-          toast(WRITER_+' is tightening '+names+' to fit the sheet…');
-          return fillParts(long.map(function(w){ return w.key; }), function(k){ return gridLimit(k)?'Rewrite this part in at most '+gridLimit(k)+' words, keeping what matters most.':'Rewrite this part about a third shorter, keeping what matters most.'; })
-            .then(function(more){ return runExport(kind, style, true, tight, rejected.concat((more||[]).filter(function(l){ return rejected.indexOf(l)===-1; }))); });
+          var many=long.length>1;
+          return exportAsk('Sheet '+LAST_GRID_OVERFLOW[0]+' is too full: '+names+(many?' run':' runs')+' long. '+WRITER_+' can shorten '+(many?'them':'it')+' to fit; that changes the brief.',
+            [['shorten', 'Shorten '+(many?'them':'it')+', then download'], ['plain', 'Text-only PDF instead'], ['cancel', 'Cancel']]).then(function(c){
+            if(c==='plain') return runExport(kind, 'plain');
+            if(c!=='shorten'){ toast('Not exported. Nothing in the brief was changed.'); return null; }
+            toast(WRITER_+' is tightening '+names+' to fit the sheet…');
+            return fillParts(long.map(function(w){ return w.key; }), function(k){ return gridLimit(k)?'Rewrite this part in at most '+gridLimit(k)+' words, keeping what matters most.':'Rewrite this part about a third shorter, keeping what matters most.'; })
+              .then(function(more){ return runExport(kind, style, true, tight, rejected.concat((more||[]).filter(function(l){ return rejected.indexOf(l)===-1; }))); });
+          });
         }
         toast('Not exported: sheet '+LAST_GRID_OVERFLOW[0]+' is too full. Shorten '+(names||'its parts')+' and export again.');
         return null;
