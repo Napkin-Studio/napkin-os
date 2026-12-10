@@ -270,7 +270,7 @@ class DeckJob:
                 nv = run.get(k) if COST_TO_PAGE and isinstance(run.get(k), (int, float)) and not isinstance(run.get(k), bool) else None
                 if nv is not None and old.get(k) != nv:
                     patch_run[k] = nv
-                elif nv is None and old.get(k) is not None and not COST_TO_PAGE:
+                elif nv is None and old.get(k) is not None:   # PR 434 review: a run that reports no cost (a replay) clears the last run's figure
                     patch_run[k] = None
             payload = {}
             pv = no_costs(view.get("payload") or {})

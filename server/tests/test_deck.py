@@ -825,3 +825,12 @@ def test_with_research_ticked_the_brief_keeps_its_evidence(deck, monkeypatch):
     fake = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
     build(deck, _brief_with_evidence(_sources_host()))
     assert fake.posts[0]["brief_upstream"]["data"]["capture"]["how_to_win"][0]["evidence"] == "73% of owners said so"
+
+
+def test_a_run_that_reports_no_cost_clears_the_last_runs_figure(deck, monkeypatch):
+    """PR 434 review: with the cost on the page, a rebuild whose engine reports no cost (a replay) kept "$1.14 so far" from the run before."""
+    use(monkeypatch, FakeEngine(view("building"), view("done", stage="review", payload=PAYLOAD)))
+    host = Host(data=deck_data(), schema=SCHEMA)
+    host.data["run"]["cost_usd"] = 1.14
+    build(deck, host)
+    assert "cost_usd" not in host.data["run"]

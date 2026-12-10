@@ -862,6 +862,7 @@ class Doc:
         self.name, self.root = name, root
         self.thread: threading.Thread | None = None
         self.state, self.held, self.error, self.current, self.started = "draft", None, None, None, 0.0
+        self.spent0 = None   # the document's spend when the segment under way started (run.cost_usd is this run's, not the deck's life)
         self.until: str | None = None   # the stage this segment stops after (None: it runs on to the finished deck)
         self.notices: list[str] = []
         self.req: dict | None = None
@@ -946,6 +947,13 @@ class Server:
             raise Refused(409, "no_renderer", "the last step builds the PowerPoint, the web deck and the PDF and needs LibreOffice (soffice) and "
                                               "poppler (pdftoppm) on this machine; ask for render false to stop at the deck without the files")
 
+    def run_cost(self, d: Doc) -> float:
+        """What this run has spent (run.cost_usd, the page's "so far"): the document's spend less what it had when the segment started. PR 434
+        review: the deck's lifetime spend was shown, so a rebuild from recorded stages that cost nothing read "$1.14 so far". A document
+        read back after a restart (no start recorded) reports its spend since then as 0, never its lifetime."""
+        now = self.spent_of(d)
+        return max(0.0, now - (d.spent0 if d.spent0 is not None else now))
+
     def spent_of(self, d: Doc, lost: float = 0.0) -> float:
         """The document's spend: its ledger (every live run, never lower) or its current folder's stage files, whichever is more."""
         return rs.total_spent(d.root, d.stages, lost)
@@ -984,6 +992,7 @@ class Server:
         self.check_renderer(req, until)
         self.record_engine_choices(d, req)
         d.state, d.held, d.current, d.started = "building", None, None, time.time()
+        d.spent0 = self.spent_of(d) if req["mode"] == "live" else None
         d.until = until
         d.gen += 1
         self.write_status(d)
@@ -1160,7 +1169,7 @@ class Server:
         live = bool(d.req and d.req["mode"] == "live")
         elapsed = time.time() - d.started if d.state == "building" else 0.0
         cur = d.current or self.guess_step(d)
-        run = rs.run_object(state=d.state, stages=d.stages, summary=d.summary, current=cur, held=d.held, cost=(self.spent_of(d) if live else None),
+        run = rs.run_object(state=d.state, stages=d.stages, summary=d.summary, current=cur, held=d.held, cost=self.run_cost(d) if live else None,
                             waiting=d.name in self.waiting,
                             error=d.error, validation=(d.pay or {}).get("validation"), slow=rs.is_slow(cur, elapsed),
                             written=[f"{k}" for k in (d.pay or {}).get("exports", {}) if not k.startswith("client_")], done=(d.pay or {}).get("done"))

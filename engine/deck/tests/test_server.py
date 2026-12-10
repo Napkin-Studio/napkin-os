@@ -498,3 +498,19 @@ def test_a_deck_from_a_document_alone_builds_and_says_so_on_the_page(engine):
     assert "No prompt given: building a polished deck from zestcrate-brief.txt." in v["notices"]
     got, err = call(engine.base, "/run", {"doc": "none", "inputs": EMPTY, "mode": "replay"})
     assert got == 400 and err["error"]["type"] == "no_inputs" and "no readable document" in err["error"]["message"]
+
+
+def test_the_runs_cost_is_this_runs_spend_not_the_decks_life(monkeypatch):
+    """PR 434 review: run.cost_usd was the deck's lifetime spend, so a rebuild from recorded stages that spent nothing read "$1.14 so far".
+    It is the spend since the segment started; a document read back after a restart (no start recorded) reports 0, never its lifetime."""
+    from deck import server as srv_mod
+    d = srv_mod.Doc.__new__(srv_mod.Doc)
+    s = srv_mod.Server.__new__(srv_mod.Server)
+    spent = {"v": 1.14}
+    monkeypatch.setattr(srv_mod.Server, "spent_of", lambda self, doc, lost=0.0: spent["v"])
+    d.spent0 = 1.14
+    assert s.run_cost(d) == 0.0, "a rebuild that has spent nothing yet"
+    spent["v"] = 1.5
+    assert abs(s.run_cost(d) - 0.36) < 1e-9
+    d.spent0 = None
+    assert s.run_cost(d) == 0.0
