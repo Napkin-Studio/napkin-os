@@ -257,7 +257,11 @@ class Resolver:
                 return (srcs[0], f"{s.get('publisher') or s.get('domain')}, \"{s.get('title')}\" ({s.get('published_at') or s.get('retrieved_at')})", s.get("uri"))
             return (ref, f"Research pin {ref}", None)
         if k == "finding":
-            return ("research_findings", f"Research findings ({self.inp.research_title}), reviewed by a person", None)
+            f = self.inp.findings.get(ref) or {}
+            title = self.inp.research_title or f.get("source_doc")
+            if f.get("kind") == "research_answer":   # deck-carry fix 1: a question a person asked of the research, as its report answers it
+                return ("research_answers", "The research's answers to the questions asked of it" + (f" ({title})" if title else ""), None)
+            return ("research_findings", "Research findings" + (f" ({title})" if title else "") + ", reviewed by a person", None)
         if k in ("docfig", "doc"):
             dk = ref[4:].split("#")[0]
             name = self.inp.docs.get(dk, {}).get("name", dk)

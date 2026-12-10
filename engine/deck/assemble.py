@@ -166,6 +166,81 @@ def _drop_repeated_items(S: list) -> None:
                 sl["notes"] = "\n\n".join(x for x in [sl.get("notes") or "", "Said in full in the brief: " + " ".join(gone)] if str(x).strip())
 
 
+#: deck-carry fix 3: the note an execution's copy line takes when it breaks the client's Brand Clan voice (inputs.voice_checks).
+VOICE_NOTE = "Off the work, it breaks the client's voice:"
+
+
+def _research_refs(c: dict) -> int:
+    """How many evidence ids (research pins and findings, not the brief's words) an insight candidate cites."""
+    return len({r for r in list(c.get("refs") or []) + list(c.get("from_refs") or []) if isinstance(r, str) and r.startswith(("f_", "fi_"))})
+
+
+def upstream_pick(passing: list, inp) -> str | None:
+    """deck-carry fix 2 (owner, 2026-12-10): among the candidates that passed the insight judge (best first), the id of one stage b took
+    from Ideation (``from`` ideation, its observation an Ideation insight's words) that a person chose upstream (ticked on the board, or
+    behind a route sent) and that cites at least as much research as the judge's first; None when there is none, so the judge's order stands."""
+    ide = [i for i in ((getattr(inp, "ideation", None) or {}).get("insights") or []) if i.get("chosen_upstream") or i.get("behind_routes")]
+    if not passing or not ide:
+        return None
+    key = lambda t: set(re.sub(r"\W+", " ", str(t or "").lower()).split())   # noqa: E731
+    best = _research_refs(passing[0])
+    for c in passing:
+        if str(c.get("from") or "").lower() != "ideation" or _research_refs(c) < best:
+            continue
+        w = key(c.get("observation"))
+        if any(len(w & key(i["text"])) >= 0.7 * max(1, len(key(i["text"]))) for i in ide):
+            return str(c["id"])
+    return None
+
+
+def cite_answers(node, inp):
+    """deck-carry fix 1 (owner, 2026-12-10: when research was done, its answers are what the deck stands on): every ``refs`` list in stage b
+    that cites a pin a research answer (inputs.apply_research_notes: a finding of kind ``research_answer``) cites gains that answer's id
+    after the pin, so the slide cites the question the research answered and not only the bare figure. Never an id the deck does not hold;
+    the pins stay. A copy; ``node`` unchanged with no answers."""
+    by_pin: dict = {}
+    for fid, f in (getattr(inp, "findings", None) or {}).items():
+        if isinstance(f, dict) and f.get("kind") == "research_answer" and f.get("status") != "rejected":
+            for c in f.get("cites") or []:
+                by_pin.setdefault(c, []).append(fid)
+    if not by_pin:
+        return node
+
+    def walk(x):
+        if isinstance(x, list):
+            return [walk(y) for y in x]
+        if not isinstance(x, dict):
+            return x
+        out = {k: walk(v) for k, v in x.items()}
+        if isinstance(x.get("refs"), list) and any(r in by_pin for r in x["refs"] if isinstance(r, str)):
+            refs = []
+            for r in x["refs"]:
+                refs += [r] + (by_pin.get(r, []) if isinstance(r, str) else [])
+            out["refs"] = list(dict.fromkeys(refs))
+        return out
+    return walk(node)
+
+
+def today_from(ft: dict, inp) -> dict:
+    """deck-carry fix 6 (owner, 2026-12-10): a from/to's From is where the audience stands today, never the change the brief asks for. When
+    stage b put a desired response (the brief's think, feel or do) or the To itself in From, From becomes the opening clause of the brief's
+    objection (their own words), else of its barrier, cited to it; the To stays. Anything else, and a brief with neither field, is as written."""
+    if not isinstance(ft, dict) or not str(ft.get("from") or "").strip():
+        return ft
+    key = lambda t: re.sub(r"\W+", " ", str(t or "").lower()).strip()   # noqa: E731
+    dr = ((getattr(inp, "brief", None) or {}).get("desired_response") or {}).get("value")
+    wants = {key(v) for v in (dr.values() if isinstance(dr, dict) else dr if isinstance(dr, list) else [dr]) if str(v or "").strip()}
+    if key(ft["from"]) not in wants | {key(ft.get("to"))}:
+        return ft
+    for fid in ("objection", "barrier"):
+        v = ((getattr(inp, "brief", None) or {}).get(fid) or {}).get("value")
+        v = _TO_CONFIRM.sub("", v).strip() if isinstance(v, str) else ""
+        start = re.split(r"\s*[;:,]\s+|(?<=[.!?])\s+", v)[0].strip().rstrip(".") if v else ""
+        if len(start.split()) >= 3:
+            return {**ft, "from": start[:1].upper() + start[1:] + ".", "refs": list(dict.fromkeys([*(ft.get("refs") or []), f"brief:{fid}"]))}
+    return ft
+
+
 def _slide(type_, title, blocks, claims=None, status="drafted", visual=None, notes="", reqs=None, label=None, slots=None):
     """One slide record in the deck contract (deck.schema.json). ``slots`` (image slots, bound by territory id when pictures are asked
     for) is written only when given: a deck built with no pictures has no ``slots`` key, so every golden is byte-identical."""
@@ -830,9 +905,12 @@ def _insight(b: dict, judge: dict | None, inp):
     passing = passing_ids(b, judge)
     judged = bool(verdicts)
     chosen, by = (passing[0], "judge" if passing[0] != writer else "writer and judge agree") if passing else (writer, "writer")
+    up = upstream_pick([by_id[i] for i in passing], inp) if passing else None
+    if up is not None and up != chosen:   # deck-carry fix 2: an Ideation insight a person chose, passing and as well evidenced, is preferred
+        chosen, by = up, "judge's pass, preferred as the Ideation insight a person chose upstream"
     needs_human = judged and not passing
     c = by_id[chosen]
-    sent = lambda t: str(t).strip() if str(t).strip()[-1:] in ".!?" else str(t).strip() + "."
+    sent = lambda t: (lambda x: x[:1].upper() + x[1:])(str(t).strip() if str(t).strip()[-1:] in ".!?" else str(t).strip() + ".")   # a sentence opens with a capital
     truth = " ".join(sent(c[k]) for k in ("observation", "tension", "implication"))
     refs = [r for r in dict.fromkeys(list(c.get("refs") or []) + list(c.get("from_refs") or [])) if isinstance(r, str)]
     ev = [e for e in ins.get("evidence") or [] if isinstance(e, dict) and str(e.get("text") or "").strip()]
@@ -840,14 +918,20 @@ def _insight(b: dict, judge: dict | None, inp):
     blocks = [{"kind": "statement", "text": truth, **src}]
     if less_text.on():   # deck-less-text: the three lines, so a lean deck can say the tension alone and the rest as an aside (less_text.split_insight)
         blocks[0]["truth_lines"] = [sent(c[k]) for k in ("observation", "tension", "implication")]
+    fig = next((n for n, e in enumerate(ev) if e.get("refs") and re.search(r"\d", re.sub(r"\b(?:19|20)\d\d\b", "", str(e["text"])))), None)
+    # deck-carry fix 5: the insight shows its figure (a number that is not a year), with its ref, on the slide: the plan never moves it
     blocks.append({"kind": "small", "text": spec.INSIGHT_LABEL if refs else spec.INSIGHT_LABEL_UNSOURCED, "basis": "meta"})
-    blocks += [{"kind": "small", "text": e["text"], "refs": list(e.get("refs") or []), **_aside("evidence")} for e in ev]
+    blocks += [{"kind": "small", "text": e["text"], "refs": list(e.get("refs") or []), **_aside("evidence"), **({"evidence": True} if n == fig else {})}
+               for n, e in enumerate(ev)]
     v = verdicts.get(chosen)
     note = (f"Insight {chosen} of {len(cands)}, chosen by {by}." + (f" Writer's pick: {writer}." if writer != chosen else "")
             + (f" Why: {ins['why']}" if ins.get("why") else "") + (f" Judge: {v['paraphrase']}" if v and v["paraphrase"] else "")
             + (" Every candidate failed the judge: " + " | ".join(f"{i}: {x['reason']}" for i, x in verdicts.items()) if needs_human else "")
             + (" " + ins["note"] if ins.get("note") else ""))
-    slide = _slide("insight", ins.get("title") or "The insight", blocks,
+    title = ins.get("title") or "The insight"
+    if b.get("sourced") and chosen != writer:   # deck-carry fix 2: the title stage b wrote is the writer's pick's; the chosen one says its own
+        title = next((sent(c[k]) for k in ("observation", "tension") if len(str(c.get(k) or "").split()) <= 16 and str(c.get(k) or "").strip()), title)
+    slide = _slide("insight", title, blocks,
                    claims=[{"text": truth, "refs": refs, "basis": "sourced" if refs else "opinion"}] + [
                        {"text": e["text"], "refs": list(e.get("refs") or []), "basis": "sourced" if e.get("refs") else "opinion"} for e in ev],
                    status="needs_human" if needs_human else "drafted", notes=note.strip())
@@ -1183,12 +1267,13 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
             title_notes = f"The project name lost '{', '.join(dropped)}': the brief does not say it (the title states only what the brief states)."
             fin["scope_dropped"] = dropped
     a, b, c, d = st.get("a") or {}, st.get("b") or {}, st.get("c") or {}, st.get("d") or {}
+    b = cite_answers(b, inp)   # deck-carry fix 1: a claim on a fact a research answer rests on stands on that answer too
     if production:   # pictures only: no film execution, whatever the brief's channels or a recorded idea say
         d = dedupe_executions(drop_film(d))
     line_, explicit_ = stated_line(inp)
     persons_line = idea_person_line(d)   # deck-gate-edits: the line the person wrote at gate 3 is the line, whatever the brief states
-    if line_ and d and not persons_line:   # the line the brief or the prompt states, word for word, over any longer or reworded one
-        d = keep_stated_line(d, line_, explicit_)
+    if line_ and d and not persons_line and (explicit_ or not d.get("idea_from")):   # the line the brief or the prompt states, word for word,
+        d = keep_stated_line(d, line_, explicit_)   # over any longer or reworded one; a greenlit route's own line (idea_from) is never cut to the brief's SMP
     if d and d.get("campaign_line") and not persons_line:   # the brief's own case, never a lower-cased first word (UAT round 4 F30)
         cased = line_case(d["campaign_line"], inp)
         if cased != d["campaign_line"]:
@@ -1310,7 +1395,7 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
     smp = _brief_text(inp, "smp", "To agree.")
     rtb_items = [{"text": r["text"], "refs": r["refs"]} for r in pr.get("rtbs", [])] or \
                 [{"text": t, "refs": ["brief:reasons_to_believe"]} for t in ((inp.brief.get("reasons_to_believe") or {}).get("value") or [])]
-    ft = b.get("from_to") or {}
+    ft = today_from(b.get("from_to") or {}, inp)
     blocks = []   # the single thought is the slide's title (an action title, not a label)
     if ft:
         blocks.append({"kind": "fromto", "from": ft["from"], "to": ft["to"], "refs": ft.get("refs", [])})
@@ -1369,8 +1454,15 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
                         claims=[{"text": d["idea"], "refs": [], "basis": "creative"}], status="drafted", slots=pictures.get("idea")))
     # 11. Executions
     legal = legal_lines(inp) + (guardrail_lines(inp) if less_text.on() else [])
+    from .inputs import breaks_voice, voice_checks   # noqa: PLC0415
+    vc = voice_checks(getattr(inp, "brand_voice", None))   # deck-carry fix 3: the client's voice is part of the check the copy is held to
     for x in d.get("executions", []):
         copy, took = take_legal_lines(x["copy"], legal)   # the legal line is small print on the work, never the slide's copy (UAT round 4 F28)
+        off = [(ln, breaks_voice(ln, vc)) for ln in copy if breaks_voice(ln, vc)]
+        if off and len(off) < len(copy):   # a line that breaks the voice leaves the work for the notes, verbatim (never the work's only line)
+            copy = [ln for ln in copy if not breaks_voice(ln, vc)]
+        else:
+            off = []
         if less_text.on():   # deck-less-text: a line that clears legal review is a guardrail, not copy (UAT Brúach: printed at copy size)
             took += [ln for ln in copy if LEGAL_REVIEW.search(str(ln))]
             copy = [ln for ln in copy if not LEGAL_REVIEW.search(str(ln))]
@@ -1381,7 +1473,8 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
                         [{"kind": "text", "text": "Role: " + x["role"]}, cp],
                         claims=[{"text": " / ".join(copy), "refs": [], "basis": "creative"}], status="drafted",
                         visual=x.get("visual"), label=f"Execution {x['channel'][:60]}",
-                        notes=("The work carries the brief's legal line as small print: " + " ".join(took)) if (took and not less_text.on()) else ""))
+                        notes="\n\n".join(t for t in [("The work carries the brief's legal line as small print: " + " ".join(took)) if (took and not less_text.on()) else "",
+                                                        *[f"{VOICE_NOTE} {ln} (the voice says: {rule})" for ln, rule in off]] if t)))
     if spec.SHOW_WORK and d.get("campaign_line"):   # the concept on a page (deck/concept_pack.py): presented when it fits, else first in the appendix
         from . import concept_pack   # noqa: PLC0415
         cs = concept_pack.slide(concept_pack.build({"c": c, "d": d}), _slide)
@@ -1631,7 +1724,8 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
         rec = profiles.recipe(profile, fmt) if profile and profiles.recipes_on() else None   # deck-types: the type's target (flag off: spec.PITCH_TARGET)
         S = _arrange_pitch(S, {v["title"] for v in (fit or {}).get("verdicts", []) if v["verdict"] == "supported"}, routes_asked(reqs), messages or [], cap,
                            production=production, **({"target": rec["length"]["target"], "cap": rec["length"].get("cap")} if rec else {}), fin=fin,
-                           asks=[str(i.get("question") or "").strip() for i in meta.get("brief_gaps") or [] if str(i.get("question") or "").strip()],
+                           asks=[str(i.get("question") or "").strip() for i in meta.get("brief_gaps") or [] if str(i.get("question") or "").strip()]
+                           + research_asks(inp, "confirm"), asks_later=research_asks(inp, "not_researched"),
                            date=_decision_of(S), show_work_order=_takes_agency_order(profile))
     S = _beat_order(S, beat_order)   # deck-beat-editor: the person's order, within the beats' slots
     want_table, movable = False, {}
@@ -1987,7 +2081,7 @@ def _decision_of(S: list) -> str | None:
 
 def _arrange_pitch(S: list, supported: set | None = None, routes: int = 1, messages: list | None = None, limit: int | None = None,
                    target=_SPEC_TARGET, production: bool = False, cap=_SPEC_TARGET, fin: dict | None = None, asks: list | None = None,
-                   date: str | None = None, show_work_order: bool = True) -> list:
+                   date: str | None = None, show_work_order: bool = True, asks_later: list | None = None) -> list:
     """The agency pitch: the presented story (merges applied, team before the ask), an Appendix
     divider, then the backup in story order. Numbering, the trace and footnotes follow this order.
     One recommended idea by default; as many routes as the brief asks for when it asks (routes);
@@ -2023,7 +2117,7 @@ def _arrange_pitch(S: list, supported: set | None = None, routes: int = 1, messa
         from . import show_work   # noqa: PLC0415   (deck/show_work.py); a storyline the person set at gate 1 keeps its own beats instead
         story, backup = show_work.agency_story(S, _work_first(S, shown), limit or target or spec.PITCH_TARGET, routes)
         backup = [x for x in backup if x["type"] != "appendix"]
-        return _close_pitch(story, backup, early, fin, asks, date)
+        return _close_pitch(story, backup, early, fin, asks, date, asks_later)
     keep = {id(x) for x in shown_charts + shown}   # by identity: two slides can hold equal content
     keep |= {id(x) for x in S if x.get("beat") and x.get("beat_kept")}   # deck-beat-editor: a beat in the person's storyline is presented
     keep |= {id(x) for x in S if x.get("role") == "brief_gaps"}   # brief gaps: presented, never moved behind the divider or trimmed
@@ -2051,7 +2145,7 @@ def _arrange_pitch(S: list, supported: set | None = None, routes: int = 1, messa
     cap = spec.PITCH_CAP if cap is _SPEC_TARGET else cap
     if spec.LOOK_V3 and not limit and cap is not None and len(story) > cap:   # UAT round 4 F29: the type's cap holds (folds first, then moves)
         story, backup = _to_cap(S, story, backup, cap, keep)
-    return _close_pitch(story, backup, supply, fin, asks, date)
+    return _close_pitch(story, backup, supply, fin, asks, date, asks_later)
 
 
 def _takes_agency_order(profile: dict | None) -> bool:
@@ -2075,6 +2169,18 @@ CLOSE_ASKS = 2
 _GENERIC_ASK = re.compile(r"(?i)^\s*answer the\b.*\bopen\b")
 
 
+def finish_fallback() -> str:
+    """The close's generic next step (finish.close_blocks, when nothing is open and no date is given): a real ask folded in replaces it."""
+    return "Agree the next working session and its date."
+
+
+def research_asks(inp, kind: str) -> list:
+    """deck-carry fix 1: the open questions a carried Research document left (inputs.apply_research_notes), of one ``ask`` kind: ``confirm``
+    (what the research asks the client to confirm: they lead the close's asks with the brief's own) or ``not_researched`` (after the decision)."""
+    return list(dict.fromkeys(str(q["question"]).strip() for q in getattr(inp, "open_questions", None) or []
+                              if isinstance(q, dict) and q.get("from") == "research" and q.get("ask") == kind and str(q.get("question") or "").strip()))
+
+
 def fold_asks(story: list, qs: list, date: str | None) -> bool:
     """The close (next_step) carries the client's first CLOSE_ASKS asks as its rows, in place of the generic 'Answer the questions the brief
     leaves open' line; a stated decision date stays as its own row. Its note no longer cites an appendix list (under the ten-slide target
@@ -2087,7 +2193,8 @@ def fold_asks(story: list, qs: list, date: str | None) -> bool:
     if bl is None:
         bl = {"kind": "bullets", "items": []}
         ask["blocks"] = ask["blocks"] + [bl]
-    rows = [i for i in bl.get("items") or [] if not (isinstance(i, dict) and _GENERIC_ASK.match(str(i.get("text") or "")))]
+    rows = [i for i in bl.get("items") or [] if not (isinstance(i, dict) and (_GENERIC_ASK.match(str(i.get("text") or ""))
+                                                                              or str(i.get("text") or "") == finish_fallback()))]   # a real ask replaces the generic next step
     key = lambda t: re.sub(r"\W+", " ", str(t).lower()).strip()   # noqa: E731
     from .validate import _texts   # noqa: PLC0415
     have = {key(t) for x in story for t, _ in _texts(x)}   # an ask a presented slide already says (the brief's open questions) is not said twice
@@ -2107,12 +2214,14 @@ def fold_asks(story: list, qs: list, date: str | None) -> bool:
                 f"No decision date in the inputs: ask it in the room (“{DECISION_ASK}”), never shown as a blank.")
     else:
         note = ""
+    rest = [q for q in qs if q not in top and not any(key(q) in h for h in have)]
+    more = ("Also to ask:\n" + "\n".join(f"- {q}" for q in rest)) if rest else ""   # deck-carry fix 1: what did not fit is said to the presenter
     ask["notes"] = "\n\n".join(x for x in [re.sub(r"No decision date in the inputs: it is asked for in the appendix list, never shown as a blank\.\s*", "",
-                                                     str(ask.get("notes") or "")).strip(), note] if x)
+                                                     str(ask.get("notes") or "")).strip(), note, more] if x)
     return True
 
 
-def _close_pitch(story: list, backup: list, supply: list, fin: dict | None, asks: list | None, date: str | None) -> list:
+def _close_pitch(story: list, backup: list, supply: list, fin: dict | None, asks: list | None, date: str | None, later: list | None = None) -> list:
     """The end of a pitch's arrangement: the client's asks as one appendix list, the 'To supply' part, and the Appendix divider before
     the backup. ``supply``: the placeholder slides that wait for a person."""
     supply = list(supply)
@@ -2120,7 +2229,7 @@ def _close_pitch(story: list, backup: list, supply: list, fin: dict | None, asks
     if fin is not None:
         from . import finish   # noqa: PLC0415
     if fin is not None and spec.FINISH:   # the ask is clean: what only the client can give is one tidy appendix list, never a line on the close
-        qs = finish.client_asks(asks or [], supply, date)
+        qs = finish.client_asks(asks or [], supply, date, later)
         if qs:
             shown, rest = qs[:spec.CLIENT_ASKS_MAX], qs[spec.CLIENT_ASKS_MAX:]
             asks_slide = _slide("questions", spec.CLIENT_ASKS_TITLE, [{"kind": "bullets", "items": [{"text": q, "basis": "meta"} for q in shown]}],
@@ -2225,8 +2334,8 @@ def _split_said(text, said: dict) -> tuple:
 
 def _say_once(S: list) -> None:
     """deck-look (fix 2, Q13): no sentence is said twice on the presented slides (the story, before the Appendix divider). In story order,
-    only the REPEATED SENTENCES move, never the line or block around them: an idea title keeps its sentences no earlier slide said, and only
-    when none is left does it lead with its own stage text (its first statement becomes its title, so the idea says what it is); a copy
+    only the REPEATED SENTENCES move, never the line or block around them: an idea title (the campaign line) stays whole while any of its
+    sentences is new, and only when every one was said before does it lead with its own stage text (its first statement becomes its title, so the idea says what it is); a copy
     line keeps its new sentences ("Every drop has a story. Book your free leak check at lumen.ie today." keeps the call to action), a line
     left empty leaves, and a block left with no line leaves the slide. What leaves goes to the slide's notes verbatim, after
     spec.SAID_ONCE_NOTE, so no word is lost and none is written. A slide left with nothing else keeps its own layout rules (a statement
@@ -2243,9 +2352,8 @@ def _say_once(S: list) -> None:
             rest, gone, first = _split_said(sl["title"], said)
             if gone:
                 st = next((b for b in sl["blocks"] if b["kind"] == "statement" and str(b.get("text") or "").strip()), None)
-                if rest.strip():
-                    moved.append(f"{spec.SAID_ONCE_NOTE.format(n=first)} {' '.join(gone)}")
-                    sl["title"] = rest
+                if rest.strip():   # the campaign line is one line: its new part keeps the part an earlier slide said (the idea slide carries the line)
+                    pass
                 elif st is not None:
                     moved.append(f"{spec.SAID_ONCE_NOTE.format(n=first)} {sl['title']}")
                     sl["title"] = str(st["text"]).strip()
@@ -2316,7 +2424,8 @@ def _long_copy_answers(S: list) -> int:
         out = []
         for b in sl["blocks"]:
             if b["kind"] == "copy" and str(b.get("answer") or "").strip():
-                out += [{**b, "answer": ""}, {"kind": "small", "text": str(b["answer"]).strip(), "basis": b.get("basis", "creative")}]
+                out += [{**b, "answer": ""}, {"kind": "small", "text": str(b["answer"]).strip(), "basis": b.get("basis", "creative"),
+                                              **({"aside": b["answer_aside"]} if b.get("answer_aside") else {})}]   # a presenter's line at lean stays one
                 n += 1
             else:
                 out.append(b)
