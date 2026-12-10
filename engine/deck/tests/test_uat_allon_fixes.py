@@ -325,3 +325,30 @@ def test_the_mockup_signs_off_with_the_supplied_logo(run, tmp_path):
     prs = Presentation(str(tmp_path / "typed" / "deck.pptx"))
     assert "Mock-up brand" in [sh.name for sh in prs.slides[order.index(_ex(run)[0])].shapes]   # no logo supplied: the name is typed
     assert mockup.logo_of({"meta": {}, "assets": {}}) is None
+
+
+@pytest.mark.parametrize("text,word,is_name", [
+    ("Show the Lumen Water logo on every execution.", "Show", False),   # an instruction: the verb leads it
+    ("Use plain words in every piece.", "Use", False),
+    ("Include a way to read the meter.", "Include", False),
+    ("Always say litres.", "Always", False),
+    ("Kind dominates the category.", "Kind", True),                     # the subject of its sentence: a brand
+    ("Kind is the leader here.", "Kind", True),
+    ("Will, a retired farmer, keeps a yard.", "Will", True),            # set off as a person
+    ("We show it. Then Show appears on the van.", "Show", True),        # capitalised mid-sentence elsewhere
+])
+def test_a_sentence_first_common_word_is_a_name_only_as_its_subject(text, word, is_name):
+    assert (word in lint.names_used(text)) is is_name
+
+
+def test_the_customer_email_card_passes_with_the_briefs_mandatories():
+    from types import SimpleNamespace
+    inp = SimpleNamespace(brief={"mandatories": {"value": ["Show the Lumen Water logo on every execution.", "Use litres, never bill figures.",
+                                                           "Include the helpline on the email."]},
+                                 "tone_world_assets": {"value": ["Warm", "Plain", "Local", "Never preachy"]}})
+    names = scene.names_for(inp, "Lumen Water", ["Use less water"])
+    assert not {"Show", "Use", "Include", "Warm", "Never"} & set(names) and "Lumen" in names
+    card = {"key_visual": "a warm artwork of a single sheet of paper resting on a family kitchen table, a little steam rising above it",
+            "setting": "an ordinary family home", "not": ["not a shop", "no screen, inbox or words shown"]}
+    s = scene.subject_of(card, {}, banned=BANNED)
+    assert lint.lint_scene(s, BANNED, lint.name_words(names)) is None
