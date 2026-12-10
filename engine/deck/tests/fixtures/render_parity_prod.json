@@ -2771,8 +2771,8 @@
   ]
  },
  "investor_seed": {
-  "html_sha256": "cd56532e7114d70529b135cf72c9153697eaf67621c9be656c0d050049efa4cd",
-  "layouts_sha256": "1d35760ff9febc8b6258c54619971c1c97200665adcc9cdac05fefec41db17a2",
+  "html_sha256": "3828abe923cadd12a063313c893250f6563d90fc323150a34056eb5604f4e633",
+  "layouts_sha256": "05a21ec372850740526c973aaac2e8f551c528179bd06ee5a8ddabb5fa04cb84",
   "pptx": [
    [
     [
@@ -2910,73 +2910,18 @@
      null
     ],
     [
-     "Hairline",
-     "Connector",
-     [
-      0.65,
-      1.15,
-      0.0,
-      5.6
-     ],
-     null
-    ],
-    [
-     "Hairline",
-     "Connector",
-     [
-      5.64,
-      1.15,
-      0.0,
-      5.6
-     ],
-     null
-    ],
-    [
-     "Hairline",
-     "Connector",
-     [
-      12.68,
-      1.15,
-      0.0,
-      5.6
-     ],
-     null
-    ],
-    [
      "Title",
      "Shape",
      [
-      0.85,
-      1.3,
-      4.52,
-      1.93
+      0.65,
+      0.94,
+      12.03,
+      0.64
      ],
-     "Small farms lose water to guesswork"
+     "Small farms lose water to guesswork"
     ],
     [
-     "slot:figure",
-     "Shape",
-     [
-      0.85,
-      5.41,
-      4.52,
-      1.19
-     ],
-     "Farms lose water to guesswork."
-    ],
-    [
-     "slot:points",
-     "Shape",
-     [
-      5.97,
-      3.67,
-      6.52,
-      0.56
-     ],
-     "Farms lose water to guesswork"
-    ],
-    [
-     "Rectangle 10",
+     "Rectangle 5",
      "Shape",
      [
       0.65,
@@ -3323,22 +3268,11 @@
      "We are raising a seed round of €1.5m"
     ],
     [
-     "slot:lead",
-     "Shape",
-     [
-      0.65,
-      3.54,
-      9.04,
-      0.52
-     ],
-     "A seed round of €1.5m."
-    ],
-    [
      "Hairline",
      "Connector",
      [
       0.69,
-      4.44,
+      3.99,
       0.0,
       0.5
      ],
@@ -3349,14 +3283,14 @@
      "Shape",
      [
       0.97,
-      4.44,
+      3.99,
       8.22,
       0.5
      ],
      "Build the irrigation planning tool"
     ],
     [
-     "Rectangle 8",
+     "Rectangle 7",
      "Shape",
      [
       0.65,
