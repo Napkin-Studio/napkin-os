@@ -369,6 +369,9 @@ def requests_of(run: dict) -> list:
 
 #: deck-simple-page: the parts the person asked to be written fresh rather than reused from a source (inputs.fresh_parts), in this order.
 FRESH_PARTS = ("story", "idea", "exec", "plan", "case")
+#: The same parts as the engine names them (engine/deck/sourced.py FRESH_PARTS, which refuses any other name with a 400): the page and the
+#: document say story and exec, the engine storyline and executions. Translated once, here, as the request is built.
+ENGINE_PART = {"story": "storyline", "idea": "idea", "exec": "executions", "plan": "plan", "case": "case"}
 #: The research the deck carries as its own members (facts, findings), named in inputs.exclude_upstream when the person unticks Research.
 RESEARCH_TOKEN = "research"
 EXCLUDE_MAX = 64
@@ -541,7 +544,7 @@ def start(req, caps, settings, jid):
     if excluded:   # deck-simple-page: what the person left out, sent as written (the engine keys its run on it and drops the same)
         body["inputs"]["exclude_upstream"] = excluded
     if fresh:   # deck-simple-page: the parts to write fresh instead of reusing what a source says
-        body["inputs"]["fresh_parts"] = fresh
+        body["inputs"]["fresh_parts"] = [ENGINE_PART[p] for p in fresh]
     approver = str((((inputs.get("pictures") or {}).get("approval") or {}).get("user")) or "")
     if approver:
         body["approver"] = approver

@@ -748,7 +748,7 @@ def test_unticked_sources_never_reach_the_engine_and_the_lists_go_through(deck, 
     tu = sent["territories_upstream"]["data"]
     assert [g["territory_id"] for g in tu["greenlit"]] == ["t_a"] and tu["sends"][0]["territory_ids"] == ["t_a"]
     assert sent["inputs"]["exclude_upstream"] == ["doc-brief", "doc-terr#t_b", "doc-brand", "research"]
-    assert sent["inputs"]["fresh_parts"] == ["story", "case"], "only the five parts, each once, in the contract's order"
+    assert sent["inputs"]["fresh_parts"] == ["storyline", "case"], "only the five parts, each once, in the contract's order, as the engine names them"
     assert host.data["inputs"]["exclude_upstream"][0] == "doc-brief", "the document itself is never written"
     from napkin.handlers import build_deck as bd   # what does not fit is dropped, never forwarded
     assert bd.exclusions_of({"exclude_upstream": ["a", 7, " ", "a", "x" * 300]}) == ["a"]
@@ -770,3 +770,30 @@ def test_every_route_unticked_leaves_the_territories_document_out(deck, monkeypa
     host.data["inputs"]["exclude_upstream"] = ["doc-terr#t_a", "doc-terr#t_b"]
     build(deck, host)
     assert "territories_upstream" not in fake.posts[0]
+
+
+def _engine_fresh_parts() -> tuple:
+    """The part names the engine accepts, read from its own source (engine/deck/sourced.py FRESH_PARTS), so this test fails the day the two
+    sides drift apart again (PR 434 review: the page's story/exec reached the engine untranslated and every Write fresh build was a 400)."""
+    import ast
+    from pathlib import Path
+    tree = ast.parse((Path(__file__).resolve().parents[2] / "engine" / "deck" / "sourced.py").read_text())
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "FRESH_PARTS" for t in node.targets):
+            return tuple(ast.literal_eval(node.value))
+    raise AssertionError("engine/deck/sourced.py has no FRESH_PARTS")
+
+
+@pytest.mark.parametrize("asked", [["story"], ["exec"], ["story", "idea", "exec", "plan", "case"]], ids=["storyline", "executions", "rest-fresh"])
+def test_write_fresh_sends_only_names_the_engine_accepts(deck, monkeypatch, asked):
+    """Write fresh on Storyline, on Executions, and Write the rest fresh (every part): what reaches the engine passes its own check."""
+    fake = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
+    host = _sources_host()
+    host.data["inputs"]["fresh_parts"] = asked
+    build(deck, host)
+    sent = fake.posts[0]["inputs"]["fresh_parts"]
+    accepted = _engine_fresh_parts()
+    assert sent and all(p in accepted for p in sent), f"{sent} must all be among the engine's {accepted}"
+    assert len(sent) == len(asked)
+    from napkin.handlers import build_deck as bd
+    assert set(bd.ENGINE_PART) == set(bd.FRESH_PARTS) and set(bd.ENGINE_PART.values()) == set(accepted), "every page part has an engine name"
