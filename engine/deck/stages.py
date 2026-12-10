@@ -561,6 +561,40 @@ def part_fields(fields: tuple, wanted: set | None) -> list:
         return list(fields)
     own = [f for f in fields if FIELD_TYPE.get(f) in wanted]
     return own + (["chain"] if "chain" in fields and own else [])
+#: deck-lineup-ui (Add a slide): the slide types stage d can write one at a time, on a person's ask, after the deck is built.
+REQUEST_TYPES = tuple(dict.fromkeys(FIELD_TYPE.values()))
+
+
+def request_fields(slide_type: str) -> tuple:
+    """``(part, check, fields)``: the stage d part that writes a slide type asked for on its own (Add a slide) and that type's fields."""
+    for part, check, fields in (("plan", "d_plan", PLAN_FIELDS), ("case", "d_case", CASE_FIELDS)):
+        own = [f for f in fields if FIELD_TYPE.get(f) == slide_type]
+        if own:
+            return part, check, own
+    raise ValueError(f"{slide_type!r} is not a slide stage d writes on its own")
+
+
+def write_slide(inp, st: dict, profile: dict | None, slide_type: str) -> tuple[dict, dict]:
+    """Add a slide (deck-lineup-ui): ONE call on stage d's model, prompt and rules for one slide type's fields only, as idea_in_parts writes
+    its plan and case parts (plan_part / case_part naming just those fields, the idea and executions already written as context, the
+    part's own field check and re-ask). Returns ``(fields, usage)``: only the keys that part writes for that type (and their companions)."""
+    part, check, fields = request_fields(slide_type)
+    d = st.get("d") or {}
+    user = idea_input(inp, st)[0]
+    core = {k: d[k] for k in ("campaign_line", "idea", "how_it_answers") if d.get(k)}
+    work = [{k: x.get(k) for k in ("id", "channel", "role", "copy", "answer")} for x in d.get("executions") or [] if isinstance(x, dict)]
+    ctx = f"\n<idea>{json.dumps(core, ensure_ascii=False)}</idea>\n<executions>{json.dumps(work, ensure_ascii=False)}</executions>"
+    if part == "case":
+        meas = d.get("measurement") if isinstance(d.get("measurement"), list) else []
+        ctx += f"\n<measurement>{json.dumps(meas, ensure_ascii=False)}</measurement>"
+    usages: list = []
+    obj = _part(f"{part}_{slide_type}", check, user + ctx + (plan_part(fields) if part == "plan" else case_part(fields)),
+                _sysmsg("d_idea.md", "d", profile), usages, expect={"fields": fields})
+    usage = _sum(usages)
+    usage.update(calls=sum(int(u.get("calls", 1) or 0) for u in usages))
+    return _owned(obj if isinstance(obj, dict) else {}, tuple(fields)), usage
+
+
 #: Per thread (documents build side by side): the folder parts are kept in, and the check the next _call is held to.
 _PART = threading.local()
 

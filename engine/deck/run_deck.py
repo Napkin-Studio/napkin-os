@@ -1517,6 +1517,15 @@ def main(argv=None):
                     help="the person's recorded 'Make this slide' asks from the Deck page (JSON [{id, by: human:<id>, at}], the document's run.add_slides): "
                          "each is built in like --add-slide, but one past the 15-slide ceiling, or one the reserve no longer holds, is listed in "
                          "meta.present.refused with why and the deck is built without it")
+    ap.add_argument("--lineup", type=Path, metavar="FILE",
+                    help="deck-lineup-ui: the person's line-up from the storyline sign-off (JSON {lineup: [slide types], by: human:<id>, at}, the "
+                         "document's run.lineup_choice): the type's line-up for this run; what they left out waits in More slides you can add")
+    ap.add_argument("--move-out", type=Path, metavar="FILE",
+                    help="deck-lineup-ui: the person's Move out asks on presented slides (JSON [{id, by: human:<id>, at}], the document's "
+                         "run.move_out): each slide is held back beside the deck; the cover, a core slide and a must-have's only answer stay")
+    ap.add_argument("--write-slides", type=Path, metavar="FILE",
+                    help="deck-lineup-ui: Add a slide (JSON [{type, by: human:<id>, at}], the document's run.write_slides): each slide type is "
+                         "written once by one stage d call (live only), recorded in slide_writes.json, and presented")
     ap.add_argument("--slide-level", type=Path, metavar="FILE",
                     help="package 67: the slide view's whole-slide actions from the Deck page (JSON {edits: [review.edits slide_again and undo "
                          "entries], appendix: [review.appendix moves]}): each slide asked for is written again once (live only) and put back on "
@@ -1768,6 +1777,20 @@ def main(argv=None):
         raise SystemExit(f"refused: {e}")
     profile = profiles.load(choice["type"])
     kind = profile["kind"]                     # which assembler: agency or investor
+    from . import lineup as lineup_mod   # noqa: PLC0415  deck-lineup-ui: the person's line-up, Move out and Add a slide
+    try:
+        raw_lineup = json.loads(a.lineup.read_text()) if a.lineup else None
+        write_asks, write_left = lineup_mod.check_write_asks(profile, json.loads(a.write_slides.read_text())) if a.write_slides else ([], [])
+        move_asks = json.loads(a.move_out.read_text()) if a.move_out else None
+    except (OSError, ValueError) as e:   # lineup.AskError is a ValueError, as is a file that is not JSON
+        raise SystemExit(f"refused: {e}") from None
+    try:
+        lineup_ask = lineup_mod.check_lineup_ask(profile, raw_lineup)
+    except lineup_mod.AskError as e:   # one made for another type, or one this type cannot present: the type's own line-up, and why
+        lineup_ask, rep["lineup_left_out"] = None, str(e)
+    base_profile = profile
+    if lineup_ask:   # the slides written stay the same: only which are presented changes
+        profile = profiles.with_lineup(profile, lineup_ask["lineup"])
     rec = profiles.recipe(profile, a.format) if profiles.recipes_on() else None   # deck-types: resolved once (None with the flag off)
     if rec and not a.pictures_asked and a.pictures is not None:
         a.pictures = rec["pictures"]["on"]   # the person set no picture preference: the type's default (only where pictures were asked for at all)
@@ -1868,6 +1891,13 @@ def main(argv=None):
     if (st.get("c") or {}).get("from_territories"):   # the routes' own words are inputs: a figure in a line is the person's, not invented
         inp.carried_text = json.dumps(st["c"].get("territories"), ensure_ascii=False)
     _criterion_answers(a, inp, st, profile, rep)
+    if write_asks or write_left:   # deck-lineup-ui: Add a slide, each written once (live only) beside this stage d, and presented
+        got = lineup_mod.write_asked(a.stages, write_asks, inp, st, profile, a.live)
+        rep["write_slides"] = got["rows"] + write_left
+        if got.get("usage"):
+            rep["stages"]["d_on_request"] = {"source": "live", **got["usage"]}
+        if got["written"]:
+            profile = profiles.with_lineup(base_profile, (lineup_ask or {}).get("lineup"), extra=got["written"])
 
     t = time.time()
     fp = a.stages / "fit.json"   # the fit judge reads an assembled deck; its verdicts decide what a pitch presents
@@ -1911,10 +1941,10 @@ def main(argv=None):
         extra["production"] = True
         _doc = (prod_up[1] if prod_up else getattr(picker_src, "doc", None)) or {}
         extra["working_title"] = str(((_doc.get("project") or {}) if isinstance(_doc, dict) else {}).get("title") or "")   # the name Start prefilled: not a cover title
-    if a.max_slides is not None or a.add_slide or a.slide_asks:   # the ten-slide cap: the person asks for more slides, or for slides from the reserve
+    if a.max_slides is not None or a.add_slide or a.slide_asks or move_asks:   # the ten-slide cap: the person asks for more slides, or for slides from the reserve
         try:
             asked = json.loads(a.slide_asks.read_text()) if a.slide_asks else None   # package 40: 'Make this slide', as the document records it
-            extra["present"] = assemble.check_present_ask(a.max_slides, a.add_slide, asked)
+            extra["present"] = assemble.check_present_ask(a.max_slides, a.add_slide, asked, move_asks)
         except (OSError, ValueError) as e:   # assemble.ReserveError is a ValueError, as is a file that is not JSON
             raise SystemExit(f"refused: {'--slide-asks: ' if not isinstance(e, assemble.ReserveError) else ''}{e}") from None
 
@@ -1943,6 +1973,10 @@ def main(argv=None):
         rep["supply_questions"] = supply + [c for c in intake.gap_questions(assemble.investor_gaps(deck)) if c["id"] not in have]
     rep["confirm"] = intake.confirm_summary(deck, intake.stamp_confirm(deck, inp))   # what to confirm, and how much a person has verified or supplied
     _stamp_type(deck, profile, choice, a.format)
+    if lineup_ask or rep.get("write_slides") or rep.get("lineup_left_out"):   # deck-lineup-ui: the line-up presented, the person's, the slides they had written
+        deck["meta"]["lineup"] = {"lineup": list(profile.get("lineup") or []), **({"by": lineup_ask["by"], "at": lineup_ask["at"]} if lineup_ask else {}),
+                                  **({"written": rep["write_slides"]} if rep.get("write_slides") else {}),
+                                  **({"left_out": rep["lineup_left_out"]} if rep.get("lineup_left_out") else {})}
     size = _resolve_size(a, deck, deck_ctx, rec, answers)
     if size != spec.SIZE_DEFAULT:   # the report names the size only when it is not 16:9
         rep["size"] = dict(deck["meta"]["preferences"]["size"])

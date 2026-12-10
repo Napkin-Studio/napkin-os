@@ -1593,7 +1593,8 @@
        "over_cap",
        "backup",
        "to_supply",
-       "client_asks"
+       "client_asks",
+       "moved_out"
       ]
      },
      "why": {

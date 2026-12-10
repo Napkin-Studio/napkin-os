@@ -173,6 +173,53 @@ def add_slides_of(run: dict) -> list:
     return out[:ADD_SLIDES_MAX]
 
 
+_PERSON = re.compile(r"human:\S{1,120}")
+_TYPE = re.compile(r"[a-z_]{1,40}")
+#: The most slide types one deck has written on request (engine deck.lineup.WRITES_MAX).
+WRITE_SLIDES_MAX = 6
+
+
+def _asked(q) -> bool:
+    return isinstance(q, dict) and isinstance(q.get("by"), str) and bool(_PERSON.fullmatch(q["by"])) \
+        and isinstance(q.get("at"), str) and bool(q["at"].strip()) and len(q["at"]) <= 64
+
+
+def lineup_of(run: dict) -> dict | None:
+    """deck-lineup-ui: the person's line-up from the storyline sign-off, ``run.lineup_choice {type, lineup: [slide types], by, at}``, sent
+    on every build as ``lineup`` (the engine presents exactly that, and leaves out, with why, one made for another deck type). A choice
+    that is not a list of slide types by a person at a time is left out, so it never stops the deck from building."""
+    lc = run.get("lineup_choice")
+    if not (_asked(lc) and isinstance(lc.get("lineup"), list) and 0 < len(lc["lineup"]) <= ADD_SLIDES_MAX
+            and all(isinstance(t, str) and _TYPE.fullmatch(t) for t in lc["lineup"])):
+        return None
+    return {**({"type": lc["type"]} if isinstance(lc.get("type"), str) and _TYPE.fullmatch(lc["type"]) else {}),
+            "lineup": list(lc["lineup"]), "by": lc["by"], "at": lc["at"]}
+
+
+def move_out_of(run: dict) -> list:
+    """deck-lineup-ui: the person's Move out asks on presented slides, ``run.move_out [{id, by, at}]`` (the reverse of Make this slide),
+    sent on every build as ``move_out`` (those three keys only); a bad entry is left out, the first ask for an id kept."""
+    out, seen = [], set()
+    for q in run.get("move_out") if isinstance(run.get("move_out"), list) else []:
+        if not (_asked(q) and isinstance(q.get("id"), str) and _RESERVE_ID.match(q["id"]) and q["id"] not in seen):
+            continue
+        seen.add(q["id"])
+        out.append({"id": q["id"], "by": q["by"], "at": q["at"]})
+    return out[:ADD_SLIDES_MAX]
+
+
+def write_slides_of(run: dict) -> list:
+    """deck-lineup-ui: Add a slide, ``run.write_slides [{type, by, at}]``: the slide types the person asked to have written, sent on every
+    build as ``write_slides``; the engine writes each once (live only) and presents it. A bad entry is left out, the first ask for a type kept."""
+    out, seen = [], set()
+    for q in run.get("write_slides") if isinstance(run.get("write_slides"), list) else []:
+        if not (_asked(q) and isinstance(q.get("type"), str) and _TYPE.fullmatch(q["type"]) and q["type"] not in seen):
+            continue
+        seen.add(q["type"])
+        out.append({"type": q["type"], "by": q["by"], "at": q["at"]})
+    return out[:WRITE_SLIDES_MAX]
+
+
 def with_production(data: dict, pu) -> dict:
     """``data`` with the carried Production project put back whole under ``upstream.<id>``. The host sends ``clan.data.upstream`` as an index
     (middleware-api.md §1) and the project beside it as ``clan.production_upstream {id, data}``; the marks and the engine read the project from
@@ -553,6 +600,13 @@ def start(req, caps, settings, jid):
     make = add_slides_of(run)
     if make:   # package 40: the held-back slides the person asked to be made; the engine builds them in, never past 15 presented
         body["add_slides"] = make
+    lu, mo, ws = lineup_of(run), move_out_of(run), write_slides_of(run)
+    if lu:   # deck-lineup-ui: the line-up the person approved at the storyline sign-off
+        body["lineup"] = lu
+    if mo:   # deck-lineup-ui: Move out, the presented slides the person sent back beside the deck
+        body["move_out"] = mo
+    if ws:   # deck-lineup-ui: Add a slide, the slide types the person asked to have written
+        body["write_slides"] = ws
     if inputs.get("text_mode") in ("condense", "preserve"):   # the person's choice: condense lets the repair loop move points to the notes and shorten
         body["inputs"]["text_mode"] = inputs["text_mode"]
     if isinstance(data.get("review"), dict) and data["review"]:   # the person's whole review (pictures, picture actions in review.pictures, and pins): the picture step reads it, the engine takes the pins from it

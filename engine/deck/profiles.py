@@ -550,7 +550,89 @@ def wanted_types(profile: dict | None) -> set | None:
     line-up) writes everything, as before."""
     if not profile or not profile.get("lineup"):
         return None
-    return set(profile["lineup"]) | set(profile.get("alternatives") or []) | set(profile.get("core") or [])
+    return set(profile["lineup"]) | set(profile.get("alternatives") or []) | set(profile.get("core") or []) | set(profile.get("set_aside") or [])
+
+
+# ---------------------------------------------------------------- the line-up the person approves (deck-lineup-ui, design step 3)
+#: A slide type in the words the storyline sign-off and the Deck page show (plain, short: the page's people are not technical).
+SLIDE_WORDS = {
+    "title": "Cover", "objective": "The objective", "brief_restated": "Your brief", "scoring": "How you will score it",
+    "criterion_answer": "Our answers to your criteria", "real_question": "The real question", "chart": "A chart of the market",
+    "insight": "The insight", "audience": "The audience", "proposition": "The proposition", "territory": "A route",
+    "territory_choice": "Our pick and why", "idea": "The idea", "execution": "A piece of the work", "concept": "The concept",
+    "channel_roles": "What each channel does", "innovation": "What is new", "guardrails": "Guardrails", "process": "How we would work",
+    "measurement": "How we measure it", "measurement_plan": "The measurement plan", "timeline": "Timeline", "investment": "Investment",
+    "team": "The team", "credentials": "Our work", "next_step": "Next step", "problem": "The problem", "why_now": "Why now",
+    "solution": "The solution", "product": "The product", "market": "The market", "business_model": "Business model",
+    "traction": "Traction", "what_we_know": "What we know", "competition": "Competition", "gtm": "Go to market",
+    "financials": "Financials", "upside": "Upside", "founders": "The founders", "ask": "The ask", "risks": "Risks",
+    "close": "Close", "questions": "Questions for you", "conflicts": "Open points",
+}
+
+
+def slide_words(t: str) -> str:
+    """A slide type in plain words (SLIDE_WORDS), else its name read out."""
+    return SLIDE_WORDS.get(t) or str(t).replace("_", " ").capitalize()
+
+
+class LineupError(ValueError):
+    """A line-up the person sent that this deck type cannot present: the message says why, in plain words."""
+
+
+def check_lineup(profile: dict, chosen) -> list:
+    """The person's line-up from the storyline sign-off, checked against the type's own: a list of slide types, each from the type's line-up
+    or its alternatives (a type named twice there may be named twice here), with every core slide of the line-up kept. Returns the list;
+    raises LineupError. A type without a line-up (the agency pitch keeps its designed show-the-work order) takes none."""
+    if not profile.get("lineup"):
+        raise LineupError(f"the {profile['label'].lower()} keeps its own order: it has no line-up to change")
+    if not isinstance(chosen, list) or not chosen or not all(isinstance(t, str) for t in chosen):
+        raise LineupError("the line-up must list the slide types to present")
+    room: dict = {}
+    for t in list(profile["lineup"]) + list(profile.get("alternatives") or []):
+        room[t] = room.get(t, 0) + 1
+    for t in chosen:
+        if room.get(t, 0) <= 0:
+            raise LineupError(f"“{slide_words(t)}” is not one of this deck type's slides" if t not in room
+                              else f"“{slide_words(t)}” is named more often than this deck type has it")
+        room[t] -= 1
+    gone = [t for t in profile.get("core") or [] if t in profile["lineup"] and t not in chosen]
+    if gone:
+        raise LineupError(f"“{slide_words(gone[0])}” is always shown in this deck type, so it cannot be left out")
+    return list(chosen)
+
+
+def with_lineup(profile: dict, chosen: list | None = None, extra: list | None = None) -> dict:
+    """The type as this run presents it (a copy; the type on disk never changes). ``chosen`` (check_lineup's list): the person's line-up;
+    what they left out of the type's own line-up is ``set_aside`` (still written, waiting in More slides you can add, but never brought
+    back to fill spare room as an alternative is), so the slides written are the same. ``extra``: slide types written on request (Add a slide), presented after the line-up's own. A type with
+    no line-up is returned as it is: its slides written on request are built into its arranged story as any slide of its menu."""
+    if not profile.get("lineup") or not (chosen or extra):
+        return profile
+    p = copy.deepcopy(profile)
+    pool = list(p["lineup"]) + list(p.get("alternatives") or [])
+    for t in chosen or []:
+        pool.remove(t)
+    lineup = list(chosen) if chosen else list(p["lineup"])
+    p["lineup"] = lineup + [t for t in extra or [] if t not in lineup]
+    alts = list(p.get("alternatives") or [])
+    p["alternatives"] = [t for t in dict.fromkeys(alts) if t not in p["lineup"] and t in pool]
+    p["set_aside"] = [t for t in dict.fromkeys(pool) if t not in p["lineup"] and t not in p["alternatives"]] if chosen else []
+    return p
+
+
+def lineup_view(profile: dict, request_types=()) -> dict | None:
+    """What the storyline sign-off shows (run.lineup): the type's line-up in order, its alternatives and its core slides, each in plain words,
+    and ``more``: the slide types a person may have written on request (Add a slide): in the type's menu (spine and appendix), of a kind
+    stage d writes one at a time (``request_types``), and not written for this type already. None for a type with no line-up."""
+    if not profile.get("lineup"):
+        return None
+    wanted = wanted_types(profile) or set()
+    menu = list(dict.fromkeys(list(profile["spine"]) + list(profile.get("appendix") or [])))
+    more = [t for t in menu if t in set(request_types) and t not in wanted] if "d" in profile["stages"] else []
+    item = lambda t: {"type": t, "label": slide_words(t)}   # noqa: E731
+    return {"type": profile["id"], "label": profile["label"], "lineup": [item(t) for t in profile["lineup"]],
+            "alternatives": [item(t) for t in profile.get("alternatives") or []], "core": list(profile.get("core") or []),
+            "more": [item(t) for t in more]}
 
 
 _CACHE: dict = {}
