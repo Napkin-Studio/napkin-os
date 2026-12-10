@@ -1,6 +1,6 @@
 {
  "agency_pitch": {
-  "html_sha256": "c25982ee08128bef58cbd1f0c2cab47b6897a1fb0458c6fdbfb3f544c3a7e8df",
+  "html_sha256": "392555589e529fc832685320ea64c0f4f9d0004c4f4b0ef8e1eeb4cc641f6735",
   "layouts_sha256": "567880fc55e459bb20dbcfad41476c00fcf7e527b41766b31a163c9b939546f0",
   "pptx": [
    [
@@ -1227,8 +1227,8 @@
   ]
  },
  "credentials": {
-  "html_sha256": "3a147f4420d3d4b9a2369176e856bb4861b1a7ca37d25e4088597cbbb2949e47",
-  "layouts_sha256": "0f7fc7799c803c6eb5d3d227e5765ed24e8b95231aed1cea9c17908244f8bcda",
+  "html_sha256": "20f253f514e0eaff43fb274f862455c1575d7193a390a778a5872df89575c4a8",
+  "layouts_sha256": "059fecbbda3f86b11c198d4af1e2f8b18a2f76873b72eb7d9eaa44c79ecdea7d",
   "pptx": [
    [
     [
@@ -2122,29 +2122,40 @@
      "What the work must never do"
     ],
     [
-     "Accent bar",
+     "slot:points",
      "Shape",
      [
       0.65,
-      2.25,
-      0.14,
-      4.17
+      3.49,
+      7.94,
+      0.41
      ],
-     ""
+     "What the work must always carry, and never do"
     ],
     [
-     "slot:statement",
+     "Hairline",
+     "Connector",
+     [
+      0.69,
+      4.03,
+      0.0,
+      0.96
+     ],
+     null
+    ],
+    [
+     "slot:points",
      "Shape",
      [
-      1.1,
-      2.2,
-      11.58,
-      4.22
+      0.97,
+      4.03,
+      8.22,
+      0.96
      ],
      "The brief and research set no rules here: to agree with the client."
     ],
     [
-     "Rectangle 7",
+     "Rectangle 8",
      "Shape",
      [
       0.65,
@@ -3026,7 +3037,7 @@
   ]
  },
  "investor_seed": {
-  "html_sha256": "0d918b426ae1d22cb8d48aa3608a37a56a9cbdc05cb31494c5c451d6019fd997",
+  "html_sha256": "1a73ea6280cbc7d96be50b7d4aa590f0b47ece280969bf52917b600f67399a51",
   "layouts_sha256": "2f17f46d5f8bdfb6d65dbb0448a146e35b575a96be69b0e062c4953cd0eab90b",
   "pptx": [
    [
@@ -3715,7 +3726,7 @@
   ]
  },
  "lumen_water": {
-  "html_sha256": "337c4c10ed462261ddd8ce900c68fddbaed0ea17f4e1a7f3832ee235ac797863",
+  "html_sha256": "6137e6be1f1650d27031bca67e4d279bc3cadaa3cf1b5ad760c40ef13c7334e7",
   "layouts_sha256": "5912197772ce7d53b38f5253b75da0705df136284b98560f3a5c9672f601cb23",
   "pptx": [
    [
@@ -5019,7 +5030,7 @@
   ]
  },
  "lumen_water_prompt": {
-  "html_sha256": "fa152224e29dfc618fa5dc6d937feacb14bb8230fc7f0cb62824ddae14975878",
+  "html_sha256": "95a767ddcd811ac6b7fdb8a7246a9cf9fae4e786b5b97a50d72419a291330dbf",
   "layouts_sha256": "993c7809be153923d321a86a47e567fbd8e785de19cfea3c36f2e171b5ac1386",
   "pptx": [
    [
@@ -6235,8 +6246,8 @@
   ]
  },
  "tender_response": {
-  "html_sha256": "d9125b650398ee2dab19141676f5bfda8fb2f952330f7bb704527e9f2b0b306f",
-  "layouts_sha256": "14dc7ad28f2a1092dc43a6c032cefb1d18109dc88af91b4fe4109da2ad86107b",
+  "html_sha256": "0235b0f0f351e82e124e76488fefb3136ffbcbc504785c61266eca67d2e7d1ab",
+  "layouts_sha256": "a42513970171aced473397ad44a1756ed3c756a30fbdf64e32abf3b4225ce2ed",
   "pptx": [
    [
     [
@@ -6293,6 +6304,17 @@
       0.3
      ],
      "1"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -6423,7 +6445,7 @@
      [
       5.44,
       7.77,
-      4.84,
+      3.93,
       0.3
      ],
      "Sources [1] [2]  (appendix)"
@@ -6438,6 +6460,118 @@
       0.3
      ],
      "2"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
+    ]
+   ],
+   [
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.5,
+      10.39,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Band",
+     "Shape",
+     [
+      0.65,
+      0.54,
+      10.39,
+      0.24
+     ],
+     "Your brief"
+    ],
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.84,
+      10.39,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.94,
+      6.85,
+      1.27
+     ],
+     "Your criteria, and where this presentation answers each"
+    ],
+    [
+     "slot:table",
+     "GraphicFrame",
+     [
+      0.65,
+      2.38,
+      10.39,
+      4.42
+     ],
+     null
+    ],
+    [
+     "Rectangle 6",
+     "Shape",
+     [
+      0.65,
+      7.67,
+      10.39,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "Footnotes",
+     "Shape",
+     [
+      5.44,
+      7.77,
+      3.93,
+      0.3
+     ],
+     "Sources [1]  (appendix)"
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      10.54,
+      7.77,
+      0.5,
+      0.3
+     ],
+     "3"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -6535,7 +6669,7 @@
      [
       5.44,
       7.77,
-      4.84,
+      3.93,
       0.3
      ],
      "Sources [1]  (appendix)"
@@ -6549,7 +6683,18 @@
       0.5,
       0.3
      ],
-     "3"
+     "4"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -6691,7 +6836,7 @@
      [
       5.44,
       7.77,
-      4.84,
+      3.93,
       0.3
      ],
      "Sources [1]  (appendix)"
@@ -6705,7 +6850,352 @@
       0.5,
       0.3
      ],
-     "4"
+     "5"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
+    ]
+   ],
+   [
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.5,
+      10.39,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Band",
+     "Shape",
+     [
+      0.65,
+      0.54,
+      10.39,
+      0.24
+     ],
+     "Audience"
+    ],
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.84,
+      10.39,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.94,
+      10.39,
+      0.64
+     ],
+     "Adults who mean well and run out of time"
+    ],
+    [
+     "Accent bar",
+     "Shape",
+     [
+      0.65,
+      2.87,
+      0.12,
+      3.57
+     ],
+     ""
+    ],
+    [
+     "slot:statement",
+     "Shape",
+     [
+      1.04,
+      2.81,
+      10.0,
+      3.62
+     ],
+     "Adults aged 25 to 54 in the county."
+    ],
+    [
+     "Rectangle 7",
+     "Shape",
+     [
+      0.65,
+      7.67,
+      10.39,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "Footnotes",
+     "Shape",
+     [
+      5.44,
+      7.77,
+      3.93,
+      0.3
+     ],
+     "Sources [1]  (appendix)"
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      10.54,
+      7.77,
+      0.5,
+      0.3
+     ],
+     "6"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
+    ]
+   ],
+   [
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.5,
+      10.39,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Band",
+     "Shape",
+     [
+      0.65,
+      0.54,
+      10.39,
+      0.24
+     ],
+     "Proposition"
+    ],
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.84,
+      10.39,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Hairline",
+     "Connector",
+     [
+      0.65,
+      1.15,
+      0.0,
+      6.37
+     ],
+     null
+    ],
+    [
+     "Hairline",
+     "Connector",
+     [
+      11.04,
+      1.15,
+      0.0,
+      6.37
+     ],
+     null
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.82,
+      1.45,
+      10.05,
+      0.95
+     ],
+     "Recycling is a habit"
+    ],
+    [
+     "StopLine",
+     "Connector",
+     [
+      0.97,
+      3.02,
+      9.75,
+      0.0
+     ],
+     null
+    ],
+    [
+     "StopFrom",
+     "Shape",
+     [
+      0.81,
+      2.94,
+      0.17,
+      0.17
+     ],
+     ""
+    ],
+    [
+     "StopTo",
+     "Shape",
+     [
+      10.71,
+      2.94,
+      0.17,
+      0.17
+     ],
+     ""
+    ],
+    [
+     "slot:pair",
+     "Shape",
+     [
+      0.82,
+      3.47,
+      4.79,
+      0.35
+     ],
+     "From"
+    ],
+    [
+     "slot:pair",
+     "Shape",
+     [
+      6.0,
+      3.47,
+      4.87,
+      0.35
+     ],
+     "To"
+    ],
+    [
+     "slot:pair",
+     "Shape",
+     [
+      0.82,
+      3.82,
+      4.79,
+      1.52
+     ],
+     "Recycling is a chore"
+    ],
+    [
+     "slot:pair",
+     "Shape",
+     [
+      6.0,
+      3.82,
+      4.87,
+      1.52
+     ],
+     "Recycling is a habit"
+    ],
+    [
+     "Hairline",
+     "Connector",
+     [
+      5.85,
+      3.47,
+      0.0,
+      1.86
+     ],
+     null
+    ],
+    [
+     "Hairline",
+     "Connector",
+     [
+      0.82,
+      6.18,
+      10.05,
+      0.0
+     ],
+     null
+    ],
+    [
+     "slot:rtb",
+     "Shape",
+     [
+      0.82,
+      6.47,
+      6.57,
+      0.88
+     ],
+     "Why they will believe it\nThe council sets the target in its own words"
+    ],
+    [
+     "Rectangle 17",
+     "Shape",
+     [
+      0.65,
+      7.67,
+      10.39,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "Footnotes",
+     "Shape",
+     [
+      5.44,
+      7.77,
+      3.93,
+      0.3
+     ],
+     "Sources [1]  (appendix)"
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      10.54,
+      7.77,
+      0.5,
+      0.3
+     ],
+     "7"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -6795,7 +7285,18 @@
       0.5,
       0.3
      ],
-     "5"
+     "8"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -6874,7 +7375,240 @@
       0.5,
       0.3
      ],
-     "6"
+     "9"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
+    ]
+   ],
+   [
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.5,
+      10.39,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Band",
+     "Shape",
+     [
+      0.65,
+      0.54,
+      10.39,
+      0.24
+     ],
+     "How it runs"
+    ],
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.84,
+      10.39,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.94,
+      10.39,
+      0.64
+     ],
+     "Each channel has one job"
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      0.91,
+      1.73,
+      2.94,
+      0.46
+     ],
+     "Channel"
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      4.36,
+      1.73,
+      6.42,
+      0.46
+     ],
+     "Its one job"
+    ],
+    [
+     "slot:roles",
+     "Shape",
+     [
+      0.65,
+      2.19,
+      3.37,
+      2.61
+     ],
+     ""
+    ],
+    [
+     "slot:roles",
+     "Shape",
+     [
+      0.91,
+      2.19,
+      2.94,
+      2.61
+     ],
+     "Outdoor"
+    ],
+    [
+     "slot:roles",
+     "Shape",
+     [
+      4.02,
+      2.19,
+      7.02,
+      2.61
+     ],
+     ""
+    ],
+    [
+     "Hairline",
+     "Connector",
+     [
+      4.05,
+      2.19,
+      0.0,
+      2.61
+     ],
+     null
+    ],
+    [
+     "slot:roles",
+     "Shape",
+     [
+      4.36,
+      2.19,
+      6.42,
+      2.61
+     ],
+     "Fame"
+    ],
+    [
+     "slot:roles",
+     "Shape",
+     [
+      0.65,
+      4.91,
+      3.37,
+      2.61
+     ],
+     ""
+    ],
+    [
+     "slot:roles",
+     "Shape",
+     [
+      0.91,
+      4.91,
+      2.94,
+      2.61
+     ],
+     "Radio"
+    ],
+    [
+     "slot:roles",
+     "Shape",
+     [
+      4.02,
+      4.91,
+      7.02,
+      2.61
+     ],
+     ""
+    ],
+    [
+     "Hairline",
+     "Connector",
+     [
+      4.05,
+      4.91,
+      0.0,
+      2.61
+     ],
+     null
+    ],
+    [
+     "slot:roles",
+     "Shape",
+     [
+      4.36,
+      4.91,
+      6.42,
+      2.61
+     ],
+     "Reach"
+    ],
+    [
+     "Rectangle 17",
+     "Shape",
+     [
+      0.65,
+      7.67,
+      10.39,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "Footnotes",
+     "Shape",
+     [
+      5.44,
+      7.77,
+      3.93,
+      0.3
+     ],
+     "Sources [1]  (appendix)"
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      10.54,
+      7.77,
+      0.5,
+      0.3
+     ],
+     "10"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -6972,7 +7706,7 @@
      [
       5.44,
       7.77,
-      4.84,
+      3.93,
       0.3
      ],
      "Sources [1]  (appendix)"
@@ -6986,7 +7720,18 @@
       0.5,
       0.3
      ],
-     "7"
+     "11"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -7087,7 +7832,18 @@
       0.5,
       0.3
      ],
-     "8"
+     "12"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -7199,7 +7955,372 @@
       0.5,
       0.3
      ],
-     "9"
+     "13"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
+    ]
+   ],
+   [
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.5,
+      10.39,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Band",
+     "Shape",
+     [
+      0.65,
+      0.54,
+      10.39,
+      0.24
+     ],
+     "Team and work"
+    ],
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.84,
+      10.39,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.94,
+      10.39,
+      0.64
+     ],
+     "The team you would work with"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      0.65,
+      1.73,
+      3.32,
+      2.73
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      0.87,
+      1.93,
+      1.38,
+      0.28
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      2.8,
+      1.89,
+      0.99,
+      0.33
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      2.8,
+      1.89,
+      0.99,
+      0.33
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      0.87,
+      2.33,
+      2.89,
+      1.9
+     ],
+     "Proposed (not given by the client): a named person [project lead]. To confirm: name and one-page CV."
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      4.19,
+      1.73,
+      3.32,
+      2.73
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      4.4,
+      1.93,
+      1.38,
+      0.28
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      6.34,
+      1.89,
+      0.99,
+      0.33
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      6.34,
+      1.89,
+      0.99,
+      0.33
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      4.4,
+      2.33,
+      2.89,
+      1.9
+     ],
+     "Proposed (not given by the client): a named person [strategic planner]. To confirm: name and one-page CV."
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      7.72,
+      1.73,
+      3.32,
+      2.73
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      7.94,
+      1.93,
+      1.38,
+      0.28
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      9.88,
+      1.89,
+      0.99,
+      0.33
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      9.88,
+      1.89,
+      0.99,
+      0.33
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      7.94,
+      2.33,
+      2.89,
+      1.9
+     ],
+     "Proposed (not given by the client): a named person [creative lead]. To confirm: name and one-page CV."
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      0.65,
+      4.75,
+      5.09,
+      2.77
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      0.87,
+      4.98,
+      1.38,
+      0.29
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      4.57,
+      4.93,
+      0.99,
+      0.35
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      4.57,
+      4.93,
+      0.99,
+      0.35
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      0.87,
+      5.39,
+      4.66,
+      1.9
+     ],
+     "Proposed (not given by the client): a named person [digital lead]. To confirm: name and one-page CV."
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      5.95,
+      4.75,
+      5.09,
+      2.77
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      6.17,
+      4.98,
+      1.38,
+      0.29
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      9.88,
+      4.93,
+      0.99,
+      0.35
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      9.88,
+      4.93,
+      0.99,
+      0.35
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      6.17,
+      5.39,
+      4.66,
+      1.9
+     ],
+     "Proposed (not given by the client): a named person [media planning and buying lead]. To confirm: name and one-page CV."
+    ],
+    [
+     "Rectangle 30",
+     "Shape",
+     [
+      0.65,
+      7.67,
+      10.39,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      10.54,
+      7.77,
+      0.5,
+      0.3
+     ],
+     "14"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -7289,7 +8410,18 @@
       0.5,
       0.3
      ],
-     "10"
+     "15"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -7368,7 +8500,18 @@
       0.5,
       0.3
      ],
-     "11"
+     "16"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -7447,7 +8590,18 @@
       0.5,
       0.3
      ],
-     "12"
+     "17"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
     ]
    ]
   ]

@@ -12181,8 +12181,8 @@
   ]
  },
  "tender_response": {
-  "html_sha256": "43b6a2143ec32d6d6c19b9929c5f3b96797afa20ca622b5d598f913ed71cc48e",
-  "layouts_sha256": "ed849329594a03fe30f368407c9de82f4968905668ecd38eb5ce61fc2cf7095a",
+  "html_sha256": "0fa2e12632ac3edb8e23381ef241cf2dc668fbc45eba27aef8096342e90bc217",
+  "layouts_sha256": "7ace49a3ac364de763741881765c02804ea381d27d4ce54a8f725f3b6bd5c99b",
   "pptx": [
    [
     [
@@ -13048,6 +13048,96 @@
      [
       0.65,
       0.7,
+      12.03,
+      0.64
+     ],
+     "Adults who mean well and run out of time"
+    ],
+    [
+     "slot:lead",
+     "Shape",
+     [
+      0.65,
+      3.93,
+      7.5,
+      0.43
+     ],
+     "Adults aged 25 to 54 in the county."
+    ],
+    [
+     "Rectangle 4",
+     "Shape",
+     [
+      0.65,
+      6.9,
+      12.03,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "Section",
+     "Shape",
+     [
+      0.65,
+      7.0,
+      6.0,
+      0.3
+     ],
+     "INSIGHT"
+    ],
+    [
+     "Footnotes",
+     "Shape",
+     [
+      6.2,
+      7.0,
+      5.6,
+      0.3
+     ],
+     "Sources [1]  (appendix)"
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      12.1,
+      7.0,
+      0.58,
+      0.3
+     ],
+     "6"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      8.7,
+      0.12,
+      3.98,
+      0.3
+     ],
+     "DRAFT · 5 slides need a person"
+    ]
+   ],
+   [
+    [
+     "Rectangle 1",
+     "Shape",
+     [
+      0.65,
+      0.55,
+      0.5,
+      0.06
+     ],
+     ""
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.7,
       8.7,
       1.24
      ],
@@ -13150,7 +13240,7 @@
       0.58,
       0.3
      ],
-     "6"
+     "7"
     ],
     [
      "Watermark",
@@ -13262,1156 +13352,7 @@
       0.58,
       0.3
      ],
-     "7"
-    ],
-    [
-     "Watermark",
-     "Shape",
-     [
-      8.7,
-      0.12,
-      3.98,
-      0.3
-     ],
-     "DRAFT · 5 slides need a person"
-    ]
-   ],
-   [
-    [
-     "Rectangle 1",
-     "Shape",
-     [
-      0.65,
-      0.55,
-      0.5,
-      0.06
-     ],
-     ""
-    ],
-    [
-     "Title",
-     "Shape",
-     [
-      0.65,
-      0.7,
-      12.03,
-      0.64
-     ],
-     "The single thought"
-    ],
-    [
-     "slot:pair",
-     "Shape",
-     [
-      0.65,
-      1.54,
-      5.57,
-      3.79
-     ],
-     ""
-    ],
-    [
-     "slot:pair",
-     "Shape",
-     [
-      0.95,
-      1.82,
-      4.97,
-      0.46
-     ],
-     "FROM"
-    ],
-    [
-     "slot:pair",
-     "Shape",
-     [
-      0.95,
-      2.28,
-      4.97,
-      2.76
-     ],
-     "Recycling is a chore"
-    ],
-    [
-     "slot:pair",
-     "Shape",
-     [
-      7.12,
-      1.54,
-      5.57,
-      3.79
-     ],
-     ""
-    ],
-    [
-     "slot:pair",
-     "Shape",
-     [
-      7.42,
-      1.82,
-      4.97,
-      0.46
-     ],
-     "TO"
-    ],
-    [
-     "slot:pair",
-     "Shape",
-     [
-      7.42,
-      2.28,
-      4.97,
-      2.76
-     ],
-     "Recycling is a habit"
-    ],
-    [
-     "Right Arrow 9",
-     "Shape",
-     [
-      6.42,
-      3.25,
-      0.5,
-      0.38
-     ],
-     ""
-    ],
-    [
-     "slot:points",
-     "Shape",
-     [
-      0.65,
-      5.72,
-      7.95,
-      0.41
-     ],
-     "Why they will believe it"
-    ],
-    [
-     "slot:points",
-     "Shape",
-     [
-      0.65,
-      6.25,
-      0.09,
-      0.5
-     ],
-     ""
-    ],
-    [
-     "slot:points",
-     "Shape",
-     [
-      0.97,
-      6.25,
-      9.17,
-      0.5
-     ],
-     "The council sets the target in its own words"
-    ],
-    [
-     "Rectangle 13",
-     "Shape",
-     [
-      0.65,
-      6.9,
-      12.03,
-      0.01
-     ],
-     ""
-    ],
-    [
-     "Section",
-     "Shape",
-     [
-      0.65,
-      7.0,
-      6.0,
-      0.3
-     ],
-     "PROPOSITION"
-    ],
-    [
-     "Footnotes",
-     "Shape",
-     [
-      6.2,
-      7.0,
-      5.6,
-      0.3
-     ],
-     "Sources [1]  (appendix)"
-    ],
-    [
-     "SlideNumber",
-     "Shape",
-     [
-      12.1,
-      7.0,
-      0.58,
-      0.3
-     ],
      "8"
-    ],
-    [
-     "Watermark",
-     "Shape",
-     [
-      8.7,
-      0.12,
-      3.98,
-      0.3
-     ],
-     "DRAFT · 5 slides need a person"
-    ]
-   ],
-   [
-    [
-     "Rectangle 1",
-     "Shape",
-     [
-      0.65,
-      0.55,
-      0.5,
-      0.06
-     ],
-     ""
-    ],
-    [
-     "Title",
-     "Shape",
-     [
-      0.65,
-      0.7,
-      12.03,
-      0.64
-     ],
-     "Investment: options to agree"
-    ],
-    [
-     "slot:given",
-     "Shape",
-     [
-      0.65,
-      1.54,
-      7.5,
-      0.43
-     ],
-     "Budget given: not given"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      0.65,
-      2.36,
-      5.89,
-      4.39
-     ],
-     ""
-    ],
-    [
-     "Caption",
-     "Shape",
-     [
-      0.9,
-      2.56,
-      1.67,
-      0.25
-     ],
-     "PROPOSED"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      5.19,
-      2.52,
-      1.15,
-      0.3
-     ],
-     ""
-    ],
-    [
-     "Caption",
-     "Shape",
-     [
-      5.19,
-      2.52,
-      1.15,
-      0.3
-     ],
-     "TO SUPPLY"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      0.9,
-      2.91,
-      5.39,
-      3.64
-     ],
-     "Proposed (not given by the client): a working split of fees, production and media [option A]. To confirm: the split, from the agency's rate card."
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      6.79,
-      2.36,
-      5.89,
-      4.39
-     ],
-     ""
-    ],
-    [
-     "Caption",
-     "Shape",
-     [
-      7.04,
-      2.56,
-      1.67,
-      0.25
-     ],
-     "PROPOSED"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      11.33,
-      2.52,
-      1.15,
-      0.3
-     ],
-     ""
-    ],
-    [
-     "Caption",
-     "Shape",
-     [
-      11.33,
-      2.52,
-      1.15,
-      0.3
-     ],
-     "TO SUPPLY"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      7.04,
-      2.91,
-      5.39,
-      3.64
-     ],
-     "Proposed (not given by the client): a media-weighted version [option B]. To confirm: whether the client wants a lean or a heavier option."
-    ],
-    [
-     "Rectangle 14",
-     "Shape",
-     [
-      0.65,
-      6.9,
-      12.03,
-      0.01
-     ],
-     ""
-    ],
-    [
-     "Section",
-     "Shape",
-     [
-      0.65,
-      7.0,
-      6.0,
-      0.3
-     ],
-     "TIMELINE AND INVESTMENT"
-    ],
-    [
-     "SlideNumber",
-     "Shape",
-     [
-      12.1,
-      7.0,
-      0.58,
-      0.3
-     ],
-     "9"
-    ],
-    [
-     "Watermark",
-     "Shape",
-     [
-      8.7,
-      0.12,
-      3.98,
-      0.3
-     ],
-     "DRAFT · needs a person"
-    ]
-   ],
-   [
-    [
-     "Rectangle 1",
-     "Shape",
-     [
-      0.65,
-      0.55,
-      0.5,
-      0.06
-     ],
-     ""
-    ],
-    [
-     "Title",
-     "Shape",
-     [
-      0.65,
-      0.7,
-      12.03,
-      0.64
-     ],
-     "What we would like to agree today"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      0.65,
-      1.54,
-      5.89,
-      5.21
-     ],
-     ""
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      0.65,
-      1.54,
-      5.89,
-      0.05
-     ],
-     ""
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      0.9,
-      1.74,
-      5.39,
-      4.86
-     ],
-     "Agree 'Ready for bin day' as the campaign platform"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      6.79,
-      1.54,
-      5.89,
-      5.21
-     ],
-     ""
-    ],
-    [
-     "Caption",
-     "Shape",
-     [
-      7.04,
-      1.74,
-      1.67,
-      0.25
-     ],
-     "PROPOSED"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      11.33,
-      1.7,
-      1.15,
-      0.3
-     ],
-     ""
-    ],
-    [
-     "Caption",
-     "Shape",
-     [
-      11.33,
-      1.7,
-      1.15,
-      0.3
-     ],
-     "TO SUPPLY"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      7.04,
-      2.09,
-      5.39,
-      4.46
-     ],
-     "Proposed (not given by the client): a date for the decision [decision date]. To confirm: the date the client will decide."
-    ],
-    [
-     "Rectangle 11",
-     "Shape",
-     [
-      0.65,
-      6.9,
-      12.03,
-      0.01
-     ],
-     ""
-    ],
-    [
-     "Section",
-     "Shape",
-     [
-      0.65,
-      7.0,
-      6.0,
-      0.3
-     ],
-     "NEXT STEP"
-    ],
-    [
-     "SlideNumber",
-     "Shape",
-     [
-      12.1,
-      7.0,
-      0.58,
-      0.3
-     ],
-     "10"
-    ],
-    [
-     "Watermark",
-     "Shape",
-     [
-      8.7,
-      0.12,
-      3.98,
-      0.3
-     ],
-     "DRAFT · needs a person"
-    ]
-   ],
-   [
-    [
-     "Rectangle 1",
-     "Shape",
-     [
-      0.65,
-      0.55,
-      0.5,
-      0.06
-     ],
-     ""
-    ],
-    [
-     "Title",
-     "Shape",
-     [
-      0.65,
-      1.9,
-      6.9,
-      0.77
-     ],
-     "Appendix"
-    ],
-    [
-     "Rectangle 3",
-     "Shape",
-     [
-      8.0,
-      1.9,
-      0.01,
-      2.0
-     ],
-     ""
-    ],
-    [
-     "Rectangle 4",
-     "Shape",
-     [
-      8.45,
-      1.9,
-      0.09,
-      1.28
-     ],
-     ""
-    ],
-    [
-     "TextBox 5",
-     "Shape",
-     [
-      8.77,
-      1.9,
-      3.91,
-      1.28
-     ],
-     "Backup for questions: everything this presentation rests on."
-    ],
-    [
-     "Rectangle 6",
-     "Shape",
-     [
-      0.65,
-      6.9,
-      12.03,
-      0.01
-     ],
-     ""
-    ],
-    [
-     "Section",
-     "Shape",
-     [
-      0.65,
-      7.0,
-      6.0,
-      0.3
-     ],
-     "APPENDIX"
-    ],
-    [
-     "SlideNumber",
-     "Shape",
-     [
-      12.1,
-      7.0,
-      0.58,
-      0.3
-     ],
-     "11"
-    ],
-    [
-     "Watermark",
-     "Shape",
-     [
-      8.7,
-      0.12,
-      3.98,
-      0.3
-     ],
-     "DRAFT · 5 slides need a person"
-    ]
-   ],
-   [
-    [
-     "Rectangle 1",
-     "Shape",
-     [
-      0.65,
-      0.55,
-      0.5,
-      0.06
-     ],
-     ""
-    ],
-    [
-     "Title",
-     "Shape",
-     [
-      0.65,
-      0.7,
-      12.03,
-      0.64
-     ],
-     "What you asked us to do, in your words"
-    ],
-    [
-     "slot:points",
-     "Shape",
-     [
-      0.65,
-      1.54,
-      0.09,
-      0.5
-     ],
-     ""
-    ],
-    [
-     "slot:points",
-     "Shape",
-     [
-      0.97,
-      1.54,
-      9.17,
-      0.5
-     ],
-     "Raise household recycling by 8% in 12 months"
-    ],
-    [
-     "slot:lead",
-     "Shape",
-     [
-      0.65,
-      2.42,
-      12.03,
-      0.89
-     ],
-     ""
-    ],
-    [
-     "slot:lead",
-     "Shape",
-     [
-      0.65,
-      2.42,
-      0.07,
-      0.89
-     ],
-     ""
-    ],
-    [
-     "slot:lead",
-     "Shape",
-     [
-      1.0,
-      2.62,
-      8.5,
-      0.49
-     ],
-     "Success: Recycling is a habit"
-    ],
-    [
-     "Rectangle 8",
-     "Shape",
-     [
-      0.65,
-      6.9,
-      12.03,
-      0.01
-     ],
-     ""
-    ],
-    [
-     "Section",
-     "Shape",
-     [
-      0.65,
-      7.0,
-      6.0,
-      0.3
-     ],
-     "YOUR BRIEF"
-    ],
-    [
-     "Footnotes",
-     "Shape",
-     [
-      6.2,
-      7.0,
-      5.6,
-      0.3
-     ],
-     "Sources [1] [2]  (appendix)"
-    ],
-    [
-     "SlideNumber",
-     "Shape",
-     [
-      12.1,
-      7.0,
-      0.58,
-      0.3
-     ],
-     "12"
-    ],
-    [
-     "Watermark",
-     "Shape",
-     [
-      8.7,
-      0.12,
-      3.98,
-      0.3
-     ],
-     "DRAFT · 5 slides need a person"
-    ]
-   ],
-   [
-    [
-     "Rectangle 1",
-     "Shape",
-     [
-      0.65,
-      0.55,
-      0.5,
-      0.06
-     ],
-     ""
-    ],
-    [
-     "Title",
-     "Shape",
-     [
-      0.65,
-      0.7,
-      12.03,
-      0.64
-     ],
-     "Adults who mean well and run out of time"
-    ],
-    [
-     "slot:lead",
-     "Shape",
-     [
-      0.65,
-      3.93,
-      7.5,
-      0.43
-     ],
-     "Adults aged 25 to 54 in the county."
-    ],
-    [
-     "Rectangle 4",
-     "Shape",
-     [
-      0.65,
-      6.9,
-      12.03,
-      0.01
-     ],
-     ""
-    ],
-    [
-     "Section",
-     "Shape",
-     [
-      0.65,
-      7.0,
-      6.0,
-      0.3
-     ],
-     "INSIGHT"
-    ],
-    [
-     "Footnotes",
-     "Shape",
-     [
-      6.2,
-      7.0,
-      5.6,
-      0.3
-     ],
-     "Sources [1]  (appendix)"
-    ],
-    [
-     "SlideNumber",
-     "Shape",
-     [
-      12.1,
-      7.0,
-      0.58,
-      0.3
-     ],
-     "13"
-    ],
-    [
-     "Watermark",
-     "Shape",
-     [
-      8.7,
-      0.12,
-      3.98,
-      0.3
-     ],
-     "DRAFT · 5 slides need a person"
-    ]
-   ],
-   [
-    [
-     "Rectangle 1",
-     "Shape",
-     [
-      0.65,
-      0.55,
-      0.5,
-      0.06
-     ],
-     ""
-    ],
-    [
-     "Title",
-     "Shape",
-     [
-      0.65,
-      0.7,
-      12.03,
-      0.64
-     ],
-     "Territory: Bin Day Ready"
-    ],
-    [
-     "slot:thought",
-     "Shape",
-     [
-      0.65,
-      2.54,
-      7.23,
-      0.52
-     ],
-     "Make bin day easy"
-    ],
-    [
-     "slot:reasons",
-     "Shape",
-     [
-      0.65,
-      3.45,
-      1.7,
-      0.5
-     ],
-     "Why it fits"
-    ],
-    [
-     "slot:reasons",
-     "Shape",
-     [
-      2.55,
-      3.45,
-      5.33,
-      0.5
-     ],
-     "It removes the effort"
-    ],
-    [
-     "slot:reasons",
-     "Shape",
-     [
-      0.65,
-      4.09,
-      1.7,
-      0.5
-     ],
-     "Mood"
-    ],
-    [
-     "slot:reasons",
-     "Shape",
-     [
-      2.55,
-      4.09,
-      5.33,
-      0.5
-     ],
-     "Practical"
-    ],
-    [
-     "slot:reasons",
-     "Shape",
-     [
-      0.65,
-      4.73,
-      1.7,
-      0.5
-     ],
-     "Risks"
-    ],
-    [
-     "slot:reasons",
-     "Shape",
-     [
-      2.55,
-      4.73,
-      5.33,
-      0.5
-     ],
-     "Dull"
-    ],
-    [
-     "Rectangle 10",
-     "Shape",
-     [
-      8.28,
-      1.54,
-      4.4,
-      5.21
-     ],
-     ""
-    ],
-    [
-     "Rectangle 11",
-     "Shape",
-     [
-      8.28,
-      1.54,
-      0.09,
-      5.21
-     ],
-     ""
-    ],
-    [
-     "TextBox 12",
-     "Shape",
-     [
-      8.68,
-      1.79,
-      3.6,
-      4.36
-     ],
-     "A calendar on the fridge"
-    ],
-    [
-     "Caption",
-     "Shape",
-     [
-      8.68,
-      6.25,
-      3.6,
-      0.3
-     ],
-     "Illustrative, not final"
-    ],
-    [
-     "Rectangle 14",
-     "Shape",
-     [
-      0.65,
-      6.9,
-      12.03,
-      0.01
-     ],
-     ""
-    ],
-    [
-     "Section",
-     "Shape",
-     [
-      0.65,
-      7.0,
-      6.0,
-      0.3
-     ],
-     "TERRITORIES"
-    ],
-    [
-     "SlideNumber",
-     "Shape",
-     [
-      12.1,
-      7.0,
-      0.58,
-      0.3
-     ],
-     "14"
-    ],
-    [
-     "Watermark",
-     "Shape",
-     [
-      8.7,
-      0.12,
-      3.98,
-      0.3
-     ],
-     "DRAFT · 5 slides need a person"
-    ]
-   ],
-   [
-    [
-     "Rectangle 1",
-     "Shape",
-     [
-      0.65,
-      0.55,
-      0.5,
-      0.06
-     ],
-     ""
-    ],
-    [
-     "Title",
-     "Shape",
-     [
-      0.65,
-      0.7,
-      12.03,
-      0.64
-     ],
-     "We recommend 'Bin Day Ready'"
-    ],
-    [
-     "Rectangle 3",
-     "Shape",
-     [
-      0.65,
-      3.29,
-      0.09,
-      0.7
-     ],
-     ""
-    ],
-    [
-     "slot:statement",
-     "Shape",
-     [
-      1.0,
-      3.29,
-      11.68,
-      0.7
-     ],
-     "Territory: Bin Day Ready"
-    ],
-    [
-     "slot:support",
-     "Shape",
-     [
-      1.0,
-      4.29,
-      5.33,
-      1.01
-     ],
-     "Why (or why not): Closest to the insight\nInternal note: Chosen by: recorded. Ranked by: recorded."
-    ],
-    [
-     "Rectangle 6",
-     "Shape",
-     [
-      0.65,
-      6.9,
-      12.03,
-      0.01
-     ],
-     ""
-    ],
-    [
-     "Section",
-     "Shape",
-     [
-      0.65,
-      7.0,
-      6.0,
-      0.3
-     ],
-     "TERRITORIES"
-    ],
-    [
-     "SlideNumber",
-     "Shape",
-     [
-      12.1,
-      7.0,
-      0.58,
-      0.3
-     ],
-     "15"
     ],
     [
      "Watermark",
@@ -14556,7 +13497,7 @@
       0.58,
       0.3
      ],
-     "16"
+     "9"
     ],
     [
      "Watermark",
@@ -14767,7 +13708,7 @@
       0.58,
       0.3
      ],
-     "17"
+     "10"
     ],
     [
      "Watermark",
@@ -14868,7 +13809,7 @@
       0.58,
       0.3
      ],
-     "18"
+     "11"
     ],
     [
      "Watermark",
@@ -14903,43 +13844,120 @@
       12.03,
       0.64
      ],
-     "How we will know it worked"
+     "The single thought"
     ],
     [
-     "Rectangle 3",
+     "slot:pair",
      "Shape",
      [
       0.65,
-      3.42,
-      0.09,
-      0.7
+      1.54,
+      5.57,
+      3.79
      ],
      ""
     ],
     [
-     "slot:statement",
+     "slot:pair",
      "Shape",
      [
-      1.0,
-      3.42,
-      11.68,
-      0.7
+      0.95,
+      1.82,
+      4.97,
+      0.46
      ],
-     "What we measure: Household recycling rate"
+     "FROM"
     ],
     [
-     "slot:support",
+     "slot:pair",
      "Shape",
      [
-      1.0,
-      4.42,
-      5.33,
-      0.74
+      0.95,
+      2.28,
+      4.97,
+      2.76
      ],
-     "Baseline: None in the brief: set before launch\nHow: Council collection data"
+     "Recycling is a chore"
     ],
     [
-     "Rectangle 6",
+     "slot:pair",
+     "Shape",
+     [
+      7.12,
+      1.54,
+      5.57,
+      3.79
+     ],
+     ""
+    ],
+    [
+     "slot:pair",
+     "Shape",
+     [
+      7.42,
+      1.82,
+      4.97,
+      0.46
+     ],
+     "TO"
+    ],
+    [
+     "slot:pair",
+     "Shape",
+     [
+      7.42,
+      2.28,
+      4.97,
+      2.76
+     ],
+     "Recycling is a habit"
+    ],
+    [
+     "Right Arrow 9",
+     "Shape",
+     [
+      6.42,
+      3.25,
+      0.5,
+      0.38
+     ],
+     ""
+    ],
+    [
+     "slot:points",
+     "Shape",
+     [
+      0.65,
+      5.72,
+      7.95,
+      0.41
+     ],
+     "Why they will believe it"
+    ],
+    [
+     "slot:points",
+     "Shape",
+     [
+      0.65,
+      6.25,
+      0.09,
+      0.5
+     ],
+     ""
+    ],
+    [
+     "slot:points",
+     "Shape",
+     [
+      0.97,
+      6.25,
+      9.17,
+      0.5
+     ],
+     "The council sets the target in its own words"
+    ],
+    [
+     "Rectangle 13",
      "Shape",
      [
       0.65,
@@ -14958,7 +13976,7 @@
       6.0,
       0.3
      ],
-     "MEASUREMENT"
+     "PROPOSITION"
     ],
     [
      "Footnotes",
@@ -14980,7 +13998,7 @@
       0.58,
       0.3
      ],
-     "19"
+     "12"
     ],
     [
      "Watermark",
@@ -15081,7 +14099,7 @@
       0.58,
       0.3
      ],
-     "20"
+     "13"
     ],
     [
      "Watermark",
@@ -15182,7 +14200,97 @@
       0.58,
       0.3
      ],
-     "21"
+     "14"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      8.7,
+      0.12,
+      3.98,
+      0.3
+     ],
+     "DRAFT · 5 slides need a person"
+    ]
+   ],
+   [
+    [
+     "Rectangle 1",
+     "Shape",
+     [
+      0.65,
+      0.55,
+      0.5,
+      0.06
+     ],
+     ""
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.7,
+      12.03,
+      0.64
+     ],
+     "How we will know it worked"
+    ],
+    [
+     "slot:table",
+     "GraphicFrame",
+     [
+      0.65,
+      1.54,
+      12.03,
+      5.21
+     ],
+     null
+    ],
+    [
+     "Rectangle 4",
+     "Shape",
+     [
+      0.65,
+      6.9,
+      12.03,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "Section",
+     "Shape",
+     [
+      0.65,
+      7.0,
+      6.0,
+      0.3
+     ],
+     "MEASUREMENT"
+    ],
+    [
+     "Footnotes",
+     "Shape",
+     [
+      6.2,
+      7.0,
+      5.6,
+      0.3
+     ],
+     "Sources [1]  (appendix)"
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      12.1,
+      7.0,
+      0.58,
+      0.3
+     ],
+     "15"
     ],
     [
      "Watermark",
@@ -15360,7 +14468,7 @@
       0.58,
       0.3
      ],
-     "22"
+     "16"
     ],
     [
      "Watermark",
@@ -15372,6 +14480,865 @@
       0.3
      ],
      "DRAFT · needs a person"
+    ]
+   ],
+   [
+    [
+     "Rectangle 1",
+     "Shape",
+     [
+      0.65,
+      0.55,
+      0.5,
+      0.06
+     ],
+     ""
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.7,
+      12.03,
+      0.64
+     ],
+     "Investment: options to agree"
+    ],
+    [
+     "slot:given",
+     "Shape",
+     [
+      0.65,
+      1.54,
+      7.5,
+      0.43
+     ],
+     "Budget given: not given"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      0.65,
+      2.36,
+      5.89,
+      4.39
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      0.9,
+      2.56,
+      1.67,
+      0.25
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      5.19,
+      2.52,
+      1.15,
+      0.3
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      5.19,
+      2.52,
+      1.15,
+      0.3
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      0.9,
+      2.91,
+      5.39,
+      3.64
+     ],
+     "Proposed (not given by the client): a working split of fees, production and media [option A]. To confirm: the split, from the agency's rate card."
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      6.79,
+      2.36,
+      5.89,
+      4.39
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      7.04,
+      2.56,
+      1.67,
+      0.25
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      11.33,
+      2.52,
+      1.15,
+      0.3
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      11.33,
+      2.52,
+      1.15,
+      0.3
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      7.04,
+      2.91,
+      5.39,
+      3.64
+     ],
+     "Proposed (not given by the client): a media-weighted version [option B]. To confirm: whether the client wants a lean or a heavier option."
+    ],
+    [
+     "Rectangle 14",
+     "Shape",
+     [
+      0.65,
+      6.9,
+      12.03,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "Section",
+     "Shape",
+     [
+      0.65,
+      7.0,
+      6.0,
+      0.3
+     ],
+     "TIMELINE AND INVESTMENT"
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      12.1,
+      7.0,
+      0.58,
+      0.3
+     ],
+     "17"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      8.7,
+      0.12,
+      3.98,
+      0.3
+     ],
+     "DRAFT · needs a person"
+    ]
+   ],
+   [
+    [
+     "Rectangle 1",
+     "Shape",
+     [
+      0.65,
+      0.55,
+      0.5,
+      0.06
+     ],
+     ""
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.7,
+      12.03,
+      0.64
+     ],
+     "What we would like to agree today"
+    ],
+    [
+     "Rectangle 3",
+     "Shape",
+     [
+      0.65,
+      1.54,
+      0.09,
+      0.77
+     ],
+     ""
+    ],
+    [
+     "TextBox 4",
+     "Shape",
+     [
+      0.97,
+      1.54,
+      5.57,
+      0.77
+     ],
+     "Agree 'Ready for bin day' as the campaign platform"
+    ],
+    [
+     "Rectangle 5",
+     "Shape",
+     [
+      6.79,
+      1.54,
+      5.89,
+      5.21
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      7.04,
+      1.74,
+      1.67,
+      0.25
+     ],
+     "PROPOSED"
+    ],
+    [
+     "Rectangle 7",
+     "Shape",
+     [
+      11.33,
+      1.7,
+      1.15,
+      0.3
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      11.33,
+      1.7,
+      1.15,
+      0.3
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "TextBox 9",
+     "Shape",
+     [
+      7.04,
+      2.09,
+      5.39,
+      4.46
+     ],
+     "Proposed (not given by the client): a date for the decision [decision date]. To confirm: the date the client will decide."
+    ],
+    [
+     "Rectangle 10",
+     "Shape",
+     [
+      0.65,
+      6.9,
+      12.03,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "Section",
+     "Shape",
+     [
+      0.65,
+      7.0,
+      6.0,
+      0.3
+     ],
+     "NEXT STEP"
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      12.1,
+      7.0,
+      0.58,
+      0.3
+     ],
+     "18"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      8.7,
+      0.12,
+      3.98,
+      0.3
+     ],
+     "DRAFT · needs a person"
+    ]
+   ],
+   [
+    [
+     "Rectangle 1",
+     "Shape",
+     [
+      0.65,
+      0.55,
+      0.5,
+      0.06
+     ],
+     ""
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      1.9,
+      6.9,
+      0.77
+     ],
+     "Appendix"
+    ],
+    [
+     "Rectangle 3",
+     "Shape",
+     [
+      8.0,
+      1.9,
+      0.01,
+      2.0
+     ],
+     ""
+    ],
+    [
+     "Rectangle 4",
+     "Shape",
+     [
+      8.45,
+      1.9,
+      0.09,
+      1.28
+     ],
+     ""
+    ],
+    [
+     "TextBox 5",
+     "Shape",
+     [
+      8.77,
+      1.9,
+      3.91,
+      1.28
+     ],
+     "Backup for questions: everything this presentation rests on."
+    ],
+    [
+     "Rectangle 6",
+     "Shape",
+     [
+      0.65,
+      6.9,
+      12.03,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "Section",
+     "Shape",
+     [
+      0.65,
+      7.0,
+      6.0,
+      0.3
+     ],
+     "APPENDIX"
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      12.1,
+      7.0,
+      0.58,
+      0.3
+     ],
+     "19"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      8.7,
+      0.12,
+      3.98,
+      0.3
+     ],
+     "DRAFT · 5 slides need a person"
+    ]
+   ],
+   [
+    [
+     "Rectangle 1",
+     "Shape",
+     [
+      0.65,
+      0.55,
+      0.5,
+      0.06
+     ],
+     ""
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.7,
+      12.03,
+      0.64
+     ],
+     "What you asked us to do, in your words"
+    ],
+    [
+     "slot:points",
+     "Shape",
+     [
+      0.65,
+      1.54,
+      0.09,
+      0.5
+     ],
+     ""
+    ],
+    [
+     "slot:points",
+     "Shape",
+     [
+      0.97,
+      1.54,
+      9.17,
+      0.5
+     ],
+     "Raise household recycling by 8% in 12 months"
+    ],
+    [
+     "slot:lead",
+     "Shape",
+     [
+      0.65,
+      2.42,
+      12.03,
+      0.89
+     ],
+     ""
+    ],
+    [
+     "slot:lead",
+     "Shape",
+     [
+      0.65,
+      2.42,
+      0.07,
+      0.89
+     ],
+     ""
+    ],
+    [
+     "slot:lead",
+     "Shape",
+     [
+      1.0,
+      2.62,
+      8.5,
+      0.49
+     ],
+     "Success: Recycling is a habit"
+    ],
+    [
+     "Rectangle 8",
+     "Shape",
+     [
+      0.65,
+      6.9,
+      12.03,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "Section",
+     "Shape",
+     [
+      0.65,
+      7.0,
+      6.0,
+      0.3
+     ],
+     "YOUR BRIEF"
+    ],
+    [
+     "Footnotes",
+     "Shape",
+     [
+      6.2,
+      7.0,
+      5.6,
+      0.3
+     ],
+     "Sources [1] [2]  (appendix)"
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      12.1,
+      7.0,
+      0.58,
+      0.3
+     ],
+     "20"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      8.7,
+      0.12,
+      3.98,
+      0.3
+     ],
+     "DRAFT · 5 slides need a person"
+    ]
+   ],
+   [
+    [
+     "Rectangle 1",
+     "Shape",
+     [
+      0.65,
+      0.55,
+      0.5,
+      0.06
+     ],
+     ""
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.7,
+      12.03,
+      0.64
+     ],
+     "Territory: Bin Day Ready"
+    ],
+    [
+     "slot:thought",
+     "Shape",
+     [
+      0.65,
+      2.54,
+      7.23,
+      0.52
+     ],
+     "Make bin day easy"
+    ],
+    [
+     "slot:reasons",
+     "Shape",
+     [
+      0.65,
+      3.45,
+      1.7,
+      0.5
+     ],
+     "Why it fits"
+    ],
+    [
+     "slot:reasons",
+     "Shape",
+     [
+      2.55,
+      3.45,
+      5.33,
+      0.5
+     ],
+     "It removes the effort"
+    ],
+    [
+     "slot:reasons",
+     "Shape",
+     [
+      0.65,
+      4.09,
+      1.7,
+      0.5
+     ],
+     "Mood"
+    ],
+    [
+     "slot:reasons",
+     "Shape",
+     [
+      2.55,
+      4.09,
+      5.33,
+      0.5
+     ],
+     "Practical"
+    ],
+    [
+     "slot:reasons",
+     "Shape",
+     [
+      0.65,
+      4.73,
+      1.7,
+      0.5
+     ],
+     "Risks"
+    ],
+    [
+     "slot:reasons",
+     "Shape",
+     [
+      2.55,
+      4.73,
+      5.33,
+      0.5
+     ],
+     "Dull"
+    ],
+    [
+     "Rectangle 10",
+     "Shape",
+     [
+      8.28,
+      1.54,
+      4.4,
+      5.21
+     ],
+     ""
+    ],
+    [
+     "Rectangle 11",
+     "Shape",
+     [
+      8.28,
+      1.54,
+      0.09,
+      5.21
+     ],
+     ""
+    ],
+    [
+     "TextBox 12",
+     "Shape",
+     [
+      8.68,
+      1.79,
+      3.6,
+      4.36
+     ],
+     "A calendar on the fridge"
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      8.68,
+      6.25,
+      3.6,
+      0.3
+     ],
+     "Illustrative, not final"
+    ],
+    [
+     "Rectangle 14",
+     "Shape",
+     [
+      0.65,
+      6.9,
+      12.03,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "Section",
+     "Shape",
+     [
+      0.65,
+      7.0,
+      6.0,
+      0.3
+     ],
+     "TERRITORIES"
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      12.1,
+      7.0,
+      0.58,
+      0.3
+     ],
+     "21"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      8.7,
+      0.12,
+      3.98,
+      0.3
+     ],
+     "DRAFT · 5 slides need a person"
+    ]
+   ],
+   [
+    [
+     "Rectangle 1",
+     "Shape",
+     [
+      0.65,
+      0.55,
+      0.5,
+      0.06
+     ],
+     ""
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.7,
+      12.03,
+      0.64
+     ],
+     "We recommend 'Bin Day Ready'"
+    ],
+    [
+     "Rectangle 3",
+     "Shape",
+     [
+      0.65,
+      3.29,
+      0.09,
+      0.7
+     ],
+     ""
+    ],
+    [
+     "slot:statement",
+     "Shape",
+     [
+      1.0,
+      3.29,
+      11.68,
+      0.7
+     ],
+     "Territory: Bin Day Ready"
+    ],
+    [
+     "slot:support",
+     "Shape",
+     [
+      1.0,
+      4.29,
+      5.33,
+      1.01
+     ],
+     "Why (or why not): Closest to the insight\nInternal note: Chosen by: recorded. Ranked by: recorded."
+    ],
+    [
+     "Rectangle 6",
+     "Shape",
+     [
+      0.65,
+      6.9,
+      12.03,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "Section",
+     "Shape",
+     [
+      0.65,
+      7.0,
+      6.0,
+      0.3
+     ],
+     "TERRITORIES"
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      12.1,
+      7.0,
+      0.58,
+      0.3
+     ],
+     "22"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      8.7,
+      0.12,
+      3.98,
+      0.3
+     ],
+     "DRAFT · 5 slides need a person"
     ]
    ],
    [
