@@ -126,6 +126,15 @@ def test_a_creative_work_session_presents_its_routes_not_the_pitch(production):
     assert shown.count("territory") >= 2, shown
 
 
+def test_a_scope_asking_to_see_the_routes_is_answered_by_the_routes_slides():
+    """UAT 2026-12-10 (creative work session): R1 'showing the creative routes as work in progress' is a scope requirement whose homes
+    (channel roles, process) were held, so it went unanswered while three route slides were presented."""
+    r = {"id": "R1", "kind": "scope", "text": "Hold a tissue session before the pitch, showing the creative routes as work in progress."}
+    assert {"territory_choice", "territory"} <= set(assemble.req_homes(r)) and "channel_roles" in assemble.req_homes(r)
+    assert assemble.req_homes({"id": "R2", "kind": "scope", "text": "Media planning across radio and outdoor."}) == assemble.REQ_HOME["scope"]
+    assert assemble.req_homes({"id": "R3", "kind": "audience", "text": "Adults who like new routes to work."}) == ["audience"]
+
+
 def test_the_agency_pitch_keeps_its_own_designed_order(production):
     """The agency pitch's show-the-work order is its flow already: it has no line-up on top, and writes every part as before."""
     assert profiles.wanted_types(profiles.load("agency_pitch")) is None

@@ -22,6 +22,21 @@ REQ_HOME = {
     "tone": ["guardrails"], "mandatory": ["guardrails"], "selection": ["credentials"],
     "commercial": ["investment"], "team": ["team"], "timing": ["timeline"],
 }
+#: UAT 2026-12-10 (creative work session, R1 'showing the creative routes as work in progress' unanswered): a scope requirement that asks to
+#: see the routes is answered where the routes are shown, as well as on its scope homes.
+_ROUTES_SCOPE = re.compile(r"\b(?:creative\s+|strategic\s+)?(?:routes|territories|directions|concepts|platforms)\b", re.I)
+ROUTE_HOMES = ["territory_choice", "territory"]
+
+
+def req_homes(r: dict) -> list:
+    """The slide types that answer requirement ``r`` by its kind (REQ_HOME); a scope requirement that asks to see the creative routes
+    (``_ROUTES_SCOPE``) is answered by the routes slides too (ROUTE_HOMES)."""
+    homes = list(REQ_HOME.get(r.get("kind"), []))
+    if r.get("kind") == "scope" and _ROUTES_SCOPE.search(str(r.get("text") or "")):
+        homes += [h for h in ROUTE_HOMES if h not in homes]
+    return homes
+
+
 REQ_OVERRIDE = {"r_scope_eval": ["measurement"], "r_scope_creative": ["territory_choice", "execution"],
                 "r_scope_strategy": ["real_question", "audience", "proposition"],
                 "r_pr_inhouse": ["channel_roles"], "r_phone_reluctance": ["audience", "execution", "innovation"],
@@ -1943,7 +1958,7 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
 
     # Requirement mapping, trace and sources slides go last (they read the slides above).
     for r in reqs:
-        homes = r.get("homes") or REQ_OVERRIDE.get(r["id"]) or REQ_HOME.get(r["kind"], [])
+        homes = r.get("homes") or REQ_OVERRIDE.get(r["id"]) or req_homes(r)
         for sl in S:
             if sl["type"] in homes and r["id"] not in sl["requirements"]:
                 sl["requirements"].append(r["id"])
