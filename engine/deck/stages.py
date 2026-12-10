@@ -839,11 +839,12 @@ def criterion_answer(inp, st, criterion: dict, budget: int, profile: dict | None
     """One tender criterion's written answer: a single call (stage d_criterion) for ONE scored criterion, with a word budget from its
     weight (assemble.criterion_budgets). It reads the criterion, the buyer's requirements, the storyline and idea already written, the
     evidence, the person's prompt and answers, and the agency's documents (which may fill team, credentials and fees when attached,
-    each point citing the document). The output is recorded as d_<criterion>.json; the deck slides are derived from it."""
+    each point citing the document), and the brief its prompt names as an input (brief_block, deck-carry). The output is recorded as
+    d_<criterion>.json; the deck slides are derived from it."""
     user = (f"<criterion>\n{json.dumps(criterion, ensure_ascii=False)}\n</criterion>\n<word_budget>{int(budget)}</word_budget>\n"
             f"<requirements>{json.dumps((st.get('a') or {}).get('requirements', []), ensure_ascii=False)}</requirements>\n"
             f"<storyline>{json.dumps(st.get('b'), ensure_ascii=False)}</storyline>\n<idea>{json.dumps(st.get('d'), ensure_ascii=False)}</idea>\n"
-            f"<evidence>\n{_facts_block(inp)}\n</evidence>{_prompt_block(inp)}\n"
+            f"<evidence>\n{_facts_block(inp)}\n</evidence>{brief_block(inp)}{_prompt_block(inp)}\n"
             + _docs_block(inp))
     obj, u = _call("d_criterion", user, _sysmsg("tender_answer.md", "d", profile))
     obj.update(stage="d_criterion", criterion=str(criterion.get("criterion") or ""), word_budget=int(budget), produced_by=f"live {MODELS['d_criterion']}")

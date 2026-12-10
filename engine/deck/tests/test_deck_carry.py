@@ -116,3 +116,9 @@ def test_the_brief_block_is_empty_for_an_empty_brief_and_drops_evidence_left_out
     inp = inputs.load(None, None, None, [], prompt_text="x")
     inputs.apply_upstream_brief(inp, "brief-1", no_research)
     assert "40%" not in stages.brief_block(inp)
+
+
+def test_a_tender_criterion_answer_reads_the_brief(monkeypatch):
+    seen = _capture(monkeypatch)
+    stages.criterion_answer(_inp(), {"a": {"requirements": []}}, {"criterion": "Evaluation", "weight": "20%"}, 200)
+    assert seen and BRIEF["measurement"][0] in seen[0][1] and BRIEF["budget_and_scope"] in seen[0][1]
