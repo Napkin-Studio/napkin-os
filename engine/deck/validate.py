@@ -806,7 +806,8 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
         t = spec.norm_text(str(deck["slides"][x].get("title") or ""))
         if t and t in by_title and spec.LOOK_V3:   # the shipped look (the old one titles the proposition and the idea with one line)
             add("repeated_line", "error", x,
-                f"the same title as slide {story.index(by_title[t]) + 1} (a title said twice): say what this one does, or hold one in the reserve")
+                f"the same title as slide {story.index(by_title[t]) + 1}, \"{str(deck['slides'][x].get('title') or '')[:60]}\" (a title said twice): "
+                "say what this one does, or hold one in the reserve")
         by_title.setdefault(t, x)
     seen, said_by = {}, {}
     v3 = bool(spec.LOOK_V3)   # deck-look (fix 2, Q13): a sentence is said once, the titles and the campaign line included, from four words
