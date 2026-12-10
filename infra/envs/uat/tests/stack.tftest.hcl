@@ -129,9 +129,9 @@ run "uat_runs_the_deck_engine_beside_the_middleware" {
   assert {
     condition = alltrue([for k, v in {
       NAPKIN_DECK_LIVE   = "1", NAPKIN_DECK_MAX_USD = "2.00", NAPKIN_MODEL_API = "bedrock", NAPKIN_MODEL_REGION = "eu-west-1",
-      NAPKIN_DECK_RENDER = "web", NAPKIN_DECK_IMAGES = "1", NAPKIN_DECK_IMAGES_MAX_USD = "2.00", NAPKIN_DECK_DATA = "/data", NAPKIN_DECK_PORT = "8793",
+      NAPKIN_DECK_RENDER = "auto", NAPKIN_DECK_GUARD = "claude", NAPKIN_DECK_IMAGES = "1", NAPKIN_DECK_IMAGES_MAX_USD = "2.00", NAPKIN_DECK_DATA = "/data", NAPKIN_DECK_PORT = "8793",
     } : one([for e in module.services.deck_container[0].environment : e.value if e.name == k]) == v])
-    error_message = "the engine runs live and capped on Bedrock in web render mode, with UAT picture generation capped at USD 2.00 per deck"
+    error_message = "the engine runs live and capped on Bedrock, drawn by the image's LibreOffice (the repair loop runs), its pictures checked by Claude and capped at USD 2.00 per deck"
   }
   assert {
     condition     = one([for s in module.services.deck_container[0].secrets : s.valueFrom if s.name == "RUNWAYML_API_SECRET"]) == data.aws_secretsmanager_secret.runway[0].arn
@@ -235,6 +235,19 @@ run "uat_can_turn_deck_pictures_off_without_a_deck_runway_secret" {
   assert {
     condition     = !contains([for s in module.services.deck_container[0].secrets : s.name], "RUNWAYML_API_SECRET")
     error_message = "the deck container has no Runway secret while deck pictures are off"
+  }
+}
+
+run "uat_can_roll_the_deck_back_to_the_web_render" {
+  command = plan
+
+  variables {
+    deck_render = "web"
+  }
+
+  assert {
+    condition     = one([for e in module.services.deck_container[0].environment : e.value if e.name == "NAPKIN_DECK_RENDER"]) == "web"
+    error_message = "deck_render=web draws the deck without LibreOffice again (no repair loop), as before the design layer"
   }
 }
 

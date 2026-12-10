@@ -197,6 +197,26 @@ variable "deck_enabled" {
   default     = false
 }
 
+variable "deck_render" {
+  description = "The deck engine's render mode (NAPKIN_DECK_RENDER). web: deck.pptx and deck.html only, no LibreOffice, no rendered-slide QA and so no repair loop. auto: the full render (LibreOffice PDF, page PNGs, rendered QA and the repair loop) when the image carries LibreOffice and poppler (engine/deck/Dockerfile does), else web. The design layer on UAT (deck tool design, step 5) runs on auto."
+  type        = string
+  default     = "web"
+  validation {
+    condition     = contains(["web", "auto"], var.deck_render)
+    error_message = "deck_render must be web or auto."
+  }
+}
+
+variable "deck_guard" {
+  description = "Which checker looks at each generated deck picture (NAPKIN_DECK_GUARD). auto: the local Ollama model, else Claude Haiku on Bedrock; claude: Claude Haiku on Bedrock only (the cloud has no Ollama); local: Ollama only. Every choice fails closed: a picture nobody could check is held for a person."
+  type        = string
+  default     = "auto"
+  validation {
+    condition     = contains(["auto", "claude", "local"], var.deck_guard)
+    error_message = "deck_guard must be auto, claude or local."
+  }
+}
+
 variable "deck_images" {
   description = "Allow the Deck Maker picture step (NAPKIN_DECK_IMAGES=1). Off by default; paid Runway pictures require a separate per-deck cap and an explicit ECS secret."
   type        = bool

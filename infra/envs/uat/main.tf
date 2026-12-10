@@ -313,6 +313,9 @@ module "services" {
   deck_images         = var.deck_images
   deck_images_max_usd = var.deck_images_max_usd
   deck_secrets        = var.deck_images ? { RUNWAYML_API_SECRET = data.aws_secretsmanager_secret.runway[0].arn } : {}
+  # The Claude design layer (deck tool design, step 5): LibreOffice draws the deck so the repair loop runs; pictures are checked by Claude.
+  deck_render = var.deck_render
+  deck_guard  = var.deck_guard
   # The Territories store on EFS, so a deploy keeps each document's ledger, caps and stages (features/territories-cloud.clan).
   territory_enabled      = var.territory_enabled
   ideation_fable_project = var.ideation_fable_project

@@ -176,6 +176,18 @@ variable "territory_images" {
   default     = true
 }
 
+variable "deck_render" {
+  description = "The deck engine's render mode on UAT (modules/services deck_render). auto: the deck image's LibreOffice draws every deck, so the rendered-slide QA and the repair loop run (the Claude design layer; owner, 10 Dec 2026: option A first). Set web to roll back to the PowerPoint and web deck without LibreOffice."
+  type        = string
+  default     = "auto"
+}
+
+variable "deck_guard" {
+  description = "Which checker looks at each generated deck picture on UAT (modules/services deck_guard). claude: Claude Haiku on Bedrock with the task role (UAT has no Ollama); a picture it cannot check is held for a person. Set auto to try a local Ollama model first."
+  type        = string
+  default     = "claude"
+}
+
 variable "deck_images" {
   description = "Allow paid Deck Maker pictures on UAT only (NAPKIN_DECK_IMAGES=1). The deck container reads the relay's Runway key as RUNWAYML_API_SECRET and is capped at deck_images_max_usd per deck. Set false to roll back."
   type        = bool
