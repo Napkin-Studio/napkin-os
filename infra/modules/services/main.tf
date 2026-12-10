@@ -17,7 +17,7 @@ data "aws_caller_identity" "me" {}
 
 locals {
   apps             = toset(concat(["web", "middleware"], var.deck_enabled ? ["deck"] : []))
-  https            = var.certificate_arn != ""
+  https            = var.https != null ? var.https : var.certificate_arn != ""
   ns               = "svc.${var.name}"
   mw_port          = 8798                                                      # the middleware refuses 8080 (local development keeps it for napkin-web)
   mw_url           = "http://middleware.${local.ns}:${local.mw_port}/v1/tasks" # the endpoint, as workspace.yaml names it
@@ -294,6 +294,11 @@ resource "aws_efs_file_system" "web" {
   kms_key_id      = var.kms_key_arn
   throughput_mode = "elastic"
   tags            = { Name = "${var.name}-web" }
+  # Every project and library document lives here: no plan may destroy it
+  # (features/production-environment). Remove this line by hand to retire a stack.
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "aws_security_group" "efs" {

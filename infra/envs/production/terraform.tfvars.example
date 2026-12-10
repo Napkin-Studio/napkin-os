@@ -1,0 +1,32 @@
+# Copy to terraform.tfvars. Every value here has a default; set only what differs.
+
+# budget_emails      = ["you@example.com", "team@example.com"]
+# monthly_budget_usd = 150
+
+# Aurora: 0 = pause when idle (up to ~15 s to resume); 0.5 = never pause.
+# aurora_min_acu                  = 0
+# aurora_max_acu                  = 4
+# aurora_seconds_until_auto_pause = 1800
+
+# Set false only for a throwaway stack you mean to destroy.
+# deletion_protection = true
+
+# Agencies, keyed by org slug. slot (1-20) fixes the port (6340 + slot) and
+# must never be reused while the store exists.
+# agencies = {
+#   acme   = { slot = 1 }
+#   globex = { slot = 2, volume_gb = 10 }
+# }
+
+# The Production Tool at /production (features/os-sign-in.clan), from the
+# hackathon stack's outputs (relay_function_url, secret_ids). Both or neither.
+# production_relay_url        = "https://<id>.lambda-url.eu-west-1.on.aws"
+# production_relay_secret_arn = "arn:aws:secretsmanager:eu-west-1:<account>:secret:napkin-hackathon/TOKEN_SECRET-xxxxxx"
+
+# Production (features/production-environment). Required: the account's GitHub
+# OIDC provider (staging's stack owns it).
+# github_oidc_provider_arn = "arn:aws:iam::<account>:oidc-provider/token.actions.githubusercontent.com"
+# As on staging: the sandbox agency on slot 20.
+# agencies = { sandbox = { slot = 20 } }
+# The relay's three values, all set (the service key too):
+# production_service_key_arn = "arn:aws:secretsmanager:eu-west-1:<account>:secret:napkin-hackathon/SERVICE_KEY-xxxxxx"

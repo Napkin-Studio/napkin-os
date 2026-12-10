@@ -74,3 +74,13 @@ output "backup_plan_id" {
   description = "The AWS Backup plan for web's EFS, or null when backup_enabled is false"
   value       = one(aws_backup_plan.web[*].id)
 }
+
+output "web_file_system_arn" {
+  description = "web's EFS (every workspace): the production cutover's copy writes here (features/production-environment)"
+  value       = aws_efs_file_system.web.arn
+}
+
+output "web_security_group_arn" {
+  description = "The group web's tasks run in; the EFS mount targets take NFS from it"
+  value       = aws_security_group.web.arn
+}
