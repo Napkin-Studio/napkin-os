@@ -2682,9 +2682,10 @@ class Relay:
             carded, _, _ = self._with_cards(saved, {"refs": chk["refs"]})
             chk["refs"] = carded.get("refs") or chk["refs"]
             req = {**req, "input": {**req["input"], "check": chk}}
+        room = self._room()   # what is left of this request's room (the Lambda's own), after the cards
         try:
             out = dict(checker.check(req, self._fetch_ours, effort=self._effort("picture_check"),
-                                     room_s=picturecheck.ROOM_S - (self.clock() - start)))
+                                     room_s=picturecheck.ROOM_S - (self.clock() - start) if room is None else room))
         except Exception as e:  # the checker's own failures are unverifiable already; this is a bug, and still no fail
             log.exception("picture check of %s failed", saved["jobId"])
             out = {"check": picturecheck.unverifiable(), "rationale": f"No check ran ({type(e).__name__}).",
