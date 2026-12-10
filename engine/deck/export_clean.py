@@ -196,6 +196,10 @@ def has_marks(text: str) -> bool:
 
 
 _EVID = re.compile(r"^\s*\[(?:req|f|fi|doc|prompt|brief|answer|src)[:_][^\]]*\]")
+#: The build's own lines in a slide's notes, never the room's: which insight candidate the judge chose (assemble: "Insight IC4 of 3, chosen
+#: by ...") and a figure the check took off the slide (figures.NOTE: on the needs-you list already). UAT 2026-12-10: both were in the client
+#: copy's PowerPoint notes ("Insight IC4 of 3"; "Figure removed: '1.5' ... Source it before you put it back.").
+_BUILD_NOTE = re.compile(r"^\s*(?:Insight\s+[A-Za-z]{0,4}\d+\s+of\s+\d+\b|Figure removed:)")
 
 
 def client_text(text) -> str:
@@ -221,7 +225,7 @@ def sources_line(deck: dict, keys, clean: bool = False, gap: str = " ") -> str:
 def notes_of(notes) -> str:
     """A slide's notes for an export: without the evidence lines (``Evidence:`` and its ``[req:R3]`` / ``[brief:insight] brief field: ...`` lines, which
     carry the build's ids and the brief's own open words), which are the build's, not the room's."""
-    lines = [client_text(ln) for ln in str(notes or "").splitlines() if not _EVID.match(ln)]
+    lines = [client_text(ln) for ln in str(notes or "").splitlines() if not _EVID.match(ln) and not _BUILD_NOTE.match(ln)]
     while lines and lines[-1].strip().lower() in ("evidence:", ""):
         lines.pop()
     out = "\n".join(lines).strip()
