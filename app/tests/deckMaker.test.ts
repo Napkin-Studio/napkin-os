@@ -618,7 +618,10 @@ test('UAT 5-tool run: a Final marked in Production after the deck opened shows U
 })
 
 test('UAT 5-tool run: an export keeps the letters of its name ("Brúach Switch", not "Br-ach-Switch")', () => {
-  assert.equal(L.exportName({ project: 'Brúach Switch', client: 'Brúach Kombucha' }), 'Brúach-Switch')
+  assert.equal(L.exportName({ project: 'Brúach Switch', client: 'Brúach Kombucha' }), 'Brúach-Kombucha-Brúach-Switch', 'whose and which')
+  assert.equal(L.exportName({ project: 'Lumen Water refill launch', client: 'Lumen Water' }), 'Lumen-Water-refill-launch', 'the client once')
+  assert.equal(L.exportName({ project: 'Refill', client: 'Lumen Water Refill Co' }), 'Lumen-Water-Refill-Co')
+  assert.equal(L.exportName({ client: 'Lumen Water' }), 'Lumen-Water')
   assert.equal(L.exportName({ project: 'Lúnasa: Seán’s €5 cup' }), 'Lúnasa-Seán-s-5-cup')
   assert.equal(L.exportName({ project: '[Project]', client: 'Café Ölmüller' }), 'Café-Ölmüller', 'never a placeholder')
   assert.equal(L.exportName({ project: '../../etc/passwd' }), 'etc-passwd', 'no path in a file name')
@@ -6299,7 +6302,7 @@ test('the working files: written from the deck as the engine writes them, saved 
   m.click({ export: 'coverage' })
   await new Promise(r => setTimeout(r, 20))
   assert.equal(p.calls.length, 0)
-  assert.deepEqual(plain(sent.map(x => [x.kind, x.name])), [['html', 'Spring-loyalty-working-notes'], ['json', 'Spring-loyalty-coverage']])
+  assert.deepEqual(plain(sent.map(x => [x.kind, x.name])), [['html', 'Lumen-Spring-loyalty-working-notes'], ['json', 'Lumen-Spring-loyalty-coverage']])
   assert.ok(sent[0].html.includes('<h1>Working notes: Lumen · Spring loyalty</h1>'))
   assert.equal(JSON.parse(sent[1].html).open, 2)
   // the engine lists it: its own file, through fetch_deck_file
