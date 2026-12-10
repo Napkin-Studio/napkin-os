@@ -331,7 +331,9 @@ pub async fn layer(
                     parts.extensions.insert(a);
                 }
                 // the agencies' looks are public: the sign-in card wears them before anyone signs in
+                // the middleware's spend report carries its own key (usage.rs)
                 None if path.starts_with("/auth/")
+                    || path == "/internal/usage"
                     || path == "/healthz"
                     || path == "/agency-looks" => {}
                 None => {

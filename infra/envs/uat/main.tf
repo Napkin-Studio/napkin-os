@@ -53,7 +53,9 @@ module "identity" {
   # napkin-uat/web/claim-secret: people already on the People list sign in once
   # with a blank password (features/uat-password-sign-in.clan); their derived
   # temporary passwords stay good for 90 days (the module's default is 7)
-  claim_secret                     = true
+  claim_secret = true
+  # napkin-uat/web/usage-key: spend caps (features/spend-caps.clan)
+  usage_key                        = true
   temporary_password_validity_days = 90
 }
 
@@ -289,6 +291,9 @@ module "services" {
   web_auth         = "cognito"
   web_people_list  = true
   claim_secret_arn = module.identity.claim_secret_arn
+  # each agency's AI spend and its cap; the middleware reports each job's spend
+  usage_caps    = true
+  usage_key_arn = module.identity.usage_key_arn
   # Welcome emails and password links (features/welcome-invites.clan): the
   # People page adds a person with their email, the welcome goes out from
   # sai@napkin.ie with the guide, and "Forgot password?" emails a link.

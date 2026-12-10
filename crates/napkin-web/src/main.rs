@@ -218,6 +218,20 @@ const DOGFOOD_DIR: &str = "_dogfood";
 /// Where the middleware writes its run log when it shares this volume (staging).
 const RUNLOG_DIR: &str = "_runlog";
 
+/// `NAPKIN_USAGE_KEY` (32+ bytes, shared with the middleware as its
+/// `NAPKIN_USAGE_KEY`): keep each agency's AI spend under <data>/_usage and
+/// hold it to its cap (features/spend-caps.clan). Unset: no spend record, no caps.
+fn usage(data_root: &std::path::Path) -> Option<Arc<napkin_web::usage::Usage>> {
+    let key = env_string("NAPKIN_USAGE_KEY")?;
+    match napkin_web::usage::Usage::open(napkin_web::usage::dir_in(data_root), key.into_bytes()) {
+        Ok(u) => Some(u),
+        Err(e) => {
+            eprintln!("spend caps: {e}");
+            std::process::exit(1);
+        }
+    }
+}
+
 /// `NAPKIN_DOGFOOD=1`: record everything consenting accounts do (staging only).
 /// `NAPKIN_DOGFOOD_BODY_CAP` bytes of each body are kept (default 64 KiB).
 fn dogfood(data_root: &std::path::Path) -> Option<Arc<napkin_web::dogfood::Dogfood>> {
@@ -433,7 +447,8 @@ async fn run() {
         .with_seed(settings.seed_dir.clone())
         .with_dogfood(dogfood.clone())
         .with_token_secret(env_string("NAPKIN_SESSION_SECRET").map(String::into_bytes))
-        .with_media_base(napkin_web::media::from_env()),
+        .with_media_base(napkin_web::media::from_env())
+        .with_usage(usage(&settings.data_root)),
     );
 
     let production = production(&identity);
