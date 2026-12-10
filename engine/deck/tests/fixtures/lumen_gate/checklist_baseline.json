@@ -176,8 +176,8 @@
     },
     "m_creative_pictured": {
      "answer": "value",
-     "value": 0.8,
-     "n": 5
+     "value": 0.667,
+     "n": 6
     },
     "p_only_creative": {
      "answer": "yes"
@@ -335,7 +335,7 @@
      "m_share_le_30": 1.0,
      "m_share_le_60": 1.0,
      "m_median_words": 8,
-     "m_creative_pictured": 0.8,
+     "m_creative_pictured": 0.667,
      "p_all_approved": 0.0,
      "m_usd": 0,
      "m_seconds": 7.1,
@@ -533,8 +533,8 @@
     },
     "m_creative_pictured": {
      "answer": "value",
-     "value": 0.8,
-     "n": 5
+     "value": 0.667,
+     "n": 6
     },
     "p_only_creative": {
      "answer": "yes"
@@ -694,7 +694,7 @@
      "m_share_le_30": 1.0,
      "m_share_le_60": 1.0,
      "m_median_words": 22,
-     "m_creative_pictured": 0.8,
+     "m_creative_pictured": 0.667,
      "p_all_approved": 0.0,
      "m_usd": 0,
      "m_seconds": 15.2,

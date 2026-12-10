@@ -44,7 +44,8 @@ HERO_LAYOUTS = ("full_bleed_statement", "cover_image")
 COMPOSITION = {"title": "Keep the lower third calm and uncluttered.", "appendix": "Keep the left third calm and uncluttered.",
                "real_question": "Keep the left third calm and uncluttered.", "close": "Keep the left third calm and uncluttered.",
                "idea": "Medium shot, one moment.", "audience": "Medium shot, one moment.", "territory": "Medium shot, one moment.",
-               "execution": "Wide frame, one clear focal point.", "solution": "Medium shot, one moment.", "product": "Medium shot, one moment."}
+               "execution": "Wide frame, one clear focal point.", "solution": "Medium shot, one moment.", "product": "Medium shot, one moment.",
+               "insight": "Medium shot, one moment."}
 #: deck-look step 7 (spec.LOOK_V3): a slot whose layout may set words over its picture (the cover, the idea, the real question) asks for
 #: the zone the finder tries first to be calm. Prompt text only: the subjects request keeps COMPOSITION (its request_sha and every
 #: recorded subject stay valid), nothing new is asked for or paid, and the finder still measures what comes back (images.text_zone).
@@ -64,7 +65,10 @@ TEMPLATES = {"title": "A quiet morning scene with soft light and a clear subject
              "real_question": "A person at a window, seen from behind, in soft morning light.", "close": "A door open to a bright street in the morning.",
              "idea": "A simple everyday thing in soft light, with a clear focal point.", "audience": "An ordinary kitchen table in the morning, with a cup and a window.",
              "territory": "A calm everyday scene that holds the mood of the idea.", "execution": "A street with a blank wall and soft light.",
-             "solution": "A simple everyday thing in soft light, with a clear focal point.", "product": "A simple everyday thing in soft light, with a clear focal point."}
+             "solution": "A simple everyday thing in soft light, with a clear focal point.", "product": "A simple everyday thing in soft light, with a clear focal point.",
+             "insight": "A person at a window, seen from behind, in soft morning light."}
+#: The picture role stage g is told per slot (spec.PICTURE_PLAN; prompts/g_scene_cards.md); any other picture slide is an execution.
+PICTURE_ROLES = {"title": "cover", "idea": "idea", "audience": "audience", "insight": "insight"}
 STAGE_G_FILE = "g_image_subjects.json"
 #: The layout library (slice 4) has no layout that draws ONE picture on a territory slide (frames_strip needs all four frames), so a mood picture made for
 #: a territory would be paid for and never shown. Until a layout draws it, those slots are held back with that reason. Flip when the library gains one.
@@ -181,6 +185,23 @@ def creative_blocks(slide: dict) -> list:
     return out
 
 
+def own_words(slide: dict) -> list:
+    """The words stage g may read from a slide: its creative blocks, and on an insight slide (deck-type-flows step 6) also its own tension
+    and the line under it (statement and text blocks), which are drawn from the evidence and so carry refs. Never a quote, a figure, a
+    table, a chart, copy, an internal or a meta line: the picture shows the moment the slide names, never a fact from it. The scene lint
+    still reads every word stage g writes back."""
+    out = creative_blocks(slide)
+    if slide.get("type") != "insight":
+        return out
+    for b in slide.get("blocks") or []:
+        if b.get("kind") not in ("statement", "text") or b.get("internal") or b.get("basis") == "meta":
+            continue
+        txt = str(b.get("text") or "").strip()
+        if txt and txt[:400] not in out:
+            out.append(txt[:400])
+    return out
+
+
 def subject_request(deck: dict, inp, territories, cands: list, banned: list) -> dict:
     """What stage g is sent: per slot the slide type and title, its creative blocks, the territory's sketch and mood, the setting hint from
     the brief's tone and world, the aspect and the composition role; and the banned imagery."""
@@ -191,7 +212,7 @@ def subject_request(deck: dict, inp, territories, cands: list, banned: list) -> 
     for c in cands:
         s = deck["slides"][c["sid"]]
         row = {"key": c["key"], "slide_type": s["type"], "title": s.get("title") or "", "aspect": c["aspect"],
-               "role": COMPOSITION.get(s["type"], "Medium shot, one moment."), "blocks": creative_blocks(s)}
+               "role": COMPOSITION.get(s["type"], "Medium shot, one moment."), "blocks": own_words(s)}
         t = tmap.get(c["anchor"]["ref"]) if s["type"] == "territory" else None
         if t:
             row["sketch"] = str(t.get("sketch") or "")[:400]
@@ -201,7 +222,7 @@ def subject_request(deck: dict, inp, territories, cands: list, banned: list) -> 
     if spec.PICTURE_PLAN:   # the picture plan: the deck's scene brief (market, setting, category, audience, key visual, the 'not' list)
         out["scene"] = scene_for(deck)
         for row, c in zip(slots, cands):
-            row["picture_role"] = {"title": "cover", "idea": "idea", "audience": "audience"}.get(deck["slides"][c["sid"]]["type"], "execution")
+            row["picture_role"] = PICTURE_ROLES.get(deck["slides"][c["sid"]]["type"], "execution")
             if row["picture_role"] == "execution":
                 row["format"] = str(deck["slides"][c["sid"]].get("title") or "")[:60]
     return out
@@ -514,7 +535,7 @@ def slot_jobs(manifest: dict, key: str, tier: str) -> list:
 
 
 def plan_candidates(ctx: Ctx) -> list:
-    """The empty slots generation plans for: every candidate, or under the picture plan the 3 to 5 that earn a picture (deck.scene.slots_for).
+    """The empty slots generation plans for: every candidate, or under the picture plan the 3 to 7 that earn a picture (deck.scene.slots_for).
     make_plan and run_subjects both read this, so stage g's recorded request is the one the plan looks for."""
     cands = candidate_slots(ctx.deck, ctx.territories, ctx.generate)
     if getattr(ctx, "only", None) is not None:   # deck-picture-controls: the gap fill plans the short slots only, every one of them

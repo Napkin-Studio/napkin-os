@@ -1358,10 +1358,10 @@ def _picture_room(a, inp, deck: dict) -> tuple:
     return spent, cap, pc.fill_model(cap - spent) is not None
 
 
-def _picture_check(a, inp, deck: dict, pictures: str, ptypes) -> dict:
+def _picture_check(a, inp, deck: dict, pictures: str, ptypes, generate: str = "all") -> dict:
     """report.pictures for a build that placed no picture: the count of the places that want one (picture_controls.check), the deck's spend
     and cap read from its ledger, and the one line. Reads files only: no model, no Runway, no spend."""
-    chk = pc.check(deck, pictures, ptypes)
+    chk = pc.check(deck, pictures, ptypes, generate)
     spent, cap, _ = _picture_room(a, inp, deck)
     auto = a.images == "auto"
     out = {"slots": sum(1 for _ in images.image_slots(deck)), "drawn": len(images.drawn(deck, a.audience)), "held": [],
@@ -2077,7 +2077,8 @@ def main(argv=None):
             pc.apply_free(pstore, acts, deck, pc.library(deck, [a.stages]), prod, bx, images.deck_names(deck), a.stages)
             pc.place(deck, pstore, refs_map, a.stages)
             ptypes = rec["pictures"]["types"] if rec and not a.pictures_asked else None
-            pre = pc.check(deck, a.pictures or "none", ptypes)
+            pgen = rec["pictures"]["generate"] if rec else "all"   # deck-type-flows step 6: an insight is wanted only where it can be made
+            pre = pc.check(deck, a.pictures or "none", ptypes, pgen)
             released = {}
             if fill_room:
                 released = pc.release_repeats(deck, pre["repeats"], pstore, refs_map)
@@ -2123,7 +2124,7 @@ def main(argv=None):
                 "same_brief": frames["run"]["same_brief"]}}
         rep["pictures"] = {"slots": sum(1 for _ in images.image_slots(deck)), "drawn": len(images.drawn(deck, a.audience)), "held": held, "review": stamped,
                            "approval": images.approval_counts(deck, review, a.approver)}   # package 53: approved in place, and what a client file leaves out
-        post = pc.check(deck, a.pictures or "none", ptypes)
+        post = pc.check(deck, a.pictures or "none", ptypes, pgen)
         spent, cap, _ = _picture_room(a, inp, deck)
         auto = a.images == "auto"
         rep["pictures"].update(wanted=post["wanted"], distinct=post["distinct"], repeats=post["repeats"], short=post["short"],
@@ -2143,7 +2144,7 @@ def main(argv=None):
     else:   # deck-picture-rule (owner decisions 11 and 14): the enough-pictures check runs on every build and says what it found. Here no
         # picture was asked for, so it only counts (the deck is not touched): no slot is written, nothing is planned, sent or spent
         rep["pictures"] = _picture_check(a, inp, deck, "none" if kind == "investor" else (rec["pictures"]["on"] if rec else "creative_cover"),
-                                         rec["pictures"]["types"] if rec and not a.pictures_asked else None)
+                                         rec["pictures"]["types"] if rec and not a.pictures_asked else None, rec["pictures"]["generate"] if rec else "all")
     if a.images != "off" and plan_res:
         imagegen.mark_planned(deck, plan_res["plan"])
     rep["stages"]["assemble"] = {"secs": round(time.time() - t, 2), "model": None, "usd": 0}

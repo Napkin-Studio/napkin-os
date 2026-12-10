@@ -34,7 +34,8 @@ DERIVED_PX, DERIVED_QUALITY = 1920, 85
 MAX_PIXELS, MAX_BYTES = 40_000_000, 25_000_000
 ALT_MAX, SUBJECT_MAX, PROMPT_MAX, REASON_MAX = 140, 400, 2400, 300
 #: Slide types a picture is drawn on without asking for one (the creative slides, and with --pictures creative_cover the cover and divider).
-CREATIVE_TYPES = ("territory", "idea", "execution", "audience")
+#: deck-type-flows step 6 (owner, 10 Dec 2026): the insight too, so a text-heavy story slide gets a picture of the person in their moment.
+CREATIVE_TYPES = ("territory", "idea", "execution", "audience", "insight")
 COVER_TYPES = ("title", "appendix")
 _MIME = {"PNG": ("image/png", "png"), "JPEG": ("image/jpeg", "jpg"), "WEBP": ("image/webp", "webp")}
 SHOTS = ("f1", "f2", "f3", "f4")
@@ -55,6 +56,7 @@ SLOT_TABLE = {
     "territory": [("frame", "16:9", 4)],
     "idea": [("picture", "4:3", 1)],
     "audience": [("picture", "4:3", 1)],
+    "insight": [("picture", "4:3", 1)],   # deck-type-flows step 6: the person in the moment the insight names, beside its words
     "proposition": [("picture", "4:3", 1)],   # deck-more-pictures: a Production or Brand Clan picture beside the proposition, as on the audience
     "execution": [("picture", "16:9", 1)],
     # allowed for a supplied picture (--image), asked for by nothing
@@ -1378,7 +1380,7 @@ def place_supplied(deck: dict, supplied: dict, names=(), sources: dict | None = 
 
 
 SUPPLIED_ALT = {"title": "A picture for the cover", "appendix": "A picture for the section break", "territory": "A picture for the territory",
-                "idea": "A picture for the idea", "execution": "A picture for the execution", "audience": "A picture for the audience",
+                "idea": "A picture for the idea", "execution": "A picture for the execution", "audience": "A picture for the audience", "insight": "A picture for the insight",
                 "real_question": "A picture for the real question", "close": "A picture for the close",
                 "solution": "A picture for the solution", "product": "A picture for the product", "proposition": "A picture for the proposition"}
 

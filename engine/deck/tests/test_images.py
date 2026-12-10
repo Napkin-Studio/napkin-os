@@ -91,8 +91,9 @@ def test_an_execution_slot_follows_the_channel_frame(title, aspect):
 
 
 def test_an_evidence_slide_takes_no_slot():
-    for t in ("objective", "chart", "insight", "measurement", "timeline", "risks", "credentials"):
+    for t in ("objective", "chart", "measurement", "timeline", "risks", "credentials"):
         assert images.slot_specs({"type": t, "title": "x"}) == []
+    assert images.slot_specs({"type": "insight", "title": "x"}) == [("picture", "4:3")]   # deck-type-flows step 6: the person in their moment
 
 
 # ---------------------------------------------------------------- the build: slots, assets, stamps
