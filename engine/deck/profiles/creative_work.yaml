@@ -37,6 +37,15 @@ rubric_weights:
     - {criterion: commercials_ask, from: 6, to: 2, why: "No price in a work session; the ask is the reaction and the next step."}
     - {criterion: presentability, from: 10, to: 22, why: "The routes are presented to be reacted to: they must read in the room."}
 strict: {}
+close:   # type-flows: a work session ends on the client's choice of route, not on agreeing a platform
+  title: "What we would like from you today"
+  statement: "Tell us which route to take forward. We recommend '{route}'."
+  statement_bare: "Tell us which route to take forward, and what to change."
+  next: "Agree what we change before the next session, and its date."
+# type-flows (owner, 2026-12-10): the presented line-up (with the cover, the questions and sources it stays within the ten-slide
+# target), in the arranger's order, and the alternatives written beside it; the plan and case parts of stage d write only what these use
+lineup: [title, insight, proposition, territory, territory, territory, territory_choice, next_step]
+alternatives: [objective, real_question, idea, execution, audience, guardrails]
 prompt_guidance:
   c:
     - "This is a creative work session: every route is shown to the client for their reaction. Write each route so it stands on its own."

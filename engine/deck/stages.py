@@ -492,7 +492,8 @@ def idea(inp, st, profile: dict | None = None) -> tuple[dict, dict]:
     the idea and an execution plan, the executions in batches, the plan and the case, then one targeted re-ask for any message line no work
     carries. Every part is on stage d's own model, effort and token cap; the result has the one-reply shape assemble and validate read."""
     user, reqs, fixed, chosen = idea_input(inp, st)
-    obj, u = idea_in_parts(user, _sysmsg("d_idea.md", "d", profile), reqs, fixed)
+    from . import profiles   # noqa: PLC0415
+    obj, u = idea_in_parts(user, _sysmsg("d_idea.md", "d", profile), reqs, fixed, wanted=profiles.wanted_types(profile))
     obj.update(stage="d_idea_and_executions", produced_by=f"live {MODELS['d']}")
     if fixed:
         obj.update(fixed)   # a route's idea is the route's: the model's framing never replaces it
@@ -546,6 +547,20 @@ PART_PREFIX = "d_part_"
 #: The keys the plan and the case parts write (their own ``<key>_refs`` / ``<key>_title`` companions too); the idea part writes the rest.
 PLAN_FIELDS = ("channel_roles", "measurement_title", "measurement", "measurement_plan_title", "measurement_plan", "timeline", "process")
 CASE_FIELDS = ("innovation", "chain", "risks", "competition", "concept")
+#: type-flows: the slide type each plan and case field is written for. A deck type with a line-up (profiles.wanted_types) has only the fields
+#: its line-up, alternatives and core slides use written; the chain (validate.chain_links) rides with any case part that is written.
+FIELD_TYPE = {"channel_roles": "channel_roles", "measurement_title": "measurement", "measurement": "measurement",
+              "measurement_plan_title": "measurement_plan", "measurement_plan": "measurement_plan", "timeline": "timeline", "process": "process",
+              "innovation": "innovation", "risks": "risks", "competition": "competition", "concept": "concept"}
+
+
+def part_fields(fields: tuple, wanted: set | None) -> list:
+    """The fields of a plan or case part this deck type writes: all of them without a line-up; else those whose slide type it uses (the chain
+    with any of the case's)."""
+    if wanted is None:
+        return list(fields)
+    own = [f for f in fields if FIELD_TYPE.get(f) in wanted]
+    return own + (["chain"] if "chain" in fields and own else [])
 #: Per thread (documents build side by side): the folder parts are kept in, and the check the next _call is held to.
 _PART = threading.local()
 
@@ -692,11 +707,19 @@ def _exec_part_text(batch: list, texts: dict) -> str:
             f"\"messages\": [...]}}.\n<carries>{json.dumps(carry, ensure_ascii=False)}</carries>\n</part>")
 
 
-PLAN_PART = ("\n<part name=\"plan\">Stage d is written in several smaller replies; the idea and the executions above are written. Follow every rule "
-             "above, but write ONLY these keys as one JSON object: " + ", ".join(PLAN_FIELDS) + ".\n</part>")
-CASE_PART = ("\n<part name=\"case\">Stage d is written in several smaller replies; the idea, the executions and the measures above are written. "
-             "Follow every rule above, but write ONLY these keys as one JSON object: " + ", ".join(CASE_FIELDS) + ". chain.proof_phrase is a phrase "
-             "an execution answer or a measurement how above repeats.\n</part>")
+def plan_part(fields=PLAN_FIELDS) -> str:
+    return ("\n<part name=\"plan\">Stage d is written in several smaller replies; the idea and the executions above are written. Follow every rule "
+            "above, but write ONLY these keys as one JSON object: " + ", ".join(fields) + ".\n</part>")
+
+
+def case_part(fields=CASE_FIELDS) -> str:
+    return ("\n<part name=\"case\">Stage d is written in several smaller replies; the idea, the executions and the measures above are written. "
+            "Follow every rule above, but write ONLY these keys as one JSON object: " + ", ".join(fields) + "."
+            + (" chain.proof_phrase is a phrase an execution answer or a measurement how above repeats." if "chain" in fields else "") + "\n</part>")
+
+
+PLAN_PART = plan_part()
+CASE_PART = case_part()
 
 
 def _carry_part_text(gone: list) -> str:
@@ -708,9 +731,11 @@ def _carry_part_text(gone: list) -> str:
             "for each requirement named here, the line exactly as it is written in that execution's copy, three words or more]}.\n</part>")
 
 
-def idea_in_parts(user: str, system: str, reqs, fixed: dict | None = None) -> tuple[dict, dict]:
+def idea_in_parts(user: str, system: str, reqs, fixed: dict | None = None, wanted: set | None = None) -> tuple[dict, dict]:
     """Stage d's whole reply, written in parts (see above), and its usage. ``user`` is the stage's one input (each part adds its own block),
-    ``reqs`` stage a's requirements, ``fixed`` a carried route's idea (it stands over the idea part's own)."""
+    ``reqs`` stage a's requirements, ``fixed`` a carried route's idea (it stands over the idea part's own). ``wanted`` (type-flows,
+    profiles.wanted_types): the slide types the deck type writes; the plan and case parts write only their fields, and a part with none is
+    not written at all."""
     usages: list = []
     msgs = message_requirements(reqs)
     texts = {m["id"]: m["text"] for m in msgs}
@@ -733,9 +758,13 @@ def idea_in_parts(user: str, system: str, reqs, fixed: dict | None = None) -> tu
     executions = [written[p["id"]] for p in plan if p["id"] in written]
     work = [{k: x.get(k) for k in ("id", "channel", "role", "copy", "answer")} for x in executions]
     ctx = f"\n<idea>{json.dumps(core, ensure_ascii=False)}</idea>\n<executions>{json.dumps(work, ensure_ascii=False)}</executions>"
-    plan_obj = _part("plan", "d_plan", user + ctx + PLAN_PART, system, usages)
+    pf, cf = part_fields(PLAN_FIELDS, wanted), part_fields(CASE_FIELDS, wanted)
+    plan_obj = _part("plan", "d_plan", user + ctx + (PLAN_PART if wanted is None else plan_part(pf)), system, usages,
+                     expect=None if wanted is None else {"fields": pf}) if pf else {}
     meas = plan_obj.get("measurement") if isinstance(plan_obj.get("measurement"), list) else []
-    case_obj = _part("case", "d_case", user + ctx + f"\n<measurement>{json.dumps(meas, ensure_ascii=False)}</measurement>" + CASE_PART, system, usages)
+    case_obj = _part("case", "d_case", user + ctx + f"\n<measurement>{json.dumps(meas, ensure_ascii=False)}</measurement>"
+                     + (CASE_PART if wanted is None else case_part(cf)), system, usages,
+                     expect=None if wanted is None else {"fields": cf}) if cf else {}
     out = {k: v for k, v in head.items() if k not in ("executions", "messages")}
     out["executions"] = executions
     out.update(_owned(plan_obj, PLAN_FIELDS))
@@ -1094,11 +1123,13 @@ def _part_missing(stage: str, obj: dict, expect: dict) -> list:
         if not batch and not isinstance(obj.get("executions"), list):
             out.append("the executions (executions: a list)")
     elif stage == "d_plan":
-        out += [f"{k} (a list)" for k in ("channel_roles", "measurement", "timeline", "process") if not isinstance(obj.get(k), list)]
+        want = (expect or {}).get("fields") or PLAN_FIELDS   # type-flows: only the fields this deck type writes
+        out += [f"{k} (a list)" for k in ("channel_roles", "measurement", "timeline", "process") if k in want and not isinstance(obj.get(k), list)]
     elif stage == "d_case":
-        if not isinstance(obj.get("risks"), list):
+        want = (expect or {}).get("fields") or CASE_FIELDS
+        if "risks" in want and not isinstance(obj.get("risks"), list):
             out.append("risks (a list)")
-        if not isinstance(obj.get("chain"), dict):
+        if "chain" in want and not isinstance(obj.get("chain"), dict):
             out.append("the chain from insight to idea to proof (chain)")
     elif stage == "d_carry":
         have = {str(m.get("req")) for m in obj.get("messages") or [] if isinstance(m, dict) and str(m.get("line") or "").strip()} \

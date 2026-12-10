@@ -577,18 +577,24 @@ def decision_date(text: str) -> str | None:
     return m.group(1) if m else None
 
 
-def close_blocks(line: str | None, date: str | None, gaps: bool) -> list:
+def close_blocks(line: str | None, date: str | None, gaps: bool, close: dict | None = None, route: str | None = None) -> list:
     """The ask, clean: the platform to agree as the statement (the close's left column), and the next steps as rows: settle what the
     brief leaves open (when it leaves anything open), and the decision by its date only when the inputs give one. No placeholder:
-    what only the client can give is in the appendix list (CLIENT_ASKS_TITLE)."""
-    stmt = f"Agree '{line.rstrip('.')}' as the campaign platform." if line else "Agree the campaign platform."
+    what only the client can give is in the appendix list (CLIENT_ASKS_TITLE). ``close`` (type-flows: the deck type's own close,
+    profiles.CLOSE_KEYS) replaces the agency pitch's statement and next step; ``route`` fills its {route}."""
+    if close:
+        vals = {"line": str(line or "").rstrip("."), "route": str(route or "").strip()}
+        needs = [k for k in vals if "{" + k + "}" in close["statement"]]
+        stmt = close["statement"].format(**vals) if all(vals[k] for k in needs) else close["statement_bare"]
+    else:
+        stmt = f"Agree '{line.rstrip('.')}' as the campaign platform." if line else "Agree the campaign platform."
     rows = []
     if gaps:
         rows.append({"text": "Answer the questions the brief leaves open, so the work can be finished.", "basis": "proposal"})
     if date:
         rows.append({"text": f"A decision by {date}.", "basis": "proposal"})
     if not rows:   # nothing open and no date given: the one next step the ask can name without inventing one
-        rows.append({"text": "Agree the next working session and its date.", "basis": "proposal"})
+        rows.append({"text": close["next"] if close else "Agree the next working session and its date.", "basis": "proposal"})
     return [{"kind": "statement", "text": stmt, "basis": "proposal"}, {"kind": "bullets", "items": rows}]
 
 

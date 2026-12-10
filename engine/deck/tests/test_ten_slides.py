@@ -285,9 +285,9 @@ def test_a_tender_keeps_its_mandatory_and_scored_answers_presented(cap_on):
     assert [f["message"].split("'")[1] for f in F if f["check"] == "criteria_map"] == ["Team and personnel"]   # every other criterion is presented
     top = deck["meta"]["needs_you"][0]   # owner decision 3: the deck is not held back; the unanswered criterion is the top line of what needs you
     assert top["kind"] == "criterion" and "Team and personnel" in top["text"] and "supply the team" in top["text"] and top["reserve"] == team["id"]
-    pr = deck["meta"]["present"]
-    assert pr["target"] == 10 and pr["limit"] == 15 and 10 < len(pres) <= 15 and pr["why"]
-    assert not [f for f in F if f["check"] == "pitch_length"] and [f["level"] for f in F if f["check"] == "pitch_cap"] == ["warn"]   # the tender's strict error is for its limit
+    pr = deck["meta"]["present"]   # type-flows: the tender's own line-up (its alternatives fill the room) now fits the target with all of the above
+    assert pr["target"] == 10 and pr["limit"] == 15 and len(pres) == 10
+    assert not [f for f in F if f["check"] in ("pitch_length", "pitch_cap") and f["level"] == "error"]
     asked, inp2 = _type_build("tender_response", st=st, present={"max_slides": len(pres)})
     assert {f["check"] for f in validate.run(asked, inp2) if f["level"] == "error"} == {"criteria_map"}   # only the criterion that waits for a person
     filled, inp3 = _type_build("tender_response", st=st, present={"max_slides": len(pres) + 1, "add": [team["id"]]})

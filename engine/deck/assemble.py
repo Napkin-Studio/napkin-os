@@ -1337,7 +1337,10 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
     if spec.FINISH:   # finish fixes: a clean ask (the platform as the statement, the open questions, a date only when the inputs give one)
         got = intake.human_fill(inp, "next_step", SUPPLY_FOR["next_step"])   # the person's own answer to the decision-date card first
         date = (got["items"][0][0].strip() if got and got.get("items") else None) or finish.decision_date(finish.stated_text(inp, lower=False))
-        S.append(_slide("next_step", "What we would like to agree today", finish.close_blocks(d.get("campaign_line"), date, bool(gaps)),
+        close = (profile or {}).get("close")   # type-flows: the type's own close; none (the agency pitch, no type) keeps the platform ask
+        route = next((t.get("name") for t in (st.get("c") or {}).get("territories") or [] if t.get("id") == (st.get("c") or {}).get("chosen")), None)
+        S.append(_slide("next_step", close["title"] if close else "What we would like to agree today",
+                        finish.close_blocks(d.get("campaign_line"), date, bool(gaps), close=close, route=route),
                         status="drafted", notes="" if date else "No decision date in the inputs: it is asked for in the appendix list, never shown as a blank."))
     else:
         S.append(_slide("next_step", "What we would like to agree today",
@@ -1508,7 +1511,8 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
         want_table = coverage_table_by_default(profile) or COVERAGE_ID in (ask.get("add") or [])   # the coverage table: a tender's, or asked for
         S, deck["reserve"], present = hold_reserve(S, present, [x for x in ask.get("add") or [] if x != COVERAGE_ID], built,
                                                    mandatory={r["id"] for r in reqs if r.get("kind") == "mandatory"}, messages=messages or [],
-                                                   scoring=scoring or [], asked=ask.get("asked") or [])
+                                                   scoring=scoring or [], asked=ask.get("asked") or [], core=set((profile or {}).get("core") or []),
+                                                   lineup=(profile or {}).get("lineup"), alternatives=(profile or {}).get("alternatives"))
         deck["meta"]["present"] = present
     # deck-gate-edits: the person's proposition (gate 1) and idea line (gate 3) are their words too, wherever a slide's title says them
     mine = {str(t).strip() for t in persons_lines if str(t).strip()}
@@ -2607,8 +2611,45 @@ def _criterion_homes(story: list, pool: list, scoring: list) -> tuple:
     return sole, wanted
 
 
+def _take_lineup(story: list, tail: list, held: dict, built: dict, lineup: list, alts: set, core: set, mandatory: set, target, limit) -> tuple:
+    """type-flows: the presented story is the type's line-up (a type named twice takes two slides), in the order the arranger gave. Always
+    kept: the cover, the brief-gaps questions, a beat the person kept, the core slides and a slide that alone carries a mandatory requirement.
+    A line-up type the story lacks is brought back from the held slides at its place. A presented slide outside the line-up moves out, held
+    as an alternative when the type names it so, else for length. Returns ``(story, moved, target)``; the target is unchanged."""
+    want = {}
+    for t in lineup:
+        want[t] = want.get(t, 0) + 1
+    pinned = lambda x: (x["type"] in ("title", "appendix_sources", "requirement_trace") or x.get("role") == "brief_gaps"   # noqa: E731
+                        or (x.get("beat") and x.get("beat_kept")) or x["type"] in core)
+    chosen = set()
+    for x in story:
+        if pinned(x):
+            chosen.add(id(x))
+        elif want.get(x["type"], 0) > 0:
+            want[x["type"]] -= 1
+            chosen.add(id(x))
+    story = list(story)
+    for x in tail:
+        if x["type"] != "appendix" and want.get(x["type"], 0) > 0 and held.get(id(x)) in ("backup", "over_cap"):
+            want[x["type"]] -= 1
+            story.insert(_reserve_place(x, story, built), x)
+            del held[id(x)]
+            chosen.add(id(x))
+    carried = {r for x in story if id(x) in chosen for r in x.get("requirements") or []}
+    moved = []
+    for x in [y for y in story if id(y) not in chosen]:
+        if mandatory & set(x.get("requirements") or []) - carried:   # the only slide carrying a mandatory requirement stays on screen
+            carried |= set(x.get("requirements") or [])
+            continue
+        story.remove(x)
+        held[id(x)] = "to_supply" if _unfilled(x) else "backup" if x["type"] in alts else "over_cap"   # a blank slide waits for the person
+        moved.append(x)
+    return story, moved, target   # the ten-slide target stands: a line-up longer than it is trimmed like any story (spec.TRIM_ORDER)
+
+
 def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set | None = None, messages: list | None = None,
-                 scoring: list | None = None, asked: list | None = None) -> tuple:
+                 scoring: list | None = None, asked: list | None = None, core: set | None = None, lineup: list | None = None,
+                 alternatives: list | None = None) -> tuple:
     """The ten-slide target (spec.RESERVE): the arranged pitch ``S`` (story, Appendix divider, backup, the client's asks, To supply) becomes
     the presented story alone and the reserve: every slide behind the divider, and any the story still holds past ``present['target']``
     (_trim: never the only presented carrier of a mandatory requirement, a mandated message or a scored criterion's answer, never a beat the
@@ -2632,7 +2673,25 @@ def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set 
             continue
         held[id(x)] = ("client_asks" if x.get("role") == "client_asks" else "to_supply" if supply or _unfilled(x) or _is_gap(x)
                        else "over_cap" if full and x["type"] not in spec.PITCH_APPENDIX_TYPES and x["type"] not in STRUCTURAL_TYPES else "backup")
-    blank = [x for x in story if x["type"] != "title" and _unfilled(x)]   # a slide that is only dashed 'to supply' cards never reaches the client
+    core = core or set()   # type-flows: the type's core slides (a tender's criterion answers, a credentials deck's team and proof) are presented,
+    for x in [y for y in tail if y["type"] in core and y["type"] != "appendix"]:   # marked to fill when only the person can fill them, never held
+        if held.get(id(x)) in ("to_supply", "backup", "over_cap") and len(story) < limit:
+            story.insert(_reserve_place(x, story, built), x)
+            del held[id(x)]
+    moved, wanted_types = [], None
+    if lineup:   # type-flows: the type's line-up is what is presented, in the arranger's order; the rest waits beside the deck
+        story, moved, target = _take_lineup(story, tail, held, built, lineup, set(alternatives or []), core, mandatory or set(), target, limit)
+        wanted_types = set(lineup) | set(alternatives or []) | core
+        order = list(alternatives or [])   # room left under the target goes to the type's alternatives, in its order: nothing written is wasted
+        spare = [y for y in moved if held.get(id(y)) == "backup"] + [y for y in tail if y["type"] in order and held.get(id(y)) in ("backup", "over_cap")]
+        for x in sorted(spare, key=lambda y: order.index(y["type"]) if y["type"] in order else len(order)):
+            if len(story) >= target:
+                break
+            story.insert(_reserve_place(x, story, built), x)
+            del held[id(x)]
+            if x in moved:
+                moved.remove(x)
+    blank = [x for x in story if x["type"] != "title" and x["type"] not in core and _unfilled(x)]   # a slide that is only dashed 'to supply' cards never reaches the client
     for x in blank:   # file: it waits in the reserve (to_supply) and meta.needs_you says what it needs
         story.remove(x)
         held[id(x)] = "to_supply"
@@ -2644,7 +2703,7 @@ def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set 
                 break
             story.insert(_reserve_place(x, story, built), x)
             del held[id(x)]
-    pool = [y for y in tail if held.get(id(y)) in ("backup", "over_cap")]   # content only: a placeholder is never brought back to answer a criterion
+    pool = [y for y in tail + moved if held.get(id(y)) in ("backup", "over_cap")]   # content only (a line-up's moved slide too): a placeholder is never brought back to answer a criterion
     sole, wanted = _criterion_homes(story, pool, scoring or [])
     for x in wanted:   # a scored criterion is answered on a presented slide, never only in the reserve (the buyer scores the deck)
         if len(story) >= limit:
@@ -2652,11 +2711,12 @@ def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set 
         story.insert(_reserve_place(x, story, built), x)
         del held[id(x)]
         sole.add(id(x))
-    story, over = _trim(S, story, [], target, keep=sole, mandatory=mandatory, messages=messages)
+    story, over = _trim(S, story, [], target, keep=sole | {id(x) for x in story if x["type"] in core}, mandatory=mandatory, messages=messages)
     for x in over:
         held[id(x)] = "over_cap"
+    moved = [x for x in moved if id(x) in held and x not in over]   # one brought back to answer a criterion is presented, not held
     items, seen = [], {}
-    for x in [y for y in tail if id(y) in held] + blank + over:
+    for x in [y for y in tail if id(y) in held and not (wanted_types is not None and y["type"] not in wanted_types and _unfilled(y))] + blank + over + moved:
         rid = reserve_id(x)
         seen[rid] = seen.get(rid, 0) + 1
         rid = rid if seen[rid] == 1 else f"{rid}-{seen[rid]}"

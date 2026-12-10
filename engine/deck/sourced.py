@@ -370,12 +370,17 @@ def write_fresh(inp, st: dict, profile: dict | None, parts: list, d: dict, smap:
         out["messages"] = lines
     work = [{k: x.get(k) for k in ("id", "channel", "role", "copy", "answer")} for x in out.get("executions") or d.get("executions") or []]
     ctx = f"\n<idea>{json.dumps(core, ensure_ascii=False)}</idea>\n<executions>{json.dumps(work, ensure_ascii=False)}</executions>"
-    if "plan" in parts:
-        out.update(S._owned(S._part("plan", "d_plan", user + ctx + S.PLAN_PART, system, usages), S.PLAN_FIELDS))
-    if "case" in parts:
+    from . import profiles   # noqa: PLC0415
+    wanted = profiles.wanted_types(profile)   # type-flows: only the fields this deck type's slides use
+    pf, cf = S.part_fields(S.PLAN_FIELDS, wanted), S.part_fields(S.CASE_FIELDS, wanted)
+    if "plan" in parts and pf:
+        out.update(S._owned(S._part("plan", "d_plan", user + ctx + (S.PLAN_PART if wanted is None else S.plan_part(pf)), system, usages,
+                                    expect=None if wanted is None else {"fields": pf}), S.PLAN_FIELDS))
+    if "case" in parts and cf:
         meas = out.get("measurement") if isinstance(out.get("measurement"), list) else d.get("measurement") or []
-        out.update(S._owned(S._part("case", "d_case", user + ctx + f"\n<measurement>{json.dumps(meas, ensure_ascii=False)}</measurement>" + S.CASE_PART,
-                                    system, usages), S.CASE_FIELDS))
+        out.update(S._owned(S._part("case", "d_case", user + ctx + f"\n<measurement>{json.dumps(meas, ensure_ascii=False)}</measurement>"
+                                    + (S.CASE_PART if wanted is None else S.case_part(cf)), system, usages,
+                                    expect=None if wanted is None else {"fields": cf}), S.CASE_FIELDS))
     return out, usages
 
 

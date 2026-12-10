@@ -63,3 +63,128 @@ def test_an_agency_pitch_still_shows_its_work_first(production):
     deck = assemble.build(inp, st, client="Fixture Client", project="Fixture Project", profile=profiles.load("agency_pitch"))
     shown = _types(deck)
     assert "idea" in shown and "execution" in shown, shown
+
+
+def _type_deck(pid: str, extra: dict | None = None):
+    st = {k: json.loads((TYPES / pid / f).read_text()) for k, f in FILES.items() if (TYPES / pid / f).exists()}
+    st.update(extra or {})
+    inp = inputs.load(None, prompt_text=(TYPES / pid / "prompt.txt").read_text().strip())
+    inp.docs = {"pack": {"name": "Pack", "text": "x " * spec.SKETCH_DOC_CHARS, "pages": 1}}
+    p = profiles.load(pid)
+    builder = assemble.build_investor if p["kind"] == "investor" else assemble.build
+    return builder(inp, st, client="Fixture Client", project="Fixture Project", profile=p)
+
+
+def _close(deck):
+    return next((deck["slides"][x] for x in validate.presented(deck) if deck["slides"][x]["type"] == "next_step"), None)
+
+
+@pytest.mark.parametrize("pid", ["creative_work", "credentials", "tender_response"])
+def test_each_type_closes_its_own_way(production, pid):
+    """UAT 2026-12-10: every type ended 'Agree ... as the campaign platform', which fits only an agency pitch."""
+    close = _close(_type_deck(pid))
+    assert close is not None and close["title"] == profiles.load(pid)["close"]["title"]
+    assert "campaign platform" not in json.dumps(close["blocks"])
+
+
+def test_the_agency_pitch_still_asks_to_agree_the_platform(production):
+    assert "campaign platform" in json.dumps(_close(_type_deck("agency_pitch"))["blocks"])
+
+
+def test_every_tender_criterion_is_answered_on_a_presented_slide(production):
+    """A criterion only the agency can answer (its team) is presented marked to fill, never held back: the buyer scores what is shown."""
+    crits = {c["criterion"] for c in _type_scoring("tender_response")}
+    answers = [{"criterion": c, "title": f"Our answer on {c.lower()}", "points": [{"text": f"A sourced point on {c.lower()}.", "refs": ["brief:objectives"]}]}
+               for c in sorted(crits) if c != "Team and personnel"]
+    answers.append({"criterion": "Team and personnel", "points": [], "needs": "the agency's named team and their roles"})
+    deck = _type_deck("tender_response", {"d_criteria": {"answers": answers}})
+    shown = {deck["slides"][x].get("criterion") for x in validate.presented(deck) if deck["slides"][x]["type"] == "criterion_answer"}
+    assert crits and crits <= shown, (crits, shown)
+    assert not [it for it in deck.get("reserve") or [] if it["type"] == "criterion_answer"]
+
+
+def test_a_credentials_deck_presents_its_team_and_its_work(production):
+    shown = _types(_type_deck("credentials"))
+    assert "team" in shown and "credentials" in shown, shown
+
+
+def test_a_core_type_must_be_in_the_spine():
+    p = profiles.load("credentials")
+    p["core"] = ["execution"]
+    assert any("core" in e for e in profiles.validate_profile(p))
+
+
+def _type_scoring(pid: str) -> list:
+    return json.loads((TYPES / pid / "a_requirements.json").read_text()).get("scoring") or []
+
+
+# ---------------------------------------------------------------- type-flows step 2: each type's line-up, and only what it uses is written
+
+def test_a_creative_work_session_presents_its_routes_not_the_pitch(production):
+    """UAT 2026-12-10: the work session presented the pitch's line-up and held back the routes it exists to show."""
+    shown = _types(_type_deck("creative_work"))
+    assert shown.count("territory") >= 2, shown
+
+
+def test_the_agency_pitch_keeps_its_own_designed_order(production):
+    """The agency pitch's show-the-work order is its flow already: it has no line-up on top, and writes every part as before."""
+    assert profiles.wanted_types(profiles.load("agency_pitch")) is None
+    shown = _types(_type_deck("agency_pitch"))
+    assert "idea" in shown and "execution" in shown
+
+
+def test_a_slide_outside_the_line_up_waits_beside_the_deck_not_lost(production):
+    deck = _type_deck("creative_work")
+    shown = set(_types(deck))
+    held = {it["type"] for it in deck.get("reserve") or []}
+    assert "timeline" not in shown and "timeline" in held
+
+
+def test_every_line_up_stays_within_the_ten_slide_target(production):
+    for pid in ("creative_work", "credentials"):
+        deck = _type_deck(pid)
+        assert len(validate.presented(deck)) <= deck["meta"]["present"]["target"], pid
+
+
+def test_every_line_up_and_alternative_is_in_the_types_menu():
+    for pid in profiles.ids():
+        p = profiles.load(pid)
+        assert not profiles.validate_profile(p)
+        assert not p.get("lineup") or "title" in p["lineup"]
+
+
+def test_no_line_up_writes_everything_as_before():
+    assert profiles.wanted_types(None) is None
+    p = profiles.load("creative_work")
+    p.pop("lineup")
+    assert profiles.wanted_types(p) is None
+
+
+def test_the_idea_stage_writes_only_the_plan_and_case_fields_the_type_uses(monkeypatch):
+    """An investor-like type that uses no plan slide never pays for the plan part; the case part asks only for what is used."""
+    from deck import stages
+    asked = []
+
+    def fake_call(stage, text, system):
+        asked.append(text)
+        if "<part name=\"plan\">" in text:
+            return {"measurement": [], "measurement_title": "M"}, {"usd": 0.01, "calls": 1}
+        if "<part name=\"case\">" in text:
+            return {"competition": {"title": "C", "alternatives": []}, "chain": {}}, {"usd": 0.01, "calls": 1}
+        return {"campaign_line": "L", "idea": "I", "executions": [{"id": "x1", "channel": "Outdoor"}]}, {"usd": 0.01, "calls": 1}
+
+    monkeypatch.setattr(stages, "_call", fake_call)
+    monkeypatch.setattr(stages, "missing_fields", lambda *a, **k: [])
+    stages.idea_in_parts("brief", "system", [], wanted={"title", "idea", "execution", "competition"})
+    assert not [t for t in asked if "<part name=\"plan\">" in t]
+    case = [t for t in asked if "<part name=\"case\">" in t]
+    assert len(case) == 1 and "competition, chain" in case[0] and "risks" not in case[0].split("<part name=\"case\">")[1]
+
+
+def test_without_a_line_up_the_idea_stage_still_writes_every_part(monkeypatch):
+    from deck import stages
+    asked = []
+    monkeypatch.setattr(stages, "_call", lambda stage, text, system: (asked.append(text) or ({"executions": []}, {"usd": 0, "calls": 1})))
+    monkeypatch.setattr(stages, "missing_fields", lambda *a, **k: [])
+    stages.idea_in_parts("brief", "system", [], wanted=None)
+    assert any("<part name=\"plan\">" in t for t in asked) and any(stages.CASE_PART in t for t in asked)

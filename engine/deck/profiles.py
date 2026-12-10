@@ -54,8 +54,12 @@ SCHEMA = {
     "id": (str, True), "label": (str, True), "one_line": (str, True), "kind": (str, True), "arrange": (str, True),
     "spine": (list, True), "appendix": (list, False), "buyer_order": (list, False), "stages": (list, True),
     "length": (dict, True), "rubric_weights": (dict, True), "strict": (dict, True), "prompt_guidance": (dict, True),
-    "questions": (list, True), "sources": (list, False), "recipe": (dict, False),
+    "questions": (list, True), "sources": (list, False), "recipe": (dict, False), "close": (dict, False), "core": (list, False),
+    "lineup": (list, False), "alternatives": (list, False),
 }
+#: type-flows: a type's own close (the last presented slide): its title, the statement ({line}: the campaign line, {route}: the chosen
+#: route; ``statement_bare`` when the deck has neither) and the one next step it names when nothing is open and no date is given.
+CLOSE_KEYS = {"title": True, "statement": True, "statement_bare": True, "next": True}
 #: deck-types: the keys of a profile's optional ``recipe`` block (design.schema.recipe). ``full`` repeats them for format full.
 #: ``graphics`` (deck-graphics): {icons, mockups: bool}, read by graphics.part_on only under spec.GRAPHICS.
 RECIPE_KEYS = ("layouts", "density", "pictures", "brand", "titles", "size", "format", "full", "graphics", "lean_layouts")
@@ -118,6 +122,13 @@ def validate_profile(p) -> list:
     errs += _length_target_errors(L)
     if "recipe" in p:
         errs += recipe_errors(p["recipe"], p["spine"])
+    for k in ("core", "lineup"):   # type-flows: core never held back; the line-up presented; the alternatives written beside it
+        errs += [f"{k}: {t!r} is not in the spine" for t in p.get(k) or [] if t not in p["spine"]]
+    errs += [f"alternatives: {t!r} is in neither the spine nor the appendix" for t in p.get("alternatives") or []
+             if t not in p["spine"] and t not in (p.get("appendix") or [])]
+    if "close" in p:
+        errs += [f"close: unknown key {k!r}" for k in p["close"] if k not in CLOSE_KEYS]
+        errs += [f"close.{k} must be text" for k, req in CLOSE_KEYS.items() if req and not (isinstance(p["close"].get(k), str) and p["close"][k].strip())]
     w = p["rubric_weights"]
     ws = w.get("weights")
     if not isinstance(ws, dict) or set(ws) != set(RUBRIC_IDS):
@@ -532,6 +543,14 @@ def cards_in_template(template: Path | None = None) -> str:
     t = Path(template or TEMPLATE).read_text(encoding="utf-8")
     i = t.index(CARDS_OPEN) + len(CARDS_OPEN)
     return t[i:t.index(CARDS_CLOSE, i)]
+
+
+def wanted_types(profile: dict | None) -> set | None:
+    """type-flows: the slide types a deck type writes: its line-up, its alternatives and its core slides. None (no profile, or one with no
+    line-up) writes everything, as before."""
+    if not profile or not profile.get("lineup"):
+        return None
+    return set(profile["lineup"]) | set(profile.get("alternatives") or []) | set(profile.get("core") or [])
 
 
 _CACHE: dict = {}
