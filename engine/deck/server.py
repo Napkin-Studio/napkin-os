@@ -991,8 +991,9 @@ class Server:
             self.check_cap(d, d.stages)
         self.check_renderer(req, until)
         self.record_engine_choices(d, req)
+        if d.state != "gate" or d.spent0 is None:   # a segment after a sign-off continues the same build: its cost so far carries on
+            d.spent0 = self.spent_of(d) if req["mode"] == "live" else None
         d.state, d.held, d.current, d.started = "building", None, None, time.time()
-        d.spent0 = self.spent_of(d) if req["mode"] == "live" else None
         d.until = until
         d.gen += 1
         self.write_status(d)
