@@ -583,6 +583,15 @@ fn route(ctx: &Ctx, session: &Session, cfg: &dyn HostConfig, req: HostRequest) -
 
         // What changed upstream since this document was spun off — a read,
         // for any actor, locked or not (Contract 4 §8.1, item 6).
+        // The open document as it now stands, in the shape a middleware
+        // reply's `clan` has ({id, revision, version, data, edits}). The
+        // bridge reads it when the shell changed the document outside the
+        // app (a link, a client's answer), so the app's copy is current
+        // before `clan:dataupdated` (features/shell-change-refreshes-page.clan).
+        "/data" => match session.document_now() {
+            Some(clan) => HostResponse::json(200, &clan),
+            None => HostResponse::error(409, "no document is open"),
+        },
         "/upstream" => match session.upstream_as(ctx) {
             Ok(v) => HostResponse::json(200, &v),
             Err(e) => e.into(),
