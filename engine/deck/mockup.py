@@ -479,7 +479,12 @@ def _who_w(sc: Scene, lines: list, size: float) -> float:
     widest = max((len(_speaker(ln)[0]) for ln in lines), default=0)
     if not widest:
         return 0.0
-    return min(1.9, widest * size * _k(sc.fonts.get("body", ""), True, "") / 72 / 0.9 + 0.2)
+    from .theme import LOOK_BODY, LOOK_HEAD, WORD_MARGIN, fit_fonts, text_em   # noqa: PLC0415
+    font = sc.fonts.get("body", "")
+    if spec.LOOK_V3 and font in (LOOK_HEAD, LOOK_BODY):   # deck-looks: the names measured letter by letter, as wrap() fits them ('WOMAN' is wide)
+        em = max(text_em(_speaker(ln)[0], f, True) * WORD_MARGIN for ln in lines for f in fit_fonts(font))
+        return min(1.9, em * size / 72 + 0.06 + 0.1 + 0.04)
+    return min(1.9, widest * size * _k(font, True, "") / 72 / 0.9 + 0.2)
 
 
 def _script_height(sc: Scene, lines: list, w: float, size: float, lw: float = 0.0) -> tuple:
