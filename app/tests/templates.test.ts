@@ -1936,6 +1936,70 @@ test('a sheet too full with no part over its limit prints one step smaller, on t
   assert.ok(css.indexOf('.tight .bd') < css.indexOf('.fit1 .bd'), 'a box already stepped down by its own limit keeps its own step')
 })
 
+// UAT 2026-12-10 (features/export-asks-before-rewrite): pressing download started the Brief agent on the
+// brief's empty parts with only a toast to say so. Now the person chooses; nothing is written unless they do.
+test('a download with empty parts asks first: write them, the text-only PDF, or cancel', async () => {
+  const setup = (answer: string) => {
+    const asked: string[][] = [], filled: string[][] = [], ran: unknown[][] = [], toasts: string[] = []
+    let gapsLeft = [{ key: 'job', label: 'The job' }, { key: 'barrier', label: 'The barrier' }]
+    const env = {
+      window: { clan: { exportDoc: () => Promise.resolve({ ok: true }) } }, toast: (m: string) => toasts.push(m), listWords: listJoin,
+      WRITER: 'the Brief agent', WRITER_: 'The Brief agent', docLocked: () => false, noMiddleware: () => false, get: () => '', hasVal: () => false,
+      gridHollow: () => false, gridGaps: () => gapsLeft,
+      exportAsk: (words: string, choices: string[][]) => { asked.push([words, ...choices.map(c => c[0])]); return Promise.resolve(answer) },
+      fillParts: (keys: string[]) => { filled.push(keys); gapsLeft = []; return Promise.resolve([]) },
+      runExport: (...a: unknown[]) => { ran.push(a); return Promise.resolve() },
+    }
+    return { f: lift<{ exportOnce(kind: string, style?: string): Promise<unknown> }>(BM, ['exportOnce'], env), asked, filled, ran, toasts }
+  }
+  const c = setup('cancel')
+  await c.f.exportOnce('pdf')
+  assert.equal(c.asked.length, 1)
+  assert.match(c.asked[0][0], /^The job and the barrier are empty, so this sheet cannot print yet\. The Brief agent can write them first; that changes the brief\./)
+  assert.deepEqual(c.asked[0].slice(1), ['write', 'plain', 'cancel'])
+  assert.deepEqual(c.filled, [], 'nothing is written without a yes')
+  assert.deepEqual(c.ran, [], 'and nothing goes out')
+  assert.ok(c.toasts.some(t => /Nothing in the brief was changed/.test(t)))
+  const p = setup('plain')
+  await p.f.exportOnce('pdf')
+  assert.deepEqual(p.filled, [])
+  assert.deepEqual(p.ran, [['pdf', 'plain']], 'the text-only PDF, which needs no part written')
+  const w = setup('write')
+  await w.f.exportOnce('pdf')
+  assert.deepEqual(w.filled, [['job', 'barrier']], 'the Brief agent writes them only now')
+  assert.equal(w.ran.length, 1)
+  assert.ok(w.toasts.some(t => /The Brief agent is writing the job and the barrier before the export/.test(t)))
+})
+
+test('the export question stays until a button is pressed, and an unanswered one cancels after two minutes', async () => {
+  const made: Array<{ type?: string; className?: string; textContent?: string; onclick?: () => void; focus?: () => void; firstChild?: unknown; kids: unknown[] }> = []
+  const toastEl = {
+    textContent: '', kids: [] as unknown[], _t: 0 as unknown,
+    classList: { on: new Set<string>(), add(...c: string[]) { c.forEach(x => this.on.add(x)) }, remove(...c: string[]) { c.forEach(x => this.on.delete(x)) } },
+    appendChild(n: unknown) { this.kids.push(n); return n },
+  }
+  const timers: Array<() => void> = []
+  const document = {
+    getElementById: () => toastEl,
+    createElement: () => { const e = { kids: [] as unknown[], focus() {}, appendChild(n: unknown) { this.kids.push(n); (this as { firstChild?: unknown }).firstChild ??= n; return n } }; made.push(e); return e },
+  }
+  const f = lift<{ exportAsk(words: string, choices: string[][]): Promise<string> }>(BM, ['exportAsk'], {
+    document, toast: () => {}, clearTimeout: () => {}, setTimeout: (fn: () => void) => { timers.push(fn); return 1 },
+  })
+  const q = f.exportAsk('Sheet 1 is too full.', [['shorten', 'Shorten it, then download'], ['plain', 'Text-only PDF instead'], ['cancel', 'Cancel']])
+  assert.ok(toastEl.classList.on.has('on') && toastEl.classList.on.has('ask'), 'shown, as a question')
+  assert.equal(toastEl.textContent, 'Sheet 1 is too full.')
+  const buttons = made.filter(e => e.type === 'button')
+  assert.deepEqual(buttons.map(b => b.textContent), ['Shorten it, then download', 'Text-only PDF instead', 'Cancel'])
+  buttons[1].onclick!()
+  assert.equal(await q, 'plain')
+  assert.ok(!toastEl.classList.on.has('ask'), 'gone once answered')
+  // unanswered: cancelled after two minutes
+  const q2 = f.exportAsk('Two parts are empty.', [['write', 'Write them'], ['cancel', 'Cancel']])
+  timers[timers.length - 1]()
+  assert.equal(await q2, 'cancel')
+})
+
 test('the export tries the tight step once, writes with it, and fails only if the sheet still overflows', async () => {
   const toasts: string[] = []
   const exported: string[] = []
@@ -1943,7 +2007,11 @@ test('the export tries the tight step once, writes with it, and fails only if th
   const filled: string[][] = []
   const OVER: number[] = [], WARN: unknown[] = []
   let stillOver = false
+  // features/export-asks-before-rewrite: the Brief agent shortens only once the person says so
+  const asked: string[] = []
+  let answer = 'shorten'
   const env = {
+    exportAsk: (words: string) => { asked.push(words); return Promise.resolve(answer) },
     toast: (m: string) => toasts.push(m), listWords: listJoin, gridLimit: (k: string) => (k === 'job' ? 30 : 0), gridLongest: () => [{ key: 'insight', label: 'The insight', words: 40 }],
     LAST_GRID_OVERFLOW: OVER, LAST_GRID_WARNINGS: WARN, docLocked: () => false, noMiddleware: () => false, WRITER_: 'The Brief agent', get: () => 'p',
     buildExportHTML: (_style: string, tight?: number[]) => {
@@ -1962,14 +2030,25 @@ test('the export tries the tight step once, writes with it, and fails only if th
   assert.deepEqual(built, [undefined, [1]], 'measured, then drawn tight on sheet 1')
   assert.deepEqual(exported, ['<tight/>'])
   assert.deepEqual(filled, [], 'no rewrite for a sheet that only needed a step')
+  assert.deepEqual(asked, [], 'and nothing to ask')
   assert.ok(!toasts.some(t => /Not exported/.test(t)))
   // still too full after the step: it goes on to the old retry once, then stops naming the sheet, never looping
   built.length = 0; exported.length = 0; toasts.length = 0; stillOver = true
   await run.runExport('pdf', 'grid')
   assert.deepEqual(exported, [])
+  assert.equal(asked.length, 1, 'the person is asked first')
+  assert.match(asked[0], /^Sheet 1 is too full: the insight runs long\. The Brief agent can shorten it to fit; that changes the brief\./)
   assert.equal(filled.length, 1, 'the Brief agent tightens the longest parts once')
   assert.ok(toasts.some(t => /Not exported: sheet 1 is too full\./.test(t)))
   assert.ok(built.length <= 6, 'a bounded number of renders')
+  // Cancel: nothing is written and nothing goes out, and the person is told so
+  built.length = 0; exported.length = 0; toasts.length = 0; filled.length = 0; asked.length = 0; answer = 'cancel'
+  await run.runExport('pdf', 'grid')
+  assert.equal(asked.length, 1)
+  assert.deepEqual(filled, [], 'no rewrite without a yes')
+  assert.deepEqual(exported, [])
+  assert.ok(toasts.some(t => /Not exported\. Nothing in the brief was changed\./.test(t)))
+  answer = 'shorten'; asked.length = 0
   // a part over its limit is the old path: the Brief agent first, no tight step
   built.length = 0; filled.length = 0; toasts.length = 0; WARN.push({ key: 'job', label: 'The job', words: 60, limit: 30, step: 3 })
   await run.runExport('pdf', 'grid')
@@ -2001,6 +2080,7 @@ test('the real overflow decision: a sheet with no part over its limit is redrawn
       },
       fillParts: (keys: string[]) => { filled.push(keys); return Promise.resolve() },
       regenField: () => undefined,
+      exportAsk: () => Promise.resolve('shorten'),
     }
     const f = lift<{ runExport(kind: string, style?: string): Promise<unknown> }>(BM, NAMES, env)
     return { f, toasts, exported, renders, filled }

@@ -399,8 +399,8 @@ impl Session {
     /// handoff ("save as", the web download). It carries the view the user
     /// sees: with a library view, that view is swapped into the copy
     /// ([`view::served_archive`]). A file the workspace keeps as a link is
-    /// embedded again and a projection kept as its stamp is built out, so the
-    /// copy opens alone ([`view::full_form`]). The stored document is not
+    /// embedded again and a summary left out is put back, so the copy opens
+    /// alone ([`view::full_form`]). The stored document is not
     /// touched; see [`Self::stored_bytes`] for it exactly as stored.
     pub fn raw_bytes(&self) -> HostResult<Vec<u8>> {
         self.read(|d| {
@@ -412,7 +412,7 @@ impl Session {
     }
 
     /// `d` as it leaves the workspace: the library view swapped in, every
-    /// link embedded again and the projection whole ([`view::full_form`]),
+    /// link embedded again and the summary whole ([`view::full_form`]),
     /// made once for each version and view.
     fn served(&self, d: &Document) -> HostResult<Arc<Served>> {
         let view = view::served_label(d);
@@ -427,7 +427,7 @@ impl Session {
             std::borrow::Cow::Borrowed(_) => None,
             std::borrow::Cow::Owned(bytes) => Some(bytes),
         };
-        let slim = view::kept_slim(d.clan())?;
+        let slim = view::kept_slim(d.clan());
         let s = Arc::new(Served { view, bytes, slim });
         *cache = Some((d.version().clone(), s.clone()));
         Ok(s)

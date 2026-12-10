@@ -64,7 +64,7 @@ from collections import Counter
 from pathlib import Path
 
 from . import spec
-from .theme import LOOK_BODY, LOOK_HEAD, Scale, char_units, fit_wf, is_figure
+from .theme import LOOK_BODY, LOOK_HEAD, Scale, char_units, fit_fonts, fit_wf, is_figure, text_em, wrap_em
 
 EMU_IN = 914400
 MARGIN_IN = 0.5
@@ -169,6 +169,16 @@ def glyph_k(name: str, bold: bool, text: str = "") -> float:
     return (0.56 if bold else 0.5) + (0.02 if name.lower().startswith(SERIF) else 0)
 
 
+def _caps(p) -> bool:
+    """A paragraph set in capitals by the font (``cap="all"`` on a run)."""
+    return any(r.font._rPr is not None and r.font._rPr.get("cap") == "all" for r in p.runs)
+
+
+def _exact(name: str) -> bool:
+    """deck-looks: text in the look's fonts is wrapped letter by letter, as the renderer fits it (``theme.wrap_em``)."""
+    return spec.LOOK_V3 and name in (LOOK_HEAD, LOOK_BODY)
+
+
 def _est_size(tf, width_in: float):
     """Estimated rendered (height, widest line) of a text frame in inches, by character count.
 
@@ -186,7 +196,13 @@ def _est_size(tf, width_in: float):
         k = glyph_k(name, bold, text)
         per_line = max(int(avail_pt / (sz * k)), 1)
         lines, cur = 1, 0
-        widest = max(widest, min(char_units(text, k) * sz * k, avail_pt))
+        if _exact(name):
+            caps = _caps(p)
+            lines = len(wrap_em(text, avail_pt / sz, name, bold, caps)) if text else 1
+            widest = max(widest, min(max(text_em(text, f, bold, caps) for f in fit_fonts(name)) * sz, avail_pt))
+            text = ""   # counted
+        else:
+            widest = max(widest, min(char_units(text, k) * sz * k, avail_pt))
         for w in text.split():
             n = char_units(w, k)   # a wide (CJK) character counts about 1 em; Latin: len(w)
             if cur and cur + 1 + n > per_line:
@@ -586,7 +602,12 @@ def _word_break(tf, width_in: float) -> str:
         bold = any(r.font.bold for r in p.runs)
         name = next((r.font.name for r in p.runs if r.font.name), "") or ""
         for w in re.split(r"[\s/\u2010-\u2014-]+", text):   # a line may break after a hyphen or a slash: those are not broken words
-            if w and char_units(w, glyph_k(name, bold, w)) * sz * glyph_k(name, bold, w) > avail_pt * 1.02:
+            if not w:
+                continue
+            if _exact(name):
+                if max(text_em(w, f, bold, _caps(p)) for f in fit_fonts(name)) * sz > avail_pt * 1.02:
+                    return w
+            elif char_units(w, glyph_k(name, bold, w)) * sz * glyph_k(name, bold, w) > avail_pt * 1.02:
                 return w
     return ""
 
@@ -724,6 +745,9 @@ def _line_count(tf, width_in: float) -> int:
         sz = _para_size(p)
         bold = any(r.font.bold for r in p.runs)
         name = next((r.font.name for r in p.runs if r.font.name), "") or ""
+        if _exact(name):
+            total += len(wrap_em(text, avail_pt / sz, name, bold, _caps(p)))
+            continue
         k = glyph_k(name, bold)
         per_line = max(int(avail_pt / (sz * k)), 1)
         lines, cur = 1, 0

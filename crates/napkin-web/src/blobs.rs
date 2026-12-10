@@ -7,7 +7,9 @@
 //! `POST /api/t/{tenant}/blobs/sweep?dry_run=true&grace_days=7`: removes the
 //! stored files no document of the workspace links to, once they are older
 //! than the grace period. A dry run (the default) only reports. Napkin admins
-//! only; there is no background sweep.
+//! only; there is no background sweep. One sweep of a workspace at a time:
+//! another asked for meanwhile answers 409. A place links are kept that
+//! cannot be listed stops the sweep before it removes anything.
 //!
 //! `GET /api/t/{tenant}/blobs/{sha256}`: one of the workspace's stored pictures
 //! by its hash, for a page that knows a picture only by its hash and is not the
@@ -71,6 +73,12 @@ async fn sweep(
             }
         }
         let ws = ctx.workspace(&tenant);
+        let Some(_turn) = ws.sweeping() else {
+            return Err(ApiError::new(
+                409,
+                "A sweep of this workspace is already running. Try again when it ends.",
+            ));
+        };
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());

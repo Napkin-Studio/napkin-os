@@ -22,6 +22,31 @@ function page(): string {
   return readFileSync(join(repo(), 'app', 'templates', 'campaign-research', 'index.html'), 'utf8')
 }
 
+// UAT 2026-12-10 (features/research-search-more): two functions named askAgain
+// in one scope meant Search more ran the inspector's, which does nothing on the
+// report. The report's Search more / Ask again reach the one that sends; the
+// inspector's Ask again refills its box under a name of its own.
+test('Search more and Ask again send the question; the inspector refills its box', () => {
+  const p = page()
+  assert.equal((p.match(/function askAgain\(/g) ?? []).length, 1, 'one askAgain')
+  const send = p.slice(p.indexOf('function askAgain('), p.indexOf('function askBoxHtml('))
+  assert.match(send, /sendAsk\(j\)/, 'askAgain sends the question again')
+  assert.match(p, /case 'rq-again': askAgain\(/)
+  assert.match(p, /function refillAsk\(id\)\{\s*var a=[^\n]*\$\('pv-askq'\)/)
+  assert.match(p, /case 'pvq-again': refillAsk\(/)
+})
+
+test("the report's question actions are the page's buttons, not the chat's answers", () => {
+  const p = page()
+  for (const act of ['rq-again', 'rq-retry', 'rq-stop']) {
+    assert.doesNotMatch(p, new RegExp(`class="ans" data-act="${act}"`), `${act} is not a chat answer button`)
+    assert.match(p, new RegExp(`class="pv-btn" data-act="${act}"`), `${act} is a pv-btn`)
+  }
+  assert.doesNotMatch(p, /class="ans" data-act="rq-drop"/)
+  assert.doesNotMatch(p, /'<div class="answers sm[^']*'(?=[^\n]*data-act="rq-)/, 'no question action sits in the chat answers row')
+  assert.match(p, /\.rq-acts\{display:flex/)
+})
+
 test('the run has an answer stage after the report, as the middleware does', () => {
   const p = page()
   assert.match(p, /\{k:'report',[^}]*\},\s*\/\/[^\n]*\n[^\n]*\n\s*\{k:'answer',/, 'answer follows report')

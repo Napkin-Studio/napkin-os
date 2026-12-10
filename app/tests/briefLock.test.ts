@@ -51,6 +51,10 @@ function world(opts: { items: (string | { code: string; address?: string; field?
     get: () => 'Proj',
     window: { clan: { requestSave: () => saves.push(1) }, napkin: undefined },
     hostPost: (route: string, body: unknown) => { posts.push({ route, body }); return Promise.resolve({ ok: true }) },
+    // features/accept-review-notes: the run's state, and the list re-drawn from it
+    ACCEPT: null as null | { done: number; total: number },
+    renders: [] as Array<null | { done: number; total: number }>,
+    renderLock() { ctx.renders.push(ctx.ACCEPT ? { ...ctx.ACCEPT } : null) },
   }
   ctx.window.clan.requestSave = () => saves.push(1)
   vm.createContext(ctx)
@@ -108,7 +112,7 @@ test('accept batch sends verdicts only for part-level bad verdict blockers', asy
 })
 
 test('intake lock list renders no accept control, while the document list can render one', () => {
-  const w: Record<string, unknown> & { lockListHtml?: (...a: unknown[]) => string } = { esc: (s: string) => String(s), LOCK_REASON: 'Reason', lkItemHtml: () => '<button></button>' }
+  const w: Record<string, unknown> & { lockListHtml?: (...a: unknown[]) => string } = { esc: (s: string) => String(s), LOCK_REASON: 'Reason', lkItemHtml: () => '<button></button>', ACCEPT: null }
   vm.createContext(w)
   vm.runInContext(fn('lockListHtml'), w)
   const row = { code: 'bad_verdict', address: 'brief#x', field: { key: 'x', label: 'X' }, ref: 'x' }
@@ -167,7 +171,59 @@ test('reopen then lock again is a new approve, worded as the second lock (the ho
 test('the page says what the lock waits for in agency words', () => {
   assert.match(html, /review notes to accept, then lock/)
   assert.match(html, /The agents are still writing\. Lock when they finish\./)
-  assert.match(html, /Accept the review notes and lock/)
+  // the button says how many, and "and lock" only when nothing else holds it (features/accept-review-notes)
+  assert.match(html, /'<button type="button" class="lk-accept btn-primary">Accept '\+nW\+\(others\?'':' and lock'\)\+'<\/button>'/)
   assert.match(html, /'Next: '\+headOf/)
   assert.ok(!/Go to the first one/.test(html.replace(/id="lockFirst"[^>]*>Go to the first one/, '')))
+})
+
+// UAT 2026-12-10 (features/accept-review-notes): "Accept the review notes and lock" did not work the first time.
+// It showed with no review note in the list (only points to check), gave no progress for about 90 s while
+// the notes went one by one, came back enabled after each re-draw (a second press started a second run),
+// and stopped short of the lock with only a toast. The reason was a one-line input.
+const listOf = (ACCEPT: null | { done: number; total: number }) => {
+  const w: Record<string, unknown> & { lockListHtml?: (...a: unknown[]) => string } = { esc: (s: string) => String(s), LOCK_REASON: 'Reason', lkItemHtml: () => '<button></button>', ACCEPT }
+  vm.createContext(w)
+  vm.runInContext(fn('lockListHtml'), w)
+  return w.lockListHtml!
+}
+const note = (k: string) => ({ code: 'bad_verdict', address: 'brief#' + k, field: { key: k, label: k }, ref: k })
+const point = (k: string) => ({ code: 'unverified_finding', address: 'brief#findings[' + k + ']', field: null, ref: k })
+
+test('the accept block shows only with review notes, and says what it will do', () => {
+  const html = listOf(null)
+  assert.doesNotMatch(html([point('f1'), point('f2')], true), /lk-accept/, 'no review note: nothing to accept, no button')
+  const notesOnly = html([note('a'), note('b')], true)
+  assert.match(notesOnly, />Accept 2 review notes and lock</)
+  assert.doesNotMatch(notesOnly, /will not lock/)
+  const mixed = html([note('a'), point('f1'), point('f2')], true)
+  assert.match(mixed, />Accept 1 review note</, 'not "and lock" when other items hold it')
+  assert.match(mixed, /Accepting it will not lock the brief yet: 2 other items in this list still need you\./)
+  assert.match(notesOnly, /<textarea class="lk-why" rows="3">Reason<\/textarea>/, 'the reason is a three-line box')
+  assert.doesNotMatch(notesOnly, /<input type="text" class="lk-why"/)
+})
+
+test('while it runs, every re-draw shows the progress on a disabled button', () => {
+  const running = listOf({ done: 2, total: 9 })([note('a'), note('b')], true)
+  assert.match(running, /<button type="button" class="lk-accept btn-primary" disabled aria-busy="true">Accepting 3 of 9…<\/button>/)
+})
+
+test('accepting advances the progress per note, ignores a second press, and clears when done', async () => {
+  const w = world({ items: ['a', 'b', 'c'] })
+  const first = w.acceptAndLock('')
+  assert.deepEqual({ ...w.ACCEPT }, { done: 0, total: 3 }, 'set before the first write')
+  assert.equal(await w.acceptAndLock(''), false, 'a second press while it runs starts nothing')
+  await first
+  assert.deepEqual(w.renders, [{ done: 0, total: 3 }, { done: 1, total: 3 }, { done: 2, total: 3 }, { done: 3, total: 3 }, null])
+  assert.equal(w.ACCEPT, null)
+  assert.equal(w.posts.filter((p: Post) => p.route === '/verdict').length, 3, 'one run: three verdicts, not six')
+  assert.equal(w.posts[w.posts.length - 1].route, '/approve')
+})
+
+test('a failed note ends the run, so the button comes back', async () => {
+  const w = world({ items: ['a', 'b'] })
+  w.hostPost = (route: string, body: unknown) => { w.posts.push({ route, body }); return Promise.resolve({ ok: false }) }
+  await w.acceptAndLock('')
+  assert.equal(w.ACCEPT, null)
+  assert.equal(w.renders[w.renders.length - 1], null, 're-drawn without the progress')
 })

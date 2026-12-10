@@ -1,20 +1,20 @@
 {
   "cases": {
     "brief/web-relative/authored/capture/dark": {
-      "len": 866909,
-      "sha256": "477876a661bc5fdb0a8f4e02fdd839a91d66d8d77e52cfde8bb1a396e21af111"
+      "len": 867957,
+      "sha256": "14d7fa254677ff629e6d8bfd500cc538f809c9ad872982e05fa413c5514979d6"
     },
     "brief/web-relative/authored/capture/light": {
-      "len": 866910,
-      "sha256": "6cc8ce680104ae31f005efcd936ac4f43829a84757a9a94cb17418d9e0256417"
+      "len": 867958,
+      "sha256": "0486cf188eae44c38336c8a9738782e45deeb43f3c4d0b6408153232aaab2eae"
     },
     "brief/web-relative/authored/plain/dark": {
-      "len": 865191,
-      "sha256": "29c7b9d69265d92eb22516ec2e53d959ae296dfbbfe1b2d065cd9d5d2061e282"
+      "len": 866239,
+      "sha256": "41efc1327b2197bfe7757379cb35847bb15f4311c825c77a436db67a86ecd183"
     },
     "brief/web-relative/authored/plain/light": {
-      "len": 865192,
-      "sha256": "caabdb771d413d4da4ac657fd330c7925f3fc2a3e5d091a5c1be00d8116af374"
+      "len": 866240,
+      "sha256": "bd7143022503ade80f880ddc812ac9e02f486ad1e9f49c72ca84224eed8be0c7"
     },
     "brief/web-relative/legacy/capture/dark": {
       "len": 857664,
@@ -33,20 +33,20 @@
       "sha256": "f14cb7a442105cebe759abea009e8cd6c4ddd2cdf928fd27069124a1433e37f9"
     },
     "edge/web-relative/authored/capture/dark": {
-      "len": 18892,
-      "sha256": "5cee8bd2685ba8526f06bfc9d892979ac217b9554f069ff81a9ad6c682e530d9"
+      "len": 19940,
+      "sha256": "1389fbaabb87892b080ec273d06bf62ac24118535eedfb88a68350bc7ce77992"
     },
     "edge/web-relative/authored/capture/light": {
-      "len": 18892,
-      "sha256": "5cee8bd2685ba8526f06bfc9d892979ac217b9554f069ff81a9ad6c682e530d9"
+      "len": 19940,
+      "sha256": "1389fbaabb87892b080ec273d06bf62ac24118535eedfb88a68350bc7ce77992"
     },
     "edge/web-relative/authored/plain/dark": {
-      "len": 17174,
-      "sha256": "27e31c08e1b0537c6bf58f8b6faece15ace7850f71ce8409ccbf61fa99f4f57d"
+      "len": 18222,
+      "sha256": "d454a36a85a32088ec54e190878e9215d957f72f316b3203d04a2d1fb7b48075"
     },
     "edge/web-relative/authored/plain/light": {
-      "len": 17174,
-      "sha256": "27e31c08e1b0537c6bf58f8b6faece15ace7850f71ce8409ccbf61fa99f4f57d"
+      "len": 18222,
+      "sha256": "d454a36a85a32088ec54e190878e9215d957f72f316b3203d04a2d1fb7b48075"
     },
     "edge/web-relative/legacy/capture/dark": {
       "len": 9647,
@@ -65,20 +65,20 @@
       "sha256": "c0c6a78abbcd1d828365a0ec6e2eb40b91db5bd8f6ec3f0da015e590eaafe350"
     },
     "fragment/web-relative/authored/capture/dark": {
-      "len": 19955,
-      "sha256": "840b010bd225ed75d98c90ed7c9f45469af26ec1ecca84b665877f836710764a"
+      "len": 21003,
+      "sha256": "452be96fad5e8f98a625df33e2e142d90b0e4141546eb3a542fedde1e6e3f004"
     },
     "fragment/web-relative/authored/capture/light": {
-      "len": 19956,
-      "sha256": "0c00f7e33e1caf48e11f9732762616e5fe3becc68dc857bfdcc9043f969f1fce"
+      "len": 21004,
+      "sha256": "f4a5f8f0b22250c665cdad76a632114f504adfaaea0549f1da3e3144b139e13b"
     },
     "fragment/web-relative/authored/plain/dark": {
-      "len": 18237,
-      "sha256": "e523322239a66abd37da1c66e9a28ad62c02fb5fa2e690589e228bda370c6b1b"
+      "len": 19285,
+      "sha256": "88dd03eb081aa12a257a0d3409d805e2eecb25965c7238bd8bda93424d8efb38"
     },
     "fragment/web-relative/authored/plain/light": {
-      "len": 18238,
-      "sha256": "ea5bda77e0b43e92a2ae265319a276e65fc837888476de7f12bc9391b4ded6ba"
+      "len": 19286,
+      "sha256": "0c8f054afdca125e2d5bf1c82439357b605f54ffdf2ae9ae3792f396e5a4e44e"
     },
     "fragment/web-relative/legacy/capture/dark": {
       "len": 10710,
@@ -97,20 +97,20 @@
       "sha256": "50f4d28c77043012c5d396878ca807f956a568083ce6b99235dc595e07864197"
     },
     "nobody/web-relative/authored/capture/dark": {
-      "len": 18637,
-      "sha256": "0383f4fd5c199ff0ad814eeb5b612c77faae5cc91979be588efd2861a5f746a4"
+      "len": 19685,
+      "sha256": "46b5be963ee31f1fa07181865066ad2e3de078548c0ac569be77f9b382a618c0"
     },
     "nobody/web-relative/authored/capture/light": {
-      "len": 18638,
-      "sha256": "aaaec310dc81b13a2e73c34bfbf7b58e497b704f6f4f48b4bce4e64946be5a56"
+      "len": 19686,
+      "sha256": "229267b50edcc31afaa0e4f3a5feef804148c843d5d1195cb0404ce933a7a246"
     },
     "nobody/web-relative/authored/plain/dark": {
-      "len": 16919,
-      "sha256": "6a4cdb844be6d1a5d11b1aed40e01415665c5874bb3a244c4a7cb367ec2b0ff8"
+      "len": 17967,
+      "sha256": "4da6c6dcdcdce8d59f63a500c9bc95f74ebfd4383e3bf1e16f0006ebf9ab847b"
     },
     "nobody/web-relative/authored/plain/light": {
-      "len": 16920,
-      "sha256": "b3b1072e58cf80ebbec1d10b66cf02983e44971a980fc7740647eb4b8f3a82e2"
+      "len": 17968,
+      "sha256": "f93dfd529e20033ae76353838d300d1cbd24725f2bb3b9fce4e2e5b5bb8310a1"
     },
     "nobody/web-relative/legacy/capture/dark": {
       "len": 9392,
@@ -129,20 +129,20 @@
       "sha256": "429fae57a68d5bff51ef8912b47014b408289caa6344ca0b9a46409ddb454305"
     },
     "research/web-relative/authored/capture/dark": {
-      "len": 1022877,
-      "sha256": "c7567d69a6dcc85c1171d458dd33b5f70c90e5979db2a736d4cda7585b0702cd"
+      "len": 1023925,
+      "sha256": "d3194847dff29fb5f4fd7b56c738c480870ab90f6e72939a82a4da718216cedf"
     },
     "research/web-relative/authored/capture/light": {
-      "len": 1022878,
-      "sha256": "96081cd519f6033e877c9c611f8fe712abddadcb96bf373edd05a6543ef9e38f"
+      "len": 1023926,
+      "sha256": "682890f86701ffb7dd18ba1ad73948d80aa2fec957c8ceacd2331931c0810117"
     },
     "research/web-relative/authored/plain/dark": {
-      "len": 1021159,
-      "sha256": "a9c8dd09c7ddfa5d5d977eb1786adf34b5c3cb66ac6c69ded5497ca35adf7b17"
+      "len": 1022207,
+      "sha256": "f6f6274e57b3e8188e7d619a06b9b4e042abea508e850450a83642475a11d860"
     },
     "research/web-relative/authored/plain/light": {
-      "len": 1021160,
-      "sha256": "be2372583894b77ca01f0fc518e3ddaae114cae9494929daf7af07210b480eec"
+      "len": 1022208,
+      "sha256": "dcde8d379c843fffc8109200a582749cbc6d2421a8f6737b05f6100e8977ca54"
     },
     "research/web-relative/legacy/capture/dark": {
       "len": 1013632,

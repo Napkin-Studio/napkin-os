@@ -421,7 +421,8 @@ def test_the_stat_row_sits_on_hairlines_in_ink(v3, tmp_path):
         paras = sh.text_frame.paragraphs
         assert paras[0].runs[0].text in ("Household use", "By when", "Budget given")       # the label above
         val = paras[1].runs[0]
-        assert str(val.font.color.rgb) == r.th.ink and val.font.size.pt >= 40                # the figure in ink, at display size
+        # the figure in ink, at display size (deck-looks round 3: measured letter by letter, 'EUR 120,000' in Arial Bold takes 36 pt here)
+        assert str(val.font.color.rgb) == r.th.ink and val.font.size.pt >= 36
         assert paras[2].runs[0].text.startswith("Source [")                                 # the source below
     assert sum(1 for sh in sl.shapes if sh.name == "Hairline") >= 2 + 2                      # the frame and a rule between each figure
     assert not any(sh.name == "Card" or (sh.shape_type == 1 and sh.fill.type == 1 and str(sh.fill.fore_color.rgb) == r.th.panel) for sh in sl.shapes)

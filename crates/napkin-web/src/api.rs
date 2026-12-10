@@ -722,7 +722,13 @@ async fn upload_document(
         // A fresh uuid: this is a new document, never a replacement. A Production
         // project also gets a new identity of its own (save.rs).
         let bytes = crate::save::with_fresh_identity(&body);
-        ws.store.apply(&Change::create(doc.clone(), bytes))?;
+        // Stored as handed in, never slimmed on the way: it downloads byte
+        // for byte as it came until its first save (features/slim-raw-copy).
+        let change = Change::create(doc.clone(), bytes);
+        match &ws.tenant_store {
+            Some(store) => store.apply_as_given(&change)?,
+            None => ws.store.apply(&change)?,
+        };
         Ok(Json(open_view(&ctx, &tenant, &person, &ws, doc)?))
     })
     .await

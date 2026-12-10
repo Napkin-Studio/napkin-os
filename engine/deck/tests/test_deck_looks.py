@@ -373,3 +373,61 @@ def test_a_failing_graphics_choice_never_stops_the_build(tmp_path, monkeypatch, 
     monkeypatch.setattr(stages, "graphics_pick", lambda deck, profile: (_ for _ in ()).throw(Refused("cost cap")))
     with pytest.raises(Refused):
         run_deck._graphics_pick(a, {"slides": {}, "order": []}, None, {"stages": {}})
+
+# ================================================================================================ round 3 (owner, 10 Dec 2026): fill
+def test_text_is_wrapped_letter_by_letter_in_our_font_and_in_arial():
+    q = "What is the 5% measured against, and how will you track it?"
+    per = 3.71 * 72 / 36   # the line the questions slide gave it, in em
+    ours = theme.wrap_em(q, per, theme.LOOK_BODY, fonts=(theme.LOOK_BODY,))
+    arial = theme.wrap_em(q, per, theme.LOOK_BODY, fonts=(theme.FALLBACK_FONT,))
+    assert len(ours) < len(arial), "Source Sans 3 sets narrower than Arial"
+    assert theme.wrap_em(q, per, theme.LOOK_BODY) == arial, "the PowerPoint takes the wider wrap: nothing runs over where Arial draws it"
+    assert theme.text_em("iii") < theme.text_em("MMM") and theme.text_em("中") == 1.0
+    long = "Antidisestablishmentarianism"
+    w = theme.text_em(long, theme.LOOK_BODY)
+    assert len(theme.wrap_em(long, w * 0.9, theme.LOOK_BODY)) > 1, "a word wider than the line takes the lines it needs"
+
+
+def test_the_web_pass_fits_in_our_fonts_only(graphics_on):
+    from deck import render_pptx
+    r = render_pptx.Renderer({"meta": {}, "slides": {}, "order": []}, None, theme="napkin")
+    q = "What is the 5% measured against, and how will you track it?"
+    assert r.th.v3
+    pptx_lines = r.nlines(q, 3.71, 36)
+    r.brand_fit = True
+    assert r.nlines(q, 3.71, 36) < pptx_lines
+
+
+def test_route_lines_move_row_by_row_and_the_cards_keep_the_rest(graphics_on, tmp_path):
+    s = {"type": "territory_choice", "title": "Three routes", "blocks": [dict(b, **({"aside": "also"} if b["kind"] == "kv" else {}))
+                                                                         for b in ROUTES]}
+    moves = layouts._aside_moves(s, "review")
+    assert [(m[0], m[1]) for m in moves] == [(1, 1), (1, 0)], "the last-ranked line first, the recommended route's last, row by row"
+    from deck.tests import test_look_v3_layouts as M
+    d, sid = _routes_deck()
+    r, prs = M._render(d, tmp_path)
+    sl = prs.slides[d["order"].index(sid)]
+    cards = sorted((sh for sh in sl.shapes if sh.name == "Route card"), key=lambda c: (c.top, c.left))
+    assert len(cards) == 3 and cards[0].top == cards[1].top < cards[2].top, "routes with their line first, the other by name under them"
+    assert cards[0].height > cards[2].height
+
+
+def test_a_film_is_a_storyboard_across_the_slide():
+    from deck import mockup
+    cp = {"lines": ["Everyone in this house uses water.", "So who's saving it?", "You can."], "line": "You can.", "headline": "", "brand": "Lumen"}
+    sc = mockup.scene("Online video", (0.65, 2.4, 12.03, 3.9), cp, {}, {"head": theme.LOOK_HEAD, "body": theme.LOOK_BODY})
+    frames = [o for o in sc.ops if o.get("name") == "Mock-up storyboard"]
+    assert len(frames) == 3 and len({round(f["y"], 3) for f in frames}) == 1, "the frames in a row"
+    lines = [o for o in sc.ops if o.get("name") == "Mock-up frame line"]
+    assert lines and all(o["y"] > frames[0]["y"] + frames[0]["h"] for o in lines) and min(o["size"] for o in lines) >= 16
+    tall = mockup.scene("Online video", (7.0, 1.9, 5.7, 4.5), cp, {}, {"head": theme.LOOK_HEAD, "body": theme.LOOK_BODY})
+    assert len({round(o["y"], 3) for o in tall.ops if o.get("name") == "Mock-up storyboard"}) == 3, "a tall box keeps the frames down the side"
+
+
+def test_the_web_execution_sets_the_copy_at_the_pptx_size():
+    from deck import render_web
+    body = '<div class="body split exec"><div class="col">x</div><div class="col"><div class="frame copy"><p>Line</p></div></div></div>'
+    out = render_web._exec_sizes(body, {"copy": 40, "answer": 18, "cols": [3.4, 8.2]})
+    assert 'style="grid-template-columns:3.4fr 8.2fr;--cps:80;--cpa:36;"' in out
+    assert render_web._exec_sizes('<div class="body split exec framed">', {"copy": 40}) == '<div class="body split exec framed">'
+    assert "--cps" in render_web.EXEC_CSS

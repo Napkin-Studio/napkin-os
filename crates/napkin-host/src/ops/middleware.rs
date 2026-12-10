@@ -1479,16 +1479,21 @@ fn decision(ctx: &Ctx, reply: &Value, d: &Value, now: &str) -> HostResult<Decisi
     Ok(out)
 }
 
+/// The document's data as the job read it: with its projection whole, built
+/// from the members when the workspace stores none, so a read-set that names
+/// the projection compares against what the job was given.
 fn data_json(clan: &ClanFile) -> HostResult<Value> {
     let bytes = clan.read_entry("shared/data.yaml")?;
     let y: serde_yaml::Value = serde_yaml::from_slice(&bytes)
         .map_err(|e| HostError::internal(format!("shared/data.yaml does not parse: {e}")))?;
     let v = serde_json::to_value(y).map_err(|e| HostError::internal(e.to_string()))?;
-    Ok(if v.is_null() {
+    let mut v = if v.is_null() {
         Value::Object(Default::default())
     } else {
         v
-    })
+    };
+    crate::view::with_summary(clan, &mut v);
+    Ok(v)
 }
 
 /// Now, in the one shape the campaign schema's `datetime` accepts.

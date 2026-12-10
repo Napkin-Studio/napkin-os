@@ -37,6 +37,9 @@
 //! is recorded.
 
 use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 
 use clan_sdk::{ClanBuilder, ClanFile, FileEntry};
 use serde::{Deserialize, Serialize};
@@ -218,20 +221,38 @@ fn find(store: &dyn DocStore, doc: &Document, public_key: &str) -> Result<Librar
 /// the view entries replaced (or dropped, when the installed app has none) and
 /// the template's assets added under any name the document does not already
 /// hold. The manifest keeps the document's identity, app block and every other
-/// field; only its file registry follows the swapped entries. Nothing is
+/// field; only its file registry follows the swapped entries. A document
+/// whose summary is computed on read gets it back in `shared/data.yaml`
+/// ([`computed_projection`]), serialised as a save writes it. Nothing is
 /// written.
 pub fn served_archive(doc: &Document) -> HostResult<Cow<'_, [u8]>> {
-    let Some(view) = doc.library_view() else {
-        return Ok(Cow::Borrowed(doc.bytes()));
-    };
     let clan = doc.clan();
+    // A summary computed on read leaves with the file (slim step 2): only
+    // one that is absent is put back, so a file that came in with its own
+    // goes out byte for byte as it came.
+    let summarised = summarised_data(clan)?;
+    let Some(view) = doc.library_view() else {
+        let Some(data) = summarised else {
+            return Ok(Cow::Borrowed(doc.bytes()));
+        };
+        let mut b = ClanBuilder::new(clan.manifest().clone());
+        b.carry(clan, |path| path != DATA)?;
+        b.add_entry(DATA, data);
+        return Ok(Cow::Owned(b.build()?));
+    };
     let tpl = view.template();
     let tm = tpl.manifest();
 
     // The document's own members and the template's view and assets, all
     // carried unchanged (still compressed when raw copy is on).
+    let resummarised = summarised.is_some();
     let mut b = ClanBuilder::new(clan.manifest().clone());
-    b.carry(clan, |path| !VIEW_ENTRIES.contains(&path))?;
+    b.carry(clan, |path| {
+        !VIEW_ENTRIES.contains(&path) && !(resummarised && path == DATA)
+    })?;
+    if let Some(data) = summarised {
+        b.add_entry(DATA, data);
+    }
 
     for &path in VIEW_ENTRIES {
         if tpl.has_entry(path) {
@@ -281,11 +302,12 @@ fn register(files: &mut Vec<FileEntry>, from: Option<&FileEntry>, path: &str) {
 // A workspace may keep a document slimmer than the file it hands out (slim
 // steps 1 and 2, decided 2026-12-08). Its page can be a link: the manifest row
 // for `human/index.html` names the page's sha256 and the bytes live once in
-// the workspace's file store. Its projection can be kept as its stamp alone —
-// `built_from` with empty `pins` and `findings` — because the members it is
-// built from are in the same archive. Both are restored here as they are read,
-// and [`full_form`] turns the stored form back into the complete file that
-// leaves the workspace. A document never slimmed reads exactly as before.
+// the workspace's file store. Its projection can be left out altogether
+// (`slim_summary`), because the members it is built from are in the same
+// archive: it is computed as it is read ([`computed_projection`]). Both are
+// restored here as they are read, and [`full_form`] turns the stored form back
+// into the complete file that leaves the workspace. A document never slimmed
+// reads exactly as before.
 
 const DATA: &str = "shared/data.yaml";
 
@@ -352,145 +374,18 @@ pub fn page(doc: &Document, blobs: Option<&dyn BlobStore>) -> HostResult<String>
         .map_err(|_| HostError::internal(format!("{ENTRY} is not UTF-8")))
 }
 
-/// Whether `p` has the shape of a projection kept as its stamp: `built_from`
-/// with no pin, no finding and no sources. A projection built from empty
-/// members has it too, and builds back to itself, so the two never differ.
-fn is_stamp(p: &Value) -> bool {
-    let empty = |k: &str| {
-        p.get(k)
-            .and_then(Value::as_object)
-            .is_some_and(|m| m.is_empty())
-    };
-    p.get("built_from").is_some_and(Value::is_object)
-        && empty("pins")
-        && empty("findings")
-        && p.get("sources").is_none()
+/// Whether `clan` is kept slim: its page a link into the file store. A
+/// document never slimmed is not, whatever else it links. A summary left out
+/// is not counted: [`served_archive`] puts it back for every handoff.
+pub fn kept_slim(clan: &ClanFile) -> bool {
+    page_link(clan).is_some()
 }
 
-/// The projection `built_from` describes, built again from the members `clan`
-/// holds, with its build time: exactly what [`members::projection`] gave when
-/// it was stored. `None` when a member's hash no longer matches, since the
-/// members it was built from are then gone (Contract 3 §5: a view whose hashes
-/// do not match says so).
-fn rebuilt(clan: &ClanFile, built_from: &Value) -> Option<Value> {
-    let named = |k: &str| built_from.get(k).and_then(Value::as_str);
-    // The bytes a member was hashed as. A member the document does not hold
-    // was hashed as nothing (`library::with_projection`) or as the empty
-    // member a save would write (`assemble`); either matches.
-    let bytes = |m: members::Member, want: &str| -> Option<Vec<u8>> {
-        let held = match clan.read_entry(m.path) {
-            Ok(b) => vec![b],
-            Err(_) => vec![
-                Vec::new(),
-                members::write_doc(Default::default(), m, Vec::new()).ok()?,
-            ],
-        };
-        held.into_iter()
-            .find(|b| clan_sdk::hash::sha256_prefixed(b) == want)
-    };
-    let facts_bytes = bytes(FACTS, named("facts_sha256")?)?;
-    let findings_bytes = bytes(FINDINGS, named("findings_sha256")?)?;
-    let sources = match named("sources_sha256") {
-        None => None,
-        Some(want) => Some((
-            members::read_list(clan, SOURCES).ok()?,
-            bytes(SOURCES, want)?,
-        )),
-    };
-    Some(members::projection(
-        &members::read_list(clan, FACTS).ok()?,
-        &facts_bytes,
-        &members::read_list(clan, FINDINGS).ok()?,
-        &findings_bytes,
-        sources.as_ref().map(|(l, b)| (l.as_slice(), b.as_slice())),
-        named("built_at")?,
-    ))
-}
-
-/// `data` (`shared/data.yaml` as JSON) with its projection whole: a stamp
-/// whose members still match is built out again. Anything else is left as it
-/// is. Returns whether `data` changed.
-pub fn full_projection(clan: &ClanFile, data: &mut Value) -> bool {
-    let Some(p) = data.get(PROJECTION_KEY).filter(|p| is_stamp(p)) else {
-        return false;
-    };
-    let Some(full) = p.get("built_from").and_then(|b| rebuilt(clan, b)) else {
-        return false;
-    };
-    if &full == p {
-        return false;
-    }
-    data[PROJECTION_KEY] = full;
-    true
-}
-
-/// The stamp of `p`, a whole projection, when [`full_projection`] would give
-/// `p` back exactly from `clan`'s members; `None` to keep it whole.
-fn stamp_of(clan: &ClanFile, p: &Value) -> Option<Value> {
-    if is_stamp(p) {
-        return None;
-    }
-    let built_from = p.get("built_from")?;
-    if rebuilt(clan, built_from).as_ref() != Some(p) {
-        return None;
-    }
-    Some(serde_json::json!({ "built_from": built_from, "pins": {}, "findings": {} }))
-}
-
-/// `shared/data.yaml` with the projection swapped by `swap`, as bytes, or
-/// `None` when it has no projection or `swap` leaves it alone. Read and
-/// written as YAML, so every other key keeps its place.
-fn data_swapped(
-    clan: &ClanFile,
-    swap: impl FnOnce(&Value) -> Option<Value>,
-) -> HostResult<Option<Vec<u8>>> {
-    let Ok(bytes) = clan.read_entry(DATA) else {
-        return Ok(None);
-    };
-    let Ok(mut data) = serde_yaml::from_slice::<serde_yaml::Mapping>(&bytes) else {
-        return Ok(None);
-    };
-    let key = serde_yaml::Value::from(PROJECTION_KEY);
-    let Some(p) = data.get(&key).and_then(|y| serde_json::to_value(y).ok()) else {
-        return Ok(None);
-    };
-    let Some(next) = swap(&p) else {
-        return Ok(None);
-    };
-    let next = serde_yaml::to_value(next).map_err(|e| HostError::internal(e.to_string()))?;
-    data.insert(key, next);
-    let out = serde_yaml::to_string(&data).map_err(|e| HostError::internal(e.to_string()))?;
-    Ok(Some(out.into_bytes()))
-}
-
-/// `shared/data.yaml` with its projection kept as its stamp (slim step 2), or
-/// `None` when it stays as it is: no projection, already a stamp, or one the
-/// members would not build back to the byte.
-pub fn stamped_data(clan: &ClanFile) -> HostResult<Option<Vec<u8>>> {
-    data_swapped(clan, |p| stamp_of(clan, p))
-}
-
-/// `shared/data.yaml` with its projection whole, or `None` when it already is.
-fn whole_data(clan: &ClanFile) -> HostResult<Option<Vec<u8>>> {
-    data_swapped(clan, |p| {
-        let mut data = Value::Null;
-        data[PROJECTION_KEY] = p.clone();
-        full_projection(clan, &mut data).then(|| data[PROJECTION_KEY].take())
-    })
-}
-
-/// Whether `clan` is kept slim: its page a link into the file store, or its
-/// projection kept as a stamp that builds out to more. A document never
-/// slimmed is not, whatever else it links.
-pub fn kept_slim(clan: &ClanFile) -> HostResult<bool> {
-    Ok(page_link(clan).is_some() || whole_data(clan)?.is_some())
-}
-
-/// What leaves the workspace: `doc` as served ([`served_archive`]) with every
-/// linked file embedded again and the projection whole — the complete file a
-/// download or an export hands out. Borrowed when that is the stored bytes
-/// themselves, which is every document never slimmed and shown with its own
-/// view. A link whose file is missing refuses, naming it.
+/// What leaves the workspace: `doc` as served ([`served_archive`], which also
+/// puts back a summary left out) with every linked file embedded again — the
+/// complete file a download or an export hands out. Borrowed when that is the
+/// stored bytes themselves, which is every document never slimmed and shown
+/// with its own view. A link whose file is missing refuses, naming it.
 pub fn full_form<'a>(
     doc: &'a Document,
     blobs: Option<&dyn BlobStore>,
@@ -504,25 +399,10 @@ pub fn full_form<'a>(
             &swapped
         }
     };
-    let linked = clan.manifest().files.iter().any(|f| f.linked);
-    let data = whole_data(clan)?;
-    if !linked && data.is_none() {
+    if !clan.manifest().files.iter().any(|f| f.linked) {
         return Ok(served);
     }
-    let materialised;
-    let whole = if linked {
-        materialised = ClanFile::from_bytes(crate::blobs::materialise(clan, blobs)?)?;
-        &materialised
-    } else {
-        clan
-    };
-    let Some(data) = data else {
-        return Ok(Cow::Owned(whole.raw_bytes().to_vec()));
-    };
-    let mut b = ClanBuilder::new(whole.manifest().clone());
-    b.carry(whole, |p| p != DATA)?;
-    b.add_entry(DATA, data);
-    Ok(Cow::Owned(b.build()?))
+    Ok(Cow::Owned(crate::blobs::materialise(clan, blobs)?))
 }
 
 /// The apps whose documents a workspace may keep slim (decided 2026-12-08):
@@ -549,55 +429,36 @@ pub fn slim_eligible(clan: &ClanFile) -> bool {
             .is_some_and(|v| v.source.as_deref() == Some("app"))
 }
 
-/// `bytes` in the slim stored form, or `None` when it stays as it is (not
-/// [`slim_eligible`], or nothing left to slim). With `page`, the page moves
-/// into `blobs` and its row names it (slim step 1); with `summary`, the
-/// projection is kept as its stamp when the members build it back to the byte
-/// (slim step 2). Everything else is carried unchanged. The store calls this
-/// on its write path; [`full_form`] and the readers undo it.
-pub fn slim_form(
-    bytes: &[u8],
-    blobs: &dyn BlobStore,
-    page: bool,
-    summary: bool,
-) -> HostResult<Option<Vec<u8>>> {
-    if !page && !summary {
-        return Ok(None);
-    }
+/// `bytes` with its page kept as a link (slim step 1), or `None` when it
+/// stays as it is (not [`slim_eligible`], or its page is a link already). The
+/// page moves into `blobs` and its row names it; everything else is carried
+/// unchanged. The store calls this on its write path with `slim_page` on;
+/// [`full_form`] and the readers undo it. The summary is not this function's:
+/// a save leaves it out where it is written ([`stores_summary`]).
+pub fn slim_form(bytes: &[u8], blobs: &dyn BlobStore) -> HostResult<Option<Vec<u8>>> {
     let clan = ClanFile::from_bytes(bytes.to_vec())?;
-    if !slim_eligible(&clan) {
-        return Ok(None);
-    }
-    let data = if summary { stamped_data(&clan)? } else { None };
-    let link = page && clan.has_entry(ENTRY);
-    if data.is_none() && !link {
+    if !slim_eligible(&clan) || !clan.has_entry(ENTRY) {
         return Ok(None);
     }
     let mut manifest = clan.manifest().clone();
-    if link {
-        let sha = blobs.put(&clan.read_entry(ENTRY)?)?;
-        match manifest.files.iter_mut().find(|f| f.path == ENTRY) {
-            Some(f) => {
-                f.sha256 = Some(sha);
-                f.linked = true;
-            }
-            None => manifest.files.push(FileEntry {
-                id: "human-view".into(),
-                path: ENTRY.into(),
-                role: "human-view".into(),
-                content_type: "text/html".into(),
-                priority: Some(1),
-                sha256: Some(sha),
-                linked: true,
-            }),
+    let sha = blobs.put(&clan.read_entry(ENTRY)?)?;
+    match manifest.files.iter_mut().find(|f| f.path == ENTRY) {
+        Some(f) => {
+            f.sha256 = Some(sha);
+            f.linked = true;
         }
+        None => manifest.files.push(FileEntry {
+            id: "human-view".into(),
+            path: ENTRY.into(),
+            role: "human-view".into(),
+            content_type: "text/html".into(),
+            priority: Some(1),
+            sha256: Some(sha),
+            linked: true,
+        }),
     }
-    let restamp = data.is_some();
     let mut b = ClanBuilder::new(manifest);
-    b.carry(&clan, |p| !(link && p == ENTRY) && !(restamp && p == DATA))?;
-    if let Some(d) = data {
-        b.add_entry(DATA, d);
-    }
+    b.carry(&clan, |p| p != ENTRY)?;
     Ok(Some(b.build()?))
 }
 
@@ -608,7 +469,7 @@ pub fn slim_form(
 /// is missing refuses, naming it.
 pub fn whole_form(bytes: &[u8], blobs: &dyn BlobStore) -> HostResult<Option<Vec<u8>>> {
     let clan = ClanFile::from_bytes(bytes.to_vec())?;
-    let data = whole_data(&clan)?;
+    let data = summarised_data(&clan)?;
     let page = match page_link(&clan) {
         Some(sha) => Some(crate::blobs::linked_bytes(blobs, ENTRY, sha)?),
         None => None,
@@ -626,6 +487,252 @@ pub fn whole_form(bytes: &[u8], blobs: &dyn BlobStore) -> HostResult<Option<Vec<
         b.add_entry(DATA, d);
     }
     Ok(Some(b.build()?))
+}
+
+// ── The summary, computed on read (slim step 2) ─────────────────────────────
+//
+// A document's `projection` (Contract 3 §5) is derived from its members, so a
+// workspace need not store it: with `slim_summary` on, a save of a
+// [`summary_eligible`] document leaves it out of `shared/data.yaml`
+// ([`stores_summary`]), and every reader that feeds a view or an agent builds
+// it from the members as it reads ([`with_summary`]). Whatever leaves the
+// workspace carries it again ([`served_archive`]). Production and the Brand
+// Clan keep storing theirs.
+
+static SLIM_SUMMARY: AtomicBool = AtomicBool::new(false);
+
+/// Turn the `slim_summary` switch on or off for this process. Read on every
+/// save; the web host sets it from its flags file.
+pub fn set_slim_summary(on: bool) {
+    SLIM_SUMMARY.store(on, Ordering::Relaxed);
+}
+
+/// Whether saves leave the summary out ([`set_slim_summary`]).
+pub fn slim_summary() -> bool {
+    SLIM_SUMMARY.load(Ordering::Relaxed)
+}
+
+/// Whether a save of `clan` may leave its summary out: an instance (not a
+/// template) of one of [`SLIM_APPS`], whichever view it shows. Never
+/// Production or the Brand Clan.
+pub fn summary_eligible(clan: &ClanFile) -> bool {
+    let m = clan.manifest();
+    m.document_type.as_deref() != Some("template")
+        && m.app
+            .as_ref()
+            .is_some_and(|a| SLIM_APPS.contains(&a.app_id.as_str()))
+}
+
+/// Whether a save of `clan` writes its summary into `shared/data.yaml`: every
+/// document, unless `slim_summary` is on and it is [`summary_eligible`].
+pub fn stores_summary(clan: &ClanFile) -> bool {
+    !(slim_summary() && summary_eligible(clan))
+}
+
+const CHAIN: &str = "agent/decision-chain.yaml";
+
+/// The keys under which a member entry records when it was changed.
+const CHANGED_AT: &[&str] = &["retrieved_at", "pinned_at", "at"];
+
+/// The summaries already computed, by document and member hashes. Bounded:
+/// emptied when it fills.
+static MEMO: Mutex<BTreeMap<String, Value>> = Mutex::new(BTreeMap::new());
+const MEMO_MAX: usize = 64;
+
+/// The projection of `clan` as a save would have written it, built from the
+/// members it holds now; `None` when it carries no members, or is not one of
+/// the documents a save may leave it out of ([`summary_eligible`]): the
+/// Production and Brand Clan files keep exactly the bytes they hold.
+///
+/// - `built_from` holds each member's sha256. A member the archive does not
+///   hold is hashed as the empty member a save writes, as `assemble` does.
+/// - `sources` are projected when the document's schema has room for them
+///   ([`members::projects_sources`]).
+/// - `built_at` is when the members last changed, so the result depends on
+///   the archive alone and reads the same every time: the newest decision a
+///   member entry names, or the newest time an entry records
+///   (`retrieved_at`, `pinned_at`, `at`); the document's creation time when
+///   they name none.
+///
+/// Memoised per document and member hashes, so a save that leaves the
+/// members alone (a title, a note) never builds it again.
+pub fn computed_projection(clan: &ClanFile) -> Option<Value> {
+    if !summary_eligible(clan) || !members::carries_members(clan) {
+        return None;
+    }
+    // A member's bytes as a save hashes them: the stored entry, or the empty
+    // member a save would write.
+    let bytes_of = |m: members::Member| -> Option<Vec<u8>> {
+        if clan.has_entry(m.path) {
+            clan.read_entry(m.path).ok()
+        } else {
+            members::write_doc(Default::default(), m, Vec::new()).ok()
+        }
+    };
+    let facts_bytes = bytes_of(FACTS)?;
+    let findings_bytes = bytes_of(FINDINGS)?;
+    let sources_bytes = if members::projects_sources(clan) {
+        Some(bytes_of(SOURCES)?)
+    } else {
+        None
+    };
+    let sha = clan_sdk::hash::sha256_prefixed;
+    let m = clan.manifest();
+    let key = format!(
+        "{}|{}|{}|{}|{}",
+        m.id,
+        m.created_at,
+        sha(&facts_bytes),
+        sha(&findings_bytes),
+        sources_bytes.as_deref().map_or_else(String::new, sha),
+    );
+    if let Some(p) = MEMO.lock().ok().and_then(|memo| memo.get(&key).cloned()) {
+        return Some(p);
+    }
+    let list = |m| members::read_list(clan, m).ok();
+    let facts = list(FACTS)?;
+    let findings = list(FINDINGS)?;
+    let sources = match &sources_bytes {
+        Some(_) => Some(list(SOURCES)?),
+        None => None,
+    };
+    let built_at = members_changed_at(
+        clan,
+        [&facts, &findings, sources.as_deref().unwrap_or_default()],
+    );
+    let p = members::projection(
+        &facts,
+        &facts_bytes,
+        &findings,
+        &findings_bytes,
+        sources.as_deref().zip(sources_bytes.as_deref()),
+        &built_at,
+    );
+    if let Ok(mut memo) = MEMO.lock() {
+        if memo.len() >= MEMO_MAX {
+            memo.clear();
+        }
+        memo.insert(key, p.clone());
+    }
+    Some(p)
+}
+
+/// When `lists`, the members of `clan`, last changed ([`computed_projection`]),
+/// as `…T…Z` in whole seconds, the form the data schemas take.
+fn members_changed_at(clan: &ClanFile, lists: [&[serde_yaml::Value]; 3]) -> String {
+    let chain: Vec<(String, String)> = clan
+        .read_entry(CHAIN)
+        .ok()
+        .and_then(|b| serde_yaml::from_slice::<serde_yaml::Value>(&b).ok())
+        .and_then(|y| y.get("decisions")?.as_sequence().cloned())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|d| {
+            let text = |k: &str| d.get(k).and_then(|v| v.as_str()).map(str::to_string);
+            Some((text("id")?, text("timestamp")?))
+        })
+        .collect();
+    let known: BTreeSet<&str> = chain.iter().map(|(id, _)| id.as_str()).collect();
+    let mut named = BTreeSet::new();
+    let mut times = Vec::new();
+    for entry in lists.iter().flat_map(|l| l.iter()) {
+        walk_entry(entry, None, &known, &mut named, &mut times);
+    }
+    times.extend(
+        chain
+            .iter()
+            .filter(|(id, _)| named.contains(id.as_str()))
+            .map(|(_, at)| at.clone()),
+    );
+    let utc = |s: &str| {
+        chrono::DateTime::parse_from_rfc3339(s)
+            .ok()
+            .map(|t| t.with_timezone(&chrono::Utc))
+    };
+    times
+        .iter()
+        .filter_map(|s| utc(s))
+        .max()
+        .or_else(|| utc(&clan.manifest().created_at))
+        .map(|t| t.format("%Y-%m-%dT%H:%M:%SZ").to_string())
+        .unwrap_or_default()
+}
+
+/// Collect from `v`, under `key`, the decisions it names and the times it
+/// records it was changed.
+fn walk_entry(
+    v: &serde_yaml::Value,
+    key: Option<&str>,
+    known: &BTreeSet<&str>,
+    named: &mut BTreeSet<String>,
+    times: &mut Vec<String>,
+) {
+    match v {
+        serde_yaml::Value::String(s) => {
+            if let Some(id) = clan_sdk::decision::referenced_decision(s, known) {
+                named.insert(id.to_string());
+            }
+            if key.is_some_and(|k| CHANGED_AT.contains(&k)) {
+                times.push(s.clone());
+            }
+        }
+        serde_yaml::Value::Sequence(items) => {
+            for item in items {
+                walk_entry(item, key, known, named, times);
+            }
+        }
+        serde_yaml::Value::Mapping(map) => {
+            for (k, item) in map {
+                walk_entry(item, k.as_str(), known, named, times);
+            }
+        }
+        serde_yaml::Value::Tagged(t) => walk_entry(&t.value, key, known, named, times),
+        _ => {}
+    }
+}
+
+/// `data` (`shared/data.yaml` as JSON) with its summary whole: a summary left
+/// out computed ([`computed_projection`]). Every reader that feeds a view or
+/// an agent reads through this. Returns whether `data` changed.
+pub fn with_summary(clan: &ClanFile, data: &mut Value) -> bool {
+    let Some(obj) = data.as_object_mut() else {
+        return false;
+    };
+    if obj.contains_key(PROJECTION_KEY) {
+        return false;
+    }
+    let Some(p) = computed_projection(clan) else {
+        return false;
+    };
+    obj.insert(PROJECTION_KEY.into(), p);
+    true
+}
+
+/// `shared/data.yaml` with the computed summary put back, or `None` when it
+/// has one already (or carries no members). Serialised as a save serialises
+/// it, so the file reads as if the summary had been stored.
+fn summarised_data(clan: &ClanFile) -> HostResult<Option<Vec<u8>>> {
+    if !members::carries_members(clan) {
+        return Ok(None);
+    }
+    let Ok(bytes) = clan.read_entry(DATA) else {
+        return Ok(None);
+    };
+    let Ok(mut data) = serde_yaml::from_slice::<Value>(&bytes) else {
+        return Ok(None);
+    };
+    let Some(obj) = data.as_object_mut() else {
+        return Ok(None);
+    };
+    if obj.contains_key(PROJECTION_KEY) {
+        return Ok(None);
+    }
+    let Some(p) = computed_projection(clan) else {
+        return Ok(None);
+    };
+    obj.insert(PROJECTION_KEY.into(), p);
+    let out = serde_yaml::to_string(&data).map_err(|e| HostError::internal(e.to_string()))?;
+    Ok(Some(out.into_bytes()))
 }
 
 #[cfg(test)]
