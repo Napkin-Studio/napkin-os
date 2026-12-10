@@ -149,6 +149,15 @@ pub fn write_temp_raw(content: &str, suffix: &str) -> HostResult<String> {
 /// export for ever. Past the deadline (`NAPKIN_PDF_TIMEOUT_SECS`, 60 by
 /// default) it is stopped, and after every render the whole group is
 /// (features/pdf-export.clan: on GitHub's runners Chrome did both).
+///
+/// The page prints offline (features/pdf-renders-offline.clan): every outside
+/// `<link>` is dropped from the copy the browser prints ([`offline_page`]),
+/// and every outside host is refused. An export page linked Google Fonts, and
+/// the virtual-time budget waits for the network to go quiet: 20 s and more
+/// a page when Google answered, and the whole deadline when it stalled (UAT,
+/// 2026-12-10: every brief PDF failed at 60 s). The fonts the apps link are
+/// installed in the image instead, and nothing about a client's work leaves
+/// the server while it is printed.
 pub fn render_pdf(tmp_html: &str, dest: &str) -> HostResult<()> {
     let bin = find_pdf_renderer().ok_or_else(|| HostError::internal(
         "No PDF renderer found. Install 'chromium' (or Chrome), or export to HTML and print to PDF from your browser.",
@@ -156,6 +165,11 @@ pub fn render_pdf(tmp_html: &str, dest: &str) -> HostResult<()> {
     let home = tempfile::Builder::new()
         .prefix("napkin-pdf-")
         .tempdir()
+        .map_err(|e| HostError::internal(format!("no room to render the PDF: {e}")))?;
+    let page = std::fs::read_to_string(tmp_html)
+        .map_err(|e| HostError::internal(format!("cannot read the page to print: {e}")))?;
+    let printed = home.path().join("page.html");
+    std::fs::write(&printed, offline_page(&page))
         .map_err(|e| HostError::internal(format!("no room to render the PDF: {e}")))?;
     let timeout = std::env::var("NAPKIN_PDF_TIMEOUT_SECS")
         .ok()
@@ -186,13 +200,15 @@ pub fn render_pdf(tmp_html: &str, dest: &str) -> HostResult<()> {
             "--no-pdf-header-footer",
             "--run-all-compositor-stages-before-draw",
             "--virtual-time-budget=2500",
+            // the page prints offline: no outside host resolves, so nothing waits on one
+            "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost",
         ])
         .arg(format!(
             "--user-data-dir={}",
             home.path().join("profile").display()
         ))
         .arg(format!("--print-to-pdf={dest}"))
-        .arg(format!("file://{tmp_html}"))
+        .arg(format!("file://{}", printed.display()))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
@@ -246,6 +262,57 @@ pub fn render_pdf(tmp_html: &str, dest: &str) -> HostResult<()> {
     Ok(())
 }
 
+/// The page as the PDF renderer prints it: every `<link>` whose `href` is an
+/// outside address (`http:`, `https:`, or protocol-relative `//`) is dropped —
+/// a stylesheet, a preconnect, a preload — and everything else is kept as it
+/// was, byte for byte. Local and inline links (`clan://`, a relative path,
+/// `data:`) stay.
+pub fn offline_page(html: &str) -> String {
+    let lower = html.to_ascii_lowercase();
+    let mut out = String::with_capacity(html.len());
+    let mut at = 0;
+    while let Some(found) = lower[at..].find("<link") {
+        let start = at + found;
+        // `<link` itself, not `<linkage>`: the name ends at a space, `/` or `>`.
+        let after = lower.as_bytes().get(start + 5).copied();
+        if !matches!(after, Some(b' ' | b'\t' | b'\n' | b'\r' | b'/' | b'>')) {
+            out.push_str(&html[at..start + 5]);
+            at = start + 5;
+            continue;
+        }
+        let Some(len) = lower[start..].find('>') else {
+            break;
+        };
+        let end = start + len + 1;
+        out.push_str(&html[at..start]);
+        if !links_outside(&lower[start..end]) {
+            out.push_str(&html[start..end]);
+        }
+        at = end;
+    }
+    out.push_str(&html[at..]);
+    out
+}
+
+/// Whether a `<link …>` tag (lower-cased) points outside the page.
+fn links_outside(tag: &str) -> bool {
+    let mut rest = tag;
+    while let Some(i) = rest.find("href") {
+        let before = rest[..i].chars().last();
+        rest = &rest[i + 4..];
+        if !matches!(before, Some(' ' | '\t' | '\n' | '\r')) {
+            continue;
+        }
+        let v = rest.trim_start();
+        let Some(v) = v.strip_prefix('=') else {
+            continue;
+        };
+        let v = v.trim_start().trim_start_matches(['"', '\'']).trim_start();
+        return v.starts_with("http:") || v.starts_with("https:") || v.starts_with("//");
+    }
+    false
+}
+
 /// End the renderer and everything it started. On Unix its group goes (it
 /// leads one: `process_group(0)`), through the shell's own `kill`, which a
 /// slim image has where `/bin/kill` may not be.
@@ -295,6 +362,40 @@ pub fn finish_export(kind: &str, tmp_html: &str, dest: &str) -> HostResult<Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // features/pdf-renders-offline: the printed page links nothing outside.
+    #[test]
+    fn the_printed_page_drops_outside_links_and_keeps_the_rest() {
+        let page = concat!(
+            "<html><head>",
+            r#"<link rel="preconnect" href="https://fonts.googleapis.com" />"#,
+            r#"<LINK href='https://fonts.googleapis.com/css2?family=Geist&display=swap' rel=stylesheet>"#,
+            r#"<link rel="preload" href="//cdn.example/x.woff2">"#,
+            r#"<link rel="stylesheet" href="clan://localhost/assets/look.css">"#,
+            r#"<link rel="icon" href="data:image/png;base64,AAAA">"#,
+            r#"<link rel="stylesheet" href="look.css">"#,
+            r#"<linkage>keep</linkage>"#,
+            "</head><body><p>Brief</p></body></html>"
+        );
+        let out = offline_page(page);
+        assert!(!out.contains("googleapis"), "{out}");
+        assert!(!out.contains("cdn.example"), "{out}");
+        for kept in [
+            "clan://localhost/assets/look.css",
+            "data:image/png;base64,AAAA",
+            r#"href="look.css""#,
+            "<linkage>keep</linkage>",
+            "<p>Brief</p>",
+        ] {
+            assert!(out.contains(kept), "{kept} is kept: {out}");
+        }
+        assert_eq!(offline_page("<p>no links</p>"), "<p>no links</p>");
+        assert_eq!(
+            offline_page("<link"),
+            "<link",
+            "an unclosed tag is left alone"
+        );
+    }
 
     #[test]
     fn the_legibility_check_goes_before_the_last_body_close() {

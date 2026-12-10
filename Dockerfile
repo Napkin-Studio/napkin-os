@@ -135,6 +135,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       apt-get install -y --no-install-recommends chromium; \
     fi \
  && rm -rf /var/lib/apt/lists/*
+# The apps' fonts (Geist, Geist Mono, Newsreader; OFL, licences/fonts.toml), where
+# fontconfig finds them by name: the PDF renderer prints offline and never fetches
+# Google Fonts (features/pdf-renders-offline.clan).
+COPY fonts/ /usr/share/fonts/truetype/napkin/
 
 # The knowledge digests are compiled into the binary, so there is nothing to
 # copy but the binary, the shell, and one seed template.

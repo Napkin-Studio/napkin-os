@@ -1412,6 +1412,12 @@ freely, never redefine.
   low certainty, and the §7 lock list. The shell renders it as the OS layer's
   decision blocks. `/open` above names the lock list alone; it is not built,
   and the path is taken today by the launcher's open-a-document route.
+- `/export` to PDF prints offline (2026-12-10, features/pdf-renders-offline):
+  the host drops every outside `<link>` from the page it hands headless
+  Chromium and refuses outside hosts, so a render never waits on a network
+  and nothing of the document leaves the server. The families the apps link
+  from Google Fonts (Geist, Geist Mono, Newsreader) are installed in the web
+  image (`fonts/`, `licences/fonts.toml`), so the PDF keeps the page's look.
 - On the server, `/api-proxy` becomes a dispatch into the handler registry. The
   desktop keeps the transport; it does not assemble prompts.
 
