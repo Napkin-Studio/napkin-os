@@ -317,6 +317,17 @@ def members_of(clan) -> dict | None:
     return out if out.get("facts") or out.get("findings") else None
 
 
+def research_upstream_of(clan) -> dict | None:
+    """deck-carry G3: ``{id, data: {report?, asks?}}``, the Research document the Deck carries as the host sends it beside the index
+    (``clan.research_upstream``, cut to its report and the person's questions), for the engine: answered questions in the report become
+    evidence lines, its confirm and not-researched lists open questions. None when there is none; anything else is dropped."""
+    ru = (clan or {}).get("research_upstream") if isinstance(clan, dict) else None
+    if not (isinstance(ru, dict) and isinstance(ru.get("id"), str) and ru["id"] and isinstance(ru.get("data"), dict)):
+        return None
+    data = {k: ru["data"][k] for k in ("report", "asks") if isinstance(ru["data"].get(k), dict)}
+    return {"id": ru["id"], "data": data} if data else None
+
+
 #: The most logo bytes (base64) a Brand Clan carries to the engine (the host caps the files at 4 MB; base64 adds a third).
 BRAND_LOGOS_MAX = 6 * 1024 * 1024
 BRAND_EXAMPLES_MAX = 24 * 1024 * 1024
@@ -482,7 +493,7 @@ def without_excluded(clan: dict, ex: list) -> dict:
             kept[k] = v
         data["upstream"] = kept
     out["data"] = data
-    for key in ("brief_upstream", "territories_upstream", "production_upstream", "brand_upstream"):
+    for key in ("brief_upstream", "territories_upstream", "production_upstream", "brand_upstream", "research_upstream"):
         side = out.get(key)
         sid = side.get("id") if isinstance(side, dict) else None
         if sid in docs:
@@ -494,7 +505,7 @@ def without_excluded(clan: dict, ex: list) -> dict:
             else:
                 out[key] = {**side, "data": v}
     if RESEARCH_TOKEN in ex:
-        for key in ("facts", "findings", "sources"):
+        for key in ("facts", "findings", "sources", "research_upstream"):   # deck-carry G3: the research's report and questions too
             out.pop(key, None)
         # PR 434 review: research also rides inside an attached brief, as the evidence of each how-to-win point (engine inputs.py
         # brief_from_data reads capture.how_to_win[].evidence). It leaves with the rest. The brief's own carried copy of its research
@@ -551,6 +562,9 @@ def start(req, caps, settings, jid):
     members = members_of(sent)
     if members:   # the research this deck carries: the engine's evidence (and its panel) knows it, not only the prompt
         body["members"] = members
+    ru = research_upstream_of(sent)
+    if ru:   # deck-carry G3: the research's report and the person's questions (never when Research is unticked: without_excluded took it out)
+        body["research_upstream"] = ru
     bu = brief_upstream_of(data)
     if bu:   # spun off a brief: the engine builds from its fields (and a Production project's brief yields to it)
         body["brief_upstream"] = bu

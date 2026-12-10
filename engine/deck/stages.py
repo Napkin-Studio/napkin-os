@@ -394,12 +394,35 @@ def storyline(inp, st, profile: dict | None = None, retry_reasons: list | None =
     brief = {k: {"value": v["value"], "provenance": v["mark"]} for k, v in inp.brief.items()}
     user = (f"<brief>\n{json.dumps(brief, ensure_ascii=False)}\n</brief>\n<how_to_win>\n{json.dumps(inp.how_to_win, ensure_ascii=False)}\n</how_to_win>\n"
             f"<requirements>\n{json.dumps((st.get('a') or {}).get('requirements', []), ensure_ascii=False)}\n</requirements>\n"
-            f"<evidence>\n{_facts_block(inp)}\n</evidence>{_prompt_block(inp)}")
+            f"<evidence>\n{_facts_block(inp)}\n</evidence>{_prompt_block(inp)}{ideation_block(inp)}")
     if retry_reasons:
         user += "\n<insight_judge_reasons>\nEvery insight candidate you wrote failed the judge. Write three new ones that fix this:\n" + "\n".join(f"- {r}" for r in retry_reasons) + "\n</insight_judge_reasons>"
     obj, u = _call("b", user, _sysmsg("b_storyline.md", "b", profile))
     obj.update(stage="b_storyline", produced_by=f"live {MODELS['b']}")
     return obj, u
+
+
+def ideation_block(inp) -> str:
+    """deck-carry G2: the Ideation insights and checked quotes behind the routes the person sent (inputs.ideation_material), as candidate
+    material for the insight. An insight's refs are evidence ids the deck holds; a quote is context only and is never cited. Empty with none."""
+    m = getattr(inp, "ideation", None)
+    if not m:
+        return ""
+    return ("\n<ideation>\nWhat the Ideation board found behind the routes the person sent (" + ", ".join(m.get("routes") or []) + "). Its insights are "
+            "candidate material: an insight candidate may grow from one, citing only the ids in its refs (an insight with no refs gives no ref). "
+            "The quotes were checked against their pages but are not research pins: use them for understanding only, never as a ref or a figure.\n"
+            + json.dumps({k: m[k] for k in ("insights", "quotes") if m.get(k)}, ensure_ascii=False) + "\n</ideation>")
+
+
+def voice_block(inp) -> str:
+    """deck-carry G4 (owner, 2026-12-10): the worn Brand Clan's voice for the executions' copy lines only (inputs.brand_voice). A style guide:
+    never evidence, never a ref, never a fact, figure, claim or name. Empty with none."""
+    v = getattr(inp, "brand_voice", None)
+    if not v:
+        return ""
+    return ("\n<brand_voice>How the client's brand speaks: write the copy lines (copy[]) of these executions in this voice. It is a style guide "
+            "only, for copy lines only: never evidence, never cite it, take no fact, figure, claim or name from it, and let it change no other field.\n"
+            + json.dumps(v, ensure_ascii=False) + "\n</brand_voice>")
 
 
 EVIDENCE_CHARS = 700   # per ref: enough for a whole finding, brief field or requirement; the notes' 140 cut left the judge answering 'no text'
@@ -494,7 +517,7 @@ def idea(inp, st, profile: dict | None = None) -> tuple[dict, dict]:
     carries. Every part is on stage d's own model, effort and token cap; the result has the one-reply shape assemble and validate read."""
     user, reqs, fixed, chosen = idea_input(inp, st, with_brief=True)
     from . import profiles   # noqa: PLC0415
-    obj, u = idea_in_parts(user, _sysmsg("d_idea.md", "d", profile), reqs, fixed, wanted=profiles.wanted_types(profile))
+    obj, u = idea_in_parts(user, _sysmsg("d_idea.md", "d", profile), reqs, fixed, wanted=profiles.wanted_types(profile), voice=voice_block(inp))
     obj.update(stage="d_idea_and_executions", produced_by=f"live {MODELS['d']}")
     if fixed:
         obj.update(fixed)   # a route's idea is the route's: the model's framing never replaces it
@@ -780,11 +803,11 @@ def _carry_part_text(gone: list) -> str:
             "for each requirement named here, the line exactly as it is written in that execution's copy, three words or more]}.\n</part>")
 
 
-def idea_in_parts(user: str, system: str, reqs, fixed: dict | None = None, wanted: set | None = None) -> tuple[dict, dict]:
+def idea_in_parts(user: str, system: str, reqs, fixed: dict | None = None, wanted: set | None = None, voice: str = "") -> tuple[dict, dict]:
     """Stage d's whole reply, written in parts (see above), and its usage. ``user`` is the stage's one input (each part adds its own block),
     ``reqs`` stage a's requirements, ``fixed`` a carried route's idea (it stands over the idea part's own). ``wanted`` (type-flows,
     profiles.wanted_types): the slide types the deck type writes; the plan and case parts write only their fields, and a part with none is
-    not written at all."""
+    not written at all. ``voice`` (voice_block) goes to the executions' parts only, the parts that write ad copy."""
     usages: list = []
     msgs = message_requirements(reqs)
     texts = {m["id"]: m["text"] for m in msgs}
@@ -797,7 +820,7 @@ def idea_in_parts(user: str, system: str, reqs, fixed: dict | None = None, wante
     written, mine, other = {}, {}, {}
     for n, i in enumerate(range(0, len(plan), EXEC_BATCH), 1):
         batch = plan[i:i + EXEC_BATCH]
-        got = _part(f"exec_{n}", "d_exec", user + ctx + _exec_part_text(batch, texts), system, usages, expect={"batch": batch, "plan": plan})
+        got = _part(f"exec_{n}", "d_exec", user + ctx + voice + _exec_part_text(batch, texts), system, usages, expect={"batch": batch, "plan": plan})
         for pid, x in _match(got.get("executions"), batch, plan).items():
             written[pid] = {**x, "id": pid}
         owned = {r for p in batch for r in p["carries"]}
@@ -821,7 +844,7 @@ def idea_in_parts(user: str, system: str, reqs, fixed: dict | None = None, wante
     first = {str(m.get("req")): m for m in head.get("messages") or [] if isinstance(m, dict) and m.get("req")}
     lines = {**first, **other, **mine}   # the batch a requirement was given to has the last word
     out["messages"] = [lines[m["id"]] for m in msgs if m["id"] in lines] + [m for r, m in lines.items() if r not in texts]
-    carry = _carry_messages(out, reqs, user, system, usages)
+    carry = _carry_messages(out, reqs, user + voice, system, usages)   # it may rewrite copy lines: the voice goes with it
     if carry:
         out["message_carry"] = carry
     folder = getattr(_PART, "dir", None)

@@ -3,7 +3,7 @@ Return ONE JSON object: {"storyline": {...}, "idea": {...}}.
 storyline (the deck's story slides):
 - reframe{title,line,claims[{text,refs,basis}]}: the real question, from the brief's objectives and background.
 - barrier{title,points[{text,refs,basis}]}: from the brief's barrier (and the research where it agrees).
-- insight_candidates: 1 to 3 of {id,observation,refs[],tension,implication,from,not_in_brief,swap_test,confidence}. The first is the brief's insight, its words kept; others only from a research finding or the route's tension. observation (refs required), tension (one sentence with but, yet, while, even though or still), implication (one sentence starting "so"). No number in these three lines.
+- insight_candidates: 1 to 3 of {id,observation,refs[],tension,implication,from,not_in_brief,swap_test,confidence}. The first is the brief's insight, its words kept; others only from a research finding, the route's tension or an insight in <source_map>.ideation (cite only that insight's refs; one with no refs gives no ref). observation (refs required), tension (one sentence with but, yet, while, even though or still), implication (one sentence starting "so"). No number in these three lines.
 - insight{chosen_candidate_id,why,title,evidence[{text,refs}]}: choose the brief's own insight unless a finding plainly contradicts it.
 - audience{title,primary,two_halves,also,refs,voices[]}: the brief's audience in its own words, cut to fit.
 - objection{text,answer}: the brief's objection and the route's answer to it.

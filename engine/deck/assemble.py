@@ -912,6 +912,31 @@ def _criterion_slides(st: dict, scoring: list) -> list:
     return out
 
 
+#: The most routes the approach slide names (each in one line with its own words).
+APPROACH_ROUTES = 3
+
+
+def approach_slide(inp, profile: dict | None):
+    """deck-carry G1 (owner, 2026-12-10): 'How we would approach it', built in code from the routes the person sent or greenlit in Ideation
+    (inputs.carried_routes, stage c's shape from from_territory), for a type whose spine has the ``approach`` slide and that writes no
+    territories (a credentials deck). Each route in its own words: its name and thought, and its lead line. No model call; None when the
+    deck carries no route or the type does not show one."""
+    c = getattr(inp, "carried_routes", None)
+    if not (c and profile and "approach" in (profile.get("spine") or []) and c.get("territories")):
+        return None
+    ts = c["territories"][:APPROACH_ROUTES]
+    items = []
+    for t in ts:
+        line = f"{t['name']}: {t.get('thought') or ''}".strip().rstrip(":")
+        words = (t.get("their_words") or [])[:1]
+        items.append({"text": line + (f" ('{words[0]}')" if words and words[0] not in line else ""), "basis": "creative"})
+    return _slide("approach", "How we would approach it",
+                  [{"kind": "bullets", "items": items}] + _from_territories_block(c.get("from_territories"), ts),
+                  claims=[{"text": it["text"], "refs": [], "basis": "creative"} for it in items], status="from_source",
+                  notes="The routes the person sent from Ideation, in their own words; no model wrote them. "
+                        + " ".join(f"{t['name']}: why {t['why']}." for t in ts if t.get("why")))
+
+
 def _carried_rows(t: dict) -> list:
     """The rows a route carried from Territories adds to its slide (territories-spinoff-out-deck): its own lines, what was checked, and what its pictures
     are (a sketch is said to be a mock-up, a frame by link carries its stated rights or 'Rights to supply'). Empty for a route the deck wrote itself."""
@@ -1299,6 +1324,10 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
     mp = _measurement_plan_slide(d, reqs)   # 14b. the plan behind the measures: baseline, target, lag, confounders
     if mp:
         S.append(mp)
+    # 15a. deck-carry G1: a type that shows the routes sent from Ideation without writing territories (credentials) says how we would approach it
+    ap = approach_slide(inp, profile)
+    if ap is not None:
+        S.append(ap)
     # 15. Process
     if d.get("process"):
         S.append(_slide("process", "How we would run it with you",

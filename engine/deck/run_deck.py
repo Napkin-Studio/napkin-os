@@ -1318,6 +1318,55 @@ def _brief_extras(a, took_upstream: bool, prod_up) -> dict | None:
     return inputs.without_internal(raw) if isinstance(raw, dict) and raw else None
 
 
+def _research_upstream(a, inp, rep: dict) -> None:
+    """deck-carry G3: ``--research-upstream FILE`` (``{id, data}``, the Research document cut to its report and questions): its answered
+    questions become findings, its confirm and not-researched lists open questions (inputs.apply_research_notes). Unticking Research on
+    Start sends none."""
+    if not getattr(a, "research_upstream", None):
+        return
+    try:
+        raw = json.loads(a.research_upstream.read_text())
+        ok = isinstance(raw, dict) and isinstance(raw.get("id"), str) and raw["id"] and isinstance(raw.get("data"), dict)
+    except (OSError, ValueError):
+        ok = False
+    if not ok:
+        raise SystemExit("refused: --research-upstream must be a JSON file {id, data}: the Research document's id, its report and its questions")
+    got = inputs.apply_research_notes(inp, raw["id"], raw["data"])
+    if any(got.values()):
+        rep["research_notes"] = got
+
+
+#: What the report and the Start page say when Ideation routes reach a deck type that does not use them (owner, 2026-12-10).
+ROUTES_NOT_USED = "Routes are not used for this deck type"
+
+
+def _carry_setup(inp, kind: str, profile: dict, terr_up, deck_ctx, rep: dict) -> None:
+    """deck-carry (owner, 2026-12-10). G2: a deck whose type writes a storyline (stage b) is given the Ideation insights and checked quotes
+    behind the routes sent (inputs.ideation_material). G1: a type that shows the routes without writing territories (credentials: an
+    ``approach`` slide in its spine and no stage c) carries them as routes for that slide, with no model call. An investor deck uses no
+    route: the report says so. G4: the worn Brand Clan's voice for stage d's copy lines (inputs.brand_voice)."""
+    stages_run = profile.get("stages") or []
+    if terr_up:
+        if kind == "investor":
+            rep["routes"] = {"used": False, "why": ROUTES_NOT_USED}
+        else:
+            ids, _, _ = from_territory.sent_ids(terr_up[1])
+            live = [i for i in ids if any(isinstance(t, dict) and t.get("id") == i and t.get("status") != "killed" for t in terr_up[1].get("territories") or [])]
+            if "b" in stages_run:
+                inp.ideation = inputs.ideation_material(terr_up[1], live, inp)
+                if inp.ideation:
+                    inp.coverage["ideation"] = {"insights": len(inp.ideation.get("insights") or []), "quotes": len(inp.ideation.get("quotes") or [])}
+            if "c" not in stages_run and "approach" in (profile.get("spine") or []):
+                try:
+                    inp.carried_routes = from_territory.stage_c_from_document(*terr_up)
+                except from_territory.FromTerritoryError:
+                    inp.carried_routes = None
+            elif "c" not in stages_run:
+                rep["routes"] = {"used": False, "why": ROUTES_NOT_USED}
+    if kind != "investor" and "d" in stages_run:
+        inp.brand_voice = inputs.brand_voice((deck_ctx or {}).get("brand"))
+
+
 def _brief_upstream(a, inp) -> bool:
     """``--brief-upstream FILE`` (JSON ``{id, data}``, the engine server's way: the middleware sends the brief the deck was spun off from): the
     deck builds from its fields (inputs.apply_upstream_brief), with the carried decision chain's marks. A ``--brief`` or ``--deck`` wins. UAT
@@ -1678,6 +1727,9 @@ def main(argv=None):
                     help="the Production project this deck was spun off from, carried whole (JSON {id, data}: the source document id and its shared/data.yaml): "
                          "its finals fill the slots first, then the rules for the empty ones; its pictures are fetched by link from the relay. A --deck document "
                          "that carries one under data.upstream needs no flag. An explicit --production beats it")
+    ap.add_argument("--research-upstream", type=Path, metavar="FILE",
+                    help="deck-carry: the Research document the deck carries, cut to its report and questions (JSON {id, data: {report, asks}}): "
+                         "answered questions in its report become findings the deck can cite, its confirm and not-researched lists open questions")
     ap.add_argument("--territories-upstream", type=Path, metavar="FILE",
                     help="the Territories document this deck was spun off from, carried whole (JSON {id, data}): the routes the person sent are gate 2's "
                          "territories (the judge's first pre-picked) and the route picked is the one the idea is written from, with its own lines. No model "
@@ -1820,6 +1872,7 @@ def main(argv=None):
         have = inp.verified or {}   # the document's own entry stands, unless only the review's names the words vouched for (sha)
         inp.verified = {**vouched, **{k: v for k, v in have.items() if not (k in vouched and vouched[k].get("sha") and not (isinstance(v, dict) and v.get("sha")))}}
     took_upstream = _brief_upstream(a, inp)   # spun off a brief: its fields (before a Production project's, which yields to it)
+    _research_upstream(a, inp, rep)   # deck-carry G3: the research's answered questions and its confirm / not-researched lists
     deck_ctx = _brand_upstream(a, deck_ctx)   # the Brand Clan the deck wears, as the middleware carries it (acceptance A60)
     _add_marks(a, inp)
     if a.evidence:   # pitch-ready: the evidence track's sourced figures (research.py evidence), citable as f_ev<n> with their sources
@@ -1875,6 +1928,7 @@ def main(argv=None):
         rep["recipe"] = {"type": rec["type"], "format": rec["format"], "length": rec["length"], "layouts": rec["layouts"], "not_built": rec["not_built"],
                          "density": rec["density"]["level"], "pictures": rec["pictures"], "brand": rec["brand"], "titles": rec["titles"],
                          "size": {"value": rec["size"], "applied": False, "waits_on": "deck-slide-size"}}
+    _carry_setup(inp, kind, profile, terr_up, deck_ctx, rep)   # deck-carry G1, G2, G4: routes, Ideation insights and the brand's voice
     rep["type_question"] = intake.type_card_for(inp)   # computed in code: it exists even when no a0 stage ran
     supply = intake.supply_questions(inp, kind, profile if profile["arrange"] == "spine" else None)   # computed in code: what only the person knows
     rep["supply_questions"] = supply
@@ -1963,6 +2017,8 @@ def main(argv=None):
 
     if (st.get("c") or {}).get("from_territories"):   # the routes' own words are inputs: a figure in a line is the person's, not invented
         inp.carried_text = json.dumps(st["c"].get("territories"), ensure_ascii=False)
+    elif (inp.carried_routes or {}).get("territories"):   # deck-carry G1: the routes a credentials deck shows are the person's words too
+        inp.carried_text = json.dumps(inp.carried_routes["territories"], ensure_ascii=False)
     _criterion_answers(a, inp, st, profile, rep)
     if write_asks or write_left:   # deck-lineup-ui: Add a slide, each written once (live only) beside this stage d, and presented
         got = lineup_mod.write_asked(a.stages, write_asks, inp, st, profile, a.live)
