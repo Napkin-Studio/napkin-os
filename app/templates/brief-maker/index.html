@@ -1485,15 +1485,15 @@
       <div class="fromup" id="fromUp" hidden></div>
       <div class="iarea">
         <div class="plabel"><label for="prompt">Raw notes, client call, or direction</label><span id="wordCount" aria-live="off">0 words</span></div>
-        <textarea id="prompt" class="pta" rows="6" aria-describedby="ledeText" placeholder="Paste what the client said, drop in the call notes, or write what you need…"></textarea>
+        <textarea id="prompt" data-tour="brief.ask" class="pta" rows="6" aria-describedby="ledeText" placeholder="Paste what the client said, drop in the call notes, or write what you need…"></textarea>
         <span class="sr" id="ledeText">Paste the client’s words, or drop in their notes, deck or voice memo.</span>
-        <div class="iex" role="group" aria-labelledby="exLabel"><span id="exLabel">Try an example</span><span id="examples"></span></div>
+        <div class="iex" data-tour="brief.examples" role="group" aria-labelledby="exLabel"><span id="exLabel">Try an example</span><span id="examples"></span></div>
       </div>
       <div class="ifiles" id="filesBox" hidden>
         <div class="plabel"><span>Attached files on the desk</span></div>
         <div class="chips" id="chips"></div>
       </div>
-      <div class="cfoot">
+      <div class="cfoot" data-tour="brief.start">
         <div class="cfoot-l">
           <label class="attach" title="Add the client’s files"><span aria-hidden="true">+</span><span class="sr">Add the client’s files</span><input type="file" class="sr" id="addAny" multiple /></label>
           <span class="cfoot-hint">Drop decks, PDFs, brand books, or voice notes.</span>
@@ -1522,7 +1522,7 @@
             <span class="l2 procS" id="procS"></span>
             <span class="l2 procClock" id="procClock" role="timer" aria-live="off"></span>
           </div>
-          <div class="askq" id="procAsk" role="group" tabindex="-1" hidden></div>
+          <div class="askq" id="procAsk" data-tour="brief.questions" role="group" tabindex="-1" hidden></div>
         </div>
         <div class="rail" id="railR"></div>
       </div>
@@ -1556,7 +1556,7 @@
         </article>
       </div>
 
-      <aside class="stab" id="stab" aria-label="Booth: the brief’s controls">
+      <aside class="stab" id="stab" data-tour="booth" aria-label="Booth: the brief’s controls">
         <div class="booth-hd"><span class="booth-nm">Booth</span><span class="booth-sp"></span><button type="button" class="booth-hide" data-booth="hide" aria-label="Hide the Booth" aria-expanded="true" aria-controls="stab" aria-keyshortcuts="]">Hide<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg></button></div>
         <div class="side-agent" id="sideAgent" role="status" aria-live="polite" hidden></div>
         <div class="side-stop" id="sideStop" hidden></div>
@@ -1571,11 +1571,11 @@
           <div class="upnote" id="upNote" role="status" hidden></div>
           <div class="locklist" id="lockList" hidden></div>
           <div class="b-lockslot">
-            <button class="lock btn-primary" id="lockBtn" data-act="lock">Lock the brief</button>
+            <button class="lock btn-primary" id="lockBtn" data-tour="lock" data-act="lock">Lock the brief</button>
             <span class="b-lockwhy" id="lockWhy" hidden></span>
             <button type="button" class="sp-btn b-lockfirst" id="lockFirst" hidden>Go to the first one</button>
             <span class="b-locked" id="lockedBadge" hidden>Locked for handoff</span>
-            <div class="b-lockacts" id="lockActs" hidden>
+            <div class="b-lockacts" id="lockActs" data-tour="brief.after-lock" hidden>
               <button type="button" class="sp-btn b-crbtn" id="crOpen" aria-expanded="false" aria-controls="clientAnswer">Record the client’s answer</button>
               <button type="button" class="sp-btn b-reopen" id="reopenBtn" data-act="reopen" aria-expanded="false" aria-controls="reopenList" title="A part reopens for a change the client asked for; the rest stays locked">Reopen a part…</button>
             </div>
@@ -1585,13 +1585,13 @@
             <section class="b-cr" id="clientAnswer" hidden aria-label="The client’s answer"></section>
           </div>
 
-          <details class="review b-review" id="review" hidden><summary>Review<small id="reviewSum"></small></summary><div id="reviewBody"></div><div class="b-rev-crew"><div class="bcrew" id="crewline" aria-live="polite"></div></div></details>
+          <details class="review b-review" id="review" data-tour="brief.review" hidden><summary>Review<small id="reviewSum"></small></summary><div id="reviewBody"></div><div class="b-rev-crew"><div class="bcrew" id="crewline" aria-live="polite"></div></div></details>
 
           <div class="brand-line" id="brandLine" hidden></div>
           <div class="madefrom b-made" id="madeFrom" hidden></div>
 
           <!-- Set once (owner, 2026-11-11): the brief-wide look and the logos stay low, folded, each with its summary. -->
-          <details class="b-fold look" id="lookFold" aria-label="How the brief looks"><summary>Look<small id="lookSum"></small></summary>
+          <details class="b-fold look" id="lookFold" data-tour="brief.look" aria-label="How the brief looks"><summary>Look<small id="lookSum"></small></summary>
             <div class="b-fold-b">
               <div class="lay-row">
                 <div class="lgrid">
@@ -1610,7 +1610,7 @@
               <button type="button" class="side-link" id="resetLook">Reset look</button>
             </div>
           </details>
-          <details class="b-fold" id="logoFold"><summary>Logos<small id="logoSum"></small></summary>
+          <details class="b-fold" id="logoFold" data-tour="brief.logos"><summary>Logos<small id="logoSum"></small></summary>
             <div class="b-fold-b"><div class="logos" id="logoList"></div></div>
           </details>
           <p class="side-hint" id="sideHint">Click a part to work on it. Double-click to write. Drag ⋮⋮ to move it, its right edge to resize.</p>
@@ -4245,7 +4245,7 @@
   function startRegen(row,f){ if(!f) return; if(EDIT&&!commitEdit()) return; REGEN_OPEN=REGEN_OPEN===f.key?null:f.key; REGEN_NOTE=''; renderSelPart(); var t=$('spRegenNote'); if(t) t.focus(); }
   function regenHtml(f){
     if(REGEN_OPEN!==f.key) return '';
-    return '<div class="sp-regen" id="spRegen"><label for="spRegenNote">Anything for '+esc(WRITER)+'? <span class="muted">optional</span></label>'
+    return '<div class="sp-regen" id="spRegen" data-tour="brief.redraft"><label for="spRegenNote">Anything for '+esc(WRITER)+'? <span class="muted">optional</span></label>'
       +'<div class="sp-presets">'+REGEN_PRESETS.map(function(p){ return '<button type="button" class="sp-btn sp-chip" data-preset="'+esc(p)+'">'+esc(p)+'</button>'; }).join('')+'</div>'
       +'<textarea id="spRegenNote" rows="2" placeholder="e.g. lean into humour">'+esc(REGEN_NOTE)+'</textarea>'
       +'<div class="sp-row"><button type="button" class="sp-btn" data-sp="regen-go">Write it again</button><button type="button" class="side-link" data-sp="regen-x">Cancel</button><span class="muted">Used for this redraft only.</span></div></div>';
@@ -5622,7 +5622,7 @@
       +'<span class="sp-saved" id="spSaved" hidden>Saved ✓</span>'
       +(calls&&!E?'<button type="button" class="side-link sp-calls" data-sp="back" title="What needs you before the brief can lock">'+calls+(calls===1?' call':' calls')+'</button>':'')+'</div>'
       +(READY_NUDGE&&!E?'<p class="sp-ready">Brief is ready to lock · <button type="button" class="side-link" data-sp="back">← Brief</button></p>':'')
-      +'<div class="sp-chips" id="spChips">'+chipsHtml(f)+'</div><div class="sp-asm" id="spAsm">'+asmBooth(f)+'</div>';
+      +'<div class="sp-chips" id="spChips" data-tour="brief.part-chips">'+chipsHtml(f)+'</div><div class="sp-asm" id="spAsm" data-tour="brief.assumption">'+asmBooth(f)+'</div>';
     if(E){
       // Editing: Done where Edit was, Cancel beside it, the keys, and why (needed for a reopened part).
       var need=!!E.reo, why=String(E.reason||'').trim();
@@ -5637,7 +5637,7 @@
       // Locked: one way in, for a change the client asked for.
       h+='<div class="sp-acts"><button type="button" class="btn-primary" data-sp="reopen" title="A part reopens for a change the client asked for; the rest stays locked">Reopen this part…</button>'+confBtn(f,wr,conf)+intBtn(f,wr,isInternal(f.key))+'</div>';
     } else {
-      h+='<div class="sp-acts">'
+      h+='<div class="sp-acts" data-tour="brief.part-actions">'
         +(wr?'<button type="button" class="btn-primary sp-edit" data-sp="edit" title="Write it here, on the sheet (or double-click it, or press Enter)">Edit</button>':'')
         +(!A?'<button type="button" class="sp-btn" data-sp="regen"'+(REGEN[f.key]||FIX||noMiddleware()?' disabled':'')+' aria-expanded="'+(REGEN_OPEN===f.key)+'" title="'+(noMiddleware()?'Writing it again needs the middleware':'Ask '+esc(WRITER)+' to write this again, with a note if you like')+'">Redraft…</button>':'')
         +keepBtn(f,A,kept)+confBtn(f,wr,conf)+intBtn(f,wr,isInternal(f.key))
@@ -5645,7 +5645,7 @@
     }
     // Place on page: one fixed row, always open (owner, 2026-11-11). No Width: a part is sized by
     // dragging its edge on the sheet (the rows model). Hidden when locked.
-    h+=(!docLocked()?'<div class="sp-l" role="group" aria-label="Place on page">'
+    h+=(!docLocked()?'<div class="sp-l" data-tour="brief.part-layout" role="group" aria-label="Place on page">'
         +'<label class="sp-lf"><span>Show as</span><select aria-label="Show as" data-l="as">'+AS_KINDS.map(function(k){ return '<option value="'+k+'"'+(kd===k?' selected':'')+'>'+AS_WORDS[k]+'</option>'; }).join('')+'</select></label>'
         +'<label class="sp-lf"><span>Tone</span><select aria-label="Tone" data-l="tone">'+TONES.map(function(t){ return '<option value="'+t+'"'+(tone===t?' selected':'')+'>'+TONE_WORDS[t]+'</option>'; }).join('')+'</select></label>'
         +'<span class="sp-mv"><button type="button" class="sp-btn" data-sp="up"'+(can[0]?'':' disabled')+' aria-label="Move up" title="Up a row: out of its row into one of its own, or above the row before">↑</button><button type="button" class="sp-btn" data-sp="down"'+(can[1]?'':' disabled')+' aria-label="Move down" title="Down a row: out of its row into one of its own, or below the row after">↓</button></span></div>':'')
@@ -5656,7 +5656,7 @@
           +'</div>'; }).join('')
         +'<div class="notes">'+notes+'</div></div>':'')
       +'<div class="sp-prov" id="spProv"></div>'
-      +'<button type="button" class="sp-hist side-link" id="spHist" data-sp="hist" hidden>History ›</button>';
+      +'<button type="button" class="sp-hist side-link" id="spHist" data-tour="brief.history" data-sp="hist" hidden>History ›</button>';
     var keepScroll=$('stab')?$('stab').scrollTop:0;
     el.innerHTML=h;
     if($('stab')) $('stab').scrollTop=keepScroll;

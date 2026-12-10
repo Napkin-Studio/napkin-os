@@ -189,7 +189,7 @@ test('the slide view: actions, Built from, Why this slide, Layout, notes and His
   const v = view(m.app.innerHTML)!
   assert.equal(v[1], 'slide')
   const b = v[2]
-  assert.ok(b.includes('<div class="bv-acts" data-slide-acts><button type="button" class="btn sm" data-slide-act="again" data-sid="s02" aria-expanded="false">Make this slide again…</button><button type="button" class="btn sm" data-slide-act="appendix" data-sid="s02" title="Builds the deck again; your hand edits are kept">Move to appendix</button></div>'))
+  assert.ok(b.includes('<div class="bv-acts" data-slide-acts data-tour="deck.slide-again"><button type="button" class="btn sm" data-slide-act="again" data-sid="s02" aria-expanded="false">Make this slide again…</button><button type="button" class="btn sm" data-slide-act="appendix" data-sid="s02" title="Builds the deck again; your hand edits are kept">Move to appendix</button></div>'))
   const order = ['data-slide-acts', '<h4>What it says</h4>', '<h4>Built from</h4>', '<h4>Why this slide</h4>', '<h4>Layout</h4>', '<h4>Speaker notes</h4>'].map(x => b.indexOf(x))
   assert.ok(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), order.join(','))
   assert.ok(b.includes('<p class="note" data-built-figures>2 figures on this slide; 1 with no source: “Refills up 20% in a year.”. Check it before the deck goes out.</p>'))

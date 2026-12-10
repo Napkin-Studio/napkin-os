@@ -6039,7 +6039,7 @@ var DeckSources = (function () {
     var an = L.agencyLookNotice(s.raw);
     if (an) kitNote += '<div class="upnote" role="status" data-agency-look-notice>' + esc(an.text) +
       (an.canUpdate && !an.requested ? ' <button class="btn sm" data-agency-update>Update to current look</button>' : (an.requested ? ' <b>Asked: the next build takes it.</b>' : '')) + '</div>';
-    return '<div class="eyebrow dark"><span class="mono eyebrow">03</span> Bring in a brief, research or a Production project (optional)</div>' + changedNote() + kitNote + '<div class="three">' +
+    return '<div class="eyebrow dark" data-tour="deck.bring-in"><span class="mono eyebrow">03</span> Bring in a brief, research or a Production project (optional)</div>' + changedNote() + kitNote + '<div class="three" data-tour="deck.bring-in">' +
       '<section class="card sec"><div class="sec-h"><b>Research</b><div class="spacer"></div>' + (r ? attached : opt) + '</div>' +
         (r ? '<div class="doc"><span class="ico">.clan</span><div><div class="u-strong">' + esc(r.name) + '</div><div class="mono eyebrow u-plain">' + (r.findings == null ? 'report brought in' : esc(r.findings) + ' findings · ' + esc(r.rejected) + ' rejected') + '</div></div></div>' +
           '<p class="note u-mt">Rejected findings are never used on a slide.' + (r.findings == null ? ' Finding counts show once the Research Tool shares them.' : '') + '</p>' : '<p class="note">No research brought in. Start one from a Research Tool document with Spin off.</p>') + '</section>' +
@@ -6145,7 +6145,7 @@ var DeckSources = (function () {
     var look = bl ? String(bl.name) + ' look' : lp.agency.shown && lp.agency.use ? 'agency look' : 'standard look';
     var line = [card ? card.label : 'Agency pitch', format === 'full' ? 'sent to be read' : 'presented', (L.SIZES.filter(function (z) { return z.id === sz.canvas; })[0] || { short: String(sz.canvas) }).short, look, L.makePicturesOf(s.raw).on ? 'pictures on' : 'pictures off'];
     var open = !!(view.optionsOpen || view.typeAsk);
-    return '<section class="card sec" data-options><div class="sec-h"><span class="mono eyebrow">Options</span><b data-options-line>' + esc(line.join(' · ')) + '</b><div class="spacer"></div>' +
+    return '<section class="card sec" data-options data-tour="deck.options"><div class="sec-h"><span class="mono eyebrow">Options</span><b data-options-line>' + esc(line.join(' · ')) + '</b><div class="spacer"></div>' +
       '<button type="button" class="lnk" data-options-toggle="1" aria-expanded="' + open + '" aria-controls="options-body">' + (open ? 'Hide' : 'Change') + '</button></div></section>' +
       '<div id="options-body" class="stack"' + (open ? '' : ' hidden') + '>' + typePicker(s, format) + lookSection(s) + '</div>';
   }
@@ -6199,7 +6199,7 @@ var DeckSources = (function () {
     if (why) why.textContent = g.line || g.message;
   }
   function stopAllSwitch(on) {
-    return '<div class="row" role="group" aria-label="How often the build stops for you" data-stopall-switch><button type="button" class="btn sm" data-stopall="' + (on ? '0' : '1') + '" role="switch" aria-checked="' + on + '">' +
+    return '<div class="row" role="group" aria-label="How often the build stops for you" data-stopall-switch><button type="button" class="btn sm" data-tour="deck.stop" data-stopall="' + (on ? '0' : '1') + '" role="switch" aria-checked="' + on + '">' +
       'Stop at every step: ' + (on ? 'On' : 'Off') + '</button></div>' +
       '<p class="note u-mt" data-stopall-note>' + (on
         ? 'You approve the storyline, pick a territory and approve the idea on the way. Then you review the finished deck.'
@@ -6210,7 +6210,7 @@ var DeckSources = (function () {
    *  under them, why it cannot build yet (the same button, id and gate as before; syncBuild finds them by id). */
   function buildFoot(s, guard) {
     return '<div class="cfoot" data-build-foot><p class="mono">' + (!mwKnown() ? esc(mwWaitWords()) : mwOn() ? 'Builds now and stops at the first sign-off. Nothing after a sign-off runs until you approve it.' : s.run.stages.length ? 'Opens the saved example. Building a new deck needs the deck builder.' : 'Live building needs the deck builder.') + '</p>' +
-      '<button class="btn go big" id="build"' + (!mwKnown() ? ' disabled aria-disabled="true" data-mw-wait' : guard.ok ? '' : ' disabled aria-disabled="true"') + ' aria-describedby="build_gate">Build deck</button>' +
+      '<button class="btn go big" id="build" data-tour="deck.build"' + (!mwKnown() ? ' disabled aria-disabled="true" data-mw-wait' : guard.ok ? '' : ' disabled aria-disabled="true"') + ' aria-describedby="build_gate">Build deck</button>' +
       buildGate(guard) + '</div>';
   }
 
@@ -6245,11 +6245,11 @@ var DeckSources = (function () {
       '<div class="stack">' + optionsBlock(s, format) +
       '<section class="card sec"><div class="sec-h"><span class="mono eyebrow">01</span><b>Your prompt</b><div class="spacer"></div>' +
         '<span class="pill ' + (hasText ? 'ok' : 'plain') + '">' + (hasText ? 'Ready' : 'A line is enough') + '</span></div>' +
-        '<div><label class="lab" for="ptext">What are we pitching? (a line is enough; paste everything you have)</label><textarea class="inp ta" id="ptext" placeholder="For example: Pitch for Tessaly Health, Calmora Night launch">' + esc(text) + '</textarea></div>' +
+        '<div><label class="lab" for="ptext">What are we pitching? (a line is enough; paste everything you have)</label><textarea class="inp ta" id="ptext" data-tour="deck.ask" placeholder="For example: Pitch for Tessaly Health, Calmora Night launch">' + esc(text) + '</textarea></div>' +
         promptChipRow(ch) +
         '<div class="three u-mt">' + field('agency', 'Agency (optional)', p.agency, 'Left off the slides when empty') + '</div></section>' +
       '<section class="card sec"><div class="sec-h"><span class="mono eyebrow">02</span><b>Documents</b><div class="spacer"></div><span class="pill ' + (docs.length ? 'ok' : 'plain') + '">' + (docs.length ? docs.length + ' attached' : 'Optional') + '</span></div>' +
-        docList + '<div class="u-mt"><label class="btn sm" for="attach">Attach files</label><input type="file" id="attach" multiple aria-label="Attach documents" />' +
+        docList + '<div class="u-mt" data-tour="deck.attach"><label class="btn sm" for="attach">Attach files</label><input type="file" id="attach" multiple aria-label="Attach documents" />' +
         '<p class="note u-mt">Attaching works when the deck is open in Napkin. Files stay in this document.</p></div></section>' +
       upstreamCards(s) +
       checkPanel(s) + buildFoot(s, guard) + '</div></div>' +
@@ -6853,7 +6853,7 @@ var DeckSources = (function () {
   function bNeeds(n, rows) {
     if (!n || !rows.length) return '';
     var shown = rows.slice(0, 4), more = rows.length - shown.length;
-    return '<div class="bneeds" data-needs><div class="bneeds-h">Needs you · ' + n + '</div><ul>' + shown.map(function (r) {
+    return '<div class="bneeds" data-needs data-tour="deck.needs"><div class="bneeds-h">Needs you · ' + n + '</div><ul>' + shown.map(function (r) {
       return '<li>' + (r.ref ? '<button type="button" class="bn-it" data-sel="' + esc(r.ref) + '"><span>' + esc(r.text) + '</span>' + (r.tag ? '<small>' + esc(r.tag) + '</small>' : '') + '</button>'
         : '<span>' + esc(r.text) + '</span>' + (r.tag ? '<small>' + esc(r.tag) + '</small>' : '')) + '</li>';
     }).join('') + (more ? '<li><button type="button" class="bn-it" data-booth-go="signoff"><span>And ' + more + ' more, on the sign-off</span></button></li>' : '') + '</ul></div>';   // Build's: the rest are on the sign-off's card
@@ -6866,10 +6866,10 @@ var DeckSources = (function () {
   function bNeedsAll(ny, s) {
     if (!ny.total && !ny.held) return '';
     var head = (ny.total ? '<div class="bneeds-h">Needs you · ' + ny.total + '</div>' : '') + (s && L.pictureApprovals(s.raw).held ? picApprovalLine(s) : '');   // package 53: pictures still to approve
-    if (ny.top) return '<div class="bneeds" data-needs data-needs-groups>' + head + needsPanel(ny.top, s) + '</div>';
+    if (ny.top) return '<div class="bneeds" data-needs data-needs-groups data-tour="deck.needs">' + head + needsPanel(ny.top, s) + '</div>';
     var top = ny.rows.slice(0, L.NEEDS_TOP), rest = ny.rows.slice(L.NEEDS_TOP), more = !!view.needMore;
     var li = function (r) { return '<li><button type="button" class="bn-it" data-sel="' + esc(r.ref) + '"><span>' + esc(r.text) + '</span>' + (r.tag ? '<small>' + esc(r.tag) + '</small>' : '') + '</button></li>'; };
-    return '<div class="bneeds" data-needs>' + head + '<ul>' + top.map(li).join('') + '</ul>' + (rest.length ? '<div class="nmore" data-needs-more><p class="note u-small" data-needs-shown>' + top.length + ' shown, ' + rest.length + ' more</p>' +
+    return '<div class="bneeds" data-needs data-tour="deck.needs">' + head + '<ul>' + top.map(li).join('') + '</ul>' + (rest.length ? '<div class="nmore" data-needs-more><p class="note u-small" data-needs-shown>' + top.length + ' shown, ' + rest.length + ' more</p>' +
       '<button type="button" class="ng-h" data-need-more="toggle" aria-expanded="' + more + '" aria-controls="need-more"><b>More (' + rest.length + ')</b></button>' + (more ? '<ul id="need-more">' + rest.map(li).join('') + '</ul>' : '') + '</div>' : '') + '</div>';
   }
   /** Whether a group of the Booth's Needs you is open: what the person chose, else open unless it starts shut (the requirements). */
@@ -7896,7 +7896,7 @@ var DeckSources = (function () {
       return '<button class="btn sm" role="menuitem" data-export="' + r.key + '"' + (r.ready ? '' : ' disabled') + (r.file ? ' aria-label="' + esc(r.action + ' ' + r.file) + '"' : r.why ? ' aria-label="' + esc(r.name + ', ' + r.why) + '"' : '') + '>' + esc(r.name) + ' · ' + esc(r.action) + (r.why ? '<span class="why" data-why>' + esc(r.why) + '</span>' : '') + '</button>';
     }).join('') + '</div>' : '';
     return '<div class="rtools" role="group" aria-label="Present and export"><button type="button" class="btn sm go pfull" data-act="fullscreen" aria-label="Full screen: only the slide. Arrow keys or Space move, Esc leaves.">Full screen</button>' +
-      '<span class="expw"><button class="btn sm" data-act="exportmenu" aria-haspopup="true" aria-expanded="' + !!view.exportMenu + '">Export</button>' + menu + '</span></div>';
+      '<span class="expw" data-tour="deck.export"><button class="btn sm" data-act="exportmenu" aria-haspopup="true" aria-expanded="' + !!view.exportMenu + '">Export</button>' + menu + '</span></div>';
   }
 
   function review(s) {
@@ -7948,9 +7948,9 @@ var DeckSources = (function () {
     var draftChip = picDraftOn(L.pictureApprovals(s.raw), id) ? '<span class="pv-draft" data-pic-draft title="A picture on this slide is not approved yet: it stays out of the client file. Approve it in the Booth.">Draft picture</span>' : '';
     var s1 = real ? null : slideHtml(id, s, n, ids.length);
     var stage = real
-      ? '<div id="rstage" class="rstage" data-stage="' + esc(id) + '" data-parts role="group" aria-label="' + esc((inAx ? 'Appendix slide ' : 'Slide ') + num + ': ' + (sl.title || sl.section || '')) + '">' + draftChip +
+      ? '<div id="rstage" class="rstage" data-tour="deck.slide" data-stage="' + esc(id) + '" data-parts role="group" aria-label="' + esc((inAx ? 'Appendix slide ' : 'Slide ') + num + ': ' + (sl.title || sl.section || '')) + '">' + draftChip +
           (chg[id] ? chgChip() : '') + '</div>'
-      : '<div id="rslide" class="slide' + (s1.pics ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + draftChip + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + L.titleHtml(sl.title) + '</h2><ul>' + s1.items + '</ul>' + (s1.pics ? '<div class="pimgs' + (s1.n > 4 ? ' many' : '') + '" data-pics>' + s1.pics + '</div>' : '') +
+      : '<div id="rslide" data-tour="deck.slide" class="slide' + (s1.pics ? ' has-pics' : '') + '"' + coverStyle(s, sl) + '>' + draftChip + coverLogo(sl) + '<div class="kick">' + esc(sl.section) + '</div><h2>' + L.titleHtml(sl.title) + '</h2><ul>' + s1.items + '</ul>' + (s1.pics ? '<div class="pimgs' + (s1.n > 4 ? ' many' : '') + '" data-pics>' + s1.pics + '</div>' : '') +
         '<div class="foot"><span data-foot-band>' + esc(L.footBand(sl, inAx ? 'A' + n : n)) + '</span></div></div>';   // package 51: as the engine's foot says it
     return '<main class="review' + boothOff() + '">' + nav +
       '<section class="stagecol"' + (real ? ' style="--ar:' + sv.ar + '"' : '') + '><div class="u-row rhead"><span class="mono u-small">' + (inAx ? 'Appendix ' : 'Slide ') + String(n).padStart(2, '0') + '</span><span class="pill ' + st.tone + '">' + st.label + '</span><div class="spacer"></div>' +
@@ -8099,7 +8099,7 @@ var DeckSources = (function () {
     if (!m) view.sel = null;
     return m;
   }
-  function bsec(head, body) { return body ? '<div><h4>' + esc(head) + '</h4>' + body + '</div>' : ''; }
+  function bsec(head, body, attrs) { return body ? '<div' + (attrs ? ' ' + attrs : '') + '><h4>' + esc(head) + '</h4>' + body + '</div>' : ''; }
   function blist(items) { return items.length ? '<ul class="bv-list">' + items.map(function (t) { return '<li><span class="dot"></span><span>' + t + '</span></li>'; }).join('') + '</ul>' : ''; }
   function bnote(t) { return '<p class="note">' + esc(t) + '</p>'; }
   function bsources(list, missing, none) {
@@ -8200,7 +8200,7 @@ var DeckSources = (function () {
     var st = SL.appendixState(s.raw, sid), ag = SL.againRows(s.raw, sid), bf = SL.builtFrom(s.raw, sid), why = SL.whyOf(s.raw, sid), lay = SL.layoutOf(s.raw, sid);
     var nn = SL.notesNow(s.raw, sid), busy = picBusy(), replay = isReplay(), last = ag.rows[ag.rows.length - 1];
     var off = busy ? ' disabled title="The deck builder is still working on this deck"' : '';
-    var acts = '<div class="bv-acts" data-slide-acts><button type="button" class="btn sm" data-slide-act="again" data-sid="' + esc(sid) + '" aria-expanded="' + (view.again === sid) + '"' +
+    var acts = '<div class="bv-acts" data-slide-acts data-tour="deck.slide-again"><button type="button" class="btn sm" data-slide-act="again" data-sid="' + esc(sid) + '" aria-expanded="' + (view.again === sid) + '"' +
         (busy || replay ? ' disabled title="' + esc(busy ? 'The deck builder is still working on this deck' : SV_REPLAY) + '"' : '') + '>Make this slide again…</button>' +
       moveButton(s, sid, 'slide') + '</div>' + (busy || replay ? '<p class="note u-small" data-why-off>' + esc(busy ? 'The deck builder is still working on this deck.' : SV_REPLAY) + '</p>' : '');
     var box = view.again === sid ? '<div class="stack" data-again-box><p class="note u-small">A note for the writer (optional)</p>' +
@@ -8236,10 +8236,10 @@ var DeckSources = (function () {
       acts + box + state + undoAgain +
       bsec('What it says', blist(m.says.map(function (x) { return x.ph ? '<span class="ph"><i>To supply</i>' + esc(x.text) + '</span>' : esc(x.text); })) || bnote('No words on this slide.')) +
       bsec('Pictures on this slide', picBlock(s, sid)) +
-      '<div id="svBuilt" tabindex="-1" data-built-from><h4>Built from</h4>' + slideBuiltFrom(s, sid) + figs + bnote(bf.sources.length || bf.missing ? LINE_HINT : SLIDE_NO_SOURCE) + '</div>' +
+      '<div id="svBuilt" tabindex="-1" data-built-from data-tour="deck.built-from"><h4>Built from</h4>' + slideBuiltFrom(s, sid) + figs + bnote(bf.sources.length || bf.missing ? LINE_HINT : SLIDE_NO_SOURCE) + '</div>' +
       '<div id="svWhy" tabindex="-1" data-why><h4>Why this slide</h4>' + whyBody + '</div>' +
-      bsec('Layout', layBody) +
-      '<div data-slide-notes-sec><h4>Speaker notes</h4>' + notesBody + '</div>' +
+      bsec('Layout', layBody, 'data-tour="deck.layout"') +
+      '<div data-slide-notes-sec data-tour="deck.layout"><h4>Speaker notes</h4>' + notesBody + '</div>' +
       bsec('On the confirm list', m.open.map(function (x) { return bpick('confirm:' + x.ref, x.text, x.kind); }).join('')) +
       bsec('History', hist.length ? '<div class="sv-hist" data-slide-history>' + hist.map(function (h) { return '<div>' + esc(h.text) + '<small>' + esc(h.when) + '</small></div>'; }).join('') + '</div>' : '');
     var crumb = '<div class="pcrumb"><button type="button" class="pback" data-booth="whole" title="Back to the whole deck. Esc goes back one step.">← Deck</button><span aria-hidden="true">›</span><span class="pname">' + esc(SL.label(s.raw, sid) || 'A slide') + '</span></div>';   // one crumb style: the part's and the picture's
@@ -8418,7 +8418,7 @@ var DeckSources = (function () {
   // package 67's press on the empty slide or its title bar is stageDispatch's and offClick's (one dispatcher with packages 65 and 66).
   /** The Booth: one panel (one-booth), as Brief's (package 42: no view switch). Its head, the agent's line (role=status), then one body. */
   function boothAside(agent, body, label) {
-    return '<aside class="side booth" id="booth" aria-label="Booth: what you picked and where it came from">' + boothHead() + agent +
+    return '<aside class="side booth" id="booth" data-tour="booth" aria-label="Booth: what you picked and where it came from">' + boothHead() + agent +
       '<section class="bbody" aria-label="' + esc(label) + '">' + body + '</section></aside>';
   }
   /** Build's Booth: the agent's line, then what is picked (a beat, a route) or else the plain whole view (buildWhole; its hint says how to pick). */

@@ -1629,7 +1629,7 @@ const buildData = (r: unknown) => ({ inputs: { prompt: { client: 'Lumen', projec
 // The run's stage in the middle column: the agent's sphere (its box), and under it what it asks or why it waits.
 const stageOf = (h: string) => /<section>(?:<div class="dkpwrap"><div class="dkptop">[\s\S]*?<\/div><\/div>)?(<div class="dkstage[^"]*" data-nk-stage[\s\S]*?)<\/section>/.exec(h)?.[1] ?? ''
 // The right column is the Booth (deck-booth), one panel (one-booth): its head, the working agent's block (role=status), then one body.
-const BOOTH_OPEN = '<aside class="side booth" id="booth" aria-label="Booth: what you picked and where it came from"><div class="booth-hd">'
+const BOOTH_OPEN = '<aside class="side booth" id="booth" data-tour="booth" aria-label="Booth: what you picked and where it came from"><div class="booth-hd">'
 // booth-agent (package 31): the working agent is Brief's job block, the whole element as drawn (Build: under the head; Review: under the switch)
 const agentLine = (h: string) => new RegExp(`${BOOTH_OPEN}[^]*?</div>(<div class="side-agent"[^>]*>[\\s\\S]*?</div>)<section class="bbody"`).exec(h)?.[1] ?? ''
 // No agent working: Brief's own empty, hidden block (brief-maker/index.html draws exactly this)
@@ -1658,7 +1658,7 @@ test('gate 1 is the agent asking: its sphere rises in the stage with the gate un
   // booth-plain: the one body opens with where the build is (Deck, Needs you, the sign-off), then what it needs and its Approve with why
   const bb = boothBody(h)
   assert.ok(bb.startsWith('<div class="bplain" data-booth-whole><div class="bst"><b>Deck<span class="bst-chip">Waiting for your sign-off</span></b><span class="bst-t">Sign-off 1 of 3</span></div>'), 'what the sign-off asks of you opens the one body, in the bar’s words (package 42)')
-  assert.ok(bb.includes('<div class="bneeds" data-needs><div class="bneeds-h">Needs you · 1</div><ul><li><span>2 beats need details only you have</span></li></ul></div>'))
+  assert.ok(bb.includes('<div class="bneeds" data-needs data-tour="deck.needs"><div class="bneeds-h">Needs you · 1</div><ul><li><span>2 beats need details only you have</span></li></ul></div>'))
   assert.ok(bb.includes('<button type="button" class="bmain" data-booth-main data-gate-approve="1">Approve and continue</button><p class="bwhy" data-booth-why>Nothing runs until you approve. Next, three territories are written'), 'the sign-off\'s Approve, that nothing runs until you do, and what happens next')
   assert.equal(h.includes('class="av"'), false)
   assert.equal(/class="spin"|qspin/.test(h), false)
@@ -4642,7 +4642,7 @@ test('golden run: the Review cover wears the deck\'s colours and the logo the bu
   const data = { ...f, deck: { ...f.deck, meta: { ...f.deck.meta, theme: { colors: { ink: '1B2A41', on_dark: 'FAF7F1', accent: 'E8A93A' } } } } }
   const m = mount(data)
   m.click({ slide: cover })
-  assert.match(m.app.innerHTML, /<div id="rslide" class="slide[^"]*" data-cover-look style="background:#1B2A41;color:#FAF7F1/)
+  assert.match(m.app.innerHTML, /<div id="rslide" data-tour="deck.slide" class="slide[^"]*" data-cover-look style="background:#1B2A41;color:#FAF7F1/)
 })
 
 // ── UAT re-test 2026-11-30 (round 2): the Present cover and the routes table ──
@@ -4963,7 +4963,7 @@ test('step cuts: Review carries Full screen and Export together; Export opens it
   const m = mount(fixture('export-ready'))
   m.click({ go: 'review' })
   const h = m.app.innerHTML
-  assert.match(h, /<div class="rtools" role="group" aria-label="Present and export"><button type="button" class="btn sm go pfull" data-act="fullscreen" aria-label="Full screen: only the slide\. Arrow keys or Space move, Esc leaves\.">Full screen<\/button><span class="expw">/)
+  assert.match(h, /<div class="rtools" role="group" aria-label="Present and export"><button type="button" class="btn sm go pfull" data-act="fullscreen" aria-label="Full screen: only the slide\. Arrow keys or Space move, Esc leaves\.">Full screen<\/button><span class="expw" data-tour="deck.export">/)
   assert.ok(h.includes('data-act="exportmenu"'))
   assert.equal(h.includes('data-export-menu'), false, 'closed until asked')
   m.click({ act: 'exportmenu' })
@@ -5146,7 +5146,7 @@ function thumbPage(f: Record<string, unknown>, deck: string | null, o: { shadow?
   // deck-big-slide: with o.stage, the page's #rstage box (o.stage px wide) while the markup has one; it reads its slide from the markup
   type Stage = { clientWidth: number; kids: Host[]; getAttribute(k: string): string | null; appendChild(n: Host): void; removeChild(n: Host): void }
   const stage: Stage = { clientWidth: o.stage || 0, kids: [],
-    getAttribute: (k: string) => (k === 'data-stage' ? /<div id="rstage" class="rstage" data-stage="([^"]+)"/.exec(m.app.innerHTML)?.[1] ?? null
+    getAttribute: (k: string) => (k === 'data-stage' ? /<div id="rstage" class="rstage"(?: data-tour="deck.slide")? data-stage="([^"]+)"/.exec(m.app.innerHTML)?.[1] ?? null
       : k === 'data-parts' ? (/<div id="rstage"[^>]* data-parts[ >]/.test(m.app.innerHTML) ? '' : null) : null),   // package 65: Review's stage takes clicks
     appendChild(n: Host) { if (n.parentNode) (n.parentNode as unknown as Stage).removeChild(n); n.parentNode = this as unknown as Box; this.kids.push(n) },
     removeChild(n: Host) { this.kids = this.kids.filter(k => k !== n); n.parentNode = null } }
@@ -5579,7 +5579,7 @@ test('package 65: no Evidence line under the big slide; Why this slide opens Bui
   h = m.app.innerHTML
   assert.equal(boothViewOf(h)?.[1], 'slide', 'the Booth shows the slide view')
   assert.ok(boothViewOf(h)![2].includes('<div id="svWhy" tabindex="-1" data-why><h4>Why this slide</h4><ul class="bv-list"><li><span class="dot"></span><span>Grow oat drink sales in Connacht</span></li></ul>'), 'what in the brief it answers')
-  assert.match(boothViewOf(h)![2], /<div id="svBuilt" tabindex="-1" data-built-from><h4>Built from<\/h4><div class="nsrc-list dsrc-list"><div class="nsrc nsrc-research dsrc" data-src-card="f_ab12cd" data-src-tool="research">/, 'package 68: its source a card in Research’s identity')
+  assert.match(boothViewOf(h)![2], /<div id="svBuilt" tabindex="-1" data-built-from data-tour="deck.built-from"><h4>Built from<\/h4><div class="nsrc-list dsrc-list"><div class="nsrc nsrc-research dsrc" data-src-card="f_ab12cd" data-src-tool="research">/, 'package 68: its source a card in Research’s identity')
   assert.ok(boothViewOf(h)![2].includes('Click a statement or figure on the slide for what that line rests on.'), 'each line’s own sources open with the line')
   assert.ok(asked.includes('#svWhy'))
   // Checks: each check a button that opens it in the Booth
@@ -5592,7 +5592,7 @@ test('package 65: no Evidence line under the big slide; Why this slide opens Bui
   assert.ok(h.includes('data-slide-checks'), 'the checks stay open under the slide, to pick the next')
   // a slide that cites nothing says so, in its Built from (package 67's slide view)
   m.click({ slide: 's03' })
-  assert.ok(boothViewOf(m.app.innerHTML)![2].includes('<div id="svBuilt" tabindex="-1" data-built-from><h4>Built from</h4><p class="note">No source is attached to this slide’s lines yet. Click a statement or figure on the slide to attach one.</p></div>'))
+  assert.ok(boothViewOf(m.app.innerHTML)![2].includes('<div id="svBuilt" tabindex="-1" data-built-from data-tour="deck.built-from"><h4>Built from</h4><p class="note">No source is attached to this slide’s lines yet. Click a statement or figure on the slide to attach one.</p></div>'))
   assert.match(css, /\.notes-t\{[^}]*min-height:44px/, 'each line opens on a 44px target')
 })
 
@@ -5612,7 +5612,7 @@ test('booth on Review: a check under the slide, a Needs you line and a held-back
   h = m.app.innerHTML
   assert.equal(boothViewOf(h), null)
   // the whole deck's Needs you: each line once, a button that opens it in the Booth
-  assert.ok(boothBody(h).includes('<div class="bneeds" data-needs><div class="bneeds-h">Needs you · 2</div><ul><li><button type="button" class="bn-it" data-sel="confirm:slide:team"><span>Who presents.</span><small>Slide</small></button></li>' +
+  assert.ok(boothBody(h).includes('<div class="bneeds" data-needs data-tour="deck.needs"><div class="bneeds-h">Needs you · 2</div><ul><li><button type="button" class="bn-it" data-sel="confirm:slide:team"><span>Who presents.</span><small>Slide</small></button></li>' +
     '<li><button type="button" class="bn-it" data-sel="confirm:brief:objectives"><span>A fifth more sales.</span><small>Figure</small></button></li></ul></div>'), 'the slide to supply is the Who presents line, listed once')
   m.click({ sel: 'confirm:slide:team' })
   h = m.app.innerHTML; v = boothViewOf(h)!
@@ -5686,7 +5686,7 @@ test('booth: Hide closes the column and leaves a tab on the right edge with what
   assert.match(m.app.innerHTML, /<main class="review">/)
   assert.equal(boothViewOf(m.app.innerHTML)?.[1], 'slide')
   assert.ok(boothViewOf(m.app.innerHTML)![2].includes('<span class="pname">Slide 01</span>'))
-  assert.ok(boothViewOf(m.app.innerHTML)![2].includes('data-built-from>'))
+  assert.ok(boothViewOf(m.app.innerHTML)![2].includes('data-built-from data-tour="deck.built-from">'))
 })
 
 // booth-agent (package 31): a sign-off waiting for you is said the way Brief says an agent waiting (boothWaiting, boothAsk): the count
@@ -5989,7 +5989,7 @@ test('deck-big-slide: Review draws the picked slide as the engine draws it, in a
   await new Promise(r => setTimeout(r, 10))
   const h = p.m.app.innerHTML, cur = /data-slide="(\w+)" aria-current="true"/.exec(h)![1], n = String(ids.indexOf(cur) + 1).padStart(2, '0')
   assert.ok(h.includes('<section class="stagecol" style="--ar:1.7778"><div class="u-row rhead">'), 'the deck’s shape goes to the slide column')
-  assert.match(h, new RegExp(`<div id="rstage" class="rstage" data-stage="${cur}" data-parts role="group" aria-label="Slide ${n}: [^"]+"></div>`), 'the stage names the slide it shows; its parts take clicks (package 65) and are buttons inside a group, not hidden in an img')
+  assert.match(h, new RegExp(`<div id="rstage" class="rstage" data-tour="deck.slide" data-stage="${cur}" data-parts role="group" aria-label="Slide ${n}: [^"]+"></div>`), 'the stage names the slide it shows; its parts take clicks (package 65) and are buttons inside a group, not hidden in an img')
   assert.equal(h.includes('id="rslide"'), false, 'not the text slide')
   const host = p.stage.kids.at(-1)!
   assert.ok(host.shadowRoot!.innerHTML.startsWith('<section class="slide cur still t-') && host.shadowRoot!.innerHTML.includes(`id="${cur}"`), 'the engine’s own slide, in its shadow root')
@@ -6214,7 +6214,7 @@ test('Review: the Booth\'s Needs you holds the engine\'s list itself, grouped, w
   const m = mount(keptData())
   const h = m.app.innerHTML, b = boothBody(h)
   // package 42: no view switch to open first: the groups are in the Booth's one Needs you block, under its count
-  assert.ok(b.includes('<div class="bneeds" data-needs data-needs-groups><div class="bneeds-h">Needs you · 6</div><div class="needs" data-needs-list>'), b)
+  assert.ok(b.includes('<div class="bneeds" data-needs data-needs-groups data-tour="deck.needs"><div class="bneeds-h">Needs you · 6</div><div class="needs" data-needs-list>'), b)
   const order = ['figures', 'criteria', 'cover', 'requirements', 'held', 'checks'].map(k => b.indexOf('data-need-group="' + k + '"'))
   assert.ok(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), 'package 41: rank order, a figure first, an unknown kind (a check) last')
   assert.equal(h.includes('data-need-more'), false, 'six actionable items: no More fold, no shown line')
@@ -6223,7 +6223,7 @@ test('Review: the Booth\'s Needs you holds the engine\'s list itself, grouped, w
   assert.equal(/TBC|To confirm/.test(b), false)
   // an older deck: the confirm list's open lines and the slides to supply, line by line; s02 is the team line already, so it is listed once
   const old = boothBody(mount(runData()).app.innerHTML)
-  assert.ok(old.includes('<div class="bneeds" data-needs><div class="bneeds-h">Needs you · 4</div>') && !old.includes('data-needs-groups'))
+  assert.ok(old.includes('<div class="bneeds" data-needs data-tour="deck.needs"><div class="bneeds-h">Needs you · 4</div>') && !old.includes('data-needs-groups'))
   assert.deepEqual([...old.matchAll(/class="bn-it" data-sel="([^"]+)"/g)].map(x => x[1]), ['confirm:slide:team', 'confirm:prompt:2', 'confirm:brief:insight', 'slide:s03'])
 })
 
@@ -6608,7 +6608,7 @@ test('Review: Needs you shows the top eight, the rest under More (n) shut until 
   const m = mount(heldData({ presented: 3, target: 10, limit: 15 }, {}, rankedNeeds))
   const bh = m.app.innerHTML
   // package 42: the Booth's one Needs you block holds the list itself: the whole count, the top eight's groups, then More (n)
-  assert.ok(boothBody(bh).includes('<div class="bneeds" data-needs data-needs-groups><div class="bneeds-h">Needs you · 13</div><div class="needs" data-needs-list>'), 'the count is the whole list')
+  assert.ok(boothBody(bh).includes('<div class="bneeds" data-needs data-needs-groups data-tour="deck.needs"><div class="bneeds-h">Needs you · 13</div><div class="needs" data-needs-list>'), 'the count is the whole list')
   assert.ok(bh.includes('0 errors · 13 need you') && DB.waiting(heldData({ presented: 3, target: 10, limit: 15 }, {}, rankedNeeds)) === 13, 'the bar and the edge tab say the whole list too')
   assert.ok(bh.includes('data-need-group="held"') && !bh.includes('data-need-group="messages"') && !bh.includes('data-need-group="open"'), 'the groups drawn are the top eight\'s')
   assert.ok(bh.includes('data-need-fold="checks" aria-expanded="true" aria-controls="need-checks"><b>Checks to look at</b><span class="ng-ct">1</span>'), 'counted within the top eight')
@@ -6783,7 +6783,7 @@ test('Start: typing the line moves the chips the person has not touched, without
 test('Stop at every step: off by default, said on Start, and written at inputs.stop_at_every_step only when pressed', () => {
   const m = mount({ inputs: { prompt: { text: LINE } } })
   const h = m.app.innerHTML
-  assert.ok(h.includes('<button type="button" class="btn sm" data-stopall="1" role="switch" aria-checked="false">Stop at every step: Off</button>'))
+  assert.ok(h.includes('<button type="button" class="btn sm" data-tour="deck.stop" data-stopall="1" role="switch" aria-checked="false">Stop at every step: Off</button>'))
   assert.match(h, /data-stopall-note>You approve the storyline\. Then the deck builder picks the territory and the idea itself when the choice is clear, and History says why/)
   m.click({ stopall: '1' })
   assert.deepEqual(plain(m.writes[0]), { obj: { inputs: { stop_at_every_step: true } }, action: 'stop at every step: on' })
@@ -6954,7 +6954,7 @@ test('packages 51/65/67: the slide view lists the whole slide’s sources once, 
   const v = boothViewOf(h)!
   assert.equal(v[1], 'slide')
   assert.equal((boothCol(h).match(/data-src-card="f_ab12cd"/g) || []).length, 1, 'each source once, in the Booth')
-  assert.ok(v[2].includes('<div id="svBuilt" tabindex="-1" data-built-from><h4>Built from</h4><div class="nsrc-list dsrc-list"><div class="nsrc nsrc-research dsrc" data-src-card="f_ab12cd" data-src-tool="research">' +
+  assert.ok(v[2].includes('<div id="svBuilt" tabindex="-1" data-built-from data-tour="deck.built-from"><h4>Built from</h4><div class="nsrc-list dsrc-list"><div class="nsrc nsrc-research dsrc" data-src-card="f_ab12cd" data-src-tool="research">' +
     '<button type="button" class="nsrc-main" data-src-open="f_ab12cd" title="Where this came from"><span class="nsrc-band">') &&
     v[2].includes('Research</span><span class="nsrc-t">A finding</span><span class="dsrc-x">3 in 5 club runners drink an oat drink after a run.</span></button></div></div>' +
     '<p class="note" data-built-figures>2 figures on this slide; 1 with no source: “Sales up 20% in a year.”. Check it before the deck goes out.</p>' +
@@ -7472,7 +7472,7 @@ test('package 68: Built from shows the line’s sources as cards; a card opens w
   t.p.m.click({ sel: 'slide:s04' })
   v = boothViewOf(t.h())!
   assert.equal(v[1], 'slide')
-  const sv = /<div id="svBuilt" tabindex="-1" data-built-from><h4>Built from<\/h4><div class="nsrc-list dsrc-list many">([\s\S]*?)<p class="note"/.exec(v[2])?.[1] ?? ''
+  const sv = /<div id="svBuilt" tabindex="-1" data-built-from data-tour="deck.built-from"><h4>Built from<\/h4><div class="nsrc-list dsrc-list many">([\s\S]*?)<p class="note"/.exec(v[2])?.[1] ?? ''
   assert.ok(sv.includes('<div class="nsrc nsrc-brief dsrc" data-src-card="brief:single_minded_proposition"'), v[2])
   assert.ok(sv.includes('<div class="nsrc nsrc-research dsrc" data-src-card="f_w2"'), 'and the source the person attached to one of its lines')
   t.p.m.click({ srcOpen: 'brief:single_minded_proposition' })
@@ -7564,7 +7564,7 @@ test('UX review 7 and 10: the whole-deck Booth says the slide’s parts can be p
   // item 10: a keyboard stop with a role and a name, on Review only (the test's part joins the stage after its first drawing: draw again)
   t.p.m.fire('clan:dataupdated', {})
   assert.deepEqual([t.attrs.tabindex, t.attrs.role, t.attrs['aria-label']], ['0', 'button', 'Line: The Irish relish that makes Tuesday’s tea taste like you tried.'.replace('’', "'")])
-  assert.match(t.h(), /<div id="rstage" class="rstage" data-stage="s04" data-parts role="group" aria-label="Slide 04: /, 'a group of buttons, not an img that hides them')
+  assert.match(t.h(), /<div id="rstage" class="rstage" data-tour="deck.slide" data-stage="s04" data-parts role="group" aria-label="Slide 04: /, 'a group of buttons, not an img that hides them')
   // Enter (or Space) on the part opens its view, through the same dispatcher as a click
   const onPart = { composedPath: () => [t.el, t.host] }
   t.p.m.key('Enter', t.host as unknown as Record<string, unknown>, onPart)
