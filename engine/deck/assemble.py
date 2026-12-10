@@ -1501,7 +1501,7 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
         S = _arrange_pitch(S, {v["title"] for v in (fit or {}).get("verdicts", []) if v["verdict"] == "supported"}, routes_asked(reqs), messages or [], cap,
                            production=production, **({"target": rec["length"]["target"], "cap": rec["length"].get("cap")} if rec else {}), fin=fin,
                            asks=[str(i.get("question") or "").strip() for i in meta.get("brief_gaps") or [] if str(i.get("question") or "").strip()],
-                           date=_decision_of(S))
+                           date=_decision_of(S), show_work_order=_takes_agency_order(profile))
     S = _beat_order(S, beat_order)   # deck-beat-editor: the person's order, within the beats' slots
     want_table = False
     if present is not None:   # the ten-slide cap: the backup is data, not slides; a slide asked for comes back into the story
@@ -1840,13 +1840,15 @@ def _decision_of(S: list) -> str | None:
 
 def _arrange_pitch(S: list, supported: set | None = None, routes: int = 1, messages: list | None = None, limit: int | None = None,
                    target=_SPEC_TARGET, production: bool = False, cap=_SPEC_TARGET, fin: dict | None = None, asks: list | None = None,
-                   date: str | None = None) -> list:
+                   date: str | None = None, show_work_order: bool = True) -> list:
     """The agency pitch: the presented story (merges applied, team before the ask), an Appendix
     divider, then the backup in story order. Numbering, the trace and footnotes follow this order.
     One recommended idea by default; as many routes as the brief asks for when it asks (routes);
     the presented executions are the ones that carry the most mandated messages (messages). ``limit``
     (a stated limit or a sketch's) moves the least needed slides behind the divider until the story fits (_trim). ``target`` (deck-types:
-    the type's recipe, profiles.recipe; None for no target) replaces spec.PITCH_TARGET for the soft target's cheap moves."""
+    the type's recipe, profiles.recipe; None for no target) replaces spec.PITCH_TARGET for the soft target's cheap moves.
+    ``show_work_order`` False (a type whose recipe takes no agency order, show_work.present_mode: an investor deck) keeps the type's own
+    story: the agency order presents only the insight, proposition, idea and work, which such a deck does not have."""
     by_type = lambda t: next((x for x in S if x["type"] == t), None)
     early = []
     if fin is not None:   # finish fixes: a slide that is all 'To supply' (team, case studies, the investment split, unnamed alternatives) never
@@ -1870,7 +1872,7 @@ def _arrange_pitch(S: list, supported: set | None = None, routes: int = 1, messa
     shown = _shown_executions(S, messages, production)
     shown_charts = _shown_charts(S, supported)
     target = spec.PITCH_TARGET if target is _SPEC_TARGET else target
-    if spec.SHOW_WORK and not _person_storyline(S):   # show the work: the agency order, the idea and at least two executions in the first ten
+    if spec.SHOW_WORK and show_work_order and not _person_storyline(S):   # show the work: the agency order, the idea and at least two executions in the first ten
         from . import show_work   # noqa: PLC0415   (deck/show_work.py); a storyline the person set at gate 1 keeps its own beats instead
         story, backup = show_work.agency_story(S, _work_first(S, shown), limit or target or spec.PITCH_TARGET, routes)
         backup = [x for x in backup if x["type"] != "appendix"]
@@ -1903,6 +1905,16 @@ def _arrange_pitch(S: list, supported: set | None = None, routes: int = 1, messa
     if spec.LOOK_V3 and not limit and cap is not None and len(story) > cap:   # UAT round 4 F29: the type's cap holds (folds first, then moves)
         story, backup = _to_cap(S, story, backup, cap, keep)
     return _close_pitch(story, backup, supply, fin, asks, date)
+
+
+def _takes_agency_order(profile: dict | None) -> bool:
+    """Whether a pitch arranged by the assembler's own order takes the agency 'show the work' order: a type with no recipe does (the
+    agency pitch, as before types existed); a type whose recipe has no idea and work (show_work.present_mode None: an investor deck) keeps
+    its own story."""
+    if not profile:
+        return True
+    from . import show_work   # noqa: PLC0415
+    return show_work.present_mode(profile) is not None
 
 
 def _person_storyline(S: list) -> bool:
