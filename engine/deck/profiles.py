@@ -563,7 +563,7 @@ SLIDE_WORDS = {
     "criterion_answer": "Our answers to your criteria", "real_question": "The real question", "chart": "A chart of the market",
     "insight": "The insight", "audience": "The audience", "proposition": "The proposition", "territory": "A route",
     "territory_choice": "Our pick and why", "idea": "The idea", "execution": "A piece of the work", "concept": "The concept",
-    "channel_roles": "What each channel does", "innovation": "What is new", "guardrails": "Guardrails", "process": "How we would work",
+    "channel_roles": "What each channel does", "innovation": "What is new", "guardrails": "Guardrails", "process": "How we would work", "approach": "How we would approach it",
     "measurement": "How we measure it", "measurement_plan": "The measurement plan", "timeline": "Timeline", "investment": "Investment",
     "team": "The team", "credentials": "Our work", "next_step": "Next step", "problem": "The problem", "why_now": "Why now",
     "solution": "The solution", "product": "The product", "market": "The market", "business_model": "Business model",

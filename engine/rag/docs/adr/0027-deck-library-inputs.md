@@ -73,6 +73,10 @@ never what it says.*
    and never onto a slide. A picture goes only on the slide types of `deck-visuals.md` section 4.4 and never on
    an evidence slide. A part marked Confidential with `model: false` is never sent to a provider (os-layer
    section 4), and a prompt never carries a brand name, a person's name or a figure.
+   *Changed 2026-12-10 (owner, deck-carry G4), for ad copy only:* stage d's execution copy lines are written with the
+   worn Brand Clan's `voice` (tone and rules) as a style guide. It is never evidence, never cited, adds no fact, figure
+   or name, and reaches no other slide or field; unticking the Brand Clan on Start keeps it out. `strategy`, `claims`,
+   `legal_lines` and the competitors stay unread.
 
 ### Also decided the same day
 

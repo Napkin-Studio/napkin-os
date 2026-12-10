@@ -177,6 +177,7 @@ def source_map(inp, reqs: dict | None, c: dict, terr_up, brand: dict | None = No
                              if t.get("id") != c.get("chosen")],
             "requirements": [{k: r.get(k) for k in ("id", "kind", "text") if r.get(k)} for r in (reqs or {}).get("requirements") or [] if isinstance(r, dict)],
             "brand": _brand_line(brand),
+            **({"ideation": {"insights": inp.ideation.get("insights") or []}} if (getattr(inp, "ideation", None) or {}).get("insights") else {}),
             "slides": [{"slide": s, "from": f} for s, f in SLIDES],
             "no_source": gaps(inp, reqs),
             "to_confirm": sorted(k for k, v in brief.items() if v.get("to_confirm"))}
@@ -363,7 +364,7 @@ def write_fresh(inp, st: dict, profile: dict | None, parts: list, d: dict, smap:
         written, lines = {}, []
         for n, i in enumerate(range(0, len(plan), S.EXEC_BATCH), 1):
             batch = plan[i:i + S.EXEC_BATCH]
-            got = S._part(f"exec_{n}", "d_exec", user + ctx + S._exec_part_text(batch, texts), system, usages, expect={"batch": batch, "plan": plan})
+            got = S._part(f"exec_{n}", "d_exec", user + ctx + S.voice_block(inp) + S._exec_part_text(batch, texts), system, usages, expect={"batch": batch, "plan": plan})
             written.update({pid: {**x, "id": pid} for pid, x in S._match(got.get("executions"), batch, plan).items()})
             lines += [m for m in got.get("messages") or [] if isinstance(m, dict) and m.get("req")]
         out["executions"] = [written[p["id"]] for p in plan if p["id"] in written]

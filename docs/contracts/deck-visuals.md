@@ -506,6 +506,8 @@ The ten roles are `theme.COLOR_FIELDS`, each a 6-digit hex. `derived[]` names th
 From a Brand Clan the deck reads `visual.colours`, `typography`, `logos`, `imagery`, `layout`, and `rules`
 that are `checkable` with `area` `logo`, `colour` or `imagery` (a warning, never a block). It never reads
 `voice`, `strategy`, `claims` or `legal_lines`: a kit adds no word to a slide.
+*Changed 2026-12-10 (owner, deck-carry G4), for ad copy only:* the Brand Clan's `voice` (tone and rules) guides the
+wording of stage d's execution copy lines, as a style guide that is never evidence; no other slide or field reads it.
 
 ### 6.3 Deck preferences: what the user chooses
 

@@ -29,6 +29,7 @@ SLIDE_TYPES = {
     "innovation":       {"words": 100, "section": "How it runs"},
     "guardrails":       {"words": 120, "section": "How it runs"},
     "process":          {"words": 100, "section": "How it runs"},
+    "approach":         {"words": 100, "section": "How it runs"},   # deck-carry G1: a credentials deck's sent Ideation routes, in their own words
     "measurement":      {"words": 110, "section": "Measurement"},
     "measurement_plan": {"words": 110, "section": "Measurement"},
     "timeline":         {"words": 80,  "section": "Timeline and investment"},

@@ -834,3 +834,30 @@ def test_a_run_that_reports_no_cost_clears_the_last_runs_figure(deck, monkeypatc
     host.data["run"]["cost_usd"] = 1.14
     build(deck, host)
     assert "cost_usd" not in host.data["run"]
+
+
+class ResearchHost(Host):
+    """deck-carry G3: the host sends a Deck's Research cut to its report and questions as ``clan.research_upstream`` (read.rs)."""
+
+    RU = {"id": "doc-research", "data": {"report": {"confirm": [{"address": "doc-research#campaign.markets", "label": "the markets", "why": "inferred"}]},
+                                         "asks": {"a1": {"question": "Who rides?", "in_report": True, "status": "answered", "answer": "Couples."}}}}
+
+    def clan(self):
+        c = super().clan()
+        c["research_upstream"] = copy.deepcopy(self.RU)
+        return c
+
+
+def test_the_research_report_and_questions_go_to_the_engine_unless_research_is_unticked(deck, monkeypatch):
+    from napkin.handlers import build_deck as bd
+    fake = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
+    build(deck, ResearchHost(data=deck_data(), schema=SCHEMA))
+    assert fake.posts[0]["research_upstream"] == ResearchHost.RU
+    for ex in (["research"], ["doc-research"]):
+        fake = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
+        host = ResearchHost(data=deck_data(), schema=SCHEMA)
+        host.data["inputs"]["exclude_upstream"] = ex
+        build(deck, host)
+        assert "research_upstream" not in fake.posts[0], ex
+    assert bd.research_upstream_of({"research_upstream": {"id": "r", "data": {"materials": {}}}}) is None
+    assert bd.research_upstream_of({"research_upstream": {"id": "r", "data": {"asks": {}, "materials": {"m": 1}}}}) == {"id": "r", "data": {"asks": {}}}
