@@ -191,7 +191,9 @@ def test_wide_characters_count_about_one_em_and_latin_counts_its_length():
     assert T.char_units("水を補充", 0.5) == 8.0 and T.char_units("A水", 0.5) == 3.0
     r = R.Renderer(json.loads(FIX.read_text()), None)
     assert r.nlines("水" * 40, 4.0, 24) > r.nlines("a" * 40, 4.0, 24)
-    assert not r._units_fit("水" * 12, 4.0, 40) and r._units_fit("a" * 12, 4.0, 40)
+    # 10 Latin letters, not 12: under the shipped look a unit is measured letter by letter, and 12 bold Archivo a's (7.24 em) are
+    # genuinely wider than the 7.2 em line, so 12 no longer fits on its real widths
+    assert not r._units_fit("水" * 12, 4.0, 40) and r._units_fit("a" * 10, 4.0, 40)
     assert mockup.wrap("水" * 15, 3.0, 20) is None and mockup.wrap("a" * 15, 3.0, 20) is not None
     from pptx import Presentation
     from pptx.util import Inches, Pt
