@@ -1227,8 +1227,8 @@
   ]
  },
  "credentials": {
-  "html_sha256": "20f253f514e0eaff43fb274f862455c1575d7193a390a778a5872df89575c4a8",
-  "layouts_sha256": "059fecbbda3f86b11c198d4af1e2f8b18a2f76873b72eb7d9eaa44c79ecdea7d",
+  "html_sha256": "480da205d0a664710010aee8819a86d739f3757319eaed9345412eb4475f101f",
+  "layouts_sha256": "72d8435724f58e31c405b5a2267ab203b9439fc81d5a4be610548860e9e2327a",
   "pptx": [
    [
     [
@@ -1285,560 +1285,6 @@
       0.3
      ],
      "1"
-    ],
-    [
-     "Watermark",
-     "Shape",
-     [
-      11.1,
-      7.0,
-      0.95,
-      0.3
-     ],
-     "Draft"
-    ]
-   ],
-   [
-    [
-     "BandRule",
-     "Connector",
-     [
-      0.65,
-      0.5,
-      12.03,
-      0.0
-     ],
-     null
-    ],
-    [
-     "Band",
-     "Shape",
-     [
-      0.65,
-      0.54,
-      12.03,
-      0.24
-     ],
-     "Team and work"
-    ],
-    [
-     "BandRule",
-     "Connector",
-     [
-      0.65,
-      0.84,
-      12.03,
-      0.0
-     ],
-     null
-    ],
-    [
-     "Title",
-     "Shape",
-     [
-      0.65,
-      0.94,
-      12.03,
-      0.64
-     ],
-     "The team you would work with"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      0.65,
-      1.73,
-      3.84,
-      2.37
-     ],
-     ""
-    ],
-    [
-     "Caption",
-     "Shape",
-     [
-      0.9,
-      1.93,
-      1.6,
-      0.25
-     ],
-     "PROPOSED"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      3.14,
-      1.89,
-      1.15,
-      0.3
-     ],
-     ""
-    ],
-    [
-     "Caption",
-     "Shape",
-     [
-      3.14,
-      1.89,
-      1.15,
-      0.3
-     ],
-     "TO SUPPLY"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      0.9,
-      2.28,
-      3.34,
-      1.61
-     ],
-     "Proposed (not given by the client): a named person [project lead]. To confirm: name and one-page CV."
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      4.74,
-      1.73,
-      3.84,
-      2.37
-     ],
-     ""
-    ],
-    [
-     "Caption",
-     "Shape",
-     [
-      4.99,
-      1.93,
-      1.6,
-      0.25
-     ],
-     "PROPOSED"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      7.24,
-      1.89,
-      1.15,
-      0.3
-     ],
-     ""
-    ],
-    [
-     "Caption",
-     "Shape",
-     [
-      7.24,
-      1.89,
-      1.15,
-      0.3
-     ],
-     "TO SUPPLY"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      4.99,
-      2.28,
-      3.34,
-      1.61
-     ],
-     "Proposed (not given by the client): a named person [strategic planner]. To confirm: name and one-page CV."
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      8.84,
-      1.73,
-      3.84,
-      2.37
-     ],
-     ""
-    ],
-    [
-     "Caption",
-     "Shape",
-     [
-      9.09,
-      1.93,
-      1.6,
-      0.25
-     ],
-     "PROPOSED"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      11.33,
-      1.89,
-      1.15,
-      0.3
-     ],
-     ""
-    ],
-    [
-     "Caption",
-     "Shape",
-     [
-      11.33,
-      1.89,
-      1.15,
-      0.3
-     ],
-     "TO SUPPLY"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      9.09,
-      2.28,
-      3.34,
-      1.61
-     ],
-     "Proposed (not given by the client): a named person [creative lead]. To confirm: name and one-page CV."
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      0.65,
-      4.34,
-      5.89,
-      2.37
-     ],
-     ""
-    ],
-    [
-     "Caption",
-     "Shape",
-     [
-      0.9,
-      4.54,
-      1.6,
-      0.25
-     ],
-     "PROPOSED"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      5.19,
-      4.5,
-      1.15,
-      0.3
-     ],
-     ""
-    ],
-    [
-     "Caption",
-     "Shape",
-     [
-      5.19,
-      4.5,
-      1.15,
-      0.3
-     ],
-     "TO SUPPLY"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      0.9,
-      4.89,
-      5.39,
-      1.61
-     ],
-     "Proposed (not given by the client): a named person [digital lead]. To confirm: name and one-page CV."
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      6.79,
-      4.34,
-      5.89,
-      2.37
-     ],
-     ""
-    ],
-    [
-     "Caption",
-     "Shape",
-     [
-      7.04,
-      4.54,
-      1.6,
-      0.25
-     ],
-     "PROPOSED"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      11.33,
-      4.5,
-      1.15,
-      0.3
-     ],
-     ""
-    ],
-    [
-     "Caption",
-     "Shape",
-     [
-      11.33,
-      4.5,
-      1.15,
-      0.3
-     ],
-     "TO SUPPLY"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      7.04,
-      4.89,
-      5.39,
-      1.61
-     ],
-     "Proposed (not given by the client): a named person [media planning and buying lead]. To confirm: name and one-page CV."
-    ],
-    [
-     "Rectangle 30",
-     "Shape",
-     [
-      0.65,
-      6.9,
-      12.03,
-      0.01
-     ],
-     ""
-    ],
-    [
-     "SlideNumber",
-     "Shape",
-     [
-      12.1,
-      7.0,
-      0.58,
-      0.3
-     ],
-     "2"
-    ],
-    [
-     "Watermark",
-     "Shape",
-     [
-      11.1,
-      7.0,
-      0.95,
-      0.3
-     ],
-     "Draft"
-    ]
-   ],
-   [
-    [
-     "BandRule",
-     "Connector",
-     [
-      0.65,
-      0.5,
-      12.03,
-      0.0
-     ],
-     null
-    ],
-    [
-     "Band",
-     "Shape",
-     [
-      0.65,
-      0.54,
-      12.03,
-      0.24
-     ],
-     "Our work"
-    ],
-    [
-     "BandRule",
-     "Connector",
-     [
-      0.65,
-      0.84,
-      12.03,
-      0.0
-     ],
-     null
-    ],
-    [
-     "Title",
-     "Shape",
-     [
-      0.65,
-      0.94,
-      12.03,
-      0.64
-     ],
-     "Work like this we have done before"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      0.65,
-      1.73,
-      5.89,
-      5.02
-     ],
-     ""
-    ],
-    [
-     "Caption",
-     "Shape",
-     [
-      0.9,
-      1.93,
-      1.67,
-      0.25
-     ],
-     "PROPOSED"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      5.19,
-      1.89,
-      1.15,
-      0.3
-     ],
-     ""
-    ],
-    [
-     "Caption",
-     "Shape",
-     [
-      5.19,
-      1.89,
-      1.15,
-      0.3
-     ],
-     "TO SUPPLY"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      0.9,
-      2.28,
-      5.39,
-      4.27
-     ],
-     "Proposed (not given by the client): a comparable integrated campaign with outcomes [case study 1]. To confirm: which campaign, its results and a referee."
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      6.79,
-      1.73,
-      5.89,
-      5.02
-     ],
-     ""
-    ],
-    [
-     "Caption",
-     "Shape",
-     [
-      7.04,
-      1.93,
-      1.67,
-      0.25
-     ],
-     "PROPOSED"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      11.33,
-      1.89,
-      1.15,
-      0.3
-     ],
-     ""
-    ],
-    [
-     "Caption",
-     "Shape",
-     [
-      11.33,
-      1.89,
-      1.15,
-      0.3
-     ],
-     "TO SUPPLY"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      7.04,
-      2.28,
-      5.39,
-      4.27
-     ],
-     "Proposed (not given by the client): a second comparable integrated campaign [case study 2]. To confirm: which campaign, its results and a referee."
-    ],
-    [
-     "Rectangle 15",
-     "Shape",
-     [
-      0.65,
-      6.9,
-      12.03,
-      0.01
-     ],
-     ""
-    ],
-    [
-     "SlideNumber",
-     "Shape",
-     [
-      12.1,
-      7.0,
-      0.58,
-      0.3
-     ],
-     "3"
-    ],
-    [
-     "Watermark",
-     "Shape",
-     [
-      11.1,
-      7.0,
-      0.95,
-      0.3
-     ],
-     "Draft"
     ]
    ],
    [
@@ -1936,7 +1382,7 @@
      [
       6.2,
       7.0,
-      4.55,
+      5.6,
       0.3
      ],
      "Sources [1]  (appendix)"
@@ -1950,18 +1396,7 @@
       0.58,
       0.3
      ],
-     "4"
-    ],
-    [
-     "Watermark",
-     "Shape",
-     [
-      11.1,
-      7.0,
-      0.95,
-      0.3
-     ],
-     "Draft"
+     "2"
     ]
    ],
    [
@@ -2048,7 +1483,7 @@
      [
       6.2,
       7.0,
-      4.55,
+      5.6,
       0.3
      ],
      "Sources [1]  (appendix)"
@@ -2062,18 +1497,7 @@
       0.58,
       0.3
      ],
-     "5"
-    ],
-    [
-     "Watermark",
-     "Shape",
-     [
-      11.1,
-      7.0,
-      0.95,
-      0.3
-     ],
-     "Draft"
+     "3"
     ]
    ],
    [
@@ -2174,18 +1598,7 @@
       0.58,
       0.3
      ],
-     "6"
-    ],
-    [
-     "Watermark",
-     "Shape",
-     [
-      11.1,
-      7.0,
-      0.95,
-      0.3
-     ],
-     "Draft"
+     "4"
     ]
    ],
    [
@@ -2327,7 +1740,7 @@
      [
       6.2,
       7.0,
-      4.55,
+      5.6,
       0.3
      ],
      "Sources [1]  (appendix)"
@@ -2341,18 +1754,7 @@
       0.58,
       0.3
      ],
-     "7"
-    ],
-    [
-     "Watermark",
-     "Shape",
-     [
-      11.1,
-      7.0,
-      0.95,
-      0.3
-     ],
-     "Draft"
+     "5"
     ]
    ],
    [
@@ -2552,18 +1954,7 @@
       0.58,
       0.3
      ],
-     "8"
-    ],
-    [
-     "Watermark",
-     "Shape",
-     [
-      11.1,
-      7.0,
-      0.95,
-      0.3
-     ],
-     "Draft"
+     "6"
     ]
    ],
    [
@@ -2807,18 +2198,7 @@
       0.58,
       0.3
      ],
-     "9"
-    ],
-    [
-     "Watermark",
-     "Shape",
-     [
-      11.1,
-      7.0,
-      0.95,
-      0.3
-     ],
-     "Draft"
+     "7"
     ]
    ],
    [
@@ -2908,18 +2288,7 @@
       0.58,
       0.3
      ],
-     "10"
-    ],
-    [
-     "Watermark",
-     "Shape",
-     [
-      11.1,
-      7.0,
-      0.95,
-      0.3
-     ],
-     "Draft"
+     "8"
     ]
    ],
    [
@@ -3020,25 +2389,14 @@
       0.58,
       0.3
      ],
-     "11"
-    ],
-    [
-     "Watermark",
-     "Shape",
-     [
-      11.1,
-      7.0,
-      0.95,
-      0.3
-     ],
-     "Draft"
+     "9"
     ]
    ]
   ]
  },
  "investor_seed": {
-  "html_sha256": "1a73ea6280cbc7d96be50b7d4aa590f0b47ece280969bf52917b600f67399a51",
-  "layouts_sha256": "2f17f46d5f8bdfb6d65dbb0448a146e35b575a96be69b0e062c4953cd0eab90b",
+  "html_sha256": "801394fa7becd446fc7043921ad3004449653adb6fd378a43f0c448e2234a4c3",
+  "layouts_sha256": "b6bd3bf736e748b295334c0ecd611f995d017bc664303d9f6b83ac7ea4eec57f",
   "pptx": [
    [
     [
@@ -3176,29 +2534,40 @@
      null
     ],
     [
-     "Hairline",
-     "Connector",
-     [
-      0.69,
-      3.07,
-      0.0,
-      1.75
-     ],
-     null
-    ],
-    [
      "Title",
      "Shape",
      [
-      1.0,
-      3.07,
-      11.68,
-      1.75
+      0.65,
+      0.94,
+      12.03,
+      0.64
      ],
-     "Small farms lose water to guesswork"
+     "The problem Fenwick Labs is working on"
     ],
     [
-     "Rectangle 6",
+     "Accent bar",
+     "Shape",
+     [
+      0.65,
+      2.74,
+      0.14,
+      3.07
+     ],
+     ""
+    ],
+    [
+     "slot:statement",
+     "Shape",
+     [
+      1.1,
+      2.69,
+      11.58,
+      3.12
+     ],
+     "Farms lose water to guesswork."
+    ],
+    [
+     "Rectangle 7",
      "Shape",
      [
       0.65,
@@ -3408,7 +2777,7 @@
       12.03,
       0.64
      ],
-     "Team: to be filled in by the founders"
+     "For you to fill: the founding team"
     ],
     [
      "slot:to_supply",
@@ -3416,7 +2785,7 @@
      [
       0.65,
       1.73,
-      12.03,
+      3.84,
       5.02
      ],
      ""
@@ -3426,6 +2795,116 @@
      "Shape",
      [
       0.9,
+      1.93,
+      1.67,
+      0.25
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      3.14,
+      1.89,
+      1.15,
+      0.3
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      3.14,
+      1.89,
+      1.15,
+      0.3
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      0.9,
+      2.28,
+      3.34,
+      4.27
+     ],
+     "Proposed (not given by the client): each founder's name and role. To confirm: who the founders are."
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      4.74,
+      1.73,
+      3.84,
+      5.02
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      4.99,
+      1.93,
+      1.67,
+      0.25
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      7.24,
+      1.89,
+      1.15,
+      0.3
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      7.24,
+      1.89,
+      1.15,
+      0.3
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      4.99,
+      2.28,
+      3.34,
+      4.27
+     ],
+     "Proposed (not given by the client): the experience each founder brings to this problem. To confirm: what each has done before."
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      8.84,
+      1.73,
+      3.84,
+      5.02
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      9.09,
       1.93,
       1.67,
       0.25
@@ -3458,15 +2937,15 @@
      "slot:to_supply",
      "Shape",
      [
-      0.9,
+      9.09,
       2.28,
-      11.53,
+      3.34,
       4.27
      ],
-     "Proposed (not given by the client): the team slide, in the founders' words [team]. To confirm: what the founders want investors to know about team."
+     "Proposed (not given by the client): anyone else on the team or joining with this round. To confirm: who else investors back."
     ],
     [
-     "Rectangle 10",
+     "Rectangle 20",
      "Shape",
      [
       0.65,

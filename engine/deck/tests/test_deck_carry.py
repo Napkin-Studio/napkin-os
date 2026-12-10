@@ -286,9 +286,11 @@ def test_a_slide_says_a_sentence_once_keeping_the_title_and_its_refs():
           "blocks": [{"kind": "statement", "text": "Farms lose water to guesswork."},
                      {"kind": "bullets", "items": [{"text": "farms lose water to guesswork", "refs": ["prompt:2", "brief:insight"]}]}]}
     got = assemble.say_once(_deck(sl))
-    assert got == [{"slide": "s01", "dropped": ["Farms lose water to guesswork.", "farms lose water to guesswork"], "title_only": True}]
-    assert sl["blocks"] == [], "the bullets block left empty goes"
-    assert any(set(c["refs"]) == {"prompt:2", "brief:insight"} for c in sl["claims"]), "the refs stay, on the title"
+    assert got == [{"slide": "s01", "dropped": ["Farms lose water to guesswork.", "farms lose water to guesswork"],
+                    "kept": "Farms lose water to guesswork.", "topic_title": "The problem we are working on"}]
+    # UAT 2026-12-10: never a bare headline: the cited line stays once, as the statement, under a headline that claims nothing
+    assert sl["blocks"] == [{"kind": "statement", "text": "Farms lose water to guesswork.", "refs": ["prompt:2", "brief:insight"], "basis": "fact"}]
+    assert any(set(c["refs"]) == {"prompt:2", "brief:insight"} for c in sl["claims"]), "the refs stay"
 
 
 def test_near_repeats_go_to_the_more_prominent_line_and_different_lines_stay():

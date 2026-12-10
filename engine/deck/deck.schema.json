@@ -1929,6 +1929,10 @@
      "type": "integer",
      "$comment": "a criterion_answer slide: its word budget, set from the criterion's weight (spec.ANSWER_WORDS_TOTAL)"
     },
+    "supply_ask": {
+     "type": "string",
+     "$comment": "a 'for you to fill' slide (only placeholders, presented because it answers a scored criterion or is a core investor slide): the one question it asks a person, as meta.needs_you says it"
+    },
     "notes": {
      "type": "string"
     },

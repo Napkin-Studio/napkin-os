@@ -155,6 +155,12 @@ def _texts(sl, with_notes=False, internal=True, human=True, copy=True):
     return out
 
 
+def _and_list(xs: list) -> str:
+    """'“a”', '“a” and “b”', '“a”, “b” and “c”'."""
+    xs = [f"“{x}”" for x in xs]
+    return "" if not xs else xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
+
+
 def presented(deck) -> list:
     """Slide ids of the presented story: everything before the Appendix divider (or the trace, or the needs-a-person list that pitch_ready
     puts after the story: with the reserve there is no divider before it). The one cut every output uses: the pptx hides every later slide
@@ -805,8 +811,11 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
                 add("notes_unread", "warn", x, f"{n} point{'s' if n != 1 else ''} moved to the speaker notes: a deck sent to be read is not presented, so "
                     f"{'they go' if n != 1 else 'it goes'} unread (choose a roomier layout or a denser level; the A4 export prints notes under each slide once slide size lands)")
     if deck["meta"].get("format", "pitch") == "pitch" and length.get("min_slides") and len(story) < length["min_slides"]:
+        waiting = [str(it.get("title") or it.get("type")) for it in deck.get("reserve") or [] if isinstance(it, dict) and it.get("held") == "to_supply"]
         add("pitch_length", "warn", None, f"{len(story)} presented slides; a {profile['label'].lower() if profile else 'deck'} presents at least {length['min_slides']}: "
-            f"give the stages more to work from (a brief, documents or answers)")
+            + (f"{_and_list(waiting)} wait{'s' if len(waiting) == 1 else ''} in the reserve until you supply {'it' if len(waiting) == 1 else 'them'} "
+               "(no empty slide is presented to make up the number); or " if waiting else "")
+            + "give the stages more to work from (a brief, documents or answers)")
     # the objective, quantified, in the first three presented slides
     if deck["meta"].get("kind", "agency") == "agency" and story:
         head = [str(t) for x in story[:3] for t, _ in _texts(deck["slides"][x], internal=False, human=False)]

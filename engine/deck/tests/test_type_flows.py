@@ -101,11 +101,53 @@ def test_every_tender_criterion_is_answered_on_a_presented_slide(production):
     shown = {deck["slides"][x].get("criterion") for x in validate.presented(deck) if deck["slides"][x]["type"] == "criterion_answer"}
     assert crits and crits <= shown, (crits, shown)
     assert not [it for it in deck.get("reserve") or [] if it["type"] == "criterion_answer"]
+    team = next(deck["slides"][x] for x in validate.presented(deck) if deck["slides"][x].get("criterion") == "Team and personnel")
+    assert team["title"].startswith("For you to fill: Team and personnel"), team["title"]   # a clear slide to fill, one card per thing to supply
+    assert [i["text"].split(": ", 1)[1].split(".")[0] for i in team["blocks"][0]["items"]] == ["the agency's named team and their roles"]
 
 
-def test_a_credentials_deck_presents_its_team_and_its_work(production):
-    shown = _types(_type_deck("credentials"))
-    assert "team" in shown and "credentials" in shown, shown
+def test_fill_parts_lists_a_needs_line_in_its_own_words():
+    from deck import assemble
+    assert assemble.fill_parts("Supply a team document: named people, their roles on this campaign, relevant experience and credentials, "
+                               "and time commitment.") == ["named people", "their roles on this campaign", "relevant experience and credentials", "time commitment"]
+    assert assemble.fill_parts("the written answer") == ["the written answer"]
+    assert assemble.fill_parts("") == []
+
+
+def test_a_credentials_deck_holds_its_team_and_its_work_while_only_placeholders(production):
+    """UAT 2026-12-10 (owner: facts only, never a bare headline): a team or past-work slide with nothing but 'to supply' cards answers no scored
+    criterion and no must-have, so it waits in the reserve with its needs-you line; the deck does not count it toward its minimum."""
+    deck = _type_deck("credentials")
+    shown = _types(deck)
+    assert "team" not in shown and "credentials" not in shown, shown
+    held = {it["type"]: it for it in deck.get("reserve") or []}
+    assert held["team"]["held"] == "to_supply" and held["credentials"]["held"] == "to_supply"
+
+
+def test_a_core_slide_with_material_is_presented_and_one_of_placeholders_only_when_scored_or_a_must_have():
+    from deck import assemble
+    ph = {"type": "team", "status": "needs_human", "requirements": [], "blocks": [{"kind": "bullets", "items": [{"text": "x", "human": True}]}]}
+    filled = {**ph, "status": "drafted", "blocks": [{"kind": "bullets", "items": [{"text": "Ana leads it.", "refs": ["doc:1"]}]}]}
+    assert assemble.fill_presented(filled)
+    assert not assemble.fill_presented(ph)
+    assert assemble.fill_presented(ph, fill_on_screen=["team"])
+    assert assemble.fill_presented({**ph, "requirements": ["R5"]}, mandatory={"R5"})
+    assert assemble.fill_presented(ph, scoring=[{"criterion": "Team and personnel", "parts": []}])
+
+
+def test_an_investor_deck_presents_its_founders_as_a_slide_to_fill_with_its_question_on_needs_you(production):
+    p = profiles.load("investor_seed")
+    assert p.get("fill_on_screen") == ["founders"] and not profiles.validate_profile(p)
+    p["fill_on_screen"] = ["market"]
+    assert any("fill_on_screen" in e for e in profiles.validate_profile(p))
+    deck = _type_deck("investor_seed")
+    fo = [deck["slides"][x] for x in validate.presented(deck) if deck["slides"][x]["type"] == "founders"]
+    assert len(fo) == 1 and fo[0]["title"].startswith("For you to fill") and fo[0]["supply_ask"].startswith("supply ")
+    items = fo[0]["blocks"][0]["items"]
+    assert len(items) >= 2 and all(i["human"] and spec.labelled_placeholder(i["text"]) for i in items)
+    from deck import pitch_ready
+    pitch_ready.needs_person(deck)
+    assert any(n.get("slide") and fo[0]["supply_ask"] in n["text"] for n in deck["meta"].get("needs_you") or [])
 
 
 def test_a_core_type_must_be_in_the_spine():

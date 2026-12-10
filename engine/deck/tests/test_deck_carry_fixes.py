@@ -377,10 +377,30 @@ def test_a_slide_left_bare_takes_the_stages_own_material_with_its_refs_never_a_r
     got = assemble.say_once({"order": ["s01"], "slides": {"s01": sl}}, spare)
     assert got[0]["filled"] == "Farms water by habit and lose a third of it."
     assert sl["blocks"] == [{"kind": "statement", "text": "Farms water by habit and lose a third of it.", "refs": ["doc:3"], "basis": "fact"}]
-    sl = _bare_problem()   # only the title said again in other words, or a line with no refs: the title alone
-    got = assemble.say_once({"order": ["s01"], "slides": {"s01": sl}}, {"problem": [{"text": "Farms lose their water to guesswork.", "refs": ["p"]},
-                                                                                   {"text": "Something new and unsourced here.", "refs": []}]})
-    assert got[0].get("title_only") and sl["blocks"] == []
+    sl = _bare_problem()   # only the title said again in other words, or a line with no refs: the cited line stays, under a topic headline
+    d = {"meta": {"client": "Fenwick Labs"}, "order": ["s01"], "slides": {"s01": sl},
+         "fit": {"verdicts": [{"title": "Farms lose water to guesswork.", "verdict": "narrowed", "was": "partly"}]}}
+    got = assemble.say_once(d, {"problem": [{"text": "Farms lose their water to guesswork.", "refs": ["p"]}, {"text": "Something new and unsourced here.", "refs": []}]})
+    assert got[0]["kept"] == "Farms lose water to guesswork." and not got[0].get("title_only")
+    assert sl["title"] == "The problem Fenwick Labs is working on"
+    assert sl["blocks"] == [{"kind": "statement", "text": "Farms lose water to guesswork.", "refs": ["prompt:2"], "basis": "fact"}]
+    assert d["fit"]["verdicts"][0]["title"] == sl["title"] and d["fit"]["verdicts"][0]["verdict"] == "n/a", "the topic headline claims nothing"
+
+
+def test_a_slide_left_bare_with_nothing_cited_waits_in_the_reserve_never_a_bare_headline():
+    """UAT 2026-12-10 (owner: a presented slide with only a headline is never acceptable)."""
+    sl = {**_bare_problem(), "blocks": [{"kind": "statement", "text": "Farms lose water to guesswork."}]}
+    cover = {"type": "title", "title": "Fenwick Labs", "blocks": []}
+    d = {"meta": {"client": "Fenwick Labs", "present": {"presented": 2, "reserved": 0, "movable": {"s02": "rv-x"}}}, "order": ["s01", "s02"],
+         "slides": {"s01": cover, "s02": sl}, "reserve": []}
+    got = assemble.say_once(d)
+    assert got[0].get("title_only") and got[0].get("held")
+    assert d["order"] == ["s01"] and "s02" not in d["slides"] and d["meta"]["present"]["presented"] == 1
+    it = d["reserve"][0]
+    assert it["held"] == "to_supply" and it["slide"] is sl and it["type"] == "problem"
+    assert any(n["kind"] == "held" and n.get("reserve") == it["id"] for n in d["meta"]["needs_you"])
+    bare = {**_bare_problem(), "blocks": [{"kind": "statement", "text": "Farms lose water to guesswork."}]}   # no reserve rule: left as it is
+    assert assemble.say_once({"order": ["s01"], "slides": {"s01": bare}})[0] == {"slide": "s01", "dropped": ["Farms lose water to guesswork."], "title_only": True}
 
 
 def test_a_title_alone_is_set_large_and_a_list_layout_never_takes_a_slide_with_nothing_on_it(monkeypatch):

@@ -676,6 +676,7 @@ def say_once(deck: dict, spare: dict | None = None) -> list:
 
         blocks = sl.get("blocks") or []
         gone = set()
+        src = []   # (text as written, refs) of each line dropped, so a slide left bare can keep the cited one under a topic headline
         order = ([b for k in _PROMINENT for b in blocks if b.get("kind") == k] + [b for b in blocks if b.get("kind") == "bullets"]
                  + [b for b in blocks if b.get("kind") == "small"])
         for b in order:
@@ -693,6 +694,7 @@ def say_once(deck: dict, spare: dict | None = None) -> list:
                     if t and h is not False:
                         move_refs(it.get("refs") if isinstance(it, dict) else None, h)
                         dropped.append(str(txt))
+                        src.append((str(txt), list(it.get("refs") or []) if isinstance(it, dict) else []))
                         continue
                     if t:
                         kept.append((t, it if isinstance(it, dict) else b, str(txt)))
@@ -707,6 +709,7 @@ def say_once(deck: dict, spare: dict | None = None) -> list:
             if t and h is not False:
                 move_refs(b.get("refs"), h)
                 dropped.append(str(b.get("text")))
+                src.append((str(b.get("text")), list(b.get("refs") or [])))
                 gone.add(id(b))
             elif t:
                 kept.append((t, b, str(b.get("text") or "")))
@@ -716,18 +719,81 @@ def say_once(deck: dict, spare: dict | None = None) -> list:
             if not any(not b.get("internal") for b in sl["blocks"]):   # nothing left under the title: the stages' own material, else the title alone
                 said = [str(sl.get("title") or "")] + dropped
                 got = next((x for x in (spare or {}).get(sl.get("type")) or [] if x.get("refs") and not any(_close_to(x["text"], t) for t in said)), None)
+                title = str(sl.get("title") or "")
+                said_again = [(t, r) for t, r in src if title and (_same(spec.norm_text(title), spec.norm_text(t)) or near_repeat(t, title, client))]
+                refs = list(dict.fromkeys(x for _, r in said_again for x in r))
+                cited = (said_again[0][0], refs) if said_again and refs else None   # the most prominent wording, with every ref its repeats carried
                 if got:
                     sl["blocks"].append({"kind": "statement", "text": got["text"], "refs": list(got["refs"]), "basis": "fact"})
                     row["filled"] = got["text"]
+                elif cited and sl.get("type") not in BARE_OK_TYPES:
+                    # UAT 2026-12-10 (Fenwick Labs): stage e narrowed the problem and solution headlines to the slide's one cited line,
+                    # so the line went and the slide was a bare headline. The cited line stays as the slide's statement, under a
+                    # headline that names the topic and claims nothing (the claim is the line, with its refs)
+                    new = topic_headline(sl, client)
+                    _retitle(deck, sid, new)
+                    for v in (deck.get("fit") or {}).get("verdicts") or []:
+                        if isinstance(v, dict) and v.get("title") == new:
+                            v.update(verdict="n/a", reason="a topic headline: the slide's claim is the cited line under it")
+                    sl["blocks"].append({"kind": "statement", "text": cited[0], "refs": list(cited[1]), "basis": "fact"})
+                    row.update(kept=cited[0], topic_title=new)
                 else:
                     row["title_only"] = True
+                    if hold_bare(deck, sid):   # nothing cited to put under it: never a bare headline on screen; it waits for a person
+                        row["held"] = True
             out.append(row)
     return out
+
+
+#: Slide types whose headline may stand alone (the cover and the close are set large on their own).
+BARE_OK_TYPES = ("title", "close", "appendix", "section")
+#: A topic headline for a slide whose one cited line is its claim ({client}: the client's name); other types say their section's name.
+TOPIC_TITLES = {"problem": "The problem {client} is working on", "solution": "What {client} is building", "product": "What {client} is building",
+                "why_now": "Why {client} can do this now", "traction": "Where {client} stands today", "market": "The market {client} is going after"}
+
+
+def topic_headline(sl: dict, client: str = "") -> str:
+    """A headline that names a slide's topic and claims nothing (say_once: the claim is the cited line under it)."""
+    t = TOPIC_TITLES.get(sl.get("type"))
+    if t:
+        return t.format(client=client.strip() or "we").replace("we is", "we are")
+    return str(sl.get("section") or (spec.SLIDE_TYPES.get(sl.get("type")) or {}).get("section") or sl.get("type") or "").strip()
+
+
+def hold_bare(deck: dict, sid: str) -> bool:
+    """A presented slide left with its headline alone and nothing cited to put under it goes to the reserve (held to_supply) under the
+    reserve rule (meta.present), so the room never sees a bare headline; meta.needs_you names it. False (left as it is) without the
+    reserve rule, for the cover or a type whose headline may stand alone."""
+    pres = (deck.get("meta") or {}).get("present")
+    sl = (deck.get("slides") or {}).get(sid)
+    if not isinstance(pres, dict) or not isinstance(sl, dict) or sl.get("type") in BARE_OK_TYPES or sid not in (deck.get("order") or []):
+        return False
+    place = deck["order"].index(sid)
+    deck["order"].remove(sid)
+    del deck["slides"][sid]
+    sl["status"] = "needs_human"
+    rid = reserve_id(sl)
+    deck.setdefault("reserve", []).append({"id": rid, "type": sl["type"], "title": sl.get("title") or "", "held": "to_supply",
+                                           "why": RESERVE_WHY["to_supply"], "refs": slide_refs(sl), "requirements": list(sl.get("requirements") or []),
+                                           "place": place, "slide": sl})
+    pres["reserved"] = len(deck["reserve"])
+    pres["presented"] = max(0, int(pres.get("presented") or 0) - 1)
+    (pres.get("movable") or {}).pop(sid, None)
+    from .pitch_ready import add_needs   # noqa: PLC0415
+    add_needs(deck, "held", f"{sl.get('title') or sl['type']}: nothing in the inputs backs a line under this headline, so it is held back; "
+                            "give a source for it, then ask for it to be built in", reserve=rid)
+    return True
 
 
 def _placeholder(what: str, proposal: str, confirm: str) -> str:
     """The labelled placeholder for anything the client or agency must supply (REQ-01 rule)."""
     return f"{spec.PLACEHOLDER_PREFIX} {proposal} [{what}]. To confirm: {confirm}."
+
+
+def _fill_card(part: str, confirm: str) -> str:
+    """One card of a 'for you to fill' slide: the labelled placeholder (REQ-01 rule) at its shortest, the thing to supply and its ask (the
+    slide's title already names the topic, so no [tag])."""
+    return f"{spec.PLACEHOLDER_PREFIX} {part}. To confirm: {confirm}."
 
 
 #: The cards (intake.SUPPLY_CARDS) each human-only slide is filled from; investment reads two.
@@ -1313,11 +1379,17 @@ def _criterion_slides(st: dict, scoring: list) -> list:
         if spec.GRAPHICS and shown:   # deck-looks round 2: a readable slide (points at 16 pt and up), the rest in the notes and said on it
             shown = _fit_rows(shown[:CRITERION_POINTS_MAX], CRITERION_WORDS_MAX, lambda p: len(p["text"].split())) or shown[:1]
         title = ans.get("title") or name
-        if not shown:
-            sl = _slide("criterion_answer", title,
-                        [{"kind": "bullets", "items": [{"text": _placeholder(name, str(ans.get("needs") or "the written answer to this criterion, from the agency's own material"),
-                                                                             "what the agency has that answers this criterion"), "human": True}]}],
-                        status="needs_human", label=name[:80])
+        if not shown:   # UAT 2026-12-10: a scored criterion with no material is a clear 'for you to fill' slide, one card per thing to supply
+            needs = str(ans.get("needs") or "").strip()
+            parts = fill_parts(needs) or ["the written answer to this criterion, from the agency's own material"]
+            weight = str(c.get("weight") or "").strip()
+            head = f"For you to fill: {name}" + (f" ({weight} of the score)" if weight else "")
+            sl = _slide("criterion_answer", head,
+                        [{"kind": "bullets", "items": [{"text": _fill_card(p_, "the agency supplies it"), "human": True} for p_ in parts]}],
+                        claims=[{"text": head, "refs": [c["ref"]], "basis": "sourced"}] if weight and c.get("ref") else None,   # the weight, cited to the buyer
+                        status="needs_human", label=name[:80],
+                        notes=f"For you to fill: nothing in the inputs answers '{name}'. Supply: {'; '.join(parts)}." + (f" The answer drafted: {title}" if title != name else ""))
+            sl["supply_ask"] = (needs[:1].lower() + needs[1:]).rstrip(".") if needs else f"supply the agency's answer to '{name}'"
         else:
             left = pts[len(shown):]
             more = [{"kind": "small", "text": f"{len(left)} more point{'s' if len(left) != 1 else ''} in the written response.", "basis": "meta"}] \
@@ -1328,6 +1400,24 @@ def _criterion_slides(st: dict, scoring: list) -> list:
         sl["criterion"], sl["budget"] = name, budget
         out.append(sl)
     return out
+
+
+#: The most cards a 'for you to fill' slide lists (fill_parts).
+FILL_PARTS_MAX = 5
+
+
+def fill_parts(needs: str) -> list:
+    """The things a 'for you to fill' slide asks for, one per card, from a stage's own 'needs' line: 'Supply a team document: named people,
+    their roles on this campaign, relevant experience and credentials, and time commitment.' gives the four after the colon. A line with no
+    list (or a list of more than FILL_PARTS_MAX) stays whole. Never words of its own: each part is the line's own words."""
+    t = " ".join(str(needs or "").split()).strip().rstrip(".")
+    if not t:
+        return []
+    body = t.split(":", 1)[1].strip() if ":" in t else t
+    parts = [x.strip() for x in re.split(r",\s*(?:and\s+)?|;\s*", body) if x.strip()]
+    if len(parts) < 2 or len(parts) > FILL_PARTS_MAX:
+        return [t]
+    return parts
 
 
 #: The most routes the approach slide names (each in one line with its own words).
@@ -1981,7 +2071,8 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
                                                    mandatory={r["id"] for r in reqs if r.get("kind") == "mandatory"}, messages=messages or [],
                                                    scoring=scoring or [], asked=ask.get("asked") or [], core=set((profile or {}).get("core") or []),
                                                    lineup=(profile or {}).get("lineup"), alternatives=(profile or {}).get("alternatives"),
-                                                   moved_out=ask.get("moved") or [], set_aside=(profile or {}).get("set_aside"), routes=routes_asked(reqs))
+                                                   moved_out=ask.get("moved") or [], set_aside=(profile or {}).get("set_aside"), routes=routes_asked(reqs),
+                                                   fill_on_screen=(profile or {}).get("fill_on_screen"))
         deck["meta"]["present"] = present
         mand = {r["id"] for r in reqs if r.get("kind") == "mandatory"}   # deck-lineup-ui: the slides a person may move out, by their id
         movable = {k: v for k, v in movable_ids(S).items()
@@ -2089,6 +2180,17 @@ def _round_stated(inp) -> tuple | None:
     return None
 
 
+#: An investor core slide the inputs say nothing about, as a 'for you to fill' slide: its title, one card per thing to supply
+#: ((what, what to confirm)) and the question on what needs you. Only the founders' own facts; the engine writes none of them.
+INVESTOR_FILL = {
+    "founders": {"title": "For you to fill: the founding team",
+                 "parts": [("each founder's name and role", "who the founders are"),
+                           ("the experience each founder brings to this problem", "what each has done before"),
+                           ("anyone else on the team or joining with this round", "who else investors back")],
+                 "ask": "supply who the founders are, their roles and the experience each brings"},
+}
+
+
 def build_investor(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]", fmt: str = "pitch", fit: dict | None = None,
                    profile: dict | None = None, present: dict | None = None) -> dict:
     """An investor (seed) deck from stage i: the cover, the sections in the order the story gives them,
@@ -2153,6 +2255,15 @@ def build_investor(inp, st: dict, *, client: str, project: str, agency: str = "[
                 {"text": _placeholder("use of funds", "what the round pays for, in the founders' words", "the use of funds and the milestones it buys"), "human": True}]}],
                 claims=[{"text": text, "refs": list(refs), "basis": "sourced"}], status="drafted", label="The ask",
                 notes="The round is as the inputs state it; the use of funds is for the founders to fill."))
+            continue
+        fill = INVESTOR_FILL.get(t)
+        if fill:   # UAT 2026-12-10: a clear 'for you to fill' slide, one card per thing the founders supply, the question in what needs you
+            sl = _slide(t, fill["title"], [{"kind": "bullets", "items": [{"text": _fill_card(p_, c_), "human": True} for p_, c_ in fill["parts"]]}],
+                        status="needs_human", label=("To fill: " + what)[:80],
+                        notes="For you to fill: the inputs say nothing for this slide, and an investor deck always has it. Supply: "
+                              + "; ".join(p_ for p_, _ in fill["parts"]) + ".")
+            sl["supply_ask"] = fill["ask"]
+            S.insert(at, sl)
             continue
         S.insert(at, _slide(t, f"{what}: to be filled in by the founders", [{"kind": "bullets", "items": [{"text": _placeholder(what.lower(), f"the {what.lower()} slide, in the founders' words",
                                                                                        f"what the founders want investors to know about {what.lower()}"), "human": True}]}],
@@ -3286,7 +3397,8 @@ def _take_lineup(story: list, tail: list, held: dict, built: dict, lineup: list,
 
 def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set | None = None, messages: list | None = None,
                  scoring: list | None = None, asked: list | None = None, core: set | None = None, lineup: list | None = None,
-                 alternatives: list | None = None, moved_out: list | None = None, set_aside: list | None = None, routes: int = 1) -> tuple:
+                 alternatives: list | None = None, moved_out: list | None = None, set_aside: list | None = None, routes: int = 1,
+                 fill_on_screen: list | None = None) -> tuple:
     """The ten-slide target (spec.RESERVE): the arranged pitch ``S`` (story, Appendix divider, backup, the client's asks, To supply) becomes
     the presented story alone and the reserve: every slide behind the divider, and any the story still holds past ``present['target']``
     (_trim: never the only presented carrier of a mandatory requirement, a mandated message or a scored criterion's answer, never a beat the
@@ -3303,8 +3415,13 @@ def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set 
     each a presented slide's id as movable_ids gives it): each is taken out of the story last, held as ``moved_out``, and listed in
     ``present['moved_out']``; the cover, a core slide and the only presented carrier of a mandatory requirement stay, with why, in
     ``present['refused_out']``. No other slide fills the room a moved slide leaves. ``set_aside``: the line-up slides the person left out
-    at the storyline sign-off: held as backup like an alternative, never brought back to fill spare room."""
+    at the storyline sign-off: held as backup like an alternative, never brought back to fill spare room. ``fill_on_screen``: the core
+    slide types the type presents as a 'for you to fill' slide even when only placeholders (an investor deck's founders); any other core
+    slide that is only placeholders is presented only when it answers a scored criterion or carries a mandatory requirement
+    (fill_presented), else it waits in the reserve with its needs-you line."""
     target, limit = present["target"], present["limit"]
+    core = {t for t in core or set()}
+    keep_core = lambda x: x["type"] in core and fill_presented(x, fill_on_screen, scoring, mandatory)   # noqa: E731
     cut = next((i for i, x in enumerate(S) if x["type"] == "appendix"), len(S))
     story, tail = list(S[:cut]), S[cut:]
     held, supply, full = {}, False, len(story) >= target   # 'held back for length' only when the story is at the target
@@ -3314,8 +3431,9 @@ def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set 
             continue
         held[id(x)] = ("client_asks" if x.get("role") == "client_asks" else "to_supply" if supply or _unfilled(x) or _is_gap(x)
                        else "over_cap" if full and x["type"] not in spec.PITCH_APPENDIX_TYPES and x["type"] not in STRUCTURAL_TYPES else "backup")
-    core = core or set()   # type-flows: the type's core slides (a tender's criterion answers, a credentials deck's team and proof) are presented,
-    for x in [y for y in tail if y["type"] in core and y["type"] != "appendix"]:   # marked to fill when only the person can fill them, never held
+    # type-flows: the type's core slides (a tender's criterion answers, a credentials deck's team and proof) are presented, marked to fill
+    # when only the person can fill them and the slide answers a scored criterion or a must-have (fill_presented); else they wait
+    for x in [y for y in tail if keep_core(y) and y["type"] != "appendix"]:
         if held.get(id(x)) in ("to_supply", "backup", "over_cap") and len(story) < limit:
             story.insert(_reserve_place(x, story, built), x)
             del held[id(x)]
@@ -3333,7 +3451,7 @@ def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set 
             del held[id(x)]
             if x in moved:
                 moved.remove(x)
-    blank = [x for x in story if x["type"] != "title" and x["type"] not in core and _unfilled(x)]   # a slide that is only dashed 'to supply' cards never reaches the client
+    blank = [x for x in story if x["type"] != "title" and not keep_core(x) and _unfilled(x)]   # a slide that is only dashed 'to supply' cards never reaches the client
     for x in blank:   # file: it waits in the reserve (to_supply) and meta.needs_you says what it needs
         story.remove(x)
         held[id(x)] = "to_supply"
@@ -3450,6 +3568,21 @@ def movable_ids(story: list) -> dict:
         seen[rid] = seen.get(rid, 0) + 1
         out[id(x)] = rid if seen[rid] == 1 else f"{rid}-{seen[rid]}"
     return out
+
+
+def fill_presented(x: dict, fill_on_screen=None, scoring: list | None = None, mandatory: set | None = None) -> bool:
+    """Whether a core slide is presented (owner, 2026-12-10: never a bare headline, facts only). A slide with any content is. One that is only
+    'to supply' placeholders (_unfilled) is presented, as a 'for you to fill' slide, only when its type is one the deck type always shows
+    that way (``fill_on_screen``: an investor deck's founders), it answers a scored criterion (a tender's team criterion) or it alone
+    carries a mandatory requirement; otherwise it waits in the reserve and meta.needs_you says what it needs (a credentials deck's team
+    and past work with no material)."""
+    if not _unfilled(x):
+        return True
+    if x["type"] in set(fill_on_screen or ()):
+        return True
+    if any(_answers_criterion(x, c) for c in scoring or []):
+        return True
+    return bool(set(mandatory or ()) & set(x.get("requirements") or []))
 
 
 def stays_why(x: dict, story: list, core: set | None, mandatory: set) -> str | None:

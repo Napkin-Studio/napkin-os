@@ -130,6 +130,9 @@ ANIM_DUR, ANIM_GAP = 450, 120
 EFFECTS = {"fade": (10, 0, "fade"), "wipe": (22, 8, "wipe(left)")}
 #: Fixed labels a layout may add (everything else on a slide is the deck's own words).
 TAG, CHIP = "PROPOSED", "TO SUPPLY"
+#: The narrowest placeholder card (inches) that holds the PROPOSED tag and the TO SUPPLY chip side by side (UAT 2026-12-10: four cards
+#: across a 4:3 tender slide set the chip over the tag); narrower, the cards go on more rows.
+PH_CARD_MIN_W = 3.2
 #: deck-more-pictures: the client's logo's height on the close (spec.CLOSE_LOGO_TYPES), in inches.
 CLOSE_LOGO_H = 0.6
 #: Scales a layout is tried at, from full size down; below the last it falls back to the flow.
@@ -1139,6 +1142,8 @@ class Renderer:
         for c in ([cols] if cols else [1, 2, 3, 4]):
             cw = (w - gap * (c - 1)) / c
             if c > n or cw < 2.5:
+                continue
+            if c > 1 and not cols and cw < PH_CARD_MIN_W and any(hm for _, hm in items):   # the PROPOSED tag and the TO SUPPLY chip side by side
                 continue
             try:
                 geo = self._card_geo(items, cw, sc, numeric)
