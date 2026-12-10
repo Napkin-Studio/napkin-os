@@ -1269,6 +1269,26 @@ def _sourced_plan(a, inp, st: dict, profile: dict, terr_up, deck_ctx, rep: dict)
     rep["stages"]["b"] = {"source": "sourced", **usage}
 
 
+def _brief_extras(a, took_upstream: bool, prod_up) -> dict | None:
+    """deck-carry: the carried brief whose barrier, objection, media roles, measurement and job become citable brief fields
+    (sourced.add_brief_extras) on every deck type, not only on a sourced plan. Brief Maker writes them and the brief mapping
+    (inputs.CLAN_FIELDS) does not read them, so a deck without a greenlit route (a brief-only pitch, a tender, credentials, an investor
+    deck) wrote its own barrier, objection, channel roles and measurement as if the brief said nothing. The brief the deck was spun off
+    from (``--brief-upstream``, when it was taken), else the full brief a carried Production project holds; its Internal only parts
+    never come in. None when the deck carries neither (a ``--brief`` file, or the prompt alone). Unticking the brief on Start keeps it
+    out: the middleware then never sends it."""
+    raw = None
+    if took_upstream:
+        try:
+            raw = (json.loads(a.brief_upstream.read_text()) or {}).get("data")
+        except (OSError, ValueError, AttributeError):
+            raw = None
+    elif prod_up:
+        full = inputs.carried_brief(prod_up[1])
+        raw = full[1] if full else None
+    return inputs.without_internal(raw) if isinstance(raw, dict) and raw else None
+
+
 def _brief_upstream(a, inp) -> bool:
     """``--brief-upstream FILE`` (JSON ``{id, data}``, the engine server's way: the middleware sends the brief the deck was spun off from): the
     deck builds from its fields (inputs.apply_upstream_brief), with the carried decision chain's marks. A ``--brief`` or ``--deck`` wins. UAT
@@ -1770,7 +1790,7 @@ def main(argv=None):
     if vouched:   # package 65: the parts a person vouched for (intake.verified.<part id>, carried in the review), validate reads them
         have = inp.verified or {}   # the document's own entry stands, unless only the review's names the words vouched for (sha)
         inp.verified = {**vouched, **{k: v for k, v in have.items() if not (k in vouched and vouched[k].get("sha") and not (isinstance(v, dict) and v.get("sha")))}}
-    _brief_upstream(a, inp)   # spun off a brief: its fields (before a Production project's, which yields to it)
+    took_upstream = _brief_upstream(a, inp)   # spun off a brief: its fields (before a Production project's, which yields to it)
     deck_ctx = _brand_upstream(a, deck_ctx)   # the Brand Clan the deck wears, as the middleware carries it (acceptance A60)
     _add_marks(a, inp)
     if a.evidence:   # pitch-ready: the evidence track's sourced figures (research.py evidence), citable as f_ev<n> with their sources
@@ -1781,6 +1801,7 @@ def main(argv=None):
         inp.coverage["evidence_findings"] = len(ev_facts)
     _master_size(a, _explicit_size(a, deck_ctx, answers))   # deck-slide-size: a master/size conflict is refused here, before any paid stage
     prod_up = _production_upstream(a, inp, deck_ctx)   # production-spinoff: the Production project carried whole, unless a --production file was given
+    prod_brief = prod_up   # deck-carry: the project whose brief the deck read, kept when an investor deck drops its pictures below
     terr_up = _territories_upstream(a, deck_ctx)   # territories-spinoff-out-deck: the routes sent from Territories, carried whole
     if prod_up and a.pictures is None:
         a.pictures = "creative_cover"
@@ -1835,6 +1856,7 @@ def main(argv=None):
 
     names = profiles.stage_names(profile, INVESTOR_STAGE_FILES if kind == "investor" else STAGE_FILES)
     src_on = _sourced_setup(a, inp, kind, profile, terr_up, rep)   # deck-simple-plan: plan from the attached brief and greenlit route
+    extras = _brief_extras(a, took_upstream, prod_brief) if inp.coverage.get("brief_source") in ("brief-maker clan", "production") else None
     if src_on and a.live:
         _fresh_changed(a, rep)
     if rec:   # deck-types slice 6: a type change re-plans for free from recorded stages, and asks first when it needs a model stage
@@ -1849,6 +1871,14 @@ def main(argv=None):
     st = {}
     for k, fn in names.items():
         p = a.stages / fn
+        if extras is not None and k not in ("a0", "a"):   # deck-carry: the brief's other fields, once the intake and stage a have read the brief
+            from . import sourced as sourced_mod   # noqa: PLC0415
+            added = sourced_mod.add_brief_extras(inp, extras)
+            if added:
+                inp.coverage["brief_fields_added"] = added
+            if getattr(a, "sourced_extras", None) is not None:
+                rep["sourced"]["brief_fields_added"] = added
+            extras = None
         if k == "a0" and not p.exists() and not (a.live and _needs_intake(inp)):
             if a.until == k:
                 return _stopped(a, rep, t0, k)
@@ -1880,9 +1910,6 @@ def main(argv=None):
             rep["stages"][k] = {"source": "live", **usage}
         else:
             rep["stages"][k] = {"source": "missing"}
-        if k == "a" and getattr(a, "sourced_extras", None) is not None:   # deck-simple-plan: the brief's other fields, after stage a
-            from . import sourced   # noqa: PLC0415
-            rep["sourced"]["brief_fields_added"] = sourced.add_brief_extras(inp, a.sourced_extras)
         if k == "a" and k in st:   # a requirement that cites the prompt as a document ('doc:prompt#1') cites it as prompt:<n>, which resolves
             from . import refs as _refs   # noqa: PLC0415
             _refs.repair_prompt_refs(st[k], inp)
