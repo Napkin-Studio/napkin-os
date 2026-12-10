@@ -2479,10 +2479,15 @@ def main(argv=None):
         if cut:   # whole bullets off the slide, each kept in the speaker notes; then planned again from the shortened base
             deck, plan_issues, _pending = replan(base_deck)
             rep["lean_cap"] = {"cut": len(cut), "slides": sorted({c["slide"] for c in cut}), "words": sum(c["words"] for c in cut)}
-        fitted = lean_cap.fit(base_deck, deck, profile, tm) if kind != "investor" else []   # UAT 2026-12-10: still over its word budget (any density,
-        if fitted:   # any text mode but preserve; the loop's own notes rung needs condense): the excess to the notes word for word, planned again
+        fitted = []   # UAT 2026-12-10: still over its word budget (any density, any text mode but preserve; the loop's own notes rung needs
+        for _pass in range(4 if kind != "investor" else 0):   # condense): the excess to the notes word for word, planned again; a later pass
+            got = lean_cap.fit(base_deck, deck, profile, tm)   # takes what the plan kept (an aside its hole gate held, a headline's line)
+            if not got:
+                break
+            fitted += got
             deck, plan_issues, _pending = replan(base_deck)
-            rep["word_fit"] = {"moved": len(fitted), "slides": sorted({c["slide"] for c in fitted}), "words": sum(c["words"] for c in fitted)}
+        if fitted:
+            rep["word_fit"] = {"moved": sum(1 for c in fitted if c["words"]), "slides": sorted({c["slide"] for c in fitted}), "words": sum(c["words"] for c in fitted)}
         rungs = (deck["meta"].get("layout_plan") or {}).get("rungs", {})
         rep["layout_plan"] = {"secs": round(time.time() - t, 3), "rungs": rungs, "variety_swaps": (deck["meta"].get("layout_plan") or {}).get("variety_swaps", 0), "skipped": ["condense"]}
         rep["stages"]["layout_plan"] = {"secs": round(time.time() - t, 3), "model": None, "usd": 0}

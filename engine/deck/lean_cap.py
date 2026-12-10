@@ -168,6 +168,8 @@ _TAIL = re.compile(r"\s+\(|[:;]\s+|\s+[—–]\s+")
 _SPLIT_KINDS = ("text", "small", "callout", "card")
 #: Slide types whose table is a set read whole (the routes, the competitors, the buyer's criteria): no row leaves it for length.
 _WHOLE_TABLES = ("territory", "territory_choice", "competition", "scoring", "routes")
+#: Slide types whose headline ``fit`` never shortens: the cover (the client and the project) and the functional ends.
+_TITLE_KEEP = ("title", "close", "appendix")
 
 
 def title_tail(title: str, cap: int, keep: list | None = None) -> tuple | None:
@@ -185,6 +187,64 @@ def title_tail(title: str, cap: int, keep: list | None = None) -> tuple | None:
     if not 1 <= len(head.split()) <= cap or numbers_in(tail) or any(f" {k} " in norm for k in keep or []):
         return None
     return head, tail
+
+
+#: A headline's clause break when it has no caveat (``title_tail``): the words after its last comma that leaves a head within the cap.
+_COMMA = re.compile(r",\s+")
+#: An execution headline is a channel (assemble.channel_caveat): where it has no caveat or comma, its place ('at the sink and basin',
+#: 'in the bathroom') is the part that can leave it, so the head is the channel's own name.
+_PLACE = re.compile(r"\s+(?:at|in|on|by|for|with|across|during|inside|around|near)\s+", re.I)
+
+
+def title_cut(title: str, cap: int, keep: list | None = None, slide_type: str | None = None) -> tuple | None:
+    """``(head, tail, stays)`` for a headline over ``cap`` words (UAT 2026-12-10: titles 18/10, 19/16, 8/6): its caveat (``title_tail``),
+    else the clause after its last comma that leaves a head of 2 to ``cap`` words, else (an execution's channel only) its place phrase.
+    ``stays`` is True when the tail carries a mandated message's line or a chain phrase (``keep``): it is then said on the slide, under the
+    headline, never cut. None when there is no such break, the tail holds a number (a figure stays in the headline) or the headline is an
+    unresolved line. No word is changed."""
+    t = str(title or "").strip()
+    if len(t.split()) <= cap or spec.unresolved_line(t):
+        return None
+    tt = title_tail(t, cap, keep)
+    if tt:
+        return tt[0], tt[1], False
+    cands = []
+    m = _TAIL.search(t)
+    if m:
+        cands.append(m)
+    cands += list(reversed(list(_COMMA.finditer(t))))
+    if slide_type == "execution":
+        cands += list(_PLACE.finditer(t))
+    for m in cands:
+        head, tail = t[:m.start()].rstrip(" ,;:"), t[m.start():].strip(" ,;:")
+        if not 2 <= len(head.split()) <= cap or not tail or numbers_in(tail):
+            continue
+        norm = f" {spec.norm_text(tail)} "
+        return head, tail, any(f" {k} " in norm for k in keep or [])
+    return None
+
+
+#: Where a cited point may be split: the claim before the break keeps the source mark on the slide, the reasoning after it goes to the
+#: notes ('The target is set per household, so each home's change is the unit that counts.').
+_CLAUSE = re.compile(r",\s+(?=(?:so|which|because|meaning|and so|so that)\b)|;\s+|\s+[—–]\s+")
+
+
+def _clause_split(text: str, keep: list) -> tuple | None:
+    """``(head, tail)`` of a cited point at its first clause break (``_CLAUSE``) when the head is 3 words or more and the tail holds no
+    number and no mandated message's line or chain phrase. The head ends with the point's own full stop when it had one."""
+    m = _CLAUSE.search(text)
+    if not m:
+        return None
+    head, tail = text[:m.start()].rstrip(" ,;"), text[m.end():].strip()
+    norm = f" {spec.norm_text(tail)} "
+    if len(head.split()) < 3 or not tail or numbers_in(tail) or any(f" {k} " in norm for k in keep):
+        return None
+    end = text.rstrip()[-1:] if text.rstrip()[-1:] in ".!?" else ""
+    return head + end, tail
+
+
+def _sourced(b: dict, it=None) -> bool:
+    return bool(b.get("refs") or b.get("basis") == "sourced" or (isinstance(it, dict) and (it.get("refs") or it.get("basis") == "sourced")))
 
 
 def _sentences(text: str) -> list:
@@ -208,7 +268,9 @@ def fit(base_deck: dict, planned: dict, profile: dict | None = None, text_mode: 
 
     Never moved: a block or point that cites a source or is marked sourced (a fact keeps its source mark beside it, and a figure is
     never left without what backs it), a number, a placeholder, an agency note, a person's own words, a mandated message's line or a chain
-    phrase. On a lean deck a headline over its cap loses its caveat (``title_tail``). Everything moved is kept word for word in the slide's
+    phrase. On a lean deck every headline over its cap but the cover's is shortened (``title_cut``: its caveat, its last clause, an
+    execution's place; a message line or chain phrase stays on the slide under it); a slide still over then loses its cited points'
+    reasoning and its last plain rows to the notes (``_fit_more``). Everything moved is kept word for word in the slide's
     speaker notes. Same exclusions as ``trim``: text mode preserve, a pinned slide, a slide type whose points never move. IN PLACE on
     ``base_deck``; the caller plans again. Returns ``[{slide, block, item, text, words}]`` (``block`` None for a headline)."""
     if text_mode == "preserve":
@@ -219,15 +281,36 @@ def fit(base_deck: dict, planned: dict, profile: dict | None = None, text_mode: 
     for sid in validate.presented(planned):
         sl = planned["slides"][sid]
         base = base_deck["slides"].get(sid)
-        if base is None or sl["type"] in never or sl.get("pinned") or base.get("pinned") or sl["type"] not in spec.SLIDE_TYPES:
+        if base is None or sl.get("pinned") or base.get("pinned") or sl["type"] not in spec.SLIDE_TYPES:
             continue
         gone, notes_add = [], []
-        if lean:
-            tt = title_tail(base.get("title"), spec.lean_budget(sl["type"], profile)["title"], keep)
-            if tt and not spec.unresolved_line(base.get("title")):
+        if lean and sl["type"] not in _TITLE_KEEP:   # every slide's headline (UAT 2026-12-10), its body only where points may move
+            tt = title_cut(base.get("title"), spec.lean_budget(sl["type"], profile)["title"], keep, sl["type"])
+            if tt:
                 notes_add.append(f"{TITLE_LABEL} {base['title']}")
-                out.append({"slide": sid, "block": None, "item": None, "text": tt[1], "words": len(tt[1].split())})
+                for v in (base_deck.get("fit") or {}).get("verdicts") or []:   # the judge's verdict stays with the headline it read
+                    if isinstance(v, dict) and v.get("title") == base["title"]:
+                        v["title"], v["shortened_from"] = tt[0], base["title"]
                 base["title"] = tt[0]
+                if tt[2]:   # a message line or chain phrase is never cut: it is said on the slide, under the headline (planned again first)
+                    line = tt[1][:1].upper() + tt[1][1:]
+                    base["blocks"] = [{"kind": "text", "text": line, "title_tail": True}] + list(base.get("blocks") or [])
+                    out.append({"slide": sid, "block": 0, "item": None, "text": line, "words": 0})
+                    notes = str(base.get("notes") or "").rstrip()
+                    base["notes"] = (notes + "\n\n" if notes else "") + notes_add[0]
+                    continue
+                out.append({"slide": sid, "block": None, "item": None, "text": tt[1], "words": len(tt[1].split())})
+        held = [bi for bi, b in enumerate(base.get("blocks") or []) if b.get("fit_aside") is True and spec.moved_map(sl).get(bi, ()) is not None]
+        for bi in held:   # an aside the plan kept on the slide (its hole gate): a list again, its rows moved as before, shortened next pass
+            b = base["blocks"][bi]
+            b.pop("aside", None)
+            b["fit_aside"] = "kept"
+            out.append({"slide": sid, "block": bi, "item": None, "text": "", "words": 0})
+        if sl["type"] in never or held:
+            if notes_add:
+                notes = str(base.get("notes") or "").rstrip()
+                base["notes"] = (notes + "\n\n" if notes else "") + "\n\n".join(notes_add)
+            continue
         budget = sl.get("budget") or spec.SLIDE_TYPES[sl["type"]]["words"]
         rk = validate._kept_route_line(sl) if lean else None   # counted as lean_findings counts: the recommended route's own line is the route
         w = validate.words(sl)
@@ -282,18 +365,91 @@ def fit(base_deck: dict, planned: dict, profile: dict | None = None, text_mode: 
                         break
                     w -= sum(len(str(x).split()) for x in rows[ri])
                     gone.append((bi, ("row", ri), t_, len(t_.split())))
+        if w > target and not gone:   # still over with every plain point gone: the cited points' reasoning, then a list as an aside
+            w = _fit_more(base, sl, moved, w, target, keep, lean, gone, out, sid)
         for bi, ii, _t, _n in sorted(gone, key=lambda g: (g[0], -1 if g[1] is None else g[1][1] if isinstance(g[1], tuple) else g[1]), reverse=True):
+            if isinstance(ii, str):
+                continue   # a split point: already shortened in place
             if ii is None:
                 base["blocks"][bi]["text"] = texts[bi]
             elif isinstance(ii, tuple):
                 del base["blocks"][bi]["rows"][ii[1]]
             else:
                 del base["blocks"][bi]["items"][ii]
-        order_ = sorted(gone, key=lambda g: (g[0], -1 if g[1] is None else g[1][1] if isinstance(g[1], tuple) else g[1]))
+        order_ = sorted(gone, key=lambda g: (g[0], -1 if g[1] is None else g[1][1] if isinstance(g[1], tuple) else int(str(g[1]).split(":")[-1]) if isinstance(g[1], str) else g[1]))
         if order_:
             notes_add.append(CUT_LABEL + "\n" + "\n".join(f"- {t}" for _bi, _ii, t, _n in order_))
         if notes_add:
             notes = str(base.get("notes") or "").rstrip()
             base["notes"] = (notes + "\n\n" if notes else "") + "\n\n".join(notes_add)
-        out += [{"slide": sid, "block": bi, "item": ii[1] if isinstance(ii, tuple) else ii, "text": t, "words": n} for bi, ii, t, n in order_]
+        out += [{"slide": sid, "block": bi, "item": ii[1] if isinstance(ii, tuple) else int(ii.split(":")[-1]) if isinstance(ii, str) else ii, "text": t, "words": n}
+                for bi, ii, t, n in order_]
     return out
+
+
+def _fit_more(base: dict, sl: dict, moved: dict, w: int, target: int, keep: list, lean: bool, gone: list, out: list, sid: str) -> int:
+    """``fit``'s second step on a slide still over with nothing plain left to move (UAT 2026-12-10: a proposition at 72 words against 35,
+    all of it cited; routes at 62 against 30, each list down to its one kept row). From the end of the slide back, while it is still over:
+
+    * on a lean deck, a plain list down to its one row becomes an aside (``why``), so the plan says it in the notes whole, under its heading,
+      when the slide keeps a block of its own and no hole is left (layouts.plan's gate decides; a later pass shortens it if it stays);
+    * a point that cites a source keeps its claim and its source mark on the slide; the reasoning after its first clause break
+      (``_clause_split``: ', so ...', ', which ...', a dash or a semicolon) goes to the notes;
+    * a plain point keeps its first sentence; the rest goes to the notes.
+
+    Each shortened point is recorded in ``gone`` as ``(block, 'split:item', moved words, n)``, shortened IN PLACE; an aside in ``out``."""
+    asides: set = set()
+    from . import less_text   # noqa: PLC0415
+    for bi in reversed(range(len(base.get("blocks") or [])) if lean else []):
+        if w <= target:
+            break
+        b = base["blocks"][bi]
+        if (bi in moved and moved[bi] is None) or b.get("kind") not in ("bullets", "kv") or less_text.is_aside(b) or b.get("fit_aside") or _sourced(b) \
+                or b.get("human") or b.get("internal") or b.get("evidence") or b.get("person") \
+                or any(isinstance(it, dict) and (_sourced({}, it) or it.get("human") or it.get("person")) for it in b.get("items") or []):
+            continue
+        off = moved.get(bi) or set()
+        on = [ii for ii in range(len(b.get("items") or [])) if ii not in off]
+        if len(on) != 1 or any(protected(b["items"][ii], b, keep) for ii in on):
+            continue
+        b["aside"], b["fit_aside"] = "why", True
+        asides.add(bi)
+        n = len(_item_text(b["items"][on[0]]).split())
+        out.append({"slide": sid, "block": bi, "item": None, "text": "(aside) " + _item_text(b["items"][on[0]]), "words": n})
+        w -= n
+    for bi in reversed(range(len(base.get("blocks") or []))):
+        if w <= target:
+            break
+        b = base["blocks"][bi]
+        if bi in asides or (bi in moved and moved[bi] is None) or b.get("kind") not in ("bullets", "kv") or b.get("human") or b.get("internal") or b.get("evidence") or b.get("person"):
+            continue
+        off = moved.get(bi) or set()
+        on = [ii for ii in range(len(b.get("items") or [])) if ii not in off]
+        for ii in reversed(on):
+            if w <= target:
+                break
+            it = b["items"][ii]
+            if isinstance(it, dict) and (it.get("human") or it.get("person") or it.get("internal")):
+                continue
+            text = str(it[1]) if isinstance(it, list) and len(it) == 2 else _item_text(it)
+            if _sourced(b, it):
+                cut = _clause_split(text, keep)
+            elif protected(text, {}, keep):
+                cut = None
+            else:
+                sents = _sentences(text)
+                cut = (text[:sents[0][1]].rstrip(), text[sents[1][0]:].strip()) if len(sents) > 1 else None
+                if cut and protected(cut[1], {}, keep):
+                    cut = None
+            if not cut:
+                continue
+            if isinstance(it, list):
+                it[1] = cut[0]
+            elif isinstance(it, dict):
+                it["text"] = cut[0]
+            else:
+                b["items"][ii] = cut[0]
+            n = len(cut[1].split())
+            w -= n
+            gone.append((bi, f"split:{ii}", cut[1], n))
+    return w
