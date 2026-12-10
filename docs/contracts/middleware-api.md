@@ -97,6 +97,11 @@ name the stand-in, its port, or branch on which implementation answered.
   Production project or a kit) goes back under the brief's own `upstream`, whole (2026-11-26, 5-tool run): a Confidential mark the brief's
   chain holds on its research names that document, and `marks_of` and the engine's marks check read it there. A mark naming a document
   the Deck does not hold is still refused.
+- **`research_upstream`** (2026-12-10, deck-carry G3): on a Deck Maker document that carries a Research document (a `data.upstream`
+  entry holding `campaign`; never a brief, a kit, a Production project or a Territories document), the host sends `{id, data: {report?,
+  asks?}}`: that copy cut to its report and the person's questions. `build_deck@1` forwards it as `research_upstream` (anything else is
+  dropped) unless the person unticked Research or that document on Start; the engine makes each answered question in the report a citable
+  finding and the report's confirm and not-researched lists open questions. Absent when the Deck carries no research.
 - **`brand_upstream`** (2026-11-25, acceptance A60): on a Deck Maker document that wears a Brand Clan (its `lineage.attached[]` entry of app
   `ie.napkin.brand`), the host sends `{id, version, data, logos, examples}`: the frozen copy at `data.upstream.<id>` whole, the version held, and its
   logo and example files as the host copied them in on attach or Update (`logos` and `examples`: `human/assets/brand/<id>/<file>` to base64; at most 4 MB of logo files and 24 MB of example files).

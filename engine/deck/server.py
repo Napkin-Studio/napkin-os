@@ -13,7 +13,7 @@ so a restarted engine (a deploy) still serves a finished deck's files and run.
 Routes (JSON; failures are non-2xx with ``{"error": {"type", "message"}}``, never a 200 with an error in it)::
 
     GET  /status                 what is on, which documents are building and which wait for a slot
-    POST /run                    {doc, inputs, approvals, mode, render?, production_upstream?, territories_upstream?, brief_upstream?, brand_upstream?}: start the next segment of this document's run
+    POST /run                    {doc, inputs, approvals, mode, render?, production_upstream?, territories_upstream?, brief_upstream?, brand_upstream?, research_upstream?}: start the next segment of this document's run
                                  (production_upstream {id, data}: the Production project the deck was spun off from, carried whole;
                                  production_assets {base, pass}: the relay's address and napkin-web's read-only assets pass for it, a secret)
     GET  /run/<doc>              the run so far: state, the run object the screens read, and once built the payload
@@ -298,7 +298,7 @@ def safe_name(doc) -> str:
 #: hashes so an identical re-send reuses the stages. Ids, versions, pinned_at and retrieved_at are content (a fact's version or a Brand Clan's
 #: version only moves when it changes), so they stay in.
 _VOLATILE_KEYS = frozenset({"built_at", "updated_at", "saved_at", "modified_at", "last_saved", "last_modified", "synced_at"})
-_UPSTREAM_KEYS = ("brief_upstream", "territories_upstream", "production_upstream", "brand_upstream", "members")
+_UPSTREAM_KEYS = ("brief_upstream", "territories_upstream", "production_upstream", "brand_upstream", "members", "research_upstream")
 
 
 def _stable(o):
@@ -587,6 +587,7 @@ def validate_request(body: dict, settings: Settings) -> dict:
             "review": body.get("review") if isinstance(body.get("review"), dict) else {}, "approver": str(body.get("approver") or ""),
             "production_upstream": _kept(production_upstream(body), excluded), "production_assets": production_assets(body),
             "members": None if "research" in excluded else members_of(body),
+            "research_upstream": None if "research" in excluded else _kept(research_upstream(body), excluded),
             "territories_upstream": _kept(territories_upstream(body), excluded), "brief_upstream": _kept(brief_upstream(body), excluded),
             "brand_upstream": _kept(brand_upstream(body), excluded), "fresh": fresh, "excluded": sorted(excluded), "storyline_edit": se_edit,
             "territories_edit": edits.get("territories_edit"), "idea_edit": edits.get("idea_edit"), "requests": requests,
@@ -608,6 +609,19 @@ def excluded_upstream(inp: dict) -> set:
     if not isinstance(v, list) or not all(isinstance(x, str) and x.strip() for x in v):
         raise Refused(400, "bad_request", "inputs.exclude_upstream must be a list of document ids (or 'research')")
     return {x.strip() for x in v}
+
+
+def routes_note(req: dict) -> dict:
+    """deck-carry (owner, 2026-12-10): ``{routes_not_used: <why>}`` when the deck carries Ideation routes its type never uses (an investor deck,
+    or a type that writes no territories and shows no approach slide), so Start and the report say so rather than drop them in silence."""
+    if not req.get("territories_upstream"):
+        return {}
+    try:
+        prof = profiles.load(req.get("type")) if req.get("type") else profiles.default_for_kind(req.get("kind") or "agency")
+    except Exception:   # noqa: BLE001  (an unknown type was refused when the request was read)
+        return {}
+    used = prof.get("kind") != "investor" and ("c" in (prof.get("stages") or []) or "approach" in (prof.get("spine") or []))
+    return {} if used else {"routes_not_used": run_deck.ROUTES_NOT_USED}
 
 
 def _kept(up: dict | None, excluded: set) -> dict | None:
@@ -841,6 +855,19 @@ def production_upstream(body: dict) -> dict | None:
             and pu["data"].get("app") == "production-tool"):
         raise Refused(400, "bad_request", "production_upstream must be {id, data}: the Production project's document id and its data (app production-tool)")
     return {"id": pu["id"].strip(), "data": pu["data"]}
+
+
+def research_upstream(body: dict) -> dict | None:
+    """deck-carry G3: ``{id, data: {report?, asks?}}``, the Research document the deck carries, cut by the middleware to its report and the
+    person's questions; None when it sends none. Unticking Research (``research`` in exclude_upstream) or the document keeps it out."""
+    ru = body.get("research_upstream")
+    if ru is None:
+        return None
+    d = ru.get("data") if isinstance(ru, dict) else None
+    if not (isinstance(ru, dict) and isinstance(ru.get("id"), str) and ru["id"].strip() and isinstance(d, dict) and set(d) <= {"report", "asks"}
+            and all(isinstance(v, dict) for v in d.values())):
+        raise Refused(400, "bad_request", "research_upstream must be {id, data: {report, asks}}: the Research document's id, its report and its questions")
+    return {"id": ru["id"].strip(), "data": d}
 
 
 def territories_upstream(body: dict) -> dict | None:
@@ -1342,7 +1369,7 @@ class Server:
         self.seed(d, req, until)
         inp = self.load_inputs(d, req)
         d.summary = {**rs.inputs_summary(inp, brief_given=inp.has_brief()), "needs_intake": run_deck._needs_intake(inp),
-                     "production": bool(req.get("production_upstream"))}   # the Brief row shows when a brief came in (from upstream too)
+                     "production": bool(req.get("production_upstream")), **routes_note(req)}   # the Brief row shows when a brief came in (from upstream too)
         if not d.summary.get("docs"):   # the summary loads no document (that would read a scan with the model): it names the attached ones
             d.summary["docs"] = [{"name": x.get("name"), "pages": None} for x in req.get("documents") or [] if isinstance(x, dict) and "skipped" not in x]
         d.lost = lost   # what this segment's failed tries spent: a resume's cost cap counts it
@@ -1488,6 +1515,9 @@ class Server:
         if pu:   # the brief a carried Production project holds, and the research the deck carries: the evidence the build reads
             inputs_mod.apply_production_brief(inp, pu["id"], pu["data"])
         inputs_mod.apply_research(inp, req.get("members"))
+        ru = req.get("research_upstream")
+        if ru:   # deck-carry G3: the research's answered questions count as findings on Start, as in the build
+            inputs_mod.apply_research_notes(inp, ru["id"], ru["data"])
         return inp
 
     def seed(self, d: Doc, req: dict, until: str | None) -> None:
@@ -1762,6 +1792,11 @@ class Server:
             d.root.mkdir(parents=True, exist_ok=True)
             bf.write_text(json.dumps(req["brief_upstream"], ensure_ascii=False, sort_keys=True))
             argv += ["--brief-upstream", str(bf)]
+        if req.get("research_upstream"):   # deck-carry G3: the research's answered questions and its confirm / not-researched lists
+            rf = d.root / "research_upstream.json"
+            d.root.mkdir(parents=True, exist_ok=True)
+            rf.write_text(json.dumps(req["research_upstream"], ensure_ascii=False, sort_keys=True))
+            argv += ["--research-upstream", str(rf)]
         if req.get("brand_upstream"):   # the Brand Clan the deck wears: its colours, type and logo dress the deck (acceptance A60)
             bcf = d.root / "brand_upstream.json"
             d.root.mkdir(parents=True, exist_ok=True)
