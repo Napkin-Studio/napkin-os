@@ -950,7 +950,9 @@ def _graphics_pick(a, deck: dict, profile, rep: dict) -> None:
     got = json.loads(fp.read_text()) if fp.exists() else None
     # a build that asked the model for none of its content (a render-only retry, Update the files, a rebuild on recorded stages) never
     # asks for the graphics either: the recorded pick stands while the slides' words are the same, and the keyword rules apply otherwise
-    asked = any(k != "v" and isinstance(row, dict) and row.get("source") == "live" for k, row in (rep.get("stages") or {}).items())
+    # (a report with no stage rows yet, as a caller that runs stage v alone gives, says nothing either way: the call is made)
+    rows = {k: row for k, row in (rep.get("stages") or {}).items() if k != "v" and isinstance(row, dict)}
+    asked = not rows or any(row.get("source") == "live" for row in rows.values())
     if got and got.get("slides_sha") == sha:
         rep["stages"]["v"] = {"source": "recorded", "produced_by": got.get("produced_by"), **(got.get("usage") or {})}
     elif a.live and asked:
