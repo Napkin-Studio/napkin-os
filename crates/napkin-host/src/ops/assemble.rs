@@ -72,6 +72,10 @@ pub fn data_of(clan: &ClanFile) -> HostResult<Value> {
 /// A document that carries no members and is given none (a brief, marked
 /// good) is written without them, and without a projection its schema may
 /// not allow — unless `always_members`, which the middleware path keeps.
+///
+/// With `slim_summary` on, a document of the slim apps is written with no
+/// projection at all ([`crate::view::stores_summary`]); its readers compute
+/// it from the members. Production keeps storing its own.
 pub fn assemble(
     clan: &ClanFile,
     mut data: Value,
@@ -103,18 +107,25 @@ pub fn assemble(
     let projected_sources =
         members::projects_sources(clan).then_some((m.sources.as_slice(), sources_bytes.as_slice()));
 
-    if let Some(obj) = data.as_object_mut().filter(|_| with_members) {
-        obj.insert(
-            PROJECTION_KEY.into(),
-            members::projection(
-                &m.facts,
-                &facts_bytes,
-                &m.findings,
-                &findings_bytes,
-                projected_sources,
-                now,
-            ),
-        );
+    if let Some(obj) = data.as_object_mut() {
+        if !crate::view::stores_summary(clan) {
+            // Slim step 2: the summary is computed as it is read
+            // (`view::computed_projection`), so none is stored, and one the
+            // caller read in (the middleware's current data) is dropped.
+            obj.remove(PROJECTION_KEY);
+        } else if with_members {
+            obj.insert(
+                PROJECTION_KEY.into(),
+                members::projection(
+                    &m.facts,
+                    &facts_bytes,
+                    &m.findings,
+                    &findings_bytes,
+                    projected_sources,
+                    now,
+                ),
+            );
+        }
     }
 
     // One archive in one build: the data, the members written and

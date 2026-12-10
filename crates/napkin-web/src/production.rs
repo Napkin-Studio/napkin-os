@@ -725,12 +725,7 @@ impl InboxStore for FsInbox {
         }
         // Written whole, then linked into place: the link fails if the entry exists, so of
         // two racing settlers one wins, and a reader never sees half an entry.
-        let tmp = dir.join(format!(
-            ".{}.{}.{}.tmp",
-            entry.job,
-            std::process::id(),
-            TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-        ));
+        let tmp = dir.join(crate::store::temp_name(&entry.job));
         std::fs::write(&tmp, serde_json::to_vec(entry).expect("entry serialises"))
             .map_err(Self::io)?;
         let linked = std::fs::hard_link(&tmp, &file);
@@ -802,8 +797,6 @@ impl InboxStore for FsInbox {
         }
     }
 }
-
-static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 fn inbox_of(ctx: &AppCtx, tenant: &TenantId) -> Result<FsInbox, Response> {
     ctx.workspace(tenant)

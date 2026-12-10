@@ -116,6 +116,44 @@ fn data_and_patch_events_name_their_document() {
     assert_eq!(resp.events[0].payload()["path"], path.as_str());
 }
 
+// After the shell writes the document outside the app (a link, a client's
+// answer), the frame's bridge reads it again from here before it tells the
+// app (features/shell-change-refreshes-page.clan): the document as it now
+// stands, in the shape a middleware reply's `clan` has.
+#[test]
+fn data_is_the_open_document_as_it_now_stands() {
+    let f = fixture();
+    let before = json(&get(&f, "/data"));
+    assert!(before["data"].get("verdict").is_none());
+    for k in ["id", "revision", "version", "data", "edits"] {
+        assert!(before.get(k).is_some(), "/data carries {k}");
+    }
+
+    let resp = post(
+        &f,
+        "/patch-data",
+        r#"{"patch":{"verdict":"yes"},"agent":"human"}"#,
+    );
+    assert_eq!(resp.status, 200);
+    let after = json(&get(&f, "/data"));
+    assert_eq!(
+        after["data"]["verdict"], "yes",
+        "a write is in the next read"
+    );
+    assert_ne!(after["version"], before["version"], "the version moved on");
+    assert_eq!(after["id"], before["id"]);
+    assert_eq!(
+        Some(after),
+        f.session.document_now(),
+        "the shape a middleware reply's clan has"
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let none = Session::new(Arc::new(FsStore::new(dir.path().to_path_buf())));
+    let resp = handle(&none, &NoConfig, HostRequest::new("/data", "", Vec::new()));
+    assert_eq!(resp.status, 409, "no document open");
+}
+
 #[test]
 fn every_reachable_route_answers_with_cors_open() {
     let f = fixture();
@@ -129,6 +167,7 @@ fn every_reachable_route_answers_with_cors_open() {
         "/capabilities",
         "/spinoff-targets",
         "/upstream",
+        "/data",
     ] {
         let resp = get(&f, path);
         assert_eq!(resp.status, 200, "{path}");

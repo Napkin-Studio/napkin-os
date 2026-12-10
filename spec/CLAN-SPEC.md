@@ -254,7 +254,9 @@ role `human-view`) as a link in its stored copy: the slim stored form of the
 Napkin Studio OS (`docs/contracts/os-layer.md` section 8.6). The same rules
 hold: the row carries the page's `sha256`, the host reads the page from its
 store to show it, and a download or export embeds it again. A copy whose
-page row is a link is never handed out.
+page row is a link is never handed out. An app signature covers a linked
+page by the `sha256` its row names, the hash every read of the page checks
+the bytes against, so a signed document verifies the same whole or slim.
 
 ### Role Enumeration
 

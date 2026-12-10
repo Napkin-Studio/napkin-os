@@ -84,6 +84,15 @@ says), never asked of a model. Links in a view are `data-clf-go`; an app that
 shows them itself cancels `clan:cardgo {ref, drawer}`. The host's `/cite`
 reads an address by position as well as by id, and answers a line's `cites`.
 
+`ClanFields.open(ref)` draws the same views (2026-12-10,
+features/points-open-in-new-card): a line, a finding or a gap is the card's
+view in an app's Booth (`setPanelHost`) and in the drawer alike, and a fact,
+source, capture, passage or file is the inspector's view in both. A
+finding's "Verify or reject…" opens a review step, the point and the "Is this
+right?" form alone, and returns to the finding's card once it is recorded.
+Contests, a field's "where it came from" and cite lists keep their own views
+until they have a design.
+
 Every element opens the evidence drawer: the value, the verbatim quote with the
 figure marked, the source's record and link, the decisions recorded on it, and
 the element the agent wrote. A pin whose source record is not in the document

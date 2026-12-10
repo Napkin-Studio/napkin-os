@@ -1493,7 +1493,7 @@ var ClanFields=(function(){
     // An app that answers checks itself (the research's Your call) draws this box: needsWith(fn).
     var nh=f.status==='proposed'&&NEEDS?NEEDS(id):null;
     if(nh!=null) h+='<div class="rv-needs" data-clf-needs="'+esc(id)+'">'+nh+'</div>';
-    else if(f.status==='proposed') h+='<div class="rv-needs"><b>Your call</b><p>Nobody has checked this yet. Verify it, or reject it with a reason.</p><div><button type="button" class="rv-btn" data-clf-sc="open" data-ref="'+esc(id)+'">Verify or reject…</button></div></div>';
+    else if(f.status==='proposed') h+='<div class="rv-needs"><b>Your call</b><p>Nobody has checked this yet. Verify it, or reject it with a reason.</p><div><button type="button" class="rv-btn" data-clf-sc="open" data-clf-review="1" data-ref="'+esc(id)+'">Verify or reject…</button></div></div>';
     var ev=ps.map(function(p){ return {p:p, q:quoteOf(pins()[p])}; }).filter(function(x){ return x.q.q; }).slice(0,2);
     if(ev.length) h+=sec('Evidence',ev.map(function(x){ return '<blockquote class="rv-q">'+esc(clip(x.q.q,320))+'</blockquote><p class="rv-src">'+srcBits(x.q.s)+'</p>'; }).join(''),plural(ev.length,'source'));
     var rsn=wb?reasonHTML(obj(wb.decision.reasoning),whoDid(wb),wb.decision.rationale||''):'';
@@ -1507,12 +1507,15 @@ var ClanFields=(function(){
         +'<p>'+go(c.id,'rv-cchip',c.status==='open'?'Pick one':'Open the contest')+'</p>'; }).join(''):'<p class="rv-none">None. No source disagrees with these pins.</p>');
     var vb=blocksOn(function(b,d){ return !b.superseded&&onTargets(b,rxIds([id]))&&/verify|reject|verdict/.test(d.action||d.kind||''); })[0];
     h+=sec('Verification','<p>'+(vb?esc(STATUS_WORD[f.status]||f.status||'')+' by <b>'+esc(whoDid(vb))+'</b> · '+esc(dayMonth(vb.decision.timestamp))+(vb.decision.rationale?' · “'+esc(clip(noIds(vb.decision.rationale),200))+'”':''):f.status==='proposed'?'Not checked yet.':esc(STATUS_WORD[f.status]||f.status||''))+'</p>');
+    var nf=f.status==='superseded'&&f.superseded_by&&f.superseded_by.finding;
+    if(nf) h+=sec('Replaced after a review','<p>'+go(nf,'rv-cchip',esc(clip((F[nf]||{}).statement||'The finding that replaces it',90)))+'</p>');
+    if(f.status==='verified'&&f.recheck) h+='<p class="rv-none" title="'+esc(f.recheck.note||'')+'">'+recheckWords(f.recheck)+'</p>';
     h+=decsSec(blocksOn(function(b){ return onTargets(b,rxIds([id]))||citesAny(b,[id]); }));
     var r=report(), used=arr(r.summary).map(function(l,i){ return arr(obj(l).cites).indexOf(id)!==-1?i:-1; }).filter(function(i){ return i>=0; });
     var inHl=arr(obj(r.headline).cites).indexOf(id)!==-1;
     var shares=uniq(ps.reduce(function(a,p){ return a.concat(Object.keys(F).filter(function(j){ return j!==id&&arr(F[j].cites).indexOf(p)!==-1; })); },[]));
     h+=sec('Used by','<div class="rv-uses"><div class="rv-use"><span>Answer</span>'+(inHl?go('report.headline','rv-cchip','the headline')+' ':'')+(used.length?used.map(function(i){ return go('report.summary['+i+']','rv-cchip','line '+(i+1)); }).join(' '):inHl?'':'not cited')+'</div><div class="rv-use"><span>Shares pins</span>'+(shares.length?shares.map(fChip).join(' '):'with no other finding')+'</div></div>');
-    h+='<div class="rv-host"></div><div class="rv-acts">'+(f.status==='proposed'?'':'<button type="button" class="rv-btn" data-clf-sc="open" data-ref="'+esc(id)+'">Verify or reject…</button>')+'<button type="button" class="rv-btn" data-clf-act="map">Show in the evidence map</button></div>';
+    h+='<div class="rv-host"></div><div class="rv-acts">'+(f.status==='proposed'?'':'<button type="button" class="rv-btn" data-clf-sc="open" data-clf-review="1" data-ref="'+esc(id)+'">Verify or reject…</button>')+'<button type="button" class="rv-btn" data-clf-act="map">Show in the evidence map</button></div>';
     return h;
   }
   function viewGap(id){
@@ -1692,7 +1695,7 @@ var ClanFields=(function(){
   // open(ref, push, note): where `ref` came from. A page with its own side panel
   // (setPanelHost) shows it there, with the inspector's trail; any other page,
   // in the drawer. A push opens it from the view already showing, one step on.
-  function open(ref,push,note){
+  function open(ref,push,note,review){
     if(PANEL&&!(push&&SURF&&kindOf(ref)!=='path')){
       var r=PANEL(ref,kindOf(ref));
       // The app showed it itself (a part of its own: its panel's part view).
@@ -1700,8 +1703,8 @@ var ClanFields=(function(){
       if(r&&r.el){ if(DRAWER&&DRAWER.el.classList.contains('on')){ SURF=null; close(); } mountSurf(r.el,r.root); push=false; }
       else SURF=null;
     }
-    if(SURF){ if(!push) STACK=[]; STACK.push({ref:ref,note:note||''}); draw(); return; }
-    ensureDrawer(); if(!push) STACK=[]; STACK.push({ref:ref,note:note||''}); draw(); DRAWER.el.classList.add('on'); DRAWER.el.setAttribute('aria-hidden','false'); DRAWER.scrim.classList.add('on'); setTimeout(function(){ DRAWER.el.querySelector('[data-clf="close"]').focus(); },50); }
+    if(SURF){ if(!push) STACK=[]; STACK.push({ref:ref,note:note||'',review:!!review}); draw(); return; }
+    ensureDrawer(); if(!push) STACK=[]; STACK.push({ref:ref,note:note||'',review:!!review}); draw(); DRAWER.el.classList.add('on'); DRAWER.el.setAttribute('aria-hidden','false'); DRAWER.scrim.classList.add('on'); setTimeout(function(){ DRAWER.el.querySelector('[data-clf="close"]').focus(); },50); }
   // Done, or ×: the panel goes back to the app's own view (quiet: the app is
   // already drawing something else there).
   function close(quiet){
@@ -1724,7 +1727,7 @@ var ClanFields=(function(){
   // A crumb names what a ref is, as the trail reads: Budget & scope › Fact › Source.
   var CRUMB_WORD={pin:'Fact', finding:'Point', source:'Source', capture:'Your words', passage:'Library passage', material:'File', contest:'Disagreement', gap:'Gap', cite:'Sources', answer:'Summary', line:'Line', item:'Line', chart:'Chart'};
   function crumbWord(ref){ var k=kindOf(ref); return k==='path'?words(ref):CRUMB_WORD[k]||'Needs a person'; }
-  function trailOf(){ return STACK.map(function(s){ return {label:crumbWord(s.ref), title:named(s.ref)||crumbWord(s.ref)}; }); }
+  function trailOf(){ return STACK.map(function(s){ var w=s.review?'Is this right?':crumbWord(s.ref); return {label:w, title:s.review?w:named(s.ref)||w}; }); }
   function mountSurf(el,root){
     el.innerHTML='<div class="clf-insp" role="region" aria-label="Where this came from"><div class="clf-insp-bar"></div><div class="clf-insp-b"></div></div>';
     var box=el.querySelector('.clf-insp');
@@ -1745,19 +1748,6 @@ var ClanFields=(function(){
   // rest of its record folds away under "More about this source".
   function tierWord(t){ return t==='reviewer-verified'?'checked by a person':String(t||'').replace(/[-_]+/g,' '); }
   function openLink(uri){ return /^https?:\/\//.test(uri||'')?'<a href="'+esc(uri)+'" target="_blank" rel="noopener noreferrer">Open it ↗</a>':''; }
-  function srcCard(sid,p,unfold){
-    var s=sources()[sid];
-    if(/^human:/.test(sid)) return '<p class="clf-by">'+TICK+' Checked by <b>'+esc(personName(sid))+'</b></p>';
-    if(s&&s.tier==='reviewer-verified'){ var web=/^https?:/.test(s.uri||'');
-      return '<p class="clf-by">'+(/correct/.test(s.title||'')?'Corrected':'Checked')+' by <b>'+esc(personName(whoOfSrc(s)))+'</b>'+(s.retrieved_at?' on '+esc(dayMonth(s.retrieved_at)):'')
-        +' · '+(web?'from '+esc(s.domain||s.uri)+' · '+openLink(s.uri):(isYou(whoOfSrc(s))?'from what you know':'from what they know'))+'</p>'; }
-    if(!s) return '<p class="clf-muted">We no longer have the details of this source: it was saved before sources were kept with the document.</p>';
-    var name=pubName(s.publisher)||s.domain||'', rest=srcLine(s,p).slice(name.length).replace(/^ · /,''), link=openLink(s.uri);
-    var more=[s.title?['What it is',s.title]:null, s.tier?['Kind of source',tierWord(s.tier)]:null, s.published_at?['Came out',plainDate(s.published_at)]:null,
-      s.retrieved_at?['We read it',dayMonth(s.retrieved_at,true)]:null, s.licence?['Licence',s.licence]:null, (s.domain||s.uri)?['Web address',s.domain||s.uri]:null].filter(Boolean);
-    return '<p class="clf-by">'+(name?'<b>'+esc(name)+'</b>':'')+(rest?(name?' · ':'')+esc(rest):'')+(link?(name||rest?' · ':'')+link:'')+'</p>'
-      +(more.length?'<details class="clf-more"'+(unfold?' open':'')+'><summary>More about this source</summary><div class="clf-card"><dl>'+more.map(function(x){ return '<dt>'+x[0]+'</dt><dd>'+esc(x[1])+'</dd>'; }).join('')+'</dl></div></details>':'');
-  }
   // Mark where the quote states the value, in whichever of the ways sources
   // write a number it uses: "23%", "23 per cent", "€412 million", "412m".
   function quoteBlock(q,p){
@@ -1779,17 +1769,7 @@ var ClanFields=(function(){
     out.push(v.toFixed&&v%1?v.toFixed(2):String(v), String(v));
     return out;
   }
-  function evidence(p){
-    var h='', qs=obj(p.quotes), srcs=arr(p.sources).filter(function(s){ return /^src_|^human:/.test(s); });
-    if(!srcs.length) return '<p class="clf-muted">No source was saved for this.</p>';
-    srcs.forEach(function(sid){ var q=qs[sid], rec=sources()[sid], person=rec&&rec.tier==='reviewer-verified';
-      h+='<div class="clf-sec"><h3>'+(q?(person?(isYou(whoOfSrc(rec))?'What you said':'What they said'):'What the source says'):'The source')+'</h3>'
-        +(q?(person?'<blockquote class="clf-q said">'+esc(saidBy(q,rec))+'</blockquote>':quoteBlock(q,p)):'')+srcCard(sid,p)+'</div>'; });
-    return h;
-  }
   // The publishers a set of pins was taken from, each named once.
-  function pubsOf(ids){ return uniqNames(ids.map(function(c){ var s=srcOf(pins()[c]); return s&&s.rec&&s.rec.tier!=='reviewer-verified'?s.rec.publisher||s.rec.domain||'':''; }).filter(Boolean)); }
-  function bolds(xs){ return andList(xs.map(function(x){ return '<b>'+esc(x)+'</b>'; })); }
   var SURE={high:'very sure',medium:'fairly sure',low:'not very sure'};
   function pills(ref){
     var st=stateOf(ref), h='';
@@ -2283,14 +2263,20 @@ var ClanFields=(function(){
     if((ca.length||sa)&&(!k||(k==='path'&&valueAt(ref)==null))){
       setCrumb('Carried over'); S.body.innerHTML=ca.length?carriedBlock(ca):asideDone(sa); return; }
     if(t.note) b+='<p class="clf-err" style="background:var(--clf-soft);color:var(--clf-ink2)">'+esc(t.note)+'</p>';
-    var cref=cardRef(ref,k); if(cref&&!(P&&PANEL_VIEW[k])) b+='<div class="clf-sc-slot"></div>';
-    if(LINE_KINDS[k]){
-      crumb=k==='answer'?'How the summary was formed':k==='line'?'Where this line came from':k==='chart'?'What this chart shows':'Where this line came from';
+    // A line, a finding or a gap is the source card's own view (richCard: the
+    // mock's vAnswer, vClaim, vFinding), in the Booth and the drawer alike; a
+    // finding's Verify or reject… is a step of its own, t.review
+    // (features/points-open-in-new-card.clan).
+    var rich=RICH[k]&&!t.review;
+    var cref=!t.review&&cardRef(ref,k); if(cref&&!rich&&!PANEL_VIEW[k]) b+='<div class="clf-sc-slot"></div>';
+    if(rich){
+      crumb=k==='answer'?'How the summary was formed':k==='chart'?'What this chart shows':k==='finding'?'How this was worked out':k==='gap'?'What we could not find':'Where this line came from';
       setCrumb(crumb); S.body.innerHTML=b+'<div class="clf-rich"></div>'; richCard(ref,S.body.querySelector('.clf-rich')); return;
     }
-    // In the panel a fact, source, capture, passage or file is the inspector's
-    // own view (the research inspector's grammar); its answers follow it.
-    if(P&&PANEL_VIEW[k]){
+    // A fact, source, capture, passage or file is the inspector's own view (the
+    // research inspector's grammar), in the Booth and the drawer alike; its
+    // answers follow it.
+    if(PANEL_VIEW[k]){
       b+='<div class="clf-rv" data-card="'+esc(ref)+'">'+PANEL_VIEW[k](ref)+'</div>';
       var pp=k==='pin'&&pins()[ref];
       if(pp){
@@ -2302,37 +2288,16 @@ var ClanFields=(function(){
         b+=history('facts['+ref+']');
       }
       if(k==='material'&&materials()[ref]){ if(!L) b+='<div class="clf-sec" data-clf-anchor>'+privBlock()+'</div>'; b+=history('materials['+ref+']'); }
-    } else if(k==='pin'){
-      var p=pins()[ref];
-      if(!p){ b+=gone(); }
-      else {
-        var ps=srcOf(p), byPerson=ps&&ps.rec&&ps.rec.tier==='reviewer-verified', pubs=pubsOf([ref]);
-        b+='<div class="clf-dv"><span class="v">'+(confidential(ref)?LOCK:'')+esc(fmt(p))+'</span><span class="c">'+esc(label(p))+(p.as_of?' · as of '+esc(plainDate(p.as_of)):'')+'</span>'+pills(ref)+'</div>';
-        if(!byPerson&&pubs.length) b+=say(agentOf('facts['+ref+']',p.key),'I found this in '+bolds(pubs)+'.'+(obj(p.quotes)[ps&&ps.id]?' The words below are exactly what it says.':'')+(p.confidence==='low'?' I am not very sure about it.':''));
-        if(p.replaced_by) b+='<button type="button" class="clf-row" data-open="'+esc(p.replaced_by.fact_id)+'"><span>Now replaced by<small>a person picked another value</small></span><b>'+esc(fmt(pins()[p.replaced_by.fact_id]))+'</b></button>';
-        var oc=openContestOf(ref); if(oc) b+='<button type="button" class="clf-row" data-open="'+esc(oc.id)+'"><span>Another source says something else<small>pick one before you lock the report</small></span><b>'+arr(oc.values).map(fmt).map(esc).join(' or ')+'</b></button>';
-        b+=evidence(p);
-        var wb=wrongBlock(ref);
-        if(wb) b+=wb;
-        else if(!L&&!p.replaced_by) b+=(t.fix?correctForm(ref,p):'')+'<div class="clf-sec" data-clf-anchor><h3 class="ask">Is this right?</h3><div class="clf-answers"><button type="button" class="clf-btn big primary" data-clf="good">Yes, this is right</button><button type="button" class="clf-btn big" data-clf="bad">No, this is wrong</button><button type="button" class="clf-btn big quiet" data-clf="fix">Change it to the right value</button></div>'+privBlock()+'</div>';
-        b+=history('facts['+ref+']');
-      }
     } else if(k==='finding'){
-      var f=findings()[ref];
+      // Verify or reject… on the finding's card: the point, then the check alone.
+      var f=findings()[ref]; crumb='Is this right?';
       if(!f){ b+=gone(); }
       else {
-        var cs=arr(f.cites), fp=pubsOf(cs);
         b+='<div class="clf-dv"><span class="stmt">'+(confidential(ref)?LOCK:'')+esc(f.statement)+'</span>'+pills(ref)+'</div>';
-        b+=say(agentOf('findings['+ref+']',null,'synthesise'),'I worked this out from '+cs.length+' fact'+(cs.length===1?'':'s')+(fp.length?(fp.length===1&&cs.length>1?(cs.length===2?', both':', all')+' from ':', from ')+bolds(fp):'')+'.');
-        b+='<div class="clf-sec"><h3>The facts it rests on</h3><div class="clf-rows">'+cs.map(function(c){ var p=pins()[c];
-          return '<button type="button" class="clf-row" data-open="'+esc(c)+'"><span>'+esc(p?label(p):'A fact')+'<small>'+esc(p?srcShort(p):'no longer in the document')+'</small></span><b>'+(confidential(c)?LOCK:'')+esc(fmt(p))+'</b></button>'; }).join('')+'</div></div>';
-        if(f.confidence) b+='<p class="clf-muted">How sure: '+esc(SURE[f.confidence]||f.confidence)+'. That is as sure as the least sure fact it rests on, never a guess of the agents’ own.</p>';
-        var nf=f.status==='superseded'&&f.superseded_by&&f.superseded_by.finding;
-        if(nf) b+='<div class="clf-sec"><h3>Replaced after a review</h3><div class="clf-rows"><button type="button" class="clf-row" data-open="'+esc(nf)+'"><span>'+esc((findings()[nf]||{}).statement||'The finding that replaces it')+'<small>worked out again from what the review left</small></span><b></b></button></div></div>';
-        if(f.status==='verified'&&f.recheck) b+='<p class="clf-muted" title="'+esc(f.recheck.note||'')+'">'+recheckWords(f.recheck)+'</p>';
         if(!L&&f.status==='proposed') b+='<form class="clf-form" data-clf-form="finding" data-clf-anchor><b>Is this right?</b><label><span>Anything to add? <span class="opt">Needed if it is wrong</span></span><textarea name="why"></textarea></label><div class="clf-err" hidden></div>'
           +'<div class="clf-answers"><button type="submit" class="clf-btn big primary" value="verify">Yes, this is right</button><button type="submit" class="clf-btn big danger" value="reject">No, this is wrong</button></div>'+privBlock()
           +'<p class="clf-muted">Yes records it in this document as checked by you, and it is shared with the agency once the client accepts the work. No keeps it on record, crossed out, and flags anything that rests on it.</p></form>';
+        else b+='<p class="clf-muted">'+(L&&f.status==='proposed'?'The work is locked, so this point can no longer be checked here.':'This point is '+esc(STATUS_WORD[f.status]||f.status||'')+'.')+'</p>';
         b+=history('findings['+ref+']');
       }
     } else if(k==='contest'){
@@ -2358,34 +2323,6 @@ var ClanFields=(function(){
         }
         b+=history('selection.contested['+ref+']');
       }
-    } else if(k==='gap'){
-      var g=gap(ref), tried=g?arr(g.sources_tried||g.tried):[]; crumb='What we could not find';
-      if(!g) b+=gone();
-      else { b+='<div class="clf-dv"><span class="stmt">'+esc(g.wanted||g.key)+'</span><span class="c">'+esc(g.note||'')+'</span></div>';
-        if(tried.length) b+=say(agentOf(null,g.key),'I looked in '+tried.length+' place'+(tried.length===1?'':'s')+', but found nothing I could quote.')+'<div class="clf-sec"><h3>Where we looked</h3><ul class="clf-hist">'+tried.map(function(x){ return '<li><span>'+esc(x)+'</span></li>'; }).join('')+'</ul></div>'; }
-    } else if(k==='passage'){
-      var pg=passages()[ref];
-      if(!pg) b+=gone();
-      else { b+='<div class="clf-dv"><span class="stmt">'+esc(pg.citation||pg.section||'A passage')+'</span></div>';
-        if(pg.text) b+='<div class="clf-rv pv">'+sec('What it says','<div class="pv-said">'+pvQuote(pg.text,600)+'<p class="rv-src">'+esc(pg.citation||'A passage')+' · knowledge library</p></div>')+'</div>';
-        var pm=[pg.source?['From',pg.source]:null, pg.section?['Section',pg.section]:null, pg.pack?['Pack',pg.pack+(pg.pack_version?' · '+pg.pack_version:'')]:null, ['Whose library',scopeWord(pg.scope)],
-          pg.licence?['Licence',pg.licence]:null, pg.retrieved_at?['We read it',dayMonth(pg.retrieved_at,true)]:null].filter(Boolean);
-        b+='<div class="clf-card"><dl>'+pm.map(function(x){ return '<dt>'+x[0]+'</dt><dd>'+esc(x[1])+'</dd>'; }).join('')+'</dl>'+openLink(pg.uri)+'</div>';
-        b+='<p class="clf-muted">A passage is an example the agents learned from, not evidence about this client.</p>'; }
-    } else if(k==='capture'){
-      var ci=captures()[ref], cm=ci&&materials()[ci.material_id];
-      if(!ci) b+=gone();
-      else { b+='<div class="clf-dv"><span class="stmt">'+esc(textOf(ci.value))+'</span><span class="c">'+esc(words(ci.key||''))+'</span><div class="clf-pills">'+(ci.status==='assumption'?'<span class="clf-pill warn">Assumed: your material does not say it</span>':'<span class="clf-pill">From your material · the words match</span>')+'</div></div>';
-        if(ci.quote||ci.material_id) b+='<div class="clf-rv pv">'+sec('What your material says','<div class="pv-said">'+(ci.quote?pvQuote(ci.quote,600):'')+(ci.material_id?pvCap(ci.material_id,cm?matCap(cm):'no longer in the document'):'')+'</div>')+'</div>';
-        if(!L) b+='<p class="clf-muted">To change it, press <b>Edit</b> at the top, then tap the part that uses it.</p>'; }
-    } else if(k==='material'){
-      var mt=materials()[ref]; crumb='About this file';
-      if(!mt) b+=gone();
-      else { b+='<div class="clf-dv"><span class="stmt">'+(confidential(ref)?LOCK:'')+esc(mt.name||'A file')+'</span><span class="c">'+esc(MAT_KIND[mt.kind]||MAT_KIND.other)+'</span>'+(confidential(ref)?'<div class="clf-pills"><span class="clf-pill conf">'+LOCK+'Private</span></div>':'')+'</div>';
-        var tr=obj(mt.transcribed), mm=[mt.received_at?['Arrived',dayMonth(mt.received_at,true)]:null, ['Read',mt.unread?'Nothing in it could be read':tr.model?'Read from the image by an agent':'Yes'], mt.licence?['Licence',mt.licence]:null].filter(Boolean);
-        b+='<div class="clf-card"><dl>'+mm.map(function(x){ return '<dt>'+x[0]+'</dt><dd>'+esc(x[1])+'</dd>'; }).join('')+'</dl></div>';
-        if(!L) b+='<div class="clf-sec" data-clf-anchor>'+privBlock()+'</div>';
-        b+=history('materials['+ref+']'); }
     } else if(k==='path'){
       var env=envAt(ref), v=valueAt(ref), org=provenance(ref), cp=clientPart(ref), cs=clientSugg(ref)[0];
       b+='<div class="clf-dv"><span class="stmt">'+(textOf(v)?esc(textOf(v)):'<span class="clf-muted">Nothing here yet</span>')+'</span>'+(org?'<div class="clf-pills"><span class="clf-pill">'+esc(org.charAt(0).toUpperCase()+org.slice(1))+'</span></div>':'')+'</div>';
@@ -2408,9 +2345,6 @@ var ClanFields=(function(){
         else if(kk==='capture'){ var ci=captures()[r]||{}; t=textOf(ci.value)||'Something your material says'; v=ci.status==='assumption'?'assumed':'your material'; }
         else if(kk==='material'){ var mt2=materials()[r]||{}; t=mt2.name||'A file'; v=MAT_KIND[mt2.kind]||''; }
         return '<button type="button" class="clf-row" data-open="'+esc(r)+'"><span>'+esc(t)+'</span><b>'+esc(v)+'</b></button>'; }).join('')+'</div>';
-    } else if(k==='source'){
-      crumb='About this source'; var used=Object.keys(pins()).filter(function(x){ return arr(pins()[x].sources).indexOf(ref)!==-1; });
-      b+=srcCard(ref,null,true)+'<div class="clf-sec"><h3>What we took from it ('+used.length+')</h3><div class="clf-rows">'+used.map(function(x){ var p=pins()[x]; return '<button type="button" class="clf-row" data-open="'+esc(x)+'"><span>'+esc(label(p))+'</span><b>'+esc(fmt(p))+'</b></button>'; }).join('')+'</div></div>';
     } else {
       crumb='Needs a person'; if(!t.note) b+='<p class="clf-muted">This needs a person to look at it.</p>';
     }
@@ -2431,7 +2365,10 @@ var ClanFields=(function(){
       var err=errorOf(res); if(err&&!(res&&res.ok)){ showError(form,err); return; }
       // The app may bring what rests on a review in step (the Research Tool's reconsider).
       if(res&&res.ok) window.dispatchEvent(new CustomEvent('clan:reviewed',{detail:{route:route,body:body,reply:res}}));
-      return loadView().then(function(){ refresh(); if(STACK.length) draw(); toast(done); });
+      return loadView().then(function(){ refresh();
+        // The review step done: back to the finding's card, now showing it.
+        var tp=top(); if(tp.review){ if(STACK.length>1) STACK.pop(); else STACK[0]={ref:tp.ref,note:''}; }
+        if(STACK.length) draw(); toast(done); });
     },function(){ showError(form,OFFLINE); Array.prototype.forEach.call(btns,function(x){ x.disabled=false; }); });
   }
   function onDrawerClick(e){
@@ -2995,7 +2932,7 @@ var ClanFields=(function(){
     var cb=e.target.closest&&e.target.closest('[data-clf-sc]');
     if(cb){ e.preventDefault();
       if(cb.getAttribute('data-clf-sc')==='from') post('/open',{path:cb.getAttribute('data-path')});
-      else open(cb.getAttribute('data-ref'),inSurf(cb)&&STACK.length>0);
+      else open(cb.getAttribute('data-ref'),inSurf(cb)&&STACK.length>0,'',cb.getAttribute('data-clf-review')!=null);
       return; }
     if(inSurf(e.target)) return;
     if(e.target.closest('.clf-part')) return; // a part's own controls

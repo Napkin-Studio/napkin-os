@@ -373,6 +373,7 @@ async fn run() {
         )
         .with_seed(settings.seed_dir.clone())
         .with_dogfood(dogfood.clone())
+        .with_token_secret(env_string("NAPKIN_SESSION_SECRET").map(String::into_bytes))
         .with_media_base(napkin_web::media::from_env()),
     );
 

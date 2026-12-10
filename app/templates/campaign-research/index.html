@@ -749,7 +749,8 @@ body.done:not(.show-run):not(.no-report) #start{display:none}
 .rq-gaps .rq-gh{margin:0 0 4px;font-weight:600;color:var(--amber-ink)}
 .rq-gaps ul{margin:0;padding-left:18px;display:grid;gap:3px}
 .rq-gaps .rq-cause{margin-left:8px;font-style:normal;font-size:12px;color:var(--ink3)}
-.rq-gaps .answers{margin-top:8px}
+.rq-acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.rq-gaps .rq-acts{margin-top:8px}
 .rep #rp-pre .rq-yours{padding:24px clamp(16px,4vw,44px) 8px}
 .rq-own h2{margin:0;font-size:22px;letter-spacing:-.02em}
 .rq-open{justify-self:start;border:1px dashed var(--line);background:transparent;color:var(--ink2);border-radius:999px;padding:8px 14px;min-height:40px;font-size:14px;cursor:pointer}
@@ -6217,7 +6218,7 @@ body.fresh .booth-edge{display:none}
     if(a.status!=='partial'&&a.status!=='not_found') return '';
     var G=arr(a.gaps).length?arr(a.gaps):arr(a.missing).map(function(m){ return {text:m, cause:null}; });
     var can=hasHost()&&!reportLocked()&&a.id&&!a.about;
-    var acts=can?'<div class="answers sm no-print"><button type="button" class="ans" data-act="rq-again" data-id="'+esc(a.id)+'">Search more</button>'
+    var acts=can?'<div class="rq-acts no-print"><button type="button" class="pv-btn" data-act="rq-again" data-id="'+esc(a.id)+'">Search more</button>'
       +'</div>':'';
     if(!G.length) return acts;
     return '<div class="rq-gaps"><p class="rq-gh">Still missing</p><ul>'+G.map(function(g){
@@ -6270,12 +6271,12 @@ body.fresh .booth-edge{display:none}
   }
   function askNotHtml(q, why, buttons){
     return '<div class="rq-a busy no-print"><p class="rq-q">'+esc(q)+'</p><p class="rq-how"><span class="rq-warn">Not answered: '+esc(why)+'</span></p>'
-      +(buttons?'<div class="answers sm">'+buttons+'</div>':'')+'</div>';
+      +(buttons?'<div class="rq-acts">'+buttons+'</div>':'')+'</div>';
   }
   function askPendingHtml(j){
     var i=ASK.jobs.indexOf(j);
-    if(j.error) return askNotHtml(askedQ(j), plainErr(j.error), (j.question?'<button type="button" class="ans" data-act="rq-retry" data-i="'+i+'">Ask again</button>':'')+'<button type="button" class="ans" data-act="rq-drop" data-i="'+i+'">Dismiss</button>');
-    return askBusyHtml(askedQ(j), j.jobId?'<div class="answers sm"><button type="button" class="ans" data-act="rq-stop" data-i="'+i+'"'+(j.stopping?' disabled':'')+'>'+(j.stopping?'Stopping…':'Stop')+'</button></div>':'');
+    if(j.error) return askNotHtml(askedQ(j), plainErr(j.error), (j.question?'<button type="button" class="pv-btn" data-act="rq-retry" data-i="'+i+'">Ask again</button>':'')+'<button type="button" class="pv-link muted" data-act="rq-drop" data-i="'+i+'">Dismiss</button>');
+    return askBusyHtml(askedQ(j), j.jobId?'<div class="rq-acts"><button type="button" class="pv-btn" data-act="rq-stop" data-i="'+i+'"'+(j.stopping?' disabled':'')+'>'+(j.stopping?'Stopping…':'Stop')+'</button></div>':'');
   }
   // Always open: the place to ask is a box you can type in, not a link to find. One composed field (owner,
   // 2026-11-11): the question, then About as a chip (the shell's menu, the report's plain section names, never a
@@ -6302,7 +6303,7 @@ body.fresh .booth-edge{display:none}
     if(a.status==='pending'&&answeringNow()) return askBusyHtml(a.question);
     if(a.status==='pending'||a.status==='not_answered')
       return askNotHtml(a.question, a.status==='pending'?'the run stopped before it was answered':(a.why||'it was not answered'),
-        hasHost()&&!reportLocked()?'<button type="button" class="ans" data-act="rq-again" data-id="'+esc(a.id)+'">Ask again</button>':'');
+        hasHost()&&!reportLocked()?'<button type="button" class="pv-btn" data-act="rq-again" data-id="'+esc(a.id)+'">Ask again</button>':'');
     return askAnswerHtml(a);
   }
   function yourQuestionsHtml(){
@@ -6446,8 +6447,9 @@ body.fresh .booth-edge{display:none}
     if(VIEW.v!=='report') setView('report');
     var el=$('rq-'+slug(id)); if(el) el.scrollIntoView({block:'center', behavior:calm()?'auto':'smooth'});
   }
-  // Ask again: the question back in this item's box, to change or send as it is.
-  function askAgain(id){
+  // The inspector's Ask again: the question back in this item's box, to change or send as it is.
+  // (Not askAgain: that one sends a report question again; one name for both hid it.)
+  function refillAsk(id){
     var a=(isObj(D().asks)?D().asks:{})[id], q=$('pv-askq'); if(!q||!isObj(a)) return;
     q.value=a.question||''; try{ q.focus(); q.setSelectionRange(q.value.length, q.value.length); }catch(e){}
   }
@@ -7439,7 +7441,7 @@ body.fresh .booth-edge{display:none}
       case 'pvq-add': setInReport(b.getAttribute('data-ask'), true); break;
       case 'pvq-out': setInReport(b.getAttribute('data-ask'), false); break;
       case 'pvq-show': showInReport(b.getAttribute('data-ask')); break;
-      case 'pvq-again': askAgain(b.getAttribute('data-ask')); break;
+      case 'pvq-again': refillAsk(b.getAttribute('data-ask')); break;
       case 'export-html': doExport('html'); var sm=b.closest('details'); if(sm) sm.open=false; break;
       case 'export-pdf': doExport('pdf'); var sm2=b.closest('details'); if(sm2) sm2.open=false; break;
       case 'pv-keep': pvKeep(b.getAttribute('data-ref')); break;
