@@ -726,10 +726,13 @@ def _fill_human_only(S: list, inp) -> list:
     labelled placeholder, ``needs_human``. With no answers and no document section the deck is unchanged."""
     done = []
     for sl in S:
-        qids = SUPPLY_FOR.get(sl["type"])
+        stype = sl["type"]
+        if stype == "criterion_answer" and re.search(spec.CRITERIA_HOME[0][0], str(sl.get("criterion") or ""), re.I):
+            stype = "team"   # UAT 2026-12-10: a tender's written answer on its team criterion reads the team the person supplied, as the team slide does
+        qids = SUPPLY_FOR.get(stype)
         if not qids or sl["status"] != "needs_human":
             continue
-        got = intake.human_fill(inp, sl["type"], qids)
+        got = intake.human_fill(inp, stype, qids)
         if not got:
             continue
         items = [{"text": t, "refs": [r], "basis": "sourced"} for t, r in got["items"]]
@@ -2919,6 +2922,17 @@ def _limits_in(text: str, own_words: bool) -> list:
     return out
 
 
+def _field_texts(v) -> list:
+    """Every string in a brief field's value (a string, a list of strings, or a dict of them, as a Clan field may hold)."""
+    if isinstance(v, str):
+        return [v]
+    if isinstance(v, dict):
+        return [t for x in v.values() for t in _field_texts(x)]
+    if isinstance(v, (list, tuple)):
+        return [t for x in v for t in _field_texts(x)]
+    return []
+
+
 def stated_limit(inp, scoring: list | None = None, rules: list | None = None) -> dict | None:
     """The tightest limit on the presentation any input states, ``{max_slides, source, derived}`` (``derived``: worked out from minutes), or None. Read from the buyer's
     rules and scored criteria (a rule or page limit that names a deck, presentation or slides), the brief's mandatories,
@@ -2929,8 +2943,9 @@ def stated_limit(inp, scoring: list | None = None, rules: list | None = None) ->
         if re.search(r"slides?|presentation|deck", text, re.I):
             found += [(int(m.group(1)), "the buyer's stated limit", False) for m in _STATED_LIMIT.finditer(text)]
     if inp is not None:
-        for m in ((inp.brief.get("mandatories") or {}).get("value") or []):
-            found += [(n, "the brief's stated limit", d) for n, d in _limits_in(m, False)]
+        for fid in ("mandatories", "budget_and_scope"):   # the Clan's structured fields first (owner, 2026-12-10): a limit in the scope or the mandatories
+            for m in _field_texts((inp.brief.get(fid) or {}).get("value")):
+                found += [(n, "the brief's stated limit", d) for n, d in _limits_in(m, False)]
         found += [(n, "the prompt's stated limit", d) for n, d in _limits_in(inp.prompt_text, True)]
         found += [(n, "an answer's stated limit", d) for q in (inp.answers or {}) for n, d in _limits_in(answer_text(inp, q), True)]
         found += [(n, "a document's stated limit", d) for dk in inp.docs.values() for n, d in _limits_in(re.sub(r"\[p\d+\]", " ", dk["text"]), False)]
@@ -2955,9 +2970,12 @@ def _length_for(profile: dict, scoring: list, rules: list, inp=None, sketch: boo
     if L.get("min_slides"):
         out["min_slides"] = L["min_slides"]
     stated = stated_limit(inp, scoring, rules) if L.get("respect_stated_limit") else None
-    if stated and not (stated["derived"] and stated["max_slides"] >= L["max_slides"]):   # an explicit limit is the real one, tighter or looser than our default; one worked out from minutes only ever tightens
+    follows = bool(stated) and "target" in L and L.get("target") is None and not stated["derived"]
+    if follows:   # UAT 2026-12-10: a type with no target of its own (a tender) aims at the limit the tender states, within the type's cap, sketch or not
+        out.update(max_slides=min(stated["max_slides"], L["max_slides"]), source=stated["source"], follows_stated=True, stated=stated["max_slides"])
+    elif stated and not (stated["derived"] and stated["max_slides"] >= L["max_slides"]):   # an explicit limit is the real one, tighter or looser than our default; one worked out from minutes only ever tightens
         out.update(max_slides=stated["max_slides"], source=stated["source"])
-    if sketch and spec.SKETCH_MAX_SLIDES < out["max_slides"]:
+    if sketch and spec.SKETCH_MAX_SLIDES < out["max_slides"] and not follows:
         out.update(max_slides=spec.SKETCH_MAX_SLIDES, source="a sketch: built from a short prompt alone")
     if out.get("min_slides", 0) > out["max_slides"]:
         del out["min_slides"]   # a limit under the profile's least wins: the deck cannot be asked to be both
@@ -3036,6 +3054,10 @@ def present_cap(length: dict, ask: dict | None = None, profile: dict | None = No
         note = f"{ask['held_from']} slides were asked for: a deck never presents more than {spec.PRESENT_CEILING}"
     if asked:
         t, src = asked, "asked for"
+    elif length.get("follows_stated"):   # a tender's own limit is its target and its limit (within the type's cap and the ceiling)
+        t, src = length["max_slides"], length["source"]
+        if t > spec.PRESENT_CEILING:
+            t, note = spec.PRESENT_CEILING, f"{length.get('stated', t)} slides are allowed: a deck never presents more than {spec.PRESENT_CEILING}"
     elif length.get("source") in _PERSON_LIMITS:
         t, src = length["max_slides"], length["source"]
         if t > spec.PRESENT_CEILING:
@@ -3044,13 +3066,14 @@ def present_cap(length: dict, ask: dict | None = None, profile: dict | None = No
         t, src = spec.PRESENT_MAX, f"the deck aims at {spec.PRESENT_MAX}"
     lim, lsrc = spec.PRESENT_CEILING, f"a deck never presents more than {spec.PRESENT_CEILING}"
     hard = (profile or {}).get("strict", {}).get("pitch_length") == "error"
-    if (hard or length.get("source") in _STATED_MAXIMA) and length["max_slides"] < lim:
+    if (hard or length.get("follows_stated") or length.get("source") in _STATED_MAXIMA) and length["max_slides"] < lim:
         lim = length["max_slides"]
         lsrc = length["source"] if length.get("source") != "profile" else f"the {(profile or {}).get('label', 'type').lower()}'s own limit"
     if t > lim:
         t, src = lim, lsrc
     return {"target": t, "limit": lim, "default": spec.PRESENT_MAX, "ceiling": spec.PRESENT_CEILING, "source": src, "limit_source": lsrc,
-            **({"asked": asked} if asked else {}), **({"note": note} if note else {})}
+            **({"asked": asked} if asked else {}), **({"note": note} if note else {}),
+            **({"follows_stated": True} if length.get("follows_stated") and not asked else {})}
 
 
 def reserve_id(sl: dict) -> str:
@@ -3093,6 +3116,21 @@ def _criterion_homes(story: list, pool: list, scoring: list) -> tuple:
                 if only:
                     break
     return sole, wanted
+
+
+def _team_criterion_home(story: list, tail: list, held: dict, scoring: list) -> list:
+    """The held team slide (at most one) to bring back when a scored criterion is about the team (spec.CRITERIA_HOME's team row) and no
+    presented slide answers it: no criterion_answer slide for it and no team slide in the story. Filled or not: a placeholder team slide is
+    presented marked to fill rather than leave a scored criterion unanswered."""
+    pat, homes = spec.CRITERIA_HOME[0][0], spec.CRITERIA_HOME[0][1]
+    for c in scoring:
+        texts = [p.get("text") or "" for p in c.get("parts") or []] + [str(c.get("criterion") or "")]
+        if not any(re.search(pat, t, re.I) for t in texts):
+            continue
+        if any(x.get("criterion") == c.get("criterion") for x in story) or any(x["type"] in homes for x in story):
+            continue
+        return [x for x in tail if id(x) in held and x["type"] in homes][:1]
+    return []
 
 
 def _take_lineup(story: list, tail: list, held: dict, built: dict, lineup: list, alts: set, core: set, mandatory: set, target, limit) -> tuple:
@@ -3209,6 +3247,23 @@ def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set 
         story.insert(_reserve_place(x, story, built), x)
         del held[id(x)]
         sole.add(id(x))
+    for x in _team_criterion_home(story, tail + moved + blank, held, scoring or []):   # UAT 2026-12-10: team scored (30% of the tender) is answered on a presented
+        if len(story) >= limit:                                         # slide: its team slide comes back even when only the person can fill it
+            break                                                       # (marked to fill, and named in what needs you), never left in the reserve
+        story.insert(_reserve_place(x, story, built), x)
+        del held[id(x)]
+        sole.add(id(x))
+        for lst in (moved, blank):
+            if x in lst:
+                lst.remove(x)
+    if present.get("follows_stated"):   # UAT 2026-12-10: a tender aims at its own stated limit: what was held only for length comes back, in the built order
+        for x in sorted((y for y in tail + moved if held.get(id(y)) == "over_cap" and not _unfilled(y)), key=lambda y: built.get(id(y), len(built))):
+            if len(story) >= target:
+                break
+            story.insert(_reserve_place(x, story, built), x)
+            del held[id(x)]
+            if x in moved:
+                moved.remove(x)
     from .show_work import sourced_chart   # noqa: PLC0415   deck-looks: a chart of sourced figures stays; a weaker text slide goes instead
     story, over = _trim(S, story, [], target, keep=sole | {id(x) for x in story if x["type"] in core or sourced_chart(x)}, mandatory=mandatory, messages=messages)
     for x in over:

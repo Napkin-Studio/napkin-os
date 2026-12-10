@@ -142,6 +142,24 @@ def _walk(node, found: list, drop_human: bool = False):
     return node
 
 
+def _human_cards(s: dict) -> bool:
+    """True when the slide holds a card a person fills (``human``)."""
+    return any(b.get("human") or any(isinstance(i, dict) and i.get("human") for i in b.get("items") or [])
+               for b in s.get("blocks") or [] if isinstance(b, dict))
+
+
+def _body(blocks: list) -> bool:
+    """True when cleaned blocks still say something on the slide (a text, an item, a row, a step), beyond a small meta line."""
+    for b in blocks:
+        if not isinstance(b, dict) or b.get("kind") == "small":
+            continue
+        if any((isinstance(i, dict) and str(i.get("text") or "").strip()) or (isinstance(i, (str, list)) and i) for i in b.get("items") or []):
+            return True
+        if any(str(b.get(k) or "").strip() for k in ("text", "quote", "answer", "from", "to")) or b.get("rows") or b.get("lines") or b.get("stats"):
+            return True
+    return False
+
+
 def scrub(deck: dict) -> dict:
     """Move the deck's open items to one appendix slide, in place. Returns ``{items, slides}``: how many were moved and from how many slides."""
     open_items, touched = [], 0
@@ -163,7 +181,14 @@ def scrub(deck: dict) -> dict:
         planning = take_planning_text(s)
         if planning:
             s["notes"] = "\n".join(planning) + ("\n\n" + str(s.get("notes") or "") if str(s.get("notes") or "").strip() else "")
-        s["blocks"] = [b for b in (_walk(b, found, presented) for b in s.get("blocks") or [] if not (isinstance(b, dict) and b.get("internal"))) if b]
+        before = list(found)
+        blocks = [b for b in (_walk(b, found, presented) for b in s.get("blocks") or [] if not (isinstance(b, dict) and b.get("internal"))) if b]
+        if presented and s["type"] != "title" and _human_cards(s) and not _body(blocks):
+            # UAT 2026-12-10: a must-show slide only a person can fill (a tender's team answer, a credentials deck's team and work) kept its
+            # headline alone once its cards left. Its 'To supply' cards stay on it instead: it reads as waiting for the person, never as a bare headline.
+            found[:] = before
+            blocks = [b for b in (_walk(b, found, False) for b in s.get("blocks") or [] if not (isinstance(b, dict) and b.get("internal"))) if b]
+        s["blocks"] = blocks
         if found:
             touched += 1
             on = str(s.get("title") or s.get("label") or sid)

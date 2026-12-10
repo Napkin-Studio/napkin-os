@@ -282,18 +282,14 @@ def test_a_tender_keeps_its_mandatory_and_scored_answers_presented(cap_on):
     shown = {r for x in pres for r in x.get("requirements", [])}
     assert mandatory and not {r for it in deck["reserve"] for r in it["requirements"] if r in mandatory} - shown   # never answered only in the reserve
     F = validate.run(deck, inp)
-    team = next(it for it in deck["reserve"] if it["type"] == "team")   # the fixture's team slide is only 'to supply' cards: it waits (package 4)
-    assert team["held"] == "to_supply" and "team" not in [x["type"] for x in pres]
-    assert [f["message"].split("'")[1] for f in F if f["check"] == "criteria_map"] == ["Team and personnel"]   # every other criterion is presented
-    top = deck["meta"]["needs_you"][0]   # owner decision 3: the deck is not held back; the unanswered criterion is the top line of what needs you
-    assert top["kind"] == "criterion" and "Team and personnel" in top["text"] and "supply the team" in top["text"] and top["reserve"] == team["id"]
-    pr = deck["meta"]["present"]   # type-flows: the tender's own line-up (its alternatives fill the room) now fits the target with all of the above
-    assert pr["target"] == 10 and pr["limit"] == 15 and len(pres) == 10
+    team = next(x for x in pres if x["type"] == "team")   # UAT 2026-12-10: a scored team criterion is answered on a presented slide, marked to fill
+    assert team["status"] == "needs_human" and not any(it["type"] == "team" for it in deck["reserve"])   # when only the person can fill it
+    assert not [f for f in F if f["check"] == "criteria_map"]   # every criterion is presented
+    pr = deck["meta"]["present"]   # the tender's own limit ('limited to 20 slides') is its target, held to the 15 ceiling
+    assert pr["target"] == pr["limit"] == 15 and len(pres) == 15 and pr.get("follows_stated")
     assert not [f for f in F if f["check"] in ("pitch_length", "pitch_cap") and f["level"] == "error"]
-    asked, inp2 = _type_build("tender_response", st=st, present={"max_slides": len(pres)})
-    assert {f["check"] for f in validate.run(asked, inp2) if f["level"] == "error"} == {"criteria_map"}   # only the criterion that waits for a person
-    filled, inp3 = _type_build("tender_response", st=st, present={"max_slides": len(pres) + 1, "add": [team["id"]]})
-    assert validate.summary(validate.run(filled, inp3))["pass"]   # asked for, the team slide is built in and every criterion is answered
+    asked, inp2 = _type_build("tender_response", st=st, present={"max_slides": 10})
+    assert len(_presented(asked)) <= 11 and "team" in [asked["slides"][x]["type"] for x in _presented(asked)]   # a person's ask is the target; the team stays
 
 
 def test_an_investor_gap_waiting_in_the_reserve_still_gets_its_question(cap_on):
