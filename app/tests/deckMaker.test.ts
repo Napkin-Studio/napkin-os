@@ -138,6 +138,13 @@ const L = vm.runInNewContext(`${logicRun}; DeckLogic`) as {
   pictureLimitPatch(data: unknown, by: string, at: string): { run: { picture_cap_raise: Record<string, unknown> } } | null
   makeSlides(data: unknown): { limit: number; presented: number; full: boolean; line: string; button: string; items: Record<string, { state: string; line: string }>; added: string[] } | null
   makeSlidePatch(data: unknown, id: string, by: string, at: string): { run: { add_slides: Record<string, unknown>[] } } | null
+  lineupOf(data: unknown): { type: string; label: string; count: number; changed: boolean; items: { key: string; type: string; label: string; on: boolean; fixed: boolean; alt: boolean }[] } | null
+  lineupPatch(data: unknown, key: string, on: boolean, by: string, at: string): { run: { lineup_choice: Record<string, unknown> | null } } | null
+  moreSlides(data: unknown): { items: { id: string; type: string; title: string; state: string; line: string }[]; add: { type: string; label: string; state: string; line: string }[]; full: boolean; line: string } | null
+  moreAddPatch(data: unknown, id: string, by: string, at: string): { run: Record<string, unknown> } | null
+  movableId(data: unknown, sid: string): string
+  moveOutPatch(data: unknown, sid: string, by: string, at: string): { run: Record<string, unknown> } | null
+  writeSlidePatch(data: unknown, type: string, by: string, at: string): { run: { write_slides: Record<string, unknown>[] } } | null
   reportLine(data: unknown): { known: boolean; errors: number | null; line: string }
   thumbsFromHtml(html: unknown): { w: number; h: number; css: string; fonts: string[]; ids: string[]; slides: Record<string, string> } | null
   railThumb(sid: string, thumbs: unknown, pngs: unknown): { kind: string; src: string }
@@ -7822,4 +7829,124 @@ test('deck-simple-page: a run the deck builder lost (no_run) offers Continue and
   m.click({}, 'build'); await settle()
   m.timers.splice(0).forEach(t => t.fn()); await settle()
   assert.equal(m.toastEl.textContent, 'The deck builder could not be reached just now. This page tries again by itself.')
+})
+
+// ── deck-lineup-ui (step 3 of the deck-type-flows design, owner 2026-12-10): the line-up at the storyline sign-off, More slides you can add,
+// Move out and Add a slide ──
+const LV = { type: 'creative_work', label: 'Creative work session', core: [],
+  lineup: [{ type: 'title', label: 'Cover' }, { type: 'insight', label: 'The insight' }, { type: 'proposition', label: 'The proposition' }, { type: 'territory', label: 'A route' }, { type: 'territory', label: 'A route' }],
+  alternatives: [{ type: 'audience', label: 'The audience' }, { type: 'idea', label: 'The idea' }], more: [{ type: 'risks', label: 'Risks' }, { type: 'timeline', label: 'Timeline' }] }
+const ANN = 'human:ann'
+
+test('lineupOf: the type\'s line-up ticked, its alternatives not; the person\'s choice for this type wins; the cover always stays', () => {
+  const lu = L.lineupOf({ run: { lineup: LV } })!
+  assert.deepEqual(plain(lu.items.map(x => [x.key, x.type, x.on, x.fixed, x.alt])), [
+    ['l0', 'title', true, true, false], ['l1', 'insight', true, false, false], ['l2', 'proposition', true, false, false], ['l3', 'territory', true, false, false],
+    ['l4', 'territory', true, false, false], ['a0', 'audience', false, false, true], ['a1', 'idea', false, false, true]])
+  assert.deepEqual(plain([lu.count, lu.changed]), [5, false])
+  const mine = L.lineupOf({ run: { lineup: LV, lineup_choice: { type: 'creative_work', lineup: ['title', 'insight', 'territory', 'territory', 'audience'], by: ANN, at: 't' } } })!
+  assert.deepEqual(plain(mine.items.filter(x => x.on).map(x => x.key)), ['l0', 'l1', 'l3', 'l4', 'a0'])
+  assert.equal(mine.changed, true)
+  const other = L.lineupOf({ run: { lineup: LV, lineup_choice: { type: 'credentials', lineup: ['title'], by: ANN, at: 't' } } })!
+  assert.equal(other.changed, false, 'a choice made for another deck type is not this one')
+  assert.equal(L.lineupOf({ run: { lineup: { ...LV, core: ['insight'] } } })!.items[1].fixed, true)
+  assert.equal(L.lineupOf({ run: {} }), null)
+  assert.equal(L.lineupOf({ run: { lineup: { lineup: [] } } }), null)
+})
+
+test('lineupPatch: untick or tick saves the person\'s line-up with who and when; back to the type\'s own clears it; the cover never goes', () => {
+  const d = { run: { lineup: LV } }
+  assert.deepEqual(plain(L.lineupPatch(d, 'l2', false, ANN, 't')), { run: { lineup_choice: { type: 'creative_work', lineup: ['title', 'insight', 'territory', 'territory'], by: ANN, at: 't' } } })
+  assert.deepEqual(plain(L.lineupPatch(d, 'a0', true, ANN, 't')!.run.lineup_choice!.lineup), ['title', 'insight', 'proposition', 'territory', 'territory', 'audience'])
+  const mine = { run: { lineup: LV, lineup_choice: { type: 'creative_work', lineup: ['title', 'insight', 'territory', 'territory'], by: ANN, at: 't' } } }
+  assert.deepEqual(plain(L.lineupPatch(mine, 'l2', true, ANN, 't2')), { run: { lineup_choice: null } })
+  assert.equal(L.lineupPatch(d, 'l0', false, ANN, 't'), null, 'the cover always stays')
+  assert.equal(L.lineupPatch(d, 'l1', true, ANN, 't'), null, 'already ticked')
+  assert.equal(L.lineupPatch(d, 'l2', false, 'You', 't'), null, 'a person: human:<id>')
+  assert.equal(L.lineupPatch({ run: { lineup: { ...LV, lineup: LV.lineup.slice(0, 2), alternatives: [] } } }, 'l1', false, ANN, 't'), null, 'never fewer than two slides')
+})
+
+test('storyline sign-off: the line-up is shown under the beats; a tick saves run.lineup_choice at once', async () => {
+  const m = mount(buildData({ ...storyRun(), lineup: LV }), undefined, {}, { me: { actor: 'human:ann', id: 'ann', name: 'Ann' } })
+  const h = m.app.innerHTML
+  assert.ok(h.includes('<div class="u-strong">Slides in the deck · 5</div>'), h)
+  assert.ok(h.includes('<button type="button" class="beat lu" data-lineup="l0" aria-pressed="true" disabled title="Always shown in this kind of deck"><span class="box" aria-hidden="true"></span><span class="lu-t">Cover</span><span class="note u-small">Always shown</span></button>'))
+  assert.ok(h.includes('data-lineup="a0" aria-pressed="false"><span class="box" aria-hidden="true"></span><span class="lu-t">The audience</span></button>'))
+  assert.ok(h.includes('Extra slides you can show'))
+  m.click({ lineup: 'l2' })
+  await new Promise(r => setTimeout(r, 0))
+  const w = m.writes.find(x => x.action === 'leave out The proposition')
+  assert.ok(w, 'the untick is the person\'s recorded choice')
+  const lc = (w!.obj as { run: { lineup_choice: Record<string, unknown> } }).run.lineup_choice
+  assert.deepEqual(plain([lc.type, lc.lineup, lc.by]), ['creative_work', ['title', 'insight', 'territory', 'territory'], 'human:ann'])
+  assert.equal(mount(buildData(storyRun())).app.innerHTML.includes('data-lineup'), false, 'no line-up (the agency pitch): nothing new on the sign-off')
+})
+
+const moreData = (run: Record<string, unknown> = {}, present: Record<string, unknown> = {}, extraReserve: unknown[] = []) => {
+  const d = heldData({ presented: 10, target: 10, limit: 15, movable: { s02: 'rv-insight-0a0b0c0d' }, ...present }, { lineup: LV, ...run })
+  d.deck.reserve = [...(d.deck.reserve as unknown[]), ...extraReserve]
+  return d
+}
+const MOVED = { id: 'rv-insight-0a0b0c0d', type: 'insight', title: 'Refill wins by being wanted', held: 'moved_out', why: 'w', refs: [], requirements: [], slide: slideOf('insight', 'drafted') }
+
+test('moreSlides: the slides written and held beside the deck, each with Add; Add a slide lists what the type can write on request', () => {
+  const m = L.moreSlides(moreData())!
+  assert.deepEqual(plain(m.items.map(x => [x.id, x.state])), [[CASE, 'offer']], 'a slide waiting for the person to fill (to supply) is not here')
+  assert.deepEqual(plain(m.add.map(x => [x.type, x.label, x.state])), [['risks', 'Risks', 'offer'], ['timeline', 'Timeline', 'offer']])
+  const moved = L.moreSlides(moreData({ move_out: [{ id: MOVED.id, by: ANN, at: 't' }] }, {}, [MOVED]))!
+  assert.deepEqual(plain(moved.items[1]), { id: MOVED.id, type: 'insight', title: 'Refill wins by being wanted', state: 'offer', line: 'You moved it out.' })
+  const back = L.moreSlides(moreData({}, {}, [MOVED]))!
+  assert.equal(back.items[1].state, 'asked', 'Add pressed on a slide moved out: it comes back with the next build')
+  const written = moreData({ write_slides: [{ type: 'risks', by: ANN, at: 't' }, { type: 'timeline', by: ANN, at: 't' }] })
+  written.deck.meta.lineup = { lineup: [], written: [{ type: 'risks', status: 'done' }, { type: 'timeline', status: 'waits', message: 'Writing a new slide needs a live build.' }] }
+  assert.deepEqual(plain(L.moreSlides(written)!.add), [{ type: 'timeline', label: 'Timeline', state: 'waits', line: 'Writing a new slide needs a live build.' }])
+  assert.equal(L.moreSlides(runData()), null)
+})
+
+test('Add, Move out and Add a slide are the person\'s recorded asks; Move out undoes an Add and Add undoes a Move out', () => {
+  const d = moreData()
+  assert.deepEqual(plain(L.moreAddPatch(d, CASE, ANN, 't')), { run: { add_slides: [{ id: CASE, by: ANN, at: 't' }] } })
+  assert.equal(L.movableId(d, 's02'), 'rv-insight-0a0b0c0d')
+  assert.equal(L.movableId(d, 's01'), '', 'the cover is not movable')
+  assert.deepEqual(plain(L.moveOutPatch(d, 's02', ANN, 't')), { run: { move_out: [{ id: 'rv-insight-0a0b0c0d', by: ANN, at: 't' }] } })
+  assert.equal(L.moveOutPatch(d, 's01', ANN, 't'), null)
+  assert.equal(L.moveOutPatch(d, 's02', 'Ann', 't'), null)
+  const moving = moreData({ move_out: [{ id: MOVED.id, by: ANN, at: 't' }] }, {}, [MOVED])
+  assert.equal(L.moveOutPatch(moving, 's02', ANN, 't2'), null, 'already moved out')
+  assert.deepEqual(plain(L.moreAddPatch(moving, MOVED.id, ANN, 't2')), { run: { move_out: [] } })
+  const added = moreData({ add_slides: [{ id: 'rv-insight-0a0b0c0d', by: ANN, at: 't' }] })
+  assert.deepEqual(plain(L.moveOutPatch(added, 's02', ANN, 't2')), { run: { add_slides: [] } })
+  assert.deepEqual(plain(L.writeSlidePatch(d, 'risks', ANN, 't')), { run: { write_slides: [{ type: 'risks', by: ANN, at: 't' }] } })
+  assert.equal(L.writeSlidePatch(d, 'insight', ANN, 't'), null, 'only a slide the type offers')
+  assert.equal(L.writeSlidePatch(moreData({ write_slides: [{ type: 'risks', by: ANN, at: 't' }] }), 'risks', ANN, 't2'), null, 'asked once')
+  const failed = moreData({ write_slides: [{ type: 'risks', by: ANN, at: 't' }] })
+  failed.deck.meta.lineup = { lineup: [], written: [{ type: 'risks', status: 'refused', message: 'The Deck agent could not write this slide. Try again later.' }] }
+  assert.deepEqual(plain(L.writeSlidePatch(failed, 'risks', ANN, 't2')), { run: { write_slides: [{ type: 'risks', by: ANN, at: 't2' }] } }, 'Try again: a new ask')
+})
+
+test('Review: More slides you can add after the deck, Move out on a slide, Add a slide; each press records the ask', async () => {
+  const me = { me: { actor: 'human:ann', id: 'ann', name: 'Ann' } }
+  const m = mount(moreData(), undefined, {}, me)
+  const h = m.app.innerHTML
+  assert.ok(h.includes('<div class="eyebrow rail-div" data-more-row>More slides you can add</div><div class="more-card" data-more="' + CASE + '"><span class="t">Case study: Halden Rail</span><button type="button" class="btn sm" data-more-add="' + CASE + '">Add</button></div>'), h)
+  assert.ok(h.includes('<div class="eyebrow rail-div" data-add-slide>Add a slide</div><div class="more-card" data-write="risks"><span class="t">Risks</span><button type="button" class="btn sm" data-write-slide="risks">Write this slide</button></div>'))
+  m.click({ writeSlide: 'risks' })
+  await new Promise(r => setTimeout(r, 0))
+  const w = m.writes.find(x => x.action === 'write a new slide')
+  assert.ok(w)
+  assert.deepEqual(plain((w!.obj as { run: { write_slides: { type: string; by: string }[] } }).run.write_slides.map(q => [q.type, q.by])), [['risks', 'human:ann']])
+  m.click({ moreAdd: CASE })
+  await new Promise(r => setTimeout(r, 0))
+  assert.ok(m.writes.find(x => x.action === 'add slide back'))
+  const one = mount(moreData(), undefined, {}, me)
+  one.click({ slide: 's02' })
+  assert.ok(one.app.innerHTML.includes('data-move-out="s02"'), 'Move out on a slide that can move')
+  one.click({ moveOut: 's02' })
+  await new Promise(r => setTimeout(r, 0))
+  const mo = one.writes.find(x => x.action === 'move slide out')
+  assert.ok(mo)
+  assert.deepEqual(plain((mo!.obj as { run: { move_out: { id: string }[] } }).run.move_out.map(q => q.id)), ['rv-insight-0a0b0c0d'])
+  const cover = mount(moreData())
+  cover.click({ slide: 's01' })
+  assert.equal(cover.app.innerHTML.includes('data-move-out="s01"'), false, 'the cover always stays')
 })

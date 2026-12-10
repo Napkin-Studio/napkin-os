@@ -574,6 +574,17 @@ main.build{--dk-head:140px}
 .appx{border:0;border-radius:var(--r-sm);background:transparent;font-family:var(--f-mono);font-size:11px;color:var(--tool-ink);padding:2px 8px;min-height:44px}
 .appx[aria-expanded="true"]{background:var(--tool-soft)}
 .rail-div{margin:12px 4px 8px}
+/* deck-lineup-ui: the line-up at the storyline sign-off (a tick per slide) and More slides you can add after the deck in the rail */
+.lu{width:100%;text-align:left;border:0;border-bottom:1px solid var(--line-soft);border-radius:0;background:transparent;color:var(--ink);align-items:center;min-height:44px;gap:12px}
+.lu:last-child{border-bottom:0}
+.lu .box{width:20px;height:20px;border-radius:4px;border:1.5px solid var(--line);flex:none;display:flex;align-items:center;justify-content:center;font-size:13px;line-height:1;color:var(--paper)}
+.lu[aria-pressed="true"] .box{border-color:var(--tool);background:var(--tool)}
+.lu[aria-pressed="true"] .box::after{content:"\2713"}
+.lu[disabled]{opacity:.75;cursor:default}
+.lu .lu-t{flex:1;min-width:0;font-size:15px}
+.more-card{display:flex;flex-direction:column;gap:6px;padding:10px;margin:0 4px 8px;border:1px dashed var(--line);border-radius:var(--r-sm);background:var(--paper)}
+.more-card .t{font-size:13px;font-weight:600;line-height:1.35}
+.more-card .note{margin:0}
 .rep{margin-top:14px;font-size:13px;color:var(--ink)}
 .rep .eyebrow{margin-right:8px}
 /* deck-big-slide: Review is slide rail | big slide | Booth, as PowerPoint, Slides and Keynote lay out their editors. The slide column holds
@@ -3219,6 +3230,134 @@ var DeckLogic = (function () {
     return { run: { add_slides: slideAsksOf(isObj(data) ? data.run : null).concat([{ id: id, by: str(by), at: str(at) }]) } };
   }
 
+  // ── The line-up and More slides you can add (deck-lineup-ui, step 3 of the deck-type-flows design, owner 2026-12-10) ──
+  // run.lineup is the engine's: the deck type's line-up, its alternatives, its core slides and the slide types it can add on request
+  // ({type, label} each). The person's choices are theirs, kept for every build (build_deck sends each): run.lineup_choice {type, lineup,
+  // by, at} (ticked at the storyline sign-off), run.move_out [{id, by, at}] (Move out on a presented slide) and run.write_slides
+  // [{type, by, at}] (Add a slide: written on request).
+  var SLIDE_TYPE = /^[a-z_]{1,40}$/;
+  function typeItems(v) { return (Array.isArray(v) ? v : []).filter(function (x) { return isObj(x) && typeof x.type === 'string' && SLIDE_TYPE.test(x.type); }).map(function (x) { return { type: x.type, label: str(x.label).trim() || x.type.replace(/_/g, ' ') }; }); }
+  /**
+   * What the storyline sign-off shows: { type, label, items: [{ key, type, label, on, fixed, alt }], count, changed }, the type's line-up
+   * then its alternatives, each ticked as the person left it (run.lineup_choice for this type), else as the type proposes. The cover and
+   * the type's core slides cannot be unticked. Null for a type that keeps its own order (no run.lineup).
+   */
+  function lineupOf(data) {
+    var run = isObj(data) && isObj(data.run) ? data.run : {}, lv = isObj(run.lineup) ? run.lineup : null;
+    var own = lv ? typeItems(lv.lineup) : [];
+    if (!own.length) return null;
+    var alts = typeItems(lv.alternatives), core = Array.isArray(lv.core) ? lv.core : [];
+    var ch = isObj(run.lineup_choice) && Array.isArray(run.lineup_choice.lineup) && (!run.lineup_choice.type || run.lineup_choice.type === lv.type) ? run.lineup_choice.lineup : null;
+    var left = {};
+    (ch || own.map(function (x) { return x.type; })).forEach(function (t) { left[t] = (left[t] || 0) + 1; });
+    var items = own.map(function (x, i) { return { key: 'l' + i, type: x.type, label: x.label, alt: false }; })
+      .concat(alts.map(function (x, i) { return { key: 'a' + i, type: x.type, label: x.label, alt: true }; }));
+    items.forEach(function (x) {
+      x.on = (left[x.type] || 0) > 0;
+      if (x.on) left[x.type] -= 1;
+      x.fixed = !x.alt && (x.type === 'title' || core.indexOf(x.type) >= 0);
+      if (x.fixed) x.on = true;
+    });
+    var chosen = items.filter(function (x) { return x.on; }).map(function (x) { return x.type; });
+    return { type: str(lv.type), label: str(lv.label), items: items, count: chosen.length,
+      changed: chosen.join(' ') !== own.map(function (x) { return x.type; }).join(' ') };
+  }
+  /**
+   * A slide ticked or unticked at the storyline sign-off: { run: { lineup_choice } }, the person's line-up with who and when, or
+   * { run: { lineup_choice: null } } when it is the type's own again. Null for a slide that always stays, the last slide, or no line-up.
+   */
+  function lineupPatch(data, key, on, by, at) {
+    var lu = lineupOf(data), it = lu ? lu.items.filter(function (x) { return x.key === key; })[0] : null;
+    if (!it || (it.fixed && !on) || it.on === !!on || !/^human:\S+$/.test(str(by)) || !str(at).trim()) return null;
+    var items = lu.items.map(function (x) { return x.key === key ? { type: x.type, on: !!on, alt: x.alt } : x; });
+    var chosen = items.filter(function (x) { return x.on; }).map(function (x) { return x.type; });
+    if (chosen.length < 2) return null;
+    var own = items.filter(function (x) { return !x.alt; }).map(function (x) { return x.type; });
+    return { run: { lineup_choice: chosen.join(' ') === own.join(' ') ? null : { type: lu.type, lineup: chosen, by: str(by), at: str(at) } } };
+  }
+  function movesOf(run) {
+    var seen = {};
+    return (isObj(run) && Array.isArray(run.move_out) ? run.move_out : []).filter(function (q) {
+      var ok = isObj(q) && typeof q.id === 'string' && RESERVE_ID.test(q.id) && !seen[q.id] && /^human:\S+$/.test(str(q.by)) && !!str(q.at).trim();
+      if (ok) seen[q.id] = true;
+      return ok;
+    }).map(function (q) { return { id: q.id, by: q.by, at: q.at }; });
+  }
+  function writesOf(run) {
+    var seen = {};
+    return (isObj(run) && Array.isArray(run.write_slides) ? run.write_slides : []).filter(function (q) {
+      var ok = isObj(q) && typeof q.type === 'string' && SLIDE_TYPE.test(q.type) && !seen[q.type] && /^human:\S+$/.test(str(q.by)) && !!str(q.at).trim();
+      if (ok) seen[q.type] = true;
+      return ok;
+    }).map(function (q) { return { type: q.type, by: q.by, at: q.at }; });
+  }
+  var MORE_HELD = { backup: true, over_cap: true, moved_out: true };
+  /**
+   * More slides you can add, after the deck: { items: [{ id, type, title, line, state }], add: [{ type, label, state, line }], full, line }.
+   * items are the slides written and held beside the deck (an alternative, one held for length, one the person moved out), each with Add
+   * (state as Make this slide's: offer, asked, limit, refused); one moved out and not yet built again says so. add is the Add a slide menu:
+   * the type's other slide types, written when asked (state offer, asked, waits for a live build, or refused, with the engine's words).
+   * Null for a deck built before the ten-slide target.
+   */
+  function moreSlides(data) {
+    var ms = makeSlides(data);
+    if (!ms) return null;
+    var x = isObj(data) ? data : {}, deck = x.deck, run = isObj(x.run) ? x.run : {};
+    var moving = {};
+    movesOf(run).forEach(function (q) { moving[q.id] = true; });
+    var items = (Array.isArray(deck.reserve) ? deck.reserve : []).filter(function (r) { return isObj(r) && own(ms.items, r.id) && MORE_HELD[r.held]; }).map(function (r) {
+      var it = ms.items[r.id], back = r.held === 'moved_out' && !moving[r.id];   // moved out, then Add pressed: it comes back with the next build
+      var st = r.held === 'moved_out' ? (back ? 'asked' : 'offer') : it.state;
+      return { id: r.id, type: str(r.type), title: str(r.title || (isObj(r.slide) && r.slide.title) || r.type).trim(), state: st,
+        line: back ? 'Asked for. The deck builds again with it in.' : r.held === 'moved_out' ? 'You moved it out.' : st === 'offer' ? '' : it.line };
+    });
+    var lv = isObj(run.lineup) ? run.lineup : {}, asked = {}, done = {};
+    writesOf(run).forEach(function (q) { asked[q.type] = true; });
+    var lm = deck && isObj(deck.meta) && isObj(deck.meta.lineup) && Array.isArray(deck.meta.lineup.written) ? deck.meta.lineup.written : [];
+    lm.forEach(function (w) { if (isObj(w) && typeof w.type === 'string') done[w.type] = w; });
+    var add = typeItems(lv.more).map(function (t) {
+      var w = done[t.type];
+      var st = w && w.status === 'done' ? 'done' : w && w.status === 'refused' && asked[t.type] ? 'refused' : w && w.status === 'waits' && asked[t.type] ? 'waits' : asked[t.type] ? 'asked' : ms.full ? 'limit' : 'offer';
+      return { type: t.type, label: t.label, state: st,
+        line: st === 'asked' ? 'Asked for. The deck builds again with it in.' : st === 'waits' || st === 'refused' ? str(w.message).trim() : st === 'limit' ? ms.line : '' };
+    }).filter(function (t) { return t.state !== 'done'; });
+    return { items: items, add: add, full: ms.full, line: ms.line };
+  }
+  /** Add, on a slide in More slides you can add: a slide the person moved out comes back (their Move out ask is taken back), any other is Make this slide's ask. */
+  function moreAddPatch(data, id, by, at) {
+    var run = isObj(data) && isObj(data.run) ? data.run : {}, mv = movesOf(run);
+    if (mv.some(function (q) { return q.id === id; })) return { run: { move_out: mv.filter(function (q) { return q.id !== id; }) } };
+    return makeSlidePatch(data, id, by, at);
+  }
+  /** The id a presented slide is moved out by (deck.meta.present.movable), or '' when it always stays (the cover, a core slide). */
+  function movableId(data, sid) {
+    var deck = isObj(data) && isObj(data.deck) ? data.deck : null, pr = deck && isObj(deck.meta) && isObj(deck.meta.present) ? deck.meta.present : null;
+    var id = pr && isObj(pr.movable) && typeof pr.movable[sid] === 'string' ? pr.movable[sid] : '';
+    return RESERVE_ID.test(id) ? id : '';
+  }
+  /**
+   * Move out, on a presented slide: { run: { move_out } } with { id, by, at } added; a slide the person had added from More slides goes back
+   * by taking that ask back ({ run: { add_slides } }). Null when the slide always stays, is already moved out, or `by` is not a person.
+   */
+  function moveOutPatch(data, sid, by, at) {
+    var id = movableId(data, sid), run = isObj(data) && isObj(data.run) ? data.run : {};
+    if (!id || !/^human:\S+$/.test(str(by)) || !str(at).trim()) return null;
+    var adds = slideAsksOf(run);
+    if (adds.some(function (q) { return q.id === id; })) return { run: { add_slides: adds.filter(function (q) { return q.id !== id; }) } };
+    var mv = movesOf(run);
+    if (mv.some(function (q) { return q.id === id; })) return null;
+    return { run: { move_out: mv.concat([{ id: id, by: str(by), at: str(at) }]) } };
+  }
+  /**
+   * Add a slide: { run: { write_slides } } with { type, by, at } added; after a refusal, Try again is a new ask (a new time) in its place.
+   * Null for a type the menu does not offer now, or not a person.
+   */
+  function writeSlidePatch(data, type, by, at) {
+    var m = moreSlides(data), t = m ? m.add.filter(function (x) { return x.type === type; })[0] : null;
+    if (!t || (t.state !== 'offer' && t.state !== 'refused') || !/^human:\S+$/.test(str(by)) || !str(at).trim()) return null;
+    return { run: { write_slides: writesOf(isObj(data) ? data.run : null).filter(function (q) { return q.type !== type; }).concat([{ type: type, by: str(by), at: str(at) }]) } };
+  }
+
   /**
    * The exported file's name: the deck's project, else its client, else "deck". Letters of any language stay ("Brúach Switch"
    * came out "Br-ach-Switch": UAT 5-tool run, 2026-11-26); anything else, a path included, is one hyphen. Never a placeholder
@@ -4380,7 +4519,7 @@ var DeckLogic = (function () {
     supplyCards: supplyCards, toSupply: toSupply, confirmList: confirmList, verifyPatch: verifyPatch, sourcedCounts: sourcedCounts, needsYou: needsYou, needsWord: needsWord, deckStatus: deckStatus,
     NEED_GROUPS: NEED_GROUPS, plural: plural, needsGroups: needsGroups, NEEDS_TOP: NEEDS_TOP, needRank: needRank, needsTop: needsTop, keptOut: keptOut, coverageFile: coverageFile, workingNotes: workingNotes, workingNotesPage: workingNotesPage,
     printPresentedOnly: printPresentedOnly, noPictures: noPictures,
-    pictureLimit: pictureLimit, pictureLimitPatch: pictureLimitPatch, pictureApprovals: pictureApprovals, pictureApprovePatch: pictureApprovePatch, pictureApprover: pictureApprover, makeSlides: makeSlides, makeSlidePatch: makeSlidePatch,
+    pictureLimit: pictureLimit, pictureLimitPatch: pictureLimitPatch, pictureApprovals: pictureApprovals, pictureApprovePatch: pictureApprovePatch, pictureApprover: pictureApprover, makeSlides: makeSlides, makeSlidePatch: makeSlidePatch, lineupOf: lineupOf, lineupPatch: lineupPatch, moreSlides: moreSlides, moreAddPatch: moreAddPatch, movableId: movableId, moveOutPatch: moveOutPatch, writeSlidePatch: writeSlidePatch,
     isPlaceholder: isPlaceholder, blockLines: blockLines, tableRows: tableRows, plainNotes: plainNotes, notesMoved: notesMoved, notesChip: notesChip, coverLook: coverLook, coverLogoFromHtml: coverLogoFromHtml, presented: presented, refsOf: refsOf, evidenceFor: evidenceFor, plainEvidence: plainEvidence, sourcesFor: sourcesFor,
     statusOf: statusOf, STATUS: STATUS, checksFor: checksFor, plainCheck: plainCheck, approveGate: approveGate, humanApproval: humanApproval, gateRequest: gateRequest,
     storyView: storyView, storyOf: storyOf, storyPatch: storyPatch, beatSource: beatSource, beatWords: beatWords, BEAT_MAX: BEAT_MAX, BEATS_MAX: BEATS_MAX,
@@ -6946,15 +7085,34 @@ var DeckSources = (function () {
   }
 
 
+  /**
+   * deck-lineup-ui: the slides the deck will show, at the storyline sign-off, as the deck type proposes them, then its alternatives. A tick
+   * saves the person's line-up (run.lineup_choice) at once; the deck is written to it. Nothing unticked is lost: it waits in More slides.
+   */
+  function lineupBody(s) {
+    var lu = s ? L.lineupOf(s.raw) : null;
+    if (!lu) return '';
+    var row = function (x) {
+      return '<button type="button" class="beat lu" data-lineup="' + esc(x.key) + '" aria-pressed="' + x.on + '"' + (x.fixed ? ' disabled title="Always shown in this kind of deck"' : '') + '>' +
+        '<span class="box" aria-hidden="true"></span><span class="lu-t">' + esc(x.label) + '</span>' + (x.fixed ? '<span class="note u-small">Always shown</span>' : '') + '</button>';
+    };
+    var main = lu.items.filter(function (x) { return !x.alt; }), alts = lu.items.filter(function (x) { return x.alt; });
+    return '<div class="card u-pad u-mt" data-lineup-box><div class="u-strong">Slides in the deck · ' + lu.count + '</div>' +
+      '<p class="note u-mb">Untick a slide to leave it out, or tick an extra one to show it. Nothing is lost: what you leave out waits in More slides you can add.</p>' +
+      '<div role="group" aria-label="Slides in the deck">' + main.map(row).join('') + '</div>' +
+      (alts.length ? '<div class="eyebrow u-mt">Extra slides you can show</div><div role="group" aria-label="Extra slides you can show">' + alts.map(row).join('') + '</div>' : '') +
+      (lu.changed ? '<p class="note u-mt" data-lineup-mine>Your choice. The deck is written to it.</p>' : '') + '</div>';
+  }
+
   function gateBody(gv, gate, s) {
     var st = gv.body === 'beats' && s ? storyNow(s) : null;
-    if (st) return storyBody(s, st);
+    if (st) return storyBody(s, st) + lineupBody(s);
     if (gv.body === 'beats') {
       return (Array.isArray(gate.beats) ? gate.beats : []).filter(L.isObj).map(function (b, bi) {
         var c = L.own(BASES, b.basis) ? BASES[b.basis] : BASES.brief;
         return '<div class="beat"><span class="n">' + esc(b.n) + '</span><div class="u-grow"><div class="u-strong">' + esc(b.title) + '</div><div class="mono eyebrow u-plain">' + esc(b.src) + '</div></div><span class="pill ' + c[1] + '">' + c[0] + '</span>' + boothInfo(bi) + '</div>';
       }).join('') +
-        (gate.more_beats ? '<div class="bcount">+ ' + esc(gate.more_beats) + ' more beats, then the appendix</div>' : '');
+        (gate.more_beats ? '<div class="bcount">+ ' + esc(gate.more_beats) + ' more beats, then the appendix</div>' : '') + lineupBody(s);
     }
     var tx = gv.body === 'territories' && s ? terrNow(s) : null;
     if (tx) return terrBody(tx, gv);   // deck-gate-edits: the routes the person can reword, and their own
@@ -8180,6 +8338,7 @@ var DeckSources = (function () {
         var x = s.deck.slides[sid];
         return thumb(sid, 'A' + (i + 1), x.title || x.section);
       }).join('') : '');
+    rail += moreRail(s);   // deck-lineup-ui: More slides you can add, after the deck
     var axHead = ax.selectable
       ? '<button class="appx" data-appendix="' + (view.appendix ? 'hide' : 'show') + '" aria-expanded="' + !!view.appendix + '" aria-label="' + (view.appendix ? 'Hide' : 'Show') + ' the ' + ax.count + ' appendix slides">+ ' + ax.count + ' appendix</button>'
       : '<span class="mono eyebrow u-plain">+ ' + esc(ax.count) + ' appendix</span>';
@@ -8207,10 +8366,39 @@ var DeckSources = (function () {
         '<div class="foot"><span data-foot-band>' + esc(L.footBand(sl, inAx ? 'A' + n : n)) + '</span></div></div>';   // package 51: as the engine's foot says it
     return '<main class="review' + boothOff() + '">' + nav +
       '<section class="stagecol"' + (real ? ' style="--ar:' + sv.ar + '"' : '') + '><div class="u-row rhead"><span class="mono u-small">' + (inAx ? 'Appendix ' : 'Slide ') + String(n).padStart(2, '0') + '</span><span class="pill ' + st.tone + '">' + st.label + '</span><div class="spacer"></div>' +
-        moveButton(s, id, 'act') + '<button class="btn sm" data-act="why">Why this slide</button>' + approve + reviewTools(s) + '</div>' +
+        moveButton(s, id, 'act') + (inAx ? '' : moveOutButton(s, id)) + '<button class="btn sm" data-act="why">Why this slide</button>' + approve + reviewTools(s) + '</div>' +
       aboutStrip(s, ds) + (upChanged.length ? '<div class="u-mb">' + changedNote() + '</div>' : '') +
       stage + notesStrip(sl, id, real) + checksStrip(s, id, sl) + '<div class="pfolds">' + downloadsFold(s) + '</div></section>' +   // package 59: the downloads Present held (package 65: the Evidence line is the Booth's Built from)
       boothAside(sideHtml(sideJob = boothJob('review', s.run, L.runView(s.run, s.deck), L.agentState(s.run))), panel, bm || picPart ? 'What you picked' : 'The whole deck') + '</main>';   // booth-agent: an agent at work on this deck (a build under way), else hidden
+  }
+
+  /**
+   * deck-lineup-ui: More slides you can add, after the deck in the rail: each slide written and held beside it, with Add, then Add a slide,
+   * the deck type's other slides, each written when asked for (a few seconds, on the next build).
+   */
+  function moreRail(s) {
+    var m = L.moreSlides(s.raw);
+    if (!m || (!m.items.length && !m.add.length)) return '';
+    var busy = picBusy();
+    var card = function (x) {
+      return '<div class="more-card" data-more="' + esc(x.id) + '"><span class="t">' + esc(x.title) + '</span>' +
+        (x.state === 'offer' || x.state === 'limit' ? '<button type="button" class="btn sm" data-more-add="' + esc(x.id) + '"' + (x.state === 'limit' || busy ? ' disabled' : '') + '>Add</button>' : '') +
+        (x.line ? '<p class="note u-small">' + esc(x.line) + '</p>' : '') + '</div>';
+    };
+    var write = function (t) {
+      return '<div class="more-card" data-write="' + esc(t.type) + '"><span class="t">' + esc(t.label) + '</span>' +
+        (t.state === 'offer' || t.state === 'limit' || t.state === 'refused' ? '<button type="button" class="btn sm" data-write-slide="' + esc(t.type) + '"' + (t.state === 'limit' || busy ? ' disabled' : '') + '>' + (t.state === 'refused' ? 'Try again' : 'Write this slide') + '</button>' : '') +
+        (t.line ? '<p class="note u-small">' + esc(t.line) + '</p>' : '') + '</div>';
+    };
+    return (m.items.length ? '<div class="eyebrow rail-div" data-more-row>More slides you can add</div>' + m.items.map(card).join('') : '') +
+      (m.add.length ? '<div class="eyebrow rail-div" data-add-slide>Add a slide</div>' + m.add.map(write).join('') : '');
+  }
+
+  /** deck-lineup-ui: Move out on a presented slide: it goes to More slides you can add. None on the cover or a slide the deck type always shows. */
+  function moveOutButton(s, sid) {
+    if (!L.movableId(s.raw, sid)) return '';
+    var busy = picBusy();
+    return '<button type="button" class="btn sm" data-move-out="' + esc(sid) + '" title="' + esc(busy ? 'The deck builder is still working on this deck' : 'Take it out of the deck. It waits in More slides you can add.') + '"' + (busy ? ' disabled' : '') + '>Move out</button>';
   }
 
   /** A slide's own tools in the Booth, under its view: the picture line and panel, the Production picker, Ask for a change (booth-plain: only when a slide is picked). */
@@ -9602,6 +9790,42 @@ var DeckSources = (function () {
       };
       if (window.clan && typeof window.clan.me === 'function') Promise.resolve().then(function () { return window.clan.me(); }).then(raiseWith, function () { raiseWith(null); });
       else raiseWith(null);
+      return;
+    }
+    if (a.lineup) {   // deck-lineup-ui: a slide ticked or unticked at the storyline sign-off (run.lineup_choice), saved at once
+      var lu = L.lineupOf(s.raw), lit = lu ? lu.items.filter(function (x) { return x.key === a.lineup; })[0] : null;
+      if (!lit) return;
+      var luAt = now(), luKey = a.lineup;
+      var luWith = function (m) {
+        var who = 'human:' + (String((m && (m.id || m.actor)) || '').replace(/^human:/, '').replace(/[^A-Za-z0-9_.@-]+/g, '-').replace(/^-+|-+$/g, '') || 'you');
+        var lp = L.lineupPatch(data(), luKey, !lit.on, who, luAt);
+        if (!lp) { toast(lit.fixed ? 'This slide is always shown in this kind of deck.' : 'A deck needs more slides than that.'); return render(); }
+        put(lp, (lit.on ? 'leave out ' : 'show ') + lit.label, 'slides in the deck');
+        render();
+      };
+      if (window.clan && typeof window.clan.me === 'function') Promise.resolve().then(function () { return window.clan.me(); }).then(luWith, function () { luWith(null); });
+      else luWith(null);
+      return;
+    }
+    if (a.moreAdd || a.moveOut || a.writeSlide) {   // deck-lineup-ui: Add, Move out and Add a slide, each the person's recorded ask; the deck builds again
+      if (picBusy()) { toast('The deck builder is still working on this deck.'); return; }
+      var lAt = now(), lKey = a.moreAdd || a.moveOut || a.writeSlide;
+      var lWith = function (m) {
+        var who = 'human:' + (String((m && (m.id || m.actor)) || '').replace(/^human:/, '').replace(/[^A-Za-z0-9_.@-]+/g, '-').replace(/^-+|-+$/g, '') || 'you');
+        var mp = a.moreAdd ? L.moreAddPatch(data(), lKey, who, lAt) : a.moveOut ? L.moveOutPatch(data(), lKey, who, lAt) : L.writeSlidePatch(data(), lKey, who, lAt);
+        if (!mp) { var mm = L.moreSlides(data()); toast(mm && mm.full && !a.moveOut ? mm.line : 'That is already asked for.'); return render(); }
+        var name = a.moveOut ? String((s.deck.slides[lKey] || {}).title || 'the slide')
+          : a.moreAdd ? String(((L.moreSlides(data()) || { items: [] }).items.filter(function (x) { return x.id === lKey; })[0] || {}).title || 'the slide')
+          : String(((L.moreSlides(data()) || { add: [] }).add.filter(function (x) { return x.type === lKey; })[0] || {}).label || 'the slide');
+        var wrote = put(mp, a.moveOut ? 'move slide out' : a.moreAdd ? 'add slide back' : 'write a new slide', name);
+        toast(a.moveOut ? 'Moving “' + name + '” out. The deck builds again without it.' : a.moreAdd ? 'Adding “' + name + '”. The deck builds again with it in.'
+          : 'Writing “' + name + '”. The deck builds again with it in.');
+        if (a.moveOut && view.slide === lKey) view.slide = null;
+        render();
+        if (mwOn()) thenBuild(wrote);
+      };
+      if (window.clan && typeof window.clan.me === 'function') Promise.resolve().then(function () { return window.clan.me(); }).then(lWith, function () { lWith(null); });
+      else lWith(null);
       return;
     }
     if (a.makeSlide) {   // package 40: build a held-back slide into the deck, as the person's recorded ask; never past the deck's limit
