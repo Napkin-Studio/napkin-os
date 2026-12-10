@@ -1,6 +1,6 @@
 {
  "agency_pitch": {
-  "html_sha256": "469ff44333edfb9af9212f02483ff4d5ef8012633caf736aa629143aba46f066",
+  "html_sha256": "389b4b0c63bd45be5a2d048a142606bdcba19c4a276883581a0c830d50efbfe5",
   "layouts_sha256": "567880fc55e459bb20dbcfad41476c00fcf7e527b41766b31a163c9b939546f0",
   "pptx": [
    [
@@ -110,9 +110,9 @@
      "Shape",
      [
       0.65,
-      2.35,
+      2.05,
       0.14,
-      3.95
+      4.61
      ],
      ""
     ],
@@ -121,9 +121,9 @@
      "Shape",
      [
       1.1,
-      2.3,
+      2.0,
       11.58,
-      4.0
+      4.66
      ],
      "What budget should the work fit, even as a range?"
     ],
@@ -212,7 +212,7 @@
      [
       0.65,
       2.3,
-      5.89,
+      4.05,
       0.35
      ],
      "The target"
@@ -223,7 +223,7 @@
      [
       0.65,
       2.75,
-      5.89,
+      4.05,
       2.74
      ],
      "5%"
@@ -234,7 +234,7 @@
      [
       0.65,
       5.69,
-      5.89,
+      4.05,
       0.91
      ],
      "By when\nin 12 months"
@@ -243,7 +243,7 @@
      "Hairline",
      "Connector",
      [
-      6.79,
+      4.95,
       2.05,
       0.0,
       4.55
@@ -254,10 +254,10 @@
      "slot:note",
      "Shape",
      [
-      7.09,
-      3.49,
-      5.59,
-      1.68
+      5.25,
+      2.32,
+      7.43,
+      4.02
      ],
      "Cut household use by 5% in 12 months"
     ],
@@ -378,9 +378,9 @@
      "Shape",
      [
       0.85,
-      4.63,
+      4.4,
       3.94,
-      1.96
+      2.19
      ],
      "I care about water, I just never think about it.\nIllustrative line, not a verbatim."
     ],
@@ -389,9 +389,9 @@
      "Shape",
      [
       5.97,
-      2.53,
+      1.71,
       6.52,
-      0.56
+      0.84
      ],
      "To agree."
     ],
@@ -400,7 +400,7 @@
      "Connector",
      [
       5.97,
-      3.69,
+      3.15,
       6.52,
       0.0
      ],
@@ -411,9 +411,9 @@
      "Shape",
      [
       5.97,
-      4.29,
+      3.75,
       6.52,
-      1.08
+      2.44
      ],
      "The brief names the gap between caring and connecting."
     ],
@@ -501,9 +501,9 @@
      "Shape",
      [
       0.65,
-      2.35,
+      2.05,
       0.14,
-      3.95
+      4.61
      ],
      ""
     ],
@@ -512,9 +512,9 @@
      "Shape",
      [
       1.1,
-      2.3,
+      2.0,
       11.58,
-      4.0
+      4.66
      ],
      "Adults 25 to 54 in the Lumen Water region."
     ],
@@ -617,7 +617,7 @@
       11.63,
       1.75
      ],
-     "Water is something I look after"
+     "Water is something I look after"
     ],
     [
      "StopLine",
@@ -903,9 +903,9 @@
      "Shape",
      [
       0.65,
-      1.8,
-      6.9,
-      4.04
+      1.51,
+      6.35,
+      2.71
      ],
      "Every drop has a story."
     ],
@@ -913,10 +913,10 @@
      "Hairline",
      "Connector",
      [
-      8.49,
-      1.8,
+      7.94,
+      1.51,
       0.0,
-      4.52
+      5.16
      ],
      null
     ],
@@ -924,10 +924,10 @@
      "TextBox 6",
      "Shape",
      [
-      8.77,
-      1.8,
-      3.91,
-      4.52
+      8.22,
+      1.51,
+      4.46,
+      5.16
      ],
      "Each household sees its own water story.\nIt links the tap to the person."
     ],
@@ -1083,7 +1083,7 @@
      "Shape",
      [
       5.04,
-      3.78,
+      3.79,
       7.44,
       1.04
      ],
@@ -1094,7 +1094,7 @@
      "Connector",
      [
       4.84,
-      4.92,
+      4.93,
       7.84,
       0.0
      ],
@@ -1105,7 +1105,7 @@
      "Shape",
      [
       5.04,
-      5.02,
+      5.03,
       7.44,
       0.54
      ],
@@ -1227,7 +1227,7 @@
   ]
  },
  "credentials": {
-  "html_sha256": "45fc15374b7d7204ef72761683272290fd3f96be72d6ec64bc1ab7f914e39497",
+  "html_sha256": "d0a196479f89b86c2576a3dd6ec228f61731bcb0bff88bccf2e0252ed932efb9",
   "layouts_sha256": "1753fa099f1f47c3aa4ab64af0f39643bbf161dd6e7c4ede588aeb59e684eae2",
   "pptx": [
    [
@@ -1902,9 +1902,9 @@
      "Shape",
      [
       0.85,
-      1.97,
+      2.4,
       11.63,
-      2.6
+      1.75
      ],
      "The real question is how busy families choose a quick dinner"
     ],
@@ -1913,7 +1913,7 @@
      "Shape",
      [
       0.85,
-      4.93,
+      4.5,
       7.89,
       0.6
      ],
@@ -2004,19 +2004,19 @@
      [
       0.65,
       0.94,
-      7.46,
-      1.24
+      12.03,
+      0.64
      ],
-     "Families with little time at the end of the day"
+     "Families with little time at the end of the day"
     ],
     [
      "Accent bar",
      "Shape",
      [
       0.65,
-      3.87,
+      3.44,
       0.14,
-      1.31
+      1.53
      ],
      ""
     ],
@@ -2025,9 +2025,9 @@
      "Shape",
      [
       1.1,
-      3.82,
+      3.39,
       11.58,
-      1.36
+      1.58
      ],
      "Busy families."
     ],
@@ -2126,9 +2126,9 @@
      "Shape",
      [
       0.65,
-      2.5,
+      2.25,
       0.14,
-      3.62
+      4.17
      ],
      ""
     ],
@@ -2137,9 +2137,9 @@
      "Shape",
      [
       1.1,
-      2.45,
+      2.2,
       11.58,
-      3.67
+      4.22
      ],
      "The brief and research set no rules here: to agree with the client."
     ],
@@ -2260,9 +2260,9 @@
      "Shape",
      [
       0.85,
-      4.75,
-      4.52,
-      1.85
+      4.4,
+      3.94,
+      2.19
      ],
      "I want it fast, and I still want to feel I did right by them.\nIllustrative line, not a verbatim."
     ],
@@ -2271,9 +2271,9 @@
      "Shape",
      [
       5.97,
-      2.53,
+      1.71,
       6.52,
-      0.56
+      0.84
      ],
      "To agree."
     ],
@@ -2282,7 +2282,7 @@
      "Connector",
      [
       5.97,
-      3.69,
+      3.15,
       6.52,
       0.0
      ],
@@ -2293,9 +2293,9 @@
      "Shape",
      [
       5.97,
-      4.29,
+      3.75,
       6.52,
-      1.08
+      2.44
      ],
      "Ardent Foods makes frozen meals for busy families."
     ],
@@ -2394,7 +2394,7 @@
      "Shape",
      [
       0.65,
-      2.05,
+      1.96,
       0.62,
       0.62
      ],
@@ -2405,7 +2405,7 @@
      "Shape",
      [
       0.65,
-      2.05,
+      1.96,
       0.62,
       0.62
      ],
@@ -2416,7 +2416,7 @@
      "Connector",
      [
       1.47,
-      2.36,
+      2.27,
       2.89,
       0.0
      ],
@@ -2427,9 +2427,9 @@
      "Shape",
      [
       0.65,
-      2.97,
+      2.88,
       3.71,
-      3.64
+      3.84
      ],
      "What number should move, from what starting point, and by when?"
     ],
@@ -2438,7 +2438,7 @@
      "Shape",
      [
       4.81,
-      2.05,
+      1.96,
       0.62,
       0.62
      ],
@@ -2449,7 +2449,7 @@
      "Shape",
      [
       4.81,
-      2.05,
+      1.96,
       0.62,
       0.62
      ],
@@ -2460,7 +2460,7 @@
      "Connector",
      [
       5.63,
-      2.36,
+      2.27,
       2.89,
       0.0
      ],
@@ -2471,9 +2471,9 @@
      "Shape",
      [
       4.81,
-      2.97,
+      2.88,
       3.71,
-      2.92
+      3.08
      ],
      "What budget should the work fit, even as a range?"
     ],
@@ -2482,7 +2482,7 @@
      "Shape",
      [
       8.97,
-      2.05,
+      1.96,
       0.62,
       0.62
      ],
@@ -2493,7 +2493,7 @@
      "Shape",
      [
       8.97,
-      2.05,
+      1.96,
       0.62,
       0.62
      ],
@@ -2504,7 +2504,7 @@
      "Connector",
      [
       9.79,
-      2.36,
+      2.27,
       2.89,
       0.0
      ],
@@ -2515,9 +2515,9 @@
      "Shape",
      [
       8.97,
-      2.97,
+      2.88,
       3.71,
-      2.92
+      3.84
      ],
      "When should the work go live, and when will you decide?"
     ],
@@ -2583,9 +2583,9 @@
      "Shape",
      [
       0.65,
-      2.45,
+      2.29,
       3.69,
-      3.64
+      4.04
      ],
      "We would like to come back with a first point of view on your brief."
     ],
@@ -2605,9 +2605,9 @@
      "Shape",
      [
       5.04,
-      2.45,
+      3.24,
       7.44,
-      2.11
+      2.34
      ],
      "Answer the questions the brief leaves open, so the work can be finished."
     ],
@@ -2771,8 +2771,13 @@
   ]
  },
  "investor_seed": {
+<<<<<<< HEAD
   "html_sha256": "3828abe923cadd12a063313c893250f6563d90fc323150a34056eb5604f4e633",
   "layouts_sha256": "05a21ec372850740526c973aaac2e8f551c528179bd06ee5a8ddabb5fa04cb84",
+=======
+  "html_sha256": "5a6f2fd2853e60e213afc3d3ef65236481a61e88668bc05f9a80b99c88c8fc5f",
+  "layouts_sha256": "1d35760ff9febc8b6258c54619971c1c97200665adcc9cdac05fefec41db17a2",
+>>>>>>> wip/deck-looks
   "pptx": [
    [
     [
@@ -2921,7 +2926,33 @@
      "Small farms lose water to guesswork"
     ],
     [
+<<<<<<< HEAD
      "Rectangle 5",
+=======
+     "slot:figure",
+     "Shape",
+     [
+      0.85,
+      5.18,
+      4.52,
+      1.42
+     ],
+     "Farms lose water to guesswork."
+    ],
+    [
+     "slot:points",
+     "Shape",
+     [
+      5.97,
+      3.13,
+      6.52,
+      1.64
+     ],
+     "Farms lose water to guesswork"
+    ],
+    [
+     "Rectangle 10",
+>>>>>>> wip/deck-looks
      "Shape",
      [
       0.65,
@@ -3015,7 +3046,7 @@
      "Shape",
      [
       0.65,
-      2.45,
+      2.04,
       1.2,
       0.12
      ],
@@ -3026,9 +3057,9 @@
      "Shape",
      [
       0.65,
-      2.7,
+      2.29,
       12.03,
-      2.74
+      3.64
      ],
      "12"
     ],
@@ -3037,7 +3068,7 @@
      "Shape",
      [
       0.65,
-      5.64,
+      6.13,
       7.77,
       0.48
      ],
@@ -3183,7 +3214,7 @@
      [
       0.9,
       2.28,
-      9.2,
+      11.53,
       4.27
      ],
      "Proposed (not given by the client): the team slide, in the founders' words [team]. To confirm: what the founders want investors to know about team."
@@ -3449,7 +3480,7 @@
   ]
  },
  "lumen_water": {
-  "html_sha256": "b41e971aba5db47def80a86c01a7567e0712fab5906c52b6c45a1a2c1331c7d0",
+  "html_sha256": "0ba941a2955dc55d9d4125cd390dec0222109fe3008fa8523fbdb105bebc0d59",
   "layouts_sha256": "0bb9ced1fc3973115303cb83ca3d9b2b763d17672cdeb52fda583b01dfcadb43",
   "pptx": [
    [
@@ -3636,18 +3667,18 @@
      "Shape",
      [
       5.97,
-      2.53,
+      1.71,
       6.52,
-      0.56
+      1.64
      ],
-     "Cut household use by 5% in 12 months"
+     "Cut household use by 5% in 12 months"
     ],
     [
      "Hairline",
      "Connector",
      [
       5.97,
-      3.69,
+      3.95,
       6.52,
       0.0
      ],
@@ -3658,9 +3689,9 @@
      "Shape",
      [
       5.97,
-      4.29,
+      4.55,
       6.52,
-      1.08
+      1.64
      ],
      "People see water as worth looking after"
     ],
@@ -3759,7 +3790,7 @@
      "Shape",
      [
       0.85,
-      1.5,
+      1.65,
       11.63,
       1.75
      ],
@@ -3770,18 +3801,18 @@
      "Shape",
      [
       0.85,
-      3.6,
+      3.75,
       7.89,
-      1.08
+      0.6
      ],
-     "People value water but never link it to their own tap."
+     "People value water but never link it to their own tap."
     ],
     [
      "Hairline",
      "Connector",
      [
       0.85,
-      4.88,
+      5.25,
       11.63,
       0.0
      ],
@@ -3792,9 +3823,9 @@
      "Shape",
      [
       0.85,
-      5.18,
+      5.55,
       5.92,
-      1.42
+      1.05
      ],
      "Background\nLumen Water is a regional water utility. Customers rarely think about water until a bill arrives."
     ],
@@ -3915,9 +3946,9 @@
      "Shape",
      [
       0.85,
-      4.63,
+      4.4,
       3.94,
-      1.96
+      2.19
      ],
      "I care about water, I just never think about it.\nIllustrative line, not a verbatim."
     ],
@@ -3926,9 +3957,9 @@
      "Shape",
      [
       5.97,
-      2.01,
+      1.71,
       6.52,
-      1.6
+      1.96
      ],
      "People care about water in the abstract but never connect it to the tap they use."
     ],
@@ -3937,7 +3968,7 @@
      "Connector",
      [
       5.97,
-      4.21,
+      4.27,
       6.52,
       0.0
      ],
@@ -3948,9 +3979,9 @@
      "Shape",
      [
       5.97,
-      4.81,
+      4.87,
       6.52,
-      1.08
+      1.32
      ],
      "The brief names the gap between caring and connecting."
     ],
@@ -4071,9 +4102,9 @@
      "Shape",
      [
       0.85,
-      4.83,
+      4.49,
       4.52,
-      1.76
+      2.11
      ],
      "Adults 25 to 54 in the Lumen Water region."
     ],
@@ -4082,9 +4113,9 @@
      "Shape",
      [
       5.97,
-      3.18,
+      2.79,
       6.52,
-      1.54
+      2.33
      ],
      "What we want them to do\nMake a small change at home this month."
     ],
@@ -4187,7 +4218,7 @@
       11.63,
       1.75
      ],
-     "Water is something I look after"
+     "Water is something I look after"
     ],
     [
      "StopLine",
@@ -4473,9 +4504,9 @@
      "Shape",
      [
       0.65,
-      1.8,
-      6.9,
-      4.04
+      1.51,
+      6.35,
+      2.71
      ],
      "Every drop has a story."
     ],
@@ -4483,10 +4514,10 @@
      "Hairline",
      "Connector",
      [
-      8.49,
-      1.8,
+      7.94,
+      1.51,
       0.0,
-      4.52
+      5.16
      ],
      null
     ],
@@ -4494,10 +4525,10 @@
      "TextBox 6",
      "Shape",
      [
-      8.77,
-      1.8,
-      3.91,
-      4.52
+      8.22,
+      1.51,
+      4.46,
+      5.16
      ],
      "Each household sees its own water story.\nIt links the tap to the person."
     ],
@@ -4631,7 +4662,7 @@
      "Shape",
      [
       0.65,
-      3.59,
+      3.78,
       3.69,
       1.6
      ],
@@ -4653,7 +4684,7 @@
      "Shape",
      [
       5.04,
-      3.59,
+      3.79,
       7.44,
       1.04
      ],
@@ -4664,7 +4695,7 @@
      "Connector",
      [
       4.84,
-      4.73,
+      4.93,
       7.84,
       0.0
      ],
@@ -4675,11 +4706,11 @@
      "Shape",
      [
       5.04,
-      4.83,
+      5.03,
       7.44,
-      1.04
+      0.54
      ],
-     "Agree the next working session and its date."
+     "Agree the next working session and its date."
     ],
     [
      "Rectangle 8",
@@ -4797,7 +4828,7 @@
   ]
  },
  "lumen_water_prompt": {
-  "html_sha256": "1b82c707baf48792fa15224de79b145df3ecf8b68a8d02b0be3c7f1f0e4cce2c",
+  "html_sha256": "80f15204c6f1ad9d0c5389ca253da8e08ba32f53110ebb53964d517010fa4979",
   "layouts_sha256": "993c7809be153923d321a86a47e567fbd8e785de19cfea3c36f2e171b5ac1386",
   "pptx": [
    [
@@ -4907,9 +4938,9 @@
      "Shape",
      [
       0.65,
-      2.35,
+      2.05,
       0.14,
-      3.95
+      4.61
      ],
      ""
     ],
@@ -4918,9 +4949,9 @@
      "Shape",
      [
       1.1,
-      2.3,
+      2.0,
       11.58,
-      4.0
+      4.66
      ],
      "What budget should the work fit, even as a range?"
     ],
@@ -5009,7 +5040,7 @@
      [
       0.65,
       2.3,
-      5.89,
+      4.05,
       0.35
      ],
      "The target"
@@ -5020,7 +5051,7 @@
      [
       0.65,
       2.75,
-      5.89,
+      4.05,
       2.74
      ],
      "5%"
@@ -5031,7 +5062,7 @@
      [
       0.65,
       5.69,
-      5.89,
+      4.05,
       0.91
      ],
      "By when\nin 12 months"
@@ -5040,7 +5071,7 @@
      "Hairline",
      "Connector",
      [
-      6.79,
+      4.95,
       2.05,
       0.0,
       4.55
@@ -5051,10 +5082,10 @@
      "slot:note",
      "Shape",
      [
-      7.09,
-      3.49,
-      5.59,
-      1.68
+      5.25,
+      2.32,
+      7.43,
+      4.02
      ],
      "Cut household use by 5% in 12 months"
     ],
@@ -5309,9 +5340,9 @@
      "Shape",
      [
       0.85,
-      4.63,
+      4.4,
       3.94,
-      1.96
+      2.19
      ],
      "I care about water, I just never think about it.\nIllustrative line, not a verbatim."
     ],
@@ -5320,9 +5351,9 @@
      "Shape",
      [
       5.97,
-      3.41,
+      2.73,
       6.52,
-      1.08
+      2.44
      ],
      "People care about water but do not link it to the tap they use."
     ],
@@ -5410,9 +5441,9 @@
      "Shape",
      [
       0.65,
-      2.94,
+      2.74,
       0.14,
-      2.63
+      3.07
      ],
      ""
     ],
@@ -5421,9 +5452,9 @@
      "Shape",
      [
       1.1,
-      2.89,
+      2.69,
       11.58,
-      2.68
+      3.12
      ],
      "Adults aged 25 to 54 in the region."
     ],
@@ -5526,7 +5557,7 @@
       11.63,
       1.75
      ],
-     "Water is something I look after"
+     "Water is something I look after"
     ],
     [
      "StopLine",
@@ -5689,9 +5720,9 @@
      "Shape",
      [
       0.65,
-      1.8,
-      6.9,
-      4.04
+      1.51,
+      6.35,
+      2.71
      ],
      "Every drop has a story."
     ],
@@ -5699,10 +5730,10 @@
      "Hairline",
      "Connector",
      [
-      8.49,
-      1.8,
+      7.94,
+      1.51,
       0.0,
-      4.52
+      5.16
      ],
      null
     ],
@@ -5710,10 +5741,10 @@
      "TextBox 6",
      "Shape",
      [
-      8.77,
-      1.8,
-      3.91,
-      4.52
+      8.22,
+      1.51,
+      4.46,
+      5.16
      ],
      "Each household sees its own water story.\nIt links the tap to the person."
     ],
@@ -5869,7 +5900,7 @@
      "Shape",
      [
       5.04,
-      3.78,
+      3.79,
       7.44,
       1.04
      ],
@@ -5880,7 +5911,7 @@
      "Connector",
      [
       4.84,
-      4.92,
+      4.93,
       7.84,
       0.0
      ],
@@ -5891,7 +5922,7 @@
      "Shape",
      [
       5.04,
-      5.02,
+      5.03,
       7.44,
       0.54
      ],
@@ -6013,7 +6044,7 @@
   ]
  },
  "tender_response": {
-  "html_sha256": "4e42c88b56a22528ed874167dc8ff9c2a1f12fa98b7c82dc130d975f1281fa47",
+  "html_sha256": "9c258b985b9ce8ca2550e84b5788effa1b7f2eea2adfce4880b17328a69efb17",
   "layouts_sha256": "14dc7ad28f2a1092dc43a6c032cefb1d18109dc88af91b4fe4109da2ad86107b",
   "pptx": [
    [
@@ -6033,9 +6064,9 @@
      "Shape",
      [
       0.65,
-      1.93,
+      2.62,
       10.39,
-      3.75
+      2.37
      ],
      "Harbour County Council: Recycling awareness"
     ],
@@ -6113,17 +6144,17 @@
      [
       0.65,
       0.94,
-      10.39,
-      0.57
+      6.44,
+      1.27
      ],
-     "What has to change, by how much and by when"
+     "What has to change, by how much and by when"
     ],
     [
      "Accent bar",
      "Shape",
      [
       0.65,
-      2.02,
+      2.72,
       1.04,
       0.14
      ],
@@ -6134,8 +6165,8 @@
      "Shape",
      [
       0.65,
-      2.31,
-      5.09,
+      3.01,
+      3.16,
       0.4
      ],
      "The target"
@@ -6145,9 +6176,9 @@
      "Shape",
      [
       0.65,
-      2.83,
-      5.09,
-      3.18
+      3.53,
+      3.16,
+      2.49
      ],
      "8%"
     ],
@@ -6157,7 +6188,7 @@
      [
       0.65,
       6.25,
-      5.09,
+      3.16,
       1.06
      ],
      "By when\nin 12 months"
@@ -6166,10 +6197,10 @@
      "Hairline",
      "Connector",
      [
-      5.95,
-      2.02,
+      4.02,
+      2.72,
       0.0,
-      5.28
+      4.67
      ],
      null
     ],
@@ -6177,10 +6208,10 @@
      "slot:note",
      "Shape",
      [
-      6.21,
-      3.25,
-      4.83,
-      2.82
+      4.28,
+      2.72,
+      6.76,
+      4.67
      ],
      "Raise household recycling by 8% in 12 months"
     ],
@@ -6404,7 +6435,7 @@
       0.82,
       1.3,
       3.9,
-      2.54
+      2.86
      ],
      "People recycle when it is easy and skip it when it is not"
     ],
@@ -6413,9 +6444,9 @@
      "Shape",
      [
       0.82,
-      5.06,
+      4.66,
       3.9,
-      2.28
+      2.68
      ],
      "I mean to, then the bin day comes round.\nIllustrative line, not a verbatim."
     ],
@@ -6424,9 +6455,9 @@
      "Shape",
      [
       5.24,
-      2.62,
+      2.13,
       5.63,
-      0.65
+      0.98
      ],
      "To agree."
     ],
@@ -6435,7 +6466,7 @@
      "Connector",
      [
       5.24,
-      3.96,
+      3.8,
       5.63,
       0.0
      ],
@@ -6446,9 +6477,9 @@
      "Shape",
      [
       5.24,
-      4.66,
+      4.5,
       5.63,
-      1.25
+      1.91
      ],
      "The council wants recycling raised."
     ],
@@ -6525,9 +6556,9 @@
      "Shape",
      [
       0.65,
-      1.7,
-      5.96,
-      3.1
+      1.46,
+      5.27,
+      3.06
      ],
      "Ready for bin day."
     ],
@@ -6535,10 +6566,10 @@
      "Hairline",
      "Connector",
      [
-      7.43,
-      1.7,
+      6.74,
+      1.46,
       0.0,
-      5.46
+      6.05
      ],
      null
     ],
@@ -6546,10 +6577,10 @@
      "TextBox 6",
      "Shape",
      [
-      7.66,
-      1.7,
-      3.38,
-      5.46
+      6.97,
+      1.46,
+      4.07,
+      6.05
      ],
      "Every household gets a simple weekly reminder.\nIt makes the habit easy."
     ],
@@ -6705,9 +6736,9 @@
      "Connector",
      [
       0.69,
-      2.03,
+      3.77,
       0.0,
-      1.58
+      0.81
      ],
      null
     ],
@@ -6716,18 +6747,18 @@
      "Shape",
      [
       0.95,
-      2.03,
+      3.77,
       10.09,
-      1.58
+      0.81
      ],
-     "What we measure: Household recycling rate"
+     "What we measure: Household recycling rate"
     ],
     [
      "slot:support",
      "Shape",
      [
       0.95,
-      3.96,
+      4.93,
       5.26,
       0.86
      ],
@@ -7008,9 +7039,9 @@
      "Shape",
      [
       0.65,
-      3.4,
+      3.31,
       3.19,
-      3.53
+      3.76
      ],
      "Each of your scored criteria is answered on its own slide, in your order."
     ],
@@ -7030,9 +7061,9 @@
      "Shape",
      [
       4.45,
-      3.4,
+      4.21,
       6.42,
-      2.05
+      2.18
      ],
      "Answer the questions the brief leaves open, so the work can be finished."
     ],
@@ -7110,7 +7141,7 @@
      [
       0.65,
       0.94,
-      7.41,
+      7.33,
       1.27
      ],
      "Your requirements, and where this deck answers them"

@@ -289,7 +289,11 @@ def test_notes_are_grouped_with_the_verbatim_words_and_their_refs(on, budgets, t
     bg = (inputs.load(FIX / "brief_object.json").brief.get("background") or {}).get("value")
     assert f"Background:\n- Background: {bg} [refs: brief:background]" in notes[sid]
     sid, au = _of(d, "audience")
-    assert "Also:\n" in notes[sid] and f"- {TWO_HALVES}" in notes[sid] and f"- {ALSO}" in notes[sid]
+    assert "Also:\n" in notes[sid] and f"- {ALSO}" in notes[sid]
+    # deck-looks round 3: text is fitted letter by letter (no blanket margin), so the cards sit lower on the slide and moving the second
+    # aside too would open a hole over the gate: it stays (layouts' aside-hole rule). Either way it is said once, on the slide or in the notes.
+    on_slide = any(TWO_HALVES in str(b.get("text") or "") for b in spec.shown_blocks(au))
+    assert on_slide != (f"- {TWO_HALVES}" in notes[sid])
     assert "Moved from the slide:" not in notes[_of(d, "idea")[0]]   # an aside is under its own heading, never twice
     # the checklist's notes check: every moved point is in the notes, one line, verbatim, with its refs
     for s_id in d["order"]:

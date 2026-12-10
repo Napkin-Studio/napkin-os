@@ -730,7 +730,9 @@ class Renderer:
         """The lines a text wraps to in ``w`` inches at ``size`` pt, as lists of words: greedy word wrap on the
         estimated glyph width. A no-break space (``NBSP``) glues two words, as it does in PowerPoint, so a glued
         pair is one unit here. This is the renderer's own wrap estimate (the tests use it to look for orphans)."""
-        caps = caps or (self.th.v3 and themes.is_figure(text))   # a figure is measured on the capitals' widths (digits run wide)
+        if self.th.v3 and (font or self.th.body) in (themes.LOOK_HEAD, themes.LOOK_BODY):   # deck-looks: letter by letter, in the font and
+            # in Arial (the wider wrap wins): text fills where our fonts are present and never runs over where Arial draws it
+            return themes.wrap_em(text, self._kx(w) * 72 / size, font or self.th.body, bold, caps, fonts=self._fit_fonts(font or self.th.body))
         wf = self._wf(bold, font, caps)
         per = max(1.0, self._kx(w) * 72 / (size * wf))
         lines = []
@@ -738,10 +740,6 @@ class Renderer:
             cur, row = 0, []
             for word in para.split(" "):
                 L = themes.char_units(word, wf)   # a wide (CJK) character counts about 1 em; Latin: len(word)
-                if self.th.v3 and word and L * 1.6 > per:   # deck-looks: a long word is measured as Arial sets it, letter by letter; one
-                    # wider than the line breaks inside itself where the brand font is missing, so it counts as the lines it would take
-                    La = themes.word_em(word.replace(NBSP, " "), bold, caps) / wf
-                    L = La if La > per else L
                 if not row:
                     cur, row = L, [word]
                 elif cur + 1 + L <= per:
@@ -759,6 +757,32 @@ class Renderer:
     def nlines(self, text, w, size, bold=False, font=None, caps=False) -> int:
         """Lines a text takes in ``w`` inches at ``size`` pt (the count of ``wrap``)."""
         return len(self.wrap(text, w, size, bold, font, caps))
+
+    #: deck-looks round 3: True on the measuring pass for the web (``render``): text is fitted in our fonts only, which a browser always
+    #: loads (the PowerPoint is fitted in them and in Arial, which a machine without them draws).
+    brand_fit = False
+
+    def _fit_fonts(self, font: str) -> tuple:
+        """The fonts a text in ``font`` is fitted in (theme.fit_fonts; our font alone on the web's measuring pass)."""
+        return (font,) if self.brand_fit and font in (themes.LOOK_HEAD, themes.LOOK_BODY) else themes.fit_fonts(font)
+
+    def _fill_big(self) -> bool:
+        """deck-looks round 3 (q_no_hole): few words are set larger than the old ladders allowed, so they fill their room (the look's
+        graphics on)."""
+        return bool(self.th.v3 and spec.GRAPHICS)
+
+    def set_w(self, text, w, size, bold=False, font=None, caps=False) -> float:
+        """deck-looks: the width in inches ``text`` actually takes when wrapped in ``w`` at ``size``: its widest line, in the font and in
+        Arial (the wider), never more than ``w``. A box this wide keeps the same lines, so a layout can set what sits beside the text
+        right after it instead of after the room it was offered."""
+        f = font or self.th.body
+        if not (self.th.v3 and f in (themes.LOOK_HEAD, themes.LOOK_BODY)):
+            return w
+        widest = 0.0
+        for row in self.wrap(text, w, size, bold, f, caps):
+            line = " ".join(row)
+            widest = max(widest, max(themes.text_em(line, ff, bold, caps) for ff in self._fit_fonts(f)) * themes.LINE_MARGIN)
+        return min(w, self._unk(widest * size / 72) + 0.05)
 
     def balance_w(self, text, w, size, bold=False, font=None) -> float:
         """The narrowest width, between 62% of ``w`` and ``w``, at which ``text`` still wraps to as many lines
@@ -1149,7 +1173,7 @@ class Renderer:
                                [self.para(CHIP, S.min, p.chip_fg, bold=True, align="c", track=1, cap=True)], anchor="middle")
                     th_ = hr - 0.2 - 0.55 * min(1.0, sc + 0.15)
                     if spec.GRAPHICS and self.th.v3 and sl is not None:   # deck-looks round 2: a tall frame sets its words larger, in its middle
-                        for big in (28, 26, 24, 22, 20, 18):
+                        for big in (44, 40, 36, 32, 28, 26, 24, 22, 20, 18):
                             if big > paras[0]["size"] and self.ph([dict(q, size=self.sz(big)) for q in paras], rcw - 0.5) <= th_ - 0.3:
                                 paras = [dict(q, size=self.sz(big)) for q in paras]
                                 break
@@ -1520,7 +1544,7 @@ class Renderer:
             return len(b["items"]) > 1
         return True
 
-    def stack(self, sl, blocks, x, y, w, bottom, role=False, fill=False, stretch_all=False):
+    def stack(self, sl, blocks, x, y, w, bottom, role=False, fill=False, stretch_all=False, big=False, middle=True):
         """Lay blocks top to bottom with the block looks, stepping the scale down until they fit above
         ``bottom`` (NoFit if they never do). A table followed by a single bullets block share a row when the
         table's content takes under 60% of the width. Returns the final y. ``sl`` None measures only.
@@ -1529,7 +1553,8 @@ class Renderer:
         and what height is left over goes into the cards and panels (they stretch, so the last one ends on
         ``bottom``); when nothing in the stack can stretch, the stack sits at the vertical middle of the area
         (at most 1 in down), so the space left is margin and not a hole under the content. ``stretch_all``
-        lets a single bar or number stretch too."""
+        lets a single bar or number stretch too. ``big`` (deck-looks round 3): a filling stack may go to the full upscales at any
+        density (a column beside a panel whose few words would otherwise sit over an empty foot)."""
         self._role = role
         bl = [b for b in blocks if not (b["kind"] in ("text", "small", "statement", "quote", "callout") and not str(b.get("text", "")).strip())]
         plan, i = [], 0
@@ -1562,7 +1587,7 @@ class Renderer:
             finally:
                 self._minh = 0.0
 
-        scales = (self._upscales() if fill else ()) + SCALES
+        scales = ((self.UPSCALES if big else self._upscales()) if fill else ()) + SCALES
         if self._scale_cap is not None:
             scales = tuple(x for x in scales if x <= self._scale_cap) or SCALES[-1:]
         for sc in scales:
@@ -1586,8 +1611,8 @@ class Renderer:
                 for k in idx:
                     extra[k] = slack / len(idx)
             else:
-                sparse = total < 0.40 * (bottom - y)   # a sparse slide sits at the middle of the body; otherwise at most 1 in down
-                off = slack / 2 if sparse else min(slack / 2, 1.0)
+                sparse = total < 0.40 * (bottom - y) or big   # a sparse slide sits at the middle of the body; otherwise at most 1 in down
+                off = (slack / 2 if sparse else min(slack / 2, 1.0)) if middle else 0.0
         yy = y + off
         for k, row in enumerate(plan):
             m = self._mark(sl) if sl is not None else 0
@@ -1729,10 +1754,12 @@ class Renderer:
         else:
             raise NoFit("title too long")
         bar = None
+        if blocks and big:   # deck-looks: the words start right after the title's widest line, not after the room it was offered
+            tw = self.set_w(s["title"], tw, size, True, self.th.head)
         if blocks:
             xr = self.x0 + tw + 0.9
             wr = self.x1 - xr
-            for sc in ((1.9, 1.7, 1.5, 1.35) if big else ()) + (1.25, 1.12, 1.0, 0.9, 0.8, 0.7):
+            for sc in ((2.2, 2.0, 1.9, 1.8, 1.7, 1.6, 1.5, 1.4, 1.35) if big else ()) + (1.25, 1.12, 1.0, 0.9, 0.8, 0.7):
                 bp = [self.para(str(b["text"]).strip(),
                                 {"statement": S.lead, "text": S.body, "small": S.small if spec.FINISH else S.caption + 1}[b["kind"]] * sc,
                                 p.mute if b["kind"] == "small" else p.fg,
@@ -1750,7 +1777,8 @@ class Renderer:
         if big:
             top += max(0.0, (avail - gh) * 0.45)
             if sl is self._cur and self._sid:
-                self.design_pt[self._sid] = {"title": tp[0]["size"], "text": bar[2][0]["size"] if bar else None}
+                self.design_pt[self._sid] = {"title": tp[0]["size"], "text": bar[2][0]["size"] if bar else None,
+                                             **({"cols": [round(tw, 3), round(bar[1], 3)]} if bar else {})}
         else:
             top += 0.45 if spec.LOOK_V2 else max(0.0, (avail - gh) / 2) * 0.85   # look change 2: one baseline, not floating to the middle
         m = self._mark(sl)
@@ -1906,11 +1934,14 @@ class Renderer:
                 continue
             if sl is None:
                 return
+            if sl is self._cur and self._sid and spec.GRAPHICS and self.th.v3 and not stacked:   # deck-looks round 3: the web sets the copy
+                self.design_pt[self._sid] = {"copy": size, "answer": ans[0]["size"] if ans else None,   # at these sizes, in these columns
+                                             "cols": [round(lw, 3), round(fw, 3)]}
             y = self.head(sl, s, dense)
             m = self._mark(sl)
             if spec.PITCH_READY and not self._pics:   # pitch-ready: no filled card that reads as an empty picture frame; the role note sits at the top, a rule over it
                 self.rect(sl, self.x0, cy, lw, 0.03, fill=p.acc_l)
-                self.stack(sl, rest, self.x0, cy + 0.3, lw - 0.3, cy + ch - 0.3 - nh, fill=False)
+                self.stack(sl, rest, self.x0, cy + 0.3, lw - 0.3, cy + ch - 0.3 - nh, fill=self._fill_big(), big=True, middle=False)
             else:
                 self.rect(sl, self.x0, cy, lw, ch, fill=p.card)
                 self.rect(sl, self.x0, cy, lw, 0.05, fill=p.acc_l)
@@ -1958,6 +1989,8 @@ class Renderer:
         pics = dict(self._pics)
         copy = mockup.copy_of(self.deck, cp)
         fonts = {"head": self.th.head, "body": self.th.body}
+        if mockup.kind_of(s["title"]) == "film" and self._fill_big():
+            return self._lay_storyboard(sl, s, cp, rest, copy, pics, fonts)
         for dense in (False, True):
             try:
                 y = self.head(None, s, dense)
@@ -1989,6 +2022,78 @@ class Renderer:
             self.mockups[self._sid] = {"kind": sc.kind, "pictures": list(sc.slots), "typographic": not sc.slots, "box": [round(v, 4) for v in box]}
             return
         raise NoFit("execution mock-up does not fit")
+
+    def _words_band(self, sl, left, y):
+        """The storyboard's words over its frames: the stack set as large as fits a band of 1.3 in (or, when it holds more, at its own
+        size). Returns the y under the words."""
+        W_ = self.x1 - self.x0
+        k = len(left)
+        if 2 <= k <= 3 and all(b["kind"] in ("text", "small", "statement", "role") for b in left):   # a few short lines side by side
+            cw = (W_ - 0.4 * (k - 1)) / k
+            try:
+                ys = [self.stack(None, [b], self.x0 + i * (cw + 0.4), y, cw, y + 1.0, fill=True, big=True, middle=False) for i, b in enumerate(left)]
+                if sl is not None:
+                    for i, b in enumerate(left):
+                        self.stack(sl, [b], self.x0 + i * (cw + 0.4), y, cw, y + 1.0, fill=True, big=True, middle=False)
+                return max(ys)
+            except NoFit:
+                pass
+        try:
+            return self.stack(sl, left, self.x0, y, W_, y + 1.3, fill=True, big=True, middle=False)
+        except NoFit:
+            return self.stack(sl, left, self.x0, y, W_, self.th.grid.body_end, fill=False)
+
+    def _lay_storyboard(self, sl, s, cp, rest, copy, pics, fonts):
+        """A film's mock-up as a storyboard across the slide (deck-looks round 3, owner 10 Dec 2026: the frames down one side left the words'
+        column over an empty foot): the role and the words the frames do not carry under the title across the width, then the frames in a
+        row with their lines under them, filling the rest of the body, the 'Mock-up' label under the row."""
+        from . import mockup   # noqa: PLC0415
+        g = self.th.grid
+        W_ = self.x1 - self.x0
+        for dense in (False, True):
+            try:
+                y = self.head(None, s, dense)
+            except NoFit:
+                continue
+            foot = g.body_end - self.PILL_H - 0.18
+            sc, left, top = None, [], y
+            for _ in range(3):   # the words over the frames take what the frames leave over; settle in a pass or two
+                try:   # the words over the frames set as large as a band of at most 1.3 in lets them
+                    wy = self._words_band(None, left, y) if left else y
+                except NoFit:
+                    sc = None
+                    break
+                top = wy + (0.3 if left else 0.05)
+                box = (self.x0, top, W_, foot - top)
+                if box[3] < 2.6:
+                    sc = None
+                    break
+                sc = mockup.scene(s["title"], box, copy, pics, fonts)
+                nxt = rest + mockup.left_blocks(sc, copy)
+                if nxt == left:
+                    break
+                left = nxt
+            else:
+                sc = None
+            if sc is None:
+                continue
+            if sl is None:
+                if self._ink is not None:
+                    self._ink.append(sc.box)
+                return
+            y = self.head(sl, s, dense)
+            if left:
+                m = self._mark(sl)
+                self._words_band(sl, left, y)
+                self._build(sl, m)
+            m = self._mark(sl)
+            self._paint_mockup(sl, sc)
+            self._mockup_pill(sl, sc.box[0], sc.box[1] + sc.box[3] + 0.18)
+            self._build(sl, m)
+            self.mockups[self._sid] = {"kind": sc.kind, "pictures": list(sc.slots), "typographic": not sc.slots,
+                                       "box": [round(v, 4) for v in sc.box], "words_top": round(y, 4)}
+            return
+        raise NoFit("storyboard does not fit")
 
     def _paint_mockup(self, sl, sc):
         """Paint a mock-up scene's ops from native shapes in the theme's tokens; a picture op draws the slot's picture (cropped to cover,
@@ -2032,7 +2137,8 @@ class Renderer:
 
         def panel(sl_, y, h):
             """The sketch panel at y, h inches tall (text sized to fit)."""
-            size = self.fit(lambda sz_: [self.para(t, sz_, p.inv_fg, self.th.head, line=1.1, after=8) for t in parts], pw - 0.8, h - 0.85, 26, 12)
+            size = self.fit(lambda sz_: [self.para(t, sz_, p.inv_fg, self.th.head, line=1.1, after=8) for t in parts], pw - 0.8, h - 0.85,
+                            40 if self._fill_big() else 26, 12)
             if sl_ is None:
                 return
             m = self._mark(sl_)
@@ -2045,7 +2151,7 @@ class Renderer:
         for dense in (() if wide_only else (False, True)):
             try:
                 y = self.head(None, s, dense)
-                self.stack(None, rest, self.x0, y, lw, g.body_end, fill=True)
+                self.stack(None, rest, self.x0, y, lw, g.body_end, fill=True, big=self._fill_big())
                 if sk:
                     panel(None, y, g.body_end - y)
             except NoFit:
@@ -2053,7 +2159,7 @@ class Renderer:
             if sl is None:
                 return
             y = self.head(sl, s, dense)
-            self.stack(sl, rest, self.x0, y, lw, g.body_end, fill=True)
+            self.stack(sl, rest, self.x0, y, lw, g.body_end, fill=True, big=self._fill_big())
             if sk:
                 panel(sl, y, g.body_end - y)
             return
@@ -2815,7 +2921,7 @@ class Renderer:
             cw = (W_ - G * (cols - 1)) / cols
             d = self.MARK_IN if not rows_mode else 0.5
             # deck-looks round 2 (q_no_hole): few words are set large, so the points fill the body instead of sitting over an empty band
-            sizes = ((40, 36, 32) if n <= 3 else (32, 30, 28, 26) if not rows_mode else (26, 24)) + \
+            sizes = ((44, 42, 40, 38, 36, 34, 32, 30) if n <= 3 else (36, 34, 32, 30, 28, 26) if not rows_mode else (30, 28, 26, 24)) + \
                 ((28, 26, 24, 22, 20, 18, 16, 14) if n <= 3 else (24, 22, 20, 18, 16, 14, 13, 12))
             for dense in (False, True):
                 try:
@@ -2823,8 +2929,12 @@ class Renderer:
                 except NoFit:
                     continue
                 avail = g.body_end - y0 - 0.2 - (self.ph(kick, W_) + 0.15 if kick else 0) - (self.ph(cap, W_) + 0.25 if cap else 0)
+                # deck-looks: a short last row of a grid (five points as 3 + 2) shares the full width, so no cell stands empty
+                last = n - (nrows - 1) * cols
+                cws = [cw if (rows_mode or i < (nrows - 1) * cols) else (W_ - G * (last - 1)) / last for i in range(n)]
                 for bsize in sizes:
                     tw = cw - (d + 0.25 if rows_mode else 0)
+                    tws = [c_ - (d + 0.25 if rows_mode else 0) for c_ in cws]
                     cells = []
                     for pt in pts:
                         ps = []
@@ -2832,8 +2942,8 @@ class Renderer:
                             ps.append(self.para(pt["heading"], bsize + 2, p.fg, self.th.head, bold=True, line=1.05, after=6))
                         ps.append(self.para(pt["text"], bsize, p.fg, line=1.2))
                         cells.append(ps)
-                    hs = [self.ph(c, tw) for c in cells]
-                    if not all(self._units_fit(pt["text"], tw, bsize, bold=False, font=self.th.body) for pt in pts):
+                    hs = [self.ph(c, tws[i]) for i, c in enumerate(cells)]
+                    if not all(self._units_fit(pt["text"], tws[i], bsize, bold=False, font=self.th.body) for i, pt in enumerate(pts)):
                         continue
                     if rows_mode:
                         rh = [max([max(hs[r * cols + c], d) for c in range(cols) if r * cols + c < n]) for r in range(nrows)]
@@ -2866,15 +2976,15 @@ class Renderer:
                         i = r * cols + c
                         if i >= n:
                             break
-                        x = self.x0 + c * (cw + G)
+                        x = self.x0 + c * (cws[i] + G)
                         m = self._mark(sl)
                         if rows_mode:
                             self._marker(sl, marks[i][0], marks[i][1], x, y, d)
-                            self.ptext(sl, x + d + 0.25, y + (0.04 if hs[i] < d else 0), tw, hs[i], cells[i], name="slot:points")
+                            self.ptext(sl, x + d + 0.25, y + (0.04 if hs[i] < d else 0), tws[i], hs[i], cells[i], name="slot:points")
                         else:
                             self._marker(sl, marks[i][0], marks[i][1], x, y, d)
-                            self.hairline(sl, x + d + 0.2, y + d / 2, x + cw, y + d / 2)
-                            self.ptext(sl, x, y + d + 0.3, tw, hs[i], cells[i], name="slot:points")
+                            self.hairline(sl, x + d + 0.2, y + d / 2, x + cws[i], y + d / 2)
+                            self.ptext(sl, x, y + d + 0.3, tws[i], hs[i], cells[i], name="slot:points")
                         self._build(sl, m)
                     y += rh[r] + gap
                 self._rec_slot(sl, "points")
@@ -2919,25 +3029,31 @@ class Renderer:
         paragraphs ``under`` it), the slide's other lines (``rest``) in a column to the right of a hairline, set as large as the body lets
         them. The block sits in the body's middle. The figure is the slide's own (a stats value, or a target its words state)."""
         S, p, g = self.th.scale, self.p, self.th.grid
-        lw = self._span(6) if rest else self.x1 - self.x0
-        rx = self.x0 + self._span(6) + g.G + 0.3
-        rw = self.x1 - rx
         kp = [self._kick(kicker, 16)] if kicker else []
         for dense in (False, True):
+            lw = self._span(6) if rest else self.x1 - self.x0
+            rx = self.x0 + self._span(6) + g.G + 0.3
+            rw = self.x1 - rx
             try:
                 y0 = self.head(None, s, dense)
             except NoFit:
                 continue
             avail = g.body_end - y0 - 0.2
-            for vs in (180, 160, 140, 120, 104, 96, 88, 80, 72):
-                if self.nlines(numfmt.format_text(val), lw, vs, True, self.th.head, True) <= 1 and self._units_fit(numfmt.format_text(val), lw, vs, True):
+            for vs in (240, 220, 200, 180, 160, 140, 120, 104, 96, 88, 80, 72):
+                fp = [self.para(val, vs, p.fg, self.th.head, bold=True, line=0.9)]
+                lh = 0.25 + (self.ph(kp, lw) + 0.1 if kp else 0) + self.ph(fp, lw) + (0.2 + self.ph(under, lw) if under else 0)
+                if self.nlines(numfmt.format_text(val), lw, vs, True, self.th.head, True) <= 1 and \
+                        self._units_fit(numfmt.format_text(val), lw, vs, True) and lh <= avail:
                     break
             else:
                 continue
-            fp = [self.para(val, vs, p.fg, self.th.head, bold=True, line=0.9)]
-            lh = 0.25 + (self.ph(kp, lw) + 0.1 if kp else 0) + self.ph(fp, lw) + (0.2 + self.ph(under, lw) if under else 0)
-            for bsize in (36, 32, 28, 26, 24, 22, 20, 18, 16, 14):
-                rp = [self.para(r, bsize, p.fg, line=1.25, after=10) for r in rest]
+            if rest:   # deck-looks: the lines start right after the figure (and what sits under it), not after the room it was offered
+                lw = max([self.set_w(numfmt.format_text(val), lw, vs, True, self.th.head, True)] +
+                         [self.set_w(q["t"], lw, q["size"], q.get("bold"), q.get("font")) for q in under + kp] + [self._span(3)])
+                rx = self.x0 + lw + g.G + 0.3
+                rw = self.x1 - rx
+            for bsize in ((64, 60) if len(rest) == 1 else ()) + (56, 52, 48, 44, 40, 36, 32, 28, 26, 24, 22, 20, 18, 16, 14):
+                rp = [self.para(r, bsize, p.fg, line=1.2, after=10) for r in rest]
                 rh = self.ph(rp, rw) if rp else 0
                 if rh <= avail and all(self._units_fit(r, rw, bsize) for r in rest):
                     break
@@ -2948,7 +3064,7 @@ class Renderer:
             if sl is None:
                 return
             if sl is self._cur and self._sid:
-                self.design_pt[self._sid] = {"figure": vs, "text": rp[0]["size"] if rp else None}
+                self.design_pt[self._sid] = {"figure": vs, "text": rp[0]["size"] if rp else None, "cols": [round(lw, 3), round(rw, 3)]}
             y = self.head(sl, s, dense) + 0.2
             block = max(lh, rh)
             top = y + max(0.0, (avail - block) * 0.45)
@@ -2966,7 +3082,7 @@ class Renderer:
             if rp:
                 m = self._mark(sl)
                 self.hairline(sl, rx - 0.3, top, rx - 0.3, top + block)
-                self.ptext(sl, rx, top + max(0.0, (block - rh) / 2), rw, rh, rp, name="slot:note")
+                self.ptext(sl, rx, top + max(0.0, (block - rh) / 2), rw, rh, rp, name="slot:note", anchor="middle")
                 self._build(sl, m)
                 self._rec_slot(sl, "note")
             return
@@ -2985,36 +3101,52 @@ class Renderer:
         """The route choice as cards side by side, filling the body (deck-looks round 2, owner 10 Dec 2026): one card per route, its name in the
         display face and its line under it; the recommended route's card (its own words say '(recommended)') carries an accent bar and is
         set on the dark ground, the others on the panel. The table's header is the kicker over the cards; the slide's other lines (the
-        question to the room) sit under them. Every word is the slide's own."""
+        question to the room) sit under them. Every word is the slide's own. Round 3: when a lean slide's budget held only some routes'
+        lines (the plan moves them row by row, the recommended route's last), the routes with their line are larger cards in a first row
+        and the others, by name, a lower row under them: nothing is shortened."""
         from . import designed   # noqa: PLC0415
         header, rts, lines = designed.route_set(s, s["blocks"])
         S, p, g = self.th.scale, self.p, self.th.grid
         W_, G = self.x1 - self.x0, 0.35
-        n = len(rts)
-        cw = (W_ - G * (n - 1)) / n
-        pad = 0.35
-        tw = cw - 2 * pad
+        has = [i for i, r in enumerate(rts) if r[2]]
+        two = bool(has) and len(has) < len(rts)
+        rows_ = [has, [i for i, r in enumerate(rts) if not r[2]]] if two else [list(range(len(rts)))]
+        pad, lpad = (0.32, 0.18) if two else (0.35, 0.18)   # the lower row (names only) is a slimmer card
+        geo = {}   # route index -> (row, column, cards in the row)
+        for r_, idx in enumerate(rows_):
+            for c_, i in enumerate(idx):
+                geo[i] = (r_, c_, len(idx))
+        cw_of = lambda k: (W_ - G * (k - 1)) / k   # noqa: E731
         kick = [self._kick(header, 16)] if header else []
         for dense in (False, True):
             try:
                 y0 = self.head(None, s, dense)
             except NoFit:
                 continue
-            for nsize, lsize in ((36, 26), (32, 24), (28, 22), (26, 20), (24, 18), (22, 16), (20, 15), (18, 14)):
+            for nsize, lsize in ((36, 26), (32, 24), (28, 22), (26, 20), (24, 18), (22, 16), (20, 15), (18, 14)) + (((16, 13),) if two else ()):
                 bot = [self.para(t, lsize + 2, p.fg, line=1.2, after=6) for t, _ in lines]
                 bh = self.ph(bot, W_) if bot else 0
                 kh = self.ph(kick, W_) + 0.15 if kick else 0
-                ch = g.body_end - y0 - 0.2 - kh - (bh + 0.3 if bot else 0)
+                total = g.body_end - y0 - 0.2 - kh - (bh + 0.3 if bot else 0)
                 cells = []
-                for name, rec, line, _ in rts:
+                for i, (name, rec, line, _) in enumerate(rts):
                     fg = p.inv_fg if rec and not p.dark else p.fg
                     base, tag = designed.route_parts(name)
-                    ps = ([self._kick(tag, 16)] if tag else []) + [self.para(base, nsize, fg, self.th.head, bold=True, line=1.05, after=10)]
+                    ns = nsize if geo[i][0] == 0 else min(nsize, 28)
+                    ps = ([self._kick(tag, 16)] if tag else []) + [self.para(base, ns, fg, self.th.head, bold=True, line=1.05, after=10 if line else 0)]
                     if line:
                         ps.append(self.para(line, lsize, fg, line=1.25))
                     cells.append(ps)
-                ok = all(self._units_fit(designed.route_parts(name)[0], tw, nsize, bold=True, font=self.th.head) for name, *_ in rts) and \
-                    all(self.ph(c, tw) + 2 * pad + 0.12 <= ch for c in cells) and ch >= 1.6
+                pads = {i: lpad if geo[i][0] else pad for i in geo}
+                tws = {i: cw_of(geo[i][2]) - 2 * pads[i] for i in geo}
+                if two:   # the lower row is as tall as its names need; the first row takes the rest
+                    lo_h = max(self.ph(cells[i], tws[i]) + 2 * lpad + 0.12 for i in rows_[1])
+                    hs = [total - lo_h - G, lo_h]
+                else:
+                    hs = [total]
+                ok = all(self._units_fit(designed.route_parts(rts[i][0])[0], tws[i], cells[i][-1 if not rts[i][2] else -2]["size"], bold=True,
+                                         font=self.th.head) for i in geo) and \
+                    all(self.ph(cells[i], tws[i]) + 2 * pads[i] + 0.12 <= hs[geo[i][0]] for i in geo) and hs[0] >= 1.6
                 if ok:
                     break
             else:
@@ -3028,19 +3160,25 @@ class Renderer:
                 self.ptext(sl, self.x0, y, W_, self.ph(kick, W_), kick, name="slot:routes")
                 y += self.ph(kick, W_) + 0.15
             for i, ((name, rec, line, _), ps) in enumerate(zip(rts, cells)):
-                x = self.x0 + i * (cw + G)
+                r_, c_, k_ = geo[i]
+                cw = cw_of(k_)
+                x = self.x0 + c_ * (cw + G)
+                yy = y + (hs[0] + G if r_ else 0)
+                ch = hs[r_]
                 m = self._mark(sl)
                 ground = (self.th.ink if not p.dark else p.card) if rec else p.card
                 if rec and not p.dark:   # on the dark card: the name and line in the dark ground's text colour, the tag in its accent
                     ps = [dict(q, color=self.th.accent_on_dark if (q is ps[0] and designed.route_parts(name)[1]) else self.th.on_dark) for q in ps]
-                self.rect(sl, x, y, cw, ch, fill=ground, name="Route card")
-                self.rect(sl, x, y, cw, 0.12, fill=self.th.accent if rec else p.rule, name="Route bar")
-                self.ptext(sl, x + pad, y + 0.12 + pad, tw, ch - 0.12 - 2 * pad, ps, name="slot:routes")
+                self.rect(sl, x, yy, cw, ch, fill=ground, name="Route card")
+                self.rect(sl, x, yy, cw, 0.12, fill=self.th.accent if rec else p.rule, name="Route bar")
+                pd = lpad if r_ else pad
+                self.ptext(sl, x + pd, yy + 0.12 + pd, cw - 2 * pd, ch - 0.12 - 2 * pd, ps, name="slot:routes",
+                           **({"anchor": "middle"} if r_ else {}))
                 self._build(sl, m)
             self._rec_slot(sl, "routes")
             if bot:
                 m = self._mark(sl)
-                self.ptext(sl, self.x0, y + ch + 0.3, W_, bh, bot, name="slot:question")
+                self.ptext(sl, self.x0, y + sum(hs) + G * (len(hs) - 1) + 0.3, W_, bh, bot, name="slot:question")
                 self._build(sl, m)
             return
         raise NoFit("the routes do not fit as cards")
@@ -3068,7 +3206,7 @@ class Renderer:
             except NoFit:
                 continue
             avail = g.body_end - y0 - 0.2
-            for size in ((72, 66, 60, 54, 48) if not side else (54, 48)) + (44, 40, 36, 32, 30, 28, 26, 24, 22):
+            for size in (tuple(range(84, 46, -2)) if not side else tuple(range(60, 46, -2))) + (44, 40, 36, 32, 30, 28, 26, 24, 22):
                 sp = [self.para(line, size, p.fg, self.th.head, bold=not italic, italic=italic, line=1.1)]
                 if not self._units_fit(line, tw, size, bold=not italic):
                     continue
@@ -3098,7 +3236,7 @@ class Renderer:
                 self.ptext(sl, self.x0 - 0.05, top - 0.35, 1.0, 1.1, qm, name="Quote mark")
             else:
                 self.box(sl, self.x0, top + 0.05, bar, sh - 0.05, self.th.accent, shape=MSO_SHAPE.RECTANGLE, name="Accent bar")
-            self.ptext(sl, self.x0 + pad, top, tw, sh, sp, name="slot:statement")
+            self.ptext(sl, self.x0 + pad, top, tw, sh, sp, name="slot:statement", **({"anchor": "middle"} if self._fill_big() else {}))
             self._build(sl, m)
             self._rec_slot(sl, "statement")
             if cp:
@@ -3760,12 +3898,16 @@ class Renderer:
     def _units_fit(self, text, w, size, caps=False, bold=True, font=None) -> bool:
         """Every unbreakable unit of ``text`` (a word, or the last two words ``glue`` joins) fits one line of ``w`` inches at ``size``: a
         display line must never break inside a word."""
-        caps = caps or (self.th.v3 and themes.is_figure(text))   # a figure is measured on the capitals' widths (digits run wide)
+        units = glue(str(text)).split(" ")
+        if self.th.v3:   # deck-looks: each unit, letter by letter, fits the line in the font and in Arial (where ours are missing)
+            per = self._kx(w) * 72 / size
+            fs = self._fit_fonts(font or self.th.head)
+            if not all(themes.text_em(u, f, bold, caps) * themes.WORD_MARGIN <= per for u in units if u for f in fs):
+                return False
+            if (font or self.th.head) in (themes.LOOK_HEAD, themes.LOOK_BODY):
+                return True
         wf = self._wf(bold, font or self.th.head, caps)
         per = self._kx(w) * 72 / (size * wf)
-        units = glue(str(text)).split(" ")
-        if self.th.v3 and not all(themes.word_em(u.replace(NBSP, " "), bold, caps) * size / 72 <= self._kx(w) for u in units if u):
-            return False   # deck-looks: a unit Arial sets wider than the line would break inside its word on a machine without our fonts
         return all(themes.char_units(u, wf) <= per for u in units)
 
     def _frame(self, sl, xs, top, bottom):
@@ -3815,7 +3957,7 @@ class Renderer:
             fig[-1] = (fig[-1][0], 0.0)
         elif len(pts) >= 2:   # no figure (an insight, an audience): the first point anchors the left column's foot, so the title's column
             first, pts = pts[0], pts[1:]   # is not a hole (phase 13 s04); a quote stays italic with its Illustrative caption under it
-            for fs in (30, 28, 26, 24, 22, 20, 18):
+            for fs in ((36, 34, 32) if self._fill_big() else ()) + (30, 28, 26, 24, 22, 20, 18):
                 ps = ([self._kick(first["heading"])] if first["heading"] else []) + \
                      [self.para(first["text"], fs, p.fg, self.th.head if not first["italic"] else None, bold=not first["italic"], italic=first["italic"], line=1.15)]
                 if first["caption"]:
@@ -3833,7 +3975,13 @@ class Renderer:
                 break
         else:
             raise NoFit("title and figure do not fit the column")
-        for bsize in (26, 24, 22, 20, 18, 16, 14):   # short points are set large (a lead), long ones step down to the body sizes
+        ih_want = 0.0   # round 3: the larger sizes leave room for the points' icons, so a larger word never costs an icon
+        if self._icons_on and self._fill_big():
+            from . import graphics   # noqa: PLC0415
+            heads_ = graphics.point_headings(s["blocks"])
+            if len(heads_) == len(pts) + (1 if (bool(fig) and not facts) else 0) and self._icon_ids(heads_):
+                ih_want = graphics.ICON_POINT_IN + graphics.ICON_GAP_IN
+        for bsize in ((40, 36, 32, 30, 28) if self._fill_big() else ()) + (26, 24, 22, 20, 18, 16, 14):   # short points are set large (a lead)
             groups = []
             for pt in pts:
                 ps = []
@@ -3844,7 +3992,7 @@ class Renderer:
                     ps.append(self.para(pt["caption"], S.body_floor, p.mute))
                 groups.append(ps)
             hs = [self.ph(ps, rtw) for ps in groups]
-            if sum(hs) + 2 * (len(hs) - 1) * 0.25 <= avail:
+            if sum(hs) + 2 * (len(hs) - 1) * 0.25 + (len(hs) * ih_want if bsize > 26 else 0) <= avail:
                 break
         else:
             raise NoFit("points too long for the column")
@@ -3886,7 +4034,7 @@ class Renderer:
                 y += 2 * gap
             if icon:
                 self._icon(sl, icon[i + (1 if anchor else 0)], rx + pad, y, graphics.ICON_POINT_IN)
-            self.ptext(sl, rx + pad, y + ih, rtw, h - ih, ps, name="slot:points")
+            self.ptext(sl, rx + pad, y + ih, rtw, h - ih, ps, name="slot:points", **({"anchor": "middle"} if self._fill_big() else {}))
             self._build(sl, m)
             y += h
         self._rec_slot(sl, "points")
@@ -4629,16 +4777,18 @@ class Renderer:
                     rhs.append(self.ph(ps, rw - 0.5) + (0.24 if hum else 0.0))
                 need = sum(rhs) + 0.2 * max(0, len(rows) - 1)
                 if need <= avail:
-                    fit = (hp, hh, ctop, left, rps, rhs, max(lh, need), avail)
+                    fit = (hp, hh, ctop, left, rps, rhs, max(lh, need), avail, lh, need)
                     break
             if fit:
                 break
         if not fit:
             raise NoFit("close too full")
-        hp, hh, ctop, left, rps, rhs, block, avail = fit
+        hp, hh, ctop, left, rps, rhs, block, avail, lh, need = fit
         if sl is None:
             return
         cy = ctop + (max(0.0, avail - block) * 0.4 if spec.GRAPHICS else 0.0)   # deck-looks round 2: the words sit in the space, not over a hole
+        # deck-looks round 3: the shorter column sits at the middle of the taller one, not over an empty foot
+        ly, ry = (cy + (block - lh) / 2, cy + (block - need) / 2) if spec.GRAPHICS and left and rows else (cy, cy)
         if sl is self._cur and self._sid:   # the web close sets its rows and its lead at these sizes
             self.design_pt[self._sid] = {"text": rps[0][-1]["size"] if rps else None, "lead": left[-1][0][0]["size"] if left else None,
                                          "title": hp[0]["size"] if hp else None}
@@ -4650,12 +4800,12 @@ class Renderer:
         self.hairline(sl, self.x0, ctop - 0.25, self.x1, ctop - 0.25)
         if left:
             m = self._mark(sl)
-            self._stack_paras(sl, self.x0, cy, lw - 0.15, left, "slot:statement")
+            self._stack_paras(sl, self.x0, ly, lw - 0.15, left, "slot:statement")
             self._build(sl, m)
             self._rec_slot(sl, "statement")
         if rows:
             self._frame(sl, (rx - g.G / 2,), ctop, g.body_end)
-        y = cy
+        y = ry
         for i, ((t, hum, head), ps, h) in enumerate(zip(rows, rps, rhs)):
             m = self._mark(sl)
             if hum:
@@ -5728,6 +5878,21 @@ def _strike_runs(prs) -> None:
                     r.text = r.text.replace("~~", "")
 
 
+def _web_design(deck, inp, master, theme, pictures, r) -> dict:
+    """deck-looks round 3 (owner: "web: fit against our fonts, they always load there"): the designed layouts' sizes measured again in our
+    fonts alone (``Renderer.brand_fit``), for the web. A slide whose layout comes out differently keeps the PowerPoint's sizes. Only under
+    the look's graphics (where design sizes exist); the PowerPoint itself is untouched."""
+    import tempfile   # noqa: PLC0415
+    w = Renderer(deck, inp, master, None, False, theme, pictures)
+    w.brand_fit, w.notes, w.no_plan, w.protect, w.clean = True, r.notes, r.no_plan, r.protect, r.clean
+    with tempfile.TemporaryDirectory() as td:
+        try:
+            w.render(Path(td) / "web.pptx", None)
+        except Exception:   # noqa: BLE001  the web then sets the PowerPoint's sizes, as before
+            return {}
+    return {sid: dz for sid, dz in w.design_pt.items() if w.layouts.get(sid) == r.layouts.get(sid) and sid not in w.fell_to}
+
+
 @numfmt.keeps_person_words
 def render(deck, inp, out: Path, master: Path | None = None, findings: list | None = None, animate=False, theme=themes.DEFAULT,
            layouts_out: Path | None = None, pictures: dict | None = None, picture_findings: list | None = None, placed: set | None = None,
@@ -5758,8 +5923,9 @@ def render(deck, inp, out: Path, master: Path | None = None, findings: list | No
         icons.update(r.icons_drawn)
         for sid, lid in r.fell_to.items():   # the web draws the layout the pptx fell to (B2, B3), not the plan's
             icons.setdefault(sid, {"layout": lid, "ids": []})["fell_to"] = lid
+        web_dz = _web_design(deck, inp, master, theme, pictures, r) if r.design_pt else {}
         for sid, dz in r.design_pt.items():   # deck-looks: a designed layout's sizes and markers, so the web sets the same
-            icons.setdefault(sid, {"layout": r.layouts.get(sid), "ids": []})["design"] = dz
+            icons.setdefault(sid, {"layout": r.layouts.get(sid), "ids": []})["design"] = web_dz.get(sid, dz)
         for sid, pts in r.bleed_pt.items():   # package 49: the web sets a bleed's words at the pptx's sizes, at its top (slide 7 sat lower)
             icons.setdefault(sid, {"layout": r.layouts.get(sid), "ids": []})["bleed_pt"] = pts
         for sid, m in r.mockups.items():   # spec.MOCKUPS: the web draws the same scene in the same box, only where the pptx drew one

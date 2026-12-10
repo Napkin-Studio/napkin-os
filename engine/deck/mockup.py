@@ -156,6 +156,12 @@ def _k(font: str, bold: bool, text: str) -> float:
 def wrap(text: str, w: float, size: float, font: str = "", bold: bool = False) -> list | None:
     """``text`` greedily wrapped to ``w`` inches at ``size`` pt (a little narrower than the QA's own count, so the QA's estimate holds),
     or None when one word is wider than the line."""
+    from .theme import LOOK_BODY, LOOK_HEAD, WORD_MARGIN, fit_fonts, text_em, wrap_em   # noqa: PLC0415
+    if spec.LOOK_V3 and font in (LOOK_HEAD, LOOK_BODY):   # deck-looks: letter by letter in the font and in Arial, as the QA measures it
+        per_em = max(w - 0.06, 0.1) * 72 / size
+        if any(text_em(word, f, bold) * WORD_MARGIN > per_em for word in str(text).split() for f in fit_fonts(font)):
+            return None
+        return [" ".join(r) for r in wrap_em(" ".join(str(text).split()), per_em, font, bold) if r]
     k = _k(font, bold, text)
     per = int(max(w - 0.06, 0.1) * 72 * 0.93 / (size * k))
     if per < 1:
@@ -486,6 +492,9 @@ def _film(sc: Scene, cp: dict, shots: list, pic: bool) -> None:
         per[holders[min(j * len(holders) // max(len(body), 1), len(holders) - 1)]].append(ln)
     if frames[-1][0] != "end" and end_line:
         per[-1].append(end_line)
+    if w > 2.0 * h:   # deck-looks round 3: a wide box (the storyboard across the slide) sets the frames in a row, each line under its frame
+        _film_row(sc, cp, frames, per, end_line)
+        return
     gy = 0.16
     fh = (h - gy * (n - 1)) / n   # the frames stacked down the left, each line beside its frame, as a storyboard sheet reads
     fw = min(fh * 16 / 9, w * 0.42)
@@ -495,26 +504,85 @@ def _film(sc: Scene, cp: dict, shots: list, pic: bool) -> None:
     tw = x + w - tx
     for i, (kind, ref) in enumerate(frames):
         fx, fy = x + 0.3, y + i * (fh + gy)
-        if kind in ("shot", "pic"):
-            sc.pic(fx, fy, fw, fh, ref if kind == "shot" else "picture")
-        elif kind == "sketch":
-            sc.rect(fx, fy, fw, fh, fill="panel", name="Mock-up sketch")
-            sc.rect(fx, fy + fh * 0.7, fw, fh * 0.3, fill="rule", name="Mock-up sketch")
-            hx = fx + fw * (0.35 + 0.25 * (ref % 2))
-            sc.rect(hx, fy + fh * 0.22, fh * 0.16, fh * 0.16, fill="mute", name="Mock-up sketch", shape="oval")
-            sc.rect(hx - fh * 0.06, fy + fh * 0.4, fh * 0.28, fh * 0.42, fill="mute", name="Mock-up sketch", shape="rrect", r=0.3)
-        else:
-            sc.rect(fx, fy, fw, fh, fill="ink", name="Mock-up end card")
-            used = sc.text(fx + 0.12, fy + 0.1, fw - 0.24, fh * 0.45, cp["brand"], 16, "on_dark", head=True, bold=True, max_lines=2,
-                           name="Mock-up brand")
-            if end_line:
-                sc.text(fx + 0.12, fy + 0.14 + used, fw - 0.24, fh - used - 0.24, end_line, 14, "on_dark", src=end_line, name="Mock-up line")
-        sc.rect(fx, fy, fw, fh, line="ink", name="Mock-up storyboard")
+        _frame(sc, cp, kind, ref, fx, fy, fw, fh, end_line)
         sc.text(x, fy, 0.28, height(1, MIN_PT), str(i + 1), MIN_PT, "ink", bold=True, max_lines=1, name="Mock-up shot")
         cy = fy
         for ln in per[i]:
             used = sc.text(tx, cy, tw, fy + fh - cy, ln, 16, "ink", src=ln, name="Mock-up frame line")
             cy += used + 0.04 if used else 0.0
+
+
+def _frame(sc: Scene, cp: dict, kind, ref, fx, fy, fw, fh, end_line: str, big: bool = False) -> None:
+    """One storyboard frame: a shot or the picture, a drawn sketch, or the end card (the brand and the line), in an ink outline."""
+    if kind in ("shot", "pic"):
+        sc.pic(fx, fy, fw, fh, ref if kind == "shot" else "picture")
+    elif kind == "sketch":
+        sc.rect(fx, fy, fw, fh, fill="panel", name="Mock-up sketch")
+        sc.rect(fx, fy + fh * 0.7, fw, fh * 0.3, fill="rule", name="Mock-up sketch")
+        hx = fx + fw * (0.35 + 0.25 * (ref % 2))
+        sc.rect(hx, fy + fh * 0.22, fh * 0.16, fh * 0.16, fill="mute", name="Mock-up sketch", shape="oval")
+        sc.rect(hx - fh * 0.06, fy + fh * 0.4, fh * 0.28, fh * 0.42, fill="mute", name="Mock-up sketch", shape="rrect", r=0.3)
+    else:
+        px_, py_ = (0.25, 0.25) if big else (0.12, 0.1)
+        sc.rect(fx, fy, fw, fh, fill="ink", name="Mock-up end card")
+        used = sc.text(fx + px_, fy + py_, fw - 2 * px_, fh * 0.45, cp["brand"], 28 if big else 16, "on_dark", head=True, bold=True,
+                       max_lines=2, name="Mock-up brand")
+        if end_line:
+            sc.text(fx + px_, fy + py_ + 0.04 + used, fw - 2 * px_, fh - used - 2 * py_ - 0.04, end_line, 24 if big else 14, "on_dark",
+                    src=end_line, name="Mock-up line")
+    sc.rect(fx, fy, fw, fh, line="ink", name="Mock-up storyboard")
+
+
+def _film_row(sc: Scene, cp: dict, frames: list, per: list, end_line: str) -> None:
+    """The storyboard across a wide box: the frames in a row (16:9), each numbered, its lines under it at one size (deck-looks round 3:
+    the frames and their lines fill the slide). The frames are as wide as the row allows while their lines can still be set at 18 pt or
+    more under them; else the frames and the size that set the lines largest."""
+    x, y, w, h = sc.box
+    n = len(frames)
+    gx = 0.3
+    font = sc.fonts.get("body", "")
+
+    def lines_size(tw, room):
+        for sz in range(28, MIN_PT - 1, -1):   # one size for every frame's lines: the largest at which each frame's lines fit under it
+            ok = True
+            for lines in per:
+                tot = 0.0
+                for ln in lines:
+                    got = wrap(ln, tw, sz, font)
+                    if not got:
+                        ok = False
+                        break
+                    tot += height(len(got), sz) + 0.06
+                if not ok or tot > room:
+                    ok = False
+                    break
+            if ok:
+                return sz
+        return None
+
+    best = None
+    for k in (1.0, 0.92, 0.84, 0.76, 0.68, 0.6):
+        fw = k * (w - gx * (n - 1)) / n
+        fh = fw * 9 / 16
+        room = h - fh - 0.2
+        if room < 0.4:
+            continue
+        sz = lines_size((w - gx * (n - 1)) / n - 0.4, room)
+        if sz is not None and (best is None or sz > best[0]):
+            best = (sz, fw, fh)
+        if sz is not None and sz >= 18:
+            break
+    size, fw, fh = best if best else (MIN_PT, (w - gx * (n - 1)) / n * 0.6, (w - gx * (n - 1)) / n * 0.6 * 9 / 16)
+    cw = (w - gx * (n - 1)) / n   # each frame's column: the frame centred over its lines
+    tw = cw - 0.4
+    for i, (kind, ref) in enumerate(frames):
+        cx = x + i * (cw + gx)
+        _frame(sc, cp, kind, ref, cx + (cw - fw) / 2, y, fw, fh, end_line, big=True)
+        cy = y + fh + 0.2
+        sc.text(cx, cy, 0.32, height(1, 16), str(i + 1), 16, "accent_ink", bold=True, max_lines=1, lo=16, name="Mock-up shot")
+        for ln in per[i]:
+            used = sc.text(cx + 0.4, cy, tw, y + h - cy, ln, size, "ink", lo=MIN_PT, src=ln, name="Mock-up frame line")
+            cy += used + 0.06 if used else 0.0
 
 
 def _print(sc: Scene, cp: dict, pic: bool) -> None:
