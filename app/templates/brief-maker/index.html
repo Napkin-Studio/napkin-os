@@ -909,7 +909,8 @@
   .b-gate-h{font-weight:600;color:var(--nd-warn);margin-bottom:4px}
   .lk-acc{display:grid;gap:8px;margin:8px 0 12px}
   .lk-acc label{display:grid;gap:4px;font-size:12px}
-  .lk-why{width:100%;box-sizing:border-box}
+  .lk-why{width:100%;box-sizing:border-box;min-height:4.6em;resize:vertical;font:inherit;font-size:13px;line-height:1.45;padding:8px 10px;border:1px solid var(--line,#d8d2c6);border-radius:8px;background:var(--bg);color:var(--text)}
+  .lk-left{margin:0;font-size:12.5px;line-height:1.45;color:var(--text)}
   .b-gate-oq{margin:8px 0 0;font-size:12px}
   .b-gate-l{list-style:none;display:grid;gap:3px;margin:0;padding:0}
   .b-gate-l button{all:unset;cursor:pointer;text-align:left;color:var(--nd-ink-soft);font:400 13px/1.4 var(--font-ui);text-decoration:underline;text-decoration-color:var(--nd-line);text-underline-offset:3px}
@@ -4878,8 +4879,13 @@
   // not in the list, so Next never lands where nothing is left to settle.
   function nextRow(){ return needsRows().filter(function(x){ return x.field||x.ref; })[0]||null; }
   var LOCK_REASON='Marked good as-is by the planner. Review note stays on record.';
+  // Accept the review notes, while it runs: {done, total}. The lock list draws its button from it, so every
+  // re-draw (one per write) shows the progress, and a second press starts nothing (UAT 2026-12-10: no
+  // progress for about 90 s, a second run beside the first; features/accept-review-notes).
+  var ACCEPT=null;
   // One action: one reason, one keep-as-is verdict per flagged part (the path overrideHere uses), then the lock.
   function acceptAndLock(why){
+    if(ACCEPT) return Promise.resolve(false);
     var lb=$('lockBtn'), seen={}, targets=[], otherBlockers=false, reason=String(why||'').trim()||LOCK_REASON;
     // Only a part-level bad verdict can be answered with a good verdict. Contested sources,
     // unverified findings, and other lock blockers have their own resolution flows.
@@ -4890,24 +4896,39 @@
     });
     if(!window.clan){ toast('Locking needs the Napkin host.'); return Promise.resolve(false); }
     if(lb) lb.disabled=true;
-    function failed(t){ if(lb) lb.disabled=false; toast(t); loadChain(); return false; }
+    if(targets.length){ ACCEPT={done:0, total:targets.length}; renderLock(); }
+    function failed(t){ ACCEPT=null; if(lb) lb.disabled=false; toast(t); loadChain(); renderLock(); return false; }
     function next(){
       if(!targets.length){
-        if(otherBlockers){ if(lb) lb.disabled=false; toast('The review notes are accepted. Resolve the other items above before locking.'); loadChain(); return false; }
+        var ran=!!ACCEPT; ACCEPT=null;
+        if(otherBlockers){ if(lb) lb.disabled=false; toast('The review notes are accepted. Resolve the other items above before locking.'); loadChain(); if(ran) renderLock(); return false; }
+        if(ran) renderLock();
         return postApprove(!!approveLocked());
       }
       return hostPost('/verdict',{target:targets.shift(), polarity:'good', rationale:reason}).then(function(res){
         if(!(res&&res.ok!==false&&!res.error)) return failed(hostErrText(res));
+        if(ACCEPT){ ACCEPT.done++; renderLock(); }
         return next();
       },function(){ return failed('That did not go through. Check your connection and try again.'); });
     }
     return next();
   }
   function lockListHtml(items, canAccept){
-    var more=items.length>8?items.length-8:0;
+    var more=items.length>8?items.length-8:0, seen={}, notes=0, others=0;
+    items.forEach(function(x){ var t=x.code==='bad_verdict'&&x.field&&x.field.key; if(t){ if(!seen[t]){ seen[t]=1; notes++; } } else others++; });
+    var acc='';
+    // Only review notes can be accepted here: with none in the list there is nothing for the button to do.
+    if(canAccept&&notes){
+      var nW=notes===1?'1 review note':notes+' review notes';
+      acc='<div class="lk-acc">'
+        +(others?'<p class="lk-left">'+esc('Accepting '+(notes===1?'it':'them')+' will not lock the brief yet: '+(others===1?'1 other item':others+' other items')+' in this list still '+(others===1?'needs':'need')+' you.')+'</p>':'')
+        +'<label class="muted">Reason, kept on record (you can change it)<textarea class="lk-why" rows="3">'+esc(LOCK_REASON)+'</textarea></label>'
+        +(ACCEPT?'<button type="button" class="lk-accept btn-primary" disabled aria-busy="true">Accepting '+Math.min(ACCEPT.done+1, ACCEPT.total)+' of '+ACCEPT.total+'…</button>'
+          :'<button type="button" class="lk-accept btn-primary">Accept '+nW+(others?'':' and lock')+'</button>')
+        +'</div>';
+    }
     return '<div class="b-gate-h">Needs you · '+items.length+'</div>'
-      +(canAccept?'<div class="lk-acc"><label class="muted">Reason, kept on record (you can change it)<input type="text" class="lk-why" value="'+esc(LOCK_REASON)+'"></label>'
-        +'<button type="button" class="lk-accept btn-primary">Accept the review notes and lock</button></div>':'')
+      +acc
       +'<ul class="b-gate-l">'+items.slice(0,8).map(function(x){ return '<li>'+lkItemHtml(x)+'</li>'; }).join('')+'</ul>'
       +(more?'<span class="b-gate-more">and '+more+' more, in Decisions</span>':'');
   }
