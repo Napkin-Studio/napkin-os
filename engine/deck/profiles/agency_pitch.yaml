@@ -59,7 +59,7 @@ questions:
 recipe:
   layouts:
     title: [cover_bleed, cover_image]
-    objective: [statement_points]
+    objective: [objective_panel, statement_points]   # deck-looks round 4: the target figure large with its lines beside it fills the slide (statement_points left an empty column)
     real_question: [reframe]
     insight: [picture_column, statement_points]   # deck-type-flows step 6: the person in their moment beside the words when the picture is made
     audience: [picture_column]

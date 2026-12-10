@@ -579,6 +579,10 @@ def available(rung: str, issue: dict, env: dict) -> tuple:
             return False, "a person chose this layout"
         if env["library"] and (env["library"].get(lid) or {}).get("group", "content") != "content":
             return False, "a cover, divider or closing layout is the deck's furniture and is never swapped for a content layout"
+        if issue.get("check") in LEAN_CHECKS and lid in ((env.get("prefer") or {}).get(s["type"]) or []):
+            # deck-looks round 4: another layout shows the same words, so a word-count finding never takes the deck type's own layout away
+            # (the objective's target panel, the proposition's shift line went to weaker layouts that were just as far over)
+            return False, "the deck type's recipe chose this layout; another layout shows the same words"
         alts = [a for a in lay.get("alternatives") or [] if a not in f.get("avoid", [])]
         return (bool(alts), "no untried alternative layout")
     if rung == "shorten":
@@ -935,7 +939,8 @@ def run(ctx: dict, m0: dict) -> dict:
 
     def env_for(m, fixes):
         return {"deck": m["deck"], "fixes": fixes, "policy": policy, "state": state, "library": ctx["library"], "shorten_ok": shorten_ok, "shorten_why": shorten_why,
-                "text_mode": ctx["prefs"].get("text_mode"), "density": ctx["prefs"].get("density") or "detailed"}
+                "text_mode": ctx["prefs"].get("text_mode"), "density": ctx["prefs"].get("density") or "detailed",
+                "prefer": ctx["prefs"].get("prefer") or {}}
 
     if replay:
         # replay: the recorded fixes, edits and verdicts are applied round by round; no model, no clock, and nothing is measured to DECIDE. But nothing recorded is

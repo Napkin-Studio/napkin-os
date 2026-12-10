@@ -431,3 +431,53 @@ def test_the_web_execution_sets_the_copy_at_the_pptx_size():
     assert 'style="grid-template-columns:3.4fr 8.2fr;--cps:80;--cpa:36;"' in out
     assert render_web._exec_sizes('<div class="body split exec framed">', {"copy": 40}) == '<div class="body split exec framed">'
     assert "--cps" in render_web.EXEC_CSS
+
+
+# ================================================================================================ round 4 (owner, 10 Dec 2026): weak spots
+def test_the_agency_objective_is_the_target_panel_first():
+    from deck import profiles
+    r = profiles.recipe(profiles.load("agency_pitch"), "pitch", "lean")
+    assert r["layouts"]["objective"][:2] == ["objective_panel", "statement_points"], \
+        "statement_points left an empty right column on the live Lumen objective; the panel fills the slide"
+
+
+def test_an_insights_sourced_figure_is_set_as_a_figure(graphics_on, tmp_path):
+    from deck.tests import test_look_v3_layouts as M
+    line = "68% guessed less than half their real daily use."
+    bl = [{"kind": "statement", "text": "People care about water, yet they cannot see the water they use."},
+          {"kind": "small", "text": line, "refs": ["brief:insight"], "evidence": True}]
+    assert designed.lead_figure(bl)[:2] == ("68%", "guessed less than half their real daily use.")
+    assert designed.lead_figure([dict(bl[1], text="Most guessed low.")]) is None, "only a line that opens on a figure"
+    d = M._deck()
+    sid = M._by_type(d)["insight"]
+    d["slides"][sid]["blocks"] = bl
+    d["slides"][sid].pop("layout", None)
+    d, _, _ = layouts.plan(d, prefs={"density": "lean", "prefer": {"insight": ["statement_quote"]}, "prefer_type": "agency_pitch"})
+    r, prs = M._render(d, tmp_path)
+    assert r.layouts[sid] == "statement_quote"
+    sl = M._slide_of(r, prs, sid)
+    fig = [sh for sh in sl.shapes if sh.name == "slot:figure" and sh.text_frame.text.startswith("68%")]
+    assert fig, "the figure beside the statement"
+    runs = [run for p in fig[0].text_frame.paragraphs for run in p.runs]
+    assert runs[0].text == "68%" and runs[0].font.size.pt >= 60
+    assert sum(sh.text_frame.text.count("guessed less") for sh in sl.shapes if sh.has_text_frame) == 1, "said once, not also as a caption"
+    assert r.design_pt[sid]["figure"] == runs[0].font.size.pt
+
+
+def test_a_lean_proposition_shows_two_reasons_to_believe_and_notes_the_rest():
+    rtbs = ["Lumen Water has served the region for 40 years.", "A weekly use note cut use by 5% in the 2025 smart meter pilot.",
+            "Smart meters already reach 38% of homes."]
+    s = {"type": "proposition", "blocks": [{"kind": "fromto", "from": "a", "to": "b"},
+                                           {"kind": "bullets", "title": layouts.RTB_TITLE, "items": [{"text": t, "refs": ["brief:x"]} for t in rtbs]}]}
+    assert [(m[0], m[1], m[2]) for m in layouts._rtb_moves(s)] == [(1, 2, rtbs[2])], "the third to the notes, word for word"
+
+
+def test_a_word_count_never_takes_the_recipes_layout_away():
+    from deck import repair
+    s = {"type": "objective", "layout": {"id": "objective_panel", "chosen_by": "rule", "alternatives": ["statement_points"]}}
+    env = {"deck": {"slides": {"s2": s}, "order": ["s2"]}, "fixes": {}, "policy": {}, "state": {"tried": set()}, "library": {},
+           "prefer": {"objective": ["objective_panel", "statement_points"]}}
+    ok, why = repair.available("switch_layout", {"slide": "s2", "check": "lean_words"}, env)
+    assert not ok and "recipe" in why, "another layout shows the same words"
+    assert repair.available("switch_layout", {"slide": "s2", "check": "min_font"}, env)[0], "a fit finding still may"
+    assert repair.available("switch_layout", {"slide": "s2", "check": "lean_words"}, {**env, "prefer": {}})[0]
