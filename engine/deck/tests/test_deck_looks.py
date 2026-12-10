@@ -332,3 +332,24 @@ def test_the_web_draws_the_route_cards_the_idea_and_the_placeholders(graphics_on
                                    [{"kind": "bullets", "items": [{"text": "A named lead.", "human": True}, {"text": "A planner.", "human": True}]}],
                                    "placeholder_card", {})
     assert ph.count('class="ph"') == 2 and "TO SUPPLY" in ph and "A named lead." in ph
+
+
+def test_the_approach_slide_takes_the_route_cards_too(graphics_on, tmp_path):
+    from types import SimpleNamespace
+
+    from deck import assemble, profiles, render_web
+    inp = SimpleNamespace(carried_routes={"territories": [{"name": "The Tap Tells", "thought": "Your tap knows", "their_words": ["Every drop counts"]},
+                                                          {"name": "Small Ask", "thought": "A little less"}]})
+    s = assemble.approach_slide(inp, profiles.load("credentials"))
+    header, rts, _ = designed.route_set(s, s["blocks"])
+    assert [r[0] for r in rts] == ["The Tap Tells", "Small Ask"] and rts[0][2] == "Your tap knows ('Every drop counts')"
+    html = render_web._designed_body(s, render_web._Slide(None), s["blocks"], "cards", {})
+    assert html.count('class="rt') >= 2 and "The Tap Tells" in html and "Your tap knows" in html
+    from deck.tests import test_look_v3_layouts as M
+    d = M._deck()
+    sid = M._by_type(d)["proposition"]
+    d["slides"][sid].update(type="approach", blocks=s["blocks"])
+    d["slides"][sid].pop("layout", None)
+    r, prs = M._render(d, tmp_path)
+    sl = prs.slides[d["order"].index(sid)]
+    assert len([sh for sh in sl.shapes if sh.name == "Route card"]) == 2, r.layouts[sid]

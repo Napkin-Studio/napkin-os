@@ -2973,10 +2973,11 @@ class Renderer:
         raise NoFit("the figure and its lines do not fit")
 
     def _lay_native_table(self, sl, s):
-        """native_table: the standard composition, except a route choice under the look's graphics (deck-looks round 2), drawn as route cards."""
-        if spec.GRAPHICS and self.th.v3 and s["type"] == "territory_choice":
+        """native_table and cards: the standard composition, except a route choice or the approach slide (its routes) under the look's
+        graphics (deck-looks round 2), drawn as route cards."""
+        if spec.GRAPHICS and self.th.v3 and s["type"] in ("territory_choice", "approach"):
             from . import designed   # noqa: PLC0415
-            if designed.routes(s["blocks"]) is not None:
+            if designed.route_set(s, s["blocks"]) is not None:
                 return self._lay_route_cards(sl, s)
         return self._lay_stack(sl, s)
 
@@ -2986,7 +2987,7 @@ class Renderer:
         set on the dark ground, the others on the panel. The table's header is the kicker over the cards; the slide's other lines (the
         question to the room) sit under them. Every word is the slide's own."""
         from . import designed   # noqa: PLC0415
-        header, rts, lines = designed.routes(s["blocks"])
+        header, rts, lines = designed.route_set(s, s["blocks"])
         S, p, g = self.th.scale, self.p, self.th.grid
         W_, G = self.x1 - self.x0, 0.35
         n = len(rts)
@@ -4793,7 +4794,7 @@ class Renderer:
                  "territory": "_lay_territory", "quote_cards": "_lay_quote", "role_grid": "_lay_role", "flow": "_lay_flow",
                  # the standard composition: the blocks stacked with their looks
                  "comparison_grid": "_lay_stack", "placeholder_card": "_lay_stack", "comparison": "_lay_stack", "big_number": "_lay_big_number",
-                 "kpi_row": "_lay_kpi_row", "timeline_strip": "_lay_timeline_strip", "native_table": "_lay_native_table", "cards": "_lay_stack",
+                 "kpi_row": "_lay_kpi_row", "timeline_strip": "_lay_timeline_strip", "native_table": "_lay_native_table", "cards": "_lay_native_table",
                  "cover_image": "_lay_cover_image", "section": "_lay_section", "image_text": "_lay_image_text", "image_left": "_lay_image_left",
                  "full_bleed_statement": "_lay_full_bleed", "frames_strip": "_lay_territory", "image_grid": "_lay_image_grid", "execution_visual": "_lay_execution",
                  "close": "_lay_close", "big_statement": "_lay_big_statement", "quote_full": "_lay_quote_full", "cards_split": "_lay_cards_split",

@@ -212,6 +212,36 @@ def routes(bl: list) -> tuple | None:
     return header, out, lines
 
 
+def approach_routes(bl: list) -> tuple | None:
+    """The approach slide (credentials: 'How we would approach it', assemble.approach_slide) as route cards: one list of two to
+    ROUTES_MAX routes, each 'Name: thought (lead line)' in the person's own words, split at its first colon into the card's name and its
+    line; the slide's other lines (where the routes came from) under the cards. Same shape as ``routes``; None when it is not one."""
+    lists = [b for b in bl if b["kind"] == "bullets"]
+    if len(lists) != 1 or any(b["kind"] not in ("bullets", "text", "small") for b in bl):
+        return None
+    its = [(i, str(it.get("text") if isinstance(it, dict) else it).strip()) for i, it in enumerate(lists[0].get("items") or [])]
+    its = [(i, t) for i, t in its if t]
+    if not ROUTES_MIN <= len(its) <= ROUTES_MAX or any(isinstance(it, dict) and it.get("human") for it in lists[0].get("items") or []):
+        return None
+    rts = []
+    for i, t in its:
+        name, sep, rest = t.partition(": ")
+        if not sep or not name.strip() or len(name) > 60:
+            return None
+        rts.append((name.strip(), False, rest.strip(), (lists[0], i)))
+    lines = [(_txt(b), b) for b in bl if b["kind"] in ("text", "small") and _txt(b)]
+    return str(lists[0].get("title") or "").strip(), rts, lines
+
+
+def route_set(s: dict, bl: list) -> tuple | None:
+    """The route cards a slide reads as: the route choice's table (``routes``) or the approach slide's list (``approach_routes``)."""
+    if s.get("type") == "territory_choice":
+        return routes(bl)
+    if s.get("type") == "approach":
+        return approach_routes(bl)
+    return None
+
+
 # ---------------------------------------------------------------------------------------------------------- the graphic choice (stage v)
 #: deck-looks (owner, 10 Dec 2026): an optional cheap call where Claude (Haiku, stages.MODELS['v']) reads each presented slide's words and
 #: returns a small spec per slide; code draws it. Claude never returns markup or words. A spec that fails ``check_pick`` is dropped for

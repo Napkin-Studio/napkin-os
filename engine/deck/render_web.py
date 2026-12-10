@@ -502,7 +502,7 @@ GRAPHICS_WEB = ("chart", "chart_full", "process_chevrons", "timeline_strip", "ma
 
 
 #: deck-looks (design 10 Dec 2026): the designed text layouts (deck/designed.py), drawn here in CSS at the pptx's own sizes.
-DESIGNED_WEB = ("numbered_points", "statement_quote", "big_number", "objective_panel", "native_table", "emphasis_bar", "placeholder_card")
+DESIGNED_WEB = ("numbered_points", "statement_quote", "big_number", "objective_panel", "native_table", "emphasis_bar", "placeholder_card", "cards")
 
 
 def _web_ids() -> tuple:
@@ -607,19 +607,20 @@ def _designed_body(s, b: "_Slide", bl: list, lid: str, dz: dict | None) -> str:
         side = f'<div class="sq-side">{rows}</div>' if rows else ""
         return (f'<div class="body v3 dz dz-sq{" wide" if not rows else ""}" style="--sq:{spx}px;--sqs:{upx}px">{title}'
                 f'<div class="sq-wrap"><div class="sq-main">{mark}<div>{st}{cp}</div></div>{side}</div></div>')
-    if lid == "native_table":   # deck-looks round 2: the route choice as cards (render_pptx._lay_route_cards); any other table as before
-        got = designed.routes(bl) if s["type"] == "territory_choice" else None
+    if lid in ("native_table", "cards"):   # deck-looks round 2: the route choice / the approach as cards (render_pptx._lay_route_cards)
+        got = designed.route_set(s, bl)
         if got is None:
             return ""
         header, rts, lines = got
         npx, lpx = round((dz.get("name") or 28) * 2), round((dz.get("text") or 22) * 2)
-        tb = next(x for x in bl if x["kind"] == "table")
+        tb = next((x for x in bl if x["kind"] == "table"), None)
         cards = ""
         for i, (name, rec, line, kv) in enumerate(rts):
             b.f += 1
-            ln = b.rv("rt-l", _e(line), "p", 120, part=_ip(kv[0], kv[1]) if kv else None) if line else ""
+            own = tb is None and kv is not None   # the approach: the card is the list's item, name and line in one
+            ln = b.rv("rt-l", _e(line), "p", 120, part=None if own else (_ip(kv[0], kv[1]) if kv else None)) if line else ""
             base, tag = designed.route_parts(name)
-            cards += (f'<div class="rt{" rec" if rec else ""}"{_pa(_ip(tb, i + 1))}><i class="rt-bar"></i>{_kick(b, tag, "rt-k") if tag else ""}'
+            cards += (f'<div class="rt{" rec" if rec else ""}"{_pa(_ip(kv[0], kv[1]) if own else _ip(tb, i + 1))}><i class="rt-bar"></i>{_kick(b, tag, "rt-k") if tag else ""}'
                       f'{b.rv("rt-n", _e(base), "p", 120)}{ln}</div>')
         foot = ""
         for t_, x in lines:
