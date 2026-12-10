@@ -121,6 +121,10 @@ run "plans_production_with_uats_settings" {
     error_message = "both picture steps read the relay's Runway key"
   }
   assert {
+    condition     = module.services.middleware_environment["NAPKIN_TERRITORY_MAX_USD"] == "8.00"
+    error_message = "an Ideation document may spend up to 8.00 USD on Claude (owner, 2026-12-10)"
+  }
+  assert {
     condition     = module.services.middleware_environment["NAPKIN_BRIEF_JUDGE"] == "review"
     error_message = "the brief judge is review (decided 2026-12-04)"
   }

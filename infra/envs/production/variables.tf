@@ -202,3 +202,9 @@ variable "runway_secret_name" {
   type        = string
   default     = "napkin-hackathon/RUNWAY_API_KEY"
 }
+
+variable "ideation_max_usd" {
+  description = "The most one Ideation document may spend on Claude over its whole life (NAPKIN_TERRITORY_MAX_USD). Owner, 2026-12-10: 8.00, from UAT's documents (median 2.18, the most 6.87; the engine's default 3.00 would have stopped 2 of 5)."
+  type        = string
+  default     = "8.00"
+}
