@@ -222,6 +222,11 @@ def test_supplied_pictures_need_a_right_or_they_are_reference_only_and_not_place
 
 @pytest.mark.parametrize("target,why", [("s99.picture", "no slide s99"), ("s02.picture", "evidence slide"), ("s05.sidebar", "has the slots"), ("s12.logo", "meta.theme.logo")])
 def test_a_bad_target_is_refused_before_anything_is_written(demo_stages, build_demo, tmp_path, target, why, capsys):
+    if why == "evidence slide":
+        # the deck's own first evidence slide: s02 (the objective) in the old flow; production presents the agency pitch's show-the-work
+        # line-up (type-flows, owner 2026-12-10), where s02 is the insight, a picture type
+        d = jdeck(build_demo(demo_stages, tmp_path / "plain", "--pictures", "creative"))
+        target = next(f"{x}.picture" for x in d["order"] if spec.picture_of(d["slides"][x])[0] not in spec.PICTURE_SLIDE_TYPES)
     with pytest.raises(SystemExit):
         build_demo(demo_stages, tmp_path / "o", "--pictures", "creative", "--image", f"{target}={DEMO / 'cover.png'}", "--image-rights", f"{target}=own")
     assert not (tmp_path / "o" / "deck.json").exists()
