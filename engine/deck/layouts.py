@@ -953,6 +953,25 @@ def _aside_moves(s: dict, audience: str) -> list:
     return list(reversed(out))
 
 
+#: deck-looks round 4 (owner, 10 Dec 2026): a lean proposition shows at most two reasons to believe; the rest are said in the notes, whole,
+#: with their refs (the brief's reasons are kept word for word, so three of them took the slide over its budget and repair off shift_line).
+RTB_SHOWN = 2
+RTB_TITLE = "Why they will believe it"
+
+
+def _rtb_moves(s: dict) -> list:
+    """The proposition's reasons to believe past RTB_SHOWN, last first, as ``(block, item, text, refs)`` moves (a person's words stay)."""
+    out = []
+    for bi, b in enumerate(s["blocks"]):
+        if b["kind"] != "bullets" or str(b.get("title") or "").strip() != RTB_TITLE:
+            continue
+        for ii, it in enumerate(b.get("items") or []):
+            if ii < RTB_SHOWN or (isinstance(it, dict) and (it.get("person") or it.get("human"))):
+                continue
+            out.append((bi, ii, item_verbatim(b, ii), (it.get("refs") if isinstance(it, dict) else None) or b.get("refs") or []))
+    return list(reversed(out))
+
+
 def _route_lines(s: dict, b: dict) -> bool:
     """deck-looks round 3: ``b`` is the routes slide's line aside (less_text.split_routes: a kv row per route) on a slide drawn as route
     cards (the look's graphics on)."""
@@ -1168,9 +1187,11 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
                 target = lean_
             elif spec.LOOK_V3 and density == "lean" and s_["type"] in roles_:   # deck-look (Q13): a pitch's lean density is the role
                 target = max(target, wins_[roles_[s_["type"]]][1])   # window's top: 35 a statement, 70 an argument
-            cands = _movable(deck, sid_, base_, aud, exempt_, aside_first=lt_on)
+            if density == "lean" and s_["type"] == "proposition" and spec.GRAPHICS:   # deck-looks round 4: at most RTB_SHOWN reasons to believe on the slide
+                moved_ += [_moved_rec(c) for c in _rtb_moves(base_)]
+            cands = [c for c in _movable(deck, sid_, base_, aud, exempt_, aside_first=lt_on) if _moved_rec(c) not in moved_]
             words = lambda sl_: sum(len(str(t).split()) for b in spec.shown_blocks(sl_, aud) if b["kind"] != "copy" for t in _block_texts(b))
-            cur = _with_moved(base_, [])
+            cur = _with_moved(base_, moved_)
             for c in cands:
                 if words(cur) <= target:
                     break

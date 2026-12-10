@@ -617,11 +617,19 @@ def _designed_body(s, b: "_Slide", bl: list, lid: str, dz: dict | None) -> str:
         b.f += 1
         mark = '<i class="sq-q">\u201c</i>' if italic else '<i class="sq-bar"></i>'
         st = b.rv("sq-s" + (" it" if italic else ""), _e(line), "p", 200)
+        fig = designed.lead_figure(bl) if dz.get("figure") and not support else None   # round 4: as the pptx set it, only where it did
+        if fig:
+            caps = [c for c in caps if c != designed._txt(fig[2])]
         cp = "".join(b.rv("sq-c", _e(c), "p", 80) for c in caps)
         rows = ""
         for lab, t_ in support:
             b.f += 1
             rows += f'<div class="sq-r">{_kick(b, lab) if lab else ""}{b.rv("", _e(t_), "p", 120)}</div>'
+        if fig:
+            b.f += 1
+            rows = (f'<div class="sq-r sq-fig"{_pa(_bp(fig[2]))}><b class="sq-fv" style="font-size:{round(dz["figure"] * 2)}px">{_e(fig[0])}</b>'
+                    f'<p style="font-size:{round((dz.get("figline") or 22) * 2)}px">{_e(fig[1])}</p>'
+                    + (f'<p class="sq-src">{_e(dz["figsrc"])}</p>' if dz.get("figsrc") else "") + '</div>')
         side = f'<div class="sq-side">{rows}</div>' if rows else ""
         return (f'<div class="body v3 dz dz-sq{" wide" if not rows else ""}" style="--sq:{spx}px;--sqs:{upx}px">{title}'
                 f'<div class="sq-wrap"><div class="sq-main">{mark}<div>{st}{cp}</div></div>{side}</div></div>')
@@ -706,7 +714,7 @@ font:700 32px/1 var(--head);flex:none}.dz .mk svg{width:52px;height:52px}
 .dz-sq .sq-s{font:700 var(--sq)/1.1 var(--head);text-wrap:balance}.dz-sq .sq-s.it{font-weight:400;font-style:italic}
 .dz-sq .sq-c{font-size:28px;color:var(--muted);margin-top:26px;line-height:1.3}.dz-sq .sq-c+.sq-c{margin-top:8px}
 .dz-sq .sq-side{border-left:1.5px solid var(--ink);padding-left:56px;display:flex;flex-direction:column;gap:30px}
-.dz-sq .sq-side p{font-size:var(--sqs);line-height:1.3}
+.dz-sq .sq-side p{font-size:var(--sqs);line-height:1.3}.dz-sq .sq-fv{display:block;font:700 1em/.9 var(--head);margin-bottom:24px}.dz-sq p.sq-src{font-size:22px;color:var(--muted);margin-top:14px}
 .dz-bn .bn-wrap{flex:1;display:grid;grid-template-columns:var(--cols,6fr 6fr);gap:0 90px;align-items:center;padding-bottom:40px}.dz-bn.wide .bn-wrap{grid-template-columns:1fr}
 .dz-bn .bn-bar{display:block;width:172px;height:17px;background:var(--accent);margin-bottom:36px}
 .dz-bn .bn-v{display:block;font:700 var(--bn)/.9 var(--head);letter-spacing:-.01em}.dz-bn .bn-l{font:700 44px/1.2 var(--body);color:var(--muted);margin-top:28px}

@@ -1663,14 +1663,15 @@ class Renderer:
         strip, comparison, native table, placeholder cards, role rows), filling the height of the content area
         (``stack(fill=True)``). Tries a dense (smaller) title second."""
         g = self.th.grid
+        big = self._fill_big() and self._lid == "comparison"   # deck-looks round 4: a from-to reads large, not as two small cards
         for dense in (False, True):
             try:
                 y = self.head(None, s, dense)
-                self.stack(None, s["blocks"], self.x0, y, self.x1 - self.x0, g.body_end, role, fill=True)
+                self.stack(None, s["blocks"], self.x0, y, self.x1 - self.x0, g.body_end, role, fill=True, big=big)
             except NoFit:
                 continue
             y = self.head(sl, s, dense)
-            self.stack(sl, s["blocks"], self.x0, y, self.x1 - self.x0, g.body_end, role, fill=True)
+            self.stack(sl, s["blocks"], self.x0, y, self.x1 - self.x0, g.body_end, role, fill=True, big=big)
             return
         raise NoFit("slide too dense for its layout")
 
@@ -3194,7 +3195,12 @@ class Renderer:
         line, italic, support, caps = got
         S, p, g = self.th.scale, self.p, self.th.grid
         W_ = self.x1 - self.x0
-        side = bool(support)
+        # deck-looks round 4: a sourced figure the slide carries as a small line is set as a figure beside the statement (its line and its
+        # source under it), as the objective sets its target: never small print under the statement
+        fig = designed.lead_figure(s["blocks"]) if self._fill_big() and not support else None
+        if fig:
+            caps = [c for c in caps if c != designed._txt(fig[2])]
+        side = bool(support) or bool(fig)
         lw = self._span(7) if side else W_
         rx = self.x0 + self._span(7) + g.G + 0.2 if side else None
         rw = (self.x1 - rx) if side else 0
@@ -3217,6 +3223,12 @@ class Renderer:
                     if lab:
                         rp.append(self._kick(lab, 14))
                     rp.append(self.para(t_, max(S.body, min(28, size - 14)), p.fg, line=1.25, after=12))
+                if fig:
+                    fs = next((v for v in (140, 120, 104, 96, 88, 80, 72, 64, 56) if self._units_fit(fig[0], rw * 0.95, v, True)), 48)
+                    src = self._src_label(fig[2].get("refs"))
+                    rp = [self.para(fig[0], fs, p.fg, self.th.head, bold=True, line=0.9, after=8),
+                          self.para(fig[1], max(S.body, min(28, size - 18)), p.fg, line=1.25, after=8)] + \
+                        ([self.para(src, 14, p.mute)] if src else [])
                 rh = self.ph(rp, rw) if rp else 0
                 if lh <= avail and rh <= avail:
                     break
@@ -3225,7 +3237,8 @@ class Renderer:
             if sl is None:
                 return
             if sl is self._cur and self._sid:
-                self.design_pt[self._sid] = {"statement": size, "support": rp[-1]["size"] if rp else None}
+                self.design_pt[self._sid] = {"statement": size, "support": rp[-1]["size"] if rp else None,
+                                             **({"figure": rp[0]["size"], "figline": rp[1]["size"], "figsrc": src} if fig else {})}
             y = self.head(sl, s, dense) + 0.2
             sh = self.ph(sp, tw)
             block = max(lh, rh)
@@ -3247,9 +3260,9 @@ class Renderer:
             if rp:
                 m = self._mark(sl)
                 self.hairline(sl, rx - 0.3, top, rx - 0.3, top + block)
-                self.ptext(sl, rx, top + max(0.0, (block - rh) / 2), rw, rh, rp, name="slot:support")
+                self.ptext(sl, rx, top + max(0.0, (block - rh) / 2), rw, rh, rp, name="slot:figure" if fig else "slot:support")
                 self._build(sl, m)
-                self._rec_slot(sl, "support")
+                self._rec_slot(sl, "figure" if fig else "support")
             return
         raise NoFit("the statement does not fit")
 

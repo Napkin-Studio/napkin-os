@@ -149,6 +149,21 @@ def statement(bl: list) -> tuple | None:
     return line, lead["kind"] == "quote", support, caps
 
 
+def lead_figure(bl: list) -> tuple | None:
+    """deck-looks round 4: ``(figure, rest, block)`` of a statement slide's first sourced evidence line that opens on a figure ('68% guessed
+    less than half their real daily use.': '68%', 'guessed less than ...'), which the slide sets as a figure with its line and source
+    beside the statement. The words are the line's own, split at its first space. None when no small line opens on one."""
+    from .theme import is_figure   # noqa: PLC0415
+    for b in bl:
+        if b.get("kind") != "small" or not (b.get("evidence") or b.get("refs")) or b.get("internal"):
+            continue
+        t = _txt(b)
+        head, _, rest = t.partition(" ")
+        if rest.strip() and is_figure(head):
+            return head, rest.strip(), b
+    return None
+
+
 def one_statement(s: dict, bl: list) -> bool:
     """statement_quote's rule: one statement (or a quote, or a single line or point) of at most STATEMENT_MAX characters, with at most three
     support items beside it and any number of caption lines, nothing a person must still supply."""
