@@ -3210,6 +3210,19 @@ class Renderer:
             return
         raise NoFit("the routes do not fit as cards")
 
+    def _cap_sizes(self, ladder) -> tuple:
+        """A designed layout's type ladder under a repair's ``scale_max`` (fixes): only the sizes at most the cap times the largest, as the
+        stack's scales are capped (the smallest when none is)."""
+        if self._scale_cap is None:
+            return tuple(ladder)
+        return tuple(x for x in ladder if x <= ladder[0] * self._scale_cap) or tuple(ladder[-1:])
+
+    def _capped_at(self, size, ladder) -> None:
+        """Record the scale a capped ladder was set at (size over the largest), so the plan's fit.scale reports the repair's shrink. Uncapped
+        layouts record nothing: their ladder is their own design, not a shrink."""
+        if self._scale_cap is not None:
+            self._min_sc = min(self._min_sc, size / ladder[0])
+
     def _lay_statement_quote(self, sl, s):
         """statement_quote: the title, then the statement set large in the display face beside a thick accent bar (a quote under a large
         quotation mark in the accent instead), its support in a column to the right of a hairline (a kv key as its kicker) and the evidence
@@ -3238,7 +3251,8 @@ class Renderer:
             except NoFit:
                 continue
             avail = g.body_end - y0 - 0.2
-            for size in (tuple(range(84, 46, -2)) if not side else tuple(range(60, 46, -2))) + (44, 40, 36, 32, 30, 28, 26, 24, 22):
+            ladder = (tuple(range(84, 46, -2)) if not side else tuple(range(60, 46, -2))) + (44, 40, 36, 32, 30, 28, 26, 24, 22)
+            for size in self._cap_sizes(ladder):
                 sp = [self.para(line, size, p.fg, self.th.head, bold=not italic, italic=italic, line=1.1)]
                 if not self._units_fit(line, tw, size, bold=not italic):
                     continue
@@ -3260,6 +3274,7 @@ class Renderer:
                     break
             else:
                 continue
+            self._capped_at(size, ladder)
             if sl is None:
                 return
             if sl is self._cur and self._sid:
@@ -3687,9 +3702,12 @@ class Renderer:
                 y = self.head(None, s, dense)
             except NoFit:
                 continue
-            for size in (36, 32, 30, 28, 26, 24):
-                w = min(self.x1 - self.x0 - 0.35, self._cpl_w(size, False, self.th.head))   # the box starts 0.35 in in (the accent bar): it keeps the right margin
-                sp = [self.para(main[1], size, p.fg, self.th.head, line=1.1)]
+            # deck-looks: the 48-character measure counts average letters; text fitted letter by letter (wide W and M) that overfills it at
+            # the smallest size takes the full width before the slide gives up the layout (flag off: the measure only, as before)
+            tries = [(size, False) for size in (36, 32, 30, 28, 26, 24)] + ([(24, True)] if self.th.v3 else [])
+            for size, full in tries:
+                w = self.x1 - self.x0 - 0.35 if full else min(self.x1 - self.x0 - 0.35, self._cpl_w(size, False, self.th.head))   # the box starts 0.35 in in (the accent bar): it keeps the right margin
+                sp = [self.para(main[1], size, p.fg, self.th.head, line=1.1, **({"cpl": None} if full else {}))]
                 su = [self.para(t_, S.body, p.mute, after=6) for _k, t_ in rest]
                 h = self.ph(sp, w) + (0.3 + self.ph(su, min(self.x1 - self.x0, self._cpl_w(S.body))) if su else 0)
                 if y + 0.3 + h <= g.body_end:
@@ -4807,7 +4825,7 @@ class Renderer:
                 rows.append((self._text_of(b), bool(b.get("human")), str(b.get("title") or "").strip()))
         if len(rows) > 5:
             raise NoFit("at most five next steps")
-        lw = self._span(4)
+        lw = self._span(4) if rows else self.x1 - self.x0   # no next steps: the ask takes the whole width, not a 4/12 column beside a hole
         rx = self.x0 + lw + g.G
         rw = self.x1 - rx
         logo = s["type"] in spec.CLOSE_LOGO_TYPES and self._has_logo()   # deck-more-pictures (decision 4): the client's logo signs the close too

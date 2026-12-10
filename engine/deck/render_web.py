@@ -74,6 +74,25 @@ def _ip(b, n: int) -> str | None:
     return ps[n] if ps and 0 <= n < len(ps) else None
 
 
+def _text_part(bl: list, text: str, label: str = "") -> str | None:
+    """The part id of the shown block (or its item) whose words are ``text``, for a layout that lays out the words, not the blocks (the
+    designed statement_quote): a block's own text, a list item, or a kv row ``label: text``. None when no block says it."""
+    t = str(text or "").strip()
+    for x in bl:
+        if not isinstance(x, dict) or not x.get("_part"):
+            continue
+        if str(x.get("text") or "").strip() == t:
+            return x["_part"]
+        for n, i in enumerate(x.get("items") or []):
+            if x.get("kind") == "kv" and isinstance(i, (list, tuple)) and len(i) > 1:
+                hit = str(i[1]).strip() == t and str(i[0]).strip() == str(label or "").strip()
+            else:
+                hit = str(i.get("text") if isinstance(i, dict) else i).strip() == t
+            if hit:
+                return _ip(x, n) or x["_part"]
+    return None
+
+
 def _tagged(sid: str, s: dict, audience: str) -> list:
     """``spec.shown_blocks`` with each block's part id (``_part``) and its shown items' ids (``_iparts``): the positions in deck.json, so an
     item the plan moved to the notes leaves a gap rather than renumbering the rest. The slide in deck.json is not changed."""
@@ -617,15 +636,15 @@ def _designed_body(s, b: "_Slide", bl: list, lid: str, dz: dict | None) -> str:
         upx = round((dz.get("support") or 18) * 2)
         b.f += 1
         mark = '<i class="sq-q">\u201c</i>' if italic else '<i class="sq-bar"></i>'
-        st = b.rv("sq-s" + (" it" if italic else ""), _e(line), "p", 200)
+        st = b.rv("sq-s" + (" it" if italic else ""), _e(line), "p", 200, part=_text_part(bl, line))
         fig = designed.lead_figure(bl) if dz.get("figure") and not support else None   # round 4: as the pptx set it, only where it did
         if fig:
             caps = [c for c in caps if c != designed._txt(fig[2])]
-        cp = "".join(b.rv("sq-c", _e(c), "p", 80) for c in caps)
+        cp = "".join(b.rv("sq-c", _e(c), "p", 80, part=_text_part(bl, c)) for c in caps)
         rows = ""
         for lab, t_ in support:
             b.f += 1
-            rows += f'<div class="sq-r">{_kick(b, lab) if lab else ""}{b.rv("", _e(t_), "p", 120)}</div>'
+            rows += f'<div class="sq-r"{_pa(_text_part(bl, t_, lab))}>{_kick(b, lab) if lab else ""}{b.rv("", _e(t_), "p", 120)}</div>'
         if fig:
             b.f += 1
             rows = (f'<div class="sq-r sq-fig"{_pa(_bp(fig[2]))}><b class="sq-fv" style="font-size:{round(dz["figure"] * 2)}px">{_e(fig[0])}</b>'
@@ -1043,6 +1062,10 @@ def _v3_body(s, b: "_Slide", bl: list, lid: str, deck: dict, bleed_pt=None, dz=N
         dz = dz or {}
         sz = (f' style="--clr:{round(dz["text"] * 2)}px' + (f';--cll:{round(dz["lead"] * 2)}px' if dz.get("lead") else "")
               + (f';--clh:{round(dz["title"] * 2)}px' if dz.get("title") else "") + '"') if dz.get("text") else ""
+        if not rows:   # no next steps: the ask across the whole width, as the PowerPoint sets it (render_pptx._lay_close_v3)
+            sz = (' style="' + ";".join(f"--{k}:{round(dz[n] * 2)}px" for k, n in (("cll", "lead"), ("clh", "title")) if dz.get(n)) + '"'
+                  if dz.get("lead") or dz.get("title") else "")
+            return f'<div class="body v3 v3cl"{sz}>{hero}<div class="grid one"><div class="l">{stat or ""}{lead}</div></div></div>'
         return (f'<div class="body v3 v3cl"{sz}>{hero}'
                 f'<div class="grid"><div class="l">{stat or ""}{lead}</div><div class="r">{rows}</div></div></div>')
     return ""
@@ -1077,7 +1100,7 @@ LOOK_V3_LAYOUT_CSS = """
 .v3cv{display:flex;flex-direction:column;justify-content:center;padding-bottom:80px}.v3cv .hero{font-size:100px;margin:24px 0 44px}
 .v3cv .lead{font-size:44px;line-height:1.2}.v3cv .lead.small{font-size:28px;color:var(--muted)}
 .v3cl .hero{font-size:var(--clh,84px);margin:24px 0 36px}.v3cl .grid{display:grid;grid-template-columns:4fr 8fr;border-top:1.5px solid var(--ink);padding-top:36px}
-.v3cl .r{border-left:1.5px solid var(--ink);padding-left:36px;display:flex;flex-direction:column;gap:22px}
+.v3cl .grid.one{grid-template-columns:1fr}.v3cl .r{border-left:1.5px solid var(--ink);padding-left:36px;display:flex;flex-direction:column;gap:22px}
 .v3cl .row p{font-size:var(--clr,30px);line-height:1.25}.v3cl{display:flex;flex-direction:column}.v3cl .grid{flex:1}.v3cl .row.todo{outline:2px dashed var(--accent-ink);outline-offset:0;padding:18px 24px}
 section.slide .body.v3cl h1.hero{font-size:var(--clh,84px)}.l-close .body.v3cl{max-width:none}
 .dark .v3cl .grid,.dark .v3cl .r{border-color:var(--dark-text)}
