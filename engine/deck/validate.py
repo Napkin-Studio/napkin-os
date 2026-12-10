@@ -532,6 +532,19 @@ def untraced(n: float, allowed: set, corpus: set) -> bool:
     return not (n in corpus or round(n / 100, 4) in corpus)
 
 
+def message_said(req: dict, flat: str) -> bool:
+    """deck-carry fix 3: whether the presented slides' words (``flat``, spec.norm_text) say a message requirement in the brief's own words: its
+    text without the 'Support the message with ... that' or 'Desired thought:' lead, five words or more of it."""
+    core = re.sub(r"^(?:[^:]{0,80}:|.{0,80}?\bthat)\s+", "", str((req or {}).get("text") or "").rstrip("."))
+    own = [x for x in spec.message_parts(core) if len(x.split()) >= 5]
+    return bool(own) and any(x in flat for x in own)
+
+
+def presented_text(deck: dict) -> str:
+    """The presented slides' words (agency notes left out) as one spec.norm_text string."""
+    return " ".join(spec.norm_text(" ".join(str(t) for t, _ in _texts(deck["slides"][x], internal=False))) for x in presented(deck))
+
+
 def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) -> list:
     """Run every check over the deck for an audience (spec.AUDIENCES). Returns the findings. ``profile`` (default:
     the deck's own, profile_of) sets which checks are errors rather than warnings (its ``strict`` map; the default
@@ -688,6 +701,7 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
     mapped = {r for sl in list(deck["slides"].values()) + list(held.values()) for r in sl.get("requirements", [])}   # a reserve slide answers it as the backup did
     deck_text = " ".join(str(t) for x in deck["order"] if deck["slides"][x]["type"] != "requirement_trace"   # the trace quotes the rules
                          for t, _ in _texts(deck["slides"][x], internal=False)).lower()
+    held_msgs = set((deck["meta"].get("messages_held") or []))
     for rid, r in deck.get("requirements", {}).items():
         if r["kind"] == "rule":
             for phrase in re.findall(r"['\u2018\u201c\"]([^'\u2019\u201d\"]{4,60})['\u2019\u201d\"]", r["text"]):
@@ -695,7 +709,9 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
                 if core and core in deck_text:
                     add("rule_broken", "error", None, f"{rid}: the deck says '{core}' ({r['text'][:60]})")
             continue
-        if rid not in mapped:
+        if rid not in mapped and rid in held_msgs:   # deck-carry: no slide claims a message no line carries; it is named for a person
+            add("requirement_map", "warn", None, f"{rid}: held, no line of the work carries it; named in the idea slide's notes and the needs-a-person list")
+        elif rid not in mapped:
             add("requirement_map", "error", None, f"{rid} ({r['text'][:60]}) is answered by no slide")
     # pitch length: the presented story is everything before the Appendix divider
     length = deck["meta"].get("length") or {}   # a spine profile records its limit, or the buyer's stated one
@@ -769,11 +785,11 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
         ln = lines.get(rid, "").strip()
         parts = spec.message_parts(ln)
         flat = " ".join(on_screen.values())
-        core = re.sub(r"^(?:[^:]{0,80}:|.{0,80}?\bthat)\s+", "", str(r.get("text") or "").rstrip("."))   # the message without 'Support ... that'
-        own = [x for x in spec.message_parts(core) if len(x.split()) >= 5]
-        said = own and any(x in flat for x in own)   # deck-carry fix 3: a presented slide says the message in the brief's own words
+        said = message_said(r, flat)   # deck-carry fix 3: a presented slide says the message in the brief's own words
         if not ln and said:
             add("message_carried", "warn", None, f"{rid}: no line of the work carries it; a presented slide says it in the brief's words")
+        elif not ln and rid in held_msgs:   # deck-carry: said honestly (held, named for a person), never claimed as covered
+            add("message_carried", "warn", None, f"{rid}: no line of the work carries it; held and named for a person, no slide claims it")
         elif not ln:
             add("message_carried", "error", None, f"{rid} ({r['text'][:60]}): no line of the work carries it")
         elif not any(x and x in flat for x in parts):
@@ -784,7 +800,14 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
                 add("message_carried", "warn", None, f"{rid}: its line \"{ln[:50]}\" is not on the work; a presented slide says it in the brief's words")
             else:
                 add("message_carried", "error", None, f"{rid}: its line \"{ln[:50]}\" is on no presented slide")
-    # titles are takeaways; a sentence is said once
+    # deck-carry (owner, 2026-12-10): never two presented slides with one title
+    by_title: dict = {}
+    for x in story:
+        t = spec.norm_text(str(deck["slides"][x].get("title") or ""))
+        if t and t in by_title and spec.LOOK_V3:   # the shipped look (the old one titles the proposition and the idea with one line)
+            add("repeated_line", "error", x,
+                f"the same title as slide {story.index(by_title[t]) + 1} (a title said twice): say what this one does, or hold one in the reserve")
+        by_title.setdefault(t, x)
     seen, said_by = {}, {}
     v3 = bool(spec.LOOK_V3)   # deck-look (fix 2, Q13): a sentence is said once, the titles and the campaign line included, from four words
     labels = profiles.label_titles(profile, fmt_)   # deck-types slice 4: a type whose titles are labels (title form label) is not held to claims

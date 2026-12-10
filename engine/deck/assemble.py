@@ -255,6 +255,86 @@ def today_from(ft: dict, inp) -> dict:
 LEAN_FROM_WORDS = 12
 
 
+#: deck-carry: the note a copy line takes when it is only the route's name (a route's name is not a point of the work).
+ROUTE_NAME_NOTE = "Off the work, it is the route's name, not a line of it:"
+#: A route touchpoint key -> its label (sourced.TOUCHPOINTS), for telling apart two executions in one channel.
+_TOUCH_LABEL = {"headlines": "posters", "social": "posts", "crm": "email", "seat": "in-venue line", "tv": "film", "radio": "radio", "lines": "lines"}
+
+
+def _channel(sl: dict) -> str:
+    """An execution slide's channel, as its label keeps it (the title may say more)."""
+    return re.sub(r"^Execution\s+", "", str(sl.get("label") or sl.get("title") or "")).strip().lower()
+
+
+def _is_route_name(line, name) -> bool:
+    key = lambda t: re.sub(r"[^a-z0-9]+", " ", str(t or "").lower()).strip()   # noqa: E731
+    return bool(name) and key(line) == key(name)
+
+
+def execution_titles(executions: list) -> list:
+    """deck-carry (owner, 2026-12-10: never two slides with one title): each execution's title, its channel; when two share a channel,
+    each says which piece it is: the route touchpoint it came from ('Out-of-home: in-venue line'), else its first copy line's opening words."""
+    chans = [str(x.get("channel") or "").strip() for x in executions]
+    out = []
+    for x, ch in zip(executions, chans):
+        t = ch[:1].upper() + ch[1:]
+        if chans.count(ch) > 1:
+            tag = _TOUCH_LABEL.get(str(x.get("from") or ""))
+            tag = None if tag and tag.split()[0] in ch.lower() else tag   # 'Social: social' says nothing
+            if not tag or sum(1 for y, c in zip(executions, chans) if c == ch and _TOUCH_LABEL.get(str(y.get("from") or "")) == tag) > 1:
+                first = next((str(ln) for ln in x.get("copy") or [] if str(ln).strip()), "")
+                tag = " ".join(first.split()[:4]).rstrip(".,;:!?") + ("…" if len(first.split()) > 4 else "")
+            t = f"{t}: {tag}" if tag else t
+        out.append(t)
+    seen: dict = {}
+    for i, t in enumerate(out):   # still the same: numbered, never two slides with one title
+        seen[t] = seen.get(t, 0) + 1
+        if out.count(t) > 1:
+            out[i] = f"{t} ({seen[t]})"
+    return out
+
+
+_CAPS_WORD = re.compile(r"[A-Za-z][A-Za-z'’]*")
+
+
+def _sentence_case(sent: str) -> str:
+    """One sentence in capitals set in sentence case: its first word and 'I' capitalised."""
+    first = [True]
+
+    def one(m):
+        w = m.group(0).lower()
+        out = w[:1].upper() + w[1:] if (first[0] or w == "i") else w
+        first[0] = False
+        return out
+    return _CAPS_WORD.sub(one, sent)
+
+
+def _calm_caps(S: list, inp, client: str | None = None) -> int:
+    """deck-carry (owner, 2026-12-10): no copy point is set in capitals. An execution's copy line after its first (the ad's headline, the
+    mock-up's own) written all in capitals is set in sentence case, its words and their order unchanged; the client's name keeps its own
+    case. Returns how many lines changed."""
+    names = [str(client).strip()] if str(client or "").strip() else []   # the client's name keeps its own case
+    n = 0
+    for sl in S:
+        if sl["type"] != "execution":
+            continue
+        for b in sl["blocks"]:
+            if b.get("kind") != "copy" or b.get("person"):
+                continue
+            lines = list(b.get("lines") or [])
+            for i, ln in enumerate(lines[1:], 1):
+                words = _CAPS_WORD.findall(str(ln))
+                if len(words) < 2 or not all(w.isupper() or len(w) == 1 for w in words):
+                    continue
+                out = " ".join(_sentence_case(sent) for sent in re.split(r"(?<=[.!?])\s+", str(ln)))
+                for nm in names:
+                    out = re.sub(r"(?i)(?<!\w)" + re.escape(nm) + r"(?!\w)", nm, out)
+                lines[i] = out
+                n += 1
+            b["lines"] = lines
+    return n
+
+
 def _slide(type_, title, blocks, claims=None, status="drafted", visual=None, notes="", reqs=None, label=None, slots=None):
     """One slide record in the deck contract (deck.schema.json). ``slots`` (image slots, bound by territory id when pictures are asked
     for) is written only when given: a deck built with no pictures has no ``slots`` key, so every golden is byte-identical."""
@@ -1470,7 +1550,13 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
     legal = legal_lines(inp) + (guardrail_lines(inp) if less_text.on() else [])
     from .inputs import breaks_voice, voice_checks   # noqa: PLC0415
     vc = voice_checks(getattr(inp, "brand_voice", None))   # deck-carry fix 3: the client's voice is part of the check the copy is held to
-    for x in d.get("executions", []):
+    route_name = next((t.get("name") for t in (c.get("territories") or []) if t.get("id") == c.get("chosen")), None)
+    route_name = None if _is_route_name(d.get("campaign_line"), route_name) else route_name   # the route's name as its campaign line is the sign-off
+    titles = execution_titles(d.get("executions") or [])
+    for n_x, x in enumerate(d.get("executions", [])):
+        named = [ln for ln in x["copy"] if _is_route_name(ln, route_name)]   # deck-carry: the route's name is not a line of the work
+        x = {**x, "copy": [ln for ln in x["copy"] if ln not in named] or x["copy"]} if named and len(named) < len(x["copy"]) else x
+        named = [ln for ln in named if ln not in x["copy"]]
         copy, took = take_legal_lines(x["copy"], legal)   # the legal line is small print on the work, never the slide's copy (UAT round 4 F28)
         off = [(ln, breaks_voice(ln, vc)) for ln in copy if breaks_voice(ln, vc)]
         if off and len(off) < len(copy):   # a line that breaks the voice leaves the work for the notes, verbatim (never the work's only line)
@@ -1483,12 +1569,13 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
         cp = {"kind": "copy", "lines": copy, "answer": x["answer"], "basis": "creative"}
         if less_text.on():   # the answer is the presenter's line at lean (layouts: fit.answer_notes); the legal line is always in the notes, under Also
             cp.update({**({"answer_aside": "also"} if str(x.get("answer") or "").strip() else {}), **({"legal_lines": list(took)} if took else {})})
-        S.append(_slide("execution", x["channel"][:1].upper() + x["channel"][1:],
+        S.append(_slide("execution", titles[n_x],
                         [{"kind": "text", "text": "Role: " + x["role"]}, cp],
                         claims=[{"text": " / ".join(copy), "refs": [], "basis": "creative"}], status="drafted",
                         visual=x.get("visual"), label=f"Execution {x['channel'][:60]}",
                         notes="\n\n".join(t for t in [("The work carries the brief's legal line as small print: " + " ".join(took)) if (took and not less_text.on()) else "",
-                                                        *[f"{VOICE_NOTE} {ln} (the voice says: {rule})" for ln, rule in off]] if t)))
+                                                        *[f"{VOICE_NOTE} {ln} (the voice says: {rule})" for ln, rule in off],
+                                                        *[f"{ROUTE_NAME_NOTE} {ln}" for ln in named]] if t)))
     if spec.SHOW_WORK and d.get("campaign_line"):   # the concept on a page (deck/concept_pack.py): presented when it fits, else first in the appendix
         from . import concept_pack   # noqa: PLC0415
         cs = concept_pack.slide(concept_pack.build({"c": c, "d": d}), _slide)
@@ -1773,6 +1860,7 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
             deck["meta"]["show_work"]["copy_to_notes"] = moved
     if spec.LOOK_V3:   # deck-look (fix 2): a sentence is said once on the presented slides
         _say_once(S)
+    _calm_caps(S, inp, meta.get("client"))   # deck-carry: a copy point under the headline is never set in capitals
     if fin is not None:   # finish fixes: no two presented slides in a row under one section band
         from . import finish   # noqa: PLC0415
         finish.sections(S[:next((i for i, x in enumerate(S) if x["type"] == "appendix"), len(S))])
@@ -2053,7 +2141,8 @@ def _shown_executions(S: list, messages: list | None, production: bool = False) 
     shown, covered = [], set()   # greedily the executions that carry the most mandated messages not yet carried
     for _ in range(min(spec.PITCH_EXECUTIONS, len(core))):
         pool = [i for i in range(len(core)) if all(core[i] is not y for y in shown)]   # by identity: equal slides are still two
-        best = core[max(pool, key=lambda i: (len(_carried(core[i], messages or []) - covered), -i))]
+        seen = {_channel(y) for y in shown}   # deck-carry: distinct work across channels first, then the messages it carries
+        best = core[max(pool, key=lambda i: (_channel(core[i]) not in seen, len(_carried(core[i], messages or []) - covered), -i))]
         shown.append(best)
         covered |= _carried(best, messages or [])
     shown.sort(key=lambda x: next(i for i, y in enumerate(core) if y is x))
