@@ -349,9 +349,9 @@ def inputs_key(inp: dict, req: dict | None = None) -> str:
     up = upstream_hashes(req)
     if up:
         key["u"] = up
-    fresh = (req or {}).get("fresh") or []
-    if fresh:   # deck-simple-plan: the parts asked to be written fresh decide the stage outputs; none asked keeps the key it always had
-        key["fresh"] = list(fresh)
+    # deck-simple-plan: the parts asked to be written fresh are NOT part of the key (PR 434 review): a new key opened a new run folder and paid
+    # again for every stage already done. The run folder stays; run_deck drops only the plan and what is built on it when the choice changes
+    # (run_deck._fresh_changed), so the intake, the requirements and the territories are kept.
     docs = (req or {}).get("documents")
     if docs:   # package 58: attaching (or changing) a document starts a fresh run; a request with none keeps the key it always had
         key["d"] = hashlib.sha256(json.dumps(docs, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]

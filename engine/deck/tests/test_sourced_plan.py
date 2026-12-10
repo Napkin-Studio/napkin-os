@@ -234,15 +234,64 @@ def _body(**inp):
             "members": {"facts": [{"id": "f1", "claim": "one"}], "findings": []}}
 
 
-def test_fresh_parts_and_left_out_sources_are_in_the_run_key():
+def test_fresh_parts_keep_the_run_key_and_left_out_sources_change_it():
+    """PR 434 review: a fresh part in the key opened a new run folder and paid again for every finished stage. The key ignores it now; the run
+    drops only the plan and what is built on it (test_a_changed_fresh_choice_drops_only_the_plan)."""
     base, _ = _key(_body())
     assert _key(_body(fresh_parts=[]))[0] == base, "nothing asked fresh keeps the key"
     k1, r1 = _key(_body(fresh_parts=["plan"]))
     k2, _ = _key(_body(fresh_parts=["plan", "case"]))
-    assert len({base, k1, k2}) == 3 and r1["fresh"] == ["plan"]
+    assert {k1, k2} == {base} and r1["fresh"] == ["plan"], "asking for fresh parts keeps the run folder and its paid stages"
     k3, r3 = _key(_body(exclude_upstream=["t1", "research"]))
     assert k3 != base and r3["territories_upstream"] is None and r3["members"] is None and r3["brief_upstream"]
     with pytest.raises(server.Refused):
         _key(_body(fresh_parts=["all"]))
     with pytest.raises(server.Refused):
         _key(_body(exclude_upstream="t1"))
+
+
+def _stages_dir(tmp_path, fresh, person=False):
+    st = tmp_path / "stages"
+    st.mkdir()
+    files = ["a0_intake.json", "a_requirements.json", "c_territories.json", "insight_judge.json", "b_storyline.agents.json",
+             "d_idea.json", "d_idea.agents.json", "fit.json", "e_copy.json", "red_team.json"]
+    for n in files:
+        (st / n).write_text("{}")
+    (st / "b_storyline.json").write_text(json.dumps({"sourced": True, **({"person": {"by": "Sai"}} if person else {})}))
+    (st / sourced.MAP_FILE).write_text(json.dumps({"fresh": fresh}))
+    return st
+
+
+class _A:
+    def __init__(self, stages_, fresh):
+        self.stages, self.fresh, self.live = stages_, fresh, True
+
+
+def test_a_changed_fresh_choice_drops_only_the_plan(tmp_path):
+    """Write the rest fresh on a finished sourced run: the plan, stage d and the final step go; the intake, the requirements and the
+    territories stay recorded, so they are not paid for again."""
+    st = _stages_dir(tmp_path, [])
+    rep = {}
+    gone = run_deck._fresh_changed(_A(st, "storyline,idea,executions,plan,case"), rep)
+    left = sorted(p.name for p in st.iterdir())
+    assert left == ["a0_intake.json", "a_requirements.json", "c_territories.json"], left
+    assert "b_storyline.json" in gone and "d_idea.json" in gone and "e_copy.json" in gone and sourced.MAP_FILE in gone
+    assert rep["fresh_change"]["was"] == [] and rep["fresh_change"]["now"] == list(sourced.FRESH_PARTS)
+
+
+def test_the_same_fresh_choice_drops_nothing(tmp_path):
+    st = _stages_dir(tmp_path, ["plan"])
+    before = sorted(p.name for p in st.iterdir())
+    rep = {}
+    assert run_deck._fresh_changed(_A(st, "plan"), rep) == [] and "fresh_change" not in rep
+    assert sorted(p.name for p in st.iterdir()) == before
+
+
+def test_a_storyline_a_person_edited_is_kept_when_the_choice_changes(tmp_path):
+    st = _stages_dir(tmp_path, [], person=True)
+    rep = {}
+    run_deck._fresh_changed(_A(st, "plan"), rep)
+    left = {p.name for p in st.iterdir()}
+    assert "b_storyline.json" in left and sourced.MAP_FILE in left and "d_idea.json" not in left and "e_copy.json" not in left
+    assert rep["fresh_change"]["storyline_kept"]
+    assert run_deck._fresh_changed(_A(st, "plan"), {}) == [], "the next segment sees no change: stage d is not paid for again"

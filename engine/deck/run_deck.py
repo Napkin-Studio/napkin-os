@@ -1193,6 +1193,37 @@ def _sourced_setup(a, inp, kind: str, profile: dict, terr_up, rep: dict) -> bool
     return on
 
 
+def _fresh_changed(a, rep: dict) -> list:
+    """deck-simple-plan (PR 434 review): the parts to write fresh are not in the run key, so a run asked for other fresh parts than its recorded
+    plan was made with keeps its folder. Only what the choice decides is dropped: the plan (stage b and its companions, the source map), stage d
+    and the final step's files; the intake, stage a and the territories stay recorded and are not paid for again. A storyline a person edited
+    is never dropped: stage d and the final step are, and the report says the storyline was kept. Returns the files dropped."""
+    from . import gate_edit, sourced   # noqa: PLC0415
+    mp = a.stages / sourced.MAP_FILE
+    if not mp.exists():
+        return []
+    try:
+        had = sourced.check_fresh(json.loads(mp.read_text()).get("fresh") or [])
+    except ValueError:
+        had = None
+    want = sourced.check_fresh([x.strip() for x in (getattr(a, "fresh", "") or "").split(",") if x.strip()])
+    if had == want:
+        return []
+    bp = a.stages / gate_edit.STAGE_FILE["b"]
+    try:
+        person = bool(json.loads(bp.read_text()).get("person")) if bp.exists() else False
+    except ValueError:
+        person = False
+    names = ([] if person else [gate_edit.STAGE_FILE["b"], *gate_edit.COMPANIONS["b"], sourced.MAP_FILE]) + gate_edit.downstream("c")
+    gone = gate_edit._drop(a.stages, names)
+    if person:   # the kept plan now stands for the new choice, or every later segment would see a change and drop stage d again
+        m = json.loads(mp.read_text())
+        mp.write_text(json.dumps({**m, "fresh": want}, indent=1, ensure_ascii=False))
+    rep["fresh_change"] = {"was": had, "now": want, "dropped": gone, **({"storyline_kept": "a person edited it"} if person else {})}
+    print(f"Write fresh changed ({had} -> {want}): {len(gone)} recorded file(s) dropped, the rest of the run is kept", file=sys.stderr)
+    return gone
+
+
 def _sourced_plan(a, inp, st: dict, profile: dict, terr_up, deck_ctx, rep: dict) -> None:
     """deck-simple-plan: stage c from the route (no model), the source map (no model), then stages b and d from ONE Sonnet call
     (sourced.fill). The fill's usage is kept on stage b only; c and d say they cost nothing of their own."""
@@ -1764,6 +1795,8 @@ def main(argv=None):
 
     names = profiles.stage_names(profile, INVESTOR_STAGE_FILES if kind == "investor" else STAGE_FILES)
     src_on = _sourced_setup(a, inp, kind, profile, terr_up, rep)   # deck-simple-plan: plan from the attached brief and greenlit route
+    if src_on and a.live:
+        _fresh_changed(a, rep)
     if rec:   # deck-types slice 6: a type change re-plans for free from recorded stages, and asks first when it needs a model stage
         rep["type_change"] = _type_change(a, profile)
     if a.until not in (None, "deck") and a.until not in names:
