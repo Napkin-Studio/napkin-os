@@ -281,7 +281,8 @@ def allowed_icons() -> list:
 
 
 def pick_slides(deck: dict) -> list:
-    """What the call reads: every presented content slide's id, type, title and points (the words as shown), never its notes."""
+    """What the call reads: every presented content slide's id, type, title and points (the words as shown, one per marker its layout
+    would draw: ``marker_items``), its planned layout, and what that layout can draw (``can``), never its notes."""
     from .validate import presented   # noqa: PLC0415
     out = []
     for sid in presented(deck):
@@ -289,39 +290,157 @@ def pick_slides(deck: dict) -> list:
         if s["type"] in ("title", "appendix", "appendix_sources", "requirement_trace"):
             continue
         bl = spec.shown_blocks(s, "client")
-        got = split(bl) or ([], [], "")
-        pts = [p["text"] for p in got[0]] or [str(b.get("text") or "") for b in bl if str(b.get("text") or "").strip()]
-        out.append({"id": sid, "type": s["type"], "title": s["title"], "points": pts[:POINTS_MAX], "can": graphics_for(s)})
+        got = marker_items(s, bl)
+        if got:
+            pts = got[1]
+        else:
+            got = split(bl) or ([], [], "")
+            pts = [p["text"] for p in got[0]] or [str(b.get("text") or "") for b in bl if str(b.get("text") or "").strip()]
+        lid = (s.get("layout") or {}).get("id") or ""
+        out.append({"id": sid, "type": s["type"], "title": s["title"], "layout": lid, "has": HAS.get(lid, ""),
+                    "points": pts[:POINTS_MAX], "can": graphics_for(s, deck)})
     return out
 
 
-#: deck-carry fix 7: the layouts that draw a point's marker (markers: an icon or its number). On any other layout a pick of icons or numbers
-#: draws nothing, so the call is offered only what the slide's layout can draw.
-MARKER_LAYOUTS = ("numbered_points",)
+#: What a slide's planned layout already draws as its visual (the call reads it to keep restraint: a slide with one needs no marker,
+#: and the deck's share of slides with a visual counts these too).
+HAS = {**dict.fromkeys(("objective_panel", "big_number", "kpi_row"), "figure"), **dict.fromkeys(("chart", "chart_full"), "chart"),
+       **dict.fromkeys(("process_chevrons", "timeline_strip", "journey_row", "matrix_2x2", "timeline_rows"), "diagram"),
+       **dict.fromkeys(("shift_line", "comparison"), "contrast"),
+       **dict.fromkeys(("execution", "execution_visual", "execution_stack", "picture_column", "image_text", "image_left", "image_grid",
+                        "full_bleed_statement", "frames_strip"), "picture or mock-up"),
+       **dict.fromkeys(("statement_quote", "emphasis_bar", "reframe", "big_statement", "quote_full"), "statement set large")}
 
 
-def graphics_for(s: dict) -> list:
-    """The graphics a slide's planned layout can draw (stage v is offered only these): icons or numbers on a marker layout, else none.
-    'statement' and 'figure' are drawn by the slide's own layout from its words, never by the pick, so they are not offered. A slide with
-    no planned layout (the render picks it) is offered every graphic, as before."""
+#: deck-carry fix 7: the layouts that draw a point's marker. On any other layout a pick of icons or numbers draws nothing, so the call
+#: is offered only what the slide's layout can draw. deck-graphics (owner, 10 Dec 2026 evening: 'decks have almost no graphics'): the
+#: panel, step, row and card layouts draw one too, each only what it draws: an accent disc with a number or an icon beside each item
+#: (numbered points, a close's next steps, the route cards), or an icon above or before each item where the layout already holds one
+#: (statement and grid points, process chevrons, journey stages, table rows, a territory's labelled rows). The key is ``marker_items``'
+#: first value (route cards are drawn by native_table and cards).
+MARKERS = {"numbered_points": ("icons", "numbers"), "close": ("icons", "numbers"), "routes": ("icons", "numbers"),
+           "statement_points": ("icons",), "grid_points": ("icons",), "process_chevrons": ("icons",), "journey_row": ("icons",),
+           "rows_aside": ("icons",), "kv_rows": ("icons",)}
+MARKER_LAYOUTS = ("numbered_points",)   # (kept: the layout every marker kind began on)
+#: A group of markers holds two to this many items (one marker beside one item is decoration, not a pattern).
+MARKERS_MAX = {"close": 5, "routes": ROUTES_MAX, "kv_rows": 5}
+
+
+def _close_rows(bl: list) -> list | None:
+    """The next-step rows a close draws beside its ask (render_pptx._lay_close_v3): a list's items, labelled pairs, cards; None when a
+    block is of a kind the close does not hold."""
+    rows = []
+    for b in bl:
+        k = b["kind"]
+        if k in ("statement", "text", "small"):
+            continue
+        if k == "bullets":
+            rows += [str(i.get("text") if isinstance(i, dict) else i).strip() for i in b.get("items") or []
+                     if str(i.get("text") if isinstance(i, dict) else i).strip()]
+        elif k == "kv":
+            rows += [f"{a}: {v}" for a, v in b.get("items") or []]
+        elif k == "card":
+            if _txt(b):
+                rows.append(_txt(b))
+        else:
+            return None
+    return rows
+
+
+def marker_items(s: dict, bl: list | None = None, lid: str | None = None) -> tuple | None:
+    """``(kind, [item words])``: the items a slide's layout puts a marker on, one per marker, in drawing order (the words as shown), or
+    None when its layout draws no marker group here. ``kind`` keys MARKERS. Each list is the one the renderer marks, so a pick's icons
+    line up with the items they sit beside."""
+    from . import graphics, layouts   # noqa: PLC0415
+    lid = lid or (s.get("layout") or {}).get("id")
+    bl = spec.shown_blocks(s, "client") if bl is None else bl
+    if not lid or _human(bl):
+        return None
+    words = None
+    kind = lid
+    if lid == "numbered_points":
+        got = split(bl)
+        if got and points_2_8(s, bl):
+            words = [": ".join(x for x in (p["heading"], p["text"]) if x) for p in got[0]]
+    elif lid in ("statement_points", "grid_points"):
+        pts = layouts.statement_points(bl)
+        if pts and (2 <= len(pts) <= 3 if lid == "statement_points" else 3 <= len(pts) <= 6 and all(p["heading"] for p in pts)):
+            words = [": ".join(x for x in (p["heading"], p["text"]) if x) for p in pts]
+    elif lid in ("process_chevrons", "journey_row"):
+        items = graphics.steps_of(bl)
+        lo, hi = (graphics.PROCESS_MIN, graphics.PROCESS_MAX) if lid == "process_chevrons" else (graphics.JOURNEY_MIN, graphics.JOURNEY_MAX)
+        if items and lo <= len(items) <= hi:
+            words = [" ".join(c for c in it if c) for it in items]
+    elif lid == "rows_aside":
+        tables = [b for b in bl if b["kind"] == "table"]
+        if len(tables) == 1 and layouts.rows_aside(s, bl):
+            body = [[str(c).strip() for c in r] for r in (tables[0].get("rows") or [])[1:]]
+            if len(body) > 1 and graphics.row_headings(s, body):
+                words = [" ".join(r) for r in body]
+    elif lid == "close":
+        words = _close_rows(bl)
+    elif lid in ("native_table", "cards"):
+        got = route_set(s, bl)
+        if got and spec.GRAPHICS:
+            kind, words = "routes", [": ".join(x for x in (route_parts(r[0])[0], r[2]) if x) for r in got[1]]
+    elif lid in ("territory", "territory_wide"):
+        kvs = [b for b in bl if b["kind"] == "kv"]
+        if len(kvs) == 1:
+            kind, words = "kv_rows", [f"{a}: {v}" for a, v in kvs[0].get("items") or [] if str(v).strip()]
+            if len(words) != len(kvs[0].get("items") or []):
+                words = None
+    if not words or not 2 <= len(words) <= MARKERS_MAX.get(kind, POINTS_MAX):
+        return None
+    return kind, words
+
+
+def graphics_for(s: dict, deck: dict | None = None) -> list:
+    """The graphics a slide's planned layout can draw (stage v is offered only these): icons and/or numbers on a layout that draws a
+    marker per item (``MARKERS``, ``marker_items``), icons only where the deck draws icons (a deck type's recipe may turn them off:
+    graphics.icons_on), else none. 'statement' and 'figure' are drawn by the slide's own layout from its words, never by the pick, so they
+    are not offered. A slide with no planned layout (the render picks it) is offered every graphic, as before."""
     lid = (s.get("layout") or {}).get("id")
     if not lid:
         return list(PICK_GRAPHICS)
-    return ["icons", "numbers", "none"] if lid in MARKER_LAYOUTS else ["none"]
+    got = marker_items(s, None, lid)
+    if not got:
+        return ["none"]
+    icons_ok = True
+    if deck is not None and spec.GRAPHICS:
+        from . import graphics   # noqa: PLC0415
+        icons_ok = graphics.icons_on(deck)
+    kinds = [k for k in MARKERS[got[0]] if k != "icons" or icons_ok]
+    return kinds + ["none"]
+
+
+ENTRY_SCHEMA = PICK_SCHEMA["properties"]["slides"]["items"]
+
+
+def _entry(e):
+    """One reply entry made checkable: an ``icons`` that is not a list (Haiku wrote '' for 'no icons', UAT 10 Dec 2026: the whole reply
+    of two decks was dropped for it) is read as none. Anything else stands as written for the schema to judge."""
+    if isinstance(e, dict) and "icons" in e and not isinstance(e["icons"], list) and not str(e["icons"] or "").strip():
+        e = {k: v for k, v in e.items() if k != "icons"}
+    return e
 
 
 def check_pick(obj, deck: dict) -> dict:
-    """``{slide id: {graphic, icons, animation}}`` for every entry of the reply that passes: the schema, a presented slide's id, icons only
-    from ``allowed_icons`` (none twice; '' for a point without one), as many icons as the slide has points. Anything else is dropped."""
+    """``{slide id: {graphic, icons, animation}}`` for every entry of the reply that passes: the schema (entry by entry: one bad entry
+    drops only itself), a presented slide's id, icons only from ``allowed_icons`` (none twice; '' for a point without one), as many icons
+    as the slide has points, a graphic its layout can draw. Then ``restrain``: never the same marker treatment on two slides in a row.
+    Anything else is dropped."""
     import jsonschema   # noqa: PLC0415
-    try:
-        jsonschema.validate(obj, PICK_SCHEMA)
-    except jsonschema.ValidationError:
+    if not isinstance(obj, dict) or not isinstance(obj.get("slides"), list):
         return {}
     ok_ids = set(allowed_icons())
     seen_slides = {x["id"]: x for x in pick_slides(deck)}
     out = {}
     for e in obj["slides"]:
+        e = _entry(e)
+        try:
+            jsonschema.validate(e, ENTRY_SCHEMA)
+        except jsonschema.ValidationError:
+            continue
         sl = seen_slides.get(e["id"])
         if sl is None or e["id"] in out:
             continue
@@ -334,7 +453,28 @@ def check_pick(obj, deck: dict) -> dict:
             if len(icons) != len(sl["points"]) or any(i not in ok_ids for i in named) or len(set(named)) != len(named) or not named:
                 continue
         out[e["id"]] = {"graphic": e["graphic"], "icons": icons if e["graphic"] == "icons" else [], "animation": e.get("animation") or "build"}
-    return out
+    return restrain(out, deck, seen_slides)
+
+
+def restrain(picks: dict, deck: dict, seen: dict | None = None) -> dict:
+    """deck-graphics restraint (owner, 10 Dec 2026): never two identical graphic treatments in a row. A slide whose marker treatment (its
+    layout's marker kind and the graphic: icons or numbers) is the one the slide before it carries takes 'none' (its animation stands); a
+    numbered list keeps its numbers (they are its layout, not an added graphic)."""
+    from .validate import presented   # noqa: PLC0415
+    seen = seen if seen is not None else {x["id"]: x for x in pick_slides(deck)}
+    prev = None
+    for sid in presented(deck):
+        g = picks.get(sid)
+        if g is None:
+            prev = None
+            continue
+        got = marker_items(deck["slides"][sid]) if g["graphic"] in ("icons", "numbers") else None
+        key = (got[0], g["graphic"]) if got else None
+        if key and key == prev and got[0] != "numbered_points":
+            picks[sid] = {"graphic": "none", "icons": [], "animation": g.get("animation") or "build"}
+            key = None
+        prev = key
+    return picks
 
 
 def apply_pick(deck: dict, picks: dict) -> int:
@@ -360,3 +500,30 @@ def picked_markers(s: dict | None, pts: list) -> list | None:
             return [("icon", i) for i in g["icons"]]
         return [("number", f"{n + 1:02d}") for n in range(len(pts))]   # one point without an icon: the row is numbered (never mixed)
     return None
+
+
+def picked_icons(s: dict | None, n: int, blank_first: bool = False) -> list | None:
+    """The icons a slide's checked spec names for a group of ``n`` items on an icon-only marker layout (``MARKERS``): every item an
+    allow-listed icon, none twice; else None (the layout's keyword rules then stand, as before). ``blank_first``: the first item stands
+    apart from the row (statement_points' anchor, in the title's column), so it may go without one ('') while the row has them."""
+    g = (s or {}).get("graphic") or {}
+    ids = list(g.get("icons") or [])
+    if g.get("graphic") != "icons" or len(ids) != n:
+        return None
+    row = ids[1:] if blank_first and ids and not ids[0] else ids
+    if len(row) < 2 or not all(row) or len(set(row)) != len(row):
+        return None
+    ok = set(allowed_icons())
+    return ids if all(i in ok for i in row) else None
+
+
+def picked_marks(s: dict | None, n: int, icons_on: bool) -> list | None:
+    """The markers a slide's checked spec draws on a layout that adds them only when picked (a close's next steps, the route cards, a
+    territory's rows): ``[(kind, value)]`` for 'icons' (when the deck draws icons; a point without one numbers the row) or 'numbers';
+    None for 'none' or no spec (the layout is drawn clean, as before)."""
+    g = (s or {}).get("graphic") or {}
+    if g.get("graphic") not in ("icons", "numbers"):
+        return None
+    if g["graphic"] == "icons" and not icons_on:
+        return None
+    return picked_markers(s, [None] * n)

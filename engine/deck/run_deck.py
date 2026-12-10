@@ -2516,6 +2516,10 @@ def main(argv=None):
         if layouts.unmade_planned(deck):
             imagegen.unplan(deck, rep.get("images") or {})
     _graphics_pick(a, deck, profile, rep)   # deck-looks: Claude's graphic choice per slide (stage v), checked; the keyword rules otherwise
+    if base_deck is not None and base_deck is not deck:   # a repair round re-plans from the base deck: it keeps the checked choice too
+        for sid, s_ in deck["slides"].items():
+            if s_.get("graphic") and sid in base_deck["slides"]:
+                base_deck["slides"][sid]["graphic"] = dict(s_["graphic"])
     from . import mockup   # noqa: PLC0415
     logo = mockup.carry_logo(deck)   # a 'show the logo' mandatory: met by the Brand Clan logo on every execution's mock-up
     if logo:
