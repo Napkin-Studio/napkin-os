@@ -139,6 +139,14 @@ async fn dispatch(
         .await
     };
     crate::timing::add_ms("dispatch", started);
+    // The Decisions panel's story is built in the background when the document changes (and when it opens,
+    // in `document`), so opening the panel reads it from the cache (features/decisions-panel-plain.clan).
+    if resp.status < 300
+        && ctx.flags().decisions_story
+        && host_lane(&method, &path) == crate::timing::Lane::Write
+    {
+        warm(&tokio::runtime::Handle::current(), session.clone());
+    }
     // An app that builds its own export (`clan://export`) gets back a temp file
     // on this server. The browser cannot fetch a server path, so it is stashed
     // behind a handle. The event goes to every tab of the tenant (in accounts
@@ -270,11 +278,18 @@ async fn document(
             .get(header::IF_NONE_MATCH)
             .and_then(|v| v.to_str().ok())
             .map(str::to_string);
+        let warm_story = ctx
+            .flags()
+            .decisions_story
+            .then(tokio::runtime::Handle::current);
         crate::timing::blocking(lane, move || {
             let session = match crate::timing::phase("session", || ws.session(&doc)) {
                 Ok(s) => s,
                 Err(e) => return (refuse(status_of(e.status), &e.message), None),
             };
+            if let Some(rt) = warm_story.as_ref() {
+                warm(rt, session.clone());
+            }
             if let Some((cache, tenant, asked)) = cached {
                 let query = query.as_deref().unwrap_or("");
                 let response =
@@ -596,6 +611,16 @@ mod tests {
         assert_eq!(frame_origin(None, &odd, "t"), "/s/t");
         assert_eq!(frame_origin(None, &HeaderMap::new(), "t"), "/s/t");
     }
+}
+
+/// Build the open document's story in the background lane (features/decisions-panel-plain.clan).
+fn warm(rt: &tokio::runtime::Handle, session: std::sync::Arc<napkin_host::Session>) {
+    rt.spawn(crate::timing::blocking(
+        crate::timing::Lane::Background,
+        move || {
+            let _ = session.story();
+        },
+    ));
 }
 
 /// The lane of a host route behind `/s/{token}/…` (features/phase-0a.clan): writes queue with writes,

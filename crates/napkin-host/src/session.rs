@@ -203,6 +203,12 @@ fn read_mark(m: OpenMark) {
 
 /// The thin wrapper the desktop and browser shells use: a store, the context
 /// they act as, and one [`ViewState`].
+/// A story and the decision view it was built from.
+pub type StoryPair = (
+    Arc<crate::ops::decisions::DecisionsView>,
+    Arc<crate::ops::story::Built>,
+);
+
 pub struct Session {
     store: Arc<dyn DocStore>,
     /// Who this shell acts as when a caller does not say otherwise: the one
@@ -216,6 +222,9 @@ pub struct Session {
     /// The decision view of the open snapshot, worked out once per version for
     /// every viewer ([`Self::decisions_view`]).
     decisions: Mutex<Option<(Version, Arc<crate::ops::decisions::DecisionsView>)>>,
+    /// The Decisions panel's story of the open snapshot, once per version
+    /// ([`Self::story`]), with the decision view it was built from.
+    story: Mutex<Option<(Version, StoryPair)>>,
     /// What an agent is shown of the open snapshot, once per version
     /// ([`Self::clan_context_for_agent`]), without `upstream_payload`: that
     /// is built at each call and never kept (clan-extract.md §1.2). The flag
@@ -264,6 +273,7 @@ impl Session {
             view: Mutex::new(ViewState::default()),
             runs: None,
             decisions: Mutex::new(None),
+            story: Mutex::new(None),
             agent_ctx: Mutex::new(None),
             served: Mutex::new(None),
         }
@@ -699,6 +709,40 @@ impl Session {
             *cached = Some((d.version().clone(), view.clone()));
             Ok(view)
         })
+    }
+
+    /// The story of the open snapshot (features/decisions-panel-plain.clan),
+    /// built once per version from [`Self::decisions_view`] and cached with it.
+    pub fn story(&self) -> HostResult<StoryPair> {
+        let dv = self.decisions_view()?;
+        self.read(|d| {
+            let mut cached = self.story.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some((v, pair)) = cached.as_ref() {
+                if v == d.version() {
+                    return Ok(pair.clone());
+                }
+            }
+            // A write may have landed since the view was read: build from this snapshot's own view.
+            let dv = if dv.version == d.version().as_str() {
+                dv.clone()
+            } else {
+                Arc::new(crate::ops::decisions::decisions_for(d, None)?)
+            };
+            let built = Arc::new(crate::ops::story::build(d, &dv));
+            let pair = (dv, built);
+            *cached = Some((d.version().clone(), pair.clone()));
+            Ok(pair)
+        })
+    }
+
+    /// `GET /story/row?id=`: one row's detail, read from the open snapshot.
+    pub fn story_row(
+        &self,
+        id: &str,
+        viewer: Option<&str>,
+    ) -> HostResult<Option<crate::ops::story::RowDetail>> {
+        let (dv, built) = self.story()?;
+        self.read(|d| Ok(built.row(d, &dv, id, viewer)))
     }
 
     /// `GET /upstream` — what changed in each ancestor the open document

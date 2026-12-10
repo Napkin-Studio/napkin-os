@@ -1412,6 +1412,41 @@ freely, never redefine.
   low certainty, and the §7 lock list. The shell renders it as the OS layer's
   decision blocks. `/open` above names the lock list alone; it is not built,
   and the path is taken today by the launcher's open-a-document route.
+- `/story`, `/story/row?id=`, `/story/part?path=` (features/decisions-panel-plain.clan,
+  2026-12-10): the Decisions panel's story, built from `/decisions`' view once
+  per version and cached with it (`napkin_host::ops::story`). The host sends
+  structure and facts, never sentences; the shell writes the words
+  (`app/src/shell/decisions/story/words.ts`, agent names from roles.js).
+  - `/story`: `{document_id, version, lock, todo, rows, parts, parts_total,
+    linked {from, used}, cost?, unknown?, problem?}`. `rows` are the
+    document's own decisions, oldest first (the chain's order read backwards,
+    never the stamps), grouped: one agent run while its steps fall within
+    5 minutes and no person acts between; a person's repeated answer or edit
+    on one part within 2 minutes. A row carries `who`, the raw `agent`,
+    `kind` and `action` of its main step, `step` (start, answer, lock, unlock,
+    used, edit, agree, disagree, attach, detach, spinoff, extract, capture,
+    score, review, questions, draft, rewrite, flag, pass, research, build,
+    finding, other), `n`, `tally` by step, `written`, `parts` (`{path,
+    label}`), `run` (earlier drafting agent rows), `text` (a lone decision's
+    words), `prompt`, `flags` (`same_words`), `used_in`, `repeats`. Carried
+    decisions (from the parent's last decision on) are not rows; `linked`
+    names the parent and attached documents and where this one was used.
+    `cost` is present only when the document's own data (not `upstream`)
+    holds leaf `usage` objects with `usd > 0`: `{total, calls, estimated,
+    by_model, by_step, carried}`.
+  - `/story/row`: `{steps, changes, qa, prompt?}` for one row: steps by kind
+    with every part; each rewrite's `was`/`now` against the part's words
+    just before it and the reviewer's note it answered (`same` when
+    unchanged); answers matched to the questions a `propose` listed; the
+    prompt from `brief_input`, a person's `intake.messages[…].text`, or a
+    deck's `inputs.prompt.text`, cut at 20,000 characters. Prompts are never
+    in the cached `/story` body.
+  - `/story/part`: `{path, label, now?, events}`, every event on the part
+    (draft, rewrite, flag, pass, extract, answer) with its words, `because`,
+    `ask`, `basis`, `certainty`, `would_change_if`, `together` and `same`.
+  napkin-web builds the story in the background lane when a document opens
+  or changes, behind the flag `decisions_story` (also told to the shell in
+  `/api/session`).
 - On the server, `/api-proxy` becomes a dispatch into the handler registry. The
   desktop keeps the transport; it does not assemble prompts.
 

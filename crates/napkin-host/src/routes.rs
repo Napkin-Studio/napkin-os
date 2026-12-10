@@ -699,6 +699,34 @@ fn route(ctx: &Ctx, session: &Session, cfg: &dyn HostConfig, req: HostRequest) -
 
         // The decision view the shell's OS layer renders: every decision,
         // newest first, with what needs a person — derived here, not by the app.
+        // The Decisions panel's story (features/decisions-panel-plain.clan):
+        // rows and parts first, each row's and part's detail on request.
+        "/story" => match session.story() {
+            Ok((_, built)) => HostResponse::json(
+                200,
+                &serde_json::json!(built.for_viewer(Some(ctx.actor.as_str()))),
+            ),
+            Err(e) => e.into(),
+        },
+        "/story/row" => match query_param(&req.query, "id").filter(|r| !r.trim().is_empty()) {
+            None => HostResponse::error(400, "missing id"),
+            Some(id) => match session.story_row(&id, Some(ctx.actor.as_str())) {
+                Ok(Some(d)) => HostResponse::json(200, &serde_json::json!(d)),
+                Ok(None) => HostResponse::error(404, "no such row"),
+                Err(e) => e.into(),
+            },
+        },
+        "/story/part" => match query_param(&req.query, "path").filter(|r| !r.trim().is_empty()) {
+            None => HostResponse::error(400, "missing path"),
+            Some(path) => match session.story() {
+                Ok((dv, built)) => match built.part(&dv, &path, Some(ctx.actor.as_str())) {
+                    Some(d) => HostResponse::json(200, &serde_json::json!(d)),
+                    None => HostResponse::error(404, "no such part"),
+                },
+                Err(e) => e.into(),
+            },
+        },
+
         "/decisions" => match session.decisions_view() {
             Ok(v) => {
                 let mut v = (*v).clone();
