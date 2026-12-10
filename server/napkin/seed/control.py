@@ -10,7 +10,8 @@ A run owns a directory (--run-dir). In it:
                for the same call twice
 
 A temporary failure never fails a unit. Research timeouts, 5xx and 429, and
-model rate_limited / overloaded / server / timeout are retried with growing
+model rate_limited / overloaded / server / timeout, and SearXNG with every engine
+unresponsive (a lost network), are retried with growing
 waits (30 s up to 10 min). A rate limit pauses the whole run, not just one
 worker, since every worker would hit the same limit. After three units in a
 row give up this way, the run waits 30 minutes before going on. A unit that
@@ -30,8 +31,10 @@ from pathlib import Path
 
 from ..model import ModelError
 from ..research import ResearchError
+from .runlog import log
 
 DELAYS = [30, 60, 120, 300, 600]
+EMPTY_DELAYS = [20, 60, 120]
 LONG_WAIT = 1800
 TRANSIENT_MODEL = {"rate_limited", "overloaded", "server", "timeout"}
 LIMIT_MODEL = {"rate_limited", "overloaded"}
@@ -45,19 +48,34 @@ class GaveUp(Exception):
     """A temporary failure outlasted every retry; the unit is left for the next run."""
 
 
+def engines_down(e: Exception) -> bool:
+    """SearXNG answered but its engines did not: the machine lost its network, or the engines throttled it.
+    Every worker would hit the same wall, so the whole run waits. A plain "found nothing" (no engine named)
+    is a real empty answer and stays a failure."""
+    return isinstance(e, ResearchError) and "SearXNG found nothing (unresponsive" in str(e)
+
+
+def empty_answer(e: Exception) -> bool:
+    """SearXNG answered with nothing and named no engine. Usually a soft throttle (an engine gives empty
+    pages without an error), sometimes a query nobody has pages for: so try again after a short wait, and
+    after the last try let it fail as before. Only this worker waits; the others carry on."""
+    return isinstance(e, ResearchError) and str(e).strip() == "SearXNG found nothing"
+
+
 def transient(e: Exception) -> bool:
     if isinstance(e, ModelError):
         return e.kind in TRANSIENT_MODEL
     if isinstance(e, ResearchError):
         m = str(e)
-        return "timed out" in m or "unreachable" in m or any(f"returned {c}" in m for c in (429, 500, 502, 503, 504))
+        return ("timed out" in m or "unreachable" in m or engines_down(e)
+                or any(f"returned {c}" in m for c in (429, 500, 502, 503, 504)))
     return False
 
 
 def is_limit(e: Exception) -> bool:
     if isinstance(e, ModelError):
         return e.kind in LIMIT_MODEL
-    return isinstance(e, ResearchError) and ("returned 429" in str(e) or "returned 503" in str(e))
+    return isinstance(e, ResearchError) and ("returned 429" in str(e) or "returned 503" in str(e) or engines_down(e))
 
 
 class Control:
@@ -81,6 +99,7 @@ class Control:
             if self._stop.is_set():
                 os._exit(130)                         # a second Ctrl-C: out now
             self._stop.set()
+            log.warning("stop requested (signal %s): finishing in-flight steps", signum, extra={"live": False})
             print(json.dumps({"stopping": "finishing in-flight steps; Ctrl-C again to quit now"}), flush=True)
         signal.signal(signal.SIGINT, handler)
         signal.signal(signal.SIGTERM, handler)
@@ -131,17 +150,25 @@ class Control:
                 self._gave_up_in_a_row = 0
                 long_wait = False
         if long_wait:
+            log.warning("three units in a row could not get through; the whole run waits 30 minutes",
+                        extra={"live": False})
             self.hold_all(LONG_WAIT, "three units in a row could not get through; waiting 30 minutes")
         self.write_status()
 
+    def _state(self) -> dict:
+        wait = self._capacity_until - time.time()
+        return {"paused": self.pause_file.exists(), "stopping": self.stopping(),
+                "waiting_seconds": round(wait) if wait > 0 else 0,
+                "waiting_because": self._reason if wait > 0 else None}
+
+    def state(self) -> dict:
+        """Paused, stopping or waiting out a limit (and why), for whoever is watching."""
+        with self._lock:
+            return self._state()
+
     def write_status(self):
         with self._lock:
-            wait = self._capacity_until - time.time()
-            s = dict(self.progress,
-                     paused=self.pause_file.exists(), stopping=self.stopping(),
-                     waiting_seconds=round(wait) if wait > 0 else 0,
-                     waiting_because=self._reason if wait > 0 else None,
-                     updated=time.strftime("%Y-%m-%dT%H:%M:%S"))
+            s = dict(self.progress, **self._state(), updated=time.strftime("%Y-%m-%dT%H:%M:%S"))
         # One writer at a time, each through its own temporary file: four workers
         # sharing one tmp name raced, and the loser's rename failed its unit.
         # Progress reporting must never fail a unit, so a failed write is only logged.
@@ -154,28 +181,48 @@ class Control:
                 print(json.dumps({"warning": f"status.json not written: {e}"}), flush=True)
 
     # -- calls ------------------------------------------------------------------
+    def _cache_path(self, what: str, cache_key):
+        h = hashlib.sha256(json.dumps(cache_key, sort_keys=True, default=str).encode()).hexdigest()
+        return self.dir / "cache" / f"{what}-{h[:32]}.json"
+
     def call(self, what: str, fn, cache_key=None):
         """fn(), cached on disk by cache_key, retried through temporary failures."""
         path = None
         if cache_key is not None:
-            h = hashlib.sha256(json.dumps(cache_key, sort_keys=True, default=str).encode()).hexdigest()
-            path = self.dir / "cache" / f"{what}-{h[:32]}.json"
+            path = self._cache_path(what, cache_key)
             if path.exists():
+                log.debug("%s: answered from the cache (%s)", what, path.name)
                 return json.loads(path.read_text())
-        for i in range(len(DELAYS) + 1):
+        i = empties = 0
+        while True:
             self.wait_turn()
             try:
                 out = fn()
                 break
             except Exception as e:
+                if empty_answer(e):
+                    if empties == len(EMPTY_DELAYS):
+                        log.warning("%s: still nothing after %d tries: %s", what, empties + 1, e)
+                        raise
+                    log.warning("%s: %s; trying again in %ds [empty answer %d of %d]",
+                                what, e, EMPTY_DELAYS[empties], empties + 1, len(EMPTY_DELAYS) + 1)
+                    self._sleep(EMPTY_DELAYS[empties])
+                    empties += 1
+                    continue
                 if not transient(e):
                     raise
                 if i == len(DELAYS):
+                    log.warning("%s: gave up after %d tries: %s", what, i + 1, e)
                     raise GaveUp(f"{what}: {e}") from e
                 if is_limit(e):
+                    log.warning("%s hit a limit (%s); the whole run waits %ds [try %d of %d]",
+                                what, e, DELAYS[i], i + 1, len(DELAYS) + 1, extra={"live": False})
                     self.hold_all(DELAYS[i], f"{what} hit a limit ({e}); the whole run waits")
                 else:
+                    log.warning("%s failed (%s); trying again in %ds [try %d of %d]",
+                                what, e, DELAYS[i], i + 1, len(DELAYS) + 1)
                     self._sleep(DELAYS[i])
+                i += 1
         if path is not None:
             tmp = path.with_suffix(f".{threading.get_ident()}.tmp")
             tmp.write_text(json.dumps(out, default=str))

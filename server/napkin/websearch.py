@@ -116,6 +116,35 @@ short passages (under 400 characters each) into \
 `quotes` EXACTLY as written: no paraphrase, no ellipses joining separate places, no added words.
 Keeping nothing is a valid answer."""
 
+# The seed files facts by category after reading them, and checks every quote against the page itself, so its
+# gate keeps any page that states concrete facts for the market rather than judging the source's rank.
+SELECT_SEED = """You choose web sources for one research question in one market. You do not analyse or \
+conclude: another system takes facts from the passages you keep, checks every quote against the live page, \
+and files each fact under the category it is about.
+
+For each candidate you are given its URL, title, numbered sentences from the page and the top of the page \
+(or, for some, the page text). Keep every candidate that holds concrete facts a researcher could use for this \
+question in this market: figures with the date or period they describe, named rules and the bodies behind \
+them, named brands, players, campaigns or products, stated positions, dated events.
+- Do not drop a page because it is not a primary source. Trade press, market-report pages, company sites, \
+industry bodies, news and credible blogs are all fine when they state concrete facts. When several pages \
+state the same fact, prefer the most authoritative, but when in doubt keep them all.
+- The question names the category being searched, but passages are filed by category afterwards. Keep \
+passages useful for ANY product or service category, as long as they are about this market.
+- Skip: pages about other markets (keep only passages that state this market's own figures), forums and \
+user posts, shops and product listings, adult or spam pages, and pages that state nothing concrete \
+(menus, navigation, sign-up prompts, generic advice).
+- Keep only sentences that bear on the question or hold a concrete fact; never menus, headers, captions, \
+calls to action or links to other articles.
+- `publisher` is the organisation behind the page (e.g. "Central Statistics Office");
+- `published_at` (YYYY-MM-DD) only when the text you were given states when the page was published or last \
+updated; otherwise leave it out. Never guess it.
+For a candidate with numbered sentences, give the numbers to keep in `lines` (neighbouring numbers become \
+one quote). For one with page text and no numbered sentences, copy 1 to 5 short passages (under 400 \
+characters each) into `quotes` EXACTLY as written: no paraphrase, no ellipses joining separate places, no \
+added words. Never write a fact that is not on the page.
+Keep nothing only when no candidate states a concrete fact."""
+
 SELECT_SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["sources"],
     "properties": {"sources": {"type": "array", "items": {
@@ -326,8 +355,11 @@ class WebResearch:
 
     def __init__(self, model_port, tavily_key: str | None, *, nova: bool = True, nova_region: str = NOVA_REGION,
                  nova_model: str = NOVA_MODEL, timeout: float = 120.0, transport=None, nova_client=None,
-                 searxng_url: str | None = None):
-        if searxng_url:
+                 searxng_url: str | None = None, claude_search=None):
+        self.claude_search = claude_search      # keywords -> [{"url", "title"}]: Claude Code's own search (the seed)
+        if claude_search:
+            tavily_key, nova = None, False
+        elif searxng_url:
             tavily_key, nova = None, False
         elif not tavily_key and not nova:
             raise ValueError("web research needs a Tavily key, Nova, or both")
@@ -342,14 +374,22 @@ class WebResearch:
     # ------------------------------------------------------------ the port
 
     def search(self, query: str, lens: str, market: str, entity: str | None = None, category: str | None = None,
-               max_sources: int = 6, attribution: dict | None = None) -> dict:
+               max_sources: int = 6, attribution: dict | None = None, search_terms: str | None = None,
+               any_category: bool = False) -> dict:
+        """`search_terms`, when given, is what SearXNG is asked (a few keywords: its engines index pages
+        by keyword and answer a long sentence with junk); `query` stays the question the screen and the
+        model choosing sources are given."""
         q = _clean(query)[:MAX_QUERY]
         if not q:
             raise ResearchError("research needs a question")
         market = (market or "").strip().upper()
         backend, credits, failed = None, 0, None
-        if self.searxng_url:
-            cands = self._searxng(q, market)
+        terms = _clean(search_terms)[:MAX_QUERY] if search_terms else None
+        if self.claude_search:
+            cands = self._claude_candidates(terms or q, market)
+            backend = "claude-code"
+        elif self.searxng_url:
+            cands = self._searxng(terms or q, market)
             backend = "searxng"
         elif self.tavily_key:
             try:
@@ -368,14 +408,19 @@ class WebResearch:
             backend = "nova-grounding"
         screened = None
         if self.screen and cands:
+            log.info("Laya is reading the top of %d page(s)", len(cands))
             try:
                 screened = self.screen(q, market, cands)
+                for x in screened:
+                    log.info("Laya read %s and scored it %s", x["url"], "n/a (not checked)" if x["p"] is None else f"{x['p']:.2f}")
             except Exception as e:  # noqa: BLE001 - a shadow never fails a search
                 screened = {"error": f"{type(e).__name__}: {str(e)[:160]}"}
+                log.warning("Laya failed on this search: %s", screened["error"])
         retrieved = today()
         usage = Usage()
-        sources, drops = self._select(q, lens, market, cands, max_sources, retrieved, usage)
-        trace = {"backend": backend, "queries": [q],
+        log.info("the main model is reading %d page(s) to choose sources (at most %d)", len(cands), max_sources)
+        sources, drops = self._select(q, lens, market, cands, max_sources, retrieved, usage, any_category)
+        trace = {"backend": backend, "queries": [q] + ([terms] if terms and backend == "searxng" else []),
                  "model": next(iter(usage.by_model), None),
                  "cost_usd": round(credits * TAVILY_CREDIT_USD, 4) if backend == "tavily"
                  else 0.0 if backend == "searxng" else None,
@@ -436,7 +481,7 @@ class WebResearch:
     # ------------------------------------------------------------ SearXNG
 
     def _searxng(self, q: str, market: str) -> list[dict]:
-        params = {"q": q, "format": "json", "safesearch": "0"}
+        params = {"q": q, "format": "json", "safesearch": "1"}
         if market in COUNTRIES:
             params["language"] = f"en-{market}"
         try:
@@ -464,8 +509,26 @@ class WebResearch:
             # SearXNG's own 429 is the limit control.py waits out; an engine that would not
             # answer is named, so a run's gaps say which engines throttled it.
             raise ResearchError("SearXNG found nothing" + (f" (unresponsive: {', '.join(down)})" if down else ""))
+        log.info("SearXNG gave %d result(s) for %r; fetching %d page(s)", len(urls), q[:80], min(len(urls), SEARXNG_PAGES))
         with ThreadPoolExecutor(FETCH_WORKERS) as pool:
             pages = list(pool.map(self._fetch, urls[:SEARXNG_PAGES]))
+        log.info("fetched %d of %d page(s)", len([p for p in pages if p]), min(len(urls), SEARXNG_PAGES))
+        return [p for p in pages if p]
+
+    def _claude_candidates(self, q: str, market: str) -> list[dict]:
+        """The pages Claude Code's search names, read by this code (so the text can be checked word for word)."""
+        urls: list[str] = []
+        for r in self.claude_search(q):
+            u = normalise_url(r.get("url"))
+            host = (urlsplit(u).hostname or "") if u else ""
+            if u and u not in urls and not any(host == d or host.endswith("." + d) for d in SOCIAL):
+                urls.append(u)
+        if not urls:
+            raise ResearchError("Claude Code search found nothing")
+        log.info("Claude Code search named %d page(s) for %r; fetching %d", len(urls), q[:80], min(len(urls), SEARXNG_PAGES))
+        with ThreadPoolExecutor(FETCH_WORKERS) as pool:
+            pages = list(pool.map(self._fetch, urls[:SEARXNG_PAGES]))
+        log.info("fetched %d of %d page(s)", len([p for p in pages if p]), min(len(urls), SEARXNG_PAGES))
         return [p for p in pages if p]
 
     # ------------------------------------------------------------ Nova
@@ -506,9 +569,11 @@ class WebResearch:
         return cands
 
     def _fetch(self, url: str) -> dict | None:
+        log.info("fetching %s", url)
         try:
             with self._http.stream("GET", url, timeout=FETCH_TIMEOUT) as r:
                 if r.status_code != 200:
+                    log.info("could not read %s: HTTP %s", url, r.status_code)
                     return None
                 data = b""
                 for chunk in r.iter_bytes():
@@ -517,22 +582,27 @@ class WebResearch:
                         break
                 kind = r.headers.get("content-type", "").lower()
                 encoding = r.encoding or "utf-8"
-        except httpx.HTTPError:
+        except httpx.HTTPError as e:
+            log.info("could not read %s: %s %s", url, type(e).__name__, str(e)[:120])
             return None
         try:
             if "pdf" in kind or url.lower().endswith(".pdf") or data[:5] == b"%PDF-":
                 title, text = "", pdf_text(data)
             else:
                 title, text = html_text(data.decode(encoding, errors="replace"))
-        except Exception:
+        except Exception as e:  # noqa: BLE001
+            log.info("could not read %s: the page would not parse (%s: %s)", url, type(e).__name__, str(e)[:120])
             return None
         if len(text) < 200:
+            log.info("could not read %s: only %d characters of text", url, len(text))
             return None
+        log.info("fetched %s: %s (%d characters)", url, (title or "no title")[:90], len(text))
         return {"url": url, "title": title or url, "passages": [], "page": text}
 
     # ------------------------------------------------------------ choosing and checking
 
-    def _select(self, q, lens, market, cands, max_sources, retrieved, usage) -> tuple[list[dict], dict]:
+    def _select(self, q, lens, market, cands, max_sources, retrieved, usage,
+                any_category: bool = False) -> tuple[list[dict], dict]:
         drops = {"not_chosen": 0, "quote_not_on_page": 0, "trimmed_to_page": 0, "no_quotes": 0}
         if not cands:
             return [], drops
@@ -550,8 +620,8 @@ class WebResearch:
         payload = {"question": q, "lens": lens, "looking_for": LENSES.get(lens, ""), "market": market,
                    "today": retrieved, "at_most": max_sources, "candidates": shown}
         try:
-            out = self.model_port.call("research_select", SELECT_SYSTEM, payload, SELECT_SCHEMA, usage=usage,
-                                       attribution="research")
+            out = self.model_port.call("research_select", SELECT_SEED if any_category else SELECT_SYSTEM,
+                                       payload, SELECT_SCHEMA, usage=usage, attribution="research")
         except ModelError as e:
             raise ResearchError(f"choosing sources failed ({e.kind})") from None
         sources, seen = [], set()

@@ -17,6 +17,7 @@ from napkin.seed.pagecheck import page_text
 @pytest.fixture(autouse=True)
 def fast(monkeypatch):
     monkeypatch.setattr(ctl, "DELAYS", [0.01, 0.01, 0.01])
+    monkeypatch.setattr(ctl, "EMPTY_DELAYS", [0.01, 0.01, 0.01])
     monkeypatch.setattr(ctl, "LONG_WAIT", 0.05)
 
 
@@ -246,3 +247,44 @@ def test_many_workers_writing_status_at_once_never_fail(tmp_path):
         t.join()
     assert errors == [] and (tmp_path / "status.json").exists()
     assert not list(tmp_path.glob("status.json.*.tmp"))
+
+
+def test_engines_down_waits_the_whole_run_but_an_empty_answer_still_fails(tmp_path):
+    down = ResearchError("SearXNG found nothing (unresponsive: brave, duckduckgo, wikipedia)")
+    empty = ResearchError("SearXNG found nothing")
+    assert ctl.transient(down) and ctl.is_limit(down)
+    assert not ctl.transient(empty) and not ctl.is_limit(empty)
+    c = Control(tmp_path)
+    calls = []
+
+    def flaky():
+        calls.append(1)
+        if len(calls) < 3:
+            raise down
+        return "back"
+
+    assert c.call("research", flaky) == "back" and len(calls) == 3
+
+
+def test_an_empty_answer_is_tried_again_by_that_worker_only_and_then_fails(tmp_path):
+    c = Control(tmp_path)
+    calls = []
+
+    def soft_throttle():
+        calls.append(1)
+        if len(calls) < 3:
+            raise ResearchError("SearXNG found nothing")
+        return "results"
+
+    assert c.call("research", soft_throttle) == "results" and len(calls) == 3
+    assert c.state()["waiting_seconds"] == 0            # nobody else was held
+
+    always = []
+
+    def nothing():
+        always.append(1)
+        raise ResearchError("SearXNG found nothing")
+
+    with pytest.raises(ResearchError, match="found nothing"):
+        c.call("research", nothing)
+    assert len(always) == 4                              # the first try and three more

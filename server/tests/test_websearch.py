@@ -293,3 +293,21 @@ class ScreenTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_the_seed_gate_does_not_drop_a_page_for_not_being_primary_and_is_used_only_when_asked():
+    from napkin.websearch import SELECT_SEED, SELECT_SYSTEM, Usage, WebResearch
+
+    class Port:
+        systems = []
+
+        def call(self, purpose, system, payload, schema, **kw):
+            Port.systems.append(system)
+            return {"sources": []}
+    web = WebResearch(Port(), "tavily-key", nova=False)
+    cands = [{"url": "https://a.ie/x", "title": "A", "passages": [], "page": "text " * 100}]
+    web._select("q", "market_structure", "IE", cands, 6, "2026-10-15", Usage())
+    web._select("q", "market_structure", "IE", cands, 6, "2026-10-15", Usage(), True)
+    assert Port.systems == [SELECT_SYSTEM, SELECT_SEED]
+    assert "Do not drop a page because it is not a primary source" in SELECT_SEED
+    assert "ANY product or service category" in SELECT_SEED and "Never write a fact that is not on the page" in SELECT_SEED

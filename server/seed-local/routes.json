@@ -1,7 +1,7 @@
 {
   "default": {"model": "gpt-oss-120b", "schema": "auto"},
   "purposes": {
-    "research_select":        {"model": "gpt-oss-120b", "max_tokens": 6000},
+    "research_select":        {"model": "gpt-oss-120b", "max_tokens": 12000},
     "extract_category_facts": {"model": "gpt-oss-120b", "max_tokens": 12000},
     "write_dossier_cell":     {"model": "gpt-oss-120b", "max_tokens": 10000}
   }

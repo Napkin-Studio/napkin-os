@@ -5,6 +5,7 @@ data, after their calibration is checked against the main model and a hand check
 
   screen(port, question, market, candidates) -> [{url, p}]   before research_select
   fact(port, fact, evidence) -> p | None                      after the rules pass a fact
+  category(port, fact, evidence, leaf_name) -> p | None       after the model filed it under a category
 
 `port` is a JevPort (napkin/jev.py): jev itself, or Laya served locally behind the
 same POST /v1/systemone (NAPKIN_JEV_BASE_URL). A failure is "not checked", never a
@@ -41,11 +42,25 @@ def screen(port, question: str, market: str, candidates: list[dict]) -> list[dic
     return out
 
 
+def _fact_state(fact: dict, evidence: list[dict]) -> dict:
+    return {"fact": {k: fact.get(k) for k in ("key", "qualifier", "value", "unit", "market",
+                                              "period_start", "period_end")},
+            "quote": " … ".join(e["quote"] for e in evidence)[:QUOTE_CHARS]}
+
+
 def fact(port, fact: dict, evidence: list[dict]) -> float | None:
-    state = {"fact": {k: fact.get(k) for k in ("key", "qualifier", "value", "unit", "market",
-                                                "period_start", "period_end")},
-             "quote": " … ".join(e["quote"] for e in evidence)[:QUOTE_CHARS]}
     try:
-        return round(port.ask(state, {"states": STATES})["states"], 4)
+        return round(port.ask(_fact_state(fact, evidence), {"states": STATES})["states"], 4)
+    except JevError:
+        return None
+
+
+def category(port, fact: dict, evidence: list[dict], leaf_name: str) -> float | None:
+    """After the main model filed a fact under a category: is its quote about that category?"""
+    q = noul(f"Is the quote about {leaf_name}?",
+             "it is: the quote describes this category",
+             "it is not: the quote is about another category, or none")
+    try:
+        return round(port.ask(_fact_state(fact, evidence), {"filed": q})["filed"], 4)
     except JevError:
         return None

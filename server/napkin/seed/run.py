@@ -55,19 +55,23 @@ import httpx
 from ..config import Settings
 from ..jev import JevPort
 from ..doc import LENS_NAMESPACE, LENSES, market_list
-from ..model import ModelPort, Usage, build_wire
+from ..model import ModelError, ModelPort, Usage, build_wire
 from ..model_routes import Routes
 from ..pipeline.research import LENS_QUESTIONS, UNITS
 from ..research import ResearchPort
-from ..websearch import web_research
+from ..websearch import SELECT_SEED, WebResearch, web_research
 from ..rules.figures import NUM, quote_supports
 from ..rules.quotes import find_quote
 from ..rules.tiering import registrable, tier_for
 from . import pagecheck, shadow
+from .progress import Progress
+from .runlog import log, unit as unit_context
+from . import runlog
+from .claude_cli import ClaudeCli, ClaudeModelPort
 from .control import Control, GaveUp, Stopped
 from .store import Store
 
-HANDLER = "seed_category@1"
+HANDLER = "seed_category@2"        # @2: facts are filed under the category their passage is about
 ORG = "org/napkin"
 REPO = Path(__file__).resolve().parents[3]
 GEO = json.loads((REPO / "layers-service" / "data" / "geographies.json").read_text())
@@ -75,6 +79,11 @@ MARKETS = set(GEO["countries"]) | set(GEO["regions"]) | {GEO["global"], GEO["unk
 MEASURE_LIST = json.loads((REPO / "layers-service" / "data" / "measures.json").read_text())
 PREFERRED = json.loads((Path(__file__).parent / "data" / "preferred_sources.json").read_text())
 CORRECTIONS = json.loads((Path(__file__).parent / "data" / "corrections.json").read_text())
+# What a keyword search needs beside the leaf, place and the group's head, so "spend by channel" is not
+# searched for without saying it is advertising.
+LENS_WORD = {"market_structure": "market", "brands_positioning": "brands", "consumer_culture": "consumers",
+             "category_codes": "advertising", "rhythm_moments": "seasonal", "media_spend": "advertising",
+             "regulation_clearance": "advertising regulation", "effectiveness_evidence": "advertising effectiveness"}
 DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 ID_IN_TEXT = re.compile(r"\b(?:f|exc|src|cap)_[0-9a-z]{6,}\b")
 _MONTH = (r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|"
@@ -113,7 +122,13 @@ Each fact is one of the listed `measures`:
   office publishing it), or "unknown" (only with market UNKNOWN).
 - evidence: the source_id, the excerpt_index, and the quote copied character for character from that passage.
 Never compute, convert, or use outside knowledge. Qualitative lenses (codes, culture, positioning) produce
-short text facts, one idea each. When `focus` is given, extract only what it names."""
+short text facts, one idea each. When `focus` is given, extract only what it names.
+
+CATEGORY. `categories` lists every category (code and name). The search was FOR `leaf`, but a passage may be
+about another category: file each fact under the category its passage is about, as that category's code.
+Use the searched leaf's code when the passage is about it. Use "none" when the fact is about no listed
+category (it is then dropped), or when you are not sure which category it is about. Never file a fact
+under a category the passage does not name or clearly describe."""
 
 CELL_SYSTEM = """You write ONE cell of a planner's category dossier: one leaf, one research lens, one market.
 Answer the lens's standing question for this leaf and market in 2-5 plain sentences (at most 900 characters),
@@ -144,8 +159,10 @@ class Seeder:
     def __init__(self, store: Store, model: ModelPort, research: ResearchPort, market: str, leaf_names: dict,
                  regulated: dict, log_path: Path | None, control: Control, max_sources: int = 8,
                  measures: dict | None = None, groups: dict | None = None, preferred: dict | None = None,
-                 checker: JevPort | None = None):
+                 checker: JevPort | None = None, refresh: bool = False, fallback: ClaudeCli | None = None):
         self.store, self.model, self.research, self.market = store, model, research, market
+        self.refresh = refresh                  # run a unit even when its cell is still fresh
+        self.fallback = fallback                # Claude, asked only when the local model fails (--claude-fallback)
         self.checker = checker                  # System 1 in shadow (shadow.py), or None
         self.control = control
         self.measures = measures or {}          # lens -> [measure rows], from layers.measures
@@ -167,14 +184,29 @@ class Seeder:
     def _model(self, purpose, system, payload, schema, max_tokens):
         # The route's model and effort are in the key: two models in one run dir never share answers.
         route = self.model.routes.resolve(purpose)
-        return self.control.call(purpose, lambda: self.model.call(
-            purpose, system, payload, schema, usage=self.usage, attribution=f"{HANDLER} {ORG}",
-            max_tokens=max_tokens, headers={"X-Napkin-Handler": HANDLER, "X-Napkin-Job": "seed"}),
-            cache_key=[purpose, system, payload, schema, route.model, route.effort])
+        t0 = time.monotonic()
+        log.debug("model call %s (%s): payload %d chars, max_tokens %s", purpose, route.model,
+                  len(json.dumps(payload, default=str)), max_tokens)
+        try:
+            out = self.control.call(purpose, lambda: self.model.call(
+                purpose, system, payload, schema, usage=self.usage, attribution=f"{HANDLER} {ORG}",
+                max_tokens=max_tokens, headers={"X-Napkin-Handler": HANDLER, "X-Napkin-Job": "seed"}),
+                cache_key=[purpose, system, payload, schema, route.model, route.effort])
+        except (ModelError, GaveUp) as e:
+            if not self.fallback:
+                raise
+            log.warning("the local model failed on %s (%s); asking Claude (%s)", purpose, e, self.fallback.model)
+            out = self.control.call(purpose + "-claude", lambda: self.fallback.ask(system, payload, schema),
+                                    cache_key=[purpose, system, payload, schema, "claude", self.fallback.model])
+            log.info("Claude (%s) answered %s; the fallback has cost $%.4f over %d call(s) so far",
+                     self.fallback.model, purpose, self.fallback.cost, self.fallback.calls)
+        log.debug("model call %s answered in %.1fs", purpose, time.monotonic() - t0)
+        return out
 
     def _page(self, url, quotes, published):
         """(capture or None, drop reasons), cached: a resumed run re-uses the same reading (same capture id)."""
         def fetch():
+            log.info("reading %s to check %d quoted passage(s) against the page", url, len(quotes))
             cap, reasons = pagecheck.check(url, quotes, published, self.http)
             return {"capture": cap.__dict__ if cap else None, "reasons": reasons}
         d = self.control.call("page", fetch, cache_key=["v2", url, quotes, published])
@@ -185,6 +217,7 @@ class Seeder:
         return {"leaf": leaf, "lens": lens, "market": self.market, "phase": phase, "searches": 0, "sources": 0,
                 "verified_sources": 0, "passages_kept": 0, "passages_dropped": 0, "dropped_by_reason": {},
                 "facts_proposed": 0, "facts_rejected": {}, "outcomes": {}, "measures_proposed": 0,
+                "filed": {"same": 0, "other": 0, "none": 0},
                 "corroboration": {"attempted": 0, "corroborated": 0, "other": {}}, "cell": None, "error": None,
                 "laya": {"pages": [], "facts": []} if self.checker else None}
 
@@ -195,24 +228,30 @@ class Seeder:
             self.control.wait_turn()
         except Stopped:
             row.update(cell="stopped before it started", left_for_next_run=True)
+            log.info("%s: stopped before it started", row["phase"])
             self.log(row)
             return row
+        log.info("%s: started", row["phase"])
         conn = self.store.connect()
         try:
             work(conn)
         except Stopped:
             conn.rollback()
             row.update(cell="stopped mid-unit (resumes from the cache)", left_for_next_run=True)
+            log.info("%s: stopped mid-unit; it resumes from the cache", row["phase"])
         except GaveUp as e:
             conn.rollback()
             row.update(cell="waiting (a temporary failure outlasted every retry)", left_for_next_run=True,
                        gave_up=True, error=str(e)[:300])
+            log.warning("%s: left for the next run, a temporary failure outlasted every retry: %s", row["phase"], e)
         except Exception as e:
             conn.rollback()
             row["error"] = f"{type(e).__name__}: {str(e)[:300]}"
+            log.error("%s: FAILED with %s", row["phase"], row["error"], exc_info=True)
         finally:
             conn.close()
             row["seconds"] = round(time.monotonic() - t0, 1)
+            log.debug("%s: row %s", row["phase"], json.dumps(row, default=str))
             self.log(row)
         return row
 
@@ -221,7 +260,7 @@ class Seeder:
         row = self._new_row(leaf, lens, "facts")
 
         def work(conn):
-            if self.store.cell_state(conn, leaf, lens, self.market)[0] == "fresh":
+            if not self.refresh and self.store.cell_state(conn, leaf, lens, self.market)[0] == "fresh":
                 row["cell"] = "skipped (fresh)"
                 return
             question, name = LENS_QUESTIONS[lens][0], self.leaf_names[leaf]
@@ -233,6 +272,7 @@ class Seeder:
             self._save_srcs(leaf, lens, srcs)
             written = self._extract_write(conn, leaf, lens, name, question, srcs, self.measures[lens], row) \
                 if srcs else []
+            self._save_srcs(leaf, lens, srcs)             # now with the category each source's facts were filed under
             conn.commit()
             self.store.scope(conn)
             # 4b. corroborate single-source figures from a different publisher
@@ -247,14 +287,19 @@ class Seeder:
 
         def work(conn):
             state, prev_summary = self.store.cell_state(conn, leaf, lens, self.market)
-            if state == "fresh":
+            if state == "fresh" and not self.refresh:
                 row["cell"] = "skipped (fresh)"
                 return
             question, name = LENS_QUESTIONS[lens][0], self.leaf_names[leaf]
-            srcs = self._load_srcs(leaf, lens)
+            srcs = self._cell_sources(leaf, lens)
             row["cell"] = self._cell(conn, leaf, lens, LENS_NAMESPACE[lens], name, question, prev_summary, srcs)
             conn.commit()
         return self._guarded(row, work)
+
+    def _cell_sources(self, leaf, lens):
+        """The unit's sources, less those whose facts were all filed under other categories: that
+        passage is another cell's evidence, not this one's."""
+        return [s for s in self._load_srcs(leaf, lens) if not s.get("filed") or leaf in s["filed"]]
 
     def _srcs_path(self, leaf, lens):
         return self.control.dir / "units" / f"{leaf}__{lens}__{self.market}.json"
@@ -278,16 +323,49 @@ class Seeder:
         return self.unit_cell(leaf, lens)
 
     # -- research ----------------------------------------------------------------
-    def _search(self, query: str, lens: str, leaf: str, max_sources: int, row: dict) -> list[dict]:
+    def _terms(self, name: str, head: str, lens: str, extra: str = "") -> str:
+        """The few keywords a search engine is asked: the leaf, the place, what the search is about, the
+        year. The long question (with the sources to try first) is kept for the model that chooses pages."""
+        head = re.sub(r"\s+", " ", head.split(":", 1)[0].replace(",", " ")).strip()
+        word = LENS_WORD.get(lens, "")
+        words = [name, market_list([self.market]), head, extra]
+        if word and word.split()[0] not in head.lower():
+            words.append(word)
+        return " ".join(w for w in words if w) + " 2025"
+
+    def _search(self, query: str, lens: str, leaf: str, max_sources: int, row: dict,
+                terms: str | None = None) -> list[dict]:
         query = query[:500]
-        res = self.control.call("research", lambda: self.research.search(
-            query, lens, self.market, category=leaf, max_sources=max_sources,
-            attribution={"handler": HANDLER, "job": "seed"}),
-            cache_key=[query, lens, self.market, leaf, max_sources])
-        screened = (res.get("trace") or {}).get("screen")
+        web = isinstance(self.research, WebResearch)
+        terms = terms if web and (getattr(self.research, "searxng_url", None)
+                                  or getattr(self.research, "claude_search", None)) else None
+        log.info("searching: %s", terms or query[:150])
+        log.debug("search question in full: %s", query)
+        ran = []
+
+        def go():
+            ran.append(1)
+            kw = ({"search_terms": terms} if terms else {}) | ({"any_category": True} if web else {})
+            return self.research.search(query, lens, self.market, category=leaf, max_sources=max_sources,
+                                        attribution={"handler": HANDLER, "job": "seed"}, **kw)
+        # the gate's text is in the key: a different gate is a different search
+        extra = ([terms] if terms else []) + ([f"seed-gate:{_h(SELECT_SEED)[:8]}"] if web else [])
+        res = self.control.call("research", go, cache_key=[query, lens, self.market, leaf, max_sources] + extra)
+        trace = res.get("trace") or {}
+        log.info("search done%s: %s candidate pages, the main model chose %d", "" if ran else " (from the cache)",
+                 trace.get("candidates"), len(res["sources"]))
+        log.debug("search trace: %s", json.dumps({k: v for k, v in trace.items() if k != "screen"}, default=str))
+        screened = trace.get("screen")
         if row.get("laya") is not None and isinstance(screened, list):
             chosen = {s["url"] for s in res["sources"]}
             row["laya"]["pages"] += [{**x, "chosen": x["url"] in chosen} for x in screened]
+            for x in screened:
+                log.debug("Laya scored %s p=%s; main model %s", x["url"], x.get("p"),
+                          "chose it" if x["url"] in chosen else "did not choose it")
+        elif isinstance(screened, dict):
+            log.warning("Laya could not score this search: %s", screened.get("error"))
+        for s in res["sources"]:
+            log.debug("chosen page %s (%s): %d passage(s)", s["url"], s.get("publisher"), len(s["excerpts"]))
         return res["sources"]
 
     def _checked(self, conn, found: list[dict], row: dict, prefix: str) -> list[dict]:
@@ -299,7 +377,10 @@ class Seeder:
                 row["dropped_by_reason"][k] = row["dropped_by_reason"].get(k, 0) + v
                 row["passages_dropped"] += v
             if cap is None:
+                log.info("page not used %s: %s", s["url"], dict(reasons) or "nothing on it checked out")
                 continue
+            log.info("page checked %s: kept %d of %d passage(s)%s, published %s", cap.url, len(cap.excerpts),
+                     len(s["excerpts"]), f", dropped {dict(reasons)}" if reasons else "", cap.published_at or "date unknown")
             tier, domain = tier_for(cap.url), registrable(cap.url)
             ex_ids = self.store.write_capture(conn, cap.url, s.get("publisher"), tier, domain, cap)
             row["passages_kept"] += len(cap.excerpts)
@@ -317,7 +398,7 @@ class Seeder:
             q = (f"{name} in {market_list([self.market])} ({self.market}): {text}. Latest figures (2025 or 2026), "
                  f"with the year they describe." + (f" Try first: {', '.join(prefer[:6])}." if prefer else ""))
             row["searches"] += 1
-            for s in self._search(q, lens, leaf, 6, row):
+            for s in self._search(q, lens, leaf, 8, row, terms=self._terms(name, text, lens)):
                 if s["url"] in found:
                     have = found[s["url"]]["excerpts"]
                     have += [e for e in s["excerpts"] if e not in have]
@@ -332,6 +413,7 @@ class Seeder:
     def _extract_write(self, conn, leaf, lens, name, question, srcs, measures, row, focus=None) -> list[dict]:
         """Extract against the given measures, check, append. The written facts."""
         suffixes = [m["key"].split(".", 1)[1] for m in measures]
+        codes = list(dict.fromkeys([leaf] + list(self.leaf_names)))      # the searched leaf, then every category
         schema = _obj({"facts": {"type": "array", "items": _obj({
             "key_suffix": {"type": "string", "enum": suffixes + ["other"]},
             "proposed_key": NULLABLE_STR,
@@ -344,12 +426,14 @@ class Seeder:
             "period_basis": {"anyOf": [{"type": "string", "enum": ["stated", "inferred"]}, {"type": "null"}]},
             "market": {"type": "string"},
             "market_basis": {"type": "string", "enum": ["stated", "inferred", "unknown"]},
+            "category": {"type": "string", "enum": codes + ["none"]},
             "evidence": {"type": "array", "items": _obj({"source_id": {"type": "string"},
                                                          "excerpt_index": {"type": "integer"},
                                                          "quote": {"type": "string"}})},
         })}})
         payload = {"leaf": {"code": leaf, "name": name}, "lens": lens, "lens_question": question,
                    "target_market": self.market,
+                   "categories": [{"code": c, "name": self.leaf_names.get(c, c)} for c in codes],
                    "measures": [{"key_suffix": m["key"].split(".", 1)[1], "units": m["units"],
                                  "cardinality": m["cardinality"], "qualifier": m["qualifier"],
                                  "definition": m["definition"]} for m in measures],
@@ -359,9 +443,13 @@ class Seeder:
                                for s in srcs]}
         if focus:
             payload["focus"] = focus
+        rejected_before = dict(row["facts_rejected"])
+        log.info("main model reading %d page(s), %d passage(s), for %d measure(s)%s", len(srcs),
+                 sum(len(s["excerpts"]) for s in srcs), len(measures), f" (focus: {focus})" if focus else "")
         raw = self._model("extract_category_facts", EXTRACT_SYSTEM, payload, schema, 8000)
         facts = raw.get("facts") or []
         row["facts_proposed"] += len(facts)
+        log.info("main model proposed %d fact(s)", len(facts))
         by_sid = {s["sid"]: s for s in srcs}
         by_key = {m["key"]: m for m in measures}
         written = []
@@ -369,15 +457,25 @@ class Seeder:
             if f.get("key_suffix") == "other":
                 row["measures_proposed"] += self._propose(conn, leaf, lens, f, by_sid)
                 continue
-            checked = self._check(f, leaf, LENS_NAMESPACE[lens], by_sid, by_key)
+            cat = str(f.get("category") or leaf)
+            if cat == "none":
+                row["filed"]["none"] += 1
+                log.debug("fact filed under no category, dropped: %s", json.dumps(f, default=str)[:400])
+                continue
+            if cat not in codes:
+                row["facts_rejected"]["unknown category"] = row["facts_rejected"].get("unknown category", 0) + 1
+                log.debug("fact filed under an unknown category %r: %s", cat, json.dumps(f, default=str)[:300])
+                continue
+            checked = self._check(f, cat, LENS_NAMESPACE[lens], by_sid, by_key)
             if isinstance(checked, str):
                 row["facts_rejected"][checked] = row["facts_rejected"].get(checked, 0) + 1
+                log.debug("fact rejected (%s): %s", checked, json.dumps(f, default=str)[:600])
                 continue
             fact, evidence, publishers = checked
             decision = {"id": "d_" + _h(HANDLER, leaf, fact["key"], fact.get("qualifier"), fact["market"],
                                          fact["value"], fact.get("period_end"))[:24],
                         "kind": "pin", "handler": HANDLER, "action": "category_seed",
-                        "rationale": f"{lens} for {name} ({self.market}): stated by "
+                        "rationale": f"{lens} for {self.leaf_names.get(cat, name)} ({self.market}): stated by "
                                      f"{len(evidence)} checked passage(s).",
                         "cites": [e["excerpt_id"] for e in evidence]}
             try:
@@ -386,16 +484,38 @@ class Seeder:
             except Exception as e:  # the database refused it: counted, never fatal
                 reason = "db:" + str(e).split("\n")[0][:80]
                 row["facts_rejected"][reason] = row["facts_rejected"].get(reason, 0) + 1
+                log.warning("the database refused fact %s: %s", fact["key"], e)
                 continue
             row["outcomes"][out["outcome"]] = row["outcomes"].get(out["outcome"], 0) + 1
+            row["filed"]["same" if cat == leaf else "other"] += 1
+            for e in evidence:                               # remember where each source's facts went
+                for s in srcs:
+                    if e["excerpt_id"] in s["excerpt_ids"] and cat not in s.setdefault("filed", []):
+                        s["filed"].append(cat)
+            if cat != leaf:
+                log.info("fact filed under %s, not under %s the search was for", self.leaf_names.get(cat, cat), name)
+            log.info("fact %s: %s = %s %s (%s to %s, %s) from %s", out["outcome"], fact["key"], fact["value"],
+                     fact["unit"], fact.get("period_start") or "?", fact.get("period_end") or "?", fact["market"],
+                     ", ".join(sorted(map(str, publishers))) or "?")
+            log.debug("fact quote(s): %s", " | ".join(e["quote"] for e in evidence))
             if self.checker:
+                p = shadow.fact(self.checker, fact, evidence)
+                pc = shadow.category(self.checker, fact, evidence, self.leaf_names.get(cat, cat))
                 row["laya"]["facts"].append({"fact": out["fact"], "key": fact["key"], "value": fact["value"],
                                              "unit": fact["unit"], "quotes": [e["quote"] for e in evidence],
-                                             "p": shadow.fact(self.checker, fact, evidence)})
-            written.append({"fact": out["fact"], "outcome": out["outcome"], "measure": by_key[fact["key"]],
+                                             "p": p, "filed_leaf": cat, "p_category": pc})
+                log.info("Laya checked the quote for %s: p=%s; that it is about %s: p=%s", fact["key"],
+                         "not checked" if p is None else f"{p:.2f}", self.leaf_names.get(cat, cat),
+                         "not checked" if pc is None else f"{pc:.2f}")
+            written.append({"fact": out["fact"], "outcome": out["outcome"], "filed_leaf": cat,
+                            "measure": by_key[fact["key"]],
                             "qualifier": fact.get("qualifier"), "value": fact["value"], "unit": fact["unit"],
                             "market": fact["market"], "period_start": fact.get("period_start"),
                             "period_end": fact.get("period_end"), "publishers": publishers})
+        newly = {k: v - rejected_before.get(k, 0) for k, v in row["facts_rejected"].items()
+                 if v - rejected_before.get(k, 0)}
+        log.info("extraction done: %d proposed, %d written, %d rejected%s", len(facts), len(written),
+                 sum(newly.values()), f" {newly}" if newly else "")
         return written
 
     def _propose(self, conn, leaf, lens, f, by_sid) -> int:
@@ -429,23 +549,28 @@ class Seeder:
         todo = [w for w in written if w["outcome"] in ("created", "superseded") and len(w["publishers"]) == 1
                 and w["unit"] not in ("text", "boolean")][:3]
         for w in todo:
+            wleaf = w.get("filed_leaf") or leaf               # a fact filed elsewhere is checked for where it was filed
+            wname = self.leaf_names.get(wleaf, name)
             m, v = w["measure"], w["value"]
             shown = f"{float(v) * 100:g}%" if w["unit"] == "proportion" else f"{v:,} {w['unit']}"
             when = f" for {w['period_start'][:4]}" if w["period_end"] else ""
             about = f" ({w['qualifier']})" if w["qualifier"] else ""
-            q = (f"{name} in {market_list([w['market']] if w['market'] in GEO['countries'] else [self.market])}: "
+            q = (f"{wname} in {market_list([w['market']] if w['market'] in GEO['countries'] else [self.market])}: "
                  f"{m['definition']}{about}{when}. One source states {shown}. Find a second, independent source, "
                  f"not {next(iter(w['publishers']))}, that states this figure.")
             row["searches"] += 1
             row["corroboration"]["attempted"] += 1
-            found = self._search(q, lens, leaf, 4, row)
+            log.info("corroborating %s = %s: looking for a second publisher (not %s)", m["key"], shown,
+                     next(iter(w["publishers"])))
+            found = self._search(q, lens, wleaf, 4, row,
+                                 terms=self._terms(wname, m["key"].split(".", 1)[1].replace("_", " "), lens, shown))
             srcs = self._checked(conn, found, row, f"c{row['corroboration']['attempted']}_")
             if not srcs:
                 continue
             focus = (f"Extract only the measure {m['key'].split('.', 1)[1]}"
                      + (f" for qualifier '{w['qualifier']}'" if w["qualifier"] else "") + ".")
             before = dict(row["outcomes"])
-            self._extract_write(conn, leaf, lens, name, question, srcs, [m], row, focus=focus)
+            self._extract_write(conn, wleaf, lens, wname, question, srcs, [m], row, focus=focus)
             for k in row["outcomes"]:
                 gained = row["outcomes"][k] - before.get(k, 0)
                 if not gained:
@@ -571,7 +696,9 @@ class Seeder:
         passages = [{"id": eid, "publisher": s["publisher"], "published_at": s["published_at"], "text": t}
                     for s in srcs for eid, t in zip(s["excerpt_ids"], s["excerpts"])]
         if not facts and not passages:
+            log.info("cell: nothing verified to write from")
             return "empty (nothing verified)"
+        log.info("main model writing the cell summary from %d fact(s) and %d passage(s)", len(facts), len(passages))
         payload = {"leaf": {"code": leaf, "name": name}, "lens": lens, "lens_question": question,
                    "market": self.market, "previous_summary": prev_summary,
                    "facts": [{k: f[k] for k in ("id", "key", "qualifier", "value", "unit", "market", "period_start",
@@ -587,6 +714,7 @@ class Seeder:
             verdict, summary, cited = self._judge_cell(out, known_facts, known_passages)
             if verdict is None:
                 break
+            log.info("cell attempt %d rejected: %s%s", attempt + 1, verdict, "; asking again" if not attempt else "")
         if verdict is not None:
             return f"rejected ({verdict})"
         r = self.store.confirm(conn, {
@@ -611,6 +739,18 @@ def main(argv=None) -> int:
     ap.add_argument("--lenses", nargs="*", default=LENSES)
     ap.add_argument("--concurrency", type=int, default=4)
     ap.add_argument("--max-sources", type=int, default=8)
+    ap.add_argument("--claude-fallback", nargs="?", const="sonnet", default=None, metavar="MODEL",
+                    help="when the local model fails an extraction or a cell, ask Claude through the Claude Code CLI "
+                         "(MODEL: sonnet, haiku, ...; default sonnet). Spends the CLI account's money; off by default")
+    ap.add_argument("--claude-budget", type=float, default=0.5,
+                    help="dollar cap on each Claude call (default 0.5)")
+    ap.add_argument("--claude-only", action="store_true",
+                    help="no local model, no SearXNG, no Laya: search, choosing pages, extraction and cells all go "
+                         "through the Claude Code CLI (it spends that account's money; every call is priced in the summary)")
+    ap.add_argument("--claude-model", default="sonnet", help="with --claude-only: choosing pages, extraction, cells")
+    ap.add_argument("--claude-search-model", default="haiku", help="with --claude-only: the search")
+    ap.add_argument("--refresh", action="store_true",
+                    help="run units whose cell is still fresh too; a new cell version replaces the old one")
     ap.add_argument("--shadow", action="store_true",
                     help="score pages and facts with the System 1 checker at NAPKIN_JEV_* (jev, or Laya locally); "
                          "logged only, decides nothing")
@@ -619,25 +759,37 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     control = Control(a.run_dir)
     control.install_signals()
+    progress = Progress(control)
+    logfile = runlog.setup(a.run_dir, ["napkin.seed.run"] + list(sys.argv[1:] if argv is None else argv), progress.say)
     a.log = a.run_dir / "units.jsonl"
     if a.market not in GEO["countries"]:
         ap.error("--market must be a country code (IE, GB, …)")
 
-    settings = Settings.from_env()
-    if not settings.research_url and not settings.research_web:
-        ap.error("set NAPKIN_RESEARCH_URL (a research service) or NAPKIN_RESEARCH_WEB (research in process)")
-    if a.shadow and not settings.jev_api_key:
-        ap.error("--shadow needs NAPKIN_JEV_API_KEY (any value for a local Laya) and NAPKIN_JEV_BASE_URL")
-    wire = build_wire(settings)
-    model = ModelPort(wire, settings.model, settings.model_timeout,
-                      routes=Routes(wire.api, settings.model, settings.vision_model, settings.model_routes))
-    checker = JevPort(settings.jev_api_key, settings.jev_model, settings.jev_base_url) if a.shadow else None
-    if settings.research_url:
-        research = ResearchPort(settings.research_url, settings.research_timeout, token=settings.research_token)
+    claude_port = search_cli = None
+    if a.claude_only:
+        if a.shadow or a.claude_fallback:
+            ap.error("--claude-only uses no local model and no Laya: drop --shadow and --claude-fallback")
+        claude_port = ClaudeModelPort(default=a.claude_model, max_budget_usd=a.claude_budget)
+        search_cli = ClaudeCli(a.claude_search_model, a.claude_budget)
+        model, checker = claude_port, None
+        research = WebResearch(claude_port, None, claude_search=lambda terms: search_cli.search(terms),
+                               timeout=120.0)
     else:
-        research = web_research(settings, model)
-        if checker:
-            research.screen = lambda q, market, cands: shadow.screen(checker, q, market, cands)
+        settings = Settings.from_env()
+        if not settings.research_url and not settings.research_web:
+            ap.error("set NAPKIN_RESEARCH_URL (a research service) or NAPKIN_RESEARCH_WEB (research in process)")
+        if a.shadow and not settings.jev_api_key:
+            ap.error("--shadow needs NAPKIN_JEV_API_KEY (any value for a local Laya) and NAPKIN_JEV_BASE_URL")
+        wire = build_wire(settings)
+        model = ModelPort(wire, settings.model, settings.model_timeout,
+                          routes=Routes(wire.api, settings.model, settings.vision_model, settings.model_routes))
+        checker = JevPort(settings.jev_api_key, settings.jev_model, settings.jev_base_url) if a.shadow else None
+        if settings.research_url:
+            research = ResearchPort(settings.research_url, settings.research_timeout, token=settings.research_token)
+        else:
+            research = web_research(settings, model)
+            if checker:
+                research.screen = lambda q, market, cands: shadow.screen(checker, q, market, cands)
     store = Store(a.dsn, ORG)
 
     with store.connect() as conn:
@@ -659,19 +811,33 @@ def main(argv=None) -> int:
     if missing:
         ap.error(f"no measures loaded for {missing}: migrate the database (seeds data/measures.json)")
     seeder = Seeder(store, model, research, a.market, names, regulated, a.log, control, a.max_sources,
-                    measures=measures, groups=groups, preferred=preferred, checker=checker)
+                    measures=measures, groups=groups, preferred=preferred, checker=checker, refresh=a.refresh,
+                    fallback=ClaudeCli(a.claude_fallback, a.claude_budget) if a.claude_fallback else None)
     units = [(leaf, lens) for leaf in leaves for lens in a.lenses]
     control.progress["total"] = 2 * len(units)       # phase A (facts) and phase C (cells)
     control.write_status()
     print(json.dumps({"start": len(units), "leaves": leaves, "market": a.market, "run_dir": str(a.run_dir),
                       "pause": f"touch {a.run_dir / 'PAUSE'}", "stop": f"touch {a.run_dir / 'STOP'}"}), flush=True)
     rows = []
+    progress.usage = seeder.usage
+    if claude_port:
+        progress.cost = lambda: claude_port.report()["cost_usd"] + search_cli.cost
+    progress.start()
+    print(f"log: {logfile}  (the full record, for after a failure)", file=sys.stderr, flush=True)
+
+    def tracked(work, leaf, lens):
+        progress.begin(leaf, lens)
+        with unit_context(leaf, lens):
+            return work(leaf, lens)
+
     # Phase A: facts for every unit
+    progress.phase("facts", len(units))
     with ThreadPoolExecutor(max_workers=max(1, a.concurrency)) as ex:
-        for fu in as_completed([ex.submit(seeder.unit_facts, leaf, lens) for leaf, lens in units]):
+        for fu in as_completed([ex.submit(tracked, seeder.unit_facts, leaf, lens) for leaf, lens in units]):
             row = fu.result()
             rows.append(row)
             control.unit_done(row)
+            progress.finish(row)
     # Phase B: facts that belong to a vertical or every category move up; then the
     # reviewed corrections. Only when phase A finished everything, so a figure seen
     # under two leaves is promoted once, with both leaves' evidence.
@@ -683,11 +849,14 @@ def main(argv=None) -> int:
             conn.commit()
         print(json.dumps({"promoted": promoted, "corrections": applied}), flush=True)
         # Phase C: the cells, citing leaf, vertical and all-category facts
+        progress.phase("cells", len(units))
         with ThreadPoolExecutor(max_workers=max(1, a.concurrency)) as ex:
-            for fu in as_completed([ex.submit(seeder.unit_cell, leaf, lens) for leaf, lens in units]):
+            for fu in as_completed([ex.submit(tracked, seeder.unit_cell, leaf, lens) for leaf, lens in units]):
                 row = fu.result()
                 rows.append(row)
                 control.unit_done(row)
+                progress.finish(row)
+    progress.close()
     facts_rows = [r for r in rows if r.get("phase") == "facts"]
     cell_rows = [r for r in rows if r.get("phase") == "cell"]
     summary = {
@@ -712,7 +881,20 @@ def main(argv=None) -> int:
                      for k in {k for r in rows for k in r["outcomes"]}},
         "model_calls": seeder.usage.calls, "tokens_in": seeder.usage.input_tokens,
         "tokens_out": seeder.usage.output_tokens}
+    if seeder.fallback:
+        summary["claude_fallback"] = {"model": seeder.fallback.model, "calls": seeder.fallback.calls,
+                                      "cost_usd": round(seeder.fallback.cost, 4)}
+    if claude_port:
+        rep = claude_port.report()
+        s = search_cli.by_purpose.get("search", {"calls": 0, "cost_usd": 0.0, "tokens_in": 0, "tokens_out": 0})
+        rep["by_purpose"]["search"] = s
+        rep["calls"] += search_cli.calls
+        rep["cost_usd"] = round(rep["cost_usd"] + search_cli.cost, 4)
+        rep["tokens_in"] += search_cli.tokens_in
+        rep["tokens_out"] += search_cli.tokens_out
+        summary["claude"] = rep
     print(json.dumps({"summary": summary}), flush=True)
+    log.info("=== run ended: %s", json.dumps(summary, default=str), extra={"live": False})
     with a.log.open("a") as fh:
         fh.write(json.dumps({"summary": summary}) + "\n")
     control.write_status()

@@ -3,7 +3,26 @@
 # own indexes, so one throttling does not empty a search.
 use_default_settings:
   engines:
-    keep_only: [google, bing, brave, duckduckgo, mojeek, startpage, qwant, wikipedia]
+    keep_only: [google, bing, brave, duckduckgo, mojeek, qwant, wikipedia, yahoo, yep, mwmbl]
+
+# keep_only keeps an engine but not its default on/off or active state: several of
+# these ship disabled or inactive, and with the blocked ones out a search queried
+# no engine and found nothing. So say which are on. google (access denied), qwant
+# and duckduckgo (CAPTCHA) and brave (too many requests) blocked this machine's
+# address after an hour of seeding and had not lapsed 3 hours on; they are off,
+# and can be turned back on. bing is off too: for the seed's long queries it returned adult spam
+# (a query about Irish MVNOs gave OnlyFans pages), where yahoo gave ComReg and Analysys Mason. startpage is out: it is inactive upstream (proof-of-work captcha).
+engines:
+  - {name: bing, disabled: true}
+  - {name: yahoo, disabled: false}
+  - {name: yep, disabled: false}
+  - {name: mwmbl, disabled: true}
+  - {name: mojeek, inactive: false, disabled: false}
+  - {name: wikipedia, disabled: false}
+  - {name: google, disabled: true}
+  - {name: qwant, disabled: true}
+  - {name: brave, disabled: true}
+  - {name: duckduckgo, disabled: true}
 
 server:
   limiter: false

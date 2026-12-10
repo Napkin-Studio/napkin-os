@@ -74,6 +74,12 @@ def report(rows: list[dict]) -> dict:
                      "gaps": dict(Counter(gap_cause(r["error"]) for r in rows if r.get("error")).most_common())},
         "seconds_per_unit": {"median": statistics.median(secs), "max": max(secs)} if secs else None,
     }
+    filed = Counter()
+    for r in facts:
+        filed.update(r.get("filed") or {})
+    if filed:
+        out["filing"] = {"same_leaf": filed["same"], "other_leaf": filed["other"], "none_dropped": filed["none"],
+                         "other_share": round(filed["other"] / max(filed["same"] + filed["other"], 1), 3)}
     pages = [p for r in facts for p in ((r.get("laya") or {}).get("pages") or []) if p.get("p") is not None]
     scored = [f for r in facts for f in ((r.get("laya") or {}).get("facts") or [])]
     if pages or scored:
@@ -88,6 +94,10 @@ def report(rows: list[dict]) -> dict:
                       "below_0_5": sum(1 for p in fp if p < 0.5),
                       "quartiles": [round(q, 4) for q in statistics.quantiles(fp, n=4)] if len(fp) >= 2 else fp},
         }
+        cp = [f["p_category"] for f in scored if f.get("p_category") is not None]
+        if cp:
+            out["shadow"]["filing"] = {"scored": len(cp), "below_0_5": sum(1 for p in cp if p < 0.5),
+                                       "quartiles": [round(q, 4) for q in statistics.quantiles(cp, n=4)] if len(cp) >= 2 else cp}
     return out
 
 
@@ -112,10 +122,11 @@ def main(argv=None) -> int:
         path = a.run_dir / "handcheck.csv"
         with path.open("w", newline="") as fh:
             w = csv.writer(fh)
-            w.writerow(["leaf", "lens", "fact", "key", "value", "unit", "quotes", "laya_p", "correct"])
+            w.writerow(["searched_leaf", "filed_leaf", "lens", "fact", "key", "value", "unit", "quotes", "laya_p",
+                        "laya_filing_p", "correct", "filed_correctly"])
             for f in picked:
-                w.writerow([f["leaf"], f["lens"], f["fact"], f["key"], f["value"], f["unit"],
-                            " | ".join(f["quotes"]), f["p"], ""])
+                w.writerow([f["leaf"], f.get("filed_leaf") or f["leaf"], f["lens"], f["fact"], f["key"], f["value"],
+                            f["unit"], " | ".join(f["quotes"]), f["p"], f.get("p_category"), "", ""])
         print(f"{len(picked)} facts to check by hand: {path}", file=sys.stderr)
     return 0
 
