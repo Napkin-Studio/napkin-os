@@ -941,12 +941,26 @@ def _aside_moves(s: dict, audience: str) -> list:
         lines = less_text._block_lines(b)
         if not lines:
             continue
+        if _route_lines(s, b):   # deck-looks round 3: a route card's line moves row by row, the last-ranked first and the recommended
+            # route's last, so the cards keep as many lines as the budget holds (the renderer sets those cards larger, the rest by name)
+            out += [(bi, ii, item_verbatim(b, ii), list(b.get("refs") or [])) for ii in range(len(b.get("items") or []))]
+            continue
         refs = list(dict.fromkeys(r for _t, rs in lines for r in rs)) or list(b.get("refs") or [])
         text = item_verbatim(b, None)
         if audience == "client" and any(re.search(p[0] if isinstance(p, (tuple, list)) else p, text, re.I) for p in spec.INTERNAL_PATTERNS):
             continue
         out.append((bi, None, text, refs))
     return list(reversed(out))
+
+
+def _route_lines(s: dict, b: dict) -> bool:
+    """deck-looks round 3: ``b`` is the routes slide's line aside (less_text.split_routes: a kv row per route) on a slide drawn as route
+    cards (the look's graphics on)."""
+    if not (spec.GRAPHICS and spec.LOOK_V3 and s.get("type") in ("territory_choice", "approach") and b.get("kind") == "kv"):
+        return False
+    from . import designed   # noqa: PLC0415
+    got = designed.routes(s["blocks"])
+    return bool(got) and any(ref is not None and ref[0] is b for _n, _r, _l, ref in got[1])
 
 
 def _movable(deck: dict, sid: str, s: dict, audience: str, cat_exempt: bool, aside_first: bool = False) -> list:
