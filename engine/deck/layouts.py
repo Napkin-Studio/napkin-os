@@ -1335,8 +1335,11 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
             fams = [fam(x) for x in win]
             if len(win) >= 5 and len(set(fams)) < need:
                 top = max(sorted(set(fams)), key=fams.count)   # sorted: a tie must not depend on the hash seed
+                from .designed import HAS   # noqa: PLC0415
                 for sid_ in reversed([x for x in win if fam(x) == top]):
-                    if movable(sid_):
+                    # deck-graphics: this advisory pass never takes a figure, a chart or a diagram away (investor 10 Dec 2026: the
+                    # pilot's '12 farms' fell from a big number to a card)
+                    if movable(sid_) and HAS.get(ids[sid_]) not in ("figure", "chart", "diagram"):
                         a = alt_for(sid_, set(fams))
                         if a:
                             ids[sid_], why[sid_], var_swaps = a, "variety: too few families in ten slides", var_swaps + 1
