@@ -1414,6 +1414,9 @@ class Server:
                 d.state, d.held = "done", None
             d.error, d.cost = None, self.spent_of(d)
             d.images = self.images_view(d)
+            # Saved with the state, under the same lock: a view says done only once a restarted engine would read done too (a restart
+            # between the two found 'building' on disk and reported a finished deck as failed; CI, 2026-12-10).
+            self.write_status(d)
             self.log_end(d, req, rep, until)
 
     @staticmethod

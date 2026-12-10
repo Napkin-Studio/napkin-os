@@ -514,3 +514,19 @@ def test_the_runs_cost_is_this_runs_spend_not_the_decks_life(monkeypatch):
     assert abs(s.run_cost(d) - 0.36) < 1e-9
     d.spent0 = None
     assert s.run_cost(d) == 0.0
+
+
+
+def test_a_finished_segment_is_saved_the_moment_it_says_done(engine, monkeypatch):
+    """CI 2026-12-10: a view said done while status.json still said building, so an engine restarted in between reported the finished
+    deck as failed. The state is written to disk under the lock that sets it."""
+    seen = []
+    real = srv.Server.log_end
+
+    def check(self, d, *a, **k):
+        f = d.folder / "status.json"
+        seen.append(json.loads(f.read_text()).get("state") if f.exists() else None)
+        return real(self, d, *a, **k)
+    monkeypatch.setattr(srv.Server, "log_end", check)
+    v = _built_web_deck(engine, monkeypatch)
+    assert v["state"] == "done" and seen and seen[-1] == "done"
