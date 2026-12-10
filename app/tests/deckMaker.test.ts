@@ -82,6 +82,8 @@ const L = vm.runInNewContext(`${logicRun}; DeckLogic`) as {
   upstreamChanged(res: unknown): { title: string }[]
   productionNotices(res: unknown): { document_id: string; text: string }[]
   exportName(meta: unknown): string
+  deckTitleOf(meta: unknown): string
+  retitle(current: unknown, want: string, lastSet: string): boolean
   kitNotices(res: unknown, data: unknown): { kind: string; document_id: string; published: boolean; canUpdate: boolean; text: string }[]
   lookPanel(data: unknown): { agency: { use: boolean; shown: boolean }; kits: { shown: boolean; pack: { name: string; version: number } | null; brand: { name: string; version: number } | null } }
   agencyPatch(use: boolean, by: string | null, at: string): unknown
@@ -7949,4 +7951,20 @@ test('Review: More slides you can add after the deck, Move out on a slide, Add a
   const cover = mount(moreData())
   cover.click({ slide: 's01' })
   assert.equal(cover.app.innerHTML.includes('data-move-out="s01"'), false, 'the cover always stays')
+})
+
+test('the deck document is named from its client and project, never over a title a person chose (UAT 2026-12-10)', () => {
+  assert.equal(L.deckTitleOf({ client: 'Lumen Water', project: 'Summer water saving' }), 'Lumen Water \u00b7 Summer water saving')
+  assert.equal(L.deckTitleOf({ client: 'Lumen Water', project: 'Lumen Water summer push' }), 'Lumen Water summer push', 'the client said once')
+  assert.equal(L.deckTitleOf({ client: '[Client]', project: '' }), '', 'never a placeholder')
+  assert.equal(L.deckTitleOf({}), '')
+  assert.ok(L.deckTitleOf({ client: 'C', project: 'word '.repeat(40) }).length <= 81)
+  assert.equal(L.retitle('', 'A \u00b7 B', ''), true)
+  assert.equal(L.retitle('Untitled document', 'A \u00b7 B', ''), true)
+  assert.equal(L.retitle('Deck Maker', 'A \u00b7 B', ''), true)
+  assert.equal(L.retitle('A \u00b7 Old', 'A \u00b7 B', 'A \u00b7 Old'), true, 'the page renames what it named')
+  assert.equal(L.retitle('My own name', 'A \u00b7 B', ''), false, 'a rename stays')
+  assert.equal(L.retitle('A \u00b7 B', 'A \u00b7 B', ''), false)
+  assert.equal(L.retitle('', '', ''), false)
+  assert.match(html, /nameDocument\(s\)/, 'render names the document')
 })
