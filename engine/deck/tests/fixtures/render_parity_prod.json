@@ -1227,8 +1227,8 @@
   ]
  },
  "credentials": {
-  "html_sha256": "cc975bd73a9dfd763908861421688407ee8058998701e09d015ad10bf05196d2",
-  "layouts_sha256": "1753fa099f1f47c3aa4ab64af0f39643bbf161dd6e7c4ede588aeb59e684eae2",
+  "html_sha256": "3a147f4420d3d4b9a2369176e856bb4861b1a7ca37d25e4088597cbbb2949e47",
+  "layouts_sha256": "0f7fc7799c803c6eb5d3d227e5765ed24e8b95231aed1cea9c17908244f8bcda",
   "pptx": [
    [
     [
@@ -2557,6 +2557,261 @@
    ],
    [
     [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.5,
+      12.03,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Band",
+     "Shape",
+     [
+      0.65,
+      0.54,
+      12.03,
+      0.24
+     ],
+     "Appendix"
+    ],
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.84,
+      12.03,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.94,
+      12.03,
+      0.64
+     ],
+     "Questions we would settle in the first fortnight"
+    ],
+    [
+     "Marker",
+     "Shape",
+     [
+      0.65,
+      1.97,
+      0.62,
+      0.62
+     ],
+     ""
+    ],
+    [
+     "Marker number",
+     "Shape",
+     [
+      0.65,
+      1.97,
+      0.62,
+      0.62
+     ],
+     "01"
+    ],
+    [
+     "Hairline",
+     "Connector",
+     [
+      1.47,
+      2.28,
+      4.97,
+      0.0
+     ],
+     null
+    ],
+    [
+     "slot:points",
+     "Shape",
+     [
+      0.65,
+      2.89,
+      5.79,
+      0.92
+     ],
+     "What should Ardent Foods decide after this meeting?"
+    ],
+    [
+     "Marker",
+     "Shape",
+     [
+      6.89,
+      1.97,
+      0.62,
+      0.62
+     ],
+     ""
+    ],
+    [
+     "Marker number",
+     "Shape",
+     [
+      6.89,
+      1.97,
+      0.62,
+      0.62
+     ],
+     "02"
+    ],
+    [
+     "Hairline",
+     "Connector",
+     [
+      7.71,
+      2.28,
+      4.97,
+      0.0
+     ],
+     null
+    ],
+    [
+     "slot:points",
+     "Shape",
+     [
+      6.89,
+      2.89,
+      5.79,
+      0.92
+     ],
+     "Who will be in the room, and who on your side does the day-to-day work?"
+    ],
+    [
+     "Marker",
+     "Shape",
+     [
+      0.65,
+      4.43,
+      0.62,
+      0.62
+     ],
+     ""
+    ],
+    [
+     "Marker number",
+     "Shape",
+     [
+      0.65,
+      4.43,
+      0.62,
+      0.62
+     ],
+     "03"
+    ],
+    [
+     "Hairline",
+     "Connector",
+     [
+      1.47,
+      4.74,
+      4.97,
+      0.0
+     ],
+     null
+    ],
+    [
+     "slot:points",
+     "Shape",
+     [
+      0.65,
+      5.35,
+      5.79,
+      1.36
+     ],
+     "Who would work on this, and in what role? One person per line, for example: name, role."
+    ],
+    [
+     "Marker",
+     "Shape",
+     [
+      6.89,
+      4.43,
+      0.62,
+      0.62
+     ],
+     ""
+    ],
+    [
+     "Marker number",
+     "Shape",
+     [
+      6.89,
+      4.43,
+      0.62,
+      0.62
+     ],
+     "04"
+    ],
+    [
+     "Hairline",
+     "Connector",
+     [
+      7.71,
+      4.74,
+      4.97,
+      0.0
+     ],
+     null
+    ],
+    [
+     "slot:points",
+     "Shape",
+     [
+      6.89,
+      5.35,
+      5.79,
+      1.36
+     ],
+     "Which past cases would you show? One per line: the client, what you did, the result."
+    ],
+    [
+     "Rectangle 21",
+     "Shape",
+     [
+      0.65,
+      6.9,
+      12.03,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      12.1,
+      7.0,
+      0.58,
+      0.3
+     ],
+     "9"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
+    ]
+   ],
+   [
+    [
      "Title",
      "Shape",
      [
@@ -2642,7 +2897,7 @@
       0.58,
       0.3
      ],
-     "9"
+     "10"
     ],
     [
      "Watermark",
@@ -2754,7 +3009,7 @@
       0.58,
       0.3
      ],
-     "10"
+     "11"
     ],
     [
      "Watermark",
