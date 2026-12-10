@@ -119,11 +119,27 @@ never always often sometimes
 """.split())
 
 
+#: The verbs that follow a sentence's subject in the brief's present or past tense (with any word ending in a single s: 'dominates').
+SUBJECT_VERBS = frozenset("is was has does did had will would can could shall should may might must".split())
+
+
+def _subject(rest: str) -> bool:
+    """Whether the word before ``rest`` is its sentence's subject: the next word reads as its verb ('Kind dominates the category', 'Kind is
+    ...'). A sentence-first common word followed by anything else leads an instruction or a list item ('Show the logo', 'Use plain words',
+    'Include a code', 'Warm'): it is the word, not a name."""
+    m = re.match(r"\s+([A-Za-z]+)", rest or "")
+    if not m:
+        return False
+    v = m.group(1).lower()
+    return v in SUBJECT_VERBS or (len(v) > 3 and v.endswith("s") and not v.endswith(("ss", "us", "is")))
+
+
 def names_used(text: str) -> list:
     """The capitalised words ``text`` uses as names, its common words included (Codex review: a person called 'Will' was dropped as a common
     word, so a scene starting 'Will ...' passed): a word not on the common list; a possessive ('Rose's'); a capital in mid-sentence; a
-    sentence's first word the text never writes in lower case ('Kind dominates the category'); or a sentence's first word set off as a
-    person ('Will, a retired farmer'). NOT_NAMES never are. Each name without its possessive."""
+    sentence's first word the text never writes in lower case when it is the sentence's subject (_subject: 'Kind dominates the category',
+    never 'Show the logo on every execution'); or a sentence's first word set off as a person ('Will, a retired farmer'). NOT_NAMES never
+    are. Each name without its possessive."""
     t = str(text or "")
     ok = allowed()
     lower = set(re.findall(r"\b[a-z][a-z'’-]*", t))
@@ -137,7 +153,7 @@ def names_used(text: str) -> list:
         first = not before or before[-1] in ".!?:;(\n"
         possessive = w != m.group(0)
         appositive = bool(re.match(r",\s+(?:a|an|the|who|aged|our|his|her)\b|\s*,\s*\d", t[m.end():]))
-        if f not in ok or possessive or not first or f not in lower or appositive:
+        if f not in ok or possessive or not first or appositive or (f not in lower and _subject(t[m.end():])):
             out.append(w)
     return list(dict.fromkeys(out))
 
