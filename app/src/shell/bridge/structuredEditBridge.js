@@ -119,6 +119,21 @@
       });
   }
 
+  // The document as the host now holds it (GET /data, the shape an apiProxy
+  // reply's `clan` has), into the page's copy. Resolves to the version read,
+  // or undefined when the read failed and the copy was left as it was.
+  function refreshFromHost() {
+    return fetch(clanScheme + '/data')
+      .then(function(r) { return r && r.ok ? r.json() : null; })
+      .then(function(c) {
+        if (c && c.data && typeof c.data === 'object') {
+          window.__CLAN__ = window.__CLAN__ || {};
+          window.__CLAN__.data = c.data;
+          return c.version;
+        }
+      }, function() { return undefined; });
+  }
+
   function apiProxy(kind, payload) {
     return fetch(clanScheme + '/api-proxy', {
       method: 'POST',
@@ -248,10 +263,17 @@
     if (e.source !== window.parent) return;
     var m = e.data;
     if (m && m.type === 'clan:colorscheme') applyColorScheme(m.scheme);
-    // The shell changed the document outside the app (a client's answer, a
-    // suggestion settled): the app reads it again as after its own write.
+    // The shell changed the document outside the app (a link, a client's
+    // answer, a suggestion settled): the page's copy is read again from the
+    // host first, as after a middleware change, then the app redraws from
+    // what the document now holds. Without the read, an app that reads its own
+    // copy (Brief Maker's linked-research notice) saw nothing until a reload
+    // (features/shell-change-refreshes-page.clan). A failed read still
+    // announces the change, as before.
     if (m && m.type === 'clan:dataupdated') {
-      window.dispatchEvent(new CustomEvent('clan:dataupdated', { detail: { source: 'shell' } }));
+      refreshFromHost().then(function(version) {
+        window.dispatchEvent(new CustomEvent('clan:dataupdated', { detail: { source: 'shell', version: version } }));
+      });
     }
     // The shell is about to compose an export from this document's markup,
     // which for a client-rendered app is the empty shell it started as. Offer

@@ -61,3 +61,10 @@ the web page with `clan://` rewritten to `.`, so the same bytes serve every
 token), recorded the same day by `tests/frame_relative.rs` with
 `FRAME_GOLDEN_RECORD=1`. That test also holds each to the `web` page with only
 its base changed.
+
+Re-recorded the 60 authored pages on 2026-12-10, when the structured bridge
+began reading the document again (`GET /data`) before it passes on the shell's
+`clan:dataupdated`, so an app's copy is current after a link or a client's
+answer (features/shell-change-refreshes-page.clan). Each authored page grew by
+exactly 1048 bytes, the bridge's change (and the 20 authored pages of
+`expected-relative.json` with them); the legacy pages did not move.
