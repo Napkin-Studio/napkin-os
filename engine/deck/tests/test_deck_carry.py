@@ -289,7 +289,7 @@ def test_a_slide_says_a_sentence_once_keeping_the_title_and_its_refs():
     assert got == [{"slide": "s01", "dropped": ["Farms lose water to guesswork.", "farms lose water to guesswork"],
                     "kept": "Farms lose water to guesswork.", "topic_title": "The problem we are working on"}]
     # UAT 2026-12-10: never a bare headline: the cited line stays once, as the statement, under a headline that claims nothing
-    assert sl["blocks"] == [{"kind": "statement", "text": "Farms lose water to guesswork.", "refs": ["prompt:2", "brief:insight"], "basis": "fact"}]
+    assert sl["blocks"] == [{"kind": "statement", "text": "Farms lose water to guesswork.", "refs": ["prompt:2", "brief:insight"], "basis": "sourced"}]
     assert any(set(c["refs"]) == {"prompt:2", "brief:insight"} for c in sl["claims"]), "the refs stay"
 
 

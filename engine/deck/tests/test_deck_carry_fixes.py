@@ -370,20 +370,20 @@ def _bare_problem():
 
 def test_a_slide_left_bare_takes_the_stages_own_material_with_its_refs_never_a_rewording():
     st = {"i": {"sections": [{"type": "problem", "title": "Farms lose water because irrigation runs on guesswork.", "statement": "Farms lose water to guesswork.",
-                              "points": [{"text": "Farms water by habit and lose a third of it.", "refs": ["doc:3"], "basis": "fact"},
+                              "points": [{"text": "Farms water by habit and lose a third of it.", "refs": ["doc:3"], "basis": "sourced"},
                                          {"text": "We will ask the founders how much.", "refs": [], "basis": "proposal"}], "stats": []}]}}
     spare = assemble.spare_lines(st)
     sl = _bare_problem()
     got = assemble.say_once({"order": ["s01"], "slides": {"s01": sl}}, spare)
     assert got[0]["filled"] == "Farms water by habit and lose a third of it."
-    assert sl["blocks"] == [{"kind": "statement", "text": "Farms water by habit and lose a third of it.", "refs": ["doc:3"], "basis": "fact"}]
+    assert sl["blocks"] == [{"kind": "statement", "text": "Farms water by habit and lose a third of it.", "refs": ["doc:3"], "basis": "sourced"}]
     sl = _bare_problem()   # only the title said again in other words, or a line with no refs: the cited line stays, under a topic headline
     d = {"meta": {"client": "Fenwick Labs"}, "order": ["s01"], "slides": {"s01": sl},
          "fit": {"verdicts": [{"title": "Farms lose water to guesswork.", "verdict": "narrowed", "was": "partly"}]}}
     got = assemble.say_once(d, {"problem": [{"text": "Farms lose their water to guesswork.", "refs": ["p"]}, {"text": "Something new and unsourced here.", "refs": []}]})
     assert got[0]["kept"] == "Farms lose water to guesswork." and not got[0].get("title_only")
     assert sl["title"] == "The problem Fenwick Labs is working on"
-    assert sl["blocks"] == [{"kind": "statement", "text": "Farms lose water to guesswork.", "refs": ["prompt:2"], "basis": "fact"}]
+    assert sl["blocks"] == [{"kind": "statement", "text": "Farms lose water to guesswork.", "refs": ["prompt:2"], "basis": "sourced"}]
     assert d["fit"]["verdicts"][0]["title"] == sl["title"] and d["fit"]["verdicts"][0]["verdict"] == "n/a", "the topic headline claims nothing"
 
 

@@ -724,7 +724,7 @@ def say_once(deck: dict, spare: dict | None = None) -> list:
                 refs = list(dict.fromkeys(x for _, r in said_again for x in r))
                 cited = (said_again[0][0], refs) if said_again and refs else None   # the most prominent wording, with every ref its repeats carried
                 if got:
-                    sl["blocks"].append({"kind": "statement", "text": got["text"], "refs": list(got["refs"]), "basis": "fact"})
+                    sl["blocks"].append({"kind": "statement", "text": got["text"], "refs": list(got["refs"]), "basis": "sourced"})
                     row["filled"] = got["text"]
                 elif cited and sl.get("type") not in BARE_OK_TYPES:
                     # UAT 2026-12-10 (Fenwick Labs): stage e narrowed the problem and solution headlines to the slide's one cited line,
@@ -735,7 +735,7 @@ def say_once(deck: dict, spare: dict | None = None) -> list:
                     for v in (deck.get("fit") or {}).get("verdicts") or []:
                         if isinstance(v, dict) and v.get("title") == new:
                             v.update(verdict="n/a", reason="a topic headline: the slide's claim is the cited line under it")
-                    sl["blocks"].append({"kind": "statement", "text": cited[0], "refs": list(cited[1]), "basis": "fact"})
+                    sl["blocks"].append({"kind": "statement", "text": cited[0], "refs": list(cited[1]), "basis": "sourced"})
                     row.update(kept=cited[0], topic_title=new)
                 else:
                     row["title_only"] = True
