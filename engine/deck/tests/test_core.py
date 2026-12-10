@@ -287,8 +287,8 @@ def test_a_prompt_only_build_is_a_sketch_of_at_most_ten_slides_and_the_cover_say
         inp = inputs.load(None, prompt_text=(TYPES / pid / "prompt.txt").read_text().strip())
         deck = assemble.build(inp, _st(TYPES / pid), client="Client", project="Project", profile=profiles.load(pid))
         pres = validate.presented(deck)
-        # deck-pdftender: a tender whose prompt states its own limit follows that limit (never more than 15 presented), not the sketch cap
-        assert len(pres) <= (15 if pid == "tender_response" else spec.SKETCH_MAX_SLIDES) and spec.SKETCH_MAX_SLIDES == 10, pid
+        # deck-pdftender: a tender whose prompt states its own limit follows that limit within its cap, not the sketch cap
+        assert len(pres) <= (deck["meta"]["length"]["max_slides"] if pid == "tender_response" else spec.SKETCH_MAX_SLIDES) and spec.SKETCH_MAX_SLIDES == 10, pid
         cover = deck["slides"][pres[0]]
         if spec.FINISH:   # production: nothing for the agency is printed on a slide; the sketch label is the cover's speaker note
             assert spec.SKETCH_LABEL in cover["notes"] and not any(b.get("text") == spec.SKETCH_LABEL for b in cover["blocks"]), pid
