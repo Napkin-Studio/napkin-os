@@ -117,13 +117,34 @@ def brand_of(deck: dict) -> str:
 def copy_of(deck: dict, cp: dict) -> dict:
     """``{headline, line, middle, lines, brand}`` of a copy block: the headline is the first line, the line the last (when there are two
     or more), the rest the middle. A placeholder line (a bracketed blank) never goes in the ad."""
-    raw = [str(x).strip() for x in cp.get("lines") or [] if str(x).strip()]
+    brand = brand_of(deck)
+    raw = [x for x in (str(x).strip() for x in cp.get("lines") or []) if x and not is_brand_line(x, brand)]   # the brand signs off, never a line
     usable = [x for x in raw if not spec.unresolved_line(x)]
     head = usable[0] if usable else ""
     line = usable[-1] if len(usable) > 1 else ""
     middle = [x for x in raw if x not in (head, line)]
-    return {"headline": _unspeak(head), "line": _unspeak(line), "middle": middle, "lines": raw, "brand": brand_of(deck),
-            "answer": str(cp.get("answer") or "").strip()}
+    return {"headline": _unspeak(head), "line": _unspeak(line), "middle": middle, "lines": raw, "brand": brand,
+            "answer": str(cp.get("answer") or "").strip(), "logo": logo_of(deck)}
+
+
+def is_brand_line(line: str, brand: str) -> bool:
+    """A copy line that is only the brand's name ('Lumen Water', 'Sign-off: Lumen Water.'): the ad's sign-off (the brand or its logo), never
+    a line. A spoken line ('VO: Lumen Water.') is the script's own and stays."""
+    key = lambda t: re.sub(r"[^a-z0-9&]+", " ", str(t or "").lower()).strip()   # noqa: E731
+    m = LABEL.match(line or "")
+    return bool(key(brand)) and not SPEAKER.match(line or "") and key(m.group(1) if m else line) == key(brand)
+
+
+def logo_of(deck: dict) -> dict | None:
+    """The client's logo the look cleared (``meta.theme.logo``: a deck asset with its size; placement ``none`` means no logo) as
+    ``{asset, on_dark, ratio}``, or None: the mock-up then types the brand's name."""
+    lg = ((deck.get("meta") or {}).get("theme") or {}).get("logo") or {}
+    assets = deck.get("assets") or {}
+    rec = assets.get(lg.get("asset")) or {}
+    if not lg or lg.get("placement") == "none" or not rec.get("file") or not rec.get("width") or not rec.get("height"):
+        return None
+    dark = (lg.get("on_dark") or {}).get("asset")
+    return {"asset": lg["asset"], "on_dark": dark if dark in assets else lg["asset"], "ratio": rec["width"] / rec["height"]}
 
 
 def _unspeak(t: str) -> str:
@@ -564,6 +585,7 @@ def scene(title: str, box: tuple, cp: dict, pics: dict, fonts: dict) -> Scene:
     ``cp`` is ``copy_of``; ``pics`` the slide's drawn pictures by slot (``picture``, ``shot_*``); ``fonts`` ``{head, body}`` names."""
     kind = kind_of(title)
     sc = Scene(kind, box, fonts)
+    pics = {k: v for k, v in pics.items() if (v or {}).get("status") != "flagged"}   # a flagged picture is never drawn (images.may_draw)
     pic = "picture" in pics
     if kind == "radio":
         _radio(sc, cp)
@@ -580,7 +602,23 @@ def scene(title: str, box: tuple, cp: dict, pics: dict, fonts: dict) -> Scene:
         _print(sc, cp, pic)
     else:
         _poster(sc, cp, pic, street(title))
+    if cp.get("logo"):
+        _logos(sc, cp["logo"])
     return sc
+
+
+def _logos(sc: Scene, logo: dict) -> None:
+    """The client's logo file where the scene typed the brand's name (each 'Mock-up brand'), as tall as that line and no wider than its
+    box, at its own aspect, aligned as the name was; on a dark ground the treatment that reads there."""
+    for i, o in enumerate(sc.ops):
+        if o["op"] != "text" or o["name"] != "Mock-up brand":
+            continue
+        h = max(o["h"], 0.22)
+        w = min(o["w"], h * logo["ratio"])
+        h = w / logo["ratio"]
+        x = {"l": o["x"], "c": o["x"] + (o["w"] - w) / 2, "r": o["x"] + o["w"] - w}[o["align"]]
+        sc.ops[i] = {"op": "logo", "x": x, "y": o["y"], "w": w, "h": h, "asset": logo["on_dark"] if o["color"] == "on_dark" else logo["asset"],
+                     "name": "Mock-up logo", "fallback": o}   # the typed name, when a render cannot read the file
 
 
 def left_blocks(sc: Scene, cp: dict) -> list:
@@ -610,6 +648,8 @@ def svg(sc: Scene, src_of) -> str:
     v = lambda a: f"{a * PX:.1f}"   # noqa: E731
     out = []
     for i, o in enumerate(sc.ops):
+        if o["op"] == "logo" and not src_of(("logo", o["asset"])):
+            o = o["fallback"]
         x, y, w, h = o["x"] - x0, o["y"] - y0, o["w"], o["h"]
         if o["op"] in ("rect", "rrect", "oval"):
             st = f'fill:var({CSS_VAR[o["fill"]]})' if o.get("fill") else "fill:none"
@@ -620,10 +660,10 @@ def svg(sc: Scene, src_of) -> str:
             else:
                 rr = f' rx="{v(min(w, h) * o.get("r", 0.1))}"' if o["op"] == "rrect" else ""
                 out.append(f'<rect x="{v(x)}" y="{v(y)}" width="{v(w)}" height="{v(h)}"{rr} style="{st}"/>')
-        elif o["op"] == "pic":
-            href = src_of(o["slot"])
+        elif o["op"] in ("pic", "logo"):
+            href = src_of(o["slot"] if o["op"] == "pic" else ("logo", o["asset"]))
             if href:
-                out.append(f'<image href="{_e(href)}" x="{v(x)}" y="{v(y)}" width="{v(w)}" height="{v(h)}" preserveAspectRatio="xMidYMid slice"/>')
+                out.append(f'<image href="{_e(href)}" x="{v(x)}" y="{v(y)}" width="{v(w)}" height="{v(h)}" preserveAspectRatio="xMidYMid {"slice" if o["op"] == "pic" else "meet"}"/>')
         elif o["op"] == "text":
             px = o["size"] * 2   # 2 px per point on the stage
             lh = px * LINE

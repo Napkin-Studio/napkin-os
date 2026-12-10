@@ -1998,6 +1998,18 @@ class Renderer:
                "accent_ink": th.accent_ink, "on_dark": th.on_dark}
         shapes = {"rect": MSO_SHAPE.RECTANGLE, "rrect": MSO_SHAPE.ROUNDED_RECTANGLE, "oval": MSO_SHAPE.OVAL}
         for o in sc.ops:
+            if o["op"] == "logo":   # the client's logo file where the scene signs off; the typed name when the file cannot be read
+                rec = (self.deck.get("assets") or {}).get(o["asset"]) or {}
+                f = (self.assets_dir / rec["file"]) if rec.get("file") and self.assets_dir else None
+                try:
+                    pic = sl.shapes.add_picture(str(f), *self._g(o["x"], o["y"], o["w"], o["h"])) if f and _is_image(f) else None
+                except Exception:   # a corrupt image degrades to the typed name
+                    pic = None
+                if pic is not None:
+                    pic.name = "Mock-up logo"
+                    pic._element.nvPicPr.cNvPr.set("descr", f"{self.deck['meta'].get('client', 'Brand')} logo")
+                    continue
+                o = o["fallback"]
             if o["op"] in shapes:
                 s_ = self.rect(sl, o["x"], o["y"], o["w"], o["h"], fill=col.get(o.get("fill")) if o.get("fill") else None,
                                line=col.get(o.get("line")) if o.get("line") else None, shape=shapes[o["op"]], name=o["name"])
@@ -4402,6 +4414,8 @@ class Renderer:
         alternating across the deck; the band, a hero title (capitals only when short), the lead, the copy line and up to three labelled
         points (hairline above each) in the text column beside it. No text over the picture; the label sits at its outer bottom corner and
         the footer on the text side only."""
+        if s["type"] == "execution" and self._mock_on(s):   # the work drawn where it runs: its lines on the poster beside the picture, never
+            return self._lay_mockup(sl, s)                   # set apart from it in the text column (UAT 2026-12-10, s07)
         S, p, g = self.th.scale, self.p, self.th.grid
         side = self._pic_side.get(self._sid, "left") if sl is not None else "left"
         px, tx0, tx1 = self._pic_box(side)
@@ -4961,7 +4975,7 @@ class Renderer:
         (after the save, so the .pptx is the same bytes either way)."""
         if layouts_out is not None:
             Path(layouts_out).unlink(missing_ok=True)   # a failed render must not leave an older record beside it
-        self.assets_dir = Path(out).parent
+        self.assets_dir = getattr(self, "assets_root", None) or Path(out).parent
         self._pic_side = layouts.picture_sides(self.deck) if self.th.v3 else {}
         nums = {sid: i for i, sid in enumerate(self.deck["order"], 1)}
         self.shown = set(pitch_ready.presented(self.deck))   # the one presented cut (validate.presented): every later slide is hidden
@@ -5636,8 +5650,10 @@ class Renderer:
     def _execution(self, sl, s):
         """Role and notes left; the copy in a frame shaped by the channel right."""
         t = self.th
+        cp = next((b for b in s["blocks"] if b["kind"] == "copy"), None)
+        if cp is None:   # its copy was all said on an earlier slide (said once): the role and notes alone, as any slide
+            return self._generic(sl, s)
         y = self._title_text(sl, s, size=28)
-        cp = next(b for b in s["blocks"] if b["kind"] == "copy")
         self._fit_flow(sl, [b for b in s["blocks"] if b["kind"] != "copy"], self.x0, y, 5.6)
         # a picture prompt is never drawn on the slide: it is the maker's brief and stays in the slide's visual
         fx, fw = 6.7, 6.03
@@ -5731,7 +5747,8 @@ def _strike_runs(prs) -> None:
 @numfmt.keeps_person_words
 def render(deck, inp, out: Path, master: Path | None = None, findings: list | None = None, animate=False, theme=themes.DEFAULT,
            layouts_out: Path | None = None, pictures: dict | None = None, picture_findings: list | None = None, placed: set | None = None,
-           notes: bool = True, no_plan: bool = False, icons: dict | None = None, protect: dict | None = None, clean: bool = False) -> Path:
+           notes: bool = True, no_plan: bool = False, icons: dict | None = None, protect: dict | None = None, clean: bool = False,
+           assets_dir: Path | None = None) -> Path:
     """Render a deck to ``out`` (.pptx); slides with a failed check carry a visible flag.
 
     ``clean``: an export (``--clean-export``): no DRAFT mark, no CHECK FAILED flag and no slide id or status line in the notes.
@@ -5744,8 +5761,11 @@ def render(deck, inp, out: Path, master: Path | None = None, findings: list | No
     ``picture_findings``: a list the renderer appends to when a slide had to be drawn without its picture.
     ``icons``: a dict the renderer fills with the icons it drew (deck-graphics; empty unless spec.GRAPHICS): ``{slide id: {layout, ids}}``.
     ``protect``: asset id -> a Production picture's protect boxes (deck-slide-size: a re-crop at 4:3 or A4 that cuts them is a finding).
+    ``assets_dir``: the run folder the deck's asset files (the client's logo) are read from; default the folder of ``out`` (a repair
+    round renders into repair/round-N/ and passes the run folder, so a kept round keeps the logo).
     """
     r = Renderer(deck, inp, master, findings, animate, theme, pictures)
+    r.assets_root = Path(assets_dir) if assets_dir else None
     r.notes, r.no_plan, r.protect, r.clean = notes, no_plan, dict(protect or {}), clean
     if clean:   # an export shows no internal status mark (Flagged, the red outline): the status stays in the app's review
         r.drawn = images.unflag(r.drawn)
