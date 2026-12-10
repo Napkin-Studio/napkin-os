@@ -261,6 +261,52 @@ const DRAIN: std::time::Duration = std::time::Duration::from_secs(20);
 /// An explicit runtime (features/phase-0a.clan): `TOKIO_WORKER_THREADS` workers (default: the CPUs the
 /// container may use), and at most 32 blocking threads, so blocking work queues in its lanes instead of
 /// growing threads without bound on one vCPU.
+/// `napkin-web re-embed`: [`napkin_web::slim_admin::re_embed`] over every tenant directory under the data
+/// root (a directory with no documents is passed over). Prints one line per tenant; exits 1 on any failure.
+fn re_embed_all(data_root: &std::path::Path, dry_run: bool) {
+    let mut failed = 0;
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(data_root)
+        .expect("the data root is readable")
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .filter(|p| {
+            !p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with(['.', '_']))
+        })
+        .collect();
+    dirs.sort();
+    for dir in dirs {
+        let store = napkin_web::store::TenantStore::new(dir.clone());
+        let r = napkin_web::slim_admin::re_embed(&store, dry_run);
+        if r.changed.is_empty() && r.failed.is_empty() && r.unchanged == 0 {
+            continue;
+        }
+        println!(
+            "{}: {} {} ({} -> {} bytes), {} already whole, {} failed",
+            dir.display(),
+            if dry_run {
+                "would re-embed"
+            } else {
+                "re-embedded"
+            },
+            r.changed.len(),
+            r.bytes_before(),
+            r.bytes_after(),
+            r.unchanged,
+            r.failed.len()
+        );
+        for f in &r.failed {
+            println!("  failed {}: {}", f.doc, f.error);
+        }
+        failed += r.failed.len();
+    }
+    if failed > 0 {
+        std::process::exit(1);
+    }
+}
+
 fn main() {
     let mut rt = tokio::runtime::Builder::new_multi_thread();
     rt.enable_all().max_blocking_threads(32);
@@ -316,6 +362,13 @@ async fn run() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("add-user") {
         add_user(&args[1..], &settings.data_root);
+        return;
+    }
+    if args.first().map(String::as_str) == Some("re-embed") {
+        // the production cutover's rollback only (features/production-environment): every
+        // tenant's slim documents back whole, while web is stopped. A dry run unless --apply.
+        let apply = args.iter().any(|a| a == "--apply");
+        re_embed_all(&settings.data_root, !apply);
         return;
     }
     if args.first().map(String::as_str) == Some("dogfood-purge") {
@@ -381,19 +434,6 @@ async fn run() {
     napkin_web::health::start_sentinel(&settings.data_root);
     napkin_web::health::boot_line(&settings.data_root, &ctx.boot);
     tokio::spawn(napkin_web::health::runtime_lines());
-    // Runtime flags: read now, then every 10 s, off the runtime's workers.
-    ctx.reload_flags();
-    {
-        let ctx = ctx.clone();
-        tokio::spawn(async move {
-            let mut every = tokio::time::interval(std::time::Duration::from_secs(10));
-            loop {
-                every.tick().await;
-                let c = ctx.clone();
-                let _ = tokio::task::spawn_blocking(move || c.reload_flags()).await;
-            }
-        });
-    }
     let shutdown_ctx = ctx.clone();
     let app = napkin_web::router_full(
         ctx.clone(),

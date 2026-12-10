@@ -918,11 +918,21 @@ fn a_brief_with_pdf(s: &Server, p: &Person) -> String {
     id
 }
 
+/// The files stored for a tenant's assets. A slim document's page is kept in the same
+/// store (features/slim-raw-copy) and is not counted.
 fn blob_files(s: &Server, p: &Person) -> usize {
     use napkin_host::BlobStore as _;
-    napkin_web::store::TenantStore::new(s._dir_path().join("data").join(p.tenant.as_str()))
+    let store =
+        napkin_web::store::TenantStore::new(s._dir_path().join("data").join(p.tenant.as_str()));
+    store
         .list()
-        .len()
+        .iter()
+        .filter(|b| {
+            !store
+                .get(&b.sha256)
+                .is_ok_and(|bytes| bytes.starts_with(b"<"))
+        })
+        .count()
 }
 
 #[tokio::test]
@@ -1015,7 +1025,15 @@ async fn the_sweep_is_for_admins_and_keeps_what_a_project_links() {
         "{}",
         String::from_utf8_lossy(&r.body)
     );
-    assert_eq!(r.json()["removed"].as_array().unwrap().len(), 0);
+    // The deleted brief's page may go (nothing links it now); the file the project links stays.
+    let pdf = clan_sdk::hash::sha256_prefixed(PDF);
+    let removed = r.json()["removed"].clone();
+    assert!(
+        !removed
+            .to_string()
+            .contains(pdf.trim_start_matches("sha256:")),
+        "{removed}"
+    );
     assert_eq!(blob_files(&s, &me), 1);
 
     // A person who is not a Napkin admin may not sweep.

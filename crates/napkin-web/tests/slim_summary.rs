@@ -25,7 +25,6 @@ use napkin_host::library::linked_status;
 use napkin_host::ops::assemble::{assemble, Members};
 use napkin_host::view;
 use napkin_host::{install_app, Change, DocId, DocStore, Version};
-use napkin_web::flags::Flags;
 use napkin_web::state::Workspace;
 use parking_lot::RwLock;
 use serde_json::{json, Value};
@@ -82,13 +81,10 @@ fn serial() -> MutexGuard<'static, ()> {
     held
 }
 
-/// Turn `slim_summary` on or off as the flags file does (`slim_page` stays
-/// off: this is step 2 alone).
-fn summary(flags: &RwLock<Flags>, on: bool) {
-    let mut f = flags.write();
-    f.slim_page = false;
-    f.slim_summary = on;
-    napkin_web::flags::apply_process_wide(&f);
+/// Save as this build does (`on`: the summary left out), or as a build from
+/// before slimming did (off), to make a document saved before the change.
+fn summary(on: bool) {
+    view::set_slim_summary(on);
 }
 
 /// An installed app with `schema`, a page that shows its data, and the
@@ -338,7 +334,7 @@ async fn every_reader_sees_the_same_summary_with_it_left_out() {
     let s = server();
     let (p, ws) = person(&s).await;
     for (app, _, _) in APPS {
-        summary(&s.ctx.flags, false);
+        summary(false);
         let id = doc(&ws, app);
         assert!(
             stores_projection(&ws, &id),
@@ -352,7 +348,7 @@ async fn every_reader_sees_the_same_summary_with_it_left_out() {
         );
         assert_eq!(before.download, stored, "{app}");
 
-        summary(&s.ctx.flags, true);
+        summary(true);
         save(&*ws.store, &id);
         assert!(
             !stores_projection(&ws, &id),
@@ -380,7 +376,7 @@ async fn the_deck_still_sees_its_research_with_the_summary_left_out() {
     let _serial = serial();
     let s = server();
     let (p, ws) = person(&s).await;
-    summary(&s.ctx.flags, true);
+    summary(true);
     let deck = doc(&ws, DECK);
     assert!(!stores_projection(&ws, &deck));
 
@@ -405,7 +401,7 @@ async fn the_data_hash_moves_only_when_the_data_does() {
     let _serial = serial();
     let s = server();
     let (p, ws) = person(&s).await;
-    summary(&s.ctx.flags, true);
+    summary(true);
     let brief = doc(&ws, BRIEF);
     let ctx = p.tenant.ctx();
 
@@ -474,7 +470,7 @@ async fn production_keeps_storing_its_summary() {
     let _serial = serial();
     let s = server();
     let (_, ws) = person(&s).await;
-    summary(&s.ctx.flags, true);
+    summary(true);
     let project = doc(&ws, PRODUCTION);
     assert!(stores_projection(&ws, &project));
     assert!(view::stores_summary(&clan(
@@ -493,10 +489,10 @@ async fn an_upload_then_a_download_is_byte_identical() {
     let s = server();
     let (p, ws) = person(&s).await;
 
-    summary(&s.ctx.flags, false);
+    summary(false);
     let whole = doc(&ws, RESEARCH);
     let whole_bytes = ws.session(&whole).unwrap().raw_bytes().unwrap();
-    summary(&s.ctx.flags, true);
+    summary(true);
     let slim = doc(&ws, RESEARCH);
     assert!(!stores_projection(&ws, &slim));
     let slim_download = ws.session(&slim).unwrap().raw_bytes().unwrap();

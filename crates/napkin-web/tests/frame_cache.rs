@@ -29,21 +29,20 @@ struct T {
 }
 
 /// The session secret every server in these tests shares, as tasks behind one
-/// load balancer do: frame tokens are sealed with it while the flag is on.
+/// load balancer do: frame tokens are sealed with it.
 const SECRET: &[u8] = b"the frame cache tests' session secret, 32+ bytes";
 
-fn server(root: &std::path::Path, frame_cache: bool) -> (Arc<AppCtx>, axum::Router) {
+fn server(root: &std::path::Path) -> (Arc<AppCtx>, axum::Router) {
     let ctx = Arc::new(
         AppCtx::new(root.to_path_buf(), Arc::new(NoConfig), None, 1)
             .with_token_secret(Some(SECRET.to_vec())),
     );
-    ctx.flags.write().frame_cache = frame_cache;
     let app = napkin_web::router(ctx.clone(), None, false);
     (ctx, app)
 }
 
-async fn setup(dir: &tempfile::TempDir, frame_cache: bool) -> T {
-    let (ctx, app) = server(dir.path(), frame_cache);
+async fn setup(dir: &tempfile::TempDir) -> T {
+    let (ctx, app) = server(dir.path());
     let resp = app
         .clone()
         .oneshot(Request::get("/api/session").body(Body::empty()).unwrap())
@@ -192,31 +191,9 @@ fn unbrotli(br: &[u8]) -> String {
 }
 
 #[tokio::test]
-async fn with_the_flag_off_the_page_is_develops() {
-    let dir = tempfile::tempdir().unwrap();
-    let t = setup(&dir, false).await;
-    let (_, token) = t.upload("Off").await;
-    let r = t.page(&token, Some("gzip, br"), None).await;
-    assert_eq!(r.status, StatusCode::OK);
-    assert_ne!(r.header(header::CONTENT_ENCODING), Some("br"));
-    assert_eq!(t.ctx.frame_cache.size(), (0, 0), "nothing kept");
-    // develop's page names its token; its tag is the page's hash.
-    let plain = t.page(&token, None, None).await;
-    assert!(
-        plain.text().contains(&token),
-        "develop's page holds the token"
-    );
-    assert_eq!(
-        plain.etag(),
-        napkin_web::etag::tag_of(&plain.body),
-        "develop's tag"
-    );
-}
-
-#[tokio::test]
 async fn with_the_flag_on_one_page_serves_every_token_and_outlives_a_restart() {
     let dir = tempfile::tempdir().unwrap();
-    let t = setup(&dir, true).await;
+    let t = setup(&dir).await;
     let (doc, token) = t.upload("On").await;
     assert!(token.starts_with("v1."), "sealed: {token}");
 
@@ -246,7 +223,7 @@ async fn with_the_flag_on_one_page_serves_every_token_and_outlives_a_restart() {
     // A new server on the same volume and build, with the same secret: the
     // token still reads, the tag is the same, so the browser's copy is still
     // good.
-    let (ctx, app) = server(&t.root, true);
+    let (ctx, app) = server(&t.root);
     let restarted = T {
         root: t.root.clone(),
         ctx,
@@ -267,7 +244,7 @@ async fn with_the_flag_on_one_page_serves_every_token_and_outlives_a_restart() {
 #[tokio::test]
 async fn a_revalidation_is_answered_from_the_key_and_a_kept_page_is_not_composed() {
     let dir = tempfile::tempdir().unwrap();
-    let t = setup(&dir, true).await;
+    let t = setup(&dir).await;
     let (_, token) = t.upload("Kept").await;
 
     let br = t.page(&token, Some("gzip, deflate, br"), None).await;
@@ -302,7 +279,7 @@ async fn a_revalidation_is_answered_from_the_key_and_a_kept_page_is_not_composed
 #[tokio::test]
 async fn a_write_moves_the_tag_and_replaces_the_slot() {
     let dir = tempfile::tempdir().unwrap();
-    let t = setup(&dir, true).await;
+    let t = setup(&dir).await;
     let (_, token) = t.upload("Written").await;
     let before = t.page(&token, Some("br"), None).await;
     assert_eq!(before.status, StatusCode::OK);
@@ -358,7 +335,6 @@ async fn through(
 #[tokio::test]
 async fn two_people_share_one_page_and_each_call_carries_its_own_token() {
     let s = support::server::server_sealing(SECRET);
-    s.ctx.flags.write().frame_cache = true;
     let laurance = support::server::sign_in(&s, "visionary", "napkin").await;
     let engineer = support::server::sign_in(&s, "engineer", "napkin").await;
     assert_eq!(laurance.tenant, engineer.tenant, "one agency, one library");

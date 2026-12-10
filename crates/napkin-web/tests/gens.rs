@@ -24,7 +24,7 @@ struct T {
     cookie: String,
 }
 
-async fn setup(gen_etag: bool) -> T {
+async fn setup() -> T {
     let dir = tempfile::tempdir().unwrap();
     let ctx = Arc::new(AppCtx::new(
         dir.path().to_path_buf(),
@@ -32,7 +32,6 @@ async fn setup(gen_etag: bool) -> T {
         None,
         1,
     ));
-    ctx.flags.write().gen_etag = gen_etag;
     let app = napkin_web::router(ctx.clone(), None, false);
     let resp = app
         .clone()
@@ -99,6 +98,25 @@ impl T {
         Reply { status, etag, body }
     }
 
+    /// Wait for the tenant's catalog to finish its first build: a document written or trashed while
+    /// it builds is put right only by the next watch pass, and these tests read every write at once.
+    async fn catalog_ready(&self) {
+        let tid = napkin_web::tenant::TenantId::parse(&self.tenant).unwrap();
+        for _ in 0..400 {
+            let ws = self.ctx.workspace(&tid);
+            if ws
+                .tenant_store
+                .as_ref()
+                .and_then(|t| t.catalog_store())
+                .is_some_and(|c| c.catalog().ready())
+            {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+        panic!("the catalog never finished its first build");
+    }
+
     async fn library(&self, etag: Option<&str>) -> Reply {
         self.send(
             "GET",
@@ -152,7 +170,7 @@ impl T {
 /// With nothing written, the second poll is a 304 from the generations, and its tag is the body's.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_unchanged_library_answers_304_from_the_generations() {
-    let t = setup(true).await;
+    let t = setup().await;
     t.upload("Rail campaigns").await;
     let first = t.library(None).await;
     assert_eq!(first.status, StatusCode::OK);
@@ -166,7 +184,9 @@ async fn an_unchanged_library_answers_304_from_the_generations() {
 /// change. A writer that forgot its bump would leave a stale 304 forever.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn every_writer_ends_the_old_tag() {
-    let t = setup(true).await;
+    let t = setup().await;
+    t.library(None).await;
+    t.catalog_ready().await;
     let mut tag = t.library(None).await.etag.unwrap();
 
     // a new document
@@ -272,7 +292,7 @@ async fn every_writer_ends_the_old_tag() {
 /// client list's tag.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn clients_and_apps_answer_from_their_generations() {
-    let t = setup(true).await;
+    let t = setup().await;
     let clients = format!("/api/t/{}/clients", t.tenant);
     let first = t.send("GET", &clients, None, Body::empty()).await;
     assert_eq!(first.status, StatusCode::OK);
@@ -299,22 +319,10 @@ async fn clients_and_apps_answer_from_their_generations() {
     );
 }
 
-/// With the flag off, answers are what they were: tagged by the middleware from the body.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn with_the_flag_off_the_body_hash_still_revalidates() {
-    let t = setup(false).await;
-    t.upload("Plain").await;
-    let first = t.library(None).await;
-    let tag = first.etag.unwrap();
-    assert_eq!(t.library(Some(&tag)).await.status, StatusCode::NOT_MODIFIED);
-    t.upload("Second").await;
-    assert_eq!(t.library(Some(&tag)).await.status, StatusCode::OK);
-}
-
 /// Listeners hear every durable write, after it lands, with the stored version.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn listeners_hear_writes_trashes_and_restores() {
-    let t = setup(false).await;
+    let t = setup().await;
     let tenant = napkin_web::tenant::TenantId::parse(&t.tenant).unwrap();
     let heard = Arc::new(Mutex::new(Vec::new()));
     {
@@ -367,32 +375,50 @@ async fn listeners_hear_writes_trashes_and_restores() {
     }
 }
 
-/// The flags file turns switches on without a restart; a file that will not parse keeps the flags as they
-/// are; a missing file means every switch is off.
-#[test]
-fn flags_reload_from_their_file() {
-    let dir = tempfile::tempdir().unwrap();
-    let ctx = AppCtx::new(dir.path().to_path_buf(), Arc::new(NoConfig), None, 1);
-    assert!(!ctx.flags().gen_etag);
-    std::fs::create_dir_all(ctx.flags_path().parent().unwrap()).unwrap();
-    std::fs::write(ctx.flags_path(), r#"{"gen_etag":true}"#).unwrap();
-    ctx.reload_flags();
-    assert!(ctx.flags().gen_etag && !ctx.flags().catalog);
-    std::fs::write(ctx.flags_path(), "{not json").unwrap();
-    ctx.reload_flags();
-    assert!(ctx.flags().gen_etag, "a broken file keeps the flags");
-    std::fs::remove_file(ctx.flags_path()).unwrap();
-    ctx.reload_flags();
-    assert!(!ctx.flags().gen_etag, "no file: every switch off");
-}
-
 /// Two tenants whose generations read the same never get each other's listing.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn two_tenants_never_share_a_listing() {
-    let (a, b) = (setup(true).await, setup(true).await);
+    let (a, b) = (setup().await, setup().await);
     a.upload("Only in A").await;
     b.upload("Only in B").await;
     let (ra, rb) = tokio::join!(a.library(None), b.library(None));
     assert_eq!(T::titles(&ra.body), ["Only in A"]);
     assert_eq!(T::titles(&rb.body), ["Only in B"]);
+}
+
+/// A change only the catalog sees (a file gone from disk, found by its watch) ends the old tag too: the
+/// listing is read from the catalog, so its generation is part of the base (CI, 2026-12-10).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_change_only_the_catalog_sees_ends_the_old_tag() {
+    let t = setup().await;
+    let doc = t.upload("Gone").await;
+    t.library(None).await;
+    t.catalog_ready().await;
+    let first = t.library(None).await;
+    assert!(T::titles(&first.body).contains(&"Gone".to_string()));
+    let tag = first.etag.unwrap();
+    assert_eq!(t.library(Some(&tag)).await.status, StatusCode::NOT_MODIFIED);
+
+    // Removed behind the store's back: no write generation moves.
+    let tid = napkin_web::tenant::TenantId::parse(&t.tenant).unwrap();
+    let ws = t.ctx.workspace(&tid);
+    let ts = ws.tenant_store.clone().unwrap();
+    let name = doc.strip_prefix("doc-").unwrap();
+    std::fs::remove_file(ts.root().join("documents").join(format!("{name}.clan"))).unwrap();
+    let catalog = ts.catalog_store().unwrap();
+    assert_eq!(
+        catalog.tick(),
+        Vec::<String>::new()
+            .into_iter()
+            .chain([doc.clone()])
+            .collect::<Vec<_>>()
+    );
+
+    let r = t.library(Some(&tag)).await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "the catalog's change must end the old tag"
+    );
+    assert!(!T::titles(&r.body).contains(&"Gone".to_string()));
 }

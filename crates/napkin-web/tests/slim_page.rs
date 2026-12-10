@@ -27,12 +27,10 @@ use napkin_host::{
     create_instance, install_app, BlobStore, Change, DocId, DocStore, Library, NoConfig, PartStore,
     Session, Version,
 };
-use napkin_web::flags::Flags;
-use napkin_web::slim_admin::run;
+use napkin_web::slim_admin::{migrate, re_embed, SLIM_MARKER};
 use napkin_web::state::{AppCtx, Workspace};
 use napkin_web::store::TenantStore;
 use napkin_web::tenant::TenantId;
-use parking_lot::RwLock;
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
@@ -51,8 +49,8 @@ const SCHEMA: &str = include_str!("../../../app/templates/brief-maker/schema.jso
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
 
-/// `slim_summary` is process-wide (napkin-host's switch, set from the flags
-/// as the server sets it): every test here runs alone, so one test's flags
+/// `slim_summary` is process-wide (napkin-host's switch, on in every server):
+/// every test here runs alone, so one test's setting
 /// never reach another's writes.
 static SERIAL: Mutex<()> = Mutex::new(());
 
@@ -178,13 +176,14 @@ fn save(store: &dyn DocStore, id: &DocId) -> Vec<u8> {
 /// them, as every save makes it: (its id, the bytes a save hands the store).
 /// Made while the store keeps everything whole, so the bytes are the
 /// document as develop stores it.
-fn whole_doc(store: &dyn DocStore, app: &str) -> (DocId, Vec<u8>) {
+fn whole_doc(store: &TenantStore, app: &str) -> (DocId, Vec<u8>) {
     let id = create_instance(store, app, Some("Acme".into())).unwrap();
-    assert!(
-        clan(&store.read(&id).unwrap()).has_entry(PAGE),
-        "the fixture is made whole"
-    );
-    let bytes = save(store, &id);
+    save(store, &id);
+    // Stored as a build from before slimming stored it: whole.
+    let r = re_embed(store, false);
+    assert!(r.failed.is_empty(), "{:?}", r.failed);
+    let bytes = store.read(&id).unwrap();
+    assert!(clan(&bytes).has_entry(PAGE), "the fixture is made whole");
     (id, bytes)
 }
 
@@ -197,33 +196,24 @@ fn with_note(stored: &[u8]) -> Vec<u8> {
     b.build().unwrap()
 }
 
-/// Turn the slim flags to `page` and `summary`, as the flags file does: the
-/// tenant stores read `slim_page`, and `slim_summary` is set process-wide.
-fn set(flags: &RwLock<Flags>, page: bool, summary: bool) {
-    let mut f = flags.write();
-    f.slim_page = page;
-    f.slim_summary = summary;
-    napkin_web::flags::apply_process_wide(&f);
+/// Save with the summary left out (`summary`), as this build does, or kept, as a
+/// build from before slimming did. Process-wide (napkin-host's switch).
+fn set(summary: bool) {
+    view::set_slim_summary(summary);
 }
 
-/// A tenant store on disk with the apps installed, and the flags it reads.
+/// A tenant store on disk with the apps installed.
 struct Tenant {
     _dir: tempfile::TempDir,
     store: Arc<TenantStore>,
-    flags: Arc<RwLock<Flags>>,
 }
 
-fn tenant(page: bool, summary: bool) -> Tenant {
+fn tenant(summary: bool) -> Tenant {
     let dir = tempfile::tempdir().unwrap();
-    let flags = Arc::new(RwLock::new(Flags::default()));
-    set(&flags, page, summary);
-    let store = Arc::new(TenantStore::new(dir.path().join("t")).with_flags(flags.clone()));
+    set(summary);
+    let store = Arc::new(TenantStore::new(dir.path().join("t")));
     install(&*store);
-    Tenant {
-        _dir: dir,
-        store,
-        flags,
-    }
+    Tenant { _dir: dir, store }
 }
 
 fn clan(bytes: &[u8]) -> ClanFile {
@@ -282,25 +272,11 @@ fn opened(store: &Arc<TenantStore>, id: &DocId) -> Session {
 // ── The save path ────────────────────────────────────────────────────────────
 
 #[test]
-fn with_the_flags_off_a_document_is_stored_as_given() {
-    let _serial = serial();
-    let t = tenant(false, false);
-    let (id, given) = whole_doc(&*t.store, BRIEF);
-    assert_eq!(t.store.read(&id).unwrap(), given);
-    assert_eq!(t.store.version(&id).unwrap(), Version::of_archive(&given));
-    assert_eq!(t.store.prepare(&id, given.clone()).unwrap(), given);
-    assert!(
-        t.store.list().is_empty(),
-        "no file was put in the file store"
-    );
-}
-
-#[test]
 fn with_slim_page_on_a_save_links_the_page() {
     let _serial = serial();
-    let t = tenant(false, false);
+    let t = tenant(false);
     let (id, given) = whole_doc(&*t.store, BRIEF);
-    set(&t.flags, true, false);
+    set(false);
 
     // The same document saved again, now that the flag is on.
     let (version, kept) = t
@@ -336,7 +312,7 @@ fn every_write_path_links_the_page() {
     let s = server();
     let ws = s.ctx.workspace(&s.tenant);
     install(&*ws.store);
-    set(&s.ctx.flags, true, false);
+    set(false);
     let blobs = ws.store.blobs().unwrap();
     let page = page_of(&ws.store.read(&ws.store.app_template(BRIEF)).unwrap());
     let stored = || ws.store.read(&id_of(&ws)).unwrap();
@@ -378,16 +354,16 @@ fn id_of(ws: &Workspace) -> DocId {
 
 /// Templates, the Brand Clan and Production (whose stored bytes are its
 /// contract: V = sha256 = ETag) and documents older than app views are
-/// stored as given, with both flags on.
+/// stored as given.
 #[test]
 fn templates_older_documents_brand_and_production_stay_physical() {
     let _serial = serial();
     assert!(!SLIM_APPS.contains(&PRODUCTION));
     assert!(!SLIM_APPS.contains(&BRAND));
 
-    let t = tenant(false, false);
+    let t = tenant(false);
     let (older, older_whole) = whole_doc(&*t.store, BRIEF);
-    set(&t.flags, true, true);
+    set(true);
 
     for app in [BRIEF, PRODUCTION, BRAND] {
         let template = t.store.read(&t.store.app_template(app)).unwrap();
@@ -438,8 +414,8 @@ fn a_session_saves_a_slim_document_again_and_hands_it_out_whole() {
     let s = server();
     let ws = s.ctx.workspace(&s.tenant);
     install(&*ws.store);
-    let (id, given) = whole_doc(&*ws.store, BRIEF);
-    set(&s.ctx.flags, true, false);
+    let (id, given) = whole_doc(ws.tenant_store.as_ref().unwrap(), BRIEF);
+    set(false);
 
     let session = ws.session(&id).unwrap();
     let who = s.tenant.ctx();
@@ -466,10 +442,10 @@ fn a_session_saves_a_slim_document_again_and_hands_it_out_whole() {
 /// A Brief made with Brief Maker `version` (installed), then kept slim:
 /// (the tenant, the document, the whole bytes it was saved from).
 fn slim_brief(version: &str) -> (Tenant, DocId, Vec<u8>) {
-    let t = tenant(false, false);
+    let t = tenant(false);
     install_app(&*t.store, template(BRIEF, "Brief Maker", version)).unwrap();
     let (id, given) = whole_doc(&*t.store, BRIEF);
-    set(&t.flags, true, false);
+    set(false);
     t.store
         .apply(&Change::replace(
             id.clone(),
@@ -575,7 +551,7 @@ async fn an_upload_is_stored_as_given_and_slims_on_its_next_save() {
     let s = server();
     let ws = s.ctx.workspace(&s.tenant);
     install(&*ws.store);
-    set(&s.ctx.flags, true, false);
+    set(false);
     let person = sign_in(&s, "visionary@napkin").await;
     let (status, _, body) = send(
         &s,
@@ -609,7 +585,7 @@ async fn an_upload_is_stored_as_given_and_slims_on_its_next_save() {
     assert_valid(&again);
 }
 
-// ── Re-embed ─────────────────────────────────────────────────────────────────
+// ── The migration and its undo ─────────────────────────────────────────────────────────────────
 
 struct Server {
     _dir: tempfile::TempDir,
@@ -655,22 +631,21 @@ fn server() -> Server {
 /// A document and the bytes stored for it.
 type Stored = (DocId, Vec<u8>);
 
-/// A workspace holding a Brief kept slim with both flags on (its page a link
+/// A workspace holding a Brief kept slim (its page a link
 /// and its summary left out) and a Production project, which is never
-/// slimmed; both flags then turned off for the rollback: (the workspace, the
+/// slimmed: (the workspace, the
 /// Brief and the whole bytes it was first saved as, the project and its
 /// bytes).
 fn kept_slim(s: &Server) -> (Arc<Workspace>, Stored, Stored) {
     let ws = s.ctx.workspace(&s.tenant);
     install(&*ws.store);
-    let (brief, whole) = whole_doc(&*ws.store, BRIEF);
-    let project = whole_doc(&*ws.store, PRODUCTION);
-    set(&s.ctx.flags, true, true);
+    let (brief, whole) = whole_doc(ws.tenant_store.as_ref().unwrap(), BRIEF);
+    let project = whole_doc(ws.tenant_store.as_ref().unwrap(), PRODUCTION);
+    set(true);
     save(&*ws.store, &brief);
     let stored = ws.store.read(&brief).unwrap();
     assert_page_linked(&stored, &page_of(&whole), ws.store.blobs().unwrap());
     assert!(data_of(&stored).get("projection").is_none());
-    set(&s.ctx.flags, false, false);
     (ws, (brief, whole), project)
 }
 
@@ -682,11 +657,9 @@ fn re_embed_puts_slim_documents_back_whole() {
     let slim = ws.store.read(&brief).unwrap();
     let blobs = ws.store.blobs().unwrap();
     let files = blobs.list().len();
-    // A session opened before the pass.
-    ws.session(&brief).unwrap();
-
     // A dry run reports and writes nothing.
-    let r = run(&ws, true);
+    let ts = ws.tenant_store.clone().unwrap();
+    let r = re_embed(&ts, true);
     assert!(r.dry_run);
     assert!(r.failed.is_empty(), "{:?}", r.failed);
     assert_eq!(r.changed.len(), 1, "{:?}", r.changed);
@@ -697,7 +670,7 @@ fn re_embed_puts_slim_documents_back_whole() {
     assert_eq!(ws.store.read(&brief).unwrap(), slim);
     assert_eq!(blobs.list().len(), files, "a dry run puts no file");
 
-    let r = run(&ws, false);
+    let r = re_embed(&ts, false);
     assert!(!r.dry_run);
     assert!(r.failed.is_empty(), "{:?}", r.failed);
     assert_eq!(r.changed.len(), 1);
@@ -712,38 +685,12 @@ fn re_embed_puts_slim_documents_back_whole() {
     assert_valid(&back);
     assert_eq!(ws.store.read(&project).unwrap(), project_bytes);
 
-    // The cached session was dropped: the next one reads the whole form and
-    // saves on top of it.
-    ws.session(&brief)
-        .unwrap()
-        .save_patch_as(&s.tenant.ctx(), "note", "<p>after</p>")
-        .unwrap_or_else(|e| panic!("{e:?}"));
-    let saved = ws.store.read(&brief).unwrap();
-    assert_whole(&saved);
-    assert!(clan(&saved).has_entry("human/patches.yaml"));
-
     // And again: nothing left to put back.
-    let again = run(&ws, false);
+    let again = re_embed(&ts, false);
     assert!(again.changed.is_empty(), "{:?}", again.changed);
 }
 
-// ── The route ────────────────────────────────────────────────────────────────
-
-struct Reply {
-    status: StatusCode,
-    body: Bytes,
-}
-
-impl Reply {
-    fn json(&self) -> Value {
-        serde_json::from_slice(&self.body).unwrap_or_else(|e| {
-            panic!(
-                "JSON expected, got {:?}: {e}",
-                String::from_utf8_lossy(&self.body)
-            )
-        })
-    }
-}
+// ── Requests ─────────────────────────────────────────────────────────────────
 
 async fn send(s: &Server, req: Request<Body>) -> (StatusCode, axum::http::HeaderMap, Bytes) {
     let resp = s.app.clone().oneshot(req).await.unwrap();
@@ -774,54 +721,75 @@ async fn sign_in(s: &Server, username: &str) -> String {
         .unwrap()
 }
 
-async fn re_embed(s: &Server, cookie: &str, query: &str) -> Reply {
-    let (status, _, body) = send(
-        s,
-        Request::builder()
-            .method("POST")
-            .uri(format!("/api/t/{}/re-embed{query}", s.tenant))
-            .header(header::HOST, "studio.test")
-            .header(header::COOKIE, cookie)
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from("{}"))
-            .unwrap(),
-    )
-    .await;
-    Reply { status, body }
+/// The one-time migration (the owner, 2026-12-10): a Brief saved before
+/// slimming is put into its slim form (page a link, summary left out), a
+/// Production project is left byte for byte, the marker is written, and a
+/// second pass does nothing.
+#[test]
+fn the_migration_slims_older_documents_once() {
+    let _serial = serial();
+    let t = tenant(true);
+    let (brief, whole) = whole_doc(&t.store, BRIEF);
+    let (project, project_bytes) = whole_doc(&t.store, PRODUCTION);
+    assert!(data_of(&whole).get("projection").is_some());
+
+    let r = migrate(&t.store).expect("the first pass runs");
+    assert!(r.failed.is_empty(), "{:?}", r.failed);
+    assert_eq!(r.changed.len(), 1, "{:?}", r.changed);
+    assert_eq!(r.changed[0].doc, brief.as_str());
+    assert!(r.bytes_after() < r.bytes_before());
+    let stored = t.store.read(&brief).unwrap();
+    assert_page_linked(&stored, &page_of(&whole), &*t.store);
+    assert!(data_of(&stored).get("projection").is_none());
+    assert_valid(&stored);
+    assert_eq!(t.store.read(&project).unwrap(), project_bytes);
+    assert!(t.store.root().join(SLIM_MARKER).exists());
+
+    // What leaves is whole, with the summary it had.
+    let out = opened(&t.store, &brief).raw_bytes().unwrap();
+    assert_whole(&out);
+    assert_eq!(page_of(&out), page_of(&whole));
+    assert_eq!(data_of(&out)["projection"], data_of(&whole)["projection"]);
+
+    assert!(migrate(&t.store).is_none(), "once per tenant");
 }
 
-#[tokio::test]
-async fn the_re_embed_route_is_for_admins_with_both_flags_off() {
+/// The undo puts the documents back whole and removes the marker, so the
+/// next start slims them again: the production cutover's rollback copy.
+#[test]
+fn re_embed_undoes_the_migration_and_the_next_start_slims_again() {
+    let _serial = serial();
+    let t = tenant(true);
+    let (brief, whole) = whole_doc(&t.store, BRIEF);
+    migrate(&t.store).unwrap();
+
+    let r = re_embed(&t.store, false);
+    assert!(r.failed.is_empty(), "{:?}", r.failed);
+    let back = t.store.read(&brief).unwrap();
+    assert_whole(&back);
+    assert_eq!(data_of(&back), data_of(&whole));
+    assert!(!t.store.root().join(SLIM_MARKER).exists());
+
+    let again = migrate(&t.store).expect("runs again after the undo");
+    assert_eq!(again.changed.len(), 1);
+}
+
+/// A data root copied from a build before slimming: the tenant's first
+/// request in a new process migrates it before anything is served.
+#[test]
+fn opening_a_workspace_migrates_it() {
     let _serial = serial();
     let s = server();
-    let (ws, (brief, _), _) = kept_slim(&s);
-    let slim = ws.store.read(&brief).unwrap();
-    let admin = sign_in(&s, "engineer@napkin").await;
-    let person = sign_in(&s, "visionary@napkin").await;
+    let root = s.ctx.root().join(s.tenant.as_str());
+    let (brief, whole) = {
+        let older = TenantStore::new(root.clone());
+        install(&older);
+        whole_doc(&older, BRIEF)
+    };
+    assert!(!root.join(SLIM_MARKER).exists());
 
-    let r = re_embed(&s, &person, "").await;
-    assert_eq!(r.status, StatusCode::FORBIDDEN);
-
-    // With either flag on the next save would slim again.
-    for (page, summary) in [(true, false), (false, true)] {
-        set(&s.ctx.flags, page, summary);
-        let r = re_embed(&s, &admin, "?dry_run=false").await;
-        assert_eq!(r.status, StatusCode::CONFLICT, "{page} {summary}");
-        assert_eq!(ws.store.read(&brief).unwrap(), slim);
-    }
-    set(&s.ctx.flags, false, false);
-
-    // A dry run is the default.
-    let r = re_embed(&s, &admin, "").await;
-    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
-    let v = r.json();
-    assert_eq!(v["dry_run"], true);
-    assert_eq!(v["changed"].as_array().unwrap().len(), 1);
-    assert_eq!(v["bytes_before"], slim.len() as u64);
-    assert_eq!(ws.store.read(&brief).unwrap(), slim);
-
-    let r = re_embed(&s, &admin, "?dry_run=false").await;
-    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
-    assert_eq!(r.json()["dry_run"], false);
-    assert_whole(&ws.store.read(&brief).unwrap());
+    let ws = s.ctx.workspace(&s.tenant);
+    let stored = ws.store.read(&brief).unwrap();
+    assert_page_linked(&stored, &page_of(&whole), ws.store.blobs().unwrap());
+    assert!(root.join(SLIM_MARKER).exists());
 }

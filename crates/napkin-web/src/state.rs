@@ -93,12 +93,27 @@ impl Workspace {
     pub fn library_base(&self) -> Option<String> {
         let t = self.tenant_store.as_ref()?;
         let g = t.gens();
+        // The listing is read from the catalog, which takes in a write a moment after the store has
+        // counted it: its own generation (and whether it answers yet) is part of the base, or a poll
+        // between the two caches the old listing under the new write count until the next write
+        // (CI, 2026-12-10: a trashed document still listed).
+        let catalog = t.catalog_store().map_or_else(
+            || "-".to_string(),
+            |c| {
+                format!(
+                    "{}{}",
+                    c.catalog().gen(),
+                    if c.catalog().ready() { "r" } else { "b" }
+                )
+            },
+        );
         Some(format!(
-            "d{}.a{}.r{}.j{}",
+            "d{}.a{}.r{}.j{}.c{}",
             g.doc(),
             g.apps(),
             g.registry(),
-            self.library.runs().gen()
+            self.library.runs().gen(),
+            catalog
         ))
     }
 
@@ -183,27 +198,6 @@ impl Workspace {
     }
 }
 
-/// Behaviour switches read from `<data>/.napkin/flags.json` every 10 s, so a change needs no restart
-/// (features/phase-0b-gens.clan). Every switch is off unless the file turns it on; off is today's behaviour.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(default)]
-pub struct Flags {
-    /// `/library`, `/apps` and `/clients` answer `304` from write generations, before any work.
-    pub gen_etag: bool,
-    /// Library-wide reads answer from the catalog (phase 1).
-    pub catalog: bool,
-    /// The frame page is cached per version, token-free (phase 1).
-    pub frame_cache: bool,
-    /// Saves copy unchanged archive entries without recompressing (phase 1).
-    pub raw_copy: bool,
-    /// Documents stop storing the app page (phase 2, step 1).
-    pub slim_page: bool,
-    /// Documents stop storing the summary block (phase 2, step 2): it is
-    /// computed from the members as it is read (`napkin_host::view`), set
-    /// process-wide by `flags::apply_process_wide`.
-    pub slim_summary: bool,
-}
-
 pub struct AppCtx {
     root: PathBuf,
     /// Templates every new workspace starts with. A demo whose launcher is
@@ -234,14 +228,11 @@ pub struct AppCtx {
     shutdown: tokio::sync::watch::Sender<bool>,
     /// Run once, in order, when the process shuts down (a cache flush, a handoff marker).
     shutdown_hooks: Mutex<Vec<Box<dyn FnOnce() + Send>>>,
-    /// The runtime flags (see [`Flags`]). In an `Arc` so a tenant's store and
-    /// the token store read the same switches (features/slim-raw-copy.clan).
-    pub flags: Arc<parking_lot::RwLock<Flags>>,
     /// 16 hex digits drawn at start: part of every generation `ETag`, so counters that restart at zero in a
     /// new process never match a tag the old one gave out.
     pub boot: String,
-    /// Frame pages composed with no token in them, brotli-packed, while the
-    /// flag `frame_cache` is on ([`crate::frame_cache`]).
+    /// Frame pages composed with no token in them, brotli-packed
+    /// ([`crate::frame_cache`]).
     pub frame_cache: Arc<crate::frame_cache::FrameCache>,
     /// Where each tenant's catalog tells what changed (`catalog_change.rs`):
     /// nothing until the event bus is wired in ([`Self::set_catalog_sink`]).
@@ -260,8 +251,14 @@ impl AppCtx {
         let events = EventBus::with_boot(boot.clone());
         let push = Arc::new(crate::events::PushSink::new(events.clone()));
         let push_sink: Arc<dyn crate::catalog_change::ChangeSink> = push.clone();
-        let flags = Arc::new(parking_lot::RwLock::new(crate::flags::load(&root)));
-        let tokens = TokenStore::new(flags.clone());
+        // The speed work is on everywhere (features/slim-raw-copy, catalog-push; the owner,
+        // 2026-12-10: its flags were for testing): saves copy unchanged entries still
+        // compressed, and a slim document's summary is computed as it is read. Both switches
+        // are process-wide and off by default in the libraries, so the CLI and the browser
+        // host keep writing full files.
+        clan_sdk::container::set_raw_copy(true);
+        napkin_host::view::set_slim_summary(true);
+        let tokens = TokenStore::new();
         let ctx = Self {
             seed: None,
             config,
@@ -279,13 +276,12 @@ impl AppCtx {
             shutdown: tokio::sync::watch::channel(false).0,
             // Every catalog of the process is flushed, and its handoff left, on stop.
             shutdown_hooks: Mutex::new(vec![Box::new(crate::catalog_store::shutdown_all)]),
-            flags,
             boot,
             catalog_sink: parking_lot::RwLock::new(push_sink),
             root,
         };
-        // Every stream's hello says whether library changes are pushed.
-        ctx.events.set_push(ctx.flags.read().catalog);
+        // Every stream's hello says library changes are pushed.
+        ctx.events.set_push(true);
         ctx
     }
 
@@ -298,46 +294,6 @@ impl AppCtx {
     /// (`events::PushSink`).
     pub fn change_sink(&self) -> Arc<dyn crate::catalog_change::ChangeSink> {
         self.push.clone()
-    }
-
-    /// The runtime flags now.
-    pub fn flags(&self) -> Flags {
-        self.flags.read().clone()
-    }
-
-    /// Where the runtime flags are read from.
-    pub fn flags_path(&self) -> PathBuf {
-        crate::flags::path(&self.root)
-    }
-
-    /// Read the flags file again. A missing file means every flag is off; an unreadable one keeps the flags
-    /// as they are, and says so. A `catalog` flip is told to open streams as a fresh hello (events.rs).
-    pub fn reload_flags(&self) {
-        let path = self.flags_path();
-        let next = match std::fs::read(&path) {
-            Ok(bytes) => match serde_json::from_slice::<Flags>(&bytes) {
-                Ok(f) => f,
-                Err(e) => {
-                    tracing::warn!(path = %path.display(), error = %e, "flags file unreadable; flags unchanged");
-                    return;
-                }
-            },
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Flags::default(),
-            Err(e) => {
-                tracing::warn!(path = %path.display(), error = %e, "flags file unreadable; flags unchanged");
-                return;
-            }
-        };
-        crate::flags::apply_process_wide(&next);
-        let push = next.catalog;
-        {
-            let mut flags = self.flags.write();
-            if *flags != next {
-                tracing::info!(flags = ?next, "runtime flags changed");
-                *flags = next;
-            }
-        }
-        self.events.set_push(push);
     }
 
     /// Run `hook` when the process shuts down (SIGTERM drain), before it exits.
@@ -423,19 +379,16 @@ impl AppCtx {
         *self.catalog_sink.write() = sink;
     }
 
-    /// The workspace of `tenant`, its catalog turned on or off as the
-    /// `catalog` flag says now (`catalog_store::activate`; off, none is made).
+    /// The workspace of `tenant`, its catalog made on its first request
+    /// (`catalog_store::activate`).
     pub fn workspace(&self, tenant: &TenantId) -> Arc<Workspace> {
         let ws = self.workspace_only(tenant);
         if let Some(ts) = &ws.tenant_store {
-            let flag = self.flags.read().catalog;
-            if flag || ts.catalog_store().is_some() {
-                let sink = self.catalog_sink.read().clone();
-                if let Some(c) = crate::catalog_store::activate(ts, &tenant.ctx(), flag, &sink) {
-                    self.desk_hooks(tenant, ts, &c);
-                }
-                self.push_gen_of(tenant, ts);
+            let sink = self.catalog_sink.read().clone();
+            if let Some(c) = crate::catalog_store::activate(ts, &tenant.ctx(), true, &sink) {
+                self.desk_hooks(tenant, ts, &c);
             }
+            self.push_gen_of(tenant, ts);
         }
         ws
     }
@@ -490,14 +443,13 @@ impl AppCtx {
         // Seeding installs every template (a read, a hash and an fsync'd write each): only this tenant's
         // first requests wait for it.
         cell.get_or_init(|| {
-            let tenant_store = Arc::new(
-                TenantStore::new(self.root.join(tenant.as_str())).with_flags(self.flags.clone()),
-            );
+            let tenant_store = Arc::new(TenantStore::new(self.root.join(tenant.as_str())));
             let store: Arc<dyn DocStore> = tenant_store.clone();
             if let Some(seed) = &self.seed {
                 seed_library(&*store, seed);
             }
             retire_removed_tools(&tenant_store, tenant);
+            migrate_slim(&tenant_store, tenant);
             let mut workspace = Workspace::new(store, tenant.ctx());
             // A job's run moving (working, needs input, failed, done) changes what
             // `/library` lists: pushed as a library change while push is on.
@@ -538,6 +490,26 @@ fn retire_removed_tools(store: &TenantStore, tenant: &TenantId) {
     let moved = store.retire_apps(REMOVED_TOOLS, now, REMOVED_BY);
     if !moved.is_empty() {
         tracing::info!(tenant = %tenant.as_str(), documents = moved.len(), "a removed tool's documents moved to the trash");
+    }
+}
+
+/// The one-time slim migration of `tenant` ([`crate::slim_admin::migrate`]), logged with what it did.
+fn migrate_slim(store: &TenantStore, tenant: &TenantId) {
+    let Some(r) = crate::slim_admin::migrate(store) else {
+        return;
+    };
+    tracing::info!(
+        target: "napkin_web::slim",
+        tenant = %tenant.as_str(),
+        changed = r.changed.len(),
+        unchanged = r.unchanged,
+        failed = r.failed.len(),
+        bytes_before = r.bytes_before(),
+        bytes_after = r.bytes_after(),
+        "slim migration"
+    );
+    for f in &r.failed {
+        tracing::warn!(target: "napkin_web::slim", tenant = %tenant.as_str(), doc = %f.doc, error = %f.error, "not slimmed; the next start tries again");
     }
 }
 

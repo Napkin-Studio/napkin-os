@@ -1845,16 +1845,15 @@ Always on (additive: a shell that ignores ids sees what it saw before):
   by reading everything again.
 - **`hello`** (`data: {"push": <bool>}`, `id: <boot>.<head>`): the last
   event of every stream's opening (after the replay or `resync`). `push` is
-  whether this process pushes library changes now (the `catalog` flag). When
-  the flag flips (`PUT /api/admin/flags` or the 10 s reload of `flags.json`),
-  every open stream of every tenant is sent a fresh `hello` with the new value
-  and no id. A hello is sent to streams only and never kept, so it takes no
-  number and is never replayed. The shell counts a stream as pushing only
+  whether this process pushes library changes: always `true` since the
+  catalog is always on (2026-12-10; it was the `catalog` flag). A hello is
+  sent to streams only and never kept, so it takes no number and is never
+  replayed. The shell counts a stream as pushing only
   while the last hello said `push: true`.
 - **Shutdown.** Every stream ends when the process is told to stop (a
   shutdown hook), so graceful shutdown does not wait on open streams.
 
-From the catalog, only when the `catalog` flag is on (the catalog is what
+From the catalog (the catalog is what
 produces them, `catalog_store.rs` → `events::PushSink`). Payloads carry paths
 and ids, never content:
 
@@ -1917,8 +1916,8 @@ exports `setPreviewHtml` and `humanHtml`. `POST /api/t/{t}/d/{doc}/preview-html`
 answers `410` with the reason for one release, then goes.
 `GET /api/t/{t}/d/{doc}/human-html` stays (the view as stored, for tools).
 
-**The cached frame page (flag `frame_cache`, off by default).** *Added
-2026-12-09 (features/slim-raw-copy.clan).* With the flag on, the web composes
+**The cached frame page (always, since 2026-12-10).** *Added
+2026-12-09 (features/slim-raw-copy.clan).* The web composes
 the page with a fourth reach, **Relative**: the literal bases become `.`, and
 the fetch shim takes its base from the frame's own address
 (`location.href` without its query and its trailing `/document`). The page then
@@ -1935,7 +1934,7 @@ options, replaced as the version moves, least recently used out past 64 MiB or
 4096 slots, pages over 8 MiB not kept). It is sent as kept, with
 `Content-Encoding: br` and `Vary: accept-encoding`, to a browser that takes
 `br`, and unpacked (gzipped when taken) to one that does not. With a session
-secret set (`NAPKIN_SESSION_SECRET`), the flag also seals new frame tokens:
+secret set (`NAPKIN_SESSION_SECRET`), new frame tokens are sealed:
 `v1.<base64url payload>.<base64url mac>`. The payload is the tenant, person,
 document and expiry (on the hour, 12 to 13 hours on), encrypted with
 ChaCha20-Poly1305 under HMAC-SHA256(secret, "napkin:frame-token:v1"), because
@@ -1944,9 +1943,8 @@ HMAC-SHA256 of the payload under HMAC-SHA256(secret,
 "napkin:frame-token:v1:nonce"), and `mac` is that nonce followed by the AEAD
 tag, so the same grant gives the same token within the hour. Any server with
 the secret reads the token, so the page's URL and its tag outlive a restart of
-the same build. Memory tokens still resolve (checked first), and a sealed token
-still reads after the flag goes off. Changing the secret revokes every sealed
-token. Without a secret every token is a memory token, flag or not. The
+the same build. Memory tokens still resolve (checked first). Changing the secret revokes
+every sealed token. Without a secret every token is a memory token. The
 desktop and the device keep `Scheme` and `Device`.
 
 ### 8.5 Saving a document: `PUT /d/{doc}/save`, the Base check, snapshots
@@ -1985,12 +1983,13 @@ desktop and the device keep `Scheme` and `Device`.
 packed `.clan` stays the truth, downloads and exports stay complete,
 production is never slimmed, clan-sdk produces full files).*
 
-- **The stored form ("slim").** The hosted workspace may store a library document with
-  less in it than the full file. Two flags, both off by default, control this:
-  - `slim_page`: the page (`human/index.html`) goes into the tenant's blob
+- **The stored form ("slim").** The hosted workspace stores a library document with
+  less in it than the full file (always, since 2026-12-10; it was two flags,
+  `slim_page` and `slim_summary`, for testing):
+  - the page (`human/index.html`) goes into the tenant's blob
     store, and its file row becomes a link (`linked: true`, `sha256` naming the
     page, CLAN-SPEC section 5).
-  - `slim_summary`: a save leaves `shared/data.yaml`'s `projection` out
+  - the summary: a save leaves `shared/data.yaml`'s `projection` out
     altogether (no stamp is kept). In hosted documents the summary is
     computed on read (`view::computed_projection`): from the members the
     archive holds, exactly as `assemble` would have written it. `built_from`
@@ -2007,8 +2006,13 @@ production is never slimmed, clan-sdk produces full files).*
   shows (`view::summary_eligible`). These never are: a template, a
   Production document (which keeps storing its summary), the Brand Clan, a
   feature record, or a page an agent drew.
-- **When a document becomes slim.** On its own next save. There is no bulk
-  slim. The page moves on the store's write path: only
+- **When a document becomes slim.** On its own next save, and once for every
+  document saved before slimming: the first time a tenant's workspace opens
+  in a process, `slim_admin::migrate` puts each library document into its
+  slim form (`view::migrated_form`) before anything is served, then writes
+  `<tenant>/migrated/slim-v1` so it never runs again (a document it could not
+  change leaves the marker unwritten, is logged, and the next start tries
+  again). The page moves on the store's write path: only
   `TenantStore::prepare` (napkin-web, before the per-document lock) writes
   the slim page, through `view::slim_form`, and stores the bytes whole if
   that fails. The summary is left out where it is written
@@ -2016,8 +2020,7 @@ production is never slimmed, clan-sdk produces full files).*
   `shared/data.yaml` anyway. An upload is stored exactly as it came
   (`TenantStore::apply_as_given`), and downloads byte for byte so until its
   first save.
-- **One reader.** Only napkin-host undoes the stored form, and the read side
-  is always on, whatever the flags say:
+- **One reader.** Only napkin-host undoes the stored form:
   - opening reads a linked page from the blob store;
   - every reader that feeds a view or an agent (`view_data`, the frame's
     `window.__CLAN__`, `document_now`, the agent's context, `GET
@@ -2033,14 +2036,13 @@ production is never slimmed, clan-sdk produces full files).*
     is the hash of the stored `shared/data.yaml`. With the summary left out
     it moves only when the data does, so a title change or a members save no
     longer reads as "changed" to a link or to Production's Brief node.
-- **Putting documents back whole.** `POST /api/t/{tenant}/re-embed`
-  (`crates/napkin-web/src/slim_admin.rs`; the Napkin admins only, signed in)
-  writes every slim document back whole, its page embedded and its summary
-  stored again (`view::whole_form`). It answers 409 while either slim flag is
-  on. It is a dry run that only reports unless `dry_run=false`. Each document
-  is its own background job (`Lane::Background`) and its own `Base::At`
-  write. A document saved in the meantime is reported as failed (run again to
-  take it), and an open session may see one `409` and reload.
+- **Putting documents back whole.** `napkin-web re-embed [--apply]`
+  (`crates/napkin-web/src/slim_admin.rs::re_embed`), run while web is stopped,
+  writes every slim document of every tenant back whole, its page embedded and
+  its summary stored again (`view::whole_form`), and removes the migration's
+  marker. A dry run unless `--apply`. It exists only for the production
+  cutover's rollback week (features/production-environment), so a copy can go
+  back to a build from before slimming; delete it after.
 - **Blob safety (always on).** A blob put is durable: a temp file named with
   the process's boot nonce, fsync, rename, fsync of the directory. Putting
   bytes that are already there checks the file's hash, rewrites it if it is
@@ -2049,30 +2051,22 @@ production is never slimmed, clan-sdk produces full files).*
   share a PID. The sweep keeps every blob linked by a live document, a
   trashed one or a snapshot, fails closed on any root it cannot read, runs
   once at a time per tenant, and is a dry run unless asked.
-- **Raw-copy saves (flag `raw_copy`, off by default).**
+- **Raw-copy saves (always on in napkin-web).**
   `clan_sdk::container::ClanBuilder::{add_raw, carry}` copy an unchanged member
   from its source archive still compressed (its local header, data and CRC).
   They do not inflate and deflate it again. A member the call writes is built
-  as before. The flag is a process-wide switch
-  (`clan_sdk::container::set_raw_copy`), set on every flags reload. With it
-  off, `add_raw` inflates and deflates exactly as `add_entry` does. Debug
+  as before. The switch is process-wide
+  (`clan_sdk::container::set_raw_copy`): off by default in clan-sdk (the CLI
+  and the browser host write full rebuilds), turned on by napkin-web's
+  `AppCtx::new`. With it off, `add_raw` inflates and deflates exactly as `add_entry` does. Debug
   builds and tests re-inflate and re-hash every raw entry. A golden per call
   site (`crates/napkin-host/tests/raw_copy_golden.rs`) holds the entries to a
   full rebuild's. Either way, the file is a complete `.clan`.
 
-The flags live in `<root>/.napkin/flags.json`, read at start and every 10 s
-(features/phase-0b-gens.clan). Turn them on one at a time, on UAT first:
-
-1. Deploy with every flag off: the reader release, and the rollback floor.
-2. `frame_cache`. Watch for at most 5 frame 403s a day.
-3. `raw_copy`, for non-Production documents, once the goldens are green.
-4. After 2 days of logs, and with blob safety live for at least a day,
-   `slim_page`.
-5. A day later, `slim_summary`.
-
-To roll back, set a flag to false. Documents already slim stay readable. To
-make them whole, turn both slim flags off, wait for the reload, then run
-`re-embed` with `dry_run=false`.
+There are no runtime flags. The six (`gen_etag`, `catalog`, `frame_cache`,
+`raw_copy`, `slim_page`, `slim_summary`) were for trying the speed work on UAT
+and were removed on 2026-12-10, with `flags.json` and `/api/admin/flags`
+(the owner: "these flags existed for us to test").
 
 ---
 
@@ -2315,10 +2309,10 @@ What the desk and the tool pages read of many documents, in one call, with no
 frame token minted and no frame opened (features/catalog-push §6). It replaces
 `Host.docOps(path)` (a `/d` open, a token, then `/decisions`, `/upstream` and
 `entry/data`) in `useDeskFacts.ts`, `useDocCounts.ts`, `lenses.ts` and
-`useProductionBlank.ts`. Tenant-gated like every `/api/t/{tenant}` route. Works
-with the `catalog` flag off (each document read once, transiently, never
-through the open-session cache) and on (an unmoved document answered from the
-catalog's version and upstream memo, with no document bytes read).
+`useProductionBlank.ts`. Tenant-gated like every `/api/t/{tenant}` route. An unmoved
+document is answered from the catalog's version and upstream memo, with no
+document bytes read; a catalog still starting reads each document once,
+transiently, never through the open-session cache.
 
 `paths` is comma-separated store ids; each distinct path is answered once;
 more than 200 is a `400`. The reply is `{"docs": {"<path>": <answer>}}`:
