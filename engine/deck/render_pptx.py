@@ -3612,6 +3612,32 @@ class Renderer:
             return
         raise NoFit("text columns too dense")
 
+    def _lay_title_only(self, sl, s):
+        """big_statement with no statement (owner, 2026-12-10: a slide whose lines all repeated its title): the title is the statement, set
+        large beside the accent bar at the middle of the body, under the section band. NoFit when even the smallest hero size is too long."""
+        g = self.th.grid
+        top, bottom = self.V3_TOP, g.body_end
+        w = self.x1 - self.x0 - 0.35
+        hp = hh = None
+        for size in self.HERO_SIZES + (32, 28):
+            try:
+                hp, hh, _ = self._hero(s["title"], w, sizes=(size,), max_lines=3)
+            except NoFit:
+                continue
+            if hh <= bottom - top - 0.3:
+                break
+            hp = None
+        if hp is None:
+            raise NoFit("title-only statement too long")
+        if sl is None:
+            return
+        self._mark_above_title(sl, s, self.p.acc_l)
+        m = self._mark(sl)
+        y = top + max(0.15, (bottom - top - hh) / 2)
+        self.rect(sl, self.x0, y, 0.09, hh, fill=self.p.acc_l)
+        self.ptext(sl, self.x0 + 0.35, y, w, hh, hp, name="Title")
+        self._build(sl, m, title=True)
+
     def _lay_big_statement(self, sl, s):
         """Big statement: the title, then one statement set large in a 48-character measure, a line of support beneath."""
         S, p, g = self.th.scale, self.p, self.th.grid
@@ -3626,8 +3652,8 @@ class Renderer:
                 if b["kind"] not in ("statement", "text", "small"):
                     raise NoFit("big statement holds a statement")
                 items.append((b["kind"], self._text_of(b)))
-        if not items:
-            raise NoFit("big statement holds a statement")
+        if not items:   # deck-carry: a slide left with its title alone (say_once) is the title set large, never empty cards
+            return self._lay_title_only(sl, s)
         main, rest = items[0], items[1:]
         for dense in (False, True):
             try:

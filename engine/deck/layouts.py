@@ -380,9 +380,16 @@ def caps_ok(text: str) -> bool:
     return len(str(text).strip()) <= spec.CAPS_MAX_CHARS
 
 
+#: Slide types whose own layout draws a slide with no body (the cover, the close, a section break, the work, a person's placeholder).
+TITLE_ONLY_NEVER = ("title", "close", "next_step", "appendix", "section", "execution", "appendix_sources", "requirement_trace")
+
+
 def _matches(lay: dict, s: dict, bl: list, ready) -> bool:
-    """Whether the layout's ``for_types`` and ``when`` accept the slide (the rule, not the fit)."""
+    """Whether the layout's ``for_types`` and ``when`` accept the slide (the rule, not the fit). A list layout never takes a slide with
+    nothing on it but small print (deck-carry, owner 2026-12-10: never empty cards)."""
     if s["type"] not in lay["for_types"]:
+        return False
+    if spec.LOOK_V3 and lay.get("purpose") == "list" and not any(b["kind"] != "small" for b in bl):
         return False
     w = lay.get("when") or {}
     kinds = [b["kind"] for b in bl]
@@ -469,6 +476,8 @@ def pick(s: dict, audience: str = "review", library: dict | None = None, ready=f
     ``prefer`` (deck-types, a recipe's layout map): its layouts for the slide's type are tried first (``preferred``); None is today."""
     lib = library or load()
     bl = spec.shown_blocks(s, audience)
+    if spec.LOOK_V3 and not bl and "big_statement" in lib and s.get("type") not in TITLE_ONLY_NEVER:   # deck-carry: a title alone is set large, never as cards
+        return "big_statement"
     if prefer:
         got = preferred(s, bl, lib, ready, prefer)
         if got:

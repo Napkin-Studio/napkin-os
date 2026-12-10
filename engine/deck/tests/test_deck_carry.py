@@ -286,7 +286,7 @@ def test_a_slide_says_a_sentence_once_keeping_the_title_and_its_refs():
           "blocks": [{"kind": "statement", "text": "Farms lose water to guesswork."},
                      {"kind": "bullets", "items": [{"text": "farms lose water to guesswork", "refs": ["prompt:2", "brief:insight"]}]}]}
     got = assemble.say_once(_deck(sl))
-    assert got == [{"slide": "s01", "dropped": ["Farms lose water to guesswork.", "farms lose water to guesswork"]}]
+    assert got == [{"slide": "s01", "dropped": ["Farms lose water to guesswork.", "farms lose water to guesswork"], "title_only": True}]
     assert sl["blocks"] == [], "the bullets block left empty goes"
     assert any(set(c["refs"]) == {"prompt:2", "brief:insight"} for c in sl["claims"]), "the refs stay, on the title"
 

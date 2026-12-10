@@ -1222,6 +1222,8 @@ def slide_views(deck, inp, findings: list | None = None, assets_dir=None, pictur
         rv = None if clean else spec.review_lines(s, audience, failed.get(sid))   # finish fixes: check ids, internal notes and the picture prompt, never on the slide (a clean export carries none)
         if rv:
             notes += "\n\nFor the agency:\n" + "\n".join(rv)
+        if planned and lay.get("id") == "big_statement" and not _sb:   # deck-carry: a slide left with its title alone sets it large, never an empty body
+            pic_cls = (pic_cls + " title-only").strip()
         pt = (deck["meta"].get("layout_title_pt") or {}).get(lay.get("id")) if planned else None
         out.append({"layout": lay["id"] if planned else None, "tpt": f' style="--tpt:{pt * 2}px"' if (spec.LOOK_V2 and pt) else "", "id": sid, "n": n, "type": s["type"], "section": s["section"], "dark": dark, "cls": pic_cls, "calm": ((s.get("graphic") or {}).get("animation") == "none"),
                     "title": s["title"], "html": inner, "notes": notes, "steps": b.f, "status": s["status"],
@@ -1570,6 +1572,13 @@ addEventListener('beforeprint',()=>S.forEach(s=>s.classList.add('still')));addEv
 """
 
 
+#: deck-carry: a slide left with its title alone (big_statement, no body) sets the title large beside the accent bar; in the page only when one is.
+TITLE_ONLY_CSS = """
+.slide.title-only .body{min-height:0}
+.slide.title-only h1.title{font-size:104px !important;line-height:1.02;margin-top:150px;max-width:1500px;border-left:18px solid var(--accent);padding-left:48px}
+"""
+
+
 #: The look of deck-layout-library on the web: a stamped title size per layout (``--tpt``, px = pt x 2 on the 1920 canvas, not scaled with the body),
 #: body, small and lead text held to 48 characters a line, and the new layout ids sharing the column composition until each has its own grid.
 LOOK_CSS = """
@@ -1739,7 +1748,7 @@ def render(deck, inp, out: Path, findings: list | None = None, pictures: dict | 
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{_a(spec.client_and(m["client"], m["project"]))}</title>
 <meta name="generator" content="Napkin Deck Maker (render_web)"><link rel="icon" href="data:,">
-<style>{theme_css(**_brand_css(m), look=look)}{pic_css(slides) if any(v["cls"] for v in views) else ""}{graphics_css(slides)}{size_css(cv)}</style></head>
+<style>{theme_css(**_brand_css(m), look=look)}{pic_css(slides) if any(v["cls"] for v in views) else ""}{TITLE_ONLY_CSS if any("title-only" in (v["cls"] or "") for v in views) else ""}{graphics_css(slides)}{size_css(cv)}</style></head>
 <body><div id="app"><div id="view"><div id="bar"></div><div id="stage">
 {slides}
 </div><div id="ov"></div>
