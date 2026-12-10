@@ -1506,14 +1506,18 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
                            asks=[str(i.get("question") or "").strip() for i in meta.get("brief_gaps") or [] if str(i.get("question") or "").strip()],
                            date=_decision_of(S), show_work_order=_takes_agency_order(profile))
     S = _beat_order(S, beat_order)   # deck-beat-editor: the person's order, within the beats' slots
-    want_table = False
+    want_table, movable = False, {}
     if present is not None:   # the ten-slide cap: the backup is data, not slides; a slide asked for comes back into the story
         want_table = coverage_table_by_default(profile) or COVERAGE_ID in (ask.get("add") or [])   # the coverage table: a tender's, or asked for
         S, deck["reserve"], present = hold_reserve(S, present, [x for x in ask.get("add") or [] if x != COVERAGE_ID], built,
                                                    mandatory={r["id"] for r in reqs if r.get("kind") == "mandatory"}, messages=messages or [],
                                                    scoring=scoring or [], asked=ask.get("asked") or [], core=set((profile or {}).get("core") or []),
-                                                   lineup=(profile or {}).get("lineup"), alternatives=(profile or {}).get("alternatives"))
+                                                   lineup=(profile or {}).get("lineup"), alternatives=(profile or {}).get("alternatives"),
+                                                   moved_out=ask.get("moved") or [], set_aside=(profile or {}).get("set_aside"))
         deck["meta"]["present"] = present
+        mand = {r["id"] for r in reqs if r.get("kind") == "mandatory"}   # deck-lineup-ui: the slides a person may move out, by their id
+        movable = {k: v for k, v in movable_ids(S).items()
+                   if not stays_why(next(x for x in S if id(x) == k), S, set((profile or {}).get("core") or []), mand)}
     # deck-gate-edits: the person's proposition (gate 1) and idea line (gate 3) are their words too, wherever a slide's title says them
     mine = {str(t).strip() for t in persons_lines if str(t).strip()}
     theirs = [x["title"] for x in S if str(x.get("title") or "").strip() in mine and not (x.get("beat") and x.get("person_words"))]
@@ -1546,6 +1550,8 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
         sl.pop("beat", None), sl.pop("beat_kept", None), sl.pop("person_words", None)   # the gate-1 beat a slide told: arrangement only, not the deck contract
         deck["slides"][sid] = sl
         deck["order"].append(sid)
+    if present is not None and movable:   # deck-lineup-ui: Move out names a presented slide by the id it would have in the reserve
+        deck["meta"]["present"]["movable"] = {sid: movable[id(sl)] for sid, sl in deck["slides"].items() if id(sl) in movable}
     if present is not None:   # a scored criterion no presented slide answers (its answer waits for a person): the top line of what needs you
         _criteria_needs(deck)   # (owner decision 3: the deck is not held back for it)
     shown_reqs = reqs
@@ -2500,6 +2506,7 @@ RESERVE_WHY = {
     "backup": "Backup for questions: kept to hand, not presented. Ask for it and it is built into the deck.",
     "to_supply": "Waits for what only a person can give. Fill it, then ask for it and it is built into the deck.",
     "client_asks": "What only the client can give: the list to talk through. Ask for it and it is built into the deck.",
+    "moved_out": "You moved it out of the deck. Add it back any time.",
 }
 _RESERVE_ID = re.compile(r"^rv-[a-z_]+-[0-9a-f]{8}(?:-\d+)?$")
 _ENDS = ("next_step", "ask", "close")
@@ -2509,12 +2516,29 @@ class ReserveError(ValueError):
     """A slide asked for from the reserve that this deck's reserve does not hold or has no room for, or a slide count that is not one."""
 
 
-def check_present_ask(max_slides=None, add=None, asked=None) -> dict:
+def _check_asks(asked, what: str) -> list:
+    """The person's recorded asks ``[{id, by: human:<id>, at}]`` (Make this slide, Move out), checked; the first ask for an id is kept."""
+    if not isinstance(asked, (list, tuple)) or len(asked) > spec.PRESENT_CEILING:
+        raise ReserveError(f"{what} must list at most {spec.PRESENT_CEILING} asks {{id, by, at}} (a deck never presents more)")
+    seen = {}
+    for q in asked:
+        if not (isinstance(q, dict) and isinstance(q.get("id"), str) and _RESERVE_ID.match(q["id"])):
+            raise ReserveError(f"{what}: each ask names a reserve id (rv-<slide type>-<8 hex>, as reserve.json gives them)")
+        if not (isinstance(q.get("by"), str) and re.fullmatch(r"human:\S{1,120}", q["by"])):
+            raise ReserveError(f"{what}: each ask names the person who asked, human:<id>")
+        if not (isinstance(q.get("at"), str) and q["at"].strip() and len(q["at"]) <= 64):
+            raise ReserveError(f"{what}: each ask says when it was asked")
+        seen.setdefault(q["id"], {"id": q["id"], "by": q["by"], "at": q["at"]})
+    return list(seen.values())
+
+
+def check_present_ask(max_slides=None, add=None, asked=None, moved=None) -> dict:
     """The person's ask for the presented length, checked: ``{max_slides?, held_from?, add?, asked?}``. ``max_slides`` is a whole number of at
     least spec.PRESENT_ASK_MIN; above spec.PRESENT_CEILING it is held to the ceiling and ``held_from`` keeps the number asked (the note says so).
     ``add`` lists reserve ids (``rv-<type>-<8 hex>``). ``asked`` lists the person's recorded asks from the Deck page's 'Make this slide'
     (the document's run.add_slides): ``{id, by: human:<id>, at}`` each, at most spec.PRESENT_CEILING, the first ask for an id kept.
-    Raises ReserveError otherwise."""
+    ``moved`` (deck-lineup-ui): the person's Move out asks on presented slides (run.move_out), the same shape: each id is a presented
+    slide's (meta.present.movable). Raises ReserveError otherwise."""
     out = {}
     if max_slides is not None:
         if isinstance(max_slides, bool) or not isinstance(max_slides, int) or max_slides < spec.PRESENT_ASK_MIN:
@@ -2527,18 +2551,9 @@ def check_present_ask(max_slides=None, add=None, asked=None) -> dict:
             raise ReserveError("add_slides must list reserve ids (rv-<slide type>-<8 hex>, as reserve.json gives them)")
         out["add"] = list(dict.fromkeys(add))
     if asked:
-        if not isinstance(asked, (list, tuple)) or len(asked) > spec.PRESENT_CEILING:
-            raise ReserveError(f"add_slides must list at most {spec.PRESENT_CEILING} asks {{id, by, at}} (a deck never presents more)")
-        seen = {}
-        for q in asked:
-            if not (isinstance(q, dict) and isinstance(q.get("id"), str) and _RESERVE_ID.match(q["id"])):
-                raise ReserveError("add_slides: each ask names a reserve id (rv-<slide type>-<8 hex>, as reserve.json gives them)")
-            if not (isinstance(q.get("by"), str) and re.fullmatch(r"human:\S{1,120}", q["by"])):
-                raise ReserveError("add_slides: each ask names the person who asked, human:<id>")
-            if not (isinstance(q.get("at"), str) and q["at"].strip() and len(q["at"]) <= 64):
-                raise ReserveError("add_slides: each ask says when it was asked")
-            seen.setdefault(q["id"], {"id": q["id"], "by": q["by"], "at": q["at"]})
-        out["asked"] = list(seen.values())
+        out["asked"] = _check_asks(asked, "add_slides")
+    if moved:
+        out["moved"] = _check_asks(moved, "move_out")
     return out
 
 
@@ -2649,7 +2664,7 @@ def _take_lineup(story: list, tail: list, held: dict, built: dict, lineup: list,
 
 def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set | None = None, messages: list | None = None,
                  scoring: list | None = None, asked: list | None = None, core: set | None = None, lineup: list | None = None,
-                 alternatives: list | None = None) -> tuple:
+                 alternatives: list | None = None, moved_out: list | None = None, set_aside: list | None = None) -> tuple:
     """The ten-slide target (spec.RESERVE): the arranged pitch ``S`` (story, Appendix divider, backup, the client's asks, To supply) becomes
     the presented story alone and the reserve: every slide behind the divider, and any the story still holds past ``present['target']``
     (_trim: never the only presented carrier of a mandatory requirement, a mandated message or a scored criterion's answer, never a beat the
@@ -2662,7 +2677,11 @@ def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set 
     would take the story past the limit. ``asked`` are the person's recorded asks from the Deck page ({id, by, at}, check_present_ask): each
     is built in the same way after ``add`` (its ``added`` entry keeps by and at), but an ask this build cannot honour never stops the build:
     one past the limit, or one the reserve no longer holds (the deck was built again and the slide changed), is in ``present['refused']``
-    ({id, by, at, title?, why}) and the deck is built without it."""
+    ({id, by, at, title?, why}) and the deck is built without it. ``moved_out`` (deck-lineup-ui) are the person's Move out asks ({id, by, at},
+    each a presented slide's id as movable_ids gives it): each is taken out of the story last, held as ``moved_out``, and listed in
+    ``present['moved_out']``; the cover, a core slide and the only presented carrier of a mandatory requirement stay, with why, in
+    ``present['refused_out']``. No other slide fills the room a moved slide leaves. ``set_aside``: the line-up slides the person left out
+    at the storyline sign-off: held as backup like an alternative, never brought back to fill spare room."""
     target, limit = present["target"], present["limit"]
     cut = next((i for i, x in enumerate(S) if x["type"] == "appendix"), len(S))
     story, tail = list(S[:cut]), S[cut:]
@@ -2680,10 +2699,11 @@ def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set 
             del held[id(x)]
     moved, wanted_types = [], None
     if lineup:   # type-flows: the type's line-up is what is presented, in the arranger's order; the rest waits beside the deck
-        story, moved, target = _take_lineup(story, tail, held, built, lineup, set(alternatives or []), core, mandatory or set(), target, limit)
-        wanted_types = set(lineup) | set(alternatives or []) | core
+        story, moved, target = _take_lineup(story, tail, held, built, lineup, set(alternatives or []) | set(set_aside or []), core,
+                                            mandatory or set(), target, limit)
+        wanted_types = set(lineup) | set(alternatives or []) | core | set(set_aside or [])
         order = list(alternatives or [])   # room left under the target goes to the type's alternatives, in its order: nothing written is wasted
-        spare = [y for y in moved if held.get(id(y)) == "backup"] + [y for y in tail if y["type"] in order and held.get(id(y)) in ("backup", "over_cap")]
+        spare = [y for y in moved if held.get(id(y)) == "backup" and y["type"] in order] + [y for y in tail if y["type"] in order and held.get(id(y)) in ("backup", "over_cap")]
         for x in sorted(spare, key=lambda y: order.index(y["type"]) if y["type"] in order else len(order)):
             if len(story) >= target:
                 break
@@ -2749,13 +2769,60 @@ def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set 
             story.insert(_reserve_place(it["slide"], story, built), it["slide"])
             items.remove(it)
             added.append({"id": q["id"], "type": it["type"], "title": it["title"], "by": q["by"], "at": q["at"]})
+    taken, kept = [], []
+    rids = movable_ids(story)
+    for q in moved_out or []:   # deck-lineup-ui: Move out, the person's ask on a presented slide; the reverse of Make this slide
+        x = next((y for y in story if rids.get(id(y)) == q["id"]), None)
+        if x is None:
+            if not any(i["id"] == q["id"] for i in items):   # held already (the deck was built again without it): nothing to say
+                kept.append({**q, "why": MOVED_GONE_WHY})
+            continue
+        stay = stays_why(x, story, core, mandatory or set())
+        if stay:
+            kept.append({**q, "title": x.get("title") or "", "why": stay})
+            continue
+        story.remove(x)
+        items.append({"id": q["id"], "type": x["type"], "title": x.get("title") or "", "held": "moved_out", "why": RESERVE_WHY["moved_out"],
+                      "refs": slide_refs(x), "requirements": list(x.get("requirements") or []), "place": _reserve_place(x, story, built), "slide": x})
+        taken.append({"id": q["id"], "type": x["type"], "title": x.get("title") or "", "by": q["by"], "at": q["at"]})
     why = (f"{fixed} slides cannot move (the cover, the story's spine, the slides that alone carry a mandatory requirement, a mandated "
            f"message or a scored criterion's answer, and the routes the brief asks for): more than the {target} the deck aims at, "
            f"within the {limit} it never passes") if fixed > target else None
     present = {**present, "target": min(limit, max(target, fixed) + len(added)) if added else target, "presented": len(story),
                "reserved": len(items), **({"why": why} if why else {}), **({"added": added} if added else {}),
-               **({"refused": refused} if refused else {})}
+               **({"refused": refused} if refused else {}), **({"moved_out": taken} if taken else {}),
+               **({"refused_out": kept} if kept else {})}
+    if taken:
+        present["presented"] = len(story)
     return story, items, present
+
+
+#: Why a Move out ask was not acted on: the slide is no longer in the deck as it was.
+MOVED_GONE_WHY = "No longer in the deck as it was: it was built again and this slide changed."
+
+
+def movable_ids(story: list) -> dict:
+    """``{id(slide): reserve id}`` for the presented story: the id a Move out ask names (reserve_id, a repeat numbered as the reserve numbers
+    one), the same on the next build from the same stages."""
+    out, seen = {}, {}
+    for x in story:
+        rid = reserve_id(x)
+        seen[rid] = seen.get(rid, 0) + 1
+        out[id(x)] = rid if seen[rid] == 1 else f"{rid}-{seen[rid]}"
+    return out
+
+
+def stays_why(x: dict, story: list, core: set | None, mandatory: set) -> str | None:
+    """Why a presented slide cannot be moved out (None when it can): the cover, a slide this deck type always shows, and the only presented
+    slide that answers one of the brief's must-haves stay."""
+    if x["type"] == "title":
+        return "The cover always stays."
+    if x["type"] in (core or set()):
+        return "This deck type always shows this slide."
+    others = {r for y in story if y is not x for r in y.get("requirements") or []}
+    if mandatory & set(x.get("requirements") or []) - others:
+        return "It is the only slide that answers a must-have in the brief, so it stays."
+    return None
 
 
 #: Why an ask from the Deck page was not built: the reserve no longer holds that slide.

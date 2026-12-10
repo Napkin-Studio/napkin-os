@@ -99,8 +99,10 @@ def test_a_pitch_presents_at_most_ten_and_holds_the_rest_as_data(monkeypatch):
     assert len(pres) == spec.PRESENT_MAX == 10
     assert "appendix" not in _types(deck)   # no divider, no To supply divider
     assert _types(deck)[len(pres):] == [t for t in _types(deck)[len(pres):] if t in ("requirement_trace", "appendix_sources")]
+    movable = deck["meta"]["present"].pop("movable")   # deck-lineup-ui: each presented slide but the cover can be moved out, by its id
     assert deck["meta"]["present"] == {"target": 10, "limit": 15, "default": 10, "ceiling": 15, "source": "the deck aims at 10",
                                        "limit_source": "a deck never presents more than 15", "presented": 10, "reserved": len(deck["reserve"])}
+    assert set(movable) <= set(deck["order"][:10]) and deck["order"][0] not in movable and len(movable) >= 5
     held = [it["type"] for it in deck["reserve"]]
     content = lambda d: sorted(d["slides"][x]["type"] for x in d["order"] if d["slides"][x]["type"] not in ("appendix", "requirement_trace", "appendix_sources"))
     assert sorted(content(deck) + held) == content(old)   # every slide the old build held is presented or in the reserve

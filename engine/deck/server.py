@@ -421,6 +421,34 @@ def slide_asks(body: dict) -> list:
         raise Refused(400, "bad_request", str(e)) from None
 
 
+def lineup_asks(body: dict) -> dict:
+    """deck-lineup-ui: the person's line-up from the storyline sign-off (``lineup`` {type, lineup, by, at}), their Move out asks
+    (``move_out`` [{id, by, at}]) and their Add a slide asks (``write_slides`` [{type, by, at}]), checked for shape: a malformed one is a 400
+    before any run. Whether a line-up or a slide type fits the deck type is the engine's to say (deck.lineup): a line-up made for another
+    type is left out, with why, never a failed build."""
+    out: dict = {}
+    raw = body.get("lineup")
+    if raw is not None:
+        if not (isinstance(raw, dict) and isinstance(raw.get("lineup"), list) and raw["lineup"] and all(isinstance(t, str) and re.fullmatch(r"[a-z_]{1,40}", t) for t in raw["lineup"])
+                and len(raw["lineup"]) <= spec.PRESENT_CEILING and re.fullmatch(r"human:\S{1,120}", str(raw.get("by") or "")) and str(raw.get("at") or "").strip()):
+            raise Refused(400, "bad_request", "lineup must be {type, lineup: [slide types], by: human:<id>, at}")
+        out["lineup"] = {k: raw[k] for k in ("type", "lineup", "by", "at") if k in raw}
+    mv = body.get("move_out")
+    if mv not in (None, []):
+        try:
+            out["move_out"] = run_deck.assemble.check_present_ask(moved=mv).get("moved") or []
+        except run_deck.assemble.ReserveError as e:
+            raise Refused(400, "bad_request", str(e)) from None
+    ws = body.get("write_slides")
+    if ws not in (None, []):
+        from . import lineup   # noqa: PLC0415
+        if not (isinstance(ws, list) and len(ws) <= lineup.WRITES_MAX and all(isinstance(q, dict) and isinstance(q.get("type"), str) and re.fullmatch(r"[a-z_]{1,40}", q["type"])
+                and re.fullmatch(r"human:\S{1,120}", str(q.get("by") or "")) and str(q.get("at") or "").strip() for q in ws)):
+            raise Refused(400, "bad_request", f"write_slides must list at most {lineup.WRITES_MAX} asks {{type, by: human:<id>, at}}")
+        out["write_slides"] = [{k: q[k] for k in ("type", "by", "at")} for q in ws]
+    return out
+
+
 def confirmed_stages(body: dict, inp: dict) -> set:
     """deck-types: the model stages the person said yes to on the Change sheet (``inputs.deck_type.confirmed_stages``, or the request's own
     ``confirm_stages``): a type change that needs them runs them; one that needs any other is refused (409 needs_stages)."""
@@ -553,7 +581,7 @@ def validate_request(body: dict, settings: Settings) -> dict:
     excluded = excluded_upstream(inp)
     size = picked_size(body)
     prof = profiles.load(picked_type(inp)) if picked_type(inp) else profiles.default_for_kind(kind)
-    return {"size": size, "make_pictures": make_pictures(body), "picture_cap_raise": picture_cap_raise(body), "add_slides": slide_asks(body), "doc": doc, "inputs": inp, "prompt": prompt, "kind": kind, "format": inp.get("format", "pitch"), "mode": mode,
+    return {**lineup_asks(body), "size": size, "make_pictures": make_pictures(body), "picture_cap_raise": picture_cap_raise(body), "add_slides": slide_asks(body), "doc": doc, "inputs": inp, "prompt": prompt, "kind": kind, "format": inp.get("format", "pitch"), "mode": mode,
             "type": prof["id"], "picked": bool(picked_type(inp)), "type_stages": list(prof["stages"]), "confirmed": confirmed_stages(body, inp),
             "approvals": approvals, "render": body.get("render", True) is not False, "marks": marks,
             "review": body.get("review") if isinstance(body.get("review"), dict) else {}, "approver": str(body.get("approver") or ""),
@@ -873,6 +901,7 @@ class Doc:
         self.cost = 0.0
         self.images: dict | None = None   # run.images: the picture cards the person reads (engine-owned)
         self.documents: list = []         # run.documents (package 61): each attached file, read or not and why (doc_args)
+        self.built_type: str | None = None   # deck-lineup-ui: the deck type the engine built (a pick, an answer or the default), for run.lineup
         self.gen = 0                      # package 03: which segment is this document's own; an older thread never writes its state
         self.expired = -1                 # the gen of a segment that ran past its deadline (its thread may still be finishing a call)
         self.cap = None                   # the running live segment's cost cap (the deadline stops its next paid call)
@@ -1189,6 +1218,9 @@ class Server:
         srcs = sourced.view(rs.stage_file(d.stages, sourced.MAP_FILE))
         if srcs:   # deck-simple-plan: what the deck takes from each attached source, and the slides with none
             run = {**run, "sources": srcs}
+        lv = self.lineup_view(d)
+        if lv:   # deck-lineup-ui: the type's line-up for the storyline sign-off, its alternatives and the slides it can add on request
+            run = {**run, "lineup": lv}
         run = {**run, "types": type_offers()}   # deck-types: which types this engine offers (the picker hides one that needs the recipes while they are off)
         out = {"doc": d.name, "state": d.state, "run": run, "notices": list(d.notices), "mode": d.req["mode"] if d.req else None}
         if d.state == "done" and d.pay:
@@ -1196,6 +1228,20 @@ class Server:
         if d.error:
             out["error"] = d.error
         return out
+
+    @staticmethod
+    def lineup_view(d: Doc) -> dict | None:
+        """run.lineup (deck-lineup-ui): the line-up of the type the engine built (else the one the request names), for the storyline
+        sign-off and Add a slide; None for a type that keeps its own order (the agency pitch) or before any run."""
+        pid = d.built_type or (d.req or {}).get("type")
+        if not pid:
+            return None
+        try:
+            prof = profiles.load(pid)
+        except profiles.ProfileError:
+            return None
+        from . import lineup   # noqa: PLC0415
+        return profiles.lineup_view(prof, lineup.request_types())
 
     def guess_step(self, d: Doc) -> str | None:
         """The step under way, from which stage files exist, looking only as far as this segment goes: the first stage up to its stop
@@ -1283,6 +1329,13 @@ class Server:
                 if d.gen == gen and d.expired != gen:
                     self.write_status(d)
 
+    def note_type(self, d: Doc, rep) -> None:
+        """deck-lineup-ui: the type the engine built (report.type.id), which run.lineup shows."""
+        pid = ((rep or {}).get("type") or {}).get("id") if isinstance(rep, dict) else None
+        if isinstance(pid, str):
+            with self.lock:
+                d.built_type = pid
+
     def run_segment(self, d: Doc, req: dict, until: str | None, gen: int, lost: float = 0.0) -> None:
         """The segment's work: seed a replay, read the inputs, run the engine to the stop, and set the state (this segment's own only)."""
         self.stop_asked(d, gen)   # stopped while it waited for a slot: nothing runs
@@ -1295,6 +1348,7 @@ class Server:
         d.lost = lost   # what this segment's failed tries spent: a resume's cost cap counts it
         self.apply_rewrites(d, req)   # package 65: Write it again, before the build reads the person's edits
         rep = self.call_engine(d, req, until)
+        self.note_type(d, rep)
         gate_edit.reapply_pins(d.stages)   # deck-gate-edits: a stage d written again keeps the person's own idea, word for word
         while until:
             with self.lock:
@@ -1315,6 +1369,7 @@ class Server:
             else:
                 break
             rep = self.call_engine(d, req, until)
+            self.note_type(d, rep)
             gate_edit.reapply_pins(d.stages)
         self.stop_asked(d, gen)
         with self.lock:
@@ -1644,6 +1699,12 @@ class Server:
             sa.parent.mkdir(parents=True, exist_ok=True)
             sa.write_text(json.dumps(req["add_slides"], ensure_ascii=False))
             argv += ["--slide-asks", str(sa)]
+        for key, flag in (("lineup", "--lineup"), ("move_out", "--move-out"), ("write_slides", "--write-slides")):   # deck-lineup-ui: the person's line-up, Move out, Add a slide
+            if req.get(key):
+                f = d.root / f"{key}.json"
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(json.dumps(req[key], ensure_ascii=False))
+                argv += [flag, str(f)]
         # deck-types: the picker's pick is passed as --type (a --kind would outrank it); with no pick the kind is passed as before
         argv += ["--type", picked_type(inp)] if picked_type(inp) else ["--kind", req["kind"]]
         if req.get("size"):   # deck-slide-size: the person's slide size (look.size.canvas)
