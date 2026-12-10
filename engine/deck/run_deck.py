@@ -1029,6 +1029,15 @@ def _errors_to_needs(deck: dict, findings: list) -> int:
 COVERAGE_FILE, NOTES_FILE = "coverage.json", "working_notes.md"
 
 
+def unlisted_slides(deck: dict, need: list) -> list:
+    """A slide still waiting for a person (status needs_human) that no needs-you item names, as one: an investor deck keeps no needs-you
+    list, so its working notes said 'Nothing' under a Team slide 'to be filled in by the founders' (UAT 2026-12-10, Fenwick Labs)."""
+    named = {x.get("slide") for x in need if isinstance(x, dict) and x.get("slide")}
+    slides = deck.get("slides") or {}
+    return [{"kind": "slide", "slide": sid, "text": f"{str(slides[sid].get('title') or sid).rstrip('.')}: a person writes or supplies this slide"}
+            for sid in deck.get("order") or [] if isinstance(slides.get(sid), dict) and slides[sid].get("status") == "needs_human" and sid not in named]
+
+
 def working_notes(deck: dict, findings: list | None = None) -> str:
     """working_notes.md: the agency's own page beside the deck (never sent): every item on meta.needs_you and every requirement no presented
     slide answers, in plain words; and what the checks found on slides held in the reserve (``findings``: validation.json), which the
@@ -1036,6 +1045,7 @@ def working_notes(deck: dict, findings: list | None = None) -> str:
     m = deck.get("meta") or {}
     cov = (m.get("requirement_coverage") or {}).get("rows") or []
     need = [x for x in m.get("needs_you") or [] if isinstance(x, dict) and not (cov and x.get("kind") == "requirement")]   # those are listed below
+    need += unlisted_slides(deck, need)
     open_ = [r for r in cov if r["status"] in ("unanswered", "held")]
     head = " · ".join(str(x) for x in (m.get("client"), m.get("project")) if str(x or "").strip() and not str(x).startswith("["))
     lines = [f"# Working notes{': ' + head if head else ''}", "", "For the team, not the client: what the deck still needs before it is sent.", ""]
