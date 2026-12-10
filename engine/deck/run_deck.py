@@ -913,6 +913,7 @@ SKIP_WORDS = {
     "e": "Copy tightening got no answer after retrying, so long slides keep their full wording.",
     "red_team": "The skeptical buyer's read got no answer after retrying, so the deck has no objections from it.",
 }
+V_CAP_WORDS = "The deck reached its spending limit before the graphic choice, so each slide's graphic follows the keyword rules."
 #: Where the skips are kept, in the stages folder: a later segment or a rebuild (a render retry, a Review action) reads the skip and makes no
 #: call, so the deck does not change under the person. Its top-level usage is what the failed tries spent (the cost cap reads it, run_state.spent).
 SKIPPED_FILE = "skipped.json"
@@ -947,18 +948,24 @@ def _graphics_pick(a, deck: dict, profile, rep: dict) -> None:
     sha = hashlib.sha256(json.dumps(designed.pick_slides(deck), sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
     fp = a.stages / designed.PICK_FILE
     got = json.loads(fp.read_text()) if fp.exists() else None
+    # a build that asked the model for none of its content (a render-only retry, Update the files, a rebuild on recorded stages) never
+    # asks for the graphics either: the recorded pick stands while the slides' words are the same, and the keyword rules apply otherwise
+    asked = any(k != "v" and isinstance(row, dict) and row.get("source") == "live" for k, row in (rep.get("stages") or {}).items())
     if got and got.get("slides_sha") == sha:
         rep["stages"]["v"] = {"source": "recorded", "produced_by": got.get("produced_by"), **(got.get("usage") or {})}
-    elif a.live:
+    elif a.live and asked:
         from . import stages   # noqa: PLC0415
         try:
             res = _optional(a, rep, "v", lambda: stages.graphics_pick(deck, profile))
         except Exception as e:   # noqa: BLE001  an optional design step never stops a build: only a stop (cost cap, deadline, the person) goes up
-            if type(e).__name__ in ("Refused", "CapReached"):
-                raise
+            capped = type(e).__name__ == "Refused" and getattr(e, "kind", None) == "cost_cap"
+            if type(e).__name__ in ("Refused", "CapReached") and not capped:
+                raise   # a stop (the deadline, the person) goes up
+            # the deck's words are written and paid for: a graphics choice the spending limit refuses is a skip, not a failed deck
+            why = V_CAP_WORDS if capped else SKIP_WORDS["v"]
             print(f"[!] v skipped: {type(e).__name__}: {str(e)[:200]}", file=sys.stderr)
-            rep["stages"]["v"] = {"source": "skipped: failed", "reason": SKIP_WORDS["v"], "error": f"{type(e).__name__}: {str(e)[:200]}"}
-            rep["skipped"] = [x for x in rep.get("skipped", []) if x.get("stage") != "v"] + [{"stage": "v", "reason": SKIP_WORDS["v"]}]
+            rep["stages"]["v"] = {"source": "skipped: failed", "reason": why, "error": f"{type(e).__name__}: {str(e)[:200]}"}
+            rep["skipped"] = [x for x in rep.get("skipped", []) if x.get("stage") != "v"] + [{"stage": "v", "reason": why}]
             return
         if not res:
             return
