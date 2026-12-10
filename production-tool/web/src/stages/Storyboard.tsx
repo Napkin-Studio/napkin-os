@@ -251,7 +251,7 @@ export function Storyboard() {
       ? <button className="btn primary" disabled={!check.ok || anyFrameRunning} onClick={drawFirst} title={!check.ok ? check.reason : anyFrameRunning ? 'A frame is being drawn' : hasRefs ? 'Frame 1 sets the place, the light and the style for every frame after it' : NO_PICTURES}>{anyFrameRunning ? 'Drawing…' : 'Draw frame 1'}</button>
       : !allFramed
         ? <button className="btn primary" disabled={!check.ok || anyFrameRunning || firstUndrawn(doc, sb?.id) < 0} onClick={drawRest} title={!check.ok ? check.reason : anyFrameRunning ? 'A frame is being drawn' : 'Draw each remaining shot in turn, each one following the one before'}>{ui.drawingRest && anyFrameRunning ? 'Drawing the rest…' : anyFrameRunning ? 'Drawing…' : 'Draw the rest'}</button>
-        : <button className="btn primary" disabled={anyFrameRunning} onClick={() => void attempt(lock)} title={anyFrameRunning ? 'A frame is being drawn' : 'Lock the frames and make a clip of each in the Film editor'}>Make clips</button>
+        : <button className="btn primary" data-tour="prod.make-clips" disabled={anyFrameRunning} onClick={() => void attempt(lock)} title={anyFrameRunning ? 'A frame is being drawn' : 'Lock the frames and make a clip of each in the Film editor'}>Make clips</button>
   // The next step's "What the X agent will send" (features/production-new-ui.clan): what goes, the brief, no price.
   const named = refsList(doc).length
   const sending = !shots.length
@@ -280,14 +280,14 @@ export function Storyboard() {
         </>}
         right={<>
           {shots.length > 1 && <span className="hint sb-reorder">Drag ⋮⋮ to reorder, or Space and the arrows</span>}
-          {shots.length > 0 && <button className="sp-btn" disabled={drawnCount(shots) >= MAX_SHOTS} title={drawnCount(shots) >= MAX_SHOTS ? `A film has at most ${MAX_SHOTS} drawn shots` : undefined} onClick={() => void attempt(() => updateDoc(docStore, (d) => { addShot(d) }, 'add shot'))}>+ Add shot</button>}
+          {shots.length > 0 && <button className="sp-btn" data-tour="prod.add-shot" disabled={drawnCount(shots) >= MAX_SHOTS} title={drawnCount(shots) >= MAX_SHOTS ? `A film has at most ${MAX_SHOTS} drawn shots` : undefined} onClick={() => void attempt(() => updateDoc(docStore, (d) => { addShot(d) }, 'add shot'))}>+ Add shot</button>}
         </>}
         primary={<span className="ln-anchor">{primary}{sb && <LinkNotice kind="storyboard" id={sb.id} />}</span>} />
       {/* Under the band, not floating over the sheet: the floating bar covered a frame's editor button (Tidewell UAT). */}
       <div className="sb-remake"><RemakeBar dock="inline" /></div>
       <div className="booth-row">
       <div className="panel sb-body sb-desk">
-      <article className="sb-sheet" aria-label="Storyboard">
+      <article className="sb-sheet" aria-label="Storyboard" data-tour="prod.storyboard">
         <span className="stab">{(projectName ?? 'Untitled').split(' · ').at(-1)} · storyboard</span>
         <div className="sh-head">
           <div><small>Storyboard · {ratio} · {targetS} seconds</small><h1>{nodeTitle(sb?.title, 'Storyboard', projectName)}</h1></div>
@@ -532,7 +532,7 @@ function ShotCard({ shot, index, prev, selected, onSelect, onOpen, onDraw, onDel
   const changed = change && !changeRunning ? cameraDiff(shot.camera, frameEditOf(change.job)?.camera) : undefined
   const changedFields = new Set(changed?.rows.map((r) => r.field) ?? [])
   const badge = clipping ? <span className="sb-badge warm"><AgentFigure agent={clipper} state="working" size={20} decorative />Rendering clip</span>
-    : take ? (clipBehind(doc, shot.id) ? <span className="sb-badge warn">Clip out of date · frame changed</span> : <span className="sb-badge ok">Clip ready</span>)
+    : take ? (clipBehind(doc, shot.id) ? <span className="sb-badge warn" data-tour="prod.out-of-date">Clip out of date · frame changed</span> : <span className="sb-badge ok">Clip ready</span>)
     : null
   if (confirming) {
     return (
