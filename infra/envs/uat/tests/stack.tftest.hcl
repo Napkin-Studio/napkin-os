@@ -128,7 +128,7 @@ run "uat_runs_the_deck_engine_beside_the_middleware" {
   }
   assert {
     condition = alltrue([for k, v in {
-      NAPKIN_DECK_LIVE   = "1", NAPKIN_DECK_MAX_USD = "2.00", NAPKIN_MODEL_API = "bedrock", NAPKIN_MODEL_REGION = "eu-west-1",
+      NAPKIN_DECK_LIVE   = "1", NAPKIN_DECK_MAX_USD = "6.00", NAPKIN_MODEL_API = "bedrock", NAPKIN_MODEL_REGION = "eu-west-1",
       NAPKIN_DECK_RENDER = "auto", NAPKIN_DECK_GUARD = "claude", NAPKIN_DECK_IMAGES = "1", NAPKIN_DECK_IMAGES_MAX_USD = "2.00", NAPKIN_DECK_DATA = "/data", NAPKIN_DECK_PORT = "8793",
     } : one([for e in module.services.deck_container[0].environment : e.value if e.name == k]) == v])
     error_message = "the engine runs live and capped on Bedrock, drawn by the image's LibreOffice (the repair loop runs), its pictures checked by Claude and capped at USD 2.00 per deck"

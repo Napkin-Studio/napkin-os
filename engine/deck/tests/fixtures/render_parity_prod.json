@@ -1,6 +1,6 @@
 {
  "agency_pitch": {
-  "html_sha256": "389b4b0c63bd45be5a2d048a142606bdcba19c4a276883581a0c830d50efbfe5",
+  "html_sha256": "c25982ee08128bef58cbd1f0c2cab47b6897a1fb0458c6fdbfb3f544c3a7e8df",
   "layouts_sha256": "567880fc55e459bb20dbcfad41476c00fcf7e527b41766b31a163c9b939546f0",
   "pptx": [
    [
@@ -1227,7 +1227,7 @@
   ]
  },
  "credentials": {
-  "html_sha256": "d0a196479f89b86c2576a3dd6ec228f61731bcb0bff88bccf2e0252ed932efb9",
+  "html_sha256": "cc975bd73a9dfd763908861421688407ee8058998701e09d015ad10bf05196d2",
   "layouts_sha256": "1753fa099f1f47c3aa4ab64af0f39643bbf161dd6e7c4ede588aeb59e684eae2",
   "pptx": [
    [
@@ -2771,13 +2771,8 @@
   ]
  },
  "investor_seed": {
-<<<<<<< HEAD
-  "html_sha256": "3828abe923cadd12a063313c893250f6563d90fc323150a34056eb5604f4e633",
-  "layouts_sha256": "05a21ec372850740526c973aaac2e8f551c528179bd06ee5a8ddabb5fa04cb84",
-=======
-  "html_sha256": "5a6f2fd2853e60e213afc3d3ef65236481a61e88668bc05f9a80b99c88c8fc5f",
-  "layouts_sha256": "1d35760ff9febc8b6258c54619971c1c97200665adcc9cdac05fefec41db17a2",
->>>>>>> wip/deck-looks
+  "html_sha256": "0d918b426ae1d22cb8d48aa3608a37a56a9cbdc05cb31494c5c451d6019fd997",
+  "layouts_sha256": "2f17f46d5f8bdfb6d65dbb0448a146e35b575a96be69b0e062c4953cd0eab90b",
   "pptx": [
    [
     [
@@ -2915,44 +2910,29 @@
      null
     ],
     [
+     "Hairline",
+     "Connector",
+     [
+      0.69,
+      3.07,
+      0.0,
+      1.75
+     ],
+     null
+    ],
+    [
      "Title",
      "Shape",
      [
-      0.65,
-      0.94,
-      12.03,
-      0.64
+      1.0,
+      3.07,
+      11.68,
+      1.75
      ],
-     "Small farms lose water to guesswork"
+     "Small farms lose water to guesswork"
     ],
     [
-<<<<<<< HEAD
-     "Rectangle 5",
-=======
-     "slot:figure",
-     "Shape",
-     [
-      0.85,
-      5.18,
-      4.52,
-      1.42
-     ],
-     "Farms lose water to guesswork."
-    ],
-    [
-     "slot:points",
-     "Shape",
-     [
-      5.97,
-      3.13,
-      6.52,
-      1.64
-     ],
-     "Farms lose water to guesswork"
-    ],
-    [
-     "Rectangle 10",
->>>>>>> wip/deck-looks
+     "Rectangle 6",
      "Shape",
      [
       0.65,
@@ -3480,8 +3460,8 @@
   ]
  },
  "lumen_water": {
-  "html_sha256": "0ba941a2955dc55d9d4125cd390dec0222109fe3008fa8523fbdb105bebc0d59",
-  "layouts_sha256": "0bb9ced1fc3973115303cb83ca3d9b2b763d17672cdeb52fda583b01dfcadb43",
+  "html_sha256": "337c4c10ed462261ddd8ce900c68fddbaed0ea17f4e1a7f3832ee235ac797863",
+  "layouts_sha256": "5912197772ce7d53b38f5253b75da0705df136284b98560f3a5c9672f601cb23",
   "pptx": [
    [
     [
@@ -3575,57 +3555,35 @@
      null
     ],
     [
-     "Hairline",
-     "Connector",
-     [
-      0.65,
-      1.15,
-      0.0,
-      5.6
-     ],
-     null
-    ],
-    [
-     "Hairline",
-     "Connector",
-     [
-      5.64,
-      1.15,
-      0.0,
-      5.6
-     ],
-     null
-    ],
-    [
-     "Hairline",
-     "Connector",
-     [
-      12.68,
-      1.15,
-      0.0,
-      5.6
-     ],
-     null
-    ],
-    [
      "Title",
      "Shape",
      [
-      0.85,
-      1.3,
-      4.52,
-      1.72
+      0.65,
+      0.94,
+      12.03,
+      0.64
      ],
-     "What has to change, by how much and by when"
+     "What has to change, by how much and by when"
+    ],
+    [
+     "Accent bar",
+     "Shape",
+     [
+      0.65,
+      1.94,
+      1.2,
+      0.12
+     ],
+     ""
     ],
     [
      "slot:figure",
      "Shape",
      [
-      0.85,
-      3.53,
-      4.52,
-      0.3
+      0.65,
+      2.19,
+      4.05,
+      0.35
      ],
      "The target"
     ],
@@ -3633,10 +3591,10 @@
      "slot:figure",
      "Shape",
      [
-      0.85,
-      3.85,
-      4.52,
-      1.69
+      0.65,
+      2.64,
+      4.05,
+      2.74
      ],
      "5%"
     ],
@@ -3644,59 +3602,37 @@
      "slot:figure",
      "Shape",
      [
-      0.85,
-      5.74,
-      4.52,
-      0.3
+      0.65,
+      5.58,
+      4.05,
+      0.91
      ],
-     "By when"
-    ],
-    [
-     "slot:figure",
-     "Shape",
-     [
-      0.85,
-      6.06,
-      4.52,
-      0.54
-     ],
-     "in 12 months"
-    ],
-    [
-     "slot:points",
-     "Shape",
-     [
-      5.97,
-      1.71,
-      6.52,
-      1.64
-     ],
-     "Cut household use by 5% in 12 months"
+     "By when\nin 12 months"
     ],
     [
      "Hairline",
      "Connector",
      [
-      5.97,
-      3.95,
-      6.52,
-      0.0
+      4.95,
+      1.94,
+      0.0,
+      4.8
      ],
      null
     ],
     [
-     "slot:points",
+     "slot:note",
      "Shape",
      [
-      5.97,
-      4.55,
-      6.52,
-      1.64
+      5.25,
+      1.94,
+      7.43,
+      4.8
      ],
-     "People see water as worth looking after"
+     "Cut household use by 5% in 12 months\nPeople see water as worth looking after"
     ],
     [
-     "Rectangle 15",
+     "Rectangle 11",
      "Shape",
      [
       0.65,
@@ -4710,7 +4646,7 @@
       7.44,
       0.54
      ],
-     "Agree the next working session and its date."
+     "Which risks do you already see?"
     ],
     [
      "Rectangle 8",
@@ -4828,7 +4764,7 @@
   ]
  },
  "lumen_water_prompt": {
-  "html_sha256": "80f15204c6f1ad9d0c5389ca253da8e08ba32f53110ebb53964d517010fa4979",
+  "html_sha256": "fa152224e29dfc618fa5dc6d937feacb14bb8230fc7f0cb62824ddae14975878",
   "layouts_sha256": "993c7809be153923d321a86a47e567fbd8e785de19cfea3c36f2e171b5ac1386",
   "pptx": [
    [
@@ -6044,7 +5980,7 @@
   ]
  },
  "tender_response": {
-  "html_sha256": "9c258b985b9ce8ca2550e84b5788effa1b7f2eea2adfce4880b17328a69efb17",
+  "html_sha256": "d9125b650398ee2dab19141676f5bfda8fb2f952330f7bb704527e9f2b0b306f",
   "layouts_sha256": "14dc7ad28f2a1092dc43a6c032cefb1d18109dc88af91b4fe4109da2ad86107b",
   "pptx": [
    [
