@@ -449,7 +449,28 @@ def without_excluded(clan: dict, ex: list) -> dict:
     if RESEARCH_TOKEN in ex:
         for key in ("facts", "findings", "sources"):
             out.pop(key, None)
+        # PR 434 review: research also rides inside an attached brief, as the evidence of each how-to-win point (engine inputs.py
+        # brief_from_data reads capture.how_to_win[].evidence). It leaves with the rest. The brief's own carried copy of its research
+        # (its data.upstream) stays: the engine reads it only to check the Confidential marks on it, never as content, and a mark
+        # naming a document the deck does not hold refuses the build.
+        ups = out["data"].get("upstream")
+        if isinstance(ups, dict):
+            out["data"]["upstream"] = {k: (_without_evidence(v) if isinstance(v, dict) and any(f in v for f in BRIEF_KEYS) else v)
+                                       for k, v in ups.items()}
+        bu = out.get("brief_upstream")
+        if isinstance(bu, dict) and isinstance(bu.get("data"), dict):
+            out["brief_upstream"] = {**bu, "data": _without_evidence(bu["data"])}
     return out
+
+
+def _without_evidence(brief: dict) -> dict:
+    """A brief's data without the research quoted as its how-to-win points' evidence (``capture.how_to_win[].evidence``); the points stay."""
+    cap = brief.get("capture")
+    htw = cap.get("how_to_win") if isinstance(cap, dict) else None
+    if not isinstance(htw, list):
+        return brief
+    return {**brief, "capture": {**cap, "how_to_win": [{k: v for k, v in h.items() if k != "evidence"} if isinstance(h, dict) else h
+                                                        for h in htw]}}
 
 
 def start(req, caps, settings, jid):

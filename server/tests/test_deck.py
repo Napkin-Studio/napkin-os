@@ -797,3 +797,31 @@ def test_write_fresh_sends_only_names_the_engine_accepts(deck, monkeypatch, aske
     assert len(sent) == len(asked)
     from napkin.handlers import build_deck as bd
     assert set(bd.ENGINE_PART) == set(bd.FRESH_PARTS) and set(bd.ENGINE_PART.values()) == set(accepted), "every page part has an engine name"
+
+
+def _brief_with_evidence(host):
+    host.data["upstream"]["doc-brief"] = {**host.data["upstream"]["doc-brief"], "upstream": {"doc-research": {"campaign": {"name": "R"}}},
+                                          "capture": {"how_to_win": [{"kind": "points", "point": "Win the first wipe", "evidence": "73% of owners said so"}]}}
+    return host
+
+
+def test_unticked_research_also_leaves_the_brief_it_rides_in(deck, monkeypatch):
+    """PR 434 review: unticking Research dropped the research members but not the research an attached brief quotes as its how-to-win
+    evidence, so the deck could cite findings the person excluded. The points stay; their evidence goes. The brief's carried research stays
+    (the engine reads it only to check Confidential marks on it)."""
+    fake = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
+    host = _brief_with_evidence(_sources_host())
+    host.data["inputs"]["exclude_upstream"] = ["research"]
+    build(deck, host)
+    sent = fake.posts[0]
+    assert "members" not in sent and "73%" not in json.dumps(sent), "no research text reaches the engine"
+    points = sent["brief_upstream"]["data"]["capture"]["how_to_win"]
+    assert points == [{"kind": "points", "point": "Win the first wipe"}]
+    assert sent["brief_upstream"]["data"]["upstream"] == {"doc-research": {"campaign": {"name": "R"}}}, "kept for the marks check"
+    assert host.data["upstream"]["doc-brief"]["capture"]["how_to_win"][0]["evidence"], "the document itself is never written"
+
+
+def test_with_research_ticked_the_brief_keeps_its_evidence(deck, monkeypatch):
+    fake = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
+    build(deck, _brief_with_evidence(_sources_host()))
+    assert fake.posts[0]["brief_upstream"]["data"]["capture"]["how_to_win"][0]["evidence"] == "73% of owners said so"
