@@ -15,8 +15,9 @@
 // person Send welcome, Send password reset, Edit email, Sign out everywhere,
 // Disable/Enable and Activity. The guide PDF is replaced here too.
 
-import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { NAPKIN_COLOURS, type AgencyColours } from '../agency/palette'
+import { Fragment, useCallback, useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
+import { NAPKIN_COLOURS, coloursOf, type AgencyColours } from '../agency/palette'
+import SpendSection from './SpendSection'
 import { AgenciesList } from './agencies/AgenciesList'
 import { AgencyEditor } from './agencies/AgencyEditor'
 import { openNew, openRow, type EditorState } from './agencies/editor'
@@ -40,7 +41,9 @@ interface Props {
   /** What the page shows before it has asked (tests, and the screenshot run). */
   initial?: PeopleList | null
   /** The tab it opens on. */
-  initialTab?: 'people' | 'agencies'
+  initialTab?: 'people' | 'agencies' | 'spend'
+  /** What the AI spend tab shows before it has asked (tests). */
+  initialSpend?: Pick<ComponentProps<typeof SpendSection>, 'initial' | 'initialOff' | 'initialOpen' | 'initialSheet'>
   /** An agency open in the editor from the start (tests, and the screenshot run). */
   initialEditor?: EditorState | null
 }
@@ -65,9 +68,9 @@ interface Draft {
 
 const FRESH: Draft = { name: '', agency: '', username: '', email: '', touched: false, shown: null, from: '', base: '#0F6B5C', accent: '#9FE6D8' }
 
-export default function PeoplePage({ user, onClose, api = httpPeopleApi, initial = null, initialTab = 'people', initialEditor = null }: Props) {
+export default function PeoplePage({ user, onClose, api = httpPeopleApi, initial = null, initialTab = 'people', initialSpend, initialEditor = null }: Props) {
   const [list, setList] = useState<PeopleList | null>(initial)
-  const [tab, setTab] = useState<'people' | 'agencies'>(initialEditor ? 'agencies' : initialTab)
+  const [tab, setTab] = useState<'people' | 'agencies' | 'spend'>(initialEditor ? 'agencies' : initialTab)
   const [editor, setEditor] = useState<EditorState | null>(initialEditor)
   // the editor remounts on each open (its state is its own)
   const [opened, setOpened] = useState(0)
@@ -228,8 +231,8 @@ export default function PeoplePage({ user, onClose, api = httpPeopleApi, initial
 
   const mails = !!list?.passwords && !!list?.mail && list.mail !== 'off'
   const people = list?.people.filter(p => !p.removed_at) ?? []
-  const crumb = tab === 'people' ? 'Account ▸ People' : editor ? `Account ▸ People ▸ Agencies ▸ ${editor.look.name || 'New agency'}` : 'Account ▸ People ▸ Agencies'
-  const go = (t: 'people' | 'agencies') => { setTab(t); setEditor(null); setDraft(null); setFlash(null) }
+  const crumb = tab === 'people' ? 'Account ▸ People' : tab === 'spend' ? 'Account ▸ People ▸ AI spend' : editor ? `Account ▸ People ▸ Agencies ▸ ${editor.look.name || 'New agency'}` : 'Account ▸ People ▸ Agencies'
+  const go = (t: 'people' | 'agencies' | 'spend') => { setTab(t); setEditor(null); setDraft(null); setFlash(null) }
   const open = (st: EditorState) => { setFlash(null); setEditor(st); setOpened(n => n + 1) }
 
   return (
@@ -248,7 +251,7 @@ export default function PeoplePage({ user, onClose, api = httpPeopleApi, initial
           <p className="pa-lede" data-testid="people-denied">Only a Napkin admin can change who signs in. Ask <b>Shrey</b> or another admin to add someone.</p>
         ) : (
           <>
-            <p className="pa-lede">Who can sign in to Napkin Studio, and how each agency looks.</p>
+            <p className="pa-lede">Who can sign in to Napkin Studio, how each agency looks, and what each spends on AI.</p>
             {list?.passwords && tab === 'people' && (
               <p className="pa-lede" data-testid="people-claim-note">People already on the list when passwords were turned on can sign in once with a blank password and choose their own.</p>
             )}
@@ -266,9 +269,14 @@ export default function PeoplePage({ user, onClose, api = httpPeopleApi, initial
             <div className="ag-tabs" role="tablist">
               <button type="button" role="tab" aria-selected={tab === 'people'} className={tab === 'people' ? 'on' : ''} onClick={() => go('people')}>People <small>{list ? people.length : ''}</small></button>
               <button type="button" role="tab" aria-selected={tab === 'agencies'} className={tab === 'agencies' ? 'on' : ''} onClick={() => go('agencies')}>Agencies <small>{list ? agencies.length : ''}</small></button>
+              <button type="button" role="tab" aria-selected={tab === 'spend'} className={tab === 'spend' ? 'on' : ''} data-testid="spend-tab" onClick={() => go('spend')}>AI spend</button>
             </div>
             {flash && <div className={flash.kind === 'ok' ? 'pa-ok' : 'pa-err'} role="status">{flash.text}</div>}
-            {tab === 'agencies' ? (
+            {tab === 'spend' ? (
+              <SpendSection api={api} onDenied={() => setDenied(true)} {...initialSpend}
+                nameOf={id => agencies.find(a => a.id === id)?.name ?? coloursOf(id)?.name ?? id}
+                personName={id => list?.people.find(p => p.id === id)?.name ?? id} />
+            ) : tab === 'agencies' ? (
               editor ? (
                 <AgencyEditor key={opened} api={api} initial={editor} user={user ?? 'you'}
                   onBack={f => { setEditor(null); if (f) setFlash({ kind: 'ok', text: <><b>{f.lead}</b> {f.text}</> }) }}
