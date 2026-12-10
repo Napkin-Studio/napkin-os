@@ -1,3 +1,4 @@
+# Copied from server/napkin/model_routes.py; keep in step until the shared package (D8)
 """Which model, effort and schema mode each model call uses (peripherals.md §1.9).
 
 Every call names its purpose (`extract`, `synthesise`, `extract_category_facts`,
