@@ -3110,7 +3110,7 @@
       },
       "by": {
        "type": "string",
-       "description": "ollama:<model>, or 'not checked'."
+       "description": "ollama:<model>, claude:<model> (the Claude vision check), or 'not checked'."
       },
       "flagged": {
        "type": "boolean"

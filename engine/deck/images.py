@@ -294,7 +294,7 @@ def frame_for_shot(frames: dict, tid: str, shot: str) -> tuple:
 
 def _asset_guard(f: dict) -> dict:
     g = f.get("guard") or {}
-    out = {"checked": bool(g.get("checked")), "by": "ollama:unrecorded" if g.get("checked") else "not checked", "flagged": bool(g.get("flagged"))}
+    out = {"checked": bool(g.get("checked")), "by": str(g.get("by") or "ollama:unrecorded") if g.get("checked") else "not checked", "flagged": bool(g.get("flagged"))}
     if g.get("found"):
         out["found"] = g["found"]
     if g.get("reason"):
@@ -438,7 +438,7 @@ def bind_generated(deck: dict, generated: dict, territories=None, names=(), word
         aid = "img_" + pic["sha256"][:12]
         g = pic.get("guard") or {}
         rec = {"sha256": pic["sha256"], "file": pic["file"], "mime": pic["mime"], "width": pic["width"], "height": pic["height"], "rights": "generated",
-               "guard": {"checked": bool(g.get("checked")), "by": "ollama:unrecorded" if g.get("checked") else "not checked", "flagged": bool(g.get("flagged")),
+               "guard": {"checked": bool(g.get("checked")), "by": str(g.get("by") or "ollama:unrecorded") if g.get("checked") else "not checked", "flagged": bool(g.get("flagged")),
                          **({"found": g["found"]} if g.get("found") else {}), **({"reason": str(g["reason"])[:REASON_MAX]} if g.get("reason") else {})},
                "made": {k: v for k, v in (("provider", "runway"), ("model", pic.get("model")), ("task", pic.get("task")), ("at", pic.get("at")),
                                            ("credits", pic.get("credits"))) if v not in (None, "")}}

@@ -240,7 +240,9 @@ middleware task `fetch_deck_file@1` (`input {name: "deck.html" | "deck.pptx"}`; 
 `{name, media_type, bytes, data_b64}`; 404 `no_file` before it is built). The web deck and the PDF go to the host's export,
 `clan.exportDoc('html' | 'pdf', name, html)`: the host saves the HTML, or prints the same page to PDF with headless Chromium,
 exactly as a Brief's PDF is printed. So the PDF is ready whenever the web deck is (`DeckLogic.exportRows(exports,
-{hostPdf: true})`), and the cloud engine (`NAPKIN_DECK_RENDER=web`, no LibreOffice) never writes `deck.pdf`. The PowerPoint is
+{hostPdf: true})`). A cloud engine in web render mode (`NAPKIN_DECK_RENDER=web`) never writes `deck.pdf`; the deck image carries
+LibreOffice, and with `NAPKIN_DECK_RENDER=auto` it writes `deck.pdf` too (the repair loop's rendered QA reads it), which changes nothing
+here: the host still prints the PDF it offers from the web deck. The PowerPoint is
 saved by the app from the bytes. The shell's own Export (the OS bar's Save, PDF) is claimed by the app once a deck is built
 (`clan:export`) and prints the deck, not the screen.
 

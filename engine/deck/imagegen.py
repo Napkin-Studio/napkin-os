@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import re
 import shutil
 from pathlib import Path
@@ -73,6 +74,13 @@ TERRITORY_PICTURE_DRAWN = False
 CLIENT_FACTORY = SUBJECTS_CALL = GUARD_POST = SLEEP = None
 #: The picture plan's fit check (visuals.fit.check) seam: tests set a fake; None in service.
 FIT_CHECK = None
+#: The Claude guard's seam: a ``post(url, body)`` in the Ollama reply shape (visuals.guard.ClaudeGuard().post in service). Tests set a fake
+#: (deck/tests/conftest.py makes it unavailable by default, so no test reaches a model).
+GUARD_CLAUDE = None
+#: Which checker looks at a made picture: ``auto`` (unset; the local Ollama model, else Claude Haiku when Ollama is not reachable),
+#: ``local`` (Ollama only) or ``claude`` (Claude only). Every choice fails closed: a picture no checker could look at is held for a person.
+ENV_GUARD = "NAPKIN_DECK_GUARD"
+GUARD_MODES = ("auto", "local", "claude")
 
 
 class GenError(ValueError):
@@ -845,15 +853,47 @@ def render_card(card: dict) -> str:
 
 # ---------------------------------------------------------------------------------------------------------- making
 
-def guard_fn(banned: list, safe: dict, post=None):
-    """The local guard on a saved picture. It only adds flags. Unreachable: ``checked`` false ('not checked'); on a safe-messaging deck it
-    flags the picture instead."""
+def guard_mode(environ=None) -> str:
+    """NAPKIN_DECK_GUARD: ``auto`` (the default), ``local`` or ``claude``; anything else is refused rather than guessed."""
+    env = os.environ if environ is None else environ
+    m = str(env.get(ENV_GUARD) or "").strip().lower() or "auto"
+    if m not in GUARD_MODES:
+        raise GenError(f"{ENV_GUARD} must be one of {', '.join(GUARD_MODES)}, not {m!r}")
+    return m
+
+
+def _local_by() -> str:
+    return f"ollama:{vguard.MODEL}"
+
+
+def guard_fn(banned: list, safe: dict, post=None, claude=None, mode: str | None = None):
+    """The guard on a saved picture: readable text, logos or brands and the banned imagery. It only adds flags, and it FAILS CLOSED.
+
+    ``auto``: the local Ollama model first; when Ollama is not reachable (or does not answer), Claude Haiku looks instead (visuals.guard.
+    ClaudeGuard, on Bedrock in the cloud). ``local`` / ``claude``: that checker only. When no checker could look (unreachable, an error,
+    the call failed), the picture is FLAGGED with ``checked`` false and the reason: it is held for a person, never placed as if clean.
+    ``post`` is the Ollama seam, ``claude`` the Claude one (a ``post(url, body)``; None: a ClaudeGuard)."""
+    mode = mode or guard_mode()
+
     def check(data: bytes) -> dict:
-        kw = {"post": post} if post is not None else {}
-        g = vguard.check_image(data, banned or None, **kw)
-        if safe.get("applies") and not g.get("checked"):
-            return {**g, "flagged": True, "reason": "not checked on a sensitive brief: needs a person"}
-        return g
+        g, why = None, []
+        if mode in ("auto", "local"):
+            g = vguard.check_image(data, banned or None, **({"post": post} if post is not None else {}))
+            g = {**g, "by": _local_by()} if g.get("checked") else g
+            if not g.get("checked"):
+                why.append(g.get("reason") or "the local check did not answer")
+        if mode in ("auto", "claude") and not (g or {}).get("checked"):
+            cg = None if (claude or GUARD_CLAUDE) else vguard.ClaudeGuard()
+            cpost = claude or GUARD_CLAUDE or cg.post
+            g = vguard.check_image(data, banned or None, post=cpost, name=vguard.CLAUDE_NAME)
+            if g.get("checked"):
+                g = {**g, "by": cg.by if cg else f"claude:{getattr(cpost, 'model', None) or vguard.CLAUDE_MODEL}"}
+            else:
+                why.append(g.get("reason") or f"{vguard.CLAUDE_NAME} did not answer")
+        if g.get("checked"):
+            return g
+        held = "not checked on a sensitive brief: needs a person" if safe.get("applies") else "not checked: held for a person"
+        return {**g, "checked": False, "flagged": True, "by": "not checked", "reason": f"{held} ({'; '.join(why)})"[:300]}
     return check
 
 

@@ -181,7 +181,9 @@ the same asset in every slot and every run. Two different files with one id stop
   default until Laurence answers).
 - `made`: `{provider, model, task, at, credits, usd}`, for a generated asset.
 - `guard`: `{checked, by, flagged, found, reason}`, the shape `engine/territory/visuals/guard.py`
-  `check_image` returns. `by` is `ollama:<model>` or `not checked`.
+  `check_image` returns. `by` is `ollama:<model>`, `claude:<model>` (Claude Haiku looking at the picture, on Bedrock in the
+  cloud, when Ollama is not reachable; `NAPKIN_DECK_GUARD` = `auto` (default) · `local` · `claude`) or `not checked`. The Deck
+  Maker fails closed: a generated picture no checker could look at is `flagged` with `checked: false` and the reason, held for a person.
 
 ### 4.3 Status
 
