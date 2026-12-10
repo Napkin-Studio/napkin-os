@@ -133,8 +133,12 @@ def test_no_objective_in_the_inputs_means_no_objective_slide():
 
 def test_objective_is_slide_two_in_credentials_and_after_the_response_map_in_a_tender():
     """Credentials: position 2. Tender: after the response map, which stays second (compliance first); brief_restated is backup in both."""
-    # production (FINISH): a placeholder-only team slide leaves the presented story, so the third slide of the credentials deck is the next real one
-    for pid, want in (("credentials", ["title", "objective", "real_question" if spec.FINISH else "team"]), ("tender_response", ["title", "scoring", "objective"])):
+    # production (type-flows, owner 2026-12-10): the team is a credentials core slide, presented marked to fill, so it stays third; a tender
+    # presents its own line-up (criterion answers, the idea and its plan), in which the objective is an alternative filling room after the
+    # cover, and the response map waits beside the deck (the criterion answers and the requirements table carry compliance)
+    lined = spec.RESERVE
+    for pid, want in (("credentials", ["title", "objective", "team"]),
+                      ("tender_response", ["title", "objective"] if lined else ["title", "scoring", "objective"])):
         inp = inputs.load(None, prompt_text=(TYPES / pid / "prompt.txt").read_text().strip())
         _long_doc(inp)
         st = _st(TYPES / pid)
@@ -142,8 +146,8 @@ def test_objective_is_slide_two_in_credentials_and_after_the_response_map_in_a_t
             st["a"]["requirements"] = [{"id": "r_01", "kind": "objective", "text": "Get to know the brand", "ref": "prompt:2"}] + st["a"]["requirements"]
         deck = assemble.build(inp, st, client="Ardent", project="Meeting", profile=profiles.load(pid))
         pres = _presented(deck)
-        assert pres[:3] == want and "brief_restated" not in pres, pid
-        assert deck["slides"][validate.presented(deck)[1 if pid == "credentials" else 2]]["type"] == "objective"
+        assert pres[:len(want)] == want and "brief_restated" not in pres, pid
+        assert deck["slides"][validate.presented(deck)[1 if pid == "credentials" or lined else 2]]["type"] == "objective"
 
 
 def test_objective_quant_warns_unless_the_first_three_slides_quantify_the_objective():

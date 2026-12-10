@@ -235,7 +235,10 @@ def test_creative_work_builds_every_route_at_most_three_executions(monkeypatch):
     pres = _presented_types(deck)
     terr = [t["name"] for t in _stages(TYPES / "creative_work")["c"]["territories"]]
     assert pres.count("territory") == len(terr) == 2
-    assert 1 <= pres.count("execution") <= spec.PITCH_EXECUTIONS
+    # type-flows (owner, 2026-12-10): with the line-up (the reserve) the executions are alternatives after the idea, presented as room allows
+    assert (0 if spec.RESERVE else 1) <= pres.count("execution") <= spec.PITCH_EXECUTIONS
+    if spec.RESERVE and not pres.count("execution"):
+        assert "execution" in [r["type"] for r in deck["reserve"]], "an execution not presented is held beside the deck"
     assert not {"investment", "team", "credentials"} & set(pres)
     assert pres.index("territory_choice") < pres.index("idea")
     found = validate.run(deck, inp, profile=p)

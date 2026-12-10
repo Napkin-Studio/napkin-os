@@ -1926,7 +1926,7 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
                                                    mandatory={r["id"] for r in reqs if r.get("kind") == "mandatory"}, messages=messages or [],
                                                    scoring=scoring or [], asked=ask.get("asked") or [], core=set((profile or {}).get("core") or []),
                                                    lineup=(profile or {}).get("lineup"), alternatives=(profile or {}).get("alternatives"),
-                                                   moved_out=ask.get("moved") or [], set_aside=(profile or {}).get("set_aside"))
+                                                   moved_out=ask.get("moved") or [], set_aside=(profile or {}).get("set_aside"), routes=routes_asked(reqs))
         deck["meta"]["present"] = present
         mand = {r["id"] for r in reqs if r.get("kind") == "mandatory"}   # deck-lineup-ui: the slides a person may move out, by their id
         movable = {k: v for k, v in movable_ids(S).items()
@@ -3095,17 +3095,23 @@ def _criterion_homes(story: list, pool: list, scoring: list) -> tuple:
     return sole, wanted
 
 
-def _take_lineup(story: list, tail: list, held: dict, built: dict, lineup: list, alts: set, core: set, mandatory: set, target, limit) -> tuple:
+def _take_lineup(story: list, tail: list, held: dict, built: dict, lineup: list, alts: set, core: set, mandatory: set, target, limit,
+                 routes: int = 1) -> tuple:
     """type-flows: the presented story is the type's line-up (a type named twice takes two slides), in the order the arranger gave. Always
     kept: the cover, the brief-gaps questions, a beat the person kept, the core slides, a chart of sourced figures (show_work.sourced_chart, brought
-    back from the held slides when the story lacks one) and a slide that alone carries a mandatory requirement.
-    A line-up type the story lacks is brought back from the held slides at its place. A presented slide outside the line-up moves out, held
-    as an alternative when the type names it so, else for length. Returns ``(story, moved, target)``; the target is unchanged."""
+    back from the held slides when the story lacks one), the questions for the client in the story and a slide that alone carries a
+    mandatory requirement. A line-up type the story lacks is brought back from the held slides at its place. A presented slide outside the line-up moves out, held
+    as an alternative when the type names it so, else for length. ``routes`` (routes_asked): when the client's requirements ask to see two
+    or more routes, that many route slides are in the line-up whatever the type's own line-up says. Returns ``(story, moved, target)``;
+    the target is unchanged."""
     want = {}
     for t in lineup:
         want[t] = want.get(t, 0) + 1
+    if routes > 1:   # the buyer asked to see the routes: they are presented, never held beside the deck
+        want["territory"] = max(want.get("territory", 0), routes)
     from .show_work import sourced_chart   # noqa: PLC0415
     pinned = lambda x: (x["type"] in ("title", "appendix_sources", "requirement_trace") or x.get("role") == "brief_gaps"   # noqa: E731
+                        or (x["type"] == "questions" and x.get("role") != "client_asks")   # the person's questions for the client
                         or (x.get("beat") and x.get("beat_kept")) or x["type"] in core or sourced_chart(x))
     chosen = set()
     for x in story:
@@ -3142,7 +3148,7 @@ def _take_lineup(story: list, tail: list, held: dict, built: dict, lineup: list,
 
 def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set | None = None, messages: list | None = None,
                  scoring: list | None = None, asked: list | None = None, core: set | None = None, lineup: list | None = None,
-                 alternatives: list | None = None, moved_out: list | None = None, set_aside: list | None = None) -> tuple:
+                 alternatives: list | None = None, moved_out: list | None = None, set_aside: list | None = None, routes: int = 1) -> tuple:
     """The ten-slide target (spec.RESERVE): the arranged pitch ``S`` (story, Appendix divider, backup, the client's asks, To supply) becomes
     the presented story alone and the reserve: every slide behind the divider, and any the story still holds past ``present['target']``
     (_trim: never the only presented carrier of a mandatory requirement, a mandated message or a scored criterion's answer, never a beat the
@@ -3178,7 +3184,7 @@ def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set 
     moved, wanted_types = [], None
     if lineup:   # type-flows: the type's line-up is what is presented, in the arranger's order; the rest waits beside the deck
         story, moved, target = _take_lineup(story, tail, held, built, lineup, set(alternatives or []) | set(set_aside or []), core,
-                                            mandatory or set(), target, limit)
+                                            mandatory or set(), target, limit, routes=routes)
         wanted_types = set(lineup) | set(alternatives or []) | core | set(set_aside or [])
         order = list(alternatives or [])   # room left under the target goes to the type's alternatives, in its order: nothing written is wasted
         spare = [y for y in moved if held.get(id(y)) == "backup" and y["type"] in order] + [y for y in tail if y["type"] in order and held.get(id(y)) in ("backup", "over_cap")]

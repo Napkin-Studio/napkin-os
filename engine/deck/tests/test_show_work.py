@@ -141,7 +141,12 @@ def test_a_work_session_presents_every_route_and_the_work_in_ten(on, monkeypatch
     d = assemble.build(inp, _rich(_st(TYPES / "creative_work")), client="Lumen Water", project="Water saving", profile=profiles.load("creative_work"))
     roles = _roles(d)
     assert "territory_choice" in roles and roles.count("territory") in (0, 3)   # every route's slide when all fit, else the routes slide alone
-    assert "idea" in roles[:10] and roles[:10].count("execution") >= 2
+    if spec.RESERVE:   # type-flows (owner, 2026-12-10): the session's line-up is the routes; the idea and executions are alternatives, held beside the deck
+        assert roles[:10].count("territory") == 3 and len(roles) <= 10
+        held = [r["type"] for r in d["reserve"]]
+        assert all(t in roles or t in held for t in ("idea", "execution")), "the work is presented or held, never lost"
+    else:
+        assert "idea" in roles[:10] and roles[:10].count("execution") >= 2
 
 
 def test_the_proposition_is_stage_bs_own_line(on):
