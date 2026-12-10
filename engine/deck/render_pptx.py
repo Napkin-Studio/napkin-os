@@ -3687,9 +3687,12 @@ class Renderer:
                 y = self.head(None, s, dense)
             except NoFit:
                 continue
-            for size in (36, 32, 30, 28, 26, 24):
-                w = min(self.x1 - self.x0 - 0.35, self._cpl_w(size, False, self.th.head))   # the box starts 0.35 in in (the accent bar): it keeps the right margin
-                sp = [self.para(main[1], size, p.fg, self.th.head, line=1.1)]
+            # deck-looks: the 48-character measure counts average letters; text fitted letter by letter (wide W and M) that overfills it at
+            # the smallest size takes the full width before the slide gives up the layout (flag off: the measure only, as before)
+            tries = [(size, False) for size in (36, 32, 30, 28, 26, 24)] + ([(24, True)] if self.th.v3 else [])
+            for size, full in tries:
+                w = self.x1 - self.x0 - 0.35 if full else min(self.x1 - self.x0 - 0.35, self._cpl_w(size, False, self.th.head))   # the box starts 0.35 in in (the accent bar): it keeps the right margin
+                sp = [self.para(main[1], size, p.fg, self.th.head, line=1.1, **({"cpl": None} if full else {}))]
                 su = [self.para(t_, S.body, p.mute, after=6) for _k, t_ in rest]
                 h = self.ph(sp, w) + (0.3 + self.ph(su, min(self.x1 - self.x0, self._cpl_w(S.body))) if su else 0)
                 if y + 0.3 + h <= g.body_end:
@@ -4807,7 +4810,7 @@ class Renderer:
                 rows.append((self._text_of(b), bool(b.get("human")), str(b.get("title") or "").strip()))
         if len(rows) > 5:
             raise NoFit("at most five next steps")
-        lw = self._span(4)
+        lw = self._span(4) if rows else self.x1 - self.x0   # no next steps: the ask takes the whole width, not a 4/12 column beside a hole
         rx = self.x0 + lw + g.G
         rw = self.x1 - rx
         logo = s["type"] in spec.CLOSE_LOGO_TYPES and self._has_logo()   # deck-more-pictures (decision 4): the client's logo signs the close too

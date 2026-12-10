@@ -1062,6 +1062,10 @@ def _v3_body(s, b: "_Slide", bl: list, lid: str, deck: dict, bleed_pt=None, dz=N
         dz = dz or {}
         sz = (f' style="--clr:{round(dz["text"] * 2)}px' + (f';--cll:{round(dz["lead"] * 2)}px' if dz.get("lead") else "")
               + (f';--clh:{round(dz["title"] * 2)}px' if dz.get("title") else "") + '"') if dz.get("text") else ""
+        if not rows:   # no next steps: the ask across the whole width, as the PowerPoint sets it (render_pptx._lay_close_v3)
+            sz = (' style="' + ";".join(f"--{k}:{round(dz[n] * 2)}px" for k, n in (("cll", "lead"), ("clh", "title")) if dz.get(n)) + '"'
+                  if dz.get("lead") or dz.get("title") else "")
+            return f'<div class="body v3 v3cl"{sz}>{hero}<div class="grid one"><div class="l">{stat or ""}{lead}</div></div></div>'
         return (f'<div class="body v3 v3cl"{sz}>{hero}'
                 f'<div class="grid"><div class="l">{stat or ""}{lead}</div><div class="r">{rows}</div></div></div>')
     return ""
@@ -1096,7 +1100,7 @@ LOOK_V3_LAYOUT_CSS = """
 .v3cv{display:flex;flex-direction:column;justify-content:center;padding-bottom:80px}.v3cv .hero{font-size:100px;margin:24px 0 44px}
 .v3cv .lead{font-size:44px;line-height:1.2}.v3cv .lead.small{font-size:28px;color:var(--muted)}
 .v3cl .hero{font-size:var(--clh,84px);margin:24px 0 36px}.v3cl .grid{display:grid;grid-template-columns:4fr 8fr;border-top:1.5px solid var(--ink);padding-top:36px}
-.v3cl .r{border-left:1.5px solid var(--ink);padding-left:36px;display:flex;flex-direction:column;gap:22px}
+.v3cl .grid.one{grid-template-columns:1fr}.v3cl .r{border-left:1.5px solid var(--ink);padding-left:36px;display:flex;flex-direction:column;gap:22px}
 .v3cl .row p{font-size:var(--clr,30px);line-height:1.25}.v3cl{display:flex;flex-direction:column}.v3cl .grid{flex:1}.v3cl .row.todo{outline:2px dashed var(--accent-ink);outline-offset:0;padding:18px 24px}
 section.slide .body.v3cl h1.hero{font-size:var(--clh,84px)}.l-close .body.v3cl{max-width:none}
 .dark .v3cl .grid,.dark .v3cl .r{border-color:var(--dark-text)}
