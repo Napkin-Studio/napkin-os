@@ -98,6 +98,25 @@ impl T {
         Reply { status, etag, body }
     }
 
+    /// Wait for the tenant's catalog to finish its first build: a document written or trashed while
+    /// it builds is put right only by the next watch pass, and these tests read every write at once.
+    async fn catalog_ready(&self) {
+        let tid = napkin_web::tenant::TenantId::parse(&self.tenant).unwrap();
+        for _ in 0..400 {
+            let ws = self.ctx.workspace(&tid);
+            if ws
+                .tenant_store
+                .as_ref()
+                .and_then(|t| t.catalog_store())
+                .is_some_and(|c| c.catalog().ready())
+            {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+        panic!("the catalog never finished its first build");
+    }
+
     async fn library(&self, etag: Option<&str>) -> Reply {
         self.send(
             "GET",
@@ -166,6 +185,8 @@ async fn an_unchanged_library_answers_304_from_the_generations() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn every_writer_ends_the_old_tag() {
     let t = setup().await;
+    t.library(None).await;
+    t.catalog_ready().await;
     let mut tag = t.library(None).await.etag.unwrap();
 
     // a new document
@@ -363,4 +384,41 @@ async fn two_tenants_never_share_a_listing() {
     let (ra, rb) = tokio::join!(a.library(None), b.library(None));
     assert_eq!(T::titles(&ra.body), ["Only in A"]);
     assert_eq!(T::titles(&rb.body), ["Only in B"]);
+}
+
+/// A change only the catalog sees (a file gone from disk, found by its watch) ends the old tag too: the
+/// listing is read from the catalog, so its generation is part of the base (CI, 2026-12-10).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_change_only_the_catalog_sees_ends_the_old_tag() {
+    let t = setup().await;
+    let doc = t.upload("Gone").await;
+    t.library(None).await;
+    t.catalog_ready().await;
+    let first = t.library(None).await;
+    assert!(T::titles(&first.body).contains(&"Gone".to_string()));
+    let tag = first.etag.unwrap();
+    assert_eq!(t.library(Some(&tag)).await.status, StatusCode::NOT_MODIFIED);
+
+    // Removed behind the store's back: no write generation moves.
+    let tid = napkin_web::tenant::TenantId::parse(&t.tenant).unwrap();
+    let ws = t.ctx.workspace(&tid);
+    let ts = ws.tenant_store.clone().unwrap();
+    let name = doc.strip_prefix("doc-").unwrap();
+    std::fs::remove_file(ts.root().join("documents").join(format!("{name}.clan"))).unwrap();
+    let catalog = ts.catalog_store().unwrap();
+    assert_eq!(
+        catalog.tick(),
+        Vec::<String>::new()
+            .into_iter()
+            .chain([doc.clone()])
+            .collect::<Vec<_>>()
+    );
+
+    let r = t.library(Some(&tag)).await;
+    assert_eq!(
+        r.status,
+        StatusCode::OK,
+        "the catalog's change must end the old tag"
+    );
+    assert!(!T::titles(&r.body).contains(&"Gone".to_string()));
 }

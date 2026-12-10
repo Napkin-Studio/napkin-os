@@ -93,12 +93,27 @@ impl Workspace {
     pub fn library_base(&self) -> Option<String> {
         let t = self.tenant_store.as_ref()?;
         let g = t.gens();
+        // The listing is read from the catalog, which takes in a write a moment after the store has
+        // counted it: its own generation (and whether it answers yet) is part of the base, or a poll
+        // between the two caches the old listing under the new write count until the next write
+        // (CI, 2026-12-10: a trashed document still listed).
+        let catalog = t.catalog_store().map_or_else(
+            || "-".to_string(),
+            |c| {
+                format!(
+                    "{}{}",
+                    c.catalog().gen(),
+                    if c.catalog().ready() { "r" } else { "b" }
+                )
+            },
+        );
         Some(format!(
-            "d{}.a{}.r{}.j{}",
+            "d{}.a{}.r{}.j{}.c{}",
             g.doc(),
             g.apps(),
             g.registry(),
-            self.library.runs().gen()
+            self.library.runs().gen(),
+            catalog
         ))
     }
 
