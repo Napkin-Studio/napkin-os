@@ -433,6 +433,7 @@ class Renderer:
         self.sections = []
         self._role = False
         self._kvcards = False   # territory's wide variant sets this: key/value pairs as cards side by side
+        self._kv_icons = None   # deck-graphics: a territory's picked icons, one before (or over) each labelled row of its one kv block
         self._relaxed = False   # last resort for a slide too dense at the body floor: body text may go to the caption floor
         self._minh = 0.0        # the minimum height a stretchable look takes (set by ``stack``, 0 when measuring)
         self.p = self._palette(False)
@@ -1076,24 +1077,34 @@ class Renderer:
     def _b_kv(self, sl, bl, x, y, w, sc):
         """Key and value rows: the key small and bold, the value beside it."""
         S, y0 = self.th.scale, y
+        ic = self._kv_icons if (self._kv_icons and len(self._kv_icons) == len(bl["items"])
+                                and self._lid in ("territory", "territory_wide", "frames_strip")) else None
+        from . import graphics   # noqa: PLC0415
+        isz = graphics.ICON_STEP_IN
         if self._kvcards and 1 < len(bl["items"]) <= 4:
             n, gap = len(bl["items"]), self._gap(sc)
             cw = (w - gap * (n - 1)) / n
             cards = [[self.para(str(k), (S.caption + 1) * sc, self.p.acc_t, bold=True, after=4),
                       *[self.para(t, (S.small - 1) * sc, self.p.card_fg, line=1.05, after=3) for t in _kv_parts(v)]] for k, v in bl["items"]]
-            h = max(self.ph(c, cw - 0.5) for c in cards) + 0.45
+            ih = isz + graphics.ICON_GAP_IN if ic else 0.0
+            h = max(self.ph(c, cw - 0.5) for c in cards) + 0.45 + ih
             for i, c in enumerate(cards):
                 cx = x + i * (cw + gap)
                 self.rect(sl, cx, y, cw, h, fill=self.p.card)
                 self.rect(sl, cx, y, cw, 0.05, fill=self.p.acc_l)
-                self.ptext(sl, cx + 0.25, y + 0.25, cw - 0.5, h - 0.35, c)
+                if ic:
+                    self._icon(sl, ic[i], cx + 0.25, y + 0.25, isz)
+                self.ptext(sl, cx + 0.25, y + 0.25 + ih, cw - 0.5, h - 0.35 - ih, c)
             return h
-        for key, val in bl["items"]:
+        kx = isz + graphics.ICON_GAP_IN if ic else 0.0   # the icon before the label; the label and the value move over by it
+        for i, (key, val) in enumerate(bl["items"]):
             kp = [self.para(str(key), (S.caption + 1) * sc, self.p.mute, bold=True)]
             vp = [self.para(t, (S.body - 1) * sc, self.p.fg, line=1.05, after=3) for t in _kv_parts(val)]
-            h = max(self.ph(vp, w - 1.9), self.ph(kp, 1.7))
-            self.ptext(sl, x, y, 1.7, h, kp)
-            self.ptext(sl, x + 1.9, y, w - 1.9, h, vp)
+            h = max(self.ph(vp, w - 1.9 - kx), self.ph(kp, 1.7), isz if ic else 0.0)
+            if ic:
+                self._icon(sl, ic[i], x, y - 0.04, isz)
+            self.ptext(sl, x + kx, y, 1.7, h, kp)
+            self.ptext(sl, x + 1.9 + kx, y, w - 1.9 - kx, h, vp)
             y += h + 0.14
         return y - y0 - 0.14
 
@@ -2166,6 +2177,12 @@ class Renderer:
         px = self.x1 - pw
         lw = px - self.x0 - 0.4
         parts = [t for t in re.split(r"\s*->\s*", str(sk["text"])) if t.strip()] if sk else []
+        kvs = [b for b in rest if b["kind"] == "kv"]
+        self._kv_icons = None
+        if len(kvs) == 1 and self._icons_on:   # deck-graphics: stage v's icons before the labelled rows (why it fits, mood, risks), when picked
+            from . import designed, graphics   # noqa: PLC0415
+            if graphics.stroke_ok(self.p.fg, self.p.bg):
+                self._kv_icons = designed.picked_icons(self.deck["slides"].get(self._sid) if self._sid else None, len(kvs[0].get("items") or []))
 
         def panel(sl_, y, h):
             """The sketch panel at y, h inches tall (text sized to fit)."""
@@ -2338,15 +2355,24 @@ class Renderer:
         return r
 
     # -- icons (deck-graphics slice 1) ---------------------------------------------------------------------------------------------
-    def _icon_ids(self, headings) -> list | None:
+    def _icon_ids(self, headings, blank_first: bool = False) -> list | None:
         """The icons of one group (graphics.choose: every item a different icon, else None), or None when icons are off for this deck,
         the slide's ink is under 3:1 on its ground, or there is no group."""
         if not self._icons_on or not headings:
             return None
-        from . import graphics   # noqa: PLC0415
+        from . import designed, graphics   # noqa: PLC0415
         if not graphics.stroke_ok(self.p.fg, self.p.bg):
             return None
-        return graphics.choose(list(headings))
+        picked = designed.picked_icons(self.deck["slides"].get(self._sid) if self._sid else None, len(headings), blank_first)   # stage v's pick
+        return picked or graphics.choose(list(headings))
+
+    def _picked_marks(self, n: int) -> list | None:
+        """deck-graphics: the accent markers stage v's checked pick gives a layout that draws them only when picked (a close's next steps,
+        the route cards): ``[(kind, value)]`` or None (the layout clean, as before)."""
+        if not spec.GRAPHICS or not self._sid:
+            return None
+        from . import designed   # noqa: PLC0415
+        return designed.picked_marks(self.deck["slides"].get(self._sid), n, self._icons_on and graphics_ok(self))
 
     def _icon(self, sl, iid, x, y, size):
         """Draw one icon: a native stroke-only freeform (graphics.icon_xml) in the text token, at (x, y) inches, ``size`` inches square.
@@ -3129,7 +3155,7 @@ class Renderer:
                 return self._lay_route_cards(sl, s)
         return self._lay_stack(sl, s)
 
-    def _lay_route_cards(self, sl, s):
+    def _lay_route_cards(self, sl, s, plain=False):
         """The route choice as cards side by side, filling the body (deck-looks round 2, owner 10 Dec 2026): one card per route, its name in the
         display face and its line under it; the recommended route's card (its own words say '(recommended)') carries an accent bar and is
         set on the dark ground, the others on the panel. The table's header is the kicker over the cards; the slide's other lines (the
@@ -3151,6 +3177,9 @@ class Renderer:
         cw_of = lambda k: (W_ - G * (k - 1)) / k   # noqa: E731
         kick = [self._kick(header, 16)] if header else []
         lone = has[0] if two and len(has) == 1 else None
+        marks = None if plain else self._picked_marks(len(rts))   # deck-graphics: a marker over each route's name (beside it on a slim lower card), when picked
+        md, md_lo = (0.55, 0.45) if marks else (0.0, 0.0)
+        mh, mw_lo = (md + 0.25, md_lo + 0.22) if marks else (0.0, 0.0)
         for dense in (False, True):
             try:
                 y0 = self.head(None, s, dense)
@@ -3171,20 +3200,21 @@ class Renderer:
                         ps.append(self.para(line, lsize, fg, line=1.25))
                     cells.append(ps)
                 pads = {i: lpad if geo[i][0] else pad for i in geo}
-                tws = {i: cw_of(geo[i][2]) - 2 * pads[i] for i in geo}
+                tws = {i: cw_of(geo[i][2]) - 2 * pads[i] - (mw_lo if geo[i][0] else 0.0) for i in geo}
                 if lone is not None:   # round 4: one route with its line over the others: its name and its line side by side
                     nw = tws[lone] * 0.4
                     lw_ = tws[lone] - nw - 0.4
-                    need_lone = max(self.ph(cells[lone][:-1], nw), self.ph(cells[lone][-1:], lw_)) + 2 * pad + 0.12
+                    need_lone = max(self.ph(cells[lone][:-1], nw - mh), md, self.ph(cells[lone][-1:], lw_)) + 2 * pad + 0.12   # the marker beside the name
                 if two:   # the lower row is as tall as its names need; the first row takes the rest
-                    lo_h = max(self.ph(cells[i], tws[i]) + 2 * lpad + 0.12 for i in rows_[1])
+                    lo_h = max(max(self.ph(cells[i], tws[i]), md_lo) + 2 * lpad + 0.12 for i in rows_[1])
                     hs = [total - lo_h - G, lo_h]
                 else:
                     hs = [total]
-                need = {i: self.ph(cells[i], tws[i]) + 2 * pads[i] + 0.12 for i in geo}
+                need = {i: (self.ph(cells[i], tws[i]) + mh if not geo[i][0] else max(self.ph(cells[i], tws[i]), md_lo)) + 2 * pads[i] + 0.12
+                        for i in geo}
                 if lone is not None:
                     need[lone] = need_lone
-                ok = all(self._units_fit(designed.route_parts(rts[i][0])[0], nw if i == lone else tws[i],
+                ok = all(self._units_fit(designed.route_parts(rts[i][0])[0], nw - mh if i == lone else tws[i],
                                          cells[i][-1 if not rts[i][2] else -2]["size"], bold=True, font=self.th.head) for i in geo) and \
                     all(need[i] <= hs[geo[i][0]] for i in geo) and hs[0] >= (1.2 if lone is not None else 1.6)
                 if ok:
@@ -3196,7 +3226,8 @@ class Renderer:
             if sl is None:
                 return
             if sl is self._cur and self._sid:
-                self.design_pt[self._sid] = {"name": nsize, "text": lsize, **({"lone": [round(nw, 2), round(lw_, 2)]} if lone is not None else {})}
+                self.design_pt[self._sid] = {"name": nsize, "text": lsize, **({"lone": [round(nw, 2), round(lw_, 2)]} if lone is not None else {}),
+                                             **({"markers": [list(x) for x in marks], "fg": self._mark_fg()} if marks else {})}
             y = self.head(sl, s, dense) + 0.2
             if kick:
                 self.ptext(sl, self.x0, y, W_, self.ph(kick, W_), kick, name="slot:routes")
@@ -3215,11 +3246,18 @@ class Renderer:
                 self.rect(sl, x, yy, cw, 0.12, fill=self.th.accent if rec else p.rule, name="Route bar")
                 pd = lpad if r_ else pad
                 if i == lone:
-                    self.ptext(sl, x + pd, yy + 0.12 + pd, nw, ch - 0.12 - 2 * pd, ps[:-1], name="slot:routes", anchor="middle")
+                    if marks:
+                        self._marker(sl, marks[i][0], marks[i][1], x + pd, yy + 0.12 + (ch - 0.12 - md) / 2, md)
+                    self.ptext(sl, x + pd + mh, yy + 0.12 + pd, nw - mh, ch - 0.12 - 2 * pd, ps[:-1], name="slot:routes", anchor="middle")
                     self.ptext(sl, x + pd + nw + 0.4, yy + 0.12 + pd, lw_, ch - 0.12 - 2 * pd, ps[-1:], name="slot:routes", anchor="middle")
+                elif r_:   # a slim lower card: the marker beside the name
+                    if marks:
+                        self._marker(sl, marks[i][0], marks[i][1], x + pd, yy + 0.12 + (ch - 0.12 - md_lo) / 2, md_lo)
+                    self.ptext(sl, x + pd + mw_lo, yy + 0.12 + pd, cw - 2 * pd - mw_lo, ch - 0.12 - 2 * pd, ps, name="slot:routes", anchor="middle")
                 else:
-                    self.ptext(sl, x + pd, yy + 0.12 + pd, cw - 2 * pd, ch - 0.12 - 2 * pd, ps, name="slot:routes",
-                               **({"anchor": "middle"} if r_ else {}))
+                    if marks:
+                        self._marker(sl, marks[i][0], marks[i][1], x + pd, yy + 0.12 + pd, md)
+                    self.ptext(sl, x + pd, yy + 0.12 + pd + mh, cw - 2 * pd, ch - 0.12 - 2 * pd - mh, ps, name="slot:routes")
                 self._build(sl, m)
             self._rec_slot(sl, "routes")
             if bot:
@@ -3227,6 +3265,8 @@ class Renderer:
                 self.ptext(sl, self.x0, y + sum(hs) + G * (len(hs) - 1) + 0.3, W_, bh, bot, name="slot:question")
                 self._build(sl, m)
             return
+        if marks:   # the markers never cost the cards: without them, as before
+            return self._lay_route_cards(sl, s, plain=True)
         raise NoFit("the routes do not fit as cards")
 
     def _cap_sizes(self, ladder) -> tuple:
@@ -4081,7 +4121,7 @@ class Renderer:
         if self._icons_on and self._fill_big():
             from . import graphics   # noqa: PLC0415
             heads_ = graphics.point_headings(s["blocks"])
-            if len(heads_) == len(pts) + (1 if (bool(fig) and not facts) else 0) and self._icon_ids(heads_):
+            if len(heads_) == len(pts) + (1 if (bool(fig) and not facts) else 0) and self._icon_ids(heads_, bool(fig) and not facts):
                 ih_want = graphics.ICON_POINT_IN + graphics.ICON_GAP_IN
         for bsize in ((40, 36, 32, 30, 28) if self._fill_big() else ()) + (26, 24, 22, 20, 18, 16, 14):   # short points are set large (a lead)
             groups = []
@@ -4102,12 +4142,12 @@ class Renderer:
         if self._icons_on:   # deck-graphics: an icon above each point's words (the anchor's too), at the SAME sizes; else none
             from . import graphics   # noqa: PLC0415
             heads = graphics.point_headings(s["blocks"])
-            icon = self._icon_ids(heads) if len(heads) == len(pts) + (1 if anchor else 0) else None
+            icon = self._icon_ids(heads, anchor) if len(heads) == len(pts) + (1 if anchor else 0) else None
             if icon:
                 ih = graphics.ICON_POINT_IN + graphics.ICON_GAP_IN
                 n = len(hs)
                 right_ok = sum(hs) + n * ih + 2 * (n - 1) * 0.25 <= avail
-                left_ok = not anchor or th_ + 0.4 + fh + ih <= avail
+                left_ok = not anchor or not icon[0] or th_ + 0.4 + fh + ih <= avail
                 if right_ok and left_ok:
                     hs = [h + ih for h in hs]
                 else:
@@ -4123,7 +4163,7 @@ class Renderer:
         self._build(sl, m, title=True)
         if fig:
             m = self._mark(sl)
-            if icon and anchor:
+            if icon and anchor and icon[0]:
                 self._icon(sl, icon[0], self.x0 + pad, bottom - 0.15 - fh - ih, graphics.ICON_POINT_IN)
             self._stack_paras(sl, self.x0 + pad, bottom - 0.15 - fh, ltw, fig, "slot:figure")
             self._build(sl, m)
@@ -4817,7 +4857,7 @@ class Renderer:
 
     _LABEL_VALUE = re.compile(r"^([^:]{2,40}):\s*(.+)$")
 
-    def _lay_close_v3(self, sl, s):
+    def _lay_close_v3(self, sl, s, plain=False):
         """close reworked (deck-look): the ask (the title) as a hero across the content width; under a hairline, the budget given as a figure
         in ink (a 'label: figure' line of the slide's own words) with any statement under it in a 4/12 column, and the next steps as
         hairline rows in the 8/12 column, each list's own heading kept as its kicker; a step a person must supply is a dashed row tagged
@@ -4844,6 +4884,9 @@ class Renderer:
                 rows.append((self._text_of(b), bool(b.get("human")), str(b.get("title") or "").strip()))
         if len(rows) > 5:
             raise NoFit("at most five next steps")
+        marks = self._picked_marks(len(rows)) if len(rows) >= 2 and not plain else None   # deck-graphics: a marker before each next step, when picked
+        md = 0.5 if marks else 0.0
+        mg = md + 0.22 if marks else 0.0
         lw = self._span(4) if rows else self.x1 - self.x0   # no next steps: the ask takes the whole width, not a 4/12 column beside a hole
         rx = self.x0 + lw + g.G
         rw = self.x1 - rx
@@ -4878,7 +4921,7 @@ class Renderer:
                 for t, hum, head in rows:
                     ps = ([self._kick(head, max(13, bsize - 8))] if head else []) + ([self._kick("To supply", 12)] if hum else []) + [self.para(t, bsize, p.fg, line=1.15, cpl=64)]
                     rps.append(ps)
-                    rhs.append(self.ph(ps, rw - 0.5) + (0.24 if hum else 0.0))
+                    rhs.append(max(self.ph(ps, rw - 0.5 - mg), md) + (0.24 if hum else 0.0))
                 need = sum(rhs) + 0.2 * max(0, len(rows) - 1)
                 if need <= avail:
                     fit = (hp, hh, ctop, left, rps, rhs, max(lh, need), avail, lh, need)
@@ -4886,6 +4929,8 @@ class Renderer:
             if fit:
                 break
         if not fit:
+            if marks:   # the markers never cost the close: without them, as before
+                return self._lay_close_v3(sl, s, plain=True)
             raise NoFit("close too full")
         hp, hh, ctop, left, rps, rhs, block, avail, lh, need = fit
         if sl is None:
@@ -4895,7 +4940,7 @@ class Renderer:
         ly, ry = (cy + (block - lh) / 2, cy + (block - need) / 2) if spec.GRAPHICS and left and rows else (cy, cy)
         if sl is self._cur and self._sid:   # the web close sets its rows and its lead at these sizes
             self.design_pt[self._sid] = {"text": rps[0][-1]["size"] if rps else None, "lead": left[-1][0][0]["size"] if left else None,
-                                         "title": hp[0]["size"] if hp else None}
+                                         "title": hp[0]["size"] if hp else None, **({"markers": [list(x) for x in marks], "fg": self._mark_fg()} if marks else {})}
         if logo:
             self._logo(sl, 0.45, CLOSE_LOGO_H)
         m = self._mark(sl)
@@ -4918,7 +4963,12 @@ class Renderer:
             else:
                 if i:
                     self.hairline(sl, rx + 0.1, y - 0.1, self.x1, y - 0.1)
-                self.ptext(sl, rx + 0.3, y, rw - 0.5, h, ps, name="slot:next")
+                if marks:
+                    th_ = self.ph(ps, rw - 0.5 - mg)
+                    self._marker(sl, marks[i][0], marks[i][1], rx + 0.3, y + max(0.0, (th_ - md) / 2) if th_ < 1.2 else y, md)
+                    self.ptext(sl, rx + 0.3 + mg, y + max(0.0, (md - th_) / 2), rw - 0.5 - mg, max(th_, h - max(0.0, (md - th_) / 2)), ps, name="slot:next")
+                else:
+                    self.ptext(sl, rx + 0.3, y, rw - 0.5, h, ps, name="slot:next")
             self._build(sl, m)
             y += h + 0.2
         self._rec_slot(sl, "next")

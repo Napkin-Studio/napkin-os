@@ -236,7 +236,7 @@ def test_6_a_desired_response_in_from_becomes_todays_belief():
 def test_7_a_slide_whose_layout_draws_no_marker_is_offered_none(monkeypatch):
     monkeypatch.setattr(validate, "presented", lambda d: list(d["order"]))
     s = {"type": "objective", "title": "T", "blocks": [{"kind": "bullets", "items": [{"text": "Cut use"}, {"text": "Change a habit"}]}],
-         "layout": {"id": "statement_points"}}
+         "layout": {"id": "emphasis_bar"}}
     deck = {"order": ["s02"], "slides": {"s02": s}}
     assert designed.pick_slides(deck)[0]["can"] == ["none"]
     got = designed.check_pick({"slides": [{"id": "s02", "graphic": "icons", "icons": [designed.allowed_icons()[0], ""], "animation": "build"}]}, deck)

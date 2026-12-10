@@ -209,6 +209,7 @@ class _Slide:
         self.sid = sid       # package 64: the slide's id, for the title's data-part
         self.last = {0: 0}   # build step -> latest reveal delay in it (ms)
         self.icons = None    # deck-graphics: the ids of the icons the pptx drew on this slide, in item order (None: none)
+        self.kv_icons = False  # deck-graphics: the icons stand before a territory's labelled rows (stage v's pick)
 
     def icon(self, i: int, n: int, size_in: float) -> str:
         """The inline SVG of item ``i`` of ``n`` when the pptx drew an icon group of exactly ``n`` here, else ''."""
@@ -272,8 +273,10 @@ class _Slide:
                            for n, r in enumerate(rows[1:]))
             return f'<table class="b-table{" small" if b.get("small") else ""}{hum}"{_pa(p)}><thead>{head}</thead><tbody>{body}</tbody></table>'
         if k == "kv":
+            ki = self.kv_icons and self.icons and len(self.icons) == len(b["items"])
             return f'<dl class="b-kv"{_pa(p)}>' + "".join(
-                self.rv("", f"<dt>{_e(key)}</dt><dd>{_e(val)}</dd>", gap=120, part=_ip(b, n)) for n, (key, val) in enumerate(b["items"])) + "</dl>"
+                self.rv("", f"<dt>{self.icon(n, len(b['items']), 0.36) if ki else ''}{_e(key)}</dt><dd>{_e(val)}</dd>", gap=120, part=_ip(b, n))
+                for n, (key, val) in enumerate(b["items"])) + "</dl>"
         if k == "fromto":
             a = self.rv("ft from", f'<div class="cap">From</div><p>{_e(b["from"])}</p>', gap=260)
             arrow = self.rv("ft-arrow", '<svg viewBox="0 0 80 40" aria-hidden="true"><path d="M4 20H70M54 6l16 14-16 14"/></svg>', gap=260)
@@ -555,6 +558,24 @@ def _cols(dz: dict) -> str:
     return f";--cols:{c[0]:g}fr {c[1]:g}fr" if len(c) == 2 and all(isinstance(x, (int, float)) and x > 0 for x in c) else ""
 
 
+def _mk(kind: str, val: str, i: int, px: int = 0) -> str:
+    """One accent marker as the pptx draws it (render_pptx._marker): the disc with the icon its pick named, else the item's number."""
+    from . import graphics   # noqa: PLC0415
+    inner = graphics.icon_svg(val, 0.36, "icon mk-i") if kind == "icon" and val in graphics.icons() else _e(val if kind == "number" else f"{i + 1:02d}")
+    return f'<span class="mk"{f" style=--mk:{px}px" if px else ""}>{inner}</span>'
+
+
+def _dz_marks(dz: dict | None, n: int) -> list | None:
+    """The markers the pptx recorded for a layout that draws them only when picked (``dz['markers']``), or None."""
+    m = [tuple(x) for x in (dz or {}).get("markers") or []]
+    return m if len(m) == n and n else None
+
+
+def _mkfg(dz: dict | None) -> str:
+    fg = str((dz or {}).get("fg") or "")
+    return f";--mkfg:#{fg}" if re.fullmatch(r"[0-9A-Fa-f]{6}", fg) else ""
+
+
 def _designed_body(s, b: "_Slide", bl: list, lid: str, dz: dict | None) -> str:
     """deck-looks on the web: numbered_points and statement_quote as the pptx draws them (render_pptx._lay_numbered_points,
     _lay_statement_quote), at the sizes it set (``dz``: icons[sid]['design'], 2 px a point) and with the same markers. '' when the slide
@@ -670,13 +691,14 @@ def _designed_body(s, b: "_Slide", bl: list, lid: str, dz: dict | None) -> str:
         tb = next((x for x in bl if x["kind"] == "table"), None)
         cards, low = "", ""
         two = any(r[2] for r in rts) and not all(r[2] for r in rts)   # round 3: the routes with their line first and larger, the others by name under them
+        rmarks = _dz_marks(dz, len(rts))   # deck-graphics: a marker over each route's name, where the pptx drew one
         for i, (name, rec, line, kv) in enumerate(rts):
             b.f += 1
             own = tb is None and kv is not None   # the approach: the card is the list's item, name and line in one
             ln = b.rv("rt-l", _e(line), "p", 120, part=None if own else (_ip(kv[0], kv[1]) if kv else None)) if line else ""
             base, tag = designed.route_parts(name)
             card = (f'<div class="rt{" rec" if rec else ""}"{_pa(_ip(kv[0], kv[1]) if own else _ip(tb, i + 1))}><i class="rt-bar"></i>{_kick(b, tag, "rt-k") if tag else ""}'
-                    f'{b.rv("rt-n", _e(base), "p", 120)}{ln}</div>')
+                    f'{b.rv("rt-m", _mk(*rmarks[i], i), "div", 80) if rmarks else ""}{b.rv("rt-n", _e(base), "p", 120)}{ln}</div>')
             if two and not line:
                 low += card
             else:
@@ -688,7 +710,7 @@ def _designed_body(s, b: "_Slide", bl: list, lid: str, dz: dict | None) -> str:
         kick = _kick(b, header) if header else ""
         nh = sum(1 for r in rts if r[2]) if two else len(rts)
         lows = f'<div class="rt-row lo n{len(rts) - nh}">{low}</div>' if two else ""
-        return (f'<div class="body v3 dz dz-rt" style="--rtn:{npx}px;--rtl:{lpx}px">{title}{kick}<div class="rt-row n{nh}">{cards}</div>'
+        return (f'<div class="body v3 dz dz-rt" style="--rtn:{npx}px;--rtl:{lpx}px{_mkfg(dz) if rmarks else ""}">{title}{kick}<div class="rt-row n{nh}">{cards}</div>'
                 f'{lows}{foot}</div>')
     if lid == "placeholder_card":   # deck-looks round 2: what a person must supply as dashed cards filling the body, as the pptx draws them
         from .render_pptx import CHIP, TAG   # noqa: PLC0415
@@ -958,9 +980,10 @@ def _v3_body(s, b: "_Slide", bl: list, lid: str, deck: dict, bleed_pt=None, dz=N
                     fig += _kick(b, lab) + b.rv("fig-d" + _caps(facts[key]), _e(facts[key]), "b", 120)
             fig = f'<div class="fig">{fig}</div>'
         rows = ""
+        off = 1 if (b.icons and not facts and len(pts) > 2 and len(b.icons) == len(pts) - 1) else 0   # the pptx left the anchor point without one
         for i, (h, x, it, cap) in enumerate(pts):
             b.f += 1
-            inner = (b.icon(i, len(pts), 0.5) if b.icons else "") + (_kick(b, h) if h else "") + b.rv("pt-t" + (" it" if it else ""), _e(x), "p", 120) + (f'<p class="capn">{_e(cap)}</p>' if cap else "")
+            inner = ((b.icon(i - off, len(pts) - off, 0.5) if i >= off else "") if b.icons else "") + (_kick(b, h) if h else "") + b.rv("pt-t" + (" it" if it else ""), _e(x), "p", 120) + (f'<p class="capn">{_e(cap)}</p>' if cap else "")
             rows += f'<div class="pt"{_pa(pps[i])}>{inner}</div>'
         return (f'<div class="body v3 v3sp"><div class="sp-l">{title}{fig}</div>'
                 f'<div class="sp-r">{rows}</div></div>')
@@ -1050,6 +1073,8 @@ def _v3_body(s, b: "_Slide", bl: list, lid: str, deck: dict, bleed_pt=None, dz=N
     if lid == "close":
         import re as _re
         stat, lead, rows = None, "", ""
+        cmarks = _dz_marks(dz, sum(len(x.get("items") or []) if x["kind"] in ("bullets", "kv") else 1 for x in bl if x["kind"] in ("bullets", "kv", "card")))
+        ri = 0
         for x in bl:
             if x["kind"] in ("statement", "text", "small") and text(x):
                 mm = _re.match(r"^([^:]{2,40}):\s*(.+)$", text(x))
@@ -1066,10 +1091,15 @@ def _v3_body(s, b: "_Slide", bl: list, lid: str, deck: dict, bleed_pt=None, dz=N
                     hum = isinstance(i, dict) and i.get("human")
                     words = f"{i[0]}: {i[1]}" if isinstance(i, (list, tuple)) else _item_text(i)
                     head = _kick(b, x.get("title") or "") if n == 0 and x.get("title") else ""
-                    rows += f'<div class="row{" todo" if hum else ""}"{_pa(ipart(n))}>{head}{_kick(b, "To supply") if hum else ""}{b.rv("", _e(words), "p", 100)}</div>'
+                    if cmarks and ri < len(cmarks):   # deck-graphics: the marker the pptx drew before this next step
+                        rows += (f'<div class="row mkr"{_pa(ipart(n))}>{b.rv("", _mk(*cmarks[ri], ri), "div", 80)}<div>{head}'
+                                 f'{b.rv("", _e(words), "p", 100)}</div></div>')
+                    else:
+                        rows += f'<div class="row{" todo" if hum else ""}"{_pa(ipart(n))}>{head}{_kick(b, "To supply") if hum else ""}{b.rv("", _e(words), "p", 100)}</div>'
+                    ri += 1
         dz = dz or {}
         sz = (f' style="--clr:{round(dz["text"] * 2)}px' + (f';--cll:{round(dz["lead"] * 2)}px' if dz.get("lead") else "")
-              + (f';--clh:{round(dz["title"] * 2)}px' if dz.get("title") else "") + '"') if dz.get("text") else ""
+              + (f';--clh:{round(dz["title"] * 2)}px' if dz.get("title") else "") + (_mkfg(dz) if cmarks else "") + '"') if dz.get("text") else ""
         if not rows:   # no next steps: the ask across the whole width, as the PowerPoint sets it (render_pptx._lay_close_v3)
             sz = (' style="' + ";".join(f"--{k}:{round(dz[n] * 2)}px" for k, n in (("cll", "lead"), ("clh", "title")) if dz.get(n)) + '"'
                   if dz.get("lead") or dz.get("title") else "")
@@ -1179,6 +1209,7 @@ def slide_views(deck, inp, findings: list | None = None, assets_dir=None, pictur
         b = _Slide(inp, sid)
         if icons and sid in icons:   # deck-graphics: exactly the icons the pptx drew (render_pptx's ``icons``)
             b.icons = list(icons[sid]["ids"])
+            b.kv_icons = icons[sid].get("layout") in ("territory", "territory_wide", "frames_strip") and bool(s.get("graphic"))
         v3 = bool(spec.LOOK_V3)
         dark = s["type"] in (dark_types(v3) if v3 else DARK_TYPES)
         logo = _cover_logo(deck, assets_dir, dark) if s["type"] in ("title",) + spec.CLOSE_LOGO_TYPES else None   # the close is signed too (decision 4)
@@ -1293,7 +1324,18 @@ def graphics_css(markup: str) -> str:
             + (FRAME_CSS if 'class="mockup"' in markup else "")
             + (GRAPHICS_CSS if ('class="body v3 g-diag"' in markup or 'class="body v3 g-chartsl' in markup) else "")
             + (DESIGNED_CSS if 'class="body v3 dz ' in markup else "")
-            + (EXEC_CSS if 'class="body split exec" style="' in markup else ""))
+            + (EXEC_CSS if 'class="body split exec" style="' in markup else "")
+            + (MARKER_CSS if ('class="row mkr"' in markup or 'class="rv rt-m"' in markup or '<dt><svg' in markup) else ""))
+
+
+#: deck-graphics: the markers a pick adds to a close's next steps, the route cards and a territory's labelled rows (only when drawn).
+MARKER_CSS = """
+.v3cl .row.mkr{display:grid;grid-template-columns:72px 1fr;column-gap:32px;align-items:center}
+.v3cl .mk{width:72px;height:72px;border-radius:50%;background:var(--accent);color:var(--mkfg,var(--ink));display:flex;align-items:center;justify-content:center;font:700 26px/1 var(--head)}
+.v3cl .mk svg{width:42px;height:42px}.dz-rt .rt-m{margin-bottom:36px}.dz-rt .rt-row.lo .rt{display:flex;align-items:center;gap:32px}.dz-rt .rt-row.lo .rt-m{margin:0}
+.dz-rt .rt-row.lo .mk{width:64px;height:64px;font-size:24px}.dz-rt .rt-row.lo .mk svg{width:38px;height:38px}.dz-rt .mk{width:80px;height:80px}.dz-rt .mk svg{width:46px;height:46px}
+.b-kv dt .icon{width:52px;height:52px;vertical-align:middle;margin-right:18px}
+"""
 
 
 #: deck-looks round 3: an execution's copy at the pptx's sizes (``_exec_sizes``), only where the pptx recorded them.
