@@ -2018,7 +2018,7 @@ class Renderer:
             self._build(sl, m)
             m = self._mark(sl)
             self._paint_mockup(sl, sc)
-            self._mockup_pill(sl, box[0], box[1] + box[3] + 0.18)
+            self._mockup_pills(sl, sc, box[0], box[1] + box[3] + 0.18)
             self._build(sl, m)
             self.mockups[self._sid] = {"kind": sc.kind, "pictures": list(sc.slots), "typographic": not sc.slots, "box": [round(v, 4) for v in box]}
             return
@@ -2089,16 +2089,30 @@ class Renderer:
                 self._build(sl, m)
             m = self._mark(sl)
             self._paint_mockup(sl, sc)
-            self._mockup_pill(sl, sc.box[0], sc.box[1] + sc.box[3] + 0.18)
+            self._mockup_pills(sl, sc, sc.box[0], sc.box[1] + sc.box[3] + 0.18)
             self._build(sl, m)
             self.mockups[self._sid] = {"kind": sc.kind, "pictures": list(sc.slots), "typographic": not sc.slots,
                                        "box": [round(v, 4) for v in sc.box], "words_top": round(y, 4)}
             return
         raise NoFit("storyboard does not fit")
 
+    def _mockup_pills(self, sl, sc, x, y):
+        """The labels under a mock-up scene: the picture's own label (Illustrative, unless a person approved it) and then
+        'Mock-up', as under every other drawn frame (_pills); a typographic scene (no picture drawn) carries 'Mock-up' alone."""
+        im = self._scene_picture(sc)
+        return self._pills(sl, x, y, im) if im is not None else x + self._mockup_pill(sl, x, y)
+
+    def _scene_picture(self, sc):
+        """The first picture a mock-up scene draws that still carries its own label (not approved, not a designed panel), or None."""
+        for slot in sc.slots:
+            im = self._pics.get(slot)
+            if im is not None and not im.get("probe") and im.get("status") != "approved" and not images.is_panel(im):
+                return im
+        return None
+
     def _paint_mockup(self, sl, sc):
         """Paint a mock-up scene's ops from native shapes in the theme's tokens; a picture op draws the slot's picture (cropped to cover,
-        no label of its own: the scene carries 'Mock-up')."""
+        no label on it: the labels row under the scene carries its own label and 'Mock-up', _mockup_pills)."""
         th = self.th
         col = {"ink": th.ink, "paper": th.paper, "panel": th.panel, "rule": th.rule, "mute": th.mute, "accent": th.accent,
                "accent_ink": th.accent_ink, "on_dark": th.on_dark}

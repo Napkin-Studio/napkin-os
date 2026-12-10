@@ -350,10 +350,12 @@ class _Slide:
 
 
 def _mockup(im: dict | None = None, label: str = "") -> str:
-    """The labels under a frame or a strip: the picture's own (unless approved), then the fixed 'Mock-up'."""
+    """The labels under a frame, a strip or a mock-up scene: the picture's own (unless approved; never on a designed panel), then the fixed
+    'Mock-up'. Owner, 2026-12-10: every picture drawn anywhere carries the deck's label until a person approves it, a mock-up's too (the
+    picture plan once left a frame with 'Mock-up' alone), as the pptx's _pills draws it."""
     own = ""
-    if im is not None and im.get("status") != "approved" and (not spec.PICTURE_PLAN or images.to_check(im)):   # the picture plan: one label on a frame, Mock-up (a Production picture to check keeps its own)
-        flagged = im.get("status") == "flagged"
+    if im is not None and im.get("status") != "approved" and not images.is_panel(im):
+        flagged = (im.get("status") == "flagged" and not spec.PICTURE_PLAN) or images.to_check(im)   # the picture plan: never the red mark (a picture to check is marked)
         own = f'<span class="mockup own{" flagged" if flagged else ""}">{_e(images.picture_label(im, label) + images.flag_suffix(im))}</span>'
     return own + f'<span class="mockup">{_e(spec.MOCKUP_LABEL)}</span>'
 
@@ -409,10 +411,10 @@ def _framed_markup(s: dict, got: list, deck: dict, fig, label: str) -> tuple | N
 
 
 def _mock_markup(sid: str, s: dict, b: "_Slide", deck: dict, blocks: list, drawn: dict, pictures: dict, src, box=None,
-                 from_pptx: bool = False, assets_dir=None) -> tuple | None:
+                 from_pptx: bool = False, assets_dir=None, label: str = "Illustrative") -> tuple | None:
     """spec.MOCKUPS on the web: ``(body, scene, class)`` for an execution drawn as a mock-up (mockup.applies), or None. The left column holds
     the role, the copy the ad does not carry and the answer; the scene is mockup.scene at the pptx's own box, as one inline SVG placed
-    absolutely on the stage, with the 'Mock-up' label under it."""
+    absolutely on the stage, with the labels under it: the drawn picture's own (``label``, unless approved), then 'Mock-up'."""
     from . import mockup   # noqa: PLC0415
     from .theme import Grid, get_theme   # noqa: PLC0415
     if not mockup.applies(deck, sid, s) or (from_pptx and not box):   # with the pptx's record: only where it drew one, in its box
@@ -435,9 +437,15 @@ def _mock_markup(sid: str, s: dict, b: "_Slide", deck: dict, blocks: list, drawn
                          src(pics[slot]["asset"], pictures[pics[slot]["asset"]]) if slot in pics else "")
     px = mockup.PX
     scene = (f'<div class="mock-scene"{_pa(_bp(cp))} style="position:absolute;left:{box[0] * px:.0f}px;top:{box[1] * px:.0f}px;width:{box[2] * px:.0f}px">'
-             f'{mockup.svg(sc, href)}<div class="f-pills"><span class="mockup">{_e(spec.MOCKUP_LABEL)}</span></div></div>')
+             f'{mockup.svg(sc, href)}<div class="f-pills">{_mockup(_scene_picture(sc, pics), label)}</div></div>')
     body = f'<div class="body col mock-left" style="max-width:{lw * px:.0f}px">{b.blocks(rest)}</div>'
     return body, scene, "mock-ex"
+
+
+def _scene_picture(sc, pics: dict) -> dict | None:
+    """The first picture a mock-up scene draws that still carries its own label (not approved, not a designed panel), or None: the pptx's
+    Renderer._scene_picture."""
+    return next((pics[k] for k in sc.slots if k in pics and pics[k].get("status") != "approved" and not images.is_panel(pics[k])), None)
 
 
 def data_uri(aid: str, path: Path) -> str:
@@ -1196,7 +1204,7 @@ def slide_views(deck, inp, findings: list | None = None, assets_dir=None, pictur
         if v3lid in DESIGNED_WEB and not _designed_body(s, _Slide(inp), _sb, v3lid, None):   # deck-looks: a slide that no longer reads as one
             v3lid = None
         mock = (_mock_markup(sid, s, b, deck, _sb, drawn, pictures or {}, src, (icons or {}).get(sid, {}).get("mockup_box"),
-                             icons is not None, assets_dir) if spec.MOCKUPS else None)
+                             icons is not None, assets_dir, plabel) if spec.MOCKUPS else None)
         if mock:   # spec.MOCKUPS: the execution as the work in situ, the same scene the pptx paints (deck/mockup.py)
             title = b.rv("title", _e(s["title"]), "h1", 220, part=b.tp())
             body, pic_html, pic_cls = mock

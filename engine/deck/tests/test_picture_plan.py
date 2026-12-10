@@ -209,7 +209,7 @@ def test_a_retry_that_fits_is_kept(tmp_path, monkeypatch, plan_on):
 def test_no_render_says_flagged_and_a_flagged_picture_is_not_drawn(plan_on):
     im = {"status": "flagged", "asset": "img_a"}
     assert "Flagged" not in render_web._mockup(im, "Illustrative")
-    assert render_web._mockup(im, "Illustrative").count("mockup") >= 1 and "Illustrative" not in render_web._mockup(im, "Illustrative")
+    assert render_web._mockup(im, "Illustrative").count("mockup") >= 1 and "Illustrative" in render_web._mockup(im, "Illustrative")   # the label stays until a person approves
     deck = {"assets": {"img_a": {"rights": "generated"}}, "order": ["s1"],
             "slides": {"s1": {"type": "idea", "slots": {"picture": {"kind": "image", "image": im}}}}}
     assert images.drawn(deck, "review") == {}
