@@ -421,7 +421,9 @@ def voice_block(inp) -> str:
     if not v:
         return ""
     return ("\n<brand_voice>How the client's brand speaks: write the copy lines (copy[]) of these executions in this voice. It is a style guide "
-            "only, for copy lines only: never evidence, never cite it, take no fact, figure, claim or name from it, and let it change no other field.\n"
+            "only, for copy lines only: never evidence, never cite it, take no fact, figure, claim or name from it, and let it change no other field. "
+            "Its do and don't rules bind every copy line: a line that breaks one is taken off the work. Where a figure the sources state would break a "
+            "rule (a percentage where the voice asks for litres), leave that figure off the copy line; never turn it into a figure the sources do not state.\n"
             + json.dumps(v, ensure_ascii=False) + "\n</brand_voice>")
 
 

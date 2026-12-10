@@ -598,12 +598,14 @@ def close_blocks(line: str | None, date: str | None, gaps: bool, close: dict | N
     return [{"kind": "statement", "text": stmt, "basis": "proposal"}, {"kind": "bullets", "items": rows}]
 
 
-def client_asks(questions: list, supply: list, date: str | None) -> list:
-    """The appendix list of what the client can give, as questions, said once: the brief's questions, then what a 'To supply' slide
-    waits for from the client (CLIENT_ASKS), then the decision date when the inputs give none."""
+def client_asks(questions: list, supply: list, date: str | None, later: list | None = None) -> list:
+    """The appendix list of what the client can give, as questions, said once: the brief's questions (and what the research asks the client
+    to confirm), then what a 'To supply' slide waits for from the client (CLIENT_ASKS), then the decision date when the inputs give none,
+    then ``later`` (deck-carry fix 1: what the research did not cover)."""
     out = list(questions) + [CLIENT_ASKS[x["type"]] for x in supply if x.get("type") in CLIENT_ASKS]
     if not date:
         out.append(DECISION_ASK)
+    out += list(later or [])
     seen, uniq = set(), []
     for q in out:
         k = re.sub(r"\W+", " ", str(q).lower()).strip()

@@ -662,7 +662,8 @@ def test_fold_asks_keeps_a_stated_date_and_says_it_once():
              {"type": "questions", "title": "Q", "blocks": [{"kind": "bullets", "items": [{"text": "The brief contradicts itself. Is the budget 380k or 450k?"}]}]}]
     assert assemble.fold_asks(story, ["Is the budget 380k or 450k?", "Does Biscuit stay?", "Who decides?", "A third?"], "2 March")
     items = [i["text"] for i in story[0]["blocks"][1]["items"]]
-    assert items == ["Does Biscuit stay?", "Who decides?", "A decision by 2 March."] and story[0]["notes"] == ""   # said once, two at most
+    assert items == ["Does Biscuit stay?", "Who decides?", "A decision by 2 March."]   # said once, two at most
+    assert story[0]["notes"] == "Also to ask:\n- A third?", "deck-carry fix 1: an ask the close has no room for is the presenter's, in the notes"
     long = [{"type": "next_step", "title": "Agree", "blocks": finish_blocks(None), "notes": ""}]
     assert not assemble.fold_asks(long, [" ".join(["word"] * 40) + "?"], None)   # an ask past the lean budget is not folded
 

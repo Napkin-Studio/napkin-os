@@ -1253,13 +1253,13 @@ def apply_research_notes(inp: "Inputs", doc_id: str, data: dict) -> dict:
     for c in rep.get("confirm") or []:
         if isinstance(c, dict) and str(c.get("label") or "").strip():
             qs.append({"question": f"Can you confirm {str(c['label']).strip().rstrip('.?')}?", "why": f"Research: not yet confirmed. {str(c.get('why') or '').strip()}".strip(),
-                       "priority": "normal", "from": "research"})
+                       "priority": "normal", "from": "research", "ask": "confirm"})
     for n in rep.get("not_researched") or []:
         if isinstance(n, dict) and str(n.get("lens") or "").strip():
             where = f" in {str(n['market']).strip()}" if str(n.get("market") or "").strip() else ""
             lens = str(n["lens"]).replace("_", " ").strip()
             qs.append({"question": f"What do you know about {lens}{where}?", "why": f"Research did not cover it: {str(n.get('reason') or '').strip()}".strip().rstrip(":"),
-                       "priority": "normal", "from": "research"})
+                       "priority": "normal", "from": "research", "ask": "not_researched"})
     for q in qs:
         if got["questions"] >= RESEARCH_QUESTIONS_MAX:
             break
@@ -1294,8 +1294,11 @@ def ideation_material(doc: dict, route_ids: list, inp: "Inputs") -> dict | None:
     insights = []
     for i in sorted(linked or pool, key=rank)[:IDEATION_INSIGHTS_MAX]:
         refs = [e for e in i.get("evidence") or [] if isinstance(e, str) and (e in inp.facts or e in inp.findings) and e not in inp.rejected_pins]
+        behind = [str(t.get("name") or t.get("id")) for t in routes if i.get("id") in (t.get("evidence") or [])]
         insights.append({k: v for k, v in {"text": str(i["text"]).strip(), "kind": i.get("kind"), "strength": i.get("strength"), "refs": refs,
-                                           "derived": True if i.get("derived") else None}.items() if v})
+                                           "derived": True if i.get("derived") else None,
+                                           "chosen_upstream": True if i.get("ticked") else None,   # deck-carry fix 2: a person ticked it on the board
+                                           "behind_routes": behind or None}.items() if v})
     finds = []
     for f in doc.get("finds") or []:
         if len(finds) >= IDEATION_FINDS_MAX:
@@ -1317,3 +1320,40 @@ def brand_voice(brand: dict | None) -> dict | None:
     rules = [{"kind": r.get("kind") if r.get("kind") in ("do", "dont") else "do", "text": str(r["text"]).strip()}
              for r in v.get("rules") or [] if isinstance(r, dict) and str(r.get("text") or "").strip()][:16]
     return {k: x for k, x in {"tone": tone, "rules": rules}.items() if x} or None
+
+
+#: A quoted phrase in a voice rule: 'x', "x", ‘x’ or “x”.
+_VOICE_QUOTED = re.compile(r"(?<!\w)[\"“‘']([^\"“”‘’]{2,60}?)[\"”’'](?!\w)")
+#: Words before a quoted phrase that make it banned in a 'do' rule ("…, never 'consumers'").
+_VOICE_NEG = re.compile(r"(?i)\b(?:never|not|no|don't|do not|avoid|without)\b[^\"“‘']{0,24}$")
+#: A rule that asks for no percentages in the copy ("real litres, not abstract percentages").
+_VOICE_NO_PERCENT = re.compile(r"(?i)\b(?:not|no|never|avoid|without|instead of)\b[^.;]{0,30}\bpercent(?:ages?|s)?\b")
+_PERCENT = re.compile(r"\d\s*%|\bper\s?cent\b|\bpercent\b", re.I)
+
+
+def voice_checks(voice: dict | None) -> list:
+    """deck-carry fix 3 (owner, 2026-12-10: the voice's rules are part of the check copy is held to): what code can test of a Brand Clan's voice
+    rules, ``[{rule, kind: "phrase"|"percent", phrase?}]``. A 'dont' rule bans every phrase it quotes; a 'do' rule bans a phrase it quotes
+    after never/not/no ("your home, never 'consumers'"); a rule that asks for no percentages bans a percentage in a copy line. A rule code
+    cannot test (tone, warmth) is left to the writer's prompt. Empty with no voice."""
+    out = []
+    for r in (voice or {}).get("rules") or []:
+        text = str(r.get("text") or "")
+        for m in _VOICE_QUOTED.finditer(text):
+            ph = m.group(1).strip()
+            if ph and (r.get("kind") == "dont" or _VOICE_NEG.search(text[:m.start()])):
+                out.append({"rule": text, "kind": "phrase", "phrase": ph})
+        if _VOICE_NO_PERCENT.search(text):
+            out.append({"rule": text, "kind": "percent"})
+    return out
+
+
+def breaks_voice(line: str, checks: list) -> str | None:
+    """The voice rule a copy line breaks (voice_checks), or None."""
+    s = str(line or "")
+    for c in checks or []:
+        if c["kind"] == "percent" and _PERCENT.search(s):
+            return c["rule"]
+        if c["kind"] == "phrase" and re.search(r"(?i)(?<!\w)" + re.escape(c["phrase"]) + r"(?!\w)", s):
+            return c["rule"]
+    return None
