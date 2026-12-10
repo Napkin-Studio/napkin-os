@@ -275,7 +275,9 @@ def test_a_tender_holds_to_the_limit_written_in_its_prompt():
     st["a"]["rules"] = []   # the stage a rule is gone: the prompt still says it
     assert assemble.stated_limit(inp)["max_slides"] == 20
     deck = assemble.build(_long_doc(inp), st, client="Harbour", project="Recycling", profile=profiles.load("tender_response"))
-    assert deck["meta"]["length"] == {"max_slides": 20, "minutes": 30, "source": "the prompt's stated limit"}
+    # deck-pdftender: the tender follows its stated limit within the type's cap (18); the stated figure is kept beside it
+    ln = deck["meta"]["length"]
+    assert (ln["max_slides"], ln["stated"], ln["follows_stated"], ln["minutes"], ln["source"]) == (18, 20, True, 30, "the prompt's stated limit")
     assert len(validate.presented(deck)) <= 20
 
 
@@ -285,7 +287,8 @@ def test_a_prompt_only_build_is_a_sketch_of_at_most_ten_slides_and_the_cover_say
         inp = inputs.load(None, prompt_text=(TYPES / pid / "prompt.txt").read_text().strip())
         deck = assemble.build(inp, _st(TYPES / pid), client="Client", project="Project", profile=profiles.load(pid))
         pres = validate.presented(deck)
-        assert len(pres) <= spec.SKETCH_MAX_SLIDES == 10, pid
+        # deck-pdftender: a tender whose prompt states its own limit follows that limit (never more than 15 presented), not the sketch cap
+        assert len(pres) <= (15 if pid == "tender_response" else spec.SKETCH_MAX_SLIDES) and spec.SKETCH_MAX_SLIDES == 10, pid
         cover = deck["slides"][pres[0]]
         if spec.FINISH:   # production: nothing for the agency is printed on a slide; the sketch label is the cover's speaker note
             assert spec.SKETCH_LABEL in cover["notes"] and not any(b.get("text") == spec.SKETCH_LABEL for b in cover["blocks"]), pid
