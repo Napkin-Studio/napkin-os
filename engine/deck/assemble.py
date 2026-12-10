@@ -346,6 +346,93 @@ def _dedupe_blocks(title: str, blocks: list, claims: list) -> list:
     return out
 
 
+#: say_once: the text blocks in the order a reader meets them (title first): the most prominent copy of a sentence is the one kept.
+_PROMINENT = ("statement", "callout", "quote", "card", "text")
+#: Two sentences are the same when their words match (case and punctuation ignored), or when one holds the other whole and is at most this
+#: much longer (a longer one that adds a clause of its own says something more, and stays).
+SAME_RATIO = 1.5
+
+
+def _same(a: str, b: str) -> bool:
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    short, long_ = (a, b) if len(a.split()) <= len(b.split()) else (b, a)
+    return len(short.split()) >= 3 and f" {short} " in f" {long_} " and len(long_.split()) <= SAME_RATIO * len(short.split())
+
+
+def say_once(deck: dict) -> list:
+    """A slide never says the same sentence twice (owner, 2026-12-10: an investor 'problem' slide said 'Farms lose water to guesswork.' as its
+    title, its statement and its one point). Per slide, in reading order (the title, then statement, callout, quote, card and text blocks,
+    then bullet points, then small print), a block or a bullet point whose words are the same as one already said (_same: case and
+    punctuation ignored, or one holding the other whole) is dropped; the first, most prominent, stays. The refs a dropped one carried move to
+    the one kept (a block or point keeps them in its refs; the title's go into the slide's claims), so the footnotes lose nothing. A bullets
+    block left empty goes. Never touched: ad copy (an execution slide), a slide the person pinned, a placeholder they fill, internal notes.
+    Every deck type. Returns ``[{slide, dropped}]``."""
+    out = []
+    for sid in deck.get("order") or []:
+        sl = deck["slides"].get(sid)
+        if not isinstance(sl, dict) or sl.get("type") == "execution" or sl.get("pinned"):
+            continue
+        kept = [(spec.norm_text(sl.get("title") or ""), None)]   # (words, the dict that holds refs; None: the title)
+        dropped = []
+
+        def seen(t: str):
+            return next((h for w, h in kept if _same(w, t)), False)
+
+        def move_refs(refs, holder):
+            refs = [r for r in refs or [] if isinstance(r, str)]
+            if not refs:
+                return
+            if holder is None:
+                if not any(set(refs) <= set(c.get("refs") or []) for c in sl.get("claims") or [] if isinstance(c, dict)):
+                    sl.setdefault("claims", []).append({"text": str(sl.get("title") or ""), "refs": refs, "basis": "sourced"})
+            else:
+                holder["refs"] = list(dict.fromkeys(list(holder.get("refs") or []) + refs))
+
+        blocks = sl.get("blocks") or []
+        gone = set()
+        order = ([b for k in _PROMINENT for b in blocks if b.get("kind") == k] + [b for b in blocks if b.get("kind") == "bullets"]
+                 + [b for b in blocks if b.get("kind") == "small"])
+        for b in order:
+            if b.get("human") or b.get("internal"):
+                continue
+            if b.get("kind") == "bullets":
+                items = []
+                for it in b.get("items") or []:
+                    txt = it.get("text") if isinstance(it, dict) else it if isinstance(it, str) else None
+                    if txt is None or (isinstance(it, dict) and it.get("human")):
+                        items.append(it)
+                        continue
+                    t = spec.norm_text(txt)
+                    h = seen(t)
+                    if t and h is not False:
+                        move_refs(it.get("refs") if isinstance(it, dict) else None, h)
+                        dropped.append(str(txt))
+                        continue
+                    if t:
+                        kept.append((t, it if isinstance(it, dict) else b))
+                    items.append(it)
+                if len(items) != len(b.get("items") or []):
+                    b["items"] = items
+                    if not items:
+                        gone.add(id(b))
+                continue
+            t = spec.norm_text(b.get("text") or "")
+            h = seen(t) if t else False
+            if t and h is not False:
+                move_refs(b.get("refs"), h)
+                dropped.append(str(b.get("text")))
+                gone.add(id(b))
+            elif t:
+                kept.append((t, b))
+        if dropped:
+            sl["blocks"] = [b for b in blocks if id(b) not in gone]
+            out.append({"slide": sid, "dropped": dropped})
+    return out
+
+
 def _placeholder(what: str, proposal: str, confirm: str) -> str:
     """The labelled placeholder for anything the client or agency must supply (REQ-01 rule)."""
     return f"{spec.PLACEHOLDER_PREFIX} {proposal} [{what}]. To confirm: {confirm}."

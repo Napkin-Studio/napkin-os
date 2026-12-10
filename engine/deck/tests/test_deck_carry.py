@@ -273,3 +273,49 @@ def test_g4_the_brand_voice_goes_to_the_copy_parts_only(monkeypatch):
     assert "never evidence" in stages.voice_block(inp)
     inp.brand_voice = None
     assert stages.voice_block(inp) == ""
+
+
+# ── say it once (owner, 2026-12-10) ───────────────────────────────────────────────────────────────────────────────────────────────
+def _deck(slide):
+    return {"order": ["s01"], "slides": {"s01": slide}}
+
+
+def test_a_slide_says_a_sentence_once_keeping_the_title_and_its_refs():
+    """The live investor build: the problem slide said 'Farms lose water to guesswork.' as title, statement and point."""
+    sl = {"type": "problem", "title": "Farms lose water to guesswork.", "claims": [],
+          "blocks": [{"kind": "statement", "text": "Farms lose water to guesswork."},
+                     {"kind": "bullets", "items": [{"text": "farms lose water to guesswork", "refs": ["prompt:2", "brief:insight"]}]}]}
+    got = assemble.say_once(_deck(sl))
+    assert got == [{"slide": "s01", "dropped": ["Farms lose water to guesswork.", "farms lose water to guesswork"]}]
+    assert sl["blocks"] == [], "the bullets block left empty goes"
+    assert any(set(c["refs"]) == {"prompt:2", "brief:insight"} for c in sl["claims"]), "the refs stay, on the title"
+
+
+def test_near_repeats_go_to_the_more_prominent_line_and_different_lines_stay():
+    sl = {"type": "insight", "title": "Couples arrive tired.", "claims": [],
+          "blocks": [{"kind": "statement", "text": "The weekend starts on the motorway, tired, every Friday.", "refs": ["f_1"]},
+                     {"kind": "bullets", "items": [{"text": "The weekend starts on the motorway, tired.", "refs": ["f_2"]},
+                                                   {"text": "Most drive west on Friday evening.", "refs": ["f_3"]},
+                                                   "The weekend starts on the motorway, tired, every Friday, and the first hour is lost to traffic and to the "
+                                                   "wait at the services before the road west."]}]}
+    assemble.say_once(_deck(sl))
+    st, bl = sl["blocks"]
+    assert st["refs"] == ["f_1", "f_2"], "the dropped point's refs move to the statement it repeated"
+    assert [i["text"] if isinstance(i, dict) else i for i in bl["items"]][0] == "Most drive west on Friday evening."
+    assert len(bl["items"]) == 2, "a line that holds another and says much more stays"
+
+
+def test_ad_copy_pinned_slides_and_placeholders_are_never_touched():
+    ex = {"type": "execution", "title": "Posters", "blocks": [{"kind": "copy", "lines": ["Platform 4.", "Platform 4."]}, {"kind": "text", "text": "Posters"}]}
+    pin = {"type": "problem", "title": "T one two", "pinned": True, "blocks": [{"kind": "statement", "text": "T one two"}]}
+    ph = {"type": "team", "title": "The team", "blocks": [{"kind": "text", "text": "The team", "human": True}]}
+    d = {"order": ["a", "b", "c"], "slides": {"a": ex, "b": pin, "c": ph}}
+    assert assemble.say_once(d) == []
+
+
+def test_the_prompts_ask_for_each_thing_once():
+    p = Path(__file__).resolve().parents[1] / "prompts"
+    for f in ("i_investor.md", "b_storyline.md", "d_idea.md", "e_copy.md"):
+        txt = (p / f).read_text()
+        assert "Say each thing once" in txt or "never says the same thing" in txt, f
+    assert "say less" in (p / "i_investor.md").read_text()
