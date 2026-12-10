@@ -211,3 +211,15 @@ variable "ideation_fable_project" {
   type        = string
   default     = "proj_eu6ovs7konpcx6hbbxir"
 }
+
+variable "ideation_max_usd" {
+  description = "The most one Ideation document may spend on Claude over its whole life (NAPKIN_TERRITORY_MAX_USD). Owner, 2026-12-10: 8.00, from UAT's documents (median 2.18, the most 6.87; the engine's default 3.00 would have stopped 2 of 5)."
+  type        = string
+  default     = "8.00"
+}
+
+variable "deck_max_usd" {
+  description = "The most one deck run may spend on model calls on UAT (NAPKIN_DECK_MAX_USD). UAT ran 6.00, set by hand before 2026-12-10; kept here so applies do not lower it."
+  type        = string
+  default     = "6.00"
+}

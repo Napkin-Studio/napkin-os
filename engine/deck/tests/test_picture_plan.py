@@ -77,7 +77,7 @@ def test_a_card_is_assembled_literal_first():
     s = scene.subject_of({"key_visual": "an empty ceramic cat bowl on a shelf edge", "setting": "inside a large, bright shop",
                           "props": "plain unprinted bags", "person": "no person", "not": ["a home", "not a field"]}, {})
     assert s.startswith("An empty ceramic cat bowl on a shelf edge, inside a large, bright shop.")
-    assert s.endswith("not a home, not a field.")
+    assert s.endswith("No person. Not a home, not a field.")   # each sentence starts with a capital
 
 
 def test_three_to_five_pictures_cover_idea_hero_and_audience():

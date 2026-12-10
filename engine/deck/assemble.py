@@ -1795,6 +1795,7 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
         _surface_brief_fields(S, inp)
     _scrub_planner_notes(S)   # UAT round 4: a planner's '(Once … move to …)' never on a client slide (after every slide's words are in)
     _drop_repeated_items(S)
+    _brand_sign_offs(S, meta.get("client", ""))   # UAT 2026-12-10: the brand's name is the sign-off (its logo), never a copy line
     fin = meta.get("finish") if spec.FINISH else None
     if fin is not None:   # finish fixes: the proposition against the alternative the deck rejects; bracketed slots in the deck's own words
         from . import finish   # noqa: PLC0415
@@ -2435,12 +2436,40 @@ def _split_said(text, said: dict) -> tuple:
     return " ".join(kept), moved, first
 
 
+def _brand_sign_offs(S: list, client: str) -> int:
+    """A copy line that is only the brand's name ('Lumen Water') leaves the copy: the mock-up signs the work off with the brand (its logo
+    when one is supplied), so the name is never set as a line of the ad or listed beside it. A block of nothing but the name is kept as it
+    was. Returns how many lines left."""
+    from .mockup import is_brand_line   # noqa: PLC0415
+    n = 0
+    for sl in S:
+        for b in sl.get("blocks") or []:
+            if b.get("kind") != "copy" or not b.get("lines"):
+                continue
+            kept = [ln for ln in b["lines"] if not is_brand_line(ln, client)]
+            if kept and len(kept) < len(b["lines"]):
+                n += len(b["lines"]) - len(kept)
+                b["lines"] = kept
+    return n
+
+
+#: A copy line's sentence that leans on the one before it ('Here's yours.', 'This is it.', 'So is yours.'): it never stands alone on a slide.
+_LEANS = re.compile(r"(?i)^\W*(?:here'?s|here is|this is|that'?s|that is|so (?:is|are|do|does)|and|but|or|too|it'?s|it is|they'?re|same)\b")
+
+
+def _stands_alone(rest: str) -> bool:
+    """Whether what a copy line keeps once its repeated sentences leave can stand alone: two words or more that do not lean on the
+    sentence before (_LEANS). 'Book your free leak check at lumen.ie today.' and 'You guessed half.' stand; 'HERE'S YOURS.' does not."""
+    t = str(rest or "").strip()
+    return len(re.findall(r"[\w']+", t)) >= 2 and not _LEANS.match(t)
+
+
 def _say_once(S: list) -> None:
     """deck-look (fix 2, Q13): no sentence is said twice on the presented slides (the story, before the Appendix divider). In story order,
     only the REPEATED SENTENCES move, never the line or block around them: an idea title (the campaign line) stays whole while any of its
     sentences is new, and only when every one was said before does it lead with its own stage text (its first statement becomes its title, so the idea says what it is); a copy
     line keeps its new sentences ("Every drop has a story. Book your free leak check at lumen.ie today." keeps the call to action), a line
-    left empty leaves, and a block left with no line leaves the slide. What leaves goes to the slide's notes verbatim, after
+    left empty, or left with a fragment that leans on what went (_stands_alone: "HERE'S YOURS."), leaves whole, and a block left with no line leaves the slide. What leaves goes to the slide's notes verbatim, after
     spec.SAID_ONCE_NOTE, so no word is lost and none is written. A slide left with nothing else keeps its own layout rules (a statement
     layout needs no second sentence)."""
     end = next((i for i, x in enumerate(S) if x["type"] == "appendix"), len(S))
@@ -2468,10 +2497,12 @@ def _say_once(S: list) -> None:
                 for ln in b["lines"]:
                     rest, g, f = _split_said(ln, said)
                     if g:
-                        gone += g
                         first = f if first is None else min(first, f)
-                        if rest.strip():
+                        if _stands_alone(rest):
+                            gone += g
                             lines.append(rest)
+                        else:   # what is left leans on the sentence that went ("HERE'S YOURS."): the whole line goes, never a fragment
+                            gone.append(ln)
                     else:
                         lines.append(ln)
                 if gone:

@@ -72,6 +72,10 @@ class ControlError(ValueError):
     """An action the engine refuses; the message says why in plain words."""
 
 
+#: Owner 2026-12-10: a picture the check flagged is never drawn (images.may_draw); Review says so on its slot.
+FLAGGED_MESSAGE = "Not on the slide: the picture check flagged it for a person. Look at it here, then pick another version, change it or remove it"
+
+
 def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -855,7 +859,8 @@ def pictures_view(deck: dict, store: Store, refs: dict, lib: dict, chk: dict, *,
         slots[ref] = {"slide": sid, "slot": slot, "type": spec.picture_of(deck["slides"][sid])[0], "holds": holds,
                       "removed": bool((entry or {}).get("removed") or (im or {}).get("removed")), "current": int(cur["version"]) if cur else None,
                       "thumb": None if cur or not holds else (thumb(lib[im["asset"]]["path"]) if im.get("asset") in lib else None),
-                      "versions": vs, "proposal": int(prop["version"]) if prop else None, "can": can, "message": store.messages.get(ref) or ((im or {}).get("reason") if panel or no_room(im) else None),
+                      "versions": vs, "proposal": int(prop["version"]) if prop else None, "can": can, "message": store.messages.get(ref) or ((im or {}).get("reason") if panel or no_room(im) else None) or
+                      (FLAGGED_MESSAGE if (im or {}).get("status") == "flagged" else None),
                       "label": spec.CHECK_PICTURE if (im or {}).get("status") == "flagged" else (spec.PICTURE_LABEL if (im or {}).get("from", {}).get("kind") == "generated" and (im or {}).get("status") != "approved" else None)}
     lib_rows = []
     for aid, g in lib.items():

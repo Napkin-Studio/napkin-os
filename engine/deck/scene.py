@@ -96,9 +96,19 @@ def names_for(inp, client: str = "", extra=()) -> list:
     (lint.names_used: people, places, products, job codes, a common word included when the brief uses it as a name)."""
     from visuals import lint   # noqa: PLC0415
     out = [client, *extra]
+    ok = lint.allowed()
+
+    def items(v) -> str:   # a list's items as sentences of their own ('Warm', 'Plain', 'Never preachy' are not one sentence of names);
+        if isinstance(v, list):   # an item that is one common word is a describing word ('Warm'), never a name
+            return ". ".join(t for t in (items(x).strip().rstrip(".") for x in v) if t and not (len(lint.tokens(t)) == 1 and lint.tokens(t)[0] in ok))
+        return _text(v)
     for k in ("competitor_context", "background", "audience", "tone_world_assets", "mandatories"):
-        out += lint.names_used(_text((inp.brief.get(k) or {}).get("value")))   # a common word the brief uses as a name stays ('Will', 'Kind')
-    return [n for n in dict.fromkeys(x.strip() for x in out if x and x.strip())]
+        out += lint.names_used(items((inp.brief.get(k) or {}).get("value")))   # a common word the brief uses as a name stays ('Will', 'Kind')
+    out = [n for n in dict.fromkeys(x.strip() for x in out if x and x.strip())]
+    # A common word met only inside a longer name ('Water' of 'Lumen Water') is that name's, which the phrase already keeps out: alone it
+    # stays an ordinary word, so a water company's scene may show water (UAT 2026-12-10: 'People care about [water] in the abstract').
+    parts = {t for n in out if len(lint.tokens(n)) > 1 for t in lint.tokens(n)}
+    return [n for n in out if not (len(lint.tokens(n)) == 1 and lint.tokens(n)[0] in ok and lint.tokens(n)[0] in parts)]
 
 
 def slots_for(deck: dict, cands: list) -> list:
@@ -125,7 +135,14 @@ def slots_for(deck: dict, cands: list) -> list:
     return out[:MAX_PICTURES]
 
 
-def subject_of(card: dict, scene: dict, max_len: int | None = None) -> str:
+def not_phrase(item: str) -> str:
+    """One 'not' item as the subject says it: 'not a shop', 'no dripping tap', 'never a crowd' as written, anything else after 'not'
+    ('a field' -> 'not a field'): never 'not no dripping tap'."""
+    t = str(item or "").strip().rstrip(".")
+    return t if re.match(r"(?i)(?:not|no|never|without)\b", t) else f"not {t}"
+
+
+def subject_of(card: dict, scene: dict, max_len: int | None = None, banned=()) -> str:
     """The subject code assembles from a scene card, literal first: the key visual and the setting in one sentence, then the props, the
     person and the 'not' list. '' when the card has no key visual. Held to ``max_len`` characters (images.SUBJECT_MAX by default) by
     dropping the props, then the person, then the later 'not' items, and only then cutting at a word: a word is never cut in two (round 3's
@@ -140,14 +157,14 @@ def subject_of(card: dict, scene: dict, max_len: int | None = None) -> str:
     head = f"{kv}, {setting}." if setting and setting.lower() not in kv.lower() else f"{kv}."
     extra = {k: str(card.get(k) or "").strip().rstrip(".") for k in ("props", "person")}
     nots = [str(x).strip().rstrip(".") for x in (card.get("not") or scene.get("must_not") or []) if str(x).strip()]
-    nots = [x if x.lower().startswith("not ") else f"not {x}" for x in nots][:4]
+    # banned imagery is the prompt's own 'Never show' line: named again in the subject it reads as asked for (the lint refuses it)
+    nots = [not_phrase(x) for x in nots if not any(re.search(rf"\b{re.escape(str(b).lower())}s?\b", x.lower()) for b in banned or ())][:4]
 
     def build(props: bool, person: bool, n_not: int) -> str:
         parts = [head] + [extra[k] + "." for k, on in (("props", props), ("person", person)) if on and extra[k]]
         if nots[:n_not]:
             parts.append(", ".join(nots[:n_not]) + ".")
-        out = " ".join(parts)
-        return out[0].upper() + out[1:]
+        return " ".join(x[:1].upper() + x[1:] for x in parts)   # each sentence starts with a capital ('A white bathtub.', 'No person.')
     for props, person, n in ((True, True, 4), (False, True, 4), (False, False, 4), (False, False, 2), (False, False, 1), (False, False, 0)):
         out = build(props, person, n)
         if len(out) <= max_len:
