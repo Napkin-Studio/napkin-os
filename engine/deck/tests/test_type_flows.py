@@ -202,3 +202,70 @@ def test_a_claim_written_as_a_bare_sentence_is_kept_as_an_unsourced_claim():
     """Live tender 2026-12-10: stage b's reframe gave its claims as plain strings and the build crashed (claims[i].get)."""
     sl = assemble._slide("real_question", "T", [{"kind": "statement", "text": "x"}], claims=["The scope is a campaign (prompt:1).", ""])
     assert sl["claims"] == [{"text": "The scope is a campaign (prompt:1).", "refs": [], "basis": "opinion"}]
+
+
+def test_the_investor_ask_says_the_round_the_prompt_states(production):
+    """UAT 2026-12-10: stage i wrote no ask section; the prompt says 'raising a seed round of 1500000 euro', and the ask slide was an
+    empty 'to be filled in by the founders' card. It now states the round from the prompt, cited, and only the use of funds is to fill."""
+    i = json.loads((TYPES / "investor_seed" / "i_investor.json").read_text())
+    deck = _type_deck("investor_seed", {"i": {**i, "sections": [s for s in i["sections"] if s.get("type") != "ask"]}})
+    ask = [deck["slides"][x] for x in validate.presented(deck) if deck["slides"][x]["type"] == "ask"]
+    assert ask, _types(deck)
+    items = [it for b in ask[0]["blocks"] for it in b.get("items") or []]
+    assert items[0]["text"].startswith("Fenwick Labs is raising a seed round of 1500000 euro") and items[0]["refs"] == ["prompt:1"]
+    assert "to be filled in" not in ask[0]["title"] and any(it.get("human") for it in items)   # the use of funds is still the founders'
+
+
+def test_a_scaled_amount_traces_to_the_source_figure_exactly_and_keeps_its_words():
+    """UAT 2026-12-10: 'We are raising €1.5 million' became 'We are raising million': 1.5 was not in the inputs (they say 1500000 euro),
+    so the figure guard took the number off and left its scale word. A scaled figure is read at its full value too and traces only by
+    exact equality (the fact checks are not loosened: 2.5 million or a bare 1.5 still fail); an untraced one goes with its scale word."""
+    from deck import figures
+    assert validate.scaled_figures("We are raising €1.5 million, €2m and 500k; 5m of pipe.") == {1.5: 1500000.0, 2.0: 2000000.0, 500.0: 500000.0}
+    assert validate.untraced(1.5, set(), {1500000.0})   # unchanged: a bare 1.5 is not a fact the inputs state
+    assert figures.reword("We are raising €2.5 million to build it.", {2.5}, lambda n: False) == "We are raising to build it."
+
+
+def test_the_figure_guard_keeps_a_scaled_amount_the_prompt_states_and_cuts_one_it_does_not(production):
+    i = json.loads((TYPES / "investor_seed" / "i_investor.json").read_text())
+    obj = {"type": "objective", "title": "The round", "points": [{"text": "We are raising €1.5 million to build our irrigation tools.", "refs": ["prompt:1"]},
+                                                                 {"text": "We will reach €2.5 million in sales by 2027.", "refs": ["prompt:1"]}]}
+    deck = _investor({**i, "sections": [obj] + i["sections"]})
+    inp = inputs.load(None, prompt_text=(TYPES / "investor_seed" / "prompt.txt").read_text().strip())
+    from deck import figures
+    figures.guard(deck, inp)
+    words = json.dumps([deck["slides"][x]["blocks"] for x in deck["order"] if deck["slides"][x]["type"] == "objective"], ensure_ascii=False)
+    assert "€1.5 million" in words and "2.5" not in words and "raising million" not in words
+    found = validate.run(deck, inp)
+    assert not [f for f in found if f["check"] == "numbers_trace" and "1.5" in f["message"]]
+
+
+def test_an_investor_deck_with_material_for_its_whole_line_up_presents_all_twelve(production):
+    """UAT 2026-12-10: the investor deck aimed at the agency pitch's ten (spec.PRESENT_MAX), not its own target of 12, so with every line-up
+    section written one (competition) was held back. A type's own length.target is the presented target now."""
+    lineup = profiles.load("investor_seed")["lineup"]
+    secs = [{"type": t, "title": f"The {t.replace('_', ' ')} in one line", "points": [{"text": f"What the pilot shows on {t.replace('_', ' ')}.", "refs": ["prompt:3"]}]}
+            for t in lineup if t != "title"]
+    deck = _investor({"cover": {"title": "Fenwick Labs"}, "sections": secs})
+    assert deck["meta"]["present"]["target"] == 12
+    assert _types(deck) == lineup, _types(deck)
+
+
+def test_the_ask_reads_the_brief_clan_budget_field_before_the_prompt(production):
+    """Owner: 'use clan fields'. A settled budget_scope (a Brief Maker .clan's budget_and_scope) states the round on the ask slide, cited to
+    the brief field and the person's words behind it, before any prompt sentence; an unsettled one ('to confirm'), or one no fact backs, is
+    passed over for the prompt."""
+    i = json.loads((TYPES / "investor_seed" / "i_investor.json").read_text())
+    st = {"i": {**i, "sections": [s for s in i["sections"] if s.get("type") != "ask"]}}
+    stated = {"from_intake": True, "kind": "sourced", "refs": ["prompt:1"]}
+    for budget, extra, want, refs in (("Seed round of €1.5m for 18 months of runway.", stated, "Seed round of €1.5m", ["brief:budget_scope", "prompt:1"]),
+                                      ("To confirm: €1.5m", stated, "Fenwick Labs is raising", ["prompt:1"]),
+                                      # owner: only facts go up: a brief value with nothing behind it is not put on the slide
+                                      ("Seed round of €3m.", {"kind": "brief-maker"}, "Fenwick Labs is raising", ["prompt:1"])):
+        inp = inputs.load(None, prompt_text=(TYPES / "investor_seed" / "prompt.txt").read_text().strip())
+        inp.docs = {"pack": {"name": "Pack", "text": "x " * spec.SKETCH_DOC_CHARS, "pages": 1}}
+        inp.brief["budget_scope"] = {**inp.brief["budget_scope"], "value": budget, **extra}
+        deck = assemble.build_investor(inp, st, client="Fixture Client", project="Fixture Project", profile=profiles.load("investor_seed"))
+        ask = next(deck["slides"][x] for x in validate.presented(deck) if deck["slides"][x]["type"] == "ask")
+        first = ask["blocks"][0]["items"][0]
+        assert first["text"].startswith(want) and first["refs"] == refs, first

@@ -13,7 +13,7 @@ import re
 
 from . import intake, less_text, profiles, spec, storyline_edit
 from .inputs import answered_question
-from .refs import Resolver, answer_text, fmt
+from .refs import Resolver, answer_text, fmt, prompt_sentences
 
 #: requirement kind -> slide types that answer it (stage b can override per requirement)
 REQ_HOME = {
@@ -1999,6 +1999,41 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
     return deck
 
 
+#: A sentence that states the round: raising or seeking money, a round or an investment, with an amount in it.
+_ROUND = re.compile(r"\b(?:rais(?:e|es|ing)|seek(?:s|ing)?|round|invest(?:ment|ors?)|funding)\b", re.I)
+_AMOUNT = re.compile(r"[€$£]\s?\d|\d[\d,.]*\s*(?:k|m|mn|bn|thousand|million|billion)?\s*(?:euros?|dollars?|pounds?|EUR|USD|GBP)\b|\d[\d,.]*\s*(?:m|mn|bn|million|billion)\b", re.I)
+
+
+def _backing(inp, fid: str) -> list:
+    """The refs that make brief field ``fid`` a fact the Clan backs (owner: only facts go up), or []: its research pins (f_ ids in
+    inp.facts, none of them low confidence), or, for a field the intake filled, the refs of the person's own words (prompt:<n>,
+    answer:<qid>, doc:<key>) when it is not a proposal."""
+    f = (inp.brief or {}).get(fid) or {}
+    facts = getattr(inp, "facts", None) or {}
+    pins = [r for r in f.get("fact_refs") or [] if r in facts and str(facts[r].get("confidence")) != "low"]
+    if pins and len(pins) == len(f.get("fact_refs") or []):
+        return pins
+    if f.get("from_intake") and f.get("kind") != "proposal":
+        return [r for r in f.get("refs") or [] if re.match(r"(?:prompt|answer|doc):", str(r))]
+    return []
+
+
+def _round_stated(inp) -> tuple | None:
+    """``(text, refs)``: the inputs' own statement of the round and its amount, or None (the ask slide then asks for it). The structured
+    field first (the brief's ``budget_scope``, a Brief Maker .clan's ``budget_and_scope`` via inputs.CLAN_FIELDS: owner, 'use clan fields'),
+    only when it is settled, holds an amount and is a fact the Clan backs (_backing); then the prompt's first sentence that names a raise
+    or round with an amount (the person's own words, cited). Its figures still pass validate's numbers checks like any other.
+    UAT 2026-12-10: 'raising a seed round of 1500000 euro' was in the prompt and the ask slide was an empty card."""
+    budget = str(_brief_text(inp, "budget_scope", "") or "").strip()
+    back = _backing(inp, "budget_scope")
+    if budget and back and _AMOUNT.search(budget) and not _UNSETTLED.match(budget):
+        return budget, ["brief:budget_scope"] + back
+    for n, sent in enumerate(prompt_sentences(getattr(inp, "prompt_text", "") or ""), 1):
+        if _ROUND.search(sent) and _AMOUNT.search(sent):
+            return sent.strip(), [f"prompt:{n}"]
+    return None
+
+
 def build_investor(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]", fmt: str = "pitch", fit: dict | None = None,
                    profile: dict | None = None, present: dict | None = None) -> dict:
     """An investor (seed) deck from stage i: the cover, the sections in the order the story gives them,
@@ -2054,8 +2089,17 @@ def build_investor(inp, st: dict, *, client: str, project: str, agency: str = "[
         # type-flows: a core slide the inputs say nothing about is still presented, marked for the founders to fill, never left out
         what = spec.SLIDE_TYPES[t]["section"]
         spine = list((profile or {}).get("spine") or [])   # at its place in the type's recipe
-        S.insert(next((n for n, x in enumerate(S) if x["type"] in spine and spine.index(x["type"]) > spine.index(t)), len(S)) if t in spine else len(S),
-                 _slide(t, f"{what}: to be filled in by the founders", [{"kind": "bullets", "items": [{"text": _placeholder(what.lower(), f"the {what.lower()} slide, in the founders' words",
+        at = next((n for n, x in enumerate(S) if x["type"] in spine and spine.index(x["type"]) > spine.index(t)), len(S)) if t in spine else len(S)
+        stated = _round_stated(inp) if t == "ask" else None
+        if stated:   # UAT 2026-12-10: the prompt gave the amount and the ask slide was an empty card; it says the round, and the use of funds is to fill
+            text, refs = stated
+            S.insert(at, _slide(t, "The ask", [{"kind": "bullets", "items": [
+                {"text": text, "refs": list(refs), "basis": "sourced"},
+                {"text": _placeholder("use of funds", "what the round pays for, in the founders' words", "the use of funds and the milestones it buys"), "human": True}]}],
+                claims=[{"text": text, "refs": list(refs), "basis": "sourced"}], status="drafted", label="The ask",
+                notes="The round is as the inputs state it; the use of funds is for the founders to fill."))
+            continue
+        S.insert(at, _slide(t, f"{what}: to be filled in by the founders", [{"kind": "bullets", "items": [{"text": _placeholder(what.lower(), f"the {what.lower()} slide, in the founders' words",
                                                                                        f"what the founders want investors to know about {what.lower()}"), "human": True}]}],
                         status="needs_human", label=("To fill: " + what)[:80], notes="To fill: the inputs say nothing for this slide, and an investor deck always has it."))
     if i.get("conflicts"):
@@ -3040,6 +3084,10 @@ def present_cap(length: dict, ask: dict | None = None, profile: dict | None = No
         t, src = length["max_slides"], length["source"]
         if t > spec.PRESENT_CEILING:
             t, note = spec.PRESENT_CEILING, f"{length['max_slides']} slides were asked for: a deck never presents more than {spec.PRESENT_CEILING}"
+    elif profile and profiles.recipes_on() and profiles.recipe(profile)["length"]["target"]:
+        # UAT 2026-12-10: the type's own target (an investor deck and a creative session aim at 12), not the agency pitch's ten
+        t = profiles.recipe(profile)["length"]["target"]
+        src = f"the deck aims at {t}"
     else:
         t, src = spec.PRESENT_MAX, f"the deck aims at {spec.PRESENT_MAX}"
     lim, lsrc = spec.PRESENT_CEILING, f"a deck never presents more than {spec.PRESENT_CEILING}"
