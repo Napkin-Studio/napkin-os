@@ -661,6 +661,7 @@ def say_once(deck: dict, spare: dict | None = None) -> list:
 
         blocks = sl.get("blocks") or []
         gone = set()
+        src = []   # (text as written, refs) of each line dropped, so a slide left bare can keep the cited one under a topic headline
         order = ([b for k in _PROMINENT for b in blocks if b.get("kind") == k] + [b for b in blocks if b.get("kind") == "bullets"]
                  + [b for b in blocks if b.get("kind") == "small"])
         for b in order:
@@ -678,6 +679,7 @@ def say_once(deck: dict, spare: dict | None = None) -> list:
                     if t and h is not False:
                         move_refs(it.get("refs") if isinstance(it, dict) else None, h)
                         dropped.append(str(txt))
+                        src.append((str(txt), list(it.get("refs") or []) if isinstance(it, dict) else []))
                         continue
                     if t:
                         kept.append((t, it if isinstance(it, dict) else b, str(txt)))
@@ -692,6 +694,7 @@ def say_once(deck: dict, spare: dict | None = None) -> list:
             if t and h is not False:
                 move_refs(b.get("refs"), h)
                 dropped.append(str(b.get("text")))
+                src.append((str(b.get("text")), list(b.get("refs") or [])))
                 gone.add(id(b))
             elif t:
                 kept.append((t, b, str(b.get("text") or "")))
@@ -701,18 +704,81 @@ def say_once(deck: dict, spare: dict | None = None) -> list:
             if not any(not b.get("internal") for b in sl["blocks"]):   # nothing left under the title: the stages' own material, else the title alone
                 said = [str(sl.get("title") or "")] + dropped
                 got = next((x for x in (spare or {}).get(sl.get("type")) or [] if x.get("refs") and not any(_close_to(x["text"], t) for t in said)), None)
+                title = str(sl.get("title") or "")
+                said_again = [(t, r) for t, r in src if title and (_same(spec.norm_text(title), spec.norm_text(t)) or near_repeat(t, title, client))]
+                refs = list(dict.fromkeys(x for _, r in said_again for x in r))
+                cited = (said_again[0][0], refs) if said_again and refs else None   # the most prominent wording, with every ref its repeats carried
                 if got:
                     sl["blocks"].append({"kind": "statement", "text": got["text"], "refs": list(got["refs"]), "basis": "fact"})
                     row["filled"] = got["text"]
+                elif cited and sl.get("type") not in BARE_OK_TYPES:
+                    # UAT 2026-12-10 (Fenwick Labs): stage e narrowed the problem and solution headlines to the slide's one cited line,
+                    # so the line went and the slide was a bare headline. The cited line stays as the slide's statement, under a
+                    # headline that names the topic and claims nothing (the claim is the line, with its refs)
+                    new = topic_headline(sl, client)
+                    _retitle(deck, sid, new)
+                    for v in (deck.get("fit") or {}).get("verdicts") or []:
+                        if isinstance(v, dict) and v.get("title") == new:
+                            v.update(verdict="n/a", reason="a topic headline: the slide's claim is the cited line under it")
+                    sl["blocks"].append({"kind": "statement", "text": cited[0], "refs": list(cited[1]), "basis": "fact"})
+                    row.update(kept=cited[0], topic_title=new)
                 else:
                     row["title_only"] = True
+                    if hold_bare(deck, sid):   # nothing cited to put under it: never a bare headline on screen; it waits for a person
+                        row["held"] = True
             out.append(row)
     return out
+
+
+#: Slide types whose headline may stand alone (the cover and the close are set large on their own).
+BARE_OK_TYPES = ("title", "close", "appendix", "section")
+#: A topic headline for a slide whose one cited line is its claim ({client}: the client's name); other types say their section's name.
+TOPIC_TITLES = {"problem": "The problem {client} is working on", "solution": "What {client} is building", "product": "What {client} is building",
+                "why_now": "Why {client} can do this now", "traction": "Where {client} stands today", "market": "The market {client} is going after"}
+
+
+def topic_headline(sl: dict, client: str = "") -> str:
+    """A headline that names a slide's topic and claims nothing (say_once: the claim is the cited line under it)."""
+    t = TOPIC_TITLES.get(sl.get("type"))
+    if t:
+        return t.format(client=client.strip() or "we").replace("we is", "we are")
+    return str(sl.get("section") or (spec.SLIDE_TYPES.get(sl.get("type")) or {}).get("section") or sl.get("type") or "").strip()
+
+
+def hold_bare(deck: dict, sid: str) -> bool:
+    """A presented slide left with its headline alone and nothing cited to put under it goes to the reserve (held to_supply) under the
+    reserve rule (meta.present), so the room never sees a bare headline; meta.needs_you names it. False (left as it is) without the
+    reserve rule, for the cover or a type whose headline may stand alone."""
+    pres = (deck.get("meta") or {}).get("present")
+    sl = (deck.get("slides") or {}).get(sid)
+    if not isinstance(pres, dict) or not isinstance(sl, dict) or sl.get("type") in BARE_OK_TYPES or sid not in (deck.get("order") or []):
+        return False
+    place = deck["order"].index(sid)
+    deck["order"].remove(sid)
+    del deck["slides"][sid]
+    sl["status"] = "needs_human"
+    rid = reserve_id(sl)
+    deck.setdefault("reserve", []).append({"id": rid, "type": sl["type"], "title": sl.get("title") or "", "held": "to_supply",
+                                           "why": RESERVE_WHY["to_supply"], "refs": slide_refs(sl), "requirements": list(sl.get("requirements") or []),
+                                           "place": place, "slide": sl})
+    pres["reserved"] = len(deck["reserve"])
+    pres["presented"] = max(0, int(pres.get("presented") or 0) - 1)
+    (pres.get("movable") or {}).pop(sid, None)
+    from .pitch_ready import add_needs   # noqa: PLC0415
+    add_needs(deck, "held", f"{sl.get('title') or sl['type']}: nothing in the inputs backs a line under this headline, so it is held back; "
+                            "give a source for it, then ask for it to be built in", reserve=rid)
+    return True
 
 
 def _placeholder(what: str, proposal: str, confirm: str) -> str:
     """The labelled placeholder for anything the client or agency must supply (REQ-01 rule)."""
     return f"{spec.PLACEHOLDER_PREFIX} {proposal} [{what}]. To confirm: {confirm}."
+
+
+def _fill_card(part: str, confirm: str) -> str:
+    """One card of a 'for you to fill' slide: the labelled placeholder (REQ-01 rule) at its shortest, the thing to supply and its ask (the
+    slide's title already names the topic, so no [tag])."""
+    return f"{spec.PLACEHOLDER_PREFIX} {part}. To confirm: {confirm}."
 
 
 #: The cards (intake.SUPPLY_CARDS) each human-only slide is filled from; investment reads two.
