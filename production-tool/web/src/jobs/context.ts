@@ -6,7 +6,8 @@
 //   sizes, so Dex and the layout read one brand: a palette's swatches, a typography ref's font and use, a brand
 //   rule's do, don't or tone.
 // - The documents linked into the node (and, for a shot, into its storyboard and the videos it renders), by their
-//   whole excerpt (up to 2,000 characters, relay docread EXCERPT_MAX): background only.
+//   whole excerpt (up to 2,000 characters, relay docread EXCERPT_MAX): background only. A linked Research node goes the
+//   same way: its headline and kept findings (brief/research.ts), within the same limits.
 // - The notes (texts) linked into the node, a shot's own for its frame (linkedText.ts linkedTexts), as `note` items titled
 //   "Linked note": direction Dex follows and never copies (features/pt-context-budgets.clan, owner 2026-12-11). They no
 //   longer join input.text, which holds the person's own words (and a canvas selection's selected notes, the instruction).
@@ -21,6 +22,7 @@ import { refName, refsList } from '../model/selectors'
 import { linkedTexts, readers, READS_WORDS } from './linkedText'
 import { OP_READS } from '../contracts/load'
 import { brandClanForJob, brandClanScope, brandClanWords } from '../brandClan/model'
+import { researchBackground } from '../brief/research'
 
 type Doc = ProductionDocument
 
@@ -197,6 +199,18 @@ function documentItems(d: Doc, node: LinkEndpoint, from: readonly LinkEndpoint[]
   const out: Item[] = []
   for (const n of readers(d, node, from)) {
     for (const it of scopeOf(d, n)) {
+      // A linked Research node (features/pt-upstream-node-open.clan; owner 2026-12-11): its headline and kept findings, verified and
+      // proposed (never rejected), as a background document, the way a linked PDF goes.
+      if (it.kind === 'brief' && it.research && it.via !== 'mention' && !seen.has(it.id)) {
+        seen.add(it.id)
+        const b = d.briefs?.[it.id]
+        const bg = b ? researchBackground(b) : undefined
+        if (b && bg) out.push({
+          ctx: { kind: 'document', title: cut(bg.title, 200), text: cut(bg.text, TEXT_MAX) },
+          row: { kind: 'document', ref: b.id, ...(it.linkId ? { link_id: it.linkId } : {}), used_as: 'background research', included: true, text: cut(bg.title, 200) },
+        })
+        continue
+      }
       if (it.kind !== 'document' || it.via === 'mention' || seen.has(it.id)) continue
       seen.add(it.id)
       const doc = d.documents?.[it.id]

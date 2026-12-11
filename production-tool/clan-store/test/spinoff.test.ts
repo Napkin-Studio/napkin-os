@@ -26,6 +26,18 @@ function entries(bytes: Uint8Array): { manifest: Record<string, any>; data: Reco
 }
 
 describe('a project born as a spin-off', () => {
+  it('says the findings and facts a research parent carried as its members (features/pt-upstream-node-open.clan)', async () => {
+    // A research's findings live in its shared/findings.yaml member, which the spin-off carries beside data.upstream.
+    const z = unzipSync(fixture())
+    z['shared/findings.yaml'] = new TextEncoder().encode(stringifyYaml({ findings: [{ id: 'fi_a', statement: 'Kept.', status: 'verified' }, { id: 'fi_b', statement: 'Dropped.', status: 'rejected' }] }))
+    z['shared/facts.yaml'] = new TextEncoder().encode(stringifyYaml({ facts: [{ id: 'f_1' }, { id: 'f_2' }] }))
+    const s = store()
+    await s.open(zipSync(z))
+    const from = await s.spunOffFrom()
+    expect(from?.findings?.map((f) => f.id)).toEqual(['fi_a', 'fi_b'])
+    expect(from?.facts).toBe(2)
+  })
+
   it('opens as a new blank project that still carries the brief', async () => {
     const s = store()
     const doc = await s.open(fixture())

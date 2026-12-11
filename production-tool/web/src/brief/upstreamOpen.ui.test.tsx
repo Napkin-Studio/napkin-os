@@ -110,7 +110,7 @@ describe('an Ideation campaign node', () => {
     const b = routeNode('ie.napkin.ideation')
     const doc = (await project(b)).get() as ProductionDocument
     const html = renderToStaticMarkup(createElement(BriefCard, { doc, id: b.id, openUrl: briefOpenUrl(doc, b.id, { [BOARD_UUID]: BOARD_PATH }) }))
-    expect(html).toContain('IDEATION')
+    expect(html).toContain('class="fr-plate fr-t-ideation"')
     expect(html).toContain('Ideation · Already Started · v1')
     expect(html).toContain('Open in Ideation')
     expect(html).toContain(`href="/?open=${BOARD_PATH}"`)
@@ -141,6 +141,8 @@ describe('an Ideation campaign node', () => {
     const el = await booth(b, { [BOARD_UUID]: BOARD_PATH })
     expect(el.querySelector('.sp-crumb')?.textContent).toContain('Territories')
     expect(el.textContent).toContain('The route')
+    // Its words are Territories'; only its tab is Ideation's plate, Territories having none (owner 2026-12-11).
+    el.querySelectorAll('.nd-plate').forEach((p) => p.remove())
     expect(el.textContent).not.toContain('Ideation')
   })
 })
