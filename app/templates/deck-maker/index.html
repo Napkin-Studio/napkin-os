@@ -7041,11 +7041,11 @@ var DeckSources = (function () {
 
   /** Under the beats, outside their scroll: add a beat, and the line about the cap. */
   function storyFoot(s, st) {
-    var card = L.cardOf(L.deckTypeOf(s.raw).id), cap = card && card.cap;
+    var card = L.cardOf(L.deckTypeOf(s.raw).id), cap = card && (card.target || card.cap);   // G3 12: the type's target (an agency pitch aims at 10), its cap only when it has no target
     var mine = st.beats.filter(function (b) { return b.key === null; }).length, full = st.beats.length >= L.BEATS_MAX;
     return '<button class="addrow" type="button" data-beat-add="1"' + (st.editing !== null || full ? ' disabled' : '') + '>＋ Add a beat of your own' + (full ? ' (a storyline holds at most ' + L.BEATS_MAX + ')' : '') + '</button>' +
       '<div class="bcount" data-beat-count>Your storyline has <b>' + st.beats.length + ' beat' + (st.beats.length === 1 ? '' : 's') + '</b>' + (mine ? ', ' + mine + ' of them yours' : '') + '. ' +
-      (cap ? 'Beats you add stay in the story: the ' + cap + '-slide cap never moves them to the appendix, even at ' + (cap + 1) + ' or ' + (cap + 2) + ' slides.'
+      (cap ? 'This deck aims at ' + cap + ' slides. Beats you add stay in the story: they are never moved to the appendix, even at ' + (cap + 1) + ' or ' + (cap + 2) + ' slides.'
         : 'Beats you add stay in the story: they are never moved to the appendix.') + '</div>';
   }
 

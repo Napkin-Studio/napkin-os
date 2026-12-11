@@ -4356,7 +4356,8 @@ test('beat editor: reword in place; Approve is off with its reason while writing
   const m = mount(buildData(storyRun()), undefined, { beatEd: ed })
   let h = m.app.innerHTML
   assert.ok(h.includes('data-beat-edit="0"') && h.includes('data-beat-add="1"') && h.includes('Your storyline has <b>3 beats</b>'))
-  assert.ok(h.includes('the 12-slide cap never moves them to the appendix, even at 13 or 14 slides'))   // owner answer 2
+  assert.ok(h.includes('This deck aims at 10 slides. Beats you add stay in the story: they are never moved to the appendix, even at 11 or 12 slides'))   // owner answer 2; G3 12: the type's target, not its 12-slide cap
+  assert.ok(!h.includes('12-slide cap'))
   assert.match(h, /id="approve">Approve and continue</)
   assert.match(h, /data-beat-reset="1" disabled>/)
   assert.match(h, /data-edit="beats" disabled>Ask the agents to rewrite around my edits</)
