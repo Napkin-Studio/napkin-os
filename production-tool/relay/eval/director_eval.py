@@ -83,8 +83,8 @@ Claude picks what each job is sent (features/pt-claude-picks.clan, `since` direc
 and everything else in reach comes in `input.offered` with its card. A case with `picks` scores picks_room,
 picks_reason, picks_expected (must, forbid, within, min, none, max_character) and no_duplicate_view, besides
 keeps_refs and no_swap. Five cases from our own Kilbeg Tea material: picks_back_view, picks_dog_closeup,
-picks_film_frames (30 Film frames), picks_nothing_useful, picks_room. Not recorded: on the owner's say
-(`record director.v21 --model opus --case picks_...`); the passthrough row scores the fixed rule offline.
+picks_film_frames (30 Film frames), picks_nothing_useful, picks_room. Recorded once on the owner's say (2026-12-11,
+`record director.v21 --model opus --case picks_...`, five Opus calls): 60 of 60; the passthrough row scores the fixed rule.
 """
 
 from __future__ import annotations

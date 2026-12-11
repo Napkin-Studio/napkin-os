@@ -583,11 +583,19 @@ def test_coverage_counts_only_when_more_shots_than_the_scripts_moments():
 V21 = {c["id"]: c for c in load()["cases"] if c.get("since") == "director.v21"}
 
 
-def test_the_v21_picks_cases_are_fixtures_unrecorded_and_said_so():
-    from eval.director_eval import unrecorded
+def test_the_v21_picks_cases_are_the_five_and_offer_past_14():
     assert set(V21) == {"picks_back_view", "picks_dog_closeup", "picks_film_frames", "picks_nothing_useful", "picks_room"}
-    assert set(V21) <= set(unrecorded(load()))
     assert len(V21["picks_film_frames"]["input"]["offered"]) == 30  # past the old 14
+
+
+def test_the_v21_recordings_pick_what_each_shot_needs():
+    """Recorded once on the owner's say (2026-12-11, Opus 5.5, five calls): 60 of 60 checks. The back shot adds
+    maeve_back (and the pier its words name), the dog's close-up none of Maeve's pictures, the kitchen shot a scene-2 Film
+    frame, the empty harbour nothing, and four people from behind one back view in the one character slot left."""
+    rows = table(load(), ["director.v21"])["director.v21"]
+    assert set(rows) >= set(V21)
+    for cid in V21:
+        assert all(rows[cid].values()), (cid, rows[cid])
 
 
 def test_the_fixed_rule_passes_every_picks_case_but_the_film_frames_offline():
