@@ -1502,7 +1502,7 @@ test('an old deck with no supply cards and no confirm list shows neither panel',
   const b = boothBody(m.app.innerHTML)
   assert.ok(b.includes('<div class="bneeds-h">Needs you · 2</div>'))
   assert.equal((b.match(/<small>To supply<\/small>/g) || []).length, 2)
-  assert.ok(m.app.innerHTML.includes('0 errors · 2 need you'))
+  assert.ok(m.app.innerHTML.includes('2 need you'))
 })
 
 // package 59: Present is gone; Review's Booth holds the confirm items (To verify) and its Downloads fold says what counts as sourced
@@ -2449,7 +2449,7 @@ test('Review, ready: the Approval circle and Approve the deck in the head, its l
   assert.ok(nh.includes('<details class="bfold" data-supply-fold><summary>To supply<small>0 to supply</small></summary>') && nh.includes('Supplied by you'), 'nothing to supply: the fold stays shut')
   assert.ok(nh.includes('9 of 9 verified') && !nh.includes('data-verify='))
   assert.ok(!boothBody(nh).includes('class="bneeds"'), 'nothing waits: no Needs you block')
-  assert.ok(h.includes('0 errors · 0 need you'))
+  assert.ok(h.includes('Nothing needs you'))
 })
 
 test('Review, done with facts open: Approve the deck is offered and says what stays open', () => {
@@ -2458,7 +2458,7 @@ test('Review, done with facts open: Approve the deck is offered and says what st
   // deck-big-slide: shut, the thin line says what is open; About this deck says the whole sentence
   // package 42: the count the Booth's Needs you and the bar say (nine lines to confirm; the slides to supply are among them), not a second one
   assert.match(shut, /<span class="pill warn" data-still-open>9 need you<\/span>/, 'the counts alone, as the bar says them')
-  assert.ok(boothBody(shut).includes('<div class="bneeds-h">Needs you · 9</div>') && shut.includes('0 errors · 9 need you'))
+  assert.ok(boothBody(shut).includes('<div class="bneeds-h">Needs you · 9</div>') && shut.includes('9 need you'))
   m.click({ act: 'about' })
   const h = m.app.innerHTML
   assert.match(h, /<p class="note u-mb" data-approve-note[^>]*>Still open: 9 need you\. You can approve the deck now; what is open stays marked on its slide\.<\/p>/)
@@ -3036,7 +3036,7 @@ test('package 42: the OS bar says the deck’s state and step from Build’s own
   const done = pageIn(true, boothDoc()), d = plain(done.posted.at(-1)!.items ?? [])
   // UX review item 6: never a 'Ready' pill beside open needs: the page's own state says Not ready, in Approve's words, never 'lock'
   assert.deepEqual(d, [{ kind: 'run', working: false }, { kind: 'status', label: 'Not ready', tone: 'warn', locked: false }, { kind: 'chip', label: 'Built', tone: 'ok' },
-    { kind: 'chip', label: '0 errors · 2 need you', tone: 'warn', title: 'Not ready to approve: 0 errors · 2 need you' }])
+    { kind: 'chip', label: '2 need you', tone: 'warn', title: 'Not ready to approve: 2 need you' }])
   assert.equal(d.some((x: Fx) => /lock/i.test(String(x.label))), false, 'Approve’s words, not Brief’s lock')
   assert.ok(boothBody(done.app.innerHTML).includes('<div class="bneeds-h">Needs you · 2</div>'))
   for (const x of [...items(sample), ...b, ...d]) if ('label' in x) assert.ok(String(x.label).length <= 28, `${x.label}: the bar takes 28 characters`)
@@ -3048,7 +3048,7 @@ test('UX review 6 and 8: the bar says Not ready beside errors or needs, Ready to
   assert.deepEqual(plain(st(boothDoc())), [{ kind: 'status', label: 'Not ready', tone: 'warn', locked: false }])
   // on its own (no OS bar), the page's bar says the whole of it in one chip
   const own = mount(boothDoc())
-  assert.ok(own.app.innerHTML.includes('<span class="chip warn" title="Not ready to approve: 0 errors · 2 need you">Not ready: 0 errors · 2 need you</span>'))
+  assert.ok(own.app.innerHTML.includes('<span class="chip warn" title="Not ready to approve: 2 need you">Not ready: 2 need you</span>'))
   // what is still open: '14 need you · 0 of 3 facts checked', never 'Still open: …, 0 of 3 to confirm verified' in the pill
   assert.match(html, /parts\.push\(\(ds\.total - ds\.open\) \+ ' of ' \+ ds\.total \+ ' facts checked'\)/)
   assert.match(html, /return parts\.join\(' · '\);/)
@@ -5816,7 +5816,7 @@ test('booth-plain on Review: Needs you lists what waits and each line opens in t
   const m = review('done'), p = plainOf(m.app.innerHTML)
   // package 42: one count everywhere: the Booth's Needs you, the bar's chip and the edge tab (nine lines to confirm, each once)
   assert.ok(p.includes('<div class="bneeds-h">Needs you · 9</div>'), 'the count the bar and the edge tab say')
-  assert.ok(m.app.innerHTML.includes('0 errors · 9 need you'))
+  assert.ok(m.app.innerHTML.includes('9 need you'))
   assert.equal(DB.waiting(fixture('done')), 9)
   // package 41 for every deck: the first eight, then the rest under More (n), shut until opened
   assert.equal((p.match(/class="bn-it" data-sel=/g) || []).length, 8, 'the first eight, the rest under More')
@@ -6155,7 +6155,7 @@ test('Review: the Booth\'s Needs you holds the engine\'s list itself, grouped, w
   const order = ['figures', 'criteria', 'cover', 'requirements', 'held', 'checks'].map(k => b.indexOf('data-need-group="' + k + '"'))
   assert.ok(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), 'package 41: rank order, a figure first, an unknown kind (a check) last')
   assert.equal(h.includes('data-need-more'), false, 'six actionable items: no More fold, no shown line')
-  assert.ok(h.includes('0 errors · 6 need you') && DB.waiting(keptData()) === 6, 'the bar and the edge tab say the same count')
+  assert.ok(h.includes('6 need you') && DB.waiting(keptData()) === 6, 'the bar and the edge tab say the same count')
   assert.ok(h.includes('<button type="button" class="bfirst" data-sel="slide:s02">Go to the first one</button>'), 'the first item: the top-ranked one, the figure to check')
   assert.equal(/TBC|To confirm/.test(b), false)
   // an older deck: the confirm list's open lines and the slides to supply, line by line; s02 is the team line already, so it is listed once
@@ -6236,7 +6236,7 @@ test('Review\'s Needs you: groups in order with counts and one line each, the re
   assert.ok(m.app.innerHTML.includes('data-need-fold="criteria" aria-expanded="false"'), 'an unknown group changes nothing')
   // nothing on the list: no Needs you block, as Brief shows none, and the bar says 0
   const none = mount(keptData({}, { needs_you: [] })).app.innerHTML
-  assert.ok(!boothBody(none).includes('class="bneeds"') && none.includes('0 errors · 0 need you'))
+  assert.ok(!boothBody(none).includes('class="bneeds"') && none.includes('Nothing needs you'))
   // an older deck: its lines, the confirm list in its fold, no groups
   const old = needsYou(mount(runData()))
   assert.ok(old.includes('data-confirm-fold') && !old.includes('data-needs-list') && !old.includes('data-need-group'))
@@ -6556,7 +6556,7 @@ test('Review: Needs you shows the top eight, the rest under More (n) shut until 
   const bh = m.app.innerHTML
   // package 42: the Booth's one Needs you block holds the list itself: the whole count, the top eight's groups, then More (n)
   assert.ok(boothBody(bh).includes('<div class="bneeds" data-needs data-needs-groups><div class="bneeds-h">Needs you · 13</div><div class="needs" data-needs-list>'), 'the count is the whole list')
-  assert.ok(bh.includes('0 errors · 13 need you') && DB.waiting(heldData({ presented: 3, target: 10, limit: 15 }, {}, rankedNeeds)) === 13, 'the bar and the edge tab say the whole list too')
+  assert.ok(bh.includes('13 need you') && DB.waiting(heldData({ presented: 3, target: 10, limit: 15 }, {}, rankedNeeds)) === 13, 'the bar and the edge tab say the whole list too')
   assert.ok(bh.includes('data-need-group="held"') && !bh.includes('data-need-group="messages"') && !bh.includes('data-need-group="open"'), 'the groups drawn are the top eight\'s')
   assert.ok(bh.includes('data-need-fold="checks" aria-expanded="true" aria-controls="need-checks"><b>Checks to look at</b><span class="ng-ct">1</span>'), 'counted within the top eight')
   let h = needsYou(m)
@@ -7042,8 +7042,9 @@ test('package 63: counts read 1 error / 2 errors, and the headline counts only w
   assert.equal(L.plural(3, 'territory', 'territories'), '3 territories')
   const one = keptData({}, {})
   const bar = (d: unknown, n: number) => mount(Object.assign({}, d as Fx, { validation: { errors: n } })).app.innerHTML
-  assert.ok(bar(one, 1).includes('1 error · 6 need you') && !bar(one, 1).includes('1 errors'), 'singular in the status bar')
-  assert.ok(bar(one, 2).includes('2 errors · 6 need you'))
+  // UAT 2026-12-10: a check's error is a line of the one needs-you list, so the bar says the Booth's count in plain words, never 'N errors'
+  assert.ok(bar(one, 1).includes('Not ready: 6 need you') && !/\d errors? ·/.test(bar(one, 2)), 'the Booth\'s one count, no second error count')
+  assert.deepEqual([L.barCounts(2, 0), L.barCounts(1, 0), L.barCounts(0, 0), L.barCounts(15, 30)], ['2 checks to fix', '1 check to fix', 'Nothing needs you', '30 need you'])
   const t = L.needsTop(keptData())!
   assert.equal(t.total + t.held, L.needsGroups(keptData())!.total, 'nothing dropped: actionable plus held back is the whole list')
   assert.deepEqual(plain(t.heldGroup!.items.map(x => x.text)), ['Show the loyalty uplift'])
@@ -8056,4 +8057,26 @@ test('the deck document is named from its client and project, never over a title
   assert.equal(L.retitle('A \u00b7 B', 'A \u00b7 B', ''), false)
   assert.equal(L.retitle('', '', ''), false)
   assert.match(html, /nameDocument\(s\)/, 'render names the document')
+})
+
+test('UAT 2026-12-10: the working notes, the Booth and the bar say one needs-you count; a slide\'s held picture is one line', () => {
+  const data = keptData()
+  const n = L.needsYou(data).total
+  const notes = L.workingNotes(data).split('\n')
+  assert.ok(notes.includes(`## What needs you (${n})`), 'the notes say the Booth\'s count')
+  const t = L.needsTop(data, 1000)!
+  const booth = plain(t.top.concat(t.rest).flatMap(g => g.items.map(x => "- " + x.text)))
+  const at = notes.indexOf(`## What needs you (${n})`)
+  assert.deepEqual(notes.slice(at + 2, at + 2 + booth.length), booth, 'the Booth\'s lines, in its order')
+  // the engine's own file keeps its other sections; its needs-you section is the Booth's
+  const engine = ['# Working notes: x', '', '## What needs you (10)', '', '- an engine line', '', '## Requirements no presented slide answers (1)', '', '- R1'].join('\n')
+  const merged = L.notesWithBooth(engine, data).split('\n')
+  assert.ok(merged.includes(`## What needs you (${n})`) && !merged.includes('## What needs you (10)') && !merged.includes('- an engine line'))
+  assert.ok(merged.includes('## Requirements no presented slide answers (1)') && merged.includes('- R1') && merged[0] === '# Working notes: x')
+  // the bar: the same count, in plain words
+  assert.equal(L.barCounts(15, n), L.needsWord(n))
+  // three held pictures the engine reports on one slide are one line there
+  const d = clanNeeds() as Record<string, unknown> & { deck: Fx }
+  d.report = { pictures: { held: ['a', 'b', 'c'].map(slot => ({ slide: 's03', slot, reason: 'not made: no picture was asked for it in this build' })) } }
+  assert.equal(L.picHeld(d).filter(x => x.slide === 's03').length, 1)
 })

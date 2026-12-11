@@ -2850,8 +2850,8 @@ var DeckLogic = (function () {
       var pres = presented(deck), seen = {};
       var add = function (sid, slot, r) {
         var i = pres.indexOf(sid), why = needWhy(r);
-        if (i < 0 || !why || own(seen, sid + '.' + slot)) return;
-        seen[sid + '.' + slot] = true;
+        if (i < 0 || !why || own(seen, sid)) return;   // UAT 2026-12-10: one line a slide (the Booth listed one slide's held picture three times)
+        seen[sid] = true;
         var sl = isObj(deck.slides[sid]) ? deck.slides[sid] : {}, t = str(sl.title || sl.section).trim() || 'This slide';
         out.push({ slide: sid, item: { text: t + ': no picture', ref: 'slide:' + sid, where: 'Slide ' + (i < 9 ? '0' : '') + (i + 1), why: why } });
       };
@@ -3039,6 +3039,14 @@ var DeckLogic = (function () {
   }
   /** '3 need you', '1 needs you': the one count as the bar and the line over the slide say it. */
   function needsWord(n) { n = n | 0; return n + (n === 1 ? ' needs you' : ' need you'); }
+  /**
+   * The bar's counts in plain words, the Booth's one count (UAT 2026-12-10: '15 errors · 30 need you' beside a Booth of 30): '30 need you'
+   * (a check's error is a line of that list); '2 checks to fix' only when errors stand with nothing listed; 'Nothing needs you' when clear.
+   */
+  function barCounts(errors, needs) {
+    var e = Number(errors) || 0, n = Number(needs) || 0;
+    return n ? needsWord(n) : e ? plural(e, 'check') + ' to fix' : 'Nothing needs you';
+  }
   /** '1 error', '2 errors': a count with its word, singular only for exactly one. */
   function plural(n, one, many) { n = Number(n) || 0; return n + ' ' + (n === 1 ? one : (many || one + 's')); }
 
@@ -3106,7 +3114,7 @@ var DeckLogic = (function () {
         'The buyer scores these and no presented slide answers them: the deck can go, but each scores as missing until it is filled.', ''],
         crit.map(function (x) { return '- ' + str(x.text); }), ['']);
     }
-    lines = lines.concat(['## What needs you (' + need.length + ')', ''], need.length ? need.map(function (x) { return '- ' + str(x.text); }) : ['- Nothing.'], ['']);
+    lines = lines.concat(needsSection(data) || ['## What needs you (' + need.length + ')', ''].concat(need.length ? need.map(function (x) { return '- ' + str(x.text); }) : ['- Nothing.'], ['']));
     if (cov.length) {
       var nAns = cov.filter(function (r) { return r.status === 'answered'; }).length, nAll = cov.filter(function (r) { return r.status !== 'rule'; }).length;
       lines = lines.concat(['## Requirements no presented slide answers (' + open.length + ')', ''], open.length ? open.map(function (r) {
@@ -3116,6 +3124,34 @@ var DeckLogic = (function () {
         (rc.table ? 'The coverage table is built behind the story.' : 'Ask for the coverage table (' + str(rc.table_id) + ') to build it.'), '']);
     }
     return lines.join('\n');
+  }
+  /**
+   * The working notes' "What needs you" section as markdown lines, from the Booth's own list (needsTop, the count needsYou says), or null
+   * for a deck with no engine list. UAT 2026-12-10: the bar and the Booth said 30, the notes 10 and the engine 11; now the notes list the
+   * Booth's lines, in its order, and say its count. The requirements held back by design follow under their own heading, as the Booth folds them.
+   */
+  function needsSection(data) {
+    var nt = needsTop(data, 100000);
+    if (!nt) return null;
+    var items = [];
+    nt.top.concat(nt.rest).forEach(function (g) { g.items.forEach(function (it) { items.push('- ' + str(it.text)); }); });
+    var out = ['## What needs you (' + nt.total + ')', ''].concat(items.length ? items : ['- Nothing.'], ['']);
+    if (nt.heldGroup && nt.held) {
+      out = out.concat(['## Held back by design (' + nt.held + ')', '', nt.heldGroup.say, ''],
+        nt.heldGroup.items.map(function (it) { return '- ' + str(it.text); }), ['']);
+    }
+    return out;
+  }
+  /** The engine's working notes with their "What needs you" section replaced by the Booth's (needsSection): one count everywhere. */
+  function notesWithBooth(md, data) {
+    var sec = needsSection(data), lines = String(md || '').split('\n');
+    if (!sec) return String(md || '');
+    var at = lines.findIndex(function (l) { return /^## What needs you \(/.test(l); });
+    if (at < 0) return String(md || '');
+    var end = at + 1;
+    while (end < lines.length && !/^## /.test(lines[end])) end++;
+    if (end < lines.length && /^## Held back by design \(/.test(lines[end])) { end++; while (end < lines.length && !/^## /.test(lines[end])) end++; }
+    return lines.slice(0, at).concat(sec, lines.slice(end)).join('\n');
   }
   /** Working notes (markdown, the engine's or workingNotes) as a plain web page the host can save and anyone can open: headings, lines, lists. */
   function workingNotesPage(md, title) {
@@ -4649,8 +4685,8 @@ var DeckLogic = (function () {
     DECK_TYPE_CARDS: DECK_TYPE_CARDS, cardOf: cardOf, typeCaption: typeCaption, SIZES: SIZES, defaultSize: defaultSize, sizeOf: sizeOf, recipesOn: recipesOn, sizePatch: sizePatch, pickPatch: pickPatch, builtTypeOf: builtTypeOf, offeredCards: offeredCards,
     recordedStages: recordedStages, changeSheet: changeSheet,
     researchRequest: researchRequest, exportName: exportName, deckTitleOf: deckTitleOf, retitle: retitle, upstreamChanged: upstreamChanged, productionNotices: productionNotices, kitNotices: kitNotices, agencyLookNotice: agencyLookNotice, agencyUpdatePatch: agencyUpdatePatch, lookPanel: lookPanel, brandLook: brandLook, exportFailed: exportFailed, isBrandClan: isBrandClan, agencyPatch: agencyPatch, isKit: isKit,
-    supplyCards: supplyCards, toSupply: toSupply, confirmList: confirmList, verifyPatch: verifyPatch, sourcedCounts: sourcedCounts, needsYou: needsYou, needsWord: needsWord, deckStatus: deckStatus,
-    NEED_GROUPS: NEED_GROUPS, plural: plural, needsGroups: needsGroups, NEEDS_TOP: NEEDS_TOP, needRank: needRank, needsTop: needsTop, needKind: needKind, needWhy: needWhy, needFact: needFact, picHeld: picHeld, keptOut: keptOut, coverageFile: coverageFile, workingNotes: workingNotes, workingNotesPage: workingNotesPage,
+    supplyCards: supplyCards, toSupply: toSupply, confirmList: confirmList, verifyPatch: verifyPatch, sourcedCounts: sourcedCounts, needsYou: needsYou, needsWord: needsWord, barCounts: barCounts, deckStatus: deckStatus,
+    NEED_GROUPS: NEED_GROUPS, plural: plural, needsGroups: needsGroups, NEEDS_TOP: NEEDS_TOP, needRank: needRank, needsTop: needsTop, needKind: needKind, needWhy: needWhy, needFact: needFact, picHeld: picHeld, keptOut: keptOut, coverageFile: coverageFile, workingNotes: workingNotes, workingNotesPage: workingNotesPage, needsSection: needsSection, notesWithBooth: notesWithBooth,
     printPresentedOnly: printPresentedOnly, noPictures: noPictures,
     pictureLimit: pictureLimit, pictureLimitPatch: pictureLimitPatch, pictureApprovals: pictureApprovals, pictureApprovePatch: pictureApprovePatch, pictureApprover: pictureApprover, makeSlides: makeSlides, makeSlidePatch: makeSlidePatch, lineupOf: lineupOf, lineupPatch: lineupPatch, moreSlides: moreSlides, moreAddPatch: moreAddPatch, movableId: movableId, moveOutPatch: moveOutPatch, writeSlidePatch: writeSlidePatch,
     isPlaceholder: isPlaceholder, blockLines: blockLines, tableRows: tableRows, plainNotes: plainNotes, notesMoved: notesMoved, notesChip: notesChip, coverLook: coverLook, coverLogoFromHtml: coverLogoFromHtml, presented: presented, refsOf: refsOf, evidenceFor: evidenceFor, plainEvidence: plainEvidence, sourcesFor: sourcesFor,
@@ -6335,7 +6371,9 @@ var DeckSources = (function () {
     if (s.run.state === 'done' || scr === 'review') {
       // UX review item 6: never 'Ready' beside open errors or needs-you items. A built deck that is not approved and still has either
       // says Not ready, in front of the same counts (the OS bar's status pill says it; its chip keeps the counts in its 28 characters).
-      var errs = v.errors || 0, ny = L.needsYou(s.raw).total, counts = L.plural(errs, 'error') + ' · ' + L.needsWord(ny), notReady = !!(errs || ny) && ds.key === 'built';
+      // UAT 2026-12-10: the bar said '15 errors · 30 need you' beside a Booth of 30 and notes of 10. The checks' errors are lines of the one
+      // needs-you list (the engine puts each on it), so the bar says that one count, in the Booth's words (L.barCounts)
+      var errs = v.errors || 0, ny = L.needsYou(s.raw).total, counts = L.barCounts(errs, ny), notReady = !!(errs || ny) && ds.key === 'built';
       out.push({ text: (notReady ? 'Not ready: ' : '') + counts, short: counts, tone: errs || notReady ? 'warn' : 'ok', cls: 'chip ' + (errs || notReady ? 'warn' : 'ok'), title: notReady ? 'Not ready to approve: ' + counts : '' });
     }
     return out;
@@ -10301,7 +10339,7 @@ var DeckSources = (function () {
     var base = exportBase(s), ex = s.exports && s.exports[key];
     var engineHas = !!(ex && typeof ex === 'object' && ex.file && window.clan.apiProxy);
     toast('Preparing the ' + (key === 'notes' ? 'working notes' : 'coverage') + '…');
-    (engineHas ? fetchDeckFile(WORKING_FILE[key]).then(function (f) { return new TextDecoder('utf-8').decode(f.bytes); })
+    (engineHas ? fetchDeckFile(WORKING_FILE[key]).then(function (f) { var t = new TextDecoder('utf-8').decode(f.bytes); return key === 'notes' ? L.notesWithBooth(t, s.raw) : t; })
       : Promise.resolve(key === 'notes' ? L.workingNotes(s.raw) : L.coverageFile(s.raw))).then(function (text) {
       var out = key === 'notes' ? window.clan.exportDoc('html', base + '-working-notes', L.workingNotesPage(text, 'Working notes'))
         : window.clan.exportDoc('json', base + '-coverage', text);
