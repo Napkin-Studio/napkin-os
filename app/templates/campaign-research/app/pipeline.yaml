@@ -99,10 +99,11 @@ tasks:
   ask_research:
     handler: ask_research@1
     job: long                      # one question; a search only when the facts here do not answer it
-    input: "{ question, lens?, ask_id? }"   # lens: the section it was asked in; none = something the research did not cover; ask_id: a question in asks, answered again in place
+    input: "{ question, lens?, ask_id?, again?, hint? }"   # lens: the section it was asked in; none = something the research did not cover; ask_id: a question in asks, answered again in place; again + hint: search again, looking where the person says
     order:
       - ONE structured-output call answers it from the pins and findings the document holds; every sentence is cite-checked as a report claim
       - jev says whether that answer answers the question; when it does not (or nothing could be said), the lens's researchers search with the question as their focus, and it is answered again over everything
+      - it also searches when the answer lists something missing or jev's grounded score is under 0.5 (NAPKIN_ASK_SEARCH_GAPS, NAPKIN_ASK_GROUNDED_MIN); never when the same question searched before and found nothing, unless the person asks again with where else to look
     writes: asks[<id>] (the question, its answer, whether it searched), and what a search found as pins, sources and contests
     never:
       - changes the lens's runs, coverage or gaps (a search on one question is not the lens's run)

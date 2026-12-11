@@ -1329,8 +1329,7 @@ pub fn update_from_upstream_of(
             .iter()
             .any(|a| a.carried.document_id == id);
         if linked && !made_from {
-            let (change, reply) = attach_change(store, ctx, doc, id, AttachMode::Update)?;
-            return Ok(crate::ops::Outcome::changed(reply, change));
+            return attach_update(store, ctx, doc, id);
         }
         if !made_from {
             return Err(HostError::conflict(format!(
@@ -1362,12 +1361,19 @@ pub fn update_from_upstream_of(
         .and_then(|a| a.iter().find(|u| u["direct"] == true))
         .cloned()
         .unwrap_or(Value::Null);
+    let taken_before = made_from_taken(doc, &carried.document_id);
     if direct["status"] != "changed" {
-        return Err(HostError::conflict(format!(
-            "\"{}\" has not changed since this was made from it",
-            parent.clan().manifest().title
-        )));
+        // A repeat Update (a second click, another tab) is no error: it says it is current
+        // (features/portals-update-feedback.clan).
+        return Ok(crate::ops::Outcome::unchanged(serde_json::json!({
+            "ok": true, "already": true,
+            "document_id": carried.document_id,
+            "title": parent.clan().manifest().title,
+            "version": parent.version().as_str(),
+            "taken": taken_before,
+        })));
     }
+    let since = decisions_after(parent.clan(), carried.last_decision.as_deref());
 
     let pm = parent.clan().manifest();
     let noun = pm
@@ -1416,6 +1422,10 @@ pub fn update_from_upstream_of(
     }
     d.extra
         .insert("was".into(), serde_yaml::Value::Mapping(was));
+    let undo = keep_for_undo(store, doc);
+    if let Some(sha) = &undo {
+        d.extra.insert(UNDO_BLOB.into(), sha.clone().into());
+    }
 
     let taken = clan_sdk::take_upstream(clan, parent.clan(), d)?;
     let bytes = with_projection(taken.bytes)?;
@@ -1425,10 +1435,250 @@ pub fn update_from_upstream_of(
         "decision": id,
         "action": action,
         "document_id": carried.document_id,
+        "title": pm.title,
         "version": version,
         "decisions_taken": taken.decisions_taken,
+        "from": taken_before,
+        "to": taken_before + 1,
+        "decisions_since": since.len(),
+        "since": since,
+        "last": carried.last_decision,
+        "undo": undo.is_some(),
     });
     Ok(crate::ops::Outcome::changed(reply, change))
+}
+
+/// The decision field an Update writes naming the copy of the document as it was just before
+/// (`sha256:<hex>` in the store's blobs), for `POST /upstream/undo`.
+pub const UNDO_BLOB: &str = "undo_blob";
+
+/// What Undo says when the document moved on after the update (features/portals-update-feedback.clan).
+pub const UNDO_GONE: &str = "You've worked on it since; Undo is gone";
+
+/// The ids of `source`'s decisions newer than `last` (the newest one a document took from it),
+/// newest first, leaving out backrefs (another document saying it used or linked this one, no
+/// news about it). Every id when `last` is absent or no longer in the chain.
+pub fn decisions_after(source: &ClanFile, last: Option<&str>) -> Vec<String> {
+    let mut out = Vec::new();
+    for d in chain_of(source).decisions {
+        let Some(id) = d.id else { continue };
+        if Some(id.as_str()) == last {
+            break;
+        }
+        if d.kind.as_deref() != Some("backref") {
+            out.push(id);
+        }
+    }
+    out
+}
+
+/// Which version of what `doc` was made from it holds, as a person counts them: 1 when made,
+/// one more for each Update taken since.
+fn made_from_taken(doc: &Document, carried_id: &str) -> u64 {
+    let target = format!("{}#{UPSTREAM_KEY}.{carried_id}", doc.clan().document_id());
+    1 + chain_of(doc.clan())
+        .decisions
+        .iter()
+        .filter(|d| {
+            d.agent == "napkin-host"
+                && d.action.starts_with("update_from_")
+                && d.targets.iter().any(|t| t == &target)
+        })
+        .count() as u64
+}
+
+/// Keep `doc`'s bytes as they are now in the store's blobs, pinned, before an Update writes over
+/// them, so Undo can put them back. `None` on a store with no blobs (desktop, browser), or when
+/// the copy could not be kept: the Update still goes ahead, without Undo.
+// TODO(features/portals-update-feedback.clan): nothing unpins a copy whose Undo was never
+// pressed; a sweep should let go of them after 24 h (an open question in the record).
+fn keep_for_undo(store: &dyn DocStore, doc: &Document) -> Option<String> {
+    let blobs = store.blobs()?;
+    let kept = blobs.put(doc.bytes()).and_then(|sha| {
+        blobs.pin(&sha)?;
+        Ok(sha)
+    });
+    match kept {
+        Ok(sha) => Some(sha),
+        Err(e) => {
+            log(&format!("undo: no copy kept for {}: {e}", doc.id()));
+            None
+        }
+    }
+}
+
+/// `bytes` with `key: value` added to the extra fields of the newest decision `pick` chooses.
+fn with_decision_extra(
+    bytes: Vec<u8>,
+    pick: impl Fn(&Decision) -> bool,
+    key: &str,
+    value: serde_yaml::Value,
+) -> HostResult<Vec<u8>> {
+    let clan = ClanFile::from_bytes(bytes.clone())?;
+    let mut chain = chain_of(&clan);
+    let Some(d) = chain.decisions.iter_mut().find(|d| pick(d)) else {
+        return Ok(bytes);
+    };
+    d.extra.insert(key.into(), value);
+    let mut b = ClanBuilder::new(clan.manifest().clone());
+    b.carry(&clan, |path| path != CHAIN)?;
+    b.add_entry(CHAIN, chain.to_yaml()?);
+    Ok(b.build()?)
+}
+
+/// `POST /attach/update` (and `/upstream/update {document_id}` on a linked document): take the
+/// linked document's newer version, or say it is current already (`200 {already: true}`), never
+/// `409` for a repeat click (features/portals-update-feedback.clan). Not linked, a locked
+/// document and a process are still refused, as [`attach_change`] refuses them.
+pub fn attach_update(
+    store: &dyn DocStore,
+    ctx: &Ctx,
+    doc: &Document,
+    source_document_id: &str,
+) -> HostResult<crate::ops::Outcome> {
+    let held = doc
+        .clan()
+        .manifest()
+        .attached()
+        .iter()
+        .find(|a| a.carried.document_id == source_document_id)
+        .cloned();
+    if let Some(a) = held.filter(|_| ctx.actor.is_human() && locked_error(doc.clan()).is_none()) {
+        let source = find_source(store, ctx, doc, source_document_id)?;
+        if linked_status(&a, &source) != "changed" {
+            return Ok(crate::ops::Outcome::unchanged(serde_json::json!({
+                "ok": true, "already": true,
+                "document_id": source_document_id,
+                "title": source.clan().manifest().title,
+                "version": source.version().as_str(),
+                "taken": a.taken.unwrap_or(1),
+                "kit_version": a.version,
+            })));
+        }
+    }
+    let (change, reply) = attach_change(store, ctx, doc, source_document_id, AttachMode::Update)?;
+    Ok(crate::ops::Outcome::changed(reply, change))
+}
+
+/// `POST /upstream/undo {decision}`: put back what `doc` held before the Update `decision`, as a
+/// new change with one `undo_<action>` decision, while nothing was done to it since. Refused
+/// `409` ([`UNDO_GONE`]) once anything newer is in its chain, when the Update kept no copy, or the
+/// copy is gone; `404` for a decision it does not hold. The reply's `blob` is the copy, for the
+/// caller to unpin once the change is written.
+pub fn undo_update(
+    store: &dyn DocStore,
+    ctx: &Ctx,
+    doc: &Document,
+    decision_id: &str,
+) -> HostResult<crate::ops::Outcome> {
+    if !ctx.actor.is_human() {
+        return Err(HostError::new(
+            403,
+            format!("only a person can undo an update; {} is not one", ctx.actor),
+        ));
+    }
+    if let Some(e) = locked_error(doc.clan()) {
+        return Err(e);
+    }
+    let chain = chain_of(doc.clan());
+    let Some(at) = chain
+        .decisions
+        .iter()
+        .position(|d| d.id.as_deref() == Some(decision_id))
+    else {
+        return Err(HostError::not_found("no such update in this document"));
+    };
+    let update = &chain.decisions[at];
+    let Some(sha) = update
+        .extra
+        .get(UNDO_BLOB)
+        .and_then(|v| v.as_str())
+        .map(String::from)
+    else {
+        return Err(HostError::conflict(
+            "That update kept no copy to go back to, so it cannot be undone",
+        ));
+    };
+    // The seeds an attach writes sit above its marker; anything else newer is work done since.
+    let since = chain.decisions[..at]
+        .iter()
+        .any(|d| !(d.agent == clan_sdk::ATTACH_AGENT && d.action == "seed"));
+    if since {
+        return Err(HostError::conflict(UNDO_GONE));
+    }
+    let blobs = store
+        .blobs()
+        .ok_or_else(|| HostError::conflict(UNDO_GONE))?;
+    let old = blobs
+        .get(&sha)
+        .map_err(|_| HostError::conflict(UNDO_GONE))?;
+    let before = ClanFile::from_bytes(old)?;
+    if before.document_id() != doc.clan().document_id() {
+        return Err(HostError::conflict(UNDO_GONE));
+    }
+    let now = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    let mut u = attributed(ctx, "", "edit");
+    let id = new_decision_id();
+    u.id = Some(id.clone());
+    u.agent = "napkin-host".into();
+    u.action = format!("undo_{}", update.action);
+    u.targets = update.targets.clone();
+    u.cites = vec![decision_id.to_string()];
+    u.rationale = "Undid the update: back to what it held before.".into();
+    u.timestamp = now.clone();
+    let mut back = chain_of(&before);
+    back.prepend(u.clone());
+    let mut m = before.manifest().clone();
+    m.next_revision();
+    m.updated_at = now;
+    let mut b = ClanBuilder::new(m);
+    b.carry(&before, |path| path != CHAIN)?;
+    b.add_entry(CHAIN, back.to_yaml()?);
+    let mut change = doc.change(b.build()?)?;
+    change.decisions = vec![u];
+    change.events.push(crate::event::HostEvent::DataChanged(
+        serde_json::json!({ "ok": true, "source": "undo", "decision": id }),
+    ));
+    let document_id = update
+        .targets
+        .first()
+        .and_then(|t| t.split_once(&format!("#{UPSTREAM_KEY}.")))
+        .map(|(_, id)| id.to_string());
+    let reply = serde_json::json!({
+        "ok": true, "decision": id, "action": format!("undo_{}", update.action),
+        "undid": decision_id, "document_id": document_id, "blob": sha,
+    });
+    Ok(crate::ops::Outcome::changed(reply, change))
+}
+
+/// `GET /upstream/story?document_id=&since=`: the Decisions story of a document `doc` was made
+/// from or links, only its rows after `since` when given (Portals' What changed). `404` when the
+/// store does not hold it for `ctx`.
+pub fn source_story(
+    store: &dyn DocStore,
+    ctx: &Ctx,
+    doc: &Document,
+    document_id: &str,
+    since: Option<&str>,
+) -> HostResult<Value> {
+    let ids = crate::ops::read::upstream_ids_of(doc);
+    if !ids.iter().any(|i| i == document_id) {
+        return Err(HostError::not_found(format!(
+            "{document_id} is neither what this was made from nor linked to it"
+        )));
+    }
+    let Some(src) = find_upstream(store, ctx, doc, document_id) else {
+        return Err(HostError::not_found(
+            "that document is not in this workspace",
+        ));
+    };
+    let dv = crate::ops::decisions::decisions_for(&src, None)?;
+    let built = crate::ops::story::build(&src, &dv);
+    Ok(serde_json::json!(built.for_viewer_since(
+        &dv,
+        Some(ctx.actor.as_str()),
+        since
+    )))
 }
 
 /// `/cite` for `doc`: the source card for each of `refs` (OS-layer contract
@@ -1903,12 +2153,29 @@ pub fn attach_change(
         }
         _ => {}
     }
+    let held = held.cloned();
+    let undo = match (mode, &held) {
+        (AttachMode::Update, Some(_)) => keep_for_undo(store, doc),
+        _ => None,
+    };
+    let since = held
+        .as_ref()
+        .map(|a| decisions_after(source.clan(), a.carried.last_decision.as_deref()));
     let out = clan_sdk::attach(doc.clan(), source.clan())?;
     let bytes = with_projection(out.bytes)?;
     // A Brand Clan's logo and example files travel with its frozen copy: attach takes shared/data.yaml only, so the
     // files its pictures name are copied too, for the deck to place.
     let bytes = with_brand_logos(store, source.clan(), source_document_id, bytes)?;
     let bytes = attribute_attach(bytes, doc.clan(), ctx)?;
+    let bytes = match &undo {
+        Some(sha) => with_decision_extra(
+            bytes,
+            |d| d.agent == clan_sdk::ATTACH_AGENT && d.action != "seed",
+            UNDO_BLOB,
+            sha.clone().into(),
+        )?,
+        None => bytes,
+    };
     let after = ClanFile::from_bytes(bytes.clone())?;
     let mut change = doc.change(bytes)?;
     change.decisions = new_decisions(doc.clan(), &after);
@@ -1926,12 +2193,22 @@ pub fn attach_change(
         clan_sdk::AttachVerb::Updated => "updated",
         clan_sdk::AttachVerb::Replaced => "replaced",
     };
-    let reply = serde_json::json!({
+    let mut reply = serde_json::json!({
         "ok": true, "verb": verb, "decision": decision, "action": action,
         "document_id": source_document_id,
+        "title": source.clan().manifest().title,
         "attached": out.record, "seeded": out.seeded, "kept": out.kept,
         "carried_decisions": out.carried_decisions,
     });
+    if let (Some(a), Some(since)) = (&held, since) {
+        reply["from"] = serde_json::json!(a.taken.unwrap_or(1));
+        reply["to"] = serde_json::json!(out.record.taken);
+        reply["version"] = serde_json::json!(source.version().as_str());
+        reply["decisions_since"] = serde_json::json!(since.len());
+        reply["since"] = serde_json::json!(since);
+        reply["last"] = serde_json::json!(a.carried.last_decision);
+        reply["undo"] = serde_json::json!(undo.is_some());
+    }
     Ok((change, reply))
 }
 
@@ -2077,6 +2354,7 @@ pub fn related(store: &dyn DocStore, ctx: &Ctx, doc: &Document) -> Value {
                 "document_id": u["document_id"], "title": u["title"], "app_id": u["app_id"],
                 "path": u["path"], "how": u["how"], "version": u["version"], "noun": u["noun"],
                 "taken": u["taken"], "kit_version": u["kit_version"], "status": u["status"],
+                "decisions_since": u["decisions_since"],
             })
         })
         .collect();

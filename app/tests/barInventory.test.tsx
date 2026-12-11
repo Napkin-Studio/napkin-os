@@ -343,7 +343,7 @@ test('madeFromOf reads the direct parent the host holds, and nothing else', () =
       { document_id: 'c', direct: false, in_store: true, title: 'Older', status: 'not_compared' as const },
     ],
   }
-  assert.deepEqual(madeFromOf(view), { title: 'Lúnasa research', changed: true, decisionsSince: 3 })
+  assert.deepEqual(madeFromOf(view), { documentId: 'r', title: 'Lúnasa research', changed: true, decisionsSince: 3 })
   assert.equal(madeFromOf({ ...view, upstream: [{ ...view.upstream[0], in_store: false }] }), null)
   assert.equal(madeFromOf({ ...view, upstream: [{ ...view.upstream[0], path: 'store/r' }] })?.path, 'store/r', 'the chip opens it where the store can say')
 })

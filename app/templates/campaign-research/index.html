@@ -751,6 +751,16 @@ body.done:not(.show-run):not(.no-report) #start{display:none}
 .rq-gaps .rq-cause{margin-left:8px;font-style:normal;font-size:12px;color:var(--ink3)}
 .rq-acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
 .rq-gaps .rq-acts{margin-top:8px}
+/* a search that found nothing: it stays a gap; the person can say where else to look (research-empty-search) */
+.rq-none{margin:8px 0 0;padding:10px 12px;border:1px solid var(--line);background:var(--soft);border-radius:8px;font-size:13.5px;display:grid;gap:6px}
+.rq-none .rq-nh{margin:0;font-weight:600;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.rq-none .rq-chip{font:600 10.5px/1.4 var(--mono,monospace);letter-spacing:.07em;color:var(--ink3);background:var(--line-soft);border-radius:999px;padding:2px 8px}
+.rq-none .rq-nt{margin:0;color:var(--ink2)}
+.rq-none .rq-nl{font-size:13px;font-weight:600;color:var(--ink)}
+.rq-none input{min-width:0;padding:9px 12px;border-radius:10px;font-size:14.5px;border:1px solid var(--line);background:var(--paper,#fff);color:var(--ink)}
+.rq-none .rq-acts{margin-top:2px}
+.rq-none .rq-src{flex-basis:100%;margin-top:0}
+.rq-none .rq-src summary{list-style:none}
 .rep #rp-pre .rq-yours{padding:24px clamp(16px,4vw,44px) 8px}
 .rq-own h2{margin:0;font-size:22px;letter-spacing:-.02em}
 .rq-open{justify-self:start;border:1px dashed var(--line);background:transparent;color:var(--ink2);border-radius:999px;padding:8px 14px;min-height:40px;font-size:14px;cursor:pointer}
@@ -6208,7 +6218,7 @@ body.fresh .booth-edge{display:none}
     return '<div class="rq-a'+(part?' part':'')+'" id="rq-'+esc(slug(a.id||''))+'" data-q="'+esc(a.question)+'"><p class="rq-q">'+esc(a.question)+'</p>'
       +(part?'<p class="rq-state">'+(a.status==='partial'?'Partly answered':'Not answered')+'</p>':'')
       +s.map(function(x){ return '<p class="rq-s">'+esc(x&&x.text)+askCite(x&&x.cites)+'</p>'; }).join('')
-      +'<p class="rq-how">'+esc(askHow(a, n))+'</p>'+askGapsHtml(a)+askSources(a)+'</div>';
+      +'<p class="rq-how">'+esc(askHow(a, n))+'</p>'+askGapsHtml(a)+(askNothing(a)?askNothingHtml(a):askSources(a))+'</div>';
   }
   // What a partial answer still lacks, each with why, in what the run itself shows (owner, 2026-12-03: never a
   // claim about where information is or is not available), and Search more. gaps[] is the middleware's (jev's
@@ -6217,7 +6227,8 @@ body.fresh .booth-edge{display:none}
   function askGapsHtml(a){
     if(a.status!=='partial'&&a.status!=='not_found') return '';
     var G=arr(a.gaps).length?arr(a.gaps):arr(a.missing).map(function(m){ return {text:m, cause:null}; });
-    var can=hasHost()&&!reportLocked()&&a.id&&!a.about;
+    // a search that found nothing has its own box (askNothingHtml): Search more would only hit the same pages
+    var can=hasHost()&&!reportLocked()&&a.id&&!a.about&&!askNothing(a);
     var acts=can?'<div class="rq-acts no-print"><button type="button" class="pv-btn" data-act="rq-again" data-id="'+esc(a.id)+'">Search more</button>'
       +'</div>':'';
     if(!G.length) return acts;
@@ -6226,7 +6237,7 @@ body.fresh .booth-edge{display:none}
   }
   // Where an answer came from, in words: the research already here, or the web.
   function askHow(a, n){
-    if(!a.searched) return 'From the research already here';
+    if(!a.searched) return isObj(a.already_searched)?'Not searched again: the same question found nothing before':'From the research already here';
     var S=arr(a.searches), k=S.length, w=+a.web_sources||0;
     if(!k) return n?'Looked up: '+n+' new fact'+(n===1?'':'s'):'Looked up: nothing new found';  // an answer from before searches were recorded
     var where='Looked on the web'+(k>1?' ('+k+' searches)':'');
@@ -6240,15 +6251,66 @@ body.fresh .booth-edge{display:none}
       var h=u.replace(/^https?:\/\/(www\.)?/,'').split('/')[0];
       return '<li><a href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">'+esc(h)+'</a> <span>'+esc(u.replace(/^https?:\/\/[^/]+/,'').slice(0,80))+'</span></li>'; }).join('')+'</ul></details>';
   }
+  // ── a search that found nothing (features/research-empty-search, owner 2026-12-11) ──────────
+  // The answer searched and added no facts (found_nothing), or the same question had already searched and found
+  // nothing, so it did not search again (already_searched). It stays a gap: nothing goes into the brief. It
+  // won't search the same question again on its own; the person can point it somewhere else, and that search
+  // leaves out the pages it read before (ask_research input again + hint).
+  var ASK_SEARCH_EST=0.05;  // what one search again costs, before this document has a searched cost to go by
+  function askNothing(a){ return !!(isObj(a)&&!a.about&&(a.found_nothing===true||isObj(a.already_searched))); }
+  function askMoney(c){ c=+c||0; return c<0.005?'under $0.01':'$'+c.toFixed(2); }
+  // About what a search again costs: the average of this document's searched questions, else a small estimate.
+  function askSearchEst(){
+    var c=asks().map(function(a){ return a.searched_cost; }).filter(function(x){ return typeof x==='number'&&x>0; });
+    return c.length?c.reduce(function(t, x){ return t+x; }, 0)/c.length:ASK_SEARCH_EST;
+  }
+  function askWords(q){ return String(q||'').toLowerCase().replace(/[\W_]+/g, ' ').trim(); }
+  // The pages it read: this answer's searches, or (already searched) the earlier asks of the same question's.
+  function askReadUrls(a){
+    var urls=[], from=isObj(a.already_searched)?asks().filter(function(x){ return x!==a&&askWords(x.question)===askWords(a.question)&&!!x.in_section===!!a.in_section&&(!a.in_section||x.lens===a.lens); }):[a];
+    from.forEach(function(x){ arr(x.searches).forEach(function(s){ arr(s&&s.urls).forEach(function(u){ if(/^https?:[/][/]/.test(u)&&urls.indexOf(u)===-1) urls.push(u); }); }); });
+    return urls;
+  }
+  function askHHMM(at){ var t=new Date(at||''); if(isNaN(t)) return 'earlier'; var p=function(n){ return (n<10?'0':'')+n; }; return p(t.getHours())+':'+p(t.getMinutes()); }
+  function askNothingHtml(a){
+    var al=isObj(a.already_searched)?a.already_searched:null, urls=askReadUrls(a), miss=arr(a.missing).filter(Boolean);
+    var k=al?(+al.sources||0):(+a.web_sources||urls.length), n=al?(+al.searches||0):arr(a.searches).filter(function(x){ return x&&!x.skipped; }).length;
+    var what=miss.length?miss.join('; '):a.question, id=slug(a.id||''), ui=ASK.ui['hint:'+a.id]||{};
+    var busy=ASK.jobs.filter(function(j){ return j.againOf===a.id&&!j.error; })[0], can=hasHost()&&!reportLocked()&&a.id;
+    var chip=n+' SEARCH'+(n===1?'':'ES')+' · '+k+' SOURCE'+(k===1?'':'S')+(typeof a.searched_cost==='number'&&!al?' · '+askMoney(a.searched_cost):'');
+    var h='<div class="rq-none no-print" data-ask="'+esc(a.id)+'"><p class="rq-nh">'+(al?'Already searched, nothing found':'Searched, nothing found')
+      +' <span class="rq-chip">'+esc(chip)+'</span></p>';
+    if(al) h+='<p class="rq-nt">You asked this at '+esc(askHHMM(al.at))+'. It read '+k+' source'+(k===1?'':'s')+' and found nothing on '+esc(what)+'.</p>';
+    else h+='<p class="rq-nt">It couldn’t find: '+esc(what)+'.</p><p class="rq-nt">It won’t search this again on its own. To try again, tell it where else to look.</p>';
+    if(busy) h+='<p class="rq-how" role="status">Searching again, with your pointer</p>';
+    else if(can) h+='<label class="rq-nl" for="rqhint-'+esc(id)+'">Where else should it look?</label>'
+      +'<input type="text" id="rqhint-'+esc(id)+'" data-ask="'+esc(a.id)+'" maxlength="300" placeholder="A brand, a site or a phrase" value="'+esc(ui.draft||'')+'">';
+    var acts=(can&&!busy?'<button type="button" class="pv-btn" data-act="rq-search-again" data-id="'+esc(a.id)+'">Search again with this · about '+esc(askMoney(askSearchEst()))+'</button>':'');
+    if(urls.length) acts+='<details class="rq-src"><summary class="pv-btn">See the '+urls.length+' source'+(urls.length===1?'':'s')+'</summary><ul>'+urls.map(function(u){
+      var hst=u.replace(/^https?:[/][/](www\.)?/,'').split('/')[0];
+      return '<li><a href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">'+esc(hst)+'</a> <span>'+esc(u.replace(/^https?:[/][/][^/]+/,'').slice(0,80))+'</span></li>'; }).join('')+'</ul></details>';
+    return h+(acts?'<div class="rq-acts">'+acts+'</div>':'')+'</div>';
+  }
+  // Search again with the person's pointer: the same question, again:true and the hint (sendAsk).
+  function askSearchAgain(id){
+    var a=(isObj(D().asks)?D().asks:{})[id]; if(!isObj(a)) return;
+    if(ASK.jobs.some(function(j){ return j.againOf===id&&!j.error; })) return;
+    var box=$('rqhint-'+slug(id)), ui=ASK.ui['hint:'+id]||{}, hint=String((box&&box.value)||ui.draft||'').replace(/\s+/g, ' ').trim();
+    if(!hint){ toast('Tell it where else to look first.'); if(box) box.focus(); return; }
+    if(!(window.clan&&window.clan.apiProxy)){ toast('Asking runs through the host.'); return; }
+    var j={lens:a.in_section&&LENS[a.lens]?a.lens:null, question:a.question, again:true, hint:hint, againOf:id, ref:null, about:null, state:'sending'};
+    ASK.jobs.push(j); delete ASK.ui['hint:'+id]; renderAsks(); sendAsk(j);
+    return j;
+  }
   // A question brought back by the shell's clan:jobs: its reply does not say what was asked.
   function askedQ(j){ return j.question||'A question asked before this page opened'; }
   // One element for a question being answered or not answered, wherever it was asked (the prompt's in Your
   // questions, a later one at the end of the report): the same words, the same look (owner, 2026-12-03).
   // A question being answered is live: it carries the Research agent's mark, and the one the side panel names
   // is marked most (markNow), so the page says which part is being worked on (owner, 2026-12-03).
-  function askBusyHtml(q, after){
+  function askBusyHtml(q, after, how){
     return '<div class="rq-a busy live no-print" role="status" data-q="'+esc(q)+'"><p class="rq-who">'+esc(TheAgent('research').replace(/^The /,''))+' · working</p><p class="rq-q">'+esc(q)+'</p>'
-      +'<p class="rq-how">Looking into it… the Research agent searches only if what’s here doesn’t answer it.</p>'+(after||'')+'</div>';
+      +'<p class="rq-how">'+esc(how||'Looking into it… the Research agent searches only if what’s here doesn’t answer it.')+'</p>'+(after||'')+'</div>';
   }
   function askEl(q){
     var all=document.querySelectorAll('#report .rq-a[data-q]');
@@ -6276,7 +6338,8 @@ body.fresh .booth-edge{display:none}
   function askPendingHtml(j){
     var i=ASK.jobs.indexOf(j);
     if(j.error) return askNotHtml(askedQ(j), plainErr(j.error), (j.question?'<button type="button" class="pv-btn" data-act="rq-retry" data-i="'+i+'">Ask again</button>':'')+'<button type="button" class="pv-link muted" data-act="rq-drop" data-i="'+i+'">Dismiss</button>');
-    return askBusyHtml(askedQ(j), j.jobId?'<div class="rq-acts"><button type="button" class="pv-btn" data-act="rq-stop" data-i="'+i+'"'+(j.stopping?' disabled':'')+'>'+(j.stopping?'Stopping…':'Stop')+'</button></div>':'');
+    return askBusyHtml(askedQ(j), j.jobId?'<div class="rq-acts"><button type="button" class="pv-btn" data-act="rq-stop" data-i="'+i+'"'+(j.stopping?' disabled':'')+'>'+(j.stopping?'Stopping…':'Stop')+'</button></div>':'',
+      j.again?'Searching again, with your pointer':null);
   }
   // Always open: the place to ask is a box you can type in, not a link to find. One composed field (owner,
   // 2026-11-11): the question, then About as a chip (the shell's menu, the report's plain section names, never a
@@ -6476,6 +6539,7 @@ body.fresh .booth-edge{display:none}
   }
   function sendAsk(j){
     var input={question:j.question}; if(j.lens) input.lens=j.lens; if(j.about) input.about=j.about; if(j.askId) input.ask_id=j.askId;
+    if(j.again){ input.again=true; if(j.hint) input.hint=j.hint; }
     if(attachments().length) input.attachments=attachments();
     j.error=null; j.state='sending';
     window.clan.apiProxy('middleware', {task:'ask_research', input:input}).then(function(res){ onAskReply(j, res); },
@@ -6560,6 +6624,7 @@ body.fresh .booth-edge{display:none}
       case 'rq-cancel': delete ASK.ui[k]; renderAsks(); break;
       case 'rq-send': doAsk(k); break;
       case 'rq-again': askAgain(b.getAttribute('data-id')||''); break;
+      case 'rq-search-again': askSearchAgain(b.getAttribute('data-id')||''); break;
       case 'rq-lens':
         var lu=ASK.ui[k]||(ASK.ui[k]={}), lin=$('rqin-'+slug(k)); if(lin) lu.draft=lin.value;
         lu.lens=b.getAttribute('data-lens')||''; renderAsks();
@@ -6641,6 +6706,7 @@ body.fresh .booth-edge{display:none}
     else if(id&&id.indexOf('qtext-')===0) CHAT.qdraft[t.getAttribute('data-q')]=t.value;
     else if(id&&/^chkwhyc?-/.test(id)){ var ui=CHK.ui[t.getAttribute('data-ref')]; if(ui){ ui.why=t.value; if(t.value.trim()) ui.err=false; } }
     else if(id&&id.indexOf('rqin-')===0){ var ak=t.getAttribute('data-k'); (ASK.ui[ak]||(ASK.ui[ak]={})).draft=t.value; }
+    else if(id&&id.indexOf('rqhint-')===0){ var hk='hint:'+t.getAttribute('data-ask'); (ASK.ui[hk]||(ASK.ui[hk]={})).draft=t.value; }
     else if(id&&id.indexOf('pinwhy-')===0){ var pk=t.getAttribute('data-ref'); (PINACT[pk]||(PINACT[pk]={wrong:true})).why=t.value; }
   });
   document.addEventListener('keydown', function(e){
@@ -6697,13 +6763,20 @@ body.fresh .booth-edge{display:none}
     // screen, the open question and every control do not.
     clone.querySelectorAll('details').forEach(function(n){ n.setAttribute('open',''); });
     clone.querySelectorAll('[hidden]').forEach(function(n){ n.remove(); });
+    // The Brand Clan notice ('Brand Clan updated') is a control for the screen: on paper
+    // it stood alone on the first page (UAT 2026-12-11). It goes, and its chip with it
+    // once nothing else is left in it.
+    clone.querySelectorAll('[data-bc-upd]').forEach(function(n){
+      var chip=n.closest('.bcchip-wrap'); n.remove();
+      if(chip&&!chip.textContent.trim()) chip.remove();
+    });
     // The app's styles and the OS fields' (charts, chips, quotes): without the
     // second a bar prints as a black block over its own label.
     var css=$('cr-style').textContent+'\n'+(($('clan-fields-css')||{}).textContent||'');
     var title=researchTitle()||'Campaign research';
     return '<!DOCTYPE html><html lang="en" data-theme="light" data-color-scheme="light"><head><meta charset="UTF-8"><title>'+esc(title)+'</title>'
       +'<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">'
-      +'<style>'+css+'<\/style><\/head><body><main id="doc">'+clone.innerHTML+'<\/main><\/body><\/html>';
+      +'<style>@page{size:A4}\n'+css+'<\/style><\/head><body><main id="doc">'+clone.innerHTML+'<\/main><\/body><\/html>';
   }
   function doExport(kind){
     if(!(window.clan&&window.clan.exportDoc)){ window.print(); return; }
@@ -7437,7 +7510,7 @@ body.fresh .booth-edge{display:none}
       case 'ev-open': evOpen(b.getAttribute('data-g'), b.hasAttribute('data-focus')); break;
       case 'ev-more': EV.pages[b.getAttribute('data-k')]=+b.getAttribute('data-n')||40; if(b.closest('#insp-sel')) reSel(); else evBody(); break;
       case 'ev-ask': evAsk(b.getAttribute('data-lens')); break;
-      case 'rq-open': case 'rq-cancel': case 'rq-send': case 'rq-retry': case 'rq-drop': case 'rq-lens': case 'rq-again': onAskAct(act, b); break;
+      case 'rq-open': case 'rq-cancel': case 'rq-send': case 'rq-retry': case 'rq-drop': case 'rq-lens': case 'rq-again': case 'rq-search-again': onAskAct(act, b); break;
       case 'pvq-add': setInReport(b.getAttribute('data-ask'), true); break;
       case 'pvq-out': setInReport(b.getAttribute('data-ask'), false); break;
       case 'pvq-show': showInReport(b.getAttribute('data-ask')); break;
@@ -7686,18 +7759,15 @@ body.fresh .booth-edge{display:none}
 })();
 </script>
 <!-- BRAND CLAN CHIP (Brand Clan phase 2, mocks c1 and c2; the same block in Brief Maker and Research).
-     Shows the Brand Clan this document holds, picks another (attach replaces), offers Update when the
-     Brand Clan published a newer version, and starts new work on the client's default. Reads only
-     /attach-targets; writes only /attach and /attach/update, as a person. -->
+     Shows the Brand Clan this document holds, picks another (attach replaces), and starts new work on the
+     client's default. A newer published version is the OS's Portals' to offer (Brand Clan changed › Update,
+     features/portals-update-feedback.clan). Reads only /attach-targets; writes only /attach, as a person. -->
 <style>
   .bcchip-wrap{position:relative;margin:0 0 10px}
   .bcchip{display:inline-flex;align-items:center;gap:8px;font:600 12.5px/1 var(--font-ui,var(--font-sans,var(--sans,system-ui)));color:var(--text,var(--ink,#1a1a1a));background:var(--paper,var(--bg,#fff));border:1px solid var(--line,var(--border,#d8d3cc));border-radius:999px;padding:6px 12px 6px 10px;cursor:pointer}
   .bcchip:disabled{cursor:default;opacity:.7}
   .bcchip .dot{width:7px;height:7px;border-radius:50%;background:#2E9E6B;flex:none}
   .bcchip .dot.off{background:var(--muted,#9a948c)}
-  .bcchip-upd{display:inline-flex;align-items:center;gap:6px;margin-left:8px;font:500 12px/1 var(--font-ui,var(--font-sans,var(--sans,system-ui)));color:var(--amber-ink,#7a5200);background:var(--amber-soft,#fff2d6);border:1px solid color-mix(in srgb,var(--amber-ink,#7a5200) 30%,transparent);border-radius:999px;padding:5px 6px 5px 10px}
-  .bcchip-upd button{font:600 12px/1 var(--font-ui,var(--font-sans,var(--sans,system-ui)));border:0;border-radius:999px;padding:4px 9px;background:var(--ag-act,#5865F2);color:var(--ag-act-ink,#fff);cursor:pointer}
-  .bcchip-upd button:disabled{opacity:.6;cursor:default}
   .bcchip-menu{position:absolute;z-index:40;top:calc(100% + 6px);left:0;width:250px;background:var(--paper,var(--bg,#fff));color:var(--text,var(--ink,#1a1a1a));border:1px solid var(--line,var(--border,#d8d3cc));border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.18);padding:8px 0;font-family:var(--font-ui,var(--font-sans,var(--sans,system-ui)));text-align:left}
   .bcchip-menu[hidden]{display:none}
   .bcchip-menu h4{margin:6px 20px 8px;font-family:inherit;font-size:11.5px;font-weight:400;line-height:1.3;letter-spacing:0;text-transform:none;color:var(--muted,#6f6a63)}
@@ -7727,7 +7797,6 @@ body.fresh .booth-edge{display:none}
   function client(){ var h = held() || dflt() || S.list[0]; return h && h.client ? h.client.name : ''; }
   // A Brand Clan's title carries its client ("Tidewell · Zero"); the chip already says the client, so it shows the name.
   function nameOf(t){ var c = t && t.client && t.client.name, n = (t && t.title) || ''; return c && n.indexOf(c + ' · ') === 0 ? n.slice(c.length + 3) : n; }
-  function newer(h){ return !!(h && h.version != null && h.held_version != null && h.version > h.held_version); }
   function hostErr(r, fallback){ return (r && (r.error && (r.error.message || r.error)) || r && r.message) || fallback; }
   function post(route, id){
     return fetch(SCHEME + route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ document_id: id }) })
@@ -7763,13 +7832,6 @@ body.fresh .booth-edge{display:none}
       .catch(function(e){ S.say = 'Could not take ' + nameOf(t) + ': ' + (e && e.message || e) + '. Nothing changed.'; S.err = true; })
       .then(function(){ S.busy = false; return load(); });
   }
-  function update(){
-    var h = held(); if (!newer(h) || S.busy) return;
-    S.busy = true; S.say = 'Taking ' + nameOf(h) + ' v' + h.version + '…'; S.err = false; render();
-    post('/attach/update', h.document_id).then(function(){ S.say = 'Updated to ' + nameOf(h) + ' v' + h.version + '.'; })
-      .catch(function(e){ S.say = 'Could not update: ' + (e && e.message || e) + '. This ' + NOUN + ' keeps v' + h.held_version + '.'; S.err = true; })
-      .then(function(){ S.busy = false; return load(); });
-  }
   function render(){
     var m = mount(); if (!m) return;
     if (!S.list.length) { m.hidden = true; m.innerHTML = ''; return; }
@@ -7778,7 +7840,7 @@ body.fresh .booth-edge{display:none}
     var label = (client() ? client() + ' · ' : '') + (h ? nameOf(h) : 'No Brand Clan');
     var html = '<button type="button" class="bcchip" data-bc="toggle" aria-haspopup="true" aria-expanded="' + (S.open ? 'true' : 'false') + '"' + (S.busy ? ' disabled' : '') + '>' +
       '<span class="dot' + (h ? '' : ' off') + '"></span><span>' + esc(label) + '</span><span aria-hidden="true">▾</span></button>';
-    if (newer(h)) html += '<span class="bcchip-upd" data-bc-upd>Brand Clan updated <button type="button" data-bc="update"' + (S.busy || locked ? ' disabled title="' + (locked ? 'The ' + NOUN + ' is locked' : 'Working') + '"' : '') + '>Update</button></span>';
+    // features/portals-update-feedback.clan: a newer Brand Clan is said in the OS's Portals (Brand Clan changed › Update), not here.
     html += '<div class="bcchip-menu" role="menu"' + (S.open ? '' : ' hidden') + '><h4>Brand Clan for this ' + esc(NOUN) + '</h4>';
     if (locked) html += '<p class="why">The ' + esc(NOUN) + ' is locked, so its Brand Clan stays as it is.</p>';
     S.list.forEach(function(t){
@@ -7787,7 +7849,7 @@ body.fresh .booth-edge{display:none}
         '<span class="ck">' + (on ? '✓' : '') + '</span><span class="nm">' + esc(nameOf(t)) + (t['default'] ? ' <small>· default</small>' : '') + '</span>' +
         '<span class="sub">' + (t.version ? 'v' + t.version : 'v1') + (t.updated_at ? ' · Updated ' + esc(day(t.updated_at)) + '.' : '') + '</span></button>';
     });
-    html += '<p class="foot">This ' + esc(NOUN) + ' keeps the version it has. A newer one shows an Update chip.</p></div>';
+    html += '<p class="foot">This ' + esc(NOUN) + ' keeps the version it has. A newer one shows in Portals, with Update.</p></div>';
     if (S.say) html += '<span class="bcchip-say' + (S.err ? ' err' : '') + '" role="status">' + esc(S.say) + '</span>';
     m.innerHTML = html;
   }
@@ -7796,7 +7858,6 @@ body.fresh .booth-edge{display:none}
     var t = e.target.closest ? e.target.closest('[data-bc],[data-bc-pick]') : null;
     if (t && m.contains(t)) {
       if (t.getAttribute('data-bc') === 'toggle') { S.open = !S.open; render(); }
-      else if (t.getAttribute('data-bc') === 'update') update();
       else if (t.hasAttribute('data-bc-pick')) pick(t.getAttribute('data-bc-pick'));
       return;
     }
