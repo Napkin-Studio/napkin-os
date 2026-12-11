@@ -63,7 +63,7 @@ const L = vm.runInNewContext(`${logicRun}; DeckLogic`) as {
   promptChips(o: unknown): { client: { value: string; from: string }; project: { value: string; from: string }; read: string }
   stopAllOf(data: unknown): { on: boolean; chosen: boolean }
   stopAllPatch(on: boolean): unknown
-  historyRows(run: unknown): { gate: string; by: string; text: string; line: string }[]
+  historyRows(run: unknown): { gate: string; by: string; text: string; line: string; when: string }[]
   upstreamSummary(data: unknown): { brief: { name: string; fields_filled: number; fields_total: number; mandatories: number } | null; research: { name: string; findings: number | null; rejected: number | null } | null; production: { name: string; finals: number; to_supply: number; brief: unknown } | null; any: boolean }
   territoriesSummary(doc: unknown): { name: string; sent: number; held_back: number; not_chosen: number; by: string; names: string[] } | null
   documentsOf(data: unknown): { name: string; text?: string }[]
@@ -6778,15 +6778,29 @@ const AUTO = {
 test('historyRows: a person\'s sign-off as before, and each gate the deck builder passed said as chosen by the deck builder, with why', () => {
   const rows = plain(L.historyRows({ approvals: { storyline: { by: 'You', at: 't0', decision: 'approve' } }, auto: AUTO }))
   assert.deepEqual(rows, [
-    { gate: 'storyline', by: 'person', text: 'You approved the storyline' },
-    { gate: 'territories', by: 'engine', text: 'The territory was chosen by the deck builder, because ranked first by the Territories judge.', line: '' },
-    { gate: 'idea', by: 'engine', text: 'The idea was chosen by the deck builder, because it moves rest into the evening plan.', line: 'Sleep is the new night out.' },
+    { gate: 'storyline', by: 'person', text: 'You approved the storyline', when: '' },
+    { gate: 'territories', by: 'engine', text: 'The territory was chosen by the deck builder, because ranked first by the Territories judge.', line: '', when: '' },
+    { gate: 'idea', by: 'engine', text: 'The idea was chosen by the deck builder, because it moves rest into the evening plan.', line: 'Sleep is the new night out.', when: '' },
   ])
   // a person's own approval at a gate wins over the engine's; an approval written by the engine reads as the deck builder's; no said: from the reason
   const mixed = plain(L.historyRows({ approvals: { territories: { by: 'You', picked: 't1' }, idea: { by: 'engine', reason: 'It answers the brief' } }, auto: AUTO })) as { text: string }[]
   assert.deepEqual(mixed.map(r => r.text), ['You approved the territories', 'The idea was chosen by the deck builder, because it answers the brief.'])
   assert.deepEqual(plain(L.historyRows(null)), [])
   assert.deepEqual(plain(L.historyRows({ approvals: { x: null }, auto: { approvals: 'junk' } })), [])
+})
+
+test('historyRows (UAT G1 27): approvals listed in the order they happened, each with its time', () => {
+  const at = (iso: string) => { const d = new Date(iso); const p = (n: number) => String(n).padStart(2, '0'); return `${d.getDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]}, ${p(d.getHours())}:${p(d.getMinutes())}` }
+  // the store keeps keys in any order: the idea's key comes first here, as in the UAT document
+  const rows = plain(L.historyRows({ approvals: {
+    idea: { by: 'You', at: '2026-12-10T23:49:10Z' }, storyline: { by: 'You', at: '2026-12-10T23:45:02Z' }, territories: { by: 'You', at: '2026-12-10T23:47:30Z' },
+  } })) as { gate: string; when: string }[]
+  assert.deepEqual(rows.map(r => r.gate), ['storyline', 'territories', 'idea'])
+  assert.deepEqual(rows.map(r => r.when), [at('2026-12-10T23:45:02Z'), at('2026-12-10T23:47:30Z'), at('2026-12-10T23:49:10Z')])
+  assert.match(rows[0].when, /^\d{1,2} [A-Z][a-z]{2}, \d{2}:\d{2}$/)
+  // an approval with no readable time goes after the timed ones, in the gates' order
+  const mixed = plain(L.historyRows({ approvals: { idea: { by: 'You', at: 'junk' }, territories: { by: 'You' }, storyline: { by: 'You', at: '2026-12-10T23:45:02Z' } } })) as { gate: string; when: string }[]
+  assert.deepEqual(mixed.map(r => [r.gate, r.when === '' ? '' : 't']), [['storyline', 't'], ['territories', ''], ['idea', '']])
 })
 
 test('Review, History: shows "chosen by the deck builder" where the deck builder picked the territory and the idea', () => {

@@ -2489,7 +2489,27 @@ var DeckLogic = (function () {
       if (!isObj(auto[k]) || (Object.prototype.hasOwnProperty.call(ap, k) && isObj(ap[k]))) return;
       rows.push(engineRow(k, auto[k]));
     });
-    return rows;
+    // UAT G1 27: in the order they happened (each approval's at), with the time; one with no readable time keeps the gates' order, after the timed
+    var order = ['storyline', 'territories', 'idea', 'deck'];
+    rows.forEach(function (row, i) {
+      var a = isObj(ap[row.gate]) ? ap[row.gate] : isObj(auto[row.gate]) ? auto[row.gate] : {};
+      var t = typeof a.at === 'string' ? Date.parse(a.at) : NaN;
+      row.t = isFinite(t) ? t : null; row.i = order.indexOf(row.gate) < 0 ? order.length + i : order.indexOf(row.gate);
+      row.when = historyWhen(row.t);
+    });
+    rows.sort(function (x, y) {
+      if (x.t != null && y.t != null && x.t !== y.t) return x.t - y.t;
+      if ((x.t == null) !== (y.t == null)) return x.t == null ? 1 : -1;
+      return x.i - y.i;
+    });
+    return rows.map(function (row) { delete row.t; delete row.i; return row; });
+  }
+  var HISTORY_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  /** An approval's time as History says it, in the person's own clock: '11 Dec, 23:44'; '' for none. */
+  function historyWhen(ms) {
+    if (ms == null || !isFinite(ms)) return '';
+    var d = new Date(ms), p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getDate() + ' ' + HISTORY_MONTHS[d.getMonth()] + ', ' + p(d.getHours()) + ':' + p(d.getMinutes());
   }
 
   /**
@@ -8636,8 +8656,8 @@ var DeckSources = (function () {
     return bFold('data-history', 'History', hrows.length ? String(hrows.length) : '', '<div data-history-list><p class="note">' + (byEngine ? 'What a person and the deck builder decided on this deck, from its record.' : 'What a person did to this deck, from its record.') + '</p>' +
       (hrows.length ? hrows.map(function (r) {
         return r.by === 'engine'
-          ? '<div class="check" data-chosen-by="deck builder"><span class="tick ok" aria-hidden="true">✓</span><span>' + esc(r.text) + (r.line ? ' <span class="note">“' + esc(r.line) + '”</span>' : '') + '</span></div>'
-          : '<div class="check"><span class="tick ok" aria-hidden="true">✓</span><span>' + esc(r.text) + '</span></div>';
+          ? '<div class="check" data-chosen-by="deck builder"><span class="tick ok" aria-hidden="true">✓</span><span>' + esc(r.text) + (r.line ? ' <span class="note">“' + esc(r.line) + '”</span>' : '') + (r.when ? ' <span class="note" data-history-when>' + esc(r.when) + '</span>' : '') + '</span></div>'
+          : '<div class="check"><span class="tick ok" aria-hidden="true">✓</span><span>' + esc(r.text) + (r.when ? ' <span class="note" data-history-when>' + esc(r.when) + '</span>' : '') + '</span></div>';
       }).join('') : '<p class="note">Nothing has been signed off in this document yet.</p>') + '</div>');
   }
   // ── deck-booth: the Booth on Build and Review (features/booth.clan; DeckBooth says what each view holds) ──────────────
