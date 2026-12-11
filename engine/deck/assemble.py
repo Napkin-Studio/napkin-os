@@ -1751,8 +1751,9 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
                               {"kind": "text", "text": gc["takeaway"], "refs": gc.get("takeaway_refs", [])}],
                              claims=[{"text": gc["takeaway"], "refs": gc.get("takeaway_refs", []), "basis": "sourced"}],
                              status="from_source", visual={"kind": "chart"}), "gap_chart"))
-    elif gc and beats_mine and "gap_chart" in storyline_edit.section_keys(b):   # G1 UAT: a beat the person kept with no chart to draw still has its
-        S += [{**x, "beat": "gap_chart", "person_words": bool(gc.get("person_words"))} for x in _person_beats({"beats": [{"id": "gap_chart", "title": gc["title"]}]})]   # slide, in their words
+    elif gc and beats_mine and gc.get("person_words") and "gap_chart" in storyline_edit.section_keys(b):   # G1 UAT: a beat the person reworded with no chart to
+        S += [{**x, "beat": "gap_chart", "person_words": True} for x in _person_beats({"beats": [{"id": "gap_chart", "title": gc["title"]}]})]   # draw still has its slide, in their words
+        # (RT1 113: never the agents' own no-chart beat, which is a note about the deck ('No figures are available, so this slide stays out'), not a slide)
 
     # 6. Barrier + insight
     if b.get("barrier"):

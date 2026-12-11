@@ -367,3 +367,14 @@ def test_a_reworded_beat_whose_slide_type_the_spine_lacks_reaches_a_credentials_
     titles = [x["title"] for x in _presented(deck)]
     assert mine in titles and added in titles, titles
     assert titles.index(mine) < titles.index(added)
+
+
+def test_the_agents_no_figures_beat_is_never_a_slide(engine, monkeypatch):
+    """RT1 113: the agents' gap-chart beat with no figures ('We cannot chart ... because no market figures were supplied') is a note about
+    the deck; once the person edited any beat it became a presented 'to supply' slide. Only the person's own rewording of it is a slide."""
+    def change(beats):
+        beats[0]["title"] = "My reworded first beat"
+        return beats
+    deck = _cred_built(engine, monkeypatch, change)
+    assert not any("cannot chart" in x["title"] for x in deck["slides"].values()), [x["title"] for x in _presented(deck)]
+
