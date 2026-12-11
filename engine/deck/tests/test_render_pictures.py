@@ -275,6 +275,7 @@ def test_a_missing_picture_file_stops_the_build_with_a_plain_message(demo_stages
     import shutil
     st = tmp_path / "st"
     shutil.copytree(demo_stages, st)
-    next((st / "assets").iterdir()).unlink()
+    for f in (st / "assets").iterdir():   # every picture file gone: which one the cover uses never depends on the folder's listing order
+        f.unlink()
     with pytest.raises(SystemExit, match="is not on disk"):
         build_demo(st, tmp_path / "o", "--pictures", "creative_cover")
