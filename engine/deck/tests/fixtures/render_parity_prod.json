@@ -1227,8 +1227,8 @@
   ]
  },
  "credentials": {
-  "html_sha256": "480da205d0a664710010aee8819a86d739f3757319eaed9345412eb4475f101f",
-  "layouts_sha256": "72d8435724f58e31c405b5a2267ab203b9439fc81d5a4be610548860e9e2327a",
+  "html_sha256": "7b15af53a89548c588160a8b13c11f34fa257a226f6cf55b91c2b716ef2e2ebd",
+  "layouts_sha256": "059fecbbda3f86b11c198d4af1e2f8b18a2f76873b72eb7d9eaa44c79ecdea7d",
   "pptx": [
    [
     [
@@ -1285,6 +1285,505 @@
       0.3
      ],
      "1"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
+    ]
+   ],
+   [
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.5,
+      12.03,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Band",
+     "Shape",
+     [
+      0.65,
+      0.54,
+      12.03,
+      0.24
+     ],
+     "Team and work"
+    ],
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.84,
+      12.03,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.94,
+      12.03,
+      0.64
+     ],
+     "For you to fill: the team you would work with"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      0.65,
+      1.73,
+      3.84,
+      5.02
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      0.9,
+      1.93,
+      1.67,
+      0.25
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      3.14,
+      1.89,
+      1.15,
+      0.3
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      3.14,
+      1.89,
+      1.15,
+      0.3
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      0.9,
+      2.28,
+      3.34,
+      4.27
+     ],
+     "Proposed (not given by the client): each person's name and role on this account. To confirm: who does the day-to-day work."
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      4.74,
+      1.73,
+      3.84,
+      5.02
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      4.99,
+      1.93,
+      1.67,
+      0.25
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      7.24,
+      1.89,
+      1.15,
+      0.3
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      7.24,
+      1.89,
+      1.15,
+      0.3
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      4.99,
+      2.28,
+      3.34,
+      4.27
+     ],
+     "Proposed (not given by the client): the experience each brings to a brief like this. To confirm: what each has done before."
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      8.84,
+      1.73,
+      3.84,
+      5.02
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      9.09,
+      1.93,
+      1.67,
+      0.25
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      11.33,
+      1.89,
+      1.15,
+      0.3
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      11.33,
+      1.89,
+      1.15,
+      0.3
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      9.09,
+      2.28,
+      3.34,
+      4.27
+     ],
+     "Proposed (not given by the client): who will be in the room at the meeting. To confirm: who presents."
+    ],
+    [
+     "Rectangle 20",
+     "Shape",
+     [
+      0.65,
+      6.9,
+      12.03,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      12.1,
+      7.0,
+      0.58,
+      0.3
+     ],
+     "2"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
+    ]
+   ],
+   [
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.5,
+      12.03,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Band",
+     "Shape",
+     [
+      0.65,
+      0.54,
+      12.03,
+      0.24
+     ],
+     "Our work"
+    ],
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.84,
+      12.03,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.94,
+      7.46,
+      1.24
+     ],
+     "For you to fill: who we are and work like this we have done"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      0.65,
+      2.33,
+      3.84,
+      4.42
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      0.9,
+      2.53,
+      1.67,
+      0.25
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      3.14,
+      2.49,
+      1.15,
+      0.3
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      3.14,
+      2.49,
+      1.15,
+      0.3
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      0.9,
+      2.88,
+      3.34,
+      3.67
+     ],
+     "Proposed (not given by the client): a line on who the agency is. To confirm: how the agency describes itself."
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      4.74,
+      2.33,
+      3.84,
+      4.42
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      4.99,
+      2.53,
+      1.67,
+      0.25
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      7.24,
+      2.49,
+      1.15,
+      0.3
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      7.24,
+      2.49,
+      1.15,
+      0.3
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      4.99,
+      2.88,
+      3.34,
+      3.67
+     ],
+     "Proposed (not given by the client): a comparable piece of work, with its results. To confirm: which campaign and what it achieved."
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      8.84,
+      2.33,
+      3.84,
+      4.42
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      9.09,
+      2.53,
+      1.67,
+      0.25
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      11.33,
+      2.49,
+      1.15,
+      0.3
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      11.33,
+      2.49,
+      1.15,
+      0.3
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      9.09,
+      2.88,
+      3.34,
+      3.67
+     ],
+     "Proposed (not given by the client): a second comparable piece of work, with its results. To confirm: which campaign and what it achieved."
+    ],
+    [
+     "Rectangle 20",
+     "Shape",
+     [
+      0.65,
+      6.9,
+      12.03,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      12.1,
+      7.0,
+      0.58,
+      0.3
+     ],
+     "3"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -1382,7 +1881,7 @@
      [
       6.2,
       7.0,
-      5.6,
+      4.55,
       0.3
      ],
      "Sources [1]  (appendix)"
@@ -1396,7 +1895,18 @@
       0.58,
       0.3
      ],
-     "2"
+     "4"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -1483,7 +1993,7 @@
      [
       6.2,
       7.0,
-      5.6,
+      4.55,
       0.3
      ],
      "Sources [1]  (appendix)"
@@ -1497,7 +2007,18 @@
       0.58,
       0.3
      ],
-     "3"
+     "5"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -1598,7 +2119,18 @@
       0.58,
       0.3
      ],
-     "4"
+     "6"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -1740,7 +2272,7 @@
      [
       6.2,
       7.0,
-      5.6,
+      4.55,
       0.3
      ],
      "Sources [1]  (appendix)"
@@ -1754,7 +2286,18 @@
       0.58,
       0.3
      ],
-     "5"
+     "7"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -1954,7 +2497,18 @@
       0.58,
       0.3
      ],
-     "6"
+     "8"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -2198,7 +2752,18 @@
       0.58,
       0.3
      ],
-     "7"
+     "9"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -2288,7 +2853,18 @@
       0.58,
       0.3
      ],
-     "8"
+     "10"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -2389,7 +2965,18 @@
       0.58,
       0.3
      ],
-     "9"
+     "11"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
     ]
    ]
   ]
@@ -3205,7 +3792,7 @@
   ]
  },
  "lumen_water": {
-  "html_sha256": "6137e6be1f1650d27031bca67e4d279bc3cadaa3cf1b5ad760c40ef13c7334e7",
+  "html_sha256": "9ec2027f12c3f72e30c4eee8576a1b0c18faebec4318dac804c9f0e32f5a51fc",
   "layouts_sha256": "5912197772ce7d53b38f5253b75da0705df136284b98560f3a5c9672f601cb23",
   "pptx": [
    [
@@ -4509,7 +5096,7 @@
   ]
  },
  "lumen_water_prompt": {
-  "html_sha256": "95a767ddcd811ac6b7fdb8a7246a9cf9fae4e786b5b97a50d72419a291330dbf",
+  "html_sha256": "ce42c4f8d833aaaca9db223530978f9769baba77c9ab0daa540dfefa28d2a1a8",
   "layouts_sha256": "993c7809be153923d321a86a47e567fbd8e785de19cfea3c36f2e171b5ac1386",
   "pptx": [
    [
