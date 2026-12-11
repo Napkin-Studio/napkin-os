@@ -7283,7 +7283,34 @@ test('package 54: a client copy held back by an unsourced number shows its rows 
   assert.equal(rows[0].name, 'Web deck · working copy')
   const cl = rows.filter(r => r.copy === 'client')
   assert.equal(cl.length, 3)
-  assert.ok(cl.every(r => !r.ready && r.why.startsWith('The client copy was not written: a number on a slide has no source')))
+  assert.ok(cl.every(r => !r.ready && r.why === 'The client copy is held back: a number on a slide has no source. See Needs you.' && r.note === r.why))
+})
+
+test('UAT deck 3d8c7c78: a rebuild that wrote no client copy never offers the client exports an earlier build listed', () => {
+  const HELD = 'The client copy is held back: a number on a slide has no source. See Needs you.'
+  const stale = { web: { file: 'deck.html' }, pptx: { file: 'deck.pptx' }, client_web: { file: 'client_deck.html' }, client_pptx: { file: 'client_deck.pptx' }, client_pdf: { file: 'client_deck.pdf' } }
+  const withheld = { report: { pictures: { client_copy: { same: false, held: 2, withheld: 'The client copy was not written: a number on a slide has no source. Fix it on Review, then build again.' } } } }
+  const cc = L.clientCopyOf(stale, withheld)
+  assert.equal(cc.ready, false)
+  assert.equal(cc.withheld, HELD)
+  const cl = L.exportRows(stale, { hostPdf: true, data: withheld }).filter(r => r.copy === 'client')
+  assert.equal(cl.length, 3)
+  assert.ok(cl.every(r => !r.ready && !r.file && r.note === HELD && r.why === HELD), JSON.stringify(cl))
+  // another reason is said in the engine's own words
+  const pic = { report: { pictures: { client_copy: { same: false, held: 1, withheld: 'The client copy could not be written: an approved picture’s file is missing. Build again.' } } } }
+  assert.equal(L.clientCopyOf(stale, pic).withheld, 'The client copy could not be written: an approved picture’s file is missing. Build again.')
+  // nothing held back this build: one set of files, the stale client rows gone
+  const same = { report: { pictures: { client_copy: { same: true, held: 0 } } } }
+  assert.equal(L.clientCopyOf(stale, same).on, false)
+  assert.equal(L.exportRows(stale, { hostPdf: true, data: same }).some(r => r.copy), false)
+})
+
+test('UAT deck 3d8c7c78: a download whose file is missing says so plainly', () => {
+  for (const m of ['no_file', 'The deck builder no longer holds this deck’s files. Build deck on Start makes them again.', 'The deck builder did not hand over client_deck.pptx.']) {
+    assert.match(L.exportFailed(m, true), /^Export failed: this build has no client copy file to download\./, m)
+  }
+  assert.match(L.exportFailed('The deck builder did not hand over deck.pptx.'), /^Export failed: the deck builder has no such file for this deck\./)
+  assert.doesNotMatch(L.exportFailed('The deck builder did not hand over deck.pptx.'), /deck\.pptx|client_/)
 })
 
 test('package 54: Present’s Downloads lists both sets, says how many pictures the client copy holds back, and offers the client files', () => {

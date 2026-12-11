@@ -283,6 +283,22 @@ class DeckJob:
                 v = pv.get(k)
                 if v is not None and self.W.get(k) != v:
                     payload[k] = v
+            ex_new, ex_old = pv.get("exports"), self.W.get("exports")
+            if isinstance(ex_new, dict) and isinstance(ex_old, dict):
+                # UAT deck 3d8c7c78: a build that writes no client copy (withheld by the number checks, or same as the review files) lists no
+                # client_* export, but a merge patch keeps the keys it does not name, so an earlier build's client rows stayed and pointed at
+                # files the engine had removed (404). A client export this build no longer lists is removed by name (absent: not built).
+                gone = {k: None for k in ex_old if k.startswith("client_") and k not in ex_new}
+                if gone:
+                    payload["exports"] = {**ex_new, **gone}
+            rp_new, rp_old = pv.get("report"), self.W.get("report")
+            if isinstance(rp_new, dict) and isinstance(rp_old, dict):
+                # the same for report.pictures.client_copy: an earlier build's ``withheld`` (or the whole entry) never outlives the build that said it
+                cc_old = (rp_old.get("pictures") or {}).get("client_copy") if isinstance(rp_old.get("pictures"), dict) else None
+                pics_new = rp_new.get("pictures") if isinstance(rp_new.get("pictures"), dict) else {}
+                cc_new = pics_new.get("client_copy")
+                if cc_old is not None and cc_old != cc_new:
+                    payload["report"] = {**rp_new, "pictures": {**pics_new, "client_copy": diff(cc_old, cc_new)}}
             iv = view.get("intake") if isinstance(view.get("intake"), dict) else None
             if iv:   # G1 UAT: the intake's gaps and questions (data.intake.gaps, .questions); the person's answers and verify marks are the app's, never touched
                 have = self.W.get("intake") if isinstance(self.W.get("intake"), dict) else {}

@@ -2140,8 +2140,11 @@ var DeckLogic = (function () {
    * What a failed export says. A deck whose files the engine no longer holds (a restart or a move lost them: no_file, no_run) is never a
    * dead end: Build deck on Start makes them again from the finished steps, which the engine keeps (UAT 2026-11-26).
    */
-  function exportFailed(msg) {
+  function exportFailed(msg, client) {
     var m = String(msg || 'unknown error');
+    // UAT deck 3d8c7c78: a client file the last build did not write answered 404 and the person saw nothing
+    if (client && /\bno_file\b|no longer holds|did not hand over/.test(m)) return 'Export failed: this build has no client copy file to download. Build the deck again; if a number on a slide has no source, the client copy stays held back until it is fixed (see Needs you).';
+    if (/did not hand over/.test(m)) return 'Export failed: the deck builder has no such file for this deck. Press Build deck on Start to make the files again.';
     if (/\bno_file\b|\bno_run\b|no longer holds/.test(m)) return 'Export failed: the deck builder no longer holds this deck\u2019s files. Press Build deck on Start to make them again; the finished steps are kept, so only the files are made again.';
     return 'Export failed: ' + plainError(m, false);
   }
@@ -4239,6 +4242,7 @@ var DeckLogic = (function () {
   // back they are the same files, so one set is shown. ──
   var CLIENT_ROWS = [['client_web', 'WEB', 'Web deck', 'Open'], ['client_pptx', 'PPTX', 'PowerPoint', 'Download'], ['client_pdf', 'PDF', 'PDF', 'Download']];
   var WORKING_COPY = ' · working copy', CLIENT_COPY = ' · client copy';
+  var CLIENT_HELD_NUMBER = 'The client copy is held back: a number on a slide has no source. See Needs you.';
   /**
    * The client copy as the document holds it: { on, ready, held, withheld, line }. `on` when the engine wrote one (a client export is
    * listed) or said it held one back; `ready` when its web deck or PowerPoint is there; `held` how many pictures it leaves out
@@ -4251,8 +4255,11 @@ var DeckLogic = (function () {
       var rp = isObj(x.report) && isObj(x.report.pictures) ? x.report.pictures : {};
       var cc = isObj(rp.client_copy) ? rp.client_copy : {}, ap = isObj(rp.approval) ? rp.approval : {};
       var has = function (k) { var v = own(ex, k) ? ex[k] : undefined; return isObj(v) && !!fileName(v.file); };
-      out.ready = has('client_web') || has('client_pptx');
-      out.withheld = cc.same === false && !out.ready && str(cc.withheld).trim() ? str(cc.withheld).trim() : '';
+      // UAT deck 3d8c7c78: report.pictures.client_copy is the current build's word. Held back (withheld) or the same as the review files
+      // (same), the build wrote no client copy, so client exports an earlier build listed are never offered (their files are gone: a 404).
+      var why = cc.same === false ? str(cc.withheld).trim() : '';
+      out.ready = cc.same !== true && !why && (has('client_web') || has('client_pptx'));
+      out.withheld = why ? (/\bnumber\b/i.test(why) ? CLIENT_HELD_NUMBER : why) : '';
       out.on = out.ready || !!out.withheld;
       var n = Number.isInteger(ap.held) && ap.held > 0 ? ap.held : Number.isInteger(cc.held) && cc.held > 0 ? cc.held : 0;
       out.held = out.on ? n : 0;
@@ -4267,9 +4274,9 @@ var DeckLogic = (function () {
     var has = function (k) { var v = own(ex, k) ? ex[k] : undefined; return isObj(v) && fileName(v.file) ? fileName(v.file) : ''; };
     var heldNote = cc.held ? ' · ' + (cc.held === 1 ? '1 picture' : cc.held + ' pictures') + ' held back' : '';
     return CLIENT_ROWS.map(function (f) {
-      var file = has(f[0]), ready = !!file, note = 'Approved pictures only' + heldNote;
-      if (f[0] === 'client_pdf' && !ready && hostPdf && has('client_web')) { ready = true; note = 'Printed from the client web deck · approved pictures only'; }
-      return { key: f[0], x: f[1], name: f[2] + CLIENT_COPY, action: f[3], ready: ready, file: ready ? file : '', note: ready ? note : 'Not built yet',
+      var file = cc.ready ? has(f[0]) : '', ready = !!file, note = 'Approved pictures only' + heldNote;
+      if (f[0] === 'client_pdf' && !ready && cc.ready && hostPdf && has('client_web')) { ready = true; note = 'Printed from the client web deck · approved pictures only'; }
+      return { key: f[0], x: f[1], name: f[2] + CLIENT_COPY, action: f[3], ready: ready, file: ready ? file : '', note: ready ? note : cc.withheld || 'Not built yet',
         copy: 'client', why: ready ? '' : (cc.withheld || 'Not built yet: build the deck first') };
     });
   }
@@ -10734,7 +10741,7 @@ var DeckSources = (function () {
       var out = key === 'notes' ? window.clan.exportDoc('html', base + '-working-notes', L.workingNotesPage(text, 'Working notes'))
         : window.clan.exportDoc('json', base + '-coverage', text);
       return out.then(function (res) { if (res && res.ok === false) throw new Error('Could not start the export.'); });
-    }).catch(function (e) { toast(L.exportFailed((e && e.message) || e)); }).then(function () { EXPORTING = false; });
+    }).catch(function (e) { toast(L.exportFailed((e && e.message) || e), true); }).then(function () { EXPORTING = false; });
   }
   // package 54: the client copy's files, by the flat names the engine serves them under (its PDF is printed from its web deck)
   var CLIENT_FILE = { client_web: 'client_deck.html', client_pptx: 'client_deck.pptx', client_pdf: 'client_deck.html' };
@@ -10776,7 +10783,7 @@ var DeckSources = (function () {
       }
       var html = new TextDecoder('utf-8').decode(f.bytes);
       return window.clan.exportDoc(key === 'pdf' ? 'pdf' : 'html', base, key === 'pdf' ? L.printPresentedOnly(html) : html).then(function (res) { if (res && res.ok === false) throw new Error('Could not start the export.'); });
-    }).catch(function (e) { clearTimeout(PDF_WAIT); toast(L.exportFailed((e && e.message) || e)); }).then(function () { EXPORTING = false; });
+    }).catch(function (e) { clearTimeout(PDF_WAIT); toast(L.exportFailed((e && e.message) || e, client), true); }).then(function () { EXPORTING = false; });
   }
   // The shell's Export (the OS bar's Save, PDF) offers the job to the app first: claim it and print the deck, not this screen.
   window.addEventListener('clan:export', function (e) {
