@@ -6645,6 +6645,15 @@ test('readLine reads the client and project from one line, with no model, in the
   assert.deepEqual(r('A pitch deck for Copperell Home Ltd: Refill.'), { client: 'Copperell Home Ltd', project: 'Refill', how: 'for' })
 })
 
+test('readLine: a tender line names its client and a short project, never the document kind or the whole sentence (UAT 2026-12-10)', () => {
+  const r = (t: unknown) => plain(L.readLine(t))
+  const itt = 'Invitation to tender: Harbour County Council seeks an agency for its recycling awareness campaign. Responses are scored.'
+  assert.deepEqual(r(itt), { client: 'Harbour County Council', project: 'Recycling awareness campaign', how: 'seeks' })
+  assert.deepEqual(r('RFP - Fenwick Labs needs a partner for a seed round story'), { client: 'Fenwick Labs', project: 'Seed round story', how: 'seeks' })
+  // a project read from a line is at most six words: a longer one is left to the chip (and the engine's intake), never the sentence
+  assert.equal(r('Tessaly Health: a long campaign about sleeping better in the winter months').project, '')
+})
+
 test('readLine never invents a client: a line with no name in it leaves both empty, to be asked in the chips', () => {
   const none = { client: '', project: '', how: '' }
   for (const t of ['we need a deck about sleep for the autumn', 'Notes: a sleep campaign', 'Pitch - a sleep campaign', 'Pitch: something warm',

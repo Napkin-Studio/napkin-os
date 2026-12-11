@@ -2392,6 +2392,15 @@ var DeckLogic = (function () {
     var v = String(t || '').replace(/\s+/g, ' ').replace(/^[\s"'“‘]+|[\s"'”’.,;:!?]+$/g, '');
     return v && v.length <= chars && v.split(' ').length <= words ? v : '';
   }
+  /** A line's head that names the kind of document ("Invitation to tender: …", "RFP - …"): the rest of the line is read. */
+  var DOC_HEAD = /^\s*(?:an?\s+)?(?:invitation\s+to\s+tender|request\s+for\s+(?:proposals?|quotes?|tenders?)|rf[pqi]|itt|tender(?:\s+brief)?)\s*(?::|\s-\s|\s?[–—]\s?)\s*(.+)$/i;
+  /** "<client> seeks an agency for its <subject>": the client and the subject. */
+  var SEEKS = /^(.+?)\s+(?:seeks?|is\s+seeking|wants?|needs?|is\s+looking\s+for|invites?|requires?)\s+(?:an?\s+|the\s+)?(?:[\w-]+\s+)?(?:agency|agencies|partners?|suppliers?|consultancy|studio|team|bids?|tenders?|proposals?|responses?)\s+(?:for|to\s+deliver|to\s+run)\s+(?:its|their|the|a|an|our)?\s*(.+?)[.!?]?$/i;
+  /** A project read from a line: the subject, at most 6 words (UAT 2026-12-10: never the raw prompt sentence), its first letter a capital. */
+  function projectName(t) {
+    var v = lineName(t, 80, 6);
+    return v ? v.charAt(0).toUpperCase() + v.slice(1) : '';
+  }
   /** A client read from a line: a name (it starts with a capital or a digit), short, not a word like "Pitch" or "Notes", and not a
    *  phrase ("A pitch deck for the client", "We need a deck"). */
   function lineClient(t) {
@@ -2416,10 +2425,17 @@ var DeckLogic = (function () {
     });
     if (out.client || out.project) { out.how = 'labels'; return out; }
     var first = (lines[0] || '').replace(/([.!?])\s+[\s\S]*$/, '$1');
+    // UAT 2026-12-10: "Invitation to tender: Harbour County Council seeks an agency for its recycling awareness campaign" made the client
+    // "Invitation to tender" and the project the whole sentence. A head that names the kind of document is no client; "<X> seeks an agency
+    // for its <subject>" reads X as the client and the subject as the project.
+    var docHead = DOC_HEAD.exec(first);
+    if (docHead) first = docHead[1];
+    var sk = SEEKS.exec(first);
+    if (sk && lineClient(sk[1])) return { client: lineClient(sk[1]), project: projectName(sk[2]), how: 'seeks' };
     var m = /\bfor\s+([^,:;–—]+?)\s*(?:,|:|;|\s-\s|\s?[–—]\s?)\s*(.+)$/i.exec(first), how = 'for';
     if (!m || !lineClient(m[1])) { m = /^([^:]+?)\s*:\s*(.+)$/.exec(first); how = 'colon'; }
     if (!m || !lineClient(m[1])) { m = /^(.+?)(?:\s-\s|\s?[–—]\s?)(.+)$/.exec(first); how = 'dash'; }
-    if (m && lineClient(m[1])) return { client: lineClient(m[1]), project: lineName(m[2], 80, 12), how: how };
+    if (m && lineClient(m[1])) return { client: lineClient(m[1]), project: projectName(m[2]), how: how };
     m = /\bfor\s+(.+)$/i.exec(first);
     var c = m ? lineClient(m[1].split(/\s+(?:for|about|to|on|with|around)\s+/i)[0]) : '';
     return c ? { client: c, project: '', how: 'for' } : out;

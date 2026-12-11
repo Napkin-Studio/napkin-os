@@ -5275,7 +5275,7 @@ class Renderer:
         _strike_runs(self.prs)
         if self.th.v3:
             _sans_hints(self.prs)
-        self.prs.core_properties.title = spec.client_and(self.deck['meta']['client'], self.deck['meta']['project'])   # the client said once
+        self.prs.core_properties.title = core_title(self.deck)   # the client said once; never a '[Project]' placeholder (UAT 2026-12-10)
         self.prs.core_properties.author = "Napkin Deck Maker"
         self.prs.save(str(out))
         if layouts_out is not None:
@@ -6091,3 +6091,15 @@ def render(deck, inp, out: Path, master: Path | None = None, findings: list | No
         for sid, m in r.mockups.items():   # spec.MOCKUPS: the web draws the same scene in the same box, only where the pptx drew one
             icons.setdefault(sid, {"layout": r.layouts.get(sid), "ids": []})["mockup_box"] = m["box"]
     return out
+
+
+def core_title(deck: dict) -> str:
+    """The pptx title property: the client and the project (spec.client_and), a placeholder name ('[Project]', '<Client>') left out; with
+    neither named, the cover's title; else 'Deck'."""
+    m = deck.get("meta") or {}
+    named = lambda v: "" if pitch_ready.is_placeholder_name(v) or re.fullmatch(r"\s*[<\[].*[>\]]\s*", str(v or "")) else str(v).strip()   # noqa: E731
+    c, p = named(m.get("client")), named(m.get("project"))
+    if c and p:
+        return spec.client_and(c, p)
+    cov = next((str(deck["slides"][x].get("title") or "").strip() for x in deck.get("order") or [] if (deck["slides"].get(x) or {}).get("type") == "title"), "")
+    return cov or c or p or "Deck"
