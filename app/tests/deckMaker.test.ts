@@ -4324,6 +4324,23 @@ const connected = async (data: Record<string, unknown>, extraEls: Record<string,
 type RunW = { run: Record<string, unknown> }
 const runOf = (w: { obj: Record<string, unknown> }) => (w.obj as RunW).run
 
+test('UAT G1 22: Ask the agents to rewrite around my edits sends the person\'s beats to the engine, which acts on it; off on a replay', async () => {
+  assert.equal(L.gateRequest(storyRun(), 'storyline', 'edit', 'You', 't', { id: 'r1', beats: [] }), null, 'the rewrite needs the beats')
+  const q = plain((L.gateRequest(storyRun(), 'storyline', 'edit', 'You', 't', { id: 'r1', beats: [{ key: 'reframe', title: ' Mine  now. ', words: 'yours' }, { key: null, title: 'Added.' }], proposition: 'P.' }) as { gate_requests: unknown[] }).gate_requests.at(-1))
+  assert.deepEqual(q, { id: 'r1', gate: 'storyline', kind: 'edit', by: 'You', at: 't', status: 'waiting', proposition: 'P.',
+    beats: [{ key: 'reframe', title: 'Mine now.', words: 'yours' }, { key: null, title: 'Added.', words: 'yours' }] })
+  const m = await connected(buildData(storyRun()))
+  m.click({ beatDown: '0' })
+  m.click({ edit: 'beats' })
+  const ask = (runOf(m.writes.at(-1)!).gate_requests as Record<string, unknown>[]).at(-1)!
+  assert.deepEqual(plain([ask.kind, /^gr_/.test(String(ask.id)), (ask.beats as { key: string }[]).map(b => b.key)]), ['edit', true, ['barrier', 'reframe', 'proposition']])
+  await new Promise(r => setTimeout(r, 0))
+  assert.ok(m.jobs.includes('build_deck'), 'the ask goes to the engine now, not at some later build')
+  const r = mount(buildData(storyRun({ mode: 'replay' })))
+  r.click({ beatDown: '0' })
+  assert.match(r.app.innerHTML, /data-edit="beats" disabled title="Rewriting the storyline around your edits needs the deck builder/)
+})
+
 test('gate edits: the proposition is gate 1\'s too; the patch carries it only once it is the person\'s', () => {
   const r = { ...storyRun(), gate: { ...storyRun().gate, proposition: { line: 'Refill is the easy yes.', words: 'agents' } } }
   const v = L.storyView(r)

@@ -182,6 +182,19 @@ def test_the_intake_reaches_the_document_and_the_answers_reach_the_engine(deck, 
     assert "intake_answers" not in plain.posts[0]
 
 
+def test_a_rewrite_around_the_persons_edits_goes_to_the_engine_with_their_beats(deck, monkeypatch):
+    """G1 UAT (2026-12-11): 'Ask the agents to rewrite around my edits' at gate 1 is an ask with an id and the person's beats; the engine
+    acts on it (before, only retry and own went, so it stayed waiting for ever)."""
+    fake = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
+    host = Host(data=deck_data(), schema=SCHEMA)
+    beats = [{"key": "audience", "title": "Ours first", "words": "yours"}, {"key": None, "title": "Mine", "words": "yours"}]
+    host.data["run"]["gate_requests"] = [{"id": "gr_1", "gate": "storyline", "kind": "edit", "by": "You", "at": "t", "status": "waiting",
+                                          "beats": beats, "proposition": "Tea, outside."}]
+    build(deck, host)
+    assert fake.posts[0]["requests"] == [{"id": "gr_1", "gate": "storyline", "kind": "edit", "by": "You", "at": "t", "beats": beats,
+                                          "proposition": "Tea, outside."}]
+
+
 def test_the_persons_gate_edits_and_asks_go_to_the_engine_and_its_report_comes_back(deck, monkeypatch):
     """deck-gate-edits: run.territories_edit, run.idea_edit, the proposition and the waiting requests with an id reach the engine as the app
     wrote them (a request without an id is a record only); the engine's run.human comes back into the document."""

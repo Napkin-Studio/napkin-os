@@ -1408,8 +1408,16 @@ var DeckLogic = (function () {
     var asked = (Array.isArray(run.gate_requests) ? run.gate_requests : []).filter(isObj);
     var q = { gate: gateId, kind: kind, at: at, status: 'waiting' };
     if (isObj(extra)) {
-      if (!/^[A-Za-z0-9_.:-]{1,80}$/.test(str(extra.id)) || kind === 'edit') return null;
+      if (!/^[A-Za-z0-9_.:-]{1,80}$/.test(str(extra.id))) return null;
       q = { id: str(extra.id), gate: gateId, kind: kind, by: by, at: at, status: 'waiting' };
+      if (kind === 'edit') {   // G1 UAT: gate 1's 'Ask the agents to rewrite around my edits' carries the person's beats; the engine writes the storyline around them
+        var bs = gateId === 'storyline' && Array.isArray(extra.beats) ? extra.beats.filter(isObj).map(function (b) {
+          return { key: typeof b.key === 'string' ? b.key : null, title: beatWords(b.title), words: b.key == null || b.words === 'yours' ? 'yours' : 'agents' };
+        }) : [];
+        if (!bs.length || bs.length > BEATS_MAX || bs.some(function (b) { return !b.title || b.title.length > BEAT_MAX; })) return null;
+        q.beats = bs;
+        if (beatWords(extra.proposition)) q.proposition = beatWords(extra.proposition);
+      }
       if (typeof extra.note === 'string' && extra.note.trim()) q.note = extra.note.trim().slice(0, NOTE_MAX);
       if (kind === 'own') {
         var ow = isObj(extra.own) ? { line: beatWords(extra.own.line), idea: beatWords(extra.own.idea) } : null;
@@ -6851,7 +6859,7 @@ var DeckSources = (function () {
     var dis = function (on) { return on ? ' disabled' : ''; };
     return '<div class="gacts u-row u-mt">' +
       '<button class="btn go big" id="approve"' + dis(!!why) + '>' + (view_.changed ? 'Approve my storyline and continue' : 'Approve and continue') + '</button>' +
-      '<button class="btn tall" data-edit="beats"' + dis(!view_.changed || busy) + '>Ask the agents to rewrite around my edits</button>' +
+      liveBtn('data-edit="beats"', 'Ask the agents to rewrite around my edits', !view_.changed || busy, 'edit') +
       '<button class="btn tall" data-beat-undo="1"' + dis(!st.hist.length || busy) + '>Undo</button>' +
       '<button class="btn tall" data-beat-reset="1"' + dis(!view_.changed || busy) + '>Reset to the agents’ version</button>' +
       liveBtn('data-retry="storyline"', 'Ask the Deck agent to try again', busy, 'retry') +
@@ -7173,6 +7181,7 @@ var DeckSources = (function () {
   }
   // Owner (Sai, 2026-11-29): on a replay the asks that need the model are off, said in words; the engine refuses one that arrives anyway.
   var NEEDS_LIVE = { retry: 'Asking the Deck agent to try again needs the deck builder, and this deck is a saved example that does not change.',
+    edit: 'Rewriting the storyline around your edits needs the deck builder, and this deck is a saved example that does not change. Approve to use your edits as they are.',
     own: 'Building the work around your idea needs the deck builder, and this deck is a saved example that does not change.' };
   function isReplay() { var s = d(); return !!(s && s.run && s.run.mode === 'replay'); }
   /** A button that needs a live run: off on a replay, with the reason as its title. */
@@ -7273,7 +7282,7 @@ var DeckSources = (function () {
   function gateActions(gv, s) {
     var st = gv.body === 'beats' && s ? storyNow(s) : null;
     var more = retryPanel(gv) + handledNotes(gv);   // deck-gate-edits: the retry's note, and what the engine did with each ask
-    if (st) return storyActions(st) + (gv.asked.indexOf('edit') >= 0 ? '<p class="note asked" role="status" data-asked>You asked the agents to rewrite around your edits. Queued: it applies the next time the deck is built. Nothing has changed yet.</p>' : '') + more;
+    if (st) return storyActions(st) + (gv.asked.indexOf('edit') >= 0 ? '<p class="note asked" role="status" data-asked>You asked the agents to rewrite around your edits. ' + (mwOn() ? 'It goes in with the next build: your words are kept.' : 'Queued: it applies the next time the deck is built. Nothing has changed yet.') + '</p>' : '') + more;
     var tx = gv.body === 'territories' && s ? terrNow(s) : null, ix = gv.body === 'idea' && s ? ideaNow(s) : null;
     var waits = gv.asked.length ? '<p class="note asked" role="status" data-asked>You asked ' + (gv.asked.indexOf('own') >= 0 ? 'for the work to be written around your idea' : gv.asked.indexOf('retry') >= 0 ? 'the Deck agent to try again' : 'for an edit') +
       (mwOn() ? '. It goes in with the next build.' : '. Queued: it applies the next time the deck is built. Nothing has changed yet.') + '</p>' : '';
@@ -10235,6 +10244,11 @@ var DeckSources = (function () {
       if (asks) {
         if (asks.editing !== null) { toast('Finish the beat you are writing first: Done (' + MOD + '↵) or Cancel (Esc).'); return; }
         var asp = L.storyPatch(asks, 'You', now());
+        if (s.run.mode === 'replay') { toast(NEEDS_LIVE.edit); return; }
+        if (mwOn() && asp && asp.storyline_edit) {   // G1 UAT: the engine rewrites the storyline around the person's beats now, keeping their words
+          return sendAsk(s, 'edit', { id: requestId(), beats: asp.storyline_edit.beats, proposition: asp.storyline_edit.proposition },
+            'Sent. The agents rewrite the storyline around your edits, keeping your words.');
+        }
         if (req && asp && asp.storyline_edit) req.storyline_edit = asp.storyline_edit;
       }
       if (req) put({ run: req }, kind + ' ' + s.run.gate.id, 'gate ' + s.run.gate.n + ' of ' + s.run.gate.of + ': queued for the next build, launches nothing');

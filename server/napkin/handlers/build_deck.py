@@ -413,14 +413,14 @@ def documents_of(inputs: dict, clan=None) -> list:
 
 
 #: What the engine reads of a gate request (deck-gate-edits); the app's status stays in the document.
-REQUEST_KEYS = ("id", "gate", "kind", "by", "at", "note", "own")
+REQUEST_KEYS = ("id", "gate", "kind", "by", "at", "note", "own", "beats", "proposition")   # beats, proposition: gate 1's rewrite around the person's edits
 
 
 def requests_of(run: dict) -> list:
-    """The waiting gate requests that carry an id (retry, own idea), as the engine takes them; a request without an id is a record only."""
+    """The waiting gate requests that carry an id (retry, own idea, gate 1's rewrite around the person's edits), as the engine takes them; a request without an id is a record only."""
     out = []
     for q in run.get("gate_requests") or []:
-        if isinstance(q, dict) and q.get("status") == "waiting" and isinstance(q.get("id"), str) and q["id"] and q.get("kind") in ("retry", "own"):
+        if isinstance(q, dict) and q.get("status") == "waiting" and isinstance(q.get("id"), str) and q["id"] and q.get("kind") in ("retry", "own", "edit"):
             out.append({k: q[k] for k in REQUEST_KEYS if k in q})
     return out
 
