@@ -6,21 +6,60 @@
 import type { Id, LinkEndpoint, Op, ProductionDocument } from '../contracts/types'
 import { briefSendRow } from '../brief/model'
 import { brandClanOf } from '../brandClan/model'
-import { brandRows } from '../jobs/context'
+import { brandRows, CONTEXT_MEDIA_BUDGET } from '../jobs/context'
+import { readers } from '../jobs/linkedText'
+import { scopeOf } from '../model/scope'
 
-export interface SendRow { key: string; label: string; detail?: string }
+export interface SendRow {
+  key: string
+  label: string
+  detail?: string
+  /** How it goes, as a small tag beside it (features/pt-media-inputs.clan): "words" for a media file sent as its card,
+   *  words and stills; "itself" once part 2 sends the file to a model that takes it. */
+  tag?: 'words' | 'itself'
+}
 
 /** The rows for an action on `nodeId`: what the action names, then the brief when there is one (the parts `op`'s
  *  director reads), then the promise. */
 export function sendRows(d: ProductionDocument, nodeId: Id | undefined, what: SendRow[], action: string, op?: Op, promise?: string): SendRow[] {
   const brief = nodeId ? briefSendRow(d, nodeId, op) : undefined
   const clan = nodeId ? brandClanSendRow(d, nodeId, op) : undefined
+  const media = nodeId ? mediaSendRows(d, nodeId, op) : []
   return [
     ...what,
+    ...media,
     ...(brief ? [{ key: brief.key, label: brief.label, detail: brief.detail }] : []),
     ...(clan ? [clan] : []),
     { key: 'promise', label: promise ?? `Nothing goes until you press ${action}.` },
   ]
+}
+
+/**
+ * The media files a job on `nodeId` reads (features/pt-media-inputs.clan part 1), each once: linked into it, or up its chain
+ * (a shot reads its storyboard's and its films'). In part 1 every one goes as its words: a video's card, length and stills
+ * (as pictures Claude may add, when linked as an input), an audio file's length and the person's words. An op that reads
+ * no media (jobs/context CONTEXT_MEDIA_BUDGET) lists none.
+ */
+export function mediaSendRows(d: ProductionDocument, nodeId: Id, op?: Op): SendRow[] {
+  if (op && !CONTEXT_MEDIA_BUDGET[op]) return []
+  const node: LinkEndpoint = d.shots?.[nodeId] ? { kind: 'shot', id: nodeId } : endOf(d, nodeId) ?? { kind: 'group', id: nodeId }
+  const seen = new Set<Id>()
+  const rows: SendRow[] = []
+  for (const n of readers(d, node)) {
+    for (const it of scopeOf(d, n)) {
+      if (it.kind !== 'media' || it.via === 'mention' || seen.has(it.id)) continue
+      seen.add(it.id)
+      const m = d.media?.[it.id]
+      if (!m) continue
+      const stills = it.role === 'input' ? (it.frames?.length ?? 0) : 0
+      const words = m.words?.text?.trim()
+      const detail = m.kind === 'video'
+        ? `${it.role} · ${m.card?.text ? 'its card' : 'its name and length'}${stills ? ` and ${stills} stills Claude may add` : ''}; not the video itself yet`
+        : `${it.role} · ${words ? 'your words and its length' : m.has_speech === false ? 'its length: music or sound' : 'its name and length: no words typed'}; not the sound itself yet`
+      rows.push({ key: `media:${m.id}`, label: m.file_name, detail, tag: 'words' })
+    }
+  }
+  return rows
 }
 
 /** The node `id` names, as a link end. */

@@ -20,7 +20,7 @@ import type { DocumentStore } from './types'
 
 type Doc = ProductionDocument
 type Entity = { id: string } & Record<string, unknown>
-export type RemovalKind = 'gen' | 'shot' | 'frame' | 'generation' | 'note' | 'ref' | 'sketch' | 'scene' | 'beat' | 'text' | 'brief' | 'brand_clan' | NodeRemovalKind
+export type RemovalKind = 'gen' | 'shot' | 'frame' | 'generation' | 'note' | 'ref' | 'sketch' | 'scene' | 'beat' | 'text' | 'brief' | 'brand_clan' | 'media' | NodeRemovalKind
 /** The document's nodes on the canvas (features/canvas-edit-tools.clan). */
 export type NodeRemovalKind = 'script' | 'storyboard' | 'video'
 
@@ -362,6 +362,18 @@ export function removeBrief(d: Doc, briefId: string): Removal {
   for (const m of Object.values(d.stale)) if (m.caused_by.kind === 'brief' && m.caused_by.id === briefId) takeOut(d, r, 'stale', m.id)
   for (const c of Object.values(d.checks)) if (c.brief_id === briefId) takeOut(d, r, 'checks', c.id)
   r.ids = [briefId]
+  return r
+}
+
+/** A Video or Audio file node left the canvas (features/pt-media-inputs.clan): its media row goes with its links; its
+ *  bytes stay until Clean up (undo brings both back). Jobs that read it stay on record. */
+export function removeMedia(d: Doc, mediaId: string): Removal {
+  const m = d.media?.[mediaId]
+  const r = blank('media', mediaId, `media file ${m?.file_name ?? mediaId}`)
+  if (!m) return r
+  takeOut(d, r, 'media', mediaId)
+  for (const x of Object.values(d.links)) if ((x.from.kind === 'media' && x.from.id === mediaId) || (x.to.kind === 'media' && x.to.id === mediaId)) takeOut(d, r, 'links', x.id)
+  r.ids = [mediaId]
   return r
 }
 

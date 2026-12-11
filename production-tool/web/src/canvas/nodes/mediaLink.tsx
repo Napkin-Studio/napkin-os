@@ -1,0 +1,99 @@
+// Linking a media file where it has two uses, and the files a drop could not add (features/pt-media-inputs.clan part 1;
+// mock pt-media-inputs-v1 05, 05b and 09). Part 1 sends every media file as its words and stills; the file itself goes to
+// the models that take it with part 2, and the choices say so plainly.
+
+import { useEffect, useState } from 'react'
+import { roleWords, targetName } from './mediaWords'
+import { useDoc } from '../../app/context'
+import type { CanvasElement } from '../core/canvasAdapter'
+import type { LinkRole } from '../core/links'
+import { mediaOfElement, type MediaRefusal } from '../../doc/media'
+
+const RoleIcon = ({ role }: { role: LinkRole }) => (
+  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {role === 'input' ? <><rect x="4" y="5" width="16" height="14" rx="2" /><circle cx="9.5" cy="10" r="1.5" /><path d="M20 16l-5-5-8 8" /></>
+      : role === 'motion' ? <><rect x="3" y="6" width="13" height="12" rx="2" /><path d="M16 10.5l5-3v9l-5-3z" /></>
+        : role === 'track' ? <path d="M3 12h1M6 9v6M9 6v12M12 9v6M15 4v16M18 8v8M21 11v2" />
+          : <><path d="M4 10v4h4l5 4V6L8 10z" /><path d="M16 9a4 4 0 0 1 0 6" /></>}
+  </svg>
+)
+
+/** Which use a media file is linked with (mock 05): the uses it has here, the first lit; ↑↓ move, Enter links, Esc or
+ *  Cancel leave it unlinked. While the link is written it says so; a refusal stays on the sheet with its reason. */
+export function RolePick({ at, from, to, roles, onPick, onCancel }: {
+  at: { x: number; y: number }; from: CanvasElement; to: CanvasElement; roles: LinkRole[]
+  onPick: (role: LinkRole) => Promise<boolean>; onCancel: () => void
+}) {
+  const doc = useDoc()
+  const [hl, setHl] = useState(0)
+  const [busy, setBusy] = useState<LinkRole | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  const m = doc.media?.[mediaOfElement(from) ?? '']
+  const pick = (role: LinkRole) => {
+    if (busy) return
+    setBusy(role)
+    setFailed(null)
+    void onPick(role).then((ok) => { if (!ok) setFailed('Not linked: see why beside it') }, () => setFailed('Not linked: try again')).finally(() => setBusy(null))
+  }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        setHl((h) => (h + (e.key === 'ArrowDown' ? 1 : roles.length - 1)) % roles.length)
+      } else if (e.key === 'Enter') {
+        e.preventDefault()
+        pick(roles[hl])
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+  if (!m) return null
+  return (
+    <div className="mf-pop pt-panel" role="dialog" aria-label={`Link ${m.file_name} as`} style={{ left: at.x + 14, top: at.y - 20 }}
+      onPointerDown={(e) => e.stopPropagation()}>
+      <div className="mf-ph">Link <b>{m.file_name}</b> into <b>{targetName(doc, to)}</b> as</div>
+      {roles.map((r, i) => {
+        const w = roleWords(r, m.duration_s)
+        return (
+          <button key={r} type="button" className={`mf-choice ${i === hl ? 'hl' : ''}`} aria-busy={busy === r} disabled={!!busy && busy !== r}
+            onMouseEnter={() => setHl(i)} onClick={() => pick(r)}>
+            <span className="ic"><RoleIcon role={r} /></span>
+            <b>{busy === r ? 'Linking…' : w.title}</b>
+            <span>{w.does}</span>
+            <small>{w.note}</small>
+          </button>
+        )
+      })}
+      {failed && <div className="mf-failed" role="alert">{failed}</div>}
+      <div className="mf-pf"><span className="k">↑↓ Enter</span><button type="button" className="btn sm ghost" onClick={onCancel}>Cancel</button></div>
+    </div>
+  )
+}
+
+/** The files a drop could not add, each with why and what to do, and what it did add (mock 09). */
+export function RefusedSheet({ at, items, added, onClose }: { at: { x: number; y: number }; items: MediaRefusal[]; added: string[]; onClose: () => void }) {
+  const total = items.length + added.length
+  return (
+    <div className="mf-refused pt-panel" role="alertdialog" aria-label="Files not added" style={{ left: at.x, top: at.y }} onPointerDown={(e) => e.stopPropagation()}>
+      <h5>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z" /><path d="M12 10v5M12 18h.01" /></svg>
+        {items.length} of {total} {total === 1 ? 'file' : 'files'} {items.length === 1 ? "wasn't" : "weren't"} added
+      </h5>
+      <ul>
+        {items.map((r) => (
+          <li key={r.name + r.why}>
+            <span className="ic">{r.tag}</span>
+            <b>{r.name}{r.size ? ` · ${r.size}` : ''}</b>
+            <span>{r.why}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="ft">
+        <span>{added.length ? `${added.join(' and ')} ${added.length === 1 ? 'was' : 'were'} added` : 'Nothing was added'}</span>
+        <button type="button" className="btn sm" onClick={onClose} autoFocus>OK</button>
+      </div>
+    </div>
+  )
+}
+

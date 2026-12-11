@@ -66,6 +66,9 @@ export type JobPurpose =
   | { for: 'reframe'; setId: Id; key: string }
   /** Nell reads a document once (features/claude-layer.clan item 5): it lands its excerpt on the document. */
   | { for: 'read'; documentId: Id }
+  /** Nell reads a video or audio file once (features/pt-media-inputs.clan): a video's stills and card land on the media
+   *  node; an audio file's read only confirms its length (no model hears it). */
+  | { for: 'media_read'; mediaId: Id }
 
 export type Purpose = JobPurpose['for']
 
@@ -115,6 +118,8 @@ export function purposeNode(d: ProductionDocument, p: JobPurpose, jobId: Id): Li
       return { kind: 'video', id: p.videoId }
     case 'read':
       return { kind: 'document', id: p.documentId }
+    case 'media_read':
+      return { kind: 'media', id: p.mediaId }
     default:
       // A Generate on today's canvas runs for the selection; its result is the canvas node named by the job's id.
       return { kind: 'group', id: jobId }
@@ -161,6 +166,8 @@ export function purposeOf(j: Pick<DocJob, 'purpose' | 'node' | 'inputs'>): JobPu
       return j.node?.kind === 'video' ? { for: 'film_plan', videoId: j.node.id } : null
     case 'read':
       return j.node?.kind === 'document' ? { for: 'read', documentId: j.node.id } : null
+    case 'media_read':
+      return j.node?.kind === 'media' ? { for: 'media_read', mediaId: j.node.id } : null
     case 'run':
       return j.node?.kind === 'video' && how ? { for: 'run', videoId: j.node.id, runId: how } : null
     case 'remake':

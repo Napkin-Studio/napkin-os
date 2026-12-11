@@ -60,7 +60,7 @@ describe('canvas-nodes on the own engine', () => {
     expect(linkCheck(a.elements(), doc, by('script'), by('storyboard'))).toMatchObject({ ok: false })
     // Without the document's drives link, script to storyboard is allowed, as drives.
     const loose = { ...doc, links: {} } as ProductionDocument
-    expect(linkCheck(a.elements(), loose, by('script'), by('storyboard'))).toEqual({ ok: true, role: 'drives', docRole: 'drives' })
+    expect(linkCheck(a.elements(), loose, by('script'), by('storyboard'))).toEqual({ ok: true, role: 'drives', docRole: 'drives', roles: ['drives'] })
   })
 
   it('linkNodes writes the link element as one step and the document entry, and reconcile follows a delete and its undo', async () => {

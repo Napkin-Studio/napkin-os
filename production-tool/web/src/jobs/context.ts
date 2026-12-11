@@ -45,6 +45,11 @@ export const CONTEXT_BUDGET: Record<string, readonly [number, readonly JobContex
   resize: [2400, ['imagery', 'brand_rule', 'palette', 'typography', 'note', 'document']],
 }
 
+/** A media file's own room per op (features/pt-media-inputs.clan): its card, length and the person's words, kept apart so
+ *  they never crowd the brand out of the small budgets. The relay's job_context.MEDIA, mirrored (a test compares them);
+ *  feature 4 (pt-context-budgets) owns the numbers. An op not here reads no media. */
+export const CONTEXT_MEDIA_BUDGET: Record<string, number> = { generate: 600, frame: 600, clip: 600, shot_list: 2000, write: 2000 }
+
 /** resize reads context only on the size planner's step (features/art-director.clan, slice C): a size made reads none.
  *  A cutdown likewise only on its plan step (features/claude-layer.clan). */
 const readsContext = (op: Op, input: Pick<JobInput, 'resize' | 'cutdown'>) =>
@@ -73,7 +78,7 @@ export function brandWords(r: NamedRef): { kind: JobContext['kind']; text: strin
   return undefined
 }
 
-const USED_AS: Record<JobContext['kind'], string> = { brand_rule: 'brand rule', imagery: 'brand imagery', palette: 'brand palette', typography: 'brand typography', document: 'background document', note: 'note' }
+const USED_AS: Record<JobContext['kind'], string> = { brand_rule: 'brand rule', imagery: 'brand imagery', palette: 'brand palette', typography: 'brand typography', document: 'background document', note: 'note', media: 'media file, as words' }
 
 // ── Which brand a job reads (UAT round 3 R3-2: every brand ref went on every op, and "use only these colours" turned
 // a midday photo into a navy night with a flat coral sun) ──────────────────────────────────────────────────────────
@@ -216,6 +221,49 @@ function documentItems(d: Doc, node: LinkEndpoint, from: readonly LinkEndpoint[]
   return out
 }
 
+/** What each use of a media file asks of the job, in Claude's words (features/pt-media-inputs.clan). */
+const MEDIA_USE: Record<string, string> = {
+  input: 'Background: let it inform what is written, planned or drawn.',
+  motion: 'Move like this: copy its camera and pace.',
+  track: 'The film is timed to it: plan to its length; its words are the words heard.',
+  voice: 'Speak in this voice: the line is spoken by this voice.',
+}
+
+/** A media file as words for Claude, who cannot hear or watch it: its use, length, card (a video's) and the person's words
+ *  (or that none were typed, or that it has none). */
+export function mediaWords(d: Doc, mediaId: Id, use: string): string {
+  const m = d.media?.[mediaId]
+  if (!m) return ''
+  const len = `${(Math.round(m.duration_s * 10) / 10).toFixed(1)} s.`
+  const card = m.card?.text?.trim() ? ` What it shows: ${m.card.text.trim()}` : ''
+  const words = m.words?.text?.trim() ? ` Its words, typed by the person: "${m.words.text.trim()}"`
+    : m.has_speech === false ? ' No words in it: music or sound.'
+      : m.kind === 'audio' ? ' No words typed: nothing is known of what it says; never invent it.' : ''
+  return `${len} ${MEDIA_USE[use] ?? MEDIA_USE.input}${card}${words}`
+}
+
+/** The media files linked into the node (and up a shot's chain, or into the selection), once each, as words. */
+function mediaItems(d: Doc, op: Op, node: LinkEndpoint, from: readonly LinkEndpoint[] = []): Item[] {
+  if (!CONTEXT_MEDIA_BUDGET[op]) return []
+  const seen = new Set<Id>()
+  const out: Item[] = []
+  for (const n of readers(d, node, from)) {
+    for (const it of scopeOf(d, n)) {
+      if (it.kind !== 'media' || it.via === 'mention' || seen.has(it.id)) continue
+      seen.add(it.id)
+      const m = d.media?.[it.id]
+      if (!m) continue
+      const title = cut(`${m.kind === 'video' ? 'Video file' : 'Audio file'} · ${m.file_name} · ${it.role}`, 200)
+      const text = cut(mediaWords(d, m.id, it.role), 4000)
+      out.push({
+        ctx: { kind: 'media', title, text },
+        row: { kind: 'media', ref: m.id, ...(it.linkId ? { link_id: it.linkId } : {}), used_as: `${it.role}, as words`, included: true, text: cut(m.file_name, 200) },
+      })
+    }
+  }
+  return out.slice(0, 6)
+}
+
 /** The notes (texts) linked to the set, for the size planner only: a resize reads no input.text. */
 function noteItems(d: Doc, op: Op, node: LinkEndpoint): Item[] {
   if (op !== 'resize') return []
@@ -268,13 +316,23 @@ export function withContext(
   const clashRow: JobInputRow[] = clash ? [{ kind: 'brand', used_as: `no Brand Clan: the selection links ${clash} Brand Clans`, included: false }] : []
   // The size planner's own: the logo described and the linked notes (logoItems, noteItems give none on another op).
   const all = [...extraItems(extra), ...brandItems(d, op, node, input, choice, from), ...logoItems(d, op, node), ...noteItems(d, op, node), ...documentItems(d, node, from)]
+  // Media files have their own room (CONTEXT_MEDIA_BUDGET), so they go after the rest without crowding it out.
+  const media = mediaItems(d, op, node, from)
   const kept: Item[] = []
   let total = 0
   for (const it of all) {
     const size = (it.ctx.title?.length ?? 0) + it.ctx.text.length
-    if (kept.length >= ITEMS_MAX || total + size > TOTAL_MAX) continue
+    if (kept.length >= ITEMS_MAX - media.length || total + size > TOTAL_MAX) continue
     kept.push(it)
     total += size
+  }
+  let room = CONTEXT_MEDIA_BUDGET[op] ?? 0
+  for (const it of media) {
+    const head = it.ctx.title?.length ?? 0
+    if (room - head < 40) break
+    const text = cut(it.ctx.text, room - head)
+    kept.push({ ...it, ctx: { ...it.ctx, text } })
+    room -= head + text.length
   }
   if (!kept.length) return { input, rows: clashRow }
   return { input: { ...input, context: kept.map((k) => k.ctx) }, rows: [...kept.map((k) => k.row), ...clashRow] }

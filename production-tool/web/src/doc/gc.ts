@@ -28,6 +28,8 @@ export function roots(d: ProductionDocument, onCanvas: Iterable<Sha256>): Set<Sh
   for (const b of Object.values(d.brand_clans ?? {})) add(b.logo?.sha256) // a Brand Clan node's logo (the end card's and sizes' fallback)
   for (const r of Object.values(d.renders)) add(r.asset)
   for (const x of Object.values(d.documents)) add(x.asset)
+  // A Video or Audio file node keeps its file, a video's poster and its read's stills (features/pt-media-inputs.clan).
+  for (const m of Object.values(d.media ?? {})) { add(m.asset); add(d.assets[m.asset]?.poster); for (const s of m.stills ?? []) add(s.asset) }
   for (const s of Object.values(d.sizes)) { add(s.asset); add(s.plate); add(s.full?.asset) } // a size's plate is what Edit type and the image editor draw on; its earlier versions are frames (size_id)
   for (const r of Object.values(d.reviews)) add(r.still)
   for (const e of Object.values(d.exports)) add(e.asset)

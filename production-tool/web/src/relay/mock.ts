@@ -18,7 +18,7 @@
 import { crewFor, newUlidId } from '../../../clan-store/src'
 import type {
   Answer, AnswerConflict, AssetRef, CameraMovement, CameraSize, Config, ContractError, CrewId, InputMime, Job, JobAnswer, JobRequest,
-  Continuity, DocumentExcerpt, EditPlan, JobShot, JobState, Key, LibraryEntry, LibraryIndex, LibraryPublish, LogEntry, Me, Output, PlannedShot, Question, Write,
+  Continuity, DocumentExcerpt, EditPlan, MediaRead, JobShot, JobState, Key, LibraryEntry, LibraryIndex, LibraryPublish, LogEntry, Me, Output, PlannedShot, Question, Write,
 } from '../contracts/types'
 import { looksIn } from '../jobs/looks'
 import { mockWrites } from './mockWrite'
@@ -82,6 +82,8 @@ interface LedgerItem {
     state: JobState; outputs?: Output[]; shots?: PlannedShot[]; writes?: Write[]; error?: ContractError; at: number; handoff?: Job['handoff']; sizePlan?: Job['sizePlan']; resize?: Job['resize']
     /** features/claude-layer.clan: a shot list's continuity sheet, an edit plan, a document's excerpt. */
     continuity?: Continuity; editPlan?: EditPlan; excerpt?: DocumentExcerpt
+    /** features/pt-media-inputs.clan: a media file's read (no stills here: the mock has no ffmpeg). */
+    media?: MediaRead
     /** features/delayering.clan: a split's layers, and after the read step their names. */
     layers?: DelayerResult
   }
@@ -314,7 +316,7 @@ export class MockRelay implements Relay {
     // Skye switched off, as an older relay or an agency whose text may not go to the model answers.
     if (req.op === 'write' && this.opts.writeOff) throw new RelayError({ code: 'capability_missing', message: "The Script agent isn't available here yet.", retryable: false }, 422)
     // A read needs its file, as the relay's create_job refuses one without (features/claude-layer.clan).
-    if (req.op === 'read' && !req.input.document) throw new RelayError({ code: 'invalid_input', message: 'A read needs the file to read.', retryable: false }, 400)
+    if (req.op === 'read' && !req.input.document && req.input.media?.length !== 1) throw new RelayError({ code: 'invalid_input', message: 'A read needs the file to read.', retryable: false }, 400)
     // A split names its picture, a read a finished split (the relay's _check_delayer; features/delayering.clan).
     if (req.op === 'delayer' && !this.ledger.has(req.jobId)) {
       const dl = req.input.delayer
@@ -476,6 +478,10 @@ export class MockRelay implements Relay {
           const names = (req.input.refs ?? []).flatMap((r) => (r.name ? [r.name] : []))
           const continuity = mockContinuity(`${req.input.script ?? ''}\n${req.input.text ?? ''}`)
           item.done = { state: 'completed', at: this.opts.now(), shots: mockShotList(req.input.script ?? '', req.input.targetS ?? 10, names, req.input.shots ?? []), outputs: [], ...(continuity ? { continuity } : {}) }
+        } else if (req.op === 'read' && req.input.media?.length) {
+          // Nell reads a media file (features/pt-media-inputs.clan): a canned card for a video, nothing for an audio file.
+          const m = req.input.media[0]
+          item.done = { state: 'completed', at: this.opts.now(), outputs: [], media: { kind: m.kind, durationS: m.durationS, stills: [], ...(m.kind === 'video' ? { card: `Mock card of ${m.fileName}: what happens, the camera, the pace and the look, in a few lines.` } : {}) } }
         } else if (req.op === 'read' && req.input.document) {
           // Nell reads the file: a canned excerpt (the relay's docread; a text file is read in the browser, never here).
           item.done = { state: 'completed', at: this.opts.now(), outputs: [], excerpt: { text: `Mock excerpt of ${req.input.document.fileName}: the product, the audience and the mandatories, in a few lines.`, pages: 3 } }
@@ -625,6 +631,7 @@ export class MockRelay implements Relay {
     if (item.done?.continuity) job.continuity = item.done.continuity
     if (item.done?.editPlan) job.editPlan = item.done.editPlan
     if (item.done?.excerpt) job.excerpt = item.done.excerpt
+    if (item.done?.media) job.media = item.done.media
     if (item.done?.layers) job.layers = item.done.layers
     if (item.done?.writes) job.writes = item.done.writes
     if (item.done?.sizePlan) job.sizePlan = item.done.sizePlan
