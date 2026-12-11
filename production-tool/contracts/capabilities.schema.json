@@ -609,6 +609,11 @@
           "exclusiveMinimum": 0,
           "description": "Length of the input video (an edit's output is as long as its input)."
         },
+        "refVideoS": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Seconds of reference video a clip sends as itself (features/pt-media-inputs.clan, part 2): billed at the model's per-input-second rate (Seedance 2.5, Hailuo 3, Omni Flash 1.1); free on WAN 3."
+        },
         "fps": {
           "type": "number",
           "exclusiveMinimum": 0

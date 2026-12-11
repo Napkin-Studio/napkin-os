@@ -1,0 +1,32 @@
+/* The media linked into a shot, in the Shot Booth (features/pt-media-inputs.clan, part 2; mock pt-media-inputs-v1 06, 09b, 09d). */
+.smi { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 6px; }
+.smi-kicker { font-family: var(--f-mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.smi-kicker .r { margin-left: auto; text-transform: none; letter-spacing: 0; font-size: 11px; color: var(--ink3); }
+.smi-card { border: 1px solid var(--line-soft); border-radius: 12px; background: var(--card); padding: 10px 12px; display: grid; gap: 8px; }
+.smi-card.bad { border-color: color-mix(in srgb, var(--alert) 55%, transparent); }
+.smi-hd { display: flex; align-items: center; gap: 8px; font-size: 12.5px; min-width: 0; }
+.smi-hd b { font-family: var(--f-mono); font-weight: 600; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.smi-role { font-family: var(--f-mono); font-size: 10.5px; padding: 1px 8px; border-radius: 999px; background: var(--tool-soft); color: var(--tool-ink); }
+.smi-sp { flex: 1; }
+.smi-hd .x { background: none; border: 0; color: var(--ink3); cursor: pointer; font-size: 14px; }
+.smi-bar { position: relative; height: 40px; border-radius: 6px; overflow: hidden; background: var(--soft); touch-action: none; user-select: none; }
+.smi-bar .wave { height: 100%; padding: 0 4px; }
+.smi-strip { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(8, 1fr); }
+.smi-strip img, .smi-blank { width: 100%; height: 100%; object-fit: cover; display: block; background: var(--soft-2); }
+.smi-shade { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--card) 62%, transparent); pointer-events: none; }
+.smi-win { position: absolute; top: 0; bottom: 0; border: 2px solid var(--tool); border-radius: 5px; cursor: grab; box-sizing: border-box; }
+.smi-card.bad .smi-win { border-color: var(--alert); }
+.smi-h { position: absolute; top: 50%; width: 8px; height: 26px; margin-top: -13px; border-radius: 3px; background: var(--card); border: 2px solid var(--tool); cursor: ew-resize; box-sizing: border-box; }
+.smi-card.bad .smi-h { border-color: var(--alert); background: var(--alert); }
+.smi-h.l { left: -5px; }
+.smi-h.r { right: -5px; }
+.smi-h:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.smi-io { display: flex; justify-content: space-between; font-family: var(--f-mono); font-size: 11px; color: var(--ink2); }
+.smi-io b { color: var(--ink); }
+.smi-io .over { color: var(--alert); }
+.smi-words { border-left: 2px solid var(--line); padding: 2px 0 2px 12px; font-size: 12.5px; color: var(--ink2); }
+.smi-note { margin: 0; font-size: 12px; color: var(--ink2); line-height: 1.45; }
+.smi-why { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--alert); line-height: 1.45; }
+.smi-play { display: flex; align-items: center; gap: 8px; }
+.smi-play video { display: none; }
+.smi-play video.on { display: block; width: 120px; border-radius: 4px; }

@@ -1025,6 +1025,7 @@
       "pricing": {
         "unit": "second",
         "byResolution": {"768p": 10, "768P": 10, "2k": 15, "2K": 15},
+        "perInputSecondByResolution": {"768p": 10, "768P": 10, "2k": 15, "2K": 15},
         "perRef": 2,
         "source": [
           "`hailuo3` (768P) | 10 credits per second, plus 2 credits per reference image or keyframe (including an image-to-video start frame); reference video billed at the same per-second rate as output (capped at 15 seconds)",

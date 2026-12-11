@@ -125,7 +125,9 @@ def credits(sheet: dict, model: str, settings: dict | None = None) -> float | in
         # What some models add on top (features/runway-video-models.clan): each reference picture or
         # keyframe, and each second of the clip an edit reads.
         total += price.get("perRef", 0) * int(settings.get("refs") or 0)
-        input_s = settings.get("inputS") or 0
+        # The seconds of video it reads: an edit's input, and the reference video a clip sends as itself (refVideoS,
+        # features/pt-media-inputs.clan: Seedance 2.5 and Hailuo 3 at their per-input rate, Omni Flash 1.1 per second).
+        input_s = (settings.get("inputS") or 0) + (settings.get("refVideoS") or 0)
         if "perInputSecondByResolution" in price:
             total += price["perInputSecondByResolution"].get(tier_of(spec, settings), 0) * input_s
         total += price.get("perInputSecond", 0) * input_s

@@ -43,7 +43,10 @@ def is_silence(beat: dict) -> bool:
 
 
 def wants_sound(inp: dict) -> bool:
-    """A shot of the clip has a line, a VO or a sound beat with words (a beat asking for silence is none)."""
+    """A shot of the clip has a line, a VO or a sound beat with words (a beat asking for silence is none), or the clip has
+    a voice linked to speak in (features/pt-media-inputs.clan, part 2: the voice goes as itself or as its typed words)."""
+    if any(m.get("kind") == "audio" and m.get("use") == "voice" for m in inp.get("media") or []):
+        return True
     return any(b.get("kind") in SOUND_KINDS and (b.get("text") or "").strip() and not is_silence(b)
                for s in _shots(inp) for b in s.get("beats") or [])
 

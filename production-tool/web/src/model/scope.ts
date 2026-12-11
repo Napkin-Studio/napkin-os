@@ -104,6 +104,12 @@ export function mediaStills(d: Doc, mediaId: Id): FilmFrame[] {
   return (m.stills ?? []).slice(0, 6).map((st, i) => ({ id: `still_${ulid.slice(0, 25)}${i}`, shotId: '', n: i + 1, asset: st.asset, atS: st.at_s }))
 }
 
+/** Up to 3 of a list, spread from its first to its last. */
+function pickThree<T>(xs: readonly T[]): T[] {
+  if (xs.length <= 3) return [...xs]
+  return [xs[0], xs[Math.floor((xs.length - 1) / 2)], xs[xs.length - 1]]
+}
+
 /** "12.4 s": a media file's length as its card and chips say it. */
 export const secondsWords = (s: number) => `${(Math.round(s * 10) / 10).toFixed(1)} s`
 
@@ -272,7 +278,11 @@ function linkItems(d: Doc, l: Link, via: ScopeVia, opts: ScopeOptions, through?:
       // A Video or Audio file (features/pt-media-inputs.clan): "run-ref.mp4 · motion"; a video linked as an input offers its stills.
       const m = d.media?.[e.id]
       if (!m) return []
-      const stills = l.role === 'input' ? mediaStills(d, e.id) : []
+      // As an input: all its stills. As motion: up to 3 from its window, for a model that cannot take the video itself.
+      const all = mediaStills(d, e.id)
+      const w = l.window
+      const inWindow = w ? all.filter((st) => (st.atS ?? 0) >= w.in_s - 0.01 && (st.atS ?? 0) <= w.out_s + 0.01) : all
+      const stills = l.role === 'input' ? all : l.role === 'motion' ? pickThree(inWindow) : []
       return [{ ...base, kind: 'media', id: e.id, mediaKind: m.kind, label: `${m.file_name} · ${l.role}`, ...(stills.length ? { frames: stills } : {}) }]
     }
     case 'frame': {

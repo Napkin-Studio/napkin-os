@@ -5,7 +5,7 @@ import { cardsFromRationale, type SeenCard } from '../../../clan-store/src/attri
 import { Thumbs } from '../dogfood/Dogfood'
 import type { Kind } from '../model/lineage'
 import type { ProductionDocument } from '../contracts/types'
-import { aboutItem, entryKind, jobCost, jobOf, kindOf, offeredPictures, plainWords, readable, timeOf, who, type ChainLike, type HistoryItem } from './historyItems'
+import { aboutItem, entryKind, jobCost, jobOf, kindOf, offeredPictures, plainWords, readable, sentMedia, timeOf, who, type ChainLike, type HistoryItem } from './historyItems'
 import { AgentFigure } from './agents/AgentFigure'
 import type { CastKey } from './agents/cast'
 import { initials } from './chrome/panels'
@@ -26,6 +26,8 @@ export function HistoryList({ entries, me, myName, item, kind, doc, tree = false
         const cost = doc && job ? jobCost(doc.jobs[job]?.cost) : undefined
         // The pictures the job offered Claude, which it added and why, and how many it left out (features/pt-link-anything.clan).
         const offer = ak === 'crew' && doc && job ? offeredPictures(doc.jobs[job]) : undefined
+        // The video and audio the clip sent as themselves (features/pt-media-inputs.clan, part 2).
+        const sent = ak === 'crew' && doc && job ? sentMedia(doc, doc.jobs[job]) : []
         return (
           <li key={`${e.id ?? e.timestamp}-${i}`} className={`history-entry ${ak} ${entryKind(e) === 'ask' ? 'asked' : ''}`} data-kind={ak} data-decision-kind={entryKind(e)}>
             <span className="history-gutter" aria-hidden="true">
@@ -44,6 +46,12 @@ export function HistoryList({ entries, me, myName, item, kind, doc, tree = false
             </div>
             <div className="history-action" title={e.action}>{words(e.action)}</div>
             {why && <div className="history-why muted" title={why}>{readable(why)}</div>}
+            {sent.length > 0 && (
+              <div className="history-saw history-sent" aria-label="Sent as itself">
+                <div className="history-sent-head">Sent as itself</div>
+                <ul>{sent.map((x) => <li key={x}>{x}</li>)}</ul>
+              </div>
+            )}
             {offer && (
               <div className="history-saw history-added" aria-label="Pictures Claude could add">
                 <div className="history-added-head">{offer.added.length ? `Claude added ${offer.added.length} of ${offer.offered} offered ${offer.offered === 1 ? 'picture' : 'pictures'}` : `Claude added none of ${offer.offered} offered ${offer.offered === 1 ? 'picture' : 'pictures'}`}{offer.left > 0 && offer.added.length > 0 ? ` · ${offer.left} left out` : ''}</div>

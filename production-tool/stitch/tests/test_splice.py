@@ -157,6 +157,37 @@ def test_reading_the_take_alone_gives_its_length_and_the_stills(media, tmp_path)
     assert (media.root / "still0.png").read_bytes() == (tmp_path / "f48.png").read_bytes()
 
 
+def _streams(path: Path) -> dict:
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,sample_rate,channels:format=duration",
+                          "-of", "json", str(path)], capture_output=True, text=True, check=True).stdout
+    return json.loads(out)
+
+
+# features/pt-media-inputs.clan, part 2: a video file's window keeps its sound (a reference video), and a voice's window
+# is a 48 kHz WAV of exactly the window.
+def test_a_cut_with_keep_audio_keeps_the_windows_sound(media):
+    ev = cut_event(fromS=1, toS=3.5, outKey="cut-sound.mp4", stills=(), resultKey="cut-sound.json")
+    ev["clip"]["keepAudio"] = True
+    res = media.run(ev)
+    assert res["ok"] and res["clip"]["durationS"] == 2.5
+    info = _streams(media.root / "cut-sound.mp4")
+    kinds = [x["codec_type"] for x in info["streams"]]
+    assert kinds.count("audio") == 1 and kinds.count("video") == 1
+    assert abs(float(info["format"]["duration"]) - 2.5) < 0.1
+    # Without keepAudio the cut stays silent, as before.
+    plain = media.run(cut_event(fromS=1, toS=3.5, outKey="cut-plain.mp4", stills=(), resultKey="cut-plain.json"))
+    assert plain["ok"] and [x["codec_type"] for x in _streams(media.root / "cut-plain.mp4")["streams"]] == ["video"]
+
+
+def test_an_audio_cut_is_a_48k_wav_of_the_window(media):
+    res = media.run({"jobId": "job_t", "mode": "cut", "key": "parent.mp4",
+                     "audio": {"fromS": 2, "toS": 4.5, "outKey": "voice.wav"}, "resultKey": "voice.json"})
+    assert res["ok"] and res["audio"]["sha256"].startswith("sha256:") and abs(res["audio"]["durationS"] - 2.5) < 0.02
+    info = _streams(media.root / "voice.wav")
+    assert [x["codec_type"] for x in info["streams"]] == ["audio"] and info["streams"][0]["sample_rate"] == "48000"
+    assert (media.root / "voice.wav").read_bytes()[:4] == b"RIFF"
+
+
 def test_a_cut_past_the_take_fails_with_words_not_ffmpeg(media):
     res = media.run(cut_event(fromS=5, toS=4, resultKey="bad.json"))
     assert res == {"ok": False, "error": "Could not get the take ready for the fix."}

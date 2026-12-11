@@ -54,3 +54,6 @@
 /* What Claude did with the pictures a job offered it (features/pt-link-anything.clan). */
 .history-added-head { color: var(--ink2); font-weight: 600; }
 .history-added ul { margin-top: 4px; }
+/* What a clip sent as itself (features/pt-media-inputs.clan; mock 07d). */
+.history-sent .history-sent-head { font-family: var(--f-mono); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--tool-ink); font-weight: 600; }
+.history-sent ul { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }

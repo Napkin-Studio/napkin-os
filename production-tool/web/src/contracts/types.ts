@@ -354,7 +354,11 @@ export interface OpAlternate {
 }
 
 /** One model in the sheet's catalogue: its checked limits and its published price (read by the relay). */
+/** What a model takes of a linked video or audio file as itself (capabilities model.media; features/pt-media-inputs.clan). */
+export interface MediaTake { max: number; totalS: number; withFrame: boolean; withoutFrame: boolean; needsWords?: boolean }
 export interface ModelSheet {
+  /** Video and audio sent as themselves on a clip (features/pt-media-inputs.clan, part 2). */
+  media?: { video?: MediaTake; audio?: MediaTake }
   /** The company that makes the model and receives what a job sends it; an agency's allow.makers
    *  turns models on or off by it (features/tenant-limits.clan). */
   maker: string
@@ -842,7 +846,11 @@ export interface Review extends EntityBase {
   last_writer?: ActorRef
   created_at: string
 }
-export interface Link extends EntityBase { from: LinkEndpoint; to: LinkEndpoint; role: LinkRole; label?: string }
+export interface Link extends EntityBase {
+  from: LinkEndpoint; to: LinkEndpoint; role: LinkRole; label?: string
+  /** A media file's link only (features/pt-media-inputs.clan, part 2): the part of the file that goes; absent: all of it. */
+  window?: { in_s: number; out_s: number }
+}
 /** A solid reference key: one character or object. */
 export interface KeyEntry extends EntityBase { key: Key; role: RefRole; library?: LibraryCopy }
 /** A named reference: key_variant and its role's payload. */
@@ -1409,6 +1417,8 @@ export interface JobMedia {
   title?: string
   durationS: number
   use?: 'input' | 'motion' | 'track' | 'voice'
+  /** The part of the file that goes (part 2); absent: the whole file. */
+  window?: { inS: number; outS: number }
   hasSpeech?: boolean
   words?: string
 }

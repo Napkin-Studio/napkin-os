@@ -1,0 +1,54 @@
+// What a box's Make sends of the media linked into its shot (features/pt-media-inputs.clan, part 2; mock pt-media-inputs-v1
+// 07, 07b, 09b-d): each motion and voice as itself or as words on the model the box shows, what stops it there, and the
+// model that takes them all ("Use WAN 3"). A box of several shots made as one take sends none of them as themselves yet.
+
+import type { Config, ModelChoice, ProductionDocument } from '../contracts/types'
+import { autoOffered, modelLabel } from '../capabilities'
+import { lineTag, secs, sendPlan, type SendPlan } from '../jobs/mediaSend'
+import { selectedFrame } from '../jobs/frames'
+import { startPicture } from '../jobs/startFrame'
+import type { TrayRow } from '../ui/MakeTray'
+import type { Box } from './model'
+
+export interface BoxMedia extends SendPlan {
+  /** No model picked and Auto on: the relay picks, and may switch to the taker with its reason in History. */
+  auto: boolean
+  /** The model the box shows (a pick, else the routed one) by name. */
+  label?: string
+}
+
+/** The media facts of a box of one shot; undefined when no motion or voice reaches it. */
+export function boxMedia(doc: ProductionDocument, b: Pick<Box, 'shotIds' | 'together'>, model: ModelChoice | undefined, picked: ModelChoice | undefined, config: Config): BoxMedia | undefined {
+  if (b.shotIds.length !== 1) return undefined
+  const id = b.shotIds[0]
+  const hasFrame = !!selectedFrame(doc, id) || !!startPicture(doc, id)
+  const plan = sendPlan(doc, id, model, hasFrame, { config, words: !!(doc.shots[id]?.action ?? '').trim() })
+  if (!plan.lines.length) return undefined
+  return { ...plan, auto: !picked && autoOffered('clip', config), ...(model ? { label: modelLabel(model.provider, model.model) ?? model.model } : {}) }
+}
+
+/** The tray's rows for the media (mock 07, 07b): file · use · window, and how it goes. */
+export function mediaTrayRows(m: BoxMedia): TrayRow[] {
+  // On Auto with a taker, the clip goes on the taker: its lines go as themselves.
+  const onTaker = m.auto && !!m.taker
+  return m.lines.map((x) => {
+    const itself = x.itself || onTaker
+    const stills = x.m.use === 'motion' && !itself ? Math.min(3, (x.m.media.stills ?? []).filter((s) => s.at_s >= x.m.window.inS - 0.01 && s.at_s <= x.m.window.outS + 0.01).length) : 0
+    const at = (x.m.media.stills ?? []).filter((s) => s.at_s >= x.m.window.inS - 0.01 && s.at_s <= x.m.window.outS + 0.01).slice(0, 3).map((s) => s.at_s.toFixed(1))
+    const detail = itself ? undefined : x.m.use === 'motion' ? (at.length ? `The card, and stills at ${at.slice(0, -1).join(', ')}${at.length > 1 ? ' and ' : ''}${at.at(-1)} s` : 'The card') : x.m.media.words?.text?.trim() ? `“${x.m.media.words.text.trim()}” as the line` : 'Its name and length: no words typed'
+    return {
+      key: `media:${x.m.media.id}`, label: `${x.m.media.file_name} · ${x.m.use} · ${secs(x.m.window.inS).replace(' s', '')}–${secs(x.m.window.outS)}`,
+      ...(detail ? { detail } : {}), tag: itself ? 'goes as itself' : lineTag({ ...x, itself }, stills), tone: itself ? 'itself' : 'words',
+    } satisfies TrayRow
+  })
+}
+
+/** The words of the note under the rows: Auto's switch (mock 07) or a picked model that cannot take the file (07b). */
+export function mediaNote(m: BoxMedia): { kind: 'auto' | 'picked'; head: string; text: string } | undefined {
+  if (!m.taker || !m.lines.some((x) => !x.itself)) return undefined
+  const kinds = [...new Set(m.lines.filter((x) => !x.itself).map((x) => x.m.use))]
+  const what = kinds.length > 1 ? 'the motion and the voice' : kinds[0] === 'motion' ? 'the motion' : 'the voice'
+  const shown = m.label ?? 'this model'
+  if (m.auto) return { kind: 'auto', head: `Auto: ${m.taker.label} for this shot`, text: `, not ${shown}. ${m.taker.label} takes ${what} themselves; ${shown} would get only words${kinds.includes('motion') ? ' and 3 stills' : ''}.` }
+  return { kind: 'picked', head: `${shown} can't take the ${kinds.includes('motion') ? 'video' : 'voice'} itself:`, text: ` it goes as words${kinds.includes('motion') ? ' and 3 stills' : ''}${kinds.length > 1 ? ', and the voice as your typed line' : ''}. ${m.taker.label} takes ${kinds.length > 1 ? 'both' : 'it'}. You picked ${shown}, so it stays.` }
+}

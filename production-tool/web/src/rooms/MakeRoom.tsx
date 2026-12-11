@@ -7,6 +7,8 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { boxMedia, mediaNote, mediaTrayRows, type BoxMedia } from './boxMedia'
+import { takes as takes_ } from '../jobs/mediaSend'
 import { MakeTray, type TrayRow } from '../ui/MakeTray'
 import { useConfig, useDoc, useJobsTick, useServices, useUi } from '../app/context'
 import { clipRefCapacity, controlsFor, modelChoicesFor } from '../capabilities'
@@ -116,7 +118,7 @@ export function MakeRoom({ data, shots, sel, onSel, change, onChange, onCloseCha
   const facts = new Map(data.boxes.map((b) => {
     const pics = boxPictures(doc, b, declined)
     const model = roomBoxModel(doc, b, config, models)
-    return [b.key, { pics, model, limit: boxLimit(doc, b, model, config, pics), words: boxWords(doc, b, pics), switched: boxModelSwitch(doc, b, config, pickedFor(models, b)), sound: boxSound(doc, b, model), frameFirst: frameFirst(doc, b) }] as const
+    return [b.key, { pics, model, limit: boxLimit(doc, b, model, config, pics), words: boxWords(doc, b, pics), switched: boxModelSwitch(doc, b, config, pickedFor(models, b)), sound: boxSound(doc, b, model), frameFirst: frameFirst(doc, b), media: boxMedia(doc, b, model, pickedFor(models, b), config) }] as const
   }))
   const tipWords = tip ? flipWords(doc, ui, data.videoId, config, tip.gap, models) : undefined
   // The boxes a flip would touch, drawn dashed while its tip shows.
@@ -261,6 +263,7 @@ export function MakeRoom({ data, shots, sel, onSel, change, onChange, onCloseCha
                 {b.endCard ? <EndCardTile b={b} shot={doc.shots[b.shotIds[0]]} onEdit={() => onRoom('edit')} /> : (
                   <BoxCard b={b} switched={f.switched} sound={f.sound} frameFirst={f.frameFirst} sel={tab === 'shot' ? sel : { ...sel, shotId: undefined }} since={openedAt} selected={!!(sel.boxKey || sel.shotId) && b.key === box?.key} making={making || b.shotIds.some(busy)} words={f.words} limit={f.limit}
                     model={f.model} gaps={gapAt} preview={preview?.get(b.key)} takes={data.gens.filter((g) => inBox(g, b.key))}
+                    media={f.media} onPick={(m) => setModels(withPick(models, b, m))}
                     inCut={(() => { const top = boxTop(data.gens, b); return !!top && cutGens.has(top.id) })()}
                     onShot={(id) => pickShot(b, id)} onBox={() => pickBox(b)} onMake={() => void make(b)} onTake={(g) => pickTake(g, b)}
                     onFlip={(g, k) => void flip(g, k)} onTip={(g, el) => setTip({ gap: g, el })} onTipEnd={tipEnd}
@@ -319,10 +322,10 @@ function frameFirst(doc: ReturnType<typeof useDoc>, b: Box): boolean {
 }
 
 /** What the tray says before Make on a box: what, which model, how many, and the frame-first chain (no prices). */
-function makeTrayRows(doc: ReturnType<typeof useDoc>, b: Box, model: ModelChoice | undefined, first: boolean, has: boolean): TrayRow[] {
+function makeTrayRows(doc: ReturnType<typeof useDoc>, b: Box, model: ModelChoice | undefined, first: boolean, has: boolean, media?: BoxMedia): TrayRow[] {
   const n = b.shotIds.length
   const len = Math.round(b.lengthS * 10) / 10
-  const label = model ? entryOf(model)?.label : undefined
+  const label = media?.auto && media.taker ? `Auto · ${media.taker.label}` : model ? entryOf(model)?.label : undefined
   const rows: TrayRow[] = [
     { key: 'what', label: `${boxName(b)}: ${n} ${n === 1 ? 'shot' : 'shots'}`, detail: n > 1 ? `made as one video, ${len} s` : `${len} s` },
     { key: 'model', label: `Model: ${label ?? 'the one the box shows'}` },
@@ -333,12 +336,36 @@ function makeTrayRows(doc: ReturnType<typeof useDoc>, b: Box, model: ModelChoice
   return rows
 }
 
-type BoxFacts = { pics: ReturnType<typeof boxPictures>; model: ModelChoice | undefined; limit: BoxLimit | undefined; words: { title: string; sub: string }; switched?: ReturnType<typeof boxModelSwitch>; sound?: ReturnType<typeof boxSound>; frameFirst?: boolean }
+type BoxFacts = { pics: ReturnType<typeof boxPictures>; model: ModelChoice | undefined; limit: BoxLimit | undefined; words: { title: string; sub: string }; switched?: ReturnType<typeof boxModelSwitch>; sound?: ReturnType<typeof boxSound>; frameFirst?: boolean; media?: BoxMedia }
+
+/** Under the tray's rows (features/pt-media-inputs.clan, mock 07 and 07b): Auto's switch to the model that takes the media,
+ *  with its reason in History; or, on a picked model that cannot take it, the one-click switch and Keep. A pick is never
+ *  changed without the person's click. */
+function MediaNote({ media, onUse }: { media: BoxMedia | undefined; onUse?: (m: ModelChoice) => void }) {
+  const [kept, setKept] = useState(false)
+  const [switching, setSwitching] = useState(false)
+  const n = media ? mediaNote(media) : undefined
+  if (!n || !media?.taker) return null
+  if (n.kind === 'auto') return <div className="mt-note auto" role="note"><b>{n.head}</b>{n.text} <span className="mt-hist">In History</span></div>
+  if (kept) return null
+  const taker = media.taker
+  return (
+    <div className="mt-note warn" role="note">
+      <span><b>{n.head}</b>{n.text}</span>
+      <span className="mt-act">
+        <button type="button" className="btn xs" disabled={!onUse || switching} aria-busy={switching} title={onUse ? undefined : 'Pick it on the Box tab'}
+          onClick={() => { if (!onUse) return; setSwitching(true); onUse({ provider: taker.provider, model: taker.model }) }}>{switching ? 'Switching…' : `Use ${taker.label}`}</button>
+        <button type="button" className="btn xs ghost" onClick={() => setKept(true)}>Keep {media.label}</button>
+      </span>
+    </div>
+  )
+}
 
 /** A box of the strip (mock join-or-cut-v1): what Make will do (no prices), its shots with the joined gaps
  *  between them, its limits on its model, the stills of its newest take (one per shot window), and Make. */
-function BoxCard({ b, switched, sound, frameFirst: first, selected, sel, since, making, takes, words, limit, model, gaps, preview, inCut, onShot, onBox, onMake, onTake, onFlip, onTip, onTipEnd, onUse, onCut }: {
+function BoxCard({ b, switched, sound, frameFirst: first, selected, sel, since, making, takes, words, limit, model, gaps, preview, inCut, media, onPick, onShot, onBox, onMake, onTake, onFlip, onTip, onTipEnd, onUse, onCut }: {
   b: Box; switched?: BoxFacts['switched']; sound?: BoxFacts['sound']; frameFirst?: boolean; selected: boolean; inCut?: boolean; sel: Selection; since: string; making: boolean; takes: Gen[]
+  media?: BoxMedia; onPick?: (m: ModelChoice) => void
   words: { title: string; sub: string }; limit?: BoxLimit; model?: ModelChoice; gaps: Map<string, Gap>; preview?: 'join' | 'cut'
   onShot: (id: string) => void; onBox: () => void; onMake: () => void; onTake: (g: Gen) => void
   onFlip: (g: Gap, keyboard: boolean) => void; onTip: (g: Gap, el: HTMLElement) => void; onTipEnd: () => void
@@ -348,7 +375,9 @@ function BoxCard({ b, switched, sound, frameFirst: first, selected, sel, since, 
   const differs = useMemo(() => nextDiffers(doc, b, takes), [doc, b, takes])
   const top = boxTop(takes, b)
   const has = !!top
-  const over = !!limit?.hard
+  // What stops the clip on its model (features/pt-media-inputs.clan): never sent, and Make says why.
+  const mediaWhy = media && !(media.auto && media.taker) ? media.problems[0] : undefined
+  const over = !!limit?.hard || !!mediaWhy
   // A Make the relay refused or that failed (no take for it): said on the box, never silent.
   const ui = useUi()
   const lastJob = jobAt(doc, ui, (c) => (c.for === 'clip' && b.shotIds.includes(c.shotId)) || (c.for === 'run' && !!doc.videos[c.videoId]?.runs?.[c.runId]?.shot_ids.some((id) => b.shotIds.includes(id))))
@@ -380,15 +409,17 @@ function BoxCard({ b, switched, sound, frameFirst: first, selected, sel, since, 
       </div>
       {limit && <LimitPanel limit={limit} onUse={onUse} onCut={onCut} cutN={limit.cutBefore ? shotNumber(doc, limit.cutBefore) : undefined} />}
       {sound && <div className={`jc-sound ${sound.on ? '' : 'off'} rm-clamp2`} title={sound.words}>{sound.words}</div>}
+      {mediaWhy && <div className="rm-error" role="alert">{mediaWhy}</div>}
       {first && !has && <div className="rm-differs rm-clamp2" title={FRAME_FIRST}>{FRAME_FIRST}</div>}
       {switched && !limit?.hard && <div className="rm-differs rm-clamp2" title={`Made on ${switched.to}: ${switched.from} ${switched.why}.`}>Made on {switched.to}: {switched.from} {switched.why}.</div>}
       {differs && <div className="rm-differs rm-clamp2" title={`Next take differs: ${differs}`}>Next take differs: {differs}</div>}
       {failedLine && <div className="rm-error" role="alert">The last Make did not work: {failedLine}<FrontButtons text={failedLine} /></div>}
       {top && b.together && fresh && <TakeStills take={top} box={b} fresh={fresh} />}
       <footer className="jc-bft">
-        <MakeTray className="btn primary sm" busy={making} disabled={over} onYes={onMake} rows={makeTrayRows(doc, b, model, !!first, has)}
+        <MakeTray className="btn primary sm" busy={making} disabled={over} onYes={onMake} rows={[...makeTrayRows(doc, b, model, !!first, has, media), ...(media ? mediaTrayRows(media) : [])]}
+          note={<MediaNote media={media} onUse={onPick} />}
           label={differs || has ? 'Make new take' : 'Make'} yes={differs || has ? 'Make new take' : 'Make'}
-          title={over ? limit!.why : differs ? `The next take differs: ${differs}` : has ? 'Make another take of this box' : 'Make this box'} />
+          title={mediaWhy ?? (limit?.hard ? limit.why : differs ? `The next take differs: ${differs}` : has ? 'Make another take of this box' : 'Make this box')} />
         {makingNow && <span className="jc-tk making" title={makingNow.label}>v{makingNow.version}</span>}
         {top && !(b.together && fresh) && (
           // The box's newest take as a row (mock make .take): its picture, version and length, and In the cut.
@@ -675,6 +706,10 @@ function BoxTab({ box, data, sel, facts, onModel, onMake, making, ticked, onTick
   const guides = facts.pics.filter((p) => p.kind === 'frame')
   const cast = facts.pics.filter((p) => p.kind !== 'frame')
   const left = new Set(facts.limit?.leftOut ?? [])
+  const tabMediaWhy = facts.media && !(facts.media.auto && facts.media.taker) ? facts.media.problems[0] : undefined
+  // The kinds of media this box sends, for each model's tags (mock 07e): video and voice, green where it takes them itself.
+  const mediaKinds = [...new Set((facts.media?.lines ?? []).map((x) => x.m.media.kind))]
+  const hasFrameHere = box.shotIds.length === 1 && (!!selectedFrame(doc, box.shotIds[0]) || !!startPicture(doc, box.shotIds[0]))
   return (
     <div className="rm-tab jc-boxtab">
       <div className="rm-tabhead">
@@ -726,15 +761,17 @@ function BoxTab({ box, data, sel, facts, onModel, onMake, making, ticked, onTick
             return (
               <button key={`${o.provider}:${o.model}`} type="button" role="radio" aria-checked={on} disabled={!!why && !on}
                 className={`jc-mrow ${on ? 'on' : ''} ${why ? 'no' : ''} ${on && why ? 'bad' : ''}`} onClick={() => onModel({ provider: o.provider, model: o.model })}>
-                <span className="rm-clamp1" title={o.label}>{o.label}{isDefault && <i>default</i>}</span>
+                <span className="rm-clamp1" title={o.label}>{o.label}{isDefault && <i>default</i>}
+                  {mediaKinds.map((k) => <em key={k} className={`mt-take ${takes_(o, k, hasFrameHere) ? 'on' : ''}`} title={takes_(o, k, hasFrameHere) ? `Takes the ${k === 'video' ? 'video' : 'voice'} itself` : `Gets the ${k === 'video' ? 'video' : 'voice'} as words`}>{k === 'video' ? 'video' : 'voice'}</em>)}</span>
                 {(why ?? note) && <small className="rm-clamp2">{why ?? note}</small>}
               </button>
             )
           })}
         </div>
       </fieldset>
-      <MakeTray className="btn primary rm-wide" busy={making} disabled={over} onYes={onMake} title={over ? facts.limit!.why : undefined}
-        rows={makeTrayRows(doc, box, current, !!facts.frameFirst, takes.some((g) => g.state === 'ready'))}
+      <MakeTray className="btn primary rm-wide" busy={making} disabled={over || !!tabMediaWhy} onYes={onMake} title={tabMediaWhy ?? (over ? facts.limit!.why : undefined)}
+        rows={[...makeTrayRows(doc, box, current, !!facts.frameFirst, takes.some((g) => g.state === 'ready'), facts.media), ...(facts.media ? mediaTrayRows(facts.media) : [])]}
+        note={<MediaNote media={facts.media} onUse={onModel} />}
         label={takes.some((g) => g.state === 'ready') ? 'Make new take' : 'Make'} yes={takes.some((g) => g.state === 'ready') ? 'Make new take' : 'Make'} />
       <p className="rm-note">{facts.frameFirst ? `${FRAME_FIRST} ` : ''}{!takes.length && hasCut
         ? 'Its first take goes into the cut at its place, said with Undo; the rest of the cut stays as it is.'
