@@ -6667,7 +6667,7 @@ test('makeSlides: each held-back slide offers Make this slide; the ask is record
   const asked = heldData({ presented: 14, target: 14, limit: 15 }, { add_slides: [{ id: CASE, by: 'human:ann', at: 't' }, 'junk'] })
   const a = L.makeSlides(asked)!
   assert.deepEqual(plain([a.full, a.items[CASE], a.items[TEAM].state, a.line]),
-    [true, { state: 'asked', line: 'Asked for. The deck builds again with this slide in it.' }, 'limit', 'The deck is at its 15-slide limit.'])
+    [true, { state: 'asked', line: 'Asked for. The deck builds again with this slide in it.' }, 'limit', 'The presented deck keeps to 15 slides; the rest are in the appendix.'])
   assert.equal(L.makeSlidePatch(asked, TEAM, 'human:ann', 't2'), null, 'at 15 with the ask waiting: no more')
   assert.equal(L.makeSlidePatch(asked, CASE, 'human:ann', 't2'), null, 'asked once')
   assert.deepEqual(plain(L.makeSlidePatch(heldData({ presented: 12, limit: 15 }, { add_slides: [{ id: CASE, by: 'human:ann', at: 't' }] }), TEAM, 'human:bo', 't2')!.run.add_slides),
@@ -6713,14 +6713,14 @@ test('Review: Make this slide on each held-back slide and each held line in Need
   // at the limit: said once, every button off; pressing anyway writes nothing
   const full = mount(heldData({ presented: 15, target: 15, limit: 15 }, {}, needs))
   const fh = boothBody(full.app.innerHTML)
-  assert.ok(fh.includes('<p class="note u-small" data-make-slide-limit>The deck is at its 15-slide limit.</p>'), fh)
+  assert.ok(fh.includes('<p class="note u-small" data-make-slide-limit>The presented deck keeps to 15 slides; the rest are in the appendix.</p>'), fh)
   assert.ok(fh.includes('data-make-slide="' + CASE + '" disabled>Make this slide</button>') && fh.includes('data-make-slide="' + TEAM + '" disabled>'))
   full.click({ sel: 'reserve:' + CASE })
-  assert.ok(boothBody(full.app.innerHTML).includes('disabled>Make this slide</button><p class="note u-small" data-make-slide-line="limit">The deck is at its 15-slide limit.</p>'))
+  assert.ok(boothBody(full.app.innerHTML).includes('disabled>Make this slide</button><p class="note u-small" data-make-slide-line="limit">The presented deck keeps to 15 slides; the rest are in the appendix.</p>'))
   full.click({ makeSlide: CASE })
   await new Promise(r => setTimeout(r, 0))
   assert.equal(full.writes.filter(x => x.action === 'make slide from held back').length, 0)
-  assert.equal(full.toastEl.textContent, 'The deck is at its 15-slide limit.')
+  assert.equal(full.toastEl.textContent, 'The presented deck keeps to 15 slides; the rest are in the appendix.')
   // asked and waiting: the line in place of the button
   const waiting = boothBody(mount(heldData({ presented: 10, limit: 15 }, { add_slides: [{ id: CASE, by: 'human:ann', at: 't' }] })).app.innerHTML)
   assert.ok(waiting.includes('<p class="note u-small" data-make-slide-line="asked">Asked for. The deck builds again with this slide in it.</p>') && !waiting.includes('data-make-slide="' + CASE + '"'))

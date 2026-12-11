@@ -136,3 +136,25 @@ def test_a_clean_tender_and_credentials_export_has_no_bare_headline(monkeypatch)
         for sid in cards:
             s = deck["slides"][sid]
             assert export_clean._body(s["blocks"]), (pid, sid, s["type"], s["title"])
+
+
+# ---------------------------------------------------------------- UAT RT3: the tender's audience on screen, and whose limit 15 is
+
+@pytest.mark.parametrize("n", [12, 8])
+def test_a_tenders_audience_requirement_is_answered_on_a_presented_slide_at_its_length(n):
+    """UAT RT3: 'Reach adults aged 25 to 54' was answered on no presented slide (its audience slide waited in the reserve while the deck was at
+    its length). A buyer scores a tender against what it states: the audience's only home slide stays presented, like a mandatory's."""
+    inp = _inp("tender_response", (TYPES / "tender_response" / "prompt.txt").read_text().replace("20 slides", f"{n} slides"))
+    deck = _build("tender_response", inp)
+    row = next(r for r in deck["meta"]["requirement_coverage"]["rows"] if r["kind"] == "audience")
+    assert row["status"] == "answered", row
+    assert "audience" in _types(deck)
+    assert len(validate.presented(deck)) <= deck["meta"]["present"]["limit"]
+
+
+def test_the_ceiling_is_said_as_the_decks_own_rule_never_as_the_tenders_limit():
+    """UAT RT3: a tender allowing 20 slides (type cap 18) said 'The deck is at its 15-slide limit' on every held slide. 15 is the presented
+    deck's own ceiling (a deliberate choice): it says the presented deck keeps to 15 and the rest are in the appendix."""
+    assert assemble.at_limit_why(spec.PRESENT_CEILING, "a deck never presents more than 15") == \
+        f"The presented deck keeps to {spec.PRESENT_CEILING} slides; the rest are in the appendix"
+    assert assemble.at_limit_why(12, "the buyer's stated limit") == "The deck is at its 12-slide limit (the buyer's stated limit)"

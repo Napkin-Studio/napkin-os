@@ -3474,7 +3474,9 @@ var DeckLogic = (function () {
     var refused = {};
     (Array.isArray(pr.refused) ? pr.refused : []).forEach(function (r) { if (isObj(r) && typeof r.id === 'string' && str(r.why).trim()) refused[r.id] = str(r.why).replace(/\s+/g, ' ').trim(); });
     var waiting = slideAsksOf(x.run).filter(function (q) { return held[q.id] && !refused[q.id]; }).map(function (q) { return q.id; });
-    var full = count + waiting.length >= limit, line = 'The deck is at its ' + limit + '-slide limit.';
+    // UAT RT3: the ceiling is our own rule, said as such ('15-slide limit' read as the tender's, which allowed 20); a lower limit is the deck's
+    var full = count + waiting.length >= limit, line = limit >= PRESENT_CEILING ? 'The presented deck keeps to ' + limit + ' slides; the rest are in the appendix.'
+      : 'The deck is at its ' + limit + '-slide limit.';
     var dot = function (t) { return t && !/[.!?]$/.test(t) ? t + '.' : t; };
     var items = {};
     Object.keys(held).forEach(function (id) {

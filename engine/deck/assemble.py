@@ -2120,6 +2120,9 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
         if figs:   # deck-simple-plan: the sources' own imperial figures stay as written (render time; the engine's own still read in metric)
             fin["source_figures"] = figs
 
+    # UAT RT3: a buyer scores a tender against the requirements it states (coverage_table_by_default): the audience it names is a must-have
+    # on screen like a mandatory, its only home slide presented ('Reach adults aged 25 to 54' waited in the reserve at the deck's length)
+    must = {r["id"] for r in reqs if r.get("kind") == "mandatory" or (coverage_table_by_default(profile) and r.get("kind") == "audience")}
     # Requirement mapping, trace and sources slides go last (they read the slides above).
     for r in reqs:
         homes = r.get("homes") or REQ_OVERRIDE.get(r["id"]) or req_homes(r)
@@ -2129,7 +2132,7 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
     if spine:   # after mapping, so a slide dropped by the profile has already passed its requirements to the others
         S = _arrange_spine(S, profile, {v["title"] for v in (fit or {}).get("verdicts", []) if v["verdict"] == "supported"},
                            routes_asked(reqs), messages or [], scoring or [], fmt, cap, production,
-                           mandatory={r["id"] for r in reqs if r.get("kind") == "mandatory"})
+                           mandatory=must)
     elif fmt == "pitch":   # after mapping, so merged slides carry both slides' requirements
         rec = profiles.recipe(profile, fmt) if profile and profiles.recipes_on() else None   # deck-types: the type's target (flag off: spec.PITCH_TARGET)
         S = _arrange_pitch(S, {v["title"] for v in (fit or {}).get("verdicts", []) if v["verdict"] == "supported"}, routes_asked(reqs), messages or [], cap,
@@ -2142,7 +2145,7 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
     if present is not None:   # the ten-slide cap: the backup is data, not slides; a slide asked for comes back into the story
         want_table = coverage_table_by_default(profile) or COVERAGE_ID in (ask.get("add") or [])   # the coverage table: a tender's, or asked for
         S, deck["reserve"], present = hold_reserve(S, present, [x for x in ask.get("add") or [] if x != COVERAGE_ID], built,
-                                                   mandatory={r["id"] for r in reqs if r.get("kind") == "mandatory"}, messages=messages or [],
+                                                   mandatory=must, messages=messages or [],
                                                    scoring=scoring or [], asked=ask.get("asked") or [], core=set((profile or {}).get("core") or []),
                                                    lineup=(profile or {}).get("lineup"), alternatives=(profile or {}).get("alternatives"),
                                                    moved_out=ask.get("moved") or [], set_aside=(profile or {}).get("set_aside"), routes=routes_asked(reqs),
@@ -2152,7 +2155,7 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
             present = {**present, "short": short}
         deck["meta"]["present"] = present
         pin_audience_line(S, reqs, profile)   # an audience requirement only the reserve answers: the presented slide's line that states it stays on screen
-        mand = {r["id"] for r in reqs if r.get("kind") == "mandatory"}   # deck-lineup-ui: the slides a person may move out, by their id
+        mand = must   # deck-lineup-ui: the slides a person may move out, by their id
         movable = {k: v for k, v in movable_ids(S).items()
                    if not stays_why(next(x for x in S if id(x) == k), S, set((profile or {}).get("core") or []), mand)}
     # deck-gate-edits: the person's proposition (gate 1) and idea line (gate 3) are their words too, wherever a slide's title says them
@@ -3828,6 +3831,8 @@ def at_limit_why(limit: int, source: str | None = None) -> str:
     """Why an ask from the Deck page was not built: the presented story is at its limit (spec.PRESENT_CEILING, or a lower one the buyer,
     the brief or a document states, named)."""
     lower = limit < spec.PRESENT_CEILING and source and not str(source).startswith("a deck never")
+    if limit >= spec.PRESENT_CEILING:   # UAT RT3: our own ceiling, never 'its limit' (a tender allowing 20 read as if it allowed 15)
+        return f"The presented deck keeps to {limit} slides; the rest are in the appendix"
     return f"The deck is at its {limit}-slide limit" + (f" ({source})" if lower else "")
 
 
