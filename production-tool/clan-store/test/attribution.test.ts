@@ -57,6 +57,19 @@ describe('attribution: people and the crew', () => {
     expect(jobRationale(realJob())).not.toContain('Added by Dex')
   })
 
+  // features/pt-link-anything.clan: a Film frame Dex added is named by what it is, and the offered pictures it left out are counted.
+  it('labels an added Film frame and counts the offered pictures left out', () => {
+    const j = realJob()
+    ;(j.director!.output as { added?: unknown }).added = [{ name: 'in_3', why: 'the harbour light the shot needs' }]
+    j.director!.input = { refs: [
+      { tag: 'in_1', role: 'character' }, { tag: 'in_2', role: 'composition', label: 'Film · Harbour · shot 1', optional: true },
+      { tag: 'in_3', role: 'composition', label: 'Film · Harbour · shot 2', optional: true }, { tag: 'in_4', role: 'composition', optional: true },
+    ] }
+    const r = jobRationale(j)
+    expect(r).toContain('Added by Dex: @in_3 (Film · Harbour · shot 2), the harbour light the shot needs')
+    expect(r).toContain('left out 2 of 3 offered pictures')
+  })
+
   it('says what the director was given, from director.input (pt-canvas-r1)', () => {
     const j = realJob()
     j.director!.input = { refs: [{ tag: 'in_1', role: 'character' }, { tag: 'in_2', role: 'other' }], text: 'the two on a bench', brief: { donts: [] }, context: [{}, {}] }

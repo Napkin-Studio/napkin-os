@@ -19,7 +19,7 @@ import type { UiStore } from '../projects/uiStore'
 import type { Relay } from '../relay'
 import { assetRef } from './assets'
 import { isActive, type JobRunner } from './runner'
-import { jobShot, refsFor } from './select'
+import { jobShot, mayOfferPictures, refsFor } from './select'
 import { castRefs, castShot, keptFromFirst, noOneShot, skipsPrevious } from './cast'
 import { lookShot } from './looks'
 import { liveGet } from '../model/live'
@@ -98,12 +98,12 @@ function frameScript(d: ProductionDocument, storyboardId: string | undefined, in
 }
 
 /** The whole frame request for the shot at `index` of a storyboard (absent: the main one). */
-export async function frameInput(relay: Relay, d: ProductionDocument, index: number, text?: string, strict = true, storyboardId?: string, declined: readonly string[] = []): Promise<JobInput> {
+export async function frameInput(relay: Relay, d: ProductionDocument, index: number, text?: string, strict = true, storyboardId?: string, declined: readonly string[] = [], offer = true): Promise<JobInput> {
   const sb = boardOf(d, storyboardId)
   const shot = shotsOf(d, sb?.id)[index]
   if (!shot) throw new Error('That shot is gone.')
   // The shot's named and linked refs, required; the storyboard's others, offered (features/canvas-nodes.clan).
-  const own = await refsFor(relay, d, shot, text, { offer: true, declined })
+  const own = await refsFor(relay, d, shot, text, { offer, declined })
   // Who is seen: a character only when the shot's words name or imply a person (jobs/cast.ts; UAT round 3 R3-F1).
   const refs = await castRefs(relay, d, sb?.id, index, shot, own)
   const script = frameScript(d, sb?.id, index)
@@ -138,7 +138,7 @@ export async function drawFrame(deps: FrameDeps, index: number, how: FrameHow, o
   const shot = shotsOf(d, sb?.id)[index]
   if (!shot) throw new Error('That shot is gone.')
   // `loose`: drawn beside others (Draw the rest in parallel), with the frame before only when it is there already.
-  const input = await frameInput(deps.relay, d, index, opts.text, !opts.parent && !opts.loose, sb?.id, deps.ui.get().declinedAdds?.[shot.id])
+  const input = await frameInput(deps.relay, d, index, opts.text, !opts.parent && !opts.loose, sb?.id, deps.ui.get().declinedAdds?.[shot.id], mayOfferPictures(deps.ui.get()))
   const purpose: JobPurpose = { for: 'frame', shotId: shot.id, how, ...(opts.parent ? { parentFrameId: opts.parent.id } : {}) }
   const parents = opts.parent?.job_id ? [opts.parent.job_id] : []
   const local = { ...(opts.followRun ? { followRun: opts.followRun } : {}), ...(opts.clipAfter ? { clipAfter: opts.clipAfter } : {}) }

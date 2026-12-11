@@ -18,7 +18,7 @@ describe('integrity', () => {
   })
 
   const broken: [string, (d: Doc) => void, RegExp][] = [
-    ['a link not in linkRule', (d) => { const l = first(d, 'links'); l.from = { kind: 'video', id: first(d, 'videos').id }; l.to = { kind: 'script', id: first(d, 'scripts').id }; l.role = 'renders' }, /video is an output/],
+    ['a link not in linkRule', (d) => { const l = first(d, 'links'); l.from = { kind: 'video', id: first(d, 'videos').id }; l.to = { kind: 'script', id: first(d, 'scripts').id }; l.role = 'renders' }, /A video does not feed a script as renders/],
     ['two drives links into one storyboard', (d) => {
       const sb = first(d, 'storyboards').id
       add(d, 'scripts', { id: id('script', 9), title: 'Other', target_s: 15 })
@@ -81,6 +81,36 @@ describe('integrity', () => {
     expect(integrity(d)).toEqual([])
   })
 
+  // features/pt-link-anything.clan: a Film feeds a script, a storyboard, a film or a sketch area; a note, text or document one
+  // shot; a brief a sketch area. A Film into the storyboard that renders it is a loop.
+  it('passes a Film as an input, a text and a document into one shot, and a brief into a sketch area', () => {
+    const d = ad()
+    const film = first(d, 'videos')
+    add(d, 'videos', { ...structuredClone(film), id: id('video', 77) })
+    ;(d as Record<string, unknown>).texts = {}
+    add(d, 'texts', { id: id('text', 2), node: 'own_text_2', words: 'Low sun.' })
+    const shot = first(d, 'shots').id
+    const sketch = first(d, 'sketches').id
+    add(d, 'links', { id: id('link', 81), from: { kind: 'video', id: film.id }, to: { kind: 'sketch', id: sketch }, role: 'input' })
+    add(d, 'links', { id: id('link', 82), from: { kind: 'video', id: film.id }, to: { kind: 'video', id: id('video', 77) }, role: 'input' })
+    add(d, 'links', { id: id('link', 83), from: { kind: 'text', id: id('text', 2) }, to: { kind: 'shot', id: shot }, role: 'note' })
+    add(d, 'links', { id: id('link', 84), from: { kind: 'document', id: first(d, 'documents').id }, to: { kind: 'shot', id: shot }, role: 'context' })
+    const brief = Object.values(d.briefs ?? {})[0] as Entity | undefined
+    if (brief) add(d, 'links', { id: id('link', 85), from: { kind: 'brief', id: brief.id }, to: { kind: 'sketch', id: sketch }, role: 'brief' })
+    expect(integrity(d)).toEqual([])
+  })
+
+  it('refuses a Film into a shot, and a Film into the storyboard that renders it (a loop)', () => {
+    const d = ad()
+    const film = first(d, 'videos').id
+    add(d, 'links', { id: id('link', 86), from: { kind: 'video', id: film }, to: { kind: 'shot', id: first(d, 'shots').id }, role: 'input' })
+    expect(integrity(d).join('\n')).toMatch(/A video feeds only a script, a storyboard, a video or a sketch area/)
+    const e = ad()
+    const renders = find(e, 'links', (l) => l.role === 'renders') as unknown as { from: { id: string }; to: { id: string } }
+    add(e, 'links', { id: id('link', 87), from: { kind: 'video', id: renders.to.id }, to: { kind: 'storyboard', id: renders.from.id }, role: 'input' })
+    expect(integrity(e).join('\n')).toMatch(/makes a loop/)
+  })
+
   it('passes a key link: the whole character into a script', () => {
     const d = ad()
     const k = find(d, 'keys', (x) => x.key === 'maya').id
@@ -88,8 +118,8 @@ describe('integrity', () => {
     expect(integrity(d)).toEqual([])
   })
 
-  // linkRule's kinds make no cycle today (nothing leaves a shot, a video feeds only a format
-  // set); the loop check stands behind it for the rules to come.
+  // A Film may feed a script, a storyboard, a film or a sketch area (features/pt-link-anything.clan): the loop check
+  // refuses one into the storyboard that renders it, or the script that drives that storyboard.
   it('finds a loop', () => {
     const links = [
       { from: { kind: 'script', id: 'a' }, to: { kind: 'storyboard', id: 'b' } },
