@@ -239,6 +239,15 @@ def log_engine_tail(name: str, text: str) -> None:
         sys.stderr.write(f"deck-server: run {name} failed; the engine said:\n" + runlog.redact("\n".join("  " + ln for ln in tail)) + "\n")
 
 
+def refusal_reason(e: SystemExit, text: str) -> str:
+    """Why the engine refused, in its words: a SystemExit's own message when it has one, else the last line it wrote that is not a WARNING,
+    else the exit code."""
+    if isinstance(e.code, str) and e.code.strip():
+        return e.code.strip()
+    lines = [ln.strip() for ln in text.strip().splitlines() if ln.strip() and not ln.lstrip().startswith("WARNING")]
+    return lines[-1] if lines else f"the engine stopped (exit {e.code})"
+
+
 @contextlib.contextmanager
 def capture():
     """This thread's stdout and stderr go to their own buffers for the block; yields the stderr buffer. Other threads are untouched."""
@@ -2025,7 +2034,10 @@ class Server:
             with capture() as err, prod_picker.use_relay(req.get("production_assets")), self.reading(d, req) as notes:
                 return run_deck.main(argv)
         except SystemExit as e:
-            raise Refused(400, "engine_refused", (err.getvalue().strip().splitlines() or [str(e.code)])[-1]) from e
+            # The reason is the exit's own words (run_deck's refusals are SystemExit("refused: ...")); else the engine's last line that is not a
+            # WARNING (argparse's error). UAT 2026-12-11 eb13b300: the last line was a --dev WARNING and the real refusal was lost.
+            log_engine_tail(d.name, err.getvalue())
+            raise Refused(400, "engine_refused", refusal_reason(e, err.getvalue())) from e
         except Exception:
             # The engine's own lines say why a stage failed (a reply cut off at its token cap, a link that errored, a refusal);
             # they were captured and dropped, so "no usable reply" came with no cause (UAT acceptance 2026-12-04 B5).
@@ -2115,7 +2127,7 @@ class Server:
         # The host owns the ledger and the deck id (the document id): --dev is how a caller that owns both says so.
         # deck-picture-controls: the switch on (the default), the gap fill makes the short slots' pictures within the cap with no card
         argv = ["--images", ("auto" if req.get("make_pictures", True) else "plan") if can_make else "off", "--images-cache", str(root / "images"),
-                "--dev", "--ledger", str(self.s.data / "ledger.jsonl"), "--deck-id", d.name]
+                "--dev", "--hosted", "--ledger", str(self.s.data / "ledger.jsonl"), "--deck-id", d.name]
         if req.get("picture_cap_raise"):   # the person's one raise of the cap: the engine records it, or says why not
             cr = root / "cap_raise.json"
             cr.write_text(json.dumps(req["picture_cap_raise"], ensure_ascii=False))

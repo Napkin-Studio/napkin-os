@@ -1975,6 +1975,7 @@ def main(argv=None):
                                       "or a hash of the brief and the deck title), so a copied folder shares one cap")
     ap.add_argument("--ledger", type=Path, help="DEV ONLY (needs --dev): the spend ledger file (normally $NAPKIN_DECK_LEDGER or ~/.napkin/deck-images/ledger.jsonl)")
     ap.add_argument("--dev", action="store_true", help="allow --deck-id and --ledger: they can split one deck's spend across ledgers, so they are for tests and tools that own both")
+    ap.add_argument("--hosted", action="store_true", help=argparse.SUPPRESS)   # the deck server: it owns the ledger and the deck id, so --dev is no warning there
     ap.add_argument("--cap-usd", type=float, default=None, help="a cap for this deck's pictures (default 2.00, at most 2.50 for this flag; a person's one --cap-raise of at most 1.00 lifts the cap, never past a 3.00 ceiling; the subject call, the gap fill, Review actions and failures count)")
     ap.add_argument("--cap-raise", type=Path, help="a person's one raise of this deck's picture cap, JSON {by: human:<id>, at, usd} (usd at most 1.00; "
                                                     "never past 3.00; recorded beside the spend ledger, refused if one was already used)")
@@ -2014,7 +2015,7 @@ def main(argv=None):
             ap.error(f"--cap-raise: {e}")
     if (a.deck_id or a.ledger) and not a.dev:
         ap.error("--deck-id and --ledger split a deck's spend across ledgers and need --dev")
-    if a.dev and (a.deck_id or a.ledger):
+    if a.dev and (a.deck_id or a.ledger) and not a.hosted:   # the server passes them on every run by design (its ledger, the document id)
         print("WARNING: --dev: the spend ledger or deck id was set by hand, so this deck's cap is not shared with its other builds. Never use this for a real run.", file=sys.stderr)
     if a.yes_cost and a.images == "off":
         ap.error("--yes-cost is the yes to a picture card: give --images subjects or live with it")
