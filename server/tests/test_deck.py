@@ -898,3 +898,30 @@ def test_the_research_report_and_questions_go_to_the_engine_unless_research_is_u
         assert "research_upstream" not in fake.posts[0], ex
     assert bd.research_upstream_of({"research_upstream": {"id": "r", "data": {"materials": {}}}}) is None
     assert bd.research_upstream_of({"research_upstream": {"id": "r", "data": {"asks": {}, "materials": {"m": 1}}}}) == {"id": "r", "data": {"asks": {}}}
+
+
+def test_a_rebuild_with_no_client_copy_removes_the_last_builds_client_exports(deck, monkeypatch):
+    """UAT deck 3d8c7c78: a rebuild whose client copy was held back (or was the review files) left the earlier build's exports.client_*
+    in the document (a merge patch keeps keys it does not name), so the page offered client files the engine had removed (404)."""
+    for cc in ({"same": False, "held": 2, "withheld": "The client copy was not written: a number on a slide has no source."},
+               {"same": True, "held": 0}):
+        pay = copy.deepcopy(PAYLOAD)
+        pay["report"]["pictures"] = {"client_copy": cc}
+        use(monkeypatch, FakeEngine(view("building"), view("done", stage="review", payload=pay)))
+        host = Host(data=deck_data(), schema=SCHEMA)
+        host.data["exports"] = {"web": {"file": "deck.html", "bytes": 9}, "client_web": {"file": "client_deck.html", "bytes": 5},
+                                "client_pptx": {"file": "client_deck.pptx", "bytes": 5}, "client_pdf": {"file": "client_deck.pdf", "bytes": 5}}
+        build(deck, host)
+        assert host.data["exports"] == {"web": {"file": "deck.html", "bytes": 10}}, cc
+        assert host.data["report"]["pictures"]["client_copy"] == cc
+        valid(host)
+    # and a build that does write one clears the earlier build's withheld reason (the page reads it as the current build's)
+    pay = copy.deepcopy(PAYLOAD)
+    pay["exports"]["client_web"] = {"file": "client_deck.html", "bytes": 5}
+    pay["report"]["pictures"] = {"client_copy": {"same": False, "held": 1}}
+    use(monkeypatch, FakeEngine(view("building"), view("done", stage="review", payload=pay)))
+    host = Host(data=deck_data(), schema=SCHEMA)
+    host.data["report"] = {"pictures": {"client_copy": {"same": False, "held": 2, "withheld": "held"}}}
+    build(deck, host)
+    assert host.data["report"]["pictures"]["client_copy"] == {"same": False, "held": 1}
+    assert host.data["exports"]["client_web"]["file"] == "client_deck.html"
