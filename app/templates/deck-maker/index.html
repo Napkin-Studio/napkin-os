@@ -3507,9 +3507,11 @@ var DeckLogic = (function () {
    * language stay ("Brúach Switch" came out "Br-ach-Switch": UAT 5-tool run, 2026-11-26); anything else, a path included, is one hyphen.
    * Never a placeholder ("[Project]" made "Project.pptx"). At most 80 characters.
    */
+  /** UAT G6: a client box that holds the document's kind ('Invitation to tender'), never a name for files or the title. */
+  var DOC_KIND = /^\s*(?:an?\s+)?(?:invitation\s+to\s+tender|request\s+for\s+(?:proposals?|quotes?|tenders?)|rf[pqi]|itt|tender(?:\s+brief)?|brief)\s*[.:]?\s*$/i;
   function exportName(meta) {
     var m = isObj(meta) ? meta : {};
-    var named = function (v) { v = String(v || '').trim(); return /^\[.*\]$/.test(v) ? '' : v; };
+    var named = function (v) { v = String(v || '').trim(); return /^\[.*\]$/.test(v) || DOC_KIND.test(v) ? '' : v; };
     var c = named(m.client), p = named(m.project), lc = c.toLowerCase(), lp = p.toLowerCase();
     var both = c && p ? (lp.indexOf(lc) >= 0 ? p : lc.indexOf(lp) >= 0 ? c : c + ' ' + p) : p || c;
     var base = String(both || 'deck').normalize('NFC')
@@ -3524,7 +3526,7 @@ var DeckLogic = (function () {
    */
   function deckTitleOf(meta) {
     var m = isObj(meta) ? meta : {};
-    var named = function (v) { v = String(v || '').replace(/\s+/g, ' ').trim(); return /^\[.*\]$/.test(v) ? '' : v; };
+    var named = function (v) { v = String(v || '').replace(/\s+/g, ' ').trim(); return /^\[.*\]$/.test(v) || DOC_KIND.test(v) ? '' : v; };
     var c = named(m.client), p = named(m.project);
     if (c && p && p.toLowerCase().indexOf(c.toLowerCase()) === 0) c = '';
     var t = [c, p].filter(Boolean).join(' \u00b7 ');

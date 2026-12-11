@@ -6652,6 +6652,10 @@ test('readLine: a tender line names its client and a short project, never the do
   const itt = 'Invitation to tender: Harbour County Council seeks an agency for its recycling awareness campaign. Responses are scored.'
   assert.deepEqual(r(itt), { client: 'Harbour County Council', project: 'Recycling awareness campaign', how: 'seeks' })
   assert.deepEqual(r('RFP - Fenwick Labs needs a partner for a seed round story'), { client: 'Fenwick Labs', project: 'Seed round story', how: 'seeks' })
+  // UAT G6: the files and the title name the organisation and the short project, never the document kind
+  assert.equal(L.exportName(r(itt)), 'Harbour-County-Council-Recycling-awareness-campaign')
+  assert.equal(L.exportName({ client: 'Invitation to tender', project: 'Recycling awareness campaign' }), 'Recycling-awareness-campaign')
+  assert.equal(L.deckTitleOf({ client: 'Invitation to tender', project: 'Recycling awareness campaign' }), 'Recycling awareness campaign')
   // a project read from a line is at most six words: a longer one is left to the chip (and the engine's intake), never the sentence
   assert.equal(r('Tessaly Health: a long campaign about sleeping better in the winter months').project, '')
 })
