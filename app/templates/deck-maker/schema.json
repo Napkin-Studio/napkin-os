@@ -110,6 +110,10 @@
                 "type": "string",
                 "maxLength": 120000,
                 "description": "The file's words (UTF-8), kept so the deck can read it as a source."
+              },
+              "production": {
+                "type": "boolean",
+                "description": "A .zip read as a Production export when attached (one <project>.clan at its top level): only such a zip is offered as the deck's Production file."
               }
             }
           }

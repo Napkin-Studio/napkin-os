@@ -263,6 +263,10 @@ def merge_a0(parts: list, supplied: set, kind: str = "agency", inp=None) -> dict
                 questions.append({"id": qid, "text": q["text"],
                                   "options": [o for o in q.get("options") or [] if isinstance(o, dict) and o.get("id") and o.get("label")][:4],
                                   "allow_text": bool(q.get("allow_text", True)), "address": q["address"]})
+    # G1 UAT (2026-12-11): each part is read alone, so the prompt's read asks for the objective a document states. A question about a
+    # field the brief supplies, or one another part filled from what the person gave (not a proposal), is not asked.
+    told = set(supplied) | {fid for fid, f in fields.items() if f["kind"] != "proposal"}
+    questions = [q for q in questions if q["address"].split(".", 1)[1].split(".")[0] not in told]
     out = {"stage": "a0_intake", "fields": fields,
            "abstained": [f for f in BRIEF_FIELDS if f not in supplied and f not in fields],
            "gaps": {}, "questions": questions[:intake.MAX_QUESTIONS]}

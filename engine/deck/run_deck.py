@@ -1692,6 +1692,23 @@ def _territory_usd(stages: Path) -> float:
     return round(float(((f or {}).get("run") or {}).get("usd") or 0), 2)
 
 
+#: G1 UAT (2026-12-11): the intake as the document shows it (``data.intake.gaps`` and ``.questions``), written beside the stages once the
+#: a0 stage is read, with the type, supply and size cards in it. The server's view carries it, and the middleware writes it to the document,
+#: so the Check fold and the To supply cards appear while the deck builds, at every gate and after (before, nothing wrote data.intake).
+INTAKE_VIEW = "intake_view.json"
+
+
+def _write_intake_view(p: Path, a0: dict) -> None:
+    qs = [{**q, **({"options": [{**o, "id": str(o.get("id"))} for o in q["options"] if isinstance(o, dict)]} if isinstance(q.get("options"), list) else {})}
+          for q in a0.get("questions") or [] if isinstance(q, dict)]   # the template's option id is a string
+    view = {"gaps": a0.get("gaps") or {"brief_fields": [], "slide_types": []}, "questions": qs[:intake.MAX_QUESTIONS]}
+    p = Path(p)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(view, indent=1, ensure_ascii=False)
+    if not p.exists() or p.read_text() != text:
+        p.write_text(text)
+
+
 def _read_answers(path) -> tuple:
     """The person's answers and verify decisions from ``--answers FILE``: ``(answers, verified)``. The file is the
     flat ``{qid: {text|option_id, at, skipped?}}`` it always was, or an ``intake`` object as the app keeps it
@@ -1711,6 +1728,7 @@ def main(argv=None):
     ap.add_argument("--brief", type=Path, help="the brief tool's output (optional: a prompt, documents or research alone build a deck)")
     ap.add_argument("--prompt-text", help="the person's prompt, any length (cited prompt:<n>)")
     ap.add_argument("--prompt-file", type=Path, help="a text file holding the person's prompt")
+    ap.add_argument("--intake-view", type=Path, help="write the intake's gaps and questions here for the document (the server passes its stages' intake_view.json)")
     ap.add_argument("--answers", type=Path, help="JSON of the person's answers to the intake questions: {qid: {text|option_id, at, skipped?}}")
     ap.add_argument("--research", type=Path)
     ap.add_argument("--evidence", type=Path, help="the research agent's evidence.json (engine/agent-server/research.py evidence): sourced figures "
@@ -2118,6 +2136,8 @@ def main(argv=None):
             inp.intake = st[k]
             rep["intake"] = {"applied": intake.apply_a0(inp, st[k]), "gaps": st[k]["gaps"], "questions": asked,
                              "questions_total": len(st[k]["questions"])}
+            if getattr(a, "intake_view", None):
+                _write_intake_view(a.intake_view, st[k])
         if a.until == k:
             return _stopped(a, rep, t0, k)
 

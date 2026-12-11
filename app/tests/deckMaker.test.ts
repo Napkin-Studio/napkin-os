@@ -63,13 +63,15 @@ const L = vm.runInNewContext(`${logicRun}; DeckLogic`) as {
   promptChips(o: unknown): { client: { value: string; from: string }; project: { value: string; from: string }; read: string }
   stopAllOf(data: unknown): { on: boolean; chosen: boolean }
   stopAllPatch(on: boolean): unknown
-  historyRows(run: unknown): { gate: string; by: string; text: string; line: string }[]
+  historyRows(run: unknown): { gate: string; by: string; text: string; line: string; when: string }[]
   upstreamSummary(data: unknown): { brief: { name: string; fields_filled: number; fields_total: number; mandatories: number } | null; research: { name: string; findings: number | null; rejected: number | null } | null; production: { name: string; finals: number; to_supply: number; brief: unknown } | null; any: boolean }
   territoriesSummary(doc: unknown): { name: string; sent: number; held_back: number; not_chosen: number; by: string; names: string[] } | null
   documentsOf(data: unknown): { name: string; text?: string }[]
   DOC_TEXT_MAX: number
   isTextDoc(name: unknown, type: unknown): boolean
-  docEntry(name: string, text: unknown): { name: string; text?: string }
+  docEntry(name: string, text: unknown): { name: string; text?: string; production?: boolean }
+  zipHoldsClan(buf: ArrayBuffer | Uint8Array): boolean
+  removeDocPatch(data: unknown, name: string): Record<string, any> | null // eslint-disable-line @typescript-eslint/no-explicit-any
   docRead(x: unknown): boolean
   canReadDoc(name: unknown): boolean
   docStatus(data: unknown, name: string): { name: string; read: boolean; why?: string; note?: string } | null
@@ -1103,6 +1105,65 @@ test('Attach keeps a plain-text file\'s words with its entry, lists a PDF withou
   assert.equal('text' in docs[2], false, 'a PDF is listed, not read here')
 })
 
+// UAT G1 11: a zip's central directory, as the page reads it (names only; no local headers are needed for the check)
+function zipOf(names: string[]): Uint8Array {
+  const parts: number[] = []
+  const u16 = (v: number) => [v & 255, (v >> 8) & 255], u32 = (v: number) => [...u16(v & 0xffff), ...u16(v >>> 16)]
+  for (const n of names) {
+    const nb = [...new TextEncoder().encode(n)]
+    parts.push(...u32(0x02014b50), ...new Array(24).fill(0), ...u16(nb.length), ...u16(0), ...u16(0), ...new Array(12).fill(0), ...nb)
+  }
+  const cd = parts.length
+  return new Uint8Array([...parts, ...u32(0x06054b50), 0, 0, 0, 0, ...u16(names.length), ...u16(names.length), ...u32(cd), ...u32(0), 0, 0])
+}
+
+test('UAT G1 11: only a zip holding one <project>.clan at its top level is read as a Production export', () => {
+  assert.equal(L.zipHoldsClan(zipOf(['lumen.clan', 'assets/' + 'a'.repeat(64) + '.png'])), true)
+  assert.equal(L.zipHoldsClan(zipOf(['notes.txt', 'photo.jpg'])), false, 'a junk zip')
+  assert.equal(L.zipHoldsClan(zipOf(['a.clan', 'b.clan'])), false, 'an export holds one')
+  assert.equal(L.zipHoldsClan(zipOf(['inner/lumen.clan'])), false, 'not at the top level')
+  assert.equal(L.zipHoldsClan(zipOf(['document.json'])), false, 'the legacy export')
+  assert.equal(L.zipHoldsClan(new TextEncoder().encode('not a zip at all')), false)
+})
+
+test('UAT G1 11: an attached zip is marked a Production export only when it is one; a junk zip is not offered for pictures', async () => {
+  const writes: Record<string, unknown>[] = []
+  const handlers: Record<string, ((e: unknown) => void)[]> = {}
+  const els: Record<string, unknown> = { app: { innerHTML: '' }, toast: { textContent: '', classList: { add() {}, remove() {} }, _t: 0 } }
+  const doc = { getElementById: (id: string) => els[id] ?? null, addEventListener: (t: string, f: (e: unknown) => void) => { (handlers[t] ||= []).push(f) }, title: '' }
+  const win = {
+    __CLAN__: { data: { inputs: { prompt: {}, documents: [] } } },
+    clan: { patchData: (obj: Record<string, unknown>) => { writes.push(obj); return Promise.resolve() }, uploadAsset: () => Promise.resolve({ ok: true }) },
+    addEventListener() {},
+  }
+  const src = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).pop()!
+  const ctx = vm.createContext({ window: win, document: doc, navigator: { userAgent: 'Mac' }, Promise, setTimeout, clearTimeout, Date, TextDecoder })
+  vm.runInContext(logicRun, ctx)
+  vm.runInContext(src, ctx)
+  const f = (name: string, bytes: Uint8Array) => ({ name, type: 'application/zip', arrayBuffer: () => Promise.resolve(bytes.buffer) })
+  handlers.change.forEach(h => h({ target: { id: 'attach', files: [f('napkin-lumen-production.zip', zipOf(['lumen.clan'])), f('junk.zip', zipOf(['a.txt']))], value: 'x' } }))
+  await new Promise(r => setTimeout(r, 20))
+  const docs = (writes[0] as { inputs: { documents: { name: string; production?: boolean }[] } }).inputs.documents
+  assert.deepEqual(plain(docs), [{ name: 'napkin-lumen-production.zip', production: true }, { name: 'junk.zip' }])
+  const h = mount({ inputs: { prompt: { text: 'A pitch' }, documents: docs } }).app.innerHTML
+  assert.ok(h.includes('data-prod-use="napkin-lumen-production.zip"'))
+  assert.equal(h.includes('data-prod-use="junk.zip"'), false, 'the junk zip is not offered as a Production file')
+})
+
+test('UAT G1 11: an attached file can be removed; the Production file in use goes with its swaps', () => {
+  const data = { inputs: { prompt: { text: 'A pitch' }, documents: [{ name: 'brief.txt', text: 'Words' }, { name: 'notes.pdf', pages: 3 }, { name: 'p.zip', production: true }],
+    production: { name: 'p.zip', sha256: 'ab'.repeat(32), fetch: false, look: false } } }
+  const m = mount(data)
+  assert.ok(m.app.innerHTML.includes('<button type="button" class="btn sm" data-doc-remove="notes.pdf" aria-label="Remove notes.pdf">Remove</button>'))
+  m.click({ docRemove: 'notes.pdf' })
+  assert.deepEqual(m.writes.map(w => w.action), ['remove document notes.pdf'])
+  assert.deepEqual(plain(m.writes[0].obj), { inputs: { documents: [{ name: 'brief.txt', text: 'Words' }, { name: 'p.zip', production: true }] } })
+  assert.deepEqual(plain(L.removeDocPatch(data, 'p.zip')), { inputs: { documents: [{ name: 'brief.txt', text: 'Words' }, { name: 'notes.pdf', pages: 3 }], production: null }, review: { production: null } })
+  assert.equal(L.removeDocPatch(data, 'gone.pdf'), null)
+  m.click({ docRemove: 'gone.pdf' })
+  assert.equal(m.writes.length, 1, 'a file not attached writes nothing')
+})
+
 test('docEntry keeps words only for a text file within the cap; isTextDoc reads the name or the type', () => {
   assert.equal(L.isTextDoc('brief.TXT', ''), true); assert.equal(L.isTextDoc('notes.md', ''), true); assert.equal(L.isTextDoc('x', 'text/markdown'), true)
   assert.equal(L.isTextDoc('deck.pptx', 'application/vnd.ms-powerpoint'), false); assert.equal(L.isTextDoc('scan.pdf', 'application/pdf'), false)
@@ -1195,6 +1256,28 @@ test('typing a line turns Build on without drawing the page again', () => {
   m.input(ptext)
   assert.equal(build.disabled, true)
   assert.match(gate.textContent, /something to build from/)
+})
+
+test('UAT G1: the line typed on Start is saved as it is typed (debounced), and a reload shows it again', async () => {
+  const ptext = { id: 'ptext', value: '' }
+  const m = mount({ inputs: { prompt: {} } }, undefined, { ptext }, { timers: true })
+  ptext.value = 'Pitch for Zest'; m.input(ptext)
+  ptext.value = 'Pitch for Zestcrate, citrus at work'; m.input(ptext)
+  assert.equal(m.writes.length, 0, 'nothing is written while the person types')
+  const drafts = m.timers.filter(t => t.ms === 800)
+  assert.equal(drafts.length, 2)
+  drafts[1].fn(); drafts[1].fn()   // the last keystroke's timer (a browser cleared the first); the same line is written once
+  assert.deepEqual(m.writes.map(w => w.action), ['draft prompt'])
+  assert.deepEqual(plain(m.writes[0].obj), { inputs: { prompt: { text: 'Pitch for Zestcrate, citrus at work' } } })
+  // the reload: the box holds the saved line, not the default
+  const again = mount({ inputs: { prompt: { text: 'Pitch for Zestcrate, citrus at work' } } })
+  assert.ok(again.app.innerHTML.includes('>Pitch for Zestcrate, citrus at work</textarea>'))
+  // once a deck is built, typing on Start writes nothing by itself: the built deck's prompt stays what it was built from
+  const built = { id: 'ptext', value: '' }
+  const b = mount({ inputs: { prompt: { text: 'Old line' } }, run: { state: 'done', stages: [{ id: 'inputs', name: 'Inputs', status: 'done' }], gate: null, approvals: {} } }, undefined, { ptext: built }, { timers: true })
+  built.value = 'New line'; b.input(built)
+  b.timers.filter(t => t.ms === 800).forEach(t => t.fn())
+  assert.deepEqual(b.writes.map(w => w.action), [])
 })
 
 // ── deck types ────────────────────────────────────────────────────────────────
@@ -2844,7 +2927,7 @@ test('the export rows take the older file-name string and the animated deck on P
   assert.ok(ex.includes('>Printed from the web deck<'))
 })
 
-test('a territory, the appendix toggle and Approve the deck keep the keyboard after they re-render', () => {
+test('a territory, the appendix toggle, Approve the deck and the Needs you folds keep the keyboard after they re-render', () => {
   const focusOn = (m: ReturnType<typeof mount>, attrs: Record<string, string>, id = '') => {
     const asked: string[] = []
     let focused = 0
@@ -2871,8 +2954,16 @@ test('a territory, the appendix toggle and Approve the deck keep the keyboard af
   const strip = focusOn(m, { 'data-act': 'notes' })
   m.click({ act: 'notes' })
   assert.deepEqual(strip.asked, ['[data-act="notes"]'], 'the slide’s Notes line keeps the keyboard (package 65: the Evidence line is gone, Built from is the Booth’s)')
-  const other = focusOn(m, { 'data-need-more': 'toggle' })
+  // UAT G1 119: Enter on a Needs you group (Slides held back) and on its More fold keeps the keyboard on the toggle
+  const held = focusOn(m, { 'data-need-fold': 'held' })
+  m.click({ needFold: 'held' })
+  assert.deepEqual(held.asked, ['[data-need-fold="held"]'])
+  assert.equal(held.focused(), 1)
+  const more = focusOn(m, { 'data-need-more': 'toggle' })
   m.click({ needMore: 'toggle' })
+  assert.deepEqual(more.asked, ['[data-need-more]'])
+  const other = focusOn(m, { 'data-something-else': 'x' })
+  m.click({ act: 'about' })
   assert.deepEqual(other.asked, [], 'other controls are left as before')
 })
 
@@ -4323,6 +4414,23 @@ const connected = async (data: Record<string, unknown>, extraEls: Record<string,
 }
 type RunW = { run: Record<string, unknown> }
 const runOf = (w: { obj: Record<string, unknown> }) => (w.obj as RunW).run
+
+test('UAT G1 22: Ask the agents to rewrite around my edits sends the person\'s beats to the engine, which acts on it; off on a replay', async () => {
+  assert.equal(L.gateRequest(storyRun(), 'storyline', 'edit', 'You', 't', { id: 'r1', beats: [] }), null, 'the rewrite needs the beats')
+  const q = plain((L.gateRequest(storyRun(), 'storyline', 'edit', 'You', 't', { id: 'r1', beats: [{ key: 'reframe', title: ' Mine  now. ', words: 'yours' }, { key: null, title: 'Added.' }], proposition: 'P.' }) as { gate_requests: unknown[] }).gate_requests.at(-1))
+  assert.deepEqual(q, { id: 'r1', gate: 'storyline', kind: 'edit', by: 'You', at: 't', status: 'waiting', proposition: 'P.',
+    beats: [{ key: 'reframe', title: 'Mine now.', words: 'yours' }, { key: null, title: 'Added.', words: 'yours' }] })
+  const m = await connected(buildData(storyRun()))
+  m.click({ beatDown: '0' })
+  m.click({ edit: 'beats' })
+  const ask = (runOf(m.writes.at(-1)!).gate_requests as Record<string, unknown>[]).at(-1)!
+  assert.deepEqual(plain([ask.kind, /^gr_/.test(String(ask.id)), (ask.beats as { key: string }[]).map(b => b.key)]), ['edit', true, ['barrier', 'reframe', 'proposition']])
+  await new Promise(r => setTimeout(r, 0))
+  assert.ok(m.jobs.includes('build_deck'), 'the ask goes to the engine now, not at some later build')
+  const r = mount(buildData(storyRun({ mode: 'replay' })))
+  r.click({ beatDown: '0' })
+  assert.match(r.app.innerHTML, /data-edit="beats" disabled title="Rewriting the storyline around your edits needs the deck builder/)
+})
 
 test('gate edits: the proposition is gate 1\'s too; the patch carries it only once it is the person\'s', () => {
   const r = { ...storyRun(), gate: { ...storyRun().gate, proposition: { line: 'Refill is the easy yes.', words: 'agents' } } }
@@ -6761,15 +6869,29 @@ const AUTO = {
 test('historyRows: a person\'s sign-off as before, and each gate the deck builder passed said as chosen by the deck builder, with why', () => {
   const rows = plain(L.historyRows({ approvals: { storyline: { by: 'You', at: 't0', decision: 'approve' } }, auto: AUTO }))
   assert.deepEqual(rows, [
-    { gate: 'storyline', by: 'person', text: 'You approved the storyline' },
-    { gate: 'territories', by: 'engine', text: 'The territory was chosen by the deck builder, because ranked first by the Territories judge.', line: '' },
-    { gate: 'idea', by: 'engine', text: 'The idea was chosen by the deck builder, because it moves rest into the evening plan.', line: 'Sleep is the new night out.' },
+    { gate: 'storyline', by: 'person', text: 'You approved the storyline', when: '' },
+    { gate: 'territories', by: 'engine', text: 'The territory was chosen by the deck builder, because ranked first by the Territories judge.', line: '', when: '' },
+    { gate: 'idea', by: 'engine', text: 'The idea was chosen by the deck builder, because it moves rest into the evening plan.', line: 'Sleep is the new night out.', when: '' },
   ])
   // a person's own approval at a gate wins over the engine's; an approval written by the engine reads as the deck builder's; no said: from the reason
   const mixed = plain(L.historyRows({ approvals: { territories: { by: 'You', picked: 't1' }, idea: { by: 'engine', reason: 'It answers the brief' } }, auto: AUTO })) as { text: string }[]
   assert.deepEqual(mixed.map(r => r.text), ['You approved the territories', 'The idea was chosen by the deck builder, because it answers the brief.'])
   assert.deepEqual(plain(L.historyRows(null)), [])
   assert.deepEqual(plain(L.historyRows({ approvals: { x: null }, auto: { approvals: 'junk' } })), [])
+})
+
+test('historyRows (UAT G1 27): approvals listed in the order they happened, each with its time', () => {
+  const at = (iso: string) => { const d = new Date(iso); const p = (n: number) => String(n).padStart(2, '0'); return `${d.getDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]}, ${p(d.getHours())}:${p(d.getMinutes())}` }
+  // the store keeps keys in any order: the idea's key comes first here, as in the UAT document
+  const rows = plain(L.historyRows({ approvals: {
+    idea: { by: 'You', at: '2026-12-10T23:49:10Z' }, storyline: { by: 'You', at: '2026-12-10T23:45:02Z' }, territories: { by: 'You', at: '2026-12-10T23:47:30Z' },
+  } })) as { gate: string; when: string }[]
+  assert.deepEqual(rows.map(r => r.gate), ['storyline', 'territories', 'idea'])
+  assert.deepEqual(rows.map(r => r.when), [at('2026-12-10T23:45:02Z'), at('2026-12-10T23:47:30Z'), at('2026-12-10T23:49:10Z')])
+  assert.match(rows[0].when, /^\d{1,2} [A-Z][a-z]{2}, \d{2}:\d{2}$/)
+  // an approval with no readable time goes after the timed ones, in the gates' order
+  const mixed = plain(L.historyRows({ approvals: { idea: { by: 'You', at: 'junk' }, territories: { by: 'You' }, storyline: { by: 'You', at: '2026-12-10T23:45:02Z' } } })) as { gate: string; when: string }[]
+  assert.deepEqual(mixed.map(r => [r.gate, r.when === '' ? '' : 't']), [['storyline', 't'], ['territories', ''], ['idea', '']])
 })
 
 test('Review, History: shows "chosen by the deck builder" where the deck builder picked the territory and the idea', () => {

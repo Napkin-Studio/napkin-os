@@ -1681,6 +1681,8 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
                               {"kind": "text", "text": gc["takeaway"], "refs": gc.get("takeaway_refs", [])}],
                              claims=[{"text": gc["takeaway"], "refs": gc.get("takeaway_refs", []), "basis": "sourced"}],
                              status="from_source", visual={"kind": "chart"}), "gap_chart"))
+    elif gc and beats_mine and "gap_chart" in storyline_edit.section_keys(b):   # G1 UAT: a beat the person kept with no chart to draw still has its
+        S += [{**x, "beat": "gap_chart", "person_words": bool(gc.get("person_words"))} for x in _person_beats({"beats": [{"id": "gap_chart", "title": gc["title"]}]})]   # slide, in their words
 
     # 6. Barrier + insight
     if b.get("barrier"):
@@ -3451,7 +3453,7 @@ def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set 
             del held[id(x)]
             if x in moved:
                 moved.remove(x)
-    blank = [x for x in story if x["type"] != "title" and not keep_core(x) and _unfilled(x)]   # a slide that is only dashed 'to supply' cards never reaches the client
+    blank = [x for x in story if x["type"] != "title" and not keep_core(x) and not (x.get("beat") and x.get("beat_kept")) and _unfilled(x)]   # a beat the person kept stays (deck-beat-editor)   # a slide that is only dashed 'to supply' cards never reaches the client
     for x in blank:   # file: it waits in the reserve (to_supply) and meta.needs_you says what it needs
         story.remove(x)
         held[id(x)] = "to_supply"

@@ -255,6 +255,40 @@ def test_your_own_idea_live_rewrites_stage_d_around_it_and_pins_the_line_and_sen
     assert assemble.idea_person_line(d) == own["line"]
 
 
+def test_a_rewrite_around_the_persons_edits_writes_stage_b_again_and_keeps_their_words(stages):
+    """G1 UAT (2026-12-11): 'Ask the agents to rewrite around my edits' was recorded and never acted on (KINDS was retry and own). Live:
+    stage b and everything after it go, stage b reads the person's beats, and once it is written again their words, their own beat and
+    their order are put back over it (a beat they took out stays out). A replay refuses it in words and changes nothing."""
+    b0 = json.loads((stages / "b_storyline.json").read_text())
+    keys = se.section_keys(b0)
+    gone, kept = keys[0], keys[1:]
+    beats = [{"key": kept[-1], "title": "Summer is the moment for tea, cold.", "words": "yours"}, {"key": None, "title": "My own beat."}] + \
+            [{"key": k, "title": b0[k]["title"], "words": "agents"} for k in kept[:-1]]
+    r = req("r9", "storyline", "edit", beats=beats, proposition="Tea, outside.")
+    out = ge.act(stages, [r], "storyline", live=False)
+    assert out["dropped"] == [] and "needs a live run" in ge.view(stages)["requests"]["r9"]["message"]
+    r = {**r, "id": "r10"}
+    out = ge.act(stages, [r], "storyline", live=True)
+    assert "b_storyline.json" in out["dropped"] and "c_territories.json" in out["dropped"]
+    assert ge.view(stages)["requests"]["r10"]["status"] == "done"
+    note = ge.take_notes(stages)["b"]
+    assert "Summer is the moment for tea, cold." in note and "My own beat." in note and "word for word" in note
+    rewritten = {**b0, **{k: {**b0[k], "title": b0[k]["title"] + " Rewritten."} for k in keys}}   # the stubbed model wrote every section again
+    (stages / "b_storyline.json").write_text(json.dumps(rewritten))
+    ge.reapply_pins(stages)
+    b = json.loads((stages / "b_storyline.json").read_text())
+    assert gone not in b, "a beat the person took out stays out"
+    assert b[kept[-1]]["title"] == "Summer is the moment for tea, cold." and b[kept[-1]].get("person_words")
+    assert b[kept[0]]["title"] == b0[kept[0]]["title"] + " Rewritten.", "the agents' beats are the rewritten ones"
+    assert b["person"]["order"][:2] == [kept[-1], "p1"] and b["person"]["beats"] == [{"id": "p1", "title": "My own beat."}]
+    assert se.proposition_line(b) == "Tea, outside."
+    before = (stages / "b_storyline.json").read_bytes()
+    ge.reapply_pins(stages)
+    assert (stages / "b_storyline.json").read_bytes() == before, "applied once"
+    with pytest.raises(ge.EditRefused, match="storyline"):
+        ge.check_request(req("r11", "territories", "edit", beats=beats))
+
+
 def test_your_own_idea_in_a_replay_is_refused_in_words_and_nothing_changes(stages):
     """Owner (Sai, 2026-11-29): on a replay 'Build the work around my idea' is off, like Retry; one that arrives anyway is refused."""
     before = (stages / "d_idea.json").read_bytes()
@@ -268,7 +302,8 @@ def test_your_own_idea_in_a_replay_is_refused_in_words_and_nothing_changes(stage
 @pytest.mark.parametrize("bad, words", [
     (req("r 1", "idea", "retry"), "needs an id"),
     (req("r1", "budget", "retry"), "gate must be"),
-    (req("r1", "idea", "edit", edits={"line": "x"}), "retry or own"),
+    (req("r1", "idea", "edit", edits={"line": "x"}), "asked at the storyline"),
+    (req("r1", "idea", "redo"), "retry, own or edit"),
     (req("r1", "territories", "own", own={"name": "x", "thought": "y"}), "idea gate"),
     (req("r1", "idea", "own", own={"line": "x"}), "needs line and idea"),
     (req("r1", "idea", "retry", note="x" * (ge.NOTE_MAX + 1)), "at most"),
@@ -444,7 +479,7 @@ def test_over_http_a_bad_gate_edit_is_a_400_before_anything_runs(engine):
     st, v = call(engine.base, "/run", {"doc": "d", "inputs": INPUTS, "mode": "replay", "idea_edit": {"base": "a" * 64, "line": " "}})
     assert st == 400 and "idea_edit: the idea line has no words" in v["error"]["message"]
     st, v = call(engine.base, "/run", {"doc": "d", "inputs": INPUTS, "mode": "replay", "requests": [{"id": "x", "gate": "idea", "kind": "edit"}]})
-    assert st == 400 and "retry or own" in v["error"]["message"]
+    assert st == 400 and "asked at the storyline" in v["error"]["message"]
 
 
 def test_presented_slides_never_carry_the_person_record():
