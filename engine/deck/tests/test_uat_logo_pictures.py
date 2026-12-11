@@ -246,6 +246,9 @@ def test_an_audience_line_the_plan_moved_or_a_near_miss_never_answers_it():
         ins, _, reqs = _aud_deck(line, refs)
         assert assemble.pin_audience_line([ins], reqs) == [] and ins["blocks"][1]["aside"] == "evidence"
     ins, _, reqs = _aud_deck()
+    ins["blocks"][0]["text"] = " ".join(["word"] * 20)   # kept on screen it would put the insight over its lean word budget: never pinned
+    assert assemble.pin_audience_line([ins], reqs) == [] and ins["blocks"][1]["aside"] == "evidence"
+    ins, _, reqs = _aud_deck()
     ins["layout"] = {"fit": {"moved": [{"block": 1, "item": None}]}}   # the plan moved it to the notes: not on the slide
     d = {"meta": {"requirement_coverage": {"rows": [{"id": "R3", "kind": "audience", "text": reqs[0]["text"], "status": "held", "slides": []}]}},
          "requirements": {"R3": reqs[0]}, "order": ["s1"], "slides": {"s1": ins}}

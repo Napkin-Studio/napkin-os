@@ -2088,7 +2088,7 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
                                                    moved_out=ask.get("moved") or [], set_aside=(profile or {}).get("set_aside"), routes=routes_asked(reqs),
                                                    fill_on_screen=(profile or {}).get("fill_on_screen"))
         deck["meta"]["present"] = present
-        pin_audience_line(S, reqs)   # an audience requirement only the reserve answers: the presented slide's line that states it stays on screen
+        pin_audience_line(S, reqs, profile)   # an audience requirement only the reserve answers: the presented slide's line that states it stays on screen
         mand = {r["id"] for r in reqs if r.get("kind") == "mandatory"}   # deck-lineup-ui: the slides a person may move out, by their id
         movable = {k: v for k, v in movable_ids(S).items()
                    if not stays_why(next(x for x in S if id(x) == k), S, set((profile or {}).get("core") or []), mand)}
@@ -3642,7 +3642,18 @@ def movable_ids(story: list) -> dict:
     return out
 
 
-def pin_audience_line(story: list, reqs: list) -> list:
+def _shown_words(x: dict, keep: dict) -> int:
+    """The most words a lean plan leaves on slide ``x`` with block ``keep`` kept: every block but a why or background aside (evidence asides
+    may be kept against a hole), and ``keep``."""
+    n = 0
+    for b in x.get("blocks") or []:
+        if b is not keep and b.get("aside") in ("why", "background", "also"):
+            continue
+        n += len(str(b.get("text") or "").split()) + sum(len(str((i.get("text") if isinstance(i, dict) else i) or "").split()) for i in b.get("items") or [])
+    return n
+
+
+def pin_audience_line(story: list, reqs: list, profile: dict | None = None) -> list:
     """UAT 2026-12-10 (the agency and creative decks' 'reach adults aged 25 to 54' held in the reserve while the presented insight slide
     stated it in an evidence aside the lean plan moved to the notes): an audience requirement no presented slide carries keeps, on screen,
     the presented story slide's own line that cites it and states it (mockup.AUDIENCE_CARRIERS; its numbers and most of its words): the
@@ -3663,6 +3674,8 @@ def pin_audience_line(story: list, reqs: list) -> list:
             b = next((b for b in x.get("blocks") or [] if b.get("aside") and set(b.get("refs") or []) & cites
                       and all(n in _aud_terms(b.get("text"))[0] for n in nums)
                       and (not words or len(words & _aud_terms(b.get("text"))[1]) >= max(1, round(0.6 * len(words))))), None)
+            if b is not None and _shown_words(x, b) > spec.lean_budget(x["type"], profile).get("body", 10 ** 6):
+                b = None   # kept on screen it would put the slide over its word budget: it stays an aside, the requirement held
             if b is not None:
                 b.pop("aside", None)
                 b["kept_for"] = r["id"]
