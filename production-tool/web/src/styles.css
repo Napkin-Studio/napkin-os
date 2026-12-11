@@ -541,3 +541,10 @@ body.pt-nosel, body.pt-nosel * { user-select: none !important; -webkit-user-sele
 /* The shell's dark tokens have no --alert-soft (app/src/shell/nui/tokens.css): an error card stayed light in dark theme
    (live test 2026-12-11). The tool's own, dark. */
 :root[data-theme='dark'] { --danger-bg: color-mix(in srgb, var(--danger) 16%, var(--card)); }
+
+/* The guided tour's Help pill (app/src/tour, fixed at right 18px, bottom 44px) would sit on "Show all links", the canvas's
+   bottom-right button: here it stands above it, and its menu above that. Production only; the tour's own CSS is the shell's. */
+@media (min-width: 720px) {
+  body .tour-help { bottom: 86px; }
+  body .tour-menu { bottom: 128px; }
+}

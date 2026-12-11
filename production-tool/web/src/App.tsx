@@ -73,7 +73,7 @@ export function App({ initialCanvas }: { initialCanvas: CanvasSnapshot | null })
       <SaveConflictBox />
       <div className="stage">
         {/* The canvas stays mounted so its jobs keep landing while an editor is open over it. */}
-        <div className={`stage-pane ${stage === 'character' ? '' : 'hidden'}`} data-dogfood-area="canvas">
+        <div className={`stage-pane ${stage === 'character' ? '' : 'hidden'}`} data-dogfood-area="canvas" data-tour="prod.canvas">
           <Character initial={initialCanvas} active={stage === 'character'} onPictureEditor={setPictureEditor} />
         </div>
         {stage === 'storyboard' && <div className="stage-pane editor-pane" data-dogfood-area="storyboard"><Storyboard /></div>}

@@ -83,6 +83,13 @@ async fn dispatch(
     // every call through it but a middleware `job_status` poll, which waits on
     // work already charged (`meter::charged`; an unreadable body is charged).
     if path == "/api-proxy" && crate::meter::charged(&body) {
+        // At the agency's monthly cap nothing new starts (features/spend-caps.clan);
+        // a poll of running work is not charged, so it never gets here.
+        if let Some(u) = &ctx.usage {
+            if !u.may_start(&grant.person) {
+                return crate::usage::reached_response();
+            }
+        }
         if let Err(usage) = ctx.meter.try_spend(&grant.tenant) {
             return refuse(
                 StatusCode::TOO_MANY_REQUESTS,
@@ -130,7 +137,16 @@ async fn dispatch(
     // tenant: they run on the blocking pool, so a slow one never takes a runtime worker from other requests
     // (features/store-scan-under-lock.clan). The two that await the network stay on the runtime.
     let resp = if napkin_host::is_async(&path) {
-        api_proxy(ctx.config.clone(), acting, session.clone(), sent_text).await
+        // the middleware hands the signed scope back with the job's spend (usage.rs)
+        let scope = ctx.usage.as_ref().map(|u| u.scope_for(&grant.person));
+        api_proxy(
+            ctx.config.clone(),
+            acting,
+            session.clone(),
+            sent_text,
+            scope,
+        )
+        .await
     } else {
         let (app, session) = (ctx.clone(), session.clone());
         crate::timing::blocking(host_lane(&method, &path), move || {
@@ -663,6 +679,7 @@ pub(crate) async fn api_proxy(
     acting: napkin_host::Ctx,
     session: Arc<napkin_host::Session>,
     body: String,
+    scope: Option<String>,
 ) -> HostResponse {
     use crate::timing::{blocking, Lane};
     let prepared = {
@@ -674,7 +691,10 @@ pub(crate) async fn api_proxy(
     };
     let result = match prepared {
         Ok(prepared) => {
-            let reply = napkin_host::proxy::proxy_send(&*config, &prepared).await;
+            let headers: Vec<(&str, String)> = scope
+                .map(|s| vec![(crate::usage::SCOPE_HEADER, s)])
+                .unwrap_or_default();
+            let reply = napkin_host::proxy::proxy_send_with(&*config, &prepared, &headers).await;
             let lane = if prepared.writes() {
                 Lane::Write
             } else {

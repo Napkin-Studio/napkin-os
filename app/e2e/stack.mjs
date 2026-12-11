@@ -84,7 +84,15 @@ const roster = process.env.NAPKIN_E2E_ROSTER === '1' ? join(config, 'roster.tsv'
 if (roster) writeFileSync(roster, 'sam@wk\tSam Test\ntia@tbwa\tTia Test\nann@napkin\tAnn Test\n')
 writeFileSync(join(config, 'workspace.yaml'), `proxies:\n  middleware:\n    endpoint: http://127.0.0.1:${mwPort}/v1/tasks\n`)
 
-const server = spawn(join(root, 'target/debug/napkin-web'), [], {
+// Two servers off the same seed: the main one runs as develop does (every runtime flag off, so no tour ever
+// covers another spec's screen), and a second, on $NAPKIN_E2E_TOURS_PORT (default 18082), has the guided tours'
+// flag on (<data>/.napkin/flags.json) for tours.spec.ts. Its data directory is its own.
+const toursPort = process.env.NAPKIN_E2E_TOURS_PORT || '18082'
+const toursData = join(work, 'data-tours')
+mkdirSync(join(toursData, '.napkin'), { recursive: true })
+writeFileSync(join(toursData, '.napkin', 'flags.json'), JSON.stringify({ tours: true }))
+
+const start = (addr, dir) => spawn(join(root, 'target/debug/napkin-web'), [], {
   stdio: 'inherit',
   cwd: root,
   env: {
@@ -92,8 +100,8 @@ const server = spawn(join(root, 'target/debug/napkin-web'), [], {
     NAPKIN_AUTH: roster ? 'roster' : 'none',
     // Signed sessions need a key: a throwaway one, made for this run and gone with it.
     ...(roster ? { NAPKIN_AUTH_ROSTER: roster, NAPKIN_SESSION_SECRET: randomBytes(32).toString('hex') } : {}),
-    NAPKIN_WEB_ADDR: `127.0.0.1:${port}`,
-    NAPKIN_WEB_DATA: data,
+    NAPKIN_WEB_ADDR: addr,
+    NAPKIN_WEB_DATA: dir,
     NAPKIN_WEB_STATIC: join(app, 'dist'),
     NAPKIN_WEB_SEED: seed,
     NAPKIN_CONFIG_DIR: config,
@@ -101,9 +109,11 @@ const server = spawn(join(root, 'target/debug/napkin-web'), [], {
     RUST_LOG: 'napkin_web=warn',
   },
 })
+const server = start(`127.0.0.1:${port}`, data)
+const toursServer = start(`127.0.0.1:${toursPort}`, toursData)
 
-const stop = () => { middleware.close(); server.kill('SIGTERM') }
+const stop = () => { middleware.close(); toursServer.kill('SIGTERM'); server.kill('SIGTERM') }
 process.on('SIGTERM', stop)
 process.on('SIGINT', stop)
-server.on('exit', code => { middleware.close(); cleanup(); process.exit(code ?? 0) })
-console.log(`e2e stack: http://127.0.0.1:${port}  (data ${data})`)
+server.on('exit', code => { middleware.close(); toursServer.kill('SIGTERM'); cleanup(); process.exit(code ?? 0) })
+console.log(`e2e stack: http://127.0.0.1:${port}  (data ${data}); tours on at http://127.0.0.1:${toursPort}`)

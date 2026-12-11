@@ -41,6 +41,10 @@ see any of it.
   NAPKIN_DECK_ENGINE_URL       the Deck Maker engine server (engine/deck/server.py); set, build_deck runs the
                                engine one gate at a time (middleware-api.md §12); unset = build_deck says so plainly
   NAPKIN_DECK_RENDER           0 = the last segment stops at the deck and writes no files (no LibreOffice needed); default 1
+  NAPKIN_USAGE_URL             napkin-web's root; with NAPKIN_USAGE_KEY set too, the middleware reports what each job
+                               cost to POST {url}/api/internal/usage (napkin/spend_report.py), for the agency spend
+                               caps. Only jobs submitted with an X-Napkin-Scope header are reported; unset = off
+  NAPKIN_USAGE_KEY             the bearer key for that report (a secret)
   NAPKIN_LAYERS_URL            the layers service root; set, the layers are that service (HttpLayers)
   NAPKIN_LAYERS_TOKEN          its bearer token
   NAPKIN_LAYERS_TIMEOUT        seconds per layers call, or per database connect and statement (30)
@@ -101,6 +105,8 @@ class Settings:
     retrieval_token: str | None = None
     retrieval_timeout: float = 120.0
     deck_engine_url: str | None = None
+    usage_url: str | None = None   # napkin-web, where each job's cost is reported (spend_report.py); with usage_key
+    usage_key: str | None = None
     brand_host_url: str | None = None   # napkin-web, where brand_build writes a Brand Clan (brand/writer.py)
     brand_host_token: str | None = None
     deck_render: bool = True
@@ -166,6 +172,8 @@ class Settings:
                    retrieval_token=e("NAPKIN_RETRIEVAL_TOKEN") or None,
                    retrieval_timeout=float(e("NAPKIN_RETRIEVAL_TIMEOUT") or 120),
                    deck_engine_url=e("NAPKIN_DECK_ENGINE_URL") or None,
+                   usage_url=e("NAPKIN_USAGE_URL") or None,
+                   usage_key=e("NAPKIN_USAGE_KEY") or None,
                    brand_host_url=e("NAPKIN_BRAND_HOST_URL") or None,
                    brand_host_token=e("NAPKIN_BRAND_HOST_TOKEN") or None,
                    deck_render=(e("NAPKIN_DECK_RENDER") or "1").strip().lower() not in ("0", "false", "off", "no"),

@@ -44,6 +44,9 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/auth/sign-in", post(sign_in))
         .route("/auth/new-password", post(new_password))
         .route("/auth/sign-out", post(sign_out))
+        .route("/auth/forgot", post(forgot))
+        .route("/auth/reset/check", post(reset_check))
+        .route("/auth/reset", post(reset_password))
         .route("/session", get(session))
         .route("/dogfood/events", post(crate::dogfood::post_events))
         .route("/dogfood/consent", post(crate::dogfood::post_consent))
@@ -96,6 +99,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/t/{tenant}/desk", get(crate::desk::desk))
         // The People page: who signs in, and their agencies (admin only; admin.rs)
         .merge(crate::admin::router())
+        .merge(crate::usage::router())
         // Production's calls to the relay, and its landing inbox (production.rs)
         .merge(crate::production::api_router())
         .merge(crate::blobs::router())
@@ -103,6 +107,8 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .merge(crate::brand_clan::router())
         .merge(crate::save::router())
         .merge(crate::trash::router())
+        // What each person has seen of the guided tours (tours.rs)
+        .merge(crate::tours::router())
 }
 
 /// An opened document, plus what the shell needs to render it: the capability
@@ -308,6 +314,128 @@ async fn sign_in(
         }
     }
     answer(&identity, out)
+}
+
+/// The one answer "Forgot password?" gives, whether or not the name is known.
+pub const FORGOT_SENT: &str = "If that name is on our list with an email, a link to choose a new password is on its way. It works for 30 minutes. No email from us? Email Sai at sai@napkin.ie.";
+
+#[derive(serde::Deserialize)]
+struct ForgotBody {
+    /// The sign-in name (name@agency) or the email on file.
+    #[serde(default)]
+    name: String,
+}
+
+/// "Forgot password?" (features/welcome-invites.clan): emails a password link
+/// to the person the name or email belongs to. The answer is the same either
+/// way, and the work happens after it, so neither the words nor the time say
+/// whether the name is known. Each ask counts as a try against the limiter.
+async fn forgot(
+    Extension(identity): Extension<Arc<crate::tenant::Identity>>,
+    headers: header::HeaderMap,
+    Json(b): Json<ForgotBody>,
+) -> Response {
+    let crate::tenant::Mode::Accounts { provider, .. } = &identity.mode else {
+        return refused(StatusCode::NOT_FOUND, "sign-in is off on this server");
+    };
+    let (Some(invites), Some(people)) = (provider.invites(), provider.people_arc()) else {
+        return refused(
+            StatusCode::NOT_FOUND,
+            "Password links are off on this server.",
+        );
+    };
+    let asked = b.name.trim().to_ascii_lowercase();
+    if asked.is_empty() {
+        return refused(
+            StatusCode::BAD_REQUEST,
+            "Type your sign-in name or your email.",
+        );
+    }
+    let ip = crate::auth::client_ip(&headers);
+    let key = format!("forgot:{asked}");
+    if let Some(l) = provider.limiter() {
+        if l.blocked(&key, &ip) {
+            return refused(StatusCode::TOO_MANY_REQUESTS, crate::auth::TOO_MANY);
+        }
+        l.failed(&key, &ip);
+    }
+    tracing::info!(target: "napkin_web::sign_in", asked = %asked, ip = %ip, "password link asked");
+    tokio::spawn(async move {
+        let Some(id) = people.find(&asked).map(|p| p.id) else {
+            return;
+        };
+        match invites.send_link(&people, &id, &id).await {
+            Ok(crate::invites::Sent::Ok(_)) => {}
+            other => {
+                tracing::warn!(target: "napkin_web::people", person = %id, outcome = ?other, "password link not sent");
+            }
+        }
+    });
+    Json(serde_json::json!({ "ok": true, "message": FORGOT_SENT })).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct ResetBody {
+    #[serde(default)]
+    token: String,
+    #[serde(default)]
+    password: String,
+}
+
+/// Whether a password link still works, and whose it is, for the page that
+/// opens it.
+async fn reset_check(
+    Extension(identity): Extension<Arc<crate::tenant::Identity>>,
+    Json(b): Json<ResetBody>,
+) -> Response {
+    let crate::tenant::Mode::Accounts { provider, .. } = &identity.mode else {
+        return refused(StatusCode::NOT_FOUND, "sign-in is off on this server");
+    };
+    let username = provider
+        .invites()
+        .and_then(|i| i.link_person(&b.token))
+        .filter(|id| {
+            provider
+                .people()
+                .and_then(|p| p.active(id))
+                .is_some_and(|p| p.reset.is_some())
+        });
+    match username {
+        Some(u) => Json(serde_json::json!({ "ok": true, "username": u })).into_response(),
+        None => refused(
+            StatusCode::GONE,
+            "This link has expired or was already used. Ask for a new one on the sign-in page.",
+        ),
+    }
+}
+
+/// Choose a new password with an emailed link, and be signed in with it.
+async fn reset_password(
+    Extension(identity): Extension<Arc<crate::tenant::Identity>>,
+    headers: header::HeaderMap,
+    Json(b): Json<ResetBody>,
+) -> Response {
+    let crate::tenant::Mode::Accounts { provider, .. } = &identity.mode else {
+        return refused(StatusCode::NOT_FOUND, "sign-in is off on this server");
+    };
+    let (Some(invites), Some(people)) = (provider.invites(), provider.people_arc()) else {
+        return refused(
+            StatusCode::NOT_FOUND,
+            "Password links are off on this server.",
+        );
+    };
+    let ip = crate::auth::client_ip(&headers);
+    match invites.use_link(&people, &b.token, &b.password).await {
+        Ok(id) => {
+            tracing::info!(target: "napkin_web::sign_in", account = %id, ip = %ip, "password chosen by link");
+            let out = provider.sign_in(&id, &b.password, &ip).await;
+            if let (crate::auth::SignIn::Done(a), Some(l)) = (&out, provider.limiter()) {
+                l.succeeded(&a.username, &ip);
+            }
+            answer(&identity, out)
+        }
+        Err(why) => refused(StatusCode::BAD_REQUEST, &why),
+    }
 }
 
 async fn new_password(
@@ -990,6 +1118,7 @@ async fn settle_job(
         tenant.ctx_for(&person),
         session.clone(),
         body.to_string(),
+        None, // a poll starts nothing: no scope
     )
     .await;
     for e in &resp.events {
@@ -1155,8 +1284,14 @@ struct Prompt {
 async fn agent_prompt(
     State(ctx): Ctx,
     Tenant(tenant): Tenant,
+    who: Option<axum::Extension<crate::auth::Account>>,
     Json(body): Json<Prompt>,
 ) -> ApiResult<Json<Value>> {
+    if let (Some(u), Some(axum::Extension(a))) = (&ctx.usage, &who) {
+        if !u.may_start(&a.username) {
+            return Err(ApiError::new(429, crate::usage::reached_message()));
+        }
+    }
     spend(&ctx, &tenant)?;
     Ok(Json(proxy::agent_prompt(&*ctx.config, &body.text).await))
 }

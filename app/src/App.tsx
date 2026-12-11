@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useState, useCallback, useRef, useSyncExternalStore } from 'react'
 import { hasServer, host, onDevice, openOnDevice, serverless, switchToDevice, switchToServer } from './host'
 import type { InstalledApp, OpenResult } from './host'
 import DeviceBanner from './offline/DeviceBanner'
@@ -22,6 +22,7 @@ import { followStream } from './shell/stream'
 import { initialsOf, jobOf, routeOfDocument, whoIs } from './shell/landing/model'
 import { PRODUCTION_APP_ID, productionDocUrl, toolById, toolOfApp } from './shell/landing/tools'
 import Toolbar from './components/Toolbar'
+import AllowanceNotice from './components/AllowanceNotice'
 import { productionOn, signedInUser } from './host/http'
 import { brandApi } from './host/brandClans'
 import { signOut } from './shell/signOut'
@@ -49,6 +50,8 @@ import './shell/nui/nui.css'
 import './shell/nui/shell.css'
 import { roles } from './shell/agents/engine'
 import { DOC_LOADED } from './shell/AppRuntime'
+import { TourHost, TOOL_TOURS, type TourId } from './tour'
+import { dogfoodState, record, subscribe as onDogfood } from './dogfood/recorder'
 
 // Theme keys an immersive app may recolor → CSS variables on the shell root.
 // These are the design tokens; the legacy names (--bg, --surface, --text,
@@ -632,8 +635,20 @@ export default function App() {
     waiting: docItem?.run?.state === 'waiting',
   } : undefined
 
+  // Guided tours (features/guided-tours.clan): the tour this screen is about, and whether the screen is free for one to start.
+  const dogfood = useSyncExternalStore(onDogfood, dogfoodState, dogfoodState)
+  const docTool = toolOfApp(running?.open.manifest.app?.app_id)?.id
+  const toolTour = screen === 'app' ? docTool : route.level === 'tool' ? route.tool : undefined
+  const tourHere: TourId = (TOOL_TOURS as readonly string[]).includes(toolTour ?? '') ? toolTour as TourId : 'welcome'
+  const tourMayStart = booted && landing.state === 'ready' && !loading && !busy && !pendingLaunch && !peopleOpen && !offlineOpen && !error
+    && !(dogfood.on && !dogfood.consented) && !(screen === 'app' && crew?.waiting)
+    && (tourHere !== 'welcome' || route.level === 'agency' || route.level === 'clients')
+  const tourList: readonly TourId[] = ['welcome', 'brief', 'research', 'ideation', 'deck', ...(production ? ['prod' as const] : [])]
+
   return (
     <>
+      <AllowanceNotice user={user} />
+
       {error && (
         <div className="ch-banner" role="alert">
           <span className="ch-banner-dot" aria-hidden />
@@ -761,6 +776,9 @@ export default function App() {
           <div className="ch-toast-body">{toast.body}</div>
         </div>
       )}
+
+      {/* Not before the shell has booted, so the session exists before the tours ask for what this person has seen. */}
+      {hasServer && !device && booted && <TourHost here={tourHere} mayStart={tourMayStart} tours={tourList} onEvent={w => record('tour', w)} />}
     </>
   )
 }

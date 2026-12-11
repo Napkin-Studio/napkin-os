@@ -42,7 +42,7 @@ export function Bin({ data, sel, room, onPick }: { data: RoomData; sel: Selectio
   const shownRenders = (filter === 'film' || filter === 'renders') ? renders : []
   const empty = !(showTakes && shownTakes.length) && !shownImages.length && !shownRenders.length
   return (
-    <aside className="rm-bin" aria-label="Bin">
+    <aside className="rm-bin" aria-label="Bin" data-tour="prod.bin">
       <div className="rm-binhead"><b>Bin</b><span className="rm-faint">{plural(data.gens.filter((g) => g.state !== 'making').length, 'take')}</span></div>
       <label className="rm-search">
         <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.3" fill="none" stroke="currentColor" strokeWidth="1.4" /><path d="M9.3 9.3 L12.5 12.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>

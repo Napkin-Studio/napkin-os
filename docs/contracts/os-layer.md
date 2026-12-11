@@ -2076,7 +2076,8 @@ production is never slimmed, clan-sdk produces full files).*
   full rebuild's. Either way, the file is a complete `.clan`.
 
 The flags live in `<root>/.napkin/flags.json`, read at start and every 10 s
-(features/phase-0b-gens.clan). Turn them on one at a time, on UAT first:
+(features/phase-0b-gens.clan). `tours` (off by default, features/guided-tours.clan)
+is not a storage switch: with it off `/me/tours` answers `404` (section 14). Turn them on one at a time, on UAT first:
 
 1. Deploy with every flag off: the reader release, and the rollback floor.
 2. `frame_cache`. Watch for at most 5 frame 403s a day.
@@ -2469,6 +2470,20 @@ agency without them reads and is stored exactly as before. Each agency has a `re
 | `PATCH /admin/people/{id} {name}` | The Person, renamed (the sign-in name stays). `404`. |
 | `POST /admin/people/{id}/close-claim` | Closes an active person's open claim by hand: `claimable` false, `claimed_at` now, `claim_closed_by` the admin. `200` + the Person; `404` "{id} is not on the list." for an unknown or removed id; `409` "{id} has no open claim." when not claimable. |
 | `DELETE /admin/people/{id}` | The Person with `removed_at`. They cannot sign in, and a session they hold is answered `401` at its next request; their documents and decisions stay. `409` for an admin, `404`. |
+| `POST /admin/people {…, email?, send?}` (features/welcome-invites.clan) | `email` is kept on the Person (`400` for one that does not look like an address). With `send` and an email, on a server with welcomes, the welcome goes out at once and the answer carries `mail: {sent, error?}`. |
+| `PATCH /admin/people/{id} {name?, email?}` | Either or both; an empty `email` clears it. |
+| `POST /admin/people/{id}/welcome` | Gives the account its first-sign-in password (Cognito AdminCreateUser + AdminSetUserPassword, or the local file), reopens the claim and emails the welcome with the guide PDF. `200 {person, mail}`; `502 {person, mail: {sent: false, error}}` when there is no email or it failed (the reason is kept as `mail_error`). `404` on a server that sends no emails. |
+| `POST /admin/people/{id}/reset` | Emails a signed, single-use password link (30 minutes). Answers as `welcome`. |
+| `POST /admin/people/{id}/disable`, `/enable` | `disabled_at` set or cleared. Disabled: no sign-in, no password link, sessions end (`sessions_after`). `409` for an admin or no change. |
+| `POST /admin/people/{id}/sign-out` | `sessions_after` now: every session issued before it is answered `401`. |
+| `GET /admin/people/{id}/activity` | `{activity: [change-log line]}` for the person, newest first, at most 100. |
+| `GET`, `PUT /admin/welcome-guide` | The guide PDF sent with every welcome; `PUT` takes the PDF as the body (`400` not a PDF, `413` over 7 MB). |
+| `GET /admin/usage?month=YYYY-MM` | Spend caps (features/spend-caps.clan): `{month, current, months, default_cap_usd, near, agencies: [{agency, spent_usd, cap_usd?, topup_usd, own_cap, limit_usd?, allowance, exempt, people: [[person, usd]], tasks: [[task, usd]], jobs}], changes}`. `404` when the server keeps no spend record (`NAPKIN_USAGE_KEY` unset). |
+| `PUT /admin/usage/default-cap` | `{cap_usd: number \| null}`: the monthly cap every agency has unless it has its own; `null`, none. |
+| `PUT /admin/usage/{agency}/cap` | `{cap_usd: number \| null}`: the agency's own cap; `null` goes back to the default. Napkin is refused (`400`): it is never capped. |
+| `POST /admin/usage/{agency}/top-up` | `{usd}`: more for this month only. Every cap and top-up change is a line of `<data>/_usage/changes.jsonl`. |
+| `GET /allowance` | Anyone signed in: `{allowance: none \| ok \| near \| reached, ask}` for their agency. Never money. |
+| `POST /internal/usage` | The middleware's spend report, no session; `Authorization: Bearer <NAPKIN_USAGE_KEY>`. `{jobs: [{scope, job, task, usd, started}]}`: `scope` is the `X-Napkin-Scope` the job's submit carried, `usd` the job's running total. A job counts once, at its highest figure, in the month it started; a scope whose signature fails is not counted. |
 | `GET /admin/agencies` | `[Agency]`: every agency in code, then every basic agency (published or not). |
 | `POST /admin/agencies {name, base, accent, aliases?}` | `201` + the Agency, a basic agency as a draft (`published: false`). Its id is the name, lower case, `+`/`&` as "and", letters and digits only, fixed from then on. Unknown keys, a missing field or a colour that is not `#rrggbb` are `400`; `409` when the id, name or an alias is an agency's already. Not on `/agency-looks`, and people cannot be added to it, until published. |
 | `PATCH /admin/agencies/{id}/draft {rev, name?, aliases?, base?, accent?, pill?, accent_use?, surface?, accent_ink?}` | The Agency, with the draft changed. A style switch given as `null`, or as its default value, goes back to the default; `accent_ink` is upper-cased like the colours. An agency in code takes `name` only (any other field, a style switch or `null` one included, `400`). `400` bad colour, a style value not one of those above, empty name, unknown key or no `rev`; `409` stale `rev` or a name or alias another agency answers to; `404`. A field set back to its published value leaves the draft, and a published agency's empty draft goes. |
@@ -2479,6 +2494,10 @@ agency without them reads and is stored exactly as before. Each agency has a `re
 | `DELETE /admin/agencies/{id}/name` | An agency in code back to the code's name (its published display name and any draft of one go). `409` for a basic agency, or when it already has the code's name. |
 | `GET /admin/agencies/{id}/export` | Copy to code, from the published look: `{palette_ts, svg, agency_logos_files, people_rs}` (the `AGENCY_COLOURS` entry and `AGENCY_ALIASES` lines; the cleaned SVG or `null`; the `agency-logos.mjs` `FILES` line or `null`; the `CODE_AGENCIES` tuple, still four fields, and `CODE_ALIASES` lines). The `AGENCY_COLOURS` entry's first line adds `pill: 'base'`, `accentUse: 'line'`, `surface: 'mono'`, `accentInk: '#RRGGBB'` for each switch not the default, e.g. `name: 'ACNE', base: '#000000', accent: '#86BC25', pill: 'base', accentUse: 'line', surface: 'mono',`. `409` for an agency in code or one not published yet. |
 | `GET /agency-looks` | Public (no session). Published looks only, never a draft: basic agencies `{id, name, base, accent, aliases, logo?, pill?, accent_use?, surface?, accent_ink?, rev}` (`logo` the wordmark as a `data:image/svg+xml,` URI) and agencies in code with a published display name `{id, name, rev}` (`rev` as published). Weak `ETag` of the body, `Cache-Control: private, no-cache`, `304` on `If-None-Match`. The shell registers them (`palette.ts` `registerAgencyLooks`) before the sign-in card or the studio shows. |
+
+Every Person in these answers carries `status` (`active`, `waiting for first sign-in`, `disabled`, `no email`, `email failed`, `removed`) and never the password link's nonce. `GET /admin/people` also answers `mail` (`email`, `outbox`, `off`) and `guide` (bool). Without an admin session these are `401`/`403` as above.
+
+Signing in (no session): `POST /auth/forgot {name}` (a sign-in name or an email on file) always answers `200 {ok, message}` with the same words and emails the link afterwards when the name is known, active and has an email; each ask counts against the sign-in limiter. `POST /auth/reset/check {token}` answers `{ok, username}` or `410`. `POST /auth/reset {token, password}` sets the password (`400` too weak, or the link expired or used) and answers as a successful sign-in. The `401` from any other route adds `forgot: bool`.
 
 `Person` is `{id, name?, agency, admin, added_by, added_at, removed_at?,
 claimable, claimed_at?, claim_ip?, claim_closed_by?}` (`added_by` is `roster`
@@ -2507,3 +2526,38 @@ style switch `null` puts it back to the default), `rev`, `published_rev`, `chang
 published_by/at}}`. Wordmarks are files under `_people/logos/<id>/wordmark-<sha256-8>.svg`;
 an old one is kept when replaced. Unknown keys are refused on write and
 ignored on read.
+
+## 14. Per-person preferences: tours (napkin-web only)
+
+What each person has seen of the guided tours (features/guided-tours.clan), so
+it follows them across browsers. Under `/api`, on the cookie session, not
+tenant-addressed: the person is the signed-in account, and in anonymous mode
+the tenant cookie's tenant. Every route is `404 {ok:false, error:"Tours are off
+on this server."}` while the runtime flag `tours` is off (section 8.6); with no
+session in accounts mode the identity layer answers `401`. Errors keep the
+`{ok:false, error:"message"}` shape.
+
+| Route | Does |
+|---|---|
+| `GET /me/tours` | Anyone with a session (the anonymous tenant is its own person): `{on:true, existing, seen:{key:'offered'\|'skipped'\|'done'}}`. `404 {ok:false,error}` while the runtime flag `tours` is off. |
+| `POST /me/tours {key, state}` | Records it; a state never goes down (done > skipped > offered). `200` + the same body; `400` bad key or state, a body over 2 KB, or more than 200 keys. Keys: `welcome`, `quick:<tool>`, `pro:<tool>:<chapter>` (`<tool>` one of `brief`, `research`, `ideation`, `deck`, `prod`; `<chapter>` is `[a-z0-9-]{1,40}`). Stored at `<data>/_prefs/<sha256(person)[..32]>.json`, never in `people.json`. `existing` is decided once: on the list before `<data>/_prefs/tours-since` and not claimable. |
+
+**Store.** `<NAPKIN_WEB_DATA>/_prefs/<first 32 hex of sha256(person)>.json` is
+`{v:1, person, existing, created_at, tours:{<key>:{state, at}}}`, replaced whole
+(tmp + rename) under a per-process lock, merging on write. It is outside every
+workspace, and the file name is a hash, never the person. Two web tasks writing
+the same person at the same instant can lose one key (the volume is shared, the
+lock is not); the shell offers a tour at most once per key, so the cost is one
+repeat offer.
+
+**`existing`.** Decided once, when the person's file is first made, and never
+changed after. `<data>/_prefs/tours-since` (RFC 3339, written once the first
+time a route runs with the flag on; logged as `tours since`) is the line between
+old hands and new people:
+
+- Anonymous mode: `false`.
+- Accounts mode with a people list: `true` when the person is on the list with
+  `added_at` before `tours-since` and is not `claimable`; `false` when they were
+  added after it, or are `claimable`; `true` when they are not on the list (an
+  admin, say).
+- Accounts mode without a list: `true` (never ambush).

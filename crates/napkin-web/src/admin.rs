@@ -21,9 +21,10 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::auth::Account;
+use crate::invites::{Invites, Sent};
 use crate::people::{
-    code_name, is_admin, AccentUse, Book, DraftEdit, NewAgency, NewPerson, People, Pill, Publish,
-    Refusal, Surface, Wordmark, CODE_AGENCIES, CODE_ALIASES, PEOPLE_ADMINS,
+    code_name, is_admin, AccentUse, Book, DraftEdit, NewAgency, NewPerson, People, PersonRec, Pill,
+    Publish, Refusal, Surface, Wordmark, CODE_AGENCIES, CODE_ALIASES, GUIDE_MAX, PEOPLE_ADMINS,
 };
 use crate::state::AppCtx;
 use crate::svg_sanitise::{self, svg_uri, Refused};
@@ -37,6 +38,13 @@ pub fn router() -> Router<Arc<AppCtx>> {
             patch(rename_person).delete(remove_person),
         )
         .route("/admin/people/{id}/close-claim", post(close_claim))
+        .route("/admin/people/{id}/welcome", post(send_welcome))
+        .route("/admin/people/{id}/reset", post(send_reset))
+        .route("/admin/people/{id}/disable", post(disable_person))
+        .route("/admin/people/{id}/enable", post(enable_person))
+        .route("/admin/people/{id}/sign-out", post(sign_out_person))
+        .route("/admin/people/{id}/activity", get(person_activity))
+        .route("/admin/welcome-guide", get(get_guide).put(put_guide))
         .route("/admin/agencies", get(list_agencies).post(add_agency))
         .route(
             "/admin/agencies/{id}/draft",
@@ -266,34 +274,60 @@ async fn list_people(Extension(identity): Id, who: Who) -> Response {
             Err(r) => return *r,
         };
         let book = people.book();
+        let invites = invites_of(&identity);
         Json(serde_json::json!({
-            "people": book.people,
+            "people": book.people.iter().map(public).collect::<Vec<_>>(),
             "agencies": agencies_of(people),
             "admins": PEOPLE_ADMINS,
             "passwords": uses_passwords(&identity),
+            // "email": welcomes go out; "outbox": kept on the server, not sent;
+            // "off": this server sends none (features/welcome-invites.clan)
+            "mail": invites.as_ref().map_or("off", |i| i.mail_kind()),
+            "guide": people.guide_file().is_file(),
         }))
         .into_response()
     })
     .await
 }
 
-async fn add_person(Extension(identity): Id, who: Who, Json(b): Json<NewPerson>) -> Response {
-    crate::timing::blocking(crate::timing::Lane::Free, move || {
-        let (people, by) = match admin(&identity, acct(&who)) {
-            Ok(x) => x,
-            Err(r) => return *r,
-        };
-        match people.add(&by, &b) {
-            Ok(p) => (StatusCode::CREATED, Json(p)).into_response(),
-            Err(e) => refused(e),
+#[derive(Deserialize)]
+struct AddBody {
+    #[serde(flatten)]
+    person: NewPerson,
+    /// Send the welcome email at once (when the person has an email).
+    #[serde(default)]
+    send: bool,
+}
+
+async fn add_person(Extension(identity): Id, who: Who, Json(b): Json<AddBody>) -> Response {
+    let (people, by) = match admin(&identity, acct(&who)) {
+        Ok(x) => x,
+        Err(r) => return *r,
+    };
+    let p = match people.add(&by, &b.person) {
+        Ok(p) => p,
+        Err(e) => return refused(e),
+    };
+    let mut out = public(&p);
+    if b.send && p.email.is_some() {
+        if let Some(invites) = invites_of(&identity) {
+            let (mail, person) = mail_outcome(invites.welcome(people, &by, &p.id).await);
+            if let Some(person) = person {
+                out = public(&person);
+            }
+            out["mail"] = mail;
         }
-    })
-    .await
+    }
+    (StatusCode::CREATED, Json(out)).into_response()
 }
 
 #[derive(Deserialize)]
 struct Rename {
-    name: String,
+    #[serde(default)]
+    name: Option<String>,
+    /// A new email; an empty one clears it.
+    #[serde(default)]
+    email: Option<String>,
 }
 
 async fn rename_person(
@@ -307,10 +341,27 @@ async fn rename_person(
             Ok(x) => x,
             Err(r) => return *r,
         };
-        match people.rename(&by, &id.trim().to_ascii_lowercase(), &b.name) {
-            Ok(p) => Json(p).into_response(),
-            Err(e) => refused(e),
+        let id = id.trim().to_ascii_lowercase();
+        if b.name.is_none() && b.email.is_none() {
+            return answer(
+                StatusCode::BAD_REQUEST,
+                "Send a name or an email to change.",
+            );
         }
+        let mut last = None;
+        if let Some(name) = &b.name {
+            match people.rename(&by, &id, name) {
+                Ok(p) => last = Some(p),
+                Err(e) => return refused(e),
+            }
+        }
+        if let Some(email) = &b.email {
+            match people.set_email(&by, &id, Some(email)) {
+                Ok(p) => last = Some(p),
+                Err(e) => return refused(e),
+            }
+        }
+        Json(public(&last.expect("one was changed"))).into_response()
     })
     .await
 }
@@ -322,7 +373,7 @@ async fn remove_person(Extension(identity): Id, who: Who, Path(id): Path<String>
             Err(r) => return *r,
         };
         match people.remove(&by, &id.trim().to_ascii_lowercase()) {
-            Ok(p) => Json(p).into_response(),
+            Ok(p) => Json(public(&p)).into_response(),
             Err(e) => refused(e),
         }
     })
@@ -337,7 +388,7 @@ async fn close_claim(Extension(identity): Id, who: Who, Path(id): Path<String>) 
             Err(r) => return *r,
         };
         match people.close_claim(&by, &id.trim().to_ascii_lowercase()) {
-            Ok(p) => Json(p).into_response(),
+            Ok(p) => Json(public(&p)).into_response(),
             Err(e) => refused(e),
         }
     })
@@ -807,4 +858,166 @@ async fn agency_looks(Extension(identity): Id) -> Json<Vec<Value>> {
         Json(out)
     })
     .await
+}
+
+// ── welcomes, passwords and access (features/welcome-invites.clan) ──────────
+
+/// A person as the People page sees them: their status, and never the
+/// password link's nonce.
+fn public(p: &PersonRec) -> Value {
+    let mut v = serde_json::to_value(p).unwrap_or(Value::Null);
+    if let Some(o) = v.as_object_mut() {
+        o.remove("reset");
+        o.insert("status".into(), json!(p.status()));
+    }
+    v
+}
+
+fn invites_of(identity: &Identity) -> Option<Arc<Invites>> {
+    match &identity.mode {
+        Mode::Accounts { provider, .. } => provider.invites(),
+        Mode::Anonymous => None,
+    }
+}
+
+/// What an email did, for the page: `{ "sent": true }`, `{ "sent": false,
+/// "error": … }`; and the person as it left them.
+fn mail_outcome(r: Result<Sent, Refusal>) -> (Value, Option<PersonRec>) {
+    match r {
+        Ok(Sent::Ok(p)) => (json!({ "sent": true }), Some(*p)),
+        Ok(Sent::NoEmail) => (
+            json!({ "sent": false, "error": "There is no email on file for them. Add one first." }),
+            None,
+        ),
+        Ok(Sent::Failed(e)) => (json!({ "sent": false, "error": e }), None),
+        Err(e) => (json!({ "sent": false, "error": format!("{e:?}") }), None),
+    }
+}
+
+/// Run an email action for an admin: 404 when this server sends none.
+async fn mail_action(identity: &Identity, who: &Who, id: &str, welcome: bool) -> Response {
+    let (people, by) = match admin(identity, acct(who)) {
+        Ok(x) => x,
+        Err(r) => return *r,
+    };
+    let Some(invites) = invites_of(identity) else {
+        return answer(
+            StatusCode::NOT_FOUND,
+            "This server sends no emails (it has no sign-in passwords).",
+        );
+    };
+    let id = id.trim().to_ascii_lowercase();
+    let r = if welcome {
+        invites.welcome(people, &by, &id).await
+    } else {
+        invites.send_link(people, &by, &id).await
+    };
+    if let Err(e) = r {
+        return refused(e);
+    }
+    let (mail, _) = mail_outcome(r);
+    let person = people.book().person(&id).map(public).unwrap_or(Value::Null);
+    let status = if mail["sent"] == true {
+        StatusCode::OK
+    } else {
+        StatusCode::BAD_GATEWAY
+    };
+    (status, Json(json!({ "person": person, "mail": mail }))).into_response()
+}
+
+/// Send (or send again) the welcome: the next sign-in with a blank password
+/// chooses a new password.
+async fn send_welcome(Extension(identity): Id, who: Who, Path(id): Path<String>) -> Response {
+    mail_action(&identity, &who, &id, true).await
+}
+
+/// Email the person a link to choose a new password.
+async fn send_reset(Extension(identity): Id, who: Who, Path(id): Path<String>) -> Response {
+    mail_action(&identity, &who, &id, false).await
+}
+
+async fn person_change(
+    identity: Arc<Identity>,
+    who: Who,
+    id: String,
+    f: fn(&People, &str, &str) -> Result<PersonRec, Refusal>,
+) -> Response {
+    crate::timing::blocking(crate::timing::Lane::Free, move || {
+        let (people, by) = match admin(&identity, acct(&who)) {
+            Ok(x) => x,
+            Err(r) => return *r,
+        };
+        match f(people, &by, &id.trim().to_ascii_lowercase()) {
+            Ok(p) => Json(public(&p)).into_response(),
+            Err(e) => refused(e),
+        }
+    })
+    .await
+}
+
+/// Turn the person's sign-in off: they stay on the list, and are signed out.
+async fn disable_person(Extension(identity): Id, who: Who, Path(id): Path<String>) -> Response {
+    person_change(identity, who, id, |p, by, id| p.set_disabled(by, id, true)).await
+}
+
+async fn enable_person(Extension(identity): Id, who: Who, Path(id): Path<String>) -> Response {
+    person_change(identity, who, id, |p, by, id| p.set_disabled(by, id, false)).await
+}
+
+/// End the person's sessions on every device.
+async fn sign_out_person(Extension(identity): Id, who: Who, Path(id): Path<String>) -> Response {
+    person_change(identity, who, id, |p, by, id| p.sign_out_everywhere(by, id)).await
+}
+
+/// The person's lines from the change log, newest first.
+async fn person_activity(Extension(identity): Id, who: Who, Path(id): Path<String>) -> Response {
+    crate::timing::blocking(crate::timing::Lane::Free, move || {
+        let (people, _) = match admin(&identity, acct(&who)) {
+            Ok(x) => x,
+            Err(r) => return *r,
+        };
+        Json(json!({ "activity": people.activity(&id.trim().to_ascii_lowercase(), 100) }))
+            .into_response()
+    })
+    .await
+}
+
+/// The guide PDF sent with every welcome.
+async fn get_guide(Extension(identity): Id, who: Who) -> Response {
+    let (people, _) = match admin(&identity, acct(&who)) {
+        Ok(x) => x,
+        Err(r) => return *r,
+    };
+    match std::fs::read(people.guide_file()) {
+        Ok(b) => (
+            [
+                (header::CONTENT_TYPE, "application/pdf"),
+                (
+                    header::CONTENT_DISPOSITION,
+                    "inline; filename=\"Napkin Studio Guide.pdf\"",
+                ),
+            ],
+            b,
+        )
+            .into_response(),
+        Err(_) => answer(StatusCode::NOT_FOUND, "No guide has been uploaded yet."),
+    }
+}
+
+/// Replace the guide PDF (the body is the file).
+async fn put_guide(Extension(identity): Id, who: Who, raw: Body) -> Response {
+    let (people, by) = match admin(&identity, acct(&who)) {
+        Ok(x) => x,
+        Err(r) => return *r,
+    };
+    let Ok(bytes) = axum::body::to_bytes(raw, GUIDE_MAX).await else {
+        return answer(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            &format!("The guide must be under {} MB.", GUIDE_MAX / 1024 / 1024),
+        );
+    };
+    match people.set_guide(&by, &bytes) {
+        Ok(n) => Json(json!({ "bytes": n })).into_response(),
+        Err(e) => refused(e),
+    }
 }

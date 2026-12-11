@@ -53,7 +53,9 @@ module "identity" {
   # napkin-uat/web/claim-secret: people already on the People list sign in once
   # with a blank password (features/uat-password-sign-in.clan); their derived
   # temporary passwords stay good for 90 days (the module's default is 7)
-  claim_secret                     = true
+  claim_secret = true
+  # napkin-uat/web/usage-key: spend caps (features/spend-caps.clan)
+  usage_key                        = true
   temporary_password_validity_days = 90
 }
 
@@ -289,6 +291,17 @@ module "services" {
   web_auth         = "cognito"
   web_people_list  = true
   claim_secret_arn = module.identity.claim_secret_arn
+  # each agency's AI spend and its cap; the middleware reports each job's spend
+  usage_caps    = true
+  usage_key_arn = module.identity.usage_key_arn
+  # Welcome emails and password links (features/welcome-invites.clan): the
+  # People page adds a person with their email, the welcome goes out from
+  # sai@napkin.ie with the guide, and "Forgot password?" emails a link.
+  web_invites           = true
+  cognito_user_pool_id  = module.identity.user_pool_id
+  cognito_user_pool_arn = module.identity.user_pool_arn
+  web_mail_from         = "sai@napkin.ie"
+  web_mail_identity_arn = aws_sesv2_email_identity.napkin_ie.arn
   # The dogfood build: everything consenting accounts do is recorded, bodies
   # included, until the dogfood ends and it is purged (owner, 2026-10-05;
   # features/dogfood-telemetry.clan). Kept as on staging so UAT tests what staging runs.
@@ -369,4 +382,14 @@ resource "aws_secretsmanager_secret" "jev" {
 resource "aws_secretsmanager_secret" "tavily" {
   name       = "${local.name}/research/tavily-api-key"
   kms_key_id = aws_kms_key.data.arn
+}
+
+# The domain the studio's emails come from (features/welcome-invites.clan).
+# One identity serves the whole account in this region: staging and production
+# send as it too once they turn web_invites on. After the apply, a person adds
+# the three DKIM CNAMEs (output ses_dkim_records) at the DNS host (Blacknight)
+# and asks AWS to take SES out of its sandbox; until then SES sends only to
+# verified addresses.
+resource "aws_sesv2_email_identity" "napkin_ie" {
+  email_identity = "napkin.ie"
 }

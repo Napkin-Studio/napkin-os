@@ -107,9 +107,9 @@ export function Timeline({ data, cut, t, marks, picked, ripple, onRipple, snap, 
   }
 
   return (
-    <section className="rm-timeline" aria-label="Timeline">
+    <section className="rm-timeline" aria-label="Timeline" data-tour="prod.timeline">
       {tools && createPortal(
-        <span className="rm-tltools" role="toolbar" aria-label="Timeline tools">
+        <span className="rm-tltools" data-tour="prod.edit-tools" role="toolbar" aria-label="Timeline tools">
           <button type="button" className="sp-btn" onClick={actions.split} title="Split the clip under the playhead (S)">Split <kbd>S</kbd></button>
           <button type="button" className={`sp-btn ${ripple ? 'pressed' : ''}`} aria-pressed={ripple} onClick={() => onRipple(!ripple)} title="Trims and deletes close up the cut">Ripple {ripple ? 'on' : 'off'}</button>
           <button type="button" className={`sp-btn ${snap ? 'pressed' : ''}`} aria-pressed={snap} onClick={() => onSnap(!snap)} title="Snap to edges, the playhead and marks">Snap {snap ? 'on' : 'off'}</button>
@@ -169,7 +169,7 @@ export function Timeline({ data, cut, t, marks, picked, ripple, onRipple, snap, 
               )}
             </div>
             <div className="rm-row sound" style={{ height: 32 }}>
-              <span className="rm-rowhint">Sound is added in the Sound editor · <button type="button" className="btn link" onClick={actions.openSound}>Open Sound</button></span>
+              <span className="rm-rowhint">Sound is added in the Sound editor · <button type="button" className="btn link" data-tour="prod.open-sound" onClick={actions.openSound}>Open Sound</button></span>
             </div>
             <span className="rm-playhead" style={{ left: x(t) }} aria-hidden="true" />
           </div>

@@ -2940,6 +2940,90 @@ test('the sheet breaks into A4 pages between whole rows, a heading going with th
   assert.deepEqual(P([]), [])
 })
 
+// features/brief-pdf-long-part.clan: a part too long for its page carries on onto the next.
+type Cut = { id: number; parts: Record<string, [number, number]>; cont: boolean }
+type CellBlock = Block & { cells?: Record<string, [number, number][]> }
+const longSheet = () => lift<{ sheetPaginate(b: CellBlock[], o?: unknown): (number | string | Cut)[][] }>(BM, ['sheetPaginate'], { arr, A4: { h: 1123, top: 56, bottom: 64 } })
+// n pieces of `h` px from `top` (a list of bullets, one under the other).
+const pieces = (top: number, n: number, h: number): [number, number][] => Array.from({ length: n }, (_, i) => [top + i * h, top + (i + 1) * h])
+
+test('a row taller than a page carries on onto the next pages, cut between its pieces; nothing is lost', () => {
+  const P = longSheet().sheetPaginate
+  // Row 2: a label (24 px) then 20 questions of 100 px (2000 px), beside a short part of 2 lines; 16 px under the last.
+  const qs = pieces(424, 20, 100), mand = pieces(424, 2, 30)
+  const pages = P([{ id: 1, top: 300, bottom: 400, head: false }, { id: 2, top: 400, bottom: 2440, head: false, cells: { open_questions: qs, mandatories: mand } }, { id: 3, top: 2440, bottom: 2540, head: false }])
+  // Row 1 on page 1; row 2 starts page 2 (as before), then carries on.
+  assert.deepEqual(pages[0], [1])
+  const cuts = pages.slice(1).flat().filter((e): e is Cut => typeof e === 'object')
+  assert.equal(cuts[0].cont, false)
+  assert.ok(cuts.slice(1).every(c => c.cont), 'every later slice is a continuation')
+  // Every question prints exactly once, in order; the short part ends on the row's first page.
+  const got = cuts.flatMap(c => Array.from({ length: c.parts.open_questions[1] - c.parts.open_questions[0] }, (_, i) => c.parts.open_questions[0] + i))
+  assert.deepEqual(got, Array.from({ length: 20 }, (_, i) => i))
+  assert.deepEqual(cuts[0].parts.mandatories, [0, 2])
+  assert.ok(cuts.slice(1).every(c => c.parts.mandatories[0] === c.parts.mandatories[1]))
+  // Each slice fits its page: page 2 holds the label and 9 questions (56 + 24 + 9 × 100 + 16 ≤ 1059), not 10.
+  assert.deepEqual(cuts[0].parts.open_questions, [0, 9])
+  assert.deepEqual(cuts[1].parts.open_questions, [9, 18])
+  // Row 3 follows the last slice on the same page.
+  assert.deepEqual(pages[pages.length - 1].slice(-1), [3])
+})
+
+test('a long row cuts where every part fits; one piece taller than a page still moves the cut on', () => {
+  const P = longSheet().sheetPaginate
+  // Two parts side by side with pieces of different heights: the cut is a piece's foot, and no slice overflows.
+  const a = pieces(80, 12, 130), b = pieces(80, 30, 52)
+  const pages = P([{ id: 1, top: 56, bottom: 80 + 1560 + 16, head: false, cells: { a, b } }])
+  const cuts = pages.flat() as Cut[]
+  assert.ok(cuts.length >= 2)
+  assert.deepEqual(cuts.map(c => c.parts.a).flat().filter((_, i) => i % 2 === 1).pop(), 12)
+  assert.deepEqual(cuts.map(c => c.parts.b).flat().filter((_, i) => i % 2 === 1).pop(), 30)
+  // A single 1500 px piece: it gets a slice of its own and the rest go on; the loop ends.
+  const huge: [number, number][] = [[80, 1580], [1580, 1680], [1680, 1780]]
+  const h = P([{ id: 1, top: 56, bottom: 1796, head: false, cells: { a: huge } }]).flat() as Cut[]
+  assert.deepEqual(h.map(c => c.parts.a), [[0, 1], [1, 3]])
+  // Without pieces (the pictures, an older measure): a page to itself, as before.
+  assert.deepEqual(P([{ id: 1, top: 300, bottom: 400, head: false }, { id: 2, top: 400, bottom: 2000, head: false }]), [[1], [2]])
+})
+
+test('prose is cut between sentences, keeping the words as written', () => {
+  const { proseSpans } = lift<{ proseSpans(t: string): [number, number][] }>(BM, ['proseSpans'], {})
+  const t = 'Harbour Tonic sells at weekends.  Midweek is flat! Premium grew 9% (Bord Bia).\nWe own none of it.'
+  const sp = proseSpans(t)
+  assert.deepEqual(sp.map(([a, b]) => t.slice(a, b)), ['Harbour Tonic sells at weekends.', 'Midweek is flat!', 'Premium grew 9% (Bord Bia).', 'We own none of it.'])
+  assert.deepEqual(proseSpans(''), [])
+  assert.deepEqual(proseSpans('One line, no full stop').length, 1)
+})
+
+test('a slice of a row prints its pieces of each part, "(continued)" after the first, and leaves out a part with none', () => {
+  const qs = ['Q one?', 'Q two?', 'Q three?', 'Q four?']
+  const fields: Record<string, { key: string; label: string; type: string }> = {
+    open_questions: { key: 'open_questions', label: 'Open questions', type: 'list' },
+    mandatories: { key: 'mandatories', label: 'Mandatories', type: 'list' },
+    background: { key: 'background', label: 'Where we are', type: 'text' },
+  }
+  const data: Record<string, unknown> = { open_questions: qs, mandatories: ['Drinkaware line'], background: 'First sentence here. Second one there. Third at last.' }
+  const S = lift<{ sheetCells(c: unknown[], ctx: unknown, rows: number[] | null, slices?: Record<number, unknown>): string }>(BM, ['sheetCells', 'proseSpans', 'sentencesOf'], {
+    arr, esc, boxGaps: () => [], copyVal: (_k: string, v: unknown) => v, hasVal: (v: unknown) => (Array.isArray(v) ? v.length > 0 : !!String(v ?? '').trim()),
+    exportMarkHtml: (n: unknown) => (arr(n).length ? `<sup class="fn">${arr(n).join(',')}</sup>` : ''), kindOf: () => 'prose', toneClass: () => '', isMeta: () => false, headOf: (f: { label: string }) => f.label,
+  })
+  const cells = [{ row: 1, col: 1, w: 3, key: 'mandatories' }, { row: 1, col: 4, w: 3, key: 'open_questions' }, { row: 2, col: 1, w: 6, key: 'background' }]
+  const ctx = { get: (k: string) => data[k], fieldOf: (k: string) => fields[k], cells, marks: { open_questions: [3] } }
+  const first = S.sheetCells(cells, ctx, [1], { 1: { parts: { open_questions: [0, 2], mandatories: [0, 1] }, cont: false } })
+  assert.match(first, /Mandatories<\/span>/)
+  assert.match(first, /<li>Q one\?<\/li><li>Q two\?<\/li><\/ul><\/div>/, 'the first two questions, and no footnote mark yet')
+  assert.doesNotMatch(first, /Q three|continued/)
+  const next = S.sheetCells(cells, ctx, [1], { 1: { parts: { open_questions: [2, 4], mandatories: [1, 1] }, cont: true } })
+  assert.match(next, /Open questions \(continued\)<\/span>/)
+  assert.match(next, /<li>Q three\?<\/li><li>Q four\?<\/li><\/ul><sup class="fn">3<\/sup>/, 'the rest, with the part’s marks where it ends')
+  assert.doesNotMatch(next, /Mandatories|Q one/)
+  // Prose: the sentences in the slice, exactly as written.
+  const prose = S.sheetCells(cells, ctx, [2], { 2: { parts: { background: [1, 3] }, cont: true } })
+  assert.match(prose, /Where we are \(continued\)<\/span><\/div><div class="val">Second one there\. Third at last\.<\/div>/)
+  // Every cell names its part, for the measure.
+  assert.match(S.sheetCells(cells, ctx, null), /data-r="1" style="[^"]*" data-k="open_questions"/)
+})
+
 test('the screen and the PDF are one sheet: one builder, one measure, guides where the pages break', () => {
   // Save · PDF builds the sheet from the page's own styles, measures it at A4 width, and prints the pages it measured.
   const build = fn(BM, 'buildSheetExportHTML')
@@ -4984,7 +5068,7 @@ test('the card is drawn once per set of questions, so typed text survives a poll
   assert.equal(box.hidden, true)
   assert.equal(attrs['data-qs'], undefined)
   // the agent-stage pattern: the stage's question card, the sphere rising while intake asks
-  assert.match(BM, /<div class="askq" id="procAsk" role="group" tabindex="-1" hidden><\/div>/)
+  assert.match(BM, /<div class="askq" id="procAsk" data-tour="brief.questions" role="group" tabindex="-1" hidden><\/div>/)
   assert.match(fn(BM, 'askInStage'), /if\(renderAsk\(j\)\)\{ ASK\.id=null; if\(ROLES\) ROLES\.ask\(stage, true\); return; \}/)
   assert.match(fn(BM, 'renderProc'), /askInStage\(j, at\)/)
   assert.match(fn(BM, 'tellSphere'), /var asking=j\.state==='needs_input'&&!!\(j\.question\|\|arr\(j\.questions\)\.length\)/)
@@ -5958,7 +6042,7 @@ test('Booth shows the assumption for an assumed part; clean parts show nothing',
   assert.equal(b.asmBooth({ key: 'background' } as FieldDef), '')
   assert.equal(b.asmBooth({ key: 'open_questions' } as FieldDef), '')
   assert.match(fn(BM, 'chipsHtml'), /sp-chip-c warn">Assumption</, 'the Booth chip row names it, as Research’s panel chips do')
-  assert.match(fn(BM, 'renderSelPart'), /id="spAsm">'\+asmBooth\(f\)/)
+  assert.match(fn(BM, 'renderSelPart'), /id="spAsm" data-tour="brief.assumption">'\+asmBooth\(f\)/)
 })
 
 test('Internal only: the client copy omits the part, the agency copy keeps it and Confidential is unchanged', () => {
