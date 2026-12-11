@@ -114,7 +114,7 @@ test('the speaker notes by hand: a words entry on sNN.notes with what was there;
 
 test('Built from, Why this slide and Layout read the whole slide', () => {
   const d = doc()
-  assert.deepEqual(plain(S.builtFrom(d, 's02')), { sources: [{ where: 'A research finding', text: '3 in 5 shoppers keep a glass jar for a year.' }], missing: 0, figures: 2, untraced: ['Refills up 20% in a year.'] })
+  assert.deepEqual(plain(S.builtFrom(d, 's02')), { sources: [{ where: 'A research finding', text: '3 in 5 shoppers keep a glass jar for a year.' }], missing: 0, figures: 2, untraced: ['Refills up 20% in a year.'], cites: '' })
   assert.deepEqual(plain(S.whyOf(d, 's02')), { answers: ['Make refills the habit'], section: 'The story', beat: false, added: false })
   assert.deepEqual(plain(S.layoutOf(d, 's03')), { id: 'big_statement', name: 'Big statement', mine: false, swap: '', swapName: '', state: '', why: '', alternatives: [{ id: 'cards', name: 'Cards' }, { id: 'quote_led', name: 'Quote led' }] })
   assert.equal(S.layoutOf(d, 's04'), null, 'not laid out yet')
@@ -410,4 +410,12 @@ test('G3 57: a layout pick is a change until a build draws it, follows its slide
   d.deck.slides.s04.layout = { id: 'big_statement', alternatives: [] }
   assert.equal(S.layoutOf(d, 's04').swap, 'cards')
   assert.equal(S.layoutOf(d, 's03').swap, '')
+})
+
+test('G3 66: Built from reads the refs a list point carries, and the footer\'s cites, so it never says no source on a sourced slide', () => {
+  const d = doc()
+  d.deck.slides.s03 = slide('objective', 'The goal', { footnotes: [1, 2], blocks: [{ kind: 'kv', items: [{ text: 'Cut water use 5%', refs: ['f_ab12cd'] }] }] })
+  const bf = plain(S.builtFrom(d, 's03'))
+  assert.equal(bf.sources.length, 1, 'the point\'s own source is the slide\'s')
+  assert.equal(bf.cites, '[1] [2]')
 })

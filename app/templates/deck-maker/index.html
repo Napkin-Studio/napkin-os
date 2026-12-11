@@ -1056,7 +1056,11 @@ var DeckLogic = (function () {
     function add(list) {
       (list || []).forEach(function (r) { if (!seen[r]) { seen[r] = 1; out.push(r); } });
     }
-    ((slide && slide.blocks) || []).forEach(function (b) { add(b.refs); });
+    ((slide && slide.blocks) || []).forEach(function (b) {
+      add(b.refs);
+      // G3 66: a point of a list or a row card carries its own refs (the objective slide's figures): they are the slide's sources too
+      (Array.isArray(b && b.items) ? b.items : []).forEach(function (it) { if (it && typeof it === 'object' && !Array.isArray(it) && Array.isArray(it.refs)) add(it.refs); });
+    });
     ((slide && slide.claims) || []).forEach(function (c) { add(c.refs); });
     return out;
   }
@@ -5575,7 +5579,8 @@ var DeckSlide = (function () {
     L.refsOf(sl).forEach(function (r) { if (isObj(ev[r])) list.push(L.plainEvidence(r, ev[r])); else missing++; });
     var figs = DeckBooth.figuresOn(sl, ev).filter(function (f) { return f.number; });
     var open = figs.filter(function (f) { return !f.traced && (!f.basis || f.basis === 'sourced'); });
-    return { sources: list, missing: missing, figures: figs.length, untraced: open.map(function (f) { return f.text; }) };
+    var fn = arr(sl.footnotes).filter(function (k) { return typeof k === 'number' || (typeof k === 'string' && /^\w{1,6}$/.test(k)); });   // what its footer shows
+    return { sources: list, missing: missing, figures: figs.length, untraced: open.map(function (f) { return f.text; }), cites: fn.map(function (k) { return '[' + k + ']'; }).join(' ') };
   }
   /** Why the slide is in the deck: what in the brief it answers, its place in the story and whether a person asked for it. */
   function whyOf(data, sid) {
@@ -8989,7 +8994,7 @@ var DeckSources = (function () {
       acts + box + state + undoAgain +
       bsec('What it says', blist(m.says.map(function (x) { return x.ph ? '<span class="ph"><i>To supply</i>' + esc(x.text) + '</span>' : esc(x.text); })) || bnote('No words on this slide.')) +
       bsec('Pictures on this slide', picBlock(s, sid)) +
-      '<div id="svBuilt" tabindex="-1" data-built-from><h4>Built from</h4>' + slideBuiltFrom(s, sid) + figs + bnote(bf.sources.length || bf.missing ? LINE_HINT : SLIDE_NO_SOURCE) + '</div>' +
+      '<div id="svBuilt" tabindex="-1" data-built-from><h4>Built from</h4>' + slideBuiltFrom(s, sid) + figs + bnote(bf.sources.length || bf.missing ? LINE_HINT : bf.cites ? 'The slide cites ' + bf.cites + '. ' + LINE_HINT : SLIDE_NO_SOURCE) + '</div>' +
       '<div id="svWhy" tabindex="-1" data-why><h4>Why this slide</h4>' + whyBody + '</div>' +
       bsec('Layout', layBody) +
       '<div data-slide-notes-sec><h4>Speaker notes</h4>' + notesBody + '</div>' +
