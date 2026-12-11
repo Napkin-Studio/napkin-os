@@ -94,3 +94,8 @@
    still reads when the canvas is zoomed out, and shrinks with the card below that. */
 .nd-plate { position: absolute; left: -1px; bottom: 100%; z-index: 2; display: flex; transform: scale(calc(.7 / clamp(.5, var(--nz, 1), 1))); transform-origin: 0 100%; pointer-events: none; }
 .nd-plate .fr-plate { cursor: default; }
+
+/* Open in … on a card is the person's to click (features/pt-upstream-node-open.clan; Shrey 2026-12-11, "check when I click go to
+   brief/research/ideation on the node, it actually works"): the node layer gives the canvas every pointer event it does not claim
+   (canvas/nodes/nodes.css), so without this a click on the link selected the node and its Booth showed the brief. */
+.node-layer .bn-link, .node-layer .tn-link, .node-layer .rs-link { pointer-events: auto; }
