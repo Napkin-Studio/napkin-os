@@ -176,8 +176,11 @@ PLACE_WORDS = re.compile(
 CAST_TAG = re.compile(r"@cast\b", re.I)
 # A recast ask's options (frame_edit and the Image editor's region_edit on a shot's frame).
 RECAST_VALUES = ("redraw", "edit")
-# Words that take one thing from a picture: "like @x", "@x's", "the dress of @x", "from @x", "as in @x".
-DONOR = re.compile(r"(?:\blike|\bfrom|\bas in|\bof)\s+@([a-z][a-z0-9_]{2,15})\b|@([a-z][a-z0-9_]{2,15})'s\b")
+# Words that take one thing from a picture: "like @x", "@x's", "the dress of @x", "from @x", "as in @x". A possessive
+# that says where something is by the person ("at @maeve_front's feet", "by @tom's side") takes nothing from them: the
+# Producer's live test (2026-12-11) had Maeve sent as an object for "the dog at @maeve_front's feet".
+_BY_THE_PERSON = r"(?:feet|foot|side|sides|shoulders?|lap|knees?|heels?|arms|elbows?|left|right)\b"
+DONOR = re.compile(r"(?:\blike|\bfrom|\bas in|\bof)\s+@([a-z][a-z0-9_]{2,15})\b|@([a-z][a-z0-9_]{2,15})'s\b(?!\s+" + _BY_THE_PERSON + ")")
 
 
 
