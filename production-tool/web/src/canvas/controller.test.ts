@@ -755,3 +755,54 @@ describe('a picture deleted on the canvas stops counting, and its undo brings it
     await s.close()
   })
 })
+
+// The Producer's cast boards (features/pt-producer.clan; live test 2026-12-11: one tall column, labels on captions, the
+// Locations board under the Script node).
+describe('the Producer places its cast on boards', () => {
+  it('makes a new board in free canvas, clear of the nodes there', async () => {
+    const t = setup()
+    // A node where + New board would put the board (the middle of the view).
+    t.canvas.els = [{ id: 'script', type: 'rectangle', x: 700, y: 700, width: 600, height: 600, isDeleted: false, frameId: null, customData: { kind: 'script', id: 's1' } } as unknown as El]
+    const b = await t.ctrl.boardFor('location')
+    const f = t.canvas.els.find((e) => e.id === b.frameId)!
+    const hit = (a: El, c: El) => a.x < c.x + c.width && c.x < a.x + a.width && a.y < c.y + c.height && c.y < a.y + a.height
+    expect(hit(f, t.canvas.els.find((e) => e.id === 'script')!)).toBe(false)
+    expect(t.doc.get().boards[b.boardId]).toMatchObject({ title: 'Locations', purpose: 'location' })
+  })
+
+  it('gives each person a row of their own, wide enough for their views, with room above it for its label', async () => {
+    const t = setup()
+    const b = await t.ctrl.boardFor('character')
+    const f0 = t.canvas.els.find((e) => e.id === b.frameId)!
+    t.ctrl.placeReference(b.frameId, 'job_maeve', { key: 'maeve', variant: 'front', role: 'character' }, { w: 4, h: 5 })
+    t.ctrl.placeReference(b.frameId, 'job_tom', { key: 'tom', variant: 'front', role: 'character' }, { w: 4, h: 5 })
+    const el = (id: string) => t.canvas.els.find((e) => e.id === id)!
+    const maeve = el('job_maeve')
+    const tom = el('job_tom')
+    const f = el(b.frameId)
+    // Rows, one under the other, each with room for its label above it.
+    expect(tom.y).toBeGreaterThanOrEqual(maeve.y + maeve.height + 80)
+    expect(maeve.y).toBeGreaterThanOrEqual(f0.y + 80)
+    // The board holds a whole row: the front and three views side by side.
+    expect(f.x + f.width).toBeGreaterThanOrEqual(maeve.x + 4 * maeve.width + 3 * 40)
+    expect([maeve.frameId, tom.frameId]).toEqual([b.frameId, b.frameId])
+    // Her views, made later, land in her row beside her front.
+    await systemUpdate(t.doc, (d) => { d.refs.r_m = { id: 'r_m', v: 1, field_v: {}, key: 'maeve', variant: 'front', role: 'character', asset: SHA('a'), node: 'job_maeve' } })
+    t.ctrl.placeViews('maeve', ['three-quarter', 'side', 'back'], { 'three-quarter': 'v1', side: 'v2', back: 'v3' })
+    const views = ['v1', 'v2', 'v3'].map(el)
+    expect(views.map((v) => v.y)).toEqual([maeve.y, maeve.y, maeve.y])
+    expect(views.map((v) => v.frameId)).toEqual([b.frameId, b.frameId, b.frameId])
+    expect(views[0].x).toBeGreaterThan(maeve.x + maeve.width - 1)
+  })
+
+  it('puts the wides of the places side by side in one row', async () => {
+    const t = setup()
+    const b = await t.ctrl.boardFor('location')
+    t.ctrl.placeReference(b.frameId, 'job_a', { key: 'harbour', variant: 'wide', role: 'location' }, { w: 16, h: 9 })
+    t.ctrl.placeReference(b.frameId, 'job_b', { key: 'kitchen', variant: 'wide', role: 'location' }, { w: 16, h: 9 })
+    const a = t.canvas.els.find((e) => e.id === 'job_a')!
+    const c = t.canvas.els.find((e) => e.id === 'job_b')!
+    expect(c.y).toBe(a.y)
+    expect(c.x).toBeGreaterThan(a.x + a.width)
+  })
+})

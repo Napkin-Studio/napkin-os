@@ -216,7 +216,9 @@ export function mockShotList(script: string, targetS: number, names: string[] = 
     if (k) {
       return {
         id: k.shot.id, kind: k.shot.kind ?? 'shot', duration_s, camera, action: k.action.slice(0, 300),
-        refs: (k.shot.refs?.length ? k.shot.refs : names).slice(0, 9), beats,
+        // A kept shot names who its words show, as the director does on a re-plan (features/pt-producer.clan: a re-plan
+        // that named everyone in every shot gave everyone views).
+        refs: (k.shot.refs?.length ? k.shot.refs : names.filter((n) => new RegExp(`\\b${n.split('_')[0]}\\b`, 'i').test(k.action))).slice(0, 9), beats,
       }
     }
     const said = pieces[i - kept.length]

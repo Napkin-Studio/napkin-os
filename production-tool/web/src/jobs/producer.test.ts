@@ -11,15 +11,15 @@ import { newId } from '../lib/ulid'
 import { currentFrame, jobsList, mainStoryboard, mainVideo, refNamed, scriptText, shotsOf } from '../model/selectors'
 import { MockRelay, type MockRenderer } from '../relay/mock'
 import { RelayError } from '../relay'
-import { addRef, addScene, snapshotDoc } from '../test/jobFixtures'
+import { addRef, addScene, addShots, planned, snapshotDoc } from '../test/jobFixtures'
 import { MAYA, modelStore, seedStages } from '../test/model'
 import { newBrief } from '../brief/model'
 import { checkOfInput, type CheckInput, type PictureCheck } from './check'
 import { startFollow } from './follow'
 import { drawFrame, type FrameDeps } from './frames'
 import {
-  carryOn, closeProducer, continueProducer, goProducer, itemState, keyOfName, onlySentNames, openProducer, personWords, producerBlocked, producerDoing,
-  producerView, stopProducer,
+  carryOn, closeProducer, continueProducer, continueToClips, filmInputs, frameExpect, goProducer, itemState, keyOfName, onlySentNames, openProducer, personWords,
+  placeWords, PLAN_WORDS, producerBlocked, producerDoing, producerView, reopenLast, shortName, stopProducer, usedYours,
 } from './producer'
 import { producerCanvas, type ProducerCanvas } from './producerCanvas'
 import { JobRunner } from './runner'
@@ -62,6 +62,7 @@ function fakeCanvas(doc: DocumentStore, placed: Placed[] = []): ProducerCanvas {
     has: () => true,
     reveal: () => {},
     revealClear: () => {},
+    focus: () => {},
   }
 }
 
@@ -160,7 +161,7 @@ describe('Make it for me: the whole run, up to clips', () => {
     const s = await setup()
     await s.go()
     await s.settle()
-    expect(s.stages).toEqual(['script', 'plan', 'cast', 'replan', 'frames', 'done'])
+    expect(s.stages).toEqual(['script', 'plan', 'cast', 'replan', 'views', 'frames', 'done'])
     // The plan, the cast's pictures, the plan again, then the frames; never a clip.
     const ops = s.ops()
     expect(ops[0]).toBe('shot_list')
@@ -591,6 +592,94 @@ describe('the box\'s words', () => {
     await s.go()
     await s.settle()
     expect(s.placed.filter((p) => p.kind === 'remove').map((p) => p.ids[0])).toContain(orphan)
+  })
+})
+
+describe('live test round 2 (2026-12-11)', () => {
+  it('lists the views after the plan again, from who is in two shots of the final plan', async () => {
+    const s = await setup()
+    await s.go()
+    for (let i = 0; i < 20 && s.run()!.stage !== 'cast'; i++) await s.land()
+    expect(s.run()!.items.some((i) => i.view)).toBe(false)
+    // The person rewrites shot 2 before the plan again: Tom pours the tea, Maeve is in one shot now.
+    const shot2 = shotsOf(s.doc.get())[1]
+    await updateDoc(s.doc, (d) => { Object.assign(d.shots[shot2.id], { action: 'Tom pours the tea at the window.', last_writer: 'human:p_test01' }) })
+    await s.settle()
+    expect(s.run()!.items.filter((i) => i.view).map((i) => i.id).sort()).toEqual(['ref:tom:back', 'ref:tom:side', 'ref:tom:three-quarter'])
+    // The views were sent after the plan again.
+    const plans = jobsList(s.doc.get()).filter((j) => j.op === 'shot_list').map((j) => j.created_at).sort()
+    for (const j of jobsList(s.doc.get()).filter((x) => x.op === 'view')) expect(j.created_at >= plans[1]).toBe(true)
+  })
+
+  it('a frame sends only the pictures of the people and place its shot names', async () => {
+    const s = await setup()
+    await s.go()
+    await s.settle()
+    const d = s.doc.get()
+    const shots = shotsOf(d)
+    const frameOf = (i: number) => sent(s, s.run()!.items.find((x) => x.shotId === shots[i].id)!.tries[0].job)!
+    const keys = (i: number) => [...new Set((frameOf(i).input.refs ?? []).map((r) => r.name?.split('_')[0]).filter(Boolean))].sort()
+    // Shot 3 is Tom's; shot 1 Maeve's. The harbour is every shot's place (its scene heading).
+    expect(shots[2].action).toMatch(/Tom/)
+    expect(keys(2)).not.toContain('maeve')
+    expect(keys(0)).not.toContain('tom')
+    expect(keys(0)).toContain('maeve')
+  })
+
+  it('a frame is checked against its shot and the looks, never the sheet\'s props', () => {
+    const d = structuredClone(snapshotDoc().get()) as ProductionDocument
+    addShots(d, [planned('Biscuit sleeps at Maeve\'s feet.')])
+    const sb = mainStoryboard(d)!
+    sb.continuity = { people: [{ name: 'Maeve', look: 'a woman in her sixties', wardrobe: 'navy corduroy trousers', props: 'a mug of tea' }] }
+    const e = frameExpect(d, sb.id, shotsOf(d)[0])
+    expect(e).toMatch(/^Shot 1\.\nBiscuit sleeps at Maeve's feet\./)
+    expect(e).toMatch(/Look: Maeve, a woman in her sixties; wears navy corduroy trousers\./)
+    expect(e).not.toMatch(/mug|carries/)
+  })
+
+  it('a place is one view; the plan asks for each set to be its own place', async () => {
+    const w = placeWords({ name: 'Lighthouse', look: 'white tower; inside, an old kitchen' }, 'lighthouse')
+    expect(w.words).toMatch(/One single continuous view: no insets, split panels or collage\./)
+    expect(w.expect).toMatch(/no insets, split panels or collage/)
+    const s = await setup()
+    await s.go()
+    await s.settle()
+    const plans = jobsList(s.doc.get()).filter((j) => j.op === 'shot_list')
+    for (const p of plans) expect(sent(s, p.id)!.input.text).toContain(PLAN_WORDS)
+  })
+
+  it('"Used yours" never lists the run\'s own pictures', async () => {
+    const s = await setup()
+    await s.go()
+    await s.settle()
+    const used = usedYours(filmInputs(s.doc.get(), s.videoId), s.run()!)
+    expect(used).not.toMatch(/@maeve|@tom|@harbour/)
+  })
+
+  it('keeps the last run\'s report after Continue to clips, until a new run starts; the Film reopens it', async () => {
+    const s = await setup()
+    await s.go()
+    await s.settle()
+    const id = s.run()!.id
+    await continueToClips(s.deps)
+    expect(s.ui.get().producer).toBeUndefined()
+    expect(s.ui.get().producerLast?.id).toBe(id)
+    s.ui.update((u) => { u.following = undefined })
+    expect(reopenLast(s.deps, s.videoId)).toBe(true)
+    expect(s.ui.get().producer?.id).toBe(id)
+    closeProducer(s.deps)
+    openProducer(s.deps, s.videoId)
+    expect(s.ui.get().producerLast).toBeUndefined()
+  })
+
+  it('names the storyboard after the film: the script\'s title, the brief\'s, or a quoted title in the line', () => {
+    const d = structuredClone(snapshotDoc().get()) as ProductionDocument
+    const t = newId('text')
+    d.texts = { [t]: { id: t, v: 1, field_v: {}, node: 'el', words: "Kilbeg Tea, 'Stay a while'. A 20-second film." } }
+    const v = mainVideo(d)!.id
+    const l = newId('link')
+    d.links[l] = { id: l, v: 1, field_v: {}, from: { kind: 'text', id: t }, to: { kind: 'video', id: v }, role: 'note' }
+    expect(shortName(d, { videoId: v })).toBe('Stay a while')
   })
 })
 

@@ -6,7 +6,8 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ServicesContext, ShellContext, type Services } from '../app/context'
-import { VideoCard } from '../canvas/nodes/cards'
+import { StoryboardCard, VideoCard } from '../canvas/nodes/cards'
+import { CardChromeContext, DEFAULT_CHROME } from '../canvas/nodes/cardChrome'
 import { CONFIGS } from '../contracts/load'
 import type { Config, ProductionDocument } from '../contracts/types'
 import { SnapshotStore, systemUpdate } from '../doc/store'
@@ -98,12 +99,13 @@ describe('the Film card: Make it for me', () => {
   })
 
   it('making: the card says what the Producer is doing; the box shows the steps and Stop', async () => {
-    const m = await mount({ run: (d) => run(d, { stage: 'cast' }) })
+    const m = await mount({ run: (d) => { mainStoryboard(d)!.title = 'Stay a while'; return run(d, { stage: 'cast' }) } })
     expect(m.card().textContent).toContain('The Producer is making the cast and sets')
     expect(button(m.card(), /Make it for me/)).toBeUndefined()
     const box = m.box()!
     expect([...box.querySelectorAll('.pb-step')].map((x) => x.className.split(' ')[1])).toEqual(['done', 'done', 'now', 'wait', 'now'])
-    // The storyboard by the name its card shows ("on the Stay a while storyboard", mock producer-v1).
+    // The storyboard by its own short name ("on the Stay a while storyboard", mock producer-v1); a long or default one says
+    // "on the storyboard".
     expect(box.textContent).toContain('on the Stay a while storyboard.')
     expect(button(box, /^Stop$/)).toBeDefined()
   })
@@ -165,6 +167,74 @@ describe('the Film card: Make it for me', () => {
     expect(button(box, /Continue to clips/)!.disabled).toBe(false)
     expect(button(m.card(), /Continue to clips/)).toBeDefined()
     expect(m.card().textContent).toContain('1 picture flagged for you to check.')
+  })
+
+  it('after the box closes, the Film card offers "See the last run", which reopens its report', async () => {
+    const m = await mount()
+    act(() => m.ui.update((u) => { u.producerLast = run(m.doc.get(), { stage: 'done', storyboardId: mainStoryboard(m.doc.get())!.id, planJob: 'x' }) }))
+    m.render()
+    const see = button(m.card(), /See the last run/)!
+    expect(button(m.card(), /Make it for me/)).toBeDefined()
+    act(() => see.click())
+    m.render()
+    expect(m.ui.get().producer?.stage).toBe('done')
+    expect(m.box()?.querySelector('.pb-report')).not.toBeNull()
+  })
+
+  it('a flagged frame is outlined with CHECK on its storyboard', async () => {
+    const m = await mount({
+      run: (d) => {
+        addShots(d, [planned('One.'), planned('Two.')])
+        const shot = shotsOf(d)[1]
+        const base = { v: 1, field_v: {}, op: 'frame', state: 'completed', node: { kind: 'shot', id: shot.id }, started_by: 'human:p', tenant_id: 't', nonce: 'n', crew: 'fin', parent_ids: [], input_hashes: [], created_at: '' }
+        const a = newId('job')
+        const b = newId('job')
+        d.jobs[a] = { ...base, id: a } as never
+        d.jobs[b] = { ...base, id: b } as never
+        return run(d, { stage: 'done', storyboardId: mainStoryboard(d)!.id, planJob: 'x', items: [{ id: `frame:${shot.id}`, kind: 'frame', shotId: shot.id, expect: '', tries: [{ job: a, verdict: 'fix' }, { job: b, verdict: 'fix' }] }] })
+      },
+    })
+    const sbEl = document.createElement('div')
+    document.body.appendChild(sbEl)
+    const services = { doc: m.doc, ui: m.ui, runner: { subscribe: () => () => {}, getVersion: () => 0, liveInfo: () => undefined }, project: { id: 'p1' }, remoteConfig: null, relay: {} } as unknown as Services
+    const shell = { index: { get: () => ({ name: 'Stay a while' }), subscribe: () => () => {} } }
+    const r2 = createRoot(sbEl)
+    act(() => r2.render(createElement(ShellContext.Provider, { value: shell as never }, createElement(ServicesContext.Provider, { value: services },
+      createElement(StoryboardCard, { onOpen: () => {} })))))
+    const tiles = [...sbEl.querySelectorAll('.bl-frame')]
+    expect(tiles.map((t) => t.classList.contains('flag'))).toEqual([false, true])
+    expect(tiles[1].querySelector('.bl-flagdot')?.textContent).toBe('Check')
+    act(() => r2.unmount())
+  })
+
+  it('says "Needs your call" only when the Director agent asks: a film with only a line linked does not', async () => {
+    const doc = snapshotDoc()
+    const v2 = newId('video')
+    const v3 = newId('video')
+    await systemUpdate(doc, (d) => {
+      for (const v of [v2, v3]) d.videos[v] = { ...structuredClone(mainVideo(d)!), id: v, title: 'Film' }
+      const t = newId('text')
+      d.texts ??= {}
+      d.texts[t] = { id: t, v: 1, field_v: {}, node: 'el_line', words: "Kilbeg Tea, 'Stay a while'." }
+      const l = newId('link')
+      d.links[l] = { id: l, v: 1, field_v: {}, from: { kind: 'text', id: t }, to: { kind: 'video', id: v2 }, role: 'note' }
+    })
+    const ui = new SnapshotStore<UiState>(initialUi())
+    const services = { doc, ui, runner: { subscribe: () => () => {}, getVersion: () => 0, liveInfo: () => undefined }, project: { id: 'p1' }, remoteConfig: null, relay: {} } as unknown as Services
+    const chrome = { ...DEFAULT_CHROME, PromptStart: () => createElement('div', { className: 'start' }) }
+    const shell = { index: { get: () => ({ name: 'Stay a while' }), subscribe: () => () => {} } }
+    const tagOf = (id: string) => {
+      const el = document.createElement('div')
+      document.body.appendChild(el)
+      const r = createRoot(el)
+      act(() => r.render(createElement(ShellContext.Provider, { value: shell as never }, createElement(ServicesContext.Provider, { value: services },
+        createElement(CardChromeContext.Provider, { value: chrome }, createElement(VideoCard, { id, onOpen: () => {} }))))))
+      const tag = el.querySelector('.paper-tag')?.textContent ?? null
+      act(() => r.unmount())
+      return tag
+    }
+    expect(tagOf(v3)).toBe('Needs your call')
+    expect(tagOf(v2)).toBeNull()
   })
 
   it('minimises to a pill and opens again', async () => {

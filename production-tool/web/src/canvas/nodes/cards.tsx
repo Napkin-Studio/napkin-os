@@ -9,9 +9,10 @@
 import { compileFor, readCut } from '../../rooms/timelineModel'
 import { useContext, useState, type CSSProperties, type ReactNode } from 'react'
 import { useDoc, useJobsTick, useServices, useUi } from '../../app/context'
-import { producerBusy } from '../../jobs/producer'
+import { flaggedFrames, producerBusy } from '../../jobs/producer'
 import { FilmPro } from './FilmPro'
 import { useProducerOn } from './useProducerOn'
+import { promptState } from '../../ui/prompt/promptFlow'
 import { discardDraft, keep as keepDraft } from '../../script/skye'
 import { draftLines } from '../../script/skyeBoothModel'
 import { cameraLabel } from '../../jobs/frameEdit'
@@ -162,6 +163,8 @@ export function StoryboardCard({ id, onOpen, openButton }: { id?: string; onOpen
   const sbScript = sb ? scriptOfStoryboard(doc, sb.id) : undefined
   const from = planSource(sbScript ? scriptText(doc, sbScript.id) : '', !!(sb && briefOf(doc, sb.id)))
   const brandAsk = !!sb && !!brandQuestion(doc, sb.id)
+  // The frames the Producer flagged (its run, or the last one's report): outlined with CHECK (mock producer-v1).
+  const flaggedShots = flaggedFrames(doc, ui.producer ?? ui.producerLast, sb?.id)
   // Its own name when it has one ("Cut-down · 9:16"); the main one is "Storyboard · 16:9" (mock).
   const own = sb?.title?.trim() && sb.title.trim() !== 'Storyboard' && !/^untitled/i.test(sb.title.trim()) ? sb.title.trim() : undefined
   return (
@@ -172,7 +175,7 @@ export function StoryboardCard({ id, onOpen, openButton }: { id?: string; onOpen
       className={planning || drawingIdx >= 0 ? 'writing' : ''} tag={asking ? 'Needs your call' : undefined} inputs={<InputsStrip nodeId={sb?.id} />} style={{ height: brandAsk ? 226 : 194 }}>
       {shots.length ? (
         <div className="bl-strip">
-          {shots.slice(0, strip.shown).map((s, i) => <FrameTile key={s.id} shot={s} n={i + 1} drawing={i === drawingIdx} renderVersion={landedRender} />)}
+          {shots.slice(0, strip.shown).map((s, i) => <FrameTile key={s.id} shot={s} n={i + 1} drawing={i === drawingIdx} renderVersion={landedRender} flagged={flaggedShots.has(s.id)} />)}
           {strip.more > 0 && <figure className="bl-frame bl-more" title={`${strip.more} more shots: open the Storyboard to see them all`}><span className="bl-noframe">+{strip.more}</span><figcaption>more</figcaption></figure>}
         </div>
       ) : <Start kind="storyboard" id={sb?.id} fallback={<p className="bl-excerpt faint">No shots yet · write the script, then plan shots.</p>} />}
@@ -207,11 +210,12 @@ function BrandAsk({ storyboardId }: { storyboardId: string }) {
   )
 }
 
-function FrameTile({ shot, n, drawing, renderVersion }: { shot: Shot; n: number; drawing: boolean; renderVersion?: number }) {
+function FrameTile({ shot, n, drawing, renderVersion, flagged = false }: { shot: Shot; n: number; drawing: boolean; renderVersion?: number; flagged?: boolean }) {
   const doc = useDoc()
   const url = useBlobUrl(currentFrame(doc, shot)?.asset)
   return (
-    <figure className="bl-frame">
+    <figure className={`bl-frame ${flagged ? 'flag' : ''}`} title={flagged ? 'The Producer flagged this frame for you to check' : undefined}>
+      {flagged && <span className="bl-flagdot">Check</span>}
       {/* A frame being drawn shows the Camera agent at work, never the loader (ui-behaviour 6.5). */}
       {url && !drawing ? <img src={url} alt="" /> : <span className={`bl-noframe ${drawing ? 'run' : ''}`} aria-label={drawing ? 'The Camera agent is drawing this frame' : shot.kind === 'end_card' ? `End card${renderVersion ? `, in ad render v${renderVersion}` : ', set in type when the ad renders'}` : undefined}>{drawing ? '' : shot.kind === 'end_card' ? renderVersion ? `End card · in render v${renderVersion}` : 'End card · set in type' : 'No frame yet'}</span>}
       <figcaption>{n} · {drawing ? 'drawing' : shot.kind === 'end_card' ? 'end card' : cap(cameraLabel('size', shot.camera.size))}</figcaption>
@@ -251,14 +255,19 @@ export function VideoCard({ id, onOpen, openButton }: { id?: string; onOpen: () 
   // A video a script drives with no storyboard yet (mock Asks): "from Script · no storyboard".
   const fromScript = !sb && !!video && Object.values(doc.links ?? {}).some((l) => l.role === 'drives' && l.from.kind === 'script' && l.to.kind === 'video' && l.to.id === video.id)
   // Dex's ask on a video with no storyboard (3.17) is read whole: the card grows over what is below it.
-  const asking = !planning && !!video && !!chrome.PromptStart && isEmptyNode(doc, 'video', video.id) && (!sb || !!waitsOnScriptAsk(doc, video.id))
+  // What the Film's start shows (ui/prompt/promptFlow.ts promptState): it grows only when it shows something, and says
+  // "Needs your call" only for the Director agent's questions (live test 2026-12-11: the tag stayed after a line was linked
+  // and the question had gone).
+  const start = video ? promptState(doc, 'video', video.id) : null
+  const asking = !planning && !!video && !!chrome.PromptStart && isEmptyNode(doc, 'video', video.id) && (!sb || !!waitsOnScriptAsk(doc, video.id)) && !!start
+  const question = asking && (start?.show === 'video-block' || start?.show === 'video-script')
   // Pro mode (features/pt-producer.clan): Make it for me at the card's foot; the card grows to hold it.
   const pro = useProducerOn() && !!video
   const producing = !!video && ui.producer?.videoId === video.id && producerBusy(ui.producer)
   return (
     <Card icon="video" kind="Film" name={title} meta={fromScript ? 'from Script · no storyboard' : total ? `${total.toFixed(1)} s` : undefined} onOpen={onOpen} openButton={openButton}
       className={[asking ? 'asking' : '', pro ? 'pro' : '', planning || takeRunning || clipRunning || producing ? 'writing' : ''].filter(Boolean).join(' ')}
-      tag={asking ? 'Needs your call' : undefined} inputs={<InputsStrip nodeId={video?.id} />} style={asking || pro ? { minHeight: 194 } : { height: 194 }}>
+      tag={question ? 'Needs your call' : undefined} inputs={<InputsStrip nodeId={video?.id} />} style={asking || pro ? { minHeight: 194 } : { height: 194 }}>
       {planning ? <AtWork agent="dex" line="The Director agent is planning the shots from the script" /> : <Start kind="video" id={video?.id} fallback={
         <div className="bl-videorow">
           <span className="bl-poster">

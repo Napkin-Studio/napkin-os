@@ -467,6 +467,10 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
 .ub-plan li .faint { font-size: 12px; }
 /* The Producer's box (Pro mode, features/pt-producer.clan; mock producer-v1): the update box's shell, its steps, its report. */
 .producerbox { gap: 12px; }
+/* The head on one line: the title whole, the film's name cut with an ellipsis (live test 2026-12-11: "Make it / for me"). */
+.producerbox > .row:first-child { flex-wrap: nowrap; min-width: 0; }
+.producerbox > .row:first-child b { white-space: nowrap; flex: none; }
+.producerbox > .row:first-child .faint { min-width: 0; flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .producerbox .pb-from { font-size: 12px; }
 .pb-plan { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .pb-step { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 2px 8px; align-items: start; }

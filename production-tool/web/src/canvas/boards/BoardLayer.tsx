@@ -32,6 +32,8 @@ type Sized = CanvasAdapter & {
   onBoardEvent?: (cb: (e: { kind: 'full' | 'left' | 'held'; board: string; ids: string[] }) => void) => () => void
   undoScene?: (dir: 'undo' | 'redo') => boolean
 }
+/** Below this zoom a board's "Made for you" tag is not shown. */
+const MADE_TAG_ZOOM = 0.35
 /** The board bar never goes higher than this (screen pixels in the canvas): the top bar is above it. */
 const BAR_TOP = 104
 /** How long "Board is full · Resize" and "… left the board · Undo" stay. */
@@ -324,7 +326,8 @@ export function BoardLayer({ canvas, inset = 0, tick = 0 }: { canvas: CanvasAdap
         return <div className="bd-draft" style={{ left: a.x, top: a.y, width: Math.abs(draw.b.x - draw.a.x) * view.zoom, height: Math.abs(draw.b.y - draw.a.y) * view.zoom }} />
       })()}
       {/* Boards the Producer made, until the person touches them (features/pt-producer.clan). */}
-      {!!madeForYou?.length && canvas.elements().filter(isBoard).map((f) => {
+      {/* Zoomed far out the tags would sit on each other (live test 2026-12-11): shown from MADE_TAG_ZOOM up. */}
+      {!!madeForYou?.length && view.zoom >= MADE_TAG_ZOOM && canvas.elements().filter(isBoard).map((f) => {
         const id = boardIdOf(f)
         if (!id || !madeForYou.includes(id)) return null
         const c = chipOf(f as FrameEl, view.zoom)

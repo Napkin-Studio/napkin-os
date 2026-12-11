@@ -73,7 +73,7 @@ function Box({ onMinimise }: { onMinimise: () => void }) {
   const sb0 = run.storyboardId ? doc.storyboards[run.storyboardId] : storyboardOfVideo(doc, run.videoId)
   // The storyboard and the Film by the names their cards show (cards.tsx VideoCard): their own, else the ad's.
   const sbName = sb0 && !sb0.implicit ? chrome.title(sb0.title, 'Storyboard', project) : undefined
-  const v = producerView(doc, run, sbName)
+  const v = producerView(doc, run)
   const film = doc.videos[run.videoId]
   const title = sbName && sbName !== 'Storyboard' && run.videoId === mainVideo(doc)?.id ? sbName : chrome.title(film?.title, 'Film', project)
   const making = !run.reviewing && !run.stopped && run.stage !== 'done'
@@ -176,7 +176,12 @@ function FlagCard({ doc, it, storyboardId }: { doc: ProductionDocument; it: Prod
   const what = it.kind === 'frame' ? `Frame ${shotNumber(doc, it.shotId)}` : itemName(doc, it)
   const problem = checked?.problems?.[0]
   const show = () => {
-    if (it.kind === 'frame' && storyboardId) canvasActions.fitTo({ kind: 'storyboard', id: storyboardId })
+    // The frame is outlined with CHECK on its storyboard (cards.tsx FrameTile): the storyboard is selected and in view.
+    if (it.kind === 'frame' && storyboardId) {
+      const c = producerCanvas.get()
+      if (c) c.focus({ kind: 'storyboard', id: storyboardId })
+      else canvasActions.fitTo({ kind: 'storyboard', id: storyboardId })
+    }
     else if (shown) producerCanvas.get()?.reveal([shown.job])
   }
   return (

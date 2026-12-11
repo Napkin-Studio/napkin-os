@@ -194,3 +194,9 @@ html[data-theme='dark'] .bl-draft-hd { color: var(--ag-acc, #F6E36B); }
 .bl-card .paper-tag.made { background: var(--tool-soft); color: var(--tool-ink); border-color: color-mix(in srgb, var(--tool) 40%, transparent); }
 /* A row's label on a Characters or Locations board (mock producer-v1): the key chip's look, not a button. */
 .node-layer .nl-keychip.nl-rowlabel { cursor: default; pointer-events: none; font: 500 11.5px var(--font-mono, var(--f-mono, ui-monospace, monospace)); color: var(--muted); }
+/* A frame the Producer flagged (mock producer-v1 .pic.flag): outlined, with CHECK in its corner. */
+.bl-frame.flag { position: relative; }
+.bl-frame.flag img, .bl-frame.flag .bl-noframe { outline: 2px solid var(--warn); outline-offset: 1px; }
+.bl-frame .bl-flagdot { position: absolute; top: 3px; right: 3px; z-index: 1; font: 700 8px/13px var(--font-mono); letter-spacing: .06em; text-transform: uppercase;
+  background: var(--warn); color: var(--card); border-radius: 3px; padding: 0 4px; }
+.film-pro-row { display: inline-flex; align-items: center; gap: 6px; }

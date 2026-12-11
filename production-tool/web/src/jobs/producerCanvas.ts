@@ -24,6 +24,8 @@ export interface ProducerCanvas {
   has(nodeId: string): boolean
   /** Bring these nodes into view. */
   reveal(ids: string[]): void
+  /** Select a node and bring it into view (Show me on a flagged frame: its storyboard). */
+  focus(end: { kind: 'storyboard'; id: string }): void
   /** Bring a node into view with this many screen pixels clear on its right (the box docks there). */
   revealClear(end: { kind: 'video'; id: string }, rightPx: number): void
 }

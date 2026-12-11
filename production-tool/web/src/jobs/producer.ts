@@ -43,14 +43,14 @@ import { assetRef } from './assets'
 import { checkJobInput, checkOf } from './check'
 import { startFollow } from './follow'
 import { claimsOf, drawFrame, needsFrame, type FrameDeps } from './frames'
-import { lookShot, names } from './looks'
+import { names } from './looks'
 import { planOrJoin, runningPlan } from './plan'
 import { producerCanvas, type CastPurpose, type ProducerCanvas } from './producerCanvas'
 import { nameAsset, ownShotList, scriptFromBrief, scriptFromLine } from './prompt'
 import { isActive } from './runner'
 import { briefInto, ownScript } from './scriptFirst'
 import { scriptOfVideo } from './scriptVideo'
-import { jobShot, namedInput } from './select'
+import { namedInput } from './select'
 import { viewInput, viewInputs } from './views'
 
 type Doc = ProductionDocument
@@ -189,6 +189,12 @@ export function itemState(d: Doc, it: ProducerItem): ItemState {
 const DONE_STATES: readonly ItemState[] = ['passed', 'unchecked', 'flagged', 'skipped']
 const doneItem = (d: Doc, it: ProducerItem) => DONE_STATES.includes(itemState(d, it))
 
+/** The shots whose frame a run flagged, on this storyboard. */
+export function flaggedFrames(d: Doc, run: ProducerRun | undefined, storyboardId: Id | undefined): Set<string> {
+  if (!run || !storyboardId || run.storyboardId !== storyboardId) return new Set()
+  return new Set(run.items.filter((i) => i.kind === 'frame' && i.shotId && itemState(d, i) === 'flagged').map((i) => i.shotId!))
+}
+
 /** "@biscuit_front", "frame 4". */
 export function itemName(d: Doc, it: ProducerItem): string {
   if (it.kind === 'frame') return `frame ${shotNumber(d, it.shotId)}`
@@ -208,6 +214,7 @@ export function producerDoing(d: Doc, run: ProducerRun): string {
     case 'script': return 'writing the script'
     case 'plan': return 'planning the shots'
     case 'replan': return 'naming the cast in each shot'
+    case 'views':
     case 'cast': return making ? `making ${itemName(d, making)}` : checking ? `checking ${itemName(d, checking)}` : 'making the cast and sets'
     case 'frames': {
       const now = frames.find(sent)
@@ -220,15 +227,17 @@ export function producerDoing(d: Doc, run: ProducerRun): string {
 /** One row of the box's step list. */
 export interface ProducerRow { key: string; state: 'done' | 'now' | 'wait' | 'flag'; title: string; sub?: string }
 
-const STAGES = ['script', 'plan', 'cast', 'replan', 'frames', 'done'] as const
+const STAGES = ['script', 'plan', 'cast', 'replan', 'views', 'frames', 'done'] as const
 const past = (run: ProducerRun, s: (typeof STAGES)[number]) => STAGES.indexOf(run.stage) > STAGES.indexOf(s)
 
 /** What the box and the card show: the steps with counts as the run learns them, and the report's numbers. */
 /** The storyboard's name as the box says it ("on the Stay a while storyboard"): its own title, else the film's (`name`,
  *  as the Film card titles it); a default title says just "the storyboard". */
+/** A storyboard name short enough for a step's line (live test 2026-12-11: the whole project title wrapped). */
+const NAME_MAX = 32
 const boardWords = (title: string | undefined) => {
   const t = title?.trim()
-  return t && !/^(storyboard( \d+)?|untitled.*|video|film)$/i.test(t) ? `the ${t} storyboard` : 'the storyboard'
+  return t && t.length <= NAME_MAX && !/^(storyboard( \d+)?|untitled.*|video|film)$/i.test(t) ? `the ${t} storyboard` : 'the storyboard'
 }
 
 /** `name`: the Film's name as its card shows it (the box passes it; absent, the storyboard's own title). */
@@ -258,13 +267,16 @@ export function producerView(d: Doc, run: ProducerRun, name?: string) {
       sub: past(run, 'script') ? (run.made.script ? `${plural(lines, 'line')}, kept on the Script node.` : 'Your script, as it is.') : undefined },
     { key: 'plan', state: rowState('plan'), title: past(run, 'plan') ? 'Shots planned' : 'Planning the shots',
       sub: past(run, 'plan') ? `${plural(shots.length, 'shot')} on ${boardWords(name ?? sb?.title)}.` : undefined },
-    { key: 'cast', state: rowState('cast'), title: past(run, 'cast') ? 'Cast and sets made' : 'Making the cast and sets',
-      sub: run.stage === 'cast' || past(run, 'cast')
-        ? refs.length ? `${castWords}: ${plural(refs.length, 'picture')}${past(run, 'cast') ? ', named and on the boards' : `, ${madeRefs} made`}.` : 'Nothing to make: your pictures cover everyone.'
-        : undefined },
-    { key: 'frames', state: run.stage === 'replan' && !stopped ? 'now' : rowState('frames'), title: past(run, 'frames') ? 'Frames drawn' : 'Drawing the frames',
-      sub: frames.length ? `${drawn} of ${frames.length} drawn.${nowFrame ? ` Now: frame ${frames.indexOf(nowFrame) + 1}.` : ''}` : run.stage === 'replan' ? 'Naming the cast in each shot first.' : undefined },
-    { key: 'check', state: flagged.length && run.stage === 'done' ? 'flag' : run.stage === 'done' ? 'done' : checked.length || run.stage === 'cast' || run.stage === 'frames' ? (stopped ? 'wait' : 'now') : 'wait',
+    // The cast and sets: the fronts and wides, the plan again so the shots name them, then the views (people in 2+ shots).
+    { key: 'cast', state: past(run, 'views') ? 'done' : ['cast', 'replan', 'views'].includes(run.stage) && !stopped && !run.reviewing ? 'now' : 'wait',
+      title: past(run, 'views') ? 'Cast and sets made' : 'Making the cast and sets',
+      sub: run.stage === 'replan' && !stopped ? `${madeRefs} of ${plural(refs.length, 'picture')} made. Now: naming them in each shot.`
+        : run.stage === 'cast' || past(run, 'cast')
+          ? refs.length ? `${castWords}: ${plural(refs.length, 'picture')}${past(run, 'views') ? ', named and on the boards' : `, ${madeRefs} made`}.` : 'Nothing to make: your pictures cover everyone.'
+          : undefined },
+    { key: 'frames', state: rowState('frames'), title: past(run, 'frames') ? 'Frames drawn' : 'Drawing the frames',
+      sub: frames.length ? `${drawn} of ${frames.length} drawn.${nowFrame ? ` Now: frame ${frames.indexOf(nowFrame) + 1}.` : ''}` : undefined },
+    { key: 'check', state: flagged.length && run.stage === 'done' ? 'flag' : run.stage === 'done' ? 'done' : checked.length || ['cast', 'views', 'frames'].includes(run.stage) ? (stopped ? 'wait' : 'now') : 'wait',
       title: 'Checking each picture',
       sub: checked.length || unchecked ? [`${checked.length} checked: ${firstTime} passed`, again ? `${again} made again and passed` : '', flagged.length ? `${flagged.length} flagged` : '', unchecked ? `${unchecked} not checked` : ''].filter(Boolean).join(', ') + '.' : undefined },
   ]
@@ -286,8 +298,18 @@ export function openProducer(deps: FrameDeps, videoId: Id): ProducerRun {
   const why = producerBlocked(d, deps.ui.get(), videoId)
   if (why) throw new Error(why)
   const run: ProducerRun = { id: newId('producer'), videoId, startedAt: new Date().toISOString(), stage: 'script', reviewing: true, made: { boards: {} }, reused: [], items: [] }
-  deps.ui.update((u) => { u.producer = run })
+  // A new run: the last one's report goes.
+  deps.ui.update((u) => { u.producer = run; u.producerLast = undefined })
   return run
+}
+
+/** "See the last run" on the Film card: the last closed run's box (its report, its flags and Show me) opens again. */
+export function reopenLast(deps: Pick<FrameDeps, 'ui'>, videoId: Id): boolean {
+  const ui = deps.ui.get()
+  const last = ui.producerLast
+  if (!last || last.videoId !== videoId || ui.producer) return false
+  deps.ui.update((u) => { u.producer = u.producerLast; u.producerLast = undefined })
+  return true
 }
 
 /** Go: the run starts. Refused while Update what follows runs. */
@@ -296,7 +318,8 @@ export async function goProducer(deps: ProducerDeps): Promise<void> {
   if (!run?.reviewing) return
   if (deps.ui.get().following) throw new Error('An update is running. Let it finish or stop it first.')
   note(deps, (r) => { r.reviewing = false; r.startedAt = new Date().toISOString() })
-  await continueProducer(deps)
+  // The run goes on by itself: the press is done once it has started (live test 2026-12-11: Stop stayed off a minute).
+  void continueProducer(deps)
 }
 
 /** Cancel before Go (nothing was made, the run goes), or Stop: it ends after the jobs running now. */
@@ -306,7 +329,7 @@ export async function stopProducer(deps: ProducerDeps): Promise<void> {
   if (run.reviewing) return void deps.ui.update((u) => { u.producer = undefined })
   if (run.stopped || run.stage === 'done') return
   note(deps, (r) => { r.cancel = true })
-  await continueProducer(deps)
+  void continueProducer(deps)
 }
 
 /** Carry on after a stop: from the next picture; a picture whose try failed is made again. */
@@ -315,12 +338,13 @@ export async function carryOn(deps: ProducerDeps): Promise<void> {
   if (!run?.stopped) return
   if (deps.ui.get().following) throw new Error('An update is running. Let it finish or stop it first.')
   note(deps, (r) => { r.stopped = undefined; r.cancel = undefined })
-  await continueProducer(deps)
+  void continueProducer(deps)
 }
 
-/** Close the box (a stopped run, or Done on the report). What was made stays, tagged until touched. */
-export function closeProducer(deps: FrameDeps) {
-  deps.ui.update((u) => { u.producer = undefined })
+/** Close the box (a stopped run, or Done on the report). What was made stays, tagged until touched; the run is kept as the
+ *  last one (its report, flags and Show me) until a new run starts. */
+export function closeProducer(deps: Pick<FrameDeps, 'ui'>) {
+  deps.ui.update((u) => { if (u.producer) u.producerLast = u.producer; u.producer = undefined })
 }
 
 /** The storyboard Update what follows works on (jobs/follow.ts reads the project's main storyboard). */
@@ -341,7 +365,7 @@ export async function continueToClips(deps: FrameDeps, config?: Config): Promise
   if (why) throw new Error(why)
   const first = shotsOf(d, run.storyboardId ?? storyboardOfVideo(d, run.videoId)!.id).find(needsFrame)
   if (!first) throw new Error('There are no shots to film yet.')
-  deps.ui.update((u) => { u.producer = undefined })
+  closeProducer(deps)
   await startFollow(deps, config, { steer: true, scope: { kind: 'after', item: { kind: 'clip', shotId: first.id } } })
 }
 
@@ -458,6 +482,7 @@ async function step(deps: ProducerDeps): Promise<void> {
     case 'plan': return planStage(deps, run, d)
     case 'cast': return castStage(deps, run, d)
     case 'replan': return replanStage(deps, run, d)
+    case 'views': return viewStage(deps, run, d)
     case 'frames': return frameStage(deps, run, d)
   }
 }
@@ -547,6 +572,38 @@ async function scriptStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
 
 // ── 2. the plan ──
 
+/** A short name for the film the run makes (live test 2026-12-11: the steps said the whole project title): the script's
+ *  own title, else the brief's, else a quoted title in the linked line ("Kilbeg Tea, 'Stay a while'."). Undefined: none. */
+export function shortName(d: Doc, run: Pick<ProducerRun, 'videoId' | 'scriptId'>): string | undefined {
+  const fit = (t: string | undefined) => {
+    const x = t?.trim().replace(/\s+/g, ' ')
+    return x && x.length <= NAME_MAX && !/^(script|storyboard|film|video|brief|untitled.*)( \d+)?$/i.test(x) ? x : undefined
+  }
+  const f = filmInputs(d, run.videoId)
+  const quoted = f.line?.match(/['‘"“]([^'’"”\n]{2,40})['’"”]/)?.[1]
+  return fit(run.scriptId ? d.scripts[run.scriptId]?.title : undefined) ?? fit(f.brief?.title) ?? fit(quoted)
+}
+
+/** The storyboard (and script) the run made take the film's short name, while they still have a default one. */
+async function nameWhatItMade(deps: FrameDeps, run: ProducerRun) {
+  const d = deps.doc.get()
+  const name = shortName(d, run)
+  if (!name) return
+  const dull = (t: string | undefined) => !t?.trim() || t.trim().length > NAME_MAX || /^(script|storyboard|video|film|untitled.*)( \d+)?$/i.test(t.trim())
+  const sb = run.made.storyboard && run.storyboardId ? d.storyboards[run.storyboardId] : undefined
+  const sc = run.made.script && run.scriptId ? d.scripts[run.scriptId] : undefined
+  if ((!sb || !dull(sb.title)) && (!sc || !dull(sc.title))) return
+  await systemUpdate(deps.doc, (x) => {
+    if (sb && dull(sb.title) && x.storyboards[sb.id]) x.storyboards[sb.id].title = name
+    if (sc && dull(sc.title) && x.scripts[sc.id]) x.scripts[sc.id].title = name
+  }, 'name the film the Producer made')
+}
+
+/** The words the run adds to its plan (input.text, the person's words a plan reads; features/pt-producer.clan): each set its
+ *  own place, so one reference never has to show two (live test 2026-12-11: an exterior and a kitchen came back as one
+ *  collage). Only the Producer's plans say it. */
+export const PLAN_WORDS = 'On the continuity sheet, give each distinct set its own place: an interior and an exterior are two places, and so are two rooms.'
+
 async function planStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
   let sbId = run.storyboardId
   if (!sbId) {
@@ -556,6 +613,7 @@ async function planStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
     sbId = sb.id
     d = liveGet(deps.doc)
   }
+  await nameWhatItMade(deps, deps.ui.get().producer ?? run)
   if (stageJobFailed(deps, d, run.planJob, 'planJob', 'The plan')) return
   const shots = shotsOf(d, sbId)
   if (!run.planJob) {
@@ -563,7 +621,7 @@ async function planStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
     if (shots.length) return advance(deps, 'cast')
     const there = runningPlan(d, sbId)
     if (there) return void note(deps, (r) => { r.planJob = there })
-    const r = await planOrJoin(deps, { storyboardId: sbId })
+    const r = await planOrJoin(deps, { storyboardId: sbId, text: PLAN_WORDS })
     note(deps, (x) => { x.planJob = r.jobId })
     return
   }
@@ -625,6 +683,9 @@ function coveredBy(d: Doc, videoId: Id, sbId: Id, name: string): string | undefi
 const clip = (s: string | undefined) => (s ?? '').trim().replace(/\s+/g, ' ').replace(/[.;,\s]+$/, '')
 
 /** What a person's or place's reference is made from (the generate's words) and what it should show (the check's). */
+/** What a reference shows: one picture (live test 2026-12-11: a place with an exterior and a kitchen came back as a
+ *  collage, the kitchen in an inset). */
+export const ONE_VIEW = 'One single continuous view: no insets, split panels or collage.'
 /** What every reference says (live test 2026-12-11: the line, a caption and a shop sign were painted into them). */
 export const NO_TEXT = 'No text, captions, labels, signs or logos anywhere in the picture.'
 
@@ -635,16 +696,16 @@ export const NO_TEXT = 'No text, captions, labels, signs or logos anywhere in th
  */
 export function personWords(p: NonNullable<NonNullable<Doc['storyboards'][string]['continuity']>['people']>[number], key: string) {
   const look = [clip(p.look), p.wardrobe?.trim() ? `wearing ${clip(p.wardrobe)}` : ''].filter(Boolean).join('; ')
-  const words = `A character reference picture of ${p.name.trim()}${look ? `: ${look}` : ''}. One subject alone, the whole figure, facing the camera, plain light background, even light. ${NO_TEXT}`
-  const expect = `@${key}_front, ${p.name.trim()}${look ? `: ${look}` : ''}. One subject alone, the whole figure, facing the camera; no one else. ${NO_TEXT}`
+  const words = `A character reference picture of ${p.name.trim()}${look ? `: ${look}` : ''}. One subject alone, the whole figure from head to feet in frame, facing the camera, plain light background, even light. ${ONE_VIEW} ${NO_TEXT}`
+  const expect = `@${key}_front, ${p.name.trim()}${look ? `: ${look}` : ''}. One subject alone, the whole figure in frame, facing the camera; no one else. ${ONE_VIEW} ${NO_TEXT}`
   return { words: words.slice(0, 1000), expect }
 }
 
 export function placeWords(p: NonNullable<NonNullable<Doc['storyboards'][string]['continuity']>['places']>[number], key: string) {
   const look = clip(p.look)
   const light = clip(p.light)
-  const words = `A location reference picture of ${p.name.trim()}${look ? `: ${look}` : ''}.${light ? ` Light: ${light}.` : ''} A wide establishing view, no people. ${NO_TEXT}`
-  const expect = `@${key}_wide, ${p.name.trim()}${look ? `: ${look}` : ''}.${light ? ` Light: ${light}.` : ''} A wide view of the place, no people. ${NO_TEXT}`
+  const words = `A location reference picture of ${p.name.trim()}${look ? `: ${look}` : ''}.${light ? ` Light: ${light}.` : ''} A wide establishing view, no people. ${ONE_VIEW} ${NO_TEXT}`
+  const expect = `@${key}_wide, ${p.name.trim()}${look ? `: ${look}` : ''}.${light ? ` Light: ${light}.` : ''} A wide view of the place, no people. ${ONE_VIEW} ${NO_TEXT}`
   return { words: words.slice(0, 1000), expect }
 }
 
@@ -660,12 +721,12 @@ export function onlySentNames(text: string, names: ReadonlySet<string>): string 
 
 const VIEW_WORDS: Record<string, string> = { 'three-quarter': 'three-quarter view', side: 'side view, in profile', back: 'from behind' }
 /** A view's words for its check: the same subject as the front. */
-const viewExpect = (key: string, view: string, of: string) => `@${key}_${view}: the same subject as @${key}_front (${of}), ${VIEW_WORDS[view]}, the whole figure; no one else. ${NO_TEXT}`
+const viewExpect = (key: string, view: string, of: string) => `@${key}_${view}: the same subject as @${key}_front (${of}), ${VIEW_WORDS[view]}, the whole figure; no one else. ${ONE_VIEW} ${NO_TEXT}`
 
-/** The cast and sets the run makes: every sheet person and place no linked picture covers. Written once, on entering. */
+/** The cast and sets the run makes first: a front for every sheet person and a wide for every place no linked picture
+ *  covers. Written once, on entering. The views come after the plan again (viewItems). */
 function castItems(d: Doc, run: ProducerRun, sbId: Id): Pick<ProducerRun, 'items' | 'reused' | 'cast'> {
   const sheet = d.storyboards[sbId]?.continuity ?? {}
-  const shots = shotsOf(d, sbId)
   const taken = new Set<string>()
   const items: ProducerItem[] = []
   const reused: ProducerRun['reused'] = []
@@ -679,15 +740,6 @@ function castItems(d: Doc, run: ProducerRun, sbId: Id): Pick<ProducerRun, 'items
     people++
     const w = personWords(p, key)
     items.push({ id: `ref:${key}:front`, kind: 'reference', key, variant: 'front', role: 'character', of: p.name.trim(), expect: w.expect, words: w.words, tries: [] })
-    const inShots = shots.filter((s) => names(s, p.name)).length
-    if (inShots >= VIEWS_FROM_SHOTS) {
-      for (const view of PRODUCER_VIEWS) {
-        items.push({
-          id: `ref:${key}:${view}`, kind: 'reference', key, variant: view, view, role: 'character', of: p.name.trim(), tries: [],
-          expect: viewExpect(key, view, p.name.trim()),
-        })
-      }
-    }
   }
   for (const p of (sheet.places ?? []).slice(0, 8)) {
     const have = coveredBy(d, run.videoId, sbId, p.name)
@@ -699,6 +751,22 @@ function castItems(d: Doc, run: ProducerRun, sbId: Id): Pick<ProducerRun, 'items
     items.push({ id: `ref:${key}:wide`, kind: 'reference', key, variant: 'wide', role: 'location', of: p.name.trim(), expect: w.expect, words: w.words, tries: [] })
   }
   return { items, reused, cast: { people, places } }
+}
+
+/** The views of each person the run made a front of who is in VIEWS_FROM_SHOTS shots or more of the plan as it is now
+ *  (after the plan again: live test 2026-12-11, Tom got views from the first plan's count and was in one shot). */
+function viewItems(d: Doc, run: ProducerRun, sbId: Id): ProducerItem[] {
+  const shots = shotsOf(d, sbId)
+  const out: ProducerItem[] = []
+  for (const f of run.items.filter((i) => i.kind === 'reference' && i.variant === 'front' && i.role === 'character')) {
+    const inShots = shots.filter((s) => names(s, f.of ?? f.key!) || names(s, f.key!)).length
+    if (inShots < VIEWS_FROM_SHOTS) continue
+    for (const view of PRODUCER_VIEWS) {
+      if (run.items.some((i) => i.id === `ref:${f.key}:${view}`)) continue
+      out.push({ id: `ref:${f.key}:${view}`, kind: 'reference', key: f.key, variant: view, view, role: 'character', of: f.of, tries: [], expect: viewExpect(f.key!, view, f.of ?? f.key!) })
+    }
+  }
+  return out
 }
 
 const ASPECT: Record<CastPurpose, { ratio: Ratio; aspect: Aspect }> = {
@@ -1007,10 +1075,38 @@ async function checkInputFor(deps: FrameDeps, run: ProducerRun, it: ProducerItem
   return { picture, kind: it.kind, expect, ...(refs.length ? { refs } : {}), ...(before ? { previous: { problems: before.problems ?? [] } } : {}) }
 }
 
-/** What a shot's frame should show: its number, its words, and the Look and Light lines a frame is sent with. */
-function frameExpect(d: Doc, sbId: Id | undefined, shot: Shot): string {
-  const js = lookShot(d, sbId, shot, jobShot(d, shot))
-  return [`Shot ${shotNumber(d, shot.id)}.`, js.action, js.direction].filter((x) => x?.trim()).join('\n')
+/**
+ * What a shot's frame should show: its number, its own words (who, where, what happens), each person's look and what they
+ * wear from the sheet, and its place's light. Never the sheet's props (live test 2026-12-11: a close-up of the dog at
+ * Maeve's feet failed because "her look says she carries a mug of tea").
+ */
+export function frameExpect(d: Doc, sbId: Id | undefined, shot: Shot): string {
+  const sheet = sbId ? d.storyboards[sbId]?.continuity : undefined
+  const looks = (sheet?.people ?? []).filter((p) => names(shot, p.name)).map((p) => {
+    const parts = [p.look?.trim(), p.wardrobe?.trim() ? `wears ${p.wardrobe.trim()}` : ''].filter(Boolean)
+    return parts.length ? `Look: ${p.name.trim()}, ${parts.join('; ').replace(/[.\s]+$/, '')}.` : ''
+  })
+  const heading = (shot.scene_id ? d.scenes?.[shot.scene_id]?.heading : undefined)?.toLowerCase() ?? ''
+  const place = (sheet?.places ?? []).find((p) => p.light?.trim() && (heading.includes(p.name.trim().toLowerCase()) || names(shot, p.name)))
+  return [`Shot ${shotNumber(d, shot.id)}.`, shot.action, shot.direction, ...looks, place ? `Light: ${place.light!.trim().replace(/[.\s]+$/, '')}.` : '']
+    .filter((x) => x?.trim()).join('\n').slice(0, 4000)
+}
+
+/**
+ * Which of a frame's references the Producer sends: of the pictures it made, only those of the people and place the shot
+ * names (their front and views, the place's wide); every other picture as the frame would send it (live test
+ * 2026-12-11: every frame went with all ten, because the boards are linked into the storyboard).
+ */
+export function shotRefFilter(d: Doc, run: Pick<ProducerRun, 'items'>, shot: Shot): (r: JobInputRef) => boolean {
+  const mine = new Map<string, string>()
+  for (const i of run.items) if (i.kind === 'reference' && i.key) mine.set(i.key, i.of ?? i.key)
+  const heading = (shot.scene_id ? d.scenes?.[shot.scene_id]?.heading : undefined)?.toLowerCase() ?? ''
+  const shown = new Set([...mine].filter(([key, of]) => names(shot, of) || names(shot, key) || heading.includes(of.trim().toLowerCase())
+    || (shot.refs ?? []).some((id) => d.refs[id]?.key === key || d.keys[id]?.key === key)).map(([key]) => key))
+  return (r) => {
+    const key = r.name?.split('_')[0]
+    return !key || !mine.has(key) || shown.has(key)
+  }
 }
 
 // ── 4. plan again, so the shots name the new pictures ──
@@ -1023,10 +1119,10 @@ async function replanStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
   const drawn = shots.some((s) => !!currentFrame(d, s))
   if (stageJobFailed(deps, d, run.replanJob, 'replanJob', 'Planning again')) return
   if (!run.replanJob) {
-    if (drawn || !made.length || !shots.length) return advance(deps, 'frames')
+    if (drawn || !made.length || !shots.length) return advance(deps, 'views')
     // A person by their key (their front leads the views); a place by its picture (a location key needs no front).
     const said = [...new Set(made.map((i) => (i.role === 'location' ? `@${i.key}_${i.variant}` : refNamed(d, `${i.key}_front`)?.asset ? `@${i.key}` : `@${i.key}_${i.variant}`)))]
-    const text = `Name the references in each shot that shows them: ${said.join(', ')}. Keep every shot, its words and its camera as they are otherwise.`
+    const text = `Name the references in each shot that shows them: ${said.join(', ')}. Keep every shot, its words and its camera as they are otherwise. ${PLAN_WORDS}`
     if (runningPlan(d, sbId)) return
     const r = await planOrJoin(deps, { storyboardId: sbId, text: text.slice(0, 1000) })
     note(deps, (x) => { x.replanJob = r.jobId })
@@ -1034,6 +1130,26 @@ async function replanStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
   }
   const j = d.jobs[run.replanJob]
   if (!j || isActive(j.state)) return
+  advance(deps, 'views')
+}
+
+// ── 5. the views, for the people in two shots or more of the plan as it is now ──
+
+async function viewStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
+  const sbId = run.storyboardId!
+  if (!run.viewsListed) {
+    const views = viewItems(d, run, sbId)
+    note(deps, (r) => { r.items = [...r.items, ...views]; r.viewsListed = true })
+    again.add(deps.ui)
+    return
+  }
+  const refs = run.items.filter((i) => i.kind === 'reference')
+  if (refs.some((i) => i.view)) {
+    const canvas = (deps.canvas ?? producerCanvas.get)()
+    if (!canvas) return
+    if (await tendPictures(deps, run, d, refs, canvas)) return void again.add(deps.ui)
+  }
+  if (!refs.every((i) => doneItem(liveGet(deps.doc), i))) return
   advance(deps, 'frames')
 }
 
@@ -1094,6 +1210,7 @@ async function sendFrame(deps: ProducerDeps, run: ProducerRun, it: ProducerItem,
   const extraRefs: JobInputRef[] = redo ? [{ id: parent.id, role: 'composition', kind: 'generated', asset: await assetRef(deps.relay, parent.asset, d) }] : []
   await drawFrame(deps, i, ours ? 'again' : i === 0 ? 'first' : 'next', {
     storyboardId: run.storyboardId, jobId, loose: i > 0, ...(ours ? { parent } : {}), ...(text ? { text } : {}), ...(extraRefs.length ? { extraRefs } : {}),
+    keepRef: shotRefFilter(d, deps.ui.get().producer ?? run, shots[i]),
   })
 }
 
@@ -1155,8 +1272,8 @@ export function watchProducer(deps: ProducerDeps): () => void {
 export const PRODUCER_STEPS: readonly { title: string; sub: string }[] = [
   { title: 'Write the script', sub: 'The Script agent drafts one from the brief and keeps it.' },
   { title: 'Plan the shots', sub: 'On a new storyboard linked to this Film.' },
-  { title: 'Make the cast and sets', sub: 'A picture for each person and place the shots need. People in 2 or more shots also get ¾, side and back.' },
-  { title: 'Draw every frame', sub: 'With the people and places named in each shot.' },
+  { title: 'Make the cast and sets', sub: 'A picture for each person and place the shots need. Once the shots name them, people in 2 or more shots also get ¾, side and back.' },
+  { title: 'Draw every frame', sub: 'Each with only the people and places named in that shot.' },
   { title: 'Check every picture', sub: 'Claude looks at each one. A wrong one is made again once, then flagged for you.' },
 ]
 
@@ -1171,8 +1288,11 @@ export function usedWords(f: FilmInputs): string {
 
 /** The report's "Used yours": the brief, the pictures and the Brand Clan the run read, and those it used for the cast. */
 export function usedYours(f: FilmInputs, run: ProducerRun): string {
+  // Never the run's own pictures: its boards are linked into the storyboard, so the Film's scope holds them too.
+  const made = new Set(run.items.flatMap((i) => (i.key ? [i.key] : [])))
+  const yours = f.pictures.filter((p) => !made.has(p.slice(1).split('_')[0]))
   const parts = [f.brief ? 'The Brief' : '', f.scriptId && !run.made.script ? 'your script' : '', f.line && run.made.script ? 'your line' : '',
-    ...new Set([...f.pictures, ...run.reused.map((r) => r.name)]), f.brandClan ? `the ${f.brandClan} Brand Clan` : ''].filter(Boolean)
+    ...new Set([...yours, ...run.reused.map((r) => r.name)]), f.brandClan ? `the ${f.brandClan} Brand Clan` : ''].filter(Boolean)
   return parts.length ? parts.join(', ') : 'Nothing linked besides the film'
 }
 

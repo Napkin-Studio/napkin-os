@@ -101,6 +101,9 @@ export interface ProjectUi {
   following?: FollowRun
   /** "Make it for me" on a Film (Pro mode; jobs/producer.ts): the Producer's run, from Go to its report. */
   producer?: ProducerRun
+  /** The last run, closed (Done, Close, Continue to clips): its report and flags stay until a new run starts, and the Film
+   *  card reopens it ("See the last run"). */
+  producerLast?: ProducerRun
   /** What the Producer made that the person has not touched yet (node and board ids): tagged "Made for you". */
   madeForYou?: string[]
   /** The person's undo and redo steps (clan-store LocalUndo), kept here so they survive a reload. */
@@ -176,7 +179,7 @@ export interface FollowRun {
 export interface FollowItem { kind: 'frame' | 'clip'; shotId: string }
 
 /** Where a Producer run is (jobs/producer.ts): its stages in order, then done. */
-export type ProducerStage = 'script' | 'plan' | 'cast' | 'replan' | 'frames' | 'done'
+export type ProducerStage = 'script' | 'plan' | 'cast' | 'replan' | 'views' | 'frames' | 'done'
 
 /**
  * One picture the Producer makes and checks (jobs/producer.ts): a reference (a person's front or view, a place's wide)
@@ -245,6 +248,8 @@ export interface ProducerRun {
   made: { script?: boolean; storyboard?: boolean; boards: Partial<Record<'character' | 'location', { boardId: string; frameId: string; made: boolean }>> }
   /** The people and places of the continuity sheet a linked picture already covered: by name, the @name used. */
   reused: { of: string; name: string }[]
+  /** The views were listed (after the plan again), from the people's shots in it. */
+  viewsListed?: boolean
   /** How many people and places the sheet has that the run makes pictures of. */
   cast?: { people: number; places: number }
   items: ProducerItem[]

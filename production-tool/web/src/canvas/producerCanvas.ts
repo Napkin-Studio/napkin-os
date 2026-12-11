@@ -13,6 +13,7 @@ export function producerCanvasOf(ctrl: CanvasController): ProducerCanvas {
     remove: (nodeId) => ctrl.removeNode(nodeId),
     placeholders: (frameId) => ctrl.placeholdersOn(frameId),
     revealClear: (end, px) => ctrl.revealClear(end, px),
+    focus: (end) => ctrl.focusNode(end),
     has: (nodeId) => ctrl.hasNode(nodeId),
     reveal: (ids) => ctrl.reveal(ids),
   }

@@ -98,7 +98,7 @@ function frameScript(d: ProductionDocument, storyboardId: string | undefined, in
 }
 
 /** The whole frame request for the shot at `index` of a storyboard (absent: the main one). */
-export async function frameInput(relay: Relay, d: ProductionDocument, index: number, text?: string, strict = true, storyboardId?: string, declined: readonly string[] = [], extra: readonly JobInputRef[] = []): Promise<JobInput> {
+export async function frameInput(relay: Relay, d: ProductionDocument, index: number, text?: string, strict = true, storyboardId?: string, declined: readonly string[] = [], extra: readonly JobInputRef[] = [], keep: (r: JobInputRef) => boolean = () => true): Promise<JobInput> {
   const sb = boardOf(d, storyboardId)
   const shot = shotsOf(d, sb?.id)[index]
   if (!shot) throw new Error('That shot is gone.')
@@ -106,7 +106,8 @@ export async function frameInput(relay: Relay, d: ProductionDocument, index: num
   const own = await refsFor(relay, d, shot, text, { offer: true, declined })
   // Who is seen: a character only when the shot's words name or imply a person (jobs/cast.ts; UAT round 3 R3-F1).
   // `extra`: pictures the caller adds (the Producer's redo sends the frame it makes again; features/pt-producer.clan).
-  const refs = [...await castRefs(relay, d, sb?.id, index, shot, own), ...extra]
+  // `keep`: which of the shot's references go (the Producer sends only the people and place a shot names).
+  const refs = [...(await castRefs(relay, d, sb?.id, index, shot, own)).filter(keep), ...extra]
   const script = frameScript(d, sb?.id, index)
   const ratio = sb?.ratio
   // No picture goes twice in one job (R3-F1: frame 5 sent frame 1 as in_1 and as anchor): a ref that is the anchor
@@ -133,13 +134,13 @@ export async function frameInput(relay: Relay, d: ProductionDocument, index: num
 
 /** Draw the frame for the shot at `index` (of `opts.storyboardId`, else the main storyboard): a first
  *  version, or a new one of `parent`. */
-export async function drawFrame(deps: FrameDeps, index: number, how: FrameHow, opts: { text?: string; parent?: Frame; followRun?: string; modelChoice?: ModelChoice; storyboardId?: string; clipAfter?: { videoId?: string; modelChoice?: ModelChoice }; loose?: boolean; jobId?: string; extraRefs?: JobInputRef[] } = {}): Promise<string> {
+export async function drawFrame(deps: FrameDeps, index: number, how: FrameHow, opts: { text?: string; parent?: Frame; followRun?: string; modelChoice?: ModelChoice; storyboardId?: string; clipAfter?: { videoId?: string; modelChoice?: ModelChoice }; loose?: boolean; jobId?: string; extraRefs?: JobInputRef[]; keepRef?: (r: JobInputRef) => boolean } = {}): Promise<string> {
   const d = liveGet(deps.doc)
   const sb = boardOf(d, opts.storyboardId)
   const shot = shotsOf(d, sb?.id)[index]
   if (!shot) throw new Error('That shot is gone.')
   // `loose`: drawn beside others (Draw the rest in parallel), with the frame before only when it is there already.
-  const input = await frameInput(deps.relay, d, index, opts.text, !opts.parent && !opts.loose, sb?.id, deps.ui.get().declinedAdds?.[shot.id], opts.extraRefs)
+  const input = await frameInput(deps.relay, d, index, opts.text, !opts.parent && !opts.loose, sb?.id, deps.ui.get().declinedAdds?.[shot.id], opts.extraRefs, opts.keepRef)
   const purpose: JobPurpose = { for: 'frame', shotId: shot.id, how, ...(opts.parent ? { parentFrameId: opts.parent.id } : {}) }
   const parents = opts.parent?.job_id ? [opts.parent.job_id] : []
   const local = { ...(opts.followRun ? { followRun: opts.followRun } : {}), ...(opts.clipAfter ? { clipAfter: opts.clipAfter } : {}) }

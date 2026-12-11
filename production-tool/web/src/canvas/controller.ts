@@ -27,7 +27,8 @@ import type { BrandPayload } from './swatches'
 import { countRefs, kindOfRole, type RefKind, type RefLimits } from './refBudget'
 import { landingWhy } from '../jobs/landing'
 import { ratioInWords } from '../jobs/ratioInWords'
-import { boardFrame, fitInto, holdFields, tellFull, withFields } from './boards/fitting'
+import { boardFrame, fitInto, holdFields, reserveFields, tellFull, withFields } from './boards/fitting'
+import { BOARD_CLEAR, BOARD_PAD, nearestFree } from '../../../canvas-engine/src'
 import { bringIntoView, newBoard } from './boards/boards'
 import { boardForRole, placeOnBoard, roleOfElement } from './boards/arrange'
 import { elementOfEnd } from './nodes/nodes'
@@ -54,6 +55,8 @@ export type { CanvasSnapshot } from './core/canvasAdapter'
 
 export const OTHER_VIEWS: View[] = ['three-quarter', 'side', 'back']
 const NODE = { w: 300, h: 400 }
+/** Room above a cast board's row for its label (the key chip and the row label, over the row above's name chips). */
+const ROW_LABEL_ROOM = 80
 
 /** What a Generate on this selection would send, for the popover to show before it goes. */
 export interface GeneratePreview {
@@ -1042,7 +1045,24 @@ export class CanvasController {
       ? fitInto(els, frameId, [[gen.id]], undefined, () => ({ after: { x: last.x, y: last.y, w: last.width, h: last.height }, rowStart: Math.min(...others.map((e) => e.x)) }))
       : placeOnBoard(els, after, frameId, [gen.id])
     tellFull(frameId, fit)
-    this.setEls(withFields(this.canvas, els, fit.fields))
+    // Room above a new row for its label ("@tom · in 1 shot", "Maeve · 4 views"), clear of the row above's name chips and
+    // of the board's title and tag (live test 2026-12-11: labels sat on captions and on MADE FOR YOU).
+    const fields = new Map(fit.fields)
+    const at = fields.get(gen.id)
+    if (at?.frameId && !last) {
+      const f = { ...boardFrame(els, frameId)!, ...(fields.get(frameId) ?? {}) }
+      const above = alive(els).filter((e) => e.frameId === frameId && e.id !== gen.id && e.type === 'image' && e.y + e.height <= (at.y ?? 0) + 1)
+      const floor = Math.max(f.y, ...above.map((e) => e.y + e.height))
+      fields.set(gen.id, { ...at, y: Math.max(at.y ?? 0, floor + ROW_LABEL_ROOM) })
+    }
+    let next = withFields(this.canvas, els, fields)
+    // A person's row is kept whole for their views (front, three-quarter, side, back side by side; mock producer-v1): the
+    // board grows to hold it now, so the views made later land in the row, not under it.
+    const g = next.find((e) => e.id === gen.id)!
+    const row = name.role === 'character' ? 1 + OTHER_VIEWS.length : 1
+    next = withFields(this.canvas, next, reserveFields(next, frameId, { x: g.x, y: g.y, w: row * size.w + (row - 1) * 40, h: size.h }))
+    next = withFields(this.canvas, next, holdFields(next, frameId))
+    this.setEls(next)
     this.reveal([gen.id])
   }
 
@@ -1052,7 +1072,15 @@ export class CanvasController {
     const there = boardForRole(this.els(), this.doc(), purpose)
     const id = (there?.customData as { id?: string } | undefined)?.id
     if (there && id) return { boardId: id, frameId: there.id, made: false }
-    const { board, frame } = newBoard(this.canvas, this.doc(), { title: purpose === 'character' ? 'Characters' : 'Locations', purpose })
+    // Where + New board puts one, moved to the nearest free canvas (live test 2026-12-11: Locations landed under the Script
+    // node), at a size for a row: a person's front and views, or a few wides.
+    const probe = newBoard(this.canvas, this.doc(), {})
+    const size = purpose === 'character' ? { w: 4 * NODE.w + 3 * 40 + 2 * BOARD_PAD.x, h: 520 } : { w: 3 * NODE.w + 2 * 40 + 2 * BOARD_PAD.x, h: 300 }
+    const kind = (e: El) => (e.customData as { kind?: string } | undefined)?.kind
+    const avoid = alive(this.els()).filter((e) => e.type !== 'arrow' && e.type !== 'line' && kind(e) !== 'link' && kind(e) !== 'provenance' && (!e.frameId || kind(e) === 'board'))
+      .map((e) => ({ x: e.x, y: e.y, w: e.width, h: e.height }))
+    const at = nearestFree({ x: probe.frame.x, y: probe.frame.y, ...size }, avoid, { margin: BOARD_CLEAR })
+    const { board, frame } = newBoard(this.canvas, this.doc(), { title: purpose === 'character' ? 'Characters' : 'Locations', purpose, rect: { x: at.x, y: at.y, ...size } })
     await systemUpdate(this.s.doc, (d) => { d.boards[board.id] = board }, 'add a board')
     this.canvas.transact((els) => [frame, ...els], { undoable: true })
     return { boardId: board.id, frameId: frame.id, made: true }
@@ -1088,6 +1116,14 @@ export class CanvasController {
   /** The placeholders on a board still waiting for a picture (gen nodes with none), by their job id. */
   placeholdersOn(frameId: string): string[] {
     return alive(this.els()).filter((e) => e.frameId === frameId && cd(e)?.kind === 'gen' && !imageOf(e)?.asset).map((e) => (cd(e) as { id: string }).id)
+  }
+
+  /** Select a node and bring it into view (the Producer's Show me on a flagged frame: its storyboard). */
+  focusNode(end: LinkEndpoint) {
+    const el = elementOfEnd(this.els(), this.doc(), end)
+    if (!el) return
+    this.canvas.select([el.id])
+    this.reveal([el.id])
   }
 
   /** Bring a node into view with `rightPx` screen pixels clear on its right (the Producer's box docks bottom right). */

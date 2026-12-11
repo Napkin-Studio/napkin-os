@@ -4,7 +4,7 @@
 
 import { useState } from 'react'
 import { useConfig, useDoc, useJobsTick, useServices, useUi } from '../../app/context'
-import { carryOn, clipsBlocked, continueToClips, openProducer, producerBlocked, producerDoing, producerOn, producerView } from '../../jobs/producer'
+import { carryOn, clipsBlocked, continueToClips, openProducer, producerBlocked, producerDoing, producerOn, producerView, reopenLast } from '../../jobs/producer'
 import { AtWork } from './cards'
 import { producerCanvas } from '../../jobs/producerCanvas'
 
@@ -32,14 +32,19 @@ export function FilmPro({ videoId }: { videoId: string }) {
   const err = error && <span className="film-pro-why" role="alert">{error}</span>
   if (!run) {
     const why = producerBlocked(doc, ui, videoId)
+    // The last run's report stays until a new run starts (live test 2026-12-11: Continue to clips lost it).
+    const last = ui.producerLast?.videoId === videoId && !ui.producer
     return (
       <div className="film-pro">
+        <span className="film-pro-row">
         <button type="button" className="btn sm primary" disabled={!!why || busy} title={why ?? 'The Producer writes, plans, makes the cast and sets and draws every frame, then stops before clips'}
           onPointerDown={stop} onClick={act(() => {
             openProducer(services, videoId)
             // The box docks bottom right: the Film moves clear of it (the box's width and its margin).
             producerCanvas.get()?.revealClear({ kind: 'video', id: videoId }, BOX_PX)
           })}>Make it for me {pro}</button>
+        {last && <button type="button" className="btn link xs" onPointerDown={stop} onClick={() => reopenLast(services, videoId)}>See the last run</button>}
+        </span>
         {why && <span className="film-pro-why">{why}</span>}
         {err}
       </div>
