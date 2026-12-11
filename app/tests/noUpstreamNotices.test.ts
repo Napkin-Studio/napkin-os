@@ -18,7 +18,9 @@ test('no template draws an upstream notice or its own Update chip: Portals carri
   const pages = readdirSync(dir).map(d => join(dir, d, 'index.html')).filter(p => existsSync(p))
   assert.ok(pages.length >= 4, `templates found: ${pages.length}`)
   for (const p of pages) {
-    const html = readFileSync(p, 'utf8')
+    // A selector that strips a notice from an export (`[data-bc-upd]`, features/pdf-a4-fonts.clan) is
+    // not a notice being drawn: only attributes in markup count.
+    const html = readFileSync(p, 'utf8').replace(/\[data-[a-z-]+\]/g, '')
     for (const attr of GONE) assert.ok(!html.includes(attr), `${p} still has ${attr}`)
   }
 })
