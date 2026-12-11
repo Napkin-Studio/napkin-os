@@ -138,7 +138,7 @@ const L = vm.runInNewContext(`${logicRun}; DeckLogic`) as {
   noPictures(data: unknown): { slots: number; line: string } | null
   pictureLimit(data: unknown): { state: string; line: string; from?: number; to?: number; usd?: number; button?: string } | null
   pictureLimitPatch(data: unknown, by: string, at: string): { run: { picture_cap_raise: Record<string, unknown> } } | null
-  makeSlides(data: unknown): { limit: number; presented: number; full: boolean; line: string; button: string; items: Record<string, { state: string; line: string }>; added: string[] } | null
+  makeSlides(data: unknown): { limit: number; presented: number; full: boolean; line: string; short: string; button: string; items: Record<string, { state: string; line: string }>; added: string[] } | null
   makeSlidePatch(data: unknown, id: string, by: string, at: string): { run: { add_slides: Record<string, unknown>[] } } | null
   lineupOf(data: unknown): { type: string; label: string; count: number; changed: boolean; items: { key: string; type: string; label: string; on: boolean; fixed: boolean; alt: boolean }[] } | null
   lineupPatch(data: unknown, key: string, on: boolean, by: string, at: string): { run: { lineup_choice: Record<string, unknown> | null } } | null
@@ -6419,6 +6419,11 @@ test('makeSlides: each held-back slide offers Make this slide; the ask is record
   assert.equal(L.makeSlides(heldData({ presented: 3, limit: 40 }))!.limit, 15, 'never past 15, whatever the document says')
   assert.equal(L.makeSlides(runData()), null)
   assert.equal(L.makeSlides({}), null)
+  // UAT G6 34: fewer than the person asked for: the engine's line why, said over the held-back list; at the limit, the limit line instead
+  const why = '12 slides were asked for; 8 are presented, because the inputs give material for 8. Held back: Team (waits for what only you can give).'
+  assert.equal(L.makeSlides(heldData({ presented: 8, target: 12, limit: 15, short: why }))!.short, why)
+  assert.equal(L.makeSlides(heldData({ presented: 12, limit: 12, short: why }))!.short, '')
+  assert.equal(L.makeSlides(heldData({ presented: 10, target: 10, limit: 15 }))!.short, '')
   for (const x of [ms, a]) assert.equal(/TBC|To confirm|placeholder/i.test(JSON.stringify(x)), false)
 })
 

@@ -3361,7 +3361,8 @@ var DeckLogic = (function () {
         : full ? { state: 'limit', line: line } : { state: 'offer', line: '' };
     });
     var added = (Array.isArray(pr.added) ? pr.added : []).filter(function (a) { return isObj(a) && str(a.title).trim(); }).map(function (a) { return str(a.title).trim(); });
-    return { limit: limit, presented: count, full: full, line: full ? line : '', button: 'Make this slide', items: items, added: added };
+    // UAT G6 34: fewer slides than the person asked for, and why (the engine's line)
+    return { limit: limit, presented: count, full: full, line: full ? line : '', short: full ? '' : str(pr.short).replace(/\s+/g, ' ').trim(), button: 'Make this slide', items: items, added: added };
   }
   /**
    * Make this slide: the person's recorded ask, run.add_slides with { id, by: human:<id>, at } added to the asks already there. Null when
@@ -7546,7 +7547,11 @@ var DeckSources = (function () {
   /** A held-back slide in a list: the line that opens it in the Booth, its Make this slide under it. */
   function heldRow(s, ref, label, note) { return '<div class="bheld">' + bpick(ref, label, note) + makeSlideAct(s, String(ref).replace(/^reserve:/, ''), true) + '</div>'; }
   /** Above a list of held-back slides: the deck at its limit, said once. */
-  function heldLimit(s) { var ms = L.makeSlides(s.raw); return ms && ms.full ? '<p class="note u-small" data-make-slide-limit>' + esc(ms.line) + '</p>' : ''; }
+  function heldLimit(s) {
+    var ms = L.makeSlides(s.raw);
+    return ms && ms.full ? '<p class="note u-small" data-make-slide-limit>' + esc(ms.line) + '</p>'
+      : ms && ms.short ? '<p class="note u-small" data-make-slide-short>' + esc(ms.short) + '</p>' : '';
+  }
   /** The main button and the one line under it; `first` (Go to the first one) follows when something needs you. */
   function bAct(button, why, first) { return '<div class="bact">' + button + '<p class="bwhy" data-booth-why>' + why + '</p>' + (first || '') + '</div>'; }
   /** A quiet fold: its name, a short count after it, shut until opened. */

@@ -2095,6 +2095,9 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
                                                    lineup=(profile or {}).get("lineup"), alternatives=(profile or {}).get("alternatives"),
                                                    moved_out=ask.get("moved") or [], set_aside=(profile or {}).get("set_aside"), routes=routes_asked(reqs),
                                                    fill_on_screen=(profile or {}).get("fill_on_screen"))
+        short = short_of_asked(present, len(S), deck["reserve"], length.get("person_asked"), sketch=sketch)
+        if short:
+            present = {**present, "short": short}
         deck["meta"]["present"] = present
         pin_audience_line(S, reqs, profile)   # an audience requirement only the reserve answers: the presented slide's line that states it stays on screen
         mand = {r["id"] for r in reqs if r.get("kind") == "mandatory"}   # deck-lineup-ui: the slides a person may move out, by their id
@@ -3262,6 +3265,8 @@ def _length_for(profile: dict, scoring: list, rules: list, inp=None, sketch: boo
         out.update(max_slides=min(stated["max_slides"], L["max_slides"]), source=stated["source"], follows_stated=True, stated=stated["max_slides"])
     elif stated and not (stated["derived"] and stated["max_slides"] >= L["max_slides"]):   # an explicit limit is the real one, tighter or looser than our default; one worked out from minutes only ever tightens
         out.update(max_slides=stated["max_slides"], source=stated["source"])
+    if stated and stated["source"] in _PERSON_LIMITS and not stated["derived"]:   # UAT G6 34: 'Make it a 12-slide deck.', said back when fewer are presented
+        out["person_asked"] = stated["max_slides"]
     if sketch and spec.SKETCH_MAX_SLIDES < out["max_slides"] and not follows:
         out.update(max_slides=spec.SKETCH_MAX_SLIDES, source="a sketch: built from a short prompt alone")
     if out.get("min_slides", 0) > out["max_slides"]:
@@ -3365,6 +3370,28 @@ def present_cap(length: dict, ask: dict | None = None, profile: dict | None = No
     return {"target": t, "limit": lim, "default": spec.PRESENT_MAX, "ceiling": spec.PRESENT_CEILING, "source": src, "limit_source": lsrc,
             **({"asked": asked} if asked else {}), **({"note": note} if note else {}),
             **({"follows_stated": True} if length.get("follows_stated") and not asked else {})}
+
+
+#: Why a slide waits in the reserve, in the few words the short-of-asked line gives it (RESERVE_WHY's keys).
+_HELD_SHORT = {"to_supply": "waits for what only you can give", "backup": "kept as backup", "over_cap": "kept as backup",
+               "alternative": "an alternative, kept as backup"}
+
+
+def short_of_asked(present: dict, n: int, reserve: list, person_asked: int | None = None, sketch: bool = False) -> str | None:
+    """UAT G6 34 ('Make it a 12-slide deck.' gave 8 presented and no word why): when the person asked for a length (an ask, or their
+    prompt or an answer: ``person_asked``) and the story presents fewer slides, the line that says why: a sketch's cap when that is what
+    held it, else the material gives only so many slides; then what waits in Held back and why. None when the deck presents what was
+    asked, or nobody asked."""
+    asked = present.get("asked") or person_asked or (present.get("target") if present.get("source") in _PERSON_LIMITS else None)
+    if not isinstance(asked, int) or n >= asked:
+        return None
+    held = [f"{str(it.get('title') or it.get('type')).rstrip('.')} ({_HELD_SHORT.get(it.get('held'), 'kept as backup')})" for it in reserve or []
+            if isinstance(it, dict) and it.get("type") not in ("appendix", "appendix_sources")]
+    capped = sketch and not present.get("asked") and n >= spec.SKETCH_MAX_SLIDES
+    why = (f"a deck built from a short prompt alone presents at most {spec.SKETCH_MAX_SLIDES}: attach the brief or documents for more" if capped
+           else f"the inputs give material for {n}")
+    line = f"{asked} slides were asked for; {n} are presented, because {why}."
+    return line + (f" Held back: {'; '.join(held)}." if held else "")
 
 
 def reserve_id(sl: dict) -> str:

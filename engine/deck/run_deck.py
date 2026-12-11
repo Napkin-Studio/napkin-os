@@ -1051,6 +1051,8 @@ def working_notes(deck: dict, findings: list | None = None) -> str:
     open_ = [r for r in cov if r["status"] in ("unanswered", "held")]
     head = " · ".join(str(x) for x in (m.get("client"), m.get("project")) if str(x or "").strip() and not str(x).startswith("["))
     lines = [f"# Working notes{': ' + head if head else ''}", "", "For the team, not the client: what the deck still needs before it is sent.", ""]
+    if (m.get("present") or {}).get("short"):   # UAT G6 34: fewer slides than the person asked for, and why
+        lines += ["## Length", "", str(m["present"]["short"]), ""]
     crit = [x for x in need if x.get("kind") == "criterion"]
     if crit:   # owner decision 3: the deck is not held back for it, but nobody should send it without knowing
         lines += [f"## Scored criteria with no answer yet ({len(crit)})", "",
