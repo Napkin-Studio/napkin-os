@@ -636,6 +636,11 @@ pub fn clan_context_for_agent(doc: &Document) -> Value {
     } else {
         None
     };
+    let research = if deck {
+        research_upstream(&raw_data)
+    } else {
+        None
+    };
     let brand_clan_ctx = carries.then(|| brand_clan(clan, &raw_data)).flatten();
     let mut context = serde_json::json!({
         "document_type": m.document_type,
@@ -689,6 +694,14 @@ pub fn clan_context_for_agent(doc: &Document) -> Value {
     // Copperell Original, and the build wore the default look).
     if let Some(b) = brand {
         context["brand_upstream"] = b;
+    }
+    // A Deck carrying a Research document is sent its report and the
+    // person's questions, cut from it, beside the index (deck-carry G3): the
+    // answered questions become evidence and the report's confirm and
+    // not-researched lists open questions. Its facts and findings arrive as
+    // the members, as before.
+    if let Some(r) = research {
+        context["research_upstream"] = r;
     }
     // ... and the client's Brand Clan it holds, the look of its frames (Brand
     // Clan phase 2 (d), docs/contracts/brand-clan.md section 8). A kit stays
@@ -1050,6 +1063,31 @@ fn territories_upstream(data: &Value) -> Option<Value> {
     let up = data.get(UPSTREAM_KEY)?.as_object()?;
     let (id, copy) = up.iter().find(|(_, copy)| is_territories(copy))?;
     Some(json!({ "id": id, "data": copy }))
+}
+
+/// `{id, data: {report?, asks?}}` of the first entry of `data.upstream` that
+/// is a Research document (it holds `campaign`; never a brief, a kit, a
+/// Production project or a Territories document), cut to its report and the
+/// person's questions, for a Deck's build (deck-carry G3). `None` when the
+/// document carries none, or one with neither.
+fn research_upstream(data: &Value) -> Option<Value> {
+    let up = data.get(UPSTREAM_KEY)?.as_object()?;
+    up.iter().find_map(|(id, copy)| {
+        if !copy.get("campaign").is_some_and(Value::is_object)
+            || is_kit(copy)
+            || is_production(copy)
+            || is_territories(copy)
+        {
+            return None;
+        }
+        let mut cut = serde_json::Map::new();
+        for k in ["report", "asks"] {
+            if let Some(v) = copy.get(k).filter(|v| v.is_object()) {
+                cut.insert(k.to_string(), v.clone());
+            }
+        }
+        (!cut.is_empty()).then(|| json!({ "id": id, "data": Value::Object(cut) }))
+    })
 }
 
 fn is_territories(copy: &Value) -> bool {
@@ -2105,6 +2143,27 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn a_carried_research_is_cut_to_its_report_and_questions() {
+        let data = json!({ "upstream": {
+            "doc-brief": { "client": "Linea", "objectives": "Sell more" },
+            "doc-res": { "campaign": { "id": "c1" }, "materials": { "m1": { "text": "long" } },
+                         "report": { "confirm": [] }, "asks": { "a1": { "question": "q" } } },
+        } });
+        let got = research_upstream(&data).expect("a research");
+        assert_eq!(got["id"], "doc-res");
+        assert_eq!(
+            got["data"],
+            json!({ "report": { "confirm": [] }, "asks": { "a1": { "question": "q" } } })
+        );
+        // a research with neither, or no research at all, sends nothing
+        assert_eq!(
+            research_upstream(&json!({ "upstream": { "r": { "campaign": {}, "materials": {} } } })),
+            None
+        );
+        assert_eq!(research_upstream(&json!({})), None);
     }
 
     /// A Deck with a PDF, a Word file, an oversized PowerPoint (its words were

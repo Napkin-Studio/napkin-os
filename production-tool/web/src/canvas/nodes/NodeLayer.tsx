@@ -46,6 +46,7 @@ import { addDocuments, documentFiles, documentOfElement } from '../../doc/docume
 import { DocumentCard } from './cards'
 import { linkedLabel } from '../../brandClan/model'
 import { briefOpenUrl } from '../../brief/feedWords'
+import { useUpstreamPaths } from '../../brief/openPath'
 import { ROUTE_CARD } from '../../brief/routeNode'
 import { briefOfElement } from '../../brief/canvas'
 import { chipLook } from '../../ui/finals/chipLook'
@@ -72,6 +73,8 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
   // What the layer draws reads the document as the canvas has it alive (model/live.ts).
   const live = useDoc()
   const services = useServices()
+  // Where a node from another tool opens: its library path, from the host's /upstream (brief/openPath.ts).
+  const upstreamPaths = useUpstreamPaths()
   const router = useContext(RouterContext)
   const mode = useSyncExternalStore(canvasActions.subscribe, () => canvasActions.mode())
   const [drag, setDrag] = useState<Drag | null>(null)
@@ -650,7 +653,7 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
         return (
           <div key={e.id} className={`bl-cardbox ${selected.has(e.id) ? 'selected' : ''} ${state} ${focus && !docLinks.some((l) => l.from.kind === 'brief' && l.from.id === id && l.to.kind === focus.kind && l.to.id === focus.id) ? 'ctxdim' : ''}`} data-node="brief" data-id={id}
             style={{ left: p.x, top: p.y, width: e.width, height: e.height, transform: `scale(${view.zoom})` }}>
-            <BriefCard doc={live} id={id} openUrl={briefOpenUrl(live, id)} compact={e.height < ROUTE_CARD.h - 40} />
+            <BriefCard doc={live} id={id} openUrl={briefOpenUrl(live, id, upstreamPaths)} compact={e.height < ROUTE_CARD.h - 40} />
           </div>
         )
       })}

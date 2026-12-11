@@ -46,7 +46,11 @@ LABELS = {"gemini_image3_pro": "Gemini 3 Pro", "gemini_image3.1_flash": "Gemini 
           "magnific_precision_upscaler_v2": "Magnific Precision Upscaler v2"}
 #: The slide types that want a picture when presented (the picture-taking types of deck-more-pictures). The proposition is optional
 #: (spec.OPTIONAL_PICTURE_TYPES: a picture only when Production or the Brand Clan gives one, never made) and a territory keeps its frames.
-WANT_TYPES = ("title", "idea", "audience", "real_question", "execution")
+WANT_TYPES = ("title", "idea", "audience", "real_question", "execution", "insight")
+#: deck-type-flows step 6 (owner, 10 Dec 2026): the insight's picture is the person in their moment, made for the deck; no Production or
+#: Brand Clan picture fills it. So it is wanted only where the type lets generation make it (recipe pictures.generate ``all``): a credentials
+#: deck (cover only) or a tender (none) is never left one short that nothing could fill.
+MADE_ONLY_TYPES = ("insight",)
 #: Brand work (Production's BrandChoice): a slide showing the work made for the brand. Only there do the palette words go in as accents.
 BRAND_WORK_TYPES = ("execution", "product", "solution")
 KINDS = ("production", "brand", "generated", "edited", "original", "upload")
@@ -66,6 +70,10 @@ REMOVED_REASON = "A person removed this picture, so the slide uses its text layo
 
 class ControlError(ValueError):
     """An action the engine refuses; the message says why in plain words."""
+
+
+#: Owner 2026-12-10: a picture the check flagged is never drawn (images.may_draw); Review says so on its slot.
+FLAGGED_MESSAGE = "Not on the slide: the picture check flagged it for a person. Look at it here, then pick another version, change it or remove it"
 
 
 def now() -> str:
@@ -652,12 +660,14 @@ def has_final(deck: dict) -> bool:
 
 # ---------------------------------------------------------------------------------------------------------- the enough-pictures check
 
-def wanted(deck: dict, pictures: str = "creative_cover", only=None) -> list:
+def wanted(deck: dict, pictures: str = "creative_cover", only=None, generate: str = "all") -> list:
     """The presented slots that want a picture: ``[(slide id, slot)]`` in order. The picture-taking types (WANT_TYPES; the cover only with
-    creative_cover, nothing with none), narrowed by a recipe's picture types (``only``); a slot a person removed is not wanted."""
+    creative_cover, nothing with none), narrowed by a recipe's picture types (``only``) and, for MADE_ONLY_TYPES, by its ``generate``
+    policy; a slot a person removed is not wanted."""
     if pictures == "none":
         return []
-    types = tuple(t for t in WANT_TYPES if (t != "title" or pictures == "creative_cover") and (only is None or t in only or t in images.FILL_TYPES))
+    types = tuple(t for t in WANT_TYPES if (t != "title" or pictures == "creative_cover") and (only is None or t in only or t in images.FILL_TYPES)
+                  and (t not in MADE_ONLY_TYPES or generate == "all"))
     out = []
     for sid in images.presented(deck):
         s = deck["slides"][sid]
@@ -691,15 +701,15 @@ def _shown(deck: dict, im: dict | None) -> bool:
 #: Which slot keeps a picture two slots share (the lower number keeps it; the other is the repeat): the cover and the idea keep their own
 #: picture, an execution next, a spare-filled audience or real question gives way first (Lúnasa 2026-12-01: the audience's reused still
 #: made the idea look like the repeat, so the fill briefed one slot and the report named another).
-KEEP_ORDER = {"title": 0, "idea": 1, "execution": 2, "audience": 3, "real_question": 4}
+KEEP_ORDER = {"title": 0, "idea": 1, "execution": 2, "audience": 3, "insight": 4, "real_question": 5}
 
 
-def check(deck: dict, pictures: str = "creative_cover", only=None) -> dict:
+def check(deck: dict, pictures: str = "creative_cover", only=None, generate: str = "all") -> dict:
     """The deterministic count (no model): ``{wanted, distinct, repeats, short, by_source}``. A picture appears at most once outside the
     execution slides and never on two presented slides in a row. When two slots share one, the slot that matters more keeps it
     (KEEP_ORDER: cover, idea, execution, then audience and real question; the earlier among equals) and the other is the repeat.
     ``short``: the wanted slots with no picture and the repeats, as ``<slide>.<slot>``, in slide order."""
-    want = wanted(deck, pictures, only)
+    want = wanted(deck, pictures, only, generate)
     assets = deck.get("assets") or {}
     order = {sid: i for i, sid in enumerate(images.presented(deck))}
     rows = []   # (ref, sid, ident or None, type)
@@ -729,6 +739,9 @@ def check(deck: dict, pictures: str = "creative_cover", only=None) -> dict:
     out = {"wanted": len(want), "distinct": len({r[2] for r in rows if r[2]}), "repeats": repeats, "short": short, "by_source": by_source}
     if roomless:
         out["no_room"] = roomless
+    flagged = [r[0] for r in rows if r[2] and r[0] not in rep and (_image(deck, r[1], r[0].split(".")[1]) or {}).get("status") == "flagged"]
+    if flagged:   # G4 UAT: made, but the guard flagged it, so the files leave it out: said in the line, never counted as shown
+        out["flagged"] = flagged
     return out
 
 
@@ -777,26 +790,41 @@ def ensure_slots(deck: dict, refs: list) -> int:
     return n
 
 
-def line(chk: dict, spent: float, cap: float, auto: bool, drafts: bool = True) -> str:
-    """The one line Review shows: 'Pictures: 6 places, 2 from Production, 4 made (drafts, $0.32 of $2.00)'."""
+def _where(ref: str) -> str:
+    """'s08.picture' as people read it: 'slide 8' (the picture slot named only when it is not the slide's one picture)."""
+    sid, _, slot = str(ref).partition(".")
+    m = re.fullmatch(r"s0*(\d+)", sid)
+    return (f"slide {m.group(1)}" if m else sid) + (f" {slot.replace('_', ' ')}" if slot and slot != "picture" else "")
+
+
+def line(chk: dict, spent: float, cap: float, auto: bool, drafts: bool = True, why: dict | None = None) -> str:
+    """The one line Review shows: 'Pictures: 6 places, 2 from Production, 4 made (drafts)'. ``why``: per held or missing picture, its
+    reason (content moderation, refused by the check, not made), said after the count. Never a cost (owner rule: spend is for the logs;
+    ``spent`` and ``cap`` are kept in the signature for the callers that record them)."""
     parts = [f"{chk['wanted']} place{'s' if chk['wanted'] != 1 else ''}"]
     src = chk.get("by_source") or {}
-    for k, w in (("production", "from Production"), ("brand", "from the Brand Clan"), ("territory_frame", "from Territories"), ("upload", "yours")):
+    for k, w in (("production", "from Production"), ("brand", "from the Brand Clan"), ("territory_frame", "from Ideation"), ("upload", "yours")):
         if src.get(k):
             parts.append(f"{src[k]} {w}")
-    money = f"${spent:.2f} of ${cap:.2f}"
-    if src.get("generated"):
-        parts.append(f"{src['generated']} made ({'drafts, ' if drafts else ''}{money})")
-    elif spent:
-        parts.append(f"{money} spent")
+    if src.get("generated"):   # owner rule (UAT 2026-12-10): no running cost on the finished page; the spend stays in the log and report
+        parts.append(f"{src['generated']} made" + (" (drafts)" if drafts else ""))
     if src.get("panel"):   # package 47: a slot no picture could fill holds a designed panel, said as one
         parts.append(f"{src['panel']} replaced by a designed panel")
+    flagged = chk.get("flagged") or []
+    if flagged:   # G4 UAT: a made picture the guard flagged is not shown: the line says which, so it matches what the slides and the log show
+        parts.append(f"{len(flagged)} of {'them' if len(flagged) > 1 else 'those'} flagged by the picture check and left out until you check "
+                     f"{'them' if len(flagged) > 1 else 'it'} ({', '.join(_where(r) for r in flagged)})")
     roomless = len(chk.get("no_room") or [])
     if roomless:   # package 49: a slide that cannot show a picture gets none made, and the line says so
         parts.append(f"{roomless} left without one: no room beside the words, so none was made")
+    why = why or {}
     gap = len(chk.get("short") or [])
     if gap:
-        parts.append(f"{gap} still without a picture" + ("" if auto else " (making pictures is off)"))
+        said = [f"{_where(r)}: {why[r]}" for r in chk.get("short") or [] if why.get(r)]
+        parts.append(f"{gap} still without a picture" + (f" ({'; '.join(said)})" if said else "" if auto else " (making pictures is off)"))
+    held = [r for r in why if r not in (chk.get("short") or []) and str(why[r]).startswith("held")]
+    if held:
+        parts.append(f"{len(held)} held by the picture check ({'; '.join(f'{_where(r)}: {why[r]}' for r in held)})")
     return "Pictures: " + ", ".join(parts)
 
 
@@ -849,13 +877,14 @@ def pictures_view(deck: dict, store: Store, refs: dict, lib: dict, chk: dict, *,
         slots[ref] = {"slide": sid, "slot": slot, "type": spec.picture_of(deck["slides"][sid])[0], "holds": holds,
                       "removed": bool((entry or {}).get("removed") or (im or {}).get("removed")), "current": int(cur["version"]) if cur else None,
                       "thumb": None if cur or not holds else (thumb(lib[im["asset"]]["path"]) if im.get("asset") in lib else None),
-                      "versions": vs, "proposal": int(prop["version"]) if prop else None, "can": can, "message": store.messages.get(ref) or ((im or {}).get("reason") if panel or no_room(im) else None),
+                      "versions": vs, "proposal": int(prop["version"]) if prop else None, "can": can, "message": store.messages.get(ref) or ((im or {}).get("reason") if panel or no_room(im) else None) or
+                      (FLAGGED_MESSAGE if (im or {}).get("status") == "flagged" else None),
                       "label": spec.CHECK_PICTURE if (im or {}).get("status") == "flagged" else (spec.PICTURE_LABEL if (im or {}).get("from", {}).get("kind") == "generated" and (im or {}).get("status") != "approved" else None)}
     lib_rows = []
     for aid, g in lib.items():
         fk = g["from"].get("kind")
         lib_rows.append({"source": fk if fk in ("production", "brand", "upload", "generated") else "upload", "key": aid,
-                         "label": {"production": "Production", "brand": "Brand Clan", "generated": "Made here", "territory_frame": "Territories"}.get(fk, "Yours"),
+                         "label": {"production": "Production", "brand": "Brand Clan", "generated": "Made here", "territory_frame": "Ideation"}.get(fk, "Yours"),
                          "on": f"{g['slide']}.{g['slot']}", "thumb": thumb(g["path"])})
     g = OPS["generate"]
     return {"version": 1, "line": line(chk, spent, cap, auto), "spent_usd": round(spent, 2), "cap_usd": round(cap, 2), "auto": auto, "on": on,

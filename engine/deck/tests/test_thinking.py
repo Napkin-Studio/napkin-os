@@ -63,7 +63,7 @@ def test_the_judge_may_overrule_the_writer():
     deck, _ = _build(_st("insight_judge_overrule.json"))
     assert deck["meta"]["insight"]["chosen"] == "b" and deck["meta"]["insight"]["writer_choice"] == "a"
     assert deck["meta"]["insight"]["chosen_by"] == "judge"
-    assert "Writer's pick: a" in _insight(deck)["notes"]
+    assert "Writer's pick: candidate 1" in _insight(deck)["notes"]
 
 
 def test_every_candidate_failing_the_judge_marks_the_slide_needs_human():
@@ -351,3 +351,17 @@ def test_live_b_follows_the_judge_pick_before_c_and_d(tmp_path):
     st2 = {"b": _load("b_storyline.json"), "insight_judge": _load("insight_judge_overrule.json")}
     run_deck._follow_judge(_args(d, False), st2, {"stages": {"b": {"source": "recorded"}}})
     assert "writer_chosen_candidate_id" not in st2["b"]["insight"]
+
+
+def test_the_insight_notes_name_candidates_by_place_never_by_id():
+    """UAT G5 (113): the Booth's notes said 'Insight c_category of 3' and 'c_behaviour: Swap in "[client]"'. The candidates are said by their
+    place, the judge's [client] placeholder as another brand, and the exported notes still leave the build's line out."""
+    from deck import assemble, export_clean
+    w = assemble._candidate_words(["c_category", "c_behaviour", "a"])
+    assert w["name"]("c_behaviour") == "candidate 2"
+    assert w["say"]('c_behaviour: Swap in "[client]" and it still reads true; a tap.') == 'candidate 2: Swap in "another brand" and it still reads true; a tap.'
+    deck, _ = _build(_st("insight_judge_fail.json"))
+    notes = _insight(deck)["notes"]
+    assert notes.startswith("Insight: candidate ") and "[client]" not in notes
+    assert export_clean.notes_of(notes.split(" Every candidate")[0]) == ""
+    assert export_clean.notes_of("Insight c_category of 3, chosen by judge.") == "", "an older deck's line is left out too"

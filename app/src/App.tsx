@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useState, useCallback, useRef, useSyncExternalStore } from 'react'
 import { hasServer, host, onDevice, openOnDevice, serverless, switchToDevice, switchToServer } from './host'
 import type { InstalledApp, OpenResult } from './host'
 import DeviceBanner from './offline/DeviceBanner'
@@ -50,6 +50,8 @@ import './shell/nui/nui.css'
 import './shell/nui/shell.css'
 import { roles } from './shell/agents/engine'
 import { DOC_LOADED } from './shell/AppRuntime'
+import { TourHost, TOOL_TOURS, type TourId } from './tour'
+import { dogfoodState, record, subscribe as onDogfood } from './dogfood/recorder'
 
 // Theme keys an immersive app may recolor → CSS variables on the shell root.
 // These are the design tokens; the legacy names (--bg, --surface, --text,
@@ -448,14 +450,18 @@ export default function App() {
         const dest = await host.pickSaveDestination(p.filename, ext)
         if (!dest) return
         setBusy(`Saving the ${ext.toUpperCase()}…`)
+        let failed = false
         try {
           await host.finishExport(p.kind, p.tmpHtml, dest)
           setToast({ title: 'Exported', body: `Saved ${ext.toUpperCase()} to ${dest}` })
         } catch (err) {
-          setToast({ title: 'Export failed', body: String(err), error: true })
+          failed = true
+          // G3: the printer's deadline, said in plain words (the server's reason names the browser and its timer)
+          const slow = /did not finish rendering the PDF/.test(String(err))
+          setToast({ title: 'Export failed', body: slow ? 'Printing the PDF took too long and was stopped. Try again in a minute, or download the PowerPoint: it has the same slides.' : String(err), error: true })
         }
         setBusy(null)
-        setTimeout(() => setToast(null), 5000)
+        setTimeout(() => setToast(null), failed ? 15000 : 5000)
       }),
       host.on('clan-title-changed', title => {
         if (title) setRunning(r => (r ? { ...r, open: { ...r.open, manifest: { ...r.open.manifest, title } } } : r))
@@ -633,6 +639,16 @@ export default function App() {
     waiting: docItem?.run?.state === 'waiting',
   } : undefined
 
+  // Guided tours (features/guided-tours.clan): the tour this screen is about, and whether the screen is free for one to start.
+  const dogfood = useSyncExternalStore(onDogfood, dogfoodState, dogfoodState)
+  const docTool = toolOfApp(running?.open.manifest.app?.app_id)?.id
+  const toolTour = screen === 'app' ? docTool : route.level === 'tool' ? route.tool : undefined
+  const tourHere: TourId = (TOOL_TOURS as readonly string[]).includes(toolTour ?? '') ? toolTour as TourId : 'welcome'
+  const tourMayStart = booted && landing.state === 'ready' && !loading && !busy && !pendingLaunch && !peopleOpen && !offlineOpen && !error
+    && !(dogfood.on && !dogfood.consented) && !(screen === 'app' && crew?.waiting)
+    && (tourHere !== 'welcome' || route.level === 'agency' || route.level === 'clients')
+  const tourList: readonly TourId[] = ['welcome', 'brief', 'research', 'ideation', 'deck', ...(production ? ['prod' as const] : [])]
+
   return (
     <>
       <AllowanceNotice user={user} />
@@ -764,6 +780,9 @@ export default function App() {
           <div className="ch-toast-body">{toast.body}</div>
         </div>
       )}
+
+      {/* Not before the shell has booted, so the session exists before the tours ask for what this person has seen. */}
+      {hasServer && !device && booted && <TourHost here={tourHere} mayStart={tourMayStart} tours={tourList} onEvent={w => record('tour', w)} />}
     </>
   )
 }

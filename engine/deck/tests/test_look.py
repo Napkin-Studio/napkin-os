@@ -253,7 +253,7 @@ def _build(monkeypatch, tmp_path, *extra) -> tuple[dict, dict]:
     out = tmp_path / f"out{len(list(tmp_path.glob('out*')))}"
     run_deck.main([*BASE_ARGS, "--out", str(out), *extra])
     deck = layouts.strip_plan(json.loads((out / "deck.json").read_text()))
-    for k in ("built_at", "built_from", "audience", "confirm", "confirm_summary"):
+    for k in ("built_at", "built_from", "audience", "confirm", "confirm_summary", "slide_keys"):   # slide_keys (G3): run_deck's stamp, as the others
         deck["meta"].pop(k, None)
     return deck, json.loads((out / "report.json").read_text())
 

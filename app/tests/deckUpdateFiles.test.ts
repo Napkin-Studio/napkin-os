@@ -45,12 +45,12 @@ const doc = (over: Fx = {}): Fx => ({
 })
 
 test('the changes newer than the files: counted by the ids the last build took in (deck.meta.built_review), never by words', () => {
-  assert.deepEqual(plain(S.unbuilt(doc())), { total: 0, edits: 0, rewrites: 0, appendix: 0, stamped: false, notApplied: 0 }, 'no change of the person\'s: nothing to update')
+  assert.deepEqual(plain(S.unbuilt(doc())), { total: 0, edits: 0, rewrites: 0, appendix: 0, pictures: 0, answers: 0, stamped: false, notApplied: 0 }, 'no change of the person\'s: nothing to update')
   const review = { edits: [words('ed_1'), words('ed_2', 's02.notes', 'Open on the jar.')], rewrites: [{ id: 'rw_1', part: 's02.b0' }],
     appendix: [{ id: 'ax_1', slide: 's02', title: 'People keep jars', to: 'appendix', by: BY, at: AT }] }
-  assert.deepEqual(plain(S.unbuilt(doc({ review }))), { total: 4, edits: 2, rewrites: 1, appendix: 1, stamped: false, notApplied: 0 }, 'a deck built before the stamp: every change counts')
+  assert.deepEqual(plain(S.unbuilt(doc({ review }))), { total: 4, edits: 2, rewrites: 1, appendix: 1, pictures: 0, answers: 0, stamped: false, notApplied: 0 }, 'a deck built before the stamp: every change counts')
   const built = doc({ review, deck: deck({ built_review: { edits: ['ed_1'], rewrites: ['rw_1'], appendix: [] } }) })
-  assert.deepEqual(plain(S.unbuilt(built)), { total: 2, edits: 1, rewrites: 0, appendix: 1, stamped: true, notApplied: 0 })
+  assert.deepEqual(plain(S.unbuilt(built)), { total: 2, edits: 1, rewrites: 0, appendix: 1, pictures: 0, answers: 0, stamped: true, notApplied: 0 })
   // a line written again is one change: its ask and the entry the page records for it share an id
   const rw = doc({ review: { edits: [{ ...words('rw_2'), op: 'rewrite', by: 'agent:deck' }], rewrites: [{ id: 'rw_2', part: 's02.title' }] }, deck: deck({ built_review: { edits: [], rewrites: [], appendix: [] } }) })
   assert.equal(S.unbuilt(rw).total, 1)
@@ -77,7 +77,7 @@ function mount(data: Fx, opts: { mw?: boolean; replies?: unknown[]; save?: unkno
   const win = { __CLAN__: { data }, addEventListener: (t: string, f: (e: unknown) => void) => { (winOn[t] ||= []).push(f) },
     clan: { patchData: (obj: Fx, o: { action: string }) => { writes.push({ obj, action: o.action }); return Promise.resolve(opts.save ?? undefined) },
       apiProxy: (kind: string, p: { task: string; input: Fx }) => {   // the build's own calls are recorded and answered in turn; the deck's files are not on this host
-        if (!['build_deck', 'job_status', 'cancel_job', 'cancel_deck'].includes(p.task)) return Promise.reject(new Error('no file'))
+        if (!['build_deck', 'job_status', 'cancel_job', 'cancel_deck', 'sync_deck'].includes(p.task)) return Promise.reject(new Error('no file'))
         calls.push(plain({ kind, task: p.task, input: p.input }))
         return Promise.resolve(replies[Math.min(calls.length - 1, replies.length - 1)])
       } } }
@@ -281,10 +281,11 @@ test('a Build deck whose save the host refused goes back to Start with a plain l
 const env = (task: string, job: Fx, extra: Fx = {}) => ({ ok: true, status: 200, data: { api: 'napkin.middleware/1', task, job, change: null, ...extra } })
 const building = () => { const d = edited(1); d.run = { ...d.run, state: 'building', stages: [{ id: 'final', status: 'now' }] }; return d }
 
-test('Stop with no job id here: cancel_deck {}, Stopping until the run leaves building, then Stopped with Build again', async () => {
+test('Stop with no job id here: cancel_deck {}, Stopping until the run leaves building, then Stopped with Continue where it stopped', async () => {
   const d = building()
   const m = mount(d, { mw: true, replies: [env('cancel_deck', { id: 'job_9', state: 'cancelled' }), env('job_status', { id: 'job_9', state: 'cancelled' }), env('job_status', { id: 'job_9', state: 'cancelled' })] })
   await settle()
+  assert.deepEqual(m.calls, [], 'deck-simple-page: the read of the engine on load waits a moment (a second tab gets its job from the host first)')
   m.click({ go: 'review' })
   assert.ok(rowText(m.app.innerHTML).includes('data-stop-build-go="1">Stop</button>'))
   m.click({ stopBuildGo: '1' })
@@ -293,7 +294,7 @@ test('Stop with no job id here: cancel_deck {}, Stopping until the run leaves bu
   assert.deepEqual(m.calls[0], { kind: 'middleware', task: 'cancel_deck', input: {} }, 'no job id: by the document')
   assert.match(m.toastEl.textContent, /^Stopping\./)
   m.poll(); await settle()
-  assert.deepEqual(m.calls.map(c => c.task), ['cancel_deck', 'job_status'])
+  assert.deepEqual(m.calls.map(c => c.task), ['cancel_deck', 'job_status'], 'stopping: no read of the engine beside the stop')
   assert.ok(rowText(m.app.innerHTML).includes('Stopping. The step under way finishes first'), 'still building: still Stopping, still polling')
   // the engine ends the step under way: the run is failed, stopped by a person
   d.run = { ...d.run, state: 'failed', stages: [{ id: 'final', status: 'failed' }], error: { kind: 'stopped', stage: 'final', message: 'Stopped by a person', retryable: true } }
@@ -304,7 +305,7 @@ test('Stop with no job id here: cancel_deck {}, Stopping until the run leaves bu
   m.click({ go: 'build' })
   const h = m.app.innerHTML
   assert.ok(h.includes('<h1 class="sm u-mb">Stopped</h1><p class="note">Stopped. What was finished is kept.</p>'), 'the stop message')
-  assert.ok(/data-stopped><button class="btn tall go" data-retry="final">Build again<\/button>/.test(h), 'and Build again')
+  assert.ok(/data-continue-row data-stopped><button type="button" class="btn tall go" data-continue="1">Continue where it stopped<\/button>/.test(h), 'and Continue where it stopped')
 })
 
 test('Stop while this page follows a job: cancel_job {job_id}; a 409 job_state names the running job, which is followed', async () => {
@@ -326,17 +327,16 @@ test('Stop while this page follows a job: cancel_job {job_id}; a 409 job_state n
   assert.equal(/still running/.test(a.toastEl.textContent), false, 'not said as a failure')
 })
 
-test('a spend-limit stop: no Try again; Ask for more spend says exactly who can let it go on', async () => {
+test('a spend-limit stop: the cap is off for now, so it shows Continue where it stopped like any other stop, and Continue builds', async () => {
   const d = doc({ run: { state: 'failed', stages: [{ id: 'final', status: 'failed' }], gate: null, approvals: {}, error: { kind: 'cost_cap', stage: 'final', message: 'This deck has reached its spending limit.', retryable: false } } })
   const m = mount(d, { mw: true })
   await settle()
   m.click({ go: 'build' })
-  let h = m.app.innerHTML
+  const h = m.app.innerHTML
   assert.ok(h.includes('The deck reached its spend limit'))
-  assert.equal(/data-retry=/.test(h.split('data-cost-cap')[1] || ''), false, 'no Try again')
-  assert.ok(h.includes('data-spend-ask="1" aria-expanded="false">Ask for more spend</button>'))
-  m.click({ spendAsk: '1' })
-  h = m.app.innerHTML
-  assert.ok(h.includes('Ask your workspace owner, the person who runs Napkin for your agency, to approve more spend for <b>Copperell Home · Refill launch</b>. Approving it is not in Napkin yet'), h.split('data-cost-cap')[1])
-  assert.equal(/\$\d/.test(h.split('data-cost-cap')[1] || ''), false, 'no price')
+  assert.equal(/Ask for more spend|data-spend-ask/.test(h), false)
+  assert.ok(h.includes('data-continue="1">Continue where it stopped</button>'))
+  m.click({ continue: '1' })
+  await settle()
+  assert.deepEqual(m.calls[0], { kind: 'middleware', task: 'build_deck', input: {} }, 'Continue is build_deck: it picks up from the last finished step')
 })

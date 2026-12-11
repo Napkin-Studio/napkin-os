@@ -151,7 +151,7 @@ test('the side tab holds the brief view and the part view apart, the brief view 
   assert.deepEqual([...at].sort((a, b) => a - b), at, 'in the design’s order')
   // Look and Logos are folded, each with its summary line.
   assert.match(bv, /<details class="b-fold look" id="lookFold"[^>]*><summary>Look<small id="lookSum"><\/small><\/summary>/)
-  assert.match(bv, /<details class="b-fold" id="logoFold"><summary>Logos<small id="logoSum"><\/small><\/summary>/)
+  assert.match(bv, /<details class="b-fold" id="logoFold" data-tour="brief.logos"><summary>Logos<small id="logoSum"><\/small><\/summary>/)
   assert.doesNotMatch(bv, /id="(lookFold|logoFold)"[^>]* open/, 'folded until opened')
   for (const k of ['data-look="frame"', 'data-look="headings"', 'data-look="cover"', 'data-look="why"', 'id="swatches"', 'id="resetLook"']) assert.ok(bv.slice(bv.indexOf('id="lookFold"'), bv.indexOf('id="logoFold"')).includes(k), `${k} is in Look`)
   const L = new Function('$', 'layoutData', 'get', 'derivedTitle', 'SWATCHES', 'window', 'agencyName', 'esc', 'patch', 'renderLogos', 'renderBrandLine', 'document', 'shortName',

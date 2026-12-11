@@ -2071,7 +2071,7 @@ var IdeationLogic = (function () {
     var words = /^(ask:|review)/.test((ui.req && ui.req.key) || '') ? '' : glWords(ui.req), body;
     if (!all.length) body = '<div class="crew-empty" role="status">No route has been developed yet. They appear here, ranked, as the engine finishes them.</div>';
     else body = glTools(data, ui) + (ui.cmp ? compareGrid(data, ui) : rankedRows(data));
-    return '<article class="sheet">' + sheetHead('Step 3 of 3 · Greenlight', 'Developed, then chosen', 'Ranked by the blind judge. Open a route to see it as a world, or greenlight it from its row.', continueWhy(data)) +
+    return '<article class="sheet" data-tour="ideation.greenlight">' + sheetHead('Step 3 of 3 · Greenlight', 'Developed, then chosen', 'Ranked by the blind judge. Open a route to see it as a world, or greenlight it from its row.', continueWhy(data)) +
       '<div class="stats"><span>' + esc(plural(all.length, 'route')) + '</span><span>' + n + ' greenlit</span><span>' + esc(ranked + ' ranked by the blind judge') + '</span></div>' +
       '<div class="sheet-body">' + err + (words ? '<p class="runnote' + (ui.req && ui.req.state === 'failed' ? ' bad' : '') + '" role="status">' + esc(words) + '</p>' : '') + body + '</div></article>';
   }
@@ -2809,7 +2809,7 @@ var IdeationLogic = (function () {
     var a = i.by === 'agent';
     return '<button type="button" class="jump" data-sel="' + attr(i.id) + '" data-kind="' + (a ? 'agent' : 'person') + '" style="--ac:' + (a ? colourOf(i) : 'transparent') + '"><i aria-hidden="true"></i><span><small>' + esc((lead ? lead + ' · ' : '') + byWords(data, i)) + '</small>' + esc(i.text) + '</span></button>';
   }
-  function sec(label, body, on) { return on === false ? '' : '<div class="sec">' + (label ? '<span class="lbl">' + esc(label) + '</span>' : '') + body + '</div>'; }
+  function sec(label, body, on, attrs) { return on === false ? '' : '<div class="sec"' + (attrs ? ' ' + attrs : '') + '>' + (label ? '<span class="lbl">' + esc(label) + '</span>' : '') + body + '</div>'; }
   function btn(cls, label, attrs, off) { return '<button type="button" class="' + cls + '"' + (attrs ? ' ' + attrs : '') + (off ? ' disabled' : '') + '>' + esc(label) + '</button>'; }
   function field(id, val, ph, label) { return '<input class="field" id="' + id + '" data-keep type="text" autocomplete="off" maxlength="' + (id === 'ibTheme' ? MAX.theme : id === 'ibName' ? MAX.name : MAX.text) + '" placeholder="' + attr(ph) + '" aria-label="' + attr(label || ph) + '" value="' + attr(val || '') + '">'; }
 
@@ -2849,7 +2849,7 @@ var IdeationLogic = (function () {
       return '<li><button type="button" data-step="' + s[0] + '" data-st="' + stt + '"' + (k === i ? ' aria-current="step"' : '') + (reach[s[0]] ? '' : ' disabled title="Opens when the step before it is done"') + '><i>' + (k + 1) + '</i>' + s[1] + '</button></li>';
     }).join('') + '</ol>';
     var arr2 = st.at === 'board' && M.themes.length ? '<div class="arr" role="group" aria-label="Arrange the board"><button type="button" data-arrange="cards" aria-pressed="' + (M.arrange === 'cards') + '">Cards</button><button type="button" data-arrange="themes" aria-pressed="' + (M.arrange === 'themes') + '">By theme</button></div>' : '';
-    var tools = st.at === 'greenlight' ? '' : '<div class="btools"><button type="button" class="undo" data-present aria-pressed="' + (!!ui.present) + '" title="The board alone, large, for the room">' + (ui.present ? 'Exit present' : 'Present') + '</button>' +
+    var tools = st.at === 'greenlight' ? '' : '<div class="btools" data-tour="ideation.controls"><button type="button" class="undo" data-present aria-pressed="' + (!!ui.present) + '" title="The board alone, large, for the room">' + (ui.present ? 'Exit present' : 'Present') + '</button>' +
       '<button type="button" class="undo" data-act="undo"' + (last && !busyJob(ui) ? ' title="' + attr('Undo: ' + text(last.label)) + '"' : ' disabled title="Nothing to undo yet"') + '>' + esc(last ? 'Undo: ' + text(last.label) : 'Undo') + '</button>' +
       '<button type="button" class="undo" data-tidy title="Put every card you dragged back in its own place"' + (Object.keys(M.moved).length || z !== 1 || ui.panX || ui.panY ? '' : ' disabled') + '>Tidy</button>' +
       '<div class="zoom" role="group" aria-label="Zoom"><button type="button" data-zoom="out" aria-label="Zoom out">−</button><span>' + Math.round((M.plan ? M.plan.scale : 1) * 100) + '%</span><button type="button" data-zoom="in" aria-label="Zoom in">+</button><button type="button" data-zoom="fit">Fit all</button></div>' +
@@ -2911,7 +2911,7 @@ var IdeationLogic = (function () {
         P.lanes.forEach(function (ln) {
           var t = ln.id === 'new' ? null : themeOf(data, ln.id), n = M.vis.filter(function (i) { return i.theme === ln.id; }).length, unnamed = !t || t.name === NEW_THEME;
           var over = ui.over === ln.id, line = !t ? 'Drag cards here, or select them and make a theme of them.' : unnamed && !text(t.line) ? (n === 1 ? 'One card so far. Bring another to make it a theme.' : 'Made by the room. Not named yet.') : text(t.line);
-          out += '<div class="bd" data-lane="' + attr(ln.id) + '" data-over="' + (over ? 'yes' : 'no') + '" data-dash="' + (unnamed ? 'yes' : 'no') + '" style="--x:' + ln.x + 'px;--y:' + ln.y + 'px;--w:' + ln.w + 'px;--h:' + ln.h + 'px">' +
+          out += '<div class="bd"' + (ln.id === 'new' ? ' data-tour="ideation.new-theme"' : '') + ' data-lane="' + attr(ln.id) + '" data-over="' + (over ? 'yes' : 'no') + '" data-dash="' + (unnamed ? 'yes' : 'no') + '" style="--x:' + ln.x + 'px;--y:' + ln.y + 'px;--w:' + ln.w + 'px;--h:' + ln.h + 'px">' +
             '<button type="button" class="bd-h"' + (t ? ' data-sel="' + attr(t.id) + '"' : ' data-new-lane') + ' aria-pressed="' + (!!t && ui.sel === t.id) + '"><span class="bd-t"><b>' + esc(t ? t.name : NEW_THEME) + '</b><span>' + (t ? n : '') + '</span></span><span class="bd-l">' + esc(line) + '</span></button>' +
             '<div class="bd-x">' + (t ? arr(t.rests_on).slice(0, 2).map(function (c) { return chip(c, data); }).join('') : '') + '</div></div>';
         });
@@ -2942,7 +2942,7 @@ var IdeationLogic = (function () {
   /** The typing bar: who is speaking (initials, + to add a name), the kind, the words, a picture. Adding a card never calls the middleware. */
   function typingBar(data, ui) {
     var sp = speakerOf(data), dk = kindOf(ui.draftKind), people = peopleList(data).filter(function (p) { return !p.out; });
-    return '<div class="ib-cap"><div class="spk" role="group" aria-label="Who is speaking">' + people.map(function (p) {
+    return '<div class="ib-cap" data-tour="ideation.capture"><div class="spk" role="group" aria-label="Who is speaking">' + people.map(function (p) {
       var on = sp && sp.id === p.id;
       return '<button type="button" data-speaker="' + attr(p.id) + '" aria-pressed="' + !!on + '" aria-label="' + attr(p.name + (on ? ' is speaking' : ': pick as the one speaking')) + '" title="' + attr(p.name + (on ? ' is speaking' : ': pick as the one speaking')) + '">' + esc(initialOf(p.name)) + '</button>';
     }).join('') + '<button type="button" class="plus" data-plus aria-label="Add a person to the room" title="Add a person to the room">+</button></div>' +
@@ -2986,7 +2986,7 @@ var IdeationLogic = (function () {
     var tallyK = KINDS.map(function (k) { return { k: k, n: live.filter(function (i) { return kindOf(i.kind).key === k.key; }).length }; }).filter(function (x) { return x.n; }).map(function (x) { return x.n + ' ' + (x.n === 1 ? x.k.name.toLowerCase() : x.k.plural); }).join(' · ');
     // While an agent works, the step waits: its words and its one button come back when the work is done (round two: "Nobody has read it
     // for insights yet" stood under the agent reading it).
-    var h = '<section class="pane" data-p="board"><h2 class="pane-h">' + esc(w.name) + '</h2><p class="pane-s">' + esc(busy ? 'The agents are working. Keep adding cards: nothing you do waits for them.' : w.line) + '</p>' +
+    var h = '<section class="pane" data-p="board" data-tour="ideation.next-step"><h2 class="pane-h">' + esc(w.name) + '</h2><p class="pane-s">' + esc(busy ? 'The agents are working. Keep adding cards: nothing you do waits for them.' : w.line) + '</p>' +
       (w.label && !busy ? '<button type="button" class="ib-primary" data-act="' + attr(w.act) + '"' + (w.off || !w.act ? ' disabled' : '') + '>' + esc(w.label) + '</button>' : '') + (w.effect && !busy ? '<p class="effect">' + esc(w.effect) + '</p>' : '');
     if (!linked(data) && st.at === 'board') h += sec('A brief, later', '<p class="note">Portals › Made from › Link a brief…, in the top bar, links a brief or research to this board. Its insights land here, and an agent can suggest what the room’s cards rest on.</p>');
     if (w.need && !busy) h += sec('Needs you', '<div class="ib-need">' + esc(w.need) + '</div>');
@@ -3074,21 +3074,21 @@ var IdeationLogic = (function () {
       sugs.map(function (c) {
         var s = sourceText(c, data);
         return '<div class="sug"><span class="lbl">Suggested by ' + esc(AGENTS.core.name) + '</span><span>' + esc('This rests on ' + s.k + ': ' + q(s.text)) + '</span><div class="ib-row2">' + btn('abtn', 'Accept', 'data-dark="yes" data-src-ok="' + attr(c) + '"') + btn('abtn', 'Ignore', 'data-src-no="' + attr(c) + '"') + '</div></div>';
-      }).join(''));
+      }).join(''), true, 'data-tour="ideation.links"');
     var trail = ps.map(function (x) { return jumpRow(data, x, ps.length > 1 ? 'Made from' : i.push === 'rival' ? 'Argues against' : 'Built on'); }).concat(kids.map(function (x) { return jumpRow(data, x, x.push === 'rival' ? 'Rival to this' : 'Built from this'); }));
     if (trail.length) h += sec('Built on, and built from it', trail.join(''));
     var hasWords = !!(ui.further || '').trim();
     h += sec('Take it further', field('ibFurther', ui.further, 'In your own words: where should it go?', 'Where this idea should go, in your own words') +
       '<div class="ib-row2">' + btn('abtn', 'Ask an agent', 'data-dark="yes" data-act="push" data-kind="words"', !hasWords || busy) + btn('abtn', 'Add as my own build', 'data-act="build"', !hasWords) + '</div>' +
       '<span class="lbl">Or a shortcut, with or without your words</span><div class="pushes">' + PUSH_KINDS.map(function (p) { return '<button type="button" data-act="push" data-kind="' + p.key + '" title="' + attr(p.title) + '"' + (busy ? ' disabled' : '') + '>' + esc(p.name) + '</button>'; }).join('') + '</div>' +
-      '<p class="note">' + esc(hasWords ? 'Ask an agent: it writes 2 or 3 cards from this one, following your words. Add as my own build: your words become your card, joined to this one. A shortcut takes your words along.' : 'A shortcut has an agent write 2 or 3 new cards from this one, joined to it; Challenge writes one rival. Or say where it should go in your own words. Agent cards count straight away; remove what you do not want.') + '</p>');
+      '<p class="note">' + esc(hasWords ? 'Ask an agent: it writes 2 or 3 cards from this one, following your words. Add as my own build: your words become your card, joined to this one. A shortcut takes your words along.' : 'A shortcut has an agent write 2 or 3 new cards from this one, joined to it; Challenge writes one rival. Or say where it should go in your own words. Agent cards count straight away; remove what you do not want.') + '</p>', true, 'data-tour="ideation.card-actions"');
     h += sec('', '<div class="ib-row2">' + btn('abtn', ui.multi ? 'Now click the other cards' : 'Select more cards', 'data-act="multi" aria-pressed="' + !!ui.multi + '"') + btn('abtn', 'Remove from the board', 'data-act="remove"') + '</div><p class="note">Select more cards (or hold Shift and click) to combine them into one idea, or to make a theme of them.</p>');
     return h + '</section>';
   }
 
   function cardsPane(data, ui, st, M) {
     var P = M.picked, busy = busyJob(ui), themes = M.themes.length, hasMix = !!(ui.mix || '').trim();
-    return '<section class="pane" data-p="cards"><span class="lbl">' + esc(P.length + ' cards selected') + '</span>' + P.map(function (i) { return jumpRow(data, i, ''); }).join('') +
+    return '<section class="pane" data-p="cards" data-tour="ideation.multi"><span class="lbl">' + esc(P.length + ' cards selected') + '</span>' + P.map(function (i) { return jumpRow(data, i, ''); }).join('') +
       sec('Combine into one idea', field('ibMix', ui.mix, 'The one idea these make, in your words', 'The one idea these cards make') +
         '<div class="ib-row2">' + btn('abtn', 'Add as my own idea', 'data-dark="yes" data-act="combine_mine"', !hasMix) + btn('abtn', 'Ask an agent to combine them', 'data-act="combine"', busy) + '</div>' +
         '<p class="note">The new card stays joined to every card it was made from' + (P.length > MAX.parents ? ' (the first ' + MAX.parents + ')' : '') + '. Those cards stay on the board.</p>') +
@@ -3131,7 +3131,7 @@ var IdeationLogic = (function () {
     var body = M.pane === 'green' ? greenBooth(data, ui) : M.pane === 'world' ? worldBooth : statusHtml(data, ui) +
       (M.pane === 'card' ? cardPane(data, ui, st, M) : M.pane === 'cards' ? cardsPane(data, ui, st, M) : M.pane === 'source' ? sourcePane(data, ui, st, M) : M.pane === 'theme' ? themePane(data, ui, st, M) : M.pane === 'campaign' ? campaignPane(data, ui, st, M) : boardPane(data, ui, st, M));
     var name = st.at === 'campaigns' ? 'Campaigns' : M.arrange === 'themes' ? 'Board, by theme' : 'Board';
-    return '<aside class="ib-booth" id="ibBooth" data-open="' + (open ? 'yes' : 'no') + '" data-pane="' + M.pane + '" aria-label="Booth"><div class="ib-hd"><span class="ib-nm">Booth</span>' +
+    return '<aside class="ib-booth" id="ibBooth" data-tour="booth" data-open="' + (open ? 'yes' : 'no') + '" data-pane="' + M.pane + '" aria-label="Booth"><div class="ib-hd"><span class="ib-nm">Booth</span>' +
       (back ? '<button type="button" class="ib-back" data-sel="">← ' + esc(name) + '</button>' : '') + '<span class="sp"></span>' +
       '<button type="button" class="ib-hide" data-booth="hide" aria-label="Hide the Booth" aria-expanded="' + open + '" aria-keyshortcuts="]">Hide <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5"></path></svg></button></div>' +
       body + '</aside>' + (open ? '' : '<button type="button" class="ib-edge" data-booth="show" aria-label="Open the Booth"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5"></path></svg><span>Booth</span></button>');
@@ -3390,9 +3390,9 @@ var IdeationWorld = (function () {
     var act;
     L.putAct(act = on ? L.why('This route is greenlit. Portals, in the top bar, takes it on.', 'ok') + '<button type="button" class="lnk" data-green="' + esc(t.id) + '" aria-pressed="true">Take it off the list</button>' :
       L.priBtn('Greenlight this route', 'data-green="' + esc(t.id) + '" aria-pressed="false"') + L.why('Then send it onward from here.'));
-    return '<article class="sheet world' + ffOf(ft) + '" id="wsheet" style="' + L.tvars(ft) + '"><header class="whead2"><div><span class="weyebrow">Route ' + String(i + 1).padStart(2, '0') + (m ? ' · found by ' + esc(m.name) : '') +
+    return '<article class="sheet world' + ffOf(ft) + '" id="wsheet" data-tour="ideation.world" style="' + L.tvars(ft) + '"><header class="whead2"><div><span class="weyebrow">Route ' + String(i + 1).padStart(2, '0') + (m ? ' · found by ' + esc(m.name) : '') +
       (typeof t.rank === 'number' ? ' · Judge #' + t.rank : '') + '</span>' +
-      '<h2>' + esc(t.name) + '</h2><p>' + esc(t.thought) + '</p></div></header><div class="wtools"><div class="wseg" role="group" aria-label="How to see it">' +
+      '<h2>' + esc(t.name) + '</h2><p>' + esc(t.thought) + '</p></div></header><div class="wtools"><div class="wseg" data-tour="ideation.world-views" role="group" aria-label="How to see it">' +
       [['journey', 'A weekend with it'], ['wall', 'All on one wall']].map(function (x) { return '<button type="button" data-wv="' + x[0] + '" aria-pressed="' + (wv === x[0] ? 'true' : 'false') + '">' + x[1] + '</button>'; }).join('') +
       '</div><span class="spacer" style="flex:1"></span><button type="button" class="b sm" data-wdock="anim">▶ Play animatic</button>' + (ui && ui.speech === false ? '' : '<button type="button" class="b sm" data-speak="' + esc(t.id) + '">▶ Read it aloud</button>') + '<button type="button" class="b sm" data-dock="export">Export…</button></div><div class="wbody2" id="wbody">' + worldBody(data, ui, t) + '</div></article>';
   }
@@ -3457,7 +3457,7 @@ var IdeationWorld = (function () {
   function boothW(data, ui, open, t) {
     var all = order(data), i = all.indexOf(t), on = L.greenIds(data).indexOf(t.id) !== -1, tab = TABS.some(function (x) { return x[0] === ui.wtab; }) ? ui.wtab : 'feel';
     var gl = L.glWords(ui.req), body = tab === 'feel' ? tabFeel(t, ui) : tab === 'lines' ? tabLines(t, ui) : tab === 'why' ? tabWhy(t, data, ui) : tabTest(t);
-    return '<aside class="booth-col' + (open ? '' : ' booth-off') + '" id="stab" aria-label="Booth"><div class="booth"><div class="booth-hd"><span class="booth-nm">Booth</span><span class="booth-sp"></span>' +
+    return '<aside class="booth-col' + (open ? '' : ' booth-off') + '" id="stab" data-tour="booth" aria-label="Booth"><div class="booth"><div class="booth-hd"><span class="booth-nm">Booth</span><span class="booth-sp"></span>' +
       '<button type="button" class="booth-hide" data-booth="hide" aria-label="Hide the Booth" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="stab" aria-keyshortcuts="]">Hide<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg></button></div>' +
       '<div class="booth-body">' + L.agentBlock('strategy', 'This route as a campaign across one weekend. Move a dial and the words move with it.', 'a developed route', false) + L.actSlot() +
       '<div class="navrow"><button type="button" class="linkbtn" data-w-back>← Greenlight</button><span class="spacer"></span><button type="button" class="btn-rect sq" data-w-nav="-1" aria-label="Previous route"' + (i > 0 ? '' : ' disabled') + '>←</button>' +

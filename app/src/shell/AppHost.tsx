@@ -47,6 +47,7 @@ import { openDocJobs } from './openJobs'
 import '../components/chrome.css'
 import './clientReview/ClientReview.css'
 import { afterLock, editOn, setEditFor, type EditState } from './editMode'
+import { useStoryFlag } from './decisions/story/useStoryFlag'
 
 interface Props {
   /** The installed tool this document belongs to, when it is one (its app.home names it). */
@@ -126,6 +127,7 @@ export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave
   // The host's view of the document, read once: the panel renders it, and
   // the bar and client review read the lock and the client's answers from it.
   const decisions = useDecisions(docPath, frameReady)
+  const storyOn = useStoryFlag()
   // The needs-your-call count, from the one selector the drawer lists from,
   // less what this person set aside (it still blocks the lock).
   const aside = useSetAside(docPath)
@@ -603,6 +605,8 @@ export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave
               acknowledge: id => host.acknowledge(id),
               manifest: open.manifest,
               upstream: upstream?.upstream ?? null,
+              story: storyOn ? host : undefined,
+              version: decisions.view?.version,
             }}
             view={drawerView}
             onView={setDrawerView}

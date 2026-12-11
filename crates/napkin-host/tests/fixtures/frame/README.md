@@ -68,3 +68,12 @@ began reading the document again (`GET /data`) before it passes on the shell's
 answer (features/shell-change-refreshes-page.clan). Each authored page grew by
 exactly 1048 bytes, the bridge's change (and the 20 authored pages of
 `expected-relative.json` with them); the legacy pages did not move.
+
+Re-recorded the 60 authored pages on 2026-12-11, when the structured bridge's `exportDoc`
+learned to pass a finished file through (`opts.file`: the deck's own PDF is saved as it is,
+never printed again; UAT G3/G4 PDF export hang). Each authored page grew by exactly 206 bytes,
+the bridge's change; the legacy pages did not move.
+
+Re-recorded the 60 authored pages (and the 20 authored relative pages) on 2026-12-11, when the structured bridge
+posted `clan:export-asked` before each export, so only the tab that asked claims the file (UAT RT3: two
+tabs on one deck lost the PowerPoint). Each authored page grew by exactly 371 bytes; the legacy pages did not move.

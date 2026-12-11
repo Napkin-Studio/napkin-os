@@ -33,5 +33,11 @@ variable instance: `ArchivoRoman-*`, `SourceSans3-Roman`, `SourceSans3-ExtraLigh
 
 - `widths.json`: average glyph widths (measured by `measure_widths.py`, which needs fontTools) of both fonts and of Arial, the
   fallback. `theme.fit_wf` fits text under the wider of a font and its fallback.
+- `chars.json`: the advance width of every common character in Archivo, Source Sans 3 (their static faces) and Arial (Liberation Sans
+  metrics), measured by `measure_chars.py`. Under the look, text is wrapped letter by letter in its own font and in Arial and takes the
+  room of the wider wrap (`theme.wrap_em`): no blanket margin over an average, so a slide fills where our fonts are present and still
+  never splits a word or runs over where Arial draws it. The web's sizes are measured again in our fonts alone (the browser always has
+  them).
 - The pptx names the fonts; it does **not** embed them. A machine without them (PowerPoint) substitutes Arial, which fit is checked
-  against.
+  against. (Embedding was weighed, deck-looks round 3: PowerPoint stores embedded fonts in its own obfuscated EOT parts, which we could
+  not verify here, and Keynote ignores embedded fonts, so the Arial check would still be needed.)

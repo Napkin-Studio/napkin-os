@@ -85,7 +85,9 @@ def test_a_deck_with_reserve_slides_writes_a_document_the_deck_page_accepts(rese
     assert {i["id"] for i in json.loads((out / "issues.json").read_text())} >= {i["id"] for i in on_held}   # the working file keeps them
     assert pay["qa"]["summary"]["blocker"] + pay["qa"]["summary"]["major"] + pay["qa"]["summary"]["minor"] == sum(repair.counts(iss, deck).values())
     notes = (out / "working_notes.md").read_text()
-    assert "Checks on slides held in the reserve" in notes and all(i["slide"] in notes for i in on_held)
+    titles = {it["id"]: it.get("title") for it in deck["reserve"]}
+    assert "Checks on slides held in the reserve" in notes and all(titles[i["slide"]] in notes for i in on_held)
+    assert not any(f'({i["slide"]})' in notes for i in on_held), "UAT G5 (113): the slide's id is the build's, its title is the person's"
 
 
 def test_a_held_slide_made_with_make_this_slide_counts_its_issues_under_its_slide_id(reserve_build, build_demo, tmp_path):
@@ -159,3 +161,18 @@ def test_without_the_filter_the_template_refuses_a_held_slides_issue(tmp_path):
     assert _errors({"qa": {"issues": {issue["id"]: issue}}})
     deck = {"order": ["s01"], "slides": {"s01": {"type": "title"}}, "meta": {}}
     assert _issue_doc(tmp_path, deck, [issue])["qa"]["issues"] == {}
+
+
+def test_the_working_notes_say_a_check_without_the_build_ids():
+    """UAT G5 (113): the downloaded working notes held 'rv-real_question-09306442', 'fi_ask_ask_01M9G64T68GB55002' and
+    'f_TWNEGAPD22JN (consumer.x_gen_z_consideration.coca_cola)'."""
+    from deck import run_deck
+    deck = {"meta": {"requirement_coverage": {"table_id": "rv-requirement_trace-a71c9243", "rows": [{"id": "r1", "kind": "objective", "text": "Grow", "status": "unanswered"}]}},
+            "reserve": [{"id": "rv-chart-b91ca5ba", "title": "Gen Z consideration belongs to global colas."}]}
+    found = [{"slide": "rv-chart-b91ca5ba", "check": "fact_confidence", "message": "f_TWNEGAPD22JN (consumer.x_gen_z_consideration.coca_cola) is low-confidence research"},
+             {"slide": "rv-chart-b91ca5ba", "check": "finding", "message": "fi_ask_ask_01M9G64T68GB55002 is answered, not verified; '1962' is cited by no ref on this slide"}]
+    notes = run_deck.working_notes(deck, found)
+    assert "rv-" not in notes and "fi_" not in notes and "f_TWN" not in notes, notes
+    assert "- Gen Z consideration belongs to global colas: the research figure on gen z consideration, coca cola is low-confidence research" in notes
+    assert "a research finding is answered, not verified; '1962' is cited by no source on this slide" in notes
+    assert "Ask for the coverage table to build it." in notes

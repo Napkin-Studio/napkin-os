@@ -7,6 +7,7 @@ import { isKeyGroup, keyViews } from '../lib/names'
 import { linkInputCheck } from '../canvas/nodes/nodes'
 import { firstWords, nodeKindOf, type ScopeItem } from '../model/scope'
 import { refName, refsList, shotNumber } from '../model/selectors'
+import { routesAppName } from '../brief/routes'
 
 type Doc = ProductionDocument
 
@@ -55,7 +56,7 @@ export function linkChoices(d: Doc, nodeId: Id): LinkChoice[] {
   }
   // A Brief node already in the film (features/brief-node.clan): linkRule says where it may feed.
   for (const b of Object.values(d.briefs ?? {}).sort((a, z) => (a.title < z.title ? -1 : 1))) {
-    out.push(choice({ kind: 'brief', id: b.id }, b.route ? `Territories · ${b.route.name} · v${b.route.version ?? 1}` : `${b.title} · v${b.source.version}`, 'brief'))
+    out.push(choice({ kind: 'brief', id: b.id }, b.route ? `${routesAppName(b.source.app_id)} · ${b.route.name} · v${b.route.version ?? 1}` : `${b.title} · v${b.source.version}`, 'brief'))
   }
   // The texts on the canvas and the documents (features/pt-link-anything.clan: a note or a document into one shot).
   for (const t of Object.values(d.texts ?? {}).filter((x) => x.words.trim()).sort((a, z) => (a.id < z.id ? -1 : 1))) {

@@ -10,6 +10,7 @@
 
 import type { SpunOffFrom } from '../../../clan-store/src'
 import type { JobRoute, RouteCopy, RoutePicture } from '../contracts/types'
+import { parentTitle } from './parentTitle'
 
 export const TERRITORIES_APP_ID = 'ie.napkin.territories' as const
 /** An Ideation board (docs/contracts/ideation.md), Territories' successor: its campaigns are routes of the same shape, so they come
@@ -33,8 +34,12 @@ export const isTerritories = (v: unknown): v is Rec => isRec(v) && ['territories
  *  required member of its schema, which Territories' does not have); any other is Territories. */
 export const routesAppId = (doc: Rec): RoutesAppId => (isRec(doc.board) ? IDEATION_APP_ID : TERRITORIES_APP_ID)
 
-/** What the source is called when it has no title of its own. */
-export const routesAppName = (id: RoutesAppId): string => (id === IDEATION_APP_ID ? 'Ideation' : 'Territories')
+/** What the source is called (a node's source.app_id, or the app a document is from): every route word goes through it, so
+ *  an Ideation board's campaign never says Territories (features/pt-upstream-node-open.clan). */
+export const routesAppName = (id: string): 'Ideation' | 'Territories' => (id === IDEATION_APP_ID ? 'Ideation' : 'Territories')
+
+/** What one of its routes is called: an Ideation board's campaign, a Territories route. */
+export const routeNoun = (id: string): 'campaign' | 'route' => (id === IDEATION_APP_ID ? 'campaign' : 'route')
 
 export interface CarriedPictures {
   /** Sketches: palette drawings, not pictures; no rights needed. */
@@ -132,7 +137,7 @@ export function carriedRoutes(from: SpunOffFrom, upstream: Record<string, Record
   const byId = new Map(arr(doc.territories).filter(isRec).map((t) => [str(t.id), t]))
   const live = [...new Set(ids)].map((i) => byId.get(i)).filter((t): t is Rec => !!t && t.status !== 'killed')
   const appId = routesAppId(doc)
-  return { documentId: from.document_id, appId, title: from.title.trim() || routesAppName(appId), routes: live.map(routeOf), notChosen, version: territoriesVersion(doc), ...(by ? { by } : {}) }
+  return { documentId: from.document_id, appId, title: parentTitle(doc, from.title, routesAppName(appId)), routes: live.map(routeOf), notChosen, version: territoriesVersion(doc), ...(by ? { by } : {}) }
 }
 
 /** Pictures in words, never a finished picture that is not one: sketches are mock-ups; a frame is a link with its stated rights. */

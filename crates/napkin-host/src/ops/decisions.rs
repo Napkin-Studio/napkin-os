@@ -503,7 +503,7 @@ struct Lookup<'a> {
 }
 
 /// [`Lookup::titles`] from the manifest.
-fn upstream_titles(clan: &clan_sdk::ClanFile) -> BTreeMap<String, String> {
+pub(crate) fn upstream_titles(clan: &clan_sdk::ClanFile) -> BTreeMap<String, String> {
     let m = clan.manifest();
     let mut out = BTreeMap::new();
     if let (Some(c), Some(l)) = (m.carried(), m.lineage.as_ref()) {
@@ -526,7 +526,10 @@ fn upstream_titles(clan: &clan_sdk::ClanFile) -> BTreeMap<String, String> {
 }
 
 /// Where the parent's decisions start in `chain`, for [`Lookup::carried`].
-fn carried_home(clan: &clan_sdk::ClanFile, chain: &DecisionChain) -> Option<(String, usize)> {
+pub(crate) fn carried_home(
+    clan: &clan_sdk::ClanFile,
+    chain: &DecisionChain,
+) -> Option<(String, usize)> {
     let c = clan.manifest().carried()?;
     let last = c.last_decision.as_deref()?;
     let at = chain

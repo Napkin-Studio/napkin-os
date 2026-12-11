@@ -50,6 +50,7 @@ pub mod svg_sanitise;
 pub mod tenant;
 pub mod timing;
 pub mod tokens;
+pub mod tours;
 pub mod trash;
 pub mod usage;
 

@@ -1,13 +1,15 @@
 // What the Booth calls a node a Brief node feeds (brief/BriefBooth.tsx).
 import type { LinkEndpoint, ProductionDocument } from '../contracts/types'
 import { osBriefSource } from './os'
+import { documentPath, type UpstreamPaths } from './openPath'
 
 const OS = osBriefSource()
 
-/** Where Open in Brief Maker goes for a Brief node. */
-export function briefOpenUrl(d: ProductionDocument, briefId: string): string | undefined {
+/** Where Open in <tool> goes for a Brief node: its document's library path (brief/openPath.ts); none while it is not known. */
+export function briefOpenUrl(d: ProductionDocument, briefId: string, paths: UpstreamPaths | null): string | undefined {
   const b = d.briefs?.[briefId]
-  return b ? OS.openUrl(b.source.document_id) : undefined
+  const path = b ? documentPath(b, paths) : undefined
+  return path ? OS.openUrl(path) : undefined
 }
 
 /** What a node the brief feeds is called in the Booth. */

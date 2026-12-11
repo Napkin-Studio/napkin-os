@@ -112,7 +112,7 @@ def render(deck, inp, out: Path, findings: list | None = None, builds: bool = Fa
         scenes = scenes.replace('data-width="1920" data-height="1080"', f'data-width="{W}" data-height="{H}"')
     (out / "index.html").write_text(f"""<!doctype html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width={W}, height={H}">
-<title>{_e(m["client"])}: {_e(m["project"])}</title>
+<title>{_e(spec.client_and(m["client"], m["project"]))}</title>
 <script src="{GSAP}"></script>
 <script src="{RUNTIME}"></script>
 <style>{css}</style></head>

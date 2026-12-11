@@ -415,7 +415,15 @@ describe('Start from a brief: the data path', () => {
     // nothing carried under the parent's id: nothing to bring (the hoisted research of the brief is not the brief)
     expect(carriedBrief(from, { 'doc-research': BRIEF_DATA })).toBeNull()
     expect(carriedBrief(from, undefined)).toBeNull()
-    expect(carriedBrief({ ...from, title: '' }, { 'doc-first-light': BRIEF_DATA })?.title).toBe('Brief')
+    expect(carriedBrief({ ...from, title: '' }, { 'doc-first-light': {} })?.title).toBe('Brief')
+  })
+  it('a spun-off Brief node is titled with the brief’s own name, not the Production project’s (features/pt-upstream-node-open.clan)', () => {
+    // The OS names the project '<brief> · Production' (app/src/shell/docTitle.ts spinoffTitle).
+    const from = { document_id: 'doc-first-light', data_sha256: SHA('b'), title: 'Dawn launch · Production', version: 1 }
+    expect(carriedBrief(from, { 'doc-first-light': BRIEF_DATA })?.title).toBe('First Light')
+    expect(carriedBrief(from, { 'doc-first-light': { ...BRIEF_DATA, project_name: { value: 'First Light, boxed' } } })?.title).toBe('First Light, boxed')
+    // a brief with no name of its own: the project's title without the word the OS added
+    expect(carriedBrief(from, { 'doc-first-light': { insight: 'x' } })?.title).toBe('Dawn launch')
   })
   it('the ?brief= arrival hop is gone', () => {
     const files = ['../main.tsx', './start.ts', '../stages/Character.tsx']

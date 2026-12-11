@@ -82,12 +82,13 @@ def runs(tmp_path_factory, demo_stages, bundle, build_demo):
     return review, clean
 
 
-def test_the_review_deck_asks_to_check_a_flagged_production_picture_and_the_clean_export_leaves_it_out(runs):
-    """Owner 2026-12-01 (deck-more-pictures, decision 5) reversed the export rule: a Production picture flagged for a look was drawn unmarked
-    in the export; now the review labels it 'Production · Check this picture' and the clean export leaves it out, its slot saying why."""
+def test_a_flagged_production_picture_is_drawn_in_neither_deck_and_the_clean_export_says_why(runs):
+    """Owner 2026-12-10 (UAT: a flagged picture was drawn in a phone mock-up): a flagged picture is never drawn anywhere, a review render
+    included (images.may_draw); the review keeps its status for the app's controls, and the clean export's slots say why it is out."""
     review, clean = runs
     words = lambda prs: [t.replace("\xa0", " ") for t in _texts(prs)]   # noqa: E731  (the renderer glues a label's last two words with a no-break space)
-    assert any(spec.CHECK_PICTURE in t for t in words(Presentation(str(review / "deck.pptx")))), "the review render asks for a check"
+    assert not any(spec.CHECK_PICTURE in t for t in words(Presentation(str(review / "deck.pptx")))), "the review render draws no flagged picture"
+    assert spec.CHECK_PICTURE not in (review / "deck.html").read_text()
     prs = Presentation(str(clean / "deck.pptx"))
     assert not any("Flagged" in t or spec.CHECK_PICTURE in t for t in words(prs))
     for sl in prs.slides:
@@ -98,7 +99,6 @@ def test_the_review_deck_asks_to_check_a_flagged_production_picture_and_the_clea
                 assert str(sh.fill.fore_color.rgb) != "B03225"
     html = (clean / "deck.html").read_text()
     assert "Flagged" not in html and 'class="pic flagged"' not in html and "plabel flagged" not in html and spec.CHECK_PICTURE not in html
-    assert spec.CHECK_PICTURE in (review / "deck.html").read_text()
     deck = json.loads((clean / "deck.json").read_text())   # the export's slots say why the picture is not there, never dropped silently
     held = [im for _, _, im in images.image_slots(deck) if (im.get("from") or {}).get("kind") == "production" and im.get("status") == "empty"]
     assert held and all(im["reason"].startswith(spec.CHECK_PICTURE) for im in held if "flagged for a look" in im["reason"])

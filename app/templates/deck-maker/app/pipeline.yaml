@@ -41,3 +41,13 @@ tasks:
       - input.name, deck.html or deck.pptx: a finished file of this deck, which the engine holds on its own disk (the PDF is printed from deck.html by the host's export)
     never:
       - writes to the document
+  sync_deck:
+    handler: sync_deck@1
+    job: short
+    reads:
+      - GET /run/<doc> on the deck engine, once: its real state (gate, building, failed, done, or no run of this document)
+      - with a build_deck job of this document still running in this middleware, that job (the reply is the job's, to follow)
+    never:
+      - posts to the engine: it starts no segment and spends nothing
+      - writes run.approvals, run.decisions or run.gate_requests (the person's)
+      - makes up a state: an engine that does not answer is an error, and the document keeps what it said
