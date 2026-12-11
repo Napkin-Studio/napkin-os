@@ -861,13 +861,44 @@ export interface AttachTarget {
   client: { id: string; name: string } | null
 }
 
+/**
+ * What an Update adds to its reply (features/portals-update-feedback.clan): `already` when the
+ * source had not moved (nothing written, 200), else the versions as a person counts them (`from`
+ * → `to`: 1 when made or linked, one more per Update), the source's decisions since the one taken
+ * last (`since`, newest first, backrefs left out) and whether Undo can put it back.
+ */
+export interface UpdateFacts {
+  already?: boolean
+  title?: string
+  /** Already: how many times it was taken (the "vN" it holds). */
+  taken?: number
+  kit_version?: number | null
+  from?: number
+  to?: number
+  decisions_since?: number
+  since?: string[]
+  /** The source's decision taken last before this Update: its story after it is what changed. */
+  last?: string | null
+  undo?: boolean
+}
+
+/** `POST /upstream/undo {decision}`: what the document held before that Update, back. */
+export interface UndoReply {
+  ok: true
+  decision: string
+  action: string
+  undid: string
+  document_id?: string | null
+}
+
 /** `POST /attach`, `/attach/update` or `/attach/detach`: what was written. */
-export interface AttachReply {
+export interface AttachReply extends UpdateFacts {
   ok: true
   verb?: 'attached' | 'updated' | 'replaced'
   decision: string | null
   action: string
   document_id: string
+  version?: string
 }
 
 /** One document related to the open one (`GET /related`). */
@@ -882,6 +913,10 @@ export interface RelatedDoc {
   /** A linked kit's (Style Pack, Brand Clan) own published version held, its `kit.version`. */
   kit_version?: number | null
   status?: UpstreamEntry['status'] | null
+  /** Upstream: how many of its decisions are newer than the one this took last (backrefs left out). */
+  decisions_since?: number | null
+  /** Downstream: when it was last written. */
+  updated_at?: string | null
 }
 
 export interface RelatedView {
@@ -891,16 +926,16 @@ export interface RelatedView {
 }
 
 /** `POST /upstream/update`: the parent's newer version, taken (Contract 4 §5.5, §8.1 item 8). */
-export interface UpstreamUpdateReply {
+export interface UpstreamUpdateReply extends UpdateFacts {
   ok: true
-  /** The one decision written: `update_from_<noun>`. */
-  decision: string
-  action: string
+  /** The one decision written: `update_from_<noun>`; absent when it was current already. */
+  decision?: string
+  action?: string
   /** The parent taken from, and the version taken. */
   document_id: string
   version: string
   /** How many of the parent's decisions were new here. */
-  decisions_taken: number
+  decisions_taken?: number
 }
 
 /**
@@ -1062,6 +1097,10 @@ export interface Host {
   attach(documentId: string): Promise<AttachReply>
   /** Take a linked document's newer version (`POST /upstream/update {document_id}`). */
   updateLinked(documentId: string): Promise<AttachReply>
+  /** Put back what the open document held before the Update `decision` (`POST /upstream/undo`); refused once it was worked on since. */
+  undoUpdate?(decision: string): Promise<UndoReply>
+  /** The story of what the open document was made from or links, only after `since` (`GET /upstream/story`); absent where the story is not served. */
+  getSourceStory?(documentId: string, since?: string): Promise<StoryView>
   /** Let go of a linked document (`POST /attach/detach`). */
   detach(documentId: string): Promise<AttachReply>
   /** What it was made from and links, and what was made from it or links it (`GET /related`). */

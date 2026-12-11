@@ -31,6 +31,7 @@ import type {
   UpstreamUpdateReply,
   AttachTarget,
   AttachReply,
+  UndoReply,
   RelatedView,
 } from './types'
 
@@ -82,6 +83,7 @@ export const tauriHost: Host = {
   attachTargets: () => clanRoute<AttachTarget[]>('/attach-targets'),
   attach: documentId => clanRoute<AttachReply>('/attach', { document_id: documentId }),
   updateLinked: documentId => clanRoute<AttachReply>('/upstream/update', { document_id: documentId }),
+  undoUpdate: decision => clanRoute<UndoReply>('/upstream/undo', { decision }),
   detach: documentId => clanRoute<AttachReply>('/attach/detach', { document_id: documentId }),
   related: () => clanRoute<RelatedView>('/related'),
   // The clan:// route answers it, as for the frame.
