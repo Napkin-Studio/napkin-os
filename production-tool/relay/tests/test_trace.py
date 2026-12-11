@@ -246,3 +246,29 @@ def test_skyes_draft_writes_the_director_line_like_every_agent_call(h, caplog):
     _, job = post_write(h, token, intent="draft", text="A samurai cleans the house for you.")
     [rec] = [r for r in lines(caplog, "director") if r["jobId"] == job["jobId"]]
     assert rec["op"] == "write" and "latencyMs" in rec
+
+
+def test_a_fallback_says_why_and_whether_claude_itself_was_unavailable():
+    # Producer live round 5 (2026-12-11): Claude hit a usage limit and frames went out on the passthrough unseen.
+    from director.claude import ClaudeDirector
+    from director.director import DirectorError
+    from director.model import ModelError
+
+    class Inner:
+        sheets: dict = {}
+        per_click_model = shot_list_model = "m"
+        prompt_version = "director.v18"
+
+        def __init__(self, error):
+            self.error = error
+
+        def run(self, *a, **k):
+            raise self.error
+
+    f = _frame_fixture()
+    req = {"jobId": "job_DEX3", "op": "frame", "input": names.to_wire("frame", f["input"])}
+    out = ClaudeDirector(Inner(ModelError("You've hit your 5-hour limit · resets 1:10pm"))).direct(req, load_sheet("runway"))
+    assert out["_model"] == "passthrough"
+    assert out["_fallback"] == {"reason": "You've hit your 5-hour limit · resets 1:10pm", "unavailable": True}
+    out = ClaudeDirector(Inner(DirectorError("left out @hero_front"))).direct(req, load_sheet("runway"))
+    assert out["_fallback"] == {"reason": "left out @hero_front", "unavailable": False}

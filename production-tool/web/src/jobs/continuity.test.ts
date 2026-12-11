@@ -44,7 +44,8 @@ describe('Look and Light lines from the sheet', () => {
   it('the sheet beats the script: Leo gets the sheet\'s look, wardrobe and props, and the place its light', () => {
     const d = doc()
     const js = lookShot(d, d.shots[SHOT].storyboard_id, d.shots[SHOT], jobShot(d, d.shots[SHOT], false))
-    expect(js.direction).toContain('Look: Leo, a man in his forties with a short grey beard; wears a red knitted beanie; carries a bike lock.')
+    // The age in years too (live round 4: a decade word alone came back twenty years younger).
+    expect(js.direction).toContain('Look: Leo, a man in his forties with a short grey beard (40 to 49 years old); wears a red knitted beanie; carries a bike lock.')
     expect(js.direction).toContain('Light: cold dawn light from the left.')
     expect(js.direction).not.toContain('a much younger man')
     expect(js.direction).not.toContain('Ana')
@@ -73,7 +74,7 @@ describe('Look and Light lines from the sheet', () => {
     await makeTake({ ...dd, ui: { get: () => ({ jobs: {}, declinedAdds: {} }) } as never }, video, 'run_1').catch(() => undefined)
     const take = (submit.mock.calls[0] as unknown[])[1] as { shots: { direction?: string }[] }
     expect(take.shots[0].direction).toContain('Look: Leo')
-    expect(take.shots[1].direction).toContain('Look: Ana, a woman in her twenties.')
+    expect(take.shots[1].direction).toContain('Look: Ana, a woman in her twenties (20 to 29 years old).')
   })
 
   it('Change the feel sends the shot, with its lines, so Dex keeps what it is for', async () => {

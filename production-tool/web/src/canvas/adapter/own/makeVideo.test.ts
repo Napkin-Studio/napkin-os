@@ -7,7 +7,7 @@ import type { ProductionDocument } from '../../../contracts/types'
 import { addShots, modelStore, MAYA } from '../../../test/model'
 import { mainScript, mainStoryboard, scriptText, storyboardOfScript, storyboardOfVideo } from '../../../model/selectors'
 import { cardOf, createNode, linkIdOf, seedNodes } from '../../nodes/nodes'
-import { madeFromNote, makeVideo, storyboardFor, storyboardFromShots } from '../../nodes/make'
+import { madeFromNote, makeVideo, newScriptFor, storyboardFor, storyboardFromShots } from '../../nodes/make'
 import { wordsOnPage } from '../../../script/edits'
 import { ownShotList, scriptOf } from '../../../jobs/prompt'
 import { systemUpdate, updateDoc } from '../../../doc/store'
@@ -133,6 +133,21 @@ describe('Make a storyboard from these shots (3.13, decided 2026-10-15)', () => 
     return { ...env, videoId: r.videoId, own, shotId, sync }
   }
 
+  it('the Producer\'s order on a Film: its storyboard left of it, that storyboard\'s script left of that (owner 2026-12-11)', async () => {
+    const { a, s, videoId } = await direct()
+    const env = { canvas: a, doc: s }
+    // What the run does (jobs/producer.ts storyboardForFilm, then scriptFirst ownScript): the storyboard from the
+    // Film's shots, then a script for it.
+    const sb = await storyboardFromShots(env, videoId)
+    const sc = await newScriptFor(env, sb.storyboardId)
+    const [scEl, sbEl, vEl] = [nodeOf(a, sc.scriptId), nodeOf(a, sb.storyboardId), nodeOf(a, videoId)]
+    expect(scEl.x + scEl.width).toBeLessThanOrEqual(sbEl.x)
+    expect(sbEl.x + sbEl.width).toBeLessThanOrEqual(vEl.x)
+    // At the new card sizes.
+    expect([scEl.width, sbEl.width]).toEqual([236, 480])
+    await s.close()
+  })
+
   it('a video\'s own shot list has no node and is not the script\'s storyboard', async () => {
     const { a, s, doc, videoId, own } = await direct()
     expect(doc().storyboards[own]).toMatchObject({ implicit: true, video_id: videoId })
@@ -148,7 +163,8 @@ describe('Make a storyboard from these shots (3.13, decided 2026-10-15)', () => 
     expect(r.storyboardId).toBe(own)
     expect(doc().storyboards[own].implicit).toBeUndefined()
     const vEl = nodeOf(a, videoId)
-    expect(nodeOf(a, own).x).toBeGreaterThanOrEqual(vEl.x + vEl.width)
+    // On the flow side of the video: left of it (owner 2026-12-11: Script, Storyboard, Film, left to right).
+    expect(nodeOf(a, own).x + nodeOf(a, own).width).toBeLessThanOrEqual(vEl.x)
     expect(linksTo(doc(), own).map((l) => `${l.from.kind}>${l.to.kind}:${l.role}`).sort()).toEqual(['script>storyboard:drives', 'storyboard>video:renders'])
     expect(storyboardOfScript(doc(), mainScript(doc())!.id)?.id).not.toBe(own) // the main storyboard is still the script's first
     expect(doc().shots[shotId].storyboard_id).toBe(own)

@@ -274,7 +274,8 @@ export const AUTO_OPS: readonly Op[] = ['generate', 'frame', 'region_edit', 'cli
 /** Whether a request can go on Auto: an Auto op, not an edit plan or one of its steps (their models are the plan's), and a
  *  clip only with no mode or mode frames (a take, its refs or a window keep the rule's model). The relay has the last say. */
 export function autoEligible(op: Op, input: Pick<JobInput, 'mode' | 'editPlan' | 'planned'>): boolean {
-  if (!AUTO_OPS.includes(op) || input.editPlan || input.planned) return false
+  // A picture check makes nothing: there is no model to pick (features/pt-producer.clan).
+  if (!AUTO_OPS.includes(op) || input.editPlan || input.planned || !!(input as Pick<JobInput, 'check'>).check) return false
   return op !== 'clip' || !input.mode || input.mode === 'frames'
 }
 
@@ -341,3 +342,14 @@ export function effectiveConfig(choice: ConfigChoice, providers: ProviderChoice,
   const routing = providers === 'config' ? from.routing : routeAll(providers, sheets)
   return { ...from, flags: { ...flags }, routing }
 }
+
+/** The model a step of the plan starts on, as the model picker names it: the run's own pick for that kind, else Auto where
+ *  the picker offers it, else the routed first model (as Box starts its picker; "Film all" sends these). */
+export function startModelName(kind: 'frame' | 'clip', config: Config, sent?: ModelChoice): string {
+  const options = modelChoicesFor(kind, config)
+  if (sent) return options.find((o) => o.provider === sent.provider && o.model === sent.model)?.label ?? modelLabel(sent.provider, sent.model) ?? sent.model
+  // Auto: Dex picks per shot when it is sent; its fallback is the routed first model (never a bare "Auto": live round 4).
+  if (autoOffered(kind, config)) return `Auto · Dex picks${options[0] ? `, else ${options[0].label}` : ''}`
+  return options[0]?.label ?? 'the routed model'
+}
+

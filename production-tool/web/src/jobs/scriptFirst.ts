@@ -40,7 +40,7 @@ export function scriptFirstPick(d: Doc, ask: Ask, answer: AnswerChoice): { story
 /** The storyboard's own script, empty, to draft into: the one that drives it when it has no words yet, else a new
  *  one driving it (beside it on the canvas when a canvas is mounted). The project's main script is never taken for a
  *  storyboard that is not the main one. */
-async function ownScript(store: DocumentStore, storyboardId: Id): Promise<Id> {
+export async function ownScript(store: DocumentStore, storyboardId: Id): Promise<Id> {
   const d = store.get() as Doc
   const there = scriptOfStoryboard(d, storyboardId)
   const isMain = mainStoryboard(d)?.id === storyboardId
@@ -105,7 +105,7 @@ export async function editStoryboardLine(store: DocumentStore, storyboardId: Id,
 }
 
 /** The brief linked into the script (role brief), so the Script agent's draft reads it (brief/model.ts withBrief). */
-async function briefInto(store: DocumentStore, briefId: Id, scriptId: Id): Promise<void> {
+export async function briefInto(store: DocumentStore, briefId: Id, scriptId: Id): Promise<void> {
   const d = store.get() as Doc
   if (briefOf(d, scriptId)?.brief.id === briefId) return
   const id = newId('link')

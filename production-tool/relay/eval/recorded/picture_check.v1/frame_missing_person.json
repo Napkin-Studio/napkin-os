@@ -1,0 +1,5 @@
+{
+ "version": "picture_check.v1",
+ "model": "hand-written 2026-12-10 from the case (no model call: the live recording is part of the feature's live test, features/pt-producer.clan; run `record picture_check.v1` on the owner's say)",
+ "reply": "{\"verdict\": \"fix\", \"problems\": [\"Only one person is in the frame; @tom, a tall man in a grey coat, is missing.\"], \"fixWords\": \"Wide shot of a city street at dusk with lit windows; @maya and @tom walk side by side: @maya in a long white dress and a blue scarf, @tom a tall man in a grey coat.\", \"rationale\": \"One of the two people asked for is not there.\"}"
+}
