@@ -165,7 +165,9 @@ async fn dispatch(
                 },
                 &crate::tokens::frame_id(&token),
             ),
-            other => ctx.events.publish(&grant.tenant, other),
+            other => ctx
+                .events
+                .publish_for_doc(&grant.tenant, other, grant.doc.as_str()),
         }
     }
     let job = (ctx.dogfood.is_some() && path == "/api-proxy")

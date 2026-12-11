@@ -14,7 +14,7 @@
 //    composes the frame's page with that base rewritten to the frame's own
 //    token URL (`/s/{token}/document`), so app HTML runs unmodified.
 
-import { isMyExport } from './exportEvents'
+import { isMyExport, myTitle } from './exportEvents'
 import { fetchFile } from './fetchFile'
 import { frameQuery } from './frame'
 import { brandApi, type BrandApi } from './brandClans'
@@ -576,6 +576,12 @@ export const httpHost: Host = {
         const payload = JSON.parse(e.data)
         // an export another tab asked for is not this tab's to claim
         if (event === 'clan-export-request' && !isMyExport(payload, openFrame)) return
+        // a title change names its document: another tab's is not this one's title (UAT G5, M-G5-1)
+        if (event === 'clan-title-changed') {
+          const title = myTitle(payload, openDoc)
+          if (title !== null) handler(title as HostEvents[K])
+          return
+        }
         handler(payload as HostEvents[K])
       } catch {
         console.warn(`malformed ${event} event`, e.data)
