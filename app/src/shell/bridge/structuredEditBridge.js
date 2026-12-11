@@ -182,6 +182,9 @@
   function exportDoc(kind, filename, html, opts) {
     var body = { kind: kind, filename: filename, html: html };
     if (opts && opts.file === true) body.file = true;
+    // RT3: tell this tab's shell its frame asked. Two tabs of one person on one document share a frame name, so the
+    // export event names both; only the tab whose frame asked claims it (the other tab took the tender's PowerPoint).
+    try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'clan:export-asked' }, '*'); } catch (_) {}
     return fetch(clanScheme + '/export', { method: 'POST', body: JSON.stringify(body) })
       .then(function(r) { return r.json(); });
   }

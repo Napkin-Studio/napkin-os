@@ -3953,6 +3953,39 @@ test('G3: the engine\'s own PDF is saved as it is (never printed again); without
   assert.ok(/PDF_SLOW_MS = 75000/.test(html) && /printing this deck took too long and was stopped/.test(html), 'a print past the host\'s deadline is said in plain words')
 })
 
+test('RT3: every download row hands the host a file it saves as it is (working and client PowerPoint and PDF, web deck, notes, coverage)', async () => {
+  const pptx = Buffer.from('PK\u0003\u0004 a deck'), pdf = Buffer.from('%PDF-1.7 a deck'), web = Buffer.from('<!doctype html><section class="slide">S</section>')
+  const files: Record<string, Buffer> = { 'deck.pptx': pptx, 'client_deck.pptx': pptx, 'deck.pdf': pdf, 'client_deck.pdf': pdf, 'deck.html': web,
+    'client_deck.html': web, 'working_notes.md': Buffer.from('# Working notes\n\nOpen points.'), 'coverage.json': Buffer.from('{"rows":[]}') }
+  const apiProxy = (_k: string, p: { task: string; input: Record<string, unknown> }) => {
+    const name = String(p.input.name), f = files[name]
+    return Promise.resolve(f ? { ok: true, status: 200, data: { api: 'napkin.middleware/1', task: 'fetch_deck_file', job: { id: 'j', state: 'done' }, change: null,
+      result: { name, media_type: 'application/octet-stream', data_b64: f.toString('base64') } } } : { ok: false, status: 404, error: { type: 'no_file', message: 'no ' + name } })
+  }
+  const sent: { kind: string; name: string; body: string; opts: unknown }[] = []
+  const fx = fixture('export-ready')
+  fx.exports = { ...fx.exports, pdf: { file: 'deck.pdf' }, client_web: { file: 'client_deck.html' }, client_pptx: { file: 'client_deck.pptx' },
+    client_pdf: { file: 'client_deck.pdf' }, notes: { file: 'working_notes.md' }, coverage: { file: 'coverage.json' } }
+  const m = mount(fx, undefined, {}, { apiProxy, exportDoc: ((kind: string, name: string, body: string, opts?: unknown) => { sent.push({ kind, name, body, opts }); return Promise.resolve({ ok: true }) }) as never })
+  // what the host's /export takes and saves without printing: pptx and a whole PDF (file: true) as base64 bytes, html and json as text
+  const saved = (x: { kind: string; body: string; opts: unknown }) =>
+    x.kind === 'pptx' || (x.kind === 'pdf' && (x.opts as { file?: boolean } | undefined)?.file) ? Buffer.from(x.body, 'base64') : Buffer.from(x.body)
+  for (const key of ['pptx', 'client_pptx', 'pdf', 'client_pdf', 'web', 'client_web', 'notes', 'coverage']) {
+    const before = sent.length
+    m.click({ export: key })
+    await new Promise(r => setTimeout(r, 20))
+    assert.equal(sent.length, before + 1, key + ': one file goes to the host')
+    const x = sent[before]
+    assert.ok(['pptx', 'pdf', 'html', 'json'].includes(x.kind), key + ': a kind the host saves')
+    assert.match(x.name, /^[\w.-]+$/, key + ': a plain file name')
+    const out = saved(x)
+    if (/pptx/.test(key)) assert.deepEqual([...out], [...pptx], key + ': the PowerPoint\'s own bytes')
+    else if (/pdf/.test(key)) assert.deepEqual([...out], [...pdf], key + ': the engine\'s own PDF, never printed again')
+    else assert.ok(out.length > 0, key + ': a file with something in it')
+  }
+  assert.ok(!/Export failed/.test(m.toastEl.textContent), 'no row failed')
+})
+
 test('the PowerPoint leaves the app frame through the host export, not a blob link the sandbox would not save', () => {
   assert.ok(!/a\.download\s*=\s*base\s*\+\s*'\.pptx'/.test(html), 'no blob download of the pptx in the frame')
   assert.ok(/exportDoc\('pptx', base, b64\(f\.bytes\)\)/.test(html), 'the pptx goes to clan.exportDoc')
