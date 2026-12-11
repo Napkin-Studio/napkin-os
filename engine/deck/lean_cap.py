@@ -323,6 +323,9 @@ def fit(base_deck: dict, planned: dict, profile: dict | None = None, text_mode: 
             b, pb = base["blocks"][bi], (sl.get("blocks") or [])[bi] if bi < len(sl.get("blocks") or []) else None
             if pb is None or (bi in moved and moved[bi] is None) or b.get("kind") == "copy":
                 continue
+            if b.get("aside") in _SHORT_ASIDES and not (b.get("human") or b.get("internal") or b.get("person") or moved.get(bi)):
+                w = _aside_cut(b, bi, w, target, keep, texts, gone)   # UAT G6 112: an aside the plan kept on the slide (its hole gate)
+                continue
             if b.get("refs") or b.get("basis") == "sourced" or b.get("human") or b.get("internal") or b.get("evidence") or b.get("person"):
                 continue   # a cited block keeps its words with its source mark
             kind = b.get("kind")
@@ -385,6 +388,47 @@ def fit(base_deck: dict, planned: dict, profile: dict | None = None, text_mode: 
         out += [{"slide": sid, "block": bi, "item": ii[1] if isinstance(ii, tuple) else int(ii.split(":")[-1]) if isinstance(ii, str) else ii, "text": t, "words": n}
                 for bi, ii, t, n in order_]
     return out
+
+
+#: The asides fit shortens when the plan kept them on the slide: the reasoning and the background, never the evidence (a fact's backing).
+_SHORT_ASIDES = ("why", "background", "also")
+
+
+def _aside_cut(b: dict, bi: int, w: int, target: int, keep: list, texts: dict, gone: list) -> int:
+    """UAT G6 112 (a tender's real question at 56 words against 40, its idea at 103 against 60, both with notes that held no moved
+    words): an aside is the slide's supporting material, which the plan says in the notes whole, but the plan keeps it on the slide when
+    moving it would open a hole. On a slide still over, such an aside keeps its first sentence and the rest goes to the notes word for
+    word, from the end back, sentences with their figures whole (the aside's refs stay with what is kept; no figure is left on the slide
+    without its backing). A sentence that carries a mandated message's line or a chain phrase stops the cut. A plain text aside is
+    recorded as ``(block, None, tail, n)`` (``texts`` holds what stays); a one-row kv aside is shortened in place, ``(block, 'split:0', ...)``.
+    Returns the words left on the slide."""
+    if isinstance(b.get("text"), str) and b.get("kind") in _SPLIT_KINDS:
+        text, row = b["text"], None
+    elif b.get("kind") == "kv" and len(b.get("items") or []) == 1 and isinstance(b["items"][0], list) and len(b["items"][0]) == 2:
+        text, row = str(b["items"][0][1]), b["items"][0]
+    else:
+        return w
+    sents = _sentences(text)
+    cut_at = len(sents)
+    for si in reversed(range(1, len(sents))):
+        if w <= target:
+            break
+        s_ = text[sents[si][0]:sents[si][1]]
+        norm = f" {spec.norm_text(s_)} "
+        if any(f" {k} " in norm for k in keep):
+            break
+        w -= len(s_.split())
+        cut_at = si
+    if cut_at == len(sents):
+        return w
+    tail, head = text[sents[cut_at][0]:].strip(), text[:sents[cut_at - 1][1]].rstrip()
+    if row is None:
+        texts[bi] = head
+        gone.append((bi, None, tail, len(tail.split())))
+    else:
+        row[1] = head
+        gone.append((bi, "split:0", tail, len(tail.split())))
+    return w
 
 
 def _fit_more(base: dict, sl: dict, moved: dict, w: int, target: int, keep: list, lean: bool, gone: list, out: list, sid: str) -> int:
