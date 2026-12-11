@@ -17,10 +17,10 @@ import { canLink, type LinkKind } from '../canvas/core/links'
 import type { Id, JobInput, JobInputRef, Link, LinkEndpoint, LinkRole, NamedRef, ProductionDocument, Ratio, RefRole, Storyboard } from '../contracts/types'
 import { updateDoc } from '../doc/store'
 import type { DocumentStore } from '../doc/types'
-import { mentions, nameOf, nameProblem } from '../lib/names'
+import { mentions, nameOf, nameProblem, putNamedRef, suggestName } from '../lib/names'
 import { newId } from '../lib/ulid'
 import { scopeOf, scopeRefs } from '../model/scope'
-import { keyNamed, mainScript, mainStoryboard, ownShotsOf, refsList, scenesOf, scriptOfStoryboard, scriptText, shotsOf } from '../model/selectors'
+import { mainScript, mainStoryboard, ownShotsOf, refsList, scenesOf, scriptOfStoryboard, scriptText, shotsOf } from '../model/selectors'
 import type { ModelStore } from '../model/store'
 import { addScene, importFountain } from '../script/edits'
 import { parseFountain } from '../script/fountain'
@@ -286,18 +286,8 @@ export async function pictureFromWords(deps: FrameDeps, nodeId: Id, words: strin
 export const ROLE_PILLS: RefRole[] = ['character', 'location', 'lighting', 'composition', 'product', 'style', 'wardrobe', 'pose', 'prop', 'other']
 export const ROLE_MORE: RefRole[] = ['texture', 'colour', 'layout', 'logo', 'palette', 'typography', 'brand_rule', 'document']
 
-const STOP = new Set(['a', 'an', 'the', 'of', 'in', 'on', 'at', 'with', 'and', 'for', 'to', 'by', 'from', 'our', 'my', 'some', 'two', 'one'])
-
-/** A free name for a picture made from words: the first telling word as the key, the role's view, numbered on a clash. */
-export function suggestName(d: Doc, words: string, role: RefRole): { key: string; variant: string } {
-  const word = (words.toLowerCase().match(/[a-z][a-z0-9]*/g) ?? []).find((w) => w.length > 1 && !STOP.has(w) && !w.startsWith('@')) ?? 'pic'
-  const key = word.slice(0, 16).replace(/^[^a-z]+/, '') || 'pic'
-  const base = role === 'character' ? 'front' : role === 'location' ? 'wide' : 'main'
-  const taken = new Set(refsList(d).map(nameOf))
-  let variant = base
-  for (let n = 2; taken.has(`${key}_${variant}`); n++) variant = `${base}${n}`
-  return { key: key.length >= 2 ? key : `${key}x`, variant }
-}
+/** A free name for a picture made from words (lib/names suggestName). */
+export { suggestName }
 
 /**
  * Name the picture a prompt start made (3.6's role picker): a reference with the person's role and
@@ -322,18 +312,8 @@ export async function nameAsset(store: DocumentStore, asset: string, name: { key
   const dead = refsList(store.get()).find((r) => nameOf(r) === full)
   const id = newId('ref')
   await updateDoc(store, (x) => {
-    const now = new Date().toISOString()
     if (dead) delete x.refs[dead.id]
-    let k = keyNamed(x, name.key)
-    if (!k) {
-      const kid = newId('key')
-      k = x.keys[kid] = { id: kid, v: 1, field_v: {}, key: name.key, role: name.role }
-    }
-    x.refs[id] = {
-      id, v: 1, field_v: {}, key: name.key, variant: name.variant, role: k.role, asset, named_at: now,
-      ...(name.label?.trim() ? { label: name.label.trim().slice(0, 120) } : {}),
-      ...(nodeId ? { node: nodeId } : {}),
-    }
+    putNamedRef(x, id, asset, name, nodeId)
   }, `name refs[${id}]`)
   return id
 }

@@ -14,7 +14,7 @@
 //   is one link from the key. `single` (⌥ while linking) links only that view.
 
 import { currentRender, keyNamed, mainScript, mainStoryboard, mainVideo, refsList, scenesOf, shotsOf, storyboardOfScript, storyboardOfVideo } from '../../model/selectors'
-import type { Link, LinkEndpoint, LinkRole, ProductionDocument, RefRole, Script, Storyboard, Video } from '../../contracts/types'
+import type { Link, LinkEndpoint, LinkRole, ProductionDocument, RefRole, Script, Sha256, Storyboard, Video } from '../../contracts/types'
 import { newId } from '../../lib/ulid'
 import { systemUpdate, updateDoc } from '../../doc/store'
 import type { DocumentStore } from '../../doc/types'
@@ -23,7 +23,7 @@ import { canLink, checkLink, endName, type LinkEnd as CoreEnd, type LinkGraph, t
 import type { CardKind } from './cardChrome'
 import { adLayout, CARD_SIZE } from '../boards/layout'
 import { boardAt, clearOffset, fitInto, tellFull, withFields } from '../boards/fitting'
-import { isKeyGroup, keyViews } from '../../lib/names'
+import { isKeyGroup, keyViews, putNamedRef, suggestName, type PictureName } from '../../lib/names'
 import { keyGroupId } from './keyGroups'
 
 export const CARD_KINDS: readonly CardKind[] = ['script', 'storyboard', 'video']
@@ -89,6 +89,9 @@ export interface LinkEndOnCanvas {
   core: CoreEnd
   /** A reference's own role (character, lighting…): the link's role into a generating node. */
   refRole?: RefRole
+  /** An unnamed picture (an upload, a made frame, a drawing): named as it is linked, in the same step
+   *  (features/pt-link-anything.clan). Until then its `doc` id is the element's, never written. */
+  name?: { asset: Sha256; nodeId: string } & PictureName
 }
 
 /** How a link end is read: `single` takes a key's view as itself, not as its whole key. */
@@ -133,15 +136,30 @@ export function endOf(e: CanvasElement | undefined, doc: ProductionDocument, opt
   }
   if (e.type === 'image') {
     const ref = refsList(doc).find((r) => r.node && (r.node === e.id || r.node === t.id))
-    // Any unnamed picture, a result or a drawing too, says what to do: before, a result was "empty canvas" and offered
-    // a new Script from the text, with no word why (UAT round 1 IMG-18).
-    if (!ref) return t.kind === 'pic' || t.kind === 'gen' || t.kind === 'drawn' || !t.kind ? { refuse: 'Name this picture first (Name… on its bar), then link it.' } : null
+    if (!ref) return unnamedEnd(e, doc, t)
     const key = keyNamed(doc, ref.key)
     const role = (key?.role ?? ref.role) as RefRole
     if (key && !opts.single && isKeyGroup(doc, ref.key)) return { el: e, doc: { kind: 'key', id: key.id }, core: { kind: 'picture', role }, refRole: role }
     return { el: e, doc: { kind: 'ref', id: ref.id }, core: { kind: 'picture', role }, refRole: role }
   }
   return null
+}
+
+/**
+ * An unnamed picture as a link end (features/pt-link-anything.clan, owner 2026-12-11: "name it automatically"): a reference
+ * of role `other` to the rules, named as the link is made, from what made it: the job's words for a made frame, "picture"
+ * for an upload, "drawing" for a drawing (lib/names suggestName, a key of its own). Name… renames it later. A picture still
+ * being made, or one with no picture, says what to do (UAT round 1 IMG-18: before, a result offered a new Script).
+ */
+function unnamedEnd(e: CanvasElement, doc: ProductionDocument, t: { kind?: string; id?: string }): LinkEndOnCanvas | { refuse: string } | null {
+  if (t.kind !== 'pic' && t.kind !== 'gen' && t.kind !== 'drawn' && t.kind) return null
+  const asset = (e.customData as { asset?: unknown } | undefined)?.asset
+  if (typeof asset !== 'string' || !t.id) {
+    return { refuse: t.kind === 'gen' ? 'Wait for this picture to finish, then link it.' : 'Name this picture first (Name… on its bar), then link it.' }
+  }
+  const words = t.kind === 'gen' ? doc.jobs?.[t.id]?.text?.trim() || 'frame' : t.kind === 'drawn' ? 'drawing' : 'picture'
+  const name = suggestName(doc, words, 'other', { freshKey: true })
+  return { el: e, doc: { kind: 'ref', id: e.id }, core: { kind: 'picture', role: 'other' }, refRole: 'other', name: { asset, nodeId: t.id, ...name, role: 'other' } }
 }
 
 const isEnd = (x: ReturnType<typeof endOf>): x is LinkEndOnCanvas => !!x && !('refuse' in x)
@@ -198,14 +216,18 @@ export function linkCheck(els: readonly CanvasElement[], doc: ProductionDocument
 /**
  * Link two ends: the document's links entry (written first by `write`, updateDoc with a 'link'
  * action), then the link element as one undoable step. Returns what was made, or why not.
+ * An unnamed picture is named in the same write (`before`: its key and reference), so the name and the
+ * link are one step of the person's, and one undo takes both back (features/pt-link-anything.clan).
  */
-export async function linkNodes(canvas: CanvasAdapter, doc: ProductionDocument, from: CanvasElement, to: CanvasElement, write: (link: Link) => Promise<void>, opts: EndOptions = {}): Promise<LinkOutcome> {
+export async function linkNodes(canvas: CanvasAdapter, doc: ProductionDocument, from: CanvasElement, to: CanvasElement, write: (link: Link, before?: (d: ProductionDocument) => void) => Promise<void>, opts: EndOptions = {}): Promise<LinkOutcome> {
   const check = linkCheck(canvas.elements(), doc, from, to, opts)
   if (!check.ok) return check
   const a = endOf(from, doc, opts) as LinkEndOnCanvas
   const b = endOf(to, doc) as LinkEndOnCanvas
-  const link: Link = { id: newId('link'), v: 1, field_v: {}, from: a.doc, to: b.doc, role: check.docRole }
-  await write(link)
+  const named = a.name
+  const refId = named ? newId('ref') : undefined
+  const link: Link = { id: newId('link'), v: 1, field_v: {}, from: refId ? { kind: 'ref', id: refId } : a.doc, to: b.doc, role: check.docRole }
+  await write(link, named && refId ? (d) => putNamedRef(d, refId, named.asset, named, named.nodeId) : undefined)
   const element = canvas.link({ fromElId: from.id, toElId: to.id, role: check.docRole, linkId: link.id, ...groupOf(doc, link.from) })
   canvas.transact((els) => canvas.bindArrow([...els, element], element), { undoable: true })
   return { ok: true, link, element }
