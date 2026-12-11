@@ -14,7 +14,11 @@ import { splitHere } from '../jobs/runView'
 import { selectedFrame } from '../jobs/frames'
 import { putBlob } from '../lib/blobs'
 import { mainScript, mainStoryboard, mainVideo, shotsOf } from '../model/selectors'
-import { seedNodes, type NodeEnv } from '../canvas/nodes/nodes'
+import { elementOfEnd, seedNodes, type NodeEnv } from '../canvas/nodes/nodes'
+import { besideBox } from '../canvas/nodes/make'
+import { CARD_SIZE } from '../canvas/boards/layout'
+import type { LinkEndpoint } from '../contracts/types'
+import type { CardKind } from '../canvas/nodes/cardChrome'
 import { addBrief, newBrief } from '../brief/model'
 import { linkBrief, placeBrief } from '../brief/canvas'
 import type { Shell } from '../projects/shell'
@@ -117,6 +121,16 @@ async function seedTarget(shell: Shell): Promise<void> {
 export function installSeed(shell: Shell) {
   ;(window as unknown as { __seed: unknown }).__seed = {
     frame: (opts?: SeedFrameOpts) => seedFrame(shell, opts),
+    /** Where a new node of `kind` made from `from` goes (canvas/nodes/make.ts besideBox, the flow order) and a new card's
+     *  size: the paired screenshots lay an old document out as this build would make it. */
+    beside: (from: LinkEndpoint, kind: CardKind) => {
+      const env = (window as unknown as { __canvasEnv?: NodeEnv }).__canvasEnv
+      const services = shell.get().session?.services
+      if (!env || !services) throw new Error('open a project on the canvas first')
+      const src = elementOfEnd(env.canvas.elements(), services.doc.get(), from)
+      return src ? besideBox(env.canvas.elements(), src, kind) : null
+    },
+    cardSize: (kind: CardKind) => CARD_SIZE[kind],
     /** A project open on the canvas (a new one unless one is open), for specs that drop pictures there. */
     canvas: async () => {
       await seedTarget(shell)

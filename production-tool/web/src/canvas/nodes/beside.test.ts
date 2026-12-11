@@ -15,4 +15,19 @@ describe('besideBox', () => {
     const overlaps = box.x < brief.x + brief.width && box.x + box.w > brief.x && box.y < brief.y + brief.height && box.y + box.h > brief.y
     expect(overlaps).toBe(false)
   })
+
+  it('follows the flow, Script then Storyboard then Film, left to right (owner 2026-12-11)', () => {
+    const script = el('s', 'script', 0, 0, 236, 250)
+    const sb = el('b', 'storyboard', 1000, 0, 480, 194)
+    const film = el('f', 'video', 2000, 0, 252, 268)
+    // A storyboard right of its script, left of its film.
+    expect(besideBox([script], script, 'storyboard').x).toBeGreaterThanOrEqual(script.x + script.width)
+    const left = besideBox([film], film, 'storyboard')
+    expect(left.x + left.w).toBeLessThanOrEqual(film.x)
+    expect(left.w).toBe(480)
+    // A script left of its storyboard; a film right of its storyboard.
+    const sc = besideBox([sb], sb, 'script')
+    expect(sc.x + sc.w).toBeLessThanOrEqual(sb.x)
+    expect(besideBox([sb], sb, 'video').x).toBeGreaterThanOrEqual(sb.x + sb.width)
+  })
 })
