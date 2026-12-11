@@ -49,6 +49,8 @@ def no_costs(payload: dict) -> dict:
 
 #: Written whole once the deck is built.
 PAYLOAD = ("deck", "validation", "evidence", "report", "exports", "qa", "repair", "production")   # production: the picker's view (deck-prod-picker P6)
+#: The parts of data.intake the engine writes (the a0 stage's gap report and questions); answers and verified are the app's.
+INTAKE_OWNED = ("gaps", "questions")
 #: Seconds between polls of the engine, and the longest a segment may take (a high-effort stage can run for minutes).
 POLL = 1.0
 MAX_WAIT = 3600.0
@@ -279,6 +281,12 @@ class DeckJob:
                 v = pv.get(k)
                 if v is not None and self.W.get(k) != v:
                     payload[k] = v
+            iv = view.get("intake") if isinstance(view.get("intake"), dict) else None
+            if iv:   # G1 UAT: the intake's gaps and questions (data.intake.gaps, .questions); the person's answers and verify marks are the app's, never touched
+                have = self.W.get("intake") if isinstance(self.W.get("intake"), dict) else {}
+                part = {k: iv[k] for k in INTAKE_OWNED if k in iv and have.get(k) != iv[k]}
+                if part:
+                    payload["intake"] = part
             stale = [k for k in COST_REPORT_KEYS if isinstance(self.W.get("report"), dict) and k in self.W["report"]]
             if stale:   # a merge patch keeps keys it does not name: an older document's report loses its cost by name
                 payload["report"] = {**(payload.get("report") or {}), **{k: None for k in stale}}
@@ -294,7 +302,7 @@ class DeckJob:
         patch.update(payload)
         # The read-set at the finest grain the app does not share: the app writes run.approvals beside these keys, so the host must
         # not judge the whole run object stale because of a decision the person made while the job ran.
-        paths = [f"run.{k}" for k in run_patch] + list(payload)
+        paths = [f"run.{k}" for k in run_patch] + [p for k in payload for p in ([f"intake.{x}" for x in payload[k]] if k == "intake" else [k])]
         read = {p: get_dotted(self.W, p) for p in paths}
         self.seq += 1
         r = rsn.make(f"Ran the deck engine: {why}.", [rsn.point("The run is the engine's own report of what it wrote")],

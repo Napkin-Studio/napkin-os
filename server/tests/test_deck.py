@@ -134,7 +134,7 @@ def test_the_job_writes_the_engines_keys_and_never_the_apps(deck, monkeypatch):
     for ch in host.changes:
         patch = ch["data_patch"].get("run", {})
         assert not set(patch) & {"approvals", "decisions", "gate_requests"}
-        assert all(p.startswith("run.") or p in deck_job.PAYLOAD for p in ch["read"]), "the read-set never names the whole run: the person writes beside it"
+        assert all(p.startswith(("run.", "intake.")) or p in deck_job.PAYLOAD for p in ch["read"]), "the read-set never names the whole run: the person writes beside it"
     assert host.data["run"]["approvals"] == person and host.data["run"]["decisions"][0]["by"] == "Sai"
 
 
@@ -158,6 +158,28 @@ def test_the_persons_storyline_goes_to_the_engine_beside_the_approvals(deck, mon
     plain = use(monkeypatch, FakeEngine(view("gate", stage="territories", gate=GATE2)))
     build(deck, Host(data=deck_data(), schema=SCHEMA))
     assert "storyline_edit" not in plain.posts[0]
+
+
+def test_the_intake_reaches_the_document_and_the_answers_reach_the_engine(deck, monkeypatch):
+    """G1/G2 UAT (2026-12-11): the intake ran ('5 questions for you') but nothing wrote data.intake, so no Check fold or To supply card
+    appeared, and the person's answers never reached a build. The engine's intake (gaps, questions) is written under data.intake beside
+    the app's answers, which stay as the person wrote them and go to the engine as intake_answers."""
+    v = view("gate", gate=GATE1)
+    qs = [{"id": "q_budget", "text": "What budget?", "address": "brief.budget_scope", "allow_text": True, "options": []},
+          {"id": "q_supply_team", "text": "Who is on the team?", "kind": "supply", "fills": "team", "allow_text": True, "options": []}]
+    v["intake"] = {"gaps": {"brief_fields": [{"field": "budget_scope", "why": "empty"}], "slide_types": []}, "questions": qs}
+    fake = use(monkeypatch, FakeEngine(view("building"), v))
+    host = Host(data=deck_data(), schema=SCHEMA)
+    host.data["intake"] = {"answers": {"q_supply_team": {"text": "Ana, strategy\nBo, design", "at": "t"}, "q_budget": {"skipped": True, "at": "t"}}}
+    build(deck, host)
+    assert host.data["intake"]["questions"] == qs and host.data["intake"]["gaps"]["brief_fields"][0]["field"] == "budget_scope"
+    assert host.data["intake"]["answers"]["q_supply_team"]["text"].startswith("Ana"), "the person's answers are never touched"
+    assert fake.posts[0]["intake_answers"] == {"q_supply_team": {"text": "Ana, strategy\nBo, design", "at": "t"}, "q_budget": {"skipped": True, "at": "t"}}
+    for ch in host.changes:
+        assert not set((ch["data_patch"].get("intake") or {})) - set(deck_job.INTAKE_OWNED)
+    plain = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
+    build(deck, Host(data=deck_data(), schema=SCHEMA))
+    assert "intake_answers" not in plain.posts[0]
 
 
 def test_the_persons_gate_edits_and_asks_go_to_the_engine_and_its_report_comes_back(deck, monkeypatch):

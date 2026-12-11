@@ -531,6 +531,21 @@ def _without_evidence(brief: dict) -> dict:
                                                         for h in htw]}}
 
 
+def intake_answers_of(data: dict) -> dict:
+    """``intake.answers`` as the page writes them ({qid: {text | option_id, at, skipped?}}), the null-cleared keys of a merge patch dropped."""
+    it = data.get("intake") if isinstance(data.get("intake"), dict) else {}
+    ans = it.get("answers") if isinstance(it.get("answers"), dict) else {}
+    out = {}
+    for qid, a in ans.items():
+        if isinstance(qid, str) and isinstance(a, dict):
+            row = {k: a[k] for k in ("text", "option_id", "at") if isinstance(a.get(k), str)}
+            if a.get("skipped") is True:
+                row["skipped"] = True
+            if row:
+                out[qid] = row
+    return out
+
+
 def start(req, caps, settings, jid):
     """Validate now (a 400 before any job, a 503 with no engine); build the job (the caller starts it)."""
     inputs0 = (ctx_data(req.clan) or {}).get("inputs")
@@ -594,6 +609,9 @@ def start(req, caps, settings, jid):
     asks = requests_of(run)
     if asks:   # deck-gate-edits: the person's retry or own idea, each with an id: the engine acts on each once and reports run.human
         body["requests"] = asks
+    ia = intake_answers_of(data)
+    if ia:   # G1/G2 UAT: the person's answers to the intake questions and supply cards (intake.answers) feed the build (--answers)
+        body["intake_answers"] = ia
     dt = deck_type_of(inputs)
     if dt:   # deck-types: the person's pick on the type picker (and any new writing they confirmed): the engine builds that type, not the kind's default
         body["inputs"]["deck_type"] = dt

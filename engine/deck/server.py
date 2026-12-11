@@ -596,6 +596,7 @@ def validate_request(body: dict, settings: Settings) -> dict:
         fresh = sourced.check_fresh(inp.get("fresh_parts"))
     except ValueError as e:
         raise Refused(400, "bad_request", f"inputs.{e}") from None
+    answers = intake_answers(body)
     excluded = excluded_upstream(inp)
     size = picked_size(body)
     prof = profiles.load(picked_type(inp) or guessed) if (picked_type(inp) or guessed) else profiles.default_for_kind(kind)
@@ -609,7 +610,34 @@ def validate_request(body: dict, settings: Settings) -> dict:
             "territories_upstream": _kept(territories_upstream(body), excluded), "brief_upstream": _kept(brief_upstream(body), excluded),
             "brand_upstream": _kept(brand_upstream(body), excluded), "fresh": fresh, "excluded": sorted(excluded), "storyline_edit": se_edit,
             "territories_edit": edits.get("territories_edit"), "idea_edit": edits.get("idea_edit"), "requests": requests,
-            "stop_at_every_step": stop_all, "documents": docs, "doc_only": doc_only}
+            "stop_at_every_step": stop_all, "documents": docs, "doc_only": doc_only, "intake_answers": answers}
+
+
+def intake_answers(body: dict) -> dict:
+    """G1/G2 UAT (2026-12-11): the person's answers to the intake questions and supply cards (the document's ``intake.answers``), as
+    ``{qid: {text | option_id, at, skipped?}}``; they reach run_deck as ``--answers`` so the next build reads them. ``{}`` when none.
+    Refused (400) unless each id is a question id and each answer an object of short strings."""
+    v = body.get("intake_answers")
+    if v in (None, {}):
+        return {}
+    if not isinstance(v, dict) or len(v) > 40:
+        raise Refused(400, "bad_request", "intake_answers must be an object {question id: {text | option_id, at, skipped?}} of at most 40 answers")
+    out = {}
+    for qid, a in v.items():
+        if not (isinstance(qid, str) and re.fullmatch(r"[\w.-]{1,80}", qid)) or not isinstance(a, dict):
+            raise Refused(400, "bad_request", "intake_answers: each answer is keyed by a question id and is an object")
+        row = {}
+        for k in ("text", "option_id", "at"):
+            x = a.get(k)
+            if x is None:
+                continue
+            if not isinstance(x, str) or len(x) > 8000:
+                raise Refused(400, "bad_request", f"intake_answers.{qid}.{k} must be a string of at most 8000 characters")
+            row[k] = x
+        if a.get("skipped") is True:
+            row["skipped"] = True
+        out[qid] = row
+    return out
 
 
 #: Where a brief's client field stops naming the client and starts describing the launch: "Copperell Home Ltd is launching Copperell
@@ -1268,6 +1296,9 @@ class Server:
             run = {**run, "lineup": lv}
         run = {**run, "types": type_offers()}   # deck-types: which types this engine offers (the picker hides one that needs the recipes while they are off)
         out = {"doc": d.name, "state": d.state, "run": run, "notices": list(d.notices), "mode": d.req["mode"] if d.req else None}
+        iv = rs.stage_file(d.stages, run_deck.INTAKE_VIEW)
+        if isinstance(iv, dict):   # G1 UAT: the intake's gaps and questions, for the document's data.intake (the Check fold, the To supply cards)
+            out["intake"] = {"gaps": iv.get("gaps") or {}, "questions": iv.get("questions") or []}
         if d.state == "done" and d.pay:
             out["payload"] = d.pay
         if d.error:
@@ -1829,6 +1860,11 @@ class Server:
         argv += doc_args(d.root, req.get("documents") or [], read, names)   # packages 58, 61: each attached file the deck can read is a source (doc:<key>#pN)
         with self.lock:
             d.documents = read   # run.documents: which attached files the deck read, and why not for each it could not
+        if req.get("intake_answers"):   # G1/G2 UAT: the person's answers to the intake questions and supply cards feed this build
+            af = d.root / "answers.json"
+            d.root.mkdir(parents=True, exist_ok=True)
+            af.write_text(json.dumps(req["intake_answers"], ensure_ascii=False, sort_keys=True))
+            argv += ["--answers", str(af)]
         argv.append("--clean-export")   # every file the Deck page offers for download is a clean export: no draft tag, bracket or open 'to confirm'
         # (the cloud's web render did this already; a local engine now does too. What still needs a person is on meta.needs_you.)
         # package 54: the review files keep the draft pictures; the client copy carries approved ones only. An investor deck too: its cover
