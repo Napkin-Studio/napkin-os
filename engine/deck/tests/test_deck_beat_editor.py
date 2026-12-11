@@ -379,29 +379,29 @@ def test_the_agents_no_figures_beat_is_never_a_slide(engine, monkeypatch):
     assert not any("cannot chart" in x["title"] for x in deck["slides"].values()), [x["title"] for x in _presented(deck)]
 
 
-@pytest.mark.skipif(not spec.RESERVE, reason="the ten-slide target and its reserve are off (DECK_RESERVE=0)")
 def test_a_credentials_decks_core_slides_are_presented_past_the_target(engine, monkeypatch):
     """RT1 104: the line-up shows the team and the work 'Always shown'; with the person's beats taking the deck to its ten-slide target,
     'For you to fill: who we are and work like this we have done' was held back. Both core slides are presented, side by side."""
+    monkeypatch.setattr(spec, "RESERVE", True)   # the ten-slide target and its reserve, on whatever DECK_RESERVE says
     deck = _cred_built(engine, monkeypatch, lambda beats: beats + [{"key": None, "title": "One more point of mine"}])
     types = [x["type"] for x in _presented(deck)]
     assert "team" in types and "credentials" in types, types
     assert types.index("credentials") == types.index("team") + 1
 
 
-@pytest.mark.skipif(not spec.RESERVE, reason="the ten-slide target and its reserve are off (DECK_RESERVE=0)")
 def test_beats_past_the_limit_are_said_on_what_needs_you(engine, monkeypatch):
     """RT1 43: the person's beats took the story past its limit (meta.present.past_limit) and nothing on the page's needs list said so."""
+    monkeypatch.setattr(spec, "RESERVE", True)   # the ten-slide target and its reserve, on whatever DECK_RESERVE says
     deck = _cred_built(engine, monkeypatch, lambda beats: beats + [{"key": None, "title": f"My point {i}"} for i in range(1, 4)])
     assert deck["meta"]["present"].get("past_limit") == "beats"
     lines = [x["text"] for x in deck["meta"].get("needs_you") or []]
     assert any("storyline beats" in t and "take a beat out" in t for t in lines), lines
 
 
-@pytest.mark.skipif(not spec.RESERVE, reason="the ten-slide target and its reserve are off (DECK_RESERVE=0)")
 def test_a_presented_questions_slide_is_not_labelled_appendix_and_asks_without_form_words(engine, monkeypatch):
     """RT1 104: a credentials deck presents its questions, but the slide's kicker read 'Appendix' and it carried a supply card's form
     words ('One per line: the client, what you did, the result.')."""
+    monkeypatch.setattr(spec, "RESERVE", True)   # the ten-slide target and its reserve, on whatever DECK_RESERVE says
     deck = _cred_built(engine, monkeypatch, lambda beats: beats)
     qs = [x for x in _presented(deck) if x["type"] == "questions"]
     assert qs and all(x["section"] != "Appendix" for x in qs), [x["section"] for x in qs]
