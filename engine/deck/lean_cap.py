@@ -257,6 +257,14 @@ def _sentences(text: str) -> list:
     return [(a, b) for a, b in out if text[a:b].strip()]
 
 
+def _persons_title(deck: dict, sl: dict) -> bool:
+    """G1 UAT (2026-12-11): a headline in the person's own words (a beat or proposition they wrote at gate 1, an idea line at gate 3:
+    meta.storyline.yours, or a title they typed on the slide) is never shortened: 'Every home can save in summer, starting with the
+    garden hose' lost its second half."""
+    yours = ((deck.get("meta") or {}).get("storyline") or {}).get("yours") or []
+    return bool(sl.get("title_person")) or str(sl.get("title") or "").strip() in {str(t).strip() for t in yours}
+
+
 def fit(base_deck: dict, planned: dict, profile: dict | None = None, text_mode: str | None = None) -> list:
     """UAT 2026-12-10 (tender slide 6 at 94 words against 60, an execution headline at 12 words against 6): bring each presented slide
     within its word budget in code, no model. The target is the lean body cap on a lean deck (``validate.lean_on``), else the type's word
@@ -284,7 +292,7 @@ def fit(base_deck: dict, planned: dict, profile: dict | None = None, text_mode: 
         if base is None or sl.get("pinned") or base.get("pinned") or sl["type"] not in spec.SLIDE_TYPES:
             continue
         gone, notes_add = [], []
-        if lean and sl["type"] not in _TITLE_KEEP:   # every slide's headline (UAT 2026-12-10), its body only where points may move
+        if lean and sl["type"] not in _TITLE_KEEP and not _persons_title(base_deck, base):   # every slide's headline (UAT 2026-12-10), its body only where points may move
             tt = title_cut(base.get("title"), spec.lean_budget(sl["type"], profile)["title"], keep, sl["type"])
             if tt:
                 notes_add.append(f"{TITLE_LABEL} {base['title']}")

@@ -122,8 +122,6 @@ def test_an_investor_story_is_not_offered_for_editing(tmp_path):
 
 # ---------------------------------------------------------------- the deck built from it
 
-@pytest.mark.xfail(spec.FINISH or spec.RESERVE, strict=False, reason="flags-on real bug: a beat the person added (person_beat, needs_human) is moved to the reserve as 'to_supply' and is not in the presented story, "
-                   "nor in meta.storyline.yours")
 @pytest.mark.parametrize("pid", AGENCY_TYPES)
 def test_every_agency_type_builds_the_persons_storyline(pid):
     st, raw = _st(pid), _raw(pid)
@@ -145,8 +143,6 @@ def test_every_agency_type_builds_the_persons_storyline(pid):
     assert not ends or types.index(ends[-1]) > types.index("person_beat"), "the investment and the ask stay last"
 
 
-@pytest.mark.xfail(spec.FINISH or spec.RESERVE, strict=False, reason="flags-on real bug: a beat the person added (person_beat, needs_human) is moved to the reserve as 'to_supply' and is not in the presented story, "
-                   "nor in meta.storyline.yours")
 def test_a_beat_the_person_added_is_never_moved_by_the_cap():
     st, raw = _st("agency_pitch"), _raw("agency_pitch")
     keep = [{"key": k, "title": st["b"][k]["title"]} for k in se.section_keys(st["b"])]
@@ -156,6 +152,26 @@ def test_a_beat_the_person_added_is_never_moved_by_the_cap():
     shown = [x["title"] for x in _presented(deck)]
     assert all(f"My point number {i}" in shown for i in range(1, 6))
     assert len(shown) > spec.PITCH_CAP, "past the cap because of the person's beats: they stay, the agents' slides moved first"
+
+
+def test_a_reworded_beat_with_no_chart_to_draw_and_an_added_beat_reach_the_deck():
+    """G1 UAT (2026-12-11): the person reworded the gap-chart beat (its series cite no sourced figure, so no chart is drawn) and added a
+    beat; with the ten-slide target and the finish fixes on, the built deck carried neither. Both are presented in their words and order."""
+    st = _st("agency_pitch")
+    st["b"]["gap_chart"] = {"title": "The agents' gap", "series": [{"label": "Summer", "value": 3, "ref": "doc:notes#p1"}],
+                            "takeaway": "Summer use is higher.", "takeaway_refs": []}
+    raw = json.dumps(st["b"]).encode()
+    mine, added = "Summer is the moment: gardens and long showers drive the peak", "The free kit is the easy first step"
+    keys = [k for k in se.section_keys(st["b"]) if k != "gap_chart"]
+    beats = [{"key": "gap_chart", "title": mine}] + [{"key": k, "title": st["b"][k]["title"]} for k in keys] + [{"key": None, "title": added}]
+    st["b"] = se.apply(st["b"], _edit(raw, beats), se.sha_bytes(raw))
+    deck = _build("agency_pitch", st)
+    titles = [x["title"] for x in _presented(deck)]
+    assert mine in titles and added in titles, titles
+    assert titles.index(mine) < titles.index(added)
+    assert mine in deck["meta"]["storyline"]["yours"] and added in deck["meta"]["storyline"]["yours"]
+    shown = next(x for x in _presented(deck) if x["title"] == mine)
+    assert all(c.get("basis") == "opinion" and not c.get("refs") for c in shown["claims"]), "no figure is put under the person's words"
 
 
 def test_reordering_moves_the_story_slides_only_within_their_slots():
@@ -244,8 +260,6 @@ def _run(e, approvals, **kw):
     return _call(e.base, "/run", {"doc": "d1", "inputs": FERN_INPUTS, "approvals": approvals, "mode": "replay", "render": False, **kw})
 
 
-@pytest.mark.xfail(spec.FINISH or spec.RESERVE, strict=False, reason="flags-on real bug: a beat the person added (person_beat, needs_human) is moved to the reserve as 'to_supply' and is not in the presented story, "
-                   "nor in meta.storyline.yours")
 def test_the_server_applies_the_persons_storyline_on_approval_and_the_deck_follows_it(engine, monkeypatch):
     monkeypatch.setattr(spec, "AUTOPICK", False)   # this walks gates 2 and 3 by hand; the straight-through run would pass them itself
     from deck import stages as stg
@@ -297,8 +311,6 @@ def test_an_edit_against_another_storyline_is_refused_before_anything_runs(engin
     assert status == 400 and "at least one beat" in body["error"]["message"]
 
 
-@pytest.mark.xfail(spec.FINISH or spec.RESERVE, strict=False, reason="flags-on real bug: a beat the person added (person_beat, needs_human) is moved to the reserve as 'to_supply' and is not in the presented story, "
-                   "nor in meta.storyline.yours")
 def test_no_later_step_rewords_the_persons_words_or_reorders_their_beats():
     """Found on the local stack (2026-11-25): stage e narrowed the person's reworded headline ('may hold them back'). Their words
     stay; the narrower headline goes to the slide's notes. The red team neither rewords nor moves the person's beats."""

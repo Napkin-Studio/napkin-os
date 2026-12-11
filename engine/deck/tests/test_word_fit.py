@@ -122,6 +122,20 @@ def test_any_lean_headline_over_its_cap_loses_its_last_clause_to_the_notes_and_i
     assert lean_cap.title_cut("What you do at your own tap is where the saving happens.", 9) is None, "no clean break: the headline stays"
 
 
+def test_a_headline_in_the_persons_own_words_is_never_shortened():
+    """G1 UAT (2026-12-11): the person's beat and proposition at gate 1 lost their second half to the lean headline cut. A title in
+    meta.storyline.yours, or one the person typed on the slide, stays whole; the agents' headline beside it is still cut."""
+    mine = "Every home can save in summer, starting with the garden hose and the long shower."
+    agents = "Lumen's task is to make one household's small cut feel worth making, not to ask the region for less."
+    d = _lean({"s01": _slide("proposition", mine, blocks=[{"kind": "statement", "text": "Our read."}]),
+               "s02": _slide("real_question", agents, blocks=[{"kind": "statement", "text": "Our read, in a line."}]),
+               "s03": {**_slide("insight", agents + " Typed.", blocks=[{"kind": "statement", "text": "x"}]), "title_person": True}})
+    d["meta"]["storyline"] = {"by": "the person at gate 1", "yours": [mine], "beats": [mine]}
+    lean_cap.fit(d, json.loads(json.dumps(d)))
+    assert d["slides"]["s01"]["title"] == mine and d["slides"]["s03"]["title"] == agents + " Typed."
+    assert d["slides"]["s02"]["title"] != agents
+
+
 def test_a_headline_tail_that_carries_a_chain_phrase_stays_on_the_slide_under_it():
     """agency s07 18/10: the idea's headline joined the idea and the proof phrase; the proof phrase is said under the headline."""
     title = "Lumen signs its own name to every ask, as the water supplier openly asking households to use less."
