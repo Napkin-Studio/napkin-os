@@ -1315,6 +1315,16 @@ test('deckTypeOf: answered wins, else the inferred option, else the default and 
   assert.equal(L.deckTypeOf({ intake: { answers: { q_deck_type: { option_id: 'nonsense' } } } }).source, 'default')
 })
 
+test('deckTypeOf: after a Not sure build, the type the engine inferred (built_from.profile) reads as suggested', () => {
+  const deck = { meta: { built_from: { type: 'creative_work', profile: { id: 'creative_work', label: 'Creative work session', source: 'inferred', note: 'n', evidence: ['tissue session', 'routes'] } } } }
+  const t = L.deckTypeOf({ deck })
+  assert.equal(t.id, 'creative_work'); assert.equal(t.source, 'inferred'); assert.equal(t.quote, 'tissue session')
+  // the person's pick, and a skipped question, still win; a default profile stays the default
+  assert.equal(L.deckTypeOf({ deck, inputs: { deck_type: { id: 'credentials' } } }).source, 'picked')
+  assert.equal(L.deckTypeOf({ deck, intake: { answers: { q_deck_type: { skipped: true } } } }).source, 'default')
+  assert.equal(L.deckTypeOf({ deck: { meta: { built_from: { profile: { id: 'creative_work', source: 'default' } } } } }).source, 'default')
+})
+
 test('typeHints names what to bring for each of the five types', () => {
   assert.match(L.typeHints('creative_work').line, /routes you want to show.*what the client should react to/)
   assert.match(L.typeHints('tender_response').line, /scoring criteria.*page limit/)
@@ -1751,7 +1761,7 @@ test('gate 1 is the agent asking: its sphere rises in the stage with the gate un
   assert.equal(h.includes('class="av"'), false)
   assert.equal(/class="spin"|qspin/.test(h), false)
   // the gate keeps its controls
-  for (const want of ['id="approve"', 'data-edit="beats"', 'data-retry="storyline"', 'Approve the storyline', 'Sign-off 1 of 3', '+ 4 more beats']) assert.ok(h.includes(want), want)
+  for (const want of ['id="approve"', 'data-edit="beats"', 'data-retry="storyline"', 'Approve the storyline', 'Sign-off 1 of 1', '+ 4 more beats']) assert.ok(h.includes(want), want)
 })
 
 test('with no gate the stage shows the waiting sphere, down, and still says it waits for the engine', () => {
@@ -2153,6 +2163,16 @@ test('the gate 1 fixture keeps the gate view, with no content box', () => {
 // ── gates 2 and 3 (phase 3): the gate registry, the territory pick, the idea, and what the person decided ──────────
 type Write = { run: Fx }
 const at = '2026-11-03T11:00:00Z'
+
+test('gateView: with Storyline only the storyline is sign-off 1 of 1, with every step 1 of 3 (G4 UAT)', () => {
+  const run = fixture('gate1').run
+  const v = (every?: boolean) => { const g = (L.gateView as (r: unknown, p?: unknown, e?: boolean) => { n: unknown; of: unknown })(run, undefined, every)!; return [String(g.n), String(g.of)] }
+  assert.deepEqual(v(false), ['1', '1'])
+  assert.deepEqual(v(true), ['1', '3'])
+  assert.deepEqual(v(), ['1', '3'], 'not told: the engine\'s count')
+  const h = mount(fixture('gate1')).app.innerHTML
+  assert.ok(h.includes('Sign-off 1 of 1') && !h.includes('of 3</span>'), 'the gate1 fixture never set Stop at every step')
+})
 
 test('gateView: the registry gives each gate its words and body, and never assumes beats', () => {
   assert.deepEqual(plain(Object.keys(L.GATES)), ['storyline', 'territories', 'idea'])
@@ -2617,10 +2637,12 @@ test('Downloads on Review, exported: Approved in the Export head, the file rows,
   // package 59: the deck's state in words; the head's sphere is the page's one Approval agent (no second one in Downloads)
   assert.match(ex, /^<div class="u-row"><span[^>]*>Export<\/span><div class="spacer"><\/div><span class="dstat" data-deck="approved"><span class="dword ok">Approved<\/span><\/span><\/div>/)
   assert.equal(ex.includes('class="chip') || ex.includes('data-nk-agent'), false)
-  assert.ok(ex.includes('<div class="note u-small">Ready to open</div></div><button class="btn sm u-strong" data-export="web" aria-label="Open index.html">Open</button>'))
-  assert.ok(ex.includes('>better-with-ballymaloe.pptx</div></div><button class="btn sm u-strong" data-export="pptx" aria-label="Download better-with-ballymaloe.pptx">Download</button>'))
+  // G4 UAT: each row names the file it saves (<Client>-<Project>), never the engine's own name
+  assert.ok(ex.includes('<div class="note u-small">Ready to open</div></div><button class="btn sm u-strong" data-export="web" aria-label="Open Ballymaloe-Relish-Better-With-Ballymaloe.html">Open</button>'))
+  assert.ok(ex.includes('>Ballymaloe-Relish-Better-With-Ballymaloe.pptx</div></div><button class="btn sm u-strong" data-export="pptx" aria-label="Download Ballymaloe-Relish-Better-With-Ballymaloe.pptx">Download</button>'))
+  assert.equal(ex.includes('better-with-ballymaloe.pptx'), false)
   assert.ok(ex.includes('>Not available yet</div></div><button class="btn sm u-strong" data-export="anim" disabled>Get project</button>'), 'the engine does not build it yet: never Not built yet on a built deck (Review D, item 8)')
-  assert.ok(ex.includes('data-export="pdf" aria-label="Download better-with-ballymaloe.pdf"'))
+  assert.ok(ex.includes('data-export="pdf" aria-label="Download Ballymaloe-Relish-Better-With-Ballymaloe.pdf"'))
   assert.ok(ex.includes('<p class="note rep" data-report><span class="mono eyebrow">Report</span>0 errors, every number traced, placeholders none</p>'))
   assert.ok(ex.includes('9 of 9 to confirm verified · 1 supplied by you · 10 counted as sourced'))
   assert.equal(ex.includes('data-approve-hint') || ex.includes('class="callout"'), false)
@@ -2921,9 +2943,9 @@ test('the export rows take the older file-name string and the animated deck on P
   const f = fixture('export-ready')
   f.exports = { web: 'index.html', pptx: 'out/deck.pptx', anim: { file: 'deck.hf.json' } }
   const ex = exportCard(downloads(f).app.innerHTML)
-  assert.ok(ex.includes('>deck.pptx</div></div><button class="btn sm u-strong" data-export="pptx" aria-label="Download deck.pptx">Download</button>'))
+  assert.ok(ex.includes('>Ballymaloe-Relish-Better-With-Ballymaloe.pptx</div></div><button class="btn sm u-strong" data-export="pptx" aria-label="Download Ballymaloe-Relish-Better-With-Ballymaloe.pptx">Download</button>'))
   assert.ok(ex.includes('>deck.hf.json</div></div><button class="btn sm u-strong" data-export="anim" aria-label="Get project deck.hf.json">Get project</button>'))
-  assert.ok(ex.includes('data-export="pdf">Download</button>'), 'the host prints the PDF from the web deck, so it is ready with it')
+  assert.ok(ex.includes('data-export="pdf" aria-label="Download Ballymaloe-Relish-Better-With-Ballymaloe.pdf">Download</button>'), 'the host prints the PDF from the web deck, so it is ready with it')
   assert.ok(ex.includes('>Printed from the web deck<'))
 })
 
@@ -4878,6 +4900,14 @@ test('pictures: the panel view lists the versions, the proposal and the other pi
   assert.doesNotMatch(JSON.stringify([t, Lp.pictureTray(p, 'try_again'), Lp.pictureTray(p, 'final')]), /\$|credit|USD/i)
 })
 
+test('pictures: only Try again, Change and Make final say the picture tool is working; Apply and Discard say what happened', () => {
+  const Lp = L as unknown as Record<string, (a: string) => string>
+  for (const a of ['try_again', 'change', 'final']) assert.match(Lp.pictureSentLine(a), /picture tool is working/)
+  for (const a of ['apply', 'keep_both', 'discard', 'pick', 'delete', 'replace', 'remove']) assert.doesNotMatch(Lp.pictureSentLine(a), /picture tool/)
+  assert.match(Lp.pictureSentLine('apply'), /^Applied/)
+  assert.match(Lp.pictureSentLine('discard'), /^Discarded/)
+})
+
 test('pictures: Review opens the panel on a picture click, Apply writes the action and asks for a build; Present stays plain', async () => {
   const f = fixture('done') as Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
   const sid = f.deck.order[0] as string
@@ -6400,7 +6430,9 @@ test('exportRows: a deck with working files lists Working notes and Coverage, ho
   assert.equal(rows[5].note, 'Every requirement and the slide that answers it; not for the client')
   assert.equal(rows[3].scope, 'Presented slides only · 3 pages')
   assert.equal(rows[3].note, 'Printed from the web deck', 'the note is as it was')
-  assert.equal(L.exportRows({ notes: { file: '/x/working_notes.md' } }, { deck: dk })[4].file, 'working_notes.md')
+  assert.equal(L.exportRows({ notes: { file: '/x/working_notes.md' } }, { deck: dk })[4].file, 'Lumen-Spring-loyalty-working-notes.html', 'the name it is saved under')
+  assert.equal(L.exportRows({ notes: { file: '/x/working_notes.md' } }, { deck: dk })[5].file, 'Lumen-Spring-loyalty-coverage.json')
+  assert.equal(L.exportRows({ pptx: { file: '/x/deck.pptx' } })[1].file, 'deck.pptx', 'without the deck there is no name to save under: the engine\'s')
   assert.equal(L.exportRows({}, { hostPdf: true, deck: dk })[3].scope, undefined, 'no PDF yet, no page count')
   const old = L.exportRows({ web: { file: 'deck.html' } }, { hostPdf: true, deck: deckWith() })
   assert.deepEqual(plain(old.map(r => r.key)), ['web', 'pptx', 'anim', 'pdf'], 'a deck without them lists the four')
@@ -6409,13 +6441,13 @@ test('exportRows: a deck with working files lists Working notes and Coverage, ho
   const p = mount(keptData({ exports: { web: { file: 'deck.html' } } }))
   p.click({ go: 'review' })
   const ex = exportCard(p.app.innerHTML)
-  assert.ok(ex.includes('<div class="u-strong">Working notes</div><div class="note u-small">Open points, held slides, requirement coverage; not for the client</div></div><button class="btn sm u-strong" data-export="notes">Download</button>'))
-  assert.ok(ex.includes('<div class="u-strong">Coverage</div>') && ex.includes('data-export="coverage">Download</button>'))
-  assert.ok(ex.includes('>Printed from the web deck</div><div class="note u-small" data-pdf-scope>Presented slides only · 3 pages</div></div><button class="btn sm u-strong" data-export="pdf">Download</button>'))
+  assert.ok(ex.includes('<div class="u-strong">Working notes</div><div class="note u-small">Open points, held slides, requirement coverage; not for the client</div></div><button class="btn sm u-strong" data-export="notes" aria-label="Download Lumen-Spring-loyalty-working-notes.html">Download</button>'))
+  assert.ok(ex.includes('<div class="u-strong">Coverage</div>') && ex.includes('data-export="coverage" aria-label="Download Lumen-Spring-loyalty-coverage.json">Download</button>'))
+  assert.ok(ex.includes('>Printed from the web deck</div><div class="note u-small" data-pdf-scope>Presented slides only · 3 pages</div></div><button class="btn sm u-strong" data-export="pdf" aria-label="Download Lumen-Spring-loyalty.pdf">Download</button>'))
   assert.ok(p.app.innerHTML.includes('The working notes and the coverage are for your team: the client’s files hold the presented slides only.'))
   const r = mount(keptData())
   r.click({ act: 'exportmenu' })
-  assert.ok(r.app.innerHTML.includes('data-export="notes">Working notes · Download</button>') && r.app.innerHTML.includes('data-export="coverage">Coverage · Download</button>'))
+  assert.ok(r.app.innerHTML.includes('data-export="notes" aria-label="Download Lumen-Spring-loyalty-working-notes.html">Working notes · Download</button>') && r.app.innerHTML.includes('data-export="coverage" aria-label="Download Lumen-Spring-loyalty-coverage.json">Coverage · Download</button>'))
 })
 
 test('UAT 2026-12-10: the working notes name a slide still waiting for a person that no needs-you item names (an investor deck keeps none)', () => {
@@ -7149,7 +7181,8 @@ test('package 54: Present’s Downloads lists both sets, says how many pictures 
   const ex = exportCard(downloads(doc as Fx).app.innerHTML)
   assert.ok(ex.includes('data-client-copy>Two sets of files.'), ex.slice(0, 400))
   assert.ok(ex.includes('3 pictures are held back from it until approved.'))
-  assert.ok(ex.includes('data-fmt="client_pptx" data-copy="client"') && ex.includes('data-export="client_pptx" aria-label="Download client_deck.pptx"'))
+  assert.ok(ex.includes('data-fmt="client_pptx" data-copy="client"') && ex.includes('data-export="client_pptx" aria-label="Download Ballymaloe-Relish-Better-With-Ballymaloe-client-copy.pptx"'))
+  assert.ok(ex.includes('data-export="pptx" aria-label="Download Ballymaloe-Relish-Better-With-Ballymaloe-working-copy.pptx"'), 'the working copy, as saved')
   assert.ok(ex.includes('<div class="u-strong">PowerPoint · working copy</div>') && ex.includes('data-copy-note>Draft pictures included: for your team, not the client<'))
   assert.ok(ex.includes('data-export="client_pdf"') && !/data-export="client_pdf" disabled/.test(ex))
   const plainEx = exportCard(downloads('export-ready').app.innerHTML)
@@ -8137,6 +8170,27 @@ const clanNeeds = () => {
   d.deck.slides.s03.slots = { picture: { image: { status: 'empty', reason: 'the shot was refused by the picture check' } } }
   return d
 }
+
+test('G4 UAT: pictures held back are one line per slide, slides with the same reason one line, and the fold is never split under More', () => {
+  const figs = Array.from({ length: 7 }, (_, i) => ({ kind: 'figure_check', text: `Figure to check: ${i + 2} stores`, slide: 's01' }))
+  const d = keptData({}, { needs_you: figs }) as Record<string, unknown> & { deck: Fx }
+  const empty = (reason: string) => ({ kind: 'image', image: { status: 'empty', reason } })
+  const five = (r: string) => Object.fromEntries(['frame_1', 'frame_2', 'frame_3', 'frame_4', 'picture'].map(k => [k, empty(r)]))
+  d.deck.slides.s01.slots = { picture: empty('the shot was refused by the picture check') }
+  d.deck.slides.s02.slots = five('no picture yet: the territory run has none for this slide and none was supplied')
+  d.deck.slides.s03.slots = five('no picture yet: the territory run has none for this slide and none was supplied')
+  const rows = L.picHeld(d) as { item: { text: string; where: string; ref: string; why: string } }[]
+  assert.equal(rows.length, 2, 'ten empty places on two slides with one reason are one line; the refused picture its own')
+  assert.equal(rows[0].item.where, 'Slide 01')
+  assert.match(rows[1].item.text, /^2 slides with no picture: /)
+  assert.equal(rows[1].item.where, 'Slides 02, 03')
+  assert.equal(rows[1].item.ref, 'slide:s02')
+  const t = L.needsTop(d)!
+  const keys = (gs: { key: string }[]) => gs.map(g => g.key)
+  assert.ok(keys(t.top).includes('pics_held') && !keys(t.rest).includes('pics_held'), 'one Pictures held back fold')
+  assert.equal(t.top.find(g => g.key === 'pics_held')!.count, 2, 'one count')
+  assert.equal(t.total, 9)
+})
 
 test('deck-booth-clan: a new kind reaches its fold by its family, with its reason in plain words and Verify on the fact it names', () => {
   assert.deepEqual(['fact_held', 'unbacked_claim', 'must_show_team', 'logo_missing', 'picture_held', 'image_refused', 'notes_moved', 'slide_long', 'figure_check'].map(k => L.needKind({ kind: k })),

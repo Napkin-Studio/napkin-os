@@ -1058,10 +1058,14 @@ def _v3_body(s, b: "_Slide", bl: list, lid: str, deck: dict, bleed_pt=None, dz=N
         return _graphics_body(s, b, bl, lid, deck)
     if lid in ("cover_bleed", "full_bleed_statement"):   # the words on the picture's measured zone, in the recorded colour
         tz = _tz(s) or {"zone": "bottom_left", "text": "FAF7F1"}
-        BW, BH, blk = _bleed_geo(themes.canvas_of(deck))
+        cv = themes.canvas_of(deck)
+        BW, BH, blk = _bleed_geo(cv)
         x, y, w, h = images.zone_box(tz["zone"], blk, BW, BH)
         v = tz["zone"].split("_")[0]
-        pos = f"left:{round(x * PX_IN)}px;width:{round(w * PX_IN)}px;" + (f"bottom:{round((BH - y - h) * PX_IN)}px" if v == "bottom" else f"top:{round(y * PX_IN)}px" if v == "top" else f"top:{round(y * PX_IN)}px;height:{round(h * PX_IN)}px;justify-content:center")
+        SH = cv.h_in   # G4 UAT: 'bottom' is from the slide's foot, not the picture's: the block sat 94 px low, under the footer strip
+        # G4 UAT: a middle zone was a box of the block's height with the body's overflow hidden, so a lead the browser wraps one line longer
+        # than the pptx lost its last line; it is centred on the block's middle instead and grows both ways, as a bottom one grows up
+        pos = f"left:{round(x * PX_IN)}px;width:{round(w * PX_IN)}px;" + (f"bottom:{round((SH - y - h) * PX_IN)}px" if v == "bottom" else f"top:{round(y * PX_IN)}px" if v == "top" else f"top:{round((y + h / 2) * PX_IN)}px;transform:translateY(-50%)")
         lead = "".join(b.rv("lead", _e(text(x_)), "p", 160, part=_bp(x_)) for x_ in bl if text(x_))
         kick = _kick(b, _kicker(deck["meta"])) if lid == "cover_bleed" else ""
         hpt, lpt = (list(bleed_pt or []) + [None, None])[:2]   # package 49: the pptx's own sizes, the title at the zone's top as the pptx sets it
@@ -1152,7 +1156,7 @@ section.slide .body.v3cl h1.hero{font-size:var(--clh,84px)}.l-close .body.v3cl{m
 .pics.bleed .scrim{position:absolute;inset:0;z-index:2;pointer-events:none}.pics.bleed .plabel{z-index:3}
 .pics.bleed.lab-top-right .plabel{top:108px;right:72px;left:auto;bottom:auto}.pics.bleed.lab-top-left .plabel{top:108px;left:72px;bottom:auto}
 .pics.bleed.lab-bottom-right .plabel{bottom:72px;right:72px;left:auto}.pics.bleed.lab-bottom-left .plabel{bottom:72px;left:72px}
-.v3bl{position:absolute;z-index:4;display:flex;flex-direction:column}.v3bl .hero{font-size:100px;margin:16px 0 36px;color:inherit}.v3bl .lead{font-size:44px;line-height:1.2;color:inherit}
+.v3bl{position:absolute;z-index:4;display:flex;flex-direction:column;overflow:visible}.v3bl .hero{font-size:100px;margin:16px 0 36px;color:inherit}.v3bl .lead{font-size:44px;line-height:1.2;color:inherit}
 .v3bl[style*="--hpx"] .hero{font-size:var(--hpx);margin:0 0 var(--hmb)}.v3bl[style*="--lpx"] .lead{font-size:var(--lpx)}   /* package 49: the pptx's own sizes, over the type's title rule (.t-idea h1.title set 84 px, 70 px down) */
 .v3bl .kick{color:inherit}.pic-bleed .flags{z-index:5}
 """

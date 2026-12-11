@@ -1,6 +1,6 @@
 {
  "agency_pitch": {
-  "html_sha256": "392555589e529fc832685320ea64c0f4f9d0004c4f4b0ef8e1eeb4cc641f6735",
+  "html_sha256": "bf801c7e73f80bb217ffd5d72bffec505676ca721358260e231071efa81fe941",
   "layouts_sha256": "567880fc55e459bb20dbcfad41476c00fcf7e527b41766b31a163c9b939546f0",
   "pptx": [
    [
@@ -1227,7 +1227,7 @@
   ]
  },
  "credentials": {
-  "html_sha256": "480da205d0a664710010aee8819a86d739f3757319eaed9345412eb4475f101f",
+  "html_sha256": "6ac6c0b42e9ffff1d077f28955d1dd88189d89b96ed82f675d550f0f925c0be8",
   "layouts_sha256": "72d8435724f58e31c405b5a2267ab203b9439fc81d5a4be610548860e9e2327a",
   "pptx": [
    [
@@ -2395,7 +2395,7 @@
   ]
  },
  "investor_seed": {
-  "html_sha256": "801394fa7becd446fc7043921ad3004449653adb6fd378a43f0c448e2234a4c3",
+  "html_sha256": "3e4156d9bb8e72f9e18701e0f6cba30b5bdc9683bbc46e09990359c85f70a820",
   "layouts_sha256": "b6bd3bf736e748b295334c0ecd611f995d017bc664303d9f6b83ac7ea4eec57f",
   "pptx": [
    [
@@ -3205,7 +3205,7 @@
   ]
  },
  "lumen_water": {
-  "html_sha256": "6137e6be1f1650d27031bca67e4d279bc3cadaa3cf1b5ad760c40ef13c7334e7",
+  "html_sha256": "7ccc8f44b8ff76bb341a41375ea14041fec4a8edca45af2da6cf02b608e684a7",
   "layouts_sha256": "5912197772ce7d53b38f5253b75da0705df136284b98560f3a5c9672f601cb23",
   "pptx": [
    [
@@ -4509,7 +4509,7 @@
   ]
  },
  "lumen_water_prompt": {
-  "html_sha256": "95a767ddcd811ac6b7fdb8a7246a9cf9fae4e786b5b97a50d72419a291330dbf",
+  "html_sha256": "d6be087c8322de81b2cac403d0512c044e3b1725fbf78071b7828819a0fa7912",
   "layouts_sha256": "993c7809be153923d321a86a47e567fbd8e785de19cfea3c36f2e171b5ac1386",
   "pptx": [
    [
@@ -5725,7 +5725,7 @@
   ]
  },
  "tender_response": {
-  "html_sha256": "0235b0f0f351e82e124e76488fefb3136ffbcbc504785c61266eca67d2e7d1ab",
+  "html_sha256": "02689f5d067cd3d65273de90fadbb04081006d49e08b6d0ff1fc0d5812d4f77d",
   "layouts_sha256": "a42513970171aced473397ad44a1756ed3c756a30fbdf64e32abf3b4225ce2ed",
   "pptx": [
    [

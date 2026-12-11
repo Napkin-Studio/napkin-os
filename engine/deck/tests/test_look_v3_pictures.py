@@ -463,3 +463,36 @@ def test_one_measure_sits_as_a_stat_row_with_no_empty_middle(v3, tmp_path):
     assert abs(top_gap - bottom_gap) < 0.6 and max(top_gap, bottom_gap) < 1.6   # the free height split around the row: no hole in the middle
     est = R.Renderer(planned, None).hole_estimate({**planned["slides"][sid], "blocks": spec.shown_blocks(planned["slides"][sid])}, "rows_aside")
     assert est is not None and est < 0.12
+
+
+G4_LEAD = ("Hand the one adult we reach a small new house rule about water, written as a note for the fridge or the bathroom mirror, "
+           "so they can try it at home and pass it on until the whole household lives by it.")
+
+
+def _bleed_web(tmp_path, zone):
+    """G4 UAT slide 10: a full-bleed idea with a long lead, rendered to the web deck at 16:9; returns (planned, sid, html)."""
+    from deck import render_web
+    d = _build()
+    sid = _with_zone(d, "idea", {**ZONE, "zone": zone}, "img_000000000002")
+    d["slides"][sid]["title"] = "New house rule. Pass it on."
+    d["slides"][sid]["blocks"] = [{"kind": "statement", "text": G4_LEAD}]
+    planned, _, _ = layouts.plan(d, prefs={"density": "lean"})
+    assert planned["slides"][sid]["layout"]["id"] == "full_bleed_statement"
+    p = _pic(tmp_path, "p.png", lambda u, v: (60, 70, 80), size=(80, 41))
+    render_web.render(planned, Inputs(brief={}), tmp_path / "d.html", [], pictures={"img_000000000002": p}, placed=set(), look=True)
+    return planned, sid, (tmp_path / "d.html").read_text()
+
+
+def test_on_the_web_a_bleeds_words_sit_on_the_picture_where_the_pptx_puts_them(v3, tmp_path):
+    """G4 UAT: slide 10's words ran under the footer strip on Review while the pptx was fine: the web's 'bottom' was measured from the
+    picture's foot (6.85 in) as if it were the slide's (7.5 in), 94 px low; a middle zone was a fixed box that hid its last line."""
+    import re
+    _p, sid, page = _bleed_web(tmp_path, "bottom_left")
+    x, y, w, h = images.zone_box("bottom_left")
+    style = re.search(rf'id="{sid}".*?<div class="body v3 v3bl" style="([^"]*)"', page, re.S).group(1)
+    assert f"bottom:{round((7.5 - y - h) * 144)}px" in style   # the block's foot at the pptx's, 0.45 in above the picture's foot
+    assert (7.5 - y - h) * 144 >= (7.5 - images.BLEED_H) * 144 + 0.45 * 144 - 1
+    _p, sid, page = _bleed_web(tmp_path, "middle_left")
+    style = re.search(rf'id="{sid}".*?<div class="body v3 v3bl" style="([^"]*)"', page, re.S).group(1)
+    assert "height:" not in style and "translateY(-50%)" in style
+    assert ".v3bl{position:absolute;z-index:4;display:flex;flex-direction:column;overflow:visible}" in page

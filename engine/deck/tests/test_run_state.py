@@ -183,3 +183,11 @@ def test_scans_row_detail_is_true_to_the_documents_attached(tmp_path):
     assert sub({"docs": [{"name": "a.pdf"}, {"name": "b.pdf"}]}) == "Read from your 2 documents"
     assert sub({"docs": [{"name": "a.pdf"}], "scanned_pages": 3}) == "Read from your 1 document"
     assert sub(None) != "No documents attached", "no summary: nothing known, so nothing false is said"
+
+
+def test_the_prompt_row_never_says_none_given_before_the_inputs_were_read(tmp_path):
+    """G4 UAT: the Build screen said 'Your prompt · none given' while the segment had not read the inputs yet (no summary)."""
+    items = rs.items_for("inputs", tmp_path, None, "a", None, [])
+    assert items[0] == {"text": "Your prompt · reading it now", "status": "now"}
+    assert rs.items_for("inputs", tmp_path, {"prompt_sentences": 3}, "a", None, [])[0] == {"text": "Your prompt · 3 sentences", "status": "done"}
+    assert rs.items_for("inputs", tmp_path, {"prompt_sentences": 0}, "a", None, [])[0]["text"] == "Your prompt · none given"

@@ -89,6 +89,20 @@ def test_the_slot_that_matters_more_keeps_a_shared_picture():
     assert pc.check(nxt)["repeats"] == ["s02.picture"]   # next to each other: the audience gives way too
 
 
+def test_the_line_says_a_made_picture_the_guard_flagged_is_left_out():
+    """G4 UAT (item 70): 'Pictures: 5 places, 4 made' while the log said refused=1 and one of the 4 was not on its slide. The line names the
+    flagged picture apart, so it matches what the slides show."""
+    deck = _deck([("title", "Cover", "img_aaaaaaaaaaaa"), ("audience", "Who", "img_bbbbbbbbbbbb"), ("idea", "The idea", "img_cccccccccccc")])
+    for sid in deck["order"][:3]:
+        deck["slides"][sid]["slots"]["picture"]["image"]["from"] = {"kind": "generated"}
+    deck["slides"]["s02"]["slots"]["picture"]["image"]["status"] = "flagged"
+    chk = pc.check(deck)
+    assert chk["flagged"] == ["s02.picture"] and chk["by_source"] == {"generated": 3}
+    line = pc.line(chk, 0.3, 2.0, True)
+    assert "3 made" in line and "1 of those flagged by the picture check and left out until you check it (slide 2)" in line
+    assert "flagged" not in pc.check(_deck([("title", "Cover", "img_aaaaaaaaaaaa")]))
+
+
 def test_a_refused_brief_is_stripped_of_the_refused_words_else_the_template_is_used():
     from visuals import lint
     ck = lambda t: lint.lint_scene(t, [], {}, numbers=set())   # noqa: E731

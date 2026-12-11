@@ -739,6 +739,9 @@ def check(deck: dict, pictures: str = "creative_cover", only=None, generate: str
     out = {"wanted": len(want), "distinct": len({r[2] for r in rows if r[2]}), "repeats": repeats, "short": short, "by_source": by_source}
     if roomless:
         out["no_room"] = roomless
+    flagged = [r[0] for r in rows if r[2] and r[0] not in rep and (_image(deck, r[1], r[0].split(".")[1]) or {}).get("status") == "flagged"]
+    if flagged:   # G4 UAT: made, but the guard flagged it, so the files leave it out: said in the line, never counted as shown
+        out["flagged"] = flagged
     return out
 
 
@@ -809,6 +812,10 @@ def line(chk: dict, spent: float, cap: float, auto: bool, drafts: bool = True, w
         parts.append(f"{money} spent")
     if src.get("panel"):   # package 47: a slot no picture could fill holds a designed panel, said as one
         parts.append(f"{src['panel']} replaced by a designed panel")
+    flagged = chk.get("flagged") or []
+    if flagged:   # G4 UAT: a made picture the guard flagged is not shown: the line says which, so it matches what the slides and the log show
+        parts.append(f"{len(flagged)} of {'them' if len(flagged) > 1 else 'those'} flagged by the picture check and left out until you check "
+                     f"{'them' if len(flagged) > 1 else 'it'} ({', '.join(_where(r) for r in flagged)})")
     roomless = len(chk.get("no_room") or [])
     if roomless:   # package 49: a slide that cannot show a picture gets none made, and the line says so
         parts.append(f"{roomless} left without one: no room beside the words, so none was made")
