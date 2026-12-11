@@ -1,0 +1,29 @@
+{
+  "contractVersion": "3",
+  "jobId": "job_01K7F00000000000000000RM01",
+  "op": "read",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "nonce": "n_mediaread01",
+  "purpose": "read",
+  "node": {
+    "kind": "media",
+    "id": "media_01K7B0000000000000000000MV"
+  },
+  "parentIds": [],
+  "input": {
+    "media": [
+      {
+        "id": "media_01K7B0000000000000000000MV",
+        "kind": "video",
+        "asset": {
+          "sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "url": "https://cdn.napkin.test/in/sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "mime": "video/mp4"
+        },
+        "fileName": "run-ref.mp4",
+        "title": "run-ref",
+        "durationS": 12.4
+      }
+    ]
+  }
+}

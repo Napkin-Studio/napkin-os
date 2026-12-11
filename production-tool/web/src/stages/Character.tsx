@@ -116,6 +116,8 @@ import { FrontButtons, FrontChooser } from './FrontsNeeded'
 import { imageFiles, pickPictureFiles, placePictures, UPLOAD_ACCEPT } from '../canvas/nodes/pictures'
 import { boardInHand } from '../canvas/boards/inHand'
 import { addDocuments } from '../doc/documents'
+import { addMediaFiles, MEDIA_ACCEPT, mediaFiles, mediaOfElement } from '../doc/media'
+import { MediaBooth } from '../doc/MediaBooth'
 
 type Pt = { x: number; y: number }
 /** A Generate waiting for its spot (Place…): what it sends, its model's picture budget and who is marked a person. */
@@ -171,12 +173,16 @@ export function Character({ initial, active, onPictureEditor }: {
     if (!canvas) return []
     const ids = canvas.view().selectedIds
     const target = boardInHand.get() ?? (ids.length === 1 ? ids[0] : null)
-    const files = await pickPictureFiles(UPLOAD_ACCEPT)
+    const mediaOn = config.flags.mediaInputs === true
+    const files = await pickPictureFiles(mediaOn ? `${UPLOAD_ACCEPT},${MEDIA_ACCEPT}` : UPLOAD_ACCEPT)
     const pics = imageFiles(files)
     if (pics.length) await placePictures(canvas, docStore, pics, undefined, target)
-    const rest = files.filter((f) => !/^image\//.test(f.type))
-    if (!rest.length) return []
-    return (await addDocuments({ doc: docStore, relay: services.relay, runner, canvas }, rest)).refused
+    // A video or audio file becomes a Video file or Audio file node (features/pt-media-inputs.clan, flags.mediaInputs).
+    const media = mediaOn ? mediaFiles(files) : []
+    const mediaRefused = media.length ? (await addMediaFiles({ doc: docStore, relay: services.relay, runner, canvas }, media)).refused.map((r) => `${r.name}: ${r.why}`) : []
+    const rest = files.filter((f) => !/^image\//.test(f.type) && !media.includes(f))
+    if (!rest.length) return mediaRefused
+    return [...mediaRefused, ...(await addDocuments({ doc: docStore, relay: services.relay, runner, canvas }, rest)).refused]
   }
   useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __ctrl?: CanvasController | null }).__ctrl = ctrl }, [ctrl])
   // Show (the tray) or Open (Decisions) on a question that waits on a canvas result: the canvas comes to the result,
@@ -328,6 +334,12 @@ export function Character({ initial, active, onPictureEditor }: {
   const selBrief = useMemo(() => {
     const ids = vs?.selected ?? []
     return ids.length === 1 && !linkMode ? briefOfElement(els.find((e) => e.id === ids[0])) : null
+  }, [vs, els, linkMode])
+  // A selected Video or Audio file node has the Booth too (features/pt-media-inputs.clan): its player, read and uses.
+  const selMedia = useMemo(() => {
+    const ids = vs?.selected ?? []
+    const el = ids.length === 1 && !linkMode ? els.find((e) => e.id === ids[0]) : undefined
+    return el ? { id: mediaOfElement(el), el: el.id } : null
   }, [vs, els, linkMode])
   // The picture open in the Image editor, as the canvas shows it now; gone from the canvas, the editor closes.
   const editingPic = useMemo(() => {
@@ -873,7 +885,7 @@ export function Character({ initial, active, onPictureEditor }: {
             const tl = toView({ x: b.minX, y: b.minY })
             return <LinkNotice kind={c.kind} id={c.id} style={{ left: tl.x + 8, top: tl.y + 10 }} />
           })()}
-          {ctrl && selected.length > 0 && !ownSel && !selBrief && !confirming && !placing && (
+          {ctrl && selected.length > 0 && !ownSel && !selBrief && !selMedia?.id && !confirming && !placing && (
             <FloatingToolbar ctrl={ctrl} selected={selected} toView={toView} onDelete={requestDelete} onEdit={(id, act) => { setEditAct(act); setEditing(id) }} gather={gather} onGather={onGather}
               onSizes={own ? (el) => {
                 // A picture, or a scamp's picture (a Drawing's strokes, a sketch area's region) as the master.
@@ -976,8 +988,9 @@ export function Character({ initial, active, onPictureEditor }: {
       </div>
       {/* The picture editor has its own Booth: the canvas's steps aside while it is open (UAT round 4 S3-4: two BOOTH
           tabs stacked on the right edge). */}
-      {!editingPic && <Booth state={booth} earned={boothEarned({ selection: !!selBrief, library: panels.assets })}>
+      {!editingPic && <Booth state={booth} earned={boothEarned({ selection: !!selBrief || !!selMedia?.id, library: panels.assets })}>
         {selBrief ? <BriefBooth briefId={selBrief} onClose={() => canvas?.select([])} />
+          : selMedia?.id ? <MediaBooth mediaId={selMedia.id} onClose={() => canvas?.select([])} onDelete={() => { ctrl?.deleteElements([selMedia.el]) }} />
           : panels.assets ? <AssetsLibrary ctrl={ctrl} env={canvas ? { canvas, doc: docStore } : null} tab={panels.assetsTab} ask={panels.assetsAsk} onClose={() => panels.toggle('assets')} onPicture={onUpload}
               onCanvas={els.map((e) => imageOf(e)?.asset).filter((x): x is string => !!x)} onScript={() => open('script', mainScript(docStore.get())?.id)} />
           : null}

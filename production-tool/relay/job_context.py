@@ -16,6 +16,10 @@ character on a plain background) reads none. On an op that paints (an image or a
 on-screen copy (an end line, a legal line, a super, a line to carry) goes first, except on the end card's shot
 (brief.paints_copy). Whatever Dex writes from it still counts towards the op's add budget (director ADD_BUDGET). A
 job with no context is passed on as it came.
+
+A `media` item (features/pt-media-inputs.clan) is a video or audio file linked into the node, as words: its use, length,
+card and the person's typed words. Which ops read it, and in what order, is its row in opReads like every kind; the first
+one kept opens with MEDIA_LEAD (Claude cannot hear or watch it), which counts against the op's characters.
 """
 
 from __future__ import annotations
@@ -34,6 +38,10 @@ BUDGET: dict[str, tuple[int, tuple[str, ...]]] = {
 }
 # Keys of BUDGET that are not ops (the web's CONTEXT_OPS lists ops only).
 NOT_OPS = ("edit_plan",)
+# Said once, before the first media item Dex reads (it counts against the media room): what a media item is, so every
+# prompt reads it the same way without a new prompt version.
+MEDIA_LEAD = ("Files the person brought. You cannot hear or watch them: you have only each one's card, length and the "
+              "words the person typed; never invent what an audio file says. ")
 MIN_CUT = 40  # a text is cut at a word only when at least this much room is left
 # The title the web gives a note linked into the node or the shot (web/src/jobs/context.ts): the person's direction, read
 # as background. A note of another title is the caller's own instruction (a Review flag, a size plan) and is left whole.
@@ -72,6 +80,13 @@ def for_op(op: str, payload: dict, copy: list[str] | None = None) -> dict:
     if paints_copy(op, payload):
         items = _without_copy(items, copy or [])
     room, kinds = BUDGET[op]
+    kept = _keep(_with_lead(items) if "media" in kinds else items, kinds, room)
+    return {**rest, "context": kept} if kept else rest
+
+
+def _keep(items: list[dict], kinds: tuple[str, ...], room: int) -> list[dict]:
+    """The items of `kinds`, kind by kind in that order, within `room` characters (a title and its text both count);
+    the last one cut at a word when at least MIN_CUT of it fits."""
     kept: list[dict] = []
     for kind in kinds:
         for item in items:
@@ -87,4 +102,15 @@ def for_op(op: str, payload: dict, copy: list[str] | None = None) -> dict:
                 cut = _cut(text, room - len(title))
                 kept.append({**item, "text": cut})
                 room -= len(title) + len(cut)
-    return {**rest, "context": kept} if kept else rest
+    return kept
+
+
+def _with_lead(items: list[dict]) -> list[dict]:
+    """The items with MEDIA_LEAD opening the first media item (features/pt-media-inputs.clan): what a media item is, said
+    once, so every prompt reads it the same way."""
+    out, led = [], False
+    for item in items:
+        if item.get("kind") == "media" and not led:
+            item, led = {**item, "text": MEDIA_LEAD + (item.get("text") or "")}, True
+        out.append(item)
+    return out

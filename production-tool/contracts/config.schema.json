@@ -97,7 +97,8 @@
         "artDirectorPlan": { "type": "boolean", "description": "The size planner (features/art-director.clan, slice C): Claude plans each size of an Art Director set before it is made. false is the kill switch: the plan step answers with the rules (today's methods, models and type layout), free.", "default": true },
         "autoModel": { "type": "boolean", "default": true, "description": "Auto: with no pick, Dex picks the model on generate, frame, region_edit and single clips (features/claude-layer.clan). false: the routed default, as before." },
         "layers": { "type": "boolean", "default": false, "description": "Split into layers in the Image editor and the Art Director (features/delayering.clan): op delayer and its controls. Off until the owner's UAT walk; off, a delayer job answers flag_off." },
-        "producer": { "type": "boolean", "default": false, "description": "Pro mode (features/pt-producer.clan): Make it for me on the Film node, the Producer's run up to clips. Off by default; absent means off. Web only: every job it sends is one the relay already takes." }
+        "producer": { "type": "boolean", "default": false, "description": "Pro mode (features/pt-producer.clan): Make it for me on the Film node, the Producer's run up to clips. Off by default; absent means off. Web only: every job it sends is one the relay already takes." },
+        "mediaInputs": { "type": "boolean", "default": false, "description": "Video and audio files as inputs on the canvas (features/pt-media-inputs.clan): dropping an .mp4, .mp3, .wav or .m4a makes a Video file or Audio file node that Nell reads once, linked as an input, motion, track or voice. Off: the drop, the links and the read of a media file are refused (a read with input.media answers flag_off); documents that hold media stay valid." }
       },
       "additionalProperties": false
     },

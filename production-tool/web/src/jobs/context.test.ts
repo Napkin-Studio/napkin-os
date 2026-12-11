@@ -163,7 +163,7 @@ describe('what each job reads of what is linked', () => {
   it('reads its budget and kinds from common opReads, the relay\'s table', () => {
     for (const [op, r] of Object.entries(OP_READS)) expect(CONTEXT_BUDGET[op]).toEqual([r!.context.chars, r!.context.kinds])
     expect(CONTEXT_BUDGET.frame[0]).toBe(2400)
-    expect(CONTEXT_BUDGET.clip[1]).toEqual(['imagery', 'brand_rule', 'palette', 'note', 'document'])
+    expect(CONTEXT_BUDGET.clip[1]).toEqual(['imagery', 'brand_rule', 'palette', 'note', 'media', 'document'])
     expect([...CONTEXT_OPS].sort()).toEqual(Object.keys(OP_READS).filter((k) => k !== 'edit_plan').sort())
     // Every op a linked note goes with keeps the note kind, or the relay would drop it.
     for (const op of READS_WORDS) expect(CONTEXT_BUDGET[op][1]).toContain('note')

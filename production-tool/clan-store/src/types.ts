@@ -17,6 +17,9 @@ export type MapName = (typeof MAP_NAMES)[number]
 /** The layer maps (features/delayering.clan): optional, so a new document is made without them and an older build
  *  opens it as before (schemaUnion.ts); checked like every map (integrity.ts). */
 export const LAYER_MAPS = ['layer_stacks', 'stack_layers'] as const
+/** Video file and Audio file nodes (features/pt-media-inputs.clan): optional like the layer maps, so a new document is made
+ *  without it and a build from before it still opens the documents that hold none. */
+export const MEDIA_MAPS = ['media'] as const
 
 export interface Project {
   id: string

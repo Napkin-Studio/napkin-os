@@ -34,13 +34,16 @@ def validator(name, pointer=""):
 # ── the rules JSON Schema cannot say ────────────────────────────────────────
 # clan-store/src/integrity.ts checks these and more on every write; this is the
 # same subset for the examples, so a bad example is caught without a browser.
-def link_problem(link: dict, kinds_of_board: dict) -> str | None:
-    """None when common linkRule allows the link, else why not (canLink's words)."""
+def link_problem(link: dict, kinds_of_board: dict, media_kinds: dict | None = None) -> str | None:
+    """None when common linkRule allows the link, else why not (canLink's words). A rule with media_kind holds only for
+    a media file of that kind (media_kinds: media id -> video | audio)."""
     fk, tk, role = link["from"]["kind"], link["to"]["kind"], link["role"]
     for rule in LINK_RULE["rules"]:
         if fk in rule["from"] and tk in rule["to"] and role in rule["roles"]:
             purpose = rule.get("board_purpose")
             if purpose and kinds_of_board.get(link["from"]["id"]) != purpose:
+                continue
+            if rule.get("media_kind") and (media_kinds or {}).get(link["from"]["id"]) != rule["media_kind"]:
                 continue
             return None
     return f"no link rule lets a {fk} feed a {tk} as {role}"
@@ -73,9 +76,10 @@ def document_rules(doc: dict, layers: bool = True) -> list[str]:
         if shot and w["to_s"] > shot["duration_s"]:
             problems.append(f"reviews[{rid}].window ends at {w['to_s']} s, past its {shot['duration_s']} s shot (across a cut)")
     boards = {k: b.get("purpose") for k, b in (doc.get("boards") or {}).items() if isinstance(b, dict)}
+    media_kinds = {k: m.get("kind") for k, m in (doc.get("media") or {}).items() if isinstance(m, dict)}
     for lid, link in (doc.get("links") or {}).items():
         if isinstance(link, dict) and "from" in link:
-            why = link_problem(link, boards)
+            why = link_problem(link, boards, media_kinds)
             if why:
                 problems.append(f"links[{lid}]: {why}")
     for qid, ask in (doc.get("asks") or {}).items():
@@ -333,7 +337,7 @@ for f in invalid:
 # links.json: what canLink() says for each pair, from linkRule (vitest asserts the same file).
 for case in json.loads((HERE / "examples" / "links.json").read_text())["cases"]:
     link = {"from": {"kind": case["from"], "id": "x"}, "to": {"kind": case["to"], "id": "y"}, "role": case["role"]}
-    allowed = link_problem(link, {"x": case.get("board_purpose")}) is None
+    allowed = link_problem(link, {"x": case.get("board_purpose")}, {"x": case.get("media_kind")}) is None
     if allowed != case["ok"]:
         fail(f"✗ examples/links.json: {case['from']} → {case['to']} as {case['role']} is {'allowed' if allowed else 'refused'}; the case says {case['ok']}")
 print("✓ examples/links.json")

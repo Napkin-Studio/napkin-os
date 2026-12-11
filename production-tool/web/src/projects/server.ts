@@ -28,7 +28,7 @@ export class SaveConflict extends Error {
 }
 
 /** What POST /uploads takes; a picture of another type can only travel in an Export. */
-export const SENDABLE: readonly InputMime[] = ['image/png', 'image/jpeg', 'image/webp', 'video/mp4']
+export const SENDABLE: readonly InputMime[] = ['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'audio/mpeg', 'audio/wav', 'audio/mp4']
 
 /** The largest file POST /uploads takes (contracts/relay-api.schema.json, UploadRequest.bytes maximum: 32 MiB). A larger
  *  one is never asked about: the relay refuses the question itself (UAT 2026-11-30: "Invalid UploadRequest: bytes:

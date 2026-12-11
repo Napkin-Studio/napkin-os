@@ -70,7 +70,7 @@ export function brandWords(r: NamedRef): { kind: JobContext['kind']; text: strin
   return undefined
 }
 
-const USED_AS: Record<JobContext['kind'], string> = { brand_rule: 'brand rule', imagery: 'brand imagery', palette: 'brand palette', typography: 'brand typography', document: 'background document', note: 'note' }
+const USED_AS: Record<JobContext['kind'], string> = { brand_rule: 'brand rule', imagery: 'brand imagery', palette: 'brand palette', typography: 'brand typography', document: 'background document', note: 'note', media: 'media file, as words' }
 
 // ── Which brand a job reads (UAT round 3 R3-2: every brand ref went on every op, and "use only these colours" turned
 // a midday photo into a navy night with a flat coral sun) ──────────────────────────────────────────────────────────
@@ -225,6 +225,52 @@ function documentItems(d: Doc, node: LinkEndpoint, from: readonly LinkEndpoint[]
   return out
 }
 
+/** Does `op` read media files (features/pt-media-inputs.clan)? Their kind is in its opReads row (CONTEXT_BUDGET). */
+export const readsMedia = (op: Op) => !!CONTEXT_BUDGET[op]?.[1].includes('media')
+
+/** What each use of a media file asks of the job, in Claude's words (features/pt-media-inputs.clan). */
+const MEDIA_USE: Record<string, string> = {
+  input: 'Background: let it inform what is written, planned or drawn.',
+  motion: 'Move like this: copy its camera and pace.',
+  track: 'The film is timed to it: plan to its length; its words are the words heard.',
+  voice: 'Speak in this voice: the line is spoken by this voice.',
+}
+
+/** A media file as words for Claude, who cannot hear or watch it: its use, length, card (a video's) and the person's words
+ *  (or that none were typed, or that it has none). */
+export function mediaWords(d: Doc, mediaId: Id, use: string): string {
+  const m = d.media?.[mediaId]
+  if (!m) return ''
+  const len = `${(Math.round(m.duration_s * 10) / 10).toFixed(1)} s.`
+  const card = m.card?.text?.trim() ? ` What it shows: ${m.card.text.trim()}` : ''
+  const words = m.words?.text?.trim() ? ` Its words, typed by the person: "${m.words.text.trim()}"`
+    : m.has_speech === false ? ' No words in it: music or sound.'
+      : m.kind === 'audio' ? ' No words typed: nothing is known of what it says; never invent it.' : ''
+  return `${len} ${MEDIA_USE[use] ?? MEDIA_USE.input}${card}${words}`
+}
+
+/** The media files linked into the node (and up a shot's chain, or into the selection), once each, as words. */
+function mediaItems(d: Doc, op: Op, node: LinkEndpoint, from: readonly LinkEndpoint[] = []): Item[] {
+  if (!readsMedia(op)) return []
+  const seen = new Set<Id>()
+  const out: Item[] = []
+  for (const n of readers(d, node, from)) {
+    for (const it of scopeOf(d, n)) {
+      if (it.kind !== 'media' || it.via === 'mention' || seen.has(it.id)) continue
+      seen.add(it.id)
+      const m = d.media?.[it.id]
+      if (!m) continue
+      const title = cut(`${m.kind === 'video' ? 'Video file' : 'Audio file'} · ${m.file_name} · ${it.role}`, 200)
+      const text = cut(mediaWords(d, m.id, it.role), 4000)
+      out.push({
+        ctx: { kind: 'media', title, text },
+        row: { kind: 'media', ref: m.id, ...(it.linkId ? { link_id: it.linkId } : {}), used_as: `${it.role}, as words`, included: true, text: cut(m.file_name, 200) },
+      })
+    }
+  }
+  return out.slice(0, 6)
+}
+
 /** The notes (texts) linked into the node (a shot's own for its frame, the selection's for a canvas Generate), each once,
  *  as `note` items titled "Linked note" (features/pt-context-budgets.clan): direction, never joined onto input.text. Words
  *  the person's own already hold (a selected note is the instruction) are not said twice. */
@@ -278,8 +324,9 @@ export function withContext(
   // Two Brand Clans linked straight to the selection: neither goes, and a row says so (never a guess).
   const clash = brandClanScope(d, node, from).clash
   const clashRow: JobInputRow[] = clash ? [{ kind: 'brand', used_as: `no Brand Clan: the selection links ${clash} Brand Clans`, included: false }] : []
-  // The size planner's logo described (logoItems gives none on another op), then the linked notes and the documents.
-  const all = [...extraItems(extra), ...brandItems(d, op, node, input, choice, from), ...logoItems(d, op, node), ...noteItems(d, op, node, input, from), ...documentItems(d, node, from)]
+  // The size planner's logo described (logoItems gives none on another op), then the linked notes, the media files (as
+  // words; features/pt-media-inputs.clan) and the documents. The relay keeps them by its opReads row, in its order.
+  const all = [...extraItems(extra), ...brandItems(d, op, node, input, choice, from), ...logoItems(d, op, node), ...noteItems(d, op, node, input, from), ...mediaItems(d, op, node, from), ...documentItems(d, node, from)]
   const kept: Item[] = []
   let total = 0
   for (const it of all) {

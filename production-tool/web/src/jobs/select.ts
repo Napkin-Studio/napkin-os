@@ -111,7 +111,8 @@ export function offeredFrames(doc: ProductionDocument, items: readonly ScopeItem
   const out: FrameOffer[] = []
   const seen = new Set<string>()
   for (const item of items) {
-    if ((item.kind !== 'video' && item.kind !== 'render') || item.via === 'mention') continue
+    // A Film, an ad render, or a video file linked as an input (its read's stills; features/pt-media-inputs.clan).
+    if ((item.kind !== 'video' && item.kind !== 'render' && item.kind !== 'media') || item.via === 'mention') continue
     for (const frame of item.frames ?? []) {
       // Only pictures: never a render's mp4 or anything that is not an image.
       if (seen.has(frame.asset) || (doc.assets?.[frame.asset] && doc.assets[frame.asset].kind !== 'image')) continue
@@ -124,6 +125,7 @@ export function offeredFrames(doc: ProductionDocument, items: readonly ScopeItem
 
 /** "Film · First Light · shot 2": what Claude and History call an offered frame. */
 export function frameLabel(doc: ProductionDocument, o: FrameOffer): string {
+  if (o.item.kind === 'media') return `${doc.media?.[o.item.id]?.file_name ?? 'Video file'} · ${o.frame.atS !== undefined ? `${o.frame.atS.toFixed(1)} s` : `still ${o.frame.n}`}`.slice(0, 60)
   const film = o.item.kind === 'render' ? doc.videos?.[doc.renders?.[o.item.id]?.video_id ?? '']?.title : doc.videos?.[o.item.id]?.title
   const name = film?.trim() && film.trim().toLowerCase() !== 'film' && film.trim().toLowerCase() !== 'video' ? `Film · ${film.trim()}` : 'Film'
   return `${name} · shot ${o.frame.n}`.slice(0, 60)

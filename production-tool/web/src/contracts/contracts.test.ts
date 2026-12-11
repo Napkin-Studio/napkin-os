@@ -108,7 +108,7 @@ describe('the tables in common.schema.json', () => {
   })
   it('loads what each step reads (common opReads, features/pt-context-budgets.clan): ops and their parts and kinds', () => {
     const spine = Object.keys((loadJson('common.schema.json') as { $defs: { briefSpine: { properties: object } } }).$defs.briefSpine.properties)
-    const kinds = ['note', 'document', 'brand_rule', 'palette', 'typography', 'imagery']
+    const kinds = ['note', 'document', 'brand_rule', 'palette', 'typography', 'imagery', 'media'] // media: features/pt-media-inputs.clan
     for (const [op, r] of Object.entries(OP_READS)) {
       expect([...OPS, 'edit_plan']).toContain(op)
       for (const p of [...r!.brief.whole, ...r!.brief.share]) expect(spine).toContain(p)
