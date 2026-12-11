@@ -21,8 +21,82 @@
 
 import { TOOL_NAME, TOOL_ORDER, docNoun, hintNoun, shortTool, spinHint, toolOfAppId, type ToolKey } from './tools'
 
+/**
+ * Where an Update on one Made from row is (features/portals-update-feedback.clan; mock
+ * https://claude.ai/artifact/EXLkixVKNVkLjb5skdqA4Y). Its progress and its result are said in that row
+ * only: no banner, no toast.
+ *   - `updating`: the request is out; the button reads "Updating…" and takes no second press.
+ *   - `updated`: taken; the row turns green with what changed, What changed and Undo.
+ *   - `already`: it had not moved; a calm row says so.
+ *   - `refused`: the host's own words, plainly, in the row.
+ */
+export type RowUpdate =
+  | { state: 'updating' }
+  | {
+      state: 'updated'
+      /** When it was taken (ms since the epoch). */
+      at: number
+      /** The versions as a person counts them: 1 when made or linked, one more per Update. */
+      from?: number | null
+      to?: number | null
+      /** The source's decisions since the one taken last, newest first. */
+      since: string[]
+      decisionsSince: number
+      /** The decision taken last before this Update: What changed reads the source's story after it. */
+      last?: string | null
+      /** The Update's own decision, for Undo. */
+      decision?: string | null
+      /** The host kept a copy, so Undo can put it back. */
+      undo: boolean
+      undoing?: boolean
+      /** Undo refused, in the host's words ("You've worked on it since; Undo is gone"). */
+      undoRefused?: string | null
+    }
+  | { state: 'already'; version?: number | null }
+  | { state: 'refused'; message: string }
+
+/** One line of What changed: the source's decision in the Decisions story's words. */
+export interface ChangeLine { id: string; at: string; text: string }
+
+/** What changed, worded by the shell from the source's story (`/upstream/story?since=`). */
+export interface WhatChanged {
+  /** Newest first; empty when the story could not be read (the count stands alone then). */
+  lines: ChangeLine[]
+  /** Link and version records, folded: "N more: version and link records". */
+  more: number
+  /** None of them added facts or findings. */
+  noFacts: boolean
+  /** The story could not be read (flag off, or no such route): the count only. */
+  countOnly?: boolean
+}
+
+/** The What changed fold of an updated row: how to read it, and how to open the source at those decisions. */
+export interface PortalsChanges {
+  count: number
+  read?: () => Promise<WhatChanged>
+  /** "Open the research at these": the source, its Decisions panel at this decision. */
+  openAt?: (decision: string) => void
+  /** "Open the research at these". */
+  openLabel: string
+}
+
+/** A row an app adds to Made from through its bar (`clan:bar` kind `portal`): Deck Maker's agency look. */
+export interface PortalsAppRow {
+  id: string
+  /** Its short name: "Agency look". */
+  label: string
+  /** The line under it, in the app's words. */
+  title: string
+  /** The button's words ("Update"); none when it has nothing to offer. */
+  action?: string
+  /** What the app says once pressed ("Asked: the next build takes it."). */
+  done?: string
+}
+
 /** The document this one was made from. */
 export interface PortalsSource {
+  /** Its document id, for What changed. */
+  documentId?: string
   title: string
   path?: string
   appId?: string | null
@@ -48,6 +122,8 @@ export interface PortalsLinked {
   taken?: number | null
   /** A kit's own version held (a Brand Clan's "v2"). */
   kitVersion?: number | null
+  /** How many of its decisions are new since; null when the host cannot say. */
+  decisionsSince?: number | null
 }
 
 /** A document made from this one. */
@@ -85,6 +161,22 @@ export interface PortalsInput {
   onUpdateLinked?: (id: string) => void
   onUnlink?: (id: string) => void
   onMake: (appId: string) => void
+  /** Each Update-able row's state, by row: `from` for the source, the linked document's id for a link
+   *  (features/portals-update-feedback.clan). A row with none is idle. */
+  updates?: { source?: RowUpdate | null; linked?: Record<string, RowUpdate> }
+  onUndoSource?: () => void
+  onUndoLinked?: (id: string) => void
+  /** What changed in a source since `last`, worded; absent where the story is not read. */
+  readChanges?: (documentId: string, last: string | null | undefined, count: number, noun: string) => Promise<WhatChanged>
+  /** Open a source with its Decisions panel at `decision`. */
+  onOpenAt?: (path: string, decision: string) => void
+  /** Rows the app adds through its bar (`portal` items), and what pressing one does. */
+  appRows?: PortalsAppRow[]
+  onAppRow?: (id: string) => void
+  /** A link the Link list asked for was refused: the host's words, under Link …. */
+  linkRefused?: string | null
+  /** Now, for "just now" (tests pass a clock). */
+  now?: number
   /** Open the Link list; absent when there is nothing it could link. */
   onLinkList?: () => void
   /** What the Link list holds ("research", "brief"). */
@@ -105,6 +197,10 @@ export interface PortalsAction {
   hint?: string
   run: () => void
   tone?: 'update'
+  /** Shown, but it cannot be pressed now ("Updating…"). */
+  disabled?: boolean
+  /** Pressing it keeps Portals open: its result is said in the row (Update, Undo, What changed). */
+  stays?: boolean
 }
 
 export interface PortalsRow {
@@ -114,10 +210,15 @@ export interface PortalsRow {
   toolName: string
   title: string
   sub: string
-  /** `changed`: the source moved on and this draft can take it; `kept`: it moved on and this locked one keeps what it had. */
-  tone?: 'changed' | 'kept'
+  /** `changed`: the source moved on and this draft can take it; `kept`: it moved on and this locked one keeps what it had;
+   *  `updated`: an Update just took it (green). */
+  tone?: 'changed' | 'kept' | 'updated'
   /** A line under the sub, for the changed source. */
   note?: string
+  /** A refusal, in the host's words, in the row (never a banner). */
+  refused?: string
+  /** An updated row's What changed fold. */
+  changes?: PortalsChanges
   open?: () => void
   actions: PortalsAction[]
 }
@@ -137,6 +238,8 @@ export interface PortalsLink {
   hint: string
   disabled: boolean
   run: () => void
+  /** The last link asked for was refused: the host's words. */
+  refused?: string | null
 }
 
 export interface Portals {
@@ -187,6 +290,69 @@ export function portalsWarnings(gate: string | null | undefined, running: boolea
   return [...(running && !saysRun ? [RUNNING_WARNING] : []), ...(own ? [own] : [])]
 }
 
+/** "just now", "4 min ago", "13:01". */
+export function agoOf(at: number, now: number): string {
+  const s = Math.max(0, Math.round((now - at) / 1000))
+  if (s < 60) return 'just now'
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`
+  const d = new Date(at)
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+/** A refusal in plain words: a locked document says how to take it. */
+export function refusedWords(message: string, next?: number | null): string {
+  if (/\blocked\b/i.test(message)) return `Locked. Unlock it from ⋯ to take ${next ? `v${next}` : 'the newer version'}.`
+  return message.replace(/^Error:\s*/, '').trim() || 'It could not be updated.'
+}
+
+const decisionsWord = (n: number) => `${n} decision${n === 1 ? '' : 's'}`
+
+/** The row an Update's state makes of `base` (features/portals-update-feedback.clan), or null when idle. */
+function updateRow(
+  base: Omit<PortalsRow, 'sub' | 'actions'>,
+  u: RowUpdate | null | undefined,
+  ctx: {
+    held: number | null | undefined
+    openActs: PortalsAction[]
+    update?: PortalsAction
+    undo?: () => void
+    changes?: PortalsChanges
+    now: number
+  },
+): PortalsRow | null {
+  if (!u) return null
+  if (u.state === 'updating') {
+    return {
+      ...base, tone: 'changed', sub: 'Updating…',
+      actions: [...ctx.openActs, ...(ctx.update ? [{ ...ctx.update, label: 'Updating…', disabled: true }] : [])],
+    }
+  }
+  if (u.state === 'already') {
+    const v = u.version ?? ctx.held
+    return { ...base, sub: `Already up to date${v ? ` · v${v}` : ''}`, actions: ctx.openActs }
+  }
+  if (u.state === 'refused') {
+    const next = ctx.held ? ctx.held + 1 : null
+    return { ...base, tone: 'changed', sub: 'Changed since', refused: refusedWords(u.message, next), actions: [...ctx.openActs, ...(ctx.update ? [ctx.update] : [])] }
+  }
+  const to = u.to ?? null
+  const from = u.from ?? null
+  return {
+    ...base,
+    tone: 'updated',
+    sub: `Updated${to ? ` to v${to}` : ''} · ${agoOf(u.at, ctx.now)}`,
+    note: `${decisionsWord(u.decisionsSince)} since${from ? ` v${from}` : ' the last one'}. The agents use it from their next run.`,
+    refused: u.undoRefused ?? undefined,
+    changes: ctx.changes,
+    actions: [
+      ...ctx.openActs,
+      ...(u.undo && u.decision && ctx.undo && !u.undoRefused
+        ? [{ label: u.undoing ? 'Undoing…' : 'Undo', said: `Undo the update of ${base.title}`, hint: 'Put back what it held before; refused once it was worked on since', run: ctx.undo, disabled: !!u.undoing, stays: true }]
+        : []),
+    ],
+  }
+}
+
 export function portalsOf(p: PortalsInput): Portals {
   const noun = docNoun(p.tool)
   const open = (path?: string) => (path && p.onOpen ? () => p.onOpen!(path) : undefined)
@@ -196,11 +362,34 @@ export function portalsOf(p: PortalsInput): Portals {
   // ── Made from: the source, then what was linked in later ────────────────
   const madeFrom: PortalsRow[] = []
   const src = p.source
+  const now = p.now ?? Date.now()
+  const changesOf = (documentId: string | undefined, path: string | undefined, u: RowUpdate | null | undefined, noun: string): PortalsChanges | undefined => {
+    if (!u || u.state !== 'updated') return undefined
+    const read = documentId && p.readChanges ? () => p.readChanges!(documentId, u.last, u.decisionsSince, noun) : undefined
+    return {
+      count: u.decisionsSince,
+      read,
+      openAt: path && p.onOpenAt ? (decision: string) => p.onOpenAt!(path, decision) : undefined,
+      openLabel: `Open the ${noun} at these`,
+    }
+  }
   if (src) {
     const since = src.decisionsSince ? `: ${src.decisionsSince} new decision${src.decisionsSince === 1 ? '' : 's'}` : ''
     const state = src.locked === true ? 'Locked' : src.locked === false ? 'Draft' : null
     const base = { key: `from:${src.path ?? src.title}`, ...nameOf(src.appId), title: src.title, open: open(src.path) }
-    if (src.changed && !p.locked) {
+    const u = p.updates?.source
+    const srcNoun = docNoun(toolOfAppId(src.appId)).one
+    const busy = updateRow(base, u, {
+      held: null,
+      openActs: openAction(src.title, src.path),
+      update: p.onUpdateSource ? { label: `Update ${noun.this}`, said: `Update ${noun.this} from ${src.title}`, run: p.onUpdateSource, tone: 'update', stays: true } : undefined,
+      undo: p.onUndoSource,
+      changes: changesOf(src.documentId, src.path, u, srcNoun),
+      now,
+    })
+    if (busy) {
+      madeFrom.push(busy)
+    } else if (src.changed && !p.locked) {
       madeFrom.push({
         ...base,
         sub: `Changed since ${noun.this} was made${since}`,
@@ -208,7 +397,7 @@ export function portalsOf(p: PortalsInput): Portals {
         note: p.onUpdateSource ? 'Updating takes the newer version; your own work here stays.' : undefined,
         actions: [
           ...openAction(src.title, src.path),
-          ...(p.onUpdateSource ? [{ label: `Update ${noun.this}`, said: `Update ${noun.this} from ${src.title}`, run: p.onUpdateSource, tone: 'update' as const }] : []),
+          ...(p.onUpdateSource ? [{ label: `Update ${noun.this}`, said: `Update ${noun.this} from ${src.title}`, run: p.onUpdateSource, tone: 'update' as const, stays: true }] : []),
         ],
       })
     } else if (src.changed) {
@@ -226,17 +415,42 @@ export function portalsOf(p: PortalsInput): Portals {
   const linked = p.linked ?? []
   for (const l of linked.filter(l => l.dir === 'in')) {
     const held = l.kitVersion ? ` · v${l.kitVersion}` : l.taken ? ` · v${l.taken} taken` : ''
+    const base = { key: `in:${l.id}`, ...nameOf(l.appId, l.noun || 'linked'), title: l.title, open: open(l.path) }
+    const update: PortalsAction | undefined = p.onUpdateLinked
+      ? { label: 'Update', said: `Update ${l.title}`, hint: 'Take its newer version; your own work here stays', run: () => p.onUpdateLinked!(l.id), tone: 'update', stays: true }
+      : undefined
+    const u = p.updates?.linked?.[l.id]
+    const lNoun = l.noun || docNoun(toolOfAppId(l.appId)).one
+    const busy = updateRow(base, u, {
+      held: l.taken ?? null,
+      openActs: openAction(l.title, l.path),
+      update,
+      undo: p.onUndoLinked ? () => p.onUndoLinked!(l.id) : undefined,
+      changes: changesOf(l.id, l.path, u, lNoun),
+      now,
+    })
+    if (busy) { madeFrom.push(busy); continue }
+    const since = l.changed && l.decisionsSince ? `: ${decisionsWord(l.decisionsSince)} since` : ''
     madeFrom.push({
-      key: `in:${l.id}`,
-      ...nameOf(l.appId, l.noun || 'linked'),
-      title: l.title,
-      sub: `Linked in later${held} · ${l.changed ? 'changed since' : 'no change'}`,
-      open: open(l.path),
+      ...base,
+      sub: `Linked in later${held} · ${l.changed ? `changed since${since}` : 'no change'}`,
+      ...(l.changed && !p.locked ? { tone: 'changed' as const } : {}),
       actions: [
-        ...(l.changed && p.onUpdateLinked ? [{ label: 'Update', said: `Update ${l.title}`, hint: 'Take its newer version; your own work here stays', run: () => p.onUpdateLinked!(l.id), tone: 'update' as const }] : []),
+        ...(l.changed && update ? [update] : []),
         ...openAction(l.title, l.path),
         ...(p.onUnlink ? [{ label: 'Unlink', said: `Unlink ${l.title}`, hint: 'Let go of it here; what this took from it stays', run: () => p.onUnlink!(l.id) }] : []),
       ],
+    })
+  }
+  // An app's own rows (Deck Maker's agency look), through its bar.
+  for (const a of p.appRows ?? []) {
+    madeFrom.push({
+      key: `app:${a.id}`, tool: null, toolName: a.label, title: `${a.label} changed`,
+      sub: a.done || a.title,
+      ...(a.done ? {} : { tone: 'changed' as const }),
+      actions: a.action && !a.done && p.onAppRow && !p.locked
+        ? [{ label: a.action, said: `${a.action}: ${a.label}`, hint: a.title, run: () => p.onAppRow!(a.id), tone: 'update' as const, stays: true }]
+        : [],
     })
   }
 
@@ -248,15 +462,21 @@ export function portalsOf(p: PortalsInput): Portals {
         hint: p.linkLocked ?? p.linkHint ?? `One that already exists: this client’s ${pluralOf(ln)} first, and a search for any client’s.`,
         disabled: !!p.linkLocked,
         run: () => { if (!p.linkLocked) p.onLinkList?.() },
+        refused: p.linkRefused ? refusedWords(p.linkRefused) : null,
       }
     : null
 
   // ── Made into: made from it, and what it is linked into ─────────────────
   const madeIntoDocs = p.madeInto ?? []
+  // After an Update here, what was made from this one before it is behind: its own Portals offers it.
+  const justUpdated = p.updates?.source?.state === 'updated' || Object.values(p.updates?.linked ?? {}).some(u => u.state === 'updated')
   const madeInto: PortalsRow[] = [
     ...madeIntoDocs.map(d => ({
       key: `into:${d.id}`, ...nameOf(d.appId, d.noun), title: d.title,
-      sub: `Made from ${noun.this}`, open: open(d.path), actions: openAction(d.title, d.path),
+      ...(justUpdated
+        ? { sub: 'Draft · made before this update. Its own Portals now offers it.', tone: 'changed' as const }
+        : { sub: `Made from ${noun.this}` }),
+      open: open(d.path), actions: openAction(d.title, d.path),
     })),
     ...linked.filter(l => l.dir === 'out').map(l => ({
       key: `out:${l.id}`, ...nameOf(l.appId, l.noun), title: l.title,
@@ -285,10 +505,13 @@ export function portalsOf(p: PortalsInput): Portals {
     })
 
   // ── The button: a changed source says so ───────────────────────────────
-  const changedSrc = src?.changed ? nameOf(src.appId).toolName : null
-  const changedLink = linked.find(l => l.dir === 'in' && l.changed)
-  const changedName = changedSrc ?? (changedLink ? nameOf(changedLink.appId, changedLink.noun || 'linked').toolName : null)
-  const canTake = (!!src?.changed && !!p.onUpdateSource) || (!!changedLink && !!p.onUpdateLinked)
+  // A row just updated, or saying it is current, is no longer news: the button goes back to plain Portals.
+  const settled = (u: RowUpdate | null | undefined) => u?.state === 'updated' || u?.state === 'already'
+  const changedSrc = src?.changed && !settled(p.updates?.source) ? nameOf(src.appId).toolName : null
+  const changedLink = linked.find(l => l.dir === 'in' && l.changed && !settled(p.updates?.linked?.[l.id]))
+  const appRow = (p.appRows ?? []).find(a => !a.done)
+  const changedName = changedSrc ?? (changedLink ? nameOf(changedLink.appId, changedLink.noun || 'linked').toolName : appRow ? appRow.label : null)
+  const canTake = (!!changedSrc && !!p.onUpdateSource) || (!!changedLink && !!p.onUpdateLinked) || (!!appRow && !!appRow.action && !!p.onAppRow)
 
   const nothing = !madeFrom.length && !madeInto.length
   return {

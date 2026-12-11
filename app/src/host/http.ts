@@ -47,6 +47,7 @@ import type {
   UpstreamView,
   AttachTarget,
   AttachReply,
+  UndoReply,
   RelatedView,
   SourceCard,
   BrandOp,
@@ -429,6 +430,9 @@ export const httpHost: Host = {
   attachTargets: () => clanCall<AttachTarget[]>('/attach-targets'),
   attach: documentId => clanPost<AttachReply>('/attach', { document_id: documentId }),
   updateLinked: documentId => clanPost<AttachReply>('/upstream/update', { document_id: documentId }),
+  undoUpdate: decision => clanPost<UndoReply>('/upstream/undo', { decision }),
+  getSourceStory: (documentId, since) =>
+    clanCall<StoryView>(`/upstream/story?document_id=${encodeURIComponent(documentId)}${since ? `&since=${encodeURIComponent(since)}` : ''}`),
   detach: documentId => clanPost<AttachReply>('/attach/detach', { document_id: documentId }),
   related: () => clanCall<RelatedView>('/related'),
   setTitle: async (title: string) => { await clanPost<unknown>('/set-title', { title }) },

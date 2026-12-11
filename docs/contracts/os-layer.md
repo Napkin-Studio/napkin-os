@@ -525,7 +525,9 @@ on append-only rows, and `GET /upstream` (§8) compares them with the parent.
   default for spin-offs):* taking the newer upstream is an explicit action,
   `POST /upstream/update` (§8.1, item 8), offered in the bar's Portals (it
   replaced Continue in ▾, features/os-bar-portals.clan) under **Made from**. It is refused on a locked document: a locked version keeps
-  what it was made from.
+  what it was made from. *Changed 2026-12-11 (owner, features/portals-update-feedback.clan):*
+  a changed source is said **only** in Portals (the amber button and row), never in a banner or in
+  the app's page, and an Update's progress and result are said only in that row.
 - No address is ever remapped: a carried decision on
   `<campaign>#selection.contested[ct_…]` means the same contest in the brief
   and in the deck.
@@ -623,7 +625,8 @@ names and shapes below are that branch's, so it merges onto them.
    `status: current | changed`, compared as for the direct parent (§8.1 item
    6); the shell shows the notice and offers **Update**, which takes the
    newer version (`POST /attach/update`, or `POST /upstream/update
-   {document_id}`). An update replaces the frozen copy and adds only what the
+   {document_id}`). Only Portals says so (*2026-12-11*, features/portals-update-feedback.clan):
+   no banner, no notice in the app. An update replaces the frozen copy and adds only what the
    document does not hold yet. A linked entry in the store also says what the
    link brought in: `holds: {facts, findings}`, how many of the source's
    facts and findings this document holds now (merged by id). Brief Maker
@@ -638,7 +641,10 @@ names and shapes below are that branch's, so it merges onto them.
 5. **Refused**: a context that is not a person (`403`), a locked document
    (`409`, with the reason: a locked version keeps what it holds), another
    workspace's source (`403`), a source app not in `accepts` (`422`),
-   linking what is linked already or updating what has not moved (`409`).
+   linking what is linked already or updating what is not linked (`409`).
+   Updating what has not moved is no refusal (*2026-12-11*): `200 {ok,
+   already: true, document_id, title, version, taken, kit_version}`, nothing
+   written, so a second click or another tab hears "Already up to date".
 6. **Detach** lets go of one source: its frozen copy, its record and the
    seeds still holding the seeded value go; pins, findings and assets already
    merged stay as the document's own.
@@ -1432,6 +1438,9 @@ freely, never redefine.
   per version and cached with it (`napkin_host::ops::story`). The host sends
   structure and facts, never sentences; the shell writes the words
   (`app/src/shell/decisions/story/words.ts`, agent names from roles.js).
+  - `/story?since=<decision id>` (*added 2026-12-11*, features/portals-update-feedback.clan):
+    only the rows every decision of which is newer than `since`; a `since`
+    the chain does not hold keeps every row.
   - `/story`: `{document_id, version, lock, todo, rows, parts, parts_total,
     linked {from, used}, cost?, unknown?, problem?}`. `rows` are the
     document's own decisions, oldest first (the chain's order read backwards,
@@ -1596,9 +1605,14 @@ body or reply changes meaning.
 8. **`POST /upstream/update`** — take the direct parent's newer version
    (§5.5, *added 2026-11-09*). Body ignored; any actor that may write.
    - `409` when the document has no `lineage.carried` ("not made from another
-     one"), when it is locked (an `approve` not superseded targets it: a
+     one"), or when it is locked (an `approve` not superseded targets it: a
      locked version keeps what it was made from; a new version takes the
-     update), or when `GET /upstream` says the direct parent is `current`.
+     update).
+   - When `GET /upstream` says the direct parent is `current`: `200 {ok,
+     already: true, document_id, title, version, taken}`, nothing written
+     (*changed 2026-12-11*, was `409`; features/portals-update-feedback.clan).
+     `taken` is the version held as a person counts it: 1 when made, one
+     more per Update.
    - `404` when the store does not hold the parent for `Ctx`.
    - Otherwise one write (`clan_sdk::take_upstream`): `data.upstream.<parent>`
      is the parent's data now (less `projection` and `upstream`; the
@@ -1623,10 +1637,34 @@ body or reply changes meaning.
        cites: [<the parent's newest decision id>]
        rationale: Took the newer research "<title>" (<version>): N decision(s) since this was made from it.
        was: { data_sha256: <carried before>, last_decision: <carried before> }
+       undo_blob: sha256:…   # the document's bytes just before, kept for Undo (absent without a BlobStore)
      ```
 
-   - Reply: `{ok, decision, action, document_id, version, decisions_taken,
-     clan}`. No backref (the parent is not changed).
+   - Reply: `{ok, decision, action, document_id, title, version,
+     decisions_taken, from, to, decisions_since, since, last, undo, clan}`.
+     No backref (the parent is not changed). *Added 2026-12-11*
+     (features/portals-update-feedback.clan): `from` → `to` are the versions
+     as a person counts them (`taken` before and after); `since` is the
+     parent's decision ids newer than `last` (the one taken before), newest
+     first, backrefs left out, and `decisions_since` their count; `undo`
+     says a copy was kept. A linked document's update (`/attach/update`) adds
+     the same fields, `from`/`to` being its `taken`, and its marker decision
+     carries `undo_blob`.
+   - *Undo (added 2026-12-11).* Before an Update writes, the host puts the
+     document's current bytes in the store's `BlobStore`, pinned, and names
+     them in the update decision (`undo_blob`). A store without blobs
+     (desktop, browser) keeps none: `undo: false`, and the shell offers no
+     Undo. `POST /upstream/undo {decision}` — a person's (`403` for a
+     process); `409` on a locked document. It puts those bytes back as a new
+     change with one decision `undo_<update action>` (kind `edit`, `cites:
+     [<the update>]`, same targets), **only while nothing was done since**:
+     every decision newer than the update must be one of its own attach
+     seeds, else `409 "You've worked on it since; Undo is gone"` (also when
+     the copy is gone or the update kept none); `404` for a decision the
+     document does not hold. After the write the copy is unpinned
+     (`BlobStore::unpin`). Reply `{ok, decision, action, undid,
+     document_id, clan}`. *Open:* nothing unpins a copy whose Undo was never
+     pressed; a sweep after 24 h is still to do.
    - *Added 2026-11-09:* with `{document_id}` naming a document linked to
      this one (§5.7), it takes that one's newer version instead: the reply
      and refusals of `/attach/update`.
@@ -1654,10 +1692,18 @@ body or reply changes meaning.
      of that app) — let go. Reply `{ok, decision, action: detach,
      document_id, detached, unseeded, backrefs, clan}`.
    - `GET /related` — `{document_id, upstream: [{document_id, title, app_id,
-     path, how: made_from | linked, version, taken, status}], downstream:
+     path, how: made_from | linked, version, taken, status, decisions_since}], downstream:
      [{document_id, title, app_id, noun, path, how: made_into | linked_in,
      updated_at}]}`, downstream newest first. A read of the store's
      manifests; the bar's Portals lists it (Made from, Made into).
+     `decisions_since` (*2026-12-11*) counts the source's decisions newer
+     than the one taken, backrefs left out (as `GET /upstream` now counts it
+     for the direct parent too).
+   - `GET /upstream/story?document_id=&since=` (*added 2026-12-11*) — the
+     `/story` of a document this one was made from or links, only its rows
+     after decision `since` when given: Portals' **What changed**. `400`
+     without `document_id`; `404` when it is neither what this was made from
+     nor linked, or the store does not hold it. A read.
 
 ### 8.2 Client review routes
 
