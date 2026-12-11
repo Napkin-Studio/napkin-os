@@ -29,7 +29,7 @@ import { dismissedTakes, newerTake, readCut, whereWords } from './timelineModel'
 import { cardWordsChecks, compileWithEndLine, heardChecks } from './endLine'
 import { Viewer } from './Viewer'
 import { TrackBooth, RENDERING_WHY } from './TrackParts'
-import { dbWords, filmTracks, removeTrack, setTrackLevel, setTrackStart, type FilmTrack } from './tracks'
+import { dbWords, filmTracks, removeTrack, setTrackLevel, setTrackStart, trackTarget, type FilmTrack } from './tracks'
 import type { ProductionDocument, TimelinePlan } from '../contracts/types'
 import type { UiState } from '../doc/ui'
 import { sendRender } from './renderSend'
@@ -254,7 +254,8 @@ export function EditRoom({ data, sel, onSel, onChange, onSound, register, ready:
                 clips + {tracks.length} {tracks.length === 1 ? 'track' : 'tracks'}
               </span>
             )}
-            {where && <span className="rm-faint pt-mono rm-clamp1 rm-where" title={where}>{where}</span>}
+            {/* With tracks the pill takes this room (mock 08); the timeline still shows which clip is under the playhead. */}
+            {where && !tracks.length && <span className="rm-faint pt-mono rm-clamp1 rm-where" title={where}>{where}</span>}
             <span className="pt-grow" />
             {(marks.in !== undefined || marks.out !== undefined) && <button type="button" className="btn ghost" onClick={() => setMarks({})}>Clear marks</button>}
             <button type="button" className="btn" disabled={!v1.length} onClick={() => changePart()} title="Change the marked stretch (I and O), or the second at the playhead">Change this part…</button>
@@ -274,7 +275,8 @@ export function EditRoom({ data, sel, onSel, onChange, onSound, register, ready:
             onSwap={(c, take) => setSheet({ clip: c, take })}
             handleShort={(c) => handleShort(cut, c.id, takeS)} />
         </div>, booth)}
-      <div className="rm-tlwrap">
+      {/* Each track lane adds its height (mock 08), up to three; more scroll. */}
+      <div className="rm-tlwrap" style={tracks.length ? { height: `calc(var(--tl-h) + ${Math.min(3, tracks.length) * 52}px)` } : undefined}>
         <Timeline data={data} cut={cut} t={t} marks={marks} picked={picked} ripple={ripple} onRipple={setRipple} snap={snap} onSnap={setSnap}
           making={making} ready={ready} tools={toolSlot} fit={plan.lengthS > 0 ? fit : undefined} loses={assembleLoses(cut, data.gens)}
           tracks={tracks} planTracks={plan.tracks} trackWhy={rendering ? RENDERING_WHY : undefined}
@@ -340,7 +342,7 @@ function RenderedPlayer({ sha, onSound, tracks }: { sha: string; onSound: () => 
         <span className="rm-viewlabel rendered">Rendered</span>
       </div></div>
       <div className="rm-banner info rm-renderbar">
-        <span>{tracks ? `This render keeps each clip's own sound, with ${tracks} under it.` : 'This render keeps each clip\'s own sound.'} <button type="button" className="btn link" onClick={onSound}>Open Sound</button> for music and voice.</span>
+        <span>{tracks ? `This render keeps each clip's own sound, with ${tracks} under it.` : 'This render keeps each clip\'s own sound.'} <button type="button" className="btn link" onClick={onSound}>Open Sound</button> {tracks ? 'for ducking and the mix, when it comes.' : 'for music and voice.'}</span>
         {item && <DownloadButton items={[item]} className="btn sm primary" title={`Download the ad (${item.name})`} />}
       </div>
     </div>
@@ -375,7 +377,8 @@ export function RenderAd({ data }: { data: RoomData }) {
   // No studio card is ever added to a client's film (owner 2026-11-23); UAT round 4 F23: these lines said there was one.
   if (!cut.endCard) checks.push({ text: 'No end card: the film ends on its last shot', ok: true })
   // The cut against the length it is for (live test 2026-11-18: a 9.8 s cut of a 15 s film went unmentioned).
-  const target = storyboardOfVideo(doc, data.videoId)?.target_s ?? doc.videos[data.videoId]?.target_s
+  // A track times the film (features/pt-media-inputs.clan): its length is the target here as in the room's pill.
+  const target = trackTarget(doc, { videoId: data.videoId }) ?? storyboardOfVideo(doc, data.videoId)?.target_s ?? doc.videos[data.videoId]?.target_s
   const off = target && plan.lengthS ? Math.round((plan.lengthS - target) * 10) / 10 : 0
   if (Math.abs(off) >= 0.5) checks.push({ text: `The cut is ${Math.round(plan.lengthS * 10) / 10} s: ${Math.abs(off)} s ${off < 0 ? 'short of' : 'over'} the ${target} s it is for`, ok: false })
   // The render keeps each clip's own sound (stitch/timeline.py, owner 2026-11-18), and lays each track under the film at

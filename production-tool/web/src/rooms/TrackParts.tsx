@@ -67,7 +67,7 @@ export function TrackBar({ t, plan, x, picked, onPick, onLevel, onStart, pps, di
   }
   const at = ghost ?? t.startS
   return (
-    <div className={`rm-trk ${picked ? 'sel' : ''}`} style={{ left: x(at), width: Math.max(24, x(plays)) }}
+    <div className={`rm-trk ${picked ? 'sel' : ''} ${x(plays) >= 190 ? 'has-lvl' : ''}`} style={{ left: x(at), width: Math.max(24, x(plays)) }}
       role="button" tabIndex={0} aria-pressed={picked} aria-label={`Track ${t.n}, ${t.fileName}, from ${secWords(t.startS)} at ${dbWords(t.gainDb)}`}
       title={`${t.fileName} · from ${secWords(at)} · drag to move`}
       onPointerDown={drag} onKeyDown={(e) => { if (e.key === 'Enter') onPick() }}>
