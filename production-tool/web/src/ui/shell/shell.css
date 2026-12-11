@@ -264,7 +264,7 @@
 .make-tray li.tagged small { grid-column: 1 / -1; }
 /* Auto's switch and a picked model's limits (features/pt-media-inputs.clan; mock 07, 07b). */
 .mt-note { margin: 6px 0 2px; padding: 9px 11px; border-radius: 10px; font-size: 12.5px; line-height: 1.45; color: var(--ink); display: flex; flex-direction: column; gap: 8px; }
-.mt-note.auto { background: var(--tool-soft); }
+.mt-note.auto { background: var(--tool-soft); display: block; }
 .mt-note.warn { background: color-mix(in srgb, var(--warn) 14%, var(--card)); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); }
 .mt-note .mt-hist { color: var(--tool-ink); font-weight: 600; }
 .mt-note .mt-act { display: flex; gap: 6px; }

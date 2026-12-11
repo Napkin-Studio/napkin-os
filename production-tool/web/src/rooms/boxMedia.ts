@@ -49,6 +49,12 @@ export function mediaNote(m: BoxMedia): { kind: 'auto' | 'picked'; head: string;
   const kinds = [...new Set(m.lines.filter((x) => !x.itself).map((x) => x.m.use))]
   const what = kinds.length > 1 ? 'the motion and the voice' : kinds[0] === 'motion' ? 'the motion' : 'the voice'
   const shown = m.label ?? 'this model'
-  if (m.auto) return { kind: 'auto', head: `Auto: ${m.taker.label} for this shot`, text: `, not ${shown}. ${m.taker.label} takes ${what} themselves; ${shown} would get only words${kinds.includes('motion') ? ' and 3 stills' : ''}.` }
+  if (m.auto) {
+    const names = (m.takers ?? [m.taker]).map((t) => t.label)
+    // One model takes them (beside a frame, WAN 3): Auto makes it there. Several (a clip from words): the Director agent picks one of them.
+    if (names.length === 1) return { kind: 'auto', head: `Auto: ${m.taker.label} for this shot`, text: `, not ${shown}. ${m.taker.label} takes ${what} themselves; ${shown} would get only words${kinds.includes('motion') ? ' and 3 stills' : ''}.` }
+    const or = `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`
+    return { kind: 'auto', head: `Auto: ${or} for this shot`, text: `, not ${shown}: they take ${what} themselves; ${shown} would get only words${kinds.includes('motion') ? ' and 3 stills' : ''}. The Director agent picks one.` }
+  }
   return { kind: 'picked', head: `${shown} can't take the ${kinds.includes('motion') ? 'video' : 'voice'} itself:`, text: ` it goes as words${kinds.includes('motion') ? ' and 3 stills' : ''}${kinds.length > 1 ? ', and the voice as your typed line' : ''}. ${m.taker.label} takes ${kinds.length > 1 ? 'both' : 'it'}. You picked ${shown}, so it stays.` }
 }

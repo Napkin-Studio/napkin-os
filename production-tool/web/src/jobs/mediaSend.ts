@@ -93,6 +93,8 @@ export interface SendPlan {
   problems: string[]
   /** A model the agency allows that takes every motion and voice here as itself, when the one shown does not. */
   taker?: ModelChoice & { label: string }
+  /** Every such model, in menu order (Auto picks among them). */
+  takers?: (ModelChoice & { label: string })[]
 }
 
 const NAME: Record<Use, string> = { motion: 'motion', voice: 'voice' }
@@ -121,14 +123,19 @@ export function sendPlan(d: Doc, shotId: Id, choice: ModelChoice | undefined, ha
     if (x.m.use === 'voice' && shotS && x.m.seconds > shotS + 0.05) problems.push(`The voice is ${secs(x.m.seconds)}; the shot is ${r1(shotS)} s. Trim the voice or make the shot longer.`)
   }
   const kinds = [...new Set(items.map((m) => kindOf(m.use)))]
-  const taker = opts.config && kinds.length && lines.some((x) => !x.itself) ? mediaTaker(opts.config, kinds, hasFrame) : undefined
-  return { lines, problems, ...(taker && (taker.model !== choice?.model || taker.provider !== choice?.provider) ? { taker } : {}) }
+  const all = opts.config && kinds.length && lines.some((x) => !x.itself) ? mediaTakers(opts.config, kinds, hasFrame) : []
+  const taker = all[0]
+  return { lines, problems, ...(taker && (taker.model !== choice?.model || taker.provider !== choice?.provider) ? { taker, takers: all } : {}) }
 }
 
-/** The first model the agency allows for a clip that takes every kind as itself on this clip ("WAN 3"). */
+/** The models the agency allows for a clip that take every kind as itself on this clip, in menu order. */
+export function mediaTakers(config: Config, kinds: readonly MediaKind[], hasFrame: boolean): (ModelChoice & { label: string })[] {
+  return modelChoicesFor('clip', config).filter((c) => kinds.every((k) => takes(c, k, hasFrame))).map((o) => ({ provider: o.provider, model: o.model, label: o.label }))
+}
+
+/** The first of them ("WAN 3"). */
 export function mediaTaker(config: Config, kinds: readonly MediaKind[], hasFrame: boolean): (ModelChoice & { label: string }) | undefined {
-  const o = modelChoicesFor('clip', config).find((c) => kinds.every((k) => takes(c, k, hasFrame)))
-  return o ? { provider: o.provider, model: o.model, label: o.label } : undefined
+  return mediaTakers(config, kinds, hasFrame)[0]
 }
 
 /** The motion and voice media for a clip's request (relay-api JobInput.media), each with its window, uploaded as it is.

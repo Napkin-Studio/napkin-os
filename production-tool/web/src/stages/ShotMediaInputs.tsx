@@ -26,7 +26,8 @@ export function ShotMediaInputs({ shotId }: { shotId: Id }) {
   const shot = doc.shots[shotId]
   const hasFrame = !!selectedFrame(doc, shotId)
   const kinds = [...new Set(own.map((x) => x.media.kind))]
-  const taker = mediaTaker(config, kinds, hasFrame) ?? mediaTaker(config, kinds, !hasFrame)
+  // The model a frame's clip goes to as itself (clips are made from frames); from words alone, the first that takes it then.
+  const taker = mediaTaker(config, kinds, true) ?? mediaTaker(config, kinds, false)
   return (
     <div className="smi" aria-label="Media linked into this shot">
       <div className="smi-kicker">Inputs<span className="r">linked into this shot</span></div>

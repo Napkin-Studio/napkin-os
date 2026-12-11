@@ -325,7 +325,7 @@ function frameFirst(doc: ReturnType<typeof useDoc>, b: Box): boolean {
 function makeTrayRows(doc: ReturnType<typeof useDoc>, b: Box, model: ModelChoice | undefined, first: boolean, has: boolean, media?: BoxMedia): TrayRow[] {
   const n = b.shotIds.length
   const len = Math.round(b.lengthS * 10) / 10
-  const label = media?.auto && media.taker ? `Auto · ${media.taker.label}` : model ? entryOf(model)?.label : undefined
+  const label = media?.auto && media.taker ? `Auto · ${(media.takers?.length ?? 1) > 1 ? 'one that takes the media' : media.taker.label}` : model ? entryOf(model)?.label : undefined
   const rows: TrayRow[] = [
     { key: 'what', label: `${boxName(b)}: ${n} ${n === 1 ? 'shot' : 'shots'}`, detail: n > 1 ? `made as one video, ${len} s` : `${len} s` },
     { key: 'model', label: `Model: ${label ?? 'the one the box shows'}` },
