@@ -436,10 +436,18 @@ class PassthroughDirector:
         keys = [n.split("_", 1)[0] for n in names if n.endswith("_front")]
         named = (keys + [n for n in names if n.split("_", 1)[0] not in keys])[:9]
         target = int(inp.get("targetS") or 15)
+        count = inp.get("shotCount")
+        if count:  # an exact number (features/pt-step-controls.clan): one that cannot fit is refused, as Dex's is
+            import shotfit
+            misfit = shotfit.refusal(count, target)
+            if misfit:
+                raise shotfit.CountRefused(misfit)
         # A re-plan keeps the shots already there (input.shots) by their words; the new words come after.
         kept, pieces = plan_pieces(script, inp.get("shots") or [], target)
         if not kept and not pieces:
             pieces = [("The character", None)]
+        if count:
+            kept, pieces = _to_count(kept, pieces, count)
         n = min(24, len(kept) + len(pieces))
         base, extra = divmod(target, n)
         shots = []
@@ -466,6 +474,28 @@ class PassthroughDirector:
 
 
 # ── the passthrough's plan: each sentence once; the shots already there kept by their words ──
+
+def _to_count(kept: list, pieces: list, count: int) -> tuple[list, list]:
+    """The passthrough's plan at an exact number of shots: the shots already there first (as many as fit), then the new
+    words, neighbours sharing a shot when there are too many, the last moment seen again from another angle when there
+    are too few."""
+    kept = kept[:count]
+    room = count - len(kept)
+    if room <= 0:
+        return kept, []
+    if not pieces:
+        pieces = [(kept[-1][1] if kept else "The character", None)]
+    if len(pieces) > room:  # neighbours share: room groups, in order
+        size, extra = divmod(len(pieces), room)
+        grouped, at = [], 0
+        for g in range(room):
+            take = pieces[at:at + size + (1 if g < extra else 0)]
+            at += len(take)
+            grouped.append((" ".join(w for w, _ in take)[:600], take[0][1]))
+        return kept, grouped
+    more = [(f"Another angle: {pieces[i % len(pieces)][0]}"[:600], pieces[i % len(pieces)][1]) for i in range(room - len(pieces))]
+    return kept, pieces + more
+
 
 _HEADING = re.compile(r"^(INT|EXT|INT/EXT|I/E)[. ]", re.I)
 _CLAUSE = re.compile(r",\s+|\s+(?:and|then)\s+")

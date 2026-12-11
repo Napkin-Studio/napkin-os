@@ -427,6 +427,28 @@ for case in onscreen["notes"]:
         fail("✗ examples/onscreen-lines.json: a note case needs text and paints, paints no longer than text")
 print("✓ examples/onscreen-lines.json")
 
+# Which shot counts fit a length (features/pt-step-controls.clan): the cases the web's countFits and the relay's shotfit
+# share, checked here against the rule as common shotFit states it.
+FIT = COMMON["shotFit"]["const"]
+doc_sb = schemas["document.schema.json"]["$defs"]["storyboard"]["properties"]["shot_count"]
+job_count = schemas["relay-api.schema.json"]["$defs"]["JobInput"]["properties"]["shotCount"]
+if (doc_sb["minimum"], doc_sb["maximum"]) != (FIT["minCount"], FIT["maxCount"]) or job_count["maximum"] != FIT["maxCount"]:
+    fail("✗ common shotFit: minCount and maxCount must be storyboard.shot_count's bounds, and maxCount JobInput.shotCount's maximum")
+for case in json.loads((HERE / "examples" / "shot-fit.json").read_text())["cases"]:
+    n, t = case["count"], case["targetS"]
+    why = "short" if t < n * FIT["minShotS"] else "long" if t > n * FIT["maxShotS"] else None
+    want: dict = {}
+    if why:
+        length = n * (FIT["minShotS"] if why == "short" else FIT["maxShotS"])
+        count = t // FIT["minShotS"] if why == "short" else -(-t // FIT["maxShotS"])
+        if 1 <= length <= 600:
+            want["targetS"] = length
+        if FIT["minCount"] <= count <= FIT["maxCount"]:
+            want["count"] = count
+    if case["fits"] != (why is None) or case.get("why") != why or (case.get("fixes") or {}) != want:
+        fail(f"✗ examples/shot-fit.json: {n} shots in {t} s should be fits {why is None}, why {why}, fixes {want}")
+print("✓ examples/shot-fit.json")
+
 # Every op a sheet claims must be routable, and config must name only known providers. An op a config
 # does not name takes the schema's default routing (features/config-defaults.clan), checked here too.
 sheets = {json.loads(p.read_text())["provider"]: json.loads(p.read_text()) for p in (HERE / "capabilities").glob("*.json")}

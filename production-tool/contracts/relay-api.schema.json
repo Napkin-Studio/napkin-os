@@ -1028,6 +1028,16 @@
           "maximum": 600,
           "description": "shot_list: total length."
         },
+        "shotCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 24,
+          "description": "shot_list: exactly this many drawn shots (an end card not counted), from the storyboard's shot_count (features/pt-step-controls.clan). Absent: as many as the script's moments. The relay refuses a count that does not fit targetS (common shotFit) before Dex, with nothing spent, and refuses a plan with any other count."
+        },
+        "addShots": {
+          "type": "boolean",
+          "description": "shot_list: whether the plan may add coverage shots the script does not write (cut-ins, reactions). false (the storyboard's Claude decides is off): only the script's own moments. Absent: true, as before."
+        },
         "shot": {
           "$ref": "#/$defs/JobShot",
           "description": "frame, clip, frame_edit, clip_patch: the shot being made."

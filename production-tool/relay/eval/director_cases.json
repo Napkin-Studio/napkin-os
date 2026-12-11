@@ -2202,6 +2202,254 @@
         ]
       ],
       "budget": 500
+    },
+    {
+      "id": "count_exact_6_at_30",
+      "since": "director.v20",
+      "op": "shot_list",
+      "why": "features/pt-step-controls.clan (owner 2026-12-11): an exact number of shots. Shots 6 at 30 s with Claude decides on (addShots absent): exactly 6 drawn shots, the end card not counted, adding up to 30 s, none past the clip model's 8 s. Invented Kilbeg Tea material.",
+      "input": {
+        "script": "EXT. HEADLAND - DAWN\nSoft gold light spills over a calm sea and a white lighthouse.\nINT. COTTAGE KITCHEN - DAWN\nAn old kettle hums on the stove. Maeve pours two mugs of tea.\nBiscuit the dog trots to the window, tail going.\nMaeve settles into her chair with her mug and smiles.",
+        "targetS": 30,
+        "shotCount": 6
+      },
+      "clipModel": {
+        "model": "veo3.1",
+        "label": "Veo 3.1",
+        "durationsS": [
+          4,
+          6,
+          8
+        ],
+        "maxShotS": 8
+      },
+      "expect": {
+        "shots": [
+          6,
+          7
+        ]
+      },
+      "must": [
+        [
+          "lighthouse"
+        ],
+        [
+          "kettle",
+          "tea"
+        ],
+        [
+          "biscuit",
+          "dog"
+        ]
+      ],
+      "max_shot_s": 8
+    },
+    {
+      "id": "count_exact_8_at_30",
+      "since": "director.v20",
+      "op": "shot_list",
+      "why": "features/pt-step-controls.clan (owner 2026-12-11): an exact number of shots. Shots 8 at 30 s with Claude decides off (addShots false): exactly 8 drawn shots from the script's four moments, each moment seen from more angles, no shot of anything the script does not write.",
+      "input": {
+        "script": "EXT. HEADLAND - DAWN\nSoft gold light spills over a calm sea and a white lighthouse.\nINT. COTTAGE KITCHEN - DAWN\nAn old kettle hums on the stove. Maeve pours two mugs of tea.\nBiscuit the dog trots to the window, tail going.\nMaeve settles into her chair with her mug and smiles.",
+        "targetS": 30,
+        "shotCount": 8,
+        "addShots": false
+      },
+      "clipModel": {
+        "model": "veo3.1",
+        "label": "Veo 3.1",
+        "durationsS": [
+          4,
+          6,
+          8
+        ],
+        "maxShotS": 8
+      },
+      "expect": {
+        "shots": [
+          8,
+          9
+        ]
+      },
+      "must": [
+        [
+          "lighthouse"
+        ],
+        [
+          "kettle",
+          "tea"
+        ],
+        [
+          "biscuit",
+          "dog"
+        ]
+      ],
+      "max_shot_s": 8,
+      "moments": [
+        [
+          "lighthouse",
+          "sea",
+          "headland"
+        ],
+        [
+          "kettle",
+          "tea",
+          "pour",
+          "mug",
+          "stove"
+        ],
+        [
+          "biscuit",
+          "dog",
+          "window",
+          "tail"
+        ],
+        [
+          "chair",
+          "settle",
+          "smile"
+        ]
+      ]
+    },
+    {
+      "id": "count_8_at_6_refused",
+      "since": "director.v20",
+      "op": "shot_list",
+      "why": "features/pt-step-controls.clan (owner 2026-12-11): an exact number of shots. 8 shots in 6 s is under a second each: refused before Dex is called (nothing spent), in words that offer both fixes (make it 8 s, or 6 shots). Scored with no recording: the call never happens.",
+      "input": {
+        "script": "EXT. HEADLAND - DAWN\nSoft gold light spills over a calm sea and a white lighthouse.\nINT. COTTAGE KITCHEN - DAWN\nAn old kettle hums on the stove. Maeve pours two mugs of tea.\nBiscuit the dog trots to the window, tail going.\nMaeve settles into her chair with her mug and smiles.",
+        "targetS": 6,
+        "shotCount": 8
+      },
+      "clipModel": {
+        "model": "veo3.1",
+        "label": "Veo 3.1",
+        "durationsS": [
+          4,
+          6,
+          8
+        ],
+        "maxShotS": 8
+      },
+      "refused": [
+        "make it 8 s",
+        "6 shots"
+      ]
+    },
+    {
+      "id": "script_moments_only",
+      "since": "director.v20",
+      "op": "shot_list",
+      "why": "features/pt-step-controls.clan (owner 2026-12-11): an exact number of shots. Claude decides off and Shots on Auto (addShots false): the plan keeps to the script's own moments, sized to the length, with no establishing shot, insert or reaction the script does not write.",
+      "input": {
+        "script": "EXT. HEADLAND - DAWN\nSoft gold light spills over a calm sea and a white lighthouse.\nINT. COTTAGE KITCHEN - DAWN\nAn old kettle hums on the stove. Maeve pours two mugs of tea.\nBiscuit the dog trots to the window, tail going.\nMaeve settles into her chair with her mug and smiles.",
+        "targetS": 20,
+        "addShots": false
+      },
+      "clipModel": {
+        "model": "veo3.1",
+        "label": "Veo 3.1",
+        "durationsS": [
+          4,
+          6,
+          8
+        ],
+        "maxShotS": 8
+      },
+      "expect": {
+        "shots": [
+          3,
+          8
+        ]
+      },
+      "must": [
+        [
+          "lighthouse"
+        ],
+        [
+          "kettle",
+          "tea"
+        ],
+        [
+          "biscuit",
+          "dog"
+        ]
+      ],
+      "max_shot_s": 8,
+      "moments": [
+        [
+          "lighthouse",
+          "sea",
+          "headland"
+        ],
+        [
+          "kettle",
+          "tea",
+          "pour",
+          "mug",
+          "stove"
+        ],
+        [
+          "biscuit",
+          "dog",
+          "window",
+          "tail"
+        ],
+        [
+          "chair",
+          "settle",
+          "smile"
+        ]
+      ]
+    },
+    {
+      "id": "coverage_added",
+      "since": "director.v20",
+      "op": "shot_list",
+      "why": "features/pt-step-controls.clan (owner 2026-12-11): an exact number of shots. Claude decides on (addShots true) with a two-line script at 30 s on a model that makes 15 s clips: Dex may add the coverage the film needs, so it plans more shots than the script's two moments.",
+      "input": {
+        "script": "A fisherman hauls an empty net onto his boat at dawn.\nHe pours tea from a flask and laughs at the gulls.",
+        "targetS": 30,
+        "addShots": true
+      },
+      "clipModel": {
+        "model": "kling3.0_pro",
+        "label": "Kling 3.0 Pro",
+        "minS": 3,
+        "maxS": 15,
+        "maxShotS": 15
+      },
+      "expect": {
+        "shots": [
+          3,
+          12
+        ]
+      },
+      "must": [
+        [
+          "net"
+        ],
+        [
+          "tea",
+          "flask"
+        ]
+      ],
+      "max_shot_s": 15,
+      "moments": [
+        [
+          "net",
+          "boat",
+          "haul",
+          "fisherman"
+        ],
+        [
+          "tea",
+          "flask",
+          "gull",
+          "laugh"
+        ]
+      ],
+      "coverage": true
     }
   ],
   "frames": {
