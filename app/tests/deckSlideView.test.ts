@@ -427,3 +427,8 @@ test('G3 48: from 761 to 1100px Review keeps the Booth beside the slide; one col
   assert.match(css![1], /main\.review > \.rail\{grid-column:1 \/ -1/)
   assert.ok(html.indexOf(css![0]) > html.indexOf('.start,.build,.review,.present{grid-template-columns:minmax(0,1fr)'), 'after the one-column rule, and more specific')
 })
+
+test('G3 72: pictures off says how to turn them on; no process words in why a place is empty', () => {
+  assert.match(html, /making pictures is off\/\.test\(String\(pv\.line\)\) \? ' To have the deck make them, turn on ‘Make pictures when the deck is short’/)
+  assert.ok(!html.includes('territory run'), 'no "territory run" said to the person')
+})

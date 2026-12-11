@@ -9668,7 +9668,9 @@ var DeckSources = (function () {
   function picLine() {
     var pv = PICVIEW;
     if (!pv || !pv.line) return '';
-    return '<p class="note u-small u-mb" data-pic-line>' + esc(pv.line) + '</p>' +
+    // G3 72: pictures off says how to turn them on (the switch's own words), never only that they are off
+    var off = /making pictures is off/.test(String(pv.line)) ? ' To have the deck make them, turn on ‘Make pictures when the deck is short’ (the Pictures switch on Review, or Change on Start), then Update the files.' : '';
+    return '<p class="note u-small u-mb" data-pic-line>' + esc(pv.line + off) + '</p>' +
       (pv.stopped ? '<div class="callout" data-pic-stopped>' + esc(pv.stopped) + '</div>' : '');
   }
   function picPanel(s, slideId) {

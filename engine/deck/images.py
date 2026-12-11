@@ -68,6 +68,9 @@ EXECUTION_ASPECT = {"phone": "9:16", "poster": "4:5", None: "16:9", "search": No
 SLOT_NAME = re.compile(r"^[a-z][a-z0-9_]{1,23}$")
 
 
+#: G3 72: why a picture place is empty, in the person's words (never the process: no "territory run").
+NO_PICTURE_YET = "no picture yet: none was given for this slide and none has been made for it"
+
 def slot_specs(slide: dict) -> list:
     """The slots this slide takes: ``[(name, aspect)]``, a counted slot expanded (frame_1 ... frame_4). Empty for an evidence slide."""
     t, title = spec.picture_of(slide)   # a merged slide takes the slots of the picture slide it absorbed (deck-look)
@@ -1403,7 +1406,7 @@ def add_empty_slots(deck: dict, pictures: str, only=None) -> int:
         for name, aspect in slot_specs(s):
             if name not in (s.get("slots") or {}):
                 _slots(s)[name] = {"kind": "image", "image": {"kind": "illustration", "status": "empty", "aspect": aspect, "basis": "creative",
-                                                               "reason": "no picture yet: the territory run has none for this slide and none was supplied"}}
+                                                               "reason": NO_PICTURE_YET}}
                 n += 1
     return n
 
