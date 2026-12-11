@@ -2737,25 +2737,50 @@ var DeckLogic = (function () {
   }
 
   /** The gap report and questions the runner wrote at data.intake, made safe to render (at most 5 questions). */
-  function gapView(intake) {
+  // RT1 16/113: the Check fold showed the engine's ids ('objectives empty', 'competitor_context', 'smp', the eyebrow 'brief.mandatories'):
+  // each is said in words; an id with no words here is said with its underscores and dots as spaces
+  var GAP_FIELD_NAMES = { background: 'Background', objectives: 'Objectives', audience: 'Audience', competitor_context: 'Competitors',
+    insight: 'Insight', smp: 'Single-minded proposition', single_minded_proposition: 'Single-minded proposition', reasons_to_believe: 'Reasons to believe',
+    desired_response: 'What they should think or do', tone_world_assets: 'Tone and look', tone_and_world: 'Tone and look', budget_scope: 'Budget and scope',
+    budget_and_scope: 'Budget and scope', mandatories: 'Must-haves', channel_roles: 'What each channel does', timings: 'Timings', deliverables: 'What to deliver' };
+  var GAP_TYPE_NAMES = { measurement: 'How success is measured', measurement_plan: 'How success is measured', chart: 'A chart of the figures', investment: 'The investment',
+    competition: 'The competition', risks: 'Risks', team: 'The team', credentials: 'Work we have done', insight: 'The insight', audience: 'Who we are talking to',
+    proposition: 'The proposition', execution: 'The work', territory: 'The routes', why_now: 'Why now', market: 'The market', process: 'How we work', next_step: 'What happens next' };
+  function gapWords(id, names) {
+    var k = String(id || '').replace(/^brief[.:]/, '');
+    if (own(names, k)) return names[k];
+    var t = k.replace(/[_.]+/g, ' ').replace(/\s+/g, ' ').trim();
+    return t ? t.charAt(0).toUpperCase() + t.slice(1) : '';
+  }
+  function gapWhy(why) { var w = String(why || '').trim(); return /^(empty|missing|none)$/i.test(w) ? 'nothing you gave says it yet' : w; }
+  // a supply card and an ask about the same thing (the team, the past work) were both asked: the card stays, the ask goes
+  var SUPPLY_TOPIC = { team: /\b(who (would|will) (do|work)|team|people who would|name and role|day-to-day)\b/i, credentials: /\b(past (work|cases?)|examples? of our work|case stud|work like)/i };
+  /** The Check fold's gaps and questions, in words. `types` (optional): the slide types this deck can show; a thin type outside them is not listed. */
+  function gapView(intake, types) {
     var it = isObj(intake) ? intake : {};
     var gaps = isObj(it.gaps) ? it.gaps : {};
-    var rows = function (v, key) {
-      return (Array.isArray(v) ? v : []).filter(isObj).map(function (g) { return { name: String(g[key] == null ? '' : g[key]), why: String(g.why || '') }; })
+    var rows = function (v, key, names) {
+      return (Array.isArray(v) ? v : []).filter(isObj)
+        .filter(function (g) { return key !== 'type' || !Array.isArray(types) || types.indexOf(String(g.type)) >= 0; })
+        .map(function (g) { return { name: g[key] == null ? '' : gapWords(g[key], names), why: gapWhy(g.why) }; })
         .filter(function (g) { return g.name; });
     };
     var answers = isObj(it.answers) ? it.answers : {}, seen = Object.create(null);
     var questions = (Array.isArray(it.questions) ? it.questions : []).filter(function (q) { return isObj(q) && q.text && validId(q.id) && q.id !== TYPE_QID; })
       .filter(function (q) { return !seen[q.id] && (seen[q.id] = true); })
+      .filter(function (q, i, all) {
+        if (q.kind === 'supply') return true;
+        return !all.some(function (c) { return isObj(c) && c.kind === 'supply' && own(SUPPLY_TOPIC, String(c.fills)) && SUPPLY_TOPIC[String(c.fills)].test(String(q.text)); });
+      })
       .slice(0, 5).map(function (q) {
         return {
-          id: String(q.id), text: String(q.text), address: String(q.address || ''), allow_text: q.allow_text !== false,
+          id: String(q.id), text: String(q.text), address: q.address ? 'For the brief’s ' + gapWords(q.address, GAP_FIELD_NAMES).toLowerCase() : '', allow_text: q.allow_text !== false,
           kind: q.kind === 'supply' ? 'supply' : 'ask', fills: q.kind === 'supply' ? String(q.fills || '') : '',
           options: (Array.isArray(q.options) ? q.options : []).filter(function (o) { return isObj(o) && (typeof o.id === 'string' || typeof o.id === 'number') && String(o.id).trim(); }).map(function (o) { return { id: String(o.id), label: String(o.label || o.id) }; }),
           state: questionState(answers[q.id]), answer: isObj(answers[q.id]) ? answers[q.id] : null
         };
       });
-    var brief = rows(gaps.brief_fields, 'field'), slides = rows(gaps.slide_types, 'type');
+    var brief = rows(gaps.brief_fields, 'field', GAP_FIELD_NAMES), slides = rows(gaps.slide_types, 'type', GAP_TYPE_NAMES);
     return { brief_fields: brief, slide_types: slides, questions: questions, hasGaps: brief.length + slides.length > 0 };
   }
 
@@ -6799,7 +6824,8 @@ var DeckSources = (function () {
 
   /** The Check panel: the gap report, up to 5 questions, each skippable. Nothing here gates Build. */
   function checkPanel(s) {
-    var g = L.gapView(s.intake);
+    var lu = L.lineupOf(s.raw), g = L.gapView(s.intake, lu ? lu.items.map(function (x) { return x.type; }) : null);   // RT1 16: a type this deck never shows is not 'thin'
+
     if (!g.hasGaps && !g.questions.length) return '';
     function gapList(title, rows) {
       return rows.length ? '<div class="u-mt"><div class="eyebrow u-mb">' + esc(title) + '</div>' + rows.map(function (r) {

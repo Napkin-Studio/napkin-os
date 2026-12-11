@@ -738,6 +738,22 @@ test('gapView caps questions at 5 and a skipped question is not open', () => {
   assert.equal(L.gapView(undefined).hasGaps, false)
 })
 
+test('RT1 16/113: the Check fold says its gaps in words, lists only the types this deck shows, and asks a supply card once', () => {
+  const g = L.gapView({
+    gaps: { brief_fields: [{ field: 'objectives', why: 'empty' }, { field: 'competitor_context', why: 'w' }, { field: 'smp', why: 'w' }, { field: 'channel_roles', why: 'w' }],
+      slide_types: [{ type: 'measurement', why: 'w' }, { type: 'chart', why: 'w' }, { type: 'team', why: 'w' }] },
+    questions: [{ id: 'q_supply_team', kind: 'supply', fills: 'team', text: 'Who would work on this, and in what role?' },
+      { id: 'q_supply_credentials', kind: 'supply', fills: 'credentials', text: 'Which past cases would you show?' },
+      { id: 'q_team', text: 'Who would do the work? Please give each person\'s name and role.' },
+      { id: 'q_show', text: 'Has the client asked to see anything?', address: 'brief.mandatories' }],
+  }, ['title', 'team', 'credentials', 'questions'])
+  assert.deepEqual(plain(g.brief_fields), [{ name: 'Objectives', why: 'nothing you gave says it yet' }, { name: 'Competitors', why: 'w' },
+    { name: 'Single-minded proposition', why: 'w' }, { name: 'What each channel does', why: 'w' }])
+  assert.deepEqual(plain(g.slide_types), [{ name: 'The team', why: 'w' }])
+  assert.deepEqual(plain(g.questions.map(q => q.id)), ['q_supply_team', 'q_supply_credentials', 'q_show'])
+  assert.equal((g.questions[2] as unknown as { address: string }).address, 'For the brief’s must-haves')
+})
+
 test('upstreamChanged lists only changed sources and survives junk', () => {
   assert.deepEqual(plain(L.upstreamChanged({ upstream: [{ status: 'changed', title: 'T' }, { status: 'same' }] })), [{ title: 'T' }])
   assert.deepEqual(plain(L.upstreamChanged(null)), [])
