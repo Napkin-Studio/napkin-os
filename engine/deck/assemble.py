@@ -1242,7 +1242,8 @@ def _candidate_words(ids: list) -> dict:
     def say(t) -> str:
         t = str(t or "")
         t = pat.sub(lambda m: name(m.group(1)), t) if pat else t
-        return re.sub(r"\[\s*client\s*\]", "another brand", t, flags=re.I)
+        t = re.sub(r"\[\s*client\s*\]", "another brand", t, flags=re.I)
+        return re.sub(r"\[\s*category\s*\]", "another category", t, flags=re.I)
     return {"n": n, "name": name, "say": say}
 
 
