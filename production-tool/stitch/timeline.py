@@ -7,6 +7,7 @@ Edit room's preview plays) and drew the words (relay/typeset.py) into transparen
               "transitionIn"?: {"kind": "cut"|"dissolve"|"dip_black"|"dip_white", "s"?}}, …],
    "texts"?: [{"key", "fromS", "toS", "fadeInS"?, "fadeOutS"?}],
    "endCard"?: {"key", "s", "transitionIn"?},
+   "tracks"?: [{"key", "startS", "inS", "outS", "gainDb"}],
    "lengthS", "outKey", "resultKey"}
 
 V1's clips are placed at startS in ad time, in start order. Each shows inS..outS of its footage at speed,
@@ -19,8 +20,11 @@ whole film at their times, fading in and out with their alpha. The film is exact
 Every input is scaled and padded to one size (the
 first clip's, even, at most 1280 on the long side), 24 fps. The sound is each clip's own, as the cut-downs
 keep it (owner 2026-11-18, until the Sound feature mixes one): placed, sped, faded and crossfaded with its
-picture; a gap, a still, a clip with no sound and the end card are silent. The result
-is written like stitch's: {"ok", "sha256", "bytes", "w", "h", "durationS", "lengthS"}.
+picture; a gap, a still, a clip with no sound and the end card are silent. Each track (an audio file the person
+linked into the Film as a track, features/pt-media-inputs.clan part 3) plays inS..outS of its file from startS in
+ad time at its one level gainDb, mixed with the clips' sound at full level (amix with normalize off, so neither is
+turned down; no ducking: audio-mix adds it with the same names). With no tracks the filter graph is exactly as
+before. The result is written like stitch's: {"ok", "sha256", "bytes", "w", "h", "durationS", "lengthS"}.
 """
 
 from __future__ import annotations
@@ -122,10 +126,22 @@ def _silence(seconds: float, label: str) -> str:
     return f"anullsrc=r={AUDIO_RATE}:cl=stereo,atrim=duration={st._secs(seconds)},aformat=sample_fmts=fltp:channel_layouts=stereo[{label}]"
 
 
+def _track_chain(index: int, t: dict, length: float, label: str) -> str:
+    """A track's sound in ad time: its window, at its level, delayed to its start, padded and cut to the film."""
+    ins, outs = float(t.get("inS") or 0), float(t["outS"])
+    start = float(t.get("startS") or 0)
+    delay = round(start * 1000)
+    gain = float(t.get("gainDb") or 0)
+    return (f"[{index}:a]atrim=start={st._secs(ins)}:end={st._secs(outs)},asetpts=PTS-STARTPTS,aresample={AUDIO_RATE},"
+            f"aformat=sample_fmts=fltp:channel_layouts=stereo,volume={gain:g}dB"
+            f"{f',adelay={delay}:all=1' if delay > 0 else ''},apad,atrim=duration={st._secs(length)},asetpts=PTS-STARTPTS[{label}]")
+
+
 def build_command(ffmpeg: str, clips: list[dict], texts: list[dict], end_card: dict | None, size: tuple[int, int],
-                  out: str, fps: int = st.FPS) -> list[str]:
+                  out: str, fps: int = st.FPS, tracks: list[dict] | None = None) -> list[str]:
     """clips: the event's clips with "path" (and "still" for a picture, "audio" when it has sound); texts:
-    [{"path", "fromS", "toS", "fadeInS"?, "fadeOutS"?}]; end_card: {"path", "s", "transitionIn"?} or None."""
+    [{"path", "fromS", "toS", "fadeInS"?, "fadeOutS"?}]; end_card: {"path", "s", "transitionIn"?} or None;
+    tracks: [{"path", "startS", "inS", "outS", "gainDb"}] under the film, or None."""
     w, h = size
     plan = pieces(clips, end_card, fps)
     length = film_length(clips, end_card)
@@ -156,6 +172,9 @@ def build_command(ffmpeg: str, clips: list[dict], texts: list[dict], end_card: d
     text_at = n_in
     for t in texts:
         cmd += ["-loop", "1", "-framerate", str(fps), "-t", st._secs(length), "-i", t["path"]]
+    track_at = text_at + len(texts)
+    for t in tracks or []:
+        cmd += ["-i", t["path"]]
 
     parts = []
     norm = f"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1"
@@ -222,7 +241,17 @@ def build_command(ffmpeg: str, clips: list[dict], texts: list[dict], end_card: d
         label = f"body{j + 1}"
     parts.append(f"[{label}]trim=duration={st._secs(length)},setpts=PTS-STARTPTS[film]")
     parts.append("[film]null[out]")
-    parts.append(f"[abody]atrim=duration={st._secs(length)},asetpts=PTS-STARTPTS[aout]")
+    if tracks:
+        # The clips' sound and each track, summed at their own levels (normalize=0: amix would otherwise turn each
+        # input down by the number of inputs); the film's length is the clips' sound's.
+        parts.append(f"[abody]atrim=duration={st._secs(length)},asetpts=PTS-STARTPTS[aclips]")
+        for j, t in enumerate(tracks):
+            parts.append(_track_chain(track_at + j, t, length, f"k{j}"))
+        ins = "[aclips]" + "".join(f"[k{j}]" for j in range(len(tracks)))
+        parts.append(f"{ins}amix=inputs={len(tracks) + 1}:duration=first:dropout_transition=0:normalize=0,"
+                     f"atrim=duration={st._secs(length)},asetpts=PTS-STARTPTS[aout]")
+    else:
+        parts.append(f"[abody]atrim=duration={st._secs(length)},asetpts=PTS-STARTPTS[aout]")
     cmd += ["-filter_complex", ";".join(parts), "-map", "[out]", "-map", "[aout]",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-r", str(fps),
             "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", out]
@@ -269,9 +298,18 @@ def run(event: dict, *, get, put, put_json, ffmpeg: str, ffprobe: str) -> dict:
             want = film_length(clips, card)
             if abs(want - float(event["lengthS"])) > 0.05:
                 raise BadPlan(f"the plan says {event['lengthS']} s, its clips and card make {want:g} s")
+            tracks = []
+            for j, t in enumerate(event.get("tracks") or []):
+                if float(t["outS"]) <= float(t.get("inS") or 0) or float(t.get("startS") or 0) >= want:
+                    raise BadPlan(f"track {j + 1} plays nothing inside the film")
+                dest = os.path.join(tmp, f"track{j}")
+                get(t["key"], dest)
+                if not has_audio(ffprobe, dest):
+                    raise BadPlan(f"track {j + 1} has no sound ffmpeg can read")
+                tracks.append({"path": dest, **{k: t[k] for k in ("startS", "inS", "outS", "gainDb") if t.get(k) is not None}})
             size = st.target_size(first["w"], first["h"])
             out = os.path.join(tmp, "ad.mp4")
-            cmd = build_command(ffmpeg, clips, texts, card, size, out)
+            cmd = build_command(ffmpeg, clips, texts, card, size, out, tracks=tracks)
             r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
             if r.returncode != 0:
                 print(json.dumps({"kind": "timeline_ffmpeg", "jobId": event.get("jobId"), "stderr": r.stderr.strip()[-2000:]}))
