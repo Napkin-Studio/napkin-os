@@ -28,3 +28,14 @@ export function targetName(d: ProductionDocument, el: CanvasElement): string {
   const word = c ? (c.kind === 'video' ? 'Film' : c.kind === 'script' ? 'Script' : 'Storyboard') : (el.customData as { kind?: string } | undefined)?.kind === 'sketch' ? 'Sketch area' : 'it'
   return t?.trim() && t.trim().toLowerCase() !== word.toLowerCase() ? `${word} · ${t.trim()}` : word
 }
+
+/** Keep a floating sheet inside the layer it floats in: moved left or up by what would fall outside (8 px clear). */
+export function keepInside(el: HTMLElement | null) {
+  const host = el?.offsetParent as HTMLElement | null
+  if (!el || !host) return
+  const over = (n: number, max: number) => Math.max(0, n - max + 8)
+  const left = el.offsetLeft - over(el.offsetLeft + el.offsetWidth, host.clientWidth)
+  const top = el.offsetTop - over(el.offsetTop + el.offsetHeight, host.clientHeight)
+  el.style.left = `${Math.max(8, left)}px`
+  el.style.top = `${Math.max(8, top)}px`
+}

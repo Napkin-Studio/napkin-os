@@ -161,7 +161,7 @@ function WordsBox({ m, onDone }: { m: MediaFile; onDone: () => void }) {
     <div className="mb-words">
       <div className="mb-kicker">The words<span className="r">yours win · nothing is sent</span></div>
       <div className="bt-box">
-        <textarea aria-label="The words in it that matter" placeholder="Type what is said or sung, as it matters" maxLength={WORDS_MAX} value={text} autoFocus
+        <textarea aria-label="The words in it that matter" placeholder="Type what is said or sung, as it matters" maxLength={WORDS_MAX} value={text} ref={(el) => { if (el && !el.dataset.focused) { el.dataset.focused = '1'; el.focus({ preventScroll: true }) } }}
           onChange={(e) => { setText(e.target.value); if (state !== 'saving') setState('idle') }} />
         <div className="bt-hint">{m.has_speech === false ? 'Said to be music or sound. Type lyrics or a line only if they matter.' : "If it's a voice, its words go as the line. If it is a song, type the lyrics that matter."}</div>
         <div className="row">

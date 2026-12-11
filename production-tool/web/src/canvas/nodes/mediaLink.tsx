@@ -3,7 +3,7 @@
 // the models that take it with part 2, and the choices say so plainly.
 
 import { useEffect, useState } from 'react'
-import { roleWords, targetName } from './mediaWords'
+import { keepInside, roleWords, targetName } from './mediaWords'
 import { useDoc } from '../../app/context'
 import type { CanvasElement } from '../core/canvasAdapter'
 import type { LinkRole } from '../core/links'
@@ -50,7 +50,7 @@ export function RolePick({ at, from, to, roles, onPick, onCancel }: {
   })
   if (!m) return null
   return (
-    <div className="mf-pop pt-panel" role="dialog" aria-label={`Link ${m.file_name} as`} style={{ left: at.x + 14, top: at.y - 20 }}
+    <div className="mf-pop pt-panel" role="dialog" aria-label={`Link ${m.file_name} as`} style={{ left: at.x + 14, top: at.y - 20 }} ref={keepInside}
       onPointerDown={(e) => e.stopPropagation()}>
       <div className="mf-ph">Link <b>{m.file_name}</b> into <b>{targetName(doc, to)}</b> as</div>
       {roles.map((r, i) => {
@@ -75,7 +75,7 @@ export function RolePick({ at, from, to, roles, onPick, onCancel }: {
 export function RefusedSheet({ at, items, added, onClose }: { at: { x: number; y: number }; items: MediaRefusal[]; added: string[]; onClose: () => void }) {
   const total = items.length + added.length
   return (
-    <div className="mf-refused pt-panel" role="alertdialog" aria-label="Files not added" style={{ left: at.x, top: at.y }} onPointerDown={(e) => e.stopPropagation()}>
+    <div className="mf-refused pt-panel" role="alertdialog" aria-label="Files not added" style={{ left: at.x, top: at.y }} ref={keepInside} onPointerDown={(e) => e.stopPropagation()}>
       <h5>
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z" /><path d="M12 10v5M12 18h.01" /></svg>
         {items.length} of {total} {total === 1 ? 'file' : 'files'} {items.length === 1 ? "wasn't" : "weren't"} added
