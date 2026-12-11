@@ -1776,6 +1776,7 @@ def size_css(cv) -> str:
     bleed = px(cv.y(6.85))
     page = ("@page{size:297mm 210mm;margin:0}" if cv.name == "a4" else f"@page{{size:{W}px {H}px;margin:0}}")
     zoom = f";zoom:{297 / 25.4 * 96 / W:.4f}" if cv.name == "a4" else ""
+    stage_w = "297mm" if cv.name == "a4" else f"{W}px"   # A4: the stage is the page's width, never the unzoomed slide's, or Chrome shrinks every page to fit it (UAT: slides on two-thirds of the page)
     side = ""
     for w in sorted({*PIC_SIDE.values(), 460, 560}, reverse=True):   # the side pictures and frames (pw<w> classes) narrow by k, never under 360 px
         z = max(cv.k, 360 / w)
@@ -1784,7 +1785,7 @@ def size_css(cv) -> str:
             f"#nextbox,.thumb{{padding-bottom:{H / W * 100:.3f}%}}"
             f".pics.col{{width:{col}px}}.pic-col-left{{padding-left:{col + 94}px}}.pic-col-right{{padding-right:{col + 94}px}}.pic-col-right .flags{{right:{col + 94}px}}"
             f".pics.bleed{{width:{W}px;height:{bleed}px}}"
-            f"@media print{{{page}#stage{{width:{W}px}}.slide{{width:{W}px;height:{H}px{zoom}}}}}\n")
+            f"@media print{{{page}#stage{{width:{stage_w}}}.slide{{width:{W}px;height:{H}px{zoom}}}}}\n")
 
 
 def size_js(js: str, cv) -> str:
