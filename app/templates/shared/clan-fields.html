@@ -2633,6 +2633,13 @@ var ClanFields=(function(){
   // F pressed here, not while typing, asks the shell to start (clan:feedback-key).
   var FB={on:false, box:null};
   function fbClip(s,n){ s=String(s||'').replace(/\s+/g,' ').trim(); return s.length>n?s.slice(0,n-1)+'…':s; }
+  // Where the key was typed: inside a shadow root (the Deck's big slide edits its words there) the event's target is the shadow's
+  // host, so the first element of its composed path, else the focused element deep in any shadow root (G3: F typed in a line).
+  function fbOrigin(e){
+    var p=e&&typeof e.composedPath==='function'?e.composedPath():null, el=p&&p.length&&p[0]&&(p[0].nodeType===1||p[0].tagName)?p[0]:(e&&e.target);
+    if(el&&!fbTyping(el)){var a=document.activeElement;while(a&&a.shadowRoot&&a.shadowRoot.activeElement)a=a.shadowRoot.activeElement;if(a&&fbTyping(a))return a;}
+    return el;
+  }
   function fbTyping(el){
     if(!el) return false; var t=String(el.tagName||'').toUpperCase();
     if(t==='TEXTAREA'||t==='SELECT') return true;
@@ -2689,7 +2696,7 @@ var ClanFields=(function(){
   }
   function fbKey(e){
     if(FB.on&&e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); fbSet(false); fbReply(null); return; }
-    if(!FB.on&&(e.key==='f'||e.key==='F')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.repeat&&!fbTyping(e.target)) toShell({type:'clan:feedback-key'});
+    if(!FB.on&&(e.key==='f'||e.key==='F')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.repeat&&!fbTyping(fbOrigin(e))) toShell({type:'clan:feedback-key'});
   }
   window.addEventListener('message',function(e){ var m=e.data; if(e.source===window.parent&&m&&m.type==='clan:feedback-pick') fbSet(m.on===true); });
   document.addEventListener('pointermove',fbMove,true);
