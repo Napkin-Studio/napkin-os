@@ -234,7 +234,10 @@ def items_for(row: str, stages: Path, summary: dict | None, current: str | None,
     out: list[dict] = []
     if row == "inputs":
         n = s.get("prompt_sentences") or 0
-        out.append(_item(f"Your prompt · {n} sentence{'s' if n != 1 else ''}" if n else "Your prompt · none given", "done"))
+        if summary is None:   # G4 UAT: the segment has not read the inputs yet (a slot, the seed): never 'none given' before it looked
+            out.append(_item("Your prompt · reading it now", "now"))
+        else:
+            out.append(_item(f"Your prompt · {n} sentence{'s' if n != 1 else ''}" if n else "Your prompt · none given", "done"))
         if s.get("brief_given"):
             out.append(_item(f"Brief · {s.get('brief_filled', 0)} of {s.get('brief_total', 0)} fields filled", "done"))
         if s.get("facts") or s.get("findings"):
