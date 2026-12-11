@@ -2088,6 +2088,7 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
                                                    moved_out=ask.get("moved") or [], set_aside=(profile or {}).get("set_aside"), routes=routes_asked(reqs),
                                                    fill_on_screen=(profile or {}).get("fill_on_screen"))
         deck["meta"]["present"] = present
+        pin_audience_line(S, reqs)   # an audience requirement only the reserve answers: the presented slide's line that states it stays on screen
         mand = {r["id"] for r in reqs if r.get("kind") == "mandatory"}   # deck-lineup-ui: the slides a person may move out, by their id
         movable = {k: v for k, v in movable_ids(S).items()
                    if not stays_why(next(x for x in S if id(x) == k), S, set((profile or {}).get("core") or []), mand)}
@@ -3639,6 +3640,35 @@ def movable_ids(story: list) -> dict:
         seen[rid] = seen.get(rid, 0) + 1
         out[id(x)] = rid if seen[rid] == 1 else f"{rid}-{seen[rid]}"
     return out
+
+
+def pin_audience_line(story: list, reqs: list) -> list:
+    """UAT 2026-12-10 (the agency and creative decks' 'reach adults aged 25 to 54' held in the reserve while the presented insight slide
+    stated it in an evidence aside the lean plan moved to the notes): an audience requirement no presented slide carries keeps, on screen,
+    the presented story slide's own line that cites it and states it (mockup.AUDIENCE_CARRIERS; its numbers and most of its words): the
+    line loses its aside mark, so the plan does not move it first. Nothing is written; mockup.carry_audience maps the requirement after the
+    plan only when the line is still on the slide. Returns the slide titles whose line was kept."""
+    from .mockup import AUDIENCE_CARRIERS, _aud_terms   # noqa: PLC0415
+    cut = next((i for i, x in enumerate(story) if x["type"] in ("appendix", "requirement_trace", "appendix_sources")), len(story))
+    shown = story[:cut]
+    done = []
+    for r in reqs or []:
+        if r.get("kind") != "audience" or any(r["id"] in (x.get("requirements") or []) for x in shown):
+            continue
+        nums, words = _aud_terms(r.get("text"))
+        cites = {f"req:{r['id']}", *([r["ref"]] if r.get("ref") else [])}
+        for x in shown:
+            if x["type"] not in AUDIENCE_CARRIERS:
+                continue
+            b = next((b for b in x.get("blocks") or [] if b.get("aside") and set(b.get("refs") or []) & cites
+                      and all(n in _aud_terms(b.get("text"))[0] for n in nums)
+                      and (not words or len(words & _aud_terms(b.get("text"))[1]) >= max(1, round(0.6 * len(words))))), None)
+            if b is not None:
+                b.pop("aside", None)
+                b["kept_for"] = r["id"]
+                done.append(x["title"])
+                break
+    return done
 
 
 def fill_presented(x: dict, fill_on_screen=None, scoring: list | None = None, mandatory: set | None = None) -> bool:

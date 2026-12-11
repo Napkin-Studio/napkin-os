@@ -1060,7 +1060,8 @@ def working_notes(deck: dict, findings: list | None = None) -> str:
     if cov:
         n_ans = sum(1 for r in cov if r["status"] == "answered")
         lines += [f"## Requirements no presented slide answers ({len(open_)})", ""]
-        lines += [f"- {r['id']} ({r['kind'] or 'requirement'}): {r['text']}" + (f" Held in the reserve: {', '.join(h['title'] for h in r['held_in'])}." if r.get("held_in") else "")
+        lines += [f"- {r['id']} ({r['kind'] or 'requirement'}): {r['text']}" + (f" {r['why']}" if r.get("why") else
+                  f" Held in the reserve: {', '.join(h['title'] for h in r['held_in'])}." if r.get("held_in") else "")
                   for r in open_] or ["- None."]
         lines += ["", f"{n_ans} of {sum(1 for r in cov if r['status'] != 'rule')} requirements are answered on a presented slide. "
                       + ("The coverage table is built behind the story." if (m.get("requirement_coverage") or {}).get("table") else
@@ -2527,6 +2528,9 @@ def main(argv=None):
     logo = mockup.carry_logo(deck)   # a 'show the logo' mandatory: met by the Brand Clan logo on every execution's mock-up
     if logo:
         rep["logo_mandatory"] = logo
+    aud = mockup.carry_audience(deck, a.audience)   # an audience requirement the presented insight or audience slide states on screen
+    if aud:
+        rep["audience_carried"] = aud
     t = time.time()
     findings = validate.run(deck, inp, a.audience) + stale_gen
     for x in plan_issues:   # the six slot and layout names, warn (slot_missing on a required slot: error)

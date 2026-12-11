@@ -72,7 +72,8 @@ def test_with_no_logo_file_it_stays_open_and_says_why(on):
     d = _deck(logo=False)
     got = mockup.carry_logo(d)
     assert got["open"] == ["R5"] and "no logo file" in got["why"]
-    assert d["meta"]["requirement_coverage"]["rows"][0]["status"] == "held"
+    row = d["meta"]["requirement_coverage"]["rows"][0]   # UAT 2026-12-10: open with its why, never 'held in the reserve' on a slide with no logo
+    assert row["status"] == "unanswered" and "held_in" not in row and row["why"] == mockup.LOGO_OPEN_WHY
     (n,) = d["meta"]["needs_you"]
     assert "client's name" in n["text"] and "Brand Clan" in n["text"] and "Show the Lumen Water logo" in n["text"]
 
@@ -208,3 +209,45 @@ def test_the_draft_pictures_are_made_with_the_guard_on(monkeypatch, tmp_path):
     plan = {"slots": {}, "safe_messaging": {"applies": False}, "banned_imagery": []}
     imagegen.make(ctx, plan, {"kind": "drafts", "jobs": [], "id": "c", "usd": 0}, client=None)
     assert callable(seen["guard"])
+
+
+# ---------------------------------------------------------------------------------------------------------- the audience requirement
+
+def _aud_deck(line="Audience: adults aged 25 to 54 in Lumen's region.", refs=("brief:audience", "req:R3"), aside="evidence"):
+    ins = {"type": "insight", "title": "The ask stops sounding like a lecture.", "requirements": [], "status": "drafted", "blocks": [
+        {"kind": "statement", "text": "Suppliers are expected to want more use, yet Lumen signs for less.", "refs": ["prompt:1"]},
+        {"kind": "small", "text": line, "refs": list(refs), **({"aside": aside} if aside else {})}]}
+    aud = {"type": "audience", "title": "Who it is for", "requirements": ["R3"], "status": "drafted", "blocks": []}
+    reqs = [{"id": "R3", "kind": "audience", "text": "Reach adults aged 25 to 54 in the region.", "ref": "brief:audience"}]
+    return ins, aud, reqs
+
+
+def test_an_audience_held_in_the_reserve_is_answered_by_the_presented_slide_that_states_it():
+    """UAT 2026-12-10: 'Reach adults aged 25 to 54' was held in the reserve while the presented insight slide stated it in an evidence aside
+    the lean plan moved to the notes. The line now stays on the slide, and once the plan has kept it there the requirement is answered."""
+    from deck import assemble
+    ins, aud, reqs = _aud_deck()
+    assert assemble.pin_audience_line([{"type": "title", "title": "C", "blocks": []}, ins], reqs) == [ins["title"]]
+    assert "aside" not in ins["blocks"][1] and ins["blocks"][1]["kept_for"] == "R3"
+    d = {"meta": {"needs_you": [{"kind": "requirement", "req": "R3", "text": "Not answered on a presented slide: Reach adults aged 25 to 54."}],
+                  "requirement_coverage": {"rows": [{"id": "R3", "kind": "audience", "text": reqs[0]["text"], "status": "held", "slides": [],
+                                                     "held_in": [{"id": "rv-a", "title": "Who it is for"}]}]}},
+         "requirements": {"R3": reqs[0]}, "order": ["s1", "s2"], "slides": {"s1": {"type": "title", "title": "C", "blocks": []}, "s2": ins}}
+    assert mockup.carry_audience(d) == {"carried": ["R3"], "slides": ["s2"]}
+    row = d["meta"]["requirement_coverage"]["rows"][0]
+    assert row["status"] == "answered" and row["slides"] == [2] and "held_in" not in row and d["meta"]["needs_you"] == []
+    assert "R3" in ins["requirements"]
+
+
+def test_an_audience_line_the_plan_moved_or_a_near_miss_never_answers_it():
+    from deck import assemble
+    for line, refs in (("Audience: adults in the region.", ("brief:audience",)),                    # the ages are not stated
+                       ("Audience: adults aged 25 to 54 in Lumen's region.", ("prompt:1",))):      # not its source
+        ins, _, reqs = _aud_deck(line, refs)
+        assert assemble.pin_audience_line([ins], reqs) == [] and ins["blocks"][1]["aside"] == "evidence"
+    ins, _, reqs = _aud_deck()
+    ins["layout"] = {"fit": {"moved": [{"block": 1, "item": None}]}}   # the plan moved it to the notes: not on the slide
+    d = {"meta": {"requirement_coverage": {"rows": [{"id": "R3", "kind": "audience", "text": reqs[0]["text"], "status": "held", "slides": []}]}},
+         "requirements": {"R3": reqs[0]}, "order": ["s1"], "slides": {"s1": ins}}
+    assert mockup.carry_audience(d) == {} and d["meta"]["requirement_coverage"]["rows"][0]["status"] == "held"
+
