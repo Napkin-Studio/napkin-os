@@ -6407,7 +6407,7 @@ test('the working files: written from the deck as the engine writes them, saved 
   assert.ok(notes.includes('## What needs you (6)'), 'the requirements are listed below with the coverage, not twice; s03, waiting for a person and named by no item, is')
   assert.ok(notes.includes('## Requirements no presented slide answers (2)'))
   assert.ok(notes.includes('- R1 (mandatory): Show the loyalty uplift Held in the reserve: Team.') && notes.includes('- R2 (requirement): Name the media partner'))
-  assert.ok(notes.includes('1 of 3 requirements are answered on a presented slide. Ask for the coverage table (rv-requirement_trace-1a2b3c4d) to build it.'))
+  assert.ok(notes.includes('1 of 3 requirements are answered on a presented slide. Ask for the coverage table to build it.'), 'UAT G5 (113): no build id in the notes')
   const cov = JSON.parse(L.coverageFile(data))
   assert.deepEqual([cov.answered, cov.open, cov.rows.length, cov.table_id], [1, 2, 3, 'rv-requirement_trace-1a2b3c4d'])
   const page = L.workingNotesPage(L.workingNotes(keptData({}, { client: hostile })), 'Working notes')

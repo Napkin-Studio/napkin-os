@@ -224,7 +224,7 @@ _EVID = re.compile(r"^\s*\[(?:req|f|fi|doc|prompt|brief|answer|src)[:_][^\]]*\]"
 #: The build's own lines in a slide's notes, never the room's: which insight candidate the judge chose (assemble: "Insight IC4 of 3, chosen
 #: by ...") and a figure the check took off the slide (figures.NOTE: on the needs-you list already). UAT 2026-12-10: both were in the client
 #: copy's PowerPoint notes ("Insight IC4 of 3"; "Figure removed: '1.5' ... Source it before you put it back.").
-_BUILD_NOTE = re.compile(r"^\s*(?:Insight\s+[A-Za-z]{0,4}\d+\s+of\s+\d+\b|Figure removed:)")
+_BUILD_NOTE = re.compile(r"^\s*(?:Insight:?\s+(?:candidate\s+\d+|[A-Za-z_]{0,24}\d*)\s+of\s+\d+\b|Figure removed:)")
 
 
 def client_text(text) -> str:

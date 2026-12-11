@@ -799,7 +799,7 @@ def line(chk: dict, spent: float, cap: float, auto: bool, drafts: bool = True, w
     picture, its reason (content moderation, refused by the check, not made), said after the count."""
     parts = [f"{chk['wanted']} place{'s' if chk['wanted'] != 1 else ''}"]
     src = chk.get("by_source") or {}
-    for k, w in (("production", "from Production"), ("brand", "from the Brand Clan"), ("territory_frame", "from Territories"), ("upload", "yours")):
+    for k, w in (("production", "from Production"), ("brand", "from the Brand Clan"), ("territory_frame", "from Ideation"), ("upload", "yours")):
         if src.get(k):
             parts.append(f"{src[k]} {w}")
     money = f"${spent:.2f} of ${cap:.2f}"
@@ -879,7 +879,7 @@ def pictures_view(deck: dict, store: Store, refs: dict, lib: dict, chk: dict, *,
     for aid, g in lib.items():
         fk = g["from"].get("kind")
         lib_rows.append({"source": fk if fk in ("production", "brand", "upload", "generated") else "upload", "key": aid,
-                         "label": {"production": "Production", "brand": "Brand Clan", "generated": "Made here", "territory_frame": "Territories"}.get(fk, "Yours"),
+                         "label": {"production": "Production", "brand": "Brand Clan", "generated": "Made here", "territory_frame": "Ideation"}.get(fk, "Yours"),
                          "on": f"{g['slide']}.{g['slot']}", "thumb": thumb(g["path"])})
     g = OPS["generate"]
     return {"version": 1, "line": line(chk, spent, cap, auto), "spent_usd": round(spent, 2), "cap_usd": round(cap, 2), "auto": auto, "on": on,

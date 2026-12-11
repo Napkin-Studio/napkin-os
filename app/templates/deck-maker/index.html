@@ -3173,7 +3173,7 @@ var DeckLogic = (function () {
         var h = (Array.isArray(r.held_in) ? r.held_in : []).filter(isObj).map(function (x) { return str(x.title); });
         return '- ' + str(r.id) + ' (' + (str(r.kind) || 'requirement') + '): ' + str(r.text) + (h.length ? ' Held in the reserve: ' + h.join(', ') + '.' : '');
       }) : ['- None.'], ['', nAns + ' of ' + nAll + ' requirements are answered on a presented slide. ' +
-        (rc.table ? 'The coverage table is built behind the story.' : 'Ask for the coverage table (' + str(rc.table_id) + ') to build it.'), '']);
+        (rc.table ? 'The coverage table is built behind the story.' : 'Ask for the coverage table to build it.'), '']);
     }
     return lines.join('\n');
   }

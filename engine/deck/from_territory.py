@@ -200,6 +200,12 @@ def route_row(t: dict) -> dict:
     return {k: v for k, v in row.items() if v not in (None, "", [])}
 
 
+#: What the slides and the Build screen call the tool the routes were sent from. Territories was removed (features/territories-removal.clan) and
+#: Ideation's Portals > Deck is its replacement: UAT G5 (113) read "One route from Territories" and "the Territories judge" on decks made from
+#: an Ideation board.
+SOURCE_TOOL = "Ideation"
+
+
 def stage_c_from_document(doc_id: str, doc: dict) -> dict:
     """Stage c from a carried Territories document: the routes sent (up to ``MAX_ROUTES``), ordered by the blind judge's rank (unranked last, then in
     the order they were sent), the first one chosen by default and flagged for Gate 2. ``from_territories`` says where they came from, how many
@@ -214,10 +220,10 @@ def stage_c_from_document(doc_id: str, doc: dict) -> dict:
     reasons = {}
     for i in order:
         t = by_id[i]
-        reasons[i] = (f"Ranked {ORDINALS[t['rank'] - 1] if isinstance(t.get('rank'), int) and 1 <= t['rank'] <= len(ORDINALS) else 'by'} by the Territories judge" if isinstance(t.get("rank"), int) else "Greenlit in Territories") + (f"; {t['tier']}" if t.get("tier") else "")
+        reasons[i] = (f"Ranked {ORDINALS[t['rank'] - 1] if isinstance(t.get('rank'), int) and 1 <= t['rank'] <= len(ORDINALS) else 'by'} by the blind judge" if isinstance(t.get("rank"), int) else f"Greenlit in {SOURCE_TOOL}") + (f"; {t['tier']}" if t.get("tier") else "")
     return {"stage": "c", "produced_by": "deck.from_territory (a carried Territories document, no model call)", "territories": terr,
-            "ranking": {"order": order, "reasons": reasons, "by": "the Territories blind judge's rank (advisory, not a decision)"},
-            "chosen": order[0], "chosen_by": "default: the Territories judge's first choice among the routes sent, flagged for Gate 2",
+            "ranking": {"order": order, "reasons": reasons, "by": "the blind judge's rank (advisory, not a decision)"},
+            "chosen": order[0], "chosen_by": "default: the blind judge's first choice among the routes sent, flagged for Gate 2",
             "from_territories": {k: v for k, v in {"document": doc_id, "count": len(terr), "greenlit_by": by or None, "not_chosen": len(not_chosen),
                                                    "held_back": len(live) - len(order), "names": [r["name"] for r in terr]}.items() if v is not None}}
 

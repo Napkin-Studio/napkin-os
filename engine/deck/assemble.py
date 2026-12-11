@@ -11,7 +11,7 @@ import datetime as _dt
 import json
 import re
 
-from . import intake, less_text, profiles, spec, storyline_edit
+from . import from_territory, intake, less_text, profiles, spec, storyline_edit
 from .inputs import answered_question
 from .refs import Resolver, answer_text, fmt, prompt_sentences
 
@@ -1210,10 +1210,12 @@ def _insight(b: dict, judge: dict | None, inp):
     blocks += [{"kind": "small", "text": e["text"], "refs": list(e.get("refs") or []), **_aside("evidence"), **({"evidence": True} if n == fig else {})}
                for n, e in enumerate(ev)]
     v = verdicts.get(chosen)
-    note = (f"Insight {chosen} of {len(cands)}, chosen by {by}." + (f" Writer's pick: {writer}." if writer != chosen else "")
-            + (f" Why: {ins['why']}" if ins.get("why") else "") + (f" Judge: {v['paraphrase']}" if v and v["paraphrase"] else "")
-            + (" Every candidate failed the judge: " + " | ".join(f"{i}: {x['reason']}" for i, x in verdicts.items()) if needs_human else "")
-            + (" " + ins["note"] if ins.get("note") else ""))
+    plain = _candidate_words([str(x["id"]) for x in cands])
+    note = (f"Insight: candidate {plain['n'][chosen]} of {len(cands)}, chosen by {by}."
+            + (f" Writer's pick: candidate {plain['n'][writer]}." if writer != chosen else "")
+            + (f" Why: {plain['say'](ins['why'])}" if ins.get("why") else "") + (f" Judge: {plain['say'](v['paraphrase'])}" if v and v["paraphrase"] else "")
+            + (" Every candidate failed the judge: " + " | ".join(f"{plain['name'](i)}: {plain['say'](x['reason'])}" for i, x in verdicts.items()) if needs_human else "")
+            + (" " + plain["say"](ins["note"]) if ins.get("note") else ""))
     title = ins.get("title") or "The insight"
     if b.get("sourced") and chosen != writer:   # deck-carry fix 2: the title stage b wrote is the writer's pick's; the chosen one says its own
         title = next((sent(c[k]) for k in ("observation", "tension") if len(str(c.get(k) or "").split()) <= 16 and str(c.get(k) or "").strip()), title)
@@ -1225,6 +1227,22 @@ def _insight(b: dict, judge: dict | None, inp):
               "judge_pass": bool(passing) if judged else None, "needs_human": needs_human}
     listed = [{**x, "chosen": str(x["id"]) == chosen, **({"judge": verdicts[str(x["id"])]} if str(x["id"]) in verdicts else {})} for x in cands]
     return slide, record, listed
+
+
+def _candidate_words(ids: list) -> dict:
+    """The insight candidates as the presenter reads them (UAT G5, 113: the notes said 'Insight c_category of 3' and 'c_behaviour: Swap in
+    "[client]"'): each by its place ('candidate 2'), never its id, in the build's words too; the judge's '[client]' test placeholder said as
+    'another brand'. ``{n: {id: place}, name(id), say(text)}``."""
+    n = {i: k + 1 for k, i in enumerate(dict.fromkeys(ids))}
+    name = lambda i: f"candidate {n[str(i)]}" if str(i) in n else "another candidate"   # noqa: E731
+    coded = sorted((i for i in n if re.search(r"[_\d]", i)), key=len, reverse=True)   # an id that reads as a code ('c_category', 'IC4'), not a word ('a')
+    pat = re.compile(r"(?<![\w-])(" + "|".join(re.escape(i) for i in coded) + r")(?![\w-])") if coded else None
+
+    def say(t) -> str:
+        t = str(t or "")
+        t = pat.sub(lambda m: name(m.group(1)), t) if pat else t
+        return re.sub(r"\[\s*client\s*\]", "another brand", t, flags=re.I)
+    return {"n": n, "name": name, "say": say}
 
 
 #: The measurement slide's notes label over the 'How' column, when the column left the slide for length.
@@ -1477,7 +1495,7 @@ def _own_sketch(t: dict) -> str:
 
 
 def _from_territories_block(ft, territories=None) -> list:
-    """'Two routes from Territories' on the recommendation slide, with who greenlit them and how many were not chosen. Nothing when the deck wrote its own.
+    """'Two routes from Ideation' on the recommendation slide, with who greenlit them and how many were not chosen. Nothing when the deck wrote its own.
     The routes are named as stage c holds them now (``territories``): a route the person renamed at gate 2 goes by its new name, and a route
     the team brought itself is said as the team's own (UAT golden run 2026-11-29: the footnote named the route by the name it had before gate 2)."""
     if not isinstance(ft, dict) or not ft.get("count"):
@@ -1490,7 +1508,7 @@ def _from_territories_block(ft, territories=None) -> list:
     by = f", greenlit by {ft['greenlit_by']}" if ft.get("greenlit_by") else ""
     left = f" {_n(ft['not_chosen']).capitalize()} more {'was' if ft['not_chosen'] == 1 else 'were'} not chosen." if ft.get("not_chosen") else ""
     mine = f" Our own route{'s' if len(own) != 1 else ''}: {', '.join(own)}." if own else ""
-    return [{"kind": "small", "text": f"{_n(n).capitalize()} route{'s' if n != 1 else ''} from Territories{by}: {', '.join(names)}.{left}{mine}", "basis": "meta",
+    return [{"kind": "small", "text": f"{_n(n).capitalize()} route{'s' if n != 1 else ''} from {from_territory.SOURCE_TOOL}{by}: {', '.join(names)}.{left}{mine}", "basis": "meta",
              **_aside("also")}]   # where the routes came from: the presenter says it, so a lean slide that runs long moves it to the notes
 def brief_gaps(inp, st: dict) -> list:
     """brief gaps (spec.BRIEF_GAPS): what is wrong with or missing from the brief. The brief tool's list when the brief carries one; else

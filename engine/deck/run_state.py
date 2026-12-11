@@ -317,7 +317,7 @@ def items_for(row: str, stages: Path, summary: dict | None, current: str | None,
         if validation is not None:
             out.append(_item(f"All checks · {validation.get('errors', 0)} errors, {validation.get('warnings', 0)} warnings", "done"))
         else:
-            out.append(_item("The engine's code checks · checking the whole deck now", "now"))
+            out.append(_item("Checks · reading the whole deck now", "now"))
         out.extend(_item(f"{w}: written", "done") for w in written)
     return out
 

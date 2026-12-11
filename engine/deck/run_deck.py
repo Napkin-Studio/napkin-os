@@ -1064,14 +1064,36 @@ def working_notes(deck: dict, findings: list | None = None) -> str:
                   for r in open_] or ["- None."]
         lines += ["", f"{n_ans} of {sum(1 for r in cov if r['status'] != 'rule')} requirements are answered on a presented slide. "
                       + ("The coverage table is built behind the story." if (m.get("requirement_coverage") or {}).get("table") else
-                         f"Ask for the coverage table ({(m.get('requirement_coverage') or {}).get('table_id')}) to build it."), ""]
+                         "Ask for the coverage table to build it."), ""]
     held = {it["id"]: it for it in deck.get("reserve") or [] if isinstance(it, dict) and it.get("id")}
     on_held = [f for f in findings or [] if isinstance(f, dict) and f.get("slide") in held]
     if on_held:
         lines += [f"## Checks on slides held in the reserve ({len(on_held)})", "",
                   "Not in the presented deck, so not on the Review: fix these when you ask for the slide.", ""]
-        lines += [f"- {held[f['slide']].get('title') or f['slide']} ({f['slide']}): {f.get('message') or f.get('check')}" for f in on_held] + [""]
+        lines += [f"- {str(held[f['slide']].get('title') or 'A slide held back').rstrip('.')}: {plain_check(f.get('message') or f.get('check'))}" for f in on_held] + [""]
     return "\n".join(lines)
+
+
+_FACT_KEYED = re.compile(r"\bf_[A-Z0-9]{6,}\s*\(([A-Za-z0-9_.]+)\)")
+_FINDING_ID = re.compile(r"\bfi_[A-Za-z0-9_]{4,}")
+_FACT_ID = re.compile(r"\bf_[A-Z0-9]{6,}\b")
+
+
+def plain_check(msg) -> str:
+    """A check's message for the working notes, in words a person reads (UAT G5, 113: 'f_TWNEGAPD22JN (consumer.x_gen_z_consideration.coca_cola)'
+    and 'fi_ask_ask_01M9G64T68GB55002' in the downloaded notes): a research fact by what it is about, a finding as a research finding, the
+    build's 'ref' as a source. Nothing else is reworded."""
+    t = str(msg or "")
+
+    def about(m) -> str:
+        segs = [x for x in m.group(1).split(".")[1:] if x] or m.group(1).split(".")
+        ws = [re.sub(r"^x_", "", x).replace("_", " ").strip() for x in segs]
+        return "the research figure on " + ", ".join(w for w in ws if w)
+    t = _FACT_KEYED.sub(about, t)
+    t = _FINDING_ID.sub("a research finding", t)
+    t = _FACT_ID.sub("a research figure", t)
+    t = re.sub(r"\bcited by no ref\b", "cited by no source", t)
+    return t
 
 
 def _write_working_files(out: Path, deck: dict, findings: list | None = None) -> None:
@@ -1140,10 +1162,11 @@ def _unplaced_needs(st: dict) -> list:
     out = []
     for g in stages.unplaced_messages(st.get("d"), (st.get("a") or {}).get("requirements")):
         what = " ".join(g["text"].split())
-        what = what if len(what) <= 100 else what[:100].rsplit(" ", 1)[0]
-        text = (f"Held: brief message {g['req']} ({what}): no slide carries its line \u201c{g['line']}\u201d; give it to a piece of work, or agree with the "
-                "client it can go" if g["line"] else
-                f"Held: brief message {g['req']} ({what}): no line of the work carries it; write one for a piece of work, or agree with the client it can go")
+        what = what if len(what) <= 100 else what[:100].rsplit(" ", 1)[0].rstrip(",;:") + "\u2026"
+        # UAT G5 (113): it said 'Held: brief message r10 (...)': the requirement's id is the build's, the person reads the message itself
+        text = (f"Held: the brief's message \u201c{what}\u201d: no slide carries its line \u201c{g['line']}\u201d; give it to a piece of work, or agree with "
+                "the client it can go" if g["line"] else
+                f"Held: the brief's message \u201c{what}\u201d: no line of the work carries it; write one for a piece of work, or agree with the client it can go")
         out.append({"req": g["req"], "line": g["line"], "text": text})
     return out
 
