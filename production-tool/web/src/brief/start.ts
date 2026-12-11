@@ -37,9 +37,13 @@ export async function briefChoices(src: BriefSource): Promise<{ items: OsBriefIt
 export function carriedBrief(from: SpunOffFrom, upstream: Record<string, Record<string, unknown>> | undefined): OsBriefRead | null {
   const data = upstream?.[from.document_id]
   if (!data || typeof data !== 'object') return null
-  // A research parent comes through as the Research node it is (brief/research.ts), never as a brief.
+  // A research parent comes through as the Research node it is (brief/research.ts), never as a brief. Its findings and pinned
+  // facts were carried as members, beside the data (SpunOffFrom.findings, .facts): put back where the OS's read has them.
   const research = isResearch(data)
-  return { documentId: from.document_id, title: parentTitle(data, from.title, research ? 'Research' : 'Brief'), appId: research ? RESEARCH_APP_ID : BRIEF_APP_ID, dataSha256: from.data_sha256, version: from.version, data }
+  const full = research && (from.findings?.length || from.facts)
+    ? { ...data, projection: { findings: Object.fromEntries((from.findings ?? []).map((f, i) => [typeof f.id === 'string' ? f.id : `f${i}`, f])), pins: from.facts ?? 0 } }
+    : data
+  return { documentId: from.document_id, title: parentTitle(data, from.title, research ? 'Research' : 'Brief'), appId: research ? RESEARCH_APP_ID : BRIEF_APP_ID, dataSha256: from.data_sha256, version: from.version, data: full }
 }
 
 /** Bring the brief this project was born with: its Brief node alone (brief/canvas.ts bringBrief), made from the carried

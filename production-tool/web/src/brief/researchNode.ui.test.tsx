@@ -97,6 +97,19 @@ describe('a research parent becomes a Research node, never a brief', () => {
     expect(newBrief(carried, 'spinoff').research).toBeTruthy()
   })
 
+  it('a spin-off carries the findings and facts as members, beside the data: the node reads them from there', () => {
+    // data.upstream holds no projection: the findings come in SpunOffFrom (clan-store spunOffFrom, shared/findings.yaml).
+    const { projection, ...carriedData } = DATA
+    const findings = Object.entries(projection.findings).map(([id, f]) => ({ id, ...f }))
+    const from = { document_id: 'r-uuid', data_sha256: SHA('b'), title: 'Fernway Oat launch · Production', version: 1, findings, facts: 3 }
+    const n = newBrief(carriedBrief(from, { 'r-uuid': carriedData })!, 'spinoff')
+    expect(n.research?.findings?.map((f) => f.n)).toEqual([1, 2])
+    expect(n.research?.rejected).toBe(1)
+    expect(n.research?.headline_tag).toBe('F1 · 2 pins')
+    expect(n.research?.pins).toBe(3)
+    expect(JSON.stringify(n)).not.toContain(REJECTED)
+  })
+
   it('validates against the document contract', () => {
     const doc = loadJson<ProductionDocument>('examples/document.briefs.json')
     const n = newBrief(read(), 'spinoff')

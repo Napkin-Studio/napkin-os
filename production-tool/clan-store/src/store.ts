@@ -80,6 +80,11 @@ export interface SpunOffFrom {
   /** The parent's version as its app says it: its approve decisions carried in this project's chain, at least 1
    *  (Brief Maker's "v2": the same count its docVersion() makes, the parent's own address being `<id>#…`). */
   version: number
+  /** The findings the parent carried as its member (shared/findings.yaml: a research's, which data.upstream does not hold),
+   *  in its order; absent when it carried none (features/pt-upstream-node-open.clan). */
+  findings?: Record<string, unknown>[]
+  /** How many facts it carried pinned (shared/facts.yaml); absent when none. */
+  facts?: number
 }
 
 /**
@@ -465,7 +470,17 @@ export class ClanDocumentStore implements DocumentStore, ClanStoreApi {
     if (!c?.document_id || !c.data_sha256) return null
     const chain = (parseYaml(this.need().entry('agent/decision-chain.yaml')) ?? {}) as { decisions?: ChainEntry[] }
     const approvals = approvalsCarried(chain.decisions ?? [], c.document_id)
-    return { document_id: c.document_id, data_sha256: c.data_sha256, title: m.title ?? '', version: Math.max(1, approvals) }
+    // A spin-off carries the parent's members beside its data: a research's findings and pinned facts live there, not in
+    // data.upstream, and its Research node reads them (web brief/research.ts). An entry that is not there is none.
+    const member = (path: string, key: string): Record<string, unknown>[] => {
+      try {
+        const v = ((parseYaml(this.need().entry(path)) ?? {}) as Record<string, unknown>)[key]
+        return Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)) : []
+      } catch { return [] }
+    }
+    const findings = member('shared/findings.yaml', 'findings')
+    const facts = member('shared/facts.yaml', 'facts').length
+    return { document_id: c.document_id, data_sha256: c.data_sha256, title: m.title ?? '', version: Math.max(1, approvals), ...(findings.length ? { findings } : {}), ...(facts ? { facts } : {}) }
   }
 
   async exportClan(): Promise<Uint8Array> {

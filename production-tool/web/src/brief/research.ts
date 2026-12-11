@@ -105,7 +105,7 @@ export function researchCopy(data: unknown): ResearchCopy {
   const notResearched = arr(r.not_researched).filter(isRec).slice(0, 6)
     .map((x) => cut(`${LENS[str(x.lens)] ?? str(x.lens)}${str(x.market) ? ` · ${MARKET[str(x.market)] ?? str(x.market)}` : ''}: ${str(x.reason)}`, 300))
   const client = isRec(c.client_org) && isRec(c.client_org.value) ? str(c.client_org.value.name) : ''
-  const pins = isRec(proj.pins) ? Object.keys(proj.pins).length : 0
+  const pins = isRec(proj.pins) ? Object.keys(proj.pins).length : typeof proj.pins === 'number' ? proj.pins : 0
   const tag = tagOf(head.cites, findingNo)
   return {
     ...(client ? { client: cut(client, 120) } : {}),
