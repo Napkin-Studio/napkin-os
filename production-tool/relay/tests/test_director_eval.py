@@ -533,8 +533,7 @@ KILBEG = ("Soft gold light spills over a calm sea and a white lighthouse on the 
 def test_the_count_cases_are_the_five_the_design_names_and_said_so():
     from eval.director_eval import unrecorded
     assert set(COUNT) == {"count_exact_6_at_30", "count_exact_8_at_30", "count_8_at_6_refused", "script_moments_only", "coverage_added"}
-    assert set(COUNT) - {"count_8_at_6_refused"} <= set(unrecorded(load()))
-    assert "count_8_at_6_refused" not in unrecorded(load())
+    assert not set(COUNT) & set(unrecorded(load()))
     assert "shotCount" in director("director.v20").system_for("shot_list") and "addShots" in director("director.v20").system_for("shot_list")
 
 
@@ -647,3 +646,14 @@ def test_v21_film_frames_score_only_scene_two_and_the_room_is_held_after_dex():
     out = answer(room, load(), "director.v21", Replay(_picks_reply(room, [("tom_back", "from behind"), ("nora_back", "from behind")])))
     assert [a["name"] for a in out["added"]] == ["tom_back"]  # one character slot left: the second addition goes
     assert all(score(room, out).values())
+
+
+def test_the_v21_count_recordings_pass_every_check():
+    """Recorded once on the owner's say (2026-12-11, Opus 5.5, director.v21, four calls through the local login backend):
+    exactly 6 and 8 shots at 30 s, the script's own moments with addShots false, coverage added with addShots true."""
+    rows = table(load(), ["director.v21"])["director.v21"]
+    for cid in ("count_exact_6_at_30", "count_exact_8_at_30", "script_moments_only", "coverage_added"):
+        assert rows[cid] and all(rows[cid].values()), (cid, rows[cid])
+    assert rows["count_exact_8_at_30"]["exact_count"] and rows["count_exact_8_at_30"]["no_added_shots"]
+    assert rows["coverage_added"]["coverage_added"]
+    assert rows["count_8_at_6_refused"] == {"refused": True}
