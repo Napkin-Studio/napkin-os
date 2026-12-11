@@ -5371,7 +5371,10 @@ var DeckBooth = (function () {
       // the newest entry in force is the one Undo takes back; when it is itself an undo, taking it back puts the change back (Redo). An
       // entry the last build skipped is not on the slide: it says so (Not applied, with why), and Undo never names it.
       var sk = now.skips[e.id], top = !!now.last && now.last.id === e.id;
-      return { id: e.id, who: whoSays(e.by), did: DID[e.op], before: str(e.before), after: str(e.after), note: str(e.note), at: str(e.at), undo: top, redo: top && e.op === 'undo',
+      // G3 63: attaching a source writes a words entry with the same words: it is said as the source attached, never as changed words
+      var src = e.op === 'words' && arr(e.refs).length && cleanLine(e.after) === cleanLine(e.before);
+      var srcName = src ? arr(e.refs).map(function (r) { var c = DeckSources.cardOf(data, r); return c ? str(c.title) : ''; }).filter(Boolean).join(', ') : '';
+      return { id: e.id, who: whoSays(e.by), did: src ? 'Attached a source' + (srcName ? ': ' + srcName : '') : DID[e.op], source: !!src, before: str(e.before), after: str(e.after), note: str(e.note), at: str(e.at), undo: top, redo: top && e.op === 'undo',
         skipped: sk && !sk.quiet ? skipWhy(sk.why) : '', quiet: !!(sk && sk.quiet) };
     });
     // what the newest entry did, for the line under the words (and its Undo): words, a source attached, written again, an undo
@@ -8502,7 +8505,7 @@ var DeckSources = (function () {
     // History is open while it holds anything, so Undo is in sight (it is also on the line under the words, right after a change)
     var hist = bFold('data-part-history' + (m.history.length ? ' open' : ''), 'History', m.history.length ? String(m.history.length) : '', '<div class="phist" data-part-history-list>' + (m.history.length ? m.history.map(function (r) {
       return '<div class="check"' + (r.skipped ? ' data-part-skipped' : '') + '><span class="tick ' + (r.skipped ? 'warn' : 'ok') + '" aria-hidden="true">' + (r.skipped ? '!' : '✓') + '</span><span><b>' + esc(r.who) + '</b> · ' + esc(r.did) + (r.note ? ' <span class="note">(“' + esc(r.note) + '”)</span>' : '') +
-        '<br>“' + esc(r.after) + '”<br><span class="note">Was “' + esc(r.before) + '”</span>' + (r.skipped ? '<br><span class="note">Not applied: ' + esc(r.skipped) + '</span>' : r.quiet ? '<br><span class="note">Not on the slide: a later change took its place.</span>' : '') + '</span></div>' +
+        (r.source ? '' : '<br>“' + esc(r.after) + '”<br><span class="note">Was “' + esc(r.before) + '”</span>') + (r.skipped ? '<br><span class="note">Not applied: ' + esc(r.skipped) + '</span>' : r.quiet ? '<br><span class="note">Not on the slide: a later change took its place.</span>' : '') + '</span></div>' +
         (r.undo && !E ? '<div class="bv-acts"><button type="button" class="btn sm" data-part-undo="' + esc(m.id) + '">' + (r.redo ? 'Redo' : 'Undo') + '</button></div>' : '');
     }).join('') : bnote('Nothing changed on this line yet.')) + '</div>');
     return '<section class="bview" data-booth-view="part" data-part-view="' + esc(m.id) + '" aria-label="What you picked">' + crumb + chips +
@@ -8529,7 +8532,10 @@ var DeckSources = (function () {
       var text = cur.text != null ? cur.text : bp.text, rp = DB.editPatch(s.raw, p.id, 'words', { before: text, after: text, refs: [a.partRef] }, meNow(), now(), editId('ed'));
       var ac = DeckSources.cardOf(s.raw, a.partRef);   // package 68: one of the document's own sources, from its clan lineage
       if (rp) { PENDING.edits.push(rp.review.edits[rp.review.edits.length - 1]); put(rp, 'attach a source to ' + p.id, 'a source from the document for the line: ' + ac.where + ', ' + ac.title);
-        toast(ac.kind === 'finding' && ac.state && ac.state.tone === 'warn' ? 'Source attached. The finding still needs a person’s check: open it in Built from to check it.' : 'Source attached. The deck counts it when it is built again.'); }
+        var still = DeckSources.figures(s.raw, p.id, text).filter(function (r) { return r.state === 'none' && (Array.isArray(ac.numbers) ? ac.numbers : []).indexOf(r.figure) < 0; }).map(function (r) { return r.figure; });   // G3 63
+        toast(ac.kind === 'finding' && ac.state && ac.state.tone === 'warn' ? 'Source attached. The finding still needs a person’s check: open it in Built from to check it.'
+          : still.length ? 'Source attached. It does not state ' + still.join(', ') + ', so ' + (still.length === 1 ? 'that figure still needs' : 'those figures still need') + ' a source that states ' + (still.length === 1 ? 'it' : 'them') + ', or your word.'
+          : 'Source attached. The deck counts it when it is built again.'); }
       view.psrc = null; render();
       return true;
     }
@@ -9078,9 +9084,12 @@ var DeckSources = (function () {
       }).join('');
     }).join('') + '</div>' : '';
     var figs = m.numbers.length ? '<div class="u-mt" data-part-figures><div class="eyebrow dark">Figures on it</div>' + m.numbers.map(function (r) {
+      // G3 63: a source attached to the line that does not state the figure does not back it (the check is never loosened): said so plainly
+      var noneOn = r.state === 'none' && m.cards.some(function (c) { return !c.missing; });
       var said = r.state === 'cited' ? 'From its source:' : r.state === 'slide' ? 'From a source cited on this slide:' : r.state === 'stated' ? 'Not cited on the line yet. A source this deck holds states it:'
-        : r.state === 'vouched' ? 'You vouch for it: it shows as yours, not as sourced.' : '';
-      var acts = r.state === 'none' ? '<div class="bv-acts"><button type="button" class="btn sm" data-part-src="' + esc(m.id) + '" data-part-figure-add="' + esc(r.figure) + '">No source: add one</button></div>'
+        : r.state === 'vouched' ? 'You vouch for it: it shows as yours, not as sourced.'
+        : noneOn ? 'No source on this line states ' + r.figure + ', so it still needs you. Attach a source that states it, or vouch for it.' : '';
+      var acts = r.state === 'none' ? '<div class="bv-acts"><button type="button" class="btn sm" data-part-src="' + esc(m.id) + '" data-part-figure-add="' + esc(r.figure) + '">' + (noneOn ? 'Attach one that states it' : 'No source: add one') + '</button></div>'
         : r.state === 'stated' ? '<div class="bv-acts">' + r.cards.map(function (c) { return '<button type="button" class="btn sm" data-part-ref="' + esc(c.ref) + '">Attach ' + esc(DeckSources.clip(c.title, 40)) + '</button>'; }).join('') + '</div>' : '';
       return '<div class="bv-fig" data-part-figure="' + esc(r.figure) + '"><p class="bv-p"><b>' + esc(r.figure) + '</b>' + (said ? ' <span class="note">' + esc(said) + '</span>' : '') + '</p>' + DeckSources.listHtml(r.cards) + acts + '</div>';
     }).join('') + '</div>' : '';
