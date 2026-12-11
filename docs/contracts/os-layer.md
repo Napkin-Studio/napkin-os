@@ -1427,6 +1427,41 @@ freely, never redefine.
   and nothing of the document leaves the server. The families the apps link
   from Google Fonts (Geist, Geist Mono, Newsreader) are installed in the web
   image (`fonts/`, `licences/fonts.toml`), so the PDF keeps the page's look.
+- `/story`, `/story/row?id=`, `/story/part?path=` (features/decisions-panel-plain.clan,
+  2026-12-10): the Decisions panel's story, built from `/decisions`' view once
+  per version and cached with it (`napkin_host::ops::story`). The host sends
+  structure and facts, never sentences; the shell writes the words
+  (`app/src/shell/decisions/story/words.ts`, agent names from roles.js).
+  - `/story`: `{document_id, version, lock, todo, rows, parts, parts_total,
+    linked {from, used}, cost?, unknown?, problem?}`. `rows` are the
+    document's own decisions, oldest first (the chain's order read backwards,
+    never the stamps), grouped: one agent run while its steps fall within
+    5 minutes and no person acts between; a person's repeated answer or edit
+    on one part within 2 minutes. A row carries `who`, the raw `agent`,
+    `kind` and `action` of its main step, `step` (start, answer, lock, unlock,
+    used, edit, agree, disagree, attach, detach, spinoff, extract, capture,
+    score, review, questions, draft, rewrite, flag, pass, research, build,
+    finding, other), `n`, `tally` by step, `written`, `parts` (`{path,
+    label}`), `run` (earlier drafting agent rows), `text` (a lone decision's
+    words), `prompt`, `flags` (`same_words`), `used_in`, `repeats`. Carried
+    decisions (from the parent's last decision on) are not rows; `linked`
+    names the parent and attached documents and where this one was used.
+    `cost` is present only when the document's own data (not `upstream`)
+    holds leaf `usage` objects with `usd > 0`: `{total, calls, estimated,
+    by_model, by_step, carried}`.
+  - `/story/row`: `{steps, changes, qa, prompt?}` for one row: steps by kind
+    with every part; each rewrite's `was`/`now` against the part's words
+    just before it and the reviewer's note it answered (`same` when
+    unchanged); answers matched to the questions a `propose` listed; the
+    prompt from `brief_input`, a person's `intake.messages[…].text`, or a
+    deck's `inputs.prompt.text`, cut at 20,000 characters. Prompts are never
+    in the cached `/story` body.
+  - `/story/part`: `{path, label, now?, events}`, every event on the part
+    (draft, rewrite, flag, pass, extract, answer) with its words, `because`,
+    `ask`, `basis`, `certainty`, `would_change_if`, `together` and `same`.
+  napkin-web builds the story in the background lane when a document opens
+  or changes, behind the flag `decisions_story` (also told to the shell in
+  `/api/session`).
 - On the server, `/api-proxy` becomes a dispatch into the handler registry. The
   desktop keeps the transport; it does not assemble prompts.
 
@@ -2076,7 +2111,8 @@ production is never slimmed, clan-sdk produces full files).*
   full rebuild's. Either way, the file is a complete `.clan`.
 
 The flags live in `<root>/.napkin/flags.json`, read at start and every 10 s
-(features/phase-0b-gens.clan). Turn them on one at a time, on UAT first:
+(features/phase-0b-gens.clan). `tours` (off by default, features/guided-tours.clan)
+is not a storage switch: with it off `/me/tours` answers `404` (section 14). Turn them on one at a time, on UAT first:
 
 1. Deploy with every flag off: the reader release, and the rollback floor.
 2. `frame_cache`. Watch for at most 5 frame 403s a day.
@@ -2525,3 +2561,38 @@ style switch `null` puts it back to the default), `rev`, `published_rev`, `chang
 published_by/at}}`. Wordmarks are files under `_people/logos/<id>/wordmark-<sha256-8>.svg`;
 an old one is kept when replaced. Unknown keys are refused on write and
 ignored on read.
+
+## 14. Per-person preferences: tours (napkin-web only)
+
+What each person has seen of the guided tours (features/guided-tours.clan), so
+it follows them across browsers. Under `/api`, on the cookie session, not
+tenant-addressed: the person is the signed-in account, and in anonymous mode
+the tenant cookie's tenant. Every route is `404 {ok:false, error:"Tours are off
+on this server."}` while the runtime flag `tours` is off (section 8.6); with no
+session in accounts mode the identity layer answers `401`. Errors keep the
+`{ok:false, error:"message"}` shape.
+
+| Route | Does |
+|---|---|
+| `GET /me/tours` | Anyone with a session (the anonymous tenant is its own person): `{on:true, existing, seen:{key:'offered'\|'skipped'\|'done'}}`. `404 {ok:false,error}` while the runtime flag `tours` is off. |
+| `POST /me/tours {key, state}` | Records it; a state never goes down (done > skipped > offered). `200` + the same body; `400` bad key or state, a body over 2 KB, or more than 200 keys. Keys: `welcome`, `quick:<tool>`, `pro:<tool>:<chapter>` (`<tool>` one of `brief`, `research`, `ideation`, `deck`, `prod`; `<chapter>` is `[a-z0-9-]{1,40}`). Stored at `<data>/_prefs/<sha256(person)[..32]>.json`, never in `people.json`. `existing` is decided once: on the list before `<data>/_prefs/tours-since` and not claimable. |
+
+**Store.** `<NAPKIN_WEB_DATA>/_prefs/<first 32 hex of sha256(person)>.json` is
+`{v:1, person, existing, created_at, tours:{<key>:{state, at}}}`, replaced whole
+(tmp + rename) under a per-process lock, merging on write. It is outside every
+workspace, and the file name is a hash, never the person. Two web tasks writing
+the same person at the same instant can lose one key (the volume is shared, the
+lock is not); the shell offers a tour at most once per key, so the cost is one
+repeat offer.
+
+**`existing`.** Decided once, when the person's file is first made, and never
+changed after. `<data>/_prefs/tours-since` (RFC 3339, written once the first
+time a route runs with the flag on; logged as `tours since`) is the line between
+old hands and new people:
+
+- Anonymous mode: `false`.
+- Accounts mode with a people list: `true` when the person is on the list with
+  `added_at` before `tours-since` and is not `claimable`; `false` when they were
+  added after it, or are `claimable`; `true` when they are not on the list (an
+  admin, say).
+- Accounts mode without a list: `true` (never ambush).

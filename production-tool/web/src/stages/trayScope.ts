@@ -9,7 +9,7 @@
 
 import type { DirectorAddition, LinkEndpoint, ProductionDocument } from '../contracts/types'
 import { withBrief } from '../brief/model'
-import { shotRefSet, type ShotRefFrom } from '../jobs/select'
+import { offeredFrames, shotRefSet, type ShotRefFrom } from '../jobs/select'
 import { byOwnId, cd } from '../canvas/sceneRead'
 import type { ElementLike } from '../canvas/core/canvasAdapter'
 import { refName } from '../model/selectors'
@@ -38,8 +38,9 @@ export function sketchOf(els: readonly ElementLike[], ids: readonly string[]): s
   return undefined
 }
 
-/** The rows a sketch area's links add, leaving out what the selection already sends. */
-export function linkedRows(doc: ProductionDocument, sketchId: string | undefined, els: readonly ElementLike[], selected: readonly string[]): LinkedRow[] {
+/** The rows a sketch area's links add, leaving out what the selection already sends. `offer`: the tray's "Claude may add
+ *  pictures" (a linked Film's frames go only while it is on). */
+export function linkedRows(doc: ProductionDocument, sketchId: string | undefined, els: readonly ElementLike[], selected: readonly string[], offer = true): LinkedRow[] {
   if (!sketchId) return []
   const chosen = new Set(selected.flatMap((id) => {
     const c = cd(els.find((e) => e.id === id))
@@ -69,6 +70,16 @@ export function linkedRows(doc: ProductionDocument, sketchId: string | undefined
     }
     if (it.kind === 'text' && it.words?.trim()) {
       rows.push({ key, item: it, label: `${it.label} · ${it.role} (linked)`, elIds: [], goes: 'goes as words' })
+      continue
+    }
+    // A linked Film (or ad render) offers its chosen frames to Claude, which adds those it has a reason for
+    // (features/pt-link-anything.clan); never the video itself.
+    if (it.kind === 'video' || it.kind === 'render') {
+      const n = offeredFrames(doc, [it]).length
+      const label = `${it.label} · ${it.role} (linked)`
+      if (!n) rows.push({ key, item: it, label, elIds: [], off: 'no chosen frames yet' })
+      else if (!offer) rows.push({ key, item: it, label, elIds: [], off: 'Claude may add pictures is off' })
+      else rows.push({ key, item: it, label, elIds: [], goes: `offers ${n} ${n === 1 ? 'frame' : 'frames'}: Claude adds the ones it needs` })
       continue
     }
     if (it.kind === 'document') {

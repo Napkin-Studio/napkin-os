@@ -251,7 +251,8 @@ def test_the_recorded_fizzwell_deck_puts_r20_on_the_needs_a_person_list(monkeypa
     assert [(n["kind"], n["req"], n["line"]) for n in need] == [("message_unplaced", "r20", R20_LINE)]
     deck = json.loads((out / "deck.json").read_text())
     listed = [x for x in deck["meta"]["needs_you"] if x["kind"] == "message_unplaced"]   # the reserve rule: the list is data (meta.needs_you)
-    assert [x["text"] for x in listed] == [need[0]["text"]] and "r20" in listed[0]["text"] and R20_LINE in listed[0]["text"]
+    assert [x["text"] for x in listed] == [need[0]["text"]] and R20_LINE in listed[0]["text"]
+    assert "r20" not in listed[0]["text"], "UAT G5 (113): the person reads the brief's message, never the requirement's id"
     assert "proudly from Northern Ireland" in need[0]["text"] and "TBC" not in need[0]["text"]
     errs = [f for f in json.loads((out / "validation.json").read_text()) if f["check"] == "message_carried" and f["level"] == "error"]
     assert [f["message"].split(":")[0] for f in errs] == ["r20"]
@@ -263,4 +264,5 @@ def test_the_recorded_fizzwell_deck_puts_r20_on_the_needs_a_person_list(monkeypa
     row = next(r for r in cov["rows"] if r["id"] == "r20")
     assert row["status"] == "held" and row["line"] == R20_LINE and row["slides"] == []
     assert cov["open"] == sum(1 for r in cov["rows"] if r["status"] in ("unanswered", "held"))
-    assert "r20 (message)" in (out / "working_notes.md").read_text()
+    notes = (out / "working_notes.md").read_text()
+    assert "- Message: " in notes and "r20 (message)" not in notes   # UAT RT3: a requirement in words, never its id

@@ -227,3 +227,21 @@ def test_an_undo_takes_back_the_ask_it_names_as_every_undo_of_review_edits_does(
     old = _clean([_again("s04", "T", 1), _again("s04", "T", 2), _undo("s04")], slide_level._clean_edit)   # an older page named none
     rows = slide_level.apply_again({"order": ["s04"], "slides": {"s04": {"title": "T", "blocks": []}}}, old, tmp_path)
     assert [(r["id"], r["undone"]) for r in rows] == [("ed1", False), ("ed2", True)]
+
+
+def test_make_this_slide_again_and_a_move_follow_their_slide_when_it_was_renumbered(tmp_path):
+    """G3 62: the ask was made on s04; a slide moved out before it, so it is s03 now. The undo, made on the page as it shows the slide
+    now, names the ask: it is undone though the ids differ, and the move finds its slide by its key."""
+    from deck.slide_edit import slide_keys
+    old = {"order": ["s01", "s04"], "slides": {"s01": {"type": "title", "title": "C", "blocks": []}, "s04": {"type": "idea", "title": "T", "blocks": []}}}
+    key = slide_keys(old)["s04"]
+    edits = _clean([{**_again("s04", "T", 1), "slide_key": key}, {**_undo("s03", 2), "undoes": "ed1", "slide_key": key}], slide_level._clean_edit)
+    now = {"meta": {}, "order": ["s01", "s03"], "slides": {"s01": old["slides"]["s01"], "s03": old["slides"]["s04"]}}
+    rows = slide_level.apply_again(now, edits, tmp_path)
+    assert rows[0]["undone"], "the undo names the ask, wherever it was asked"
+    req = tmp_path / "req.json"
+    req.write_text(json.dumps({"edits": [{**_again("s04", "Not the title now", 1), "slide_key": key}]}))
+    deck = json.loads(json.dumps(now))
+    deck["meta"]["slide_keys"] = slide_keys(deck)
+    slide_level.run(req, deck, tmp_path / "st", live=False)
+    assert deck["meta"]["slide_again"][0]["slide"] == "s03"

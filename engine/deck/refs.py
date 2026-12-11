@@ -257,15 +257,23 @@ class Resolver:
                 return (srcs[0], f"{s.get('publisher') or s.get('domain')}, \"{s.get('title')}\" ({s.get('published_at') or s.get('retrieved_at')})", s.get("uri"))
             return (ref, f"Research pin {ref}", None)
         if k == "finding":
-            return ("research_findings", f"Research findings ({self.inp.research_title}), reviewed by a person", None)
+            f = self.inp.findings.get(ref) or {}
+            title = self.inp.research_title or f.get("source_doc")
+            if f.get("kind") == "research_answer":   # deck-carry fix 1: a question a person asked of the research, as its report answers it
+                return ("research_answers", "The research's answers to the questions asked of it" + (f" ({title})" if title else ""), None)
+            return ("research_findings", "Research findings" + (f" ({title})" if title else "") + ", reviewed by a person", None)
         if k in ("docfig", "doc"):
             dk = ref[4:].split("#")[0]
             name = self.inp.docs.get(dk, {}).get("name", dk)
             return ("doc:" + dk, f"Client document: {name}", None)
         if k == "brief":
-            return ("brief", BRIEF_SOURCE, None)
-        if k == "req":
-            return ("req", "Requirement list read from the client's tender documents", None)
+            return ("brief", self._brief_label(), None)
+        if k == "req":   # G3 11: named after what the requirements were read from; a prompt-only deck has no tender documents
+            if self.inp.docs:
+                return ("req", "Requirement list read from the client's tender documents", None)
+            if self.inp.has_brief():
+                return ("req", "Requirement list read from the client's brief", None)
+            return ("req", "Requirement list read from " + self._prompt_label()[0].lower() + self._prompt_label()[1:], None)
         if k == "prompt":
             if prompt_from_brief(self.inp):
                 return ("prompt", "The client's brief, as the brief tool read it (its sentences, numbered)", None)
@@ -275,6 +283,18 @@ class Resolver:
         if k == "calc":
             return ("calc", "Calculated from the figures cited on the slide", None)
         return ("unknown", ref, None)
+
+    def _prompt_label(self) -> str:
+        return "The person's prompt" if str(self.inp.prompt_text or "").strip() else "The person's answers"
+
+    def _brief_label(self) -> str:
+        """G3 11: a brief field's source, as the run has it. The client's brief only when a brief supplied fields; else the fields were
+        read from what was given (the client's documents, or the person's prompt), and the Sources slide says that."""
+        if self.inp.has_brief():
+            return BRIEF_SOURCE
+        if self.inp.docs:
+            return "The client's documents, as read for the brief"
+        return self._prompt_label() + ", as read for the brief"
 
     def describe(self, ref: str, limit: int = 140, texts: bool = False) -> str:
         """One line for speaker notes: id, value and provenance. Free text (finding, brief field, prompt sentence, answer,

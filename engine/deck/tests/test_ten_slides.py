@@ -99,8 +99,10 @@ def test_a_pitch_presents_at_most_ten_and_holds_the_rest_as_data(monkeypatch):
     assert len(pres) == spec.PRESENT_MAX == 10
     assert "appendix" not in _types(deck)   # no divider, no To supply divider
     assert _types(deck)[len(pres):] == [t for t in _types(deck)[len(pres):] if t in ("requirement_trace", "appendix_sources")]
+    movable = deck["meta"]["present"].pop("movable")   # deck-lineup-ui: each presented slide but the cover can be moved out, by its id
     assert deck["meta"]["present"] == {"target": 10, "limit": 15, "default": 10, "ceiling": 15, "source": "the deck aims at 10",
                                        "limit_source": "a deck never presents more than 15", "presented": 10, "reserved": len(deck["reserve"])}
+    assert set(movable) <= set(deck["order"][:10]) and deck["order"][0] not in movable and len(movable) >= 5
     held = [it["type"] for it in deck["reserve"]]
     content = lambda d: sorted(d["slides"][x]["type"] for x in d["order"] if d["slides"][x]["type"] not in ("appendix", "requirement_trace", "appendix_sources"))
     assert sorted(content(deck) + held) == content(old)   # every slide the old build held is presented or in the reserve
@@ -280,18 +282,14 @@ def test_a_tender_keeps_its_mandatory_and_scored_answers_presented(cap_on):
     shown = {r for x in pres for r in x.get("requirements", [])}
     assert mandatory and not {r for it in deck["reserve"] for r in it["requirements"] if r in mandatory} - shown   # never answered only in the reserve
     F = validate.run(deck, inp)
-    team = next(it for it in deck["reserve"] if it["type"] == "team")   # the fixture's team slide is only 'to supply' cards: it waits (package 4)
-    assert team["held"] == "to_supply" and "team" not in [x["type"] for x in pres]
-    assert [f["message"].split("'")[1] for f in F if f["check"] == "criteria_map"] == ["Team and personnel"]   # every other criterion is presented
-    top = deck["meta"]["needs_you"][0]   # owner decision 3: the deck is not held back; the unanswered criterion is the top line of what needs you
-    assert top["kind"] == "criterion" and "Team and personnel" in top["text"] and "supply the team" in top["text"] and top["reserve"] == team["id"]
-    pr = deck["meta"]["present"]
-    assert pr["target"] == 10 and pr["limit"] == 15 and 10 < len(pres) <= 15 and pr["why"]
-    assert not [f for f in F if f["check"] == "pitch_length"] and [f["level"] for f in F if f["check"] == "pitch_cap"] == ["warn"]   # the tender's strict error is for its limit
-    asked, inp2 = _type_build("tender_response", st=st, present={"max_slides": len(pres)})
-    assert {f["check"] for f in validate.run(asked, inp2) if f["level"] == "error"} == {"criteria_map"}   # only the criterion that waits for a person
-    filled, inp3 = _type_build("tender_response", st=st, present={"max_slides": len(pres) + 1, "add": [team["id"]]})
-    assert validate.summary(validate.run(filled, inp3))["pass"]   # asked for, the team slide is built in and every criterion is answered
+    team = next(x for x in pres if x["type"] == "team")   # UAT 2026-12-10: a scored team criterion is answered on a presented slide, marked to fill
+    assert team["status"] == "needs_human" and not any(it["type"] == "team" for it in deck["reserve"])   # when only the person can fill it
+    assert not [f for f in F if f["check"] == "criteria_map"]   # every criterion is presented
+    pr = deck["meta"]["present"]   # the tender's own limit ('limited to 20 slides') is its target, held to the 15 ceiling
+    assert pr["target"] == pr["limit"] == 15 and len(pres) == 15 and pr.get("follows_stated")
+    assert not [f for f in F if f["check"] in ("pitch_length", "pitch_cap") and f["level"] == "error"]
+    asked, inp2 = _type_build("tender_response", st=st, present={"max_slides": 10})
+    assert len(_presented(asked)) <= 11 and "team" in [asked["slides"][x]["type"] for x in _presented(asked)]   # a person's ask is the target; the team stays
 
 
 def test_an_investor_gap_waiting_in_the_reserve_still_gets_its_question(cap_on):
@@ -660,7 +658,8 @@ def test_fold_asks_keeps_a_stated_date_and_says_it_once():
              {"type": "questions", "title": "Q", "blocks": [{"kind": "bullets", "items": [{"text": "The brief contradicts itself. Is the budget 380k or 450k?"}]}]}]
     assert assemble.fold_asks(story, ["Is the budget 380k or 450k?", "Does Biscuit stay?", "Who decides?", "A third?"], "2 March")
     items = [i["text"] for i in story[0]["blocks"][1]["items"]]
-    assert items == ["Does Biscuit stay?", "Who decides?", "A decision by 2 March."] and story[0]["notes"] == ""   # said once, two at most
+    assert items == ["Does Biscuit stay?", "Who decides?", "A decision by 2 March."]   # said once, two at most
+    assert story[0]["notes"] == "Also to ask:\n- A third?", "deck-carry fix 1: an ask the close has no room for is the presenter's, in the notes"
     long = [{"type": "next_step", "title": "Agree", "blocks": finish_blocks(None), "notes": ""}]
     assert not assemble.fold_asks(long, [" ".join(["word"] * 40) + "?"], None)   # an ask past the lean budget is not folded
 
@@ -697,3 +696,18 @@ def test_with_every_production_flag_on_the_lumen_pitch_holds_to_the_cap_and_lose
     assert len(_presented(deck)) <= spec.PRESENT_MAX and "appendix" not in _types(deck)
     assert deck.get("reserve") and all(it.get("slide", {}).get("title") for it in deck["reserve"])
     assert not [f for f in validate.run(deck, _inp()) if f["check"] == "pitch_length" and f["level"] == "error"]
+
+
+def test_the_working_notes_name_a_slide_waiting_for_a_person_that_no_item_names():
+    """UAT 2026-12-10 (Fenwick Labs): an investor deck keeps no needs-you list, so its working notes said 'Nothing' under a Team slide 'to be
+    filled in by the founders'. A needs_human slide no item names is listed; one an item names is not listed twice."""
+    from deck import run_deck
+    slides = {"s01": {"status": "drafted", "title": "Fenwick Labs"}, "s06": {"status": "needs_human", "title": "Team: to be filled in by the founders"},
+              "s07": {"status": "needs_human", "title": "The ask."}}
+    deck = {"meta": {"client": "Fenwick Labs", "present": {}}, "order": ["s01", "s06", "s07"], "slides": slides}
+    md = run_deck.working_notes(deck)
+    assert "## What needs you (2)" in md and "- Nothing." not in md
+    assert "- Team: to be filled in by the founders: a person writes or supplies this slide" in md and "- The ask: a person writes" in md
+    deck["meta"]["needs_you"] = [{"kind": "slide", "slide": "s07", "text": "The ask: the amount and its use"}]
+    md = run_deck.working_notes(deck)
+    assert "## What needs you (2)" in md and md.count("The ask") == 1

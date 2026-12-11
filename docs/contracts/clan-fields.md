@@ -260,6 +260,20 @@ An app in the shell (its frame has a parent) draws no second bar of its own;
 on its own it keeps one. Deck Maker sends its chips and keeps its steps at the
 top of its page; Research and Brief Maker keep their bars until they adopt it.
 
+Guided tours (features/guided-tours.clan) need to know where an element of the app
+is, to point at it. The shell cannot look inside the frame, so it asks, as the
+feedback point does. The probe is in `shared/clan-fields.html`; it only reads the
+page and never clicks, focuses or writes. Rects are in the frame's viewport pixels.
+
+| Message | Direction | Meaning |
+|---|---|---|
+| `clan:tour-find {seq, sel, union, scroll}` | shell → app | Find an element. `sel` is a list of CSS selectors tried in order; the first that has a visible match wins, and its first visible match is the target (with `union: true`, every visible match of every selector, boxed together). Visible: it has a box with width and height, is not `[hidden]` and is not inside a closed `<details>`. `scroll: true` brings the target to the middle of the frame, once, if it is off screen (smooth, unless the person prefers less motion). Only the parent window is heard. |
+| `clan:tour-rect {seq, rect}` | app → shell | The answer, `rect: {x, y, w, h}` or `null` (nothing matched, or it is not visible). Posted at once, then again whenever the box changes (scroll, resize, the page changing), until stopped. `seq` is the find's. |
+| `clan:tour-stop` | shell → app | Stop watching. A newer `clan:tour-find` also replaces the one before it. |
+
+The apps mark what a tour can point at with `data-tour="<id>"` (the ids are
+`FRAME_HOOKS` in `app/src/tour/hooks.ts`); `tests/tourHooks.test.ts` keeps every one in its template.
+
 Judging a value is the drawer's; who did what and why is the panel's. The
 panel's "Needs you" only points at where to settle an item.
 

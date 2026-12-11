@@ -241,7 +241,7 @@ export function CanvasToolbar({ chrome, ratio, onNode, onBrief, onAssets, vertic
   )
   if (vertical) {
     return (
-      <div className="canvas-toolbar vertical" data-float-avoid="" role="toolbar" aria-label="Canvas tools" aria-orientation="vertical">
+      <div className="canvas-toolbar vertical" data-tour="prod.rail" data-float-avoid="" role="toolbar" aria-label="Canvas tools" aria-orientation="vertical">
         {penOptions}
         {t('pen', 'Pen', 'P')}
         {t('eraser', 'Eraser', 'E')}
@@ -262,7 +262,7 @@ export function CanvasToolbar({ chrome, ratio, onNode, onBrief, onAssets, vertic
   // The desk's tool rail (mock production-new-ui-v2 canvas: a quiet column on the canvas's left, icons only,
   // every name and key in its tooltip): Select, Hand, Pen, Eraser, Text, Sketch area, Board, Picture, Link, + Node.
   return (
-    <div className="canvas-toolbar rail" data-float-avoid="" role="toolbar" aria-label="Canvas tools" aria-orientation="vertical">
+    <div className="canvas-toolbar rail" data-tour="prod.rail" data-float-avoid="" role="toolbar" aria-label="Canvas tools" aria-orientation="vertical">
       {penOptions}
       {t('select', 'Select', 'V')}
       {t('hand', 'Hand', 'H')}

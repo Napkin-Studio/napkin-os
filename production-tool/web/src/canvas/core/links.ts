@@ -118,14 +118,37 @@ export const LINK_TABLE: readonly LinkRow[] = [
     effect: 'Attaches the ink as a note on that shot (artboard 5).',
     sources: [{ kind: 'ink_group' }], targets: [{ kind: 'shot' }], roles: ['note_on_shot'], limit: 'many',
   },
-  // features/brief-node.clan (owner 2026-11-17): a Brief node feeds what makes the film, never a sketch
-  // or a shot. One brief per node; a Script's brief carries on to the Storyboard and Video it drives
+  // features/brief-node.clan (owner 2026-11-17): a Brief node feeds what makes the film, never a shot (a sketch
+  // area since features/pt-link-anything.clan, below). One brief per node; a Script's brief carries on to the Storyboard and Video it drives
   // (model/scope.ts) unless they have one of their own.
   {
     fromTo: 'Brief → Script, Storyboard, Video or Format set', roleLabel: '`brief`', allowed: 'One brief per node',
     effect: 'The brief\'s spine goes with every job from that node (and from what its Script drives), within each op\'s budget.',
     sources: [{ kind: 'brief' }], targets: [{ kind: 'script' }, { kind: 'storyboard' }, { kind: 'video' }, { kind: 'format_set' }],
     roles: ['brief'], limit: 'one-per-target',
+  },
+  // features/pt-link-anything.clan (owner 2026-12-11): a Brief feeds a sketch area too; its Generate reads the brief as a
+  // Script's jobs do (brief/model.ts withBrief, through the selection's scope).
+  {
+    fromTo: 'Brief → Sketch area', roleLabel: '`brief`', allowed: 'One brief per sketch area',
+    effect: 'The brief\'s spine goes with the sketch area\'s Generate, within the op\'s budget.',
+    sources: [{ kind: 'brief' }], targets: [{ kind: 'sketch' }], roles: ['brief'], limit: 'one-per-target',
+  },
+  // A note, a text or a document into one shot (the Storyboard editor's shot inputs): that shot's frame and clip read its
+  // words (jobs/linkedText.ts) and a frame the document's excerpt (jobs/context.ts); no other shot does.
+  {
+    fromTo: 'Note or Document → Shot', roleLabel: '`note` or `context`', allowed: 'Many',
+    effect: 'The text joins that shot\'s words (a note) or its background (a document); no other shot reads it.',
+    sources: [{ kind: 'note' }, { kind: 'document' }], targets: [{ kind: 'shot' }], roles: ['note', 'context'],
+    rolesBySource: { note: ['note'], document: ['context'] }, limit: 'many',
+  },
+  // A Film feeds the next thing made (owner 2026-12-10/11): its shots' chosen frames go as pictures Claude may add, each
+  // with its card; Claude attaches only those it gives a reason for (model/scope.ts filmFrames, jobs/select.ts).
+  {
+    fromTo: 'Film → Script, Storyboard, Film or Sketch area', roleLabel: '`input`', allowed: 'One link per Film',
+    effect: 'Its shots\' chosen frames are offered to Claude as pictures; Claude adds the ones it has a reason for.',
+    sources: [{ kind: 'video' }], targets: [{ kind: 'script' }, { kind: 'storyboard' }, { kind: 'video' }, { kind: 'sketch' }],
+    roles: ['input'], limit: 'one-per-source',
   },
   // A Brand Clan supplies its look and words to every generating node, including sketch areas, or to a note
   // whose words then feed a generating node. The nearest link up the canvas wins (brandClan/model.ts).
@@ -140,7 +163,7 @@ export const LINK_TABLE: readonly LinkRow[] = [
 /** The refusals of 3.4, as written. */
 export const REFUSALS = [
   { fromTo: 'Anything → Reference, Product, Document, Brief, Brand Clan or Brand board', allowed: 'Refused', effect: 'These are inputs only.' },
-  { fromTo: 'Video → anything but a Format set', allowed: 'Refused', effect: 'Video is an output; it can only be the master of a cut-down set.' },
+  { fromTo: 'Film → anything but a Script, Storyboard, Film, Sketch area or Format set', allowed: 'Refused', effect: 'A film feeds the next thing made as its frames, or a cut-down set as its master.' },
   { fromTo: 'A link that would form a loop', allowed: 'Refused', effect: '"That would make a loop."' },
 ] as const
 
@@ -164,6 +187,9 @@ const matches = (m: Match | 'generating', e: LinkEnd) =>
 
 /** Inputs only: nothing links into a reference, a product, a document, a brief or a brand board. */
 const inputOnly = (e: LinkEnd) => e.kind === 'picture' || e.kind === 'document' || e.kind === 'brief' || e.kind === 'brand_clan' || (e.kind === 'board' && e.purpose === 'brand')
+
+/** What a Film may feed: the next thing made (its frames), or a cut-down set (as its master, the system's). */
+const FILM_FEEDS: readonly LinkKind[] = ['script', 'storyboard', 'video', 'sketch', 'format_set']
 
 const SYSTEM_REASON: Partial<Record<LinkRole, string>> = {
   master: 'Made only by Art Director.',
@@ -189,7 +215,7 @@ export function canLink(fromIn: LinkKind | LinkEnd, toIn: LinkKind | LinkEnd, op
   const from = toEnd(fromIn)
   const to = toEnd(toIn)
   if (inputOnly(to)) return { ok: false, reason: `${cap(endName(from))} cannot feed ${endName(to)}` }
-  if (from.kind === 'video' && to.kind !== 'format_set') return { ok: false, reason: `${cap(endName(from))} cannot feed ${endName(to)}` }
+  if (from.kind === 'video' && !FILM_FEEDS.includes(to.kind)) return { ok: false, reason: `${cap(endName(from))} cannot feed ${endName(to)}` }
   const rows = rowsFor(from, to)
   if (!rows.length) return { ok: false, reason: `Not a target for ${endName(from)}` }
   const people = opts.system ? rows : rows.filter((r) => !r.system)
@@ -275,7 +301,7 @@ export function checkLink(
     return { ok: false, reason: LIMIT_REASON[role] ?? `This already has a ${role.replace(/_/g, ' ')} link.` }
   }
   if (row.limit === 'one-per-source' && graph.links.some((l) => l.from === fromId && l.to === toId)) {
-    return { ok: false, reason: `This ${from.kind === 'board' ? 'board' : 'group'} is already linked here.` }
+    return { ok: false, reason: `This ${from.kind === 'board' ? 'board' : from.kind === 'video' ? 'film' : 'group'} is already linked here.` }
   }
   return { ok: true }
 }

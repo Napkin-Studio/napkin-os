@@ -29,6 +29,7 @@ SLIDE_TYPES = {
     "innovation":       {"words": 100, "section": "How it runs"},
     "guardrails":       {"words": 120, "section": "How it runs"},
     "process":          {"words": 100, "section": "How it runs"},
+    "approach":         {"words": 100, "section": "How it runs"},   # deck-carry G1: a credentials deck's sent Ideation routes, in their own words
     "measurement":      {"words": 110, "section": "Measurement"},
     "measurement_plan": {"words": 110, "section": "Measurement"},
     "timeline":         {"words": 80,  "section": "Timeline and investment"},
@@ -524,7 +525,7 @@ LAYOUT_IDS = ("cover", "emphasis_bar", "objective_panel", "risk_cards", "compari
               "timeline_rows", "execution_stack", "territory_wide", "people_cards")
 #: The tests a layout file's ``when.test`` may name; each is a function of the same name in layouts.py (and has a unit test).
 LAYOUT_TESTS = ("has_target_figure", "has_human_item", "compare_table", "role_rows", "image_ready", "points_2_3", "rows_aside", "bleed_ready",
-                "steps_3_6", "timed_3_8", "matrix_sourced", "journey_3_5", "points_3_6")
+                "steps_3_6", "timed_3_8", "matrix_sourced", "journey_3_5", "points_3_6", "points_2_8", "one_statement")
 #: deck-look steps 3-5: the layouts that exist only under ``LOOK_V3`` (``layouts/v3``; the same folder may also rework a layout
 #: of LAYOUT_IDS, such as ``close``). With the flag off the library is the 36 above, byte for byte. rows_aside (step 5) holds a
 #: merged slide: the kept slide's table as hairline rows, the absorbed slide's blocks in a column beside them.
@@ -533,6 +534,9 @@ LAYOUT_IDS_V3 = ("statement_points", "reframe", "shift_line", "picture_column", 
 #: deck-graphics (features/deck-graphics.clan): the diagram layouts and the grid of points, only under ``spec.GRAPHICS`` (``layouts/graphics``;
 #: the same folder reworks timeline_strip as an equally spaced strip). With the flag off the library is unchanged.
 LAYOUT_IDS_GRAPHICS = ("process_chevrons", "matrix_2x2", "journey_row", "grid_points")
+#: deck-looks (design 10 Dec 2026, step 4): the designed text layouts, laid over the library with the graphics (``layouts/graphics``) under
+#: ``spec.GRAPHICS`` only: numbered points under accent markers (an icon or a number) and one statement set large (deck/designed.py).
+LAYOUT_IDS_DESIGNED = ("numbered_points", "statement_quote")
 #: deck-look: a statement set in capitals only when it is at most this many characters (and two lines); sentence case beyond (Q10).
 CAPS_MAX_CHARS = 40
 #: deck-look q_no_hole (design.checklist): the largest empty rectangle of a presented content slide, as a share of the slide, on a
@@ -571,6 +575,19 @@ RECIPES = flag_on("DECK_RECIPES")
 #: LOOK_V3 (off with a warning when asked for by hand without it). ON by default; DECK_GRAPHICS=0 turns it off: nothing in graphics.py is
 #: read and the vendored icons are never loaded.
 GRAPHICS = flag_on("DECK_GRAPHICS") and LOOK_V3
+#: deck-looks (owner, 10 Dec 2026): stage v, Claude (Haiku) choosing each presented slide's graphic and animation, drawn by code
+#: (deck/designed.py). Read only with GRAPHICS on and a live build; ON by default; DECK_GRAPHICS_PICK=0 turns it off (the keyword rules).
+GRAPHICS_PICK = flag_on("DECK_GRAPHICS_PICK")
+
+
+def pptx_animate() -> str | None:
+    """deck-looks (owner, 10 Dec 2026): the PowerPoint's native entrance animations when a build names none (--animate): each point or block
+    fades in on a click, the title with the slide (render_pptx._animate: a fade per build step, one style per deck), so they play in
+    PowerPoint and Keynote and Google Slides ignores them. DECK_PPTX_ANIMATE=auto plays them on their own; 0 / off writes none."""
+    v = os.environ.get("DECK_PPTX_ANIMATE", "").strip().lower()
+    if v in _FLAG_OFF:
+        return None
+    return "auto" if v == "auto" else "click"
 if _flag_asked("DECK_GRAPHICS") and not LOOK_V3:
     import sys as _sys   # noqa: PLC0415
     print("deck: DECK_GRAPHICS=1 needs DECK_LOOK_V3 on (it is 0 for this run); graphics stay off for this run", file=_sys.stderr)
@@ -600,8 +617,8 @@ PITCH_READY = flag_on("DECK_PITCH_READY")
 #: never shows a fallback label (validate: proposition_line, an error). ON by default; DECK_SHOW_WORK=0 builds exactly as before (the
 #: suite sets it to 0).
 SHOW_WORK = flag_on("DECK_SHOW_WORK")
-#: the picture plan (Claude outputs/pipeline-test/picture-plan.md; deck/scene.py, visuals/fit.py): 3 to 5 pictures a deck (cover, idea, the
-#: hero execution, the audience when presented); one scene brief per deck (market and its cue pack, the setting locked from the channels,
+#: the picture plan (Claude outputs/pipeline-test/picture-plan.md; deck/scene.py, visuals/fit.py): 3 to 7 pictures a deck (cover, idea, the
+#: hero execution, the audience and the insight when presented; 5 before deck-type-flows step 6); one scene brief per deck (market and its cue pack, the setting locked from the channels,
 #: the category, the audience, the key visual, the nearest wrong places) and one scene card per slot from stage g, assembled literal first;
 #: the scene lint's deny-lists replace the allow-list (brands, per-brief names and Confidential parts stay fail-closed, counts pass); a
 #: refused card is re-asked once, then the slot has no picture (never a template); after generation a fit check (local Ollama, else Haiku;
@@ -618,7 +635,7 @@ RESERVE = flag_on("DECK_RESERVE")
 #: shelf wobbler, a radio script card with a waveform, three or four storyboard frames), its headline and line typeset inside the ad, the
 #: client label as the brand (a neutral placeholder when the label is a job id), the picture (Production final, else the execution's
 #: generated scene card picture) filling the ad's visual area, else a typographic ad; labelled Mock-up; stage g gets a picture slot per
-#: presented execution (5 a deck at most). 16:9 only. ON by default; DECK_MOCKUPS=0 builds exactly as before (the suite sets it to 0).
+#: presented execution (7 a deck at most). 16:9 only. ON by default; DECK_MOCKUPS=0 builds exactly as before (the suite sets it to 0).
 MOCKUPS = flag_on("DECK_MOCKUPS")
 #: the straight-through run (owner decision 2026-12-05; deck/autopick.py): the person stops at the storyline only; at gate 2 the engine takes
 #: the blind judge's first route and at gate 3 the idea stage d wrote, each recorded like an approval (by: engine, with the judge's own
@@ -754,7 +771,7 @@ PRODUCTION_NOT_REACHABLE = "not reachable — re-save or export in Production"
 PRODUCTION_FETCH_POLICY = "policy/production_fetch.yaml"
 #: Slide types that may carry a picture. Every other type is an evidence slide and takes none.
 PICTURE_SLIDE_TYPES = ("title", "appendix", "territory", "idea", "execution", "audience", "real_question", "close",
-                       "solution", "product", "proposition")
+                       "solution", "product", "proposition", "insight")
 #: deck-more-pictures: picture types that take a picture only when Production or the Brand Clan gives one (never asked for, never generated):
 #: drawn by their own text layouts otherwise, and not counted as a creative slide missing its picture.
 OPTIONAL_PICTURE_TYPES = ("proposition",)
@@ -843,3 +860,22 @@ REPAIR_KEEP_ROUND_IF = "blockers_and_majors_not_up_and_no_new_validator_error"
 RUBRIC_FIXES = ("switch_layout", "regen_image", "crop_image", "add_scrim", "none")
 RUBRIC_PASS_IS = ("yes", "no")
 RUBRIC_SEVERITIES = ("major", "minor")
+
+
+def _name_words(s) -> list:
+    return re.findall(r"[\w']+", str(s or "").lower())
+
+
+def client_and(client, rest) -> str:
+    """deck-simple-plan (owner 2026-12-08): 'Client: rest' said once. When ``rest`` (a project name, a line) already starts with the client's
+    name, it is the whole title ('Marl and Maker Barista Launch', never 'Marl and Maker: Marl and Maker Barista Launch'); the same name
+    twice is said once; either one missing leaves the other. deck-looks: a ``rest`` that names the client anywhere, as whole words, is the
+    whole title too ('Zero Launch for Fizzwell', never 'Fizzwell: Zero Launch for Fizzwell')."""
+    c, r = str(client or "").strip(), str(rest or "").strip()
+    c, r = ("" if re.fullmatch(r"\[[^\]]*\]", x) else x for x in (c, r))   # RT2: a '[Project]' placeholder is no name (the PDF title read 'Client: [Project]')
+    if not c or not r:
+        return c or r
+    cw, rw = _name_words(c), _name_words(r)
+    if cw and any(rw[i:i + len(cw)] == cw for i in range(len(rw) - len(cw) + 1)):
+        return r
+    return f"{c}: {r}"

@@ -131,7 +131,7 @@ def test_the_server_asks_for_the_client_copy_on_the_last_segment_only(tmp_path, 
     assert "--client-copy" not in seen[1]
     inv = srv.validate_request({"doc": "doc", "inputs": {**INPUTS, "kind": "investor"}, "mode": "replay", "render": True}, cfg)
     s.call_engine(d, inv, None)
-    assert "--client-copy" not in seen[2], "an investor deck has no pictures to hold back"
+    assert seen[2][seen[2].index("--client-copy") + 1] == str(d.out / "client"), "an investor deck's cover picture can be a held draft too"
 
 
 def test_the_payload_lists_the_client_copy_and_says_what_it_leaves_out(tmp_path):
@@ -178,3 +178,29 @@ def test_the_client_copy_is_served_by_its_flat_name_from_its_own_folder(tmp_path
         assert e.status == 404 and "has not been written" in e.message
     else:
         raise AssertionError("a client copy that was not written is not served")
+
+
+def test_an_investor_deck_with_a_held_picture_gets_its_client_copy(tmp_path, monkeypatch):
+    """UAT 2026-12-10 (Fenwick Labs): an investor deck's cover picture was a held draft, the page said it was held back from the client file,
+    and the one PowerPoint carried it, since the server never asked an investor build for the client copy. Built offline from the recorded
+    stage i, with one held picture standing in: the copy is written beside the review files."""
+    import shutil
+    from deck.tests.test_server import FERN, INPUTS
+    st = tmp_path / "stages"
+    st.mkdir()
+    shutil.copy(Path(__file__).parent / "fixtures" / "types" / "investor_seed" / "i_investor.json", st / "i_investor.json")
+    cfg = srv.Settings({"NAPKIN_DECK_DATA": str(tmp_path / "runs"), "NAPKIN_DECK_REPLAY": str(FERN / "stages"), "NAPKIN_DECK_PORT": "0"})
+    seen = []
+    monkeypatch.setattr(srv.run_deck, "main", lambda argv: seen.append(list(argv)) or {})
+    d = srv.Doc(tmp_path / "doc", "doc")
+    d.folder = tmp_path / "doc" / "k"
+    srv.Server(cfg).call_engine(d, srv.validate_request({"doc": "doc", "inputs": {**INPUTS, "kind": "investor"}, "mode": "replay", "render": True}, cfg), None)
+    cc = Path(seen[0][seen[0].index("--client-copy") + 1])
+    monkeypatch.undo()
+    monkeypatch.setenv("NAPKIN_DECK_RENDER", "web")
+    monkeypatch.setattr(run_deck, "held_from_client", lambda deck: ["s01.picture"])
+    monkeypatch.setattr(run_deck, "WITHHOLD_FAILING_CLIENT", False)
+    rep = run_deck.main(["--kind", "investor", "--client", "Fenwick Labs", "--project", "Seed round", "--prompt-text", "Seed round for Fenwick Labs.",
+                         "--stages", str(st), "--out", str(tmp_path / "out"), "--clean-export", "--client-copy", str(cc)])
+    assert rep["client_copy"]["held"] == 1 and set(rep["client_copy"]["files"]) >= {"deck.html", "deck.pptx"}
+    assert (cc / "deck.pptx").is_file() and (cc / "deck.html").is_file()

@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import re
 import shutil
 from pathlib import Path
@@ -29,7 +30,7 @@ from visuals import guard as vguard
 from visuals import jobs, lint, policy as vpolicy, runway, safety
 from visuals import style as vstyle
 
-from . import images, spec
+from . import images, runlog, spec
 from . import picture_controls as pc
 from . import theme as themes
 
@@ -44,7 +45,8 @@ HERO_LAYOUTS = ("full_bleed_statement", "cover_image")
 COMPOSITION = {"title": "Keep the lower third calm and uncluttered.", "appendix": "Keep the left third calm and uncluttered.",
                "real_question": "Keep the left third calm and uncluttered.", "close": "Keep the left third calm and uncluttered.",
                "idea": "Medium shot, one moment.", "audience": "Medium shot, one moment.", "territory": "Medium shot, one moment.",
-               "execution": "Wide frame, one clear focal point.", "solution": "Medium shot, one moment.", "product": "Medium shot, one moment."}
+               "execution": "Wide frame, one clear focal point.", "solution": "Medium shot, one moment.", "product": "Medium shot, one moment.",
+               "insight": "Medium shot, one moment."}
 #: deck-look step 7 (spec.LOOK_V3): a slot whose layout may set words over its picture (the cover, the idea, the real question) asks for
 #: the zone the finder tries first to be calm. Prompt text only: the subjects request keeps COMPOSITION (its request_sha and every
 #: recorded subject stay valid), nothing new is asked for or paid, and the finder still measures what comes back (images.text_zone).
@@ -64,7 +66,10 @@ TEMPLATES = {"title": "A quiet morning scene with soft light and a clear subject
              "real_question": "A person at a window, seen from behind, in soft morning light.", "close": "A door open to a bright street in the morning.",
              "idea": "A simple everyday thing in soft light, with a clear focal point.", "audience": "An ordinary kitchen table in the morning, with a cup and a window.",
              "territory": "A calm everyday scene that holds the mood of the idea.", "execution": "A street with a blank wall and soft light.",
-             "solution": "A simple everyday thing in soft light, with a clear focal point.", "product": "A simple everyday thing in soft light, with a clear focal point."}
+             "solution": "A simple everyday thing in soft light, with a clear focal point.", "product": "A simple everyday thing in soft light, with a clear focal point.",
+             "insight": "A person at a window, seen from behind, in soft morning light."}
+#: The picture role stage g is told per slot (spec.PICTURE_PLAN; prompts/g_scene_cards.md); any other picture slide is an execution.
+PICTURE_ROLES = {"title": "cover", "idea": "idea", "audience": "audience", "insight": "insight"}
 STAGE_G_FILE = "g_image_subjects.json"
 #: The layout library (slice 4) has no layout that draws ONE picture on a territory slide (frames_strip needs all four frames), so a mood picture made for
 #: a territory would be paid for and never shown. Until a layout draws it, those slots are held back with that reason. Flip when the library gains one.
@@ -73,6 +78,13 @@ TERRITORY_PICTURE_DRAWN = False
 CLIENT_FACTORY = SUBJECTS_CALL = GUARD_POST = SLEEP = None
 #: The picture plan's fit check (visuals.fit.check) seam: tests set a fake; None in service.
 FIT_CHECK = None
+#: The Claude guard's seam: a ``post(url, body)`` in the Ollama reply shape (visuals.guard.ClaudeGuard().post in service). Tests set a fake
+#: (deck/tests/conftest.py makes it unavailable by default, so no test reaches a model).
+GUARD_CLAUDE = None
+#: Which checker looks at a made picture: ``auto`` (unset; the local Ollama model, else Claude Haiku when Ollama is not reachable),
+#: ``local`` (Ollama only) or ``claude`` (Claude only). Every choice fails closed: a picture no checker could look at is held for a person.
+ENV_GUARD = "NAPKIN_DECK_GUARD"
+GUARD_MODES = ("auto", "local", "claude")
 
 
 class GenError(ValueError):
@@ -120,7 +132,7 @@ def candidate_slots(deck: dict, territories=None, generate: str = "all") -> list
                 continue
             if "picture" not in slots:
                 slots["picture"] = {"kind": "image", "image": {"kind": "photo", "status": "empty", "aspect": "4:3", "basis": "creative",
-                                                               "reason": "no picture yet: no territory run and none supplied"}}
+                                                               "reason": images.NO_PICTURE_YET}}   # RT1 113: in the person's words, never the process
         for name, v in (s.get("slots") or {}).items():
             im = v.get("image") if isinstance(v, dict) and v.get("kind") == "image" else None
             if not im or im.get("status") != "empty" or im.get("removed") or not name.startswith("picture") or im.get("kind") in ("frame", "screenshot", "logo"):
@@ -181,6 +193,23 @@ def creative_blocks(slide: dict) -> list:
     return out
 
 
+def own_words(slide: dict) -> list:
+    """The words stage g may read from a slide: its creative blocks, and on an insight slide (deck-type-flows step 6) also its own tension
+    and the line under it (statement and text blocks), which are drawn from the evidence and so carry refs. Never a quote, a figure, a
+    table, a chart, copy, an internal or a meta line: the picture shows the moment the slide names, never a fact from it. The scene lint
+    still reads every word stage g writes back."""
+    out = creative_blocks(slide)
+    if slide.get("type") != "insight":
+        return out
+    for b in slide.get("blocks") or []:
+        if b.get("kind") not in ("statement", "text") or b.get("internal") or b.get("basis") == "meta":
+            continue
+        txt = str(b.get("text") or "").strip()
+        if txt and txt[:400] not in out:
+            out.append(txt[:400])
+    return out
+
+
 def subject_request(deck: dict, inp, territories, cands: list, banned: list) -> dict:
     """What stage g is sent: per slot the slide type and title, its creative blocks, the territory's sketch and mood, the setting hint from
     the brief's tone and world, the aspect and the composition role; and the banned imagery."""
@@ -191,7 +220,7 @@ def subject_request(deck: dict, inp, territories, cands: list, banned: list) -> 
     for c in cands:
         s = deck["slides"][c["sid"]]
         row = {"key": c["key"], "slide_type": s["type"], "title": s.get("title") or "", "aspect": c["aspect"],
-               "role": COMPOSITION.get(s["type"], "Medium shot, one moment."), "blocks": creative_blocks(s)}
+               "role": COMPOSITION.get(s["type"], "Medium shot, one moment."), "blocks": own_words(s)}
         t = tmap.get(c["anchor"]["ref"]) if s["type"] == "territory" else None
         if t:
             row["sketch"] = str(t.get("sketch") or "")[:400]
@@ -201,7 +230,7 @@ def subject_request(deck: dict, inp, territories, cands: list, banned: list) -> 
     if spec.PICTURE_PLAN:   # the picture plan: the deck's scene brief (market, setting, category, audience, key visual, the 'not' list)
         out["scene"] = scene_for(deck)
         for row, c in zip(slots, cands):
-            row["picture_role"] = {"title": "cover", "idea": "idea", "audience": "audience"}.get(deck["slides"][c["sid"]]["type"], "execution")
+            row["picture_role"] = PICTURE_ROLES.get(deck["slides"][c["sid"]]["type"], "execution")
             if row["picture_role"] == "execution":
                 row["format"] = str(deck["slides"][c["sid"]].get("title") or "")[:60]
     return out
@@ -370,7 +399,6 @@ def slide_scene(slide: dict, slide_type: str, names: dict | None = None) -> list
     every = " ".join([title, *lines]).lower()
     when = next((w for w in _WHEN if w in every), None)
     where = next((v for k, v in _WHERE.items() if re.search(rf"\b{k}", every)), None)
-    moment = ", ".join(x for x in ((None if not when else f"on the {when}" if when in ("commute", "weekend") else f"in the {when}"), where) if x)
     heads = ([lines[0]] if lines else []) + ([title] if title else []) + lines[1:2]
     out = []
     for h in heads:
@@ -378,6 +406,9 @@ def slide_scene(slide: dict, slide_type: str, names: dict | None = None) -> list
         if len(who.split()) < 3:
             continue
         who = re.sub(r"^(?:Our|Their|Your)\s+", "", who)
+        low = who.lower()   # a time or a place the line already names is not said twice ('every morning, in the morning')
+        moment = ", ".join(x for x in ((None if not when or re.search(rf"\b{when}", low) else f"on the {when}" if when in ("commute", "weekend") else f"in the {when}"),
+                                       None if not where or where.split()[-1] in low else where) if x)
         out.append(f"{who[:1].upper() + who[1:]}{', ' + moment if moment else ''}. A single moment, seen as it happens.")
     return out
 
@@ -394,6 +425,15 @@ def rescue_subject(subject: str, why: str, check, slide_type: str, names: dict |
         if cleaned and not reason:
             return cleaned[:SUBJECT_MAX], "stripped"
         cur = cleaned or cur
+        for _ in range(3):   # banned imagery a subject only names to rule out ('not dripping taps as guilt'): the prompt's 'Never show' says it
+            b = re.search(r"names banned imagery \((.{1,80})\)$", reason or "")
+            nxt = re.sub(rf",?\s*\b(?:not|no|never|without)\s+(?:any\s+)?{re.escape(b.group(1))}s?\b", "", cur, flags=re.I) if b else cur
+            nxt = re.sub(r"\s+([,.;])", r"\1", " ".join(nxt.split())).strip(" ,;").replace("..", ".")
+            if nxt == cur:
+                break
+            cur, reason = nxt, check(nxt)
+            if not reason:
+                return cur[:SUBJECT_MAX], "stripped"
         for _ in range(3):
             m = re.search(r"'([^']{1,40})'", reason or "")
             if not cur or not m:
@@ -514,7 +554,7 @@ def slot_jobs(manifest: dict, key: str, tier: str) -> list:
 
 
 def plan_candidates(ctx: Ctx) -> list:
-    """The empty slots generation plans for: every candidate, or under the picture plan the 3 to 5 that earn a picture (deck.scene.slots_for).
+    """The empty slots generation plans for: every candidate, or under the picture plan the 3 to 7 that earn a picture (deck.scene.slots_for).
     make_plan and run_subjects both read this, so stage g's recorded request is the one the plan looks for."""
     cands = candidate_slots(ctx.deck, ctx.territories, ctx.generate)
     if getattr(ctx, "only", None) is not None:   # deck-picture-controls: the gap fill plans the short slots only, every one of them
@@ -845,16 +885,60 @@ def render_card(card: dict) -> str:
 
 # ---------------------------------------------------------------------------------------------------------- making
 
-def guard_fn(banned: list, safe: dict, post=None):
-    """The local guard on a saved picture. It only adds flags. Unreachable: ``checked`` false ('not checked'); on a safe-messaging deck it
-    flags the picture instead."""
+def guard_mode(environ=None) -> str:
+    """NAPKIN_DECK_GUARD: ``auto`` (the default), ``local`` or ``claude``; anything else is refused rather than guessed."""
+    env = os.environ if environ is None else environ
+    m = str(env.get(ENV_GUARD) or "").strip().lower() or "auto"
+    if m not in GUARD_MODES:
+        raise GenError(f"{ENV_GUARD} must be one of {', '.join(GUARD_MODES)}, not {m!r}")
+    return m
+
+
+def _local_by() -> str:
+    return f"ollama:{vguard.MODEL}"
+
+
+def guard_fn(banned: list, safe: dict, post=None, claude=None, mode: str | None = None):
+    """The guard on a saved picture: readable text, logos or brands and the banned imagery. It only adds flags, and it FAILS CLOSED.
+
+    ``auto``: the local Ollama model first; when Ollama is not reachable (or does not answer), Claude Haiku looks instead (visuals.guard.
+    ClaudeGuard, on Bedrock in the cloud). ``local`` / ``claude``: that checker only. When no checker could look (unreachable, an error,
+    the call failed), the picture is FLAGGED with ``checked`` false and the reason: it is held for a person, never placed as if clean.
+    ``post`` is the Ollama seam, ``claude`` the Claude one (a ``post(url, body)``; None: a ClaudeGuard)."""
+    mode = mode or guard_mode()
+
     def check(data: bytes) -> dict:
-        kw = {"post": post} if post is not None else {}
-        g = vguard.check_image(data, banned or None, **kw)
-        if safe.get("applies") and not g.get("checked"):
-            return {**g, "flagged": True, "reason": "not checked on a sensitive brief: needs a person"}
-        return g
+        g, why = None, []
+        if mode in ("auto", "local"):
+            g = vguard.check_image(data, banned or None, **({"post": post} if post is not None else {}))
+            g = {**g, "by": _local_by()} if g.get("checked") else g
+            if not g.get("checked"):
+                why.append(g.get("reason") or "the local check did not answer")
+        if mode in ("auto", "claude") and not (g or {}).get("checked"):
+            cg = None if (claude or GUARD_CLAUDE) else vguard.ClaudeGuard()
+            cpost = claude or GUARD_CLAUDE or cg.post
+            g = vguard.check_image(data, banned or None, post=cpost, name=vguard.CLAUDE_NAME)
+            if g.get("checked"):
+                g = {**g, "by": cg.by if cg else f"claude:{getattr(cpost, 'model', None) or vguard.CLAUDE_MODEL}"}
+            else:
+                why.append(g.get("reason") or f"{vguard.CLAUDE_NAME} did not answer")
+        if g.get("checked"):
+            _log_guard(mode, g, data)
+            return g
+        held = "not checked on a sensitive brief: needs a person" if safe.get("applies") else "not checked: held for a person"
+        out = {**g, "checked": False, "flagged": True, "by": "not checked", "reason": f"{held} ({'; '.join(why)})"[:300]}
+        _log_guard(mode, out, data, why)
+        return out
     return check
+
+
+def _log_guard(mode: str, g: dict, data: bytes, why=()) -> None:
+    """The guard's verdict on one picture, one run-log line (``event=guard``): the checker, clean / flagged / not checked, and for a
+    flag the kinds found (their counts, never the words a picture shows); for an unchecked one the checkers' errors."""
+    verdict = "not_checked" if not g.get("checked") else "flagged" if g.get("flagged") else "clean"
+    found = {k: len(v) for k, v in (g.get("found") or {}).items() if v}
+    runlog.event("guard", mode=mode, by=g.get("by"), verdict=verdict, pic=hashlib.sha256(data or b"").hexdigest()[:12],
+                 found=",".join(f"{k}:{n}" for k, n in found.items()) or None, why="; ".join(why)[:200] or None)
 
 
 def run_subjects(ctx: Ctx, plan: dict, call=None, log=print) -> dict:
@@ -902,7 +986,7 @@ def run_subjects(ctx: Ctx, plan: dict, call=None, log=print) -> dict:
     return rec
 
 
-def _cards_to_subjects(obj: dict, scene: dict) -> dict:
+def _cards_to_subjects(obj: dict, scene: dict, banned=()) -> dict:
     """Stage g's scene cards as subjects (deck.scene.subject_of), each kept with its card fields for the fit check."""
     from . import scene as scn   # noqa: PLC0415
     out = {}
@@ -910,7 +994,7 @@ def _cards_to_subjects(obj: dict, scene: dict) -> dict:
         if not isinstance(v, dict):
             continue
         v = {k: (lint.plain(x) if isinstance(x, str) else [lint.plain(y) for y in x] if isinstance(x, list) else x) for k, x in v.items()}   # ASCII forms
-        subj = scn.subject_of(v, scene) if v.get("key_visual") else str(v.get("subject") or "")
+        subj = scn.subject_of(v, scene, banned=banned) if v.get("key_visual") else str(v.get("subject") or "")
         nots = [str(x) for x in (v.get("not") or scene.get("must_not") or [])]
         out[k] = {"subject": subj, "kind": v.get("kind"), "key_visual": str(v.get("key_visual") or ""), "setting": str(v.get("setting") or scene.get("setting") or ""),
                   "must_not": nots}
@@ -923,7 +1007,7 @@ def _scene_subjects(ctx: Ctx, req: dict, obj: dict, usage: dict, call, banned: l
     names = _names_deny(ctx)
     nums = sourced_numbers(ctx.deck, ctx.inp)
     scene = req.get("scene") or {}
-    subjects = _cards_to_subjects(obj, scene)
+    subjects = _cards_to_subjects(obj, scene, banned)
     bad = {k: (lint.lint_scene(v["subject"], banned, names, numbers=nums) if v["subject"] else "no scene card was written") for k, v in subjects.items()}
     bad.update({s["key"]: "no scene card was written" for s in req["slots"] if s["key"] not in subjects})
     bad = {k: w for k, w in bad.items() if w}
@@ -933,7 +1017,7 @@ def _scene_subjects(ctx: Ctx, req: dict, obj: dict, usage: dict, call, banned: l
         again, u2 = call({**req, "slots": [s for s in req["slots"] if s["key"] in bad], "redo": bad})
         with ctx.ledger.locked():
             ctx.ledger.append({"key": key + "_redo", "tier": "subjects", "kind": "subjects", "usd": float((u2 or {}).get("usd") or 0) or jobs.SUBJECTS_ESTIMATE_USD, "state": "done"})
-        fixed = _cards_to_subjects(again, scene)
+        fixed = _cards_to_subjects(again, scene, banned)
         for k in list(bad):
             v = fixed.get(k)
             why = (lint.lint_scene(v["subject"], banned, names, numbers=nums) if v and v["subject"] else "no scene card was written")
@@ -1252,6 +1336,46 @@ def panel_reasons(ctx: Ctx, plan: dict) -> dict:
             why = fit_failure(man.get(r.get("job"))) or "the picture was not checked against its scene"
         if why:
             out[f"{r['slide']}.{r['slot']}"] = why
+    return out
+
+
+#: A Runway failure that is the provider's content moderation ("Your request was blocked by this model provider's content moderation system").
+MODERATED = re.compile(r"moderation|content polic|safety (?:system|filter)", re.I)
+
+
+def slot_reasons(ctx: Ctx, plan: dict, stopped: str | None = None) -> dict:
+    """Why each picture slot of ``plan`` shows no usable picture after this build, ``{'<slide>.<slot>': why}``, in three plain kinds:
+    blocked by Runway's content moderation, held or refused by the check (the scene lint, or the picture guard), or not made (and why
+    not). A made picture the guard cleared is not here; a draft waiting for approval is said elsewhere."""
+    man = (getattr(ctx, "manifest", None) or {}).get("jobs") or {}
+    cache = getattr(ctx, "cache", None)
+    out = {}
+    for key, r in plan["slots"].items():
+        ref, st = f"{r['slide']}.{r['slot']}", r.get("status")
+        if st == "made":
+            g = (man.get(r.get("job")) or {}).get("guard") or {}
+            if g.get("flagged"):
+                out[ref] = (f"held by the picture check: {g.get('reason') or 'it found something to look at'}" if g.get("checked")
+                            else f"held: the picture check could not look at it ({g.get('reason') or 'no answer'})")[:300]
+            continue
+        if st in ("held", "rejected"):
+            if r.get("subject_refused"):
+                out[ref] = f"refused by the check: its scene description broke a rule ({r['subject_refused']}), so no picture was made"[:300]
+            else:
+                out[ref] = f"not made: {r.get('reason') or 'held'}"[:300]
+            continue
+        tried = sorted((j for _, j in slot_jobs({"jobs": man}, key, "draft")), key=lambda j: j.get("created_at") or "")
+        last = tried[-1] if tried else None
+        state = jobs.state(last, cache) if last is not None and cache is not None else (last or {}).get("state")
+        err = str((last or {}).get("error") or "")
+        if state == "failed" and MODERATED.search(err):
+            out[ref] = "blocked by Runway's content moderation: nothing was placed (Try again or Change asks for a new picture)"
+        elif state == "failed":
+            out[ref] = f"not made: Runway could not make it ({err[:120] or 'failed'})"
+        elif state == "unknown":
+            out[ref] = "not made: Runway did not answer the request (it may be charged; it is not sent again by itself)"
+        else:
+            out[ref] = f"not made: {stopped}" if stopped else "not made: no picture was asked for it in this build"
     return out
 
 

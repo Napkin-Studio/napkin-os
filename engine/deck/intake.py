@@ -590,12 +590,22 @@ def _recognise(text: str) -> str | None:
 INFER_DECIDES = "high"
 
 
-def _inferred(inp) -> dict | None:
+def _inferred(inp, hint: str | None = None) -> dict | None:
     """The type the inputs point at with high confidence (score >= 5, no tie), with the quoted words; None otherwise. Read only when
-    profiles.recipes_on (design.precedence.change_from_today: with the recipes off a skipped or unasked question stays agency_pitch)."""
+    profiles.recipes_on (design.precedence.change_from_today: with the recipes off a skipped or unasked question stays agency_pitch).
+    ``hint`` (UAT 2026-12-10): the type the engine server inferred from the request (server.inferred_type) and planned its gates for; it
+    stands even when the run's own reading of its inputs (which may add the brief) differs, so the gates and the assembler agree."""
     if not profiles.recipes_on():
         return None
     inf = infer_type(inp.prompt_text, inp.docs, {k: f for k, f in (inp.brief or {}).items() if not (isinstance(f, dict) and f.get("from_intake"))})
+    if hint and hint in profiles.offered() and hint != spec.DEFAULT_TYPE:
+        ev = inf["evidence"] if inf["type"] == hint else []
+        if not ev:   # the prompt alone, as the server read it
+            alone = infer_type(inp.prompt_text)
+            ev = alone["evidence"] if alone["type"] == hint else []
+        if not ev:
+            return {"type": hint, "source": "inferred", "evidence": [], "note": "read from the request's words. Change it on the type picker"}
+        inf = {"type": hint, "confidence": INFER_DECIDES, "evidence": ev}
     if inf["confidence"] != INFER_DECIDES or not inf["evidence"] or inf["type"] == spec.DEFAULT_TYPE:
         return None
     label = profiles.load(inf["type"])["label"].lower()
@@ -604,7 +614,7 @@ def _inferred(inp) -> dict | None:
             "note": f"read as {'an' if label[0] in 'aeiou' else 'a'} {label} because: {quoted}. Change it on the type picker"}
 
 
-def chosen_type(inp, flag: str | None = None, pick: str | None = None) -> dict:
+def chosen_type(inp, flag: str | None = None, pick: str | None = None, hint: str | None = None) -> dict:
     """The deck type a run uses and why: ``{type, source, note}`` (and ``evidence`` when inferred). The order (deck-types design.precedence):
 
     1. ``pick``: the person's explicit pick on the type picker (``inputs.deck_type`` in the document, ``run_deck --type``), and ``flag``
@@ -612,7 +622,8 @@ def chosen_type(inp, flag: str | None = None, pick: str | None = None) -> dict:
     2. ``answer``: the person answered q_deck_type (an option id, or typed words that name a type);
     3. ``inferred`` (deck-types, only with the recipes on): a skipped or unasked question, and the inputs point at one type with high
        confidence (score >= 5, no tie), stamped with the quoted words;
-    4. ``skipped`` (they skipped it, or typed something naming no type) or ``default`` (nobody was asked): agency_pitch."""
+    4. ``skipped`` (they skipped it, or typed something naming no type) or ``default`` (nobody was asked): agency_pitch.
+    ``hint`` is the engine server's inference for a run with no pick (run_deck --inferred-type), read at step 3."""
     for tid in ([profiles.for_kind(flag)["id"]] if flag else []) + ([pick] if pick else []):
         if tid not in profiles.ids():
             raise profiles.ProfileError(f"no deck type {tid!r}: known types are {', '.join(profiles.ids())}")
@@ -631,10 +642,10 @@ def chosen_type(inp, flag: str | None = None, pick: str | None = None) -> dict:
             tid = _recognise(str(a["text"]))
             if tid:
                 return {"type": tid, "source": "answer", "note": f"the person wrote \"{str(a['text']).strip()[:60]}\""}
-        return _inferred(inp) or {"type": spec.DEFAULT_TYPE, "source": "skipped", "note": f"the answer named no deck type: used the stated default, {spec.DEFAULT_TYPE}"}
+        return _inferred(inp, hint) or {"type": spec.DEFAULT_TYPE, "source": "skipped", "note": f"the answer named no deck type: used the stated default, {spec.DEFAULT_TYPE}"}
     if isinstance(a, dict):
-        return _inferred(inp) or {"type": spec.DEFAULT_TYPE, "source": "skipped", "note": f"the deck type question was skipped: used the stated default, {spec.DEFAULT_TYPE}"}
-    return _inferred(inp) or {"type": spec.DEFAULT_TYPE, "source": "default", "note": f"the deck type was not asked or answered: used the stated default, {spec.DEFAULT_TYPE}"}
+        return _inferred(inp, hint) or {"type": spec.DEFAULT_TYPE, "source": "skipped", "note": f"the deck type question was skipped: used the stated default, {spec.DEFAULT_TYPE}"}
+    return _inferred(inp, hint) or {"type": spec.DEFAULT_TYPE, "source": "default", "note": f"the deck type was not asked or answered: used the stated default, {spec.DEFAULT_TYPE}"}
 
 
 # ---------------------------------------------------------------- supply cards: what only the person knows (ADR 0023, 0028)
@@ -676,6 +687,9 @@ _DOC_HEADINGS = {
     "team": r"(?:the |our |project |key )?(?:team|people|personnel|staff|who we are|meet the team|key people)",
     "credentials": r"(?:our |selected |relevant |past |previous )?(?:credentials|case stud(?:y|ies)|work|track record|experience|clients|projects)",
     "investment": r"(?:our |the )?(?:fees?|fee proposal|pricing|investment|budget|rate card|commercials?|costs?)",
+    # UAT 2026-12-10 (a credentials deck left 'who we are' unanswered): the agency's own lines on itself, read whole; a credentials deck
+    # answers 'who we are' with them (assemble.agency_about)
+    "about": r"(?:who we are|about us|about the agency|our agency|the agency|agency overview|our story)",
 }
 #: A line that opens some other part of a document: it ends the part being read.
 _ANY_HEADING = re.compile(r"^(?:\d+[.)]\s*)?[A-Z][A-Za-z&/' -]{2,40}:?$")
@@ -816,7 +830,7 @@ def doc_supply(inp) -> dict:
                         continue
                     if stype == "team" and not _PERSON.match(body):
                         continue
-                    if stype != "team" and not m:
+                    if stype not in ("team", "about") and not m:
                         continue
                     if stype == "credentials" and not re.search(r"[A-Z]\w+", body[1:]):
                         continue

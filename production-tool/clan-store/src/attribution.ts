@@ -135,8 +135,16 @@ export function jobRationale(job: JobEntry, cards?: DirectorCard[]): string {
     if (given) parts.push(given)
     const pj = out.providerJob
     if (pj?.refs?.length) parts.push(`refs: ${pj.refs.map((r) => `${r.name} as ${r.role} (${short(r.sha256)})`).join(', ')}`)
-    // What Dex sent beyond what the shot asked for, and why (owner 2026-10-15, features/canvas-nodes.clan).
-    for (const a of out.added ?? []) parts.push(`Added by Dex: @${a.name}, ${clip(a.why, 120)}`)
+    // What Dex sent beyond what the shot asked for, and why (owner 2026-10-15, features/canvas-nodes.clan), with the label
+    // of what it was ("Film · First Light · shot 2"), and how many offered pictures it left out (features/pt-link-anything.clan).
+    const inRefs = Array.isArray(a.input?.refs) ? (a.input!.refs as { tag?: string; name?: string; label?: string; optional?: boolean }[]) : []
+    for (const x of out.added ?? []) {
+      const label = inRefs.find((g) => g && (g.tag === x.name || g.name === x.name))?.label
+      parts.push(`Added by Dex: @${x.name}${label ? ` (${clip(label, 60)})` : ''}, ${clip(x.why, 120)}`)
+    }
+    const offered = inRefs.filter((g) => g && typeof g === 'object' && g.optional).length
+    const left = offered - (out.added?.length ?? 0)
+    if (left > 0) parts.push(`left out ${left} of ${offered} offered ${offered === 1 ? 'picture' : 'pictures'}`)
     if (pj?.firstFrame) parts.push(`first frame ${short(pj.firstFrame)}`)
     if (pj?.prompt) parts.push(`prompt: "${clip(pj.prompt, 240)}"`)
     if (Array.isArray(out.shots)) parts.push(`${out.shots.length} shots`)

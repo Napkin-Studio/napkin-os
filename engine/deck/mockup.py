@@ -117,13 +117,34 @@ def brand_of(deck: dict) -> str:
 def copy_of(deck: dict, cp: dict) -> dict:
     """``{headline, line, middle, lines, brand}`` of a copy block: the headline is the first line, the line the last (when there are two
     or more), the rest the middle. A placeholder line (a bracketed blank) never goes in the ad."""
-    raw = [str(x).strip() for x in cp.get("lines") or [] if str(x).strip()]
+    brand = brand_of(deck)
+    raw = [x for x in (str(x).strip() for x in cp.get("lines") or []) if x and not is_brand_line(x, brand)]   # the brand signs off, never a line
     usable = [x for x in raw if not spec.unresolved_line(x)]
     head = usable[0] if usable else ""
     line = usable[-1] if len(usable) > 1 else ""
     middle = [x for x in raw if x not in (head, line)]
-    return {"headline": _unspeak(head), "line": _unspeak(line), "middle": middle, "lines": raw, "brand": brand_of(deck),
-            "answer": str(cp.get("answer") or "").strip()}
+    return {"headline": _unspeak(head), "line": _unspeak(line), "middle": middle, "lines": raw, "brand": brand,
+            "answer": str(cp.get("answer") or "").strip(), "logo": logo_of(deck)}
+
+
+def is_brand_line(line: str, brand: str) -> bool:
+    """A copy line that is only the brand's name ('Lumen Water', 'Sign-off: Lumen Water.'): the ad's sign-off (the brand or its logo), never
+    a line. A spoken line ('VO: Lumen Water.') is the script's own and stays."""
+    key = lambda t: re.sub(r"[^a-z0-9&]+", " ", str(t or "").lower()).strip()   # noqa: E731
+    m = LABEL.match(line or "")
+    return bool(key(brand)) and not SPEAKER.match(line or "") and key(m.group(1) if m else line) == key(brand)
+
+
+def logo_of(deck: dict) -> dict | None:
+    """The client's logo the look cleared (``meta.theme.logo``: a deck asset with its size; placement ``none`` means no logo) as
+    ``{asset, on_dark, ratio}``, or None: the mock-up then types the brand's name."""
+    lg = ((deck.get("meta") or {}).get("theme") or {}).get("logo") or {}
+    assets = deck.get("assets") or {}
+    rec = assets.get(lg.get("asset")) or {}
+    if not lg or lg.get("placement") == "none" or not rec.get("file") or not rec.get("width") or not rec.get("height"):
+        return None
+    dark = (lg.get("on_dark") or {}).get("asset")
+    return {"asset": lg["asset"], "on_dark": dark if dark in assets else lg["asset"], "ratio": rec["width"] / rec["height"]}
 
 
 def _unspeak(t: str) -> str:
@@ -156,6 +177,12 @@ def _k(font: str, bold: bool, text: str) -> float:
 def wrap(text: str, w: float, size: float, font: str = "", bold: bool = False) -> list | None:
     """``text`` greedily wrapped to ``w`` inches at ``size`` pt (a little narrower than the QA's own count, so the QA's estimate holds),
     or None when one word is wider than the line."""
+    from .theme import LOOK_BODY, LOOK_HEAD, WORD_MARGIN, fit_fonts, text_em, wrap_em   # noqa: PLC0415
+    if spec.LOOK_V3 and font in (LOOK_HEAD, LOOK_BODY):   # deck-looks: letter by letter in the font and in Arial, as the QA measures it
+        per_em = max(w - 0.06, 0.1) * 72 / size
+        if any(text_em(word, f, bold) * WORD_MARGIN > per_em for word in str(text).split() for f in fit_fonts(font)):
+            return None
+        return [" ".join(r) for r in wrap_em(" ".join(str(text).split()), per_em, font, bold) if r]
     k = _k(font, bold, text)
     per = int(max(w - 0.06, 0.1) * 72 * 0.93 / (size * k))
     if per < 1:
@@ -203,6 +230,7 @@ class Scene:
         self.spill: list = []    # copy lines that did not fit the ad: the slide's left column carries them
         self.used: set = set()   # copy lines the ad carries
         self.slots: list = []    # picture slots drawn
+        self.brand_miss: list = []   # sign-off boxes whose typed name did not fit: the client's logo still goes there (_logos)
 
     def rect(self, x, y, w, h, fill=None, line=None, name="Mock-up shape", shape="rect", r=0.1):
         if w > 0.005 and h > 0.005:
@@ -220,6 +248,8 @@ class Scene:
         if not got:
             if src:
                 self.spill.append(src)
+            if name == "Mock-up brand":
+                self.brand_miss.append({"op": "none", "x": x, "y": y, "w": w, "h": h, "align": align, "color": color})
             return 0.0
         size, lines = got
         hh = height(len(lines), size)
@@ -255,6 +285,7 @@ def _ad(sc: Scene, x, y, w, h, cp: dict, pic: bool, slot: str = "picture", band_
     sc.spill += best.spill
     sc.used |= best.used
     sc.slots += best.slots
+    sc.brand_miss += best.brand_miss
 
 
 def _ad_face(sc: Scene, x, y, w, h, cp: dict, pic: bool, slot: str, band_frac: float, small: bool, brand: bool, dark: bool = False) -> None:
@@ -452,7 +483,12 @@ def _who_w(sc: Scene, lines: list, size: float) -> float:
     widest = max((len(_speaker(ln)[0]) for ln in lines), default=0)
     if not widest:
         return 0.0
-    return min(1.9, widest * size * _k(sc.fonts.get("body", ""), True, "") / 72 / 0.9 + 0.2)
+    from .theme import LOOK_BODY, LOOK_HEAD, WORD_MARGIN, fit_fonts, text_em   # noqa: PLC0415
+    font = sc.fonts.get("body", "")
+    if spec.LOOK_V3 and font in (LOOK_HEAD, LOOK_BODY):   # deck-looks: the names measured letter by letter, as wrap() fits them ('WOMAN' is wide)
+        em = max(text_em(_speaker(ln)[0], f, True) * WORD_MARGIN for ln in lines for f in fit_fonts(font))
+        return min(1.9, em * size / 72 + 0.06 + 0.1 + 0.04)
+    return min(1.9, widest * size * _k(font, True, "") / 72 / 0.9 + 0.2)
 
 
 def _script_height(sc: Scene, lines: list, w: float, size: float, lw: float = 0.0) -> tuple:
@@ -486,6 +522,9 @@ def _film(sc: Scene, cp: dict, shots: list, pic: bool) -> None:
         per[holders[min(j * len(holders) // max(len(body), 1), len(holders) - 1)]].append(ln)
     if frames[-1][0] != "end" and end_line:
         per[-1].append(end_line)
+    if w > 2.0 * h:   # deck-looks round 3: a wide box (the storyboard across the slide) sets the frames in a row, each line under its frame
+        _film_row(sc, cp, frames, per, end_line)
+        return
     gy = 0.16
     fh = (h - gy * (n - 1)) / n   # the frames stacked down the left, each line beside its frame, as a storyboard sheet reads
     fw = min(fh * 16 / 9, w * 0.42)
@@ -495,26 +534,85 @@ def _film(sc: Scene, cp: dict, shots: list, pic: bool) -> None:
     tw = x + w - tx
     for i, (kind, ref) in enumerate(frames):
         fx, fy = x + 0.3, y + i * (fh + gy)
-        if kind in ("shot", "pic"):
-            sc.pic(fx, fy, fw, fh, ref if kind == "shot" else "picture")
-        elif kind == "sketch":
-            sc.rect(fx, fy, fw, fh, fill="panel", name="Mock-up sketch")
-            sc.rect(fx, fy + fh * 0.7, fw, fh * 0.3, fill="rule", name="Mock-up sketch")
-            hx = fx + fw * (0.35 + 0.25 * (ref % 2))
-            sc.rect(hx, fy + fh * 0.22, fh * 0.16, fh * 0.16, fill="mute", name="Mock-up sketch", shape="oval")
-            sc.rect(hx - fh * 0.06, fy + fh * 0.4, fh * 0.28, fh * 0.42, fill="mute", name="Mock-up sketch", shape="rrect", r=0.3)
-        else:
-            sc.rect(fx, fy, fw, fh, fill="ink", name="Mock-up end card")
-            used = sc.text(fx + 0.12, fy + 0.1, fw - 0.24, fh * 0.45, cp["brand"], 16, "on_dark", head=True, bold=True, max_lines=2,
-                           name="Mock-up brand")
-            if end_line:
-                sc.text(fx + 0.12, fy + 0.14 + used, fw - 0.24, fh - used - 0.24, end_line, 14, "on_dark", src=end_line, name="Mock-up line")
-        sc.rect(fx, fy, fw, fh, line="ink", name="Mock-up storyboard")
+        _frame(sc, cp, kind, ref, fx, fy, fw, fh, end_line)
         sc.text(x, fy, 0.28, height(1, MIN_PT), str(i + 1), MIN_PT, "ink", bold=True, max_lines=1, name="Mock-up shot")
         cy = fy
         for ln in per[i]:
             used = sc.text(tx, cy, tw, fy + fh - cy, ln, 16, "ink", src=ln, name="Mock-up frame line")
             cy += used + 0.04 if used else 0.0
+
+
+def _frame(sc: Scene, cp: dict, kind, ref, fx, fy, fw, fh, end_line: str, big: bool = False) -> None:
+    """One storyboard frame: a shot or the picture, a drawn sketch, or the end card (the brand and the line), in an ink outline."""
+    if kind in ("shot", "pic"):
+        sc.pic(fx, fy, fw, fh, ref if kind == "shot" else "picture")
+    elif kind == "sketch":
+        sc.rect(fx, fy, fw, fh, fill="panel", name="Mock-up sketch")
+        sc.rect(fx, fy + fh * 0.7, fw, fh * 0.3, fill="rule", name="Mock-up sketch")
+        hx = fx + fw * (0.35 + 0.25 * (ref % 2))
+        sc.rect(hx, fy + fh * 0.22, fh * 0.16, fh * 0.16, fill="mute", name="Mock-up sketch", shape="oval")
+        sc.rect(hx - fh * 0.06, fy + fh * 0.4, fh * 0.28, fh * 0.42, fill="mute", name="Mock-up sketch", shape="rrect", r=0.3)
+    else:
+        px_, py_ = (0.25, 0.25) if big else (0.12, 0.1)
+        sc.rect(fx, fy, fw, fh, fill="ink", name="Mock-up end card")
+        used = sc.text(fx + px_, fy + py_, fw - 2 * px_, fh * 0.45, cp["brand"], 28 if big else 16, "on_dark", head=True, bold=True,
+                       max_lines=2, name="Mock-up brand")
+        if end_line:
+            sc.text(fx + px_, fy + py_ + 0.04 + used, fw - 2 * px_, fh - used - 2 * py_ - 0.04, end_line, 24 if big else 14, "on_dark",
+                    src=end_line, name="Mock-up line")
+    sc.rect(fx, fy, fw, fh, line="ink", name="Mock-up storyboard")
+
+
+def _film_row(sc: Scene, cp: dict, frames: list, per: list, end_line: str) -> None:
+    """The storyboard across a wide box: the frames in a row (16:9), each numbered, its lines under it at one size (deck-looks round 3:
+    the frames and their lines fill the slide). The frames are as wide as the row allows while their lines can still be set at 18 pt or
+    more under them; else the frames and the size that set the lines largest."""
+    x, y, w, h = sc.box
+    n = len(frames)
+    gx = 0.3
+    font = sc.fonts.get("body", "")
+
+    def lines_size(tw, room):
+        for sz in range(28, MIN_PT - 1, -1):   # one size for every frame's lines: the largest at which each frame's lines fit under it
+            ok = True
+            for lines in per:
+                tot = 0.0
+                for ln in lines:
+                    got = wrap(ln, tw, sz, font)
+                    if not got:
+                        ok = False
+                        break
+                    tot += height(len(got), sz) + 0.06
+                if not ok or tot > room:
+                    ok = False
+                    break
+            if ok:
+                return sz
+        return None
+
+    best = None
+    for k in (1.0, 0.92, 0.84, 0.76, 0.68, 0.6):
+        fw = k * (w - gx * (n - 1)) / n
+        fh = fw * 9 / 16
+        room = h - fh - 0.2
+        if room < 0.4:
+            continue
+        sz = lines_size((w - gx * (n - 1)) / n - 0.4, room)
+        if sz is not None and (best is None or sz > best[0]):
+            best = (sz, fw, fh)
+        if sz is not None and sz >= 18:
+            break
+    size, fw, fh = best if best else (MIN_PT, (w - gx * (n - 1)) / n * 0.6, (w - gx * (n - 1)) / n * 0.6 * 9 / 16)
+    cw = (w - gx * (n - 1)) / n   # each frame's column: the frame centred over its lines
+    tw = cw - 0.4
+    for i, (kind, ref) in enumerate(frames):
+        cx = x + i * (cw + gx)
+        _frame(sc, cp, kind, ref, cx + (cw - fw) / 2, y, fw, fh, end_line, big=True)
+        cy = y + fh + 0.2
+        sc.text(cx, cy, 0.32, height(1, 16), str(i + 1), 16, "accent_ink", bold=True, max_lines=1, lo=16, name="Mock-up shot")
+        for ln in per[i]:
+            used = sc.text(cx + 0.4, cy, tw, y + h - cy, ln, size, "ink", lo=MIN_PT, src=ln, name="Mock-up frame line")
+            cy += used + 0.06 if used else 0.0
 
 
 def _print(sc: Scene, cp: dict, pic: bool) -> None:
@@ -542,6 +640,7 @@ def _print(sc: Scene, cp: dict, pic: bool) -> None:
     sc.spill += sub.spill
     sc.used |= sub.used
     sc.slots += sub.slots
+    sc.brand_miss += sub.brand_miss
 
 
 def _page(sc: Scene, ax, ay, aw, ah, cp: dict, frac: float) -> None:
@@ -564,6 +663,7 @@ def scene(title: str, box: tuple, cp: dict, pics: dict, fonts: dict) -> Scene:
     ``cp`` is ``copy_of``; ``pics`` the slide's drawn pictures by slot (``picture``, ``shot_*``); ``fonts`` ``{head, body}`` names."""
     kind = kind_of(title)
     sc = Scene(kind, box, fonts)
+    pics = {k: v for k, v in pics.items() if (v or {}).get("status") != "flagged"}   # a flagged picture is never drawn (images.may_draw)
     pic = "picture" in pics
     if kind == "radio":
         _radio(sc, cp)
@@ -580,7 +680,148 @@ def scene(title: str, box: tuple, cp: dict, pics: dict, fonts: dict) -> Scene:
         _print(sc, cp, pic)
     else:
         _poster(sc, cp, pic, street(title))
+    if cp.get("logo"):
+        _logos(sc, cp["logo"])
     return sc
+
+
+def _logos(sc: Scene, logo: dict) -> None:
+    """The client's logo file where the scene typed the brand's name (each 'Mock-up brand'), as tall as that line and no wider than its
+    box, at its own aspect, aligned as the name was; on a dark ground the treatment that reads there."""
+    for i, o in enumerate(sc.ops):
+        if o["op"] != "text" or o["name"] != "Mock-up brand":
+            continue
+        h = max(o["h"], 0.22)
+        w = min(o["w"], h * logo["ratio"])
+        h = w / logo["ratio"]
+        x = {"l": o["x"], "c": o["x"] + (o["w"] - w) / 2, "r": o["x"] + o["w"] - w}[o["align"]]
+        sc.ops[i] = {"op": "logo", "x": x, "y": o["y"], "w": w, "h": h, "asset": logo["on_dark"] if o["color"] == "on_dark" else logo["asset"],
+                     "name": "Mock-up logo", "fallback": o}   # the typed name, when a render cannot read the file
+    for o in sc.brand_miss:   # a client name too long for its sign-off box: the logo, sized to the box, signs off instead (never no sign-off)
+        h = max(min(o["h"], 0.4), 0.22)
+        w = min(o["w"], h * logo["ratio"])
+        h = w / logo["ratio"]
+        x = {"l": o["x"], "c": o["x"] + (o["w"] - w) / 2, "r": o["x"] + o["w"] - w}[o["align"]]
+        sc.ops.append({"op": "logo", "x": x, "y": o["y"], "w": w, "h": h, "asset": logo["on_dark"] if o["color"] == "on_dark" else logo["asset"],
+                       "name": "Mock-up logo", "fallback": o})   # nothing typed when the file cannot be read: the name did not fit
+    sc.brand_miss = []
+
+
+def signs_off(sc: Scene) -> bool:
+    """Whether the scene carries the brand's sign-off: the client's logo, or its typed name."""
+    return any(o.get("name") in ("Mock-up logo", "Mock-up brand") for o in sc.ops)
+
+
+#: A mandatory that asks for the client's logo on the work ('Show the Lumen Water logo on every execution'): the mock-ups' sign-off meets it.
+LOGO_ASK = re.compile(r"\blogo(?:s|type)?\b|\bbrand ?marks?\b|\bword ?marks?\b", re.I)
+#: The needs-you line when the executions cannot show the logo: no logo file reached the deck from the client's Brand Clan.
+#: Why a logo mandatory stays open on the coverage rows when no Brand Clan logo reached the deck.
+LOGO_OPEN_WHY = "Open: the executions sign off with the client's name until the client's Brand Clan with its logo is attached."
+LOGO_MISSING = ("Not shown on the work yet: {text} The executions sign off with the client's name, because no logo file from the client's "
+                "Brand Clan reached this deck. Attach the client's Brand Clan with its logo, then build again.")
+
+
+def logo_mandatories(deck: dict) -> list:
+    """The ids of the deck's mandatory requirements (stage a reads them from the brief's ``mandatories`` field) that ask for the logo."""
+    return [rid for rid, r in (deck.get("requirements") or {}).items()
+            if isinstance(r, dict) and r.get("kind") == "mandatory" and LOGO_ASK.search(str(r.get("text") or ""))]
+
+
+def carry_logo(deck: dict) -> dict:
+    """A logo mandatory is carried by the executions when every presented execution is drawn as a mock-up and the deck has the Brand
+    Clan's real logo file (``logo_of``): each mock-up signs off with that logo (``_logos``, never a made-up mark). Then each execution
+    slide cites the requirement, its coverage row is answered there and its needs-you line goes. When there is no logo file the line
+    says why (the executions show the client's name). Returns ``{carried: [ids], slides: [ids]}`` or ``{open: [ids], why}``; {} when
+    the deck has no logo mandatory. In place."""
+    rids = logo_mandatories(deck)
+    if not rids:
+        return {}
+    from . import validate   # noqa: PLC0415
+    execs = [sid for sid in validate.presented(deck) if (deck["slides"].get(sid) or {}).get("type") == "execution"]
+    if not execs:
+        return {"open": rids, "why": "no presented execution"}
+    if not all(applies(deck, sid) for sid in execs):
+        return {"open": rids, "why": "an execution is not drawn as a mock-up"}
+    meta = deck.setdefault("meta", {})
+    if logo_of(deck) is None:
+        reqs = deck.get("requirements") or {}
+        for n in meta.get("needs_you") or []:
+            if isinstance(n, dict) and n.get("kind") == "requirement" and n.get("req") in rids:
+                n["text"] = LOGO_MISSING.format(text=str(reqs[n["req"]].get("text") or "").strip())
+        cov = meta.get("requirement_coverage")
+        for row in (cov.get("rows") or []) if isinstance(cov, dict) else []:   # UAT 2026-12-10: the working notes said 'held in the reserve' on a
+            if row.get("id") in rids and row.get("status") != "answered":    # measurement slide no logo is on; they say why it is open
+                row.update(status="unanswered", why=LOGO_OPEN_WHY)
+                row.pop("held_in", None)
+        return {"open": rids, "why": "no logo file from the Brand Clan"}
+    num = {sid: i for i, sid in enumerate(deck["order"], 1)}
+    for sid in execs:
+        rq = deck["slides"][sid].setdefault("requirements", [])
+        rq += [r for r in rids if r not in rq]
+    cov = meta.get("requirement_coverage")
+    for row in (cov.get("rows") or []) if isinstance(cov, dict) else []:
+        if row.get("id") in rids:
+            row.update(status="answered", slides=[num[s] for s in execs], carried_by="the logo on every execution's mock-up")
+            row.pop("held_in", None)
+    if isinstance(meta.get("needs_you"), list):
+        meta["needs_you"] = [n for n in meta["needs_you"] if not (isinstance(n, dict) and n.get("kind") == "requirement" and n.get("req") in rids)]
+    return {"carried": rids, "slides": execs}
+
+
+#: The presented slide types that may answer an audience requirement besides the audience slide: the story slides that name who it is for.
+AUDIENCE_CARRIERS = ("audience", "insight", "proposition", "real_question", "idea", "criterion_answer")
+_AUD_STOP = {"reach", "the", "a", "an", "in", "of", "to", "and", "for", "our", "their", "who", "is", "are", "aged", "people", "with", "on", "at"}
+
+
+def _aud_terms(text: str) -> tuple:
+    words = re.findall(r"[a-z0-9]+", str(text or "").lower())
+    return [w for w in words if w.isdigit()], {w for w in words if not w.isdigit() and w not in _AUD_STOP and len(w) > 2}
+
+
+def carry_audience(deck: dict, audience: str = "review") -> dict:
+    """UAT 2026-12-10 (an agency deck's audience requirement 'held in the reserve' while its presented insight slide named the audience): an
+    audience requirement no presented slide carries is answered by a presented story slide (AUDIENCE_CARRIERS) that shows, on the slide
+    after the layout plan (never a line the plan moved to the notes), a line citing the requirement (``req:<id>``) or its own source and
+    stating it: every number of the requirement and most of its words. Then the slide cites it, its coverage row is answered there and its
+    needs-you line goes. Never on a line the notes hold, never on a near miss. Returns ``{carried: [ids], slides: [ids]}``, {} when none."""
+    from . import validate   # noqa: PLC0415
+    meta = deck.setdefault("meta", {})
+    cov = meta.get("requirement_coverage")
+    rows = [r for r in ((cov or {}).get("rows") or []) if r.get("kind") == "audience" and r.get("status") in ("held", "unanswered")] if isinstance(cov, dict) else []
+    if not rows:
+        return {}
+    reqs = deck.get("requirements") or {}
+    num = {sid: i for i, sid in enumerate(deck["order"], 1)}
+    pres = [sid for sid in validate.presented(deck) if (deck["slides"].get(sid) or {}).get("type") in AUDIENCE_CARRIERS]
+    carried, slides = [], []
+    for row in rows:
+        r = reqs.get(row["id"]) or {}
+        nums, words = _aud_terms(r.get("text") or row.get("text"))
+        cites = {f"req:{row['id']}", f"req:{str(row['id']).lower()}", *([r["ref"]] if r.get("ref") else [])}
+        on = []
+        for sid in pres:
+            sl = deck["slides"][sid]
+            moved = spec.moved_map(sl, audience) if sl.get("layout") else {}
+            for bi, b in enumerate(sl.get("blocks") or []):
+                if b.get("internal") or (bi in moved and moved[bi] is None) or not (set(b.get("refs") or []) & cites):
+                    continue
+                t_nums, t_words = _aud_terms(b.get("text"))
+                if all(n in t_nums for n in nums) and (not words or len(words & t_words) >= max(1, round(0.6 * len(words)))):
+                    on.append(sid)
+                    break
+        if not on:
+            continue
+        for sid in on:
+            rq = deck["slides"][sid].setdefault("requirements", [])
+            if row["id"] not in rq:
+                rq.append(row["id"])
+        row.update(status="answered", slides=[num[s] for s in on], carried_by="the presented slide that names the audience")
+        row.pop("held_in", None)
+        carried.append(row["id"])
+        slides += [s for s in on if s not in slides]
+    if carried and isinstance(meta.get("needs_you"), list):
+        meta["needs_you"] = [n for n in meta["needs_you"] if not (isinstance(n, dict) and n.get("kind") == "requirement" and n.get("req") in carried)]
+    return {"carried": carried, "slides": slides} if carried else {}
 
 
 def left_blocks(sc: Scene, cp: dict) -> list:
@@ -610,6 +851,8 @@ def svg(sc: Scene, src_of) -> str:
     v = lambda a: f"{a * PX:.1f}"   # noqa: E731
     out = []
     for i, o in enumerate(sc.ops):
+        if o["op"] == "logo" and not src_of(("logo", o["asset"])):
+            o = o["fallback"]
         x, y, w, h = o["x"] - x0, o["y"] - y0, o["w"], o["h"]
         if o["op"] in ("rect", "rrect", "oval"):
             st = f'fill:var({CSS_VAR[o["fill"]]})' if o.get("fill") else "fill:none"
@@ -620,10 +863,10 @@ def svg(sc: Scene, src_of) -> str:
             else:
                 rr = f' rx="{v(min(w, h) * o.get("r", 0.1))}"' if o["op"] == "rrect" else ""
                 out.append(f'<rect x="{v(x)}" y="{v(y)}" width="{v(w)}" height="{v(h)}"{rr} style="{st}"/>')
-        elif o["op"] == "pic":
-            href = src_of(o["slot"])
+        elif o["op"] in ("pic", "logo"):
+            href = src_of(o["slot"] if o["op"] == "pic" else ("logo", o["asset"]))
             if href:
-                out.append(f'<image href="{_e(href)}" x="{v(x)}" y="{v(y)}" width="{v(w)}" height="{v(h)}" preserveAspectRatio="xMidYMid slice"/>')
+                out.append(f'<image href="{_e(href)}" x="{v(x)}" y="{v(y)}" width="{v(w)}" height="{v(h)}" preserveAspectRatio="xMidYMid {"slice" if o["op"] == "pic" else "meet"}"/>')
         elif o["op"] == "text":
             px = o["size"] * 2   # 2 px per point on the stage
             lh = px * LINE

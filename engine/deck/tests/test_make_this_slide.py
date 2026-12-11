@@ -52,7 +52,7 @@ def test_the_fifteen_slide_limit_is_never_passed_an_ask_past_it_is_refused_with_
     pres = deck["meta"]["present"]
     assert len(validate.presented(deck)) == pres["presented"] == 15
     assert [a["id"] for a in pres["added"]] == [it["id"] for it in held[:-1]]
-    assert pres["refused"] == [{"id": held[-1]["id"], "by": BY, "at": AT, "title": held[-1]["title"], "why": "The deck is at its 15-slide limit"}]
+    assert pres["refused"] == [{"id": held[-1]["id"], "by": BY, "at": AT, "title": held[-1]["title"], "why": "The presented deck keeps to 15 slides; the rest are in the appendix"}]
     assert held[-1]["id"] in [it["id"] for it in deck["reserve"]]
 
 
@@ -65,7 +65,7 @@ def test_an_ask_the_reserve_no_longer_holds_is_refused_and_the_deck_still_builds
 
 
 def test_a_lower_stated_limit_is_named_in_the_refusal():
-    assert assemble.at_limit_why(15, "a deck never presents more than 15") == "The deck is at its 15-slide limit"
+    assert assemble.at_limit_why(15, "a deck never presents more than 15") == "The presented deck keeps to 15 slides; the rest are in the appendix"
     assert assemble.at_limit_why(12, "the buyer's stated limit") == "The deck is at its 12-slide limit (the buyer's stated limit)"
 
 

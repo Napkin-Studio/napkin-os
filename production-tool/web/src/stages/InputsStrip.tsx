@@ -22,6 +22,9 @@ import { useBlobUrl } from '../ui/hooks'
 import { linkChoices, nodeEnd, searchChoices, unlinkQuestion, type LinkChoice } from './inputsEdit'
 import './inputs.css'
 
+/** The picker's groups listed only when one of theirs may feed the node. */
+const LINKABLE_ONLY = ['Texts', 'Documents', 'Films']
+
 /** At most this many chips; the rest are counted ("+2"). */
 const SHOWN = 4
 
@@ -32,7 +35,7 @@ const fitOnCanvas: ShowInput = (item) => { canvasActions.fitTo({ kind: item.kind
 
 const stop = (e: { stopPropagation(): void }) => e.stopPropagation()
 
-export function InputsStrip({ nodeId, onShow = fitOnCanvas }: { nodeId: string | undefined; onShow?: ShowInput }) {
+export function InputsStrip({ nodeId, onShow = fitOnCanvas, label = 'Inputs' }: { nodeId: string | undefined; onShow?: ShowInput; label?: string }) {
   const doc = useDoc()
   const { doc: store } = useServices()
   const [asking, setAsking] = useState<{ item: ScopeItem; question: string; at: DOMRect } | null>(null)
@@ -53,8 +56,8 @@ export function InputsStrip({ nodeId, onShow = fitOnCanvas }: { nodeId: string |
     else unlink(item)
   }
   return (
-    <div className="in-strip" aria-label={`Inputs: ${chips.map((c) => c.label).join(', ') || 'none'}`} onPointerDown={stop} onDoubleClick={stop}>
-      <span className="in-label">Inputs</span>
+    <div className="in-strip" aria-label={`${label}: ${chips.map((c) => c.label).join(', ') || 'none'}`} onPointerDown={stop} onDoubleClick={stop}>
+      <span className="in-label">{label}</span>
       {chips.slice(0, SHOWN).map((c) => <InputChip key={`${c.kind}:${c.id}`} item={c} onShow={onShow} onUnlink={ask} />)}
       {more > 0 && <span className="in-chip in-more" title={chips.slice(SHOWN).map((c) => c.label).join(', ')}>+{more}</span>}
       <button type="button" className="in-add" aria-haspopup="dialog" aria-expanded={!!picking}
@@ -97,7 +100,7 @@ function InputChip({ item, onShow, onUnlink }: { item: ScopeItem; onShow: ShowIn
   )
 }
 
-/** "+ Link input"'s picker: boards, groups and references, with search. Picking one links it. */
+/** "+ Link input"'s picker: boards, groups, references, briefs, texts, documents and Films, with search. Picking one links it. */
 export function LinkPicker({ nodeId, onDone }: { nodeId: string; onDone: (said?: string) => void }) {
   const doc = useDoc()
   const { doc: store } = useServices()
@@ -126,10 +129,13 @@ export function LinkPicker({ nodeId, onDone }: { nodeId: string; onDone: (said?:
     ['Groups', shown.filter((c) => c.from.kind === 'key' || c.from.kind === 'group')],
     ['References', shown.filter((c) => c.from.kind === 'ref')],
     ['Briefs', shown.filter((c) => c.from.kind === 'brief')],
+    ['Texts', shown.filter((c) => c.from.kind === 'text')],
+    ['Documents', shown.filter((c) => c.from.kind === 'document')],
+    ['Films', shown.filter((c) => c.from.kind === 'video')],
   ]
   return (
     <div className="in-pick">
-      <input className="input" type="search" autoFocus placeholder="Search boards, groups, references" aria-label="Search what to link"
+      <input className="input" type="search" autoFocus placeholder="Search pictures, texts, documents, films" aria-label="Search what to link"
         value={typed} onChange={(e) => { setTyped(e.target.value); setWhy(null) }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
@@ -139,13 +145,14 @@ export function LinkPicker({ nodeId, onDone }: { nodeId: string; onDone: (said?:
         }} />
       {why && <p className="in-why-not" role="alert">{why}</p>}
       <div className="in-picklist" role="listbox" aria-label="What to link">
-        {groups.map(([title, cs]) => cs.length > 0 && (
+        {/* Texts, documents and Films show only where one may feed this node (a text feeds a shot, a Film never does). */}
+        {groups.filter(([title, cs]) => !LINKABLE_ONLY.includes(title) || cs.some((c) => c.linked || !c.reason)).map(([title, cs]) => cs.length > 0 && (
           <div key={title} role="group" aria-label={title}>
             <div className="in-pickhead">{title}</div>
             {cs.map((c) => <ChoiceRow key={`${c.from.kind}:${c.from.id}`} c={c} onPick={() => void pick(c)} />)}
           </div>
         ))}
-        {!shown.length && <p className="in-none">{all.length ? 'Nothing matches.' : 'No boards or named pictures yet.'}</p>}
+        {!shown.length && <p className="in-none">{all.length ? 'Nothing matches.' : 'Nothing to link yet.'}</p>}
       </div>
       {/* A brief not in the film yet comes from Brief Maker: Assets › From Napkin (features/brief-node.clan). */}
       {(to?.kind === 'script' || to?.kind === 'storyboard' || to?.kind === 'video') && (
@@ -207,7 +214,7 @@ function Pop({ at, onClose, label, children }: { at: DOMRect; onClose: () => voi
  * the text uses that are not linked ("not linked") or name nothing ("no ref yet"). A chip's click
  * goes back to the canvas and fits it to that input.
  */
-export function ScopeLine({ nodeId, shotNumber: numberOf }: { nodeId: string | undefined; shotNumber?: (shotId: string) => number }) {
+export function ScopeLine({ nodeId, shotNumber: numberOf, shotId }: { nodeId: string | undefined; shotNumber?: (shotId: string) => number; shotId?: string | null }) {
   const doc = useDoc()
   const { ui } = useServices()
   if (!nodeId) return null
@@ -222,6 +229,9 @@ export function ScopeLine({ nodeId, shotNumber: numberOf }: { nodeId: string | u
   return (
     <div className="in-scope" aria-label="What this storyboard uses">
       <InputsStrip nodeId={nodeId} onShow={show} />
+      {/* The selected shot's own inputs (features/pt-link-anything.clan): a note, a text or a document linked here reaches
+          that shot's frame and clip only, as a reference or a frame linked into it already does. */}
+      {shotId && doc.shots[shotId] && <InputsStrip nodeId={shotId} onShow={show} label={`Shot ${num(shotId)} inputs`} />}
       {refs.length > 0 && (
         <div className="in-refs" role="list" aria-label={`References · ${refs.length}`}>
           <span className="in-label">References · {refs.length}</span>

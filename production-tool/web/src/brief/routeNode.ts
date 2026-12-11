@@ -14,8 +14,9 @@ import { fitClear } from '../canvas/boards/boards'
 import { newId } from '../lib/ulid'
 import { systemUpdate } from '../doc/store'
 import { placeBrief } from './canvas'
-import { carriedRoutes, isTerritories, picturesLine, routesAppId, routesAppName, type CarriedRoute } from './routes'
+import { carriedRoutes, isTerritories, picturesLine, routeNoun, routesAppId, routesAppName, type CarriedRoute } from './routes'
 import { projectSpine } from './spine'
+import { parentTitle } from './parentTitle'
 
 type Rec = Record<string, unknown>
 const isRec = (v: unknown): v is Rec => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -94,7 +95,7 @@ export function newRouteNode(from: SpunOffFrom, r: CarriedRoute, upstream: Recor
   const appId = routesAppId(isRec(source) ? source : {})
   return {
     id: newId('brief'), v: 1, field_v: {},
-    title: from.title.trim().slice(0, 200) || routesAppName(appId),
+    title: parentTitle(source, from.title, routesAppName(appId)),
     source: { document_id: from.document_id, app_id: appId, data_sha256: from.data_sha256 as BriefNode['source']['data_sha256'], taken: 1, version: Math.max(1, version), at: now.toISOString(), how: 'spinoff' },
     spine, ...(confidential.length ? { confidential } : {}),
     route: routeCopy(r, version),
@@ -143,7 +144,7 @@ export async function bringCarriedRoutes(env: NodeEnv, from: SpunOffFrom | null,
       plan: got.routes.slice(0, 32).map((r) => ({ kind: 'document' as const, title: r.name.slice(0, 200), note: picturesLine(r.pictures).slice(0, 300) })),
       state: 'brought_in',
     }
-  }, `bring in ${nodes.length === 1 ? 'the route' : 'the routes'} from Territories`, `${nodes.map((n) => n.route!.name).join(', ')}: one Territories node each, frozen copies carrying the brief and research`)
+  }, `bring in ${nodes.length === 1 ? `the ${routeNoun(got.appId)}` : `the ${routeNoun(got.appId)}s`} from ${routesAppName(got.appId)}`, `${nodes.map((n) => n.route!.name).join(', ')}: one ${routesAppName(got.appId)} node each, frozen copies carrying the brief and research`)
   const v = env.canvas.visibleBounds()
   const total = nodes.length * ROUTE_CARD.w + (nodes.length - 1) * GAP
   const x0 = (v.minX + v.maxX) / 2 - total / 2 + ROUTE_CARD.w / 2

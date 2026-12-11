@@ -301,3 +301,96 @@ def test_the_build_says_which_files_were_cut_or_left_out_by_their_own_names(tmp_
     assert "whiteboard photo.png could not be read and was left out." in v["notices"]
     assert "Only the first 120,000 characters of Spring plan (final).txt were read." in v["notices"]
     assert list((r.doc.root / "doc_text").glob("*.json")), "the read texts are kept beside the run folders"
+
+
+# ---- a stop during the storyline (UAT G2 2026-12-10: items 39, 40, 122) ------------------------------------------------------------------
+
+
+def _stopped_in_the_storyline(tmp_path, monkeypatch):
+    """Gate 1 approved on a first storyline, then a changed prompt (a new run folder) and a Stop while its storyline is written: the new
+    storyline is on disk, the request still carries the approval of the old one."""
+    monkeypatch.setattr(spec, "AUTOPICK", False)
+    r = Rig(tmp_path, monkeypatch)
+    lines: list[str] = []
+    real_write = srv.runlog._write
+    monkeypatch.setattr(srv.runlog, "_write", lambda line: (lines.append(line), real_write(line)))
+    ok = {"storyline": {"by": "human:sai", "at": "t", "decision": "approve"}}
+    r.s.run({"doc": "doc1", "inputs": INPUTS, "approvals": {}, "mode": "live", "render": False})
+    assert _settle(r.s)["state"] == "gate"
+    entered, release = threading.Event(), threading.Event()
+    real = r._call
+
+    def slow_b(stage, user, system):
+        if stage == "b" and not release.is_set():
+            entered.set()
+            release.wait(20)
+        return real(stage, user, system)
+    from deck import stages
+    monkeypatch.setattr(stages, "_call", slow_b)
+    inputs2 = {**INPUTS, "prompt": {**INPUTS["prompt"], "text": INPUTS["prompt"]["text"] + " Keep it warm and plain."}}
+    body = {"doc": "doc1", "inputs": inputs2, "approvals": ok, "mode": "live", "render": False}
+    r.s.run(body)
+    assert entered.wait(20)
+    r.s.cancel("doc1")
+    release.set()
+    v = _settle(r.s)
+    assert v["state"] == "failed" and v["error"]["kind"] == "stopped"
+    assert (r.s.docs["doc1"].stages / "b_storyline.json").exists(), "the storyline written before the stop is kept"
+    return r, body, v, lines
+
+
+def test_continue_after_a_stop_in_the_storyline_holds_its_sign_off(tmp_path, monkeypatch):
+    r, body, v, _ = _stopped_in_the_storyline(tmp_path, monkeypatch)
+    asked = len(r.asked)
+    r.s.run(body)   # Continue where it stopped: the same request, the old storyline's approval in it
+    v = _settle(r.s)
+    assert v["state"] == "gate" and v["run"]["gate"]["id"] == "storyline", "the new storyline was never shown: its sign-off is held"
+    assert "b" not in r.asked[asked:], "the storyline written before the stop is reused, not paid again"
+    r.s.run(body)   # the person approves the storyline they now saw
+    v = _settle(r.s)
+    assert v["state"] == "gate" and v["run"]["gate"]["id"] == "territories"
+
+
+def test_write_the_rest_fresh_writes_the_stopped_stages_again_and_holds_the_sign_off(tmp_path, monkeypatch):
+    r, body, v, _ = _stopped_in_the_storyline(tmp_path, monkeypatch)
+    seg = v["error"]["segment"]
+    asked = len(r.asked)
+    r.s.run({**body, "rest_fresh": seg})
+    v = _settle(r.s)
+    assert v["state"] == "gate" and v["run"]["gate"]["id"] == "storyline"
+    assert {"a", "b"} <= set(r.asked[asked:]), "what the stopped build wrote is written again, live"
+    asked = len(r.asked)
+    r.s.run({**body, "rest_fresh": seg})   # the same ask carried by the next build (the approval) writes nothing again
+    v = _settle(r.s)
+    assert v["state"] == "gate" and v["run"]["gate"]["id"] == "territories"
+    assert "b" not in r.asked[asked:]
+    with pytest.raises(srv.Refused) as e:
+        r.s.run({**body, "rest_fresh": "not an id"})
+    assert e.value.kind == "bad_request"
+
+
+def test_write_the_rest_fresh_is_offered_only_when_the_failed_build_wrote_a_step(tmp_path, monkeypatch):
+    """RT1 40: a build that failed before it wrote anything (refused at its start) named its segment, so the page offered Write the rest
+    fresh; pressed, it removed nothing, reused every step and held no sign-off. The segment is named only when it wrote a step."""
+    monkeypatch.setattr(spec, "AUTOPICK", False)
+    r = Rig(tmp_path, monkeypatch)
+    r.s.run({"doc": "doc1", "inputs": INPUTS, "approvals": {}, "mode": "live", "render": False})
+    assert _settle(r.s)["state"] == "gate"
+    real = r._call
+
+    def no_c(stage, user, system):
+        if stage == "c":
+            raise RuntimeError("the model is away")
+        return real(stage, user, system)
+    from deck import stages
+    monkeypatch.setattr(stages, "_call", no_c)
+    r.s.run({"doc": "doc1", "inputs": INPUTS, "approvals": {"storyline": {"by": "human:sai", "at": "t", "decision": "approve"}}, "mode": "live", "render": False})
+    v = _settle(r.s)
+    assert v["state"] == "failed" and "segment" not in v["error"], v["error"]
+
+
+def test_a_persons_stop_is_logged_as_stopped_not_failed(tmp_path, monkeypatch):
+    _, _, _, lines = _stopped_in_the_storyline(tmp_path, monkeypatch)
+    assert not [x for x in lines if "event=failed" in x], "a Stop is not a failure"
+    end = [x for x in lines if "event=end" in x and "status=stopped" in x]
+    assert len(end) == 1 and "by=person" in end[0]

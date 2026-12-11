@@ -104,7 +104,8 @@ import { pictureMaster, videoMaster } from '../campaign/master'
 import { ResizePanel } from '../campaign/ResizePanel'
 import { resizableIn, resizePictures } from '../campaign/resizeSelection'
 import { assetRef } from '../jobs/assets'
-import { namedInput } from '../jobs/select'
+import { mayOfferPictures, namedInput } from '../jobs/select'
+import { AddPicturesSwitch } from '../ui/AddPicturesSwitch'
 import { FrontButtons, FrontChooser } from './FrontsNeeded'
 import { imageFiles, pickPictureFiles, placePictures, UPLOAD_ACCEPT } from '../canvas/nodes/pictures'
 import { boardInHand } from '../canvas/boards/inHand'
@@ -1410,6 +1411,7 @@ function GeneratePopover({ ctrl, ids, at, onClose, onPlace }: {
   onPlace: (job: PlaceJob) => void
 }) {
   const doc = useDoc()
+  const ui = useUi()
   const { controls, config } = useConfig()
   // The model for this Generate: Auto where it is offered (Dex picks; features/claude-layer.clan item 13), else the last that
   // worked for pictures; or the one picked here, which is sent as picked.
@@ -1479,7 +1481,7 @@ function GeneratePopover({ ctrl, ids, at, onClose, onPlace }: {
   }
   const oneArea = preview.areas <= 1
   // What is linked into the sketch area (model/scope.ts): its references go with it, ticked; the rest is listed.
-  const linked = linkedRows(doc, sketchOf(ctrl.liveElements(), ids), ctrl.liveElements(), ids)
+  const linked = linkedRows(doc, sketchOf(ctrl.liveElements(), ids), ctrl.liveElements(), ids, mayOfferPictures(ui))
   const unknown = unknownTyped(doc, text)
   // The brand this Generate reads, each with its tick (UAT round 3 R3-2, UX 1): rules by default, the palette (as
   // accents) and the type only for brand work; the person can leave one out or put one in.
@@ -1574,6 +1576,7 @@ function GeneratePopover({ ctrl, ids, at, onClose, onPlace }: {
         </div>
       )}
       {counted.problem && <div role="alert" className="tray-error">{counted.problem}</div>}
+      <AddPicturesSwitch busy={busy} />
       {unknown.length > 0 && (
         <div className="tray-unknown" role="note">{unknown.length === 1 ? '1 name isn\'t a reference' : `${unknown.length} names aren't references`}: {unknown.map((n) => `@${n}`).join(', ')} <span className="faint">· it goes as plain words</span></div>
       )}

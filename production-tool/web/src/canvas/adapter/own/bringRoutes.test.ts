@@ -154,7 +154,10 @@ describe('a project spun off from Territories opens on its routes', () => {
     // the page's own record says where they came from
     const spin = Object.values(doc().spin_ins!)
     expect(spin).toHaveLength(1)
-    expect(spin[0]).toMatchObject({ state: 'brought_in', source: { document_id: from.document_id, app: 'ie.napkin.territories', title: 'Rail territories' } })
+    // the parent's own title, not the project's (the OS names a spin-off '<parent> · Production'; features/pt-upstream-node-open.clan)
+    expect(from.title).toBe('Rail territories')
+    expect(spin[0]).toMatchObject({ state: 'brought_in', source: { document_id: from.document_id, app: 'ie.napkin.territories', title: 'Linea: Weekend by Rail' } })
+    expect(briefs.every((b) => b.title === 'Linea: Weekend by Rail')).toBe(true)
     expect(spin[0].plan.map((p) => p.title)).toEqual(expect.arrayContaining(greenNames(d)))
     // no Script, no separate Brief Maker node, no link was made for the person
     expect(Object.keys(doc().scripts)).toHaveLength(0)

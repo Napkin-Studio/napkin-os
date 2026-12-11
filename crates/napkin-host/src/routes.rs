@@ -708,6 +708,34 @@ fn route(ctx: &Ctx, session: &Session, cfg: &dyn HostConfig, req: HostRequest) -
 
         // The decision view the shell's OS layer renders: every decision,
         // newest first, with what needs a person — derived here, not by the app.
+        // The Decisions panel's story (features/decisions-panel-plain.clan):
+        // rows and parts first, each row's and part's detail on request.
+        "/story" => match session.story() {
+            Ok((_, built)) => HostResponse::json(
+                200,
+                &serde_json::json!(built.for_viewer(Some(ctx.actor.as_str()))),
+            ),
+            Err(e) => e.into(),
+        },
+        "/story/row" => match query_param(&req.query, "id").filter(|r| !r.trim().is_empty()) {
+            None => HostResponse::error(400, "missing id"),
+            Some(id) => match session.story_row(&id, Some(ctx.actor.as_str())) {
+                Ok(Some(d)) => HostResponse::json(200, &serde_json::json!(d)),
+                Ok(None) => HostResponse::error(404, "no such row"),
+                Err(e) => e.into(),
+            },
+        },
+        "/story/part" => match query_param(&req.query, "path").filter(|r| !r.trim().is_empty()) {
+            None => HostResponse::error(400, "missing path"),
+            Some(path) => match session.story() {
+                Ok((dv, built)) => match built.part(&dv, &path, Some(ctx.actor.as_str())) {
+                    Some(d) => HostResponse::json(200, &serde_json::json!(d)),
+                    None => HostResponse::error(404, "no such part"),
+                },
+                Err(e) => e.into(),
+            },
+        },
+
         "/decisions" => match session.decisions_view() {
             Ok(v) => {
                 let mut v = (*v).clone();
@@ -880,10 +908,16 @@ fn route(ctx: &Ctx, session: &Session, cfg: &dyn HostConfig, req: HostRequest) -
             // them in base64. The app frame may not download by itself (its
             // sandbox has no allow-downloads), so the file goes the way the PDF
             // goes: stashed here, claimed by the shell, saved by the page.
-            if kind == "pptx" {
+            // A PDF the app already holds (the deck engine's own, drawn from the
+            // PowerPoint) goes the same way, with `file: true`: it is saved as
+            // it is, never printed again (G3: printing a long web deck in
+            // Chromium ran past its deadline on a small server).
+            let ready_pdf = kind == "pdf" && v.get("file").and_then(|x| x.as_bool()) == Some(true);
+            if kind == "pptx" || ready_pdf {
                 #[cfg(feature = "native")]
                 {
-                    return match crate::export::write_temp_bytes_b64(html, ".pptx") {
+                    let suffix = if ready_pdf { ".pdf" } else { ".pptx" };
+                    return match crate::export::write_temp_bytes_b64(html, suffix) {
                         Ok(tmp) => HostResponse::ok_json().with_event(HostEvent::ExportRequest {
                             kind: kind.to_string(),
                             filename: filename.to_string(),

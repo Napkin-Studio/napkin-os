@@ -197,6 +197,27 @@ def test_a_job_id_client_label_still_reads_as_a_pitch_cover(tmp_path, on):
     assert PR.undouble("Brief 1: Brief 1") == "Brief 1" and PR.undouble("Brief 1 Pitch: Brief 1 pitch") == "Brief 1 Pitch"
 
 
+def test_a_prompt_sentence_project_is_cut_to_its_subject_and_the_pptx_title_names_it(tmp_path, on):
+    """UAT 2026-12-10: a tender's cover, files and pptx title were the raw prompt sentence ('Invitation to tender: Harbour County Council
+    seeks an agency for its recycling awareness campaign'), and every other deck's pptx title said 'Client: [Project]'."""
+    assert PR.short_project("Harbour County Council seeks an agency for its recycling awareness campaign") == "Recycling awareness campaign"
+    assert PR.short_project("[Project]", names_project="recycling awareness campaign") == "Recycling awareness campaign"
+    assert PR.short_project("Water saving") == "Water saving" and PR.short_project("[Project]") == ""
+    assert PR.short_project("Lumen Water wants to be the first drink people reach for this summer") == ""   # not an ask of an agency: no guess
+    assert PR.is_doc_head("Invitation to tender") and not PR.is_doc_head("Harbour County Council")
+    inp = _inp(tmp_path, evidence=False)
+    d = _deck(inp, client="Invitation to tender", project="Harbour County Council seeks an agency for its recycling awareness campaign")
+    PR.cover(d, _st(), "Invitation to tender", "Harbour County Council seeks an agency for its recycling awareness campaign", "[Agency]",
+             names={"client": "Harbour County Council", "project": "recycling awareness campaign"})
+    assert d["slides"][d["order"][0]]["title"] == "Harbour County Council: Recycling awareness campaign"
+    assert (d["meta"]["client"], d["meta"]["project"]) == ("Harbour County Council", "Recycling awareness campaign")
+    assert render_pptx.core_title(d) == "Harbour County Council: Recycling awareness campaign"
+    d2 = _deck(inp, client="Lumen Water", project="[Project]")
+    assert render_pptx.core_title(d2) == d2["slides"][d2["order"][0]]["title"] and "[" not in render_pptx.core_title(d2)
+    d2["meta"]["client"] = "<Client>"
+    assert "<" not in render_pptx.core_title(d2)
+
+
 def test_the_draft_is_a_quiet_footer_tag_and_the_list_is_in_the_notes_and_appendix(tmp_path, on):
     inp = _inp(tmp_path, evidence=False)
     st = _st()

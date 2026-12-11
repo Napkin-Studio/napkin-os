@@ -55,7 +55,9 @@ MODELS["d_criterion"] = "claude-opus-5-5"   # one tender criterion's written ans
 MODELS["g"] = "claude-sonnet-5-5"   # the picture subjects (deck-image-gen): one call per deck, on its own card
 MODELS["insight_judge"] = "claude-sonnet-5-5"   # never the writer's model (ADR 0006: Claude only; a non-Claude judge is not wired here)
 MODELS["production_pick"] = "claude-sonnet-5-5"   # deck-prod-picker: the optional tie-break on metadata rows only (Claude only, never Gemini)
-EFFORT = {"g": "low", "a0": "medium", "a": "medium", "b": "high", "c": "high", "c_judge": "low", "d": "high", "fit": "medium", "e": "low", "i": "high", "insight_judge": "low", "red_team": "medium", "d_criterion": "medium", "production_pick": "low"}   # copy tightening is mechanical: low effort (medium cost up to $1.27 a deck)
+MODELS["m"] = "claude-sonnet-5-5"   # deck-simple-plan: the one map-and-fill call that writes stages b and d from the attached sources (deck/sourced.py)
+MODELS["v"] = "claude-haiku-5-5"   # deck-looks: the graphic choice per slide (designed.PICK_SCHEMA); on Bedrock as global.anthropic.claude-haiku-5-5 (checked 2026-12-10)
+EFFORT = {"v": "low", "m": "medium","g": "low", "a0": "medium", "a": "medium", "b": "high", "c": "high", "c_judge": "low", "d": "high", "fit": "medium", "e": "low", "i": "high", "insight_judge": "low", "red_team": "medium", "d_criterion": "medium", "production_pick": "low"}   # copy tightening is mechanical: low effort (medium cost up to $1.27 a deck)
 #: Slide types whose headlines make claims the fit judge reads.
 JUDGED = ("real_question", "chart", "insight", "audience", "proposition", "measurement", "innovation",
           "problem", "why_now", "solution", "product", "market", "business_model", "traction", "competition", "gtm",
@@ -261,6 +263,10 @@ def merge_a0(parts: list, supplied: set, kind: str = "agency", inp=None) -> dict
                 questions.append({"id": qid, "text": q["text"],
                                   "options": [o for o in q.get("options") or [] if isinstance(o, dict) and o.get("id") and o.get("label")][:4],
                                   "allow_text": bool(q.get("allow_text", True)), "address": q["address"]})
+    # G1 UAT (2026-12-11): each part is read alone, so the prompt's read asks for the objective a document states. A question about a
+    # field the brief supplies, or one another part filled from what the person gave (not a proposal), is not asked.
+    told = set(supplied) | {fid for fid, f in fields.items() if f["kind"] != "proposal"}
+    questions = [q for q in questions if q["address"].split(".", 1)[1].split(".")[0] not in told]
     out = {"stage": "a0_intake", "fields": fields,
            "abstained": [f for f in BRIEF_FIELDS if f not in supplied and f not in fields],
            "gaps": {}, "questions": questions[:intake.MAX_QUESTIONS]}
@@ -392,12 +398,37 @@ def storyline(inp, st, profile: dict | None = None, retry_reasons: list | None =
     brief = {k: {"value": v["value"], "provenance": v["mark"]} for k, v in inp.brief.items()}
     user = (f"<brief>\n{json.dumps(brief, ensure_ascii=False)}\n</brief>\n<how_to_win>\n{json.dumps(inp.how_to_win, ensure_ascii=False)}\n</how_to_win>\n"
             f"<requirements>\n{json.dumps((st.get('a') or {}).get('requirements', []), ensure_ascii=False)}\n</requirements>\n"
-            f"<evidence>\n{_facts_block(inp)}\n</evidence>{_prompt_block(inp)}")
+            f"<evidence>\n{_facts_block(inp)}\n</evidence>{_prompt_block(inp)}{ideation_block(inp)}")
     if retry_reasons:
         user += "\n<insight_judge_reasons>\nEvery insight candidate you wrote failed the judge. Write three new ones that fix this:\n" + "\n".join(f"- {r}" for r in retry_reasons) + "\n</insight_judge_reasons>"
     obj, u = _call("b", user, _sysmsg("b_storyline.md", "b", profile))
     obj.update(stage="b_storyline", produced_by=f"live {MODELS['b']}")
     return obj, u
+
+
+def ideation_block(inp) -> str:
+    """deck-carry G2: the Ideation insights and checked quotes behind the routes the person sent (inputs.ideation_material), as candidate
+    material for the insight. An insight's refs are evidence ids the deck holds; a quote is context only and is never cited. Empty with none."""
+    m = getattr(inp, "ideation", None)
+    if not m:
+        return ""
+    return ("\n<ideation>\nWhat the Ideation board found behind the routes the person sent (" + ", ".join(m.get("routes") or []) + "). Its insights are "
+            "candidate material: an insight candidate may grow from one, citing only the ids in its refs (an insight with no refs gives no ref). "
+            "The quotes were checked against their pages but are not research pins: use them for understanding only, never as a ref or a figure.\n"
+            + json.dumps({k: m[k] for k in ("insights", "quotes") if m.get(k)}, ensure_ascii=False) + "\n</ideation>")
+
+
+def voice_block(inp) -> str:
+    """deck-carry G4 (owner, 2026-12-10): the worn Brand Clan's voice for the executions' copy lines only (inputs.brand_voice). A style guide:
+    never evidence, never a ref, never a fact, figure, claim or name. Empty with none."""
+    v = getattr(inp, "brand_voice", None)
+    if not v:
+        return ""
+    return ("\n<brand_voice>How the client's brand speaks: write the copy lines (copy[]) of these executions in this voice. It is a style guide "
+            "only, for copy lines only: never evidence, never cite it, take no fact, figure, claim or name from it, and let it change no other field. "
+            "Its do and don't rules bind every copy line: a line that breaks one is taken off the work. Where a figure the sources state would break a "
+            "rule (a percentage where the voice asks for litres), leave that figure off the copy line; never turn it into a figure the sources do not state.\n"
+            + json.dumps(v, ensure_ascii=False) + "\n</brand_voice>")
 
 
 EVIDENCE_CHARS = 700   # per ref: enough for a whole finding, brief field or requirement; the notes' 140 cut left the judge answering 'no text'
@@ -490,16 +521,9 @@ def idea(inp, st, profile: dict | None = None) -> tuple[dict, dict]:
     """Stage d: the line, the idea and 3-6 executions in the channels the brief names (after Gate 2). Written in parts (idea_in_parts):
     the idea and an execution plan, the executions in batches, the plan and the case, then one targeted re-ask for any message line no work
     carries. Every part is on stage d's own model, effort and token cap; the result has the one-reply shape assemble and validate read."""
-    chosen = next((t for t in (st.get("c") or {}).get("territories", []) if t["id"] == (st.get("c") or {}).get("chosen")), None)
-    reqs = (st.get("a") or {}).get("requirements", [])
-    user = (f"<storyline>{json.dumps(st.get('b'), ensure_ascii=False)}</storyline>\n<territory>{json.dumps(chosen, ensure_ascii=False)}</territory>\n"
-            f"<requirements>{json.dumps(reqs, ensure_ascii=False)}</requirements>\n<evidence>\n{_facts_block(inp)}\n</evidence>{_prompt_block(inp)}{_visuals_block(inp)}")
-    fixed = carried_idea(chosen)
-    if fixed:
-        user += (f"\n<fixed_idea>The idea belongs to the Territories route the person sent, and it is not rewritten. campaign_line is exactly "
-                 f"{json.dumps(fixed['campaign_line'], ensure_ascii=False)}; idea is exactly {json.dumps(fixed['idea'], ensure_ascii=False)}. Write how_it_answers, the executions "
-                 f"and the rest around it, using the route's own words in territory.their_words for headlines and copy before any new line.</fixed_idea>")
-    obj, u = idea_in_parts(user, _sysmsg("d_idea.md", "d", profile), reqs, fixed)
+    user, reqs, fixed, chosen = idea_input(inp, st, with_brief=True)
+    from . import profiles   # noqa: PLC0415
+    obj, u = idea_in_parts(user, _sysmsg("d_idea.md", "d", profile), reqs, fixed, wanted=profiles.wanted_types(profile), voice=voice_block(inp))
     obj.update(stage="d_idea_and_executions", produced_by=f"live {MODELS['d']}")
     if fixed:
         obj.update(fixed)   # a route's idea is the route's: the model's framing never replaces it
@@ -508,6 +532,37 @@ def idea(inp, st, profile: dict | None = None) -> tuple[dict, dict]:
             ch["idea_phrase"] = " ".join(fixed["idea"].split()[:8])   # the chain quotes the idea as it now reads
         obj["idea_from"] = {"territory": chosen["id"], "name": chosen.get("name")}
     return obj, u
+
+
+def brief_block(inp) -> str:
+    """The brief's filled fields as stage d reads them (``brief:<field>`` citable), its how-to-win points beside them; empty when the brief
+    is. deck-carry: stage d's prompt names the brief as an input and its refs, but the brief never reached it, so the channel roles,
+    measurement, budget and mandatories a carried brief states were written without it."""
+    brief = {k: v["value"] for k, v in inp.brief.items() if v.get("value") not in (None, "", [], {})}
+    if not brief:
+        return ""
+    out = f"\n<brief>{json.dumps(brief, ensure_ascii=False)}</brief>"
+    if inp.how_to_win:
+        out += f"\n<how_to_win>{json.dumps(inp.how_to_win, ensure_ascii=False)}</how_to_win>"
+    return out
+
+
+def idea_input(inp, st, keep_route: bool = True, evidence: str | None = None, with_brief: bool = False) -> tuple:
+    """Stage d's one input and what it rests on: ``(user, requirements, fixed idea or None, chosen territory)``. ``keep_route`` False
+    (deck-simple-plan: the person asked for the idea written fresh) leaves out the carried route's fixed line and idea. ``evidence``
+    replaces the whole research (deck-simple-plan: a part written fresh reads the findings and the pins they cite, not every pin).
+    ``with_brief`` adds the brief (brief_block): stage d's own call reads it; a sourced part written fresh reads its map as before."""
+    chosen = next((t for t in (st.get("c") or {}).get("territories", []) if t["id"] == (st.get("c") or {}).get("chosen")), None)
+    reqs = (st.get("a") or {}).get("requirements", [])
+    user = (f"<storyline>{json.dumps(st.get('b'), ensure_ascii=False)}</storyline>\n<territory>{json.dumps(chosen, ensure_ascii=False)}</territory>\n"
+            f"<requirements>{json.dumps(reqs, ensure_ascii=False)}</requirements>\n<evidence>\n{_facts_block(inp) if evidence is None else evidence}\n</evidence>"
+            f"{brief_block(inp) if with_brief else ''}{_prompt_block(inp)}{_visuals_block(inp)}")
+    fixed = carried_idea(chosen) if keep_route else None
+    if fixed:
+        user += (f"\n<fixed_idea>The idea belongs to the Territories route the person sent, and it is not rewritten. campaign_line is exactly "
+                 f"{json.dumps(fixed['campaign_line'], ensure_ascii=False)}; idea is exactly {json.dumps(fixed['idea'], ensure_ascii=False)}. Write how_it_answers, the executions "
+                 f"and the rest around it, using the route's own words in territory.their_words for headlines and copy before any new line.</fixed_idea>")
+    return user, reqs, fixed, chosen
 
 
 def carried_idea(chosen) -> dict | None:
@@ -536,6 +591,54 @@ PART_PREFIX = "d_part_"
 #: The keys the plan and the case parts write (their own ``<key>_refs`` / ``<key>_title`` companions too); the idea part writes the rest.
 PLAN_FIELDS = ("channel_roles", "measurement_title", "measurement", "measurement_plan_title", "measurement_plan", "timeline", "process")
 CASE_FIELDS = ("innovation", "chain", "risks", "competition", "concept")
+#: type-flows: the slide type each plan and case field is written for. A deck type with a line-up (profiles.wanted_types) has only the fields
+#: its line-up, alternatives and core slides use written; the chain (validate.chain_links) rides with any case part that is written.
+FIELD_TYPE = {"channel_roles": "channel_roles", "measurement_title": "measurement", "measurement": "measurement",
+              "measurement_plan_title": "measurement_plan", "measurement_plan": "measurement_plan", "timeline": "timeline", "process": "process",
+              "innovation": "innovation", "risks": "risks", "competition": "competition", "concept": "concept"}
+
+
+def part_fields(fields: tuple, wanted: set | None) -> list:
+    """The fields of a plan or case part this deck type writes: all of them without a line-up; else those whose slide type it uses (the chain
+    with any of the case's)."""
+    if wanted is None:
+        return list(fields)
+    own = [f for f in fields if FIELD_TYPE.get(f) in wanted]
+    return own + (["chain"] if "chain" in fields and own else [])
+#: deck-lineup-ui (Add a slide): the slide types stage d can write one at a time, on a person's ask, after the deck is built.
+REQUEST_TYPES = tuple(dict.fromkeys(FIELD_TYPE.values()))
+
+
+def request_fields(slide_type: str) -> tuple:
+    """``(part, check, fields)``: the stage d part that writes a slide type asked for on its own (Add a slide) and that type's fields."""
+    for part, check, fields in (("plan", "d_plan", PLAN_FIELDS), ("case", "d_case", CASE_FIELDS)):
+        own = [f for f in fields if FIELD_TYPE.get(f) == slide_type]
+        if own:
+            return part, check, own
+    raise ValueError(f"{slide_type!r} is not a slide stage d writes on its own")
+
+
+def write_slide(inp, st: dict, profile: dict | None, slide_type: str) -> tuple[dict, dict]:
+    """Add a slide (deck-lineup-ui): ONE call on stage d's model, prompt and rules for one slide type's fields only, as idea_in_parts writes
+    its plan and case parts (plan_part / case_part naming just those fields, the idea and executions already written as context, the
+    part's own field check and re-ask). Returns ``(fields, usage)``: only the keys that part writes for that type (and their companions)."""
+    part, check, fields = request_fields(slide_type)
+    d = st.get("d") or {}
+    user = idea_input(inp, st)[0]
+    core = {k: d[k] for k in ("campaign_line", "idea", "how_it_answers") if d.get(k)}
+    work = [{k: x.get(k) for k in ("id", "channel", "role", "copy", "answer")} for x in d.get("executions") or [] if isinstance(x, dict)]
+    ctx = f"\n<idea>{json.dumps(core, ensure_ascii=False)}</idea>\n<executions>{json.dumps(work, ensure_ascii=False)}</executions>"
+    if part == "case":
+        meas = d.get("measurement") if isinstance(d.get("measurement"), list) else []
+        ctx += f"\n<measurement>{json.dumps(meas, ensure_ascii=False)}</measurement>"
+    usages: list = []
+    obj = _part(f"{part}_{slide_type}", check, user + ctx + (plan_part(fields) if part == "plan" else case_part(fields)),
+                _sysmsg("d_idea.md", "d", profile), usages, expect={"fields": fields})
+    usage = _sum(usages)
+    usage.update(calls=sum(int(u.get("calls", 1) or 0) for u in usages))
+    return _owned(obj if isinstance(obj, dict) else {}, tuple(fields)), usage
+
+
 #: Per thread (documents build side by side): the folder parts are kept in, and the check the next _call is held to.
 _PART = threading.local()
 
@@ -682,11 +785,19 @@ def _exec_part_text(batch: list, texts: dict) -> str:
             f"\"messages\": [...]}}.\n<carries>{json.dumps(carry, ensure_ascii=False)}</carries>\n</part>")
 
 
-PLAN_PART = ("\n<part name=\"plan\">Stage d is written in several smaller replies; the idea and the executions above are written. Follow every rule "
-             "above, but write ONLY these keys as one JSON object: " + ", ".join(PLAN_FIELDS) + ".\n</part>")
-CASE_PART = ("\n<part name=\"case\">Stage d is written in several smaller replies; the idea, the executions and the measures above are written. "
-             "Follow every rule above, but write ONLY these keys as one JSON object: " + ", ".join(CASE_FIELDS) + ". chain.proof_phrase is a phrase "
-             "an execution answer or a measurement how above repeats.\n</part>")
+def plan_part(fields=PLAN_FIELDS) -> str:
+    return ("\n<part name=\"plan\">Stage d is written in several smaller replies; the idea and the executions above are written. Follow every rule "
+            "above, but write ONLY these keys as one JSON object: " + ", ".join(fields) + ".\n</part>")
+
+
+def case_part(fields=CASE_FIELDS) -> str:
+    return ("\n<part name=\"case\">Stage d is written in several smaller replies; the idea, the executions and the measures above are written. "
+            "Follow every rule above, but write ONLY these keys as one JSON object: " + ", ".join(fields) + "."
+            + (" chain.proof_phrase is a phrase an execution answer or a measurement how above repeats." if "chain" in fields else "") + "\n</part>")
+
+
+PLAN_PART = plan_part()
+CASE_PART = case_part()
 
 
 def _carry_part_text(gone: list) -> str:
@@ -698,9 +809,11 @@ def _carry_part_text(gone: list) -> str:
             "for each requirement named here, the line exactly as it is written in that execution's copy, three words or more]}.\n</part>")
 
 
-def idea_in_parts(user: str, system: str, reqs, fixed: dict | None = None) -> tuple[dict, dict]:
+def idea_in_parts(user: str, system: str, reqs, fixed: dict | None = None, wanted: set | None = None, voice: str = "") -> tuple[dict, dict]:
     """Stage d's whole reply, written in parts (see above), and its usage. ``user`` is the stage's one input (each part adds its own block),
-    ``reqs`` stage a's requirements, ``fixed`` a carried route's idea (it stands over the idea part's own)."""
+    ``reqs`` stage a's requirements, ``fixed`` a carried route's idea (it stands over the idea part's own). ``wanted`` (type-flows,
+    profiles.wanted_types): the slide types the deck type writes; the plan and case parts write only their fields, and a part with none is
+    not written at all. ``voice`` (voice_block) goes to the executions' parts only, the parts that write ad copy."""
     usages: list = []
     msgs = message_requirements(reqs)
     texts = {m["id"]: m["text"] for m in msgs}
@@ -713,7 +826,7 @@ def idea_in_parts(user: str, system: str, reqs, fixed: dict | None = None) -> tu
     written, mine, other = {}, {}, {}
     for n, i in enumerate(range(0, len(plan), EXEC_BATCH), 1):
         batch = plan[i:i + EXEC_BATCH]
-        got = _part(f"exec_{n}", "d_exec", user + ctx + _exec_part_text(batch, texts), system, usages, expect={"batch": batch, "plan": plan})
+        got = _part(f"exec_{n}", "d_exec", user + ctx + voice + _exec_part_text(batch, texts), system, usages, expect={"batch": batch, "plan": plan})
         for pid, x in _match(got.get("executions"), batch, plan).items():
             written[pid] = {**x, "id": pid}
         owned = {r for p in batch for r in p["carries"]}
@@ -723,9 +836,13 @@ def idea_in_parts(user: str, system: str, reqs, fixed: dict | None = None) -> tu
     executions = [written[p["id"]] for p in plan if p["id"] in written]
     work = [{k: x.get(k) for k in ("id", "channel", "role", "copy", "answer")} for x in executions]
     ctx = f"\n<idea>{json.dumps(core, ensure_ascii=False)}</idea>\n<executions>{json.dumps(work, ensure_ascii=False)}</executions>"
-    plan_obj = _part("plan", "d_plan", user + ctx + PLAN_PART, system, usages)
+    pf, cf = part_fields(PLAN_FIELDS, wanted), part_fields(CASE_FIELDS, wanted)
+    plan_obj = _part("plan", "d_plan", user + ctx + (PLAN_PART if wanted is None else plan_part(pf)), system, usages,
+                     expect=None if wanted is None else {"fields": pf}) if pf else {}
     meas = plan_obj.get("measurement") if isinstance(plan_obj.get("measurement"), list) else []
-    case_obj = _part("case", "d_case", user + ctx + f"\n<measurement>{json.dumps(meas, ensure_ascii=False)}</measurement>" + CASE_PART, system, usages)
+    case_obj = _part("case", "d_case", user + ctx + f"\n<measurement>{json.dumps(meas, ensure_ascii=False)}</measurement>"
+                     + (CASE_PART if wanted is None else case_part(cf)), system, usages,
+                     expect=None if wanted is None else {"fields": cf}) if cf else {}
     out = {k: v for k, v in head.items() if k not in ("executions", "messages")}
     out["executions"] = executions
     out.update(_owned(plan_obj, PLAN_FIELDS))
@@ -733,7 +850,7 @@ def idea_in_parts(user: str, system: str, reqs, fixed: dict | None = None) -> tu
     first = {str(m.get("req")): m for m in head.get("messages") or [] if isinstance(m, dict) and m.get("req")}
     lines = {**first, **other, **mine}   # the batch a requirement was given to has the last word
     out["messages"] = [lines[m["id"]] for m in msgs if m["id"] in lines] + [m for r, m in lines.items() if r not in texts]
-    carry = _carry_messages(out, reqs, user, system, usages)
+    carry = _carry_messages(out, reqs, user + voice, system, usages)   # it may rewrite copy lines: the voice goes with it
     if carry:
         out["message_carry"] = carry
     folder = getattr(_PART, "dir", None)
@@ -786,11 +903,12 @@ def criterion_answer(inp, st, criterion: dict, budget: int, profile: dict | None
     """One tender criterion's written answer: a single call (stage d_criterion) for ONE scored criterion, with a word budget from its
     weight (assemble.criterion_budgets). It reads the criterion, the buyer's requirements, the storyline and idea already written, the
     evidence, the person's prompt and answers, and the agency's documents (which may fill team, credentials and fees when attached,
-    each point citing the document). The output is recorded as d_<criterion>.json; the deck slides are derived from it."""
+    each point citing the document), and the brief its prompt names as an input (brief_block, deck-carry). The output is recorded as
+    d_<criterion>.json; the deck slides are derived from it."""
     user = (f"<criterion>\n{json.dumps(criterion, ensure_ascii=False)}\n</criterion>\n<word_budget>{int(budget)}</word_budget>\n"
             f"<requirements>{json.dumps((st.get('a') or {}).get('requirements', []), ensure_ascii=False)}</requirements>\n"
             f"<storyline>{json.dumps(st.get('b'), ensure_ascii=False)}</storyline>\n<idea>{json.dumps(st.get('d'), ensure_ascii=False)}</idea>\n"
-            f"<evidence>\n{_facts_block(inp)}\n</evidence>{_prompt_block(inp)}\n"
+            f"<evidence>\n{_facts_block(inp)}\n</evidence>{brief_block(inp)}{_prompt_block(inp)}\n"
             + _docs_block(inp))
     obj, u = _call("d_criterion", user, _sysmsg("tender_answer.md", "d", profile))
     obj.update(stage="d_criterion", criterion=str(criterion.get("criterion") or ""), word_budget=int(budget), produced_by=f"live {MODELS['d_criterion']}")
@@ -814,6 +932,20 @@ def fit(deck, inp, profile: dict | None = None) -> tuple[dict, dict]:
     return obj, u
 
 
+def graphics_pick(deck, profile: dict | None = None) -> tuple[dict, dict]:
+    """Stage v (deck-looks, owner 10 Dec 2026): Claude (Haiku) reads each presented slide's words and returns a small spec per slide: which
+    graphic (an allow-listed icon per point, numbers, a statement, the slide's own figure, or none) and which animation. Code draws it; the
+    reply is checked against designed.PICK_SCHEMA and the allow-list (designed.check_pick) by the caller, and a slide whose spec fails keeps
+    the keyword rules. One call per deck, recorded as v_graphics.json."""
+    from . import designed   # noqa: PLC0415
+    user = (f"<icons>{json.dumps(designed.allowed_icons())}</icons>\n"
+            f"<slides>\n{json.dumps(designed.pick_slides(deck), ensure_ascii=False)}\n</slides>")
+    obj, u = _call("v", user, _sysmsg("v_graphics.md", "v", profile))
+    obj = obj if isinstance(obj, dict) else {}
+    obj.update(stage="v", produced_by=f"live {MODELS['v']}")
+    return obj, u
+
+
 def _narrow_candidates(deck, inp) -> list:
     """Presented slides of a judged type whose fit verdict is ``not`` or ``partly``, with the headline, what the slide shows, the
     evidence lines it cites and the judge's reason: what stage e's headline narrowing is shown (one entry per slide)."""
@@ -822,10 +954,13 @@ def _narrow_candidates(deck, inp) -> list:
     from .validate import _texts, presented
     verdicts = {v.get("title"): v for v in (deck.get("fit") or {}).get("verdicts", []) if isinstance(v, dict)}
     R = Resolver(inp, list(deck.get("requirements", {}).values()))
+    from .sourced import keeps_brief_words   # noqa: PLC0415
     out = []
     for x in presented(deck):
         s = deck["slides"][x]
         v = verdicts.get(s["title"])
+        if keeps_brief_words(deck, s, slide_refs(s)):   # deck-simple-plan: a sourced deck's insight and proposition are the brief's words
+            continue
         if s["type"] in JUDGED and v and v.get("verdict") in ("not", "partly"):
             out.append({"slide": s["title"], "type": s["type"], "verdict": v["verdict"], "reason": v.get("reason", ""),
                         "shows": [str(t) for t, _ in _texts(s, internal=False)[1:] if str(t).strip()],
@@ -1024,6 +1159,15 @@ def missing_fields(stage: str, obj, stored: bool = False, expect: dict | None = 
         vs = obj.get("verdicts")
         if not isinstance(vs, list) or not [v for v in vs if isinstance(v, dict) and v.get("id")]:
             out.append("the verdicts, one per candidate with its id and its four tests (verdicts)")
+    elif stage == "m":   # deck-simple-plan: the map-and-fill reply holds the storyline and the work
+        if not isinstance(obj.get("storyline"), dict) or not obj["storyline"]:
+            out.append("the storyline (storyline: an object with reframe, barrier, insight_candidates, insight, audience, proposition)")
+        idea = obj.get("idea") if isinstance(obj.get("idea"), dict) else {}
+        ex = idea.get("executions")
+        if not isinstance(ex, list) or not any(isinstance(x, dict) and _text(x.get("from")) and isinstance(x.get("copy"), list) for x in ex):
+            out.append("the executions (idea.executions: a list, each with from, channel, role, copy and answer)")
+        if not _text(idea.get("how_it_answers")):
+            out.append("how the route answers the brief (idea.how_it_answers)")
     elif stage == "red_team" and not isinstance(obj.get("objections"), list):
         out.append("the objections (objections: a list, empty when there are none)")
     return out
@@ -1072,11 +1216,13 @@ def _part_missing(stage: str, obj: dict, expect: dict) -> list:
         if not batch and not isinstance(obj.get("executions"), list):
             out.append("the executions (executions: a list)")
     elif stage == "d_plan":
-        out += [f"{k} (a list)" for k in ("channel_roles", "measurement", "timeline", "process") if not isinstance(obj.get(k), list)]
+        want = (expect or {}).get("fields") or PLAN_FIELDS   # type-flows: only the fields this deck type writes
+        out += [f"{k} (a list)" for k in ("channel_roles", "measurement", "timeline", "process") if k in want and not isinstance(obj.get(k), list)]
     elif stage == "d_case":
-        if not isinstance(obj.get("risks"), list):
+        want = (expect or {}).get("fields") or CASE_FIELDS
+        if "risks" in want and not isinstance(obj.get("risks"), list):
             out.append("risks (a list)")
-        if not isinstance(obj.get("chain"), dict):
+        if "chain" in want and not isinstance(obj.get("chain"), dict):
             out.append("the chain from insight to idea to proof (chain)")
     elif stage == "d_carry":
         have = {str(m.get("req")) for m in obj.get("messages") or [] if isinstance(m, dict) and str(m.get("line") or "").strip()} \

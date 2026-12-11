@@ -135,7 +135,7 @@ def test_what_one_run_prints_never_lands_in_another_runs_message(tmp_path, monke
         for i in range(50):
             print(f"{name} line {i}", file=sys.stderr)
             time.sleep(0.001)
-        raise SystemExit(f"{name} refused")
+        raise SystemExit(1)   # no words of its own: the message is the run's own last line
     monkeypatch.setattr(srv.run_deck, "main", fake_main)
 
     def run(name):

@@ -70,6 +70,9 @@ export const tauriHost: Host = {
   getData: () => invoke<string>('get_data'),
   // The desktop viewer is parked; the web shell is where the panel lives.
   getDecisions: () => Promise.reject(new Error('the decision view is not available on the desktop yet')),
+  getStory: () => Promise.reject(new Error('the decision view is not available on the desktop yet')),
+  getStoryRow: () => Promise.reject(new Error('the decision view is not available on the desktop yet')),
+  getStoryPart: () => Promise.reject(new Error('the decision view is not available on the desktop yet')),
   acknowledge: () => Promise.reject(new Error('the decision view is not available on the desktop yet')),
   verify: () => Promise.reject(new Error('the decision view is not available on the desktop yet')),
   // Nor client review, which is read and answered from that view.

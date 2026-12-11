@@ -326,6 +326,11 @@ module "services" {
   deck_images         = var.deck_images
   deck_images_max_usd = var.deck_images_max_usd
   deck_secrets        = var.deck_images ? { RUNWAYML_API_SECRET = data.aws_secretsmanager_secret.runway[0].arn } : {}
+  # The Claude design layer (deck tool design, step 5): LibreOffice draws the deck so the repair loop runs; pictures are checked by Claude.
+  deck_render = var.deck_render
+  # UAT ran NAPKIN_DECK_MAX_USD=6.00 (set by hand); kept so an apply from this branch does not lower it.
+  deck_max_usd = var.deck_max_usd
+  deck_guard   = var.deck_guard
   # The Territories store on EFS, so a deploy keeps each document's ledger, caps and stages (features/territories-cloud.clan).
   territory_enabled      = var.territory_enabled
   ideation_fable_project = var.ideation_fable_project
@@ -339,6 +344,9 @@ module "services" {
     # Decided 2026-12-04 by blind tests; a person applies Terraform.
     NAPKIN_BRIEF_JUDGE        = "review"
     NAPKIN_BRIEF_RESEARCH_MAX = "6"
+    # Ideation's Claude spend over a document's whole life (engine/territory/spend.py; the engine's
+    # default is 3.00). Owner, 2026-12-10: 8.00, from UAT's documents (median 2.18, most 6.87). Same as feat/production-env-v2.
+    NAPKIN_TERRITORY_MAX_USD = var.ideation_max_usd
     }, var.territory_images ? {
     # Ideation's Make pictures (features/ideation-pictures; the engine is territory/frames.py): Runway, from the middleware
     # process, for the greenlit campaigns only, capped per document. Client material goes too (visuals.policy, 2026-11-26).
