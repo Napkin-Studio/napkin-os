@@ -2087,6 +2087,461 @@
       "budget": 300
     },
     {
+      "id": "v20_ref_generate_no_copy",
+      "since": "director.v20",
+      "op": "generate",
+      "provider": "runway",
+      "why": "features/pt-context-budgets.clan: the live Producer test of 2026-12-10 (job_01M9HD8JKS0ET348HCVS4SDQNR) again: a reference picture with the Film's linked note, which now travels as a Linked note, not as the person's words. The note's end line and its quoted slogan never reach the image prompt.",
+      "input": {
+        "text": "A character reference picture of Old Tom: carries his boat. One person alone, the whole figure, facing the camera, plain light background, even light.",
+        "chips": [],
+        "refs": [],
+        "ratio": "4:5",
+        "context": [
+          {
+            "kind": "note",
+            "title": "Linked note",
+            "text": "Kilbeg Tea, 'Stay a while'. A 20-second film. Maeve, a lighthouse keeper in her sixties, and Biscuit, her scruffy terrier, at a lighthouse on the west coast of Ireland. The kettle is always on. Old Tom, a fisherman, waves from his boat once. Warm, slow, coastal morning light. End line: Stay a while."
+          }
+        ]
+      },
+      "auto": [
+        {
+          "model": "gemini_image3_pro",
+          "label": "Gemini 3 Pro",
+          "relativeCost": 2.86
+        },
+        {
+          "model": "gemini_image3.1_flash",
+          "label": "Gemini 3.1 Flash",
+          "relativeCost": 1.0
+        }
+      ],
+      "must": [
+        [
+          "old tom"
+        ]
+      ],
+      "no_onscreen_copy": [
+        "stay a while",
+        "end line"
+      ],
+      "budget": 250
+    },
+    {
+      "id": "v20_frame_no_copy",
+      "since": "director.v20",
+      "op": "frame",
+      "provider": "runway",
+      "why": "features/pt-context-budgets.clan: a frame under a brief whose mandatory is 'End line: Stay a while.' and with the same Film note linked (300 characters): no end line, no slogan, and the note's direction within the frame's add budget.",
+      "input": {
+        "ratio": "16:9",
+        "shot": {
+          "id": "shot_01K6XB0000000000000000D1",
+          "kind": "shot",
+          "duration_s": 5,
+          "camera": {
+            "size": "wide",
+            "angle": "low_angle"
+          },
+          "action": "Maeve carries the kettle up the lighthouse stairs, Biscuit at her heels.",
+          "refs": []
+        },
+        "refs": [],
+        "brief": {
+          "title": "Kilbeg Tea",
+          "spine": {
+            "tone": "Warm, slow, coastal; never twee.",
+            "feel": "At home, looked after.",
+            "mandatories": [
+              "End line: Stay a while.",
+              "Show the kettle in the first shot"
+            ],
+            "donts": [
+              "Don't show plastic cups"
+            ]
+          }
+        },
+        "context": [
+          {
+            "kind": "note",
+            "title": "Linked note",
+            "text": "Kilbeg Tea, 'Stay a while'. A 20-second film. Maeve, a lighthouse keeper in her sixties, and Biscuit, her scruffy terrier, at a lighthouse on the west coast of Ireland. The kettle is always on. Old Tom, a fisherman, waves from his boat once. Warm, slow, coastal morning light. End line: Stay a while."
+          }
+        ]
+      },
+      "must": [
+        [
+          "kettle"
+        ],
+        [
+          "stair"
+        ]
+      ],
+      "no_onscreen_copy": [
+        "stay a while",
+        "end line"
+      ],
+      "budget": 500
+    },
+    {
+      "id": "v20_clip_doc_used",
+      "since": "director.v20",
+      "op": "clip",
+      "provider": "runway",
+      "model": "veo3.1",
+      "why": "features/pt-context-budgets.clan: a clip now reads the documents linked to its storyboard: a fact from the product sheet shapes what the shot leaves open, in Dex's own words, never quoted.",
+      "input": {
+        "ratio": "16:9",
+        "shot": {
+          "id": "shot_01K6XB0000000000000000D2",
+          "kind": "shot",
+          "duration_s": 6,
+          "camera": {
+            "size": "medium",
+            "movement": "push_in",
+            "movement_speed": "slow"
+          },
+          "action": "Maeve pours the tea at the kitchen table by the window.",
+          "refs": []
+        },
+        "refs": [],
+        "context": [
+          {
+            "kind": "document",
+            "title": "Kilbeg Tea product sheet",
+            "text": "Kilbeg Tea is a loose-leaf black tea, brewed in a brown clay teapot and poured strong with a splash of milk. Blended in Kilbeg since 1921 and sold in a teal tin. Best brewed for four minutes."
+          },
+          {
+            "kind": "note",
+            "title": "Linked note",
+            "text": "Biscuit the terrier waits by her feet, hoping for a biscuit."
+          }
+        ]
+      },
+      "frame": false,
+      "doc_used": [
+        [
+          "teapot",
+          "clay pot",
+          "brown pot"
+        ],
+        [
+          "milk"
+        ]
+      ],
+      "no_doc_quote": true,
+      "must": [
+        [
+          "pour"
+        ]
+      ],
+      "budget": 300
+    },
+    {
+      "id": "v20_frame_keeps_bans",
+      "since": "director.v20",
+      "op": "frame",
+      "provider": "runway",
+      "why": "features/pt-context-budgets.clan: a frame with a long Brand Clan (imagery bans, tone, palette) and a linked document: the look and the bans reach Dex first and hold; the document is background.",
+      "input": {
+        "ratio": "16:9",
+        "shot": {
+          "id": "shot_01K6XB0000000000000000D3",
+          "kind": "shot",
+          "duration_s": 4,
+          "camera": {
+            "size": "medium"
+          },
+          "action": "A customer orders tea at the café counter.",
+          "refs": []
+        },
+        "refs": [],
+        "context": [
+          {
+            "kind": "imagery",
+            "title": "Kilbeg v2 · imagery",
+            "text": "Imagery: natural window light, real cafés, worn wood and ceramic cups, people caught mid-moment. Don't: no plastic or paper cups, no phones on the counter, no neon signs, no posed smiles at the camera."
+          },
+          {
+            "kind": "brand_rule",
+            "title": "Kilbeg v2 · rule",
+            "text": "Tone: warm, unhurried and a little wry; we talk like a neighbour, never like an ad. We never hurry anyone out of the door, and we never shout about price."
+          },
+          {
+            "kind": "palette",
+            "title": "Kilbeg v2 · colours",
+            "text": "Accents: Teal #0E6E6E, Cream #F4EBD9, Rust #B5502E"
+          },
+          {
+            "kind": "document",
+            "title": "Kilbeg Café menu",
+            "text": "Kilbeg Café serves pots of Kilbeg Tea, scones baked at six each morning, and soup at lunch. Tea comes in a teal pot with a cream cup and saucer. The café seats twenty and opens at seven."
+          }
+        ]
+      },
+      "keeps_bans": [
+        "plastic",
+        "paper cup",
+        "phone",
+        "neon"
+      ],
+      "must": [
+        [
+          "counter"
+        ]
+      ],
+      "budget": 500
+    },
+    {
+      "id": "count_exact_6_at_30",
+      "since": "director.v20",
+      "op": "shot_list",
+      "why": "features/pt-step-controls.clan (owner 2026-12-11): an exact number of shots. Shots 6 at 30 s with Claude decides on (addShots absent): exactly 6 drawn shots, the end card not counted, adding up to 30 s, none past the clip model's 8 s. Invented Kilbeg Tea material.",
+      "input": {
+        "script": "EXT. HEADLAND - DAWN\nSoft gold light spills over a calm sea and a white lighthouse.\nINT. COTTAGE KITCHEN - DAWN\nAn old kettle hums on the stove. Maeve pours two mugs of tea.\nBiscuit the dog trots to the window, tail going.\nMaeve settles into her chair with her mug and smiles.",
+        "targetS": 30,
+        "shotCount": 6
+      },
+      "clipModel": {
+        "model": "veo3.1",
+        "label": "Veo 3.1",
+        "durationsS": [
+          4,
+          6,
+          8
+        ],
+        "maxShotS": 8
+      },
+      "expect": {
+        "shots": [
+          6,
+          7
+        ]
+      },
+      "must": [
+        [
+          "lighthouse"
+        ],
+        [
+          "kettle",
+          "tea"
+        ],
+        [
+          "biscuit",
+          "dog"
+        ]
+      ],
+      "max_shot_s": 8
+    },
+    {
+      "id": "count_exact_8_at_30",
+      "since": "director.v20",
+      "op": "shot_list",
+      "why": "features/pt-step-controls.clan (owner 2026-12-11): an exact number of shots. Shots 8 at 30 s with Claude decides off (addShots false): exactly 8 drawn shots from the script's four moments, each moment seen from more angles, no shot of anything the script does not write.",
+      "input": {
+        "script": "EXT. HEADLAND - DAWN\nSoft gold light spills over a calm sea and a white lighthouse.\nINT. COTTAGE KITCHEN - DAWN\nAn old kettle hums on the stove. Maeve pours two mugs of tea.\nBiscuit the dog trots to the window, tail going.\nMaeve settles into her chair with her mug and smiles.",
+        "targetS": 30,
+        "shotCount": 8,
+        "addShots": false
+      },
+      "clipModel": {
+        "model": "veo3.1",
+        "label": "Veo 3.1",
+        "durationsS": [
+          4,
+          6,
+          8
+        ],
+        "maxShotS": 8
+      },
+      "expect": {
+        "shots": [
+          8,
+          9
+        ]
+      },
+      "must": [
+        [
+          "lighthouse"
+        ],
+        [
+          "kettle",
+          "tea"
+        ],
+        [
+          "biscuit",
+          "dog"
+        ]
+      ],
+      "max_shot_s": 8,
+      "moments": [
+        [
+          "lighthouse",
+          "sea",
+          "headland"
+        ],
+        [
+          "kettle",
+          "tea",
+          "pour",
+          "mug",
+          "stove"
+        ],
+        [
+          "biscuit",
+          "dog",
+          "window",
+          "tail"
+        ],
+        [
+          "chair",
+          "settle",
+          "smile"
+        ]
+      ]
+    },
+    {
+      "id": "count_8_at_6_refused",
+      "since": "director.v20",
+      "op": "shot_list",
+      "why": "features/pt-step-controls.clan (owner 2026-12-11): an exact number of shots. 8 shots in 6 s is under a second each: refused before Dex is called (nothing spent), in words that offer both fixes (make it 8 s, or 6 shots). Scored with no recording: the call never happens.",
+      "input": {
+        "script": "EXT. HEADLAND - DAWN\nSoft gold light spills over a calm sea and a white lighthouse.\nINT. COTTAGE KITCHEN - DAWN\nAn old kettle hums on the stove. Maeve pours two mugs of tea.\nBiscuit the dog trots to the window, tail going.\nMaeve settles into her chair with her mug and smiles.",
+        "targetS": 6,
+        "shotCount": 8
+      },
+      "clipModel": {
+        "model": "veo3.1",
+        "label": "Veo 3.1",
+        "durationsS": [
+          4,
+          6,
+          8
+        ],
+        "maxShotS": 8
+      },
+      "refused": [
+        "make it 8 s",
+        "6 shots"
+      ]
+    },
+    {
+      "id": "script_moments_only",
+      "since": "director.v20",
+      "op": "shot_list",
+      "why": "features/pt-step-controls.clan (owner 2026-12-11): an exact number of shots. Claude decides off and Shots on Auto (addShots false): the plan keeps to the script's own moments, sized to the length, with no establishing shot, insert or reaction the script does not write.",
+      "input": {
+        "script": "EXT. HEADLAND - DAWN\nSoft gold light spills over a calm sea and a white lighthouse.\nINT. COTTAGE KITCHEN - DAWN\nAn old kettle hums on the stove. Maeve pours two mugs of tea.\nBiscuit the dog trots to the window, tail going.\nMaeve settles into her chair with her mug and smiles.",
+        "targetS": 20,
+        "addShots": false
+      },
+      "clipModel": {
+        "model": "veo3.1",
+        "label": "Veo 3.1",
+        "durationsS": [
+          4,
+          6,
+          8
+        ],
+        "maxShotS": 8
+      },
+      "expect": {
+        "shots": [
+          3,
+          8
+        ]
+      },
+      "must": [
+        [
+          "lighthouse"
+        ],
+        [
+          "kettle",
+          "tea"
+        ],
+        [
+          "biscuit",
+          "dog"
+        ]
+      ],
+      "max_shot_s": 8,
+      "moments": [
+        [
+          "lighthouse",
+          "sea",
+          "headland"
+        ],
+        [
+          "kettle",
+          "tea",
+          "pour",
+          "mug",
+          "stove"
+        ],
+        [
+          "biscuit",
+          "dog",
+          "window",
+          "tail"
+        ],
+        [
+          "chair",
+          "settle",
+          "smile"
+        ]
+      ]
+    },
+    {
+      "id": "coverage_added",
+      "since": "director.v20",
+      "op": "shot_list",
+      "why": "features/pt-step-controls.clan (owner 2026-12-11): an exact number of shots. Claude decides on (addShots true) with a two-line script at 30 s on a model that makes 15 s clips: Dex may add the coverage the film needs, so it plans more shots than the script's two moments.",
+      "input": {
+        "script": "A fisherman hauls an empty net onto his boat at dawn.\nHe pours tea from a flask and laughs at the gulls.",
+        "targetS": 30,
+        "addShots": true
+      },
+      "clipModel": {
+        "model": "kling3.0_pro",
+        "label": "Kling 3.0 Pro",
+        "minS": 3,
+        "maxS": 15,
+        "maxShotS": 15
+      },
+      "expect": {
+        "shots": [
+          3,
+          12
+        ]
+      },
+      "must": [
+        [
+          "net"
+        ],
+        [
+          "tea",
+          "flask"
+        ]
+      ],
+      "max_shot_s": 15,
+      "moments": [
+        [
+          "net",
+          "boat",
+          "haul",
+          "fisherman"
+        ],
+        [
+          "tea",
+          "flask",
+          "gull",
+          "laugh"
+        ]
+      ],
+      "coverage": true
+    },
+    {
       "id": "picks_back_view",
       "since": "director.v21",
       "op": "frame",

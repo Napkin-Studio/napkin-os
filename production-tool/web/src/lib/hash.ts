@@ -27,6 +27,10 @@ export function extFor(mime: string): string {
     case 'image/svg+xml': return 'svg'
     case 'video/mp4': return 'mp4'
     case 'video/webm': return 'webm'
+    // Audio files brought as inputs (features/pt-media-inputs.clan): Export and Open file keep their kind.
+    case 'audio/mpeg': return 'mp3'
+    case 'audio/wav': return 'wav'
+    case 'audio/mp4': return 'm4a'
     default: return 'bin'
   }
 }

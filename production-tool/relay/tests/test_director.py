@@ -177,12 +177,13 @@ def test_the_role_lines_are_the_contracts_verbatim():
         assert table["lighting"]["prompt_line"] in d.system_for(op), op
 
 
-def test_only_v17_v18_v19_and_v21_are_bundled():
+def test_only_v17_to_v21_are_bundled():
     """v17 makes a palette accents and keeps @anchor's setting only in its place (pt-canvas-r3); v18 adds the no-faces
-    rule; v19 is the Claude layer (features/claude-layer.clan); v21 reads input.offered and picks within the room
-    (features/pt-claude-picks.clan; v20 is pt-context-budgets'). v17 to v19 stay, so a rollback is a config change; the
-    older ones went 2026-12-02 (features/pt-cleanup.clan)."""
-    assert sorted(p.name for p in PROMPTS.glob("director.v*.md")) == ["director.v17.md", "director.v18.md", "director.v19.md", "director.v21.md"]
+    rule; v19 is the Claude layer (features/claude-layer.clan); v20 reads linked notes as direction and keeps on-screen copy
+    out of pictures (features/pt-context-budgets.clan); v21 is v20 plus input.offered, picked within the room
+    (features/pt-claude-picks.clan). v17 to v20 stay, so a rollback is a config change; the older ones went 2026-12-02
+    (features/pt-cleanup.clan)."""
+    assert sorted(p.name for p in PROMPTS.glob("director.v*.md")) == ["director.v17.md", "director.v18.md", "director.v19.md", "director.v20.md", "director.v21.md"]
 
 
 def test_v21_says_a_bare_key_is_its_front_and_picks_from_offered_within_the_room():

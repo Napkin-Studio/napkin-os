@@ -68,6 +68,9 @@ export interface ScopeItem {
   /** A linked Film's (or ad render's) chosen shot frames, in shot order (features/pt-link-anything.clan): offered to
    *  Claude as pictures it may add, never sent as the video. */
   frames?: FilmFrame[]
+  /** A linked media file's kind (features/pt-media-inputs.clan). A video linked as an input offers its read's stills as
+   *  `frames` (n: the still's place, atS: its time); motion, voice and track go as words until part 2 sends the file. */
+  mediaKind?: 'video' | 'audio'
 }
 
 /** One chosen shot frame of a Film, as a job may offer it. */
@@ -78,6 +81,8 @@ export interface FilmFrame {
   /** The shot's number on its storyboard, 1-based. */
   n: number
   asset: Sha256
+  /** A media file's still: its time in the file (features/pt-media-inputs.clan). */
+  atS?: number
 }
 
 /** A Film's chosen shot frames, in its storyboard's shot order: each shot's current pick, when it has one. */
@@ -89,6 +94,18 @@ export function filmFrames(d: Doc, videoId: Id): FilmFrame[] {
     return f?.asset ? [{ id: f.id, shotId: s.id, n: i + 1, asset: f.asset }] : []
   })
 }
+
+/** A media file's stills as offered frames (features/pt-media-inputs.clan): each with an id of its own (the file's id with
+ *  its place in the last character, as the relay's refs need a distinct id) and its time. */
+export function mediaStills(d: Doc, mediaId: Id): FilmFrame[] {
+  const m = d.media?.[mediaId]
+  if (!m || m.kind !== 'video') return []
+  const ulid = mediaId.replace(/^media_/, '')
+  return (m.stills ?? []).slice(0, 6).map((st, i) => ({ id: `still_${ulid.slice(0, 25)}${i}`, shotId: '', n: i + 1, asset: st.asset, atS: st.at_s }))
+}
+
+/** "12.4 s": a media file's length as its card and chips say it. */
+export const secondsWords = (s: number) => `${(Math.round(s * 10) / 10).toFixed(1)} s`
 
 /** A chip's few words of a text: its first line, cut at a word near 28 characters. */
 export function firstWords(words: string, max = 28): string {
@@ -114,7 +131,7 @@ const titled = (kind: string, title: string | undefined) => (title && title.trim
 const values = <T>(m: Record<string, T> | undefined): T[] => Object.values(m ?? {})
 const MENTION = /(?<![\w@])@([a-z][a-z0-9]{1,23}(?:_[a-z0-9][a-z0-9-]{0,31})?)/g
 const UPSTREAM: LinkRole[] = ['drives', 'renders']
-const ORDER: ScopeKind[] = ['brief', 'brand_clan', 'script', 'storyboard', 'video', 'board', 'group', 'ref', 'key', 'sketch', 'ink', 'frame', 'render', 'shot', 'note', 'text', 'document', 'format_set', 'unknown']
+const ORDER: ScopeKind[] = ['brief', 'brand_clan', 'script', 'storyboard', 'video', 'board', 'group', 'ref', 'key', 'sketch', 'ink', 'frame', 'render', 'shot', 'note', 'text', 'document', 'media', 'format_set', 'unknown']
 const PURPOSE_ROLES: Partial<Record<BoardPurpose, RefRole[]>> = {
   character: ['character'], location: ['location'], product: ['product'],
   reference: ['lighting', 'composition', 'style', 'wardrobe', 'pose', 'prop', 'texture', 'colour', 'layout', 'other'],
@@ -126,7 +143,7 @@ export function nodeKindOf(d: Doc, id: Id): LinkEndpointKind | null {
   const maps: [LinkEndpointKind, Record<string, unknown> | undefined][] = [
     ['script', d.scripts], ['storyboard', d.storyboards], ['video', d.videos], ['sketch', d.sketches], ['format_set', d.format_sets],
     ['shot', d.shots], ['board', d.boards], ['ref', d.refs], ['frame', d.frames], ['render', d.renders], ['document', d.documents],
-    ['brief', d.briefs], ['brand_clan', d.brand_clans],
+    ['brief', d.briefs], ['brand_clan', d.brand_clans], ['media', d.media],
   ]
   for (const [k, m] of maps) if (m?.[id]) return k
   return null
@@ -250,6 +267,13 @@ function linkItems(d: Doc, l: Link, via: ScopeVia, opts: ScopeOptions, through?:
     case 'sketch': {
       const s = d.sketches?.[e.id]
       return [{ ...base, kind: 'sketch', id: e.id, label: `Sketch${s?.ratio ? ` · ${s.ratio}` : ''}`, drawn: true }]
+    }
+    case 'media': {
+      // A Video or Audio file (features/pt-media-inputs.clan): "run-ref.mp4 · motion"; a video linked as an input offers its stills.
+      const m = d.media?.[e.id]
+      if (!m) return []
+      const stills = l.role === 'input' ? mediaStills(d, e.id) : []
+      return [{ ...base, kind: 'media', id: e.id, mediaKind: m.kind, label: `${m.file_name} · ${l.role}`, ...(stills.length ? { frames: stills } : {}) }]
     }
     case 'frame': {
       const f = d.frames?.[e.id]

@@ -746,8 +746,9 @@
           "then": {
             "properties": {
               "input": {
-                "required": [
-                  "document"
+                "anyOf": [
+                  { "required": ["document"] },
+                  { "required": ["media"], "properties": { "media": { "minItems": 1, "maxItems": 1 } } }
                 ]
               }
             }
@@ -939,7 +940,7 @@
         "text": {
           "type": "string",
           "maxLength": 1000,
-          "description": "The user's words: the Generate instruction (with the text of any selected notes), the text box under a frame or clip, the region note, the feel change, the Change this frame words."
+          "description": "The person's own words: the Generate instruction (with the text of any selected notes), the text box under a frame or clip, the region note, the feel change, the Change this frame words. Notes linked into the node go in context (kind note), never here (features/pt-context-budgets.clan)."
         },
         "remove": {
           "const": true,
@@ -1247,7 +1248,7 @@
         "context": {
           "type": "array",
           "maxItems": 16,
-          "description": "What the node's links bring besides pictures: notes, documents and the Brand board's rules. Dex writes brand rules into the prompt and uses documents as background only. Filled by the web since features/pt-dex-context.clan (web/src/jobs/context.ts): the project's brand refs (a palette's swatches, a typography ref's font, a brand rule's do, don't or tone) and the documents linked into the node, by their excerpt; linked notes go in text and the brief in brief, never here. The relay cuts it to each op's kinds and budget before Dex reads it (relay/job_context.py; a view reads none) and keeps it out of the dogfood record. imagery: a brand's imagery bans and imagery style (a Brand Clan's bible.imagery), kept apart from its voice so picture ops read them first.",
+          "description": "What the node's links bring besides pictures: notes, documents and the Brand board's rules. Dex writes brand rules into the prompt and uses documents as background only. Filled by the web since features/pt-dex-context.clan (web/src/jobs/context.ts): the project's brand refs (a palette's swatches, a typography ref's font, a brand rule's do, don't or tone) and the documents linked into the node, by their excerpt; the notes (texts) linked into the node or the shot, as kind note titled 'Linked note' (direction Dex follows and never copies into a picture or video prompt; since features/pt-context-budgets.clan, they no longer join text); the brief goes in brief, never here. The relay cuts it to each op's kinds and budget (common opReads) before Dex reads it (relay/job_context.py; a view reads none), and on an image or video op takes on-screen copy out of its notes and documents (except on an end card) and keeps it out of the dogfood record. imagery: a brand's imagery bans and imagery style (a Brand Clan's bible.imagery), kept apart from its voice so picture ops read them first. media (features/pt-media-inputs.clan): a Video or Audio file linked into the node, as words: its use, length, card and the person's words; Claude cannot hear or watch it. Its rows in common opReads set which ops read it and how much.",
           "items": {
             "type": "object",
             "properties": {
@@ -1258,7 +1259,8 @@
                   "brand_rule",
                   "palette",
                   "typography",
-                  "imagery"
+                  "imagery",
+                  "media"
                 ]
               },
               "title": {
@@ -1975,6 +1977,27 @@
         "delayer": {
           "$ref": "layer-stack.schema.json#/$defs/delayerInput",
           "description": "delayer (features/delayering.clan): split (the paid Runway call on a picture this agency holds, by its hash) or read (the free Claude step that names a split job's layers). Added 2026-12-06 (additive)."
+        },
+        "media": {
+          "type": "array",
+          "maxItems": 6,
+          "description": "Video and audio files the person brought (features/pt-media-inputs.clan), by their media node. read: exactly one, the file Nell reads (a video: up to 6 stills and a card; an audio file: no model hears it, so its words are the person's). Added 2026-12-11 (additive); a clip's media sent as themselves (use, window) come with part 2.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "pattern": "^media_[0-9A-HJKMNP-TV-Z]{26}$" },
+              "kind": { "enum": ["video", "audio"] },
+              "asset": { "$ref": "common.schema.json#/$defs/assetRef" },
+              "fileName": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+              "durationS": { "type": "number", "minimum": 0 },
+              "use": { "enum": ["input", "motion", "track", "voice"], "description": "How it is linked into the node the job is made from; absent on a read." },
+              "hasSpeech": { "type": "boolean" },
+              "words": { "type": "string", "minLength": 1, "maxLength": 4000, "description": "The words in it that matter, typed by the person." }
+            },
+            "required": ["id", "kind", "asset", "fileName", "durationS"],
+            "additionalProperties": false
+          }
         },
         "document": {
           "type": "object",
@@ -2705,6 +2728,31 @@
         "layers": {
           "$ref": "layer-stack.schema.json#/$defs/delayerResult",
           "description": "delayer: the layers a split landed (bottom first, the background at z 0, each a PNG we hold, boxes in the source picture's pixels), and after the read step their names, kinds and words (read, read_by). outputs carries the same layers' assetRefs, bottom first. Added 2026-12-06 (additive, features/delayering.clan)."
+        },
+        "media": {
+          "type": "object",
+          "description": "read of a media file (features/pt-media-inputs.clan): a video's stills (PNGs we hold, in time order) and card from one Claude look; an audio file's length only (no model hears it). Read once per file: a second read of the same sha256 answers from what was kept, for free. Added 2026-12-11 (additive).",
+          "properties": {
+            "kind": { "enum": ["video", "audio"] },
+            "durationS": { "type": "number", "minimum": 0 },
+            "stills": {
+              "type": "array",
+              "maxItems": 6,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "asset": { "$ref": "common.schema.json#/$defs/output" },
+                  "atS": { "type": "number", "minimum": 0 }
+                },
+                "required": ["asset", "atS"],
+                "additionalProperties": false
+              }
+            },
+            "card": { "type": "string", "minLength": 1, "maxLength": 600 },
+            "cached": { "type": "boolean" }
+          },
+          "required": ["kind", "durationS", "stills"],
+          "additionalProperties": false
         },
         "excerpt": {
           "type": "object",

@@ -38,7 +38,9 @@ PROMPTS = Path(__file__).resolve().parent.parent / "prompts"
 PER_CLICK = "eu.anthropic.claude-opus-5-5"
 SHOT_LIST = "eu.anthropic.claude-opus-5-5"
 # The newest director prompt bundled (tests/test_config_defaults.py keeps it so); director.v17, v18 and v19 stay for a pin
-# (v19 does not read input.offered, features/pt-claude-picks.clan: pin it only with the relay before v21).
+# (v20: linked notes are direction, never copied; no on-screen copy in a picture or a video; features/pt-context-budgets.clan).
+# (v21: v20 plus input.offered, the pictures Claude picks from within the room; features/pt-claude-picks.clan. v19 and v20
+# do not read input.offered: pin one only with the relay before v21.)
 PROMPT_VERSION = "director.v21"
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 # Lambda runs 60 s: one model call must leave room for the provider submit. Each call gets the job's own deadline, in

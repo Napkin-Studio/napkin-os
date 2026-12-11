@@ -13,13 +13,13 @@
 
 import { boardInHand } from '../boards/inHand'
 import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
-import { RouterContext, useDoc, useServices, useStoredDoc, useUi } from '../../app/context'
+import { RouterContext, useDoc, useServices, useStoredDoc, useUi, useConfig } from '../../app/context'
 import { producerBusy } from '../../jobs/producer'
 import { scriptRoute } from '../../app/route'
 import { updateDoc } from '../../doc/store'
 import type { ActiveToolSpec, CanvasAdapter, CanvasElement, Pt } from '../core/canvasAdapter'
 import type { LinkEndpoint } from '../../contracts/types'
-import { canLink, type LinkKind } from '../core/links'
+import { canLink, type LinkKind, type LinkRole } from '../core/links'
 import { canvasActions, toolLetter } from '../chrome/actions'
 import type { CardKind } from './cardChrome'
 import { NodeCard } from './cards'
@@ -45,6 +45,10 @@ import { BrandClanCard, BrandClanTip } from '../../brandClan/BrandClanCard'
 import { brandClanOfElement } from '../../brandClan/canvas'
 import { addDocuments, documentFiles, documentOfElement } from '../../doc/documents'
 import { DocumentCard } from './cards'
+import { addMediaFiles, mediaFiles, mediaOfElement, type MediaRefusal } from '../../doc/media'
+import { MediaCard } from './mediaCards'
+import { RolePick, RefusedSheet } from './mediaLink'
+import { ROLE_WORDS } from './mediaWords'
 import { linkedLabel } from '../../brandClan/model'
 import { briefOpenUrl } from '../../brief/feedWords'
 import { useUpstreamPaths } from '../../brief/openPath'
@@ -95,6 +99,14 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
   // Dropped on empty canvas: the kinds that can take this link (ui-behaviour 3.4 Dropping a link).
   const [picker, setPicker] = useState<{ from: CanvasElement; at: Local; scene: Pt; kinds: CardKind[] } | null>(null)
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set())
+  // A media file linked where it has two uses (features/pt-media-inputs.clan): which one (mock 05: Input or Motion; Track or Voice).
+  const [rolePick, setRolePick] = useState<{ from: CanvasElement; to: CanvasElement; at: Local; roles: LinkRole[]; single: boolean } | null>(null)
+  // Media files a drop could not add, and those it did (mock 09).
+  const [refused, setRefused] = useState<{ at: Local; items: MediaRefusal[]; added: string[] } | null>(null)
+  const { config } = useConfig()
+  const mediaOn = config.flags.mediaInputs === true
+  const mediaOnRef = useRef(mediaOn)
+  mediaOnRef.current = mediaOn
   const seen = useRef(linkMemory())
   void tick
 
@@ -184,11 +196,22 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
       const files = imageFiles(e.dataTransfer?.files)
       // A PDF or a text file dropped becomes a Document node there (features/claude-layer.clan item 5).
       const docs = documentFiles(e.dataTransfer?.files)
-      if (!files.length && !docs.length) return
+      // An .mp4, .mp3, .wav or .m4a becomes a Video file or Audio file node (features/pt-media-inputs.clan, flags.mediaInputs).
+      const media = mediaOnRef.current ? mediaFiles(e.dataTransfer?.files) : []
+      if (!files.length && !docs.length && !media.length) return
       e.preventDefault()
       e.stopPropagation()
       const at = canvas.viewportToScene({ x: e.clientX, y: e.clientY }, canvas.view())
       place(files, at)
+      if (media.length) {
+        const local = hostLocal(e.clientX, e.clientY)
+        void addMediaFiles({ doc: services.doc, relay: services.relay, runner: services.runner, canvas }, media, at)
+          .then((r) => {
+            for (const el of r.els) markNew(el.id)
+            if (r.refused.length) setRefused({ at: local, items: r.refused, added: r.added })
+          })
+          .catch((err) => console.warn('the media files were not added', err))
+      }
       if (docs.length) {
         void addDocuments({ doc: services.doc, relay: services.relay, runner: services.runner, canvas }, docs, at)
           .then((r) => { for (const why of r.refused) console.warn(why) })
@@ -213,7 +236,7 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
       host?.removeEventListener('drop', onDrop, true)
       window.removeEventListener('paste', onPaste)
     }
-  }, [canvas, services])
+  }, [canvas, services, markNew])
 
   // Seed the nodes once, on a canvas that has none (a system write, nobody's step).
   useEffect(() => {
@@ -334,6 +357,8 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
   const word = (e: CanvasElement) => {
     const c = cardOf(e)
     const kind = (e.customData as { kind?: string } | undefined)?.kind
+    const m = mediaOfElement(e)
+    if (m) return `${services.doc.get().media?.[m]?.kind ?? 'media'} file`
     return c ? WORD[c.kind] : briefOfElement(e) ? 'brief' : kind === 'format_set' ? 'sizes' : kind === 'board' ? 'board' : e.type === 'image' ? 'picture' : e.type === 'text' ? 'text' : 'sketch area'
   }
 
@@ -404,6 +429,7 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
     setDrag(null)
     setInto(null)
     setPicker(null)
+    setRolePick(null)
     canvasActions.setMode(null)
   }, [])
 
@@ -467,7 +493,7 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (drag || into || picker || canvasActions.mode() === 'link') {
+        if (drag || into || picker || rolePick || canvasActions.mode() === 'link') {
           e.preventDefault()
           cancel()
         }
@@ -485,10 +511,10 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [drag, into, picker, cancel])
+  }, [drag, into, picker, rolePick, cancel])
 
-  const writeLink = (from: CanvasElement, to: CanvasElement, at: Local, single = false) =>
-    linkNodes(canvas, services.doc.get(), from, to, (link, before) => updateDoc(services.doc, (d) => { before?.(d); d.links[link.id] = link }, before ? `name refs[${link.from.id}] and link ${link.from.kind} to ${link.to.kind}` : `link ${link.from.kind} to ${link.to.kind}`).then(() => {}), { single })
+  const writeLink = (from: CanvasElement, to: CanvasElement, at: Local, single = false, role?: LinkRole) =>
+    linkNodes(canvas, services.doc.get(), from, to, (link, before) => updateDoc(services.doc, (d) => { before?.(d); d.links[link.id] = link }, before && link.from.kind === 'ref' ? `name refs[${link.from.id}] and link ${link.from.kind} to ${link.to.kind}` : `link ${link.from.kind} to ${link.to.kind}${role ? ` as ${role}` : ''}`).then(() => {}), { single, ...(role ? { role } : {}) })
       .then((r) => {
         if (!r.ok) setRefusal({ at, text: r.reason })
         return r.ok
@@ -511,6 +537,13 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
     const to = endAt(scene)
     if (to) {
       if (to.id === from.id) return
+      // A media file with two uses here asks which (features/pt-media-inputs.clan; mock 05).
+      const check = mediaOfElement(from) ? linkCheck(canvas.elements(), services.doc.get(), from, to) : null
+      if (check?.ok && check.roles.length > 1) {
+        setDrag(null)
+        setRolePick({ from, to, at, roles: check.roles, single })
+        return
+      }
       void writeLink(from, to, at, single).then((ok) => { if (ok) cancel() })
       return
     }
@@ -546,6 +579,11 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
     if (into) {
       // Linking into a fixed node: the click picks what feeds it.
       if (!el || el.id === into.el.id) return
+      const check = mediaOfElement(el) ? linkCheck(canvas.elements(), services.doc.get(), el, into.el) : null
+      if (check?.ok && check.roles.length > 1) {
+        setRolePick({ from: el, to: into.el, at: hostLocal(e.clientX, e.clientY), roles: check.roles, single: e.altKey })
+        return
+      }
       void writeLink(el, into.el, hostLocal(e.clientX, e.clientY), e.altKey).then((ok) => { if (ok) cancel() })
       return
     }
@@ -679,6 +717,20 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
           </div>
         )
       })}
+      {/* A Video file or Audio file node's card (features/pt-media-inputs.clan; mock pt-media-inputs-v1 02-05). */}
+      {els.filter((e) => mediaOfElement(e)).map((e) => {
+        const id = mediaOfElement(e)!
+        const p = toLocal(e.x + (moving?.ids.has(e.id) ? moving.dx : 0), e.y + (moving?.ids.has(e.id) ? moving.dy : 0))
+        const check = checks.get(e.id)
+        const state = !source ? '' : e.id === source.id ? 'source' : check?.ok ? 'target' : 'dim'
+        return (
+          <div key={e.id} className={`bl-cardbox mf-box ${selected.has(e.id) ? 'selected' : ''} ${state} ${fresh.has(e.id) ? 'new' : ''}`} data-node="media" data-id={id}
+            style={{ left: p.x, top: p.y, width: e.width, height: e.height, transform: `scale(${view.zoom})` }}>
+            <MediaCard id={id} />
+            {fresh.has(e.id) && <span className="nl-new">New</span>}
+          </div>
+        )
+      })}
       {/* The Brand Clan node's card (Brand Clan phase 2; mocks d1-d3), and the tip beside a default one not linked yet. */}
       {els.filter((e) => brandClanOfElement(e)).map((e) => {
         const id = brandClanOfElement(e)!
@@ -765,7 +817,7 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
         const p = toLocal(pointerAt.x, pointerAt.y)
         return (
           <span className={`nl-tip ${hoverCheck.ok ? 'ok' : ''}`} role="status" style={{ left: p.x, top: p.y }}>
-            {hoverCheck.ok ? `${drag?.by === 'port' ? 'Drop' : 'Click'} to link · ${hoverCheck.docRole}` : hoverCheck.reason}
+            {hoverCheck.ok ? `${drag?.by === 'port' ? 'Drop' : 'Click'} to link · ${hoverCheck.roles.length > 1 && source && mediaOfElement(source) ? hoverCheck.roles.map((r) => ROLE_WORDS[r] ?? r).join(' or ') : hoverCheck.docRole}` : hoverCheck.reason}
           </span>
         )
       })()}
@@ -788,6 +840,15 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
         </div>
       )}
       {refusal && <span className="nl-refusal" role="status" style={{ left: refusal.at.x, top: refusal.at.y }}>{refusal.text}</span>}
+      {rolePick && (
+        <RolePick at={rolePick.at} from={rolePick.from} to={rolePick.to} roles={rolePick.roles} onCancel={cancel}
+          onPick={(role) => {
+            const { from, to, at, single } = rolePick
+            setRolePick(null)
+            return writeLink(from, to, at, single, role).then((ok) => { if (ok) cancel(); return ok })
+          }} />
+      )}
+      {refused && <RefusedSheet at={refused.at} items={refused.items} added={refused.added} onClose={() => setRefused(null)} />}
     </div>
   )
 }

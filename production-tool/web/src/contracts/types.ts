@@ -176,10 +176,12 @@ export type View = (typeof VIEWS)[number]
 
 export interface Region { x: number; y: number; w: number; h: number }
 
-export const LINK_ENDPOINT_KINDS = ['board', 'group', 'note', 'ink', 'script', 'storyboard', 'video', 'ref', 'key', 'frame', 'render', 'sketch', 'document', 'format_set', 'shot', 'text', 'brief', 'brand_clan'] as const
+export const LINK_ENDPOINT_KINDS = ['board', 'group', 'note', 'ink', 'script', 'storyboard', 'video', 'ref', 'key', 'frame', 'render', 'sketch', 'document', 'format_set', 'shot', 'text', 'brief', 'brand_clan', 'media'] as const
 export type LinkEndpointKind = (typeof LINK_ENDPOINT_KINDS)[number]
 export interface LinkEndpoint { kind: LinkEndpointKind; id: string }
 export type StructuralLinkRole = 'drives' | 'renders' | 'input' | 'note' | 'context' | 'brand' | 'master' | 'frame' | 'made_from' | 'note_on_shot' | 'brief'
+  /** A media file's uses (features/pt-media-inputs.clan): move like this, speak in this voice, the sound the film is timed to. */
+  | 'motion' | 'voice' | 'track'
 export type LinkRole = StructuralLinkRole | RefRole
 export interface LinkRuleEntry {
   from: LinkEndpointKind[]
@@ -189,6 +191,8 @@ export interface LinkRuleEntry {
   per_source?: 'one'
   system?: boolean
   board_purpose?: BoardPurpose
+  /** The rule holds only for a media file of this kind (features/pt-media-inputs.clan). */
+  media_kind?: MediaKind
 }
 export interface LinkRule { generating: LinkEndpointKind[]; rules: LinkRuleEntry[] }
 
@@ -238,10 +242,10 @@ export interface Cost {
 }
 
 export type Mime =
-  | 'image/png' | 'image/jpeg' | 'image/webp' | 'image/svg+xml' | 'video/mp4' | 'audio/mpeg' | 'audio/wav' | 'application/pdf'
+  | 'image/png' | 'image/jpeg' | 'image/webp' | 'image/svg+xml' | 'video/mp4' | 'audio/mpeg' | 'audio/wav' | 'audio/mp4' | 'application/pdf'
   | 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' | 'font/woff2' | 'font/ttf' | 'font/otf' | 'text/plain' | 'application/zip'
 /** What jobs send: today's pictures and clips. */
-export type InputMime = 'image/png' | 'image/jpeg' | 'image/webp' | 'video/mp4'
+export type InputMime = 'image/png' | 'image/jpeg' | 'image/webp' | 'video/mp4' | 'audio/mpeg' | 'audio/wav' | 'audio/mp4'
 
 export interface AssetRef { sha256: Sha256; url: string; mime: Mime }
 
@@ -470,6 +474,8 @@ export interface Flags {
   layers?: boolean
   /** Pro mode: Make it for me on the Film node (features/pt-producer.clan; default off, absent is off). */
   producer?: boolean
+  /** Video and audio files as inputs on the canvas (features/pt-media-inputs.clan; default off). */
+  mediaInputs?: boolean
 }
 
 /** Fix this moment's settings (config.schema clipPatch); every key optional. */
@@ -886,6 +892,29 @@ export interface DocDocument extends EntityBase {
   excerpt?: string
   read: { state: 'unread' | 'reading' | 'read' | 'failed'; pages_read: number }
 }
+/** A Video file or an Audio file node (document.schema media; features/pt-media-inputs.clan). */
+export type MediaKind = 'video' | 'audio'
+export interface MediaFile extends EntityBase {
+  kind: MediaKind
+  title: string
+  file_name: string
+  asset: Sha256
+  /** Its length, measured in the browser as it was added. */
+  duration_s: number
+  /** Whether it has words that matter: the person's answer, or true once linked as a voice. Absent: not said. */
+  has_speech?: boolean
+  /** Asked once whether it has words that matter, and answered (or Later): not asked again. */
+  asked?: boolean
+  /** An audio file's loudness in even steps (0-100), its waveform. */
+  levels?: number[]
+  /** A video's stills from its read, in time order. */
+  stills?: { asset: Sha256; at_s: number }[]
+  /** A video's card from its read (at most 600 characters). */
+  card?: { text: string }
+  /** The words in it that matter, typed by the person. */
+  words?: { text: string }
+  read: { state: 'unread' | 'reading' | 'read' | 'failed' }
+}
 /** A brief's spine (common.schema.json#/$defs/briefSpine; features/brief-node.clan): what every agent reads. */
 export interface BriefSpine {
   insight?: string
@@ -1088,7 +1117,7 @@ export interface SpinIn extends EntityBase {
   decided_by?: PersonRef
 }
 export interface JobInputRow {
-  kind: 'ref' | 'sketch' | 'text' | 'note' | 'ink' | 'document' | 'brand' | 'frame' | 'generation' | 'render' | 'board' | 'group' | 'brief'
+  kind: 'ref' | 'sketch' | 'text' | 'note' | 'ink' | 'document' | 'brand' | 'frame' | 'generation' | 'render' | 'board' | 'group' | 'brief' | 'media'
   ref?: Id
   link_id?: Id
   used_as: string
@@ -1166,11 +1195,13 @@ export interface EntityMaps {
   /** Optional: picture layer stacks and their layers (features/delayering.clan); a document made before them has none. */
   layer_stacks?: Record<Id, LayerStack>
   stack_layers?: Record<Id, StackLayer>
+  /** Optional: Video file and Audio file nodes (features/pt-media-inputs.clan); a document made before them has none. */
+  media?: Record<Id, MediaFile>
 }
 export type MapName = keyof EntityMaps
 export const MAP_NAMES: readonly MapName[] = ['boards', 'sketches', 'scripts', 'scenes', 'storyboards', 'shots', 'beats', 'frames', 'videos', 'generations', 'renders', 'reviews',
   'links', 'keys', 'refs', 'documents', 'texts', 'briefs', 'brand_clans', 'finals', 'format_sets', 'sizes', 'checks', 'asks', 'suggestions', 'spin_ins', 'jobs', 'stale', 'exports',
-  'layer_stacks', 'stack_layers']
+  'layer_stacks', 'stack_layers', 'media']
 
 export interface ProductionDocument extends EntityMaps {
   contract_version: ContractVersion
@@ -1193,7 +1224,7 @@ export type CustomData =
   | { kind: 'note'; id: Id }
   | { kind: 'gen'; id: Id; op: GenOp; parentIds: Id[]; state: JobState; asset?: Sha256; view?: View; shape?: string; mock?: boolean }
   | { kind: 'provenance'; from: Id; to: Id }
-  | { kind: 'board' | 'sketch' | 'script' | 'storyboard' | 'video' | 'link' | 'document' | 'format_set' | 'suggestion'; id: Id }
+  | { kind: 'board' | 'sketch' | 'script' | 'storyboard' | 'video' | 'link' | 'document' | 'media' | 'format_set' | 'suggestion'; id: Id }
 
 // ── relay-api.schema.json ───────────────────────────────────────────────────
 
@@ -1267,7 +1298,17 @@ export interface JobShot {
 
 /** imagery (features/claude-layer.clan): a brand's imagery bans and imagery style, kept apart from its voice so picture
  *  ops read them first. */
-export interface JobContext { kind: 'note' | 'document' | 'brand_rule' | 'imagery' | 'palette' | 'typography'; title?: string; text: string }
+export interface JobContext { kind: 'note' | 'document' | 'brand_rule' | 'imagery' | 'palette' | 'typography' | 'media'; title?: string; text: string }
+/** What one step's agent reads of the words linked to a job (common opReads; features/pt-context-budgets.clan): the brief's
+ *  characters and its parts (whole first, then sharing what is left), the context's characters and its kinds in order, and
+ *  whether it paints (an image or a video: on-screen copy is taken out of what it reads, except on an end card). */
+export interface OpRead {
+  brief: { chars: number; whole: BriefSpinePart[]; share: BriefSpinePart[] }
+  context: { chars: number; kinds: JobContext['kind'][] }
+  paints?: boolean
+}
+/** Keyed by op, plus edit_plan (the edit planner: a region_edit with input.editPlan). */
+export type OpReads = Partial<Record<Op | 'edit_plan', OpRead>>
 
 export interface JobBrief { title: string; spine: BriefSpine; route?: JobRoute }
 /** The route a job on a Territories node reads: words and palette, its pictures by hash with their rights. */
@@ -1338,6 +1379,8 @@ export interface JobInput {
   editPlan?: EditPlanRequest
   /** read: the file Nell reads (application/pdf or text/plain). */
   document?: { asset: AssetRef; fileName: string; title?: string }
+  /** Video and audio files the person brought (features/pt-media-inputs.clan); a read takes exactly one. */
+  media?: JobMedia[]
   /** delayer (features/delayering.clan): split a picture the agency holds, or read a split job's layers. */
   delayer?: DelayerInput
   /** frame, picture check (features/pt-producer.clan; relay picture_check.v1): Claude looks at a picture; nothing is made. */
@@ -1362,6 +1405,27 @@ export interface PictureCheck {
   by: 'claude' | 'none'
   /** by none: the call to Claude failed (a usage limit, an outage, a timeout), in its own words. */
   why?: string
+}
+
+/** relay-api JobInput.media's item (features/pt-media-inputs.clan). */
+export interface JobMedia {
+  id: Id
+  kind: MediaKind
+  asset: AssetRef
+  fileName: string
+  title?: string
+  durationS: number
+  use?: 'input' | 'motion' | 'track' | 'voice'
+  hasSpeech?: boolean
+  words?: string
+}
+/** relay-api Job.media: what a read of a media file kept. */
+export interface MediaRead {
+  kind: MediaKind
+  durationS: number
+  stills: { asset: Output; atS: number }[]
+  card?: string
+  cached?: boolean
 }
 
 /** relay-api JobInput.editPlan (features/claude-layer.clan). */
@@ -1648,6 +1712,8 @@ export interface Job {
   editPlan?: EditPlan
   /** read: what Nell kept of the document. */
   excerpt?: DocumentExcerpt
+  /** read of a media file (features/pt-media-inputs.clan): a video's stills and card, an audio file's length. */
+  media?: MediaRead
   /** delayer: the layers a split landed, and after the read step their names, kinds and words. */
   layers?: DelayerResult
   createdAt: string

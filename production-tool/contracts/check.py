@@ -34,13 +34,16 @@ def validator(name, pointer=""):
 # ── the rules JSON Schema cannot say ────────────────────────────────────────
 # clan-store/src/integrity.ts checks these and more on every write; this is the
 # same subset for the examples, so a bad example is caught without a browser.
-def link_problem(link: dict, kinds_of_board: dict) -> str | None:
-    """None when common linkRule allows the link, else why not (canLink's words)."""
+def link_problem(link: dict, kinds_of_board: dict, media_kinds: dict | None = None) -> str | None:
+    """None when common linkRule allows the link, else why not (canLink's words). A rule with media_kind holds only for
+    a media file of that kind (media_kinds: media id -> video | audio)."""
     fk, tk, role = link["from"]["kind"], link["to"]["kind"], link["role"]
     for rule in LINK_RULE["rules"]:
         if fk in rule["from"] and tk in rule["to"] and role in rule["roles"]:
             purpose = rule.get("board_purpose")
             if purpose and kinds_of_board.get(link["from"]["id"]) != purpose:
+                continue
+            if rule.get("media_kind") and (media_kinds or {}).get(link["from"]["id"]) != rule["media_kind"]:
                 continue
             return None
     return f"no link rule lets a {fk} feed a {tk} as {role}"
@@ -73,9 +76,10 @@ def document_rules(doc: dict, layers: bool = True) -> list[str]:
         if shot and w["to_s"] > shot["duration_s"]:
             problems.append(f"reviews[{rid}].window ends at {w['to_s']} s, past its {shot['duration_s']} s shot (across a cut)")
     boards = {k: b.get("purpose") for k, b in (doc.get("boards") or {}).items() if isinstance(b, dict)}
+    media_kinds = {k: m.get("kind") for k, m in (doc.get("media") or {}).items() if isinstance(m, dict)}
     for lid, link in (doc.get("links") or {}).items():
         if isinstance(link, dict) and "from" in link:
-            why = link_problem(link, boards)
+            why = link_problem(link, boards, media_kinds)
             if why:
                 problems.append(f"links[{lid}]: {why}")
     for qid, ask in (doc.get("asks") or {}).items():
@@ -333,7 +337,7 @@ for f in invalid:
 # links.json: what canLink() says for each pair, from linkRule (vitest asserts the same file).
 for case in json.loads((HERE / "examples" / "links.json").read_text())["cases"]:
     link = {"from": {"kind": case["from"], "id": "x"}, "to": {"kind": case["to"], "id": "y"}, "role": case["role"]}
-    allowed = link_problem(link, {"x": case.get("board_purpose")}) is None
+    allowed = link_problem(link, {"x": case.get("board_purpose")}, {"x": case.get("media_kind")}) is None
     if allowed != case["ok"]:
         fail(f"✗ examples/links.json: {case['from']} → {case['to']} as {case['role']} is {'allowed' if allowed else 'refused'}; the case says {case['ok']}")
 print("✓ examples/links.json")
@@ -389,6 +393,40 @@ for field, enum in (("size", "cameraSize"), ("angle", "cameraAngle"), ("movement
 if set(COMMON["cameraPatch"]["properties"]) != set(COMMON["camera"]["properties"]):
     fail("✗ common cameraPatch must have exactly camera's leaves")
 
+# What each step reads of the words linked to a job (features/pt-context-budgets.clan): one table, read by the relay and
+# the web. Its keys are ops (and edit_plan, the edit planner); its parts are the brief spine's, its kinds JobInput.context's.
+OP_READS = COMMON["opReads"]["const"]
+spine_parts = set(COMMON["briefSpine"]["properties"])
+context_kinds = set(schemas["relay-api.schema.json"]["$defs"]["JobInput"]["properties"]["context"]["items"]["properties"]["kind"]["enum"])
+for op, row in OP_READS.items():
+    if op not in ops and op != "edit_plan":
+        fail(f"✗ common opReads.{op} is not an op")
+    brief, context = row.get("brief"), row.get("context")
+    if not brief or not context:
+        fail(f"✗ common opReads.{op} needs both a brief and a context row")
+        continue
+    parts = [*brief["whole"], *brief["share"]]
+    if not set(parts) <= spine_parts or len(parts) != len(set(parts)) or brief["chars"] <= 0:
+        fail(f"✗ common opReads.{op}.brief: parts must be briefSpine's, each once, in a positive budget ({parts})")
+    if not set(context["kinds"]) <= context_kinds or len(context["kinds"]) != len(set(context["kinds"])) or context["chars"] <= 0:
+        fail(f"✗ common opReads.{op}.context: kinds must be JobInput.context's, each once, in a positive budget ({context['kinds']})")
+    if context["chars"] > 16 * 4000:
+        fail(f"✗ common opReads.{op}.context reads more than JobInput.context can hold")
+print("✓ common opReads")
+
+# On-screen copy (features/pt-context-budgets.clan): the cases the relay's copy_of and the web's endLineOf / legalOf share.
+# A line the web reads as an end line or a legal line is copy; a case that is not copy reads as neither.
+onscreen = json.loads((HERE / "examples" / "onscreen-lines.json").read_text())
+for case in onscreen["mandatories"]:
+    if set(case) != {"line", "copy", "endLineOf", "legalOf"}:
+        fail(f"✗ examples/onscreen-lines.json: {case.get('line')!r} needs exactly line, copy, endLineOf and legalOf")
+    elif (case["endLineOf"] or case["legalOf"]) and not case["copy"]:
+        fail(f"✗ examples/onscreen-lines.json: {case['line']!r} is an end or legal line, so it is copy")
+for case in onscreen["notes"]:
+    if set(case) != {"text", "paints"} or len(case["paints"]) > len(case["text"]):
+        fail("✗ examples/onscreen-lines.json: a note case needs text and paints, paints no longer than text")
+print("✓ examples/onscreen-lines.json")
+
 # Every op a sheet claims must be routable, and config must name only known providers. An op a config
 # does not name takes the schema's default routing (features/config-defaults.clan), checked here too.
 sheets = {json.loads(p.read_text())["provider"]: json.loads(p.read_text()) for p in (HERE / "capabilities").glob("*.json")}
@@ -405,10 +443,11 @@ for f in sorted(HERE.glob("examples/config.*.json")):
                 fail(f"✗ {f.relative_to(HERE)}: routes {op} to {p}, whose sheet does not support it")
     if "fallbackOnly" in cfg:  # no longer read (features/runway-fallback.clan)
         fail(f"✗ {f.relative_to(HERE)}: fallbackOnly is no longer read; drop it")
-    # The relay bundles director.v21 (the default, features/pt-claude-picks.clan) and director.v17, v18 and v19 for a
-    # rollback (v19 does not read input.offered: pin it only with the relay before v21). Absent, the relay runs its
-    # newest bundled prompt (relay/director/claude.py PROMPT_VERSION); rolling back is naming an older one.
-    BUNDLED = ("director.v17", "director.v18", "director.v19", "director.v21")
+    # The relay bundles director.v21 (the default, features/pt-claude-picks.clan: v20 plus the offered pictures) and
+    # director.v17, v18, v19 and v20 for a rollback (v19 and v20 do not read input.offered: pin one only with the relay
+    # before v21). Absent, the relay runs its newest bundled prompt (relay/director/claude.py PROMPT_VERSION); rolling
+    # back is naming an older one.
+    BUNDLED = ("director.v17", "director.v18", "director.v19", "director.v20", "director.v21")
     if "promptVersion" in cfg.get("director", {}) and cfg["director"]["promptVersion"] not in BUNDLED:
         fail(f"✗ {f.relative_to(HERE)}: promptVersion is {cfg['director']['promptVersion']}; the relay bundles {', '.join(BUNDLED)}")
 

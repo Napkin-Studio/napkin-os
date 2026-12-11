@@ -112,6 +112,17 @@ def fit_words(action: str, text: str, limit: int | None) -> str:
     return f"{action} {text}".strip()
 
 
+def linked_notes(op: str, inp: dict) -> list[str]:
+    """The notes linked into the node, as this op reads them (job_context: its budget, and on an op that paints without
+    their on-screen copy or the brief's), for a director that writes no words of its own: with no Claude to follow them
+    (an agency that does not allow Claude, or Dex's answer refused), they go after the person's words, as they did before
+    features/pt-context-budgets.clan moved them out of input.text."""
+    import brief as briefs
+    import job_context
+    cut = job_context.for_op(op, inp, briefs.copy_in(op, inp))
+    return [c["text"] for c in cut.get("context") or [] if c.get("kind") == "note" and c.get("title") == job_context.LINKED_NOTE]
+
+
 def fit_duration(seconds: float, spec: dict) -> float:
     """The clip length the op's model can make for a shot of `seconds` (capabilities ops[op]):
     the next longer allowed value (4/6/8 s models), else the nearest whole second within
@@ -240,7 +251,7 @@ class PassthroughDirector:
             import connected
             landing = op == "clip" and inp.get("lastFrame") and connected.mode_of(inp) in ("frames", "redo_window")
             limit = max(limit - _units(lead) - (_units(connected.LANDING) + 1 if landing else 0), 1)
-        prompt = fit_words((shot or {}).get("action", ""), inp.get("text") or "", limit)
+        prompt = fit_words((shot or {}).get("action", ""), "\n".join(w for w in (inp.get("text") or "", *linked_notes(op, inp)) if w), limit)
         prompt = f"{lead}{prompt}".strip()
         job = {"provider": provider, "model": model, "prompt": prompt or "the character", "refs": refs}
         angle = view_angle(op, inp, sheet)

@@ -382,8 +382,8 @@
         },
         "promptVersion": {
           "type": "string",
-          "pattern": "^(director|skye|cutter|size_plan|edit_plan|doc_read|layer_read|picture_check)\\.v[0-9]+(\\.[0-9]+)?$",
-          "description": "director.vN (Dex's frames and clips), skye.vN (Skye's words) or cutter.vN (Dex's cutdown plans, features/campaign-formats.clan; added 2026-10-16, additive) or size_plan.vN (the size planner, features/art-director.clan; added 2026-12-05, additive) or edit_plan.vN (the multi-mask edit planner) or doc_read.vN (Nell reading a document; both features/claude-layer.clan, added 2026-12-06, additive) or layer_read.vN (Rhea naming a split's layers, features/delayering.clan; added 2026-12-06, additive) or picture_check.vN (Dex checking one picture against what it should show, features/pt-producer.clan; added 2026-12-10, additive)."
+          "pattern": "^(director|skye|cutter|size_plan|edit_plan|doc_read|layer_read|picture_check|media_read)\\.v[0-9]+(\\.[0-9]+)?$",
+          "description": "director.vN (Dex's frames and clips), skye.vN (Skye's words) or cutter.vN (Dex's cutdown plans, features/campaign-formats.clan; added 2026-10-16, additive) or size_plan.vN (the size planner, features/art-director.clan; added 2026-12-05, additive) or edit_plan.vN (the multi-mask edit planner) or doc_read.vN (Nell reading a document; both features/claude-layer.clan, added 2026-12-06, additive) or layer_read.vN (Rhea naming a split's layers, features/delayering.clan; added 2026-12-06, additive) or picture_check.vN (Dex checking one picture against what it should show, features/pt-producer.clan; added 2026-12-10, additive) or media_read.vN (Nell's look at a video file's stills, features/pt-media-inputs.clan; added 2026-12-11, additive)."
         },
         "output": {
           "type": "object"
@@ -407,7 +407,7 @@
         },
         "input": {
           "type": "object",
-          "description": "What the director received for this job: its input after the relay's own cuts (the brief and the context per op, wire tags, cards), kept small for the job record (relay/director/record.py): asset urls dropped (the sha256 names the picture), strings cut to 400 characters, lists to 16 items, at most about 8 KB with the biggest fields summarised past that. Absent on the passthrough and on blocks written before 2026-11-21. Added 2026-11-21 (features/pt-canvas-r1.clan, additive)."
+          "description": "What the director received for this job: its input after the relay's own cuts (the brief and the context per op, wire tags, cards), kept small for the job record (relay/director/record.py): asset urls dropped (the sha256 names the picture), strings cut to 400 characters, lists to 16 items, at most about 16 KB with the biggest fields summarised past that, the brief and the context last (16 KB since features/pt-context-budgets.clan). Absent on the passthrough and on blocks written before 2026-11-21. Added 2026-11-21 (features/pt-canvas-r1.clan, additive)."
         },
         "fallback": {
           "type": "object",

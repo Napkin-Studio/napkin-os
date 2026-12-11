@@ -56,6 +56,8 @@ import connected
 import cutdowns
 import delayer
 import docread
+import mediaread
+from cards import CARD_MODEL
 import editplan
 import layerread
 import picturecheck
@@ -312,6 +314,7 @@ STATUS_ERRORS = {
 # the model remakes the window (a range send: the whole take, with the window as the keyframe's range,
 # owner 2026-10-14), and stitch splices the window back. Each stage has its own clock.
 CUT_TIMEOUT_S = 120
+LOOK_STALE_S = 90  # a media read's look (one Claude call, mediaread.LOOK_S) whose process went away is taken again
 SPLICE_TIMEOUT_S = 180
 SPLICE_TRIES = 2  # a failed splice is tried once more, then the job fails with the model's output kept
 PATCH_DEFAULTS = {"model": None, "contextS": 0, "crossfadeS": 0.25, "seamMin": 0.85}
@@ -962,7 +965,9 @@ class Relay:
         if op == "write" and not allow["claude"]:
             # Script text is the agency's: it goes to the text model only where the agency allows Claude.
             raise ApiError("not_allowed", CLAUDE_OFF_WRITE)
-        if op == "read" and not allow["claude"]:
+        if op == "read" and not allow["claude"] and not req["input"].get("media"):
+            # A media file is read with Claude off too: an audio file is heard by no model, and a video keeps its
+            # stills with no card (features/pt-media-inputs.clan).
             raise ApiError("not_allowed", CLAUDE_OFF_READ)
         if op in INTERNAL_OPS or free_resize(req):  # a crop or a layout runs on our server, on no model
             return
@@ -990,6 +995,8 @@ class Relay:
         off = None
         if op == "delayer" and not flags.get("layers"):  # features/delayering.clan: off until the owner's UAT walk
             off = "Splitting into layers is switched off for now."
+        elif op == "read" and inp.get("media") and not flags.get("mediaInputs"):  # features/pt-media-inputs.clan
+            off = "Video and audio files are switched off for now."
         elif op in ("clip", "clip_edit") and not flags["video"]:
             off = "Video is switched off for now."
         elif op == "clip_patch" and not flags["clipPatch"]:
@@ -1184,8 +1191,10 @@ class Relay:
             raise ApiError("capability_missing", "This step is not built yet.")
         if op == "write" and not isinstance(req["input"].get("write"), dict):
             raise ApiError("invalid_input", "A write job says what to write (input.write).")
-        if op == "read" and not isinstance(req["input"].get("document"), dict):
-            raise ApiError("invalid_input", "A read job says which file to read (input.document).")
+        if op == "read" and not isinstance(req["input"].get("document"), dict) and not req["input"].get("media"):
+            raise ApiError("invalid_input", "A read job says which file to read (input.document or input.media).")
+        if op == "read" and req["input"].get("media") and req["input"].get("document"):
+            raise ApiError("invalid_input", "A read job reads one file: a document or a media file, not both.")
         if op == "delayer":
             self._check_flags(cfg, req)  # off: said before anything else is looked at
             self._check_delayer(cfg, who, req)
@@ -2587,6 +2596,8 @@ class Relay:
         """op read: Nell reads a PDF or a text file once (docread.py) and keeps its excerpt; the excerpt of a file read
         before answers at once, for free. Our own store only, and only a file the agency holds. No provider, no spend
         on a maker; Claude's cost is booked on the job (agentUsd)."""
+        if job["_req"]["input"].get("media"):
+            return self._run_media_read(job)
         saved = self._save(job, state="submitting", _queue="r")
         if saved is None:
             return self._reload(job)
@@ -2639,6 +2650,151 @@ class Relay:
         block = {"model": model, "promptVersion": version, "output": {"pages": excerpt.get("pages", 0)},
                  "rationale": (out.get("rationale") or "")[:2000], "latencyMs": latency}
         return self._finish(saved, "completed", excerpt=excerpt, director=block, outputs=[], kind="generated", paid=False)
+
+    # ── Nell reads a video or audio file (features/pt-media-inputs.clan) ──────
+    @staticmethod
+    def _media_dir(sha256: str) -> str:
+        """Where a media file's read lives: its stills (ads/: public and kept, like the ads), named by the file."""
+        return f"ads/media/{sha256.removeprefix('sha256:')}"
+
+    @staticmethod
+    def _media_read_key(sha256: str) -> str:
+        """What a media file's read kept, by the file (private, beside the picture cards)."""
+        return f"cards/media-{sha256.removeprefix('sha256:')}.json"
+
+    def _media_block(self, rationale: str, model: str, stills: int, latency: int = 0, cached: bool = False) -> dict:
+        return {"model": model, "promptVersion": mediaread.PROMPT_VERSION,
+                "output": {"stills": stills, **({"cached": True} if cached else {})},
+                "rationale": rationale[:2000], "latencyMs": latency}
+
+    def _run_media_read(self, job: dict) -> dict:
+        """op read with input.media: an audio file lands its length at once (no model hears it; its words are the
+        person's); a video is cut into stills by stitch (stage stills), then Claude looks at them once (stage look). A
+        file read before answers from what was kept, for free. Our own store only, and only a file the agency holds; no
+        provider, nothing counted; Claude's look is booked on the job (agentUsd)."""
+        saved = self._save(job, state="submitting", _queue="r")
+        if saved is None:
+            return self._reload(job)
+        item = saved["_req"]["input"]["media"][0]
+        asset = item.get("asset") or {}
+        sha = asset.get("sha256") or ""
+        if self.blobs.key_for_url(asset.get("url") or "") is None or not self.store.holds(saved.get("_tenant"), sha):
+            return self._fail(saved, "invalid_input", "Nell reads only files uploaded to this project. Upload it first.",
+                              paid=False, refund=True)
+        if item["kind"] == "audio":
+            media = {"kind": "audio", "durationS": round(float(item.get("durationS") or 0), 3), "stills": []}
+            block = self._media_block("No model hears audio and nothing transcribes it: the read keeps its length, and its "
+                                      "words are only the ones the person types.", "none", 0)
+            return self._finish(saved, "completed", media=media, director=block, outputs=[], kind="generated", paid=False)
+        try:
+            kept = self.blobs.get_json(self._media_read_key(sha))
+        except Exception:
+            kept = None
+        if kept and isinstance(kept.get("media"), dict):
+            media = {**kept["media"], "cached": True}
+            block = self._media_block("Read before: the stills and card kept then.", kept.get("model") or "unknown",
+                                      len(media.get("stills") or []), cached=True)
+            self._hold_stills(saved, media)
+            return self._finish(saved, "completed", media=media, director=block, outputs=[], kind="generated", paid=False)
+        if self.stitch is None:
+            return self._fail(saved, "provider_unavailable", "Reading a video is not available here.", paid=False, refund=True)
+        folder = self._media_dir(sha)
+        event = {"jobId": saved["jobId"], "mode": "cut", "key": self.blobs.key_for_url(asset["url"]),
+                 "stills": [{"atS": t, "key": f"{folder}/still-{i}.png"}
+                            for i, t in enumerate(mediaread.still_times(item.get("durationS") or 0))],
+                 "resultKey": f"{folder}/stills-{saved['jobId']}.json"}
+        staged = self._save(saved, state="submitted", _stage="stills", _stageAt=self.clock(), _queue="r")
+        if staged is None:
+            return self._reload(saved)
+        try:
+            self.stitch(event)
+        except Exception as e:
+            log.exception("stitch media stills invoke failed")
+            return self._fail(staged, "provider_unavailable", f"Taking the video's frames could not start ({type(e).__name__}).",
+                              retryable=True, paid=False, refund=True)
+        return self._with_poll(staged)
+
+    def _hold_stills(self, job: dict, media: dict) -> None:
+        """The agency may read the stills of a file it holds (GET /assets/{sha256})."""
+        if job.get("_tenant"):
+            for s in media.get("stills") or []:
+                self.store.hold(job["_tenant"], s["asset"]["sha256"])
+
+    def _advance_media_read(self, job: dict, now: float) -> dict:
+        """A video read's stages: stills (stitch's result is in), then look (Claude's card, one call). A look whose
+        process went away is taken again after LOOK_STALE_S."""
+        item = job["_req"]["input"]["media"][0]
+        sha = item["asset"]["sha256"]
+        folder = self._media_dir(sha)
+        if job["_stage"] == "stills":
+            result = self.blobs.get_json(f"{folder}/stills-{job['jobId']}.json")
+            if result is None:
+                if now - job["_stageAt"] > CUT_TIMEOUT_S:
+                    return self._fail(job, "timeout", "Taking the video's frames took too long. Try again.",
+                                      retryable=True, paid=False, refund=True)
+                return self._with_poll(job)
+            if not result.get("ok"):
+                return self._fail(job, "provider_failed",
+                                  (result.get("error") or "This video could not be read. Export it as an H.264 MP4 and add it again.")[:300],
+                                  retryable=True, paid=False, refund=True)
+            times = mediaread.still_times(item.get("durationS") or 0)
+            stills = []
+            for i, (t, got) in enumerate(zip(times, result.get("stills") or [])):
+                out = {"sha256": got["sha256"], "url": self.blobs.public_url(f"{folder}/still-{i}.png"), "mime": "image/png"}
+                if got.get("bytes") is not None:
+                    out["bytes"] = got["bytes"]
+                if result.get("w") and result.get("h"):
+                    out["w"], out["h"] = int(result["w"]), int(result["h"])
+                stills.append({"asset": out, "atS": t})
+            taken = float(result.get("takeS") or 0) or float(item.get("durationS") or 0)
+            media = {"kind": "video", "durationS": round(taken, 3), "stills": stills}
+            claimed = self._save(job, _stage="look", _stageAt=now, _media=media)
+            return self._media_look(claimed, now) if claimed else self._reload(job)
+        if now - job["_stageAt"] > LOOK_STALE_S:  # the look's process went away: take it again
+            claimed = self._save(job, _stageAt=now)
+            return self._media_look(claimed, now) if claimed else self._reload(job)
+        return self._with_poll(job)
+
+    def _media_look(self, job: dict, now: float) -> dict:
+        """Claude looks at the stills once (mediaread.py) and the read lands, kept for the next read of the file. With
+        Claude off for the agency, or no model here, the stills land with no card."""
+        item, media = job["_req"]["input"]["media"][0], dict(job["_media"])
+        claude = self._policy(job.get("_tenant"))["allow"]["claude"]
+        cfg_model = lambda: (self.config().get("director") or {}).get("cardModel") or CARD_MODEL  # noqa: E731
+        reader = mediaread.make(self.director, cfg_model) if claude else mediaread.PassthroughLook()
+        start = self.clock()
+        try:
+            stills = [(s["atS"], self._fetch_ours(s["asset"]["url"])) for s in media["stills"]]
+            out = dict(reader.look(item, stills, job_id=job["jobId"]))
+        except mediaread.Unreadable as e:
+            self._agent_spend(job, getattr(e, "usage", None), getattr(reader, "model", None))
+            return self._fail(job, "invalid_input", str(e), paid=False, refund=True)
+        except Exception as e:
+            log.exception("media read of %s failed", job["jobId"])
+            self._agent_spend(job, getattr(e, "usage", None), getattr(reader, "model", None))
+            return self._fail(job, "internal", f"Nell could not read this video ({type(e).__name__}).", retryable=True,
+                              paid=False, refund=True)
+        latency = out.pop("_latencyMs", int((self.clock() - start) * 1000))
+        usage = out.pop("_usage", None)
+        model = out.pop("_model", None) or getattr(reader, "model", "unknown")
+        self._agent_spend(job, usage, model)
+        jobtrace.trace("director", job["jobId"], op="read", model=model, promptVersion=mediaread.PROMPT_VERSION,
+                       latencyMs=latency, usage=usage)
+        if out.get("card"):
+            media["card"] = out["card"]
+        errors = self.contracts.errors("relay-api.schema.json#/$defs/Job/properties/media", media)
+        if errors:
+            return self._fail(job, "internal", f"Nell's read did not match its schema: {errors[0]}", paid=False, refund=True)
+        if media.get("card"):  # a read with no card (Claude off, no model) is not kept: the next read may write one
+            try:
+                self.blobs.put(self._media_read_key(item["asset"]["sha256"]),
+                               json.dumps({"media": media, "model": model}).encode(), "application/json")
+            except Exception:
+                log.exception("job %s: could not keep the media read", job["jobId"])
+        self._hold_stills(job, media)
+        block = self._media_block(out.get("rationale") or "", model, len(media["stills"]), latency)
+        return self._finish(job, "completed", media=media, director=block, outputs=[], kind="generated", paid=False,
+                            _media=None)
 
     # ── one call plans a multi-mask edit (features/claude-layer.clan, item 11) ─
     def _edit_models(self, cfg: dict, allow: dict) -> dict[str, list[str]]:
@@ -4004,6 +4160,8 @@ class Relay:
             return self._advance_patch(job, cfg, now)
         if job["op"] == "clip" and job.get("_stage") in ("stills", "take_cuts", "land"):
             return self._advance_connected(job, cfg, now)
+        if job["op"] == "read" and job.get("_stage") in ("stills", "look"):
+            return self._advance_media_read(job, now)
         if now - job.get("_submittedAt", now) > self._timeout_s(cfg, job):
             # Past its time, but the provider may have finished it while nobody polled (the local relay
             # was down: features/relay-durable-jobs.clan). Ask once: a finished task lands, paid for.
@@ -4193,6 +4351,8 @@ class Relay:
             return self._finish(job, "cancelled", confirmed=job.get("_confirmed"))  # the model's work is done and billed
         if state == "submitted" and job["op"] == "clip" and job.get("_stage") == "stills":
             return self._finish(job, "cancelled", paid=False, refund=True)  # only our own cut ran: nothing to pay
+        if state == "submitted" and job["op"] == "read" and job.get("_stage") in ("stills", "look"):
+            return self._finish(job, "cancelled", paid=False, refund=True)  # a media read: our own cut and Claude's look
         if state == "submitted" and job["op"] == "clip" and job.get("_stage") in ("take_cuts", "land"):
             return self._finish(job, "cancelled", confirmed=job.get("_confirmed"))  # the take is made and billed
         if state in ("submitted", "uncertain"):

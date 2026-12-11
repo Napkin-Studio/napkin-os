@@ -12,12 +12,16 @@ export type LinkKind = NodeKind | OffCanvasKind
 export type LinkRole =
   | 'drives' | 'renders' | 'reference' | 'input' | 'note' | 'context' | 'brand'
   | 'master' | 'frame' | 'layout' | 'made_from' | 'note_on_shot' | 'brief'
+  /** A media file's uses (features/pt-media-inputs.clan). */
+  | 'motion' | 'voice' | 'track'
 
 /** One end of a link: a kind, a board's purpose ('brand'), or a reference's role ('product', 'key_visual'). */
 export interface LinkEnd {
   kind: LinkKind
   purpose?: string
   role?: string
+  /** A media file's kind (features/pt-media-inputs.clan): each kind has its own uses. */
+  mediaKind?: 'video' | 'audio'
 }
 
 type Match = LinkEnd
@@ -158,11 +162,37 @@ export const LINK_TABLE: readonly LinkRow[] = [
     sources: [{ kind: 'brand_clan' }], targets: [GENERATING, { kind: 'generated' }, { kind: 'note' }],
     roles: ['brand'], limit: 'one-per-target',
   },
+  // Video and audio files (features/pt-media-inputs.clan, owner 2026-12-11): read once, linked with a use. The relay sends
+  // the file itself where the model takes it (part 2); everywhere else it goes as its card, the person's words and stills.
+  {
+    fromTo: 'Video file → Script, Storyboard, Film, Sketch area or Shot', roleLabel: '`input`', allowed: 'One link per file and target',
+    effect: 'Claude reads its card and may add its stills as pictures, with a reason. Every model gets it.',
+    sources: [{ kind: 'media', mediaKind: 'video' }], targets: [{ kind: 'script' }, { kind: 'storyboard' }, { kind: 'video' }, { kind: 'sketch' }, { kind: 'shot' }],
+    roles: ['input'], limit: 'one-per-source',
+  },
+  {
+    fromTo: 'Video file → Storyboard, Film or Shot', roleLabel: '`motion`', allowed: 'One motion per target',
+    effect: 'Move like this: shots copy its camera and pace.',
+    sources: [{ kind: 'media', mediaKind: 'video' }], targets: [{ kind: 'storyboard' }, { kind: 'video' }, { kind: 'shot' }],
+    roles: ['motion'], limit: 'one-per-target',
+  },
+  {
+    fromTo: 'Audio file → Script, Storyboard or Film', roleLabel: '`track`', allowed: 'One track per target',
+    effect: 'The film is timed to it: its length and words go to the script and the shot plan.',
+    sources: [{ kind: 'media', mediaKind: 'audio' }], targets: [{ kind: 'script' }, { kind: 'storyboard' }, { kind: 'video' }],
+    roles: ['track'], limit: 'one-per-target',
+  },
+  {
+    fromTo: 'Audio file → Film or Shot', roleLabel: '`voice`', allowed: 'One voice per target',
+    effect: 'Speak in this voice.',
+    sources: [{ kind: 'media', mediaKind: 'audio' }], targets: [{ kind: 'video' }, { kind: 'shot' }],
+    roles: ['voice'], limit: 'one-per-target',
+  },
 ]
 
 /** The refusals of 3.4, as written. */
 export const REFUSALS = [
-  { fromTo: 'Anything → Reference, Product, Document, Brief, Brand Clan or Brand board', allowed: 'Refused', effect: 'These are inputs only.' },
+  { fromTo: 'Anything → Reference, Product, Document, Media file, Brief, Brand Clan or Brand board', allowed: 'Refused', effect: 'These are inputs only.' },
   { fromTo: 'Film → anything but a Script, Storyboard, Film, Sketch area or Format set', allowed: 'Refused', effect: 'A film feeds the next thing made as its frames, or a cut-down set as its master.' },
   { fromTo: 'A link that would form a loop', allowed: 'Refused', effect: '"That would make a loop."' },
 ] as const
@@ -176,6 +206,7 @@ export function endName(end: LinkEnd): string {
   let name: string
   if (end.kind === 'board' && end.purpose === 'brand') name = 'brand board'
   else if (end.kind === 'picture' && end.role) name = end.role.replace(/_/g, ' ')
+  else if (end.kind === 'media' && end.mediaKind) name = `${end.mediaKind} file`
   else name = nodeEntry(end.kind).label.toLowerCase()
   return `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`
 }
@@ -184,9 +215,10 @@ const matches = (m: Match | 'generating', e: LinkEnd) =>
   m === GENERATING
     ? (GENERATING_KINDS as readonly string[]).includes(e.kind)
     : m.kind === e.kind && (m.purpose === undefined || m.purpose === e.purpose) && (m.role === undefined || m.role === e.role)
+      && (m.mediaKind === undefined || m.mediaKind === e.mediaKind)
 
 /** Inputs only: nothing links into a reference, a product, a document, a brief or a brand board. */
-const inputOnly = (e: LinkEnd) => e.kind === 'picture' || e.kind === 'document' || e.kind === 'brief' || e.kind === 'brand_clan' || (e.kind === 'board' && e.purpose === 'brand')
+const inputOnly = (e: LinkEnd) => e.kind === 'picture' || e.kind === 'document' || e.kind === 'media' || e.kind === 'brief' || e.kind === 'brand_clan' || (e.kind === 'board' && e.purpose === 'brand')
 
 /** What a Film may feed: the next thing made (its frames), or a cut-down set (as its master, the system's). */
 const FILM_FEEDS: readonly LinkKind[] = ['script', 'storyboard', 'video', 'sketch', 'format_set']
@@ -233,6 +265,7 @@ export interface GraphNode {
   kind: LinkKind
   purpose?: string
   role?: string
+  mediaKind?: 'video' | 'audio'
 }
 
 export interface GraphLink {
@@ -255,6 +288,9 @@ const LIMIT_REASON: Partial<Record<LinkRole, string>> = {
   layout: 'This shot already has a layout.',
   brand: 'This already has a brand board.',
   brief: 'This already has a brief.',
+  motion: 'This already has a video to move like.',
+  voice: 'This already has a voice.',
+  track: 'This already has a track.',
 }
 
 function reaches(graph: LinkGraph, start: string, goal: string): boolean {
@@ -301,7 +337,7 @@ export function checkLink(
     return { ok: false, reason: LIMIT_REASON[role] ?? `This already has a ${role.replace(/_/g, ' ')} link.` }
   }
   if (row.limit === 'one-per-source' && graph.links.some((l) => l.from === fromId && l.to === toId)) {
-    return { ok: false, reason: `This ${from.kind === 'board' ? 'board' : from.kind === 'video' ? 'film' : 'group'} is already linked here.` }
+    return { ok: false, reason: `This ${from.kind === 'board' ? 'board' : from.kind === 'video' ? 'film' : from.kind === 'media' ? 'file' : 'group'} is already linked here.` }
   }
   return { ok: true }
 }

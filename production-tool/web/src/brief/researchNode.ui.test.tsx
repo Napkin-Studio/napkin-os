@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { ServicesContext, type Services } from '../app/context'
 import type { BriefNode, Link, ProductionDocument } from '../contracts/types'
 import { systemUpdate } from '../doc/store'
-import { withContext } from '../jobs/context'
+import { TEXT_MAX, withContext } from '../jobs/context'
 import { loadJson, makeAjv, SCHEMA } from '../test/schemas'
 import { MAYA, modelStore } from '../test/model'
 import { BriefBooth } from './BriefBooth'
@@ -155,6 +155,20 @@ describe('a linked Research node is background, never the brief', () => {
     expect(rows).toContainEqual(expect.objectContaining({ kind: 'document', ref: n.id, used_as: 'background research', included: true }))
     // the brief is still input.brief's, not context (brief/model.ts withBrief): nothing of the brief here
     expect(input.context?.some((c) => c.title?.startsWith('Brief'))).toBe(false)
+  })
+
+  it('falls under the document limits of features/pt-context-budgets.clan: whole up to 2,000 characters, cut past them', () => {
+    const { d, n } = project()
+    const findings = (k: number) => Array.from({ length: k }, (_, i) => ({ n: i + 1, statement: `Finding ${i + 1}: walkers in Kerry choose oat milk for the taste, most mornings, at home.`, status: 'verified' as const }))
+    const withFindings = (k: number) => ({ ...d, briefs: { ...d.briefs, [n.id]: { ...n, research: { ...n.research!, findings: findings(k) } } } }) as ProductionDocument
+    const item = (doc: ProductionDocument, op: 'write' | 'clip' = 'write') => withContext(doc, op, { kind: 'script', id: SCRIPT }, {}).input.context?.find((c) => c.title === 'Research · Fernway Oat launch')
+    const some = item(withFindings(15))!
+    expect(some.text.length).toBeGreaterThan(600) // the old 600-character cut would have dropped most of it
+    expect(some.text.length).toBeLessThanOrEqual(TEXT_MAX)
+    expect(some.text).toContain('Finding 15 (verified)')
+    const many = item(withFindings(40))!
+    expect(many.text.length).toBeLessThanOrEqual(TEXT_MAX)
+    expect(many.text.endsWith('…')).toBe(true)
   })
 
   it('a storyboard the script drives reads it too (carried on, as the Booth says)', () => {

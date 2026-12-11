@@ -1,7 +1,7 @@
 // What a sketch area's links add to "What Dex will send" (ui-behaviour 3.16, item 1): the send tray
 // lists the selection, and, from scopeOf, everything linked into the sketch area. A linked reference
 // whose picture is on the canvas is sent with the sketch (its element joins the Generate); a linked text
-// goes as words (jobs/linkedText.ts) and a document with an excerpt as background (jobs/context.ts), and
+// goes as a note to follow (jobs/context.ts, a Linked note) and a document with an excerpt as background (jobs/context.ts), and
 // they say so (UAT round 1 IMG-5: the tray said a note was "not sent" while it was); the rest says why not.
 // Names typed in the words that match no reference are a row too ("1 name isn't a reference").
 // A linked key is one row naming the views that go ("@samurai · 3 views · character (linked) · sends
@@ -26,7 +26,7 @@ export interface LinkedRow {
   elIds: string[]
   /** Why it is not sent, when it is not. */
   off?: string
-  /** How it goes when it goes without a canvas element: "goes as words", "goes as background". */
+  /** How it goes when it goes without a canvas element: "goes as a note to follow", "goes as background". */
   goes?: string
 }
 
@@ -70,7 +70,7 @@ export function linkedRows(doc: ProductionDocument, sketchId: string | undefined
       continue
     }
     if (it.kind === 'text' && it.words?.trim()) {
-      rows.push({ key, item: it, label: `${it.label} · ${it.role} (linked)`, elIds: [], goes: 'goes as words' })
+      rows.push({ key, item: it, label: `${it.label} · ${it.role} (linked)`, elIds: [], goes: 'goes as a note to follow' })
       continue
     }
     // A linked Film (or ad render) offers its chosen frames to Claude, which adds those it has a reason for

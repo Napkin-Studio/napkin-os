@@ -220,6 +220,17 @@
       },
       "maxProperties": 64
     },
+    "media": {
+      "type": "object",
+      "description": "Video file and Audio file nodes (features/pt-media-inputs.clan): files the person brought as inputs, each read once. Optional: a document made before it has none.",
+      "propertyNames": {
+        "pattern": "^media_[0-9A-HJKMNP-TV-Z]{26}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/media"
+      },
+      "maxProperties": 64
+    },
     "brand_clans": {
       "type": "object",
       "description": "Brand Clan nodes (Brand Clan phase 2, DESIGN 4a, owner 2026-11-23): each a frozen, read-only copy of one of the client's Brand Clans at the version taken. Placed for the client's default (not linked), or picked by a person; a second beside it compares two looks. Linked into a Script, Storyboard, Video or Format set (role brand), it carries downstream and the nearest link up the canvas wins for each step. Optional: a document made before it has none. Until Production is a CLAN app (Stage 2/3) the copy lives here, as a Brief node's does.",
@@ -2205,6 +2216,59 @@
       ],
       "additionalProperties": false
     },
+    "media": {
+      "type": "object",
+      "description": "A Video file or Audio file node (features/pt-media-inputs.clan): an .mp4 (H.264), .mp3, .wav or .m4a the person brought, at most 32 MB. Nell reads it once (op read with input.media): a video gets up to 6 stills (stitch cut mode) and a card of what Claude sees in them; an audio file is heard by no model, so its words are only the ones the person types (words) and has_speech is the person's answer (or implied by a voice link). Linked, it goes to jobs as its card and words, and its stills as pictures Claude may add.",
+      "properties": {
+        "id": { "type": "string", "pattern": "^media_[0-9A-HJKMNP-TV-Z]{26}$" },
+        "v": { "$ref": "#/$defs/v" },
+        "field_v": { "$ref": "#/$defs/field_v" },
+        "kind": { "enum": ["video", "audio"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "file_name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "asset": { "$ref": "common.schema.json#/$defs/sha256" },
+        "duration_s": { "type": "number", "minimum": 0, "description": "Its length, measured in the browser as it was added." },
+        "has_speech": { "type": "boolean", "description": "Whether it has words that matter: the person's answer, or true once it is linked as a voice. Absent: not said." },
+        "asked": { "type": "boolean", "description": "An audio file asked once whether it has words that matter, and the person answered or chose Later: it is not asked again. A job never waits on it." },
+        "levels": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 100 }, "maxItems": 96, "description": "An audio file's loudness in even steps over its length (its waveform), measured in the browser." },
+        "stills": {
+          "type": "array",
+          "maxItems": 6,
+          "description": "A video's stills from its read, in time order: each a PNG asset and its time.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "asset": { "$ref": "common.schema.json#/$defs/sha256" },
+              "at_s": { "type": "number", "minimum": 0 }
+            },
+            "required": ["asset", "at_s"],
+            "additionalProperties": false
+          }
+        },
+        "card": {
+          "type": "object",
+          "description": "A video's card from its read: what happens, camera, pace, look, words on screen, and whether anyone is seen speaking.",
+          "properties": { "text": { "type": "string", "minLength": 1, "maxLength": 600 } },
+          "required": ["text"],
+          "additionalProperties": false
+        },
+        "words": {
+          "type": "object",
+          "description": "The words in it that matter, typed by the person (nothing transcribes): a voice's line, a song's lyrics. They win over anything else said about the file.",
+          "properties": { "text": { "type": "string", "minLength": 1, "maxLength": 4000 } },
+          "required": ["text"],
+          "additionalProperties": false
+        },
+        "read": {
+          "type": "object",
+          "properties": { "state": { "enum": ["unread", "reading", "read", "failed"] } },
+          "required": ["state"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["id", "v", "field_v", "kind", "title", "file_name", "asset", "duration_s", "read"],
+      "additionalProperties": false
+    },
     "document": {
       "type": "object",
       "description": "A Document node: a file Nell reads, used as context once linked (ui-behaviour 3.18).",
@@ -3732,7 +3796,8 @@
                   "render",
                   "board",
                   "group",
-                  "brief"
+                  "brief",
+                  "media"
                 ]
               },
               "ref": {
