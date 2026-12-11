@@ -29,3 +29,9 @@ variable "claim_secret" {
   type        = bool
   default     = false
 }
+
+variable "usage_key" {
+  description = "Make the spend key (NAPKIN_USAGE_KEY) that napkin-web and the middleware share for spend caps (features/spend-caps.clan). Off: nothing is made."
+  type        = bool
+  default     = false
+}

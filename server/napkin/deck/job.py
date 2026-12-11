@@ -36,6 +36,19 @@ COST_RUN_KEYS = ("cost_usd",)
 COST_REPORT_KEYS = ("cost_usd", "engine_usd_total", "usd_basis")
 
 
+def engine_cost(view: dict):
+    """The engine's own spend as its view states it, read before `no_costs` strips it: `run.cost_usd` (the document's whole
+    ledger so far, which every poll carries) and, once built, `report.cost_usd` / `engine_usd_total`. -> (ledger, report), each
+    a float or None."""
+    def num(v):
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    run = view.get("run") if isinstance(view.get("run"), dict) else {}
+    rep = (view.get("payload") or {}).get("report")
+    rep = rep if isinstance(rep, dict) else {}
+    figs = [x for x in (num(rep.get("cost_usd")), num(rep.get("engine_usd_total"))) if x is not None]
+    return num(run.get("cost_usd")), max(figs) if figs else None
+
+
 def no_costs(payload: dict) -> dict:
     """The engine's payload without its cost figures (report.cost_usd, engine_usd_total, usd_basis)."""
     out = dict(payload or {})
@@ -114,6 +127,7 @@ class DeckJob:
         self.seq = 0
         self.engine_state, self.run_stage, self.mode, self.notices = None, None, None, []
         self.held = None
+        self._ledger0 = None   # the engine's document ledger when this job first saw it: what came before is not this job's
         self.stop_deadline = None   # set by cancel(): how long the job goes on reading the engine while the segment stops
         self.thread = threading.Thread(target=self._run, name=f"{task}-{jid}", daemon=True)
 
@@ -254,6 +268,7 @@ class DeckJob:
         with self.lock:
             self.engine_state, self.run_stage, self.mode = view["state"], run.get("stage"), view.get("mode")
             self.notices = list(view.get("notices") or [])
+            self._take_cost(view)
             self.held = (run.get("gate") or {}).get("id") if view["state"] == "gate" else None
             old = self.W.get("run") if isinstance(self.W.get("run"), dict) else {}
             patch_run = {}
@@ -279,6 +294,19 @@ class DeckJob:
             if patch_run or payload:
                 where = {"building": "under way", "gate": f"held at the {self.held} gate", "done": "the deck is built", "failed": "stopped"}[view["state"]]
                 self._add(patch_run, payload, f"the engine reports {where}")
+
+    def _take_cost(self, view: dict):
+        """What the engine spent for this job goes on the job's capabilities (never into the document: `no_costs` strips it).
+        The engine's ledger is the document's whole life, so a job counts the rise since its first view; a figure from the
+        report alone (no ledger) counts as it stands. Only ever raised."""
+        ledger, report = engine_cost(view)
+        if ledger is not None:
+            if self._ledger0 is None:
+                self._ledger0 = ledger
+            spent = ledger - self._ledger0
+        else:
+            spent = report or 0.0
+        self.caps.engine_usd = max(self.caps.engine_usd, round(spent, 6))
 
     def _add(self, run_patch: dict, payload: dict, why: str):
         patch = {}

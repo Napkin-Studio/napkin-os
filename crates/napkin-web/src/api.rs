@@ -99,6 +99,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/t/{tenant}/desk", get(crate::desk::desk))
         // The People page: who signs in, and their agencies (admin only; admin.rs)
         .merge(crate::admin::router())
+        .merge(crate::usage::router())
         // Production's calls to the relay, and its landing inbox (production.rs)
         .merge(crate::production::api_router())
         .merge(crate::blobs::router())
@@ -1115,6 +1116,7 @@ async fn settle_job(
         tenant.ctx_for(&person),
         session.clone(),
         body.to_string(),
+        None, // a poll starts nothing: no scope
     )
     .await;
     for e in &resp.events {
@@ -1280,8 +1282,14 @@ struct Prompt {
 async fn agent_prompt(
     State(ctx): Ctx,
     Tenant(tenant): Tenant,
+    who: Option<axum::Extension<crate::auth::Account>>,
     Json(body): Json<Prompt>,
 ) -> ApiResult<Json<Value>> {
+    if let (Some(u), Some(axum::Extension(a))) = (&ctx.usage, &who) {
+        if !u.may_start(&a.username) {
+            return Err(ApiError::new(429, crate::usage::reached_message()));
+        }
+    }
     spend(&ctx, &tenant)?;
     Ok(Json(proxy::agent_prompt(&*ctx.config, &body.text).await))
 }

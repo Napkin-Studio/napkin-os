@@ -7,7 +7,7 @@
 // Every one is refused with 403 for anyone but an admin.
 
 import type { AgencyAdminRow, CodeExport, NewBasicAgency, DraftPatch, Removed, WordmarkTaken } from './agencies/model'
-import type { ActivityLine, PersonRow } from './model'
+import type { ActivityLine, PersonRow, Spend } from './model'
 
 export interface PeopleList {
   people: PersonRow[]
@@ -61,6 +61,14 @@ export interface PeopleApi {
   discardDraft(id: string): Promise<AgencyAdminRow | Removed>
   /** A published basic agency as code, for a PR (GET .../export). */
   exportCode(id: string): Promise<CodeExport>
+  /** What each agency spent on AI in a month (GET /api/admin/usage?month=); 404 when this server keeps no record. */
+  usage(month?: string): Promise<Spend>
+  /** The monthly cap every agency has unless it has its own; null removes it. */
+  setDefaultCap(cap: number | null): Promise<unknown>
+  /** An agency's own monthly cap; null goes back to the default. */
+  setAgencyCap(agency: string, cap: number | null): Promise<unknown>
+  /** Extra for this month only. */
+  topUp(agency: string, usd: number): Promise<unknown>
 }
 
 /** One thing in a refused file that could run or reach out, and its line (422 from the wordmark upload). */
@@ -122,4 +130,8 @@ export const httpPeopleApi: PeopleApi = {
   publish: (id, rev) => call('POST', ag(id, '/publish'), { rev }),
   discardDraft: id => call('DELETE', ag(id, '/draft')),
   exportCode: id => call('GET', ag(id, '/export')),
+  usage: month => call('GET', `/admin/usage${month ? `?month=${encodeURIComponent(month)}` : ''}`),
+  setDefaultCap: cap => call('PUT', '/admin/usage/default-cap', { cap_usd: cap }),
+  setAgencyCap: (agency, cap) => call('PUT', `/admin/usage/${encodeURIComponent(agency)}/cap`, { cap_usd: cap }),
+  topUp: (agency, usd) => call('POST', `/admin/usage/${encodeURIComponent(agency)}/top-up`, { usd }),
 }
