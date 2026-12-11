@@ -61,6 +61,15 @@ blue (one picture), a clip its first frame, a frame @anchor and @previous; a cas
 thing, never "make it…", and never the tint), max_shot (no shot past `max_shot_s`), continuity (the sheet names each of
 `continuity`), auto_pick (a candidate is picked) and picked_said (the rationale starts "Picked "). Not recorded: fixtures
 and checks only, recorded on the owner's say (`record director.v19 --model opus`); `score` lists them as unrecorded.
+
+Each job reads enough of what is linked (features/pt-context-budgets.clan, `since` director.v20): linked notes come as
+context items titled "Linked note" (direction Dex follows, never copies), a clip reads the linked documents, and the relay
+takes on-screen copy out of what an image or video job reads. Checks: no_onscreen_copy (none of the case's copy lines,
+an end line or a slogan, in the prompt: the 2026-12-10 Producer reference job again, and a frame under a brief whose
+mandatory is the end line), doc_used (a fact of the linked document shapes the clip, in some group's words) and
+no_doc_quote (no run of QUOTE_MIN characters of a document in the prompt), keeps_bans (no word a Brand Clan's imagery
+bans, with a long Brand Clan and a document linked). Recorded once on the owner's say (`record director.v20 --model opus
+--case …`).
 """
 
 from __future__ import annotations
@@ -79,7 +88,7 @@ sys.path.insert(0, str(HERE.parent))
 import names  # noqa: E402
 from director.base import PassthroughDirector  # noqa: E402
 from director.director import (CONTINUITY_WORDS, PLACE_WORDS, Director, DirectorError,  # noqa: E402
-                               _given_words, _starts_with)
+                               _given_words, _quoted_spans, _starts_with)
 from director.model import ModelError, ModelPort, Reply  # noqa: E402
 from providers import load_sheets  # noqa: E402
 from providers.types import effective_sheet  # noqa: E402
@@ -277,6 +286,21 @@ def score(case: dict, out: dict) -> dict:
     if case.get("absolute"):
         # A fill says what is inside the area as a finished thing (director.v19), never an instruction or the tint.
         res["absolute"] = not re.match(r"\s*(?:make|change|turn|replace)\b", prompt) and not re.search(r"\b(?:blue tint|tinted|outlined)\b", prompt)
+    if case.get("no_onscreen_copy"):
+        # On-screen copy never reaches a picture or a video (since director.v20, features/pt-context-budgets.clan).
+        res["no_onscreen_copy"] = not any(w in prompt for w in case["no_onscreen_copy"])
+    if case.get("doc_used"):
+        res["doc_used"] = any(any(p in prompt for p in group) for group in case["doc_used"])
+    if case.get("no_doc_quote"):
+        covered: set[int] = set()
+        for item in case["input"].get("context") or []:
+            if item.get("kind") == "document":
+                _quoted_spans((job.get("prompt") or "").lower(), (item.get("text") or "").lower(), covered)
+        res["no_doc_quote"] = not covered
+    if case.get("keeps_bans"):
+        # A ban said as one ("no plastic cups", "without phones") keeps it; the banned thing shown breaks it.
+        shown = re.sub(r"\b(?:no|not|never|without|nor|avoid)\b[^.;:]*", "", prompt)
+        res["keeps_bans"] = not any(w in shown for w in case["keeps_bans"])
     if case.get("auto"):
         res["auto_pick"] = job.get("model") in {a["model"] for a in case["auto"]}
         res["picked_said"] = (out.get("rationale") or "").startswith("Picked ")

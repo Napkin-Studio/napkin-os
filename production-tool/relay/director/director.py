@@ -968,7 +968,7 @@ def _without_dialogue(op: str, payload: dict) -> dict:
 class Director:
     def __init__(self, model_port: ModelPort, prompt_dir: Path, sheets: dict, *,
                  per_click_model: Optional[str] = None, shot_list_model: Optional[str] = None,
-                 prompt_version: str = "director.v19", contracts: Path = CONTRACTS):
+                 prompt_version: str = "director.v20", contracts: Path = CONTRACTS):
         """No model ids: the port's own (its default route, resolved for its wire), never a bare id that one
         wire refuses (UAT 2026-11-18: "claude-sonnet-5-5" is not a Bedrock id). The relay passes its own
         (director/claude.py PER_CLICK, SHOT_LIST)."""
@@ -1061,10 +1061,13 @@ class Director:
         model = self.shot_list_model if op == "shot_list" else self.per_click_model
         raw = payload  # the input as it came: its spoken lines go into a clip made with sound (sound.py), never to Dex
         payload = _without_dialogue(op, payload)
-        # A linked brief (features/brief-node.clan), cut to this op's budget; no brief: the input as it came.
+        # A linked brief (features/brief-node.clan), cut to this op's budget; no brief: the input as it came. On an op that
+        # paints, its on-screen copy (an end line, a legal line, a super) goes first (features/pt-context-budgets.clan).
+        copy = briefs.copy_in(op, payload)
         payload = briefs.for_op(op, payload)
-        # The project's brand rules and linked documents (features/pt-dex-context.clan), cut to this op's kinds and budget.
-        payload = job_context.for_op(op, payload)
+        # The project's brand rules, the linked notes and documents (features/pt-dex-context.clan), cut to this op's kinds
+        # and budget (common opReads); on an op that paints, without their on-screen copy or the brief's.
+        payload = job_context.for_op(op, payload, copy)
         ask = {"op": op, "input": payload}
         auto = [a for a in auto_models or [] if a.get("model")] if sheet else []
         if sheet:

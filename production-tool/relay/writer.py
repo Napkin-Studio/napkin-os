@@ -41,7 +41,7 @@ from typing import Callable
 
 from contracts import Contracts
 
-PROMPT_VERSION = "skye.v9"  # skye.v7 and v8 stay bundled: ModelWriter(prompt_version="skye.v8") rolls back (v7: a shorter version keeps the spoken lines, UAT round 3 R3-F7; v8: a shot's own beats stay, no speech in its action, its length kept, and input.write.redo, UAT round 5 R5-F1; v9: the cast's cards and pictures, the notes, the brand, the length rule up front, one call per press, features/claude-layer.clan)
+PROMPT_VERSION = "skye.v10"  # skye.v7 to v9 stay bundled: ModelWriter(prompt_version="skye.v9") rolls back (v7: a shorter version keeps the spoken lines, UAT round 3 R3-F7; v8: a shot's own beats stay, no speech in its action, its length kept, and input.write.redo, UAT round 5 R5-F1; v9: the cast's cards and pictures, the notes, the brand, the length rule up front, one call per press, features/claude-layer.clan; v10: the notes linked to the script come as Linked note context items, no longer in input.text, features/pt-context-budgets.clan)
 PURPOSE = "writer"
 PROMPTS = Path(__file__).parent / "prompts"
 ASK_HOOK = "[ask]"
