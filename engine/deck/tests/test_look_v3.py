@@ -175,6 +175,8 @@ def test_no_edge_stripes_or_ticks(v3, tmp_path):
                 assert sh.line.width == (Pt(3.8) if sh.name == "StopLine" else Pt(0.75)), sh.name
                 hair += 1
                 continue
+            if sh.name == "Accent bar":   # deck-looks (owner, 10 Dec): the designed statement / figure layouts' own accent bar beside the
+                continue                  # words (layouts/graphics/statement_quote.yaml), not an edge stripe or the old tick
             if sh.shape_type == 1 and sh.fill.type == 1:   # an autoshape with a solid fill
                 fill = str(sh.fill.fore_color.rgb)
                 thin = min(sh.width, sh.height) / 914400 <= 0.12

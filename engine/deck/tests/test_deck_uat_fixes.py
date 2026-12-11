@@ -329,3 +329,27 @@ def test_the_web_deck_draws_no_empty_copy_panel_on_a_slide_whose_copy_is_all_cap
         if deck["slides"][sid].get("strip"):
             sec = html.split(f'id="{sid}"', 1)[1].split("</section>", 1)[0]
             assert 'class="col"><div class="frame copy"></div>' not in sec
+
+
+def test_the_exported_notes_carry_no_insight_pick_or_removed_figure_line():
+    """UAT 2026-12-10: the client copy's PowerPoint notes said "Insight IC4 of 3" and "Figure removed: '1.5' ... Source it before you put it
+    back." Both are the build's (the needs-you list carries the figure); the speaker's own words stay."""
+    pick = "Why it works:\n- One adult leads.\n\nInsight IC4 of 3, chosen by the blind judge. Writer's pick: IC2."
+    assert export_clean.notes_of(pick) == "Why it works:\n- One adult leads."
+    gone = "Evidence:\n\nFigure removed: '1.5' in \"We raise 1.5m\" is in none of the inputs, so it was taken off the slide. Source it before you put it back."
+    assert export_clean.notes_of(gone) == ""
+    assert export_clean.notes_of("Insights from 3 interviews shape this.") == "Insights from 3 interviews shape this.", "a sentence of the room's stays"
+
+
+def test_a_bracketed_blank_with_a_to_confirm_clause_leaves_whole_and_a_fill_in_line_leaves_the_slide():
+    """G4 UAT: slide 11 read '[One water action' (the clause rule cut inside the bracket, listing 'To settle: with Lumen Water]') and
+    'Signed: ____________' (a form's blank on a client slide)."""
+    out, found = export_clean.clean_text("[One water action, to confirm with Lumen Water]")
+    assert out == "" and found == ["[One water action, to confirm with Lumen Water]"]
+    out, found = export_clean.clean_text("New house rule: [One water action, to confirm with Lumen Water]. Signed: ____________. Pass it on.")
+    assert out == "New house rule. Pass it on."
+    assert "Signed: ____________." in found and not any(x.endswith("]") and not x.startswith("[") for x in found)
+    assert export_clean.clean_text("Signed: ____________") == ("", ["Signed: ____________"])
+    # the clause rule is as it was outside a bracket; a single underscore or a short ellipsis is copy
+    assert export_clean.clean_text("Launch in May, to confirm: the date with the retailer.") == ("Launch in May.", ["To settle: the date with the retailer"])
+    assert export_clean.clean_text("snake_case stays... as written.")[0] == "snake_case stays... as written."

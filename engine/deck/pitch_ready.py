@@ -522,6 +522,7 @@ def undouble(title: str) -> str:
     out = []
     for x in parts:
         if x and not any(_same(x, y) for y in out):
+            out = [y for y in out if spec.client_and(y, x) != x]   # deck-simple-plan: 'Marl and Maker: Marl and Maker Barista Launch' -> the second
             out.append(x)
     return ": ".join(out) if out else str(title or "")
 
@@ -544,6 +545,48 @@ def campaign_name(st: dict) -> str:
     return re.split(r"(?<=[.!?])\s", line)[0].strip(" .") if line else ""
 
 
+#: The most words a project name has on the cover, in the file names and the pptx title (UAT 2026-12-10: a tender's 80-character prompt
+#: sentence was the project).
+PROJECT_WORDS = 6
+#: A line's head that names the kind of document, never the client ('Invitation to tender: Harbour County Council seeks ...').
+_DOC_HEAD = re.compile(r"(?i)^\s*(?:an?\s+)?(?:invitation\s+to\s+tender|request\s+for\s+(?:proposals?|quotes?|tenders?)|rf[pqi]|itt|tender(?:\s+brief)?|"
+                       r"brief)\s*$")
+#: '<client> seeks an agency for its <project>': the subject after the ask.
+_SEEKS = re.compile(r"(?i)\b(?:seeks?|is\s+seeking|wants?|needs?|is\s+looking\s+for|invites?|requires?)\s+(?:an?\s+|the\s+)?(?:[\w-]+\s+)?"
+                    r"(?:agency|agencies|partners?|suppliers?|consultancy|studio|team|bids?|tenders?|proposals?|responses?)\s+(?:for|to\s+deliver|to\s+run)\s+"
+                    r"(?:its|their|the|a|an|our)?\s*(.+?)[.!?]?$")
+
+
+def is_doc_head(name) -> bool:
+    """True for a 'client' that names the kind of document ('Invitation to tender', 'RFP', 'Brief')."""
+    return bool(_DOC_HEAD.fullmatch(str(name or "")))
+
+
+def short_project(project, client: str = "", names_project: str = "") -> str:
+    """The project's name, at most PROJECT_WORDS words, when the run's one is a sentence or missing (UAT 2026-12-10: 'Invitation to tender:
+    Harbour County Council seeks an agency for its recycling awareness campaign' was the tender's project): a short given name stands; else
+    the intake's project name (a0 names) when it is short; else the sentence's subject ('... seeks an agency for its recycling awareness
+    campaign' -> 'Recycling awareness campaign'); else ''. Only words of the run's own line or the intake's; never a name of its own."""
+    cap = lambda t: (t[:1].upper() + t[1:]) if t else t   # noqa: E731
+    fit = lambda t: " ".join(str(t or "").split()).strip(" .:;,") if 0 < len(str(t or "").split()) <= PROJECT_WORDS else ""   # noqa: E731
+    p = " ".join(str(project or "").split())
+    if is_placeholder_name(p):
+        p = ""
+    if p and fit(p) and not _SEEKS.search(p):
+        return fit(p)
+    np_ = fit(names_project)
+    if np_ and not is_placeholder_name(np_):
+        return cap(np_)
+    if p:
+        body = p.split(":", 1)[1].strip() if ":" in p and is_doc_head(p.split(":", 1)[0]) else p
+        m = _SEEKS.search(body)
+        if m and fit(m.group(1)):
+            return cap(fit(m.group(1)))
+        if fit(body):
+            return cap(fit(body))
+    return ""
+
+
 def cover(deck: dict, st: dict, client: str = "", project: str = "", agency: str = "", brief_meta: dict | None = None,
           names: dict | None = None) -> dict:
     """The cover a client could be shown: the client and the project (or the campaign) as the title, from the run's names when they are
@@ -552,22 +595,28 @@ def cover(deck: dict, st: dict, client: str = "", project: str = "", agency: str
     sl = next((deck["slides"][x] for x in deck["order"] if deck["slides"][x]["type"] == "title"), None)
     if sl is None:
         return {}
-    stand_in = lambda x: is_placeholder_name(x) or is_job_label(re.sub(r"(?i)\b(?:pitch|response|deck)\b", " ", str(x or "")))   # noqa: E731  'Brief 1 Pitch': a job, not a name
+    stand_in = lambda x: (is_placeholder_name(x) or is_doc_head(x)   # noqa: E731  'Brief 1 Pitch': a job, not a name; 'Invitation to tender': a document
+                          or is_job_label(re.sub(r"(?i)\b(?:pitch|response|deck)\b", " ", str(x or ""))))
     pick = lambda *xs: next((str(x).strip() for x in xs if not stand_in(x)), "")  # noqa: E731
     bm, nm = brief_meta or {}, names or {}
     c = pick(client, bm.get("client"), nm.get("client"))
-    p = pick(project, bm.get("project"), nm.get("project"))
+    p = short_project(pick(project, bm.get("project")), c, str(nm.get("project") or ""))
+    renamed = bool(p) and p != str(project or "").strip()
+    if p:
+        deck["meta"]["project"] = p   # the files, the page's title and the pptx title say the short name too
+    if c and c != str(client or "").strip():
+        deck["meta"]["client"] = c
     if p and c and _same(p, c):
         p = ""   # a project named as its client says nothing more
     camp = campaign_name(st)
     job = "" if c else next((" ".join(str(x).split()) for x in (client, bm.get("client"), nm.get("client"))
                              if str(x or "").strip() and not str(x).strip().startswith("[")), "")   # the client label, kept as the label
-    if c and not stand_in(project) and not stand_in(client):
+    if c and not stand_in(project) and not stand_in(client) and not renamed:
         title = sl["title"]   # the run named both: assemble's title stands (finish has held its scope words to the brief)
     elif c and p:
-        title = f"{c}: {p}"
+        title = spec.client_and(c, p)
     elif c:
-        title = f"{c}: {camp}" if camp else c
+        title = spec.client_and(c, camp) if camp else c
     else:   # no real client name: the campaign (or the project) is the title, and the job label goes in the kicker, never doubled
         title = f"{p}: {camp}" if p and camp and not _same(p, camp) else (camp or p or sl["title"])
     if stand_in(title.split(":")[0]) or re.search(r"(?i)\bresponse deck\b", title):
@@ -639,6 +688,14 @@ def add_needs(deck: dict, kind: str, text: str, slide: str | None = None, top: b
     return True
 
 
+def fill_head(s: dict) -> str:
+    """What a 'for you to fill' slide answers, for its needs-you line: the scored criterion (with its weight in the title), else its topic."""
+    if s.get("criterion"):
+        m = re.search(r"\(([^)]*of the score)\)", str(s.get("title") or ""))
+        return f"Criterion “{s['criterion']}”" + (f" ({m.group(1)})" if m else "")
+    return str(s.get("section") or s.get("title") or "This slide")
+
+
 def needs_person(deck: dict, extra: list | None = None) -> list:
     """What still needs a person, slide by slide (``[text]``): every slide marked needs_human and every human placeholder on a slide, plus
     the cover's notes to-do and every slide the figure guard took a figure off (meta.figures_removed), then ``extra`` (lines that belong to no
@@ -668,6 +725,11 @@ def needs_person(deck: dict, extra: list | None = None) -> list:
             continue
         if s.get("status") == "needs_human" or hum:
             what = _what(hum) or "a person writes or supplies this slide"
+            if s.get("supply_ask"):   # a 'for you to fill' slide: the one question it asks, under the criterion or topic it answers
+                what = str(s["supply_ask"])
+                items.append(f"{fill_head(s)}: {what}")
+                kinds[items[-1]] = ("slide", sid)
+                continue
             items.append(f"{s['title']}: {what}")
             kinds[items[-1]] = ("slide", sid)
             line = f"Needs a person: {what}."
@@ -675,13 +737,19 @@ def needs_person(deck: dict, extra: list | None = None) -> list:
                 s["notes"] = "\n\n".join(x for x in [str(s.get("notes") or "").strip(), line] if x)
     items = list(dict.fromkeys(items + [str(x) for x in extra or [] if str(x).strip()]))
     if data:   # the reserve rule: the list is data (meta.needs_you), never a slide in the client's file
+        cap = (deck.get("meta") or {}).get("present") or {}
+        if cap.get("past_limit") == "beats" and str(cap.get("why") or "").strip():   # RT1 43: the person's own beats took the story past its limit:
+            why = str(cap["why"]).strip()                                            # said where they look, not only in a check
+            items.append(why[:1].upper() + why[1:].rstrip(".") + ".")
         for it in items:
             k, sid = kinds.get(it, ("check", None))
             add_needs(deck, k, it, sid)
         for it in deck.get("reserve") or []:   # a slide held back until a person fills it says what it waits for
             if isinstance(it, dict) and it.get("held") == "to_supply" and not any(x.get("reserve") == it["id"] for x in deck["meta"].get("needs_you") or []):
-                add_needs(deck, "held", f"{it.get('title') or it.get('type')}: held back until it is filled; then ask for it to be built in",
-                          reserve=it["id"])
+                sl = it.get("slide") if isinstance(it.get("slide"), dict) else {}
+                head = fill_head(sl) if sl.get("supply_ask") else str(it.get("title") or it.get("type")).strip().rstrip(".")
+                why = f"{str(sl['supply_ask']).rstrip('.')}. Held back until it is filled" if sl.get("supply_ask") else "held back until it is filled"
+                add_needs(deck, "held", f"{head}: {why}; then ask for it to be built in", reserve=it["id"])
         return items
     if not items:
         return []

@@ -15,7 +15,7 @@ import os
 # DECK_FLAGS=prod (opt-in, advisory run in CI and scripts/check.sh): do NOT set the flags here, so every one keeps its production default
 # (spec.flag_on). See engine/deck/tests/FLAGS_ON_TRIAGE.md. Without the variable nothing below changes.
 _FLAGS_AT_PRODUCTION_DEFAULTS = os.environ.get("DECK_FLAGS", "").strip().lower() == "prod"
-for _flag in () if _FLAGS_AT_PRODUCTION_DEFAULTS else ("DECK_LOOK_V3", "DECK_RECIPES", "DECK_GRAPHICS", "DECK_FINISH", "DECK_BRIEF_GAPS", "DECK_PITCH_READY", "DECK_SHOW_WORK", "DECK_PICTURE_PLAN", "DECK_MOCKUPS", "DECK_LESS_TEXT", "DECK_RESERVE", "DECK_AUTOPICK"):
+for _flag in () if _FLAGS_AT_PRODUCTION_DEFAULTS else ("DECK_LOOK_V3", "DECK_RECIPES", "DECK_GRAPHICS", "DECK_FINISH", "DECK_BRIEF_GAPS", "DECK_PITCH_READY", "DECK_SHOW_WORK", "DECK_PICTURE_PLAN", "DECK_MOCKUPS", "DECK_LESS_TEXT", "DECK_RESERVE", "DECK_AUTOPICK", "DECK_SOURCED"):
     os.environ.setdefault(_flag, "0")
 
 
@@ -105,3 +105,16 @@ def _no_retry_pause(monkeypatch):
     """Package 03: a deck call's transport retry waits 2 s, then 8 s. Tests script the faults, so they retry at once."""
     from deck import stages
     monkeypatch.setattr(stages, "TRANSIENT_BACKOFF", (0.0, 0.0))
+
+
+@pytest.fixture(autouse=True)
+def _no_claude_guard(monkeypatch):
+    """The picture guard's Claude check (imagegen.GUARD_CLAUDE) never reaches a model in tests: by default it cannot run, so an unchecked
+    picture is held exactly as in the cloud when Claude is down (fail closed). A test that wants an answer sets its own fake."""
+    from deck import imagegen
+    from visuals import guard as vguard
+
+    def unavailable(url, body, timeout=0):
+        raise vguard.GuardUnavailable("skipped: no model in the test suite")
+    monkeypatch.setattr(imagegen, "GUARD_CLAUDE", unavailable)
+    monkeypatch.delenv("NAPKIN_DECK_GUARD", raising=False)

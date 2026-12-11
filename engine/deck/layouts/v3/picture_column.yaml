@@ -6,6 +6,7 @@ description: A full-height picture column bleeding off one side (sides alternate
 slot_summary: title (hero), lead, copy, points (0-3, or a table's rows), picture
 for_types:
 - audience
+- insight
 - channel_roles
 - execution
 - idea

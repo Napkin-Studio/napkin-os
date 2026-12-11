@@ -204,7 +204,8 @@ def test_a_figure_is_fitted_on_its_digits_real_width(monkeypatch):
     r = R.Renderer(json.loads((FIX / "golden_deck.json").read_text()), Inputs(brief={}), theme="napkin")
     w = 6 * 98 * T.fit_wf("Archivo", True) / 72 + 0.05   # wide enough for six mean-width glyphs at 98 pt, not for six digits
     assert r.nlines("20,000", w, 98, True, r.th.head) == 2 and not r._units_fit("20,000", w, 98)
-    assert r.nlines("Abcdef", w, 98, True, r.th.head) == 1   # running text keeps the mean width
+    assert r.nlines("tiling", w, 98, True, r.th.head) == 1   # running text keeps the mean width (deck-looks: a long word is also
+    # measured as Arial sets it, so a word of wide letters such as 'Abcdef', wider than this line in Arial Bold, rightly takes two)
 
 
 def _deck_pptx(tmp_path, build):
@@ -273,3 +274,34 @@ def test_a_reply_with_prose_after_its_json_is_read_in_one_call(monkeypatch):
     monkeypatch.setattr(brief_llm, "_call_link", link)
     obj, usage = stages._call("b", "the storyline input", "the storyline prompt")
     assert obj["reframe"]["line"] == "Use less, together." and calls == [stages.MODELS["b"]] and "repaired" not in usage
+
+
+LUMEN_BRIEF = ("Lumen Water brief\nLumen Water supplies drinking water to households in the region.\nGoal: cut household water use by 5% in "
+               "12 months.\nAudience: adults aged 25 to 54 in the region.\nKnown barrier: people think their own use is already low.\n")
+
+
+def test_the_intake_never_asks_what_the_brief_answers(monkeypatch, tmp_path):
+    """G1 UAT (2026-12-11): each part is read alone, so the prompt's read asked for the outcome the attached brief states (5% in 12
+    months), twice on the gaps slide, and three parts asked for the budget. A question about a field another part filled from what the
+    person gave is not asked; a missing basic the whole text states is not raised; one the text lacks is raised once; a follow-up on a
+    figure the brief gives stays."""
+    monkeypatch.setattr(spec, "BRIEF_GAPS", True)
+    f = tmp_path / "brief.txt"
+    f.write_text(LUMEN_BRIEF)
+    inp = inputs.load(None, prompt_text="A pitch deck for Lumen Water.", docs=[("brief", f)])
+    generic = lambda topic, q: {"kind": "missing", "topic": topic, "what": f"No {topic}.", "why_it_matters": "x", "question": q}   # noqa: E731
+    prompt_part = {"fields": {}, "questions": [{"id": "q_goal", "text": "What outcome do you want, and by when?", "address": "brief.objectives"},
+                                               {"id": "q_money", "text": "What budget do you have?", "address": "brief.budget_scope"}],
+                   "brief_issues": [generic("objective", "What outcome do you want from this pitch, and by when?"),
+                                    generic("audience", "Who will you be presenting to?"), generic("budget", "What budget or scope should we work to?")]}
+    doc_part = {"fields": {"objectives": {"value": "Cut household water use by 5% in 12 months.", "kind": "document", "refs": ["doc:brief#p1"]}},
+                "questions": [], "brief_issues": [
+                    {"kind": "missing", "topic": "objective", "what": "The 5% target has no baseline.", "why_it_matters": "x",
+                     "question": "What baseline will you measure the 5% reduction against?"},
+                    generic("budget", "What budget do you have for this campaign?")]}
+    out = stages.merge_a0([prompt_part, doc_part], set(), "agency", inp)
+    assert [q["id"] for q in out["questions"]] == ["q_money"], "the objective the document states is not asked"
+    qs = [i["question"] for i in out["brief_issues"]]
+    assert "What outcome do you want from this pitch, and by when?" not in qs and "Who will you be presenting to?" not in qs
+    assert "What baseline will you measure the 5% reduction against?" in qs
+    assert len([i for i in out["brief_issues"] if i["topic"] == "budget"]) == 1

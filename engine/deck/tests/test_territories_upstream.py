@@ -85,7 +85,7 @@ def test_every_carried_field_reaches_the_deck_reader():
     slides = _slides(c)
     text = json.dumps(slides, ensure_ascii=False)
     assert all(row["name"] in text for row in c["territories"])
-    assert "Two routes from Territories, greenlit by Shrey" in text and "One more was not chosen" in text
+    assert "Two routes from Ideation, greenlit by Shrey" in text and "One more was not chosen" in text
     # a digit on a slide is a claim the numbers check wants a source for (the live run failed numbers_trace on '2 routes'): counts and ranks are words
     import re
     for sl in slides:
@@ -105,7 +105,7 @@ def test_every_carried_field_reaches_the_slides():
         assert row["name"] in text and row["their_words"][0] in text and row["checked"][0] in text
     terr_slides = [s for s in slides if s["type"] == "territory"]
     assert len(terr_slides) == 2
-    assert "Two routes from Territories, greenlit by Shrey" in text and "One more was not chosen" in text
+    assert "Two routes from Ideation, greenlit by Shrey" in text and "One more was not chosen" in text
     assert "mock-up sketches, not finished pictures" in text and "Rights to supply" in text
     assert "Licensed" in text
 

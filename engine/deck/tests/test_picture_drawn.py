@@ -59,7 +59,8 @@ def _deck(lines=COPY, picture=None):
                      "preferences": {"density": {"level": "lean", "source": "default"}}},
             "order": ["s09"], "slides": {"s09": s},
             "assets": {ASSET: {"sha256": "83e36281884a" + "0" * 52, "file": f"assets/{'83e36281884a' + '0' * 52}.png", "mime": "image/png",
-                               "width": 768, "height": 1376, "rights": "generated"}}}
+                               "width": 768, "height": 1376, "rights": "generated",
+                               "guard": {"checked": True, "by": "claude:test", "flagged": False}}}}
 
 
 def _draws(planned, sid="s09", slot="picture"):

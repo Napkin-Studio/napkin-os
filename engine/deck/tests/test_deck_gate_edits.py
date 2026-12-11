@@ -255,6 +255,40 @@ def test_your_own_idea_live_rewrites_stage_d_around_it_and_pins_the_line_and_sen
     assert assemble.idea_person_line(d) == own["line"]
 
 
+def test_a_rewrite_around_the_persons_edits_writes_stage_b_again_and_keeps_their_words(stages):
+    """G1 UAT (2026-12-11): 'Ask the agents to rewrite around my edits' was recorded and never acted on (KINDS was retry and own). Live:
+    stage b and everything after it go, stage b reads the person's beats, and once it is written again their words, their own beat and
+    their order are put back over it (a beat they took out stays out). A replay refuses it in words and changes nothing."""
+    b0 = json.loads((stages / "b_storyline.json").read_text())
+    keys = se.section_keys(b0)
+    gone, kept = keys[0], keys[1:]
+    beats = [{"key": kept[-1], "title": "Summer is the moment for tea, cold.", "words": "yours"}, {"key": None, "title": "My own beat."}] + \
+            [{"key": k, "title": b0[k]["title"], "words": "agents"} for k in kept[:-1]]
+    r = req("r9", "storyline", "edit", beats=beats, proposition="Tea, outside.")
+    out = ge.act(stages, [r], "storyline", live=False)
+    assert out["dropped"] == [] and "needs a live run" in ge.view(stages)["requests"]["r9"]["message"]
+    r = {**r, "id": "r10"}
+    out = ge.act(stages, [r], "storyline", live=True)
+    assert "b_storyline.json" in out["dropped"] and "c_territories.json" in out["dropped"]
+    assert ge.view(stages)["requests"]["r10"]["status"] == "done"
+    note = ge.take_notes(stages)["b"]
+    assert "Summer is the moment for tea, cold." in note and "My own beat." in note and "word for word" in note
+    rewritten = {**b0, **{k: {**b0[k], "title": b0[k]["title"] + " Rewritten."} for k in keys}}   # the stubbed model wrote every section again
+    (stages / "b_storyline.json").write_text(json.dumps(rewritten))
+    ge.reapply_pins(stages)
+    b = json.loads((stages / "b_storyline.json").read_text())
+    assert gone not in b, "a beat the person took out stays out"
+    assert b[kept[-1]]["title"] == "Summer is the moment for tea, cold." and b[kept[-1]].get("person_words")
+    assert b[kept[0]]["title"] == b0[kept[0]]["title"] + " Rewritten.", "the agents' beats are the rewritten ones"
+    assert b["person"]["order"][:2] == [kept[-1], "p1"] and b["person"]["beats"] == [{"id": "p1", "title": "My own beat."}]
+    assert se.proposition_line(b) == "Tea, outside."
+    before = (stages / "b_storyline.json").read_bytes()
+    ge.reapply_pins(stages)
+    assert (stages / "b_storyline.json").read_bytes() == before, "applied once"
+    with pytest.raises(ge.EditRefused, match="storyline"):
+        ge.check_request(req("r11", "territories", "edit", beats=beats))
+
+
 def test_your_own_idea_in_a_replay_is_refused_in_words_and_nothing_changes(stages):
     """Owner (Sai, 2026-11-29): on a replay 'Build the work around my idea' is off, like Retry; one that arrives anyway is refused."""
     before = (stages / "d_idea.json").read_bytes()
@@ -268,7 +302,8 @@ def test_your_own_idea_in_a_replay_is_refused_in_words_and_nothing_changes(stage
 @pytest.mark.parametrize("bad, words", [
     (req("r 1", "idea", "retry"), "needs an id"),
     (req("r1", "budget", "retry"), "gate must be"),
-    (req("r1", "idea", "edit", edits={"line": "x"}), "retry or own"),
+    (req("r1", "idea", "edit", edits={"line": "x"}), "asked at the storyline"),
+    (req("r1", "idea", "redo"), "retry, own or edit"),
     (req("r1", "territories", "own", own={"name": "x", "thought": "y"}), "idea gate"),
     (req("r1", "idea", "own", own={"line": "x"}), "needs line and idea"),
     (req("r1", "idea", "retry", note="x" * (ge.NOTE_MAX + 1)), "at most"),
@@ -296,6 +331,23 @@ def test_with_notes_adds_the_note_to_the_named_stage_once_on_this_thread_only():
         st._call = orig
     assert seen == [("c", "another deck's routes"), ("b", "story"), ("c", "routes\n<person_note>braver</person_note>"), ("c", "routes again")]
     assert srv.Server.with_notes({}) is None
+
+
+def test_the_persons_storyline_note_reaches_the_insight_retry_too():
+    """RT1 22: 'Ask the agents to rewrite around my edits' sent the person's beats to stage b's first call only; the insight check's one
+    retry (a second stage b call) wrote the storyline without them, and the beat the person added was gone. Stage b reads it on every call."""
+    from deck import stages as st
+    seen = []
+    orig = st._call
+    st._call = lambda stage, user, system: (seen.append((stage, user)), ({}, {}))[1]
+    try:
+        undo = srv.Server.with_notes({"b": "\n<persons_storyline>mine</persons_storyline>"})
+        st._call("b", "story", "sys")
+        st._call("b", "story again, fixing the insight", "sys")
+        undo()
+    finally:
+        st._call = orig
+    assert all(u.endswith("<persons_storyline>mine</persons_storyline>") for _, u in seen), seen
 
 
 def test_a_live_retry_through_the_server_calls_the_stubbed_model_with_the_note(tmp_path, monkeypatch):
@@ -444,7 +496,7 @@ def test_over_http_a_bad_gate_edit_is_a_400_before_anything_runs(engine):
     st, v = call(engine.base, "/run", {"doc": "d", "inputs": INPUTS, "mode": "replay", "idea_edit": {"base": "a" * 64, "line": " "}})
     assert st == 400 and "idea_edit: the idea line has no words" in v["error"]["message"]
     st, v = call(engine.base, "/run", {"doc": "d", "inputs": INPUTS, "mode": "replay", "requests": [{"id": "x", "gate": "idea", "kind": "edit"}]})
-    assert st == 400 and "retry or own" in v["error"]["message"]
+    assert st == 400 and "asked at the storyline" in v["error"]["message"]
 
 
 def test_presented_slides_never_carry_the_person_record():
@@ -452,3 +504,80 @@ def test_presented_slides_never_carry_the_person_record():
     st["d"] = ge.apply_idea(st["d"], _idea(raw, "Listen to your tap."), se.sha_bytes(raw))
     deck = _build(st)
     assert "persons_lines" not in deck["meta"] and validate.presented(deck)
+
+
+# ---------------------------------------------------------------- UAT 2026-12-11 (run eb13b300): Approve after a rewrite around the person's edits
+
+def test_approve_after_a_rewrite_around_edits_and_more_beats_builds_past_the_limit(tmp_path, monkeypatch):
+    """The tester's sequence on a credentials deck: gate 1; 'Ask the agents to rewrite around my edits' (beat 3 reworded, beats added; the
+    stubbed rewrite stands in for stage b written live again, the pin puts the words back); a beat added again and moved up; Approve to the
+    end. The person's beats are never moved by the cap, so the story ran past the deck's limit and the reserve step refused with 'no room:
+    ... 0 more asked for' (a SystemExit the server reported as run_deck's --dev WARNING). The deck is built with every beat of theirs, the
+    length is said as their beats' doing, and no model is called."""
+    from deck import spec, stages as stg
+    monkeypatch.setattr(spec, "RESERVE", True)
+    monkeypatch.setattr(spec, "RECIPES", True)
+    monkeypatch.setattr(spec, "AUTOPICK", False)
+    monkeypatch.setattr(stg, "_call", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no model call")))
+    cred = TYPES / "credentials"
+    s = srv.Server(srv.Settings({"NAPKIN_DECK_DATA": str(tmp_path / "runs"), "NAPKIN_DECK_REPLAY": str(cred)}))
+    inp = {"prompt": {"text": (cred / "prompt.txt").read_text().strip(), "client": "Fixture Client", "project": "Fixture Project", "agency": ""},
+           "kind": "agency", "format": "pitch", "deck_type": {"id": "credentials"}}
+    body = {"doc": "u1", "inputs": inp, "mode": "replay", "render": False, "stop_at_every_step": True}
+
+    def settle():
+        for _ in range(600):
+            if not s.docs["u1"].running():
+                return s.view(s.docs["u1"])
+            time.sleep(0.02)
+        raise AssertionError("the run did not settle")
+    s.run({**body, "approvals": {}})
+    assert settle()["run"]["gate"]["id"] == "storyline"
+    st = next((tmp_path / "runs" / "u1").glob("*/stages"))
+    b0 = json.loads((st / "b_storyline.json").read_text())
+    keys = se.section_keys(b0)
+    beats = [{"key": k, "title": se.clean_title(b0[k]["title"]), "words": "agents"} for k in keys]
+    beats[2] = {**beats[2], "title": "Our third beat, in our words.", "words": "yours"}
+    beats += [{"key": None, "title": f"Our own point {c}."} for c in "ABC"]
+    r = req("r1", "storyline", "edit", beats=beats)
+    assert ge.act(st, [r], "storyline", live=True)["dropped"] == ["b_storyline.json"]
+    ge.take_notes(st)
+    (st / "b_storyline.json").write_text(json.dumps({**b0, **{k: {**b0[k], "title": se.clean_title(b0[k]["title"]) + " Rewritten."} for k in keys}}))
+    assert ge.reapply_pins(st) is not None and json.loads((st / "b_storyline.json").read_text())["person"]["beats"]
+    s.run({**body, "approvals": {}, "requests": [r]})
+    g = settle()["run"]["gate"]
+    eb = [{"key": x["key"], "title": x["title"]} for x in g["beats"]]
+    eb.insert(1, {"key": None, "title": "One more point of ours."})   # added again and moved up
+    edit = {"base": g["base"], "beats": eb, "by": "human:sai", "at": AT}
+    s.run({**body, "approvals": {"storyline": YES}, "storyline_edit": edit, "requests": [r]})
+    v = settle()
+    assert v["state"] == "done", v.get("error")
+    deck = v["payload"]["deck"]
+    titles = [deck["slides"][x]["title"] for x in validate.presented(deck)]
+    mine = ["One more point of ours.", "Our third beat, in our words."] + [f"Our own point {c}." for c in "ABC"]
+    assert all(t in titles for t in mine), titles
+    assert titles.index("One more point of ours.") < titles.index("Our own point A."), "moved up"
+    pr = deck["meta"]["present"]
+    assert pr["presented"] > pr["limit"] and pr["past_limit"] == "beats" and "your own storyline beats" in pr["why"]
+
+
+def test_a_refusal_is_reported_in_its_own_words_never_as_the_dev_warning():
+    """UAT 2026-12-11 (eb13b300): the server reported the engine's last stderr line, run_deck's --dev WARNING, and lost the refusal."""
+    warn = "WARNING: --dev: the spend ledger or deck id was set by hand.\n"
+    assert srv.refusal_reason(SystemExit("refused: no room"), warn) == "refused: no room"
+    assert srv.refusal_reason(SystemExit(2), "usage: run_deck ...\nrun_deck: error: --until x: no such stage\n" + warn) == "run_deck: error: --until x: no such stage"
+    assert srv.refusal_reason(SystemExit(3), warn) == "the engine stopped (exit 3)"
+
+
+def test_the_server_passes_hosted_so_the_dev_warning_is_not_said_on_every_run(tmp_path, capsys):
+    from deck import run_deck
+    s = srv.Server(srv.Settings({"NAPKIN_DECK_DATA": str(tmp_path / "runs")}))
+    d = srv.Doc(tmp_path / "runs" / "x", "x")
+    argv = s.image_args(d, {"approvals": {}}, None)
+    assert argv[argv.index("--dev"):argv.index("--dev") + 2] == ["--dev", "--hosted"]
+    for extra, said in ((["--hosted"], False), ([], True)):
+        with pytest.raises(SystemExit):   # --yes-cost with pictures off is refused just after the warning would be said
+            run_deck.main(["--prompt-text", "x", "--stages", str(tmp_path / "st"), "--client", "c", "--project", "p", "--out", str(tmp_path / "o"),
+                           "--dev", "--deck-id", "x", "--images", "off",
+                           "--yes-cost", "c1", *extra])
+        assert ("Never use this for a real run" in capsys.readouterr().err) is said

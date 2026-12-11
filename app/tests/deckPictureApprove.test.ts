@@ -299,3 +299,16 @@ test('a Needs you picture line and a press on the slide open the Booth\'s slide 
   q.click({ slide: 's03' })
   assert.equal(q.app.innerHTML.includes('Pictures on this slide'), false)
 })
+
+test('Update the files counts a picture approved in place: the yes reaches the client file only from the next build', () => {
+  const SL = vm.runInNewContext(`${logicRun}; DeckSlide`) as Fx
+  const u = SL.unbuilt(doc())
+  assert.equal(u.pictures, 1, 'the audience picture: approved here, not stamped by a build yet')
+  assert.equal(u.total, 1)
+  assert.equal(SL.unbuilt(doc(ALL_YES)).total, 3)
+  // once a build stamped it (or could not take it) there is nothing to put in the files
+  const built = doc({ review: { images: {} } })
+  assert.equal(SL.unbuilt(built).total, 0)
+  const nt = doc({ report: { pictures: { approval: { not_taken: { 's03.picture': 'pictures on this deck are approved by bo' } } } } })
+  assert.equal(SL.unbuilt(nt).total, 0)
+})

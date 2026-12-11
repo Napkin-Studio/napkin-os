@@ -29,7 +29,7 @@ AFTER_10 = ["title", "objective", "real_question", "insight", "audience", "propo
 #: RE-RECORDED AGAIN in UAT round 3 (54ab781d7dc5 -> 53330a0298a4): an agency pitch no longer carries the tender's "Scope check" note on its channel-roles slide.
 #: RE-RECORDED AGAIN in the clean client file package (53330a0298a4 -> 7bdd1799c92f): the Sources line of a brief ref reads "The client's
 #: brief", no longer the tool's name and "engine run" (refs.BRIEF_SOURCE); no other word changed.
-V3_WORDS_SHA = "7bdd1799c92f"
+V3_WORDS_SHA = "a856673aaaab"
 
 
 def _pin_the_rest_off(monkeypatch):

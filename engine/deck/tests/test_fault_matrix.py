@@ -115,7 +115,9 @@ class Rig:
     # -- the model seam --
     @staticmethod
     def good(stage: str) -> dict:
-        key = "c_territories.json" if stage == "c_judge" else FILES.get(stage, "x")
+        if stage == "v":   # stage v (the graphics choice, 10 Dec 2026) has no Fernley recording: a healthy reply that changes no slide
+            return {"stage": "v", "slides": []}
+        key ="c_territories.json" if stage == "c_judge" else FILES.get(stage, "x")
         obj = json.loads((FERN / "stages" / key).read_text())
         return obj["ranking"] if stage == "c_judge" else obj
 

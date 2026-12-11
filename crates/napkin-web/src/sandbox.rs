@@ -189,7 +189,9 @@ async fn dispatch(
                 },
                 &crate::tokens::frame_id(&token),
             ),
-            other => ctx.events.publish(&grant.tenant, other),
+            other => ctx
+                .events
+                .publish_for_doc(&grant.tenant, other, grant.doc.as_str()),
         }
     }
     let job = (ctx.dogfood.is_some() && path == "/api-proxy")
@@ -695,6 +697,33 @@ fn host_lane(method: &Method, path: &str) -> crate::timing::Lane {
     }
 }
 
+/// A middleware change the host refused (`change.applied: false`), logged with its reason. The page tells the
+/// person in plain words and never shows the reason (Review D, major 3), so without this line nobody could
+/// say why a finished build did not land (UAT 2026-12-10: a Fizzwell deck, refused, its reason seen nowhere).
+/// `already applied` is another poll's success, not a refusal.
+fn log_refused_change(session: &napkin_host::Session, envelope: &serde_json::Value) {
+    let data = &envelope["data"];
+    let change = &data["change"];
+    if change["applied"].as_bool() != Some(false) {
+        return;
+    }
+    let reason = change["reason"].as_str().unwrap_or("");
+    if reason == "already applied" {
+        return;
+    }
+    let doc = session
+        .current_id()
+        .map(|d| d.as_str().to_string())
+        .unwrap_or_default();
+    tracing::warn!(
+        doc = %doc,
+        task = %data["task"].as_str().unwrap_or(""),
+        job = %data["job"]["id"].as_str().unwrap_or(""),
+        reason = %reason,
+        "middleware change refused"
+    );
+}
+
 /// `/api-proxy` in halves (features/phase-0a.clan): building the context (chain, data, schema, members,
 /// attached files) and settling a middleware reply into the document are blocking work and run on the
 /// blocking pool; only the wait for the endpoint stays on the runtime. Answers exactly as
@@ -726,10 +755,13 @@ pub(crate) async fn api_proxy(
                 Lane::Free
             };
             let session = session.clone();
-            Ok(blocking(lane, move || {
-                napkin_host::proxy::proxy_finish(&acting, &session, &prepared, reply)
+            let settled = blocking(lane, move || {
+                let out = napkin_host::proxy::proxy_finish(&acting, &session, &prepared, reply);
+                log_refused_change(&session, &out.0);
+                out
             })
-            .await)
+            .await;
+            Ok(settled)
         }
         Err(e) => Err(e),
     };

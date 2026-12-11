@@ -1593,7 +1593,8 @@
        "over_cap",
        "backup",
        "to_supply",
-       "client_asks"
+       "client_asks",
+       "moved_out"
       ]
      },
      "why": {
@@ -1846,6 +1847,7 @@
       "innovation",
       "guardrails",
       "process",
+      "approach",
       "measurement",
       "measurement_plan",
       "timeline",
@@ -1926,6 +1928,10 @@
     "budget": {
      "type": "integer",
      "$comment": "a criterion_answer slide: its word budget, set from the criterion's weight (spec.ANSWER_WORDS_TOTAL)"
+    },
+    "supply_ask": {
+     "type": "string",
+     "$comment": "a 'for you to fill' slide (only placeholders, presented because it answers a scored criterion or is a core investor slide): the one question it asks a person, as meta.needs_you says it"
     },
     "notes": {
      "type": "string"
@@ -3109,7 +3115,7 @@
       },
       "by": {
        "type": "string",
-       "description": "ollama:<model>, or 'not checked'."
+       "description": "ollama:<model>, claude:<model> (the Claude vision check), or 'not checked'."
       },
       "flagged": {
        "type": "boolean"
