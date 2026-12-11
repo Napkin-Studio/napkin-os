@@ -93,11 +93,12 @@ describe('the spine', () => {
   })
 })
 
-describe('canLink: brief → script, storyboard, video or format set only', () => {
-  it.each(['script', 'storyboard', 'video', 'format_set'] as const)('brief → %s', (to) => {
+describe('canLink: brief → script, storyboard, video, format set or sketch area only', () => {
+  // A sketch area since features/pt-link-anything.clan (owner 2026-12-11).
+  it.each(['script', 'storyboard', 'video', 'format_set', 'sketch'] as const)('brief → %s', (to) => {
     expect(canLink('brief', to)).toEqual({ ok: true, roles: ['brief'] })
   })
-  it.each(['sketch', 'shot', 'generated', 'picture', 'note', 'document', 'brief'] as const)('brief → %s is refused', (to) => {
+  it.each(['shot', 'generated', 'picture', 'note', 'document', 'brief'] as const)('brief → %s is refused', (to) => {
     expect(canLink('brief', to).ok).toBe(false)
   })
 })
@@ -243,6 +244,17 @@ describe('scope', () => {
     // A region_edit on a storyboard frame reads the brief its shot reads (the relay keeps its don'ts only).
     const linked = withBrief_(ex, b1, link(b1.id, { kind: 'script', id: SCRIPT }))
     expect(withBrief(linked, 'region_edit', { kind: 'shot', id: S15 }, {}).input.brief?.title).toBe('First Light brief')
+  })
+
+  // features/pt-link-anything.clan: a Brief linked into a sketch area goes with that area's Generate, as a Script's jobs
+  // carry theirs, even with a second brief in the project (no "project's only brief" guess).
+  it('a sketch area\'s Generate carries the brief linked into it', () => {
+    const SKETCH = 'sketch_01K7A000000000000000000021'
+    const d = withBrief_(withBrief_(ex, b2), b1, link(b1.id, { kind: 'sketch', id: SKETCH }))
+    const out = withBrief(d, 'generate', { kind: 'sketch', id: SKETCH }, { text: 'a lamp' }, [{ kind: 'sketch', id: SKETCH }])
+    expect(out.input.brief).toEqual({ title: 'First Light brief', spine: b1.spine })
+    expect(out.rows[0]).toMatchObject({ kind: 'brief', ref: b1.id, included: true })
+    expect(withBrief(d, 'generate', { kind: 'sketch', id: SKETCH }, {}).input.brief?.title).toBe('First Light brief')
   })
 
   it('"What Dex will send" lists it, with where it comes from', () => {
