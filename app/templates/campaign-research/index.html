@@ -6697,13 +6697,20 @@ body.fresh .booth-edge{display:none}
     // screen, the open question and every control do not.
     clone.querySelectorAll('details').forEach(function(n){ n.setAttribute('open',''); });
     clone.querySelectorAll('[hidden]').forEach(function(n){ n.remove(); });
+    // The Brand Clan notice ('Brand Clan updated') is a control for the screen: on paper
+    // it stood alone on the first page (UAT 2026-12-11). It goes, and its chip with it
+    // once nothing else is left in it.
+    clone.querySelectorAll('[data-bc-upd]').forEach(function(n){
+      var chip=n.closest('.bcchip-wrap'); n.remove();
+      if(chip&&!chip.textContent.trim()) chip.remove();
+    });
     // The app's styles and the OS fields' (charts, chips, quotes): without the
     // second a bar prints as a black block over its own label.
     var css=$('cr-style').textContent+'\n'+(($('clan-fields-css')||{}).textContent||'');
     var title=researchTitle()||'Campaign research';
     return '<!DOCTYPE html><html lang="en" data-theme="light" data-color-scheme="light"><head><meta charset="UTF-8"><title>'+esc(title)+'</title>'
       +'<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">'
-      +'<style>'+css+'<\/style><\/head><body><main id="doc">'+clone.innerHTML+'<\/main><\/body><\/html>';
+      +'<style>@page{size:A4}\n'+css+'<\/style><\/head><body><main id="doc">'+clone.innerHTML+'<\/main><\/body><\/html>';
   }
   function doExport(kind){
     if(!(window.clan&&window.clan.exportDoc)){ window.print(); return; }

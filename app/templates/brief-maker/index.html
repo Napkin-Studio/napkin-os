@@ -2443,7 +2443,7 @@
   function gridCss(){
     return "*{box-sizing:border-box;margin:0;padding:0}"
       +"@page{size:A4;margin:0}"
-      +"body{background:#cfcfcf;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;color:#000;-webkit-font-smoothing:antialiased}"
+      +"body{background:#cfcfcf;font-family:'Geist','Helvetica Neue',Helvetica,Arial,sans-serif;color:#000;-webkit-font-smoothing:antialiased}"
       +".sheet{width:210mm;height:297mm;background:#fff;margin:18px auto;padding:10mm 11.5mm 0;position:relative;overflow:hidden;page-break-after:always;break-after:page}"
       +".hd{display:flex;align-items:stretch;background:#000;color:#fff;height:16mm}"
       +".logo{padding:0 4mm;display:flex;align-items:center;gap:3mm;background:#fff;border:2px solid #000;border-right:3px solid #000}.logo img{height:10mm;max-width:34mm;object-fit:contain;display:block}"
@@ -2464,6 +2464,8 @@
       +".job{font-size:23px;line-height:1.18;font-weight:800;letter-spacing:-.022em}"
       +".big{font-size:21px;line-height:1.2;font-weight:800;letter-spacing:-.02em}"
       +".dark{background:#000;color:#fff}.dark .lab{background:#fff;color:#000}.dark .big{font-size:30px;line-height:1.12}"
+      // the insight and the single thought, in the main sheet's serif
+      +".big{font-family:'Newsreader',Georgia,serif;font-weight:600}"
       +".obj{font-size:10px;color:#bbb}"
       +".tight .bd{font-size:10.6px;line-height:1.38}.tight .job{font-size:21px}.tight .big{font-size:19px}.tight .dark .big{font-size:27px}.tight .obj{font-size:9.6px}"
       +".fit1 .bd{font-size:10.8px}.fit2 .bd{font-size:10.4px}.fit3 .bd{font-size:10px}"
@@ -4552,26 +4554,26 @@
         images.filter(function(im){ return dataImage(im.src); }).map(function(im){return '<figure><img src="'+esc(dataImage(im.src))+'"/><figcaption>'+esc(im.label)+'</figcaption></figure>';}).join('')+'</div></section>':'';
       var date=new Date().toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'});
       var css="*{box-sizing:border-box;margin:0;padding:0}"
-        +"@page{margin:20mm}"
-        +"body{font-family:Georgia,'Times New Roman',serif;color:#1a1a1a;background:#fff;line-height:1.6;font-size:12pt;max-width:720px;margin:0 auto;padding:40px 30px}"
-        +".ey{font-family:ui-sans-serif,system-ui,sans-serif;font-size:9pt;letter-spacing:.18em;text-transform:uppercase;color:"+accent+"}"
-        +"h1{font-family:ui-sans-serif,system-ui,sans-serif;font-size:26pt;line-height:1.1;letter-spacing:-.02em;margin:6px 0 2px;color:#111}"
+        +"@page{size:A4;margin:20mm}"
+        +"body{font-family:'Geist','Helvetica Neue',Arial,sans-serif;overflow-wrap:anywhere;color:#1a1a1a;background:#fff;line-height:1.6;font-size:12pt;max-width:720px;margin:0 auto;padding:40px 30px}"
+        +".ey{font-family:'Geist','Helvetica Neue',Arial,sans-serif;font-size:9pt;letter-spacing:.18em;text-transform:uppercase;color:"+accent+"}"
+        +"h1{font-family:'Newsreader',Georgia,serif;font-weight:600;font-size:26pt;line-height:1.1;letter-spacing:-.02em;margin:6px 0 2px;color:#111}"
         +".cli{color:#666;font-size:12pt}"
         +"header{border-bottom:3px solid "+accent+";padding-bottom:14px;margin-bottom:24px}"
         +"section{margin:0 0 22px;page-break-inside:avoid;break-inside:avoid}"
-        +"h2{font-family:ui-sans-serif,system-ui,sans-serif;font-size:10pt;letter-spacing:.12em;text-transform:uppercase;color:"+accent+";border-bottom:1px solid #e2e2e2;padding-bottom:5px;margin-bottom:12px}"
+        +"h2{font-family:'Geist','Helvetica Neue',Arial,sans-serif;font-size:10pt;letter-spacing:.12em;text-transform:uppercase;color:"+accent+";border-bottom:1px solid #e2e2e2;padding-bottom:5px;margin-bottom:12px}"
         +".f{margin:0 0 13px;page-break-inside:avoid;break-inside:avoid}"
-        +".fl{font-family:ui-sans-serif,system-ui,sans-serif;font-size:8.5pt;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8a8a8a;margin-bottom:3px}"
-        +".f p.spp{font-size:16pt;line-height:1.35;color:#111}"
+        +".fl{font-family:'Geist','Helvetica Neue',Arial,sans-serif;font-size:8.5pt;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8a8a8a;margin-bottom:3px}"
+        +".f p.spp{font-family:'Newsreader',Georgia,serif;font-size:16pt;line-height:1.35;color:#111}"
         +".f ul{margin:2px 0 0 20px}.f li{margin:4px 0}"
         +".f.conf{background-image:repeating-linear-gradient(135deg,transparent 0 7px,rgba(0,0,0,.05) 7px 8px);padding:4px 6px}.cf{border:1px solid currentColor;border-radius:9px;padding:0 6px;font-size:7pt;letter-spacing:.1em}"
         +".boards .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}"
         +"figure{page-break-inside:avoid;break-inside:avoid}figure img{width:100%;border-radius:6px;display:block}"
-        +"figcaption{font-family:ui-sans-serif,sans-serif;font-size:8pt;color:#9a9a9a;margin-top:4px}"
-        +".fn{font-family:ui-sans-serif,system-ui,sans-serif;font-size:7.5pt;color:#767676;margin-left:2px}.mk{margin-top:-6px}"
-        +".srcs ol{margin:0 0 0 22px;font-family:ui-sans-serif,system-ui,sans-serif;font-size:9pt;line-height:1.5;color:#333}.srcs li{margin:4px 0}"
-        +".srcs a{color:#1a1a1a;word-break:break-all}"
-        +"footer{margin-top:32px;padding-top:12px;border-top:1px solid #e2e2e2;font-family:ui-sans-serif,sans-serif;font-size:8.5pt;color:#767676;text-align:center}";
+        +"figcaption{font-family:'Geist','Helvetica Neue',Arial,sans-serif;font-size:8pt;color:#9a9a9a;margin-top:4px}"
+        +".fn{font-family:'Geist','Helvetica Neue',Arial,sans-serif;font-size:7.5pt;color:#767676;margin-left:2px}.mk{margin-top:-6px}"
+        +".srcs ol{margin:0 0 0 22px;font-family:'Geist','Helvetica Neue',Arial,sans-serif;font-size:9pt;line-height:1.5;color:#333}.srcs li{margin:4px 0}"
+        +".srcs li,.srcs a,a{overflow-wrap:anywhere;word-break:break-word}.srcs a{color:#1a1a1a}"
+        +"footer{margin-top:32px;padding-top:12px;border-top:1px solid #e2e2e2;font-family:'Geist','Helvetica Neue',Arial,sans-serif;font-size:8.5pt;color:#767676;text-align:center}";
       // NB: keep closing tags escaped (<\/head>, <\/body>) so the host's
       // bridge/style injectors can never mistake these literals for the
       // document's real closing tags.
