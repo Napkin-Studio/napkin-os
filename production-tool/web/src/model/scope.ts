@@ -22,7 +22,7 @@
 import type {
   Board, BoardPurpose, Id, Link, LinkEndpoint, LinkEndpointKind, LinkRole, NamedRef, ProductionDocument, RefRole, Sha256, Shot,
 } from '../contracts/types'
-import { beatsOf, refName, scenesOf, shotsOf } from './selectors'
+import { beatsOf, currentFrame, refName, scenesOf, shotsOf, storyboardOfVideo } from './selectors'
 import { keyViews } from '../lib/names'
 import { routesAppName } from '../brief/routes'
 
@@ -65,6 +65,29 @@ export interface ScopeItem {
   words?: string
   /** A Research node (kind brief, features/pt-upstream-node-open.clan): background for jobs, never the node's brief. */
   research?: true
+  /** A linked Film's (or ad render's) chosen shot frames, in shot order (features/pt-link-anything.clan): offered to
+   *  Claude as pictures it may add, never sent as the video. */
+  frames?: FilmFrame[]
+}
+
+/** One chosen shot frame of a Film, as a job may offer it. */
+export interface FilmFrame {
+  /** The frame (frames[id]). */
+  id: Id
+  shotId: Id
+  /** The shot's number on its storyboard, 1-based. */
+  n: number
+  asset: Sha256
+}
+
+/** A Film's chosen shot frames, in its storyboard's shot order: each shot's current pick, when it has one. */
+export function filmFrames(d: Doc, videoId: Id): FilmFrame[] {
+  const sb = storyboardOfVideo(d, videoId)
+  if (!sb) return []
+  return shotsOf(d, sb.id).flatMap((s, i) => {
+    const f = currentFrame(d, s)
+    return f?.asset ? [{ id: f.id, shotId: s.id, n: i + 1, asset: f.asset }] : []
+  })
 }
 
 /** A chip's few words of a text: its first line, cut at a word near 28 characters. */
@@ -214,7 +237,8 @@ function linkItems(d: Doc, l: Link, via: ScopeVia, opts: ScopeOptions, through?:
     }
     case 'video': {
       const v = d.videos?.[e.id]
-      return [{ ...base, kind: 'video', id: e.id, label: titled('Film', v?.title) }]
+      const frames = filmFrames(d, e.id)
+      return [{ ...base, kind: 'video', id: e.id, label: titled('Film', v?.title), ...(frames.length ? { frames } : {}) }]
     }
     case 'document': {
       const doc = d.documents?.[e.id]
@@ -229,8 +253,10 @@ function linkItems(d: Doc, l: Link, via: ScopeVia, opts: ScopeOptions, through?:
       return [{ ...base, kind: 'frame', id: e.id, label: `Frame v${f?.version ?? 1} · ${l.role}`, ...(f ? { asset: f.asset } : {}) }]
     }
     case 'render': {
+      // An ad render is a video file: what a picture job may use of it is its film's frames (features/pt-link-anything.clan).
       const r = d.renders?.[e.id]
-      return [{ ...base, kind: 'render', id: e.id, label: `Ad v${r?.version ?? 1}`, ...(r ? { asset: r.asset } : {}) }]
+      const frames = r?.video_id ? filmFrames(d, r.video_id) : []
+      return [{ ...base, kind: 'render', id: e.id, label: `Ad v${r?.version ?? 1}`, ...(r ? { asset: r.asset } : {}), ...(frames.length ? { frames } : {}) }]
     }
     case 'ink':
       return [{ ...base, kind: 'ink', id: e.id, label: l.label || 'Ink', drawn: true }]

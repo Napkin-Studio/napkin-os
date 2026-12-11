@@ -478,7 +478,7 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
   }, [drag, into, picker, cancel])
 
   const writeLink = (from: CanvasElement, to: CanvasElement, at: Local, single = false) =>
-    linkNodes(canvas, services.doc.get(), from, to, (link) => updateDoc(services.doc, (d) => { d.links[link.id] = link }, `link ${link.from.kind} to ${link.to.kind}`).then(() => {}), { single })
+    linkNodes(canvas, services.doc.get(), from, to, (link, before) => updateDoc(services.doc, (d) => { before?.(d); d.links[link.id] = link }, before ? `name refs[${link.from.id}] and link ${link.from.kind} to ${link.to.kind}` : `link ${link.from.kind} to ${link.to.kind}`).then(() => {}), { single })
       .then((r) => {
         if (!r.ok) setRefusal({ at, text: r.reason })
         return r.ok

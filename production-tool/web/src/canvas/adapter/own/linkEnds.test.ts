@@ -1,7 +1,7 @@
 // Links from pictures and into sketch areas, and links written elsewhere (ui-behaviour 3.4, 3.16;
 // features/canvas-nodes.clan), on our own engine with the CLAN store: a named picture feeds a script,
 // a storyboard, a video or a sketch area in its own role, and the store takes the link; an unnamed
-// picture says to name it first; nothing links into a picture. A link written by something else (an
+// picture is named on the way (features/pt-link-anything.clan); nothing links into a picture. A link written by something else (an
 // ask, another person) gets its arrow; one removed elsewhere (an inputs chip's ×) loses it; the
 // canvas's own delete and undo still move the document.
 
@@ -100,13 +100,57 @@ describe('links from pictures and into sketch areas', () => {
     await s.close()
   })
 
-  it('an unnamed picture says to name it first; nothing links into a picture', async () => {
-    const { s, a, doc, node, maya, plain } = await setup()
-    expect(linkCheck(a.elements(), doc(), plain, node('script'))).toMatchObject({ ok: false, reason: expect.stringMatching(/Name this picture first/) })
+  // features/pt-link-anything.clan (owner 2026-12-11: "name it automatically"): an unnamed picture is named on the link,
+  // role other, from what made it, in the same step as the link; nothing links into a picture.
+  it('an unnamed picture is named and linked in one step, role other; nothing links into a picture', async () => {
+    const { s, a, doc, node, maya, plain, sketch } = await setup()
+    expect(linkCheck(a.elements(), doc(), plain, node('script'))).toMatchObject({ ok: true, role: 'reference', docRole: 'other' })
     expect(linkCheck(a.elements(), doc(), node('script'), maya)).toMatchObject({ ok: false })
-    // An unnamed result says so too, never "empty canvas" (UAT round 1 IMG-18).
-    const result = { ...plain, customData: { ...(plain.customData as object), kind: 'gen' } } as typeof plain
-    expect(endOf(result, doc())).toMatchObject({ refuse: expect.stringMatching(/Name this picture first/) })
+    let steps = 0
+    const write = (l: Link, before?: (d: ProductionDocument) => void) =>
+      updateDoc(s, (d) => { steps++; before?.(d as unknown as ProductionDocument); d.links[l.id] = l }, 'name and link').then(() => {})
+    const made = await linkNodes(a, doc(), plain, sketch, write)
+    expect(made.ok).toBe(true)
+    expect(steps).toBe(1)
+    const ref = Object.values(doc().refs).find((r) => r.asset === SHA('b'))!
+    expect(ref).toMatchObject({ key: 'picture', variant: 'main', role: 'other', node: (plain.customData as { id: string }).id })
+    expect(Object.values(doc().links).find((l) => l.from.id === ref.id)).toMatchObject({ from: { kind: 'ref' }, to: { kind: 'sketch' }, role: 'other' })
+    // Named now: the picture is its reference, as any named picture is.
+    expect(endOf(a.elements().find((e) => e.id === plain.id), doc())).toMatchObject({ doc: { kind: 'ref', id: ref.id }, core: { kind: 'picture', role: 'other' } })
+    await s.close()
+  })
+
+  it('a made frame is named from its job\'s words; two from the same words get two names, never one key', async () => {
+    const { s, a, doc, node } = await setup()
+    const jobs = [newId('job'), newId('job')]
+    const frames = jobs.map((id, i) => a.imageNode({ x: 1700 + i * 400, y: 0, width: 300, height: 300, assetSha: SHA(i ? 'd' : 'c'), status: 'saved', customData: { kind: 'gen', id, op: 'generate', parentIds: [], state: 'completed', asset: SHA(i ? 'd' : 'c') } }))
+    a.transact((els) => [...els, ...frames], { undoable: false })
+    await updateDoc(s, (d) => {
+      for (const id of jobs) (d.jobs as Record<string, unknown>)[id] = { id, v: 1, field_v: {}, op: 'generate', state: 'completed', node: { kind: 'group', id: 'canvas' }, started_by: `human:${MAYA.id}`, tenant_id: MAYA.tenant_id, nonce: id, crew: 'fin', parent_ids: [], input_hashes: [], text: 'A lighthouse at dusk', created_at: new Date().toISOString() }
+    }, 'jobs')
+    const write = (l: Link, before?: (d: ProductionDocument) => void) => updateDoc(s, (d) => { before?.(d as unknown as ProductionDocument); d.links[l.id] = l }, 'name and link').then(() => {})
+    for (const f of frames) expect((await linkNodes(a, doc(), a.elements().find((e) => e.id === f.id)!, node('storyboard'), write)).ok).toBe(true)
+    const names = Object.values(doc().refs).filter((r) => r.asset === SHA('c') || r.asset === SHA('d')).map((r) => `${r.key}_${r.variant}`).sort()
+    expect(names).toEqual(['lighthouse2_main', 'lighthouse_main'])
+    await s.close()
+  })
+
+  // A film made from the project's storyboard renders it with no link in the document (selectors storyboardOfVideo): a
+  // Film into that storyboard, or the script that drives it, is still a loop (live click-through, 2026-12-11).
+  it('a Film feeds a sketch area; into the storyboard it is made from it is a loop, link or not', async () => {
+    const { s, a, doc, node, sketch } = await setup()
+    await updateDoc(s, (d) => { for (const [id, l] of Object.entries(d.links)) if (l.role === 'renders') delete d.links[id] }, 'no renders link')
+    expect(Object.values(doc().links).some((l) => l.role === 'renders')).toBe(false)
+    expect(linkCheck(a.elements(), doc(), node('video'), sketch)).toMatchObject({ ok: true, docRole: 'input' })
+    expect(linkCheck(a.elements(), doc(), node('video'), node('storyboard'))).toEqual({ ok: false, reason: 'That would make a loop.' })
+    expect(linkCheck(a.elements(), doc(), node('video'), node('script'))).toEqual({ ok: false, reason: 'That would make a loop.' })
+    await s.close()
+  })
+
+  it('a picture still being made says to wait', async () => {
+    const { s, doc, plain } = await setup()
+    const pending = { ...plain, customData: { kind: 'gen', id: newId('job'), op: 'generate', parentIds: [], state: 'running' } } as typeof plain
+    expect(endOf(pending, doc())).toMatchObject({ refuse: 'Wait for this picture to finish, then link it.' })
     await s.close()
   })
 })

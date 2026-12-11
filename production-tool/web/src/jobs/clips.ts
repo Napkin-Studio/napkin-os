@@ -12,7 +12,7 @@ import { clipText } from '../lib/guard'
 import { assetRef } from './assets'
 import type { FrameDeps } from './frames'
 import { selectedFrame } from './frames'
-import { jobShot, mentionedPictures, namedInput, refsFor } from './select'
+import { jobShot, mayOfferPictures, mentionedPictures, namedInput, refsFor } from './select'
 import { shotFromWords } from './clipMode'
 import { LAST_FRAME } from '../model/purpose'
 import { takeTiming } from './takeTiming'
@@ -83,7 +83,7 @@ export async function makeClip(
   if (!source) throw new Error(fromWords ? 'This shot has no frame and no words yet.' : 'This shot has no frame yet.')
   const image = frame ? await assetRef(deps.relay, frame.asset) : start ? await assetRef(deps.relay, start.sha) : undefined
   const text = extra.text?.trim()
-  const offered = await refsFor(deps.relay, d, shot, text, { offer: true, declined: deps.ui.get().declinedAdds?.[shot.id] })
+  const offered = await refsFor(deps.relay, d, shot, text, { offer: mayOfferPictures(deps.ui.get()), declined: deps.ui.get().declinedAdds?.[shot.id] })
   // A shot of an unnamed person ("a flatmate") sends no character picture, and says the person is someone else (R4-F2).
   const refs = withoutOfferedCast(d, shot, offered).refs
   // Belt and braces (the owner's @on ad came out a generic person, 2026-11): a clip made from words alone
@@ -157,7 +157,7 @@ export async function makeTake(
   // What the person unticked on a shot (ui declinedAdds) stays out, as for a clip.
   const declined = deps.ui.get().declinedAdds
   for (const s of shots) {
-    for (const r of await refsFor(deps.relay, d, s, opts.texts?.[s.id], { offer: true, declined: declined?.[s.id] })) {
+    for (const r of await refsFor(deps.relay, d, s, opts.texts?.[s.id], { offer: mayOfferPictures(deps.ui.get()), declined: declined?.[s.id] })) {
       const at = refs.findIndex((x) => x.id === r.id)
       if (at < 0) refs.push(r)
       // A picture one shot only offers and a later shot names is required: it went optional because shot 1 offered it
