@@ -73,10 +73,14 @@ export interface AppUi {
   motion?: 'still'
   /** The Booth hidden or shown, per person in this tool (ui/booth/state.ts boothKey; features/script-freeform.clan). */
   booth?: Record<string, 'hidden' | 'shown'>
+  /** "Claude may add pictures" in the send tray (features/pt-link-anything.clan; the owner's manual mode, 2026-12-10):
+   *  false, a job sends only what the person named, linked or said, and offers Claude no other picture (a storyboard's
+   *  other references, a linked Film's frames). Absent: on. */
+  mayAddPictures?: false
 }
 
 /** The UiState fields that are the app's, not the project's. */
-const APP_UI_KEYS = ['configChoice', 'providerChoice', 'me', 'view', 'project', 'motion', 'booth'] as const satisfies readonly (keyof AppUi)[]
+const APP_UI_KEYS = ['configChoice', 'providerChoice', 'me', 'view', 'project', 'motion', 'booth', 'mayAddPictures'] as const satisfies readonly (keyof AppUi)[]
 
 /** Kept per project. */
 export interface ProjectUi {

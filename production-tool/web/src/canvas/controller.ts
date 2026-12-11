@@ -18,7 +18,8 @@ import { newId } from '../lib/ulid'
 import { systemUpdate } from '../doc/store'
 import { markStale } from '../doc/remove'
 import { assetRef } from '../jobs/assets'
-import { namedInput, unnamedInput } from '../jobs/select'
+import { frameRefs, mayOfferPictures, namedInput, offeredFrames, REQUEST_REFS_MAX, unnamedInput } from '../jobs/select'
+import { scopeOf } from '../model/scope'
 import { viewInput, viewInputs } from '../jobs/views'
 import { linkedTexts } from '../jobs/linkedText'
 import { briefTrayRow } from '../stages/trayScope'
@@ -794,7 +795,12 @@ export class CanvasController {
     const sha = await putBlob(blob)
     this.addAsset(sha, blob, 'drawn', { w: ex.outW, h: ex.outH })
     const [layout, rest] = await Promise.all([assetRef(this.s.relay, sha), this.inputRefs(plan.images, said.found, opts)])
-    const refs: JobInputRef[] = [{ id: s.sketchId, role: 'layout', kind: 'drawing', asset: layout }, ...rest]
+    const required: JobInputRef[] = [{ id: s.sketchId, role: 'layout', kind: 'drawing', asset: layout }, ...rest]
+    // A Film (or an ad render) linked into the area offers its chosen frames, after everything asked for and within the
+    // request's 14 (and the model's limit when known): Claude adds those it has a reason for (features/pt-link-anything.clan).
+    const offers = mayOfferPictures(this.s.ui.get()) ? offeredFrames(doc, scopeOf(doc, s.sketchId)) : []
+    const room = Math.min(REQUEST_REFS_MAX, opts.limits?.max ? opts.limits.max : REQUEST_REFS_MAX) - required.length
+    const refs: JobInputRef[] = [...required, ...await frameRefs(this.s.relay, doc, offers, new Set(required.map((r) => r.asset.sha256)), room)]
 
     const noteIds = notes.map((n) => n.nodeId ?? this.noteId(n.elId))
     const live = this.els()

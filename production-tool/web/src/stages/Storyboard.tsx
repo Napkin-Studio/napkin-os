@@ -292,7 +292,7 @@ export function Storyboard() {
         <div className="sh-head">
           <div><small>Storyboard · {ratio} · {targetS} seconds</small><h1>{nodeTitle(sb?.title, 'Storyboard', projectName)}</h1></div>
           <div className="r">{shots.length} {shots.length === 1 ? 'shot' : 'shots'} · {total.toFixed(1)} s
-            <div className="sb-inputs"><ScopeLine nodeId={sb?.id} shotNumber={(id) => shotNumber(doc, id)} /></div></div>
+            <div className="sb-inputs"><ScopeLine nodeId={sb?.id} shotNumber={(id) => shotNumber(doc, id)} shotId={selected} /></div></div>
         </div>
         <SheetNote storyboardId={sb?.id} />
         {error && <div role="alert" className="sb-error">{error}<FrontButtons text={error} /></div>}

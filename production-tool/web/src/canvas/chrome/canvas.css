@@ -223,3 +223,11 @@ button.tray-kind:hover { border-color: var(--tool); }
 .pt-making .pm-ring { flex: none; }
 .overlay-layer .gennode.pt-making.small { gap: .3em; }
 .pt-making.small .pm-w { line-height: 1.15; }
+
+/* "Claude may add pictures" in the send tray (features/pt-link-anything.clan): the Reduce motion switch, with its words. */
+.tray-switch { display: flex; align-items: center; gap: 10px; padding: 2px 2px 0; }
+.tray-switch-words { display: flex; flex-direction: column; flex: 1; min-width: 0; font-size: 12px; line-height: 1.4; }
+.tray-switch-words b { font-weight: 600; }
+.tray-switch-words small { font-size: 11px; color: var(--ink3); }
+.tray-switch .pt-switch:disabled { opacity: 0.5; cursor: not-allowed; }
+.tray-switch .pt-switch:focus-visible { outline: 2px solid var(--tool); outline-offset: 2px; }

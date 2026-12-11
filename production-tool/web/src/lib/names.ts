@@ -3,8 +3,9 @@
 // into the short tags providers need (relay/names.py), so here a name only has
 // to be valid and unique in the document.
 
-import { KEY_RE, VARIANT_RE, type Key, type NamedRef, type ProductionDocument, type RefName, type Variant } from '../contracts/types'
-import { keysList, refsList } from '../model/selectors'
+import { KEY_RE, VARIANT_RE, type Id, type Key, type NamedRef, type ProductionDocument, type RefName, type RefRole, type Sha256, type Variant } from '../contracts/types'
+import { keyNamed, keysList, refsList } from '../model/selectors'
+import { newId } from './ulid'
 
 /** `@maya_laughing` or a bare `@maya` in someone's words (not inside a word or an address). */
 export const MENTION = /(?<![\w@])@([a-z][a-z0-9]{1,23}(?:_[a-z0-9][a-z0-9-]{0,31})?)/g
@@ -104,6 +105,51 @@ export function nameProblem(key: string, variant: string): string | null {
   if (!KEY_RE.test(key)) return 'A name is 2 to 24 letters or digits, starting with a letter.'
   if (!VARIANT_RE.test(variant)) return 'Say what this one shows: front, side, laughing…'
   return null
+}
+
+const STOP = new Set(['a', 'an', 'the', 'of', 'in', 'on', 'at', 'with', 'and', 'for', 'to', 'by', 'from', 'our', 'my', 'some', 'two', 'one'])
+
+/**
+ * A free name for a picture made from words: the first telling word as the key, the role's view, numbered on a clash.
+ * `freshKey` (a picture named as it is linked, features/pt-link-anything.clan): a key no other picture has, numbered
+ * (lighthouse, lighthouse2), so two unnamed frames named from the same words never become one key's two views.
+ */
+export function suggestName(d: ProductionDocument, words: string, role: RefRole, opts: { freshKey?: boolean } = {}): { key: string; variant: string } {
+  const word = (words.toLowerCase().match(/[a-z][a-z0-9]*/g) ?? []).find((w) => w.length > 1 && !STOP.has(w) && !w.startsWith('@')) ?? 'pic'
+  let key = word.slice(0, 16).replace(/^[^a-z]+/, '') || 'pic'
+  if (key.length < 2) key = `${key}x`
+  const refs = refsList(d)
+  if (opts.freshKey) {
+    const used = (k: string) => !!keyNamed(d, k) || refs.some((r) => r.key === k)
+    const stem = key
+    for (let n = 2; used(key); n++) key = `${stem}${n}`
+  }
+  const base = role === 'character' ? 'front' : role === 'location' ? 'wide' : 'main'
+  const taken = new Set(refs.map(nameOf))
+  let variant = base
+  for (let n = 2; taken.has(`${key}_${variant}`); n++) variant = `${base}${n}`
+  return { key, variant }
+}
+
+/** A name as nameAsset and a link's naming take it. */
+export interface PictureName { key: string; variant: string; role: RefRole; label?: string }
+
+/**
+ * Write a named reference for a picture into a draft document (Name this picture, and naming on a link): its key (made
+ * with `role` when new; a ref has its key's role) and the ref, on canvas node `nodeId` when given. The caller checks
+ * the name is free (nameAsset refuses a taken one; suggestName picks a free one).
+ */
+export function putNamedRef(x: ProductionDocument, id: Id, asset: Sha256, name: PictureName, nodeId?: string, now = new Date().toISOString()): void {
+  let k = keyNamed(x, name.key)
+  if (!k) {
+    const kid = newId('key')
+    k = x.keys[kid] = { id: kid, v: 1, field_v: {}, key: name.key, role: name.role }
+  }
+  x.refs[id] = {
+    id, v: 1, field_v: {}, key: name.key, variant: name.variant, role: k.role, asset, named_at: now,
+    ...(name.label?.trim() ? { label: name.label.trim().slice(0, 120) } : {}),
+    ...(nodeId ? { node: nodeId } : {}),
+  }
 }
 
 export function refByName(doc: ProductionDocument, name: RefName): NamedRef | undefined {
