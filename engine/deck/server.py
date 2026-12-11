@@ -2095,14 +2095,16 @@ class Server:
     @staticmethod
     def with_notes(notes: dict):
         """Live only (deck-gate-edits): each stage named in ``notes`` reads its note after its own prompt, on its first call in this segment.
-        Its prompt and schema are untouched; the note is the person's words, never a fact. Returns the undo (None with no notes)."""
+        Its prompt and schema are untouched; the note is the person's words, never a fact. Returns the undo (None with no notes). Stage b
+        reads its note on every call (RT1 22: the insight check's one retry writes the storyline again, and without the note it was written
+        without the person's beats, so the beat they had added was gone from the rewrite)."""
         if not notes:
             return None
         from . import stages
         orig, left, owner = stages._call, dict(notes), threading.get_ident()
 
         def call(stage, user, system):   # documents build side by side: only this run's thread reads its notes
-            extra = left.pop(stage, "") if threading.get_ident() == owner else ""
+            extra = ((left.get if stage == "b" else left.pop)(stage, "")) if threading.get_ident() == owner else ""
             return orig(stage, user + extra if extra else user, system)
         stages._call = call
 

@@ -1467,8 +1467,11 @@ var DeckLogic = (function () {
     var seen = Object.create(null), out = [];
     (Array.isArray(gate.beats) ? gate.beats : []).filter(isObj).forEach(function (b) {
       var key = typeof b.key === 'string' && /^[a-z][a-z0-9_]{0,40}$/.test(b.key) ? b.key : null;
-      if (key === null || seen[key] || !beatWords(b.title)) return;
-      seen[key] = true;
+      // RT1 22: a beat of the person's own the engine kept (key null: added at this gate, or kept through a rewrite around their edits) is
+      // one of the storyline's beats too; it was dropped here, so the rewritten storyline lost it on screen and on the next approve
+      if ((key === null && b.key != null) || (key !== null && seen[key]) || !beatWords(b.title)) return;
+      if (key !== null) seen[key] = true;
+      if (key === null) { out.push({ key: null, title: beatWords(b.title), orig: '', src: str(b.src) || 'Your words · no source yet', basis: 'yours', words: 'yours', carries: [] }); return; }
       out.push({ key: key, title: beatWords(b.title), orig: beatWords(b.title), src: str(b.src), basis: str(b.basis), words: 'agents',
         carries: (Array.isArray(b.carries) ? b.carries : []).filter(function (c) { return isObj(c) && str(c.text).trim(); })
           .map(function (c) { return { text: str(c.text), to: str(c.to) || 'the guardrails slide' }; }) });
@@ -6306,8 +6309,9 @@ var DeckSources = (function () {
   function thenBuild(w) {
     Promise.resolve(w).then(function (ok) {
       if (ok !== false) { startBuild(); return; }
+      REWRITING = null;
       if (view.starting) { view.starting = null; STARTING_FROM = null; render(); }
-    }, function () { toast('Not sent: the deck builder was not asked, because the change was not saved. Try again.', true); });
+    }, function () { REWRITING = null; toast('Not sent: the deck builder was not asked, because the change was not saved. Try again.', true); });
   }
   var LAST_PUT = null;
 
@@ -6333,6 +6337,7 @@ var DeckSources = (function () {
   var MW_API = 'napkin.middleware/1';
   var MW = { configured: typeof fetch === 'function' ? null : false, tries: 0, retrying: false, retryIn: 0 };   // no host to ask: no engine
   var JOB = null; // the build_deck job in flight: { id, state, delay, t, error }
+  var REWRITING = null, REWRITE_FROM = null; // RT1 22: the gate whose rewrite around the person's edits was asked, and the job there was then
   var STARTING_FROM = null; // the job object there was when the person approved a gate: the next one started is that approval's (startingOf)
   var BUSY_JOB = { sending: 1, queued: 1, running: 1 };
   // The host refused the engine's payload (change.applied false): the deck is not in the document, and the person must be told why
@@ -7594,6 +7599,10 @@ var DeckSources = (function () {
     if (JOB && BUSY_JOB[JOB.state]) { toast('The deck builder is still working on this step.'); return; }
     var gid = s.run.gate.id, req = L.gateRequest(s.run, gid, kind, 'You', now(), extra);
     if (!req) { toast(kind === 'own' ? 'Write the line and the sentence first.' : 'That cannot be sent at this sign-off.'); return; }
+    // RT1 22: the beats go with the rewrite ask, so the saved edit is spent: kept, it was made against the storyline the rewrite replaces
+    // and the new one said 'Your earlier edit was made against another storyline'
+    if (kind === 'edit' && gid === 'storyline') req.storyline_edit = null;
+    REWRITING = kind === 'edit' ? gid : null; REWRITE_FROM = JOB;
     var wrote = put({ run: req }, kind + ' ' + gid, 'gate ' + s.run.gate.n + ' of ' + s.run.gate.of + ': sent to the engine');
     toast(said);
     thenBuild(wrote);
@@ -10610,7 +10619,11 @@ var DeckSources = (function () {
       if (mwOn() || !mwKnown()) {
         // With an engine behind the document, approving writes only the person's decision. The engine's next stage is then asked for, and
         // what it reports lands as the middleware's change: the page never writes run.state, stages, gate or agent itself.
-        if (JOB && BUSY_JOB[JOB.state]) { toast('The deck builder is still working on this step.'); return; }
+        if (REWRITING === gv.id && (JOB === REWRITE_FROM || (JOB && BUSY_JOB[JOB.state]))) {   // RT1 22: Approve pressed while the agents rewrite did nothing and said nothing
+          toast('The agents are still rewriting the storyline around your edits. Approve once the new storyline is here, so you approve what you have read.', true);
+          return;
+        }
+        if (JOB && BUSY_JOB[JOB.state]) { toast('The deck builder is still working on this step.', true); return; }
         var human = L.humanApproval(runNow(s.run), gv.id, 'You', now(), choice);
         if (!human) { toast('That step cannot be approved from here. Reload the page and try again.'); return; }
         view.pick = null;

@@ -4437,6 +4437,22 @@ test('beat editor: the saved storyline is shown when it was made against this st
   assert.deepEqual(plain([stale.changed, stale.stale]), [false, true])
 })
 
+test('RT1 22: a beat of the person\'s own the engine kept (key null) stays in the storyline shown and in the next approve', () => {
+  const r = storyRun()
+  const beats = [...(r.gate.beats as Record<string, unknown>[]), { n: '04', key: null, title: 'Who would pick up the phone on day one.', src: 'Your words · no source yet', basis: 'yours', words: 'yours' }]
+  const v = L.storyView({ ...r, gate: { ...r.gate, beats } })
+  assert.deepEqual(plain(v.beats.map((b: { key: string | null; words: string }) => [b.key, b.words])), [['reframe', 'agents'], ['barrier', 'agents'], ['proposition', 'agents'], [null, 'yours']])
+  assert.deepEqual(plain([v.changed, v.stale]), [false, false])   // what the engine holds is not a change of the person's to save
+  const moved = { ...v, beats: [v.beats[3], v.beats[0], v.beats[1], v.beats[2]] }
+  assert.deepEqual(plain(L.storyPatch(moved, 'You', 't').storyline_edit.beats[0]), { key: null, title: 'Who would pick up the phone on day one.', words: 'yours' })
+})
+
+test('RT1 22: asking the agents to rewrite around the edits spends the saved edit, and Approve meanwhile says why it waits', () => {
+  const ask = html.slice(html.indexOf('function sendAsk('), html.indexOf('function lineupBody('))
+  assert.match(ask, /kind === 'edit' && gid === 'storyline'\) req\.storyline_edit = null/)
+  assert.match(html, /The agents are still rewriting the storyline around your edits\. Approve once the new storyline is here/)
+})
+
 test('beat editor: the patch is the person\'s beats with whose words they are, null once it is the agents\' again, refused when empty', () => {
   const v = L.storyView(storyRun())
   assert.deepEqual(plain(L.storyPatch(v, 'You', 't')), { storyline_edit: null })
