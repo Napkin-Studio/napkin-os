@@ -3557,9 +3557,9 @@ test('the type caption shows A4 for a tender, and follows the format', () => {
   assert.ok(typeItems(sizeStart({ format: 'full' })).includes('about 10 slides · A4 · pictures: many'))
 })
 
-test('with the recipes off (or not yet known) no A4 is offered as the default: the engine would build 16:9', () => {
+test('with the recipes off no A4 is offered as the default: the engine would build 16:9', () => {
   const off = { recipes: false, offered: ['agency_pitch', 'tender_response', 'investor_seed', 'credentials'] }
-  for (const types of [off, null]) {   // null: the engine has not said yet
+  for (const types of [off]) {
     const t = sizeStart({ format: 'full', deck_type: { id: 'tender_response', by: 'person', at: 't' } }, undefined, types)
     assert.deepEqual(sizeOn(t.app.innerHTML), ['16:9'])
     const h = pickerOf(t.app.innerHTML) + typeItems(t)
@@ -3569,6 +3569,18 @@ test('with the recipes off (or not yet known) no A4 is offered as the default: t
   }
   assert.equal(L.defaultSize(L.cardOf('tender_response'), 'pitch', false), '16:9')
   assert.equal(L.typeCaption(L.cardOf('tender_response'), 'pitch', false), 'up to 18 slides · 16:9 · pictures: none generated')
+})
+
+test('before the engine has said anything, Start marks the type\'s own size the default: a tender and Sent to read are A4 (UAT G6 8)', () => {
+  const t = sizeStart({ format: 'pitch', deck_type: { id: 'tender_response', by: 'person', at: 't' } }, undefined, null)
+  assert.deepEqual(sizeOn(t.app.innerHTML), ['a4'])
+  assert.ok(pickerOf(t.app.innerHTML).includes('To print as a leave-behind (default)'))
+  const r = sizeStart({ format: 'full', deck_type: { id: 'investor_seed', by: 'person', at: 't' } }, undefined, null)
+  assert.deepEqual(sizeOn(r.app.innerHTML), ['a4'])
+  const p = sizeStart({ format: 'pitch', deck_type: { id: 'agency_pitch', by: 'person', at: 't' } }, undefined, null)
+  assert.deepEqual(sizeOn(p.app.innerHTML), ['16:9'])
+  assert.equal(L.recipesOn({}), true)
+  assert.equal(L.recipesOn({ run: { types: { recipes: false } } }), false)
 })
 
 test('schema: look.size refuses a canvas other than 16:9, 4:3 or a4', () => {

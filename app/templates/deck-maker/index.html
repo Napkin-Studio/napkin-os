@@ -1922,8 +1922,13 @@ var DeckLogic = (function () {
     { id: 'a4', short: 'A4', label: 'A4 landscape', note: 'To print as a leave-behind' }
   ];
   function sizeShort(canvas) { for (var i = 0; i < SIZES.length; i++) if (SIZES[i].id === canvas) return SIZES[i].short; return String(canvas); }
-  /** Whether the engine said its deck recipes are on (run.types.recipes, written through the middleware). Unknown is off: the safe side. */
-  function recipesOn(data) { return !!(isObj(data) && isObj(data.run) && isObj(data.run.types) && data.run.types.recipes === true); }
+  /**
+   * Whether the deck recipes are on: false only when the engine said they are off (run.types.recipes, written through the middleware).
+   * Before it has said anything (a new deck: run.types arrives with the first build) they are on, as on every engine we deploy (as
+   * offeredCards reads it). UAT G6 8: 'unknown is off' marked 16:9 the default on Start for a tender and for Sent to read, and the first
+   * build then made A4.
+   */
+  function recipesOn(data) { return !(isObj(data) && isObj(data.run) && isObj(data.run.types) && data.run.types.recipes === false); }
   /** The recipe's size for a card and format: size_read when the deck is sent to be read (format full), else size. No card: a4 for full, else
    *  16:9. ``on`` false (the engine's recipes off): 16:9, since that engine applies no recipe size (an A4 'default' would be a promise it breaks). */
   function defaultSize(card, format, on) {
