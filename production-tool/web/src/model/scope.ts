@@ -63,6 +63,8 @@ export interface ScopeItem {
   through?: Id
   /** A linked text's words (features/canvas-text.clan): the node's input words. */
   words?: string
+  /** A Research node (kind brief, features/pt-upstream-node-open.clan): background for jobs, never the node's brief. */
+  research?: true
   /** A linked Film's (or ad render's) chosen shot frames, in shot order (features/pt-link-anything.clan): offered to
    *  Claude as pictures it may add, never sent as the video. */
   frames?: FilmFrame[]
@@ -287,6 +289,7 @@ function linkItems(d: Doc, l: Link, via: ScopeVia, opts: ScopeOptions, through?:
     case 'brief': {
       // A Brief node (features/brief-node.clan): "Brief · First Light brief · v2".
       const b = d.briefs?.[e.id]
+      if (b?.research) return [{ ...base, kind: 'brief', id: e.id, research: true, label: `Research · ${b.title} · v${b.source.version}` }]
       return b ? [{ ...base, kind: 'brief', id: e.id, label: b.route ? `${routesAppName(b.source.app_id)} · ${b.route.name} · v${b.route.version ?? 1}` : `Brief · ${b.title} · v${b.source.version}` }] : []
     }
     case 'brand_clan': {
@@ -317,8 +320,9 @@ export function scopeOf(d: Doc, nodeId: Id, opts: ScopeOptions = {}): ScopeItem[
   const add = (it: ScopeItem) => {
     const k = `${it.kind}:${it.id}`
     if (seen.has(k)) return
-    // One brief per node: its own link first, else the nearest upstream; any other is not in scope.
-    if (it.kind === 'brief' && items.some((x) => x.kind === 'brief')) return
+    // One brief per node: its own link first, else the nearest upstream; any other is not in scope. A Research node is not a
+    // brief: it never takes the brief's place, nor is it kept out by one (features/pt-upstream-node-open.clan).
+    if (it.kind === 'brief' && !it.research && items.some((x) => x.kind === 'brief' && !x.research)) return
     seen.add(k)
     items.push(it)
   }
@@ -346,10 +350,10 @@ export function scopeOf(d: Doc, nodeId: Id, opts: ScopeOptions = {}): ScopeItem[
   }
   // A Format set made from a video (its master: the video, or an ad render of it) reads that video's brief, as
   // a Storyboard reads its Script's; an explicit link into the set overrides it (owner 2026-11-18, features/brief-node.clan).
-  if (kind === 'format_set' && !items.some((x) => x.kind === 'brief')) {
+  if (kind === 'format_set' && !items.some((x) => x.kind === 'brief' && !x.research)) {
     const m = d.format_sets?.[nodeId]?.master
     const film = m?.kind === 'video' ? m.id : m?.kind === 'render' ? d.renders?.[m.id]?.video_id : undefined
-    const carried = film && d.videos?.[film] ? scopeOf(d, film, opts).find((x) => x.kind === 'brief') : undefined
+    const carried = film && d.videos?.[film] ? scopeOf(d, film, opts).find((x) => x.kind === 'brief' && !x.research) : undefined
     if (carried) add({ ...carried, via: 'upstream', through: film })
   }
     // The node's own text: its shots (action, direction, beats) and, for a script, its scenes.
