@@ -9,7 +9,7 @@ import pytest
 from napkin import registry
 from napkin.capabilities import Capabilities
 from napkin.model import ModelPort
-from napkin.pipeline.ask import SYSTEM, Asker, validate
+from napkin.pipeline.ask import SYSTEM, Asker, check_again, validate
 from napkin.pipeline.research import Researcher
 from napkin.util import TaskError
 
@@ -436,3 +436,164 @@ def test_without_jev_a_gap_carries_no_cause_it_cannot_show(store):
                             model=FakeModel({"ask_answer": answering(missing=["TV share"])}))
     rec = change["data_patch"]["asks"][result["ask"]]
     assert rec["gaps"] == [{"text": "TV share", "cause": None}]
+
+
+# -- searching when it should, and not burning the same empty search twice (UAT 2026-12-11) ------------
+
+class GroundedJev(FakeJev):
+    """FakeJev whose grounded score (call 1's noul) is `grounded`."""
+
+    def __init__(self, *answers, grounded=0.9, **kw):
+        super().__init__(*answers, **kw)
+        self.grounded = grounded
+
+    def ask(self, state, questions):
+        out = super().ask(state, questions)
+        if "grounded" in out:
+            out["grounded"] = self.grounded
+        return out
+
+
+class EmptyResearch(FakeResearch):
+    """A search that reads nothing; the service reports what it cost."""
+
+    def __init__(self, cost=0.016):
+        super().__init__()
+        self.cost, self.queries = cost, []
+
+    def search(self, query, lens, market, **kw):
+        self.calls.append((lens, market))
+        self.queries.append(query)
+        return {"sources": [], "trace": {"backend": "fake", "queries": [query], "cost_usd": self.cost}}
+
+
+class SeeingResearch(FakeResearch):
+    """FakeResearch that keeps each query and reports a cost."""
+
+    def __init__(self):
+        super().__init__()
+        self.queries = []
+
+    def search(self, query, lens, market, **kw):
+        self.queries.append(query)
+        out = super().search(query, lens, market, **kw)
+        out["trace"]["cost_usd"] = 0.02
+        return out
+
+
+GAPS_ON = SimpleNamespace(reuse_days=30, research_concurrency=2, ask_search_gaps=True, ask_grounded_min=0.5)
+GAPS_OFF = SimpleNamespace(reuse_days=30, research_concurrency=2, ask_search_gaps=False, ask_grounded_min=0.5)
+
+
+def asking(store, clan, q="What were the animated-story results?", jev=None, research=None, missing=(),
+           settings=GAPS_ON, again=False, hint=None, lens="media_spend"):
+    caps = caps_for(store, model=FakeModel({"ask_answer": answering(missing=missing)}), research=research, jev=jev)
+    result, change, _ = Asker(DOC, "3", clan, "t@1.0", caps, q, lens, settings, again=again,
+                              hint=hint).run()
+    return result, change, next(iter(change["data_patch"]["asks"].values()))
+
+
+def with_asks(clan, *recs):
+    asks = dict((clan["data"].get("asks") or {}))
+    asks.update({r["id"]: r for r in recs})
+    return dict(clan, data=dict(clan["data"], asks=asks))
+
+
+def test_an_answer_that_lists_what_it_lacks_searches_though_jev_says_answered(store):
+    clan = researched(store)
+    research = FakeResearch()
+    result, change, rec = asking(store, clan, jev=GroundedJev(0.96), research=research,
+                                 missing=["Any animated-story ad or its results"])
+    assert research.calls and result["searched"] and rec["searched"]
+    why = str(change["decisions"][0]["reasoning"])
+    assert "Any animated-story ad or its results" in why and "the answer lists something it lacks" in why
+    # the setting off: jev's status alone decides, as before
+    r2 = FakeResearch()
+    _, ch2, rec2 = asking(store, clan, jev=GroundedJev(0.96), research=r2, missing=["Any animated-story ad"],
+                          settings=GAPS_OFF)
+    assert r2.calls == [] and not rec2["searched"] and "found_nothing" not in rec2
+    assert "jev's status decides" in str(ch2["decisions"][0]["reasoning"])
+
+
+def test_an_answer_that_rests_little_on_what_it_cites_searches(store):
+    clan = researched(store)
+    research = FakeResearch()
+    _, change, rec = asking(store, clan, jev=GroundedJev(0.96, grounded=0.24), research=research)
+    assert research.calls and rec["searched"]
+    why = str(change["decisions"][0]["reasoning"])
+    assert "0.24" in why and "under the bar of 0.50" in why
+    # grounded at the bar, answered, nothing missing: no search
+    r2 = FakeResearch()
+    _, _, rec2 = asking(store, clan, jev=GroundedJev(0.96, grounded=0.5), research=r2)
+    assert r2.calls == [] and not rec2["searched"]
+
+
+def test_a_search_that_adds_nothing_says_so_with_its_cost(store):
+    clan = researched(store)
+    research = EmptyResearch(cost=0.016)
+    _, _, rec = asking(store, clan, jev=GroundedJev(0.96), research=research, missing=["Any animated-story ad"])
+    assert rec["searched"] and rec["found_nothing"] is True and rec["new_facts"] == []
+    # jev still says answered after the search, so one search was enough to try
+    assert len(rec["searches"]) == 1 and rec["searched_cost"] == pytest.approx(0.016)
+    assert rec["missing"] == ["Any animated-story ad"]
+    # a search that found facts is not "nothing found"
+    _, _, rec2 = asking(store, clan, jev=GroundedJev(0.2, 0.9), research=SeeingResearch(),
+                        lens="market_structure")
+    assert rec2["found_nothing"] is False and rec2["new_facts"] and rec2["searched_cost"] > 0
+
+
+def test_the_same_question_after_an_empty_search_does_not_search_again(store):
+    clan = researched(store)
+    _, _, first = asking(store, clan, jev=GroundedJev(0.96), research=EmptyResearch(),
+                         missing=["Any animated-story ad"])
+    assert first["found_nothing"]
+    clan2 = with_asks(clan, first)
+    research = FakeResearch()
+    # same words: case, punctuation and spacing do not matter
+    result, change, rec = asking(store, clan2, q="  what were the ANIMATED story results ", jev=GroundedJev(0.96),
+                                 research=research, missing=["Any animated-story ad"])
+    assert research.calls == [] and not result["searched"] and not rec["searched"]
+    assert rec["already_searched"] == {"at": first["answered_at"], "sources": 0, "searches": 1}
+    assert "found_nothing" not in rec and rec["missing"] == ["Any animated-story ad"]
+    why = str(change["decisions"][0]["reasoning"])
+    assert "already searched, nothing found" in why and "does not search the same question again" in why
+    # another lens, or other words, is another question
+    r3 = FakeResearch()
+    caps = caps_for(store, model=FakeModel({"ask_answer": answering(missing=["x"])}), research=r3,
+                    jev=GroundedJev(0.96))
+    Asker(DOC, "3", clan2, "t@1.0", caps, first["question"], "brands_positioning", GAPS_ON).run()
+    assert r3.calls
+
+
+def test_searching_again_with_a_pointer_leaves_out_what_was_read(store):
+    clan = researched(store)
+    q = "What were the animated-story results?"
+    read = ["https://www.cso.ie/en/media_spend/ie", "https://www.simi.ie/media_spend-ie"]
+    earlier = {"id": "ask_EARLIER1", "question": q, "lens": "media_spend", "in_section": True,
+               "asked_lens": "media_spend", "searches": [{"focus": q, "sources": 2, "urls": read, "facts": 0}],
+               "new_facts": [], "web_sources": 2, "searched": True, "found_nothing": True,
+               "answer": [], "missing": ["Any animated-story ad"], "status": "not_found",
+               "asked_at": "2026-12-11T10:00:00Z", "answered_at": "2026-12-11T10:00:04Z"}
+    clan2 = with_asks(clan, earlier)
+    held = FakeResearch()
+    _, _, rec0 = asking(store, clan2, q=q, jev=GroundedJev(0.96), research=held, missing=["Any animated-story ad"])
+    assert held.calls == [] and rec0["already_searched"]["sources"] == 2
+    research = SeeingResearch()
+    result, change, rec = asking(store, clan2, q=q, jev=GroundedJev(0.96), research=research,
+                                 missing=["Any animated-story ad"], again=True, hint="Brand X's YouTube channel")
+    assert research.calls and result["searched"] and "already_searched" not in rec
+    assert all("Look in: Brand X's YouTube channel" in x for x in research.queries)
+    assert all("Look in: Brand X's YouTube channel" in s["focus"] for s in rec["searches"])
+    assert rec["again"] is True and rec["hint"] == "Brand X's YouTube channel"
+    # the port cannot exclude pages: what earlier searches read is dropped before pinning, and counted
+    assert rec["left_out"] >= 2 and not set(read) & {u for s in rec["searches"] for u in s["urls"]}
+    assert rec["found_nothing"] is True and rec["new_facts"] == []
+    assert "The person asked to search again, looking in: Brand X" in str(change["decisions"][0]["reasoning"])
+
+
+def test_again_and_hint_are_checked():
+    assert check_again({}) == (False, None)
+    assert check_again({"again": True, "hint": "  a  site "}) == (True, "a site")
+    for bad_inp in ({"again": "yes"}, {"hint": 7}, {"hint": "x" * 301}):
+        with pytest.raises(TaskError):
+            check_again(bad_inp)

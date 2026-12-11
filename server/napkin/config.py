@@ -58,6 +58,10 @@ see any of it.
   NAPKIN_LAYERS_AGENCY_DSN_<SLUG>  one agency's database, DSN or secret JSON (wins over the template);
                                <SLUG> upper case, '-' as '_': NAPKIN_LAYERS_AGENCY_DSN_DEV_AGENCY for org/dev-agency
   NAPKIN_REUSE_DAYS            a layer fact younger than this is reused, not re-researched (30)
+  NAPKIN_ASK_SEARCH_GAPS       a question also searches when its first answer lists something missing
+                               or jev's grounded score is under NAPKIN_ASK_GROUNDED_MIN (1; 0 = only
+                               when jev says it is not answered)
+  NAPKIN_ASK_GROUNDED_MIN      the grounded score under which a question searches (0.5)
   NAPKIN_DEV_ORG / NAPKIN_DEV_BRAND  the fixed development tenant (org/dev-agency, brand/dev-brand)
   NAPKIN_TOKEN                 when set, requests must carry it (Bearer or x-api-key)
   NAPKIN_PIPELINES             ':'-separated pipeline.yaml files resolved at startup
@@ -127,6 +131,8 @@ class Settings:
     layers_agency_dsn: str | None = None
     layers_agency_dsns: dict = field(default_factory=dict)
     reuse_days: int = 30
+    ask_search_gaps: bool = True
+    ask_grounded_min: float = 0.5
     org: str = "org/dev-agency"
     brand: str = "brand/dev-brand"
     token: str | None = None
@@ -195,6 +201,8 @@ class Settings:
                    layers_agency_dsns={k[len("NAPKIN_LAYERS_AGENCY_DSN_"):].lower(): v for k, v in os.environ.items()
                                        if k.startswith("NAPKIN_LAYERS_AGENCY_DSN_") and v},
                    reuse_days=int(e("NAPKIN_REUSE_DAYS") or 30),
+                   ask_search_gaps=(e("NAPKIN_ASK_SEARCH_GAPS") or "1").strip().lower() not in ("0", "false", "no", "off"),
+                   ask_grounded_min=float(e("NAPKIN_ASK_GROUNDED_MIN") or 0.5),
                    org=e("NAPKIN_DEV_ORG") or "org/dev-agency",
                    brand=e("NAPKIN_DEV_BRAND") or "brand/dev-brand", token=e("NAPKIN_TOKEN") or None,
                    pipelines=[p for p in pipes.split(":") if p] if pipes is not None else _default_pipelines(),
