@@ -5587,20 +5587,44 @@ var DeckSlide = (function () {
     return { answers: answers, section: str(sl.section), beat: beats.indexOf(sl.title) >= 0, added: added };
   }
   function layoutName(id) { var t = str(id).replace(/_/g, ' ').trim(); return t ? t.charAt(0).toUpperCase() + t.slice(1) : ''; }
-  /** The layout the slide is drawn in, the other layouts it fits (up to four) and the person's swap: { id, name, mine, alternatives }. */
+  /**
+   * The person's layout pick for a slide (look.layouts), found by the slide's identity (look.layout_keys) when the slides were renumbered
+   * since; '' for none. A pick whose key names another slide now is that slide's, never this one's.
+   */
+  function swapOf(data, sid) {
+    var look = isObj(data) && isObj(data.look) ? data.look : {}, lays = isObj(look.layouts) ? look.layouts : {}, keys = isObj(look.layout_keys) ? look.layout_keys : {};
+    var k = DeckBooth.slideKey(data, sid), hit = '';
+    if (k) Object.keys(lays).forEach(function (x) { if (keys[x] === k && typeof lays[x] === 'string') hit = lays[x]; });
+    if (hit) return hit;
+    return typeof lays[sid] === 'string' && (!keys[sid] || !k || keys[sid] === k) ? lays[sid] : '';
+  }
+  /**
+   * The layout the slide is drawn in, the other layouts it fits (up to four) and the person's swap: { id, name, mine, alternatives, swap,
+   * swapName, state }. state (G3 57): '' (no pick, or drawn in it), 'waiting' (picked since the files were made: Update the files draws it)
+   * or 'refused' (the last build could not draw it; why says so).
+   */
   function layoutOf(data, sid) {
     var sl = deckOf(data).slides[sid], lay = isObj(sl) && isObj(sl.layout) ? sl.layout : null;
-    var look = isObj(data) && isObj(data.look) && isObj(data.look.layouts) ? data.look.layouts : {};
     if (!lay || !str(lay.id)) return null;
-    var swap = typeof look[sid] === 'string' ? look[sid] : '';
-    return { id: str(lay.id), name: layoutName(lay.id), mine: !!swap || lay.chosen_by === 'person', swap: swap,
+    var swap = swapOf(data, sid), rec = isObj(deckOf(data).meta.layout_picks) ? deckOf(data).meta.layout_picks[sid] : null;
+    var state = !swap || swap === str(lay.id) ? '' : isObj(rec) && rec.id === swap && rec.status === 'refused' ? 'refused' : 'waiting';
+    return { id: str(lay.id), name: layoutName(lay.id), mine: (!!swap && !state) || (!swap && lay.chosen_by === 'person'), swap: swap, swapName: layoutName(swap), state: state,
+      why: state === 'refused' ? str(rec.why) : '',
       alternatives: arr(lay.alternatives).filter(function (a) { return /^[a-z][a-z0-9_]{2,31}$/.test(str(a)) && a !== lay.id; }).slice(0, 4).map(function (a) { return { id: a, name: layoutName(a) }; }) };
   }
-  /** The person's layout for a slide (look.layouts), or null to go back to the one the deck picked. */
-  function layoutPatch(sid, id) {
+  /** The person's layout for a slide (look.layouts, with the slide's identity in look.layout_keys when data is given), or null to go back to the one the deck picked. */
+  function layoutPatch(sid, id, data) {
     if (!SID.test(str(sid)) || (id !== null && !/^[a-z][a-z0-9_]{2,31}$/.test(str(id)))) return null;
     var o = {}; o[sid] = id;
-    return { look: { layouts: o } };
+    var k = data ? DeckBooth.slideKey(data, sid) : '', out = { look: { layouts: o } };
+    if (k) { var kk = {}; kk[sid] = id === null ? null : k; out.look.layout_keys = kk; }
+    return out;
+  }
+  /** G3 57: the layout picks the files do not show yet (picked since the last build, not refused by it): each is a change. */
+  function layoutsWaiting(data) {
+    var n = 0;
+    deckOf(data).order.forEach(function (sid) { var l = layoutOf(data, sid); if (l && l.state === 'waiting') n++; });
+    return n;
   }
 
   // ── History, for this slide ──
@@ -5671,6 +5695,7 @@ var DeckSlide = (function () {
     });
     count('rewrites', arr(reviewOf(data).rewrites).filter(isObj));
     count('appendix', movesOf(data));
+    n.edits += layoutsWaiting(data);   // G3 57: a layout pick is a change too, until a build draws it (or says why it could not)
     return { total: n.edits + n.rewrites + n.appendix, edits: n.edits, rewrites: n.rewrites, appendix: n.appendix, stamped: isObj(b), notApplied: notApplied };
   }
 
@@ -8939,6 +8964,8 @@ var DeckSources = (function () {
       (why.section ? '<p class="note" data-why-section>In the story: ' + esc(why.section) + (why.beat ? ', a beat of the storyline you signed off' : '') + '.</p>' : '') +
       (why.added ? bnote('Added at your request from Held back.') : '') + (st.inAppendix && !st.mine ? bnote('In the appendix: kept for questions, not presented.') : '');
     var layBody = lay ? '<p class="bv-p" data-layout="' + esc(lay.id) + '">Drawn as <b>' + esc(lay.name) + '</b>' + (lay.mine ? ', your pick' : '') + '.</p>' +
+      (lay.state === 'waiting' ? '<p class="note" data-layout-state="waiting">Your pick: <b>' + esc(lay.swapName) + '</b>. Not in the files yet: Update the files draws the slide in it.</p>'
+        : lay.state === 'refused' ? '<p class="note" data-layout-state="refused">Your pick, <b>' + esc(lay.swapName) + '</b>, was not applied: ' + esc(lay.why) + '.</p>' : '') +
       (lay.alternatives.length || lay.swap ? '<div class="bv-acts" data-layout-alts>' + lay.alternatives.map(function (x) {
         return '<button type="button" class="btn sm" data-slide-act="layout" data-sid="' + esc(sid) + '" data-layout-id="' + esc(x.id) + '"' + off + '>' + esc(x.name) + '</button>';
       }).join('') + (lay.swap ? '<button type="button" class="btn sm" data-slide-act="layout" data-sid="' + esc(sid) + '" data-layout-id=""' + off + '>The deck’s own pick</button>' : '') + '</div>' +
@@ -9105,8 +9132,8 @@ var DeckSources = (function () {
       } else if (k === 'again-undo') {
         p = SL.undoAgainPatch(data(), sid, by, at); act = 'undo make slide again ' + sid; why = label; said = 'Undone. The deck builds again with this slide’s words as they were.';
       } else if (k === 'layout') {
-        p = SL.layoutPatch(sid, a.layoutId || null); act = 'layout ' + sid + ': ' + (a.layoutId || 'the deck’s own pick'); why = 'look';
-        said = 'Layout changed. The deck builds again to draw it.';
+        p = SL.layoutPatch(sid, a.layoutId || null, data()); act = 'layout ' + sid + ': ' + (a.layoutId || 'the deck’s own pick'); why = 'look';
+        said = a.layoutId ? 'Layout picked. Update the files to draw the slide in it.' : 'Back to the deck’s own pick. Update the files to draw it.';
       } else if (k === 'notes-save') {
         p = SL.notesPatch(data(), sid, text, by, at); act = 'speaker notes ' + sid; why = 'written by hand';
         said = 'Saved. Your notes go into the downloads when you update the files.';   // the foot of the slide view has the button

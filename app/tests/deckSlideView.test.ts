@@ -116,7 +116,7 @@ test('Built from, Why this slide and Layout read the whole slide', () => {
   const d = doc()
   assert.deepEqual(plain(S.builtFrom(d, 's02')), { sources: [{ where: 'A research finding', text: '3 in 5 shoppers keep a glass jar for a year.' }], missing: 0, figures: 2, untraced: ['Refills up 20% in a year.'] })
   assert.deepEqual(plain(S.whyOf(d, 's02')), { answers: ['Make refills the habit'], section: 'The story', beat: false, added: false })
-  assert.deepEqual(plain(S.layoutOf(d, 's03')), { id: 'big_statement', name: 'Big statement', mine: false, swap: '', alternatives: [{ id: 'cards', name: 'Cards' }, { id: 'quote_led', name: 'Quote led' }] })
+  assert.deepEqual(plain(S.layoutOf(d, 's03')), { id: 'big_statement', name: 'Big statement', mine: false, swap: '', swapName: '', state: '', why: '', alternatives: [{ id: 'cards', name: 'Cards' }, { id: 'quote_led', name: 'Quote led' }] })
   assert.equal(S.layoutOf(d, 's04'), null, 'not laid out yet')
   assert.deepEqual(plain(S.layoutPatch('s03', 'cards')), { look: { layouts: { s03: 'cards' } } })
   assert.deepEqual(plain(S.layoutPatch('s03', null)), { look: { layouts: { s03: null } } })
@@ -386,4 +386,28 @@ test('G3 62: an older Make this slide again (no slide_key) is found on the slide
   assert.equal(S.againRows(d, 's03').undoable, 'ed_old')
   assert.equal(S.againRows(d, 's04').rows.length, 0)
   assert.ok(S.history(d, 's03').some((r: Fx) => /Made this slide again/.test(r.text)))
+})
+
+test('G3 57: a layout pick is a change until a build draws it, follows its slide, and a refused one says why', () => {
+  const d = doc()
+  d.deck.meta.slide_keys = { s01: 'kcover', s02: 'kjars', s03: 'kkeep', s04: 'kclose' }
+  d.deck.meta.built_review = { edits: [], rewrites: [], appendix: [] }
+  assert.deepEqual(plain(S.layoutPatch('s03', 'cards', d)), { look: { layouts: { s03: 'cards' }, layout_keys: { s03: 'kkeep' } } })
+  d.look = { layouts: { s03: 'cards' }, layout_keys: { s03: 'kkeep' } }
+  const l = S.layoutOf(d, 's03')
+  assert.equal(l.state, 'waiting')
+  assert.equal(l.mine, false, 'not drawn in it yet: never "your pick" on the layout it is drawn in')
+  assert.equal(S.unbuilt(d).total, 1, 'counted as a change not in the files yet')
+  d.deck.slides.s03.layout = { id: 'cards', chosen_by: 'person', alternatives: [] }
+  assert.equal(S.layoutOf(d, 's03').state, '')
+  assert.equal(S.unbuilt(d).total, 0)
+  d.deck.slides.s03.layout = { id: 'big_statement', chosen_by: 'plan', alternatives: [] }
+  d.deck.meta.layout_picks = { s03: { id: 'cards', status: 'refused', why: 'this slide\'s words do not fit that layout' } }
+  assert.equal(S.layoutOf(d, 's03').state, 'refused')
+  assert.equal(S.unbuilt(d).total, 0, 'a refused pick is said, not counted for ever')
+  // renumbered: the slide is s04 now; s03 is another slide
+  d.deck.meta.slide_keys = { s01: 'kcover', s02: 'kjars', s03: 'knew', s04: 'kkeep' }
+  d.deck.slides.s04.layout = { id: 'big_statement', alternatives: [] }
+  assert.equal(S.layoutOf(d, 's04').swap, 'cards')
+  assert.equal(S.layoutOf(d, 's03').swap, '')
 })

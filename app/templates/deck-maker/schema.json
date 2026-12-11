@@ -4144,6 +4144,20 @@
             "pattern": "^[a-z][a-z0-9_]{2,31}$"
           },
           "description": "Slide id to the layout a person swapped to. The runner stamps it as slide.layout with chosen_by person."
+        },
+        "layout_keys": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^s[0-9]{2,3}$"
+          },
+          "additionalProperties": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[A-Za-z0-9_.:-]{1,80}$"
+          },
+          "description": "G3 57: slide id to the identity (deck.meta.slide_keys) of the slide a layout pick was made on, so the build and the page find the slide after a renumbering."
         }
       }
     },

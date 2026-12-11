@@ -607,3 +607,21 @@ def test_slide_keys_are_the_slide_not_its_place_and_ignore_the_persons_words():
     assert len(set(slide_edit.slide_keys(twin).values())) == 2
     # an entry without a key (an older page) is as it was
     assert slide_edit.rekey([{"id": "x", "part": "s02.b0"}], k2) == [{"id": "x", "part": "s02.b0"}]
+
+
+def test_a_layout_pick_reaches_the_plan_on_the_slide_it_was_made_on_and_is_recorded(tmp_path):
+    """G3 57: the page's look.layouts travels as review.layouts; the build finds the slide by its key and says whether it drew it."""
+    from types import SimpleNamespace
+
+    from deck import run_deck, server
+    rv = server.with_layouts({}, {"look": {"layouts": {"s02": "statement_quote", "s09": "BAD"}, "layout_keys": {"s02": "kmine"}}})
+    assert rv == {"layouts": {"s02": {"id": "statement_quote", "slide_key": "kmine"}}}
+    assert server.out_key({}, rv) != server.out_key({}, {}), "a pick is a change: its own out folder"
+    f = tmp_path / "review.json"
+    f.write_text(json.dumps(rv))
+    d = _deck({"s01": _slide("title", "Cover"), "s02": _slide(title="Other"), "s03": _slide(title="Mine")})
+    d["meta"]["slide_keys"] = {"s01": "kc", "s02": "kother", "s03": "kmine"}
+    assert run_deck._review_layouts(SimpleNamespace(review=f), d) == {"s03": "statement_quote"}, "renumbered: the slide that holds the key"
+    d["slides"]["s03"]["layout"] = {"id": "big_statement"}
+    run_deck._record_layout_picks(d, {"s03": "statement_quote"})
+    assert d["meta"]["layout_picks"]["s03"]["status"] == "refused" and "do not fit" in d["meta"]["layout_picks"]["s03"]["why"]

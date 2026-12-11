@@ -389,6 +389,19 @@ def inferred_type(inp: dict, prompt: dict, docs: list) -> str | None:
     return inf["type"]
 
 
+def with_layouts(review: dict, body: dict) -> dict:
+    """G3 57: the person's layout picks (``look.layouts``, slide id to layout id, with ``look.layout_keys``, slide id to the slide's identity
+    across builds) as ``review.layouts`` ``{slide id: {id, slide_key?}}``: the build draws each slide in the layout picked for it (layouts.plan's
+    swaps), and a pick is a change of the person's like an edit (its own out folder, so a pick is never a build that changes nothing).
+    A pick that names no layout (the deck's own pick again) or no slide is left out. ``review`` is not changed."""
+    lk = body.get("look") if isinstance(body.get("look"), dict) else {}
+    picks, keys = lk.get("layouts"), lk.get("layout_keys") if isinstance(lk.get("layout_keys"), dict) else {}
+    got = {sid: {"id": lid, **({"slide_key": keys[sid]} if isinstance(keys.get(sid), str) and re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}", keys[sid]) else {})}
+           for sid, lid in (picks.items() if isinstance(picks, dict) else ())
+           if isinstance(sid, str) and re.fullmatch(r"s\d{2,3}", sid) and isinstance(lid, str) and re.fullmatch(r"[a-z][a-z0-9_]{2,31}", lid)}
+    return {**review, "layouts": got} if got else review
+
+
 def picked_size(body: dict) -> str | None:
     """deck-slide-size: the document's ``look.size.canvas`` (the body's ``look``, or ``inputs.look``), forwarded as --size; None when absent.
     A value that is not a slide size is refused (400), never silently drawn at 16:9."""
@@ -495,10 +508,11 @@ def out_key(inp: dict, review: dict | None = None) -> str:
         v = (review or {}).get(k) if isinstance(review, dict) else None
         # surrogatepass: a lone surrogate the page sent (slide_edit refuses the entry) never stops the key, nor the build
         return hashlib.sha256(json.dumps(v, sort_keys=True, ensure_ascii=False).encode("utf-8", "surrogatepass")).hexdigest()[:12] if isinstance(v, kind) and v else ""
-    eh, ah, vh = h("edits", list), h("appendix", list), h("vouched", dict)
-    if not tm and not pins and not eh and not ah and not vh:
+    eh, ah, vh, lh = h("edits", list), h("appendix", list), h("vouched", dict), h("layouts", dict)
+    if not tm and not pins and not eh and not ah and not vh and not lh:
         return ""
-    key = {"t": tm, "pins": pins, **({"edits": eh} if eh else {}), **({"appendix": ah} if ah else {}), **({"vouched": vh} if vh else {})}   # without them the key is as before, so earlier out folders stay theirs
+    key = {"t": tm, "pins": pins, **({"edits": eh} if eh else {}), **({"appendix": ah} if ah else {}), **({"vouched": vh} if vh else {}),
+           **({"layouts": lh} if lh else {})}   # without them the key is as before, so earlier out folders stay theirs
     return hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()[:8]
 
 
@@ -612,7 +626,7 @@ def validate_request(body: dict, settings: Settings) -> dict:
     return {**lineup_asks(body), "size": size, "make_pictures": make_pictures(body), "picture_cap_raise": picture_cap_raise(body), "add_slides": slide_asks(body), "doc": doc, "inputs": inp, "prompt": prompt, "kind": kind, "format": inp.get("format", "pitch"), "mode": mode,
             "type": prof["id"], "picked": bool(picked_type(inp)), "inferred": guessed, "type_stages": list(prof["stages"]), "confirmed": confirmed_stages(body, inp),
             "approvals": approvals, "render": body.get("render", True) is not False, "marks": marks,
-            "review": body.get("review") if isinstance(body.get("review"), dict) else {}, "approver": str(body.get("approver") or ""),
+            "review": with_layouts(body.get("review") if isinstance(body.get("review"), dict) else {}, body), "approver": str(body.get("approver") or ""),
             "production_upstream": _kept(production_upstream(body), excluded), "production_assets": production_assets(body),
             "members": None if "research" in excluded else members_of(body),
             "research_upstream": None if "research" in excluded else _kept(research_upstream(body), excluded),
@@ -1905,11 +1919,14 @@ class Server:
         edits = edits if isinstance(edits, list) and edits else None
         vouched = (req.get("review") or {}).get("vouched") if isinstance(req.get("review"), dict) else None   # package 65: I vouch for it
         vouched = vouched if isinstance(vouched, dict) and vouched else None
-        if pinned or swaps or pics or yes or edits or vouched:   # the pins (the repair loop leaves them alone), the Production swaps (the picker honours them), the picture actions and the slide edits (slide_edit)
+        lays = (req.get("review") or {}).get("layouts") if isinstance(req.get("review"), dict) else None   # G3 57: the person's layout picks
+        lays = lays if isinstance(lays, dict) and lays else None
+        if pinned or swaps or pics or yes or edits or vouched or lays:   # the pins (the repair loop leaves them alone), the Production swaps (the picker honours them), the picture actions and the slide edits (slide_edit)
             rv = d.out / "review.json"
             rv.parent.mkdir(parents=True, exist_ok=True)
             rv.write_text(json.dumps({**({"pinned": pinned} if pinned else {}), **({"production": swaps} if isinstance(swaps, dict) and swaps else {}),
-                                      **({"pictures": pics} if pics else {}), **({"images": yes} if yes else {}), **({"edits": edits} if edits else {}), **({"vouched": vouched} if vouched else {})}))
+                                      **({"pictures": pics} if pics else {}), **({"images": yes} if yes else {}), **({"edits": edits} if edits else {}), **({"vouched": vouched} if vouched else {}),
+                                      **({"layouts": lays} if lays else {})}))
             argv += ["--review", str(rv)]
         whole = slide_level.request(req.get("review"))   # package 67: Make this slide again and Move to appendix, from the slide view
         if whole:

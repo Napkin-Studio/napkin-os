@@ -105,3 +105,13 @@ def test_fetch_deck_file_hands_the_app_the_client_copy(deck, monkeypatch):
     for bad in ("client/deck.html", "client_deck.json", "client_deck.pdf"):
         st, _ = post(deck, "fetch_deck_file", {"name": bad}, clan)
         assert st == 400, bad
+
+
+def test_the_persons_layout_picks_go_to_the_engine_with_each_slides_identity(deck, monkeypatch):
+    """G3 57: a layout picked in the Booth (look.layouts) was never sent, so the slide was never drawn in it."""
+    fake = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
+    data = deck_data()
+    data["look"] = {"layouts": {"s03": "statement_quote", "s04": "cards"}, "layout_keys": {"s03": "kabc"}}
+    build(deck, Host(data=data, schema=SCHEMA))
+    assert fake.posts[0]["look"] == {"layouts": {"s03": "statement_quote", "s04": "cards"}, "layout_keys": {"s03": "kabc"}}
+    assert bd.layouts_of({"look": {"layouts": {"x": "cards", "s05": "Not An Id"}}}) == ({}, {})

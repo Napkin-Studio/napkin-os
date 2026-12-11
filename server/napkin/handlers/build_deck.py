@@ -134,6 +134,16 @@ def size_of(data: dict) -> str | None:
     return None
 
 
+def layouts_of(data: dict) -> tuple[dict, dict]:
+    """G3 57: the person's layout picks, ``look.layouts`` (slide id to layout id; a null is the deck's own pick again, left out) and
+    ``look.layout_keys`` (slide id to the slide's identity across builds), as the engine reads them. ({}, {}) when there is none."""
+    look = data.get("look") if isinstance(data.get("look"), dict) else {}
+    lays = {k: v for k, v in (look.get("layouts") or {}).items() if isinstance(k, str) and re.fullmatch(r"s\d{2,3}", k)
+            and isinstance(v, str) and re.fullmatch(r"[a-z][a-z0-9_]{2,31}", v)} if isinstance(look.get("layouts"), dict) else {}
+    keys = look.get("layout_keys") if isinstance(look.get("layout_keys"), dict) else {}
+    return lays, {k: v for k, v in keys.items() if k in lays and isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}", v)}
+
+
 def make_pictures_of(data: dict) -> bool | None:
     """deck-picture-controls: the person's 'Make pictures when the deck is short' switch, ``look.make_pictures.on`` (Start); None when they
     never set it (the engine's default, on, applies). Sent as ``look.make_pictures``, a boolean."""
@@ -626,6 +636,11 @@ def start(req, caps, settings, jid):
     mp = make_pictures_of(data)
     if mp is not None:   # deck-picture-controls: the gap-fill switch (absent: the engine's default, on)
         body.setdefault("look", {})["make_pictures"] = mp
+    lays, lkeys = layouts_of(data)
+    if lays:   # G3 57: the person's layout picks (Booth, Layout), with each slide's identity across builds; the engine draws them
+        body.setdefault("look", {})["layouts"] = lays
+        if lkeys:
+            body["look"]["layout_keys"] = lkeys
     cr = picture_cap_raise_of(run)
     if cr is not None:   # the person's one raise of the picture limit: the engine checks it (by, at, usd <= 1.00) and records it once
         body["picture_cap_raise"] = cr
