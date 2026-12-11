@@ -932,6 +932,13 @@ label.note[for="picWords"]{display:block}
   .bar{flex-wrap:wrap;height:auto;padding:8px 16px}
   h1{font-size:34px}
 }
+/* G3 48: from 761 to 1100px Review keeps the Booth beside the slide (two columns); the rail runs across the top, short, and scrolls.
+   One column only below 761px, where a phone has no room for two. */
+@media (min-width:761px) and (max-width:1100px){
+  main.review{grid-template-columns:minmax(0,1fr) minmax(280px,320px)}
+  main.review > .rail{grid-column:1 / -1;max-height:180px;overflow-y:auto}
+  main.review > .side.booth{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto}
+}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 <!-- Package 68: the OS's fields (ClanFields: where a fact or finding came from, opened in the Booth) and the source cards (NapkinSource's

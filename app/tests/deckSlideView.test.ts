@@ -419,3 +419,11 @@ test('G3 66: Built from reads the refs a list point carries, and the footer\'s c
   assert.equal(bf.sources.length, 1, 'the point\'s own source is the slide\'s')
   assert.equal(bf.cites, '[1] [2]')
 })
+
+test('G3 48: from 761 to 1100px Review keeps the Booth beside the slide; one column only below that', () => {
+  const css = /@media \(min-width:761px\) and \(max-width:1100px\)\{([\s\S]*?)\n\}/.exec(html)
+  assert.ok(css, 'a two-column Review between 761 and 1100px')
+  assert.match(css![1], /main\.review\{grid-template-columns:minmax\(0,1fr\) minmax\(280px,320px\)\}/)
+  assert.match(css![1], /main\.review > \.rail\{grid-column:1 \/ -1/)
+  assert.ok(html.indexOf(css![0]) > html.indexOf('.start,.build,.review,.present{grid-template-columns:minmax(0,1fr)'), 'after the one-column rule, and more specific')
+})
