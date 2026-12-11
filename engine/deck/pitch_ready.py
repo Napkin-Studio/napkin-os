@@ -550,7 +550,7 @@ def campaign_name(st: dict) -> str:
 PROJECT_WORDS = 6
 #: A line's head that names the kind of document, never the client ('Invitation to tender: Harbour County Council seeks ...').
 _DOC_HEAD = re.compile(r"(?i)^\s*(?:an?\s+)?(?:invitation\s+to\s+tender|request\s+for\s+(?:proposals?|quotes?|tenders?)|rf[pqi]|itt|tender(?:\s+brief)?|"
-                       r"brief|credentials(?:\s+deck)?|pitch(?:\s+deck)?|chemistry\s+meeting)\s*$")
+                       r"brief)\s*$")
 #: '<client> seeks an agency for its <project>': the subject after the ask.
 _SEEKS = re.compile(r"(?i)\b(?:seeks?|is\s+seeking|wants?|needs?|is\s+looking\s+for|invites?|requires?)\s+(?:an?\s+|the\s+)?(?:[\w-]+\s+)?"
                     r"(?:agency|agencies|partners?|suppliers?|consultancy|studio|team|bids?|tenders?|proposals?|responses?)\s+(?:for|to\s+deliver|to\s+run)\s+"

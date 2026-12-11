@@ -28,12 +28,24 @@ _ROUTES_SCOPE = re.compile(r"\b(?:creative\s+|strategic\s+)?(?:routes|territorie
 ROUTE_HOMES = ["territory_choice", "territory"]
 
 
+#: UAT 2026-12-10 (a credentials deck answered 4 of 6 requirements): 'show them who we are' is answered where the agency shows itself (its
+#: work and its team); 'show work like theirs' where its past work is.
+_WHO_WE_ARE = re.compile(r"(?i)\bwho\s+we\s+are\b|\babout\s+(?:us|the\s+agency)\b|\bwho\s+the\s+agency\s+is\b|\bintroduc\w*\s+(?:us|the\s+agency|ourselves)\b")
+_PAST_WORK = re.compile(r"(?i)\b(?:example|past|previous|relevant|comparable|similar)\s+(?:\w+\s+)?work\b|\bwork\s+like\b|\bcase\s+stud(?:y|ies)\b|\bcredentials\b|\btrack\s+record\b")
+_TEAM_ASK = re.compile(r"(?i)\bwho\s+the\s+team\s+is\b|\bmeet\s+the\s+team\b|\bthe\s+(?:people|team)\s+(?:who|that)\s+(?:would|will)\b")
+
+
 def req_homes(r: dict) -> list:
     """The slide types that answer requirement ``r`` by its kind (REQ_HOME); a scope requirement that asks to see the creative routes
-    (``_ROUTES_SCOPE``) is answered by the routes slides too (ROUTE_HOMES)."""
+    (``_ROUTES_SCOPE``) is answered by the routes slides too (ROUTE_HOMES); one that asks who the agency is (``_WHO_WE_ARE``) by its
+    work and team, one that asks for work like the client's (``_PAST_WORK``) by its work, one that asks who the team is by the team."""
     homes = list(REQ_HOME.get(r.get("kind"), []))
-    if r.get("kind") == "scope" and _ROUTES_SCOPE.search(str(r.get("text") or "")):
+    text = str(r.get("text") or "")
+    if r.get("kind") == "scope" and _ROUTES_SCOPE.search(text):
         homes += [h for h in ROUTE_HOMES if h not in homes]
+    extra = (["credentials", "team"] if _WHO_WE_ARE.search(text) else []) + (["credentials"] if _PAST_WORK.search(text) else []) \
+        + (["team"] if _TEAM_ASK.search(text) else [])
+    homes += [h for h in dict.fromkeys(extra) if h not in homes]
     return homes
 
 
@@ -1911,6 +1923,8 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
                         notes=f"{len(qs)} open questions from the brief; {max(0, len(qs) - LIST_ITEMS)} more in the brief itself." + (f"\n{_more_questions(qs)}" if len(qs) > LIST_ITEMS else "")))
 
     _fill_human_only(S, inp)   # what the person supplied (answers to supply cards, their own documents) fills what a model never invents
+    agency_about(S, inp, profile)   # a credentials deck: 'who we are' from the agency's own material, when it has some
+    fill_on_screen(S, profile)   # a type's core slide still only placeholders: a designed 'for you to fill' slide, its question on what needs you
     meta = {"client": client, "project": project, "agency": agency, "kind": "agency", "format": fmt,
             "stages": {k: (v or {}).get("produced_by") for k, v in st.items()}, **insight_meta, "storyline_order": list(person.get("order") or []) if beats_mine else [],
             "persons_lines": [t for t in (prop_title if psrc == "person" else None, persons_line) if t]}
@@ -2142,6 +2156,7 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
         _add(deck, sl)
     _fill_scoring(deck)
     _scrub_planner_notes(list(deck["slides"].values()))   # the appendix slides added above too (a requirement can quote the brief)
+    scrub_banned(deck)   # a brief's banned phrase is on no slide, even quoted (run_deck scrubs again after stage e and the red team)
     return deck
 
 
@@ -2189,6 +2204,62 @@ INVESTOR_FILL = {
                            ("anyone else on the team or joining with this round", "who else investors back")],
                  "ask": "supply who the founders are, their roles and the experience each brings"},
 }
+
+
+#: An agency core slide the inputs say nothing about, as a 'for you to fill' slide when its type presents it that way (a profile's
+#: fill_on_screen: a credentials deck's team and past work): the title, one card per thing to supply ((what, what to confirm)) and the
+#: question on what needs you. Only the agency's own facts; the engine writes none of them.
+AGENCY_FILL = {
+    "team": {"title": "For you to fill: the team you would work with",
+             "parts": [("each person's name and role on this account", "who does the day-to-day work"),
+                       ("the experience each brings to a brief like this", "what each has done before"),
+                       ("who will be in the room at the meeting", "who presents")],
+             "ask": "supply the people who would do the work: names, roles and the experience each brings"},
+    "credentials": {"title": "For you to fill: who we are and work like this we have done",
+                    "parts": [("a line on who the agency is", "how the agency describes itself"),
+                              ("a comparable piece of work, with its results", "which campaign and what it achieved"),
+                              ("a second comparable piece of work, with its results", "which campaign and what it achieved")],
+                    "ask": "supply a line on who the agency is and two pieces of comparable work with their results"},
+}
+
+
+def agency_about(S: list, inp, profile: dict | None) -> bool:
+    """UAT 2026-12-10 (a credentials deck never said who the agency is): when the person's own documents have a 'Who we are' / 'About us'
+    section (intake.doc_supply 'about'), a credentials deck's past-work slide opens with those lines, whole and cited to the document; its
+    'for you to fill' card on who the agency is goes. Nothing is written when there is no such section."""
+    if not profile or "credentials" not in (profile.get("fill_on_screen") or []):
+        return False
+    got = intake.doc_supply(inp).get("about")
+    sl = next((x for x in S if x["type"] == "credentials"), None)
+    if not got or sl is None:
+        return False
+    lines = [{"text": t, "refs": [got["ref"]], "basis": "sourced"} for t in got["items"][:3]]
+    sl["blocks"] = [{"kind": "bullets", "items": lines}] + list(sl.get("blocks") or [])
+    sl["claims"] = list(sl.get("claims") or []) + [{"text": i["text"], "refs": i["refs"], "basis": "sourced"} for i in lines]
+    sl["about"] = {"basis": "document", "refs": [got["ref"]]}
+    return True
+
+
+def fill_on_screen(S: list, profile: dict | None) -> list:
+    """A core slide whose type the profile presents as 'for you to fill' (fill_on_screen) and that still holds only labelled placeholders
+    becomes the designed 'for you to fill' slide (AGENCY_FILL): one card per thing to supply, the question on what needs you (supply_ask).
+    A slide that opens with the agency's own 'who we are' lines (agency_about) keeps them and asks only for the work. Returns the types."""
+    done = []
+    for sl in S:
+        fill = AGENCY_FILL.get(sl["type"])
+        if not fill or sl["type"] not in ((profile or {}).get("fill_on_screen") or []) or sl.get("status") != "needs_human":
+            continue
+        own = [sl["blocks"][0]] if sl.get("about") else []   # agency_about's lines, first
+        if not own and not _unfilled(sl):
+            continue
+        parts = fill["parts"][1:] if own else fill["parts"]
+        sl["title"] = fill["title"] if not sl.get("about") else "Who we are, and work like this we have done"
+        sl["label"] = sl["title"][:80]
+        sl["blocks"] = own + [{"kind": "bullets", "items": [{"text": _fill_card(p_, c_), "human": True} for p_, c_ in parts]}]
+        sl["supply_ask"] = fill["ask"] if not sl.get("about") else "supply two pieces of comparable work with their results"
+        sl["notes"] = "For you to fill: nothing in the inputs gives this slide, and this deck type always shows it. Supply: " + "; ".join(p_ for p_, _ in parts) + "."
+        done.append(sl["type"])
+    return done
 
 
 def build_investor(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]", fmt: str = "pitch", fit: dict | None = None,
