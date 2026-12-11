@@ -702,6 +702,8 @@ var ClanFields=(function(){
     // A text pin's key ends in a slug of its own value ("key_moment.christmas_the_busiest…"):
     // its label is the kind of thing it is, and the value says the rest.
     var key=String(p.key||''), fam=KEY_FAM[key], seg=key.split('.');
+    // the last part a slug of the value (server/napkin/rules/merge.py _slug): the part before it is the kind (UAT G5, 81)
+    if(p.unit==='text'&&seg.length===2&&/_[0-9a-f]{6}$/.test(seg[1])) seg=[seg[0]];
     var k=fam||slugWords((seg.length>1?(p.unit==='text'?seg[1]:seg.slice(1).join(' ')):seg[0])||'')||'Fact';
     return k.charAt(0).toUpperCase()+k.slice(1)+(p.market?' · '+country(p.market):'');
   }
@@ -1817,12 +1819,12 @@ var ClanFields=(function(){
   }
   // "Keep it private", with what private means, under every review.
   function privBlock(){
-    return '<div class="clf-answers"><button type="button" class="clf-btn big quiet" data-clf="conf">'+LOCK+'Keep it private</button><p class="clf-ex">Private means Napkin never learns from it: it stays out of Napkin’s own search library (RAG), the shared memory (knowledge layers), training, and evals and goldens. Our agents and the AI services we use (Bedrock, Runway) may still read it to do this work. The agency and the client still see it, in every copy and export.</p></div>';
+    return '<div class="clf-answers"><button type="button" class="clf-btn big quiet" data-clf="conf">'+LOCK+'Keep it private</button><p class="clf-ex">Private means Napkin never learns from it: it stays out of Napkin’s own search library, its shared memory, training, and the tests we check our agents against. Our agents and the AI services we use may still read it to do this work. The agency and the client still see it, in every copy and export.</p></div>';
   }
   function confForm(ref,target){
     return '<form class="clf-form" data-clf-form="classify" data-target="'+esc(target)+'"><b>Keep it private</b>'
       +(confidential(ref)?'<p class="clf-muted">It is already private. What you choose now replaces what was chosen before.</p>':'')
-      +'<p class="clf-ex">Napkin never learns from it: not its search library (RAG), not the shared memory (knowledge layers), not training, not evals or goldens. Our agents and the AI services we use (Bedrock, Runway) may still read it to do this work. The agency and the client still see it, in every copy and export.</p>'
+      +'<p class="clf-ex">Napkin never learns from it: not its search library, not its shared memory, not training, not the tests we check our agents against. Our agents and the AI services we use may still read it to do this work. The agency and the client still see it, in every copy and export.</p>'
       +'<label><span>Why keep it private? <span class="req">needed</span></span><textarea name="why" required></textarea></label>'
       +'<div class="clf-err" hidden></div><div class="clf-answers"><button type="submit" class="clf-btn big primary">Keep it private</button><button type="button" class="clf-btn big quiet" data-clf="redraw">Cancel</button></div></form>';
   }
@@ -2196,7 +2198,8 @@ var ClanFields=(function(){
     var qs=obj(p.quotes), srcs=arr(p.sources).filter(function(x){ return /^src_|^human:/.test(x); });
     if(!srcs.length) h+=sec('Where it says so','<p class="rv-none">No source was saved for this.</p>');
     srcs.forEach(function(sid){ var q=qs[sid], rec=sources()[sid], person=rec&&rec.tier==='reviewer-verified', you=person&&isYou(whoOfSrc(rec));
-      var cap=/^human:/.test(sid)?'<p class="rv-src">checked by '+esc(personName(sid))+'</p>':'<p class="rv-src">'+srcBits({id:sid, rec:rec})+'</p>';
+      // a source this document holds no record of (a deck that carried the fact, not its sources): said, never an empty box (UAT G5, 81)
+      var cap=/^human:/.test(sid)?'<p class="rv-src">checked by '+esc(personName(sid))+'</p>':rec?'<p class="rv-src">'+srcBits({id:sid, rec:rec})+'</p>':'<p class="rv-none">The research this came from keeps the details of its source. Open the research to see it.</p>';
       h+=sec(q?(person?(you?'What you said':'What they said'):'What '+srcName(rec)+' says'):'The source','<div class="pv-said">'+cap+(q?(person?pvQuote(saidBy(q,rec),600):rvQuote(q,p)):'')+'</div>'
         +(!rec||person&&!/^https?:\/\//.test(rec.uri||'')?'':'<div class="rv-acts pv-open">'+openSrc(sid)+'</div>')); });
     h+=sec('Confidence','<p>'+confBars(lv)+' <b>'+esc(lvWord(lv))+'</b>'+(p.confidence==='low'?': the agents are not very sure of it.':'.')+'</p>');

@@ -4884,6 +4884,15 @@
         }
       }
     },
+    "projection": {
+      "type": "object",
+      "description": "HOST-WRITTEN, READ-ONLY: the pins, findings and sources the deck's carried research brought, as the host reads them from the merged members. The sources are here so a fact's view names where it came from (UAT G5, 81: The source was empty). No agent or person writes it.",
+      "properties": {
+        "pins": { "type": "object" },
+        "findings": { "type": "object" },
+        "sources": { "type": "object" }
+      }
+    },
     "production": {
       "type": "object",
       "additionalProperties": false,

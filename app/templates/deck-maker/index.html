@@ -5743,6 +5743,10 @@ var DeckSources = (function () {
     var t = textOf(p.label) || textOf(p.claim) || textOf(p.title);
     if (t) return clip(t, 120);
     var segs = str(p.key).split('.').filter(Boolean);
+    // one of a list of statements is keyed by its words and a short hash (server/napkin/rules/merge.py _slug): the card says the
+    // statement itself, never the key ('Dominant code zero sugar positioned as no comp f35b29', UAT G5, 81)
+    var said = textOf(val(p.value));
+    if (said && segs.length > 1 && /_[0-9a-f]{6}$/.test(segs[segs.length - 1])) return clip(said, 90);
     return words(segs.length > 1 ? segs.slice(1).join(' ') : segs[0] || 'A fact') || 'A fact';
   }
   function factText(p) {

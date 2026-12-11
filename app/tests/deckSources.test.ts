@@ -182,3 +182,12 @@ test('UAT G5 (95): a slide’s Built from reads its list items’ refs (the obje
   const sl = { type: 'objective', blocks: [{ kind: 'bullets', items: [{ text: 'Seen as current', refs: ['brief:objectives.attitudinal', 'req:r1'] }, { text: 'Pick up a can', refs: ['brief:objectives.behavioural'] }, 'plain'] }], claims: [] }
   assert.deepEqual(plain(L.refsOf(sl)), ['brief:objectives.attitudinal', 'req:r1', 'brief:objectives.behavioural'])
 })
+
+test('UAT G5 (81): a research statement keyed by its own words is titled with its words, not its key', () => {
+  const d = doc()
+  d.upstream.doc_research.projection.pins.f_TXT1 = { key: 'competitor.dominant_code_zero_sugar_positioned_as_no_comp_f35b29', value: 'Dominant code: zero sugar positioned as no compromise.', unit: 'text', confidence: 'medium' }
+  const c = plain(DS.cardOf(d, 'f_TXT1'))
+  assert.equal(c.title, 'Dominant code: zero sugar positioned as no compromise.')
+  assert.doesNotMatch(c.title, /f35b29|_/)
+  assert.equal(DS.cardOf(d, 'f_AB12').title, 'Refill share', 'a figure keeps the name of what it measures')
+})
