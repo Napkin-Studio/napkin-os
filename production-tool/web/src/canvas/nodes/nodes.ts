@@ -191,8 +191,21 @@ function linkGraph(els: readonly CanvasElement[], doc: ProductionDocument): Link
   // A key's view is an end both as its key and as itself.
   const ends = els.flatMap((e) => [endOf(e, doc), endOf(e, doc, { single: true })]).filter(isEnd)
   const nodes = [...new Map(ends.map((x) => [x.doc.id, { id: x.doc.id, kind: x.core.kind, ...(x.core.role ? { role: x.core.role } : {}), ...(x.core.purpose ? { purpose: x.core.purpose } : {}) }])).values()]
-  const links = Object.values(doc.links ?? {}).map((l) => ({ from: l.from.id, to: l.to.id, role: coreRole(l) }))
-  return { nodes, links }
+  return { nodes, links: [...Object.values(doc.links ?? {}).map((l) => ({ from: l.from.id, to: l.to.id, role: coreRole(l) })), ...implicitRenders(doc)] }
+}
+
+/**
+ * The renders no link records: a film made from the project's storyboard, or from its own shot list, renders it all the
+ * same (model/selectors storyboardOfVideo). The loop rule reads them, so a Film is refused into the storyboard it is made
+ * from, or the script that drives that storyboard, link or not (features/pt-link-anything.clan: "That would make a loop.").
+ */
+function implicitRenders(doc: ProductionDocument): { from: string; to: string; role: CoreRole }[] {
+  const out: { from: string; to: string; role: CoreRole }[] = []
+  for (const v of Object.values(doc.videos ?? {})) {
+    const sb = storyboardOfVideo(doc, v.id)
+    if (sb && !Object.values(doc.links ?? {}).some((l) => l.role === 'renders' && l.from.id === sb.id && l.to.id === v.id)) out.push({ from: sb.id, to: v.id, role: 'renders' })
+  }
+  return out
 }
 
 export type LinkOutcome = { ok: true; link: Link; element: CanvasElement } | { ok: false; reason: string }
@@ -476,7 +489,7 @@ function docLinkGraph(doc: ProductionDocument, extra: readonly LinkEndpoint[] = 
     const x = docEnd(doc, e)
     if (x) nodes.set(e.id, { id: e.id, kind: x.core.kind, ...(x.core.purpose ? { purpose: x.core.purpose } : {}), ...(x.core.role ? { role: x.core.role } : {}) })
   }
-  const links = Object.values(doc.links ?? {}).map((l) => ({ from: l.from.id, to: l.to.id, role: coreRole(l) }))
+  const links = [...Object.values(doc.links ?? {}).map((l) => ({ from: l.from.id, to: l.to.id, role: coreRole(l) })), ...implicitRenders(doc)]
   return { nodes: [...nodes.values()], links }
 }
 
