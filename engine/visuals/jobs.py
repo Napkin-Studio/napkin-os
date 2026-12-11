@@ -145,6 +145,7 @@ def _per_key(manifest: dict, ledger: Ledger | None) -> dict:
             continue
         per[key] = {"price": job_usd(j), "sends": max(1, int(j.get("sends") or 1))}
     counted: dict[str, int] = {}
+    measured: dict[str, float] = {}
     for row in (ledger.lines() if ledger else []):
         k = row.get("key")
         if not k:
@@ -153,8 +154,14 @@ def _per_key(manifest: dict, ledger: Ledger | None) -> dict:
         cur["price"] = max(cur["price"], job_usd(row))
         if row.get("state") == "creating":
             counted[k] = counted.get(k, 0) + 1
+        elif row.get("kind") in ("subjects", "model_call") and isinstance(row.get("usd"), (int, float)) and row["usd"] > 0:
+            measured[k] = max(measured.get(k, 0.0), round(float(row["usd"]), 4))
     for k, n in counted.items():
         per[k]["sends"] = max(per[k]["sends"], n)
+    # A model call's measured figure replaces the estimate its 'creating' line was written with (G2 UAT 2026-12-10: each stage g call of
+    # about $0.005 counted as $0.05, so the picture spend rose $0.10 a rebuild with no picture made).
+    for k, usd in measured.items():
+        per[k]["price"] = usd
     return per
 
 
