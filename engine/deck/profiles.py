@@ -624,16 +624,22 @@ def with_lineup(profile: dict, chosen: list | None = None, extra: list | None = 
     return p
 
 
-def lineup_view(profile: dict, request_types=()) -> dict | None:
+def lineup_view(profile: dict, request_types=(), have=()) -> dict | None:
     """What the storyline sign-off shows (run.lineup): the type's line-up in order, its alternatives and its core slides, each in plain words,
     and ``more``: the slide types a person may have written on request (Add a slide): in the type's menu (spine and appendix), of a kind
-    stage d writes one at a time (``request_types``), and not written for this type already. None for a type with no line-up."""
-    if not profile.get("lineup"):
-        return None
-    wanted = wanted_types(profile) or set()
+    stage d writes one at a time (``request_types``), and not written for this type already.
+
+    A type with no line-up (the agency pitch keeps its own order; G3 29) has no line-up to tick, but Add a slide all the same: its ``more``
+    is the menu's request types the built deck does not hold (``have``: the slide types on the deck and in its reserve). None when it
+    offers none (or stage d does not run for it)."""
     menu = list(dict.fromkeys(list(profile["spine"]) + list(profile.get("appendix") or [])))
-    more = [t for t in menu if t in set(request_types) and t not in wanted] if "d" in profile["stages"] else []
     item = lambda t: {"type": t, "label": slide_words(t)}   # noqa: E731
+    if not profile.get("lineup"):
+        held = set(have or ())
+        more = [t for t in menu if t in set(request_types) and t not in held] if "d" in profile["stages"] else []
+        return {"type": profile["id"], "label": profile["label"], "lineup": [], "alternatives": [], "core": [], "more": [item(t) for t in more]} if more else None
+    wanted = wanted_types(profile) or set()
+    more = [t for t in menu if t in set(request_types) and t not in wanted] if "d" in profile["stages"] else []
     return {"type": profile["id"], "label": profile["label"], "lineup": [item(t) for t in profile["lineup"]],
             "alternatives": [item(t) for t in profile.get("alternatives") or []], "core": list(profile.get("core") or []),
             "more": [item(t) for t in more]}

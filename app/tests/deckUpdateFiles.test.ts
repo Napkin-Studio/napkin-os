@@ -45,12 +45,12 @@ const doc = (over: Fx = {}): Fx => ({
 })
 
 test('the changes newer than the files: counted by the ids the last build took in (deck.meta.built_review), never by words', () => {
-  assert.deepEqual(plain(S.unbuilt(doc())), { total: 0, edits: 0, rewrites: 0, appendix: 0, stamped: false, notApplied: 0 }, 'no change of the person\'s: nothing to update')
+  assert.deepEqual(plain(S.unbuilt(doc())), { total: 0, edits: 0, rewrites: 0, appendix: 0, pictures: 0, stamped: false, notApplied: 0 }, 'no change of the person\'s: nothing to update')
   const review = { edits: [words('ed_1'), words('ed_2', 's02.notes', 'Open on the jar.')], rewrites: [{ id: 'rw_1', part: 's02.b0' }],
     appendix: [{ id: 'ax_1', slide: 's02', title: 'People keep jars', to: 'appendix', by: BY, at: AT }] }
-  assert.deepEqual(plain(S.unbuilt(doc({ review }))), { total: 4, edits: 2, rewrites: 1, appendix: 1, stamped: false, notApplied: 0 }, 'a deck built before the stamp: every change counts')
+  assert.deepEqual(plain(S.unbuilt(doc({ review }))), { total: 4, edits: 2, rewrites: 1, appendix: 1, pictures: 0, stamped: false, notApplied: 0 }, 'a deck built before the stamp: every change counts')
   const built = doc({ review, deck: deck({ built_review: { edits: ['ed_1'], rewrites: ['rw_1'], appendix: [] } }) })
-  assert.deepEqual(plain(S.unbuilt(built)), { total: 2, edits: 1, rewrites: 0, appendix: 1, stamped: true, notApplied: 0 })
+  assert.deepEqual(plain(S.unbuilt(built)), { total: 2, edits: 1, rewrites: 0, appendix: 1, pictures: 0, stamped: true, notApplied: 0 })
   // a line written again is one change: its ask and the entry the page records for it share an id
   const rw = doc({ review: { edits: [{ ...words('rw_2'), op: 'rewrite', by: 'agent:deck' }], rewrites: [{ id: 'rw_2', part: 's02.title' }] }, deck: deck({ built_review: { edits: [], rewrites: [], appendix: [] } }) })
   assert.equal(S.unbuilt(rw).total, 1)

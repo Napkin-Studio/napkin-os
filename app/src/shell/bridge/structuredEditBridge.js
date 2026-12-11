@@ -178,8 +178,11 @@
 
   // Export a standalone document. kind is 'html' | 'pdf'; the host stashes the
   // HTML and the shell runs a native save dialog to pick the destination.
-  function exportDoc(kind, filename, html) {
-    return fetch(clanScheme + '/export', { method: 'POST', body: JSON.stringify({ kind: kind, filename: filename, html: html }) })
+  // opts.file: `html` carries a finished file in base64 (a PDF the app already holds), saved as it is, never printed again.
+  function exportDoc(kind, filename, html, opts) {
+    var body = { kind: kind, filename: filename, html: html };
+    if (opts && opts.file === true) body.file = true;
+    return fetch(clanScheme + '/export', { method: 'POST', body: JSON.stringify(body) })
       .then(function(r) { return r.json(); });
   }
 

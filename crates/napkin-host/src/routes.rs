@@ -880,10 +880,16 @@ fn route(ctx: &Ctx, session: &Session, cfg: &dyn HostConfig, req: HostRequest) -
             // them in base64. The app frame may not download by itself (its
             // sandbox has no allow-downloads), so the file goes the way the PDF
             // goes: stashed here, claimed by the shell, saved by the page.
-            if kind == "pptx" {
+            // A PDF the app already holds (the deck engine's own, drawn from the
+            // PowerPoint) goes the same way, with `file: true`: it is saved as
+            // it is, never printed again (G3: printing a long web deck in
+            // Chromium ran past its deadline on a small server).
+            let ready_pdf = kind == "pdf" && v.get("file").and_then(|x| x.as_bool()) == Some(true);
+            if kind == "pptx" || ready_pdf {
                 #[cfg(feature = "native")]
                 {
-                    return match crate::export::write_temp_bytes_b64(html, ".pptx") {
+                    let suffix = if ready_pdf { ".pdf" } else { ".pptx" };
+                    return match crate::export::write_temp_bytes_b64(html, suffix) {
                         Ok(tmp) => HostResponse::ok_json().with_event(HostEvent::ExportRequest {
                             kind: kind.to_string(),
                             filename: filename.to_string(),

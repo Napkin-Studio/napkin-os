@@ -932,6 +932,13 @@ label.note[for="picWords"]{display:block}
   .bar{flex-wrap:wrap;height:auto;padding:8px 16px}
   h1{font-size:34px}
 }
+/* G3 48: from 761 to 1100px Review keeps the Booth beside the slide (two columns); the rail runs across the top, short, and scrolls.
+   One column only below 761px, where a phone has no room for two. */
+@media (min-width:761px) and (max-width:1100px){
+  main.review{grid-template-columns:minmax(0,1fr) minmax(280px,320px)}
+  main.review > .rail{grid-column:1 / -1;max-height:180px;overflow-y:auto}
+  main.review > .side.booth{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto}
+}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 <!-- Package 68: the OS's fields (ClanFields: where a fact or finding came from, opened in the Booth) and the source cards (NapkinSource's
@@ -4139,12 +4146,17 @@ var DeckLogic = (function () {
     var deck = isObj(x.deck) && isObj(x.deck.slides) ? x.deck : null;
     if (!deck || !presented(deck).length) return null;
     var ap = isObj(run.approvals) && isObj(run.approvals.deck) ? run.approvals.deck : null;
+    // G3: an approval is of the files it saw. A build since (other words, slides moved or made again) is not what was approved: the deck
+    // is open again, said as approved an earlier version, and Approve the deck records a new approval
+    var earlier = ap && approvedEarlier(ap, isObj(deck.meta) ? deck.meta.built_at : '') ? ap : null;
+    if (earlier) ap = null;
     if (!ap && (run.state !== 'done' || isObj(run.gate))) return null;
     var a = AGENTS.approval, c = confirmList(x), t = toSupply(x), ny = needsYou(x);   // package 42: needs, the one count the Booth and the bar say
     var feed = isObj(run.agent) && run.agent.key === 'approval' ? run.agent : null;
     var out = {
       state: ap ? 'approved' : 'open', agent: 'approval', name: a.name, role: a.role,
-      activity: ap ? 'complete' : 'human', word: ap ? 'Approved' : ACTIVITY_WORD.human,
+      activity: ap ? 'complete' : 'human', word: ap ? 'Approved' : earlier ? 'Approved an earlier version' : ACTIVITY_WORD.human,
+      earlier: earlier ? { by: str(earlier.by).trim(), at: str(earlier.at) } : null,
       by: ap ? str(ap.by).trim() : '', at: ap ? str(ap.at) : '', step_index: null, step_total: null,
       to_supply: t.count, verified: c.verified, total: c.total, open: c.open, needs: ny.total, listed: !!ny.top,
       clear: ny.total === 0 && t.count === 0 && c.open === 0
@@ -4161,9 +4173,19 @@ var DeckLogic = (function () {
    * writes the next one). Refused (null) unless the run is done with no gate open and the deck is not yet approved.
    * The patch goes under `run`; stages are copied whole (the store replaces arrays).
    */
-  function approveDeck(run, by, at) {
+  /** G3: whether an approval was given to an earlier build than the deck now holds (its built_at, else its time against the build's). */
+  function approvedEarlier(ap, builtAt) {
+    var b = str(builtAt).trim();
+    if (!isObj(ap) || !b) return false;
+    if (str(ap.built_at).trim()) return str(ap.built_at).trim() !== b;
+    var t = Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/.test(b) ? b : b + 'Z'), g = Date.parse(str(ap.at));
+    return isFinite(t) && isFinite(g) && t > g;
+  }
+  /** opts (G3): { built_at } the build approved (so a later build is not), { again } to approve a newer build over an earlier approval. */
+  function approveDeck(run, by, at, opts) {
+    opts = isObj(opts) ? opts : {};
     if (!isObj(run) || run.state !== 'done' || isObj(run.gate)) return null;
-    if (isObj(run.approvals) && isObj(run.approvals.deck)) return null;
+    if (isObj(run.approvals) && isObj(run.approvals.deck) && !opts.again) return null;
     var stages = (Array.isArray(run.stages) ? run.stages : []).filter(isObj).map(function (s) {
       var o = {};
       Object.keys(s).forEach(function (k) { o[k] = s[k]; });
@@ -4173,6 +4195,7 @@ var DeckLogic = (function () {
     var approvals = {};
     Object.keys(isObj(run.approvals) ? run.approvals : {}).forEach(function (k) { approvals[k] = run.approvals[k]; });
     approvals.deck = { by: by, at: at, decision: 'approve' };
+    if (str(opts.built_at).trim()) approvals.deck.built_at = str(opts.built_at).trim();
     return { stages: stages, approvals: approvals, agent: null, decisions: decisionsOf(run).concat([{ gate: 'deck', kind: 'approve', by: by, at: at }]) };
   }
 
@@ -4292,6 +4315,11 @@ var DeckLogic = (function () {
     var ds = x ? deckApproval(x) : null;
     if (ds && ds.state === 'open') return 'Waiting for your sign-off';
     return 'Not built yet: build the deck first';
+  }
+  /** G3: the PDF file the engine made itself ('deck.pdf', or the client copy's 'client_deck.pdf'), as it is served; '' when it made none. */
+  function enginePdf(ex, client) {
+    var v = isObj(ex) ? ex[client ? 'client_pdf' : 'pdf'] : null, f = isObj(v) ? fileName(v.file) : typeof v === 'string' ? fileName(v) : '';
+    return /\.pdf$/i.test(f) ? (client ? 'client_deck.pdf' : 'deck.pdf') : '';
   }
   function exportRowsOf(ex, hostPdf) {
     return EXPORTS.map(function (f) {
@@ -4839,7 +4867,7 @@ var DeckLogic = (function () {
     excludePatch: excludePatch, freshPatch: freshPatch, partsView: partsView, partsCount: partsCount, estimateOf: estimateOf, WATCH_SYNC_MS: WATCH_SYNC_MS,
     WATCH_SLOW_MS: WATCH_SLOW_MS, watchState: watchState, costSoFar: costSoFar, timeSoFar: timeSoFar,
     makePicturesOf: makePicturesOf, makePicturesPatch: makePicturesPatch, pictureActionPatch: pictureActionPatch, picturePanel: picturePanel, pictureTray: pictureTray, pictureSentLine: pictureSentLine,
-    picturesFromHtml: picturesFromHtml, thumbsFromHtml: thumbsFromHtml, railThumb: railThumb, miniLook: miniLook, miniDark: miniDark, miniForm: miniForm, miniSlide: miniSlide, changedSinceBuilt: changedSinceBuilt, stageView: stageView, slideStep: slideStep, notesPreview: notesPreview, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, clientCopyOf: clientCopyOf, reportLine: reportLine,
+    picturesFromHtml: picturesFromHtml, thumbsFromHtml: thumbsFromHtml, railThumb: railThumb, miniLook: miniLook, miniDark: miniDark, miniForm: miniForm, miniSlide: miniSlide, changedSinceBuilt: changedSinceBuilt, stageView: stageView, slideStep: slideStep, notesPreview: notesPreview, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, enginePdf: enginePdf, clientCopyOf: clientCopyOf, reportLine: reportLine,
     isCostCap: isCostCap, isStopped: isStopped, AGENTS: AGENTS, ACTIVITY_WORD: ACTIVITY_WORD, circleSvg: circleSvg, agentState: agentState, circleSizeFor: circleSizeFor, circleCentreSize: circleCentreSize, circleSays: circleSays, arcPath: arcPath, runView: runView, plainError: plainError, ENGINE_STATE: ENGINE_STATE,
     upstreamSummary: upstreamSummary, startDefaults: startDefaults, readLine: readLine, promptChips: promptChips, stopAllOf: stopAllOf, stopAllPatch: stopAllPatch, historyRows: historyRows, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, docLine: docLine, DOC_TEXT_MAX: DOC_TEXT_MAX, isTextDoc: isTextDoc, docEntry: docEntry, zipHoldsClan: zipHoldsClan, removeDocPatch: removeDocPatch, docRead: docRead, canReadDoc: canReadDoc, docStatus: docStatus, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
     canBuild: canBuild, gapView: gapView, questionState: questionState, answerPatch: answerPatch,
@@ -5321,10 +5349,31 @@ var DeckBooth = (function () {
     var list = arr(b.items).length > 0 || arr(b.rows).length > 0 || arr(b.lines).length > 0;
     return { kind: 'block', label: BLOCK_LABEL[b.kind] || (list ? 'List' : 'Line'), text: str(b.text).trim() ? str(b.text) : L.blockLines(b).join('\n'), refs: arr(b.refs), basis: str(b.basis), chart: b.kind === 'chart' || b.kind === 'table' || list };
   }
-  /** The edits in the document (review.edits) that are well formed, in order. */
+  /** G3 61/62/65: the slide's identity across builds (deck.meta.slide_keys, engine/deck/slide_edit.slide_keys); '' when the deck has none. */
+  function slideKey(data, sid) { var k = deckOf(data).meta.slide_keys; return isObj(k) && typeof k[sid] === 'string' ? k[sid] : ''; }
+  /**
+   * Entries with their slide id put right for this deck (slide_edit.rekey): Move out, Make this slide and Bring back renumber the slides,
+   * so an entry carrying slide_key names the slide that holds that key now. One whose slide the deck no longer holds keeps its id with
+   * gone: true (never shown on another slide); one without a key (an older page) is as it was. Copies only.
+   */
+  function rekey(data, list, field) {
+    var keys = deckOf(data).meta.slide_keys, where = {};
+    if (!isObj(keys)) return list;
+    Object.keys(keys).forEach(function (sid) { if (typeof keys[sid] === 'string') where[keys[sid]] = sid; });
+    return list.map(function (e) {
+      var m = isObj(e) && typeof e.slide_key === 'string' && e.slide_key && typeof e[field] === 'string' ? /^(s\d{2,3})(\..*)?$/.exec(e[field]) : null;
+      if (!m) return e;
+      var now = where[e.slide_key], o;
+      if (now === m[1]) return e;
+      o = Object.assign({}, e);
+      if (now) { o[field] = now + (m[2] || ''); o.moved_from = m[1]; } else { o.gone = true; o[field] = '~' + e[field]; }
+      return o;
+    });
+  }
+  /** The edits in the document (review.edits) that are well formed, in order, each on the slide it was made on (rekey). */
   function editsOf(data) {
     var rv = isObj(data) && isObj(data.review) ? data.review : {};
-    return arr(rv.edits).filter(function (e) { return isObj(e) && typeof e.id === 'string' && typeof e.part === 'string' && OPS[e.op]; });
+    return rekey(data, arr(rv.edits).filter(function (e) { return isObj(e) && typeof e.id === 'string' && typeof e.part === 'string' && OPS[e.op]; }), 'part');
   }
   /**
    * What the last build did with the person's entries (engine/deck/slide_edit.apply, on deck.meta.slide_edits, and
@@ -5386,6 +5435,7 @@ var DeckBooth = (function () {
     var pv = open ? open.value : partValue(data, pid);   // what the person saw: base_sha is its fingerprint, and a words entry's before is it, as the deck holds it
     var e = { id: str(id), part: pid, op: op, before: op !== 'undo' && typeof pv === 'string' && cleanLine(pv) === cleanLine(o.before) ? pv : str(o.before), after: cleanLine(o.after),
       base_sha: open ? open.sha : partSha(data, pid), note: str(o.note).trim().slice(0, 600), by: str(by), at: str(at) };
+    if (slideKey(data, parsePart(pid).slide)) e.slide_key = slideKey(data, parsePart(pid).slide);
     if (!e.after || e.after.length > LINE_MAX) return null;
     if (op === 'words' && e.after === cleanLine(e.before) && !refs.length) return null;
     if (op === 'undo') { if (!o.undoes) return null; e.undoes = str(o.undoes); }
@@ -5403,7 +5453,7 @@ var DeckBooth = (function () {
   /** The asks to write a line again (review.rewrites), and what the engine did with each (run.human.rewrites). */
   function rewritesOf(data) {
     var rv = isObj(data) && isObj(data.review) ? data.review : {};
-    return arr(rv.rewrites).filter(function (r) { return isObj(r) && typeof r.id === 'string' && typeof r.part === 'string'; });
+    return rekey(data, arr(rv.rewrites).filter(function (r) { return isObj(r) && typeof r.id === 'string' && typeof r.part === 'string'; }), 'part');
   }
   function rewriteDone(data) {
     var run = isObj(data) && isObj(data.run) ? data.run : {}, h = isObj(run.human) && isObj(run.human.rewrites) ? run.human.rewrites : {};
@@ -5425,6 +5475,7 @@ var DeckBooth = (function () {
     if (!text || text.length > LINE_MAX) return null;
     var ask = { id: str(id), part: pid, before: text, refs: bp.refs.concat(now.refs).filter(function (r, i, a) { return typeof r === 'string' && a.indexOf(r) === i; }),
       slide: cleanLine(sl.title), base_sha: partSha(data, pid), by: str(by), at: str(at) };
+    if (slideKey(data, p.slide)) ask.slide_key = slideKey(data, p.slide);
     if (cleanLine(note)) ask.note = cleanLine(note).slice(0, 600);
     return { review: { rewrites: [ask] } };   // appended by the host (append_keys), as an edit is
   }
@@ -5435,7 +5486,10 @@ var DeckBooth = (function () {
     rewritesOf(data).forEach(function (r) {
       var h = done[r.id];
       if (have[r.id] || !isObj(h) || h.status !== 'done' || !cleanLine(h.after)) return;
-      out.push({ id: r.id, part: r.part, op: 'rewrite', before: str(r.before), after: cleanLine(h.after), base_sha: str(r.base_sha), note: str(r.note), by: 'agent:deck', at: str(r.at) });
+      var raw = arr((isObj(data.review) ? data.review : {}).rewrites).filter(function (x) { return isObj(x) && x.id === r.id; })[0] || r;   // as asked: the slide id it was made on, with its key
+      var e = { id: r.id, part: str(raw.part), op: 'rewrite', before: str(r.before), after: cleanLine(h.after), base_sha: str(r.base_sha), note: str(r.note), by: 'agent:deck', at: str(r.at) };
+      if (r.slide_key) e.slide_key = str(r.slide_key);
+      out.push(e);
     });
     return out;
   }
@@ -5489,7 +5543,10 @@ var DeckBooth = (function () {
       // the newest entry in force is the one Undo takes back; when it is itself an undo, taking it back puts the change back (Redo). An
       // entry the last build skipped is not on the slide: it says so (Not applied, with why), and Undo never names it.
       var sk = now.skips[e.id], top = !!now.last && now.last.id === e.id;
-      return { id: e.id, who: whoSays(e.by), did: DID[e.op], before: str(e.before), after: str(e.after), note: str(e.note), at: str(e.at), undo: top, redo: top && e.op === 'undo',
+      // G3 63: attaching a source writes a words entry with the same words: it is said as the source attached, never as changed words
+      var src = e.op === 'words' && arr(e.refs).length && cleanLine(e.after) === cleanLine(e.before);
+      var srcName = src ? arr(e.refs).map(function (r) { var c = DeckSources.cardOf(data, r); return c ? str(c.title) : ''; }).filter(Boolean).join(', ') : '';
+      return { id: e.id, who: whoSays(e.by), did: src ? 'Attached a source' + (srcName ? ': ' + srcName : '') : DID[e.op], source: !!src, before: str(e.before), after: str(e.after), note: str(e.note), at: str(e.at), undo: top, redo: top && e.op === 'undo',
         skipped: sk && !sk.quiet ? skipWhy(sk.why) : '', quiet: !!(sk && sk.quiet) };
     });
     // what the newest entry did, for the line under the words (and its Undo): words, a source attached, written again, an undo
@@ -5540,7 +5597,8 @@ var DeckBooth = (function () {
   return { parseRef: parseRef, refFor: refFor, canHide: canHide, step: step, model: model, waiting: waiting, figuresOn: figuresOn, MIN: MIN, ASK_MS: ASK_MS,
     parsePart: parsePart, builtPart: builtPart, partNow: partNow, editPatch: editPatch, undoPatch: undoPatch, rewritePatch: rewritePatch, rewriteOf: rewriteOf,
     rewritesToRecord: rewritesToRecord, editedSlides: editedSlides, partDiff: partDiff, figuresIn: figuresIn, cleanLine: cleanLine, editsOf: editsOf,
-    sha256Hex: sha256Hex, canonJson: canonJson, fingerprint: fingerprint, partValue: partValue, partSha: partSha, partOpen: partOpen, editRecord: editRecord };
+    sha256Hex: sha256Hex, canonJson: canonJson, fingerprint: fingerprint, partValue: partValue, partSha: partSha, partOpen: partOpen, editRecord: editRecord,
+    slideKey: slideKey, rekey: rekey, skipWhy: skipWhy };
 })();
 
 // ── package 67: the slide view's whole-slide actions (Make this slide again, Move to appendix, Built from, Why, Layout, notes) ──────
@@ -5569,8 +5627,10 @@ var DeckSlide = (function () {
     var k = L.appendixOf(dk.raw).ids.indexOf(sid);
     return k >= 0 ? 'Appendix A' + (k + 1) : '';
   }
-  function editsOf(data) { return arr(reviewOf(data).edits).filter(isObj); }
-  function movesOf(data) { return arr(reviewOf(data).appendix).filter(function (m) { return isObj(m) && SID.test(str(m.slide)) && (m.to === 'appendix' || m.to === 'story'); }); }
+  function editsOf(data) { return DeckBooth.rekey(data, arr(reviewOf(data).edits).filter(isObj), 'part'); }   // each on the slide it was made on (G3 61/62)
+  function movesOf(data) { return DeckBooth.rekey(data, arr(reviewOf(data).appendix).filter(function (m) { return isObj(m) && SID.test(str(m.slide)) && (m.to === 'appendix' || m.to === 'story'); }), 'slide'); }
+  /** The entry with the slide's identity across builds (slide_key), so a renumbering never orphans it. */
+  function keyed(data, sid, e) { var k = DeckBooth.slideKey(data, sid); if (k) e.slide_key = k; return e; }
   // an entry's id: the time to the millisecond and the count, so two tabs (each appending) share one only when both write in the same millisecond
   function newId(kind, at, n) { return kind + '_' + str(at).replace(/\D/g, '').slice(0, 17) + '_' + n; }
   /** A whole-slide or notes entry names no version (base_sha ''): the slide's blocks and notes after the lean cut and the repair loop are
@@ -5603,7 +5663,7 @@ var DeckSlide = (function () {
     var sl = deckOf(data).slides[sid], st = appendixState(data, sid);
     if (!isObj(sl) || !okWho(by, at) || (to === 'appendix' ? !st.canMove : to === 'story' ? !st.canBring : true)) return null;
     var list = movesOf(data);   // appended by the host (append_keys ['review.appendix']): only the new move is sent
-    return { review: { appendix: [{ id: newId('ax', at, list.length + 1), slide: sid, title: str(sl.title).slice(0, 300), to: to, by: str(by), at: str(at) }] } };
+    return { review: { appendix: [keyed(data, sid, { id: newId('ax', at, list.length + 1), slide: sid, title: str(sl.title).slice(0, 300), to: to, by: str(by), at: str(at) })] } };
   }
 
   // ── Make this slide again ──
@@ -5612,8 +5672,8 @@ var DeckSlide = (function () {
     var sl = deckOf(data).slides[sid];
     if (!isObj(sl) || !SID.test(sid) || !okWho(by, at)) return null;
     var list = editsOf(data);
-    return { review: { edits: [{ id: newId('ed', at, list.length + 1), part: sid, op: 'slide_again', before: str(sl.title), after: '',
-      base_sha: base(data), note: str(note).trim().slice(0, NOTE_MAX), by: str(by), at: str(at) }] } };
+    return { review: { edits: [keyed(data, sid, { id: newId('ed', at, list.length + 1), part: sid, op: 'slide_again', before: str(sl.title), after: '',
+      base_sha: base(data), note: str(note).trim().slice(0, NOTE_MAX), by: str(by), at: str(at) })] } };
   }
   /**
    * Each Make this slide again on a slide, oldest first: the build's record when it has one ({status, message, before, after, applied,
@@ -5622,9 +5682,14 @@ var DeckSlide = (function () {
   function againRows(data, sid) {
     var meta = deckOf(data).meta, recs = {};
     arr(meta.slide_again).forEach(function (r) { if (isObj(r) && r.id) recs[r.id] = r; });
-    var undos = 0, rows = [];
+    var undos = 0, rows = [], mine = {};
     editsOf(data).forEach(function (e) {
-      if (e.part !== sid) return;
+      // the build's record says which slide it found the ask on (slide_level finds it by its title): an older ask with no slide_key
+      // whose slide was renumbered is still this slide's, and so is its undo
+      var r0 = recs[e.id], here = e.op === 'slide_again' ? (isObj(r0) && SID.test(str(r0.slide)) && !e.slide_key ? r0.slide === sid : e.part === sid)
+        : e.op === 'undo' && e.undoes ? !!mine[str(e.undoes)] : e.part === sid;
+      if (!here) return;
+      if (e.op === 'slide_again') mine[str(e.id)] = true;
       if (e.op === 'undo') {   // the one it names (undoes); from an older page that named none, the latest still in force
         for (var i = rows.length - 1; i >= 0; i--) if (!rows[i].undone && (!e.undoes || rows[i].id === str(e.undoes))) { rows[i].undone = true; break; }
         undos++; return;
@@ -5643,7 +5708,7 @@ var DeckSlide = (function () {
     var top = againRows(data, sid).undoable;
     if (!top || !okWho(by, at)) return null;
     var list = editsOf(data), was = list.filter(function (e) { return e.id === top; })[0] || {};
-    return { review: { edits: [{ id: newId('ed', at, list.length + 1), part: sid, op: 'undo', undoes: top, before: '', after: str(was.before), base_sha: base(data), note: 'Make this slide again, undone', by: str(by), at: str(at) }] } };
+    return { review: { edits: [keyed(data, sid, { id: newId('ed', at, list.length + 1), part: sid, op: 'undo', undoes: top, before: '', after: str(was.before), base_sha: base(data), note: 'Make this slide again, undone', by: str(by), at: str(at) })] } };
   }
 
   // ── Speaker notes, by hand ──
@@ -5663,14 +5728,14 @@ var DeckSlide = (function () {
     var sl = deckOf(data).slides[sid], was = notesNow(data, sid).text, now = str(text).replace(/\s+$/, '');
     if (!isObj(sl) || !okWho(by, at) || now === was || now.length > NOTES_MAX) return null;
     var list = editsOf(data);
-    return { review: { edits: [{ id: newId('ed', at, list.length + 1), part: sid + '.notes', op: 'words', before: was, after: now, base_sha: base(data), note: '', by: str(by), at: str(at) }] } };
+    return { review: { edits: [keyed(data, sid, { id: newId('ed', at, list.length + 1), part: sid + '.notes', op: 'words', before: was, after: now, base_sha: base(data), note: '', by: str(by), at: str(at) })] } };
   }
   /** Undo the person's latest notes change: an undo entry that puts back what was there before it. */
   function undoNotesPatch(data, sid, by, at) {
     var mine = notesEntries(data, sid).filter(function (e) { return e.op === 'words'; }), last = mine[mine.length - 1];
     if (!last || notesNow(data, sid).entry !== str(last.id) || !okWho(by, at)) return null;
     var list = editsOf(data);
-    return { review: { edits: [{ id: newId('ed', at, list.length + 1), part: sid + '.notes', op: 'undo', undoes: str(last.id), before: str(last.after), after: str(last.before), base_sha: base(data), note: 'Notes change undone', by: str(by), at: str(at) }] } };
+    return { review: { edits: [keyed(data, sid, { id: newId('ed', at, list.length + 1), part: sid + '.notes', op: 'undo', undoes: str(last.id), before: str(last.after), after: str(last.before), base_sha: base(data), note: 'Notes change undone', by: str(by), at: str(at) })] } };
   }
 
   // ── Built from, Why this slide, Layout ──
@@ -5682,7 +5747,8 @@ var DeckSlide = (function () {
     L.refsOf(sl).forEach(function (r) { if (isObj(ev[r])) list.push(L.plainEvidence(r, ev[r])); else missing++; });
     var figs = DeckBooth.figuresOn(sl, ev).filter(function (f) { return f.number; });
     var open = figs.filter(function (f) { return !f.traced && (!f.basis || f.basis === 'sourced'); });
-    return { sources: list, missing: missing, figures: figs.length, untraced: open.map(function (f) { return f.text; }) };
+    var fn = arr(sl.footnotes).filter(function (k) { return typeof k === 'number' || (typeof k === 'string' && /^\w{1,6}$/.test(k)); });   // what its footer shows
+    return { sources: list, missing: missing, figures: figs.length, untraced: open.map(function (f) { return f.text; }), cites: fn.map(function (k) { return '[' + k + ']'; }).join(' ') };
   }
   /** Why the slide is in the deck: what in the brief it answers, its place in the story and whether a person asked for it. */
   function whyOf(data, sid) {
@@ -5697,20 +5763,44 @@ var DeckSlide = (function () {
     return { answers: answers, section: str(sl.section), beat: beats.indexOf(sl.title) >= 0, added: added };
   }
   function layoutName(id) { var t = str(id).replace(/_/g, ' ').trim(); return t ? t.charAt(0).toUpperCase() + t.slice(1) : ''; }
-  /** The layout the slide is drawn in, the other layouts it fits (up to four) and the person's swap: { id, name, mine, alternatives }. */
+  /**
+   * The person's layout pick for a slide (look.layouts), found by the slide's identity (look.layout_keys) when the slides were renumbered
+   * since; '' for none. A pick whose key names another slide now is that slide's, never this one's.
+   */
+  function swapOf(data, sid) {
+    var look = isObj(data) && isObj(data.look) ? data.look : {}, lays = isObj(look.layouts) ? look.layouts : {}, keys = isObj(look.layout_keys) ? look.layout_keys : {};
+    var k = DeckBooth.slideKey(data, sid), hit = '';
+    if (k) Object.keys(lays).forEach(function (x) { if (keys[x] === k && typeof lays[x] === 'string') hit = lays[x]; });
+    if (hit) return hit;
+    return typeof lays[sid] === 'string' && (!keys[sid] || !k || keys[sid] === k) ? lays[sid] : '';
+  }
+  /**
+   * The layout the slide is drawn in, the other layouts it fits (up to four) and the person's swap: { id, name, mine, alternatives, swap,
+   * swapName, state }. state (G3 57): '' (no pick, or drawn in it), 'waiting' (picked since the files were made: Update the files draws it)
+   * or 'refused' (the last build could not draw it; why says so).
+   */
   function layoutOf(data, sid) {
     var sl = deckOf(data).slides[sid], lay = isObj(sl) && isObj(sl.layout) ? sl.layout : null;
-    var look = isObj(data) && isObj(data.look) && isObj(data.look.layouts) ? data.look.layouts : {};
     if (!lay || !str(lay.id)) return null;
-    var swap = typeof look[sid] === 'string' ? look[sid] : '';
-    return { id: str(lay.id), name: layoutName(lay.id), mine: !!swap || lay.chosen_by === 'person', swap: swap,
+    var swap = swapOf(data, sid), rec = isObj(deckOf(data).meta.layout_picks) ? deckOf(data).meta.layout_picks[sid] : null;
+    var state = !swap || swap === str(lay.id) ? '' : isObj(rec) && rec.id === swap && rec.status === 'refused' ? 'refused' : 'waiting';
+    return { id: str(lay.id), name: layoutName(lay.id), mine: (!!swap && !state) || (!swap && lay.chosen_by === 'person'), swap: swap, swapName: layoutName(swap), state: state,
+      why: state === 'refused' ? str(rec.why) : '',
       alternatives: arr(lay.alternatives).filter(function (a) { return /^[a-z][a-z0-9_]{2,31}$/.test(str(a)) && a !== lay.id; }).slice(0, 4).map(function (a) { return { id: a, name: layoutName(a) }; }) };
   }
-  /** The person's layout for a slide (look.layouts), or null to go back to the one the deck picked. */
-  function layoutPatch(sid, id) {
+  /** The person's layout for a slide (look.layouts, with the slide's identity in look.layout_keys when data is given), or null to go back to the one the deck picked. */
+  function layoutPatch(sid, id, data) {
     if (!SID.test(str(sid)) || (id !== null && !/^[a-z][a-z0-9_]{2,31}$/.test(str(id)))) return null;
     var o = {}; o[sid] = id;
-    return { look: { layouts: o } };
+    var k = data ? DeckBooth.slideKey(data, sid) : '', out = { look: { layouts: o } };
+    if (k) { var kk = {}; kk[sid] = id === null ? null : k; out.look.layout_keys = kk; }
+    return out;
+  }
+  /** G3 57: the layout picks the files do not show yet (picked since the last build, not refused by it): each is a change. */
+  function layoutsWaiting(data) {
+    var n = 0;
+    deckOf(data).order.forEach(function (sid) { var l = layoutOf(data, sid); if (l && l.state === 'waiting') n++; });
+    return n;
   }
 
   // ── History, for this slide ──
@@ -5718,12 +5808,13 @@ var DeckSlide = (function () {
   function history(data, sid) {
     var rows = [], sl = deckOf(data).slides[sid], t = str(sl && sl.title).trim();
     var when = function (x) { var dd = day(x.at); return 'By ' + who(x.by) + (dd ? ' · ' + dd : ''); };
-    var again = againRows(data, sid).rows, ai = 0;
+    var again = {};
+    againRows(data, sid).rows.forEach(function (r) { again[r.id] = r; });   // the asks on this slide, wherever it was when asked (G3 62)
     editsOf(data).forEach(function (e) {
-      if (e.part === sid && e.op === 'slide_again') {
-        var r = again[ai++] || {};
+      if (e.op === 'slide_again' && again[str(e.id)]) {
+        var r = again[str(e.id)];
         rows.push({ text: 'Made this slide again' + (e.note ? ': “' + str(e.note) + '”' : '') + (r.undone ? ' (undone)' : r.status === 'waiting' ? ' (waits for the next build)' : r.message ? '. ' + r.message : ''), when: when(e), at: str(e.at) });
-      } else if (e.part === sid && e.op === 'undo') rows.push({ text: 'Undid Make this slide again', when: when(e), at: str(e.at) });
+      } else if (e.op === 'undo' && (e.undoes ? again[str(e.undoes)] : e.part === sid)) rows.push({ text: 'Undid Make this slide again', when: when(e), at: str(e.at) });
       else if (e.part === sid + '.notes') rows.push({ text: e.op === 'undo' ? 'Put the speaker notes back' : 'Changed the speaker notes', when: when(e), at: str(e.at) });
       else if (typeof e.part === 'string' && e.part.indexOf(sid + '.') === 0) rows.push({ text: e.op === 'undo' ? 'Undid a change to a line' : 'Changed a line', when: when(e), at: str(e.at) });
     });
@@ -5780,13 +5871,30 @@ var DeckSlide = (function () {
     });
     count('rewrites', arr(reviewOf(data).rewrites).filter(isObj));
     count('appendix', movesOf(data));
-    // a picture approved in place (review.images) reaches the client file only when the deck is built again: each yes the build has not
-    // stamped yet ('asked') is a change to put in the files; one the last build could not take ('not_taken') would be skipped again
-    var pictures = L.pictureApprovals(data).items.filter(function (it) { return it.state === 'asked'; }).length;
+    var pictures = L.pictureApprovals(data).items.filter(function (it) { return it.state === 'asked'; }).length;   // a picture approved in place, not yet built
+    n.edits += layoutsWaiting(data);   // G3 57: a layout pick is a change too, until a build draws it (or says why it could not)
     return { total: n.edits + n.rewrites + n.appendix + pictures, edits: n.edits, rewrites: n.rewrites, appendix: n.appendix, pictures: pictures, stamped: isObj(b), notApplied: notApplied };
   }
 
-  return { label: label, appendixState: appendixState, appendixPatch: appendixPatch, againPatch: againPatch, againRows: againRows, undoAgainPatch: undoAgainPatch,
+  /**
+   * G3 65: each change of the person's the last build could not put on its slide (a loud skip), with where it is and why, newest last:
+   * { id, where ('Slide 05 · Point 2', or 'A slide no longer in the deck'), ref (what to pick to see it: a part or a slide; '' when its
+   * slide is gone), why }. The Booth lists them so the person can find each one. Never throws.
+   */
+  function notApplied(data) {
+    var sk = DeckBooth.editRecord(data).skipped, dk = deckOf(data), out = [];
+    editsOf(data).forEach(function (e) {
+      var x = sk[str(e.id)];
+      if (!x || x.quiet) return;
+      var p = DeckBooth.parsePart(str(e.part)), sid = p ? p.slide : '', at = sid ? label(data, sid) : '';
+      if (e.gone || !at) { out.push({ id: str(e.id), where: 'A slide no longer in the deck', ref: '', why: x.why }); return; }
+      var bp = p.kind === 'notes' ? { label: 'Speaker notes' } : p.kind === 'slide' ? { label: 'The whole slide' } : DeckBooth.builtPart(dk.slides[sid], e.part);
+      out.push({ id: str(e.id), where: at + (bp ? ' · ' + bp.label : ''), ref: bp && p.kind !== 'notes' && p.kind !== 'slide' ? 'part:' + e.part : 'slide:' + sid, why: x.why });
+    });
+    return out;
+  }
+
+  return { label: label, appendixState: appendixState, appendixPatch: appendixPatch, againPatch: againPatch, againRows: againRows, undoAgainPatch: undoAgainPatch, notApplied: notApplied,
     notesNow: notesNow, notesPatch: notesPatch, undoNotesPatch: undoNotesPatch, builtFrom: builtFrom, whyOf: whyOf, layoutOf: layoutOf, layoutPatch: layoutPatch,
     history: history, unbuilt: unbuilt, NOTE_MAX: NOTE_MAX, NOTES_MAX: NOTES_MAX };
 })();
@@ -7111,11 +7219,11 @@ var DeckSources = (function () {
 
   /** Under the beats, outside their scroll: add a beat, and the line about the cap. */
   function storyFoot(s, st) {
-    var card = L.cardOf(L.deckTypeOf(s.raw).id), cap = card && card.cap;
+    var card = L.cardOf(L.deckTypeOf(s.raw).id), cap = card && (card.target || card.cap);   // G3 12: the type's target (an agency pitch aims at 10), its cap only when it has no target
     var mine = st.beats.filter(function (b) { return b.key === null; }).length, full = st.beats.length >= L.BEATS_MAX;
     return '<button class="addrow" type="button" data-beat-add="1"' + (st.editing !== null || full ? ' disabled' : '') + '>＋ Add a beat of your own' + (full ? ' (a storyline holds at most ' + L.BEATS_MAX + ')' : '') + '</button>' +
       '<div class="bcount" data-beat-count>Your storyline has <b>' + st.beats.length + ' beat' + (st.beats.length === 1 ? '' : 's') + '</b>' + (mine ? ', ' + mine + ' of them yours' : '') + '. ' +
-      (cap ? 'Beats you add stay in the story: the ' + cap + '-slide cap never moves them to the appendix, even at ' + (cap + 1) + ' or ' + (cap + 2) + ' slides.'
+      (cap ? 'This deck aims at ' + cap + ' slides. Beats you add stay in the story: they are never moved to the appendix, even at ' + (cap + 1) + ' or ' + (cap + 2) + ' slides.'
         : 'Beats you add stay in the story: they are never moved to the appendix.') + '</div>';
   }
 
@@ -8612,7 +8720,7 @@ var DeckSources = (function () {
     // History is open while it holds anything, so Undo is in sight (it is also on the line under the words, right after a change)
     var hist = bFold('data-part-history' + (m.history.length ? ' open' : ''), 'History', m.history.length ? String(m.history.length) : '', '<div class="phist" data-part-history-list>' + (m.history.length ? m.history.map(function (r) {
       return '<div class="check"' + (r.skipped ? ' data-part-skipped' : '') + '><span class="tick ' + (r.skipped ? 'warn' : 'ok') + '" aria-hidden="true">' + (r.skipped ? '!' : '✓') + '</span><span><b>' + esc(r.who) + '</b> · ' + esc(r.did) + (r.note ? ' <span class="note">(“' + esc(r.note) + '”)</span>' : '') +
-        '<br>“' + esc(r.after) + '”<br><span class="note">Was “' + esc(r.before) + '”</span>' + (r.skipped ? '<br><span class="note">Not applied: ' + esc(r.skipped) + '</span>' : r.quiet ? '<br><span class="note">Not on the slide: a later change took its place.</span>' : '') + '</span></div>' +
+        (r.source ? '' : '<br>“' + esc(r.after) + '”<br><span class="note">Was “' + esc(r.before) + '”</span>') + (r.skipped ? '<br><span class="note">Not applied: ' + esc(r.skipped) + '</span>' : r.quiet ? '<br><span class="note">Not on the slide: a later change took its place.</span>' : '') + '</span></div>' +
         (r.undo && !E ? '<div class="bv-acts"><button type="button" class="btn sm" data-part-undo="' + esc(m.id) + '">' + (r.redo ? 'Redo' : 'Undo') + '</button></div>' : '');
     }).join('') : bnote('Nothing changed on this line yet.')) + '</div>');
     return '<section class="bview" data-booth-view="part" data-part-view="' + esc(m.id) + '" aria-label="What you picked">' + crumb + chips +
@@ -8639,7 +8747,10 @@ var DeckSources = (function () {
       var text = cur.text != null ? cur.text : bp.text, rp = DB.editPatch(s.raw, p.id, 'words', { before: text, after: text, refs: [a.partRef] }, meNow(), now(), editId('ed'));
       var ac = DeckSources.cardOf(s.raw, a.partRef);   // package 68: one of the document's own sources, from its clan lineage
       if (rp) { PENDING.edits.push(rp.review.edits[rp.review.edits.length - 1]); put(rp, 'attach a source to ' + p.id, 'a source from the document for the line: ' + ac.where + ', ' + ac.title);
-        toast(ac.kind === 'finding' && ac.state && ac.state.tone === 'warn' ? 'Source attached. The finding still needs a person’s check: open it in Built from to check it.' : 'Source attached. The deck counts it when it is built again.'); }
+        var still = DeckSources.figures(s.raw, p.id, text).filter(function (r) { return r.state === 'none' && (Array.isArray(ac.numbers) ? ac.numbers : []).indexOf(r.figure) < 0; }).map(function (r) { return r.figure; });   // G3 63
+        toast(ac.kind === 'finding' && ac.state && ac.state.tone === 'warn' ? 'Source attached. The finding still needs a person’s check: open it in Built from to check it.'
+          : still.length ? 'Source attached. It does not state ' + still.join(', ') + ', so ' + (still.length === 1 ? 'that figure still needs' : 'those figures still need') + ' a source that states ' + (still.length === 1 ? 'it' : 'them') + ', or your word.'
+          : 'Source attached. The deck counts it when it is built again.'); }
       view.psrc = null; render();
       return true;
     }
@@ -8828,7 +8939,13 @@ var DeckSources = (function () {
     var button, why;
     if (!ds) { button = '<button type="button" class="bmain" data-booth-main disabled>Approve the deck</button>'; why = st.key === 'signoff' ? 'The deck can be approved once it is built and checked. First, the sign-off on Build waits for you.' : 'The deck can be approved once it is built and checked.'; }
     else if (ds.state === 'approved') { button = '<button type="button" class="bmain" data-booth-main data-act="fullscreen">Present the deck</button>'; why = 'Approved' + (ds.by ? ' by ' + ds.by : '') + '. Its files are in Downloads, under the slide.'; }
-    else { button = '<button type="button" class="bmain" data-booth-main data-approve="deck">Approve the deck</button>'; why = ds.clear ? 'Everything is supplied and verified.' : 'You can approve now: what is still open stays marked on its slide.'; }
+    else {
+      var pend = DeckSlide.unbuilt(s.raw).total;   // G3: approval follows the files; changes not in them yet are said before it
+      button = '<button type="button" class="bmain" data-booth-main data-approve="deck">' + (ds.earlier ? 'Approve this version' : 'Approve the deck') + '</button>';
+      why = (ds.earlier ? 'You approved an earlier version' + (ds.earlier.by ? ' (' + ds.earlier.by + ')' : '') + '; the deck has changed since. ' : '') +
+        (pend ? (pend === 1 ? '1 change of yours is' : pend + ' changes of yours are') + ' not in the files yet: Update the files first, or approve the files as they are. ' : '') +
+        (ds.clear ? 'Everything is supplied and verified.' : 'You can approve now: what is still open stays marked on its slide.');
+    }
     var firstRef = ny.rows ? (ny.rows[0] || {}).ref : (ny.top.top.concat(ny.top.rest).map(function (g) { return (g.items.filter(function (x) { return x.ref; })[0] || {}).ref; }).filter(Boolean)[0]);
     var first = ny.total && firstRef ? '<button type="button" class="bfirst" data-sel="' + esc(firstRef) + '">Go to the first one</button>' : '';
     var checks = ds && Array.isArray(s.run.checks) && s.run.checks.length ? checkedFold(s.run.checks) : '';
@@ -8871,9 +8988,14 @@ var DeckSources = (function () {
   }
   /** Review B, blocker 1: the changes the last build could not put on their slides (a loud skip), said apart: building again would not put them in. */
   function notAppliedLine(s) {
-    var k = DeckSlide.unbuilt(s.raw).notApplied || 0;
-    return k ? '<p class="note" data-not-applied>' + (k === 1 ? '1 change of yours is' : k + ' changes of yours are') + ' not on the slides: the last build could not apply ' + (k === 1 ? 'it' : 'them') +
-      '. Pick the line to see why, and edit it again.</p>' : '';
+    var list = DeckSlide.notApplied(s.raw), k = list.length;   // G3 65: each one named, with its why and a way to it
+    if (!k) return '';
+    return '<div data-not-applied><p class="note">' + (k === 1 ? '1 change of yours is' : k + ' changes of yours are') + ' not on the slides: the last build could not apply ' + (k === 1 ? 'it' : 'them') + '.</p>' +
+      '<ul class="bn-list">' + list.map(function (x) {
+        var why = DeckBooth.skipWhy(x.why);
+        return '<li data-not-applied-item="' + esc(x.id) + '">' + (x.ref ? '<button type="button" class="nit" data-sel="' + esc(x.ref) + '"><span>' + esc(x.where) + '</span><small>Not applied: ' + esc(why) + '</small></button>'
+          : '<span class="nit"><span>' + esc(x.where) + '</span><small>Not applied: ' + esc(why) + '</small></span>') + '</li>';
+      }).join('') + '</ul></div>';
   }
   function updateRow(s) {
     var u0 = updState(s), n = u0.n, na = notAppliedLine(s);
@@ -9069,6 +9191,8 @@ var DeckSources = (function () {
       (why.section ? '<p class="note" data-why-section>In the story: ' + esc(why.section) + (why.beat ? ', a beat of the storyline you signed off' : '') + '.</p>' : '') +
       (why.added ? bnote('Added at your request from Held back.') : '') + (st.inAppendix && !st.mine ? bnote('In the appendix: kept for questions, not presented.') : '');
     var layBody = lay ? '<p class="bv-p" data-layout="' + esc(lay.id) + '">Drawn as <b>' + esc(lay.name) + '</b>' + (lay.mine ? ', your pick' : '') + '.</p>' +
+      (lay.state === 'waiting' ? '<p class="note" data-layout-state="waiting">Your pick: <b>' + esc(lay.swapName) + '</b>. Not in the files yet: Update the files draws the slide in it.</p>'
+        : lay.state === 'refused' ? '<p class="note" data-layout-state="refused">Your pick, <b>' + esc(lay.swapName) + '</b>, was not applied: ' + esc(lay.why) + '.</p>' : '') +
       (lay.alternatives.length || lay.swap ? '<div class="bv-acts" data-layout-alts>' + lay.alternatives.map(function (x) {
         return '<button type="button" class="btn sm" data-slide-act="layout" data-sid="' + esc(sid) + '" data-layout-id="' + esc(x.id) + '"' + off + '>' + esc(x.name) + '</button>';
       }).join('') + (lay.swap ? '<button type="button" class="btn sm" data-slide-act="layout" data-sid="' + esc(sid) + '" data-layout-id=""' + off + '>The deck’s own pick</button>' : '') + '</div>' +
@@ -9086,7 +9210,7 @@ var DeckSources = (function () {
       acts + box + state + undoAgain +
       bsec('What it says', blist(m.says.map(function (x) { return x.ph ? '<span class="ph"><i>To supply</i>' + esc(x.text) + '</span>' : esc(x.text); })) || bnote('No words on this slide.')) +
       bsec('Pictures on this slide', picBlock(s, sid)) +
-      '<div id="svBuilt" tabindex="-1" data-built-from><h4>Built from</h4>' + slideBuiltFrom(s, sid) + figs + bnote(bf.sources.length || bf.missing ? LINE_HINT : SLIDE_NO_SOURCE) + '</div>' +
+      '<div id="svBuilt" tabindex="-1" data-built-from><h4>Built from</h4>' + slideBuiltFrom(s, sid) + figs + bnote(bf.sources.length || bf.missing ? LINE_HINT : bf.cites ? 'The slide cites ' + bf.cites + '. ' + LINE_HINT : SLIDE_NO_SOURCE) + '</div>' +
       '<div id="svWhy" tabindex="-1" data-why><h4>Why this slide</h4>' + whyBody + '</div>' +
       bsec('Layout', layBody) +
       '<div data-slide-notes-sec><h4>Speaker notes</h4>' + notesBody + '</div>' +
@@ -9181,9 +9305,12 @@ var DeckSources = (function () {
       }).join('');
     }).join('') + '</div>' : '';
     var figs = m.numbers.length ? '<div class="u-mt" data-part-figures><div class="eyebrow dark">Figures on it</div>' + m.numbers.map(function (r) {
+      // G3 63: a source attached to the line that does not state the figure does not back it (the check is never loosened): said so plainly
+      var noneOn = r.state === 'none' && m.cards.some(function (c) { return !c.missing; });
       var said = r.state === 'cited' ? 'From its source:' : r.state === 'slide' ? 'From a source cited on this slide:' : r.state === 'stated' ? 'Not cited on the line yet. A source this deck holds states it:'
-        : r.state === 'vouched' ? 'You vouch for it: it shows as yours, not as sourced.' : '';
-      var acts = r.state === 'none' ? '<div class="bv-acts"><button type="button" class="btn sm" data-part-src="' + esc(m.id) + '" data-part-figure-add="' + esc(r.figure) + '">No source: add one</button></div>'
+        : r.state === 'vouched' ? 'You vouch for it: it shows as yours, not as sourced.'
+        : noneOn ? 'No source on this line states ' + r.figure + ', so it still needs you. Attach a source that states it, or vouch for it.' : '';
+      var acts = r.state === 'none' ? '<div class="bv-acts"><button type="button" class="btn sm" data-part-src="' + esc(m.id) + '" data-part-figure-add="' + esc(r.figure) + '">' + (noneOn ? 'Attach one that states it' : 'No source: add one') + '</button></div>'
         : r.state === 'stated' ? '<div class="bv-acts">' + r.cards.map(function (c) { return '<button type="button" class="btn sm" data-part-ref="' + esc(c.ref) + '">Attach ' + esc(DeckSources.clip(c.title, 40)) + '</button>'; }).join('') + '</div>' : '';
       return '<div class="bv-fig" data-part-figure="' + esc(r.figure) + '"><p class="bv-p"><b>' + esc(r.figure) + '</b>' + (said ? ' <span class="note">' + esc(said) + '</span>' : '') + '</p>' + DeckSources.listHtml(r.cards) + acts + '</div>';
     }).join('') + '</div>' : '';
@@ -9235,8 +9362,8 @@ var DeckSources = (function () {
       } else if (k === 'again-undo') {
         p = SL.undoAgainPatch(data(), sid, by, at); act = 'undo make slide again ' + sid; why = label; said = 'Undone. The deck builds again with this slide’s words as they were.';
       } else if (k === 'layout') {
-        p = SL.layoutPatch(sid, a.layoutId || null); act = 'layout ' + sid + ': ' + (a.layoutId || 'the deck’s own pick'); why = 'look';
-        said = 'Layout changed. The deck builds again to draw it.';
+        p = SL.layoutPatch(sid, a.layoutId || null, data()); act = 'layout ' + sid + ': ' + (a.layoutId || 'the deck’s own pick'); why = 'look';
+        said = a.layoutId ? 'Layout picked. Update the files to draw the slide in it.' : 'Back to the deck’s own pick. Update the files to draw it.';
       } else if (k === 'notes-save') {
         p = SL.notesPatch(data(), sid, text, by, at); act = 'speaker notes ' + sid; why = 'written by hand';
         said = 'Saved. Your notes go into the downloads when you update the files.';   // the foot of the slide view has the button
@@ -9723,7 +9850,9 @@ var DeckSources = (function () {
   function picLine() {
     var pv = PICVIEW;
     if (!pv || !pv.line) return '';
-    return '<p class="note u-small u-mb" data-pic-line>' + esc(L.noMoney(pv.line)) + '</p>' +   // UAT 2026-12-10: never '(drafts, $0.45 of $2.00)' on the page
+    // G3 72: pictures off says how to turn them on (the switch's own words), never only that they are off
+    var off = /making pictures is off/.test(String(pv.line)) ? ' To have the deck make them, turn on ‘Make pictures when the deck is short’ (the Pictures switch on Review, or Change on Start), then Update the files.' : '';
+    return '<p class="note u-small u-mb" data-pic-line>' + esc(L.noMoney(pv.line) + off) + '</p>' +
       (pv.stopped ? '<div class="callout" data-pic-stopped>' + esc(pv.stopped) + '</div>' : '');
   }
   function picPanel(s, slideId) {
@@ -10435,10 +10564,12 @@ var DeckSources = (function () {
     }
     if (a.approve === 'deck') {
       // Approve the deck: recorded like a gate approval (run.approvals.deck, run.decisions), with what was still open said.
-      var ds = L.deckApproval(s.raw), nd = ds && ds.state === 'open' ? L.approveDeck(s.run, 'You', now()) : null;
+      var ds = L.deckApproval(s.raw), nd = ds && ds.state === 'open' ? L.approveDeck(s.run, 'You', now(), { built_at: s.deck && s.deck.meta && s.deck.meta.built_at, again: !!ds.earlier }) : null;
       if (!nd) return;
-      put({ run: nd }, 'approve deck', 'deck approved: ' + (ds.clear ? 'nothing open' : ds.to_supply + ' to supply, ' + (ds.total - ds.open) + ' of ' + ds.total + ' to confirm verified'));
-      toast('Deck approved. Its files are in Downloads, under the slide.');
+      var pend = DeckSlide.unbuilt(s.raw).total;   // G3: changes the files do not hold yet are not what was approved: said so
+      put({ run: nd }, 'approve deck', 'deck approved: ' + (ds.clear ? 'nothing open' : ds.to_supply + ' to supply, ' + (ds.total - ds.open) + ' of ' + ds.total + ' to confirm verified') + (pend ? '; ' + pend + ' change(s) not in the files yet' : ''));
+      toast(pend ? 'Deck approved as its files are now. ' + (pend === 1 ? '1 change of yours is' : pend + ' changes of yours are') + ' not in them yet: Update the files, then approve it again.'
+        : 'Deck approved. Its files are in Downloads, under the slide.', !!pend);
       return;
     }
     if (t.id === 'approve' || goRoute || a.gateApprove) {   // booth-plain: the Booth's main button on Build is the sign-off's Approve
@@ -10596,6 +10727,10 @@ var DeckSources = (function () {
   }
   // package 54: the client copy's files, by the flat names the engine serves them under (its PDF is printed from its web deck)
   var CLIENT_FILE = { client_web: 'client_deck.html', client_pptx: 'client_deck.pptx', client_pdf: 'client_deck.html' };
+  // G3: printing the web deck can run past the host printer's deadline (60 s): the person is told in plain words, never left on Preparing…
+  var PDF_WAIT = null, PDF_SLOW_MS = 75000;
+  var PDF_SLOW = 'If the PDF has not arrived, printing this deck took too long and was stopped. Try again in a minute, or download the PowerPoint: it has the same slides.';
+  function b64(bytes) { var bin = '', step = 0x8000; for (var i = 0; i < bytes.length; i += step) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + step)); return btoa(bin); }
   function exportDeck(key, s) {
     if (key === 'anim') { toast('The animated deck is not built yet.'); return; }
     if (WORKING_FILE[key]) { exportWorking(key, s); return; }
@@ -10606,17 +10741,31 @@ var DeckSources = (function () {
     var base = exportBase(s) + (client ? '-client-copy' : two ? '-working-copy' : '');
     key = client ? key.replace(/^client_/, '') : key;
     toast('Preparing ' + (client ? 'the client copy: ' : two ? 'the working copy: ' : '') + (key === 'pdf' ? 'PDF' : key === 'pptx' ? 'PowerPoint' : 'web deck') + '…');
-    fetchDeckFile(client ? CLIENT_FILE['client_' + key] : key === 'pptx' ? 'deck.pptx' : 'deck.html').then(function (f) {
+    // G3: the engine's own PDF (drawn from the PowerPoint, presented slides only) when it made one: saved as it is, in seconds. Printing
+    // the web deck in the host's Chromium is the fallback (a deck built without LibreOffice); on a small server it ran past its deadline.
+    clearTimeout(PDF_WAIT);
+    var engPdf = key === 'pdf' && L.enginePdf(s.exports, client);
+    var made = engPdf ? fetchDeckFile(engPdf).then(function (f) {
+      if (!(f.bytes.length > 4 && f.bytes[0] === 0x25 && f.bytes[1] === 0x50 && f.bytes[2] === 0x44 && f.bytes[3] === 0x46)) throw new Error('not a PDF');
+      return window.clan.exportDoc('pdf', base, b64(f.bytes), { file: true }).then(function (res) { if (res && res.ok === false) throw new Error('Could not start the export.'); return true; });
+    }).catch(function () { return false; }) : Promise.resolve(false);
+    made.then(function (done) {
+      if (done) return null;
+      if (key === 'pdf') {   // the page cannot see the host's printer (60 s deadline): past it, it says so plainly
+        PDF_WAIT = setTimeout(function () { toast(PDF_SLOW, true); }, PDF_SLOW_MS);
+        if (PDF_WAIT && typeof PDF_WAIT.unref === 'function') PDF_WAIT.unref();
+      }
+      return fetchDeckFile(client ? CLIENT_FILE['client_' + key] : key === 'pptx' ? 'deck.pptx' : 'deck.html');
+    }).then(function (f) {
+      if (!f) return;
       if (key === 'pptx') {
         // The app frame is sandboxed without allow-downloads, so a blob link here saves nothing in a browser: the file goes through the host's
         // export, as the PDF does (clan.exportDoc: for 'pptx' the third argument is the file's bytes in base64).
-        var bin = '', step = 0x8000;
-        for (var i = 0; i < f.bytes.length; i += step) bin += String.fromCharCode.apply(null, f.bytes.subarray(i, i + step));
-        return window.clan.exportDoc('pptx', base, btoa(bin)).then(function (res) { if (res && res.ok === false) throw new Error('Could not start the export.'); });
+        return window.clan.exportDoc('pptx', base, b64(f.bytes)).then(function (res) { if (res && res.ok === false) throw new Error('Could not start the export.'); });
       }
       var html = new TextDecoder('utf-8').decode(f.bytes);
       return window.clan.exportDoc(key === 'pdf' ? 'pdf' : 'html', base, key === 'pdf' ? L.printPresentedOnly(html) : html).then(function (res) { if (res && res.ok === false) throw new Error('Could not start the export.'); });
-    }).catch(function (e) { toast(L.exportFailed((e && e.message) || e)); }).then(function () { EXPORTING = false; });
+    }).catch(function (e) { clearTimeout(PDF_WAIT); toast(L.exportFailed((e && e.message) || e)); }).then(function () { EXPORTING = false; });
   }
   // The shell's Export (the OS bar's Save, PDF) offers the job to the app first: claim it and print the deck, not this screen.
   window.addEventListener('clan:export', function (e) {

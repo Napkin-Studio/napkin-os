@@ -191,3 +191,16 @@ test('UAT G5 (81): a research statement keyed by its own words is titled with it
   assert.doesNotMatch(c.title, /f35b29|_/)
   assert.equal(DS.cardOf(d, 'f_AB12').title, 'Refill share', 'a figure keeps the name of what it measures')
 })
+
+test('G3 63: a source attached that does not state the typed figure does not back it; History says a source was attached', () => {
+  const d = doc()
+  const typed = { id: 'ed_1', part: 's02.b5', op: 'words', before: 'Made to stay, 7 days a week.', after: 'Made to stay, and 9 in 10 say so.', base_sha: 'x', note: '', by: 'human:ann', at: 't1' }
+  const attach = { id: 'ed_2', part: 's02.b5', op: 'words', before: typed.after, after: typed.after, refs: ['brief:single_minded_proposition'], base_sha: 'y', note: '', by: 'human:ann', at: 't2' }
+  const data = { ...d, review: { edits: [typed, attach] } }
+  const m = DB.model(data, DB.parseRef('part:s02.b5'))
+  assert.deepEqual(plain(m.numbers.map((r: Fx) => [r.figure, r.state])), [['9', 'none'], ['10', 'none']], 'the check is never loosened')
+  assert.deepEqual(plain(m.unsourced), ['9', '10'], 'still in Needs you')
+  assert.match(m.history[0].did, /^Attached a source/)
+  assert.equal(m.history[0].source, true, 'no before and after: the words did not change')
+  assert.equal(m.history[1].did, 'Changed the words')
+})

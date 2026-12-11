@@ -76,7 +76,10 @@ def test_the_sign_off_shows_the_lineup_its_alternatives_and_what_can_be_added():
     assert v["lineup"][0] == {"type": "title", "label": "Cover"}
     assert {x["type"] for x in v["alternatives"]} >= {"audience", "idea"}
     assert "risks" in {x["type"] for x in v["more"]} and "audience" not in {x["type"] for x in v["more"]}
-    assert profiles.lineup_view(profiles.load("agency_pitch"), stages.REQUEST_TYPES) is None   # keeps its designed order
+    ag = profiles.lineup_view(profiles.load("agency_pitch"), stages.REQUEST_TYPES, have={"title", "competition", "risks"})
+    assert ag["lineup"] == [] and ag["alternatives"] == [], "keeps its designed order: nothing to tick"
+    more = {x["type"] for x in ag["more"]}   # G3 29: Add a slide all the same, for the types the deck does not hold
+    assert "timeline" in more and "competition" not in more and "risks" not in more
     assert profiles.lineup_view(profiles.load("credentials"), stages.REQUEST_TYPES)["more"] == []   # no stage d: nothing written on request
     assert profiles.lineup_view(profiles.load("tender_response"), stages.REQUEST_TYPES)["core"] == ["criterion_answer"]
 
@@ -275,4 +278,6 @@ def test_the_server_passes_the_asks_as_files_and_shows_the_lineup(tmp_path, monk
     v = s.lineup_view(d)
     assert v["type"] == "creative_work" and v["lineup"][0]["label"] == "Cover" and "risks" in {x["type"] for x in v["more"]}
     s.note_type(d, {"type": {"id": "agency_pitch"}})
-    assert s.lineup_view(d) is None
+    d.pay = {"deck": {"slides": {"s01": {"type": "competition"}}, "reserve": [{"type": "timeline"}]}}
+    got = {x["type"] for x in s.lineup_view(d)["more"]}
+    assert got and "competition" not in got and "timeline" not in got and s.lineup_view(d)["lineup"] == []

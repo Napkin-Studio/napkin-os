@@ -1,6 +1,6 @@
 {
  "agency_pitch": {
-  "html_sha256": "73a6cfeebbaf56fd5a6a38bef6500260d6cd83cfafb6f71e84113b86ec57594d",
+  "html_sha256": "edd029e0125e43d7d594a3966b384003115458f914407c74c67e4606fa7bd5ad",
   "layouts_sha256": "f43329f26a242c340751866616fbcb22b9df63f5582deae032dae4ea0fb9f594",
   "pptx": [
    [
@@ -6002,7 +6002,7 @@
   ]
  },
  "lumen_water": {
-  "html_sha256": "eff3ab11376c185769d0d474a803c23d0d9e7fdcaaad32b399a73f17d36f3114",
+  "html_sha256": "ea43b298f3a6732a7ae002344c0bf0178e5d1cf094cc9409d4dbd6a73e1290bd",
   "layouts_sha256": "8273b1a0c4af069e1cbafb5107a090605da82c5b84e14d7e615adc570460e5ff",
   "pptx": [
    [
@@ -9466,7 +9466,7 @@
   ]
  },
  "lumen_water_prompt": {
-  "html_sha256": "1a691de75a6af6c63142245115781e6684ca60e5662393b03e33f012280e5992",
+  "html_sha256": "05993df51ee3c1a1e3f12dc3414de9dbbf13dda8f5c8a6dbebacabdec28453f5",
   "layouts_sha256": "35020ad03fe4e5aca4525476031177f701a410d0e635b30abfb523d9948076ab",
   "pptx": [
    [
@@ -12137,7 +12137,7 @@
   ]
  },
  "tender_response": {
-  "html_sha256": "367672c56f9e5ccbfce367579dd6d7f0e322073b3bd046a7db2f892cb4bed077",
+  "html_sha256": "7f3f8ee55b924d46138c3f4ee6c44f546d9a8916df7a370453ff3e8dd9039088",
   "layouts_sha256": "7ace49a3ac364de763741881765c02804ea381d27d4ce54a8f725f3b6bd5c99b",
   "pptx": [
    [

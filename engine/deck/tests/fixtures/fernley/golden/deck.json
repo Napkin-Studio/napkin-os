@@ -289,6 +289,39 @@
     "applied": true
    }
   ],
+  "slide_keys": {
+   "s01": "kbab47e4aee",
+   "s02": "k0a42e0f7f3",
+   "s03": "kb99fb4dbe3",
+   "s04": "kd466d8d26c",
+   "s05": "kcad2b30b9d",
+   "s06": "k304e878ca7",
+   "s07": "k868c7695cf",
+   "s08": "kb0c0207e63",
+   "s09": "kee0adc5285",
+   "s10": "k019d798296",
+   "s11": "k03ced29abb",
+   "s12": "kba0e65dfba",
+   "s13": "kf2da9863b8",
+   "s14": "kab9b1c64a0",
+   "s15": "k3838738fea",
+   "s16": "k2a836312a0",
+   "s17": "ka39300831f",
+   "s18": "k8d9d345826",
+   "s19": "k170621de40",
+   "s20": "kd9f92ecd0a",
+   "s21": "k87f6477401",
+   "s22": "k264f747a1d",
+   "s23": "ka25592af8a",
+   "s24": "kc97dc6316c",
+   "s25": "k406b271847",
+   "s26": "k4e1f8ec07f",
+   "s27": "k7b5ed6a122",
+   "s28": "k789a605f9a",
+   "s29": "k5a15d10ee1",
+   "s30": "k85e050d17f",
+   "s31": "k434037fcfa"
+  },
   "red_team": {
    "objections": [
     {
@@ -2068,11 +2101,11 @@
       ],
       [
        "[2]",
-       "Requirement list read from the client's tender documents"
+       "Requirement list read from the person's prompt"
       ],
       [
        "[3]",
-       "The client's brief"
+       "The person's prompt, as read for the brief"
       ]
      ],
      "small": true,

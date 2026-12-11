@@ -125,7 +125,7 @@ const L = vm.runInNewContext(`${logicRun}; DeckLogic`) as {
   runView(run: unknown, deck: unknown): RunView
   appendixOf(deck: unknown): { ids: string[]; count: number; selectable: boolean }
   deckApproval(data: unknown): DeckApproval | null
-  approveDeck(run: unknown, by: string, at: string): Record<string, unknown> | null
+  approveDeck(run: unknown, by: string, at: string, opts?: { built_at?: string; again?: boolean }): Record<string, unknown> | null
   exportRows(exports: unknown, opts?: { hostPdf?: boolean; deck?: unknown; data?: unknown }): { why?: string; key: string; x: string; name: string; action: string; ready: boolean; file: string; note: string; scope?: string; copy?: string; copyNote?: string }[]
   clientCopyOf(exports: unknown, data?: unknown): { on: boolean; ready: boolean; held: number; withheld: string; line: string }
   needsGroups(data: unknown): { total: number; groups: { key: string; label: string; say: string; count: number; shut: boolean; items: { text: string; ref: string; where: string }[] }[] } | null
@@ -871,7 +871,7 @@ function mount(data: Record<string, unknown>, fetchImpl?: unknown, extraEls: Rec
   const src = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).pop()!
   const ss = opts.session
   const sessionStorage = ss ? { getItem: (k: string) => ss.get(k) ?? null, setItem: (k: string, v: string) => { ss.set(k, String(v)) }, removeItem: (k: string) => { ss.delete(k) } } : undefined
-  const ctx = vm.createContext({ window: win, document: doc, navigator: { userAgent: 'Mac' }, fetch: fetchImpl, Promise, ...(sessionStorage ? { sessionStorage } : {}), atob, TextDecoder, Uint8Array, setTimeout: opts.timers ? fakeTimeout : setTimeout, clearTimeout: opts.timers ? () => {} : clearTimeout, Date, ...(opts.globals || {}) })
+  const ctx = vm.createContext({ window: win, document: doc, navigator: { userAgent: 'Mac' }, fetch: fetchImpl, Promise, ...(sessionStorage ? { sessionStorage } : {}), atob, btoa, TextDecoder, Uint8Array, setTimeout: opts.timers ? fakeTimeout : setTimeout, clearTimeout: opts.timers ? () => {} : clearTimeout, Date, ...(opts.globals || {}) })
   vm.runInContext(logicRun, ctx)
   vm.runInContext(src, ctx)
   const click = (attrs: Record<string, string>, id = '') =>
@@ -2485,6 +2485,27 @@ test('approveDeck records the approval like a gate: approvals.deck, a decision, 
   assert.equal(L.approveDeck(null, 'Sai', at), null)
 })
 
+test('G3: an approval is of the build it saw; a later build opens the deck again as approved an earlier version', () => {
+  const fx = fixture('review-ready')
+  fx.deck.meta = { ...(fx.deck.meta || {}), built_at: '2026-12-10T23:00:00' }
+  const nd = plain(L.approveDeck(fx.run, 'Sai', '2026-12-10T23:05:00.000Z', { built_at: '2026-12-10T23:00:00' }))
+  assert.equal(nd.approvals.deck.built_at, '2026-12-10T23:00:00')
+  const approved = { ...fx, run: { ...fx.run, ...nd } }
+  assert.equal(L.deckApproval(approved)!.state, 'approved')
+  const rebuilt = { ...approved, deck: { ...approved.deck, meta: { ...approved.deck.meta, built_at: '2026-12-11T00:20:00' } } }
+  const ds = L.deckApproval(rebuilt) as Fx
+  assert.equal(ds.state, 'open')
+  assert.equal(ds.word, 'Approved an earlier version')
+  assert.equal(ds.earlier.by, 'Sai')
+  assert.equal(L.approveDeck(rebuilt.run, 'Sai', at), null, 'not over an approval without saying so')
+  assert.ok(L.approveDeck(rebuilt.run, 'Sai', at, { again: true, built_at: '2026-12-11T00:20:00' }), 'approved again, this version')
+  // an older approval with no built_at: a build after its time is a later version
+  const old = { ...rebuilt, run: { ...rebuilt.run, approvals: { ...rebuilt.run.approvals, deck: { by: 'Sai', at: '2026-12-10T23:05:00.000Z', decision: 'approve' } } } }
+  assert.equal(L.deckApproval(old)!.state, 'open')
+  const html = readFileSync(new URL('templates/deck-maker/index.html', root), 'utf8')
+  assert.ok(html.includes('not in them yet: Update the files, then approve it again'), 'approving with changes not in the files says so')
+})
+
 test('exportRows: absent is Not built yet, `true` is ready, an object or a string names its file; the animated deck reads the same', () => {
   const none = L.exportRows(undefined)
   assert.deepEqual(plain(none.map(r => [r.key, r.ready, r.note, r.action])), [
@@ -2841,7 +2862,8 @@ test('Present: an export click fetches the file from the engine, the web deck an
   const m = mount(fixture('export-ready'), undefined, {}, { apiProxy: p.apiProxy, exportDoc: (kind, name, html) => { sent.push({ kind, name, html }); return Promise.resolve({ ok: true }) } })
   m.click({ export: 'pdf' })
   await new Promise(r => setTimeout(r, 20))
-  assert.deepEqual(plain(p.calls), [{ kind: 'middleware', task: 'fetch_deck_file', input: { name: 'deck.html' } }], 'the PDF is printed from the web deck, never asked of the engine')
+  // G3: the fixture lists the engine's PDF, so it is asked for first; what came back is not a PDF, so the web deck is printed instead
+  assert.deepEqual(plain(p.calls), [{ kind: 'middleware', task: 'fetch_deck_file', input: { name: 'deck.pdf' } }, { kind: 'middleware', task: 'fetch_deck_file', input: { name: 'deck.html' } }])
   assert.equal(sent.length, 1)
   assert.equal(sent[0].kind, 'pdf')
   assert.equal(sent[0].html, deckHtml)
@@ -3909,9 +3931,31 @@ test('a deck made from Territories names the project too: the brief\'s short nam
   assert.equal((plain(L.startDefaults({ upstream: { t: plainTerr, r: research } })) as { project: string }).project, 'Lúnasa 0.0 launch')
 })
 
+test('G3: the engine\'s own PDF is saved as it is (never printed again); without one the web deck is printed and a slow print is said plainly', async () => {
+  const pdf = Buffer.from('%PDF-1.7 the deck')
+  const file = { ok: true, status: 200, data: { api: 'napkin.middleware/1', task: 'fetch_deck_file', job: { id: 'j', state: 'done' }, change: null,
+    result: { name: 'deck.pdf', media_type: 'application/pdf', data_b64: pdf.toString('base64') } } }
+  const p = proxy(file)
+  const sent: { kind: string; html: string; opts: unknown }[] = []
+  const fx = fixture('export-ready')
+  fx.exports = { ...fx.exports, pdf: { file: 'deck.pdf', bytes: 17 } }
+  const m = mount(fx, undefined, {}, { apiProxy: p.apiProxy, exportDoc: ((kind: string, _n: string, html: string, opts?: unknown) => { sent.push({ kind, html, opts }); return Promise.resolve({ ok: true }) }) as never })
+  m.click({ export: 'pdf' })
+  await new Promise(r => setTimeout(r, 20))
+  assert.deepEqual(plain(p.calls), [{ kind: 'middleware', task: 'fetch_deck_file', input: { name: 'deck.pdf' } }])
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].kind, 'pdf')
+  assert.equal(sent[0].html, pdf.toString('base64'))
+  assert.deepEqual(plain(sent[0].opts), { file: true })
+  assert.equal(L.enginePdf({ pdf: { file: 'deck.pdf' } }, false), 'deck.pdf')
+  assert.equal(L.enginePdf({ web: { file: 'deck.html' } }, false), '')
+  assert.equal(L.enginePdf({ client_pdf: { file: 'client_deck.pdf' } }, true), 'client_deck.pdf')
+  assert.ok(/PDF_SLOW_MS = 75000/.test(html) && /printing this deck took too long and was stopped/.test(html), 'a print past the host\'s deadline is said in plain words')
+})
+
 test('the PowerPoint leaves the app frame through the host export, not a blob link the sandbox would not save', () => {
   assert.ok(!/a\.download\s*=\s*base\s*\+\s*'\.pptx'/.test(html), 'no blob download of the pptx in the frame')
-  assert.ok(/exportDoc\('pptx', base, btoa\(bin\)\)/.test(html), 'the pptx goes to clan.exportDoc')
+  assert.ok(/exportDoc\('pptx', base, b64\(f\.bytes\)\)/.test(html), 'the pptx goes to clan.exportDoc')
 })
 
 // ── UAT round 3 (Harrowgate): the real deck's 19 pitch slides, as the engine wrote them ──────────────────────────────
@@ -4375,7 +4419,8 @@ test('beat editor: reword in place; Approve is off with its reason while writing
   const m = mount(buildData(storyRun()), undefined, { beatEd: ed })
   let h = m.app.innerHTML
   assert.ok(h.includes('data-beat-edit="0"') && h.includes('data-beat-add="1"') && h.includes('Your storyline has <b>3 beats</b>'))
-  assert.ok(h.includes('the 12-slide cap never moves them to the appendix, even at 13 or 14 slides'))   // owner answer 2
+  assert.ok(h.includes('This deck aims at 10 slides. Beats you add stay in the story: they are never moved to the appendix, even at 11 or 12 slides'))   // owner answer 2; G3 12: the type's target, not its 12-slide cap
+  assert.ok(!h.includes('12-slide cap'))
   assert.match(h, /id="approve">Approve and continue</)
   assert.match(h, /data-beat-reset="1" disabled>/)
   assert.match(h, /data-edit="beats" disabled>Ask the agents to rewrite around my edits</)
@@ -7236,8 +7281,8 @@ test('package 54: the client copy downloads its own files, named as the client c
   }
   assert.deepEqual(plain(p.calls.map((c: { input: { name: string } }) => c.input.name)), ['client_deck.pptx', 'client_deck.html', 'client_deck.html', 'deck.html'])
   const out = sent.map(x => [x.kind, x.name.replace(/^.*?-(client|working)-copy$/, '$1')])
-  assert.deepEqual(out, [['pdf', 'client'], ['html', 'client'], ['html', 'working']], 'each file says in its name which copy it is')
-  assert.equal(sent[0].html.includes('Client copy'), true)
+  assert.deepEqual(out, [['pptx', 'client'], ['pdf', 'client'], ['html', 'client'], ['html', 'working']], 'each file says in its name which copy it is')
+  assert.equal(sent[1].html.includes('Client copy'), true)
   m.fire('clan:export', { detail: { kind: 'pdf' }, preventDefault: () => {} })
   await new Promise(r => setTimeout(r, 20))
   assert.equal(p.calls[4].input.name, 'client_deck.html', 'a file saved from the bar is the client copy')

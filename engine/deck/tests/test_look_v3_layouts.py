@@ -496,3 +496,11 @@ def test_web_picture_column_side_and_markup(v3):
     assert 'class="body v3 v3pc"' in body and "caps" not in body.split("</h1>")[0] and "What we want them to do" in body
     d = {"order": ["a", "b", "c"], "slides": {k: {"layout": {"id": lid}} for k, lid in (("a", "picture_column"), ("b", "cards"), ("c", "picture_column"))}}
     assert render_web._pic_sides(d) == {"a": "left", "c": "right"}
+
+
+def test_g3_the_objective_figure_never_breaks_inside_itself():
+    """G3 13: '5%' in the objective panel broke the % onto its own line (the slide breaks words anywhere), pushing By when off the
+    slide. The big figure keeps to one line: its column is at least as wide as the figure."""
+    from deck import render_web
+    rule = re.search(r"\.dz-bn \.bn-v\{([^}]*)\}", render_web.DESIGNED_CSS)
+    assert rule and "white-space:nowrap" in rule.group(1) and "overflow-wrap:normal" in rule.group(1)

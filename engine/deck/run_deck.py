@@ -624,6 +624,41 @@ def _review_vouched(a) -> dict:
             for k, v in got.items() if isinstance(v, dict)} if isinstance(got, dict) else {}   # sha: the words vouched for (slide_edit.vouch_holds)
 
 
+def _review_layouts(a, deck: dict) -> dict:
+    """G3 57: the person's layout picks from the ``--review`` file (``review.layouts`` ``{slide id: {id, slide_key?}}``, server.with_layouts)
+    as ``{slide id: layout id}`` for this deck: a pick carrying the slide's key goes to the slide that holds that key now (Move out, Make this
+    slide and Bring back renumber the slides); one whose slide left the deck is dropped, never laid on another slide."""
+    if not getattr(a, "review", None) or not a.review.exists():
+        return {}
+    try:
+        raw = json.loads(a.review.read_text())
+    except (OSError, ValueError):
+        return {}
+    rv = raw.get("review", raw) if isinstance(raw, dict) else {}
+    got = rv.get("layouts") if isinstance(rv, dict) else None
+    if not isinstance(got, dict):
+        return {}
+    from .slide_edit import rekey, slide_keys   # noqa: PLC0415
+    keys = (deck.get("meta") or {}).get("slide_keys") or slide_keys(deck)
+    rows = rekey([{"slide": sid, **v} for sid, v in got.items() if isinstance(v, dict) and isinstance(v.get("id"), str)], keys, "slide")
+    return {r["slide"]: r["id"] for r in rows if not r.get("gone") and r["slide"] in deck.get("slides", {})}
+
+
+def _record_layout_picks(deck: dict, picks: dict) -> None:
+    """``deck.meta.layout_picks``: each pick of the person's and whether the slide is drawn in it, with why not in their words (the page
+    shows a pick as done, or as not applied with why: never as waiting for ever)."""
+    if not picks:
+        return
+    out = {}
+    for sid, lid in picks.items():
+        lay = (deck["slides"].get(sid) or {}).get("layout") or {}
+        if lay.get("id") == lid:
+            out[sid] = {"id": lid, "status": "drawn"}
+        else:
+            out[sid] = {"id": lid, "status": "refused", "why": "this slide's words do not fit that layout, so it is drawn in the deck's own pick"}
+    deck.setdefault("meta", {})["layout_picks"] = out
+
+
 def _apply_slide_edits(a, deck: dict, deck_ctx: dict | None, rep: dict) -> dict:
     """Package 64: the person's changes on built slides (``review.edits``, read as ``_stamp_pinned`` reads the review) applied to the deck in
     place by slide_edit, before the plan, the lean cut, the repair loop and validate, so every check reads the person's words. An entry that
@@ -636,10 +671,13 @@ def _apply_slide_edits(a, deck: dict, deck_ctx: dict | None, rep: dict) -> dict:
         review = raw.get("review", raw) if isinstance(raw, dict) else {}
     elif (deck_ctx or {}).get("review"):
         review = deck_ctx["review"]
+    meta = deck.setdefault("meta", {})
+    keys = {**slide_edit.slide_keys(deck), **{k: v for k, v in (meta.get("slide_keys") or {}).items() if k in deck.get("slides", {})}}
+    meta["slide_keys"] = keys   # a slide added since (the needs-a-person page, Sources) gets its key too
     edits = review.get("edits") if isinstance(review, dict) else None
     if not edits:
         return {"applied": [], "skipped": []}
-    got = slide_edit.apply(deck, edits)
+    got = slide_edit.apply(deck, edits, keys)
     for sid, text in slide_edit.needs_lines(deck, got):
         add_needs(deck, "check", text, sid, check="slide_edit")
     rep["slide_edits"] = {"applied": len(got["applied"]), "skipped": got["skipped"]}
@@ -671,6 +709,7 @@ def _room_plan(a, deck: dict, deck_ctx, size, profile: dict, rec: dict | None):
     level, _dl = _density_level(a, deck_ctx, size, rec)
     lk = (deck_ctx.get("look") if isinstance(deck_ctx, dict) else None) or {}
     swaps = {k: v for k, v in (lk.get("layouts") or {}).items() if isinstance(v, str)}
+    swaps.update(_review_layouts(a, deck))
     swaps.update(item.split("=", 1) for item in a.layout if "=" in item)
     tm = (deck["meta"].get("preferences") or {}).get("text_mode")
     tm = tm.get("mode") if isinstance(tm, dict) else tm
@@ -2307,6 +2346,8 @@ def main(argv=None):
         rep["stages"]["e"]["applied"] = assemble.apply_copy(deck, ecopy.get("edits") or [])
         if ecopy.get("narrowed"):   # headline narrowing: a recorded e_copy.json without it changes nothing
             rep["stages"]["e"]["narrowing"] = assemble.apply_narrowing(deck, ecopy["narrowed"])
+    from . import slide_edit as _se   # noqa: PLC0415
+    deck.setdefault("meta", {})["slide_keys"] = _se.slide_keys(deck)   # each slide's identity across builds, before any person's words (G3 61/62)
     if a.slide_level:   # package 67: Make this slide again and Move to appendix, over stage e's words and before every later check
         from . import slide_level   # noqa: PLC0415
         rep["slide_level"] = slide_level.run(a.slide_level, deck, a.stages, live=a.live, profile=profile)
@@ -2510,6 +2551,7 @@ def main(argv=None):
             less_text.split_insight(deck, lt_level)
             less_text.split_routes(deck, lt_level)   # the routes slide: names on the slide, each route's line an aside the plan can move
         swaps = {k: v for k, v in (lk.get("layouts") or {}).items() if k in deck["slides"] and isinstance(v, str)}
+        swaps.update(_review_layouts(a, deck))   # G3 57: the picks the page made (look.layouts), as the server forwards them
         for item in a.layout:
             sid_, _, lid_ = item.partition("=")
             if sid_ not in deck["slides"] or not lid_:
@@ -2552,6 +2594,7 @@ def main(argv=None):
             deck, plan_issues, _pending = replan(base_deck)
         if fitted:
             rep["word_fit"] = {"moved": sum(1 for c in fitted if c["words"]), "slides": sorted({c["slide"] for c in fitted}), "words": sum(c["words"] for c in fitted)}
+        _record_layout_picks(deck, swaps)
         rungs = (deck["meta"].get("layout_plan") or {}).get("rungs", {})
         rep["layout_plan"] = {"secs": round(time.time() - t, 3), "rungs": rungs, "variety_swaps": (deck["meta"].get("layout_plan") or {}).get("variety_swaps", 0), "skipped": ["condense"]}
         rep["stages"]["layout_plan"] = {"secs": round(time.time() - t, 3), "model": None, "usd": 0}

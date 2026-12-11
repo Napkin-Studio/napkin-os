@@ -5552,7 +5552,7 @@ class FbEl {
   getBoundingClientRect() { return this.rect }
 }
 
-const FB_FNS = ['fbClip', 'fbTyping', 'fbControl', 'fbPart', 'fbTarget', 'fbShow', 'fbReply', 'fbSet', 'fbClick', 'fbKey']
+const FB_FNS = ['fbClip', 'fbOrigin', 'fbTyping', 'fbControl', 'fbPart', 'fbTarget', 'fbShow', 'fbReply', 'fbSet', 'fbClick', 'fbKey']
 type FbF = { fbTarget(el: unknown): { kind: string; id: string; label: string } | null; fbSet(on: boolean): void; fbShow(t: unknown): void; fbClick(e: unknown): void; fbKey(e: unknown): void }
 
 /** The snippet's driver, with `own` as the tool's namer; what it posts and draws. */
@@ -5688,6 +5688,8 @@ test('pointing in a page: outlined and named on hover, one click picks it and pr
   rt.f.fbKey({ key: 'f', target: Object.assign(new FbEl('DIV'), { isContentEditable: true }) })
   { const s = new FbEl('SPAN'); new FbEl('DIV', ['[contenteditable="true"]']).add(s); rt.f.fbKey({ key: 'f', target: s }) }
   rt.f.fbKey({ key: 'f', ctrlKey: true, target: para })
+  // G3: a line edited inside a shadow root (the Deck's big slide): the event's target is the shadow's host, its composed path starts at the editor
+  rt.f.fbKey({ key: 'f', target: para, composedPath: () => [Object.assign(new FbEl('DIV'), { isContentEditable: true }), para] })
   assert.equal(rt.posts.length, n + 1, 'typing, editable text and a modifier ask nothing')
 })
 
