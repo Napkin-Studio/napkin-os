@@ -275,3 +275,12 @@ def test_the_picture_plan_reads_the_decks_sourced_numbers():
     assert 3.0 in nums
     assert lint.lint_scene("three bowls on a kitchen floor.", numbers=nums) is None
     assert "no input states" in lint.lint_scene("four bowls on a kitchen floor.", numbers=nums)
+
+
+def test_no_empty_picture_reason_names_the_territory_run():
+    """RT1 113: the Booth said 'the territory run has none for this slide': an empty slot's reason is in the person's words."""
+    import re as _re
+    from pathlib import Path as _P
+    for f in ("images.py", "imagegen.py"):
+        src = (_P(__file__).parent.parent / f).read_text()
+        assert not _re.search(r'"reason":[^\n]*territory run', src), f
