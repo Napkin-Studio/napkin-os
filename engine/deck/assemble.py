@@ -4462,3 +4462,60 @@ def scrub_banned(deck: dict) -> list:
             sl.update(new)
             changed.append(sid)
     return changed
+
+
+#: A figure as written with its unit: '8%', '12 months', '€1.5M', '30 per cent'.
+_FIGURE_TOKEN = re.compile(r"[$€£]?\d[\d,.]*(?:\s?(?:%|per\s?cent|[kmbKMB]n?\b|[A-Za-z]+))?")
+
+
+def cite_stated_figures(deck: dict, inp) -> list:
+    """UAT G6 110: the tender idea slide's line 'reports progress against the council's 8% target throughout the 12 months' cited
+    nothing, so its figures were 'no source' though the person stated both in the prompt. A slide line that cites nothing and whose every
+    figure is stated in the prompt gets the prompt sentences that state them as its refs (the first sentence for each figure): the
+    figure is backed by the person's own words and validate still checks it against exactly those sentences. A line with a figure the
+    prompt does not state is left as it is (its check stands). Its basis is never changed. Returns the slide ids touched."""
+    from .refs import numbers_in   # noqa: PLC0415
+    sents = list(enumerate(prompt_sentences(getattr(inp, "prompt_text", "") or ""), 1))
+    if not sents:
+        return []
+    nums_of = [(n, numbers_in(t)) for n, t in sents]
+
+    def stated(tok, n):   # the figure as written with its unit ('8%', '12 months', '€1.5M'), in that prompt sentence
+        return re.search(r"(?<![\w.])" + re.escape(tok).replace(r"\ ", r"\s*") + r"(?!\w)", sents[n - 1][1], re.I) is not None
+
+    def refs_for(text):
+        text = str(text or "")
+        want = {x for x in numbers_in(text) if x not in (0.0, 1.0)}
+        if not want:
+            return None
+        toks = [m.group(0).strip() for m in _FIGURE_TOKEN.finditer(text)]
+        out = []
+        for x in sorted(want):
+            mine = [t for t in toks if x in numbers_in(t)]
+            n = next((n for n, ns in nums_of if x in ns and mine and all(stated(t, n) for t in mine)), None)
+            if n is None:
+                return None   # a figure the prompt does not state, as written: the line keeps its check
+            out.append(f"prompt:{n}")
+        return sorted(set(out), key=lambda r: int(r[7:]))
+
+    touched = []
+    slides = [(sid, deck["slides"][sid]) for sid in deck.get("order") or [] if deck["slides"].get(sid)]
+    slides += [(f"reserve:{i}", it.get("slide")) for i, it in enumerate(deck.get("reserve") or []) if isinstance(it.get("slide"), dict)]
+    for sid, sl in slides:
+        hit = False
+        for b in sl.get("blocks") or []:
+            if b.get("person") or b.get("human") or b.get("basis") == "meta":
+                continue
+            if b.get("text") and not b.get("refs") and not b.get("items"):
+                r = refs_for(b["text"])
+                if r:
+                    b["refs"], hit = r, True
+            for it in b.get("items") or []:
+                if isinstance(it, dict) and it.get("text") and not it.get("refs") and not b.get("refs") and not it.get("human") and not it.get("person"):
+                    r = refs_for(it["text"])
+                    if r:
+                        it["refs"], hit = r, True
+        if hit:
+            touched.append(sid)
+    return touched
+

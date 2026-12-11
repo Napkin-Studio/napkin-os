@@ -2521,6 +2521,9 @@ def main(argv=None):
         for sid, s_ in deck["slides"].items():
             if s_.get("graphic") and sid in base_deck["slides"]:
                 base_deck["slides"][sid]["graphic"] = dict(s_["graphic"])
+    cited = assemble.cite_stated_figures(deck, inp)   # UAT G6 110: a figure the person stated in the prompt is cited to it, never 'no source'
+    if cited:
+        rep["prompt_figures_cited"] = cited
     scrubbed = assemble.scrub_banned(deck)   # UAT 2026-12-10: a brief's banned phrase is on no slide, appendix or note, even quoted
     if scrubbed:
         rep["banned_scrubbed"] = scrubbed

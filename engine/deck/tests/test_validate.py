@@ -446,3 +446,22 @@ def test_a_brief_instruction_to_the_agency_is_kept_in_the_notes_never_on_the_gua
     shown = [i["text"] for b in sl["blocks"] for i in b.get("items") or []]
     assert shown == ["Every execution carries the council crest"]
     assert "zero waste" in sl["notes"] and "exceed 20 slides" in sl["notes"]
+
+
+def test_a_figure_the_person_stated_in_the_prompt_is_cited_to_the_prompt_never_no_source():
+    """UAT G6 110: the tender idea slide's 'reports progress against the council's 8% target throughout the 12 months' cited nothing, so
+    the Booth said 'no source' though the prompt states both. The line now cites the prompt sentence that states them; a figure the
+    prompt does not state as written (40% of homes, 8 bins) is left uncited and its check stands."""
+    from deck import assemble
+    i = _inp()
+    i.prompt_text = "Invitation to tender for a recycling campaign. Raise household recycling by 8% in 12 months. Reach adults."
+    line = {"kind": "text", "text": "It reports progress against the council's 8% target throughout the 12 months.", "aside": "why"}
+    other = {"kind": "text", "text": "It reaches 40% of homes."}
+    bins = {"kind": "bullets", "items": [{"text": "Put 8 bins in every street."}]}
+    d = _deck(_sl(type="idea", blocks=[line, other, bins]))
+    assert ("numbers_trace", "error") in {(f["check"], f["level"]) for f in validate.run(d, i)}
+    assert assemble.cite_stated_figures(d, i) == ["s01"]
+    assert line["refs"] == ["prompt:2"] and "basis" not in line
+    assert "refs" not in other and "refs" not in bins["items"][0]   # 40% and '8 bins' are not the prompt's figures as written
+    found = {(f["check"], f["level"], f["message"][:12]) for f in validate.run(d, i) if f["check"].startswith("numbers")}
+    assert not any("'8'" in m or "'12'" in m for _, _, m in found)
