@@ -3876,6 +3876,7 @@ def _arrange_spine(S: list, profile: dict, supported: set | None, routes: int, m
     pitch = fmt == "pitch"
     concept_ok = bool(spec.SHOW_WORK and pitch and _present_mode(profile))   # the concept page: only a type that takes the agency order
     S = [x for x in S if x["type"] in spine or x["type"] in appx or x["type"] == "person_beat"   # a beat the person added is in every type's story
+         or (x.get("beat") and x.get("beat_kept"))   # RT1 20: a beat of the person's storyline whose type the spine lacks (a credentials deck's barrier chart)
          or (concept_ok and x["type"] == "concept")]
     keep = {id(x) for x in _shown_charts(S, supported) + _shown_executions(S, messages, production)}
     keep |= {id(x) for x in S if x.get("beat") and x.get("beat_kept")}   # deck-beat-editor: a beat in the person's storyline is presented
@@ -3892,7 +3893,7 @@ def _arrange_spine(S: list, profile: dict, supported: set | None, routes: int, m
         """Sort position: the spine slot; an appendix-only type in the full format goes after the spine, in appendix order;
         in a pitch, a kept appendix-only type sits just after the proposition (or at the end). A beat the person added (deck-beat-editor) sits
         after the type's last story beat; _beat_order then puts the beats in the person's order."""
-        if x["type"] == "person_beat":
+        if x["type"] == "person_beat" or (x.get("beat") and x.get("beat_kept") and x["type"] not in spine):
             return max([spine.index(t) for t in STORY_BEAT_TYPES if t in spine] or [len(spine) - 1]) + 0.6
         if x["type"] in spine:
             return spine.index(x["type"])

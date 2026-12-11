@@ -331,3 +331,39 @@ def test_no_later_step_rewords_the_persons_words_or_reorders_their_beats():
     ids = {deck["slides"][s]["title"]: s for s in pres}
     ok, why, _, _ = assemble._rt_order(deck, sid, {"after": deck["slides"][pres[-1]]["title"]}, ids)
     assert not ok and "order" in why
+
+
+# ---------------------------------------------------------------- RT1 (UAT re-test, 2026-12-11): a credentials deck through the server
+
+CRED_INPUTS = {**FERN_INPUTS, "deck_type": {"id": "credentials", "picked": True}}
+
+
+def _cred_built(engine, monkeypatch, change):
+    """A credentials deck run through the server (page's approve with its storyline_edit), from Fernley's recorded stages, whose
+    storyline has a barrier beat and a gap-chart beat with no figures. ``change(beats)`` edits gate 1's beats; returns the deck."""
+    from deck import stages as stg
+    monkeypatch.setattr(stg, "_call", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no model call")))
+    run = lambda ap, **kw: _call(engine.base, "/run", {"doc": "d1", "inputs": CRED_INPUTS, "approvals": ap, "mode": "replay", "render": False, **kw})   # noqa: E731
+    run({})
+    g = _settle(engine.base)["run"]["gate"]
+    assert g["id"] == "storyline" and [b["key"] for b in g["beats"]][:3] == ["reframe", "gap_chart", "barrier"]
+    beats = change([{"key": b["key"], "title": b["title"]} for b in g["beats"]])
+    status, _ = run({"storyline": {"decision": "approve"}}, storyline_edit={"base": g["base"], "by": "human:test", "at": "t", "beats": beats})
+    assert status == 202
+    v = _settle(engine.base)
+    assert v["state"] == "done", v
+    return v["payload"]["deck"]
+
+
+def test_a_reworded_beat_whose_slide_type_the_spine_lacks_reaches_a_credentials_deck(engine, monkeypatch):
+    """RT1 20: beat 3 (the barrier, drawn as a 'chart' slide a credentials spine does not hold) was reworded and approved; the slide was
+    dropped with the spine's filter, so the person's words were on no slide. Every beat of the person's storyline is presented."""
+    mine, added = "Ardent Foods meet us cold, so every slide must earn trust with a named person or a real result.", "Who would pick up the phone on day one."
+
+    def change(beats):
+        beats[2]["title"] = mine
+        return beats + [{"key": None, "title": added}]
+    deck = _cred_built(engine, monkeypatch, change)
+    titles = [x["title"] for x in _presented(deck)]
+    assert mine in titles and added in titles, titles
+    assert titles.index(mine) < titles.index(added)
