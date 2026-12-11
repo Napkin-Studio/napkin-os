@@ -742,6 +742,7 @@ def test_unticked_sources_never_reach_the_engine_and_the_lists_go_through(deck, 
     host = _sources_host()
     host.data["inputs"]["exclude_upstream"] = ["doc-brief", "doc-terr#t_b", "doc-brand", "research", "doc-brief"]
     host.data["inputs"]["fresh_parts"] = ["case", "story", "story"]
+    host.data["inputs"]["rest_fresh"] = "0123abcd4567ef89"   # Write the rest fresh: the stopped build's id goes to the engine as it is
     build(deck, host)
     sent = fake.posts[0]
     assert "brief_upstream" not in sent and "brand_upstream" not in sent and "members" not in sent
@@ -749,6 +750,7 @@ def test_unticked_sources_never_reach_the_engine_and_the_lists_go_through(deck, 
     assert [g["territory_id"] for g in tu["greenlit"]] == ["t_a"] and tu["sends"][0]["territory_ids"] == ["t_a"]
     assert sent["inputs"]["exclude_upstream"] == ["doc-brief", "doc-terr#t_b", "doc-brand", "research"]
     assert sent["inputs"]["fresh_parts"] == ["storyline", "case"], "only the five parts, each once, in the contract's order, as the engine names them"
+    assert sent["rest_fresh"] == "0123abcd4567ef89"
     assert host.data["inputs"]["exclude_upstream"][0] == "doc-brief", "the document itself is never written"
     from napkin.handlers import build_deck as bd   # what does not fit is dropped, never forwarded
     assert bd.exclusions_of({"exclude_upstream": ["a", 7, " ", "a", "x" * 300]}) == ["a"]

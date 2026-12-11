@@ -211,7 +211,9 @@ class DeckJob:
                     return
                 if view["state"] == "failed":
                     e = view.get("error") or (view.get("run") or {}).get("error") or {}
-                    self.state, self.error = "failed", {"type": str(e.get("kind") or "engine"), "message": str(e.get("message") or "the deck engine stopped")}
+                    # a person's Stop (another tab's, or cancel_deck) is no failure (UAT G2 item 122): the job ends cancelled, as a stop does
+                    self.state = "cancelled" if stopped(view) else "failed"
+                    self.error = {"type": str(e.get("kind") or "engine"), "message": str(e.get("message") or "the deck engine stopped")}
                 else:
                     self.state = "done"
                 self.finished_at = iso()

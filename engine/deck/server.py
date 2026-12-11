@@ -61,6 +61,7 @@ import sys
 import threading
 import time
 import traceback
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -153,6 +154,11 @@ SERVER_ERROR = "The deck engine hit an unexpected error. Try again; if it happen
 STOPPED = "You stopped this build. What was written is kept: build the deck again to pick up from the last finished step."
 #: What the run says between the stop and the segment's next safe point (the model call under way finishes first).
 STOPPING = "Stopping: the step under way finishes first, then the build stops. What was written is kept."
+#: A segment that has not ended cleanly yet (held at its gate or built the deck), beside its stage folder: the stage files that were
+#: there before it (and before every segment since the last clean end) and an id the page sends back to ask for the rest written fresh.
+#: UAT G2 2026-12-10: a stop during the storyline left a storyline nobody had seen, and Continue went past its sign-off on the approval
+#: of an earlier storyline; Write the rest fresh then reused it all.
+OPEN_SEGMENT = "open_segment.json"
 
 
 class Cap:
@@ -597,6 +603,9 @@ def validate_request(body: dict, settings: Settings) -> dict:
     except ValueError as e:
         raise Refused(400, "bad_request", f"inputs.{e}") from None
     excluded = excluded_upstream(inp)
+    rest = body.get("rest_fresh")
+    if rest is not None and not (isinstance(rest, str) and re.fullmatch(r"[0-9a-f]{8,32}", rest)):
+        raise Refused(400, "bad_request", "rest_fresh must be the id of the stopped build to write the rest of fresh (run.error.segment)")
     size = picked_size(body)
     prof = profiles.load(picked_type(inp) or guessed) if (picked_type(inp) or guessed) else profiles.default_for_kind(kind)
     return {**lineup_asks(body), "size": size, "make_pictures": make_pictures(body), "picture_cap_raise": picture_cap_raise(body), "add_slides": slide_asks(body), "doc": doc, "inputs": inp, "prompt": prompt, "kind": kind, "format": inp.get("format", "pitch"), "mode": mode,
@@ -609,7 +618,7 @@ def validate_request(body: dict, settings: Settings) -> dict:
             "territories_upstream": _kept(territories_upstream(body), excluded), "brief_upstream": _kept(brief_upstream(body), excluded),
             "brand_upstream": _kept(brand_upstream(body), excluded), "fresh": fresh, "excluded": sorted(excluded), "storyline_edit": se_edit,
             "territories_edit": edits.get("territories_edit"), "idea_edit": edits.get("idea_edit"), "requests": requests,
-            "stop_at_every_step": stop_all, "documents": docs, "doc_only": doc_only}
+            "stop_at_every_step": stop_all, "documents": docs, "doc_only": doc_only, "rest_fresh": rest}
 
 
 #: Where a brief's client field stops naming the client and starts describing the launch: "Copperell Home Ltd is launching Copperell
@@ -913,9 +922,13 @@ def auto_gates(stages_dir: Path) -> frozenset:
     return frozenset({"territories"}) if (c.get("from_territories") or {}).get("count") == 1 else frozenset()
 
 
-def plan_segment(kind: str, present: set[str], approvals: dict, stages: list | None = None, auto: frozenset = frozenset()) -> tuple[str | None, str | None]:
+def plan_segment(kind: str, present: set[str], approvals: dict, stages: list | None = None, auto: frozenset = frozenset(),
+                 unseen: frozenset = frozenset()) -> tuple[str | None, str | None]:
     """How far to run: (until, held). ``until`` is the stage to stop after (None: the last segment); ``held`` a gate already waiting.
-    A gate goes on only when the person approved it AND its stage output existed already, so an old approval never skips a new gate."""
+    A gate goes on only when the person approved it AND its stage output existed already, so an old approval never skips a new gate.
+    ``unseen``: gates whose stage a segment wrote but that segment stopped or failed before holding them (unseen_gates): the person never
+    saw that output, so an approval in the request is of an earlier one. The segment runs to that stage again (it replays for free and
+    finishes the step, the insight judge say) and holds its gate."""
     for stage, gate in plan_for(kind, stages):
         fn = STAGE_FILES[stage][0]
         if fn not in present:
@@ -923,9 +936,76 @@ def plan_segment(kind: str, present: set[str], approvals: dict, stages: list | N
         a = approvals.get(gate)
         if gate in auto:
             continue
+        if gate in unseen:
+            return stage, None
         if not a or a.get("decision", "approve") != "approve":
             return None, gate
     return None, None
+
+
+def open_segment(folder: Path) -> dict | None:
+    """The folder's open-segment record (OPEN_SEGMENT), or None: every segment in it ended cleanly."""
+    rec = rs.read_json(folder / OPEN_SEGMENT)
+    return rec if isinstance(rec, dict) and isinstance(rec.get("before"), list) and isinstance(rec.get("id"), str) else None
+
+
+def unseen_gates(folder: Path, kind: str, stages: list | None = None) -> frozenset:
+    """The gates whose stage file a segment that has not ended cleanly wrote: it stopped or failed (a person's Stop, an error, a restart)
+    before it held them, so nobody has seen what they hold. Empty once a segment ends at a gate or with the deck built."""
+    rec = open_segment(folder)
+    if rec is None:
+        return frozenset()
+    before = set(rec["before"])
+    return frozenset(g for s, g in plan_for(kind, stages) if (folder / "stages" / STAGE_FILES[s][0]).exists() and STAGE_FILES[s][0] not in before)
+
+
+def _write_json(path: Path, obj: dict) -> None:
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(obj))
+    tmp.replace(path)
+
+
+def mark_open(folder: Path) -> dict:
+    """A segment starts: the record of the stage files there before it. One already open (the last segment stopped or failed) is kept
+    as it is, so what Write the rest fresh writes again is everything since the last clean end."""
+    rec = open_segment(folder)
+    if rec is None:
+        rec = {"id": uuid.uuid4().hex[:16], "before": sorted(p.name for p in (folder / "stages").glob("*.json"))}
+        with contextlib.suppress(OSError):
+            _write_json(folder / OPEN_SEGMENT, rec)
+    return rec
+
+
+def close_open(folder: Path) -> None:
+    """A segment ended cleanly (held at its gate, or the deck built): nothing it wrote is unseen."""
+    with contextlib.suppress(OSError):
+        (folder / OPEN_SEGMENT).unlink()
+
+
+def _model_output(p: Path) -> bool:
+    """A stage file a model wrote (a stage's output, which carries produced_by), not a record of the person's own choices."""
+    if any(p.name in fns for fns in STAGE_FILES.values()):
+        return True
+    obj = rs.read_json(p)
+    return isinstance(obj, dict) and "produced_by" in obj
+
+
+def rest_fresh(folder: Path, token: str) -> list[str]:
+    """Write the rest fresh: the stage files the open segments wrote (since the last clean end) are removed, so they are written again,
+    live, and every sign-off after them is held again. Only for the open record's own id (the page reads it from run.error.segment); the
+    id is then renewed, so the same ask sent with a later build does nothing. Returns the files removed."""
+    rec = open_segment(folder)
+    if rec is None or rec["id"] != token:
+        return []
+    before, gone = set(rec["before"]), []
+    for p in sorted((folder / "stages").glob("*.json")):
+        if p.name not in before and _model_output(p):
+            with contextlib.suppress(OSError):
+                p.unlink()
+                gone.append(p.name)
+    with contextlib.suppress(OSError):
+        _write_json(folder / OPEN_SEGMENT, {**rec, "id": uuid.uuid4().hex[:16]})
+    return gone
 
 
 class Doc:
@@ -992,7 +1072,8 @@ class Server:
             # stay as they were when this request is refused, and the checks that can be made from what is on disk are made first.
             folder = self.s.data / req["doc"] / inputs_key(req["inputs"], req)
             present0 = {p.name for p in (folder / "stages").glob("*.json")}
-            until0, held0 = plan_segment(req["kind"], present0, req["approvals"], req.get("type_stages"), self.auto_at(folder / "stages", req))
+            until0, held0 = plan_segment(req["kind"], present0, req["approvals"], req.get("type_stages"), self.auto_at(folder / "stages", req),
+                                         unseen_gates(folder, req["kind"], req.get("type_stages")))
             may_run = held0 is None or bool(req.get("requests"))
             if req["mode"] == "live" and may_run:
                 self.check_cap(d, folder / "stages")
@@ -1039,6 +1120,10 @@ class Server:
         d.out_tag = out_key(req["inputs"], req.get("review"))
         d.stages.mkdir(parents=True, exist_ok=True)
         d.req, d.notices, d.error, d.pay = req, [], None, None
+        if req.get("rest_fresh"):   # Write the rest fresh: what the stopped (or failed) segments wrote is written again, live
+            gone = rest_fresh(folder, req["rest_fresh"])
+            if gone:
+                runlog.emit(d.name, "rest_fresh", removed=",".join(gone))
         if req.get("doc_only"):   # package 60: no prompt, a readable document: the page says what the deck is built from
             d.notices.append(doc_only_line(req["doc_only"]))
         present = {p.name for p in d.stages.glob("*.json")}
@@ -1046,10 +1131,10 @@ class Server:
         reopened = self.reopen_engine_gate(d, req)   # straight-through: the person changes a route or idea the engine chose
         if reopened:
             present = {p.name for p in d.stages.glob("*.json")}
-        until, held = plan_segment(req["kind"], present, req["approvals"], req.get("type_stages"), self.auto(d, req))
+        until, held = plan_segment(req["kind"], present, req["approvals"], req.get("type_stages"), self.auto(d, req), self.unseen(d, req))
         if req.get("requests") and self.apply_requests(d, req, reopened or held, until):   # deck-gate-edits: a retry or an own idea removed stage files
             present = {p.name for p in d.stages.glob("*.json")}
-            until, held = plan_segment(req["kind"], present, req["approvals"], req.get("type_stages"), self.auto(d, req))
+            until, held = plan_segment(req["kind"], present, req["approvals"], req.get("type_stages"), self.auto(d, req), self.unseen(d, req))
         self.apply_storyline(d, req, present)
         self.apply_territories(d, req, present)
         self.apply_pick(d, req, present)
@@ -1070,6 +1155,7 @@ class Server:
         d.state, d.held, d.current, d.started = "building", None, None, time.time()
         d.until = until
         d.gen += 1
+        mark_open(d.folder)   # until it ends at its gate or with the deck, what it writes is unseen (unseen_gates, rest_fresh)
         self.write_status(d)
         self.keep_resume(d, body, _resumed)
         d.thread = threading.Thread(target=self.segment, args=(d, req, until), daemon=True, name=f"deck-{d.name}")
@@ -1193,6 +1279,9 @@ class Server:
         if d.state == "building":
             d.state, d.held, d.pay = "failed", None, None
             d.error = {"stage": rs.STEP_ROW.get(rec.get("current") or "load", "inputs"), "message": RESTARTED, "retryable": True}
+            seg = open_segment(folder)
+            if seg:   # Write the rest fresh works after a restart too
+                d.error["segment"] = seg["id"]
         return d
 
     def get(self, doc: str) -> dict:
@@ -1349,7 +1438,11 @@ class Server:
                     break
                 except Refused as e:
                     self.fail(d, e.message, retryable=e.kind != "cost_cap", gen=gen, kind=e.kind)
-                    runlog.event("failed", **{"class": "Refused"}, kind=e.kind, msg=e.message, **self.log_where(d, e), retryable=e.kind != "cost_cap")
+                    if e.kind == "stopped":   # a person's Stop is no failure (UAT G2 item 122): the segment ended where they asked
+                        runlog.event("end", status="stopped", by="person", **self.log_where(d, e), usd=self.log_spent(),
+                                     deck_usd=self.spent_of(d) if req["mode"] == "live" else None, wall_s=runlog.elapsed())
+                    else:
+                        runlog.event("failed", **{"class": "Refused"}, kind=e.kind, msg=e.message, **self.log_where(d, e), retryable=e.kind != "cost_cap")
                     break
                 except BaseException as e:   # noqa: BLE001 - a failing engine ends the job as failed with its message, never a mock success
                     lost += float((getattr(e, "usage", None) or {}).get("usd") or 0)
@@ -1432,6 +1525,7 @@ class Server:
                 d.state, d.held = "done", None
             d.error, d.cost = None, self.spent_of(d)
             d.images = self.images_view(d)
+            close_open(d.folder or d.root)   # it held its gate or built the deck: the person sees what it wrote
             # Saved with the state, under the same lock: a view says done only once a restarted engine would read done too (a restart
             # between the two found 'building' on disk and reported a finished deck as failed; CI, 2026-12-10).
             self.write_status(d)
@@ -1617,6 +1711,10 @@ class Server:
                 d.out_tag = out_key(req.get("inputs") or {}, req["review"])
 
     # -- the straight-through run (autopick): the engine's choices at gates 2 and 3 --
+    @staticmethod
+    def unseen(d: Doc, req: dict) -> frozenset:
+        return unseen_gates(d.folder or d.root, req["kind"], req.get("type_stages"))
+
     def auto(self, d: Doc, req: dict) -> frozenset:
         """The gates this request does not hold: the one-route gate 2 (auto_gates), and with the switch on each gate the engine may pass."""
         return self.auto_at(d.stages, req)
@@ -2141,6 +2239,9 @@ class Server:
             d.error = {"stage": row, "message": message, "retryable": retryable}
             if kind in ("cost_cap", "stopped", "deadline"):
                 d.error["kind"] = kind
+            rec = open_segment(d.folder) if d.folder else None
+            if rec:   # Write the rest fresh sends this back (rest_fresh): what this segment and any stopped since the last clean end wrote
+                d.error["segment"] = rec["id"]
             if STOPPING in d.notices:
                 d.notices.remove(STOPPING)
 

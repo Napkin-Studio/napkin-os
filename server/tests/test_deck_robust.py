@@ -149,7 +149,8 @@ def test_a_failed_build_reports_the_engine_error_kind(deck, monkeypatch):
     use(monkeypatch, Script([view("building")], [stopped_view()]))
     host = Host(data=deck_data(), schema=SCHEMA)
     replies = build(deck, host)
-    assert replies[-1]["job"]["state"] == "failed" and replies[-1]["job"]["error"]["type"] == "stopped"
+    # a person's Stop (another tab's) is not a failure: the job ends cancelled, and says why
+    assert replies[-1]["job"]["state"] == "cancelled" and replies[-1]["job"]["error"]["type"] == "stopped"
 
 
 def test_cancel_job_asks_the_engine_to_stop_and_the_run_ends_as_the_engine_says(deck, monkeypatch):

@@ -690,8 +690,8 @@ body:has(.present.full) #toast{z-index:2147483001}
 .sup .hint-line{font-size:12px;color:var(--ink3);margin-top:2px}
 .callout{margin-top:16px;background:var(--warn-bg);border-radius:var(--r-md);padding:12px 14px;font-size:12px;line-height:1.5;color:var(--warn-fg)}
 /* UX review item 8: the toast sits at the top of the window, opaque and over everything, so it never covers the Downloads row under the slide */
-.toast{position:fixed;left:50%;top:calc(var(--barh) + 16px);bottom:auto;z-index:60;max-width:min(560px,calc(100vw - 32px));transform:translateX(-50%);background:var(--ink);color:var(--paper);border-radius:var(--r-md);padding:10px 18px;font-size:13px;line-height:1.45;box-shadow:0 8px 24px -8px rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:opacity .25s}
-.toast.on{opacity:1}
+.toast{position:fixed;left:50%;top:calc(var(--barh) + 16px);bottom:auto;z-index:60;max-width:min(560px,calc(100vw - 32px));transform:translateX(-50%);background:var(--ink);color:var(--paper);border-radius:var(--r-md);padding:10px 18px;font-size:13px;line-height:1.45;box-shadow:0 8px 24px -8px rgba(0,0,0,.4);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .25s,visibility 0s .25s}
+.toast.on{opacity:1;visibility:visible;transition:opacity .25s}
 /* ── deck-booth: the Booth, as Brief and Research have it (features/booth.clan; mock panel-v3, B · Full) ──
    The right column of Build and Review is the Booth: its head (Booth, Hide), then what is picked, by kind (a slide, a beat,
    a route, a check, a line of the confirm list, a held-back slide), else the whole view. Hidden, its column closes and a tab
@@ -6057,8 +6057,15 @@ var DeckSources = (function () {
     unknown_job: 'This page lost the build it was following (the service restarted). Checking where the deck is now.'
   };
   /** What went wrong with a reply, in plain words, or null when it is a good napkin.middleware/1 reply. */
+  var QUOTA_WORDS = 'The team\u2019s usage limit for this session is reached; try again later or ask an admin.';
+  /** The host refused the call for the tenant's agent quota (napkin-web meter.rs: a 429, "agent quota reached for this session"). */
+  function quotaHit(res) {
+    var e = res && res.error, m = typeof e === 'string' ? e : e && typeof e === 'object' ? String(e.message || e.type || '') : '';
+    return !!res && (res.status === 429 || /quota reached|usage limit/i.test(m));
+  }
   function hostErr(res) {
     if (!res) return 'The deck builder did not answer. Try again.';
+    if (quotaHit(res)) return QUOTA_WORDS;   // UAT G1: the page said Waiting, Not connected, with no reason and nothing retrying
     if (res.error) {
       var e = res.error, type = e && typeof e === 'object' ? String(e.type || e.code || '') : /^[a-z_]+$/.test(String(e)) ? String(e) : '';
       if (type === 'no_middleware') { MW.configured = false; return 'This workspace is not connected to the deck builder, so it cannot build yet.'; }
@@ -6233,9 +6240,14 @@ var DeckSources = (function () {
   function onSyncReply(res) {
     SYNC.busy = false; view.syncing = false;
     var err = hostErr(res);
+    if (err === QUOTA_WORDS) { clearTimeout(SYNC.t); view.hostRefused = err; render(); toast(err, true); return; }   // asking again is refused the same way (and charged): it waits for the person
     if (err) { SYNC.fails = (SYNC.fails || 0) + 1; render(); toast(err, true); if (d().run.state === 'building') syncLater(); return; }
-    SYNC.fails = 0;
+    SYNC.fails = 0; view.hostRefused = null;
     var b = mwBody(res), job = b && b.job;
+    // UAT final run, problem 2: the engine ended (failed, or built a deck the document refused) and the host did not take its write: the
+    // document still says building. After a reload that read Building, step 7 of 8 for ever. It is a failed build, with Continue.
+    var refusedS = landingRefusal(b), est = b && b.result && b.result.engine ? b.result.engine.state : null;
+    if (refusedS && est !== 'building') { LANDING_ERROR = refusedS; clearTimeout(SYNC.t); render(); return; }
     // a build_deck job of this document still runs in the middleware: follow it, as after a 409 job_state
     if (b.task === 'build_deck' && job && typeof job.id === 'string' && BUSY_JOB[job.state] && !(JOB && BUSY_JOB[JOB.state])) {
       JOB = { id: job.id, state: job.state, delay: 900, t: 0, error: null, doc: docId(), started: job.started_at };
@@ -6281,7 +6293,7 @@ var DeckSources = (function () {
       inputs: Object.assign({ prompt: {}, kind: 'agency', format: 'pitch', library: { enabled: false } }, x.inputs || {}),
       raw: x, kept: kx, upstream: kx.upstream || {}, intake: x.intake || {}, asked: x.research_request || null,
       run: LANDING_ERROR && !(x.run && x.run.state === 'done')
-        ? runOf(Object.assign({}, x.run || { stages: [], gate: null, approvals: {} }, { state: 'failed', gate: null, error: { stage: 'check', message: LANDING_ERROR, retryable: false } }))
+        ? runOf(Object.assign({}, x.run || { stages: [], gate: null, approvals: {} }, { state: 'failed', gate: null, error: { stage: 'check', message: LANDING_ERROR, retryable: true } }))
         : runOf(x.run || { state: 'draft', stages: [], gate: null, approvals: {} }),
       deck: x.deck || { order: [], slides: {} },
       evidence: x.evidence || {}, validation: x.validation || {}, report: x.report || {}, exports: x.exports || {},
@@ -7339,7 +7351,8 @@ var DeckSources = (function () {
       (rv.items.length || view.syncing ? '' : '<p class="note" data-empty-run="running">' + esc(EMPTY_RUN.running) + '</p>') +
       (slow ? '<div class="callout u-mt" role="status" data-slow><b>Taking longer than usual.</b> Nothing has changed for 10 minutes. Check now reads where the deck is and costs nothing; Stop ends it after the step under way.' +
         '<div class="u-row u-mt"><button type="button" class="btn tall go" data-build-attach="1">Check now</button><button type="button" class="btn tall" data-stop-build-go="1">Stop</button></div></div>'
-        : lost && !view.syncing ? '<div class="u-row u-mt" data-lost><button type="button" class="btn tall" data-build-attach="1">Check on the build</button><span class="note">This page is not following the build; it may still be running. Checking costs nothing and starts nothing.</span></div>' : '') +
+        : lost && !view.syncing ? '<div class="u-row u-mt" data-lost><button type="button" class="btn tall" data-build-attach="1">Check on the build</button><span class="note">' +
+          esc(view.hostRefused || 'This page is not following the build; it may still be running. Checking costs nothing and starts nothing.') + '</span></div>' : '') +
       '</div>';
   }
   /** A stopped or failed run: one primary button that does the right thing (Continue where it stopped, which picks up from the last
@@ -7378,7 +7391,12 @@ var DeckSources = (function () {
     else view.story = null;   // gate 1 closed: the working copy of the beats goes with it
     // With no gate open: running (a live feed), failed, done, or waiting for an engine that is not connected.
     var rv = gate ? null : L.runView(run, s.deck), live = rv && rv.kind !== 'waiting';
-    if (rv && !live) {
+    var refusedStart = rv && !live && !view.syncing && JOB && JOB.state === 'failed' && JOB.error ? String(JOB.error) : '';
+    if (refusedStart) {   // UAT G1: the build was refused before it started (the team's usage limit, say): the reason, and a way on; no Waiting
+      main = askStage(who, false, '<div class="dkcap" data-run-caption><div class="dkag">Not started</div><h1 class="sm u-mb">The build did not start</h1>' +
+        '<p class="note" data-build-refused>' + esc(refusedStart) + '</p><div class="u-row u-mt dkacts"><button type="button" class="btn tall go" data-continue="1">Try again</button>' +
+        '<button type="button" class="btn tall" data-go="start">Back to the ask</button></div></div>');
+    } else if (rv && !live) {
       main = askStage(who, false, '<h1 class="sm u-mb">' + (view.syncing ? 'Checking where the deck is' : rv.title ? esc(rv.title) : 'Waiting') + '</h1>' +
         '<p class="note">' + (view.syncing ? 'Reading the deck builder’s real state. It takes a second and costs nothing.' : rv.title ? 'Next in line. This step is waiting for the deck builder, which is not connected to this document yet.' : 'Nothing is running.') + '</p>' +
         (view.syncing ? '' : waitingCard()));
@@ -10210,7 +10228,9 @@ var DeckSources = (function () {
     }
     if (a.freshRest) {   // deck-simple-page: Write the rest fresh: every part written fresh, then the build goes on
       if (JOB && BUSY_JOB[JOB.state]) { toast('The deck builder is still working on this step.'); return; }
-      var wroteF = put(L.freshPatch(s.raw, 'all', true), 'write the rest fresh', 'parts the deck writes');
+      var fp = L.freshPatch(s.raw, 'all', true), seg = s.run.error && typeof s.run.error.segment === 'string' ? s.run.error.segment : '';
+      if (/^[0-9a-f]{8,32}$/.test(seg)) fp.inputs.rest_fresh = seg;   // UAT G2: what the stopped build wrote is written again, live, and its sign-offs held
+      var wroteF = put(fp, 'write the rest fresh', 'parts the deck writes');
       toast('Writing the rest fresh: it picks up from the last finished step.');
       if (mwOn()) thenBuild(wroteF);
       return;

@@ -634,6 +634,9 @@ def start(req, caps, settings, jid):
         body["inputs"]["exclude_upstream"] = excluded
     if fresh:   # deck-simple-page: the parts to write fresh instead of reusing what a source says
         body["inputs"]["fresh_parts"] = [ENGINE_PART[p] for p in fresh]
+    rest = inputs.get("rest_fresh")
+    if isinstance(rest, str) and re.fullmatch(r"[0-9a-f]{8,32}", rest):   # Write the rest fresh: the stopped build's id (run.error.segment); the engine acts on it once
+        body["rest_fresh"] = rest
     approver = str((((inputs.get("pictures") or {}).get("approval") or {}).get("user")) or "")
     if approver:
         body["approver"] = approver

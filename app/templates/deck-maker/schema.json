@@ -240,6 +240,11 @@
           "items": { "enum": ["story", "idea", "exec", "plan", "case"] },
           "description": "deck-simple-page: the parts to write fresh instead of reusing what a source says (storyline, idea, executions, plan and measurement, competition/risks/case). Absent: reuse wherever a source has it."
         },
+        "rest_fresh": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8,32}$",
+          "description": "Write the rest fresh: the stopped or failed build's id (run.error.segment). The engine writes what that build wrote again, live, once."
+        },
         "text_mode": {
           "enum": [
             "condense",
@@ -749,6 +754,14 @@
             },
             "retryable": {
               "type": "boolean"
+            },
+            "kind": {
+              "type": "string",
+              "description": "cost_cap, stopped (a person's Stop) or deadline, when it is one of those."
+            },
+            "segment": {
+              "type": "string",
+              "description": "The stopped or failed build's id: Write the rest fresh sends it back as inputs.rest_fresh."
             }
           }
         },
