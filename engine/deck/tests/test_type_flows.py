@@ -370,3 +370,35 @@ def test_the_ask_reads_the_brief_clan_budget_field_before_the_prompt(production)
         ask = next(deck["slides"][x] for x in validate.presented(deck) if deck["slides"][x]["type"] == "ask")
         first = ask["blocks"][0]["items"][0]
         assert first["text"].startswith(want) and first["refs"] == refs, first
+
+
+def test_an_approved_lineup_slide_the_story_did_not_write_is_held_with_why_never_dropped(production):
+    """UAT RT3 34: 'Make it a 12-slide deck.' The storyline sign-off listed the investor line-up (market, business model and competition
+    among them) and the person approved it; stage i wrote nothing for those three and the deck came out 8 + 1 appendix with no word about
+    them. Each approved slide is presented, or held with why: in Held back, on what needs you, in the length line and in its notes."""
+    from deck import pitch_ready
+    i = json.loads((TYPES / "investor_seed" / "i_investor.json").read_text())
+    i["sections"] = [x for x in i["sections"] if x.get("type") not in ("market", "business_model", "competition")]
+    st = {k: json.loads((TYPES / "investor_seed" / f).read_text()) for k, f in FILES.items() if (TYPES / "investor_seed" / f).exists()}
+    st["i"] = i
+    inp = inputs.load(None, prompt_text=(TYPES / "investor_seed" / "prompt.txt").read_text().strip() + " Make it a 12-slide deck.")
+    inp.docs = {"pack": {"name": "Pack", "text": "x " * spec.SKETCH_DOC_CHARS, "pages": 1}}
+    p = profiles.load("investor_seed")
+    deck = assemble.build_investor(inp, st, client="Fixture Client", project="Fixture Project", profile=p)
+    pitch_ready.needs_person(deck)
+    shown = set(_types(deck))
+    held = {it["type"]: it for it in deck.get("reserve") or []}
+    needs = " ".join(n["text"] for n in deck["meta"].get("needs_you") or [])
+    for t in [t for t in p["lineup"] if t != "title"]:
+        if t in shown:
+            continue
+        assert t in held, (t, shown, list(held))
+        assert held[t]["held"] == "to_supply"
+        assert "storyline you approved" in held[t]["slide"]["notes"]
+        assert held[t]["title"].rstrip(".") in deck["meta"]["present"]["short"]
+    for t in ("market", "business_model", "competition"):
+        assert t in held and f"{spec.SLIDE_TYPES[t]['section']}: in the storyline you approved" in needs, needs
+    # the person's own line-up without the market: nothing is held for it
+    deck = assemble.build_investor(inp, st, client="Fixture Client", project="Fixture Project",
+                                   profile=profiles.with_lineup(p, [t for t in p["lineup"] if t != "market"]))
+    assert "market" not in {it["type"] for it in deck.get("reserve") or []} | set(_types(deck))

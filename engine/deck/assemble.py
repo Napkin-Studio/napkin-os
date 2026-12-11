@@ -2373,6 +2373,21 @@ def build_investor(inp, st: dict, *, client: str, project: str, agency: str = "[
         S.insert(at, _slide(t, f"{what}: to be filled in by the founders", [{"kind": "bullets", "items": [{"text": _placeholder(what.lower(), f"the {what.lower()} slide, in the founders' words",
                                                                                        f"what the founders want investors to know about {what.lower()}"), "human": True}]}],
                         status="needs_human", label=("To fill: " + what)[:80], notes="To fill: the inputs say nothing for this slide, and an investor deck always has it."))
+    have = {x["type"] for x in S}
+    for t in [t for t in ((profile or {}).get("lineup") or [] if spec.RESERVE else []) if t not in have and t != "title" and t in spec.INVESTOR_TYPES and t in spec.SLIDE_TYPES]:
+        # UAT RT3 34: the storyline sign-off listed the line-up (market, business model, competition) and the person approved it; stage i
+        # wrote nothing for three of them and they vanished. Each is kept as a slide to fill: it waits in Held back (hold_reserve), named on
+        # what needs you, in the length line and in its notes, never left out without a word
+        what = spec.SLIDE_TYPES[t]["section"]
+        spine = list((profile or {}).get("spine") or [])
+        at = next((n for n, x in enumerate(S) if x["type"] in spine and spine.index(x["type"]) > spine.index(t)), len(S)) if t in spine else len(S)
+        S.insert(at, _slide(t, f"{what}: to be filled in by the founders", [{"kind": "bullets", "items": [{"text": _placeholder(what.lower(), f"the {what.lower()} slide, in the founders' words",
+                                                                                                            f"what the founders want investors to know about {what.lower()}"), "human": True}]}],
+                            status="needs_human", label=("To fill: " + what)[:80],
+                            notes=f"Held back: the storyline you approved has a {what.lower()} slide, and nothing in the inputs states it, so it waits in "
+                                  "Held back until the founders supply it. Then ask for it to be built in."))
+        S[at]["supply_ask"] = f"in the storyline you approved, but nothing in the inputs states it; supply what investors should know about the {what.lower()}"
+
     if i.get("conflicts"):
         rows = [["Where", "The brief says", "The documents say", "The deck uses"]] + [[c.get("topic", ""), c.get("brief", ""), c.get("documents", ""), c.get("used", "")] for c in i["conflicts"]]
         S.append(_slide("conflicts", "Where the brief and the company's documents disagree",
