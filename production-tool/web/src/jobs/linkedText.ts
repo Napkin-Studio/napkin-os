@@ -1,17 +1,17 @@
-// Texts linked into a node are its input words (features/canvas-text.clan; owner 2026-10-16: "yes,
-// text should link to nodes too"). A job the node sends carries them in JobInput.text after the
-// person's own words, as the words written in a sketch area are (canvas/selection.ts instruction), so
-// Dex, Skye and Fin read them the same way; the job's inputs keep a 'text' row for each.
-// A shot reads the texts linked into its storyboard and into the videos that storyboard renders.
+// Texts linked into a node are its notes (features/canvas-text.clan; owner 2026-10-16: "yes, text should link to nodes
+// too"). Which ones a job reads is decided here (linkedTexts): the node's, a shot's storyboard's and the videos that
+// storyboard renders, a frame only its own shot's. How they travel is jobs/context.ts: as JobInput.context items of kind
+// note titled "Linked note", direction Dex follows and never copies (features/pt-context-budgets.clan, owner 2026-12-11),
+// never joined onto JobInput.text, which holds the person's own words. The job's inputs keep a 'text' row for each.
 
-import type { Id, JobInput, JobInputRow, LinkEndpoint, Op, ProductionDocument } from '../contracts/types'
-import { instruction } from '../canvas/selection'
+import type { Id, LinkEndpoint, Op, ProductionDocument } from '../contracts/types'
 import { linkedWords, scopeOf } from '../model/scope'
 
 type Doc = ProductionDocument
 
-/** The ops that read a node's words: making from it, planning it, writing it. */
-const READS_WORDS: readonly Op[] = ['generate', 'shot_list', 'frame', 'clip', 'write']
+/** The ops that read a node's linked notes: making from it, planning it, writing it (a relay test holds that each of them
+ *  keeps the note kind in common opReads). */
+export const READS_WORDS: readonly Op[] = ['generate', 'shot_list', 'frame', 'clip', 'write']
 
 /** The nodes whose linked texts a job on `node` reads: the node, and for a shot its storyboard and the videos it renders to.
  *  `from`: the selection a canvas Generate is made from (features/claude-layer.clan item 1): its job runs on a node nothing
@@ -42,15 +42,4 @@ export function linkedTexts(d: Doc, node: LinkEndpoint, op?: Op, scopeFrom: read
   const from = op && node.kind === 'shot' && OWN_WORDS_ONLY.includes(op) ? [node.id] : readers(d, node, scopeFrom)
   for (const n of from) for (const t of linkedWords(scopeOf(d, n))) if (!out.has(t.id)) out.set(t.id, t)
   return [...out.values()]
-}
-
-/** The input with the node's linked texts' words added after the person's (words it already has are not said twice), and their rows. */
-export function withLinkedText(d: Doc, op: Op, node: LinkEndpoint, input: JobInput, from: readonly LinkEndpoint[] = []): { input: JobInput; rows: JobInputRow[] } {
-  if (!READS_WORDS.includes(op)) return { input, rows: [] }
-  const texts = linkedTexts(d, node, op, from)
-  if (!texts.length) return { input, rows: [] }
-  const have = input.text ?? ''
-  const add = texts.filter((t) => !have.includes(t.words))
-  const rows: JobInputRow[] = texts.map((t) => ({ kind: 'text', ref: t.id, ...(t.linkId ? { link_id: t.linkId } : {}), used_as: 'note', included: true, text: t.words.slice(0, 200) }))
-  return { input: add.length ? { ...input, text: instruction(have, add.map((t) => ({ text: t.words }))) } : input, rows }
 }

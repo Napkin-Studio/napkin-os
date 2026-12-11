@@ -11,7 +11,7 @@ import common from '../../../contracts/common.schema.json'
 import configSchema from '../../../contracts/config.schema.json'
 import spendPolicy from '../../../contracts/spend-policy.json'
 import subprocessors from '../../../contracts/subprocessors.json'
-import type { Allow, CameraWords, CapabilitySheet, Config, ConfigFile, Flags, LinkRule, Op, Provider, QuotaClass, RefRole, RefRoleLine } from './types'
+import type { Allow, CameraWords, CapabilitySheet, Config, ConfigFile, Flags, LinkRule, Op, OpReads, Provider, QuotaClass, RefRole, RefRoleLine } from './types'
 import { OPS } from './types'
 
 export const SHEETS: Record<Provider, CapabilitySheet> = {
@@ -46,6 +46,10 @@ export const REF_ROLE_TABLE = common.$defs.refRoleTable.const as Record<RefRole,
 export const CAMERA_WORDS = common.$defs.cameraWords.const as CameraWords
 /** Every link that may exist (common linkRule). */
 export const LINK_RULE = common.$defs.linkRule.const as LinkRule
+/** What each step's agent reads of the brief and the context, in what order, and which steps paint (common opReads,
+ *  features/pt-context-budgets.clan). The relay cuts by the same table (relay/brief.py, relay/job_context.py), so the send
+ *  tray lists what the relay keeps. */
+export const OP_READS = common.$defs.opReads.const as OpReads
 const OP_QUOTA = common.$defs.opQuotaClass.const as Record<Op, QuotaClass>
 
 export function quotaClassOf(op: Op): QuotaClass {
