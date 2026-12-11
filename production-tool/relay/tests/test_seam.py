@@ -146,6 +146,8 @@ def test_a_director_answer_that_fails_its_checks_falls_back_to_the_passthrough()
     assert out.pop("_input")["text"]  # what Dex was given, kept though its answer was refused (pt-canvas-r2)
     assert out["providerJob"]["provider"] == "runway"
     assert out["rationale"].startswith("The director's answer could not be used (")
+    # Why, for the job's director block: its answer failed a check, so Claude was not unavailable (pt-producer round 5).
+    assert out.pop("_fallback")["unavailable"] is False
     assert Contracts().errors("director.schema.json", out) == []
 
 
@@ -157,6 +159,8 @@ def test_a_director_model_that_does_not_answer_falls_back_to_the_passthrough():
         {"jobId": "job_01K6XA7Q3M9V2D4R8T0B5C1E6F", "op": "generate", "input": names.to_wire("generate", generate_input())},
         types.load_sheet("runway"))
     assert out["_model"] == "passthrough"
+    # No answer at all: Claude was unavailable, and the job says so (pt-producer round 5).
+    assert out["_fallback"] == {"reason": "the model took too long", "unavailable": True}
 
 
 def test_a_shot_list_the_director_cannot_make_still_fails():

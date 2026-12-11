@@ -47,6 +47,20 @@ export function boardTitleRect(board: Pick<ElementRecord, 'x' | 'y' | 'w' | 'h' 
   return { x, y: y0 - h / 2, w, h }
 }
 
+/** The drawn title's height and type size, in canvas px (canvas v2, owner 2026-12-11): the title is drawn at canvas
+ *  scale, so zoomed out it shrinks with its board and never covers what is round it. Its hit area stays boardTitleRect. */
+export const TITLE_DRAW = { h: 24, font: 13, pad: 10, charW: 9.6 } as const
+
+/** The title chip as drawn, in scene units: at canvas scale whatever the zoom, on the top edge, as wide as the name. */
+export function boardTitleDrawRect(board: Pick<ElementRecord, 'x' | 'y' | 'w' | 'h' | 'props'>): Rect {
+  const x0 = Math.min(board.x, board.x + board.w)
+  const y0 = Math.min(board.y, board.y + board.h)
+  const bw = Math.abs(board.w)
+  const name = typeof board.props.name === 'string' ? board.props.name : ''
+  const w = Math.max(40, Math.min(name.length * TITLE_DRAW.charW + 2 * TITLE_DRAW.pad, bw - 14))
+  return { x: x0 + Math.min(14, Math.max(0, bw - w)), y: y0 - TITLE_DRAW.h / 2, w, h: TITLE_DRAW.h }
+}
+
 const inRect = (p: { x: number; y: number }, r: Rect, pad = 0) => p.x >= r.x - pad && p.x <= r.x + r.w + pad && p.y >= r.y - pad && p.y <= r.y + r.h + pad
 
 const byZDesc = (a: ElementRecord, b: ElementRecord) => (a.z < b.z ? 1 : a.z > b.z ? -1 : 0)

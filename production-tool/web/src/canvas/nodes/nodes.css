@@ -179,3 +179,69 @@ html[data-theme='dark'] .bl-draft-hd { color: var(--ag-acc, #F6E36B); }
 .doc-read-failed { color: var(--danger); }
 .doc-excerpt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .doc-hint { font-size: 11.5px; color: var(--ink3); }
+
+/* Pro mode on the Film card (features/pt-producer.clan; mock producer-v1): Make it for me with its Pro tag, and why it is
+   off or what it waits for; a node the Producer made wears "Made for you" until the person touches it. */
+.node-layer .bl-card.pro { overflow: visible; }
+.node-layer .bl-cardbox:has(.bl-card.pro) { z-index: 1; }
+.film-pro { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
+.film-pro .btn { gap: 6px; }
+.film-pro .btn.busy { cursor: progress; }
+.film-pro-why { font: 400 11.5px var(--font-ui); color: var(--muted); }
+.pro-tag { font: 700 9.5px/18px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; padding: 0 7px; border-radius: 6px;
+  background: color-mix(in srgb, var(--action-fg) 22%, transparent); color: inherit; }
+.btn:not(.primary) .pro-tag { background: var(--tool-soft); color: var(--tool-ink); }
+.bl-card .paper-tag.made { background: var(--tool-soft); color: var(--tool-ink); border-color: color-mix(in srgb, var(--tool) 40%, transparent); }
+/* A row's label on a Characters or Locations board (mock producer-v1): the key chip's look, not a button. */
+.node-layer .nl-keychip.nl-rowlabel { cursor: default; pointer-events: none; }
+/* One style for a row's label and a group's chip (live round 4): the name in ink, the rest quieter. */
+.node-layer .nl-keychip b { font-weight: 600; }
+.node-layer .nl-keychip .nl-keyrest { font-weight: 500; color: var(--muted); }
+/* A frame the Producer flagged (mock producer-v1 .pic.flag): outlined, with CHECK in its corner. */
+.bl-frame.flag { position: relative; }
+.bl-frame.flag img, .bl-frame.flag .bl-noframe { outline: 2px solid var(--warn); outline-offset: 1px; }
+.bl-frame .bl-flagdot { position: absolute; top: 3px; right: 3px; z-index: 1; font: 700 8px/13px var(--font-mono); letter-spacing: .06em; text-transform: uppercase;
+  background: var(--warn); color: var(--card); border-radius: 3px; padding: 0 4px; }
+.film-pro-row { display: inline-flex; align-items: center; gap: 2px 6px; flex-wrap: wrap; }
+
+/* Every node's head and its one summary line read at any zoom that shows them (canvas v2, owner 2026-12-11): never under
+   11 px on screen, growing inside the card up to 1.6x as the view zooms out (NodeLayer sets --boost, canvas/nodes/boost.ts). */
+.node-layer .bl-cardhead { padding: calc(8px * var(--boost, 1)) 10px; font-size: calc(12.5px * var(--boost, 1)); }
+.node-layer .bl-cardhead b { font-size: calc(12.5px * var(--boost, 1)); }
+.node-layer .bl-cardhead svg { width: calc(15px * var(--boost, 1)); height: calc(15px * var(--boost, 1)); }
+.node-layer .bl-cardhead .bl-kind { font-size: calc(9.5px * var(--boost, 1)); }
+.node-layer .bl-cardhead .bl-r { font-size: calc(10.5px * var(--boost, 1)); }
+.node-layer .bl-nb .bl-meta, .node-layer .bl-nb .bl-atwork, .node-layer .bl-facts > span:first-child, .node-layer .film-pro-why { font-size: calc(11.5px * var(--boost, 1)); }
+.node-layer .bn-head b, .node-layer .tn-head b { font-size: calc(15px * min(var(--boost, 1), 1.3)); }
+.node-layer .bn-head span, .node-layer .tn-head span { font-size: calc(10px * var(--boost, 1)); }
+.node-layer .bc-head { font-size: calc(1em * var(--boost, 1)); }
+/* "Made for you" in the head (canvas v2): the card's scale, never on its edge. */
+.bl-cardhead .bl-made { flex: none; font: 700 calc(8.5px * var(--boost, 1))/calc(15px * var(--boost, 1)) var(--font-mono); letter-spacing: .08em; text-transform: uppercase;
+  padding: 0 6px; border-radius: 999px; background: var(--tool-soft); color: var(--tool-ink); white-space: nowrap; }
+/* The Producer at work on the Film card (canvas v2): its line, a bar, and what comes next, all at the card's scale. */
+.film-pro.making { align-items: stretch; gap: 6px; }
+.film-pro-bar { display: block; height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--tool) 15%, transparent); overflow: hidden; }
+.film-pro-bar b { display: block; height: 100%; border-radius: 4px; background: var(--tool); transition: width .4s; }
+/* The new narrow cards (canvas v2: Script 236, Storyboard 480, Film 252; boards/layout.ts CARD_SIZE). A card fills its
+   element, so an old one keeps its size. A narrow Script shows its video lines in one column, the sound under each. */
+.node-layer .bl-card { container-type: inline-size; }
+@container (max-width: 300px) {
+  .bl-av { grid-template-columns: minmax(0, 1fr) !important; }
+  .bl-av .bl-avhead + .bl-avhead { display: none; }
+  .bl-av .bl-avhead:first-child::after { content: ' · audio'; }
+  .bl-av .bl-avcell.muted { padding-top: 0; font-size: 10.5px; -webkit-line-clamp: 1; }
+  .bl-av .bl-avcell.muted:empty { display: none; }
+  .bl-videorow .bl-poster { width: 46%; }
+  /* A narrow Film keeps its foot inside it (live round 4: "See the last run" was cut off): the poster smaller. */
+  .bl-videorow .bl-poster { width: 40%; }
+  /* Room for "Made for you" in a narrow head: the name and the facts give way to it. */
+  .bl-cardhead:has(.bl-made) .bl-kind, .bl-cardhead:has(.bl-made) .bl-r { display: none; }
+}
+/* A narrow Storyboard (the new 480-wide card) leaves out its planned line, which hid behind its chips at fit (live round 4);
+   the mock shows the frames and the chips only. */
+@container (min-width: 301px) and (max-width: 600px) {
+  .bl-nb > .bl-meta { display: none; }
+}
+/* A Script the Producer made says what it is (mock producer-canvas-v2): its name, its lines, where they came from. */
+.bl-nb .bl-sum { font: 500 calc(11.5px * var(--boost, 1)) / 1.35 var(--font-ui); color: var(--ink-soft); }
+.bl-nb .bl-sum b { color: var(--ink); font-weight: 600; }
