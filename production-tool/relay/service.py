@@ -50,6 +50,7 @@ import identity
 import jobtrace
 import library
 import names
+import picks
 import writer as writers
 import connected
 import cutdowns
@@ -2043,7 +2044,7 @@ class Relay:
                 video = es.get("video") or {}
                 if inp.get("lastFrame") and not video.get("lastFrame"):
                     continue
-                character = any(r.get("role") == "character" and not r.get("optional") for r in inp.get("refs") or [])
+                character = any(r.get("role") == "character" for r in inp.get("refs") or [])
                 if not inp.get("image") and character and not video.get("refsWithoutFrame"):
                     continue
                 if connected.problems(inp, es, es["ops"]["clip"]):
@@ -2131,6 +2132,8 @@ class Relay:
                        **({"still": raw.get("still") or cut["still"]} if raw.get("still") or cut.get("still") else {})}
             if req["op"] == "clip" and job.get("_frames"):  # the stills cut from a take: the clip's first and last frames
                 raw = connected.with_stills(raw, job["_frames"])
+            # The candidates nobody asked for, cut to the op's limit (picks.py; features/pt-claude-picks.clan).
+            raw = picks.prepare(req["op"], raw, self.config().get("director"))
             # Extra views over this provider's ref limits are left out, not refused (names.fit_refs).
             inp, dropped = names.fit_refs(req["op"], raw, sheet)
             if dropped:
@@ -2140,6 +2143,14 @@ class Relay:
             inp, kinds, extra_cards, (seen, labels, unseen_picture) = self._cards_and_pictures(job, inp, claude, sees)
             # The director sees wire tags (names.py); the ledger keeps the participant's names.
             wired = names.to_wire(req["op"], inp)
+            offered_all = list(wired.get("offered") or [])
+            uncarded: list[str] = []
+            if offered_all and not isinstance(director, PassthroughDirector):
+                # Dex reads a candidate's card, never the picture: one not carded in time sits out this job, named in
+                # `left` ("not looked at yet"); the next job has it (cards.py makes it meanwhile).
+                uncarded = [o["tag"] for o in offered_all if not o.get("card")]
+                carded = [o for o in offered_all if o.get("card")]
+                wired = {k: v for k, v in wired.items() if k != "offered"} | ({"offered": carded} if carded else {})
             if refused:
                 wired = {**wired, "refused": refused}
             if wired.get("answer"):  # what was asked, and what the person chose, in words the director reads
@@ -2187,6 +2198,11 @@ class Relay:
         except Exception as e:
             log.exception("director failed")
             raise ApiError("internal", f"The director failed ({type(e).__name__}).") from e
+        if offered_all and "providerJob" in out:
+            # What did not go, for History's "left out N" (director output `left`, the relay's own).
+            gone = picks.left(offered_all, out.get("added") or [], uncarded)
+            if gone:
+                out["left"] = gone
         model = out.pop("_model", getattr(director, "model", "unknown"))
         usage = out.pop("_usage", None)
         fallback = out.pop("_fallback", None)  # Dex's answer could not be used, or Claude could not be reached
@@ -2209,6 +2225,11 @@ class Relay:
         used = [{"tag": r["tag"], "sha256": r["asset"]["sha256"], "kind": kinds.get(r["asset"]["sha256"], "other"), "card": r["card"]}
                 for r in wired.get("refs") or [] if r.get("card") and r.get("tag")]
         used += [c for c in extra_cards if c["sha256"] not in {u["sha256"] for u in used}]
+        # The candidates Dex added, with the card it read for each (History: "Claude added @x · why").
+        added_tags = {a.get("name") for a in out.get("added") or []}
+        used += [{"tag": o["tag"], "sha256": o["asset"]["sha256"], "kind": kinds.get(o["asset"]["sha256"], "other"), "card": o["card"]}
+                 for o in offered_all if o.get("tag") in added_tags and o.get("card")
+                 and o["asset"]["sha256"] not in {u["sha256"] for u in used}]
         if used:
             block["cards"] = used
         return out, block
@@ -2219,21 +2240,28 @@ class Relay:
         "What the director saw" describes it (features/claude-layer.clan). A shot list reads its refs' cards too. Never
         fails the job: without a card the director works from names, as before."""
         refs = list(inp.get("refs") or [])
+        offered = list(inp.get("offered") or [])  # the candidates: Dex reads their cards (features/pt-claude-picks.clan)
         current = inp.get("image") if job["op"] == "region_edit" and isinstance(inp.get("image"), dict) else None
-        if self.cards is None or not (refs or current):
+        if self.cards is None or not (refs or current or offered):
             return inp, {}, []
         if hasattr(self.cards, "use_config"):
             self.cards.use_config(self.config().get("director") or {})  # config director.cardModel
         extra = [{"id": "current", "role": "current", "asset": current}] if current else []
         try:
-            got = self.cards.attach(refs + extra, job["jobId"])
+            got = self.cards.attach(refs + extra + offered, job["jobId"])
         except Exception:
             log.exception("job %s: cards failed; the director goes on without them", job["jobId"])
             return inp, {}, []
         kinds = {c["sha256"]: c["kind"] for c in got.cards}
+        n, e = len(refs), len(extra)
         cards = [{"tag": "current", "sha256": r["asset"]["sha256"], "kind": kinds.get(r["asset"]["sha256"], "other"),
-                  "card": r["card"]} for r in got.refs[len(refs):] if r.get("card")]
-        return ({**inp, "refs": got.refs[:len(refs)]} if refs else inp), kinds, cards
+                  "card": r["card"]} for r in got.refs[n:n + e] if r.get("card")]
+        out = dict(inp)
+        if refs:
+            out["refs"] = got.refs[:n]
+        if offered:
+            out["offered"] = got.refs[n + e:]
+        return out, kinds, cards
 
     def _cards_and_pictures(self, job: dict, inp: dict, claude: bool, sees: bool) -> tuple:
         """The refs' cards and the pictures Dex looks at, fetched in parallel (features/claude-layer.clan): (input with

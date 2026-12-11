@@ -47,7 +47,7 @@ def test_the_configs_run_v19_and_the_check_allows_v17_to_v19():
     2026-12-02 (features/pt-cleanup.clan). The configs name no prompt, so they run the bundle's default
     (features/config-defaults.clan)."""
     from director.claude import PROMPT_VERSION
-    assert PROMPT_VERSION == "director.v19"
+    assert PROMPT_VERSION == "director.v21"
     for name in ("config.live.json", "config.testing.json", "config.pathway.runway.json"):
         assert "promptVersion" not in json.loads((CONTRACTS / "examples" / name).read_text()).get("director", {}), name
     check = (CONTRACTS / "check.py").read_text()

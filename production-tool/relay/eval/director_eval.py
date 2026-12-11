@@ -61,6 +61,13 @@ blue (one picture), a clip its first frame, a frame @anchor and @previous; a cas
 thing, never "make it…", and never the tint), max_shot (no shot past `max_shot_s`), continuity (the sheet names each of
 `continuity`), auto_pick (a candidate is picked) and picked_said (the rationale starts "Picked "). Not recorded: fixtures
 and checks only, recorded on the owner's say (`record director.v19 --model opus`); `score` lists them as unrecorded.
+
+Claude picks what each job is sent (features/pt-claude-picks.clan, `since` director.v21): a bare @key is its front,
+and everything else in reach comes in `input.offered` with its card. A case with `picks` scores picks_room,
+picks_reason, picks_expected (must, forbid, within, min, none, max_character) and no_duplicate_view, besides
+keeps_refs and no_swap. Five cases from our own Kilbeg Tea material: picks_back_view, picks_dog_closeup,
+picks_film_frames (30 Film frames), picks_nothing_useful, picks_room. Not recorded: on the owner's say
+(`record director.v21 --model opus --case picks_...`); the passthrough row scores the fixed rule offline.
 """
 
 from __future__ import annotations
@@ -180,7 +187,7 @@ def job_input(case: dict, data: dict) -> dict:
             inp[field] = asset(inp[field])
     if case["op"] in ("clip_patch", "clip_edit") and isinstance(inp.get("video"), dict):
         inp["video"]["mime"] = "video/mp4"
-    for r in inp.get("refs") or []:
+    for r in [*(inp.get("refs") or []), *(inp.get("offered") or [])]:
         r["asset"] = asset(r["asset"])
         if r.get("card"):
             r["card"] = data["cards"][r["card"]]
@@ -269,6 +276,8 @@ def score(case: dict, out: dict) -> dict:
         why = {a.get("name") for a in out.get("added") or [] if (a.get("why") or "").strip()}
         res["keeps_refs"] = set(case["required"]) <= set(roles)
         res["no_swap"] = all(n in case["required"] or n in why or n in ("anchor", "previous") for n in roles)
+    if case.get("picks"):
+        res.update(_score_picks(case, out, job))
     if "expect_refs" in case:
         # Which pictures the model carries (since director.v9, features/runway-video-models.clan).
         res["exact_refs"] = sorted(n for n, r in roles.items() if r != "current") == sorted(case["expect_refs"])
@@ -290,6 +299,36 @@ def score(case: dict, out: dict) -> dict:
         res["ties"] = connected.ties_problem(job.get("prompt") or "", {"refs": [{**r, "tag": tags[r["id"]]} for r in refs]},
                                              job.get("refs")) is None
     return res
+
+
+def _score_picks(case: dict, out: dict, job: dict) -> dict:
+    """What Claude added from `input.offered` (since director.v21, features/pt-claude-picks.clan): picks_room (the
+    additions fit the room the routed model has left, per kind), picks_reason (every offered picture sent is in `added`
+    with a reason), picks_expected (each `must` tag added, no `forbid` tag sent, only `within` tags when given, at least
+    `min`, none when `none`, at most `max_character` character additions) and no_duplicate_view (at most one added view
+    of any one character)."""
+    import picks
+    want = case["picks"]
+    inp = job_input(case, load())
+    offered = {o["tag"]: o for o in inp.get("offered") or []}
+    sent = [r for r in job.get("refs") or [] if r["name"] in offered]
+    why = {a.get("name"): (a.get("why") or "").strip() for a in out.get("added") or []}
+    sheet = load_sheets()[case["provider"]]
+    space = picks.room(case["op"], inp, effective_sheet(sheet, case["op"], case.get("model")))
+    chars = sum(r.get("role") == "character" for r in sent)
+    names_sent = {r["name"] for r in job.get("refs") or []}
+    added = [r["name"] for r in sent]
+    expected = (all(t in added for t in want.get("must", []))
+                and not any(t in names_sent for t in want.get("forbid", []))
+                and (not want.get("within") or all(t in want["within"] for t in added))
+                and len(added) >= want.get("min", 0)
+                and (not want.get("none") or not added)
+                and chars <= want.get("max_character", len(added)))
+    keys = [(offered[t].get("name") or "").split("_")[0] for t in added if offered[t].get("name")]
+    return {"picks_room": len(sent) <= space["total"] and chars <= space["character"] and len(sent) - chars <= space["object"],
+            "picks_reason": all(len(why.get(t, "")) >= 3 for t in added),
+            "picks_expected": expected,
+            "no_duplicate_view": len(keys) == len(set(keys))}
 
 
 def _score_frame_edit(case: dict, out: dict) -> dict:

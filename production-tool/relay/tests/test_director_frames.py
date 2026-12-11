@@ -54,7 +54,7 @@ def test_the_newest_prompt_is_the_default_and_the_configs_name_none():
     # The relay bundles director.v17, v18 and v19 (features/claude-layer.clan), per click on Opus. Since
     # features/config-defaults.clan the bundle's default is the newest prompt (director.v19) and the
     # example configs name no director block: config.json pins a prompt only to roll back.
-    assert PROMPT_VERSION == "director.v19"
+    assert PROMPT_VERSION == "director.v21"
     for name in ("config.testing.json", "config.live.json", "config.pathway.runway.json"):
         assert "director" not in json.loads((EXAMPLES / name).read_text()), name
 

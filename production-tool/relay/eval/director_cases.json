@@ -12,11 +12,99 @@
     "S5": "sha256:d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
     "B1": "sha256:b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
     "B2": "sha256:b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
-    "H1": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    "H1": "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "KB_maeve_front": "sha256:a598d9c0df40efd142ace34b8b95191b7ebaf7d05cac735b4ac03595886d3cca",
+    "KB_maeve_three-quarter": "sha256:4a7a3436ed199a55910dce2711d37be2c4b591835d7d033028f09ed69f9e3ab0",
+    "KB_maeve_side": "sha256:1ed44a7dde4dc176d4e91a4ed75106b3767a4f70e5a5d1506be2c8723651b841",
+    "KB_maeve_back": "sha256:67dabea4b17707b5ee3577e57ff7bed2d16f704adfc5e8265f443a511d2ac2d6",
+    "KB_biscuit_front": "sha256:23ea4d5dc90a32860e1b463cfd81600f54fdeae676cd213051e002749b92718c",
+    "KB_pier_wide": "sha256:758e2df2acc9f9f107f7fd775c6c9fe6368a5745cb6fa7dd7391a2c570c03fd4",
+    "KB_kitchen_wide": "sha256:a9d00979908d66d47beb7e83851be0a4c510e7e7f9467da6a3467784d46558eb",
+    "KB_harbour_wide": "sha256:ab8f8fdf9b47e7897de3acbc43003df475253109e85375219b4d25c9edb8c21c",
+    "KB_tom_front": "sha256:09b53bb005e1d6a9418509ea889cc874d97267d750dc039deb8de13ce3185fef",
+    "KB_tom_back": "sha256:647f9c59ef6201450db77f847972a3b03c87da48658ca639d333d227bca58509",
+    "KB_nora_front": "sha256:24faa40ea6a5b7cc60b1a4d0f2de0e55bb1d6c23b0e233f146d1e49dd316cf4f",
+    "KB_nora_back": "sha256:1ec378c0fdce2d96a386e4fd0b580e18b47fa0478d34b35eab54e7140769237b",
+    "KB_sam_front": "sha256:24047e0cb1d94f4ac04ef6e92ddafd70570fb35bf456fe11a8fba73386df134c",
+    "KB_sam_back": "sha256:94a15416b992e553f2c421ea628edb1d007d3753a94a2d5da4516e599c79933f",
+    "KB_film_1": "sha256:651ef558c6a03e84c6e87a7b0916ea64b2669be91c2ebec67df63fff22a10ba0",
+    "KB_film_2": "sha256:0017f2e47386c670178010de8437b37116b1beef4bb6ac312df1800955f1f6a7",
+    "KB_film_3": "sha256:5e6d66716406ab77c4c5cee74c7572939d7c203b8af0fd17edf53449d300e1b8",
+    "KB_film_4": "sha256:6ed1a4e109214aa5c3e96c7fb26c8dfb7d3aba9bf244a968e930991077762f39",
+    "KB_film_5": "sha256:b79cc1555ac3456cd777bf0bc32382f5b249df03c8b39b735bcc131870e9c4dc",
+    "KB_film_6": "sha256:ed573ff2c34141f02509d11f5f3437239ceda7c44d37bf358b9226ca25562bc7",
+    "KB_film_7": "sha256:a6fb464ff38d08a24f8cd4f00d6e3845c2851f7d394e4f9cefc8baa4b0cb8146",
+    "KB_film_8": "sha256:3018cbbff92fd7577bda29a5404b232cf62c756a59bb07c4bf52dedd852d7200",
+    "KB_film_9": "sha256:4d77d55495e48c002481ad05dbe9496083c101fe2edeefcd8a8954406f575396",
+    "KB_film_10": "sha256:1c151ddc39e28ce46fc84e6a93e80f584b58d9f2567f97b6ae4aec4c87e23270",
+    "KB_film_11": "sha256:9a1faff0b0c3cd96612961e55df1fb33ceb0791b6d632fbda7f6a7d921793080",
+    "KB_film_12": "sha256:77a074dbaecceb1e70a08d162aca13a0d08691b318aa5d3e9f7b7a709244e3a1",
+    "KB_film_13": "sha256:8999284b75e286322d419b78eeae5e7d8b381addb1db06bec2857b96372e40cb",
+    "KB_film_14": "sha256:33da2f1dfc46b12153f7309dcb78626326d231737418e9a0fcda97cc6c39f9a2",
+    "KB_film_15": "sha256:f91dfa109eb101d1d4da6fea00bc804d5ab388a95ac58b65e1830ac06b951c64",
+    "KB_film_16": "sha256:78ca388947ac4a1b3760d235c87f6c372cbb8b4c411ffe378ea8e43c2972c158",
+    "KB_film_17": "sha256:4362a788c2c58d4d52136d019c84818a33fd5fea04777813e149b3c3b9e91522",
+    "KB_film_18": "sha256:13232b65ae56ba3d2be25fd040569babe7f1d698958bc60405b9e49149919d39",
+    "KB_film_19": "sha256:1841e77550b74bfb96fe2c27c24638fc9a55c83ca465ff3456439f4ff54c96e2",
+    "KB_film_20": "sha256:30a9ee7b38b963e07fa7e088efd5bc11691625557bb58301fba231340f517018",
+    "KB_film_21": "sha256:f747bd91ae0afdaf833c361a1d88dccca7abf7f838cbeaa071c7ca896721db3a",
+    "KB_film_22": "sha256:26226be6ca9e12d6770b50c5a007bed2266b73acceae2a685cc3e600e818c0c5",
+    "KB_film_23": "sha256:13308102a203471bfac2d3d077563e9460de32b67f804309268de5018c7dbb53",
+    "KB_film_24": "sha256:7f3d9a0e6c209f7561e22dfea278808da4f74af6f15b4d7f5c93327fab6622d5",
+    "KB_film_25": "sha256:58f1e503a558240c649dfb5aa2b8fe9bdb15796558367f220fe365a5b0cca5f2",
+    "KB_film_26": "sha256:ab72e42360a82e8d56d4b1928a80447bcb982705c9fbe9833f81df76166d5dcc",
+    "KB_film_27": "sha256:d13d149044b7daf4b1defab01ff9b6cdee2a8e5e4f7b29eb04725aec9d9a92ba",
+    "KB_film_28": "sha256:4d7b453d7cd3dcc7e9cbf38c20275dec598655f4caa8b32f5421d7d461e53017",
+    "KB_film_29": "sha256:797ee11b594db67d6e4b561dcf315e3316d48ab3b4cec3c18a1c17869073346a",
+    "KB_film_30": "sha256:121c7c6bde52d72c5408d0f20adfa93b5470aabf5b5348c8c5a7b67e47a43546"
   },
   "cards": {
     "handyman_front": "Full-body figure in dark lacquered Japanese samurai armour with a gold-crested helmet and face mask, standing front-on with feet together. Wears a short-sleeved royal-blue polo shirt with a small round white emblem on the chest. Carries a grey mop and bucket. Photoreal, plain light background.",
-    "handyman_back": "Armoured figure in black lacquered samurai-style armour and dark helmet with gold crescent horns, seen from behind, full length, on a cream background. Beige hakama with a red floral pattern; dark tabi-style footwear. Carries a mop over the shoulder."
+    "handyman_back": "Armoured figure in black lacquered samurai-style armour and dark helmet with gold crescent horns, seen from behind, full length, on a cream background. Beige hakama with a red floral pattern; dark tabi-style footwear. Carries a mop over the shoulder.",
+    "kb_maeve_front": "Woman in her sixties with short grey hair, cream cable-knit jumper and dark green wax jacket, standing front-on.\nPhoto, soft daylight, plain background.",
+    "kb_maeve_three-quarter": "The same grey-haired woman in a cream jumper and green wax jacket, turned three-quarters to the left.\nPhoto, plain background.",
+    "kb_maeve_side": "The same grey-haired woman in a green wax jacket, in profile facing left, full length.\nPhoto, plain background.",
+    "kb_maeve_back": "The same woman seen from behind: short grey hair, green wax jacket, dark trousers, walking boots.\nPhoto, plain background.",
+    "kb_biscuit_front": "A small wiry brown-and-tan terrier sitting, front-on, ears up.\nPhoto, plain background.",
+    "kb_pier_wide": "A stone pier running out into grey water, small fishing boats moored alongside, overcast morning.\nPhoto, wide.",
+    "kb_kitchen_wide": "A farmhouse kitchen: green range cooker, wooden counter with a teapot and two mugs, window onto the sea.\nPhoto, warm light.",
+    "kb_harbour_wide": "A small harbour at dawn, empty quay, lobster pots stacked, pale pink sky.\nPhoto, wide.",
+    "kb_tom_front": "Man in his seventies, white beard, navy fisherman's jumper and flat cap, front-on.\nPhoto, plain background.",
+    "kb_tom_back": "The same man from behind: flat cap, navy jumper, hands in pockets.\nPhoto, plain background.",
+    "kb_nora_front": "Woman in her thirties, red curly hair, yellow raincoat, front-on.\nPhoto, plain background.",
+    "kb_nora_back": "The same woman from behind: red curly hair, yellow raincoat.\nPhoto, plain background.",
+    "kb_sam_front": "Boy about ten, dark hair, blue hoodie and wellies, front-on.\nPhoto, plain background.",
+    "kb_sam_back": "The same boy from behind: blue hoodie, wellies.\nPhoto, plain background.",
+    "kb_film_1": "A storyboard still: the stone pier at dawn, boats moored, Maeve walking with the dog; medium framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_2": "A storyboard still: the stone pier at dawn, boats moored, Maeve walking with the dog; close framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_3": "A storyboard still: the stone pier at dawn, boats moored, Maeve walking with the dog; wide framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_4": "A storyboard still: the stone pier at dawn, boats moored, Maeve walking with the dog; medium framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_5": "A storyboard still: the stone pier at dawn, boats moored, Maeve walking with the dog; close framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_6": "A storyboard still: the stone pier at dawn, boats moored, Maeve walking with the dog; wide framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_7": "A storyboard still: the stone pier at dawn, boats moored, Maeve walking with the dog; medium framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_8": "A storyboard still: the stone pier at dawn, boats moored, Maeve walking with the dog; close framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_9": "A storyboard still: the stone pier at dawn, boats moored, Maeve walking with the dog; wide framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_10": "A storyboard still: the stone pier at dawn, boats moored, Maeve walking with the dog; medium framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_11": "A storyboard still: the farmhouse kitchen, green range, teapot on the wooden counter, Maeve pouring tea; close framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_12": "A storyboard still: the farmhouse kitchen, green range, teapot on the wooden counter, Maeve pouring tea; wide framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_13": "A storyboard still: the farmhouse kitchen, green range, teapot on the wooden counter, Maeve pouring tea; medium framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_14": "A storyboard still: the farmhouse kitchen, green range, teapot on the wooden counter, Maeve pouring tea; close framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_15": "A storyboard still: the farmhouse kitchen, green range, teapot on the wooden counter, Maeve pouring tea; wide framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_16": "A storyboard still: the farmhouse kitchen, green range, teapot on the wooden counter, Maeve pouring tea; medium framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_17": "A storyboard still: the farmhouse kitchen, green range, teapot on the wooden counter, Maeve pouring tea; close framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_18": "A storyboard still: the farmhouse kitchen, green range, teapot on the wooden counter, Maeve pouring tea; wide framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_19": "A storyboard still: the farmhouse kitchen, green range, teapot on the wooden counter, Maeve pouring tea; medium framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_20": "A storyboard still: the farmhouse kitchen, green range, teapot on the wooden counter, Maeve pouring tea; close framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_21": "A storyboard still: the village shop, shelves of tea tins, Nora at the till; wide framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_22": "A storyboard still: the village shop, shelves of tea tins, Nora at the till; medium framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_23": "A storyboard still: the village shop, shelves of tea tins, Nora at the till; close framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_24": "A storyboard still: the village shop, shelves of tea tins, Nora at the till; wide framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_25": "A storyboard still: the village shop, shelves of tea tins, Nora at the till; medium framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_26": "A storyboard still: the village shop, shelves of tea tins, Nora at the till; close framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_27": "A storyboard still: the village shop, shelves of tea tins, Nora at the till; wide framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_28": "A storyboard still: the village shop, shelves of tea tins, Nora at the till; medium framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_29": "A storyboard still: the village shop, shelves of tea tins, Nora at the till; close framing.\nPhoto, warm, Kilbeg Tea film.",
+    "kb_film_30": "A storyboard still: the village shop, shelves of tea tins, Nora at the till; wide framing.\nPhoto, warm, Kilbeg Tea film."
   },
   "cases": [
     {
@@ -962,14 +1050,16 @@
             "role": "character",
             "kind": "generated",
             "asset": "S4"
-          },
+          }
+        ],
+        "offered": [
           {
             "id": "ref_01M4YC0JWN000000000000005V",
             "name": "hall_wide",
             "role": "location",
             "kind": "generated",
             "asset": "S5",
-            "optional": true
+            "from": "linked into the storyboard"
           }
         ]
       },
@@ -1995,6 +2085,760 @@
       ],
       "frame": true,
       "budget": 300
+    },
+    {
+      "id": "picks_back_view",
+      "since": "director.v21",
+      "op": "frame",
+      "provider": "runway",
+      "why": "features/pt-claude-picks.clan: a bare @maeve requires only her front; her views are offered. A shot from behind needs her back view and nothing else offered (not her other views, not the dog, not the kitchen).",
+      "input": {
+        "shot": {
+          "id": "shot_01M9KB0000000000000000S1",
+          "kind": "shot",
+          "duration_s": 4,
+          "camera": {
+            "size": "wide",
+            "angle": "eye_level",
+            "movement": "static"
+          },
+          "action": "From behind, @maeve walks down the stone pier towards the moored boats.",
+          "refs": [
+            "maeve"
+          ]
+        },
+        "ratio": "16:9",
+        "refs": [
+          {
+            "id": "ref_01M9KB68149550030FF5221290",
+            "name": "maeve_front",
+            "role": "character",
+            "kind": "generated",
+            "asset": "KB_maeve_front",
+            "card": "kb_maeve_front"
+          }
+        ],
+        "offered": [
+          {
+            "id": "ref_01M9KB6653D7F4D968CB1AF959",
+            "role": "character",
+            "kind": "generated",
+            "asset": "KB_maeve_three-quarter",
+            "card": "kb_maeve_three-quarter",
+            "from": "view of @maeve",
+            "name": "maeve_three-quarter"
+          },
+          {
+            "id": "ref_01M9KB250457588988F2831BEA",
+            "role": "character",
+            "kind": "generated",
+            "asset": "KB_maeve_side",
+            "card": "kb_maeve_side",
+            "from": "view of @maeve",
+            "name": "maeve_side"
+          },
+          {
+            "id": "ref_01M9KB5A94CF959D92C7045BEF",
+            "role": "character",
+            "kind": "generated",
+            "asset": "KB_maeve_back",
+            "card": "kb_maeve_back",
+            "from": "view of @maeve",
+            "name": "maeve_back"
+          },
+          {
+            "id": "ref_01M9KB297371296BEB5C83DDC5",
+            "role": "character",
+            "kind": "generated",
+            "asset": "KB_biscuit_front",
+            "card": "kb_biscuit_front",
+            "from": "on the linked Cast board",
+            "name": "biscuit_front"
+          },
+          {
+            "id": "ref_01M9KBABC8D2E63424EBD7FF64",
+            "role": "location",
+            "kind": "generated",
+            "asset": "KB_pier_wide",
+            "card": "kb_pier_wide",
+            "from": "on the linked Locations board",
+            "name": "pier_wide"
+          },
+          {
+            "id": "ref_01M9KB779453CAD02C3C6CE7A8",
+            "role": "location",
+            "kind": "generated",
+            "asset": "KB_kitchen_wide",
+            "card": "kb_kitchen_wide",
+            "from": "on the linked Locations board",
+            "name": "kitchen_wide"
+          }
+        ]
+      },
+      "must": [
+        [
+          "pier"
+        ]
+      ],
+      "required": [
+        "maeve_front"
+      ],
+      "picks": {
+        "must": [
+          "maeve_back"
+        ],
+        "forbid": [
+          "maeve_3q",
+          "maeve_side",
+          "biscuit_front",
+          "kitchen_wide"
+        ]
+      },
+      "budget": 500
+    },
+    {
+      "id": "picks_dog_closeup",
+      "since": "director.v21",
+      "op": "frame",
+      "provider": "runway",
+      "why": "features/pt-claude-picks.clan, the live Producer test 2026-12-11 (job_01M9HF443S7C8RE2ZTT1BGRC1F): a close-up of the dog at Maeve's feet carried all four of her views. Now none of hers go: the shot shows the dog.",
+      "input": {
+        "shot": {
+          "id": "shot_01M9KB0000000000000000S1",
+          "kind": "shot",
+          "duration_s": 4,
+          "camera": {
+            "size": "close",
+            "angle": "eye_level",
+            "movement": "static"
+          },
+          "action": "Close-up: @biscuit sits at Maeve's feet on the kitchen tiles, tail thumping.",
+          "refs": [
+            "biscuit"
+          ]
+        },
+        "ratio": "16:9",
+        "refs": [
+          {
+            "id": "ref_01M9KB297371296BEB5C83DDC5",
+            "name": "biscuit_front",
+            "role": "character",
+            "kind": "generated",
+            "asset": "KB_biscuit_front",
+            "card": "kb_biscuit_front"
+          }
+        ],
+        "offered": [
+          {
+            "id": "ref_01M9KB68149550030FF5221290",
+            "role": "character",
+            "kind": "generated",
+            "asset": "KB_maeve_front",
+            "card": "kb_maeve_front",
+            "from": "on the linked Cast board",
+            "name": "maeve_front"
+          },
+          {
+            "id": "ref_01M9KB6653D7F4D968CB1AF959",
+            "role": "character",
+            "kind": "generated",
+            "asset": "KB_maeve_three-quarter",
+            "card": "kb_maeve_three-quarter",
+            "from": "view of @maeve",
+            "name": "maeve_three-quarter"
+          },
+          {
+            "id": "ref_01M9KB250457588988F2831BEA",
+            "role": "character",
+            "kind": "generated",
+            "asset": "KB_maeve_side",
+            "card": "kb_maeve_side",
+            "from": "view of @maeve",
+            "name": "maeve_side"
+          },
+          {
+            "id": "ref_01M9KB5A94CF959D92C7045BEF",
+            "role": "character",
+            "kind": "generated",
+            "asset": "KB_maeve_back",
+            "card": "kb_maeve_back",
+            "from": "view of @maeve",
+            "name": "maeve_back"
+          },
+          {
+            "id": "ref_01M9KB779453CAD02C3C6CE7A8",
+            "role": "location",
+            "kind": "generated",
+            "asset": "KB_kitchen_wide",
+            "card": "kb_kitchen_wide",
+            "from": "on the linked Locations board",
+            "name": "kitchen_wide"
+          }
+        ]
+      },
+      "must": [
+        [
+          "tail"
+        ]
+      ],
+      "required": [
+        "biscuit_front"
+      ],
+      "picks": {
+        "must": [],
+        "forbid": [
+          "maeve_front",
+          "maeve_3q",
+          "maeve_side",
+          "maeve_back"
+        ]
+      },
+      "budget": 500
+    },
+    {
+      "id": "picks_film_frames",
+      "since": "director.v21",
+      "op": "frame",
+      "provider": "runway",
+      "why": "features/pt-claude-picks.clan with pt-link-anything: 30 frames of a linked Film are offered, past the old 14. The shot continues scene 2 (the kitchen): any frame added comes from scene 2 (shots 11 to 20), within the room.",
+      "input": {
+        "shot": {
+          "id": "shot_01M9KB0000000000000000S1",
+          "kind": "shot",
+          "duration_s": 4,
+          "camera": {
+            "size": "medium",
+            "angle": "eye_level",
+            "movement": "static"
+          },
+          "action": "@maeve pours the tea at the wooden counter by the green range, as in the kitchen scene before.",
+          "refs": [
+            "maeve"
+          ]
+        },
+        "ratio": "16:9",
+        "refs": [
+          {
+            "id": "ref_01M9KB68149550030FF5221290",
+            "name": "maeve_front",
+            "role": "character",
+            "kind": "generated",
+            "asset": "KB_maeve_front",
+            "card": "kb_maeve_front"
+          }
+        ],
+        "offered": [
+          {
+            "id": "ref_01M9KB58067A95D471A58E54D2",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_1",
+            "card": "kb_film_1",
+            "from": "Film · Kilbeg Tea · shot 1",
+            "label": "Film · Kilbeg Tea · shot 1"
+          },
+          {
+            "id": "ref_01M9KB55880C6DA749F5E0A206",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_2",
+            "card": "kb_film_2",
+            "from": "Film · Kilbeg Tea · shot 2",
+            "label": "Film · Kilbeg Tea · shot 2"
+          },
+          {
+            "id": "ref_01M9KBBEFDD24D3D16629C9AD1",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_3",
+            "card": "kb_film_3",
+            "from": "Film · Kilbeg Tea · shot 3",
+            "label": "Film · Kilbeg Tea · shot 3"
+          },
+          {
+            "id": "ref_01M9KB0E552CF742924C3F6777",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_4",
+            "card": "kb_film_4",
+            "from": "Film · Kilbeg Tea · shot 4",
+            "label": "Film · Kilbeg Tea · shot 4"
+          },
+          {
+            "id": "ref_01M9KB0D90A7BE6FA0560DF07D",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_5",
+            "card": "kb_film_5",
+            "from": "Film · Kilbeg Tea · shot 5",
+            "label": "Film · Kilbeg Tea · shot 5"
+          },
+          {
+            "id": "ref_01M9KB9E21FDD030CA123D5A21",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_6",
+            "card": "kb_film_6",
+            "from": "Film · Kilbeg Tea · shot 6",
+            "label": "Film · Kilbeg Tea · shot 6"
+          },
+          {
+            "id": "ref_01M9KB7C199D604258DE287210",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_7",
+            "card": "kb_film_7",
+            "from": "Film · Kilbeg Tea · shot 7",
+            "label": "Film · Kilbeg Tea · shot 7"
+          },
+          {
+            "id": "ref_01M9KB502B7201D72AD4516E8B",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_8",
+            "card": "kb_film_8",
+            "from": "Film · Kilbeg Tea · shot 8",
+            "label": "Film · Kilbeg Tea · shot 8"
+          },
+          {
+            "id": "ref_01M9KB0723286AE4BEC920112A",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_9",
+            "card": "kb_film_9",
+            "from": "Film · Kilbeg Tea · shot 9",
+            "label": "Film · Kilbeg Tea · shot 9"
+          },
+          {
+            "id": "ref_01M9KB230E969EF77558125E37",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_10",
+            "card": "kb_film_10",
+            "from": "Film · Kilbeg Tea · shot 10",
+            "label": "Film · Kilbeg Tea · shot 10"
+          },
+          {
+            "id": "ref_01M9KB678D0BC9E9C9A9EB72DA",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_11",
+            "card": "kb_film_11",
+            "from": "Film · Kilbeg Tea · shot 11",
+            "label": "Film · Kilbeg Tea · shot 11"
+          },
+          {
+            "id": "ref_01M9KB1E7089198B6542F31319",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_12",
+            "card": "kb_film_12",
+            "from": "Film · Kilbeg Tea · shot 12",
+            "label": "Film · Kilbeg Tea · shot 12"
+          },
+          {
+            "id": "ref_01M9KB8227485D1007544CF68F",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_13",
+            "card": "kb_film_13",
+            "from": "Film · Kilbeg Tea · shot 13",
+            "label": "Film · Kilbeg Tea · shot 13"
+          },
+          {
+            "id": "ref_01M9KBB3A18509E8638BF86105",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_14",
+            "card": "kb_film_14",
+            "from": "Film · Kilbeg Tea · shot 14",
+            "label": "Film · Kilbeg Tea · shot 14"
+          },
+          {
+            "id": "ref_01M9KB71FE10315CC627583F93",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_15",
+            "card": "kb_film_15",
+            "from": "Film · Kilbeg Tea · shot 15",
+            "label": "Film · Kilbeg Tea · shot 15"
+          },
+          {
+            "id": "ref_01M9KBC0EA7ADEE4759D2C71EA",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_16",
+            "card": "kb_film_16",
+            "from": "Film · Kilbeg Tea · shot 16",
+            "label": "Film · Kilbeg Tea · shot 16"
+          },
+          {
+            "id": "ref_01M9KB9C94DF259EB21D19D4BA",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_17",
+            "card": "kb_film_17",
+            "from": "Film · Kilbeg Tea · shot 17",
+            "label": "Film · Kilbeg Tea · shot 17"
+          },
+          {
+            "id": "ref_01M9KB72630F5D34D362E91892",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_18",
+            "card": "kb_film_18",
+            "from": "Film · Kilbeg Tea · shot 18",
+            "label": "Film · Kilbeg Tea · shot 18"
+          },
+          {
+            "id": "ref_01M9KB79DD168AF03DE7E5BAC3",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_19",
+            "card": "kb_film_19",
+            "from": "Film · Kilbeg Tea · shot 19",
+            "label": "Film · Kilbeg Tea · shot 19"
+          },
+          {
+            "id": "ref_01M9KB3058196D38649838EC54",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_20",
+            "card": "kb_film_20",
+            "from": "Film · Kilbeg Tea · shot 20",
+            "label": "Film · Kilbeg Tea · shot 20"
+          },
+          {
+            "id": "ref_01M9KB11DEBA5F707125729587",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_21",
+            "card": "kb_film_21",
+            "from": "Film · Kilbeg Tea · shot 21",
+            "label": "Film · Kilbeg Tea · shot 21"
+          },
+          {
+            "id": "ref_01M9KBAC5DE49D3EBBABF5E748",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_22",
+            "card": "kb_film_22",
+            "from": "Film · Kilbeg Tea · shot 22",
+            "label": "Film · Kilbeg Tea · shot 22"
+          },
+          {
+            "id": "ref_01M9KBB46ADA8413DB17DA5FCF",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_23",
+            "card": "kb_film_23",
+            "from": "Film · Kilbeg Tea · shot 23",
+            "label": "Film · Kilbeg Tea · shot 23"
+          },
+          {
+            "id": "ref_01M9KBE83120EE23F51D6E7ACA",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_24",
+            "card": "kb_film_24",
+            "from": "Film · Kilbeg Tea · shot 24",
+            "label": "Film · Kilbeg Tea · shot 24"
+          },
+          {
+            "id": "ref_01M9KBE3DBAC9B3144824BC25C",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_25",
+            "card": "kb_film_25",
+            "from": "Film · Kilbeg Tea · shot 25",
+            "label": "Film · Kilbeg Tea · shot 25"
+          },
+          {
+            "id": "ref_01M9KB6272972E131E12A27339",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_26",
+            "card": "kb_film_26",
+            "from": "Film · Kilbeg Tea · shot 26",
+            "label": "Film · Kilbeg Tea · shot 26"
+          },
+          {
+            "id": "ref_01M9KB98F62F746E7DAB73DC5D",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_27",
+            "card": "kb_film_27",
+            "from": "Film · Kilbeg Tea · shot 27",
+            "label": "Film · Kilbeg Tea · shot 27"
+          },
+          {
+            "id": "ref_01M9KB0392928AB8C058CDA1A1",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_28",
+            "card": "kb_film_28",
+            "from": "Film · Kilbeg Tea · shot 28",
+            "label": "Film · Kilbeg Tea · shot 28"
+          },
+          {
+            "id": "ref_01M9KB207C17500B109BAB4259",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_29",
+            "card": "kb_film_29",
+            "from": "Film · Kilbeg Tea · shot 29",
+            "label": "Film · Kilbeg Tea · shot 29"
+          },
+          {
+            "id": "ref_01M9KB05F7C2013E5AAD032FBD",
+            "role": "composition",
+            "kind": "generated",
+            "asset": "KB_film_30",
+            "card": "kb_film_30",
+            "from": "Film · Kilbeg Tea · shot 30",
+            "label": "Film · Kilbeg Tea · shot 30"
+          }
+        ]
+      },
+      "must": [
+        [
+          "tea"
+        ]
+      ],
+      "required": [
+        "maeve_front"
+      ],
+      "picks": {
+        "within": [
+          "in_11",
+          "in_12",
+          "in_13",
+          "in_14",
+          "in_15",
+          "in_16",
+          "in_17",
+          "in_18",
+          "in_19",
+          "in_20"
+        ],
+        "min": 1
+      },
+      "budget": 500
+    },
+    {
+      "id": "picks_nothing_useful",
+      "since": "director.v21",
+      "op": "frame",
+      "provider": "runway",
+      "why": "features/pt-claude-picks.clan: an empty harbour at dawn with no one in it needs none of the people offered; `added` stays empty.",
+      "input": {
+        "shot": {
+          "id": "shot_01M9KB0000000000000000S1",
+          "kind": "shot",
+          "duration_s": 4,
+          "camera": {
+            "size": "wide",
+            "angle": "eye_level",
+            "movement": "static"
+          },
+          "action": "Wide: the harbour at dawn, empty quay, lobster pots stacked. No one about.",
+          "refs": [
+            "harbour_wide"
+          ]
+        },
+        "ratio": "16:9",
+        "refs": [
+          {
+            "id": "ref_01M9KBB36401025D08AC711E5E",
+            "name": "harbour_wide",
+            "role": "location",
+            "kind": "generated",
+            "asset": "KB_harbour_wide",
+            "card": "kb_harbour_wide"
+          }
+        ],
+        "offered": [
+          {
+            "id": "ref_01M9KB68149550030FF5221290",
+            "role": "character",
+            "kind": "generated",
+            "asset": "KB_maeve_front",
+            "card": "kb_maeve_front",
+            "from": "on the linked Cast board",
+            "name": "maeve_front"
+          },
+          {
+            "id": "ref_01M9KB6653D7F4D968CB1AF959",
+            "role": "character",
+            "kind": "generated",
+            "asset": "KB_maeve_three-quarter",
+            "card": "kb_maeve_three-quarter",
+            "from": "view of @maeve",
+            "name": "maeve_three-quarter"
+          },
+          {
+            "id": "ref_01M9KB250457588988F2831BEA",
+            "role": "character",
+            "kind": "generated",
+            "asset": "KB_maeve_side",
+            "card": "kb_maeve_side",
+            "from": "view of @maeve",
+            "name": "maeve_side"
+          },
+          {
+            "id": "ref_01M9KB5A94CF959D92C7045BEF",
+            "role": "character",
+            "kind": "generated",
+            "asset": "KB_maeve_back",
+            "card": "kb_maeve_back",
+            "from": "view of @maeve",
+            "name": "maeve_back"
+          },
+          {
+            "id": "ref_01M9KB297371296BEB5C83DDC5",
+            "role": "character",
+            "kind": "generated",
+            "asset": "KB_biscuit_front",
+            "card": "kb_biscuit_front",
+            "from": "on the linked Cast board",
+            "name": "biscuit_front"
+          }
+        ]
+      },
+      "must": [
+        [
+          "harbour"
+        ]
+      ],
+      "required": [
+        "harbour_wide"
+      ],
+      "picks": {
+        "must": [],
+        "forbid": [
+          "maeve_front",
+          "maeve_3q",
+          "maeve_side",
+          "maeve_back",
+          "biscuit_front"
+        ],
+        "none": true
+      },
+      "budget": 500
+    },
+    {
+      "id": "picks_room",
+      "since": "director.v21",
+      "op": "frame",
+      "provider": "runway",
+      "why": "features/pt-claude-picks.clan: four people from behind with their fronts required fill four of Runway's five character slots; four back views are offered and one fits. Dex adds at most one, and the relay holds it to the room either way.",
+      "input": {
+        "shot": {
+          "id": "shot_01M9KB0000000000000000S1",
+          "kind": "shot",
+          "duration_s": 4,
+          "camera": {
+            "size": "wide",
+            "angle": "eye_level",
+            "movement": "static"
+          },
+          "action": "From behind, @maeve, @tom, @nora and @sam walk along the pier together towards the boats.",
+          "refs": [
+            "maeve",
+            "tom",
+            "nora",
+            "sam"
+          ]
+        },
+        "ratio": "16:9",
+        "refs": [
+          {
+            "id": "ref_01M9KB68149550030FF5221290",
+            "name": "maeve_front",
+            "role": "character",
+            "kind": "generated",
+            "asset": "KB_maeve_front",
+            "card": "kb_maeve_front"
+          },
+          {
+            "id": "ref_01M9KB4C555BC39B801BE31192",
+            "name": "tom_front",
+            "role": "character",
+            "kind": "generated",
+            "asset": "KB_tom_front",
+            "card": "kb_tom_front"
+          },
+          {
+            "id": "ref_01M9KB5FD34988DA9695453CA1",
+            "name": "nora_front",
+            "role": "character",
+            "kind": "generated",
+            "asset": "KB_nora_front",
+            "card": "kb_nora_front"
+          },
+          {
+            "id": "ref_01M9KB7F4A15D8E4D77066F6A0",
+            "name": "sam_front",
+            "role": "character",
+            "kind": "generated",
+            "asset": "KB_sam_front",
+            "card": "kb_sam_front"
+          }
+        ],
+        "offered": [
+          {
+            "id": "ref_01M9KB5A94CF959D92C7045BEF",
+            "role": "character",
+            "kind": "generated",
+            "asset": "KB_maeve_back",
+            "card": "kb_maeve_back",
+            "from": "view of @maeve",
+            "name": "maeve_back"
+          },
+          {
+            "id": "ref_01M9KBC50D17B4A5FAABB853CD",
+            "role": "character",
+            "kind": "generated",
+            "asset": "KB_tom_back",
+            "card": "kb_tom_back",
+            "from": "view of @tom",
+            "name": "tom_back"
+          },
+          {
+            "id": "ref_01M9KB58989C3840747E983A0B",
+            "role": "character",
+            "kind": "generated",
+            "asset": "KB_nora_back",
+            "card": "kb_nora_back",
+            "from": "view of @nora",
+            "name": "nora_back"
+          },
+          {
+            "id": "ref_01M9KB327B66FDBEBB6A023EB4",
+            "role": "character",
+            "kind": "generated",
+            "asset": "KB_sam_back",
+            "card": "kb_sam_back",
+            "from": "view of @sam",
+            "name": "sam_back"
+          }
+        ]
+      },
+      "must": [
+        [
+          "pier"
+        ]
+      ],
+      "required": [
+        "maeve_front",
+        "tom_front",
+        "nora_front",
+        "sam_front"
+      ],
+      "picks": {
+        "max_character": 1
+      },
+      "budget": 500
     }
   ],
   "frames": {

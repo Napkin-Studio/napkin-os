@@ -159,10 +159,9 @@ def view_subject(job: dict, op: str, inp: dict) -> None:
 
 def ref_roles(inp: dict, op: str, sheet: dict | None) -> list[tuple[dict, str]]:
     """The input refs in send order, each with its provider role: a character ref is `character`
-    and every other role is `object`. Refs carry wire tags (names.py) by now. An `optional` ref (offered,
-    not asked for: owner 2026-10-15) is left out: with no model, nothing has a reason to add it."""
-    refs = [r for r in inp.get("refs") or [] if not r.get("optional")]
-    return [(r, "character" if r["role"] == "character" else "object") for r in refs]
+    and every other role is `object`. Refs carry wire tags (names.py) by now. Every input ref is required; the
+    candidates (input.offered) are not here: without a model only the fixed rule adds one (picks.fallback_picks)."""
+    return [(r, "character" if r["role"] == "character" else "object") for r in inp.get("refs") or []]
 
 
 class PassthroughDirector:
@@ -211,6 +210,15 @@ class PassthroughDirector:
             add(inp.get("image"), "current", "current")
         for ref, role in ref_roles(inp, op, sheet):
             add(ref["asset"], ref["tag"], role)
+        # Without Claude, the view of each required character that the camera words ask for, within the room
+        # (features/pt-claude-picks.clan); nothing else offered goes.
+        import picks
+        added = []
+        for item, why in picks.fallback_picks(op, inp, sheet):
+            if item["asset"]["sha256"] not in seen:
+                tag = item.get("tag") or item["name"]
+                add(item["asset"], tag, "character")
+                added.append({"name": tag, "why": why})
         masked = op == "region_edit" and bool(inp.get("mask")) and (sheet or {}).get("mask", "none") != "none"
         if op in ("frame", "region_edit"):
             add(inp.get("image"), "current", "current")
@@ -274,7 +282,9 @@ class PassthroughDirector:
             import soften
             job["prompt"] = soften.plain_words(inp["refused"])
         job["outputs"] = 1
-        return {"op": op, "providerJob": job, "question": None,
+        sent = {r["name"] for r in job.get("refs") or []}
+        added = [a for a in added if a["name"] in sent]  # a frame-only clip sends none
+        return {"op": op, "providerJob": job, "question": None, **({"added": added} if added else {}),
                 "rationale": "passthrough: no director model", "confidence": 0.1}
 
     def _upscale(self, job_request: dict, sheet: dict | None) -> dict:

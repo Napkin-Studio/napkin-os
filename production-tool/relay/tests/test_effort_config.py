@@ -36,7 +36,7 @@ def claude(*replies) -> tuple[ClaudeDirector, Wire]:
 
 
 def test_the_defaults_are_opus_at_medium_on_v19():
-    assert PER_CLICK == SHOT_LIST == "eu.anthropic.claude-opus-5-5" and PROMPT_VERSION == "director.v19"
+    assert PER_CLICK == SHOT_LIST == "eu.anthropic.claude-opus-5-5" and PROMPT_VERSION == "director.v21"
     assert cards_mod.CARD_MODEL == "eu.anthropic.claude-sonnet-5-5"
     assert (ROOM_S, SUBMIT_RESERVE_S, MIN_CALL_S) == (52.0, 6.0, 12.0)
 

@@ -405,10 +405,10 @@ for f in sorted(HERE.glob("examples/config.*.json")):
                 fail(f"✗ {f.relative_to(HERE)}: routes {op} to {p}, whose sheet does not support it")
     if "fallbackOnly" in cfg:  # no longer read (features/runway-fallback.clan)
         fail(f"✗ {f.relative_to(HERE)}: fallbackOnly is no longer read; drop it")
-    # The relay bundles director.v19 (the default, features/claude-layer.clan) and director.v17 and v18 for a
-    # rollback. Absent, the relay runs its newest bundled prompt (relay/director/claude.py PROMPT_VERSION);
-    # rolling back is naming an older one.
-    BUNDLED = ("director.v17", "director.v18", "director.v19")
+    # The relay bundles director.v21 (the default, features/pt-claude-picks.clan) and director.v17, v18 and v19 for a
+    # rollback (v19 does not read input.offered: pin it only with the relay before v21). Absent, the relay runs its
+    # newest bundled prompt (relay/director/claude.py PROMPT_VERSION); rolling back is naming an older one.
+    BUNDLED = ("director.v17", "director.v18", "director.v19", "director.v21")
     if "promptVersion" in cfg.get("director", {}) and cfg["director"]["promptVersion"] not in BUNDLED:
         fail(f"✗ {f.relative_to(HERE)}: promptVersion is {cfg['director']['promptVersion']}; the relay bundles {', '.join(BUNDLED)}")
 

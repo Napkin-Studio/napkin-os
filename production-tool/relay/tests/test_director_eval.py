@@ -425,3 +425,66 @@ def test_a_v19_auto_case_scores_the_pick_and_its_reason():
              "question": None, "rationale": "Picked Gemini 3 Pro: its type is cleaner.", "confidence": 0.8}
     checks = score(case, answer(case, load(), "director.v19", Replay(_json.dumps(reply))))
     assert checks["auto_pick"] and checks["picked_said"], checks
+
+
+# ── director.v21: Claude picks what each job is sent (features/pt-claude-picks.clan) ──────────────
+
+V21 = {c["id"]: c for c in load()["cases"] if c.get("since") == "director.v21"}
+
+
+def test_the_v21_picks_cases_are_fixtures_unrecorded_and_said_so():
+    from eval.director_eval import unrecorded
+    assert set(V21) == {"picks_back_view", "picks_dog_closeup", "picks_film_frames", "picks_nothing_useful", "picks_room"}
+    assert set(V21) <= set(unrecorded(load()))
+    assert len(V21["picks_film_frames"]["input"]["offered"]) == 30  # past the old 14
+
+
+def test_the_fixed_rule_passes_every_picks_case_but_the_film_frames_offline():
+    """The passthrough row (no model, no recording): the back view for a back shot, nothing of Maeve for the dog."""
+    rows = table(load(), ["passthrough"])["passthrough"]
+    for cid in V21:
+        want = cid != "picks_film_frames"
+        assert all(rows[cid].values()) is want, (cid, rows[cid])
+
+
+def _picks_reply(case: dict, add: list[tuple[str, str]], prompt: str = "") -> str:
+    inp = job_input(case, load())
+    by_tag = {r["tag"]: r for r in [*inp["refs"], *inp["offered"]]}
+    refs = [{"sha256": r["asset"]["sha256"], "name": r["tag"], "role": "character" if r["role"] == "character" else "object"}
+            for r in inp["refs"]]
+    refs += [{"sha256": by_tag[t]["asset"]["sha256"], "name": t, "role": "character" if by_tag[t]["role"] == "character" else "object"}
+             for t, _ in add]
+    reply = {"op": "frame", "providerJob": {"provider": "runway", "model": "gemini_image3_pro",
+                                            "prompt": prompt or case["input"]["shot"]["action"].replace("@", "the "),
+                                            "refs": refs, "ratio": "1344:768", "outputs": 1},
+             "question": None, "rationale": "r", "confidence": 0.8}
+    if add:
+        reply["added"] = [{"name": t, "why": w} for t, w in add]
+    return _json.dumps(reply)
+
+
+def test_a_v21_back_shot_that_adds_the_back_view_passes_and_one_that_adds_the_side_fails():
+    case = V21["picks_back_view"]
+    good = score(case, answer(case, load(), "director.v21", Replay(_picks_reply(case, [("maeve_back", "the shot is from behind")]))))
+    assert all(good.values()), good
+    bad = score(case, answer(case, load(), "director.v21", Replay(_picks_reply(case, [("maeve_back", "from behind"), ("maeve_side", "more of her")]))))
+    assert not bad["picks_expected"] and not bad["no_duplicate_view"]
+    silent = _json.loads(_picks_reply(case, [("maeve_back", "x y z")]))
+    silent.pop("added")  # sent without a reason: the relay takes it out, so the back view never went
+    assert not score(case, answer(case, load(), "director.v21", Replay(_json.dumps(silent))))["picks_expected"]
+
+
+def test_a_v21_dog_close_up_with_one_of_maeves_views_fails():
+    case = V21["picks_dog_closeup"]
+    assert all(score(case, answer(case, load(), "director.v21", Replay(_picks_reply(case, [])))).values())
+    assert not score(case, answer(case, load(), "director.v21", Replay(_picks_reply(case, [("maeve_front", "she is in it")]))))["picks_expected"]
+
+
+def test_v21_film_frames_score_only_scene_two_and_the_room_is_held_after_dex():
+    case = V21["picks_film_frames"]
+    assert all(score(case, answer(case, load(), "director.v21", Replay(_picks_reply(case, [("in_14", "the same kitchen")])))).values())
+    assert not score(case, answer(case, load(), "director.v21", Replay(_picks_reply(case, [("in_3", "the pier")]))))["picks_expected"]
+    room = V21["picks_room"]
+    out = answer(room, load(), "director.v21", Replay(_picks_reply(room, [("tom_back", "from behind"), ("nora_back", "from behind")])))
+    assert [a["name"] for a in out["added"]] == ["tom_back"]  # one character slot left: the second addition goes
+    assert all(score(room, out).values())
