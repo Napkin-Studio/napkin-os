@@ -42,16 +42,17 @@ function owners(shotRefs: string[] = [KEY]): ProductionDocument {
 
 const names = (set: ReturnType<typeof shotRefSet>) => set.map((x) => `${x.ref.key}_${x.ref.variant}:${x.from}`)
 
-describe('a shot sends what its words name, and offers the rest', () => {
-  it('a bare @samurai sends all four views, front first; the hall is only offered', () => {
+describe('a shot asks for what its words name, and offers the rest (features/pt-claude-picks.clan)', () => {
+  it('a bare @samurai asks for the front; the other views and the hall are offered', () => {
     const d = owners()
     expect(names(shotRefSet(d, d.shots[SHOT]))).toEqual([
-      'samurai_front:words', 'samurai_three-quarter:words', 'samurai_side:words', 'samurai_back:words', 'hall_wide:offered',
+      'samurai_front:words', 'samurai_three-quarter:offered', 'samurai_side:offered', 'samurai_back:offered', 'hall_wide:offered',
     ])
   })
 
   it('a shot that names one view sends that view; the other views are offered, never in its place', () => {
     const d = owners(['ref_samurai_2'])
+    d.shots[SHOT].action = 'The samurai sweeps the hall in one clean arc.' // a bare @samurai in the words would ask for the front too
     const set = shotRefSet(d, d.shots[SHOT])
     expect(set.filter((x) => x.from !== 'offered').map((x) => x.ref.variant)).toEqual(['side'])
     expect(set.filter((x) => x.from === 'offered').map((x) => x.ref.variant).sort()).toEqual(['back', 'front', 'three-quarter', 'wide'])
@@ -68,42 +69,44 @@ describe('a shot sends what its words name, and offers the rest', () => {
     expect(names(shotRefSet(d, d.shots[SHOT], '', ['ref_hall']))).not.toContain('hall_wide:offered')
   })
 
-  it('the job input marks offered refs optional; without `offer` (Change this frame) they stay out', async () => {
+  it('the job input carries the asked-for in refs and the candidates in offered, with where each came from; off, none', async () => {
     const d = owners()
-    const offered = await refsFor(relay as never, d, d.shots[SHOT], '', { offer: true })
-    expect(offered.map((r) => [r.name, r.optional ?? false])).toEqual([
-      ['samurai_front', false], ['samurai_three-quarter', false], ['samurai_side', false], ['samurai_back', false], ['hall_wide', true],
+    const got = await refsFor(relay as never, d, d.shots[SHOT], '')
+    expect(got.refs.map((r) => r.name)).toEqual(['samurai_front'])
+    expect(got.offered.map((r) => [r.name, r.from])).toEqual([
+      ['samurai_three-quarter', 'view of @samurai'], ['samurai_side', 'view of @samurai'], ['samurai_back', 'view of @samurai'], ['hall_wide', 'linked upstream of the storyboard'],
     ])
-    expect((await refsFor(relay as never, d, d.shots[SHOT], '')).map((r) => r.name)).not.toContain('hall_wide')
+    expect((await refsFor(relay as never, d, d.shots[SHOT], '', { ui: { mayAddPictures: false } })).offered).toEqual([])
   })
 })
 
-describe('the tray shows what goes and what the Director agent added', () => {
+describe('the send rows show what goes and what Claude may add', () => {
   const added = (d: ProductionDocument) => {
     d.jobs.job_frame = {
       id: 'job_frame', v: 1, field_v: {}, op: 'frame', crew: 'wren', state: 'completed', node: { kind: 'shot', id: SHOT },
       created_at: '2026-10-15T02:11:35Z', updated_at: '2026-10-15T02:12:00Z', input_hashes: [], parent_ids: [], outputs: [],
       director: {
-        model: 'm', promptVersion: 'director.v8', rationale: 'r',
+        model: 'm', promptVersion: 'director.v21', rationale: 'r',
         output: { providerJob: { refs: [{ name: 'samurai_front', sha256: sha('1'), role: 'character' }, { name: 'hall_wide', sha256: sha('9'), role: 'object' }] },
           added: [{ name: 'hall_wide', why: 'the action is set in the hall' }] },
       },
     } as unknown as Job as never
   }
 
-  it('one row for the whole key from its words, then "Added by the Director agent: @hall_wide · why", ticked', () => {
+  it('the front from its words, then each candidate with where it came from, and why Claude added one last time', () => {
     const d = owners()
     added(d)
-    expect(shotRefRows(d, SHOT).map((r) => [r.label, r.detail, r.kind, r.on])).toEqual([
-      ['@samurai', 'front, three-quarter, side, back · from its words', 'asked', true],
-      ['Added by the Director agent: @hall_wide', 'the action is set in the hall', 'added', true],
-    ])
+    const rows = shotRefRows(d, SHOT)
+    expect(rows[0]).toMatchObject({ label: '@samurai', detail: 'from its words', kind: 'asked', on: true })
+    expect(rows.find((r) => r.label === '@hall_wide')).toMatchObject({ kind: 'offered', on: true, added: 'the action is set in the hall', canAlways: true })
+    expect(rows.filter((r) => r.kind === 'offered').map((r) => r.label)).toEqual(['@samurai_three-quarter', '@samurai_side', '@samurai_back', '@hall_wide'])
   })
 
-  it('an unticked addition shows unticked', () => {
+  it('an unticked candidate shows unticked; the switch off lists none', () => {
     const d = owners()
     added(d)
-    expect(shotRefRows(d, SHOT, ['ref_hall']).at(-1)).toMatchObject({ kind: 'added', on: false, refIds: ['ref_hall'] })
+    expect(shotRefRows(d, SHOT, ['ref_hall']).at(-1)).toMatchObject({ kind: 'offered', on: false, refIds: ['ref_hall'] })
+    expect(shotRefRows(d, SHOT, [], false).map((r) => r.kind)).toEqual(['asked'])
   })
 })
 

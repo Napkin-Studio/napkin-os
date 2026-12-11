@@ -3,7 +3,7 @@
 // is its video's cut item for it (its edl pick: the video its storyboard renders,
 // selectors videoOfShot); the ad is a render of a video (contract 3).
 
-import type { ClipQuality, Config, Generation, Id, JobInput, JobInputRef, ModelChoice, ProductionDocument, Shot, StitchTransition } from '../contracts/types'
+import type { AssetRef, ClipQuality, Config, Generation, Id, JobInput, JobInputRef, JobOfferRef, ModelChoice, ProductionDocument, Shot, StitchTransition } from '../contracts/types'
 import { clipRefCapacity, DEFAULT_QUALITY, resolveQuality } from '../capabilities'
 import { systemUpdate } from '../doc/store'
 import type { JobPurpose } from '../model/purpose'
@@ -12,7 +12,8 @@ import { clipText } from '../lib/guard'
 import { assetRef } from './assets'
 import type { FrameDeps } from './frames'
 import { selectedFrame } from './frames'
-import { jobShot, mayOfferPictures, mentionedPictures, namedInput, refsFor } from './select'
+import { jobShot, refsFor } from './select'
+import { candidateInputs, inputFields, jobCandidates, keptForRemake } from './candidates'
 import { shotFromWords } from './clipMode'
 import { LAST_FRAME } from '../model/purpose'
 import { takeTiming } from './takeTiming'
@@ -83,16 +84,20 @@ export async function makeClip(
   if (!source) throw new Error(fromWords ? 'This shot has no frame and no words yet.' : 'This shot has no frame yet.')
   const image = frame ? await assetRef(deps.relay, frame.asset) : start ? await assetRef(deps.relay, start.sha) : undefined
   const text = extra.text?.trim()
-  const offered = await refsFor(deps.relay, d, shot, text, { offer: mayOfferPictures(deps.ui.get()), declined: deps.ui.get().declinedAdds?.[shot.id] })
-  // A shot of an unnamed person ("a flatmate") sends no character picture, and says the person is someone else (R4-F2).
-  const refs = withoutOfferedCast(d, shot, offered).refs
+  // What the shot asks for, and what else is in reach for Claude to pick from (jobs/candidates.ts); a remake of the same
+  // clip keeps what Claude added to it last time, unless the shot's words or camera changed (features/pt-claude-picks.clan).
+  const kept = extra.parentTake?.job_id ? keptForRemake(d, shot.id, extra.parentTake.job_id) : []
+  const own = await refsFor(deps.relay, d, shot, text, { ui: deps.ui.get(), kept })
+  const refs = own.refs
+  // A shot of an unnamed person ("a flatmate") is offered no character picture, and says the person is someone else (R4-F2).
+  const offered = withoutOfferedCast(d, shot, own.offered).offered.filter((o) => o.asset.sha256 !== image?.sha256)
   // Belt and braces (the owner's @on ad came out a generic person, 2026-11): a clip made from words alone
   // (no frame) that names a required character cannot carry it on a model without refsWithoutFrame, so refuse
   // here with a clear message rather than submit a character-less job. The Make room makes a frame first; this
   // fires on the bulk "straight from the script" paths, which pass `config`. Offered refs do not count, and a
   // words clip with no cast is left alone.
   if (source === 'words' && (extra.modelChoice || extra.config)
-      && refs.some((r) => r.role === 'character' && !r.optional)
+      && refs.some((r) => r.role === 'character')
       && !clipRefCapacity(extra.modelChoice, false, extra.config).carries) {
     throw new Error("Can't use references without a start frame")
   }
@@ -104,7 +109,7 @@ export async function makeClip(
     // Every beat, spoken lines too: the relay says them in a clip made with sound and keeps them from Dex and from
     // a silent clip (relay/sound.py, director _without_dialogue; features/pt-film-r1.clan).
     // The shot's Look and Light lines from the continuity sheet (features/claude-layer.clan item 12), as a frame carries them.
-    shot: lookShot(d, shot.storyboard_id, shot, castShot(d, shot, jobShot(d, shot, false), offered)), ...(image ? { image } : {}), ...(refs.length ? { refs } : {}), ...(ratio ? { ratio } : {}), ...(text ? { text: clipText(text, 1000) } : {}),
+    shot: lookShot(d, shot.storyboard_id, shot, castShot(d, shot, jobShot(d, shot, false), own.offered)), ...(image ? { image } : {}), ...inputFields({ refs, offered }), ...(ratio ? { ratio } : {}), ...(text ? { text: clipText(text, 1000) } : {}),
     ...(lastFrame ? { mode: 'frames' as const, lastFrame } : {}),
   }
   const purpose: JobPurpose = {
@@ -155,15 +160,13 @@ export async function makeTake(
   // through the Script's input link is 'offered' (select.ts shotRefSet), and without it a frameless take of
   // @mira went with no pictures and the relay refused "@mira is not one of the images this step was given".
   // What the person unticked on a shot (ui declinedAdds) stays out, as for a clip.
-  const declined = deps.ui.get().declinedAdds
+  // A picture one shot only offers and another shot asks for is asked for (UAT round 3, F5: Dex left @maya_full out of
+  // every WAN 3 take because shot 1 offered it first).
+  const offered: JobOfferRef[] = []
   for (const s of shots) {
-    for (const r of await refsFor(deps.relay, d, s, opts.texts?.[s.id], { offer: mayOfferPictures(deps.ui.get()), declined: declined?.[s.id] })) {
-      const at = refs.findIndex((x) => x.id === r.id)
-      if (at < 0) refs.push(r)
-      // A picture one shot only offers and a later shot names is required: it went optional because shot 1 offered it
-      // first, so Dex left @maya_full out of every WAN 3 take and its padding never ran (UAT round 3, F5).
-      else if (refs[at].optional && !r.optional) refs[at] = r
-    }
+    const own = await refsFor(deps.relay, d, s, opts.texts?.[s.id], { ui: deps.ui.get() })
+    for (const r of own.refs) if (!refs.some((x) => x.id === r.id)) refs.push(r)
+    for (const o of own.offered) if (!offered.some((x) => x.id === o.id)) offered.push(o)
   }
   const { starts } = takeTiming(shots.map((s) => s.duration_s), opts.fit)
   // Each shot's line: its action, then any words given for it only (Make clip's box).
@@ -181,7 +184,7 @@ export async function makeTake(
   const input: JobInput = {
     // Each shot carries its Look and Light lines (features/claude-layer.clan item 12).
     shot: lookShot(d, shots[0].storyboard_id, shots[0], jobShot(d, shots[0], false)), shots: shots.map((s) => lookShot(d, s.storyboard_id, s, jobShot(d, s, false))), mode, cuts,
-    ...(image ? { image } : {}), ...(ordered.length ? { refs: ordered.slice(0, max) } : {}), ...(ratio ? { ratio } : {}),
+    ...(image ? { image } : {}), ...inputFields({ refs: ordered.slice(0, max), offered: offerOnce(offered, ordered.slice(0, max), image) }), ...(ratio ? { ratio } : {}),
   }
   const parents = frames.map((f) => f?.job_id).filter(Boolean) as string[]
   const quality = opts.quality ?? videoQuality(d, videoId)
@@ -242,14 +245,14 @@ export async function changeFeel(
   const d = liveGet(deps.doc)
   if (!take.asset || !take.job_id) throw new Error('This take is not ready yet.')
   const video = await assetRef(deps.relay, take.asset, d)
-  const pictures = mentionedPictures(d, text).filter((r) => r.asset).slice(0, 14)
-  const refs = await Promise.all(pictures.map((r) => namedInput(deps.relay, d, r)))
+  // What the words name (a bare @key is its front), and that key's other views offered (features/pt-claude-picks.clan).
+  const pics = inputFields(await candidateInputs(deps.relay, d, jobCandidates(d, { kind: 'edit', nodes: [] }, 'clip_edit', text)))
   // The clip's shape, so an edit that takes a size (Omni Flash 1.1) keeps it (features/clip-quality.clan).
   const ratio = ratioOf(d, videoOfShot(d, shotId)?.id, d.shots[shotId]?.storyboard_id)
   // The shot goes too (features/claude-layer.clan item 6), so Dex keeps what it is for: its action and camera.
   const s = d.shots[shotId]
   const shot = s ? lookShot(d, s.storyboard_id, s, jobShot(d, s, false)) : undefined
-  const input: JobInput = { video, text, ...(feel ? { feel } : {}), ...(refs.length ? { refs } : {}), ...(ratio ? { ratio } : {}), ...(shot ? { shot } : {}) }
+  const input: JobInput = { video, text, ...(feel ? { feel } : {}), ...pics, ...(ratio ? { ratio } : {}), ...(shot ? { shot } : {}) }
   return deps.runner.submit('clip_edit', input, [take.job_id], { for: 'clip', shotId, parentTakeId: take.id }, undefined, modelChoice,
     { quality: quality ?? shotQuality(d, shotId) })
 }
@@ -338,3 +341,8 @@ export async function renderAd(deps: FrameDeps, opts: { followRun?: string; vide
 /** One frame of the stitch's 24 fps: a landed take is used up to and including its landing frame (end.at_s). */
 const FRAME_S = 1 / 24
 
+/** A take's candidates less what it sends anyway (its refs, its pinned frame), each once. */
+function offerOnce(offered: readonly JobOfferRef[], refs: readonly JobInputRef[], image?: AssetRef): JobOfferRef[] {
+  const going = new Set([...refs.map((r) => r.asset.sha256), image?.sha256])
+  return offered.filter((o) => !going.has(o.asset.sha256))
+}

@@ -110,7 +110,8 @@ import { pictureMaster, videoMaster } from '../campaign/master'
 import { ResizePanel } from '../campaign/ResizePanel'
 import { resizableIn, resizePictures } from '../campaign/resizeSelection'
 import { assetRef } from '../jobs/assets'
-import { mayOfferPictures, namedInput } from '../jobs/select'
+import { namedInput } from '../jobs/select'
+import { mayOffer } from '../jobs/candidates'
 import { AddPicturesSwitch } from '../ui/AddPicturesSwitch'
 import { FrontButtons, FrontChooser } from './FrontsNeeded'
 import { imageFiles, pickPictureFiles, placePictures, UPLOAD_ACCEPT } from '../canvas/nodes/pictures'
@@ -1540,7 +1541,7 @@ function GeneratePopover({ ctrl, ids, at, onClose, onPlace }: {
   }
   const oneArea = preview.areas <= 1
   // What is linked into the sketch area (model/scope.ts): its references go with it, ticked; the rest is listed.
-  const linked = linkedRows(doc, sketchOf(ctrl.liveElements(), ids), ctrl.liveElements(), ids, mayOfferPictures(ui))
+  const linked = linkedRows(doc, sketchOf(ctrl.liveElements(), ids), ctrl.liveElements(), ids, mayOffer(ui))
   const unknown = unknownTyped(doc, text)
   // The brand this Generate reads, each with its tick (UAT round 3 R3-2, UX 1): rules by default, the palette (as
   // accents) and the type only for brand work; the person can leave one out or put one in.

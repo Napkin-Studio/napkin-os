@@ -6,12 +6,12 @@
 //   frame 1 went as "the person from shot 1" into every later frame, so a kettle insert and a wall close were
 //   drawn with Maya. That round-2 decision is reversed (features/pt-film-r3.clan).
 // - Then: the shot's own named character when it has one; else the project's character the storyboard offers,
-//   when it is the only one (promoted from optional to required); else a character the person kept from frame 1
+//   when it is the only one (its front asked for: moved from offered to required); else a character the person kept from frame 1
 //   ("Keep a person from this frame"). Frame 1 itself never goes as an unnamed person: it is the anchor already.
 // - "Keep a person from this frame" names frame 1's picture as <name>_front, a character, so every later frame (and
 //   the canvas) has it by name.
 
-import type { Id, JobInputRef, JobShot, NamedRef, ProductionDocument, Sha256, Shot } from '../contracts/types'
+import type { Id, JobInputRef, JobOfferRef, JobShot, NamedRef, ProductionDocument, Sha256, Shot } from '../contracts/types'
 import type { DocumentStore } from '../doc/types'
 import { updateDoc } from '../doc/store'
 import { cleanKey, nameOf, nameProblem } from '../lib/names'
@@ -81,12 +81,12 @@ function someoneElseLine(person: string, others: readonly string[]): string {
 }
 
 /** A shot's offered character pictures with an unnamed person: they go, so no character is drawn as someone else, and
- *  the keys they were of. Refs as they are otherwise. */
-export function withoutOfferedCast(d: ProductionDocument, shot: Shot, refs: readonly JobInputRef[]): { refs: JobInputRef[]; person?: string; dropped: string[] } {
+ *  the keys they were of. The candidates as they are otherwise (features/pt-claude-picks.clan: JobInput.offered). */
+export function withoutOfferedCast<T extends JobInputRef>(d: ProductionDocument, shot: Shot, offered: readonly T[]): { offered: T[]; person?: string; dropped: string[] } {
   const person = unnamedPerson(d, shot)
-  if (!person) return { refs: [...refs], dropped: [] }
-  const gone = refs.filter((r) => r.role === 'character' && r.optional)
-  return { refs: refs.filter((r) => !gone.includes(r)), person, dropped: [...new Set(gone.map((r) => (r.name ?? '').split('_')[0]).filter(Boolean))] }
+  if (!person) return { offered: [...offered], dropped: [] }
+  const gone = offered.filter((r) => r.role === 'character')
+  return { offered: offered.filter((r) => !gone.includes(r)), person, dropped: [...new Set(gone.map((r) => (r.name ?? '').split('_')[0]).filter(Boolean))] }
 }
 
 /** The shot as a job sends it, told when its person is someone else: the offered characters' names in a Cast line
@@ -123,32 +123,35 @@ export function noOneShot(d: ProductionDocument, shot: Shot, js: JobShot): JobSh
 
 /**
  * The character pictures a frame sends (R3-F1, R4-F2): a character only when the shot names it (an @mention, its name,
- * a speaker who is it), and then all its pictures, required. A shot that brings in an unnamed person ("a flatmate")
- * gets no character picture: that person is someone else. A shot that speaks of a person only by pronoun or body part
- * ("her hand") carries on with the one character the storyboard offers, else, for a later frame, the person kept from
- * frame 1. A shot with no person keeps its refs as they are (offered pictures stay Dex's to leave out). Never frame 1
- * as an unnamed person.
+ * a speaker who is it). A shot that names a character in plain words ("Maya pours") asks for that character's front from
+ * the candidates (its other views stay offered: features/pt-claude-picks.clan). A shot that brings in an unnamed person
+ * ("a flatmate") is offered no character picture: that person is someone else. A shot that speaks of a person only by
+ * pronoun or body part ("her hand") carries on with the one character the storyboard offers (its front asked for), else,
+ * for a later frame, the person kept from frame 1. A shot with no person keeps its pictures as they are (offered pictures
+ * stay Claude's to leave out). Never frame 1 as an unnamed person.
  */
-export async function castRefs(relay: Relay, d: ProductionDocument, storyboardId: Id | undefined, index: number, shot: Shot, refs: readonly JobInputRef[]): Promise<JobInputRef[]> {
-  const offered = refs.filter((r) => r.role === 'character' && r.optional)
+export async function castRefs(relay: Relay, d: ProductionDocument, storyboardId: Id | undefined, index: number, shot: Shot, refs: readonly JobInputRef[], offered: readonly JobOfferRef[]): Promise<{ refs: JobInputRef[]; offered: JobOfferRef[] }> {
+  const chars = offered.filter((r) => r.role === 'character')
   const keyOf = (r: JobInputRef) => (r.name ?? '').split('_')[0].toLowerCase()
+  const asIs = { refs: [...refs], offered: [...offered] }
+  // A key's front (its first picture when no front is offered) moves from offered to asked.
+  const ask = (keys: Set<string>) => {
+    const fronts = [...keys].map((k) => chars.find((r) => keyOf(r) === k && (r.name ?? '').endsWith('_front')) ?? chars.find((r) => keyOf(r) === k)).filter((r): r is JobOfferRef => !!r)
+    return { refs: [...refs, ...fronts.map(({ from: _f, ...r }) => r)], offered: offered.filter((r) => !fronts.includes(r)) }
+  }
   const named = namedCharacters(d, shot)
-  if (offered.some((r) => named.has(keyOf(r)))) return refs.map((r) => (offered.includes(r) && named.has(keyOf(r)) ? withoutOptional(r) : r))
-  if (named.size && refs.some((r) => r.role === 'character' && !r.optional)) return [...refs]
-  if (!namesPerson(d, shot)) return [...refs]
-  if (unnamedPerson(d, shot)) return withoutOfferedCast(d, shot, refs).refs
-  if (refs.some((r) => r.role === 'character' && !r.optional)) return [...refs]
-  const keys = new Set(offered.map(keyOf))
-  if (offered.length && keys.size === 1) return refs.map((r) => (offered.includes(r) ? withoutOptional(r) : r))
-  if (index <= 0) return [...refs]
+  const namedOffered = new Set(chars.map(keyOf).filter((k) => named.has(k) && !refs.some((r) => keyOf(r) === k && r.role === 'character')))
+  if (namedOffered.size) return ask(namedOffered)
+  if (named.size && refs.some((r) => r.role === 'character')) return asIs
+  if (!namesPerson(d, shot)) return asIs
+  if (unnamedPerson(d, shot)) return { refs: [...refs], offered: withoutOfferedCast(d, shot, offered).offered }
+  if (refs.some((r) => r.role === 'character')) return asIs
+  const keys = new Set(chars.map(keyOf))
+  if (chars.length && keys.size === 1) return ask(keys)
+  if (index <= 0) return asIs
   const kept = keptFromFirst(d, storyboardId)
-  if (!kept || refs.some((r) => r.id === kept.id)) return [...refs]
-  return [await namedInput(relay, d, kept), ...refs]
-}
-
-function withoutOptional(r: JobInputRef): JobInputRef {
-  const { optional: _o, ...rest } = r
-  return rest
+  if (!kept || refs.some((r) => r.id === kept.id)) return asIs
+  return { refs: [await namedInput(relay, d, kept), ...refs], offered: offered.filter((r) => r.id !== kept.id) }
 }
 
 /** A name to offer for the person in frame 1: the first capitalised word of the shot's action that is not a stop word. */

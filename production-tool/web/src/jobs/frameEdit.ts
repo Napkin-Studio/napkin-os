@@ -29,6 +29,7 @@ import { assetRef } from './assets'
 import { croppedTo, landingWhy } from './handlers'
 import { ownAspect, type FrameDeps } from './frames'
 import { jobShot, refsFor } from './select'
+import { inputFields } from './candidates'
 import { editShot } from './stale'
 import { liveGet } from '../model/live'
 
@@ -205,7 +206,7 @@ export async function frameEditInput(relay: FrameDeps['relay'], d: ProductionDoc
   if (!frame) throw new Error('This shot has no frame to change yet.')
   const words = text.trim()
   if (!words) throw new Error('Say what to change.')
-  const refs = await refsFor(relay, d, shot, words)
+  const pics = inputFields(await refsFor(relay, d, shot, words))
   const aspect = ownAspect(d, frame.asset)
   const cast = marked.mode === 'redraw' ? castFrameFor(d, shotId) : undefined
   return {
@@ -215,7 +216,7 @@ export async function frameEditInput(relay: FrameDeps['relay'], d: ProductionDoc
     image: await assetRef(relay, frame.asset, d),
     ...(aspect ? { aspect } : {}),
     shot: jobShot(d, shot),
-    ...(refs.length ? { refs } : {}),
+    ...pics,
     ...(marked.region ? { region: { ...marked.region } } : {}),
     ...(marked.mask ? { mask: await assetRef(relay, marked.mask, d) } : {}),
   }

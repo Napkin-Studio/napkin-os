@@ -218,6 +218,15 @@ button.sb-handle:disabled { cursor: default; opacity: 0.5; }
 .shotbooth .disc-line summary { cursor: pointer; font-weight: 600; color: var(--ink-soft, var(--ink)); list-style: none; }
 .shotbooth .disc-line summary::-webkit-details-marker { display: none; }
 .shotbooth .disc-line summary::before { content: '\25B8  '; }
+/* The pictures a shot sends (features/pt-claude-picks.clan): asked, then what Claude may add, untick or Always send. */
+.shotbooth .sb-pics ul { margin: 6px 0 0; padding-left: 0; list-style: none; display: grid; gap: 4px; }
+.shotbooth .sb-pics-head { margin-top: 8px; font-weight: 600; color: var(--ink-soft, var(--ink)); }
+.shotbooth .sb-pics-off { margin: 6px 0 0; }
+.shotbooth .sb-pics-offer li { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.shotbooth .sb-pics-offer li.off { opacity: .6; }
+.shotbooth .sb-pics-row { display: flex; align-items: flex-start; gap: 6px; cursor: pointer; min-width: 0; }
+.shotbooth .sb-pics-row input { margin-top: 2px; accent-color: var(--accent, currentColor); }
+.shotbooth .sb-pics-why { color: var(--ink-soft, var(--ink)); }
 .shotbooth .disc-line[open] summary::before { content: '\25BE  '; }
 .shotbooth .disc-line ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .shotbooth .disc-line li.promise { border-top: 1px solid var(--line); padding-top: 4px; }

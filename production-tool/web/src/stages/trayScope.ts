@@ -9,7 +9,8 @@
 
 import type { DirectorAddition, LinkEndpoint, ProductionDocument } from '../contracts/types'
 import { withBrief } from '../brief/model'
-import { offeredFrames, shotRefSet, type ShotRefFrom } from '../jobs/select'
+import { offeredFrames } from '../jobs/select'
+import { jobCandidates, type Candidate } from '../jobs/candidates'
 import { byOwnId, cd } from '../canvas/sceneRead'
 import type { ElementLike } from '../canvas/core/canvasAdapter'
 import { refName } from '../model/selectors'
@@ -116,73 +117,67 @@ export function unknownTyped(doc: ProductionDocument, text: string): string[] {
   return out
 }
 
-// ── a shot's references (owner 2026-10-15, features/canvas-nodes.clan) ─────────────────────────────
+// ── a shot's references (owner 2026-10-15, features/canvas-nodes.clan; features/pt-claude-picks.clan) ─────────────────
 
-/** One reference row of a shot in "What Dex will send": what the shot asks for (its words, its links), or
- *  what Dex added last time, with why, which the person can untick. */
+/** One picture row of a shot's send: what the shot asks for (its words, its links, what Claude added to the take being
+ *  made again), or a candidate Claude may add, with where it came from and, when Claude added it last time, why. */
 export interface ShotRefRow {
   key: string
-  kind: 'asked' | 'added'
-  /** "@samurai" (a key whose views all go), "@samurai_front", or "Added by Dex: @hall_wide". */
+  kind: 'asked' | 'kept' | 'offered'
+  /** "@maeve" (a key asked for by its front), "@maeve_back", or a Film frame's "Film · Kilbeg · shot 2". */
   label: string
-  /** "front, three-quarter, side, back · from its words", "linked", or Dex's why. */
+  /** "from its words", "linked to the shot", "kept from last time", "view of @maeve", "on the linked Cast board". */
   detail: string
-  /** The refs the row stands for. */
+  /** Claude's why, when it added this picture to the shot's newest frame or clip. */
+  added?: string
+  /** The candidate ids the row stands for (a ref id, or a frame id). */
   refIds: string[]
-  /** Ticked: it goes (asked rows always do). */
+  /** It goes (asked), or is on offer (offered, kept); false when the person unticked it. */
   on: boolean
+  /** A named reference that "Always send" can link into the shot (a Film frame cannot). */
+  canAlways?: true
 }
 
-const FROM_WORDS: Record<Exclude<ShotRefFrom, 'offered'>, string> = { words: 'from its words', linked: 'linked to the shot' }
-
-/** What Dex added to this shot's newest frame or clip, by reference (the providerJob's ref with that tag,
- *  matched to the reference whose picture it is). */
-function lastAdditions(doc: ProductionDocument, shotId: string): { refId: string; name: string; why: string }[] {
+/** What Claude added to this shot's newest frame or clip, by picture: sha256 → why. */
+function lastAdditions(doc: ProductionDocument, shotId: string): Map<string, string> {
   const jobs = Object.values(doc.jobs ?? {})
     .filter((j) => (j.op === 'frame' || j.op === 'clip') && j.node?.id === shotId)
     .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
   for (const j of jobs) {
     const out = (j.director?.output ?? {}) as { added?: DirectorAddition[]; providerJob?: { refs?: { name: string; sha256: string }[] } }
     if (!out.added?.length) continue
-    return out.added.flatMap((a) => {
+    return new Map(out.added.flatMap((a) => {
       const sha = out.providerJob?.refs?.find((r) => r.name === a.name)?.sha256
-      const ref = sha ? Object.values(doc.refs ?? {}).find((r) => r.asset === sha) : undefined
-      return ref ? [{ refId: ref.id, name: refName(ref), why: a.why }] : []
-    })
+      return sha ? [[sha, a.why] as const] : []
+    }))
   }
-  return []
+  return new Map()
 }
 
 /**
- * A shot's reference rows: first what its words name and what is linked into it, a key whose views all go
- * as one row ("@samurai · front, three-quarter, side, back · from its words"); then each reference Dex added
- * to the shot's newest frame or clip, "Added by Dex: @x · why", ticked unless the person unticked it
- * (`declined`). Unticking keeps it out of what is offered to Dex for this shot (jobs/select.ts shotRefSet).
+ * A shot's picture rows, from jobs/candidates.ts jobCandidates (the rule its frames and clips are sent by): first what it
+ * asks for (a bare @maeve is her front, "from its words"; linked to the shot; kept from last time), then every candidate
+ * Claude may add, with where it came from and, when Claude added it last time, why. Unticking a candidate keeps it out
+ * (ui declinedAdds); "Always send" links a named one into the shot, so it is asked for from then on (candidates.alwaysSend).
+ * `on` false (the switch off): no candidates.
  */
-export function shotRefRows(doc: ProductionDocument, shotId: string, declined: readonly string[] = []): ShotRefRow[] {
+export function shotRefRows(doc: ProductionDocument, shotId: string, declined: readonly string[] = [], on = true): ShotRefRow[] {
   const shot = doc.shots[shotId]
   if (!shot) return []
-  let set: ReturnType<typeof shotRefSet>
-  try { set = shotRefSet(doc, shot, '', declined) } catch { set = [] } // a name with no picture: the shot says so itself
-  const rows: ShotRefRow[] = []
-  const asked = set.filter((x) => x.from !== 'offered')
-  const groups = new Map<string, typeof asked>()
-  for (const x of asked) {
-    const k = `${x.from}:${x.ref.key}`
-    groups.set(k, [...(groups.get(k) ?? []), x])
-  }
-  for (const [k, xs] of groups) {
-    const from = FROM_WORDS[xs[0].from as Exclude<ShotRefFrom, 'offered'>]
-    const one = xs.length === 1
+  let c: ReturnType<typeof jobCandidates>
+  // Declined candidates are listed too, unticked: the person can tick one back.
+  try { c = jobCandidates(doc, { kind: 'shot', shot }, 'frame', '', { ui: on ? {} : { mayAddPictures: false } }) } catch { return [] }
+  const added = lastAdditions(doc, shotId)
+  const label = (x: Candidate) => (x.name ? `@${x.from === 'from its words' && x.name.endsWith('_front') ? x.name.slice(0, -6) : x.name}` : x.label ?? 'A picture')
+  const rows: ShotRefRow[] = c.required.map((x) => ({
+    key: `${x.kept ? 'kept' : 'asked'}:${x.id}`, kind: x.kept ? 'kept' as const : 'asked' as const, label: label(x), detail: x.from,
+    refIds: [x.id], on: !x.kept || !declined.includes(x.id), ...(added.has(x.asset) ? { added: added.get(x.asset) } : {}),
+  }))
+  for (const x of c.offered) {
     rows.push({
-      key: `asked:${k}`, kind: 'asked', on: true, refIds: xs.map((x) => x.ref.id),
-      label: one ? `@${refName(xs[0].ref)}` : `@${xs[0].ref.key}`,
-      detail: one ? from : `${xs.map((x) => x.ref.variant).join(', ')} · ${from}`,
+      key: `offered:${x.id}`, kind: 'offered', label: label(x), detail: x.from, refIds: [x.id], on: !declined.includes(x.id),
+      ...(added.has(x.asset) ? { added: added.get(x.asset) } : {}), ...(doc.refs[x.id] ? { canAlways: true as const } : {}),
     })
-  }
-  for (const a of lastAdditions(doc, shotId)) {
-    if (rows.some((r) => r.kind === 'asked' && r.refIds.includes(a.refId))) continue // the words name it now
-    rows.push({ key: `added:${a.refId}`, kind: 'added', label: `Added by the Director agent: @${a.name}`, detail: a.why, refIds: [a.refId], on: !declined.includes(a.refId) })
   }
   return rows
 }

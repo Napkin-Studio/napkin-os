@@ -1,14 +1,15 @@
 // Finding the job that belongs at a spot in the UI (pending or failed), and
 // what a job sends about a shot and its names (contract 3).
 
-import type { AssetRef, Id, JobInputRef, JobShot, NamedRef, ProductionDocument, Ratio, RefRole, Shot } from '../contracts/types'
+import type { AssetRef, Id, JobInputRef, JobOfferRef, JobShot, NamedRef, ProductionDocument, Ratio, RefRole, Shot } from '../contracts/types'
 import type { JobCtx, UiState } from '../doc/ui'
 import { KEY_EXTRAS, MENTION, needsFront, NoFrontError } from '../lib/names'
-import { scopeOf, type FilmFrame, type ScopeItem } from '../model/scope'
-import { beatsOf, jobsList, refName, refNamed, refsList, shotName, shotSubjects } from '../model/selectors'
+import { type FilmFrame, type ScopeItem } from '../model/scope'
+import { beatsOf, jobsList, refName, refNamed, refsList, shotSubjects } from '../model/selectors'
 import type { Relay } from '../relay'
 import { assetRef } from './assets'
 import { isActive, jobCtx } from './runner'
+import { candidateInputs, jobCandidates, type Candidate, type CandidateOpts } from './candidates'
 
 /** The newest job matching `match` that is still running, or failed and not cleared. */
 export function jobAt(doc: ProductionDocument, ui: Pick<UiState, 'jobs'>, match: (ctx: JobCtx) => boolean): string | undefined {
@@ -129,91 +130,38 @@ export function frameLabel(doc: ProductionDocument, o: FrameOffer): string {
   return `${name} · shot ${o.frame.n}`.slice(0, 60)
 }
 
-/**
- * Offered Film frames as job refs: each `optional`, a composition picture with its label, filling only the room left under
- * `room` after what the job already carries (`have`: its pictures by sha256), so the person's own references always go
- * first and are never dropped for a Film frame. The relay's fit_refs and Dex's reason rule cut them to what the routed
- * model takes (director.py _hold_refs: an optional ref goes only with a reason in `added`).
- */
-export async function frameRefs(relay: Relay, doc: ProductionDocument, offers: readonly FrameOffer[], have: ReadonlySet<string>, room: number): Promise<JobInputRef[]> {
-  const picked = offers.filter((o) => !have.has(o.frame.asset)).slice(0, Math.max(0, room))
-  return Promise.all(picked.map(async (o) => ({
-    id: o.frame.id, role: 'composition' as const, label: frameLabel(doc, o), kind: 'generated' as const, asset: await assetRef(relay, o.frame.asset), optional: true as const,
-  })))
-}
-
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
-
-/** Where a shot's picture comes from (owner 2026-10-15, features/canvas-nodes.clan): its words name it
- *  (the shot's text, or the person's words for this send), it is linked into the shot, or it is only in
- *  the storyboard's scope and offered: Dex may add it only with a reason. */
-export type ShotRefFrom = 'words' | 'linked' | 'offered'
+/** Where a shot's picture comes from (owner 2026-10-15, features/canvas-nodes.clan; features/pt-claude-picks.clan): its
+ *  words name it (the shot's text, or the person's words for this send), it is linked into the shot, Claude added it to
+ *  the take being made again, or it is in reach and offered: Claude may add it only with a reason. */
+export type ShotRefFrom = 'words' | 'linked' | 'kept' | 'offered'
 
 export interface ShotRef { ref: NamedRef; from: ShotRefFrom }
 
-/** The pictures of a linked key or reference, as scope items name them (a key's held views stay out). */
-function scopePictures(doc: ProductionDocument, items: ScopeItem[]): NamedRef[] {
-  const out: NamedRef[] = []
-  for (const it of items) {
-    if (it.kind === 'ref' && !it.held && doc.refs[it.id]) out.push(doc.refs[it.id])
-    else if (it.kind === 'key' && it.sends) for (const id of it.sends) if (doc.refs[id]) out.push(doc.refs[id])
-  }
-  return out
-}
-
 /**
- * What a frame or clip of this shot sends (owner 2026-10-15: "instead of just using '@samurai' [it] used
- * different references for the frames, unless it offers a definite advantage"): first the pictures its
- * words name (a bare @samurai is that key's views, the front first, at most 4) and those linked into the
- * shot: required, never left out or swapped. Then, offered, what the storyboard's scope brings in that
- * nothing asked for, less what the person unticked (`declined`): Dex may add one only with why. At most 14,
- * the required first. A name with no picture throws, as before.
+ * A shot's named pictures as jobs/candidates.ts jobCandidates decides them (the one rule): first the required (a bare
+ * @key is its front alone), then the offered named ones (a key's other views, the storyboard's references), less what the
+ * person unticked (`declined`). Film frames are offered too but are not named pictures, so they are not here. A name with
+ * no picture throws, as before.
  */
 export function shotRefSet(doc: ProductionDocument, shot: Shot, text = '', declined: readonly Id[] = []): ShotRef[] {
-  const out: ShotRef[] = []
-  const add = (ref: NamedRef, from: ShotRefFrom) => { if (ref.asset && !out.some((x) => x.ref.id === ref.id)) out.push({ ref, from }) }
-  for (const name of shotSubjects(doc, shot)) {
-    const found = subjectPictures(doc, name) // a bare key: its front and up to 3 more (throws with no front)
-    if (!found.length) throw new Error(`${capital(shotName(doc, shot.id))} uses @${name}, but no picture has that name. Name one on the canvas, or change the shot.`)
-    for (const r of found) add(r, 'words')
-  }
-  for (const r of mentionedPictures(doc, text)) add(r, 'words')
-  // A picture linked in as the shot's frame or layout is its start, not a reference.
-  const linked = scopeOf(doc, shot.id).filter((it) => (it.via === 'link' || (it.via === 'board' && it.through)) && it.role !== 'frame' && it.role !== 'layout')
-  for (const r of scopePictures(doc, linked)) add(r, 'linked')
-  if (shot.storyboard_id && doc.storyboards[shot.storyboard_id]) {
-    const scope = scopeOf(doc, shot.storyboard_id).filter((it) => it.via !== 'mention')
-    for (const r of scopePictures(doc, scope)) if (!declined.includes(r.id)) add(r, 'offered')
-  }
-  return out.slice(0, 14)
+  const c = jobCandidates(doc, { kind: 'shot', shot }, 'frame', text, { ui: { declinedAdds: { [shot.id]: [...declined] } } })
+  const from = (x: Candidate): ShotRefFrom => (x.kept ? 'kept' : x.from === 'from its words' ? 'words' : 'linked')
+  return [
+    ...c.required.flatMap((x) => (doc.refs[x.id] ? [{ ref: doc.refs[x.id], from: from(x) }] : [])),
+    ...c.offered.flatMap((x) => (doc.refs[x.id] ? [{ ref: doc.refs[x.id], from: 'offered' as const }] : [])),
+  ]
 }
 
-/** A shot's refs plus any name written in the participant's words (the relay must have each one).
- *  `offer` (a frame or a clip): the storyboard's other pictures go too, marked optional (shotRefSet), then the chosen
- *  frames of a Film linked into the storyboard or up its chain, optional too, in the room left under 14
- *  (features/pt-link-anything.clan). Off ("Claude may add pictures" off in the send tray): only what is asked for. */
-export async function refsFor(relay: Relay, doc: ProductionDocument, shot: Shot, text?: string, opts: { offer?: boolean; declined?: readonly Id[] } = {}): Promise<JobInputRef[]> {
-  const set = shotRefSet(doc, shot, text ?? '', opts.declined).filter((x) => opts.offer || x.from !== 'offered')
-  const out: JobInputRef[] = []
-  for (const { ref, from } of set) out.push({ ...await namedInput(relay, doc, ref), ...(from === 'offered' ? { optional: true as const } : {}) })
-  if (!opts.offer || !shot.storyboard_id || !doc.storyboards[shot.storyboard_id]) return out
-  const scope = [...scopeOf(doc, shot.id), ...scopeOf(doc, shot.storyboard_id)]
-  out.push(...await frameRefs(relay, doc, offeredFrames(doc, scope), new Set(out.map((r) => r.asset.sha256)), REQUEST_REFS_MAX - out.length))
-  return out
+/** A shot's job pictures (JobInput.refs and JobInput.offered), from jobCandidates: what is asked for, and, while the switch
+ *  is on (`ui`'s "Claude may add pictures"), everything else in reach for Claude to pick from. `kept`: the pictures Claude
+ *  added to the take being made again (jobs/candidates.ts keptForRemake). */
+export async function refsFor(relay: Relay, doc: ProductionDocument, shot: Shot, text?: string, opts: CandidateOpts = {}): Promise<{ refs: JobInputRef[]; offered: JobOfferRef[] }> {
+  return candidateInputs(relay, doc, jobCandidates(doc, { kind: 'shot', shot }, 'frame', text ?? '', opts))
 }
 
-/** Whether jobs may offer Claude pictures nobody asked for (the send tray's "Claude may add pictures"; doc/ui.ts AppUi):
- *  on unless the person turned it off. */
-export const mayOfferPictures = (ui: Pick<UiState, 'mayAddPictures'> | undefined): boolean => ui?.mayAddPictures !== false
-
-/** Every named picture, for the shot list: the director picks the names each shot shows. */
+/** Every named picture, for the shot list: the director picks the names each shot shows (jobCandidates' plan). */
 export async function allNamed(relay: Relay, doc: ProductionDocument, keep: (r: NamedRef) => boolean = () => true): Promise<JobInputRef[]> {
-  const out: JobInputRef[] = []
-  // Fronts first: a bare @key in the plan needs its front among the 14 (the relay's director checks).
-  const named = refsList(doc).filter((x) => x.asset && keep(x))
-  const ordered = [...named.filter((x) => x.variant === 'front'), ...named.filter((x) => x.variant !== 'front')]
-  for (const r of ordered.slice(0, 14)) out.push(await namedInput(relay, doc, r))
-  return out
+  return (await candidateInputs(relay, doc, jobCandidates(doc, { kind: 'plan', keep }, 'shot_list'))).refs
 }
 
 export function ratioAspect(r: Ratio): number {
