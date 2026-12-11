@@ -148,6 +148,22 @@
         "id": "script_01K7A000000000000000000002"
       },
       "role": "track"
+    },
+    "link_01K7A00000000000000000MA02": {
+      "id": "link_01K7A00000000000000000MA02",
+      "v": 1,
+      "field_v": {},
+      "from": {
+        "kind": "media",
+        "id": "media_01K7A0000000000000000000MA"
+      },
+      "to": {
+        "kind": "video",
+        "id": "video_01K7A000000000000000000004"
+      },
+      "role": "track",
+      "start_s": 0.5,
+      "gain_db": -6
     }
   },
   "keys": {},

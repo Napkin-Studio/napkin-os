@@ -386,6 +386,13 @@
     {
       "from": "media",
       "media_kind": "audio",
+      "to": "storyboard",
+      "role": "track",
+      "ok": true
+    },
+    {
+      "from": "media",
+      "media_kind": "audio",
       "to": "sketch",
       "role": "input",
       "ok": false

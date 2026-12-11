@@ -842,7 +842,11 @@ export interface Review extends EntityBase {
   last_writer?: ActorRef
   created_at: string
 }
-export interface Link extends EntityBase { from: LinkEndpoint; to: LinkEndpoint; role: LinkRole; label?: string }
+export interface Link extends EntityBase {
+  from: LinkEndpoint; to: LinkEndpoint; role: LinkRole; label?: string
+  /** A track link into a Film only (features/pt-media-inputs.clan, part 3): its start under the film (ad time; absent 0) and its one level (absent 0 dB). */
+  start_s?: number; gain_db?: number
+}
 /** A solid reference key: one character or object. */
 export interface KeyEntry extends EntityBase { key: Key; role: RefRole; library?: LibraryCopy }
 /** A named reference: key_variant and its role's payload. */
@@ -1620,6 +1624,8 @@ export interface TimelinePlan {
   texts?: { words: string; style: 'caption' | 'title' | 'super'; fromS: number; toS: number; fadeInS?: number; fadeOutS?: number }[]
   endCard?: { headline?: string; line: string; cta?: string; legal?: string; bg: string; logo?: AssetRef; s: number; transitionIn?: TransitionIn }
   lengthS: number
+  /** Audio files under the film (features/pt-media-inputs.clan, part 3): inS..outS of each from startS, at one level. */
+  tracks?: { asset: AssetRef; startS: number; inS: number; outS: number; gainDb: number }[]
 }
 
 export interface ModelChoice {

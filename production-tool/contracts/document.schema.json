@@ -2048,6 +2048,18 @@
         "label": {
           "type": "string",
           "maxLength": 80
+        },
+        "start_s": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 600,
+          "description": "A track link into a Film only (features/pt-media-inputs.clan, part 3): where the audio file starts under the film, in ad time. Absent: 0. It plays from its own start until the film ends."
+        },
+        "gain_db": {
+          "type": "number",
+          "minimum": -40,
+          "maximum": 12,
+          "description": "A track link into a Film only: the one level of the whole track, mixed with the clips' own sound at it (no ducking; audio-mix adds that). Absent: 0 dB."
         }
       },
       "required": [
@@ -2058,6 +2070,15 @@
         "to",
         "role"
       ],
+      "if": {
+        "not": {
+          "properties": { "role": { "const": "track" }, "to": { "properties": { "kind": { "const": "video" } } } },
+          "required": ["role", "to"]
+        }
+      },
+      "then": {
+        "not": { "anyOf": [{ "required": ["start_s"] }, { "required": ["gain_db"] }] }
+      },
       "additionalProperties": false
     },
     "key": {
