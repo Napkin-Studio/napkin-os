@@ -177,10 +177,17 @@ export const LINK_TABLE: readonly LinkRow[] = [
     roles: ['motion'], limit: 'one-per-target',
   },
   {
-    fromTo: 'Audio file → Script, Storyboard or Film', roleLabel: '`track`', allowed: 'One track per target',
+    fromTo: 'Audio file → Script or Storyboard', roleLabel: '`track`', allowed: 'One track per target',
     effect: 'The film is timed to it: its length and words go to the script and the shot plan.',
-    sources: [{ kind: 'media', mediaKind: 'audio' }], targets: [{ kind: 'script' }, { kind: 'storyboard' }, { kind: 'video' }],
+    sources: [{ kind: 'media', mediaKind: 'audio' }], targets: [{ kind: 'script' }, { kind: 'storyboard' }],
     roles: ['track'], limit: 'one-per-target',
+  },
+  // A Film takes a track per file (part 3, mock 08: a lane each), each at its own start and level; the first times it.
+  {
+    fromTo: 'Audio file → Film', roleLabel: '`track`', allowed: 'Any number; one per file',
+    effect: 'Plays under the film at its start and level; the film is timed to its first track.',
+    sources: [{ kind: 'media', mediaKind: 'audio' }], targets: [{ kind: 'video' }],
+    roles: ['track'], limit: 'many',
   },
   {
     fromTo: 'Audio file → Film or Shot', roleLabel: '`voice`', allowed: 'One voice per target',

@@ -20,6 +20,7 @@ import { pickInCut } from '../doc/cutWrites'
 import { modelLabel } from '../capabilities'
 import { landingWhy } from './landing'
 import { takeTiming, takeWindows } from './takeTiming'
+import { dbWords } from '../rooms/tracks'
 
 export { applyShotList, landShotList } from './plan'
 export { landingWhy } from './landing'
@@ -364,7 +365,10 @@ export function landRunTake(store: DocumentStore, job: Job, ctx: Extract<JobCtx,
 /** Edie's ad, picked as the video's render: "edit the ad v2". */
 export function landRender(store: DocumentStore, job: Job, ctx?: Extract<JobCtx, { for: 'stitch' }>) {
   const d = store.get()
-  const what = `the ad v${nextVersion(rendersOf(d, ctx?.videoId ?? mainVideo(d)?.id))}`
+  // The tracks it mixed under the film (features/pt-media-inputs.clan part 3), from the request this browser sent.
+  const sent = (ctx?.request?.input as { timeline?: { tracks?: { asset: { sha256: string }; gainDb: number }[] } } | undefined)?.timeline?.tracks ?? []
+  const named = sent.map((t) => `${Object.values(d.media ?? {}).find((m) => m.asset === t.asset.sha256)?.file_name ?? 'a track'} at ${dbWords(t.gainDb)}`)
+  const what = `the ad v${nextVersion(rendersOf(d, ctx?.videoId ?? mainVideo(d)?.id))}${named.length ? ` with ${named.join(' and ')} under it` : ''}`
   return landUpdate(store, (x) => { applyStitch(x, job, ctx) }, landingWhy(store, job.jobId, what, cardsOf(job, ctx)))
 }
 

@@ -4084,6 +4084,12 @@ class Relay:
                 return self._fail(job, "invalid_input", "A clip is not one of ours; upload it first.", paid=False, refund=True)
             clips.append({"key": key, **{k: c[k] for k in ("startS", "inS", "outS", "speed", "holdS", "fadeInS", "fadeOutS", "transitionIn")
                                          if c.get(k) is not None}})
+        tracks = []
+        for t in plan.get("tracks") or []:  # audio files under the film (features/pt-media-inputs.clan, part 3)
+            key = self.blobs.key_for_url(t["asset"]["url"])
+            if not key:
+                return self._fail(job, "invalid_input", "A track is not one of ours; upload it first.", paid=False, refund=True)
+            tracks.append({"key": key, **{k: t[k] for k in ("startS", "inS", "outS", "gainDb")}})
         size = timeline_layers.film_size(inp.get("ratio"))
         texts, card = [], None
         try:
@@ -4106,6 +4112,7 @@ class Relay:
         if saved is None:
             return self._reload(job)
         event = {"jobId": job["jobId"], "mode": "timeline", "clips": clips, "texts": texts, **({"endCard": card} if card else {}),
+                 **({"tracks": tracks} if tracks else {}),
                  "lengthS": plan["lengthS"], "outKey": f"ads/{job['jobId']}.mp4", "resultKey": f"ads/{job['jobId']}.json"}
         try:
             self.stitch(event)

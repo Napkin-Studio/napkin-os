@@ -70,6 +70,7 @@ import { videoOfStoryboard } from '../model/selectors'
 import { FrontButtons } from './FrontsNeeded'
 import { keepCharacter, keptFromFirst, suggestKey } from '../jobs/cast'
 import { RemakeBar } from '../ui/Follow'
+import { trackTarget } from '../rooms/tracks'
 
 const RATIOS: Ratio[] = ['9:16', '1:1', '16:9']
 
@@ -108,7 +109,8 @@ export function Storyboard() {
   // The storyboard opened on the canvas (ui.openNode), else the main one (features/canvas-nodes.clan).
   const sb = openStoryboard(doc, ui.openNode)
   const shots = shotsOf(doc, sb?.id)
-  const targetS = sb?.target_s ?? 15
+  // A track times the film (features/pt-media-inputs.clan): the shots aim for its length.
+  const targetS = (sb ? trackTarget(doc, { storyboardId: sb.id }) : undefined) ?? sb?.target_s ?? 15
   const ratio = sb?.ratio ?? '16:9'
   const script = scriptOfStoryboard(doc, sb?.id)
   const words = script ? scriptText(doc, script.id) : ''

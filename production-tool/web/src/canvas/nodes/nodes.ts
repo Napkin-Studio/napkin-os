@@ -527,6 +527,16 @@ export function linkInputCheck(doc: ProductionDocument, from: LinkEndpoint, to: 
   return { ok: true, role: (role === 'reference' && a.refRole ? a.refRole : role) as LinkRole, roles: can.roles }
 }
 
+/** A link's History words: a track says what it does (features/pt-media-inputs.clan part 3), every other link its kinds. */
+function linkWords(doc: ProductionDocument, link: Link): string {
+  const m = link.from.kind === 'media' && link.role === 'track' ? doc.media?.[link.from.id] : undefined
+  if (!m) return `link ${link.from.kind} to ${link.to.kind}`
+  const len = `${(Math.round(m.duration_s * 10) / 10).toFixed(1)} s`
+  return link.to.kind === 'video'
+    ? `put \u201c${m.file_name}\u201d under the film as a track: it plays from the start at 0 dB (its ${len}); its start and level are set in the Edit room`
+    : `time the film to \u201c${m.file_name}\u201d: its ${len} and its words go to the script and the shot plan`
+}
+
 /**
  * "+ Link input" (3.16): link a board, group, key or single reference into a node, as the person's one
  * undo step. Only the document is written; the canvas draws its arrow on its next reconcile
@@ -539,6 +549,6 @@ export async function linkInput(store: DocumentStore, doc: ProductionDocument, f
   await updateDoc(store, (d) => {
     d.links[link.id] = link
     if (link.role === 'voice' && link.from.kind === 'media') impliedSpeech(d, link.from.id)
-  }, `link ${link.from.kind} to ${link.to.kind}`)
+  }, linkWords(doc, link))
   return { ok: true, link }
 }

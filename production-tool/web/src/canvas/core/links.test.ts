@@ -90,13 +90,13 @@ describe('canLink: every row of 3.4', () => {
     else expect(got).toEqual({ ok: true, roles: want })
   })
 
-  it('the table is 3.4 as written, plus the owner’s Script → Video, Brief, Brand Clan, Brand board → Note, Brief → Sketch, Note → Shot, Film and media file rows: twenty-one rows, three refusals', () => {
+  it('the table is 3.4 as written, plus the owner’s Script → Video, Brief, Brand Clan, Brand board → Note, Brief → Sketch, Note → Shot, Film and media file rows: twenty-two rows, three refusals', () => {
     expect(LINK_TABLE.map((r) => r.fromTo)).toEqual([
       'Script → Storyboard', 'Storyboard → Video', 'Script → Video', 'Reference → any generating node, or a Shot', 'Board or group → any generating node',
       'Note, ink group or Document → any generating node', 'Brand board → any generating node', 'Brand board → Note', 'Frame, key visual or Video → Format set',
       'Image, frame or generated picture → Shot', 'Sketch area → Frame', 'Ink group → Shot', 'Brief → Script, Storyboard, Video or Format set',
       'Brief → Sketch area', 'Note or Document → Shot', 'Film → Script, Storyboard, Film or Sketch area', 'Brand Clan → any generating node or Note',
-      'Video file → Script, Storyboard, Film, Sketch area or Shot', 'Video file → Storyboard, Film or Shot', 'Audio file → Script, Storyboard or Film', 'Audio file → Film or Shot',
+      'Video file → Script, Storyboard, Film, Sketch area or Shot', 'Video file → Storyboard, Film or Shot', 'Audio file → Script or Storyboard', 'Audio file → Film', 'Audio file → Film or Shot',
     ])
     expect(REFUSALS.map((r) => r.fromTo)).toEqual([
       'Anything → Reference, Product, Document, Media file, Brief, Brand Clan or Brand board', 'Film → anything but a Script, Storyboard, Film, Sketch area or Format set', 'A link that would form a loop',
@@ -124,6 +124,18 @@ describe('canLink: every row of 3.4', () => {
     const g = { nodes: [{ id: 'a', ...audio }, { id: 'b', ...audio }, { id: 'f', kind: 'video' as const }], links: [{ from: 'a', to: 'f', role: 'voice' as const }] }
     expect(checkLink(g, 'b', 'f', 'voice')).toEqual({ ok: false, reason: 'This already has a voice.' })
     expect(checkLink(g, 'a', 'f', 'track')).toEqual({ ok: true })
+  })
+
+  // Part 3 (mock 08): a Film takes a track per file, a lane each; a script or storyboard is timed to one.
+  it('a Film takes several tracks, one per file; a script takes one', () => {
+    const audio = { kind: 'media', mediaKind: 'audio' } as const
+    const g = {
+      nodes: [{ id: 'a', ...audio }, { id: 'b', ...audio }, { id: 'f', kind: 'video' as const }, { id: 's', kind: 'script' as const }],
+      links: [{ from: 'a', to: 'f', role: 'track' as const }, { from: 'a', to: 's', role: 'track' as const }],
+    }
+    expect(checkLink(g, 'b', 'f', 'track')).toEqual({ ok: true })
+    expect(checkLink(g, 'a', 'f', 'track')).toEqual({ ok: false, reason: 'These are already linked.' })
+    expect(checkLink(g, 'b', 's', 'track')).toEqual({ ok: false, reason: 'This already has a track.' })
   })
 
   it('a reference feeds every generating node', () => {

@@ -208,13 +208,13 @@ describe('what a linked media file gives a job', () => {
     expect(ctx.find((c) => c.kind === 'media')?.text).toContain('No words typed: nothing is known of what it says')
   })
 
-  it('the send rows say each file goes as its words, not as itself (part 1)', () => {
+  it('the send rows say each file goes as its words, not as itself (part 1); a track times the film and plays under it (part 3)', () => {
     const d = withMedia()
     d.links.link_01K7A00000000000000000MV01 = link('link_01K7A00000000000000000MV01', { kind: 'media', id: 'media_01K7A0000000000000000000MV' }, { kind: 'storyboard', id: SB(d) }, 'input')
     d.links.link_01K7A00000000000000000MA01 = link('link_01K7A00000000000000000MA01', { kind: 'media', id: 'media_01K7A0000000000000000000MA' }, { kind: 'storyboard', id: SB(d) }, 'track')
     const rows = mediaSendRows(d, SB(d), 'frame')
     expect(rows).toEqual([
-      { key: 'media:media_01K7A0000000000000000000MA', label: 'vo-take.mp3', detail: 'track · your words and its length; not the sound itself yet', tag: 'words' },
+      { key: 'media:media_01K7A0000000000000000000MA', label: 'vo-take.mp3', detail: 'track · the film is timed to its 20.3 s; your words go with it. Its sound plays under the film when you render the ad', tag: 'words' },
       { key: 'media:media_01K7A0000000000000000000MV', label: 'run-ref.mp4', detail: 'input · its card and 3 stills Claude may add; not the video itself yet', tag: 'words' },
     ])
     expect(mediaSendRows(d, SB(d), 'cutdown')).toEqual([])

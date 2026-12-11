@@ -3457,7 +3457,7 @@
     },
     "TimelinePlan": {
       "type": "object",
-      "description": "stitch in timeline mode (features/make-and-edit.clan): a video's timeline as one compiled plan (clan-store compileTimeline, the same plan the Edit room's preview plays). clips: V1 in start order, each the window inS..outS of its footage at speed, then its last frame held holdS, placed at startS in ad time (a gap before it is black); fades from and to black; transitionIn the join from the clip before (the overlap comes from that clip's footage after its outS, its last frame held when it has none, so every clip keeps its place). texts: words in a style from fromS to toS, drawn by the relay into transparent PNGs (relay/typeset.py) and laid over the film, with alpha fades. endCard: the person's card, drawn by the relay, s seconds after the last clip (its own transitionIn), then the studio's roll-up card as always. lengthS: the film before the roll-up (the last clip's end plus the end card); stitch renders exactly that. Free and internal, like every stitch. Added 2026-10-20 (additive).",
+      "description": "stitch in timeline mode (features/make-and-edit.clan): a video's timeline as one compiled plan (clan-store compileTimeline, the same plan the Edit room's preview plays). clips: V1 in start order, each the window inS..outS of its footage at speed, then its last frame held holdS, placed at startS in ad time (a gap before it is black); fades from and to black; transitionIn the join from the clip before (the overlap comes from that clip's footage after its outS, its last frame held when it has none, so every clip keeps its place). texts: words in a style from fromS to toS, drawn by the relay into transparent PNGs (relay/typeset.py) and laid over the film, with alpha fades. endCard: the person's card, drawn by the relay, s seconds after the last clip (its own transitionIn), then the studio's roll-up card as always. lengthS: the film before the roll-up (the last clip's end plus the end card); stitch renders exactly that. tracks: audio files mixed under the film at a level each (part 3 of features/pt-media-inputs.clan). Free and internal, like every stitch. Added 2026-10-20 (additive).",
       "properties": {
         "clips": {
           "type": "array",
@@ -3649,6 +3649,45 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 600
+        },
+        "tracks": {
+          "type": "array",
+          "maxItems": 8,
+          "description": "Audio files under the film (features/pt-media-inputs.clan, part 3): each an Audio file linked into the Film as a track, playing inS..outS of its file from startS in ad time at one level gainDb, mixed with the clips' own sound (no ducking yet; audio-mix's layers use the same names). The web cuts each to the film: startS < lengthS and startS + (outS - inS) <= lengthS. Absent or empty: the clips' own sound only, as before. Added 2026-12-11 (additive).",
+          "items": {
+            "type": "object",
+            "properties": {
+              "asset": {
+                "$ref": "common.schema.json#/$defs/assetRef"
+              },
+              "startS": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 600
+              },
+              "inS": {
+                "type": "number",
+                "minimum": 0
+              },
+              "outS": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "gainDb": {
+                "type": "number",
+                "minimum": -40,
+                "maximum": 12
+              }
+            },
+            "required": [
+              "asset",
+              "startS",
+              "inS",
+              "outS",
+              "gainDb"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [
