@@ -1174,6 +1174,17 @@ def passing_ids(b: dict, judge: dict | None) -> list:
 STORY_BEAT_TYPES = ("real_question", "chart", "insight", "audience", "proposition")
 
 
+#: The section band over a presented questions slide (spec.SLIDE_TYPES says 'Appendix', where it waits in a pitch).
+QUESTIONS_SECTION = "Questions"
+#: A supply card's form words after its question ('One per line: the client, what you did, the result.'): for the form, never for the room.
+_FORM_WORDS = re.compile(r"(?<=\?)\s+(?:One (?:person |line )?per line|One line(?: per \w+)?|For example)\b[^?]*$", re.I)
+
+
+def spoken_question(q: str) -> str:
+    """A question as a slide says it: a supply card's form instructions after the question mark taken off (RT1 104)."""
+    return _FORM_WORDS.sub("", str(q)).strip()
+
+
 def _person_beats(person: dict) -> list:
     """The beats a person added to the storyline at gate 1 (deck-beat-editor), one ``person_beat`` slide each: titled with their words
     verbatim, and one labelled placeholder for what supports it (nothing is invented under their words). The type is in
@@ -2187,6 +2198,16 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
             cover["notes"] = "\n\n".join([x for x in [cover.get("notes") or ""] if x.strip()] + [spec.SKETCH_LABEL])
         elif cover:
             cover["blocks"] = cover["blocks"] + [{"kind": "small", "text": spec.SKETCH_LABEL, "basis": "meta"}]
+    cut_at = next((i for i, x in enumerate(S) if x["type"] == "appendix"), len(S))
+    for x in S[:cut_at]:   # RT1 104: a presented questions slide (a credentials deck asks in the room) is not labelled 'Appendix'
+        if x["type"] == "questions" and x.get("section") == "Appendix":
+            x["section"] = QUESTIONS_SECTION
+    for x in S:   # and its questions are said as questions, never with a supply card's form words ('One per line: ...')
+        if x["type"] == "questions":
+            for b in x.get("blocks") or []:
+                for it in b.get("items") or []:
+                    if isinstance(it, dict) and isinstance(it.get("text"), str):
+                        it["text"] = spoken_question(it["text"])
     for i, sl in enumerate(S, 1):
         sid = f"s{i:02d}"
         sl.pop("beat", None), sl.pop("beat_kept", None), sl.pop("person_words", None)   # the gate-1 beat a slide told: arrangement only, not the deck contract

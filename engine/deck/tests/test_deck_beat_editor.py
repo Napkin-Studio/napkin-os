@@ -396,3 +396,15 @@ def test_beats_past_the_limit_are_said_on_what_needs_you(engine, monkeypatch):
     assert deck["meta"]["present"].get("past_limit") == "beats"
     lines = [x["text"] for x in deck["meta"].get("needs_you") or []]
     assert any("storyline beats" in t and "take a beat out" in t for t in lines), lines
+
+
+@pytest.mark.skipif(not spec.RESERVE, reason="the ten-slide target and its reserve are off (DECK_RESERVE=0)")
+def test_a_presented_questions_slide_is_not_labelled_appendix_and_asks_without_form_words(engine, monkeypatch):
+    """RT1 104: a credentials deck presents its questions, but the slide's kicker read 'Appendix' and it carried a supply card's form
+    words ('One per line: the client, what you did, the result.')."""
+    deck = _cred_built(engine, monkeypatch, lambda beats: beats)
+    qs = [x for x in _presented(deck) if x["type"] == "questions"]
+    assert qs and all(x["section"] != "Appendix" for x in qs), [x["section"] for x in qs]
+    assert assemble.spoken_question("Which past cases would you show? One per line: the client, what you did, the result.") == "Which past cases would you show?"
+    assert assemble.spoken_question("Who would work on this, and in what role? One person per line, for example: name, role.") == "Who would work on this, and in what role?"
+    assert assemble.spoken_question("By what date will the client decide?") == "By what date will the client decide?"
