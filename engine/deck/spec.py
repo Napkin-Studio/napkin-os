@@ -872,6 +872,7 @@ def client_and(client, rest) -> str:
     twice is said once; either one missing leaves the other. deck-looks: a ``rest`` that names the client anywhere, as whole words, is the
     whole title too ('Zero Launch for Fizzwell', never 'Fizzwell: Zero Launch for Fizzwell')."""
     c, r = str(client or "").strip(), str(rest or "").strip()
+    c, r = ("" if re.fullmatch(r"\[[^\]]*\]", x) else x for x in (c, r))   # RT2: a '[Project]' placeholder is no name (the PDF title read 'Client: [Project]')
     if not c or not r:
         return c or r
     cw, rw = _name_words(c), _name_words(r)
