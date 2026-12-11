@@ -160,3 +160,32 @@ test('no network call resolves the look', () => {
     assert.equal(calls, 0)
   } finally { g.fetch = had }
 })
+
+// features/welcome-invites.clan
+import { PasswordInput, ResetPassword } from '../src/shell/SignIn.tsx'
+import { HELP_EMAIL, resetTokenOf } from '../src/shell/resetLink.ts'
+
+test('every password box has a Show button that starts hidden', () => {
+  const html = render(true, true)
+  assert.equal((html.match(/class="si-eye"/g) || []).length, 1)
+  assert.match(html, /aria-pressed="false"[^>]*aria-label="Show password"/)
+  const one = renderToStaticMarkup(createElement(PasswordInput, { value: 'x', onChange: () => {}, autoComplete: 'new-password', label: 'new password' }))
+  assert.match(one, /type="password"/)
+  assert.match(one, />Show</)
+  assert.doesNotMatch(render(false), /si-eye/, 'no password, no button')
+})
+
+test('the reset link page is /reset with a token, and checks the link first', () => {
+  assert.equal(resetTokenOf('/reset', '?t=abcdefghijkl.mnop'), 'abcdefghijkl.mnop')
+  assert.equal(resetTokenOf('/reset/', '?t=abcdefghijkl.mnop'), 'abcdefghijkl.mnop')
+  assert.equal(resetTokenOf('/reset', ''), null)
+  assert.equal(resetTokenOf('/reset', '?t=short'), null)
+  assert.equal(resetTokenOf('/clients', '?t=abcdefghijkl.mnop'), null)
+  const html = renderToStaticMarkup(createElement(ResetPassword, { token: 'abcdefghijkl.mnop', onDone: () => {} }))
+  assert.match(html, /Choose a new password\./)
+  assert.match(html, /Checking your link/)
+})
+
+test('help goes to Sai', () => {
+  assert.equal(HELP_EMAIL, 'sai@napkin.ie')
+})

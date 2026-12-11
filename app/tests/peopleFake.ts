@@ -139,6 +139,15 @@ export function fakePeopleApi(start: { people?: PersonRow[]; agencies?: AgencyAd
     rename: async (id, name) => { hear('rename', id, name); const p = people.find(x => x.id === id)!; p.name = name; return p },
     closeClaim: async id => { hear('closeClaim', id); const p = people.find(x => x.id === id && !x.removed_at); if (!p) throw new PeopleError(404, `${id} is not on the list.`); if (!p.claimable) throw new PeopleError(409, `${id} has no open claim.`); p.claimable = false; p.claimed_at = now; p.claim_closed_by = ME; return p },
     remove: async id => { hear('remove', id); const p = people.find(x => x.id === id)!; p.removed_at = now; return p },
+    // features/welcome-invites.clan: as admin.rs answers them
+    setEmail: async (id, email) => { hear('setEmail', id, email); const p = people.find(x => x.id === id)!; if (email) p.email = email.trim().toLowerCase(); else delete p.email; return p },
+    welcome: async id => { hear('welcome', id); const p = people.find(x => x.id === id)!; if (!p.email) return { person: p, mail: { sent: false, error: 'There is no email on file for them. Add one first.' } }; p.welcome_sent_at = now; p.claimable = true; p.status = 'waiting for first sign-in'; return { person: p, mail: { sent: true } } },
+    sendReset: async id => { hear('sendReset', id); const p = people.find(x => x.id === id)!; return p.email ? { person: p, mail: { sent: true } } : { person: p, mail: { sent: false, error: 'There is no email on file for them. Add one first.' } } },
+    disable: async id => { hear('disable', id); const p = people.find(x => x.id === id)!; if (p.admin) throw new PeopleError(409, `${id} manages people and cannot be turned off here.`); p.disabled_at = now; p.status = 'disabled'; return p },
+    enable: async id => { hear('enable', id); const p = people.find(x => x.id === id)!; delete p.disabled_at; p.status = 'active'; return p },
+    signOut: async id => { hear('signOut', id); return people.find(x => x.id === id)! },
+    activity: async id => { hear('activity', id); return { activity: heard.filter(h => h.args[0] === id && h.call !== 'activity').reverse().map(h => ({ at: now, by: ME, what: h.call })) } },
+    putGuide: async pdf => { hear('putGuide', pdf.size); return { bytes: pdf.size } },
     agencies: async () => { hear('agencies'); return structuredClone(rows) },
     createAgency: async b => {
       hear('createAgency', b)

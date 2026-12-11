@@ -264,3 +264,45 @@ variable "ideation_fable_project" {
   type        = string
   default     = ""
 }
+
+# ── welcome emails and password links (features/welcome-invites.clan) ────────
+
+variable "web_invites" {
+  description = "napkin-web sends welcome emails and password links: it makes accounts in the Cognito pool (AdminCreateUser, AdminSetUserPassword) and sends through SES as web_mail_from. Needs web_auth = cognito and web_people_list."
+  type        = bool
+  default     = false
+  validation {
+    condition     = !var.web_invites || (var.web_auth == "cognito" && var.web_people_list)
+    error_message = "web_invites needs web_auth = cognito and web_people_list = true"
+  }
+}
+
+variable "cognito_user_pool_id" {
+  description = "NAPKIN_COGNITO_POOL_ID: the pool the welcome makes accounts in (with web_invites)."
+  type        = string
+  default     = ""
+}
+
+variable "cognito_user_pool_arn" {
+  description = "The same pool's ARN, for the task role's Cognito admin permissions (with web_invites)."
+  type        = string
+  default     = ""
+}
+
+variable "web_mail_from" {
+  description = "NAPKIN_MAIL_FROM: the address the emails come from and replies go to; its domain must be an SES identity (with web_invites)."
+  type        = string
+  default     = ""
+}
+
+variable "web_mail_identity_arn" {
+  description = "The SES identity web_mail_from sends as, for ses:SendEmail (with web_invites)."
+  type        = string
+  default     = ""
+}
+
+variable "web_studio_url" {
+  description = "NAPKIN_STUDIO_URL: the address the emails link to. Empty: the stack's own URL."
+  type        = string
+  default     = ""
+}

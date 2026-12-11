@@ -302,3 +302,21 @@ run "uat_can_go_back_to_its_own_layers" {
     error_message = "off: UAT's own databases, no peering"
   }
 }
+
+# features/welcome-invites.clan: napkin-web makes accounts in the pool and sends
+# the welcome through SES as sai@napkin.ie, with only those permissions.
+run "uat_sends_welcome_emails_from_sai" {
+  command = plan
+  assert {
+    condition     = contains(keys(module.services.web_environment), "NAPKIN_COGNITO_POOL_ID") && contains(keys(module.services.web_environment), "NAPKIN_STUDIO_URL")
+    error_message = "napkin-web is told the pool"
+  }
+  assert {
+    condition     = module.services.web_environment["NAPKIN_MAIL_FROM"] == "sai@napkin.ie"
+    error_message = "the emails come from sai@napkin.ie"
+  }
+  assert {
+    condition     = aws_sesv2_email_identity.napkin_ie.email_identity == "napkin.ie"
+    error_message = "napkin.ie is the SES identity"
+  }
+}

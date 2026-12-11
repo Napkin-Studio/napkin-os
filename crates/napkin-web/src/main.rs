@@ -51,7 +51,12 @@ fn identity(data_root: &std::path::Path, secure: bool) -> Identity {
         "local" => {
             let local = Local::new(local_users(data_root));
             Provider::Local(match people_gate(data_root) {
-                Some(gate) => local.listed(gate),
+                Some(gate) => {
+                    let directory = Arc::new(napkin_web::invites::LocalDirectory(Arc::new(
+                        Local::new(local_users(data_root)),
+                    )));
+                    local.listed(with_invites(gate, directory, data_root))
+                }
                 None => local,
             })
         }
@@ -63,7 +68,20 @@ fn identity(data_root: &std::path::Path, secure: bool) -> Identity {
                     .expect("NAPKIN_COGNITO_CLIENT_ID is required with NAPKIN_AUTH=cognito"),
             );
             Provider::Cognito(match people_gate(data_root) {
-                Some(gate) => cognito.listed(gate),
+                Some(gate) => match env_string("NAPKIN_COGNITO_POOL_ID") {
+                    Some(pool) => {
+                        let aws = Arc::new(napkin_web::aws::Aws::new(
+                            &env_string("NAPKIN_COGNITO_REGION").unwrap_or_default(),
+                        ));
+                        let directory =
+                            Arc::new(napkin_web::invites::CognitoAdmin::new(aws, &pool));
+                        cognito.listed(with_invites(gate, directory, data_root))
+                    }
+                    None => {
+                        tracing::warn!(target: "napkin_web::people", "NAPKIN_COGNITO_POOL_ID is unset: no welcome emails or password links");
+                        cognito.listed(gate)
+                    }
+                },
                 None => cognito,
             })
         }
@@ -84,6 +102,47 @@ fn identity(data_root: &std::path::Path, secure: bool) -> Identity {
         mode: Mode::Accounts { provider, sessions },
         secure,
     }
+}
+
+/// Welcome emails and password links on a gate with claims
+/// (features/welcome-invites.clan). NAPKIN_MAIL_FROM set: they go out through
+/// Amazon SES in NAPKIN_MAIL_REGION (else NAPKIN_COGNITO_REGION, else
+/// eu-west-1). Unset: they are kept as .eml files in <data>/_people/outbox, to
+/// open and check, and none is sent. NAPKIN_STUDIO_URL is the address the
+/// emails link to.
+fn with_invites(
+    gate: Gate,
+    directory: Arc<dyn napkin_web::invites::Directory>,
+    data_root: &std::path::Path,
+) -> Gate {
+    let Some(secret) = gate.claim_secret().map(<[u8]>::to_vec) else {
+        tracing::warn!(target: "napkin_web::people", "NAPKIN_CLAIM_SECRET is unset: no welcome emails or password links");
+        return gate;
+    };
+    let url = env_string("NAPKIN_STUDIO_URL").unwrap_or_else(|| {
+        tracing::warn!(target: "napkin_web::people", "NAPKIN_STUDIO_URL is unset: emails link to http://localhost:8080");
+        "http://localhost:8080".into()
+    });
+    let mailer: Arc<dyn napkin_web::invites::Mailer> = match env_string("NAPKIN_MAIL_FROM") {
+        Some(from) => {
+            let region = env_string("NAPKIN_MAIL_REGION")
+                .or_else(|| env_string("NAPKIN_COGNITO_REGION"))
+                .unwrap_or_else(|| "eu-west-1".into());
+            tracing::info!(target: "napkin_web::people", from = %from, region = %region, "emails go out through SES");
+            Arc::new(napkin_web::invites::Ses::new(
+                Arc::new(napkin_web::aws::Aws::new(&region)),
+                &from,
+            ))
+        }
+        None => {
+            let dir = data_root.join(PEOPLE_DIR).join("outbox");
+            tracing::info!(target: "napkin_web::people", dir = %dir.display(), "NAPKIN_MAIL_FROM is unset: emails are kept in the outbox, not sent");
+            Arc::new(napkin_web::invites::Outbox::new(dir, "sai@napkin.ie"))
+        }
+    };
+    gate.invites(Arc::new(napkin_web::invites::Invites::new(
+        directory, mailer, &url, &secret,
+    )))
 }
 
 /// The people store kept as a password provider's gate, when NAPKIN_AUTH_ROSTER

@@ -22,3 +22,8 @@ output "temporary_password_validity_days" {
   description = "How long an admin-made temporary password stays good, as the pool is planned (the tests read it)"
   value       = one(aws_cognito_user_pool.studio.password_policy[*].temporary_password_validity_days)
 }
+
+output "user_pool_arn" {
+  description = "The pool napkin-web's welcome emails make accounts in (features/welcome-invites.clan)"
+  value       = aws_cognito_user_pool.studio.arn
+}
