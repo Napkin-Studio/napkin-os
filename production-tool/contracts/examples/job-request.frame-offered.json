@@ -1,0 +1,123 @@
+{
+  "contractVersion": "3",
+  "jobId": "job_01K7B00000000000000000FR05",
+  "op": "frame",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "nonce": "n_frame05aa",
+  "purpose": "frame for shot 3",
+  "node": {
+    "kind": "storyboard",
+    "id": "storyboard_01K7B00000000000000000SB01"
+  },
+  "parentIds": [],
+  "input": {
+    "shot": {
+      "id": "shot_01K7B00000000000000000SH03",
+      "kind": "shot",
+      "duration_s": 3,
+      "camera": {
+        "size": "wide",
+        "angle": "eye_level",
+        "movement": "static"
+      },
+      "action": "From behind, @maeve walks down the pier towards the boats.",
+      "refs": [
+        "maeve"
+      ]
+    },
+    "ratio": "16:9",
+    "refs": [
+      {
+        "id": "ref_01K7B00000000000000000MV01",
+        "name": "maeve_front",
+        "role": "character",
+        "kind": "generated",
+        "asset": {
+          "sha256": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+          "url": "https://studio.napkin.ie/in/sha256:4444444444444444444444444444444444444444444444444444444444444444",
+          "mime": "image/png"
+        }
+      }
+    ],
+    "offered": [
+      {
+        "id": "ref_01K7B00000000000000000MV02",
+        "name": "maeve_three-quarter",
+        "role": "character",
+        "kind": "generated",
+        "asset": {
+          "sha256": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+          "url": "https://studio.napkin.ie/in/sha256:5555555555555555555555555555555555555555555555555555555555555555",
+          "mime": "image/png"
+        },
+        "from": "view of @maeve"
+      },
+      {
+        "id": "ref_01K7B00000000000000000MV03",
+        "name": "maeve_side",
+        "role": "character",
+        "kind": "generated",
+        "asset": {
+          "sha256": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+          "url": "https://studio.napkin.ie/in/sha256:6666666666666666666666666666666666666666666666666666666666666666",
+          "mime": "image/png"
+        },
+        "from": "view of @maeve"
+      },
+      {
+        "id": "ref_01K7B00000000000000000MV04",
+        "name": "maeve_back",
+        "role": "character",
+        "kind": "generated",
+        "asset": {
+          "sha256": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+          "url": "https://studio.napkin.ie/in/sha256:7777777777777777777777777777777777777777777777777777777777777777",
+          "mime": "image/png"
+        },
+        "from": "view of @maeve"
+      },
+      {
+        "id": "ref_01K7B00000000000000000BS01",
+        "name": "biscuit_front",
+        "role": "character",
+        "label": "Biscuit, the terrier",
+        "kind": "generated",
+        "asset": {
+          "sha256": "sha256:8888888888888888888888888888888888888888888888888888888888888888",
+          "url": "https://studio.napkin.ie/in/sha256:8888888888888888888888888888888888888888888888888888888888888888",
+          "mime": "image/png"
+        },
+        "from": "on the linked Cast board"
+      },
+      {
+        "id": "ref_01K7B00000000000000000PR02",
+        "name": "pier_wide",
+        "role": "location",
+        "kind": "generated",
+        "asset": {
+          "sha256": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+          "url": "https://studio.napkin.ie/in/sha256:9999999999999999999999999999999999999999999999999999999999999999",
+          "mime": "image/png"
+        },
+        "from": "on the linked Locations board"
+      },
+      {
+        "id": "frame_01K7B00000000000000000FM02",
+        "role": "composition",
+        "label": "Film · Kilbeg Tea · shot 2",
+        "kind": "generated",
+        "asset": {
+          "sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "url": "https://studio.napkin.ie/in/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "mime": "image/png"
+        },
+        "from": "Film · Kilbeg Tea · shot 2"
+      }
+    ],
+    "anchorFrame": {
+      "sha256": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+      "url": "https://studio.napkin.ie/in/sha256:3333333333333333333333333333333333333333333333333333333333333333",
+      "mime": "image/png"
+    }
+  }
+}

@@ -45,7 +45,7 @@
     "added": {
       "type": "array",
       "maxItems": 14,
-      "description": "The references sent beyond those asked for (owner 2026-10-15, features/canvas-nodes.clan): each an input ref marked `optional` that the providerJob sends because it gives a definite advantage, by its wire tag, with why in a few words. The person sees each as 'Added by Dex: @x · why' and can untick it. A required ref is never listed here; an optional ref sent without an entry here is stripped by the relay.",
+      "description": "The references sent beyond those asked for (features/pt-claude-picks.clan, since director.v21): each a candidate from `input.offered` that the providerJob sends because the shot needs it, by its wire tag, with why in a few words, in the order Dex would keep them. The relay enforces the room the routed model has (relay/picks.py) after Dex, dropping the last additions past it. The person sees each in History as 'Claude added @x · why' and can untick it or always send it. A required ref is never listed here; an offered ref sent without an entry here is stripped by the relay. On the passthrough the relay's fixed rule writes these (the view that matches the camera words).",
       "items": {
         "type": "object",
         "properties": {
@@ -55,6 +55,16 @@
         "required": ["name", "why"],
         "additionalProperties": false
       }
+    },
+    "left": {
+      "type": "object",
+      "description": "Written by the relay, never by Dex (features/pt-claude-picks.clan): of `input.offered`, how many the job did not send (`count`), and the wire tags of those not looked at yet (`uncarded`: no card within the cards' budget, so Dex was not offered them this time; the next job has them). History says 'left out N'. Absent when nothing was offered.",
+      "properties": {
+        "count": { "type": "integer", "minimum": 0, "maximum": 40 },
+        "uncarded": { "type": "array", "maxItems": 40, "items": { "type": "string", "maxLength": 16 } }
+      },
+      "required": ["count"],
+      "additionalProperties": false
     },
     "rationale": {
       "type": "string",
