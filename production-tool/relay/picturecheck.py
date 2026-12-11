@@ -56,9 +56,18 @@ VERDICTS = ("pass", "fix", "unverifiable")
 _COMMENT = re.compile(r"\A\s*<!--.*?-->\s*", re.S)
 
 
-def unverifiable(problems: list[str] | None = None, by: str = "none") -> dict:
-    """The answer when no check ran (by none) or Claude could not tell (by claude, with why)."""
-    return {"verdict": "unverifiable", "problems": list(problems or []) if by == "claude" else [], "by": by}
+class _NotAnObject(ValueError):
+    """Claude answered with something that is not an object."""
+
+
+def unverifiable(problems: list[str] | None = None, by: str = "none", why: str | None = None) -> dict:
+    """The answer when no check ran (by none) or Claude could not tell (by claude, with why). `why`: the call to Claude
+    itself failed (a usage limit, an outage, a timeout), in its own words, so the web can stop and say so rather than
+    carry on unchecked (Producer live round 5: a 5-hour limit left four frames unchecked and nobody was told)."""
+    out = {"verdict": "unverifiable", "problems": list(problems or []) if by == "claude" else [], "by": by}
+    if by == "none" and why:
+        out["why"] = str(why).strip().splitlines()[0][:300]
+    return out
 
 
 def _cut(text, limit: int) -> str:
@@ -223,10 +232,12 @@ class PictureChecker:
                                attribution=req.get("jobId", PURPOSE), images=images, vision=True,
                                max_tokens=MAX_TOKENS, effort=effort or EFFORT, **({"model": model} if model else {}))
             if not isinstance(answer, dict):
-                raise ValueError("the answer is not an object")
+                raise _NotAnObject("the answer is not an object")
         except Exception as e:
             log.warning("picture check %s: Dex could not check it (%s); unverifiable", req.get("jobId"), type(e).__name__)
-            return {"check": unverifiable(), "rationale": f"No check ran: Dex could not check this picture ({type(e).__name__}).",
+            # Claude answered, badly: not unavailable, so no why. The call itself failed: why, in its own words.
+            why = None if isinstance(e, _NotAnObject) else (str(e) or type(e).__name__)
+            return {"check": unverifiable(why=why), "rationale": f"No check ran: Dex could not check this picture ({type(e).__name__}).",
                     "_model": model or self.model, "_usage": spent(), "_latencyMs": round((self.clock() - t0) * 1000)}
         out, said = settle(answer)
         rationale = " ".join([*said, _cut(answer.get("rationale") or "", ANSWER_MAX)]).strip()

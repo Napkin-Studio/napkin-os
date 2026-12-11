@@ -2189,6 +2189,7 @@ class Relay:
             raise ApiError("internal", f"The director failed ({type(e).__name__}).") from e
         model = out.pop("_model", getattr(director, "model", "unknown"))
         usage = out.pop("_usage", None)
+        fallback = out.pop("_fallback", None)  # Dex's answer could not be used, or Claude could not be reached
         self._agent_spend(job, usage, model)
         version = out.pop("_promptVersion", getattr(director, "prompt_version", "director.v0"))
         given = out.pop("_input", None)  # what Dex received (director/record.py); the passthrough has none
@@ -2199,6 +2200,8 @@ class Relay:
                  "rationale": out.get("rationale", ""), "latencyMs": int((self.clock() - start) * 1000)}
         if given is not None:
             block["input"] = given
+        if fallback:  # the job went on the passthrough: why, and whether Claude itself was unavailable
+            block["fallback"] = fallback
         tokens = _usage_block(usage)
         if tokens:  # the director call's token counts on the job record (round 4: only the relay log had them)
             block["usage"] = tokens

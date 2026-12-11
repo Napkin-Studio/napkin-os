@@ -28295,7 +28295,7 @@ var schema304 = { "enum": ["generate", "view", "shot_list", "frame", "region_edi
 var schema305 = { "enum": ["queued", "submitting", "submitted", "fetching", "validating", "needs_input", "completed", "failed", "cancelled", "uncertain"], "description": "needs_input: an agent asked (Job.question) and the job waits, uncharged and never timing out into a guess, until someone answers or stops it. uncertain: the provider may have accepted the job with no id recorded; reconciled by querying, never by paying again." };
 var schema351 = { "type": "object", "properties": { "code": { "enum": ["invalid_input", "unauthorised", "blocked", "flag_off", "quota_exhausted", "spend_stop", "limit_reached", "not_allowed", "queue_full", "capability_missing", "moderated", "provider_failed", "provider_unavailable", "timeout", "uncertain", "conflict", "internal"] }, "message": { "type": "string", "description": "One line a person can read in the node." }, "retryable": { "type": "boolean" }, "retryAfterS": { "type": "integer", "minimum": 0 }, "providerCode": { "type": "string", "description": "The provider's own code, for logs." } }, "required": ["code", "message", "retryable"], "additionalProperties": false };
 var pattern267 = new RegExp("^[A-Za-z0-9_-]{8,64}$", "u");
-var schema348 = { "type": "object", "description": "Logged with every job and written into the CLAN entry, so a job can be re-run against a newer prompt and diffed.", "properties": { "model": { "type": "string" }, "promptVersion": { "type": "string", "pattern": "^(director|skye|cutter|size_plan|edit_plan|doc_read|layer_read|picture_check)\\.v[0-9]+(\\.[0-9]+)?$", "description": "director.vN (Dex's frames and clips), skye.vN (Skye's words) or cutter.vN (Dex's cutdown plans, features/campaign-formats.clan; added 2026-10-16, additive) or size_plan.vN (the size planner, features/art-director.clan; added 2026-12-05, additive) or edit_plan.vN (the multi-mask edit planner) or doc_read.vN (Nell reading a document; both features/claude-layer.clan, added 2026-12-06, additive) or layer_read.vN (Rhea naming a split's layers, features/delayering.clan; added 2026-12-06, additive) or picture_check.vN (Dex checking one picture against what it should show, features/pt-producer.clan; added 2026-12-10, additive)." }, "output": { "type": "object" }, "rationale": { "type": "string" }, "latencyMs": { "type": "integer" }, "usage": { "type": "object", "description": "The director call's token counts, as the model reported them (features/pt-canvas-r4.clan; before, only the relay's log line had them). Absent on the passthrough and when the model reported none. Added 2026-11-21 (additive).", "properties": { "inputTokens": { "type": "integer", "minimum": 0 }, "outputTokens": { "type": "integer", "minimum": 0 }, "cacheReadTokens": { "type": "integer", "minimum": 0 }, "cacheWriteTokens": { "type": "integer", "minimum": 0 } }, "additionalProperties": false }, "input": { "type": "object", "description": "What the director received for this job: its input after the relay's own cuts (the brief and the context per op, wire tags, cards), kept small for the job record (relay/director/record.py): asset urls dropped (the sha256 names the picture), strings cut to 400 characters, lists to 16 items, at most about 8 KB with the biggest fields summarised past that. Absent on the passthrough and on blocks written before 2026-11-21. Added 2026-11-21 (features/pt-canvas-r1.clan, additive)." }, "cards": { "type": "array", "maxItems": 14, "description": "The character cards the director was given (features/character-cards.clan): for each ref it was told about, what one vision call saw in the picture. Absent when no ref had a card.", "items": { "type": "object", "properties": { "tag": { "type": "string", "description": "The ref's wire tag in this job (relay/names.py)." }, "sha256": { "$ref": "common.schema.json#/$defs/sha256" }, "kind": { "enum": ["character", "object", "setting", "style", "other"] }, "card": { "type": "string", "maxLength": 800, "description": "2-4 short factual lines: who or what, shape, colours, clothing or markings, style, pose or view." } }, "required": ["tag", "sha256", "kind", "card"], "additionalProperties": false } } }, "required": ["model", "promptVersion", "output", "rationale"], "additionalProperties": false };
+var schema348 = { "type": "object", "description": "Logged with every job and written into the CLAN entry, so a job can be re-run against a newer prompt and diffed.", "properties": { "model": { "type": "string" }, "promptVersion": { "type": "string", "pattern": "^(director|skye|cutter|size_plan|edit_plan|doc_read|layer_read|picture_check)\\.v[0-9]+(\\.[0-9]+)?$", "description": "director.vN (Dex's frames and clips), skye.vN (Skye's words) or cutter.vN (Dex's cutdown plans, features/campaign-formats.clan; added 2026-10-16, additive) or size_plan.vN (the size planner, features/art-director.clan; added 2026-12-05, additive) or edit_plan.vN (the multi-mask edit planner) or doc_read.vN (Nell reading a document; both features/claude-layer.clan, added 2026-12-06, additive) or layer_read.vN (Rhea naming a split's layers, features/delayering.clan; added 2026-12-06, additive) or picture_check.vN (Dex checking one picture against what it should show, features/pt-producer.clan; added 2026-12-10, additive)." }, "output": { "type": "object" }, "rationale": { "type": "string" }, "latencyMs": { "type": "integer" }, "usage": { "type": "object", "description": "The director call's token counts, as the model reported them (features/pt-canvas-r4.clan; before, only the relay's log line had them). Absent on the passthrough and when the model reported none. Added 2026-11-21 (additive).", "properties": { "inputTokens": { "type": "integer", "minimum": 0 }, "outputTokens": { "type": "integer", "minimum": 0 }, "cacheReadTokens": { "type": "integer", "minimum": 0 }, "cacheWriteTokens": { "type": "integer", "minimum": 0 } }, "additionalProperties": false }, "input": { "type": "object", "description": "What the director received for this job: its input after the relay's own cuts (the brief and the context per op, wire tags, cards), kept small for the job record (relay/director/record.py): asset urls dropped (the sha256 names the picture), strings cut to 400 characters, lists to 16 items, at most about 8 KB with the biggest fields summarised past that. Absent on the passthrough and on blocks written before 2026-11-21. Added 2026-11-21 (features/pt-canvas-r1.clan, additive)." }, "fallback": { "type": "object", "description": "The job went to the model on the passthrough (the director's answer could not be used, or Claude could not be reached): reason, in the error's own words; unavailable, true when Claude itself gave no answer (a usage limit, an outage), false when its answer failed a check or ran out of the request's time. Added 2026-12-11 (features/pt-producer.clan, additive).", "properties": { "reason": { "type": "string", "maxLength": 300 }, "unavailable": { "type": "boolean" } }, "required": ["reason", "unavailable"], "additionalProperties": false }, "cards": { "type": "array", "maxItems": 14, "description": "The character cards the director was given (features/character-cards.clan): for each ref it was told about, what one vision call saw in the picture. Absent when no ref had a card.", "items": { "type": "object", "properties": { "tag": { "type": "string", "description": "The ref's wire tag in this job (relay/names.py)." }, "sha256": { "$ref": "common.schema.json#/$defs/sha256" }, "kind": { "enum": ["character", "object", "setting", "style", "other"] }, "card": { "type": "string", "maxLength": 800, "description": "2-4 short factual lines: who or what, shape, colours, clothing or markings, style, pose or view." } }, "required": ["tag", "sha256", "kind", "card"], "additionalProperties": false } } }, "required": ["model", "promptVersion", "output", "rationale"], "additionalProperties": false };
 var pattern287 = new RegExp("^(director|skye|cutter|size_plan|edit_plan|doc_read|layer_read|picture_check)\\.v[0-9]+(\\.[0-9]+)?$", "u");
 function validate159(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
@@ -28345,7 +28345,7 @@ function validate159(data, { instancePath = "", parentData, parentDataProperty, 
       errors++;
     }
     for (const key0 in data) {
-      if (!(key0 === "model" || key0 === "promptVersion" || key0 === "output" || key0 === "rationale" || key0 === "latencyMs" || key0 === "usage" || key0 === "input" || key0 === "cards")) {
+      if (!func1.call(schema348.properties, key0)) {
         const err4 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
         if (vErrors === null) {
           vErrors = [err4];
@@ -28551,11 +28551,11 @@ function validate159(data, { instancePath = "", parentData, parentDataProperty, 
         errors++;
       }
     }
-    if (data.cards !== void 0) {
-      let data11 = data.cards;
-      if (Array.isArray(data11)) {
-        if (data11.length > 14) {
-          const err22 = { instancePath: instancePath + "/cards", schemaPath: "#/properties/cards/maxItems", keyword: "maxItems", params: { limit: 14 }, message: "must NOT have more than 14 items" };
+    if (data.fallback !== void 0) {
+      let data11 = data.fallback;
+      if (data11 && typeof data11 == "object" && !Array.isArray(data11)) {
+        if (data11.reason === void 0) {
+          const err22 = { instancePath: instancePath + "/fallback", schemaPath: "#/properties/fallback/required", keyword: "required", params: { missingProperty: "reason" }, message: "must have required property 'reason'" };
           if (vErrors === null) {
             vErrors = [err22];
           } else {
@@ -28563,30 +28563,31 @@ function validate159(data, { instancePath = "", parentData, parentDataProperty, 
           }
           errors++;
         }
-        const len0 = data11.length;
-        for (let i0 = 0; i0 < len0; i0++) {
-          let data12 = data11[i0];
-          if (data12 && typeof data12 == "object" && !Array.isArray(data12)) {
-            if (data12.tag === void 0) {
-              const err23 = { instancePath: instancePath + "/cards/" + i0, schemaPath: "#/properties/cards/items/required", keyword: "required", params: { missingProperty: "tag" }, message: "must have required property 'tag'" };
-              if (vErrors === null) {
-                vErrors = [err23];
-              } else {
-                vErrors.push(err23);
-              }
-              errors++;
+        if (data11.unavailable === void 0) {
+          const err23 = { instancePath: instancePath + "/fallback", schemaPath: "#/properties/fallback/required", keyword: "required", params: { missingProperty: "unavailable" }, message: "must have required property 'unavailable'" };
+          if (vErrors === null) {
+            vErrors = [err23];
+          } else {
+            vErrors.push(err23);
+          }
+          errors++;
+        }
+        for (const key2 in data11) {
+          if (!(key2 === "reason" || key2 === "unavailable")) {
+            const err24 = { instancePath: instancePath + "/fallback", schemaPath: "#/properties/fallback/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key2 }, message: "must NOT have additional properties" };
+            if (vErrors === null) {
+              vErrors = [err24];
+            } else {
+              vErrors.push(err24);
             }
-            if (data12.sha256 === void 0) {
-              const err24 = { instancePath: instancePath + "/cards/" + i0, schemaPath: "#/properties/cards/items/required", keyword: "required", params: { missingProperty: "sha256" }, message: "must have required property 'sha256'" };
-              if (vErrors === null) {
-                vErrors = [err24];
-              } else {
-                vErrors.push(err24);
-              }
-              errors++;
-            }
-            if (data12.kind === void 0) {
-              const err25 = { instancePath: instancePath + "/cards/" + i0, schemaPath: "#/properties/cards/items/required", keyword: "required", params: { missingProperty: "kind" }, message: "must have required property 'kind'" };
+            errors++;
+          }
+        }
+        if (data11.reason !== void 0) {
+          let data12 = data11.reason;
+          if (typeof data12 === "string") {
+            if (func2(data12) > 300) {
+              const err25 = { instancePath: instancePath + "/fallback/reason", schemaPath: "#/properties/fallback/properties/reason/maxLength", keyword: "maxLength", params: { limit: 300 }, message: "must NOT have more than 300 characters" };
               if (vErrors === null) {
                 vErrors = [err25];
               } else {
@@ -28594,119 +28595,193 @@ function validate159(data, { instancePath = "", parentData, parentDataProperty, 
               }
               errors++;
             }
-            if (data12.card === void 0) {
-              const err26 = { instancePath: instancePath + "/cards/" + i0, schemaPath: "#/properties/cards/items/required", keyword: "required", params: { missingProperty: "card" }, message: "must have required property 'card'" };
-              if (vErrors === null) {
-                vErrors = [err26];
-              } else {
-                vErrors.push(err26);
-              }
-              errors++;
-            }
-            for (const key2 in data12) {
-              if (!(key2 === "tag" || key2 === "sha256" || key2 === "kind" || key2 === "card")) {
-                const err27 = { instancePath: instancePath + "/cards/" + i0, schemaPath: "#/properties/cards/items/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key2 }, message: "must NOT have additional properties" };
-                if (vErrors === null) {
-                  vErrors = [err27];
-                } else {
-                  vErrors.push(err27);
-                }
-                errors++;
-              }
-            }
-            if (data12.tag !== void 0) {
-              if (typeof data12.tag !== "string") {
-                const err28 = { instancePath: instancePath + "/cards/" + i0 + "/tag", schemaPath: "#/properties/cards/items/properties/tag/type", keyword: "type", params: { type: "string" }, message: "must be string" };
-                if (vErrors === null) {
-                  vErrors = [err28];
-                } else {
-                  vErrors.push(err28);
-                }
-                errors++;
-              }
-            }
-            if (data12.sha256 !== void 0) {
-              let data14 = data12.sha256;
-              if (typeof data14 === "string") {
-                if (!pattern47.test(data14)) {
-                  const err29 = { instancePath: instancePath + "/cards/" + i0 + "/sha256", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
-                  if (vErrors === null) {
-                    vErrors = [err29];
-                  } else {
-                    vErrors.push(err29);
-                  }
-                  errors++;
-                }
-              } else {
-                const err30 = { instancePath: instancePath + "/cards/" + i0 + "/sha256", schemaPath: "common.schema.json#/$defs/sha256/type", keyword: "type", params: { type: "string" }, message: "must be string" };
-                if (vErrors === null) {
-                  vErrors = [err30];
-                } else {
-                  vErrors.push(err30);
-                }
-                errors++;
-              }
-            }
-            if (data12.kind !== void 0) {
-              let data15 = data12.kind;
-              if (!(data15 === "character" || data15 === "object" || data15 === "setting" || data15 === "style" || data15 === "other")) {
-                const err31 = { instancePath: instancePath + "/cards/" + i0 + "/kind", schemaPath: "#/properties/cards/items/properties/kind/enum", keyword: "enum", params: { allowedValues: schema348.properties.cards.items.properties.kind.enum }, message: "must be equal to one of the allowed values" };
-                if (vErrors === null) {
-                  vErrors = [err31];
-                } else {
-                  vErrors.push(err31);
-                }
-                errors++;
-              }
-            }
-            if (data12.card !== void 0) {
-              let data16 = data12.card;
-              if (typeof data16 === "string") {
-                if (func2(data16) > 800) {
-                  const err32 = { instancePath: instancePath + "/cards/" + i0 + "/card", schemaPath: "#/properties/cards/items/properties/card/maxLength", keyword: "maxLength", params: { limit: 800 }, message: "must NOT have more than 800 characters" };
-                  if (vErrors === null) {
-                    vErrors = [err32];
-                  } else {
-                    vErrors.push(err32);
-                  }
-                  errors++;
-                }
-              } else {
-                const err33 = { instancePath: instancePath + "/cards/" + i0 + "/card", schemaPath: "#/properties/cards/items/properties/card/type", keyword: "type", params: { type: "string" }, message: "must be string" };
-                if (vErrors === null) {
-                  vErrors = [err33];
-                } else {
-                  vErrors.push(err33);
-                }
-                errors++;
-              }
-            }
           } else {
-            const err34 = { instancePath: instancePath + "/cards/" + i0, schemaPath: "#/properties/cards/items/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+            const err26 = { instancePath: instancePath + "/fallback/reason", schemaPath: "#/properties/fallback/properties/reason/type", keyword: "type", params: { type: "string" }, message: "must be string" };
             if (vErrors === null) {
-              vErrors = [err34];
+              vErrors = [err26];
             } else {
-              vErrors.push(err34);
+              vErrors.push(err26);
+            }
+            errors++;
+          }
+        }
+        if (data11.unavailable !== void 0) {
+          if (typeof data11.unavailable !== "boolean") {
+            const err27 = { instancePath: instancePath + "/fallback/unavailable", schemaPath: "#/properties/fallback/properties/unavailable/type", keyword: "type", params: { type: "boolean" }, message: "must be boolean" };
+            if (vErrors === null) {
+              vErrors = [err27];
+            } else {
+              vErrors.push(err27);
             }
             errors++;
           }
         }
       } else {
-        const err35 = { instancePath: instancePath + "/cards", schemaPath: "#/properties/cards/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+        const err28 = { instancePath: instancePath + "/fallback", schemaPath: "#/properties/fallback/type", keyword: "type", params: { type: "object" }, message: "must be object" };
         if (vErrors === null) {
-          vErrors = [err35];
+          vErrors = [err28];
         } else {
-          vErrors.push(err35);
+          vErrors.push(err28);
+        }
+        errors++;
+      }
+    }
+    if (data.cards !== void 0) {
+      let data14 = data.cards;
+      if (Array.isArray(data14)) {
+        if (data14.length > 14) {
+          const err29 = { instancePath: instancePath + "/cards", schemaPath: "#/properties/cards/maxItems", keyword: "maxItems", params: { limit: 14 }, message: "must NOT have more than 14 items" };
+          if (vErrors === null) {
+            vErrors = [err29];
+          } else {
+            vErrors.push(err29);
+          }
+          errors++;
+        }
+        const len0 = data14.length;
+        for (let i0 = 0; i0 < len0; i0++) {
+          let data15 = data14[i0];
+          if (data15 && typeof data15 == "object" && !Array.isArray(data15)) {
+            if (data15.tag === void 0) {
+              const err30 = { instancePath: instancePath + "/cards/" + i0, schemaPath: "#/properties/cards/items/required", keyword: "required", params: { missingProperty: "tag" }, message: "must have required property 'tag'" };
+              if (vErrors === null) {
+                vErrors = [err30];
+              } else {
+                vErrors.push(err30);
+              }
+              errors++;
+            }
+            if (data15.sha256 === void 0) {
+              const err31 = { instancePath: instancePath + "/cards/" + i0, schemaPath: "#/properties/cards/items/required", keyword: "required", params: { missingProperty: "sha256" }, message: "must have required property 'sha256'" };
+              if (vErrors === null) {
+                vErrors = [err31];
+              } else {
+                vErrors.push(err31);
+              }
+              errors++;
+            }
+            if (data15.kind === void 0) {
+              const err32 = { instancePath: instancePath + "/cards/" + i0, schemaPath: "#/properties/cards/items/required", keyword: "required", params: { missingProperty: "kind" }, message: "must have required property 'kind'" };
+              if (vErrors === null) {
+                vErrors = [err32];
+              } else {
+                vErrors.push(err32);
+              }
+              errors++;
+            }
+            if (data15.card === void 0) {
+              const err33 = { instancePath: instancePath + "/cards/" + i0, schemaPath: "#/properties/cards/items/required", keyword: "required", params: { missingProperty: "card" }, message: "must have required property 'card'" };
+              if (vErrors === null) {
+                vErrors = [err33];
+              } else {
+                vErrors.push(err33);
+              }
+              errors++;
+            }
+            for (const key3 in data15) {
+              if (!(key3 === "tag" || key3 === "sha256" || key3 === "kind" || key3 === "card")) {
+                const err34 = { instancePath: instancePath + "/cards/" + i0, schemaPath: "#/properties/cards/items/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key3 }, message: "must NOT have additional properties" };
+                if (vErrors === null) {
+                  vErrors = [err34];
+                } else {
+                  vErrors.push(err34);
+                }
+                errors++;
+              }
+            }
+            if (data15.tag !== void 0) {
+              if (typeof data15.tag !== "string") {
+                const err35 = { instancePath: instancePath + "/cards/" + i0 + "/tag", schemaPath: "#/properties/cards/items/properties/tag/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                  vErrors = [err35];
+                } else {
+                  vErrors.push(err35);
+                }
+                errors++;
+              }
+            }
+            if (data15.sha256 !== void 0) {
+              let data17 = data15.sha256;
+              if (typeof data17 === "string") {
+                if (!pattern47.test(data17)) {
+                  const err36 = { instancePath: instancePath + "/cards/" + i0 + "/sha256", schemaPath: "common.schema.json#/$defs/sha256/pattern", keyword: "pattern", params: { pattern: "^sha256:[0-9a-f]{64}$" }, message: 'must match pattern "^sha256:[0-9a-f]{64}$"' };
+                  if (vErrors === null) {
+                    vErrors = [err36];
+                  } else {
+                    vErrors.push(err36);
+                  }
+                  errors++;
+                }
+              } else {
+                const err37 = { instancePath: instancePath + "/cards/" + i0 + "/sha256", schemaPath: "common.schema.json#/$defs/sha256/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                  vErrors = [err37];
+                } else {
+                  vErrors.push(err37);
+                }
+                errors++;
+              }
+            }
+            if (data15.kind !== void 0) {
+              let data18 = data15.kind;
+              if (!(data18 === "character" || data18 === "object" || data18 === "setting" || data18 === "style" || data18 === "other")) {
+                const err38 = { instancePath: instancePath + "/cards/" + i0 + "/kind", schemaPath: "#/properties/cards/items/properties/kind/enum", keyword: "enum", params: { allowedValues: schema348.properties.cards.items.properties.kind.enum }, message: "must be equal to one of the allowed values" };
+                if (vErrors === null) {
+                  vErrors = [err38];
+                } else {
+                  vErrors.push(err38);
+                }
+                errors++;
+              }
+            }
+            if (data15.card !== void 0) {
+              let data19 = data15.card;
+              if (typeof data19 === "string") {
+                if (func2(data19) > 800) {
+                  const err39 = { instancePath: instancePath + "/cards/" + i0 + "/card", schemaPath: "#/properties/cards/items/properties/card/maxLength", keyword: "maxLength", params: { limit: 800 }, message: "must NOT have more than 800 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err39];
+                  } else {
+                    vErrors.push(err39);
+                  }
+                  errors++;
+                }
+              } else {
+                const err40 = { instancePath: instancePath + "/cards/" + i0 + "/card", schemaPath: "#/properties/cards/items/properties/card/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                  vErrors = [err40];
+                } else {
+                  vErrors.push(err40);
+                }
+                errors++;
+              }
+            }
+          } else {
+            const err41 = { instancePath: instancePath + "/cards/" + i0, schemaPath: "#/properties/cards/items/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+            if (vErrors === null) {
+              vErrors = [err41];
+            } else {
+              vErrors.push(err41);
+            }
+            errors++;
+          }
+        }
+      } else {
+        const err42 = { instancePath: instancePath + "/cards", schemaPath: "#/properties/cards/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+        if (vErrors === null) {
+          vErrors = [err42];
+        } else {
+          vErrors.push(err42);
         }
         errors++;
       }
     }
   } else {
-    const err36 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+    const err43 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
     if (vErrors === null) {
-      vErrors = [err36];
+      vErrors = [err43];
     } else {
-      vErrors.push(err36);
+      vErrors.push(err43);
     }
     errors++;
   }

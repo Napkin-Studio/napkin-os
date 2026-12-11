@@ -2643,6 +2643,11 @@
                 "claude",
                 "none"
               ]
+            },
+            "why": {
+              "type": "string",
+              "maxLength": 300,
+              "description": "by none only: the call to Claude failed (a usage limit, an outage, a timeout), in its own words. Absent when the picture could not be read or Claude is off for the agency. Added 2026-12-11 (features/pt-producer.clan, additive)."
             }
           },
           "required": [

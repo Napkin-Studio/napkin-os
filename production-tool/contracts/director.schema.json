@@ -399,6 +399,16 @@
           "type": "object",
           "description": "What the director received for this job: its input after the relay's own cuts (the brief and the context per op, wire tags, cards), kept small for the job record (relay/director/record.py): asset urls dropped (the sha256 names the picture), strings cut to 400 characters, lists to 16 items, at most about 8 KB with the biggest fields summarised past that. Absent on the passthrough and on blocks written before 2026-11-21. Added 2026-11-21 (features/pt-canvas-r1.clan, additive)."
         },
+        "fallback": {
+          "type": "object",
+          "description": "The job went to the model on the passthrough (the director's answer could not be used, or Claude could not be reached): reason, in the error's own words; unavailable, true when Claude itself gave no answer (a usage limit, an outage), false when its answer failed a check or ran out of the request's time. Added 2026-12-11 (features/pt-producer.clan, additive).",
+          "properties": {
+            "reason": { "type": "string", "maxLength": 300 },
+            "unavailable": { "type": "boolean" }
+          },
+          "required": ["reason", "unavailable"],
+          "additionalProperties": false
+        },
         "cards": {
           "type": "array",
           "maxItems": 14,

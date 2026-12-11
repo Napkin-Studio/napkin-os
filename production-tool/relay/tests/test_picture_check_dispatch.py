@@ -191,7 +191,8 @@ def test_end_to_end_a_timeout_is_unverifiable_by_none():
     h = Harness(base_config())
     claude(h, Wire(ModelError("the call took too long", "timeout")))
     job = post(h, h.as_person(), check_in(h))
-    assert job["state"] == "completed" and job["check"] == NONE
+    # Claude did not answer: why, in its own words, so the web's Producer can stop and say so (live round 5).
+    assert job["state"] == "completed" and job["check"] == {**NONE, "why": "the call took too long"}
     assert job["director"]["rationale"].startswith("No check ran: Dex could not check this picture (ModelError)")
 
 

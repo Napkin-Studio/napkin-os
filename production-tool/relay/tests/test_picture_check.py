@@ -162,7 +162,9 @@ def test_at_most_six_ref_pictures_are_attached_and_every_card_is_read():
 def test_a_timeout_a_failure_or_an_answer_that_is_not_an_object_is_unverifiable_by_none_with_what_it_spent(fail):
     port = Port(fail)
     out = PictureChecker(port, model=lambda: "m").check(check_req(), fetch_from(store()))
-    assert out["check"] == {"verdict": "unverifiable", "problems": [], "by": "none"}
+    # The call failing says why (the run stops on it); an answer that is not an object is no outage.
+    want = {"verdict": "unverifiable", "problems": [], "by": "none"}
+    assert out["check"] == (want if fail == "not an object" else {**want, "why": str(fail)})
     assert out["rationale"].startswith("No check ran: Dex could not check this picture")
     assert out["_usage"] == {"input_tokens": 3000, "output_tokens": 200} and out["_model"] == "m"
 
@@ -220,3 +222,14 @@ def test_the_schema_refuses_a_malformed_answer(bad):
     from jsonschema import Draft202012Validator
 
     assert list(Draft202012Validator(picturecheck.output_schema()).iter_errors(bad))
+
+
+def test_a_check_claude_could_not_answer_says_why_so_the_run_can_stop():
+    # Producer live round 5 (2026-12-11): a usage limit left every check unverifiable, and nobody was told.
+    from director.model import ModelError
+    port = Port(ModelError("You've hit your 5-hour limit · resets 1:10pm"))
+    out = PictureChecker(port, model=lambda: "m").check(check_req(), fetch_from(store()))
+    assert out["check"] == {"verdict": "unverifiable", "problems": [], "by": "none", "why": "You've hit your 5-hour limit · resets 1:10pm"}
+    assert not Contracts().errors(CHECK, out["check"])
+    # A picture that could not be read, or no model at all, is not Claude being unavailable: no why.
+    assert "why" not in NoChecker().check(check_req())["check"]

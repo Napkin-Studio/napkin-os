@@ -1477,6 +1477,14 @@ class Director:
             # so it is dropped rather than failing the job (2026-10-09).
             del job["ratio"]
         elif ratio and provider == "runway":
+            if op == "clip" and re.fullmatch(r"auto_[0-9]+p", ratio):
+                # The catalogue lists a keyframed model's "auto_720p" and Dex copies it, but the adapter sizes a
+                # keyframed clip itself from the shot's shape (providers/runway.py _auto_ratio): the shape goes, as the
+                # payload asks, else the model's default size (Producer live rounds 4-5: every WAN 3 plan was refused).
+                m = ((sheet.get("models") or {}).get(job.get("model") or "") or {})
+                ratio = (payload or {}).get("ratio") or (m.get("defaults") or {}).get("ratio") \
+                    or next((a.get("defaults", {}).get("ratio") for a in sheet["ops"][op].get("alternates") or []
+                             if a.get("model") == job.get("model")), None) or "16:9"
             # The model often writes the plain ratio it was given ('9:16'); map it to the nearest
             # size this model takes rather than failing the job (2026-10-07: storyboard frames).
             # The input's exact shape (frame-aspect) sets the size over what the model wrote: the
