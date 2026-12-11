@@ -23,7 +23,6 @@ import { putBlobAs } from '../lib/blobs'
 import { ensureVideoPosters } from '../lib/videoPoster'
 import { newId, ulid } from '../lib/ulid'
 import { purposeInputs, purposeNode, purposeOf, purposeWords } from '../model/purpose'
-import { withLinkedText } from './linkedText'
 import { flagsOf, recordBriefFlags, withBrief } from '../brief/model'
 import { onePictureOnce } from './onePicture'
 import { withContext, type BrandChoice } from './context'
@@ -238,14 +237,13 @@ export class JobRunner {
     input = onePictureOnce(input)
     if (this.unstarted.delete(jobId)) this.emit()
     const node = extras.node ?? purposeNode(d, purpose, jobId)
-    // The texts linked into the node are its input words (features/canvas-text.clan).
+    // The selection a canvas Generate is made from: its links are read as the node's (features/claude-layer.clan item 1).
     const from = extras.scopeFrom ?? []
-    const linked = withLinkedText(d, op, node, input, from)
-    input = linked.input
     // The brief in the node's scope, its spine only (features/brief-node.clan).
     const briefed = withBrief(d, op, extras.briefFrom ?? node, input, from)
     input = briefed.input
-    // The project's brand rules and the documents linked in (features/pt-dex-context.clan).
+    // The project's brand rules, the notes and documents linked in (features/pt-dex-context.clan): a linked note goes here
+    // as direction, never onto input.text (features/pt-context-budgets.clan).
     const contexted = withContext(d, op, node, input, extras.brand, extras.context, from)
     input = contexted.input
     const words = purposeWords(purpose)
@@ -281,7 +279,7 @@ export class JobRunner {
       input_hashes: [...hashes],
       created_at: new Date().toISOString(),
     }
-    const rows = [...purposeInputs(purpose), ...inputRows(input), ...linked.rows, ...briefed.rows, ...contexted.rows].slice(0, 32)
+    const rows = [...purposeInputs(purpose), ...inputRows(input), ...briefed.rows, ...contexted.rows].slice(0, 32)
     if (rows.length) entry.inputs = rows
     if (input.text) entry.text = input.text
     if (input.chips?.length) entry.chips = input.chips

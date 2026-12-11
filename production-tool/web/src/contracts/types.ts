@@ -1240,6 +1240,16 @@ export interface JobShot {
 /** imagery (features/claude-layer.clan): a brand's imagery bans and imagery style, kept apart from its voice so picture
  *  ops read them first. */
 export interface JobContext { kind: 'note' | 'document' | 'brand_rule' | 'imagery' | 'palette' | 'typography'; title?: string; text: string }
+/** What one step's agent reads of the words linked to a job (common opReads; features/pt-context-budgets.clan): the brief's
+ *  characters and its parts (whole first, then sharing what is left), the context's characters and its kinds in order, and
+ *  whether it paints (an image or a video: on-screen copy is taken out of what it reads, except on an end card). */
+export interface OpRead {
+  brief: { chars: number; whole: BriefSpinePart[]; share: BriefSpinePart[] }
+  context: { chars: number; kinds: JobContext['kind'][] }
+  paints?: boolean
+}
+/** Keyed by op, plus edit_plan (the edit planner: a region_edit with input.editPlan). */
+export type OpReads = Partial<Record<Op | 'edit_plan', OpRead>>
 
 export interface JobBrief { title: string; spine: BriefSpine; route?: JobRoute }
 /** The route a job on a Territories node reads: words and palette, its pictures by hash with their rights. */

@@ -6,44 +6,39 @@
 //   sizes, so Dex and the layout read one brand: a palette's swatches, a typography ref's font and use, a brand
 //   rule's do, don't or tone.
 // - The documents linked into the node (and, for a shot, into its storyboard and the videos it renders), by their
-//   excerpt: background only.
-// Linked notes are already the person's words (linkedText.ts) and the brief is input.brief (brief/model.ts), so
-// neither is repeated here, except for the size planner (resize step plan), which reads no input.text: its linked
-// notes go here as `note` items, and the logo is described as a brand rule (features/art-director.clan, decision B).
-// The relay cuts this to each op's kinds and budget (relay/job_context.py, mirrored here as CONTEXT_BUDGET) before
-// Dex reads it; this side only keeps the request small.
+//   whole excerpt (up to 2,000 characters, relay docread EXCERPT_MAX): background only.
+// - The notes (texts) linked into the node, a shot's own for its frame (linkedText.ts linkedTexts), as `note` items titled
+//   "Linked note": direction Dex follows and never copies (features/pt-context-budgets.clan, owner 2026-12-11). They no
+//   longer join input.text, which holds the person's own words (and a canvas selection's selected notes, the instruction).
+// The brief is input.brief (brief/model.ts), so it never comes here. The size planner's logo is described as a brand rule
+// (features/art-director.clan, decision B). The relay cuts this to each op's kinds and budget, from the same table
+// (common opReads, read here as CONTEXT_BUDGET), before Dex reads it, and takes on-screen copy out of what an image or a
+// video job reads; this side only keeps the request within the contract.
 
 import type { Id, JobContext, JobInput, JobInputRow, LinkEndpoint, NamedRef, Op, ProductionDocument } from '../contracts/types'
 import { scopeOf } from '../model/scope'
 import { refName, refsList } from '../model/selectors'
-import { linkedTexts, readers } from './linkedText'
+import { linkedTexts, readers, READS_WORDS } from './linkedText'
+import { OP_READS } from '../contracts/load'
 import { brandClanForJob, brandClanScope, brandClanWords } from '../brandClan/model'
 
 type Doc = ProductionDocument
 
-/** The ops whose director reads input.context: the relay cuts it for exactly these (relay/job_context.py BUDGET; a
- *  relay test compares the lists). A view (the same character turned) reads none. */
-export const CONTEXT_OPS: readonly Op[] = ['shot_list', 'generate', 'frame', 'frame_edit', 'region_edit', 'clip', 'clip_edit', 'clip_patch', 'write', 'cutdown', 'resize']
+/** The ops whose director reads input.context: every op of common opReads (the relay cuts it for exactly these:
+ *  relay/job_context.py). A view (the same character turned) reads none. edit_plan is not an op. */
+export const CONTEXT_OPS: readonly Op[] = (Object.keys(OP_READS) as (Op | 'edit_plan')[]).filter((k): k is Op => k !== 'edit_plan')
 
-/** Per op: the characters of context its director reads in all, and the kinds it keeps, in order: the relay's
- *  job_context.BUDGET, mirrored (a relay test compares them, op for op). The size planner reads the most (owner
- *  2026-12-06, features/art-director.clan decision B): the brand, then the notes and documents linked to the set. Picture
- *  ops read the brand's imagery and palette before its tone; writing ops keep the tone first (features/claude-layer.clan).
+/** Per op: the characters of context its director reads in all, and the kinds it keeps, in order (common opReads; the relay
+ *  cuts by the same table). Picture ops read the brand's imagery and palette before its tone, then the linked notes and the
+ *  documents; writing ops keep the notes and the tone first (features/claude-layer.clan, features/pt-context-budgets.clan).
  *  edit_plan is not an op: the edit planner (a region_edit with input.editPlan) reads it. */
-export const CONTEXT_BUDGET: Record<string, readonly [number, readonly JobContext['kind'][]]> = {
-  generate: [600, ['imagery', 'palette', 'brand_rule', 'typography', 'document']],
-  frame: [600, ['imagery', 'palette', 'brand_rule', 'typography', 'document']],
-  frame_edit: [400, ['note', 'imagery', 'palette', 'brand_rule', 'typography']],
-  region_edit: [400, ['note', 'imagery', 'palette', 'brand_rule', 'typography']],
-  clip: [300, ['imagery', 'brand_rule', 'palette']],
-  clip_edit: [240, ['imagery', 'brand_rule', 'palette']],
-  clip_patch: [160, ['imagery', 'brand_rule']],
-  shot_list: [900, ['brand_rule', 'imagery', 'document']],
-  write: [900, ['brand_rule', 'imagery', 'document']],
-  cutdown: [400, ['brand_rule', 'imagery']],
-  edit_plan: [1600, ['note', 'imagery', 'palette', 'brand_rule', 'typography', 'document']],
-  resize: [2400, ['imagery', 'brand_rule', 'palette', 'typography', 'note', 'document']],
-}
+export const CONTEXT_BUDGET: Record<string, readonly [number, readonly JobContext['kind'][]]> = Object.fromEntries(Object.entries(OP_READS).map(([op, r]) => [op, [r!.context.chars, r!.context.kinds]]))
+
+/** The ops a note linked into the node goes with (as a `note` item): those that read the node's words (linkedText.ts
+ *  READS_WORDS: make, plan, write) and the size planner. */
+const LINKED_NOTE_OPS: readonly Op[] = [...READS_WORDS, 'resize']
+/** The title a linked note goes with: the relay reads it as direction, never the person's own words (relay/job_context.py). */
+export const LINKED_NOTE = 'Linked note'
 
 /** resize reads context only on the size planner's step (features/art-director.clan, slice C): a size made reads none.
  *  A cutdown likewise only on its plan step (features/claude-layer.clan). */
@@ -52,8 +47,8 @@ const readsContext = (op: Op, input: Pick<JobInput, 'resize' | 'cutdown'>) =>
 
 /** At most this many items (the contract allows 16), each text at most TEXT_MAX, all of them at most TOTAL_MAX. */
 export const ITEMS_MAX = 16
-const TEXT_MAX = 600
-export const TOTAL_MAX = 3000
+export const TEXT_MAX = 2000
+export const TOTAL_MAX = 8000
 
 interface Item { ctx: JobContext; row: JobInputRow }
 
@@ -216,11 +211,14 @@ function documentItems(d: Doc, node: LinkEndpoint, from: readonly LinkEndpoint[]
   return out
 }
 
-/** The notes (texts) linked to the set, for the size planner only: a resize reads no input.text. */
-function noteItems(d: Doc, op: Op, node: LinkEndpoint): Item[] {
-  if (op !== 'resize') return []
-  return linkedTexts(d, node).map((t) => ({
-    ctx: { kind: 'note', title: 'Note', text: cut(t.words, TEXT_MAX) },
+/** The notes (texts) linked into the node (a shot's own for its frame, the selection's for a canvas Generate), each once,
+ *  as `note` items titled "Linked note" (features/pt-context-budgets.clan): direction, never joined onto input.text. Words
+ *  the person's own already hold (a selected note is the instruction) are not said twice. */
+function noteItems(d: Doc, op: Op, node: LinkEndpoint, input: JobInput, from: readonly LinkEndpoint[] = []): Item[] {
+  if (!LINKED_NOTE_OPS.includes(op)) return []
+  const have = input.text ?? ''
+  return linkedTexts(d, node, op, from).filter((t) => t.words.trim() && !have.includes(t.words)).map((t) => ({
+    ctx: { kind: 'note', title: LINKED_NOTE, text: cut(t.words.trim(), TEXT_MAX) },
     row: { kind: 'text', ref: t.id, ...(t.linkId ? { link_id: t.linkId } : {}), used_as: USED_AS.note, included: true, text: cut(t.words, 200) },
   }))
 }
@@ -266,8 +264,8 @@ export function withContext(
   // Two Brand Clans linked straight to the selection: neither goes, and a row says so (never a guess).
   const clash = brandClanScope(d, node, from).clash
   const clashRow: JobInputRow[] = clash ? [{ kind: 'brand', used_as: `no Brand Clan: the selection links ${clash} Brand Clans`, included: false }] : []
-  // The size planner's own: the logo described and the linked notes (logoItems, noteItems give none on another op).
-  const all = [...extraItems(extra), ...brandItems(d, op, node, input, choice, from), ...logoItems(d, op, node), ...noteItems(d, op, node), ...documentItems(d, node, from)]
+  // The size planner's logo described (logoItems gives none on another op), then the linked notes and the documents.
+  const all = [...extraItems(extra), ...brandItems(d, op, node, input, choice, from), ...logoItems(d, op, node), ...noteItems(d, op, node, input, from), ...documentItems(d, node, from)]
   const kept: Item[] = []
   let total = 0
   for (const it of all) {
