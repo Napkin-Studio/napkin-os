@@ -128,6 +128,7 @@ const L = vm.runInNewContext(`${logicRun}; DeckLogic`) as {
   approveDeck(run: unknown, by: string, at: string, opts?: { built_at?: string; again?: boolean }): Record<string, unknown> | null
   exportRows(exports: unknown, opts?: { hostPdf?: boolean; deck?: unknown; data?: unknown }): { why?: string; key: string; x: string; name: string; action: string; ready: boolean; file: string; note: string; scope?: string; copy?: string; copyNote?: string }[]
   clientCopyOf(exports: unknown, data?: unknown): { on: boolean; ready: boolean; held: number; withheld: string; line: string }
+  makesNoPictures(data: unknown): boolean
   needsGroups(data: unknown): { total: number; groups: { key: string; label: string; say: string; count: number; shut: boolean; items: { text: string; ref: string; where: string }[] }[] } | null
   NEEDS_TOP: number
   needRank(item: unknown): number
@@ -4102,7 +4103,7 @@ test('the Look card: the Brand Clan the deck wears, the newer version notice, an
   const h = m.app.innerHTML
   assert.match(h, /data-brand-look/)
   assert.match(h, /Tidewell · Zero<\/div>/)
-  assert.match(h, /Brand Clan · built with v1 ·<span class="sw"><i style="background:#9AA7B1"><\/i>/)
+  assert.match(h, /Brand Clan · built with v1 <span class="sw"><i style="background:#9AA7B1"><\/i>/)
   assert.match(h, /<b>Zero has a newer version, v2\.<\/b> This deck keeps its look until you press Update look\. The words stay the same\./)
   assert.match(h, /Tidewell’s look wins over your agency’s\. A look never changes what a slide says\./)
   assert.equal(posts.length, 0, 'nothing changes until a person presses')
@@ -8287,6 +8288,17 @@ const clanNeeds = () => {
   d.deck.slides.s03.slots = { picture: { image: { status: 'empty', reason: 'the shot was refused by the picture check' } } }
   return d
 }
+
+test('UAT RT3: a tender makes no pictures, so it never shows a Pictures held back fold', () => {
+  const d = keptData() as Record<string, unknown> & { deck: Fx & { meta: Record<string, unknown> } }
+  d.deck.slides.s01.slots = { picture: { kind: 'image', image: { status: 'empty', reason: 'no picture yet: none was given for this slide' } } }
+  assert.ok(L.needsGroups(d)!.groups.some(g => g.key === 'pics_held'), 'a type that makes pictures says so')
+  d.deck.meta.built_from = { ...(d.deck.meta.built_from as object || {}), type: 'tender_response' }
+  assert.equal(L.makesNoPictures(d), true)
+  assert.ok(!L.needsGroups(d)!.groups.some(g => g.key === 'pics_held'), 'a tender: no picture is held back')
+  d.deck.meta.built_from = { type: 'agency_pitch' }
+  assert.equal(L.makesNoPictures(d), false)
+})
 
 test('G4 UAT: pictures held back are one line per slide, slides with the same reason one line, and the fold is never split under More', () => {
   const figs = Array.from({ length: 7 }, (_, i) => ({ kind: 'figure_check', text: `Figure to check: ${i + 2} stores`, slide: 's01' }))

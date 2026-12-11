@@ -74,7 +74,28 @@ def _normalize(st: dict) -> dict:
         if isinstance(x, list):
             return [walk(v) for v in x]
         return x
-    return {k: walk(v) for k, v in st.items()}
+    out = {k: walk(v) for k, v in st.items()}
+    if isinstance(out.get("c"), dict):   # UAT RT3: a stage c recorded before the tool was renamed still says it on a re-rendered deck
+        out["c"] = old_tool_words(out["c"])
+    return out
+
+
+#: The removed Territories tool as a stage c recorded before features/territories-removal named it: (pattern, the words now used).
+_OLD_TOOL = ((re.compile(r"\bthe Territories judge\b"), "the blind judge"), (re.compile(r"\bTerritories judge\b"), "blind judge"),
+             (re.compile(r"\b(from|in) Territories\b"), r"\1 Ideation"))
+
+
+def old_tool_words(x):
+    """``x`` with every string's old tool name in the words used now (from_territory.SOURCE_TOOL, the blind judge); a copy."""
+    if isinstance(x, str):
+        for pat, now in _OLD_TOOL:
+            x = pat.sub(now, x)
+        return x
+    if isinstance(x, dict):
+        return {k: old_tool_words(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [old_tool_words(v) for v in x]
+    return x
 
 
 #: Slide types that are structure, not claims: they keep their status when the input is thin.
@@ -1420,7 +1441,7 @@ def _criterion_slides(st: dict, scoring: list) -> list:
                         [{"kind": "bullets", "items": [{"text": _fill_card(need_words(needs) or parts[0], "the agency supplies it"), "human": True}]}],
                         claims=[{"text": head, "refs": [c["ref"]], "basis": "sourced"}] if weight and c.get("ref") else None,   # the weight, cited to the buyer
                         status="needs_human", label=name[:80],
-                        notes=f"For you to fill: nothing in the inputs answers '{name}'. Supply: {'; '.join(parts)}." + (f" The answer drafted: {title}" if title != name else ""))
+                        notes=f"For you to fill: nothing in the inputs answers '{name}'. {_supply_line(parts)}" + (f" The answer drafted: {title}" if title != name else ""))
             sl["supply_ask"] = (needs[:1].lower() + needs[1:]).rstrip(".") if needs else f"supply the agency's answer to '{name}'"
         else:
             left = pts[len(shown):]
@@ -1443,6 +1464,15 @@ def need_words(needs: str) -> str:
     'a team document: named people, their roles ... and time commitment' (the ask's verb dropped, never words of its own)."""
     t = " ".join(str(needs or "").split()).strip().rstrip(".")
     return re.sub(r"(?i)^(?:please\s+)?(?:supply|provide|give|send|share|add)\s+", "", t)
+
+
+def _supply_line(parts: list) -> str:
+    """'Supply: a; b.' for a 'for you to fill' slide's notes; a stage's own line that already says Supply is not said twice (UAT RT3:
+    'Supply: Supply team and personnel material…')."""
+    ask = "; ".join(str(p).strip() for p in parts if str(p).strip()).rstrip(".")
+    if re.match(r"(?i)supply\b", ask):
+        return ask[:1].upper() + ask[1:] + "."
+    return f"Supply: {ask}."
 
 
 def fill_parts(needs: str) -> list:

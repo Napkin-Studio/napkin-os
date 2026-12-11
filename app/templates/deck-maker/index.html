@@ -2021,6 +2021,12 @@ var DeckLogic = (function () {
   var ROW_STAGES = { inputs: 'a', storyline: 'b', territories: 'c', idea: 'd' };
 
   /** The type the deck on this document was built as: deck.meta.built_from.type, else null (no deck built yet, or none recorded). */
+  /** Whether the deck's type makes no pictures at all (its card says 'pictures: none…', a tender): then no picture is ever 'held back'. */
+  function makesNoPictures(data) {
+    var t = builtTypeOf(data), card = null;
+    for (var i = 0; t && i < DECK_TYPE_CARDS.length; i++) if (DECK_TYPE_CARDS[i].id === t) card = DECK_TYPE_CARDS[i];
+    return !!card && /^none\b/i.test(str(card.pictures));
+  }
   function builtTypeOf(data) {
     var m = data && isObj(data.deck) && isObj(data.deck.meta) && isObj(data.deck.meta.built_from) ? data.deck.meta.built_from : null;
     return m && typeById(m.type) ? m.type : null;
@@ -3049,7 +3055,8 @@ var DeckLogic = (function () {
       if (own(said2, n.item.ref)) return;
       es.push({ key: 'pics_held', rank: NEED_RANK_KIND.picture_held, pos: pres.indexOf(n.slide), idx: meta.needs_you.length + 1000 + k, item: n.item });
     });
-    return es;
+    // UAT RT3: a type that makes no pictures (a tender: 'pictures: none generated') holds none back: no 'Pictures held back' fold
+    return makesNoPictures(data) ? es.filter(function (e) { return e.key !== 'pics_held'; }) : es;
   }
   /** package 53: each picture on a presented slide still waiting for the person's yes, as a needs-you line: { slide, item: { text, ref, where } }. */
   function picNeeds(data) {
@@ -4877,7 +4884,7 @@ var DeckLogic = (function () {
     researchRequest: researchRequest, exportName: exportName, deckTitleOf: deckTitleOf, retitle: retitle, upstreamChanged: upstreamChanged, productionNotices: productionNotices, kitNotices: kitNotices, agencyLookNotice: agencyLookNotice, agencyUpdatePatch: agencyUpdatePatch, lookPanel: lookPanel, brandLook: brandLook, exportFailed: exportFailed, isBrandClan: isBrandClan, agencyPatch: agencyPatch, isKit: isKit,
     supplyCards: supplyCards, toSupply: toSupply, confirmList: confirmList, verifyPatch: verifyPatch, sourcedCounts: sourcedCounts, needsYou: needsYou, needsWord: needsWord, barCounts: barCounts, deckStatus: deckStatus,
     NEED_GROUPS: NEED_GROUPS, plural: plural, needsGroups: needsGroups, NEEDS_TOP: NEEDS_TOP, needRank: needRank, needsTop: needsTop, needKind: needKind, needWhy: needWhy, needFact: needFact, picHeld: picHeld, keptOut: keptOut, coverageFile: coverageFile, workingNotes: workingNotes, workingNotesPage: workingNotesPage, needsSection: needsSection, notesWithBooth: notesWithBooth,
-    printPresentedOnly: printPresentedOnly, noPictures: noPictures,
+    printPresentedOnly: printPresentedOnly, noPictures: noPictures, makesNoPictures: makesNoPictures,
     pictureLimit: pictureLimit, noMoney: noMoney, pictureLimitPatch: pictureLimitPatch, pictureApprovals: pictureApprovals, pictureApprovePatch: pictureApprovePatch, pictureApprover: pictureApprover, makeSlides: makeSlides, makeSlidePatch: makeSlidePatch, lineupOf: lineupOf, lineupPatch: lineupPatch, moreSlides: moreSlides, moreAddPatch: moreAddPatch, movableId: movableId, moveOutPatch: moveOutPatch, writeSlidePatch: writeSlidePatch,
     isPlaceholder: isPlaceholder, blockLines: blockLines, tableRows: tableRows, plainNotes: plainNotes, notesMoved: notesMoved, notesChip: notesChip, coverLook: coverLook, coverLogoFromHtml: coverLogoFromHtml, presented: presented, refsOf: refsOf, evidenceFor: evidenceFor, plainEvidence: plainEvidence, sourcesFor: sourcesFor,
     statusOf: statusOf, STATUS: STATUS, checksFor: checksFor, plainCheck: plainCheck, approveGate: approveGate, humanApproval: humanApproval, gateRequest: gateRequest,
@@ -5760,7 +5767,9 @@ var DeckSlide = (function () {
     arr(sl.requirements).forEach(function (r) { var t = isObj(byId[r]) ? str(byId[r].text).trim() : ''; if (t && answers.indexOf(t) < 0) answers.push(t); });
     var added = (L.makeSlides(data) || { added: [] }).added.indexOf(str(sl.title).trim()) >= 0;
     var beats = isObj(dk.meta.storyline) ? arr(dk.meta.storyline.beats) : [];
-    return { answers: answers, section: str(sl.section), beat: beats.indexOf(sl.title) >= 0, added: added };
+    // UAT RT3: the route slides' section is 'Territories', the removed tool's name: the Booth says what they are, the routes
+    var sec = str(sl.section).trim();
+    return { answers: answers, section: /^territories$/i.test(sec) ? 'The routes' : sec, beat: beats.indexOf(sl.title) >= 0, added: added };
   }
   function layoutName(id) { var t = str(id).replace(/_/g, ' ').trim(); return t ? t.charAt(0).toUpperCase() + t.slice(1) : ''; }
   /**
@@ -6931,7 +6940,7 @@ var DeckSources = (function () {
       '<p class="ft">Same words, new colours, type and logo.</p></div>' : '';
     var row = b.held
       ? '<div class="row"><span class="ico">.clan</span><div class="u-grow"><div class="u-strong">' + who + esc(b.held.name) + '</div>' +
-          '<div class="mono eyebrow u-plain">Brand Clan · built with v' + esc(b.held.version) + ' ·' + swatches(b.held.swatches) + '</div></div>' +
+          '<div class="mono eyebrow u-plain">Brand Clan · built with v' + esc(b.held.version) + ' ' + swatches(b.held.swatches) + '</div></div>' +
           '<button type="button" class="btn sm" data-bclook="open" aria-expanded="' + (BCL.open ? 'true' : 'false') + '">Update look ▾</button></div>'
       : '<div class="row"><span class="ico">.clan</span><div class="u-grow"><div class="u-strong">No Brand Clan yet</div>' +
           '<div class="note">' + (b.client ? esc(b.client) + ' has a Brand Clan this deck can wear.' : 'A Brand Clan this deck can wear.') + '</div></div>' +

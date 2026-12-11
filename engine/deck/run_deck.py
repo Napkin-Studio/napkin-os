@@ -1113,8 +1113,9 @@ def working_notes(deck: dict, findings: list | None = None) -> str:
     if cov:
         n_ans = sum(1 for r in cov if r["status"] == "answered")
         lines += [f"## Requirements no presented slide answers ({len(open_)})", ""]
-        lines += [f"- {r['id']} ({r['kind'] or 'requirement'}): {r['text']}" + (f" {r['why']}" if r.get("why") else
-                  f" Held in the reserve: {', '.join(h['title'] for h in r['held_in'])}." if r.get("held_in") else "")
+        # UAT RT3: the requirement in words ('Audience: …'), never its raw id ('R4 (audience)'); a held title's own full stop is not doubled
+        lines += [f"- {str(r['kind'] or 'requirement').replace('_', ' ').capitalize()}: {str(r['text']).strip()}" + (f" {r['why']}" if r.get("why") else
+                  f" Held in the reserve: {', '.join(str(h['title']).strip().rstrip('.') for h in r['held_in'])}." if r.get("held_in") else "")
                   for r in open_] or ["- None."]
         lines += ["", f"{n_ans} of {sum(1 for r in cov if r['status'] != 'rule')} requirements are answered on a presented slide. "
                       + ("The coverage table is built behind the story." if (m.get("requirement_coverage") or {}).get("table") else

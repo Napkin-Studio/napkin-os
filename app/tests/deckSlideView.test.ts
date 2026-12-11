@@ -118,6 +118,10 @@ test('Built from, Why this slide and Layout read the whole slide', () => {
   assert.deepEqual(plain(S.whyOf(d, 's02')), { answers: ['Make refills the habit'], section: 'The story', beat: false, added: false })
   assert.deepEqual(plain(S.layoutOf(d, 's03')), { id: 'big_statement', name: 'Big statement', mine: false, swap: '', swapName: '', state: '', why: '', alternatives: [{ id: 'cards', name: 'Cards' }, { id: 'quote_led', name: 'Quote led' }] })
   assert.equal(S.layoutOf(d, 's04'), null, 'not laid out yet')
+  // UAT RT3: a route slide's section is the removed tool's name; the Booth says what it is
+  const routes = doc() as { deck: { slides: Record<string, { section?: string }> } }
+  routes.deck.slides.s02.section = 'Territories'
+  assert.equal((S.whyOf(routes, 's02') as { section: string }).section, 'The routes')
   assert.deepEqual(plain(S.layoutPatch('s03', 'cards')), { look: { layouts: { s03: 'cards' } } })
   assert.deepEqual(plain(S.layoutPatch('s03', null)), { look: { layouts: { s03: null } } })
   assert.equal(S.layoutPatch('s03', 'Not An Id'), null)
