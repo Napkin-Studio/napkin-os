@@ -8,7 +8,7 @@ items to confirm", beside the 'To supply' list (under the ten-slide target, onto
 * A sentence that begins ``To confirm:`` keeps its content (the proposal) and loses the label; its content is listed as an open item.
   A sentence that begins ``To confirm`` with no colon is an open question: it moves to the list whole.
 * A ``[bracketed blank]`` of several words in a text, a copy line or a cell leaves the slide for the list; a copy line that is only a
-  blank goes whole.
+  blank goes whole. A sentence with a line to fill in by hand (``Signed: ________``) leaves whole too.
 * A block marked ``internal`` (agency notes) is dropped; an empty bullet, line or cell is dropped.
 * The title and label lose a leading ``To confirm:``.
 * Blocks a person must fill (``human``: the 'To supply' and proposal cards) are never touched: they are the list.
@@ -22,6 +22,7 @@ _LEAD = re.compile(r"^\s*to confirm\b\s*(:)?\s*", re.I)
 _PAREN = re.compile(r"\s*\([^()]*\bto confirm\b[^()]*\)", re.I)   # '(to confirm)', '(draft insight, to confirm)'
 _CLAUSE = re.compile(r"\s*[;,]\s*to confirm\b\s*:?\s*([^.;]*)", re.I)   # '... same quantity of food; to confirm: cleared under CAP Code Section 15': a clause of its own, mid-sentence
 _BLANK = re.compile(r"\s*\[(?:[^\]\n]*\s[^\]\n]*|Agency|Client|Project)\]")   # a bracket holding at least two words ('[presenter and date]'); '[1]' and '[req:R3]' stay
+_FILL = re.compile(r"_{4,}|…{3,}|\.{6,}")   # a blank to fill in by hand: 'Signed: ____________', 'Name: ......'
 _NO_AGENCY = re.compile(r"^\s*a response from \[(?:agency|[^\]]*)\]\.?\s*$", re.I)
 _TEXT_KEYS = ("text", "title", "answer", "kicker", "caption", "from", "to", "label", "quote", "attribution")
 _SKIP_KEYS = {"refs", "basis", "kind", "id", "ref", "src", "source", "layout", "hint"}
@@ -91,6 +92,17 @@ def clean_text(text: str) -> tuple[str, list]:
             continue
         kept.append(sent)
     out = " ".join(kept)
+    # G4 UAT: a bracketed blank leaves whole before the clause rule reads inside it ('[One water action, to confirm with Lumen Water]'
+    # left '[One water action' on the slide and listed 'To settle: with Lumen Water]')
+    blanks = [b.strip() for b in _BLANK.findall(out)]
+    if blanks:
+        found += blanks
+        out = _BLANK.sub("", out)
+    # a line left to fill in by hand ('Signed: ____________') is a form's blank, never copy for the room: its sentence leaves the slide
+    if _FILL.search(out):
+        sents = _SENT.split(out.strip())
+        found += [x.strip() for x in sents if _FILL.search(x)]
+        out = " ".join(x for x in sents if not _FILL.search(x))
     if _PAREN.search(out):   # '... option (to confirm).': the open item is the sentence it hangs on, bracket and all, never the bare '(to confirm)'
         for sent in _SENT.split(out):
             if _PAREN.search(sent):
@@ -100,11 +112,8 @@ def clean_text(text: str) -> tuple[str, list]:
         if m.group(1).strip():
             found.append(unlabel(f"To confirm: {m.group(1).strip()}"))
     out = _CLAUSE.sub("", out)
-    blanks = [b.strip() for b in _BLANK.findall(out)]
-    if blanks:
-        found += blanks
-        out = _BLANK.sub("", out)
     out = re.sub(r"\s+([.,;:!?])", r"\1", out).strip()
+    out = re.sub(r"[:;,]+(?=[.!?])", "", out)   # 'New house rule: [blank].' reads 'New house rule.', never 'New house rule:.'
     out = re.sub(r"^[\s.,;:]+(?=\w)", "", out) if not out.startswith(("...", "…")) else out
     return unlabel(out), found   # anything of the build's word still standing reads 'to settle': a client file never says 'to confirm'
 
