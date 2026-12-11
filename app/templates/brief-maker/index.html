@@ -6479,18 +6479,15 @@
 </script>
 <div class="walker" id="walker" role="status" aria-live="polite"></div>
 <!-- BRAND CLAN CHIP (Brand Clan phase 2, mocks c1 and c2; the same block in Brief Maker and Research).
-     Shows the Brand Clan this document holds, picks another (attach replaces), offers Update when the
-     Brand Clan published a newer version, and starts new work on the client's default. Reads only
-     /attach-targets; writes only /attach and /attach/update, as a person. -->
+     Shows the Brand Clan this document holds, picks another (attach replaces), and starts new work on the
+     client's default. A newer published version is the OS's Portals' to offer (Brand Clan changed › Update,
+     features/portals-update-feedback.clan). Reads only /attach-targets; writes only /attach, as a person. -->
 <style>
   .bcchip-wrap{position:relative;margin:0 0 10px}
   .bcchip{display:inline-flex;align-items:center;gap:8px;font:600 12.5px/1 var(--font-ui,var(--font-sans,var(--sans,system-ui)));color:var(--text,var(--ink,#1a1a1a));background:var(--paper,var(--bg,#fff));border:1px solid var(--line,var(--border,#d8d3cc));border-radius:999px;padding:6px 12px 6px 10px;cursor:pointer}
   .bcchip:disabled{cursor:default;opacity:.7}
   .bcchip .dot{width:7px;height:7px;border-radius:50%;background:#2E9E6B;flex:none}
   .bcchip .dot.off{background:var(--muted,#9a948c)}
-  .bcchip-upd{display:inline-flex;align-items:center;gap:6px;margin-left:8px;font:500 12px/1 var(--font-ui,var(--font-sans,var(--sans,system-ui)));color:var(--amber-ink,#7a5200);background:var(--amber-soft,#fff2d6);border:1px solid color-mix(in srgb,var(--amber-ink,#7a5200) 30%,transparent);border-radius:999px;padding:5px 6px 5px 10px}
-  .bcchip-upd button{font:600 12px/1 var(--font-ui,var(--font-sans,var(--sans,system-ui)));border:0;border-radius:999px;padding:4px 9px;background:var(--ag-act,#5865F2);color:var(--ag-act-ink,#fff);cursor:pointer}
-  .bcchip-upd button:disabled{opacity:.6;cursor:default}
   .bcchip-menu{position:absolute;z-index:40;top:calc(100% + 6px);left:0;width:250px;background:var(--paper,var(--bg,#fff));color:var(--text,var(--ink,#1a1a1a));border:1px solid var(--line,var(--border,#d8d3cc));border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.18);padding:8px 0;font-family:var(--font-ui,var(--font-sans,var(--sans,system-ui)));text-align:left}
   .bcchip-menu[hidden]{display:none}
   .bcchip-menu h4{margin:6px 20px 8px;font-family:inherit;font-size:11.5px;font-weight:400;line-height:1.3;letter-spacing:0;text-transform:none;color:var(--muted,#6f6a63)}
@@ -6520,7 +6517,6 @@
   function client(){ var h = held() || dflt() || S.list[0]; return h && h.client ? h.client.name : ''; }
   // A Brand Clan's title carries its client ("Tidewell · Zero"); the chip already says the client, so it shows the name.
   function nameOf(t){ var c = t && t.client && t.client.name, n = (t && t.title) || ''; return c && n.indexOf(c + ' · ') === 0 ? n.slice(c.length + 3) : n; }
-  function newer(h){ return !!(h && h.version != null && h.held_version != null && h.version > h.held_version); }
   function hostErr(r, fallback){ return (r && (r.error && (r.error.message || r.error)) || r && r.message) || fallback; }
   function post(route, id){
     return fetch(SCHEME + route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ document_id: id }) })
@@ -6556,13 +6552,6 @@
       .catch(function(e){ S.say = 'Could not take ' + nameOf(t) + ': ' + (e && e.message || e) + '. Nothing changed.'; S.err = true; })
       .then(function(){ S.busy = false; return load(); });
   }
-  function update(){
-    var h = held(); if (!newer(h) || S.busy) return;
-    S.busy = true; S.say = 'Taking ' + nameOf(h) + ' v' + h.version + '…'; S.err = false; render();
-    post('/attach/update', h.document_id).then(function(){ S.say = 'Updated to ' + nameOf(h) + ' v' + h.version + '.'; })
-      .catch(function(e){ S.say = 'Could not update: ' + (e && e.message || e) + '. This ' + NOUN + ' keeps v' + h.held_version + '.'; S.err = true; })
-      .then(function(){ S.busy = false; return load(); });
-  }
   function render(){
     var m = mount(); if (!m) return;
     if (!S.list.length) { m.hidden = true; m.innerHTML = ''; return; }
@@ -6571,7 +6560,7 @@
     var label = (client() ? client() + ' · ' : '') + (h ? nameOf(h) : 'No Brand Clan');
     var html = '<button type="button" class="bcchip" data-bc="toggle" aria-haspopup="true" aria-expanded="' + (S.open ? 'true' : 'false') + '"' + (S.busy ? ' disabled' : '') + '>' +
       '<span class="dot' + (h ? '' : ' off') + '"></span><span>' + esc(label) + '</span><span aria-hidden="true">▾</span></button>';
-    if (newer(h)) html += '<span class="bcchip-upd" data-bc-upd>Brand Clan updated <button type="button" data-bc="update"' + (S.busy || locked ? ' disabled title="' + (locked ? 'The ' + NOUN + ' is locked' : 'Working') + '"' : '') + '>Update</button></span>';
+    // features/portals-update-feedback.clan: a newer Brand Clan is said in the OS's Portals (Brand Clan changed › Update), not here.
     html += '<div class="bcchip-menu" role="menu"' + (S.open ? '' : ' hidden') + '><h4>Brand Clan for this ' + esc(NOUN) + '</h4>';
     if (locked) html += '<p class="why">The ' + esc(NOUN) + ' is locked, so its Brand Clan stays as it is.</p>';
     S.list.forEach(function(t){
@@ -6580,7 +6569,7 @@
         '<span class="ck">' + (on ? '✓' : '') + '</span><span class="nm">' + esc(nameOf(t)) + (t['default'] ? ' <small>· default</small>' : '') + '</span>' +
         '<span class="sub">' + (t.version ? 'v' + t.version : 'v1') + (t.updated_at ? ' · Updated ' + esc(day(t.updated_at)) + '.' : '') + '</span></button>';
     });
-    html += '<p class="foot">This ' + esc(NOUN) + ' keeps the version it has. A newer one shows an Update chip.</p></div>';
+    html += '<p class="foot">This ' + esc(NOUN) + ' keeps the version it has. A newer one shows in Portals, with Update.</p></div>';
     if (S.say) html += '<span class="bcchip-say' + (S.err ? ' err' : '') + '" role="status">' + esc(S.say) + '</span>';
     m.innerHTML = html;
   }
@@ -6589,7 +6578,6 @@
     var t = e.target.closest ? e.target.closest('[data-bc],[data-bc-pick]') : null;
     if (t && m.contains(t)) {
       if (t.getAttribute('data-bc') === 'toggle') { S.open = !S.open; render(); }
-      else if (t.getAttribute('data-bc') === 'update') update();
       else if (t.hasAttribute('data-bc-pick')) pick(t.getAttribute('data-bc-pick'));
       return;
     }
