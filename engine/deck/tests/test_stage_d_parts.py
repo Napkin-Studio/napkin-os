@@ -264,4 +264,5 @@ def test_the_recorded_fizzwell_deck_puts_r20_on_the_needs_a_person_list(monkeypa
     row = next(r for r in cov["rows"] if r["id"] == "r20")
     assert row["status"] == "held" and row["line"] == R20_LINE and row["slides"] == []
     assert cov["open"] == sum(1 for r in cov["rows"] if r["status"] in ("unanswered", "held"))
-    assert "r20 (message)" in (out / "working_notes.md").read_text()
+    notes = (out / "working_notes.md").read_text()
+    assert "- Message: " in notes and "r20 (message)" not in notes   # UAT RT3: a requirement in words, never its id
