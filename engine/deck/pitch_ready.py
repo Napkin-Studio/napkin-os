@@ -737,6 +737,10 @@ def needs_person(deck: dict, extra: list | None = None) -> list:
                 s["notes"] = "\n\n".join(x for x in [str(s.get("notes") or "").strip(), line] if x)
     items = list(dict.fromkeys(items + [str(x) for x in extra or [] if str(x).strip()]))
     if data:   # the reserve rule: the list is data (meta.needs_you), never a slide in the client's file
+        cap = (deck.get("meta") or {}).get("present") or {}
+        if cap.get("past_limit") == "beats" and str(cap.get("why") or "").strip():   # RT1 43: the person's own beats took the story past its limit:
+            why = str(cap["why"]).strip()                                            # said where they look, not only in a check
+            items.append(why[:1].upper() + why[1:].rstrip(".") + ".")
         for it in items:
             k, sid = kinds.get(it, ("check", None))
             add_needs(deck, k, it, sid)

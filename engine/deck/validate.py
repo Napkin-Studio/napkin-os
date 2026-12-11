@@ -684,7 +684,7 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
             add("empty_slot", "error", sid, "no title")
         for bl in sl.get("blocks", []):
             if bl["kind"] in ("text", "small", "statement", "quote", "callout", "card") and not str(bl.get("text", "")).strip():
-                add("empty_slot", "warn", sid, f"empty {bl['kind']} block (dropped at render)")
+                add("empty_slot", "warn", sid, f"empty {bl['kind']} block, left off the slide")
         # placeholders
         clean_ask = spec.FINISH and sl["type"] == "next_step" and sl.get("status") != "needs_human"   # finish fixes: the clean ask holds no blank
         if sl["type"] in spec.HUMAN_ONLY_TYPES and not clean_ask:

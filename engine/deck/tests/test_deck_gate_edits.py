@@ -333,6 +333,23 @@ def test_with_notes_adds_the_note_to_the_named_stage_once_on_this_thread_only():
     assert srv.Server.with_notes({}) is None
 
 
+def test_the_persons_storyline_note_reaches_the_insight_retry_too():
+    """RT1 22: 'Ask the agents to rewrite around my edits' sent the person's beats to stage b's first call only; the insight check's one
+    retry (a second stage b call) wrote the storyline without them, and the beat the person added was gone. Stage b reads it on every call."""
+    from deck import stages as st
+    seen = []
+    orig = st._call
+    st._call = lambda stage, user, system: (seen.append((stage, user)), ({}, {}))[1]
+    try:
+        undo = srv.Server.with_notes({"b": "\n<persons_storyline>mine</persons_storyline>"})
+        st._call("b", "story", "sys")
+        st._call("b", "story again, fixing the insight", "sys")
+        undo()
+    finally:
+        st._call = orig
+    assert all(u.endswith("<persons_storyline>mine</persons_storyline>") for _, u in seen), seen
+
+
 def test_a_live_retry_through_the_server_calls_the_stubbed_model_with_the_note(tmp_path, monkeypatch):
     """The server's whole path in live mode, with run_deck stubbed to one stubbed model call that writes stage c: no live or paid call."""
     from deck import run_deck

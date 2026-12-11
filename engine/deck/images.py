@@ -355,7 +355,7 @@ def bind_frames(deck_slides: dict | None, frames: dict, c: dict, pictures: str =
         key, f = frame_for_shot(frames, tid, shot)
         if not f:
             return {"kind": "image", "image": {"kind": "frame", "status": "empty", "aspect": aspect, "basis": "creative",
-                                               "reason": f"the territory run has no frame for {shot}"}}
+                                               "reason": f"no picture yet: the routes sent have no picture for this shot ({shot})"}}
         val, asset = frame_slot(frames, key, f, aspect, names)
         if val.get("kind") != "image":   # an empty slot with its reason
             val = {"kind": "image", "image": val}

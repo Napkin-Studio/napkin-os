@@ -331,3 +331,80 @@ def test_no_later_step_rewords_the_persons_words_or_reorders_their_beats():
     ids = {deck["slides"][s]["title"]: s for s in pres}
     ok, why, _, _ = assemble._rt_order(deck, sid, {"after": deck["slides"][pres[-1]]["title"]}, ids)
     assert not ok and "order" in why
+
+
+# ---------------------------------------------------------------- RT1 (UAT re-test, 2026-12-11): a credentials deck through the server
+
+CRED_INPUTS = {**FERN_INPUTS, "deck_type": {"id": "credentials", "picked": True}}
+
+
+def _cred_built(engine, monkeypatch, change):
+    """A credentials deck run through the server (page's approve with its storyline_edit), from Fernley's recorded stages, whose
+    storyline has a barrier beat and a gap-chart beat with no figures. ``change(beats)`` edits gate 1's beats; returns the deck."""
+    from deck import stages as stg
+    monkeypatch.setattr(stg, "_call", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no model call")))
+    run = lambda ap, **kw: _call(engine.base, "/run", {"doc": "d1", "inputs": CRED_INPUTS, "approvals": ap, "mode": "replay", "render": False, **kw})   # noqa: E731
+    run({})
+    g = _settle(engine.base)["run"]["gate"]
+    assert g["id"] == "storyline" and [b["key"] for b in g["beats"]][:3] == ["reframe", "gap_chart", "barrier"]
+    beats = change([{"key": b["key"], "title": b["title"]} for b in g["beats"]])
+    status, _ = run({"storyline": {"decision": "approve"}}, storyline_edit={"base": g["base"], "by": "human:test", "at": "t", "beats": beats})
+    assert status == 202
+    v = _settle(engine.base)
+    assert v["state"] == "done", v
+    return v["payload"]["deck"]
+
+
+def test_a_reworded_beat_whose_slide_type_the_spine_lacks_reaches_a_credentials_deck(engine, monkeypatch):
+    """RT1 20: beat 3 (the barrier, drawn as a 'chart' slide a credentials spine does not hold) was reworded and approved; the slide was
+    dropped with the spine's filter, so the person's words were on no slide. Every beat of the person's storyline is presented."""
+    mine, added = "Ardent Foods meet us cold, so every slide must earn trust with a named person or a real result.", "Who would pick up the phone on day one."
+
+    def change(beats):
+        beats[2]["title"] = mine
+        return beats + [{"key": None, "title": added}]
+    deck = _cred_built(engine, monkeypatch, change)
+    titles = [x["title"] for x in _presented(deck)]
+    assert mine in titles and added in titles, titles
+    assert titles.index(mine) < titles.index(added)
+
+
+def test_the_agents_no_figures_beat_is_never_a_slide(engine, monkeypatch):
+    """RT1 113: the agents' gap-chart beat with no figures ('We cannot chart ... because no market figures were supplied') is a note about
+    the deck; once the person edited any beat it became a presented 'to supply' slide. Only the person's own rewording of it is a slide."""
+    def change(beats):
+        beats[0]["title"] = "My reworded first beat"
+        return beats
+    deck = _cred_built(engine, monkeypatch, change)
+    assert not any("cannot chart" in x["title"] for x in deck["slides"].values()), [x["title"] for x in _presented(deck)]
+
+
+@pytest.mark.skipif(not spec.RESERVE, reason="the ten-slide target and its reserve are off (DECK_RESERVE=0)")
+def test_a_credentials_decks_core_slides_are_presented_past_the_target(engine, monkeypatch):
+    """RT1 104: the line-up shows the team and the work 'Always shown'; with the person's beats taking the deck to its ten-slide target,
+    'For you to fill: who we are and work like this we have done' was held back. Both core slides are presented, side by side."""
+    deck = _cred_built(engine, monkeypatch, lambda beats: beats + [{"key": None, "title": "One more point of mine"}])
+    types = [x["type"] for x in _presented(deck)]
+    assert "team" in types and "credentials" in types, types
+    assert types.index("credentials") == types.index("team") + 1
+
+
+@pytest.mark.skipif(not spec.RESERVE, reason="the ten-slide target and its reserve are off (DECK_RESERVE=0)")
+def test_beats_past_the_limit_are_said_on_what_needs_you(engine, monkeypatch):
+    """RT1 43: the person's beats took the story past its limit (meta.present.past_limit) and nothing on the page's needs list said so."""
+    deck = _cred_built(engine, monkeypatch, lambda beats: beats + [{"key": None, "title": f"My point {i}"} for i in range(1, 4)])
+    assert deck["meta"]["present"].get("past_limit") == "beats"
+    lines = [x["text"] for x in deck["meta"].get("needs_you") or []]
+    assert any("storyline beats" in t and "take a beat out" in t for t in lines), lines
+
+
+@pytest.mark.skipif(not spec.RESERVE, reason="the ten-slide target and its reserve are off (DECK_RESERVE=0)")
+def test_a_presented_questions_slide_is_not_labelled_appendix_and_asks_without_form_words(engine, monkeypatch):
+    """RT1 104: a credentials deck presents its questions, but the slide's kicker read 'Appendix' and it carried a supply card's form
+    words ('One per line: the client, what you did, the result.')."""
+    deck = _cred_built(engine, monkeypatch, lambda beats: beats)
+    qs = [x for x in _presented(deck) if x["type"] == "questions"]
+    assert qs and all(x["section"] != "Appendix" for x in qs), [x["section"] for x in qs]
+    assert assemble.spoken_question("Which past cases would you show? One per line: the client, what you did, the result.") == "Which past cases would you show?"
+    assert assemble.spoken_question("Who would work on this, and in what role? One person per line, for example: name, role.") == "Who would work on this, and in what role?"
+    assert assemble.spoken_question("By what date will the client decide?") == "By what date will the client decide?"

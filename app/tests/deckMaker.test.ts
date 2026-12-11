@@ -738,6 +738,22 @@ test('gapView caps questions at 5 and a skipped question is not open', () => {
   assert.equal(L.gapView(undefined).hasGaps, false)
 })
 
+test('RT1 16/113: the Check fold says its gaps in words, lists only the types this deck shows, and asks a supply card once', () => {
+  const g = L.gapView({
+    gaps: { brief_fields: [{ field: 'objectives', why: 'empty' }, { field: 'competitor_context', why: 'w' }, { field: 'smp', why: 'w' }, { field: 'channel_roles', why: 'w' }],
+      slide_types: [{ type: 'measurement', why: 'w' }, { type: 'chart', why: 'w' }, { type: 'team', why: 'w' }] },
+    questions: [{ id: 'q_supply_team', kind: 'supply', fills: 'team', text: 'Who would work on this, and in what role?' },
+      { id: 'q_supply_credentials', kind: 'supply', fills: 'credentials', text: 'Which past cases would you show?' },
+      { id: 'q_team', text: 'Who would do the work? Please give each person\'s name and role.' },
+      { id: 'q_show', text: 'Has the client asked to see anything?', address: 'brief.mandatories' }],
+  }, ['title', 'team', 'credentials', 'questions'])
+  assert.deepEqual(plain(g.brief_fields), [{ name: 'Objectives', why: 'nothing you gave says it yet' }, { name: 'Competitors', why: 'w' },
+    { name: 'Single-minded proposition', why: 'w' }, { name: 'What each channel does', why: 'w' }])
+  assert.deepEqual(plain(g.slide_types), [{ name: 'The team', why: 'w' }])
+  assert.deepEqual(plain(g.questions.map(q => q.id)), ['q_supply_team', 'q_supply_credentials', 'q_show'])
+  assert.equal((g.questions[2] as unknown as { address: string }).address, 'For the brief’s must-haves')
+})
+
 test('upstreamChanged lists only changed sources and survives junk', () => {
   assert.deepEqual(plain(L.upstreamChanged({ upstream: [{ status: 'changed', title: 'T' }, { status: 'same' }] })), [{ title: 'T' }])
   assert.deepEqual(plain(L.upstreamChanged(null)), [])
@@ -2116,7 +2132,10 @@ test('Build, failed: a failed run opens on Build with the failure, the circle in
   assert.ok(h.includes('>Something failed</h1>') && h.includes(f.run.error.message))
   assert.equal(h.includes(BOOTH_OPEN), false)
   assert.ok(h.includes('data-orb'), 'the circle stays in the middle')
-  assert.ok(h.includes('<div class="u-row u-mt dkacts" data-continue-row><button type="button" class="btn tall go" data-continue="1">Continue where it stopped</button><button type="button" class="btn tall" data-fresh-rest="1">Write the rest fresh</button><button type="button" class="btn tall" data-go="start">Back to the ask</button></div>'))
+  assert.ok(h.includes('<div class="u-row u-mt dkacts" data-continue-row><button type="button" class="btn tall go" data-continue="1">Continue where it stopped</button><button type="button" class="btn tall" data-go="start">Back to the ask</button></div>'),
+    'RT1 40: no build named (run.error.segment): nothing to write again, so no Write the rest fresh')
+  const seg = { ...f, run: { ...f.run, error: { ...(f.run.error as object), segment: 'abcdef1234' } } }
+  assert.ok(mount(seg).app.innerHTML.includes('<div class="u-row u-mt dkacts" data-continue-row><button type="button" class="btn tall go" data-continue="1">Continue where it stopped</button><button type="button" class="btn tall" data-fresh-rest="1">Write the rest fresh</button><button type="button" class="btn tall" data-go="start">Back to the ask</button></div>'))
   assert.equal((h.match(/class="btn tall go"/g) || []).length, 1, 'one primary button')
   assert.ok(h.includes('<span class="dkpill fail" role="listitem">! '), 'the pills mark the failed step')
   m.click({ continue: '1' })
@@ -4435,6 +4454,29 @@ test('beat editor: the saved storyline is shown when it was made against this st
   assert.equal(L.beatSource(v.beats[1]), 'Your words · no source yet')
   const stale = L.storyView(storyRun({ storyline_edit: { ...saved, base: 'b'.repeat(64) } }))
   assert.deepEqual(plain([stale.changed, stale.stale]), [false, true])
+})
+
+test('RT1 40: Write the rest fresh is offered only with the build the engine names, and pressing it without one writes nothing', () => {
+  const row = html.slice(html.indexOf('function continueRow('), html.indexOf('function stopCaption('))
+  assert.match(row, /\(seg \? '<button type="button" class="btn tall" data-fresh-rest="1">Write the rest fresh<\/button>' : ''\)/)
+  const go = html.slice(html.indexOf('if (a.freshRest)'), html.indexOf('if (a.retry && !s.run.gate)'))
+  assert.ok(go.indexOf("Nothing to write again") < go.indexOf("put(fp"), 'no segment: nothing is written or built')
+})
+
+test('RT1 22: a beat of the person\'s own the engine kept (key null) stays in the storyline shown and in the next approve', () => {
+  const r = storyRun()
+  const beats = [...(r.gate.beats as Record<string, unknown>[]), { n: '04', key: null, title: 'Who would pick up the phone on day one.', src: 'Your words · no source yet', basis: 'yours', words: 'yours' }]
+  const v = L.storyView({ ...r, gate: { ...r.gate, beats } })
+  assert.deepEqual(plain(v.beats.map((b: { key: string | null; words: string }) => [b.key, b.words])), [['reframe', 'agents'], ['barrier', 'agents'], ['proposition', 'agents'], [null, 'yours']])
+  assert.deepEqual(plain([v.changed, v.stale]), [false, false])   // what the engine holds is not a change of the person's to save
+  const moved = { ...v, beats: [v.beats[3], v.beats[0], v.beats[1], v.beats[2]] }
+  assert.deepEqual(plain(L.storyPatch(moved, 'You', 't').storyline_edit.beats[0]), { key: null, title: 'Who would pick up the phone on day one.', words: 'yours' })
+})
+
+test('RT1 22: asking the agents to rewrite around the edits spends the saved edit, and Approve meanwhile says why it waits', () => {
+  const ask = html.slice(html.indexOf('function sendAsk('), html.indexOf('function lineupBody('))
+  assert.match(ask, /kind === 'edit' && gid === 'storyline'\) req\.storyline_edit = null/)
+  assert.match(html, /The agents are still rewriting the storyline around your edits\. Approve once the new storyline is here/)
 })
 
 test('beat editor: the patch is the person\'s beats with whose words they are, null once it is the agents\' again, refused when empty', () => {
@@ -8150,10 +8192,11 @@ test('deck-simple-page: Continue where it stopped asks build_deck; Write the res
   assert.deepEqual(p.calls, [{ kind: 'middleware', task: 'build_deck', input: {} }])
   assert.equal(m.writes.length, 0)
   const q = proxy(reply('queued'))
-  const n = mount(fixture('failed'), middleware(true), {}, { apiProxy: q.apiProxy, timers: true })
+  const fx = fixture('failed'), withSeg = { ...fx, run: { ...fx.run, error: { ...(fx.run.error as object), segment: 'abcdef1234' } } }
+  const n = mount(withSeg, middleware(true), {}, { apiProxy: q.apiProxy, timers: true })
   await settle()
   n.click({ freshRest: '1' }); await settle()
-  assert.deepEqual(plain(n.writes[0]), { obj: { inputs: { fresh_parts: ['story', 'idea', 'exec', 'plan', 'case'] } }, action: 'write the rest fresh' })
+  assert.deepEqual(plain(n.writes[0]), { obj: { inputs: { fresh_parts: ['story', 'idea', 'exec', 'plan', 'case'], rest_fresh: 'abcdef1234' } }, action: 'write the rest fresh' })
   assert.deepEqual(q.calls.map(c => c.task), ['build_deck'])
 })
 

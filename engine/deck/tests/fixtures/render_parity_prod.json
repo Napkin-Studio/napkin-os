@@ -1227,7 +1227,7 @@
   ]
  },
  "credentials": {
-  "html_sha256": "bbd512449f8d8174bb39dd7beee25a7c8e826567fbeb1bb83d366b2737d791a1",
+  "html_sha256": "0b13cdb894e0cf2fef604d80235ffaddf9e1d889dfb634ab2ce6ecaec7a55c3f",
   "layouts_sha256": "059fecbbda3f86b11c198d4af1e2f8b18a2f76873b72eb7d9eaa44c79ecdea7d",
   "pptx": [
    [
@@ -2532,7 +2532,7 @@
       12.03,
       0.24
      ],
-     "Appendix"
+     "Questions"
     ],
     [
      "BandRule",
@@ -2561,7 +2561,7 @@
      "Shape",
      [
       0.65,
-      1.97,
+      2.02,
       0.62,
       0.62
      ],
@@ -2572,7 +2572,7 @@
      "Shape",
      [
       0.65,
-      1.97,
+      2.02,
       0.62,
       0.62
      ],
@@ -2583,7 +2583,7 @@
      "Connector",
      [
       1.47,
-      2.28,
+      2.33,
       4.97,
       0.0
      ],
@@ -2594,9 +2594,9 @@
      "Shape",
      [
       0.65,
-      2.89,
+      2.94,
       5.79,
-      0.92
+      1.0
      ],
      "What should Ardent Foods decide after this meeting?"
     ],
@@ -2605,7 +2605,7 @@
      "Shape",
      [
       6.89,
-      1.97,
+      2.02,
       0.62,
       0.62
      ],
@@ -2616,7 +2616,7 @@
      "Shape",
      [
       6.89,
-      1.97,
+      2.02,
       0.62,
       0.62
      ],
@@ -2627,7 +2627,7 @@
      "Connector",
      [
       7.71,
-      2.28,
+      2.33,
       4.97,
       0.0
      ],
@@ -2638,9 +2638,9 @@
      "Shape",
      [
       6.89,
-      2.89,
+      2.94,
       5.79,
-      0.92
+      1.0
      ],
      "Who will be in the room, and who on your side does the day-to-day work?"
     ],
@@ -2649,7 +2649,7 @@
      "Shape",
      [
       0.65,
-      4.43,
+      4.72,
       0.62,
       0.62
      ],
@@ -2660,7 +2660,7 @@
      "Shape",
      [
       0.65,
-      4.43,
+      4.72,
       0.62,
       0.62
      ],
@@ -2671,7 +2671,7 @@
      "Connector",
      [
       1.47,
-      4.74,
+      5.03,
       4.97,
       0.0
      ],
@@ -2682,18 +2682,18 @@
      "Shape",
      [
       0.65,
-      5.35,
+      5.64,
       5.79,
-      1.36
+      1.0
      ],
-     "Who would work on this, and in what role? One person per line, for example: name, role."
+     "Who would work on this, and in what role?"
     ],
     [
      "Marker",
      "Shape",
      [
       6.89,
-      4.43,
+      4.72,
       0.62,
       0.62
      ],
@@ -2704,7 +2704,7 @@
      "Shape",
      [
       6.89,
-      4.43,
+      4.72,
       0.62,
       0.62
      ],
@@ -2715,7 +2715,7 @@
      "Connector",
      [
       7.71,
-      4.74,
+      5.03,
       4.97,
       0.0
      ],
@@ -2726,11 +2726,11 @@
      "Shape",
      [
       6.89,
-      5.35,
+      5.64,
       5.79,
-      1.36
+      0.52
      ],
-     "Which past cases would you show? One per line: the client, what you did, the result."
+     "Which past cases would you show?"
     ],
     [
      "Rectangle 21",

@@ -1,5 +1,7 @@
 """Offline tests for the deck validators (no client material, no model calls)."""
 from deck.inputs import Inputs
+from pathlib import Path
+
 from deck import spec, validate
 
 
@@ -465,3 +467,11 @@ def test_a_figure_the_person_stated_in_the_prompt_is_cited_to_the_prompt_never_n
     assert "refs" not in other and "refs" not in bins["items"][0]   # 40% and '8 bins' are not the prompt's figures as written
     found = {(f["check"], f["level"], f["message"][:12]) for f in validate.run(d, i) if f["check"].startswith("numbers")}
     assert not any("'8'" in m or "'12'" in m for _, _, m in found)
+
+
+def test_rt2_a_placeholder_name_is_no_name_and_an_empty_block_is_said_plainly():
+    """RT2: the PDF title read 'UAT … Lumen Water: [Project]', and the working notes said 'empty text block (dropped at render)'."""
+    from deck import spec as _spec
+    assert _spec.client_and("Lumen Water", "[Project]") == "Lumen Water" and _spec.client_and("[Client]", "First Light") == "First Light"
+    src = (Path(__file__).parent.parent / "validate.py").read_text()
+    assert "dropped at render" not in src and "block, left off the slide" in src

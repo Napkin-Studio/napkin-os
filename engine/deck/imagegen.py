@@ -132,7 +132,7 @@ def candidate_slots(deck: dict, territories=None, generate: str = "all") -> list
                 continue
             if "picture" not in slots:
                 slots["picture"] = {"kind": "image", "image": {"kind": "photo", "status": "empty", "aspect": "4:3", "basis": "creative",
-                                                               "reason": "no picture yet: no territory run and none supplied"}}
+                                                               "reason": images.NO_PICTURE_YET}}   # RT1 113: in the person's words, never the process
         for name, v in (s.get("slots") or {}).items():
             im = v.get("image") if isinstance(v, dict) and v.get("kind") == "image" else None
             if not im or im.get("status") != "empty" or im.get("removed") or not name.startswith("picture") or im.get("kind") in ("frame", "screenshot", "logo"):

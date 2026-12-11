@@ -1174,6 +1174,17 @@ def passing_ids(b: dict, judge: dict | None) -> list:
 STORY_BEAT_TYPES = ("real_question", "chart", "insight", "audience", "proposition")
 
 
+#: The section band over a presented questions slide (spec.SLIDE_TYPES says 'Appendix', where it waits in a pitch).
+QUESTIONS_SECTION = "Questions"
+#: A supply card's form words after its question ('One per line: the client, what you did, the result.'): for the form, never for the room.
+_FORM_WORDS = re.compile(r"(?<=\?)\s+(?:One (?:person |line )?per line|One line(?: per \w+)?|For example)\b[^?]*$", re.I)
+
+
+def spoken_question(q: str) -> str:
+    """A question as a slide says it: a supply card's form instructions after the question mark taken off (RT1 104)."""
+    return _FORM_WORDS.sub("", str(q)).strip()
+
+
 def _person_beats(person: dict) -> list:
     """The beats a person added to the storyline at gate 1 (deck-beat-editor), one ``person_beat`` slide each: titled with their words
     verbatim, and one labelled placeholder for what supports it (nothing is invented under their words). The type is in
@@ -1751,8 +1762,9 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
                               {"kind": "text", "text": gc["takeaway"], "refs": gc.get("takeaway_refs", [])}],
                              claims=[{"text": gc["takeaway"], "refs": gc.get("takeaway_refs", []), "basis": "sourced"}],
                              status="from_source", visual={"kind": "chart"}), "gap_chart"))
-    elif gc and beats_mine and "gap_chart" in storyline_edit.section_keys(b):   # G1 UAT: a beat the person kept with no chart to draw still has its
-        S += [{**x, "beat": "gap_chart", "person_words": bool(gc.get("person_words"))} for x in _person_beats({"beats": [{"id": "gap_chart", "title": gc["title"]}]})]   # slide, in their words
+    elif gc and beats_mine and gc.get("person_words") and "gap_chart" in storyline_edit.section_keys(b):   # G1 UAT: a beat the person reworded with no chart to
+        S += [{**x, "beat": "gap_chart", "person_words": True} for x in _person_beats({"beats": [{"id": "gap_chart", "title": gc["title"]}]})]   # draw still has its slide, in their words
+        # (RT1 113: never the agents' own no-chart beat, which is a note about the deck ('No figures are available, so this slide stays out'), not a slide)
 
     # 6. Barrier + insight
     if b.get("barrier"):
@@ -2186,6 +2198,16 @@ def _complete(S, reqs, R, inp, meta, fmt, fit, scoring=None, messages=None, terr
             cover["notes"] = "\n\n".join([x for x in [cover.get("notes") or ""] if x.strip()] + [spec.SKETCH_LABEL])
         elif cover:
             cover["blocks"] = cover["blocks"] + [{"kind": "small", "text": spec.SKETCH_LABEL, "basis": "meta"}]
+    cut_at = next((i for i, x in enumerate(S) if x["type"] == "appendix"), len(S))
+    for x in S[:cut_at]:   # RT1 104: a presented questions slide (a credentials deck asks in the room) is not labelled 'Appendix'
+        if x["type"] == "questions" and x.get("section") == "Appendix":
+            x["section"] = QUESTIONS_SECTION
+    for x in S:   # and its questions are said as questions, never with a supply card's form words ('One per line: ...')
+        if x["type"] == "questions":
+            for b in x.get("blocks") or []:
+                for it in b.get("items") or []:
+                    if isinstance(it, dict) and isinstance(it.get("text"), str):
+                        it["text"] = spoken_question(it["text"])
     for i, sl in enumerate(S, 1):
         sid = f"s{i:02d}"
         sl.pop("beat", None), sl.pop("beat_kept", None), sl.pop("person_words", None)   # the gate-1 beat a slide told: arrangement only, not the deck contract
@@ -2430,7 +2452,7 @@ def build_investor(inp, st: dict, *, client: str, project: str, agency: str = "[
     gaps = [c["text"] for c in intake.gap_questions([x["type"] for x in S if _is_gap(x)])]
     qs = list(dict.fromkeys([q for q in i.get("open_questions") or [] if q] + [q["question"] for q in inp.open_questions if q.get("question") and not answered_question(q["question"])] + gaps))
     if qs:
-        S.append(_slide("questions", "Questions only the founders can answer", [{"kind": "bullets", "items": [{"text": q, "basis": "meta"} for q in qs[:LIST_ITEMS]]}], status="from_source",
+        S.append(_slide("questions", "Questions only the founders can answer", [{"kind": "bullets", "items": [{"text": spoken_question(q), "basis": "meta"} for q in qs[:LIST_ITEMS]]}], status="from_source",
                         notes=_more_questions(qs)))
     meta = {"client": client, "project": project, "agency": agency, "kind": "investor", "format": fmt,
             "stages": {k: (v or {}).get("produced_by") for k, v in st.items()}, **({"present_ask": present} if present else {})}
@@ -3611,8 +3633,10 @@ def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set 
     # type-flows: the type's core slides (a tender's criterion answers, a credentials deck's team and proof) are presented, marked to fill
     # when only the person can fill them and the slide answers a scored criterion or a must-have (fill_presented); else they wait
     for x in [y for y in tail if keep_core(y) and y["type"] != "appendix"]:
-        if held.get(id(x)) in ("to_supply", "backup", "over_cap") and len(story) < limit:
-            story.insert(_reserve_place(x, story, built), x)
+        if held.get(id(x)) in ("to_supply", "backup", "over_cap") and len(story) < max(limit, present.get("ceiling") or limit):   # RT1 104: 'Always shown'
+            # on the line-up means shown: a core slide may take the deck past its target or limit (never past the ceiling); _trim below never moves it
+            mates = [i for i, y in enumerate(story) if y["type"] in core]   # beside the type's other core slide (the team and the work together)
+            story.insert(mates[-1] + 1 if mates else _reserve_place(x, story, built), x)
             del held[id(x)]
     moved, wanted_types = [], None
     if lineup:   # type-flows: the type's line-up is what is presented, in the arranger's order; the rest waits beside the deck
@@ -3876,6 +3900,7 @@ def _arrange_spine(S: list, profile: dict, supported: set | None, routes: int, m
     pitch = fmt == "pitch"
     concept_ok = bool(spec.SHOW_WORK and pitch and _present_mode(profile))   # the concept page: only a type that takes the agency order
     S = [x for x in S if x["type"] in spine or x["type"] in appx or x["type"] == "person_beat"   # a beat the person added is in every type's story
+         or (x.get("beat") and x.get("beat_kept"))   # RT1 20: a beat of the person's storyline whose type the spine lacks (a credentials deck's barrier chart)
          or (concept_ok and x["type"] == "concept")]
     keep = {id(x) for x in _shown_charts(S, supported) + _shown_executions(S, messages, production)}
     keep |= {id(x) for x in S if x.get("beat") and x.get("beat_kept")}   # deck-beat-editor: a beat in the person's storyline is presented
@@ -3892,7 +3917,7 @@ def _arrange_spine(S: list, profile: dict, supported: set | None, routes: int, m
         """Sort position: the spine slot; an appendix-only type in the full format goes after the spine, in appendix order;
         in a pitch, a kept appendix-only type sits just after the proposition (or at the end). A beat the person added (deck-beat-editor) sits
         after the type's last story beat; _beat_order then puts the beats in the person's order."""
-        if x["type"] == "person_beat":
+        if x["type"] == "person_beat" or (x.get("beat") and x.get("beat_kept") and x["type"] not in spine):
             return max([spine.index(t) for t in STORY_BEAT_TYPES if t in spine] or [len(spine) - 1]) + 0.6
         if x["type"] in spine:
             return spine.index(x["type"])
