@@ -5177,10 +5177,31 @@ var DeckBooth = (function () {
     var list = arr(b.items).length > 0 || arr(b.rows).length > 0 || arr(b.lines).length > 0;
     return { kind: 'block', label: BLOCK_LABEL[b.kind] || (list ? 'List' : 'Line'), text: str(b.text).trim() ? str(b.text) : L.blockLines(b).join('\n'), refs: arr(b.refs), basis: str(b.basis), chart: b.kind === 'chart' || b.kind === 'table' || list };
   }
-  /** The edits in the document (review.edits) that are well formed, in order. */
+  /** G3 61/62/65: the slide's identity across builds (deck.meta.slide_keys, engine/deck/slide_edit.slide_keys); '' when the deck has none. */
+  function slideKey(data, sid) { var k = deckOf(data).meta.slide_keys; return isObj(k) && typeof k[sid] === 'string' ? k[sid] : ''; }
+  /**
+   * Entries with their slide id put right for this deck (slide_edit.rekey): Move out, Make this slide and Bring back renumber the slides,
+   * so an entry carrying slide_key names the slide that holds that key now. One whose slide the deck no longer holds keeps its id with
+   * gone: true (never shown on another slide); one without a key (an older page) is as it was. Copies only.
+   */
+  function rekey(data, list, field) {
+    var keys = deckOf(data).meta.slide_keys, where = {};
+    if (!isObj(keys)) return list;
+    Object.keys(keys).forEach(function (sid) { if (typeof keys[sid] === 'string') where[keys[sid]] = sid; });
+    return list.map(function (e) {
+      var m = isObj(e) && typeof e.slide_key === 'string' && e.slide_key && typeof e[field] === 'string' ? /^(s\d{2,3})(\..*)?$/.exec(e[field]) : null;
+      if (!m) return e;
+      var now = where[e.slide_key], o;
+      if (now === m[1]) return e;
+      o = Object.assign({}, e);
+      if (now) { o[field] = now + (m[2] || ''); o.moved_from = m[1]; } else { o.gone = true; o[field] = '~' + e[field]; }
+      return o;
+    });
+  }
+  /** The edits in the document (review.edits) that are well formed, in order, each on the slide it was made on (rekey). */
   function editsOf(data) {
     var rv = isObj(data) && isObj(data.review) ? data.review : {};
-    return arr(rv.edits).filter(function (e) { return isObj(e) && typeof e.id === 'string' && typeof e.part === 'string' && OPS[e.op]; });
+    return rekey(data, arr(rv.edits).filter(function (e) { return isObj(e) && typeof e.id === 'string' && typeof e.part === 'string' && OPS[e.op]; }), 'part');
   }
   /**
    * What the last build did with the person's entries (engine/deck/slide_edit.apply, on deck.meta.slide_edits, and
@@ -5242,6 +5263,7 @@ var DeckBooth = (function () {
     var pv = open ? open.value : partValue(data, pid);   // what the person saw: base_sha is its fingerprint, and a words entry's before is it, as the deck holds it
     var e = { id: str(id), part: pid, op: op, before: op !== 'undo' && typeof pv === 'string' && cleanLine(pv) === cleanLine(o.before) ? pv : str(o.before), after: cleanLine(o.after),
       base_sha: open ? open.sha : partSha(data, pid), note: str(o.note).trim().slice(0, 600), by: str(by), at: str(at) };
+    if (slideKey(data, parsePart(pid).slide)) e.slide_key = slideKey(data, parsePart(pid).slide);
     if (!e.after || e.after.length > LINE_MAX) return null;
     if (op === 'words' && e.after === cleanLine(e.before) && !refs.length) return null;
     if (op === 'undo') { if (!o.undoes) return null; e.undoes = str(o.undoes); }
@@ -5259,7 +5281,7 @@ var DeckBooth = (function () {
   /** The asks to write a line again (review.rewrites), and what the engine did with each (run.human.rewrites). */
   function rewritesOf(data) {
     var rv = isObj(data) && isObj(data.review) ? data.review : {};
-    return arr(rv.rewrites).filter(function (r) { return isObj(r) && typeof r.id === 'string' && typeof r.part === 'string'; });
+    return rekey(data, arr(rv.rewrites).filter(function (r) { return isObj(r) && typeof r.id === 'string' && typeof r.part === 'string'; }), 'part');
   }
   function rewriteDone(data) {
     var run = isObj(data) && isObj(data.run) ? data.run : {}, h = isObj(run.human) && isObj(run.human.rewrites) ? run.human.rewrites : {};
@@ -5281,6 +5303,7 @@ var DeckBooth = (function () {
     if (!text || text.length > LINE_MAX) return null;
     var ask = { id: str(id), part: pid, before: text, refs: bp.refs.concat(now.refs).filter(function (r, i, a) { return typeof r === 'string' && a.indexOf(r) === i; }),
       slide: cleanLine(sl.title), base_sha: partSha(data, pid), by: str(by), at: str(at) };
+    if (slideKey(data, p.slide)) ask.slide_key = slideKey(data, p.slide);
     if (cleanLine(note)) ask.note = cleanLine(note).slice(0, 600);
     return { review: { rewrites: [ask] } };   // appended by the host (append_keys), as an edit is
   }
@@ -5291,7 +5314,10 @@ var DeckBooth = (function () {
     rewritesOf(data).forEach(function (r) {
       var h = done[r.id];
       if (have[r.id] || !isObj(h) || h.status !== 'done' || !cleanLine(h.after)) return;
-      out.push({ id: r.id, part: r.part, op: 'rewrite', before: str(r.before), after: cleanLine(h.after), base_sha: str(r.base_sha), note: str(r.note), by: 'agent:deck', at: str(r.at) });
+      var raw = arr((isObj(data.review) ? data.review : {}).rewrites).filter(function (x) { return isObj(x) && x.id === r.id; })[0] || r;   // as asked: the slide id it was made on, with its key
+      var e = { id: r.id, part: str(raw.part), op: 'rewrite', before: str(r.before), after: cleanLine(h.after), base_sha: str(r.base_sha), note: str(r.note), by: 'agent:deck', at: str(r.at) };
+      if (r.slide_key) e.slide_key = str(r.slide_key);
+      out.push(e);
     });
     return out;
   }
@@ -5396,7 +5422,8 @@ var DeckBooth = (function () {
   return { parseRef: parseRef, refFor: refFor, canHide: canHide, step: step, model: model, waiting: waiting, figuresOn: figuresOn, MIN: MIN, ASK_MS: ASK_MS,
     parsePart: parsePart, builtPart: builtPart, partNow: partNow, editPatch: editPatch, undoPatch: undoPatch, rewritePatch: rewritePatch, rewriteOf: rewriteOf,
     rewritesToRecord: rewritesToRecord, editedSlides: editedSlides, partDiff: partDiff, figuresIn: figuresIn, cleanLine: cleanLine, editsOf: editsOf,
-    sha256Hex: sha256Hex, canonJson: canonJson, fingerprint: fingerprint, partValue: partValue, partSha: partSha, partOpen: partOpen, editRecord: editRecord };
+    sha256Hex: sha256Hex, canonJson: canonJson, fingerprint: fingerprint, partValue: partValue, partSha: partSha, partOpen: partOpen, editRecord: editRecord,
+    slideKey: slideKey, rekey: rekey, skipWhy: skipWhy };
 })();
 
 // ── package 67: the slide view's whole-slide actions (Make this slide again, Move to appendix, Built from, Why, Layout, notes) ──────
@@ -5425,8 +5452,10 @@ var DeckSlide = (function () {
     var k = L.appendixOf(dk.raw).ids.indexOf(sid);
     return k >= 0 ? 'Appendix A' + (k + 1) : '';
   }
-  function editsOf(data) { return arr(reviewOf(data).edits).filter(isObj); }
-  function movesOf(data) { return arr(reviewOf(data).appendix).filter(function (m) { return isObj(m) && SID.test(str(m.slide)) && (m.to === 'appendix' || m.to === 'story'); }); }
+  function editsOf(data) { return DeckBooth.rekey(data, arr(reviewOf(data).edits).filter(isObj), 'part'); }   // each on the slide it was made on (G3 61/62)
+  function movesOf(data) { return DeckBooth.rekey(data, arr(reviewOf(data).appendix).filter(function (m) { return isObj(m) && SID.test(str(m.slide)) && (m.to === 'appendix' || m.to === 'story'); }), 'slide'); }
+  /** The entry with the slide's identity across builds (slide_key), so a renumbering never orphans it. */
+  function keyed(data, sid, e) { var k = DeckBooth.slideKey(data, sid); if (k) e.slide_key = k; return e; }
   // an entry's id: the time to the millisecond and the count, so two tabs (each appending) share one only when both write in the same millisecond
   function newId(kind, at, n) { return kind + '_' + str(at).replace(/\D/g, '').slice(0, 17) + '_' + n; }
   /** A whole-slide or notes entry names no version (base_sha ''): the slide's blocks and notes after the lean cut and the repair loop are
@@ -5459,7 +5488,7 @@ var DeckSlide = (function () {
     var sl = deckOf(data).slides[sid], st = appendixState(data, sid);
     if (!isObj(sl) || !okWho(by, at) || (to === 'appendix' ? !st.canMove : to === 'story' ? !st.canBring : true)) return null;
     var list = movesOf(data);   // appended by the host (append_keys ['review.appendix']): only the new move is sent
-    return { review: { appendix: [{ id: newId('ax', at, list.length + 1), slide: sid, title: str(sl.title).slice(0, 300), to: to, by: str(by), at: str(at) }] } };
+    return { review: { appendix: [keyed(data, sid, { id: newId('ax', at, list.length + 1), slide: sid, title: str(sl.title).slice(0, 300), to: to, by: str(by), at: str(at) })] } };
   }
 
   // ── Make this slide again ──
@@ -5468,8 +5497,8 @@ var DeckSlide = (function () {
     var sl = deckOf(data).slides[sid];
     if (!isObj(sl) || !SID.test(sid) || !okWho(by, at)) return null;
     var list = editsOf(data);
-    return { review: { edits: [{ id: newId('ed', at, list.length + 1), part: sid, op: 'slide_again', before: str(sl.title), after: '',
-      base_sha: base(data), note: str(note).trim().slice(0, NOTE_MAX), by: str(by), at: str(at) }] } };
+    return { review: { edits: [keyed(data, sid, { id: newId('ed', at, list.length + 1), part: sid, op: 'slide_again', before: str(sl.title), after: '',
+      base_sha: base(data), note: str(note).trim().slice(0, NOTE_MAX), by: str(by), at: str(at) })] } };
   }
   /**
    * Each Make this slide again on a slide, oldest first: the build's record when it has one ({status, message, before, after, applied,
@@ -5478,9 +5507,14 @@ var DeckSlide = (function () {
   function againRows(data, sid) {
     var meta = deckOf(data).meta, recs = {};
     arr(meta.slide_again).forEach(function (r) { if (isObj(r) && r.id) recs[r.id] = r; });
-    var undos = 0, rows = [];
+    var undos = 0, rows = [], mine = {};
     editsOf(data).forEach(function (e) {
-      if (e.part !== sid) return;
+      // the build's record says which slide it found the ask on (slide_level finds it by its title): an older ask with no slide_key
+      // whose slide was renumbered is still this slide's, and so is its undo
+      var r0 = recs[e.id], here = e.op === 'slide_again' ? (isObj(r0) && SID.test(str(r0.slide)) && !e.slide_key ? r0.slide === sid : e.part === sid)
+        : e.op === 'undo' && e.undoes ? !!mine[str(e.undoes)] : e.part === sid;
+      if (!here) return;
+      if (e.op === 'slide_again') mine[str(e.id)] = true;
       if (e.op === 'undo') {   // the one it names (undoes); from an older page that named none, the latest still in force
         for (var i = rows.length - 1; i >= 0; i--) if (!rows[i].undone && (!e.undoes || rows[i].id === str(e.undoes))) { rows[i].undone = true; break; }
         undos++; return;
@@ -5499,7 +5533,7 @@ var DeckSlide = (function () {
     var top = againRows(data, sid).undoable;
     if (!top || !okWho(by, at)) return null;
     var list = editsOf(data), was = list.filter(function (e) { return e.id === top; })[0] || {};
-    return { review: { edits: [{ id: newId('ed', at, list.length + 1), part: sid, op: 'undo', undoes: top, before: '', after: str(was.before), base_sha: base(data), note: 'Make this slide again, undone', by: str(by), at: str(at) }] } };
+    return { review: { edits: [keyed(data, sid, { id: newId('ed', at, list.length + 1), part: sid, op: 'undo', undoes: top, before: '', after: str(was.before), base_sha: base(data), note: 'Make this slide again, undone', by: str(by), at: str(at) })] } };
   }
 
   // ── Speaker notes, by hand ──
@@ -5519,14 +5553,14 @@ var DeckSlide = (function () {
     var sl = deckOf(data).slides[sid], was = notesNow(data, sid).text, now = str(text).replace(/\s+$/, '');
     if (!isObj(sl) || !okWho(by, at) || now === was || now.length > NOTES_MAX) return null;
     var list = editsOf(data);
-    return { review: { edits: [{ id: newId('ed', at, list.length + 1), part: sid + '.notes', op: 'words', before: was, after: now, base_sha: base(data), note: '', by: str(by), at: str(at) }] } };
+    return { review: { edits: [keyed(data, sid, { id: newId('ed', at, list.length + 1), part: sid + '.notes', op: 'words', before: was, after: now, base_sha: base(data), note: '', by: str(by), at: str(at) })] } };
   }
   /** Undo the person's latest notes change: an undo entry that puts back what was there before it. */
   function undoNotesPatch(data, sid, by, at) {
     var mine = notesEntries(data, sid).filter(function (e) { return e.op === 'words'; }), last = mine[mine.length - 1];
     if (!last || notesNow(data, sid).entry !== str(last.id) || !okWho(by, at)) return null;
     var list = editsOf(data);
-    return { review: { edits: [{ id: newId('ed', at, list.length + 1), part: sid + '.notes', op: 'undo', undoes: str(last.id), before: str(last.after), after: str(last.before), base_sha: base(data), note: 'Notes change undone', by: str(by), at: str(at) }] } };
+    return { review: { edits: [keyed(data, sid, { id: newId('ed', at, list.length + 1), part: sid + '.notes', op: 'undo', undoes: str(last.id), before: str(last.after), after: str(last.before), base_sha: base(data), note: 'Notes change undone', by: str(by), at: str(at) })] } };
   }
 
   // ── Built from, Why this slide, Layout ──
@@ -5574,12 +5608,13 @@ var DeckSlide = (function () {
   function history(data, sid) {
     var rows = [], sl = deckOf(data).slides[sid], t = str(sl && sl.title).trim();
     var when = function (x) { var dd = day(x.at); return 'By ' + who(x.by) + (dd ? ' · ' + dd : ''); };
-    var again = againRows(data, sid).rows, ai = 0;
+    var again = {};
+    againRows(data, sid).rows.forEach(function (r) { again[r.id] = r; });   // the asks on this slide, wherever it was when asked (G3 62)
     editsOf(data).forEach(function (e) {
-      if (e.part === sid && e.op === 'slide_again') {
-        var r = again[ai++] || {};
+      if (e.op === 'slide_again' && again[str(e.id)]) {
+        var r = again[str(e.id)];
         rows.push({ text: 'Made this slide again' + (e.note ? ': “' + str(e.note) + '”' : '') + (r.undone ? ' (undone)' : r.status === 'waiting' ? ' (waits for the next build)' : r.message ? '. ' + r.message : ''), when: when(e), at: str(e.at) });
-      } else if (e.part === sid && e.op === 'undo') rows.push({ text: 'Undid Make this slide again', when: when(e), at: str(e.at) });
+      } else if (e.op === 'undo' && (e.undoes ? again[str(e.undoes)] : e.part === sid)) rows.push({ text: 'Undid Make this slide again', when: when(e), at: str(e.at) });
       else if (e.part === sid + '.notes') rows.push({ text: e.op === 'undo' ? 'Put the speaker notes back' : 'Changed the speaker notes', when: when(e), at: str(e.at) });
       else if (typeof e.part === 'string' && e.part.indexOf(sid + '.') === 0) rows.push({ text: e.op === 'undo' ? 'Undid a change to a line' : 'Changed a line', when: when(e), at: str(e.at) });
     });
@@ -5639,7 +5674,25 @@ var DeckSlide = (function () {
     return { total: n.edits + n.rewrites + n.appendix, edits: n.edits, rewrites: n.rewrites, appendix: n.appendix, stamped: isObj(b), notApplied: notApplied };
   }
 
-  return { label: label, appendixState: appendixState, appendixPatch: appendixPatch, againPatch: againPatch, againRows: againRows, undoAgainPatch: undoAgainPatch,
+  /**
+   * G3 65: each change of the person's the last build could not put on its slide (a loud skip), with where it is and why, newest last:
+   * { id, where ('Slide 05 · Point 2', or 'A slide no longer in the deck'), ref (what to pick to see it: a part or a slide; '' when its
+   * slide is gone), why }. The Booth lists them so the person can find each one. Never throws.
+   */
+  function notApplied(data) {
+    var sk = DeckBooth.editRecord(data).skipped, dk = deckOf(data), out = [];
+    editsOf(data).forEach(function (e) {
+      var x = sk[str(e.id)];
+      if (!x || x.quiet) return;
+      var p = DeckBooth.parsePart(str(e.part)), sid = p ? p.slide : '', at = sid ? label(data, sid) : '';
+      if (e.gone || !at) { out.push({ id: str(e.id), where: 'A slide no longer in the deck', ref: '', why: x.why }); return; }
+      var bp = p.kind === 'notes' ? { label: 'Speaker notes' } : p.kind === 'slide' ? { label: 'The whole slide' } : DeckBooth.builtPart(dk.slides[sid], e.part);
+      out.push({ id: str(e.id), where: at + (bp ? ' · ' + bp.label : ''), ref: bp && p.kind !== 'notes' && p.kind !== 'slide' ? 'part:' + e.part : 'slide:' + sid, why: x.why });
+    });
+    return out;
+  }
+
+  return { label: label, appendixState: appendixState, appendixPatch: appendixPatch, againPatch: againPatch, againRows: againRows, undoAgainPatch: undoAgainPatch, notApplied: notApplied,
     notesNow: notesNow, notesPatch: notesPatch, undoNotesPatch: undoNotesPatch, builtFrom: builtFrom, whyOf: whyOf, layoutOf: layoutOf, layoutPatch: layoutPatch,
     history: history, unbuilt: unbuilt, NOTE_MAX: NOTE_MAX, NOTES_MAX: NOTES_MAX };
 })();
@@ -8683,9 +8736,14 @@ var DeckSources = (function () {
   }
   /** Review B, blocker 1: the changes the last build could not put on their slides (a loud skip), said apart: building again would not put them in. */
   function notAppliedLine(s) {
-    var k = DeckSlide.unbuilt(s.raw).notApplied || 0;
-    return k ? '<p class="note" data-not-applied>' + (k === 1 ? '1 change of yours is' : k + ' changes of yours are') + ' not on the slides: the last build could not apply ' + (k === 1 ? 'it' : 'them') +
-      '. Pick the line to see why, and edit it again.</p>' : '';
+    var list = DeckSlide.notApplied(s.raw), k = list.length;   // G3 65: each one named, with its why and a way to it
+    if (!k) return '';
+    return '<div data-not-applied><p class="note">' + (k === 1 ? '1 change of yours is' : k + ' changes of yours are') + ' not on the slides: the last build could not apply ' + (k === 1 ? 'it' : 'them') + '.</p>' +
+      '<ul class="bn-list">' + list.map(function (x) {
+        var why = DeckBooth.skipWhy(x.why);
+        return '<li data-not-applied-item="' + esc(x.id) + '">' + (x.ref ? '<button type="button" class="nit" data-sel="' + esc(x.ref) + '"><span>' + esc(x.where) + '</span><small>Not applied: ' + esc(why) + '</small></button>'
+          : '<span class="nit"><span>' + esc(x.where) + '</span><small>Not applied: ' + esc(why) + '</small></span>') + '</li>';
+      }).join('') + '</ul></div>';
   }
   function updateRow(s) {
     var u0 = updState(s), n = u0.n, na = notAppliedLine(s);

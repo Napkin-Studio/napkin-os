@@ -41,7 +41,7 @@ import re
 from .storyline_edit import EditRefused, StaleEdit
 
 __all__ = ["EditRefused", "StaleEdit", "OPS", "parse_part", "value_of", "value_json", "fingerprint", "check_entry", "resolve", "apply_entry", "apply", "needs_lines",
-           "slide_level_entry", "person_of", "vouch_holds"]
+           "slide_level_entry", "person_of", "vouch_holds", "slide_keys", "rekey", "GONE_WHY"]
 
 OPS = ("words", "rewrite", "slide_again", "undo")
 #: The block fields a block part holds (its items and rows are parts of their own).
@@ -265,6 +265,55 @@ def check_entry(e) -> dict:
             raise EditRefused(f"edit {eid} leaves the line with no words, so it was not applied: a line needs words")
     if "before" in e and e["before"] is not None:
         out["before"] = e["before"]
+    return out
+
+
+#: Why an entry made on a slide the deck no longer holds was not applied (the slide was moved out, or held back).
+GONE_WHY = "the slide it was made on is not in the deck now (moved out or held back): bring the slide back and the change is applied again"
+
+
+def slide_keys(deck: dict) -> dict:
+    """``{slide id: key}``: each slide's identity across builds. Slide ids are places (``s07`` is the seventh slide), and Move out, Make
+    this slide and Bring back renumber the slides, so the page records with each change the key of the slide it was made on
+    (``slide_key``) and every build finds the slide by it (``rekey``). The key is the slide's type and its title as built (before any
+    person's words: this is read before slide_edit applies them), hashed; a second slide with the same type and title gets ``-2``."""
+    slides = deck.get("slides") or {}
+    order = [x for x in deck.get("order") or [] if x in slides] + sorted(x for x in slides if x not in (deck.get("order") or []))
+    seen: dict = {}
+    out = {}
+    for sid in order:
+        s = slides[sid] if isinstance(slides[sid], dict) else {}
+        words = " ".join(str(s.get("title") or s.get("label") or "").split()).lower()
+        base = "k" + hashlib.sha256(f"{s.get('type') or ''}\x1f{words}".encode("utf-8", "replace")).hexdigest()[:10]
+        seen[base] = seen.get(base, 0) + 1
+        out[sid] = base if seen[base] == 1 else f"{base}-{seen[base]}"
+    return out
+
+
+def rekey(entries, keys: dict, field: str = "part") -> list:
+    """``entries`` (review.edits, review.rewrites or review.appendix items) with each one's slide id put right for this build: an entry
+    carrying ``slide_key`` names the slide that holds that key now (``field`` is ``part`` for an edit or a rewrite, ``slide`` for a move).
+    One whose slide the deck no longer holds gets ``gone: True`` and keeps its id, which is never guessed onto another slide. An entry
+    without a key (an older page) is left as it is. Copies only: the document's log is never changed."""
+    if not isinstance(entries, list):
+        return []
+    where = {k: sid for sid, k in (keys or {}).items()}
+    out = []
+    for e in entries:
+        if not isinstance(e, dict) or not isinstance(e.get("slide_key"), str) or not e["slide_key"] or not isinstance(e.get(field), str):
+            out.append(e)
+            continue
+        m = re.fullmatch(r"(s\d{2,3})(\..*)?", e[field])
+        if not m:
+            out.append(e)
+            continue
+        now = where.get(e["slide_key"])
+        if now is None:
+            out.append({**e, "gone": True})
+        elif now != m.group(1):
+            out.append({**e, field: now + (m.group(2) or ""), "moved_from": m.group(1)})
+        else:
+            out.append(e)
     return out
 
 
@@ -516,7 +565,7 @@ def _again_in_force(edits: list) -> dict:
     return {i: sid for sid, got in on.items() for i, _ in got}
 
 
-def apply(deck: dict, edits) -> dict:
+def apply(deck: dict, edits, keys: dict | None = None) -> dict:
     """Apply the log ``edits`` to ``deck`` IN PLACE, in order (the latest entry on a part wins), and stamp each part left changed.
     Never raises for an entry: one that cannot be applied is skipped and said. Returns ``{applied: [id], skipped: [{id, part, slide,
     why, quiet?}]}`` (``slide`` the slide id, or None), with ``theirs: [id]`` when the log holds whole-slide entries it left to slide_level.
@@ -527,6 +576,7 @@ def apply(deck: dict, edits) -> dict:
     rep: dict = {"applied": [], "skipped": []}
     if not isinstance(edits, list) or not edits:
         return rep
+    edits = rekey(edits, keys if keys is not None else slide_keys(deck))   # the slide each change was made on, wherever it is now
     again = _again_in_force(edits)
     done: dict = {}       # entry id -> (the part it changed, the value the part held before it)
     built: dict = {}      # part -> (the object as built, its value as built)
@@ -555,6 +605,9 @@ def apply(deck: dict, edits) -> dict:
             e = check_entry(raw)
         except EditRefused as ex:
             skip(raw, ex)
+            continue
+        if raw.get("gone"):
+            skip(raw, GONE_WHY)
             continue
         if e["id"] in done:
             skip(raw, f"edit {e['id']} is in the log twice: the first one stands")

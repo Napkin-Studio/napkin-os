@@ -578,3 +578,32 @@ def test_a_persons_words_render_as_typed_in_the_web_deck_and_the_pptx_no_strike_
                     for para in sh.text_frame.paragraphs for r in para.runs).replace(" ", " ")
     assert "Was ~~old~~ now 1500000 euro & <more>" in text and "Save ~~£2000000~~ today" in text
     assert "€2.5m" in text and "~~struck~~" not in text
+
+
+# ---------------------------------------------------------------------------------------------------- G3 61/62/65: a slide's identity across builds
+def test_an_edit_follows_its_slide_when_the_slides_are_renumbered():
+    """Move out, Make this slide and Bring back renumber the slides: an edit made on s02 lands on the same slide when it is s03 now, never
+    on whatever slide holds s02, and one whose slide left the deck is said, not guessed onto another."""
+    d = _two()
+    keys = slide_edit.slide_keys(d)
+    e = entry(1, "s02.b0", "Bread worth the queue", d, slide_key=keys["s02"])
+    gone = entry(2, "s02.title", "A title", d, slide_key="k0000000000")
+    # the next build: a slide the person asked for comes in at s02, so the edited slide is s03 now
+    after = _deck({"s01": copy.deepcopy(d["slides"]["s01"]), "s02": _slide("insight", "Held back, now made"), "s03": copy.deepcopy(d["slides"]["s02"])})
+    rep = slide_edit.apply(after, [e, gone])
+    assert rep["applied"] == ["e1"]
+    assert after["slides"]["s03"]["blocks"][0]["text"] == "Bread worth the queue" and after["slides"]["s02"]["title"] == "Held back, now made"
+    assert [(x["id"], x["slide"]) for x in rep["skipped"]] == [("e2", "s02")] and "not in the deck now" in rep["skipped"][0]["why"]
+    assert "Held back, now made" == after["slides"]["s02"]["title"], "never laid on the slide that took its place"
+
+
+def test_slide_keys_are_the_slide_not_its_place_and_ignore_the_persons_words():
+    d = _two()
+    k = slide_edit.slide_keys(d)
+    moved = _deck({"s01": _slide("insight", "New one"), "s02": d["slides"]["s01"], "s03": d["slides"]["s02"]})
+    k2 = slide_edit.slide_keys(moved)
+    assert k2["s02"] == k["s01"] and k2["s03"] == k["s02"] and len(set(k.values())) == 2
+    twin = _deck({"s01": _slide(title="Same"), "s02": _slide(title="Same")})
+    assert len(set(slide_edit.slide_keys(twin).values())) == 2
+    # an entry without a key (an older page) is as it was
+    assert slide_edit.rekey([{"id": "x", "part": "s02.b0"}], k2) == [{"id": "x", "part": "s02.b0"}]

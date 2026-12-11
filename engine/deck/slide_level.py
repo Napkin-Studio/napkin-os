@@ -63,7 +63,7 @@ def request(review) -> dict:
     moves = [m for m in rv.get("appendix") or [] if isinstance(m, dict)]
     # The page names a slide by the headline it shows, which a person's hand edit may have changed: the built deck still holds the
     # headline it was built with here (this runs before slide_edit), so both ends of each headline edit are kept to find the slide.
-    heads = [{"slide": str(e["part"])[:-6], "before": str(e.get("before") or "").strip()[:300], "after": str(e.get("after") or "").strip()[:300]}
+    heads = [{"slide": str(e["part"])[:-6], "before": str(e.get("before") or "").strip()[:300], "after": str(e.get("after") or "").strip()[:300], **_key(e)}
              for e in rv.get("edits") or [] if isinstance(e, dict) and str(e.get("part") or "").endswith(".title")
              and _SID.fullmatch(str(e["part"])[:-6]) and e.get("op") in ("words", "rewrite", "undo")
              and isinstance(e.get("before"), str) and isinstance(e.get("after"), str)]
@@ -92,7 +92,13 @@ def _clean_move(m) -> dict | None:
     if not isinstance(m, dict) or not _SID.fullmatch(str(m.get("slide") or "")) or m.get("to") not in ("appendix", "story"):
         return None
     return _plain({"id": str(m.get("id") or "")[:80], "slide": m["slide"], "title": str(m.get("title") or "").strip()[:300], "to": m["to"],
-            "by": _who(m.get("by")), "at": str(m.get("at") or "")[:40]})
+            "by": _who(m.get("by")), "at": str(m.get("at") or "")[:40], **_key(m)})
+
+
+def _key(e: dict) -> dict:
+    """The slide's identity the page recorded with an entry (slide_edit.slide_keys), kept so the build finds the slide after a renumbering."""
+    k = e.get("slide_key")
+    return {"slide_key": k} if isinstance(k, str) and _ID.fullmatch(k) else {}
 
 
 def _clean_edit(e) -> dict | None:
@@ -103,7 +109,7 @@ def _clean_edit(e) -> dict | None:
     note = e.get("note") if isinstance(e.get("note"), str) else ""
     return _plain({"id": e["id"], "part": e["part"], "op": e["op"], "title": str(e.get("before") or "").strip()[:300] if e["op"] == "slide_again" else "",
             "note": note.strip()[:NOTE_MAX], "by": _who(e.get("by")), "at": str(e.get("at") or "")[:40],
-            **({"undoes": str(e["undoes"])} if e["op"] == "undo" and _ID.fullmatch(str(e.get("undoes") or "")) else {})})
+            **({"undoes": str(e["undoes"])} if e["op"] == "undo" and _ID.fullmatch(str(e.get("undoes") or "")) else {}), **_key(e)})
 
 
 # ------------------------------------------------------------------------------------------------ finding a slide again
@@ -232,11 +238,12 @@ def apply_again(deck: dict, edits: list, stages) -> list:
     for e in edits:
         if e["op"] == "slide_again":
             live_on.setdefault(e["part"], []).append(e["id"])
-        elif e["op"] == "undo" and e.get("undoes"):   # the one it names (the page undoes a slide made again, never an undo)
-            on = live_on.setdefault(e["part"], [])
-            if e["undoes"] in on:
-                on.remove(e["undoes"])
-                undone.add(e["undoes"])
+        elif e["op"] == "undo" and e.get("undoes"):   # the one it names (the page undoes a slide made again, never an undo), on whichever
+            for on in live_on.values():                # slide id it was asked under (an older ask has no slide_key: its slide may have moved)
+                if e["undoes"] in on:
+                    on.remove(e["undoes"])
+                    undone.add(e["undoes"])
+                    break
         elif e["op"] == "undo" and live_on.get(e["part"]):
             undone.add(live_on[e["part"]].pop())
     out = []
@@ -338,6 +345,9 @@ def run(path, deck: dict, stages, live: bool, profile: dict | None = None) -> di
     Records what happened on the deck (meta.slide_again, meta.appendix_moves) for the page. Returns the report's line."""
     req = read(path)
     _HEADS.clear()
+    from .slide_edit import rekey, slide_keys   # noqa: PLC0415
+    keys = ((deck.get("meta") or {}).get("slide_keys")) or slide_keys(deck)   # Move out, Make this slide, Bring back renumber the slides
+    req = {**req, "title_edits": rekey(req.get("title_edits"), keys, "slide"), "edits": rekey(req.get("edits"), keys), "appendix": rekey(req.get("appendix"), keys, "slide")}
     for h in req.get("title_edits") or []:
         if isinstance(h, dict) and _SID.fullmatch(str(h.get("slide") or "")):
             _HEADS.setdefault(h["slide"], []).append((str(h.get("before") or "")[:300], str(h.get("after") or "")[:300]))

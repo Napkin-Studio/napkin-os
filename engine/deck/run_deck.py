@@ -636,10 +636,13 @@ def _apply_slide_edits(a, deck: dict, deck_ctx: dict | None, rep: dict) -> dict:
         review = raw.get("review", raw) if isinstance(raw, dict) else {}
     elif (deck_ctx or {}).get("review"):
         review = deck_ctx["review"]
+    meta = deck.setdefault("meta", {})
+    keys = {**slide_edit.slide_keys(deck), **{k: v for k, v in (meta.get("slide_keys") or {}).items() if k in deck.get("slides", {})}}
+    meta["slide_keys"] = keys   # a slide added since (the needs-a-person page, Sources) gets its key too
     edits = review.get("edits") if isinstance(review, dict) else None
     if not edits:
         return {"applied": [], "skipped": []}
-    got = slide_edit.apply(deck, edits)
+    got = slide_edit.apply(deck, edits, keys)
     for sid, text in slide_edit.needs_lines(deck, got):
         add_needs(deck, "check", text, sid, check="slide_edit")
     rep["slide_edits"] = {"applied": len(got["applied"]), "skipped": got["skipped"]}
@@ -2269,6 +2272,8 @@ def main(argv=None):
         rep["stages"]["e"]["applied"] = assemble.apply_copy(deck, ecopy.get("edits") or [])
         if ecopy.get("narrowed"):   # headline narrowing: a recorded e_copy.json without it changes nothing
             rep["stages"]["e"]["narrowing"] = assemble.apply_narrowing(deck, ecopy["narrowed"])
+    from . import slide_edit as _se   # noqa: PLC0415
+    deck.setdefault("meta", {})["slide_keys"] = _se.slide_keys(deck)   # each slide's identity across builds, before any person's words (G3 61/62)
     if a.slide_level:   # package 67: Make this slide again and Move to appendix, over stage e's words and before every later check
         from . import slide_level   # noqa: PLC0415
         rep["slide_level"] = slide_level.run(a.slide_level, deck, a.stages, live=a.live, profile=profile)

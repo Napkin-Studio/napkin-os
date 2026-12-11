@@ -4168,6 +4168,11 @@
               "at"
             ],
             "properties": {
+              "slide_key": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:-]{1,80}$",
+                "description": "G3: the identity of the slide the entry was made on (deck.meta.slide_keys): Move out, Make this slide and Bring back renumber the slides, so the build and the page find the slide by it."
+              },
               "id": {
                 "type": "string",
                 "pattern": "^[A-Za-z0-9_.:-]{1,80}$"
@@ -4238,6 +4243,11 @@
               "at"
             ],
             "properties": {
+              "slide_key": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:-]{1,80}$",
+                "description": "G3: the identity of the slide the entry was made on (deck.meta.slide_keys): Move out, Make this slide and Bring back renumber the slides, so the build and the page find the slide by it."
+              },
               "id": {
                 "type": "string",
                 "pattern": "^[A-Za-z0-9_.:-]{1,80}$"
@@ -4451,6 +4461,11 @@
               "at"
             ],
             "properties": {
+              "slide_key": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:-]{1,80}$",
+                "description": "G3: the identity of the slide the entry was made on (deck.meta.slide_keys): Move out, Make this slide and Bring back renumber the slides, so the build and the page find the slide by it."
+              },
               "id": {
                 "type": "string",
                 "pattern": "^[A-Za-z0-9_.:-]{1,80}$"
