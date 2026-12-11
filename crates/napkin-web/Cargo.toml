@@ -50,6 +50,8 @@ ring = "0.17"
 # the frame cache keeps pages brotli-packed (frame_cache.rs; 9.0 is already in
 # the tree through tower-http's compression-br)
 brotli = "9"
+aws-sigv4 = { version = "1", default-features = false, features = ["sign-http", "http1"] }
+aws-credential-types = { version = "1", default-features = false }
 
 [dev-dependencies]
 tempfile = { workspace = true }

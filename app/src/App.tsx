@@ -22,6 +22,7 @@ import { followStream } from './shell/stream'
 import { initialsOf, jobOf, routeOfDocument, whoIs } from './shell/landing/model'
 import { PRODUCTION_APP_ID, productionDocUrl, toolById, toolOfApp } from './shell/landing/tools'
 import Toolbar from './components/Toolbar'
+import AllowanceNotice from './components/AllowanceNotice'
 import { productionOn, signedInUser } from './host/http'
 import { brandApi } from './host/brandClans'
 import { signOut } from './shell/signOut'
@@ -646,6 +647,8 @@ export default function App() {
 
   return (
     <>
+      <AllowanceNotice user={user} />
+
       {error && (
         <div className="ch-banner" role="alert">
           <span className="ch-banner-dot" aria-hidden />

@@ -98,7 +98,7 @@ resource "aws_iam_role_policy_attachment" "execution" {
 data "aws_iam_policy_document" "execution_secrets" {
   statement {
     actions   = ["secretsmanager:GetSecretValue"]
-    resources = concat([var.session_secret_arn], values(var.middleware_secrets), values(local.deck_secret_arns), local.production_secret_arns, local.claim_secret_arns)
+    resources = concat([var.session_secret_arn], values(var.middleware_secrets), values(local.deck_secret_arns), local.production_secret_arns, local.claim_secret_arns, local.usage_secret_arns)
   }
   statement {
     actions   = ["kms:Decrypt"]
@@ -122,6 +122,23 @@ data "aws_iam_policy_document" "web" {
   statement {
     actions   = ["elasticfilesystem:ClientMount", "elasticfilesystem:ClientWrite"]
     resources = [aws_efs_file_system.web.arn]
+  }
+  # Welcome emails (features/welcome-invites.clan): make an account and set its
+  # first-sign-in or chosen password, in this pool only.
+  dynamic "statement" {
+    for_each = var.web_invites ? [1] : []
+    content {
+      actions   = ["cognito-idp:AdminCreateUser", "cognito-idp:AdminSetUserPassword"]
+      resources = [var.cognito_user_pool_arn]
+    }
+  }
+  # ...and send them, as this one identity only.
+  dynamic "statement" {
+    for_each = var.web_invites ? [1] : []
+    content {
+      actions   = ["ses:SendEmail", "ses:SendRawEmail"]
+      resources = [var.web_mail_identity_arn]
+    }
   }
 }
 
@@ -479,6 +496,12 @@ locals {
     [{ name = "PORT", value = "8080" }],
     local.web_auth_env,
     local.web_people_env,
+    # welcome emails and password links (features/welcome-invites.clan)
+    var.web_invites ? [
+      { name = "NAPKIN_COGNITO_POOL_ID", value = var.cognito_user_pool_id },
+      { name = "NAPKIN_MAIL_FROM", value = var.web_mail_from },
+      { name = "NAPKIN_STUDIO_URL", value = local.studio_url },
+    ] : [],
     [
       { name = "NAPKIN_PROXY_MIDDLEWARE_URL", value = local.mw_url },
       { name = "NAPKIN_AGENT_CAP", value = "400" }, # task submissions per agency per server start (meter.rs)
@@ -495,6 +518,10 @@ locals {
   production             = var.production_relay_url != ""
   production_secret_arns = local.production ? [var.production_relay_secret_arn, var.production_service_key_arn] : []
   claim_secret_arns      = local.web_claim ? [var.claim_secret_arn] : []
+  usage                  = var.usage_caps # known at plan; usage_key_arn is required with it
+  usage_secret_arns      = local.usage ? [var.usage_key_arn] : []
+  # where napkin-web answers: the welcome links, and the middleware's spend reports
+  studio_url = var.web_studio_url != "" ? var.web_studio_url : "${var.certificate_arn != "" ? "https" : "http"}://${aws_lb.web.dns_name}"
   web_secrets = concat(
     [{ name = "NAPKIN_SESSION_SECRET", valueFrom = var.session_secret_arn }],
     # derives the first-sign-in temporary passwords of people already on the list
@@ -503,6 +530,8 @@ locals {
     local.production ? [{ name = "NAPKIN_PRODUCTION_RELAY_SECRET", valueFrom = var.production_relay_secret_arn }] : [],
     # napkin-web's credential for every other relay call: bearer plus the signed user claim
     local.production ? [{ name = "NAPKIN_PRODUCTION_SERVICE_KEY", valueFrom = var.production_service_key_arn }] : [],
+    # spend caps: signs who each middleware request is for; checks the middleware's spend reports
+    local.usage ? [{ name = "NAPKIN_USAGE_KEY", valueFrom = var.usage_key_arn }] : [],
   )
 }
 
@@ -548,10 +577,11 @@ locals {
   runlog_dir    = "/runlog"
   territory_dir = "/territory"
   # The deck engine needs room beside the middleware: 2 vCPU and 4 GB when it runs (the middleware keeps its 1 vCPU / 2 GB share).
-  middleware_cpu    = var.deck_enabled ? 2048 : 1024
-  middleware_memory = var.deck_enabled ? 4096 : 2048
-  deck_dir          = "/data"
-  deck_port         = 8793
+  middleware_cpu     = var.deck_enabled ? 2048 : 1024
+  middleware_memory  = var.deck_enabled ? 4096 : 2048
+  deck_dir           = "/data"
+  deck_port          = 8793
+  middleware_secrets = merge(var.middleware_secrets, local.usage ? { NAPKIN_USAGE_KEY = var.usage_key_arn } : {})
   middleware_environment = merge({
     NAPKIN_HOST         = "0.0.0.0"
     NAPKIN_PORT         = tostring(local.mw_port)
@@ -559,6 +589,8 @@ locals {
     NAPKIN_MODEL_REGION = var.region
     }, var.middleware_runlog ? { NAPKIN_RUNLOG_DIR = local.runlog_dir } : {},
     var.middleware_runlog_bodies ? { NAPKIN_RUNLOG_BODIES = "1" } : {},
+    # each job's spend goes back to napkin-web (features/spend-caps.clan)
+    local.usage ? { NAPKIN_USAGE_URL = local.studio_url } : {},
     # The deck engine is a second container of this task: the containers share one network namespace.
     var.deck_enabled ? { NAPKIN_DECK_ENGINE_URL = "http://127.0.0.1:${local.deck_port}" } : {},
     var.territory_enabled ? { NAPKIN_TERRITORY_DATA = local.territory_dir } : {},
@@ -662,7 +694,7 @@ resource "aws_ecs_task_definition" "middleware" {
     portMappings = [{ containerPort = local.mw_port, protocol = "tcp" }]
     mountPoints  = local.middleware_mounts
     environment  = [for k, v in local.middleware_environment : { name = k, value = v }]
-    secrets      = [for k, v in var.middleware_secrets : { name = k, valueFrom = v }]
+    secrets      = [for k, v in local.middleware_secrets : { name = k, valueFrom = v }]
     logConfiguration = {
       logDriver = "awslogs"
       options = {

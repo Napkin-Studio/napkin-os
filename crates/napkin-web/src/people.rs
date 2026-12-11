@@ -78,6 +78,11 @@ pub const CODE_ALIASES: &[(&str, &str)] = &[
 /// file, so an older image that rewrites people.json cannot reset it.
 pub const CLAIMS_MARKER: &str = "claims-opened";
 
+/// The welcome guide sent with every welcome email, beside people.json.
+pub const GUIDE_FILE: &str = "welcome-guide.pdf";
+/// The largest guide kept: SES takes 10 MB a message, and base64 adds a third.
+pub const GUIDE_MAX: usize = 7 * 1024 * 1024;
+
 /// How often a read looks at the file for another server's write.
 pub const RECHECK: Duration = Duration::from_secs(2);
 
@@ -110,12 +115,109 @@ pub struct PersonRec {
     /// The admin who closed the claim by hand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub claim_closed_by: Option<String>,
+    /// Where the welcome and password links go (features/welcome-invites.clan).
+    /// People from before it have none until an admin adds one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    /// When an admin turned their sign-in off; on the list, but cannot sign in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disabled_at: Option<String>,
+    /// Sessions issued before this (Unix seconds) are no longer good: "sign out everywhere".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sessions_after: Option<u64>,
+    /// When the last welcome email went out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub welcome_sent_at: Option<String>,
+    /// Why the last email to them failed; cleared by the next one that goes out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mail_error: Option<String>,
+    /// The open password link, if one was sent: its nonce and when it runs out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reset: Option<ResetRec>,
+}
+
+/// An emailed password link's server half: the link carries the nonce, signed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResetRec {
+    pub nonce: String,
+    /// Unix seconds.
+    pub expires: u64,
 }
 
 impl PersonRec {
+    /// A bare record for `id`, as tests and examples build them.
+    pub fn test(id: &str) -> Self {
+        let (id, agency) =
+            Account::parse_username(id).unwrap_or_else(|| (id.to_string(), String::new()));
+        Self {
+            admin: false,
+            id,
+            name: None,
+            agency,
+            added_by: "test".into(),
+            added_at: String::new(),
+            removed_at: None,
+            claimable: false,
+            claimed_at: None,
+            claim_ip: None,
+            claim_closed_by: None,
+            email: None,
+            disabled_at: None,
+            sessions_after: None,
+            welcome_sent_at: None,
+            mail_error: None,
+            reset: None,
+        }
+    }
+
     pub fn active(&self) -> bool {
         self.removed_at.is_none()
     }
+
+    /// On the list and not turned off by an admin.
+    pub fn can_sign_in(&self) -> bool {
+        self.active() && self.disabled_at.is_none()
+    }
+
+    /// What the People page shows in its status column.
+    pub fn status(&self) -> &'static str {
+        if !self.active() {
+            "removed"
+        } else if self.disabled_at.is_some() {
+            "disabled"
+        } else if self.mail_error.is_some() {
+            "email failed"
+        } else if self.claimable {
+            "waiting for first sign-in"
+        } else if self.email.is_none() {
+            "no email"
+        } else {
+            "active"
+        }
+    }
+}
+
+/// A plausible email address: one @, a dot in the domain, no spaces, at most 254 characters.
+pub fn clean_email(raw: &str) -> Option<String> {
+    let e = raw.trim().to_ascii_lowercase();
+    let (user, domain) = e.split_once('@')?;
+    let ok = e.len() <= 254
+        && !user.is_empty()
+        && !domain.contains('@')
+        && domain.contains('.')
+        && !domain.starts_with('.')
+        && !domain.ends_with('.')
+        && !e
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || "<>,;\"'".contains(c));
+    ok.then_some(e)
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// A basic agency's wordmark: a sanitised SVG file under
@@ -578,6 +680,12 @@ impl Book {
                 claimed_at: None,
                 claim_ip: None,
                 claim_closed_by: None,
+                email: None,
+                disabled_at: None,
+                sessions_after: None,
+                welcome_sent_at: None,
+                mail_error: None,
+                reset: None,
             });
         }
         Book {
@@ -596,6 +704,9 @@ pub struct NewPerson {
     /// The sign-in name; made from the first name and the agency when absent.
     #[serde(default)]
     pub username: Option<String>,
+    /// Where the welcome goes (features/welcome-invites.clan); optional.
+    #[serde(default)]
+    pub email: Option<String>,
 }
 
 /// What creating a basic agency asks for. Its id is made from the name
@@ -809,9 +920,42 @@ impl People {
             .store(true, std::sync::atomic::Ordering::Relaxed);
     }
 
-    /// The active person signing in as `username`, if there is one.
+    /// The person signing in as `username`, if they are on the list and not
+    /// turned off (features/welcome-invites.clan).
     pub fn active(&self, username: &str) -> Option<PersonRec> {
-        self.book().person(username).filter(|p| p.active()).cloned()
+        self.book()
+            .person(username)
+            .filter(|p| p.can_sign_in())
+            .cloned()
+    }
+
+    /// The active person a sign-in name or an email on file names.
+    pub fn find(&self, name_or_email: &str) -> Option<PersonRec> {
+        let t = name_or_email.trim().to_ascii_lowercase();
+        if let Some(p) = self.active(&t) {
+            return Some(p);
+        }
+        let book = self.book();
+        let mut found = book
+            .people
+            .iter()
+            .filter(|p| p.can_sign_in() && p.email.as_deref() == Some(t.as_str()));
+        // an email two people share names neither
+        match (found.next(), found.next()) {
+            (Some(p), None) => Some(p.clone()),
+            _ => None,
+        }
+    }
+
+    /// Whether a session issued at `issued` (Unix seconds) for `username` still
+    /// stands: they can sign in, and no "sign out everywhere" came after it.
+    pub fn session_stands(&self, username: &str, issued: u64) -> bool {
+        self.active(username)
+            .is_some_and(|p| match p.sessions_after {
+                // strictly after: a session from the same second as the sign-out ends too
+                Some(after) => issued > after,
+                None => true,
+            })
     }
 
     /// Change the store: read it fresh, apply `f`, write it, keep the change on the log.
@@ -872,6 +1016,12 @@ impl People {
                 Some(u) => u.to_string(),
                 None => format!("{}@{agency}", first_name_user(&name)),
             };
+            let email = match req.email.as_deref().map(str::trim).filter(|e| !e.is_empty()) {
+                None => None,
+                Some(e) => Some(clean_email(e).ok_or_else(|| {
+                    Refusal::Bad(format!("{e:?} does not look like an email address."))
+                })?),
+            };
             let (id, at_agency) = Account::parse_username(&raw).ok_or_else(|| {
                 Refusal::Bad(format!("{raw:?} is not a sign-in name like name@{agency}."))
             })?;
@@ -892,6 +1042,12 @@ impl People {
                 claimed_at: None,
                 claim_ip: None,
                 claim_closed_by: None,
+                email: email.clone(),
+                disabled_at: None,
+                sessions_after: None,
+                welcome_sent_at: None,
+                mail_error: None,
+                reset: None,
             };
             match book.people.iter_mut().find(|p| p.id == id) {
                 Some(p) if p.active() => {
@@ -902,7 +1058,7 @@ impl People {
             }
             Ok((
                 rec,
-                serde_json::json!({ "person": id, "name": name, "agency": agency }),
+                serde_json::json!({ "person": id, "name": name, "agency": agency, "email": email }),
             ))
         })
     }
@@ -1025,6 +1181,207 @@ impl People {
             Err(Refusal::Conflict(_)) => Ok(false),
             other => other,
         }
+    }
+
+    /// Apply `f` to the active person `id` and keep the change on the log as `what`.
+    fn edit_person(
+        &self,
+        by: &str,
+        what: &str,
+        id: &str,
+        f: impl FnOnce(&mut PersonRec) -> Change<serde_json::Value>,
+    ) -> Change<PersonRec> {
+        self.change(by, what, |book| {
+            let p = book
+                .people
+                .iter_mut()
+                .find(|p| p.id == id && p.active())
+                .ok_or_else(|| Refusal::NotFound(format!("{id} is not on the list.")))?;
+            let mut detail = f(p)?;
+            if let Some(o) = detail.as_object_mut() {
+                o.insert("person".into(), serde_json::json!(id));
+            }
+            Ok((p.clone(), detail))
+        })
+    }
+
+    /// Set or clear a person's email.
+    pub fn set_email(&self, by: &str, id: &str, email: Option<&str>) -> Change<PersonRec> {
+        let email = match email.map(str::trim).filter(|e| !e.is_empty()) {
+            None => None,
+            Some(e) => Some(clean_email(e).ok_or_else(|| {
+                Refusal::Bad(format!("{e:?} does not look like an email address."))
+            })?),
+        };
+        self.edit_person(by, "email changed", id, |p| {
+            let from = std::mem::replace(&mut p.email, email.clone());
+            if from != email {
+                p.reset = None;
+            }
+            Ok(serde_json::json!({ "from": from, "to": email }))
+        })
+    }
+
+    /// Turn a person's sign-in off or back on. Off also ends their sessions.
+    pub fn set_disabled(&self, by: &str, id: &str, off: bool) -> Change<PersonRec> {
+        if off && is_admin(id) {
+            return Err(Refusal::Conflict(format!(
+                "{id} manages people and cannot be turned off here."
+            )));
+        }
+        self.edit_person(by, if off { "disabled" } else { "enabled" }, id, |p| {
+            if off {
+                if p.disabled_at.is_some() {
+                    return Err(Refusal::Conflict(format!(
+                        "{} is already turned off.",
+                        p.id
+                    )));
+                }
+                p.disabled_at = Some(now());
+                p.sessions_after = Some(unix_now());
+                p.reset = None;
+            } else {
+                if p.disabled_at.is_none() {
+                    return Err(Refusal::Conflict(format!("{} can already sign in.", p.id)));
+                }
+                p.disabled_at = None;
+            }
+            Ok(serde_json::json!({}))
+        })
+    }
+
+    /// End every session the person has now, on every device.
+    pub fn sign_out_everywhere(&self, by: &str, id: &str) -> Change<PersonRec> {
+        self.edit_person(by, "signed out everywhere", id, |p| {
+            p.sessions_after = Some(unix_now());
+            Ok(serde_json::json!({}))
+        })
+    }
+
+    /// Open the person's claim again: their next sign-in with a blank
+    /// password asks them to choose a new one. Used by a welcome sent again
+    /// and by a password reset; the caller sets the temporary password first.
+    pub fn reopen_claim(&self, by: &str, id: &str, why: &str) -> Change<PersonRec> {
+        self.edit_person(by, "claim reopened", id, |p| {
+            if !p.can_sign_in() {
+                return Err(Refusal::Conflict(format!("{} is turned off.", p.id)));
+            }
+            p.claimable = true;
+            p.claimed_at = None;
+            p.claim_ip = None;
+            p.claim_closed_by = None;
+            Ok(serde_json::json!({ "why": why }))
+        })
+    }
+
+    /// Keep the outcome of an email to the person: `Ok(kind)` for one that
+    /// went out, `Err(why)` for one that failed.
+    pub fn mailed(
+        &self,
+        by: &str,
+        id: &str,
+        kind: &str,
+        out: Result<(), String>,
+    ) -> Change<PersonRec> {
+        let what = if out.is_ok() {
+            "email sent"
+        } else {
+            "email failed"
+        };
+        self.edit_person(by, what, id, |p| {
+            Ok(match out {
+                Ok(()) => {
+                    p.mail_error = None;
+                    if kind == "welcome" {
+                        p.welcome_sent_at = Some(now());
+                    }
+                    serde_json::json!({ "kind": kind })
+                }
+                Err(e) => {
+                    p.mail_error = Some(e.clone());
+                    serde_json::json!({ "kind": kind, "error": e })
+                }
+            })
+        })
+    }
+
+    /// A new password link for the person: its nonce, kept until `expires`
+    /// (Unix seconds). A newer link replaces an older one.
+    pub fn open_reset(&self, by: &str, id: &str, expires: u64) -> Change<String> {
+        let nonce = uuid::Uuid::new_v4().simple().to_string();
+        let n = nonce.clone();
+        self.edit_person(by, "password link made", id, move |p| {
+            if !p.can_sign_in() {
+                return Err(Refusal::Conflict(format!("{} is turned off.", p.id)));
+            }
+            p.reset = Some(ResetRec { nonce: n, expires });
+            Ok(serde_json::json!({ "expires": expires }))
+        })?;
+        Ok(nonce)
+    }
+
+    /// Use the person's password link: true once, when `nonce` is theirs and
+    /// has not run out; the link is gone after.
+    pub fn use_reset(&self, id: &str, nonce: &str) -> Change<bool> {
+        let r = self.edit_person(id, "password link used", id, |p| {
+            let ok = p.can_sign_in()
+                && p.reset
+                    .as_ref()
+                    .is_some_and(|r| r.nonce == nonce && r.expires > unix_now());
+            if !ok {
+                return Err(Refusal::Conflict("no such link".into()));
+            }
+            p.reset = None;
+            Ok(serde_json::json!({}))
+        });
+        match r {
+            Ok(_) => Ok(true),
+            Err(Refusal::Conflict(_)) | Err(Refusal::NotFound(_)) => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// The person's lines from the change log, newest first, at most `max`.
+    pub fn activity(&self, id: &str, max: usize) -> Vec<serde_json::Value> {
+        let text = std::fs::read_to_string(self.dir.join("changes.jsonl")).unwrap_or_default();
+        let mut out: Vec<serde_json::Value> = text
+            .lines()
+            .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+            .filter(|v| v.get("person").and_then(|p| p.as_str()) == Some(id))
+            .collect();
+        out.reverse();
+        out.truncate(max);
+        out
+    }
+
+    /// The welcome guide's file, beside people.json (an admin uploads it).
+    pub fn guide_file(&self) -> PathBuf {
+        self.dir.join(GUIDE_FILE)
+    }
+
+    /// Keep a new welcome guide (a PDF), replacing the last one.
+    pub fn set_guide(&self, by: &str, pdf: &[u8]) -> Change<usize> {
+        if !pdf.starts_with(b"%PDF-") {
+            return bad("That file is not a PDF.");
+        }
+        if pdf.len() > GUIDE_MAX {
+            return bad(format!(
+                "The guide must be under {} MB.",
+                GUIDE_MAX / 1024 / 1024
+            ));
+        }
+        let tmp = self.dir.join(format!(
+            "{GUIDE_FILE}.{}.tmp",
+            uuid::Uuid::new_v4().simple()
+        ));
+        std::fs::write(&tmp, pdf)
+            .and_then(|()| std::fs::rename(&tmp, self.guide_file()))
+            .map_err(|e| Refusal::Io(e.to_string()))?;
+        append_change(
+            &self.dir,
+            &serde_json::json!({ "at": now(), "by": by, "what": "guide replaced", "bytes": pdf.len() }),
+        );
+        Ok(pdf.len())
     }
 
     /// Create a basic agency as a draft: nobody sees it, and nobody can be
@@ -1548,6 +1905,7 @@ mod tests {
                     name: "Shaunagh Kelly".into(),
                     agency: "Napkin".into(),
                     username: None,
+                    email: None,
                 },
             )
             .unwrap();
@@ -1565,6 +1923,7 @@ mod tests {
                     name: "Jo Bloggs".into(),
                     agency: "bg".into(),
                     username: None,
+                    email: None,
                 },
             )
             .unwrap();
@@ -1577,6 +1936,7 @@ mod tests {
                     name: "Sai Eeshwar".into(),
                     agency: "napkin".into(),
                     username: Some("sai.e@napkin".into()),
+                    email: None,
                 },
             )
             .unwrap();
@@ -1587,7 +1947,8 @@ mod tests {
                 &NewPerson {
                     name: "X".into(),
                     agency: "napkin".into(),
-                    username: Some("x@pluto".into())
+                    username: Some("x@pluto".into()),
+                    email: None,
                 }
             ),
             Err(Refusal::Bad(_))
@@ -1598,7 +1959,8 @@ mod tests {
                 &NewPerson {
                     name: "Shaunagh".into(),
                     agency: "napkin".into(),
-                    username: None
+                    username: None,
+                    email: None,
                 }
             ),
             Err(Refusal::Conflict(_))
@@ -1609,7 +1971,8 @@ mod tests {
                 &NewPerson {
                     name: "Aoife".into(),
                     agency: "Rothco".into(),
-                    username: None
+                    username: None,
+                    email: None,
                 }
             ),
             Err(Refusal::Bad(_))
@@ -1640,6 +2003,7 @@ mod tests {
                 name: "Shaunagh Kelly".into(),
                 agency: "napkin".into(),
                 username: None,
+                email: None,
             },
         )
         .unwrap();
@@ -1668,6 +2032,7 @@ mod tests {
             name: name.into(),
             agency: agency.into(),
             username: None,
+            email: None,
         }
     }
 
@@ -1964,6 +2329,7 @@ mod tests {
                     name: "Ciara".into(),
                     agency: "napkin".into(),
                     username: None,
+                    email: None,
                 },
             )
             .unwrap();
@@ -2012,6 +2378,7 @@ mod tests {
                 name: "Ciara".into(),
                 agency: "napkin".into(),
                 username: None,
+                email: None,
             },
         )
         .unwrap();
@@ -2029,6 +2396,7 @@ mod tests {
                 name: "Ann Murphy".into(),
                 agency: "napkin".into(),
                 username: Some("ann@napkin".into()),
+                email: None,
             },
         )
         .unwrap();

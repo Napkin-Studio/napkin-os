@@ -120,3 +120,25 @@ resource "aws_secretsmanager_secret_version" "claim" {
   secret_id     = aws_secretsmanager_secret.claim[0].id
   secret_string = random_password.claim[0].result
 }
+
+# The spend key (features/spend-caps.clan): napkin-web signs who each middleware
+# request is for with it, and the middleware reports each job's spend back to
+# napkin-web with it as a bearer token. Both tasks read the same secret.
+resource "random_password" "usage" {
+  count   = var.usage_key ? 1 : 0
+  length  = 48
+  special = false
+}
+
+resource "aws_secretsmanager_secret" "usage" {
+  count       = var.usage_key ? 1 : 0
+  name        = "${var.name}/web/usage-key"
+  description = "Signs spend scopes and authenticates the middleware's spend reports (NAPKIN_USAGE_KEY)"
+  kms_key_id  = var.kms_key_arn
+}
+
+resource "aws_secretsmanager_secret_version" "usage" {
+  count         = var.usage_key ? 1 : 0
+  secret_id     = aws_secretsmanager_secret.usage[0].id
+  secret_string = random_password.usage[0].result
+}

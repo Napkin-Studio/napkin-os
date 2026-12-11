@@ -143,6 +143,19 @@ impl Provider {
         }
     }
 
+    /// Welcome emails and password links, when this server sends them.
+    pub fn invites(&self) -> Option<Arc<crate::invites::Invites>> {
+        self.gate().and_then(|g| g.invites.clone())
+    }
+
+    /// The people store as shared, for work that outlives a borrow.
+    pub fn people_arc(&self) -> Option<Arc<People>> {
+        match self {
+            Provider::Roster(r) => Some(r.people.clone()),
+            _ => self.gate().map(|g| g.people.clone()),
+        }
+    }
+
     /// Whether a blank password can claim an account here: the list is kept
     /// and the claim secret is set.
     pub fn takes_claims(&self) -> bool {
@@ -168,6 +181,16 @@ impl Provider {
                 Some(g) => g.people.active(username).is_some(),
                 None => true,
             },
+        }
+    }
+
+    /// Whether a session issued at `issued` (Unix seconds) still stands: as
+    /// [`Self::still_allowed`], and no admin's "sign out everywhere" came
+    /// after it (features/welcome-invites.clan).
+    pub fn session_stands(&self, username: &str, issued: u64) -> bool {
+        match self.people() {
+            Some(people) => people.session_stands(username, issued),
+            None => true,
         }
     }
 
@@ -246,6 +269,7 @@ fn no_match() -> SignIn {
 pub struct Gate {
     people: Arc<People>,
     claim_secret: Option<Vec<u8>>,
+    invites: Option<Arc<crate::invites::Invites>>,
 }
 
 impl Gate {
@@ -253,7 +277,19 @@ impl Gate {
         Self {
             people,
             claim_secret: None,
+            invites: None,
         }
+    }
+
+    /// Welcome emails and password links (features/welcome-invites.clan).
+    pub fn invites(mut self, invites: Arc<crate::invites::Invites>) -> Self {
+        self.invites = Some(invites);
+        self
+    }
+
+    /// The claim secret, when set.
+    pub fn claim_secret(&self) -> Option<&[u8]> {
+        self.claim_secret.as_deref()
     }
 
     /// The claim secret (`NAPKIN_CLAIM_SECRET`): without it, a blank password
@@ -427,6 +463,11 @@ impl Limiter {
 
 /// The password rule, said the same way whoever checks it: at least 10
 /// characters, with a letter and a number (the Cognito pool asks the same).
+/// Why a new password is too weak, if it is.
+pub fn weak_password(p: &str) -> Option<&'static str> {
+    weak(p)
+}
+
 fn weak(p: &str) -> Option<&'static str> {
     if p.chars().count() < 10 {
         return Some("Choose a password of at least 10 characters.");
@@ -490,6 +531,14 @@ impl Sessions {
         let body = B64.encode(serde_json::to_vec(&claims).unwrap_or_default());
         let sig = self.mac(&body);
         format!("{body}.{sig}")
+    }
+
+    /// As [`Self::read`], with when the cookie was issued (Unix seconds).
+    pub fn read_issued(&self, cookie: &str) -> Option<(Account, bool, u64)> {
+        let (body, _) = cookie.split_once('.')?;
+        let (account, pw) = self.read(cookie)?;
+        let claims: Claims = serde_json::from_slice(&B64.decode(body).ok()?).ok()?;
+        Some((account, pw, claims.exp.saturating_sub(SESSION_SECS)))
     }
 
     /// The account a cookie names, and whether a password proved it, when its
@@ -596,6 +645,17 @@ impl Local {
                 challenge: None,
             },
         );
+        self.save(&users).map_err(|e| e.to_string())
+    }
+
+    /// Set an account's password for good (an emailed password link).
+    pub fn set_password(&self, username: &str, password: &str) -> Result<(), String> {
+        let _g = self.lock.lock().unwrap();
+        let mut users = self.load();
+        let user = users.get_mut(username).ok_or("no such account")?;
+        user.hash = hash(password);
+        user.must_change = false;
+        user.challenge = None;
         self.save(&users).map_err(|e| e.to_string())
     }
 
@@ -959,6 +1019,7 @@ mod tests {
                     name: "Laurance".into(),
                     agency: "napkin".into(),
                     username: Some("visionary@napkin".into()),
+                    email: None,
                 },
             )
             .unwrap();
