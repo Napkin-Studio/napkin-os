@@ -1,0 +1,70 @@
+{
+  "contractVersion": "3",
+  "jobId": "job_01K7B00000000000000000CM01",
+  "op": "clip",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "nonce": "n_clipmedia01",
+  "purpose": "clip shot_01K7B00000000000000000SH01",
+  "node": {
+    "kind": "video",
+    "id": "video_01K7B00000000000000000VD01"
+  },
+  "parentIds": [],
+  "input": {
+    "shot": {
+      "id": "shot_01K7B00000000000000000SH01",
+      "kind": "shot",
+      "duration_s": 5,
+      "action": "The bottle opens in golden light.",
+      "camera": {
+        "size": "wide",
+        "angle": "eye_level",
+        "movement": "static"
+      },
+      "refs": []
+    },
+    "ratio": "16:9",
+    "media": [
+      {
+        "id": "media_01K7B0000000000000000000MV",
+        "kind": "video",
+        "asset": {
+          "sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "url": "https://cdn.napkin.test/in/sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "mime": "video/mp4"
+        },
+        "fileName": "run-ref.mp4",
+        "title": "run-ref",
+        "durationS": 12.4,
+        "use": "motion",
+        "window": {
+          "inS": 2,
+          "outS": 7
+        }
+      },
+      {
+        "id": "media_01K7B0000000000000000000MA",
+        "kind": "audio",
+        "asset": {
+          "sha256": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "url": "https://cdn.napkin.test/in/sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "mime": "audio/mpeg"
+        },
+        "fileName": "vo-take.mp3",
+        "title": "vo-take",
+        "durationS": 20.3,
+        "use": "voice",
+        "window": {
+          "inS": 3.1,
+          "outS": 7
+        },
+        "hasSpeech": true,
+        "words": "Every morning, the same hill."
+      }
+    ]
+  },
+  "modelChoice": {
+    "provider": "runway",
+    "model": "wan3"
+  }
+}

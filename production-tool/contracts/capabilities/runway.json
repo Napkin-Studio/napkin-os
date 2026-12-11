@@ -1032,7 +1032,8 @@
         ]
       },
       "promptMax": 6000,
-      "promptUnit": "utf16"
+      "promptUnit": "utf16",
+      "media": { "video": { "max": 3, "totalS": 15, "withFrame": false, "withoutFrame": true }, "audio": { "max": 3, "totalS": 15, "withFrame": true, "withoutFrame": true, "needsWords": true } }
     },
     "gemini_omni_flash_1.1": {
       "maker": "google",
@@ -1065,7 +1066,8 @@
         ]
       },
       "promptMax": 4000,
-      "promptUnit": "utf16"
+      "promptUnit": "utf16",
+      "media": { "video": { "max": 3, "totalS": 10, "withFrame": false, "withoutFrame": true } }
     },
     "wan3": {
       "maker": "alibaba",
@@ -1104,7 +1106,8 @@
         ]
       },
       "promptMax": 20000,
-      "promptUnit": "utf16"
+      "promptUnit": "utf16",
+      "media": { "video": { "max": 5, "totalS": 15, "withFrame": true, "withoutFrame": true }, "audio": { "max": 5, "totalS": 15, "withFrame": true, "withoutFrame": true } }
     },
     "seedance2_5": {
       "maker": "bytedance",
@@ -1153,7 +1156,8 @@
         ]
       },
       "promptMax": 15000,
-      "promptUnit": "utf16"
+      "promptUnit": "utf16",
+      "media": { "video": { "max": 10, "totalS": 30, "withFrame": false, "withoutFrame": true }, "audio": { "max": 10, "totalS": 30, "withFrame": true, "withoutFrame": true } }
     },
     "seedance2_fast": {
       "maker": "bytedance",
@@ -1177,7 +1181,8 @@
       "audioParam": true,
       "pricing": {"unit": "second", "credits": 29, "source": ["`seedance2_fast` (480p/720p) | 29 credits per second"]},
       "promptMax": 3500,
-      "promptUnit": "utf16"
+      "promptUnit": "utf16",
+      "media": { "video": { "max": 3, "totalS": 15, "withFrame": false, "withoutFrame": true }, "audio": { "max": 3, "totalS": 15, "withFrame": true, "withoutFrame": true } }
     },
     "seedream5.5_layers": {
       "maker": "bytedance",

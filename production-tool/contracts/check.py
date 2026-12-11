@@ -82,6 +82,17 @@ def document_rules(doc: dict, layers: bool = True) -> list[str]:
             why = link_problem(link, boards, media_kinds)
             if why:
                 problems.append(f"links[{lid}]: {why}")
+    media = doc.get("media") or {}
+    for lid, link in (doc.get("links") or {}).items():
+        w = link.get("window") if isinstance(link, dict) else None
+        if not w:
+            continue
+        if link["from"]["kind"] != "media":
+            problems.append(f"links[{lid}]: only a media file's link has a window")
+        elif w["out_s"] <= w["in_s"]:
+            problems.append(f"links[{lid}]: its window ends before it starts")
+        elif w["out_s"] > (media.get(link["from"]["id"]) or {}).get("duration_s", float("inf")) + 1e-3:
+            problems.append(f"links[{lid}]: its window runs past the file's length")
     for qid, ask in (doc.get("asks") or {}).items():
         if isinstance(ask, dict) and ask.get("question", {}).get("id") != qid:
             problems.append(f"asks[{qid}]: its question's id is not its key")

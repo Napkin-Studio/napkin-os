@@ -1936,7 +1936,7 @@
         "media": {
           "type": "array",
           "maxItems": 6,
-          "description": "Video and audio files the person brought (features/pt-media-inputs.clan), by their media node. read: exactly one, the file Nell reads (a video: up to 6 stills and a card; an audio file: no model hears it, so its words are the person's). Added 2026-12-11 (additive); a clip's media sent as themselves (use, window) come with part 2.",
+          "description": "Video and audio files the person brought (features/pt-media-inputs.clan), by their media node. read: exactly one, the file Nell reads (a video: up to 6 stills and a card; an audio file: no model hears it, so its words are the person's). Added 2026-12-11 (additive); a clip's motion and voice go as themselves (window: the part that goes) to a model whose capability sheet `media` block takes them, and as words everywhere else.",
           "items": {
             "type": "object",
             "properties": {
@@ -1947,6 +1947,13 @@
               "title": { "type": "string", "minLength": 1, "maxLength": 120 },
               "durationS": { "type": "number", "minimum": 0 },
               "use": { "enum": ["input", "motion", "track", "voice"], "description": "How it is linked into the node the job is made from; absent on a read." },
+              "window": {
+                "type": "object",
+                "description": "The part of the file that goes (part 2): from inS to outS seconds, set in the Shot Booth. The relay cuts it once (stitch cut mode, cached by the file's sha256 and the window) before a job sends it; absent: the whole file.",
+                "properties": { "inS": { "type": "number", "minimum": 0 }, "outS": { "type": "number", "exclusiveMinimum": 0 } },
+                "required": ["inS", "outS"],
+                "additionalProperties": false
+              },
               "hasSpeech": { "type": "boolean" },
               "words": { "type": "string", "minLength": 1, "maxLength": 4000, "description": "The words in it that matter, typed by the person." }
             },

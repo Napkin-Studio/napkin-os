@@ -2048,6 +2048,13 @@
         "label": {
           "type": "string",
           "maxLength": 80
+        },
+        "window": {
+          "type": "object",
+          "description": "A media file's link only (features/pt-media-inputs.clan, part 2): the part of the file that goes with jobs from the target, from in_s to out_s seconds, set in the Shot Booth. Absent: the whole file.",
+          "properties": { "in_s": { "type": "number", "minimum": 0 }, "out_s": { "type": "number", "exclusiveMinimum": 0 } },
+          "required": ["in_s", "out_s"],
+          "additionalProperties": false
         }
       },
       "required": [

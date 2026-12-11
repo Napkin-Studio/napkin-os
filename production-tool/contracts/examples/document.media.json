@@ -133,7 +133,11 @@
         "kind": "video",
         "id": "video_01K7A000000000000000000004"
       },
-      "role": "motion"
+      "role": "motion",
+      "window": {
+        "in_s": 2,
+        "out_s": 7
+      }
     },
     "link_01K7A00000000000000000MA01": {
       "id": "link_01K7A00000000000000000MA01",
