@@ -407,6 +407,13 @@
   ],
   "additionalProperties": false,
   "$defs": {
+    "researchLine": {
+      "type": "object",
+      "description": "One line of a Research node's report (a summary line or a section's claim) and what it rests on, as the report tags it ('F3 · 2 pins').",
+      "properties": { "text": { "type": "string", "minLength": 1, "maxLength": 400 }, "tag": { "type": "string", "maxLength": 60 } },
+      "required": ["text"],
+      "additionalProperties": false
+    },
     "v": {
       "type": "integer",
       "minimum": 1,
@@ -2347,7 +2354,7 @@
               "description": "The brief's OS document id (its library path, doc-…): what GET /api/t/{tenant}/d/{doc}/data reads and the shell opens (/?open=<id>)."
             },
             "app_id": {
-              "enum": ["ie.napkin.brief-maker", "ie.napkin.territories", "ie.napkin.ideation"]
+              "enum": ["ie.napkin.brief-maker", "ie.napkin.territories", "ie.napkin.ideation", "ie.napkin.campaign-research"]
             },
             "data_sha256": {
               "$ref": "common.schema.json#/$defs/sha256",
@@ -2425,6 +2432,69 @@
             "gaps": { "type": "integer", "minimum": 0 }
           },
           "required": ["id", "name", "thought"],
+          "additionalProperties": false
+        },
+        "research": {
+          "type": "object",
+          "description": "A Research node (features/pt-upstream-node-open.clan; owner 2026-12-11): a Research Tool document (source.app_id ie.napkin.campaign-research), frozen at the version taken, as the Research Tool's report says it: its headline and summary, what the client asked, the findings kept (verified and proposed; rejected ones are counted, never copied) and the report's sections. Words only: never the facts, their sources or pins. Its spine is empty: it is not the node's brief and never displaces one; linked into a node, jobs read its headline and kept findings as a background document (relay-api input.context, kind document).",
+          "properties": {
+            "client": { "type": "string", "maxLength": 120 },
+            "headline": { "type": "string", "maxLength": 400 },
+            "headline_tag": { "type": "string", "maxLength": 60, "description": "What the headline rests on, as the report tags it ('F2 · F3')." },
+            "summary": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/researchLine" } },
+            "ask": {
+              "type": "array",
+              "maxItems": 10,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": { "type": "string", "minLength": 1, "maxLength": 60 },
+                  "value": { "type": "string", "maxLength": 400 },
+                  "said": { "type": "string", "maxLength": 40, "description": "Where the Research Tool says it came from: You said, We inferred, Confirmed." },
+                  "wide": { "type": "boolean" }
+                },
+                "required": ["label", "value"],
+                "additionalProperties": false
+              }
+            },
+            "findings": {
+              "type": "array",
+              "maxItems": 12,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "n": { "type": "integer", "minimum": 1, "description": "Its number in the report (Finding 3)." },
+                  "statement": { "type": "string", "minLength": 1, "maxLength": 500 },
+                  "status": { "enum": ["verified", "proposed"] },
+                  "confidence": { "enum": ["high", "medium", "low"] }
+                },
+                "required": ["n", "statement", "status"],
+                "additionalProperties": false
+              }
+            },
+            "rejected": { "type": "integer", "minimum": 0, "description": "Findings the research rejected: counted, never copied, never sent." },
+            "sections": {
+              "type": "array",
+              "maxItems": 12,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "eyebrow": { "type": "string", "maxLength": 120, "description": "'01 — Market structure · IE · GB'." },
+                  "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+                  "claims": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/researchLine" } },
+                  "gaps": {
+                    "type": "array",
+                    "maxItems": 4,
+                    "items": { "type": "object", "properties": { "text": { "type": "string", "minLength": 1, "maxLength": 300 }, "note": { "type": "string", "maxLength": 300 } }, "required": ["text"], "additionalProperties": false }
+                  }
+                },
+                "required": ["title"],
+                "additionalProperties": false
+              }
+            },
+            "not_researched": { "type": "array", "maxItems": 6, "items": { "type": "string", "maxLength": 300 } },
+            "pins": { "type": "integer", "minimum": 0, "description": "Facts pinned behind the report." }
+          },
           "additionalProperties": false
         },
         "carries": {

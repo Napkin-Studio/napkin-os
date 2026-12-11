@@ -1,9 +1,8 @@
 /* The Brief node: Brief Maker's manila identity, so it reads as a document from another tool, in both themes
    (mock production-new-ui-v2 css/pt.css, the .bn-* rules; tokens --bm-manila* from app/src/shell/nui/tokens.css). */
-.bn-card { position: relative; height: 100%; box-sizing: border-box; background: #F3E8CC; border: 1px solid #C4AA75; border-radius: 3px 6px 6px 6px;
+.bn-card { position: relative; height: 100%; box-sizing: border-box; background: #F3E8CC; border: 1px solid #C4AA75; border-radius: 0 6px 6px 6px;
   box-shadow: 0 1px 0 rgba(255,255,255,.6) inset, 0 6px 18px -8px rgba(50,38,18,.25); color: #141413; display: flex; flex-direction: column; font-family: var(--font-ui); }
 .selected .bn-card { box-shadow: 0 0 0 2px #141413, 0 6px 18px -8px rgba(50,38,18,.25); }
-.bn-tab { position: absolute; top: -17px; left: -1px; height: 17px; padding: 0 9px; font: 600 9.5px/17px var(--font-mono); letter-spacing: .1em; background: #E7D5AC; border: 1px solid #C4AA75; border-bottom: 0; border-radius: 3px 3px 0 0; color: #3b2f17; }
 .bn-needs { position: absolute; top: -12px; right: 8px; padding: 2px 8px; border-radius: 999px; background: #B45309; color: #fff; font: 700 9px/1.4 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
 .bn-head { display: flex; align-items: baseline; gap: 8px; padding: 10px 12px 6px; border-bottom: 1px solid rgba(196,170,117,.6); }
 .bn-head b { font: 600 15px var(--font-serif); color: #141413; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -17,9 +16,8 @@
 .bn-link { color: #141413; text-decoration: underline; cursor: pointer; }
 
 /* The Booth on a selected Brief node: the source card and the read-only spine. */
-.bb-src { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid #C4AA75; border-radius: 6px; background: #F3E8CC; color: #141413; position: relative; margin-top: 8px; }
+.bb-src { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid #C4AA75; border-radius: 0 6px 6px 6px; background: #F3E8CC; color: #141413; position: relative; margin-top: 30px; }
 :root[data-theme='dark'] .bb-src { background: color-mix(in srgb, #E7D5AC 14%, var(--paper)); color: var(--ink); }
-.bb-src .tab { position: absolute; top: -9px; left: 10px; padding: 0 6px; background: #E7D5AC; border: 1px solid #C4AA75; border-radius: 3px; font: 600 9px/14px var(--font-mono); letter-spacing: .1em; color: #3b2f17; }
 .bb-src .t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .bb-src .t b { font: 600 16px var(--font-serif); }
 .bb-src .t small { font-size: 12px; color: inherit; opacity: .75; }
@@ -39,20 +37,18 @@
 .bb-acts { display: flex; gap: 6px; flex-wrap: wrap; }
 
 /* From Napkin: the agency's briefs as manila slips, Link or On the canvas. */
-.fn-list { display: flex; flex-direction: column; gap: 14px; margin-top: 12px; }
-.fn-row { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--bm-manila-line); background: color-mix(in srgb, var(--bm-manila) 45%, var(--paper)); border-radius: 6px; position: relative; }
+.fn-list { display: flex; flex-direction: column; gap: 34px; margin-top: 30px; }
+.fn-row { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--bm-manila-line); background: color-mix(in srgb, var(--bm-manila) 45%, var(--paper)); border-radius: 0 6px 6px 6px; position: relative; }
 :root[data-theme='dark'] .fn-row { background: color-mix(in srgb, var(--bm-manila) 12%, var(--paper)); }
-.fn-row .tab { position: absolute; top: -9px; left: 10px; font: 600 9px/14px var(--font-mono); letter-spacing: .1em; padding: 0 6px; background: var(--bm-manila); border: 1px solid var(--bm-manila-line); border-bottom: 0; border-radius: 3px 3px 0 0; color: #3b2f17; }
 .fn-row .t { flex: 1; min-width: 0; }
 .fn-row .t b { display: block; font: 600 14px var(--font-serif); overflow-wrap: anywhere; }
 .fn-row .t small { color: var(--muted); font-size: 12px; }
 .fn-row .sp-btn { flex: none; }
 
 /* The Territories node: Territories' sage identity, so it reads as a document from another tool (mock territories-node-mock). */
-.tn-card { position: relative; height: 100%; box-sizing: border-box; background: #E6EEE9; border: 1px solid #9DB3A6; border-radius: 3px 6px 6px 6px; display: flex; flex-direction: column;
+.tn-card { position: relative; height: 100%; box-sizing: border-box; background: #E6EEE9; border: 1px solid #9DB3A6; border-radius: 0 6px 6px 6px; display: flex; flex-direction: column;
   box-shadow: 0 1px 0 rgba(255,255,255,.6) inset, 0 6px 18px -8px rgba(30,50,40,.3); color: #141413; font-family: var(--font-ui); }
 .selected .tn-card { box-shadow: 0 0 0 2px #141413, 0 6px 18px -8px rgba(30,50,40,.3); }
-.tn-tab { position: absolute; top: -17px; left: -1px; height: 17px; padding: 0 9px; font: 600 9.5px/17px var(--font-mono); letter-spacing: .1em; background: #CFDDD4; border: 1px solid #9DB3A6; border-bottom: 0; border-radius: 3px 3px 0 0; color: #243b2f; }
 .tn-head { display: flex; align-items: baseline; gap: 8px; padding: 10px 12px 6px; border-bottom: 1px solid rgba(157,179,166,.8); }
 .tn-head b { font: 600 15px var(--font-serif); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tn-head b::after { content: "."; color: #C9462A; }
@@ -79,7 +75,6 @@
    route (campaign) first, in the card's own rows on a sage panel; tinted into the paper in the dark theme, as .bb-src is. */
 .bb-src.route { border-color: #9DB3A6; background: #E6EEE9; }
 :root[data-theme='dark'] .bb-src.route { background: color-mix(in srgb, #CFDDD4 12%, var(--paper)); }
-.bb-src.route .tab { background: #CFDDD4; border-color: #9DB3A6; color: #243b2f; }
 .bb-route { border: 1px solid #9DB3A6; border-radius: 6px; background: #F4F8F5; padding: 10px 12px; color: #141413; }
 .bb-route .tn-ln { font-size: 14px; }
 .bb-route .tn-r { grid-template-columns: 84px 1fr; padding: 6px 0; font-size: 12.5px; }
@@ -91,3 +86,9 @@
 :root[data-theme='dark'] .bb-route .tn-r > span:first-child { color: #9CC0AC; }
 :root[data-theme='dark'] .bb-route .tn-wd i { background: transparent; border-color: color-mix(in srgb, #9DB3A6 55%, var(--paper)); }
 :root[data-theme='dark'] .bb-route .tn-pic small { color: var(--muted); }
+
+/* A node's tab is its tool's plate (features/pt-upstream-node-open.clan; owner 2026-12-11): the OS bottom line's own plate
+   (app/src/frame/frame.css: .fr-plate .fr-t-<tool>), never a ground of its own here. Placed on the card's top-left corner and
+   scaled down on this wrapper only (34 px → 24 px), so it stays the frame's plate. */
+.nd-plate { position: absolute; left: -1px; bottom: 100%; z-index: 2; display: flex; transform: scale(.7); transform-origin: 0 100%; pointer-events: none; }
+.nd-plate .fr-plate { cursor: default; }

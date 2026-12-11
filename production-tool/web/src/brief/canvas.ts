@@ -14,6 +14,8 @@ import type { OsBriefRead } from './os'
 
 /** The card's box on the canvas (the compact card; the Booth shows the whole spine). */
 const BRIEF_CARD = { w: 300, h: 132 } as const
+/** A Research node's card (brief/ResearchCard.tsx): its headline and two findings, as the report draws them. */
+export const RESEARCH_CARD = { w: 340, h: 330 } as const
 /** The gap between the Brief card and the Script it feeds. */
 const GAP = 72
 
@@ -63,7 +65,7 @@ export async function linkBrief(env: NodeEnv, briefId: Id, to: LinkEndpoint): Pr
  */
 export async function bringBrief(env: NodeEnv, read: OsBriefRead, how: 'link' | 'spinoff' = 'spinoff'): Promise<{ briefId: Id; el: CanvasElement }> {
   const brief = briefFromDocument(env.doc.get(), read.documentId) ?? (await addBrief(env.doc, newBrief(read, how)))
-  const el = placeBrief(env, brief.id)
+  const el = placeBrief(env, brief.id, undefined, brief.research ? RESEARCH_CARD : BRIEF_CARD)
   env.canvas.select([])
   return { briefId: brief.id, el }
 }

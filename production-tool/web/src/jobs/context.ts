@@ -6,7 +6,7 @@
 //   sizes, so Dex and the layout read one brand: a palette's swatches, a typography ref's font and use, a brand
 //   rule's do, don't or tone.
 // - The documents linked into the node (and, for a shot, into its storyboard and the videos it renders), by their
-//   excerpt: background only.
+//   excerpt: background only. A linked Research node goes the same way: its headline and kept findings (brief/research.ts).
 // Linked notes are already the person's words (linkedText.ts) and the brief is input.brief (brief/model.ts), so
 // neither is repeated here, except for the size planner (resize step plan), which reads no input.text: its linked
 // notes go here as `note` items, and the logo is described as a brand rule (features/art-director.clan, decision B).
@@ -18,6 +18,7 @@ import { scopeOf } from '../model/scope'
 import { refName, refsList } from '../model/selectors'
 import { linkedTexts, readers } from './linkedText'
 import { brandClanForJob, brandClanScope, brandClanWords } from '../brandClan/model'
+import { researchBackground } from '../brief/research'
 
 type Doc = ProductionDocument
 
@@ -202,6 +203,18 @@ function documentItems(d: Doc, node: LinkEndpoint, from: readonly LinkEndpoint[]
   const out: Item[] = []
   for (const n of readers(d, node, from)) {
     for (const it of scopeOf(d, n)) {
+      // A linked Research node (features/pt-upstream-node-open.clan; owner 2026-12-11): its headline and kept findings, verified and
+      // proposed (never rejected), as a background document, the way a linked PDF goes.
+      if (it.kind === 'brief' && it.research && it.via !== 'mention' && !seen.has(it.id)) {
+        seen.add(it.id)
+        const b = d.briefs?.[it.id]
+        const bg = b ? researchBackground(b) : undefined
+        if (b && bg) out.push({
+          ctx: { kind: 'document', title: cut(bg.title, 200), text: cut(bg.text, TEXT_MAX) },
+          row: { kind: 'document', ref: b.id, ...(it.linkId ? { link_id: it.linkId } : {}), used_as: 'background research', included: true, text: cut(bg.title, 200) },
+        })
+        continue
+      }
       if (it.kind !== 'document' || it.via === 'mention' || seen.has(it.id)) continue
       seen.add(it.id)
       const doc = d.documents?.[it.id]
