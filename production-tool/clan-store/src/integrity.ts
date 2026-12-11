@@ -6,7 +6,7 @@
 import common from '../../contracts/common.schema.json'
 import { isValidRank } from './rank'
 import { windowProblem } from './time'
-import { LAYER_MAPS, MAP_NAMES, type Doc, type Entity } from './types'
+import { LAYER_MAPS, MAP_NAMES, MEDIA_MAPS, type Doc, type Entity } from './types'
 
 interface Endpoint { kind: string; id: string }
 interface Rule {
@@ -17,6 +17,8 @@ interface Rule {
   per_source?: 'one'
   system?: boolean
   board_purpose?: string
+  /** The rule holds only for a media file of this kind (features/pt-media-inputs.clan). */
+  media_kind?: 'video' | 'audio'
 }
 export const LINK_RULE = common.$defs.linkRule.const as { generating: string[]; rules: Rule[] }
 type RoleLine = { payload: 'image' | 'swatches' | 'font' | 'rule' | 'document' }
@@ -28,16 +30,24 @@ export const MAX_PROSE_BYTES = 64 * 1024
 /** The map each document-entity endpoint kind lives in. group, note and ink are canvas things; a text is in texts (README item 20). */
 export const ENDPOINT_MAP: Record<string, string | null> = {
   board: 'boards', script: 'scripts', storyboard: 'storyboards', video: 'videos', ref: 'refs', key: 'keys', frame: 'frames', render: 'renders',
-  sketch: 'sketches', document: 'documents', format_set: 'format_sets', shot: 'shots', text: 'texts', brief: 'briefs', brand_clan: 'brand_clans', group: null, note: null, ink: null,
+  sketch: 'sketches', document: 'documents', format_set: 'format_sets', shot: 'shots', text: 'texts', brief: 'briefs', brand_clan: 'brand_clans', media: 'media', group: null, note: null, ink: null,
 }
 
 /** The first rule that allows a link from `from` to `to` as `role`, or why none does (in the canvas's words). */
-export function linkRuleFor(from: string, to: string, role: string, boardPurpose?: string): { rule: Rule } | { refused: string } {
+export function linkRuleFor(from: string, to: string, role: string, boardPurpose?: string, mediaKind?: string): { rule: Rule } | { refused: string } {
   for (const rule of LINK_RULE.rules) {
     if (!rule.from.includes(from) || !rule.to.includes(to) || !rule.roles.includes(role)) continue
     if (rule.board_purpose && boardPurpose !== rule.board_purpose) continue
+    if (rule.media_kind && mediaKind !== rule.media_kind) continue
     return { rule }
   }
+  // A media file (features/pt-media-inputs.clan): nothing feeds one, and each kind has its own uses.
+  if (to === 'media') return { refused: 'Nothing feeds a media file: it is an input only.' }
+  if (from === 'media' && !mediaKind) return { refused: 'its media file is not in the document' }
+  if (from === 'media' && LINK_RULE.rules.some((r) => r.from.includes(from) && r.to.includes(to) && r.media_kind === mediaKind)) {
+    return { refused: `A ${mediaKind ?? 'media'} file does not feed a ${to} as ${role}.` }
+  }
+  if (from === 'media') return { refused: `A ${mediaKind ?? 'media'} file cannot feed a ${to}.` }
   // A Film feeds a script, a storyboard, a film or a sketch area as an input (features/pt-link-anything.clan), and a set as its master.
   if (from === 'video' && !['script', 'storyboard', 'video', 'sketch', 'format_set'].includes(to)) return { refused: 'A video feeds only a script, a storyboard, a video or a sketch area, or a cut-down set as its master.' }
   if (['ref', 'document', 'brief', 'brand_clan'].includes(to)) return { refused: `Nothing feeds a ${to}: it is an input only.` }
@@ -92,8 +102,9 @@ export function integrity(doc: Doc): string[] {
   const say = (s: string) => p.push(s)
 
   // Keys are ids; no key holds '.', '[', ']' or '#'; ranks are valid; prose fits. The layer maps (features/delayering.clan)
-  // are optional and not made with a new document, so they are not among MAP_NAMES.
-  for (const map of [...MAP_NAMES, ...LAYER_MAPS]) {
+  // and the media map (features/pt-media-inputs.clan) are optional and not made with a new document, so they are not among
+  // MAP_NAMES.
+  for (const map of [...MAP_NAMES, ...LAYER_MAPS, ...MEDIA_MAPS]) {
     for (const [k, e] of entities(doc, map)) {
       if (/[.[\]#]/.test(k)) say(`${map}: the key ${JSON.stringify(k)} holds '.', '[', ']' or '#'`)
       if (e.id !== k) say(`${map}[${k}]: its id is ${JSON.stringify(e.id)}, not its key`)
@@ -134,11 +145,12 @@ export function integrity(doc: Doc): string[] {
 
   // Links: allowed, endpoints present, within their limits, no loops.
   const boards = Object.fromEntries(entities(doc, 'boards').map(([id, b]) => [id, b.purpose as string]))
+  const mediaKinds = Object.fromEntries(entities(doc, 'media').map(([id, m]) => [id, m.kind as string]))
   const links = entities(doc, 'links').map(([, l]) => l as unknown as Entity & { from: Endpoint; to: Endpoint; role: string })
   const perTarget = new Map<string, number>()
   const perPair = new Map<string, number>()
   for (const l of links) {
-    const found = linkRuleFor(l.from.kind, l.to.kind, l.role, boards[l.from.id])
+    const found = linkRuleFor(l.from.kind, l.to.kind, l.role, boards[l.from.id], mediaKinds[l.from.id])
     if ('refused' in found) {
       say(`links[${l.id}]: ${found.refused}`)
       continue

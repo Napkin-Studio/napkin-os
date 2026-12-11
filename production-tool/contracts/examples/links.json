@@ -326,6 +326,82 @@
       "to": "shot",
       "role": "note",
       "ok": false
+    },
+    {
+      "from": "media",
+      "media_kind": "video",
+      "to": "shot",
+      "role": "motion",
+      "ok": true
+    },
+    {
+      "from": "media",
+      "media_kind": "video",
+      "to": "storyboard",
+      "role": "input",
+      "ok": true
+    },
+    {
+      "from": "media",
+      "media_kind": "video",
+      "to": "sketch",
+      "role": "input",
+      "ok": true
+    },
+    {
+      "from": "media",
+      "media_kind": "video",
+      "to": "script",
+      "role": "motion",
+      "ok": false
+    },
+    {
+      "from": "media",
+      "media_kind": "video",
+      "to": "video",
+      "role": "voice",
+      "ok": false
+    },
+    {
+      "from": "media",
+      "media_kind": "audio",
+      "to": "video",
+      "role": "track",
+      "ok": true
+    },
+    {
+      "from": "media",
+      "media_kind": "audio",
+      "to": "shot",
+      "role": "voice",
+      "ok": true
+    },
+    {
+      "from": "media",
+      "media_kind": "audio",
+      "to": "shot",
+      "role": "track",
+      "ok": false
+    },
+    {
+      "from": "media",
+      "media_kind": "audio",
+      "to": "sketch",
+      "role": "input",
+      "ok": false
+    },
+    {
+      "from": "media",
+      "media_kind": "audio",
+      "to": "storyboard",
+      "role": "motion",
+      "ok": false
+    },
+    {
+      "from": "script",
+      "to": "media",
+      "role": "input",
+      "ok": false
     }
   ]
 }

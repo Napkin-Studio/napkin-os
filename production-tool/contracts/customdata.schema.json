@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://napkin.ie/production-tool/contracts/customdata.schema.json",
   "title": "Excalidraw customData on the canvas",
-  "description": "Every element the tool owns carries one of these in customData. Every id is also the id in the document (document.schema.json), so the canvas and the record cannot drift apart. Elements without customData are the person's own drawing. A node of a document entity (board, sketch area, script, storyboard, video, link, document, format set, suggestion) carries only {kind, id}: everything else about it is in the document. Contract 3 drops pin (unused).",
+  "description": "Every element the tool owns carries one of these in customData. Every id is also the id in the document (document.schema.json), so the canvas and the record cannot drift apart. Elements without customData are the person's own drawing. A node of a document entity (board, sketch area, script, storyboard, video, link, document, media file, format set, suggestion) carries only {kind, id}: everything else about it is in the document. Contract 3 drops pin (unused).",
   "oneOf": [
     {
       "type": "object",
@@ -244,6 +244,24 @@
         "id": {
           "type": "string",
           "pattern": "^link_[0-9A-HJKMNP-TV-Z]{26}$"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "title": "media: a Video file or Audio file node (features/pt-media-inputs.clan)",
+      "properties": {
+        "kind": {
+          "const": "media"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^media_[0-9A-HJKMNP-TV-Z]{26}$"
         }
       },
       "required": [
