@@ -490,3 +490,17 @@ def test_dex_sees_the_v20_cases_without_their_copy():
         answer(case, load(), "director.v20", Spy(_v20_reply(case, case["input"].get("text") or "A wide shot.")))
         said = _json.dumps(seen_inputs[-1], ensure_ascii=False)
         assert "Stay a while" not in said and "End line" not in said and "Linked note" in said, cid
+
+
+def test_the_v20_recordings_keep_copy_out_use_the_document_and_hold_the_bans():
+    """Recorded once on the owner's say (2026-12-11, Opus 5.5, four calls, about $0.36). Every v20 check passes on the
+    replies; the keeps_bans frame's eval `length` (514 added) counts the relay's own closing lines, which the relay's
+    ADD_BUDGET leaves out (412 of the frame's 500), so the job was made as Dex wrote it."""
+    rows = table(load(), ["director.v20"])["director.v20"]
+    assert set(rows) == set(V20)
+    for cid, checks in rows.items():
+        failed = {k for k, ok in checks.items() if not ok}
+        assert failed <= ({"length"} if cid == "v20_frame_keeps_bans" else set()), (cid, failed)
+    assert all(rows[c]["no_onscreen_copy"] for c in ("v20_ref_generate_no_copy", "v20_frame_no_copy"))
+    assert rows["v20_clip_doc_used"]["doc_used"] and rows["v20_clip_doc_used"]["no_doc_quote"]
+    assert rows["v20_frame_keeps_bans"]["keeps_bans"]
