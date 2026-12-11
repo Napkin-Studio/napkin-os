@@ -5,7 +5,7 @@ import { cardsFromRationale, type SeenCard } from '../../../clan-store/src/attri
 import { Thumbs } from '../dogfood/Dogfood'
 import type { Kind } from '../model/lineage'
 import type { ProductionDocument } from '../contracts/types'
-import { aboutItem, entryKind, jobCost, jobOf, kindOf, offeredPictures, plainWords, readable, timeOf, who, type ChainLike, type HistoryItem } from './historyItems'
+import { aboutItem, entryKind, jobCost, jobOf, kindOf, offeredPictures, plainWords, readable, timeOf, who, type ChainLike, type HistoryItem, type OfferedPictures } from './historyItems'
 import { AgentFigure } from './agents/AgentFigure'
 import type { CastKey } from './agents/cast'
 import { initials } from './chrome/panels'
@@ -46,13 +46,12 @@ export function HistoryList({ entries, me, myName, item, kind, doc, tree = false
             {why && <div className="history-why muted" title={why}>{readable(why)}</div>}
             {offer && (
               <div className="history-saw history-added" aria-label="Pictures Claude could add">
-                <div className="history-added-head">{offer.added.length ? `Claude added ${offer.added.length} of ${offer.offered} offered ${offer.offered === 1 ? 'picture' : 'pictures'}` : `Claude added none of ${offer.offered} offered ${offer.offered === 1 ? 'picture' : 'pictures'}`}{offer.left > 0 && offer.added.length > 0 ? ` · ${offer.left} left out` : ''}</div>
+                <div className="history-added-head">{offerHead(offer)}</div>
                 {offer.added.length > 0 && (
                   <ul>
                     {offer.added.map((a) => (
                       <li key={a.tag}>
-                        <span className="history-saw-tag">@{a.tag}</span>{a.label && <> <span className="faint">{a.label}</span></>}
-                        <div className="history-saw-line">{a.why}</div>
+                        {offer.rule ? 'Added' : 'Claude added'} <span className="history-saw-tag">@{a.tag}</span> · {a.why}{a.label && <> <span className="faint">({a.label})</span></>}
                       </li>
                     ))}
                   </ul>
@@ -95,4 +94,13 @@ export function HistoryList({ entries, me, myName, item, kind, doc, tree = false
       })}
     </ol>
   )
+}
+
+/** "Claude added 1 of 10 offered pictures · left out 9 (2 not looked at yet)", or, without Claude, the fixed rule's. */
+function offerHead(o: OfferedPictures): string {
+  const pics = `${o.offered} offered ${o.offered === 1 ? 'picture' : 'pictures'}`
+  const who = o.rule ? 'Without Claude, the view the camera asks for went' : 'Claude added'
+  const head = o.added.length ? (o.rule ? `${who}: ${o.added.length} of ${pics}` : `${who} ${o.added.length} of ${pics}`) : `${o.rule ? 'Without Claude, none' : 'Claude added none'} of ${pics}`
+  const left = o.left > 0 ? ` · left out ${o.left}${o.unseen ? ` (${o.unseen} not looked at yet)` : ''}` : ''
+  return head + left
 }

@@ -957,7 +957,7 @@
         "refs": {
           "type": "array",
           "maxItems": 14,
-          "description": "Every image input, in the order chosen, each with its role: the director writes refRoleTable's prompt_line for it. The relay gives each a wire tag (relay/names.py) before the director sees the job.",
+          "description": "The pictures the job was asked to send, at most 14 (what one provider request takes), in the order chosen, each with its role: the director writes refRoleTable's prompt_line for it. Every one is required: the shot's or the person's words name it (a bare @key is its front), it is linked straight into the shot or node, or it is kept from the take being remade; a frame or a clip may not leave one out or swap it for another picture. Candidates nobody asked for go in `offered` (features/pt-claude-picks.clan; refs[].optional went with it). The relay gives each a wire tag (relay/names.py) before the director sees the job.",
           "items": {
             "type": "object",
             "properties": {
@@ -987,10 +987,6 @@
                 "type": "string",
                 "maxLength": 60,
                 "description": "The ref's free label ('Maya's beach outfit')."
-              },
-              "optional": {
-                "const": true,
-                "description": "Offered, not asked for (owner 2026-10-15, features/canvas-nodes.clan): in the node's scope but not named by the shot's words or linked into the shot. The director may send it only as an addition that gives a definite advantage, listed in its output's `added` with why; the relay strips one sent without a reason. Absent: required, the job sends it (a frame or a clip may not leave it out or swap it for another picture)."
               }
             },
             "required": [
@@ -998,6 +994,55 @@
               "role",
               "kind",
               "asset"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "offered": {
+          "type": "array",
+          "maxItems": 40,
+          "description": "Candidates nobody asked for (features/pt-claude-picks.clan, owner 2026-12-11): every other picture in the job's scope (a named key's other views, references on a board linked into the storyboard or up its chain, a linked Film's frames), each with where it came from, up to the per-op limit (40; config director.offerMax lowers it, 0 turns offering off). Never counted against refs' 14. The relay cards each one (cards.py) and Dex reads the card, never the picture; Dex sends one only with a reason, listed in its output's `added`, within the room the routed model has left after the required refs and the reserved pictures (relay/picks.py room). Without Claude the relay adds, for each required character front, the offered view that matches the shot's camera words (relay/picks.py fallback_picks), and nothing else. Absent or empty: nothing is offered (the send tray's switch is off, or nothing else is in scope).",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "common.schema.json#/$defs/id",
+                "description": "The ref id for a named image, else the frame's or the scope item's id."
+              },
+              "name": {
+                "$ref": "common.schema.json#/$defs/refName",
+                "description": "key_variant for a named image; absent for an unnamed picture (the relay numbers those in_1, in_2… after the refs)."
+              },
+              "role": {
+                "$ref": "common.schema.json#/$defs/refRole"
+              },
+              "kind": {
+                "enum": [
+                  "drawing",
+                  "picture",
+                  "generated"
+                ]
+              },
+              "asset": {
+                "$ref": "common.schema.json#/$defs/assetRef"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 60
+              },
+              "from": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "description": "Where it came from, in words the person and Claude read: 'view of @maeve', 'on the linked Locations board', 'Film · First Light · shot 2', 'linked into the storyboard'."
+              }
+            },
+            "required": [
+              "id",
+              "role",
+              "kind",
+              "asset",
+              "from"
             ],
             "additionalProperties": false
           }

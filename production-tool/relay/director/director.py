@@ -260,8 +260,8 @@ def _clip_frame_only(job: dict, op: str, sheet: dict) -> None:
         job["refs"] = []
 
 
-# The ops whose refs are a shot's (owner 2026-10-15, features/canvas-nodes.clan): the pictures its words
-# name and those linked into it are required; the rest of its scope comes `optional`.
+# The ops whose refs are a shot's (owner 2026-10-15, features/canvas-nodes.clan): every input ref is required (the words
+# name it, or it is linked into the shot); candidates nobody asked for come in input.offered (features/pt-claude-picks.clan).
 SHOT_OPS = ("frame", "clip")
 
 
@@ -278,27 +278,34 @@ def _refs_go(op: str, job: dict, sheet: dict) -> bool:
 
 def _hold_refs(op: str, job: dict, payload: dict, output: dict, sheet: dict) -> None:
     """The references a shot sends are the ones asked for (owner 2026-10-15: "instead of just using
-    '@samurai' [it] used different references for the frames, unless it offers a definite advantage").
+    '@samurai' [it] used different references for the frames, unless it offers a definite advantage"), plus the
+    candidates Dex picks (features/pt-claude-picks.clan).
 
-    - A frame or clip that can carry refs sends every required input ref (one without `optional`):
-      an answer that leaves one out, or swaps it for another picture, is refused, and the relay then
-      makes the job as written (the passthrough sends exactly the required refs).
-    - An optional ref goes only with a reason in `added`; one sent without is taken out (its @tag is
-      then said in words, below), and `added` keeps only the optional refs the job sends.
+    - A frame or clip that can carry refs sends every input ref (all required): an answer that leaves one out, or
+      swaps it for another picture, is refused, and the relay then makes the job as written (the passthrough sends
+      the required refs and the fixed rule's view).
+    - A candidate from input.offered goes only with a reason in `added`; one sent without is taken out (its @tag is
+      then said in words, below), and `added` keeps only the candidates the job sends.
+    - The additions are held to the room the routed model has left (picks.room), in the order `added` lists them:
+      the last ones past it are taken out too.
     """
+    import picks
     refs_in = payload.get("refs") or []
-    optional = {r["asset"]["sha256"] for r in refs_in if r.get("optional")}
+    offered = {r["asset"]["sha256"] for r in payload.get("offered") or []}
     if op in SHOT_OPS and _refs_go(op, job, sheet):
         sent = {r["sha256"] for r in job.get("refs") or []}
-        missing = [r for r in refs_in if not r.get("optional") and r["asset"]["sha256"] not in sent]
+        missing = [r for r in refs_in if r["asset"]["sha256"] not in sent]
         if missing:
             r = missing[0]
             raise DirectorError(f"left out @{r.get('tag') or r.get('name') or r['id']}, which the shot asks for")
-    why = {a["name"]: a["why"].strip() for a in output.get("added") or [] if (a.get("why") or "").strip()}
-    job["refs"] = [r for r in job.get("refs") or [] if r["sha256"] not in optional or r["name"] in why]
-    added = [{"name": r["name"], "why": why[r["name"]][:120]} for r in job["refs"] if r["sha256"] in optional]
+    listed = [a for a in output.get("added") or [] if (a.get("why") or "").strip()]
+    why = {a["name"]: a["why"].strip() for a in listed}
+    job["refs"] = [r for r in job.get("refs") or [] if r["sha256"] not in offered or r["name"] in why]
+    job["refs"], _ = picks.hold_room(job["refs"], [a["name"] for a in listed], offered, picks.room(op, payload, effective_sheet(sheet, op, job.get("model"))))
+    sent_names = {r["name"] for r in job["refs"] if r["sha256"] in offered}
+    added = [{"name": a["name"], "why": why[a["name"]][:120]} for a in listed if a["name"] in sent_names]
     if added:
-        output["added"] = added
+        output["added"] = list({a["name"]: a for a in added}.values())
     else:
         output.pop("added", None)
 
@@ -499,6 +506,7 @@ def schema_for(op: str, schema: dict, payload: Optional[dict] = None) -> dict:
     brief). Every answer is still checked against the whole schema (_check)."""
     payload = payload or {}
     props = dict(schema.get("properties") or {})
+    props.pop("left", None)  # the relay's own (features/pt-claude-picks.clan), never Dex's
     if op == "shot_list":
         for k in ("providerJob", "frameEdit", "added"):
             props.pop(k, None)
@@ -980,7 +988,7 @@ def _without_dialogue(op: str, payload: dict) -> dict:
 class Director:
     def __init__(self, model_port: ModelPort, prompt_dir: Path, sheets: dict, *,
                  per_click_model: Optional[str] = None, shot_list_model: Optional[str] = None,
-                 prompt_version: str = "director.v20", contracts: Path = CONTRACTS):
+                 prompt_version: str = "director.v21", contracts: Path = CONTRACTS):
         """No model ids: the port's own (its default route, resolved for its wire), never a bare id that one
         wire refuses (UAT 2026-11-18: "claude-sonnet-5-5" is not a Bedrock id). The relay passes its own
         (director/claude.py PER_CLICK, SHOT_LIST)."""
@@ -1096,6 +1104,10 @@ class Director:
         seen = list(images or []) if op in IMAGE_SEEN_OPS else []
         if seen and pictures:
             ask["pictures"] = pictures
+        if sheet and payload.get("offered"):
+            # The room the routed model has left for the candidates (features/pt-claude-picks.clan): held after Dex too.
+            import picks
+            ask["room"] = picks.room(op, payload, effective_sheet(sheet, op, sheet["ops"][op]["model"]))
         if op == "shot_list" and clip_model:
             ask["clipModel"] = clip_model
         # kept on the job even when Dex fails (R2-3): what Dex was given, with what each picture was (never its bytes)
@@ -1155,6 +1167,7 @@ class Director:
             raise DirectorError("; ".join(f"{'/'.join(map(str, e.path)) or '$'}: {e.message}" for e in errs[:5]))
         if output["op"] != op:
             raise DirectorError(f"answered op {output['op']!r} for {op!r}")
+        output.pop("left", None)  # the relay writes it after Dex (service._direct; features/pt-claude-picks.clan)
         if "providerJob" not in output:
             output.pop("added", None)  # additions are refs a provider job sends
         if op == "shot_list":
@@ -1232,7 +1245,7 @@ class Director:
             # obedient Dex already sent refs=[], so checking the output is too late. The web makes a storyboard
             # frame first (it carries the character); here we refuse rather than make a character-less clip.
             if not job.get("firstFrame") and not sheet["video"].get("refsWithoutFrame") and any(
-                    r.get("role") == "character" and not r.get("optional") for r in payload.get("refs") or []):
+                    r.get("role") == "character" for r in payload.get("refs") or []):
                 raise DirectorError(f"a clip with a character and no first frame cannot carry the character "
                                     f"on {job['model']}; make a storyboard frame first")
             # A take, a landing frame or a take's window (features/connected-video.clan): the frames, refs and
@@ -1274,7 +1287,7 @@ class Director:
         # A named input picture this job does not send (a model that takes no refs, Veo 3.1 Fast) is said
         # in words. A name in none of the input, or @current/@anchor/@previous without their picture (the
         # frame would lose its continuity), is still refused, and the relay makes the job as written.
-        given = {r.get("tag") for r in payload.get("refs") or [] if r.get("tag")}
+        given = {r.get("tag") for r in [*(payload.get("refs") or []), *(payload.get("offered") or [])] if r.get("tag")}
         job["prompt"] = TAG_IN_TEXT.sub(
             lambda m: m.group(0) if m.group(1) in names or m.group(1) not in given else unsent_in_words(m.group(0), []),
             job["prompt"])

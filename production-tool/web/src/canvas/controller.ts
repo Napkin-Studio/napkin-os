@@ -7,7 +7,7 @@
 
 import type { CanvasAdapter, CanvasAsset } from './core/canvasAdapter'
 import {
-  AGENCY_SHELF, type Ask, type Aspect, type CustomData, type Job, type JobInput, type JobInputRef, type Key, type LibraryEntry, type Mime, type NamedRef,
+  AGENCY_SHELF, type Ask, type Aspect, type CustomData, type Job, type JobInput, type JobInputRef, type JobOfferRef, type Key, type LibraryEntry, type Mime, type NamedRef,
   type BoardPurpose, type LinkEndpoint, type ProductionDocument, type Ratio, type RefRole, type Variant, type View, type ModelChoice,
 } from '../contracts/types'
 import type { Services } from '../app/context'
@@ -18,8 +18,8 @@ import { newId } from '../lib/ulid'
 import { systemUpdate } from '../doc/store'
 import { markStale } from '../doc/remove'
 import { assetRef } from '../jobs/assets'
-import { frameRefs, mayOfferPictures, namedInput, offeredFrames, REQUEST_REFS_MAX, unnamedInput } from '../jobs/select'
-import { scopeOf } from '../model/scope'
+import { namedInput, unnamedInput } from '../jobs/select'
+import { candidateInputs, inputFields, jobCandidates, OFFER_MAX, type Candidate } from '../jobs/candidates'
 import { viewInput, viewInputs } from '../jobs/views'
 import { linkedTexts } from '../jobs/linkedText'
 import { briefTrayRow } from '../stages/trayScope'
@@ -516,9 +516,12 @@ export class CanvasController {
     // @key brings the whole character (its front and up to 3 more), or says to set a front.
     const said = mentions(doc, text)
     if (said.unknown.length) throw new Error(`@${said.unknown[0]} is not a name in this project. Name an image first, or check the spelling.`)
+    // A bare @key asks for its front; its other views are offered for Claude to pick from (features/pt-claude-picks.clan).
+    const picks = this.picksFor(doc, text)
     // Counted against the model's limits BEFORE anything is uploaded (UAT round 1 IMG-6/7/8: 24 s of uploads, then a refusal).
-    this.checkRefs(plan.images, said.found, opts)
-    const refs = await this.inputRefs(plan.images, said.found, opts)
+    this.checkRefs(plan.images, picks.said, opts)
+    const refs = await this.inputRefs(plan.images, picks.said, opts)
+    const offered = await this.offeredRefs(picks.offered, refs)
 
     const noteIds = plan.notes.map((n) => n.nodeId ?? this.noteId(n.elId))
     const sources: { el: El; id: string }[] = [
@@ -533,10 +536,26 @@ export class CanvasController {
     const size = nodeSize(ratio === '16:9' ? { w: 16, h: 9 } : ratio === '9:16' ? { w: 9, h: 16 } : ratio === '1:1' ? { w: 1, h: 1 } : { w: 4, h: 5 })
     const slot = opts.at ? { ...opts.at, ...size } : slotFrom(this.els(), sources.map((s) => s.el), size)
     this.placeGen(jobId, 'generate', sources.map((s) => s.id), sources, slot)
-    const input = { refs, ratio, ...(text ? { text } : {}), ...(opts.more ? { chips: ['more_options'] } : {}) }
+    const input = { ...inputFields({ refs, offered }), ratio, ...(text ? { text } : {}), ...(opts.more ? { chips: ['more_options'] } : {}) }
     await this.s.runner.submit('generate', input, plan.images.filter((i) => i.kind === 'gen').map((i) => i.nodeId), { for: 'canvas' }, jobId, opts.modelChoice,
       { brand: this.brandChoice(plan, opts.brand), scopeFrom: this.selectionScope(plan) })
     return { jobId }
+  }
+
+  /** What the words ask for (a bare @key is its front alone) and what Claude may add: that key's other views, and with a
+   *  node (a sketch area) what reaches it through a board or upstream and a linked Film's frames (jobs/candidates.ts). */
+  private picksFor(doc: ProductionDocument, text: string, nodeId?: string): { said: NamedRef[]; offered: Candidate[] } {
+    const ui = this.s.ui.get()
+    const words = jobCandidates(doc, { kind: 'edit', nodes: [] }, 'generate', text, { ui })
+    const node = nodeId ? jobCandidates(doc, { kind: 'node', id: nodeId }, 'generate', '', { ui }) : undefined
+    return { said: words.required.map((c) => doc.refs[c.id]).filter((r): r is NamedRef => !!r), offered: [...words.offered, ...(node?.offered ?? [])] }
+  }
+
+  /** The candidates as JobInput.offered, less any picture the job sends anyway, each once. */
+  private async offeredRefs(cands: readonly Candidate[], refs: readonly JobInputRef[]): Promise<JobOfferRef[]> {
+    const going = new Set(refs.map((r) => r.asset.sha256))
+    const once = cands.filter((c, i) => !going.has(c.asset) && cands.findIndex((x) => x.asset === c.asset) === i).slice(0, OFFER_MAX)
+    return (await candidateInputs(this.s.relay, this.doc(), { required: [], offered: once })).offered
   }
 
   /** A Generate's pictures as job refs, in the order chosen, uploaded side by side (UAT round 3, R2-3: 14 pictures
@@ -787,20 +806,19 @@ export class CanvasController {
     const linked = linkedTexts(doc, { kind: 'sketch', id: s.sketchId }).length > 0
     if (!text && !linked && !plan.images.length && !said.found.length && !opts.layoutOnly) return { ask: await this.askAboutSketch(s.sketchId) }
 
-    this.checkRefs(plan.images, said.found, opts, 1)
+    const picks = this.picksFor(doc, text, s.sketchId)
+    this.checkRefs(plan.images, picks.said, opts, 1)
     await this.refreshDrawn(plan.images.filter((i) => i.kind === 'drawn').map((i) => i.elId))
     const members = membersOf(els as unknown as Boxed[], rect).filter((e) => e.id !== areaEl.id)
     const ex = exportPlan(rect, aspect)
     const blob = await this.canvas.exportRegion({ rect, elementIds: members.map((e) => e.id), outW: ex.outW, outH: ex.outH, background: '#ffffff' })
     const sha = await putBlob(blob)
     this.addAsset(sha, blob, 'drawn', { w: ex.outW, h: ex.outH })
-    const [layout, rest] = await Promise.all([assetRef(this.s.relay, sha), this.inputRefs(plan.images, said.found, opts)])
-    const required: JobInputRef[] = [{ id: s.sketchId, role: 'layout', kind: 'drawing', asset: layout }, ...rest]
-    // A Film (or an ad render) linked into the area offers its chosen frames, after everything asked for and within the
-    // request's 14 (and the model's limit when known): Claude adds those it has a reason for (features/pt-link-anything.clan).
-    const offers = mayOfferPictures(this.s.ui.get()) ? offeredFrames(doc, scopeOf(doc, s.sketchId)) : []
-    const room = Math.min(REQUEST_REFS_MAX, opts.limits?.max ? opts.limits.max : REQUEST_REFS_MAX) - required.length
-    const refs: JobInputRef[] = [...required, ...await frameRefs(this.s.relay, doc, offers, new Set(required.map((r) => r.asset.sha256)), room)]
+    const [layout, rest] = await Promise.all([assetRef(this.s.relay, sha), this.inputRefs(plan.images, picks.said, opts)])
+    const refs: JobInputRef[] = [{ id: s.sketchId, role: 'layout', kind: 'drawing', asset: layout }, ...rest]
+    // What reaches the area (a linked Film's chosen frames, a board's references) and the named keys' other views go as
+    // candidates: Claude adds those it has a reason for, within the model's room (features/pt-claude-picks.clan).
+    const offered = await this.offeredRefs(picks.offered, refs)
 
     const noteIds = notes.map((n) => n.nodeId ?? this.noteId(n.elId))
     const live = this.els()
@@ -819,7 +837,7 @@ export class CanvasController {
     const slot = opts.at ? { ...opts.at, ...size } : nextSlot(this.els(), bounds([areaEl]), size)
     this.placeGen(jobId, 'generate', sources.map((x) => x.id), sources, slot)
     const ratio = asked ?? exactRatio(aspect)
-    const input: JobInput = { refs, ...(ratio ? { ratio } : { aspect }), ...(text ? { text } : {}), ...(opts.more ? { chips: ['more_options'] } : {}) }
+    const input: JobInput = { ...inputFields({ refs, offered }), ...(ratio ? { ratio } : { aspect }), ...(text ? { text } : {}), ...(opts.more ? { chips: ['more_options'] } : {}) }
     await this.s.runner.submit('generate', input, plan.images.filter((i) => i.kind === 'gen').map((i) => i.nodeId), { for: 'sketch', sketchId: s.sketchId }, jobId, opts.modelChoice,
       { brand: this.brandChoice(plan, opts.brand), scopeFrom: this.selectionScope(plan) })
     return { jobId }

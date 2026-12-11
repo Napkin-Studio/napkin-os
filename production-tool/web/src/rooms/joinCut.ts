@@ -96,7 +96,9 @@ export function boxPictures(doc: Doc, box: Pick<Box, 'shotIds'>, declined: Recor
     if (!shot) continue
     let set: ReturnType<typeof shotRefSet> = []
     try { set = shotRefSet(doc, shot, '', declined[id] ?? []) } catch { /* a bare @name with no picture: said elsewhere */ }
-    for (const { ref } of set) {
+    // What the box asks for: the candidates ride beside the pictures (JobInput.offered) and never count against them
+    // (features/pt-claude-picks.clan).
+    for (const { ref } of set.filter((x) => x.from !== 'offered')) {
       if (named.some((x) => x.id === ref.id)) continue
       named.push({ kind: ref.role === 'character' ? 'character' : 'other', id: ref.id, sha: ref.asset, label: `@${ref.key} · ${ref.variant}` })
     }

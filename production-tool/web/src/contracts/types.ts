@@ -517,6 +517,8 @@ export interface Config {
     efforts?: Partial<Record<EffortStep, Effort>>
     /** The picture cards' model (relay cards.py); absent: Sonnet 5.5. */
     cardModel?: string
+    /** The most candidates a job offers Claude (relay picks.py; features/pt-claude-picks.clan); 0 turns offering off. */
+    offerMax?: number
   }
   quotas: { image: number; video: number; render: number }
   inFlightPerParticipant: number
@@ -1276,13 +1278,16 @@ export interface UploadResponse {
 }
 
 /** An image input: a named ref (name = key_variant) or an unnamed canvas node. The relay makes the wire tags. */
-/** A job's input picture. `optional`: offered, not asked for (owner 2026-10-15, features/canvas-nodes.clan):
- *  in the node's scope but not named by the shot's words or linked into the shot, so the director sends it
- *  only as an addition with why (director output `added`). Absent: required. */
-export interface JobInputRef { id: Id; name?: RefName; role: RefRole; label?: string; kind: 'drawing' | 'picture' | 'generated'; asset: AssetRef; optional?: true }
+/** A job's input picture, one it was asked to send (JobInput.refs: every one required). */
+export interface JobInputRef { id: Id; name?: RefName; role: RefRole; label?: string; kind: 'drawing' | 'picture' | 'generated'; asset: AssetRef }
+/** A candidate nobody asked for (JobInput.offered; features/pt-claude-picks.clan): Claude reads its card and adds it only
+ *  with a reason (director output `added`). `from`: where it came from, in words. */
+export interface JobOfferRef extends JobInputRef { from: string }
 
 /** A reference the director sent beyond those asked for (director.schema.json `added`): its wire tag and why. */
 export interface DirectorAddition { name: string; why: string }
+/** What the relay says did not go of the offered pictures (director.schema.json `left`; features/pt-claude-picks.clan). */
+export interface DirectorLeft { count: number; uncarded?: string[] }
 
 export type Strength = 'adhere' | 'flex' | 'reimagine'
 
@@ -1309,6 +1314,8 @@ export interface OpRead {
   brief: { chars: number; whole: BriefSpinePart[]; share: BriefSpinePart[] }
   context: { chars: number; kinds: JobContext['kind'][] }
   paints?: boolean
+  /** The most candidates one job of this op offers Claude (JobInput.offered; features/pt-claude-picks.clan); absent: none. */
+  offers?: number
 }
 /** Keyed by op, plus edit_plan (the edit planner: a region_edit with input.editPlan). */
 export type OpReads = Partial<Record<Op | 'edit_plan', OpRead>>
@@ -1323,6 +1330,8 @@ export interface JobInput {
   remove?: true
   chips?: string[]
   refs?: JobInputRef[]
+  /** Candidates nobody asked for, up to 40 (features/pt-claude-picks.clan; jobs/candidates.ts). */
+  offered?: JobOfferRef[]
   view?: View
   /** view: who or what the source shows, from its front's reference (features/pt-canvas-r1.clan). */
   subject?: { role: RefRole; name?: string; label?: string }

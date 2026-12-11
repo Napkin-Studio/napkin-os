@@ -1,7 +1,7 @@
 """The references a shot sends (owner 2026-10-15, features/canvas-nodes.clan): "The script — instead of
 just using '@samurai' — used different references for the frames, unless it offers a definite advantage
 (then it's fine)." A frame or clip sends the refs its shot's words mention and those linked into it
-(required); any other ref comes `optional`, and goes only with a reason in `added`. A plan and Skye keep
+(required); any other picture comes in `offered`, and goes only with a reason in `added` (features/pt-claude-picks.clan). A plan and Skye keep
 the script's @names. Director contract tests on a fake model, no network."""
 
 import copy
@@ -36,10 +36,11 @@ class FakeWire:
 
 
 def offered(payload):
-    """The fixture's frame input with one more picture in scope, offered (not named by the shot)."""
-    payload["refs"].append({"id": "ref_01K6XA6Z0000000000000013VW", "name": "hero_back", "role": "character",
-                            "kind": "generated", "optional": True,
-                            "asset": {"sha256": EXTRA, "url": f"https://hack.napkin.ie/in/{EXTRA}", "mime": "image/png"}})
+    """The fixture's frame input with one more picture in scope, offered (not named by the shot: JobInput.offered,
+    features/pt-claude-picks.clan)."""
+    payload["offered"] = [{"id": "ref_01K6XA6Z0000000000000013VW", "name": "hero_back", "role": "character",
+                           "kind": "generated", "from": "view of @hero",
+                           "asset": {"sha256": EXTRA, "url": f"https://hack.napkin.ie/in/{EXTRA}", "mime": "image/png"}}]
 
 
 def run(edit_reply=lambda r: None, edit_input=lambda i: None, op="frame", version="director.v18"):
@@ -134,18 +135,20 @@ def test_the_fallback_after_a_refusal_sends_exactly_the_required_refs():
     assert {SIDE, FRONT} <= sent and EXTRA not in sent
 
 
-def test_the_passthrough_never_adds_an_offered_ref():
+def test_the_passthrough_adds_an_offered_view_only_when_the_camera_words_ask_for_it():
+    """Without Claude only the fixed rule adds (picks.fallback_picks): no camera words, nothing offered goes."""
     payload = copy.deepcopy(FIXTURE["input"])
     offered(payload)
     out = PassthroughDirector().direct({"op": "frame", "input": to_wire("frame", payload)}, load_sheet("runway"))
-    assert EXTRA not in {r["sha256"] for r in out["providerJob"]["refs"]}
+    assert EXTRA not in {r["sha256"] for r in out["providerJob"]["refs"]} and "added" not in out
 
 
-def test_over_the_character_limit_an_offered_ref_goes_first():
+def test_fit_refs_never_cuts_the_candidates():
+    """The cut to the model's limits runs on the required refs only; Dex chooses among the candidates within the room."""
     payload = copy.deepcopy(FIXTURE["input"])
     offered(payload)
     fitted, dropped = fit_refs("frame", payload, {"refs": {"max": 14, "maxCharacter": 2}})
-    assert dropped == ["hero_back"] and [r["name"] for r in fitted["refs"]] == ["hero_front", "hero_side"]
+    assert dropped == [] and [r["name"] for r in fitted["refs"]] == ["hero_front", "hero_side"] and fitted["offered"] == payload["offered"]
 
 
 # ── a plan keeps the script's names ────────────────────────────────────────────

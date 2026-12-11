@@ -1,6 +1,6 @@
 // Anything visual can feed anything (features/pt-link-anything.clan): what a job carries once a Film, a render, a note or
-// a document is linked. A linked Film offers its shots' chosen frames to Claude as optional pictures, after everything the
-// person asked for and never past 14; a linked ad render goes as its film's frames, never as its mp4; the send tray's
+// a document is linked. A linked Film offers its shots' chosen frames to Claude as candidates (JobInput.offered), beside everything the
+// person asked for, past 14 (features/pt-claude-picks.clan); a linked ad render goes as its film's frames, never as its mp4; the send tray's
 // "Claude may add pictures" off offers none; a note or a document linked into one shot reaches that shot only.
 
 import { describe, expect, it, vi } from 'vitest'
@@ -12,7 +12,8 @@ import { offeredPictures } from '../ui/historyItems'
 import { withContext } from './context'
 import { linkedTexts } from './linkedText'
 import { promptRefs } from './prompt'
-import { mayOfferPictures, offeredFrames, refsFor, REQUEST_REFS_MAX } from './select'
+import { offeredFrames, refsFor } from './select'
+import { mayOffer, OFFER_MAX } from './candidates'
 
 vi.mock('./assets', () => ({ assetRef: async (_relay: unknown, sha: string) => ({ sha256: sha, url: `https://cdn.test/${sha}`, mime: 'image/png' }) }))
 const relay = {} as never
@@ -59,28 +60,28 @@ describe('a linked Film offers its shots\' chosen frames', () => {
     expect(filmFrames(d, FILM).map((f) => f.n)).toEqual([1, 3])
   })
 
-  it('a shot job sends what it asks for first, then the Film\'s frames as optional composition pictures', async () => {
+  it('a shot job asks for what it names, and offers the Film\'s frames as composition pictures, each with where it came from', async () => {
     const d = withFilm(3)
     link(d, { kind: 'video', id: FILM }, { kind: 'storyboard', id: SB }, 'input')
-    const refs = await refsFor(relay, d, d.shots[S15], '', { offer: true })
-    const optional = refs.filter((r) => r.optional)
-    const firstOptional = refs.findIndex((r) => r.optional)
-    expect(refs.slice(firstOptional).every((r) => r.optional)).toBe(true)
-    expect(optional.filter((r) => r.role === 'composition').map((r) => [r.label, r.asset.sha256, r.kind])).toEqual([
-      ['Film · Harbour · shot 1', sha(1), 'generated'], ['Film · Harbour · shot 2', sha(2), 'generated'], ['Film · Harbour · shot 3', sha(3), 'generated'],
+    const got = await refsFor(relay, d, d.shots[S15], '')
+    expect(got.offered.filter((r) => r.role === 'composition').map((r) => [r.label, r.asset.sha256, r.kind, r.from])).toEqual([
+      ['Film · Harbour · shot 1', sha(1), 'generated', 'Film · Harbour · shot 1'], ['Film · Harbour · shot 2', sha(2), 'generated', 'Film · Harbour · shot 2'], ['Film · Harbour · shot 3', sha(3), 'generated', 'Film · Harbour · shot 3'],
     ])
-    // Switched off (or a Change this frame, which offers nothing): only what the shot asks for.
-    expect((await refsFor(relay, d, d.shots[S15], '', { offer: false })).some((r) => r.optional)).toBe(false)
+    expect(got.refs.some((r) => r.label?.startsWith('Film'))).toBe(false)
+    // Switched off: only what the shot asks for.
+    expect((await refsFor(relay, d, d.shots[S15], '', { ui: { mayAddPictures: false } })).offered).toEqual([])
   })
 
-  it('never past 14, and never in place of what the person asked for', async () => {
+  it('past 14 (features/pt-claude-picks.clan: up to 40 offered), and never in place of what the person asked for', async () => {
     const d = withFilm(20)
     link(d, { kind: 'video', id: FILM }, { kind: 'storyboard', id: SB }, 'input')
-    const asked = (await refsFor(relay, d, d.shots[S15], '', { offer: false }))
-    const refs = await refsFor(relay, d, d.shots[S15], '', { offer: true })
-    expect(refs.length).toBe(REQUEST_REFS_MAX)
-    expect(refs.slice(0, asked.length).map((r) => r.id)).toEqual(asked.map((r) => r.id))
-    expect(refs.filter((r) => r.label?.startsWith('Film · Harbour')).map((r) => r.label?.split(' · ')[2])[0]).toBe('shot 1')
+    const off = await refsFor(relay, d, d.shots[S15], '', { ui: { mayAddPictures: false } })
+    const got = await refsFor(relay, d, d.shots[S15], '')
+    expect(got.refs.map((r) => r.id)).toEqual(off.refs.map((r) => r.id))
+    const film = got.offered.filter((r) => r.label?.startsWith('Film · Harbour'))
+    expect(film.length).toBe(20)
+    expect(film[0].label?.split(' · ')[2]).toBe('shot 1')
+    expect(got.offered.length).toBeLessThanOrEqual(OFFER_MAX)
   })
 
   it('a Film linked into the Script reaches the storyboard\'s shots through the drive', async () => {
@@ -88,19 +89,18 @@ describe('a linked Film offers its shots\' chosen frames', () => {
     const script = Object.values(d.links).find((l) => l.role === 'drives' && l.to.id === SB)!.from.id
     link(d, { kind: 'video', id: FILM }, { kind: 'script', id: script }, 'input')
     expect(offeredFrames(d, scopeOf(d, SB)).map((o) => o.frame.n)).toEqual([1, 2])
-    expect((await refsFor(relay, d, d.shots[S16], '', { offer: true })).filter((r) => r.label?.startsWith('Film')).length).toBe(2)
+    expect((await refsFor(relay, d, d.shots[S16], '')).offered.filter((r) => r.label?.startsWith('Film')).length).toBe(2)
   })
 })
 
 describe('a node job (a sketch area, a picture, a plan)', () => {
-  it('a linked Film\'s frames go optional after the named references; switched off, none', async () => {
+  it('a linked Film\'s frames are offered beside the named references; switched off, none', async () => {
     const d = withFilm(2)
     link(d, { kind: 'video', id: FILM }, { kind: 'sketch', id: SKETCH }, 'input')
-    const refs = await promptRefs(relay, d, SKETCH)
-    const named = refs.filter((r) => !r.optional)
-    expect(named.length).toBeGreaterThan(0) // the sketch's linked lighting reference
-    expect(refs.slice(named.length).map((r) => [r.label, r.optional])).toEqual([['Film · Harbour · shot 1', true], ['Film · Harbour · shot 2', true]])
-    expect((await promptRefs(relay, d, SKETCH, '', { offer: false })).some((r) => r.optional)).toBe(false)
+    const got = await promptRefs(relay, d, SKETCH)
+    expect(got.refs.length).toBeGreaterThan(0) // the sketch's linked lighting reference
+    expect(got.offered.map((r) => r.label)).toEqual(['Film · Harbour · shot 1', 'Film · Harbour · shot 2'])
+    expect((await promptRefs(relay, d, SKETCH, '', { ui: { mayAddPictures: false } })).offered).toEqual([])
   })
 
   it('a linked ad render goes as its film\'s frames, never as its mp4', async () => {
@@ -109,9 +109,9 @@ describe('a node job (a sketch area, a picture, a plan)', () => {
     render.video_id = FILM
     d.assets[render.asset] = { sha256: render.asset, kind: 'video', mime: 'video/mp4', origin: 'generated', locations: [] } as unknown as ProductionDocument['assets'][string]
     link(d, { kind: 'render', id: render.id }, { kind: 'sketch', id: SKETCH }, 'input')
-    const refs = await promptRefs(relay, d, SKETCH)
-    expect(refs.some((r) => r.asset.sha256 === render.asset)).toBe(false)
-    expect(refs.filter((r) => r.optional).map((r) => r.asset.sha256)).toEqual([sha(1), sha(2)])
+    const got = await promptRefs(relay, d, SKETCH)
+    expect([...got.refs, ...got.offered].some((r) => r.asset.sha256 === render.asset)).toBe(false)
+    expect(got.offered.map((r) => r.asset.sha256)).toEqual([sha(1), sha(2)])
   })
 
   it('only pictures go: a frame whose asset is a video is never offered', () => {
@@ -127,8 +127,8 @@ describe('a node job (a sketch area, a picture, a plan)', () => {
     const row = (offer: boolean) => linkedRows(d, SKETCH, [], [], offer).find((r) => r.item.kind === 'video')!
     expect(row(true)).toMatchObject({ label: 'Film · Harbour · input (linked)', goes: 'offers 2 frames: Claude adds the ones it needs' })
     expect(row(false)).toMatchObject({ off: 'Claude may add pictures is off' })
-    expect(mayOfferPictures({})).toBe(true)
-    expect(mayOfferPictures({ mayAddPictures: false })).toBe(false)
+    expect(mayOffer({})).toBe(true)
+    expect(mayOffer({ mayAddPictures: false })).toBe(false)
   })
 })
 
@@ -159,18 +159,19 @@ describe('a note or a document linked into one shot reaches that shot only', () 
 })
 
 describe('History: which offered pictures Claude added, why, and how many it left out', () => {
-  it('reads the job\'s director block: the optional refs it was given and its additions', () => {
+  it('reads the job\'s director block: its additions, the relay\'s left, and where each came from', () => {
     const job = {
       director: {
-        model: 'm', promptVersion: 'director.v19', rationale: '', output: { added: [{ name: 'in_3', why: 'the harbour light the shot needs' }] },
-        input: { refs: [
-          { tag: 'in_1', role: 'character' }, { tag: 'in_2', role: 'composition', label: 'Film · Harbour · shot 1', optional: true },
-          { tag: 'in_3', role: 'composition', label: 'Film · Harbour · shot 2', optional: true }, { tag: 'in_4', role: 'composition', label: 'Film · Harbour · shot 3', optional: true },
+        model: 'm', promptVersion: 'director.v21', rationale: '', output: { added: [{ name: 'in_3', why: 'the harbour light the shot needs' }], left: { count: 2, uncarded: ['in_4'] } },
+        input: { refs: [{ tag: 'in_1', role: 'character' }], offered: [
+          { tag: 'in_2', role: 'composition', label: 'Film · Harbour · shot 1', from: 'Film · Harbour · shot 1' },
+          { tag: 'in_3', role: 'composition', label: 'Film · Harbour · shot 2', from: 'Film · Harbour · shot 2' }, { tag: 'in_4', role: 'composition', label: 'Film · Harbour · shot 3', from: 'Film · Harbour · shot 3' },
         ] },
       },
     }
-    expect(offeredPictures(job as never)).toEqual({ added: [{ tag: 'in_3', label: 'Film · Harbour · shot 2', why: 'the harbour light the shot needs' }], offered: 3, left: 2 })
+    expect(offeredPictures(job as never)).toEqual({ added: [{ tag: 'in_3', label: 'Film · Harbour · shot 2', why: 'the harbour light the shot needs' }], offered: 3, left: 2, unseen: 1 })
     expect(offeredPictures({ director: { ...job.director, output: {}, input: { refs: [{ tag: 'in_1', role: 'character' }] } } } as never)).toBeUndefined()
-    expect(offeredPictures({ director: { ...job.director, output: {} } } as never)).toMatchObject({ added: [], offered: 3, left: 3 })
+    expect(offeredPictures({ director: { ...job.director, output: { left: { count: 3 } } } } as never)).toMatchObject({ added: [], offered: 3, left: 3 })
+    expect(offeredPictures({ director: { ...job.director, model: 'passthrough' } } as never)).toMatchObject({ rule: true })
   })
 })

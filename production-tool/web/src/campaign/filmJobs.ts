@@ -16,6 +16,7 @@ import type { JobCtx } from '../doc/ui'
 import { assetRef, logoRef } from '../jobs/assets'
 import { landingWhy } from '../jobs/landing'
 import { jobShot, refsFor } from '../jobs/select'
+import { inputFields } from '../jobs/candidates'
 import { getBlob } from '../lib/blobs'
 import { cardSize } from './card'
 import { masterLink } from './artDirector'
@@ -508,9 +509,9 @@ async function sendReframe(deps: FilmDeps, setId: string, key: string, remake?: 
     picture = clip ? (await takeStills(clip, [mid], 1920))[0] : undefined
   }
   const image = await croppedFrame(deps, picture, w?.crop ?? w?.crop_keys?.[0]?.box, w?.take_size ?? takeSize, r.aspect)
-  const refs = await refsFor(deps.relay, d, shot)
+  const pics = inputFields(await refsFor(deps.relay, d, shot))
   const ratio = (['9:16', '1:1', '4:5', '16:9'] as const).find((x) => { const [a, b] = x.split(':').map(Number); return sameShape(r.aspect, { w: a, h: b }, 0.02) }) ?? '9:16'
-  const input: JobInput = { shot: jobShot(d, shot), ...(image ? { image } : {}), ...(refs.length ? { refs } : {}), ratio }
+  const input: JobInput = { shot: jobShot(d, shot), ...(image ? { image } : {}), ...pics, ratio }
   await deps.runner.submit('clip', input, [take.job_id ?? ''].filter(Boolean), { for: 'reframe', setId, key }, jobId, remake)
   return jobId
 }

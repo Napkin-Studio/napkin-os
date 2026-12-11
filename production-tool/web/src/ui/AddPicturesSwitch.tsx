@@ -5,14 +5,14 @@
 // motion switch's (.pt-switch); it waits while a send is under way, so the send in flight is the one its words describe.
 
 import { useServices, useUi } from '../app/context'
-import { mayOfferPictures } from '../jobs/select'
+import { mayOffer } from '../jobs/candidates'
 
 export const ADD_PICTURES = 'Claude may add pictures'
 
 export function AddPicturesSwitch({ busy = false }: { busy?: boolean }) {
   const ui = useUi()
   const { ui: store } = useServices()
-  const on = mayOfferPictures(ui)
+  const on = mayOffer(ui)
   const why = busy ? 'Sending: change it for the next one' : on ? 'Turn off to send only what you named, linked or said' : 'Turn on to let Claude add a picture it has a reason for'
   return (
     <div className="tray-switch">

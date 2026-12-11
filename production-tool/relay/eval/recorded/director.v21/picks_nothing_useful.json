@@ -1,0 +1,5 @@
+{
+ "version": "director.v21",
+ "model": "eu.anthropic.claude-opus-5-5",
+ "reply": "{\"op\": \"frame\", \"question\": null, \"providerJob\": {\"provider\": \"runway\", \"model\": \"gemini_image3_pro\", \"prompt\": \"Wide: the harbour at dawn, empty quay, lobster pots stacked. No one about. A wide shot at eye level, static camera. Set the scene in the place shown in @harbour_wide (location reference). No other brands, logos or readable trademarks. Full-bleed cinematic image; no text, captions, borders or panels.\", \"refs\": [{\"sha256\": \"sha256:ab8f8fdf9b47e7897de3acbc43003df475253109e85375219b4d25c9edb8c21c\", \"name\": \"harbour_wide\", \"role\": \"object\"}], \"ratio\": \"1344:768\"}, \"rationale\": \"An empty harbour wide shot sent with its location ref only. Nobody is in the shot, so none of the offered Maeve or Biscuit pictures are added.\", \"confidence\": 0.93}"
+}
