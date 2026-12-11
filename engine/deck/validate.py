@@ -771,7 +771,9 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
     cap = deck["meta"].get("present") or {}   # the ten-slide target (spec.RESERVE): past the target a warning, past the ceiling an error
     if cap and deck["meta"].get("format", "pitch") == "pitch":
         lim, aim = cap.get("limit", spec.PRESENT_CEILING), cap.get("target", spec.PRESENT_MAX)
-        if len(story) > lim:
+        if len(story) > lim and cap.get("past_limit") == "beats":   # the person's own storyline beats: theirs to take out, said, never a failed check
+            add("pitch_length", "warn", None, f"{len(story)} presented slides, past the {lim} this deck never passes otherwise: {cap.get('why', '')}")
+        elif len(story) > lim:
             add("pitch_length", "error", None, f"{len(story)} presented slides; this deck never presents more than {lim} ({cap.get('limit_source', '')}): "
                 f"move slides to the reserve")
         elif len(story) > aim:   # pitch_cap, the advisory check: a type's strict pitch_length (a tender's error) is for its limit, not the target

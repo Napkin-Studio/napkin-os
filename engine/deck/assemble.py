@@ -3633,7 +3633,9 @@ def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set 
     unknown = [r for r in add if r not in {it["id"] for it in items}]
     if unknown:
         raise ReserveError(f"not in this deck's reserve: {', '.join(unknown)} (reserve.json lists the ids it holds)")
-    if len(story) + len(add) > limit:
+    # only a reserve slide asked for is refused for room: a story already past the limit by the person's own beats (never moved by the cap,
+    # deck-beat-editor) is built as it is (UAT 2026-12-11 eb13b300: a credentials deck with two added beats failed on Approve, 0 asked for)
+    if add and len(story) + len(add) > limit:
         raise ReserveError(f"no room: the deck presents {len(story)} and never more than {limit} ({present['limit_source']}); "
                            f"{len(add)} more asked for")
     fixed = len(story)
@@ -3675,7 +3677,11 @@ def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set 
     why = (f"{fixed} slides cannot move (the cover, the story's spine, the slides that alone carry a mandatory requirement, a mandated "
            f"message or a scored criterion's answer, and the routes the brief asks for): more than the {target} the deck aims at, "
            f"within the {limit} it never passes") if fixed > target else None
-    present = {**present, "target": min(limit, max(target, fixed) + len(added)) if added else target, "presented": len(story),
+    past = fixed > limit   # only the person's own beats hold the story past the limit (the trim never moves them)
+    if past:
+        why = (f"your own storyline beats are always presented: {fixed} slides, past the {limit} this deck otherwise never passes; "
+               f"take a beat out at the storyline to bring it back")
+    present = {**present, **({"past_limit": "beats"} if past else {}), "target": min(limit, max(target, fixed) + len(added)) if added else target, "presented": len(story),
                "reserved": len(items), **({"why": why} if why else {}), **({"added": added} if added else {}),
                **({"refused": refused} if refused else {}), **({"moved_out": taken} if taken else {}),
                **({"refused_out": kept} if kept else {})}
