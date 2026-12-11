@@ -231,8 +231,12 @@ const flush = async () => { for (let i = 0; i < 8; i++) await new Promise(r => s
 test('the Production file card shows only when a .clan or .zip is attached or in use', () => {
   assert.equal(P2.sourceView(startData(['brief.pdf'])), null)
   assert.equal(P2.sourceView({}), null)
-  const v = P2.sourceView(startData(['brief.pdf', 'lumen.clan', 'export.ZIP']))!
+  // UAT G1 11: a .zip is offered only when it was read as a Production export when attached (documents[].production)
+  const zips = startData(['brief.pdf', 'lumen.clan', 'export.ZIP', 'junk.zip']) as { inputs: { documents: Fx[] } }
+  zips.inputs.documents[2].production = true
+  const v = P2.sourceView(zips)!
   assert.deepEqual(plain(v.files.map(f => f.name)), ['lumen.clan', 'export.ZIP'])
+  assert.equal(P2.sourceView(startData(['brief.pdf', 'junk.zip'])), null, 'a junk zip alone shows no Production card')
   assert.equal(v.current, null)
   assert.ok(!mount(startData(['brief.pdf'])).app.innerHTML.includes('data-prod-source'))
   const h = mount(startData(['lumen.clan'])).app.innerHTML

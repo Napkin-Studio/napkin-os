@@ -69,7 +69,9 @@ const L = vm.runInNewContext(`${logicRun}; DeckLogic`) as {
   documentsOf(data: unknown): { name: string; text?: string }[]
   DOC_TEXT_MAX: number
   isTextDoc(name: unknown, type: unknown): boolean
-  docEntry(name: string, text: unknown): { name: string; text?: string }
+  docEntry(name: string, text: unknown): { name: string; text?: string; production?: boolean }
+  zipHoldsClan(buf: ArrayBuffer | Uint8Array): boolean
+  removeDocPatch(data: unknown, name: string): Record<string, any> | null // eslint-disable-line @typescript-eslint/no-explicit-any
   docRead(x: unknown): boolean
   canReadDoc(name: unknown): boolean
   docStatus(data: unknown, name: string): { name: string; read: boolean; why?: string; note?: string } | null
@@ -1101,6 +1103,65 @@ test('Attach keeps a plain-text file\'s words with its entry, lists a PDF withou
   assert.equal(docs[0].text, '# Earlier notes\nStores: 9.', 'the earlier file keeps its words')
   assert.equal(docs[1].text, 'Zestcrate (FICTIONAL) client brief\nZestcrate delivers 14,000 citrus boxes a month.\n', 'the words, line ends made plain')
   assert.equal('text' in docs[2], false, 'a PDF is listed, not read here')
+})
+
+// UAT G1 11: a zip's central directory, as the page reads it (names only; no local headers are needed for the check)
+function zipOf(names: string[]): Uint8Array {
+  const parts: number[] = []
+  const u16 = (v: number) => [v & 255, (v >> 8) & 255], u32 = (v: number) => [...u16(v & 0xffff), ...u16(v >>> 16)]
+  for (const n of names) {
+    const nb = [...new TextEncoder().encode(n)]
+    parts.push(...u32(0x02014b50), ...new Array(24).fill(0), ...u16(nb.length), ...u16(0), ...u16(0), ...new Array(12).fill(0), ...nb)
+  }
+  const cd = parts.length
+  return new Uint8Array([...parts, ...u32(0x06054b50), 0, 0, 0, 0, ...u16(names.length), ...u16(names.length), ...u32(cd), ...u32(0), 0, 0])
+}
+
+test('UAT G1 11: only a zip holding one <project>.clan at its top level is read as a Production export', () => {
+  assert.equal(L.zipHoldsClan(zipOf(['lumen.clan', 'assets/' + 'a'.repeat(64) + '.png'])), true)
+  assert.equal(L.zipHoldsClan(zipOf(['notes.txt', 'photo.jpg'])), false, 'a junk zip')
+  assert.equal(L.zipHoldsClan(zipOf(['a.clan', 'b.clan'])), false, 'an export holds one')
+  assert.equal(L.zipHoldsClan(zipOf(['inner/lumen.clan'])), false, 'not at the top level')
+  assert.equal(L.zipHoldsClan(zipOf(['document.json'])), false, 'the legacy export')
+  assert.equal(L.zipHoldsClan(new TextEncoder().encode('not a zip at all')), false)
+})
+
+test('UAT G1 11: an attached zip is marked a Production export only when it is one; a junk zip is not offered for pictures', async () => {
+  const writes: Record<string, unknown>[] = []
+  const handlers: Record<string, ((e: unknown) => void)[]> = {}
+  const els: Record<string, unknown> = { app: { innerHTML: '' }, toast: { textContent: '', classList: { add() {}, remove() {} }, _t: 0 } }
+  const doc = { getElementById: (id: string) => els[id] ?? null, addEventListener: (t: string, f: (e: unknown) => void) => { (handlers[t] ||= []).push(f) }, title: '' }
+  const win = {
+    __CLAN__: { data: { inputs: { prompt: {}, documents: [] } } },
+    clan: { patchData: (obj: Record<string, unknown>) => { writes.push(obj); return Promise.resolve() }, uploadAsset: () => Promise.resolve({ ok: true }) },
+    addEventListener() {},
+  }
+  const src = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).pop()!
+  const ctx = vm.createContext({ window: win, document: doc, navigator: { userAgent: 'Mac' }, Promise, setTimeout, clearTimeout, Date, TextDecoder })
+  vm.runInContext(logicRun, ctx)
+  vm.runInContext(src, ctx)
+  const f = (name: string, bytes: Uint8Array) => ({ name, type: 'application/zip', arrayBuffer: () => Promise.resolve(bytes.buffer) })
+  handlers.change.forEach(h => h({ target: { id: 'attach', files: [f('napkin-lumen-production.zip', zipOf(['lumen.clan'])), f('junk.zip', zipOf(['a.txt']))], value: 'x' } }))
+  await new Promise(r => setTimeout(r, 20))
+  const docs = (writes[0] as { inputs: { documents: { name: string; production?: boolean }[] } }).inputs.documents
+  assert.deepEqual(plain(docs), [{ name: 'napkin-lumen-production.zip', production: true }, { name: 'junk.zip' }])
+  const h = mount({ inputs: { prompt: { text: 'A pitch' }, documents: docs } }).app.innerHTML
+  assert.ok(h.includes('data-prod-use="napkin-lumen-production.zip"'))
+  assert.equal(h.includes('data-prod-use="junk.zip"'), false, 'the junk zip is not offered as a Production file')
+})
+
+test('UAT G1 11: an attached file can be removed; the Production file in use goes with its swaps', () => {
+  const data = { inputs: { prompt: { text: 'A pitch' }, documents: [{ name: 'brief.txt', text: 'Words' }, { name: 'notes.pdf', pages: 3 }, { name: 'p.zip', production: true }],
+    production: { name: 'p.zip', sha256: 'ab'.repeat(32), fetch: false, look: false } } }
+  const m = mount(data)
+  assert.ok(m.app.innerHTML.includes('<button type="button" class="btn sm" data-doc-remove="notes.pdf" aria-label="Remove notes.pdf">Remove</button>'))
+  m.click({ docRemove: 'notes.pdf' })
+  assert.deepEqual(m.writes.map(w => w.action), ['remove document notes.pdf'])
+  assert.deepEqual(plain(m.writes[0].obj), { inputs: { documents: [{ name: 'brief.txt', text: 'Words' }, { name: 'p.zip', production: true }] } })
+  assert.deepEqual(plain(L.removeDocPatch(data, 'p.zip')), { inputs: { documents: [{ name: 'brief.txt', text: 'Words' }, { name: 'notes.pdf', pages: 3 }], production: null }, review: { production: null } })
+  assert.equal(L.removeDocPatch(data, 'gone.pdf'), null)
+  m.click({ docRemove: 'gone.pdf' })
+  assert.equal(m.writes.length, 1, 'a file not attached writes nothing')
 })
 
 test('docEntry keeps words only for a text file within the cap; isTextDoc reads the name or the type', () => {

@@ -2521,6 +2521,47 @@ var DeckLogic = (function () {
   function isTextDoc(name, type) {
     return /\.(txt|text|md|markdown|csv)$/i.test(String(name || '')) || /^text\/(plain|markdown|x-markdown|csv)\b/i.test(String(type || ''));
   }
+  /**
+   * UAT G1 11: true when a .zip's bytes are a Production export, as the engine opens one (from_production.open_bundle): a zip whose
+   * central directory names exactly one <project>.clan at its top level. Reads the directory only (names are stored uncompressed); false
+   * for anything that is not a readable zip.
+   */
+  function zipHoldsClan(buf) {
+    try {
+      var b = buf instanceof Uint8Array ? buf : new Uint8Array(buf), n = b.length;
+      var u16 = function (i) { return b[i] | (b[i + 1] << 8); }, u32 = function (i) { return (u16(i) + u16(i + 2) * 65536); };
+      var e = -1;
+      for (var i = n - 22; i >= Math.max(0, n - 22 - 65535); i--) if (b[i] === 0x50 && b[i + 1] === 0x4b && b[i + 2] === 5 && b[i + 3] === 6) { e = i; break; }
+      if (e < 0) return false;
+      var count = u16(e + 10), at = u32(e + 16), clans = 0;
+      for (var k = 0; k < count; k++) {
+        if (at + 46 > n || u32(at) !== 0x02014b50) return false;
+        var ln = u16(at + 28), name = '';
+        for (var j = 0; j < ln; j++) name += String.fromCharCode(b[at + 46 + j]);
+        if (/^[^\/\\]+\.clan$/i.test(name)) clans++;
+        at += 46 + ln + u16(at + 30) + u16(at + 32);
+      }
+      return clans === 1;
+    } catch (err) { return false; }
+  }
+  /**
+   * UAT G1 11: the patch that takes one attached file off the deck: inputs.documents without it (the store replaces a list whole), and,
+   * when it is the Production file in use, that too with its swaps. Null when no such file is attached.
+   */
+  function removeDocPatch(data, name) {
+    var docs = documentsOf(data), n = String(name == null ? '' : name);
+    if (!n || !docs.some(function (x) { return x.name === n; })) return null;
+    var rest = docs.filter(function (x) { return x.name !== n; }).map(function (x) {
+      var o = { name: x.name };
+      if (x.pages != null) o.pages = x.pages;
+      if (docRead(x)) o.text = x.text;
+      if (x.production === true) o.production = true;
+      return o;
+    });
+    var out = { inputs: { documents: rest } }, pr = data && isObj(data.inputs) && isObj(data.inputs.production) ? data.inputs.production : null;
+    if (pr && pr.name === n) { out.inputs.production = null; out.review = { production: null }; }
+    return out;
+  }
   /** One inputs.documents entry: { name, text } when the text is there and within the cap, else { name } (listed, not read). */
   function docEntry(name, text) {
     var t = typeof text === 'string' ? text.replace(/^﻿/, '').replace(/\r\n?/g, '\n') : '';
@@ -2567,6 +2608,7 @@ var DeckLogic = (function () {
       if (!(isObj(x) && x.name)) return null;
       var o = { name: String(x.name), pages: x.pages };
       if (docRead(x)) o.text = x.text;
+      if (x.production === true) o.production = true;   // UAT G1 11: a zip that holds a Production project (zipHoldsClan, read when attached)
       return o;
     }).filter(Boolean);
     if (!out.length && isObj(data && data.materials)) {
@@ -4655,7 +4697,7 @@ var DeckLogic = (function () {
     makePicturesOf: makePicturesOf, makePicturesPatch: makePicturesPatch, pictureActionPatch: pictureActionPatch, picturePanel: picturePanel, pictureTray: pictureTray,
     picturesFromHtml: picturesFromHtml, thumbsFromHtml: thumbsFromHtml, railThumb: railThumb, miniLook: miniLook, miniDark: miniDark, miniForm: miniForm, miniSlide: miniSlide, changedSinceBuilt: changedSinceBuilt, stageView: stageView, slideStep: slideStep, notesPreview: notesPreview, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, clientCopyOf: clientCopyOf, reportLine: reportLine,
     isCostCap: isCostCap, isStopped: isStopped, AGENTS: AGENTS, ACTIVITY_WORD: ACTIVITY_WORD, circleSvg: circleSvg, agentState: agentState, circleSizeFor: circleSizeFor, circleCentreSize: circleCentreSize, circleSays: circleSays, arcPath: arcPath, runView: runView, plainError: plainError, ENGINE_STATE: ENGINE_STATE,
-    upstreamSummary: upstreamSummary, startDefaults: startDefaults, readLine: readLine, promptChips: promptChips, stopAllOf: stopAllOf, stopAllPatch: stopAllPatch, historyRows: historyRows, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, docLine: docLine, DOC_TEXT_MAX: DOC_TEXT_MAX, isTextDoc: isTextDoc, docEntry: docEntry, docRead: docRead, canReadDoc: canReadDoc, docStatus: docStatus, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
+    upstreamSummary: upstreamSummary, startDefaults: startDefaults, readLine: readLine, promptChips: promptChips, stopAllOf: stopAllOf, stopAllPatch: stopAllPatch, historyRows: historyRows, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, docLine: docLine, DOC_TEXT_MAX: DOC_TEXT_MAX, isTextDoc: isTextDoc, docEntry: docEntry, zipHoldsClan: zipHoldsClan, removeDocPatch: removeDocPatch, docRead: docRead, canReadDoc: canReadDoc, docStatus: docStatus, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
     canBuild: canBuild, gapView: gapView, questionState: questionState, answerPatch: answerPatch,
     DECK_TYPES: DECK_TYPES, deckTypeOf: deckTypeOf, typeHints: typeHints, kindOfType: kindOfType, typePatch: typePatch,
     DECK_TYPE_CARDS: DECK_TYPE_CARDS, cardOf: cardOf, typeCaption: typeCaption, SIZES: SIZES, defaultSize: defaultSize, sizeOf: sizeOf, recipesOn: recipesOn, sizePatch: sizePatch, pickPatch: pickPatch, builtTypeOf: builtTypeOf, offeredCards: offeredCards,
@@ -4766,9 +4808,17 @@ var DeckProd = (function () {
   var SEND_MAX = 47000000;
   var HEX = /^[0-9a-f]{64}$/;
   function isProdFile(name) { return /\.(clan|zip)$/i.test(String(name || '')) && String(name).length <= 200; }
+  /**
+   * The attached files offered as a Production file: a .clan, and a .zip only when it was read as a Production export when attached
+   * (inputs.documents[].production, from zipHoldsClan: one <project>.clan at its top level, as the engine's open_bundle asks). UAT G1 11:
+   * any junk .zip was offered as 'Use for pictures'.
+   */
   function attachedNames(x) {
     var docs = isObj(x.inputs) && Array.isArray(x.inputs.documents) ? x.inputs.documents : [];
-    return docs.map(function (d) { return typeof d === 'string' ? d : (isObj(d) ? String(d.name || '') : ''); }).filter(isProdFile);
+    return docs.map(function (d) {
+      var n = typeof d === 'string' ? d : (isObj(d) ? String(d.name || '') : '');
+      return /\.zip$/i.test(n) && !(isObj(d) && d.production === true) ? '' : n;
+    }).filter(isProdFile);
   }
   /** The Production file card: null when no .clan or .zip is attached and none is in use (so Start is unchanged for every other deck). */
   function sourceView(data) {
@@ -6752,7 +6802,8 @@ var DeckSources = (function () {
       var st = L.docLine(s.raw, x.name);
       var note = st && !st.read ? '<span class="note" data-doc-unread>' + esc(st.line) + '</span>' : st ? '<span class="note" data-doc-read>' + esc(st.line) + '</span>'
         : L.docRead(x) || L.canReadDoc(x.name) ? '' : '<span class="note" data-doc-unread>The deck cannot read this kind of file. Save it as PDF, Word (.docx) or PowerPoint (.pptx), or paste what matters into the box.</span>';
-      return '<div class="dline"><span class="ico">DOC</span><b>' + esc(x.name) + '</b>' + (x.pages ? ' <span class="mono eyebrow u-plain">' + esc(x.pages) + ' pages</span>' : '') + ' ' + note + '</div>';
+      return '<div class="dline"><span class="ico">DOC</span><b>' + esc(x.name) + '</b>' + (x.pages ? ' <span class="mono eyebrow u-plain">' + esc(x.pages) + ' pages</span>' : '') + ' ' + note +
+        ' <button type="button" class="btn sm" data-doc-remove="' + esc(x.name) + '" aria-label="Remove ' + esc(x.name) + '">Remove</button></div>';   // UAT G1 11
     }).join('');
   }
   /** The foot: '+' for files, the estimate (labelled so), Build deck, and under it why it cannot build yet (the same ids and gate as before). */
@@ -10045,6 +10096,11 @@ var DeckSources = (function () {
     if (a.needMore === 'toggle') { view.needMore = !view.needMore; return render(); }   // package 41: the More (n) fold opened or shut
     if (a.prodSwap) return prodSwap(s, a); // the Production picker's swap (deck-prod-picker P6)
     if ((a.prodUse || a.prodOpt || a.prodDrop) && prodClick(a)) return; // the Production file and its opt-ins
+    if (a.docRemove) {   // UAT G1 11: an attached file taken off the deck (the next build does not read it)
+      var rp = L.removeDocPatch(s.raw, a.docRemove);
+      if (rp) { put(rp, 'remove document ' + a.docRemove, 'inputs'); toast('Removed ' + a.docRemove + '. The deck no longer reads it.'); }
+      return render();
+    }
     if (a.pres) return presentStep(Number(a.pres));   // present-hero: kept to the presented slides
     if (t.id === 'build') {
       stashDraft();
@@ -10416,7 +10472,11 @@ var DeckSources = (function () {
       return p.then(function () { return f.arrayBuffer(); }).then(function (buf) { bytes = buf; return window.clan.uploadAsset(f.name, buf, 'human'); })
         .then(function (res) {
           if (res && (res.ok === false || res.error)) throw new Error('refused');
-          return attachedText(f, bytes).then(function (text) { added.push(L.docEntry(f.name, text)); });
+          return attachedText(f, bytes).then(function (text) {
+            var de = L.docEntry(f.name, text);
+            if (/\.zip$/i.test(f.name) && L.zipHoldsClan(bytes)) de.production = true;   // UAT G1 11: only a Production export is offered for pictures
+            added.push(de);
+          });
         }).catch(function () { failed.push(f.name); });
     }, Promise.resolve()).then(function () {
       // A file attached again under the same name replaces its entry (and its kept text); the others keep theirs.
@@ -10424,6 +10484,7 @@ var DeckSources = (function () {
       var kept = have.filter(function (x) { return names.indexOf(x.name) < 0; }).map(function (x) {
         var o = { name: x.name, pages: x.pages };
         if (L.docRead(x)) o.text = x.text;
+        if (x.production === true) o.production = true;
         return o;
       });
       var done = added.length ? put({ inputs: { documents: kept.concat(added) } }, 'attach documents', added.length + ' file(s)') : null;
