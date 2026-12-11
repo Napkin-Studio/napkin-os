@@ -138,6 +138,17 @@ export function holdFields(els: readonly CanvasElement[], frameId: string): Map<
   return out
 }
 
+/** The board's new box when it must hold `box` too (room kept for what lands there later: the Producer's row of a person's
+ *  front and views), if it can grow; none when it holds it already or cannot grow. */
+export function reserveFields(els: readonly CanvasElement[], frameId: string, box: Rect): Map<string, Fields> {
+  const out = new Map<string, Fields>()
+  const frame = boardFrame(els, frameId)
+  if (!frame) return out
+  const g = growToHold(rectOfFrame(frame), [...unitsOn(els, frameId), box], blockersOf(els, frameId))
+  if (g) out.set(frameId, { x: g.x, y: g.y, width: g.w, height: g.h })
+  return out
+}
+
 /** The elements with `fields` patched in. */
 export function withFields(canvas: Pick<CanvasAdapter, 'patch'>, els: readonly CanvasElement[], fields: ReadonlyMap<string, Fields>): CanvasElement[] {
   return els.map((e) => (fields.has(e.id) ? canvas.patch(e, fields.get(e.id)!) : e))

@@ -21,6 +21,7 @@ import type {
   Continuity, DocumentExcerpt, EditPlan, MediaRead, JobShot, JobState, Key, LibraryEntry, LibraryIndex, LibraryPublish, LogEntry, Me, Output, PlannedShot, Question, Write,
 } from '../contracts/types'
 import { looksIn } from '../jobs/looks'
+import type { CheckInput, PictureCheck } from '../contracts/types'
 import { mockWrites } from './mockWrite'
 import { AGENCY_SHELF } from '../contracts/types'
 import { quotaClassOf, SPEND_POLICY } from '../contracts/load'
@@ -66,6 +67,9 @@ export interface MockOptions {
   getInput?: (sha: string) => Promise<Blob | undefined>
   /** Answer write with 422 capability_missing, as a relay without Skye does. */
   writeOff?: boolean
+  /** A picture check's answer (features/pt-producer.clan; relay picture_check.v1). Absent, or undefined for a check: it
+   *  passes. Tests script fix and unverifiable with it. */
+  check?: (check: CheckInput, req: JobRequest) => PictureCheck | undefined
 }
 
 interface LedgerItem {
@@ -86,6 +90,8 @@ interface LedgerItem {
     media?: MediaRead
     /** features/delayering.clan: a split's layers, and after the read step their names. */
     layers?: DelayerResult
+    /** features/pt-producer.clan: a picture check's answer. */
+    check?: PictureCheck
   }
 }
 
@@ -212,7 +218,9 @@ export function mockShotList(script: string, targetS: number, names: string[] = 
     if (k) {
       return {
         id: k.shot.id, kind: k.shot.kind ?? 'shot', duration_s, camera, action: k.action.slice(0, 300),
-        refs: (k.shot.refs?.length ? k.shot.refs : names).slice(0, 9), beats,
+        // A kept shot names who its words show, as the director does on a re-plan (features/pt-producer.clan: a re-plan
+        // that named everyone in every shot gave everyone views).
+        refs: (k.shot.refs?.length ? k.shot.refs : names.filter((n) => new RegExp(`\\b${n.split('_')[0]}\\b`, 'i').test(k.action))).slice(0, 9), beats,
       }
     }
     const said = pieces[i - kept.length]
@@ -251,7 +259,7 @@ export class MockRelay implements Relay {
   readonly kind = 'mock' as const
   private readonly ledger = new Map<string, LedgerItem>()
   private readonly running = new Map<string, Promise<void>>()
-  private readonly opts: Required<Omit<MockOptions, 'persistKey'>> & { persistKey: string | null }
+  private readonly opts: Required<Omit<MockOptions, 'persistKey' | 'check'>> & { persistKey: string | null; check?: MockOptions['check'] }
   private readonly participantId = 'p_mock000'
   private readonly handle = 'guest'
 
@@ -264,6 +272,7 @@ export class MockRelay implements Relay {
       putOutput: opts.putOutput ?? putBlob,
       getInput: opts.getInput ?? getBlob,
       writeOff: opts.writeOff ?? false,
+      ...(opts.check ? { check: opts.check } : {}),
     }
     this.load()
   }
@@ -495,6 +504,10 @@ export class MockRelay implements Relay {
           // A split (relay delayer op): the slice 0 probe's split B, its boxes scaled to the picture, each layer a picture.
           const { layers, outputs } = await this.mockSplit(req.input.delayer.image ?? '')
           item.done = { state: 'completed', at: this.opts.now(), outputs, layers }
+        } else if (req.op === 'frame' && req.input.check) {
+          // Claude's look at a picture (relay picture_check.v1): nothing is made; it passes unless a test says otherwise.
+          const check = this.opts.check?.(req.input.check, req) ?? { verdict: 'pass' as const, problems: [], by: 'claude' as const }
+          item.done = { state: 'completed', at: this.opts.now(), outputs: [], check }
         } else if (req.op === 'region_edit' && req.input.editPlan) {
           // The edit plan, free (relay editplan.py): the passthrough's one step per mask with the person's words, or one pass
           // on the whole picture when the words say #onepass (so the e2e can walk both).
@@ -634,6 +647,7 @@ export class MockRelay implements Relay {
     if (item.done?.media) job.media = item.done.media
     if (item.done?.layers) job.layers = item.done.layers
     if (item.done?.writes) job.writes = item.done.writes
+    if (item.done?.check) job.check = item.done.check
     if (item.done?.sizePlan) job.sizePlan = item.done.sizePlan
     if (item.done?.resize) job.resize = item.done.resize
     if (item.done?.error) job.error = item.done.error

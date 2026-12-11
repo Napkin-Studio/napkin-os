@@ -1,0 +1,5 @@
+{
+ "version": "picture_check.v1",
+ "model": "hand-written 2026-12-10 from the case (no model call: the live recording is part of the feature's live test, features/pt-producer.clan; run `record picture_check.v1` on the owner's say)",
+ "reply": "{\"verdict\": \"fix\", \"problems\": [\"The picture shows a kitchen table with a bottle and a plate, not a city street at night.\", \"@maya is not in the picture.\"], \"fixWords\": \"Wide shot of a city street at night, lit shop windows along it; @maya, a woman with short dark hair in a long white dress and a blue scarf, walks down the street.\", \"rationale\": \"Wrong place, and the person is missing.\"}"
+}

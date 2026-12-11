@@ -6,7 +6,7 @@
 import type { Id, LinkEndpoint, Op, ProductionDocument } from '../contracts/types'
 import { briefSendRow } from '../brief/model'
 import { brandClanOf } from '../brandClan/model'
-import { brandRows, CONTEXT_MEDIA_BUDGET } from '../jobs/context'
+import { brandRows, readsMedia } from '../jobs/context'
 import { readers } from '../jobs/linkedText'
 import { scopeOf } from '../model/scope'
 
@@ -38,10 +38,10 @@ export function sendRows(d: ProductionDocument, nodeId: Id | undefined, what: Se
  * The media files a job on `nodeId` reads (features/pt-media-inputs.clan part 1), each once: linked into it, or up its chain
  * (a shot reads its storyboard's and its films'). In part 1 every one goes as its words: a video's card, length and stills
  * (as pictures Claude may add, when linked as an input), an audio file's length and the person's words. An op that reads
- * no media (jobs/context CONTEXT_MEDIA_BUDGET) lists none.
+ * no media (its opReads row, jobs/context readsMedia) lists none.
  */
 export function mediaSendRows(d: ProductionDocument, nodeId: Id, op?: Op): SendRow[] {
-  if (op && !CONTEXT_MEDIA_BUDGET[op]) return []
+  if (op && !readsMedia(op)) return []
   const node: LinkEndpoint = d.shots?.[nodeId] ? { kind: 'shot', id: nodeId } : endOf(d, nodeId) ?? { kind: 'group', id: nodeId }
   const seen = new Set<Id>()
   const rows: SendRow[] = []

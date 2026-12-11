@@ -46,7 +46,7 @@ def test_write_is_skyes_internal_job_on_the_text_quota_with_no_spend(h):
     assert draft["base_hash"] == BASE  # echoed: a draft lands after a reload, and goes stale on Keep if the text moved
     assert draft["lines"][0]["text"] == "@maya_front walks the waterline."
     assert draft["note"] == "I tightened it."
-    assert job["director"]["promptVersion"] == "skye.v9"
+    assert job["director"]["promptVersion"] == "skye.v10"
 
 
 def test_a_draft_writes_from_the_instruction_not_the_items_words(h):
@@ -145,7 +145,7 @@ def test_the_model_writer_asks_sonnet_with_skye_v3_and_the_relay_owns_target_and
     [asked] = port.asked
     # No model of her own: the port's route (writer.make hands her the director's, below).
     assert asked["purpose"] == "writer" and asked["model"] is None
-    assert asked["system"].startswith("# Skye · scripts (skye.v9)")
+    assert asked["system"].startswith("# Skye · scripts (skye.v10)")
     assert asked["payload"]["input"]["write"]["context"]["refs"] == [{"name": "maya_front", "role": "character"}]
     assert [d["target"] for d in out["writes"]] == [target]
     assert out["writes"][0]["base_hash"] == BASE
@@ -261,7 +261,7 @@ def test_settle_keeps_new_beats_inside_the_length():
 
 
 def test_the_prompt_file_is_versioned_and_says_no_chat():
-    for v in ("skye.v7", "skye.v8", "skye.v9"):
+    for v in ("skye.v7", "skye.v8", "skye.v9", "skye.v10"):
         text = (Path(__file__).parent.parent / "prompts" / f"{v}.md").read_text()
         assert "You never chat" in text and "No prices, no costs" in text
 
@@ -435,7 +435,9 @@ def test_the_prompt_reads_the_brief_cut_to_the_write_budget():
     # By priority (features/pt-film-r1.clan, UAT 2026-11-21: the end line, a mandatory, was dropped): the mandatories
     # and the proposition whole first, the rest sharing what is left.
     assert list(spine)[:2] == ["mandatories", "proposition"] and len(spine["mandatories"]) == 6
-    assert sum(len(v) if isinstance(v, str) else sum(map(len, v)) for v in spine.values()) <= 900
+    # The write op reads the whole spine since features/pt-context-budgets.clan (3,200 characters: a full spine fits).
+    assert sum(len(v) if isinstance(v, str) else sum(map(len, v)) for v in spine.values()) <= 3200
+    assert spine == {k: inp["brief"]["spine"][k] for k in spine} and set(spine) == set(inp["brief"]["spine"])
     # No brief: the input goes to Skye as it came.
     port2 = FakePort({"writes": [{"lines": [{"kind": "action", "text": "x"}], "note": "n"}], "rationale": "r"})
     plain = write_input()

@@ -23,7 +23,6 @@ import { putBlobAs } from '../lib/blobs'
 import { ensureVideoPosters } from '../lib/videoPoster'
 import { newId, ulid } from '../lib/ulid'
 import { purposeInputs, purposeNode, purposeOf, purposeWords } from '../model/purpose'
-import { withLinkedText } from './linkedText'
 import { flagsOf, recordBriefFlags, withBrief } from '../brief/model'
 import { onePictureOnce } from './onePicture'
 import { withContext, type BrandChoice } from './context'
@@ -90,6 +89,21 @@ export interface SubmitExtras {
   scopeFrom?: LinkEndpoint[]
   /** Context items the caller adds, first (item 6: an edit's review flag and its size plan's words, as `note` items). */
   context?: JobContext[]
+  /** A reference picture (the Producer's cast and sets; features/pt-producer.clan): no linked words and no brief, and of the
+   *  context only the look (the Brand Clan's imagery and palette), so no line, end line or caption is painted into it. */
+  lookOnly?: boolean
+}
+
+/** The look only (lookOnly): the imagery and palette items, and their rows. */
+const LOOK_KINDS: readonly JobContext['kind'][] = ['imagery', 'palette']
+function lookOf(r: { input: JobInput; rows: JobInputRow[] }, only: boolean): { input: JobInput; rows: JobInputRow[] } {
+  if (!only || !r.input.context) return r
+  const keep = r.input.context.map((c) => LOOK_KINDS.includes(c.kind))
+  const context = r.input.context.filter((_, i) => keep[i])
+  const { context: _all, ...rest } = r.input
+  // The rows are the items' rows in order, then any rows of no item (a clash): kept where their item is.
+  const itemRows = r.rows.slice(0, keep.length).filter((_, i) => keep[i])
+  return { input: context.length ? { ...rest, context } : rest, rows: [...itemRows, ...r.rows.slice(keep.length)] }
 }
 
 /** A person's answer to a job's question. */
@@ -238,15 +252,18 @@ export class JobRunner {
     input = onePictureOnce(input)
     if (this.unstarted.delete(jobId)) this.emit()
     const node = extras.node ?? purposeNode(d, purpose, jobId)
-    // The texts linked into the node are its input words (features/canvas-text.clan).
+    // The selection a canvas Generate is made from: its links are read as the node's (features/claude-layer.clan item 1).
     const from = extras.scopeFrom ?? []
-    const linked = withLinkedText(d, op, node, input, from)
-    input = linked.input
+    // A picture check sends its check and nothing else (features/pt-producer.clan): the relay reads the cards itself.
+    const plain = !!input.check
+    const bare = plain || !!extras.lookOnly
     // The brief in the node's scope, its spine only (features/brief-node.clan).
-    const briefed = withBrief(d, op, extras.briefFrom ?? node, input, from)
+    const briefed = bare ? { input, rows: [] } : withBrief(d, op, extras.briefFrom ?? node, input, from)
     input = briefed.input
-    // The project's brand rules and the documents linked in (features/pt-dex-context.clan).
-    const contexted = withContext(d, op, node, input, extras.brand, extras.context, from)
+    // The project's brand rules, the notes and documents linked in (features/pt-dex-context.clan): a linked note goes here
+    // as direction, never onto input.text (features/pt-context-budgets.clan). A look-only job (the Producer's reference
+    // pictures, features/pt-producer.clan) keeps only the look; a picture check sends nothing.
+    const contexted = plain ? { input, rows: [] } : lookOf(withContext(d, op, node, input, extras.brand, extras.context, from), !!extras.lookOnly)
     input = contexted.input
     const words = purposeWords(purpose)
     // A fresh nonce for every job: another take is never deduped with the one running (ui-behaviour 4.3).
@@ -281,7 +298,7 @@ export class JobRunner {
       input_hashes: [...hashes],
       created_at: new Date().toISOString(),
     }
-    const rows = [...purposeInputs(purpose), ...inputRows(input), ...linked.rows, ...briefed.rows, ...contexted.rows].slice(0, 32)
+    const rows = [...purposeInputs(purpose), ...inputRows(input), ...briefed.rows, ...contexted.rows].slice(0, 32)
     if (rows.length) entry.inputs = rows
     if (input.text) entry.text = input.text
     if (input.chips?.length) entry.chips = input.chips

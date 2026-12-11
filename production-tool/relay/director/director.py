@@ -176,8 +176,11 @@ PLACE_WORDS = re.compile(
 CAST_TAG = re.compile(r"@cast\b", re.I)
 # A recast ask's options (frame_edit and the Image editor's region_edit on a shot's frame).
 RECAST_VALUES = ("redraw", "edit")
-# Words that take one thing from a picture: "like @x", "@x's", "the dress of @x", "from @x", "as in @x".
-DONOR = re.compile(r"(?:\blike|\bfrom|\bas in|\bof)\s+@([a-z][a-z0-9_]{2,15})\b|@([a-z][a-z0-9_]{2,15})'s\b")
+# Words that take one thing from a picture: "like @x", "@x's", "the dress of @x", "from @x", "as in @x". A possessive
+# that says where something is by the person ("at @maeve_front's feet", "by @tom's side") takes nothing from them: the
+# Producer's live test (2026-12-11) had Maeve sent as an object for "the dog at @maeve_front's feet".
+_BY_THE_PERSON = r"(?:feet|foot|side|sides|shoulders?|lap|knees?|heels?|arms|elbows?|left|right)\b"
+DONOR = re.compile(r"(?:\blike|\bfrom|\bas in|\bof)\s+@([a-z][a-z0-9_]{2,15})\b|@([a-z][a-z0-9_]{2,15})'s\b(?!\s+" + _BY_THE_PERSON + ")")
 
 
 
@@ -968,7 +971,7 @@ def _without_dialogue(op: str, payload: dict) -> dict:
 class Director:
     def __init__(self, model_port: ModelPort, prompt_dir: Path, sheets: dict, *,
                  per_click_model: Optional[str] = None, shot_list_model: Optional[str] = None,
-                 prompt_version: str = "director.v19", contracts: Path = CONTRACTS):
+                 prompt_version: str = "director.v20", contracts: Path = CONTRACTS):
         """No model ids: the port's own (its default route, resolved for its wire), never a bare id that one
         wire refuses (UAT 2026-11-18: "claude-sonnet-5-5" is not a Bedrock id). The relay passes its own
         (director/claude.py PER_CLICK, SHOT_LIST)."""
@@ -1061,10 +1064,13 @@ class Director:
         model = self.shot_list_model if op == "shot_list" else self.per_click_model
         raw = payload  # the input as it came: its spoken lines go into a clip made with sound (sound.py), never to Dex
         payload = _without_dialogue(op, payload)
-        # A linked brief (features/brief-node.clan), cut to this op's budget; no brief: the input as it came.
+        # A linked brief (features/brief-node.clan), cut to this op's budget; no brief: the input as it came. On an op that
+        # paints, its on-screen copy (an end line, a legal line, a super) goes first (features/pt-context-budgets.clan).
+        copy = briefs.copy_in(op, payload)
         payload = briefs.for_op(op, payload)
-        # The project's brand rules and linked documents (features/pt-dex-context.clan), cut to this op's kinds and budget.
-        payload = job_context.for_op(op, payload)
+        # The project's brand rules, the linked notes and documents (features/pt-dex-context.clan), cut to this op's kinds
+        # and budget (common opReads); on an op that paints, without their on-screen copy or the brief's.
+        payload = job_context.for_op(op, payload, copy)
         ask = {"op": op, "input": payload}
         auto = [a for a in auto_models or [] if a.get("model")] if sheet else []
         if sheet:
@@ -1474,6 +1480,14 @@ class Director:
             # so it is dropped rather than failing the job (2026-10-09).
             del job["ratio"]
         elif ratio and provider == "runway":
+            if op == "clip" and re.fullmatch(r"auto_[0-9]+p", ratio):
+                # The catalogue lists a keyframed model's "auto_720p" and Dex copies it, but the adapter sizes a
+                # keyframed clip itself from the shot's shape (providers/runway.py _auto_ratio): the shape goes, as the
+                # payload asks, else the model's default size (Producer live rounds 4-5: every WAN 3 plan was refused).
+                m = ((sheet.get("models") or {}).get(job.get("model") or "") or {})
+                ratio = (payload or {}).get("ratio") or (m.get("defaults") or {}).get("ratio") \
+                    or next((a.get("defaults", {}).get("ratio") for a in sheet["ops"][op].get("alternates") or []
+                             if a.get("model") == job.get("model")), None) or "16:9"
             # The model often writes the plain ratio it was given ('9:16'); map it to the nearest
             # size this model takes rather than failing the job (2026-10-07: storyboard frames).
             # The input's exact shape (frame-aspect) sets the size over what the model wrote: the

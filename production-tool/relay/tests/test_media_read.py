@@ -274,31 +274,32 @@ def test_still_times_and_card_of():
     assert card_of("  One.\n Two.  ") == "One. Two." and len(card_of("Word. " * 300)) <= 600
 
 
-# ── the media budget (job_context.MEDIA) ─────────────────────────────────────
+# ── media in the context (its rows in common opReads) ─────────────────────────
 
 BRAND = [{"kind": "brand_rule", "title": "Tone", "text": "Calm, practical, a little dry. " * 3},
          {"kind": "imagery", "title": "Imagery", "text": "Real light, no stock smiles."}]
+MEDIA_OPS = ("write", "shot_list", "generate", "frame", "clip")
 
 
 def media_item(n: int, size: int = 400) -> dict:
     return {"kind": "media", "title": f"Video file · input · clip{n}.mp4", "text": ("A runner on a road at dawn. " * 80)[:size]}
 
 
-def test_media_has_its_own_room_and_never_crowds_the_brand_out():
-    items = [media_item(1, 3000), *BRAND]
-    for op, room in job_context.MEDIA.items():
-        cut = job_context.for_op(op, {"context": items})["context"]
-        brand = [c for c in cut if c["kind"] != "media"]
-        alone = job_context.for_op(op, {"context": BRAND}).get("context", [])
-        assert brand == alone, op  # the brand reads the same with or without the media
+def test_media_is_a_kind_of_the_ops_that_read_it_and_the_op_limits_cover_it():
+    """features/pt-media-inputs.clan with pt-context-budgets: media is a row of opReads, not a budget of its own."""
+    for op in MEDIA_OPS:
+        room, kinds = job_context.BUDGET[op]
+        assert "media" in kinds, op
+        cut = job_context.for_op(op, {"context": [media_item(1, 3000), *BRAND]})["context"]
+        assert sum(len(c.get("title") or "") + len(c["text"]) for c in cut) <= room, op
         media = [c for c in cut if c["kind"] == "media"]
-        assert media and sum(len(c["title"]) + len(c["text"]) for c in media) <= room, op
-        assert media[0]["text"].startswith(job_context.MEDIA_LEAD)
+        assert media and media[0]["text"].startswith(job_context.MEDIA_LEAD), op
+        # The brand still goes: on these ops its kinds come before media or fit beside it.
+        assert {c["kind"] for c in cut} >= {"brand_rule", "imagery"}, op
 
 
-def test_ops_with_no_media_room_drop_media_and_the_lead_is_said_once():
+def test_ops_that_read_no_media_drop_it_and_the_lead_is_said_once():
     assert all(c["kind"] != "media" for c in job_context.for_op("frame_edit", {"context": [media_item(1), *BRAND]})["context"])
     assert job_context.for_op("view", {"context": [media_item(1)]}) == {}
     two = job_context.for_op("write", {"context": [media_item(1, 200), media_item(2, 200)]})["context"]
     assert [c["text"].startswith(job_context.MEDIA_LEAD) for c in two] == [True, False]
-    assert set(job_context.MEDIA) <= set(job_context.BUDGET)

@@ -5,7 +5,7 @@ import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { CONTRACTS, loadJson, makeAjv, SCHEMA } from '../test/schemas'
-import { CAMERA_WORDS, LINK_RULE, quotaClassOf, REF_ROLE_TABLE } from './load'
+import { CAMERA_WORDS, LINK_RULE, OP_READS, quotaClassOf, REF_ROLE_TABLE } from './load'
 import {
   CAMERA_ANGLES, CAMERA_MOVEMENTS, CAMERA_SIZES, LINK_ENDPOINT_KINDS, OPS, REF_ROLES, type ConfigFile, type FrameEditOutput, type Job, type JobRequest, type ProductionDocument, type Question,
 } from './types'
@@ -105,6 +105,19 @@ describe('the tables in common.schema.json', () => {
     expect(Object.keys(props).sort()).toEqual(Object.keys(edit).sort())
     expect(props.reading.enum).toEqual(['camera', 'local', 'both', 'redraw']) // redraw: features/frame-edit-or-redraw.clan
     expect(props.runAs.enum).toEqual(['frame', 'region_edit', 'none'])
+  })
+  it('loads what each step reads (common opReads, features/pt-context-budgets.clan): ops and their parts and kinds', () => {
+    const spine = Object.keys((loadJson('common.schema.json') as { $defs: { briefSpine: { properties: object } } }).$defs.briefSpine.properties)
+    const kinds = ['note', 'document', 'brand_rule', 'palette', 'typography', 'imagery', 'media'] // media: features/pt-media-inputs.clan
+    for (const [op, r] of Object.entries(OP_READS)) {
+      expect([...OPS, 'edit_plan']).toContain(op)
+      for (const p of [...r!.brief.whole, ...r!.brief.share]) expect(spine).toContain(p)
+      for (const k of r!.context.kinds) expect(kinds).toContain(k)
+    }
+    expect(OP_READS.shot_list!.brief.chars).toBe(3200)
+    expect(Object.entries(OP_READS).filter(([, r]) => r!.paints).map(([op]) => op).sort()).toEqual(
+      ['clip', 'clip_edit', 'clip_patch', 'edit_plan', 'frame', 'frame_edit', 'generate', 'region_edit'])
+    expect(OP_READS.view).toBeUndefined()
   })
   it('lets a script drive a storyboard and no video drive a script', () => {
     expect(LINK_RULE.rules.some((r) => r.from.includes('script') && r.to.includes('storyboard') && r.roles.includes('drives'))).toBe(true)

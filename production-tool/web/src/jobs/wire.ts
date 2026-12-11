@@ -5,6 +5,7 @@
 
 import { continueFix, resumeFixes } from './fix'
 import { continueFollow } from './follow'
+import { continueProducer, landCheck, watchProducer } from './producer'
 import { landFrameEditIn } from './frameEdit'
 import { continueDrawing, type FrameDeps } from './frames'
 import { landFrame, landRead, landRemake, landRender, landRunTake, landTake } from './handlers'
@@ -116,6 +117,13 @@ export function wireJobs(deps: FrameDeps) {
     const what = m ? (m.kind === 'video' ? `${m.file_name}, ${n} ${n === 1 ? 'still' : 'stills'}${job.media?.card ? ' and a card' : ''}` : `${m.file_name}, ${job.media?.durationS?.toFixed(1) ?? m.duration_s.toFixed(1)} s (no model hears audio)`) : 'a media file'
     void landMediaRead(doc, deps.relay, job, ctx.mediaId, landingWhy(doc, job.jobId, what, job.director?.cards)).catch(warn('the read'))
   })
+  // The Producer's checks (features/pt-producer.clan): each answer goes on the picture it checked, and the run moves on.
+  // The run also moves when any of its jobs changes state, a failure included (watchProducer).
+  runner.onComplete('picture_check', (job) => {
+    landCheck(deps, job)
+    void continueProducer(deps).catch(warn('the Producer'))
+  })
+  watchProducer(deps)
   const failing = new Set<string>()
   // Make's split first (UAT 2026-12-07, finding 3): a split that failed or was stopped plans its waiting sizes without it.
   doc.onChange?.((d) => { void planAfterFailedSplits(deps, d).catch(warn("the sizes after the master's split")) })
@@ -180,4 +188,5 @@ export async function resumeChains(deps: FrameDeps) {
   await continueDrawing(deps).catch(warn('draw the rest'))
   await resumeFixes(deps).catch(warn('fix it in the shot'))
   await continueFollow(deps).catch(warn('update what follows'))
+  await continueProducer(deps).catch(warn('the Producer'))
 }

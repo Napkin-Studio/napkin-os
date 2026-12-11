@@ -13,12 +13,12 @@
 
 import { boardInHand } from './inHand'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { useDoc, useServices } from '../../app/context'
+import { useDoc, useServices, useUi } from '../../app/context'
 import { systemUpdate } from '../../doc/store'
 import type { Board, BoardPurpose } from '../../contracts/types'
 import type { CanvasAdapter, CanvasElement, Pt } from '../core/canvasAdapter'
 import { canvasActions, toolLetter } from '../chrome/actions'
-import { boardIdOf, boardKey, contentsOf, deleteBoards, isBoard, jumpTo, newBoard, NEW_BOARD, PURPOSES, reconcileBoards, seedBoards, titleForPurpose } from './boards'
+import { boardIdOf, boardKey, contentsOf, deleteBoards, isBoard, jumpTo, madeTagAt, newBoard, NEW_BOARD, PURPOSES, reconcileBoards, seedBoards, titleForPurpose } from './boards'
 import { UndoChip } from '../../ui/Undo'
 import { boardNotices } from './fitting'
 import { tidyBoard } from './gather'
@@ -53,6 +53,7 @@ export function BoardLayer({ canvas, inset = 0, tick = 0 }: { canvas: CanvasAdap
   const root = useRef<HTMLDivElement>(null)
   const services = useServices()
   const doc = useDoc()
+  const madeForYou = useUi().madeForYou
   const mode = useSyncExternalStore(canvasActions.subscribe, () => canvasActions.mode())
   const memory = useRef(new Map<string, Board>())
   // The board whose title is open in place, and whether it was just made (its purpose picker shows).
@@ -322,6 +323,16 @@ export function BoardLayer({ canvas, inset = 0, tick = 0 }: { canvas: CanvasAdap
         const a = toLocal({ x: Math.min(draw.a.x, draw.b.x), y: Math.min(draw.a.y, draw.b.y) })
         return <div className="bd-draft" style={{ left: a.x, top: a.y, width: Math.abs(draw.b.x - draw.a.x) * view.zoom, height: Math.abs(draw.b.y - draw.a.y) * view.zoom }} />
       })()}
+      {/* Boards the Producer made, until the person touches them (features/pt-producer.clan). */}
+      {/* Beside its title and at the board's own scale, as the title is (canvas v2, owner 2026-12-11): drawn at screen size
+          the tags sat on each other and across board borders zoomed out (live test 2026-12-11). */}
+      {!!madeForYou?.length && canvas.elements().filter(isBoard).map((f) => {
+        const id = boardIdOf(f)
+        if (!id || !madeForYou.includes(id)) return null
+        const at = madeTagAt(f as FrameEl)
+        const p = toLocal(at)
+        return <span key={`made-${f.id}`} className="bd-made" style={{ left: p.x, top: p.y, transform: `translateY(-50%) scale(${view.zoom})`, transformOrigin: '0 50%' }}>Made for you</span>
+      })}
       {editFrame && (
         <TitleEditor key={editFrame.id} at={(() => {
           const c = chipOf(editFrame, view.zoom)

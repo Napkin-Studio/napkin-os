@@ -13,7 +13,8 @@
 
 import { boardInHand } from '../boards/inHand'
 import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
-import { RouterContext, useConfig, useDoc, useServices, useStoredDoc } from '../../app/context'
+import { RouterContext, useDoc, useServices, useStoredDoc, useUi, useConfig } from '../../app/context'
+import { producerBusy } from '../../jobs/producer'
 import { scriptRoute } from '../../app/route'
 import { updateDoc } from '../../doc/store'
 import type { ActiveToolSpec, CanvasAdapter, CanvasElement, Pt } from '../core/canvasAdapter'
@@ -33,7 +34,7 @@ import { isInkTool } from '../core/tools'
 import { UndoChip } from '../../ui/Undo'
 import { imageFiles, pickPictureFiles, placePictures } from './pictures'
 import { madeFromNote, makeVideo, newScriptFor, storyboardFor, storyboardFromShots } from './make'
-import { groupLabel, keyGroupFields, keyGroupsOn, labelAnchor, type KeyGroup } from './keyGroups'
+import { castRowLabels, groupLabel, keyGroupFields, keyGroupsOn, labelAnchor, type KeyGroup } from './keyGroups'
 import { setStacked } from './stack'
 import { pictureToOpen } from './dblclick'
 import './nodes.css'
@@ -53,7 +54,7 @@ import { briefOpenUrl } from '../../brief/feedWords'
 import { useUpstreamPaths } from '../../brief/openPath'
 import { ROUTE_CARD } from '../../brief/routeNode'
 import { briefOfElement } from '../../brief/canvas'
-import { chipLook } from '../../ui/finals/chipLook'
+import { labelScale, nodeBoost } from './boost'
 
 type Local = { x: number; y: number }
 const WORD: Record<CardKind, string> = { script: 'script', storyboard: 'storyboard', video: 'video' }
@@ -69,6 +70,13 @@ interface Drag { from: CanvasElement; a: Local; b: Local; at: Pt | null; by: 'po
 /** Motion unless the person asked for less (a stack then opens and folds at once). */
 const motion = () => !(typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches)
 
+/** A row's or a group's label, one style for both (live round 4: Maeve's was sans, Biscuit's mono): its name, then the rest
+ *  quieter ("Maeve · 4 views"). */
+function LabelWords({ text }: { text: string }) {
+  const at = text.indexOf(' · ')
+  return at < 0 ? <b>{text}</b> : <><b>{text.slice(0, at)}</b><span className="nl-keyrest">{text.slice(at)}</span></>
+}
+
 export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: number }) {
   // The engine's host (this layer's parent): where double-clicks land and what positions are local to.
   const root = useRef<HTMLDivElement>(null)
@@ -77,6 +85,8 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
   // What the layer draws reads the document as the canvas has it alive (model/live.ts).
   const live = useDoc()
   const services = useServices()
+  // While the Producer works nothing steps back (canvas v2, owner 2026-12-11): its nodes fill in place, all in view.
+  const producing = producerBusy(useUi().producer)
   // Where a node from another tool opens: its library path, from the host's /upstream (brief/openPath.ts).
   const upstreamPaths = useUpstreamPaths()
   const router = useContext(RouterContext)
@@ -650,12 +660,12 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
   const saidGroup = saying ? groups.find((g) => g.key === saying.key) : undefined
   // One node selected: what feeds it stays lit, every other node steps back (mock production-new-ui-v2 canvas-node).
   const picked = !source ? nodes.filter((e) => selected.has(e.id)) : []
-  const focus = picked.length === 1 ? cardOf(picked[0]) : undefined
+  const focus = picked.length === 1 && !producing ? cardOf(picked[0]) : undefined
   const docLinks = Object.values(services.doc.get().links ?? {})
   const lit = (c: NonNullable<ReturnType<typeof cardOf>>) => !focus || (c.kind === focus.kind && c.id === focus.id)
     || docLinks.some((l) => l.to.kind === focus.kind && l.to.id === focus.id && l.from.kind === c.kind && l.from.id === c.id)
   return (
-    <div className={`node-layer ${source ? 'linking' : ''} ${inking ? 'inking' : ''}`} ref={root}>
+    <div className={`node-layer ${source ? 'linking' : ''} ${inking ? 'inking' : ''}`} ref={root} style={{ '--boost': String(nodeBoost(view.zoom)) } as CSSProperties}>
       {nodes.map((e) => {
         const c = cardOf(e)!
         const off = moving?.ids.has(e.id) ? moving : null
@@ -666,7 +676,7 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
         return (
           <div key={e.id} className={`bl-cardbox ${on ? 'selected' : ''} ${state} ${!lit(c) ? 'ctxdim' : ''} ${fresh.has(e.id) ? 'new' : ''}`} data-node={c.kind} data-id={c.id}
             style={{ left: p.x, top: p.y, width: e.width, height: e.height, transform: `scale(${view.zoom})` }}>
-            <NodeCard kind={c.kind} id={c.id} onOpen={() => open(c.kind, c.id)} />
+            <NodeCard kind={c.kind} id={c.id} onOpen={() => open(c.kind, c.id)} width={e.width} />
             {fresh.has(e.id) && <span className="nl-new">New</span>}
             {on && !linking && <span className="nl-port" role="button" aria-label={`Link from this ${c.kind}`} title="Drag to link (L)"
               style={{ left: e.width - 16, top: e.height / 2 }}
@@ -760,14 +770,24 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
         const end = !!home && (home.customData as { kind?: string } | undefined)?.kind === 'board' && b.y - home.y < 60
         const at = end ? { x: b.x + b.w, y: b.y } : labelAnchor(g.members)
         const p = toLocal(at.x + (off?.dx ?? 0), at.y + (off?.dy ?? 0))
-        const look = chipLook(view.zoom)
+        // At the canvas's scale, a tiny pill zoomed far out, never a dot (canvas v2; live round 4: dark dots at 26%).
+        const scale = labelScale(view.zoom)
         return (
-          <button key={g.groupId} type="button" className={`nl-keychip ${g.stacked ? 'stacked' : ''} ${end ? 'end' : ''} ${look.dot ? 'dot' : ''}`} data-key={g.key}
-            style={{ left: p.x, top: p.y, '--chip-scale': look.dot ? 1 : look.scale } as CSSProperties} aria-label={groupLabel(g)}
-            title={look.dot ? groupLabel(g) : g.stacked ? 'Click the stack to open it' : 'One character: its views move and link together'}
+          <button key={g.groupId} type="button" className={`nl-keychip ${g.stacked ? 'stacked' : ''} ${end ? 'end' : ''}`} data-key={g.key}
+            style={{ left: p.x, top: p.y, '--chip-scale': scale } as CSSProperties} aria-label={groupLabel(g)}
+            title={g.stacked ? 'Click the stack to open it' : 'One character: its views move and link together'}
             onPointerDown={(ev) => ev.stopPropagation()} onClick={() => canvas.select(g.members.map((m) => m.id))}>
-            {groupLabel(g)}
+            <LabelWords text={groupLabel(g)} />
           </button>
+        )
+      })}
+      {/* A key with one picture on a Characters or Locations board: its row's label (mock producer-v1). */}
+      {castRowLabels(els, live).map((r) => {
+        const off = moving?.ids.has(r.el.id) ? moving : null
+        const p = toLocal((r.end ? r.el.x + r.el.width : r.el.x) + (off?.dx ?? 0), r.el.y + (off?.dy ?? 0))
+        return (
+          <span key={`row-${r.key}`} className={`nl-keychip nl-rowlabel ${r.end ? 'end' : ''}`} data-key={r.key} title={r.label}
+            style={{ left: p.x, top: p.y, '--chip-scale': labelScale(view.zoom) } as CSSProperties}><LabelWords text={r.label} /></span>
         )
       })}
       {groupSel && (() => {

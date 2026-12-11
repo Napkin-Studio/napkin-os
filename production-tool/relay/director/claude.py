@@ -24,7 +24,7 @@ from types import SimpleNamespace
 import jobtrace
 from director import record
 from director.base import PassthroughDirector, require_prompt
-from director.director import OUT_OF_TIME, Director, OutOfTime, load_prompt
+from director.director import OUT_OF_TIME, Director, DirectorError, OutOfTime, load_prompt
 from director.model import ModelPort, build_wire
 from providers import load_sheets
 
@@ -37,8 +37,9 @@ PROMPTS = Path(__file__).resolve().parent.parent / "prompts"
 # director.perClickModel / shotListModel roll back to Sonnet with no deploy, and director.efforts per step.
 PER_CLICK = "eu.anthropic.claude-opus-5-5"
 SHOT_LIST = "eu.anthropic.claude-opus-5-5"
-# The newest director prompt bundled (tests/test_config_defaults.py keeps it so); director.v17 and v18 stay for a pin.
-PROMPT_VERSION = "director.v19"
+# The newest director prompt bundled (tests/test_config_defaults.py keeps it so); director.v17, v18 and v19 stay for a pin
+# (v20: linked notes are direction, never copied; no on-screen copy in a picture or a video; features/pt-context-budgets.clan).
+PROMPT_VERSION = "director.v20"
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 # Lambda runs 60 s: one model call must leave room for the provider submit. Each call gets the job's own deadline, in
 # one try (Director._port_for; features/claude-layer.clan); this is the floor of a call with room to spare.
@@ -137,6 +138,10 @@ class ClaudeDirector:
         out["rationale"] = f"The director's answer could not be used ({why}), so your words went to the model as written."
         out["_model"] = PassthroughDirector.model
         out["_promptVersion"] = PassthroughDirector.prompt_version
+        # Why, on the job (agentBlock.fallback): `unavailable` when Claude itself gave no answer (a usage limit, an outage),
+        # not when its answer failed a check or ran out of the request's time (Producer live round 5).
+        out["_fallback"] = {"reason": (str(error).splitlines()[0] if str(error) else type(error).__name__)[:300],
+                            "unavailable": not isinstance(error, (DirectorError, OutOfTime))}
         # What Dex was given, kept though it failed (R2-3: a timeout left the job with no director.input).
         given = getattr(error, "given", None)
         out["_input"] = given if isinstance(given, dict) else record.for_record(job_request.get("input") or {})

@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Job, JobInput, Link, MediaFile, ProductionDocument } from '../contracts/types'
 import { makeAjv, SCHEMA } from '../test/schemas'
 import { snapshotDoc } from '../test/jobFixtures'
-import { withContext, CONTEXT_MEDIA_BUDGET } from '../jobs/context'
+import { withContext, readsMedia } from '../jobs/context'
 import { frameLabel, offeredFrames } from '../jobs/select'
 import { scopeOf } from '../model/scope'
 import { purposeNode, purposeOf } from '../model/purpose'
@@ -194,9 +194,9 @@ describe('what a linked media file gives a job', () => {
     expect(media[1].text).toContain('A runner tracks left to right at dawn.')
     expect(media[0].text).toContain('"Every morning, the same hill."')
     expect(out.rows.filter((r) => r.kind === 'media')).toHaveLength(2)
-    // A view reads none; the budget mirrors the relay's MEDIA.
+    // A view reads none; the ops that read media are its opReads rows.
     expect(withContext(d, 'view', { kind: 'storyboard', id: SB(d) }, {}).input.context).toBeUndefined()
-    expect(CONTEXT_MEDIA_BUDGET).toEqual({ generate: 600, frame: 600, clip: 600, shot_list: 2000, write: 2000 })
+    expect((['write', 'shot_list', 'generate', 'frame', 'clip', 'frame_edit', 'view'] as const).map((op) => readsMedia(op))).toEqual([true, true, true, true, true, false, false])
   })
 
   it('an audio file with no words typed says nothing is known of what it says', () => {

@@ -116,7 +116,9 @@ button.tray-kind:hover { border-color: var(--tool); }
 
 .tray-foot.nowrap { flex-wrap: nowrap; border-top: 1px solid var(--line-soft); padding-top: 10px; }
 /* The dot grid, moving with the canvas (Character sets --grid-x, --grid-y and --grid-s). */
-.canvas-wrap.pt-grid { background-position: var(--grid-x, 0) var(--grid-y, 0); background-size: var(--grid-s, 24px) var(--grid-s, 24px); }
+.canvas-wrap.pt-grid { background-position: var(--grid-x, 0) var(--grid-y, 0); background-size: var(--grid-s, 24px) var(--grid-s, 24px);
+  /* Fainter zoomed out (canvas/chrome/grid.ts gridLook). */
+  --canvas-dot: color-mix(in srgb, var(--ink) calc(16% * var(--grid-o, 1)), transparent); }
 
 /* A new project's first card (mock States: the Ad template's Skye card). */
 .start-card { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); width: 420px; padding: 16px 18px; z-index: 4; display: flex; flex-direction: column; gap: 10px; }
@@ -203,6 +205,24 @@ button.tray-kind:hover { border-color: var(--tool); }
 .tb-shapes .pt-menurow.on { color: var(--tool-ink); background: var(--tool-soft); font-weight: 600; }
 .tb-shape { display: inline-block; height: 12px; border: 1.3px solid currentColor; border-radius: 2px; margin-right: 4px; }
 .tb-shapenote { padding: 6px 8px 2px; font-size: 11.5px; color: var(--ink3); max-width: 220px; }
+
+/* A picture the Producer flagged (canvas v2, owner 2026-12-11): an amber outline and CHECK in its corner. A picture that
+   passed shows nothing. */
+.overlay-layer .pt-flagpic { position: absolute; pointer-events: none; outline: 2.5px solid var(--warn); outline-offset: 2px; border-radius: 4px; }
+.overlay-layer .pt-flagpic b { position: absolute; right: 5px; top: 5px; transform-origin: 100% 0; font: 700 8px/14px var(--font-mono); letter-spacing: .06em;
+  text-transform: uppercase; padding: 0 5px; border-radius: 4px; background: var(--warn); color: #fff; }
+
+/* One of the Producer's pictures being made (canvas v2, owner 2026-12-11): a tinted card, a turning ring and what it is. */
+.overlay-layer .gennode.pt-making { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6em; text-align: center; border-radius: 4px;
+  border: 1.5px solid color-mix(in srgb, var(--tool) 55%, var(--line)); background: color-mix(in srgb, var(--tool) 7%, var(--card)); color: var(--ink); overflow: hidden; }
+.overlay-layer .gennode.pt-making.queued { border-style: dashed; border-color: var(--line); background: var(--paper); color: var(--muted); }
+.pt-making .pm-ring { border-radius: 50%; border: 3px solid color-mix(in srgb, var(--tool) 25%, transparent); border-top-color: var(--tool); animation: pb-rot .9s linear infinite; }
+.pt-making .pm-w { font-weight: 600; line-height: 1.25; padding: 0 .4em; }
+.pt-making .pm-w small { display: block; font: 500 .82em var(--font-mono); color: var(--muted); margin-top: .15em; }
+@media (prefers-reduced-motion: reduce) { .pt-making .pm-ring { animation: none; } }
+.pt-making .pm-ring { flex: none; }
+.overlay-layer .gennode.pt-making.small { gap: .3em; }
+.pt-making.small .pm-w { line-height: 1.15; }
 
 /* "Claude may add pictures" in the send tray (features/pt-link-anything.clan): the Reduce motion switch, with its words. */
 .tray-switch { display: flex; align-items: center; gap: 10px; padding: 2px 2px 0; }

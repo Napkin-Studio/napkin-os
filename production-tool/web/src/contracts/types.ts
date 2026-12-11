@@ -472,6 +472,8 @@ export interface Flags {
   /** Split into layers in the Image editor and the Art Director (features/delayering.clan; default off until the owner's
    *  UAT walk; off, a delayer job answers flag_off). */
   layers?: boolean
+  /** Pro mode: Make it for me on the Film node (features/pt-producer.clan; default off, absent is off). */
+  producer?: boolean
   /** Video and audio files as inputs on the canvas (features/pt-media-inputs.clan; default off). */
   mediaInputs?: boolean
 }
@@ -555,6 +557,9 @@ export interface AgentBlock {
   /** The character cards the director was given (features/character-cards.clan). The relay's
    *  Job carries them; the document's jobs[].director does not (jobs/runner.ts agentForDocument). */
   cards?: DirectorCard[]
+  /** The job went to the model on the passthrough: why, and whether Claude itself was unavailable (a usage limit, an
+   *  outage) rather than its answer failing a check (director.schema.json agentBlock.fallback; features/pt-producer.clan). */
+  fallback?: { reason: string; unavailable: boolean }
 }
 
 export interface DirectorCard {
@@ -1289,6 +1294,16 @@ export interface JobShot {
 /** imagery (features/claude-layer.clan): a brand's imagery bans and imagery style, kept apart from its voice so picture
  *  ops read them first. */
 export interface JobContext { kind: 'note' | 'document' | 'brand_rule' | 'imagery' | 'palette' | 'typography' | 'media'; title?: string; text: string }
+/** What one step's agent reads of the words linked to a job (common opReads; features/pt-context-budgets.clan): the brief's
+ *  characters and its parts (whole first, then sharing what is left), the context's characters and its kinds in order, and
+ *  whether it paints (an image or a video: on-screen copy is taken out of what it reads, except on an end card). */
+export interface OpRead {
+  brief: { chars: number; whole: BriefSpinePart[]; share: BriefSpinePart[] }
+  context: { chars: number; kinds: JobContext['kind'][] }
+  paints?: boolean
+}
+/** Keyed by op, plus edit_plan (the edit planner: a region_edit with input.editPlan). */
+export type OpReads = Partial<Record<Op | 'edit_plan', OpRead>>
 
 export interface JobBrief { title: string; spine: BriefSpine; route?: JobRoute }
 /** The route a job on a Territories node reads: words and palette, its pictures by hash with their rights. */
@@ -1361,6 +1376,28 @@ export interface JobInput {
   media?: JobMedia[]
   /** delayer (features/delayering.clan): split a picture the agency holds, or read a split job's layers. */
   delayer?: DelayerInput
+  /** frame, picture check (features/pt-producer.clan; relay picture_check.v1): Claude looks at a picture; nothing is made. */
+  check?: CheckInput
+}
+
+/** relay-api JobInput.check: the picture, what it should show, the references it should match. */
+export interface CheckInput {
+  picture: AssetRef
+  kind: 'reference' | 'frame'
+  /** Who (@names), where, what happens, the light: at most 4000 characters. */
+  expect: string
+  refs?: JobInputRef[]
+  /** The first check's problems, on the check after a picture was made again. */
+  previous?: { problems: string[] }
+}
+/** relay-api Job.check: the verdict. unverifiable: the check could not tell (problems may say why); never a redo. */
+export interface PictureCheck {
+  verdict: 'pass' | 'fix' | 'unverifiable'
+  problems: string[]
+  fixWords?: string
+  by: 'claude' | 'none'
+  /** by none: the call to Claude failed (a usage limit, an outage, a timeout), in its own words. */
+  why?: string
 }
 
 /** relay-api JobInput.media's item (features/pt-media-inputs.clan). */
@@ -1662,6 +1699,8 @@ export interface Job {
   autoModel?: boolean
   /** shot_list: the continuity sheet the plan came with. */
   continuity?: Continuity
+  /** frame with input.check: Claude's verdict on the picture (features/pt-producer.clan). */
+  check?: PictureCheck
   /** region_edit with input.editPlan: the plan. */
   editPlan?: EditPlan
   /** read: what Nell kept of the document. */
