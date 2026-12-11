@@ -3612,8 +3612,10 @@ def hold_reserve(S: list, present: dict, add: list, built: dict, mandatory: set 
     # type-flows: the type's core slides (a tender's criterion answers, a credentials deck's team and proof) are presented, marked to fill
     # when only the person can fill them and the slide answers a scored criterion or a must-have (fill_presented); else they wait
     for x in [y for y in tail if keep_core(y) and y["type"] != "appendix"]:
-        if held.get(id(x)) in ("to_supply", "backup", "over_cap") and len(story) < limit:
-            story.insert(_reserve_place(x, story, built), x)
+        if held.get(id(x)) in ("to_supply", "backup", "over_cap") and len(story) < max(limit, present.get("ceiling") or limit):   # RT1 104: 'Always shown'
+            # on the line-up means shown: a core slide may take the deck past its target or limit (never past the ceiling); _trim below never moves it
+            mates = [i for i, y in enumerate(story) if y["type"] in core]   # beside the type's other core slide (the team and the work together)
+            story.insert(mates[-1] + 1 if mates else _reserve_place(x, story, built), x)
             del held[id(x)]
     moved, wanted_types = [], None
     if lineup:   # type-flows: the type's line-up is what is presented, in the arranger's order; the rest waits beside the deck

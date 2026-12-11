@@ -378,3 +378,12 @@ def test_the_agents_no_figures_beat_is_never_a_slide(engine, monkeypatch):
     deck = _cred_built(engine, monkeypatch, change)
     assert not any("cannot chart" in x["title"] for x in deck["slides"].values()), [x["title"] for x in _presented(deck)]
 
+
+@pytest.mark.skipif(not spec.RESERVE, reason="the ten-slide target and its reserve are off (DECK_RESERVE=0)")
+def test_a_credentials_decks_core_slides_are_presented_past_the_target(engine, monkeypatch):
+    """RT1 104: the line-up shows the team and the work 'Always shown'; with the person's beats taking the deck to its ten-slide target,
+    'For you to fill: who we are and work like this we have done' was held back. Both core slides are presented, side by side."""
+    deck = _cred_built(engine, monkeypatch, lambda beats: beats + [{"key": None, "title": "One more point of mine"}])
+    types = [x["type"] for x in _presented(deck)]
+    assert "team" in types and "credentials" in types, types
+    assert types.index("credentials") == types.index("team") + 1
