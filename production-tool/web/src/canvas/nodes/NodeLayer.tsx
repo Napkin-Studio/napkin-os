@@ -50,8 +50,7 @@ import { briefOpenUrl } from '../../brief/feedWords'
 import { useUpstreamPaths } from '../../brief/openPath'
 import { ROUTE_CARD } from '../../brief/routeNode'
 import { briefOfElement } from '../../brief/canvas'
-import { chipLook } from '../../ui/finals/chipLook'
-import { nodeBoost } from './boost'
+import { labelScale, nodeBoost } from './boost'
 
 type Local = { x: number; y: number }
 const WORD: Record<CardKind, string> = { script: 'script', storyboard: 'storyboard', video: 'video' }
@@ -66,6 +65,13 @@ interface Drag { from: CanvasElement; a: Local; b: Local; at: Pt | null; by: 'po
 
 /** Motion unless the person asked for less (a stack then opens and folds at once). */
 const motion = () => !(typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches)
+
+/** A row's or a group's label, one style for both (live round 4: Maeve's was sans, Biscuit's mono): its name, then the rest
+ *  quieter ("Maeve · 4 views"). */
+function LabelWords({ text }: { text: string }) {
+  const at = text.indexOf(' · ')
+  return at < 0 ? <b>{text}</b> : <><b>{text.slice(0, at)}</b><span className="nl-keyrest">{text.slice(at)}</span></>
+}
 
 export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: number }) {
   // The engine's host (this layer's parent): where double-clicks land and what positions are local to.
@@ -712,24 +718,24 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
         const end = !!home && (home.customData as { kind?: string } | undefined)?.kind === 'board' && b.y - home.y < 60
         const at = end ? { x: b.x + b.w, y: b.y } : labelAnchor(g.members)
         const p = toLocal(at.x + (off?.dx ?? 0), at.y + (off?.dy ?? 0))
-        const look = chipLook(view.zoom)
+        // At the canvas's scale, a tiny pill zoomed far out, never a dot (canvas v2; live round 4: dark dots at 26%).
+        const scale = labelScale(view.zoom)
         return (
-          <button key={g.groupId} type="button" className={`nl-keychip ${g.stacked ? 'stacked' : ''} ${end ? 'end' : ''} ${look.dot ? 'dot' : ''}`} data-key={g.key}
-            style={{ left: p.x, top: p.y, '--chip-scale': look.dot ? 1 : look.scale } as CSSProperties} aria-label={groupLabel(g)}
-            title={look.dot ? groupLabel(g) : g.stacked ? 'Click the stack to open it' : 'One character: its views move and link together'}
+          <button key={g.groupId} type="button" className={`nl-keychip ${g.stacked ? 'stacked' : ''} ${end ? 'end' : ''}`} data-key={g.key}
+            style={{ left: p.x, top: p.y, '--chip-scale': scale } as CSSProperties} aria-label={groupLabel(g)}
+            title={g.stacked ? 'Click the stack to open it' : 'One character: its views move and link together'}
             onPointerDown={(ev) => ev.stopPropagation()} onClick={() => canvas.select(g.members.map((m) => m.id))}>
-            {groupLabel(g)}
+            <LabelWords text={groupLabel(g)} />
           </button>
         )
       })}
       {/* A key with one picture on a Characters or Locations board: its row's label (mock producer-v1). */}
       {castRowLabels(els, live).map((r) => {
-        const look = chipLook(view.zoom)
         const off = moving?.ids.has(r.el.id) ? moving : null
         const p = toLocal((r.end ? r.el.x + r.el.width : r.el.x) + (off?.dx ?? 0), r.el.y + (off?.dy ?? 0))
         return (
-          <span key={`row-${r.key}`} className={`nl-keychip nl-rowlabel ${r.end ? 'end' : ''} ${look.dot ? 'dot' : ''}`} data-key={r.key} title={r.label}
-            style={{ left: p.x, top: p.y, '--chip-scale': look.dot ? 1 : look.scale } as CSSProperties}>{r.label}</span>
+          <span key={`row-${r.key}`} className={`nl-keychip nl-rowlabel ${r.end ? 'end' : ''}`} data-key={r.key} title={r.label}
+            style={{ left: p.x, top: p.y, '--chip-scale': labelScale(view.zoom) } as CSSProperties}><LabelWords text={r.label} /></span>
         )
       })}
       {groupSel && (() => {

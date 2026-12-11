@@ -471,6 +471,10 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
 .ub-plan .ub-w { font-size: 11.5px; color: var(--ink-soft); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ub-plan .ub-m { font-size: 11.5px; color: var(--muted); }
 .ub-plan .ub-m b { color: var(--ink); font-weight: 600; }
+.ub-plan.compact { gap: 6px; overflow-y: scroll; scrollbar-gutter: stable; }
+.ub-plan.compact li { grid-template-columns: 64px minmax(0, 1fr); padding: 6px 8px; gap: 1px 8px; }
+.ub-plan.compact li img, .ub-plan.compact li .ub-empty { width: 64px; }
+.ub-plan.compact .ub-w { -webkit-line-clamp: 1; }
 .ub-intro { margin: 0; font-size: 12.5px; color: var(--ink-soft); }
 .ub-foot { font-size: 12px; color: var(--muted); border-top: 1px solid var(--line-soft); padding-top: 10px; }
 /* The Producer's box (Pro mode, features/pt-producer.clan; mock producer-v1): the update box's shell, its steps, its report. */

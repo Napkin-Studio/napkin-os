@@ -17,7 +17,9 @@ import { newBrief } from '../brief/model'
 import { checkOfInput, type CheckInput, type PictureCheck } from './check'
 import { startFollow } from './follow'
 import { drawFrame, type FrameDeps } from './frames'
-import { lookShot, names } from './looks'
+import { ageOf, lookShot, names } from './looks'
+import { scopeOf } from '../model/scope'
+import { PRODUCER_STEPS } from './producer'
 import { CanvasController } from '../canvas/controller'
 import { producerCanvasOf } from '../canvas/producerCanvas'
 import type { El } from '../canvas/scene'
@@ -25,7 +27,7 @@ import { FakeCanvas } from '../test/fakeCanvas'
 import type { Services } from '../app/context'
 import {
   carryOn, castKeys, closeProducer, continueProducer, continueToClips, filmInputs, frameExpect, goProducer, itemState, itemWords, keyOfName, onlySentNames, openProducer, personWords,
-  pictureMarks, placeSaid, placeWords, PLAN_WORDS, producerBlocked, producerDoing, producerProgress, producerView, reopenLast, shortName, shotRefFilter, stopProducer, usedYours, viewItems,
+  castOnly, landmarkOf, NO_ONE, placeLook, plainWords, filmedWords, pictureMarks, placeSaid, placeWords, PLAN_WORDS, producerBlocked, producerDoing, producerProgress, producerView, reopenLast, shortName, shotRefFilter, stopProducer, usedYours, viewItems,
 } from './producer'
 import { producerCanvas, type ProducerCanvas } from './producerCanvas'
 import { JobRunner } from './runner'
@@ -212,7 +214,7 @@ describe('Make it for me: the whole run, up to clips', () => {
     // through the Film's scope, as for any generate.
     const front = sent(s, refNamed(d, 'maeve_front')!.node!)!
     expect(front.input.text).toMatch(/Maeve: a woman in her sixties with a yellow raincoat/)
-    expect(sent(s, refNamed(d, 'harbour_wide')!.node!)!.input.text).toMatch(/no people/)
+    expect(sent(s, refNamed(d, 'harbour_wide')!.node!)!.input.text).toMatch(/No people or animals/)
     // The views come from Maeve's front.
     const view = sent(s, refNamed(d, 'maeve_side')!.node!)!
     expect(view.op).toBe('view')
@@ -643,7 +645,7 @@ describe('live test round 2 (2026-12-11)', () => {
     sb.continuity = { people: [{ name: 'Maeve', look: 'a woman in her sixties', wardrobe: 'navy corduroy trousers', props: 'a mug of tea' }] }
     const e = frameExpect(d, sb.id, shotsOf(d)[0])
     expect(e).toMatch(/^Shot 1\.\nBiscuit sleeps at Maeve's feet\./)
-    expect(e).toMatch(/Look: Maeve, a woman in her sixties; wears navy corduroy trousers\./)
+    expect(e).toMatch(/Look: Maeve, a woman in her sixties \(60 to 69 years old\); wears navy corduroy trousers\./)
     expect(e).not.toMatch(/mug|carries/)
   })
 
@@ -754,7 +756,7 @@ describe('live test round 3 (2026-12-11)', () => {
     expect(names(shots[0], 'Old Sam')).toBe(false)
     expect(names(shots[1], 'Old Sam')).toBe(true)
     const e = frameExpect(d, sb.id, shots[0])
-    expect(e).toMatch(/Look: Nora, a woman in her sixties\./)
+    expect(e).toMatch(/Look: Nora, a woman in her sixties \(60 to 69 years old\)\./)
     expect(e).not.toMatch(/Sam|Pepper/)
     const js = { id: shots[0].id, kind: 'shot' as const, duration_s: 5, camera: shots[0].camera, action: shots[0].action ?? '', direction: shots[0].direction, refs: [] }
     const dir = lookShot(d, sb.id, shots[0], js).direction ?? ''
@@ -924,6 +926,103 @@ describe('the cast boards, laid out by the real canvas', () => {
     expect(on[0].id).toBe(s.run()!.items.find((i) => i.id === 'ref:harbour:wide')!.tries[1].job)
     expect(frame.width).toBeLessThanOrEqual(on[0].width + 2 * 16 + 1)
     expect(on[0].x).toBe(frame.x + 16)
+  })
+})
+
+// Live round 4 (2026-12-11), on invented material: Maeve "sixties" looked 40; "a door where Biscuit waits" put a dog in
+// the kitchen; "lifts her mug to him" drew a man's arm; the lighthouse changed from one wide to the next.
+describe('live round 4 (2026-12-11)', () => {
+  it('a person\'s age is said in years, must show, and the check holds it', () => {
+    expect(ageOf('sixties')).toEqual({ words: 'in their sixties, 60 to 69 years old', from: 60, to: 69 })
+    expect(ageOf('a man in his 40s with a beard')?.from).toBe(40)
+    expect(ageOf('aged 72')).toMatchObject({ from: 68, to: 76 })
+    expect(ageOf('scruffy terrier')).toBeUndefined()
+    const w = personWords({ name: 'Nora', look: 'sixties' }, 'nora')
+    expect(w.words).toMatch(/Age: in their sixties, 60 to 69 years old; the age shows clearly in the face, skin and hair\./)
+    expect(w.expect).toMatch(/Apparent age 60 to 69: a subject who clearly looks younger or older is wrong\./)
+    // The frame's look line and its check carry it too.
+    const d = structuredClone(snapshotDoc().get()) as ProductionDocument
+    addShots(d, [planned('Nora pours the tea.')])
+    const sb = mainStoryboard(d)!
+    sb.continuity = { people: [{ name: 'Nora', look: 'sixties' }] }
+    expect(frameExpect(d, sb.id, shotsOf(d)[0])).toMatch(/Look: Nora, sixties \(60 to 69 years old\)\./)
+    const js = { id: shotsOf(d)[0].id, kind: 'shot' as const, duration_s: 5, camera: shotsOf(d)[0].camera, action: 'Nora pours the tea.', refs: [] }
+    expect(lookShot(d, sb.id, shotsOf(d)[0], js).direction).toMatch(/Look: Nora, sixties \(60 to 69 years old\)\./)
+  })
+
+  it('a place reference shows no people or animals: the characters come out of its look', () => {
+    const cast = ['Nora', 'Pepper', 'Old Sam']
+    expect(placeLook('kitchen with a stove and kettle, a door where Pepper waits', cast)).toBe('kitchen with a stove and kettle, a door')
+    expect(placeLook("sea with Old Sam's boat", cast)).toBe('sea with a boat')
+    expect(placeLook('Nora at the window', cast)).toBe('')
+    const w = placeWords({ name: 'Bakery (interior)', look: 'ovens, a door where Pepper waits' }, 'interior', cast)
+    expect(w.words).not.toMatch(/Pepper/)
+    expect(w.words).toContain(NO_ONE)
+    expect(w.expect).toContain(NO_ONE)
+    // The plan is asked to keep characters out of a place's look.
+    expect(PLAN_WORDS).toMatch(/A place's look describes the place only, never a person or animal in it\./)
+  })
+
+  it('a frame shows only who its shot @-names: the check lists them, the frame is told, the plan names no one off screen', async () => {
+    expect(castOnly(['Nora'])).toBe('Only Nora is in the picture. Nobody else, not even partly: no other hand, arm, back or figure, even at the edge.')
+    expect(castOnly([])).toBe('No people or animals in the picture, not even partly.')
+    expect(PLAN_WORDS).toMatch(/never someone off screen \(no "to him"/)
+    const s = await setup()
+    await s.go()
+    await s.settle()
+    const d = s.doc.get()
+    const shots = shotsOf(d)
+    const first = (i: number) => s.run()!.items.find((x) => x.shotId === shots[i].id)!.tries[0].job
+    // Shot 1 is Maeve's: its frame was sent "Only Maeve…", and its check expects it.
+    expect(sent(s, first(0))!.input.text).toMatch(/^Only Maeve is in the picture\./)
+    expect(frameExpect(d, s.run()!.storyboardId, shots[0])).toMatch(/Only Maeve is in the picture\./)
+  })
+
+  it('a place that shows an earlier place\'s landmark is made after it, with its wide as a reference', async () => {
+    const places = [
+      { name: 'Lighthouse, West Coast (exterior)', look: 'whitewashed lighthouse above the sea' },
+      { name: 'Lighthouse, West Coast (interior)', look: 'kitchen with a stove' },
+      { name: 'The water below the lighthouse', look: 'calm sea' },
+    ]
+    expect(landmarkOf(places, 2)).toEqual({ from: 0, what: 'lighthouse' })
+    expect(landmarkOf(places, 1)).toBeUndefined()
+    const s = await setup()
+    await updateDoc(s.doc, (d) => { addScene(d, 'Tom waves from his boat.', 'EXT. WATER BELOW THE HARBOUR - DAWN') })
+    await s.go()
+    await s.settle()
+    const d = s.doc.get()
+    const water = s.run()!.items.find((i) => i.role === 'location' && i.of === 'Water Below The Harbour')!
+    expect(water.withPlace).toBe('harbour')
+    const req = sent(s, water.tries[0].job)!
+    expect((req.input.refs ?? []).map((r) => r.name)).toEqual(['harbour_wide'])
+    expect(req.input.text).toMatch(/The harbour is the one in @harbour_wide: the same building, shape and colour\./)
+    // Made after the harbour's wide was named.
+    expect(d.jobs[water.tries[0].job].created_at >= d.jobs[refNamed(d, 'harbour_wide')!.node!].created_at).toBe(true)
+  })
+
+  it('the box and the storyboard count characters; the step says characters', async () => {
+    expect(PRODUCER_STEPS[3].sub).toBe('Each with only the characters and places named in that shot.')
+    const s = await setup()
+    await s.go()
+    await s.settle()
+    const d = s.doc.get()
+    const boards = scopeOf(d, s.run()!.storyboardId!).filter((x) => x.kind === 'board').map((x) => x.label).sort()
+    expect(boards).toEqual(['Characters · 2', 'Locations · 1'])
+  })
+
+  it('the Update box reads shot words with names, not handles; the report says what is filmed', () => {
+    const d = structuredClone(snapshotDoc().get()) as ProductionDocument
+    const a = addRef(d, 'nora', 'front', `sha256:${'a'.repeat(64)}`); a.label = 'Nora'
+    const b = addRef(d, 'interior', 'wide', `sha256:${'b'.repeat(64)}`, 'location'); b.label = 'Bakery (interior)'
+    expect(plainWords(d, 'Inside @interior_wide, an oven hums. Nora @nora lifts a tray.')).toBe('Inside the bakery interior, an oven hums. Nora lifts a tray.')
+    expect(plainWords(d, 'Soft light over the harbour. @interior_wide')).toBe('Soft light over the harbour.')
+    expect(plainWords(d, '@nora waves.')).toBe('Nora waves.')
+    addShots(d, [planned('One.'), planned('Two.')])
+    const shots = shotsOf(d)
+    expect(filmedWords(d, shots)).toMatch(/^Nothing is filmed yet\./)
+    const g = newId('gen')
+    d.generations[g] = { id: g, v: 1, field_v: {}, kind: 'clip', shot_ids: [shots[0].id], state: 'ready', created_at: '', by: 'human:p' } as never
+    expect(filmedWords(d, shots)).toBe('1 of 2 clips filmed. Continue to clips shows the rest with their frames and models before anything is made.')
   })
 })
 

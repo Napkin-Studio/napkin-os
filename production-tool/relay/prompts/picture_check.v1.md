@@ -39,13 +39,21 @@ For a `reference`:
   may be an animal: a dog is one subject, never a person, and needs no human features.
 - One subject: one person or one animal (or one place, with nobody in it unless asked). No second person or
   animal, no crowd, no reflection of anyone, no double of the subject.
+- A place shows nobody: any person or animal in a place reference, even small, far off or partly in frame, is
+  `fix`.
+- Apparent age: when `expect` gives an age, judge the age the person looks against it. One who clearly looks
+  outside it (about 40 for "in their sixties", grey-free hair and smooth skin on someone in their seventies) is
+  `fix`.
 - A clean reference: the whole subject readable, in the view asked for (front, three-quarter, side,
   back, wide); no text, captions, labels, watermarks or logos that were not asked for.
 
 For a `frame`:
 - The right people, and no others. Count them. Every person `expect` names is there, and nobody else:
   no invented extra character, no passer-by who was not asked for (a crowd or background people only
-  when `expect` asks for them).
+  when `expect` asks for them). Count partial people too: a hand, an arm, a shoulder, a back or a figure at the
+  edge of the frame that belongs to nobody `expect` lists is an extra person, and `fix`. When `expect` says who
+  only may appear ("Only Maeve is in the picture"), anyone else, even partly, is `fix`.
+- Apparent age matches each person's look line when it gives an age.
 - Nobody shown twice. The same person appearing twice in one shot (two copies of one face or one outfit)
   is always a problem.
 - Each person on model: their face, hair, build, age and clothing match their reference picture and card.

@@ -65,7 +65,7 @@ import { editablePicture } from '../canvas/nodes/dblclick'
 import { pickPictureVersionStep } from './imageEditor/apply'
 import { RightsChip } from '../ui/finals/RightsChip'
 import { gridLook } from '../canvas/chrome/grid'
-import { boxColumn } from '../canvas/chrome/boxColumn'
+import { boxColumn, fitTargets, underColumn } from '../canvas/chrome/boxColumn'
 import { FinalBadge } from '../ui/finals/FinalBadge'
 import { isFinalAsset } from '../doc/finals'
 import { chipLook } from '../ui/finals/chipLook'
@@ -594,6 +594,11 @@ export function Character({ initial, active, onPictureEditor }: {
   const railInset = narrow ? 0 : 64
   // New results land in view right of the rail (board-autolayout).
   useEffect(() => { ctrl?.setInset(railInset); boxColumn.setLeft(railInset) }, [ctrl, railInset])
+  // A box that opens over the work (the Update box after Continue to clips, live round 4): the canvas re-frames clear of it.
+  useEffect(() => boxColumn.subscribe((px) => {
+    if (!px || !canvas || !chrome) return
+    if (underColumn(fitTargets(canvas.elements()), canvas.visibleBounds(), canvas.view().zoom, px)) chrome.fitAll()
+  }), [canvas, chrome])
   // Assets opened on purpose (+ › A brief from Brief Maker…, Continue in › Link a brief…) is the newest ask: a
   // selected Brief would keep the Booth on itself and the library never showed (re-test 4c).
   // The canvas's own undo answers Ctrl+Z pressed outside it when the canvas was touched last (UAT round 4 S3-3).
@@ -1060,7 +1065,7 @@ export function ProducerMaking({ item, state, since, rect }: { item: ProducerIte
     <div className={`gennode pt-making ${queued ? 'queued' : ''} ${small ? 'small' : ''}`} style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h, fontSize: font }} role="status"
       aria-label={`${words}: ${queued ? 'in the queue' : 'being made'}`}>
       {!queued && <span className="pm-ring" style={{ width: font * (small ? 1.6 : 2.4), height: font * (small ? 1.6 : 2.4) }} />}
-      <span className="pm-w">{what}<small>{queued ? 'in the queue' : small ? 'making' : `making · ${fmtElapsed(s)}`}</small></span>
+      <span className="pm-w">{what}<small>{queued ? 'in the queue' : `making · ${fmtElapsed(s)}`}</small></span>
     </div>
   )
 }

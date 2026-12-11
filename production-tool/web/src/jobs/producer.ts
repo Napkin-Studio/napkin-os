@@ -36,14 +36,14 @@ import { systemUpdate } from '../doc/store'
 import { newId } from '../lib/ulid'
 import { liveGet } from '../model/live'
 import { linkedWords, scopeOf } from '../model/scope'
-import { currentFrame, jobsList, keyNamed, mainStoryboard, refNamed, refsList, scriptOfStoryboard, scriptText, shotNumber, shotsOf, storyboardOfVideo } from '../model/selectors'
+import { currentFrame, jobsList, keyNamed, mainStoryboard, refNamed, refsList, scriptOfStoryboard, scriptText, shotNumber, shotsOf, storyboardOfVideo, takesOf } from '../model/selectors'
 import { ModelStore } from '../model/store'
 import { keep } from '../script/skye'
 import { assetRef } from './assets'
 import { checkJobInput, checkOf } from './check'
 import { startFollow } from './follow'
 import { claimsOf, drawFrame, needsFrame, type FrameDeps } from './frames'
-import { atNamed, firstName, inShot, names } from './looks'
+import { ageOf, atNamed, firstName, inShot, names } from './looks'
 import { planOrJoin, runningPlan } from './plan'
 import { producerCanvas, REF_SIZE, type CastPurpose, type ProducerCanvas } from './producerCanvas'
 import { nameAsset, ownShotList, scriptFromBrief, scriptFromLine } from './prompt'
@@ -633,7 +633,8 @@ async function scriptStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
   note(deps, (r) => { r.storyboardId = sb.id; if (sb.made) r.made.storyboard = true })
   const before = new Set(Object.keys(deps.doc.get().scripts))
   const scriptId = await ownScript(deps.doc, sb.id)
-  if (!before.has(scriptId)) madeForYou(deps, scriptId)
+  // The run writes it, a script it made or an empty one it found (live round 4: the project's empty script had no tag).
+  if (!before.has(scriptId) || !scriptText(deps.doc.get(), scriptId).trim()) madeForYou(deps, scriptId)
   note(deps, (r) => { r.scriptId = scriptId; r.made.script = true })
   // A line linked into the Film is what happens; else the brief decides (scriptFromBrief reads it through a link).
   const store = deps.doc
@@ -680,7 +681,7 @@ async function nameWhatItMade(deps: FrameDeps, run: ProducerRun) {
 /** The words the run adds to its plan (input.text, the person's words a plan reads; features/pt-producer.clan): each set its
  *  own place, so one reference never has to show two (live test 2026-12-11: an exterior and a kitchen came back as one
  *  collage). Only the Producer's plans say it. */
-export const PLAN_WORDS = 'On the continuity sheet, give each distinct set its own place: an interior and an exterior are two places, and so are two rooms.'
+export const PLAN_WORDS = 'On the continuity sheet, give each distinct set its own place: an interior and an exterior are two places, and so are two rooms. A place\'s look describes the place only, never a person or animal in it. Each shot\'s action names only who is in that shot: never someone off screen (no "to him" for a person the shot does not show).'
 
 async function planStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
   let sbId = run.storyboardId
@@ -808,17 +809,66 @@ export const NO_TEXT = 'No text, captions, labels, signs or logos anywhere in th
  */
 export function personWords(p: NonNullable<NonNullable<Doc['storyboards'][string]['continuity']>['people']>[number], key: string) {
   const look = [clip(p.look), p.wardrobe?.trim() ? `wearing ${clip(p.wardrobe)}` : ''].filter(Boolean).join('; ')
-  const words = `A character reference picture of ${p.name.trim()}${look ? `: ${look}` : ''}. One subject alone, the whole figure from head to feet in frame, facing the camera, plain light background, even light. ${ONE_VIEW} ${NO_TEXT}`
-  const expect = `@${key}_front, ${p.name.trim()}${look ? `: ${look}` : ''}. One subject alone, the whole figure in frame, facing the camera; no one else. ${ONE_VIEW} ${NO_TEXT}`
+  // The age in years, and that it must show (live round 4: "sixties" came back 35 to 45); the check holds it to that.
+  const age = ageOf(p.look)
+  const ageWords = age ? ` Age: ${age.words}; the age shows clearly in the face, skin and hair.` : ''
+  const ageCheck = age ? ` Apparent age ${age.from} to ${age.to}: a subject who clearly looks younger or older is wrong.` : ''
+  const words = `A character reference picture of ${p.name.trim()}${look ? `: ${look}` : ''}.${ageWords} One subject alone, the whole figure from head to feet in frame, facing the camera, plain light background, even light. ${ONE_VIEW} ${NO_TEXT}`
+  const expect = `@${key}_front, ${p.name.trim()}${look ? `: ${look}` : ''}.${ageCheck} One subject alone, the whole figure in frame, facing the camera; no one else. ${ONE_VIEW} ${NO_TEXT}`
   return { words: words.slice(0, 1000), expect }
 }
 
-export function placeWords(p: NonNullable<NonNullable<Doc['storyboards'][string]['continuity']>['places']>[number], key: string) {
-  const look = clip(p.look)
+/** What every place reference says (live round 4: "a door where Biscuit waits" put a golden dog in the kitchen). */
+export const NO_ONE = 'No people or animals anywhere in the picture, not even small or partly in frame.'
+
+/** A place's look with the characters taken out: a clause about one of them goes from where it brings them in ("a door
+ *  where Biscuit waits" → "a door"), and whose a thing is goes ("Old Tom's boat" → "a boat"). `cast`: the sheet's names. */
+export function placeLook(look: string | undefined, cast: readonly string[]): string {
+  const names = [...new Set(cast.flatMap((n) => [n.trim(), firstName(n)]).filter((n) => n.length > 1))]
+  if (!names.length || !look) return clip(look)
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const any = new RegExp(`\\b(?:${names.map(esc).join('|')})\\b`, 'i')
+  const parts = look.split(/\s*[,;]\s*/).map((part) => {
+    let p = part.replace(new RegExp(`\\b(?:${names.map(esc).join('|')})['’]s\\b`, 'gi'), 'a').replace(/\ba a\b/g, 'a')
+    if (!any.test(p)) return p
+    const cut = p.search(new RegExp(`\\s(?:where|while|with|as|and|who|that)\\s(?=[^,]*\\b(?:${names.map(esc).join('|')})\\b)`, 'i'))
+    p = cut > 0 ? p.slice(0, cut) : ''
+    return any.test(p) ? '' : p
+  }).filter((x) => x.trim())
+  return clip(parts.join(', '))
+}
+
+export function placeWords(p: NonNullable<NonNullable<Doc['storyboards'][string]['continuity']>['places']>[number], key: string, cast: readonly string[] = [], landmark?: { key: string; what: string }) {
+  const look = placeLook(p.look, cast)
   const light = clip(p.light)
-  const words = `A location reference picture of ${p.name.trim()}${look ? `: ${look}` : ''}.${light ? ` Light: ${light}.` : ''} A wide establishing view, no people. ${ONE_VIEW} ${NO_TEXT}`
-  const expect = `@${key}_wide, ${p.name.trim()}${look ? `: ${look}` : ''}.${light ? ` Light: ${light}.` : ''} A wide view of the place, no people. ${ONE_VIEW} ${NO_TEXT}`
+  const same = landmark ? ` The ${landmark.what} is the one in @${landmark.key}_wide: the same building, shape and colour.` : ''
+  const words = `A location reference picture of ${p.name.trim()}${look ? `: ${look}` : ''}.${light ? ` Light: ${light}.` : ''}${same} A wide establishing view. ${NO_ONE} ${ONE_VIEW} ${NO_TEXT}`
+  const expect = `@${key}_wide, ${p.name.trim()}${look ? `: ${look}` : ''}.${light ? ` Light: ${light}.` : ''}${same} A wide view of the place. ${NO_ONE} ${ONE_VIEW} ${NO_TEXT}`
   return { words: words.slice(0, 1000), expect }
+}
+
+/** Words of a place that are not what it is (the place's region, its side). */
+const PLACE_PLAIN = new Set(['west', 'east', 'north', 'south', 'coast', 'ireland', 'interior', 'exterior', 'inside', 'outside', 'below', 'above', 'water', 'sea'])
+const INDOORS = /\b(interior|inside|indoors|kitchen|room|hall|bedroom|bathroom|office|shop)\b/i
+
+/**
+ * The earlier place whose landmark a later place shows ("The water below the lighthouse" shows "Lighthouse … (exterior)"'s
+ * lighthouse), and the landmark's word: the earlier place's own words that the later one names, not for an indoor place.
+ * The earlier place's wide then goes with the later one's job as a reference: one picture the image model can match,
+ * at no extra cost (live round 4: a white tower in one wide, a grey stone tower in the next).
+ */
+export function landmarkOf(places: readonly { name: string; look?: string }[], i: number): { from: number; what: string } | undefined {
+  const later = places[i]
+  if (INDOORS.test(`${later.name} ${later.look ?? ''}`)) return undefined
+  const said = new Set(keyWords(`${later.name} ${later.look ?? ''}`))
+  for (let j = 0; j < i; j++) {
+    const p = places[j]
+    if (INDOORS.test(`${p.name} ${p.look ?? ''}`)) continue
+    const main = p.name.split(/[,(:;–—]|\s-\s/)[0]
+    const what = keyWords(main).find((w) => !PLACE_PLAIN.has(w) && said.has(w))
+    if (what) return { from: j, what }
+  }
+  return undefined
 }
 
 /**
@@ -857,14 +907,20 @@ function castItems(d: Doc, run: ProducerRun, sbId: Id): Pick<ProducerRun, 'items
     const w = personWords(p, key)
     items.push({ id: `ref:${key}:front`, kind: 'reference', key, variant: 'front', role: 'character', of: p.name.trim(), expect: w.expect, words: w.words, tries: [] })
   }
+  const castNames = (sheet.people ?? []).map((p) => p.name)
+  const placeKeyAt = new Map<number, string>()
   for (const [n, p] of sheetPlaces.entries()) {
     const have = coveredBy(d, run.videoId, sbId, p.name)
     if (have) { reused.push({ of: p.name.trim(), name: have }); continue }
     const key = freeKey(d, placeKeys[n], taken)
     taken.add(key)
     places++
-    const w = placeWords(p, key)
-    items.push({ id: `ref:${key}:wide`, kind: 'reference', key, variant: 'wide', role: 'location', of: p.name.trim(), expect: w.expect, words: w.words, tries: [] })
+    placeKeyAt.set(n, key)
+    // A landmark an earlier place of the run's shows: that place's wide goes along (made first), so they match.
+    const lm = landmarkOf(sheetPlaces, n)
+    const withPlace = lm ? placeKeyAt.get(lm.from) : undefined
+    const w = placeWords(p, key, castNames, withPlace ? { key: withPlace, what: lm!.what } : undefined)
+    items.push({ id: `ref:${key}:wide`, kind: 'reference', key, variant: 'wide', role: 'location', of: p.name.trim(), expect: w.expect, words: w.words, tries: [], ...(withPlace ? { withPlace } : {}) })
   }
   return { items, reused, cast: { people, places } }
 }
@@ -999,7 +1055,10 @@ async function sendReference(deps: ProducerDeps, run: ProducerRun, it: ProducerI
     return
   }
   const purpose = it.role === 'location' ? 'location' : 'character'
-  let input: JobInput = { text: it.words ?? '', ratio: ASPECT[purpose].ratio }
+  // The earlier place whose landmark this one shows, as a reference (its wide, named): one picture the model can match.
+  const lmRef = it.withPlace ? refNamed(d, `${it.withPlace}_wide`) : undefined
+  const landmark = lmRef?.asset ? [await namedInput(deps.relay, d, lmRef)] : []
+  let input: JobInput = { text: onlySentNames(it.words ?? '', new Set(landmark.flatMap((r) => (r.name ? [r.name] : [])))), ratio: ASPECT[purpose].ratio, ...(landmark.length ? { refs: landmark } : {}) }
   if (fixWords && prev) {
     const ref = await previousRef(deps, d, it, prev)
     input = { text: onlySentNames(editWords(name, fixWords), new Set([name])).slice(0, 1000), ratio: ASPECT[purpose].ratio, refs: [ref] }
@@ -1192,6 +1251,11 @@ async function tendPictures(deps: ProducerDeps, run: ProducerRun, d: Doc, items:
       continue
     }
     if (!canvas) return false
+    // A place showing an earlier place's landmark waits for that place's wide, named (it goes along as a reference).
+    if (it.withPlace) {
+      const first = items.find((x) => x.key === it.withPlace && x.variant === 'wide')
+      if (first && !first.skipped && (!doneItem(fresh, first) || !refNamed(fresh, `${it.withPlace}_wide`)?.asset)) continue
+    }
     if (it.view) {
       // A person's views wait for their front to be done (passed, flagged or not checked), named.
       const front = items.find((x) => x.key === it.key && x.variant === 'front')
@@ -1233,15 +1297,24 @@ async function checkInputFor(deps: FrameDeps, run: ProducerRun, it: ProducerItem
  * wear from the sheet, and its place's light. Never the sheet's props (live test 2026-12-11: a close-up of the dog at
  * Maeve's feet failed because "her look says she carries a mug of tea").
  */
+/** Who may be in a frame, and nobody else (live round 4: "lifts her mug to him" drew a man's arm, and the check passed it). */
+export function castOnly(who: readonly string[]): string {
+  if (!who.length) return 'No people or animals in the picture, not even partly.'
+  const list = who.length === 1 ? who[0] : `${who.slice(0, -1).join(', ')} and ${who.at(-1)}`
+  return `Only ${list} ${who.length === 1 ? 'is' : 'are'} in the picture. Nobody else, not even partly: no other hand, arm, back or figure, even at the edge.`
+}
+
 export function frameExpect(d: Doc, sbId: Id | undefined, shot: Shot): string {
   const sheet = sbId ? d.storyboards[sbId]?.continuity : undefined
-  const looks = (sheet?.people ?? []).filter((p) => inShot(d, shot, p.name)).map((p) => {
-    const parts = [p.look?.trim(), p.wardrobe?.trim() ? `wears ${p.wardrobe.trim()}` : ''].filter(Boolean)
+  const seen = (sheet?.people ?? []).filter((p) => inShot(d, shot, p.name))
+  const looks = seen.map((p) => {
+    const age = ageOf(p.look)
+    const parts = [p.look?.trim() ? `${p.look.trim()}${age ? ` (${age.from} to ${age.to} years old)` : ''}` : '', p.wardrobe?.trim() ? `wears ${p.wardrobe.trim()}` : ''].filter(Boolean)
     return parts.length ? `Look: ${p.name.trim()}, ${parts.join('; ').replace(/[.\s]+$/, '')}.` : ''
   })
   const heading = (shot.scene_id ? d.scenes?.[shot.scene_id]?.heading : undefined)?.toLowerCase() ?? ''
   const place = (sheet?.places ?? []).find((p) => p.light?.trim() && (heading.includes(p.name.trim().toLowerCase()) || names(shot, p.name)))
-  return [`Shot ${shotNumber(d, shot.id)}.`, shot.action, shot.direction, ...looks, place ? `Light: ${place.light!.trim().replace(/[.\s]+$/, '')}.` : '']
+  return [`Shot ${shotNumber(d, shot.id)}.`, shot.action, shot.direction, ...looks, place ? `Light: ${place.light!.trim().replace(/[.\s]+$/, '')}.` : '', castOnly(seen.map((p) => p.name.trim()))]
     .filter((x) => x?.trim()).join('\n').slice(0, 4000)
 }
 
@@ -1377,7 +1450,9 @@ async function sendFrame(deps: ProducerDeps, run: ProducerRun, it: ProducerItem,
   // keep only the @names the project has a picture for (the frame sends those it names).
   const redo = !!fixWords && !!ours
   const known = new Set(refsList(d).filter((r) => r.asset).map((r) => `${r.key}_${r.variant}`))
-  const text = fixWords ? onlySentNames(redo ? `Edit the earlier version of this frame (the composition reference): keep it exactly as it is except: ${fixWords}` : fixWords, known).slice(0, 1000) : undefined
+  // A first try says who is in it, and nobody else (live round 4: an unnamed man's arm in "lifts her mug to him").
+  const who = (d.storyboards[run.storyboardId!]?.continuity?.people ?? []).filter((p) => inShot(d, shots[i], p.name)).map((p) => p.name.trim())
+  const text = fixWords ? onlySentNames(redo ? `Edit the earlier version of this frame (the composition reference): keep it exactly as it is except: ${fixWords}` : fixWords, known).slice(0, 1000) : castOnly(who)
   const extraRefs: JobInputRef[] = redo ? [{ id: parent.id, role: 'composition', kind: 'generated', asset: await assetRef(deps.relay, parent.asset, d) }] : []
   await drawFrame(deps, i, ours ? 'again' : i === 0 ? 'first' : 'next', {
     storyboardId: run.storyboardId, jobId, loose: i > 0, ...(ours ? { parent } : {}), ...(text ? { text } : {}), ...(extraRefs.length ? { extraRefs } : {}),
@@ -1444,7 +1519,7 @@ export const PRODUCER_STEPS: readonly { title: string; sub: string }[] = [
   { title: 'Write the script', sub: 'The Script agent drafts one from the brief and keeps it.' },
   { title: 'Plan the shots', sub: 'On a new storyboard linked to this Film.' },
   { title: 'Make the cast and sets', sub: 'A picture for each character and place the shots need. Once the shots name them, characters in 2 or more shots also get ¾, side and back.' },
-  { title: 'Draw every frame', sub: 'Each with only the people and places named in that shot.' },
+  { title: 'Draw every frame', sub: 'Each with only the characters and places named in that shot.' },
   { title: 'Check every picture', sub: 'Claude looks at each one. A wrong one is made again once, then flagged for you.' },
 ]
 
@@ -1487,4 +1562,36 @@ export function checkedWords(d: Doc, run: ProducerRun): string {
   const n = v.checked + v.unchecked
   if (!n) return 'Nothing yet'
   return [`${plural(n, 'picture')}: ${v.firstTime} right first time`, v.again ? `${v.again} right when made again` : '', v.flagged.length ? `${v.flagged.length} flagged` : '', v.unchecked ? `${v.unchecked} could not be checked` : ''].filter(Boolean).join(', ')
+}
+
+/** What is filmed of the run's shots, for the report's last line (live round 4: reopened after a clip, it still said
+ *  "Nothing is filmed yet"). */
+export function filmedWords(doc: Doc, shots: readonly { id: string; kind?: string }[]): string {
+  const clips = shots.filter((s) => s.kind !== 'end_card')
+  const filmed = clips.filter((s) => takesOf(doc, s.id).length > 0).length
+  if (!filmed) return 'Nothing is filmed yet. Continue to clips shows each shot with its frame and the model for it before anything is made.'
+  if (filmed >= clips.length) return `Every clip is filmed (${clips.length} of ${clips.length}).`
+  return `${filmed} of ${clips.length} clips filmed. Continue to clips shows the rest with their frames and models before anything is made.`
+}
+
+
+/**
+ * A shot's words for people to read, with no @handles (live round 4: the Update box said "Maeve @maeve, sixties…"): a
+ * handle right after the name it stands for goes; a person's other handle becomes their name, a place's its words ("the
+ * lighthouse interior"); a place's handle left dangling at the end goes.
+ */
+export function plainWords(d: Doc, text: string): string {
+  const said = (key: string) => {
+    const r = refsList(d).find((x) => x.key === key)
+    const role = keyNamed(d, key)?.role ?? r?.role
+    return role === 'location' && r?.label ? placeSaid(r.label) : `${key.charAt(0).toUpperCase()}${key.slice(1)}`
+  }
+  const out = text.replace(/(\S+\s+)?@([a-z][a-z0-9]{1,23})(?:_[a-z0-9-]+)?/g, (_all, prev: string | undefined, key: string) => {
+    const name = said(key)
+    const before = (prev ?? '').replace(/[^a-z0-9]/gi, '').toLowerCase()
+    if (prev && before === key) return prev.trimEnd()
+    if (prev && /[.!?]\s*$/.test(prev) && name.startsWith('the ')) return prev.trimEnd()
+    return `${prev ?? ''}${name}`
+  })
+  return out.replace(/\s+([,.;!?])/g, '$1').replace(/\s{2,}/g, ' ').replace(/\s+@?$/, '').trim()
 }

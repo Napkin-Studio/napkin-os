@@ -9,6 +9,12 @@ export const BOOST_MAX = 1.6
 /** The head's own size in the card (canvas px): `.bl-cardhead`'s 12.5 px. */
 const HEAD_PX = 12.5
 
+/** A board label's scale (row labels, a key's chip): the canvas's, so zoomed far out it is a tiny pill on its row,
+ *  never a dot (canvas v2; live round 4: dark dots on board edges at 26%). Never above 1. */
+export function labelScale(zoom: number): number {
+  return Math.max(0.05, Math.min(1, zoom))
+}
+
 /** How much a node's head and summary grow at `zoom`: 1 at 88% and up, BOOST_MAX at 55% and down. */
 export function nodeBoost(zoom: number): number {
   const z = zoom > 0 ? zoom : 1

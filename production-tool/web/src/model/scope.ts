@@ -199,7 +199,10 @@ function linkItems(d: Doc, l: Link, via: ScopeVia, opts: ScopeOptions, through?:
       const b = e.kind === 'board' ? d.boards?.[e.id] : undefined
       const members = (opts.members?.(e) ?? (b ? boardMembers(d, b) : [])).filter((id) => d.refs?.[id])
       const title = b?.title ?? (l.label || 'Group')
-      const head: ScopeItem = { ...base, kind: e.kind, id: e.id, label: members.length ? `${title} · ${members.length}` : title, count: members.length }
+      // A Characters or Locations board counts its characters or places, not their pictures (live round 4: "Characters · 6").
+      const cast = b?.purpose === 'character' || b?.purpose === 'location'
+      const shown = cast ? new Set(members.map((id) => d.refs[id].key)).size : members.length
+      const head: ScopeItem = { ...base, kind: e.kind, id: e.id, label: members.length ? `${title} · ${shown}` : title, count: members.length }
       return [head, ...members.map((id) => refItem(d, d.refs[id], via === 'link' ? 'board' : via, d.refs[id].role, l.id, e.id))]
     }
     case 'script': {

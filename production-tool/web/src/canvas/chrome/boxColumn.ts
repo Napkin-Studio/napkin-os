@@ -7,6 +7,7 @@ export const BOX_COLUMN_PX = 400
 
 const open = new Set<string>()
 let left = 0
+const listeners = new Set<(px: number) => void>()
 
 export const boxColumn = {
   /** Screen pixels at the left the tool rail covers (Character's rail inset): fit keeps the work right of it too. */
@@ -16,8 +17,16 @@ export const boxColumn = {
   get: (): number => (open.size ? BOX_COLUMN_PX : 0),
   /** A box is open (`id`: which), or closed. */
   set(id: string, on: boolean) {
+    const was = open.size ? BOX_COLUMN_PX : 0
     if (on) open.add(id)
     else open.delete(id)
+    const now = open.size ? BOX_COLUMN_PX : 0
+    if (now !== was) for (const cb of listeners) cb(now)
+  },
+  /** Hear when the column opens or closes (the canvas re-frames clear of a box that opens over the work). */
+  subscribe(cb: (px: number) => void): () => void {
+    listeners.add(cb)
+    return () => void listeners.delete(cb)
   },
 }
 
@@ -25,6 +34,12 @@ export const boxColumn = {
  *  their ends and may keep no box of their own (a link at 0,0 stretched the fit to the origin: canvas v2 paired check). */
 export function fitTargets<T extends { type: string; customData?: unknown }>(els: readonly T[]): T[] {
   return els.filter((e) => { const k = (e.customData as { kind?: string } | undefined)?.kind; return k !== 'link' && k !== 'provenance' })
+}
+
+/** Is anything (scene boxes) in view under the column at the right (`px` screen pixels), at this view? */
+export function underColumn(els: readonly { x: number; y: number; width: number; height: number }[], vb: { minX: number; minY: number; maxX: number; maxY: number }, zoom: number, px: number): boolean {
+  const colMin = vb.maxX - px / Math.max(1e-6, zoom)
+  return els.some((e) => e.x + e.width > colMin && e.x < vb.maxX && e.y < vb.maxY && e.y + e.height > vb.minY)
 }
 
 /** The view that fits `b` (scene units) into a viewport `vp` (screen px), centred in what is left of it once `clear`

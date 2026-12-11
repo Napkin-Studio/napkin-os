@@ -13,6 +13,7 @@
 
 import { rankBetween } from '../../../../clan-store/src'
 import { boardTitleDrawRect, nearestFree } from '../../../../canvas-engine/src'
+import { boxColumn, fitTargets } from '../chrome/boxColumn'
 import { editorOver } from '../chrome/actions'
 import type { Board, BoardPurpose, ProductionDocument } from '../../contracts/types'
 import { newId } from '../../lib/ulid'
@@ -148,8 +149,10 @@ export function fitClear(canvas: CanvasAdapter, what: readonly CanvasElement[], 
   const vw = (vb.maxX - vb.minX) * z0
   const vh = (vb.maxY - vb.minY) * z0
   const b = canvas.bounds(what)
-  const z = Math.min(opts.max ?? 1, k * Math.min(Math.max(1, vw - inset) / Math.max(1, b.w), vh / Math.max(1, b.h)))
-  const cx = b.minX + b.w / 2 - inset / 2 / z
+  // Clear of a docked box's column too (canvas v2).
+  const right = boxColumn.get()
+  const z = Math.min(opts.max ?? 1, k * Math.min(Math.max(1, vw - inset - right) / Math.max(1, b.w), vh / Math.max(1, b.h)))
+  const cx = b.minX + b.w / 2 - inset / 2 / z + right / 2 / z
   const cy = b.minY + b.h / 2
   const w = (0.9 * vw) / z
   const h = (0.9 * vh) / z
@@ -174,10 +177,11 @@ export function jumpTo(canvas: CanvasAdapter, doc: ProductionDocument, which: nu
   const els = canvas.elements()
   const fit = (what: CanvasElement[]) => fitClear(canvas, what, { inset, zoomFactor: 0.9, animate })
   if (which === 'fit') {
-    // Bound links run between their ends; their own boxes say nothing about where they are.
-    const placed = els.filter((e) => (e.customData as { kind?: string } | undefined)?.kind !== 'link')
+    // The same fit as the zoom button's (adapter/own/chrome.ts fitAll; live round 4: ⌥0 left the box over Locations):
+    // the things on the canvas, not the links between them, clear of the rail and of a docked box's column.
+    const placed = fitTargets(els)
     if (!placed.length) return false
-    fit(placed)
+    canvas.fit(placed, { zoomFactor: 0.9, animate: false, maxZoom: 1, clear: { left: inset || boxColumn.left(), right: boxColumn.get() } })
     return true
   }
   const target = typeof which === 'number' ? railTargets(els, doc)[which]?.el : els.find((e) => e.id === which.el && !e.isDeleted)

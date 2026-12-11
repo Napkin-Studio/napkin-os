@@ -348,7 +348,8 @@ export function effectiveConfig(choice: ConfigChoice, providers: ProviderChoice,
 export function startModelName(kind: 'frame' | 'clip', config: Config, sent?: ModelChoice): string {
   const options = modelChoicesFor(kind, config)
   if (sent) return options.find((o) => o.provider === sent.provider && o.model === sent.model)?.label ?? modelLabel(sent.provider, sent.model) ?? sent.model
-  if (autoOffered(kind, config)) return 'Auto'
+  // Auto: Dex picks per shot when it is sent; its fallback is the routed first model (never a bare "Auto": live round 4).
+  if (autoOffered(kind, config)) return `Auto · Dex picks${options[0] ? `, else ${options[0].label}` : ''}`
   return options[0]?.label ?? 'the routed model'
 }
 

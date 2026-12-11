@@ -6,7 +6,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ServicesContext, ShellContext, type Services } from '../app/context'
-import { StoryboardCard, VideoCard } from '../canvas/nodes/cards'
+import { ScriptCard, StoryboardCard, VideoCard } from '../canvas/nodes/cards'
 import { CardChromeContext, DEFAULT_CHROME } from '../canvas/nodes/cardChrome'
 import { CONFIGS } from '../contracts/load'
 import type { Config, ProductionDocument } from '../contracts/types'
@@ -378,10 +378,14 @@ describe('the Update box before an update (canvas v2)', () => {
     expect(rows[0].querySelector('.ub-w')?.textContent).toBe('Soft gold light over a calm sea and a white lighthouse.')
     // The model each starts on, as the real model picker names it.
     const config = withFlag(true)
-    const want = autoOffered('clip', config) ? 'Auto' : modelChoicesFor('clip', config)[0].label
+    // Never a bare "Auto" (live round 4): Dex picks when it is sent, and the routed first model is its fallback.
+    const first = modelChoicesFor('clip', config)[0].label
+    const want = autoOffered('clip', config) ? `Auto · Dex picks, else ${first}` : first
     expect(startModelName('clip', config)).toBe(want)
-    expect(rows[0].querySelector('.ub-m')?.textContent).toBe(`First · ${want}`)
-    expect(rows[1].querySelector('.ub-m')?.textContent).toBe(`Then · ${want}`)
+    expect(want).not.toBe('Auto')
+    // The box reads the person's effective config (here the mock provider): Auto, and its fallback, named.
+    expect(rows[0].querySelector('.ub-m')?.textContent).toMatch(/^First · Auto · Dex picks, else \S+/)
+    expect(rows[1].querySelector('.ub-m')?.textContent).toMatch(/^Then · Auto · Dex picks, else \S+/)
     // A model the run sends is named as the picker names it.
     const pick = modelChoicesFor('clip', config).at(-1)!
     expect(startModelName('clip', config, { provider: pick.provider, model: pick.model })).toBe(pick.label)
@@ -390,7 +394,7 @@ describe('the Update box before an update (canvas v2)', () => {
     expect([...box.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['–', 'Cancel', 'Ask me at each clip', 'Film all 2'])
     expect(button(box, /^Film all 2$/)!.className).toContain('primary')
     // The Film card says where the person is waited for.
-    expect(m.card().textContent).toContain("Waiting for you in the box: check each shot's model, then Film all 2.")
+    expect(m.card().textContent).toContain('Waiting for you in the box.')
   })
 })
 
@@ -414,5 +418,74 @@ describe('a narrow Storyboard card (canvas v2)', () => {
     expect(strip().style.gridTemplateColumns).toBe('')
     expect(strip().querySelectorAll('.bl-frame')).toHaveLength(5)
     act(() => r.unmount())
+  })
+})
+
+describe('live round 4 fixes on the canvas (2026-12-11)', () => {
+  it('a Film in Pro mode keeps inside its node: the card fills it, it never grows over what is below', async () => {
+    const m = await mount()
+    const card = m.card() as HTMLElement
+    expect(card.style.height).toBe('100%')
+  })
+
+  it('a Script the Producer wrote says so: Made for you, and its name, lines and source', async () => {
+    const m = await mount({
+      run: (d) => {
+        const t = newId('text')
+        d.texts ??= {}
+        d.texts[t] = { id: t, v: 1, field_v: {}, node: 'el_line', words: "Harbour Tea, 'Stay a while'." }
+        const l = newId('link')
+        d.links[l] = { id: l, v: 1, field_v: {}, from: { kind: 'text', id: t }, to: { kind: 'video', id: mainVideo(d)!.id }, role: 'note' }
+        const sc = Object.keys(d.scripts)[0]
+        d.scripts[sc].title = 'Stay a while'
+        return run(d, { stage: 'done', scriptId: sc, lines: 9, made: { script: true, boards: {} } })
+      },
+    })
+    act(() => m.ui.update((u) => { u.madeForYou = [m.ui.get().producer!.scriptId!] }))
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const services = { doc: m.doc, ui: m.ui, runner: { subscribe: () => () => {}, getVersion: () => 0, liveInfo: () => undefined }, project: { id: 'p1' }, remoteConfig: null, relay: {} } as unknown as Services
+    const shell = { index: { get: () => ({ name: 'Harbour Tea' }), subscribe: () => () => {} } }
+    const r = createRoot(host)
+    act(() => r.render(createElement(ShellContext.Provider, { value: shell as never }, createElement(ServicesContext.Provider, { value: services },
+      createElement(ScriptCard, { onOpen: () => {} })))))
+    expect(host.querySelector('.bl-cardhead .bl-made')?.textContent).toBe('Made for you')
+    expect(host.querySelector('.bl-sum')?.textContent).toBe('Stay a while · 9 lines, kept from your line')
+    act(() => r.unmount())
+  })
+
+  it('a picture being made shows its clock at any size', async () => {
+    const m = await mount()
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const services = { doc: m.doc, ui: m.ui, runner: { subscribe: () => () => {}, getVersion: () => 0, liveInfo: () => undefined }, project: { id: 'p1' }, relay: {} } as unknown as Services
+    const r = createRoot(host)
+    const item = { id: 'ref:nora:side', kind: 'reference' as const, key: 'nora', variant: 'side', view: 'side' as const, role: 'character' as const, of: 'Nora', expect: '', tries: [] }
+    act(() => r.render(createElement(ServicesContext.Provider, { value: services },
+      createElement(ProducerMaking, { item, state: 'submitted', since: new Date(Date.now() - 13_000).toISOString(), rect: { x: 0, y: 0, w: 52, h: 65 } }))))
+    expect(host.querySelector('.pt-making')?.textContent).toMatch(/making · 0:1[34]$/)
+    act(() => r.unmount())
+  })
+
+  it('the Update box compacts more than three rows so they fit, and scrolls the rest in view', async () => {
+    const m = await mount({ seed: (d) => { addShots(d, [planned('1.'), planned('2.'), planned('3.'), planned('4.'), planned('5.')]) } })
+    act(() => m.ui.update((u) => {
+      u.following = { id: 'f1', startedAt: '', ad: false, clipShots: shotsOf(m.doc.get()).map((s) => s.id), framesDone: [], clipsDone: [], adDone: false, steer: true, reviewing: true } as never
+    }))
+    m.render()
+    expect(m.el.querySelector('.ub-plan')?.className).toBe('ub-plan compact')
+    expect(m.el.querySelectorAll('.ub-plan li')).toHaveLength(5)
+  })
+
+  it('the report says what is filmed when it is reopened after a clip', async () => {
+    const m = await mount({
+      run: (d) => {
+        addShots(d, [planned('One.'), planned('Two.')])
+        const g = newId('gen')
+        d.generations[g] = { id: g, v: 1, field_v: {}, kind: 'clip', shot_ids: [shotsOf(d)[0].id], state: 'ready', created_at: '', by: 'human:p' } as never
+        return run(d, { stage: 'done', storyboardId: mainStoryboard(d)!.id, planJob: 'x' })
+      },
+    })
+    expect(m.box()!.querySelector('.pb-stopline')?.textContent).toBe('1 of 2 clips filmed. Continue to clips shows the rest with their frames and models before anything is made.')
   })
 })

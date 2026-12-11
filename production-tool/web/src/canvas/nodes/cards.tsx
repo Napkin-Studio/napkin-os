@@ -9,7 +9,7 @@
 import { compileFor, readCut } from '../../rooms/timelineModel'
 import { useContext, useState, type CSSProperties, type ReactNode } from 'react'
 import { useDoc, useJobsTick, useServices, useUi } from '../../app/context'
-import { flaggedFrames, producerBusy } from '../../jobs/producer'
+import { filmInputs, flaggedFrames, producerBusy } from '../../jobs/producer'
 import { FilmPro } from './FilmPro'
 import { useProducerOn } from './useProducerOn'
 import { promptState } from '../../ui/prompt/promptFlow'
@@ -119,10 +119,16 @@ export function ScriptCard({ id, onOpen, openButton }: { id?: string; onOpen: ()
   // The Script agent's draft fills in place on the node (owner 2026-11-18; mock canvas-filling): Keep or Discard here.
   const sceneIds = new Set(scenes.map((s) => s.id))
   const draft = Object.values(doc.suggestions ?? {}).find((s) => s.state === 'open' && s.mode === 'draft' && s.target.kind === 'scene' && sceneIds.has(s.target.id))
+  // A script the Producer wrote says so (mock producer-canvas-v2: "Stay a while · 9 lines, kept from your line").
+  const run = ui.producer ?? ui.producerLast
+  const lines = run?.lines ?? (script ? scriptText(doc, script.id).split('\n').filter((l) => l.trim()).length : 0)
+  const producerSum = run?.made.script && script && run.scriptId === script.id && lines
+    ? { title: chrome.title(script.title, 'Script', project), lines, from: filmInputs(doc, run.videoId).line ? 'line' : 'brief' } : undefined
   return (
     <Card icon="script" kind="Script" name={chrome.title(script?.title, 'Script', project)} meta={`${Math.round(script?.target_s ?? 15)} s`} onOpen={onOpen} openButton={openButton}
       made={!!script && !!ui.madeForYou?.includes(script.id)}
       className={writing ? 'writing' : ''} tag={waiting ? 'Needs your call' : undefined} inputs={<InputsStrip nodeId={script?.id} />} style={{ height: '100%' }}>
+      {producerSum && <span className="bl-sum"><b>{producerSum.title}</b> · {producerSum.lines} {producerSum.lines === 1 ? 'line' : 'lines'}, kept from your {producerSum.from}</span>}
       {draft ? <DraftOnNode sug={draft} /> : shots.length ? (
         <div className="bl-av">
           <span className="bl-avhead">Video</span><span className="bl-avhead">Audio</span>
@@ -281,7 +287,10 @@ export function VideoCard({ id, onOpen, openButton }: { id?: string; onOpen: () 
   return (
     <Card icon="video" kind="Film" name={title} meta={fromScript ? 'from Script · no storyboard' : total ? `${total.toFixed(1)} s` : undefined} onOpen={onOpen} openButton={openButton}
       className={[asking ? 'asking' : '', pro ? 'pro' : '', planning || takeRunning || clipRunning || producing ? 'writing' : ''].filter(Boolean).join(' ')}
-      tag={question ? 'Needs your call' : undefined} inputs={<InputsStrip nodeId={video?.id} />} style={asking || pro ? { minHeight: 194 } : { height: 194 }}>
+      tag={question ? 'Needs your call' : undefined} inputs={<InputsStrip nodeId={video?.id} />}
+      // Pro mode keeps the card inside its node (live round 4: after Continue to clips it grew over the LOCATIONS title);
+      // only the Director agent's question grows it, over what is below, as before.
+      style={asking ? { minHeight: 194 } : pro ? { height: '100%', minHeight: 194 } : { height: 194 }}>
       {/* While the Producer works the card shows its making state only (canvas v2 mock), so it stays inside its node. */}
       {producing ? null : planning ? <AtWork agent="dex" line="The Director agent is planning the shots from the script" /> : <Start kind="video" id={video?.id} fallback={
         <div className="bl-videorow">

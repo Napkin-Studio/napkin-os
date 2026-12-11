@@ -206,6 +206,9 @@ export interface ProducerItem {
   tries: ProducerTry[]
   /** Passed it by: the person drew this frame themselves, or the picture was taken off the canvas. */
   skipped?: 'yours' | 'gone'
+  /** A place that shows a landmark an earlier place has (the lighthouse): that place's key. Its wide goes with this
+   *  one's job as a reference, so the landmark matches (live round 4: a white tower, then a grey stone one). */
+  withPlace?: string
 }
 
 /** One try at a picture and Claude's check of it (jobs/check.ts). */

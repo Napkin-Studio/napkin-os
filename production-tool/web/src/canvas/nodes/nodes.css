@@ -193,13 +193,16 @@ html[data-theme='dark'] .bl-draft-hd { color: var(--ag-acc, #F6E36B); }
 .btn:not(.primary) .pro-tag { background: var(--tool-soft); color: var(--tool-ink); }
 .bl-card .paper-tag.made { background: var(--tool-soft); color: var(--tool-ink); border-color: color-mix(in srgb, var(--tool) 40%, transparent); }
 /* A row's label on a Characters or Locations board (mock producer-v1): the key chip's look, not a button. */
-.node-layer .nl-keychip.nl-rowlabel { cursor: default; pointer-events: none; font: 500 11.5px var(--font-mono, var(--f-mono, ui-monospace, monospace)); color: var(--muted); }
+.node-layer .nl-keychip.nl-rowlabel { cursor: default; pointer-events: none; }
+/* One style for a row's label and a group's chip (live round 4): the name in ink, the rest quieter. */
+.node-layer .nl-keychip b { font-weight: 600; }
+.node-layer .nl-keychip .nl-keyrest { font-weight: 500; color: var(--muted); }
 /* A frame the Producer flagged (mock producer-v1 .pic.flag): outlined, with CHECK in its corner. */
 .bl-frame.flag { position: relative; }
 .bl-frame.flag img, .bl-frame.flag .bl-noframe { outline: 2px solid var(--warn); outline-offset: 1px; }
 .bl-frame .bl-flagdot { position: absolute; top: 3px; right: 3px; z-index: 1; font: 700 8px/13px var(--font-mono); letter-spacing: .06em; text-transform: uppercase;
   background: var(--warn); color: var(--card); border-radius: 3px; padding: 0 4px; }
-.film-pro-row { display: inline-flex; align-items: center; gap: 6px; }
+.film-pro-row { display: inline-flex; align-items: center; gap: 2px 6px; flex-wrap: wrap; }
 
 /* Every node's head and its one summary line read at any zoom that shows them (canvas v2, owner 2026-12-11): never under
    11 px on screen, growing inside the card up to 1.6x as the view zooms out (NodeLayer sets --boost, canvas/nodes/boost.ts). */
@@ -229,6 +232,16 @@ html[data-theme='dark'] .bl-draft-hd { color: var(--ag-acc, #F6E36B); }
   .bl-av .bl-avcell.muted { padding-top: 0; font-size: 10.5px; -webkit-line-clamp: 1; }
   .bl-av .bl-avcell.muted:empty { display: none; }
   .bl-videorow .bl-poster { width: 46%; }
+  /* A narrow Film keeps its foot inside it (live round 4: "See the last run" was cut off): the poster smaller. */
+  .bl-videorow .bl-poster { width: 40%; }
   /* Room for "Made for you" in a narrow head: the name and the facts give way to it. */
   .bl-cardhead:has(.bl-made) .bl-kind, .bl-cardhead:has(.bl-made) .bl-r { display: none; }
 }
+/* A narrow Storyboard (the new 480-wide card) leaves out its planned line, which hid behind its chips at fit (live round 4);
+   the mock shows the frames and the chips only. */
+@container (min-width: 301px) and (max-width: 600px) {
+  .bl-nb > .bl-meta { display: none; }
+}
+/* A Script the Producer made says what it is (mock producer-canvas-v2): its name, its lines, where they came from. */
+.bl-nb .bl-sum { font: 500 calc(11.5px * var(--boost, 1)) / 1.35 var(--font-ui); color: var(--ink-soft); }
+.bl-nb .bl-sum b { color: var(--ink); font-weight: 600; }

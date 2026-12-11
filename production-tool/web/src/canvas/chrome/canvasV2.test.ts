@@ -7,7 +7,9 @@ import { madeTagAt } from '../boards/boards'
 import { bringIntoView } from '../boards/boards'
 import { BOOST_MAX, nodeBoost, NODE_TEXT_MIN } from '../nodes/boost'
 import type { CanvasAdapter, CanvasElement } from '../core/canvasAdapter'
-import { BOX_COLUMN_PX, boxColumn, fitClear, fitTargets } from './boxColumn'
+import { BOX_COLUMN_PX, boxColumn, fitClear, fitTargets, underColumn } from './boxColumn'
+import { jumpTo } from '../boards/boards'
+import { labelScale } from '../nodes/boost'
 import { gridLook, GRID_MIN_PX } from './grid'
 import { CARD_SIZE } from '../boards/layout'
 
@@ -112,5 +114,42 @@ describe('new cards at the mock’s widths', () => {
     const css = readFileSync(new URL('../nodes/nodes.css', import.meta.url), 'utf8')
     expect(css).toMatch(/\.node-layer \.bl-card \{ container-type: inline-size; \}/)
     expect(css).toMatch(/@container \(max-width: 300px\)/)
+  })
+})
+
+describe('live round 4 fixes (2026-12-11)', () => {
+  it('⌥0 fits the same way as the zoom button: clear of the rail and the box column, links left out', () => {
+    const calls: unknown[] = []
+    const canvas = { elements: () => [
+      { id: 'n', type: 'rectangle', x: 0, y: 0, width: 100, height: 100, customData: { kind: 'storyboard', id: 's' } },
+      { id: 'l', type: 'arrow', x: 0, y: 0, width: 0, height: 0, customData: { kind: 'link', id: 'k' } },
+    ], fit: (els: CanvasElement[], opts: unknown) => calls.push([els.map((e) => e.id), opts]) } as unknown as CanvasAdapter
+    boxColumn.set('update', true)
+    expect(jumpTo(canvas, {} as never, 'fit', false, 64)).toBe(true)
+    boxColumn.set('update', false)
+    expect(calls).toEqual([[['n'], { zoomFactor: 0.9, animate: false, maxZoom: 1, clear: { left: 64, right: BOX_COLUMN_PX } }]])
+  })
+
+  it('a box that opens over the work is told so (the canvas then re-frames clear of it), and the column says when it opens', () => {
+    const vb = { minX: 0, minY: 0, maxX: 1280, maxY: 700 }
+    expect(underColumn([{ x: 1000, y: 100, width: 100, height: 100 }], vb, 1, BOX_COLUMN_PX)).toBe(true)
+    expect(underColumn([{ x: 100, y: 100, width: 100, height: 100 }], vb, 1, BOX_COLUMN_PX)).toBe(false)
+    const heard: number[] = []
+    const off = boxColumn.subscribe((px) => heard.push(px))
+    boxColumn.set('update', true)
+    boxColumn.set('producer', true)
+    boxColumn.set('update', false)
+    boxColumn.set('producer', false)
+    off()
+    expect(heard).toEqual([BOX_COLUMN_PX, 0])
+  })
+
+  it('board labels scale with the canvas to a tiny pill, never a dot; one style for rows and groups', () => {
+    expect(labelScale(1)).toBe(1)
+    expect(labelScale(0.26)).toBe(0.26)
+    expect(labelScale(2)).toBe(1)
+    const css = readFileSync(new URL('../nodes/nodes.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.node-layer \.nl-keychip\.nl-rowlabel \{ cursor: default; pointer-events: none; \}/)
+    expect(css).not.toMatch(/nl-rowlabel \{[^}]*font-mono/)
   })
 })

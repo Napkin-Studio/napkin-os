@@ -139,9 +139,34 @@ export function inShot(d: Doc, shot: Pick<Shot, 'action' | 'direction' | 'refs'>
   return names(shot, name)
 }
 
-/** A sheet person's line: "Look: Leo, a man in his forties; wears a red beanie; carries a bike lock." Undefined: nothing said. */
+const DECADES: Record<string, number> = { teens: 13, twenties: 20, thirties: 30, forties: 40, fifties: 50, sixties: 60, seventies: 70, eighties: 80, nineties: 90 }
+
+/**
+ * A look's age, said so an image model cannot miss it (live round 4: "Maeve: sixties" came back 35 to 45 in every
+ * picture): "in their sixties, 60 to 69 years old". Read from a decade word ("sixties", "60s") or an age ("aged 64", "a
+ * 70-year-old"). Undefined: the look gives no age.
+ */
+export function ageOf(look: string | undefined): { words: string; from: number; to: number } | undefined {
+  const t = (look ?? '').toLowerCase()
+  const dec = t.match(/\b(teens|twenties|thirties|forties|fifties|sixties|seventies|eighties|nineties)\b/)?.[1]
+  const tens = t.match(/\b([1-9]0)'?s\b/)?.[1]
+  const exact = t.match(/\b(?:aged?|age)\s+(\d{1,2})\b|\b(\d{1,2})[- ]?(?:years?[- ]old|yo)\b/)
+  if (dec || tens) {
+    const from = dec ? DECADES[dec] : Number(tens)
+    const to = from === 13 ? 19 : from + 9
+    return { words: `in their ${dec ?? `${tens}s`}, ${from} to ${to} years old`, from, to }
+  }
+  const n = exact ? Number(exact[1] ?? exact[2]) : NaN
+  if (Number.isFinite(n) && n > 0) return { words: `about ${n} years old`, from: Math.max(0, n - 4), to: n + 4 }
+  return undefined
+}
+
+/** A sheet person's line: "Look: Leo, a man in his forties; wears a red beanie; carries a bike lock." Undefined: nothing said.
+ *  A look with an age carries the age in years too ("sixties (60 to 69 years old)"). */
 function sheetLine(p: NonNullable<Continuity['people']>[number]): string | undefined {
-  const parts = [p.look?.trim(), p.wardrobe?.trim() ? `wears ${p.wardrobe.trim()}` : '', p.props?.trim() ? `carries ${p.props.trim()}` : ''].filter(Boolean)
+  const age = ageOf(p.look)
+  const look = p.look?.trim() ? `${p.look.trim()}${age ? ` (${age.from} to ${age.to} years old)` : ''}` : ''
+  const parts = [look, p.wardrobe?.trim() ? `wears ${p.wardrobe.trim()}` : '', p.props?.trim() ? `carries ${p.props.trim()}` : ''].filter(Boolean)
   return parts.length ? lookLine(p.name.trim(), parts.join('; ')) : undefined
 }
 

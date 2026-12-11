@@ -12,6 +12,7 @@ import { useConfig, useDoc, useJobsTick, useServices, useUi } from '../app/conte
 import { autoOffered, choiceToSend, modelChoicesFor, startModelName, type ModelPickValue } from '../capabilities'
 import type { ClipQuality, ModelChoice } from '../contracts/types'
 import { cameraLabel } from '../jobs/frameEdit'
+import { plainWords } from '../jobs/producer'
 import type { FollowItem } from '../doc/ui'
 import { selectedTake, shotQuality } from '../jobs/clips'
 import { beginFollow, cancelFollow, followState, makeAwaited, planWords, restAsTheyAre } from '../jobs/follow'
@@ -113,11 +114,11 @@ function Plan({ onMinimise }: { onMinimise: () => void }) {
   const rows: PlanStep[] = [
     ...shots.filter((s) => plan.frames.includes(s.id)).map((s) => {
       const mark = frameStale(doc, s.id)
-      return { key: `f:${s.id}`, what: `Frame ${shotNumber(doc, s.id)}`, camera: camera(s.id), words: s.action, model: frameModel, thumb: shotFrameAsset(doc, s),
+      return { key: `f:${s.id}`, what: `Frame ${shotNumber(doc, s.id)}`, camera: camera(s.id), words: plainWords(doc, s.action ?? ''), model: frameModel, thumb: shotFrameAsset(doc, s),
         why: mark ? behindLabel(doc, mark) : selectedFrame(doc, s.id) ? 'carries the look forward' : undefined }
     }),
     ...shots.filter((s) => plan.clips.includes(s.id)).map((s) => ({
-      key: `c:${s.id}`, what: `Clip ${shotNumber(doc, s.id)}`, camera: camera(s.id), words: s.action, model: clipModel, thumb: shotFrameAsset(doc, s),
+      key: `c:${s.id}`, what: `Clip ${shotNumber(doc, s.id)}`, camera: camera(s.id), words: plainWords(doc, s.action ?? ''), model: clipModel, thumb: shotFrameAsset(doc, s),
       why: plan.frames.includes(s.id) ? 'after its new frame' : selectedTake(doc, s.id) ? 'a new take' : undefined,
     })),
   ]
@@ -145,7 +146,8 @@ function Plan({ onMinimise }: { onMinimise: () => void }) {
         <button className="btn xs icon ghost" onClick={onMinimise} aria-label="Minimise" title="Minimise: nothing is made until you start">–</button>
       </div>
       <p className="ub-intro">{clipsOnly ? 'Each shot is filmed from its frame, one after the other.' : 'One at a time, in this order.'} Each starts on the model shown; to change one, choose {clipsOnly ? 'Ask me at each clip' : 'Ask me at each one'}.</p>
-      <ol className="ub-plan">
+      {/* More than three: compact rows, so five fit at 800 px and more scroll in view (live round 4: five were cut off). */}
+      <ol className={`ub-plan ${rows.length > 3 ? 'compact' : ''}`}>
         {rows.map((r, i) => <PlanRow key={r.key} r={r} first={i === 0} />)}
       </ol>
       {plan.ad && <div className="ub-foot">Then the ad is cut from the {clipsOnly ? 'clips' : 'new clips'}.</div>}

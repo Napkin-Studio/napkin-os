@@ -10,7 +10,7 @@ import { useConfig, useDoc, useJobsTick, useServices, useUi } from '../app/conte
 import { canvasActions } from '../canvas/chrome/actions'
 import type { ProducerItem } from '../doc/ui'
 import {
-  capFirst, carryOn, checkedWords, clipsBlocked, closeProducer, continueToClips, filmInputs, goProducer, itemWords, madeWords, PRODUCER_STEPS, producerDoing,
+  capFirst, carryOn, filmedWords, checkedWords, clipsBlocked, closeProducer, continueToClips, filmInputs, goProducer, itemWords, madeWords, PRODUCER_STEPS, producerDoing,
   producerView, shortName, standing, stopProducer, usedWords, usedYours, type ProducerRow,
 } from '../jobs/producer'
 import { producerCanvas } from '../jobs/producerCanvas'
@@ -131,7 +131,7 @@ function Box({ onMinimise }: { onMinimise: () => void }) {
           <dt>Checked</dt><dd>{checkedWords(doc, run)}</dd>
         </dl>
         {v.flagged.map((it) => <FlagCard key={it.id} doc={doc} it={it} storyboardId={run.storyboardId} />)}
-        <div className="pb-stopline">Nothing is filmed yet. Continue to clips shows each shot with its frame and the model for it before anything is made.</div>
+        <div className="pb-stopline">{filmedWords(doc, v.shots)}</div>
         {err}
         <div className="row wrap pb-acts">
           <button type="button" className="btn sm ghost" disabled={busy} onClick={() => closeProducer(services)}>Done</button>
