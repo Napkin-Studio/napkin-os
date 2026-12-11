@@ -1197,6 +1197,28 @@ test('typing a line turns Build on without drawing the page again', () => {
   assert.match(gate.textContent, /something to build from/)
 })
 
+test('UAT G1: the line typed on Start is saved as it is typed (debounced), and a reload shows it again', async () => {
+  const ptext = { id: 'ptext', value: '' }
+  const m = mount({ inputs: { prompt: {} } }, undefined, { ptext }, { timers: true })
+  ptext.value = 'Pitch for Zest'; m.input(ptext)
+  ptext.value = 'Pitch for Zestcrate, citrus at work'; m.input(ptext)
+  assert.equal(m.writes.length, 0, 'nothing is written while the person types')
+  const drafts = m.timers.filter(t => t.ms === 800)
+  assert.equal(drafts.length, 2)
+  drafts[1].fn(); drafts[1].fn()   // the last keystroke's timer (a browser cleared the first); the same line is written once
+  assert.deepEqual(m.writes.map(w => w.action), ['draft prompt'])
+  assert.deepEqual(plain(m.writes[0].obj), { inputs: { prompt: { text: 'Pitch for Zestcrate, citrus at work' } } })
+  // the reload: the box holds the saved line, not the default
+  const again = mount({ inputs: { prompt: { text: 'Pitch for Zestcrate, citrus at work' } } })
+  assert.ok(again.app.innerHTML.includes('>Pitch for Zestcrate, citrus at work</textarea>'))
+  // once a deck is built, typing on Start writes nothing by itself: the built deck's prompt stays what it was built from
+  const built = { id: 'ptext', value: '' }
+  const b = mount({ inputs: { prompt: { text: 'Old line' } }, run: { state: 'done', stages: [{ id: 'inputs', name: 'Inputs', status: 'done' }], gate: null, approvals: {} } }, undefined, { ptext: built }, { timers: true })
+  built.value = 'New line'; b.input(built)
+  b.timers.filter(t => t.ms === 800).forEach(t => t.fn())
+  assert.deepEqual(b.writes.map(w => w.action), [])
+})
+
 // ── deck types ────────────────────────────────────────────────────────────────
 const typeQ = (extra: Record<string, unknown> = {}) => ({
   id: 'q_deck_type', text: 'What kind of deck is this?', allow_text: false,

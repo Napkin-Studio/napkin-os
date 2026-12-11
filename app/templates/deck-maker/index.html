@@ -10045,6 +10045,7 @@ var DeckSources = (function () {
     if (a.pres) return presentStep(Number(a.pres));   // present-hero: kept to the presented slides
     if (t.id === 'build') {
       stashDraft();
+      if (DRAFT_T) { clearTimeout(DRAFT_T); DRAFT_T = 0; }   // Build writes the line itself
       var sdb = L.startDefaults(s.kept, clanManifest()), pb = s.inputs.prompt || {};
       var chb = chipsNow(s);   // package 39: the client and project chips, read from the line or corrected by the person; an empty chip stays empty
       var prompt = { client: chb.client.value, project: chb.project.value, agency: draft('agency', ''), text: draft('text', pb.text || sdb.text) };
@@ -10365,8 +10366,28 @@ var DeckSources = (function () {
     var id = e && e.target && e.target.id;
     if (id === 'ptext' || id === 'client' || id === 'project') syncChips();   // package 39: the chips follow the line as it is typed
     if (id === 'ptext') syncBuild();   // package 60: and so does Build
+    if (id === 'ptext') saveDraftSoon(e.target.value);   // UAT G1: the line is kept as it is typed, so a reload before Build does not lose it
     if (id === 'rwNote') view.prwNote = e.target.value;   // package 65: the note for Write it again, kept across a redraw
   });
+
+  /**
+   * UAT G1: the prompt typed on Start was kept only in memory until Build, so a reload put the default line back without a word. Now it is
+   * written to inputs.prompt.text as it is typed (DRAFT_MS after the last key), and Start reads it back. Only before the first build: once a
+   * deck is built its prompt is what it was built from (Your prompt in the sources), and Build writes any new line as before.
+   */
+  var DRAFT_MS = 800, DRAFT_T = 0, DRAFT_SAVED = null;
+  function saveDraftSoon(text) {
+    if (DRAFT_T) clearTimeout(DRAFT_T);
+    DRAFT_T = setTimeout(function () {
+      DRAFT_T = 0;
+      var s = d(), t = String(text == null ? '' : text);
+      if (!window.clan || !window.clan.patchData || s.run.stages.length || (s.raw.deck && typeof s.raw.deck === 'object') || screenOf(s) !== 'start') return;
+      var stored = String((s.inputs.prompt || {}).text || '');
+      if (t === stored || t === DRAFT_SAVED) return;
+      DRAFT_SAVED = t;
+      put({ inputs: { prompt: { text: t } } }, 'draft prompt', 'the line typed on Start, kept before Build');
+    }, DRAFT_MS);
+  }
 
   /** Package 58: a plain-text file's words, from the bytes already read (UTF-8), or '' when it is not text or cannot be decoded here. */
   function attachedText(f, buf) {
