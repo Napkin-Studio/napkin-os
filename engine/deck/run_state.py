@@ -20,7 +20,7 @@ DISPLAY = [
     ("inputs", "Read the inputs", "Brief, research, requirements"),
     ("scans", "Read image-only pages", "Figures pulled from scans"),
     ("storyline", "Storyline", "You approve it"),
-    ("territories", "Territories", "Judged blind, you pick"),
+    ("territories", "Territories", "A second opinion, then you pick"),
     ("idea", "One idea and its work", "Executions, channels"),
     ("copy", "Slide copy", "Every claim gets a source"),
     ("check", "Check", "Numbers, rules, length"),
@@ -96,8 +96,13 @@ def inputs_summary(inp, brief_given: bool = False) -> dict:
     }
 
 
+#: A brief field's id in the words the person knows it by (UAT G6 113: 'smp' on the investor Booth's checks).
+FIELD_WORDS = {"smp": "single-minded proposition", "tone_world_assets": "tone and world", "budget_scope": "budget and scope",
+               "competitor_context": "competitors", "desired_response": "desired response", "reasons_to_believe": "reasons to believe"}
+
+
 def _names(rows, key, n):
-    return ", ".join(str(g.get(key, "")).replace("_", " ") for g in rows[:n])
+    return ", ".join(FIELD_WORDS.get(str(g.get(key, "")), str(g.get(key, "")).replace("_", " ")) for g in rows[:n])
 
 
 def checks_list(summary: dict | None, stages: Path, validation: dict | None = None) -> list[dict]:
@@ -121,7 +126,7 @@ def checks_list(summary: dict | None, stages: Path, validation: dict | None = No
     if b and j and assemble.valid_candidates(b):
         v = assemble.judge_verdicts(j)
         n, p = len(v), sum(1 for x in v.values() if x["pass"])
-        out.append({"ok": p > 0, "text": f"Insight judge: {p} of {n} insight candidates passed" + ("" if p else ", so the insight slide needs you")})
+        out.append({"ok": p > 0, "text": f"Insight check: {p} of {n} insights passed" + ("" if p else ", so the insight slide needs you")})
     if validation is not None:
         e, w = validation.get("errors", 0), validation.get("warnings", 0)
         out.append({"ok": not e, "text": f"Code checks: {e} error{'s' if e != 1 else ''}, {w} warnings"})
@@ -268,15 +273,15 @@ def items_for(row: str, stages: Path, summary: dict | None, current: str | None,
             if j and assemble.valid_candidates(b):
                 v = assemble.judge_verdicts(j)
                 p = sum(1 for x in v.values() if x["pass"])
-                t = f"Insight judge · {p} of {len(v)} candidates passed all four tests"
+                t = f"Insight check · {p} of {len(v)} insights passed all four tests"
                 if b.get("insight_retry"):
                     t += "; the storyline was rewritten once after the first verdict"
                 out.append(_item(t, "done"))
             elif current == "insight_judge":
-                out.append(_item("Insight judge · testing the insight candidates blind now", "now"))
+                out.append(_item("Insight check · testing each insight now, without knowing who wrote it", "now"))
         else:
             out.append(_item("The storyline · writing now", "now"))
-            out.append(_item("Insight judge · tests the insight candidates blind", "pending"))
+            out.append(_item("Insight check · each insight is tested without knowing who wrote it", "pending"))
     elif row == "territories":
         c = stage_file(stages, "c_territories.json")
         if c:
@@ -285,7 +290,7 @@ def items_for(row: str, stages: Path, summary: dict | None, current: str | None,
             first = (rk.get("order") or [None])[0]
             if first:
                 name = next((t.get("name") for t in c.get("territories") or [] if t.get("id") == first), first)
-                out.append(_item(f"Blind judge · put {name} first ({rk.get('by') or 'a second model'})", "done"))
+                out.append(_item(f"Second opinion · put {name} first", "done"))
         else:
             out.append(_item("Three territories, then a blind ranking · writing now", "now"))
     elif row == "idea":
@@ -299,23 +304,23 @@ def items_for(row: str, stages: Path, summary: dict | None, current: str | None,
         else:
             out.append(_item("The idea line and its executions · writing now", "now"))
     elif row == "copy":
-        for key, fn, label in (("fit", "fit.json", "Fit judge"), ("e", "e_copy.json", "Copy"), ("red_team", "red_team.json", "Red team")):
+        for key, fn, label in (("fit", "fit.json", "Headline check"), ("e", "e_copy.json", "Copy"), ("red_team", "red_team.json", "Buyer's read")):
             f = stage_file(stages, fn)
             why = skipped_reason(stages, key)
             if f is None and why:   # package 37: an optional step that finished with a visible skipped line is skipped, never still pending
                 out.append(_item(f"{label} · Skipped: {why}", "skipped"))
             elif f is None:
-                out.append(_item({"fit": "Fit judge · does each headline's evidence hold it up", "e": "Copy · tighten long slides, narrow weak headlines",
-                                  "red_team": "Red team · a skeptical buyer reads the deck"}[key], "now" if current == key else "pending"))
+                out.append(_item({"fit": "Headline check · does each headline's evidence hold it up", "e": "Copy · tighten long slides, narrow weak headlines",
+                                  "red_team": "Buyer's read · a skeptical buyer reads the deck"}[key], "now" if current == key else "pending"))
             elif key == "fit":
                 c: dict = {}
                 for x in f.get("verdicts") or []:
                     c[x.get("verdict")] = c.get(x.get("verdict"), 0) + 1
-                out.append(_item(f"Fit judge · {len(f.get('verdicts') or [])} headlines judged: " + ", ".join(f"{n} {k}" for k, n in c.items()), "done"))
+                out.append(_item(f"Headline check · {len(f.get('verdicts') or [])} headlines checked: " + ", ".join(f"{n} {k}" for k, n in c.items()), "done"))
             elif key == "e":
                 out.append(_item(f"Copy · {len(f.get('edits') or [])} edits, {len(f.get('narrowed') or [])} narrower headlines offered", "done"))
             else:
-                out.append(_item(f"Red team · {len(f.get('objections') or [])} objections", "done"))
+                out.append(_item(f"Buyer's read · {len(f.get('objections') or [])} objections", "done"))
     elif row == "check":
         if validation is not None:
             out.append(_item(f"All checks · {validation.get('errors', 0)} errors, {validation.get('warnings', 0)} warnings", "done"))
@@ -339,20 +344,38 @@ def scans_sub(summary: dict) -> str:
     return f"Read from your {word}"   # a scan in it is read page by page by Claude; the summary does not open the file to count them
 
 
+#: The rows only some deck types have: the engine stage a row needs. UAT 2026-12-10: a credentials deck (no territories, no idea) listed
+#: 'Territories · Judged blind, you pick' and its page said 'Drafting the territories'.
+ROW_NEEDS = {"territories": "c", "idea": "d"}
+
+
+def display_for(type_stages=None) -> list:
+    """DISPLAY without the rows whose stage the deck's type never runs (ROW_NEEDS; its profile's ``stages``). All rows with no type."""
+    if not type_stages:
+        return list(DISPLAY)
+    st = set(type_stages)
+    return [r for r in DISPLAY if r[0] not in ROW_NEEDS or ROW_NEEDS[r[0]] in st]
+
+
 def run_object(*, state: str, stages: Path, summary: dict | None = None, current: str | None = None, held: str | None = None,
                cost: float | None = None, error: dict | None = None, validation: dict | None = None, written: list[str] | None = None,
-               slow: bool = False, done: dict | None = None, waiting: bool = False) -> dict:
+               slow: bool = False, done: dict | None = None, waiting: bool = False, type_stages: list | None = None) -> dict:
     """The ``run`` the screens read. ``state`` is draft, building, gate, done or failed; ``current`` is the engine step under way
     (a0, a, b, insight_judge, c, d, fit, e, red_team, validate, render_pptx ...); ``held`` the gate that waits for the person.
+    ``type_stages``: the deck type's stages (its profile's): a row for a stage it never runs is left out (display_for).
     The keys the app writes (approvals, decisions, gate_requests) are never here."""
     if state == "draft":
         return {"state": "draft", "stages": [], "gate": None}
+    shown = display_for(type_stages)
+    ids = [r[0] for r in shown]
     active = ({"gate": GATE_ROW.get(held or ""), "done": "review"}.get(state)) or STEP_ROW.get(current or "load", "inputs")
     if state == "failed":
         active = (error or {}).get("stage") if (error or {}).get("stage") in ROW_IDS else STEP_ROW.get(current or "load", "inputs")
-    idx = ROW_IDS.index(active)
+    if active not in ids:   # a row this type does not show: the next one it does
+        active = next((r for r in ROW_IDS[ROW_IDS.index(active):] if r in ids), ids[-1])
+    idx = ids.index(active)
     rows = []
-    for i, (rid, name, sub) in enumerate(DISPLAY):
+    for i, (rid, name, sub) in enumerate(shown):
         row = {"id": rid, "name": name, "sub": sub, "status": "next"}
         if i < idx:
             row["status"], row["sub"] = "done", DONE_SUB.get(rid, "Done")
@@ -385,9 +408,9 @@ def run_object(*, state: str, stages: Path, summary: dict | None = None, current
         agent = {"key": "review", "activity": "complete", "step_index": STEP_OF["review"], "step_total": STEP_TOTAL}
     elif state == "failed":
         step = STEP_AGENT.get(current or "")
-        key = step[0] if step and STEP_ROW.get(current) == ROW_IDS[idx] else ROW_AGENT.get(ROW_IDS[idx], "deck")   # the agent of the row that failed
+        key = step[0] if step and STEP_ROW.get(current) == ids[idx] else ROW_AGENT.get(ids[idx], "deck")   # the agent of the row that failed
         agent = {"key": key, "activity": "error"}
-    run = {"state": state, "stage": ROW_IDS[idx], "stages": rows, "gate": gate_payload(held, stages) if state == "gate" and held else None,
+    run = {"state": state, "stage": ids[idx], "stages": rows, "gate": gate_payload(held, stages) if state == "gate" and held else None,
            "agent": agent, "checks": checks_list(summary, stages, validation) or None, "error": error if state == "failed" else None,
            "done": done if state == "done" else None, "cost_usd": round(cost, 4) if cost is not None else None}
     # The app's schema takes no null for these (only the gate may be null): a key with nothing to say is left out. The writer that turns

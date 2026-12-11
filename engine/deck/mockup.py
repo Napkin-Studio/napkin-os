@@ -715,6 +715,8 @@ def signs_off(sc: Scene) -> bool:
 #: A mandatory that asks for the client's logo on the work ('Show the Lumen Water logo on every execution'): the mock-ups' sign-off meets it.
 LOGO_ASK = re.compile(r"\blogo(?:s|type)?\b|\bbrand ?marks?\b|\bword ?marks?\b", re.I)
 #: The needs-you line when the executions cannot show the logo: no logo file reached the deck from the client's Brand Clan.
+#: Why a logo mandatory stays open on the coverage rows when no Brand Clan logo reached the deck.
+LOGO_OPEN_WHY = "Open: the executions sign off with the client's name until the client's Brand Clan with its logo is attached."
 LOGO_MISSING = ("Not shown on the work yet: {text} The executions sign off with the client's name, because no logo file from the client's "
                 "Brand Clan reached this deck. Attach the client's Brand Clan with its logo, then build again.")
 
@@ -746,6 +748,11 @@ def carry_logo(deck: dict) -> dict:
         for n in meta.get("needs_you") or []:
             if isinstance(n, dict) and n.get("kind") == "requirement" and n.get("req") in rids:
                 n["text"] = LOGO_MISSING.format(text=str(reqs[n["req"]].get("text") or "").strip())
+        cov = meta.get("requirement_coverage")
+        for row in (cov.get("rows") or []) if isinstance(cov, dict) else []:   # UAT 2026-12-10: the working notes said 'held in the reserve' on a
+            if row.get("id") in rids and row.get("status") != "answered":    # measurement slide no logo is on; they say why it is open
+                row.update(status="unanswered", why=LOGO_OPEN_WHY)
+                row.pop("held_in", None)
         return {"open": rids, "why": "no logo file from the Brand Clan"}
     num = {sid: i for i, sid in enumerate(deck["order"], 1)}
     for sid in execs:
@@ -759,6 +766,62 @@ def carry_logo(deck: dict) -> dict:
     if isinstance(meta.get("needs_you"), list):
         meta["needs_you"] = [n for n in meta["needs_you"] if not (isinstance(n, dict) and n.get("kind") == "requirement" and n.get("req") in rids)]
     return {"carried": rids, "slides": execs}
+
+
+#: The presented slide types that may answer an audience requirement besides the audience slide: the story slides that name who it is for.
+AUDIENCE_CARRIERS = ("audience", "insight", "proposition", "real_question", "idea", "criterion_answer")
+_AUD_STOP = {"reach", "the", "a", "an", "in", "of", "to", "and", "for", "our", "their", "who", "is", "are", "aged", "people", "with", "on", "at"}
+
+
+def _aud_terms(text: str) -> tuple:
+    words = re.findall(r"[a-z0-9]+", str(text or "").lower())
+    return [w for w in words if w.isdigit()], {w for w in words if not w.isdigit() and w not in _AUD_STOP and len(w) > 2}
+
+
+def carry_audience(deck: dict, audience: str = "review") -> dict:
+    """UAT 2026-12-10 (an agency deck's audience requirement 'held in the reserve' while its presented insight slide named the audience): an
+    audience requirement no presented slide carries is answered by a presented story slide (AUDIENCE_CARRIERS) that shows, on the slide
+    after the layout plan (never a line the plan moved to the notes), a line citing the requirement (``req:<id>``) or its own source and
+    stating it: every number of the requirement and most of its words. Then the slide cites it, its coverage row is answered there and its
+    needs-you line goes. Never on a line the notes hold, never on a near miss. Returns ``{carried: [ids], slides: [ids]}``, {} when none."""
+    from . import validate   # noqa: PLC0415
+    meta = deck.setdefault("meta", {})
+    cov = meta.get("requirement_coverage")
+    rows = [r for r in ((cov or {}).get("rows") or []) if r.get("kind") == "audience" and r.get("status") in ("held", "unanswered")] if isinstance(cov, dict) else []
+    if not rows:
+        return {}
+    reqs = deck.get("requirements") or {}
+    num = {sid: i for i, sid in enumerate(deck["order"], 1)}
+    pres = [sid for sid in validate.presented(deck) if (deck["slides"].get(sid) or {}).get("type") in AUDIENCE_CARRIERS]
+    carried, slides = [], []
+    for row in rows:
+        r = reqs.get(row["id"]) or {}
+        nums, words = _aud_terms(r.get("text") or row.get("text"))
+        cites = {f"req:{row['id']}", f"req:{str(row['id']).lower()}", *([r["ref"]] if r.get("ref") else [])}
+        on = []
+        for sid in pres:
+            sl = deck["slides"][sid]
+            moved = spec.moved_map(sl, audience) if sl.get("layout") else {}
+            for bi, b in enumerate(sl.get("blocks") or []):
+                if b.get("internal") or (bi in moved and moved[bi] is None) or not (set(b.get("refs") or []) & cites):
+                    continue
+                t_nums, t_words = _aud_terms(b.get("text"))
+                if all(n in t_nums for n in nums) and (not words or len(words & t_words) >= max(1, round(0.6 * len(words)))):
+                    on.append(sid)
+                    break
+        if not on:
+            continue
+        for sid in on:
+            rq = deck["slides"][sid].setdefault("requirements", [])
+            if row["id"] not in rq:
+                rq.append(row["id"])
+        row.update(status="answered", slides=[num[s] for s in on], carried_by="the presented slide that names the audience")
+        row.pop("held_in", None)
+        carried.append(row["id"])
+        slides += [s for s in on if s not in slides]
+    if carried and isinstance(meta.get("needs_you"), list):
+        meta["needs_you"] = [n for n in meta["needs_you"] if not (isinstance(n, dict) and n.get("kind") == "requirement" and n.get("req") in carried)]
+    return {"carried": carried, "slides": slides} if carried else {}
 
 
 def left_blocks(sc: Scene, cp: dict) -> list:

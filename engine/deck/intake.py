@@ -687,6 +687,9 @@ _DOC_HEADINGS = {
     "team": r"(?:the |our |project |key )?(?:team|people|personnel|staff|who we are|meet the team|key people)",
     "credentials": r"(?:our |selected |relevant |past |previous )?(?:credentials|case stud(?:y|ies)|work|track record|experience|clients|projects)",
     "investment": r"(?:our |the )?(?:fees?|fee proposal|pricing|investment|budget|rate card|commercials?|costs?)",
+    # UAT 2026-12-10 (a credentials deck left 'who we are' unanswered): the agency's own lines on itself, read whole; a credentials deck
+    # answers 'who we are' with them (assemble.agency_about)
+    "about": r"(?:who we are|about us|about the agency|our agency|the agency|agency overview|our story)",
 }
 #: A line that opens some other part of a document: it ends the part being read.
 _ANY_HEADING = re.compile(r"^(?:\d+[.)]\s*)?[A-Z][A-Za-z&/' -]{2,40}:?$")
@@ -827,7 +830,7 @@ def doc_supply(inp) -> dict:
                         continue
                     if stype == "team" and not _PERSON.match(body):
                         continue
-                    if stype != "team" and not m:
+                    if stype not in ("team", "about") and not m:
                         continue
                     if stype == "credentials" and not re.search(r"[A-Z]\w+", body[1:]):
                         continue

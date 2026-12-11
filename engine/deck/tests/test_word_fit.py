@@ -182,3 +182,22 @@ def test_a_plain_list_down_to_one_row_becomes_an_aside_and_a_kept_one_is_shorten
     lean_cap.fit(d, json.loads(json.dumps(d)))   # ... and the pass after keeps its first sentence
     assert d["slides"]["s01"]["blocks"][1]["items"] == [["Why it fits", _s(12)]]
     assert f"- {_s(10, 5)}" in d["slides"]["s01"]["notes"]
+
+
+def test_an_aside_kept_on_the_slide_keeps_its_first_sentence_and_its_rest_goes_to_the_notes():
+    """UAT G6 112: the tender's real question (56 words against 40) and idea (103 against 60) kept their cited background and their
+    reasoning on the slide (the plan's hole gate) and the notes held none of the excess. An aside the plan kept keeps its first sentence;
+    the rest, figures and all, is said in the notes word for word; its refs stay with what is kept. Evidence asides are never cut."""
+    rest = "Responses are scored on team 30% and strategy 40%. " + _s(20, 5)
+    bg = {"kind": "kv", "items": [["Background", _s(12) + " " + rest]], "refs": ["brief:background"], "aside": "background"}
+    why = {"kind": "text", "text": _s(10, 2) + " " + _s(40, 3), "aside": "why"}
+    d = _deck({"s01": _slide(blocks=[{"kind": "statement", "text": _w(20)}, bg, why])})
+    assert validate.words(d["slides"]["s01"]) > spec.SLIDE_TYPES["idea"]["words"]
+    moved = lean_cap.fit(d, json.loads(json.dumps(d)))
+    s = d["slides"]["s01"]
+    assert moved and validate.words(s) <= spec.SLIDE_TYPES["idea"]["words"]
+    assert s["blocks"][2]["text"] == _s(10, 2) and f"- {_s(40, 3)}" in s["notes"]
+    assert s["blocks"][1]["refs"] == ["brief:background"] and s["blocks"][1]["items"][0][1].startswith(_s(12))
+    ev = {"kind": "text", "text": " ".join([_s(30), _s(30, 4), _s(30, 8)]), "aside": "evidence", "refs": ["F1"]}
+    d = _deck({"s01": _slide(blocks=[ev])})
+    assert lean_cap.fit(d, json.loads(json.dumps(d))) == [], "the evidence keeps its words"

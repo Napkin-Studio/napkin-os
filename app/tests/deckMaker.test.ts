@@ -140,7 +140,7 @@ const L = vm.runInNewContext(`${logicRun}; DeckLogic`) as {
   noPictures(data: unknown): { slots: number; line: string } | null
   pictureLimit(data: unknown): { state: string; line: string; from?: number; to?: number; usd?: number; button?: string } | null
   pictureLimitPatch(data: unknown, by: string, at: string): { run: { picture_cap_raise: Record<string, unknown> } } | null
-  makeSlides(data: unknown): { limit: number; presented: number; full: boolean; line: string; button: string; items: Record<string, { state: string; line: string }>; added: string[] } | null
+  makeSlides(data: unknown): { limit: number; presented: number; full: boolean; line: string; short: string; button: string; items: Record<string, { state: string; line: string }>; added: string[] } | null
   makeSlidePatch(data: unknown, id: string, by: string, at: string): { run: { add_slides: Record<string, unknown>[] } } | null
   lineupOf(data: unknown): { type: string; label: string; count: number; changed: boolean; items: { key: string; type: string; label: string; on: boolean; fixed: boolean; alt: boolean }[] } | null
   lineupPatch(data: unknown, key: string, on: boolean, by: string, at: string): { run: { lineup_choice: Record<string, unknown> | null } } | null
@@ -937,7 +937,7 @@ test('deck-simple-page: Start is one heading, one box, four small menus, the Usi
   assert.match(start, /<details class="chg" data-change><summary>Change: /, 'Change is folded')
   assert.equal((start.match(/id="build"/g) || []).length, 1)
   assert.equal(/<span class="mono eyebrow">\d{2}<\/span>/.test(start), false, 'no numbered sections')
-  assert.match(start, /data-estimate>About \$\d+\.\d\d · [\d.]+ min · 1 sign-off <span class="pill plain">estimate<\/span>/, 'the estimate says it is one')
+  assert.match(start, /data-estimate>About [\d.]+ min · 1 sign-off <span class="pill plain">estimate<\/span>/, 'the estimate says it is one, with no price')
 })
 
 test('Start with nothing brought in says so and still offers Build', () => {
@@ -1595,7 +1595,7 @@ test('an old deck with no supply cards and no confirm list shows neither panel',
   const b = boothBody(m.app.innerHTML)
   assert.ok(b.includes('<div class="bneeds-h">Needs you · 2</div>'))
   assert.equal((b.match(/<small>To supply<\/small>/g) || []).length, 2)
-  assert.ok(m.app.innerHTML.includes('0 errors · 2 need you'))
+  assert.ok(m.app.innerHTML.includes('2 need you'))
 })
 
 // package 59: Present is gone; Review's Booth holds the confirm items (To verify) and its Downloads fold says what counts as sourced
@@ -2552,7 +2552,7 @@ test('Review, ready: the Approval circle and Approve the deck in the head, its l
   assert.ok(nh.includes('<details class="bfold" data-supply-fold><summary>To supply<small>0 to supply</small></summary>') && nh.includes('Supplied by you'), 'nothing to supply: the fold stays shut')
   assert.ok(nh.includes('9 of 9 verified') && !nh.includes('data-verify='))
   assert.ok(!boothBody(nh).includes('class="bneeds"'), 'nothing waits: no Needs you block')
-  assert.ok(h.includes('0 errors · 0 need you'))
+  assert.ok(h.includes('Nothing needs you'))
 })
 
 test('Review, done with facts open: Approve the deck is offered and says what stays open', () => {
@@ -2561,7 +2561,7 @@ test('Review, done with facts open: Approve the deck is offered and says what st
   // deck-big-slide: shut, the thin line says what is open; About this deck says the whole sentence
   // package 42: the count the Booth's Needs you and the bar say (nine lines to confirm; the slides to supply are among them), not a second one
   assert.match(shut, /<span class="pill warn" data-still-open>9 need you<\/span>/, 'the counts alone, as the bar says them')
-  assert.ok(boothBody(shut).includes('<div class="bneeds-h">Needs you · 9</div>') && shut.includes('0 errors · 9 need you'))
+  assert.ok(boothBody(shut).includes('<div class="bneeds-h">Needs you · 9</div>') && shut.includes('9 need you'))
   m.click({ act: 'about' })
   const h = m.app.innerHTML
   assert.match(h, /<p class="note u-mb" data-approve-note[^>]*>Still open: 9 need you\. You can approve the deck now; what is open stays marked on its slide\.<\/p>/)
@@ -3149,7 +3149,7 @@ test('package 42: the OS bar says the deck’s state and step from Build’s own
   const done = pageIn(true, boothDoc()), d = plain(done.posted.at(-1)!.items ?? [])
   // UX review item 6: never a 'Ready' pill beside open needs: the page's own state says Not ready, in Approve's words, never 'lock'
   assert.deepEqual(d, [{ kind: 'run', working: false }, { kind: 'status', label: 'Not ready', tone: 'warn', locked: false }, { kind: 'chip', label: 'Built', tone: 'ok' },
-    { kind: 'chip', label: '0 errors · 2 need you', tone: 'warn', title: 'Not ready to approve: 0 errors · 2 need you' }])
+    { kind: 'chip', label: '2 need you', tone: 'warn', title: 'Not ready to approve: 2 need you' }])
   assert.equal(d.some((x: Fx) => /lock/i.test(String(x.label))), false, 'Approve’s words, not Brief’s lock')
   assert.ok(boothBody(done.app.innerHTML).includes('<div class="bneeds-h">Needs you · 2</div>'))
   for (const x of [...items(sample), ...b, ...d]) if ('label' in x) assert.ok(String(x.label).length <= 28, `${x.label}: the bar takes 28 characters`)
@@ -3161,7 +3161,7 @@ test('UX review 6 and 8: the bar says Not ready beside errors or needs, Ready to
   assert.deepEqual(plain(st(boothDoc())), [{ kind: 'status', label: 'Not ready', tone: 'warn', locked: false }])
   // on its own (no OS bar), the page's bar says the whole of it in one chip
   const own = mount(boothDoc())
-  assert.ok(own.app.innerHTML.includes('<span class="chip warn" title="Not ready to approve: 0 errors · 2 need you">Not ready: 0 errors · 2 need you</span>'))
+  assert.ok(own.app.innerHTML.includes('<span class="chip warn" title="Not ready to approve: 2 need you">Not ready: 2 need you</span>'))
   // what is still open: '14 need you · 0 of 3 facts checked', never 'Still open: …, 0 of 3 to confirm verified' in the pill
   assert.match(html, /parts\.push\(\(ds\.total - ds\.open\) \+ ' of ' \+ ds\.total \+ ' facts checked'\)/)
   assert.match(html, /return parts\.join\(' · '\);/)
@@ -3670,9 +3670,9 @@ test('the type caption shows A4 for a tender, and follows the format', () => {
   assert.ok(typeItems(sizeStart({ format: 'full' })).includes('about 10 slides · A4 · pictures: many'))
 })
 
-test('with the recipes off (or not yet known) no A4 is offered as the default: the engine would build 16:9', () => {
+test('with the recipes off no A4 is offered as the default: the engine would build 16:9', () => {
   const off = { recipes: false, offered: ['agency_pitch', 'tender_response', 'investor_seed', 'credentials'] }
-  for (const types of [off, null]) {   // null: the engine has not said yet
+  for (const types of [off]) {
     const t = sizeStart({ format: 'full', deck_type: { id: 'tender_response', by: 'person', at: 't' } }, undefined, types)
     assert.deepEqual(sizeOn(t.app.innerHTML), ['16:9'])
     const h = pickerOf(t.app.innerHTML) + typeItems(t)
@@ -3682,6 +3682,18 @@ test('with the recipes off (or not yet known) no A4 is offered as the default: t
   }
   assert.equal(L.defaultSize(L.cardOf('tender_response'), 'pitch', false), '16:9')
   assert.equal(L.typeCaption(L.cardOf('tender_response'), 'pitch', false), 'up to 18 slides · 16:9 · pictures: none generated')
+})
+
+test('before the engine has said anything, Start marks the type\'s own size the default: a tender and Sent to read are A4 (UAT G6 8)', () => {
+  const t = sizeStart({ format: 'pitch', deck_type: { id: 'tender_response', by: 'person', at: 't' } }, undefined, null)
+  assert.deepEqual(sizeOn(t.app.innerHTML), ['a4'])
+  assert.ok(pickerOf(t.app.innerHTML).includes('To print as a leave-behind (default)'))
+  const r = sizeStart({ format: 'full', deck_type: { id: 'investor_seed', by: 'person', at: 't' } }, undefined, null)
+  assert.deepEqual(sizeOn(r.app.innerHTML), ['a4'])
+  const p = sizeStart({ format: 'pitch', deck_type: { id: 'agency_pitch', by: 'person', at: 't' } }, undefined, null)
+  assert.deepEqual(sizeOn(p.app.innerHTML), ['16:9'])
+  assert.equal(L.recipesOn({}), true)
+  assert.equal(L.recipesOn({ run: { types: { recipes: false } } }), false)
 })
 
 test('schema: look.size refuses a canvas other than 16:9, 4:3 or a4', () => {
@@ -4927,7 +4939,7 @@ test('pictures: Review opens the panel on a picture click, Apply writes the acti
   m.click({ go: 'review' })
   m.click({ slide: sid })
   await new Promise(r => setTimeout(r, 10))
-  assert.match(m.app.innerHTML, /data-pic-line[^>]*>Pictures: 4 places, 2 from Production, 2 made \(drafts, \$0\.65 of \$2\.00\)</)
+  assert.match(m.app.innerHTML, /data-pic-line[^>]*>Pictures: 4 places, 2 from Production, 2 made \(drafts\)</)   // UAT 2026-12-10: never its price
   m.click({ picopen: `${sid}.picture` })
   const panel = /<div class="card u-pad"[^>]*data-pic-panel=[\s\S]*?<\/aside>/.exec(m.app.innerHTML)![0]
   for (const w of ['Versions', 'v1 · Made', 'Apply', 'Keep both', 'Discard', 'Change this picture', 'Change parts', 'Redraw picture', 'Describe the change', 'Try again', 'Replace', 'Remove', 'Make final'])
@@ -4973,9 +4985,9 @@ test('package 66: a picture opens the Booth\'s picture view with the controls an
   assert.equal(boothViewOf(h)?.[1], 'picture')
   assert.match(crumbOf(b), /^\|← Deck\|›\|Slide 01\|›\|Picture\|$/, crumbOf(b))
   for (const w of ['Versions', 'Apply', 'Keep both', 'Discard', 'Change parts', 'Redraw picture', 'Try again', 'Replace', 'Remove', 'Make final']) assert.ok(b.includes(w), w)
-  assert.equal((b.match(/data-pic-line/g) || []).length, 1, 'one spend line')
-  assert.match(b, /data-pic-line[^>]*>Pictures: 4 places[^<]*of \$2\.00\)</, 'against the cap')
-  assert.doesNotMatch(b.replace(/data:image[^"]+/g, '').replace(/<p class="note u-small u-mb" data-pic-line>[^<]*<\/p>/, ''), /\$\d/, 'no price on any button')
+  assert.equal((b.match(/data-pic-line/g) || []).length, 1, 'one picture line')
+  assert.match(b, /data-pic-line[^>]*>Pictures: 4 places[^<]*made \(drafts\)</, 'what was made, never its price (UAT 2026-12-10)')
+  assert.doesNotMatch(b.replace(/data:image[^"]+/g, ''), /\$\d/, 'no price anywhere in the Booth')
   assert.equal(b.includes('Pictures on this slide'), false, 'the slide\'s own block is not under the picture view')
   m.click({ picact: 'apply', picver: '2' })
   const w = m.writes.find(x => x.action.startsWith('picture apply'))!
@@ -5983,7 +5995,7 @@ test('booth-plain on Review: Needs you lists what waits and each line opens in t
   const m = review('done'), p = plainOf(m.app.innerHTML)
   // package 42: one count everywhere: the Booth's Needs you, the bar's chip and the edge tab (nine lines to confirm, each once)
   assert.ok(p.includes('<div class="bneeds-h">Needs you · 9</div>'), 'the count the bar and the edge tab say')
-  assert.ok(m.app.innerHTML.includes('0 errors · 9 need you'))
+  assert.ok(m.app.innerHTML.includes('9 need you'))
   assert.equal(DB.waiting(fixture('done')), 9)
   // package 41 for every deck: the first eight, then the rest under More (n), shut until opened
   assert.equal((p.match(/class="bn-it" data-sel=/g) || []).length, 8, 'the first eight, the rest under More')
@@ -6322,7 +6334,7 @@ test('Review: the Booth\'s Needs you holds the engine\'s list itself, grouped, w
   const order = ['figures', 'criteria', 'cover', 'requirements', 'held', 'checks'].map(k => b.indexOf('data-need-group="' + k + '"'))
   assert.ok(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), 'package 41: rank order, a figure first, an unknown kind (a check) last')
   assert.equal(h.includes('data-need-more'), false, 'six actionable items: no More fold, no shown line')
-  assert.ok(h.includes('0 errors · 6 need you') && DB.waiting(keptData()) === 6, 'the bar and the edge tab say the same count')
+  assert.ok(h.includes('6 need you') && DB.waiting(keptData()) === 6, 'the bar and the edge tab say the same count')
   assert.ok(h.includes('<button type="button" class="bfirst" data-sel="slide:s02">Go to the first one</button>'), 'the first item: the top-ranked one, the figure to check')
   assert.equal(/TBC|To confirm/.test(b), false)
   // an older deck: the confirm list's open lines and the slides to supply, line by line; s02 is the team line already, so it is listed once
@@ -6403,7 +6415,7 @@ test('Review\'s Needs you: groups in order with counts and one line each, the re
   assert.ok(m.app.innerHTML.includes('data-need-fold="criteria" aria-expanded="false"'), 'an unknown group changes nothing')
   // nothing on the list: no Needs you block, as Brief shows none, and the bar says 0
   const none = mount(keptData({}, { needs_you: [] })).app.innerHTML
-  assert.ok(!boothBody(none).includes('class="bneeds"') && none.includes('0 errors · 0 need you'))
+  assert.ok(!boothBody(none).includes('class="bneeds"') && none.includes('Nothing needs you'))
   // an older deck: its lines, the confirm list in its fold, no groups
   const old = needsYou(mount(runData()))
   assert.ok(old.includes('data-confirm-fold') && !old.includes('data-needs-list') && !old.includes('data-need-group'))
@@ -6428,6 +6440,8 @@ test('exportRows: a deck with working files lists Working notes and Coverage, ho
     ['notes', 'Working notes', true], ['coverage', 'Coverage', true]])
   assert.equal(rows[4].note, 'Open points, held slides, requirement coverage; not for the client')
   assert.equal(rows[5].note, 'Every requirement and the slide that answers it; not for the client')
+  assert.equal(rows[5].x, 'LIST', 'UAT 2026-12-10: a plain badge, never the file format (JSON)')
+  assert.ok(rows.every(r => !/JSON|MD\b/.test(r.x)))
   assert.equal(rows[3].scope, 'Presented slides only · 3 pages')
   assert.equal(rows[3].note, 'Printed from the web deck', 'the note is as it was')
   assert.equal(L.exportRows({ notes: { file: '/x/working_notes.md' } }, { deck: dk })[4].file, 'Lumen-Spring-loyalty-working-notes.html', 'the name it is saved under')
@@ -6586,6 +6600,11 @@ test('makeSlides: each held-back slide offers Make this slide; the ask is record
   assert.equal(L.makeSlides(heldData({ presented: 3, limit: 40 }))!.limit, 15, 'never past 15, whatever the document says')
   assert.equal(L.makeSlides(runData()), null)
   assert.equal(L.makeSlides({}), null)
+  // UAT G6 34: fewer than the person asked for: the engine's line why, said over the held-back list; at the limit, the limit line instead
+  const why = '12 slides were asked for; 8 are presented, because the inputs give material for 8. Held back: Team (waits for what only you can give).'
+  assert.equal(L.makeSlides(heldData({ presented: 8, target: 12, limit: 15, short: why }))!.short, why)
+  assert.equal(L.makeSlides(heldData({ presented: 12, limit: 12, short: why }))!.short, '')
+  assert.equal(L.makeSlides(heldData({ presented: 10, target: 10, limit: 15 }))!.short, '')
   for (const x of [ms, a]) assert.equal(/TBC|To confirm|placeholder/i.test(JSON.stringify(x)), false)
 })
 
@@ -6725,7 +6744,7 @@ test('Review: Needs you shows the top eight, the rest under More (n) shut until 
   const bh = m.app.innerHTML
   // package 42: the Booth's one Needs you block holds the list itself: the whole count, the top eight's groups, then More (n)
   assert.ok(boothBody(bh).includes('<div class="bneeds" data-needs data-needs-groups><div class="bneeds-h">Needs you · 13</div><div class="needs" data-needs-list>'), 'the count is the whole list')
-  assert.ok(bh.includes('0 errors · 13 need you') && DB.waiting(heldData({ presented: 3, target: 10, limit: 15 }, {}, rankedNeeds)) === 13, 'the bar and the edge tab say the whole list too')
+  assert.ok(bh.includes('13 need you') && DB.waiting(heldData({ presented: 3, target: 10, limit: 15 }, {}, rankedNeeds)) === 13, 'the bar and the edge tab say the whole list too')
   assert.ok(bh.includes('data-need-group="held"') && !bh.includes('data-need-group="messages"') && !bh.includes('data-need-group="open"'), 'the groups drawn are the top eight\'s')
   assert.ok(bh.includes('data-need-fold="checks" aria-expanded="true" aria-controls="need-checks"><b>Checks to look at</b><span class="ng-ct">1</span>'), 'counted within the top eight')
   let h = needsYou(m)
@@ -6812,6 +6831,19 @@ test('readLine reads the client and project from one line, with no model, in the
   assert.deepEqual(r('Some notes first\nClient: Tessaly Health\nProject: Calmora Night launch'), { client: 'Tessaly Health', project: 'Calmora Night launch', how: 'labels' })
   // startDefaults' own line reads back as the names it was made from
   assert.deepEqual(r('A pitch deck for Copperell Home Ltd: Refill.'), { client: 'Copperell Home Ltd', project: 'Refill', how: 'for' })
+})
+
+test('readLine: a tender line names its client and a short project, never the document kind or the whole sentence (UAT 2026-12-10)', () => {
+  const r = (t: unknown) => plain(L.readLine(t))
+  const itt = 'Invitation to tender: Harbour County Council seeks an agency for its recycling awareness campaign. Responses are scored.'
+  assert.deepEqual(r(itt), { client: 'Harbour County Council', project: 'Recycling awareness campaign', how: 'seeks' })
+  assert.deepEqual(r('RFP - Fenwick Labs needs a partner for a seed round story'), { client: 'Fenwick Labs', project: 'Seed round story', how: 'seeks' })
+  // UAT G6: the files and the title name the organisation and the short project, never the document kind
+  assert.equal(L.exportName(r(itt)), 'Harbour-County-Council-Recycling-awareness-campaign')
+  assert.equal(L.exportName({ client: 'Invitation to tender', project: 'Recycling awareness campaign' }), 'Recycling-awareness-campaign')
+  assert.equal(L.deckTitleOf({ client: 'Invitation to tender', project: 'Recycling awareness campaign' }), 'Recycling awareness campaign')
+  // a project read from a line is at most six words: a longer one is left to the chip (and the engine's intake), never the sentence
+  assert.equal(r('Tessaly Health: a long campaign about sleeping better in the winter months').project, '')
 })
 
 test('readLine never invents a client: a line with no name in it leaves both empty, to be asked in the chips', () => {
@@ -6907,7 +6939,7 @@ test('Sign-offs: Storyline only by default, Every step written at inputs.stop_at
   assert.deepEqual(plain(m.writes[0]), { obj: { inputs: { stop_at_every_step: true } }, action: 'stop at every step: on' })
   const on = mount({ inputs: { prompt: { text: LINE }, stop_at_every_step: true } })
   assert.ok(on.app.innerHTML.includes('<span data-menu-value>Every step</span>'))
-  assert.match(on.app.innerHTML, /data-estimate>About \$[\d.]+ · [\d.]+ min · 3 sign-offs /, 'the estimate counts the sign-offs')
+  assert.match(on.app.innerHTML, /data-estimate>About [\d.]+ min · 3 sign-offs /, 'the estimate counts the sign-offs')
   on.click({ stopall: '0' })
   assert.deepEqual(plain(on.writes[0].obj), { inputs: { stop_at_every_step: false } })
   // Build still writes only the prompt, kind and format: the switch is its own write
@@ -7217,8 +7249,9 @@ test('package 63: counts read 1 error / 2 errors, and the headline counts only w
   assert.equal(L.plural(3, 'territory', 'territories'), '3 territories')
   const one = keptData({}, {})
   const bar = (d: unknown, n: number) => mount(Object.assign({}, d as Fx, { validation: { errors: n } })).app.innerHTML
-  assert.ok(bar(one, 1).includes('1 error · 6 need you') && !bar(one, 1).includes('1 errors'), 'singular in the status bar')
-  assert.ok(bar(one, 2).includes('2 errors · 6 need you'))
+  // UAT 2026-12-10: a check's error is a line of the one needs-you list, so the bar says the Booth's count in plain words, never 'N errors'
+  assert.ok(bar(one, 1).includes('Not ready: 6 need you') && !/\d errors? ·/.test(bar(one, 2)), 'the Booth\'s one count, no second error count')
+  assert.deepEqual([L.barCounts(2, 0), L.barCounts(1, 0), L.barCounts(0, 0), L.barCounts(15, 30)], ['2 checks to fix', '1 check to fix', 'Nothing needs you', '30 need you'])
   const t = L.needsTop(keptData())!
   assert.equal(t.total + t.held, L.needsGroups(keptData())!.total, 'nothing dropped: actionable plus held back is the whole list')
   assert.deepEqual(plain(t.heldGroup!.items.map(x => x.text)), ['Show the loyalty uplift'])
@@ -7897,10 +7930,16 @@ test('deck-simple-page: Change holds Reuse or Write fresh per part; a part no so
   assert.deepEqual(plain(f.writes[0].obj), { inputs: { fresh_parts: ['plan'] } })
   assert.deepEqual(plain(L.freshPatch({}, 'all', true)), { inputs: { fresh_parts: ['story', 'idea', 'exec', 'plan', 'case'] } })
   // the estimate: the fixed part plus each part written fresh plus each source left out; one UAT run's figures, never a measurement
-  assert.equal(L.estimateOf(srcData(), []).line, 'About $0.25 · 1.6 min · 1 sign-off')
-  assert.equal(L.estimateOf(srcData({ fresh_parts: ['plan', 'story'] }), []).line, 'About $1.47 · 4.5 min · 1 sign-off')
+  assert.equal(L.estimateOf(srcData(), []).line, 'About 1.6 min · 1 sign-off')
+  assert.equal(L.estimateOf(srcData({ fresh_parts: ['plan', 'story'] }), []).line, 'About 4.5 min · 1 sign-off')
   assert.equal(L.estimateOf(bare.length ? { inputs: {} } : {}, [{ on: false }]).usd, 3.75)
-  assert.match(h, /data-estimate>About \$1\.47 · 4\.5 min · 1 sign-off <span class="pill plain">estimate<\/span>/)
+  assert.match(h, /data-estimate>About 4\.5 min · 1 sign-off <span class="pill plain">estimate<\/span>/)
+  // UAT 2026-12-10: '$3.60 · 7.7 min' for every type; now no price, and the time counts only the parts the type's profile writes
+  const typed = (id: string) => L.estimateOf({ inputs: { prompt: { text: 'x' }, deck_type: { id, by: 'person', at: 't' } } }, []).line
+  assert.equal(typed('agency_pitch'), 'About 7.7 min · 1 sign-off')
+  assert.equal(typed('credentials'), 'About 3.4 min · 1 sign-off', 'a credentials deck writes its storyline only')
+  assert.equal(typed('investor_seed'), 'About 3.4 min · 1 sign-off')
+  assert.ok(!/\$/.test(typed('tender_response')))
   const none = mount({ inputs: { prompt: { text: 'x' } } }).app.innerHTML
   assert.ok(none.includes('data-fresh="story" data-fresh-to="0" aria-pressed="false" disabled>Reuse</button>'), 'no source: Reuse is off')
 })
@@ -8306,4 +8345,31 @@ test('UAT G1: a build the host refuses for the usage limit says so in plain word
   n.timers.splice(0).filter(t => t.ms !== 1200).forEach(t => t.fn()); await settle()
   assert.deepEqual(q.calls.map(c => c.task), ['sync_deck'])
   assert.ok(n.app.innerHTML.includes(words))
+})
+
+test('UAT 2026-12-10: the working notes, the Booth and the bar say one needs-you count; a slide\'s held picture is one line', () => {
+  const data = keptData()
+  const n = L.needsYou(data).total
+  const notes = L.workingNotes(data).split('\n')
+  assert.ok(notes.includes(`## What needs you (${n})`), 'the notes say the Booth\'s count')
+  const t = L.needsTop(data, 1000)!
+  const booth = plain(t.top.concat(t.rest).flatMap(g => g.items.map(x => "- " + x.text)))
+  const at = notes.indexOf(`## What needs you (${n})`)
+  assert.deepEqual(notes.slice(at + 2, at + 2 + booth.length), booth, 'the Booth\'s lines, in its order')
+  // the engine's own file keeps its other sections; its needs-you section is the Booth's
+  const engine = ['# Working notes: x', '', '## What needs you (10)', '', '- an engine line', '', '## Requirements no presented slide answers (1)', '', '- R1'].join('\n')
+  const merged = L.notesWithBooth(engine, data).split('\n')
+  assert.ok(merged.includes(`## What needs you (${n})`) && !merged.includes('## What needs you (10)') && !merged.includes('- an engine line'))
+  assert.ok(merged.includes('## Requirements no presented slide answers (1)') && merged.includes('- R1') && merged[0] === '# Working notes: x')
+  // the bar: the same count, in plain words
+  assert.equal(L.barCounts(15, n), L.needsWord(n))
+  // three held pictures the engine reports on one slide are one line there
+  const d = clanNeeds() as Record<string, unknown> & { deck: Fx }
+  d.report = { pictures: { held: ['a', 'b', 'c'].map(slot => ({ slide: 's03', slot, reason: 'not made: no picture was asked for it in this build' })) } }
+  assert.equal(L.picHeld(d).filter(x => x.slide === 's03').length, 1)
+})
+
+test('UAT 2026-12-10: no running cost on the finished page: the picture line says what was made, never its price', () => {
+  assert.equal(L.noMoney('Pictures: 5 places, 3 made (drafts, $0.45 of $2.00), 2 still without a picture'), 'Pictures: 5 places, 3 made (drafts), 2 still without a picture')
+  assert.equal(L.noMoney('Pictures: 2 places, $0.25 spent'), 'Pictures: 2 places')
 })

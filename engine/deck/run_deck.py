@@ -1021,9 +1021,21 @@ def _errors_to_needs(deck: dict, findings: list) -> int:
             continue
         sl = (deck.get("slides") or {}).get(f.get("slide")) or {}
         where = str(sl.get("title") or "").strip()
-        n += add_needs(deck, "check", (f"{where}: " if where else "") + str(f.get("message") or f["check"]), f.get("slide") if sl else None,
+        n += add_needs(deck, "check", (f"{where}: " if where else "") + plain_message(f, sl), f.get("slide") if sl else None,
                        check=f["check"])
     return n
+
+
+def plain_message(f: dict, sl: dict | None = None) -> str:
+    """A check's message as the needs list and the working notes say it (UAT G6 113: 'budget 40 for real_question'): a word budget in a
+    sentence, and a slide type's id in words ('a real question slide')."""
+    from . import lean_cap   # noqa: PLC0415
+    msg = str(f.get("message") or f.get("check") or "")
+    m = re.match(r"(\d+) words on screen, budget (\d+) for (\w+)", msg) if f.get("check") == "word_budget" else None
+    if m:
+        return f"{m.group(1)} words on screen, where {lean_cap._type_name(m.group(3))} holds about {m.group(2)}. Cut some, or move them to the notes"
+    return re.sub(r"\b(" + "|".join(sorted((t for t in spec.SLIDE_TYPES if "_" in t), key=len, reverse=True)) + r")\b",
+                  lambda x: x.group(1).replace("_", " "), msg)
 
 
 COVERAGE_FILE, NOTES_FILE = "coverage.json", "working_notes.md"
@@ -1051,6 +1063,8 @@ def working_notes(deck: dict, findings: list | None = None) -> str:
     open_ = [r for r in cov if r["status"] in ("unanswered", "held")]
     head = " · ".join(str(x) for x in (m.get("client"), m.get("project")) if str(x or "").strip() and not str(x).startswith("["))
     lines = [f"# Working notes{': ' + head if head else ''}", "", "For the team, not the client: what the deck still needs before it is sent.", ""]
+    if (m.get("present") or {}).get("short"):   # UAT G6 34: fewer slides than the person asked for, and why
+        lines += ["## Length", "", str(m["present"]["short"]), ""]
     crit = [x for x in need if x.get("kind") == "criterion"]
     if crit:   # owner decision 3: the deck is not held back for it, but nobody should send it without knowing
         lines += [f"## Scored criteria with no answer yet ({len(crit)})", "",
@@ -1060,7 +1074,8 @@ def working_notes(deck: dict, findings: list | None = None) -> str:
     if cov:
         n_ans = sum(1 for r in cov if r["status"] == "answered")
         lines += [f"## Requirements no presented slide answers ({len(open_)})", ""]
-        lines += [f"- {r['id']} ({r['kind'] or 'requirement'}): {r['text']}" + (f" Held in the reserve: {', '.join(h['title'] for h in r['held_in'])}." if r.get("held_in") else "")
+        lines += [f"- {r['id']} ({r['kind'] or 'requirement'}): {r['text']}" + (f" {r['why']}" if r.get("why") else
+                  f" Held in the reserve: {', '.join(h['title'] for h in r['held_in'])}." if r.get("held_in") else "")
                   for r in open_] or ["- None."]
         lines += ["", f"{n_ans} of {sum(1 for r in cov if r['status'] != 'rule')} requirements are answered on a presented slide. "
                       + ("The coverage table is built behind the story." if (m.get("requirement_coverage") or {}).get("table") else
@@ -2563,10 +2578,19 @@ def main(argv=None):
         for sid, s_ in deck["slides"].items():
             if s_.get("graphic") and sid in base_deck["slides"]:
                 base_deck["slides"][sid]["graphic"] = dict(s_["graphic"])
+    cited = assemble.cite_stated_figures(deck, inp)   # UAT G6 110: a figure the person stated in the prompt is cited to it, never 'no source'
+    if cited:
+        rep["prompt_figures_cited"] = cited
+    scrubbed = assemble.scrub_banned(deck)   # UAT 2026-12-10: a brief's banned phrase is on no slide, appendix or note, even quoted
+    if scrubbed:
+        rep["banned_scrubbed"] = scrubbed
     from . import mockup   # noqa: PLC0415
     logo = mockup.carry_logo(deck)   # a 'show the logo' mandatory: met by the Brand Clan logo on every execution's mock-up
     if logo:
         rep["logo_mandatory"] = logo
+    aud = mockup.carry_audience(deck, a.audience)   # an audience requirement the presented insight or audience slide states on screen
+    if aud:
+        rep["audience_carried"] = aud
     t = time.time()
     findings = validate.run(deck, inp, a.audience) + stale_gen
     for x in plan_issues:   # the six slot and layout names, warn (slot_missing on a required slot: error)

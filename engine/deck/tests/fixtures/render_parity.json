@@ -3374,7 +3374,7 @@
   ]
  },
  "credentials": {
-  "html_sha256": "6ea9bafc24771ee00a6bdf1bf9fafe68518b92fa9c9377d9fdf90d23e3a9ffc4",
+  "html_sha256": "4e721d71e87f737ef2e2dd5b63b9ae140810d01477bb0a06630b423989870341",
   "layouts_sha256": "cb0fbe0dd97140ae4008afe61959ce5f1863ec0f3b1e73a7e4a5bacc61813b44",
   "pptx": [
    [
@@ -3485,19 +3485,19 @@
      [
       0.65,
       0.7,
-      12.03,
-      0.64
+      7.46,
+      1.24
      ],
-     "The team you would work with"
+     "For you to fill: the team you would work with"
     ],
     [
      "slot:to_supply",
      "Shape",
      [
       0.65,
-      1.54,
+      2.14,
       3.84,
-      2.48
+      4.61
      ],
      ""
     ],
@@ -3506,8 +3506,8 @@
      "Shape",
      [
       0.9,
-      1.74,
-      1.6,
+      2.34,
+      1.67,
       0.25
      ],
      "PROPOSED"
@@ -3517,7 +3517,7 @@
      "Shape",
      [
       3.14,
-      1.7,
+      2.3,
       1.15,
       0.3
      ],
@@ -3528,7 +3528,7 @@
      "Shape",
      [
       3.14,
-      1.7,
+      2.3,
       1.15,
       0.3
      ],
@@ -3539,20 +3539,20 @@
      "Shape",
      [
       0.9,
-      2.09,
+      2.69,
       3.34,
-      1.73
+      3.86
      ],
-     "Proposed (not given by the client): a named person [project lead]. To confirm: name and one-page CV."
+     "Proposed (not given by the client): each person's name and role on this account. To confirm: who does the day-to-day work."
     ],
     [
      "slot:to_supply",
      "Shape",
      [
       4.74,
-      1.54,
+      2.14,
       3.84,
-      2.48
+      4.61
      ],
      ""
     ],
@@ -3561,8 +3561,8 @@
      "Shape",
      [
       4.99,
-      1.74,
-      1.6,
+      2.34,
+      1.67,
       0.25
      ],
      "PROPOSED"
@@ -3572,7 +3572,7 @@
      "Shape",
      [
       7.24,
-      1.7,
+      2.3,
       1.15,
       0.3
      ],
@@ -3583,7 +3583,7 @@
      "Shape",
      [
       7.24,
-      1.7,
+      2.3,
       1.15,
       0.3
      ],
@@ -3594,20 +3594,20 @@
      "Shape",
      [
       4.99,
-      2.09,
+      2.69,
       3.34,
-      1.73
+      3.86
      ],
-     "Proposed (not given by the client): a named person [strategic planner]. To confirm: name and one-page CV."
+     "Proposed (not given by the client): the experience each brings to a brief like this. To confirm: what each has done before."
     ],
     [
      "slot:to_supply",
      "Shape",
      [
       8.84,
-      1.54,
+      2.14,
       3.84,
-      2.48
+      4.61
      ],
      ""
     ],
@@ -3616,8 +3616,8 @@
      "Shape",
      [
       9.09,
-      1.74,
-      1.6,
+      2.34,
+      1.67,
       0.25
      ],
      "PROPOSED"
@@ -3627,7 +3627,7 @@
      "Shape",
      [
       11.33,
-      1.7,
+      2.3,
       1.15,
       0.3
      ],
@@ -3638,7 +3638,7 @@
      "Shape",
      [
       11.33,
-      1.7,
+      2.3,
       1.15,
       0.3
      ],
@@ -3649,124 +3649,14 @@
      "Shape",
      [
       9.09,
-      2.09,
+      2.69,
       3.34,
-      1.73
+      3.86
      ],
-     "Proposed (not given by the client): a named person [creative lead]. To confirm: name and one-page CV."
+     "Proposed (not given by the client): who will be in the room at the meeting. To confirm: who presents."
     ],
     [
-     "slot:to_supply",
-     "Shape",
-     [
-      0.65,
-      4.27,
-      5.89,
-      2.48
-     ],
-     ""
-    ],
-    [
-     "Caption",
-     "Shape",
-     [
-      0.9,
-      4.47,
-      1.6,
-      0.25
-     ],
-     "PROPOSED"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      5.19,
-      4.43,
-      1.15,
-      0.3
-     ],
-     ""
-    ],
-    [
-     "Caption",
-     "Shape",
-     [
-      5.19,
-      4.43,
-      1.15,
-      0.3
-     ],
-     "TO SUPPLY"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      0.9,
-      4.82,
-      5.39,
-      1.73
-     ],
-     "Proposed (not given by the client): a named person [digital lead]. To confirm: name and one-page CV."
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      6.79,
-      4.27,
-      5.89,
-      2.48
-     ],
-     ""
-    ],
-    [
-     "Caption",
-     "Shape",
-     [
-      7.04,
-      4.47,
-      1.6,
-      0.25
-     ],
-     "PROPOSED"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      11.33,
-      4.43,
-      1.15,
-      0.3
-     ],
-     ""
-    ],
-    [
-     "Caption",
-     "Shape",
-     [
-      11.33,
-      4.43,
-      1.15,
-      0.3
-     ],
-     "TO SUPPLY"
-    ],
-    [
-     "slot:to_supply",
-     "Shape",
-     [
-      7.04,
-      4.82,
-      5.39,
-      1.73
-     ],
-     "Proposed (not given by the client): a named person [media planning and buying lead]. To confirm: name and one-page CV."
-    ],
-    [
-     "Rectangle 28",
+     "Rectangle 18",
      "Shape",
      [
       0.65,
@@ -3828,19 +3718,19 @@
      [
       0.65,
       0.7,
-      12.03,
-      0.64
+      8.99,
+      1.24
      ],
-     "Work like this we have done before"
+     "For you to fill: who we are and work like this we have done"
     ],
     [
      "slot:to_supply",
      "Shape",
      [
       0.65,
-      1.54,
-      5.89,
-      5.21
+      2.14,
+      3.84,
+      4.61
      ],
      ""
     ],
@@ -3849,7 +3739,7 @@
      "Shape",
      [
       0.9,
-      1.74,
+      2.34,
       1.67,
       0.25
      ],
@@ -3859,8 +3749,8 @@
      "slot:to_supply",
      "Shape",
      [
-      5.19,
-      1.7,
+      3.14,
+      2.3,
       1.15,
       0.3
      ],
@@ -3870,8 +3760,8 @@
      "Caption",
      "Shape",
      [
-      5.19,
-      1.7,
+      3.14,
+      2.3,
       1.15,
       0.3
      ],
@@ -3882,20 +3772,20 @@
      "Shape",
      [
       0.9,
-      2.09,
-      5.39,
-      4.46
+      2.69,
+      3.34,
+      3.86
      ],
-     "Proposed (not given by the client): a comparable integrated campaign with outcomes [case study 1]. To confirm: which campaign, its results and a referee."
+     "Proposed (not given by the client): a line on who the agency is. To confirm: how the agency describes itself."
     ],
     [
      "slot:to_supply",
      "Shape",
      [
-      6.79,
-      1.54,
-      5.89,
-      5.21
+      4.74,
+      2.14,
+      3.84,
+      4.61
      ],
      ""
     ],
@@ -3903,8 +3793,63 @@
      "Caption",
      "Shape",
      [
-      7.04,
-      1.74,
+      4.99,
+      2.34,
+      1.67,
+      0.25
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      7.24,
+      2.3,
+      1.15,
+      0.3
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      7.24,
+      2.3,
+      1.15,
+      0.3
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      4.99,
+      2.69,
+      3.34,
+      3.86
+     ],
+     "Proposed (not given by the client): a comparable piece of work, with its results. To confirm: which campaign and what it achieved."
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      8.84,
+      2.14,
+      3.84,
+      4.61
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      9.09,
+      2.34,
       1.67,
       0.25
      ],
@@ -3915,7 +3860,7 @@
      "Shape",
      [
       11.33,
-      1.7,
+      2.3,
       1.15,
       0.3
      ],
@@ -3926,7 +3871,7 @@
      "Shape",
      [
       11.33,
-      1.7,
+      2.3,
       1.15,
       0.3
      ],
@@ -3936,15 +3881,15 @@
      "slot:to_supply",
      "Shape",
      [
-      7.04,
-      2.09,
-      5.39,
-      4.46
+      9.09,
+      2.69,
+      3.34,
+      3.86
      ],
-     "Proposed (not given by the client): a second comparable integrated campaign [case study 2]. To confirm: which campaign, its results and a referee."
+     "Proposed (not given by the client): a second comparable piece of work, with its results. To confirm: which campaign and what it achieved."
     ],
     [
-     "Rectangle 13",
+     "Rectangle 18",
      "Shape",
      [
       0.65,
@@ -12192,7 +12137,7 @@
   ]
  },
  "tender_response": {
-  "html_sha256": "0fa2e12632ac3edb8e23381ef241cf2dc668fbc45eba27aef8096342e90bc217",
+  "html_sha256": "367672c56f9e5ccbfce367579dd6d7f0e322073b3bd046a7db2f892cb4bed077",
   "layouts_sha256": "7ace49a3ac364de763741881765c02804ea381d27d4ce54a8f725f3b6bd5c99b",
   "pptx": [
    [

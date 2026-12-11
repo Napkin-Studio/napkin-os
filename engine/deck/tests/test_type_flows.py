@@ -106,6 +106,23 @@ def test_every_tender_criterion_is_answered_on_a_presented_slide(production):
     assert [i["text"].split(": ", 1)[1].split(".")[0] for i in team["blocks"][0]["items"]] == ["the agency's named team and their roles"]
 
 
+def test_a_criterion_to_fill_is_one_card_for_its_one_need(production):
+    """UAT G6: the team criterion's supply line, split at its commas and semicolons, made four cards that read 'Proposed (not given by the
+    client): roles. To settle: the agency supplies it.' One need is one card, in the line's own words."""
+    from deck import assemble
+    crits = {c["criterion"] for c in _type_scoring("tender_response")}
+    answers = [{"criterion": c, "title": f"Our answer on {c.lower()}", "points": [{"text": f"A sourced point on {c.lower()}.", "refs": ["brief:objectives"]}]}
+               for c in sorted(crits) if c != "Team and personnel"]
+    need = "Supply a team document: named people; their roles on this campaign; relevant experience and credentials; time commitment."
+    answers.append({"criterion": "Team and personnel", "points": [], "needs": need})
+    deck = _type_deck("tender_response", {"d_criteria": {"answers": answers}})
+    team = next(deck["slides"][x] for x in validate.presented(deck) if deck["slides"][x].get("criterion") == "Team and personnel")
+    items = team["blocks"][0]["items"]
+    assert len(items) == 1 and spec.labelled_placeholder(items[0]["text"])
+    assert "a team document: named people; their roles on this campaign; relevant experience and credentials; time commitment" in items[0]["text"]
+    assert assemble.need_words("Provide the agency's case studies.") == "the agency's case studies"
+
+
 def test_fill_parts_lists_a_needs_line_in_its_own_words():
     from deck import assemble
     assert assemble.fill_parts("Supply a team document: named people, their roles on this campaign, relevant experience and credentials, "
@@ -114,14 +131,47 @@ def test_fill_parts_lists_a_needs_line_in_its_own_words():
     assert assemble.fill_parts("") == []
 
 
-def test_a_credentials_deck_holds_its_team_and_its_work_while_only_placeholders(production):
-    """UAT 2026-12-10 (owner: facts only, never a bare headline): a team or past-work slide with nothing but 'to supply' cards answers no scored
-    criterion and no must-have, so it waits in the reserve with its needs-you line; the deck does not count it toward its minimum."""
+def test_a_credentials_deck_presents_its_team_and_work_to_fill_and_its_questions(production):
+    """UAT 2026-12-10 (a credentials deck with no team, past work or 'who we are' slide: 4 of 6 requirements unanswered; the questions in
+    the appendix): the team and the work are the point of a chemistry meeting, so with nothing supplied they are presented as designed
+    'for you to fill' slides (fill_on_screen), each asking its question on what needs you; 'who we are' and 'work like theirs' are answered
+    there; the questions are presented."""
+    p = profiles.load("credentials")
+    assert p["fill_on_screen"] == ["team", "credentials"] and "questions" in p["lineup"] and not profiles.validate_profile(p)
     deck = _type_deck("credentials")
-    shown = _types(deck)
-    assert "team" not in shown and "credentials" not in shown, shown
-    held = {it["type"]: it for it in deck.get("reserve") or []}
-    assert held["team"]["held"] == "to_supply" and held["credentials"]["held"] == "to_supply"
+    shown = {deck["slides"][x]["type"]: deck["slides"][x] for x in validate.presented(deck)}
+    for t in ("team", "credentials"):
+        sl = shown[t]
+        assert sl["title"].startswith("For you to fill") and sl["supply_ask"].startswith("supply "), sl["title"]
+        items = sl["blocks"][-1]["items"]
+        assert len(items) >= 2 and all(i["human"] and spec.labelled_placeholder(i["text"]) for i in items)
+    if any(deck["slides"][x]["type"] == "questions" for x in deck["order"]):
+        assert "questions" in shown
+    from deck import pitch_ready
+    asks = pitch_ready.needs_person(deck)   # what needs you: one question per slide to fill
+    assert any("who the agency is" in a for a in asks) and any("names, roles" in a for a in asks), asks
+
+
+def test_who_we_are_and_past_work_are_answered_by_the_agencys_own_slides():
+    homes = lambda t, k="message": assemble.req_homes({"kind": k, "text": t})   # noqa: E731
+    assert {"credentials", "team"} <= set(homes("Show Ardent Foods who we are."))
+    assert "credentials" in homes("Show what work like Ardent Foods' looks like (relevant example work).", "scope")
+    assert "team" in homes("Show Ardent Foods who the team is.", "team")
+    assert homes("Raise household recycling by 8% in 12 months.", "objective") == assemble.REQ_HOME["objective"]
+
+
+def test_who_we_are_comes_from_the_agencys_own_document_when_it_has_one(production):
+    """With a 'Who we are' section in the person's own document, the work slide opens with those lines, cited to it, and asks only for the
+    work; never a line of the engine's own."""
+    st = {k: json.loads((TYPES / "credentials" / f).read_text()) for k, f in FILES.items() if (TYPES / "credentials" / f).exists()}
+    inp = inputs.load(None, prompt_text=(TYPES / "credentials" / "prompt.txt").read_text().strip())
+    inp.docs = {"agency": {"name": "Agency", "text": "[p1]\nWho we are\nFieldhouse is a 40-person independent agency in Dublin.\n", "pages": 1}}
+    deck = assemble.build(inp, st, client="Fixture Client", project="Fixture Project", profile=profiles.load("credentials"))
+    cr = next(deck["slides"][x] for x in validate.presented(deck) if deck["slides"][x]["type"] == "credentials")
+    first = cr["blocks"][0]["items"][0]
+    assert first["text"] == "Fieldhouse is a 40-person independent agency in Dublin." and first["refs"] == ["doc:agency#p1"]
+    assert not cr["title"].startswith("For you to fill") and "who the agency is" not in cr["supply_ask"]
+    assert all(i["human"] for i in cr["blocks"][-1]["items"])
 
 
 def test_a_core_slide_with_material_is_presented_and_one_of_placeholders_only_when_scored_or_a_must_have():

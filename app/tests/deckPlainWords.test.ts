@@ -35,8 +35,8 @@ test('blocker 1: no price in any string the page can show (a $ amount, a money f
   const money = said.filter(t => /[$£€]\s?\d+(?:[.,]\d+)/.test(t) || /^\s*[$£€]\s*$/.test(t) || /\b(?:cents?|USD)\b/.test(t) || /already paid/i.test(t))
   assert.deepEqual(money, ['$'], 'no amount in what people read but the cost so far (costSoFar)')
   const fmt = [...html.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/^.*(?:'\$'\s*\+|toFixed\(2\)).*$/gm)].map(m => m[0])
-  assert.equal(fmt.length, 3)
-  assert.ok(fmt[0].includes("line: 'About $' + usd.toFixed(2)") && fmt[1].includes("'$' + c.toFixed(2) + ' so far'") && fmt[2].includes('>Write fresh <small>~$'), fmt.join('\n'))
+  assert.equal(fmt.length, 2)   // UAT 2026-12-10: the Start estimate says time only
+  assert.ok(fmt[0].includes("'$' + c.toFixed(2) + ' so far'") && fmt[1].includes('>Write fresh <small>~$'), fmt.join('\n'))
 })
 
 test('the picture limit: Allow more pictures (one time), its line, and the engine’s line without its amounts', () => {

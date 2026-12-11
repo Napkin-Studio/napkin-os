@@ -562,3 +562,25 @@ def test_the_objective_slide_does_not_promise_a_number_when_the_objective_has_no
     assert soft["title"] == "What has to change"
     hard = assemble._objective_slide(inp, [{"text": "Behavioural: Cut use by 5%", "refs": ["brief:objectives.behavioural"]}])
     assert hard["title"] == "What has to change, by how much and by when"
+
+
+def test_a_sketch_honours_the_persons_own_count_and_says_why_it_presents_fewer():
+    """UAT G6 34: an investor prompt with 'Make it a 12-slide deck.' presented 8 with no word why. A story shorter than the person's own
+    count says why (the material, or a sketch's cap), with what waits in Held back."""
+    prof = profiles.load("investor_seed")
+    inp = inputs.load(None, prompt_text="Fenwick Labs is raising a seed round. Make it a 12-slide deck.")
+    L = assemble._length_for(prof, [], [], inp, True)
+    assert L["person_asked"] == 12
+    assert assemble.short_of_asked({"target": 12, "limit": 15, "source": "the deck aims at 12"}, 10, [], 12, sketch=True) == (
+        "12 slides were asked for; 10 are presented, because a deck built from a short prompt alone presents at most 10: attach the brief "
+        "or documents for more.")
+    reserve = [{"type": "why_now", "title": "The change that makes this possible now.", "held": "to_supply"},
+               {"type": "questions", "title": "Questions only the founders can answer", "held": "backup"}]
+    pr = {"target": 12, "limit": 15, "source": "the prompt's stated limit"}
+    assert assemble.short_of_asked(pr, 8, reserve) == ("12 slides were asked for; 8 are presented, because the inputs give material for 8. "
+                                                       "Held back: The change that makes this possible now (waits for what only you can give); "
+                                                       "Questions only the founders can answer (kept as backup).")
+    assert assemble.short_of_asked(pr, 12, reserve) is None
+    assert assemble.short_of_asked({**pr, "source": "the deck aims at 12"}, 8, reserve) is None   # nobody asked: the type's own aim
+    assert assemble.short_of_asked({**pr, "source": "the deck aims at 12"}, 8, reserve, 12).startswith("12 slides were asked for; 8 are")
+    assert assemble.short_of_asked({"target": 10, "asked": 10, "limit": 15, "source": "asked for"}, 9, []).startswith("10 slides were asked for; 9")

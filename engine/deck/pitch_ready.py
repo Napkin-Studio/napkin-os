@@ -545,6 +545,48 @@ def campaign_name(st: dict) -> str:
     return re.split(r"(?<=[.!?])\s", line)[0].strip(" .") if line else ""
 
 
+#: The most words a project name has on the cover, in the file names and the pptx title (UAT 2026-12-10: a tender's 80-character prompt
+#: sentence was the project).
+PROJECT_WORDS = 6
+#: A line's head that names the kind of document, never the client ('Invitation to tender: Harbour County Council seeks ...').
+_DOC_HEAD = re.compile(r"(?i)^\s*(?:an?\s+)?(?:invitation\s+to\s+tender|request\s+for\s+(?:proposals?|quotes?|tenders?)|rf[pqi]|itt|tender(?:\s+brief)?|"
+                       r"brief)\s*$")
+#: '<client> seeks an agency for its <project>': the subject after the ask.
+_SEEKS = re.compile(r"(?i)\b(?:seeks?|is\s+seeking|wants?|needs?|is\s+looking\s+for|invites?|requires?)\s+(?:an?\s+|the\s+)?(?:[\w-]+\s+)?"
+                    r"(?:agency|agencies|partners?|suppliers?|consultancy|studio|team|bids?|tenders?|proposals?|responses?)\s+(?:for|to\s+deliver|to\s+run)\s+"
+                    r"(?:its|their|the|a|an|our)?\s*(.+?)[.!?]?$")
+
+
+def is_doc_head(name) -> bool:
+    """True for a 'client' that names the kind of document ('Invitation to tender', 'RFP', 'Brief')."""
+    return bool(_DOC_HEAD.fullmatch(str(name or "")))
+
+
+def short_project(project, client: str = "", names_project: str = "") -> str:
+    """The project's name, at most PROJECT_WORDS words, when the run's one is a sentence or missing (UAT 2026-12-10: 'Invitation to tender:
+    Harbour County Council seeks an agency for its recycling awareness campaign' was the tender's project): a short given name stands; else
+    the intake's project name (a0 names) when it is short; else the sentence's subject ('... seeks an agency for its recycling awareness
+    campaign' -> 'Recycling awareness campaign'); else ''. Only words of the run's own line or the intake's; never a name of its own."""
+    cap = lambda t: (t[:1].upper() + t[1:]) if t else t   # noqa: E731
+    fit = lambda t: " ".join(str(t or "").split()).strip(" .:;,") if 0 < len(str(t or "").split()) <= PROJECT_WORDS else ""   # noqa: E731
+    p = " ".join(str(project or "").split())
+    if is_placeholder_name(p):
+        p = ""
+    if p and fit(p) and not _SEEKS.search(p):
+        return fit(p)
+    np_ = fit(names_project)
+    if np_ and not is_placeholder_name(np_):
+        return cap(np_)
+    if p:
+        body = p.split(":", 1)[1].strip() if ":" in p and is_doc_head(p.split(":", 1)[0]) else p
+        m = _SEEKS.search(body)
+        if m and fit(m.group(1)):
+            return cap(fit(m.group(1)))
+        if fit(body):
+            return cap(fit(body))
+    return ""
+
+
 def cover(deck: dict, st: dict, client: str = "", project: str = "", agency: str = "", brief_meta: dict | None = None,
           names: dict | None = None) -> dict:
     """The cover a client could be shown: the client and the project (or the campaign) as the title, from the run's names when they are
@@ -553,17 +595,23 @@ def cover(deck: dict, st: dict, client: str = "", project: str = "", agency: str
     sl = next((deck["slides"][x] for x in deck["order"] if deck["slides"][x]["type"] == "title"), None)
     if sl is None:
         return {}
-    stand_in = lambda x: is_placeholder_name(x) or is_job_label(re.sub(r"(?i)\b(?:pitch|response|deck)\b", " ", str(x or "")))   # noqa: E731  'Brief 1 Pitch': a job, not a name
+    stand_in = lambda x: (is_placeholder_name(x) or is_doc_head(x)   # noqa: E731  'Brief 1 Pitch': a job, not a name; 'Invitation to tender': a document
+                          or is_job_label(re.sub(r"(?i)\b(?:pitch|response|deck)\b", " ", str(x or ""))))
     pick = lambda *xs: next((str(x).strip() for x in xs if not stand_in(x)), "")  # noqa: E731
     bm, nm = brief_meta or {}, names or {}
     c = pick(client, bm.get("client"), nm.get("client"))
-    p = pick(project, bm.get("project"), nm.get("project"))
+    p = short_project(pick(project, bm.get("project")), c, str(nm.get("project") or ""))
+    renamed = bool(p) and p != str(project or "").strip()
+    if p:
+        deck["meta"]["project"] = p   # the files, the page's title and the pptx title say the short name too
+    if c and c != str(client or "").strip():
+        deck["meta"]["client"] = c
     if p and c and _same(p, c):
         p = ""   # a project named as its client says nothing more
     camp = campaign_name(st)
     job = "" if c else next((" ".join(str(x).split()) for x in (client, bm.get("client"), nm.get("client"))
                              if str(x or "").strip() and not str(x).strip().startswith("[")), "")   # the client label, kept as the label
-    if c and not stand_in(project) and not stand_in(client):
+    if c and not stand_in(project) and not stand_in(client) and not renamed:
         title = sl["title"]   # the run named both: assemble's title stands (finish has held its scope words to the brief)
     elif c and p:
         title = spec.client_and(c, p)

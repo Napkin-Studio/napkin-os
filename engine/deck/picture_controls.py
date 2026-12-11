@@ -798,18 +798,16 @@ def _where(ref: str) -> str:
 
 
 def line(chk: dict, spent: float, cap: float, auto: bool, drafts: bool = True, why: dict | None = None) -> str:
-    """The one line Review shows: 'Pictures: 6 places, 2 from Production, 4 made (drafts, $0.32 of $2.00)'. ``why``: per held or missing
-    picture, its reason (content moderation, refused by the check, not made), said after the count."""
+    """The one line Review shows: 'Pictures: 6 places, 2 from Production, 4 made (drafts)'. ``why``: per held or missing picture, its
+    reason (content moderation, refused by the check, not made), said after the count. Never a cost (owner rule: spend is for the logs;
+    ``spent`` and ``cap`` are kept in the signature for the callers that record them)."""
     parts = [f"{chk['wanted']} place{'s' if chk['wanted'] != 1 else ''}"]
     src = chk.get("by_source") or {}
     for k, w in (("production", "from Production"), ("brand", "from the Brand Clan"), ("territory_frame", "from Ideation"), ("upload", "yours")):
         if src.get(k):
             parts.append(f"{src[k]} {w}")
-    money = f"${spent:.2f} of ${cap:.2f}"
-    if src.get("generated"):
-        parts.append(f"{src['generated']} made ({'drafts, ' if drafts else ''}{money})")
-    elif spent:
-        parts.append(f"{money} spent")
+    if src.get("generated"):   # owner rule (UAT 2026-12-10): no running cost on the finished page; the spend stays in the log and report
+        parts.append(f"{src['generated']} made" + (" (drafts)" if drafts else ""))
     if src.get("panel"):   # package 47: a slot no picture could fill holds a designed panel, said as one
         parts.append(f"{src['panel']} replaced by a designed panel")
     flagged = chk.get("flagged") or []

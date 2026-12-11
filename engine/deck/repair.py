@@ -844,7 +844,11 @@ def record_sig(rec: dict) -> str:
 def _replan(ctx: dict, work_base: dict, fixes: dict, stop: bool = False) -> tuple:
     prefs = {"density": ctx["prefs"].get("density"), "text_mode": ctx["prefs"].get("text_mode"), "repair": stop, "notes": ctx["prefs"].get("notes", True)}
     prefs.update({k: ctx["prefs"][k] for k in ("prefer", "prefer_type", "roles", "windows", "lean_caps") if ctx["prefs"].get(k)})   # deck-types: the recipe's layout preferences and density roles, when on
-    return layouts.plan(work_base, ctx["library"], prefs, ctx["swaps"], {}, fixes)
+    got = layouts.plan(work_base, ctx["library"], prefs, ctx["swaps"], {}, fixes)
+    from . import mockup   # noqa: PLC0415
+    mockup.carry_logo(got[0])   # a round's deck is planned again: its logo and audience rows are read again from what it shows,
+    mockup.carry_audience(got[0], ctx.get("audience") or "review")   # as the build's were (run_deck)
+    return got
 
 
 def _slide_score(m: dict, sid: str) -> int:
