@@ -5912,7 +5912,22 @@ var DeckSlide = (function () {
     count('appendix', movesOf(data));
     var pictures = L.pictureApprovals(data).items.filter(function (it) { return it.state === 'asked'; }).length;   // a picture approved in place, not yet built
     n.edits += layoutsWaiting(data);   // G3 57: a layout pick is a change too, until a build draws it (or says why it could not)
-    return { total: n.edits + n.rewrites + n.appendix + pictures, edits: n.edits, rewrites: n.rewrites, appendix: n.appendix, pictures: pictures, stamped: isObj(b), notApplied: notApplied };
+    var answers = answersSince(data);   // RT1 18: a supply card answered after the build is not on the slides until the files are updated
+    return { total: n.edits + n.rewrites + n.appendix + pictures + answers, edits: n.edits, rewrites: n.rewrites, appendix: n.appendix, pictures: pictures, answers: answers,
+      stamped: isObj(b), notApplied: notApplied };
+  }
+
+  /** RT1 18: the questions and supply cards the person answered after the deck was built (deck.meta.built_at; the engine writes it with no
+   *  zone, in UTC). 0 with no build or no time to compare. */
+  function answersSince(data) {
+    var bat = str(deckOf(data).meta && deckOf(data).meta.built_at).trim();
+    var bt = bat ? Date.parse(/(?:[zZ]|[+-]\d\d:?\d\d)$/.test(bat) ? bat : bat + 'Z') : NaN;
+    var ans = isObj(data) && isObj(data.intake) && isObj(data.intake.answers) ? data.intake.answers : {};
+    if (isNaN(bt)) return 0;
+    return Object.keys(ans).filter(function (k) {
+      var a = ans[k];
+      return isObj(a) && !a.skipped && (str(a.text).trim() || a.option_id) && Date.parse(str(a.at)) > bt;
+    }).length;
   }
 
   /**

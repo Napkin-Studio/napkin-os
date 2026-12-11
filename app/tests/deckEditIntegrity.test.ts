@@ -200,3 +200,12 @@ test('major 5: a save the host refuses (the 500-entry cap) says so in plain word
   assert.match(g.toastEl.textContent, /^Saved\./)
   assert.equal(g.attrs.role, 'status')
 })
+
+test('RT1 18: a supply card answered after the build is a change the files do not hold yet, so Update the files is offered', () => {
+  const built = doc('Line as built.', [], { built_at: '2026-12-11T02:50:11' })
+  assert.equal(SL.unbuilt(built).total, 0)
+  const late = { ...built, intake: { ...built.intake, answers: { q_supply_team: { text: 'Maya Patel, account director', at: '2026-12-11T02:55:00.000Z' } } } }
+  assert.deepEqual([SL.unbuilt(late).total, SL.unbuilt(late).answers], [1, 1])
+  const early = { ...built, intake: { ...built.intake, answers: { q_supply_team: { text: 'Maya', at: '2026-12-11T02:40:00.000Z' }, q_x: { skipped: true, at: '2026-12-11T03:00:00.000Z' } } } }
+  assert.equal(SL.unbuilt(early).total, 0, 'answered before the build (it is on the slides), or skipped: nothing to update')
+})
