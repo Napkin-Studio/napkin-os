@@ -4189,11 +4189,31 @@ var DeckLogic = (function () {
       rows = rows.concat(clientRows(ex, hostPdf, cc));
     }
     if (pages) rows.forEach(function (r) { if ((r.key === 'pdf' || r.key === 'client_pdf') && r.ready) r.scope = 'Presented slides only · ' + (pages === 1 ? '1 page' : pages + ' pages'); });   // the PDF holds the presented story (printPresentedOnly)
-    if (!deck || !keptOut({ deck: deck })) return rows;
-    return rows.concat(WORKING.map(function (f) {
-      var v = own(ex, f[0]) ? ex[f[0]] : undefined, file = isObj(v) ? fileName(v.file) : '';
-      return { key: f[0], x: f[1], name: f[2], action: f[3], ready: true, file: file, note: f[4] };
-    }));
+    if (deck && keptOut({ deck: deck })) {
+      rows = rows.concat(WORKING.map(function (f) {
+        var v = own(ex, f[0]) ? ex[f[0]] : undefined, file = isObj(v) ? fileName(v.file) : '';
+        return { key: f[0], x: f[1], name: f[2], action: f[3], ready: true, file: file, note: f[4] };
+      }));
+    }
+    return deck ? savedNames(rows, exportName(deck.meta)) : rows;
+  }
+  // G4 UAT: the rows named the engine's own files (deck.pptx, deck.pdf) while the files saved were <Client>-<Project>-*. Each ready row
+  // names the file it saves, as exportDeck and exportWorking name it: the export name, the copy's suffix, the format's extension.
+  var SAVED_EXT = { web: '.html', pptx: '.pptx', pdf: '.pdf', client_web: '.html', client_pptx: '.pptx', client_pdf: '.pdf', notes: '.html', coverage: '.json' };
+  var SAVED_SFX = { notes: '-working-notes', coverage: '-coverage' };
+  function savedName(base, key, copy) {
+    if (!own(SAVED_EXT, key)) return '';
+    var sfx = own(SAVED_SFX, key) ? SAVED_SFX[key] : /^client_/.test(key) ? '-client-copy' : copy === 'working' ? '-working-copy' : '';
+    return base + sfx + SAVED_EXT[key];
+  }
+  function savedNames(rows, base) {
+    rows.forEach(function (r) {
+      var name = r.ready ? savedName(base, r.key, r.copy) : '';
+      if (!name) return;
+      if (r.file && r.note === r.file) r.note = name;
+      r.file = name;
+    });
+    return rows;
   }
   /**
    * package 43: why a format that is not ready is off, from the real state, in agency words: a number with no source (validation.errors)
