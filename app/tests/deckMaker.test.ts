@@ -1315,6 +1315,16 @@ test('deckTypeOf: answered wins, else the inferred option, else the default and 
   assert.equal(L.deckTypeOf({ intake: { answers: { q_deck_type: { option_id: 'nonsense' } } } }).source, 'default')
 })
 
+test('deckTypeOf: after a Not sure build, the type the engine inferred (built_from.profile) reads as suggested', () => {
+  const deck = { meta: { built_from: { type: 'creative_work', profile: { id: 'creative_work', label: 'Creative work session', source: 'inferred', note: 'n', evidence: ['tissue session', 'routes'] } } } }
+  const t = L.deckTypeOf({ deck })
+  assert.equal(t.id, 'creative_work'); assert.equal(t.source, 'inferred'); assert.equal(t.quote, 'tissue session')
+  // the person's pick, and a skipped question, still win; a default profile stays the default
+  assert.equal(L.deckTypeOf({ deck, inputs: { deck_type: { id: 'credentials' } } }).source, 'picked')
+  assert.equal(L.deckTypeOf({ deck, intake: { answers: { q_deck_type: { skipped: true } } } }).source, 'default')
+  assert.equal(L.deckTypeOf({ deck: { meta: { built_from: { profile: { id: 'creative_work', source: 'default' } } } } }).source, 'default')
+})
+
 test('typeHints names what to bring for each of the five types', () => {
   assert.match(L.typeHints('creative_work').line, /routes you want to show.*what the client should react to/)
   assert.match(L.typeHints('tender_response').line, /scoring criteria.*page limit/)
@@ -4849,6 +4859,14 @@ test('pictures: the panel view lists the versions, the proposal and the other pi
   assert.doesNotMatch(JSON.stringify([t, Lp.pictureTray(p, 'try_again'), Lp.pictureTray(p, 'final')]), /\$|credit|USD/i)
 })
 
+test('pictures: only Try again, Change and Make final say the picture tool is working; Apply and Discard say what happened', () => {
+  const Lp = L as unknown as Record<string, (a: string) => string>
+  for (const a of ['try_again', 'change', 'final']) assert.match(Lp.pictureSentLine(a), /picture tool is working/)
+  for (const a of ['apply', 'keep_both', 'discard', 'pick', 'delete', 'replace', 'remove']) assert.doesNotMatch(Lp.pictureSentLine(a), /picture tool/)
+  assert.match(Lp.pictureSentLine('apply'), /^Applied/)
+  assert.match(Lp.pictureSentLine('discard'), /^Discarded/)
+})
+
 test('pictures: Review opens the panel on a picture click, Apply writes the action and asks for a build; Present stays plain', async () => {
   const f = fixture('done') as Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
   const sid = f.deck.order[0] as string
@@ -8108,6 +8126,27 @@ const clanNeeds = () => {
   d.deck.slides.s03.slots = { picture: { image: { status: 'empty', reason: 'the shot was refused by the picture check' } } }
   return d
 }
+
+test('G4 UAT: pictures held back are one line per slide, slides with the same reason one line, and the fold is never split under More', () => {
+  const figs = Array.from({ length: 7 }, (_, i) => ({ kind: 'figure_check', text: `Figure to check: ${i + 2} stores`, slide: 's01' }))
+  const d = keptData({}, { needs_you: figs }) as Record<string, unknown> & { deck: Fx }
+  const empty = (reason: string) => ({ kind: 'image', image: { status: 'empty', reason } })
+  const five = (r: string) => Object.fromEntries(['frame_1', 'frame_2', 'frame_3', 'frame_4', 'picture'].map(k => [k, empty(r)]))
+  d.deck.slides.s01.slots = { picture: empty('the shot was refused by the picture check') }
+  d.deck.slides.s02.slots = five('no picture yet: the territory run has none for this slide and none was supplied')
+  d.deck.slides.s03.slots = five('no picture yet: the territory run has none for this slide and none was supplied')
+  const rows = L.picHeld(d) as { item: { text: string; where: string; ref: string; why: string } }[]
+  assert.equal(rows.length, 2, 'ten empty places on two slides with one reason are one line; the refused picture its own')
+  assert.equal(rows[0].item.where, 'Slide 01')
+  assert.match(rows[1].item.text, /^2 slides with no picture: /)
+  assert.equal(rows[1].item.where, 'Slides 02, 03')
+  assert.equal(rows[1].item.ref, 'slide:s02')
+  const t = L.needsTop(d)!
+  const keys = (gs: { key: string }[]) => gs.map(g => g.key)
+  assert.ok(keys(t.top).includes('pics_held') && !keys(t.rest).includes('pics_held'), 'one Pictures held back fold')
+  assert.equal(t.top.find(g => g.key === 'pics_held')!.count, 2, 'one count')
+  assert.equal(t.total, 9)
+})
 
 test('deck-booth-clan: a new kind reaches its fold by its family, with its reason in plain words and Verify on the fact it names', () => {
   assert.deepEqual(['fact_held', 'unbacked_claim', 'must_show_team', 'logo_missing', 'picture_held', 'image_refused', 'notes_moved', 'slide_long', 'figure_check'].map(k => L.needKind({ kind: k })),

@@ -1876,6 +1876,14 @@ var DeckLogic = (function () {
         var o = opts[j], t = optionType(o);
         if (t && isObj(o) && o.origin === 'proposed') return out(t, 'inferred', quoteOf(o.source), false);
       }
+      // A build with 'Not sure' records the type it read from the words in deck.meta.built_from.profile (source 'inferred',
+      // with the words as evidence): the picker says that one as suggested, not the default.
+      var bf = data && isObj(data.deck) && isObj(data.deck.meta) && isObj(data.deck.meta.built_from) ? data.deck.meta.built_from : null;
+      var pr = bf && isObj(bf.profile) ? bf.profile : null;
+      if (pr && pr.source === 'inferred' && typeof pr.id === 'string' && typeById(pr.id)) {
+        var ev = Array.isArray(pr.evidence) ? pr.evidence.filter(function (e) { return typeof e === 'string' && e.trim(); }) : [];
+        return out(pr.id, 'inferred', ev.length ? ev[0].trim() : '', false);
+      }
     }
     return out(DEFAULT_TYPE, 'default', '', skipped);
   }
@@ -2901,13 +2909,14 @@ var DeckLogic = (function () {
     try {
       var x = isObj(data) ? data : {}, deck = isObj(x.deck) && isObj(x.deck.slides) ? x.deck : null;
       if (!deck) return out;
-      var pres = presented(deck), seen = {};
+      var pres = presented(deck), seen = {}, rows = [];
+      // one row per slide (a territory slide holds five empty places: one line, not five), its first reason in slot order
       var add = function (sid, slot, r) {
         var i = pres.indexOf(sid), why = needWhy(r);
-        if (i < 0 || !why || own(seen, sid + '.' + slot)) return;
-        seen[sid + '.' + slot] = true;
+        if (i < 0 || !why || own(seen, sid)) return;
+        seen[sid] = true;
         var sl = isObj(deck.slides[sid]) ? deck.slides[sid] : {}, t = str(sl.title || sl.section).trim() || 'This slide';
-        out.push({ slide: sid, item: { text: t + ': no picture', ref: 'slide:' + sid, where: 'Slide ' + (i < 9 ? '0' : '') + (i + 1), why: why } });
+        rows.push({ slide: sid, at: i, title: t, why: why });
       };
       pres.forEach(function (sid) {
         var slots = isObj(deck.slides[sid]) && isObj(deck.slides[sid].slots) ? deck.slides[sid].slots : {};
@@ -2918,6 +2927,15 @@ var DeckLogic = (function () {
       });
       var rh = isObj(x.report) && isObj(x.report.pictures) && Array.isArray(x.report.pictures.held) ? x.report.pictures.held : [];
       rh.forEach(function (h) { if (isObj(h) && typeof h.slide === 'string') add(h.slide, str(h.slot || 'picture'), h); });
+      // slides held back for the same reason (the territory slides with no picture yet) are one line naming each slide
+      var num = function (i) { return (i < 9 ? '0' : '') + (i + 1); }, byWhy = {}, keys = [];
+      rows.forEach(function (r) { var k = lineKey(r.why); if (!own(byWhy, k)) { byWhy[k] = []; keys.push(k); } byWhy[k].push(r); });
+      keys.forEach(function (k) {
+        var rs = byWhy[k], r0 = rs[0];
+        if (rs.length === 1) return out.push({ slide: r0.slide, item: { text: r0.title + ': no picture', ref: 'slide:' + r0.slide, where: 'Slide ' + num(r0.at), why: r0.why } });
+        out.push({ slide: r0.slide, item: { text: rs.length + ' slides with no picture: ' + rs.map(function (r) { return r.title; }).join('; '), ref: 'slide:' + r0.slide,
+          where: 'Slides ' + rs.map(function (r) { return num(r.at); }).join(', '), why: r0.why } });
+      });
     } catch (e) { return []; }
     return out;
   }
@@ -3011,6 +3029,8 @@ var DeckLogic = (function () {
   // source, 2 a missing required part (cover, a slide only a person fills, a requirement or scored criterion not met), 3 a held slide or
   // held message, 4 a check, 5 a lean or shortening line, 6 everything else; within a rank, slide order, then the engine's order.
   var NEEDS_TOP = 8;
+  /** The groups never split between the top eight and More (G4 UAT: 'Pictures held back' showed twice, with two counts). */
+  var NEED_WHOLE = { pics_held: true };
   var NEED_RANK_KIND = { figure_removed: 1, figure_check: 1, fact_held: 1, supply: 2, picture_held: 3, moved_to_notes: 5, criterion: 2, requirement: 2, slide: 2, cover: 2, held: 3, message_unplaced: 3, picture: 3, check: 4 };
   var NEED_RANK_CHECK = {
     numbers_trace: 1, numbers_uncited: 1, unverified_fig: 1, copy_number: 1,
@@ -3047,7 +3067,11 @@ var DeckLogic = (function () {
         .map(function (o) { return open ? { key: o.g.key, label: o.g.label, say: o.g.say } : o.g; });
       return groupNeeds(xs, order).groups;
     };
-    var top = es.slice(0, cap), rest = es.slice(cap);
+    // one fold, one count (G4 UAT, item 70): pictures held back are one line per slide (picHeld), so when the top eight reaches that
+    // group it is shown there whole, never split with a second 'Pictures held back' fold under More. Other groups split as before.
+    var inTop = {};
+    es.slice(0, cap).forEach(function (e) { if (own(NEED_WHOLE, e.key)) inTop[e.key] = true; });
+    var top = es.filter(function (e, i) { return i < cap || own(inTop, e.key); }), rest = es.filter(function (e, i) { return i >= cap && !own(inTop, e.key); });
     var heldGroup = hv.length ? groupNeeds(hv, NEED_GROUPS).groups[0] : null;
     if (heldGroup) { heldGroup.key = 'heldreq'; heldGroup.label = 'Held back · ' + hv.length; heldGroup.nocount = true; heldGroup.shut = true; heldGroup.say = 'In the brief, but the slide that answers each is held back by design. Listed so nothing is lost; none of it blocks sending.'; }
     return { total: es.length, shown: top.length, more: rest.length, line: rest.length ? top.length + ' shown, ' + rest.length + ' more' : '',
@@ -4504,6 +4528,23 @@ var DeckLogic = (function () {
       models: { tryAgain: 'The picture tool', change: 'The picture tool', final: 'The picture tool, at twice the size' },
       line: noMoney(view.line).replace(/\(\s*(?:drafts|finals?)?\s*(?:of)?\s*\)/g, '').replace(/\(\s*(\w+)\s*,?\s*\)/g, '($1)').replace(/\s+\./g, '.'), stopped: view.stopped ? noMoney(view.stopped) : '', on: view.on !== false, refs: Number(view.refs) || 0 };
   }
+  /** What the panel says while the build runs after a picture action: only Try again, Change and Make final send work to the
+   * picture tool; every other action (Apply, Keep both, Discard, a pick, Replace, Remove) is done here and only rebuilds the deck. */
+  function pictureSentLine(action) {
+    var line = {
+      try_again: 'The picture tool is working on it. The deck builds again when it is back.',
+      change: 'The picture tool is working on it. The deck builds again when it is back.',
+      final: 'The picture tool is working on it. The deck builds again when it is back.',
+      apply: 'Applied: the changed picture is on the slide. The deck is building again with it.',
+      keep_both: 'Kept both: the changed picture is on the slide and the old one stays in its versions. The deck is building again.',
+      discard: 'Discarded: the slide keeps its picture. The deck is building again.',
+      pick: 'Picked: that version is on the slide. The deck is building again with it.',
+      'delete': 'Deleted that version. The deck is building again.',
+      replace: 'Replaced: the slide uses the picture you picked. The deck is building again with it.',
+      remove: 'Removed: the slide uses its text layout. The deck is building again.'
+    }[action];
+    return line || 'The deck is building again with your change.';
+  }
   /** The send tray before a paid action (Production's EditTray): what goes, to the picture tool, Cancel and Send. No price, no vendor name. */
   function pictureTray(panel, action, words, mode) {
     if (!panel) return null;
@@ -4694,7 +4735,7 @@ var DeckLogic = (function () {
     FRESH_PARTS: FRESH_PARTS, excludedOf: excludedOf, freshPartsOf: freshPartsOf, liveRoutes: liveRoutes, withoutExcluded: withoutExcluded, sourceChips: sourceChips,
     excludePatch: excludePatch, freshPatch: freshPatch, partsView: partsView, partsCount: partsCount, estimateOf: estimateOf, WATCH_SYNC_MS: WATCH_SYNC_MS,
     WATCH_SLOW_MS: WATCH_SLOW_MS, watchState: watchState, costSoFar: costSoFar, timeSoFar: timeSoFar,
-    makePicturesOf: makePicturesOf, makePicturesPatch: makePicturesPatch, pictureActionPatch: pictureActionPatch, picturePanel: picturePanel, pictureTray: pictureTray,
+    makePicturesOf: makePicturesOf, makePicturesPatch: makePicturesPatch, pictureActionPatch: pictureActionPatch, picturePanel: picturePanel, pictureTray: pictureTray, pictureSentLine: pictureSentLine,
     picturesFromHtml: picturesFromHtml, thumbsFromHtml: thumbsFromHtml, railThumb: railThumb, miniLook: miniLook, miniDark: miniDark, miniForm: miniForm, miniSlide: miniSlide, changedSinceBuilt: changedSinceBuilt, stageView: stageView, slideStep: slideStep, notesPreview: notesPreview, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, clientCopyOf: clientCopyOf, reportLine: reportLine,
     isCostCap: isCostCap, isStopped: isStopped, AGENTS: AGENTS, ACTIVITY_WORD: ACTIVITY_WORD, circleSvg: circleSvg, agentState: agentState, circleSizeFor: circleSizeFor, circleCentreSize: circleCentreSize, circleSays: circleSays, arcPath: arcPath, runView: runView, plainError: plainError, ENGINE_STATE: ENGINE_STATE,
     upstreamSummary: upstreamSummary, startDefaults: startDefaults, readLine: readLine, promptChips: promptChips, stopAllOf: stopAllOf, stopAllPatch: stopAllPatch, historyRows: historyRows, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, docLine: docLine, DOC_TEXT_MAX: DOC_TEXT_MAX, isTextDoc: isTextDoc, docEntry: docEntry, zipHoldsClan: zipHoldsClan, removeDocPatch: removeDocPatch, docRead: docRead, canReadDoc: canReadDoc, docStatus: docStatus, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
@@ -5636,7 +5677,10 @@ var DeckSlide = (function () {
     });
     count('rewrites', arr(reviewOf(data).rewrites).filter(isObj));
     count('appendix', movesOf(data));
-    return { total: n.edits + n.rewrites + n.appendix, edits: n.edits, rewrites: n.rewrites, appendix: n.appendix, stamped: isObj(b), notApplied: notApplied };
+    // a picture approved in place (review.images) reaches the client file only when the deck is built again: each yes the build has not
+    // stamped yet ('asked') is a change to put in the files; one the last build could not take ('not_taken') would be skipped again
+    var pictures = L.pictureApprovals(data).items.filter(function (it) { return it.state === 'asked'; }).length;
+    return { total: n.edits + n.rewrites + n.appendix + pictures, edits: n.edits, rewrites: n.rewrites, appendix: n.appendix, pictures: pictures, stamped: isObj(b), notApplied: notApplied };
   }
 
   return { label: label, appendixState: appendixState, appendixPatch: appendixPatch, againPatch: againPatch, againRows: againRows, undoAgainPatch: undoAgainPatch,
@@ -9580,7 +9624,7 @@ var DeckSources = (function () {
         '<div class="row u-row" title="Nothing is sent until you press ' + esc(t.send) + '."><span class="mono u-small u-grow">' + esc(t.model) + '</span>' +
         '<button type="button" class="btn sm" data-pictraycancel="1">Cancel</button><button type="button" class="btn sm dark" data-picact="' + esc(view.picTray) + '"' + dis + '>' + esc(t.send) + '</button></div></div>';
     }
-    var status = busy && view.picSent ? '<p class="note u-mt" role="status" data-pic-busy>The picture tool is working on it. The deck builds again when it is back.</p>'
+    var status = busy && view.picSent ? '<p class="note u-mt" role="status" data-pic-busy>' + esc(L.pictureSentLine(view.picSent)) + '</p>'
       : (pv.message ? '<p class="note u-mt" role="status" data-pic-message>' + esc(pv.message) + '</p>' : '');
     var removed = pv.removed ? '<p class="note" data-pic-removed>Removed: the slide uses its text layout. Pick a version to bring a picture back.</p>' : '';
     return '<div class="card u-pad" data-pic-panel="' + esc(ref) + '" role="region" aria-label="Picture" aria-busy="' + busy + '">' + head + removed + vers + prop + change + more + repl + tray + status + '</div>';
