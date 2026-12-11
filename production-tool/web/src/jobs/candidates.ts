@@ -7,7 +7,8 @@
 // Required: what the words name (a key_variant; a bare @key is its front alone), what is linked straight into the shot
 // or the node, and what Claude added to the take being made again ("kept from last time"). At most 14.
 // Offered: a named key's other views, the pictures on a board or upstream of the node, a linked Film's chosen frames.
-// At most OFFER_MAX. Nothing when the switch is off (mayOffer), and never what the person unticked (ui declinedAdds).
+// At most OFFER_MAX. With the step's Claude decides off (mayOffer; features/pt-step-controls.clan), only the existing views
+// of a key the words name (Claude still picks the matching one, owner 2026-12-11); never what the person unticked.
 
 import type { Id, JobInputRef, JobOfferRef, LinkRole, NamedRef, ProductionDocument, RefRole, Sha256, Shot } from '../contracts/types'
 import type { UiState } from '../doc/ui'
@@ -22,6 +23,7 @@ import { assetRef } from './assets'
 import { OP_READS } from '../contracts/load'
 import { frameLabel, offeredFrames } from './select'
 import { frameStale, shotChange } from './stale'
+import { nodeDecides, decidesOn, shotStep } from './decides'
 
 /** The pictures one request carries at most (relay-api JobInput.refs maxItems). */
 export const REQUIRED_MAX = 14
@@ -31,16 +33,21 @@ export const offerLimit = (op: string): number => OP_READS[op as keyof typeof OP
 /** The most any op offers (relay-api JobInput.offered maxItems; a relay test keeps them equal). */
 export const OFFER_MAX = Math.max(0, ...Object.values(OP_READS).map((r) => r?.offers ?? 0))
 
-/** What the switch and the unticked candidates are read from. */
-export type CandidateUi = Pick<UiState, 'mayAddPictures' | 'declinedAdds'>
+/** What the unticked candidates are read from. */
+export type CandidateUi = Pick<UiState, 'declinedAdds'>
 
 /**
- * Whether a job may offer Claude pictures nobody asked for: the one switch claude-picks reads (today the send tray's
- * "Claude may add pictures", on unless the person turned it off; doc/ui.ts AppUi). pt-step-controls swaps its source for
- * the step's "Claude decides" (the node's), so it takes the document and the target already.
+ * Whether a job may offer Claude the whole pool (pictures nobody asked for): the step's "Claude decides", kept on the node
+ * (features/pt-step-controls.clan; jobs/decides.ts). A frame or a plan reads its storyboard's, a clip its Film's, a
+ * Generate the node it is made from (a sketch area's own). Off, a job is still offered a named key's own views.
  */
-export function mayOffer(ui: Pick<UiState, 'mayAddPictures'> | undefined, _doc?: ProductionDocument, _target?: CandidateTarget): boolean {
-  return ui?.mayAddPictures !== false
+export function mayOffer(doc: ProductionDocument, target: CandidateTarget, op: string): boolean {
+  if (target.kind === 'shot') {
+    const s = shotStep(doc, target.shot.storyboard_id, op)
+    return decidesOn(doc, s.kind, s.id)
+  }
+  if (target.kind === 'node') return nodeDecides(doc, target.id)
+  return true
 }
 
 /** What a job is about. */
@@ -74,6 +81,8 @@ export interface JobCandidates { required: Candidate[]; offered: Candidate[] }
 
 export interface CandidateOpts {
   ui?: CandidateUi
+  /** The step's switch as the caller already knows it (absent: read from the node, mayOffer). */
+  offer?: boolean
   /** The pictures (by sha256) Claude added to the take being made again: they go as required (jobs/candidates keptPicks). */
   kept?: readonly Sha256[]
 }
@@ -226,8 +235,10 @@ function shotCandidates(doc: ProductionDocument, shot: Shot, words: string, opts
       } catch { /* a key with no front sends none */ }
     }
   }
-  if (!offer) return { required: pool.required, offered: [] }
+  // A named key's own views are offered either way (owner 2026-12-11): the person asked for that character, so Claude picks
+  // the view the camera needs. Off, nothing else is.
   offerViews(pool, views)
+  if (!offer) return { required: pool.required, offered: pool.offered }
   const sb = shot.storyboard_id && doc.storyboards[shot.storyboard_id] ? shot.storyboard_id : undefined
   if (sb) offerScope(doc, pool, scopeOf(doc, sb), 'storyboard')
   // A Film linked into the shot itself offers its frames too.
@@ -256,8 +267,8 @@ function nodeCandidates(doc: ProductionDocument, id: Id, words: string, offer: b
     }
   }
   views.push(...wordsAsk(doc, pool, mentionedNames(doc, words)))
-  if (!offer) return { required: pool.required, offered: [] }
   offerViews(pool, views)
+  if (!offer) return { required: pool.required, offered: pool.offered }
   // What reaches the node through a board or from upstream, and a linked Film's frames: offered.
   offerScope(doc, pool, items.filter((it) => it.via !== 'link' || it.kind === 'video' || it.kind === 'render'), 'node')
   for (const it of items) {
@@ -271,8 +282,8 @@ function nodeCandidates(doc: ProductionDocument, id: Id, words: string, offer: b
 function editCandidates(doc: ProductionDocument, nodes: readonly Id[], words: string, offer: boolean, declined: ReadonlySet<string>, limit = OFFER_MAX): JobCandidates {
   const pool = new Pool(declined, limit)
   const views = wordsAsk(doc, pool, mentionedNames(doc, words))
-  if (!offer) return { required: pool.required, offered: [] }
   offerViews(pool, views)
+  if (!offer) return { required: pool.required, offered: pool.offered }
   // The product and logo pictures linked to the edited picture: Claude adds one only with a reason (claude-layer item 6).
   const into = new Set(nodes)
   for (const l of Object.values(doc.links ?? {})) {
@@ -298,7 +309,7 @@ function planCandidates(doc: ProductionDocument, keepRef: (r: NamedRef) => boole
  */
 export function jobCandidates(doc: ProductionDocument, target: CandidateTarget, op: string, words = '', opts: CandidateOpts = {}): JobCandidates {
   const limit = offerLimit(op)
-  const offer = mayOffer(opts.ui, doc, target) && limit > 0
+  const offer = (opts.offer ?? mayOffer(doc, target, op)) && limit > 0
   if (target.kind === 'plan') return planCandidates(doc, target.keep)
   if (target.kind === 'shot') return shotCandidates(doc, target.shot, words, opts, offer, new Set(opts.ui?.declinedAdds?.[target.shot.id] ?? []), limit)
   if (target.kind === 'edit') return editCandidates(doc, target.nodes, words, offer, new Set(), limit)

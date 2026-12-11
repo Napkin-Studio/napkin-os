@@ -98,10 +98,16 @@ describe('jobCandidates: required and offered', () => {
     expect(c.required.length).toBeLessThanOrEqual(REQUIRED_MAX)
   })
 
-  it('the switch off offers nothing; an unticked candidate is not offered', () => {
+  it('the storyboard\'s Claude decides off offers only a named key\'s own views; an unticked candidate is not offered', () => {
     const d = kilbeg()
-    expect(jobCandidates(d, shotOf(d), 'frame', '', { ui: { mayAddPictures: false } }).offered).toEqual([])
-    expect(mayOffer({ mayAddPictures: false })).toBe(false)
+    const on = jobCandidates(d, shotOf(d), 'frame').offered
+    d.storyboards[shotOf(d).shot.storyboard_id].claude_decides = false
+    expect(mayOffer(d, shotOf(d), 'frame')).toBe(false)
+    const off = jobCandidates(d, shotOf(d), 'frame').offered
+    expect(off.length).toBeGreaterThan(0)
+    expect(off.every((x) => x.from.startsWith('view of @'))).toBe(true)
+    expect(off.length).toBeLessThan(on.length)
+    delete d.storyboards[shotOf(d).shot.storyboard_id].claude_decides
     const back = Object.values(d.refs).find((r) => r.key === 'maeve' && r.variant === 'back')!
     expect(names(jobCandidates(d, shotOf(d), 'frame', '', { ui: { declinedAdds: { [SHOT]: [back.id] } } }).offered)).not.toContain('maeve_back')
   })
