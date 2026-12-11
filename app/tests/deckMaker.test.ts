@@ -2866,7 +2866,7 @@ test('the export rows take the older file-name string and the animated deck on P
   assert.ok(ex.includes('>Printed from the web deck<'))
 })
 
-test('a territory, the appendix toggle and Approve the deck keep the keyboard after they re-render', () => {
+test('a territory, the appendix toggle, Approve the deck and the Needs you folds keep the keyboard after they re-render', () => {
   const focusOn = (m: ReturnType<typeof mount>, attrs: Record<string, string>, id = '') => {
     const asked: string[] = []
     let focused = 0
@@ -2893,8 +2893,16 @@ test('a territory, the appendix toggle and Approve the deck keep the keyboard af
   const strip = focusOn(m, { 'data-act': 'notes' })
   m.click({ act: 'notes' })
   assert.deepEqual(strip.asked, ['[data-act="notes"]'], 'the slide’s Notes line keeps the keyboard (package 65: the Evidence line is gone, Built from is the Booth’s)')
-  const other = focusOn(m, { 'data-need-more': 'toggle' })
+  // UAT G1 119: Enter on a Needs you group (Slides held back) and on its More fold keeps the keyboard on the toggle
+  const held = focusOn(m, { 'data-need-fold': 'held' })
+  m.click({ needFold: 'held' })
+  assert.deepEqual(held.asked, ['[data-need-fold="held"]'])
+  assert.equal(held.focused(), 1)
+  const more = focusOn(m, { 'data-need-more': 'toggle' })
   m.click({ needMore: 'toggle' })
+  assert.deepEqual(more.asked, ['[data-need-more]'])
+  const other = focusOn(m, { 'data-something-else': 'x' })
+  m.click({ act: 'about' })
   assert.deepEqual(other.asked, [], 'other controls are left as before')
 })
 

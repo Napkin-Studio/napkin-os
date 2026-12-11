@@ -9355,6 +9355,9 @@ var DeckSources = (function () {
     if (ac === 'pfold' && pf != null) return '[data-pfold="' + cssEsc(pf) + '"]';
     if (pr != null) return '[data-pres="' + cssEsc(pr) + '"]';
     if (ae.id === 'picWords') return '#picWords';
+    var nf = ae.getAttribute('data-need-fold');   // UAT G1 119: a Needs you group (Slides held back, ...) and its More fold keep the keyboard as they open or shut
+    if (nf != null) return '[data-need-fold="' + cssEsc(nf) + '"]';
+    if (ae.getAttribute('data-need-more') != null) return '[data-need-more]';
     return '';
   }
 
