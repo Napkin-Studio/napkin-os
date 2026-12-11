@@ -4,6 +4,7 @@ Run from ``engine/``: ``PYTHONPATH=. python3 -m pytest -q deck/tests/test_run_st
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -161,8 +162,8 @@ def test_a_skipped_optional_step_in_the_copy_row_says_skipped_with_its_reason(tm
     (d / "skipped.json").write_text(json.dumps({"steps": {"fit": {"key": key, "reason": why}}}))
     items = rs.run_object(state="building", stages=d, summary=summary(), current="e")["stages"][5]["items"]
     by = {i["text"].split(" · ")[0]: i for i in items}
-    assert by["Fit judge"] == {"text": "Fit judge · Skipped: " + why.rstrip("."), "status": "skipped"}
-    assert by["Copy"]["status"] == "now" and by["Red team"]["status"] == "pending"
+    assert by["Headline check"] == {"text": "Headline check · Skipped: " + why.rstrip("."), "status": "skipped"}
+    assert by["Copy"]["status"] == "now" and by["Buyer's read"]["status"] == "pending"
     valid_in_the_app(rs.run_object(state="building", stages=d, summary=summary(), current="e"))
 
 
@@ -183,3 +184,19 @@ def test_scans_row_detail_is_true_to_the_documents_attached(tmp_path):
     assert sub({"docs": [{"name": "a.pdf"}, {"name": "b.pdf"}]}) == "Read from your 2 documents"
     assert sub({"docs": [{"name": "a.pdf"}], "scanned_pages": 3}) == "Read from your 1 document"
     assert sub(None) != "No documents attached", "no summary: nothing known, so nothing false is said"
+
+
+def test_the_build_rows_are_the_types_own_and_in_plain_words(tmp_path):
+    """UAT 2026-12-10: a credentials deck's page said 'Drafting the territories' and its writing panel 'Insight judge testing the insight
+    candidates blind now'. A type that runs no territories or idea stage lists no such row, and no row says judge, blind or candidates."""
+    d = folder(tmp_path, *UPTO["d"])
+    cred = rs.run_object(state="building", stages=d, summary=summary(), current="e", type_stages=["a0", "a", "b", "fit", "e"])
+    assert [r["id"] for r in cred["stages"]] == ["inputs", "scans", "storyline", "copy", "check", "review"] and cred["stage"] == "copy"
+    full = rs.run_object(state="building", stages=d, summary=summary(), current="c", type_stages=["a0", "a", "b", "c", "d", "fit", "e"])
+    assert "territories" in [r["id"] for r in full["stages"]] and full["stage"] == "territories"
+    assert rs.run_object(state="building", stages=d, summary=summary(), current="c", type_stages=["a0", "a", "b", "fit", "e"])["stage"] == "copy"
+    for cur in ("insight_judge", "fit", "e", "red_team", "validate", "c"):
+        run = rs.run_object(state="building", stages=d, summary=summary(), current=cur)
+        words = " ".join([r["name"] + " " + r["sub"] + " " + " ".join(i["text"] for i in r.get("items") or []) for r in run["stages"]])
+        assert not re.search(r"(?i)\bjudge\b|\bblind\b|\bcandidates?\b|red team|engine", words), (cur, words)
+

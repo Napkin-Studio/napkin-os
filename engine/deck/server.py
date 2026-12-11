@@ -1247,7 +1247,8 @@ class Server:
         run = rs.run_object(state=d.state, stages=d.stages, summary=d.summary, current=cur, held=d.held, cost=self.run_cost(d) if live else None,
                             waiting=d.name in self.waiting,
                             error=d.error, validation=(d.pay or {}).get("validation"), slow=rs.is_slow(cur, elapsed),
-                            written=[f"{k}" for k in (d.pay or {}).get("exports", {}) if not k.startswith("client_")], done=(d.pay or {}).get("done"))
+                            written=[f"{k}" for k in (d.pay or {}).get("exports", {}) if not k.startswith("client_")], done=(d.pay or {}).get("done"),
+                            type_stages=(d.req or {}).get("type_stages"))   # a credentials deck lists no territories or idea row
         if d.images and d.state == "done":
             run = {**run, "images": d.images}
         if d.documents:   # package 61: which attached files the deck read; the Documents list shows 'Could not read <name>: <why>'

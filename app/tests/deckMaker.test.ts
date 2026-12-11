@@ -6261,6 +6261,8 @@ test('exportRows: a deck with working files lists Working notes and Coverage, ho
     ['notes', 'Working notes', true], ['coverage', 'Coverage', true]])
   assert.equal(rows[4].note, 'Open points, held slides, requirement coverage; not for the client')
   assert.equal(rows[5].note, 'Every requirement and the slide that answers it; not for the client')
+  assert.equal(rows[5].x, 'LIST', 'UAT 2026-12-10: a plain badge, never the file format (JSON)')
+  assert.ok(rows.every(r => !/JSON|MD\b/.test(r.x)))
   assert.equal(rows[3].scope, 'Presented slides only · 3 pages')
   assert.equal(rows[3].note, 'Printed from the web deck', 'the note is as it was')
   assert.equal(L.exportRows({ notes: { file: '/x/working_notes.md' } }, { deck: dk })[4].file, 'working_notes.md')
