@@ -211,7 +211,7 @@ def test_the_prompt_checks_the_lessons_of_the_hand_made_films_and_never_taste():
     text = (picturecheck.PROMPTS / "picture_check.v1.md").read_text()
     for needle in ("no others", "Nobody shown twice", "invented extra", "scale between people", "side of the road",
                    "reflections", "No text, letters, logos", "Style, colour grade, composition and taste",
-                   "Never answer `fix` when you cannot tell", "`fixWords`", "`previous`", "`card`", "One subject"):
+                   "Never answer `fix` when you cannot tell", "`fixWords`", "`previous`", "`card`", "One subject", "one person or one animal"):
         assert needle in text, needle
 
 
