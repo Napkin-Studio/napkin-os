@@ -183,7 +183,8 @@ def test_a_removed_slot_is_not_wanted_and_not_refilled():
 
 def test_the_line_reads_as_the_owner_wrote_it():
     chk = {"wanted": 6, "by_source": {"production": 2, "generated": 4}, "short": []}
-    assert pc.line(chk, 0.32, 2.0, True) == "Pictures: 6 places, 2 from Production, 4 made (drafts, $0.32 of $2.00)"
+    assert pc.line(chk, 0.32, 2.0, True) == "Pictures: 6 places, 2 from Production, 4 made (drafts)"   # UAT 2026-12-10: never a cost on the page
+    assert "$" not in pc.line({"wanted": 2, "by_source": {}, "short": []}, 0.45, 2.0, True)
     off = pc.line({"wanted": 3, "by_source": {"production": 1}, "short": ["s03.picture"]}, 0, 2.0, False)
     assert off == "Pictures: 3 places, 1 from Production, 1 still without a picture (making pictures is off)"
 
@@ -278,7 +279,7 @@ def test_the_gap_fill_makes_the_short_slots_with_one_subject_call_and_never_pays
     assert {p["model"] for p in fake.posts} <= {"gemini_image3_pro", "gemini_image3.1_flash"} and fake.posts[0]["model"] == "gemini_image3_pro"
     p = _report(out)["pictures"]
     assert p["auto"] is True and p["cap_usd"] == 2.0 and p["made"] == len(asked) and p["short"] == [] and 0 < p["spent_usd"] <= 2.0
-    assert p["line"].startswith(f"Pictures: {p['wanted']} places") and "made (drafts, $" in p["line"]
+    assert p["line"].startswith(f"Pictures: {p['wanted']} places") and "made (drafts)" in p["line"] and "$" not in p["line"]
     made = _made(d)
     assert len(made) == len(asked)
     for im in made.values():

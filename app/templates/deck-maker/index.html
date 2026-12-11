@@ -3201,7 +3201,8 @@ var DeckLogic = (function () {
     var A = '[$£€]\\s?\\d[\\d,]*(?:\\.\\d+)?';
     return str(t).replace(new RegExp('\\s*\\b(?:from|to|at|of|up to|by|plus)\\s+' + A, 'gi'), '').replace(new RegExp(A + '\\s+(?:spent|left|used)\\b', 'gi'), '')
       .replace(new RegExp('\\s*' + A, 'g'), '').replace(/\(\s*[,;:]?\s*\)/g, '').replace(/\s*[,;:]\s*\)/g, ')').replace(/\(\s*[,;:]\s*/g, '(')
-      .replace(/\s+([.,;:])/g, '$1').replace(/([,;:])(?:\s*[,;:])+/g, '$1').replace(/:\s*([.]|$)/g, '$1').replace(/\s{2,}/g, ' ').trim();
+      .replace(/\s+([.,;:])/g, '$1').replace(/([,;:])(?:\s*[,;:])+/g, '$1').replace(/:\s*([.]|$)/g, '$1').replace(/\s{2,}/g, ' ').trim()
+      .replace(/[,;]$/, '');   // 'Pictures: 2 places, $0.25 spent' leaves no dangling comma
   }
   /**
    * What Review says about the deck's picture limit, from report.pictures (the engine's raise_offer, cap_raise, cap_raise_line) and the
@@ -4645,15 +4646,28 @@ var DeckLogic = (function () {
     var v = partsView(data), w = v.filter(function (p) { return p.fresh; }).length;
     return { reused: v.length - w, written: w, line: 'Parts: ' + (v.length - w) + ' reused · ' + w + ' written' };
   }
-  /** The line beside Build deck: about $x · y min · n sign-offs, always labelled an estimate (fixed figures from one UAT run). */
+  /** The engine stage each part is written by: a type whose profile runs no such stage writes no such part (DECK_TYPE_CARDS' stages;
+   *  an investor deck's one stage i writes its story). */
+  var PART_STAGE = { story: ['b', 'i'], idea: ['d'], exec: ['d'], plan: ['d'], 'case': ['d'] };
+  /** Whether the deck's type writes part `k`, from its profile's stages. */
+  function typeWrites(data, k) {
+    var id = deckTypeOf(data).id, card = DECK_TYPE_CARDS.filter(function (c) { return c.id === id; })[0];
+    var st = card && Array.isArray(card.stages) ? card.stages : null;
+    return !st || (PART_STAGE[k] || []).some(function (x) { return st.indexOf(x) >= 0; });
+  }
+  /**
+   * The line beside Build deck: about y min · n sign-offs, always labelled an estimate (fixed figures from one UAT run). UAT 2026-12-10: it
+   * said '$3.60 · 7.7 min' for every type; now the time counts only the parts the deck's type writes (its profile's stages), and no price
+   * is shown (owner rule: the spend is for the logs). `usd` stays in the result for the team's own use.
+   */
   function estimateOf(data, chips) {
     var usd = EST_BASE.usd, s = EST_BASE.s;
-    partsView(data).forEach(function (p) { if (p.fresh) { usd += p.usd; s += p.s; } });
+    partsView(data).forEach(function (p) { if (p.fresh && typeWrites(data, p.k)) { usd += p.usd; s += p.s; } });
     var off = (chips || []).filter(function (c) { return !c.none && !c.on; }).length;
     usd += off * EST_OFF.usd; s += off * EST_OFF.s;
     var every = stopAllOf(data).on, signs = every ? 3 : 1;
     return { usd: Math.round(usd * 100) / 100, min: Math.round(s / 6) / 10, signoffs: signs,
-      line: 'About $' + usd.toFixed(2) + ' · ' + (Math.round(s / 6) / 10) + ' min · ' + signs + (signs === 1 ? ' sign-off' : ' sign-offs') };
+      line: 'About ' + (Math.round(s / 6) / 10) + ' min · ' + signs + (signs === 1 ? ' sign-off' : ' sign-offs') };
   }
   /** The watchdog (deck-simple-page): with no change to the run for 4 minutes the page reads the engine again (sync_deck); for 10 it says
    *  Taking longer than usual, with Check now and Stop. 'ok' | 'sync' | 'slow'. */
@@ -4688,7 +4702,7 @@ var DeckLogic = (function () {
     supplyCards: supplyCards, toSupply: toSupply, confirmList: confirmList, verifyPatch: verifyPatch, sourcedCounts: sourcedCounts, needsYou: needsYou, needsWord: needsWord, barCounts: barCounts, deckStatus: deckStatus,
     NEED_GROUPS: NEED_GROUPS, plural: plural, needsGroups: needsGroups, NEEDS_TOP: NEEDS_TOP, needRank: needRank, needsTop: needsTop, needKind: needKind, needWhy: needWhy, needFact: needFact, picHeld: picHeld, keptOut: keptOut, coverageFile: coverageFile, workingNotes: workingNotes, workingNotesPage: workingNotesPage, needsSection: needsSection, notesWithBooth: notesWithBooth,
     printPresentedOnly: printPresentedOnly, noPictures: noPictures,
-    pictureLimit: pictureLimit, pictureLimitPatch: pictureLimitPatch, pictureApprovals: pictureApprovals, pictureApprovePatch: pictureApprovePatch, pictureApprover: pictureApprover, makeSlides: makeSlides, makeSlidePatch: makeSlidePatch, lineupOf: lineupOf, lineupPatch: lineupPatch, moreSlides: moreSlides, moreAddPatch: moreAddPatch, movableId: movableId, moveOutPatch: moveOutPatch, writeSlidePatch: writeSlidePatch,
+    pictureLimit: pictureLimit, noMoney: noMoney, pictureLimitPatch: pictureLimitPatch, pictureApprovals: pictureApprovals, pictureApprovePatch: pictureApprovePatch, pictureApprover: pictureApprover, makeSlides: makeSlides, makeSlidePatch: makeSlidePatch, lineupOf: lineupOf, lineupPatch: lineupPatch, moreSlides: moreSlides, moreAddPatch: moreAddPatch, movableId: movableId, moveOutPatch: moveOutPatch, writeSlidePatch: writeSlidePatch,
     isPlaceholder: isPlaceholder, blockLines: blockLines, tableRows: tableRows, plainNotes: plainNotes, notesMoved: notesMoved, notesChip: notesChip, coverLook: coverLook, coverLogoFromHtml: coverLogoFromHtml, presented: presented, refsOf: refsOf, evidenceFor: evidenceFor, plainEvidence: plainEvidence, sourcesFor: sourcesFor,
     statusOf: statusOf, STATUS: STATUS, checksFor: checksFor, plainCheck: plainCheck, approveGate: approveGate, humanApproval: humanApproval, gateRequest: gateRequest,
     storyView: storyView, storyOf: storyOf, storyPatch: storyPatch, beatSource: beatSource, beatWords: beatWords, BEAT_MAX: BEAT_MAX, BEATS_MAX: BEATS_MAX,
@@ -9488,7 +9502,7 @@ var DeckSources = (function () {
   function picLine() {
     var pv = PICVIEW;
     if (!pv || !pv.line) return '';
-    return '<p class="note u-small u-mb" data-pic-line>' + esc(pv.line) + '</p>' +
+    return '<p class="note u-small u-mb" data-pic-line>' + esc(L.noMoney(pv.line)) + '</p>' +   // UAT 2026-12-10: never '(drafts, $0.45 of $2.00)' on the page
       (pv.stopped ? '<div class="callout" data-pic-stopped>' + esc(pv.stopped) + '</div>' : '');
   }
   function picPanel(s, slideId) {

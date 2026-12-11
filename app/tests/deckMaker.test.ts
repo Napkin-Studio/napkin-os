@@ -935,7 +935,7 @@ test('deck-simple-page: Start is one heading, one box, four small menus, the Usi
   assert.match(start, /<details class="chg" data-change><summary>Change: /, 'Change is folded')
   assert.equal((start.match(/id="build"/g) || []).length, 1)
   assert.equal(/<span class="mono eyebrow">\d{2}<\/span>/.test(start), false, 'no numbered sections')
-  assert.match(start, /data-estimate>About \$\d+\.\d\d · [\d.]+ min · 1 sign-off <span class="pill plain">estimate<\/span>/, 'the estimate says it is one')
+  assert.match(start, /data-estimate>About [\d.]+ min · 1 sign-off <span class="pill plain">estimate<\/span>/, 'the estimate says it is one, with no price')
 })
 
 test('Start with nothing brought in says so and still offers Build', () => {
@@ -4760,7 +4760,7 @@ test('pictures: Review opens the panel on a picture click, Apply writes the acti
   m.click({ go: 'review' })
   m.click({ slide: sid })
   await new Promise(r => setTimeout(r, 10))
-  assert.match(m.app.innerHTML, /data-pic-line[^>]*>Pictures: 4 places, 2 from Production, 2 made \(drafts, \$0\.65 of \$2\.00\)</)
+  assert.match(m.app.innerHTML, /data-pic-line[^>]*>Pictures: 4 places, 2 from Production, 2 made \(drafts\)</)   // UAT 2026-12-10: never its price
   m.click({ picopen: `${sid}.picture` })
   const panel = /<div class="card u-pad"[^>]*data-pic-panel=[\s\S]*?<\/aside>/.exec(m.app.innerHTML)![0]
   for (const w of ['Versions', 'v1 · Made', 'Apply', 'Keep both', 'Discard', 'Change this picture', 'Change parts', 'Redraw picture', 'Describe the change', 'Try again', 'Replace', 'Remove', 'Make final'])
@@ -4806,9 +4806,9 @@ test('package 66: a picture opens the Booth\'s picture view with the controls an
   assert.equal(boothViewOf(h)?.[1], 'picture')
   assert.match(crumbOf(b), /^\|← Deck\|›\|Slide 01\|›\|Picture\|$/, crumbOf(b))
   for (const w of ['Versions', 'Apply', 'Keep both', 'Discard', 'Change parts', 'Redraw picture', 'Try again', 'Replace', 'Remove', 'Make final']) assert.ok(b.includes(w), w)
-  assert.equal((b.match(/data-pic-line/g) || []).length, 1, 'one spend line')
-  assert.match(b, /data-pic-line[^>]*>Pictures: 4 places[^<]*of \$2\.00\)</, 'against the cap')
-  assert.doesNotMatch(b.replace(/data:image[^"]+/g, '').replace(/<p class="note u-small u-mb" data-pic-line>[^<]*<\/p>/, ''), /\$\d/, 'no price on any button')
+  assert.equal((b.match(/data-pic-line/g) || []).length, 1, 'one picture line')
+  assert.match(b, /data-pic-line[^>]*>Pictures: 4 places[^<]*made \(drafts\)</, 'what was made, never its price (UAT 2026-12-10)')
+  assert.doesNotMatch(b.replace(/data:image[^"]+/g, ''), /\$\d/, 'no price anywhere in the Booth')
   assert.equal(b.includes('Pictures on this slide'), false, 'the slide\'s own block is not under the picture view')
   m.click({ picact: 'apply', picver: '2' })
   const w = m.writes.find(x => x.action.startsWith('picture apply'))!
@@ -6747,7 +6747,7 @@ test('Sign-offs: Storyline only by default, Every step written at inputs.stop_at
   assert.deepEqual(plain(m.writes[0]), { obj: { inputs: { stop_at_every_step: true } }, action: 'stop at every step: on' })
   const on = mount({ inputs: { prompt: { text: LINE }, stop_at_every_step: true } })
   assert.ok(on.app.innerHTML.includes('<span data-menu-value>Every step</span>'))
-  assert.match(on.app.innerHTML, /data-estimate>About \$[\d.]+ · [\d.]+ min · 3 sign-offs /, 'the estimate counts the sign-offs')
+  assert.match(on.app.innerHTML, /data-estimate>About [\d.]+ min · 3 sign-offs /, 'the estimate counts the sign-offs')
   on.click({ stopall: '0' })
   assert.deepEqual(plain(on.writes[0].obj), { inputs: { stop_at_every_step: false } })
   // Build still writes only the prompt, kind and format: the switch is its own write
@@ -7723,10 +7723,16 @@ test('deck-simple-page: Change holds Reuse or Write fresh per part; a part no so
   assert.deepEqual(plain(f.writes[0].obj), { inputs: { fresh_parts: ['plan'] } })
   assert.deepEqual(plain(L.freshPatch({}, 'all', true)), { inputs: { fresh_parts: ['story', 'idea', 'exec', 'plan', 'case'] } })
   // the estimate: the fixed part plus each part written fresh plus each source left out; one UAT run's figures, never a measurement
-  assert.equal(L.estimateOf(srcData(), []).line, 'About $0.25 · 1.6 min · 1 sign-off')
-  assert.equal(L.estimateOf(srcData({ fresh_parts: ['plan', 'story'] }), []).line, 'About $1.47 · 4.5 min · 1 sign-off')
+  assert.equal(L.estimateOf(srcData(), []).line, 'About 1.6 min · 1 sign-off')
+  assert.equal(L.estimateOf(srcData({ fresh_parts: ['plan', 'story'] }), []).line, 'About 4.5 min · 1 sign-off')
   assert.equal(L.estimateOf(bare.length ? { inputs: {} } : {}, [{ on: false }]).usd, 3.75)
-  assert.match(h, /data-estimate>About \$1\.47 · 4\.5 min · 1 sign-off <span class="pill plain">estimate<\/span>/)
+  assert.match(h, /data-estimate>About 4\.5 min · 1 sign-off <span class="pill plain">estimate<\/span>/)
+  // UAT 2026-12-10: '$3.60 · 7.7 min' for every type; now no price, and the time counts only the parts the type's profile writes
+  const typed = (id: string) => L.estimateOf({ inputs: { prompt: { text: 'x' }, deck_type: { id, by: 'person', at: 't' } } }, []).line
+  assert.equal(typed('agency_pitch'), 'About 7.7 min · 1 sign-off')
+  assert.equal(typed('credentials'), 'About 3.4 min · 1 sign-off', 'a credentials deck writes its storyline only')
+  assert.equal(typed('investor_seed'), 'About 3.4 min · 1 sign-off')
+  assert.ok(!/\$/.test(typed('tender_response')))
   const none = mount({ inputs: { prompt: { text: 'x' } } }).app.innerHTML
   assert.ok(none.includes('data-fresh="story" data-fresh-to="0" aria-pressed="false" disabled>Reuse</button>'), 'no source: Reuse is off')
 })
@@ -8079,4 +8085,9 @@ test('UAT 2026-12-10: the working notes, the Booth and the bar say one needs-you
   const d = clanNeeds() as Record<string, unknown> & { deck: Fx }
   d.report = { pictures: { held: ['a', 'b', 'c'].map(slot => ({ slide: 's03', slot, reason: 'not made: no picture was asked for it in this build' })) } }
   assert.equal(L.picHeld(d).filter(x => x.slide === 's03').length, 1)
+})
+
+test('UAT 2026-12-10: no running cost on the finished page: the picture line says what was made, never its price', () => {
+  assert.equal(L.noMoney('Pictures: 5 places, 3 made (drafts, $0.45 of $2.00), 2 still without a picture'), 'Pictures: 5 places, 3 made (drafts), 2 still without a picture')
+  assert.equal(L.noMoney('Pictures: 2 places, $0.25 spent'), 'Pictures: 2 places')
 })
