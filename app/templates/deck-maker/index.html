@@ -6618,11 +6618,27 @@ var DeckSources = (function () {
   /** Start's "Look" card: the per-deck opt-out of the agency look, and (with the library on) the attached Style Pack and brand kit. */
   // Brand Clan look: the client's Brand Clans (/attach-targets), read once per page and after an Update look.
   var BCL = { targets: null, loading: false, open: false, pick: null, busy: false };
+  /**
+   * The looks the host offers this deck (/attach-targets). UAT G5: on a deck's first open the host could refuse the first ask (its page was
+   * still opening), and the empty answer was kept as 'no looks', so the Look menu said 'No look to choose yet' on a desk with a Brand Clan
+   * until a reload. A refused, failed or empty ask is asked again, a few times, before the page says there is none.
+   */
+  var BCL_TRIES = 4, BCL_WAIT_MS = 700;
   function loadBrandTargets() {
     if (BCL.loading || typeof fetch !== 'function') return;
     BCL.loading = true;
-    Promise.resolve(fetch(clanScheme + '/attach-targets')).then(function (r) { return r && r.ok ? r.json() : []; }, function () { return []; })
-      .then(function (t) { BCL.targets = Array.isArray(t) ? t : []; BCL.loading = false; render(); }, function () { BCL.targets = []; BCL.loading = false; });
+    var failed = function () {
+      BCL.loading = false;
+      BCL.tries = (BCL.tries || 0) + 1;
+      if (BCL.tries < BCL_TRIES && typeof setTimeout === 'function') { setTimeout(function () { if (BCL.targets === null) loadBrandTargets(); }, BCL_WAIT_MS * BCL.tries); return; }
+      BCL.targets = []; render();
+    };
+    Promise.resolve(fetch(clanScheme + '/attach-targets')).then(function (r) { return r && r.ok ? r.json() : null; }, function () { return null; })
+      .then(function (t) {
+        // an empty answer on a deck's first open is asked again too: the new document's desk may not be known to the host yet
+        if (!Array.isArray(t) || (!t.length && (BCL.tries || 0) < BCL_TRIES - 1)) return failed();
+        BCL.targets = t; BCL.loading = false; render();
+      }, failed);
   }
   // A Brand Clan published while this deck is open shows its notice without a reload (acceptance A33): the targets are read
   // again every BC_POLL_MS while the page is shown, and the page re-renders only when what the host says has changed.
@@ -6763,7 +6779,8 @@ var DeckSources = (function () {
     if (hints.line) types += '<p class="note u-small" data-type-hints>' + esc(hints.line) + '</p>';
     var say = t.source === 'inferred' ? '<p class="note u-small" data-type-say>' + esc('Looks like ' + looks + (t.quote ? ': you wrote "' + t.quote + '"' + (/[.!?]$/.test(t.quote) ? '' : '.') : '.')) + ' <button type="button" class="lnk" data-menu="type">Change</button></p>' : '';
     return '<div class="picks" data-picks>' + pickMenu('type', 'Type', tval, types) + pickMenu('use', 'Use', format === 'full' ? 'Sent to read' : 'Presented', use) +
-      pickMenu('look', 'Look', lval, lookBody(s) || '<p class="note">No look to choose yet: the deck wears the standard look.</p>', true) +
+      pickMenu('look', 'Look', lval, lookBody(s) || (BCL.targets === null ? '<p class="note" data-look-reading>Reading the looks this client has…</p>'
+        : '<p class="note">No look to choose yet: the deck wears the standard look.</p>'), true) +
       pickMenu('signoffs', 'Sign-offs', every ? 'Every step' : 'Storyline only', signs) + '</div>' + say;
   }
   /** The Look menu's body: the Brand Clan row (Update look, Choose a look) and the agency look switch, as the Look card had them. */
@@ -6775,7 +6792,8 @@ var DeckSources = (function () {
       var line = function (k, noun) { return k ? '<div class="doc u-mt"><span class="ico">.clan</span><div><div class="u-strong">' + esc(k.name) + '</div><div class="mono eyebrow u-plain">' + noun + ' v' + esc(k.version) + '</div></div></div>' : ''; };
       rows += line(lp.kits.pack, 'Style Pack') + line(lp.kits.brand, 'Brand kit');
     }
-    return rows ? rows + '<p class="note u-mt">A look never changes what a slide says.</p>' : '';
+    var never = 'A look never changes what a slide says.';   // said once: the Brand Clan row may say it already (UAT G5)
+    return rows ? rows + (rows.indexOf(never) < 0 ? '<p class="note u-mt">' + never + '</p>' : '') : '';
   }
   /** The notices about what was brought in (kit or Production changed, the agency look, a source changed since this deck). */
   function noticesHtml(s) {

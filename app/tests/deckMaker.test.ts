@@ -3997,6 +3997,35 @@ test('the Look card: the Brand Clan the deck wears, the newer version notice, an
   assert.equal(posts.length, 0, 'nothing changes until a person presses')
 })
 
+test('UAT G5: the Look menu asks again when the host refused its first ask, and says a look never changes the words once', async () => {
+  let asked = 0
+  const fetchImpl = (url: string) => {
+    if (String(url).endsWith('/attach-targets')) { asked++; return Promise.resolve(asked === 1 ? { ok: false, json: () => Promise.resolve(null) } : { ok: true, json: () => Promise.resolve(bcTargets) }) }
+    return Promise.resolve({ ok: false, json: () => Promise.resolve(null) })
+  }
+  const m = mount({ inputs: lookData.inputs }, fetchImpl)
+  await new Promise(r => setTimeout(r, 800))
+  m.click({ menu: 'look' })
+  const h = m.app.innerHTML
+  assert.ok(asked >= 2, 'a refused ask is asked again')
+  assert.match(h, /Tidewell · Zero<\/div>/)
+  assert.doesNotMatch(h, /No look to choose yet/)
+  assert.equal((h.match(/A look never changes what a slide says\./g) || []).length, 1)
+  // an empty first answer (the new deck's desk not known yet) is asked again as well
+  let n2 = 0
+  const late = mount({ inputs: lookData.inputs }, (url: string) => String(url).endsWith('/attach-targets')
+    ? (n2++, Promise.resolve({ ok: true, json: () => Promise.resolve(n2 === 1 ? [] : bcTargets) })) : Promise.resolve({ ok: false, json: () => Promise.resolve(null) }))
+  await new Promise(r => setTimeout(r, 800))
+  late.click({ menu: 'look' })
+  assert.match(late.app.innerHTML, /Tidewell · Zero<\/div>/)
+  // while the host has not answered yet, the menu says it is reading, not that there is no look
+  const slow = mount({ inputs: lookData.inputs }, (url: string) => String(url).endsWith('/attach-targets') ? new Promise(() => {}) : Promise.resolve({ ok: false, json: () => Promise.resolve(null) }))
+  await tick()
+  slow.click({ menu: 'look' })
+  assert.match(slow.app.innerHTML, /data-look-reading/)
+  assert.doesNotMatch(slow.app.innerHTML, /No look to choose yet/)
+})
+
 test('Update look (e2): the menu lists each look with its swatches; the newer version is an attach update, another look an attach', async () => {
   const posts: { url: string; body: string }[] = []
   const m = mount(lookData, bcFetch(posts))
