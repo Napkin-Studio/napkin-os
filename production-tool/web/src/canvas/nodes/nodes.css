@@ -219,3 +219,16 @@ html[data-theme='dark'] .bl-draft-hd { color: var(--ag-acc, #F6E36B); }
 .film-pro.making { align-items: stretch; gap: 6px; }
 .film-pro-bar { display: block; height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--tool) 15%, transparent); overflow: hidden; }
 .film-pro-bar b { display: block; height: 100%; border-radius: 4px; background: var(--tool); transition: width .4s; }
+/* The new narrow cards (canvas v2: Script 236, Storyboard 480, Film 252; boards/layout.ts CARD_SIZE). A card fills its
+   element, so an old one keeps its size. A narrow Script shows its video lines in one column, the sound under each. */
+.node-layer .bl-card { container-type: inline-size; }
+@container (max-width: 300px) {
+  .bl-av { grid-template-columns: minmax(0, 1fr) !important; }
+  .bl-av .bl-avhead + .bl-avhead { display: none; }
+  .bl-av .bl-avhead:first-child::after { content: ' · audio'; }
+  .bl-av .bl-avcell.muted { padding-top: 0; font-size: 10.5px; -webkit-line-clamp: 1; }
+  .bl-av .bl-avcell.muted:empty { display: none; }
+  .bl-videorow .bl-poster { width: 46%; }
+  /* Room for "Made for you" in a narrow head: the name and the facts give way to it. */
+  .bl-cardhead:has(.bl-made) .bl-kind, .bl-cardhead:has(.bl-made) .bl-r { display: none; }
+}

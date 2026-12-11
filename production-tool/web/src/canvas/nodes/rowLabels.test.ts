@@ -27,7 +27,7 @@ describe('row labels on the cast boards', () => {
   it('labels each key with one picture on a Characters or Locations board, with how many shots name it', () => {
     const { d, els } = project()
     const labels = castRowLabels(els, d).map((r) => [r.key, r.label, r.end]).sort()
-    expect(labels).toEqual([['harbour', '@harbour_wide · in 1 shot', false], ['tom', '@tom · in 2 shots', false]])
+    expect(labels).toEqual([['harbour', '@harbour_wide · 1 shot', false], ['tom', 'Tom · in 2 shots', false]])
     // A picture in its board's top row: the label at the row's right end, clear of the board's title chip.
     const top = castRowLabels(els.map((e) => (e.id === 'h1' ? { ...e, y: 1420 } : e)), d).find((r) => r.key === 'harbour')!
     expect(top.end).toBe(true)

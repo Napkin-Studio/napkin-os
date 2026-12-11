@@ -6,8 +6,12 @@
 export const BOX_COLUMN_PX = 400
 
 const open = new Set<string>()
+let left = 0
 
 export const boxColumn = {
+  /** Screen pixels at the left the tool rail covers (Character's rail inset): fit keeps the work right of it too. */
+  left: (): number => left,
+  setLeft(px: number) { left = px },
   /** Screen pixels at the right of the canvas the work keeps clear of now: the column while a box is open, else 0. */
   get: (): number => (open.size ? BOX_COLUMN_PX : 0),
   /** A box is open (`id`: which), or closed. */
@@ -15,6 +19,12 @@ export const boxColumn = {
     if (on) open.add(id)
     else open.delete(id)
   },
+}
+
+/** What "fit everything" frames: the things on the canvas, not the links and provenance arrows between them, which follow
+ *  their ends and may keep no box of their own (a link at 0,0 stretched the fit to the origin: canvas v2 paired check). */
+export function fitTargets<T extends { type: string; customData?: unknown }>(els: readonly T[]): T[] {
+  return els.filter((e) => { const k = (e.customData as { kind?: string } | undefined)?.kind; return k !== 'link' && k !== 'provenance' })
 }
 
 /** The view that fits `b` (scene units) into a viewport `vp` (screen px), centred in what is left of it once `clear`

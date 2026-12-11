@@ -16,11 +16,13 @@ export type Rect = { x: number; y: number; w: number; h: number }
 
 /** A node card inside its board (canvas.css .bl-card: 16 in from the sides, 22 down). */
 export const CARD_INSET = { x: 16, top: 22 }
-/** The cards' own sizes (cards.tsx: Script 380 high, Storyboard and Video 194). */
+/** A new card's size (canvas v2, owner 2026-12-11; mock producer-canvas-v2): narrow enough that the Script, Storyboard
+ *  and Film read beside their boards at one "fit" zoom. A card fills its element (cards.tsx), so the cards already on a
+ *  canvas keep the size they were made at; nothing is migrated. */
 export const CARD_SIZE: Record<CardKind, { w: number; h: number }> = {
-  script: { w: 308, h: 380 },
-  storyboard: { w: 720, h: 194 },
-  video: { w: 348, h: 194 },
+  script: { w: 236, h: 250 },
+  storyboard: { w: 480, h: 194 },
+  video: { w: 252, h: 268 },
 }
 
 const PURPOSE_OF: Partial<Record<RefRole, BoardPurpose>> = { character: 'character', location: 'location', product: 'product' }

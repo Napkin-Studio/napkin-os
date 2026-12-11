@@ -65,6 +65,7 @@ import { editablePicture } from '../canvas/nodes/dblclick'
 import { pickPictureVersionStep } from './imageEditor/apply'
 import { RightsChip } from '../ui/finals/RightsChip'
 import { gridLook } from '../canvas/chrome/grid'
+import { boxColumn } from '../canvas/chrome/boxColumn'
 import { FinalBadge } from '../ui/finals/FinalBadge'
 import { isFinalAsset } from '../doc/finals'
 import { chipLook } from '../ui/finals/chipLook'
@@ -592,7 +593,7 @@ export function Character({ initial, active, onPictureEditor }: {
   // What a jump keeps clear on the left: the tool rail's column (none when narrow, where it sits over the top).
   const railInset = narrow ? 0 : 64
   // New results land in view right of the rail (board-autolayout).
-  useEffect(() => { ctrl?.setInset(railInset) }, [ctrl, railInset])
+  useEffect(() => { ctrl?.setInset(railInset); boxColumn.setLeft(railInset) }, [ctrl, railInset])
   // Assets opened on purpose (+ › A brief from Brief Maker…, Continue in › Link a brief…) is the newest ask: a
   // selected Brief would keep the Booth on itself and the library never showed (re-test 4c).
   // The canvas's own undo answers Ctrl+Z pressed outside it when the canvas was touched last (UAT round 4 S3-3).

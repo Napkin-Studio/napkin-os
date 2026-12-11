@@ -28,7 +28,7 @@ import { CardChromeContext, type Agent, type CardKind } from './cardChrome'
 import { useBlobUrl } from '../../ui/hooks'
 import { useProjectName } from '../../ui/useDownload'
 import { shotsWords } from '../../jobs/runs'
-import { plannedLine, planSource, stripOf } from './strip'
+import { plannedLine, planSource, STRIP_TILES, stripOf } from './strip'
 import { answerBrand, brandQuestion, NO_BRAND } from '../../jobs/briefBrand'
 import { briefOf } from '../../brief/model'
 import { LOCAL_PERSON } from '../../jobs/runner'
@@ -122,7 +122,7 @@ export function ScriptCard({ id, onOpen, openButton }: { id?: string; onOpen: ()
   return (
     <Card icon="script" kind="Script" name={chrome.title(script?.title, 'Script', project)} meta={`${Math.round(script?.target_s ?? 15)} s`} onOpen={onOpen} openButton={openButton}
       made={!!script && !!ui.madeForYou?.includes(script.id)}
-      className={writing ? 'writing' : ''} tag={waiting ? 'Needs your call' : undefined} inputs={<InputsStrip nodeId={script?.id} />} style={{ height: 380 }}>
+      className={writing ? 'writing' : ''} tag={waiting ? 'Needs your call' : undefined} inputs={<InputsStrip nodeId={script?.id} />} style={{ height: '100%' }}>
       {draft ? <DraftOnNode sug={draft} /> : shots.length ? (
         <div className="bl-av">
           <span className="bl-avhead">Video</span><span className="bl-avhead">Audio</span>
@@ -146,7 +146,10 @@ export function ScriptCard({ id, onOpen, openButton }: { id?: string; onOpen: ()
   )
 }
 
-export function StoryboardCard({ id, onOpen, openButton }: { id?: string; onOpen: () => void; openButton?: boolean }) {
+/** A Storyboard card narrower than this shows four tiles a row, not six (canvas v2: the new 480-wide card). */
+const NARROW_STORYBOARD = 600
+
+export function StoryboardCard({ id, onOpen, openButton, width }: { id?: string; onOpen: () => void; openButton?: boolean; width?: number }) {
   useJobsTick()
   const chrome = useContext(CardChromeContext)
   const doc = useDoc()
@@ -161,7 +164,8 @@ export function StoryboardCard({ id, onOpen, openButton }: { id?: string; onOpen
   const planning = runningOn(doc, 'shot_list', 'storyboard', sb?.id)
   const asking = planAskOn(doc, sb?.id)
   const drawingIdx = shots.findIndex((s) => isRunning(doc, jobAt(doc, ui, (c) => c.for === 'frame' && c.shotId === s.id)))
-  const strip = stripOf(shots.length)
+  const tiles = width !== undefined && width < NARROW_STORYBOARD ? 4 : STRIP_TILES
+  const strip = stripOf(shots.length, tiles)
   const sbScript = sb ? scriptOfStoryboard(doc, sb.id) : undefined
   const from = planSource(sbScript ? scriptText(doc, sbScript.id) : '', !!(sb && briefOf(doc, sb.id)))
   const brandAsk = !!sb && !!brandQuestion(doc, sb.id)
@@ -179,7 +183,7 @@ export function StoryboardCard({ id, onOpen, openButton }: { id?: string; onOpen
       made={!!sb && !!ui.madeForYou?.includes(sb.id)}
       className={planning || drawingIdx >= 0 ? 'writing' : ''} tag={asking ? 'Needs your call' : undefined} inputs={<InputsStrip nodeId={sb?.id} />} style={{ height: brandAsk ? 226 : 194 }}>
       {shots.length ? (
-        <div className="bl-strip">
+        <div className="bl-strip" style={tiles !== STRIP_TILES ? { gridTemplateColumns: `repeat(${tiles}, minmax(0, 1fr))` } : undefined}>
           {shots.slice(0, strip.shown).map((s, i) => <FrameTile key={s.id} shot={s} n={i + 1} drawing={i === drawingIdx} renderVersion={landedRender} flagged={flaggedShots.has(s.id)} waitWord={waitWord} />)}
           {strip.more > 0 && <figure className="bl-frame bl-more" title={`${strip.more} more shots: open the Storyboard to see them all`}><span className="bl-noframe">+{strip.more}</span><figcaption>more</figcaption></figure>}
         </div>
@@ -278,7 +282,8 @@ export function VideoCard({ id, onOpen, openButton }: { id?: string; onOpen: () 
     <Card icon="video" kind="Film" name={title} meta={fromScript ? 'from Script · no storyboard' : total ? `${total.toFixed(1)} s` : undefined} onOpen={onOpen} openButton={openButton}
       className={[asking ? 'asking' : '', pro ? 'pro' : '', planning || takeRunning || clipRunning || producing ? 'writing' : ''].filter(Boolean).join(' ')}
       tag={question ? 'Needs your call' : undefined} inputs={<InputsStrip nodeId={video?.id} />} style={asking || pro ? { minHeight: 194 } : { height: 194 }}>
-      {planning ? <AtWork agent="dex" line="The Director agent is planning the shots from the script" /> : <Start kind="video" id={video?.id} fallback={
+      {/* While the Producer works the card shows its making state only (canvas v2 mock), so it stays inside its node. */}
+      {producing ? null : planning ? <AtWork agent="dex" line="The Director agent is planning the shots from the script" /> : <Start kind="video" id={video?.id} fallback={
         <div className="bl-videorow">
           <span className="bl-poster">
             {adUrl ? <video src={adUrl} muted preload="metadata" /> : url ? <img src={url} alt="" /> : null}
@@ -298,9 +303,9 @@ export function VideoCard({ id, onOpen, openButton }: { id?: string; onOpen: () 
 }
 
 /** The card for a node: `id` is its document entity (absent: the main one of its kind). */
-export function NodeCard({ kind, id, onOpen, openButton }: { kind: CardKind; id?: string; onOpen: () => void; openButton?: boolean }) {
+export function NodeCard({ kind, id, onOpen, openButton, width }: { kind: CardKind; id?: string; onOpen: () => void; openButton?: boolean; width?: number }) {
   if (kind === 'script') return <ScriptCard id={id} onOpen={onOpen} openButton={openButton} />
-  if (kind === 'storyboard') return <StoryboardCard id={id} onOpen={onOpen} openButton={openButton} />
+  if (kind === 'storyboard') return <StoryboardCard id={id} onOpen={onOpen} openButton={openButton} width={width} />
   return <VideoCard id={id} onOpen={onOpen} openButton={openButton} />
 }
 

@@ -7,8 +7,9 @@ import { madeTagAt } from '../boards/boards'
 import { bringIntoView } from '../boards/boards'
 import { BOOST_MAX, nodeBoost, NODE_TEXT_MIN } from '../nodes/boost'
 import type { CanvasAdapter, CanvasElement } from '../core/canvasAdapter'
-import { BOX_COLUMN_PX, boxColumn, fitClear } from './boxColumn'
+import { BOX_COLUMN_PX, boxColumn, fitClear, fitTargets } from './boxColumn'
 import { gridLook, GRID_MIN_PX } from './grid'
+import { CARD_SIZE } from '../boards/layout'
 
 describe('the dot grid by zoom', () => {
   it('is 24 px apart at 100%, never closer than 14 px on screen, and fainter zoomed out', () => {
@@ -69,6 +70,16 @@ describe('fit and reveal keep the docked box’s column clear', () => {
     const none = fitClear(b, vp, { zoomFactor: 1 })
     expect(none.zoom).toBeGreaterThan(open.zoom)
   })
+  it('frames the things on the canvas, never the links between them (a link at 0,0 stretched it)', () => {
+    const els = [
+      { id: 'n', type: 'rectangle', customData: { kind: 'storyboard', id: 's' } },
+      { id: 'l', type: 'arrow', customData: { kind: 'link', id: 'k' } },
+      { id: 'p', type: 'arrow', customData: { kind: 'provenance' } },
+      { id: 'i', type: 'image' },
+      { id: 'a', type: 'arrow' },
+    ]
+    expect(fitTargets(els).map((e) => e.id)).toEqual(['n', 'i', 'a'])
+  })
   it('a box open takes the column; closed, none', () => {
     expect(boxColumn.get()).toBe(0)
     boxColumn.set('producer', true)
@@ -92,5 +103,14 @@ describe('fit and reveal keep the docked box’s column clear', () => {
     // Without the column it was in view already.
     view = { zoom: 1, scrollX: 0, scrollY: 0 }
     expect(bringIntoView(canvas, { minX: 1000, minY: 100, maxX: 1200, maxY: 300 }, 0, false, 0)).toBe(false)
+  })
+})
+
+describe('new cards at the mock’s widths', () => {
+  it('a new Script, Storyboard and Film are 236, 480 and 252 wide (old cards keep their size: a card fills its element)', () => {
+    expect([CARD_SIZE.script.w, CARD_SIZE.storyboard.w, CARD_SIZE.video.w]).toEqual([236, 480, 252])
+    const css = readFileSync(new URL('../nodes/nodes.css', import.meta.url), 'utf8')
+    expect(css).toMatch(/\.node-layer \.bl-card \{ container-type: inline-size; \}/)
+    expect(css).toMatch(/@container \(max-width: 300px\)/)
   })
 })

@@ -393,3 +393,26 @@ describe('the Update box before an update (canvas v2)', () => {
     expect(m.card().textContent).toContain("Waiting for you in the box: check each shot's model, then Film all 2.")
   })
 })
+
+describe('a narrow Storyboard card (canvas v2)', () => {
+  it('shows four tiles a row at the new 480 width, six on an old wide card', async () => {
+    const m = await mount({ seed: (d) => { addShots(d, [planned('1.'), planned('2.'), planned('3.'), planned('4.'), planned('5.')]) } })
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const services = { doc: m.doc, ui: m.ui, runner: { subscribe: () => () => {}, getVersion: () => 0, liveInfo: () => undefined }, project: { id: 'p1' }, remoteConfig: null, relay: {} } as unknown as Services
+    const shell = { index: { get: () => ({ name: 'Stay a while' }), subscribe: () => () => {} } }
+    const r = createRoot(host)
+    const show = (width?: number) => act(() => r.render(createElement(ShellContext.Provider, { value: shell as never }, createElement(ServicesContext.Provider, { value: services },
+      createElement(StoryboardCard, { onOpen: () => {}, width })))))
+    show(480)
+    const strip = () => host.querySelector('.bl-strip') as HTMLElement
+    expect(strip().style.gridTemplateColumns).toBe('repeat(4, minmax(0, 1fr))')
+    // Five shots in four tiles: three and "+2".
+    expect(strip().querySelectorAll('.bl-frame')).toHaveLength(4)
+    expect(strip().querySelector('.bl-more')?.textContent).toContain('+2')
+    show(720)
+    expect(strip().style.gridTemplateColumns).toBe('')
+    expect(strip().querySelectorAll('.bl-frame')).toHaveLength(5)
+    act(() => r.unmount())
+  })
+})

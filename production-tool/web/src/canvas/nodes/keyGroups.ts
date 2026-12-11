@@ -166,7 +166,7 @@ export function keyGroupFields(els: readonly CanvasElement[], doc: ProductionDoc
   return out
 }
 
-/** A row label on a Characters or Locations board (mock producer-v1, features/pt-producer.clan): "@tom · in 1 shot" over
+/** A row label on a Characters or Locations board (mock producer-v1, features/pt-producer.clan): "Tom · in 1 shot" over
  *  a key that has one picture there. A key with two or more has its group's chip ("Maeve · 4 views") instead. */
 export interface RowLabel {
   key: string
@@ -201,8 +201,11 @@ export function castRowLabels(els: readonly CanvasElement[], doc: ProductionDocu
     const boardId = (frame?.customData as { id?: string } | undefined)?.id
     if (!el || !frame || !boardId || !CAST_PURPOSES.has(doc.boards?.[boardId]?.purpose ?? '')) continue
     const n = shotsNaming(doc, r.key, r.label)
-    const name = r.role === 'character' || r.variant === 'front' ? `@${r.key}` : `@${r.key}_${r.variant}`
-    out.push({ key: r.key, label: n ? `${name} · in ${n} ${n === 1 ? 'shot' : 'shots'}` : name, el, end: el.y - frame.y < 60 })
+    // A person by their name, as their group's chip says it ("Tom · in 1 shot"; canvas v2); a place by its picture's name.
+    const name = r.role === 'character' || r.variant === 'front' ? `${r.key.charAt(0).toUpperCase()}${r.key.slice(1)}` : `@${r.key}_${r.variant}`
+    // A place's label is no wider than its wide (mock producer-canvas-v2: "@exterior_wide · 1 shot").
+    const shots = `${n} ${n === 1 ? 'shot' : 'shots'}`
+    out.push({ key: r.key, label: n ? `${name} · ${r.role === 'character' || r.variant === 'front' ? `in ${shots}` : shots}` : name, el, end: el.y - frame.y < 60 })
   }
   return out
 }

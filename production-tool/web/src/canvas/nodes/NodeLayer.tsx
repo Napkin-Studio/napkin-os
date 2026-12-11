@@ -629,7 +629,7 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
         return (
           <div key={e.id} className={`bl-cardbox ${on ? 'selected' : ''} ${state} ${!lit(c) ? 'ctxdim' : ''} ${fresh.has(e.id) ? 'new' : ''}`} data-node={c.kind} data-id={c.id}
             style={{ left: p.x, top: p.y, width: e.width, height: e.height, transform: `scale(${view.zoom})` }}>
-            <NodeCard kind={c.kind} id={c.id} onOpen={() => open(c.kind, c.id)} />
+            <NodeCard kind={c.kind} id={c.id} onOpen={() => open(c.kind, c.id)} width={e.width} />
             {fresh.has(e.id) && <span className="nl-new">New</span>}
             {on && !linking && <span className="nl-port" role="button" aria-label={`Link from this ${c.kind}`} title="Drag to link (L)"
               style={{ left: e.width - 16, top: e.height / 2 }}

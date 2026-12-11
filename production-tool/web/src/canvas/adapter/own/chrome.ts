@@ -7,7 +7,7 @@ import { fitView, nextZoom, scrollForZoom, type CanvasChrome, type ChromeTool } 
 import type { OwnAdapter } from './adapter'
 import { canvasActions } from '../../chrome/actions'
 import { areaRatio } from '../../core/sketchCopy'
-import { boxColumn } from '../../chrome/boxColumn'
+import { boxColumn, fitTargets } from '../../chrome/boxColumn'
 
 const TO_ENGINE: Partial<Record<ChromeTool, string>> = { select: 'selection', hand: 'hand', pen: 'freedraw', eraser: 'eraser', sketch: 'sketch', text: 'text' }
 // The highlighter is the pen's other mode (the pen's options), so the pen stays lit.
@@ -55,10 +55,10 @@ export function ownChrome(a: OwnAdapter): CanvasChrome {
       a.setViewport({ zoom: to, scrollX: scrollForZoom(v.scrollX, w, v.zoom, to), scrollY: scrollForZoom(v.scrollY, h, v.zoom, to) })
     },
     fitAll: () => {
-      const els = a.elements()
+      const els = fitTargets(a.elements())
       // Never past 100% (UAT round 4 F18: one Brief card filled the view at 432%, and the next sketch area landed under it).
       // Clear of the docked run box while one is open (canvas v2): the work frames left of it.
-      if (els.length) a.fit(els, { zoomFactor: 0.9, animate: false, maxZoom: 1, clear: { right: boxColumn.get() } })
+      if (els.length) a.fit(els, { zoomFactor: 0.9, animate: false, maxZoom: 1, clear: { left: boxColumn.left(), right: boxColumn.get() } })
     },
     fitRect: (r) => {
       const { w, h } = size()
