@@ -4049,12 +4049,17 @@ var DeckLogic = (function () {
     var deck = isObj(x.deck) && isObj(x.deck.slides) ? x.deck : null;
     if (!deck || !presented(deck).length) return null;
     var ap = isObj(run.approvals) && isObj(run.approvals.deck) ? run.approvals.deck : null;
+    // G3: an approval is of the files it saw. A build since (other words, slides moved or made again) is not what was approved: the deck
+    // is open again, said as approved an earlier version, and Approve the deck records a new approval
+    var earlier = ap && approvedEarlier(ap, isObj(deck.meta) ? deck.meta.built_at : '') ? ap : null;
+    if (earlier) ap = null;
     if (!ap && (run.state !== 'done' || isObj(run.gate))) return null;
     var a = AGENTS.approval, c = confirmList(x), t = toSupply(x), ny = needsYou(x);   // package 42: needs, the one count the Booth and the bar say
     var feed = isObj(run.agent) && run.agent.key === 'approval' ? run.agent : null;
     var out = {
       state: ap ? 'approved' : 'open', agent: 'approval', name: a.name, role: a.role,
-      activity: ap ? 'complete' : 'human', word: ap ? 'Approved' : ACTIVITY_WORD.human,
+      activity: ap ? 'complete' : 'human', word: ap ? 'Approved' : earlier ? 'Approved an earlier version' : ACTIVITY_WORD.human,
+      earlier: earlier ? { by: str(earlier.by).trim(), at: str(earlier.at) } : null,
       by: ap ? str(ap.by).trim() : '', at: ap ? str(ap.at) : '', step_index: null, step_total: null,
       to_supply: t.count, verified: c.verified, total: c.total, open: c.open, needs: ny.total, listed: !!ny.top,
       clear: ny.total === 0 && t.count === 0 && c.open === 0
@@ -4071,9 +4076,19 @@ var DeckLogic = (function () {
    * writes the next one). Refused (null) unless the run is done with no gate open and the deck is not yet approved.
    * The patch goes under `run`; stages are copied whole (the store replaces arrays).
    */
-  function approveDeck(run, by, at) {
+  /** G3: whether an approval was given to an earlier build than the deck now holds (its built_at, else its time against the build's). */
+  function approvedEarlier(ap, builtAt) {
+    var b = str(builtAt).trim();
+    if (!isObj(ap) || !b) return false;
+    if (str(ap.built_at).trim()) return str(ap.built_at).trim() !== b;
+    var t = Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/.test(b) ? b : b + 'Z'), g = Date.parse(str(ap.at));
+    return isFinite(t) && isFinite(g) && t > g;
+  }
+  /** opts (G3): { built_at } the build approved (so a later build is not), { again } to approve a newer build over an earlier approval. */
+  function approveDeck(run, by, at, opts) {
+    opts = isObj(opts) ? opts : {};
     if (!isObj(run) || run.state !== 'done' || isObj(run.gate)) return null;
-    if (isObj(run.approvals) && isObj(run.approvals.deck)) return null;
+    if (isObj(run.approvals) && isObj(run.approvals.deck) && !opts.again) return null;
     var stages = (Array.isArray(run.stages) ? run.stages : []).filter(isObj).map(function (s) {
       var o = {};
       Object.keys(s).forEach(function (k) { o[k] = s[k]; });
@@ -4083,6 +4098,7 @@ var DeckLogic = (function () {
     var approvals = {};
     Object.keys(isObj(run.approvals) ? run.approvals : {}).forEach(function (k) { approvals[k] = run.approvals[k]; });
     approvals.deck = { by: by, at: at, decision: 'approve' };
+    if (str(opts.built_at).trim()) approvals.deck.built_at = str(opts.built_at).trim();
     return { stages: stages, approvals: approvals, agent: null, decisions: decisionsOf(run).concat([{ gate: 'deck', kind: 'approve', by: by, at: at }]) };
   }
 
@@ -8734,7 +8750,13 @@ var DeckSources = (function () {
     var button, why;
     if (!ds) { button = '<button type="button" class="bmain" data-booth-main disabled>Approve the deck</button>'; why = st.key === 'signoff' ? 'The deck can be approved once it is built and checked. First, the sign-off on Build waits for you.' : 'The deck can be approved once it is built and checked.'; }
     else if (ds.state === 'approved') { button = '<button type="button" class="bmain" data-booth-main data-act="fullscreen">Present the deck</button>'; why = 'Approved' + (ds.by ? ' by ' + ds.by : '') + '. Its files are in Downloads, under the slide.'; }
-    else { button = '<button type="button" class="bmain" data-booth-main data-approve="deck">Approve the deck</button>'; why = ds.clear ? 'Everything is supplied and verified.' : 'You can approve now: what is still open stays marked on its slide.'; }
+    else {
+      var pend = DeckSlide.unbuilt(s.raw).total;   // G3: approval follows the files; changes not in them yet are said before it
+      button = '<button type="button" class="bmain" data-booth-main data-approve="deck">' + (ds.earlier ? 'Approve this version' : 'Approve the deck') + '</button>';
+      why = (ds.earlier ? 'You approved an earlier version' + (ds.earlier.by ? ' (' + ds.earlier.by + ')' : '') + '; the deck has changed since. ' : '') +
+        (pend ? (pend === 1 ? '1 change of yours is' : pend + ' changes of yours are') + ' not in the files yet: Update the files first, or approve the files as they are. ' : '') +
+        (ds.clear ? 'Everything is supplied and verified.' : 'You can approve now: what is still open stays marked on its slide.');
+    }
     var firstRef = ny.rows ? (ny.rows[0] || {}).ref : (ny.top.top.concat(ny.top.rest).map(function (g) { return (g.items.filter(function (x) { return x.ref; })[0] || {}).ref; }).filter(Boolean)[0]);
     var first = ny.total && firstRef ? '<button type="button" class="bfirst" data-sel="' + esc(firstRef) + '">Go to the first one</button>' : '';
     var checks = ds && Array.isArray(s.run.checks) && s.run.checks.length ? checkedFold(s.run.checks) : '';
@@ -10351,10 +10373,12 @@ var DeckSources = (function () {
     }
     if (a.approve === 'deck') {
       // Approve the deck: recorded like a gate approval (run.approvals.deck, run.decisions), with what was still open said.
-      var ds = L.deckApproval(s.raw), nd = ds && ds.state === 'open' ? L.approveDeck(s.run, 'You', now()) : null;
+      var ds = L.deckApproval(s.raw), nd = ds && ds.state === 'open' ? L.approveDeck(s.run, 'You', now(), { built_at: s.deck && s.deck.meta && s.deck.meta.built_at, again: !!ds.earlier }) : null;
       if (!nd) return;
-      put({ run: nd }, 'approve deck', 'deck approved: ' + (ds.clear ? 'nothing open' : ds.to_supply + ' to supply, ' + (ds.total - ds.open) + ' of ' + ds.total + ' to confirm verified'));
-      toast('Deck approved. Its files are in Downloads, under the slide.');
+      var pend = DeckSlide.unbuilt(s.raw).total;   // G3: changes the files do not hold yet are not what was approved: said so
+      put({ run: nd }, 'approve deck', 'deck approved: ' + (ds.clear ? 'nothing open' : ds.to_supply + ' to supply, ' + (ds.total - ds.open) + ' of ' + ds.total + ' to confirm verified') + (pend ? '; ' + pend + ' change(s) not in the files yet' : ''));
+      toast(pend ? 'Deck approved as its files are now. ' + (pend === 1 ? '1 change of yours is' : pend + ' changes of yours are') + ' not in them yet: Update the files, then approve it again.'
+        : 'Deck approved. Its files are in Downloads, under the slide.', !!pend);
       return;
     }
     if (t.id === 'approve' || goRoute || a.gateApprove) {   // booth-plain: the Booth's main button on Build is the sign-off's Approve

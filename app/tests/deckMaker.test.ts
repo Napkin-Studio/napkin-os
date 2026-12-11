@@ -125,7 +125,7 @@ const L = vm.runInNewContext(`${logicRun}; DeckLogic`) as {
   runView(run: unknown, deck: unknown): RunView
   appendixOf(deck: unknown): { ids: string[]; count: number; selectable: boolean }
   deckApproval(data: unknown): DeckApproval | null
-  approveDeck(run: unknown, by: string, at: string): Record<string, unknown> | null
+  approveDeck(run: unknown, by: string, at: string, opts?: { built_at?: string; again?: boolean }): Record<string, unknown> | null
   exportRows(exports: unknown, opts?: { hostPdf?: boolean; deck?: unknown; data?: unknown }): { why?: string; key: string; x: string; name: string; action: string; ready: boolean; file: string; note: string; scope?: string; copy?: string; copyNote?: string }[]
   clientCopyOf(exports: unknown, data?: unknown): { on: boolean; ready: boolean; held: number; withheld: string; line: string }
   needsGroups(data: unknown): { total: number; groups: { key: string; label: string; say: string; count: number; shut: boolean; items: { text: string; ref: string; where: string }[] }[] } | null
@@ -2463,6 +2463,27 @@ test('approveDeck records the approval like a gate: approvals.deck, a decision, 
   assert.equal(L.approveDeck(fixture('gate2').run, 'Sai', at), null, 'a gate is open')
   assert.equal(L.approveDeck(fixture('check').run, 'Sai', at), null, 'still building')
   assert.equal(L.approveDeck(null, 'Sai', at), null)
+})
+
+test('G3: an approval is of the build it saw; a later build opens the deck again as approved an earlier version', () => {
+  const fx = fixture('review-ready')
+  fx.deck.meta = { ...(fx.deck.meta || {}), built_at: '2026-12-10T23:00:00' }
+  const nd = plain(L.approveDeck(fx.run, 'Sai', '2026-12-10T23:05:00.000Z', { built_at: '2026-12-10T23:00:00' }))
+  assert.equal(nd.approvals.deck.built_at, '2026-12-10T23:00:00')
+  const approved = { ...fx, run: { ...fx.run, ...nd } }
+  assert.equal(L.deckApproval(approved)!.state, 'approved')
+  const rebuilt = { ...approved, deck: { ...approved.deck, meta: { ...approved.deck.meta, built_at: '2026-12-11T00:20:00' } } }
+  const ds = L.deckApproval(rebuilt) as Fx
+  assert.equal(ds.state, 'open')
+  assert.equal(ds.word, 'Approved an earlier version')
+  assert.equal(ds.earlier.by, 'Sai')
+  assert.equal(L.approveDeck(rebuilt.run, 'Sai', at), null, 'not over an approval without saying so')
+  assert.ok(L.approveDeck(rebuilt.run, 'Sai', at, { again: true, built_at: '2026-12-11T00:20:00' }), 'approved again, this version')
+  // an older approval with no built_at: a build after its time is a later version
+  const old = { ...rebuilt, run: { ...rebuilt.run, approvals: { ...rebuilt.run.approvals, deck: { by: 'Sai', at: '2026-12-10T23:05:00.000Z', decision: 'approve' } } } }
+  assert.equal(L.deckApproval(old)!.state, 'open')
+  const html = readFileSync(new URL('templates/deck-maker/index.html', root), 'utf8')
+  assert.ok(html.includes('not in them yet: Update the files, then approve it again'), 'approving with changes not in the files says so')
 })
 
 test('exportRows: absent is Not built yet, `true` is ready, an object or a string names its file; the animated deck reads the same', () => {
