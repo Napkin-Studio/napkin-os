@@ -428,3 +428,21 @@ def test_digits_in_the_client_or_project_name_and_a_cover_year_are_not_figures()
     d2 = _deck(body)
     d2["meta"] = {"client": "Test client 03", "project": "Test project 03"}
     assert any("'2027'" in m or "'7'" in m for m in _uncited(d2, i))
+
+
+def test_a_brief_instruction_to_the_agency_is_kept_in_the_notes_never_on_the_guardrails_slide():
+    """UAT G6 106: the tender's guardrails slide printed 'Avoid the phrase 'zero waste' in all material'. A banned phrase or the
+    presentation's own form is the brief's instruction to the agency: a rule for the whole deck, in the notes; the work's own
+    mandatories stay on the slide."""
+    from types import SimpleNamespace
+    from deck import assemble
+    reqs = [{"id": "R5", "kind": "mandatory", "text": "Avoid the phrase 'zero waste' in all material", "ref": "prompt:6"},
+            {"id": "R6", "kind": "mandatory", "text": "Presentation must not exceed 20 slides", "ref": "prompt:7"},
+            {"id": "R7", "kind": "mandatory", "text": "Every execution carries the council crest", "ref": "prompt:8"}]
+    assert [assemble.is_work_rule(r) for r in reqs] == [True, True, False]
+    assert assemble.as_work_rule(reqs[0])["kind"] == "rule" and assemble.as_work_rule(reqs[0])["given_kind"] == "mandatory"
+    assert assemble.as_work_rule(reqs[2]) is reqs[2]
+    sl = assemble._guardrails(SimpleNamespace(findings={}), {"a": {"requirements": reqs}})
+    shown = [i["text"] for b in sl["blocks"] for i in b.get("items") or []]
+    assert shown == ["Every execution carries the council crest"]
+    assert "zero waste" in sl["notes"] and "exceed 20 slides" in sl["notes"]

@@ -1619,6 +1619,7 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
     if not d.get("how_it_answers") and isinstance(d.get("answers_objection"), dict):   # a live stage d's shape
         d = {**d, "how_it_answers": d["answers_objection"].get("how", "")}
     reqs = [r for r in a.get("requirements") or [] if not spec.internal_wording(r.get("text"))]   # a stage that copied 'field is null' into a requirement
+    reqs = [as_work_rule(r) for r in reqs]   # UAT G6 106: 'avoid the phrase ...' is the agency's rule of work, kept for the whole deck, never a slide line
     if foreign:   # brief gaps: a requirement that repeats another brief's passage is not this brief's (it never reaches the trace either)
         import brief_issues   # noqa: PLC0415
         gone = [r for r in reqs if any(brief_issues.matches(r.get("text"), q) for q in foreign)]
@@ -3836,13 +3837,37 @@ def _first_words(text: str, limit: int = 40) -> str:
 _CLEARANCE_RULE = re.compile(r"\b(?:only once|until|unless|once)\b[^.]{0,60}\b(?:cleared|clearance|approved|signed off|legal)\b|\blegal has (?:not )?cleared\b", re.I)
 
 
+#: A mandatory that instructs the agency on its own material rather than asks something of the work the room sees: a phrase it must
+#: not use ("Avoid the phrase 'zero waste' in all material"), or the presentation's own form ("Presentation must not exceed 20 slides").
+_WORK_FORM = re.compile(r"(?i)\b(?:presentation|response|submission|proposal|deck|slides?|pages?)\b[^.]{0,40}\b(?:must not exceed|not exceed|no more than|"
+                        r"limited to|at most|maximum|up to)\b|\b(?:must not exceed|no more than|limited to|at most|maximum of|up to)\s+\d+\s+(?:slides|pages)\b")
+
+
+def is_work_rule(r: dict) -> bool:
+    """UAT G6 106 (a tender printed 'Avoid the phrase 'zero waste' in all material' on its guardrails slide): a mandatory that is the
+    brief's instruction to the agency, a banned phrase (_REQ_NEG before a quoted phrase) or the presentation's form (_WORK_FORM)."""
+    if (r or {}).get("kind") != "mandatory":
+        return False
+    text = str(r.get("text") or "")
+    banned = any(_REQ_NEG.search(text[:m.start()]) for m in _REQ_QUOTED.finditer(text))
+    return banned or bool(_WORK_FORM.search(text))
+
+
+def as_work_rule(r: dict) -> dict:
+    """A work rule (is_work_rule) as the deck keeps it: a rule for the whole deck (kind ``rule``; validate checks its quoted phrase on
+    every slide; the coverage says 'rule'), its kind as the brief gave it in ``given_kind``. Any other requirement as it is."""
+    return {**r, "kind": "rule", "given_kind": r["kind"]} if is_work_rule(r) else r
+
+
 def _guardrails(inp, st):
     """What the work must always carry and never do, from the inputs only: the client's mandatories
     and tone (stage a, read from their documents) and the research CLAN's clearance and category-code
     findings (rejected ones excluded). Nothing here comes from outside the brief and the research."""
     reqs = (st.get("a") or {}).get("requirements") or []
-    items = [{"text": r["text"], "refs": [r["ref"], "req:" + r["id"]], "basis": "sourced"} for r in reqs if r["kind"] == "mandatory"]
-    held = [x for x in items if _CLEARANCE_RULE.search(x["text"])]   # "Use 'Cornish' only once legal has cleared it": the agency's rule of work, not a line for the room
+    items = [{"text": r["text"], "refs": [r["ref"], "req:" + r["id"]], "basis": "sourced", "work": is_work_rule(r)} for r in reqs if r["kind"] == "mandatory"]
+    held = [x for x in items if _CLEARANCE_RULE.search(x["text"]) or x["work"]]   # "Use 'Cornish' only once legal has cleared it", "Avoid the phrase ...": the agency's rule of work, not a line for the room
+    for x in items:
+        x.pop("work", None)
     items = [x for x in items if x not in held]
     for f in inp.findings.values():
         if f.get("lens") in ("regulation_clearance", "category_codes") and f.get("status") != "rejected":
