@@ -29,6 +29,8 @@
       "title": "Storyboard",
       "ratio": "16:9",
       "target_s": 15,
+      "shot_count": 6,
+      "claude_decides": false,
       "continuity": {
         "people": [
           {

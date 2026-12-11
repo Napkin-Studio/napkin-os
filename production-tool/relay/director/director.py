@@ -29,6 +29,7 @@ from providers.tags import TAG as TAG_IN_TEXT, UnknownTag, rewrite_tags, unsent_
 import brief as briefs
 import job_context
 import model_cards
+import shotfit
 from . import record
 from .base import fit_duration, require_prompt, view_angle, view_subject
 from .model import AnthropicWire, ModelPort, Usage
@@ -884,6 +885,14 @@ def _note_long_shots(output: dict, clip_model: Optional[dict]) -> None:
 class DirectorError(Exception):
     """The director's answer cannot be used: it breaks the routed sheet or the job's own facts."""
 
+    words = False  # the message is a sentence a person reads as it is (the relay's job error), not a check's note
+
+    @classmethod
+    def said(cls, message: str) -> "DirectorError":
+        e = cls(message)
+        e.words = True
+        return e
+
 
 @dataclass
 class DirectorResult:
@@ -1070,6 +1079,11 @@ class Director:
             if op not in sheet["ops"]:
                 raise DirectorError(f"{provider_name} does not support {op}")
         model = self.shot_list_model if op == "shot_list" else self.per_click_model
+        if op == "shot_list" and payload.get("shotCount") and payload.get("targetS"):
+            # A count that cannot fit the length is refused before the call: nothing is spent (features/pt-step-controls.clan).
+            misfit = shotfit.refusal(payload["shotCount"], payload["targetS"])
+            if misfit:
+                raise DirectorError.said(misfit[:1].upper() + misfit[1:])
         raw = payload  # the input as it came: its spoken lines go into a clip made with sound (sound.py), never to Dex
         payload = _without_dialogue(op, payload)
         # A linked brief (features/brief-node.clan), cut to this op's budget; no brief: the input as it came. On an op that
@@ -1539,3 +1553,8 @@ class Director:
         total = sum(s["duration_s"] for s in shots)
         if target is not None and abs(total - target) > 0.5:
             raise DirectorError(f"shots add up to {total} s, not the {target} s asked for")
+        # An exact number of shots (features/pt-step-controls.clan): the drawn shots, the end card not counted.
+        asked = payload.get("shotCount")
+        drawn = sum(1 for s in shots if s.get("kind") != "end_card")
+        if asked and drawn != asked:
+            raise DirectorError.said(shotfit.wrong_count(drawn, asked))

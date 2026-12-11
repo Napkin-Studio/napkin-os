@@ -74,7 +74,8 @@ import agent_cost
 from blobs import checksum_header
 from contracts import Contracts, api
 from contracts_dir import contracts_dir, pricing
-from director.director import ROOM_S, say_unrecognisable
+from director.director import ROOM_S, DirectorError, say_unrecognisable
+import shotfit
 from director.base import Director, PassthroughDirector, PromptTooOld, fit_duration, new_id
 from ledger import Ledger, LimitReached, SpendStop
 from providers import Registry
@@ -1195,6 +1196,11 @@ class Relay:
             raise ApiError("invalid_input", "A read job says which file to read (input.document or input.media).")
         if op == "read" and req["input"].get("media") and req["input"].get("document"):
             raise ApiError("invalid_input", "A read job reads one file: a document or a media file, not both.")
+        if op == "shot_list" and req["input"].get("shotCount") and req["input"].get("targetS"):
+            # A count that cannot fit the length is refused before anything runs (features/pt-step-controls.clan).
+            misfit = shotfit.refusal(req["input"]["shotCount"], req["input"]["targetS"])
+            if misfit:
+                raise ApiError("invalid_input", misfit[:1].upper() + misfit[1:])
         if op == "delayer":
             self._check_flags(cfg, req)  # off: said before anything else is looked at
             self._check_delayer(cfg, who, req)
@@ -2204,6 +2210,15 @@ class Relay:
         except PromptTooOld as e:  # a config with director.v5 under contract 3: said plainly, never run
             log.error("%s", e)
             raise ApiError("internal", str(e)) from e
+        except (DirectorError, shotfit.CountRefused) as e:
+            if job["op"] != "shot_list":
+                log.exception("director failed")
+                raise ApiError("internal", f"The director failed ({type(e).__name__}).") from e
+            # A plan Dex's checks refused reaches the person as its words, with Try again (features/pt-step-controls.clan),
+            # never "The director failed (DirectorError)".
+            log.warning("job %s: the plan was refused: %s", job.get("jobId"), e)
+            said = str(e).splitlines()[0][:300] if str(e) else "it did not pass the checks"
+            raise ApiError("internal", said if getattr(e, "words", True) else f"Claude's plan could not be used ({said}). Try again.") from e
         except Exception as e:
             log.exception("director failed")
             raise ApiError("internal", f"The director failed ({type(e).__name__}).") from e

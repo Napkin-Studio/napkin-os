@@ -931,6 +931,16 @@
           "minimum": 1,
           "maximum": 600
         },
+        "shot_count": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 24,
+          "description": "The exact number of drawn shots (the end card not counted) a plan makes (features/pt-step-controls.clan, the Shots picker). Absent: Auto, as many as the script's moments. Sent as JobInput.shotCount only while claude_decides is false; a count that does not fit target_s (common shotFit) is refused before the plan is sent. Added 2026-12-11 (additive)."
+        },
+        "claude_decides": {
+          "const": false,
+          "description": "The storyboard step's 'Claude decides' switch (features/pt-step-controls.clan), kept on the node so a collaborator sees the same value. Stored only as false (off); absent is on, the default (owner 2026-12-11). On, Claude decides the number of shots (shot_count is not sent) and may plan coverage shots the script does not write; off, the plan keeps to the script's own moments (JobInput.addShots false) and honours shot_count. Added 2026-12-11 (additive)."
+        },
         "implicit": {
           "type": "boolean",
           "description": "Planned straight from a script for a Video (ui-behaviour 3.5): owned by the Video, with no canvas node until it is shown. Its shots are that Video's timeline, shown and edited in the Video editor. Make a storyboard from these shots clears it and puts the node on the canvas."

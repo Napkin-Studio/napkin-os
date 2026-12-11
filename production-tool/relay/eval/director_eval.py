@@ -71,6 +71,14 @@ no_doc_quote (no run of DOC_QUOTE_MIN characters of a document in the prompt: a 
 bans shown, a ban said as one ("no", "without", "clear of") keeping it, with a long Brand Clan and a document linked). Recorded once on the owner's say (`record director.v20 --model opus
 --case …`).
 
+An exact number of shots (features/pt-step-controls.clan, `since` director.v20): a shot_list with `input.shotCount` plans
+exactly that many drawn shots (an end card not counted), and one with `input.addShots` false keeps to the script's own
+moments. Checks: exact_count (the drawn shots are shotCount), no_added_shots (with addShots false, every drawn shot is
+of one of the case's `moments`, word groups), coverage_added (with `coverage`, more drawn shots than the script's
+moments), with length and max_shot. A `refused` case (a count that cannot fit the length) is scored with no recording:
+the director must refuse it before the call (a wire that is never called) in words naming both fixes (refused). The
+others are recorded once on the owner's say (`record director.v20 --model opus --case count_exact_6_at_30 …`).
+
 Claude picks what each job is sent (features/pt-claude-picks.clan, `since` director.v21): a bare @key is its front,
 and everything else in reach comes in `input.offered` with its card. A case with `picks` scores picks_room,
 picks_reason, picks_expected (must, forbid, within, min, none, max_character) and no_duplicate_view, besides
@@ -93,6 +101,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
 import names  # noqa: E402
+import shotfit  # noqa: E402
 from director.base import PassthroughDirector  # noqa: E402
 from director.director import (CONTINUITY_WORDS, PLACE_WORDS, Director, DirectorError,  # noqa: E402
                                _given_words, _starts_with)
@@ -215,6 +224,18 @@ class Recording:
         return reply
 
 
+class NoCall:
+    """A wire for a case the director must refuse before calling the model: it notes a call, and answers nothing usable."""
+    api = "anthropic"
+
+    def __init__(self):
+        self.called = False
+
+    def send(self, **kw):
+        self.called = True
+        return Reply("{}", "ok", (0, 0))
+
+
 class Replay:
     api = "anthropic"
 
@@ -240,7 +261,7 @@ def answer(case: dict, data: dict, version: str, wire=None, model: str = MODELS[
     if version == "passthrough":  # never shown a picture
         try:
             return PassthroughDirector().direct({"op": case["op"], "input": inp, "jobId": case["id"]}, sheet)
-        except (DirectorError, ModelError) as e:  # the passthrough refuses too (a character with no frame)
+        except (DirectorError, ModelError, shotfit.CountRefused) as e:  # the passthrough refuses too (a character with no frame)
             return {"error": str(e)[:300]}
     try:
         d = director(wire, version, model)
@@ -270,6 +291,10 @@ def score(case: dict, out: dict) -> dict:
     """Each check: True passes. A refused answer fails every check (the relay falls back to the passthrough).
     `length` is what the director added beyond what the person gave (director._given_words: their words,
     and the shot's own text quoted as it is)."""
+    if case.get("refused"):
+        # Refused before the call (features/pt-step-controls.clan), in words that name each fix.
+        said = (out.get("error") or "").lower()
+        return {"refused": "error" in out and not out.get("called") and all(w in said for w in case["refused"])}
     if "error" in out:
         return {"valid": False}
     if case["op"] == "frame_edit":
@@ -464,6 +489,13 @@ def _score_shot_list(case: dict, out: dict) -> dict:
         res.update(_score_brief_plan(case, out, shots, texts))
     if case.get("max_shot_s"):
         res["max_shot"] = all((s.get("duration_s") or 0) <= case["max_shot_s"] for s in shots if s.get("kind") != "end_card")
+    drawn = [t for s, t in zip(shots, texts) if s.get("kind") != "end_card"]
+    if case["input"].get("shotCount"):
+        res["exact_count"] = len(drawn) == case["input"]["shotCount"]
+    if case.get("moments") and case["input"].get("addShots") is False:
+        res["no_added_shots"] = all(any(w in t for group in case["moments"] for w in group) for t in drawn)
+    if case.get("coverage"):
+        res["coverage_added"] = len(drawn) > len(case.get("moments") or [])
     if case.get("continuity"):
         sheet = out.get("continuity") or {}
         named = _words(" ".join(e.get("name") or "" for e in (sheet.get("people") or []) + (sheet.get("places") or [])))
@@ -524,6 +556,9 @@ def table(data: dict, versions: list[str]) -> dict[str, dict]:
                 continue
             if v == "passthrough":
                 job = answer(case, data, v)
+            elif case.get("refused"):  # never called, so scored with no recording
+                wire = NoCall()
+                job = {**answer(case, data, v, wire), "called": wire.called}
             else:
                 rec = recorded(v, case["id"])
                 if rec is None:
@@ -578,7 +613,8 @@ def main(argv=None) -> None:
 def unrecorded(data: dict) -> list[str]:
     """The cases no recording of a prompt they apply to has answered yet (director.v9 on: recorded on the owner's say)."""
     recorded_ids = {p.stem for d in RECORDED.glob("director.*") if d.is_dir() for p in d.glob("*.json")}
-    return [c["id"] for c in data["cases"] if c.get("since") and _number(c["since"]) >= 9 and c["id"] not in recorded_ids]
+    return [c["id"] for c in data["cases"] if c.get("since") and _number(c["since"]) >= 9 and c["id"] not in recorded_ids
+            and not c.get("refused")]
 
 
 if __name__ == "__main__":
