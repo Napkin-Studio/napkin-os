@@ -1391,13 +1391,13 @@ def _criterion_slides(st: dict, scoring: list) -> list:
         if spec.GRAPHICS and shown:   # deck-looks round 2: a readable slide (points at 16 pt and up), the rest in the notes and said on it
             shown = _fit_rows(shown[:CRITERION_POINTS_MAX], CRITERION_WORDS_MAX, lambda p: len(p["text"].split())) or shown[:1]
         title = ans.get("title") or name
-        if not shown:   # UAT 2026-12-10: a scored criterion with no material is a clear 'for you to fill' slide, one card per thing to supply
+        if not shown:   # UAT 2026-12-10: a scored criterion with no material is a clear 'for you to fill' slide
             needs = str(ans.get("needs") or "").strip()
             parts = fill_parts(needs) or ["the written answer to this criterion, from the agency's own material"]
             weight = str(c.get("weight") or "").strip()
             head = f"For you to fill: {name}" + (f" ({weight} of the score)" if weight else "")
-            sl = _slide("criterion_answer", head,
-                        [{"kind": "bullets", "items": [{"text": _fill_card(p_, "the agency supplies it"), "human": True} for p_ in parts]}],
+            sl = _slide("criterion_answer", head,   # UAT G6: one card for the one need, its own words whole (four cards read 'Proposed: roles.')
+                        [{"kind": "bullets", "items": [{"text": _fill_card(need_words(needs) or parts[0], "the agency supplies it"), "human": True}]}],
                         claims=[{"text": head, "refs": [c["ref"]], "basis": "sourced"}] if weight and c.get("ref") else None,   # the weight, cited to the buyer
                         status="needs_human", label=name[:80],
                         notes=f"For you to fill: nothing in the inputs answers '{name}'. Supply: {'; '.join(parts)}." + (f" The answer drafted: {title}" if title != name else ""))
@@ -1416,6 +1416,13 @@ def _criterion_slides(st: dict, scoring: list) -> list:
 
 #: The most cards a 'for you to fill' slide lists (fill_parts).
 FILL_PARTS_MAX = 5
+
+
+def need_words(needs: str) -> str:
+    """A stage's 'needs' line as one card's words: 'Supply a team document: named people, their roles ... and time commitment.' gives
+    'a team document: named people, their roles ... and time commitment' (the ask's verb dropped, never words of its own)."""
+    t = " ".join(str(needs or "").split()).strip().rstrip(".")
+    return re.sub(r"(?i)^(?:please\s+)?(?:supply|provide|give|send|share|add)\s+", "", t)
 
 
 def fill_parts(needs: str) -> list:
