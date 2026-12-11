@@ -27,8 +27,8 @@ import type { BrandPayload } from './swatches'
 import { countRefs, kindOfRole, type RefKind, type RefLimits } from './refBudget'
 import { landingWhy } from '../jobs/landing'
 import { ratioInWords } from '../jobs/ratioInWords'
-import { boardFrame, fitInto, holdFields, reserveFields, tellFull, withFields } from './boards/fitting'
-import { BOARD_CLEAR, BOARD_PAD, nearestFree } from '../../../canvas-engine/src'
+import { blockersOf, boardFrame, contentsOfUnit, fitInto, holdFields, reserveFields, tellFull, withFields } from './boards/fitting'
+import { BOARD_CLEAR, BOARD_PAD, growToHold, nearestFree } from '../../../canvas-engine/src'
 import { bringIntoView, newBoard } from './boards/boards'
 import { boardForRole, placeOnBoard, roleOfElement } from './boards/arrange'
 import { elementOfEnd } from './nodes/nodes'
@@ -57,6 +57,8 @@ export const OTHER_VIEWS: View[] = ['three-quarter', 'side', 'back']
 const NODE = { w: 300, h: 400 }
 /** Room above a cast board's row for its label (the key chip and the row label, over the row above's name chips). */
 const ROW_LABEL_ROOM = 80
+/** The gap between pictures side by side in a cast row (the views' gap). */
+const ROW_GAP = 40
 
 /** What a Generate on this selection would send, for the popover to show before it goes. */
 export interface GeneratePreview {
@@ -1066,16 +1068,93 @@ export class CanvasController {
     this.reveal([gen.id])
   }
 
+  /**
+   * The Producer's cast board laid out as rows (features/pt-producer.clan; live test 2026-12-11: the fronts of three people
+   * shared one row, a person's views landed after someone else's front, and another's formed a row with no front). Each row
+   * is its pictures side by side in the order given (a person's front, then three-quarter, side and back; or the wides of
+   * the places), with room above it for its label and under the last for the name chips. `own`: the run made the board, so
+   * it fits its rows (`slots` keeps room for what comes later: four pictures a row, a row a person), a gap a redo left
+   * closes, and it moves to free canvas when it cannot be that size where it is; on someone's own board the rows go under
+   * what is there, which never moves, and the board grows where it can. Node ids not on the canvas are passed by.
+   */
+  arrangeCast(frameId: string, rows: readonly (readonly string[])[], opts: { own: boolean; slots?: { cols: number; rows: number } }) {
+    const els = this.els()
+    const frame = boardFrame(els, frameId)
+    if (!frame) return
+    const live = rows.map((r) => r.map((id) => this.nodeEl(id)).filter((e): e is El => !!e && !e.isDeleted)).filter((r) => r.length)
+    if (!live.length) return
+    const mine = new Set(live.flat().map((e) => e.id))
+    for (const m of contentsOfUnit(els, [...mine])) mine.add(m.id)
+    const follows = (e: El) => e.type === 'arrow' || e.type === 'line' || cd(e)?.kind === 'link' || cd(e)?.kind === 'provenance'
+    const others = alive(els).filter((e) => e.frameId === frameId && !mine.has(e.id) && !follows(e))
+    // Where the rows start: under the board's title and tag, or under what someone put on it.
+    const floor = others.length ? Math.max(...others.map((e) => e.y + e.height)) + ROW_GAP : frame.y
+    const left = frame.x + BOARD_PAD.x
+    const at = new Map<string, { x: number; y: number }>()
+    let y = floor
+    let wide = 0
+    for (const row of live) {
+      y += ROW_LABEL_ROOM
+      let x = left
+      for (const e of row) {
+        at.set(e.id, { x, y })
+        x += e.width + ROW_GAP
+      }
+      wide = Math.max(wide, x - ROW_GAP - left)
+      y += Math.max(...row.map((e) => e.height))
+    }
+    // Room kept for what comes later, in the size of the pictures there.
+    const cell = { w: live[0][0].width, h: live[0][0].height }
+    const slots = opts.slots
+    if (slots) {
+      wide = Math.max(wide, slots.cols * cell.w + (slots.cols - 1) * ROW_GAP)
+      y = Math.max(y, floor + slots.rows * (ROW_LABEL_ROOM + cell.h))
+    }
+    const need = { x: frame.x, y: frame.y, w: wide + 2 * BOARD_PAD.x, h: y - frame.y + BOARD_PAD.bottom }
+    const skip = new Set([...mine, ...others.map((e) => e.id)])
+    const blockers = blockersOf(els, frameId, skip)
+    const clear = (r: { x: number; y: number; w: number; h: number }) => !blockers.some((b) =>
+      r.x < b.x + b.w + BOARD_CLEAR && b.x < r.x + r.w + BOARD_CLEAR && r.y < b.y + b.h + BOARD_CLEAR && b.y < r.y + r.h + BOARD_CLEAR)
+    let box = opts.own ? need : { x: frame.x, y: frame.y, w: Math.max(frame.width, need.w), h: Math.max(frame.height, need.h) }
+    let dx = 0
+    let dy = 0
+    if (!clear(box)) {
+      if (opts.own) {
+        // The run's own board moves whole to the nearest free canvas at its new size.
+        const to = nearestFree(box, blockers, { margin: BOARD_CLEAR })
+        dx = to.x - box.x
+        dy = to.y - box.y
+        box = { ...box, x: to.x, y: to.y }
+      } else {
+        const g = growToHold({ x: frame.x, y: frame.y, w: frame.width, h: frame.height }, [{ x: left, y: frame.y + BOARD_PAD.top, w: wide, h: y - frame.y - BOARD_PAD.top }], blockers)
+        box = g ?? { x: frame.x, y: frame.y, w: frame.width, h: frame.height }
+      }
+    }
+    const fields = new Map<string, Partial<El>>()
+    for (const [id, p] of at) fields.set(id, { x: p.x + dx, y: p.y + dy, frameId })
+    if (dx || dy) for (const e of others) fields.set(e.id, { x: e.x + dx, y: e.y + dy })
+    for (const row of live) for (const e of row) {
+      const p = at.get(e.id)!
+      for (const m of contentsOfUnit(els, [e.id])) if (!fields.has(m.id)) fields.set(m.id, { x: m.x + p.x + dx - e.x, y: m.y + p.y + dy - e.y })
+    }
+    if (box.x !== frame.x || box.y !== frame.y || box.w !== frame.width || box.h !== frame.height) fields.set(frameId, { x: box.x, y: box.y, width: box.w, height: box.h })
+    const moved = [...fields].some(([id, f]) => { const e = els.find((x) => x.id === id); return !!e && Object.entries(f).some(([k, v]) => (e as unknown as Record<string, unknown>)[k] !== v) })
+    if (moved) this.setEls(withFields(this.canvas, els, fields))
+  }
+
   /** The first board for this purpose (Characters, Locations) and its frame, made beside the others (the document's board
    *  first, then its frame, as + New board does) when there is none. */
-  async boardFor(purpose: 'character' | 'location'): Promise<{ boardId: string; frameId: string; made: boolean }> {
+  async boardFor(purpose: 'character' | 'location', slots?: { cols: number; rows: number }): Promise<{ boardId: string; frameId: string; made: boolean }> {
     const there = boardForRole(this.els(), this.doc(), purpose)
     const id = (there?.customData as { id?: string } | undefined)?.id
     if (there && id) return { boardId: id, frameId: there.id, made: false }
     // Where + New board puts one, moved to the nearest free canvas (live test 2026-12-11: Locations landed under the Script
     // node), at a size for a row: a person's front and views, or a few wides.
     const probe = newBoard(this.canvas, this.doc(), {})
-    const size = purpose === 'character' ? { w: 4 * NODE.w + 3 * 40 + 2 * BOARD_PAD.x, h: 520 } : { w: 3 * NODE.w + 2 * 40 + 2 * BOARD_PAD.x, h: 300 }
+    // Sized for what will land on it (`slots`: pictures a row, rows), as arrangeCast lays it out.
+    const cell = nodeSize(purpose === 'character' ? { w: 4, h: 5 } : { w: 16, h: 9 })
+    const want = slots ?? (purpose === 'character' ? { cols: 4, rows: 1 } : { cols: 3, rows: 1 })
+    const size = { w: want.cols * cell.w + (want.cols - 1) * ROW_GAP + 2 * BOARD_PAD.x, h: want.rows * (ROW_LABEL_ROOM + cell.h) + BOARD_PAD.bottom }
     const kind = (e: El) => (e.customData as { kind?: string } | undefined)?.kind
     const avoid = alive(this.els()).filter((e) => e.type !== 'arrow' && e.type !== 'line' && kind(e) !== 'link' && kind(e) !== 'provenance' && (!e.frameId || kind(e) === 'board'))
       .map((e) => ({ x: e.x, y: e.y, w: e.width, h: e.height }))

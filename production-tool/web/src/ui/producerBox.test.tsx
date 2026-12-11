@@ -29,9 +29,10 @@ afterEach(() => {
 
 const withFlag = (on: boolean): Config => ({ ...CONFIGS.live, flags: { ...CONFIGS.live.flags, producer: on } })
 
-async function mount(opts: { flag?: boolean; linked?: boolean; run?: (d: ProductionDocument) => ProducerRun } = {}) {
+async function mount(opts: { flag?: boolean; linked?: boolean; run?: (d: ProductionDocument) => ProducerRun; project?: string; seed?: (d: ProductionDocument) => void } = {}) {
   const doc = snapshotDoc()
   if (opts.linked !== false) await systemUpdate(doc, (d) => { addScene(d, 'Maeve pours the tea.') })
+  if (opts.seed) await systemUpdate(doc, opts.seed)
   const ui = new SnapshotStore<UiState>({ ...initialUi(), configChoice: 'remote' })
   if (opts.run) {
     const r = opts.run(doc.get())
@@ -42,7 +43,7 @@ async function mount(opts: { flag?: boolean; linked?: boolean; run?: (d: Product
   const el = document.createElement('div')
   document.body.appendChild(el)
   const videoId = mainVideo(doc.get())!.id
-  const shell = { index: { get: () => ({ name: 'Stay a while' }), subscribe: () => () => {} } }
+  const shell = { index: { get: () => ({ name: opts.project ?? 'Stay a while' }), subscribe: () => () => {} } }
   const render = () => act(() => {
     root ??= createRoot(el)
     root.render(createElement(ShellContext.Provider, { value: shell as never },
@@ -92,7 +93,7 @@ describe('the Film card: Make it for me', () => {
     const box = m.box()!
     expect(box.querySelector('.row .faint')?.textContent).toBe('Stay a while')
     expect([...box.querySelectorAll('.pb-step b')].map((x) => x.textContent)).toEqual(['Write the script', 'Plan the shots', 'Make the cast and sets', 'Draw every frame', 'Check every picture'])
-    expect(box.textContent).toContain('Stops before clips. How many people, places and frames shows here once the shots are planned.')
+    expect(box.textContent).toContain('Stops before clips. How many characters, places and frames shows here once the shots are planned.')
     expect(box.textContent).not.toMatch(/\$|cost|price/i)
     expect(button(box, /^Cancel$/)).toBeDefined()
     expect(button(box, /^Go$/)).toBeDefined()
@@ -235,6 +236,51 @@ describe('the Film card: Make it for me', () => {
     }
     expect(tagOf(v3)).toBe('Needs your call')
     expect(tagOf(v2)).toBeNull()
+    // While the Producer holds a Film (round 3: the tag flashed right after Carry on), it asks nothing.
+    act(() => ui.update((u) => { u.producer = run(doc.get(), { videoId: v3, stage: 'script' }) }))
+    expect(tagOf(v3)).toBeNull()
+    act(() => ui.update((u) => { u.producer = run(doc.get(), { videoId: v3, stage: 'script', stopped: {} }) }))
+    expect(tagOf(v3)).toBeNull()
+  })
+
+  it('before Go, the box names the film by its short name, never the long project title (round 3)', async () => {
+    const m = await mount({
+      project: 'Harbour Tea - Stay a while (Producer live test 3)',
+      seed: (d) => {
+        const t = newId('text')
+        d.texts ??= {}
+        d.texts[t] = { id: t, v: 1, field_v: {}, node: 'el_line', words: "Harbour Tea, 'Stay a while'. A 20-second film." }
+        const l = newId('link')
+        d.links[l] = { id: l, v: 1, field_v: {}, from: { kind: 'text', id: t }, to: { kind: 'video', id: mainVideo(d)!.id }, role: 'note' }
+      },
+      run: (d) => run(d, { reviewing: true }),
+    })
+    expect(m.box()!.querySelector('.row .faint')?.textContent).toBe('Stay a while')
+  })
+
+  it('counts a clip as ready once its take has landed, in the cut or not (round 3: "Clips 0 of 4 ready" with clip 1 there)', async () => {
+    const m = await mount({
+      seed: (d) => {
+        addShots(d, [planned('One.'), planned('Two.')])
+        const shot = shotsOf(d)[0]
+        const g = newId('gen')
+        d.generations[g] = { id: g, v: 1, field_v: {}, kind: 'clip', shot_ids: [shot.id], state: 'ready', created_at: '', by: 'human:p' } as never
+      },
+    })
+    expect(m.card().textContent).toContain('Clips 1 of 2 ready')
+  })
+
+  it('the box says what it is making in words: "making the lighthouse interior", never a raw handle', async () => {
+    const m = await mount({
+      run: (d) => {
+        const j = newId('job')
+        d.jobs[j] = { id: j, v: 1, field_v: {}, op: 'generate', state: 'running', started_by: 'human:p', tenant_id: 't', nonce: 'n', crew: 'fin', parent_ids: [], input_hashes: [], created_at: '' } as never
+        return run(d, { stage: 'cast', items: [{ id: 'ref:interior:wide', kind: 'reference', key: 'interior', variant: 'wide', role: 'location', of: 'Lighthouse, West Coast of Ireland (interior)', expect: '', tries: [{ job: j }] }] })
+      },
+    })
+    expect(m.box()!.querySelector('.row .faint')?.textContent).toBe('making the lighthouse interior')
+    expect(m.card().textContent).toContain('The Producer is making the lighthouse interior')
+    expect(m.el.textContent).not.toMatch(/@interior/)
   })
 
   it('minimises to a pill and opens again', async () => {

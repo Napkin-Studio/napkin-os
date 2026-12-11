@@ -9,8 +9,8 @@ import { useConfig, useDoc, useJobsTick, useServices, useUi } from '../app/conte
 import { canvasActions } from '../canvas/chrome/actions'
 import type { ProducerItem } from '../doc/ui'
 import {
-  carryOn, checkedWords, clipsBlocked, closeProducer, continueToClips, filmInputs, goProducer, itemName, madeWords, PRODUCER_STEPS, producerDoing,
-  producerView, standing, stopProducer, usedWords, usedYours, type ProducerRow,
+  capFirst, carryOn, checkedWords, clipsBlocked, closeProducer, continueToClips, filmInputs, goProducer, itemWords, madeWords, PRODUCER_STEPS, producerDoing,
+  producerView, shortName, standing, stopProducer, usedWords, usedYours, type ProducerRow,
 } from '../jobs/producer'
 import { producerCanvas } from '../jobs/producerCanvas'
 import { currentFrame, shotNumber, storyboardOfVideo } from '../model/selectors'
@@ -75,7 +75,8 @@ function Box({ onMinimise }: { onMinimise: () => void }) {
   const sbName = sb0 && !sb0.implicit ? chrome.title(sb0.title, 'Storyboard', project) : undefined
   const v = producerView(doc, run)
   const film = doc.videos[run.videoId]
-  const title = sbName && sbName !== 'Storyboard' && run.videoId === mainVideo(doc)?.id ? sbName : chrome.title(film?.title, 'Film', project)
+  // The film's short name first, before Go too (live test 2026-12-11: the box said the whole project title).
+  const title = shortName(doc, run) ?? (sbName && sbName !== 'Storyboard' && run.videoId === mainVideo(doc)?.id ? sbName : chrome.title(film?.title, 'Film', project))
   const making = !run.reviewing && !run.stopped && run.stage !== 'done'
   const sub = run.reviewing ? title : run.stopped ? 'stopped' : run.stage === 'done' ? 'done'
     : v.frameNow ? `frame ${v.frameNow} of ${v.frames.length}` : producerDoing(doc, run)
@@ -105,7 +106,7 @@ function Box({ onMinimise }: { onMinimise: () => void }) {
       <>
         {used && <span className="faint pb-from">{used}</span>}
         <ol className="pb-plan">{steps.map((r) => <Row key={r.key} r={r} />)}</ol>
-        <div className="pb-stopline">Stops before clips. How many people, places and frames shows here once the shots are planned.</div>
+        <div className="pb-stopline">Stops before clips. How many characters, places and frames shows here once the shots are planned.</div>
         {err}
         <div className="row wrap pb-acts">
           <button type="button" className="btn sm ghost" disabled={busy} onClick={act(() => stopProducer(services))} title="Make nothing">Cancel</button>
@@ -173,7 +174,7 @@ function FlagCard({ doc, it, storyboardId }: { doc: ProductionDocument; it: Prod
   const redoFailed = !!it.tries.at(-1)?.failed || ['failed', 'cancelled'].includes(doc.jobs[it.tries.at(-1)?.job ?? '']?.state ?? '')
   const sha = it.kind === 'frame' ? (it.shotId ? currentFrame(doc, it.shotId)?.asset : undefined) : shown ? doc.jobs[shown.job]?.outputs?.[0] : undefined
   const url = useBlobUrl(sha)
-  const what = it.kind === 'frame' ? `Frame ${shotNumber(doc, it.shotId)}` : itemName(doc, it)
+  const what = it.kind === 'frame' ? `Frame ${shotNumber(doc, it.shotId)}` : capFirst(itemWords(doc, it))
   const problem = checked?.problems?.[0]
   const show = () => {
     // The frame is outlined with CHECK on its storyboard (cards.tsx FrameTile): the storyboard is selected and in view.

@@ -19,7 +19,7 @@ import { cameraLabel } from '../../jobs/frameEdit'
 import { askOf } from '../../jobs/runner'
 import { planAskOn } from './planAsk'
 import { isRunning, jobAt } from '../../jobs/select'
-import { beatsOf, currentFrame, currentRender, currentTake, mainScript, mainStoryboard, mainVideo, scenesOf, scriptOfStoryboard, scriptText, shotsOf, staleList, storyboardOfScript, storyboardOfVideo, videoOfStoryboard } from '../../model/selectors'
+import { beatsOf, currentFrame, currentRender, currentTake, mainScript, mainStoryboard, mainVideo, scenesOf, scriptOfStoryboard, scriptText, shotsOf, staleList, storyboardOfScript, storyboardOfVideo, takesOf, videoOfStoryboard } from '../../model/selectors'
 import type { ProductionDocument, Shot, Suggestion } from '../../contracts/types'
 import { InputsStrip } from '../../stages/InputsStrip'
 import { isEmptyNode } from './nodes'
@@ -233,7 +233,9 @@ export function VideoCard({ id, onOpen, openButton }: { id?: string; onOpen: () 
   const sb = storyboardOfVideo(doc, video?.id)
   const shots = sb ? shotsOf(doc, sb.id) : []
   const clipShots = shots.filter((s) => s.kind !== 'end_card')
-  const ready = clipShots.filter((s) => !!currentTake(doc, s.id, video?.id)).length
+  // A clip is ready once a take of it has landed, in the cut or not: in the rooms a landed take waits in the Bin until the
+  // person places it (jobs/wire.ts inCut), and the card said "Clips 0 of 4 ready" with clip 1 there (live test 2026-12-11).
+  const ready = clipShots.filter((s) => !!currentTake(doc, s.id, video?.id) || takesOf(doc, s.id).length > 0).length
   const render = video ? currentRender(doc, video.id) : undefined
   const poster = render ? undefined : shots.map((s) => currentFrame(doc, s)?.asset).find(Boolean)
   const url = useBlobUrl(poster)
@@ -259,7 +261,10 @@ export function VideoCard({ id, onOpen, openButton }: { id?: string; onOpen: () 
   // "Needs your call" only for the Director agent's questions (live test 2026-12-11: the tag stayed after a line was linked
   // and the question had gone).
   const start = video ? promptState(doc, 'video', video.id) : null
-  const asking = !planning && !!video && !!chrome.PromptStart && isEmptyNode(doc, 'video', video.id) && (!sb || !!waitsOnScriptAsk(doc, video.id)) && !!start
+  // While the Producer holds this Film (from Make it for me until its box closes), the Film asks nothing: the run writes the
+  // film from what is linked (live test 2026-12-11: "Needs your call" flashed on the card right after Carry on).
+  const held = !!video && ui.producer?.videoId === video.id
+  const asking = !held && !planning && !!video && !!chrome.PromptStart && isEmptyNode(doc, 'video', video.id) && (!sb || !!waitsOnScriptAsk(doc, video.id)) && !!start
   const question = asking && (start?.show === 'video-block' || start?.show === 'video-script')
   // Pro mode (features/pt-producer.clan): Make it for me at the card's foot; the card grows to hold it.
   const pro = useProducerOn() && !!video

@@ -252,6 +252,9 @@ export interface ProducerRun {
   viewsListed?: boolean
   /** How many people and places the sheet has that the run makes pictures of. */
   cast?: { people: number; places: number }
+  /** How many lines the script had when the run kept it: the one count the box says (planning moves a scene's words into
+   *  the shots, so the script's own lines shrink after; live test 2026-12-11 said 9 lines, then 5). */
+  lines?: number
   items: ProducerItem[]
 }
 

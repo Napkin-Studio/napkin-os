@@ -2,24 +2,30 @@
 // relay; a stand-in canvas that records where pictures go.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { rankBetween } from '../../../clan-store/src'
-import type { Board, JobRequest, ProductionDocument } from '../contracts/types'
+import type { Board, JobInputRef, JobRequest, ProductionDocument } from '../contracts/types'
 import { SnapshotDocumentStore, SnapshotStore, systemUpdate, updateDoc } from '../doc/store'
 import { putBlob } from '../lib/blobs'
-import { initialUi, type ProducerRun, type UiState } from '../doc/ui'
+import { initialUi, type ProducerItem, type ProducerRun, type UiState } from '../doc/ui'
 import type { DocumentStore } from '../doc/types'
 import { newId } from '../lib/ulid'
 import { currentFrame, jobsList, mainStoryboard, mainVideo, refNamed, scriptText, shotsOf } from '../model/selectors'
 import { MockRelay, type MockRenderer } from '../relay/mock'
 import { RelayError } from '../relay'
-import { addRef, addScene, addShots, planned, snapshotDoc } from '../test/jobFixtures'
+import { addKey, addRef, addScene, addShots, planned, snapshotDoc } from '../test/jobFixtures'
 import { MAYA, modelStore, seedStages } from '../test/model'
 import { newBrief } from '../brief/model'
 import { checkOfInput, type CheckInput, type PictureCheck } from './check'
 import { startFollow } from './follow'
 import { drawFrame, type FrameDeps } from './frames'
+import { lookShot, names } from './looks'
+import { CanvasController } from '../canvas/controller'
+import { producerCanvasOf } from '../canvas/producerCanvas'
+import type { El } from '../canvas/scene'
+import { FakeCanvas } from '../test/fakeCanvas'
+import type { Services } from '../app/context'
 import {
-  carryOn, closeProducer, continueProducer, continueToClips, filmInputs, frameExpect, goProducer, itemState, keyOfName, onlySentNames, openProducer, personWords,
-  placeWords, PLAN_WORDS, producerBlocked, producerDoing, producerView, reopenLast, shortName, stopProducer, usedYours,
+  carryOn, castKeys, closeProducer, continueProducer, continueToClips, filmInputs, frameExpect, goProducer, itemState, itemWords, keyOfName, onlySentNames, openProducer, personWords,
+  placeSaid, placeWords, PLAN_WORDS, producerBlocked, producerDoing, producerView, reopenLast, shortName, shotRefFilter, stopProducer, usedYours, viewItems,
 } from './producer'
 import { producerCanvas, type ProducerCanvas } from './producerCanvas'
 import { JobRunner } from './runner'
@@ -56,6 +62,7 @@ function fakeCanvas(doc: DocumentStore, placed: Placed[] = []): ProducerCanvas {
     },
     placeReference: (frameId, jobId, name) => void placed.push({ kind: 'reference', frameId, key: name.key, variant: name.variant, ids: [jobId] }),
     placeViews: (key, views, ids) => void placed.push({ kind: 'views', key, ids: views.map((v) => ids[v]!) }),
+    arrange: () => {},
     settle: (old, next) => void placed.push({ kind: 'settle', ids: [old, next] }),
     remove: (id) => void placed.push({ kind: 'remove', ids: [id] }),
     placeholders: () => [],
@@ -66,7 +73,7 @@ function fakeCanvas(doc: DocumentStore, placed: Placed[] = []): ProducerCanvas {
   }
 }
 
-async function setup(opts: { check?: (c: CheckInput, req: JobRequest) => PictureCheck | undefined; script?: string } = {}) {
+async function setup(opts: { check?: (c: CheckInput, req: JobRequest) => PictureCheck | undefined; script?: string; canvas?: (deps: FrameDeps) => ProducerCanvas } = {}) {
   let t = 1_000_000
   let renders = 0
   const renderer: MockRenderer = {
@@ -85,7 +92,7 @@ async function setup(opts: { check?: (c: CheckInput, req: JobRequest) => Picture
 
   // The canvas, as the run sees it: boards in the document, every placement written down.
   const placed: Placed[] = []
-  const canvas = fakeCanvas(doc, placed)
+  const canvas = opts.canvas?.(deps) ?? fakeCanvas(doc, placed)
   off = producerCanvas.register(canvas)
 
   let current = runner
@@ -438,7 +445,7 @@ describe('one run per film', () => {
     await s.go()
     await s.settle()
     const run = s.run() as ProducerRun
-    expect(run.stopped?.reason).toMatch(/@harbour_wide: .*spending limit/)
+    expect(run.stopped?.reason).toMatch(/^The harbour: .*spending limit/)
     expect(run.stage).toBe('cast')
     // What was made stays, named.
     expect(refNamed(s.doc.get(), 'maeve_front')?.asset).toBeDefined()
@@ -495,6 +502,9 @@ describe('the script', () => {
     const plan = jobsList(d).find((j) => j.op === 'shot_list')!
     expect(ui.get().jobs[plan.id].request!.input.script).toMatch(/kettle|lighthouse|Stay a while/i)
     expect(shotsOf(d, run.storyboardId).length).toBeGreaterThan(0)
+    // The box says the script's lines as it was kept (round 3: 9 lines while planning, 5 after).
+    expect(run.lines).toBeGreaterThan(0)
+    expect(producerView(d, run).rows.find((r) => r.key === 'script')!.sub).toBe(`${run.lines} ${run.lines === 1 ? 'line' : 'lines'}, kept on the Script node.`)
   })
 })
 
@@ -702,6 +712,181 @@ describe('names', () => {
     await s.go()
     await s.settle()
     expect(refs(s)).toEqual(expect.arrayContaining(['tom2_front', 'tom_front']))
+  })
+})
+
+// Round 3 (2026-12-11), on invented material: a shot of Nora alone said "an old kettle", and Old Sam's look and four
+// pictures went with its frame; Sam got views for being in one shot; the places got long keys.
+describe('live test round 3 (2026-12-11)', () => {
+  /** Nora in two shots, Pepper the dog and Old Sam in one, each with a picture the run made, as the plan again names them. */
+  function cast() {
+    const d = structuredClone(snapshotDoc().get()) as ProductionDocument
+    addShots(d, [
+      planned('Inside, an old kettle hums on the stove. Nora pours two mugs of tea.'),
+      planned('Pepper, her scruffy terrier, trots to the window. Out on the water, Old Sam raises a hand from his boat.'),
+      planned('Nora lifts her mug to him and settles into her chair.'),
+    ])
+    const sb = mainStoryboard(d)!
+    sb.continuity = { people: [
+      { name: 'Nora', look: 'a woman in her sixties', props: 'two mugs of tea' },
+      { name: 'Pepper', look: 'a scruffy terrier' },
+      { name: 'Old Sam', look: 'a fisherman with a white beard', props: 'his boat' },
+    ] }
+    const key = (k: string, label: string) => {
+      const e = addKey(d, k)
+      const r = addRef(d, k, 'front', `sha256:${k.padEnd(64, '0')}`)
+      r.label = label
+      return e.id
+    }
+    const [nora, pepper, sam] = [key('nora', 'Nora'), key('pepper', 'Pepper'), key('sam', 'Old Sam')]
+    const [s1, s2, s3] = shotsOf(d)
+    Object.assign(d.shots[s1.id], { refs: [nora], direction: 'Shows @nora.' })
+    Object.assign(d.shots[s2.id], { refs: [pepper, sam], direction: 'Shows @pepper, @sam.' })
+    Object.assign(d.shots[s3.id], { refs: [nora], direction: 'Shows @nora.' })
+    const item = (k: string, of: string): ProducerItem => ({ id: `ref:${k}:front`, kind: 'reference', key: k, variant: 'front', role: 'character', of, expect: '', tries: [] })
+    const run = { items: [item('nora', 'Nora'), item('pepper', 'Pepper'), item('sam', 'Old Sam')] }
+    return { d: d as ProductionDocument, sb, run, shots: shotsOf(d) }
+  }
+
+  it('a person is in a shot when it @-names them: no look and no pictures of anyone else, whatever its words say', () => {
+    const { d, sb, run, shots } = cast()
+    // "an old kettle" is not Old Sam.
+    expect(names(shots[0], 'Old Sam')).toBe(false)
+    expect(names(shots[1], 'Old Sam')).toBe(true)
+    const e = frameExpect(d, sb.id, shots[0])
+    expect(e).toMatch(/Look: Nora, a woman in her sixties\./)
+    expect(e).not.toMatch(/Sam|Pepper/)
+    const js = { id: shots[0].id, kind: 'shot' as const, duration_s: 5, camera: shots[0].camera, action: shots[0].action ?? '', direction: shots[0].direction, refs: [] }
+    const dir = lookShot(d, sb.id, shots[0], js).direction ?? ''
+    expect(dir).toMatch(/Look: Nora/)
+    expect(dir).not.toMatch(/Old Sam|his boat/)
+    const keep = shotRefFilter(d, run, shots[0])
+    const ref = (name: string): JobInputRef => ({ id: name, name, role: 'character', kind: 'generated', asset: { sha256: `sha256:${'0'.repeat(64)}`, url: 'u', mime: 'image/png' } })
+    expect(['nora_front', 'nora_side', 'sam_front', 'sam_back', 'pepper_front'].filter((n) => keep(ref(n)))).toEqual(['nora_front', 'nora_side'])
+    expect(['nora_front', 'sam_front', 'pepper_front'].filter((n) => shotRefFilter(d, run, shots[1])(ref(n)))).toEqual(['sam_front', 'pepper_front'])
+  })
+
+  it('views go to who the shots @-name twice or more: Old Sam, named once, gets none', () => {
+    const { d, sb, run } = cast()
+    expect(viewItems(d, run, sb.id).map((i) => i.id).sort()).toEqual(['ref:nora:back', 'ref:nora:side', 'ref:nora:three-quarter'])
+  })
+
+  it('places get short keys that tell them apart; people their first name', () => {
+    expect(castKeys(['Lighthouse, West Coast of Ireland (exterior)', 'Lighthouse, West Coast of Ireland (interior)'], 'location')).toEqual(['exterior', 'interior'])
+    expect(castKeys(["Nora's kitchen", 'The cliffs above the harbour', 'West coast cliffs'], 'location')).toEqual(['kitchen', 'harbourcliffs', 'westcliffs'])
+    expect(castKeys(['Harbour wall', 'Lamp room'], 'location')).toEqual(['harbourwall', 'lamproom'])
+    expect(castKeys(['Old Sam', 'Nora', 'Pepper', 'Dr. Ana Ruiz'], 'character')).toEqual(['sam', 'nora', 'pepper', 'ana'])
+    for (const k of castKeys(['A very long name of a place that goes on and on', '12 Main Street'], 'location')) expect(k).toMatch(/^[a-z][a-z0-9]{1,23}$/)
+  })
+
+  it('the box says what it is making in words, never a raw handle', () => {
+    const d = structuredClone(snapshotDoc().get()) as ProductionDocument
+    expect(placeSaid('Lighthouse, West Coast of Ireland (interior)')).toBe('the lighthouse interior')
+    expect(placeSaid("Nora's kitchen")).toBe("Nora's kitchen")
+    expect(itemWords(d, { id: 'x', kind: 'reference', key: 'interior', expect: '', variant: 'wide', role: 'location', of: 'Lighthouse, West Coast of Ireland (interior)', tries: [] })).toBe('the lighthouse interior')
+    expect(itemWords(d, { id: 'y', kind: 'reference', key: 'sam', expect: '', variant: 'side', view: 'side', role: 'character', of: 'Old Sam', tries: [] })).toBe("Old Sam's side view")
+    expect(itemWords(d, { id: 'z', kind: 'reference', key: 'pepper', expect: '', variant: 'front', role: 'character', of: 'Pepper', tries: [] })).toBe('Pepper')
+  })
+
+  it('the script\'s line count is the one it had when it was kept, whatever planning leaves on the script', () => {
+    const d = structuredClone(snapshotDoc().get()) as ProductionDocument
+    const scriptId = Object.keys(d.scripts)[0]
+    const run = { id: 'r', videoId: mainVideo(d)!.id, startedAt: '', stage: 'frames', scriptId, lines: 9, made: { script: true, boards: {} }, reused: [], items: [] } as unknown as ProducerRun
+    expect(producerView(d, run).rows.find((r) => r.key === 'script')!.sub).toBe('9 lines, kept on the Script node.')
+  })
+
+  it('a dog is a character, never a person, in the box\'s words', () => {
+    const d = structuredClone(snapshotDoc().get()) as ProductionDocument
+    const run = { id: 'r', videoId: mainVideo(d)!.id, startedAt: '', stage: 'cast', made: { boards: {} }, reused: [], cast: { people: 3, places: 2 }, items: [{ id: 'ref:pepper:front', kind: 'reference', key: 'pepper', variant: 'front', role: 'character', of: 'Pepper', tries: [] }] } as unknown as ProducerRun
+    const sub = producerView(d, run).rows.find((r) => r.key === 'cast')?.sub ?? ''
+    expect(sub).toMatch(/^3 characters, 2 places/)
+    expect(sub).not.toMatch(/person|people/)
+    expect(personWords({ name: 'Pepper', look: 'a scruffy terrier' }, 'pepper').expect).not.toMatch(/person/i)
+  })
+})
+
+// The cast boards through the real canvas controller and board fitting (round 3: the fronts of three people shared one row,
+// Maeve's views came after Tom's front, Tom's views made a row of their own above with no front, and the labels sat over
+// the wrong pictures; the stand-in canvas above only wrote placements down, so its tests passed).
+describe('the cast boards, laid out by the real canvas', () => {
+  const SCRIPT3 = [
+    'Maeve, a woman in her sixties with a yellow raincoat, walks along the quay.',
+    'Pepper, a small dog with a scruffy coat, trots to the window.',
+    'Maeve pours the tea at the window.',
+    'Tom, an old man with a white beard, waves from his boat.',
+  ].join(' ')
+
+  /** The real controller on a canvas of plain objects; under each board it makes, something it cannot grow onto (the
+   *  Storyboard node sat right under the Characters board in round 3). */
+  function realCanvas(adapter: FakeCanvas) {
+    return (deps: FrameDeps) => {
+      const services = { ...deps, project: { canvasKey: 'k' } } as unknown as Services
+      const ctrl = new CanvasController(adapter, services)
+      const real = producerCanvasOf(ctrl)
+      return {
+        ...real,
+        async board(purpose: 'character' | 'location', slots?: { cols: number; rows: number }) {
+          const b = await real.board(purpose, slots)
+          const f = adapter.els.find((e) => e.id === b.frameId)!
+          adapter.els.push({ id: `under_${purpose}`, type: 'rectangle', x: f.x, y: f.y + f.height + 30, width: f.width, height: 600, isDeleted: false, frameId: null, customData: { kind: 'storyboard', id: `sb_${purpose}` } } as unknown as El)
+          return b
+        },
+      } satisfies ProducerCanvas
+    }
+  }
+
+  const el = (a: FakeCanvas, id: string) => a.els.find((e) => !e.isDeleted && (e.id === id || (e.customData as { id?: string } | undefined)?.id === id))
+  const overlap = (p: El, q: El) => p.x < q.x + q.width && q.x < p.x + p.width && p.y < q.y + q.height && q.y < p.y + p.height
+
+  it('one row a person: the front first, then their three-quarter, side and back, each row with room for its label', async () => {
+    const adapter = new FakeCanvas()
+    const s = await setup({ script: SCRIPT3, canvas: realCanvas(adapter) })
+    await s.go()
+    await s.settle()
+    const d = s.doc.get()
+    const chars = s.run()!.made.boards.character!
+    const frame = el(adapter, chars.frameId)!
+    const pic = (name: string) => el(adapter, refNamed(d, name)!.node!)!
+    const people = ['maeve', 'pepper', 'tom'].filter((k) => refNamed(d, `${k}_front`))
+    expect(people).toEqual(['maeve', 'pepper', 'tom'])
+    const rows = people.map((k) => ['front', 'three-quarter', 'side', 'back'].filter((v) => refNamed(d, `${k}_${v}`)).map((v) => pic(`${k}_${v}`)))
+    // Maeve is in two shots: her row is her front and three views; the others have their front alone.
+    expect(rows.map((r) => r.length)).toEqual([4, 1, 1])
+    for (const r of rows) {
+      // One row, the front first, the views after it in order, on the Characters board and inside it.
+      expect(new Set(r.map((e) => e.y)).size).toBe(1)
+      for (let i = 1; i < r.length; i++) expect(r[i].x).toBeGreaterThanOrEqual(r[i - 1].x + r[i - 1].width)
+      for (const e of r) {
+        expect(e.frameId).toBe(chars.frameId)
+        expect(e.x >= frame.x && e.y >= frame.y && e.x + e.width <= frame.x + frame.width && e.y + e.height <= frame.y + frame.height).toBe(true)
+      }
+    }
+    // The rows one under the other in the sheet's order, each with room above it for its label.
+    expect(rows[0][0].y).toBeGreaterThanOrEqual(frame.y + 80)
+    for (let i = 1; i < rows.length; i++) expect(rows[i][0].y).toBeGreaterThanOrEqual(rows[i - 1][0].y + rows[i - 1][0].height + 80)
+    // The fronts line up on the left.
+    expect(new Set(rows.map((r) => r[0].x)).size).toBe(1)
+    // The board kept clear of what was under it.
+    expect(overlap(frame, el(adapter, 'under_character')!)).toBe(false)
+  })
+
+  it('a picture made again on Locations leaves no empty place once it has settled', async () => {
+    const adapter = new FakeCanvas()
+    let fixed = false
+    const s = await setup({
+      script: SCRIPT3, canvas: realCanvas(adapter),
+      check: (c) => (c.expect.includes('@harbour_wide') && !fixed ? ((fixed = true), { verdict: 'fix', problems: ['A sign says HARBOUR.'], fixWords: 'Take the sign off.', by: 'claude' }) : undefined),
+    })
+    await s.go()
+    await s.settle()
+    const places = s.run()!.made.boards.location!
+    const frame = el(adapter, places.frameId)!
+    const on = adapter.els.filter((e) => !e.isDeleted && e.frameId === places.frameId && e.type === 'image')
+    // One wide, the redo's, in the first place; the board no wider than one wide and its padding.
+    expect(on).toHaveLength(1)
+    expect(on[0].id).toBe(s.run()!.items.find((i) => i.id === 'ref:harbour:wide')!.tries[1].job)
+    expect(frame.width).toBeLessThanOrEqual(on[0].width + 2 * 16 + 1)
+    expect(on[0].x).toBe(frame.x + 16)
   })
 })
 

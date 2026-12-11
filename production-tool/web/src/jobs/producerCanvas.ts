@@ -9,11 +9,14 @@ export type CastPurpose = 'character' | 'location'
 
 export interface ProducerCanvas {
   /** The first board of this purpose (Characters, Locations), made beside the others when there is none. */
-  board(purpose: CastPurpose): Promise<{ boardId: string; frameId: string; made: boolean }>
+  board(purpose: CastPurpose, slots?: { cols: number; rows: number }): Promise<{ boardId: string; frameId: string; made: boolean }>
   /** A placeholder for a reference picture (its element's id is the job's) in its key's row on that board. */
   placeReference(frameId: string, jobId: string, name: { key: Key; variant: Variant; role: RefRole }, aspect: Aspect): void
   /** The placeholders of a key's views beside its front (on its board, in its row), under these job ids. */
   placeViews(key: Key, views: readonly View[], ids: Partial<Record<View, string>>): void
+  /** Lay out a cast board as rows of these pictures (node ids), each in the order given: a person's front then their views,
+   *  or the wides of the places. `own`: the run made the board, which then fits its rows, with room for `slots`. */
+  arrange(frameId: string, rows: readonly (readonly string[])[], opts: { own: boolean; slots?: { cols: number; rows: number } }): void
   /** A picture made again has landed: it takes the place of the one it was made from, which goes. */
   settle(oldNodeId: string, newNodeId: string): void
   /** Take a node off the canvas (a placeholder never sent, a picture made again that failed). */

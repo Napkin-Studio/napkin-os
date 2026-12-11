@@ -43,7 +43,7 @@ import { assetRef } from './assets'
 import { checkJobInput, checkOf } from './check'
 import { startFollow } from './follow'
 import { claimsOf, drawFrame, needsFrame, type FrameDeps } from './frames'
-import { names } from './looks'
+import { atNamed, firstName, inShot, names } from './looks'
 import { planOrJoin, runningPlan } from './plan'
 import { producerCanvas, type CastPurpose, type ProducerCanvas } from './producerCanvas'
 import { nameAsset, ownShotList, scriptFromBrief, scriptFromLine } from './prompt'
@@ -201,6 +201,30 @@ export function itemName(d: Doc, it: ProducerItem): string {
   return `@${it.key}_${it.variant}`
 }
 
+/** A place as a sentence says it: "Lighthouse, West Coast of Ireland (interior)" is "the lighthouse interior"; "Maeve's
+ *  kitchen" stays as it is. */
+export function placeSaid(name: string): string {
+  const main = name.split(/[,(:;–—]|\s-\s/)[0].trim() || name.trim()
+  const qual = name.match(/\(([^)]+)\)/)?.[1]?.trim()
+  const said = `${main}${qual ? ` ${qual}` : ''}`.replace(/\s+/g, ' ')
+  if (/^[A-Z][\w-]*['’]s\b/.test(said)) return said
+  const low = said.toLowerCase()
+  return low.startsWith('the ') ? low : `the ${low}`
+}
+
+const VIEW_SAID: Record<string, string> = { 'three-quarter': 'three-quarter view', side: 'side view', back: 'back view' }
+
+/** What a picture is, in words for the box (live test 2026-12-11: the box said "making @lighthousewestcoast2_wide"):
+ *  "Maeve", "Maeve's side view", "the lighthouse interior", "frame 4". */
+export function itemWords(d: Doc, it: ProducerItem): string {
+  if (it.kind === 'frame') return `frame ${shotNumber(d, it.shotId)}`
+  const of = it.of?.trim() || `${it.key!.charAt(0).toUpperCase()}${it.key!.slice(1)}`
+  if (it.role === 'location') return placeSaid(of)
+  return it.view ? `${of}'s ${VIEW_SAID[it.view] ?? `${it.view} view`}` : of
+}
+
+export const capFirst = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}`
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /** The words for what the run is doing now, after "The Producer is …" (the Film card's line). */
@@ -215,10 +239,10 @@ export function producerDoing(d: Doc, run: ProducerRun): string {
     case 'plan': return 'planning the shots'
     case 'replan': return 'naming the cast in each shot'
     case 'views':
-    case 'cast': return making ? `making ${itemName(d, making)}` : checking ? `checking ${itemName(d, checking)}` : 'making the cast and sets'
+    case 'cast': return making ? `making ${itemWords(d, making)}` : checking ? `checking ${itemWords(d, checking)}` : 'making the cast and sets'
     case 'frames': {
       const now = frames.find(sent)
-      return now ? `drawing frame ${frames.indexOf(now) + 1} of ${frames.length}` : checking ? `checking ${itemName(d, checking)}` : 'drawing the frames'
+      return now ? `drawing frame ${frames.indexOf(now) + 1} of ${frames.length}` : checking ? `checking ${itemWords(d, checking)}` : 'drawing the frames'
     }
     default: return 'done'
   }
@@ -229,6 +253,9 @@ export interface ProducerRow { key: string; state: 'done' | 'now' | 'wait' | 'fl
 
 const STAGES = ['script', 'plan', 'cast', 'replan', 'views', 'frames', 'done'] as const
 const past = (run: ProducerRun, s: (typeof STAGES)[number]) => STAGES.indexOf(run.stage) > STAGES.indexOf(s)
+
+/** A script's lines with words. */
+const scriptLines = (d: Doc, scriptId: Id) => scriptText(d, scriptId).split('\n').filter((l) => l.trim()).length
 
 /** What the box and the card show: the steps with counts as the run learns them, and the report's numbers. */
 /** The storyboard's name as the box says it ("on the Stay a while storyboard"): its own title, else the film's (`name`,
@@ -257,10 +284,11 @@ export function producerView(d: Doc, run: ProducerRun, name?: string) {
     || (it.kind === 'frame' && Object.values(d.frames).some((f) => f.job_id === t.job))))
   const drawn = frames.filter(landed).length
   const madeRefs = refs.filter(landed).length
-  const lines = run.scriptId ? scriptText(d, run.scriptId).split('\n').filter((l) => l.trim()).length : 0
+  const lines = run.lines ?? (run.scriptId ? scriptLines(d, run.scriptId) : 0)
   const stopped = !!run.stopped
   const rowState = (s: (typeof STAGES)[number]): ProducerRow['state'] => (past(run, s) ? 'done' : run.stage === s && !stopped && !run.reviewing ? 'now' : 'wait')
-  const castWords = run.cast ? `${plural(run.cast.people, 'person', 'people')}, ${plural(run.cast.places, 'place')}` : ''
+  // Characters, not people: a dog is one too (live test 2026-12-11).
+  const castWords = run.cast ? `${plural(run.cast.people, 'character')}, ${plural(run.cast.places, 'place')}` : ''
   const nowFrame = frames.find((f) => itemState(d, f) === 'making')
   const rows: ProducerRow[] = [
     { key: 'script', state: rowState('script'), title: past(run, 'script') ? 'Script written' : 'Writing the script',
@@ -463,11 +491,15 @@ async function step(deps: ProducerDeps): Promise<void> {
       noteTry(deps, it.id, last.job, (t) => { t.failed = why })
       // A picture made again that failed: its placeholder goes, the first one stays, flagged; the run goes on.
       if (isRedo(it, last)) {
-        if (it.kind === 'reference') (deps.canvas ?? producerCanvas.get)()?.remove(last.job)
+        const canvas = it.kind === 'reference' ? (deps.canvas ?? producerCanvas.get)() : null
+        if (canvas) {
+          canvas.remove(last.job)
+          arrangeCast(deps, canvas)
+        }
         again.add(deps.ui)
         continue
       }
-      if (!run.cancel) return stopWith(deps, `${itemName(d, it)[0].toUpperCase()}${itemName(d, it).slice(1)}: ${why}`)
+      if (!run.cancel) return stopWith(deps, `${capFirst(itemWords(d, it))}: ${why}`)
     }
   }
   if (run.cancel) {
@@ -542,7 +574,11 @@ async function scriptStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
       return
     }
     const words = run.scriptId && scriptText(liveGet(deps.doc), run.scriptId).trim()
-    if (words) return advance(deps, 'plan')
+    if (words) {
+      // The count the box says from now on: the script as it was kept, before planning moves its words into the shots.
+      note(deps, (r) => { r.lines = scriptLines(liveGet(deps.doc), run.scriptId!) })
+      return advance(deps, 'plan')
+    }
     const age = Date.now() - Date.parse(j.updated_at ?? j.created_at)
     if (!mine.length && !(age > DRAFT_LANDS_S * 1000)) return
     return stopWith(deps, 'The Script agent wrote nothing to keep. Write a line or link a brief, then Carry on.')
@@ -654,6 +690,40 @@ export function keyOfName(name: string): string {
   return key
 }
 
+/** How long a key the run makes is, at most, when it can choose (live test 2026-12-11: @lighthousewestcoast2_wide). */
+const SHORT_KEY = 12
+/** A place's words after these are where it is, not what it is ("The cliffs above the harbour" is the cliffs). */
+const WHERE = /\s(?:above|over|on|in|at|by|near|beside|under|below|behind|of|with|from|across|along|outside|inside|off)\s/i
+const keyWords = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter((w) => w.length > 1 && !STOP.has(w))
+/** What a key must be: a letter, then letters and digits, 2 to 24 of them. */
+const keyShape = (k: string) => { const x = k.replace(/^[^a-z]+/, '').slice(0, KEY_MAX); return x.length < 2 ? `${x || 'x'}x` : x }
+
+/** A sheet name's short key: a person by their first name ("Old Tom" → tom); a place by what it is, before any comma,
+ *  bracket or "above the…", never whose it is ("Maeve's kitchen" → kitchen, "West coast cliffs" → cliffs, "Lighthouse,
+ *  West Coast of Ireland (interior)" → lighthouse). */
+export function shortKey(name: string, role: 'character' | 'location'): string {
+  const main = name.split(/[,(:;–—]|\s-\s/)[0].trim() || name
+  if (role === 'character') return keyShape(keyWords(firstName(main)).join('') || keyOfName(name))
+  const what = main.split(WHERE)[0].replace(/\S+['’]s\b/g, ' ')
+  const words = keyWords(what).length ? keyWords(what) : keyWords(main)
+  const all = words.join('')
+  return keyShape(all.length <= SHORT_KEY ? all : words.at(-1) || keyOfName(name))
+}
+
+/** Short keys for the sheet's people or places, distinct among them: two that would share one take the word that tells
+ *  them apart ("…(interior)" and "…(exterior)": interior, exterior), with their own key when that stays short. */
+export function castKeys(names: readonly string[], role: 'character' | 'location'): string[] {
+  const base = names.map((n) => shortKey(n, role))
+  return base.map((b, i) => {
+    const clash = names.filter((_, j) => j !== i && base[j] === b)
+    if (!clash.length) return b
+    const others = new Set(clash.flatMap(keyWords))
+    const tell = keyWords(names[i]).find((w) => !others.has(w) && !b.includes(w) && !WHERE.test(` ${w} `))
+    if (!tell) return b
+    return keyShape(b.length + tell.length <= SHORT_KEY + 4 ? `${tell}${b}` : tell)
+  })
+}
+
 /** A key no one uses yet: the name's own, else numbered (biscuit2). A person's front stays `front`, so its views follow. */
 function freeKey(d: Doc, base: string, taken: Set<string>): string {
   const used = (k: string) => taken.has(k) || !!keyNamed(d, k) || refsList(d).some((r) => r.key === k)
@@ -667,7 +737,7 @@ function freeKey(d: Doc, base: string, taken: Set<string>): string {
 /** The linked pictures that cover a sheet person or place: by key ("@maeve" for Maeve), or a picture whose label names them. */
 function coveredBy(d: Doc, videoId: Id, sbId: Id, name: string): string | undefined {
   const items = [...scopeOf(d, videoId), ...scopeOf(d, sbId)].filter((it) => it.via !== 'mention')
-  const want = [keyOfName(name), keyOfName(name.trim().split(/\s+/)[0] ?? name)]
+  const want = [keyOfName(name), keyOfName(name.trim().split(/\s+/)[0] ?? name), shortKey(name, 'character'), shortKey(name, 'location')]
   const low = name.trim().toLowerCase()
   for (const it of items) {
     if (it.kind === 'key' && it.name && want.includes(it.name)) return `@${it.name}`
@@ -732,19 +802,23 @@ function castItems(d: Doc, run: ProducerRun, sbId: Id): Pick<ProducerRun, 'items
   const reused: ProducerRun['reused'] = []
   let people = 0
   let places = 0
-  for (const p of (sheet.people ?? []).slice(0, 8)) {
+  const sheetPeople = (sheet.people ?? []).slice(0, 8)
+  const sheetPlaces = (sheet.places ?? []).slice(0, 8)
+  const personKeys = castKeys(sheetPeople.map((p) => p.name), 'character')
+  const placeKeys = castKeys(sheetPlaces.map((p) => p.name), 'location')
+  for (const [n, p] of sheetPeople.entries()) {
     const have = coveredBy(d, run.videoId, sbId, p.name)
     if (have) { reused.push({ of: p.name.trim(), name: have }); continue }
-    const key = freeKey(d, keyOfName(p.name), taken)
+    const key = freeKey(d, personKeys[n], taken)
     taken.add(key)
     people++
     const w = personWords(p, key)
     items.push({ id: `ref:${key}:front`, kind: 'reference', key, variant: 'front', role: 'character', of: p.name.trim(), expect: w.expect, words: w.words, tries: [] })
   }
-  for (const p of (sheet.places ?? []).slice(0, 8)) {
+  for (const [n, p] of sheetPlaces.entries()) {
     const have = coveredBy(d, run.videoId, sbId, p.name)
     if (have) { reused.push({ of: p.name.trim(), name: have }); continue }
-    const key = freeKey(d, keyOfName(p.name), taken)
+    const key = freeKey(d, placeKeys[n], taken)
     taken.add(key)
     places++
     const w = placeWords(p, key)
@@ -755,11 +829,12 @@ function castItems(d: Doc, run: ProducerRun, sbId: Id): Pick<ProducerRun, 'items
 
 /** The views of each person the run made a front of who is in VIEWS_FROM_SHOTS shots or more of the plan as it is now
  *  (after the plan again: live test 2026-12-11, Tom got views from the first plan's count and was in one shot). */
-function viewItems(d: Doc, run: ProducerRun, sbId: Id): ProducerItem[] {
+export function viewItems(d: Doc, run: Pick<ProducerRun, 'items'>, sbId: Id): ProducerItem[] {
   const shots = shotsOf(d, sbId)
   const out: ProducerItem[] = []
   for (const f of run.items.filter((i) => i.kind === 'reference' && i.variant === 'front' && i.role === 'character')) {
-    const inShots = shots.filter((s) => names(s, f.of ?? f.key!) || names(s, f.key!)).length
+    // Counted by the shots' @names (live test 2026-12-11: Tom got views for "an old kettle" in a shot of Maeve alone).
+    const inShots = shots.filter((s) => shows(d, s, run, f.key!)).length
     if (inShots < VIEWS_FROM_SHOTS) continue
     for (const view of PRODUCER_VIEWS) {
       if (run.items.some((i) => i.id === `ref:${f.key}:${view}`)) continue
@@ -774,11 +849,40 @@ const ASPECT: Record<CastPurpose, { ratio: Ratio; aspect: Aspect }> = {
   location: { ratio: '16:9', aspect: { w: 16, h: 9 } },
 }
 
+/** The room a cast board keeps: a row a person, four pictures wide (their front and three views); the places' wides in one
+ *  row. Sized so from the start, it never has to grow onto what is beside it (live test 2026-12-11: the Characters board
+ *  sat right over the Storyboard node and grew up, and its rows broke). */
+function castSlots(run: Pick<ProducerRun, 'items'>, purpose: CastPurpose): { cols: number; rows: number } {
+  const n = run.items.filter((i) => i.kind === 'reference' && !i.view && !i.skipped && (i.role === 'location') === (purpose === 'location')).length
+  return purpose === 'character' ? { cols: 1 + PRODUCER_VIEWS.length, rows: Math.max(1, n) } : { cols: Math.max(1, n), rows: 1 }
+}
+
+/**
+ * The run's cast boards laid out again (the canvas's arrange): on Characters a row a person, their front first and then
+ * their three-quarter, side and back views; on Locations the wides side by side. After anything the run puts on, takes off
+ * or swaps on a board, so a redo's place closes once it has settled (live test 2026-12-11: an empty slot stayed).
+ */
+function arrangeCast(deps: ProducerDeps, canvas: ProducerCanvas) {
+  const run = deps.ui.get().producer
+  if (!run) return
+  const refs = run.items.filter((i) => i.kind === 'reference' && !i.skipped)
+  const on = (i: ProducerItem) => i.tries.filter((t) => !t.failed && canvas.has(t.job)).map((t) => t.job)
+  for (const purpose of ['character', 'location'] as const) {
+    const b = run.made.boards[purpose]
+    if (!b) continue
+    const leads = refs.filter((i) => !i.view && i.frameId === b.frameId)
+    const rows = purpose === 'character'
+      ? leads.map((f) => [...on(f), ...PRODUCER_VIEWS.flatMap((v) => refs.filter((x) => x.key === f.key && x.view === v).flatMap(on))])
+      : [leads.flatMap(on)]
+    canvas.arrange(b.frameId, rows, { own: b.made, slots: castSlots(run, purpose) })
+  }
+}
+
 /** The board for a purpose, made when missing, and linked into the storyboard once (its arrow draws itself). */
 async function boardFor(deps: ProducerDeps, run: ProducerRun, purpose: CastPurpose, canvas: ProducerCanvas): Promise<{ boardId: string; frameId: string }> {
   const had = run.made.boards[purpose]
   const live = had && canvas.has(had.frameId) ? had : undefined
-  const b = live ?? await canvas.board(purpose)
+  const b = live ?? await canvas.board(purpose, castSlots(run, purpose))
   if (!live) {
     if (b.made) madeForYou(deps, b.boardId)
     note(deps, (r) => { r.made.boards[purpose] = { boardId: b.boardId, frameId: b.frameId, made: !!had?.made || b.made } })
@@ -806,6 +910,7 @@ async function makeReference(deps: ProducerDeps, run: ProducerRun, it: ProducerI
     await deps.ui.flush()
     if (it.view) canvas.placeViews(it.key!, [it.view], { [it.view]: jobId })
     else canvas.placeReference(board!.frameId, jobId, { key: it.key!, variant: it.variant!, role: purpose }, ASPECT[purpose].aspect)
+    arrangeCast(deps, canvas)
     await sendReference(deps, run, it, jobId, fixWords)
   } finally {
     sendingOf(deps).delete(jobId)
@@ -873,6 +978,7 @@ async function makeViews(deps: ProducerDeps, views: ProducerItem[], canvas: Prod
     for (const v of views) noteItem(deps, v.id, (x) => { x.tries.push({ job: ids[v.view!]! }) })
     await deps.ui.flush()
     canvas.placeViews(key, views.map((v) => v.view!), ids)
+    arrangeCast(deps, canvas)
     const input = await viewInputs(deps.relay, liveGet(deps.doc), key)
     await Promise.all(views.map((v) => deps.runner.submit('view', viewInput(input, v.view!), input.parents, { for: 'canvas' }, ids[v.view!]!)))
   } finally {
@@ -897,8 +1003,10 @@ async function nameReference(deps: ProducerDeps, it: ProducerItem, t: ProducerTr
       await nameAsset(deps.doc, asset, { key: it.key!, variant: it.variant!, role: it.role === 'location' ? 'location' : 'character', ...(it.of ? { label: it.of } : {}) }, t.job)
     }
   }
-  if (prev) (deps.canvas ?? producerCanvas.get)()?.settle(prev.job, t.job)
+  const canvas = (deps.canvas ?? producerCanvas.get)()
+  if (prev) canvas?.settle(prev.job, t.job)
   noteTry(deps, it.id, t.job, (x) => { x.named = true })
+  if (canvas) arrangeCast(deps, canvas)
 }
 
 const reconciled = new WeakMap<object, Set<string>>()
@@ -959,6 +1067,7 @@ async function tendPictures(deps: ProducerDeps, run: ProducerRun, d: Doc, items:
           if (canvas && !canvas.has(last.job)) {
             if (it.view) canvas.placeViews(it.key!, [it.view], { [it.view]: last.job })
             else if (it.frameId) canvas.placeReference(it.frameId, last.job, { key: it.key!, variant: it.variant!, role: it.role === 'location' ? 'location' : 'character' }, ASPECT[it.role === 'location' ? 'location' : 'character'].aspect)
+            arrangeCast(deps, canvas)
           }
           await sendReference(deps, run, it, last.job, last.fixWords)
         }
@@ -1082,7 +1191,7 @@ async function checkInputFor(deps: FrameDeps, run: ProducerRun, it: ProducerItem
  */
 export function frameExpect(d: Doc, sbId: Id | undefined, shot: Shot): string {
   const sheet = sbId ? d.storyboards[sbId]?.continuity : undefined
-  const looks = (sheet?.people ?? []).filter((p) => names(shot, p.name)).map((p) => {
+  const looks = (sheet?.people ?? []).filter((p) => inShot(d, shot, p.name)).map((p) => {
     const parts = [p.look?.trim(), p.wardrobe?.trim() ? `wears ${p.wardrobe.trim()}` : ''].filter(Boolean)
     return parts.length ? `Look: ${p.name.trim()}, ${parts.join('; ').replace(/[.\s]+$/, '')}.` : ''
   })
@@ -1097,12 +1206,30 @@ export function frameExpect(d: Doc, sbId: Id | undefined, shot: Shot): string {
  * names (their front and views, the place's wide); every other picture as the frame would send it (live test
  * 2026-12-11: every frame went with all ten, because the boards are linked into the storyboard).
  */
+/**
+ * Whether a shot shows one of the run's pictures' people or places (its key): what the shot @-names (its refs, its
+ * @names), once it names any of the run's pictures; a shot that names none of them (a person wrote it, or there was no
+ * plan again) is read from its words, a name's title left out ("Old Tom" is Tom, never "an old kettle").
+ */
+export function shows(d: Doc, shot: Shot, run: Pick<ProducerRun, 'items'>, key: string): boolean {
+  const keys = new Set(run.items.filter((i) => i.kind === 'reference' && i.key).map((i) => i.key!))
+  const at = atNamed(d, shot)
+  if ([...keys].some((k) => at.has(k))) return at.has(key)
+  const of = run.items.find((i) => i.key === key)?.of ?? key
+  return names(shot, of) || names(shot, key)
+}
+
 export function shotRefFilter(d: Doc, run: Pick<ProducerRun, 'items'>, shot: Shot): (r: JobInputRef) => boolean {
-  const mine = new Map<string, string>()
-  for (const i of run.items) if (i.kind === 'reference' && i.key) mine.set(i.key, i.of ?? i.key)
+  const mine = new Map<string, { of: string; place: boolean }>()
+  for (const i of run.items) if (i.kind === 'reference' && i.key) mine.set(i.key, { of: i.of ?? i.key, place: i.role === 'location' })
   const heading = (shot.scene_id ? d.scenes?.[shot.scene_id]?.heading : undefined)?.toLowerCase() ?? ''
-  const shown = new Set([...mine].filter(([key, of]) => names(shot, of) || names(shot, key) || heading.includes(of.trim().toLowerCase())
-    || (shot.refs ?? []).some((id) => d.refs[id]?.key === key || d.keys[id]?.key === key)).map(([key]) => key))
+  // Who is in the shot is what it @-names (live test 2026-12-11: Tom's pictures went with a shot of Maeve alone, for "an
+  // old kettle"). Only a shot that names none of the run's pictures (no plan again) is read from its words.
+  const at = atNamed(d, shot)
+  const named = [...mine.keys()].some((k) => at.has(k))
+  const shown = new Set([...mine].filter(([key, { of, place }]) => at.has(key)
+    || (place && heading.includes(of.trim().toLowerCase()))
+    || (!named && (names(shot, of) || names(shot, key)))).map(([key]) => key))
   return (r) => {
     const key = r.name?.split('_')[0]
     return !key || !mine.has(key) || shown.has(key)
@@ -1272,7 +1399,7 @@ export function watchProducer(deps: ProducerDeps): () => void {
 export const PRODUCER_STEPS: readonly { title: string; sub: string }[] = [
   { title: 'Write the script', sub: 'The Script agent drafts one from the brief and keeps it.' },
   { title: 'Plan the shots', sub: 'On a new storyboard linked to this Film.' },
-  { title: 'Make the cast and sets', sub: 'A picture for each person and place the shots need. Once the shots name them, people in 2 or more shots also get ¾, side and back.' },
+  { title: 'Make the cast and sets', sub: 'A picture for each character and place the shots need. Once the shots name them, characters in 2 or more shots also get ¾, side and back.' },
   { title: 'Draw every frame', sub: 'Each with only the people and places named in that shot.' },
   { title: 'Check every picture', sub: 'Claude looks at each one. A wrong one is made again once, then flagged for you.' },
 ]
@@ -1303,7 +1430,7 @@ export function madeWords(d: Doc, run: ProducerRun): string {
   const parts = [
     run.made.script ? 'a script' : '',
     run.planJob ? plural(v.shots.length, 'shot') : '',
-    refs ? `${plural(refs, 'reference picture')}${run.cast ? ` (${plural(run.cast.people, 'person', 'people')}, ${plural(run.cast.places, 'place')})` : ''}` : '',
+    refs ? `${plural(refs, 'reference picture')}${run.cast ? ` (${plural(run.cast.people, 'character')}, ${plural(run.cast.places, 'place')})` : ''}` : '',
     v.drawn ? plural(v.drawn, 'frame') : '',
   ].filter(Boolean)
   const s = parts.length ? parts.join(', ') : 'nothing new: your film had everything'
