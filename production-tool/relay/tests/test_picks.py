@@ -301,11 +301,16 @@ def test_config_offer_max_zero_turns_offering_off():
     assert "offered" not in rec.asked[0]["input"] and "left" not in job["director"]["output"]
 
 
-# ── one limit, two places ──────────────────────────────────────────────────────
+# ── one limit, one table ───────────────────────────────────────────────────────
 
-def test_the_web_mirrors_the_offer_limit():
+def test_the_offer_limits_are_opreads_and_both_sides_read_them():
+    """The per-op limit is the shared table's `offers` (common.schema.json opReads, pt-context-budgets' table): the relay
+    and the web read it, and JobInput.offered holds the largest."""
+    common = json.loads((HERE.parents[1] / "contracts" / "common.schema.json").read_text())
+    table = {op: row["offers"] for op, row in common["$defs"]["opReads"]["const"].items() if "offers" in row}
+    assert table == picks.OFFERS and set(table) == {"generate", "frame", "clip", "region_edit", "frame_edit", "clip_edit"}
+    assert picks.offer_max("frame") == table["frame"] and picks.offer_max("view") == 0 and picks.offer_max("shot_list") == 0
     web = (HERE.parents[1] / "web" / "src" / "jobs" / "candidates.ts").read_text()
-    m = re.search(r"export const OFFER_MAX = (\d+)", web)
-    assert m and int(m.group(1)) == picks.OFFER_MAX
+    assert "OP_READS[op as keyof typeof OP_READS]?.offers" in web and not re.search(r"OFFER_MAX = \d", web)
     schema = json.loads((HERE.parents[1] / "contracts" / "relay-api.schema.json").read_text())
-    assert schema["$defs"]["JobInput"]["properties"]["offered"]["maxItems"] == picks.OFFER_MAX
+    assert schema["$defs"]["JobInput"]["properties"]["offered"]["maxItems"] == picks.OFFER_MAX == max(table.values())

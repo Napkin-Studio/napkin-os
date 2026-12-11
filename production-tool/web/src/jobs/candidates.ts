@@ -19,15 +19,17 @@ import { scopeOf, type ScopeItem } from '../model/scope'
 import { beatsOf, refName, refNamed, refsList, shotName, shotSubjects } from '../model/selectors'
 import type { Relay } from '../relay'
 import { assetRef } from './assets'
+import { OP_READS } from '../contracts/load'
 import { frameLabel, offeredFrames } from './select'
 import { frameStale, shotChange } from './stale'
 
 /** The pictures one request carries at most (relay-api JobInput.refs maxItems). */
 export const REQUIRED_MAX = 14
-/** The most candidates one job offers Claude (relay-api JobInput.offered maxItems; relay picks.py OFFER_MAX, which a relay
- *  test compares with this). TODO(pt-context-budgets): moves into the shared per-op table (common.schema.json opReads, as
- *  each op's `offers`) when feat/pt-context-budgets lands. */
-export const OFFER_MAX = 40
+/** The most candidates one job of `op` offers Claude: its `offers` in the shared per-op table (common.schema.json opReads,
+ *  which the relay's picks.py reads too); an op without it offers none. */
+export const offerLimit = (op: string): number => OP_READS[op as keyof typeof OP_READS]?.offers ?? 0
+/** The most any op offers (relay-api JobInput.offered maxItems; a relay test keeps them equal). */
+export const OFFER_MAX = Math.max(0, ...Object.values(OP_READS).map((r) => r?.offers ?? 0))
 
 /** What the switch and the unticked candidates are read from. */
 export type CandidateUi = Pick<UiState, 'mayAddPictures' | 'declinedAdds'>
@@ -83,7 +85,8 @@ class Pool {
   readonly offered: Candidate[] = []
   private readonly seen = new Set<string>()
   private readonly declined: ReadonlySet<string>
-  constructor(declined: ReadonlySet<string>) { this.declined = declined }
+  private readonly limit: number
+  constructor(declined: ReadonlySet<string>, limit = OFFER_MAX) { this.declined = declined; this.limit = limit }
   isDeclined(id: string) { return this.declined.has(id) }
   has(c: Pick<Candidate, 'id' | 'asset'>) { return this.seen.has(c.asset) || this.seen.has(c.id) }
   need(c: Candidate) {
@@ -92,7 +95,7 @@ class Pool {
     this.required.push(c)
   }
   offer(c: Candidate) {
-    if (this.has(c) || this.declined.has(c.id) || this.offered.length >= OFFER_MAX) return
+    if (this.has(c) || this.declined.has(c.id) || this.offered.length >= this.limit) return
     this.seen.add(c.asset).add(c.id)
     this.offered.push(c)
   }
@@ -195,10 +198,10 @@ function keep(doc: ProductionDocument, pool: Pool, kept: readonly Sha256[] | und
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
-function shotCandidates(doc: ProductionDocument, shot: Shot, words: string, opts: CandidateOpts, offer: boolean, declined: ReadonlySet<string>): JobCandidates {
+function shotCandidates(doc: ProductionDocument, shot: Shot, words: string, opts: CandidateOpts, offer: boolean, declined: ReadonlySet<string>, limit = OFFER_MAX): JobCandidates {
   // What reaches the shot, for the kept picks to be found in: computed on a throwaway pool that declines nothing.
   const reach = opts.kept?.length ? shotCandidates(doc, shot, words, { ...opts, kept: [] }, true, new Set()).offered : []
-  const pool = new Pool(declined)
+  const pool = new Pool(declined, limit)
   keep(doc, pool, opts.kept, reach)
   const missing = (name: string): never => {
     throw new Error(`${capital(shotName(doc, shot.id))} uses @${name}, but no picture has that name. Name one on the canvas, or change the shot.`)
@@ -232,8 +235,8 @@ function shotCandidates(doc: ProductionDocument, shot: Shot, words: string, opts
   return { required: pool.required, offered: pool.offered }
 }
 
-function nodeCandidates(doc: ProductionDocument, id: Id, words: string, offer: boolean, declined: ReadonlySet<string>): JobCandidates {
-  const pool = new Pool(declined)
+function nodeCandidates(doc: ProductionDocument, id: Id, words: string, offer: boolean, declined: ReadonlySet<string>, limit = OFFER_MAX): JobCandidates {
+  const pool = new Pool(declined, limit)
   const items = scopeOf(doc, id)
   const views: NamedRef[] = []
   // Linked straight into the node: asked for (a linked key is its front, its other views offered); a linked frame is a
@@ -265,8 +268,8 @@ function nodeCandidates(doc: ProductionDocument, id: Id, words: string, offer: b
   return { required: pool.required, offered: pool.offered }
 }
 
-function editCandidates(doc: ProductionDocument, nodes: readonly Id[], words: string, offer: boolean, declined: ReadonlySet<string>): JobCandidates {
-  const pool = new Pool(declined)
+function editCandidates(doc: ProductionDocument, nodes: readonly Id[], words: string, offer: boolean, declined: ReadonlySet<string>, limit = OFFER_MAX): JobCandidates {
+  const pool = new Pool(declined, limit)
   const views = wordsAsk(doc, pool, mentionedNames(doc, words))
   if (!offer) return { required: pool.required, offered: [] }
   offerViews(pool, views)
@@ -293,12 +296,13 @@ function planCandidates(doc: ProductionDocument, keepRef: (r: NamedRef) => boole
  * none when the switch is off). `words`: the person's words for this send. A shot that names a picture nobody has throws,
  * as a bare @key with no front does (NoFrontError).
  */
-export function jobCandidates(doc: ProductionDocument, target: CandidateTarget, _op: string, words = '', opts: CandidateOpts = {}): JobCandidates {
-  const offer = mayOffer(opts.ui, doc, target)
+export function jobCandidates(doc: ProductionDocument, target: CandidateTarget, op: string, words = '', opts: CandidateOpts = {}): JobCandidates {
+  const limit = offerLimit(op)
+  const offer = mayOffer(opts.ui, doc, target) && limit > 0
   if (target.kind === 'plan') return planCandidates(doc, target.keep)
-  if (target.kind === 'shot') return shotCandidates(doc, target.shot, words, opts, offer, new Set(opts.ui?.declinedAdds?.[target.shot.id] ?? []))
-  if (target.kind === 'edit') return editCandidates(doc, target.nodes, words, offer, new Set())
-  return nodeCandidates(doc, target.id, words, offer, new Set(opts.ui?.declinedAdds?.[target.id] ?? []))
+  if (target.kind === 'shot') return shotCandidates(doc, target.shot, words, opts, offer, new Set(opts.ui?.declinedAdds?.[target.shot.id] ?? []), limit)
+  if (target.kind === 'edit') return editCandidates(doc, target.nodes, words, offer, new Set(), limit)
+  return nodeCandidates(doc, target.id, words, offer, new Set(opts.ui?.declinedAdds?.[target.id] ?? []), limit)
 }
 
 /** A picture's kind on the wire: the person's drawing, a generated picture, or a picture. */

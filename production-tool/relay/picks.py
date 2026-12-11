@@ -4,7 +4,7 @@ The web sends a job two lists: `refs`, the pictures it was asked to send (requir
 other picture in its scope with where it came from (a named key's other views, references on a linked board, a linked
 Film's frames), up to the op's limit. This module is the relay's whole rule for the second list:
 
-- `prepare` cuts `offered` to the op's limit (OFFER_MAX, lowered by config director.offerMax), drops any candidate that
+- `prepare` cuts `offered` to the op's limit (its opReads `offers`, lowered by config director.offerMax), drops any candidate that
   is already a required ref or a picture the job sends anyway (anchor, previous, the edited image), and moves one the
   words name outright into `refs` (a name in the words is asked for);
 - `room` is what the routed model has left once the required refs and the reserved pictures are counted (the sheet's
@@ -22,12 +22,14 @@ from __future__ import annotations
 
 import re
 
-# The most candidates one job offers Claude, per op. TODO(pt-context-budgets): this moves into the shared per-op table
-# (common.schema.json opReads, as each op's `offers`) when feat/pt-context-budgets lands; the web mirrors it
-# (web/src/jobs/candidates.ts OFFER_MAX) and tests/test_picks.py compares the two.
-OFFER_MAX = 40
-# The ops whose provider job sends refs Dex chooses among. Any other op is offered nothing.
-OFFER_OPS = ("generate", "frame", "clip", "region_edit", "frame_edit", "clip_edit")
+# The most candidates one job of each op offers Claude: its `offers` in the shared per-op table (common.schema.json
+# opReads, features/pt-context-budgets.clan), which the web reads too (web/src/jobs/candidates.ts). An op without it
+# offers none.
+from brief import OP_READS
+OFFERS: dict[str, int] = {op: int(row["offers"]) for op, row in OP_READS.items() if row.get("offers")}
+OFFER_OPS = tuple(OFFERS)
+# The most any op offers (relay-api JobInput.offered maxItems; a test keeps them equal).
+OFFER_MAX = max(OFFERS.values(), default=0)
 # The views of a key the fixed rule matches to camera words, by variant name (web/src/jobs/select.ts VIEW_ORDER).
 VIEWS = ("three-quarter", "side", "back")
 # Camera words for each view, read from the shot's action, direction, camera and the person's words.
@@ -47,10 +49,9 @@ WHY = {
 
 def offer_max(op: str, director_cfg: dict | None = None) -> int:
     """The op's limit, lowered (never raised) by config director.offerMax; 0 when the op takes no candidates."""
-    if op not in OFFER_OPS:
-        return 0
+    own = OFFERS.get(op, 0)
     cap = (director_cfg or {}).get("offerMax")
-    return OFFER_MAX if cap is None else max(0, min(OFFER_MAX, int(cap)))
+    return own if cap is None else max(0, min(own, int(cap)))
 
 
 def _sha(item: dict) -> str | None:

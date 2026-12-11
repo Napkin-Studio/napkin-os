@@ -1310,6 +1310,8 @@ export interface OpRead {
   brief: { chars: number; whole: BriefSpinePart[]; share: BriefSpinePart[] }
   context: { chars: number; kinds: JobContext['kind'][] }
   paints?: boolean
+  /** The most candidates one job of this op offers Claude (JobInput.offered; features/pt-claude-picks.clan); absent: none. */
+  offers?: number
 }
 /** Keyed by op, plus edit_plan (the edit planner: a region_edit with input.editPlan). */
 export type OpReads = Partial<Record<Op | 'edit_plan', OpRead>>

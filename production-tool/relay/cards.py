@@ -40,7 +40,7 @@ PURPOSE = "character_card"
 KINDS = ("character", "object", "setting", "style", "other")
 BUDGET_S = 6.0
 # The pictures one job carries: its refs (relay-api JobInput.refs maxItems 14) and its candidates (JobInput.offered, up to
-# picks.OFFER_MAX: features/pt-claude-picks.clan). A cached card costs nothing; new ones are made NEW_AT_ONCE at a time,
+# its op's opReads `offers`, picks.OFFERS: features/pt-claude-picks.clan). A cached card costs nothing; new ones are made NEW_AT_ONCE at a time,
 # and a card not ready within BUDGET_S sits out this job (the candidate is named in the director's `left`).
 MAX_PER_JOB = 14 + 40
 NEW_AT_ONCE = 14
