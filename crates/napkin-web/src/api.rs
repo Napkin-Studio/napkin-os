@@ -107,6 +107,8 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .merge(crate::brand_clan::router())
         .merge(crate::save::router())
         .merge(crate::trash::router())
+        // What each person has seen of the guided tours (tours.rs)
+        .merge(crate::tours::router())
 }
 
 /// An opened document, plus what the shell needs to render it: the capability

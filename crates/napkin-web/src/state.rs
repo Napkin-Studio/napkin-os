@@ -202,6 +202,8 @@ pub struct Flags {
     /// computed from the members as it is read (`napkin_host::view`), set
     /// process-wide by `flags::apply_process_wide`.
     pub slim_summary: bool,
+    /// Guided tours: `/api/me/tours` answers, and the shell may start a tour (`tours.rs`).
+    pub tours: bool,
 }
 
 pub struct AppCtx {

@@ -4984,7 +4984,7 @@ test('the card is drawn once per set of questions, so typed text survives a poll
   assert.equal(box.hidden, true)
   assert.equal(attrs['data-qs'], undefined)
   // the agent-stage pattern: the stage's question card, the sphere rising while intake asks
-  assert.match(BM, /<div class="askq" id="procAsk" role="group" tabindex="-1" hidden><\/div>/)
+  assert.match(BM, /<div class="askq" id="procAsk" data-tour="brief.questions" role="group" tabindex="-1" hidden><\/div>/)
   assert.match(fn(BM, 'askInStage'), /if\(renderAsk\(j\)\)\{ ASK\.id=null; if\(ROLES\) ROLES\.ask\(stage, true\); return; \}/)
   assert.match(fn(BM, 'renderProc'), /askInStage\(j, at\)/)
   assert.match(fn(BM, 'tellSphere'), /var asking=j\.state==='needs_input'&&!!\(j\.question\|\|arr\(j\.questions\)\.length\)/)
@@ -5958,7 +5958,7 @@ test('Booth shows the assumption for an assumed part; clean parts show nothing',
   assert.equal(b.asmBooth({ key: 'background' } as FieldDef), '')
   assert.equal(b.asmBooth({ key: 'open_questions' } as FieldDef), '')
   assert.match(fn(BM, 'chipsHtml'), /sp-chip-c warn">Assumption</, 'the Booth chip row names it, as Research’s panel chips do')
-  assert.match(fn(BM, 'renderSelPart'), /id="spAsm">'\+asmBooth\(f\)/)
+  assert.match(fn(BM, 'renderSelPart'), /id="spAsm" data-tour="brief.assumption">'\+asmBooth\(f\)/)
 })
 
 test('Internal only: the client copy omits the part, the agency copy keeps it and Confidential is unchanged', () => {

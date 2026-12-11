@@ -1919,7 +1919,7 @@ body.fresh .booth-edge{display:none}
     <div class="sec-h"><h2 id="h-ask">The ask</h2><span class="count" id="ask-count"></span></div>
     <p class="sec-lede">What the client wants done. Every field says how it got here: <b>you said this</b> is the client's own material, quoted; <b>we inferred this</b> is derived from pinned facts. A field nobody has filled stays empty, with the gate that waits on it.</p>
     <div class="legend" id="legend"></div>
-    <div id="ask-body"></div>
+    <div id="ask-body" data-tour="research.ask-read"></div>
   </section>
 
   <section class="region" id="facts" aria-labelledby="h-facts">
@@ -1947,7 +1947,7 @@ body.fresh .booth-edge{display:none}
 
 <!-- The inspector (features/research-new-ui.clan): everything the old header
      and the Review agent's bar held, beside the report; a bottom sheet on a phone. -->
-<aside class="insp no-print" id="insp" aria-label="Booth: the report’s inspector">
+<aside class="insp no-print" id="insp" data-tour="booth" aria-label="Booth: the report’s inspector">
   <button type="button" class="insp-grab" id="insp-grab" aria-expanded="false" aria-controls="insp-body"><span class="insp-handle" aria-hidden="true"></span><span class="insp-peek" id="insp-peek">Report and what needs you</span></button>
   <div class="insp-body" id="insp-body">
     <div class="booth-hd"><span class="booth-nm">Booth</span><span class="booth-sp"></span><button type="button" class="booth-hide" data-booth="hide" aria-label="Hide the Booth" aria-expanded="true" aria-controls="insp" aria-keyshortcuts="]">Hide<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg></button></div>
@@ -1956,9 +1956,9 @@ body.fresh .booth-edge{display:none}
       <button type="button" data-view="map" aria-pressed="false">Evidence map</button>
     </div>
     <div class="side-agent" id="sideAgent" role="status" aria-live="polite" hidden></div>
-    <section class="pv" id="pv" aria-live="polite" aria-label="Report and what is selected"></section>
-    <section class="insp-map" id="mapview" aria-label="Evidence map" hidden></section>
-    <section class="insp-ask" id="insp-ask" aria-label="Ask the research"></section>
+    <section class="pv" id="pv" data-tour="research.inspector" aria-live="polite" aria-label="Report and what is selected"></section>
+    <section class="insp-map" id="mapview" data-tour="research.map" aria-label="Evidence map" hidden></section>
+    <section class="insp-ask" id="insp-ask" data-tour="research.follow-up" aria-label="Ask the research"></section>
     <div id="pv-foot"></div>
     <!-- The controls the panel replaced, kept out of sight while the views they feed still read them. -->
     <div class="pv-legacy" hidden aria-hidden="true">
@@ -4075,7 +4075,7 @@ body.fresh .booth-edge{display:none}
   function picksHtml(off){
     var P=picks(), more=CHAT.mkMore||P.markets.some(function(m){ return MK_OFFER.indexOf(m)>=MK_FIRST; });
     var mks=more?MK_OFFER:MK_OFFER.slice(0, MK_FIRST);
-    return '<div class="rt-picks">'
+    return '<div class="rt-picks" data-tour="research.picks">'
       +'<div class="rt-pk"><span class="rt-pl" title="Leave these and '+esc(theAgent('strategy'))+' picks the lenses from your question. Whatever you pick goes in with it.">Lenses</span><span class="rt-chips">'+LENSES.map(function(L){ var on=P.lenses.indexOf(L.k)!==-1;
         return '<button type="button" class="rt-chip'+(on?' on':'')+'" data-act="pk-lens" data-k="'+esc(L.k)+'" aria-pressed="'+on+'" title="'+esc(L.l)+'" aria-label="'+esc(L.l)+'"'+off+'>'+esc(LENS_SHORT[L.k]||L.l)+'</button>'; }).join('')+'</span></div>'
       +'<div class="rt-pk"><span class="rt-pl">Markets</span><span class="rt-chips">'+mks.map(function(m){ var on=P.markets.indexOf(m)!==-1; return '<button type="button" class="rt-mk'+(on?' on':'')+'" data-act="pk-mk" data-k="'+m+'" aria-pressed="'+on+'" title="'+esc(MARKET[m]||m)+'"'+off+'>'+m+'</button>'; }).join('')
@@ -4096,7 +4096,7 @@ body.fresh .booth-edge{display:none}
       +'<div class="rs-stage">'
       +(backToAsk()?'<p class="rt-unback no-print"><button type="button" class="linkbtn" data-act="rt-unback">Back to where it stopped →</button></p>':'')
       +'<h2 class="rt-q" id="rt-q">What do you need to find out?</h2>'
-      +'<div class="rs-box rt-box" id="composer">'
+      +'<div class="rs-box rt-box" id="composer" data-tour="research.ask">'
         +'<label class="sr" for="cmp-prompt">What do you need to find out?</label>'
         +'<textarea id="cmp-prompt" rows="5" placeholder="The client, the brand and the market, and the question you need answered"'+off+'>'+esc(CHAT.draft)+'</textarea>'
       +'</div>'
@@ -4106,7 +4106,7 @@ body.fresh .booth-edge{display:none}
       +askNameHtml()
       +(named?'<div class="rs-name"><label for="cmp-name">Working name</label><input type="text" id="cmp-name" value="'+esc(CHAT.name)+'" placeholder="optional" autocomplete="off"></div>':'')
       +(CHAT.sendErr?'<div class="flag rs-err" role="alert"><div>'+esc(CHAT.sendErr)+'</div></div>':'')
-      +'<div class="rt-foot">'
+      +'<div class="rt-foot" data-tour="research.start">'
         +'<button type="button" class="rs-clip rt-add" data-act="cmp-attach" aria-label="Add the client’s files" title="Add the client’s brief, email or deck, or drop it anywhere on this page"'+off+'>+</button><input type="file" id="cmp-file" multiple hidden>'
         +'<span class="rt-files">'+(CHAT.files.length?CHAT.files.length+' file'+(CHAT.files.length===1?'':'s')+' attached: '+CHAT.files.map(function(f,i){ return '<span class="att"><b>'+esc(f.name)+'</b><button type="button" data-act="cmp-rm" data-i="'+i+'" aria-label="Remove '+esc(f.name)+'"'+off+'>×</button></span>'; }).join(' '):'No files attached')
           +(named?'':' · <button type="button" class="linkbtn" data-act="cmp-name">Give it a working name</button>')
@@ -6872,9 +6872,9 @@ body.fresh .booth-edge{display:none}
     h+='<div class="pv-sep"></div>'+footHtml(E);
     h+='<label class="pv-find"><span aria-hidden="true">⌕</span><input id="pv-q" type="search" placeholder="Find a fact or source" aria-label="Find a fact or source" autocomplete="off" value="'+esc(PV.q)+'"></label>';
     var lo=c.considered.findings, lp=E.excluded.length+Object.keys(E.losers).length;
-    h+='<button type="button" class="pv-row quiet" data-pv="list:leftout"><span class="g">–</span><span class="nm">Left out · '+lo+FG()+' '+lp+'◆</span>'+chev()+'</button>';
-    h+='<button type="button" class="pv-row quiet" data-pv="list:notused"><span class="g">░</span><span class="nm">Found, not used · '+c.unused.pins+'◆ '+c.unused.sources+'▤</span>'+chev()+'</button>';
-    h+='<button type="button" class="pv-row quiet" data-pv="list:gaps"><span class="g">┄</span><span class="nm">Couldn’t find · '+c.gaps+'</span>'+chev()+'</button>';
+    h+='<button type="button" class="pv-row quiet" data-tour="research.gaps" data-pv="list:leftout"><span class="g">–</span><span class="nm">Left out · '+lo+FG()+' '+lp+'◆</span>'+chev()+'</button>';
+    h+='<button type="button" class="pv-row quiet" data-tour="research.gaps" data-pv="list:notused"><span class="g">░</span><span class="nm">Found, not used · '+c.unused.pins+'◆ '+c.unused.sources+'▤</span>'+chev()+'</button>';
+    h+='<button type="button" class="pv-row quiet" data-tour="research.gaps" data-pv="list:gaps"><span class="g">┄</span><span class="nm">Couldn’t find · '+c.gaps+'</span>'+chev()+'</button>';
     if(E.contests.length) h+='<button type="button" class="pv-row quiet" data-pv="list:disagree"><span class="g">⇄</span><span class="nm">Sources disagree · '+E.contests.length+'</span>'+chev()+'</button>';
     return h+'<div class="pv-sep"></div>';
   }

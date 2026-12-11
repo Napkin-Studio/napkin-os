@@ -57,8 +57,9 @@ function Make({ m, close }: { m: PortalsMake; close: (refocus: boolean) => void 
   )
 }
 
-/** The panel's contents: Made from, Made into, Make from this …, Full history. */
-export function PortalsPanel({ portals: p, close }: { portals: PortalsModel; close: (refocus: boolean) => void }) {
+/** The panel's contents: Made from, Made into, Make from this …, Full history.
+ *  `linkTour`: the guided tours' hook on the link row, where a page's tour points at it (Production). */
+export function PortalsPanel({ portals: p, close, linkTour }: { portals: PortalsModel; close: (refocus: boolean) => void; linkTour?: string }) {
   return (
     <div className="fr-portals" data-testid="portals-panel">
       {(p.madeFrom.length > 0 || p.link) && (
@@ -67,7 +68,7 @@ export function PortalsPanel({ portals: p, close }: { portals: PortalsModel; clo
           {p.madeFrom.map(r => <Row key={r.key} row={r} close={close} />)}
           {p.link && (
             <button type="button" role="menuitem" className="fr-linkrow" aria-disabled={p.link.disabled || undefined}
-              data-testid="portals-link" title={p.link.hint}
+              data-testid="portals-link" data-tour={linkTour} title={p.link.hint}
               onClick={() => { if (!p.link!.disabled) p.link!.run() }}>
               <b>{p.link.label}</b><small>{p.link.hint}</small>
             </button>

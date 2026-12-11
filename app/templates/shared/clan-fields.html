@@ -2697,6 +2697,76 @@ var ClanFields=(function(){
   document.addEventListener('keydown',fbKey,true);
   window.addEventListener('scroll',function(){ if(FB.on&&FB.box) fbShow(null); },true);
 
+  // ── guided tours: where an element is (features/guided-tours.clan; docs/contracts/clan-fields.md §7) ──
+  // Read-only, like the feedback point. The shell asks (clan:tour-find {seq, sel, union, scroll}); the
+  // answer is clan:tour-rect {seq, rect|null}, the box in this frame's viewport pixels. Until
+  // clan:tour-stop or a newer find, a changed box is posted again (scroll, resize, the page changing).
+  // Nothing here clicks, focuses or writes; the one effect is scrollIntoView, and only when asked.
+  // @tour-probe-begin
+  var TR={seq:0, sel:[], union:false, sig:'', raf:0, mo:null, on:false};
+  function trVisible(el){
+    if(!el||!el.getClientRects||!el.getClientRects().length) return false;
+    var r=el.getBoundingClientRect(); if(!(r.width>0&&r.height>0)) return false;
+    for(var n=el;n&&n.nodeType===1;n=n.parentNode){
+      if(n.hasAttribute('hidden')) return false;
+      var p=n.parentNode; if(p&&p.nodeName==='DETAILS'&&!p.open&&n.nodeName!=='SUMMARY') return false;
+    }
+    return true;
+  }
+  function trMatches(){
+    var out=[];
+    for(var i=0;i<TR.sel.length;i++){
+      var list; try{ list=document.querySelectorAll(TR.sel[i]); }catch(e){ continue; }
+      var vis=[]; for(var j=0;j<list.length;j++) if(trVisible(list[j])) vis.push(list[j]);
+      if(!vis.length) continue;
+      if(!TR.union) return [vis[0]];
+      out=out.concat(vis);
+    }
+    return out;
+  }
+  function trBox(els){
+    if(!els.length) return null;
+    var l=Infinity, t=Infinity, r=-Infinity, b=-Infinity;
+    els.forEach(function(el){ var q=el.getBoundingClientRect(); l=Math.min(l,q.left); t=Math.min(t,q.top); r=Math.max(r,q.right); b=Math.max(b,q.bottom); });
+    return {x:Math.round(l), y:Math.round(t), w:Math.round(r-l), h:Math.round(b-t)};
+  }
+  function trPost(scroll){
+    var els=trMatches(), box=trBox(els);
+    if(scroll&&box&&els[0].scrollIntoView){
+      var vw=window.innerWidth||document.documentElement.clientWidth, vh=window.innerHeight||document.documentElement.clientHeight;
+      if(box.y<0||box.x<0||box.y+box.h>vh||box.x+box.w>vw){
+        els[0].scrollIntoView({block:'center', inline:'nearest', behavior:calm()?'auto':'smooth'});
+        box=trBox(els);
+      }
+    }
+    var sig=JSON.stringify(box); if(scroll===null&&sig===TR.sig) return; // a watch tick posts only a change
+    TR.sig=sig; toShell({type:'clan:tour-rect', seq:TR.seq, rect:box});
+  }
+  function trTick(){ TR.raf=0; if(TR.on) trPost(null); }
+  function trWatch(){ if(TR.on&&!TR.raf) TR.raf=requestAnimationFrame(trTick); }
+  function trStop(){
+    TR.on=false; if(TR.mo){ TR.mo.disconnect(); TR.mo=null; }
+    if(TR.raf){ if(typeof cancelAnimationFrame==='function') cancelAnimationFrame(TR.raf); TR.raf=0; }
+  }
+  function trFind(m){
+    if(typeof m.seq!=='number'||!Array.isArray(m.sel)) return;
+    trStop();
+    TR.seq=m.seq; TR.union=m.union===true; TR.sig='';
+    TR.sel=m.sel.filter(function(x){ return typeof x==='string'&&x; }).slice(0,12);
+    TR.on=true;
+    trPost(m.scroll===true);
+    if(typeof MutationObserver==='function'&&document.body){
+      TR.mo=new MutationObserver(trWatch); TR.mo.observe(document.body,{attributes:true, childList:true, subtree:true});
+    }
+  }
+  window.addEventListener('message',function(e){
+    var m=e.data; if(e.source!==window.parent||!m) return;
+    if(m.type==='clan:tour-find') trFind(m); else if(m.type==='clan:tour-stop') trStop();
+  });
+  window.addEventListener('scroll',trWatch,true);
+  window.addEventListener('resize',trWatch);
+  // @tour-probe-end
+
   // What /decisions says of client review, by this document's bare path.
   function cview(){ return obj(VIEW&&VIEW.client); }
   function herePath(a){ var s=String(a||''), i=s.indexOf('#'); return i===-1?s:s.slice(0,i)===docId()?s.slice(i+1):null; }
