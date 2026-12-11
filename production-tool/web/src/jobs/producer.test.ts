@@ -18,7 +18,8 @@ import { checkOfInput, type CheckInput, type PictureCheck } from './check'
 import { startFollow } from './follow'
 import { drawFrame, type FrameDeps } from './frames'
 import {
-  carryOn, closeProducer, continueProducer, goProducer, itemState, keyOfName, openProducer, producerBlocked, producerView, stopProducer,
+  carryOn, closeProducer, continueProducer, goProducer, itemState, keyOfName, onlySentNames, openProducer, personWords, producerBlocked, producerDoing,
+  producerView, stopProducer,
 } from './producer'
 import { producerCanvas, type ProducerCanvas } from './producerCanvas'
 import { JobRunner } from './runner'
@@ -40,7 +41,7 @@ const SCRIPT = [
 let off: (() => void) | null = null
 afterEach(() => { off?.(); off = null })
 
-interface Placed { kind: 'reference' | 'views' | 'replace'; frameId?: string; key?: string; variant?: string; ids: string[] }
+interface Placed { kind: 'reference' | 'views' | 'settle' | 'remove'; frameId?: string; key?: string; variant?: string; ids: string[] }
 
 /** The canvas, as the run sees it: boards in the document, every placement written down. */
 function fakeCanvas(doc: DocumentStore, placed: Placed[] = []): ProducerCanvas {
@@ -55,9 +56,12 @@ function fakeCanvas(doc: DocumentStore, placed: Placed[] = []): ProducerCanvas {
     },
     placeReference: (frameId, jobId, name) => void placed.push({ kind: 'reference', frameId, key: name.key, variant: name.variant, ids: [jobId] }),
     placeViews: (key, views, ids) => void placed.push({ kind: 'views', key, ids: views.map((v) => ids[v]!) }),
-    replace: (old, next) => void placed.push({ kind: 'replace', ids: [old, next] }),
+    settle: (old, next) => void placed.push({ kind: 'settle', ids: [old, next] }),
+    remove: (id) => void placed.push({ kind: 'remove', ids: [id] }),
+    placeholders: () => [],
     has: () => true,
     reveal: () => {},
+    revealClear: () => {},
   }
 }
 
@@ -256,17 +260,24 @@ describe('Make it for me: the whole run, up to clips', () => {
 
   it('makes a wrong picture again once with the check\'s words, then keeps it and flags it', async () => {
     const s = await setup({
-      check: (c) => (c.expect.includes('@tom_front') ? { verdict: 'fix', problems: ['Tom has no beard.'], fixWords: 'Give Tom a full white beard.', by: 'claude' } : undefined),
+      // The check's words name people by @name, as the live check does (live test 2026-12-11: the relay refused the redo).
+      check: (c) => (c.expect.includes('@tom_front') ? { verdict: 'fix', problems: ['Tom has no beard.'], fixWords: '@tom, keep his face as it is. Give him a full white beard; @maeve is not here.', by: 'claude' } : undefined),
     })
     await s.go()
     await s.settle()
     const tom = s.run()!.items.find((i) => i.id === 'ref:tom:front')!
     expect(tom.tries).toHaveLength(2)
     expect(itemState(s.doc.get(), tom)).toBe('flagged')
-    // Made again with the words, in place of the first, and the second check knew the first's problems.
+    // Made again as an edit of the first: the first picture goes as @tom_front, the words name only what is sent
+    // (@tom stands for it; @maeve, not sent, loses its @), and the second check knew the first's problems.
     const second = sent(s, tom.tries[1].job)!
-    expect(second.input.text).toMatch(/Give Tom a full white beard\./)
-    expect(s.placed.find((p) => p.kind === 'replace')?.ids).toEqual([tom.tries[0].job, tom.tries[1].job])
+    expect(second.op).toBe('generate')
+    expect(second.input.refs?.map((r) => [r.name, r.asset.sha256])).toEqual([['tom_front', s.doc.get().jobs[tom.tries[0].job].outputs![0]]])
+    expect(second.input.text).toMatch(/^Edit @tom_front: keep it exactly as it is except: @tom, keep his face as it is\. Give him a full white beard; maeve is not here\./)
+    expect(second.input.text).toMatch(/No text, captions, labels, signs or logos/)
+    // It went beside the first, in Tom's row; once it landed it took the first one's place.
+    expect(s.placed.filter((p) => p.kind === 'reference' && p.key === 'tom').map((p) => p.ids[0])).toEqual([tom.tries[0].job, tom.tries[1].job])
+    expect(s.placed.find((p) => p.kind === 'settle')?.ids).toEqual([tom.tries[0].job, tom.tries[1].job])
     expect(checkOfInput(sent(s, tom.tries[1].check!)!.input)!.previous).toEqual({ problems: ['Tom has no beard.'] })
     // The name moved to the picture made again.
     expect(refNamed(s.doc.get(), 'tom_front')!.node).toBe(tom.tries[1].job)
@@ -284,7 +295,10 @@ describe('Make it for me: the whole run, up to clips', () => {
     expect(f.tries).toHaveLength(2)
     expect(itemState(s.doc.get(), f)).toBe('passed')
     const again = sent(s, f.tries[1].job)!
-    expect(again.input.text).toBe('Only one Maeve.')
+    // An edit of the frame it replaces: that frame goes with it, and the check's words.
+    expect(again.input.text).toMatch(/keep it exactly as it is except: Only one Maeve\.$/)
+    const was = Object.values(s.doc.get().frames).find((x) => x.job_id === f.tries[0].job)!
+    expect(again.input.refs?.some((r) => r.role === 'composition' && r.asset.sha256 === was.asset)).toBe(true)
     expect(again.purpose).toBe('frame again')
     expect(currentFrame(s.doc.get(), f.shotId)!.job_id).toBe(f.tries[1].job)
   })
@@ -483,6 +497,103 @@ describe('the script', () => {
   })
 })
 
+describe('what a reference is made from (live test 2026-12-11)', () => {
+  it('carries the look only: no line, no brief, no end line, no props; and says no text', async () => {
+    const s = await setup()
+    await updateDoc(s.doc, (d) => {
+      const t = newId('text')
+      d.texts ??= {}
+      d.texts[t] = { id: t, v: 1, field_v: {}, node: 'el_line', words: 'Kilbeg Tea. A 20-second film. End line: Stay a while.' }
+      const l = newId('link')
+      d.links[l] = { id: l, v: 1, field_v: {}, from: { kind: 'text', id: t }, to: { kind: 'video', id: s.videoId }, role: 'note' }
+    })
+    await s.go()
+    await s.settle()
+    const d = s.doc.get()
+    for (const name of ['maeve_front', 'tom_front', 'harbour_wide']) {
+      const req = sent(s, refNamed(d, name)!.node!)!
+      expect(req.input.text, name).not.toMatch(/Stay a while|Kilbeg|End line/)
+      expect(req.input.brief, name).toBeUndefined()
+      expect((req.input.context ?? []).every((c) => c.kind === 'imagery' || c.kind === 'palette'), name).toBe(true)
+      expect(req.input.text, name).toMatch(/No text, captions, labels, signs or logos/)
+    }
+  })
+
+  it('a person\'s words leave their props out and fit an animal as well', () => {
+    const w = personWords({ name: 'Tom', look: 'an old fisherman with a white beard', wardrobe: 'a yellow oilskin', props: 'his boat' }, 'tom')
+    expect(w.words).not.toMatch(/carries|boat/)
+    expect(w.words).toMatch(/wearing a yellow oilskin/)
+    expect(w.words).toMatch(/One subject alone/)
+    expect(w.words).not.toMatch(/person/)
+  })
+
+  it('a redo names only what it sends', () => {
+    const names = new Set(['maeve_front'])
+    expect(onlySentNames('@maeve, keep her face. @biscuit sits by @maeve_front; @old_tom waves; mail@x.ie', names))
+      .toBe('@maeve, keep her face. biscuit sits by @maeve_front; old tom waves; mail@x.ie')
+  })
+})
+
+describe('a redo that fails', () => {
+  it('keeps the first picture, takes off the failed placeholder, flags it, and the run goes on', async () => {
+    const s = await setup({ check: (c) => (c.expect.includes('@tom_front') ? { verdict: 'fix', problems: ['Tom has no beard.'], fixWords: 'Give @tom a beard.', by: 'claude' } : undefined) })
+    const create = s.relay.createJob.bind(s.relay)
+    vi.spyOn(s.relay, 'createJob').mockImplementation(async (req) => {
+      if (req.op === 'generate' && /^Edit @tom_front/.test(req.input.text ?? '')) throw new RelayError({ code: 'invalid_input', message: 'The provider would not take it.', retryable: false }, 400)
+      return create(req)
+    })
+    await s.go()
+    await s.settle()
+    const run = s.run()!
+    expect(run.stopped).toBeUndefined()
+    expect(run.stage).toBe('done')
+    const tom = run.items.find((i) => i.id === 'ref:tom:front')!
+    expect(tom.tries).toHaveLength(2)
+    expect(itemState(s.doc.get(), tom)).toBe('flagged')
+    // The first stays named and on the board; the redo's placeholder went.
+    expect(refNamed(s.doc.get(), 'tom_front')!.node).toBe(tom.tries[0].job)
+    expect(s.placed.some((p) => p.kind === 'remove' && p.ids[0] === tom.tries[1].job)).toBe(true)
+    expect(s.placed.some((p) => p.kind === 'settle')).toBe(false)
+  })
+})
+
+describe('the box\'s words', () => {
+  it('"now" names only a picture whose job is moving; the storyboard by its name, else "the storyboard"', async () => {
+    const s = await setup()
+    await s.go()
+    for (let i = 0; i < 6 && s.run()!.stage !== 'cast'; i++) await s.land()
+    const d = s.doc.get()
+    const run = s.run()!
+    // While the fronts are being made, the views (not sent) are never "now".
+    const doing = producerDoing(d, run)
+    expect(doing).not.toMatch(/three-quarter|side|back/)
+    const rows = producerView(d, run).rows
+    expect(rows.find((r) => r.key === 'plan')!.sub).toMatch(/on the storyboard\.$/)
+    expect(producerView(d, run, 'Stay a while').rows.find((r) => r.key === 'plan')!.sub).toMatch(/on the Stay a while storyboard\.$/)
+  })
+
+  it('counts a picture as made once it is named, whatever the page heard of its job', async () => {
+    const s = await setup()
+    await s.go()
+    await s.settle()
+    const run = structuredClone(s.run()!)
+    const d = structuredClone(s.doc.get())
+    // As after a reload: the jobs not landed in this page yet, the names written.
+    for (const it of run.items) for (const t of it.tries) if (d.jobs[t.job]) d.jobs[t.job].state = 'fetching'
+    run.stage = 'cast'
+    expect(producerView(d, run).rows.find((r) => r.key === 'cast')!.sub).toMatch(/, 6 made\.$/)
+  })
+
+  it('takes off a placeholder on its own board that no try knows (a reload between placing and writing it down)', async () => {
+    const s = await setup()
+    const orphan = newId('job')
+    s.canvas.placeholders = () => [orphan]
+    await s.go()
+    await s.settle()
+    expect(s.placed.filter((p) => p.kind === 'remove').map((p) => p.ids[0])).toContain(orphan)
+  })
+})
+
 describe('names', () => {
   it('a sheet name becomes a key: lower case, letters and digits, its telling words', () => {
     expect(keyOfName('Maeve')).toBe('maeve')
@@ -490,6 +601,9 @@ describe('names', () => {
     expect(keyOfName('The harbour')).toBe('harbour')
     expect(keyOfName('Lamp room')).toBe('lamproom')
     expect(keyOfName('3')).toBe('xx')
+    // Whole words up to the 24 letters a key may have; never cut in a word.
+    expect(keyOfName('LIGHTHOUSE KITCHEN')).toBe('lighthousekitchen')
+    expect(keyOfName('The lighthouse keeper\'s cottage kitchen')).toBe('lighthousekeeperscottage')
   })
 
   it('a taken key gets the next number, so a person\'s front stays front', async () => {

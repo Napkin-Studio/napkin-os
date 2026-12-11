@@ -90,6 +90,21 @@ export interface SubmitExtras {
   scopeFrom?: LinkEndpoint[]
   /** Context items the caller adds, first (item 6: an edit's review flag and its size plan's words, as `note` items). */
   context?: JobContext[]
+  /** A reference picture (the Producer's cast and sets; features/pt-producer.clan): no linked words and no brief, and of the
+   *  context only the look (the Brand Clan's imagery and palette), so no line, end line or caption is painted into it. */
+  lookOnly?: boolean
+}
+
+/** The look only (lookOnly): the imagery and palette items, and their rows. */
+const LOOK_KINDS: readonly JobContext['kind'][] = ['imagery', 'palette']
+function lookOf(r: { input: JobInput; rows: JobInputRow[] }, only: boolean): { input: JobInput; rows: JobInputRow[] } {
+  if (!only || !r.input.context) return r
+  const keep = r.input.context.map((c) => LOOK_KINDS.includes(c.kind))
+  const context = r.input.context.filter((_, i) => keep[i])
+  const { context: _all, ...rest } = r.input
+  // The rows are the items' rows in order, then any rows of no item (a clash): kept where their item is.
+  const itemRows = r.rows.slice(0, keep.length).filter((_, i) => keep[i])
+  return { input: context.length ? { ...rest, context } : rest, rows: [...itemRows, ...r.rows.slice(keep.length)] }
 }
 
 /** A person's answer to a job's question. */
@@ -242,13 +257,14 @@ export class JobRunner {
     const from = extras.scopeFrom ?? []
     // A picture check sends its check and nothing else (features/pt-producer.clan): the relay reads the cards itself.
     const plain = !!input.check
-    const linked = plain ? { input, rows: [] } : withLinkedText(d, op, node, input, from)
+    const bare = plain || !!extras.lookOnly
+    const linked = bare ? { input, rows: [] } : withLinkedText(d, op, node, input, from)
     input = linked.input
     // The brief in the node's scope, its spine only (features/brief-node.clan).
-    const briefed = plain ? { input, rows: [] } : withBrief(d, op, extras.briefFrom ?? node, input, from)
+    const briefed = bare ? { input, rows: [] } : withBrief(d, op, extras.briefFrom ?? node, input, from)
     input = briefed.input
     // The project's brand rules and the documents linked in (features/pt-dex-context.clan).
-    const contexted = plain ? { input, rows: [] } : withContext(d, op, node, input, extras.brand, extras.context, from)
+    const contexted = plain ? { input, rows: [] } : lookOf(withContext(d, op, node, input, extras.brand, extras.context, from), !!extras.lookOnly)
     input = contexted.input
     const words = purposeWords(purpose)
     // A fresh nonce for every job: another take is never deduped with the one running (ui-behaviour 4.3).

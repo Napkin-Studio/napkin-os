@@ -4,18 +4,21 @@
 // Done: the report (what it made, what of yours it used, what Claude checked), a card for each flagged picture with
 // Show me, and Continue to clips. Minimised to a pill. The run itself: jobs/producer.ts.
 
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { useConfig, useDoc, useJobsTick, useServices, useUi } from '../app/context'
 import { canvasActions } from '../canvas/chrome/actions'
 import type { ProducerItem } from '../doc/ui'
 import {
   carryOn, checkedWords, clipsBlocked, closeProducer, continueToClips, filmInputs, goProducer, itemName, madeWords, PRODUCER_STEPS, producerDoing,
-  producerView, stopProducer, usedWords, usedYours, type ProducerRow,
+  producerView, standing, stopProducer, usedWords, usedYours, type ProducerRow,
 } from '../jobs/producer'
 import { producerCanvas } from '../jobs/producerCanvas'
 import { currentFrame, shotNumber, storyboardOfVideo } from '../model/selectors'
 import type { ProductionDocument } from '../contracts/types'
 import { AgentFigure } from './agents/AgentFigure'
+import { CardChromeContext } from '../canvas/nodes/cardChrome'
+import { mainVideo } from '../model/selectors'
+import { useProjectName } from './useDownload'
 import { useBlobUrl } from './hooks'
 
 /** The box, while a run is open (from Make it for me until Close, Done or Continue to clips). */
@@ -65,9 +68,14 @@ function Box({ onMinimise }: { onMinimise: () => void }) {
     setError(null)
     try { await fn() } catch (e) { setError(e instanceof Error ? e.message : 'That did not work.') } finally { setBusy(false) }
   }
-  const v = producerView(doc, run)
+  const chrome = useContext(CardChromeContext)
+  const project = useProjectName()
+  const sb0 = run.storyboardId ? doc.storyboards[run.storyboardId] : storyboardOfVideo(doc, run.videoId)
+  // The storyboard and the Film by the names their cards show (cards.tsx VideoCard): their own, else the ad's.
+  const sbName = sb0 && !sb0.implicit ? chrome.title(sb0.title, 'Storyboard', project) : undefined
+  const v = producerView(doc, run, sbName)
   const film = doc.videos[run.videoId]
-  const title = v.sb?.title?.trim() || film?.title?.trim() || 'Film'
+  const title = sbName && sbName !== 'Storyboard' && run.videoId === mainVideo(doc)?.id ? sbName : chrome.title(film?.title, 'Film', project)
   const making = !run.reviewing && !run.stopped && run.stage !== 'done'
   const sub = run.reviewing ? title : run.stopped ? 'stopped' : run.stage === 'done' ? 'done'
     : v.frameNow ? `frame ${v.frameNow} of ${v.frames.length}` : producerDoing(doc, run)
@@ -159,20 +167,23 @@ function Box({ onMinimise }: { onMinimise: () => void }) {
 
 /** A picture the check found wrong twice: what it said, and Show me. */
 function FlagCard({ doc, it, storyboardId }: { doc: ProductionDocument; it: ProducerItem; storyboardId?: string }) {
-  const last = it.tries.at(-1)
-  const sha = it.kind === 'frame' ? (it.shotId ? currentFrame(doc, it.shotId)?.asset : undefined) : last ? doc.jobs[last.job]?.outputs?.[0] : undefined
+  // The picture it stands on: the last one made (a redo that failed leaves the first), and the last check's words.
+  const shown = standing(doc, it)
+  const checked = [...it.tries].reverse().find((t) => t.verdict)
+  const redoFailed = !!it.tries.at(-1)?.failed || ['failed', 'cancelled'].includes(doc.jobs[it.tries.at(-1)?.job ?? '']?.state ?? '')
+  const sha = it.kind === 'frame' ? (it.shotId ? currentFrame(doc, it.shotId)?.asset : undefined) : shown ? doc.jobs[shown.job]?.outputs?.[0] : undefined
   const url = useBlobUrl(sha)
   const what = it.kind === 'frame' ? `Frame ${shotNumber(doc, it.shotId)}` : itemName(doc, it)
-  const problem = last?.problems?.[0]
+  const problem = checked?.problems?.[0]
   const show = () => {
     if (it.kind === 'frame' && storyboardId) canvasActions.fitTo({ kind: 'storyboard', id: storyboardId })
-    else if (last) producerCanvas.get()?.reveal([last.job])
+    else if (shown) producerCanvas.get()?.reveal([shown.job])
   }
   return (
     <div className="pb-flag">
       {url ? <img src={url} alt="" /> : <span className="pb-flagpic" />}
       <p>
-        <b>{what} needs you.</b> {problem ? `"${problem}" ` : ''}Made again once with that note and still wrong.{' '}
+        <b>{what} needs you.</b> {problem ? `"${problem}" ` : ''}{redoFailed ? 'Making it again with that note did not work, so the first one is kept.' : 'Made again once with that note and still wrong.'}{' '}
         <button type="button" className="btn link xs" onClick={show}>Show me</button>
       </p>
     </div>

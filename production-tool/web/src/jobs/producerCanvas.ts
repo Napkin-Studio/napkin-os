@@ -14,12 +14,18 @@ export interface ProducerCanvas {
   placeReference(frameId: string, jobId: string, name: { key: Key; variant: Variant; role: RefRole }, aspect: Aspect): void
   /** The placeholders of a key's views beside its front (on its board, in its row), under these job ids. */
   placeViews(key: Key, views: readonly View[], ids: Partial<Record<View, string>>): void
-  /** A picture made again: a placeholder where it is, under the new job id; the old picture goes. */
-  replace(oldNodeId: string, newJobId: string): void
+  /** A picture made again has landed: it takes the place of the one it was made from, which goes. */
+  settle(oldNodeId: string, newNodeId: string): void
+  /** Take a node off the canvas (a placeholder never sent, a picture made again that failed). */
+  remove(nodeId: string): void
+  /** The placeholders on a board still waiting for a picture, by job id. */
+  placeholders(frameId: string): string[]
   /** Is this picture (its node id) still on the canvas? */
   has(nodeId: string): boolean
   /** Bring these nodes into view. */
   reveal(ids: string[]): void
+  /** Bring a node into view with this many screen pixels clear on its right (the box docks there). */
+  revealClear(end: { kind: 'video'; id: string }, rightPx: number): void
 }
 
 let current: ProducerCanvas | null = null

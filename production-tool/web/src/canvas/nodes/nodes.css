@@ -192,3 +192,5 @@ html[data-theme='dark'] .bl-draft-hd { color: var(--ag-acc, #F6E36B); }
   background: color-mix(in srgb, var(--action-fg) 22%, transparent); color: inherit; }
 .btn:not(.primary) .pro-tag { background: var(--tool-soft); color: var(--tool-ink); }
 .bl-card .paper-tag.made { background: var(--tool-soft); color: var(--tool-ink); border-color: color-mix(in srgb, var(--tool) 40%, transparent); }
+/* A row's label on a Characters or Locations board (mock producer-v1): the key chip's look, not a button. */
+.node-layer .nl-keychip.nl-rowlabel { cursor: default; pointer-events: none; font: 500 11.5px var(--font-mono, var(--f-mono, ui-monospace, monospace)); color: var(--muted); }

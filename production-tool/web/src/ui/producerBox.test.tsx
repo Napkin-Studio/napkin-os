@@ -15,6 +15,7 @@ import { newId } from '../lib/ulid'
 import { mainStoryboard, mainVideo, shotsOf } from '../model/selectors'
 import { addScene, addShots, planned, snapshotDoc } from '../test/jobFixtures'
 import { ProducerBox } from './ProducerBox'
+import { producerCanvas, type ProducerCanvas } from '../jobs/producerCanvas'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -73,16 +74,22 @@ describe('the Film card: Make it for me', () => {
 
   it('ready: pressing it opens the box on the steps, and the card waits for Go', async () => {
     const m = await mount()
+    const revealed: unknown[] = []
+    const off = producerCanvas.register({ revealClear: (end: unknown, px: number) => void revealed.push([end, px]) } as unknown as ProducerCanvas)
     const b = button(m.card(), /Make it for me/)!
     expect(b.disabled).toBe(false)
     expect(b.className).toContain('primary')
     act(() => b.click())
+    off()
+    // The Film moves clear of the box that docks bottom right.
+    expect(revealed).toEqual([[{ kind: 'video', id: m.videoId }, 410]])
     m.render()
     expect(m.ui.get().producer).toMatchObject({ reviewing: true, videoId: m.videoId })
     expect(button(m.card(), /Make it for me/)!.disabled).toBe(true)
     expect(m.card().textContent).toContain('Waiting for you: check what it will do, then Go.')
-    // The box: the five steps, no counts, no prices; Cancel and Go.
+    // The box: the Film by its name, the five steps, no counts, no prices; Cancel and Go.
     const box = m.box()!
+    expect(box.querySelector('.row .faint')?.textContent).toBe('Stay a while')
     expect([...box.querySelectorAll('.pb-step b')].map((x) => x.textContent)).toEqual(['Write the script', 'Plan the shots', 'Make the cast and sets', 'Draw every frame', 'Check every picture'])
     expect(box.textContent).toContain('Stops before clips. How many people, places and frames shows here once the shots are planned.')
     expect(box.textContent).not.toMatch(/\$|cost|price/i)
@@ -91,11 +98,13 @@ describe('the Film card: Make it for me', () => {
   })
 
   it('making: the card says what the Producer is doing; the box shows the steps and Stop', async () => {
-    const m = await mount({ run: (d) => run(d, { stage: 'plan' }) })
-    expect(m.card().textContent).toContain('The Producer is planning the shots')
+    const m = await mount({ run: (d) => run(d, { stage: 'cast' }) })
+    expect(m.card().textContent).toContain('The Producer is making the cast and sets')
     expect(button(m.card(), /Make it for me/)).toBeUndefined()
     const box = m.box()!
-    expect([...box.querySelectorAll('.pb-step')].map((x) => x.className.split(' ')[1])).toEqual(['done', 'now', 'wait', 'wait', 'wait'])
+    expect([...box.querySelectorAll('.pb-step')].map((x) => x.className.split(' ')[1])).toEqual(['done', 'done', 'now', 'wait', 'now'])
+    // The storyboard by the name its card shows ("on the Stay a while storyboard", mock producer-v1).
+    expect(box.textContent).toContain('on the Stay a while storyboard.')
     expect(button(box, /^Stop$/)).toBeDefined()
   })
 

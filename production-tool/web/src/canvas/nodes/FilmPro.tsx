@@ -6,8 +6,11 @@ import { useState } from 'react'
 import { useConfig, useDoc, useJobsTick, useServices, useUi } from '../../app/context'
 import { carryOn, clipsBlocked, continueToClips, openProducer, producerBlocked, producerDoing, producerOn, producerView } from '../../jobs/producer'
 import { AtWork } from './cards'
+import { producerCanvas } from '../../jobs/producerCanvas'
 
 const stop = (e: React.PointerEvent) => e.stopPropagation()
+/** The room the Producer's box takes at the right of the screen (.updatebox: 360 px wide, 20 px from the edge, a gap). */
+const BOX_PX = 410
 
 /** The foot of the Film card, when the flag is on. */
 export function FilmPro({ videoId }: { videoId: string }) {
@@ -32,7 +35,11 @@ export function FilmPro({ videoId }: { videoId: string }) {
     return (
       <div className="film-pro">
         <button type="button" className="btn sm primary" disabled={!!why || busy} title={why ?? 'The Producer writes, plans, makes the cast and sets and draws every frame, then stops before clips'}
-          onPointerDown={stop} onClick={act(() => openProducer(services, videoId))}>Make it for me {pro}</button>
+          onPointerDown={stop} onClick={act(() => {
+            openProducer(services, videoId)
+            // The box docks bottom right: the Film moves clear of it (the box's width and its margin).
+            producerCanvas.get()?.revealClear({ kind: 'video', id: videoId }, BOX_PX)
+          })}>Make it for me {pro}</button>
         {why && <span className="film-pro-why">{why}</span>}
         {err}
       </div>

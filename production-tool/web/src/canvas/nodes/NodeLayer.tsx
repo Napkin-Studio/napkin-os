@@ -33,7 +33,7 @@ import { isInkTool } from '../core/tools'
 import { UndoChip } from '../../ui/Undo'
 import { imageFiles, pickPictureFiles, placePictures } from './pictures'
 import { madeFromNote, makeVideo, newScriptFor, storyboardFor, storyboardFromShots } from './make'
-import { groupLabel, keyGroupFields, keyGroupsOn, labelAnchor, type KeyGroup } from './keyGroups'
+import { castRowLabels, groupLabel, keyGroupFields, keyGroupsOn, labelAnchor, type KeyGroup } from './keyGroups'
 import { setStacked } from './stack'
 import { pictureToOpen } from './dblclick'
 import './nodes.css'
@@ -713,6 +713,16 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
             onPointerDown={(ev) => ev.stopPropagation()} onClick={() => canvas.select(g.members.map((m) => m.id))}>
             {groupLabel(g)}
           </button>
+        )
+      })}
+      {/* A key with one picture on a Characters or Locations board: its row's label (mock producer-v1). */}
+      {castRowLabels(els, live).map((r) => {
+        const look = chipLook(view.zoom)
+        const off = moving?.ids.has(r.el.id) ? moving : null
+        const p = toLocal((r.end ? r.el.x + r.el.width : r.el.x) + (off?.dx ?? 0), r.el.y + (off?.dy ?? 0))
+        return (
+          <span key={`row-${r.key}`} className={`nl-keychip nl-rowlabel ${r.end ? 'end' : ''} ${look.dot ? 'dot' : ''}`} data-key={r.key} title={r.label}
+            style={{ left: p.x, top: p.y, '--chip-scale': look.dot ? 1 : look.scale } as CSSProperties}>{r.label}</span>
         )
       })}
       {groupSel && (() => {

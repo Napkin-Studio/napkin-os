@@ -30,6 +30,7 @@ import { ratioInWords } from '../jobs/ratioInWords'
 import { boardFrame, fitInto, holdFields, tellFull, withFields } from './boards/fitting'
 import { bringIntoView, newBoard } from './boards/boards'
 import { boardForRole, placeOnBoard, roleOfElement } from './boards/arrange'
+import { elementOfEnd } from './nodes/nodes'
 import { applySketchFrame } from '../jobs/handlers'
 import { LOCAL_PERSON } from '../jobs/runner'
 import { purposeOf } from '../model/purpose'
@@ -1033,7 +1034,13 @@ export class CanvasController {
     after.refs[refId] = { id: refId, v: 1, field_v: {}, key: name.key, variant: name.variant, role: name.role, node: jobId }
     if (!keyNamed(after, name.key)) after.keys[`key_${jobId}`] = { id: `key_${jobId}`, v: 1, field_v: {}, key: name.key, role: name.role }
     const els = [...this.els(), gen]
-    const fit = placeOnBoard(els, after, frameId, [gen.id])
+    // A place's wide goes on one row with the other places (mock producer-v1: the Locations board's wides side by side);
+    // a person's pictures go in their key's row.
+    const others = name.role === 'location' ? alive(els).filter((e) => e.frameId === frameId && e.id !== gen.id && e.type === 'image') : []
+    const last = others.length ? [...others].sort((a, b) => a.y - b.y || a.x - b.x).at(-1)! : undefined
+    const fit = last
+      ? fitInto(els, frameId, [[gen.id]], undefined, () => ({ after: { x: last.x, y: last.y, w: last.width, h: last.height }, rowStart: Math.min(...others.map((e) => e.x)) }))
+      : placeOnBoard(els, after, frameId, [gen.id])
     tellFull(frameId, fit)
     this.setEls(withFields(this.canvas, els, fit.fields))
     this.reveal([gen.id])
@@ -1051,10 +1058,45 @@ export class CanvasController {
     return { boardId: board.id, frameId: frame.id, made: true }
   }
 
-  /** A picture made again (the Producer's redo after a check): a new placeholder where it is, under the new job id, its
-   *  arrows moved to it. The old picture goes; the name moves to the new one when it lands. */
-  replacePicture(oldNodeId: string, newJobId: string) {
-    this.retarget(oldNodeId, newJobId)
+  /**
+   * A picture made again has landed (the Producer's redo; features/pt-producer.clan): it takes the place of the one it
+   * was made from, which goes, with the arrows into it. Until then both are on the board, the first one unchanged.
+   */
+  settlePicture(oldNodeId: string, newNodeId: string) {
+    const els = this.els()
+    const old = byOwnId(els, oldNodeId)
+    const next = byOwnId(els, newNodeId)
+    if (!old || !next || old.isDeleted || next.isDeleted) return
+    this.sync.moved.add(oldNodeId)
+    const into = (e: El) => cd(e)?.kind === 'provenance' && (cd(e) as { to: string }).to === oldNodeId
+    this.setEls(els.map((e) => {
+      if (e.id === old.id || (!e.isDeleted && into(e))) return this.canvas.patch(e, { isDeleted: true })
+      if (e.id === next.id) return this.canvas.patch(e, { x: old.x, y: old.y, frameId: old.frameId ?? null })
+      return e
+    }), false)
+  }
+
+  /** Take a node off the canvas (a placeholder whose job never started, or a picture made again that failed). */
+  removeNode(nodeId: string) {
+    const el = byOwnId(this.els(), nodeId)
+    if (!el || el.isDeleted) return
+    this.sync.moved.add(nodeId)
+    const linked = (e: El) => cd(e)?.kind === 'provenance' && ((cd(e) as { to: string }).to === nodeId)
+    this.setEls(this.els().map((e) => (e.id === el.id || (!e.isDeleted && linked(e)) ? this.canvas.patch(e, { isDeleted: true }) : e)), false)
+  }
+
+  /** The placeholders on a board still waiting for a picture (gen nodes with none), by their job id. */
+  placeholdersOn(frameId: string): string[] {
+    return alive(this.els()).filter((e) => e.frameId === frameId && cd(e)?.kind === 'gen' && !imageOf(e)?.asset).map((e) => (cd(e) as { id: string }).id)
+  }
+
+  /** Bring a node into view with `rightPx` screen pixels clear on its right (the Producer's box docks bottom right). */
+  revealClear(end: LinkEndpoint, rightPx: number) {
+    const el = elementOfEnd(this.els(), this.doc(), end)
+    if (!el || this.canvas.engine !== 'own') return
+    const zoom = this.canvas.view().zoom || 1
+    const b = bounds([el])
+    bringIntoView(this.canvas, { minX: b.minX, minY: b.minY, maxX: b.maxX + rightPx / zoom, maxY: b.maxY }, this.inset, true)
   }
 
   /** Is this node (a picture's own id) on the canvas now? */

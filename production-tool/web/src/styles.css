@@ -533,3 +533,7 @@ body.pt-nosel, body.pt-nosel * { user-select: none !important; -webkit-user-sele
 .linknote-row { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
 .ln-anchor { position: relative; display: inline-flex; }
 .ln-anchor .linknote { right: 0; top: calc(100% + 10px); }
+
+/* The shell's dark tokens have no --alert-soft (app/src/shell/nui/tokens.css): an error card stayed light in dark theme
+   (live test 2026-12-11). The tool's own, dark. */
+:root[data-theme='dark'] { --danger-bg: color-mix(in srgb, var(--danger) 16%, var(--card)); }

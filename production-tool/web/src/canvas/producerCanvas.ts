@@ -9,7 +9,10 @@ export function producerCanvasOf(ctrl: CanvasController): ProducerCanvas {
     board: (purpose) => ctrl.boardFor(purpose),
     placeReference: (frameId, jobId, name, aspect) => ctrl.placeReference(frameId, jobId, name, aspect),
     placeViews: (key, views, ids) => { ctrl.placeViews(key, views, ids) },
-    replace: (oldNodeId, newJobId) => ctrl.replacePicture(oldNodeId, newJobId),
+    settle: (oldNodeId, newNodeId) => ctrl.settlePicture(oldNodeId, newNodeId),
+    remove: (nodeId) => ctrl.removeNode(nodeId),
+    placeholders: (frameId) => ctrl.placeholdersOn(frameId),
+    revealClear: (end, px) => ctrl.revealClear(end, px),
     has: (nodeId) => ctrl.hasNode(nodeId),
     reveal: (ids) => ctrl.reveal(ids),
   }
