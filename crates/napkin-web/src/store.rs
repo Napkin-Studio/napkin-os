@@ -983,6 +983,16 @@ impl BlobStore for TenantStore {
             .map(|h| format!("sha256:{h}"))
             .collect()
     }
+
+    fn unpin(&self, sha256: &str) -> HostResult<()> {
+        let hex = self.blob_path(sha256)?;
+        let hex = hex.file_name().expect("a name").to_owned();
+        match std::fs::remove_file(self.blobs_dir().join(".pins").join(hex)) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(HostError::internal(e.to_string())),
+        }
+    }
 }
 
 impl Library for TenantStore {

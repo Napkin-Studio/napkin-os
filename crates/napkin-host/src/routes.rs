@@ -622,6 +622,36 @@ fn route(ctx: &Ctx, session: &Session, cfg: &dyn HostConfig, req: HostRequest) -
             )
         }
 
+        // Undo an Update (features/portals-update-feedback.clan): what the document held before
+        // it, back as a new change, while nothing was done since; then the kept copy is let go.
+        "/upstream/undo" => {
+            let decision = req
+                .body_json()
+                .get("decision")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .to_string();
+            if decision.is_empty() {
+                return HostResponse::error(400, "missing decision");
+            }
+            let store = session.store().clone();
+            review_then(
+                session,
+                ctx,
+                |c, d| crate::library::undo_update(&*store, c, d, &decision),
+                |reply| {
+                    if let (Some(blobs), Some(sha)) = (store.blobs(), reply["blob"].as_str()) {
+                        if let Err(e) = blobs.unpin(sha) {
+                            crate::log::log(&format!("undo: {sha} not unpinned: {e}"));
+                        }
+                    }
+                    if let Some(o) = reply.as_object_mut() {
+                        o.remove("blob");
+                    }
+                },
+            )
+        }
+
         // Links (os-layer §5.7): carry another existing document in beside
         // this one's own work. A person's write like the review routes, so it
         // is refused on a locked document and for a process. Each writes one
@@ -659,6 +689,9 @@ fn route(ctx: &Ctx, session: &Session, cfg: &dyn HostConfig, req: HostRequest) -
                         && crate::library::made_from_only(d, &id)
                     {
                         return crate::library::update_from_upstream_of(&*store, c, d, Some(&id));
+                    }
+                    if mode == crate::library::AttachMode::Update {
+                        return crate::library::attach_update(&*store, c, d, &id);
                     }
                     let (change, reply) = crate::library::attach_change(&*store, c, d, &id, mode)?;
                     Ok(crate::ops::Outcome::changed(reply, change))
@@ -711,12 +744,34 @@ fn route(ctx: &Ctx, session: &Session, cfg: &dyn HostConfig, req: HostRequest) -
         // The Decisions panel's story (features/decisions-panel-plain.clan):
         // rows and parts first, each row's and part's detail on request.
         "/story" => match session.story() {
-            Ok((_, built)) => HostResponse::json(
+            // `?since=<decision id>`: only the rows after it (features/portals-update-feedback.clan).
+            Ok((dv, built)) => HostResponse::json(
                 200,
-                &serde_json::json!(built.for_viewer(Some(ctx.actor.as_str()))),
+                &serde_json::json!(built.for_viewer_since(
+                    &dv,
+                    Some(ctx.actor.as_str()),
+                    query_param(&req.query, "since")
+                        .filter(|s| !s.trim().is_empty())
+                        .as_deref()
+                )),
             ),
             Err(e) => e.into(),
         },
+        // The story of what this was made from or links, for Portals' What changed: a read.
+        "/upstream/story" => {
+            let Some(id) = query_param(&req.query, "document_id").filter(|s| !s.trim().is_empty())
+            else {
+                return HostResponse::error(400, "missing document_id");
+            };
+            let since = query_param(&req.query, "since").filter(|s| !s.trim().is_empty());
+            let store = session.store().clone();
+            match session
+                .read(|d| crate::library::source_story(&*store, ctx, d, &id, since.as_deref()))
+            {
+                Ok(v) => HostResponse::json(200, &v),
+                Err(e) => e.into(),
+            }
+        }
         "/story/row" => match query_param(&req.query, "id").filter(|r| !r.trim().is_empty()) {
             None => HostResponse::error(400, "missing id"),
             Some(id) => match session.story_row(&id, Some(ctx.actor.as_str())) {

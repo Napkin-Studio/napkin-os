@@ -652,6 +652,7 @@ fn host_lane(method: &Method, path: &str) -> crate::timing::Lane {
         "/upstream",
         "/attach-targets",
         "/related",
+        "/upstream/story",
         "/cite",
         "/spinoff-targets",
     ];
@@ -676,6 +677,7 @@ fn host_lane(method: &Method, path: &str) -> crate::timing::Lane {
         "/client-review/confirm",
         "/client-review/reopen",
         "/upstream/update",
+        "/upstream/undo",
         "/attach",
         "/attach/update",
         "/attach/detach",
