@@ -30,6 +30,9 @@ import type {
   ClientReopenReply,
   ClientReviewReply,
   DecisionsView,
+  StoryView,
+  StoryRowDetail,
+  StoryPartDetail,
   DeskAnswer,
   Host,
   HostEvents,
@@ -398,6 +401,21 @@ export const httpHost: Host = {
     const resp = await clanFetch('/decisions')
     if (!resp.ok) throw new Error(`decisions: ${resp.status}`)
     return resp.json() as Promise<DecisionsView>
+  },
+  getStory: async () => {
+    const resp = await clanFetch('/story')
+    if (!resp.ok) throw new Error(`story: ${resp.status}`)
+    return resp.json() as Promise<StoryView>
+  },
+  getStoryRow: async id => {
+    const resp = await clanFetch(`/story/row?id=${encodeURIComponent(id)}`)
+    if (!resp.ok) throw new Error(`story row: ${resp.status}`)
+    return resp.json() as Promise<StoryRowDetail>
+  },
+  getStoryPart: async path => {
+    const resp = await clanFetch(`/story/part?path=${encodeURIComponent(path)}`)
+    if (!resp.ok) throw new Error(`story part: ${resp.status}`)
+    return resp.json() as Promise<StoryPartDetail>
   },
   acknowledge: async decision => {
     const resp = await clanFetch('/acknowledge', { method: 'POST', body: JSON.stringify({ decision }) })
