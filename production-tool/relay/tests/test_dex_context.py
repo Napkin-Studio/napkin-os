@@ -191,6 +191,15 @@ def test_the_web_mirrors_each_ops_context_budget_and_kinds():
     assert web == job_context.BUDGET
 
 
+def test_the_web_mirrors_each_ops_media_budget():
+    """web/src/jobs/context.ts CONTEXT_MEDIA_BUDGET is job_context.MEDIA, op for op (features/pt-media-inputs.clan): a
+    linked video or audio file's room, apart from the op's budget."""
+    src = (WEB / "src" / "jobs" / "context.ts").read_text()
+    block = re.search(r"export const CONTEXT_MEDIA_BUDGET[^=]*= \{(.*?)\}", src, re.S).group(1)
+    web = {op: int(n) for op, n in re.findall(r"([a-z_]+): (\d+)", block)}
+    assert web == job_context.MEDIA
+
+
 # ── the record never keeps the client's words ────────────────────────────────
 
 def test_the_dogfood_record_drops_the_context():

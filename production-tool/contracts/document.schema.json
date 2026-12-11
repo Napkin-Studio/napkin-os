@@ -3726,7 +3726,8 @@
                   "render",
                   "board",
                   "group",
-                  "brief"
+                  "brief",
+                  "media"
                 ]
               },
               "ref": {
