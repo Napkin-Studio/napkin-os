@@ -1215,7 +1215,8 @@ def _insight(b: dict, judge: dict | None, inp):
             + (f" Writer's pick: candidate {plain['n'][writer]}." if writer != chosen else "")
             + (f" Why: {plain['say'](ins['why'])}" if ins.get("why") else "") + (f" Judge: {plain['say'](v['paraphrase'])}" if v and v["paraphrase"] else "")
             + (" Every candidate failed the judge: " + " | ".join(f"{plain['name'](i)}: {plain['say'](x['reason'])}" for i, x in verdicts.items()) if needs_human else "")
-            + (" " + plain["say"](ins["note"]) if ins.get("note") else ""))
+            + (" " + plain["say"](ins["note"]) if ins.get("note") else "")
+            + (" It comes from the Ideation board" + (", behind the route sent." if up == chosen else ".") if str(c.get("from") or "").lower() == "ideation" else ""))
     title = ins.get("title") or "The insight"
     if b.get("sourced") and chosen != writer:   # deck-carry fix 2: the title stage b wrote is the writer's pick's; the chosen one says its own
         title = next((sent(c[k]) for k in ("observation", "tension") if len(str(c.get(k) or "").split()) <= 16 and str(c.get(k) or "").strip()), title)

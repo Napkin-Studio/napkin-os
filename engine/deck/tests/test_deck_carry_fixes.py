@@ -101,6 +101,7 @@ def test_2_the_slide_follows_the_upstream_pick_and_says_its_own_title():
     slide, rec, _ = assemble._insight(b, judge, inp)
     assert rec["chosen"] == "c2" and "Ideation insight a person chose" in rec["chosen_by"]
     assert slide["title"] == _cands()[1]["observation"], "the chosen insight's own words, not the title written for c1"
+    assert "It comes from the Ideation board, behind the route sent." in slide["notes"], "UAT G5 (97): the notes say where the insight came from"
 
 
 def test_2_the_ideation_material_says_which_insight_a_person_ticked_and_the_map_fill_runs_a_fair_contest():
@@ -460,3 +461,24 @@ def test_a_line_that_adds_a_figure_a_name_or_a_clause_stays():
     assert assemble.near_repeat("Small farms plan their irrigation with tools.", said)
     sl = {"type": "problem", "title": said, "claims": [], "blocks": [{"kind": "bullets", "items": ["Tools help 12 small farms plan irrigation."]}]}
     assert assemble.say_once({"order": ["s1"], "slides": {"s1": sl}}) == []
+
+
+def test_g5_97_the_insights_behind_a_board_route_are_carried_as_behind_it():
+    """UAT G5 (97): a route Ideation built from a theme of its board cites the insights' own evidence, never the insights, so the deck never
+    knew which insight was behind the route it was sent. The theme and its cards say it: those insights are carried as behind the route, and
+    the board's other insights are not offered in their place."""
+    inp = _inp()
+    doc = {"territories": [{"id": "t1", "name": "The Pass-On Can", "evidence": ["f_GUESS"], "origin": {"kind": "board", "theme": "th_abc123"}}],
+           "board": {"themes": {"th_abc123": {"name": "Local pride", "rests_on": ["in_pride"]}, "th_def456": {"name": "Other", "rests_on": ["in_other"]}},
+                     "ideas": {"id_aaa111": {"text": "Pass it on", "kind": "idea", "by": "agent", "state": "live", "theme": "th_abc123", "from": "in_found",
+                                             "at": "2026-12-10T00:00:00Z"},
+                               "id_bbb222": {"text": "Elsewhere", "kind": "idea", "by": "agent", "state": "live", "theme": "th_def456", "from": "in_other",
+                                             "at": "2026-12-10T00:00:00Z"}}},
+           "focus": {"insights": [{"id": "in_other", "text": "Something else entirely.", "evidence": [], "rank": 1},
+                                  {"id": "in_pride", "text": "Young adults want a drink from here.", "evidence": ["f_GUESS"], "rank": 2},
+                                  {"id": "in_found", "text": "Finding it yourself is the point.", "evidence": [], "rank": 3}]}}
+    assert inputs.board_insights(doc, doc["territories"][0]) == {"in_pride", "in_found"}
+    m = inputs.ideation_material(doc, ["t1"], inp)
+    assert [(i["text"], i.get("behind_routes")) for i in m["insights"]] == [
+        ("Young adults want a drink from here.", ["The Pass-On Can"]), ("Finding it yourself is the point.", ["The Pass-On Can"])]
+    assert m["insights"][0]["refs"] == ["f_GUESS"]

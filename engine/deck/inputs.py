@@ -1276,6 +1276,25 @@ def apply_research_notes(inp: "Inputs", doc_id: str, data: dict) -> dict:
 IDEATION_INSIGHTS_MAX, IDEATION_FINDS_MAX = 6, 6
 
 
+def board_insights(doc: dict, route: dict) -> set:
+    """The ids of the insights behind a route Ideation built from a theme of its board (engine/territory/board.py: ``origin`` {kind: board,
+    theme}): the insights the theme rests on, and those its cards came from or rest on. The route's own ``evidence`` holds only the cites those
+    insights expand to (brief:, f_, fi_, x_), so before this a deck never knew which insight was behind a route it was sent (UAT G5, 97). Empty
+    for a route that names no theme of the board."""
+    origin = route.get("origin") if isinstance(route.get("origin"), dict) else {}
+    th = origin.get("theme") if origin.get("kind") == "board" else None
+    board = doc.get("board") if isinstance(doc.get("board"), dict) else {}
+    themes = board.get("themes") if isinstance(board.get("themes"), dict) else {}
+    if not isinstance(th, str) or not isinstance(themes.get(th), dict):
+        return set()
+    ins = lambda xs: {x for x in xs or [] if isinstance(x, str) and x.startswith("in_")}   # noqa: E731
+    out = ins(themes[th].get("rests_on"))
+    for c in (board.get("ideas") or {}).values() if isinstance(board.get("ideas"), dict) else []:
+        if isinstance(c, dict) and c.get("theme") == th and c.get("state", "live") == "live":
+            out |= ins([c.get("from")]) | ins(c.get("rests_on"))
+    return out
+
+
 def ideation_material(doc: dict, route_ids: list, inp: "Inputs") -> dict | None:
     """G2: the ranked insights and the checked quotes behind the routes the person sent from Ideation, as candidate material for the storyline.
     An insight is behind a route when the route's evidence names it or the route and the insight share a theme; with none linked, the board's
@@ -1287,6 +1306,8 @@ def ideation_material(doc: dict, route_ids: list, inp: "Inputs") -> dict | None:
     terr = {t.get("id"): t for t in doc.get("territories") or [] if isinstance(t, dict)}
     routes = [terr[i] for i in route_ids if i in terr]
     named = {e for t in routes for e in t.get("evidence") or [] if isinstance(e, str)}
+    on_board = {id(t): board_insights(doc, t) for t in routes}   # UAT G5 (97): a board route's evidence never names an insight (in_ ids are expanded)
+    named |= {i for ids in on_board.values() for i in ids}
     themes = {str(t.get("theme") or "").strip().casefold() for t in routes} - {""}
     pool = [i for i in ((doc.get("focus") or {}).get("insights") or []) if isinstance(i, dict) and str(i.get("text") or "").strip()]
     linked = [i for i in pool if i.get("id") in named or str(i.get("theme") or "").strip().casefold() in themes]
@@ -1294,7 +1315,7 @@ def ideation_material(doc: dict, route_ids: list, inp: "Inputs") -> dict | None:
     insights = []
     for i in sorted(linked or pool, key=rank)[:IDEATION_INSIGHTS_MAX]:
         refs = [e for e in i.get("evidence") or [] if isinstance(e, str) and (e in inp.facts or e in inp.findings) and e not in inp.rejected_pins]
-        behind = [str(t.get("name") or t.get("id")) for t in routes if i.get("id") in (t.get("evidence") or [])]
+        behind = [str(t.get("name") or t.get("id")) for t in routes if i.get("id") in (t.get("evidence") or []) or i.get("id") in on_board[id(t)]]
         insights.append({k: v for k, v in {"text": str(i["text"]).strip(), "kind": i.get("kind"), "strength": i.get("strength"), "refs": refs,
                                            "derived": True if i.get("derived") else None,
                                            "chosen_upstream": True if i.get("ticked") else None,   # deck-carry fix 2: a person ticked it on the board
