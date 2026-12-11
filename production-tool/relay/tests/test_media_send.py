@@ -83,14 +83,27 @@ def server():
     return Server()
 
 
+# The job's asset map for the media sent (the relay names every one; locally the resolver inlines their bytes).
+MEDIA_URL: dict[str, str] = {}
+
+
+def resolve_with_media(sha):
+    from providers.types import AssetRef
+    if sha in MEDIA_URL:
+        return AssetRef(sha, MEDIA_URL[sha], "video/mp4" if MEDIA_URL[sha].endswith(".mp4") else "audio/wav")
+    return resolve(sha)
+
+
 @pytest.fixture
 def runway(server):
-    return RunwayProvider("key_test", resolve, client=httpx.Client(transport=httpx.MockTransport(server)))
+    return RunwayProvider("key_test", resolve_with_media, client=httpx.Client(transport=httpx.MockTransport(server)))
 
 
 def sent(kind: str, url: str, seconds: float) -> dict:
+    sha = "sha256:" + ("8" if kind == "video" else "7") * 64
+    MEDIA_URL[sha] = url
     return {"id": VIDEO_ID if kind == "video" else AUDIO_ID, "kind": kind, "use": media_send.USES[kind],
-            "sha256": "sha256:" + "9" * 64, "url": url, "seconds": seconds}
+            "sha256": sha, "url": url, "seconds": seconds}
 
 
 def test_wan3_gets_the_reference_video_and_voice_beside_its_frame(runway, server):
