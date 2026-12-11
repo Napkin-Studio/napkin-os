@@ -871,7 +871,7 @@ function mount(data: Record<string, unknown>, fetchImpl?: unknown, extraEls: Rec
   const src = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).pop()!
   const ss = opts.session
   const sessionStorage = ss ? { getItem: (k: string) => ss.get(k) ?? null, setItem: (k: string, v: string) => { ss.set(k, String(v)) }, removeItem: (k: string) => { ss.delete(k) } } : undefined
-  const ctx = vm.createContext({ window: win, document: doc, navigator: { userAgent: 'Mac' }, fetch: fetchImpl, Promise, ...(sessionStorage ? { sessionStorage } : {}), atob, TextDecoder, Uint8Array, setTimeout: opts.timers ? fakeTimeout : setTimeout, clearTimeout: opts.timers ? () => {} : clearTimeout, Date, ...(opts.globals || {}) })
+  const ctx = vm.createContext({ window: win, document: doc, navigator: { userAgent: 'Mac' }, fetch: fetchImpl, Promise, ...(sessionStorage ? { sessionStorage } : {}), atob, btoa, TextDecoder, Uint8Array, setTimeout: opts.timers ? fakeTimeout : setTimeout, clearTimeout: opts.timers ? () => {} : clearTimeout, Date, ...(opts.globals || {}) })
   vm.runInContext(logicRun, ctx)
   vm.runInContext(src, ctx)
   const click = (attrs: Record<string, string>, id = '') =>
@@ -2819,7 +2819,8 @@ test('Present: an export click fetches the file from the engine, the web deck an
   const m = mount(fixture('export-ready'), undefined, {}, { apiProxy: p.apiProxy, exportDoc: (kind, name, html) => { sent.push({ kind, name, html }); return Promise.resolve({ ok: true }) } })
   m.click({ export: 'pdf' })
   await new Promise(r => setTimeout(r, 20))
-  assert.deepEqual(plain(p.calls), [{ kind: 'middleware', task: 'fetch_deck_file', input: { name: 'deck.html' } }], 'the PDF is printed from the web deck, never asked of the engine')
+  // G3: the fixture lists the engine's PDF, so it is asked for first; what came back is not a PDF, so the web deck is printed instead
+  assert.deepEqual(plain(p.calls), [{ kind: 'middleware', task: 'fetch_deck_file', input: { name: 'deck.pdf' } }, { kind: 'middleware', task: 'fetch_deck_file', input: { name: 'deck.html' } }])
   assert.equal(sent.length, 1)
   assert.equal(sent[0].kind, 'pdf')
   assert.equal(sent[0].html, deckHtml)
@@ -3875,9 +3876,31 @@ test('a deck made from Territories names the project too: the brief\'s short nam
   assert.equal((plain(L.startDefaults({ upstream: { t: plainTerr, r: research } })) as { project: string }).project, 'Lúnasa 0.0 launch')
 })
 
+test('G3: the engine\'s own PDF is saved as it is (never printed again); without one the web deck is printed and a slow print is said plainly', async () => {
+  const pdf = Buffer.from('%PDF-1.7 the deck')
+  const file = { ok: true, status: 200, data: { api: 'napkin.middleware/1', task: 'fetch_deck_file', job: { id: 'j', state: 'done' }, change: null,
+    result: { name: 'deck.pdf', media_type: 'application/pdf', data_b64: pdf.toString('base64') } } }
+  const p = proxy(file)
+  const sent: { kind: string; html: string; opts: unknown }[] = []
+  const fx = fixture('export-ready')
+  fx.exports = { ...fx.exports, pdf: { file: 'deck.pdf', bytes: 17 } }
+  const m = mount(fx, undefined, {}, { apiProxy: p.apiProxy, exportDoc: ((kind: string, _n: string, html: string, opts?: unknown) => { sent.push({ kind, html, opts }); return Promise.resolve({ ok: true }) }) as never })
+  m.click({ export: 'pdf' })
+  await new Promise(r => setTimeout(r, 20))
+  assert.deepEqual(plain(p.calls), [{ kind: 'middleware', task: 'fetch_deck_file', input: { name: 'deck.pdf' } }])
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].kind, 'pdf')
+  assert.equal(sent[0].html, pdf.toString('base64'))
+  assert.deepEqual(plain(sent[0].opts), { file: true })
+  assert.equal(L.enginePdf({ pdf: { file: 'deck.pdf' } }, false), 'deck.pdf')
+  assert.equal(L.enginePdf({ web: { file: 'deck.html' } }, false), '')
+  assert.equal(L.enginePdf({ client_pdf: { file: 'client_deck.pdf' } }, true), 'client_deck.pdf')
+  assert.ok(/PDF_SLOW_MS = 75000/.test(html) && /printing this deck took too long and was stopped/.test(html), 'a print past the host\'s deadline is said in plain words')
+})
+
 test('the PowerPoint leaves the app frame through the host export, not a blob link the sandbox would not save', () => {
   assert.ok(!/a\.download\s*=\s*base\s*\+\s*'\.pptx'/.test(html), 'no blob download of the pptx in the frame')
-  assert.ok(/exportDoc\('pptx', base, btoa\(bin\)\)/.test(html), 'the pptx goes to clan.exportDoc')
+  assert.ok(/exportDoc\('pptx', base, b64\(f\.bytes\)\)/.test(html), 'the pptx goes to clan.exportDoc')
 })
 
 // ── UAT round 3 (Harrowgate): the real deck's 19 pitch slides, as the engine wrote them ──────────────────────────────
@@ -7142,8 +7165,8 @@ test('package 54: the client copy downloads its own files, named as the client c
   }
   assert.deepEqual(plain(p.calls.map((c: { input: { name: string } }) => c.input.name)), ['client_deck.pptx', 'client_deck.html', 'client_deck.html', 'deck.html'])
   const out = sent.map(x => [x.kind, x.name.replace(/^.*?-(client|working)-copy$/, '$1')])
-  assert.deepEqual(out, [['pdf', 'client'], ['html', 'client'], ['html', 'working']], 'each file says in its name which copy it is')
-  assert.equal(sent[0].html.includes('Client copy'), true)
+  assert.deepEqual(out, [['pptx', 'client'], ['pdf', 'client'], ['html', 'client'], ['html', 'working']], 'each file says in its name which copy it is')
+  assert.equal(sent[1].html.includes('Client copy'), true)
   m.fire('clan:export', { detail: { kind: 'pdf' }, preventDefault: () => {} })
   await new Promise(r => setTimeout(r, 20))
   assert.equal(p.calls[4].input.name, 'client_deck.html', 'a file saved from the bar is the client copy')

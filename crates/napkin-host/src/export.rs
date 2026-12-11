@@ -343,11 +343,30 @@ fn renderer_said(stderr: &[u8]) -> String {
     format!("; renderer said: {tail}")
 }
 
+/// Whether a stashed export is a finished PDF (written by
+/// [`write_temp_bytes_b64`] with a `.pdf` suffix and starting `%PDF-`), not a
+/// page to print.
+pub fn is_pdf_file(path: &str) -> bool {
+    use std::io::Read as _;
+    if !path.ends_with(".pdf") {
+        return false;
+    }
+    let mut head = [0u8; 5];
+    std::fs::File::open(path)
+        .and_then(|mut f| f.read_exact(&mut head))
+        .map(|_| &head == b"%PDF-")
+        .unwrap_or(false)
+}
+
 /// Finish an export the shell has a destination for. `html`, `pptx` and `json` → copy
 /// the temp file; `pdf` → render it. The temp source is always cleaned up.
 pub fn finish_export(kind: &str, tmp_html: &str, dest: &str) -> HostResult<String> {
     let result = match kind {
         "html" | "pptx" | "json" => std::fs::copy(tmp_html, dest)
+            .map(|_| ())
+            .map_err(|e| HostError::internal(e.to_string())),
+        // a PDF the app handed over whole (`file: true` on /export) is saved as it is
+        "pdf" if is_pdf_file(tmp_html) => std::fs::copy(tmp_html, dest)
             .map(|_| ())
             .map_err(|e| HostError::internal(e.to_string())),
         "pdf" => render_pdf(tmp_html, dest),
@@ -364,6 +383,21 @@ mod tests {
     use super::*;
 
     // features/pdf-renders-offline: the printed page links nothing outside.
+    #[test]
+    fn a_pdf_the_app_handed_over_is_saved_as_it_is_never_printed() {
+        use base64::Engine as _;
+        let b64 = base64::engine::general_purpose::STANDARD.encode(b"%PDF-1.7 a deck");
+        let tmp = write_temp_bytes_b64(&b64, ".pdf").unwrap();
+        assert!(is_pdf_file(&tmp));
+        let dest = tempfile::Builder::new().suffix(".pdf").tempfile().unwrap();
+        let dest = dest.path().display().to_string();
+        finish_export("pdf", &tmp, &dest).unwrap();
+        assert_eq!(std::fs::read(&dest).unwrap(), b"%PDF-1.7 a deck");
+        let page = write_temp_raw("<html>not a pdf</html>", ".html").unwrap();
+        assert!(!is_pdf_file(&page));
+        let _ = std::fs::remove_file(&page);
+    }
+
     #[test]
     fn the_printed_page_drops_outside_links_and_keeps_the_rest() {
         let page = concat!(

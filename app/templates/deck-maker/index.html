@@ -4183,6 +4183,11 @@ var DeckLogic = (function () {
     if (ds && ds.state === 'open') return 'Waiting for your sign-off';
     return 'Not built yet: build the deck first';
   }
+  /** G3: the PDF file the engine made itself ('deck.pdf', or the client copy's 'client_deck.pdf'), as it is served; '' when it made none. */
+  function enginePdf(ex, client) {
+    var v = isObj(ex) ? ex[client ? 'client_pdf' : 'pdf'] : null, f = isObj(v) ? fileName(v.file) : typeof v === 'string' ? fileName(v) : '';
+    return /\.pdf$/i.test(f) ? (client ? 'client_deck.pdf' : 'deck.pdf') : '';
+  }
   function exportRowsOf(ex, hostPdf) {
     return EXPORTS.map(function (f) {
       var v = own(ex, f[0]) ? ex[f[0]] : undefined;
@@ -4699,7 +4704,7 @@ var DeckLogic = (function () {
     excludePatch: excludePatch, freshPatch: freshPatch, partsView: partsView, partsCount: partsCount, estimateOf: estimateOf, WATCH_SYNC_MS: WATCH_SYNC_MS,
     WATCH_SLOW_MS: WATCH_SLOW_MS, watchState: watchState, costSoFar: costSoFar, timeSoFar: timeSoFar,
     makePicturesOf: makePicturesOf, makePicturesPatch: makePicturesPatch, pictureActionPatch: pictureActionPatch, picturePanel: picturePanel, pictureTray: pictureTray,
-    picturesFromHtml: picturesFromHtml, thumbsFromHtml: thumbsFromHtml, railThumb: railThumb, miniLook: miniLook, miniDark: miniDark, miniForm: miniForm, miniSlide: miniSlide, changedSinceBuilt: changedSinceBuilt, stageView: stageView, slideStep: slideStep, notesPreview: notesPreview, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, clientCopyOf: clientCopyOf, reportLine: reportLine,
+    picturesFromHtml: picturesFromHtml, thumbsFromHtml: thumbsFromHtml, railThumb: railThumb, miniLook: miniLook, miniDark: miniDark, miniForm: miniForm, miniSlide: miniSlide, changedSinceBuilt: changedSinceBuilt, stageView: stageView, slideStep: slideStep, notesPreview: notesPreview, startingRun: startingRun, appendixOf: appendixOf, deckApproval: deckApproval, approveDeck: approveDeck, exportRows: exportRows, enginePdf: enginePdf, clientCopyOf: clientCopyOf, reportLine: reportLine,
     isCostCap: isCostCap, isStopped: isStopped, AGENTS: AGENTS, ACTIVITY_WORD: ACTIVITY_WORD, circleSvg: circleSvg, agentState: agentState, circleSizeFor: circleSizeFor, circleCentreSize: circleCentreSize, circleSays: circleSays, arcPath: arcPath, runView: runView, plainError: plainError, ENGINE_STATE: ENGINE_STATE,
     upstreamSummary: upstreamSummary, startDefaults: startDefaults, readLine: readLine, promptChips: promptChips, stopAllOf: stopAllOf, stopAllPatch: stopAllPatch, historyRows: historyRows, clientName: clientName, productionSummary: productionSummary, territoriesSummary: territoriesSummary, isTerritories: isTerritories, documentsOf: documentsOf, docLine: docLine, DOC_TEXT_MAX: DOC_TEXT_MAX, isTextDoc: isTextDoc, docEntry: docEntry, zipHoldsClan: zipHoldsClan, removeDocPatch: removeDocPatch, docRead: docRead, canReadDoc: canReadDoc, docStatus: docStatus, builtFrom: builtFrom, describeBuiltFrom: describeBuiltFrom,
     canBuild: canBuild, gapView: gapView, questionState: questionState, answerPatch: answerPatch,
@@ -10507,6 +10512,10 @@ var DeckSources = (function () {
   }
   // package 54: the client copy's files, by the flat names the engine serves them under (its PDF is printed from its web deck)
   var CLIENT_FILE = { client_web: 'client_deck.html', client_pptx: 'client_deck.pptx', client_pdf: 'client_deck.html' };
+  // G3: printing the web deck can run past the host printer's deadline (60 s): the person is told in plain words, never left on Preparing…
+  var PDF_WAIT = null, PDF_SLOW_MS = 75000;
+  var PDF_SLOW = 'If the PDF has not arrived, printing this deck took too long and was stopped. Try again in a minute, or download the PowerPoint: it has the same slides.';
+  function b64(bytes) { var bin = '', step = 0x8000; for (var i = 0; i < bytes.length; i += step) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + step)); return btoa(bin); }
   function exportDeck(key, s) {
     if (key === 'anim') { toast('The animated deck is not built yet.'); return; }
     if (WORKING_FILE[key]) { exportWorking(key, s); return; }
@@ -10517,17 +10526,31 @@ var DeckSources = (function () {
     var base = exportBase(s) + (client ? '-client-copy' : two ? '-working-copy' : '');
     key = client ? key.replace(/^client_/, '') : key;
     toast('Preparing ' + (client ? 'the client copy: ' : two ? 'the working copy: ' : '') + (key === 'pdf' ? 'PDF' : key === 'pptx' ? 'PowerPoint' : 'web deck') + '…');
-    fetchDeckFile(client ? CLIENT_FILE['client_' + key] : key === 'pptx' ? 'deck.pptx' : 'deck.html').then(function (f) {
+    // G3: the engine's own PDF (drawn from the PowerPoint, presented slides only) when it made one: saved as it is, in seconds. Printing
+    // the web deck in the host's Chromium is the fallback (a deck built without LibreOffice); on a small server it ran past its deadline.
+    clearTimeout(PDF_WAIT);
+    var engPdf = key === 'pdf' && L.enginePdf(s.exports, client);
+    var made = engPdf ? fetchDeckFile(engPdf).then(function (f) {
+      if (!(f.bytes.length > 4 && f.bytes[0] === 0x25 && f.bytes[1] === 0x50 && f.bytes[2] === 0x44 && f.bytes[3] === 0x46)) throw new Error('not a PDF');
+      return window.clan.exportDoc('pdf', base, b64(f.bytes), { file: true }).then(function (res) { if (res && res.ok === false) throw new Error('Could not start the export.'); return true; });
+    }).catch(function () { return false; }) : Promise.resolve(false);
+    made.then(function (done) {
+      if (done) return null;
+      if (key === 'pdf') {   // the page cannot see the host's printer (60 s deadline): past it, it says so plainly
+        PDF_WAIT = setTimeout(function () { toast(PDF_SLOW, true); }, PDF_SLOW_MS);
+        if (PDF_WAIT && typeof PDF_WAIT.unref === 'function') PDF_WAIT.unref();
+      }
+      return fetchDeckFile(client ? CLIENT_FILE['client_' + key] : key === 'pptx' ? 'deck.pptx' : 'deck.html');
+    }).then(function (f) {
+      if (!f) return;
       if (key === 'pptx') {
         // The app frame is sandboxed without allow-downloads, so a blob link here saves nothing in a browser: the file goes through the host's
         // export, as the PDF does (clan.exportDoc: for 'pptx' the third argument is the file's bytes in base64).
-        var bin = '', step = 0x8000;
-        for (var i = 0; i < f.bytes.length; i += step) bin += String.fromCharCode.apply(null, f.bytes.subarray(i, i + step));
-        return window.clan.exportDoc('pptx', base, btoa(bin)).then(function (res) { if (res && res.ok === false) throw new Error('Could not start the export.'); });
+        return window.clan.exportDoc('pptx', base, b64(f.bytes)).then(function (res) { if (res && res.ok === false) throw new Error('Could not start the export.'); });
       }
       var html = new TextDecoder('utf-8').decode(f.bytes);
       return window.clan.exportDoc(key === 'pdf' ? 'pdf' : 'html', base, key === 'pdf' ? L.printPresentedOnly(html) : html).then(function (res) { if (res && res.ok === false) throw new Error('Could not start the export.'); });
-    }).catch(function (e) { toast(L.exportFailed((e && e.message) || e)); }).then(function () { EXPORTING = false; });
+    }).catch(function (e) { clearTimeout(PDF_WAIT); toast(L.exportFailed((e && e.message) || e)); }).then(function () { EXPORTING = false; });
   }
   // The shell's Export (the OS bar's Save, PDF) offers the job to the app first: claim it and print the deck, not this screen.
   window.addEventListener('clan:export', function (e) {
