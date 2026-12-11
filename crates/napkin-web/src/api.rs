@@ -171,6 +171,8 @@ struct SessionInfo {
     /// Where Production's pictures live (`NAPKIN_PRODUCTION_MEDIA_BASE`), or
     /// null. An address base only, never a secret (features/production-in-library).
     media_base: Option<String>,
+    /// The Decisions panel reads the story (features/decisions-panel-plain.clan).
+    decisions_story: bool,
 }
 
 /// The shell's first call: who am I, and where do app frames live.
@@ -196,6 +198,7 @@ async fn session(
         consented,
         production,
         media_base: ctx.media_base.clone(),
+        decisions_story: ctx.flags().decisions_story,
     })
 }
 
