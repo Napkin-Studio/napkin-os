@@ -31,6 +31,7 @@ import { landingWhy } from './landing'
 import { allNamed, jobShot } from './select'
 import { castFor } from './briefBrand'
 import { checkFronts } from '../lib/names'
+import { countFits, countRefusal } from '../lib/shots'
 export { checkFronts }
 import { isActive } from './runner'
 import { liveGet } from '../model/live'
@@ -74,14 +75,45 @@ export async function planInput(relay: Relay, d: ProductionDocument, text?: stri
   // A bare @key with no front stops here, before anything is uploaded or sent.
   checkFronts(d, stored, `${words}\n${text ?? ''}`)
   // A brief's storyboard casts only what is linked into it or named (UAT round 4 S2-6: @ruby and @mia from other tests).
-  const refs = await allNamed(relay, d, castFor(d, sb.id, `${words}\n${text ?? ''}`))
   const shots = shotsOf(d, sb.id)
+  const targetS = Math.min(600, Math.max(1, Math.round(filmTarget(d, sb.id))))
+  const count = planCount(d, sb.id, targetS, shots)
+  const refs = await allNamed(relay, d, castFor(d, sb.id, `${words}\n${text ?? ''}`))
   return {
     script: words,
-    targetS: Math.min(600, Math.max(1, Math.round(filmTarget(d, sb.id)))),
+    targetS,
+    // The storyboard step's choice (features/pt-step-controls.clan): with Claude decides off, the script's own moments
+    // only, and the exact count when one is set; on, as before (Claude decides how many and may add coverage).
+    ...(count.off ? { addShots: false } : {}),
+    ...(count.shotCount ? { shotCount: count.shotCount } : {}),
     ...(refs.length ? { refs } : {}),
     ...(shots.length ? { shots: shots.map((s) => jobShot(d, s, false)) } : {}),
     ...(text?.trim() ? { text: text.trim().slice(0, 1000) } : {}),
+  }
+}
+
+/** What a plan of this storyboard sends for the number of shots (features/pt-step-controls.clan): off when Claude decides
+ *  is off, and the exact count then when one is set. A count that cannot fit the length, or that the shots a person wrote
+ *  (which a plan never removes) already pass, is refused here, before anything is uploaded or sent. */
+export function planCount(d: ProductionDocument, sbId: string, targetS: number, shots: Shot[] = shotsOf(d, sbId)): { off: boolean; shotCount?: number } {
+  const sb = d.storyboards[sbId]
+  if (!sb || sb.claude_decides !== false) return { off: false }
+  const n = sb.shot_count
+  if (!n) return { off: true }
+  const fit = countFits(n, targetS)
+  if (!fit.ok) throw new Error(countRefusal(fit))
+  const written = shots.filter((s) => s.kind !== 'end_card' && isPerson(s.last_writer)).length
+  if (written > n) throw new Error(`${written} shots were written by a person, and a plan keeps them: set Shots to ${written} or more, or to Auto.`)
+  return { off: true, shotCount: n }
+}
+
+/** Why a plan of this storyboard cannot go for its number of shots (planCount's refusal), or undefined. */
+export function countBlocked(d: ProductionDocument, sbId: string): string | undefined {
+  try {
+    planCount(d, sbId, Math.min(600, Math.max(1, Math.round(filmTarget(d, sbId)))))
+    return undefined
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e)
   }
 }
 

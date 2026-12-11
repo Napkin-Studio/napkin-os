@@ -7,6 +7,7 @@ import { setScriptTarget } from '../script/length'
 import { rankBetween } from '../../../clan-store/src'
 import type { Ratio, ProductionDocument } from '../contracts/types'
 import { newId } from '../lib/ulid'
+import { SHOT_FIT } from '../contracts/load'
 import { mainStoryboard, mainVideo, scriptOfStoryboard, shotsOf } from '../model/selectors'
 
 type Doc = ProductionDocument
@@ -28,6 +29,25 @@ export function setTarget(d: Doc, seconds: number) {
   if (script) setScriptTarget(d, script.id, sb.id, seconds)
   else d.storyboards[sb.id].target_s = seconds
 }
+
+/** The Shots picker (features/pt-step-controls.clan): an exact number of drawn shots, or Auto (null: the field goes). */
+export function setShotCount(d: Doc, storyboardId: string, count: number | null) {
+  const sb = d.storyboards[storyboardId]
+  if (!sb) return
+  if (count === null) delete sb.shot_count
+  else sb.shot_count = Math.min(SHOT_FIT.maxCount, Math.max(SHOT_FIT.minCount, Math.round(count)))
+}
+
+/** The storyboard step's Claude decides switch, kept on the node: stored only as false, absent is on (owner 2026-12-11). */
+export function setClaudeDecides(d: Doc, storyboardId: string, on: boolean) {
+  const sb = d.storyboards[storyboardId]
+  if (!sb) return
+  if (on) delete sb.claude_decides
+  else sb.claude_decides = false
+}
+
+/** Whether Claude decides on a storyboard's step (absent: on). */
+export const claudeDecides = (d: Doc, storyboardId: string | undefined): boolean => !storyboardId || d.storyboards[storyboardId]?.claude_decides !== false
 
 /** A new shot after the last one on `storyboardId` (absent: the main storyboard). Its id. */
 export function addShot(d: Doc, storyboardId?: string): string {
