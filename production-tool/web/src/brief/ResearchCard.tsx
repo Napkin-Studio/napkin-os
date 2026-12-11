@@ -25,7 +25,7 @@ export function ResearchCard({ node, openUrl, needs = false }: { node: BriefNode
       <div className="rs-cd-bd">
         {c.headline ? <><div className="rs-h">Headline</div><p className="rs-headline">{c.headline}</p></> : <p className="rs-none">No report yet: open it in the Research Tool.</p>}
         {kept.slice(0, 2).map((f) => (
-          <p key={f.n} className={`rs-fp s-${f.status}`}>{f.statement} <span className="tag">Finding {f.n} · {f.status}</span></p>
+          <p key={f.n} className={`rs-fp s-${f.status}`}><span className="rs-st">{f.statement}</span> <span className="tag">Finding {f.n} · {f.status}</span></p>
         ))}
       </div>
       <div className="rs-cd-ft">

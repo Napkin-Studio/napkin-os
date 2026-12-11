@@ -82,6 +82,7 @@ describe('the tab on every upstream node is its tool’s plate', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/brief/brief.css'), 'utf8') + readFileSync(resolve(process.cwd(), 'src/brief/research.css'), 'utf8')
     expect(css).not.toMatch(/\.(bn|tn)-tab\b|\.tab\b/)
     expect(css).not.toMatch(/\.fr-plate[^{]*\{[^}]*\b(background|color|font|border)\b/)
-    expect(css).toMatch(/\.nd-plate\s*\{[^}]*transform:\s*scale\(\.7\)/)
+    // scaled on the wrapper only: 0.7 of the plate (34 px → 24 px), held at that on screen down to 50% zoom
+    expect(css).toMatch(/\.nd-plate\s*\{[^}]*transform:\s*scale\(calc\(\.7 \/ clamp\(\.5, var\(--nz, 1\), 1\)\)\)/)
   })
 })

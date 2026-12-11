@@ -15,7 +15,7 @@ import type { OsBriefRead } from './os'
 /** The card's box on the canvas (the compact card; the Booth shows the whole spine). */
 const BRIEF_CARD = { w: 300, h: 132 } as const
 /** A Research node's card (brief/ResearchCard.tsx): its headline and two findings, as the report draws them. */
-export const RESEARCH_CARD = { w: 340, h: 330 } as const
+export const RESEARCH_CARD = { w: 340, h: 352 } as const
 /** The gap between the Brief card and the Script it feeds. */
 const GAP = 72
 
