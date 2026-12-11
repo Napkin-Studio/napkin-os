@@ -3374,7 +3374,7 @@
   ]
  },
  "credentials": {
-  "html_sha256": "4e721d71e87f737ef2e2dd5b63b9ae140810d01477bb0a06630b423989870341",
+  "html_sha256": "0ccda573d01cee2a36b2096f42b46cc0a38afbc654de0a249f9c3156ddfb5730",
   "layouts_sha256": "cb0fbe0dd97140ae4008afe61959ce5f1863ec0f3b1e73a7e4a5bacc61813b44",
   "pptx": [
    [
@@ -4643,8 +4643,8 @@
      [
       0.65,
       2.14,
-      2.82,
-      4.61
+      5.89,
+      2.4
      ],
      ""
     ],
@@ -4654,7 +4654,7 @@
      [
       0.65,
       2.14,
-      2.82,
+      5.89,
       0.05
      ],
      ""
@@ -4665,8 +4665,8 @@
      [
       0.9,
       2.34,
-      2.32,
-      4.26
+      5.39,
+      2.05
      ],
      "What should Ardent Foods decide after this meeting?"
     ],
@@ -4674,43 +4674,10 @@
      "slot:points",
      "Shape",
      [
-      3.72,
-      2.14,
-      2.82,
-      4.61
-     ],
-     ""
-    ],
-    [
-     "slot:points",
-     "Shape",
-     [
-      3.72,
-      2.14,
-      2.82,
-      0.05
-     ],
-     ""
-    ],
-    [
-     "slot:points",
-     "Shape",
-     [
-      3.97,
-      2.34,
-      2.32,
-      4.26
-     ],
-     "Who will be in the room, and who on your side does the day-to-day work?"
-    ],
-    [
-     "slot:points",
-     "Shape",
-     [
       6.79,
       2.14,
-      2.82,
-      4.61
+      5.89,
+      2.4
      ],
      ""
     ],
@@ -4720,7 +4687,7 @@
      [
       6.79,
       2.14,
-      2.82,
+      5.89,
       0.05
      ],
      ""
@@ -4731,19 +4698,19 @@
      [
       7.04,
       2.34,
-      2.32,
-      4.26
+      5.39,
+      2.05
      ],
-     "Who would work on this, and in what role? One person per line, for example: name, role."
+     "Who will be in the room, and who on your side does the day-to-day work?"
     ],
     [
      "slot:points",
      "Shape",
      [
-      9.86,
-      2.14,
-      2.82,
-      4.61
+      0.65,
+      4.79,
+      5.89,
+      1.96
      ],
      ""
     ],
@@ -4751,9 +4718,9 @@
      "slot:points",
      "Shape",
      [
-      9.86,
-      2.14,
-      2.82,
+      0.65,
+      4.79,
+      5.89,
       0.05
      ],
      ""
@@ -4762,12 +4729,45 @@
      "slot:points",
      "Shape",
      [
-      10.11,
-      2.34,
-      2.32,
-      4.26
+      0.9,
+      4.99,
+      5.39,
+      1.61
      ],
-     "Which past cases would you show? One per line: the client, what you did, the result."
+     "Who would work on this, and in what role?"
+    ],
+    [
+     "slot:points",
+     "Shape",
+     [
+      6.79,
+      4.79,
+      5.89,
+      1.96
+     ],
+     ""
+    ],
+    [
+     "slot:points",
+     "Shape",
+     [
+      6.79,
+      4.79,
+      5.89,
+      0.05
+     ],
+     ""
+    ],
+    [
+     "slot:points",
+     "Shape",
+     [
+      7.04,
+      4.99,
+      5.39,
+      1.61
+     ],
+     "Which past cases would you show?"
     ],
     [
      "Rectangle 15",
@@ -4789,7 +4789,7 @@
       6.0,
       0.3
      ],
-     "APPENDIX"
+     "QUESTIONS"
     ],
     [
      "SlideNumber",
@@ -9466,7 +9466,7 @@
   ]
  },
  "lumen_water_prompt": {
-  "html_sha256": "05993df51ee3c1a1e3f12dc3414de9dbbf13dda8f5c8a6dbebacabdec28453f5",
+  "html_sha256": "1f15322f4de2a422addb2d4719674ad42c18ad2022033ce9b22e0f216ffa969a",
   "layouts_sha256": "35020ad03fe4e5aca4525476031177f701a410d0e635b30abfb523d9948076ab",
   "pptx": [
    [
@@ -11805,8 +11805,8 @@
      [
       0.65,
       2.14,
-      5.89,
-      1.96
+      2.82,
+      4.61
      ],
      ""
     ],
@@ -11816,7 +11816,7 @@
      [
       0.65,
       2.14,
-      5.89,
+      2.82,
       0.05
      ],
      ""
@@ -11827,8 +11827,8 @@
      [
       0.9,
       2.34,
-      5.39,
-      1.61
+      2.32,
+      4.26
      ],
      "Is there a budget for the work?"
     ],
@@ -11836,10 +11836,43 @@
      "slot:points",
      "Shape",
      [
+      3.72,
+      2.14,
+      2.82,
+      4.61
+     ],
+     ""
+    ],
+    [
+     "slot:points",
+     "Shape",
+     [
+      3.72,
+      2.14,
+      2.82,
+      0.05
+     ],
+     ""
+    ],
+    [
+     "slot:points",
+     "Shape",
+     [
+      3.97,
+      2.34,
+      2.32,
+      4.26
+     ],
+     "How should it sound?"
+    ],
+    [
+     "slot:points",
+     "Shape",
+     [
       6.79,
       2.14,
-      5.89,
-      1.96
+      2.82,
+      4.61
      ],
      ""
     ],
@@ -11849,7 +11882,7 @@
      [
       6.79,
       2.14,
-      5.89,
+      2.82,
       0.05
      ],
      ""
@@ -11860,19 +11893,19 @@
      [
       7.04,
       2.34,
-      5.39,
-      1.61
+      2.32,
+      4.26
      ],
-     "How should it sound?"
+     "How is the budget split between fees, production and media?"
     ],
     [
      "slot:points",
      "Shape",
      [
-      0.65,
-      4.35,
-      5.89,
-      2.4
+      9.86,
+      2.14,
+      2.82,
+      4.61
      ],
      ""
     ],
@@ -11880,9 +11913,9 @@
      "slot:points",
      "Shape",
      [
-      0.65,
-      4.35,
-      5.89,
+      9.86,
+      2.14,
+      2.82,
       0.05
      ],
      ""
@@ -11891,45 +11924,12 @@
      "slot:points",
      "Shape",
      [
-      0.9,
-      4.55,
-      5.39,
-      2.05
+      10.11,
+      2.34,
+      2.32,
+      4.26
      ],
-     "How is the budget split between fees, production and media? One line per part."
-    ],
-    [
-     "slot:points",
-     "Shape",
-     [
-      6.79,
-      4.35,
-      5.89,
-      2.4
-     ],
-     ""
-    ],
-    [
-     "slot:points",
-     "Shape",
-     [
-      6.79,
-      4.35,
-      5.89,
-      0.05
-     ],
-     ""
-    ],
-    [
-     "slot:points",
-     "Shape",
-     [
-      7.04,
-      4.55,
-      5.39,
-      2.05
-     ],
-     "Who would work on this, and in what role? One person per line, for example: name, role."
+     "Who would work on this, and in what role?"
     ],
     [
      "Rectangle 15",
