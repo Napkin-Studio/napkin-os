@@ -647,6 +647,10 @@ export interface Storyboard extends EntityBase {
   /** The continuity sheet from the shot list that planned these shots, and that job (features/claude-layer.clan). */
   continuity?: Continuity
   continuity_job?: Id
+  /** The exact number of drawn shots a plan makes, 2 to 24; absent is Auto (features/pt-step-controls.clan). */
+  shot_count?: number
+  /** The storyboard step's Claude decides switch: stored only as false (off); absent is on. */
+  claude_decides?: false
 }
 /** common.schema.json continuity: per person what they look like, wear and carry; per place its look and light. */
 export interface Continuity {
@@ -1289,6 +1293,10 @@ export interface JobInput {
   subject?: { role: RefRole; name?: string; label?: string }
   script?: string
   targetS?: number
+  /** shot_list: exactly this many drawn shots, the end card not counted (features/pt-step-controls.clan). */
+  shotCount?: number
+  /** shot_list: false keeps to the script's own moments, no coverage shots; absent is true. */
+  addShots?: boolean
   shot?: JobShot
   shots?: JobShot[]
   previousFrame?: AssetRef

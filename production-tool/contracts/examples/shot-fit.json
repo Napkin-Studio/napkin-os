@@ -1,0 +1,21 @@
+{
+  "$comment": "Which exact shot counts fit a length (common.schema.json shotFit; features/pt-step-controls.clan). The web (lib/shots.ts countFits) and the relay (relay/shotfit.py) both test against these cases, and contracts/check.py checks them against the rule. fits: whether the count is planned at all; why: short (under minShotS a shot) or long (over maxShotS); fixes: the length that fits the count and the count that fits the length, each absent when it falls outside its bounds. clip (web only): the clip model's shortest and longest clip, and warn: short (each clip is made at its shortest and cut) or long (a shot over the longest holds its last frame), or absent.",
+  "cases": [
+    { "count": 6, "targetS": 30, "fits": true },
+    { "count": 8, "targetS": 30, "fits": true },
+    { "count": 8, "targetS": 6, "fits": false, "why": "short", "fixes": { "targetS": 8, "count": 6 } },
+    { "count": 10, "targetS": 6, "fits": false, "why": "short", "fixes": { "targetS": 10, "count": 6 } },
+    { "count": 6, "targetS": 6, "fits": true },
+    { "count": 2, "targetS": 30, "fits": false, "why": "long", "fixes": { "targetS": 20, "count": 3 } },
+    { "count": 3, "targetS": 30, "fits": true },
+    { "count": 2, "targetS": 60, "fits": false, "why": "long", "fixes": { "targetS": 20, "count": 6 } },
+    { "count": 24, "targetS": 20, "fits": false, "why": "short", "fixes": { "targetS": 24, "count": 20 } },
+    { "count": 2, "targetS": 1, "fits": false, "why": "short", "fixes": { "targetS": 2 } },
+    { "count": 2, "targetS": 200, "fits": false, "why": "long", "fixes": { "targetS": 20, "count": 20 } },
+    { "count": 2, "targetS": 600, "fits": false, "why": "long", "fixes": { "targetS": 20 } },
+    { "count": 8, "targetS": 15, "fits": true, "clip": { "shortestS": 4, "longestS": 8 }, "warn": "short" },
+    { "count": 3, "targetS": 15, "fits": true, "clip": { "shortestS": 4, "longestS": 8 } },
+    { "count": 2, "targetS": 18, "fits": true, "clip": { "shortestS": 4, "longestS": 8 }, "warn": "long" },
+    { "count": 6, "targetS": 30, "fits": true, "clip": { "shortestS": 3, "longestS": 15 } }
+  ]
+}
