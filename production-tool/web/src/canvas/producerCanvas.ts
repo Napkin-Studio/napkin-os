@@ -7,8 +7,8 @@ import type { CanvasController } from './controller'
 export function producerCanvasOf(ctrl: CanvasController): ProducerCanvas {
   return {
     board: (purpose, slots) => ctrl.boardFor(purpose, slots),
-    placeReference: (frameId, jobId, name, aspect) => ctrl.placeReference(frameId, jobId, name, aspect),
-    placeViews: (key, views, ids) => { ctrl.placeViews(key, views, ids) },
+    placeReference: (frameId, jobId, name, aspect, size) => ctrl.placeReference(frameId, jobId, name, aspect, size),
+    placeViews: (key, views, ids, size) => { ctrl.placeViews(key, views, ids, undefined, size) },
     arrange: (frameId, rows, opts) => ctrl.arrangeCast(frameId, rows, opts),
     settle: (oldNodeId, newNodeId) => ctrl.settlePicture(oldNodeId, newNodeId),
     remove: (nodeId) => ctrl.removeNode(nodeId),

@@ -342,3 +342,13 @@ export function effectiveConfig(choice: ConfigChoice, providers: ProviderChoice,
   const routing = providers === 'config' ? from.routing : routeAll(providers, sheets)
   return { ...from, flags: { ...flags }, routing }
 }
+
+/** The model a step of the plan starts on, as the model picker names it: the run's own pick for that kind, else Auto where
+ *  the picker offers it, else the routed first model (as Box starts its picker; "Film all" sends these). */
+export function startModelName(kind: 'frame' | 'clip', config: Config, sent?: ModelChoice): string {
+  const options = modelChoicesFor(kind, config)
+  if (sent) return options.find((o) => o.provider === sent.provider && o.model === sent.model)?.label ?? modelLabel(sent.provider, sent.model) ?? sent.model
+  if (autoOffered(kind, config)) return 'Auto'
+  return options[0]?.label ?? 'the routed model'
+}
+

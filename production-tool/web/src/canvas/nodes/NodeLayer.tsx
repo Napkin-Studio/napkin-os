@@ -13,7 +13,8 @@
 
 import { boardInHand } from '../boards/inHand'
 import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
-import { RouterContext, useDoc, useServices, useStoredDoc } from '../../app/context'
+import { RouterContext, useDoc, useServices, useStoredDoc, useUi } from '../../app/context'
+import { producerBusy } from '../../jobs/producer'
 import { scriptRoute } from '../../app/route'
 import { updateDoc } from '../../doc/store'
 import type { ActiveToolSpec, CanvasAdapter, CanvasElement, Pt } from '../core/canvasAdapter'
@@ -49,6 +50,7 @@ import { briefOpenUrl } from '../../brief/feedWords'
 import { ROUTE_CARD } from '../../brief/routeNode'
 import { briefOfElement } from '../../brief/canvas'
 import { chipLook } from '../../ui/finals/chipLook'
+import { nodeBoost } from './boost'
 
 type Local = { x: number; y: number }
 const WORD: Record<CardKind, string> = { script: 'script', storyboard: 'storyboard', video: 'video' }
@@ -72,6 +74,8 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
   // What the layer draws reads the document as the canvas has it alive (model/live.ts).
   const live = useDoc()
   const services = useServices()
+  // While the Producer works nothing steps back (canvas v2, owner 2026-12-11): its nodes fill in place, all in view.
+  const producing = producerBusy(useUi().producer)
   const router = useContext(RouterContext)
   const mode = useSyncExternalStore(canvasActions.subscribe, () => canvasActions.mode())
   const [drag, setDrag] = useState<Drag | null>(null)
@@ -609,12 +613,12 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
   const saidGroup = saying ? groups.find((g) => g.key === saying.key) : undefined
   // One node selected: what feeds it stays lit, every other node steps back (mock production-new-ui-v2 canvas-node).
   const picked = !source ? nodes.filter((e) => selected.has(e.id)) : []
-  const focus = picked.length === 1 ? cardOf(picked[0]) : undefined
+  const focus = picked.length === 1 && !producing ? cardOf(picked[0]) : undefined
   const docLinks = Object.values(services.doc.get().links ?? {})
   const lit = (c: NonNullable<ReturnType<typeof cardOf>>) => !focus || (c.kind === focus.kind && c.id === focus.id)
     || docLinks.some((l) => l.to.kind === focus.kind && l.to.id === focus.id && l.from.kind === c.kind && l.from.id === c.id)
   return (
-    <div className={`node-layer ${source ? 'linking' : ''} ${inking ? 'inking' : ''}`} ref={root}>
+    <div className={`node-layer ${source ? 'linking' : ''} ${inking ? 'inking' : ''}`} ref={root} style={{ '--boost': String(nodeBoost(view.zoom)) } as CSSProperties}>
       {nodes.map((e) => {
         const c = cardOf(e)!
         const off = moving?.ids.has(e.id) ? moving : null

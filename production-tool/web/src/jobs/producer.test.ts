@@ -25,7 +25,7 @@ import { FakeCanvas } from '../test/fakeCanvas'
 import type { Services } from '../app/context'
 import {
   carryOn, castKeys, closeProducer, continueProducer, continueToClips, filmInputs, frameExpect, goProducer, itemState, itemWords, keyOfName, onlySentNames, openProducer, personWords,
-  placeSaid, placeWords, PLAN_WORDS, producerBlocked, producerDoing, producerView, reopenLast, shortName, shotRefFilter, stopProducer, usedYours, viewItems,
+  pictureMarks, placeSaid, placeWords, PLAN_WORDS, producerBlocked, producerDoing, producerProgress, producerView, reopenLast, shortName, shotRefFilter, stopProducer, usedYours, viewItems,
 } from './producer'
 import { producerCanvas, type ProducerCanvas } from './producerCanvas'
 import { JobRunner } from './runner'
@@ -808,6 +808,39 @@ describe('live test round 3 (2026-12-11)', () => {
 // The cast boards through the real canvas controller and board fitting (round 3: the fronts of three people shared one row,
 // Maeve's views came after Tom's front, Tom's views made a row of their own above with no front, and the labels sat over
 // the wrong pictures; the stand-in canvas above only wrote placements down, so its tests passed).
+describe('canvas v2 (owner 2026-12-11)', () => {
+  it('marks only a flagged picture of the run; one that passed shows nothing', async () => {
+    const s = await setup({
+      check: (c) => (c.expect.includes('@tom_front') ? { verdict: 'fix', problems: ['Tom has no beard.'], fixWords: 'Give him a white beard.', by: 'claude' } : undefined),
+    })
+    await s.go()
+    await s.settle()
+    const d = s.doc.get()
+    const marks = pictureMarks(d, s.run())
+    const tom = s.run()!.items.find((i) => i.id === 'ref:tom:front')!
+    const maeve = s.run()!.items.find((i) => i.id === 'ref:maeve:front')!
+    expect(itemState(d, tom)).toBe('flagged')
+    expect(marks.get(tom.tries.at(-1)!.job)).toBe('flag')
+    expect(marks.get(maeve.tries[0].job)).toBe('pass')
+    // Not the run's: no mark at all.
+    expect(marks.get('job_someone_else')).toBeUndefined()
+  })
+
+  it("the Film card's bar says how far the run is", async () => {
+    const s = await setup()
+    await s.go()
+    let seen = 0
+    for (let i = 0; i < 80 && s.run()!.stage !== 'done'; i++) {
+      await s.land()
+      const p = producerProgress(s.doc.get(), s.run()!)
+      expect(p.share).toBeGreaterThanOrEqual(seen)
+      seen = p.share
+      if (s.run()!.stage === 'cast') expect(p.words).toMatch(/^Cast and sets: \d+ of \d+ pictures? made\. Frames next\.$/)
+    }
+    expect(producerProgress(s.doc.get(), s.run()!).share).toBe(1)
+  })
+})
+
 describe('the cast boards, laid out by the real canvas', () => {
   const SCRIPT3 = [
     'Maeve, a woman in her sixties with a yellow raincoat, walks along the quay.',
@@ -862,8 +895,10 @@ describe('the cast boards, laid out by the real canvas', () => {
       }
     }
     // The rows one under the other in the sheet's order, each with room above it for its label.
-    expect(rows[0][0].y).toBeGreaterThanOrEqual(frame.y + 80)
-    for (let i = 1; i < rows.length; i++) expect(rows[i][0].y).toBeGreaterThanOrEqual(rows[i - 1][0].y + rows[i - 1][0].height + 80)
+    expect(rows[0][0].y).toBeGreaterThanOrEqual(frame.y + 44)
+    for (let i = 1; i < rows.length; i++) expect(rows[i][0].y).toBeGreaterThanOrEqual(rows[i - 1][0].y + rows[i - 1][0].height + 44)
+    // At the reference size (canvas v2, owner 2026-12-11): 104 x 130 a person's picture, the views too.
+    for (const e of rows.flat()) expect([e.width, e.height]).toEqual([104, 130])
     // The fronts line up on the left.
     expect(new Set(rows.map((r) => r[0].x)).size).toBe(1)
     // The board kept clear of what was under it.
@@ -884,6 +919,8 @@ describe('the cast boards, laid out by the real canvas', () => {
     const on = adapter.els.filter((e) => !e.isDeleted && e.frameId === places.frameId && e.type === 'image')
     // One wide, the redo's, in the first place; the board no wider than one wide and its padding.
     expect(on).toHaveLength(1)
+    // A place's wide at the reference size: 168 x 95.
+    expect([on[0].width, on[0].height]).toEqual([168, 95])
     expect(on[0].id).toBe(s.run()!.items.find((i) => i.id === 'ref:harbour:wide')!.tries[1].job)
     expect(frame.width).toBeLessThanOrEqual(on[0].width + 2 * 16 + 1)
     expect(on[0].x).toBe(frame.x + 16)

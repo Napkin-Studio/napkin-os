@@ -200,3 +200,22 @@ html[data-theme='dark'] .bl-draft-hd { color: var(--ag-acc, #F6E36B); }
 .bl-frame .bl-flagdot { position: absolute; top: 3px; right: 3px; z-index: 1; font: 700 8px/13px var(--font-mono); letter-spacing: .06em; text-transform: uppercase;
   background: var(--warn); color: var(--card); border-radius: 3px; padding: 0 4px; }
 .film-pro-row { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Every node's head and its one summary line read at any zoom that shows them (canvas v2, owner 2026-12-11): never under
+   11 px on screen, growing inside the card up to 1.6x as the view zooms out (NodeLayer sets --boost, canvas/nodes/boost.ts). */
+.node-layer .bl-cardhead { padding: calc(8px * var(--boost, 1)) 10px; font-size: calc(12.5px * var(--boost, 1)); }
+.node-layer .bl-cardhead b { font-size: calc(12.5px * var(--boost, 1)); }
+.node-layer .bl-cardhead svg { width: calc(15px * var(--boost, 1)); height: calc(15px * var(--boost, 1)); }
+.node-layer .bl-cardhead .bl-kind { font-size: calc(9.5px * var(--boost, 1)); }
+.node-layer .bl-cardhead .bl-r { font-size: calc(10.5px * var(--boost, 1)); }
+.node-layer .bl-nb .bl-meta, .node-layer .bl-nb .bl-atwork, .node-layer .bl-facts > span:first-child, .node-layer .film-pro-why { font-size: calc(11.5px * var(--boost, 1)); }
+.node-layer .bn-head b, .node-layer .tn-head b { font-size: calc(15px * min(var(--boost, 1), 1.3)); }
+.node-layer .bn-head span, .node-layer .tn-head span { font-size: calc(10px * var(--boost, 1)); }
+.node-layer .bc-head { font-size: calc(1em * var(--boost, 1)); }
+/* "Made for you" in the head (canvas v2): the card's scale, never on its edge. */
+.bl-cardhead .bl-made { flex: none; font: 700 calc(8.5px * var(--boost, 1))/calc(15px * var(--boost, 1)) var(--font-mono); letter-spacing: .08em; text-transform: uppercase;
+  padding: 0 6px; border-radius: 999px; background: var(--tool-soft); color: var(--tool-ink); white-space: nowrap; }
+/* The Producer at work on the Film card (canvas v2): its line, a bar, and what comes next, all at the card's scale. */
+.film-pro.making { align-items: stretch; gap: 6px; }
+.film-pro-bar { display: block; height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--tool) 15%, transparent); overflow: hidden; }
+.film-pro-bar b { display: block; height: 100%; border-radius: 4px; background: var(--tool); transition: width .4s; }

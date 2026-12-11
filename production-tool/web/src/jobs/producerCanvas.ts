@@ -7,13 +7,18 @@ import type { Aspect, Key, RefRole, Variant, View } from '../contracts/types'
 
 export type CastPurpose = 'character' | 'location'
 
+/** The size the run's own pictures land at on its boards (canvas v2, owner 2026-12-11): a reference size, not the
+ *  300-wide node size, so its boards no longer dwarf the Film, Storyboard and Script nodes and the whole output reads at
+ *  one "fit" zoom. Any picture can still be enlarged. */
+export const REF_SIZE: Record<CastPurpose, { w: number; h: number }> = { character: { w: 104, h: 130 }, location: { w: 168, h: 95 } }
+
 export interface ProducerCanvas {
   /** The first board of this purpose (Characters, Locations), made beside the others when there is none. */
   board(purpose: CastPurpose, slots?: { cols: number; rows: number }): Promise<{ boardId: string; frameId: string; made: boolean }>
   /** A placeholder for a reference picture (its element's id is the job's) in its key's row on that board. */
-  placeReference(frameId: string, jobId: string, name: { key: Key; variant: Variant; role: RefRole }, aspect: Aspect): void
+  placeReference(frameId: string, jobId: string, name: { key: Key; variant: Variant; role: RefRole }, aspect: Aspect, size?: { w: number; h: number }): void
   /** The placeholders of a key's views beside its front (on its board, in its row), under these job ids. */
-  placeViews(key: Key, views: readonly View[], ids: Partial<Record<View, string>>): void
+  placeViews(key: Key, views: readonly View[], ids: Partial<Record<View, string>>, size?: { w: number; h: number }): void
   /** Lay out a cast board as rows of these pictures (node ids), each in the order given: a person's front then their views,
    *  or the wides of the places. `own`: the run made the board, which then fits its rows, with room for `slots`. */
   arrange(frameId: string, rows: readonly (readonly string[])[], opts: { own: boolean; slots?: { cols: number; rows: number } }): void

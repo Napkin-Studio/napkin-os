@@ -4,7 +4,7 @@
 
 import { useState } from 'react'
 import { useConfig, useDoc, useJobsTick, useServices, useUi } from '../../app/context'
-import { carryOn, clipsBlocked, continueToClips, openProducer, producerBlocked, producerDoing, producerOn, producerView, reopenLast } from '../../jobs/producer'
+import { carryOn, clipsBlocked, continueToClips, openProducer, producerBlocked, producerDoing, producerOn, producerProgress, producerView, reopenLast } from '../../jobs/producer'
 import { AtWork } from './cards'
 import { producerCanvas } from '../../jobs/producerCanvas'
 
@@ -80,9 +80,13 @@ export function FilmPro({ videoId }: { videoId: string }) {
       </div>
     )
   }
+  // A clear making state (canvas v2): what it does now, how far it is, and what comes next.
+  const p = producerProgress(doc, run)
   return (
-    <div className="film-pro">
+    <div className="film-pro making">
       <AtWork agent="dex" line={run.cancel ? 'The Producer stops after the job running now' : `The Producer is ${producerDoing(doc, run)}`} />
+      <span className="film-pro-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(p.share * 100)}><b style={{ width: `${Math.round(p.share * 100)}%` }} /></span>
+      {p.words && <span className="film-pro-why">{p.words}</span>}
     </div>
   )
 }

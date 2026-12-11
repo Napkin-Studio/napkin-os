@@ -18,7 +18,7 @@ import { systemUpdate } from '../../doc/store'
 import type { Board, BoardPurpose } from '../../contracts/types'
 import type { CanvasAdapter, CanvasElement, Pt } from '../core/canvasAdapter'
 import { canvasActions, toolLetter } from '../chrome/actions'
-import { boardIdOf, boardKey, contentsOf, deleteBoards, isBoard, jumpTo, newBoard, NEW_BOARD, PURPOSES, reconcileBoards, seedBoards, titleForPurpose } from './boards'
+import { boardIdOf, boardKey, contentsOf, deleteBoards, isBoard, jumpTo, madeTagAt, newBoard, NEW_BOARD, PURPOSES, reconcileBoards, seedBoards, titleForPurpose } from './boards'
 import { UndoChip } from '../../ui/Undo'
 import { boardNotices } from './fitting'
 import { tidyBoard } from './gather'
@@ -32,8 +32,6 @@ type Sized = CanvasAdapter & {
   onBoardEvent?: (cb: (e: { kind: 'full' | 'left' | 'held'; board: string; ids: string[] }) => void) => () => void
   undoScene?: (dir: 'undo' | 'redo') => boolean
 }
-/** Below this zoom a board's "Made for you" tag is not shown. */
-const MADE_TAG_ZOOM = 0.35
 /** The board bar never goes higher than this (screen pixels in the canvas): the top bar is above it. */
 const BAR_TOP = 104
 /** How long "Board is full · Resize" and "… left the board · Undo" stay. */
@@ -326,13 +324,14 @@ export function BoardLayer({ canvas, inset = 0, tick = 0 }: { canvas: CanvasAdap
         return <div className="bd-draft" style={{ left: a.x, top: a.y, width: Math.abs(draw.b.x - draw.a.x) * view.zoom, height: Math.abs(draw.b.y - draw.a.y) * view.zoom }} />
       })()}
       {/* Boards the Producer made, until the person touches them (features/pt-producer.clan). */}
-      {/* Zoomed far out the tags would sit on each other (live test 2026-12-11): shown from MADE_TAG_ZOOM up. */}
-      {!!madeForYou?.length && view.zoom >= MADE_TAG_ZOOM && canvas.elements().filter(isBoard).map((f) => {
+      {/* Beside its title and at the board's own scale, as the title is (canvas v2, owner 2026-12-11): drawn at screen size
+          the tags sat on each other and across board borders zoomed out (live test 2026-12-11). */}
+      {!!madeForYou?.length && canvas.elements().filter(isBoard).map((f) => {
         const id = boardIdOf(f)
         if (!id || !madeForYou.includes(id)) return null
-        const c = chipOf(f as FrameEl, view.zoom)
-        const p = toLocal({ x: c.x + c.w, y: c.y + c.h / 2 })
-        return <span key={`made-${f.id}`} className="bd-made" style={{ left: p.x + 8, top: p.y }}>Made for you</span>
+        const at = madeTagAt(f as FrameEl)
+        const p = toLocal(at)
+        return <span key={`made-${f.id}`} className="bd-made" style={{ left: p.x, top: p.y, transform: `translateY(-50%) scale(${view.zoom})`, transformOrigin: '0 50%' }}>Made for you</span>
       })}
       {editFrame && (
         <TitleEditor key={editFrame.id} at={(() => {

@@ -4,7 +4,8 @@
 // Done: the report (what it made, what of yours it used, what Claude checked), a card for each flagged picture with
 // Show me, and Continue to clips. Minimised to a pill. The run itself: jobs/producer.ts.
 
-import { useContext, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
+import { boxColumn } from '../canvas/chrome/boxColumn'
 import { useConfig, useDoc, useJobsTick, useServices, useUi } from '../app/context'
 import { canvasActions } from '../canvas/chrome/actions'
 import type { ProducerItem } from '../doc/ui'
@@ -28,6 +29,12 @@ export function ProducerBox() {
   const doc = useDoc()
   const [min, setMin] = useState(false)
   const run = ui.producer
+  const shown = !!run && !!doc.videos[run.videoId] && !min
+  // Open, the box keeps its column clear of the work (fit and reveal; canvas v2). Minimised, the pill takes none.
+  useEffect(() => {
+    boxColumn.set('producer', shown)
+    return () => boxColumn.set('producer', false)
+  }, [shown])
   if (!run || !doc.videos[run.videoId]) return null
   const v = producerView(doc, run)
   const status = run.reviewing ? 'waiting for you' : run.stopped ? 'stopped'

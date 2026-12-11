@@ -45,7 +45,7 @@ import { startFollow } from './follow'
 import { claimsOf, drawFrame, needsFrame, type FrameDeps } from './frames'
 import { atNamed, firstName, inShot, names } from './looks'
 import { planOrJoin, runningPlan } from './plan'
-import { producerCanvas, type CastPurpose, type ProducerCanvas } from './producerCanvas'
+import { producerCanvas, REF_SIZE, type CastPurpose, type ProducerCanvas } from './producerCanvas'
 import { nameAsset, ownShotList, scriptFromBrief, scriptFromLine } from './prompt'
 import { isActive } from './runner'
 import { briefInto, ownScript } from './scriptFirst'
@@ -195,6 +195,21 @@ export function flaggedFrames(d: Doc, run: ProducerRun | undefined, storyboardId
   return new Set(run.items.filter((i) => i.kind === 'frame' && i.shotId && itemState(d, i) === 'flagged').map((i) => i.shotId!))
 }
 
+/**
+ * The run's mark on its own pictures on the canvas, by node id (canvas v2, owner 2026-12-11): a flagged picture is marked
+ * (amber outline, CHECK); a picture that passed, or was not flagged, shows nothing: no rights chip, no dot.
+ */
+export function pictureMarks(d: Doc, run: ProducerRun | undefined): Map<string, 'pass' | 'flag'> {
+  const out = new Map<string, 'pass' | 'flag'>()
+  if (!run) return out
+  for (const it of run.items) {
+    if (it.kind !== 'reference') continue
+    const flagged = itemState(d, it) === 'flagged'
+    for (const t of it.tries) if (d.jobs[t.job]?.state === 'completed') out.set(t.job, flagged && t === standing(d, it) ? 'flag' : 'pass')
+  }
+  return out
+}
+
 /** "@biscuit_front", "frame 4". */
 export function itemName(d: Doc, it: ProducerItem): string {
   if (it.kind === 'frame') return `frame ${shotNumber(d, it.shotId)}`
@@ -313,6 +328,31 @@ export function producerView(d: Doc, run: ProducerRun, name?: string) {
     total: run.items.filter((i) => !i.skipped).length,
     frameNow: nowFrame ? frames.indexOf(nowFrame) + 1 : undefined,
   }
+}
+
+/**
+ * How far a run is, for the Film card's bar (canvas v2): the share of its steps done (script, plan, then each picture), and
+ * one line on the stage now ("Cast and sets: 6 of 8 pictures made. Frames next.").
+ */
+export function producerProgress(d: Doc, run: ProducerRun): { share: number; words?: string } {
+  const v = producerView(d, run)
+  const doneOf = (xs: ProducerItem[]) => xs.filter((i) => DONE_STATES.includes(itemState(d, i))).length
+  const refs = v.refs.length
+  const madeRefs = doneOf(v.refs)
+  // Each stage its part of the bar, so it never goes back as the run learns how much there is: the script and the plan a
+  // tenth each, the cast and sets four tenths, the frames the rest.
+  const part = (n: number, of: number) => (of ? n / of : 0)
+  const share = run.stage === 'done' ? 1
+    : run.stage === 'script' ? 0
+      : run.stage === 'plan' ? 0.1
+        : run.stage === 'frames' ? 0.6 + 0.4 * part(doneOf(v.frames), v.frames.length)
+          : run.stage === 'cast' ? 0.2 + 0.25 * part(doneOf(v.refs.filter((i) => !i.view)), v.refs.filter((i) => !i.view).length)
+            : run.stage === 'replan' ? 0.45
+              : 0.5 + 0.1 * part(doneOf(v.refs.filter((i) => !!i.view)), v.refs.filter((i) => !!i.view).length)
+  const words = ['cast', 'replan', 'views'].includes(run.stage) && refs ? `Cast and sets: ${madeRefs} of ${plural(refs, 'picture')} made. Frames next.`
+    : run.stage === 'frames' && v.frames.length ? `Frames: ${v.drawn} of ${v.frames.length} drawn. Then it stops before clips.`
+      : run.stage === 'plan' ? 'Planning the shots from the script.' : run.stage === 'script' ? 'Writing the script from what is linked.' : undefined
+  return { share, words }
 }
 
 // ── starting, stopping ──────────────────────────────────────────────────────
@@ -908,8 +948,8 @@ async function makeReference(deps: ProducerDeps, run: ProducerRun, it: ProducerI
   try {
     noteItem(deps, it.id, (x) => { if (board) x.frameId = board.frameId; x.tries.push({ job: jobId, ...(fixWords ? { fixWords } : {}) }) })
     await deps.ui.flush()
-    if (it.view) canvas.placeViews(it.key!, [it.view], { [it.view]: jobId })
-    else canvas.placeReference(board!.frameId, jobId, { key: it.key!, variant: it.variant!, role: purpose }, ASPECT[purpose].aspect)
+    if (it.view) canvas.placeViews(it.key!, [it.view], { [it.view]: jobId }, REF_SIZE.character)
+    else canvas.placeReference(board!.frameId, jobId, { key: it.key!, variant: it.variant!, role: purpose }, ASPECT[purpose].aspect, REF_SIZE[purpose])
     arrangeCast(deps, canvas)
     await sendReference(deps, run, it, jobId, fixWords)
   } finally {
@@ -977,7 +1017,7 @@ async function makeViews(deps: ProducerDeps, views: ProducerItem[], canvas: Prod
   try {
     for (const v of views) noteItem(deps, v.id, (x) => { x.tries.push({ job: ids[v.view!]! }) })
     await deps.ui.flush()
-    canvas.placeViews(key, views.map((v) => v.view!), ids)
+    canvas.placeViews(key, views.map((v) => v.view!), ids, REF_SIZE.character)
     arrangeCast(deps, canvas)
     const input = await viewInputs(deps.relay, liveGet(deps.doc), key)
     await Promise.all(views.map((v) => deps.runner.submit('view', viewInput(input, v.view!), input.parents, { for: 'canvas' }, ids[v.view!]!)))
@@ -1065,8 +1105,9 @@ async function tendPictures(deps: ProducerDeps, run: ProducerRun, d: Doc, items:
         else {
           // Its placeholder too, when the page closed before it was placed.
           if (canvas && !canvas.has(last.job)) {
-            if (it.view) canvas.placeViews(it.key!, [it.view], { [it.view]: last.job })
-            else if (it.frameId) canvas.placeReference(it.frameId, last.job, { key: it.key!, variant: it.variant!, role: it.role === 'location' ? 'location' : 'character' }, ASPECT[it.role === 'location' ? 'location' : 'character'].aspect)
+            const p = it.role === 'location' ? 'location' : 'character'
+            if (it.view) canvas.placeViews(it.key!, [it.view], { [it.view]: last.job }, REF_SIZE.character)
+            else if (it.frameId) canvas.placeReference(it.frameId, last.job, { key: it.key!, variant: it.variant!, role: p }, ASPECT[p].aspect, REF_SIZE[p])
             arrangeCast(deps, canvas)
           }
           await sendReference(deps, run, it, last.job, last.fixWords)

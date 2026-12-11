@@ -16,6 +16,10 @@ import { newId } from '../lib/ulid'
 import { mainStoryboard, mainVideo, shotsOf } from '../model/selectors'
 import { addScene, addShots, planned, snapshotDoc } from '../test/jobFixtures'
 import { ProducerBox } from './ProducerBox'
+import { UpdateBox } from './UpdateBox'
+import { ProducerMaking } from '../stages/Character'
+import { boxColumn, BOX_COLUMN_PX } from '../canvas/chrome/boxColumn'
+import { modelChoicesFor, autoOffered, startModelName } from '../capabilities'
 import { producerCanvas, type ProducerCanvas } from '../jobs/producerCanvas'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -48,10 +52,10 @@ async function mount(opts: { flag?: boolean; linked?: boolean; run?: (d: Product
     root ??= createRoot(el)
     root.render(createElement(ShellContext.Provider, { value: shell as never },
       createElement(ServicesContext.Provider, { value: services },
-        createElement('div', null, createElement(VideoCard, { id: videoId, onOpen: () => {} }), createElement(ProducerBox)))))
+        createElement('div', null, createElement(VideoCard, { id: videoId, onOpen: () => {} }), createElement(StoryboardCard, { onOpen: () => {} }), createElement(ProducerBox), createElement(UpdateBox)))))
   })
   render()
-  return { doc, ui, el, videoId, render, card: () => el.querySelector('.bl-card')!, box: () => el.querySelector('.producerbox') }
+  return { doc, ui, el, videoId, render, card: () => el.querySelector('.bl-card')!, sbCard: () => el.querySelectorAll('.bl-card')[1]!, box: () => el.querySelector('.producerbox') }
 }
 
 const run = (d: ProductionDocument, extra: Partial<ProducerRun> = {}): ProducerRun => ({
@@ -291,5 +295,98 @@ describe('the Film card: Make it for me', () => {
     expect(pill.textContent).toContain('waiting for you')
     act(() => (pill as HTMLButtonElement).click())
     expect(m.box()).not.toBeNull()
+  })
+})
+
+describe('canvas v2 (owner 2026-12-11)', () => {
+  it('"Made for you" sits inside the node head, never on its edge', async () => {
+    const m = await mount({ seed: (d) => { addShots(d, [planned('One.')]) } })
+    act(() => m.ui.update((u) => { u.madeForYou = [mainStoryboard(m.doc.get())!.id] }))
+    m.render()
+    const sb = m.sbCard()
+    expect(sb.querySelector('.bl-cardhead .bl-made')?.textContent).toBe('Made for you')
+    expect(sb.querySelector('.paper-tag')).toBeNull()
+  })
+
+  it('the box open keeps its column clear of the work; minimised, it takes none', async () => {
+    const m = await mount({ run: (d) => run(d, { reviewing: true }) })
+    expect(boxColumn.get()).toBe(BOX_COLUMN_PX)
+    act(() => button(m.box()!, /^–$/)!.click())
+    expect(boxColumn.get()).toBe(0)
+    act(() => (m.el.querySelector('.producer-pill') as HTMLButtonElement).click())
+    expect(boxColumn.get()).toBe(BOX_COLUMN_PX)
+    act(() => m.ui.update((u) => { u.producer = undefined }))
+    m.render()
+    expect(boxColumn.get()).toBe(0)
+  })
+
+  it('a picture being made reads as being made: what it is and "making"; queued, says so', async () => {
+    const m = await mount()
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const services = { doc: m.doc, ui: m.ui, runner: { subscribe: () => () => {}, getVersion: () => 0, liveInfo: () => undefined }, project: { id: 'p1' }, relay: {} } as unknown as Services
+    const r = createRoot(host)
+    const item = { id: 'ref:maeve:side', kind: 'reference' as const, key: 'maeve', variant: 'side', view: 'side' as const, role: 'character' as const, of: 'Maeve', expect: '', tries: [] }
+    const show = (state: string) => act(() => r.render(createElement(ServicesContext.Provider, { value: services },
+      createElement(ProducerMaking, { item, state, since: new Date(Date.now() - 13_000).toISOString(), rect: { x: 0, y: 0, w: 69, h: 86 } }))))
+    show('submitted')
+    expect(host.querySelector('.pt-making')?.textContent).toMatch(/^Side viewmaking · 0:1[34]$/)
+    expect(host.querySelector('.pm-ring')).not.toBeNull()
+    show('queued')
+    expect(host.querySelector('.pt-making.queued')?.textContent).toBe('Side viewin the queue')
+    act(() => r.unmount())
+  })
+
+  it('while the Producer works on a storyboard, a frame not drawn yet says when it comes', async () => {
+    const m = await mount({ seed: (d) => { addShots(d, [planned('One.'), planned('Two.')]) }, run: (d) => run(d, { stage: 'cast', storyboardId: mainStoryboard(d)!.id }) })
+    expect([...m.sbCard().querySelectorAll('.bl-noframe')].map((x) => x.textContent)).toEqual(['After the cast', 'After the cast'])
+  })
+
+  it('the Film card shows how far the run is: its line, a bar and what comes next', async () => {
+    const m = await mount({ run: (d) => run(d, { stage: 'plan' }) })
+    expect(m.card().querySelector('.film-pro-bar [style]')).not.toBeNull()
+    expect(m.card().querySelector('.film-pro-bar')?.getAttribute('aria-valuenow')).toBe('10')
+    expect(m.card().textContent).toContain('Planning the shots from the script.')
+  })
+})
+
+describe('the Update box before an update (canvas v2)', () => {
+  it('shows each shot with its frame, its words and the model it starts on; Film all N or Ask me at each clip', async () => {
+    const m = await mount({
+      seed: (d) => {
+        addShots(d, [planned('Soft gold light over a calm sea and a white lighthouse.', 3), planned('Maeve pours two mugs of tea.', 4)])
+        const shots = shotsOf(d)
+        for (const sh of shots) {
+          const f = newId('frame')
+          const sha = `sha256:${sh.id.slice(-6).padEnd(64, 'a').toLowerCase().replace(/[^0-9a-f]/g, 'a')}`
+          d.frames[f] = { id: f, v: 1, field_v: {}, shot_id: sh.id, asset: sha, created_at: '', by: 'human:p' } as never
+          d.shots[sh.id].pick = { current: f }
+        }
+      },
+    })
+    act(() => m.ui.update((u) => {
+      u.following = { id: 'f1', startedAt: '', ad: true, clipShots: shotsOf(m.doc.get()).map((s) => s.id), framesDone: [], clipsDone: [], adDone: false, steer: true, reviewing: true } as never
+    }))
+    m.render()
+    const box = m.el.querySelector('.ub-planbox')!
+    expect(box.querySelector('.row b')?.textContent).toBe('Make the clips')
+    const rows = [...box.querySelectorAll('.ub-plan li')]
+    expect(rows).toHaveLength(2)
+    expect(rows[0].className).toBe('next')
+    expect(rows[0].querySelector('.ub-t')?.textContent).toMatch(/^Clip 1.* · 3 s$/)
+    expect(rows[0].querySelector('.ub-w')?.textContent).toBe('Soft gold light over a calm sea and a white lighthouse.')
+    // The model each starts on, as the real model picker names it.
+    const config = withFlag(true)
+    const want = autoOffered('clip', config) ? 'Auto' : modelChoicesFor('clip', config)[0].label
+    expect(startModelName('clip', config)).toBe(want)
+    expect(rows[0].querySelector('.ub-m')?.textContent).toBe(`First · ${want}`)
+    expect(rows[1].querySelector('.ub-m')?.textContent).toBe(`Then · ${want}`)
+    // A model the run sends is named as the picker names it.
+    const pick = modelChoicesFor('clip', config).at(-1)!
+    expect(startModelName('clip', config, { provider: pick.provider, model: pick.model })).toBe(pick.label)
+    expect(box.textContent).not.toMatch(/Not made yet|your words and model for each/)
+    expect(box.querySelector('.ub-foot')?.textContent).toBe('Then the ad is cut from the clips.')
+    expect([...box.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['–', 'Cancel', 'Ask me at each clip', 'Film all 2'])
+    expect(button(box, /^Film all 2$/)!.className).toContain('primary')
   })
 })

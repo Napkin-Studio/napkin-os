@@ -29,6 +29,8 @@ import { landingWhy } from '../jobs/landing'
 import { ratioInWords } from '../jobs/ratioInWords'
 import { blockersOf, boardFrame, contentsOfUnit, fitInto, holdFields, reserveFields, tellFull, withFields } from './boards/fitting'
 import { BOARD_CLEAR, BOARD_PAD, growToHold, nearestFree } from '../../../canvas-engine/src'
+import { REF_SIZE } from '../jobs/producerCanvas'
+import { boxColumn } from './chrome/boxColumn'
 import { bringIntoView, newBoard } from './boards/boards'
 import { boardForRole, placeOnBoard, roleOfElement } from './boards/arrange'
 import { elementOfEnd } from './nodes/nodes'
@@ -59,6 +61,9 @@ const NODE = { w: 300, h: 400 }
 const ROW_LABEL_ROOM = 80
 /** The gap between pictures side by side in a cast row (the views' gap). */
 const ROW_GAP = 40
+/** The gap and the label room in a cast row at the reference size (jobs/producerCanvas.ts REF_SIZE). */
+const CAST_GAP = 16
+const CAST_LABEL_ROOM = 44
 
 /** What a Generate on this selection would send, for the popover to show before it goes. */
 export interface GeneratePreview {
@@ -989,7 +994,7 @@ export class CanvasController {
    * an arrow from the front; on the front's board when it is on one, in its row. No job is sent. Returns each view's
    * job id (the element's id). `v`: the views' inputs when the caller has them.
    */
-  placeViews(key: Key, views: readonly View[], ids: Partial<Record<View, string>> = {}, v?: { front: NamedRef; aspect: Aspect; parents: string[] }): { jobId: string; view: View }[] {
+  placeViews(key: Key, views: readonly View[], ids: Partial<Record<View, string>> = {}, v?: { front: NamedRef; aspect: Aspect; parents: string[] }, at?: { w: number; h: number }): { jobId: string; view: View }[] {
     const doc = this.doc()
     const front = v?.front ?? refByName(doc, `${key}_front`)
     if (!front) throw new Error(`Set an image as ${key}'s front first.`)
@@ -999,7 +1004,8 @@ export class CanvasController {
     const parents = v?.parents ?? (front.node ? [front.node] : [])
     const els = this.els()
     const anchor = frontEl ? bounds([frontEl]) : { minX: 0, minY: 0, maxX: 0, maxY: 0 }
-    const size = nodeSize(aspect)
+    // `at`: the size asked for (the Producer's reference size), else the node size at the front's shape.
+    const size = at ?? nodeSize(aspect)
     // A row right of the front, else under it, clear of anything already there (slotNear).
     // With room under the row for the views' names and the group's label (UAT round 3, IMG-22 leftover).
     const slot = slotNear(els, anchor, { w: size.w * views.length + 40 * (views.length - 1), h: size.h + 64 })
@@ -1029,8 +1035,8 @@ export class CanvasController {
    * key's row, as the board's layout places a picture of that name (boards/arrange.ts placeOnBoard), the board growing
    * to hold it. The name is not written: the run names the picture once it is made. `frameId`: the board's frame.
    */
-  placeReference(frameId: string, jobId: string, name: { key: Key; variant: Variant; role: RefRole }, aspect: Aspect) {
-    const size = nodeSize(aspect)
+  placeReference(frameId: string, jobId: string, name: { key: Key; variant: Variant; role: RefRole }, aspect: Aspect, sized?: { w: number; h: number }) {
+    const size = sized ?? nodeSize(aspect)
     const frame = this.els().find((e) => e.id === frameId)
     const gen = makeGenPlaceholder(this.canvas, jobId, 'generate', [], { x: frame ? frame.x : 0, y: frame ? frame.y + frame.height + 80 : 0 }, size)
     // The document as the name will leave it, so the layout finds the picture's row (its key's lane).
@@ -1091,24 +1097,28 @@ export class CanvasController {
     const floor = others.length ? Math.max(...others.map((e) => e.y + e.height)) + ROW_GAP : frame.y
     const left = frame.x + BOARD_PAD.x
     const at = new Map<string, { x: number; y: number }>()
+    // Pictures at the reference size sit closer (mock producer-canvas-v2): the gaps and the label room in proportion.
+    const small = live[0][0].width < NODE.w * 0.7
+    const gap = small ? CAST_GAP : ROW_GAP
+    const room = small ? CAST_LABEL_ROOM : ROW_LABEL_ROOM
     let y = floor
     let wide = 0
     for (const row of live) {
-      y += ROW_LABEL_ROOM
+      y += room
       let x = left
       for (const e of row) {
         at.set(e.id, { x, y })
-        x += e.width + ROW_GAP
+        x += e.width + gap
       }
-      wide = Math.max(wide, x - ROW_GAP - left)
+      wide = Math.max(wide, x - gap - left)
       y += Math.max(...row.map((e) => e.height))
     }
     // Room kept for what comes later, in the size of the pictures there.
     const cell = { w: live[0][0].width, h: live[0][0].height }
     const slots = opts.slots
     if (slots) {
-      wide = Math.max(wide, slots.cols * cell.w + (slots.cols - 1) * ROW_GAP)
-      y = Math.max(y, floor + slots.rows * (ROW_LABEL_ROOM + cell.h))
+      wide = Math.max(wide, slots.cols * cell.w + (slots.cols - 1) * gap)
+      y = Math.max(y, floor + slots.rows * (room + cell.h))
     }
     const need = { x: frame.x, y: frame.y, w: wide + 2 * BOARD_PAD.x, h: y - frame.y + BOARD_PAD.bottom }
     const skip = new Set([...mine, ...others.map((e) => e.id)])
@@ -1152,9 +1162,9 @@ export class CanvasController {
     // node), at a size for a row: a person's front and views, or a few wides.
     const probe = newBoard(this.canvas, this.doc(), {})
     // Sized for what will land on it (`slots`: pictures a row, rows), as arrangeCast lays it out.
-    const cell = nodeSize(purpose === 'character' ? { w: 4, h: 5 } : { w: 16, h: 9 })
+    const cell = REF_SIZE[purpose]
     const want = slots ?? (purpose === 'character' ? { cols: 4, rows: 1 } : { cols: 3, rows: 1 })
-    const size = { w: want.cols * cell.w + (want.cols - 1) * ROW_GAP + 2 * BOARD_PAD.x, h: want.rows * (ROW_LABEL_ROOM + cell.h) + BOARD_PAD.bottom }
+    const size = { w: want.cols * cell.w + (want.cols - 1) * CAST_GAP + 2 * BOARD_PAD.x, h: want.rows * (CAST_LABEL_ROOM + cell.h) + BOARD_PAD.bottom }
     const kind = (e: El) => (e.customData as { kind?: string } | undefined)?.kind
     const avoid = alive(this.els()).filter((e) => e.type !== 'arrow' && e.type !== 'line' && kind(e) !== 'link' && kind(e) !== 'provenance' && (!e.frameId || kind(e) === 'board'))
       .map((e) => ({ x: e.x, y: e.y, w: e.width, h: e.height }))
@@ -1209,9 +1219,8 @@ export class CanvasController {
   revealClear(end: LinkEndpoint, rightPx: number) {
     const el = elementOfEnd(this.els(), this.doc(), end)
     if (!el || this.canvas.engine !== 'own') return
-    const zoom = this.canvas.view().zoom || 1
     const b = bounds([el])
-    bringIntoView(this.canvas, { minX: b.minX, minY: b.minY, maxX: b.maxX + rightPx / zoom, maxY: b.maxY }, this.inset, true)
+    bringIntoView(this.canvas, b, this.inset, true, Math.max(rightPx, boxColumn.get()))
   }
 
   /** Is this node (a picture's own id) on the canvas now? */
@@ -1372,7 +1381,8 @@ export class CanvasController {
     const b = bounds(els)
     const motion = animate && !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
     if (this.canvas.engine === 'own') {
-      bringIntoView(this.canvas, b, this.inset, motion)
+      // Clear of the docked run box while one is open (canvas v2, owner 2026-12-11).
+      bringIntoView(this.canvas, b, this.inset, motion, boxColumn.get())
       return
     }
     const { minX: vx0, minY: vy0, maxX: vx1, maxY: vy1 } = this.canvas.visibleBounds()

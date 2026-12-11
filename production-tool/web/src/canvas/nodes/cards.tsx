@@ -52,14 +52,16 @@ export function Card({ icon, kind, name, meta, extra, inputs, tag, made = false,
 }) {
   const chrome = useContext(CardChromeContext)
   return (
-    <article className={`bl-card ${tag || made ? 'needs' : ''} ${className}`} style={style}>
-      {tag ? <span className="paper-tag" role="status">{tag}</span> : made && <span className="paper-tag made">Made for you</span>}
+    <article className={`bl-card ${tag ? 'needs' : ''} ${className}`} style={style}>
+      {tag && <span className="paper-tag" role="status">{tag}</span>}
       <div className="bl-cardhead">
         {chrome.icon(icon)}
         <b title={name ? `${kind} · ${name}` : kind}>{kind}</b>
         {name && <span className="bl-kind">· {name}</span>}
         {extra}
         <span className="pt-grow" />
+        {/* Inside the head, at the card's scale (canvas v2, owner 2026-12-11): on the edge it piled up zoomed out. */}
+        {made && !tag && <span className="bl-made">Made for you</span>}
         {meta && <span className="bl-r">{meta}</span>}
         {openButton && <button type="button" className="btn sm" onClick={onOpen}>Open</button>}
       </div>
@@ -165,6 +167,9 @@ export function StoryboardCard({ id, onOpen, openButton }: { id?: string; onOpen
   const brandAsk = !!sb && !!brandQuestion(doc, sb.id)
   // The frames the Producer flagged (its run, or the last one's report): outlined with CHECK (mock producer-v1).
   const flaggedShots = flaggedFrames(doc, ui.producer ?? ui.producerLast, sb?.id)
+  // While the Producer works on this storyboard, a frame not drawn yet says when it comes (canvas v2: "After the cast").
+  const runHere = ui.producer && producerBusy(ui.producer) && ui.producer.storyboardId === sb?.id ? ui.producer : undefined
+  const waitWord = runHere ? (runHere.stage === 'frames' ? 'Next' : 'After the cast') : undefined
   // Its own name when it has one ("Cut-down · 9:16"); the main one is "Storyboard · 16:9" (mock).
   const own = sb?.title?.trim() && sb.title.trim() !== 'Storyboard' && !/^untitled/i.test(sb.title.trim()) ? sb.title.trim() : undefined
   return (
@@ -175,7 +180,7 @@ export function StoryboardCard({ id, onOpen, openButton }: { id?: string; onOpen
       className={planning || drawingIdx >= 0 ? 'writing' : ''} tag={asking ? 'Needs your call' : undefined} inputs={<InputsStrip nodeId={sb?.id} />} style={{ height: brandAsk ? 226 : 194 }}>
       {shots.length ? (
         <div className="bl-strip">
-          {shots.slice(0, strip.shown).map((s, i) => <FrameTile key={s.id} shot={s} n={i + 1} drawing={i === drawingIdx} renderVersion={landedRender} flagged={flaggedShots.has(s.id)} />)}
+          {shots.slice(0, strip.shown).map((s, i) => <FrameTile key={s.id} shot={s} n={i + 1} drawing={i === drawingIdx} renderVersion={landedRender} flagged={flaggedShots.has(s.id)} waitWord={waitWord} />)}
           {strip.more > 0 && <figure className="bl-frame bl-more" title={`${strip.more} more shots: open the Storyboard to see them all`}><span className="bl-noframe">+{strip.more}</span><figcaption>more</figcaption></figure>}
         </div>
       ) : <Start kind="storyboard" id={sb?.id} fallback={<p className="bl-excerpt faint">No shots yet · write the script, then plan shots.</p>} />}
@@ -210,14 +215,14 @@ function BrandAsk({ storyboardId }: { storyboardId: string }) {
   )
 }
 
-function FrameTile({ shot, n, drawing, renderVersion, flagged = false }: { shot: Shot; n: number; drawing: boolean; renderVersion?: number; flagged?: boolean }) {
+function FrameTile({ shot, n, drawing, renderVersion, flagged = false, waitWord }: { shot: Shot; n: number; drawing: boolean; renderVersion?: number; flagged?: boolean; waitWord?: string }) {
   const doc = useDoc()
   const url = useBlobUrl(currentFrame(doc, shot)?.asset)
   return (
     <figure className={`bl-frame ${flagged ? 'flag' : ''}`} title={flagged ? 'The Producer flagged this frame for you to check' : undefined}>
       {flagged && <span className="bl-flagdot">Check</span>}
       {/* A frame being drawn shows the Camera agent at work, never the loader (ui-behaviour 6.5). */}
-      {url && !drawing ? <img src={url} alt="" /> : <span className={`bl-noframe ${drawing ? 'run' : ''}`} aria-label={drawing ? 'The Camera agent is drawing this frame' : shot.kind === 'end_card' ? `End card${renderVersion ? `, in ad render v${renderVersion}` : ', set in type when the ad renders'}` : undefined}>{drawing ? '' : shot.kind === 'end_card' ? renderVersion ? `End card · in render v${renderVersion}` : 'End card · set in type' : 'No frame yet'}</span>}
+      {url && !drawing ? <img src={url} alt="" /> : <span className={`bl-noframe ${drawing ? 'run' : ''}`} aria-label={drawing ? 'The Camera agent is drawing this frame' : shot.kind === 'end_card' ? `End card${renderVersion ? `, in ad render v${renderVersion}` : ', set in type when the ad renders'}` : undefined}>{drawing ? 'Drawing' : shot.kind === 'end_card' ? renderVersion ? `End card · in render v${renderVersion}` : 'End card · set in type' : waitWord ?? 'No frame yet'}</span>}
       <figcaption>{n} · {drawing ? 'drawing' : shot.kind === 'end_card' ? 'end card' : cap(cameraLabel('size', shot.camera.size))}</figcaption>
     </figure>
   )
