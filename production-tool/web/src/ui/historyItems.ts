@@ -222,7 +222,7 @@ export function offeredPictures(job: Pick<DocJob, 'director'> | undefined): Offe
     .filter((a) => typeof a?.name === 'string' && typeof a.why === 'string')
     .map((a) => {
       const r = given.find((g) => g && typeof g === 'object' && (g.tag === a.name || g.name === a.name))
-      const label = r?.label ?? r?.from
+      const label = r?.from ?? r?.label
       return { tag: a.name!, ...(label ? { label } : {}), why: a.why! }
     })
   const count = typeof left?.count === 'number' ? left.count : 0
