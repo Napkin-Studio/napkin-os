@@ -331,8 +331,12 @@ class Capabilities:
 
     def __init__(self, *, handler: str, scope: dict, model_port, research_port, layer_store,
                  research_semaphore: threading.Semaphore, jobs: JobCap | None = None, retrieval_port=None,
-                 model_semaphore: threading.Semaphore | None = None, jev_port=None):
+                 model_semaphore: threading.Semaphore | None = None, jev_port=None, spend_token: str | None = None):
         self._scope = dict(scope)
+        # napkin-web's opaque X-Napkin-Scope token: kept with the job and handed back with its cost (spend_report.py);
+        # never parsed, never in a reply or the document
+        self.spend_token = spend_token
+        self.engine_usd = 0.0   # the deck engine's own spend for this job (a sidecar; deck/job.py)
         self.handler = handler
         self.attribution = {"handler": handler, "job": "-", "org": scope["org"], "brand": scope["brand"]}
         self.usage = Usage()

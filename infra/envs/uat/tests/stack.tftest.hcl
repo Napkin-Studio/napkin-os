@@ -89,7 +89,8 @@ run "plans_with_two_agencies" {
     error_message = "napkin-web reads the claim secret the identity module makes"
   }
   assert {
-    condition     = length(module.services.execution_secret_arns) == length(module.services.web_secrets) + length(module.services.middleware_secret_arns) + length(module.services.deck_secret_arns)
+    # the spend key is read by both tasks and listed once (the - 1)
+    condition     = length(module.services.execution_secret_arns) == length(module.services.web_secrets) + length(module.services.middleware_secret_arns) + length(module.services.deck_secret_arns) - 1
     error_message = "the execution role may read every task secret, the claim secret included"
   }
   assert {
@@ -318,5 +319,21 @@ run "uat_sends_welcome_emails_from_sai" {
   assert {
     condition     = aws_sesv2_email_identity.napkin_ie.email_identity == "napkin.ie"
     error_message = "napkin.ie is the SES identity"
+  }
+}
+
+run "uat_keeps_spend_and_caps" {
+  command = plan
+  assert {
+    condition     = contains(keys(module.services.middleware_secret_arns), "NAPKIN_USAGE_KEY")
+    error_message = "the middleware reads the spend key"
+  }
+  assert {
+    condition     = contains(keys(module.services.middleware_environment), "NAPKIN_USAGE_URL")
+    error_message = "the middleware is told where to report spend"
+  }
+  assert {
+    condition     = contains(keys(module.services.web_secrets), "NAPKIN_USAGE_KEY")
+    error_message = "napkin-web reads the same spend key"
   }
 }

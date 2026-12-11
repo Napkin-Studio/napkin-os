@@ -31,6 +31,7 @@ from .model_routes import Routes
 from .research import ResearchPort
 from .websearch import web_research
 from .retrieval import RetrievalPort
+from .spend_report import SpendReporter
 from .util import TaskError, bad, iso
 
 log = logging.getLogger("napkin.app")
@@ -94,8 +95,21 @@ class Middleware:
                                  "a service (napkin.layers/1) or, in process, their Postgres databases")
         self.layer_store = layer_store
         self.jobs = JobStore()
+        self.spend = None
+        if settings.usage_url and settings.usage_key:
+            self.spend = SpendReporter(settings.usage_url, settings.usage_key)
+            self.spend.start()
         self.research_sem = threading.Semaphore(max(1, settings.research_concurrency))
         self.model_sem = threading.Semaphore(max(1, settings.model_concurrency))
+
+    def report(self, caps: Capabilities, jid: str, task: str, token: str | None, job=None):
+        """A job that spends has been accepted: with reporting on and a scope on the request, hand it to the spend
+        report. Its run log's end posts the final figure at once; `job` (when it has a state) lets the report see an end
+        the run log does not write (a job cancelled before it began)."""
+        if self.spend is not None and token:
+            caps.spend_token = token
+            self.spend.track(token, jid, task, caps, job)
+            caps.runlog.on_end = lambda: self.spend.finish(jid)
 
     def shutdown(self):
         """The middleware is stopping (a deploy's SIGTERM, a restart): every job still unfinished dies with
@@ -181,7 +195,8 @@ class Middleware:
         return self.envelope("cancel_deck", "cancel_deck@1.0", job, result, None, caps)
 
     # -- dispatch -----------------------------------------------------------
-    def handle(self, body) -> dict:
+    def handle(self, body, spend_token: str | None = None) -> dict:
+        """`spend_token`: napkin-web's opaque X-Napkin-Scope header, kept with every job that spends (never read)."""
         if not isinstance(body, dict):
             raise bad("the body must be a JSON object")
         if body.get("request_kind") != "middleware":
@@ -246,6 +261,7 @@ class Middleware:
             caps.bind_job(jid)
             job = mod.start(req, caps, self.settings, jid)
             self.jobs.add(job)
+            self.report(caps, jid, task, spend_token, job)
             job.start()
             return self.campaign_envelope(job, None)
         if mod.KIND == "brief":
@@ -255,6 +271,7 @@ class Middleware:
             job = mod.start(req, caps, self.settings, jid)  # validates: a 400 before a 409
             self.brief_conflict(task, inp, scope, doc)
             self.jobs.add(job)
+            self.report(caps, jid, task, spend_token, job)
             job.start()
             # a long task's first reply is queued, with no change (§2 Jobs): the
             # host polls, and every poll carries what finished since
@@ -271,6 +288,7 @@ class Middleware:
                 raise TaskError(409, "job_state", "a build_deck job on this document is still running; one segment of a run at a time",
                                 {"job_id": running[0].id})
             self.jobs.add(job)
+            self.report(caps, jid, task, spend_token, job)
             job.start()
             first = {**job.view(), "state": "queued", "progress": {"done": 0, "total": 1}, "stage": "build", "finished_at": None, "error": None}
             return self.envelope(job.task, job.handler, first, {**job.result(), "summary": "queued"}, None, job.caps)
@@ -294,6 +312,7 @@ class Middleware:
             elif running:
                 raise TaskError(409, "job_state", f"a {task} step on this document is still running; one step at a time")
             self.jobs.add(job)
+            self.report(caps, jid, task, spend_token, job)
             job.start()
             return self.brief_envelope(job, job.reply_change(clan))
         if mod.KIND in ("deck_file", "territories_file"):   # attach_production: hand the deck engine the person's Production file; no change to the document
@@ -311,10 +330,15 @@ class Middleware:
             jid = self.jobs.new_id()
             caps.bind_job(jid)
             t0 = iso()
-            if task == "compose_report":
-                result, change, hits = mod.run(req, caps, jid)
-            else:
-                result, change, hits = mod.run(req, caps)
+            self.report(caps, jid, task, spend_token)
+            try:
+                if task == "compose_report":
+                    result, change, hits = mod.run(req, caps, jid)
+                else:
+                    result, change, hits = mod.run(req, caps)
+            finally:   # whatever it spent counts, a refusal or a failure too
+                if self.spend is not None and spend_token:
+                    self.spend.finish(jid)
             job = {"id": jid, "state": "done", "progress": {"done": 1, "total": 1}, "started_at": t0,
                    "finished_at": iso(), "error": None}
             if task == "compose_report":
@@ -333,6 +357,7 @@ class Middleware:
             raise TaskError(409, "job_state", "a brand_build job on this document is still running; one file at a time")
         job = LongJob(jid, task, handler, doc, scope, caps, total, work)
         self.jobs.add(job)
+        self.report(caps, jid, task, spend_token, job)
         job.start()
         return self.envelope(task, handler, {**job.view(), "state": "queued", "progress": {"done": 0, "total": total}},
                              {"summary": f"queued: {total} run(s)"}, None, caps)
@@ -359,6 +384,8 @@ def create_app(settings: Settings | None = None, **components) -> FastAPI:
     async def lifespan(_app):
         yield
         mw.shutdown()
+        if mw.spend is not None:
+            mw.spend.stop()
 
     app = FastAPI(title="napkin-middleware", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.mw = mw
@@ -389,7 +416,7 @@ def create_app(settings: Settings | None = None, **components) -> FastAPI:
         task = (body.get("payload") or {}).get("task", "?") if isinstance(body, dict) else "?"
         try:
             import anyio
-            out = await anyio.to_thread.run_sync(mw.handle, body)
+            out = await anyio.to_thread.run_sync(mw.handle, body, request.headers.get("x-napkin-scope") or None)
         except TaskError as e:
             log.info("%s %s %s", e.status, task, e.etype)
             return err(e.status, e.etype, e.message, getattr(e, "extra", None))

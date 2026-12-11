@@ -51,6 +51,7 @@ pub mod tenant;
 pub mod timing;
 pub mod tokens;
 pub mod trash;
+pub mod usage;
 
 use std::path::Path;
 use std::sync::Arc;

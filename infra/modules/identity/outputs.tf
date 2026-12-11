@@ -27,3 +27,8 @@ output "user_pool_arn" {
   description = "The pool napkin-web's welcome emails make accounts in (features/welcome-invites.clan)"
   value       = aws_cognito_user_pool.studio.arn
 }
+
+output "usage_key_arn" {
+  description = "NAPKIN_USAGE_KEY for napkin-web and the middleware, from Secrets Manager; empty unless usage_key is on"
+  value       = var.usage_key ? aws_secretsmanager_secret.usage[0].arn : ""
+}

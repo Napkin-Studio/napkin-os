@@ -22,6 +22,17 @@ pub const CALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120
 /// host-side auth, return a structured envelope. RAG, model choice, prompt
 /// assembly — all backend concerns behind the endpoint.
 pub async fn proxy_call(cfg: &dyn HostConfig, request_kind: &str, payload: Value) -> Value {
+    proxy_call_with(cfg, request_kind, payload, &[]).await
+}
+
+/// [`proxy_call`] with extra request headers the host adds (the web server's
+/// signed spend scope, features/spend-caps.clan): never anything the app sent.
+pub async fn proxy_call_with(
+    cfg: &dyn HostConfig,
+    request_kind: &str,
+    payload: Value,
+    headers: &[(&str, String)],
+) -> Value {
     // The middleware never falls back to the agent URL: that endpoint does not
     // speak napkin.middleware/1, and sending it the request (and the document)
     // to refuse its answer afterwards is the fall-through M4 forbids. The app
@@ -47,6 +58,9 @@ pub async fn proxy_call(cfg: &dyn HostConfig, request_kind: &str, payload: Value
         }
     };
     let mut rb = client.post(&url).json(&payload);
+    for (name, value) in headers {
+        rb = rb.header(*name, value);
+    }
     if let Some(k) = &key {
         rb = match auth_kind.as_deref() {
             Some("bearer") => rb.bearer_auth(k),
@@ -184,6 +198,21 @@ pub fn proxy_prepare(session: &Session, body: &str) -> HostResult<Prepared> {
 /// The network half of [`api_proxy`]: send the prepared call and wait for the answer.
 pub async fn proxy_send(cfg: &dyn HostConfig, prepared: &Prepared) -> Value {
     proxy_call(cfg, &prepared.kind, prepared.outgoing.clone()).await
+}
+
+/// [`proxy_send`] with extra headers for a middleware request only: the agent
+/// endpoint is sent none of them.
+pub async fn proxy_send_with(
+    cfg: &dyn HostConfig,
+    prepared: &Prepared,
+    middleware_headers: &[(&str, String)],
+) -> Value {
+    let headers = if prepared.writes() {
+        middleware_headers
+    } else {
+        &[]
+    };
+    proxy_call_with(cfg, &prepared.kind, prepared.outgoing.clone(), headers).await
 }
 
 /// The synchronous last half of [`api_proxy`]: a middleware reply is settled into the document

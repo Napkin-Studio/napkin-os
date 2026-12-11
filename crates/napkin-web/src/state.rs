@@ -227,6 +227,8 @@ pub struct AppCtx {
     /// Where Production's pictures live (`NAPKIN_PRODUCTION_MEDIA_BASE`),
     /// told to the tool in `/api/session`.
     pub media_base: Option<String>,
+    /// Each agency's AI spend and its cap (`NAPKIN_USAGE_KEY`; features/spend-caps.clan).
+    pub usage: Option<Arc<crate::usage::Usage>>,
     /// One cell per tenant: the global lock is held only to find the cell, and a tenant's first request
     /// seeds its workspace without holding up any other tenant (features/phase-0a.clan).
     workspaces: Mutex<HashMap<TenantId, Arc<std::sync::OnceLock<Arc<Workspace>>>>>,
@@ -275,6 +277,7 @@ impl AppCtx {
             sandbox_origin,
             dogfood: None,
             media_base: None,
+            usage: None,
             workspaces: Mutex::new(HashMap::new()),
             shutdown: tokio::sync::watch::channel(false).0,
             // Every catalog of the process is flushed, and its handoff left, on stop.
@@ -401,6 +404,11 @@ impl AppCtx {
     }
 
     /// Tell the tool where pictures live (see [`crate::media`]).
+    pub fn with_usage(mut self, usage: Option<Arc<crate::usage::Usage>>) -> Self {
+        self.usage = usage;
+        self
+    }
+
     pub fn with_media_base(mut self, base: Option<String>) -> Self {
         self.media_base = base;
         self

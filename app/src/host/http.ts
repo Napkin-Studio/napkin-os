@@ -14,6 +14,7 @@
 //    composes the frame's page with that base rewritten to the frame's own
 //    token URL (`/s/{token}/document`), so app HTML runs unmodified.
 
+import { ALLOWANCE_EVENT, readAllowance, type Allowance } from '../shell/allowance'
 import { isMyExport } from './exportEvents'
 import { fetchFile } from './fetchFile'
 import { frameQuery } from './frame'
@@ -56,6 +57,14 @@ interface SessionInfo {
   user?: { username: string; agency: string; name?: string }
   /** The Production Tool is served at /production and this person may open it (features/os-sign-in.clan). */
   production?: boolean
+}
+
+/** Where this person's agency stands on its AI allowance; null when the server cannot say (anonymous, no route, any failure). */
+export async function fetchAllowance(): Promise<Allowance | null> {
+  try {
+    const r = await fetch('/api/allowance', { credentials: 'same-origin' })
+    return r.ok ? readAllowance(await r.json()) : null
+  } catch { return null }
 }
 
 /** The signed-in person, when the server has accounts; null when it is anonymous. */
@@ -116,7 +125,10 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
     const body = await resp.text()
     let message = body
     try {
-      message = (JSON.parse(body) as { error?: string }).error ?? body
+      const parsed = JSON.parse(body) as { error?: string; cap?: boolean }
+      message = parsed.error ?? body
+      // refused at the agency's AI cap: the server's own words are the message; the notice reads the standing again
+      if (resp.status === 429 && parsed.cap === true && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') window.dispatchEvent(new Event(ALLOWANCE_EVENT))
     } catch { /* not JSON: the body is the message */ }
     throw new Error(message || `${resp.status} ${resp.statusText}`)
   }

@@ -272,6 +272,13 @@ def _lookup(inp, req, caps, jid, data, by, on_line):
     return IdeationJob(jid, TASK, req.handler, req, caps, step="lookup", call=go)
 
 
+def _picture_usd(frames) -> float:
+    """What the pictures line of this document's spend record holds (Runway, dollars): read before and after a step, so the
+    step's own pictures are the difference. A record already holds what earlier steps paid, and books each picture once."""
+    spend = getattr(frames, "spend", None)
+    return float(spend.total("runway")) if spend is not None and hasattr(spend, "total") else 0.0
+
+
 def _frames(step, inp, req, caps, jid, data, by, on_line):
     """The Make pictures steps. Every refusal is the engine's, in words (``frames.Refuse``); the paid one runs in a job thread under the document's lock."""
     from territory import frames as fr
@@ -325,6 +332,7 @@ def _frames(step, inp, req, caps, jid, data, by, on_line):
         lock = runner._lock_of(store)
         if not lock.acquire(blocking=False):
             return runner._busy(data)
+        paid0 = _picture_usd(f)
         try:
             if step == "frames":
                 if card_id and not ok:
@@ -344,6 +352,12 @@ def _frames(step, inp, req, caps, jid, data, by, on_line):
             done.need = e.need          # what a person can answer to unblock it (the material question), for the page
             return done
         finally:
+            try:   # picture lines carry dollars and no tokens, so the run log's model pricing cannot see them: add them here
+                spent = _picture_usd(f) - paid0
+                if spent > 0:
+                    caps.runlog.picture(usd=spent)
+            except Exception:   # noqa: BLE001 - the run log never stops a run
+                pass
             lock.release()
         doc, refusals, note, info, decisions = got
         res = _Done(doc, refusals, note)

@@ -306,3 +306,19 @@ variable "web_studio_url" {
   type        = string
   default     = ""
 }
+
+variable "usage_caps" {
+  description = "Spend caps (features/spend-caps.clan): napkin-web keeps each agency's AI spend and holds it to its cap, and the middleware reports each job's spend to napkin-web at the studio's address. Needs usage_key_arn."
+  type        = bool
+  default     = false
+}
+
+variable "usage_key_arn" {
+  description = "The Secrets Manager ARN of NAPKIN_USAGE_KEY, which napkin-web and the middleware share; required with usage_caps."
+  type        = string
+  default     = ""
+  validation {
+    condition     = !var.usage_caps || var.usage_key_arn != ""
+    error_message = "usage_caps needs usage_key_arn"
+  }
+}
