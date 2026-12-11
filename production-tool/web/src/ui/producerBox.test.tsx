@@ -489,3 +489,22 @@ describe('live round 4 fixes on the canvas (2026-12-11)', () => {
     expect(m.box()!.querySelector('.pb-stopline')?.textContent).toBe('1 of 2 clips filmed. Continue to clips shows the rest with their frames and models before anything is made.')
   })
 })
+
+describe('live round 5 on the Film card (2026-12-11)', () => {
+  it('never says "checked" for a picture no check ran on', async () => {
+    const m = await mount({
+      run: (d) => {
+        addShots(d, [planned('One.')])
+        const shot = shotsOf(d)[0]
+        const a = newId('job')
+        d.jobs[a] = { id: a, v: 1, field_v: {}, op: 'frame', state: 'completed', node: { kind: 'shot', id: shot.id }, started_by: 'human:p', tenant_id: 't', nonce: 'n', crew: 'fin', parent_ids: [], input_hashes: [], created_at: '' } as never
+        return run(d, { stage: 'done', storyboardId: mainStoryboard(d)!.id, planJob: 'x', items: [{ id: `frame:${shot.id}`, kind: 'frame', shotId: shot.id, expect: '', tries: [{ job: a, verdict: 'unverifiable' }] }] })
+      },
+    })
+    act(() => m.ui.update((u) => { u.producerLast = u.producer; u.producer = undefined }))
+    act(() => m.ui.update((u) => { u.producer = u.producerLast; u.producerLast = undefined }))
+    m.render()
+    expect(m.card().textContent).toContain('1 not checked.')
+    expect(m.card().textContent).not.toContain('Every picture is made and checked.')
+  })
+})

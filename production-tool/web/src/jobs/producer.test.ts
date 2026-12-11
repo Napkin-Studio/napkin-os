@@ -27,7 +27,7 @@ import { FakeCanvas } from '../test/fakeCanvas'
 import type { Services } from '../app/context'
 import {
   carryOn, castKeys, closeProducer, continueProducer, continueToClips, filmInputs, frameExpect, goProducer, itemState, itemWords, keyOfName, onlySentNames, openProducer, personWords,
-  castOnly, landmarkOf, NO_ONE, placeLook, plainWords, filmedWords, pictureMarks, placeSaid, placeWords, PLAN_WORDS, producerBlocked, producerDoing, producerProgress, producerView, reopenLast, shortName, shotRefFilter, stopProducer, usedYours, viewItems,
+  castOnly, checkedWords, claudeUnavailable, touchedBySelection, landmarkOf, NO_ONE, placeLook, plainWords, filmedWords, pictureMarks, placeSaid, placeWords, PLAN_WORDS, producerBlocked, producerDoing, producerProgress, producerView, reopenLast, shortName, shotRefFilter, stopProducer, usedYours, viewItems,
 } from './producer'
 import { producerCanvas, type ProducerCanvas } from './producerCanvas'
 import { JobRunner } from './runner'
@@ -1014,8 +1014,10 @@ describe('live round 4 (2026-12-11)', () => {
     const d = structuredClone(snapshotDoc().get()) as ProductionDocument
     const a = addRef(d, 'nora', 'front', `sha256:${'a'.repeat(64)}`); a.label = 'Nora'
     const b = addRef(d, 'interior', 'wide', `sha256:${'b'.repeat(64)}`, 'location'); b.label = 'Bakery (interior)'
-    expect(plainWords(d, 'Inside @interior_wide, an oven hums. Nora @nora lifts a tray.')).toBe('Inside the bakery interior, an oven hums. Nora lifts a tray.')
+    // The shot's own words: a place's handle is left out, not swapped for its description (live round 5).
+    expect(plainWords(d, 'Inside @interior_wide, an oven hums. Nora @nora lifts a tray.')).toBe('Inside, an oven hums. Nora lifts a tray.')
     expect(plainWords(d, 'Soft light over the harbour. @interior_wide')).toBe('Soft light over the harbour.')
+    expect(plainWords(d, '@interior_wide: soft gold light spills over the counter.')).toBe('Soft gold light spills over the counter.')
     expect(plainWords(d, '@nora waves.')).toBe('Nora waves.')
     addShots(d, [planned('One.'), planned('Two.')])
     const shots = shotsOf(d)
@@ -1023,6 +1025,64 @@ describe('live round 4 (2026-12-11)', () => {
     const g = newId('gen')
     d.generations[g] = { id: g, v: 1, field_v: {}, kind: 'clip', shot_ids: [shots[0].id], state: 'ready', created_at: '', by: 'human:p' } as never
     expect(filmedWords(d, shots)).toBe('1 of 2 clips filmed. Continue to clips shows the rest with their frames and models before anything is made.')
+  })
+})
+
+// Live round 5 (2026-12-11): Claude hit a usage limit and the run carried on quietly; the Script lost its tag; Old Tom
+// looked about 50.
+describe('live round 5 (2026-12-11)', () => {
+  it('says when Claude is back, on a 24-hour clock', () => {
+    expect(claudeUnavailable("You've hit your 5-hour limit · resets 1:10pm")).toBe("Claude isn't available right now (it resets at 13:10). What's made stays; Carry on when it's back.")
+    expect(claudeUnavailable('the call took too long')).toBe("Claude isn't available right now (the call took too long). What's made stays; Carry on when it's back.")
+  })
+
+  it('a check Claude could not run stops the run after what is in flight, says why, and never says "checked"', async () => {
+    const s = await setup({ check: () => ({ verdict: 'unverifiable', problems: [], by: 'none', why: "You've hit your 5-hour limit · resets 1:10pm" }) })
+    await s.go()
+    await s.settle()
+    const run = s.run()!
+    expect(run.stopped?.reason).toBe("Claude isn't available right now (it resets at 13:10). What's made stays; Carry on when it's back.")
+    expect(run.stage).not.toBe('done')
+    expect(checkedWords(s.doc.get(), run)).toMatch(/not checked$/)
+    expect(checkedWords(s.doc.get(), run)).not.toMatch(/could not be checked/)
+    // Carry on goes on from where it was: it does not stop again for the same check.
+    const stoppedFor = [...(run.noted ?? [])]
+    await carryOn(s.deps)
+    await s.land()
+    expect(s.run()!.noted).toEqual(expect.arrayContaining(stoppedFor))
+  })
+
+  it('a picture the relay made without Claude (it was unavailable) stops the run, once', async () => {
+    const s = await setup()
+    await s.go()
+    for (let i = 0; i < 30 && !s.run()!.items.some((it) => it.kind === 'reference' && it.tries.some((t) => s.doc.get().jobs[t.job]?.state === 'completed')); i++) await s.land()
+    const done = s.run()!.items.flatMap((it) => it.tries).find((t) => s.doc.get().jobs[t.job]?.state === 'completed')!
+    await updateDoc(s.doc, (d) => {
+      d.jobs[done.job].director = { model: 'passthrough', promptVersion: 'passthrough', output: {}, rationale: '', fallback: { reason: "You've hit your 5-hour limit · resets 1:10pm", unavailable: true } }
+    })
+    await continueProducer(s.deps)
+    await s.settle()
+    expect(s.run()!.stopped?.reason).toMatch(/^Claude isn't available right now \(it resets at 13:10\)/)
+  })
+
+  it('only a selection the person makes takes a tag off, never the run\'s own while it works', () => {
+    const made = ['script_1', 'sb_1']
+    // The run shows (selects) the Script it made while it works: no tag goes.
+    expect(touchedBySelection([], [{ el: 'e1', node: 'script_1' }], made, true)).toEqual([])
+    // Still selected after the run: not a new selection, the tag stays.
+    expect(touchedBySelection(['e1'], [{ el: 'e1', node: 'script_1' }], made, false)).toEqual([])
+    // The person selects it anew: it is theirs.
+    expect(touchedBySelection([], [{ el: 'e1', node: 'script_1' }], made, false)).toEqual(['script_1'])
+  })
+
+  it('"Old" with no number is in their seventies, in the words and the check', () => {
+    expect(ageOf(undefined, 'Old Tom')).toEqual({ words: 'in their seventies, 70 to 79 years old', from: 70, to: 79 })
+    expect(ageOf('an old fisherman')?.from).toBe(70)
+    // A number in the look wins.
+    expect(ageOf('aged 62', 'Old Tom')?.from).toBe(58)
+    const w = personWords({ name: 'Old Sam', props: 'his boat' }, 'sam')
+    expect(w.words).toMatch(/Age: in their seventies, 70 to 79 years old/)
+    expect(w.expect).toMatch(/Apparent age 70 to 79/)
   })
 })
 

@@ -551,6 +551,9 @@ export interface AgentBlock {
   /** The character cards the director was given (features/character-cards.clan). The relay's
    *  Job carries them; the document's jobs[].director does not (jobs/runner.ts agentForDocument). */
   cards?: DirectorCard[]
+  /** The job went to the model on the passthrough: why, and whether Claude itself was unavailable (a usage limit, an
+   *  outage) rather than its answer failing a check (director.schema.json agentBlock.fallback; features/pt-producer.clan). */
+  fallback?: { reason: string; unavailable: boolean }
 }
 
 export interface DirectorCard {
@@ -1350,6 +1353,8 @@ export interface PictureCheck {
   problems: string[]
   fixWords?: string
   by: 'claude' | 'none'
+  /** by none: the call to Claude failed (a usage limit, an outage, a timeout), in its own words. */
+  why?: string
 }
 
 /** relay-api JobInput.editPlan (features/claude-layer.clan). */

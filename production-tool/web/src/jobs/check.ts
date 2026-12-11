@@ -37,5 +37,7 @@ export function checkOf(job: Pick<Job, 'check'> | undefined): Job['check'] {
   const verdict = c.verdict === 'pass' || c.verdict === 'fix' ? c.verdict : 'unverifiable'
   const problems = Array.isArray(c.problems) ? c.problems.filter((p): p is string => typeof p === 'string').slice(0, 8) : []
   const fixWords = typeof c.fixWords === 'string' && c.fixWords.trim() ? c.fixWords.trim().slice(0, 1000) : undefined
-  return { verdict, problems, ...(fixWords ? { fixWords } : {}), by: c.by === 'claude' ? 'claude' : 'none' }
+  const by = c.by === 'claude' ? 'claude' : 'none'
+  const why = by === 'none' && typeof c.why === 'string' && c.why.trim() ? c.why.trim().slice(0, 300) : undefined
+  return { verdict, problems, ...(fixWords ? { fixWords } : {}), by, ...(why ? { why } : {}) }
 }

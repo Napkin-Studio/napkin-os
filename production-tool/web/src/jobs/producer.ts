@@ -445,6 +445,13 @@ export function touched(deps: Pick<FrameDeps, 'ui'>, id: string) {
   deps.ui.update((u) => { u.madeForYou = (u.madeForYou ?? []).filter((x) => x !== id) })
 }
 
+/** The tags a selection takes off: what the person newly selected (not selected `before`), of what the run made
+ *  (`made`), and nothing while the run works (it selects what it makes: live round 5, the Script lost its tag at once). */
+export function touchedBySelection(before: readonly string[], selected: readonly { el: string; node?: string }[], made: readonly string[], busy: boolean): string[] {
+  if (busy || !made.length) return []
+  return selected.filter((s) => !before.includes(s.el) && !!s.node && made.includes(s.node)).map((s) => s.node!)
+}
+
 const madeForYou = (deps: FrameDeps, ...ids: string[]) => deps.ui.update((u) => {
   const now = u.madeForYou ?? []
   u.madeForYou = [...now, ...ids.filter((id) => !now.includes(id))]
@@ -464,6 +471,9 @@ export function landCheck(deps: FrameDeps, job: Job): boolean {
     t.problems = c.problems
     if (c.fixWords) t.checkWords = c.fixWords
   })
+  // No check ran because Claude could not be reached: the run stops after what is in flight and says so (live round 5:
+  // four frames went unchecked on a usage limit and the card said "Every picture is made and checked").
+  if (c.verdict === 'unverifiable' && c.by === 'none' && c.why) stopForClaude(deps, c.why, job.jobId)
   return true
 }
 
@@ -479,6 +489,29 @@ const sendingOf = (deps: FrameDeps) => {
   let s = sending.get(deps.ui)
   if (!s) sending.set(deps.ui, (s = new Set()))
   return s
+}
+
+/** What the run says when Claude is unavailable: "Claude isn't available right now (it resets at 13:10). What's made
+ *  stays; Carry on when it's back." The reset time from the error's words ("resets 1:10pm"), on a 24-hour clock. */
+export function claudeUnavailable(why: string): string {
+  const m = why.match(/resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i)
+  let when = ''
+  if (m) {
+    let h = Number(m[1])
+    const pm = m[3]?.toLowerCase() === 'pm'
+    if (pm && h < 12) h += 12
+    if (m[3]?.toLowerCase() === 'am' && h === 12) h = 0
+    when = `it resets at ${String(h).padStart(2, '0')}:${m[2] ?? '00'}`
+  }
+  const said = when || why.replace(/\s+/g, ' ').trim().slice(0, 80)
+  return `Claude isn't available right now (${said}). What's made stays; Carry on when it's back.`
+}
+
+/** Claude was unavailable for one of the run's jobs (`job`): stop after the jobs in flight, once per job. */
+function stopForClaude(deps: FrameDeps, why: string, job: string) {
+  const run = deps.ui.get().producer
+  if (!run || run.stopped || (run.noted ?? []).includes(job)) return
+  note(deps, (r) => { r.noted = [...(r.noted ?? []), job]; r.cancel = true; r.cancelWhy = claudeUnavailable(why) })
 }
 
 /** Move the run one step: start what is next, or finish. Called on Go, on landings, on the document's changes and at
@@ -544,8 +577,16 @@ async function step(deps: ProducerDeps): Promise<void> {
       if (!run.cancel) return stopWith(deps, `${capFirst(itemWords(d, it))}: ${why}`)
     }
   }
+  // A picture made while Claude was unavailable (the relay went on the passthrough): stop, once (live round 5).
+  for (const it of run.items) for (const t of it.tries) {
+    const fb = d.jobs[t.job]?.state === 'completed' ? d.jobs[t.job]?.director?.fallback : undefined
+    if (fb?.unavailable && !(run.noted ?? []).includes(t.job)) {
+      stopForClaude(deps, fb.reason, t.job)
+      return void again.add(deps.ui)
+    }
+  }
   if (run.cancel) {
-    if (!activeJobs(d, run).length) note(deps, (r) => { r.stopped = {}; r.cancel = undefined })
+    if (!activeJobs(d, run).length) note(deps, (r) => { r.stopped = r.cancelWhy ? { reason: r.cancelWhy } : {}; r.cancel = undefined; r.cancelWhy = undefined })
     return
   }
   // The answers of checks that finished while nothing heard them (a reload): asked of the relay once.
@@ -810,7 +851,7 @@ export const NO_TEXT = 'No text, captions, labels, signs or logos anywhere in th
 export function personWords(p: NonNullable<NonNullable<Doc['storyboards'][string]['continuity']>['people']>[number], key: string) {
   const look = [clip(p.look), p.wardrobe?.trim() ? `wearing ${clip(p.wardrobe)}` : ''].filter(Boolean).join('; ')
   // The age in years, and that it must show (live round 4: "sixties" came back 35 to 45); the check holds it to that.
-  const age = ageOf(p.look)
+  const age = ageOf(p.look, p.name)
   const ageWords = age ? ` Age: ${age.words}; the age shows clearly in the face, skin and hair.` : ''
   const ageCheck = age ? ` Apparent age ${age.from} to ${age.to}: a subject who clearly looks younger or older is wrong.` : ''
   const words = `A character reference picture of ${p.name.trim()}${look ? `: ${look}` : ''}.${ageWords} One subject alone, the whole figure from head to feet in frame, facing the camera, plain light background, even light. ${ONE_VIEW} ${NO_TEXT}`
@@ -1308,8 +1349,8 @@ export function frameExpect(d: Doc, sbId: Id | undefined, shot: Shot): string {
   const sheet = sbId ? d.storyboards[sbId]?.continuity : undefined
   const seen = (sheet?.people ?? []).filter((p) => inShot(d, shot, p.name))
   const looks = seen.map((p) => {
-    const age = ageOf(p.look)
-    const parts = [p.look?.trim() ? `${p.look.trim()}${age ? ` (${age.from} to ${age.to} years old)` : ''}` : '', p.wardrobe?.trim() ? `wears ${p.wardrobe.trim()}` : ''].filter(Boolean)
+    const age = ageOf(p.look, p.name)
+    const parts = [p.look?.trim() ? `${p.look.trim()}${age ? ` (${age.from} to ${age.to} years old)` : ''}` : age ? age.words : '', p.wardrobe?.trim() ? `wears ${p.wardrobe.trim()}` : ''].filter(Boolean)
     return parts.length ? `Look: ${p.name.trim()}, ${parts.join('; ').replace(/[.\s]+$/, '')}.` : ''
   })
   const heading = (shot.scene_id ? d.scenes?.[shot.scene_id]?.heading : undefined)?.toLowerCase() ?? ''
@@ -1561,7 +1602,7 @@ export function checkedWords(d: Doc, run: ProducerRun): string {
   const v = producerView(d, run)
   const n = v.checked + v.unchecked
   if (!n) return 'Nothing yet'
-  return [`${plural(n, 'picture')}: ${v.firstTime} right first time`, v.again ? `${v.again} right when made again` : '', v.flagged.length ? `${v.flagged.length} flagged` : '', v.unchecked ? `${v.unchecked} could not be checked` : ''].filter(Boolean).join(', ')
+  return [`${plural(n, 'picture')}: ${v.firstTime} right first time`, v.again ? `${v.again} right when made again` : '', v.flagged.length ? `${v.flagged.length} flagged` : '', v.unchecked ? `${v.unchecked} not checked` : ''].filter(Boolean).join(', ')
 }
 
 /** What is filmed of the run's shots, for the report's last line (live round 4: reopened after a clip, it still said
@@ -1576,22 +1617,20 @@ export function filmedWords(doc: Doc, shots: readonly { id: string; kind?: strin
 
 
 /**
- * A shot's words for people to read, with no @handles (live round 4: the Update box said "Maeve @maeve, sixties…"): a
- * handle right after the name it stands for goes; a person's other handle becomes their name, a place's its words ("the
- * lighthouse interior"); a place's handle left dangling at the end goes.
+ * A shot's words for people to read, with no @handles (live rounds 4-5: the Update box said "Maeve @maeve, sixties…", then
+ * "Inside the lighthouse interior…"): the shot's own words, a person's handle as their name (gone when the name is right
+ * before it), a place's handle left out, the punctuation round it tidied ("@exterior_wide: soft gold light" → "Soft gold
+ * light"; "Inside @interior_wide, the kettle" → "Inside, the kettle").
  */
 export function plainWords(d: Doc, text: string): string {
-  const said = (key: string) => {
-    const r = refsList(d).find((x) => x.key === key)
-    const role = keyNamed(d, key)?.role ?? r?.role
-    return role === 'location' && r?.label ? placeSaid(r.label) : `${key.charAt(0).toUpperCase()}${key.slice(1)}`
-  }
+  const place = (key: string) => (keyNamed(d, key)?.role ?? refsList(d).find((x) => x.key === key)?.role) === 'location'
   const out = text.replace(/(\S+\s+)?@([a-z][a-z0-9]{1,23})(?:_[a-z0-9-]+)?/g, (_all, prev: string | undefined, key: string) => {
-    const name = said(key)
+    if (place(key)) return prev ?? ''
+    const name = `${key.charAt(0).toUpperCase()}${key.slice(1)}`
     const before = (prev ?? '').replace(/[^a-z0-9]/gi, '').toLowerCase()
     if (prev && before === key) return prev.trimEnd()
-    if (prev && /[.!?]\s*$/.test(prev) && name.startsWith('the ')) return prev.trimEnd()
     return `${prev ?? ''}${name}`
   })
-  return out.replace(/\s+([,.;!?])/g, '$1').replace(/\s{2,}/g, ' ').replace(/\s+@?$/, '').trim()
+  const tidy = out.replace(/\s+([,.;:!?])/g, '$1').replace(/([,;:])(?=[,.;:!?])/g, '').replace(/\s{2,}/g, ' ').replace(/^[\s,.;:!?-]+/, '').replace(/[\s,;:]+$/, '').trim()
+  return tidy ? `${tidy.charAt(0).toUpperCase()}${tidy.slice(1)}` : tidy
 }

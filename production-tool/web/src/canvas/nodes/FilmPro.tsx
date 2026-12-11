@@ -79,7 +79,8 @@ export function FilmPro({ videoId }: { videoId: string }) {
     return (
       <div className="film-pro">
         <button type="button" className="btn sm primary" disabled={busy || !!why} title={why ?? undefined} onPointerDown={stop} onClick={act(() => continueToClips(services, config))}>Continue to clips</button>
-        <span className="film-pro-why">{why ?? (n ? `${n} ${n === 1 ? 'picture' : 'pictures'} flagged for you to check.` : 'Every picture is made and checked.')}</span>
+        {/* Never "checked" for a picture no check ran on (live round 5: four frames unchecked on a usage limit). */}
+        <span className="film-pro-why">{why ?? ([n ? `${n} ${n === 1 ? 'picture' : 'pictures'} flagged for you to check.` : '', v.unchecked ? `${v.unchecked} not checked.` : ''].filter(Boolean).join(' ') || 'Every picture is made and checked.')}</span>
         {err}
       </div>
     )

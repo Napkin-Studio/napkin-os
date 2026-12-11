@@ -50,7 +50,7 @@ import type { BrandChoice, BrandRow } from '../jobs/context'
 import { alive, bounds, byOwnId, cd, imageOf, type Canvas, type El } from '../canvas/scene'
 import { producerCanvas } from '../jobs/producerCanvas'
 import { producerCanvasOf } from '../canvas/producerCanvas'
-import { capFirst, itemWords, pictureMarks, touched } from '../jobs/producer'
+import { capFirst, itemWords, pictureMarks, producerBusy, touched, touchedBySelection } from '../jobs/producer'
 import type { ProducerItem } from '../doc/ui'
 import { scriptToWrite } from './scriptToWrite'
 import { useCarriedBrief } from '../brief/useCarriedBrief'
@@ -242,14 +242,16 @@ export function Character({ initial, active, onPictureEditor }: {
 
   // The Producer's run places its pictures through this canvas while it is mounted (features/pt-producer.clan).
   useEffect(() => (ctrl ? producerCanvas.register(producerCanvasOf(ctrl)) : undefined), [ctrl])
-  // A node or board the Producer made is the person's once they select it: its "Made for you" tag goes.
+  // A node or board the Producer made is the person's once they select it: its "Made for you" tag goes. Only a new
+  // selection the person makes counts: the run's own work selects what it makes (a new Script node is shown, selected),
+  // which took the Script's tag at once (live round 5).
+  const lastSelected = useRef<readonly string[]>([])
   useEffect(() => {
-    const made = services.ui.get().madeForYou
-    if (!made?.length || !vs) return
-    for (const id of vs.selected) {
-      const c = cd(vs.els.find((e) => e.id === id)) as { id?: string } | undefined
-      if (c?.id && made.includes(c.id)) touched(services, c.id)
-    }
+    if (!vs) return
+    const before = lastSelected.current
+    lastSelected.current = vs.selected
+    const selected = vs.selected.map((id) => ({ el: id, node: (cd(vs.els.find((e) => e.id === id)) as { id?: string } | undefined)?.id }))
+    for (const id of touchedBySelection(before, selected, services.ui.get().madeForYou ?? [], producerBusy(services.ui.get().producer))) touched(services, id)
   }, [vs, services])
 
   // Land canvas results; mirror job states into customData.

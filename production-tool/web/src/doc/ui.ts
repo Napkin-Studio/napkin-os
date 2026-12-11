@@ -241,6 +241,8 @@ export interface ProducerRun {
   reviewing?: boolean
   /** Stop pressed: it ends after the jobs running now. */
   cancel?: boolean
+  /** Why it is stopping by itself, said once the jobs running now are done (Claude unavailable: live round 5). */
+  cancelWhy?: string
   /** Stopped (Stop, or a job the relay refused): what was made stays; Carry on goes on from here. */
   stopped?: { reason?: string }
   storyboardId?: string
