@@ -112,8 +112,7 @@
                 "description": "The file's words (UTF-8), kept so the deck can read it as a source."
               },
               "production": {
-                "type": "boolean",
-                "description": "A .zip read as a Production export when attached (one <project>.clan at its top level): only such a zip is offered as the deck's Production file."
+                "description": "true: a .zip read as a Production export when attached (one <project>.clan at its top level): only such a zip is offered as the deck's Production file. Untyped on purpose: new under an object older documents' schemas leave open, so any constraint here would stop them moving to this schema (2026-12-10)."
               }
             }
           }
@@ -233,21 +232,13 @@
           "description": "Stop at every step (owner decision 2026-12-05): true holds the build at the storyline, the territory and the idea for the person. False or absent: the person approves the storyline and the deck builder may pick the territory and the idea itself when the choice is clear (run.auto says which and why). Written by the Start switch; build_deck sends it to the engine unchanged."
         },
         "exclude_upstream": {
-          "type": "array",
-          "maxItems": 64,
-          "items": { "type": "string", "minLength": 1, "maxLength": 240 },
-          "description": "deck-simple-page: the sources the person unticked on Start: an upstream document's id, 'research' (the research members) or '<Territories id>#<route id>'. build_deck leaves them out of what the engine reads and sends the list as inputs.exclude_upstream."
+          "description": "deck-simple-page: the sources the person unticked on Start (a list of strings): an upstream document's id, 'research' (the research members) or '<Territories id>#<route id>'. build_deck leaves them out of what the engine reads and sends the list as inputs.exclude_upstream. Untyped on purpose: new under an object older documents' schemas leave open, so any constraint here would stop them moving to this schema (2026-12-10)."
         },
         "fresh_parts": {
-          "type": "array",
-          "maxItems": 5,
-          "items": { "enum": ["story", "idea", "exec", "plan", "case"] },
-          "description": "deck-simple-page: the parts to write fresh instead of reusing what a source says (storyline, idea, executions, plan and measurement, competition/risks/case). Absent: reuse wherever a source has it."
+          "description": "deck-simple-page: the parts to write fresh instead of reusing what a source says, a list of story, idea, exec, plan, case (storyline, idea, executions, plan and measurement, competition/risks/case). Absent: reuse wherever a source has it. Untyped on purpose: new under an object older documents' schemas leave open, so any constraint here would stop them moving to this schema (2026-12-10)."
         },
         "rest_fresh": {
-          "type": "string",
-          "pattern": "^[0-9a-f]{8,32}$",
-          "description": "Write the rest fresh: the stopped or failed build's id (run.error.segment). The engine writes what that build wrote again, live, once."
+          "description": "Write the rest fresh: the stopped or failed build's id (run.error.segment, 8 to 32 lowercase hex). The engine writes what that build wrote again, live, once. Untyped on purpose: new under an object older documents' schemas leave open, so any constraint here would stop them moving to this schema (2026-12-10)."
         },
         "text_mode": {
           "enum": [
@@ -760,12 +751,10 @@
               "type": "boolean"
             },
             "kind": {
-              "type": "string",
-              "description": "cost_cap, stopped (a person's Stop) or deadline, when it is one of those."
+              "description": "A string: cost_cap, stopped (a person's Stop) or deadline, when it is one of those. Untyped on purpose: new under an object older documents' schemas leave open, so any constraint here would stop them moving to this schema (2026-12-10)."
             },
             "segment": {
-              "type": "string",
-              "description": "The stopped or failed build's id: Write the rest fresh sends it back as inputs.rest_fresh."
+              "description": "A string: the stopped or failed build's id: Write the rest fresh sends it back as inputs.rest_fresh. Untyped on purpose: new under an object older documents' schemas leave open, so any constraint here would stop them moving to this schema (2026-12-10)."
             }
           }
         },
@@ -4914,12 +4903,11 @@
       }
     },
     "projection": {
-      "type": "object",
-      "description": "HOST-WRITTEN, READ-ONLY: the pins, findings and sources the deck's carried research brought, as the host reads them from the merged members. The sources are here so a fact's view names where it came from (UAT G5, 81: The source was empty). No agent or person writes it.",
+      "description": "HOST-WRITTEN, READ-ONLY: the pins, findings and sources the deck's carried research brought, as the host reads them from the merged members (each an object). The sources are here so a fact's view names where it came from (UAT G5, 81: The source was empty); the host writes them because properties.sources is named here (members::schema_has_sources). No agent or person writes it. Untyped on purpose: new under an object older documents' schemas leave open, so any constraint here would stop them moving to this schema (2026-12-10).",
       "properties": {
-        "pins": { "type": "object" },
-        "findings": { "type": "object" },
-        "sources": { "type": "object" }
+        "pins": { "description": "Pin id to pin." },
+        "findings": { "description": "Finding id to finding." },
+        "sources": { "description": "Source id to source." }
       }
     },
     "production": {
