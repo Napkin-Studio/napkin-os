@@ -171,6 +171,8 @@ struct SessionInfo {
     /// Where Production's pictures live (`NAPKIN_PRODUCTION_MEDIA_BASE`), or
     /// null. An address base only, never a secret (features/production-in-library).
     media_base: Option<String>,
+    /// The Decisions panel reads the story (features/decisions-panel-plain.clan).
+    decisions_story: bool,
 }
 
 /// The shell's first call: who am I, and where do app frames live.
@@ -196,6 +198,7 @@ async fn session(
         consented,
         production,
         media_base: ctx.media_base.clone(),
+        decisions_story: ctx.flags().decisions_story,
     })
 }
 
@@ -1122,7 +1125,7 @@ async fn settle_job(
     )
     .await;
     for e in &resp.events {
-        ctx.events.publish(&tenant, e);
+        ctx.events.publish_for_doc(&tenant, e, id.as_str());
     }
     let reply: Value = serde_json::from_slice(&resp.body).unwrap_or(Value::Null);
     let lost = reply["data"]["error"]["type"] == "unknown_job"

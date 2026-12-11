@@ -719,3 +719,31 @@ async fn a_run_that_moves_is_pushed_as_a_library_change_only_with_push_on() {
         }
     }
 }
+
+/// UAT G5 (M-G5-1): one tenant's stream carries every person's events, so a
+/// title change names its document. A bare string was taken by every open tab
+/// as its own document's title.
+#[test]
+fn a_title_change_names_its_document() {
+    let bus = EventBus::with_boot("b00t");
+    let t = TenantId::mint();
+    let mut rx = bus.subscribe(&t);
+    bus.publish_for_doc(
+        &t,
+        &napkin_host::HostEvent::TitleChanged("Invitation to tender".into()),
+        "doc-tender",
+    );
+    let got = rx.try_recv().unwrap();
+    assert_eq!(got.name, "clan-title-changed");
+    assert_eq!(
+        got.data,
+        json!({ "title": "Invitation to tender", "path": "doc-tender" })
+    );
+    // Any other event goes as it always did.
+    bus.publish_for_doc(
+        &t,
+        &napkin_host::HostEvent::DataChanged(json!({ "path": "doc-a" })),
+        "doc-a",
+    );
+    assert_eq!(rx.try_recv().unwrap().data, json!({ "path": "doc-a" }));
+}

@@ -9,6 +9,7 @@ import { partsFrom } from './clientReview/review'
 import { getTheme, onThemeChange } from '../theme'
 import { setExportFrame } from './appExport'
 import { setTourFrame } from '../tour'
+import { noteExportAsked } from '../host/exportEvents'
 import { barFrom, type BarItem } from './appBar'
 import { jobsMessage } from './openJobs'
 import { BRAND_CHANGED, brandChangedFor } from './brandChanged'
@@ -189,6 +190,18 @@ export default function AppRuntime({
         me => frame.postMessage({ type: 'clan:me', actor: me.actor, id: me.id, name: me.name, agency: coloursOf(agencyIdOf(me.id)) }, '*'),
         () => frame.postMessage({ type: 'clan:me', actor: null, id: null, name: null }, '*'),
       )
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [])
+
+  // Our own frame is about to ask for an export: this tab claims the event that follows, and a second tab on
+  // the same document (same frame name) leaves it alone (UAT RT3: the tender's PowerPoint went to the other tab).
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      const frame = iframeRef.current?.contentWindow
+      if (!frame || e.source !== frame || (e.data as { type?: string })?.type !== 'clan:export-asked') return
+      noteExportAsked()
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)

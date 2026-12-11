@@ -89,6 +89,7 @@ def test_run_deck_with_a_brief_writes_the_golden_deck(monkeypatch, tmp_path, old
     deck["meta"].pop("built_from")
     assert deck["meta"].pop("audience") == "review"   # run_deck stamps who the render is for
     assert deck["meta"].pop("confirm") and deck["meta"].pop("confirm_summary")["verified"] == 0   # run_deck stamps the confirm list; the build itself is untouched
+    assert set(deck["meta"].pop("slide_keys")) == set(deck["slides"])   # G3: run_deck stamps each slide's identity across builds
     assert deck == json.loads((BRIEF / "golden_deck.json").read_text())
     gold = [f for f in json.loads((BRIEF / "golden_validation.json").read_text())
             if not (f["check"] == "internal_leak" and f.get("slide") == "s01" and "[Agency]" in f["message"])]   # the cover's "A response from [Agency]" now sits in the notes, not on the slide
@@ -496,7 +497,8 @@ def test_intake_reads_every_chunk_of_every_document(monkeypatch):
 
 def test_merge_a0_precedence_abstain_and_question_cap():
     """Research beats document beats prompt; same-kind chunks join; supplied fields drop; at most 5 questions."""
-    qs = [{"id": f"q{i}", "text": f"Q{i}?", "options": [], "address": "brief.audience"} for i in range(8)]
+    qs = [{"id": f"q{i}", "text": f"Q{i}?", "options": [], "address": "brief.insight"} for i in range(8)]
+    qs.insert(0, {"id": "qa", "text": "Who is it for?", "options": [], "address": "brief.audience"})   # a document states it: not asked (G1 UAT)
     parts = [{"fields": {"audience": {"value": "From the prompt.", "kind": "prompt", "refs": ["prompt:1"]},
                          "smp": {"value": "One.", "kind": "document", "refs": ["doc:a#p1"]},
                          "background": {"value": "Brief owns this.", "kind": "prompt", "refs": ["prompt:1"]}}, "questions": qs},

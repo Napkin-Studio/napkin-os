@@ -450,14 +450,18 @@ export default function App() {
         const dest = await host.pickSaveDestination(p.filename, ext)
         if (!dest) return
         setBusy(`Saving the ${ext.toUpperCase()}…`)
+        let failed = false
         try {
           await host.finishExport(p.kind, p.tmpHtml, dest)
           setToast({ title: 'Exported', body: `Saved ${ext.toUpperCase()} to ${dest}` })
         } catch (err) {
-          setToast({ title: 'Export failed', body: String(err), error: true })
+          failed = true
+          // G3: the printer's deadline, said in plain words (the server's reason names the browser and its timer)
+          const slow = /did not finish rendering the PDF/.test(String(err))
+          setToast({ title: 'Export failed', body: slow ? 'Printing the PDF took too long and was stopped. Try again in a minute, or download the PowerPoint: it has the same slides.' : String(err), error: true })
         }
         setBusy(null)
-        setTimeout(() => setToast(null), 5000)
+        setTimeout(() => setToast(null), failed ? 15000 : 5000)
       }),
       host.on('clan-title-changed', title => {
         if (title) setRunning(r => (r ? { ...r, open: { ...r.open, manifest: { ...r.open.manifest, title } } } : r))

@@ -28,11 +28,15 @@ function strings(src: string): string[] {
   return [...code.matchAll(/'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"/g)].map(m => m[1] ?? m[2] ?? '')
 }
 
-test('blocker 1: no price in any string the page can show (a $ amount, a money format, cents)', () => {
+test('blocker 1: no price in any string the page can show (a $ amount, a money format, cents), but for the Deck page\'s estimate and cost so far', () => {
+  // deck-simple-page (Sai, 2026-12-08, the approved mock): Start shows an estimate and each part's Write fresh price, Build the run's cost so far.
+  // Those three, and only those, format money: everything else stays as blocker 1 left it.
   const said = strings(html)
   const money = said.filter(t => /[$£€]\s?\d+(?:[.,]\d+)/.test(t) || /^\s*[$£€]\s*$/.test(t) || /\b(?:cents?|USD)\b/.test(t) || /already paid/i.test(t))
-  assert.deepEqual(money, [], 'no amount in what people read')
-  assert.equal(/'\$'\s*\+|toFixed\(2\)/.test(html.replace(/\/\*[\s\S]*?\*\//g, '')), false, 'no money formatting left')
+  assert.deepEqual(money, ['$'], 'no amount in what people read but the cost so far (costSoFar)')
+  const fmt = [...html.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/^.*(?:'\$'\s*\+|toFixed\(2\)).*$/gm)].map(m => m[0])
+  assert.equal(fmt.length, 2)   // UAT 2026-12-10: the Start estimate says time only
+  assert.ok(fmt[0].includes("'$' + c.toFixed(2) + ' so far'") && fmt[1].includes('>Write fresh <small>~$'), fmt.join('\n'))
 })
 
 test('the picture limit: Allow more pictures (one time), its line, and the engine’s line without its amounts', () => {

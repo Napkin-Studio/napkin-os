@@ -64,7 +64,7 @@ from collections import Counter
 from pathlib import Path
 
 from . import spec
-from .theme import LOOK_BODY, LOOK_HEAD, Scale, char_units, fit_wf, is_figure
+from .theme import LOOK_BODY, LOOK_HEAD, Scale, char_units, fit_fonts, fit_wf, is_figure, text_em, wrap_em
 
 EMU_IN = 914400
 MARGIN_IN = 0.5
@@ -169,6 +169,16 @@ def glyph_k(name: str, bold: bool, text: str = "") -> float:
     return (0.56 if bold else 0.5) + (0.02 if name.lower().startswith(SERIF) else 0)
 
 
+def _caps(p) -> bool:
+    """A paragraph set in capitals by the font (``cap="all"`` on a run)."""
+    return any(r.font._rPr is not None and r.font._rPr.get("cap") == "all" for r in p.runs)
+
+
+def _exact(name: str) -> bool:
+    """deck-looks: text in the look's fonts is wrapped letter by letter, as the renderer fits it (``theme.wrap_em``)."""
+    return spec.LOOK_V3 and name in (LOOK_HEAD, LOOK_BODY)
+
+
 def _est_size(tf, width_in: float):
     """Estimated rendered (height, widest line) of a text frame in inches, by character count.
 
@@ -186,7 +196,13 @@ def _est_size(tf, width_in: float):
         k = glyph_k(name, bold, text)
         per_line = max(int(avail_pt / (sz * k)), 1)
         lines, cur = 1, 0
-        widest = max(widest, min(char_units(text, k) * sz * k, avail_pt))
+        if _exact(name):
+            caps = _caps(p)
+            lines = len(wrap_em(text, avail_pt / sz, name, bold, caps)) if text else 1
+            widest = max(widest, min(max(text_em(text, f, bold, caps) for f in fit_fonts(name)) * sz, avail_pt))
+            text = ""   # counted
+        else:
+            widest = max(widest, min(char_units(text, k) * sz * k, avail_pt))
         for w in text.split():
             n = char_units(w, k)   # a wide (CJK) character counts about 1 em; Latin: len(w)
             if cur and cur + 1 + n > per_line:
@@ -586,7 +602,12 @@ def _word_break(tf, width_in: float) -> str:
         bold = any(r.font.bold for r in p.runs)
         name = next((r.font.name for r in p.runs if r.font.name), "") or ""
         for w in re.split(r"[\s/\u2010-\u2014-]+", text):   # a line may break after a hyphen or a slash: those are not broken words
-            if w and char_units(w, glyph_k(name, bold, w)) * sz * glyph_k(name, bold, w) > avail_pt * 1.02:
+            if not w:
+                continue
+            if _exact(name):
+                if max(text_em(w, f, bold, _caps(p)) for f in fit_fonts(name)) * sz > avail_pt * 1.02:
+                    return w
+            elif char_units(w, glyph_k(name, bold, w)) * sz * glyph_k(name, bold, w) > avail_pt * 1.02:
                 return w
     return ""
 
@@ -724,6 +745,9 @@ def _line_count(tf, width_in: float) -> int:
         sz = _para_size(p)
         bold = any(r.font.bold for r in p.runs)
         name = next((r.font.name for r in p.runs if r.font.name), "") or ""
+        if _exact(name):
+            total += len(wrap_em(text, avail_pt / sz, name, bold, _caps(p)))
+            continue
         k = glyph_k(name, bold)
         per_line = max(int(avail_pt / (sz * k)), 1)
         lines, cur = 1, 0
@@ -868,6 +892,9 @@ HOLE_GRID = (96, 54)
 HOLE_X, HOLE_Y = (0.03, 0.97), (0.03, 0.90)
 
 
+_P_NS = "http://schemas.openxmlformats.org/presentationml/2006/main"
+
+
 def largest_empty_rect(w: int, h: int, px: bytes, tol: int = 36) -> float:
     """The largest empty axis-aligned rectangle of a rendered slide as a share of the slide (q_no_hole, design.checklist): the page is cut
     into 96 x 54 cells; a cell is empty when every pixel in it is within ``tol`` (sum of the channel differences) of the background (the
@@ -1008,6 +1035,7 @@ def check_pptx(pptx: Path, pdf: Path | None = None, validation: list | None = No
         W, H = prs.slide_width, prs.slide_height
         leaks = {f.get("slide_no") for f in (validation or []) if f.get("check") == "internal_leak"}
         presented = []
+        covers = {n for n, sl in enumerate(prs.slides, 1) if sl._element.find(f"{{{_P_NS}}}cSld").get("name") == "napkin:cover"}
         over = {}   # slide number -> text frames over a picture, measured on the render
         for n, sl in enumerate(prs.slides, 1):
             try:
@@ -1046,7 +1074,8 @@ def check_pptx(pptx: Path, pdf: Path | None = None, validation: list | None = No
                         found = _check_pixels(m)
                         if spec.LOOK_V3:   # deck-look q_no_hole: measured on every presented slide (advisory)
                             m["hole"] = largest_empty_rect(*read_ppm(pg))
-                            found += hole_findings(m["hole"])
+                            if n not in covers:   # deck-looks: a content slide's measure (design.checklist); a cover's ground is open by design
+                                found += hole_findings(m["hole"])
                         if n in over and n not in p10:
                             found += _check_text_on_image(over[n], W / EMU_IN, H / EMU_IN, *read_ppm(pg))
                         elif n in p10:

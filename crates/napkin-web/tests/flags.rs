@@ -59,7 +59,8 @@ async fn an_admin_sets_the_flags_durably_and_they_take_at_once() {
     assert_eq!(
         r.json(),
         json!({ "gen_etag": false, "catalog": false, "frame_cache": false,
-                "raw_copy": false, "slim_page": false, "slim_summary": false, "tours": false })
+                "raw_copy": false, "slim_page": false, "slim_summary": false, "tours": false,
+                "decisions_story": false })
     );
 
     let r = flags(

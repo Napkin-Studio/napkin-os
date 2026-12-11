@@ -61,6 +61,7 @@ ALIASES = {
     "opus-4.6":   {"anthropic": "claude-opus-4-6", "bedrock": "eu.anthropic.claude-opus-4-6-v1"},
     "sonnet-5.5": {"anthropic": "claude-sonnet-5-5", "bedrock": "global.anthropic.claude-sonnet-5-5"},
     "haiku-4.5":  {"anthropic": "claude-haiku-4-5", "bedrock": "global.anthropic.claude-haiku-4-5-20251001-v1:0"},
+    "haiku-5.5":  {"anthropic": "claude-haiku-5-5", "bedrock": "global.anthropic.claude-haiku-5-5"},
     "fable-5.2":  {"anthropic": "claude-fable-5-2", "bedrock": "global.anthropic.claude-fable-5-2"},
 }
 # Where no routes file says otherwise (it always wins): the detection call is Haiku, about a cent a file (Brand Clan, owner 2026-11-23);

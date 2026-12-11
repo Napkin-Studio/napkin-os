@@ -13,7 +13,7 @@ so a restarted engine (a deploy) still serves a finished deck's files and run.
 Routes (JSON; failures are non-2xx with ``{"error": {"type", "message"}}``, never a 200 with an error in it)::
 
     GET  /status                 what is on, which documents are building and which wait for a slot
-    POST /run                    {doc, inputs, approvals, mode, render?, production_upstream?, territories_upstream?, brief_upstream?, brand_upstream?}: start the next segment of this document's run
+    POST /run                    {doc, inputs, approvals, mode, render?, production_upstream?, territories_upstream?, brief_upstream?, brand_upstream?, research_upstream?}: start the next segment of this document's run
                                  (production_upstream {id, data}: the Production project the deck was spun off from, carried whole;
                                  production_assets {base, pass}: the relay's address and napkin-web's read-only assets pass for it, a secret)
     GET  /run/<doc>              the run so far: state, the run object the screens read, and once built the payload
@@ -61,6 +61,7 @@ import sys
 import threading
 import time
 import traceback
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -68,7 +69,8 @@ from urllib.parse import unquote, urlparse
 from . import inputs as inputs_mod
 from . import autopick, gate_edit, profiles, prod_picker, slide_rewrite, spec, storyline_edit
 from . import slide_level
-from . import run_deck, run_state as rs, runlog
+from . import sourced
+from . import imagegen, run_deck, run_state as rs, runlog
 
 #: The stage files each gate's stage writes, and what a replay copies in for each step. Order is the pipeline's.
 STAGE_FILES = {"a0": ("a0_intake.json",), "a": ("a_requirements.json",), "b": ("b_storyline.json", "insight_judge.json"),
@@ -152,6 +154,11 @@ SERVER_ERROR = "The deck engine hit an unexpected error. Try again; if it happen
 STOPPED = "You stopped this build. What was written is kept: build the deck again to pick up from the last finished step."
 #: What the run says between the stop and the segment's next safe point (the model call under way finishes first).
 STOPPING = "Stopping: the step under way finishes first, then the build stops. What was written is kept."
+#: A segment that has not ended cleanly yet (held at its gate or built the deck), beside its stage folder: the stage files that were
+#: there before it (and before every segment since the last clean end) and an id the page sends back to ask for the rest written fresh.
+#: UAT G2 2026-12-10: a stop during the storyline left a storyline nobody had seen, and Continue went past its sign-off on the approval
+#: of an earlier storyline; Write the rest fresh then reused it all.
+OPEN_SEGMENT = "open_segment.json"
 
 
 class Cap:
@@ -232,6 +239,15 @@ def log_engine_tail(name: str, text: str) -> None:
         sys.stderr.write(f"deck-server: run {name} failed; the engine said:\n" + runlog.redact("\n".join("  " + ln for ln in tail)) + "\n")
 
 
+def refusal_reason(e: SystemExit, text: str) -> str:
+    """Why the engine refused, in its words: a SystemExit's own message when it has one, else the last line it wrote that is not a WARNING,
+    else the exit code."""
+    if isinstance(e.code, str) and e.code.strip():
+        return e.code.strip()
+    lines = [ln.strip() for ln in text.strip().splitlines() if ln.strip() and not ln.lstrip().startswith("WARNING")]
+    return lines[-1] if lines else f"the engine stopped (exit {e.code})"
+
+
 @contextlib.contextmanager
 def capture():
     """This thread's stdout and stderr go to their own buffers for the block; yields the stderr buffer. Other threads are untouched."""
@@ -297,7 +313,7 @@ def safe_name(doc) -> str:
 #: hashes so an identical re-send reuses the stages. Ids, versions, pinned_at and retrieved_at are content (a fact's version or a Brand Clan's
 #: version only moves when it changes), so they stay in.
 _VOLATILE_KEYS = frozenset({"built_at", "updated_at", "saved_at", "modified_at", "last_saved", "last_modified", "synced_at"})
-_UPSTREAM_KEYS = ("brief_upstream", "territories_upstream", "production_upstream", "brand_upstream", "members")
+_UPSTREAM_KEYS = ("brief_upstream", "territories_upstream", "production_upstream", "brand_upstream", "members", "research_upstream")
 
 
 def _stable(o):
@@ -348,6 +364,9 @@ def inputs_key(inp: dict, req: dict | None = None) -> str:
     up = upstream_hashes(req)
     if up:
         key["u"] = up
+    # deck-simple-plan: the parts asked to be written fresh are NOT part of the key (PR 434 review): a new key opened a new run folder and paid
+    # again for every stage already done. The run folder stays; run_deck drops only the plan and what is built on it when the choice changes
+    # (run_deck._fresh_changed), so the intake, the requirements and the territories are kept.
     docs = (req or {}).get("documents")
     if docs:   # package 58: attaching (or changing) a document starts a fresh run; a request with none keeps the key it always had
         key["d"] = hashlib.sha256(json.dumps(docs, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
@@ -362,6 +381,34 @@ def picked_type(inp: dict) -> str | None:
     v = inp.get("deck_type")
     pid = v.get("id") if isinstance(v, dict) else None
     return pid if isinstance(pid, str) and pid else None
+
+
+def inferred_type(inp: dict, prompt: dict, docs: list) -> str | None:
+    """'Not sure' (no pick, kind agency or unset): the type the request's own words point at with high confidence (intake.infer_type on the
+    prompt and the attached documents' text), or None for the default. The server plans its gates for it and passes it as --inferred-type, so
+    a tissue-session prompt is a creative work session, not the agency pitch a bare --kind agency forced (UAT 2026-12-10). Only with the
+    recipes on (intake._inferred); a type off on this engine is never inferred (profiles.offered)."""
+    from . import intake   # noqa: PLC0415
+    if picked_type(inp) or (inp.get("kind") or "agency") != "agency" or not profiles.recipes_on():
+        return None
+    texts = [d.get("text") for d in docs if isinstance(d, dict) and isinstance(d.get("text"), str)]
+    inf = intake.infer_type(str(prompt.get("text") or ""), texts)
+    if inf["confidence"] != intake.INFER_DECIDES or not inf["evidence"] or inf["type"] == spec.DEFAULT_TYPE or inf["type"] not in profiles.offered():
+        return None
+    return inf["type"]
+
+
+def with_layouts(review: dict, body: dict) -> dict:
+    """G3 57: the person's layout picks (``look.layouts``, slide id to layout id, with ``look.layout_keys``, slide id to the slide's identity
+    across builds) as ``review.layouts`` ``{slide id: {id, slide_key?}}``: the build draws each slide in the layout picked for it (layouts.plan's
+    swaps), and a pick is a change of the person's like an edit (its own out folder, so a pick is never a build that changes nothing).
+    A pick that names no layout (the deck's own pick again) or no slide is left out. ``review`` is not changed."""
+    lk = body.get("look") if isinstance(body.get("look"), dict) else {}
+    picks, keys = lk.get("layouts"), lk.get("layout_keys") if isinstance(lk.get("layout_keys"), dict) else {}
+    got = {sid: {"id": lid, **({"slide_key": keys[sid]} if isinstance(keys.get(sid), str) and re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}", keys[sid]) else {})}
+           for sid, lid in (picks.items() if isinstance(picks, dict) else ())
+           if isinstance(sid, str) and re.fullmatch(r"s\d{2,3}", sid) and isinstance(lid, str) and re.fullmatch(r"[a-z][a-z0-9_]{2,31}", lid)}
+    return {**review, "layouts": got} if got else review
 
 
 def picked_size(body: dict) -> str | None:
@@ -417,6 +464,34 @@ def slide_asks(body: dict) -> list:
         raise Refused(400, "bad_request", str(e)) from None
 
 
+def lineup_asks(body: dict) -> dict:
+    """deck-lineup-ui: the person's line-up from the storyline sign-off (``lineup`` {type, lineup, by, at}), their Move out asks
+    (``move_out`` [{id, by, at}]) and their Add a slide asks (``write_slides`` [{type, by, at}]), checked for shape: a malformed one is a 400
+    before any run. Whether a line-up or a slide type fits the deck type is the engine's to say (deck.lineup): a line-up made for another
+    type is left out, with why, never a failed build."""
+    out: dict = {}
+    raw = body.get("lineup")
+    if raw is not None:
+        if not (isinstance(raw, dict) and isinstance(raw.get("lineup"), list) and raw["lineup"] and all(isinstance(t, str) and re.fullmatch(r"[a-z_]{1,40}", t) for t in raw["lineup"])
+                and len(raw["lineup"]) <= spec.PRESENT_CEILING and re.fullmatch(r"human:\S{1,120}", str(raw.get("by") or "")) and str(raw.get("at") or "").strip()):
+            raise Refused(400, "bad_request", "lineup must be {type, lineup: [slide types], by: human:<id>, at}")
+        out["lineup"] = {k: raw[k] for k in ("type", "lineup", "by", "at") if k in raw}
+    mv = body.get("move_out")
+    if mv not in (None, []):
+        try:
+            out["move_out"] = run_deck.assemble.check_present_ask(moved=mv).get("moved") or []
+        except run_deck.assemble.ReserveError as e:
+            raise Refused(400, "bad_request", str(e)) from None
+    ws = body.get("write_slides")
+    if ws not in (None, []):
+        from . import lineup   # noqa: PLC0415
+        if not (isinstance(ws, list) and len(ws) <= lineup.WRITES_MAX and all(isinstance(q, dict) and isinstance(q.get("type"), str) and re.fullmatch(r"[a-z_]{1,40}", q["type"])
+                and re.fullmatch(r"human:\S{1,120}", str(q.get("by") or "")) and str(q.get("at") or "").strip() for q in ws)):
+            raise Refused(400, "bad_request", f"write_slides must list at most {lineup.WRITES_MAX} asks {{type, by: human:<id>, at}}")
+        out["write_slides"] = [{k: q[k] for k in ("type", "by", "at")} for q in ws]
+    return out
+
+
 def confirmed_stages(body: dict, inp: dict) -> set:
     """deck-types: the model stages the person said yes to on the Change sheet (``inputs.deck_type.confirmed_stages``, or the request's own
     ``confirm_stages``): a type change that needs them runs them; one that needs any other is refused (409 needs_stages)."""
@@ -442,10 +517,11 @@ def out_key(inp: dict, review: dict | None = None) -> str:
         v = (review or {}).get(k) if isinstance(review, dict) else None
         # surrogatepass: a lone surrogate the page sent (slide_edit refuses the entry) never stops the key, nor the build
         return hashlib.sha256(json.dumps(v, sort_keys=True, ensure_ascii=False).encode("utf-8", "surrogatepass")).hexdigest()[:12] if isinstance(v, kind) and v else ""
-    eh, ah, vh = h("edits", list), h("appendix", list), h("vouched", dict)
-    if not tm and not pins and not eh and not ah and not vh:
+    eh, ah, vh, lh = h("edits", list), h("appendix", list), h("vouched", dict), h("layouts", dict)
+    if not tm and not pins and not eh and not ah and not vh and not lh:
         return ""
-    key = {"t": tm, "pins": pins, **({"edits": eh} if eh else {}), **({"appendix": ah} if ah else {}), **({"vouched": vh} if vh else {})}   # without them the key is as before, so earlier out folders stay theirs
+    key = {"t": tm, "pins": pins, **({"edits": eh} if eh else {}), **({"appendix": ah} if ah else {}), **({"vouched": vh} if vh else {}),
+           **({"layouts": lh} if lh else {})}   # without them the key is as before, so earlier out folders stay theirs
     return hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()[:8]
 
 
@@ -496,6 +572,9 @@ def validate_request(body: dict, settings: Settings) -> dict:
         if not docs:
             raise Refused(400, "no_inputs", "give the deck something to build from: the prompt text is empty and no readable document is attached")
         prompt, doc_only = doc_only_prompt(prompt, docs), doc_only_name(docs)   # package 60: a polished deck of the attached document
+    guessed = inferred_type(inp, prompt, docs)
+    if guessed:   # 'Not sure': the type the request's words point at decides the assembler and the gate plan, as a pick would
+        kind = profiles.load(guessed)["kind"]
     mode = body.get("mode") or ("live" if settings.live and not settings.replay else "replay")
     if mode not in ("replay", "live"):
         raise Refused(400, "bad_request", "mode must be replay or live")
@@ -542,21 +621,89 @@ def validate_request(body: dict, settings: Settings) -> dict:
     stop_all = body.get("stop_at_every_step", False)
     if not isinstance(stop_all, bool):   # the straight-through run: true holds gates 2 and 3 for the person, as before the switch
         raise Refused(400, "bad_request", "stop_at_every_step must be true or false")
+    try:   # deck-simple-plan: the parts the person asked to be written fresh rather than reused from the sources
+        fresh = sourced.check_fresh(inp.get("fresh_parts"))
+    except ValueError as e:
+        raise Refused(400, "bad_request", f"inputs.{e}") from None
+    answers = intake_answers(body)
+    excluded = excluded_upstream(inp)
+    rest = body.get("rest_fresh")
+    if rest is not None and not (isinstance(rest, str) and re.fullmatch(r"[0-9a-f]{8,32}", rest)):
+        raise Refused(400, "bad_request", "rest_fresh must be the id of the stopped build to write the rest of fresh (run.error.segment)")
     size = picked_size(body)
-    prof = profiles.load(picked_type(inp)) if picked_type(inp) else profiles.default_for_kind(kind)
-    return {"size": size, "make_pictures": make_pictures(body), "picture_cap_raise": picture_cap_raise(body), "add_slides": slide_asks(body), "doc": doc, "inputs": inp, "prompt": prompt, "kind": kind, "format": inp.get("format", "pitch"), "mode": mode,
-            "type": prof["id"], "picked": bool(picked_type(inp)), "type_stages": list(prof["stages"]), "confirmed": confirmed_stages(body, inp),
+    prof = profiles.load(picked_type(inp) or guessed) if (picked_type(inp) or guessed) else profiles.default_for_kind(kind)
+    return {**lineup_asks(body), "size": size, "make_pictures": make_pictures(body), "picture_cap_raise": picture_cap_raise(body), "add_slides": slide_asks(body), "doc": doc, "inputs": inp, "prompt": prompt, "kind": kind, "format": inp.get("format", "pitch"), "mode": mode,
+            "type": prof["id"], "picked": bool(picked_type(inp)), "inferred": guessed, "type_stages": list(prof["stages"]), "confirmed": confirmed_stages(body, inp),
             "approvals": approvals, "render": body.get("render", True) is not False, "marks": marks,
-            "review": body.get("review") if isinstance(body.get("review"), dict) else {}, "approver": str(body.get("approver") or ""),
-            "production_upstream": production_upstream(body), "production_assets": production_assets(body), "members": members_of(body),
-            "territories_upstream": territories_upstream(body), "brief_upstream": brief_upstream(body), "brand_upstream": brand_upstream(body), "storyline_edit": se_edit,
+            "review": with_layouts(body.get("review") if isinstance(body.get("review"), dict) else {}, body), "approver": str(body.get("approver") or ""),
+            "production_upstream": _kept(production_upstream(body), excluded), "production_assets": production_assets(body),
+            "members": None if "research" in excluded else members_of(body),
+            "research_upstream": None if "research" in excluded else _kept(research_upstream(body), excluded),
+            "territories_upstream": _kept(territories_upstream(body), excluded), "brief_upstream": _kept(brief_upstream(body), excluded),
+            "brand_upstream": _kept(brand_upstream(body), excluded), "fresh": fresh, "excluded": sorted(excluded), "storyline_edit": se_edit,
             "territories_edit": edits.get("territories_edit"), "idea_edit": edits.get("idea_edit"), "requests": requests,
-            "stop_at_every_step": stop_all, "documents": docs, "doc_only": doc_only}
+            "stop_at_every_step": stop_all, "documents": docs, "doc_only": doc_only, "rest_fresh": rest, "intake_answers": answers}
+
+
+def intake_answers(body: dict) -> dict:
+    """G1/G2 UAT (2026-12-11): the person's answers to the intake questions and supply cards (the document's ``intake.answers``), as
+    ``{qid: {text | option_id, at, skipped?}}``; they reach run_deck as ``--answers`` so the next build reads them. ``{}`` when none.
+    Refused (400) unless each id is a question id and each answer an object of short strings."""
+    v = body.get("intake_answers")
+    if v in (None, {}):
+        return {}
+    if not isinstance(v, dict) or len(v) > 40:
+        raise Refused(400, "bad_request", "intake_answers must be an object {question id: {text | option_id, at, skipped?}} of at most 40 answers")
+    out = {}
+    for qid, a in v.items():
+        if not (isinstance(qid, str) and re.fullmatch(r"[\w.-]{1,80}", qid)) or not isinstance(a, dict):
+            raise Refused(400, "bad_request", "intake_answers: each answer is keyed by a question id and is an object")
+        row = {}
+        for k in ("text", "option_id", "at"):
+            x = a.get(k)
+            if x is None:
+                continue
+            if not isinstance(x, str) or len(x) > 8000:
+                raise Refused(400, "bad_request", f"intake_answers.{qid}.{k} must be a string of at most 8000 characters")
+            row[k] = x
+        if a.get("skipped") is True:
+            row["skipped"] = True
+        out[qid] = row
+    return out
 
 
 #: Where a brief's client field stops naming the client and starts describing the launch: "Copperell Home Ltd is launching Copperell
 #: Refill: a ribbed amber glass…" (acceptance A32: the whole sentence ran past 80 characters, so the deck said '[Client]').
 _CLIENT_STOP = re.compile(r"\s+(?:is|are|was|were|has|have|will|wants|want|needs|need|launch(?:es|ing)?|makes|sells|plans|\()\b|\s*[:–—(]|\s+-\s+", re.I)
+
+
+def excluded_upstream(inp: dict) -> set:
+    """deck-simple-plan: ``inputs.exclude_upstream``, the attached sources the person left out of this deck: document ids (a brief, a
+    Territories/Ideation board, a Production project, a Brand Clan) and ``research`` for the carried research. A left-out source is not
+    sent to the engine, so the run key (its upstream hashes) changes with it. Refused (400) unless it is a list of non-empty strings."""
+    v = inp.get("exclude_upstream")
+    if v in (None, []):
+        return set()
+    if not isinstance(v, list) or not all(isinstance(x, str) and x.strip() for x in v):
+        raise Refused(400, "bad_request", "inputs.exclude_upstream must be a list of document ids (or 'research')")
+    return {x.strip() for x in v}
+
+
+def routes_note(req: dict) -> dict:
+    """deck-carry (owner, 2026-12-10): ``{routes_not_used: <why>}`` when the deck carries Ideation routes its type never uses (an investor deck,
+    or a type that writes no territories and shows no approach slide), so Start and the report say so rather than drop them in silence."""
+    if not req.get("territories_upstream"):
+        return {}
+    try:
+        prof = profiles.load(req.get("type")) if req.get("type") else profiles.default_for_kind(req.get("kind") or "agency")
+    except Exception:   # noqa: BLE001  (an unknown type was refused when the request was read)
+        return {}
+    used = prof.get("kind") != "investor" and ("c" in (prof.get("stages") or []) or "approach" in (prof.get("spine") or []))
+    return {} if used else {"routes_not_used": run_deck.ROUTES_NOT_USED}
+
+
+def _kept(up: dict | None, excluded: set) -> dict | None:
+    return None if up and str(up.get("id")) in excluded else up
 
 
 def client_name(text) -> str:
@@ -788,6 +935,19 @@ def production_upstream(body: dict) -> dict | None:
     return {"id": pu["id"].strip(), "data": pu["data"]}
 
 
+def research_upstream(body: dict) -> dict | None:
+    """deck-carry G3: ``{id, data: {report?, asks?}}``, the Research document the deck carries, cut by the middleware to its report and the
+    person's questions; None when it sends none. Unticking Research (``research`` in exclude_upstream) or the document keeps it out."""
+    ru = body.get("research_upstream")
+    if ru is None:
+        return None
+    d = ru.get("data") if isinstance(ru, dict) else None
+    if not (isinstance(ru, dict) and isinstance(ru.get("id"), str) and ru["id"].strip() and isinstance(d, dict) and set(d) <= {"report", "asks"}
+            and all(isinstance(v, dict) for v in d.values())):
+        raise Refused(400, "bad_request", "research_upstream must be {id, data: {report, asks}}: the Research document's id, its report and its questions")
+    return {"id": ru["id"].strip(), "data": d}
+
+
 def territories_upstream(body: dict) -> dict | None:
     """``{id, data}``: the Territories document the deck was spun off from, carried whole (the middleware reads it from the deck's ``data.upstream``);
     None when the deck has none. Its sent routes are stage c (territories-spinoff-out-deck)."""
@@ -813,9 +973,13 @@ def auto_gates(stages_dir: Path) -> frozenset:
     return frozenset({"territories"}) if (c.get("from_territories") or {}).get("count") == 1 else frozenset()
 
 
-def plan_segment(kind: str, present: set[str], approvals: dict, stages: list | None = None, auto: frozenset = frozenset()) -> tuple[str | None, str | None]:
+def plan_segment(kind: str, present: set[str], approvals: dict, stages: list | None = None, auto: frozenset = frozenset(),
+                 unseen: frozenset = frozenset()) -> tuple[str | None, str | None]:
     """How far to run: (until, held). ``until`` is the stage to stop after (None: the last segment); ``held`` a gate already waiting.
-    A gate goes on only when the person approved it AND its stage output existed already, so an old approval never skips a new gate."""
+    A gate goes on only when the person approved it AND its stage output existed already, so an old approval never skips a new gate.
+    ``unseen``: gates whose stage a segment wrote but that segment stopped or failed before holding them (unseen_gates): the person never
+    saw that output, so an approval in the request is of an earlier one. The segment runs to that stage again (it replays for free and
+    finishes the step, the insight judge say) and holds its gate."""
     for stage, gate in plan_for(kind, stages):
         fn = STAGE_FILES[stage][0]
         if fn not in present:
@@ -823,9 +987,87 @@ def plan_segment(kind: str, present: set[str], approvals: dict, stages: list | N
         a = approvals.get(gate)
         if gate in auto:
             continue
+        if gate in unseen:
+            return stage, None
         if not a or a.get("decision", "approve") != "approve":
             return None, gate
     return None, None
+
+
+def open_segment(folder: Path) -> dict | None:
+    """The folder's open-segment record (OPEN_SEGMENT), or None: every segment in it ended cleanly."""
+    rec = rs.read_json(folder / OPEN_SEGMENT)
+    return rec if isinstance(rec, dict) and isinstance(rec.get("before"), list) and isinstance(rec.get("id"), str) else None
+
+
+def unseen_gates(folder: Path, kind: str, stages: list | None = None) -> frozenset:
+    """The gates whose stage file a segment that has not ended cleanly wrote: it stopped or failed (a person's Stop, an error, a restart)
+    before it held them, so nobody has seen what they hold. Empty once a segment ends at a gate or with the deck built."""
+    rec = open_segment(folder)
+    if rec is None:
+        return frozenset()
+    before = set(rec["before"])
+    return frozenset(g for s, g in plan_for(kind, stages) if (folder / "stages" / STAGE_FILES[s][0]).exists() and STAGE_FILES[s][0] not in before)
+
+
+def _write_json(path: Path, obj: dict) -> None:
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(obj))
+    tmp.replace(path)
+
+
+def mark_open(folder: Path) -> dict:
+    """A segment starts: the record of the stage files there before it. One already open (the last segment stopped or failed) is kept
+    as it is, so what Write the rest fresh writes again is everything since the last clean end."""
+    rec = open_segment(folder)
+    if rec is None:
+        rec = {"id": uuid.uuid4().hex[:16], "before": sorted(p.name for p in (folder / "stages").glob("*.json"))}
+        with contextlib.suppress(OSError):
+            _write_json(folder / OPEN_SEGMENT, rec)
+    return rec
+
+
+def close_open(folder: Path) -> None:
+    """A segment ended cleanly (held at its gate, or the deck built): nothing it wrote is unseen."""
+    with contextlib.suppress(OSError):
+        (folder / OPEN_SEGMENT).unlink()
+
+
+def _model_output(p: Path) -> bool:
+    """A stage file a model wrote (a stage's output, which carries produced_by), not a record of the person's own choices."""
+    if any(p.name in fns for fns in STAGE_FILES.values()):
+        return True
+    obj = rs.read_json(p)
+    return isinstance(obj, dict) and "produced_by" in obj
+
+
+def rest_written(folder: Path) -> str | None:
+    """The open segment's id when it (or a stopped one since the last clean end) wrote a step a model writes, else None. RT1 40: the page
+    offers Write the rest fresh only with this id; a build that failed before writing anything (refused at its start) has nothing to write
+    again, and the button then reused every step and held no sign-off."""
+    rec = open_segment(folder)
+    if rec is None:
+        return None
+    before = set(rec["before"])
+    return rec["id"] if any(p.name not in before and _model_output(p) for p in (folder / "stages").glob("*.json")) else None
+
+
+def rest_fresh(folder: Path, token: str) -> list[str]:
+    """Write the rest fresh: the stage files the open segments wrote (since the last clean end) are removed, so they are written again,
+    live, and every sign-off after them is held again. Only for the open record's own id (the page reads it from run.error.segment); the
+    id is then renewed, so the same ask sent with a later build does nothing. Returns the files removed."""
+    rec = open_segment(folder)
+    if rec is None or rec["id"] != token:
+        return []
+    before, gone = set(rec["before"]), []
+    for p in sorted((folder / "stages").glob("*.json")):
+        if p.name not in before and _model_output(p):
+            with contextlib.suppress(OSError):
+                p.unlink()
+                gone.append(p.name)
+    with contextlib.suppress(OSError):
+        _write_json(folder / OPEN_SEGMENT, {**rec, "id": uuid.uuid4().hex[:16]})
+    return gone
 
 
 class Doc:
@@ -835,6 +1077,7 @@ class Doc:
         self.name, self.root = name, root
         self.thread: threading.Thread | None = None
         self.state, self.held, self.error, self.current, self.started = "draft", None, None, None, 0.0
+        self.spent0 = None   # the document's spend when the segment under way started (run.cost_usd is this run's, not the deck's life)
         self.until: str | None = None   # the stage this segment stops after (None: it runs on to the finished deck)
         self.notices: list[str] = []
         self.req: dict | None = None
@@ -845,6 +1088,7 @@ class Doc:
         self.cost = 0.0
         self.images: dict | None = None   # run.images: the picture cards the person reads (engine-owned)
         self.documents: list = []         # run.documents (package 61): each attached file, read or not and why (doc_args)
+        self.built_type: str | None = None   # deck-lineup-ui: the deck type the engine built (a pick, an answer or the default), for run.lineup
         self.gen = 0                      # package 03: which segment is this document's own; an older thread never writes its state
         self.expired = -1                 # the gen of a segment that ran past its deadline (its thread may still be finishing a call)
         self.cap = None                   # the running live segment's cost cap (the deadline stops its next paid call)
@@ -890,7 +1134,8 @@ class Server:
             # stay as they were when this request is refused, and the checks that can be made from what is on disk are made first.
             folder = self.s.data / req["doc"] / inputs_key(req["inputs"], req)
             present0 = {p.name for p in (folder / "stages").glob("*.json")}
-            until0, held0 = plan_segment(req["kind"], present0, req["approvals"], req.get("type_stages"), self.auto_at(folder / "stages", req))
+            until0, held0 = plan_segment(req["kind"], present0, req["approvals"], req.get("type_stages"), self.auto_at(folder / "stages", req),
+                                         unseen_gates(folder, req["kind"], req.get("type_stages")))
             may_run = held0 is None or bool(req.get("requests"))
             if req["mode"] == "live" and may_run:
                 self.check_cap(d, folder / "stages")
@@ -919,6 +1164,13 @@ class Server:
             raise Refused(409, "no_renderer", "the last step builds the PowerPoint, the web deck and the PDF and needs LibreOffice (soffice) and "
                                               "poppler (pdftoppm) on this machine; ask for render false to stop at the deck without the files")
 
+    def run_cost(self, d: Doc) -> float:
+        """What this run has spent (run.cost_usd, the page's "so far"): the document's spend less what it had when the segment started. PR 434
+        review: the deck's lifetime spend was shown, so a rebuild from recorded stages that cost nothing read "$1.14 so far". A document
+        read back after a restart (no start recorded) reports its spend since then as 0, never its lifetime."""
+        now = self.spent_of(d)
+        return max(0.0, now - (d.spent0 if d.spent0 is not None else now))
+
     def spent_of(self, d: Doc, lost: float = 0.0) -> float:
         """The document's spend: its ledger (every live run, never lower) or its current folder's stage files, whichever is more."""
         return rs.total_spent(d.root, d.stages, lost)
@@ -930,6 +1182,10 @@ class Server:
         d.out_tag = out_key(req["inputs"], req.get("review"))
         d.stages.mkdir(parents=True, exist_ok=True)
         d.req, d.notices, d.error, d.pay = req, [], None, None
+        if req.get("rest_fresh"):   # Write the rest fresh: what the stopped (or failed) segments wrote is written again, live
+            gone = rest_fresh(folder, req["rest_fresh"])
+            if gone:
+                runlog.emit(d.name, "rest_fresh", removed=",".join(gone))
         if req.get("doc_only"):   # package 60: no prompt, a readable document: the page says what the deck is built from
             d.notices.append(doc_only_line(req["doc_only"]))
         present = {p.name for p in d.stages.glob("*.json")}
@@ -937,10 +1193,10 @@ class Server:
         reopened = self.reopen_engine_gate(d, req)   # straight-through: the person changes a route or idea the engine chose
         if reopened:
             present = {p.name for p in d.stages.glob("*.json")}
-        until, held = plan_segment(req["kind"], present, req["approvals"], req.get("type_stages"), self.auto(d, req))
+        until, held = plan_segment(req["kind"], present, req["approvals"], req.get("type_stages"), self.auto(d, req), self.unseen(d, req))
         if req.get("requests") and self.apply_requests(d, req, reopened or held, until):   # deck-gate-edits: a retry or an own idea removed stage files
             present = {p.name for p in d.stages.glob("*.json")}
-            until, held = plan_segment(req["kind"], present, req["approvals"], req.get("type_stages"), self.auto(d, req))
+            until, held = plan_segment(req["kind"], present, req["approvals"], req.get("type_stages"), self.auto(d, req), self.unseen(d, req))
         self.apply_storyline(d, req, present)
         self.apply_territories(d, req, present)
         self.apply_pick(d, req, present)
@@ -956,9 +1212,12 @@ class Server:
             self.check_cap(d, d.stages)
         self.check_renderer(req, until)
         self.record_engine_choices(d, req)
+        if d.state != "gate" or d.spent0 is None:   # a segment after a sign-off continues the same build: its cost so far carries on
+            d.spent0 = self.spent_of(d) if req["mode"] == "live" else None
         d.state, d.held, d.current, d.started = "building", None, None, time.time()
         d.until = until
         d.gen += 1
+        mark_open(d.folder)   # until it ends at its gate or with the deck, what it writes is unseen (unseen_gates, rest_fresh)
         self.write_status(d)
         self.keep_resume(d, body, _resumed)
         d.thread = threading.Thread(target=self.segment, args=(d, req, until), daemon=True, name=f"deck-{d.name}")
@@ -1082,6 +1341,9 @@ class Server:
         if d.state == "building":
             d.state, d.held, d.pay = "failed", None, None
             d.error = {"stage": rs.STEP_ROW.get(rec.get("current") or "load", "inputs"), "message": RESTARTED, "retryable": True}
+            seg = rest_written(folder)
+            if seg:   # Write the rest fresh works after a restart too
+                d.error["segment"] = seg
         return d
 
     def get(self, doc: str) -> dict:
@@ -1133,10 +1395,11 @@ class Server:
         live = bool(d.req and d.req["mode"] == "live")
         elapsed = time.time() - d.started if d.state == "building" else 0.0
         cur = d.current or self.guess_step(d)
-        run = rs.run_object(state=d.state, stages=d.stages, summary=d.summary, current=cur, held=d.held, cost=(self.spent_of(d) if live else None),
+        run = rs.run_object(state=d.state, stages=d.stages, summary=d.summary, current=cur, held=d.held, cost=self.run_cost(d) if live else None,
                             waiting=d.name in self.waiting,
                             error=d.error, validation=(d.pay or {}).get("validation"), slow=rs.is_slow(cur, elapsed),
-                            written=[f"{k}" for k in (d.pay or {}).get("exports", {}) if not k.startswith("client_")], done=(d.pay or {}).get("done"))
+                            written=[f"{k}" for k in (d.pay or {}).get("exports", {}) if not k.startswith("client_")], done=(d.pay or {}).get("done"),
+                            type_stages=(d.req or {}).get("type_stages"))   # a credentials deck lists no territories or idea row
         if d.images and d.state == "done":
             run = {**run, "images": d.images}
         if d.documents:   # package 61: which attached files the deck read; the Documents list shows 'Could not read <name>: <why>'
@@ -1149,13 +1412,39 @@ class Server:
         auto = autopick.view(d.stages)
         if auto:   # straight-through: the gates the engine passed by itself, each with who chose and why
             run = {**run, "auto": auto}
+        srcs = sourced.view(rs.stage_file(d.stages, sourced.MAP_FILE))
+        if srcs:   # deck-simple-plan: what the deck takes from each attached source, and the slides with none
+            run = {**run, "sources": srcs}
+        lv = self.lineup_view(d)
+        if lv:   # deck-lineup-ui: the type's line-up for the storyline sign-off, its alternatives and the slides it can add on request
+            run = {**run, "lineup": lv}
         run = {**run, "types": type_offers()}   # deck-types: which types this engine offers (the picker hides one that needs the recipes while they are off)
         out = {"doc": d.name, "state": d.state, "run": run, "notices": list(d.notices), "mode": d.req["mode"] if d.req else None}
+        iv = rs.stage_file(d.stages, run_deck.INTAKE_VIEW)
+        if isinstance(iv, dict):   # G1 UAT: the intake's gaps and questions, for the document's data.intake (the Check fold, the To supply cards)
+            out["intake"] = {"gaps": iv.get("gaps") or {}, "questions": iv.get("questions") or []}
         if d.state == "done" and d.pay:
             out["payload"] = d.pay
         if d.error:
             out["error"] = d.error
         return out
+
+    @staticmethod
+    def lineup_view(d: Doc) -> dict | None:
+        """run.lineup (deck-lineup-ui): the line-up of the type the engine built (else the one the request names), for the storyline
+        sign-off and Add a slide; None for a type that keeps its own order (the agency pitch) or before any run."""
+        pid = d.built_type or (d.req or {}).get("type")
+        if not pid:
+            return None
+        try:
+            prof = profiles.load(pid)
+        except profiles.ProfileError:
+            return None
+        from . import lineup   # noqa: PLC0415
+        dk = ((d.pay or {}).get("deck") or {}) if isinstance(d.pay, dict) else {}
+        have = {str(s.get("type")) for s in (dk.get("slides") or {}).values() if isinstance(s, dict)} | \
+            {str(r.get("type")) for r in dk.get("reserve") or [] if isinstance(r, dict)}   # G3 29: a type with no line-up adds what the deck lacks
+        return profiles.lineup_view(prof, lineup.request_types(), have)
 
     def guess_step(self, d: Doc) -> str | None:
         """The step under way, from which stage files exist, looking only as far as this segment goes: the first stage up to its stop
@@ -1218,7 +1507,11 @@ class Server:
                     break
                 except Refused as e:
                     self.fail(d, e.message, retryable=e.kind != "cost_cap", gen=gen, kind=e.kind)
-                    runlog.event("failed", **{"class": "Refused"}, kind=e.kind, msg=e.message, **self.log_where(d, e), retryable=e.kind != "cost_cap")
+                    if e.kind == "stopped":   # a person's Stop is no failure (UAT G2 item 122): the segment ended where they asked
+                        runlog.event("end", status="stopped", by="person", **self.log_where(d, e), usd=self.log_spent(),
+                                     deck_usd=self.spent_of(d) if req["mode"] == "live" else None, wall_s=runlog.elapsed())
+                    else:
+                        runlog.event("failed", **{"class": "Refused"}, kind=e.kind, msg=e.message, **self.log_where(d, e), retryable=e.kind != "cost_cap")
                     break
                 except BaseException as e:   # noqa: BLE001 - a failing engine ends the job as failed with its message, never a mock success
                     lost += float((getattr(e, "usage", None) or {}).get("usd") or 0)
@@ -1243,18 +1536,26 @@ class Server:
                 if d.gen == gen and d.expired != gen:
                     self.write_status(d)
 
+    def note_type(self, d: Doc, rep) -> None:
+        """deck-lineup-ui: the type the engine built (report.type.id), which run.lineup shows."""
+        pid = ((rep or {}).get("type") or {}).get("id") if isinstance(rep, dict) else None
+        if isinstance(pid, str):
+            with self.lock:
+                d.built_type = pid
+
     def run_segment(self, d: Doc, req: dict, until: str | None, gen: int, lost: float = 0.0) -> None:
         """The segment's work: seed a replay, read the inputs, run the engine to the stop, and set the state (this segment's own only)."""
         self.stop_asked(d, gen)   # stopped while it waited for a slot: nothing runs
         self.seed(d, req, until)
         inp = self.load_inputs(d, req)
         d.summary = {**rs.inputs_summary(inp, brief_given=inp.has_brief()), "needs_intake": run_deck._needs_intake(inp),
-                     "production": bool(req.get("production_upstream"))}   # the Brief row shows when a brief came in (from upstream too)
+                     "production": bool(req.get("production_upstream")), **routes_note(req)}   # the Brief row shows when a brief came in (from upstream too)
         if not d.summary.get("docs"):   # the summary loads no document (that would read a scan with the model): it names the attached ones
             d.summary["docs"] = [{"name": x.get("name"), "pages": None} for x in req.get("documents") or [] if isinstance(x, dict) and "skipped" not in x]
         d.lost = lost   # what this segment's failed tries spent: a resume's cost cap counts it
         self.apply_rewrites(d, req)   # package 65: Write it again, before the build reads the person's edits
         rep = self.call_engine(d, req, until)
+        self.note_type(d, rep)
         gate_edit.reapply_pins(d.stages)   # deck-gate-edits: a stage d written again keeps the person's own idea, word for word
         while until:
             with self.lock:
@@ -1275,6 +1576,7 @@ class Server:
             else:
                 break
             rep = self.call_engine(d, req, until)
+            self.note_type(d, rep)
             gate_edit.reapply_pins(d.stages)
         self.stop_asked(d, gen)
         with self.lock:
@@ -1292,6 +1594,10 @@ class Server:
                 d.state, d.held = "done", None
             d.error, d.cost = None, self.spent_of(d)
             d.images = self.images_view(d)
+            close_open(d.folder or d.root)   # it held its gate or built the deck: the person sees what it wrote
+            # Saved with the state, under the same lock: a view says done only once a restarted engine would read done too (a restart
+            # between the two found 'building' on disk and reported a finished deck as failed; CI, 2026-12-10).
+            self.write_status(d)
             self.log_end(d, req, rep, until)
 
     @staticmethod
@@ -1393,6 +1699,9 @@ class Server:
         if pu:   # the brief a carried Production project holds, and the research the deck carries: the evidence the build reads
             inputs_mod.apply_production_brief(inp, pu["id"], pu["data"])
         inputs_mod.apply_research(inp, req.get("members"))
+        ru = req.get("research_upstream")
+        if ru:   # deck-carry G3: the research's answered questions count as findings on Start, as in the build
+            inputs_mod.apply_research_notes(inp, ru["id"], ru["data"])
         return inp
 
     def seed(self, d: Doc, req: dict, until: str | None) -> None:
@@ -1423,7 +1732,8 @@ class Server:
         b = json.loads(raw)
         if storyline_edit.applied(b, edit):
             return
-        if "c_territories.json" in present:   # the run is past gate 1 on the agents' storyline: never rewritten under later stages
+        if "c_territories.json" in present and not b.get("sourced"):   # the run is past gate 1 on the agents' storyline: never rewritten under later stages
+            # (deck-simple-plan: a sourced storyline is the exception: its routes and idea were taken from the sources, not from it)
             d.notices.append("Your storyline edit came after the territories were written, so it was not applied. Build again from Start to use it.")
             return
         try:
@@ -1470,6 +1780,10 @@ class Server:
                 d.out_tag = out_key(req.get("inputs") or {}, req["review"])
 
     # -- the straight-through run (autopick): the engine's choices at gates 2 and 3 --
+    @staticmethod
+    def unseen(d: Doc, req: dict) -> frozenset:
+        return unseen_gates(d.folder or d.root, req["kind"], req.get("type_stages"))
+
     def auto(self, d: Doc, req: dict) -> frozenset:
         """The gates this request does not hold: the one-route gate 2 (auto_gates), and with the switch on each gate the engine may pass."""
         return self.auto_at(d.stages, req)
@@ -1603,8 +1917,15 @@ class Server:
             sa.parent.mkdir(parents=True, exist_ok=True)
             sa.write_text(json.dumps(req["add_slides"], ensure_ascii=False))
             argv += ["--slide-asks", str(sa)]
+        for key, flag in (("lineup", "--lineup"), ("move_out", "--move-out"), ("write_slides", "--write-slides")):   # deck-lineup-ui: the person's line-up, Move out, Add a slide
+            if req.get(key):
+                f = d.root / f"{key}.json"
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_text(json.dumps(req[key], ensure_ascii=False))
+                argv += [flag, str(f)]
         # deck-types: the picker's pick is passed as --type (a --kind would outrank it); with no pick the kind is passed as before
-        argv += ["--type", picked_type(inp)] if picked_type(inp) else ["--kind", req["kind"]]
+        # (UAT 2026-12-10) 'Not sure' with words that point at a type: --inferred-type, so the run records an inference, not a pick
+        argv += ["--type", picked_type(inp)] if picked_type(inp) else (["--inferred-type", req["inferred"]] if req.get("inferred") else ["--kind", req["kind"]])
         if req.get("size"):   # deck-slide-size: the person's slide size (look.size.canvas)
             argv += ["--size", req["size"]]
         if req.get("confirm"):   # the person confirmed the new writing this type change needs (check_type_change)
@@ -1622,11 +1943,14 @@ class Server:
         edits = edits if isinstance(edits, list) and edits else None
         vouched = (req.get("review") or {}).get("vouched") if isinstance(req.get("review"), dict) else None   # package 65: I vouch for it
         vouched = vouched if isinstance(vouched, dict) and vouched else None
-        if pinned or swaps or pics or yes or edits or vouched:   # the pins (the repair loop leaves them alone), the Production swaps (the picker honours them), the picture actions and the slide edits (slide_edit)
+        lays = (req.get("review") or {}).get("layouts") if isinstance(req.get("review"), dict) else None   # G3 57: the person's layout picks
+        lays = lays if isinstance(lays, dict) and lays else None
+        if pinned or swaps or pics or yes or edits or vouched or lays:   # the pins (the repair loop leaves them alone), the Production swaps (the picker honours them), the picture actions and the slide edits (slide_edit)
             rv = d.out / "review.json"
             rv.parent.mkdir(parents=True, exist_ok=True)
             rv.write_text(json.dumps({**({"pinned": pinned} if pinned else {}), **({"production": swaps} if isinstance(swaps, dict) and swaps else {}),
-                                      **({"pictures": pics} if pics else {}), **({"images": yes} if yes else {}), **({"edits": edits} if edits else {}), **({"vouched": vouched} if vouched else {})}))
+                                      **({"pictures": pics} if pics else {}), **({"images": yes} if yes else {}), **({"edits": edits} if edits else {}), **({"vouched": vouched} if vouched else {}),
+                                      **({"layouts": lays} if lays else {})}))
             argv += ["--review", str(rv)]
         whole = slide_level.request(req.get("review"))   # package 67: Make this slide again and Move to appendix, from the slide view
         if whole:
@@ -1660,6 +1984,11 @@ class Server:
             d.root.mkdir(parents=True, exist_ok=True)
             bf.write_text(json.dumps(req["brief_upstream"], ensure_ascii=False, sort_keys=True))
             argv += ["--brief-upstream", str(bf)]
+        if req.get("research_upstream"):   # deck-carry G3: the research's answered questions and its confirm / not-researched lists
+            rf = d.root / "research_upstream.json"
+            d.root.mkdir(parents=True, exist_ok=True)
+            rf.write_text(json.dumps(req["research_upstream"], ensure_ascii=False, sort_keys=True))
+            argv += ["--research-upstream", str(rf)]
         if req.get("brand_upstream"):   # the Brand Clan the deck wears: its colours, type and logo dress the deck (acceptance A60)
             bcf = d.root / "brand_upstream.json"
             d.root.mkdir(parents=True, exist_ok=True)
@@ -1670,9 +1999,17 @@ class Server:
         argv += doc_args(d.root, req.get("documents") or [], read, names)   # packages 58, 61: each attached file the deck can read is a source (doc:<key>#pN)
         with self.lock:
             d.documents = read   # run.documents: which attached files the deck read, and why not for each it could not
+        if req.get("intake_answers"):   # G1/G2 UAT: the person's answers to the intake questions and supply cards feed this build
+            af = d.root / "answers.json"
+            d.root.mkdir(parents=True, exist_ok=True)
+            af.write_text(json.dumps(req["intake_answers"], ensure_ascii=False, sort_keys=True))
+            argv += ["--answers", str(af)]
+        argv += ["--intake-view", str(d.stages / run_deck.INTAKE_VIEW)]   # G1 UAT: the intake's questions, for data.intake
         argv.append("--clean-export")   # every file the Deck page offers for download is a clean export: no draft tag, bracket or open 'to confirm'
         # (the cloud's web render did this already; a local engine now does too. What still needs a person is on meta.needs_you.)
-        if not until and req["kind"] != "investor":   # package 54: the review files keep the draft pictures; the client copy carries approved ones only
+        # package 54: the review files keep the draft pictures; the client copy carries approved ones only. An investor deck too: its cover
+        # can carry a made picture (UAT 2026-12-10: Fenwick Labs, 1 held, and with no client copy the one PowerPoint sent the draft)
+        if not until:
             argv += ["--client-copy", str(d.out / CLIENT_DIR)]
         pu = req.get("production_upstream")
         if pu and req["kind"] != "investor" and not (prod and prod.get("sha256")):   # spun off from Production: finals first, pictures by link (an attached file wins)
@@ -1686,6 +2023,8 @@ class Server:
             tf = d.root / "territories_upstream.json"
             tf.write_text(json.dumps(tu, ensure_ascii=False, sort_keys=True))
             argv += ["--territories-upstream", str(tf)]
+        if req.get("fresh"):   # deck-simple-plan: the parts to write fresh instead of reusing the sources
+            argv += ["--fresh", ",".join(req["fresh"])]
         ap_id = inp.get("approve_shorten")
         if isinstance(ap_id, str) and ap_id.startswith("apv_"):   # an approval id bound to the shortenable words' hash, never a bare yes
             argv += ["--approve-shorten", ap_id]
@@ -1706,7 +2045,10 @@ class Server:
             with capture() as err, prod_picker.use_relay(req.get("production_assets")), self.reading(d, req) as notes:
                 return run_deck.main(argv)
         except SystemExit as e:
-            raise Refused(400, "engine_refused", (err.getvalue().strip().splitlines() or [str(e.code)])[-1]) from e
+            # The reason is the exit's own words (run_deck's refusals are SystemExit("refused: ...")); else the engine's last line that is not a
+            # WARNING (argparse's error). UAT 2026-12-11 eb13b300: the last line was a --dev WARNING and the real refusal was lost.
+            log_engine_tail(d.name, err.getvalue())
+            raise Refused(400, "engine_refused", refusal_reason(e, err.getvalue())) from e
         except Exception:
             # The engine's own lines say why a stage failed (a reply cut off at its token cap, a link that errored, a refusal);
             # they were captured and dropped, so "no usable reply" came with no cause (UAT acceptance 2026-12-04 B5).
@@ -1764,14 +2106,16 @@ class Server:
     @staticmethod
     def with_notes(notes: dict):
         """Live only (deck-gate-edits): each stage named in ``notes`` reads its note after its own prompt, on its first call in this segment.
-        Its prompt and schema are untouched; the note is the person's words, never a fact. Returns the undo (None with no notes)."""
+        Its prompt and schema are untouched; the note is the person's words, never a fact. Returns the undo (None with no notes). Stage b
+        reads its note on every call (RT1 22: the insight check's one retry writes the storyline again, and without the note it was written
+        without the person's beats, so the beat they had added was gone from the rewrite)."""
         if not notes:
             return None
         from . import stages
         orig, left, owner = stages._call, dict(notes), threading.get_ident()
 
         def call(stage, user, system):   # documents build side by side: only this run's thread reads its notes
-            extra = left.pop(stage, "") if threading.get_ident() == owner else ""
+            extra = ((left.get if stage == "b" else left.pop)(stage, "")) if threading.get_ident() == owner else ""
             return orig(stage, user + extra if extra else user, system)
         stages._call = call
 
@@ -1796,7 +2140,7 @@ class Server:
         # The host owns the ledger and the deck id (the document id): --dev is how a caller that owns both says so.
         # deck-picture-controls: the switch on (the default), the gap fill makes the short slots' pictures within the cap with no card
         argv = ["--images", ("auto" if req.get("make_pictures", True) else "plan") if can_make else "off", "--images-cache", str(root / "images"),
-                "--dev", "--ledger", str(self.s.data / "ledger.jsonl"), "--deck-id", d.name]
+                "--dev", "--hosted", "--ledger", str(self.s.data / "ledger.jsonl"), "--deck-id", d.name]
         if req.get("picture_cap_raise"):   # the person's one raise of the cap: the engine records it, or says why not
             cr = root / "cap_raise.json"
             cr.write_text(json.dumps(req["picture_cap_raise"], ensure_ascii=False))
@@ -1943,16 +2287,23 @@ class Server:
         a Runway job that failed or went unknown in this build, with its error (Runway's words, secrets scrubbed by visuals.runway and here)."""
         mode, why = self.picture_mode(req, None)
         im, pics = rep.get("images") or {}, rep.get("pictures") or {}
-        made = im.get("made") if im else pics.get("made")
+        # UAT 2026-12-10: 'made' is what the page counts (pictures placed that the deck made); 'sent' the Runway jobs this build sent,
+        # one blocked by content moderation included, so the page's '4 made' and the log no longer disagree
+        made = pics.get("made") if "made" in pics else im.get("made")
+        sent = im.get("made") if im else None
+        jobs_ = (rs.read_json(d.root / "images" / "manifest.json") or {}).get("jobs") or {} if im.get("failed") else {}
+        moderated = sum(1 for k in im.get("failed") or [] if imagegen.MODERATED.search(str((jobs_.get(k) or {}).get("error") or "")))
         cards = sorted((im.get("cards") or {}).keys())
-        outcome = "made" if made else "planned" if cards else "skipped" if mode in ("off", "none") else "none"
+        outcome = "made" if made or sent else "planned" if cards else "skipped" if mode in ("off", "none") else "none"
         held = im.get("held") if im else pics.get("held")
         runlog.event("pictures", outcome=outcome, mode=im.get("mode") or mode, why=why, said=NO_PICTURE_KEY if why == "no_runway_key" else None,
-                     made=made, cards=cards or None,
+                     made=made, sent=sent, moderated=moderated or None, cards=cards or None,
                      wanted=pics.get("wanted"), short=pics.get("short"), held=len(held) if isinstance(held, list) else None,
                      refused=len(im.get("refusals") or []) or None, failed=len(im.get("failed") or []) or None,
                      unknown=len(im.get("unknown") or []) or None, spent_usd=im.get("spent_usd", pics.get("spent_usd")),
                      cap_usd=im.get("cap_usd", pics.get("cap_usd")), stopped=im.get("stopped") or im.get("stopped_fill") or pics.get("stopped"))
+        for ref, w in sorted((pics.get("why") or {}).items()):   # each picture place with no picture, or one held by the check: why
+            runlog.event("picture_missing", slot=ref, why=w)
         bad = list(im.get("failed") or [])[:3] + list(im.get("unknown") or [])[:3]
         if bad:
             jobs = (rs.read_json(d.root / "images" / "manifest.json") or {}).get("jobs") or {}
@@ -1971,6 +2322,9 @@ class Server:
             d.error = {"stage": row, "message": message, "retryable": retryable}
             if kind in ("cost_cap", "stopped", "deadline"):
                 d.error["kind"] = kind
+            seg = rest_written(d.folder) if d.folder else None
+            if seg:   # Write the rest fresh sends this back (rest_fresh): what this segment and any stopped since the last clean end wrote
+                d.error["segment"] = seg
             if STOPPING in d.notices:
                 d.notices.remove(STOPPING)
 

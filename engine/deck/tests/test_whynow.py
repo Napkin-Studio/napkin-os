@@ -93,7 +93,7 @@ def test_the_question_card_is_present_and_in_the_questions_slide():
     cards = intake.gap_questions(assemble.investor_gaps(deck))
     assert [c["id"] for c in cards] == ["q_supply_why_now"] and cards[0]["kind"] == "supply" and cards[0]["address"] == "slide.why_now"
     q = next(s for s in _slides(deck) if s["type"] == "questions")
-    assert cards[0]["text"] in str(q["blocks"])
+    assert assemble.spoken_question(cards[0]["text"]) in str(q["blocks"]) and "One line" not in str(q["blocks"])   # RT1 104: asked, without the card's form words
     assert intake.gap_questions(assemble.investor_gaps(_build([{"text": "x", "refs": ["prompt:1"]}]))) == []
 
 

@@ -1,5 +1,7 @@
 """Offline tests for the deck validators (no client material, no model calls)."""
 from deck.inputs import Inputs
+from pathlib import Path
+
 from deck import spec, validate
 
 
@@ -288,6 +290,30 @@ def test_brief_rules_are_checked_across_the_deck_not_answered_by_a_slide():
     assert ("rule_broken", "error") in found and ("requirement_map", "error") not in found
 
 
+def test_a_mandatory_banned_phrase_is_on_no_slide_even_quoted():
+    """UAT 2026-12-10: a tender's 'Avoid the phrase 'zero waste'' arrived as a mandatory, and the guardrails slide and the requirements
+    table printed it; the check read rules only and skipped both slides. Now scrub_banned rewrites a quoted mention, and any left is an error."""
+    from deck import assemble
+    guard = _sl(type="guardrails", title="What the work must never do", requirements=["r6"],
+                blocks=[{"kind": "bullets", "items": [{"text": "avoid the phrase 'zero waste' in all material", "refs": ["prompt:6"]}]}],
+                notes="[prompt:6] prompt: avoid the phrase 'zero waste' in all material.")
+    trace = _sl(type="requirement_trace", title="Your requirements", blocks=[{"kind": "table", "rows": [["avoid the phrase 'zero waste' in all material", "1"]]}])
+    d = {"meta": {}, "order": ["s01", "s02"], "slides": {"s01": guard, "s02": trace},
+         "requirements": {"r6": {"id": "r6", "kind": "mandatory", "text": "Avoid the phrase 'zero waste' in all material", "ref": "prompt:6"}}}
+    assert assemble.brief_banned(d) == ["zero waste"]
+    assert ("rule_broken", "error") in checks(d)   # before the scrub: the guardrails and the trace no longer pass for quoting it
+    assert assemble.scrub_banned(d) == ["s01", "s02"]
+    import json
+    assert "zero waste" not in json.dumps(d["slides"]).lower()
+    assert guard["blocks"][0]["items"][0]["text"] == "avoid the banned phrase in all material"
+    assert ("rule_broken", "error") not in checks(d)
+    own = _sl(blocks=[{"kind": "text", "text": "Towards zero waste homes.", "basis": "creative"}])   # the deck's own words: an error, never reworded
+    d2 = {"meta": {}, "order": ["s01"], "slides": {"s01": own}, "requirements": d["requirements"]}
+    assert assemble.scrub_banned(d2) == [] and ("rule_broken", "error") in checks(d2)
+    keep = {"r1": {"id": "r1", "kind": "mandatory", "text": "Use the line 'Every drop counts' on every execution"}}
+    assert assemble.brief_banned({"requirements": keep}) == []   # a phrase the brief asks for is not banned
+
+
 def test_thousands_of_a_cited_figure_are_licensed():
     i = _inp()
     i.docs["deck"] = {"name": "d", "text": "GMV 0.788 ($M)", "chars": 14}
@@ -404,3 +430,48 @@ def test_digits_in_the_client_or_project_name_and_a_cover_year_are_not_figures()
     d2 = _deck(body)
     d2["meta"] = {"client": "Test client 03", "project": "Test project 03"}
     assert any("'2027'" in m or "'7'" in m for m in _uncited(d2, i))
+
+
+def test_a_brief_instruction_to_the_agency_is_kept_in_the_notes_never_on_the_guardrails_slide():
+    """UAT G6 106: the tender's guardrails slide printed 'Avoid the phrase 'zero waste' in all material'. A banned phrase or the
+    presentation's own form is the brief's instruction to the agency: a rule for the whole deck, in the notes; the work's own
+    mandatories stay on the slide."""
+    from types import SimpleNamespace
+    from deck import assemble
+    reqs = [{"id": "R5", "kind": "mandatory", "text": "Avoid the phrase 'zero waste' in all material", "ref": "prompt:6"},
+            {"id": "R6", "kind": "mandatory", "text": "Presentation must not exceed 20 slides", "ref": "prompt:7"},
+            {"id": "R7", "kind": "mandatory", "text": "Every execution carries the council crest", "ref": "prompt:8"}]
+    assert [assemble.is_work_rule(r) for r in reqs] == [True, True, False]
+    assert assemble.as_work_rule(reqs[0])["kind"] == "rule" and assemble.as_work_rule(reqs[0])["given_kind"] == "mandatory"
+    assert assemble.as_work_rule(reqs[2]) is reqs[2]
+    sl = assemble._guardrails(SimpleNamespace(findings={}), {"a": {"requirements": reqs}})
+    shown = [i["text"] for b in sl["blocks"] for i in b.get("items") or []]
+    assert shown == ["Every execution carries the council crest"]
+    assert "zero waste" in sl["notes"] and "exceed 20 slides" in sl["notes"]
+
+
+def test_a_figure_the_person_stated_in_the_prompt_is_cited_to_the_prompt_never_no_source():
+    """UAT G6 110: the tender idea slide's 'reports progress against the council's 8% target throughout the 12 months' cited nothing, so
+    the Booth said 'no source' though the prompt states both. The line now cites the prompt sentence that states them; a figure the
+    prompt does not state as written (40% of homes, 8 bins) is left uncited and its check stands."""
+    from deck import assemble
+    i = _inp()
+    i.prompt_text = "Invitation to tender for a recycling campaign. Raise household recycling by 8% in 12 months. Reach adults."
+    line = {"kind": "text", "text": "It reports progress against the council's 8% target throughout the 12 months.", "aside": "why"}
+    other = {"kind": "text", "text": "It reaches 40% of homes."}
+    bins = {"kind": "bullets", "items": [{"text": "Put 8 bins in every street."}]}
+    d = _deck(_sl(type="idea", blocks=[line, other, bins]))
+    assert ("numbers_trace", "error") in {(f["check"], f["level"]) for f in validate.run(d, i)}
+    assert assemble.cite_stated_figures(d, i) == ["s01"]
+    assert line["refs"] == ["prompt:2"] and "basis" not in line
+    assert "refs" not in other and "refs" not in bins["items"][0]   # 40% and '8 bins' are not the prompt's figures as written
+    found = {(f["check"], f["level"], f["message"][:12]) for f in validate.run(d, i) if f["check"].startswith("numbers")}
+    assert not any("'8'" in m or "'12'" in m for _, _, m in found)
+
+
+def test_rt2_a_placeholder_name_is_no_name_and_an_empty_block_is_said_plainly():
+    """RT2: the PDF title read 'UAT … Lumen Water: [Project]', and the working notes said 'empty text block (dropped at render)'."""
+    from deck import spec as _spec
+    assert _spec.client_and("Lumen Water", "[Project]") == "Lumen Water" and _spec.client_and("[Client]", "First Light") == "First Light"
+    src = (Path(__file__).parent.parent / "validate.py").read_text()
+    assert "dropped at render" not in src and "block, left off the slide" in src

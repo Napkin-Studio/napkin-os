@@ -11,6 +11,7 @@ test turns it on."""
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import pytest
 
@@ -201,3 +202,74 @@ def test_production_finals_keep_the_framed_layout(on):
     assert not mockup.from_production({"title": "Outdoor poster"})
     deck = {"order": ["s1"], "slides": {"s1": {"type": "execution", "ooh": {"formats": []}, "blocks": [{"kind": "copy", "lines": SHORT}]}}}
     assert not mockup.applies(deck, "s1")
+
+
+# ------------------------------------------------------------------------------------------------ a draft picture in a mock-up keeps its label
+LUMEN = Path(__file__).parent / "fixtures" / "lumen_water"
+ASSET = "img_aaaaaaaaaaaa"
+
+
+def _lumen_poster(tmp_path, status):
+    """The Lumen fixture's execution as an outdoor poster with a generated picture of ``status``, rendered to pptx and web."""
+    import json
+
+    from PIL import Image
+    from pptx import Presentation
+
+    from deck import inputs, layouts, render_web
+    from deck.inputs import Inputs
+    st = {k: json.loads((LUMEN / f).read_text()) for k, f in
+          {"a": "a_requirements.json", "b": "b_storyline.json", "c": "c_territories.json", "d": "d_idea.json"}.items()}
+    d = assemble.build(inputs.load(LUMEN / "brief_object.json"), st, client="Lumen Water", project="National awareness campaign", fmt="pitch")
+    sid = next(x for x in d["order"] if d["slides"][x]["type"] == "execution")
+    s = d["slides"][sid]
+    s["title"] = "Outdoor poster"
+    s["blocks"].append({"kind": "copy", "lines": ["We supply your water.", "We're asking you to use less of it.", "Signed, Lumen Water."],
+                        "answer": "", "basis": "creative"})
+    im = {"kind": "photo", "status": status, "aspect": "4:5", "basis": "creative", "asset": ASSET, "from": {"kind": "generated", "key": "j_1"},
+          "alt": "Photo: a hand turning a tap off"}
+    s.setdefault("slots", {})["picture"] = {"kind": "image", "image": im}
+    d.setdefault("assets", {})[ASSET] = {"rights": "generated", "guard": {"checked": True, "flagged": False}}
+    assert mockup.applies(d, sid)
+    planned, _, _ = layouts.plan(d, prefs={"density": "lean"})
+    p = tmp_path / "p.png"
+    Image.new("RGB", (800, 1000), (90, 120, 150)).save(p)
+    r = render_pptx.Renderer(planned, Inputs(brief={}), theme="napkin")
+    r.pictures = {ASSET: p}
+    r.drawn = {(sid, "picture"): planned["slides"][sid]["slots"]["picture"]["image"]}
+    r.render(tmp_path / "d.pptx")
+    assert r.mockups[sid]["pictures"] == ["picture"]   # drawn as the mock-up, the picture in the poster
+    sl = Presentation(str(tmp_path / "d.pptx")).slides[planned["order"].index(sid)]
+    render_web.render(planned, Inputs(brief={}), tmp_path / "d.html", pictures={ASSET: p}, placed=set(r.placed),
+                      icons={k: {"ids": [], "mockup_box": v["box"]} for k, v in r.mockups.items()})
+    html = (tmp_path / "d.html").read_text()
+    i = html.index('class="mock-scene"')
+    return sl, html[html.index('class="f-pills"', i):html.index("</div>", html.index('class="f-pills"', i))]
+
+
+@pytest.mark.parametrize("status", ["made", "approved"])
+def test_a_draft_picture_in_a_mockup_carries_the_illustrative_label_in_pptx_and_web(on, tmp_path, status):
+    """UAT (agency_pitch, s08): a generated picture placed in a poster mock-up showed 'Mock-up' alone, where every other draft picture in the
+    deck said 'Illustrative'. Every picture drawn anywhere carries the deck's label until a person approves it, the mock-up's too."""
+    sl, pills = _lumen_poster(tmp_path, status)
+    names = {sh.name: sh for sh in sl.shapes}
+    assert "Mock-up picture" in names and names["MockupLabel"].text_frame.text == spec.MOCKUP_LABEL
+    caps = [sh.text_frame.text for sh in sl.shapes if sh.name == "Caption"]
+    if status == "approved":
+        assert caps == [] and "PictureLabel" not in names
+        assert pills == f'class="f-pills"><span class="mockup">{spec.MOCKUP_LABEL}</span>'
+        return
+    assert caps == ["Illustrative"]
+    lab, pill = names["PictureLabel"], names["MockupPill"]
+    assert lab.top == pill.top and lab.left + lab.width < pill.left   # side by side under the scene, the picture's own label first
+    assert pills == f'class="f-pills"><span class="mockup own">Illustrative</span><span class="mockup">{spec.MOCKUP_LABEL}</span>'
+
+
+def test_a_frame_label_row_names_the_picture_under_the_picture_plan(monkeypatch):
+    from deck import render_web
+    monkeypatch.setattr(spec, "PICTURE_PLAN", True)
+    draft = {"status": "made", "asset": "img_a", "from": {"kind": "generated"}}
+    assert render_web._mockup(draft, "Illustrative").startswith('<span class="mockup own">Illustrative</span>')
+    assert "own" not in render_web._mockup({**draft, "status": "approved"}, "Illustrative")
+    assert "own" not in render_web._mockup({**draft, "from": {"kind": "panel"}}, "Illustrative")   # a designed panel is no picture
+    assert render_web._mockup(None, "Illustrative") == f'<span class="mockup">{spec.MOCKUP_LABEL}</span>'

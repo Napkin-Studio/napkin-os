@@ -14,6 +14,9 @@ export interface FilmLineage {
   source: PortalsSource | null
   linked: PortalsLinked[]
   madeInto: PortalsMade[]
+  /** Where each document upstream that Napkin holds opens: its document id (a spun-off node's source.document_id, the
+   *  parent's manifest id, which the OS cannot open) to its library path (features/pt-upstream-node-open.clan). */
+  paths: Record<string, string>
 }
 
 async function json(fetcher: Fetch, url: string, init?: RequestInit): Promise<unknown> {
@@ -38,7 +41,9 @@ export async function readLineage(docId: string, opts: { base?: string; fetcher?
       json(fetcher, `${at}/related`).catch(() => null) as Promise<{ upstream?: RelatedDocLike[]; downstream?: RelatedDocLike[] } | null>,
     ])
     const { linked, madeInto } = relatedOf(rel ? { upstream: rel.upstream ?? [], downstream: rel.downstream ?? [] } : null)
-    return { source: sourceOf(up?.upstream ? { upstream: up.upstream } : null), linked, madeInto }
+    const paths: Record<string, string> = {}
+    for (const u of up?.upstream ?? []) if (u.in_store && u.path) paths[u.document_id] = u.path
+    return { source: sourceOf(up?.upstream ? { upstream: up.upstream } : null), linked, madeInto, paths }
   } catch {
     return null
   }

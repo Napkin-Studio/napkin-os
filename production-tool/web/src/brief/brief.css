@@ -74,3 +74,20 @@
 .tn-ch.l { color: #2c5d8f; border-color: #9db9d6; }
 .tn-foot { display: flex; justify-content: space-between; gap: 8px; padding: 6px 12px 8px; border-top: 1px solid rgba(157,179,166,.8); font: 500 10px var(--font-mono); color: #5d6a62; }
 .tn-link { color: #141413; text-decoration: underline; cursor: pointer; }
+
+/* The Booth on a Territories or Ideation node (features/pt-upstream-node-open.clan): the source card in the node's sage, and the
+   route (campaign) first, in the card's own rows on a sage panel; tinted into the paper in the dark theme, as .bb-src is. */
+.bb-src.route { border-color: #9DB3A6; background: #E6EEE9; }
+:root[data-theme='dark'] .bb-src.route { background: color-mix(in srgb, #CFDDD4 12%, var(--paper)); }
+.bb-src.route .tab { background: #CFDDD4; border-color: #9DB3A6; color: #243b2f; }
+.bb-route { border: 1px solid #9DB3A6; border-radius: 6px; background: #F4F8F5; padding: 10px 12px; color: #141413; }
+.bb-route .tn-ln { font-size: 14px; }
+.bb-route .tn-r { grid-template-columns: 84px 1fr; padding: 6px 0; font-size: 12.5px; }
+.bb-route .tn-r:last-of-type { border-bottom: 0; }
+.bb-route .tn-pics { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+:root[data-theme='dark'] .bb-route { background: color-mix(in srgb, #CFDDD4 7%, var(--paper)); border-color: color-mix(in srgb, #9DB3A6 45%, var(--paper)); color: var(--ink); }
+:root[data-theme='dark'] .bb-route .tn-ln { color: var(--ink); }
+:root[data-theme='dark'] .bb-route .tn-r { border-bottom-color: color-mix(in srgb, #9DB3A6 25%, var(--paper)); }
+:root[data-theme='dark'] .bb-route .tn-r > span:first-child { color: #9CC0AC; }
+:root[data-theme='dark'] .bb-route .tn-wd i { background: transparent; border-color: color-mix(in srgb, #9DB3A6 55%, var(--paper)); }
+:root[data-theme='dark'] .bb-route .tn-pic small { color: var(--muted); }

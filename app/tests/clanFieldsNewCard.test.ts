@@ -184,3 +184,22 @@ test('without a Booth the drawer shows the same views: a finding, and a fact', a
   assert.match(drawer(), /Is this right\?/, 'its answers follow it')
   assert.doesNotMatch(drawer(), /I found this in/, 'not the old fact view')
 })
+
+test('UAT G5 (81): a fact whose source record this document lacks says so under The source; a value-keyed fact is labelled by its kind', async () => {
+  const data = { projection: { pins: { f_txt: { key: 'competitor.dominant_code_zero_sugar_positioned_as_no_comp_f35b29', value: 'Zero sugar is positioned as no compromise.', unit: 'text', sources: ['src_gone'], confidence: 'medium' } }, findings: {} } }
+  const { F } = loadFields(data)
+  await F.reload()
+  const b = booth(F)
+  F.open('f_txt')
+  const v = b.view()
+  assert.match(v, /The source/)
+  assert.match(v, /The research this came from keeps the details of its source/)
+  assert.doesNotMatch(v, /f35b29|Dominant code/, 'the label is the kind, not the key')
+  assert.match(v, /<span>Competitor<\/span>/)
+})
+
+test('UAT G5 (113): what Keep it private means is said without the program words', () => {
+  const said = (CLF.match(/class="clf-ex">[^<]*/g) ?? []).join('\n')
+  assert.match(said, /Napkin never learns from it/)
+  assert.doesNotMatch(said, /\b(RAG|Bedrock|Runway|knowledge layers|evals?|goldens)\b/)
+})

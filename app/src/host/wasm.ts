@@ -27,6 +27,9 @@ import type {
   ClientReopenReply,
   ClientReviewReply,
   DecisionsView,
+  StoryView,
+  StoryRowDetail,
+  StoryPartDetail,
   Host,
   HostEvents,
   InstalledApp,
@@ -256,6 +259,9 @@ export const wasmHost: Host = {
     if (resp.status !== 200) throw new Error(`decisions: ${resp.status} ${body}`)
     return JSON.parse(body) as DecisionsView
   },
+  getStory: async () => wasmJson<StoryView>('/story', ''),
+  getStoryRow: async id => wasmJson<StoryRowDetail>('/story/row', `id=${encodeURIComponent(id)}`),
+  getStoryPart: async path => wasmJson<StoryPartDetail>('/story/part', `path=${encodeURIComponent(path)}`),
   acknowledge: async decision => {
     const resp = (await boot()).handle('/acknowledge', '', new TextEncoder().encode(JSON.stringify({ decision }))) as RawResponse
     if (resp.status !== 200) throw new Error(new TextDecoder().decode(asBytes(resp.body)))
@@ -405,4 +411,12 @@ export const wasmHost: Host = {
     set.add(handler as Handler)
     return () => set.delete(handler as Handler)
   },
+}
+
+/** A host route's JSON body, or why it failed. */
+async function wasmJson<T>(path: string, query: string): Promise<T> {
+  const resp = (await boot()).handle(path, query, new Uint8Array()) as RawResponse
+  const body = new TextDecoder().decode(asBytes(resp.body))
+  if (resp.status !== 200) throw new Error(`${path.slice(1)}: ${resp.status} ${body}`)
+  return JSON.parse(body) as T
 }

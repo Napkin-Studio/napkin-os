@@ -97,6 +97,11 @@ name the stand-in, its port, or branch on which implementation answered.
   Production project or a kit) goes back under the brief's own `upstream`, whole (2026-11-26, 5-tool run): a Confidential mark the brief's
   chain holds on its research names that document, and `marks_of` and the engine's marks check read it there. A mark naming a document
   the Deck does not hold is still refused.
+- **`research_upstream`** (2026-12-10, deck-carry G3): on a Deck Maker document that carries a Research document (a `data.upstream`
+  entry holding `campaign`; never a brief, a kit, a Production project or a Territories document), the host sends `{id, data: {report?,
+  asks?}}`: that copy cut to its report and the person's questions. `build_deck@1` forwards it as `research_upstream` (anything else is
+  dropped) unless the person unticked Research or that document on Start; the engine makes each answered question in the report a citable
+  finding and the report's confirm and not-researched lists open questions. Absent when the Deck carries no research.
 - **`brand_upstream`** (2026-11-25, acceptance A60): on a Deck Maker document that wears a Brand Clan (its `lineage.attached[]` entry of app
   `ie.napkin.brand`), the host sends `{id, version, data, logos, examples}`: the frozen copy at `data.upstream.<id>` whole, the version held, and its
   logo and example files as the host copied them in on attach or Update (`logos` and `examples`: `human/assets/brand/<id>/<file>` to base64; at most 4 MB of logo files and 24 MB of example files).
@@ -1869,13 +1874,31 @@ deck engine (`engine/deck/server.py`) and writes what the engine reports into th
   `cancel_deck` with no job running asks the engine directly and answers a finished short job: `result {summary, engine {state, mode,
   notices}}`, change `null` (summary "Nothing is building on this document." when the engine has no run of it). Building again picks
   up from the last finished step.
-- **Cost.** No cost reaches the document or the app: costs are for the Napkin team only, never in the product (Sai,
-  19 Nov 2026). The engine's `run.cost_usd` and its report's `cost_usd`, `engine_usd_total` and `usd_basis` are dropped here, and
-  an older document's `run.cost_usd` is set to `null`. The picture cards keep their prices: a yes to a spend names it. `trace.usage` reports
+- **Cost.** The run's cost so far reaches the document as the engine reports it, `run.cost_usd` (deck-simple-page, Sai 2026-12-08: the
+  Deck page shows it under the circle; this reverses the 19 Nov 2026 rule for the Deck, and `COST_TO_PAGE` in `server/napkin/deck/job.py`
+  restores it). The report's `cost_usd`, `engine_usd_total` and `usd_basis` are still dropped here. The picture cards keep their prices: a yes to a spend names it. `trace.usage` reports
   zeros: the engine's model calls are its own, capped there (`NAPKIN_DECK_MAX_USD`), not metered by this middleware. Since review A
   (2026-12-06) the cap is the document's whole life: the engine keeps a spend total per document that only goes up
   (`<data>/<doc>/spend.json`; a prompt edit, a retry or a pick at a gate no longer resets it), scanned-page reads included. The person
   reads "This deck has reached its spending limit. Ask a person on your team who can approve more spend." (`run.error.kind: cost_cap`).
+- **What the person left out, and what to write fresh** (deck-simple-page, 2026-12-08). `inputs.exclude_upstream` (upstream document ids,
+  `research`, `<Territories id>#<route id>`) is applied before the body is built: an excluded document leaves `data.upstream` and its side
+  copy (`brief_upstream`, `territories_upstream`, `production_upstream`, `brand_upstream`), `research` leaves `members`, a route leaves its
+  Territories document (which is dropped when no route is left). The list is then sent as written in `inputs.exclude_upstream`, and
+  `inputs.fresh_parts` (`story`, `idea`, `exec`, `plan`, `case`, each once, in that order) in `inputs.fresh_parts`; each only when not empty.
+  Both are part of the engine's run key (`docs/contracts/deck-maker.md`).
+- **`sync_deck`: the engine's real state, read back** (deck-simple-page, 2026-12-08). Jobs live in the middleware's memory, so after a
+  restart `job_status` answers `404 unknown_job` while the engine kept the run (`<data>/<doc>/current.json`). `sync_deck@1` (`input {}`,
+  `job: short`, declared in the Deck's pipeline; a document whose pipeline predates it resolves it from the built-in map) reads
+  `GET /run/<doc>` once and answers a finished short job whose `change` is what a build's poll would write for that view (the same run
+  keys, read-set and `edit` decision, by `sync_deck@1.x/engine`), or `null` when nothing moved. `result {summary, engine {state, mode,
+  notices}}`; `engine.state` is `building`, `gate`, `done`, `failed` or `no_run`. It **never posts to the engine**: no segment starts and
+  nothing is spent. With a `build_deck` job of the document still running in this middleware, the reply is that job's (`task: build_deck`),
+  for the app to follow. The engine's `404 no_run` with the document saying `building` or `gate` writes the run `failed`, `retryable: true`,
+  `error.kind: no_run`, with words that Build deck picks it up again; otherwise `no_run` writes nothing. An engine that does not answer
+  within a few seconds is `502` with its type (`engine_unreachable`, `engine_timeout`): no state is made up. `503 engine_unavailable` with
+  no engine configured. The app calls it on load when the document says building and it follows no job, on `unknown_job`, from Check on
+  the build, every few seconds while the engine builds and no job is followed, and from its watchdog (no run change for 4 minutes).
 - **The person's words and asks at the gates** (deck-beat-editor 2026-11-25, deck-gate-edits 2026-11-29). Beside `run.approvals` the body
   carries, each only when the document has it, as the app wrote it (the middleware never writes these keys):
   - `storyline_edit {base, beats: [{key, title, words}], proposition?, by, at}` from `run.storyline_edit`: the person's storyline at

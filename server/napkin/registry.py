@@ -16,7 +16,7 @@ from pathlib import Path
 from .capabilities import CAPABILITY_VERSION
 from .handlers import (answer_question, ask_research, attach_production, brand_build, brand_identify, build_deck, compose_report, draft_brief, extract_ask, fetch_deck_file,
                        fetch_ideation_file, fix_parts, reconsider, regenerate_field, research_lens, run_ideation,
-                       start_campaign, synthesise_findings)
+                       start_campaign, sync_deck, synthesise_findings)
 from .util import bad
 
 REGISTRY = {
@@ -38,6 +38,7 @@ REGISTRY = {
     "fetch_ideation_file": {1: fetch_ideation_file},
     "brand_identify": {1: brand_identify},
     "brand_build": {1: brand_build},
+    "sync_deck": {1: sync_deck},
 }
 # Used only when a document carries no pipeline: the declared built-in map.
 BUILTIN_PIPELINE = {
@@ -50,6 +51,7 @@ BUILTIN_PIPELINE = {
     "attach_production": "attach_production@1", "fetch_deck_file": "fetch_deck_file@1",
     "run_ideation": "run_ideation@1", "fetch_ideation_file": "fetch_ideation_file@1",
     "brand_identify": "brand_identify@1", "brand_build": "brand_build@1",
+    "sync_deck": "sync_deck@1",   # deck-simple-page: the engine's real state written back, read-only (app.py, KIND deck_sync)
 }
 TASKS = set(BUILTIN_PIPELINE) | {"job_status", "cancel_job", "cancel_deck"}   # cancel_deck: stop a Deck build by its document (app.cancel_deck)
 
@@ -82,7 +84,7 @@ def lookup(declared: str, task: str):
 # built-in map. answer_question: a brief made before Brief Maker declared it could never answer its
 # intake questions (UAT round 4, 2026-11-12: every answer refused as unknown_task, the job waited 90 s).
 LATER_TASKS = {"ask_research", "reconsider", "fix_parts", "answer_question", "build_deck", "attach_production", "fetch_deck_file",
-               "run_ideation", "fetch_ideation_file", "brand_identify", "brand_build"}
+               "run_ideation", "fetch_ideation_file", "brand_identify", "brand_build", "sync_deck"}
 
 
 def resolve(task: str, clan: dict):

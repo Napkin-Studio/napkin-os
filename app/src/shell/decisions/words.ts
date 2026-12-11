@@ -57,7 +57,7 @@ export function whoOf(block: DecisionBlock): WhoIs {
  * app made from a typed name reads as the name again: hyphens were spaces, and
  * a word held wholly as letter codes (another script) is spelt out.
  */
-function personName(name: string): string {
+export function personName(name: string): string {
   const n = String(name ?? '').trim()
   if (!n || n === 'someone' || /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(n)) return 'Someone'
   // A sign-in id ("sam@wk") reads as the first name, never the id.
