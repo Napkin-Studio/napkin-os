@@ -85,10 +85,34 @@ export interface PlanClip {
 }
 export interface PlanText { item_id: string; words: string; style: 'caption' | 'title' | 'super'; fromS: number; toS: number; fadeInS?: number; fadeOutS?: number }
 export interface PlanEndCard { headline?: string; line: string; cta?: string; legal?: string; bg: string; logo_sha256?: string; s: number; transitionIn?: PlanClip['transitionIn'] }
+/** An audio file linked into the Film as a track (features/pt-media-inputs.clan, part 3), as the web reads it from the link. */
+export interface TrackSource {
+  link_id: string
+  media_id: string
+  sha256: string
+  /** The file's length. */
+  duration_s: number
+  /** Where it starts under the film, in ad time (the link's start_s; absent 0). */
+  start_s?: number
+  /** Its one level (the link's gain_db; absent 0 dB). */
+  gain_db?: number
+}
+/** A track of a compiled plan: TimelinePlan.tracks with its file as a sha256, cut to the film. */
+export interface PlanTrack {
+  link_id: string
+  media_id: string
+  sha256: string
+  startS: number
+  inS: number
+  outS: number
+  gainDb: number
+}
 export interface CompiledTimeline {
   clips: PlanClip[]
   texts: PlanText[]
   endCard?: PlanEndCard
+  /** Tracks under the film, each cut to end with it; a track that would start at or after the end is left out. */
+  tracks: PlanTrack[]
   /** The film before the studio's roll-up card: the last V1 clip's end plus the end card. */
   lengthS: number
   /** V1 clips left out because their generation has no footage yet (making, failed or gone). */
@@ -108,11 +132,13 @@ function transitionOf(t: TimelineItem['transition_in']): PlanClip['transitionIn'
  * A video's timeline as one plan: V1's clips in start order with their footage, the texts in time order,
  * the end card after the last clip, and the film's length. The preview plays this plan and stitch renders
  * it (relay-api TimelinePlan: the web turns each sha256 into an assetRef), so they never drift. V2 joins in
- * P3. A clip whose generation has no footage is left out and named in `missing`.
+ * P3. A clip whose generation has no footage is left out and named in `missing`. `trackSources`: the audio files linked
+ * into the Film as tracks, laid under it at their start and level (compileTracks).
  */
 export function compileTimeline(
   video: TimelineVideo,
   generations: Record<string, { asset?: string; state?: string }>,
+  trackSources: readonly TrackSource[] = [],
 ): CompiledTimeline {
   const clips: PlanClip[] = []
   const missing: string[] = []
@@ -167,5 +193,25 @@ export function compileTimeline(
       ...(transition && clips.length ? { transitionIn: transition } : {}),
     }
   }
-  return { clips, texts, ...(endCard ? { endCard } : {}), lengthS: r3(end + (card?.s ?? 0)), missing }
+  const lengthS = r3(end + (card?.s ?? 0))
+  return { clips, texts, ...(endCard ? { endCard } : {}), lengthS, tracks: compileTracks(trackSources, lengthS), missing }
+}
+
+/** The most tracks one film carries (relay-api TimelinePlan.tracks maxItems). */
+export const MAX_TRACKS = 8
+
+/**
+ * The tracks under a film of `lengthS`: each plays its file from its start until the file or the film ends (inS 0;
+ * outS the shorter of its length and the time left), at its level. A track that would start at or after the end, or
+ * has no length, is left out. Order as given (the web lists them by link, oldest first: Track 1 is the first linked).
+ */
+export function compileTracks(sources: readonly TrackSource[], lengthS: number): PlanTrack[] {
+  const out: PlanTrack[] = []
+  for (const t of sources) {
+    const startS = r3(Math.max(0, t.start_s ?? 0))
+    const outS = r3(Math.min(t.duration_s, lengthS - startS))
+    if (outS <= 0.01 || out.length >= MAX_TRACKS) continue
+    out.push({ link_id: t.link_id, media_id: t.media_id, sha256: t.sha256, startS, inS: 0, outS, gainDb: t.gain_db ?? 0 })
+  }
+  return out
 }

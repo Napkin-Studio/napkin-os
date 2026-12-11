@@ -6,7 +6,7 @@
 import { brandKit } from '../campaign/layout'
 import { brandClanOf, cardGroundOf } from '../brandClan/model'
 import { newUlidId } from '../../../clan-store/src'
-import { compileTimeline, type PlanClip as StorePlanClip, type PlanEndCard as StorePlanEndCard, type PlanText as StorePlanText, type TimelineItem as StoreTimelineItem } from '../../../clan-store/src'
+import { compileTimeline, type PlanTrack, type PlanClip as StorePlanClip, type PlanEndCard as StorePlanEndCard, type PlanText as StorePlanText, type TimelineItem as StoreTimelineItem } from '../../../clan-store/src'
 import type { AssetRef, EndCard, Id, ProductionDocument, TimelineItem, TimelinePlan, TransitionIn } from '../contracts/types'
 import { updateDoc } from '../doc/store'
 import { briefForJob, endLineOf, legalOf } from '../brief/model'
@@ -17,6 +17,7 @@ import {
   clipEnd, EMPTY_CUT, pack, r3, sortV1,
   type Cut, type CutClip, type CutEndCard, type CutText, type Transition,
 } from './cut'
+import { trackSources } from './tracks'
 import { boxName, coversShot, inBox, loneOut, lonePlanned, sharesBox, shotWindow, type Box, type Gen } from './model'
 
 // ── The document's cut ↔ the plain cut ────────────────────────────────────────────────────────────────
@@ -405,7 +406,10 @@ export interface Plan {
   lengthS: number
   /** Clips whose take has no footage yet: left out, and said. */
   missing: Id[]
+  /** Audio files under the film (features/pt-media-inputs.clan, part 3), each cut to end with it. Absent: none. */
+  tracks?: PlanTrack[]
 }
+export type { PlanTrack }
 
 /**
  * The one compiled plan of a video's timeline (clan-store compileTimeline): every V1 clip, text and the end card
@@ -419,7 +423,7 @@ export function compileFor(d: ProductionDocument, videoId: Id): Plan {
   // Brand Clan's (owner 2026-11-24); its colour the Brand Clan's while it is the default (A55).
   const look = v.end_card ? endCardLook(d, videoId, { bg: v.end_card.bg, ...(v.end_card.logo_asset ? { logo: v.end_card.logo_asset } : {}) }) : undefined
   const card = v.end_card ? { ...v.end_card, ...(legal === undefined ? {} : { legal }), ...(look?.logo ? { logo_asset: look.logo } : {}), bg: look?.bg ?? v.end_card.bg } : undefined
-  const plan = compileTimeline({ timeline: v.timeline as Record<string, StoreTimelineItem>, ...(card ? { end_card: card } : {}) }, d.generations)
+  const plan = compileTimeline({ timeline: v.timeline as Record<string, StoreTimelineItem>, ...(card ? { end_card: card } : {}) }, d.generations, trackSources(d, videoId))
   const clips = plan.clips.map((c) => {
     const g = c.generation_id ? d.generations[c.generation_id] : undefined
     const speed = c.speed ?? 1
@@ -427,12 +431,12 @@ export function compileFor(d: ProductionDocument, videoId: Id): Plan {
   })
   const last = clips.at(-1)
   const endCard = plan.endCard ? { ...plan.endCard, startS: last ? r3(last.startS + last.durS) : 0 } : undefined
-  return { clips, texts: plan.texts, ...(endCard ? { endCard } : {}), lengthS: plan.lengthS, missing: plan.missing }
+  return { clips, texts: plan.texts, ...(endCard ? { endCard } : {}), lengthS: plan.lengthS, missing: plan.missing, ...(plan.tracks.length ? { tracks: plan.tracks } : {}) }
 }
 
 /** Render ad's request: the plan with each file named for the relay (relay-api TimelinePlan). `logo`: how the end card's logo is
- *  named (as it is, not fitted for a provider: jobs/assets logoRef). */
-export async function renderPlan(plan: Plan, ref: (sha: string) => Promise<AssetRef>, logo: (sha: string) => Promise<AssetRef> = ref): Promise<TimelinePlan> {
+ *  named (as it is, not fitted for a provider: jobs/assets logoRef); `track`: how a track's audio file is named (as it is: jobs/mediaRef). */
+export async function renderPlan(plan: Plan, ref: (sha: string) => Promise<AssetRef>, logo: (sha: string) => Promise<AssetRef> = ref, track: (sha: string) => Promise<AssetRef> = ref): Promise<TimelinePlan> {
   const clips = []
   for (const c of plan.clips) {
     clips.push({
@@ -448,7 +452,9 @@ export async function renderPlan(plan: Plan, ref: (sha: string) => Promise<Asset
     ...(e.headline ? { headline: e.headline } : {}), line: e.line, ...(e.cta ? { cta: e.cta } : {}), ...(e.legal ? { legal: e.legal } : {}), bg: e.bg,
     ...(e.logo_sha256 ? { logo: await logo(e.logo_sha256) } : {}), s: e.s, ...(e.transitionIn ? { transitionIn: e.transitionIn } : {}),
   } : undefined
-  return { clips, ...(texts.length ? { texts } : {}), ...(endCard ? { endCard } : {}), lengthS: plan.lengthS }
+  const tracks = []
+  for (const t of plan.tracks ?? []) tracks.push({ asset: await track(t.sha256), startS: t.startS, inS: t.inS, outS: t.outS, gainDb: t.gainDb })
+  return { clips, ...(texts.length ? { texts } : {}), ...(endCard ? { endCard } : {}), lengthS: plan.lengthS, ...(tracks.length ? { tracks } : {}) }
 }
 
 /** What shows at ad time `t`: the clip layers bottom to top (two inside a transition: the outgoing clip's

@@ -1,6 +1,7 @@
 // The Edit room's timeline (board Edit room): a toolbar, a ruler with the playhead and the I/O marks, the Text
-// row, the box brackets, V1 (magnetic) with its clips, fades and transitions, the end card locked last, and a
-// read-only Sound row. Drag an edge to trim (ripple on V1 unless Ripple is off), drag a clip to move it, drag a
+// row, the box brackets, V1 (magnetic) with its clips, fades and transitions, the end card locked last, a
+// read-only Sound row, and a lane per track under the film (features/pt-media-inputs.clan part 3: a bar at its start
+// with its level). Drag an edge to trim (ripple on V1 unless Ripple is off), drag a clip to move it, drag a
 // fade corner to fade, click a cut for a dissolve or dip, drop a take from the Bin. V2 comes with P3.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -14,9 +15,12 @@ import { sharesBox, shotTitle, type Gen } from './model'
 import { Poster } from './Poster'
 import { tc } from './media'
 import type { RoomData } from './Rooms'
-import { cutBrackets } from './timelineModel'
+import { cutBrackets, type PlanTrack } from './timelineModel'
+import { TrackBar } from './TrackParts'
+import type { FilmTrack } from './tracks'
 
-export type Picked = { kind: 'clip'; id: string } | { kind: 'text'; id: string } | { kind: 'card' } | null
+/** What is picked: a clip, a text, the end card, or a track under the film (by its link). */
+export type Picked = { kind: 'clip'; id: string } | { kind: 'text'; id: string } | { kind: 'card' } | { kind: 'track'; id: string } | null
 
 export interface TimelineActions {
   seek: (s: number) => void
@@ -37,11 +41,16 @@ export interface TimelineActions {
   menu: (c: CutClip, verb: 'change' | 'part' | 'feel' | 'remove' | 'takes') => void
   ready: (c: CutClip, take: Gen) => void
   openSound: () => void
+  /** A track's level and start (features/pt-media-inputs.clan part 3), by its link. */
+  trackLevel: (linkId: string, db: number) => void
+  trackStart: (linkId: string, s: number) => void
 }
 
 const RULER = 32
+/** A track lane's height (mock 08). */
+const TRACK_H = 52
 
-export function Timeline({ data, cut, t, marks, picked, ripple, onRipple, snap, onSnap, making, ready, actions, tools, fit, loses = 0 }: {
+export function Timeline({ data, cut, t, marks, picked, ripple, onRipple, snap, onSnap, making, ready, actions, tools, fit, loses = 0, tracks = [], planTracks = [], trackWhy }: {
   data: RoomData
   cut: Cut
   t: number
@@ -62,6 +71,11 @@ export function Timeline({ data, cut, t, marks, picked, ripple, onRipple, snap, 
   fit?: { ok: boolean; words: string }
   /** Clips with edits that Assemble first cut again would lose (editOps assembleLoses): it asks first. */
   loses?: number
+  /** The audio files linked into the Film as tracks, a lane each, and how each plays in the plan (cut to the film). */
+  tracks?: FilmTrack[]
+  planTracks?: PlanTrack[]
+  /** Why a track's level cannot change now (a render is mixing). */
+  trackWhy?: string
 }) {
   const doc = useDoc()
   const [asking, setAsking] = useState(false)
@@ -124,6 +138,7 @@ export function Timeline({ data, cut, t, marks, picked, ripple, onRipple, snap, 
           <span style={{ height: 14 }} />
           <span className="rm-tlhead" style={{ height: 72 }}>V1</span>
           <span className="rm-tlhead" style={{ height: 32 }}>Sound</span>
+          {tracks.map((tr) => <span key={tr.linkId} className="rm-tlhead" style={{ height: TRACK_H }}>Track {tr.n}</span>)}
         </div>
         <div className="rm-tlscroll" ref={scroller}>
           <div className="rm-tlinner" style={{ width: total }}>
@@ -169,15 +184,22 @@ export function Timeline({ data, cut, t, marks, picked, ripple, onRipple, snap, 
               )}
             </div>
             <div className="rm-row sound" style={{ height: 32 }}>
-              <span className="rm-rowhint">Sound is added in the Sound editor · <button type="button" className="btn link" data-tour="prod.open-sound" onClick={actions.openSound}>Open Sound</button></span>
+              <span className="rm-rowhint">{tracks.length ? 'The clips\u2019 own sound, with the tracks below' : 'Sound is added in the Sound editor'} · <button type="button" className="btn link" data-tour="prod.open-sound" onClick={actions.openSound}>Open Sound</button></span>
             </div>
+            {tracks.map((tr) => (
+              <div key={tr.linkId} className="rm-row track" style={{ height: TRACK_H }}>
+                <TrackBar t={tr} plan={planTracks.find((p) => p.link_id === tr.linkId)} x={x} pps={pps} picked={picked?.kind === 'track' && picked.id === tr.linkId}
+                  onPick={() => actions.pick({ kind: 'track', id: tr.linkId })} onLevel={(db) => actions.trackLevel(tr.linkId, db)} onStart={(st) => actions.trackStart(tr.linkId, st)}
+                  disabledWhy={trackWhy} />
+              </div>
+            ))}
             <span className="rm-playhead" style={{ left: x(t) }} aria-hidden="true" />
           </div>
         </div>
       </div>
       {/* The cut in a line (mock edit): what it holds, that editing never sends, and what to do next. */}
       <div className="rm-cutsum">
-        <span>The cut · {v1.length} {v1.length === 1 ? 'clip' : 'clips'}{cut.text.length ? ` · ${cut.text.length} text` : ''}{cut.endCard ? ' · end card' : ''}. Editing never sends anything.</span>
+        <span>The cut · {v1.length} {v1.length === 1 ? 'clip' : 'clips'}{cut.text.length ? ` · ${cut.text.length} text` : ''}{cut.endCard ? ' · end card' : ''}{tracks.length ? ` · ${tracks.length} ${tracks.length === 1 ? 'track' : 'tracks'} under the film` : ''}. Editing never sends anything.</span>
         {v1.length > 0 && !asking && <button type="button" className="rm-linkbtn" onClick={() => (loses > 0 ? setAsking(true) : actions.assemble())} title="Fill V1 again from the boxes in storyboard order (one undo step)">Assemble first cut again</button>}
         {asking && (
           <span className="rm-ask" role="alertdialog" aria-label="Assemble the first cut again?">
@@ -189,6 +211,7 @@ export function Timeline({ data, cut, t, marks, picked, ripple, onRipple, snap, 
         {v1.length > 0 && !cut.endCard && <><span aria-hidden="true">·</span><button type="button" className="rm-linkbtn" onClick={actions.endCard}>Add an end card</button></>}
         {fit && <span className={`rm-pill ${fit.ok ? 'ok' : 'warn'}`} title={`The film against its target of ${data.targetS} s`}>{fit.words}</span>}
         <span className="pt-grow" />
+        {tracks.length > 0 && <span className="rm-faint rm-noduck" title="Each track plays at its one level; ducking under dialogue comes with the Sound mix">No ducking yet</span>}
         <span className="rm-tlzoom" role="group" aria-label="Timeline zoom">
           <button type="button" className="rm-iconbtn" aria-label="Zoom out" onClick={() => setZoom(Math.max(0.5, zoom / 1.5))}>−</button>
           <span className="rm-faint pt-mono rm-zoom">{Math.round(zoom * 100)}%</span>

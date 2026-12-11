@@ -34,6 +34,7 @@ import { checkFronts } from '../lib/names'
 export { checkFronts }
 import { isActive } from './runner'
 import { liveGet } from '../model/live'
+import { trackTarget } from '../rooms/tracks'
 
 // ── the request ─────────────────────────────────────────────────────────────
 
@@ -41,7 +42,8 @@ import { liveGet } from '../model/live'
  *  script/length.ts), else the storyboard's own (UAT round 4 gate: the script said 6 s and the plan made 15 s, because the
  *  length was set before the script drove a storyboard and the storyboard kept its default). */
 export function filmTarget(d: ProductionDocument, storyboardId: string): number {
-  return scriptOfStoryboard(d, storyboardId)?.target_s ?? d.storyboards[storyboardId]?.target_s ?? 15
+  // A track linked into the script, the storyboard or its film times it (features/pt-media-inputs.clan): its length.
+  return trackTarget(d, { storyboardId }) ?? scriptOfStoryboard(d, storyboardId)?.target_s ?? d.storyboards[storyboardId]?.target_s ?? 15
 }
 
 /** The shot list reads the whole script up to this many characters (about 3k tokens: a 3-minute script with dialogue;
