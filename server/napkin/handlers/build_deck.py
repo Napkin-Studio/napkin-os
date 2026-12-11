@@ -134,6 +134,16 @@ def size_of(data: dict) -> str | None:
     return None
 
 
+def layouts_of(data: dict) -> tuple[dict, dict]:
+    """G3 57: the person's layout picks, ``look.layouts`` (slide id to layout id; a null is the deck's own pick again, left out) and
+    ``look.layout_keys`` (slide id to the slide's identity across builds), as the engine reads them. ({}, {}) when there is none."""
+    look = data.get("look") if isinstance(data.get("look"), dict) else {}
+    lays = {k: v for k, v in (look.get("layouts") or {}).items() if isinstance(k, str) and re.fullmatch(r"s\d{2,3}", k)
+            and isinstance(v, str) and re.fullmatch(r"[a-z][a-z0-9_]{2,31}", v)} if isinstance(look.get("layouts"), dict) else {}
+    keys = look.get("layout_keys") if isinstance(look.get("layout_keys"), dict) else {}
+    return lays, {k: v for k, v in keys.items() if k in lays and isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}", v)}
+
+
 def make_pictures_of(data: dict) -> bool | None:
     """deck-picture-controls: the person's 'Make pictures when the deck is short' switch, ``look.make_pictures.on`` (Start); None when they
     never set it (the engine's default, on, applies). Sent as ``look.make_pictures``, a boolean."""
@@ -171,6 +181,53 @@ def add_slides_of(run: dict) -> list:
         seen.add(q["id"])
         out.append({"id": q["id"], "by": q["by"], "at": q["at"]})
     return out[:ADD_SLIDES_MAX]
+
+
+_PERSON = re.compile(r"human:\S{1,120}")
+_TYPE = re.compile(r"[a-z_]{1,40}")
+#: The most slide types one deck has written on request (engine deck.lineup.WRITES_MAX).
+WRITE_SLIDES_MAX = 6
+
+
+def _asked(q) -> bool:
+    return isinstance(q, dict) and isinstance(q.get("by"), str) and bool(_PERSON.fullmatch(q["by"])) \
+        and isinstance(q.get("at"), str) and bool(q["at"].strip()) and len(q["at"]) <= 64
+
+
+def lineup_of(run: dict) -> dict | None:
+    """deck-lineup-ui: the person's line-up from the storyline sign-off, ``run.lineup_choice {type, lineup: [slide types], by, at}``, sent
+    on every build as ``lineup`` (the engine presents exactly that, and leaves out, with why, one made for another deck type). A choice
+    that is not a list of slide types by a person at a time is left out, so it never stops the deck from building."""
+    lc = run.get("lineup_choice")
+    if not (_asked(lc) and isinstance(lc.get("lineup"), list) and 0 < len(lc["lineup"]) <= ADD_SLIDES_MAX
+            and all(isinstance(t, str) and _TYPE.fullmatch(t) for t in lc["lineup"])):
+        return None
+    return {**({"type": lc["type"]} if isinstance(lc.get("type"), str) and _TYPE.fullmatch(lc["type"]) else {}),
+            "lineup": list(lc["lineup"]), "by": lc["by"], "at": lc["at"]}
+
+
+def move_out_of(run: dict) -> list:
+    """deck-lineup-ui: the person's Move out asks on presented slides, ``run.move_out [{id, by, at}]`` (the reverse of Make this slide),
+    sent on every build as ``move_out`` (those three keys only); a bad entry is left out, the first ask for an id kept."""
+    out, seen = [], set()
+    for q in run.get("move_out") if isinstance(run.get("move_out"), list) else []:
+        if not (_asked(q) and isinstance(q.get("id"), str) and _RESERVE_ID.match(q["id"]) and q["id"] not in seen):
+            continue
+        seen.add(q["id"])
+        out.append({"id": q["id"], "by": q["by"], "at": q["at"]})
+    return out[:ADD_SLIDES_MAX]
+
+
+def write_slides_of(run: dict) -> list:
+    """deck-lineup-ui: Add a slide, ``run.write_slides [{type, by, at}]``: the slide types the person asked to have written, sent on every
+    build as ``write_slides``; the engine writes each once (live only) and presents it. A bad entry is left out, the first ask for a type kept."""
+    out, seen = [], set()
+    for q in run.get("write_slides") if isinstance(run.get("write_slides"), list) else []:
+        if not (_asked(q) and isinstance(q.get("type"), str) and _TYPE.fullmatch(q["type"]) and q["type"] not in seen):
+            continue
+        seen.add(q["type"])
+        out.append({"type": q["type"], "by": q["by"], "at": q["at"]})
+    return out[:WRITE_SLIDES_MAX]
 
 
 def with_production(data: dict, pu) -> dict:
@@ -270,6 +327,17 @@ def members_of(clan) -> dict | None:
     return out if out.get("facts") or out.get("findings") else None
 
 
+def research_upstream_of(clan) -> dict | None:
+    """deck-carry G3: ``{id, data: {report?, asks?}}``, the Research document the Deck carries as the host sends it beside the index
+    (``clan.research_upstream``, cut to its report and the person's questions), for the engine: answered questions in the report become
+    evidence lines, its confirm and not-researched lists open questions. None when there is none; anything else is dropped."""
+    ru = (clan or {}).get("research_upstream") if isinstance(clan, dict) else None
+    if not (isinstance(ru, dict) and isinstance(ru.get("id"), str) and ru["id"] and isinstance(ru.get("data"), dict)):
+        return None
+    data = {k: ru["data"][k] for k in ("report", "asks") if isinstance(ru["data"].get(k), dict)}
+    return {"id": ru["id"], "data": data} if data else None
+
+
 #: The most logo bytes (base64) a Brand Clan carries to the engine (the host caps the files at 4 MB; base64 adds a third).
 BRAND_LOGOS_MAX = 6 * 1024 * 1024
 BRAND_EXAMPLES_MAX = 24 * 1024 * 1024
@@ -355,24 +423,149 @@ def documents_of(inputs: dict, clan=None) -> list:
 
 
 #: What the engine reads of a gate request (deck-gate-edits); the app's status stays in the document.
-REQUEST_KEYS = ("id", "gate", "kind", "by", "at", "note", "own")
+REQUEST_KEYS = ("id", "gate", "kind", "by", "at", "note", "own", "beats", "proposition")   # beats, proposition: gate 1's rewrite around the person's edits
 
 
 def requests_of(run: dict) -> list:
-    """The waiting gate requests that carry an id (retry, own idea), as the engine takes them; a request without an id is a record only."""
+    """The waiting gate requests that carry an id (retry, own idea, gate 1's rewrite around the person's edits), as the engine takes them; a request without an id is a record only."""
     out = []
     for q in run.get("gate_requests") or []:
-        if isinstance(q, dict) and q.get("status") == "waiting" and isinstance(q.get("id"), str) and q["id"] and q.get("kind") in ("retry", "own"):
+        if isinstance(q, dict) and q.get("status") == "waiting" and isinstance(q.get("id"), str) and q["id"] and q.get("kind") in ("retry", "own", "edit"):
             out.append({k: q[k] for k in REQUEST_KEYS if k in q})
+    return out
+
+
+#: deck-simple-page: the parts the person asked to be written fresh rather than reused from a source (inputs.fresh_parts), in this order.
+FRESH_PARTS = ("story", "idea", "exec", "plan", "case")
+#: The same parts as the engine names them (engine/deck/sourced.py FRESH_PARTS, which refuses any other name with a 400): the page and the
+#: document say story and exec, the engine storyline and executions. Translated once, here, as the request is built.
+ENGINE_PART = {"story": "storyline", "idea": "idea", "exec": "executions", "plan": "plan", "case": "case"}
+#: The research the deck carries as its own members (facts, findings), named in inputs.exclude_upstream when the person unticks Research.
+RESEARCH_TOKEN = "research"
+EXCLUDE_MAX = 64
+
+
+def exclusions_of(inputs: dict) -> list:
+    """``inputs.exclude_upstream``: the sources the person unticked on Start, as they wrote them, each once: an upstream document's id,
+    ``research`` (the research members), or ``<Territories id>#<route id>`` (one greenlit route). Anything that is not a short string is dropped."""
+    out = []
+    for x in inputs.get("exclude_upstream") if isinstance(inputs.get("exclude_upstream"), list) else []:
+        if isinstance(x, str) and x.strip() and len(x) <= 240 and x.strip() not in out:
+            out.append(x.strip())
+    return out[:EXCLUDE_MAX]
+
+
+def fresh_parts_of(inputs: dict) -> list:
+    """``inputs.fresh_parts``: the parts to write fresh, those of FRESH_PARTS only, in that order."""
+    v = inputs.get("fresh_parts")
+    want = set(x for x in v if isinstance(x, str)) if isinstance(v, list) else set()
+    return [p for p in FRESH_PARTS if p in want]
+
+
+def _without_routes(doc: dict, routes: set) -> dict | None:
+    """A Territories document without the routes the person unticked: out of ``greenlit`` and every send's ``territory_ids``; None when no
+    route the deck would read is left (the document is then left out whole)."""
+    greenlit = [g for g in doc.get("greenlit") or [] if not (isinstance(g, dict) and g.get("territory_id") in routes)]
+    sends = []
+    for x in doc.get("sends") or []:
+        if isinstance(x, dict) and isinstance(x.get("territory_ids"), list):
+            x = {**x, "territory_ids": [t for t in x["territory_ids"] if t not in routes]}
+        sends.append(x)
+    live = [g.get("territory_id") for g in greenlit if isinstance(g, dict)] + [t for x in sends if isinstance(x, dict) and x.get("to") == "deck-maker" for t in x.get("territory_ids") or []]
+    return {**doc, "greenlit": greenlit, "sends": sends} if live else None
+
+
+def without_excluded(clan: dict, ex: list) -> dict:
+    """The document as the engine is sent it, without the sources the person unticked (deck-simple-page): an excluded id leaves
+    ``data.upstream`` and the side copies the host sends (``brief_upstream``, ``territories_upstream``, ``production_upstream``,
+    ``brand_upstream``); ``research`` leaves the research members (facts, findings, sources); ``<id>#<route>`` leaves that route of a
+    Territories document, and the document when none is left. Nothing else changes; the document itself is never written."""
+    if not ex or not isinstance(clan, dict):
+        return clan
+    docs = {x for x in ex if "#" not in x and x != RESEARCH_TOKEN}
+    routes: dict = {}
+    for x in ex:
+        if "#" in x:
+            d, r = x.split("#", 1)
+            routes.setdefault(d, set()).add(r)
+    out = dict(clan)
+    data = dict(ctx_data(clan) or {})
+    up = data.get("upstream") if isinstance(data.get("upstream"), dict) else None
+    if up is not None:
+        kept = {}
+        for k, v in up.items():
+            if k in docs:
+                continue
+            if k in routes and is_territories(v):
+                v = _without_routes(v, routes[k])
+                if v is None:
+                    continue
+            kept[k] = v
+        data["upstream"] = kept
+    out["data"] = data
+    for key in ("brief_upstream", "territories_upstream", "production_upstream", "brand_upstream", "research_upstream"):
+        side = out.get(key)
+        sid = side.get("id") if isinstance(side, dict) else None
+        if sid in docs:
+            out.pop(key, None)
+        elif key == "territories_upstream" and sid in routes and is_territories(side.get("data")):
+            v = _without_routes(side["data"], routes[sid])
+            if v is None:
+                out.pop(key, None)
+            else:
+                out[key] = {**side, "data": v}
+    if RESEARCH_TOKEN in ex:
+        for key in ("facts", "findings", "sources", "research_upstream"):   # deck-carry G3: the research's report and questions too
+            out.pop(key, None)
+        # PR 434 review: research also rides inside an attached brief, as the evidence of each how-to-win point (engine inputs.py
+        # brief_from_data reads capture.how_to_win[].evidence). It leaves with the rest. The brief's own carried copy of its research
+        # (its data.upstream) stays: the engine reads it only to check the Confidential marks on it, never as content, and a mark
+        # naming a document the deck does not hold refuses the build.
+        ups = out["data"].get("upstream")
+        if isinstance(ups, dict):
+            out["data"]["upstream"] = {k: (_without_evidence(v) if isinstance(v, dict) and any(f in v for f in BRIEF_KEYS) else v)
+                                       for k, v in ups.items()}
+        bu = out.get("brief_upstream")
+        if isinstance(bu, dict) and isinstance(bu.get("data"), dict):
+            out["brief_upstream"] = {**bu, "data": _without_evidence(bu["data"])}
+    return out
+
+
+def _without_evidence(brief: dict) -> dict:
+    """A brief's data without the research quoted as its how-to-win points' evidence (``capture.how_to_win[].evidence``); the points stay."""
+    cap = brief.get("capture")
+    htw = cap.get("how_to_win") if isinstance(cap, dict) else None
+    if not isinstance(htw, list):
+        return brief
+    return {**brief, "capture": {**cap, "how_to_win": [{k: v for k, v in h.items() if k != "evidence"} if isinstance(h, dict) else h
+                                                        for h in htw]}}
+
+
+def intake_answers_of(data: dict) -> dict:
+    """``intake.answers`` as the page writes them ({qid: {text | option_id, at, skipped?}}), the null-cleared keys of a merge patch dropped."""
+    it = data.get("intake") if isinstance(data.get("intake"), dict) else {}
+    ans = it.get("answers") if isinstance(it.get("answers"), dict) else {}
+    out = {}
+    for qid, a in ans.items():
+        if isinstance(qid, str) and isinstance(a, dict):
+            row = {k: a[k] for k in ("text", "option_id", "at") if isinstance(a.get(k), str)}
+            if a.get("skipped") is True:
+                row["skipped"] = True
+            if row:
+                out[qid] = row
     return out
 
 
 def start(req, caps, settings, jid):
     """Validate now (a 400 before any job, a 503 with no engine); build the job (the caller starts it)."""
-    data = marks.without_internal_upstream(with_brief(with_territories(with_production(ctx_data(req.clan), (req.clan or {}).get("production_upstream")), (req.clan or {}).get("territories_upstream")), (req.clan or {}).get("brief_upstream")))   # Internal only parts never reach the engine
+    inputs0 = (ctx_data(req.clan) or {}).get("inputs")
+    inputs0 = inputs0 if isinstance(inputs0, dict) else {}
+    excluded, fresh = exclusions_of(inputs0), fresh_parts_of(inputs0)
+    sent = without_excluded(req.clan, excluded)   # deck-simple-page: the unticked sources never reach the engine
+    data = marks.without_internal_upstream(with_brief(with_territories(with_production(ctx_data(sent), (sent or {}).get("production_upstream")), (sent or {}).get("territories_upstream")), (sent or {}).get("brief_upstream")))   # Internal only parts never reach the engine
     inputs = data.get("inputs") if isinstance(data.get("inputs"), dict) else {}
     prompt = inputs.get("prompt") if isinstance(inputs.get("prompt"), dict) else {}
-    docs = documents_of(inputs, req.clan)
+    docs = documents_of(inputs, sent)
     if not str(prompt.get("text") or "").strip() and not docs:   # package 60: a readable document alone builds a polished deck of it
         raise bad("give the deck something to build from: write what the deck is for, or attach a document it can read")
     port = eng.port_for(settings)
@@ -384,20 +577,23 @@ def start(req, caps, settings, jid):
             "inputs": {"prompt": {k: prompt.get(k) or "" for k in ("text", "client", "project", "agency")},
                        "kind": inputs.get("kind") or "agency", "format": inputs.get("format") or "pitch"},
             "approvals": approvals, "render": bool(getattr(settings, "deck_render", True)),
-            "marks": marks_of(data, ((req.clan or {}).get("decision_chain") or {}).get("decisions") or [])}
+            "marks": marks_of(data, ((sent or {}).get("decision_chain") or {}).get("decisions") or [])}
     prod = inputs.get("production") if isinstance(inputs.get("production"), dict) else {}
     if re.fullmatch(r"(sha256:)?[0-9a-f]{64}", str(prod.get("sha256") or "")):   # the person's Production file (attach_production), on every build
         body["inputs"]["production"] = {"sha256": str(prod["sha256"]).removeprefix("sha256:"), "fetch": prod.get("fetch") is True,
                                         "look": prod.get("look") is True}
     if docs:   # packages 58, 61: the attached files (kept words, or the bytes the host sent), as sources the engine reads (--doc)
         body["documents"] = docs
-    members = members_of(req.clan)
+    members = members_of(sent)
     if members:   # the research this deck carries: the engine's evidence (and its panel) knows it, not only the prompt
         body["members"] = members
+    ru = research_upstream_of(sent)
+    if ru:   # deck-carry G3: the research's report and the person's questions (never when Research is unticked: without_excluded took it out)
+        body["research_upstream"] = ru
     bu = brief_upstream_of(data)
     if bu:   # spun off a brief: the engine builds from its fields (and a Production project's brief yields to it)
         body["brief_upstream"] = bu
-    bc = brand_upstream_of(req.clan)
+    bc = brand_upstream_of(sent)
     if bc:   # the Brand Clan the deck wears, with its logo files (acceptance A60): the engine dresses the deck from it
         body["brand_upstream"] = bc
     pu = production_upstream_of(data)
@@ -423,6 +619,9 @@ def start(req, caps, settings, jid):
     asks = requests_of(run)
     if asks:   # deck-gate-edits: the person's retry or own idea, each with an id: the engine acts on each once and reports run.human
         body["requests"] = asks
+    ia = intake_answers_of(data)
+    if ia:   # G1/G2 UAT: the person's answers to the intake questions and supply cards (intake.answers) feed the build (--answers)
+        body["intake_answers"] = ia
     dt = deck_type_of(inputs)
     if dt:   # deck-types: the person's pick on the type picker (and any new writing they confirmed): the engine builds that type, not the kind's default
         body["inputs"]["deck_type"] = dt
@@ -437,12 +636,24 @@ def start(req, caps, settings, jid):
     mp = make_pictures_of(data)
     if mp is not None:   # deck-picture-controls: the gap-fill switch (absent: the engine's default, on)
         body.setdefault("look", {})["make_pictures"] = mp
+    lays, lkeys = layouts_of(data)
+    if lays:   # G3 57: the person's layout picks (Booth, Layout), with each slide's identity across builds; the engine draws them
+        body.setdefault("look", {})["layouts"] = lays
+        if lkeys:
+            body["look"]["layout_keys"] = lkeys
     cr = picture_cap_raise_of(run)
     if cr is not None:   # the person's one raise of the picture limit: the engine checks it (by, at, usd <= 1.00) and records it once
         body["picture_cap_raise"] = cr
     make = add_slides_of(run)
     if make:   # package 40: the held-back slides the person asked to be made; the engine builds them in, never past 15 presented
         body["add_slides"] = make
+    lu, mo, ws = lineup_of(run), move_out_of(run), write_slides_of(run)
+    if lu:   # deck-lineup-ui: the line-up the person approved at the storyline sign-off
+        body["lineup"] = lu
+    if mo:   # deck-lineup-ui: Move out, the presented slides the person sent back beside the deck
+        body["move_out"] = mo
+    if ws:   # deck-lineup-ui: Add a slide, the slide types the person asked to have written
+        body["write_slides"] = ws
     if inputs.get("text_mode") in ("condense", "preserve"):   # the person's choice: condense lets the repair loop move points to the notes and shorten
         body["inputs"]["text_mode"] = inputs["text_mode"]
     if isinstance(data.get("review"), dict) and data["review"]:   # the person's whole review (pictures, picture actions in review.pictures, and pins): the picture step reads it, the engine takes the pins from it
@@ -452,6 +663,13 @@ def start(req, caps, settings, jid):
     vouched = vouched_of(data)
     if vouched:   # editable Deck slides (package 65): I vouch for it on a line, carried in the review so the engine's checks read it
         body["review"] = {**(body.get("review") or {}), "vouched": vouched}
+    if excluded:   # deck-simple-page: what the person left out, sent as written (the engine keys its run on it and drops the same)
+        body["inputs"]["exclude_upstream"] = excluded
+    if fresh:   # deck-simple-page: the parts to write fresh instead of reusing what a source says
+        body["inputs"]["fresh_parts"] = [ENGINE_PART[p] for p in fresh]
+    rest = inputs.get("rest_fresh")
+    if isinstance(rest, str) and re.fullmatch(r"[0-9a-f]{8,32}", rest):   # Write the rest fresh: the stopped build's id (run.error.segment); the engine acts on it once
+        body["rest_fresh"] = rest
     approver = str((((inputs.get("pictures") or {}).get("approval") or {}).get("user")) or "")
     if approver:
         body["approver"] = approver

@@ -1122,7 +1122,7 @@ async fn settle_job(
     )
     .await;
     for e in &resp.events {
-        ctx.events.publish(&tenant, e);
+        ctx.events.publish_for_doc(&tenant, e, id.as_str());
     }
     let reply: Value = serde_json::from_slice(&resp.body).unwrap_or(Value::Null);
     let lost = reply["data"]["error"]["type"] == "unknown_job"

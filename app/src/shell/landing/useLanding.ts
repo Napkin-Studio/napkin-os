@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addClient, adoptNames, loadArchived, loadLegacy, loadLanding, renameClient, setArchived, type LandingData, type LandingHost, type ManageHost } from './store'
-import { makeSettler, type SettleHost } from './settle'
+import { makeSettler, markOpen, type SettleHost } from './settle'
 import type { StreamHost } from '../stream'
 import { followLanding, leanRead, pollEvery, somethingRuns } from './push'
 import type { ClientMaterial, ClientRecord, LegacyName } from '../../host'
@@ -42,7 +42,8 @@ export function useLanding(host: LandingHost & ManageHost & SettleHost & StreamH
   // Jobs that finished after their page closed land on the next read (settle.ts).
   const settler = useMemo(() => makeSettler(host), [host])
   const open = useRef<string | null>(openPath)
-  useEffect(() => { open.current = openPath }, [openPath])
+  useEffect(() => { open.current = openPath; markOpen(openPath) }, [openPath])
+  useEffect(() => () => markOpen(null), [])
   // Push (features/catalog-push): whether the stream is live, and whether a read may keep the last apps and clients.
   const [live, setLive] = useState(false)
   const lean = useRef(false)
@@ -60,6 +61,7 @@ export function useLanding(host: LandingHost & ManageHost & SettleHost & StreamH
       last.current = d
       setData(d)
       setState('ready')
+      markOpen(open.current)   // still open here: another tab's desk leaves its jobs to this page
       void settler.settle(d.items, open.current)
     } catch {
       if (n !== seq.current) return

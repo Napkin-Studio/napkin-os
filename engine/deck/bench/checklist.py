@@ -774,7 +774,8 @@ def p_assets_resolve(r: Run) -> dict:
         return x
     assets = r.deck.get("assets") or {}
     client = (r.deck.get("meta") or {}).get("audience") == "client"
-    slots = [x for x in r.image_slots() if not client or _approved(x[2])]   # a client folder holds only the approved pictures it draws
+    slots = [x for x in r.image_slots() if (not client or _approved(x[2])) and images.may_draw(x[2], assets)]   # only what a render draws:
+    # a client folder holds only the approved pictures; no folder holds a flagged or unchecked one (images.may_draw)
     if not slots:
         return na("a client build with no approved picture: nothing is drawn, so no file is expected")
     where = (lambda rec: images.derived_path(rec)) if client else (lambda rec: rec.get("file") or "\0")   # a client folder holds the derived JPEGs only

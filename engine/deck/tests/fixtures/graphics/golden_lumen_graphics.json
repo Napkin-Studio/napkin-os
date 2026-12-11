@@ -49,8 +49,11 @@
    "icons": []
   },
   "s12": {
-   "layout": "cards",
-   "icons": []
+   "layout": "numbered_points",
+   "icons": [
+    "house",
+    "droplet"
+   ]
   },
   "s13": {
    "layout": "territory",
@@ -69,7 +72,7 @@
    "icons": []
   },
   "s17": {
-   "layout": "cards",
+   "layout": "statement_quote",
    "icons": []
   },
   "s18": {

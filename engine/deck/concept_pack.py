@@ -15,6 +15,8 @@ import json
 import re
 from pathlib import Path
 
+from . import images
+
 VERSION = 1
 #: The manifesto's length stage d is asked for (words), and what the pack checks.
 MANIFESTO_WORDS = (120, 180)
@@ -104,7 +106,7 @@ def _idea_picture(deck: dict) -> str | None:
                 continue
             for v in (s.get("slots") or {}).values():
                 im = (v or {}).get("image") or {}
-                a = assets.get(im.get("asset")) if im.get("status") in ("made", "approved") else None
+                a = assets.get(im.get("asset")) if im.get("status") in ("made", "approved") and images.may_draw(im, assets) else None   # never a flagged or unchecked picture
                 if a and a.get("file"):
                     return a["file"]
     return None

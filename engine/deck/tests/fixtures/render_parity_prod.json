@@ -1,7 +1,7 @@
 {
  "agency_pitch": {
-  "html_sha256": "df5cb0ee21cf5d54c9f0f5e351dccacfe5f5df1c0b0babcaf9fefb06981f5021",
-  "layouts_sha256": "d035146fa521ea1124c195c4e6da15a7585e49adea206201bf72c8ae599f2102",
+  "html_sha256": "5c63ca9fc96df00cd935511b028216b192c74c785398687122cbdca4af11213e",
+  "layouts_sha256": "567880fc55e459bb20dbcfad41476c00fcf7e527b41766b31a163c9b939546f0",
   "pptx": [
    [
     [
@@ -106,24 +106,24 @@
      "What the brief doesn't tell us"
     ],
     [
-     "Hairline",
-     "Connector",
-     [
-      0.69,
-      3.76,
-      0.0,
-      0.96
-     ],
-     null
-    ],
-    [
-     "slot:points",
+     "Accent bar",
      "Shape",
      [
-      0.97,
-      3.76,
-      8.22,
-      0.96
+      0.65,
+      2.05,
+      0.14,
+      4.61
+     ],
+     ""
+    ],
+    [
+     "slot:statement",
+     "Shape",
+     [
+      1.1,
+      2.0,
+      11.58,
+      4.66
      ],
      "What budget should the work fit, even as a range?"
     ],
@@ -196,95 +196,73 @@
      "What has to change, by how much and by when"
     ],
     [
-     "Rectangle 5",
+     "Accent bar",
      "Shape",
      [
       0.65,
-      1.73,
-      4.6,
-      5.02
+      2.05,
+      1.2,
+      0.12
      ],
      ""
     ],
     [
-     "Hairline",
-     "Connector",
-     [
-      0.69,
-      1.73,
-      0.0,
-      5.02
-     ],
-     null
-    ],
-    [
-     "Caption",
+     "slot:figure",
      "Shape",
      [
-      1.05,
-      3.11,
-      3.8,
-      0.22
+      0.65,
+      2.3,
+      4.05,
+      0.35
      ],
-     "THE TARGET"
+     "The target"
     ],
     [
-     "TextBox 8",
+     "slot:figure",
      "Shape",
      [
-      1.05,
-      3.41,
-      3.8,
-      1.04
+      0.65,
+      2.75,
+      4.05,
+      2.74
      ],
      "5%"
     ],
     [
-     "Caption",
+     "slot:figure",
      "Shape",
      [
-      1.05,
-      4.75,
-      3.8,
-      0.22
+      0.65,
+      5.69,
+      4.05,
+      0.91
      ],
-     "BY WHEN"
-    ],
-    [
-     "TextBox 10",
-     "Shape",
-     [
-      1.05,
-      5.02,
-      3.8,
-      0.35
-     ],
-     "in 12 months"
+     "By when\nin 12 months"
     ],
     [
      "Hairline",
      "Connector",
      [
-      5.54,
-      1.73,
+      4.95,
+      2.05,
       0.0,
-      5.02
+      4.55
      ],
      null
     ],
     [
-     "slot:points",
+     "slot:note",
      "Shape",
      [
-      5.82,
-      1.73,
-      6.86,
-      5.02
+      5.25,
+      2.32,
+      7.43,
+      4.02
      ],
-     "Cut household use by 5% in 12 months"
+     "Cut household use by 5% in 12 months"
     ],
     [
-     "Rectangle 13",
+     "Rectangle 11",
      "Shape",
      [
       0.65,
@@ -400,9 +378,9 @@
      "Shape",
      [
       0.85,
-      4.63,
+      4.4,
       3.94,
-      1.96
+      2.19
      ],
      "I care about water, I just never think about it.\nIllustrative line, not a verbatim."
     ],
@@ -411,9 +389,9 @@
      "Shape",
      [
       5.97,
-      2.53,
+      1.71,
       6.52,
-      0.56
+      0.84
      ],
      "To agree."
     ],
@@ -422,7 +400,7 @@
      "Connector",
      [
       5.97,
-      3.69,
+      3.15,
       6.52,
       0.0
      ],
@@ -433,9 +411,9 @@
      "Shape",
      [
       5.97,
-      4.29,
+      3.75,
       6.52,
-      1.08
+      2.44
      ],
      "The brief names the gap between caring and connecting."
     ],
@@ -519,18 +497,29 @@
      "Households who never think about the tap"
     ],
     [
-     "slot:lead",
+     "Accent bar",
      "Shape",
      [
       0.65,
-      4.02,
-      7.4,
-      0.43
+      2.05,
+      0.14,
+      4.61
      ],
-     "Adults 25 to 54 in the Lumen Water region."
+     ""
     ],
     [
-     "Rectangle 6",
+     "slot:statement",
+     "Shape",
+     [
+      1.1,
+      2.0,
+      11.58,
+      4.66
+     ],
+     "Adults 25 to 54 in the Lumen Water region."
+    ],
+    [
+     "Rectangle 7",
      "Shape",
      [
       0.65,
@@ -628,7 +617,7 @@
       11.63,
       1.75
      ],
-     "Water is something I look after"
+     "Water is something I look after"
     ],
     [
      "StopLine",
@@ -914,9 +903,9 @@
      "Shape",
      [
       0.65,
-      1.9,
-      6.9,
-      1.51
+      1.51,
+      6.35,
+      2.71
      ],
      "Every drop has a story."
     ],
@@ -924,10 +913,10 @@
      "Hairline",
      "Connector",
      [
-      8.49,
-      1.9,
+      7.94,
+      1.51,
       0.0,
-      2.06
+      5.16
      ],
      null
     ],
@@ -935,10 +924,10 @@
      "TextBox 6",
      "Shape",
      [
-      8.77,
-      1.9,
-      3.91,
-      2.06
+      8.22,
+      1.51,
+      4.46,
+      5.16
      ],
      "Each household sees its own water story.\nIt links the tap to the person."
     ],
@@ -1072,9 +1061,9 @@
      "Shape",
      [
       0.65,
-      3.0,
+      3.78,
       3.69,
-      1.24
+      1.6
      ],
      "Agree 'Every drop has a story' as the campaign platform."
     ],
@@ -1094,18 +1083,18 @@
      "Shape",
      [
       5.04,
-      3.0,
-      7.01,
-      0.35
+      3.79,
+      7.44,
+      1.04
      ],
-     "Which alternatives are you weighing against this work?"
+     "Which alternatives are you weighing against this work?"
     ],
     [
      "Hairline",
      "Connector",
      [
       4.84,
-      3.45,
+      4.93,
       7.84,
       0.0
      ],
@@ -1116,9 +1105,9 @@
      "Shape",
      [
       5.04,
-      3.55,
-      7.01,
-      0.35
+      5.03,
+      7.44,
+      0.54
      ],
      "Which risks do you already see?"
     ],
@@ -1238,8 +1227,8 @@
   ]
  },
  "credentials": {
-  "html_sha256": "0d02d520602e00787fb2d42a6a5c2b8229955d1a00a5d2ca2ac50347ab962ee6",
-  "layouts_sha256": "6fbf121983f1dc62c74b8046254e4cdbbb8a2cc00426d8dc66adefb4841e8400",
+  "html_sha256": "0b13cdb894e0cf2fef604d80235ffaddf9e1d889dfb634ab2ce6ecaec7a55c3f",
+  "layouts_sha256": "059fecbbda3f86b11c198d4af1e2f8b18a2f76873b72eb7d9eaa44c79ecdea7d",
   "pptx": [
    [
     [
@@ -1296,6 +1285,505 @@
       0.3
      ],
      "1"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
+    ]
+   ],
+   [
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.5,
+      12.03,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Band",
+     "Shape",
+     [
+      0.65,
+      0.54,
+      12.03,
+      0.24
+     ],
+     "Team and work"
+    ],
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.84,
+      12.03,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.94,
+      12.03,
+      0.64
+     ],
+     "For you to fill: the team you would work with"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      0.65,
+      1.73,
+      3.84,
+      5.02
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      0.9,
+      1.93,
+      1.67,
+      0.25
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      3.14,
+      1.89,
+      1.15,
+      0.3
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      3.14,
+      1.89,
+      1.15,
+      0.3
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      0.9,
+      2.28,
+      3.34,
+      4.27
+     ],
+     "Proposed (not given by the client): each person's name and role on this account. To confirm: who does the day-to-day work."
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      4.74,
+      1.73,
+      3.84,
+      5.02
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      4.99,
+      1.93,
+      1.67,
+      0.25
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      7.24,
+      1.89,
+      1.15,
+      0.3
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      7.24,
+      1.89,
+      1.15,
+      0.3
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      4.99,
+      2.28,
+      3.34,
+      4.27
+     ],
+     "Proposed (not given by the client): the experience each brings to a brief like this. To confirm: what each has done before."
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      8.84,
+      1.73,
+      3.84,
+      5.02
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      9.09,
+      1.93,
+      1.67,
+      0.25
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      11.33,
+      1.89,
+      1.15,
+      0.3
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      11.33,
+      1.89,
+      1.15,
+      0.3
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      9.09,
+      2.28,
+      3.34,
+      4.27
+     ],
+     "Proposed (not given by the client): who will be in the room at the meeting. To confirm: who presents."
+    ],
+    [
+     "Rectangle 20",
+     "Shape",
+     [
+      0.65,
+      6.9,
+      12.03,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      12.1,
+      7.0,
+      0.58,
+      0.3
+     ],
+     "2"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
+    ]
+   ],
+   [
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.5,
+      12.03,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Band",
+     "Shape",
+     [
+      0.65,
+      0.54,
+      12.03,
+      0.24
+     ],
+     "Our work"
+    ],
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.84,
+      12.03,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.94,
+      7.46,
+      1.24
+     ],
+     "For you to fill: who we are and work like this we have done"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      0.65,
+      2.33,
+      3.84,
+      4.42
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      0.9,
+      2.53,
+      1.67,
+      0.25
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      3.14,
+      2.49,
+      1.15,
+      0.3
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      3.14,
+      2.49,
+      1.15,
+      0.3
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      0.9,
+      2.88,
+      3.34,
+      3.67
+     ],
+     "Proposed (not given by the client): a line on who the agency is. To confirm: how the agency describes itself."
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      4.74,
+      2.33,
+      3.84,
+      4.42
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      4.99,
+      2.53,
+      1.67,
+      0.25
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      7.24,
+      2.49,
+      1.15,
+      0.3
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      7.24,
+      2.49,
+      1.15,
+      0.3
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      4.99,
+      2.88,
+      3.34,
+      3.67
+     ],
+     "Proposed (not given by the client): a comparable piece of work, with its results. To confirm: which campaign and what it achieved."
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      8.84,
+      2.33,
+      3.84,
+      4.42
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      9.09,
+      2.53,
+      1.67,
+      0.25
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      11.33,
+      2.49,
+      1.15,
+      0.3
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      11.33,
+      2.49,
+      1.15,
+      0.3
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      9.09,
+      2.88,
+      3.34,
+      3.67
+     ],
+     "Proposed (not given by the client): a second comparable piece of work, with its results. To confirm: which campaign and what it achieved."
+    ],
+    [
+     "Rectangle 20",
+     "Shape",
+     [
+      0.65,
+      6.9,
+      12.03,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      12.1,
+      7.0,
+      0.58,
+      0.3
+     ],
+     "3"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -1359,9 +1847,9 @@
      "Shape",
      [
       0.85,
-      1.97,
+      2.4,
       11.63,
-      2.6
+      1.75
      ],
      "The real question is how busy families choose a quick dinner"
     ],
@@ -1370,7 +1858,7 @@
      "Shape",
      [
       0.85,
-      4.93,
+      4.5,
       7.89,
       0.6
      ],
@@ -1393,7 +1881,7 @@
      [
       6.2,
       7.0,
-      5.6,
+      4.55,
       0.3
      ],
      "Sources [1]  (appendix)"
@@ -1407,7 +1895,18 @@
       0.58,
       0.3
      ],
-     "2"
+     "4"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -1445,185 +1944,40 @@
      null
     ],
     [
-     "Hairline",
-     "Connector",
-     [
-      0.65,
-      1.15,
-      0.0,
-      5.6
-     ],
-     null
-    ],
-    [
-     "Hairline",
-     "Connector",
-     [
-      5.64,
-      1.15,
-      0.0,
-      5.6
-     ],
-     null
-    ],
-    [
-     "Hairline",
-     "Connector",
-     [
-      12.68,
-      1.15,
-      0.0,
-      5.6
-     ],
-     null
-    ],
-    [
-     "Title",
-     "Shape",
-     [
-      0.85,
-      1.3,
-      4.52,
-      1.93
-     ],
-     "A quick dinner has to feel like a good choice too"
-    ],
-    [
-     "slot:figure",
-     "Shape",
-     [
-      0.85,
-      4.75,
-      4.52,
-      1.85
-     ],
-     "I want it fast, and I still want to feel I did right by them.\nIllustrative line, not a verbatim."
-    ],
-    [
-     "slot:points",
-     "Shape",
-     [
-      5.97,
-      2.53,
-      6.52,
-      0.56
-     ],
-     "To agree."
-    ],
-    [
-     "Hairline",
-     "Connector",
-     [
-      5.97,
-      3.69,
-      6.52,
-      0.0
-     ],
-     null
-    ],
-    [
-     "slot:points",
-     "Shape",
-     [
-      5.97,
-      4.29,
-      6.52,
-      1.08
-     ],
-     "Ardent Foods makes frozen meals for busy families."
-    ],
-    [
-     "Rectangle 12",
-     "Shape",
-     [
-      0.65,
-      6.9,
-      12.03,
-      0.01
-     ],
-     ""
-    ],
-    [
-     "Footnotes",
-     "Shape",
-     [
-      6.2,
-      7.0,
-      5.6,
-      0.3
-     ],
-     "Sources [1]  (appendix)"
-    ],
-    [
-     "SlideNumber",
-     "Shape",
-     [
-      12.1,
-      7.0,
-      0.58,
-      0.3
-     ],
-     "3"
-    ]
-   ],
-   [
-    [
-     "BandRule",
-     "Connector",
-     [
-      0.65,
-      0.5,
-      12.03,
-      0.0
-     ],
-     null
-    ],
-    [
-     "Band",
-     "Shape",
-     [
-      0.65,
-      0.54,
-      12.03,
-      0.24
-     ],
-     "Audience"
-    ],
-    [
-     "BandRule",
-     "Connector",
-     [
-      0.65,
-      0.84,
-      12.03,
-      0.0
-     ],
-     null
-    ],
-    [
      "Title",
      "Shape",
      [
       0.65,
       0.94,
-      7.46,
-      1.24
+      12.03,
+      0.64
      ],
-     "Families with little time at the end of the day"
+     "Families with little time at the end of the day"
     ],
     [
-     "slot:lead",
+     "Accent bar",
      "Shape",
      [
       0.65,
-      4.32,
-      7.4,
-      0.43
+      3.44,
+      0.14,
+      1.53
+     ],
+     ""
+    ],
+    [
+     "slot:statement",
+     "Shape",
+     [
+      1.1,
+      3.39,
+      11.58,
+      1.58
      ],
      "Busy families."
     ],
     [
-     "Rectangle 6",
+     "Rectangle 7",
      "Shape",
      [
       0.65,
@@ -1639,7 +1993,7 @@
      [
       6.2,
       7.0,
-      5.6,
+      4.55,
       0.3
      ],
      "Sources [1]  (appendix)"
@@ -1653,7 +2007,18 @@
       0.58,
       0.3
      ],
-     "4"
+     "5"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -1754,7 +2119,185 @@
       0.58,
       0.3
      ],
-     "5"
+     "6"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
+    ]
+   ],
+   [
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.5,
+      12.03,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Band",
+     "Shape",
+     [
+      0.65,
+      0.54,
+      12.03,
+      0.24
+     ],
+     "Insight"
+    ],
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.84,
+      12.03,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Hairline",
+     "Connector",
+     [
+      0.65,
+      1.15,
+      0.0,
+      5.6
+     ],
+     null
+    ],
+    [
+     "Hairline",
+     "Connector",
+     [
+      5.64,
+      1.15,
+      0.0,
+      5.6
+     ],
+     null
+    ],
+    [
+     "Hairline",
+     "Connector",
+     [
+      12.68,
+      1.15,
+      0.0,
+      5.6
+     ],
+     null
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.85,
+      1.3,
+      4.52,
+      1.93
+     ],
+     "A quick dinner has to feel like a good choice too"
+    ],
+    [
+     "slot:figure",
+     "Shape",
+     [
+      0.85,
+      4.4,
+      3.94,
+      2.19
+     ],
+     "I want it fast, and I still want to feel I did right by them.\nIllustrative line, not a verbatim."
+    ],
+    [
+     "slot:points",
+     "Shape",
+     [
+      5.97,
+      1.71,
+      6.52,
+      0.84
+     ],
+     "To agree."
+    ],
+    [
+     "Hairline",
+     "Connector",
+     [
+      5.97,
+      3.15,
+      6.52,
+      0.0
+     ],
+     null
+    ],
+    [
+     "slot:points",
+     "Shape",
+     [
+      5.97,
+      3.75,
+      6.52,
+      2.44
+     ],
+     "Ardent Foods makes frozen meals for busy families."
+    ],
+    [
+     "Rectangle 12",
+     "Shape",
+     [
+      0.65,
+      6.9,
+      12.03,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "Footnotes",
+     "Shape",
+     [
+      6.2,
+      7.0,
+      4.55,
+      0.3
+     ],
+     "Sources [1]  (appendix)"
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      12.1,
+      7.0,
+      0.58,
+      0.3
+     ],
+     "7"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -1803,23 +2346,34 @@
      "What the brief doesn't tell us"
     ],
     [
-     "slot:points",
+     "Marker",
      "Shape",
      [
       0.65,
-      1.73,
-      3.84,
-      5.02
+      1.96,
+      0.62,
+      0.62
      ],
      ""
+    ],
+    [
+     "Marker number",
+     "Shape",
+     [
+      0.65,
+      1.96,
+      0.62,
+      0.62
+     ],
+     "01"
     ],
     [
      "Hairline",
      "Connector",
      [
-      0.65,
-      1.75,
-      3.84,
+      1.47,
+      2.27,
+      2.89,
       0.0
      ],
      null
@@ -1828,31 +2382,42 @@
      "slot:points",
      "Shape",
      [
-      0.9,
-      1.93,
-      3.34,
-      4.67
+      0.65,
+      2.88,
+      3.71,
+      3.84
      ],
      "What number should move, from what starting point, and by when?"
     ],
     [
-     "slot:points",
+     "Marker",
      "Shape",
      [
-      4.74,
-      1.73,
-      3.84,
-      5.02
+      4.81,
+      1.96,
+      0.62,
+      0.62
      ],
      ""
+    ],
+    [
+     "Marker number",
+     "Shape",
+     [
+      4.81,
+      1.96,
+      0.62,
+      0.62
+     ],
+     "02"
     ],
     [
      "Hairline",
      "Connector",
      [
-      4.74,
-      1.75,
-      3.84,
+      5.63,
+      2.27,
+      2.89,
       0.0
      ],
      null
@@ -1861,31 +2426,42 @@
      "slot:points",
      "Shape",
      [
-      4.99,
-      1.93,
-      3.34,
-      4.67
+      4.81,
+      2.88,
+      3.71,
+      3.08
      ],
      "What budget should the work fit, even as a range?"
     ],
     [
-     "slot:points",
+     "Marker",
      "Shape",
      [
-      8.84,
-      1.73,
-      3.84,
-      5.02
+      8.97,
+      1.96,
+      0.62,
+      0.62
      ],
      ""
+    ],
+    [
+     "Marker number",
+     "Shape",
+     [
+      8.97,
+      1.96,
+      0.62,
+      0.62
+     ],
+     "03"
     ],
     [
      "Hairline",
      "Connector",
      [
-      8.84,
-      1.75,
-      3.84,
+      9.79,
+      2.27,
+      2.89,
       0.0
      ],
      null
@@ -1894,15 +2470,15 @@
      "slot:points",
      "Shape",
      [
-      9.09,
-      1.93,
-      3.34,
-      4.67
+      8.97,
+      2.88,
+      3.71,
+      3.84
      ],
      "When should the work go live, and when will you decide?"
     ],
     [
-     "Rectangle 14",
+     "Rectangle 17",
      "Shape",
      [
       0.65,
@@ -1921,7 +2497,18 @@
       0.58,
       0.3
      ],
-     "6"
+     "8"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -1945,7 +2532,7 @@
       12.03,
       0.24
      ],
-     "Appendix"
+     "Questions"
     ],
     [
      "BandRule",
@@ -1964,29 +2551,40 @@
      [
       0.65,
       0.94,
-      7.46,
-      1.24
+      12.03,
+      0.64
      ],
-     "Questions we would settle in the first fortnight"
+     "Questions we would settle in the first fortnight"
     ],
     [
-     "slot:points",
+     "Marker",
      "Shape",
      [
       0.65,
-      2.33,
-      2.82,
-      4.42
+      2.02,
+      0.62,
+      0.62
      ],
      ""
+    ],
+    [
+     "Marker number",
+     "Shape",
+     [
+      0.65,
+      2.02,
+      0.62,
+      0.62
+     ],
+     "01"
     ],
     [
      "Hairline",
      "Connector",
      [
-      0.65,
-      2.35,
-      2.82,
+      1.47,
+      2.33,
+      4.97,
       0.0
      ],
      null
@@ -1995,31 +2593,42 @@
      "slot:points",
      "Shape",
      [
-      0.9,
-      2.53,
-      2.32,
-      4.07
+      0.65,
+      2.94,
+      5.79,
+      1.0
      ],
      "What should Ardent Foods decide after this meeting?"
     ],
     [
-     "slot:points",
+     "Marker",
      "Shape",
      [
-      3.72,
-      2.33,
-      2.82,
-      4.42
+      6.89,
+      2.02,
+      0.62,
+      0.62
      ],
      ""
+    ],
+    [
+     "Marker number",
+     "Shape",
+     [
+      6.89,
+      2.02,
+      0.62,
+      0.62
+     ],
+     "02"
     ],
     [
      "Hairline",
      "Connector",
      [
-      3.72,
-      2.35,
-      2.82,
+      7.71,
+      2.33,
+      4.97,
       0.0
      ],
      null
@@ -2028,31 +2637,42 @@
      "slot:points",
      "Shape",
      [
-      3.97,
-      2.53,
-      2.32,
-      4.07
+      6.89,
+      2.94,
+      5.79,
+      1.0
      ],
      "Who will be in the room, and who on your side does the day-to-day work?"
     ],
     [
-     "slot:points",
+     "Marker",
      "Shape",
      [
-      6.79,
-      2.33,
-      2.82,
-      4.42
+      0.65,
+      4.72,
+      0.62,
+      0.62
      ],
      ""
+    ],
+    [
+     "Marker number",
+     "Shape",
+     [
+      0.65,
+      4.72,
+      0.62,
+      0.62
+     ],
+     "03"
     ],
     [
      "Hairline",
      "Connector",
      [
-      6.79,
-      2.35,
-      2.82,
+      1.47,
+      5.03,
+      4.97,
       0.0
      ],
      null
@@ -2061,31 +2681,42 @@
      "slot:points",
      "Shape",
      [
-      7.04,
-      2.53,
-      2.32,
-      4.07
+      0.65,
+      5.64,
+      5.79,
+      1.0
      ],
-     "Who would work on this, and in what role? One person per line, for example: name, role."
+     "Who would work on this, and in what role?"
     ],
     [
-     "slot:points",
+     "Marker",
      "Shape",
      [
-      9.86,
-      2.33,
-      2.82,
-      4.42
+      6.89,
+      4.72,
+      0.62,
+      0.62
      ],
      ""
+    ],
+    [
+     "Marker number",
+     "Shape",
+     [
+      6.89,
+      4.72,
+      0.62,
+      0.62
+     ],
+     "04"
     ],
     [
      "Hairline",
      "Connector",
      [
-      9.86,
-      2.35,
-      2.82,
+      7.71,
+      5.03,
+      4.97,
       0.0
      ],
      null
@@ -2094,15 +2725,15 @@
      "slot:points",
      "Shape",
      [
-      10.11,
-      2.53,
-      2.32,
-      4.07
+      6.89,
+      5.64,
+      5.79,
+      0.52
      ],
-     "Which past cases would you show? One per line: the client, what you did, the result."
+     "Which past cases would you show?"
     ],
     [
-     "Rectangle 17",
+     "Rectangle 21",
      "Shape",
      [
       0.65,
@@ -2121,7 +2752,18 @@
       0.58,
       0.3
      ],
-     "7"
+     "9"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -2132,16 +2774,16 @@
       0.65,
       0.75,
       12.03,
-      1.75
+      0.9
      ],
-     "What we would like to agree today"
+     "What happens next"
     ],
     [
      "Hairline",
      "Connector",
      [
       0.65,
-      2.75,
+      1.9,
       12.03,
       0.0
      ],
@@ -2152,20 +2794,20 @@
      "Shape",
      [
       0.65,
-      3.0,
+      2.29,
       3.69,
-      0.84
+      4.04
      ],
-     "Agree the campaign platform."
+     "We would like to come back with a first point of view on your brief."
     ],
     [
      "Hairline",
      "Connector",
      [
       4.62,
-      3.0,
+      2.15,
       0.0,
-      3.75
+      4.61
      ],
      null
     ],
@@ -2174,9 +2816,9 @@
      "Shape",
      [
       5.04,
-      3.0,
-      7.01,
-      0.65
+      3.24,
+      7.44,
+      2.34
      ],
      "Answer the questions the brief leaves open, so the work can be finished."
     ],
@@ -2211,7 +2853,18 @@
       0.58,
       0.3
      ],
-     "8"
+     "10"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -2312,14 +2965,25 @@
       0.58,
       0.3
      ],
-     "9"
+     "11"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
     ]
    ]
   ]
  },
  "investor_seed": {
-  "html_sha256": "9b440fc16ac897efa10dc4491414e4a7785c750b82b794f32e0bd150ecb0f6d0",
-  "layouts_sha256": "299a0225449ae7ec54673ae4901741078128544271ba373a5d5da5442c47b296",
+  "html_sha256": "128af3e1a7a44906eeb819dd34bab3f2e7e205ba00a8d1c36c15c8bf115b31a8",
+  "layouts_sha256": "b6bd3bf736e748b295334c0ecd611f995d017bc664303d9f6b83ac7ea4eec57f",
   "pptx": [
    [
     [
@@ -2394,7 +3058,7 @@
      [
       6.2,
       7.0,
-      5.6,
+      4.55,
       0.3
      ],
      "Sources [1]  (appendix)"
@@ -2409,6 +3073,496 @@
       0.3
      ],
      "1"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
+    ]
+   ],
+   [
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.5,
+      12.03,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Band",
+     "Shape",
+     [
+      0.65,
+      0.54,
+      12.03,
+      0.24
+     ],
+     "The problem"
+    ],
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.84,
+      12.03,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.94,
+      12.03,
+      0.64
+     ],
+     "The problem Fenwick Labs is working on"
+    ],
+    [
+     "Accent bar",
+     "Shape",
+     [
+      0.65,
+      2.74,
+      0.14,
+      3.07
+     ],
+     ""
+    ],
+    [
+     "slot:statement",
+     "Shape",
+     [
+      1.1,
+      2.69,
+      11.58,
+      3.12
+     ],
+     "Farms lose water to guesswork."
+    ],
+    [
+     "Rectangle 7",
+     "Shape",
+     [
+      0.65,
+      6.9,
+      12.03,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "Footnotes",
+     "Shape",
+     [
+      6.2,
+      7.0,
+      4.55,
+      0.3
+     ],
+     "Sources [1]  (appendix)"
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      12.1,
+      7.0,
+      0.58,
+      0.3
+     ],
+     "2"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
+    ]
+   ],
+   [
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.5,
+      12.03,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Band",
+     "Shape",
+     [
+      0.65,
+      0.54,
+      12.03,
+      0.24
+     ],
+     "Traction"
+    ],
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.84,
+      12.03,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.94,
+      12.03,
+      0.64
+     ],
+     "Twelve farms are in the pilot"
+    ],
+    [
+     "Accent bar",
+     "Shape",
+     [
+      0.65,
+      2.04,
+      1.2,
+      0.12
+     ],
+     ""
+    ],
+    [
+     "slot:figure",
+     "Shape",
+     [
+      0.65,
+      2.29,
+      12.03,
+      3.64
+     ],
+     "12"
+    ],
+    [
+     "slot:figure",
+     "Shape",
+     [
+      0.65,
+      6.13,
+      7.77,
+      0.48
+     ],
+     "farms in the pilot"
+    ],
+    [
+     "Rectangle 8",
+     "Shape",
+     [
+      0.65,
+      6.9,
+      12.03,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "Footnotes",
+     "Shape",
+     [
+      6.2,
+      7.0,
+      4.55,
+      0.3
+     ],
+     "Sources [1]  (appendix)"
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      12.1,
+      7.0,
+      0.58,
+      0.3
+     ],
+     "3"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
+    ]
+   ],
+   [
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.5,
+      12.03,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Band",
+     "Shape",
+     [
+      0.65,
+      0.54,
+      12.03,
+      0.24
+     ],
+     "Team"
+    ],
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.84,
+      12.03,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.94,
+      12.03,
+      0.64
+     ],
+     "For you to fill: the founding team"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      0.65,
+      1.73,
+      3.84,
+      5.02
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      0.9,
+      1.93,
+      1.67,
+      0.25
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      3.14,
+      1.89,
+      1.15,
+      0.3
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      3.14,
+      1.89,
+      1.15,
+      0.3
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      0.9,
+      2.28,
+      3.34,
+      4.27
+     ],
+     "Proposed (not given by the client): each founder's name and role. To confirm: who the founders are."
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      4.74,
+      1.73,
+      3.84,
+      5.02
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      4.99,
+      1.93,
+      1.67,
+      0.25
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      7.24,
+      1.89,
+      1.15,
+      0.3
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      7.24,
+      1.89,
+      1.15,
+      0.3
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      4.99,
+      2.28,
+      3.34,
+      4.27
+     ],
+     "Proposed (not given by the client): the experience each founder brings to this problem. To confirm: what each has done before."
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      8.84,
+      1.73,
+      3.84,
+      5.02
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      9.09,
+      1.93,
+      1.67,
+      0.25
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      11.33,
+      1.89,
+      1.15,
+      0.3
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      11.33,
+      1.89,
+      1.15,
+      0.3
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      9.09,
+      2.28,
+      3.34,
+      4.27
+     ],
+     "Proposed (not given by the client): anyone else on the team or joining with this round. To confirm: who else investors back."
+    ],
+    [
+     "Rectangle 20",
+     "Shape",
+     [
+      0.65,
+      6.9,
+      12.03,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      12.1,
+      7.0,
+      0.58,
+      0.3
+     ],
+     "4"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -2457,22 +3611,11 @@
      "We are raising a seed round of €1.5m"
     ],
     [
-     "slot:lead",
-     "Shape",
-     [
-      0.65,
-      3.54,
-      9.04,
-      0.52
-     ],
-     "A seed round of €1.5m."
-    ],
-    [
      "Hairline",
      "Connector",
      [
       0.69,
-      4.44,
+      3.99,
       0.0,
       0.5
      ],
@@ -2483,14 +3626,14 @@
      "Shape",
      [
       0.97,
-      4.44,
+      3.99,
       8.22,
       0.5
      ],
      "Build the irrigation planning tool"
     ],
     [
-     "Rectangle 8",
+     "Rectangle 7",
      "Shape",
      [
       0.65,
@@ -2506,7 +3649,7 @@
      [
       6.2,
       7.0,
-      5.6,
+      4.55,
       0.3
      ],
      "Sources [1]  (appendix)"
@@ -2520,7 +3663,18 @@
       0.58,
       0.3
      ],
-     "2"
+     "5"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -2621,14 +3775,25 @@
       0.58,
       0.3
      ],
-     "3"
+     "6"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      11.1,
+      7.0,
+      0.95,
+      0.3
+     ],
+     "Draft"
     ]
    ]
   ]
  },
  "lumen_water": {
-  "html_sha256": "cd8644fe54666366eded672be34243a43a5676884c0f948cb5ad6e0941e3a3c0",
-  "layouts_sha256": "0bb9ced1fc3973115303cb83ca3d9b2b763d17672cdeb52fda583b01dfcadb43",
+  "html_sha256": "b62b70b55ae52eee890e8a265b1caeb70fc356a88a3ab61f310e46feea1bef54",
+  "layouts_sha256": "5912197772ce7d53b38f5253b75da0705df136284b98560f3a5c9672f601cb23",
   "pptx": [
    [
     [
@@ -2722,57 +3887,35 @@
      null
     ],
     [
-     "Hairline",
-     "Connector",
-     [
-      0.65,
-      1.15,
-      0.0,
-      5.6
-     ],
-     null
-    ],
-    [
-     "Hairline",
-     "Connector",
-     [
-      5.64,
-      1.15,
-      0.0,
-      5.6
-     ],
-     null
-    ],
-    [
-     "Hairline",
-     "Connector",
-     [
-      12.68,
-      1.15,
-      0.0,
-      5.6
-     ],
-     null
-    ],
-    [
      "Title",
      "Shape",
      [
-      0.85,
-      1.3,
-      4.52,
-      1.72
+      0.65,
+      0.94,
+      12.03,
+      0.64
      ],
-     "What has to change, by how much and by when"
+     "What has to change, by how much and by when"
+    ],
+    [
+     "Accent bar",
+     "Shape",
+     [
+      0.65,
+      1.94,
+      1.2,
+      0.12
+     ],
+     ""
     ],
     [
      "slot:figure",
      "Shape",
      [
-      0.85,
-      3.53,
-      4.52,
-      0.3
+      0.65,
+      2.19,
+      4.05,
+      0.35
      ],
      "The target"
     ],
@@ -2780,10 +3923,10 @@
      "slot:figure",
      "Shape",
      [
-      0.85,
-      3.85,
-      4.52,
-      1.69
+      0.65,
+      2.64,
+      4.05,
+      2.74
      ],
      "5%"
     ],
@@ -2791,59 +3934,37 @@
      "slot:figure",
      "Shape",
      [
-      0.85,
-      5.74,
-      4.52,
-      0.3
+      0.65,
+      5.58,
+      4.05,
+      0.91
      ],
-     "By when"
-    ],
-    [
-     "slot:figure",
-     "Shape",
-     [
-      0.85,
-      6.06,
-      4.52,
-      0.54
-     ],
-     "in 12 months"
-    ],
-    [
-     "slot:points",
-     "Shape",
-     [
-      5.97,
-      2.53,
-      6.52,
-      0.56
-     ],
-     "Cut household use by 5% in 12 months"
+     "By when\nin 12 months"
     ],
     [
      "Hairline",
      "Connector",
      [
-      5.97,
-      3.69,
-      6.52,
-      0.0
+      4.95,
+      1.94,
+      0.0,
+      4.8
      ],
      null
     ],
     [
-     "slot:points",
+     "slot:note",
      "Shape",
      [
-      5.97,
-      4.29,
-      6.52,
-      1.08
+      5.25,
+      1.94,
+      7.43,
+      4.8
      ],
-     "People see water as worth looking after"
+     "Cut household use by 5% in 12 months\nPeople see water as worth looking after"
     ],
     [
-     "Rectangle 15",
+     "Rectangle 11",
      "Shape",
      [
       0.65,
@@ -2937,7 +4058,7 @@
      "Shape",
      [
       0.85,
-      1.5,
+      1.65,
       11.63,
       1.75
      ],
@@ -2948,18 +4069,18 @@
      "Shape",
      [
       0.85,
-      3.6,
+      3.75,
       7.89,
-      1.08
+      0.6
      ],
-     "People value water but never link it to their own tap."
+     "People value water but never link it to their own tap."
     ],
     [
      "Hairline",
      "Connector",
      [
       0.85,
-      4.88,
+      5.25,
       11.63,
       0.0
      ],
@@ -2970,9 +4091,9 @@
      "Shape",
      [
       0.85,
-      5.18,
+      5.55,
       5.92,
-      1.42
+      1.05
      ],
      "Background\nLumen Water is a regional water utility. Customers rarely think about water until a bill arrives."
     ],
@@ -3093,9 +4214,9 @@
      "Shape",
      [
       0.85,
-      4.63,
+      4.4,
       3.94,
-      1.96
+      2.19
      ],
      "I care about water, I just never think about it.\nIllustrative line, not a verbatim."
     ],
@@ -3104,9 +4225,9 @@
      "Shape",
      [
       5.97,
-      2.01,
+      1.71,
       6.52,
-      1.6
+      1.96
      ],
      "People care about water in the abstract but never connect it to the tap they use."
     ],
@@ -3115,7 +4236,7 @@
      "Connector",
      [
       5.97,
-      4.21,
+      4.27,
       6.52,
       0.0
      ],
@@ -3126,9 +4247,9 @@
      "Shape",
      [
       5.97,
-      4.81,
+      4.87,
       6.52,
-      1.08
+      1.32
      ],
      "The brief names the gap between caring and connecting."
     ],
@@ -3249,9 +4370,9 @@
      "Shape",
      [
       0.85,
-      4.83,
+      4.49,
       4.52,
-      1.76
+      2.11
      ],
      "Adults 25 to 54 in the Lumen Water region."
     ],
@@ -3260,9 +4381,9 @@
      "Shape",
      [
       5.97,
-      3.18,
+      2.79,
       6.52,
-      1.54
+      2.33
      ],
      "What we want them to do\nMake a small change at home this month."
     ],
@@ -3365,7 +4486,7 @@
       11.63,
       1.75
      ],
-     "Water is something I look after"
+     "Water is something I look after"
     ],
     [
      "StopLine",
@@ -3651,9 +4772,9 @@
      "Shape",
      [
       0.65,
-      1.9,
-      6.9,
-      1.51
+      1.51,
+      6.35,
+      2.71
      ],
      "Every drop has a story."
     ],
@@ -3661,10 +4782,10 @@
      "Hairline",
      "Connector",
      [
-      8.49,
-      1.9,
+      7.94,
+      1.51,
       0.0,
-      2.06
+      5.16
      ],
      null
     ],
@@ -3672,10 +4793,10 @@
      "TextBox 6",
      "Shape",
      [
-      8.77,
-      1.9,
-      3.91,
-      2.06
+      8.22,
+      1.51,
+      4.46,
+      5.16
      ],
      "Each household sees its own water story.\nIt links the tap to the person."
     ],
@@ -3809,9 +4930,9 @@
      "Shape",
      [
       0.65,
-      3.0,
+      3.78,
       3.69,
-      1.24
+      1.6
      ],
      "Agree 'Every drop has a story' as the campaign platform."
     ],
@@ -3831,18 +4952,18 @@
      "Shape",
      [
       5.04,
-      3.0,
-      7.01,
-      0.35
+      3.79,
+      7.44,
+      1.04
      ],
-     "Which alternatives are you weighing against this work?"
+     "Which alternatives are you weighing against this work?"
     ],
     [
      "Hairline",
      "Connector",
      [
       4.84,
-      3.45,
+      4.93,
       7.84,
       0.0
      ],
@@ -3853,11 +4974,11 @@
      "Shape",
      [
       5.04,
-      3.55,
-      7.01,
-      0.35
+      5.03,
+      7.44,
+      0.54
      ],
-     "Agree the next working session and its date."
+     "Which risks do you already see?"
     ],
     [
      "Rectangle 8",
@@ -3975,8 +5096,8 @@
   ]
  },
  "lumen_water_prompt": {
-  "html_sha256": "b63588bbf6b20b48e4e82c6db2a7b53f81f7c42937539f968b1558f68a9c0da7",
-  "layouts_sha256": "a0d2823b9d7a68e866fc3914ee3344321cbd4da2a2b785742985a0a5e99c073a",
+  "html_sha256": "c2d676d33f04da751283807da9bf46aa89309edcba84840ae510ba03d16e9156",
+  "layouts_sha256": "993c7809be153923d321a86a47e567fbd8e785de19cfea3c36f2e171b5ac1386",
   "pptx": [
    [
     [
@@ -4081,24 +5202,24 @@
      "What the brief doesn't tell us"
     ],
     [
-     "Hairline",
-     "Connector",
-     [
-      0.69,
-      3.76,
-      0.0,
-      0.96
-     ],
-     null
-    ],
-    [
-     "slot:points",
+     "Accent bar",
      "Shape",
      [
-      0.97,
-      3.76,
-      8.22,
-      0.96
+      0.65,
+      2.05,
+      0.14,
+      4.61
+     ],
+     ""
+    ],
+    [
+     "slot:statement",
+     "Shape",
+     [
+      1.1,
+      2.0,
+      11.58,
+      4.66
      ],
      "What budget should the work fit, even as a range?"
     ],
@@ -4171,95 +5292,73 @@
      "What has to change, by how much and by when"
     ],
     [
-     "Rectangle 5",
+     "Accent bar",
      "Shape",
      [
       0.65,
-      1.73,
-      4.6,
-      5.02
+      2.05,
+      1.2,
+      0.12
      ],
      ""
     ],
     [
-     "Hairline",
-     "Connector",
-     [
-      0.69,
-      1.73,
-      0.0,
-      5.02
-     ],
-     null
-    ],
-    [
-     "Caption",
+     "slot:figure",
      "Shape",
      [
-      1.05,
-      3.11,
-      3.8,
-      0.22
+      0.65,
+      2.3,
+      4.05,
+      0.35
      ],
-     "THE TARGET"
+     "The target"
     ],
     [
-     "TextBox 8",
+     "slot:figure",
      "Shape",
      [
-      1.05,
-      3.41,
-      3.8,
-      1.04
+      0.65,
+      2.75,
+      4.05,
+      2.74
      ],
      "5%"
     ],
     [
-     "Caption",
+     "slot:figure",
      "Shape",
      [
-      1.05,
-      4.75,
-      3.8,
-      0.22
+      0.65,
+      5.69,
+      4.05,
+      0.91
      ],
-     "BY WHEN"
-    ],
-    [
-     "TextBox 10",
-     "Shape",
-     [
-      1.05,
-      5.02,
-      3.8,
-      0.35
-     ],
-     "in 12 months"
+     "By when\nin 12 months"
     ],
     [
      "Hairline",
      "Connector",
      [
-      5.54,
-      1.73,
+      4.95,
+      2.05,
       0.0,
-      5.02
+      4.55
      ],
      null
     ],
     [
-     "slot:points",
+     "slot:note",
      "Shape",
      [
-      5.82,
-      1.73,
-      6.86,
-      5.02
+      5.25,
+      2.32,
+      7.43,
+      4.02
      ],
-     "Cut household use by 5% in 12 months"
+     "Cut household use by 5% in 12 months"
     ],
     [
-     "Rectangle 13",
+     "Rectangle 11",
      "Shape",
      [
       0.65,
@@ -4509,9 +5608,9 @@
      "Shape",
      [
       0.85,
-      4.63,
+      4.4,
       3.94,
-      1.96
+      2.19
      ],
      "I care about water, I just never think about it.\nIllustrative line, not a verbatim."
     ],
@@ -4520,9 +5619,9 @@
      "Shape",
      [
       5.97,
-      3.41,
+      2.73,
       6.52,
-      1.08
+      2.44
      ],
      "People care about water but do not link it to the tap they use."
     ],
@@ -4606,18 +5705,29 @@
      "Adults who never think about the tap"
     ],
     [
-     "slot:lead",
+     "Accent bar",
      "Shape",
      [
       0.65,
-      4.02,
-      7.4,
-      0.43
+      2.74,
+      0.14,
+      3.07
      ],
-     "Adults aged 25 to 54 in the region."
+     ""
     ],
     [
-     "Rectangle 6",
+     "slot:statement",
+     "Shape",
+     [
+      1.1,
+      2.69,
+      11.58,
+      3.12
+     ],
+     "Adults aged 25 to 54 in the region."
+    ],
+    [
+     "Rectangle 7",
      "Shape",
      [
       0.65,
@@ -4715,7 +5825,7 @@
       11.63,
       1.75
      ],
-     "Water is something I look after"
+     "Water is something I look after"
     ],
     [
      "StopLine",
@@ -4878,9 +5988,9 @@
      "Shape",
      [
       0.65,
-      1.9,
-      6.9,
-      1.51
+      1.51,
+      6.35,
+      2.71
      ],
      "Every drop has a story."
     ],
@@ -4888,10 +5998,10 @@
      "Hairline",
      "Connector",
      [
-      8.49,
-      1.9,
+      7.94,
+      1.51,
       0.0,
-      2.06
+      5.16
      ],
      null
     ],
@@ -4899,10 +6009,10 @@
      "TextBox 6",
      "Shape",
      [
-      8.77,
-      1.9,
-      3.91,
-      2.06
+      8.22,
+      1.51,
+      4.46,
+      5.16
      ],
      "Each household sees its own water story.\nIt links the tap to the person."
     ],
@@ -5036,9 +6146,9 @@
      "Shape",
      [
       0.65,
-      3.0,
+      3.78,
       3.69,
-      1.24
+      1.6
      ],
      "Agree 'Every drop has a story' as the campaign platform."
     ],
@@ -5058,18 +6168,18 @@
      "Shape",
      [
       5.04,
-      3.0,
-      7.01,
-      0.35
+      3.79,
+      7.44,
+      1.04
      ],
-     "Which alternatives are you weighing against this work?"
+     "Which alternatives are you weighing against this work?"
     ],
     [
      "Hairline",
      "Connector",
      [
       4.84,
-      3.45,
+      4.93,
       7.84,
       0.0
      ],
@@ -5080,9 +6190,9 @@
      "Shape",
      [
       5.04,
-      3.55,
-      7.01,
-      0.35
+      5.03,
+      7.44,
+      0.54
      ],
      "Which risks do you already see?"
     ],
@@ -5202,8 +6312,8 @@
   ]
  },
  "tender_response": {
-  "html_sha256": "fd8542f3447b54f495f180c1879efc3043a00c09f93f2e9b5770ef5fbaa430b3",
-  "layouts_sha256": "9c86d5d5586093150af4d4e56361e2568fdc62a641633df17d999e6f5c712dc6",
+  "html_sha256": "724629d8c6c24338e7856e2a96caf0b48e9de630580059d2f9100dbb86fd12c1",
+  "layouts_sha256": "a42513970171aced473397ad44a1756ed3c756a30fbdf64e32abf3b4225ce2ed",
   "pptx": [
    [
     [
@@ -5222,9 +6332,9 @@
      "Shape",
      [
       0.65,
-      1.93,
+      2.62,
       10.39,
-      3.75
+      2.37
      ],
      "Harbour County Council: Recycling awareness"
     ],
@@ -5260,96 +6370,17 @@
       0.3
      ],
      "1"
-    ]
-   ],
-   [
-    [
-     "BandRule",
-     "Connector",
-     [
-      0.65,
-      0.5,
-      10.39,
-      0.0
-     ],
-     null
     ],
     [
-     "Band",
+     "Watermark",
      "Shape",
      [
-      0.65,
-      0.54,
-      10.39,
-      0.24
-     ],
-     "Your brief"
-    ],
-    [
-     "BandRule",
-     "Connector",
-     [
-      0.65,
-      0.84,
-      10.39,
-      0.0
-     ],
-     null
-    ],
-    [
-     "Title",
-     "Shape",
-     [
-      0.65,
-      0.94,
-      7.68,
-      1.27
-     ],
-     "Your criteria, and where this presentation answers each"
-    ],
-    [
-     "slot:table",
-     "GraphicFrame",
-     [
-      0.65,
-      2.38,
-      10.39,
-      4.42
-     ],
-     null
-    ],
-    [
-     "Rectangle 6",
-     "Shape",
-     [
-      0.65,
-      7.67,
-      10.39,
-      0.01
-     ],
-     ""
-    ],
-    [
-     "Footnotes",
-     "Shape",
-     [
-      5.44,
+      9.68,
       7.77,
-      4.84,
+      0.82,
       0.3
      ],
-     "Sources [1]  (appendix)"
-    ],
-    [
-     "SlideNumber",
-     "Shape",
-     [
-      10.54,
-      7.77,
-      0.5,
-      0.3
-     ],
-     "2"
+     "Draft"
     ]
    ],
    [
@@ -5398,95 +6429,73 @@
      "What has to change, by how much and by when"
     ],
     [
-     "Rectangle 5",
+     "Accent bar",
      "Shape",
      [
       0.65,
-      2.38,
-      3.97,
-      5.13
+      2.72,
+      1.04,
+      0.14
      ],
      ""
     ],
     [
-     "Hairline",
-     "Connector",
-     [
-      0.69,
-      2.38,
-      0.0,
-      5.13
-     ],
-     null
-    ],
-    [
-     "Caption",
+     "slot:figure",
      "Shape",
      [
-      1.0,
-      3.64,
-      3.28,
-      0.26
+      0.65,
+      3.01,
+      3.16,
+      0.4
      ],
-     "THE TARGET"
+     "The target"
     ],
     [
-     "TextBox 8",
+     "slot:figure",
      "Shape",
      [
-      1.0,
-      3.99,
-      3.28,
-      1.21
+      0.65,
+      3.53,
+      3.16,
+      2.49
      ],
      "8%"
     ],
     [
-     "Caption",
+     "slot:figure",
      "Shape",
      [
-      1.0,
-      5.55,
-      3.28,
-      0.26
+      0.65,
+      6.25,
+      3.16,
+      1.06
      ],
-     "BY WHEN"
-    ],
-    [
-     "TextBox 10",
-     "Shape",
-     [
-      1.0,
-      5.85,
-      3.28,
-      0.41
-     ],
-     "in 12 months"
+     "By when\nin 12 months"
     ],
     [
      "Hairline",
      "Connector",
      [
-      4.88,
-      2.38,
+      4.02,
+      2.72,
       0.0,
-      5.13
+      4.67
      ],
      null
     ],
     [
-     "slot:points",
+     "slot:note",
      "Shape",
      [
-      5.12,
-      2.38,
-      5.93,
-      5.13
+      4.28,
+      2.72,
+      6.76,
+      4.67
      ],
      "Raise household recycling by 8% in 12 months"
     ],
     [
-     "Rectangle 13",
+     "Rectangle 11",
      "Shape",
      [
       0.65,
@@ -5502,7 +6511,7 @@
      [
       5.44,
       7.77,
-      4.84,
+      3.93,
       0.3
      ],
      "Sources [1] [2]  (appendix)"
@@ -5516,7 +6525,119 @@
       0.5,
       0.3
      ],
+     "2"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
+    ]
+   ],
+   [
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.5,
+      10.39,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Band",
+     "Shape",
+     [
+      0.65,
+      0.54,
+      10.39,
+      0.24
+     ],
+     "Your brief"
+    ],
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.84,
+      10.39,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.94,
+      6.85,
+      1.27
+     ],
+     "Your criteria, and where this presentation answers each"
+    ],
+    [
+     "slot:table",
+     "GraphicFrame",
+     [
+      0.65,
+      2.38,
+      10.39,
+      4.42
+     ],
+     null
+    ],
+    [
+     "Rectangle 6",
+     "Shape",
+     [
+      0.65,
+      7.67,
+      10.39,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "Footnotes",
+     "Shape",
+     [
+      5.44,
+      7.77,
+      3.93,
+      0.3
+     ],
+     "Sources [1]  (appendix)"
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      10.54,
+      7.77,
+      0.5,
+      0.3
+     ],
      "3"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -5614,7 +6735,7 @@
      [
       5.44,
       7.77,
-      4.84,
+      3.93,
       0.3
      ],
      "Sources [1]  (appendix)"
@@ -5629,96 +6750,17 @@
       0.3
      ],
      "4"
-    ]
-   ],
-   [
-    [
-     "BandRule",
-     "Connector",
-     [
-      0.65,
-      0.5,
-      10.39,
-      0.0
-     ],
-     null
     ],
     [
-     "Band",
+     "Watermark",
      "Shape",
      [
-      0.65,
-      0.54,
-      10.39,
-      0.24
-     ],
-     "Insight"
-    ],
-    [
-     "BandRule",
-     "Connector",
-     [
-      0.65,
-      0.84,
-      10.39,
-      0.0
-     ],
-     null
-    ],
-    [
-     "Title",
-     "Shape",
-     [
-      0.65,
-      0.94,
-      6.44,
-      1.27
-     ],
-     "Adults who mean well and run out of time"
-    ],
-    [
-     "slot:lead",
-     "Shape",
-     [
-      0.65,
-      4.7,
-      7.4,
-      0.5
-     ],
-     "Adults aged 25 to 54 in the county."
-    ],
-    [
-     "Rectangle 6",
-     "Shape",
-     [
-      0.65,
-      7.67,
-      10.39,
-      0.01
-     ],
-     ""
-    ],
-    [
-     "Footnotes",
-     "Shape",
-     [
-      5.44,
+      9.68,
       7.77,
-      4.84,
+      0.82,
       0.3
      ],
-     "Sources [1]  (appendix)"
-    ],
-    [
-     "SlideNumber",
-     "Shape",
-     [
-      10.54,
-      7.77,
-      0.5,
-      0.3
-     ],
-     "5"
+     "Draft"
     ]
    ],
    [
@@ -5795,7 +6837,7 @@
       0.82,
       1.3,
       3.9,
-      2.54
+      2.86
      ],
      "People recycle when it is easy and skip it when it is not"
     ],
@@ -5804,9 +6846,9 @@
      "Shape",
      [
       0.82,
-      5.06,
+      4.66,
       3.9,
-      2.28
+      2.68
      ],
      "I mean to, then the bin day comes round.\nIllustrative line, not a verbatim."
     ],
@@ -5815,9 +6857,9 @@
      "Shape",
      [
       5.24,
-      2.62,
+      2.13,
       5.63,
-      0.65
+      0.98
      ],
      "To agree."
     ],
@@ -5826,7 +6868,7 @@
      "Connector",
      [
       5.24,
-      3.96,
+      3.8,
       5.63,
       0.0
      ],
@@ -5837,9 +6879,9 @@
      "Shape",
      [
       5.24,
-      4.66,
+      4.5,
       5.63,
-      1.25
+      1.91
      ],
      "The council wants recycling raised."
     ],
@@ -5860,7 +6902,7 @@
      [
       5.44,
       7.77,
-      4.84,
+      3.93,
       0.3
      ],
      "Sources [1]  (appendix)"
@@ -5874,97 +6916,18 @@
       0.5,
       0.3
      ],
-     "6"
-    ]
-   ],
-   [
-    [
-     "BandRule",
-     "Connector",
-     [
-      0.65,
-      0.5,
-      10.39,
-      0.0
-     ],
-     null
+     "5"
     ],
     [
-     "Band",
+     "Watermark",
      "Shape",
      [
-      0.65,
-      0.54,
-      10.39,
-      0.24
-     ],
-     "The idea"
-    ],
-    [
-     "BandRule",
-     "Connector",
-     [
-      0.65,
-      0.84,
-      10.39,
-      0.0
-     ],
-     null
-    ],
-    [
-     "Title",
-     "Shape",
-     [
-      0.65,
-      1.9,
-      5.96,
-      0.88
-     ],
-     "Ready for bin day."
-    ],
-    [
-     "Hairline",
-     "Connector",
-     [
-      7.43,
-      1.9,
-      0.0,
-      2.54
-     ],
-     null
-    ],
-    [
-     "TextBox 6",
-     "Shape",
-     [
-      7.66,
-      1.9,
-      3.38,
-      2.54
-     ],
-     "Every household gets a simple weekly reminder.\nIt makes the habit easy."
-    ],
-    [
-     "Rectangle 7",
-     "Shape",
-     [
-      0.65,
-      7.67,
-      10.39,
-      0.01
-     ],
-     ""
-    ],
-    [
-     "SlideNumber",
-     "Shape",
-     [
-      10.54,
+      9.68,
       7.77,
-      0.5,
+      0.82,
       0.3
      ],
-     "7"
+     "Draft"
     ]
    ],
    [
@@ -5988,7 +6951,7 @@
       10.39,
       0.24
      ],
-     "The work"
+     "Audience"
     ],
     [
      "BandRule",
@@ -6010,21 +6973,32 @@
       10.39,
       0.64
      ],
-     "Outdoor"
+     "Adults who mean well and run out of time"
     ],
     [
-     "slot:lead",
+     "Accent bar",
      "Shape",
      [
       0.65,
-      4.35,
-      7.4,
-      0.5
+      2.87,
+      0.12,
+      3.57
      ],
-     "Role: Make the line famous"
+     ""
     ],
     [
-     "Rectangle 6",
+     "slot:statement",
+     "Shape",
+     [
+      1.04,
+      2.81,
+      10.0,
+      3.62
+     ],
+     "Adults aged 25 to 54 in the county."
+    ],
+    [
+     "Rectangle 7",
      "Shape",
      [
       0.65,
@@ -6035,6 +7009,17 @@
      ""
     ],
     [
+     "Footnotes",
+     "Shape",
+     [
+      5.44,
+      7.77,
+      3.93,
+      0.3
+     ],
+     "Sources [1]  (appendix)"
+    ],
+    [
      "SlideNumber",
      "Shape",
      [
@@ -6043,7 +7028,18 @@
       0.5,
       0.3
      ],
-     "8"
+     "6"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -6240,7 +7236,7 @@
      [
       5.44,
       7.77,
-      4.84,
+      3.93,
       0.3
      ],
      "Sources [1]  (appendix)"
@@ -6254,7 +7250,1143 @@
       0.5,
       0.3
      ],
+     "7"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
+    ]
+   ],
+   [
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.5,
+      10.39,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Band",
+     "Shape",
+     [
+      0.65,
+      0.54,
+      10.39,
+      0.24
+     ],
+     "The idea"
+    ],
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.84,
+      10.39,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      1.46,
+      5.27,
+      3.06
+     ],
+     "Ready for bin day."
+    ],
+    [
+     "Hairline",
+     "Connector",
+     [
+      6.74,
+      1.46,
+      0.0,
+      6.05
+     ],
+     null
+    ],
+    [
+     "TextBox 6",
+     "Shape",
+     [
+      6.97,
+      1.46,
+      4.07,
+      6.05
+     ],
+     "Every household gets a simple weekly reminder.\nIt makes the habit easy."
+    ],
+    [
+     "Rectangle 7",
+     "Shape",
+     [
+      0.65,
+      7.67,
+      10.39,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      10.54,
+      7.77,
+      0.5,
+      0.3
+     ],
+     "8"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
+    ]
+   ],
+   [
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.5,
+      10.39,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Band",
+     "Shape",
+     [
+      0.65,
+      0.54,
+      10.39,
+      0.24
+     ],
+     "The work"
+    ],
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.84,
+      10.39,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.94,
+      10.39,
+      0.64
+     ],
+     "Outdoor"
+    ],
+    [
+     "slot:lead",
+     "Shape",
+     [
+      0.65,
+      4.35,
+      7.4,
+      0.5
+     ],
+     "Role: Make the line famous"
+    ],
+    [
+     "Rectangle 6",
+     "Shape",
+     [
+      0.65,
+      7.67,
+      10.39,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      10.54,
+      7.77,
+      0.5,
+      0.3
+     ],
      "9"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
+    ]
+   ],
+   [
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.5,
+      10.39,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Band",
+     "Shape",
+     [
+      0.65,
+      0.54,
+      10.39,
+      0.24
+     ],
+     "How it runs"
+    ],
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.84,
+      10.39,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.94,
+      10.39,
+      0.64
+     ],
+     "Each channel has one job"
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      0.91,
+      1.73,
+      2.94,
+      0.46
+     ],
+     "Channel"
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      4.36,
+      1.73,
+      6.42,
+      0.46
+     ],
+     "Its one job"
+    ],
+    [
+     "slot:roles",
+     "Shape",
+     [
+      0.65,
+      2.19,
+      3.37,
+      2.61
+     ],
+     ""
+    ],
+    [
+     "slot:roles",
+     "Shape",
+     [
+      0.91,
+      2.19,
+      2.94,
+      2.61
+     ],
+     "Outdoor"
+    ],
+    [
+     "slot:roles",
+     "Shape",
+     [
+      4.02,
+      2.19,
+      7.02,
+      2.61
+     ],
+     ""
+    ],
+    [
+     "Hairline",
+     "Connector",
+     [
+      4.05,
+      2.19,
+      0.0,
+      2.61
+     ],
+     null
+    ],
+    [
+     "slot:roles",
+     "Shape",
+     [
+      4.36,
+      2.19,
+      6.42,
+      2.61
+     ],
+     "Fame"
+    ],
+    [
+     "slot:roles",
+     "Shape",
+     [
+      0.65,
+      4.91,
+      3.37,
+      2.61
+     ],
+     ""
+    ],
+    [
+     "slot:roles",
+     "Shape",
+     [
+      0.91,
+      4.91,
+      2.94,
+      2.61
+     ],
+     "Radio"
+    ],
+    [
+     "slot:roles",
+     "Shape",
+     [
+      4.02,
+      4.91,
+      7.02,
+      2.61
+     ],
+     ""
+    ],
+    [
+     "Hairline",
+     "Connector",
+     [
+      4.05,
+      4.91,
+      0.0,
+      2.61
+     ],
+     null
+    ],
+    [
+     "slot:roles",
+     "Shape",
+     [
+      4.36,
+      4.91,
+      6.42,
+      2.61
+     ],
+     "Reach"
+    ],
+    [
+     "Rectangle 17",
+     "Shape",
+     [
+      0.65,
+      7.67,
+      10.39,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "Footnotes",
+     "Shape",
+     [
+      5.44,
+      7.77,
+      3.93,
+      0.3
+     ],
+     "Sources [1]  (appendix)"
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      10.54,
+      7.77,
+      0.5,
+      0.3
+     ],
+     "10"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
+    ]
+   ],
+   [
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.5,
+      10.39,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Band",
+     "Shape",
+     [
+      0.65,
+      0.54,
+      10.39,
+      0.24
+     ],
+     "Measurement"
+    ],
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.84,
+      10.39,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.94,
+      10.39,
+      0.64
+     ],
+     "How we will know it worked"
+    ],
+    [
+     "Hairline",
+     "Connector",
+     [
+      0.69,
+      3.77,
+      0.0,
+      0.81
+     ],
+     null
+    ],
+    [
+     "slot:statement",
+     "Shape",
+     [
+      0.95,
+      3.77,
+      10.09,
+      0.81
+     ],
+     "What we measure: Household recycling rate"
+    ],
+    [
+     "slot:support",
+     "Shape",
+     [
+      0.95,
+      4.93,
+      5.26,
+      0.86
+     ],
+     "Baseline: None in the brief: set before launch\nHow: Council collection data"
+    ],
+    [
+     "Rectangle 8",
+     "Shape",
+     [
+      0.65,
+      7.67,
+      10.39,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "Footnotes",
+     "Shape",
+     [
+      5.44,
+      7.77,
+      3.93,
+      0.3
+     ],
+     "Sources [1]  (appendix)"
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      10.54,
+      7.77,
+      0.5,
+      0.3
+     ],
+     "11"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
+    ]
+   ],
+   [
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.5,
+      10.39,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Band",
+     "Shape",
+     [
+      0.65,
+      0.54,
+      10.39,
+      0.24
+     ],
+     "How it runs"
+    ],
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.84,
+      10.39,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.94,
+      10.39,
+      0.64
+     ],
+     "How we would run it with you"
+    ],
+    [
+     "Hairline",
+     "Connector",
+     [
+      0.69,
+      3.97,
+      0.0,
+      0.81
+     ],
+     null
+    ],
+    [
+     "slot:statement",
+     "Shape",
+     [
+      0.95,
+      3.97,
+      10.09,
+      0.81
+     ],
+     "Week 1"
+    ],
+    [
+     "slot:support",
+     "Shape",
+     [
+      0.95,
+      5.13,
+      5.26,
+      0.45
+     ],
+     "Kick off"
+    ],
+    [
+     "Rectangle 8",
+     "Shape",
+     [
+      0.65,
+      7.67,
+      10.39,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      10.54,
+      7.77,
+      0.5,
+      0.3
+     ],
+     "12"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
+    ]
+   ],
+   [
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.5,
+      10.39,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Band",
+     "Shape",
+     [
+      0.65,
+      0.54,
+      10.39,
+      0.24
+     ],
+     "Timeline and investment"
+    ],
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.84,
+      10.39,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.94,
+      10.39,
+      0.64
+     ],
+     "From appointment to evaluation"
+    ],
+    [
+     "Hairline",
+     "Connector",
+     [
+      0.65,
+      1.84,
+      3.63,
+      0.0
+     ],
+     null
+    ],
+    [
+     "slot:steps",
+     "Shape",
+     [
+      0.65,
+      2.13,
+      3.63,
+      5.39
+     ],
+     ""
+    ],
+    [
+     "slot:steps",
+     "Shape",
+     [
+      0.64,
+      1.73,
+      0.22,
+      0.22
+     ],
+     ""
+    ],
+    [
+     "slot:steps",
+     "Shape",
+     [
+      0.82,
+      2.3,
+      3.28,
+      5.04
+     ],
+     "Plan\nMonth 1"
+    ],
+    [
+     "Rectangle 9",
+     "Shape",
+     [
+      0.65,
+      7.67,
+      10.39,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      10.54,
+      7.77,
+      0.5,
+      0.3
+     ],
+     "13"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
+    ]
+   ],
+   [
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.5,
+      10.39,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Band",
+     "Shape",
+     [
+      0.65,
+      0.54,
+      10.39,
+      0.24
+     ],
+     "Team and work"
+    ],
+    [
+     "BandRule",
+     "Connector",
+     [
+      0.65,
+      0.84,
+      10.39,
+      0.0
+     ],
+     null
+    ],
+    [
+     "Title",
+     "Shape",
+     [
+      0.65,
+      0.94,
+      10.39,
+      0.64
+     ],
+     "The team you would work with"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      0.65,
+      1.73,
+      3.32,
+      2.73
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      0.87,
+      1.93,
+      1.38,
+      0.28
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      2.8,
+      1.89,
+      0.99,
+      0.33
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      2.8,
+      1.89,
+      0.99,
+      0.33
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      0.87,
+      2.33,
+      2.89,
+      1.9
+     ],
+     "Proposed (not given by the client): a named person [project lead]. To confirm: name and one-page CV."
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      4.19,
+      1.73,
+      3.32,
+      2.73
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      4.4,
+      1.93,
+      1.38,
+      0.28
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      6.34,
+      1.89,
+      0.99,
+      0.33
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      6.34,
+      1.89,
+      0.99,
+      0.33
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      4.4,
+      2.33,
+      2.89,
+      1.9
+     ],
+     "Proposed (not given by the client): a named person [strategic planner]. To confirm: name and one-page CV."
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      7.72,
+      1.73,
+      3.32,
+      2.73
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      7.94,
+      1.93,
+      1.38,
+      0.28
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      9.88,
+      1.89,
+      0.99,
+      0.33
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      9.88,
+      1.89,
+      0.99,
+      0.33
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      7.94,
+      2.33,
+      2.89,
+      1.9
+     ],
+     "Proposed (not given by the client): a named person [creative lead]. To confirm: name and one-page CV."
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      0.65,
+      4.75,
+      5.09,
+      2.77
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      0.87,
+      4.98,
+      1.38,
+      0.29
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      4.57,
+      4.93,
+      0.99,
+      0.35
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      4.57,
+      4.93,
+      0.99,
+      0.35
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      0.87,
+      5.39,
+      4.66,
+      1.9
+     ],
+     "Proposed (not given by the client): a named person [digital lead]. To confirm: name and one-page CV."
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      5.95,
+      4.75,
+      5.09,
+      2.77
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      6.17,
+      4.98,
+      1.38,
+      0.29
+     ],
+     "PROPOSED"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      9.88,
+      4.93,
+      0.99,
+      0.35
+     ],
+     ""
+    ],
+    [
+     "Caption",
+     "Shape",
+     [
+      9.88,
+      4.93,
+      0.99,
+      0.35
+     ],
+     "TO SUPPLY"
+    ],
+    [
+     "slot:to_supply",
+     "Shape",
+     [
+      6.17,
+      5.39,
+      4.66,
+      1.9
+     ],
+     "Proposed (not given by the client): a named person [media planning and buying lead]. To confirm: name and one-page CV."
+    ],
+    [
+     "Rectangle 30",
+     "Shape",
+     [
+      0.65,
+      7.67,
+      10.39,
+      0.01
+     ],
+     ""
+    ],
+    [
+     "SlideNumber",
+     "Shape",
+     [
+      10.54,
+      7.77,
+      0.5,
+      0.3
+     ],
+     "14"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -6267,7 +8399,7 @@
       10.39,
       1.83
      ],
-     "What we would like to agree today"
+     "How this response meets your criteria"
     ],
     [
      "Hairline",
@@ -6285,11 +8417,11 @@
      "Shape",
      [
       0.65,
-      3.16,
+      3.31,
       3.19,
-      1.44
+      3.76
      ],
-     "Agree 'Ready for bin day' as the campaign platform."
+     "Each of your scored criteria is answered on its own slide, in your order."
     ],
     [
      "Hairline",
@@ -6307,9 +8439,9 @@
      "Shape",
      [
       4.45,
-      3.16,
+      4.21,
       6.42,
-      0.76
+      2.18
      ],
      "Answer the questions the brief leaves open, so the work can be finished."
     ],
@@ -6344,7 +8476,18 @@
       0.5,
       0.3
      ],
-     "10"
+     "15"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -6387,7 +8530,7 @@
      [
       0.65,
       0.94,
-      7.41,
+      7.33,
       1.27
      ],
      "Your requirements, and where this deck answers them"
@@ -6423,7 +8566,18 @@
       0.5,
       0.3
      ],
-     "11"
+     "16"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
     ]
    ],
    [
@@ -6502,7 +8656,18 @@
       0.5,
       0.3
      ],
-     "12"
+     "17"
+    ],
+    [
+     "Watermark",
+     "Shape",
+     [
+      9.68,
+      7.77,
+      0.82,
+      0.3
+     ],
+     "Draft"
     ]
    ]
   ]

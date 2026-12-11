@@ -450,7 +450,7 @@ def test_the_qa_measures_holes_only_under_the_flag(tmp_path, monkeypatch, old_lo
     def fake(pdf_, work, dpi=30):
         out = []
         for i in range(n):
-            w, h, px = _canvas([] if i == 0 else [(0.1, 0.1, 0.9, 0.85)])
+            w, h, px = _canvas([] if i in (0, 1) else [(0.1, 0.1, 0.9, 0.85)])   # the cover and the first content slide empty
             p = work / f"p-{i + 1:02d}.ppm"
             p.write_bytes(b"P6\n%d %d\n255\n" % (w, h) + px)
             out.append(p)
@@ -460,8 +460,10 @@ def test_the_qa_measures_holes_only_under_the_flag(tmp_path, monkeypatch, old_lo
     assert "holes" not in off["summary"] and not any("hole" in v for v in off["pixels"].values())
     monkeypatch.setattr(spec, "LOOK_V3", True)
     on = qa_render.check_pptx(pptx, pdf)
-    assert on["summary"]["holes"]["max"] > 0.7 and on["summary"]["holes"]["over_gate"] == 1
-    assert any(f["check"] == "q_no_hole" for f in on["slides"]["1"])
+    assert on["summary"]["holes"]["max"] > 0.7 and on["summary"]["holes"]["over_gate"] == 2
+    assert any(f["check"] == "q_no_hole" for f in on["slides"]["2"])
+    assert not any(f["check"] == "q_no_hole" for f in on["slides"].get("1", [])), "deck-looks: a cover's open ground is not a hole"
+    assert on["pixels"]["1"]["hole"] > 0.7, "the cover is still measured, and recorded"
 
 
 # ================================================================================================ the web twin
@@ -494,3 +496,11 @@ def test_web_picture_column_side_and_markup(v3):
     assert 'class="body v3 v3pc"' in body and "caps" not in body.split("</h1>")[0] and "What we want them to do" in body
     d = {"order": ["a", "b", "c"], "slides": {k: {"layout": {"id": lid}} for k, lid in (("a", "picture_column"), ("b", "cards"), ("c", "picture_column"))}}
     assert render_web._pic_sides(d) == {"a": "left", "c": "right"}
+
+
+def test_g3_the_objective_figure_never_breaks_inside_itself():
+    """G3 13: '5%' in the objective panel broke the % onto its own line (the slide breaks words anywhere), pushing By when off the
+    slide. The big figure keeps to one line: its column is at least as wide as the figure."""
+    from deck import render_web
+    rule = re.search(r"\.dz-bn \.bn-v\{([^}]*)\}", render_web.DESIGNED_CSS)
+    assert rule and "white-space:nowrap" in rule.group(1) and "overflow-wrap:normal" in rule.group(1)

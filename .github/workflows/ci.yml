@@ -549,8 +549,9 @@ jobs:
         if: steps.changed.outputs.build == 'true'
         run: docker image ls napkin-web:ci
 
-  # The deck engine's image (deck-cloud): builds engine/deck/Dockerfile, starts it in replay + web render mode, answers /status,
-  # and builds a deck from the Fernley recording with no soffice or pdftoppm on the machine (deck.pptx and deck.html, no deck.pdf).
+  # The deck engine's image (deck-cloud): builds engine/deck/Dockerfile, starts it in replay mode, answers /status, and builds a
+  # deck from the Fernley recording twice: in the image's own render mode (auto: LibreOffice and poppler are in the image, so
+  # deck.pdf and the rendered-slide QA the repair loop reads) and with NAPKIN_DECK_RENDER=web (deck.pptx and deck.html, no deck.pdf).
   deck-image:
     name: Deck image — engine docker build and web-mode replay
     runs-on: ubuntu-latest
@@ -596,11 +597,21 @@ jobs:
           done
           test "${ok:-0}" = 1 || { docker logs deck; exit 1; }
           docker exec deck python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8793/status').read().decode())"
-      - name: A replay build in web mode writes deck.pptx and deck.html, with no soffice present
+      - name: A replay build in the image's render mode draws the deck with LibreOffice (deck.pdf, rendered QA)
         if: steps.changed.outputs.build == 'true'
         run: |
-          ! docker exec deck sh -c 'command -v soffice || command -v pdftoppm'
-          docker exec deck python -m deck.web_smoke http://127.0.0.1:8793 || { docker logs deck; exit 1; }
+          docker exec deck soffice --version
+          docker exec deck python -m deck.web_smoke http://127.0.0.1:8793 --expect full || { docker logs deck; exit 1; }
+      - name: A replay build in web mode writes deck.pptx and deck.html, no deck.pdf
+        if: steps.changed.outputs.build == 'true'
+        run: |
+          docker run -d --name deck-web -e NAPKIN_DECK_RENDER=web -e NAPKIN_DECK_REPLAY=/srv/napkin/engine/deck/tests/fixtures/fernley/stages napkin-deck:ci
+          for i in $(seq 1 30); do
+            docker exec deck-web python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8793/status',timeout=4).status==200 else 1)" && ok=1 && break
+            sleep 1
+          done
+          test "${ok:-0}" = 1 || { docker logs deck-web; exit 1; }
+          docker exec deck-web python -m deck.web_smoke http://127.0.0.1:8793 --expect web || { docker logs deck-web; exit 1; }
       - name: The Bedrock client and the model-id mapping are in the image
         if: steps.changed.outputs.build == 'true'
         run: |

@@ -24,6 +24,8 @@ MIN = Decimal(1000)   # below this a figure is left as written
 #: finish fixes: set by the renderers for a deck whose market reads in metric units (meta.finish.market): an imperial figure is written in
 #: metric first, labelled with its own market (finish.metric_text). Render time only, like the money form; False keeps every text as it was.
 UNITS_METRIC = False
+#: deck-simple-plan: the imperial figures the deck's sources state (meta.finish.source_figures): never converted, as the source wrote them.
+SOURCE_FIGURES: frozenset = frozenset()
 
 
 def _dec(n: str) -> Decimal | None:
@@ -161,11 +163,13 @@ def format_text(text: str) -> str:
     out = _SYMBOL_BEFORE.sub(symbol_before, out)
     if UNITS_METRIC:
         from .finish import metric_text   # noqa: PLC0415
-        out = metric_text(out)
+        out = metric_text(out, SOURCE_FIGURES)
     return out
 
 
 def set_units(deck: dict) -> None:
     """Set ``UNITS_METRIC`` for one render from the deck's finish record (``meta.finish.market``); a deck without one sets it off."""
-    global UNITS_METRIC
-    UNITS_METRIC = ((deck.get("meta") or {}).get("finish") or {}).get("market") == "metric"
+    global UNITS_METRIC, SOURCE_FIGURES
+    fin = (deck.get("meta") or {}).get("finish") or {}
+    UNITS_METRIC = fin.get("market") == "metric"
+    SOURCE_FIGURES = frozenset(x for x in fin.get("source_figures") or [] if isinstance(x, str))

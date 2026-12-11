@@ -118,7 +118,7 @@ def test_a_segment_runs_to_the_storyline_gate_and_the_document_holds_it(deck, mo
     replies = build(deck, host)
     assert replies[-1]["job"]["state"] == "done" and "storyline gate" in replies[-1]["result"]["summary"]
     assert host.data["run"]["state"] == "gate" and host.data["run"]["gate"]["id"] == "storyline" and host.data["run"]["gate"]["beats"]
-    assert "cost_usd" not in host.data["run"], "costs are for the team only: the engine's figure never reaches the document"
+    assert host.data["run"]["cost_usd"] == 0.3, "deck-simple-page: the engine's cost so far reaches the run (COST_TO_PAGE)"
     assert "agent" not in host.data["run"], "the agent circle is gone while a gate waits"
     assert fake.posts == [{"doc": "doc-1" if False else fake.posts[0]["doc"], "inputs": {"prompt": {"text": PROMPT, "client": "Fernley", "project": "Tea 2027", "agency": ""},
                                                                                    "kind": "agency", "format": "pitch"}, "approvals": {}, "render": True, "marks": []}]
@@ -134,7 +134,7 @@ def test_the_job_writes_the_engines_keys_and_never_the_apps(deck, monkeypatch):
     for ch in host.changes:
         patch = ch["data_patch"].get("run", {})
         assert not set(patch) & {"approvals", "decisions", "gate_requests"}
-        assert all(p.startswith("run.") or p in deck_job.PAYLOAD for p in ch["read"]), "the read-set never names the whole run: the person writes beside it"
+        assert all(p.startswith(("run.", "intake.")) or p in deck_job.PAYLOAD for p in ch["read"]), "the read-set never names the whole run: the person writes beside it"
     assert host.data["run"]["approvals"] == person and host.data["run"]["decisions"][0]["by"] == "Sai"
 
 
@@ -158,6 +158,41 @@ def test_the_persons_storyline_goes_to_the_engine_beside_the_approvals(deck, mon
     plain = use(monkeypatch, FakeEngine(view("gate", stage="territories", gate=GATE2)))
     build(deck, Host(data=deck_data(), schema=SCHEMA))
     assert "storyline_edit" not in plain.posts[0]
+
+
+def test_the_intake_reaches_the_document_and_the_answers_reach_the_engine(deck, monkeypatch):
+    """G1/G2 UAT (2026-12-11): the intake ran ('5 questions for you') but nothing wrote data.intake, so no Check fold or To supply card
+    appeared, and the person's answers never reached a build. The engine's intake (gaps, questions) is written under data.intake beside
+    the app's answers, which stay as the person wrote them and go to the engine as intake_answers."""
+    v = view("gate", gate=GATE1)
+    qs = [{"id": "q_budget", "text": "What budget?", "address": "brief.budget_scope", "allow_text": True, "options": []},
+          {"id": "q_supply_team", "text": "Who is on the team?", "kind": "supply", "fills": "team", "allow_text": True, "options": []}]
+    v["intake"] = {"gaps": {"brief_fields": [{"field": "budget_scope", "why": "empty"}], "slide_types": []}, "questions": qs}
+    fake = use(monkeypatch, FakeEngine(view("building"), v))
+    host = Host(data=deck_data(), schema=SCHEMA)
+    host.data["intake"] = {"answers": {"q_supply_team": {"text": "Ana, strategy\nBo, design", "at": "t"}, "q_budget": {"skipped": True, "at": "t"}}}
+    build(deck, host)
+    assert host.data["intake"]["questions"] == qs and host.data["intake"]["gaps"]["brief_fields"][0]["field"] == "budget_scope"
+    assert host.data["intake"]["answers"]["q_supply_team"]["text"].startswith("Ana"), "the person's answers are never touched"
+    assert fake.posts[0]["intake_answers"] == {"q_supply_team": {"text": "Ana, strategy\nBo, design", "at": "t"}, "q_budget": {"skipped": True, "at": "t"}}
+    for ch in host.changes:
+        assert not set((ch["data_patch"].get("intake") or {})) - set(deck_job.INTAKE_OWNED)
+    plain = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
+    build(deck, Host(data=deck_data(), schema=SCHEMA))
+    assert "intake_answers" not in plain.posts[0]
+
+
+def test_a_rewrite_around_the_persons_edits_goes_to_the_engine_with_their_beats(deck, monkeypatch):
+    """G1 UAT (2026-12-11): 'Ask the agents to rewrite around my edits' at gate 1 is an ask with an id and the person's beats; the engine
+    acts on it (before, only retry and own went, so it stayed waiting for ever)."""
+    fake = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
+    host = Host(data=deck_data(), schema=SCHEMA)
+    beats = [{"key": "audience", "title": "Ours first", "words": "yours"}, {"key": None, "title": "Mine", "words": "yours"}]
+    host.data["run"]["gate_requests"] = [{"id": "gr_1", "gate": "storyline", "kind": "edit", "by": "You", "at": "t", "status": "waiting",
+                                          "beats": beats, "proposition": "Tea, outside."}]
+    build(deck, host)
+    assert fake.posts[0]["requests"] == [{"id": "gr_1", "gate": "storyline", "kind": "edit", "by": "You", "at": "t", "beats": beats,
+                                          "proposition": "Tea, outside."}]
 
 
 def test_the_persons_gate_edits_and_asks_go_to_the_engine_and_its_report_comes_back(deck, monkeypatch):
@@ -203,19 +238,27 @@ def test_after_the_last_gate_the_document_gets_the_deck_validation_evidence_repo
     assert not {"cost_usd", "engine_usd_total", "usd_basis"} & set(d["report"]), "the report reaches the document without its cost"
 
 
-def test_no_cost_reaches_the_document_and_an_older_documents_cost_is_removed(deck, monkeypatch):
-    """Costs are for the Napkin team only, never in the product (Sai, 19 Nov 2026). The engine's run.cost_usd and its report's
-    cost figures are dropped at this edge, and a document that still carries run.cost_usd from before loses it."""
-    import json
+def test_the_runs_cost_so_far_reaches_the_document_and_the_reports_cost_never_does(deck, monkeypatch):
+    """deck-simple-page (Sai, 2026-12-08): the Deck page shows the cost so far, so the engine's run.cost_usd is written as it reports it.
+    The report's cost figures (cost_usd, engine_usd_total, usd_basis) are still dropped at this edge, and the reply's result carries none."""
     use(monkeypatch, FakeEngine(view("building", cost=0.4), view("done", stage="review", payload=PAYLOAD, cost=0.9)))
     host = Host(data=deck_data(), schema=SCHEMA)
     host.data["run"]["cost_usd"] = 1.14
     host.data["report"] = {"seconds": 0, "tokens": 0, "cost_usd": 1.14}
     replies = build(deck, host)
-    assert "cost_usd" not in host.data["run"]
+    assert host.data["run"]["cost_usd"] == 0.9
     assert not {"cost_usd", "engine_usd_total", "usd_basis"} & set(host.data["report"])
-    assert "cost_usd" not in json.dumps(host.data) and "usd_basis" not in json.dumps(host.data)
     assert "cost_usd" not in json.dumps(replies[-1].get("result") or {})
+
+
+def test_with_cost_to_page_off_no_cost_reaches_the_document(deck, monkeypatch):
+    """The old rule (19 Nov 2026), one constant away: run.cost_usd is dropped and an older document's is removed."""
+    monkeypatch.setattr(deck_job, "COST_TO_PAGE", False)
+    use(monkeypatch, FakeEngine(view("building", cost=0.4), view("done", stage="review", payload=PAYLOAD, cost=0.9)))
+    host = Host(data=deck_data(), schema=SCHEMA)
+    host.data["run"]["cost_usd"] = 1.14
+    build(deck, host)
+    assert "cost_usd" not in host.data["run"]
 
 
 def test_every_change_names_what_it_writes_and_carries_its_reasoning(deck, monkeypatch):
@@ -698,3 +741,187 @@ def test_a_deck_job_asked_for_under_another_document_is_unknown_and_left_running
     hold.set()
     st, own = post(deck, "job_status", {"job_id": jid}, halden.clan())
     assert st == 200 and own["job"]["state"] != "cancelled", "the job goes on for its own document"
+
+
+class SourcesHost(BrandHost):
+    """A Deck carrying a brief, research members, a Territories document with two routes and a Brand Clan, as napkin-host sends it."""
+
+    def __init__(self, *a, terr=None, members=None, **k):
+        super().__init__(*a, **k)
+        self.terr, self.members = terr, members
+
+    def clan(self):
+        c = super().clan()
+        if self.terr is not None:
+            c["territories_upstream"] = {"id": "doc-terr", "data": self.terr}
+        c.update(self.members or {})
+        return c
+
+
+def _sources_host():
+    brief = {"objectives": "Sell the starter bottle", "single_minded_proposition": "Cleans as well as your usual spray."}
+    terr = {"title": "Linea", "crew": [], "territories": [{"id": "t_a", "name": "A"}, {"id": "t_b", "name": "B"}],
+            "greenlit": [{"territory_id": "t_a", "by": "Sai"}, {"territory_id": "t_b", "by": "Sai"}],
+            "sends": [{"id": "snd", "to": "deck-maker", "territory_ids": ["t_a", "t_b"], "not_chosen": [], "by": "Sai", "at": "2026-12-08T10:00:00Z", "status": "sent"}]}
+    members = {"facts": [{"id": "f1", "text": "Oat leads the alternative slot."}], "findings": [{"id": "n1", "text": "Owners keep a short list."}]}
+    brand = {"id": "doc-brand", "version": 2, "data": {"name": "Marl Original", "kit": {"version": 2}}, "logos": {}, "examples": {}}
+    host = SourcesHost(data=deck_data(), schema=SCHEMA, terr=terr, members=members, brand=brand)
+    host.data["upstream"] = {"doc-brief": brief, "doc-terr": terr}
+    return host
+
+
+def test_unticked_sources_never_reach_the_engine_and_the_lists_go_through(deck, monkeypatch):
+    """deck-simple-page: inputs.exclude_upstream drops an upstream document (here the brief), one route of a Territories document, the Brand
+    Clan and the research members before the engine body is built; it and inputs.fresh_parts are sent in body.inputs (the run key reads them)."""
+    fake = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
+    host = _sources_host()
+    host.data["inputs"]["exclude_upstream"] = ["doc-brief", "doc-terr#t_b", "doc-brand", "research", "doc-brief"]
+    host.data["inputs"]["fresh_parts"] = ["case", "story", "story"]
+    host.data["inputs"]["rest_fresh"] = "0123abcd4567ef89"   # Write the rest fresh: the stopped build's id goes to the engine as it is
+    build(deck, host)
+    sent = fake.posts[0]
+    assert "brief_upstream" not in sent and "brand_upstream" not in sent and "members" not in sent
+    tu = sent["territories_upstream"]["data"]
+    assert [g["territory_id"] for g in tu["greenlit"]] == ["t_a"] and tu["sends"][0]["territory_ids"] == ["t_a"]
+    assert sent["inputs"]["exclude_upstream"] == ["doc-brief", "doc-terr#t_b", "doc-brand", "research"]
+    assert sent["inputs"]["fresh_parts"] == ["storyline", "case"], "only the five parts, each once, in the contract's order, as the engine names them"
+    assert sent["rest_fresh"] == "0123abcd4567ef89"
+    assert host.data["inputs"]["exclude_upstream"][0] == "doc-brief", "the document itself is never written"
+    from napkin.handlers import build_deck as bd   # what does not fit is dropped, never forwarded
+    assert bd.exclusions_of({"exclude_upstream": ["a", 7, " ", "a", "x" * 300]}) == ["a"]
+    assert bd.fresh_parts_of({"fresh_parts": ["nonsense", "plan", "idea"]}) == ["idea", "plan"] and bd.fresh_parts_of({"fresh_parts": "story"}) == []
+
+
+def test_with_nothing_unticked_every_source_goes_and_no_lists_are_sent(deck, monkeypatch):
+    fake = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
+    build(deck, _sources_host())
+    sent = fake.posts[0]
+    assert sent["brief_upstream"]["id"] == "doc-brief" and sent["brand_upstream"]["id"] == "doc-brand" and sent["members"]["facts"]
+    assert len(sent["territories_upstream"]["data"]["greenlit"]) == 2
+    assert "exclude_upstream" not in sent["inputs"] and "fresh_parts" not in sent["inputs"]
+
+
+def test_every_route_unticked_leaves_the_territories_document_out(deck, monkeypatch):
+    fake = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
+    host = _sources_host()
+    host.data["inputs"]["exclude_upstream"] = ["doc-terr#t_a", "doc-terr#t_b"]
+    build(deck, host)
+    assert "territories_upstream" not in fake.posts[0]
+
+
+def _engine_fresh_parts() -> tuple:
+    """The part names the engine accepts, read from its own source (engine/deck/sourced.py FRESH_PARTS), so this test fails the day the two
+    sides drift apart again (PR 434 review: the page's story/exec reached the engine untranslated and every Write fresh build was a 400)."""
+    import ast
+    from pathlib import Path
+    tree = ast.parse((Path(__file__).resolve().parents[2] / "engine" / "deck" / "sourced.py").read_text())
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "FRESH_PARTS" for t in node.targets):
+            return tuple(ast.literal_eval(node.value))
+    raise AssertionError("engine/deck/sourced.py has no FRESH_PARTS")
+
+
+@pytest.mark.parametrize("asked", [["story"], ["exec"], ["story", "idea", "exec", "plan", "case"]], ids=["storyline", "executions", "rest-fresh"])
+def test_write_fresh_sends_only_names_the_engine_accepts(deck, monkeypatch, asked):
+    """Write fresh on Storyline, on Executions, and Write the rest fresh (every part): what reaches the engine passes its own check."""
+    fake = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
+    host = _sources_host()
+    host.data["inputs"]["fresh_parts"] = asked
+    build(deck, host)
+    sent = fake.posts[0]["inputs"]["fresh_parts"]
+    accepted = _engine_fresh_parts()
+    assert sent and all(p in accepted for p in sent), f"{sent} must all be among the engine's {accepted}"
+    assert len(sent) == len(asked)
+    from napkin.handlers import build_deck as bd
+    assert set(bd.ENGINE_PART) == set(bd.FRESH_PARTS) and set(bd.ENGINE_PART.values()) == set(accepted), "every page part has an engine name"
+
+
+def _brief_with_evidence(host):
+    host.data["upstream"]["doc-brief"] = {**host.data["upstream"]["doc-brief"], "upstream": {"doc-research": {"campaign": {"name": "R"}}},
+                                          "capture": {"how_to_win": [{"kind": "points", "point": "Win the first wipe", "evidence": "73% of owners said so"}]}}
+    return host
+
+
+def test_unticked_research_also_leaves_the_brief_it_rides_in(deck, monkeypatch):
+    """PR 434 review: unticking Research dropped the research members but not the research an attached brief quotes as its how-to-win
+    evidence, so the deck could cite findings the person excluded. The points stay; their evidence goes. The brief's carried research stays
+    (the engine reads it only to check Confidential marks on it)."""
+    fake = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
+    host = _brief_with_evidence(_sources_host())
+    host.data["inputs"]["exclude_upstream"] = ["research"]
+    build(deck, host)
+    sent = fake.posts[0]
+    assert "members" not in sent and "73%" not in json.dumps(sent), "no research text reaches the engine"
+    points = sent["brief_upstream"]["data"]["capture"]["how_to_win"]
+    assert points == [{"kind": "points", "point": "Win the first wipe"}]
+    assert sent["brief_upstream"]["data"]["upstream"] == {"doc-research": {"campaign": {"name": "R"}}}, "kept for the marks check"
+    assert host.data["upstream"]["doc-brief"]["capture"]["how_to_win"][0]["evidence"], "the document itself is never written"
+
+
+def test_with_research_ticked_the_brief_keeps_its_evidence(deck, monkeypatch):
+    fake = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
+    build(deck, _brief_with_evidence(_sources_host()))
+    assert fake.posts[0]["brief_upstream"]["data"]["capture"]["how_to_win"][0]["evidence"] == "73% of owners said so"
+
+
+def test_a_run_that_reports_no_cost_clears_the_last_runs_figure(deck, monkeypatch):
+    """PR 434 review: with the cost on the page, a rebuild whose engine reports no cost (a replay) kept "$1.14 so far" from the run before."""
+    use(monkeypatch, FakeEngine(view("building"), view("done", stage="review", payload=PAYLOAD)))
+    host = Host(data=deck_data(), schema=SCHEMA)
+    host.data["run"]["cost_usd"] = 1.14
+    build(deck, host)
+    assert "cost_usd" not in host.data["run"]
+
+
+class ResearchHost(Host):
+    """deck-carry G3: the host sends a Deck's Research cut to its report and questions as ``clan.research_upstream`` (read.rs)."""
+
+    RU = {"id": "doc-research", "data": {"report": {"confirm": [{"address": "doc-research#campaign.markets", "label": "the markets", "why": "inferred"}]},
+                                         "asks": {"a1": {"question": "Who rides?", "in_report": True, "status": "answered", "answer": "Couples."}}}}
+
+    def clan(self):
+        c = super().clan()
+        c["research_upstream"] = copy.deepcopy(self.RU)
+        return c
+
+
+def test_the_research_report_and_questions_go_to_the_engine_unless_research_is_unticked(deck, monkeypatch):
+    from napkin.handlers import build_deck as bd
+    fake = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
+    build(deck, ResearchHost(data=deck_data(), schema=SCHEMA))
+    assert fake.posts[0]["research_upstream"] == ResearchHost.RU
+    for ex in (["research"], ["doc-research"]):
+        fake = use(monkeypatch, FakeEngine(view("gate", gate=GATE1)))
+        host = ResearchHost(data=deck_data(), schema=SCHEMA)
+        host.data["inputs"]["exclude_upstream"] = ex
+        build(deck, host)
+        assert "research_upstream" not in fake.posts[0], ex
+    assert bd.research_upstream_of({"research_upstream": {"id": "r", "data": {"materials": {}}}}) is None
+    assert bd.research_upstream_of({"research_upstream": {"id": "r", "data": {"asks": {}, "materials": {"m": 1}}}}) == {"id": "r", "data": {"asks": {}}}
+
+
+def test_a_rebuild_with_no_client_copy_removes_the_last_builds_client_exports(deck, monkeypatch):
+    """UAT deck 3d8c7c78: a rebuild whose client copy was held back (or was the review files) left the earlier build's exports.client_*
+    in the document (a merge patch keeps keys it does not name), so the page offered client files the engine had removed (404)."""
+    for cc in ({"same": False, "held": 2, "withheld": "The client copy was not written: a number on a slide has no source."},
+               {"same": True, "held": 0}):
+        pay = copy.deepcopy(PAYLOAD)
+        pay["report"]["pictures"] = {"client_copy": cc}
+        use(monkeypatch, FakeEngine(view("building"), view("done", stage="review", payload=pay)))
+        host = Host(data=deck_data(), schema=SCHEMA)
+        host.data["exports"] = {"web": {"file": "deck.html", "bytes": 9}, "client_web": {"file": "client_deck.html", "bytes": 5},
+                                "client_pptx": {"file": "client_deck.pptx", "bytes": 5}, "client_pdf": {"file": "client_deck.pdf", "bytes": 5}}
+        build(deck, host)
+        assert host.data["exports"] == {"web": {"file": "deck.html", "bytes": 10}}, cc
+        assert host.data["report"]["pictures"]["client_copy"] == cc
+        valid(host)
+    # and a build that does write one clears the earlier build's withheld reason (the page reads it as the current build's)
+    pay = copy.deepcopy(PAYLOAD)
+    pay["exports"]["client_web"] = {"file": "client_deck.html", "bytes": 5}
+    pay["report"]["pictures"] = {"client_copy": {"same": False, "held": 1}}
+    use(monkeypatch, FakeEngine(view("building"), view("done", stage="review", payload=pay)))
+    host = Host(data=deck_data(), schema=SCHEMA)
+    host.data["report"] = {"pictures": {"client_copy": {"same": False, "held": 2, "withheld": "held"}}}
+    build(deck, host)
+    assert host.data["report"]["pictures"]["client_copy"] == {"same": False, "held": 1}
+    assert host.data["exports"]["client_web"]["file"] == "client_deck.html"

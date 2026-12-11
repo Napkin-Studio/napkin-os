@@ -105,6 +105,11 @@ def test_flag_off_draws_no_icon_and_reads_no_vendor_file(v3, tmp_path):
     assert not any(_icons_on(sl) for sl in prs.slides) and r.icons_drawn == {}
 
 
+#: deck-looks round 2 (owner, 10 Dec 2026): layouts the graphics flag now sets larger to fill the slide (test_deck_looks.py holds them).
+REDRAWN_BY_GRAPHICS = ("emphasis_bar", "close", "placeholder_card", "objective_panel", "execution", "native_table", "big_number",
+                       "statement_points", "territory")   # round 3: these set their few words larger too
+
+
 def test_flag_on_changes_only_the_icon_slides(v3, tmp_path, monkeypatch):
     d = _deck()
     r0, p0 = _render(copy.deepcopy(d), tmp_path, "off.pptx")
@@ -113,6 +118,8 @@ def test_flag_on_changes_only_the_icon_slides(v3, tmp_path, monkeypatch):
     assert r0.layouts == r1.layouts and r0.relaxed == r1.relaxed   # the plan and the fit ladder are untouched
     assert set(r1.icons_drawn) and r0.icons_drawn == {}
     for sid, a, b in zip(d["order"], p0.slides, p1.slides):
+        if r1.layouts[sid] in REDRAWN_BY_GRAPHICS:   # deck-looks round 2: these layouts fill the slide under the flag (own tests)
+            continue
         if sid in r1.icons_drawn:
             plain = lambda shs: [re.sub(r" \d+$", "", sh.name) for sh in shs if not sh.name.startswith("Icon: ")]   # auto names carry the shape id
             assert plain(b.shapes) == plain(a.shapes)
@@ -122,7 +129,7 @@ def test_flag_on_changes_only_the_icon_slides(v3, tmp_path, monkeypatch):
             sizes_b = sorted(run.font.size.pt for sh in b.shapes if sh.has_text_frame for p in sh.text_frame.paragraphs for run in p.runs if run.font.size)
             assert sizes_a == sizes_b   # an icon never shrinks a word
         else:
-            assert etree.tostring(a._element) == etree.tostring(b._element), sid
+            assert etree.tostring(a._element) == etree.tostring(b._element), (sid, r1.layouts[sid])
 
 
 # ================================================================================================ the vendored allow-list

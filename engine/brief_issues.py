@@ -233,10 +233,36 @@ def merge(model: list, rules: list) -> list:
     return [{"id": f"bi_{n:02d}", **i} for n, i in enumerate(uniq[:MAX_ISSUES], 1)]
 
 
+_NUM = re.compile(r"\d[\d.,]*%?")
+
+
+def _specific(i: dict, text: str) -> bool:
+    """The issue names a figure the text itself gives ('a baseline for the 5% cut'): a follow-up on what the brief says, not a basic it lacks."""
+    said = {n.rstrip(".,") for n in _NUM.findall(text)}
+    return any(n.rstrip(".,") in said for n in _NUM.findall(f"{i['what']} {i['question']}"))
+
+
+def answered_basics(model: list, rules: list, text: str) -> list:
+    """G1 UAT (2026-12-11): the model reads a brief in parts (the prompt alone, each document alone), so one part asks for the objective
+    another states ('What outcome do you want, and by when?' beside 'cut household use by 5% in 12 months'), and two parts ask the same
+    basic twice. A missing-basic issue is kept only when the whole text plainly lacks that basic (the rule check raises it), once per
+    basic; an issue on a figure the text gives is a follow-up and stays."""
+    lacks = {i["topic"] for i in rules if i["kind"] == "missing"}
+    out, asked = [], set()
+    for i in model:
+        if i["kind"] != "missing" or i["topic"] not in BASICS or _specific(i, text):
+            out.append(i)
+        elif i["topic"] in lacks and i["topic"] not in asked:
+            asked.add(i["topic"])
+            out.append(i)
+    return out
+
+
 def detect(text: str, model_issues=None) -> list:
     """``brief_issues`` for a brief's ``text``: the model's list (``model_issues``, the raw ``brief_issues`` a call returned; None when
-    no model ran) verified against the text, merged with the rule checks."""
-    return merge(from_model(model_issues, text), rule_checks(text))
+    no model ran) verified against the text (answered_basics), merged with the rule checks."""
+    rules = rule_checks(text)
+    return merge(answered_basics(from_model(model_issues, text), rules, text), rules)
 
 
 # ------------------------------------------------------------------------------------------------------------------- quarantine
