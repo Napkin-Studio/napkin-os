@@ -288,6 +288,30 @@ def test_brief_rules_are_checked_across_the_deck_not_answered_by_a_slide():
     assert ("rule_broken", "error") in found and ("requirement_map", "error") not in found
 
 
+def test_a_mandatory_banned_phrase_is_on_no_slide_even_quoted():
+    """UAT 2026-12-10: a tender's 'Avoid the phrase 'zero waste'' arrived as a mandatory, and the guardrails slide and the requirements
+    table printed it; the check read rules only and skipped both slides. Now scrub_banned rewrites a quoted mention, and any left is an error."""
+    from deck import assemble
+    guard = _sl(type="guardrails", title="What the work must never do", requirements=["r6"],
+                blocks=[{"kind": "bullets", "items": [{"text": "avoid the phrase 'zero waste' in all material", "refs": ["prompt:6"]}]}],
+                notes="[prompt:6] prompt: avoid the phrase 'zero waste' in all material.")
+    trace = _sl(type="requirement_trace", title="Your requirements", blocks=[{"kind": "table", "rows": [["avoid the phrase 'zero waste' in all material", "1"]]}])
+    d = {"meta": {}, "order": ["s01", "s02"], "slides": {"s01": guard, "s02": trace},
+         "requirements": {"r6": {"id": "r6", "kind": "mandatory", "text": "Avoid the phrase 'zero waste' in all material", "ref": "prompt:6"}}}
+    assert assemble.brief_banned(d) == ["zero waste"]
+    assert ("rule_broken", "error") in checks(d)   # before the scrub: the guardrails and the trace no longer pass for quoting it
+    assert assemble.scrub_banned(d) == ["s01", "s02"]
+    import json
+    assert "zero waste" not in json.dumps(d["slides"]).lower()
+    assert guard["blocks"][0]["items"][0]["text"] == "avoid the banned phrase in all material"
+    assert ("rule_broken", "error") not in checks(d)
+    own = _sl(blocks=[{"kind": "text", "text": "Towards zero waste homes.", "basis": "creative"}])   # the deck's own words: an error, never reworded
+    d2 = {"meta": {}, "order": ["s01"], "slides": {"s01": own}, "requirements": d["requirements"]}
+    assert assemble.scrub_banned(d2) == [] and ("rule_broken", "error") in checks(d2)
+    keep = {"r1": {"id": "r1", "kind": "mandatory", "text": "Use the line 'Every drop counts' on every execution"}}
+    assert assemble.brief_banned({"requirements": keep}) == []   # a phrase the brief asks for is not banned
+
+
 def test_thousands_of_a_cited_figure_are_licensed():
     i = _inp()
     i.docs["deck"] = {"name": "d", "text": "GMV 0.788 ($M)", "chars": 14}

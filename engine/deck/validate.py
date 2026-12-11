@@ -91,7 +91,7 @@ from pathlib import Path
 import yaml
 
 from . import profiles, spec
-from .assemble import _brief_text, criteria_coverage, slide_refs
+from .assemble import _brief_text, brief_banned, criteria_coverage, slide_refs
 from .refs import Resolver, answer_text, numbers_in
 
 PACKS = Path(__file__).parent / "packs"
@@ -749,15 +749,18 @@ def run(deck: dict, inp, audience: str = "review", profile: dict | None = None) 
         add("style_pack_held", "warn", None, f"the Style Pack could not be read ({str(sp.get('hold_reason') or mh.get('reason', ''))[:120]}): the build went on and the pictures keep the style they were made in")
     # requirements (a rule is kept across the deck, not answered by a slide: its quoted phrase must not appear)
     mapped = {r for sl in list(deck["slides"].values()) + list(held.values()) for r in sl.get("requirements", [])}   # a reserve slide answers it as the backup did
-    deck_text = " ".join(str(t) for x in deck["order"] if deck["slides"][x]["type"] != "requirement_trace"   # the trace quotes the rules
-                         for t, _ in _texts(deck["slides"][x], internal=False)).lower()
+    # UAT 2026-12-10: a brief's banned phrase is on no slide at all, the guardrails, the requirements table, the appendix and the reserve
+    # included, nor in their notes (assemble.scrub_banned rewrites a quoted mention); a mandatory 'Avoid the phrase ...' bans as a rule does
+    every = [(x, deck["slides"][x]) for x in deck["order"]] + list(held.items())
+    texts_by = {x: " ".join(" ".join(str(t).split()) for t, _ in _texts(sl, with_notes=True)).lower() for x, sl in every}
+    for core in brief_banned(deck):
+        rid, r = next(((k, v) for k, v in deck.get("requirements", {}).items() if core in str(v.get("text") or "").lower()), (None, {}))
+        hit = [x for x, t in texts_by.items() if re.search(r"(?<!\w)" + re.escape(core) + r"(?!\w)", t)]
+        if hit:
+            add("rule_broken", "error", hit[0], f"{rid}: the deck says '{core}' on {', '.join(hit[:6])} ({str(r.get('text') or '')[:60]})")
     held_msgs = set((deck["meta"].get("messages_held") or []))
     for rid, r in deck.get("requirements", {}).items():
         if r["kind"] == "rule":
-            for phrase in re.findall(r"['\u2018\u201c\"]([^'\u2019\u201d\"]{4,60})['\u2019\u201d\"]", r["text"]):
-                core = re.sub(r"\s+(x|y|z)$", "", phrase.strip().lower())   # 'the Netflix of X' -> 'the netflix of'
-                if core and core in deck_text:
-                    add("rule_broken", "error", None, f"{rid}: the deck says '{core}' ({r['text'][:60]})")
             continue
         if rid not in mapped and rid in held_msgs:   # deck-carry: no slide claims a message no line carries; it is named for a person
             add("requirement_map", "warn", None, f"{rid}: held, no line of the work carries it; named in the idea slide's notes and the needs-a-person list")

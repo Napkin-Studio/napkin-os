@@ -4251,3 +4251,68 @@ def apply_red_team(deck: dict, rt: dict) -> list:
     deck["meta"]["red_team"] = {"objections": kept, "max": spec.RED_TEAM_MAX, "reads": "the finished deck",
                                 "shown_at": ["gate_1", "gate_3"], "applied": sum(d["applied"] for d in decisions)}
     return decisions
+
+
+#: A quoted phrase in a requirement: 'x', "x", ‘x’ or “x”.
+_REQ_QUOTED = re.compile(r"(?<!\w)[\"“‘']([^\"“”‘’]{2,60}?)[\"”’'](?!\w)")
+#: Words before a quoted phrase that make a requirement ban it ("Avoid the phrase 'zero waste'", "never say 'cheap'").
+_REQ_NEG = re.compile(r"(?i)\b(?:never|not|no|don't|do not|avoid|without|ban|bans|banned|exclude|forbid|forbidden|must not|steer clear of)\b[^\"“‘'.;]{0,40}$")
+#: What a slide says in place of a banned phrase it would quote (a guardrail, the requirements table, an evidence line).
+BANNED_STANDIN = "the banned phrase"
+
+
+def brief_banned(deck: dict) -> list:
+    """UAT 2026-12-10 (a tender printed its banned 'zero waste' on the guardrails slide and the requirements table): the phrases the brief's
+    requirements ban, lower case. A ``rule`` bans every phrase it quotes; any other kind (a tender's 'Avoid the phrase ...' arrives as a
+    mandatory) bans a phrase it quotes after avoid/never/not/no. 'the Netflix of X' bans 'the netflix of'."""
+    out = []
+    for r in (deck.get("requirements") or {}).values():
+        text = str((r or {}).get("text") or "")
+        for m in _REQ_QUOTED.finditer(text):
+            if r.get("kind") == "rule" or _REQ_NEG.search(text[:m.start()]):
+                core = re.sub(r"\s+(x|y|z)$", "", m.group(1).strip().lower())
+                if len(core) >= 3 and core not in out:
+                    out.append(core)
+    return out
+
+
+def _scrub_str(s: str, pats: list) -> str:
+    for quoted, bare in pats:
+        s = quoted.sub(BANNED_STANDIN, s)
+        s = bare.sub(BANNED_STANDIN, s)
+    return s
+
+
+def _scrub_obj(o, pats: list):
+    if isinstance(o, str):
+        return _scrub_str(o, pats)
+    if isinstance(o, list):
+        return [_scrub_obj(x, pats) for x in o]
+    if isinstance(o, dict):
+        return {k: (v if k in ("refs", "id", "type", "layout", "requirements", "ref", "src", "asset") else _scrub_obj(v, pats)) for k, v in o.items()}
+    return o
+
+
+def scrub_banned(deck: dict) -> list:
+    """A brief's banned phrase never appears on any slide, the appendix and the reserve included, nor in their notes: where a slide quotes
+    the rule (the guardrails, the requirements table, an evidence line) it says ``BANNED_STANDIN`` instead ('avoid the banned phrase in all
+    material'). Only a quoted mention, or the rule's own sentence, is rewritten; the phrase in the deck's own words is
+    left for validate's rule_broken error, never silently reworded. Returns the slide ids changed."""
+    banned = brief_banned(deck)
+    if not banned:
+        return []
+    pats = []
+    for b in banned:
+        ph = re.escape(b).replace(r"\ ", r"\s+")
+        pats.append((re.compile(r"(?i)(?:\bthe\s+)?(?:(?:phrase|word|words|term|expression|line)\s+)?[\"“‘']" + ph + r"[\"”’']"),
+                     re.compile(r"(?i)(?:\bthe\s+)?(?:phrase|word|term|expression)\s+" + ph + r"\b")))
+    changed = []
+    slides = [(sid, sl) for sid, sl in (deck.get("slides") or {}).items()]
+    slides += [(it["id"], it["slide"]) for it in deck.get("reserve") or [] if isinstance(it, dict) and isinstance(it.get("slide"), dict)]
+    for sid, sl in slides:
+        new = _scrub_obj(sl, pats)
+        if new != sl:
+            sl.clear()
+            sl.update(new)
+            changed.append(sid)
+    return changed

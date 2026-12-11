@@ -2520,6 +2520,9 @@ def main(argv=None):
         for sid, s_ in deck["slides"].items():
             if s_.get("graphic") and sid in base_deck["slides"]:
                 base_deck["slides"][sid]["graphic"] = dict(s_["graphic"])
+    scrubbed = assemble.scrub_banned(deck)   # UAT 2026-12-10: a brief's banned phrase is on no slide, appendix or note, even quoted
+    if scrubbed:
+        rep["banned_scrubbed"] = scrubbed
     from . import mockup   # noqa: PLC0415
     logo = mockup.carry_logo(deck)   # a 'show the logo' mandatory: met by the Brand Clan logo on every execution's mock-up
     if logo:
