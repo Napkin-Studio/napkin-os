@@ -167,6 +167,7 @@ describe('the Film card: Make it for me', () => {
     const box = m.box()!
     expect([...box.querySelectorAll('.pb-report dt')].map((x) => x.textContent)).toEqual(['Made', 'Used yours', 'Checked'])
     expect(box.textContent).toContain('1 picture: 0 right first time, 1 flagged')
+    expect(box.querySelector('.pb-stopline')?.textContent).toBe('Nothing is filmed yet. Continue to clips shows each shot with its frame and the model for it before anything is made.')
     expect(box.querySelector('.pb-flag')?.textContent).toContain('Frame 1 needs you. "@biscuit is in it twice." Made again once with that note and still wrong.')
     expect(button(box, /Show me/)).toBeDefined()
     expect(button(box, /Continue to clips/)!.disabled).toBe(false)
@@ -388,5 +389,7 @@ describe('the Update box before an update (canvas v2)', () => {
     expect(box.querySelector('.ub-foot')?.textContent).toBe('Then the ad is cut from the clips.')
     expect([...box.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['–', 'Cancel', 'Ask me at each clip', 'Film all 2'])
     expect(button(box, /^Film all 2$/)!.className).toContain('primary')
+    // The Film card says where the person is waited for.
+    expect(m.card().textContent).toContain("Waiting for you in the box: check each shot's model, then Film all 2.")
   })
 })

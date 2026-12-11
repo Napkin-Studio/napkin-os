@@ -31,7 +31,11 @@ export function FilmPro({ videoId }: { videoId: string }) {
   const pro = <span className="pro-tag">Pro</span>
   const err = error && <span className="film-pro-why" role="alert">{error}</span>
   if (!run) {
-    const why = producerBlocked(doc, ui, videoId)
+    // The Update box waits on the person (canvas v2): say where, not that an update runs.
+    const waiting = ui.following?.reviewing && !ui.following.cancel
+    const why = waiting
+      ? `Waiting for you in the box: check each shot's model, then ${ui.following!.frameShots?.length ? 'Make' : 'Film'} all ${(ui.following!.frameShots?.length ?? 0) + ui.following!.clipShots.length}.`
+      : producerBlocked(doc, ui, videoId)
     // The last run's report stays until a new run starts (live test 2026-12-11: Continue to clips lost it).
     const last = ui.producerLast?.videoId === videoId && !ui.producer
     return (

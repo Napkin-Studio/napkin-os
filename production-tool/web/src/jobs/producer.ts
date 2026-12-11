@@ -305,6 +305,8 @@ export function producerView(d: Doc, run: ProducerRun, name?: string) {
   // Characters, not people: a dog is one too (live test 2026-12-11).
   const castWords = run.cast ? `${plural(run.cast.people, 'character')}, ${plural(run.cast.places, 'place')}` : ''
   const nowFrame = frames.find((f) => itemState(d, f) === 'making')
+  // The picture being made now, named in words on the cast step (canvas v2: "Now: Maeve's side view.").
+  const nowRef = ['cast', 'views'].includes(run.stage) ? refs.find((r) => { const t = r.tries.at(-1); const j = t && !t.named && d.jobs[t.job]; return !!j && isActive(j.state) }) : undefined
   const rows: ProducerRow[] = [
     { key: 'script', state: rowState('script'), title: past(run, 'script') ? 'Script written' : 'Writing the script',
       sub: past(run, 'script') ? (run.made.script ? `${plural(lines, 'line')}, kept on the Script node.` : 'Your script, as it is.') : undefined },
@@ -315,7 +317,7 @@ export function producerView(d: Doc, run: ProducerRun, name?: string) {
       title: past(run, 'views') ? 'Cast and sets made' : 'Making the cast and sets',
       sub: run.stage === 'replan' && !stopped ? `${madeRefs} of ${plural(refs.length, 'picture')} made. Now: naming them in each shot.`
         : run.stage === 'cast' || past(run, 'cast')
-          ? refs.length ? `${castWords}: ${plural(refs.length, 'picture')}${past(run, 'views') ? ', named and on the boards' : `, ${madeRefs} made`}.` : 'Nothing to make: your pictures cover everyone.'
+          ? refs.length ? `${castWords}: ${plural(refs.length, 'picture')}${past(run, 'views') ? ', named and on the boards' : `, ${madeRefs} made`}.${nowRef && !stopped ? ` Now: ${itemWords(d, nowRef)}.` : ''}` : 'Nothing to make: your pictures cover everyone.'
           : undefined },
     { key: 'frames', state: rowState('frames'), title: past(run, 'frames') ? 'Frames drawn' : 'Drawing the frames',
       sub: frames.length ? `${drawn} of ${frames.length} drawn.${nowFrame ? ` Now: frame ${frames.indexOf(nowFrame) + 1}.` : ''}` : undefined },
@@ -922,7 +924,8 @@ function arrangeCast(deps: ProducerDeps, canvas: ProducerCanvas) {
 async function boardFor(deps: ProducerDeps, run: ProducerRun, purpose: CastPurpose, canvas: ProducerCanvas): Promise<{ boardId: string; frameId: string }> {
   const had = run.made.boards[purpose]
   const live = had && canvas.has(had.frameId) ? had : undefined
-  const b = live ?? await canvas.board(purpose, castSlots(run, purpose))
+  // Under the storyboard it feeds (canvas v2), so the whole output sits together.
+  const b = live ?? await canvas.board(purpose, castSlots(run, purpose), run.storyboardId ? { kind: 'storyboard', id: run.storyboardId } : undefined)
   if (!live) {
     if (b.made) madeForYou(deps, b.boardId)
     note(deps, (r) => { r.made.boards[purpose] = { boardId: b.boardId, frameId: b.frameId, made: !!had?.made || b.made } })

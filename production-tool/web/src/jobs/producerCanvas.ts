@@ -14,7 +14,7 @@ export const REF_SIZE: Record<CastPurpose, { w: number; h: number }> = { charact
 
 export interface ProducerCanvas {
   /** The first board of this purpose (Characters, Locations), made beside the others when there is none. */
-  board(purpose: CastPurpose, slots?: { cols: number; rows: number }): Promise<{ boardId: string; frameId: string; made: boolean }>
+  board(purpose: CastPurpose, slots?: { cols: number; rows: number }, near?: { kind: 'storyboard'; id: string }): Promise<{ boardId: string; frameId: string; made: boolean }>
   /** A placeholder for a reference picture (its element's id is the job's) in its key's row on that board. */
   placeReference(frameId: string, jobId: string, name: { key: Key; variant: Variant; role: RefRole }, aspect: Aspect, size?: { w: number; h: number }): void
   /** The placeholders of a key's views beside its front (on its board, in its row), under these job ids. */

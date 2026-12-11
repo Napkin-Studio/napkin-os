@@ -220,3 +220,6 @@ button.tray-kind:hover { border-color: var(--tool); }
 .pt-making .pm-w { font-weight: 600; line-height: 1.25; padding: 0 .4em; }
 .pt-making .pm-w small { display: block; font: 500 .82em var(--font-mono); color: var(--muted); margin-top: .15em; }
 @media (prefers-reduced-motion: reduce) { .pt-making .pm-ring { animation: none; } }
+.pt-making .pm-ring { flex: none; }
+.overlay-layer .gennode.pt-making.small { gap: .3em; }
+.pt-making.small .pm-w { line-height: 1.15; }

@@ -729,6 +729,25 @@ describe('the Producer places its cast on boards', () => {
     expect(views[0].x).toBeGreaterThan(maeve.x + maeve.width - 1)
   })
 
+  it('puts a new cast board under the storyboard it feeds, Locations beside Characters (canvas v2)', async () => {
+    const t = setup()
+    const sbId = mainStoryboard(t.doc.get())!.id
+    t.canvas.els = [{ id: 'sbnode', type: 'rectangle', x: 400, y: 100, width: 480, height: 196, isDeleted: false, frameId: null, customData: { kind: 'storyboard', id: sbId } } as unknown as El]
+    const c = await t.ctrl.boardFor('character', { cols: 4, rows: 3 }, { kind: 'storyboard', id: sbId })
+    const l = await t.ctrl.boardFor('location', { cols: 2, rows: 1 }, { kind: 'storyboard', id: sbId })
+    const el = (id: string) => t.canvas.els.find((e) => e.id === id)!
+    const cf = el(c.frameId)
+    const lf = el(l.frameId)
+    expect(cf.x).toBe(400)
+    expect(cf.y).toBeGreaterThan(296)
+    expect(cf.y).toBeLessThan(296 + 120)
+    expect(lf.y).toBe(cf.y)
+    expect(lf.x).toBeGreaterThan(cf.x + cf.width)
+    expect(lf.x).toBeLessThan(cf.x + cf.width + 80)
+    // Sized for the cast at the reference size: four 104-wide pictures a row, three rows.
+    expect(cf.width).toBe(4 * 104 + 3 * 16 + 2 * 16)
+  })
+
   it('puts the wides of the places side by side in one row', async () => {
     const t = setup()
     const b = await t.ctrl.boardFor('location')

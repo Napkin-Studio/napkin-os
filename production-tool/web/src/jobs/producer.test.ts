@@ -895,8 +895,8 @@ describe('the cast boards, laid out by the real canvas', () => {
       }
     }
     // The rows one under the other in the sheet's order, each with room above it for its label.
-    expect(rows[0][0].y).toBeGreaterThanOrEqual(frame.y + 44)
-    for (let i = 1; i < rows.length; i++) expect(rows[i][0].y).toBeGreaterThanOrEqual(rows[i - 1][0].y + rows[i - 1][0].height + 44)
+    expect(rows[0][0].y).toBeGreaterThanOrEqual(frame.y + 64)
+    for (let i = 1; i < rows.length; i++) expect(rows[i][0].y).toBeGreaterThanOrEqual(rows[i - 1][0].y + rows[i - 1][0].height + 64)
     // At the reference size (canvas v2, owner 2026-12-11): 104 x 130 a person's picture, the views too.
     for (const e of rows.flat()) expect([e.width, e.height]).toEqual([104, 130])
     // The fronts line up on the left.

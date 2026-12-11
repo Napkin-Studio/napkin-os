@@ -63,7 +63,9 @@ const ROW_LABEL_ROOM = 80
 const ROW_GAP = 40
 /** The gap and the label room in a cast row at the reference size (jobs/producerCanvas.ts REF_SIZE). */
 const CAST_GAP = 16
-const CAST_LABEL_ROOM = 44
+const CAST_LABEL_ROOM = 64
+/** How far under the node it feeds a new cast board starts (room for the link's arrow). */
+const CAST_BOARD_DROP = 72
 
 /** What a Generate on this selection would send, for the popover to show before it goes. */
 export interface GeneratePreview {
@@ -1154,25 +1156,39 @@ export class CanvasController {
 
   /** The first board for this purpose (Characters, Locations) and its frame, made beside the others (the document's board
    *  first, then its frame, as + New board does) when there is none. */
-  async boardFor(purpose: 'character' | 'location', slots?: { cols: number; rows: number }): Promise<{ boardId: string; frameId: string; made: boolean }> {
+  async boardFor(purpose: 'character' | 'location', slots?: { cols: number; rows: number }, near?: LinkEndpoint): Promise<{ boardId: string; frameId: string; made: boolean }> {
     const there = boardForRole(this.els(), this.doc(), purpose)
     const id = (there?.customData as { id?: string } | undefined)?.id
     if (there && id) return { boardId: id, frameId: there.id, made: false }
-    // Where + New board puts one, moved to the nearest free canvas (live test 2026-12-11: Locations landed under the Script
-    // node), at a size for a row: a person's front and views, or a few wides.
-    const probe = newBoard(this.canvas, this.doc(), {})
     // Sized for what will land on it (`slots`: pictures a row, rows), as arrangeCast lays it out.
     const cell = REF_SIZE[purpose]
     const want = slots ?? (purpose === 'character' ? { cols: 4, rows: 1 } : { cols: 3, rows: 1 })
     const size = { w: want.cols * cell.w + (want.cols - 1) * CAST_GAP + 2 * BOARD_PAD.x, h: want.rows * (CAST_LABEL_ROOM + cell.h) + BOARD_PAD.bottom }
-    const kind = (e: El) => (e.customData as { kind?: string } | undefined)?.kind
-    const avoid = alive(this.els()).filter((e) => e.type !== 'arrow' && e.type !== 'line' && kind(e) !== 'link' && kind(e) !== 'provenance' && (!e.frameId || kind(e) === 'board'))
-      .map((e) => ({ x: e.x, y: e.y, w: e.width, h: e.height }))
-    const at = nearestFree({ x: probe.frame.x, y: probe.frame.y, ...size }, avoid, { margin: BOARD_CLEAR })
+    const at = this.castBoardSpot(purpose, size, near)
     const { board, frame } = newBoard(this.canvas, this.doc(), { title: purpose === 'character' ? 'Characters' : 'Locations', purpose, rect: { x: at.x, y: at.y, ...size } })
     await systemUpdate(this.s.doc, (d) => { d.boards[board.id] = board }, 'add a board')
     this.canvas.transact((els) => [frame, ...els], { undoable: true })
     return { boardId: board.id, frameId: frame.id, made: true }
+  }
+
+  /**
+   * Where a new cast board goes (canvas v2, owner 2026-12-11; mock producer-canvas-v2): under the node it feeds (`near`,
+   * the storyboard), Characters first and Locations beside it, so the run's whole output sits together and reads at one
+   * "fit" zoom; else where + New board puts one. Then the nearest free canvas (live test 2026-12-11: Locations landed
+   * under the Script node).
+   */
+  castBoardSpot(purpose: 'character' | 'location', size: { w: number; h: number }, near?: LinkEndpoint): { x: number; y: number } {
+    const els = this.els()
+    const doc = this.doc()
+    const anchor = near ? elementOfEnd(els, doc, near) : undefined
+    const other = anchor ? boardForRole(els, doc, purpose === 'character' ? 'location' : 'character') : undefined
+    const start = !anchor ? (() => { const p = newBoard(this.canvas, doc, {}); return { x: p.frame.x, y: p.frame.y } })()
+      : purpose === 'location' && other ? { x: other.x + other.width + 2 * BOARD_CLEAR, y: other.y }
+        : { x: anchor.x, y: anchor.y + anchor.height + CAST_BOARD_DROP }
+    const kind = (e: El) => (e.customData as { kind?: string } | undefined)?.kind
+    const avoid = alive(els).filter((e) => e.type !== 'arrow' && e.type !== 'line' && kind(e) !== 'link' && kind(e) !== 'provenance' && (!e.frameId || kind(e) === 'board'))
+      .map((e) => ({ x: e.x, y: e.y, w: e.width, h: e.height }))
+    return nearestFree({ ...start, ...size }, avoid, { margin: BOARD_CLEAR })
   }
 
   /**

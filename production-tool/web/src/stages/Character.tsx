@@ -1052,12 +1052,14 @@ export function ProducerMaking({ item, state, since, rect }: { item: ProducerIte
   const what = item.view ? capFirst(words.replace(/^.*'s /, '')) : capFirst(words)
   const queued = state === 'queued'
   const s = useElapsed(since, !queued)
-  const font = Math.max(9, Math.min(12.5, rect.w / 8))
+  const font = Math.max(8, Math.min(12.5, rect.w / 8))
+  // Small on screen (zoomed out): the ring and the words only, no clock, so nothing is cut off.
+  const small = rect.w < 64 || rect.h < 72
   return (
-    <div className={`gennode pt-making ${queued ? 'queued' : ''}`} style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h, fontSize: font }} role="status"
+    <div className={`gennode pt-making ${queued ? 'queued' : ''} ${small ? 'small' : ''}`} style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h, fontSize: font }} role="status"
       aria-label={`${words}: ${queued ? 'in the queue' : 'being made'}`}>
-      {!queued && <span className="pm-ring" style={{ width: font * 2.4, height: font * 2.4 }} />}
-      <span className="pm-w">{what}<small>{queued ? 'in the queue' : `making · ${fmtElapsed(s)}`}</small></span>
+      {!queued && <span className="pm-ring" style={{ width: font * (small ? 1.6 : 2.4), height: font * (small ? 1.6 : 2.4) }} />}
+      <span className="pm-w">{what}<small>{queued ? 'in the queue' : small ? 'making' : `making · ${fmtElapsed(s)}`}</small></span>
     </div>
   )
 }

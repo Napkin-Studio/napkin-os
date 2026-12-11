@@ -6,7 +6,7 @@ import type { CanvasController } from './controller'
 
 export function producerCanvasOf(ctrl: CanvasController): ProducerCanvas {
   return {
-    board: (purpose, slots) => ctrl.boardFor(purpose, slots),
+    board: (purpose, slots, near) => ctrl.boardFor(purpose, slots, near),
     placeReference: (frameId, jobId, name, aspect, size) => ctrl.placeReference(frameId, jobId, name, aspect, size),
     placeViews: (key, views, ids, size) => { ctrl.placeViews(key, views, ids, undefined, size) },
     arrange: (frameId, rows, opts) => ctrl.arrangeCast(frameId, rows, opts),

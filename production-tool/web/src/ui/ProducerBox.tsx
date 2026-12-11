@@ -131,7 +131,7 @@ function Box({ onMinimise }: { onMinimise: () => void }) {
           <dt>Checked</dt><dd>{checkedWords(doc, run)}</dd>
         </dl>
         {v.flagged.map((it) => <FlagCard key={it.id} doc={doc} it={it} storyboardId={run.storyboardId} />)}
-        <div className="pb-stopline">Nothing is filmed yet. Continue to clips films each shot from its frame, then the ad, and asks you for models as the Update box does today.</div>
+        <div className="pb-stopline">Nothing is filmed yet. Continue to clips shows each shot with its frame and the model for it before anything is made.</div>
         {err}
         <div className="row wrap pb-acts">
           <button type="button" className="btn sm ghost" disabled={busy} onClick={() => closeProducer(services)}>Done</button>
