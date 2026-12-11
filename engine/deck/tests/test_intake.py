@@ -496,7 +496,8 @@ def test_intake_reads_every_chunk_of_every_document(monkeypatch):
 
 def test_merge_a0_precedence_abstain_and_question_cap():
     """Research beats document beats prompt; same-kind chunks join; supplied fields drop; at most 5 questions."""
-    qs = [{"id": f"q{i}", "text": f"Q{i}?", "options": [], "address": "brief.audience"} for i in range(8)]
+    qs = [{"id": f"q{i}", "text": f"Q{i}?", "options": [], "address": "brief.insight"} for i in range(8)]
+    qs.insert(0, {"id": "qa", "text": "Who is it for?", "options": [], "address": "brief.audience"})   # a document states it: not asked (G1 UAT)
     parts = [{"fields": {"audience": {"value": "From the prompt.", "kind": "prompt", "refs": ["prompt:1"]},
                          "smp": {"value": "One.", "kind": "document", "refs": ["doc:a#p1"]},
                          "background": {"value": "Brief owns this.", "kind": "prompt", "refs": ["prompt:1"]}}, "questions": qs},

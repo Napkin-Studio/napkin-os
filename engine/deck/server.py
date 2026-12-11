@@ -1865,6 +1865,7 @@ class Server:
             d.root.mkdir(parents=True, exist_ok=True)
             af.write_text(json.dumps(req["intake_answers"], ensure_ascii=False, sort_keys=True))
             argv += ["--answers", str(af)]
+        argv += ["--intake-view", str(d.stages / run_deck.INTAKE_VIEW)]   # G1 UAT: the intake's questions, for data.intake
         argv.append("--clean-export")   # every file the Deck page offers for download is a clean export: no draft tag, bracket or open 'to confirm'
         # (the cloud's web render did this already; a local engine now does too. What still needs a person is on meta.needs_you.)
         # package 54: the review files keep the draft pictures; the client copy carries approved ones only. An investor deck too: its cover
