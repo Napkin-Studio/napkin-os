@@ -1,7 +1,8 @@
 // The Booth on a selected Brief node (features/brief-node.clan; mock production-new-ui-v2 brief-node and
 // brief-diff): the source card with Open in Brief Maker, the whole spine read-only with where each line came
 // from (ⓘ), what the brief feeds, and the person's calls: Check for a newer version (then Update to vN or
-// Keep vN, with what changed), and Unlink. Nothing re-runs by itself.
+// Keep vN, with what changed), and Unlink. Nothing re-runs by itself. A Territories or Ideation node shows its route (campaign)
+// first, then the brief it carries; Open in and Check go to the document's library path (features/pt-upstream-node-open.clan).
 
 import { useState } from 'react'
 import { useDoc, useServices } from '../app/context'
@@ -9,13 +10,19 @@ import { feedLabel } from './feedWords'
 import { updateDoc } from '../doc/store'
 import { briefFeeds, briefNotice, keepVersion, takeNewer, type BriefNotice } from './model'
 import { osBriefSource, type BriefSource } from './os'
+import { documentPath, useUpstreamPaths, type UpstreamPaths } from './openPath'
+import { RoutePictures, RouteRows } from './RouteCard'
+import { routeNoun, routesAppName } from './routes'
 import { projectSpine, spineLines } from './spine'
 
 const OS = osBriefSource()
 
-export function BriefBooth({ briefId, onClose, src = OS }: { briefId: string; onClose: () => void; src?: BriefSource }) {
+export function BriefBooth({ briefId, onClose, src = OS, paths: given }: { briefId: string; onClose: () => void; src?: BriefSource; paths?: UpstreamPaths | null }) {
   const doc = useDoc()
   const { doc: store } = useServices()
+  // Where its document opens and is read: the library path (brief/openPath.ts), never a spun-off node's manifest id.
+  const known = useUpstreamPaths()
+  const paths = given !== undefined ? given : known
   const [notice, setNotice] = useState<BriefNotice | null>(null)
   const [said, setSaid] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -23,6 +30,9 @@ export function BriefBooth({ briefId, onClose, src = OS }: { briefId: string; on
   if (!b) return null
   const v = b.source.version
   const route = b.route
+  const path = documentPath(b, paths)
+  // A route node says its own tool: Territories, or Ideation for a board's campaign (features/pt-upstream-node-open.clan).
+  const app = route ? routesAppName(b.source.app_id) : null
   const lines = spineLines(b.spine, b.confidential)
   const feeds = briefFeeds(doc, briefId)
   const after = notice ? projectSpine(notice.read.data).spine : null
@@ -32,7 +42,8 @@ export function BriefBooth({ briefId, onClose, src = OS }: { briefId: string; on
     try { await fn() } catch (e) { setSaid(e instanceof Error ? e.message : 'That did not work. Try again.') } finally { setBusy(false) }
   }
   const check = () => run(async () => {
-    const now = await src.read(b.source.document_id)
+    if (!path) return
+    const now = await src.read(path)
     const n = briefNotice(b, now)
     setNotice(n)
     if (!n) setSaid(b.source.kept === now.dataSha256 ? `Brief Maker still has the version you kept v${v} over.` : `This is the newest version: v${v}.`)
@@ -44,11 +55,11 @@ export function BriefBooth({ briefId, onClose, src = OS }: { briefId: string; on
     items ? <ul>{items.map((x, i) => <li key={i}>{x}</li>)}</ul> : <span>{text}</span>
   return (
     <div className="bb" data-brief-booth={briefId}>
-      <div className="sp-crumb"><button type="button" onClick={onClose}>← Canvas</button><span>›</span><b>{route ? 'Territories' : 'Brief'}</b>{notice && <><span>›</span><b>v{v} → v{notice.read.version}</b></>}
+      <div className="sp-crumb"><button type="button" onClick={onClose}>← Canvas</button><span>›</span><b>{app ?? 'Brief'}</b>{notice && <><span>›</span><b>v{v} → v{notice.read.version}</b></>}
         <button type="button" className="x" onClick={onClose} title="Back (Esc)" aria-label="Close the brief">×</button></div>
-      <div className="bb-src"><span className="tab" aria-hidden="true">{route ? 'TERRITORIES' : 'BRIEF'}</span>
-        <span className="t"><b>{route ? `${route.name}` : b.title || 'Brief'}</b><small>{route ? `Territories · ${b.title} · v${route.version ?? 1} · frozen here` : `Brief Maker · v${v} · frozen here`}</small></span>
-        <a className="sp-btn" href={src.openUrl(b.source.document_id)} target="_blank" rel="noreferrer">{route ? 'Open in Territories ↗' : 'Open in Brief Maker ↗'}</a></div>
+      <div className={`bb-src${route ? ' route' : ''}`}><span className="tab" aria-hidden="true">{app ? app.toUpperCase() : 'BRIEF'}</span>
+        <span className="t"><b>{route ? `${route.name}` : b.title || 'Brief'}</b><small>{route ? `${app} · ${b.title} · v${route.version ?? 1} · frozen here` : `Brief Maker · v${v} · frozen here`}</small></span>
+        {path && <a className="sp-btn" href={src.openUrl(path)} target="_blank" rel="noreferrer">Open in {app ?? 'Brief Maker'} ↗</a>}</div>
       {notice && after ? (
         <div className="bb-sec">
           <div className="bb-changed" role="status"><b>{notice.text}</b><span className="bb-hint">{notice.detail}</span></div>
@@ -68,6 +79,17 @@ export function BriefBooth({ briefId, onClose, src = OS }: { briefId: string; on
           </div>
         </div>
       ) : (
+        <>
+        {route && (
+          // The campaign first, then the brief it carries (Shrey 2026-12-11): the card's own rows and pictures, whole.
+          <div className="bb-sec">
+            <h4>The {routeNoun(b.source.app_id)} <span className="r">frozen copy · read-only</span></h4>
+            <div className="bb-route">
+              <RouteRows route={route} />
+              <RoutePictures pictures={route.pictures ?? []} max={8} />
+            </div>
+          </div>
+        )}
         <div className="bb-sec">
           <h4>{route ? 'The brief it carries' : 'The spine'} <span className="r">read-only · ⓘ shows where a line came from</span></h4>
           {lines.map((l) => (
@@ -76,6 +98,7 @@ export function BriefBooth({ briefId, onClose, src = OS }: { briefId: string; on
               <button type="button" className="src-mini" aria-label={`Where ${l.label} came from`} title={`${l.label} · ${b.title} v${v} · Brief Maker, taken ${b.source.at.slice(0, 10)}`}>ⓘ</button></div>
           ))}
         </div>
+        </>
       )}
       <div className="bb-sec">
         <h4>Feeds</h4>
@@ -87,7 +110,7 @@ export function BriefBooth({ briefId, onClose, src = OS }: { briefId: string; on
       </div>
       {said && <p className="bb-hint" role="status">{said}</p>}
       <div className="bb-acts">
-        {!route && <button type="button" className="sp-btn" disabled={busy} onClick={() => void check()}>Check for a newer version</button>}
+        {!route && <button type="button" className="sp-btn" disabled={busy || !path} title={path ? undefined : 'Napkin has not said where this brief is yet, so it cannot be checked. Open the project from Napkin.'} onClick={() => void check()}>Check for a newer version</button>}
         {feeds.length > 0 && <button type="button" className="sp-btn" disabled={busy} onClick={() => void unlink()}>Unlink</button>}
       </div>
     </div>

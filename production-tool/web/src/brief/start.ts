@@ -14,6 +14,7 @@ import { briefFromDocument } from './model'
 import { BriefReadError, type BriefSource, type OsBriefItem, type OsBriefRead } from './os'
 import { BRIEF_APP_ID } from './spine'
 import { isTerritories } from './routes'
+import { parentTitle } from './parentTitle'
 
 /** Whether Assets › From Napkin lists briefs: this page can read Napkin's briefs. */
 export async function offersStartFromBrief(src: BriefSource): Promise<boolean> {
@@ -35,7 +36,7 @@ export async function briefChoices(src: BriefSource): Promise<{ items: OsBriefIt
 export function carriedBrief(from: SpunOffFrom, upstream: Record<string, Record<string, unknown>> | undefined): OsBriefRead | null {
   const data = upstream?.[from.document_id]
   if (!data || typeof data !== 'object') return null
-  return { documentId: from.document_id, title: from.title.trim() || 'Brief', appId: BRIEF_APP_ID, dataSha256: from.data_sha256, version: from.version, data }
+  return { documentId: from.document_id, title: parentTitle(data, from.title, 'Brief'), appId: BRIEF_APP_ID, dataSha256: from.data_sha256, version: from.version, data }
 }
 
 /** Bring the brief this project was born with: its Brief node alone (brief/canvas.ts bringBrief), made from the carried
