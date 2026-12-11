@@ -11,6 +11,7 @@ inputs:
     text: 'Client: Ballymaloe Relish (Irish family relish brand). Task: launch a 30s TV and social campaign to get under-35s in Ireland buying it. Budget €150k. Competitors: Heinz, own-label chutneys.'
   documents: []
   kind: agency
+  stop_at_every_step: true
   format: pitch
   library:
     enabled: false

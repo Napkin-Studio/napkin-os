@@ -1664,7 +1664,7 @@ var DeckLogic = (function () {
    * idea, asked }. `pick` is the person's unsaved pick (view state); it counts only if it is one of the territories.
    * Null with no gate open. Never throws: a gate this app does not know gets generic words.
    */
-  function gateView(run, pick) {
+  function gateView(run, pick, every) {
     var g = isObj(run) && isObj(run.gate) ? run.gate : null;
     if (!g) return null;
     var id = str(g.id), known = own(GATES, id), spec = known ? GATES[id] : GATE_OTHER;
@@ -1683,6 +1683,9 @@ var DeckLogic = (function () {
       }).map(function (q) { return q.kind; }),
       handled: handledAt(run, id)
     };
+    // G4 UAT: with Storyline only (every === false, inputs.stop_at_every_step off) the person signs off the storyline alone: 'Sign-off 1
+    // of 1', not the engine's 'of 3'. A later gate held because the choice was not clear counts as the last so far.
+    if (every === false && /^\d+$/.test(str(out.n))) out.of = out.n;
     if (body === 'territories') {
       out.picked = ids.indexOf(pick) >= 0 ? pick : ids.indexOf(g.picked) >= 0 ? g.picked : out.first_pick;
       var k = terr.length;
@@ -7503,7 +7506,7 @@ var DeckSources = (function () {
   function build(s) {
     s = startingOf(s);
     var run = s.run, gate = run.gate, who = L.agentState(run); // the circle: who is working and what they are doing
-    var main, gv = gate ? L.gateView(runNow(run), view.pick) : null; // the gate registry: words and body for the open gate
+    var main, gv = gate ? L.gateView(runNow(run), view.pick, L.stopAllOf(s.raw).on) : null; // the gate registry: words and body for the open gate
     // An open gate: the agent asks. Its sphere rises and shrinks, and the gate card shows under it.
     var story = gate && gv.body === 'beats' ? storyNow(s) : null;   // gate 1 the person can edit (deck-beat-editor): its add row and cap line stay in view
     var terr = gate && gv.body === 'territories' ? terrNow(s) : null;   // gate 2 the person can edit (deck-gate-edits): its add row stays in view
@@ -8790,7 +8793,7 @@ var DeckSources = (function () {
   }
   /** Build's working copies, for a beat or a route: the beats and routes as drawn, and what is picked. */
   function boothCtx(s) {
-    var g = s.run && s.run.gate, gv = g ? L.gateView(runNow(s.run), view.pick) : null;
+    var g = s.run && s.run.gate, gv = g ? L.gateView(runNow(s.run), view.pick, L.stopAllOf(s.raw).on) : null;
     return { body: gv ? gv.body : '',
       beats: view.story ? view.story.beats : (gv && gv.body === 'beats' && Array.isArray(g.beats) ? g.beats.filter(L.isObj) : []),
       editable: !!view.story, busy: !!((view.story && view.story.editing !== null) || (view.terr && view.terr.editing !== null)),
@@ -10298,7 +10301,7 @@ var DeckSources = (function () {
       return;
     }
     if (t.id === 'approve' || goRoute || a.gateApprove) {   // booth-plain: the Booth's main button on Build is the sign-off's Approve
-      var gv = L.gateView(runNow(s.run), view.pick);
+      var gv = L.gateView(runNow(s.run), view.pick, L.stopAllOf(s.raw).on);
       if (!gv) { toast('There is no step waiting for you. Reload the page if one should be.'); return; }
       if (gv.body === 'territories' && !gv.picked) { toast('Pick a territory first.'); return; }
       var story = gv.id === 'storyline' ? storyNow(s) : null, sp = null;   // deck-beat-editor: Approve carries the person's storyline with it

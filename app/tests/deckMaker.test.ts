@@ -1761,7 +1761,7 @@ test('gate 1 is the agent asking: its sphere rises in the stage with the gate un
   assert.equal(h.includes('class="av"'), false)
   assert.equal(/class="spin"|qspin/.test(h), false)
   // the gate keeps its controls
-  for (const want of ['id="approve"', 'data-edit="beats"', 'data-retry="storyline"', 'Approve the storyline', 'Sign-off 1 of 3', '+ 4 more beats']) assert.ok(h.includes(want), want)
+  for (const want of ['id="approve"', 'data-edit="beats"', 'data-retry="storyline"', 'Approve the storyline', 'Sign-off 1 of 1', '+ 4 more beats']) assert.ok(h.includes(want), want)
 })
 
 test('with no gate the stage shows the waiting sphere, down, and still says it waits for the engine', () => {
@@ -2163,6 +2163,16 @@ test('the gate 1 fixture keeps the gate view, with no content box', () => {
 // ── gates 2 and 3 (phase 3): the gate registry, the territory pick, the idea, and what the person decided ──────────
 type Write = { run: Fx }
 const at = '2026-11-03T11:00:00Z'
+
+test('gateView: with Storyline only the storyline is sign-off 1 of 1, with every step 1 of 3 (G4 UAT)', () => {
+  const run = fixture('gate1').run
+  const v = (every?: boolean) => { const g = (L.gateView as (r: unknown, p?: unknown, e?: boolean) => { n: unknown; of: unknown })(run, undefined, every)!; return [String(g.n), String(g.of)] }
+  assert.deepEqual(v(false), ['1', '1'])
+  assert.deepEqual(v(true), ['1', '3'])
+  assert.deepEqual(v(), ['1', '3'], 'not told: the engine\'s count')
+  const h = mount(fixture('gate1')).app.innerHTML
+  assert.ok(h.includes('Sign-off 1 of 1') && !h.includes('of 3</span>'), 'the gate1 fixture never set Stop at every step')
+})
 
 test('gateView: the registry gives each gate its words and body, and never assumes beats', () => {
   assert.deepEqual(plain(Object.keys(L.GATES)), ['storyline', 'territories', 'idea'])
