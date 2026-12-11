@@ -934,7 +934,7 @@ def _sound(job: dict, inp: dict, sheet: dict, spec: dict) -> None:
 
 
 # Sheet facts the relay acts on alone, never Dex's to weigh: left out of what Dex reads, so its input is unchanged.
-RELAY_ONLY = ("refAspect",)
+RELAY_ONLY = ("refAspect", "media")  # media: what the relay sends as itself (features/pt-media-inputs.clan), never Dex
 
 
 def _sheet_for_dex(sheet: dict) -> dict:
