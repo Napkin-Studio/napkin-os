@@ -1,0 +1,5 @@
+{
+ "version": "picture_check.v1",
+ "model": "hand-written 2026-12-10 from the case (no model call: the live recording is part of the feature's live test, features/pt-producer.clan; run `record picture_check.v1` on the owner's say)",
+ "reply": "{\"verdict\": \"fix\", \"problems\": [\"Red words, \\\"SUMMER SALE\\\", run across the bottom of the reference; no text was asked for.\"], \"fixWords\": \"@maya_front: a woman with short dark hair in a long white dress and a blue scarf, front view, full figure, alone on a plain light background; no text, letters or logos anywhere in the picture.\", \"rationale\": \"The subject is right; the text makes it an unclean reference.\"}"
+}

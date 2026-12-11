@@ -22,7 +22,7 @@ import type { ElementRecord } from '../model/records'
 import type { SceneStore } from '../model/store'
 import type { Bitmap, Level } from './bitmaps'
 import { FULL_RES_MIN_ZOOM } from './caps'
-import { boardTitleRect, titleScale } from '../boards/grab'
+import { boardTitleDrawRect, TITLE_DRAW } from '../boards/grab'
 import { hitsLine, HIT_SLOP_PX, isLineDrawn, lineReach } from '../select/hitStroke'
 
 /** How far around a click the index is searched, in screen pixels (the line slop, with room). */
@@ -733,20 +733,21 @@ export class Renderer {
     }
   }
 
-  /** A board's title chip (boards/grab boardTitleRect): 20 px tall on screen at least, the frame line broken under it. */
-  private drawBoardTitle(ctx: DrawContext, r: ElementRecord, cam: Camera, look: BoardLook) {
+  /** A board's title chip, drawn at canvas scale (boards/grab boardTitleDrawRect; canvas v2, owner 2026-12-11), the frame
+   *  line broken under it. Its hit area is boardTitleRect, at least 20 px tall on screen, so it can still be picked up. */
+  private drawBoardTitle(ctx: DrawContext, r: ElementRecord, _cam: Camera, look: BoardLook) {
     const raw = typeof r.props.name === 'string' ? r.props.name : ''
     if (!raw) return
     const name = look.caps ? raw.toUpperCase() : raw
-    const t = boardTitleRect(r, cam.zoom)
-    const k = titleScale(cam.zoom)
+    const t = boardTitleDrawRect(r)
+    const f = TITLE_DRAW.font
     const current = this.currentBoard === r.id
     ctx.fillStyle = look.titleBg
     ctx.fillRect(t.x, t.y, t.w, t.h)
     ctx.fillStyle = current ? look.current : look.title
-    ctx.font = look.titleFont ? `600 ${10.5 * k}px ${look.titleFont}` : `600 ${12 * k}px Geist, sans-serif`
-    if (look.caps && 'letterSpacing' in ctx) (ctx as unknown as { letterSpacing: string }).letterSpacing = `${0.08 * 10.5 * k}px`
-    ctx.fillText(name, t.x + 8 * k, t.y + t.h / 2 + 4 * k, Math.max(0, t.w - 16 * k))
+    ctx.font = look.titleFont ? `600 ${f}px ${look.titleFont}` : `600 ${f + 1}px Geist, sans-serif`
+    if (look.caps && 'letterSpacing' in ctx) (ctx as unknown as { letterSpacing: string }).letterSpacing = `${0.08 * f}px`
+    ctx.fillText(name, t.x + TITLE_DRAW.pad, t.y + t.h / 2 + f * 0.36, Math.max(0, t.w - 2 * TITLE_DRAW.pad))
     if (look.caps && 'letterSpacing' in ctx) (ctx as unknown as { letterSpacing: string }).letterSpacing = '0px'
   }
 

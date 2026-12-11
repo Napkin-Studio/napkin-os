@@ -376,7 +376,7 @@ export function RenderAd({ data }: { data: RoomData }) {
   const empty = !plan.clips.length
   return (
     <>
-      <button ref={ref} type="button" className="btn primary rm-primary" aria-haspopup="dialog" aria-expanded={open} disabled={empty || rendering || sending}
+      <button ref={ref} type="button" className="btn primary rm-primary" data-tour="prod.render" aria-haspopup="dialog" aria-expanded={open} disabled={empty || rendering || sending}
         title={empty ? 'Assemble the cut first' : undefined} onClick={() => setOpen(!open)}>{rendering ? 'Rendering…' : sending ? 'Sending…' : 'Render ad'}</button>
       <Float anchor={ref} open={open} onClose={close} role="dialog" align="end" label="The Review agent checked the cut" className="rm-checks">
         <div className="rm-floathead">The Review agent checked the cut</div>

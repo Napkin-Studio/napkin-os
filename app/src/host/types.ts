@@ -516,6 +516,104 @@ export interface SourceCard extends CiteInfo {
   history?: SourceReview[]
 }
 
+// ── The Decisions panel's story (features/decisions-panel-plain.clan) ───────
+// Structure and facts from the host; the app writes the sentences.
+
+export type StoryWho = { kind: 'person' | 'agent'; id: string; name: string; you?: boolean }
+export interface StoryPartRef { path: string; label: string }
+
+export interface StoryRow {
+  /** The first decision's id: the key for getStoryRow. */
+  id: string
+  at: string
+  until: string
+  who: StoryWho
+  agent: string
+  kind?: string
+  action: string
+  /** start, answer, lock, unlock, used, edit, agree, disagree, attach, detach, spinoff, extract, capture, score,
+   *  review, questions, draft, rewrite, flag, pass, research, build, finding, other. */
+  step: string
+  n: number
+  tally: Record<string, number>
+  written: number
+  parts: StoryPartRef[]
+  /** Agent rows: earlier agent rows that drafted (0 = the first draft). */
+  run: number
+  text?: string
+  prompt?: boolean
+  flags?: string[]
+  used_in?: string
+  repeats?: number
+}
+
+export interface StoryPart {
+  path: string
+  label: string
+  you: number
+  agents: number
+  flags: number
+  last?: StoryWho
+  last_at?: string
+  now?: string
+  confirm?: boolean
+}
+
+export interface StoryCostLine { name: string; calls: number; usd: number }
+export interface StoryCost {
+  total: number
+  calls: number
+  estimated: boolean
+  by_model: StoryCostLine[]
+  by_step: StoryCostLine[]
+  carried: StoryCostLine[]
+}
+
+export interface StoryLinkDoc { document_id: string; title: string; at?: string }
+
+export interface StoryView {
+  document_id: string
+  version: string
+  lock: DecisionsView['lock']
+  todo: AttentionItem[]
+  /** Oldest first. */
+  rows: StoryRow[]
+  parts: StoryPart[]
+  parts_total: number
+  linked: { from: StoryLinkDoc[]; used: StoryLinkDoc[] }
+  /** Only when the document records spend. */
+  cost?: StoryCost
+  unknown?: string[]
+  problem?: string
+}
+
+export interface StoryStep { at: string; step: string; agent: string; who: StoryWho; n: number; parts: string[]; text?: string }
+export interface StoryChange { path: string; label: string; was: string; now: string; why?: string; same?: boolean }
+export interface StoryRowDetail {
+  steps: StoryStep[]
+  changes: StoryChange[]
+  qa: { q?: string; a: string }[]
+  prompt?: { source: 'brief_input' | 'chat' | 'deck'; text: string; at?: string; cut?: boolean }
+}
+
+export interface StoryPartEvent {
+  at: string
+  row: string
+  who: StoryWho
+  agent: string
+  step: string
+  text?: string
+  because?: string[]
+  ask?: string
+  basis?: string
+  certainty?: [string, string]
+  would_change_if?: string
+  together?: string[]
+  confirm?: boolean
+  same?: boolean
+}
+export interface StoryPartDetail { path: string; label: string; now?: StoryPartEvent; events: StoryPartEvent[] }
+
 export interface DecisionsView {
   document_id: string
   version: string
@@ -936,6 +1034,12 @@ export interface Host {
    * person and why — derived by the host, the same for every app.
    */
   getDecisions(): Promise<DecisionsView>
+  /** The Decisions panel's story: rows and parts, oldest first (`/story`). */
+  getStory(): Promise<StoryView>
+  /** One row's steps, before → after, answers and prompt (`/story/row`). */
+  getStoryRow(id: string): Promise<StoryRowDetail>
+  /** One part's history and why it reads as it does (`/story/part`). */
+  getStoryPart(path: string): Promise<StoryPartDetail>
   /** A person accepts an agent's call ("Looks right"): `/acknowledge`. */
   acknowledge(decision: string): Promise<void>
   /**

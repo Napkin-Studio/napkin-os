@@ -22,6 +22,8 @@ describe("the film's lineage", () => {
       '/api/t/ten-1/d/doc-1': () => json(200, { token: 'tok', sandbox_origin: null }),
       'http://napkin.test/s/tok/upstream': () => json(200, { document_id: 'doc-1', carried: null, upstream: [
         { document_id: 't1', direct: true, in_store: true, title: 'Copperell Refill · Territories', app_id: 'ie.napkin.territories', path: 'ie-napkin-territories-1', locked: true, status: 'current' },
+        { document_id: 'b1', direct: false, in_store: true, title: 'Copperell Refill · Brief', app_id: 'ie.napkin.brief-maker', path: 'ie-napkin-brief-maker-1', status: 'current' },
+        { document_id: 'gone', direct: false, in_store: false, status: 'unknown' },
       ] }),
       'http://napkin.test/s/tok/related': () => json(200, { document_id: 'doc-1', upstream: [], downstream: [
         { document_id: 'd1', title: 'Refill deck', app_id: 'ie.napkin.deck-maker', path: 'ie-napkin-deck-maker-1', how: 'made_into' },
@@ -30,6 +32,9 @@ describe("the film's lineage", () => {
     const got = await readLineage('doc-1', { fetcher, origin: 'http://napkin.test' })
     expect(got?.source).toMatchObject({ title: 'Copperell Refill · Territories', path: 'ie-napkin-territories-1', appId: 'ie.napkin.territories', changed: false, locked: true })
     expect(got?.madeInto).toEqual([{ id: 'd1', title: 'Refill deck', path: 'ie-napkin-deck-maker-1', appId: 'ie.napkin.deck-maker', noun: null }])
+    // Where each document upstream opens (features/pt-upstream-node-open.clan): a spun-off node holds its parent's manifest
+    // id, which the OS cannot open; the host's /upstream names the library path for every one it holds.
+    expect(got?.paths).toEqual({ t1: 'ie-napkin-territories-1', b1: 'ie-napkin-brief-maker-1' })
     // The token is the authority on /s/: no cookie goes there; the session and the open go with the page's.
     for (const c of calls.filter((c) => c.url.includes('/s/tok/'))) expect(c.init?.credentials).toBeUndefined()
     for (const c of calls.filter((c) => c.url.startsWith('/api/'))) expect(c.init?.credentials).toBe('same-origin')
@@ -43,7 +48,7 @@ describe("the film's lineage", () => {
       'https://sandbox.test/s/k/upstream': () => json(200, { upstream: [] }),
       'https://sandbox.test/s/k/related': () => json(200, { upstream: [], downstream: [] }),
     })
-    expect(await readLineage('doc-1', { fetcher, origin: 'http://napkin.test' })).toEqual({ source: null, linked: [], madeInto: [] })
+    expect(await readLineage('doc-1', { fetcher, origin: 'http://napkin.test' })).toEqual({ source: null, linked: [], madeInto: [], paths: {} })
     expect(calls.map((c) => c.url)).toContain('https://sandbox.test/s/k/related')
   })
 

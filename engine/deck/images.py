@@ -34,7 +34,8 @@ DERIVED_PX, DERIVED_QUALITY = 1920, 85
 MAX_PIXELS, MAX_BYTES = 40_000_000, 25_000_000
 ALT_MAX, SUBJECT_MAX, PROMPT_MAX, REASON_MAX = 140, 400, 2400, 300
 #: Slide types a picture is drawn on without asking for one (the creative slides, and with --pictures creative_cover the cover and divider).
-CREATIVE_TYPES = ("territory", "idea", "execution", "audience")
+#: deck-type-flows step 6 (owner, 10 Dec 2026): the insight too, so a text-heavy story slide gets a picture of the person in their moment.
+CREATIVE_TYPES = ("territory", "idea", "execution", "audience", "insight")
 COVER_TYPES = ("title", "appendix")
 _MIME = {"PNG": ("image/png", "png"), "JPEG": ("image/jpeg", "jpg"), "WEBP": ("image/webp", "webp")}
 SHOTS = ("f1", "f2", "f3", "f4")
@@ -55,6 +56,7 @@ SLOT_TABLE = {
     "territory": [("frame", "16:9", 4)],
     "idea": [("picture", "4:3", 1)],
     "audience": [("picture", "4:3", 1)],
+    "insight": [("picture", "4:3", 1)],   # deck-type-flows step 6: the person in the moment the insight names, beside its words
     "proposition": [("picture", "4:3", 1)],   # deck-more-pictures: a Production or Brand Clan picture beside the proposition, as on the audience
     "execution": [("picture", "16:9", 1)],
     # allowed for a supplied picture (--image), asked for by nothing
@@ -65,6 +67,9 @@ SLOT_TABLE = {
 EXECUTION_ASPECT = {"phone": "9:16", "poster": "4:5", None: "16:9", "search": None, "audio": None}
 SLOT_NAME = re.compile(r"^[a-z][a-z0-9_]{1,23}$")
 
+
+#: G3 72: why a picture place is empty, in the person's words (never the process: no "territory run").
+NO_PICTURE_YET = "no picture yet: none was given for this slide and none has been made for it"
 
 def slot_specs(slide: dict) -> list:
     """The slots this slide takes: ``[(name, aspect)]``, a counted slot expanded (frame_1 ... frame_4). Empty for an evidence slide."""
@@ -294,7 +299,7 @@ def frame_for_shot(frames: dict, tid: str, shot: str) -> tuple:
 
 def _asset_guard(f: dict) -> dict:
     g = f.get("guard") or {}
-    out = {"checked": bool(g.get("checked")), "by": "ollama:unrecorded" if g.get("checked") else "not checked", "flagged": bool(g.get("flagged"))}
+    out = {"checked": bool(g.get("checked")), "by": str(g.get("by") or "ollama:unrecorded") if g.get("checked") else "not checked", "flagged": bool(g.get("flagged"))}
     if g.get("found"):
         out["found"] = g["found"]
     if g.get("reason"):
@@ -350,7 +355,7 @@ def bind_frames(deck_slides: dict | None, frames: dict, c: dict, pictures: str =
         key, f = frame_for_shot(frames, tid, shot)
         if not f:
             return {"kind": "image", "image": {"kind": "frame", "status": "empty", "aspect": aspect, "basis": "creative",
-                                               "reason": f"the territory run has no frame for {shot}"}}
+                                               "reason": f"no picture yet: the routes sent have no picture for this shot ({shot})"}}
         val, asset = frame_slot(frames, key, f, aspect, names)
         if val.get("kind") != "image":   # an empty slot with its reason
             val = {"kind": "image", "image": val}
@@ -438,7 +443,7 @@ def bind_generated(deck: dict, generated: dict, territories=None, names=(), word
         aid = "img_" + pic["sha256"][:12]
         g = pic.get("guard") or {}
         rec = {"sha256": pic["sha256"], "file": pic["file"], "mime": pic["mime"], "width": pic["width"], "height": pic["height"], "rights": "generated",
-               "guard": {"checked": bool(g.get("checked")), "by": "ollama:unrecorded" if g.get("checked") else "not checked", "flagged": bool(g.get("flagged")),
+               "guard": {"checked": bool(g.get("checked")), "by": str(g.get("by") or "ollama:unrecorded") if g.get("checked") else "not checked", "flagged": bool(g.get("flagged")),
                          **({"found": g["found"]} if g.get("found") else {}), **({"reason": str(g["reason"])[:REASON_MAX]} if g.get("reason") else {})},
                "made": {k: v for k, v in (("provider", "runway"), ("model", pic.get("model")), ("task", pic.get("task")), ("at", pic.get("at")),
                                            ("credits", pic.get("credits"))) if v not in (None, "")}}
@@ -1300,7 +1305,8 @@ def register_assets(deck: dict, assets: dict) -> None:
 def prune_assets(deck: dict) -> None:
     """Drop asset records no slot holds (a supplied picture can replace a frame): one record per picture in use, none left over."""
     used = {im.get("asset") for _, _, im in image_slots(deck)} | {(im.get("candidate") or {}).get("asset") for _, _, im in image_slots(deck)}
-    used.add((((deck.get("meta") or {}).get("theme") or {}).get("logo") or {}).get("asset"))   # the cleared client logo is a deck asset no slot holds
+    from .look import logo_asset_ids   # noqa: PLC0415
+    used |= logo_asset_ids(deck)   # the cleared client logo (and its dark-ground treatment) are deck assets no slot holds
     for aid in [k for k in (deck.get("assets") or {}) if k not in used]:
         del deck["assets"][aid]
     if "assets" in deck and not deck["assets"]:
@@ -1377,7 +1383,7 @@ def place_supplied(deck: dict, supplied: dict, names=(), sources: dict | None = 
 
 
 SUPPLIED_ALT = {"title": "A picture for the cover", "appendix": "A picture for the section break", "territory": "A picture for the territory",
-                "idea": "A picture for the idea", "execution": "A picture for the execution", "audience": "A picture for the audience",
+                "idea": "A picture for the idea", "execution": "A picture for the execution", "audience": "A picture for the audience", "insight": "A picture for the insight",
                 "real_question": "A picture for the real question", "close": "A picture for the close",
                 "solution": "A picture for the solution", "product": "A picture for the product", "proposition": "A picture for the proposition"}
 
@@ -1400,7 +1406,7 @@ def add_empty_slots(deck: dict, pictures: str, only=None) -> int:
         for name, aspect in slot_specs(s):
             if name not in (s.get("slots") or {}):
                 _slots(s)[name] = {"kind": "image", "image": {"kind": "illustration", "status": "empty", "aspect": aspect, "basis": "creative",
-                                                               "reason": "no picture yet: the territory run has none for this slide and none was supplied"}}
+                                                               "reason": NO_PICTURE_YET}}
                 n += 1
     return n
 
@@ -1536,31 +1542,56 @@ def to_check(im: dict) -> bool:
     return im.get("status") == "flagged" and (k == "production" or (k == "generated" and spec.PICTURE_PLAN and bool(im.get("versions"))))
 
 
+#: The pictures this engine makes, which its guard must check clean before any render draws one (images.may_draw).
+MADE_HERE = ("generated", "territory_frame")
+
+
+def may_draw(im: dict, assets: dict | None) -> bool:
+    """The one rule every render path draws a picture by (owner, 2026-12-10: a flagged or unchecked picture is never drawn anywhere: the
+    slide's picture box, a mock-up's poster, phone or film frame, the web deck, HyperFrames, the PDF). A picture a person approved (the approval
+    names this very asset) is drawn; else never one the guard flagged (``status`` flagged, or its asset's guard flagged it) and never
+    a picture made here (a generated picture or a territory frame, ``rights`` generated) that the guard did not check clean. A client's, a
+    brand's or Production's picture (Production keeps its own check: its 'needs a look' arrives as flagged) and a designed panel are not
+    made here, so no guard is asked of them."""
+    if im.get("status") == "approved" and approval_names_asset(im):
+        return True
+    if im.get("status") == "flagged":
+        return False
+    a = (assets or {}).get(im.get("asset")) or {}
+    g = a.get("guard") or {}
+    if g.get("flagged"):
+        return False
+    made_here = (im.get("from") or {}).get("kind") in MADE_HERE and a.get("rights") == "generated"
+    return not made_here or bool(g.get("checked"))
+
+
 def drawn(deck: dict, audience: str) -> dict:
-    """The slots a render draws, ``{(slide id, slot): image dict}``. A review render draws made, flagged and approved pictures; a client
-    render draws only approved ones whose approval names the slot's own asset, and every designed panel. A ``reference_only`` asset is drawn in neither. Under the
-    picture plan a flagged picture is not drawn, except a Production one a person should check (to_check), which a review shows labelled."""
+    """The slots a render draws, ``{(slide id, slot): image dict}``. A review render draws made and approved pictures; a client render draws
+    only approved ones whose approval names the slot's own asset, and every designed panel. A ``reference_only`` asset is drawn in neither.
+    Every slot passes may_draw: a flagged or unchecked picture is never drawn (owner, 2026-12-10), in a review either; Review's controls
+    show it to a person, never a slide."""
     assets = deck.get("assets") or {}
-    ok = ("approved",) if audience == "client" else (("made", "approved") if spec.PICTURE_PLAN else ("made", "flagged", "approved"))   # the picture plan: a flagged picture is never drawn
+    ok = ("approved",) if audience == "client" else ("made", "approved")
     out = {}
     for sid, name, im in image_slots(deck):
         # package 54 (owner, 2026-12-06): a designed panel (made in code from the deck's own look) is no picture: no yes is asked, a client render draws it
         panel = audience == "client" and is_panel(im) and im.get("status") == "made"
-        if im.get("status") not in ok and not (audience != "client" and to_check(im)) and not panel:
+        if im.get("status") not in ok and not panel:
             continue
         if im.get("asset") not in assets or assets[im["asset"]].get("rights") == "reference_only":
             continue
         if audience == "client" and not approval_names_asset(im) and not panel:
+            continue
+        if not may_draw(im, assets):
             continue
         out[(sid, name)] = im
     return out
 
 
 def unflag(drawn: dict) -> dict:
-    """``drawn`` as an export shows it: a picture the guard flagged is drawn as any made picture, with no red outline and no word Flagged. The
-    status is the person's to review in the app; a file that is sent carries no internal status mark (the picture's own label stays). A
-    Production picture flagged for a look (to_check) is not in an export at all (hold_flagged_for_export empties its slot first)."""
-    return {k: ({**im, "status": "made"} if im.get("status") == "flagged" else im) for k, im in drawn.items() if not to_check(im)}
+    """``drawn`` as an export shows it. A flagged picture is never drawn (may_draw, owner 2026-12-10), so none is in ``drawn``; one that
+    reached here anyway is left out, never shown as a made picture."""
+    return {k: im for k, im in drawn.items() if im.get("status") != "flagged"}
 
 
 CHECK_REASON = (f"{spec.CHECK_PICTURE}: flagged for a look in Production, so it is left out of this export. Check it in the review deck, "

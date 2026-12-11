@@ -27,7 +27,7 @@ from pathlib import Path
 
 import yaml
 
-from . import images, less_text, spec
+from . import designed, images, less_text, spec
 from . import theme as themes
 
 DIR = Path(__file__).with_name("layouts")
@@ -78,7 +78,7 @@ def load(directory: Path | None = None, force: bool = False) -> dict:
         if lay["id"] != f.stem:
             raise LibraryError(f"{f.name}: id {lay['id']!r} is not the file name")
         if lay["id"] not in spec.LAYOUT_IDS and not (f.parent == V3_DIR and lay["id"] in spec.LAYOUT_IDS_V3) \
-                and not (f.parent == GRAPHICS_DIR and lay["id"] in spec.LAYOUT_IDS_GRAPHICS):
+                and not (f.parent == GRAPHICS_DIR and lay["id"] in spec.LAYOUT_IDS_GRAPHICS + spec.LAYOUT_IDS_DESIGNED):
             raise LibraryError(f"{f.name}: {lay['id']} is not in spec.LAYOUT_IDS")
         for t in lay["for_types"]:
             if t not in spec.SLIDE_TYPES:
@@ -159,6 +159,16 @@ def has_human_item(s: dict, bl: list) -> bool:
     """A bullets item flagged for a person, or a type only a person can fill that still needs one."""
     human = any(isinstance(i, dict) and i.get("human") for b in bl if b["kind"] == "bullets" for i in b.get("items", []))
     return human or (s["type"] in spec.HUMAN_ONLY_TYPES and s.get("status") == "needs_human")
+
+
+def keeps_reading_order(lid: str, bl: list) -> bool:
+    """False when layout ``lid`` would draw the blocks out of their order: placeholder_split sets the bullets a person must supply on the
+    left and every other block on the right, so a given block before them reads after them (the token ledger reads claims in order and
+    refuses that). Other layouts draw the blocks in order."""
+    if lid != "placeholder_split":
+        return True
+    side = [b["kind"] == "bullets" and any(isinstance(i, dict) and i.get("human") for i in b.get("items", [])) for b in bl]
+    return side == sorted(side, reverse=True)
 
 
 def compare_table(s: dict, bl: list) -> bool:
@@ -296,7 +306,8 @@ def points_3_6(s: dict, bl: list) -> bool:
 
 TESTS = {"has_target_figure": has_target_figure, "has_human_item": has_human_item, "compare_table": compare_table, "role_rows": role_rows,
          "points_2_3": points_2_3, "rows_aside": rows_aside, "steps_3_6": steps_3_6, "timed_3_8": timed_3_8, "matrix_sourced": matrix_sourced,
-         "journey_3_5": journey_3_5, "points_3_6": points_3_6}
+         "journey_3_5": journey_3_5, "points_3_6": points_3_6,
+         "points_2_8": lambda s, bl: designed.points_2_8(s, bl), "one_statement": lambda s, bl: designed.one_statement(s, bl)}
 
 
 def has_text_zone(s: dict) -> bool:
@@ -379,9 +390,16 @@ def caps_ok(text: str) -> bool:
     return len(str(text).strip()) <= spec.CAPS_MAX_CHARS
 
 
+#: Slide types whose own layout draws a slide with no body (the cover, the close, a section break, the work, a person's placeholder).
+TITLE_ONLY_NEVER = ("title", "close", "next_step", "appendix", "section", "execution", "appendix_sources", "requirement_trace")
+
+
 def _matches(lay: dict, s: dict, bl: list, ready) -> bool:
-    """Whether the layout's ``for_types`` and ``when`` accept the slide (the rule, not the fit)."""
+    """Whether the layout's ``for_types`` and ``when`` accept the slide (the rule, not the fit). A list layout never takes a slide with
+    nothing on it but small print (deck-carry, owner 2026-12-10: never empty cards)."""
     if s["type"] not in lay["for_types"]:
+        return False
+    if spec.LOOK_V3 and lay.get("purpose") == "list" and not any(b["kind"] != "small" for b in bl):
         return False
     w = lay.get("when") or {}
     kinds = [b["kind"] for b in bl]
@@ -468,6 +486,8 @@ def pick(s: dict, audience: str = "review", library: dict | None = None, ready=f
     ``prefer`` (deck-types, a recipe's layout map): its layouts for the slide's type are tried first (``preferred``); None is today."""
     lib = library or load()
     bl = spec.shown_blocks(s, audience)
+    if spec.LOOK_V3 and not bl and "big_statement" in lib and s.get("type") not in TITLE_ONLY_NEVER:   # deck-carry: a title alone is set large, never as cards
+        return "big_statement"
     if prefer:
         got = preferred(s, bl, lib, ready, prefer)
         if got:
@@ -940,12 +960,55 @@ def _aside_moves(s: dict, audience: str) -> list:
         lines = less_text._block_lines(b)
         if not lines:
             continue
+        if _route_lines(s, b):   # deck-looks round 3: a route card's line moves row by row, the last-ranked first and the recommended
+            # route's last, so the cards keep as many lines as the budget holds (the renderer sets those cards larger, the rest by name)
+            keep = _recommended_row(s, b)   # round 4: the recommended route's card always says its line
+            out += [(bi, ii, item_verbatim(b, ii), list(b.get("refs") or [])) for ii in range(len(b.get("items") or [])) if ii != keep]
+            continue
         refs = list(dict.fromkeys(r for _t, rs in lines for r in rs)) or list(b.get("refs") or [])
         text = item_verbatim(b, None)
         if audience == "client" and any(re.search(p[0] if isinstance(p, (tuple, list)) else p, text, re.I) for p in spec.INTERNAL_PATTERNS):
             continue
         out.append((bi, None, text, refs))
     return list(reversed(out))
+
+
+#: deck-looks round 4 (owner, 10 Dec 2026): a lean proposition shows at most two reasons to believe; the rest are said in the notes, whole,
+#: with their refs (the brief's reasons are kept word for word, so three of them took the slide over its budget and repair off shift_line).
+RTB_SHOWN = 2
+RTB_TITLE = "Why they will believe it"
+
+
+def _rtb_moves(s: dict) -> list:
+    """The proposition's reasons to believe past RTB_SHOWN, last first, as ``(block, item, text, refs)`` moves (a person's words stay)."""
+    out = []
+    for bi, b in enumerate(s["blocks"]):
+        if b["kind"] != "bullets" or str(b.get("title") or "").strip() != RTB_TITLE:
+            continue
+        for ii, it in enumerate(b.get("items") or []):
+            if ii < RTB_SHOWN or (isinstance(it, dict) and (it.get("person") or it.get("human"))):
+                continue
+            out.append((bi, ii, item_verbatim(b, ii), (it.get("refs") if isinstance(it, dict) else None) or b.get("refs") or []))
+    return list(reversed(out))
+
+
+def _route_lines(s: dict, b: dict) -> bool:
+    """deck-looks round 3: ``b`` is the routes slide's line aside (less_text.split_routes: a kv row per route) on a slide drawn as route
+    cards (the look's graphics on)."""
+    if not (spec.GRAPHICS and spec.LOOK_V3 and s.get("type") in ("territory_choice", "approach") and b.get("kind") == "kv"):
+        return False
+    from . import designed   # noqa: PLC0415
+    got = designed.routes(s["blocks"])
+    return bool(got) and any(ref is not None and ref[0] is b for _n, _r, _l, ref in got[1])
+
+
+def _recommended_row(s: dict, b: dict) -> int | None:
+    """deck-looks round 4: the row of the route-line kv ``b`` that is the recommended route's line (the route the table names as
+    recommended, else the first route), which stays on its card whatever the budget; None when no route takes a row of ``b``."""
+    from . import designed   # noqa: PLC0415
+    got = designed.routes(s["blocks"])
+    rows = [(rec, ref[1]) for _n, rec, _l, ref in (got[1] if got else []) if ref is not None and ref[0] is b]
+    return next((i for rec, i in rows if rec), rows[0][1] if rows else None)
 
 
 def _movable(deck: dict, sid: str, s: dict, audience: str, cat_exempt: bool, aside_first: bool = False) -> list:
@@ -1153,9 +1216,11 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
                 target = lean_
             elif spec.LOOK_V3 and density == "lean" and s_["type"] in roles_:   # deck-look (Q13): a pitch's lean density is the role
                 target = max(target, wins_[roles_[s_["type"]]][1])   # window's top: 35 a statement, 70 an argument
-            cands = _movable(deck, sid_, base_, aud, exempt_, aside_first=lt_on)
+            if density == "lean" and s_["type"] == "proposition" and spec.GRAPHICS:   # deck-looks round 4: at most RTB_SHOWN reasons to believe on the slide
+                moved_ += [_moved_rec(c) for c in _rtb_moves(base_)]
+            cands = [c for c in _movable(deck, sid_, base_, aud, exempt_, aside_first=lt_on) if _moved_rec(c) not in moved_]
             words = lambda sl_: sum(len(str(t).split()) for b in spec.shown_blocks(sl_, aud) if b["kind"] != "copy" for t in _block_texts(b))
-            cur = _with_moved(base_, [])
+            cur = _with_moved(base_, moved_)
             for c in cands:
                 if words(cur) <= target:
                     break
@@ -1220,12 +1285,12 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
     # pinned slide are never moved; a run with no other-family alternative that fits stays (and is listed by ``variety``)
     var_swaps = 0
 
-    def alt_for(sid_, avoid_fams):
+    def alt_for(sid_, avoid_fams, avoid_ids=()):
         s_ = deck["slides"][sid_]
         base_ = {k: v for k, v in s_.items() if k != "layout"}
         shown_ = {**base_, "blocks": spec.shown_blocks(base_, aud)}
         for a in _alternatives(lib, ids[sid_], base_, aud, ready.get(sid_, frozenset()), (fx.get(sid_) or {}).get("avoid", [])):
-            if lib[a]["family"] in avoid_fams or lib[a]["group"] != "content":
+            if lib[a]["family"] in avoid_fams or a in avoid_ids or lib[a]["group"] != "content" or not keeps_reading_order(a, shown_["blocks"]):
                 continue
             if ready.get(sid_) and not any(sl.get("kind") == "image" for sl in (lib[a].get("slots") or {}).values()):
                 continue   # a slide whose picture is made keeps a layout that draws it: variety never drops a picture
@@ -1248,14 +1313,33 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
                 a = alt_for(seq[i], {fam(seq[i])})
                 if a:
                     ids[seq[i]], why[seq[i]], var_swaps = a, "variety: three of one family in a row", var_swaps + 1
+        # the checklist's own rule (l_repeat_max2): no three content slides in a row on one layout id, a next step included (the family pass
+        # above leaves it out); a run of one slide type is exempt. The middle slide of the run moves first (it parts the run from both sides), to another family when one fits.
+        run_seq = [sid for sid in validate.presented(deck) if deck["slides"][sid]["type"] not in ("title", "appendix", "close")]
+        for i in range(2, len(run_seq)):
+            trio = run_seq[i - 2:i + 1]
+            if len({ids[x] for x in trio}) > 1 or len({deck["slides"][x]["type"] for x in trio}) == 1:
+                continue
+            for x in (trio[1], trio[2], trio[0]):
+                if not movable(x):
+                    continue
+                k = run_seq.index(x)
+                near = {ids[y] for y in run_seq[max(0, k - 2):k + 3] if y != x}
+                a = alt_for(x, {fam(x)}, near) or alt_for(x, set(), near)
+                if a:
+                    ids[x], why[x], var_swaps = a, "variety: three of one layout in a row", var_swaps + 1
+                    break
         for start in range(0, max(1, len(seq) - 9)):
             win = seq[start:start + 10]
             need = min(6, -(-len(win) * 6 // 10))
             fams = [fam(x) for x in win]
             if len(win) >= 5 and len(set(fams)) < need:
                 top = max(sorted(set(fams)), key=fams.count)   # sorted: a tie must not depend on the hash seed
+                from .designed import HAS   # noqa: PLC0415
                 for sid_ in reversed([x for x in win if fam(x) == top]):
-                    if movable(sid_):
+                    # deck-graphics: this advisory pass never takes a figure, a chart or a diagram away (investor 10 Dec 2026: the
+                    # pilot's '12 farms' fell from a big number to a card)
+                    if movable(sid_) and HAS.get(ids[sid_]) not in ("figure", "chart", "diagram"):
                         a = alt_for(sid_, set(fams))
                         if a:
                             ids[sid_], why[sid_], var_swaps = a, "variety: too few families in ten slides", var_swaps + 1

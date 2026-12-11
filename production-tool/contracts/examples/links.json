@@ -29,7 +29,7 @@
       "from": "video",
       "to": "storyboard",
       "role": "input",
-      "ok": false
+      "ok": true
     },
     {
       "from": "ref",
@@ -223,7 +223,7 @@
       "from": "brief",
       "to": "sketch",
       "role": "brief",
-      "ok": false
+      "ok": true
     },
     {
       "from": "brief",
@@ -247,6 +247,84 @@
       "from": "document",
       "to": "script",
       "role": "brief",
+      "ok": false
+    },
+    {
+      "from": "video",
+      "to": "script",
+      "role": "input",
+      "ok": true
+    },
+    {
+      "from": "video",
+      "to": "video",
+      "role": "input",
+      "ok": true
+    },
+    {
+      "from": "video",
+      "to": "sketch",
+      "role": "input",
+      "ok": true
+    },
+    {
+      "from": "video",
+      "to": "shot",
+      "role": "input",
+      "ok": false
+    },
+    {
+      "from": "video",
+      "to": "storyboard",
+      "role": "renders",
+      "ok": false
+    },
+    {
+      "from": "video",
+      "to": "ref",
+      "role": "input",
+      "ok": false
+    },
+    {
+      "from": "video",
+      "to": "document",
+      "role": "input",
+      "ok": false
+    },
+    {
+      "from": "note",
+      "to": "shot",
+      "role": "note",
+      "ok": true
+    },
+    {
+      "from": "text",
+      "to": "shot",
+      "role": "note",
+      "ok": true
+    },
+    {
+      "from": "document",
+      "to": "shot",
+      "role": "context",
+      "ok": true
+    },
+    {
+      "from": "brief",
+      "to": "shot",
+      "role": "context",
+      "ok": false
+    },
+    {
+      "from": "script",
+      "to": "shot",
+      "role": "note",
+      "ok": false
+    },
+    {
+      "from": "ink",
+      "to": "shot",
+      "role": "note",
       "ok": false
     }
   ]

@@ -22,8 +22,9 @@
 import type {
   Board, BoardPurpose, Id, Link, LinkEndpoint, LinkEndpointKind, LinkRole, NamedRef, ProductionDocument, RefRole, Sha256, Shot,
 } from '../contracts/types'
-import { beatsOf, refName, scenesOf, shotsOf } from './selectors'
+import { beatsOf, currentFrame, refName, scenesOf, shotsOf, storyboardOfVideo } from './selectors'
 import { keyViews } from '../lib/names'
+import { routesAppName } from '../brief/routes'
 
 type Doc = ProductionDocument
 
@@ -62,6 +63,31 @@ export interface ScopeItem {
   through?: Id
   /** A linked text's words (features/canvas-text.clan): the node's input words. */
   words?: string
+  /** A Research node (kind brief, features/pt-upstream-node-open.clan): background for jobs, never the node's brief. */
+  research?: true
+  /** A linked Film's (or ad render's) chosen shot frames, in shot order (features/pt-link-anything.clan): offered to
+   *  Claude as pictures it may add, never sent as the video. */
+  frames?: FilmFrame[]
+}
+
+/** One chosen shot frame of a Film, as a job may offer it. */
+export interface FilmFrame {
+  /** The frame (frames[id]). */
+  id: Id
+  shotId: Id
+  /** The shot's number on its storyboard, 1-based. */
+  n: number
+  asset: Sha256
+}
+
+/** A Film's chosen shot frames, in its storyboard's shot order: each shot's current pick, when it has one. */
+export function filmFrames(d: Doc, videoId: Id): FilmFrame[] {
+  const sb = storyboardOfVideo(d, videoId)
+  if (!sb) return []
+  return shotsOf(d, sb.id).flatMap((s, i) => {
+    const f = currentFrame(d, s)
+    return f?.asset ? [{ id: f.id, shotId: s.id, n: i + 1, asset: f.asset }] : []
+  })
 }
 
 /** A chip's few words of a text: its first line, cut at a word near 28 characters. */
@@ -198,7 +224,10 @@ function linkItems(d: Doc, l: Link, via: ScopeVia, opts: ScopeOptions, through?:
       const b = e.kind === 'board' ? d.boards?.[e.id] : undefined
       const members = (opts.members?.(e) ?? (b ? boardMembers(d, b) : [])).filter((id) => d.refs?.[id])
       const title = b?.title ?? (l.label || 'Group')
-      const head: ScopeItem = { ...base, kind: e.kind, id: e.id, label: members.length ? `${title} · ${members.length}` : title, count: members.length }
+      // A Characters or Locations board counts its characters or places, not their pictures (live round 4: "Characters · 6").
+      const cast = b?.purpose === 'character' || b?.purpose === 'location'
+      const shown = cast ? new Set(members.map((id) => d.refs[id].key)).size : members.length
+      const head: ScopeItem = { ...base, kind: e.kind, id: e.id, label: members.length ? `${title} · ${shown}` : title, count: members.length }
       return [head, ...members.map((id) => refItem(d, d.refs[id], via === 'link' ? 'board' : via, d.refs[id].role, l.id, e.id))]
     }
     case 'script': {
@@ -211,7 +240,8 @@ function linkItems(d: Doc, l: Link, via: ScopeVia, opts: ScopeOptions, through?:
     }
     case 'video': {
       const v = d.videos?.[e.id]
-      return [{ ...base, kind: 'video', id: e.id, label: titled('Film', v?.title) }]
+      const frames = filmFrames(d, e.id)
+      return [{ ...base, kind: 'video', id: e.id, label: titled('Film', v?.title), ...(frames.length ? { frames } : {}) }]
     }
     case 'document': {
       const doc = d.documents?.[e.id]
@@ -226,8 +256,10 @@ function linkItems(d: Doc, l: Link, via: ScopeVia, opts: ScopeOptions, through?:
       return [{ ...base, kind: 'frame', id: e.id, label: `Frame v${f?.version ?? 1} · ${l.role}`, ...(f ? { asset: f.asset } : {}) }]
     }
     case 'render': {
+      // An ad render is a video file: what a picture job may use of it is its film's frames (features/pt-link-anything.clan).
       const r = d.renders?.[e.id]
-      return [{ ...base, kind: 'render', id: e.id, label: `Ad v${r?.version ?? 1}`, ...(r ? { asset: r.asset } : {}) }]
+      const frames = r?.video_id ? filmFrames(d, r.video_id) : []
+      return [{ ...base, kind: 'render', id: e.id, label: `Ad v${r?.version ?? 1}`, ...(r ? { asset: r.asset } : {}), ...(frames.length ? { frames } : {}) }]
     }
     case 'ink':
       return [{ ...base, kind: 'ink', id: e.id, label: l.label || 'Ink', drawn: true }]
@@ -236,7 +268,8 @@ function linkItems(d: Doc, l: Link, via: ScopeVia, opts: ScopeOptions, through?:
     case 'brief': {
       // A Brief node (features/brief-node.clan): "Brief · First Light brief · v2".
       const b = d.briefs?.[e.id]
-      return b ? [{ ...base, kind: 'brief', id: e.id, label: b.route ? `Territories · ${b.route.name} · v${b.route.version ?? 1}` : `Brief · ${b.title} · v${b.source.version}` }] : []
+      if (b?.research) return [{ ...base, kind: 'brief', id: e.id, research: true, label: `Research · ${b.title} · v${b.source.version}` }]
+      return b ? [{ ...base, kind: 'brief', id: e.id, label: b.route ? `${routesAppName(b.source.app_id)} · ${b.route.name} · v${b.route.version ?? 1}` : `Brief · ${b.title} · v${b.source.version}` }] : []
     }
     case 'brand_clan': {
       // A Brand Clan node (Brand Clan phase 2): "Brand Clan · Zero · v2".
@@ -266,8 +299,9 @@ export function scopeOf(d: Doc, nodeId: Id, opts: ScopeOptions = {}): ScopeItem[
   const add = (it: ScopeItem) => {
     const k = `${it.kind}:${it.id}`
     if (seen.has(k)) return
-    // One brief per node: its own link first, else the nearest upstream; any other is not in scope.
-    if (it.kind === 'brief' && items.some((x) => x.kind === 'brief')) return
+    // One brief per node: its own link first, else the nearest upstream; any other is not in scope. A Research node is not a
+    // brief: it never takes the brief's place, nor is it kept out by one (features/pt-upstream-node-open.clan).
+    if (it.kind === 'brief' && !it.research && items.some((x) => x.kind === 'brief' && !x.research)) return
     seen.add(k)
     items.push(it)
   }
@@ -295,10 +329,10 @@ export function scopeOf(d: Doc, nodeId: Id, opts: ScopeOptions = {}): ScopeItem[
   }
   // A Format set made from a video (its master: the video, or an ad render of it) reads that video's brief, as
   // a Storyboard reads its Script's; an explicit link into the set overrides it (owner 2026-11-18, features/brief-node.clan).
-  if (kind === 'format_set' && !items.some((x) => x.kind === 'brief')) {
+  if (kind === 'format_set' && !items.some((x) => x.kind === 'brief' && !x.research)) {
     const m = d.format_sets?.[nodeId]?.master
     const film = m?.kind === 'video' ? m.id : m?.kind === 'render' ? d.renders?.[m.id]?.video_id : undefined
-    const carried = film && d.videos?.[film] ? scopeOf(d, film, opts).find((x) => x.kind === 'brief') : undefined
+    const carried = film && d.videos?.[film] ? scopeOf(d, film, opts).find((x) => x.kind === 'brief' && !x.research) : undefined
     if (carried) add({ ...carried, via: 'upstream', through: film })
   }
     // The node's own text: its shots (action, direction, beats) and, for a script, its scenes.

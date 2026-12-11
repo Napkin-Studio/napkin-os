@@ -45,3 +45,7 @@
 }
 .board-layer .bd-full .dot { color: var(--ink3); }
 .board-layer .bd-left { position: absolute; pointer-events: auto; }
+
+/* A board the Producer made, until the person touches it (features/pt-producer.clan). */
+.board-layer .bd-made { position: absolute; transform: translateY(-50%); pointer-events: none; font: 700 9.5px/18px var(--font-mono, ui-monospace, monospace); letter-spacing: .08em;
+  text-transform: uppercase; padding: 0 8px; border-radius: 999px; background: var(--tool-soft); color: var(--tool-ink); border: 1px solid color-mix(in srgb, var(--tool) 40%, transparent); white-space: nowrap; }

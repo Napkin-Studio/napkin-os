@@ -27,11 +27,14 @@ from . import engine as eng
 log = logging.getLogger("napkin.deck")
 
 #: The run keys the middleware writes. The app writes the others (approvals, decisions, gate_requests): never touched here.
-RUN_OWNED = ("state", "stage", "stages", "gate", "agent", "checks", "error", "done", "images", "types", "human", "mode", "auto", "documents")   # human, mode: deck-gate-edits; auto: the straight-through run (the engine's own passes at gates 2 and 3)
+RUN_OWNED = ("state", "stage", "stages", "gate", "agent", "checks", "error", "done", "images", "types", "human", "mode", "auto", "documents", "lineup")   # human, mode: deck-gate-edits; auto: the straight-through run (the engine's own passes at gates 2 and 3)
+#: lineup (deck-lineup-ui): the deck type's line-up, alternatives and the slides it can add on request (the page's choice is run.lineup_choice).
 #: documents (package 61): each attached file and whether the engine read it ({name, read, why?}), which the Start screen's Documents list shows.
-#: Costs are for the Napkin team only and never reach the product (Sai, 19 Nov 2026). The
-#: engine's view still carries its own figures; they are dropped here, at the edge: never written into the document, and an older document's
-#: run.cost_usd is deleted. The picture cards in run.images keep their prices: a person's yes to a spend must show what it spends.
+#: Costs: the rule of 19 Nov 2026 kept every cost out of the product. The approved Deck page (deck-simple-page, Sai 2026-12-08) shows the run's
+#: cost so far under the circle, so the engine's own run.cost_usd is written as it reports it (COST_TO_PAGE). False restores the old rule:
+#: the figure is dropped here, at the edge, and an older document's run.cost_usd is deleted. The report's cost figures stay dropped either
+#: way, and the picture cards in run.images keep their prices: a person's yes to a spend must show what it spends.
+COST_TO_PAGE = True
 COST_RUN_KEYS = ("cost_usd",)
 COST_REPORT_KEYS = ("cost_usd", "engine_usd_total", "usd_basis")
 
@@ -59,6 +62,8 @@ def no_costs(payload: dict) -> dict:
 
 #: Written whole once the deck is built.
 PAYLOAD = ("deck", "validation", "evidence", "report", "exports", "qa", "repair", "production")   # production: the picker's view (deck-prod-picker P6)
+#: The parts of data.intake the engine writes (the a0 stage's gap report and questions); answers and verified are the app's.
+INTAKE_OWNED = ("gaps", "questions")
 #: Seconds between polls of the engine, and the longest a segment may take (a high-effort stage can run for minutes).
 POLL = 1.0
 MAX_WAIT = 3600.0
@@ -222,7 +227,9 @@ class DeckJob:
                     return
                 if view["state"] == "failed":
                     e = view.get("error") or (view.get("run") or {}).get("error") or {}
-                    self.state, self.error = "failed", {"type": str(e.get("kind") or "engine"), "message": str(e.get("message") or "the deck engine stopped")}
+                    # a person's Stop (another tab's, or cancel_deck) is no failure (UAT G2 item 122): the job ends cancelled, as a stop does
+                    self.state = "cancelled" if stopped(view) else "failed"
+                    self.error = {"type": str(e.get("kind") or "engine"), "message": str(e.get("message") or "the deck engine stopped")}
                 else:
                     self.state = "done"
                 self.finished_at = iso()
@@ -279,8 +286,11 @@ class DeckJob:
                         patch_run[k] = None   # a key the run no longer has (the agent at a gate, the gate once approved) is deleted
                 elif old.get(k) != nv:
                     patch_run[k] = diff(old.get(k), nv)
-            for k in COST_RUN_KEYS:   # an older document's cost readout is removed, never refreshed
-                if old.get(k) is not None:
+            for k in COST_RUN_KEYS:   # the engine's cost so far (COST_TO_PAGE), else an older document's readout is removed, never refreshed
+                nv = run.get(k) if COST_TO_PAGE and isinstance(run.get(k), (int, float)) and not isinstance(run.get(k), bool) else None
+                if nv is not None and old.get(k) != nv:
+                    patch_run[k] = nv
+                elif nv is None and old.get(k) is not None:   # PR 434 review: a run that reports no cost (a replay) clears the last run's figure
                     patch_run[k] = None
             payload = {}
             pv = no_costs(view.get("payload") or {})
@@ -288,11 +298,34 @@ class DeckJob:
                 v = pv.get(k)
                 if v is not None and self.W.get(k) != v:
                     payload[k] = v
+            ex_new, ex_old = pv.get("exports"), self.W.get("exports")
+            if isinstance(ex_new, dict) and isinstance(ex_old, dict):
+                # UAT deck 3d8c7c78: a build that writes no client copy (withheld by the number checks, or same as the review files) lists no
+                # client_* export, but a merge patch keeps the keys it does not name, so an earlier build's client rows stayed and pointed at
+                # files the engine had removed (404). A client export this build no longer lists is removed by name (absent: not built).
+                gone = {k: None for k in ex_old if k.startswith("client_") and k not in ex_new}
+                if gone:
+                    payload["exports"] = {**ex_new, **gone}
+            rp_new, rp_old = pv.get("report"), self.W.get("report")
+            if isinstance(rp_new, dict) and isinstance(rp_old, dict):
+                # the same for report.pictures.client_copy: an earlier build's ``withheld`` (or the whole entry) never outlives the build that said it
+                cc_old = (rp_old.get("pictures") or {}).get("client_copy") if isinstance(rp_old.get("pictures"), dict) else None
+                pics_new = rp_new.get("pictures") if isinstance(rp_new.get("pictures"), dict) else {}
+                cc_new = pics_new.get("client_copy")
+                if cc_old is not None and cc_old != cc_new:
+                    payload["report"] = {**rp_new, "pictures": {**pics_new, "client_copy": diff(cc_old, cc_new)}}
+            iv = view.get("intake") if isinstance(view.get("intake"), dict) else None
+            if iv:   # G1 UAT: the intake's gaps and questions (data.intake.gaps, .questions); the person's answers and verify marks are the app's, never touched
+                have = self.W.get("intake") if isinstance(self.W.get("intake"), dict) else {}
+                part = {k: iv[k] for k in INTAKE_OWNED if k in iv and have.get(k) != iv[k]}
+                if part:
+                    payload["intake"] = part
             stale = [k for k in COST_REPORT_KEYS if isinstance(self.W.get("report"), dict) and k in self.W["report"]]
             if stale:   # a merge patch keeps keys it does not name: an older document's report loses its cost by name
                 payload["report"] = {**(payload.get("report") or {}), **{k: None for k in stale}}
             if patch_run or payload:
-                where = {"building": "under way", "gate": f"held at the {self.held} gate", "done": "the deck is built", "failed": "stopped"}[view["state"]]
+                where = {"building": "under way", "gate": f"held at the {self.held} gate", "done": "the deck is built",
+                         "failed": "stopped"}.get(view["state"], f"the state {view['state']!r}")   # PR 434 review: an unexpected state is no 500
                 self._add(patch_run, payload, f"the engine reports {where}")
 
     def _take_cost(self, view: dict):
@@ -315,7 +348,7 @@ class DeckJob:
         patch.update(payload)
         # The read-set at the finest grain the app does not share: the app writes run.approvals beside these keys, so the host must
         # not judge the whole run object stale because of a decision the person made while the job ran.
-        paths = [f"run.{k}" for k in run_patch] + list(payload)
+        paths = [f"run.{k}" for k in run_patch] + [p for k in payload for p in ([f"intake.{x}" for x in payload[k]] if k == "intake" else [k])]
         read = {p: get_dotted(self.W, p) for p in paths}
         self.seq += 1
         r = rsn.make(f"Ran the deck engine: {why}.", [rsn.point("The run is the engine's own report of what it wrote")],
@@ -357,3 +390,61 @@ class DeckJob:
             else:
                 s = "The deck engine is running." if self.state == "running" else "queued"
             return {"summary": s, "engine": {"state": self.engine_state, "mode": self.mode, "notices": list(self.notices)}}
+
+
+# -- sync_deck@1: the engine's real state, read once and written back (deck-simple-page) ------------------------------------------------
+#: How long one sync keeps asking an engine that does not answer (a restart, a deploy): short, a person is waiting on the page.
+SYNC_WINDOW = 6.0
+#: What a document that says it builds reads when the engine holds no run of it (a new engine, a wiped disk): Build deck starts it again.
+NO_RUN = "The deck builder no longer holds this deck's run. Press Continue where it stopped: Build deck picks it up again."
+SYNC_SUMMARY = {"building": "The deck is still building.", "gate": "The deck waits for your sign-off.", "done": "The deck is built.",
+                "failed": "The build stopped. What was finished is kept.", "no_run": NO_RUN}
+
+
+#: The run states a build's poll writes into the document (job._take); anything else the engine reports is read and written nowhere.
+SYNC_STATES = ("building", "gate", "done", "failed")
+
+
+def sync(req, caps, port, jid) -> tuple[dict, object]:
+    """sync_deck: read ``GET /run/<doc>`` once and turn it into the change a build's poll would write (the same chunk, read-set and decision:
+    a DeckJob that is never started takes the one view). Read-only on the engine: no POST, so no segment starts and nothing is spent.
+    Only the engine's own 404 ``no_run``, or a run it knows but never started (``draft``), says the run is gone: then the run is written
+    failed and retryable when the document still says it builds or waits, so the page shows Continue; otherwise nothing is written. Any
+    other refusal (another 404 too: a wrong route is not a lost run) is raised, and a state the poll does not write is written nowhere
+    (PR 434 review: a still-building deck was marked failed on any 404, and 'draft' was a 500). -> (result, change)."""
+    job = DeckJob(jid, "sync_deck", req.handler, req, caps, port=port, body={})
+    old = job.W.get("run") if isinstance(job.W.get("run"), dict) else {}
+    try:
+        view = job._ask(lambda: port.poll_any(req.doc), SYNC_WINDOW)
+    except eng.EngineError as e:
+        if e.status != 404 or e.etype != "no_run":
+            raise
+        return _gone(req, job, old, "no_run")
+    state = view.get("state")
+    if state == "draft":
+        return _gone(req, job, old, "draft")
+    if state not in SYNC_STATES:
+        return {"summary": "The deck's state was read; nothing was written.", "engine": {"state": state, "mode": view.get("mode"), "notices": []}}, None
+    job._take(view)
+    result = {"summary": SYNC_SUMMARY.get(state, "The deck's state was read."),
+              "engine": {"state": state, "mode": view.get("mode"), "notices": list(view.get("notices") or [])}}
+    return result, job.reply_change(req.clan)
+
+
+def _gone(req, job, old: dict, state: str) -> tuple[dict, object]:
+    """No run of this document is under way on the engine: a run the document says builds or waits is written failed and retryable."""
+    if old.get("state") in ("building", "gate"):
+        row = old.get("stage") or "inputs"
+        stages = []
+        for s in old.get("stages") or []:
+            s = dict(s)
+            if s.get("id") == row and s.get("status") == "now":
+                s["status"], s["sub"] = "failed", "Stopped"
+            stages.append(s)
+        patch = {"state": "failed", "stage": row, "gate": None, "error": {"stage": row, "message": NO_RUN, "retryable": True, "kind": "no_run"},
+                 "agent": {"key": ROW_AGENT.get(row) or "deck", "activity": "error"}}
+        if stages:
+            patch["stages"] = stages
+        job._add(patch, {}, "no run of this document")
+    result = {"summary": NO_RUN, "engine": {"state": state, "mode": None, "notices": []}}
+    return result, combine(req.doc, job.chunks)

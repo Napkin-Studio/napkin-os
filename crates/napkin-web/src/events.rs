@@ -264,6 +264,25 @@ impl EventBus {
         self.emit(tenant, event.name(), |_| event.payload());
     }
 
+    /// Publish one event a document's own request raised. The stream is the
+    /// whole tenant's (in accounts mode, the whole agency), so a title change
+    /// names its document: `{title, path}`, as `clan-data-changed` does. It was
+    /// a bare string, and every open tab took it as its own document's title: a
+    /// deck spun off a Fizzwell board was named after a tender deck another
+    /// person was building at the same moment (UAT G5, M-G5-1).
+    pub fn publish_for_doc(&self, tenant: &TenantId, event: &HostEvent, doc: &str) {
+        match event {
+            HostEvent::TitleChanged(title) => {
+                self.emit(
+                    tenant,
+                    event.name(),
+                    |_| json!({ "title": title, "path": doc }),
+                );
+            }
+            other => self.publish(tenant, other),
+        }
+    }
+
     /// Publish one of napkin-web's own events (no `HostEvent` names it).
     /// Returns its number.
     pub fn publish_raw(&self, tenant: &TenantId, name: &str, data: Value) -> u64 {

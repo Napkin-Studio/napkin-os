@@ -38,15 +38,27 @@ def test_a_failed_run_logs_what_the_engine_said(tmp_path, monkeypatch, capfd):
     assert "output cap again at 24000 tokens" in err
 
 
-def test_a_refusal_still_gives_its_last_line_and_logs_nothing_extra(tmp_path, monkeypatch, capfd):
+def test_a_refusal_gives_its_last_line_that_is_not_a_warning_and_logs_the_tail(tmp_path, monkeypatch, capfd):
+    """UAT 2026-12-11 (eb13b300): the last line was run_deck's --dev WARNING and the refusal was lost; the tail is in the log too."""
     def main(argv):
         print("the brief is empty", file=sys.stderr)
+        print("WARNING: --dev: the spend ledger or deck id was set by hand", file=sys.stderr)
         raise SystemExit(2)
     s, d, req = _server(tmp_path, monkeypatch, main)
     with pytest.raises(srv.Refused) as e:
         s.call_engine(d, req, None)
     assert e.value.message == "the brief is empty"
-    assert "the engine said" not in capfd.readouterr().err
+    assert "the engine said:\n  the brief is empty" in capfd.readouterr().err
+
+
+def test_a_refusal_with_words_of_its_own_gives_those_words(tmp_path, monkeypatch):
+    def main(argv):
+        print("WARNING: --dev: the spend ledger or deck id was set by hand", file=sys.stderr)
+        raise SystemExit("refused: no room")
+    s, d, req = _server(tmp_path, monkeypatch, main)
+    with pytest.raises(srv.Refused) as e:
+        s.call_engine(d, req, None)
+    assert e.value.message == "refused: no room"
 
 
 def test_the_tail_is_capped_and_skips_blank_lines(capfd):

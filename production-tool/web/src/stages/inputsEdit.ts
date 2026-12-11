@@ -5,12 +5,13 @@
 import type { Id, LinkEndpoint, ProductionDocument, Sha256 } from '../contracts/types'
 import { isKeyGroup, keyViews } from '../lib/names'
 import { linkInputCheck } from '../canvas/nodes/nodes'
-import { nodeKindOf, type ScopeItem } from '../model/scope'
+import { firstWords, nodeKindOf, type ScopeItem } from '../model/scope'
 import { refName, refsList, shotNumber } from '../model/selectors'
+import { routesAppName } from '../brief/routes'
 
 type Doc = ProductionDocument
 
-/** One thing "+ Link input" can link: a board, a key's group of views, or a single reference. */
+/** One thing "+ Link input" can link: a board, a key's group of views, a single reference, a brief, a text, a document or a Film. */
 export interface LinkChoice {
   from: LinkEndpoint
   /** "Locations · board", "@home · 3 views", "@home_closeup". */
@@ -30,7 +31,8 @@ export function nodeEnd(d: Doc, nodeId: Id): LinkEndpoint | null {
   return kind ? { kind, id: nodeId } : null
 }
 
-/** What "+ Link input" offers for a node: its boards, then the keys with two or more views, then each reference. */
+/** What "+ Link input" offers for a node: its boards, then the keys with two or more views, then each reference, the briefs,
+ *  the texts and documents (into one shot, features/pt-link-anything.clan) and the Films. linkRule says which may feed it. */
 export function linkChoices(d: Doc, nodeId: Id): LinkChoice[] {
   const to = nodeEnd(d, nodeId)
   if (!to) return []
@@ -54,7 +56,18 @@ export function linkChoices(d: Doc, nodeId: Id): LinkChoice[] {
   }
   // A Brief node already in the film (features/brief-node.clan): linkRule says where it may feed.
   for (const b of Object.values(d.briefs ?? {}).sort((a, z) => (a.title < z.title ? -1 : 1))) {
-    out.push(choice({ kind: 'brief', id: b.id }, b.route ? `Territories · ${b.route.name} · v${b.route.version ?? 1}` : `${b.title} · v${b.source.version}`, 'brief'))
+    out.push(choice({ kind: 'brief', id: b.id }, b.route ? `${routesAppName(b.source.app_id)} · ${b.route.name} · v${b.route.version ?? 1}` : b.research ? `Research · ${b.title} · v${b.source.version}` : `${b.title} · v${b.source.version}`, 'brief'))
+  }
+  // The texts on the canvas and the documents (features/pt-link-anything.clan: a note or a document into one shot).
+  for (const t of Object.values(d.texts ?? {}).filter((x) => x.words.trim()).sort((a, z) => (a.id < z.id ? -1 : 1))) {
+    out.push(choice({ kind: 'text', id: t.id }, `Text: ${firstWords(t.words)}`, 'text'))
+  }
+  for (const doc of Object.values(d.documents ?? {}).sort((a, z) => (a.file_name < z.file_name ? -1 : 1))) {
+    out.push(choice({ kind: 'document', id: doc.id }, doc.file_name, 'document'))
+  }
+  // A Film feeds the next thing made (its chosen frames go as pictures Claude may add); never itself.
+  for (const v of Object.values(d.videos ?? {}).filter((x) => x.id !== nodeId).sort((a, z) => (a.id < z.id ? -1 : 1))) {
+    out.push(choice({ kind: 'video', id: v.id }, v.title?.trim() && v.title.trim().toLowerCase() !== 'film' ? `Film · ${v.title.trim()}` : 'Film', 'film'))
   }
   return out
 }

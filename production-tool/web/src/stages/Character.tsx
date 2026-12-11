@@ -48,6 +48,10 @@ import { LAYOUT_ONLY, waitingAsk } from '../ui/asks'
 import type { AnswerChoice } from '../jobs/runner'
 import type { BrandChoice, BrandRow } from '../jobs/context'
 import { alive, bounds, byOwnId, cd, imageOf, type Canvas, type El } from '../canvas/scene'
+import { producerCanvas } from '../jobs/producerCanvas'
+import { producerCanvasOf } from '../canvas/producerCanvas'
+import { capFirst, itemWords, pictureMarks, producerBusy, touched, touchedBySelection } from '../jobs/producer'
+import type { ProducerItem } from '../doc/ui'
 import { scriptToWrite } from './scriptToWrite'
 import { useCarriedBrief } from '../brief/useCarriedBrief'
 import { useDefaultBrandClan } from '../brandClan/canvas'
@@ -60,6 +64,8 @@ import { ImageEditor } from './ImageEditor'
 import { editablePicture } from '../canvas/nodes/dblclick'
 import { pickPictureVersionStep } from './imageEditor/apply'
 import { RightsChip } from '../ui/finals/RightsChip'
+import { gridLook } from '../canvas/chrome/grid'
+import { boxColumn, fitTargets, underColumn } from '../canvas/chrome/boxColumn'
 import { FinalBadge } from '../ui/finals/FinalBadge'
 import { isFinalAsset } from '../doc/finals'
 import { chipLook } from '../ui/finals/chipLook'
@@ -79,7 +85,7 @@ import { lastWorkedModel } from '../jobs/follow'
 import { ModelPick } from '../ui/ModelPick'
 import { isActive } from '../jobs/runner'
 import { cleanKey, DEFAULT_VIEW, mentions, nameOf, nameProblem, refByName, viewFor, VIEW_ROLES, wholeKeys } from '../lib/names'
-import { TOUCH_OR_PHONE, useColorScheme, useFloating, useMedia } from '../ui/hooks'
+import { fmtElapsed, TOUCH_OR_PHONE, useColorScheme, useElapsed, useFloating, useMedia } from '../ui/hooks'
 import { Float } from '../ui/Float'
 import { downloadLayers, layerCountOf } from '../layers/canvasLayers'
 import '../layers/layers.css'
@@ -104,7 +110,8 @@ import { pictureMaster, videoMaster } from '../campaign/master'
 import { ResizePanel } from '../campaign/ResizePanel'
 import { resizableIn, resizePictures } from '../campaign/resizeSelection'
 import { assetRef } from '../jobs/assets'
-import { namedInput } from '../jobs/select'
+import { mayOfferPictures, namedInput } from '../jobs/select'
+import { AddPicturesSwitch } from '../ui/AddPicturesSwitch'
 import { FrontButtons, FrontChooser } from './FrontsNeeded'
 import { imageFiles, pickPictureFiles, placePictures, UPLOAD_ACCEPT } from '../canvas/nodes/pictures'
 import { boardInHand } from '../canvas/boards/inHand'
@@ -232,6 +239,20 @@ export function Character({ initial, active, onPictureEditor }: {
       setVs({ view: st, selected, els, version })
     })
   }, [canvas])
+
+  // The Producer's run places its pictures through this canvas while it is mounted (features/pt-producer.clan).
+  useEffect(() => (ctrl ? producerCanvas.register(producerCanvasOf(ctrl)) : undefined), [ctrl])
+  // A node or board the Producer made is the person's once they select it: its "Made for you" tag goes. Only a new
+  // selection the person makes counts: the run's own work selects what it makes (a new Script node is shown, selected),
+  // which took the Script's tag at once (live round 5).
+  const lastSelected = useRef<readonly string[]>([])
+  useEffect(() => {
+    if (!vs) return
+    const before = lastSelected.current
+    lastSelected.current = vs.selected
+    const selected = vs.selected.map((id) => ({ el: id, node: (cd(vs.els.find((e) => e.id === id)) as { id?: string } | undefined)?.id }))
+    for (const id of touchedBySelection(before, selected, services.ui.get().madeForYou ?? [], producerBusy(services.ui.get().producer))) touched(services, id)
+  }, [vs, services])
 
   // Land canvas results; mirror job states into customData.
   useEffect(() => {
@@ -575,7 +596,12 @@ export function Character({ initial, active, onPictureEditor }: {
   // What a jump keeps clear on the left: the tool rail's column (none when narrow, where it sits over the top).
   const railInset = narrow ? 0 : 64
   // New results land in view right of the rail (board-autolayout).
-  useEffect(() => { ctrl?.setInset(railInset) }, [ctrl, railInset])
+  useEffect(() => { ctrl?.setInset(railInset); boxColumn.setLeft(railInset) }, [ctrl, railInset])
+  // A box that opens over the work (the Update box after Continue to clips, live round 4): the canvas re-frames clear of it.
+  useEffect(() => boxColumn.subscribe((px) => {
+    if (!px || !canvas || !chrome) return
+    if (underColumn(fitTargets(canvas.elements()), canvas.visibleBounds(), canvas.view().zoom, px)) chrome.fitAll()
+  }), [canvas, chrome])
   // Assets opened on purpose (+ › A brief from Brief Maker…, Continue in › Link a brief…) is the newest ask: a
   // selected Brief would keep the Booth on itself and the library never showed (re-test 4c).
   // The canvas's own undo answers Ctrl+Z pressed outside it when the canvas was touched last (UAT round 4 S3-3).
@@ -749,7 +775,11 @@ export function Character({ initial, active, onPictureEditor }: {
   // The next sketch area's shape on our own engine: the storyboard's ratio (ui-behaviour 3.7).
   useEffect(() => { ownEdit?.setSketchRatio?.(ratio) }, [ownEdit, ratio])
   // The dot grid moves with the canvas.
-  const grid = vs ? { '--grid-x': `${vs.view.scrollX * vs.view.zoom}px`, '--grid-y': `${vs.view.scrollY * vs.view.zoom}px`, '--grid-s': `${24 * vs.view.zoom}px` } as React.CSSProperties : undefined
+  // The Producer's marks on its own pictures: a flagged one only (canvas v2; jobs/producer.ts pictureMarks).
+  const marks = pictureMarks(doc, ui.producer ?? ui.producerLast)
+  // Spaced out and fainter as the view zooms out (canvas/chrome/grid.ts; canvas v2).
+  const gl = vs ? gridLook(vs.view) : undefined
+  const grid = gl ? { '--grid-x': `${gl.x}px`, '--grid-y': `${gl.y}px`, '--grid-s': `${gl.size}px`, '--grid-o': String(gl.alpha) } as React.CSSProperties : undefined
 
   return (
     <div className="character">
@@ -762,6 +792,7 @@ export function Character({ initial, active, onPictureEditor }: {
           {els.map((e) => {
             const img = imageOf(e)
             const c = cd(e)
+            const mark = img ? marks.get(img.id) : undefined
             const named = img ? refsList(doc).find((r) => r.node === img.id) : undefined
             // A stacked view shows no name of its own: its stack has one label ("Samurai · 3 views").
             const stacked = !!(e as El & { stack?: unknown }).stack
@@ -771,7 +802,12 @@ export function Character({ initial, active, onPictureEditor }: {
                 {c?.kind === 'gen' && <GenOverlay el={e} c={c} toView={toView} zoom={zoom} ctrl={ctrl} named={!!named} />}
                 {img && img.kind !== 'drawn' && !stacked && <VersionStrip nodeId={img.id} at={toView({ x: e.x, y: e.y + e.height })} zoom={zoom} below={named ? NAME_LINE : 0} />}
                 {img && img.kind !== 'drawn' && img.asset && !stacked && <FinalMark sha={img.asset} at={toView({ x: e.x, y: e.y })} zoom={zoom} />}
-                {img && img.kind !== 'drawn' && img.asset && !stacked && <RightsChip sha={img.asset} at={toView({ x: e.x, y: e.y + e.height })} zoom={zoom} />}
+                {/* Nothing on a picture the Producer made that passed (canvas v2): only a flagged one is marked. */}
+                {img && img.kind !== 'drawn' && img.asset && !stacked && !mark && <RightsChip sha={img.asset} at={toView({ x: e.x, y: e.y + e.height })} zoom={zoom} />}
+                {mark === 'flag' && (() => {
+                  const tl = toView({ x: e.x, y: e.y })
+                  return <span className="pt-flagpic" style={{ left: tl.x, top: tl.y, width: e.width * zoom, height: e.height * zoom }} title="The Producer flagged this picture for you to check"><b style={{ transform: `scale(${chipLook(zoom).scale})` }}>Check</b></span>
+                })()}
                 {/* An upload kept at 1536 px says so under it while it is the one picked (UAT round 3 R3-7, UX 9). */}
                 {img?.kind === 'pic' && img.asset && !stacked && (vs?.selected ?? []).length === 1 && vs?.selected[0] === e.id && keptCaption(doc.assets[img.asset]) && !chipLook(zoom).dot && (
                   <div className="gencaption" style={{ left: toView({ x: e.x, y: e.y }).x, top: toView({ x: e.x, y: e.y + e.height }).y + (named ? NAME_LINE * chipLook(zoom).scale : 0), transform: `scale(${chipLook(zoom).scale})`, transformOrigin: 'top left' }}>{keptCaption(doc.assets[img.asset])}</div>
@@ -1016,6 +1052,27 @@ export function NameChip({ r, at, width, zoom = 1 }: { r: NamedRef; at: Pt; widt
 
 // ── Generated images: pending / error in place, labels when done ────────────
 
+/** A picture the Producer is making, on its board (canvas v2): the card tinted, a turning ring and what it is ("Side
+ *  view", "Maeve") with "making · 0:13"; waiting in the relay's queue, a dashed card that says so. Screen-sized text,
+ *  scaled to the card so it reads at any zoom that shows it. */
+export function ProducerMaking({ item, state, since, rect }: { item: ProducerItem; state: string; since?: string; rect: { x: number; y: number; w: number; h: number } }) {
+  const doc = useDoc()
+  const words = itemWords(doc, item)
+  const what = item.view ? capFirst(words.replace(/^.*'s /, '')) : capFirst(words)
+  const queued = state === 'queued'
+  const s = useElapsed(since, !queued)
+  const font = Math.max(8, Math.min(12.5, rect.w / 8))
+  // Small on screen (zoomed out): the ring and the words only, no clock, so nothing is cut off.
+  const small = rect.w < 64 || rect.h < 72
+  return (
+    <div className={`gennode pt-making ${queued ? 'queued' : ''} ${small ? 'small' : ''}`} style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h, fontSize: font }} role="status"
+      aria-label={`${words}: ${queued ? 'in the queue' : 'being made'}`}>
+      {!queued && <span className="pm-ring" style={{ width: font * (small ? 1.6 : 2.4), height: font * (small ? 1.6 : 2.4) }} />}
+      <span className="pm-w">{what}<small>{queued ? 'in the queue' : `making · ${fmtElapsed(s)}`}</small></span>
+    </div>
+  )
+}
+
 function GenOverlay({ el, c, toView, zoom, ctrl, named }: { el: El; c: Extract<CustomData, { kind: 'gen' }>; toView: (p: Pt) => Pt; zoom: number; ctrl: CanvasController | null; named: boolean }) {
   const { runner } = useServices()
   const doc = useDoc()
@@ -1059,9 +1116,12 @@ function GenOverlay({ el, c, toView, zoom, ctrl, named }: { el: El; c: Extract<C
   // The size and view pills scale with the canvas and go when zoomed far out (UAT round 3, R2-11 leftover).
   const look = chipLook(zoom)
   const labelStyle: React.CSSProperties = { left: tl.x, top: tl.y, transform: `translateY(calc(-100% - ${6 * look.scale}px)) scale(${look.scale})`, transformOrigin: 'left bottom' }
+  // One of the Producer's pictures being made: a clear making state that reads at any zoom (canvas v2), not the loader.
+  const pItem = isActive(state) && state !== 'needs_input' ? ui.producer?.items.find((i) => i.kind === 'reference' && i.tries.some((t) => t.job === c.id)) : undefined
   return (
     <>
-      {showNode && (
+      {showNode && pItem && <ProducerMaking item={pItem} state={state} since={job?.created_at} rect={{ x: tl.x, y: tl.y, w, h }} />}
+      {showNode && !pItem && (
         <div className="gennode" style={{ left: tl.x, top: tl.y, width: w, height: h }}>
           <JobNode jobId={c.id} compact={w < 170} askElsewhere={!!asked} onRetried={(id) => ctrl?.retarget(c.id, id)} />
         </div>
@@ -1410,6 +1470,7 @@ function GeneratePopover({ ctrl, ids, at, onClose, onPlace }: {
   onPlace: (job: PlaceJob) => void
 }) {
   const doc = useDoc()
+  const ui = useUi()
   const { controls, config } = useConfig()
   // The model for this Generate: Auto where it is offered (Dex picks; features/claude-layer.clan item 13), else the last that
   // worked for pictures; or the one picked here, which is sent as picked.
@@ -1479,7 +1540,7 @@ function GeneratePopover({ ctrl, ids, at, onClose, onPlace }: {
   }
   const oneArea = preview.areas <= 1
   // What is linked into the sketch area (model/scope.ts): its references go with it, ticked; the rest is listed.
-  const linked = linkedRows(doc, sketchOf(ctrl.liveElements(), ids), ctrl.liveElements(), ids)
+  const linked = linkedRows(doc, sketchOf(ctrl.liveElements(), ids), ctrl.liveElements(), ids, mayOfferPictures(ui))
   const unknown = unknownTyped(doc, text)
   // The brand this Generate reads, each with its tick (UAT round 3 R3-2, UX 1): rules by default, the palette (as
   // accents) and the type only for brand work; the person can leave one out or put one in.
@@ -1574,6 +1635,7 @@ function GeneratePopover({ ctrl, ids, at, onClose, onPlace }: {
         </div>
       )}
       {counted.problem && <div role="alert" className="tray-error">{counted.problem}</div>}
+      <AddPicturesSwitch busy={busy} />
       {unknown.length > 0 && (
         <div className="tray-unknown" role="note">{unknown.length === 1 ? '1 name isn\'t a reference' : `${unknown.length} names aren't references`}: {unknown.map((n) => `@${n}`).join(', ')} <span className="faint">· it goes as plain words</span></div>
       )}

@@ -32,6 +32,7 @@ import json
 import re
 from pathlib import Path
 
+from . import storyline_edit as _se
 from .storyline_edit import EditRefused, StaleEdit, clean_title, sha_bytes, who
 
 __all__ = ["EditRefused", "StaleEdit", "check_territories", "apply_territories", "check_idea", "apply_idea", "check_request", "act",
@@ -52,7 +53,7 @@ COMPANIONS = {"b": ("insight_judge.json", "b_storyline.agents.json"), "c": ("c_t
 #: The files after stage d (the server's ``final`` step).
 FINAL = ("fit.json", "e_copy.json", "red_team.json", "e_repair_1.json", "e_repair_2.json", "repair_record.json")
 ORDER = ("b", "c", "d")
-KINDS = ("retry", "own")
+KINDS = ("retry", "own", "edit")
 _OWN_ID = re.compile(r"t_own_[1-9]\d?")
 _ID = re.compile(r"[A-Za-z0-9_-]{1,40}")
 
@@ -218,7 +219,7 @@ def check_request(r) -> dict:
     if gate not in GATE_STAGE:
         raise EditRefused(f"gate request {rid}: the gate must be one of {', '.join(GATE_STAGE)}")
     if kind not in KINDS:
-        raise EditRefused(f"gate request {rid}: the kind must be retry or own (words go in through the gate's editor)")
+        raise EditRefused(f"gate request {rid}: the kind must be retry, own or edit (words go in through the gate's editor)")
     out = {"id": rid, "gate": gate, "kind": kind, "by": str(r.get("by") or "a person")[:120], "at": str(r.get("at") or "")[:40]}
     if r.get("note") is not None:
         if not isinstance(r["note"], str) or len(r["note"]) > NOTE_MAX:
@@ -235,6 +236,23 @@ def check_request(r) -> dict:
         if any(len(v) > TEXT_MAX for v in got.values()):
             raise EditRefused(f"gate request {rid}: keep each part under {TEXT_MAX} characters")
         out["own"] = got
+    if kind == "edit":   # G1 UAT: 'Ask the agents to rewrite around my edits' at gate 1: the person's beats, the storyline written around them
+        if gate != "storyline":
+            raise EditRefused(f"gate request {rid}: a rewrite around your edits is asked at the storyline; at the other gates your words go in as they are")
+        beats = r.get("beats")
+        if not isinstance(beats, list) or not beats or len(beats) > _se.BEATS_MAX:
+            raise EditRefused(f"gate request {rid}: the rewrite needs your beats (1 to {_se.BEATS_MAX})")
+        got = []
+        for b in beats:
+            key = b.get("key") if isinstance(b, dict) else None
+            title = clean_title(b.get("title")) if isinstance(b, dict) else ""
+            if not title or len(title) > _se.TITLE_MAX or (key is not None and not (isinstance(key, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,40}", key))):
+                raise EditRefused(f"gate request {rid}: each beat needs words (at most {_se.TITLE_MAX} characters)")
+            got.append({"key": key, "title": title, "words": "yours" if key is None or b.get("words") == "yours" else "agents"})
+        out["beats"] = got
+        prop = clean_title(r.get("proposition")) if isinstance(r.get("proposition"), str) else ""
+        if prop:
+            out["proposition"] = prop[:_se.TITLE_MAX]
     return out
 
 
@@ -331,6 +349,19 @@ def _act(stages: Path, ledger: dict, r: dict, stage: str, live: bool, out: dict)
         out["dropped"] += _drop(stages, [STAGE_FILE[stage], *COMPANIONS[stage], *downstream(stage)])
         ledger["notes"][stage] = retry_note(r["gate"], r.get("note") or "")
         return "the step is written again once, with your note" if r.get("note") else "the step is written again once"
+    if r["kind"] == "edit":   # G1 UAT: stage b written again around the person's beats; reapply_pins puts their words back over it
+        if not live:
+            raise EditRefused("a replay cannot write the storyline again: rewriting it around your edits needs a live run. Approve to use your edits as they are")
+        try:
+            before = json.loads((stages / STAGE_FILE["b"]).read_text())
+        except (OSError, ValueError):
+            before = {}
+        named = {b["key"] for b in r["beats"] if b["key"]}
+        ledger["pins"]["b"] = {"beats": r["beats"], **({"proposition": r["proposition"]} if r.get("proposition") else {}),
+                               "taken_out": [k for k in _se.section_keys(before) if k not in named], "by": r["by"], "at": r["at"], "request": r["id"]}
+        out["dropped"] += _drop(stages, [STAGE_FILE[stage], *COMPANIONS[stage], *downstream(stage)])
+        ledger["notes"][stage] = rewrite_note(r["beats"], r.get("proposition") or "", r.get("note") or "")
+        return "the storyline is written again around your edits, your words kept"
     # an own idea at gate 3. Owner (Sai, 2026-11-29): a replay cannot write the work around it, so it changes nothing (as a retry)
     if not live:
         raise EditRefused("a replay cannot write the work around your idea: building the work around your idea needs a live run")
@@ -346,6 +377,16 @@ def retry_note(gate: str, note: str) -> str:
     return (f"\n\n<person_note gate=\"{gate}\">\n{note}\n</person_note>\nA person at the agency asked for this step again with the note "
             "above. Follow it wherever it does not break a rule above.") if note else \
         "\n\nA person at the agency asked for this step again. Write it afresh."
+
+
+def rewrite_note(beats: list, proposition: str = "", note: str = "") -> str:
+    """The person's storyline, as stage b reads it when they asked the agents to rewrite around their edits."""
+    rows = "\n".join(f"{n}. [{'yours' if b['words'] == 'yours' else 'agents'}] {b['title']}" for n, b in enumerate(beats, 1))
+    return ("\n\n<persons_storyline>\n" + rows + (f"\nProposition [yours]: {proposition}" if proposition else "") + "\n</persons_storyline>\n"
+            "A person at the agency edited the storyline above. Write the storyline again around it: one section per beat, in this order; a "
+            "beat marked yours is that section's title word for word; write the evidence, the claims and the other parts so they support "
+            "the person's beats, citing only what the inputs give; write no section for a beat the person took out."
+            + (f"\n<person_note>{note}</person_note>" if note else ""))
 
 
 def own_idea_note(own: dict, note: str = "") -> str:
@@ -367,8 +408,10 @@ def take_notes(stages: Path) -> dict:
 
 def reapply_pins(stages: Path) -> list:
     """Put a pinned own idea back over stage d (after the model wrote it again): the person's line and sentence always win, and
-    stage d records them as the person's (``person.line``). Returns the fields put back."""
+    stage d records them as the person's (``person.line``). Returns the fields put back. A storyline rewritten around the person's
+    edits (gate 1) gets their beats back the same way (reapply_storyline)."""
     ledger = read_ledger(stages)
+    reapply_storyline(stages, ledger)
     pin = ledger["pins"].get("d")
     p = Path(stages) / STAGE_FILE["d"]
     if not pin or not p.exists():
@@ -385,6 +428,41 @@ def reapply_pins(stages: Path) -> list:
         d["person"] = {**person, "line": pin["campaign_line"], "own_idea": True, "by": pin.get("by"), "at": pin.get("at")}
         p.write_text(json.dumps(d, indent=1, ensure_ascii=False))
     return back
+
+
+def reapply_storyline(stages: Path, ledger: dict | None = None) -> bool:
+    """G1 UAT (2026-12-11): once stage b is written again around the person's beats, their storyline is applied to it as a beat edit is
+    (storyline_edit.apply, no model call): their words for each beat marked yours, their order, their own beats, and the beats they took
+    out stay out; the rewritten sections stand for the rest. Once per rewrite. True when it was applied."""
+    ledger = ledger or read_ledger(stages)
+    pin = ledger["pins"].get("b")
+    p = Path(stages) / STAGE_FILE["b"]
+    if not pin or pin.get("applied") or not p.exists():
+        return False
+    raw = p.read_bytes()
+    try:
+        b = json.loads(raw)
+    except ValueError:
+        return False
+    keys = _se.section_keys(b)
+    beats = [{"key": x["key"] if x["key"] in keys else None,
+              "title": x["title"] if x["words"] == "yours" or x["key"] not in keys else clean_title(b[x["key"]].get("title"))}
+             for x in pin["beats"] if x["words"] == "yours" or x["key"] in keys]
+    named = {x["key"] for x in beats if x["key"]}
+    beats += [{"key": k, "title": clean_title(b[k].get("title"))} for k in keys if k not in named and k not in (pin.get("taken_out") or [])]
+    edit = {"base": sha_bytes(raw), "beats": beats, "by": pin.get("by") or "", "at": pin.get("at") or "",
+            **({"proposition": pin["proposition"]} if pin.get("proposition") else {})}
+    try:
+        new = _se.apply(b, edit, sha_bytes(raw))
+    except EditRefused:
+        return False
+    keep = Path(stages) / "b_storyline.agents.json"
+    if not keep.exists():
+        keep.write_bytes(raw)
+    p.write_text(json.dumps(new, indent=1, ensure_ascii=False))
+    ledger["pins"]["b"] = {**pin, "applied": True}
+    write_ledger(stages, ledger)
+    return True
 
 
 def view(stages: Path) -> dict:

@@ -176,6 +176,18 @@ variable "territory_images" {
   default     = true
 }
 
+variable "deck_render" {
+  description = "The deck engine's render mode on UAT (modules/services deck_render). auto: the deck image's LibreOffice draws every deck, so the rendered-slide QA and the repair loop run (the Claude design layer; owner, 10 Dec 2026: option A first). Set web to roll back to the PowerPoint and web deck without LibreOffice."
+  type        = string
+  default     = "auto"
+}
+
+variable "deck_guard" {
+  description = "Which checker looks at each generated deck picture on UAT (modules/services deck_guard). claude: Claude Haiku on Bedrock with the task role (UAT has no Ollama); a picture it cannot check is held for a person. Set auto to try a local Ollama model first."
+  type        = string
+  default     = "claude"
+}
+
 variable "deck_images" {
   description = "Allow paid Deck Maker pictures on UAT only (NAPKIN_DECK_IMAGES=1). The deck container reads the relay's Runway key as RUNWAYML_API_SECRET and is capped at deck_images_max_usd per deck. Set false to roll back."
   type        = bool
@@ -198,4 +210,16 @@ variable "ideation_fable_project" {
   description = "The Bedrock project Ideation's Fable calls name (modules/services ideation_fable_project): napkin-fable in eu-west-1, aws_review retention, made by the owner 2026-12-06 (aws bedrock create-project). Empty: Fable calls fall back to Opus 5.5."
   type        = string
   default     = "proj_eu6ovs7konpcx6hbbxir"
+}
+
+variable "ideation_max_usd" {
+  description = "The most one Ideation document may spend on Claude over its whole life (NAPKIN_TERRITORY_MAX_USD). Owner, 2026-12-10: 8.00, from UAT's documents (median 2.18, the most 6.87; the engine's default 3.00 would have stopped 2 of 5)."
+  type        = string
+  default     = "8.00"
+}
+
+variable "deck_max_usd" {
+  description = "The most one deck run may spend on model calls on UAT (NAPKIN_DECK_MAX_USD). UAT ran 6.00, set by hand before 2026-12-10; kept here so applies do not lower it."
+  type        = string
+  default     = "6.00"
 }

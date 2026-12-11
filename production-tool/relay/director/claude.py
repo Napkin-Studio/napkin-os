@@ -24,7 +24,7 @@ from types import SimpleNamespace
 import jobtrace
 from director import record
 from director.base import PassthroughDirector, require_prompt
-from director.director import OUT_OF_TIME, Director, OutOfTime, load_prompt
+from director.director import OUT_OF_TIME, Director, DirectorError, OutOfTime, load_prompt
 from director.model import ModelPort, build_wire
 from providers import load_sheets
 
@@ -137,6 +137,10 @@ class ClaudeDirector:
         out["rationale"] = f"The director's answer could not be used ({why}), so your words went to the model as written."
         out["_model"] = PassthroughDirector.model
         out["_promptVersion"] = PassthroughDirector.prompt_version
+        # Why, on the job (agentBlock.fallback): `unavailable` when Claude itself gave no answer (a usage limit, an outage),
+        # not when its answer failed a check or ran out of the request's time (Producer live round 5).
+        out["_fallback"] = {"reason": (str(error).splitlines()[0] if str(error) else type(error).__name__)[:300],
+                            "unavailable": not isinstance(error, (DirectorError, OutOfTime))}
         # What Dex was given, kept though it failed (R2-3: a timeout left the job with no director.input).
         given = getattr(error, "given", None)
         out["_input"] = given if isinstance(given, dict) else record.for_record(job_request.get("input") or {})

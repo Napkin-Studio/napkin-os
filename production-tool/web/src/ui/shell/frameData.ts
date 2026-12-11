@@ -38,16 +38,18 @@ const lineages = new Map<string, Promise<FilmLineage | null>>()
 /** Where the film came from and what was made from it (Portals' Made from and Made into), read once per film
  *  opened; null until read, and where Napkin cannot say. */
 export function useLineage(): FilmLineage | null {
-  const { project } = useServices()
+  // No project (a part drawn alone, as in its tests): nothing to read.
+  const id = useServices().project?.id
   const [got, setGot] = useState<{ id: string; v: FilmLineage | null } | null>(null)
   useEffect(() => {
+    if (!id) return
     let live = true
-    let read = lineages.get(project.id)
-    if (!read) { read = readLineage(project.id); lineages.set(project.id, read) }
-    read.then((v) => { if (live) setGot({ id: project.id, v }) })
+    let read = lineages.get(id)
+    if (!read) { read = readLineage(id); lineages.set(id, read) }
+    read.then((v) => { if (live) setGot({ id, v }) })
     return () => { live = false }
-  }, [project.id])
-  return got?.id === project.id ? got.v : null
+  }, [id])
+  return id && got?.id === id ? got.v : null
 }
 
 /** A film's address in the tool: /production/d/<id>. */

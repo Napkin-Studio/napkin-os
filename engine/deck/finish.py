@@ -430,16 +430,35 @@ def _round3(v: float) -> str:
     return f"{v:.1f}".rstrip("0").rstrip(".") if v < 100 else f"{int(round(v)):,}"
 
 
-def metric_text(text: str) -> str:
+def figure_key(s: str) -> str:
+    """An imperial figure as it is compared (lower case, spaces collapsed): '30 Miles' and '30  miles' are one figure."""
+    return " ".join(str(s or "").lower().split())
+
+
+def source_figures(inp) -> list:
+    """deck-simple-plan (owner 2026-12-08): the imperial figures the sources themselves state (the brief, the prompt, the research's pins
+    and findings, the routes carried from Territories), as figure_key gives them. A figure a source wrote is carried as the source wrote
+    it; only a figure the engine writes is put in metric (metric_text ``keep``)."""
+    parts = [stated_text(inp, lower=False), str(getattr(inp, "carried_text", "") or "")]
+    parts += [str((f or {}).get("value") or "") for f in (getattr(inp, "facts", None) or {}).values()]
+    parts += [str((f or {}).get("statement") or "") for f in (getattr(inp, "findings", None) or {}).values()]
+    text = "\n".join(parts)
+    return sorted({figure_key(m.group(0)) for pat, *_ in _UNITS for m in pat.finditer(text)})
+
+
+def metric_text(text: str, keep=()) -> str:
     """``text`` with an imperial figure written in metric first, labelled with the market it comes from: '9,300 gallons' reads
     'about 35,200 litres (US figure: 9,300 gallons)'. Render time only, like numfmt: the stored words and their trace do not change.
-    Converting a converted text changes nothing (a figure already followed by its bracket is left alone)."""
+    Converting a converted text changes nothing (a figure already followed by its bracket is left alone). A figure in ``keep`` (the
+    sources' own, source_figures) is left exactly as written."""
     if not text or not any(c.isdigit() for c in text):
         return text
     out = text
     for pat, k, unit, mkt in _UNITS:
         def one(m, k=k, unit=unit, mkt=mkt):
             if m.string[max(0, m.start() - 8):m.start()].endswith("figure: "):   # already converted: the original kept in its bracket
+                return m.group(0)
+            if keep and figure_key(m.group(0)) in keep:   # the source's own figure: verbatim, no conversion, no market label
                 return m.group(0)
             try:
                 v = float(m.group(1).replace(",", "")) * k
@@ -558,27 +577,35 @@ def decision_date(text: str) -> str | None:
     return m.group(1) if m else None
 
 
-def close_blocks(line: str | None, date: str | None, gaps: bool) -> list:
+def close_blocks(line: str | None, date: str | None, gaps: bool, close: dict | None = None, route: str | None = None) -> list:
     """The ask, clean: the platform to agree as the statement (the close's left column), and the next steps as rows: settle what the
     brief leaves open (when it leaves anything open), and the decision by its date only when the inputs give one. No placeholder:
-    what only the client can give is in the appendix list (CLIENT_ASKS_TITLE)."""
-    stmt = f"Agree '{line.rstrip('.')}' as the campaign platform." if line else "Agree the campaign platform."
+    what only the client can give is in the appendix list (CLIENT_ASKS_TITLE). ``close`` (type-flows: the deck type's own close,
+    profiles.CLOSE_KEYS) replaces the agency pitch's statement and next step; ``route`` fills its {route}."""
+    if close:
+        vals = {"line": str(line or "").rstrip("."), "route": str(route or "").strip()}
+        needs = [k for k in vals if "{" + k + "}" in close["statement"]]
+        stmt = close["statement"].format(**vals) if all(vals[k] for k in needs) else close["statement_bare"]
+    else:
+        stmt = f"Agree '{line.rstrip('.')}' as the campaign platform." if line else "Agree the campaign platform."
     rows = []
     if gaps:
         rows.append({"text": "Answer the questions the brief leaves open, so the work can be finished.", "basis": "proposal"})
     if date:
         rows.append({"text": f"A decision by {date}.", "basis": "proposal"})
     if not rows:   # nothing open and no date given: the one next step the ask can name without inventing one
-        rows.append({"text": "Agree the next working session and its date.", "basis": "proposal"})
+        rows.append({"text": close["next"] if close else "Agree the next working session and its date.", "basis": "proposal"})
     return [{"kind": "statement", "text": stmt, "basis": "proposal"}, {"kind": "bullets", "items": rows}]
 
 
-def client_asks(questions: list, supply: list, date: str | None) -> list:
-    """The appendix list of what the client can give, as questions, said once: the brief's questions, then what a 'To supply' slide
-    waits for from the client (CLIENT_ASKS), then the decision date when the inputs give none."""
+def client_asks(questions: list, supply: list, date: str | None, later: list | None = None) -> list:
+    """The appendix list of what the client can give, as questions, said once: the brief's questions (and what the research asks the client
+    to confirm), then what a 'To supply' slide waits for from the client (CLIENT_ASKS), then the decision date when the inputs give none,
+    then ``later`` (deck-carry fix 1: what the research did not cover)."""
     out = list(questions) + [CLIENT_ASKS[x["type"]] for x in supply if x.get("type") in CLIENT_ASKS]
     if not date:
         out.append(DECISION_ASK)
+    out += list(later or [])
     seen, uniq = set(), []
     for q in out:
         k = re.sub(r"\W+", " ", str(q).lower()).strip()

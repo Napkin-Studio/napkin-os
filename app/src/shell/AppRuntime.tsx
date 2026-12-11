@@ -8,6 +8,8 @@ import type { ClientAnswerKind, ClientPartRef, FrameOptions, ManifestInfo } from
 import { partsFrom } from './clientReview/review'
 import { getTheme, onThemeChange } from '../theme'
 import { setExportFrame } from './appExport'
+import { setTourFrame } from '../tour'
+import { noteExportAsked } from '../host/exportEvents'
 import { barFrom, type BarItem } from './appBar'
 import { jobsMessage } from './openJobs'
 import { BRAND_CHANGED, brandChangedFor } from './brandChanged'
@@ -193,6 +195,18 @@ export default function AppRuntime({
     return () => window.removeEventListener('message', onMessage)
   }, [])
 
+  // Our own frame is about to ask for an export: this tab claims the event that follows, and a second tab on
+  // the same document (same frame name) leaves it alone (UAT RT3: the tender's PowerPoint went to the other tab).
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      const frame = iframeRef.current?.contentWindow
+      if (!frame || e.source !== frame || (e.data as { type?: string })?.type !== 'clan:export-asked') return
+      noteExportAsked()
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [])
+
   // A token the server no longer holds (a deploy restarts napkin-web, which
   // keeps tokens in memory): the frame's fetch shim asks for this document's
   // origin now ("clan:token?", with the one it was refused on), and sends its
@@ -270,7 +284,7 @@ export default function AppRuntime({
       }
     }
     window.addEventListener('message', onMessage)
-    return () => { window.removeEventListener('message', onMessage); setFeedbackFrame(null) }
+    return () => { window.removeEventListener('message', onMessage); setFeedbackFrame(null); setTourFrame(null) }
   }, [])
 
   // What the glass chrome covers, sent whenever it changes (and on load).
@@ -384,6 +398,7 @@ export default function AppRuntime({
         iframeRef.current?.contentWindow?.postMessage({ type: 'clan:bar?' }, '*')
         setExportFrame(iframeRef.current?.contentWindow ?? null)
         setFeedbackFrame(iframeRef.current?.contentWindow ?? null)
+        setTourFrame(iframeRef.current)
         // A frame still empty while its page is composed (srcdoc, on the device) has not loaded the page.
         if (host.frameLoad === 'srcdoc' && !srcDoc) return
         // The page is in: the shell's side reads (the bar's menus, the desk's facts) may start (AppHost.tsx, App.tsx).

@@ -388,6 +388,8 @@ def test_web_and_hyperframes_size_their_stage(tmp_path):
     assert "#stage{width:1440px;height:1080px}" in css43 and "@page{size:1440px 1080px" in css43
     cssa4 = render_web.size_css(T.CANVASES["a4"])
     assert "#stage{width:1684px;height:1191px}" in cssa4 and "@page{size:297mm 210mm" in cssa4
+    # UAT 11 Dec: the print stage at 1684 px made Chrome shrink every A4 page to fit it, so each slide sat on two-thirds of its page
+    assert "@media print{@page{size:297mm 210mm;margin:0}#stage{width:297mm}" in cssa4 and "#stage{width:1684px}" not in cssa4
     js = render_web.size_js(render_web.JS, T.CANVASES["4:3"])
     assert "r.width/1440,r.height/1080" in js and "r.width/1920" not in js
     d16, _, _ = _plan(None)

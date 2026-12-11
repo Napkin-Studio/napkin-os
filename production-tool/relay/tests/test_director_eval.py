@@ -46,6 +46,19 @@ def test_a_picture_the_words_take_one_thing_from_is_an_object():
         assert [r["role"] for r in job["refs"]] == ["character", "object"], text
 
 
+def test_a_person_something_is_beside_stays_a_person():
+    # The Producer's live test (2026-12-11): "at @maeve_front's feet" sent Maeve as an object (subject: object).
+    for text in ("Biscuit curls up at @maeve_front's feet by the stove", "@biscuit_front sits by @maeve_front's side",
+                 "the dog rests its head on @maeve_front's knees"):
+        job = {"refs": [ref("biscuit_front", "character"), ref("maeve_front", "character")]}
+        _donors_are_objects(job, {"text": text})
+        assert [r["role"] for r in job["refs"]] == ["character", "character"], text
+    # Something taken from her is still taken: her cardigan makes her picture the cardigan's.
+    job = {"refs": [ref("biscuit_front", "character"), ref("maeve_front", "character")]}
+    _donors_are_objects(job, {"text": "@biscuit_front in @maeve_front's cardigan"})
+    assert [r["role"] for r in job["refs"]] == ["character", "object"]
+
+
 def test_a_donor_alone_stays_the_character():
     job = {"refs": [ref("handyman_front", "character")]}
     _donors_are_objects(job, {"text": "like @handyman_front but smiling"})

@@ -34,77 +34,11 @@ import { lineage } from '../model/lineage'
 import { purposeNode, purposeOf, purposeWords } from '../model/purpose'
 import { mockImageSize } from '../relay/mockRender'
 import { CanvasController, nodeSize, undoSpot } from './controller'
-import type { CanvasAdapter, CanvasAsset, FrameIntent, ImageNodeIntent, RegionExport } from './core/canvasAdapter'
+import { FakeCanvas } from '../test/fakeCanvas'
 import type { El } from './scene'
 
 type Rec = Record<string, unknown>
 const SHA = (c: string) => `sha256:${c.repeat(64)}`
-
-/** CanvasAdapter over plain objects: it records commits and region exports. */
-class FakeCanvas implements CanvasAdapter {
-  readonly engine = 'own' as const
-  els: El[] = []
-  commits: { undoable: boolean; n: number }[] = []
-  exports: RegionExport[] = []
-  assets = new Map<string, CanvasAsset>()
-  private n = 0
-  elements(opts: { includeDeleted?: boolean } = {}) { return opts.includeDeleted ? [...this.els] : this.els.filter((e) => !e.isDeleted) }
-  transact(fn: (els: readonly El[]) => readonly El[], opts: { undoable: boolean }) {
-    const els = fn(this.els)
-    this.els = [...els]
-    this.commits.push({ undoable: opts.undoable, n: els.length })
-  }
-  gesture<T>(fn: () => T) { return fn() }
-  onStep() { return () => {} }
-  patch(el: El, fields: Partial<El>) { return { ...el, ...fields } as El }
-  childrenOf(id: string) { return this.elements().filter((e) => e.frameId === id) }
-  anchors() { return [] }
-  setEmphasis() {}
-  emphasis() { return {} }
-  addAssets(a: CanvasAsset[]) { for (const x of a) this.assets.set(x.sha256, x) }
-  imageOf(el: El) {
-    if (el.type !== 'image') return null
-    const sha = (el as El & { assetSha?: string }).assetSha ?? (el.customData as { asset?: string } | undefined)?.asset ?? null
-    return { sha256: sha, loaded: !!sha && this.assets.has(sha) }
-  }
-  imageDataURL() { return null }
-  withAsset(el: El, sha: string) { return { ...el, assetSha: sha, status: 'saved' } as El }
-  capabilities() { return { coalesced: false, predicted: false, tilt: false, pressure: false } }
-  async exportSvg() { return '<svg/>' }
-  serialize() { return { engine: 'own' as const, elements: this.elements(), files: {} } }
-  setTheme() {}
-  destroy() {}
-  private make(o: Rec): El { return { id: `el${++this.n}`, x: 0, y: 0, width: 0, height: 0, isDeleted: false, frameId: null, ...o } as unknown as El }
-  imageNode(i: ImageNodeIntent) { return this.make({ type: 'image', ...i, ...(i.id ? { id: i.id } : {}) }) }
-  provenanceArrow(i: { origin: { x: number; y: number }; customData: unknown }) { return this.make({ type: 'arrow', x: i.origin.x, y: i.origin.y, points: [[0, 0], [1, 1]], customData: i.customData }) }
-  bindArrow(els: readonly El[]) { return [...els] }
-  frameAround(i: FrameIntent) { return this.make({ type: 'frame', ...i }) }
-  node(i: { id?: string; x: number; y: number; width: number; height: number; customData: unknown }) { return this.make({ type: 'rectangle', ...i }) }
-  link(i: { linkId: string }) { return this.make({ type: 'arrow', customData: { kind: 'link', id: i.linkId } }) }
-  board(i: { id?: string; x: number; y: number; width: number; height: number; title: string; boardId: string }) {
-    return this.make({ type: 'frame', x: i.x, y: i.y, width: i.width, height: i.height, name: i.title, customData: { kind: 'board', id: i.boardId } })
-  }
-  sketchArea(i: { x: number; y: number; w: number; h: number; sketchId: string }) {
-    return this.make({ type: 'rectangle', x: i.x, y: i.y, width: i.w, height: i.h, backgroundColor: '#ffffff', customData: { kind: 'sketch', id: i.sketchId } })
-  }
-  view() { return { scrollX: 0, scrollY: 0, zoom: 1, offsetLeft: 0, offsetTop: 0, selectedIds: [] } }
-  selected: string[] = []
-  select(ids: readonly string[]) { this.selected = [...ids] }
-  visibleBounds() { return { minX: 0, minY: 0, maxX: 2000, maxY: 2000 } }
-  sceneToViewport(p: { x: number; y: number }) { return p }
-  viewportToScene(p: { x: number; y: number }) { return p }
-  version() { return 0 }
-  bounds() { return { minX: 0, minY: 0, maxX: 0, maxY: 0, w: 0, h: 0 } }
-  fit() {}
-  refresh() {}
-  onScroll() { return () => {} }
-  onPointer() { return () => {} }
-  onViewport() { return () => {} }
-  isBusy() { return false }
-  setActiveTool() {}
-  async exportPng(_els?: readonly El[]) { return new Blob(['png']) }
-  async exportRegion(req: RegionExport) { this.exports.push(req); return new Blob([`region ${this.exports.length}`], { type: 'image/png' }) }
-}
 
 interface Sent { op: string; input: JobInput; purpose: Rec; jobId: string }
 
@@ -753,5 +687,75 @@ describe('a picture deleted on the canvas stops counting, and its undo brings it
     expect(inScope()).toEqual(['home_front', 'home_side'])
     expect(sends()).toEqual(['home_front', 'home_side'])
     await s.close()
+  })
+})
+
+// The Producer's cast boards (features/pt-producer.clan; live test 2026-12-11: one tall column, labels on captions, the
+// Locations board under the Script node).
+describe('the Producer places its cast on boards', () => {
+  it('makes a new board in free canvas, clear of the nodes there', async () => {
+    const t = setup()
+    // A node where + New board would put the board (the middle of the view).
+    t.canvas.els = [{ id: 'script', type: 'rectangle', x: 700, y: 700, width: 600, height: 600, isDeleted: false, frameId: null, customData: { kind: 'script', id: 's1' } } as unknown as El]
+    const b = await t.ctrl.boardFor('location')
+    const f = t.canvas.els.find((e) => e.id === b.frameId)!
+    const hit = (a: El, c: El) => a.x < c.x + c.width && c.x < a.x + a.width && a.y < c.y + c.height && c.y < a.y + a.height
+    expect(hit(f, t.canvas.els.find((e) => e.id === 'script')!)).toBe(false)
+    expect(t.doc.get().boards[b.boardId]).toMatchObject({ title: 'Locations', purpose: 'location' })
+  })
+
+  it('gives each person a row of their own, wide enough for their views, with room above it for its label', async () => {
+    const t = setup()
+    const b = await t.ctrl.boardFor('character')
+    const f0 = t.canvas.els.find((e) => e.id === b.frameId)!
+    t.ctrl.placeReference(b.frameId, 'job_maeve', { key: 'maeve', variant: 'front', role: 'character' }, { w: 4, h: 5 })
+    t.ctrl.placeReference(b.frameId, 'job_tom', { key: 'tom', variant: 'front', role: 'character' }, { w: 4, h: 5 })
+    const el = (id: string) => t.canvas.els.find((e) => e.id === id)!
+    const maeve = el('job_maeve')
+    const tom = el('job_tom')
+    const f = el(b.frameId)
+    // Rows, one under the other, each with room for its label above it.
+    expect(tom.y).toBeGreaterThanOrEqual(maeve.y + maeve.height + 80)
+    expect(maeve.y).toBeGreaterThanOrEqual(f0.y + 80)
+    // The board holds a whole row: the front and three views side by side.
+    expect(f.x + f.width).toBeGreaterThanOrEqual(maeve.x + 4 * maeve.width + 3 * 40)
+    expect([maeve.frameId, tom.frameId]).toEqual([b.frameId, b.frameId])
+    // Her views, made later, land in her row beside her front.
+    await systemUpdate(t.doc, (d) => { d.refs.r_m = { id: 'r_m', v: 1, field_v: {}, key: 'maeve', variant: 'front', role: 'character', asset: SHA('a'), node: 'job_maeve' } })
+    t.ctrl.placeViews('maeve', ['three-quarter', 'side', 'back'], { 'three-quarter': 'v1', side: 'v2', back: 'v3' })
+    const views = ['v1', 'v2', 'v3'].map(el)
+    expect(views.map((v) => v.y)).toEqual([maeve.y, maeve.y, maeve.y])
+    expect(views.map((v) => v.frameId)).toEqual([b.frameId, b.frameId, b.frameId])
+    expect(views[0].x).toBeGreaterThan(maeve.x + maeve.width - 1)
+  })
+
+  it('puts a new cast board under the storyboard it feeds, Locations beside Characters (canvas v2)', async () => {
+    const t = setup()
+    const sbId = mainStoryboard(t.doc.get())!.id
+    t.canvas.els = [{ id: 'sbnode', type: 'rectangle', x: 400, y: 100, width: 480, height: 196, isDeleted: false, frameId: null, customData: { kind: 'storyboard', id: sbId } } as unknown as El]
+    const c = await t.ctrl.boardFor('character', { cols: 4, rows: 3 }, { kind: 'storyboard', id: sbId })
+    const l = await t.ctrl.boardFor('location', { cols: 2, rows: 1 }, { kind: 'storyboard', id: sbId })
+    const el = (id: string) => t.canvas.els.find((e) => e.id === id)!
+    const cf = el(c.frameId)
+    const lf = el(l.frameId)
+    expect(cf.x).toBe(400)
+    expect(cf.y).toBeGreaterThan(296)
+    expect(cf.y).toBeLessThan(296 + 120)
+    expect(lf.y).toBe(cf.y)
+    expect(lf.x).toBeGreaterThan(cf.x + cf.width)
+    expect(lf.x).toBeLessThan(cf.x + cf.width + 80)
+    // Sized for the cast at the reference size: four 104-wide pictures a row, three rows.
+    expect(cf.width).toBe(4 * 104 + 3 * 16 + 2 * 16)
+  })
+
+  it('puts the wides of the places side by side in one row', async () => {
+    const t = setup()
+    const b = await t.ctrl.boardFor('location')
+    t.ctrl.placeReference(b.frameId, 'job_a', { key: 'harbour', variant: 'wide', role: 'location' }, { w: 16, h: 9 })
+    t.ctrl.placeReference(b.frameId, 'job_b', { key: 'kitchen', variant: 'wide', role: 'location' }, { w: 16, h: 9 })
+    const a = t.canvas.els.find((e) => e.id === 'job_a')!
+    const c = t.canvas.els.find((e) => e.id === 'job_b')!
+    expect(c.y).toBe(a.y)
+    expect(c.x).toBeGreaterThan(a.x + a.width)
   })
 })

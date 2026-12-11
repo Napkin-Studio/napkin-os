@@ -19,7 +19,7 @@ _UNITS = r"(?:days?|weeks?|months?|quarters?|years?|phases?|waves?|stages?|steps
 _DASH = r"\s*(?:-|–|—|to)\s*"
 #: A figure's own symbols and units, removed with it ("40%", "€2m", "3x", "12 per cent").
 _PRE = r"(?:[£$€]\s?)?"
-_POST = r"(?:\s?(?:%|per\s?cent|percent|k\b|m\b|bn\b|x\b))?"
+_POST = r"(?:\s?(?:%|per\s?cent|percent|k\b|m\b|mn\b|bn\b|x\b|thousand\b|million\b|billion\b))?"
 #: A word that only says how much, removed with its figure ("by 40%", "up to 500", "more than 3").
 _QUANT = (r"(?:\b(?:by|up to|about|around|nearly|almost|over|under|more than|fewer than|less than|at least|at most|some|roughly|"
           r"approximately|only|just)\s+)?")
@@ -155,7 +155,8 @@ def guard(deck: dict, inp) -> list:
             """(new text or None, the untraced figures) for one shown text; unchanged when it holds none."""
             if basis in ("creative", "proposal", "meta") or not str(text or "").strip():
                 return text, set()
-            bad = {n for n in numbers_in(text) if not ok(n)}
+            full = validate.scaled_figures(text)   # '€1.5m' traces as 1500000, exactly as the inputs write it
+            bad = {n for n in numbers_in(text) if not ok(n) and not (n in full and ok(full[n]))}
             if not bad:
                 return text, set()
             return reword(text, bad, ok), bad

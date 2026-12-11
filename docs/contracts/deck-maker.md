@@ -64,6 +64,8 @@ The tier is the richest source present: `brief+research`, `brief`, `research`, `
 | `run.decisions[]` `{gate, kind, by, at}`, `run.gate_requests[]` `{gate, kind, at, status, id?, by?, note?, own?}` | the app | every approve, edit, retry or own idea. Without an `id` an ask is recorded like `change_requests` and launches nothing. With an `id` (deck-gate-edits, an engine connected) a `retry` (with its `note`) or an `own` idea at gate 3 (`own: {line, idea}`) is sent to the engine by the next `build_deck` as `requests`; the engine acts on it once, at the gate it holds. Optional |
 | `run.human` `{requests: {<id>: {gate, kind, status: done\|refused, message}}}` | the engine | deck-gate-edits: what the engine did with each ask that had an id, said under the gate as Done / Not done. Optional |
 | `inputs.stop_at_every_step` `true\|false` | the app | the straight-through switch, sent to the engine as `stop_at_every_step` and passed on unchanged. Absent: not sent, and the engine passes gate 2 (the blind judge's first route) and gate 3 (the idea stage d wrote) by itself. `true`: all three gates wait for the person, as before. Anything but a boolean is a 400 `invalid_input` from `build_deck`, before the engine is asked (the engine's own check says the same) |
+| `inputs.exclude_upstream` `[string]` | the app | deck-simple-page: the sources the person unticked under "Using what is already here" on Start. Each entry is an upstream document's id (`data.upstream` key: a brief, a research report, a Territories document, a Production project, a Brand Clan), `research` (the research the deck carries as its own members: facts, findings, sources), or `<Territories id>#<route id>` (one greenlit route). `build_deck` drops each before the engine body is built (the upstream entry and the host's side copy, `brief_upstream`, `territories_upstream`, `production_upstream`, `brand_upstream`; `research` drops `members`; a route leaves `greenlit` and every send's `territory_ids`, and a Territories document with no route left is dropped whole), then sends the list unchanged as `inputs.exclude_upstream` (the engine keys its run on it and drops the same). The page's own summaries (Using, Built from, Start's client and project) skip them too. Absent or empty: everything brought in is used. Optional |
+| `inputs.fresh_parts` `[story\|idea\|exec\|plan\|case]` | the app | deck-simple-page: the parts the person switched from Reuse to Write fresh under Change on Start: `story` the storyline, `idea` the idea, `exec` the executions, `plan` plan and measurement, `case` competition, risks and the case. Default (absent) is reuse wherever a source has the part. Sent by `build_deck` as `inputs.fresh_parts`, each once, in this order; anything else is dropped. Part of the run key. "Write the rest fresh" on a stopped build writes all five. Optional |
 | `run.auto` `{skipped, approvals, decisions}` | the engine | the gates it passed by itself, copied whole like the other engine keys (`engine/deck/autopick.py` `view`); absent when it passed none. `skipped` is the gate ids passed (`territories`, `idea`); `approvals.<gate>` is shaped like the app's `run.approvals.<gate>` (`by: engine`, `decision: approve`, `at`, `picked`/`line`, `reason`, `said`); `decisions[]` like `run.decisions[]` with the reason. A judge with no clear pick, or a gate the person touched, still stops. A person's pick, edit or ask at a passed gate rebuilds from there. The app never writes it |
 | `run.mode` `replay\|live` | the engine | deck-gate-edits: how the engine runs this deck; on a replay the asks that need the model (retry, own idea) are off. Optional |
 | `deck.appendix_ids[]`, `deck.slides.<id>.appendix` | the runner, or the app via `put` | the appendix; `appendix_count` stays the fallback. Optional |
@@ -238,7 +240,9 @@ middleware task `fetch_deck_file@1` (`input {name: "deck.html" | "deck.pptx"}`; 
 `{name, media_type, bytes, data_b64}`; 404 `no_file` before it is built). The web deck and the PDF go to the host's export,
 `clan.exportDoc('html' | 'pdf', name, html)`: the host saves the HTML, or prints the same page to PDF with headless Chromium,
 exactly as a Brief's PDF is printed. So the PDF is ready whenever the web deck is (`DeckLogic.exportRows(exports,
-{hostPdf: true})`), and the cloud engine (`NAPKIN_DECK_RENDER=web`, no LibreOffice) never writes `deck.pdf`. The PowerPoint is
+{hostPdf: true})`). A cloud engine in web render mode (`NAPKIN_DECK_RENDER=web`) never writes `deck.pdf`; the deck image carries
+LibreOffice, and with `NAPKIN_DECK_RENDER=auto` it writes `deck.pdf` too (the repair loop's rendered QA reads it), which changes nothing
+here: the host still prints the PDF it offers from the web deck. The PowerPoint is
 saved by the app from the bytes. The shell's own Export (the OS bar's Save, PDF) is claimed by the app once a deck is built
 (`clan:export`) and prints the deck, not the screen.
 
@@ -356,6 +360,11 @@ slide again. The app's `schema.json` does not yet describe these types.
   `q_token_<field>`: Keep it / Remove it). An untraced figure is still dropped.
 
 ## Cost estimate
+
+The page (deck-simple-page, Sai 2026-12-08) shows two figures: on Start, a line labelled **estimate** (fixed per-part figures from one
+UAT run, `L.estimateOf`: about $0.25 and 95 s for reading, fitting, checks and assembly, plus each part written fresh; never a measurement),
+and while it builds the engine's own `run.cost_usd` as "$x so far". The spend cap (`NAPKIN_DECK_MAX_USD`) stays in the engine; the page
+offers no "Ask for more spend": a cap stop shows Continue where it stopped like any other stop.
 
 Each live stage records `usd`: the transport's figure, else tokens at `spec.PRICE_PER_MTOK`, marked `usd_estimated`.
 `report.json` `usd_total` includes recorded stages priced the same way and `usd_basis` says it is an estimate. A reply that

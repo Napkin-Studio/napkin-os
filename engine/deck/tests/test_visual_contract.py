@@ -149,7 +149,8 @@ def test_slide_record_vocabulary_equals_the_deck_schema():
 
 def test_the_picture_slide_types_are_slide_types_and_never_evidence():
     assert set(spec.PICTURE_SLIDE_TYPES) <= set(spec.SLIDE_TYPES)
-    assert not set(spec.PICTURE_SLIDE_TYPES) & {"chart", "insight", "criterion_answer", "traction", "financials", "investment", "measurement", "requirement_trace"}
+    # the insight takes a picture of the person in their moment (owner, 10 Dec 2026: deck-type-flows step 6); its words stay evidence-led
+    assert not set(spec.PICTURE_SLIDE_TYPES) & {"chart", "criterion_answer", "traction", "financials", "investment", "measurement", "requirement_trace"}
 
 
 def test_theme_vocabulary_equals_the_deck_schema_and_theme_py():

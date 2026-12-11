@@ -507,7 +507,7 @@ function ShotTab({ shot, n, box, data, onBox, onAddShot, onOut, onSplit, busy }:
   // The shot's own size first when the planner chose one the chips do not offer ("Two shot"): it shows as picked.
   const sizes = shot.camera.size && !(SIZES as readonly string[]).includes(shot.camera.size) ? [shot.camera.size, ...SIZES] : [...SIZES]
   return (
-    <div className="rm-tab">
+    <div className="rm-tab" data-tour="prod.shot-panel">
       <div className="rm-tabhead">
         <span className="rm-kicker pt-mono">Shot {n} · {boxName(box)}</span>
         <b className="rm-clamp2" title={shotTitle(shot, n)}>{shotTitle(shot, n)}</b>

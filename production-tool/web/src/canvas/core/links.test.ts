@@ -5,6 +5,9 @@
 import { describe, expect, it } from 'vitest'
 import { canLink, checkLink, LINK_TABLE, LOOP, REFUSALS, type LinkEnd, type LinkGraph, type LinkKind, type LinkRole } from './links'
 import { GENERATING_KINDS } from './nodes'
+import linksJson from '../../../../contracts/examples/links.json'
+
+const { cases } = linksJson as { cases: { from: string; to: string; role: string; ok: boolean; board_purpose?: string }[] }
 
 type Case = [string, LinkKind | LinkEnd, LinkKind | LinkEnd, LinkRole[] | string, { system?: boolean }?]
 
@@ -30,7 +33,9 @@ const CASES: Case[] = [
   ['Note → generating node', 'note', 'video', ['note']],
   ['Ink group → generating node', 'ink_group', 'script', ['note']],
   ['Document → generating node', 'document', 'format_set', ['context']],
-  ['Note → Shot (refused)', 'note', 'shot', 'Not a target for a note'],
+  // features/pt-link-anything.clan: a note, a text or a document feeds one shot.
+  ['Note → Shot', 'note', 'shot', ['note']],
+  ['Document → Shot', 'document', 'shot', ['context']],
   ['Brand board → generating node', brand, 'script', ['brand']],
   ['Brand board → Shot (refused)', brand, 'shot', 'Not a target for a brand board'],
   ['Frame → Format set (system)', 'generated', 'format_set', ['master'], { system: true }],
@@ -50,14 +55,20 @@ const CASES: Case[] = [
   ['Anything → Product (refused)', 'script', product, 'A script cannot feed a product'],
   ['Anything → Document (refused)', 'note', 'document', 'A note cannot feed a document'],
   ['Anything → Brand board (refused)', 'picture', brand, 'A reference cannot feed a brand board'],
-  ['Video → anything but a Format set (refused)', 'video', 'storyboard', 'A film cannot feed a storyboard'],
-  ['Video → Shot (refused)', 'video', 'shot', 'A film cannot feed a shot'],
-  // features/brief-node.clan: brief → script/storyboard/video/format_set only.
+  // features/pt-link-anything.clan: a Film feeds the next thing made as an input (its frames, offered to Claude).
+  ['Film → Script', 'video', 'script', ['input']],
+  ['Film → Storyboard', 'video', 'storyboard', ['input']],
+  ['Film → Film', 'video', 'video', ['input']],
+  ['Film → Sketch area', 'video', 'sketch', ['input']],
+  ['Film → Shot (refused)', 'video', 'shot', 'A film cannot feed a shot'],
+  ['Film → Note (refused)', 'video', 'note', 'A film cannot feed a note'],
+  ['Film → Frame (refused)', 'video', 'generated', 'A film cannot feed a frame'],
+  // features/brief-node.clan: brief → script/storyboard/video/format_set; a sketch area since features/pt-link-anything.clan.
   ['Brief → Script', 'brief', 'script', ['brief']],
   ['Brief → Storyboard', 'brief', 'storyboard', ['brief']],
   ['Brief → Video', 'brief', 'video', ['brief']],
   ['Brief → Format set', 'brief', 'format_set', ['brief']],
-  ['Brief → Sketch area (refused)', 'brief', 'sketch', 'Not a target for a brief'],
+  ['Brief → Sketch area', 'brief', 'sketch', ['brief']],
   ['Brief → Shot (refused)', 'brief', 'shot', 'Not a target for a brief'],
   ['Brief → Frame (refused)', 'brief', 'generated', 'Not a target for a brief'],
   ['Brief → Brief (refused)', 'brief', 'brief', 'A brief cannot feed a brief'],
@@ -79,15 +90,15 @@ describe('canLink: every row of 3.4', () => {
     else expect(got).toEqual({ ok: true, roles: want })
   })
 
-  it('the table is 3.4 as written, plus the owner’s Script → Video, Brief, Brand Clan and Brand board → Note rows: fourteen rows, three refusals', () => {
+  it('the table is 3.4 as written, plus the owner’s Script → Video, Brief, Brand Clan, Brand board → Note, Brief → Sketch, Note → Shot and Film rows: seventeen rows, three refusals', () => {
     expect(LINK_TABLE.map((r) => r.fromTo)).toEqual([
       'Script → Storyboard', 'Storyboard → Video', 'Script → Video', 'Reference → any generating node, or a Shot', 'Board or group → any generating node',
       'Note, ink group or Document → any generating node', 'Brand board → any generating node', 'Brand board → Note', 'Frame, key visual or Video → Format set',
       'Image, frame or generated picture → Shot', 'Sketch area → Frame', 'Ink group → Shot', 'Brief → Script, Storyboard, Video or Format set',
-      'Brand Clan → any generating node or Note',
+      'Brief → Sketch area', 'Note or Document → Shot', 'Film → Script, Storyboard, Film or Sketch area', 'Brand Clan → any generating node or Note',
     ])
     expect(REFUSALS.map((r) => r.fromTo)).toEqual([
-      'Anything → Reference, Product, Document, Brief, Brand Clan or Brand board', 'Video → anything but a Format set', 'A link that would form a loop',
+      'Anything → Reference, Product, Document, Brief, Brand Clan or Brand board', 'Film → anything but a Script, Storyboard, Film, Sketch area or Format set', 'A link that would form a loop',
     ])
     expect(LINK_TABLE.find((r) => r.fromTo === 'Sketch area → Frame')!.allowed).toBe('Created by the system only')
   })
@@ -102,10 +113,11 @@ describe('canLink: every row of 3.4', () => {
     for (const k of GENERATING_KINDS) expect(canLink('picture', k)).toEqual({ ok: true, roles: ['reference'] })
   })
 
-  it('a video’s only link out is the master of a format set', () => {
+  it('a film feeds a script, a storyboard, a film or a sketch area, and a format set only as its master', () => {
     const out = (['script', 'storyboard', 'video', 'board', 'sketch', 'picture', 'drawing', 'generated', 'note', 'ink_group', 'group', 'document', 'format_set', 'shot'] as LinkKind[])
       .filter((k) => canLink('video', k, { system: true }).ok)
-    expect(out).toEqual(['format_set'])
+    expect(out).toEqual(['script', 'storyboard', 'video', 'sketch', 'format_set'])
+    expect(canLink('video', 'format_set')).toEqual({ ok: false, reason: 'Made only by Art Director.' })
   })
 })
 
@@ -198,14 +210,54 @@ describe('checkLink: the limits', () => {
     expect(checkLink(g, 'p', 'v', 'reference')).toEqual({ ok: true })
   })
 
-  it('Video → Format set (master) is the only link out of a video', () => {
-    const g = graph([['v', 'video'], ['set', 'format_set'], ['s', 'script']])
+  it('a film feeds a script as an input, once per film, and a set as its master', () => {
+    const g = graph([['v', 'video'], ['set', 'format_set'], ['s', 'script'], ['v2', 'video']])
     expect(checkLink(g, 'v', 'set', 'master', { system: true })).toEqual({ ok: true })
-    expect(checkLink(g, 'v', 's', 'reference')).toEqual({ ok: false, reason: 'A film cannot feed a script' })
+    expect(checkLink(g, 'v', 's', 'input')).toEqual({ ok: true })
+    expect(checkLink(g, 'v', 's', 'reference')).toEqual({ ok: false, reason: 'A film feeds a script as input.' })
+    const linked: LinkGraph = { ...g, links: [{ from: 'v', to: 's', role: 'input' }] }
+    expect(checkLink(linked, 'v', 's', 'input')).toEqual({ ok: false, reason: 'These are already linked.' })
+    // Many films may feed one script.
+    expect(checkLink(linked, 'v2', 's', 'input')).toEqual({ ok: true })
+  })
+
+  it('a film into the storyboard that renders it, or the script that drives that storyboard, is a loop', () => {
+    const g = graph([['sc', 'script'], ['sb', 'storyboard'], ['v', 'video'], ['other', 'storyboard']], [['sc', 'sb', 'drives'], ['sb', 'v', 'renders']])
+    expect(checkLink(g, 'v', 'sb', 'input')).toEqual({ ok: false, reason: LOOP })
+    expect(checkLink(g, 'v', 'sc', 'input')).toEqual({ ok: false, reason: LOOP })
+    expect(checkLink(g, 'v', 'v', 'input')).toEqual({ ok: false, reason: LOOP })
+    expect(checkLink(g, 'v', 'other', 'input')).toEqual({ ok: true })
+  })
+
+  it('notes and documents into one shot: many, one per source', () => {
+    const g = graph([['n1', 'note'], ['n2', 'note'], ['d', 'document'], ['sh', 'shot']], [['n1', 'sh', 'note']])
+    expect(checkLink(g, 'n2', 'sh', 'note')).toEqual({ ok: true })
+    expect(checkLink(g, 'd', 'sh', 'context')).toEqual({ ok: true })
+    expect(checkLink(g, 'n1', 'sh', 'note')).toEqual({ ok: false, reason: 'These are already linked.' })
   })
 
   it('a role the pair does not take is refused', () => {
     const g = graph([['sc', 'script'], ['sb', 'storyboard']])
     expect(checkLink(g, 'sc', 'sb', 'renders')).toEqual({ ok: false, reason: 'A script feeds a storyboard as drives.' })
   })
+})
+
+// examples/links.json (the contract's cases): the canvas says the same as check.py and clan-store for every pair it can
+// draw. A document kind reads as the canvas end it is (a text is a note, a ref a picture, a frame a generated picture).
+describe('canLink agrees with examples/links.json', () => {
+  const CORE: Record<string, LinkEnd> = {
+    ref: { kind: 'picture', role: 'other' }, key: { kind: 'picture', role: 'character' }, text: { kind: 'note' }, ink: { kind: 'ink_group' },
+    frame: { kind: 'generated' },
+  }
+  const end = (kind: string, purpose?: string): LinkEnd => CORE[kind] ?? { kind: kind as LinkKind, ...(purpose ? { purpose } : {}) }
+  const STRUCTURAL = ['drives', 'renders', 'input', 'note', 'context', 'brand', 'master', 'made_from', 'note_on_shot', 'brief']
+  // A reference's own role (character, lighting, …) is `reference` to the rules; frame and layout into a shot are their own.
+  const role = (r: string, from: string, to: string): LinkRole =>
+    ((from === 'ref' || from === 'key') && !STRUCTURAL.includes(r) && !(to === 'shot' && (r === 'frame' || r === 'layout')) ? 'reference' : r) as LinkRole
+  for (const c of cases) {
+    it(`${c.from} → ${c.to} as ${c.role}: ${c.ok ? 'allowed' : 'refused'}`, () => {
+      const got = canLink(end(c.from, c.board_purpose), end(c.to), { system: true })
+      expect(got.ok && got.roles.includes(role(c.role, c.from, c.to))).toBe(c.ok)
+    })
+  }
 })

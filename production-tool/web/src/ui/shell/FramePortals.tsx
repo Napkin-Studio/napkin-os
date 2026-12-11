@@ -16,6 +16,7 @@ import { Float } from '../Float'
 import { DeepO } from './look'
 import { useLineage } from './frameData'
 import { pageBriefSource } from '../../brief/os'
+import { openInNapkin } from './openInNapkin'
 
 const DECK = 'ie.napkin.deck-maker'
 
@@ -56,7 +57,7 @@ export function FramePortals() {
     source: lineage?.source ?? null,
     linked: lineage?.linked ?? [],
     madeInto: lineage?.madeInto ?? [],
-    onOpen: (path) => window.location.assign(pageBriefSource().openUrl(path)),
+    onOpen: (path) => openInNapkin(pageBriefSource().openUrl(path)),
     targets: deckOn && saving.can ? [{ appId: DECK, name: 'Deck Maker' }] : [],
     onMake: (appId) => { if (appId === DECK) void makeDeck() },
     onLinkList: linkBrief,
@@ -66,12 +67,12 @@ export function FramePortals() {
   })
   return (
     <>
-      <button ref={ref} type="button" className="fr-pv" data-testid="portals" aria-haspopup="menu" aria-expanded={open}
+      <button ref={ref} type="button" className="fr-pv" data-testid="portals" data-tour="prod.portals" aria-haspopup="menu" aria-expanded={open}
         title="Where it came from, what was made from it, and what it can become" onClick={() => setOpen(!open)}>
         <DeepO size={14} state="awake" />{portals.label}
       </button>
       <Float anchor={ref} open={open} onClose={() => setOpen(false)} align="end" role="menu" label="Portals" className="fr-pop pt-portals">
-        <PortalsPanel portals={portals} close={() => setOpen(false)} />
+        <div data-tour="prod.portals-menu"><PortalsPanel portals={portals} close={() => setOpen(false)} linkTour="prod.link-brief" /></div>
       </Float>
     </>
   )

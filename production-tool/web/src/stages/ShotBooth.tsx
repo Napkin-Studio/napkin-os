@@ -117,7 +117,7 @@ function ShotBoothBody({ shot, index, storyboardId, store, onClose, onOpen, onSc
   ], mode === 'edit' ? frameEditCopy.send.edit : frameEditCopy.send.redraw, mode === 'edit' ? 'frame_edit' : 'frame')
 
   return (
-    <div className="shotbooth" data-shot-booth={shot.id} aria-label={`Shot ${n}`}>
+    <div className="shotbooth" data-tour="prod.shot-panel" data-shot-booth={shot.id} aria-label={`Shot ${n}`}>
       <div className="sp-crumb"><button type="button" onClick={onClose}>← Storyboard</button><span>›</span><b>Shot {n} · {titleOf(shot)}</b>
         <button type="button" className="x" onClick={onClose} title="Back (Esc)" aria-label="Close the shot">×</button></div>
       {frames.length > 0 && (

@@ -141,6 +141,8 @@ def check_request(r) -> dict:
         raise EditRefused(f"rewrite {rid}: the line's sources must be a list of refs")
     out = {"id": rid, "part": part, "before": before, "refs": list(dict.fromkeys(refs)), "slide": clean_title(r.get("slide"))[:300],
            "by": who(r.get("by")), "at": str(r.get("at") or "")[:40], "base_sha": str(r.get("base_sha") or "")[:80]}
+    if isinstance(r.get("slide_key"), str) and _ID.fullmatch(r["slide_key"]):   # the slide's identity across builds (slide_edit.slide_keys)
+        out["slide_key"] = r["slide_key"]
     note = r.get("note")
     if note is not None:
         if not isinstance(note, str) or len(note) > NOTE_MAX:
@@ -257,7 +259,8 @@ def act(stages: Path, asks, live: bool, call=None) -> dict:
             continue
         if r["id"] in ledger["rewrites"]:
             continue
-        rec = {"part": r["part"], "before": r["before"], "refs": r["refs"], "base_sha": r["base_sha"], "by": r["by"], "at": r["at"], **({"note": r["note"]} if r.get("note") else {})}
+        rec = {"part": r["part"], "before": r["before"], "refs": r["refs"], "base_sha": r["base_sha"], "by": r["by"], "at": r["at"], **({"note": r["note"]} if r.get("note") else {}),
+               **({"slide_key": r["slide_key"]} if r.get("slide_key") else {})}
         try:
             if not live:
                 raise EditRefused("a recorded run cannot write a line again: writing it again needs a live run, so the line stays as it is")
@@ -292,7 +295,8 @@ def entries(stages: Path, have=()) -> list:
         if rid in seen or v.get("status") != "done" or not v.get("after"):
             continue
         out.append({"id": rid, "part": v["part"], "op": "rewrite", "before": v.get("before", ""), "after": v["after"], "refs": list(v.get("refs") or []),
-                    "base_sha": v.get("base_sha", ""), "note": v.get("note", ""), "by": "agent:deck", "asked_by": v.get("by", ""), "at": v.get("at", "")})
+                    "base_sha": v.get("base_sha", ""), "note": v.get("note", ""), "by": "agent:deck", "asked_by": v.get("by", ""), "at": v.get("at", ""),
+                    **({"slide_key": v["slide_key"]} if v.get("slide_key") else {})})
     return out
 
 

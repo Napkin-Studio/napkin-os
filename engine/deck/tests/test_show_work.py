@@ -135,13 +135,20 @@ def test_the_trim_honours_the_keep_set():
     assert {x["type"] for x in backup} >= {"audience", "competition"}   # setup goes first; the keep set never moves
 
 
-def test_a_work_session_presents_every_route_and_the_work_in_ten(on, monkeypatch):
+def test_a_work_session_presents_every_route_and_the_work_in_its_target(on, monkeypatch):
     monkeypatch.setattr(spec, "RECIPES", True)
     inp = inputs.load(None, prompt_text=(TYPES / "creative_work" / "prompt.txt").read_text().strip())
-    d = assemble.build(inp, _rich(_st(TYPES / "creative_work")), client="Lumen Water", project="Water saving", profile=profiles.load("creative_work"))
+    prof = profiles.load("creative_work")
+    d = assemble.build(inp, _rich(_st(TYPES / "creative_work")), client="Lumen Water", project="Water saving", profile=prof)
+    target = prof["length"]["target"]   # present_cap aims each type at its own length.target (a work session: 12), not the pitch's 10
     roles = _roles(d)
     assert "territory_choice" in roles and roles.count("territory") in (0, 3)   # every route's slide when all fit, else the routes slide alone
-    assert "idea" in roles[:10] and roles[:10].count("execution") >= 2
+    if spec.RESERVE:   # type-flows (owner, 2026-12-10): the session's line-up is the routes; the idea and executions are alternatives, held beside the deck
+        assert roles[:10].count("territory") == 3 and len(roles) <= target
+        held = [r["type"] for r in d["reserve"]]
+        assert all(t in roles or t in held for t in ("idea", "execution")), "the work is presented or held, never lost"
+    else:
+        assert "idea" in roles[:10] and roles[:10].count("execution") >= 2
 
 
 def test_the_proposition_is_stage_bs_own_line(on):

@@ -77,7 +77,7 @@ def test_a_card_is_assembled_literal_first():
     s = scene.subject_of({"key_visual": "an empty ceramic cat bowl on a shelf edge", "setting": "inside a large, bright shop",
                           "props": "plain unprinted bags", "person": "no person", "not": ["a home", "not a field"]}, {})
     assert s.startswith("An empty ceramic cat bowl on a shelf edge, inside a large, bright shop.")
-    assert s.endswith("not a home, not a field.")
+    assert s.endswith("No person. Not a home, not a field.")   # each sentence starts with a capital
 
 
 def test_three_to_five_pictures_cover_idea_hero_and_audience():
@@ -209,7 +209,7 @@ def test_a_retry_that_fits_is_kept(tmp_path, monkeypatch, plan_on):
 def test_no_render_says_flagged_and_a_flagged_picture_is_not_drawn(plan_on):
     im = {"status": "flagged", "asset": "img_a"}
     assert "Flagged" not in render_web._mockup(im, "Illustrative")
-    assert render_web._mockup(im, "Illustrative").count("mockup") >= 1 and "Illustrative" not in render_web._mockup(im, "Illustrative")
+    assert render_web._mockup(im, "Illustrative").count("mockup") >= 1 and "Illustrative" in render_web._mockup(im, "Illustrative")   # the label stays until a person approves
     deck = {"assets": {"img_a": {"rights": "generated"}}, "order": ["s1"],
             "slides": {"s1": {"type": "idea", "slots": {"picture": {"kind": "image", "image": im}}}}}
     assert images.drawn(deck, "review") == {}
@@ -275,3 +275,12 @@ def test_the_picture_plan_reads_the_decks_sourced_numbers():
     assert 3.0 in nums
     assert lint.lint_scene("three bowls on a kitchen floor.", numbers=nums) is None
     assert "no input states" in lint.lint_scene("four bowls on a kitchen floor.", numbers=nums)
+
+
+def test_no_empty_picture_reason_names_the_territory_run():
+    """RT1 113: the Booth said 'the territory run has none for this slide': an empty slot's reason is in the person's words."""
+    import re as _re
+    from pathlib import Path as _P
+    for f in ("images.py", "imagegen.py"):
+        src = (_P(__file__).parent.parent / f).read_text()
+        assert not _re.search(r'"reason":[^\n]*territory run', src), f
