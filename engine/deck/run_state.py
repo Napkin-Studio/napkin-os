@@ -96,8 +96,13 @@ def inputs_summary(inp, brief_given: bool = False) -> dict:
     }
 
 
+#: A brief field's id in the words the person knows it by (UAT G6 113: 'smp' on the investor Booth's checks).
+FIELD_WORDS = {"smp": "single-minded proposition", "tone_world_assets": "tone and world", "budget_scope": "budget and scope",
+               "competitor_context": "competitors", "desired_response": "desired response", "reasons_to_believe": "reasons to believe"}
+
+
 def _names(rows, key, n):
-    return ", ".join(str(g.get(key, "")).replace("_", " ") for g in rows[:n])
+    return ", ".join(FIELD_WORDS.get(str(g.get(key, "")), str(g.get(key, "")).replace("_", " ")) for g in rows[:n])
 
 
 def checks_list(summary: dict | None, stages: Path, validation: dict | None = None) -> list[dict]:

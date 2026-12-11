@@ -1021,9 +1021,21 @@ def _errors_to_needs(deck: dict, findings: list) -> int:
             continue
         sl = (deck.get("slides") or {}).get(f.get("slide")) or {}
         where = str(sl.get("title") or "").strip()
-        n += add_needs(deck, "check", (f"{where}: " if where else "") + str(f.get("message") or f["check"]), f.get("slide") if sl else None,
+        n += add_needs(deck, "check", (f"{where}: " if where else "") + plain_message(f, sl), f.get("slide") if sl else None,
                        check=f["check"])
     return n
+
+
+def plain_message(f: dict, sl: dict | None = None) -> str:
+    """A check's message as the needs list and the working notes say it (UAT G6 113: 'budget 40 for real_question'): a word budget in a
+    sentence, and a slide type's id in words ('a real question slide')."""
+    from . import lean_cap   # noqa: PLC0415
+    msg = str(f.get("message") or f.get("check") or "")
+    m = re.match(r"(\d+) words on screen, budget (\d+) for (\w+)", msg) if f.get("check") == "word_budget" else None
+    if m:
+        return f"{m.group(1)} words on screen, where {lean_cap._type_name(m.group(3))} holds about {m.group(2)}. Cut some, or move them to the notes"
+    return re.sub(r"\b(" + "|".join(sorted((t for t in spec.SLIDE_TYPES if "_" in t), key=len, reverse=True)) + r")\b",
+                  lambda x: x.group(1).replace("_", " "), msg)
 
 
 COVERAGE_FILE, NOTES_FILE = "coverage.json", "working_notes.md"

@@ -200,3 +200,15 @@ def test_the_build_rows_are_the_types_own_and_in_plain_words(tmp_path):
         words = " ".join([r["name"] + " " + r["sub"] + " " + " ".join(i["text"] for i in r.get("items") or []) for r in run["stages"]])
         assert not re.search(r"(?i)\bjudge\b|\bblind\b|\bcandidates?\b|red team|engine", words), (cur, words)
 
+
+
+def test_brief_fields_and_check_lines_are_said_in_words_never_ids():
+    """UAT G6 113: the investor Booth's checks named 'smp' and 'tone world assets'; the tender's working notes said 'budget 40 for
+    real_question'. Brief fields and slide types are said in words."""
+    from deck import run_deck
+    assert rs._names([{"field": "smp"}, {"field": "tone_world_assets"}, {"field": "audience"}], "field", 6) == \
+        "single-minded proposition, tone and world, audience"
+    f = {"check": "word_budget", "message": "56 words on screen, budget 40 for real_question"}
+    assert run_deck.plain_message(f) == "56 words on screen, where a real question slide holds about 40. Cut some, or move them to the notes"
+    assert run_deck.plain_message({"check": "x", "message": "the next_step slide has no ask"}) == "the next step slide has no ask"
+    assert not re.search(r"\b[a-z]+_[a-z_]+\b", run_deck.plain_message({"check": "word_budget", "message": "103 words on screen, budget 60 for idea"}))
