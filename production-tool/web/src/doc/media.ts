@@ -21,8 +21,8 @@ export const MEDIA_MAX_BYTES = 32 * 1024 * 1024
 /** What the Upload tab takes besides pictures and documents, with flags.mediaInputs on. */
 export const MEDIA_ACCEPT = 'video/mp4,.mp4,audio/mpeg,.mp3,audio/wav,.wav,audio/mp4,.m4a'
 /** The cards on the canvas (mock pt-media-inputs-v1 02). */
-export const VIDEO_CARD = { w: 340, h: 200 } as const
-export const AUDIO_CARD = { w: 340, h: 172 } as const
+export const VIDEO_CARD = { w: 340, h: 262 } as const
+export const AUDIO_CARD = { w: 340, h: 210 } as const
 /** The waveform's steps (document.schema media.levels maxItems). */
 export const LEVELS = 96
 /** What the card keeps (document.schema media.card, media.words). */
@@ -338,7 +338,7 @@ export function applyMediaRead(d: ProductionDocument, mediaId: Id, read: { still
 
 /** Put a media node's card on the canvas (the person's one undo step), centred on `at` or in the middle of the view. An
  *  existing card for it is returned as it is. */
-export function placeMedia(canvas: CanvasAdapter, id: Id, kind: MediaKind, at?: Pt): CanvasElement {
+export function placeMedia(canvas: CanvasAdapter, id: Id, kind: MediaKind, at?: Pt, select = true): CanvasElement {
   const there = canvas.elements().find((e) => mediaOfElement(e) === id)
   if (there) return there
   const size = kind === 'video' ? VIDEO_CARD : AUDIO_CARD
@@ -347,7 +347,7 @@ export function placeMedia(canvas: CanvasAdapter, id: Id, kind: MediaKind, at?: 
   const el = canvas.node({ x: Math.round(c.x - size.w / 2), y: Math.round(c.y - size.h / 2), width: size.w, height: size.h, customData: { kind: 'media', id } })
   canvas.transact((all) => [...all, el], { undoable: true })
   const placed = canvas.elements().find((e) => e.id === el.id) ?? el
-  canvas.select([placed.id])
+  if (select) canvas.select([placed.id])
   return placed
 }
 
@@ -366,7 +366,7 @@ export async function addMediaFiles(deps: MediaDeps & { canvas?: CanvasAdapter }
       const m = deps.doc.get().media?.[id]
       if (deps.canvas && m) {
         const size = m.kind === 'video' ? VIDEO_CARD : AUDIO_CARD
-        const el = placeMedia(deps.canvas, id, m.kind, at && x !== undefined ? { x: x + size.w / 2, y: at.y } : undefined)
+        const el = placeMedia(deps.canvas, id, m.kind, at && x !== undefined ? { x: x + size.w / 2, y: at.y } : undefined, false)
         els.push(el)
         if (x !== undefined) x += size.w + 32
       }

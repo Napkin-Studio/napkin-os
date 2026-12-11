@@ -850,7 +850,7 @@ export function Character({ initial, active, onPictureEditor }: {
             const tl = toView({ x: b.minX, y: b.minY })
             return <LinkNotice kind={c.kind} id={c.id} style={{ left: tl.x + 8, top: tl.y + 10 }} />
           })()}
-          {ctrl && selected.length > 0 && !ownSel && !selBrief && !confirming && !placing && (
+          {ctrl && selected.length > 0 && !ownSel && !selBrief && !selMedia?.id && !confirming && !placing && (
             <FloatingToolbar ctrl={ctrl} selected={selected} toView={toView} onDelete={requestDelete} onEdit={(id, act) => { setEditAct(act); setEditing(id) }} gather={gather} onGather={onGather}
               onSizes={own ? (el) => {
                 // A picture, or a scamp's picture (a Drawing's strokes, a sketch area's region) as the master.

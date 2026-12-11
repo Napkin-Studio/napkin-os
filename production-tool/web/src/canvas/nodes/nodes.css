@@ -181,7 +181,8 @@ html[data-theme='dark'] .bl-draft-hd { color: var(--ag-acc, #F6E36B); }
 .doc-hint { font-size: 11.5px; color: var(--ink3); }
 
 /* Video file and Audio file nodes (features/pt-media-inputs.clan; mock pt-media-inputs-v1 02-05, 09). */
-.node-layer .mf-card { gap: 10px; }
+.node-layer .mf-card { gap: 10px; height: 100%; }
+.mf-card .bl-nb { flex: 1; }
 .mf-card .bl-nb { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .mf-card .bl-kind { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--f-mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink3); }
 .mf-card .bl-r { font-family: var(--f-mono); font-size: 11px; color: var(--ink3); white-space: nowrap; }
