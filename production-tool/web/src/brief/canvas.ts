@@ -11,6 +11,7 @@ import { elementOfEnd, linkInput, type NodeEnv } from '../canvas/nodes/nodes'
 import { clearOffset } from '../canvas/boards/fitting'
 import { addBrief, briefFromDocument, briefOf, newBrief } from './model'
 import type { OsBriefRead } from './os'
+import { ROUTE_CARD } from './routeNode'
 
 /** The card's box on the canvas (the compact card; the Booth shows the whole spine). */
 const BRIEF_CARD = { w: 300, h: 132 } as const
@@ -51,6 +52,32 @@ export function placeBrief(env: NodeEnv, briefId: Id, at?: Pt, size: { w: number
   const placed = canvas.elements().find((e) => e.id === el.id) ?? el
   canvas.select([placed.id])
   return placed
+}
+
+/**
+ * Put back the cards of the nodes from other tools (Brief, Territories, Ideation and Research nodes) that the document holds and
+ * this canvas does not show (features/pt-upstream-node-open.clan). The scene is this browser's own (IndexedDB): a project saved in
+ * one browser and opened in another, or after its storage was cleared, held the node with no card to read, link or open, and
+ * the spin-off does not bring a node that is there. Each goes in view, its own size, clear of what is there; a system write
+ * (out of the person's undo), nothing selected. A card that is there is left alone. The new elements' ids.
+ */
+export function placeMissingNodes(env: NodeEnv): string[] {
+  const { canvas } = env
+  const missing = Object.values(env.doc.get().briefs ?? {}).sort((a, b) => (a.id < b.id ? -1 : 1)).filter((b) => !briefElement(env, b.id))
+  if (!missing.length) return []
+  const v = canvas.visibleBounds()
+  const made: CanvasElement[] = []
+  let x = v.minX + 120
+  for (const b of missing) {
+    const size = b.research ? RESEARCH_CARD : b.route ? ROUTE_CARD : BRIEF_CARD
+    let box = { x: Math.round(x), y: Math.round(v.minY + 80), w: size.w, h: size.h }
+    const { dx, dy } = clearOffset([...canvas.elements(), ...made], [box])
+    box = { ...box, x: Math.round(box.x + dx), y: Math.round(box.y + dy) }
+    made.push(canvas.node({ x: box.x, y: box.y, width: box.w, height: box.h, customData: { kind: 'brief', id: b.id } }))
+    x = box.x + box.w + 40
+  }
+  canvas.transact((all) => [...all, ...made], { undoable: false })
+  return made.map((e) => e.id)
 }
 
 /** Link a Brief node into a Script, Storyboard, Video or Format set (the person's step); the canvas draws the arrow. */
