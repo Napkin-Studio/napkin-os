@@ -369,6 +369,26 @@ def test_write_the_rest_fresh_writes_the_stopped_stages_again_and_holds_the_sign
     assert e.value.kind == "bad_request"
 
 
+def test_write_the_rest_fresh_is_offered_only_when_the_failed_build_wrote_a_step(tmp_path, monkeypatch):
+    """RT1 40: a build that failed before it wrote anything (refused at its start) named its segment, so the page offered Write the rest
+    fresh; pressed, it removed nothing, reused every step and held no sign-off. The segment is named only when it wrote a step."""
+    monkeypatch.setattr(spec, "AUTOPICK", False)
+    r = Rig(tmp_path, monkeypatch)
+    r.s.run({"doc": "doc1", "inputs": INPUTS, "approvals": {}, "mode": "live", "render": False})
+    assert _settle(r.s)["state"] == "gate"
+    real = r._call
+
+    def no_c(stage, user, system):
+        if stage == "c":
+            raise RuntimeError("the model is away")
+        return real(stage, user, system)
+    from deck import stages
+    monkeypatch.setattr(stages, "_call", no_c)
+    r.s.run({"doc": "doc1", "inputs": INPUTS, "approvals": {"storyline": {"by": "human:sai", "at": "t", "decision": "approve"}}, "mode": "live", "render": False})
+    v = _settle(r.s)
+    assert v["state"] == "failed" and "segment" not in v["error"], v["error"]
+
+
 def test_a_persons_stop_is_logged_as_stopped_not_failed(tmp_path, monkeypatch):
     _, _, _, lines = _stopped_in_the_storyline(tmp_path, monkeypatch)
     assert not [x for x in lines if "event=failed" in x], "a Stop is not a failure"

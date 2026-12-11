@@ -1041,6 +1041,17 @@ def _model_output(p: Path) -> bool:
     return isinstance(obj, dict) and "produced_by" in obj
 
 
+def rest_written(folder: Path) -> str | None:
+    """The open segment's id when it (or a stopped one since the last clean end) wrote a step a model writes, else None. RT1 40: the page
+    offers Write the rest fresh only with this id; a build that failed before writing anything (refused at its start) has nothing to write
+    again, and the button then reused every step and held no sign-off."""
+    rec = open_segment(folder)
+    if rec is None:
+        return None
+    before = set(rec["before"])
+    return rec["id"] if any(p.name not in before and _model_output(p) for p in (folder / "stages").glob("*.json")) else None
+
+
 def rest_fresh(folder: Path, token: str) -> list[str]:
     """Write the rest fresh: the stage files the open segments wrote (since the last clean end) are removed, so they are written again,
     live, and every sign-off after them is held again. Only for the open record's own id (the page reads it from run.error.segment); the
@@ -1330,9 +1341,9 @@ class Server:
         if d.state == "building":
             d.state, d.held, d.pay = "failed", None, None
             d.error = {"stage": rs.STEP_ROW.get(rec.get("current") or "load", "inputs"), "message": RESTARTED, "retryable": True}
-            seg = open_segment(folder)
+            seg = rest_written(folder)
             if seg:   # Write the rest fresh works after a restart too
-                d.error["segment"] = seg["id"]
+                d.error["segment"] = seg
         return d
 
     def get(self, doc: str) -> dict:
@@ -2311,9 +2322,9 @@ class Server:
             d.error = {"stage": row, "message": message, "retryable": retryable}
             if kind in ("cost_cap", "stopped", "deadline"):
                 d.error["kind"] = kind
-            rec = open_segment(d.folder) if d.folder else None
-            if rec:   # Write the rest fresh sends this back (rest_fresh): what this segment and any stopped since the last clean end wrote
-                d.error["segment"] = rec["id"]
+            seg = rest_written(d.folder) if d.folder else None
+            if seg:   # Write the rest fresh sends this back (rest_fresh): what this segment and any stopped since the last clean end wrote
+                d.error["segment"] = seg
             if STOPPING in d.notices:
                 d.notices.remove(STOPPING)
 
