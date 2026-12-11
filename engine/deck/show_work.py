@@ -40,6 +40,14 @@ def present_mode(profile: dict | None) -> str | None:
     return "pitch" if "territory" in appx else "tissue"
 
 
+def sourced_chart(x: dict | None) -> bool:
+    """deck-looks (design 10 Dec 2026, 'charts presented'): a chart slide that holds a drawn chart. assemble adds the chart block only when
+    every series cites a document figure or a fact, so a slide with one carries sourced data; a barrier slide of bullets alone does not.
+    Such a slide is presented in place of a weaker text slide, never held back for length."""
+    return bool(x) and x.get("type") == "chart" and any(
+        b.get("kind") == "chart" and ((b.get("chart") or {}).get("series")) for b in x.get("blocks") or [])
+
+
 def role(x: dict) -> str:
     """A slide's place in the agency order: the brief-gaps slide is its own role (its type is ``questions``)."""
     return "brief_gaps" if x.get("role") == "brief_gaps" else x["type"]
@@ -50,6 +58,7 @@ def keep_set(S: list, shown: list, routes: int = 1) -> set:
     client asked to see. A trim cuts setup slides before any of these."""
     keep = {id(x) for x in S if x["type"] == "idea"}
     keep |= {id(x) for x in shown[:MIN_EXECUTIONS]}
+    keep |= {id(x) for x in S if sourced_chart(x)}   # deck-looks: a chart of sourced figures is presented, never trimmed for length
     if routes > 1:
         keep |= {id(x) for x in [x for x in S if x["type"] == "territory"][:routes]}
     return keep
@@ -75,7 +84,7 @@ def agency_story(S: list, shown: list, size: int, routes: int = 1, mode: str = "
     """The presented story in agency order and the backup in built order: ``(story, backup)``.
 
     Always presented: the cover, the insight, the proposition, the idea, at least MIN_EXECUTIONS executions (``shown``, the hero first)
-    and the ask, plus the routes the client asked to see (``routes``; every route in a creative work session, ``mode='tissue'``). Then,
+    and the ask, the first chart of sourced figures (``sourced_chart``: it takes the place of the weakest fill), plus the routes the client asked to see (``routes``; every route in a creative work session, ``mode='tissue'``). Then,
     while the story is under ``size``: the objective, the routes slide, the brief gaps (compact), then for a pitch the next presented
     execution, the first chart and the audience (PITCH_FILL: the numbers and the people make the strongest slides), the real question
     and the concept page; for a work session the next execution, the concept page, the client's questions, the real question, the
@@ -86,7 +95,8 @@ def agency_story(S: list, shown: list, size: int, routes: int = 1, mode: str = "
     terr = [x for x in S if x["type"] == "territory"]
     asked = terr[:routes] if routes > 1 and mode != "tissue" else []
     ask = next((x for x in reversed(S) if x["type"] in ("next_step", "ask", "close")), None)
-    for x in [first("title"), first("insight"), first("proposition"), first("idea"), *shown[:MIN_EXECUTIONS], ask, *asked]:
+    chart = next((x for x in S if sourced_chart(x)), None)   # deck-looks: the first chart of sourced figures takes a place before the fill
+    for x in [first("title"), first("insight"), first("proposition"), first("idea"), *shown[:MIN_EXECUTIONS], ask, *asked, chart]:
         add(x)
     if mode == "tissue":   # a work session: the routes slide always; every route's own slide when all of them fit, else none (the routes slide holds them)
         add(first("territory_choice"))

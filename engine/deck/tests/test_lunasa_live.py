@@ -164,7 +164,14 @@ def test_the_routes_slide_keeps_to_its_lean_budget_with_the_lines_in_the_notes(r
     from pptx import Presentation
     prs = Presentation(str(run["out"] / "deck.pptx"))
     notes = prs.slides[run["deck"]["order"].index(sid)].notes_slide.notes_text_frame.text
-    assert "Also:" in notes and all(line in notes for line in _route_lines(run).values()), "every route's line, word for word, in the notes"
+    lines = _route_lines(run)
+    shown = " ".join(sh.text_frame.text for sh in prs.slides[run["deck"]["order"].index(sid)].shapes if sh.has_text_frame)
+    rec = next(r[0].split(" (")[0] for r in table["rows"][1:] if "recommend" in r[0])
+    # deck-looks round 4 (owner, 10 Dec 2026): with the routes drawn as cards the recommended route's card always says its line (the lean
+    # counts leave that one line out, validate._kept_route_line); every other line is in the notes, word for word
+    on_card = " ".join(lines[rec].split()) in " ".join(shown.replace("\u00a0", " ").split())
+    assert "Also:" in notes and all(line in notes for name, line in lines.items() if not (on_card and name == rec)), \
+        "every route's line, word for word, in the notes or on its card"
 
 
 def test_the_routes_footnote_names_the_routes_as_they_are_now(run):

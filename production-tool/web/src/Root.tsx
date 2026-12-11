@@ -3,7 +3,8 @@
 // Production opens on the blank canvas and asks nothing). Each project gets its own services (document, UI, runner),
 // and the App is keyed by the project, so nothing on screen carries over from another one.
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { TourHost } from '@napkin/app/tour'
 import { App } from './App'
 import { DogfoodGate } from './dogfood/Dogfood'
 import { RouterContext, ServicesContext, ShellContext } from './app/context'
@@ -44,6 +45,8 @@ export function Root({ shell, access, router }: { shell: Shell; access: AccessSt
       setFailed(e instanceof Error ? e.message : String(e))
     })
   }, [signedOut, state.started, state.session, state.busy, state.pending, failed, shell])
+  const tourOn = !signedOut && state.view === 'project' && !!state.session
+  const modal = useModalOpen()
   let body
   if (signedOut) body = <NoAccess why={why === 'ok' ? 'signed_out' : why} />
   else if (state.view === 'project' && state.session) {
@@ -61,10 +64,26 @@ export function Root({ shell, access, router }: { shell: Shell; access: AccessSt
           {body}
           {/* The beta's notice, once signed in (features/production-tool-dogfood.clan). */}
           <DogfoodGate shell={shell} />
+          {/* Guided tours (features/guided-tours.clan): only once a project is open, so the first call to /api/me/tours is
+              not a new visitor's first request; no tool frame here, every target is in the page. */}
+          {tourOn && <TourHost here="prod" tours={['prod']} mayStart={!state.busy && !state.pending && !modal} />}
         </LookProvider>
       </RouterContext.Provider>
     </ShellContext.Provider>
   )
+}
+
+/** Whether a modal dialog (the beta notice, a sheet, the data-sharing card) is on screen: the tour waits behind it. */
+function useModalOpen(): boolean {
+  const [open, setOpen] = useState(false)
+  useLayoutEffect(() => {
+    const look = () => setOpen(document.querySelector('[aria-modal="true"]') !== null)
+    look()
+    const watch = new MutationObserver(look)
+    watch.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-modal'] })
+    return () => watch.disconnect()
+  }, [])
+  return open
 }
 
 /** No project open yet: the page is opening one (start-up, or a blank film after one left), or could not. */

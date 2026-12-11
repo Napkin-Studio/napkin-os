@@ -60,6 +60,9 @@ class Inputs:
     marks: list | None = None                        # parts a person marked Confidential: [{path, text, kind}]; None = never checked (picture generation is refused)
     brief_source: dict = field(default_factory=dict)  # finish fixes: the brief's own source sentences {n: text}, what its source_refs number (load_brief)
     brief_issues: list = field(default_factory=list)  # brief gaps: what is wrong with or missing from the brief (brief_object.brief_issues)
+    ideation: dict | None = None                     # deck-carry G2: the Ideation insights and checked quotes behind the sent routes (ideation_material)
+    carried_routes: dict | None = None               # deck-carry G1: the sent routes as stage c's shape, for a type that shows them without writing territories
+    brand_voice: dict | None = None                  # deck-carry G4: the worn Brand Clan's voice {tone, rules}, a style guide for ad copy only (brand_voice)
 
     def has_brief(self) -> bool:
         """True when a brief supplied at least one field (a field an intake stage filled does not count)."""
@@ -1197,3 +1200,181 @@ def _deck_type_pick(v) -> str | None:
     """deck-types: the person's explicit pick on the type picker (``inputs.deck_type: {id, by, at}``; null or absent: no pick, 'Not sure')."""
     pid = v.get("id") if isinstance(v, dict) else None
     return pid if isinstance(pid, str) and pid else None
+
+
+# ── deck-carry (owner, 2026-12-10): what the other tools made, carried into the deck ───────────────────────────────────────────
+#: The research questions' statuses whose answer the deck reads (an answer with words in it); a question not answered is not evidence.
+ASK_ANSWERED = ("answered", "partial")
+#: The most research answers and research questions one deck takes, so a long Q&A never crowds out the findings.
+ASKS_MAX, RESEARCH_QUESTIONS_MAX = 12, 8
+
+
+def _ask_id(aid: str) -> str:
+    return "fi_ask_" + re.sub(r"[^A-Za-z0-9_-]+", "_", str(aid))[:60]
+
+
+def _answer_sentences(rec: dict) -> list:
+    """An answer as ``[{text, cites}]``: the research's own sentences (ask_research writes them so), or one plain string."""
+    ans = rec.get("answer")
+    if isinstance(ans, str):
+        return [{"text": ans.strip(), "cites": []}] if ans.strip() else []
+    return [{"text": str(x.get("text") or "").strip(), "cites": [c for c in x.get("cites") or [] if isinstance(c, str)]}
+            for x in ans or [] if isinstance(x, dict) and str(x.get("text") or "").strip()]
+
+
+def apply_research_notes(inp: "Inputs", doc_id: str, data: dict) -> dict:
+    """G3: what a carried Research document says beyond its facts and findings. Each question a person asked about the research whose
+    answer is in its report (``asks.<id>``, ``in_report`` and answered or partly answered) becomes a finding the deck can cite
+    (``fi_ask_<id>``, kind ``research_answer``, the research document named), its cites kept only where the deck holds them: an id is never
+    invented. The report's "confirm" list and what was not researched join the open questions, each saying it came from the research.
+    Never replaces a finding or a question already there. Returns ``{answers, questions}`` counts. The middleware sends nothing of it when
+    the person unticks Research on Start, so then this is never called."""
+    data = without_internal(data or {})
+    got = {"answers": 0, "questions": 0}
+    asks = data.get("asks") if isinstance(data.get("asks"), dict) else {}
+    for aid, rec in asks.items():
+        if got["answers"] >= ASKS_MAX:
+            break
+        if not (isinstance(rec, dict) and rec.get("in_report") and rec.get("status") in ASK_ANSWERED and str(rec.get("question") or "").strip()):
+            continue
+        sents = _answer_sentences(rec)
+        fid = _ask_id(aid)
+        if not sents or fid in inp.findings:
+            continue
+        cites = [c for c in dict.fromkeys(c for x in sents for c in x["cites"]) if c in inp.facts or c in inp.findings]
+        inp.findings[fid] = {"id": fid, "statement": f"Asked of the research: {str(rec['question']).strip()} Answer: " + " ".join(x["text"] for x in sents),
+                             "status": "answered" if rec.get("status") == "answered" else "partly answered", "cites": cites, "kind": "research_answer",
+                             "source_doc": str(doc_id), **({"so_what": "Only partly answered: " + "; ".join(str(m) for m in rec.get("missing") or [])[:300]}
+                                                            if rec.get("status") == "partial" and rec.get("missing") else {})}
+        got["answers"] += 1
+    rep = data.get("report") if isinstance(data.get("report"), dict) else {}
+    have = {str(q.get("question") or "").strip().casefold() for q in inp.open_questions if isinstance(q, dict)}
+    qs = []
+    for c in rep.get("confirm") or []:
+        if isinstance(c, dict) and str(c.get("label") or "").strip():
+            qs.append({"question": f"Can you confirm {str(c['label']).strip().rstrip('.?')}?", "why": f"Research: not yet confirmed. {str(c.get('why') or '').strip()}".strip(),
+                       "priority": "normal", "from": "research", "ask": "confirm"})
+    for n in rep.get("not_researched") or []:
+        if isinstance(n, dict) and str(n.get("lens") or "").strip():
+            where = f" in {str(n['market']).strip()}" if str(n.get("market") or "").strip() else ""
+            lens = str(n["lens"]).replace("_", " ").strip()
+            qs.append({"question": f"What do you know about {lens}{where}?", "why": f"Research did not cover it: {str(n.get('reason') or '').strip()}".strip().rstrip(":"),
+                       "priority": "normal", "from": "research", "ask": "not_researched"})
+    for q in qs:
+        if got["questions"] >= RESEARCH_QUESTIONS_MAX:
+            break
+        if q["question"].casefold() not in have:
+            have.add(q["question"].casefold())
+            inp.open_questions.append(q)
+            got["questions"] += 1
+    if any(got.values()):
+        inp.coverage["research_notes"] = dict(got)
+    return got
+
+
+#: The most Ideation insights and checked quotes stage b is given.
+IDEATION_INSIGHTS_MAX, IDEATION_FINDS_MAX = 6, 6
+
+
+def board_insights(doc: dict, route: dict) -> set:
+    """The ids of the insights behind a route Ideation built from a theme of its board (engine/territory/board.py: ``origin`` {kind: board,
+    theme}): the insights the theme rests on, and those its cards came from or rest on. The route's own ``evidence`` holds only the cites those
+    insights expand to (brief:, f_, fi_, x_), so before this a deck never knew which insight was behind a route it was sent (UAT G5, 97). Empty
+    for a route that names no theme of the board."""
+    origin = route.get("origin") if isinstance(route.get("origin"), dict) else {}
+    th = origin.get("theme") if origin.get("kind") == "board" else None
+    board = doc.get("board") if isinstance(doc.get("board"), dict) else {}
+    themes = board.get("themes") if isinstance(board.get("themes"), dict) else {}
+    if not isinstance(th, str) or not isinstance(themes.get(th), dict):
+        return set()
+    ins = lambda xs: {x for x in xs or [] if isinstance(x, str) and x.startswith("in_")}   # noqa: E731
+    out = ins(themes[th].get("rests_on"))
+    for c in (board.get("ideas") or {}).values() if isinstance(board.get("ideas"), dict) else []:
+        if isinstance(c, dict) and c.get("theme") == th and c.get("state", "live") == "live":
+            out |= ins([c.get("from")]) | ins(c.get("rests_on"))
+    return out
+
+
+def ideation_material(doc: dict, route_ids: list, inp: "Inputs") -> dict | None:
+    """G2: the ranked insights and the checked quotes behind the routes the person sent from Ideation, as candidate material for the storyline.
+    An insight is behind a route when the route's evidence names it or the route and the insight share a theme; with none linked, the board's
+    ranked insights are. Each keeps only the evidence ids the deck holds (``refs``; an id is never invented), and one resting on a derived
+    finding says so. A checked quote (``quote_checked``) the route names, or one in play, is context only: it is no research pin, so it has no
+    ref and is never cited. None when there is nothing."""
+    if not isinstance(doc, dict):
+        return None
+    terr = {t.get("id"): t for t in doc.get("territories") or [] if isinstance(t, dict)}
+    routes = [terr[i] for i in route_ids if i in terr]
+    named = {e for t in routes for e in t.get("evidence") or [] if isinstance(e, str)}
+    on_board = {id(t): board_insights(doc, t) for t in routes}   # UAT G5 (97): a board route's evidence never names an insight (in_ ids are expanded)
+    named |= {i for ids in on_board.values() for i in ids}
+    themes = {str(t.get("theme") or "").strip().casefold() for t in routes} - {""}
+    pool = [i for i in ((doc.get("focus") or {}).get("insights") or []) if isinstance(i, dict) and str(i.get("text") or "").strip()]
+    linked = [i for i in pool if i.get("id") in named or str(i.get("theme") or "").strip().casefold() in themes]
+    rank = lambda i: (i.get("rank") if isinstance(i.get("rank"), int) else 99)   # noqa: E731
+    insights = []
+    for i in sorted(linked or pool, key=rank)[:IDEATION_INSIGHTS_MAX]:
+        refs = [e for e in i.get("evidence") or [] if isinstance(e, str) and (e in inp.facts or e in inp.findings) and e not in inp.rejected_pins]
+        behind = [str(t.get("name") or t.get("id")) for t in routes if i.get("id") in (t.get("evidence") or []) or i.get("id") in on_board[id(t)]]
+        insights.append({k: v for k, v in {"text": str(i["text"]).strip(), "kind": i.get("kind"), "strength": i.get("strength"), "refs": refs,
+                                           "derived": True if i.get("derived") else None,
+                                           "chosen_upstream": True if i.get("ticked") else None,   # deck-carry fix 2: a person ticked it on the board
+                                           "behind_routes": behind or None}.items() if v})
+    finds = []
+    for f in doc.get("finds") or []:
+        if len(finds) >= IDEATION_FINDS_MAX:
+            break
+        if isinstance(f, dict) and f.get("quote_checked") and (f.get("id") in named or f.get("in_play")) and str(f.get("text") or "").strip():
+            finds.append({k: v for k, v in {"quote": str(f["text"]).strip(), "source": f.get("source"), "date": f.get("date")}.items() if v})
+    names = [str(t.get("name") or t.get("id")) for t in routes]
+    return {"routes": names, "insights": insights, "quotes": finds} if insights or finds else None
+
+
+def brand_voice(brand: dict | None) -> dict | None:
+    """G4 (owner, 2026-12-10, changing deck-look-kits for ad copy only): the worn Brand Clan's voice, ``{tone, rules[{kind, text}]}``, a style
+    guide for the executions' copy lines. Never evidence, never on any other slide; a Brand Clan with no voice gives None. The brand untick on
+    Start keeps the Brand Clan, and so its voice, out."""
+    v = (brand or {}).get("voice") if isinstance(brand, dict) else None
+    if not isinstance(v, dict):
+        return None
+    tone = str(v.get("tone") or "").strip()
+    rules = [{"kind": r.get("kind") if r.get("kind") in ("do", "dont") else "do", "text": str(r["text"]).strip()}
+             for r in v.get("rules") or [] if isinstance(r, dict) and str(r.get("text") or "").strip()][:16]
+    return {k: x for k, x in {"tone": tone, "rules": rules}.items() if x} or None
+
+
+#: A quoted phrase in a voice rule: 'x', "x", ‘x’ or “x”.
+_VOICE_QUOTED = re.compile(r"(?<!\w)[\"“‘']([^\"“”‘’]{2,60}?)[\"”’'](?!\w)")
+#: Words before a quoted phrase that make it banned in a 'do' rule ("…, never 'consumers'").
+_VOICE_NEG = re.compile(r"(?i)\b(?:never|not|no|don't|do not|avoid|without)\b[^\"“‘']{0,24}$")
+#: A rule that asks for no percentages in the copy ("real litres, not abstract percentages").
+_VOICE_NO_PERCENT = re.compile(r"(?i)\b(?:not|no|never|avoid|without|instead of)\b[^.;]{0,30}\bpercent(?:ages?|s)?\b")
+_PERCENT = re.compile(r"\d\s*%|\bper\s?cent\b|\bpercent\b", re.I)
+
+
+def voice_checks(voice: dict | None) -> list:
+    """deck-carry fix 3 (owner, 2026-12-10: the voice's rules are part of the check copy is held to): what code can test of a Brand Clan's voice
+    rules, ``[{rule, kind: "phrase"|"percent", phrase?}]``. A 'dont' rule bans every phrase it quotes; a 'do' rule bans a phrase it quotes
+    after never/not/no ("your home, never 'consumers'"); a rule that asks for no percentages bans a percentage in a copy line. A rule code
+    cannot test (tone, warmth) is left to the writer's prompt. Empty with no voice."""
+    out = []
+    for r in (voice or {}).get("rules") or []:
+        text = str(r.get("text") or "")
+        for m in _VOICE_QUOTED.finditer(text):
+            ph = m.group(1).strip()
+            if ph and (r.get("kind") == "dont" or _VOICE_NEG.search(text[:m.start()])):
+                out.append({"rule": text, "kind": "phrase", "phrase": ph})
+        if _VOICE_NO_PERCENT.search(text):
+            out.append({"rule": text, "kind": "percent"})
+    return out
+
+
+def breaks_voice(line: str, checks: list) -> str | None:
+    """The voice rule a copy line breaks (voice_checks), or None."""
+    s = str(line or "")
+    for c in checks or []:
+        if c["kind"] == "percent" and _PERCENT.search(s):
+            return c["rule"]
+        if c["kind"] == "phrase" and re.search(r"(?i)(?<!\w)" + re.escape(c["phrase"]) + r"(?!\w)", s):
+            return c["rule"]
+    return None

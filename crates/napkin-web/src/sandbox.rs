@@ -155,6 +155,14 @@ async fn dispatch(
         .await
     };
     crate::timing::add_ms("dispatch", started);
+    // The Decisions panel's story is built in the background when the document changes (and when it opens,
+    // in `document`), so opening the panel reads it from the cache (features/decisions-panel-plain.clan).
+    if resp.status < 300
+        && ctx.flags().decisions_story
+        && host_lane(&method, &path) == crate::timing::Lane::Write
+    {
+        warm(&tokio::runtime::Handle::current(), session.clone());
+    }
     // An app that builds its own export (`clan://export`) gets back a temp file
     // on this server. The browser cannot fetch a server path, so it is stashed
     // behind a handle. The event goes to every tab of the tenant (in accounts
@@ -181,7 +189,9 @@ async fn dispatch(
                 },
                 &crate::tokens::frame_id(&token),
             ),
-            other => ctx.events.publish(&grant.tenant, other),
+            other => ctx
+                .events
+                .publish_for_doc(&grant.tenant, other, grant.doc.as_str()),
         }
     }
     let job = (ctx.dogfood.is_some() && path == "/api-proxy")
@@ -286,11 +296,18 @@ async fn document(
             .get(header::IF_NONE_MATCH)
             .and_then(|v| v.to_str().ok())
             .map(str::to_string);
+        let warm_story = ctx
+            .flags()
+            .decisions_story
+            .then(tokio::runtime::Handle::current);
         crate::timing::blocking(lane, move || {
             let session = match crate::timing::phase("session", || ws.session(&doc)) {
                 Ok(s) => s,
                 Err(e) => return (refuse(status_of(e.status), &e.message), None),
             };
+            if let Some(rt) = warm_story.as_ref() {
+                warm(rt, session.clone());
+            }
             if let Some((cache, tenant, asked)) = cached {
                 let query = query.as_deref().unwrap_or("");
                 let response =
@@ -614,6 +631,16 @@ mod tests {
     }
 }
 
+/// Build the open document's story in the background lane (features/decisions-panel-plain.clan).
+fn warm(rt: &tokio::runtime::Handle, session: std::sync::Arc<napkin_host::Session>) {
+    rt.spawn(crate::timing::blocking(
+        crate::timing::Lane::Background,
+        move || {
+            let _ = session.story();
+        },
+    ));
+}
+
 /// The lane of a host route behind `/s/{token}/…` (features/phase-0a.clan): writes queue with writes,
 /// cross-document reads with scans, the rest is light.
 fn host_lane(method: &Method, path: &str) -> crate::timing::Lane {
@@ -670,6 +697,33 @@ fn host_lane(method: &Method, path: &str) -> crate::timing::Lane {
     }
 }
 
+/// A middleware change the host refused (`change.applied: false`), logged with its reason. The page tells the
+/// person in plain words and never shows the reason (Review D, major 3), so without this line nobody could
+/// say why a finished build did not land (UAT 2026-12-10: a Fizzwell deck, refused, its reason seen nowhere).
+/// `already applied` is another poll's success, not a refusal.
+fn log_refused_change(session: &napkin_host::Session, envelope: &serde_json::Value) {
+    let data = &envelope["data"];
+    let change = &data["change"];
+    if change["applied"].as_bool() != Some(false) {
+        return;
+    }
+    let reason = change["reason"].as_str().unwrap_or("");
+    if reason == "already applied" {
+        return;
+    }
+    let doc = session
+        .current_id()
+        .map(|d| d.as_str().to_string())
+        .unwrap_or_default();
+    tracing::warn!(
+        doc = %doc,
+        task = %data["task"].as_str().unwrap_or(""),
+        job = %data["job"]["id"].as_str().unwrap_or(""),
+        reason = %reason,
+        "middleware change refused"
+    );
+}
+
 /// `/api-proxy` in halves (features/phase-0a.clan): building the context (chain, data, schema, members,
 /// attached files) and settling a middleware reply into the document are blocking work and run on the
 /// blocking pool; only the wait for the endpoint stays on the runtime. Answers exactly as
@@ -701,10 +755,13 @@ pub(crate) async fn api_proxy(
                 Lane::Free
             };
             let session = session.clone();
-            Ok(blocking(lane, move || {
-                napkin_host::proxy::proxy_finish(&acting, &session, &prepared, reply)
+            let settled = blocking(lane, move || {
+                let out = napkin_host::proxy::proxy_finish(&acting, &session, &prepared, reply);
+                log_refused_change(&session, &out.0);
+                out
             })
-            .await)
+            .await;
+            Ok(settled)
         }
         Err(e) => Err(e),
     };

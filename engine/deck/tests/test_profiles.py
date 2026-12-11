@@ -352,13 +352,22 @@ def test_agency_pitch_profile_builds_the_golden_deck():
 
 @pytest.mark.parametrize("pid", ["agency_pitch", "investor_seed"])
 def test_legacy_profiles_build_the_same_deck_as_no_profile(pid):
-    """With or without its profile, an agency or investor deck is identical (only built_from.type is added), and both formats."""
+    """With or without its profile, an agency or investor deck is identical (only built_from.type is added), and both formats.
+    Production (type-flows, owner 2026-12-10): the investor profile names core slides (problem, traction, founders, ask) that are
+    presented marked to fill when the inputs say nothing (UAT: an investor deck presented 3 slides); without a profile there are none,
+    so there the typed deck is the plain one plus its core slides."""
+    core = (profiles.load(pid).get("core") or []) if spec.RESERVE and profiles.load(pid)["kind"] == "investor" else []
     for fmt in ("pitch", "full"):
         plain, inp1 = _build(pid, None, fmt=fmt)
         typed, inp2 = _build(pid, fmt=fmt)
         for d in (plain, typed):
             d["meta"].pop("built_at")
         assert typed["meta"]["built_from"].pop("type") == pid
+        if core:
+            shown = {typed["slides"][x]["type"] for x in validate.presented(typed)}
+            assert set(core) <= shown, (core, shown)
+            assert {plain["slides"][x]["type"] for x in validate.presented(plain)} <= shown
+            continue
         assert typed == plain
         assert validate.run(typed, inp2) == validate.run(plain, inp1)
 
@@ -401,7 +410,8 @@ def test_tender_response_is_compliance_first_and_in_the_buyers_order():
     assert back[0] == "appendix" and "territory" in back and "territory_choice" in back and "territory" not in pres
     assert deck["meta"]["profile"]["id"] == "tender_response"
     assert deck["meta"]["weights"]["source"] == "brief" and deck["meta"]["weights"]["weights"]["Insight and campaign strategy"] == 40.0
-    assert deck["meta"]["length"] == {"max_slides": 20, "minutes": 30, "source": "the buyer's stated limit"}
+    ln = deck["meta"]["length"]   # deck-pdftender: the stated limit within the type's cap, the stated figure kept
+    assert (ln["max_slides"], ln["stated"], ln["follows_stated"], ln["minutes"], ln["source"]) == (18, 20, True, 30, "the buyer's stated limit")
     sc = next(s for s in deck["slides"].values() if s["type"] == "scoring")
     assert [r[0] for r in sc["blocks"][0]["rows"][1:]] == ["Team and personnel", "Insight and campaign strategy", "Measurement and reporting"]
     assert all("not yet answered" not in r[2] for r in sc["blocks"][0]["rows"][1:])   # every criterion has a home

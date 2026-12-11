@@ -194,3 +194,33 @@ export function spendSoFar(jobs: Record<string, { cost?: { confirmed?: number | 
   for (const j of Object.values(jobs)) sum += j.cost?.confirmed ?? j.cost?.estimate ?? 0
   return sum
 }
+
+/** What Claude did with the pictures a job offered it (features/pt-link-anything.clan): those it added, each with its
+ *  label (a Film frame's "Film · First Light · shot 2") and why, and how many it left out. */
+export interface OfferedPictures {
+  added: { tag: string; label?: string; why: string }[]
+  /** Pictures offered (optional refs Dex was given). */
+  offered: number
+  left: number
+}
+
+/**
+ * Read from the job's director block in the document: its input's optional refs (relay director/record.py keeps them with
+ * their wire tags) and its output's `added` (director.py _hold_refs keeps only additions with a reason). Undefined when
+ * the job offered nothing and added nothing.
+ */
+export function offeredPictures(job: Pick<DocJob, 'director'> | undefined): OfferedPictures | undefined {
+  const block = job?.director
+  if (!block) return undefined
+  const given = Array.isArray(block.input?.refs) ? (block.input.refs as { tag?: string; name?: string; label?: string; optional?: boolean }[]) : []
+  const optional = given.filter((r) => r && typeof r === 'object' && r.optional)
+  const added = (Array.isArray(block.output?.added) ? (block.output.added as { name?: string; why?: string }[]) : [])
+    .filter((a) => typeof a?.name === 'string' && typeof a.why === 'string')
+    .map((a) => {
+      const r = given.find((g) => g && (g.tag === a.name || g.name === a.name))
+      return { tag: a.name!, ...(r?.label ? { label: r.label } : {}), why: a.why! }
+    })
+  if (!optional.length && !added.length) return undefined
+  const offered = Math.max(optional.length, added.length)
+  return { added, offered, left: offered - added.length }
+}

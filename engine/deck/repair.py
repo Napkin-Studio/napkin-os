@@ -579,6 +579,10 @@ def available(rung: str, issue: dict, env: dict) -> tuple:
             return False, "a person chose this layout"
         if env["library"] and (env["library"].get(lid) or {}).get("group", "content") != "content":
             return False, "a cover, divider or closing layout is the deck's furniture and is never swapped for a content layout"
+        if issue.get("check") in LEAN_CHECKS and lid in ((env.get("prefer") or {}).get(s["type"]) or []):
+            # deck-looks round 4: another layout shows the same words, so a word-count finding never takes the deck type's own layout away
+            # (the objective's target panel, the proposition's shift line went to weaker layouts that were just as far over)
+            return False, "the deck type's recipe chose this layout; another layout shows the same words"
         alts = [a for a in lay.get("alternatives") or [] if a not in f.get("avoid", [])]
         return (bool(alts), "no untried alternative layout")
     if rung == "shorten":
@@ -840,7 +844,11 @@ def record_sig(rec: dict) -> str:
 def _replan(ctx: dict, work_base: dict, fixes: dict, stop: bool = False) -> tuple:
     prefs = {"density": ctx["prefs"].get("density"), "text_mode": ctx["prefs"].get("text_mode"), "repair": stop, "notes": ctx["prefs"].get("notes", True)}
     prefs.update({k: ctx["prefs"][k] for k in ("prefer", "prefer_type", "roles", "windows", "lean_caps") if ctx["prefs"].get(k)})   # deck-types: the recipe's layout preferences and density roles, when on
-    return layouts.plan(work_base, ctx["library"], prefs, ctx["swaps"], {}, fixes)
+    got = layouts.plan(work_base, ctx["library"], prefs, ctx["swaps"], {}, fixes)
+    from . import mockup   # noqa: PLC0415
+    mockup.carry_logo(got[0])   # a round's deck is planned again: its logo and audience rows are read again from what it shows,
+    mockup.carry_audience(got[0], ctx.get("audience") or "review")   # as the build's were (run_deck)
+    return got
 
 
 def _slide_score(m: dict, sid: str) -> int:
@@ -935,7 +943,8 @@ def run(ctx: dict, m0: dict) -> dict:
 
     def env_for(m, fixes):
         return {"deck": m["deck"], "fixes": fixes, "policy": policy, "state": state, "library": ctx["library"], "shorten_ok": shorten_ok, "shorten_why": shorten_why,
-                "text_mode": ctx["prefs"].get("text_mode"), "density": ctx["prefs"].get("density") or "detailed"}
+                "text_mode": ctx["prefs"].get("text_mode"), "density": ctx["prefs"].get("density") or "detailed",
+                "prefer": ctx["prefs"].get("prefer") or {}}
 
     if replay:
         # replay: the recorded fixes, edits and verdicts are applied round by round; no model, no clock, and nothing is measured to DECIDE. But nothing recorded is

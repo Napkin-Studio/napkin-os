@@ -506,3 +506,10 @@ body.pt-nosel, body.pt-nosel * { user-select: none !important; -webkit-user-sele
 .linknote-row { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
 .ln-anchor { position: relative; display: inline-flex; }
 .ln-anchor .linknote { right: 0; top: calc(100% + 10px); }
+
+/* The guided tour's Help pill (app/src/tour, fixed at right 18px, bottom 44px) would sit on "Show all links", the canvas's
+   bottom-right button: here it stands above it, and its menu above that. Production only; the tour's own CSS is the shell's. */
+@media (min-width: 720px) {
+  body .tour-help { bottom: 86px; }
+  body .tour-menu { bottom: 128px; }
+}

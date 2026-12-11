@@ -1,0 +1,36 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Guided tours (features/guided-tours.clan): the words are the owner's approved mock, word for word.
+import type { Tour } from '../types'
+import { B, R, SHARE, LOCK, all, frame, hook, newDoc, page, tid } from './at'
+export const brief: Tour = { id: 'brief', name: 'Brief Maker', quick: [
+  { id: 'new', title: 'Start a brief', text: 'Click + New brief.', target: page(newDoc('brief')), still: 't-brief-list', r: R(361, 339, 272, 150), b: B(651, 339) },
+  { id: 'ask', title: 'Write the ask', text: 'Paste the call notes, or write it yourself. A good ask says who it’s for, what should change, a number to hit, the budget and dates, and anything you must not say, like this example.', target: frame(hook('brief.ask')), still: 'ls-brief', r: R(96, 356, 716, 198), b: B(830, 356) },
+  { id: 'go', title: 'Add files, then go', text: 'Not sure? Try an example. + adds the client’s decks, PDFs or voice notes. Press Write the brief: it takes 3 to 6 minutes. If Napkin needs to check something, it stops and asks you.', target: all(frame(hook('brief.examples'), hook('brief.start'))), still: 'ls-brief', r: R(96, 566, 716, 108), b: B(830, 545) },
+  { id: 'part', title: 'Here’s a finished brief', text: 'This is what comes back (an example brief). Click a part to work on it. Double-click to type straight into it.', target: frame('[data-clan-part]'), still: 'b2-doc', r: R(46, 560, 752, 84), b: B(816, 560) },
+  { id: 'assumption', title: 'Check the guesses', text: 'Parts marked Assumption are Napkin’s guess, not the client’s words. Check each one, then press Confirmed with the client. Nothing invented should reach the client.', target: all(frame(hook('brief.part-chips'), hook('brief.assumption'))), still: 'b2-part', r: R(898, 185, 352, 125), b: B(540, 185) },
+  { id: 'edit', title: 'Edit, or keep it internal', text: 'Edit: write it yourself.\nInternal only: left out of the client’s copy.\n(Keep as is and Confidential are in Become a pro.)', target: frame(hook('brief.part-actions')), still: 'b2-part', r: R(898, 318, 352, 64), b: B(540, 318) },
+  { id: 'redraft', title: 'Not quite right? Redraft it', text: 'Press Redraft…, pick Shorter, Plainer, Punchier or More specific, or type a note like “lean into humour”, then Write it again. Only that part changes.', target: frame(hook('brief.redraft'), '[data-sp="regen"]'), still: 'b2-redraft', r: R(906, 402, 340, 156), b: B(548, 402) },
+  { id: 'lock', title: 'Lock it, then send it', text: 'When it’s ready for the client, press Lock the brief. That version is frozen. Then send it from Share. You can reopen a part later.', target: LOCK, still: 'b2-doc', r: R(900, 240, 348, 44), b: B(542, 240) },
+  { id: 'send', title: 'Send the client copy', text: 'Send the client copy for sign-off. Internal-only parts stay hidden. Download PDF if you’d rather email it yourself.', target: SHARE, still: 'brief-share', r: R(827, 55, 340, 160), b: B(469, 70) },
+  { id: 'client-answer', title: 'Record what the client said', text: 'When they reply, press Record the client’s answer: Accepted, With changes or Rejected. The whole team sees it, with the version they saw.', target: frame(hook('brief.after-lock')), still: 't-brief-doc', r: R(900, 280, 348, 70), b: B(542, 280) },
+  { id: 'portals', title: 'Hand it to the team', text: 'Portals (top bar): press New next to Ideation to start the creative work from this brief, or next to Research or Deck. Everything in the brief goes with it.', target: page(tid('portals-make'), tid('portals')), still: 'brief-portals', r: R(617, 362, 468, 236), b: B(259, 362) },
+], pro: [
+  { id: 'questions', title: 'Answering Napkin’s questions', desc: 'When the agents ask you something', steps: [
+    { id: 'when-asked', title: 'When Napkin asks', text: 'While it writes, Napkin may stop to ask. Tap an answer, or type your own and press Send. Don’t know? Skip this one, or Skip, just draft and Napkin makes a sensible guess, marked as an assumption.', target: frame(hook('brief.questions')), still: 'b2-doc', r: R(902, 190, 344, 52), b: B(410, 288), bw: 460 } ] },
+  { id: 'review', title: 'Review notes', desc: 'Let the Review agent check your brief', steps: [
+    { id: 'review', title: 'What the Review agent thinks', text: 'Each part gets a verdict, like Good or Too vague (“Whether the budget fits the ambition: too vague”). Click a part to see the note, then Fix this with the agents, or keep it and say why.', target: frame(hook('brief.review')), still: 'b3-review', r: R(888, 296, 368, 454), b: B(530, 296) } ] },
+  { id: 'part-controls', title: 'More controls on a part', desc: 'Keep as is, Confidential, layout', steps: [
+    { id: 'keep', title: 'Keep as is and Confidential', text: 'Keep as is: Napkin won’t change it on a redraft.\nConfidential: Napkin never learns from it (it isn’t used to train anything). The client still sees it unless it’s also Internal only.', target: frame(hook('brief.part-actions')), still: 'b2-part', r: R(898, 318, 352, 64), b: B(540, 318) },
+    { id: 'shape', title: 'Shape a part', text: 'Show as turns a part into prose, bullets, a callout or a statement. Tone gives it a plain, tinted or dark box. ↑ ↓ move it.', target: frame(hook('brief.part-layout')), still: 'b2-part', r: R(898, 406, 352, 70), b: B(540, 406) },
+    { id: 'look', title: 'Look and Logos', text: 'Look sets the page’s frame, headings, cover and colour. Logos adds the client’s or your agency’s logo.', target: all(frame(hook('brief.look'), hook('brief.logos'))), still: 'b2-doc', r: R(898, 415, 350, 45), b: B(540, 415) } ] },
+  { id: 'after-sign-off', title: 'Changes after sign-off', desc: 'Reopen, and other formats', steps: [
+    { id: 'reopen', title: 'Reopen a part', text: 'Client wants a change? Reopen a part…, edit it, then Lock the brief again. The client’s earlier answer stays on record against the old version.', target: frame(hook('brief.after-lock')), still: 't-brief-doc', r: R(900, 280, 348, 70), b: B(542, 280) },
+    { id: 'formats', title: 'Other formats', text: 'Two-page grid PDF, a text-only PDF, or a web page.', target: page(tid('share-menu'), tid('share')), still: 'brief-share', r: R(827, 475, 340, 190), b: B(469, 475) } ] },
+  { id: 'research-changes', title: 'When the research changes', desc: 'Keep the brief up to date', steps: [
+    { id: 'changed', title: 'Napkin tells you', text: '‘Research changed’ means something this brief was made from has moved on. A locked brief is safe and keeps what it was made from. On a draft, Update brings the new version in and keeps your own work.', target: page(tid('portals-warning'), tid('portals-fresh'), tid('portals')), still: 'brief-portals', r: R(618, 84, 466, 136), b: B(260, 84) } ] },
+  { id: 'history', title: 'History and Decisions', desc: 'Nothing is ever lost', steps: [
+    { id: 'history', title: 'Every version', text: 'History on any part shows every version, who changed it and why. You can always go back.', target: frame(hook('brief.history')), still: 'b2-part', r: R(898, 516, 120, 30), b: B(540, 516) } ] },
+] }

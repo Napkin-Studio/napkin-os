@@ -73,7 +73,7 @@ export function DocMenu({ close, page, part = 'more', card = false }: { close: (
 
   if (part === 'share') {
     return (
-      <div className="dm-sub" data-view="share">
+      <div className="dm-sub" data-view="share" data-tour="prod.share-menu">
         <ShareRows busy={busy} run={run} />
         {status}
       </div>

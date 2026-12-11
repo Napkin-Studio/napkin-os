@@ -74,12 +74,12 @@ function DocName() {
 }
 
 /** A bar button that opens a menu under it: Share ▾ and ⋯. */
-function MenuButton({ label, testid, className, title, children }: { label: ReactNode; testid: string; className: string; title: string; children: (close: () => void) => ReactNode }) {
+function MenuButton({ label, testid, tour, className, title, children }: { label: ReactNode; testid: string; /** The guided tour's hook (data-tour). */ tour?: string; className: string; title: string; children: (close: () => void) => ReactNode }) {
   const ref = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button ref={ref} type="button" className={`tb-btn ${className}`} data-testid={testid} aria-haspopup="menu" aria-expanded={open} title={title} onClick={() => setOpen(!open)}>{label}</button>
+      <button ref={ref} type="button" className={`tb-btn ${className}`} data-testid={testid} data-tour={tour} aria-haspopup="menu" aria-expanded={open} title={title} onClick={() => setOpen(!open)}>{label}</button>
       <Float anchor={ref} open={open} onClose={() => setOpen(false)} align="end" role="menu" label={title} className="pt-menu nui-pop">
         {children(() => setOpen(false))}
       </Float>
@@ -174,7 +174,7 @@ export function ShellBar({ crumb, menu, className = '', bar, history }: {
         <span className="tb-right">
           {bar === 'canvas' && <span className="tb-tooloptions" id={TOOL_OPTIONS_SLOT} />}
           <FramePortals />
-          <MenuButton label={<>Share <span aria-hidden="true">▾</span></>} testid="share" className="tb-share" title="Share">
+          <MenuButton label={<>Share <span aria-hidden="true">▾</span></>} testid="share" tour="prod.share" className="tb-share" title="Share">
             {(close) => <DocMenu part="share" close={close} />}
           </MenuButton>
           <MenuButton label="⋯" testid="doc-more" className="tb-more" title="This film: open a file, rename, duplicate, save, Trash">

@@ -518,7 +518,15 @@ def test_a_short_last_row_spans_the_width_no_empty_cell(tmp_path):
     for n in (4, 5, 7):
         items = [{"text": f"Claim number {i} reads like this."} for i in range(n)]
         r, prs = _render(tmp_path, _slide_deck("insight", [{"kind": "bullets", "items": items}]))
-        cards = _cards(prs.slides[0], r.th)
+        if r.layouts["sx"] == "numbered_points":
+            # deck-looks (owner, 10 Dec): the shipped look sets a list as numbered points, not panel cards. Up to designed.GRID_MAX points
+            # are a grid whose short last row spans the width; more are a two-column list (no cells, so no empty cell)
+            from deck import designed
+            if n > designed.GRID_MAX:
+                continue
+            cards = [(sh.left / 914400, sh.top / 914400, sh.width / 914400) for sh in prs.slides[0].shapes if sh.name == "slot:points"]
+        else:
+            cards = _cards(prs.slides[0], r.th)
         rows = {}
         for c in cards:
             rows.setdefault(round(c[1], 2), []).append(c)

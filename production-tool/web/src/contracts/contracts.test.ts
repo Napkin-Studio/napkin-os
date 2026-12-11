@@ -108,7 +108,9 @@ describe('the tables in common.schema.json', () => {
   })
   it('lets a script drive a storyboard and no video drive a script', () => {
     expect(LINK_RULE.rules.some((r) => r.from.includes('script') && r.to.includes('storyboard') && r.roles.includes('drives'))).toBe(true)
-    expect(LINK_RULE.rules.some((r) => r.from.includes('video') && r.to.includes('script'))).toBe(false)
+    // A video feeds a script only as an input (its frames: features/pt-link-anything.clan), never drives or renders it.
+    expect(LINK_RULE.rules.some((r) => r.from.includes('video') && r.to.includes('script') && (r.roles.includes('drives') || r.roles.includes('renders')))).toBe(false)
+    expect(LINK_RULE.rules.some((r) => r.from.includes('video') && r.to.includes('script') && r.roles.includes('input'))).toBe(true)
   })
   it('lets a text on the canvas feed a generating node as a note, once per node, and only a Brand board or a Brand Clan feed a text (owner 2026-10-16; UAT round 4 S2-2; Brand Clan links, owner 2026-11-30)', () => {
     const row = LINK_RULE.rules.find((r) => r.from.includes('text'))

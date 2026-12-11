@@ -4,7 +4,7 @@
 import type { AssetRef, Id, JobInputRef, JobShot, NamedRef, ProductionDocument, Ratio, RefRole, Shot } from '../contracts/types'
 import type { JobCtx, UiState } from '../doc/ui'
 import { KEY_EXTRAS, MENTION, needsFront, NoFrontError } from '../lib/names'
-import { scopeOf, type ScopeItem } from '../model/scope'
+import { scopeOf, type FilmFrame, type ScopeItem } from '../model/scope'
 import { beatsOf, jobsList, refName, refNamed, refsList, shotName, shotSubjects } from '../model/selectors'
 import type { Relay } from '../relay'
 import { assetRef } from './assets'
@@ -96,6 +96,52 @@ export async function assetInput(relay: Relay, doc: ProductionDocument, it: Scop
   return { id: it.id, role, ...(it.label ? { label: it.label.slice(0, 120) } : {}), kind, asset: await assetRef(relay, it.asset) }
 }
 
+/** The pictures one request carries at most (relay-api JobInput.refs maxItems). */
+export const REQUEST_REFS_MAX = 14
+
+/** A Film frame offered to a job: the frame, and the linked Film (or ad render) it came in through. */
+export interface FrameOffer { frame: FilmFrame; item: ScopeItem }
+
+/**
+ * The Film frames a scope offers (features/pt-link-anything.clan, owner 2026-12-10: Claude decides how many of a Film's
+ * frames to use): every chosen shot frame of each linked Film, or of the film an ad render is of, each picture once, in
+ * the order they come in and each Film's shot order, so the frames nearest a Film's start are offered first.
+ */
+export function offeredFrames(doc: ProductionDocument, items: readonly ScopeItem[]): FrameOffer[] {
+  const out: FrameOffer[] = []
+  const seen = new Set<string>()
+  for (const item of items) {
+    if ((item.kind !== 'video' && item.kind !== 'render') || item.via === 'mention') continue
+    for (const frame of item.frames ?? []) {
+      // Only pictures: never a render's mp4 or anything that is not an image.
+      if (seen.has(frame.asset) || (doc.assets?.[frame.asset] && doc.assets[frame.asset].kind !== 'image')) continue
+      seen.add(frame.asset)
+      out.push({ frame, item })
+    }
+  }
+  return out
+}
+
+/** "Film · First Light · shot 2": what Claude and History call an offered frame. */
+export function frameLabel(doc: ProductionDocument, o: FrameOffer): string {
+  const film = o.item.kind === 'render' ? doc.videos?.[doc.renders?.[o.item.id]?.video_id ?? '']?.title : doc.videos?.[o.item.id]?.title
+  const name = film?.trim() && film.trim().toLowerCase() !== 'film' && film.trim().toLowerCase() !== 'video' ? `Film · ${film.trim()}` : 'Film'
+  return `${name} · shot ${o.frame.n}`.slice(0, 60)
+}
+
+/**
+ * Offered Film frames as job refs: each `optional`, a composition picture with its label, filling only the room left under
+ * `room` after what the job already carries (`have`: its pictures by sha256), so the person's own references always go
+ * first and are never dropped for a Film frame. The relay's fit_refs and Dex's reason rule cut them to what the routed
+ * model takes (director.py _hold_refs: an optional ref goes only with a reason in `added`).
+ */
+export async function frameRefs(relay: Relay, doc: ProductionDocument, offers: readonly FrameOffer[], have: ReadonlySet<string>, room: number): Promise<JobInputRef[]> {
+  const picked = offers.filter((o) => !have.has(o.frame.asset)).slice(0, Math.max(0, room))
+  return Promise.all(picked.map(async (o) => ({
+    id: o.frame.id, role: 'composition' as const, label: frameLabel(doc, o), kind: 'generated' as const, asset: await assetRef(relay, o.frame.asset), optional: true as const,
+  })))
+}
+
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 /** Where a shot's picture comes from (owner 2026-10-15, features/canvas-nodes.clan): its words name it
@@ -143,13 +189,22 @@ export function shotRefSet(doc: ProductionDocument, shot: Shot, text = '', decli
 }
 
 /** A shot's refs plus any name written in the participant's words (the relay must have each one).
- *  `offer` (a frame or a clip): the storyboard's other pictures go too, marked optional (shotRefSet). */
+ *  `offer` (a frame or a clip): the storyboard's other pictures go too, marked optional (shotRefSet), then the chosen
+ *  frames of a Film linked into the storyboard or up its chain, optional too, in the room left under 14
+ *  (features/pt-link-anything.clan). Off ("Claude may add pictures" off in the send tray): only what is asked for. */
 export async function refsFor(relay: Relay, doc: ProductionDocument, shot: Shot, text?: string, opts: { offer?: boolean; declined?: readonly Id[] } = {}): Promise<JobInputRef[]> {
   const set = shotRefSet(doc, shot, text ?? '', opts.declined).filter((x) => opts.offer || x.from !== 'offered')
   const out: JobInputRef[] = []
   for (const { ref, from } of set) out.push({ ...await namedInput(relay, doc, ref), ...(from === 'offered' ? { optional: true as const } : {}) })
+  if (!opts.offer || !shot.storyboard_id || !doc.storyboards[shot.storyboard_id]) return out
+  const scope = [...scopeOf(doc, shot.id), ...scopeOf(doc, shot.storyboard_id)]
+  out.push(...await frameRefs(relay, doc, offeredFrames(doc, scope), new Set(out.map((r) => r.asset.sha256)), REQUEST_REFS_MAX - out.length))
   return out
 }
+
+/** Whether jobs may offer Claude pictures nobody asked for (the send tray's "Claude may add pictures"; doc/ui.ts AppUi):
+ *  on unless the person turned it off. */
+export const mayOfferPictures = (ui: Pick<UiState, 'mayAddPictures'> | undefined): boolean => ui?.mayAddPictures !== false
 
 /** Every named picture, for the shot list: the director picks the names each shot shows. */
 export async function allNamed(relay: Relay, doc: ProductionDocument, keep: (r: NamedRef) => boolean = () => true): Promise<JobInputRef[]> {

@@ -206,6 +206,19 @@ suite_frontend() {
 suite_desktop() {
   cargo check -q -p clan-app
 }
+# The deck suite runs across the machine's cores (pytest-xdist) when it has four or more: about 3,200 tests, ~10 min on one
+# core, ~1-2 min on twelve. --dist loadfile keeps each test file on one worker. Capped at 12 workers so the timing-sensitive
+# server tests keep headroom. CHECK_SERIAL=1 runs it on one core as before. Plain bash 3 (macOS) syntax.
+deck_pytest() {
+  local n
+  n=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 1)
+  if [[ "${CHECK_SERIAL:-}" == "1" || "$n" -lt 4 ]]; then
+    uv run -q --no-project --python 3.12 "${PY_ENGINE_DEPS[@]}" python -m pytest "$@"
+    return
+  fi
+  n=$(( n - 2 )); if (( n > 12 )); then n=12; fi
+  uv run -q --no-project --python 3.12 "${PY_ENGINE_DEPS[@]}" --with pytest-xdist python -m pytest -n "$n" --dist loadfile "$@"
+}
 suite_engine() {
   ( cd engine/rag && BRIEF_TESTS_OFFLINE=1 uv run -q --no-project --python 3.12 "${PY_ENGINE_DEPS[@]}" python -m pytest -q -p no:cacheprovider ) &&
   ( cd engine && DECK_SKIP_GUARD=1 uv run -q --no-project --python 3.12 "${PY_ENGINE_DEPS[@]}" --with jsonschema python -m pytest -q -p no:cacheprovider -p pytest_skipguard visuals/tests ) &&
@@ -213,12 +226,12 @@ suite_engine() {
   ( cd mock-agent && uv run -q --no-project --python 3.12 "${PY_ENGINE_DEPS[@]}" python -m pytest -q -p no:cacheprovider ) &&
   ( cd engine && BRIEF_TESTS_OFFLINE=1 PYTHONPATH=. uv run -q --no-project --python 3.12 "${PY_ENGINE_DEPS[@]}" python -m pytest -q -p no:cacheprovider territory/tests ) &&
   ( cd engine && uv run -q --no-project --python 3.12 "${PY_ENGINE_DEPS[@]}" python -c "$PY_DECK_IMPORTS" ) &&
-  ( cd engine && PYTHONPATH=. BRIEF_TESTS_OFFLINE=1 DECK_SKIP_GUARD=1 DECK_REQUIRE_SOFFICE=1 uv run -q --no-project --python 3.12 "${PY_ENGINE_DEPS[@]}" python -m pytest -q -p no:cacheprovider -p pytest_skipguard deck/tests )
+  ( cd engine && PYTHONPATH=. BRIEF_TESTS_OFFLINE=1 DECK_SKIP_GUARD=1 DECK_REQUIRE_SOFFICE=1 deck_pytest -q -p no:cacheprovider -p pytest_skipguard deck/tests )
 }
 # ADVISORY: the deck suite as production runs it (all ten DECK_* flags at their defaults). Always exits 0; read the output.
 suite_deck-flags-on() {
   echo "ADVISORY (non-blocking): deck suite with DECK_FLAGS=prod; see engine/deck/tests/FLAGS_ON_TRIAGE.md"
-  ( cd engine && DECK_FLAGS=prod PYTHONPATH=. BRIEF_TESTS_OFFLINE=1 uv run -q --no-project --python 3.12 "${PY_ENGINE_DEPS[@]}" python -m pytest -q -p no:cacheprovider -rf deck/tests ) ||
+  ( cd engine && DECK_FLAGS=prod PYTHONPATH=. BRIEF_TESTS_OFFLINE=1 deck_pytest -q -p no:cacheprovider -rf deck/tests ) ||
     echo "ADVISORY: flags-on deck suite has failures (not blocking)"
   return 0
 }

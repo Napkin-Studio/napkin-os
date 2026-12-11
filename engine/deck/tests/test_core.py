@@ -133,8 +133,13 @@ def test_no_objective_in_the_inputs_means_no_objective_slide():
 
 def test_objective_is_slide_two_in_credentials_and_after_the_response_map_in_a_tender():
     """Credentials: position 2. Tender: after the response map, which stays second (compliance first); brief_restated is backup in both."""
-    # production (FINISH): a placeholder-only team slide leaves the presented story, so the third slide of the credentials deck is the next real one
-    for pid, want in (("credentials", ["title", "objective", "real_question" if spec.FINISH else "team"]), ("tender_response", ["title", "scoring", "objective"])):
+    # production (type-flows, owner 2026-12-10): the team is a credentials core slide, but one of placeholders only answers no scored criterion
+    # or must-have, so it waits in the reserve (UAT 2026-12-10) and the slide after the objective is the deck's own content; a tender
+    # presents its own line-up (criterion answers, the idea and its plan), in which the objective is an alternative filling room after the
+    # cover, and the response map waits beside the deck (the criterion answers and the requirements table carry compliance)
+    lined = spec.RESERVE
+    for pid, want in (("credentials", ["title", "objective"] if lined else ["title", "objective", "team"]),
+                      ("tender_response", ["title", "objective"] if lined else ["title", "scoring", "objective"])):
         inp = inputs.load(None, prompt_text=(TYPES / pid / "prompt.txt").read_text().strip())
         _long_doc(inp)
         st = _st(TYPES / pid)
@@ -142,8 +147,8 @@ def test_objective_is_slide_two_in_credentials_and_after_the_response_map_in_a_t
             st["a"]["requirements"] = [{"id": "r_01", "kind": "objective", "text": "Get to know the brand", "ref": "prompt:2"}] + st["a"]["requirements"]
         deck = assemble.build(inp, st, client="Ardent", project="Meeting", profile=profiles.load(pid))
         pres = _presented(deck)
-        assert pres[:3] == want and "brief_restated" not in pres, pid
-        assert deck["slides"][validate.presented(deck)[1 if pid == "credentials" else 2]]["type"] == "objective"
+        assert pres[:len(want)] == want and "brief_restated" not in pres, pid
+        assert deck["slides"][validate.presented(deck)[1 if pid == "credentials" or lined else 2]]["type"] == "objective"
 
 
 def test_objective_quant_warns_unless_the_first_three_slides_quantify_the_objective():
@@ -271,7 +276,9 @@ def test_a_tender_holds_to_the_limit_written_in_its_prompt():
     st["a"]["rules"] = []   # the stage a rule is gone: the prompt still says it
     assert assemble.stated_limit(inp)["max_slides"] == 20
     deck = assemble.build(_long_doc(inp), st, client="Harbour", project="Recycling", profile=profiles.load("tender_response"))
-    assert deck["meta"]["length"] == {"max_slides": 20, "minutes": 30, "source": "the prompt's stated limit"}
+    # deck-pdftender: the tender follows its stated limit within the type's cap (18); the stated figure is kept beside it
+    ln = deck["meta"]["length"]
+    assert (ln["max_slides"], ln["stated"], ln["follows_stated"], ln["minutes"], ln["source"]) == (18, 20, True, 30, "the prompt's stated limit")
     assert len(validate.presented(deck)) <= 20
 
 
@@ -281,7 +288,8 @@ def test_a_prompt_only_build_is_a_sketch_of_at_most_ten_slides_and_the_cover_say
         inp = inputs.load(None, prompt_text=(TYPES / pid / "prompt.txt").read_text().strip())
         deck = assemble.build(inp, _st(TYPES / pid), client="Client", project="Project", profile=profiles.load(pid))
         pres = validate.presented(deck)
-        assert len(pres) <= spec.SKETCH_MAX_SLIDES == 10, pid
+        # deck-pdftender: a tender whose prompt states its own limit follows that limit within its cap, not the sketch cap
+        assert len(pres) <= (deck["meta"]["length"]["max_slides"] if pid == "tender_response" else spec.SKETCH_MAX_SLIDES) and spec.SKETCH_MAX_SLIDES == 10, pid
         cover = deck["slides"][pres[0]]
         if spec.FINISH:   # production: nothing for the agency is printed on a slide; the sketch label is the cover's speaker note
             assert spec.SKETCH_LABEL in cover["notes"] and not any(b.get("text") == spec.SKETCH_LABEL for b in cover["blocks"]), pid
@@ -554,3 +562,25 @@ def test_the_objective_slide_does_not_promise_a_number_when_the_objective_has_no
     assert soft["title"] == "What has to change"
     hard = assemble._objective_slide(inp, [{"text": "Behavioural: Cut use by 5%", "refs": ["brief:objectives.behavioural"]}])
     assert hard["title"] == "What has to change, by how much and by when"
+
+
+def test_a_sketch_honours_the_persons_own_count_and_says_why_it_presents_fewer():
+    """UAT G6 34: an investor prompt with 'Make it a 12-slide deck.' presented 8 with no word why. A story shorter than the person's own
+    count says why (the material, or a sketch's cap), with what waits in Held back."""
+    prof = profiles.load("investor_seed")
+    inp = inputs.load(None, prompt_text="Fenwick Labs is raising a seed round. Make it a 12-slide deck.")
+    L = assemble._length_for(prof, [], [], inp, True)
+    assert L["person_asked"] == 12
+    assert assemble.short_of_asked({"target": 12, "limit": 15, "source": "the deck aims at 12"}, 10, [], 12, sketch=True) == (
+        "12 slides were asked for; 10 are presented, because a deck built from a short prompt alone presents at most 10: attach the brief "
+        "or documents for more.")
+    reserve = [{"type": "why_now", "title": "The change that makes this possible now.", "held": "to_supply"},
+               {"type": "questions", "title": "Questions only the founders can answer", "held": "backup"}]
+    pr = {"target": 12, "limit": 15, "source": "the prompt's stated limit"}
+    assert assemble.short_of_asked(pr, 8, reserve) == ("12 slides were asked for; 8 are presented, because the inputs give material for 8. "
+                                                       "Held back: The change that makes this possible now (waits for what only you can give); "
+                                                       "Questions only the founders can answer (kept as backup).")
+    assert assemble.short_of_asked(pr, 12, reserve) is None
+    assert assemble.short_of_asked({**pr, "source": "the deck aims at 12"}, 8, reserve) is None   # nobody asked: the type's own aim
+    assert assemble.short_of_asked({**pr, "source": "the deck aims at 12"}, 8, reserve, 12).startswith("12 slides were asked for; 8 are")
+    assert assemble.short_of_asked({"target": 10, "asked": 10, "limit": 15, "source": "asked for"}, 9, []).startswith("10 slides were asked for; 9")

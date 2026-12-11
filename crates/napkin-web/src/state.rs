@@ -202,6 +202,11 @@ pub struct Flags {
     /// computed from the members as it is read (`napkin_host::view`), set
     /// process-wide by `flags::apply_process_wide`.
     pub slim_summary: bool,
+    /// Guided tours: `/api/me/tours` answers, and the shell may start a tour (`tours.rs`).
+    pub tours: bool,
+    /// The Decisions panel reads the story (`/story`, features/decisions-panel-plain.clan), built in the
+    /// background lane when a document opens or changes.
+    pub decisions_story: bool,
 }
 
 pub struct AppCtx {

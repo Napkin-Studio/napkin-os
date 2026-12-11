@@ -602,8 +602,9 @@ locals {
     var.territory_enabled ? [{ sourceVolume = "territory", containerPath = local.territory_dir }] : [],
   )
 
-  # The deck engine (engine/deck/Dockerfile): live (paid, capped), Claude on Bedrock with the task role, the PowerPoint
-  # and web deck without LibreOffice (the PDF is printed by napkin-web from deck.html). Pictures stay off by default.
+  # The deck engine (engine/deck/Dockerfile): live (paid, capped), Claude on Bedrock with the task role. deck_render web: the
+  # PowerPoint and web deck without LibreOffice (the PDF is printed by napkin-web from deck.html); auto: the image's LibreOffice
+  # draws the deck, so the rendered-slide QA and the repair loop run. Pictures stay off by default; each one is checked by deck_guard.
   deck_environment = {
     NAPKIN_DECK_PORT           = tostring(local.deck_port)
     NAPKIN_DECK_DATA           = local.deck_dir
@@ -611,7 +612,8 @@ locals {
     NAPKIN_DECK_MAX_USD        = var.deck_max_usd
     NAPKIN_MODEL_API           = "bedrock"
     NAPKIN_MODEL_REGION        = var.region
-    NAPKIN_DECK_RENDER         = "web"
+    NAPKIN_DECK_RENDER         = var.deck_render
+    NAPKIN_DECK_GUARD          = var.deck_guard
     NAPKIN_DECK_IMAGES         = var.deck_images ? "1" : "0"
     NAPKIN_DECK_IMAGES_MAX_USD = var.deck_images_max_usd
     AWS_DEFAULT_REGION         = var.region

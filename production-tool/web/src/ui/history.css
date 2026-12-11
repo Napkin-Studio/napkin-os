@@ -51,3 +51,6 @@
 .storenote.conflict b { font-weight: 700; }
 .storenote.conflict .row { flex-shrink: 0; }
 .conflict-error { color: var(--danger); font-weight: 600; }
+/* What Claude did with the pictures a job offered it (features/pt-link-anything.clan). */
+.history-added-head { color: var(--ink2); font-weight: 600; }
+.history-added ul { margin-top: 4px; }

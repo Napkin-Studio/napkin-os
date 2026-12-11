@@ -114,10 +114,14 @@ test('the speaker notes by hand: a words entry on sNN.notes with what was there;
 
 test('Built from, Why this slide and Layout read the whole slide', () => {
   const d = doc()
-  assert.deepEqual(plain(S.builtFrom(d, 's02')), { sources: [{ where: 'A research finding', text: '3 in 5 shoppers keep a glass jar for a year.' }], missing: 0, figures: 2, untraced: ['Refills up 20% in a year.'] })
+  assert.deepEqual(plain(S.builtFrom(d, 's02')), { sources: [{ where: 'A research finding', text: '3 in 5 shoppers keep a glass jar for a year.' }], missing: 0, figures: 2, untraced: ['Refills up 20% in a year.'], cites: '' })
   assert.deepEqual(plain(S.whyOf(d, 's02')), { answers: ['Make refills the habit'], section: 'The story', beat: false, added: false })
-  assert.deepEqual(plain(S.layoutOf(d, 's03')), { id: 'big_statement', name: 'Big statement', mine: false, swap: '', alternatives: [{ id: 'cards', name: 'Cards' }, { id: 'quote_led', name: 'Quote led' }] })
+  assert.deepEqual(plain(S.layoutOf(d, 's03')), { id: 'big_statement', name: 'Big statement', mine: false, swap: '', swapName: '', state: '', why: '', alternatives: [{ id: 'cards', name: 'Cards' }, { id: 'quote_led', name: 'Quote led' }] })
   assert.equal(S.layoutOf(d, 's04'), null, 'not laid out yet')
+  // UAT RT3: a route slide's section is the removed tool's name; the Booth says what it is
+  const routes = doc() as { deck: { slides: Record<string, { section?: string }> } }
+  routes.deck.slides.s02.section = 'Territories'
+  assert.equal((S.whyOf(routes, 's02') as { section: string }).section, 'The routes')
   assert.deepEqual(plain(S.layoutPatch('s03', 'cards')), { look: { layouts: { s03: 'cards' } } })
   assert.deepEqual(plain(S.layoutPatch('s03', null)), { look: { layouts: { s03: null } } })
   assert.equal(S.layoutPatch('s03', 'Not An Id'), null)
@@ -189,7 +193,7 @@ test('the slide view: actions, Built from, Why this slide, Layout, notes and His
   const v = view(m.app.innerHTML)!
   assert.equal(v[1], 'slide')
   const b = v[2]
-  assert.ok(b.includes('<div class="bv-acts" data-slide-acts><button type="button" class="btn sm" data-slide-act="again" data-sid="s02" aria-expanded="false">Make this slide again…</button><button type="button" class="btn sm" data-slide-act="appendix" data-sid="s02" title="Builds the deck again; your hand edits are kept">Move to appendix</button></div>'))
+  assert.ok(b.includes('<div class="bv-acts" data-slide-acts data-tour="deck.slide-again"><button type="button" class="btn sm" data-slide-act="again" data-sid="s02" aria-expanded="false">Make this slide again…</button><button type="button" class="btn sm" data-slide-act="appendix" data-sid="s02" title="Builds the deck again; your hand edits are kept">Move to appendix</button></div>'))
   const order = ['data-slide-acts', '<h4>What it says</h4>', '<h4>Built from</h4>', '<h4>Why this slide</h4>', '<h4>Layout</h4>', '<h4>Speaker notes</h4>'].map(x => b.indexOf(x))
   assert.ok(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), order.join(','))
   assert.ok(b.includes('<p class="note" data-built-figures>2 figures on this slide; 1 with no source: “Refills up 20% in a year.”. Check it before the deck goes out.</p>'))
@@ -348,4 +352,87 @@ test('the page’s small rules: narrow Booth, reduced motion, fading steps, visi
   const r = mount(doc({ run: { state: 'done', stages: [], gate: null, approvals: {}, mode: 'replay' } }))
   r.click({ slide: 's02' })
   assert.ok(view(r.app.innerHTML)![2].includes('<p class="note u-small" data-why-off>Writing a slide again needs the deck builder, and this deck is a saved example that does not change.</p>'))
+})
+
+// ── G3 61/62/65: each change carries the slide's identity (deck.meta.slide_keys); a renumbering never orphans it ──
+test('G3: edits, Make this slide again and moves follow their slide when the slides are renumbered; one not applied is listed with why', () => {
+  const B = vm.runInNewContext(`${logicRun}; DeckBooth`) as Fx
+  const d = doc()
+  d.deck.meta.slide_keys = { s01: 'kcover', s02: 'kjars', s03: 'kkeep', s04: 'kclose' }
+  const again = S.againPatch(d, 's03', 'shorter', BY, AT).review.edits[0]
+  assert.equal(again.slide_key, 'kkeep', 'the ask names the slide by its identity too')
+  const words = B.editPatch(d, 's02.b1', 'words', { before: 'Refills up 20% in a year.', after: 'Refills up 20% this year.' }, BY, AT, 'ed_w').review.edits[0]
+  assert.equal(words.slide_key, 'kjars')
+  assert.equal(S.appendixPatch(d, 's03', 'appendix', BY, AT).review.appendix[0].slide_key, 'kkeep')
+  // the next build: a held-back slide came in at s02, so every slide after it moved down one
+  const n = doc()
+  n.deck.order = ['s01', 's02', 's03', 's04', 's05']
+  n.deck.slides = { s01: d.deck.slides.s01, s02: slide('proof', 'Made at your request'), s03: d.deck.slides.s02, s04: d.deck.slides.s03, s05: d.deck.slides.s04 }
+  n.deck.meta.slide_keys = { s01: 'kcover', s02: 'knew', s03: 'kjars', s04: 'kkeep', s05: 'kclose' }
+  n.deck.meta.slide_again = [{ id: again.id, slide: 's04', status: 'done', message: 'Written again', before: {}, after: { b0: 'x' } }]
+  const gone = { ...words, id: 'ed_gone', slide_key: 'kmovedout' }
+  n.review = { edits: [again, words, gone] }
+  n.deck.meta.slide_edits = { applied: [words.id], skipped: [{ id: 'ed_gone', part: 's02.b1', why: 'the slide it was made on is not in the deck now (moved out or held back): bring the slide back and the change is applied again' }] }
+  assert.equal(B.partNow(n, 's03.b1').text, 'Refills up 20% this year.', 'the words are on the slide they were made on')
+  assert.equal(B.partNow(n, 's02.b1').text, null, 'never on the slide that took its place')
+  assert.equal(S.againRows(n, 's04').undoable, again.id, 'Make this slide again keeps its Undo')
+  assert.ok(S.history(n, 's04').some((r: Fx) => /Made this slide again/.test(r.text)), 'and its History row')
+  const na = plain(S.notApplied(n))
+  assert.equal(na.length, 1)
+  assert.equal(na[0].where, 'A slide no longer in the deck')
+  assert.match(na[0].why, /not in the deck now/)
+})
+
+test('G3 62: an older Make this slide again (no slide_key) is found on the slide the build found it on', () => {
+  const d = doc()
+  d.review = { edits: [{ id: 'ed_old', part: 's04', op: 'slide_again', before: 'People who keep things', after: '', base_sha: '', note: 'lead with it', by: BY, at: AT }] }
+  d.deck.meta.slide_again = [{ id: 'ed_old', slide: 's03', status: 'done', message: 'Written again', before: { b0: 'a' }, after: { b0: 'b' } }]
+  assert.equal(S.againRows(d, 's03').undoable, 'ed_old')
+  assert.equal(S.againRows(d, 's04').rows.length, 0)
+  assert.ok(S.history(d, 's03').some((r: Fx) => /Made this slide again/.test(r.text)))
+})
+
+test('G3 57: a layout pick is a change until a build draws it, follows its slide, and a refused one says why', () => {
+  const d = doc()
+  d.deck.meta.slide_keys = { s01: 'kcover', s02: 'kjars', s03: 'kkeep', s04: 'kclose' }
+  d.deck.meta.built_review = { edits: [], rewrites: [], appendix: [] }
+  assert.deepEqual(plain(S.layoutPatch('s03', 'cards', d)), { look: { layouts: { s03: 'cards' }, layout_keys: { s03: 'kkeep' } } })
+  d.look = { layouts: { s03: 'cards' }, layout_keys: { s03: 'kkeep' } }
+  const l = S.layoutOf(d, 's03')
+  assert.equal(l.state, 'waiting')
+  assert.equal(l.mine, false, 'not drawn in it yet: never "your pick" on the layout it is drawn in')
+  assert.equal(S.unbuilt(d).total, 1, 'counted as a change not in the files yet')
+  d.deck.slides.s03.layout = { id: 'cards', chosen_by: 'person', alternatives: [] }
+  assert.equal(S.layoutOf(d, 's03').state, '')
+  assert.equal(S.unbuilt(d).total, 0)
+  d.deck.slides.s03.layout = { id: 'big_statement', chosen_by: 'plan', alternatives: [] }
+  d.deck.meta.layout_picks = { s03: { id: 'cards', status: 'refused', why: 'this slide\'s words do not fit that layout' } }
+  assert.equal(S.layoutOf(d, 's03').state, 'refused')
+  assert.equal(S.unbuilt(d).total, 0, 'a refused pick is said, not counted for ever')
+  // renumbered: the slide is s04 now; s03 is another slide
+  d.deck.meta.slide_keys = { s01: 'kcover', s02: 'kjars', s03: 'knew', s04: 'kkeep' }
+  d.deck.slides.s04.layout = { id: 'big_statement', alternatives: [] }
+  assert.equal(S.layoutOf(d, 's04').swap, 'cards')
+  assert.equal(S.layoutOf(d, 's03').swap, '')
+})
+
+test('G3 66: Built from reads the refs a list point carries, and the footer\'s cites, so it never says no source on a sourced slide', () => {
+  const d = doc()
+  d.deck.slides.s03 = slide('objective', 'The goal', { footnotes: [1, 2], blocks: [{ kind: 'kv', items: [{ text: 'Cut water use 5%', refs: ['f_ab12cd'] }] }] })
+  const bf = plain(S.builtFrom(d, 's03'))
+  assert.equal(bf.sources.length, 1, 'the point\'s own source is the slide\'s')
+  assert.equal(bf.cites, '[1] [2]')
+})
+
+test('G3 48: from 761 to 1100px Review keeps the Booth beside the slide; one column only below that', () => {
+  const css = /@media \(min-width:761px\) and \(max-width:1100px\)\{([\s\S]*?)\n\}/.exec(html)
+  assert.ok(css, 'a two-column Review between 761 and 1100px')
+  assert.match(css![1], /main\.review\{grid-template-columns:minmax\(0,1fr\) minmax\(280px,320px\)\}/)
+  assert.match(css![1], /main\.review > \.rail\{grid-column:1 \/ -1/)
+  assert.ok(html.indexOf(css![0]) > html.indexOf('.start,.build,.review,.present{grid-template-columns:minmax(0,1fr)'), 'after the one-column rule, and more specific')
+})
+
+test('G3 72: pictures off says how to turn them on; no process words in why a place is empty', () => {
+  assert.match(html, /making pictures is off\/\.test\(String\(pv\.line\)\) \? ' To have the deck make them, turn on ‘Make pictures when the deck is short’/)
+  assert.ok(!html.includes('territory run'), 'no "territory run" said to the person')
 })
