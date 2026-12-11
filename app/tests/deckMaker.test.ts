@@ -8048,3 +8048,57 @@ test('the deck document is named from its client and project, never over a title
   assert.equal(L.retitle('', '', ''), false)
   assert.match(html, /nameDocument\(s\)/, 'render names the document')
 })
+
+test('UAT G2: Write the rest fresh sends the stopped build back (inputs.rest_fresh) so its stages are written again', async () => {
+  const f = fixture('failed')
+  f.run.error = { ...f.run.error, kind: 'stopped', segment: '0123abcd4567ef89' }
+  const q = proxy(reply('queued'))
+  const n = mount(f, middleware(true), {}, { apiProxy: q.apiProxy, timers: true })
+  await settle()
+  n.click({ freshRest: '1' }); await settle()
+  assert.deepEqual(plain(n.writes[0].obj), { inputs: { fresh_parts: ['story', 'idea', 'exec', 'plan', 'case'], rest_fresh: '0123abcd4567ef89' } })
+  assert.deepEqual(q.calls.map(c => c.task), ['build_deck'])
+})
+
+test('UAT final 2: a reload on a build whose write the host refused shows it failed, with Continue, not Building for ever', async () => {
+  const refused = syncReply('done', { change: { applied: false, reason: 'the schema rejects the result' } })
+  const p = proxy(refused)
+  const m = mount(buildingDoc(), middleware(true), {}, { apiProxy: p.apiProxy, timers: true })
+  await settle()
+  m.timers.filter(t => t.ms === 1200).forEach(t => t.fn()); await settle()
+  const h = m.app.innerHTML
+  assert.ok(h.includes('did not take what it wrote'), 'the reason is said')
+  assert.ok(h.includes('data-continue="1">Continue where it stopped</button>'), 'and a way on')
+  assert.equal(h.includes('data-build-attach="1">Check on the build</button>'), false, 'no longer Building')
+  assert.deepEqual(p.calls.map(c => c.task), ['sync_deck'], 'nothing more is asked by itself')
+})
+
+test('UAT G2: a hidden toast leaves the page text and the accessibility tree (Stopping no longer read after the stop)', () => {
+  assert.match(html, /\.toast\{[^}]*opacity:0;visibility:hidden;/)
+  assert.match(html, /\.toast\.on\{opacity:1;visibility:visible;/)
+})
+
+test('UAT G1: a build the host refuses for the usage limit says so in plain words and stops; nothing retries by itself', async () => {
+  const quota = { ok: false, error: 'agent quota reached for this session (400/400)' }
+  const p = proxy(quota)
+  const m = mount({ inputs: { prompt: { client: 'C', project: 'P', text: 'A deck.' } } }, middleware(true), { ptext: { value: 'A deck.' } }, { apiProxy: p.apiProxy, timers: true })
+  await settle()
+  m.click({}, 'build'); await settle()
+  const words = 'The team’s usage limit for this session is reached; try again later or ask an admin.'
+  assert.equal(m.toastEl.textContent, words)
+  const h = m.app.innerHTML
+  assert.ok(h.includes('<p class="note" data-build-refused>' + words + '</p>') && h.includes('data-continue="1">Try again</button>'))
+  assert.equal(h.includes('Not connected to this document yet'), false)
+  const before = p.calls.length
+  m.timers.splice(0).forEach(t => t.fn()); await settle()
+  assert.equal(p.calls.length, before, 'no call is made by itself')
+  // a check on a building document refused the same way: said once, never asked again by itself
+  const q = proxy(quota)
+  const n = mount(buildingDoc(), middleware(true), {}, { apiProxy: q.apiProxy, timers: true })
+  await settle()
+  n.timers.splice(0).filter(t => t.ms === 1200).forEach(t => t.fn()); await settle()   // the read on load, once
+  assert.equal(n.toastEl.textContent, words)
+  n.timers.splice(0).filter(t => t.ms !== 1200).forEach(t => t.fn()); await settle()
+  assert.deepEqual(q.calls.map(c => c.task), ['sync_deck'])
+  assert.ok(n.app.innerHTML.includes(words))
+})
