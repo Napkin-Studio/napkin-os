@@ -1,0 +1,5 @@
+{
+ "version": "director.v20",
+ "model": "eu.anthropic.claude-opus-5-5",
+ "reply": "{\"op\": \"clip\", \"question\": null, \"providerJob\": {\"provider\": \"runway\", \"model\": \"veo3.1\", \"prompt\": \"Medium shot, the camera pushes in slowly. Maeve pours the tea at the kitchen table by the window. Strong black tea flows from a brown clay teapot; a small terrier waits at her feet, looking up hopefully. Soft daylight from the window. No text, captions, subtitles or speech bubbles.\", \"refs\": [], \"durationS\": 6, \"audio\": false, \"ratio\": \"1280:720\"}, \"rationale\": \"There's no frame and no character ref, so Veo makes the shot from words alone. The terrier comes from the linked note and the clay teapot from the product sheet. It's a slow push-in, 6 s, with no audio.\", \"confidence\": 0.82}"
+}

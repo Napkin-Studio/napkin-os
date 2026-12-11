@@ -61,6 +61,15 @@ blue (one picture), a clip its first frame, a frame @anchor and @previous; a cas
 thing, never "make it…", and never the tint), max_shot (no shot past `max_shot_s`), continuity (the sheet names each of
 `continuity`), auto_pick (a candidate is picked) and picked_said (the rationale starts "Picked "). Not recorded: fixtures
 and checks only, recorded on the owner's say (`record director.v19 --model opus`); `score` lists them as unrecorded.
+
+Each job reads enough of what is linked (features/pt-context-budgets.clan, `since` director.v20): linked notes come as
+context items titled "Linked note" (direction Dex follows, never copies), a clip reads the linked documents, and the relay
+takes on-screen copy out of what an image or video job reads. Checks: no_onscreen_copy (none of the case's copy lines,
+an end line or a slogan, in the prompt: the 2026-12-10 Producer reference job again, and a frame under a brief whose
+mandatory is the end line), doc_used (a fact of the linked document shapes the clip, in some group's words) and
+no_doc_quote (no run of DOC_QUOTE_MIN characters of a document in the prompt: a copied clause, not a shared noun phrase), keeps_bans (no word a Brand Clan's imagery
+bans shown, a ban said as one ("no", "without", "clear of") keeping it, with a long Brand Clan and a document linked). Recorded once on the owner's say (`record director.v20 --model opus
+--case …`).
 """
 
 from __future__ import annotations
@@ -237,6 +246,15 @@ def answer(case: dict, data: dict, version: str, wire=None, model: str = MODELS[
         return {"error": str(e)[:300]}
 
 
+DOC_QUOTE_MIN = 30  # no_doc_quote: the shortest run of a document's words that counts as quoting it
+
+
+def _copied_run(prompt: str, source: str, n: int) -> bool:
+    """Whether `prompt` repeats `n` or more characters of `source` word for word."""
+    grams = {source[i:i + n] for i in range(len(source) - n + 1)}
+    return any(prompt[i:i + n] in grams for i in range(len(prompt) - n + 1))
+
+
 def _words(text: str) -> str:
     return re.sub(r"\s+", " ", (text or "").lower())
 
@@ -277,6 +295,21 @@ def score(case: dict, out: dict) -> dict:
     if case.get("absolute"):
         # A fill says what is inside the area as a finished thing (director.v19), never an instruction or the tint.
         res["absolute"] = not re.match(r"\s*(?:make|change|turn|replace)\b", prompt) and not re.search(r"\b(?:blue tint|tinted|outlined)\b", prompt)
+    if case.get("no_onscreen_copy"):
+        # On-screen copy never reaches a picture or a video (since director.v20, features/pt-context-budgets.clan).
+        res["no_onscreen_copy"] = not any(w in prompt for w in case["no_onscreen_copy"])
+    if case.get("doc_used"):
+        res["doc_used"] = any(any(p in prompt for p in group) for group in case["doc_used"])
+    if case.get("no_doc_quote"):
+        # A copied clause, DOC_QUOTE_MIN characters or more of a document word for word; a shared noun phrase ("a brown
+        # clay teapot", 20 characters) is the fact used, not a quote.
+        prompt_low = (job.get("prompt") or "").lower()
+        res["no_doc_quote"] = not any(_copied_run(prompt_low, (item.get("text") or "").lower(), DOC_QUOTE_MIN)
+                                      for item in case["input"].get("context") or [] if item.get("kind") == "document")
+    if case.get("keeps_bans"):
+        # A ban said as one ("no plastic cups", "without phones") keeps it; the banned thing shown breaks it.
+        shown = re.sub(r"\b(?:no|not|never|without|nor|avoid|clear of|free of)\b[^.;:]*", "", prompt)
+        res["keeps_bans"] = not any(w in shown for w in case["keeps_bans"])
     if case.get("auto"):
         res["auto_pick"] = job.get("model") in {a["model"] for a in case["auto"]}
         res["picked_said"] = (out.get("rationale") or "").startswith("Picked ")

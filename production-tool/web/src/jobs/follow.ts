@@ -201,6 +201,9 @@ function startModels(d: ProductionDocument, config: Config, sheets?: Sheets): No
  *  the routing this participant sees (the models to start on). `steer`: wait for the update box on each
  *  frame and clip; a plan of more than one item is shown in the box first, until beginFollow. */
 export async function startFollow(deps: FrameDeps, config?: Config, opts: { steer?: boolean; scope?: FollowScope } = {}): Promise<FollowPlan> {
+  // One run at a time on a film: the Producer's (features/pt-producer.clan) until its report or a stop.
+  const producer = deps.ui.get().producer
+  if (producer && !producer.reviewing && !producer.stopped && producer.stage !== 'done') throw new Error('The Producer is making this film. Stop it first, or wait for its report.')
   const d = deps.doc.get()
   const busy = shotsInTheMaking(d, (id) => ctxOf(deps, id))
   const plan = planFor(d, opts.scope ?? { kind: 'direct' }, busy.clips, busy.frames)

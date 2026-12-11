@@ -13,9 +13,18 @@ import { osBriefSource, type BriefSource } from './os'
 import { documentPath, useUpstreamPaths, type UpstreamPaths } from './openPath'
 import { RoutePictures, RouteRows } from './RouteCard'
 import { routeNoun, routesAppName } from './routes'
+import { NodePlate } from './NodePlate'
+import { nodeTool } from './nodeTool'
+import { ResearchReport } from './ResearchCard'
 import { projectSpine, spineLines } from './spine'
 
 const OS = osBriefSource()
+
+/** What the Booth calls a node a Research node feeds: background for its jobs (it is never the node's brief). */
+function researchFeedLabel(kind: string): { title: string; sub: string } {
+  const title = feedLabel(kind as Parameters<typeof feedLabel>[0]).title
+  return { title, sub: kind === 'script' ? 'Linked: background for its jobs, carried on to its storyboard and film' : 'Linked straight: background for its jobs' }
+}
 
 export function BriefBooth({ briefId, onClose, src = OS, paths: given }: { briefId: string; onClose: () => void; src?: BriefSource; paths?: UpstreamPaths | null }) {
   const doc = useDoc()
@@ -33,6 +42,9 @@ export function BriefBooth({ briefId, onClose, src = OS, paths: given }: { brief
   const path = documentPath(b, paths)
   // A route node says its own tool: Territories, or Ideation for a board's campaign (features/pt-upstream-node-open.clan).
   const app = route ? routesAppName(b.source.app_id) : null
+  // A Research node (features/pt-upstream-node-open.clan): the Research Tool's report, background for the jobs it feeds.
+  const research = b.research
+  const kind = app ?? (research ? 'Research' : 'Brief')
   const lines = spineLines(b.spine, b.confidential)
   const feeds = briefFeeds(doc, briefId)
   const after = notice ? projectSpine(notice.read.data).spine : null
@@ -46,24 +58,24 @@ export function BriefBooth({ briefId, onClose, src = OS, paths: given }: { brief
     const now = await src.read(path)
     const n = briefNotice(b, now)
     setNotice(n)
-    if (!n) setSaid(b.source.kept === now.dataSha256 ? `Brief Maker still has the version you kept v${v} over.` : `This is the newest version: v${v}.`)
+    if (!n) setSaid(b.source.kept === now.dataSha256 ? `${research ? 'The Research Tool' : 'Brief Maker'} still has the version you kept v${v} over.` : `This is the newest version: v${v}.`)
   })
   const unlink = () => run(() => updateDoc(store, (d) => {
     for (const [id, l] of Object.entries(d.links ?? {})) if (l.from.kind === 'brief' && l.from.id === briefId) delete d.links[id]
-  }, `unlink the brief ${b.title}`, 'The person unlinked it: what it fed no longer gets the brief'))
+  }, `unlink the ${research ? 'research' : 'brief'} ${b.title}`, `The person unlinked it: what it fed no longer gets the ${research ? 'research' : 'brief'}`))
   const show = (text: string | undefined, items: string[] | undefined) =>
     items ? <ul>{items.map((x, i) => <li key={i}>{x}</li>)}</ul> : <span>{text}</span>
   return (
     <div className="bb" data-brief-booth={briefId}>
-      <div className="sp-crumb"><button type="button" onClick={onClose}>← Canvas</button><span>›</span><b>{app ?? 'Brief'}</b>{notice && <><span>›</span><b>v{v} → v{notice.read.version}</b></>}
-        <button type="button" className="x" onClick={onClose} title="Back (Esc)" aria-label="Close the brief">×</button></div>
-      <div className={`bb-src${route ? ' route' : ''}`}><span className="tab" aria-hidden="true">{app ? app.toUpperCase() : 'BRIEF'}</span>
-        <span className="t"><b>{route ? `${route.name}` : b.title || 'Brief'}</b><small>{route ? `${app} · ${b.title} · v${route.version ?? 1} · frozen here` : `Brief Maker · v${v} · frozen here`}</small></span>
-        {path && <a className="sp-btn" href={src.openUrl(path)} target="_blank" rel="noreferrer">Open in {app ?? 'Brief Maker'} ↗</a>}</div>
+      <div className="sp-crumb"><button type="button" onClick={onClose}>← Canvas</button><span>›</span><b>{kind}</b>{notice && <><span>›</span><b>v{v} → v{notice.read.version}</b></>}
+        <button type="button" className="x" onClick={onClose} title="Back (Esc)" aria-label={`Close the ${kind.toLowerCase()}`}>×</button></div>
+      <div className={`bb-src${route ? ' route' : ''}${research ? ' rs-src' : ''}`}><NodePlate tool={nodeTool(b)} />
+        <span className="t"><b>{route ? `${route.name}` : b.title || kind}</b><small>{route ? `${app} · ${b.title} · v${route.version ?? 1} · frozen here` : research ? `Research${research.client ? ` · ${research.client}` : ''} · v${v} · frozen here` : `Brief Maker · v${v} · frozen here`}</small></span>
+        {path && <a className="sp-btn" href={src.openUrl(path)} target="_blank" rel="noreferrer">Open in {app ?? (research ? 'Research' : 'Brief Maker')} ↗</a>}</div>
       {notice && after ? (
         <div className="bb-sec">
           <div className="bb-changed" role="status"><b>{notice.text}</b><span className="bb-hint">{notice.detail}</span></div>
-          <h4>Changed · {notice.changes.length}</h4>
+          {!research && <h4>Changed · {notice.changes.length}</h4>}
           {notice.changes.map((part) => {
             const was = lines.find((l) => l.part === part)
             const now = spineLines(after).find((l) => l.part === part)
@@ -72,9 +84,9 @@ export function BriefBooth({ briefId, onClose, src = OS, paths: given }: { brief
                 <span>{was && <del>{was.text ?? was.items?.join(' · ')}</del>}{was && now && <br />}{now && <ins>{now.text ?? now.items?.join(' · ')}</ins>}</span><span /></div>
             )
           })}
-          <p className="bb-hint">If you update, what this brief feeds is marked to update; the Director agent proposes the changes. Nothing re-runs by itself.</p>
+          <p className="bb-hint">{research ? 'If you update, the jobs it feeds read the newer research from then on. Nothing re-runs by itself.' : 'If you update, what this brief feeds is marked to update; the Director agent proposes the changes. Nothing re-runs by itself.'}</p>
           <div className="bb-acts">
-            <button type="button" className="btn primary" disabled={busy} onClick={() => void run(async () => { await takeNewer(store, briefId, notice.read); setNotice(null); setSaid(`Updated to v${notice.read.version}. What it feeds is marked to update.`) })}>Update to v{notice.read.version}</button>
+            <button type="button" className="btn primary" disabled={busy} onClick={() => void run(async () => { await takeNewer(store, briefId, notice.read); setNotice(null); setSaid(`Updated to v${notice.read.version}.${research ? '' : ' What it feeds is marked to update.'}`) })}>Update to v{notice.read.version}</button>
             <button type="button" className="btn" disabled={busy} onClick={() => void run(async () => { await keepVersion(store, briefId, notice.read); setNotice(null); setSaid(`Kept v${v}; recorded in Decisions.`) })}>Keep v{v}</button>
           </div>
         </div>
@@ -90,27 +102,29 @@ export function BriefBooth({ briefId, onClose, src = OS, paths: given }: { brief
             </div>
           </div>
         )}
-        <div className="bb-sec">
+        {research ? <ResearchReport node={b} /> : <div className="bb-sec">
           <h4>{route ? 'The brief it carries' : 'The spine'} <span className="r">read-only · ⓘ shows where a line came from</span></h4>
           {lines.map((l) => (
             <div key={l.part} className="spine-row"><span className="lbl">{l.label}</span>
               {l.confidential ? <span className="faint">Confidential: kept out of Napkin’s own records</span> : show(l.text, l.items)}
               <button type="button" className="src-mini" aria-label={`Where ${l.label} came from`} title={`${l.label} · ${b.title} v${v} · Brief Maker, taken ${b.source.at.slice(0, 10)}`}>ⓘ</button></div>
           ))}
-        </div>
+        </div>}
         </>
       )}
       <div className="bb-sec">
         <h4>Feeds</h4>
         {feeds.length ? feeds.map((f) => {
-          const w = feedLabel(f.kind)
+          const w = research ? researchFeedLabel(f.kind) : feedLabel(f.kind)
           return <div key={`${f.kind}:${f.id}`} className="brow"><span className="t"><b>{w.title}</b><small>{w.sub}</small></span></div>
         }) : <p className="bb-hint">Not linked yet: link it into a Script (drag from its port), and the script, its storyboard and film read it.</p>}
-        <p className="bb-hint">The Director agent gets this spine with every job it plans. The Review agent only flags a broken mandatory or don’t in Decisions, with an amber mark on the cut or size; it never blocks or asks.</p>
+        {research
+          ? <p className="bb-hint"><b>What a job reads from it:</b> the headline and the findings kept here (verified and proposed; never rejected), as a background document, the way a linked PDF goes, within each job’s budget for background. Never the facts or their sources. It never blocks a job or asks.</p>
+          : <p className="bb-hint">The Director agent gets this spine with every job it plans. The Review agent only flags a broken mandatory or don’t in Decisions, with an amber mark on the cut or size; it never blocks or asks.</p>}
       </div>
       {said && <p className="bb-hint" role="status">{said}</p>}
       <div className="bb-acts">
-        {!route && <button type="button" className="sp-btn" disabled={busy || !path} title={path ? undefined : 'Napkin has not said where this brief is yet, so it cannot be checked. Open the project from Napkin.'} onClick={() => void check()}>Check for a newer version</button>}
+        {!route && <button type="button" className="sp-btn" disabled={busy || !path} title={path ? undefined : `Napkin has not said where this ${research ? 'research' : 'brief'} is yet, so it cannot be checked. Open the project from Napkin.`} onClick={() => void check()}>Check for a newer version</button>}
         {feeds.length > 0 && <button type="button" className="sp-btn" disabled={busy} onClick={() => void unlink()}>Unlink</button>}
       </div>
     </div>

@@ -38,7 +38,8 @@ export function linkRuleFor(from: string, to: string, role: string, boardPurpose
     if (rule.board_purpose && boardPurpose !== rule.board_purpose) continue
     return { rule }
   }
-  if (from === 'video' && to !== 'format_set') return { refused: 'A video is an output; it can only be the master of a cut-down set.' }
+  // A Film feeds a script, a storyboard, a film or a sketch area as an input (features/pt-link-anything.clan), and a set as its master.
+  if (from === 'video' && !['script', 'storyboard', 'video', 'sketch', 'format_set'].includes(to)) return { refused: 'A video feeds only a script, a storyboard, a video or a sketch area, or a cut-down set as its master.' }
   if (['ref', 'document', 'brief', 'brand_clan'].includes(to)) return { refused: `Nothing feeds a ${to}: it is an input only.` }
   if (!LINK_RULE.rules.some((r) => r.from.includes(from) && r.to.includes(to))) return { refused: `A ${from} cannot feed a ${to}.` }
   return { refused: `A ${from} does not feed a ${to} as ${role}.` }

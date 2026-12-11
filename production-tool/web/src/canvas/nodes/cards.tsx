@@ -9,13 +9,17 @@
 import { compileFor, readCut } from '../../rooms/timelineModel'
 import { useContext, useState, type CSSProperties, type ReactNode } from 'react'
 import { useDoc, useJobsTick, useServices, useUi } from '../../app/context'
+import { filmInputs, flaggedFrames, producerBusy } from '../../jobs/producer'
+import { FilmPro } from './FilmPro'
+import { useProducerOn } from './useProducerOn'
+import { promptState } from '../../ui/prompt/promptFlow'
 import { discardDraft, keep as keepDraft } from '../../script/skye'
 import { draftLines } from '../../script/skyeBoothModel'
 import { cameraLabel } from '../../jobs/frameEdit'
 import { askOf } from '../../jobs/runner'
 import { planAskOn } from './planAsk'
 import { isRunning, jobAt } from '../../jobs/select'
-import { beatsOf, currentFrame, currentRender, currentTake, mainScript, mainStoryboard, mainVideo, scenesOf, scriptOfStoryboard, scriptText, shotsOf, staleList, storyboardOfScript, storyboardOfVideo, videoOfStoryboard } from '../../model/selectors'
+import { beatsOf, currentFrame, currentRender, currentTake, mainScript, mainStoryboard, mainVideo, scenesOf, scriptOfStoryboard, scriptText, shotsOf, staleList, storyboardOfScript, storyboardOfVideo, takesOf, videoOfStoryboard } from '../../model/selectors'
 import type { ProductionDocument, Shot, Suggestion } from '../../contracts/types'
 import { InputsStrip } from '../../stages/InputsStrip'
 import { isEmptyNode } from './nodes'
@@ -24,7 +28,7 @@ import { CardChromeContext, type Agent, type CardKind } from './cardChrome'
 import { useBlobUrl } from '../../ui/hooks'
 import { useProjectName } from '../../ui/useDownload'
 import { shotsWords } from '../../jobs/runs'
-import { plannedLine, planSource, stripOf } from './strip'
+import { plannedLine, planSource, STRIP_TILES, stripOf } from './strip'
 import { answerBrand, brandQuestion, NO_BRAND } from '../../jobs/briefBrand'
 import { briefOf } from '../../brief/model'
 import { LOCAL_PERSON } from '../../jobs/runner'
@@ -38,10 +42,12 @@ const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).rep
 /** A node card as the mock draws it (production-new-ui-v2 .node): a head of icon, what it is, "· its name" in small
  *  caps and its facts on the right; the body; its inputs as chips at the foot. No Open in the head: a click
  *  selects it, and the selection bar's Open (or a double-click) opens it (`openButton` puts one in the head). */
-export function Card({ icon, kind, name, meta, extra, inputs, tag, onOpen, openButton = false, children, style, className = '' }: {
+export function Card({ icon, kind, name, meta, extra, inputs, tag, made = false, onOpen, openButton = false, children, style, className = '' }: {
   icon: CardKind; kind: string; name?: string; meta?: ReactNode; extra?: ReactNode; inputs?: ReactNode
   /** An agent's question waits on this node: the amber tag on its edge ("Needs your call"; mock "ask"). */
   tag?: string
+  /** The Producer made this node and the person has not touched it yet (features/pt-producer.clan). */
+  made?: boolean
   onOpen: () => void; openButton?: boolean; children: ReactNode; style?: CSSProperties; className?: string
 }) {
   const chrome = useContext(CardChromeContext)
@@ -54,6 +60,8 @@ export function Card({ icon, kind, name, meta, extra, inputs, tag, onOpen, openB
         {name && <span className="bl-kind">· {name}</span>}
         {extra}
         <span className="pt-grow" />
+        {/* Inside the head, at the card's scale (canvas v2, owner 2026-12-11): on the edge it piled up zoomed out. */}
+        {made && !tag && <span className="bl-made">Made for you</span>}
         {meta && <span className="bl-r">{meta}</span>}
         {openButton && <button type="button" className="btn sm" onClick={onOpen}>Open</button>}
       </div>
@@ -111,9 +119,16 @@ export function ScriptCard({ id, onOpen, openButton }: { id?: string; onOpen: ()
   // The Script agent's draft fills in place on the node (owner 2026-11-18; mock canvas-filling): Keep or Discard here.
   const sceneIds = new Set(scenes.map((s) => s.id))
   const draft = Object.values(doc.suggestions ?? {}).find((s) => s.state === 'open' && s.mode === 'draft' && s.target.kind === 'scene' && sceneIds.has(s.target.id))
+  // A script the Producer wrote says so (mock producer-canvas-v2: "Stay a while · 9 lines, kept from your line").
+  const run = ui.producer ?? ui.producerLast
+  const lines = run?.lines ?? (script ? scriptText(doc, script.id).split('\n').filter((l) => l.trim()).length : 0)
+  const producerSum = run?.made.script && script && run.scriptId === script.id && lines
+    ? { title: chrome.title(script.title, 'Script', project), lines, from: filmInputs(doc, run.videoId).line ? 'line' : 'brief' } : undefined
   return (
     <Card icon="script" kind="Script" name={chrome.title(script?.title, 'Script', project)} meta={`${Math.round(script?.target_s ?? 15)} s`} onOpen={onOpen} openButton={openButton}
-      className={writing ? 'writing' : ''} tag={waiting ? 'Needs your call' : undefined} inputs={<InputsStrip nodeId={script?.id} />} style={{ height: 380 }}>
+      made={!!script && !!ui.madeForYou?.includes(script.id)}
+      className={writing ? 'writing' : ''} tag={waiting ? 'Needs your call' : undefined} inputs={<InputsStrip nodeId={script?.id} />} style={{ height: '100%' }}>
+      {producerSum && <span className="bl-sum"><b>{producerSum.title}</b> · {producerSum.lines} {producerSum.lines === 1 ? 'line' : 'lines'}, kept from your {producerSum.from}</span>}
       {draft ? <DraftOnNode sug={draft} /> : shots.length ? (
         <div className="bl-av">
           <span className="bl-avhead">Video</span><span className="bl-avhead">Audio</span>
@@ -137,7 +152,10 @@ export function ScriptCard({ id, onOpen, openButton }: { id?: string; onOpen: ()
   )
 }
 
-export function StoryboardCard({ id, onOpen, openButton }: { id?: string; onOpen: () => void; openButton?: boolean }) {
+/** A Storyboard card narrower than this shows four tiles a row, not six (canvas v2: the new 480-wide card). */
+const NARROW_STORYBOARD = 600
+
+export function StoryboardCard({ id, onOpen, openButton, width }: { id?: string; onOpen: () => void; openButton?: boolean; width?: number }) {
   useJobsTick()
   const chrome = useContext(CardChromeContext)
   const doc = useDoc()
@@ -152,20 +170,27 @@ export function StoryboardCard({ id, onOpen, openButton }: { id?: string; onOpen
   const planning = runningOn(doc, 'shot_list', 'storyboard', sb?.id)
   const asking = planAskOn(doc, sb?.id)
   const drawingIdx = shots.findIndex((s) => isRunning(doc, jobAt(doc, ui, (c) => c.for === 'frame' && c.shotId === s.id)))
-  const strip = stripOf(shots.length)
+  const tiles = width !== undefined && width < NARROW_STORYBOARD ? 4 : STRIP_TILES
+  const strip = stripOf(shots.length, tiles)
   const sbScript = sb ? scriptOfStoryboard(doc, sb.id) : undefined
   const from = planSource(sbScript ? scriptText(doc, sbScript.id) : '', !!(sb && briefOf(doc, sb.id)))
   const brandAsk = !!sb && !!brandQuestion(doc, sb.id)
+  // The frames the Producer flagged (its run, or the last one's report): outlined with CHECK (mock producer-v1).
+  const flaggedShots = flaggedFrames(doc, ui.producer ?? ui.producerLast, sb?.id)
+  // While the Producer works on this storyboard, a frame not drawn yet says when it comes (canvas v2: "After the cast").
+  const runHere = ui.producer && producerBusy(ui.producer) && ui.producer.storyboardId === sb?.id ? ui.producer : undefined
+  const waitWord = runHere ? (runHere.stage === 'frames' ? 'Next' : 'After the cast') : undefined
   // Its own name when it has one ("Cut-down · 9:16"); the main one is "Storyboard · 16:9" (mock).
   const own = sb?.title?.trim() && sb.title.trim() !== 'Storyboard' && !/^untitled/i.test(sb.title.trim()) ? sb.title.trim() : undefined
   return (
     <Card icon="storyboard" kind="Storyboard" name={own ? `${chrome.title(own, 'Storyboard', project)} · ${sb?.ratio ?? '16:9'}` : sb?.ratio ?? '16:9'}
       meta={drawingIdx >= 0 ? `drawing frame ${drawingIdx + 1} of ${shots.length}` : `${shots.length} shots · ${Math.round(total)} s`}
       extra={behind ? <span className="pt-pill warn">{behind} behind the script</span> : undefined} onOpen={onOpen} openButton={openButton}
+      made={!!sb && !!ui.madeForYou?.includes(sb.id)}
       className={planning || drawingIdx >= 0 ? 'writing' : ''} tag={asking ? 'Needs your call' : undefined} inputs={<InputsStrip nodeId={sb?.id} />} style={{ height: brandAsk ? 226 : 194 }}>
       {shots.length ? (
-        <div className="bl-strip">
-          {shots.slice(0, strip.shown).map((s, i) => <FrameTile key={s.id} shot={s} n={i + 1} drawing={i === drawingIdx} renderVersion={landedRender} />)}
+        <div className="bl-strip" style={tiles !== STRIP_TILES ? { gridTemplateColumns: `repeat(${tiles}, minmax(0, 1fr))` } : undefined}>
+          {shots.slice(0, strip.shown).map((s, i) => <FrameTile key={s.id} shot={s} n={i + 1} drawing={i === drawingIdx} renderVersion={landedRender} flagged={flaggedShots.has(s.id)} waitWord={waitWord} />)}
           {strip.more > 0 && <figure className="bl-frame bl-more" title={`${strip.more} more shots: open the Storyboard to see them all`}><span className="bl-noframe">+{strip.more}</span><figcaption>more</figcaption></figure>}
         </div>
       ) : <Start kind="storyboard" id={sb?.id} fallback={<p className="bl-excerpt faint">No shots yet · write the script, then plan shots.</p>} />}
@@ -200,13 +225,14 @@ function BrandAsk({ storyboardId }: { storyboardId: string }) {
   )
 }
 
-function FrameTile({ shot, n, drawing, renderVersion }: { shot: Shot; n: number; drawing: boolean; renderVersion?: number }) {
+function FrameTile({ shot, n, drawing, renderVersion, flagged = false, waitWord }: { shot: Shot; n: number; drawing: boolean; renderVersion?: number; flagged?: boolean; waitWord?: string }) {
   const doc = useDoc()
   const url = useBlobUrl(currentFrame(doc, shot)?.asset)
   return (
-    <figure className="bl-frame">
+    <figure className={`bl-frame ${flagged ? 'flag' : ''}`} title={flagged ? 'The Producer flagged this frame for you to check' : undefined}>
+      {flagged && <span className="bl-flagdot">Check</span>}
       {/* A frame being drawn shows the Camera agent at work, never the loader (ui-behaviour 6.5). */}
-      {url && !drawing ? <img src={url} alt="" /> : <span className={`bl-noframe ${drawing ? 'run' : ''}`} aria-label={drawing ? 'The Camera agent is drawing this frame' : shot.kind === 'end_card' ? `End card${renderVersion ? `, in ad render v${renderVersion}` : ', set in type when the ad renders'}` : undefined}>{drawing ? '' : shot.kind === 'end_card' ? renderVersion ? `End card · in render v${renderVersion}` : 'End card · set in type' : 'No frame yet'}</span>}
+      {url && !drawing ? <img src={url} alt="" /> : <span className={`bl-noframe ${drawing ? 'run' : ''}`} aria-label={drawing ? 'The Camera agent is drawing this frame' : shot.kind === 'end_card' ? `End card${renderVersion ? `, in ad render v${renderVersion}` : ', set in type when the ad renders'}` : undefined}>{drawing ? 'Drawing' : shot.kind === 'end_card' ? renderVersion ? `End card · in render v${renderVersion}` : 'End card · set in type' : waitWord ?? 'No frame yet'}</span>}
       <figcaption>{n} · {drawing ? 'drawing' : shot.kind === 'end_card' ? 'end card' : cap(cameraLabel('size', shot.camera.size))}</figcaption>
     </figure>
   )
@@ -222,7 +248,9 @@ export function VideoCard({ id, onOpen, openButton }: { id?: string; onOpen: () 
   const sb = storyboardOfVideo(doc, video?.id)
   const shots = sb ? shotsOf(doc, sb.id) : []
   const clipShots = shots.filter((s) => s.kind !== 'end_card')
-  const ready = clipShots.filter((s) => !!currentTake(doc, s.id, video?.id)).length
+  // A clip is ready once a take of it has landed, in the cut or not: in the rooms a landed take waits in the Bin until the
+  // person places it (jobs/wire.ts inCut), and the card said "Clips 0 of 4 ready" with clip 1 there (live test 2026-12-11).
+  const ready = clipShots.filter((s) => !!currentTake(doc, s.id, video?.id) || takesOf(doc, s.id).length > 0).length
   const render = video ? currentRender(doc, video.id) : undefined
   const poster = render ? undefined : shots.map((s) => currentFrame(doc, s)?.asset).find(Boolean)
   const url = useBlobUrl(poster)
@@ -244,12 +272,27 @@ export function VideoCard({ id, onOpen, openButton }: { id?: string; onOpen: () 
   // A video a script drives with no storyboard yet (mock Asks): "from Script · no storyboard".
   const fromScript = !sb && !!video && Object.values(doc.links ?? {}).some((l) => l.role === 'drives' && l.from.kind === 'script' && l.to.kind === 'video' && l.to.id === video.id)
   // Dex's ask on a video with no storyboard (3.17) is read whole: the card grows over what is below it.
-  const asking = !planning && !!video && !!chrome.PromptStart && isEmptyNode(doc, 'video', video.id) && (!sb || !!waitsOnScriptAsk(doc, video.id))
+  // What the Film's start shows (ui/prompt/promptFlow.ts promptState): it grows only when it shows something, and says
+  // "Needs your call" only for the Director agent's questions (live test 2026-12-11: the tag stayed after a line was linked
+  // and the question had gone).
+  const start = video ? promptState(doc, 'video', video.id) : null
+  // While the Producer holds this Film (from Make it for me until its box closes), the Film asks nothing: the run writes the
+  // film from what is linked (live test 2026-12-11: "Needs your call" flashed on the card right after Carry on).
+  const held = !!video && ui.producer?.videoId === video.id
+  const asking = !held && !planning && !!video && !!chrome.PromptStart && isEmptyNode(doc, 'video', video.id) && (!sb || !!waitsOnScriptAsk(doc, video.id)) && !!start
+  const question = asking && (start?.show === 'video-block' || start?.show === 'video-script')
+  // Pro mode (features/pt-producer.clan): Make it for me at the card's foot; the card grows to hold it.
+  const pro = useProducerOn() && !!video
+  const producing = !!video && ui.producer?.videoId === video.id && producerBusy(ui.producer)
   return (
     <Card icon="video" kind="Film" name={title} meta={fromScript ? 'from Script · no storyboard' : total ? `${total.toFixed(1)} s` : undefined} onOpen={onOpen} openButton={openButton}
-      className={[asking ? 'asking' : '', planning || takeRunning || clipRunning ? 'writing' : ''].filter(Boolean).join(' ')}
-      tag={asking ? 'Needs your call' : undefined} inputs={<InputsStrip nodeId={video?.id} />} style={asking ? { minHeight: 194 } : { height: 194 }}>
-      {planning ? <AtWork agent="dex" line="The Director agent is planning the shots from the script" /> : <Start kind="video" id={video?.id} fallback={
+      className={[asking ? 'asking' : '', pro ? 'pro' : '', planning || takeRunning || clipRunning || producing ? 'writing' : ''].filter(Boolean).join(' ')}
+      tag={question ? 'Needs your call' : undefined} inputs={<InputsStrip nodeId={video?.id} />}
+      // Pro mode keeps the card inside its node (live round 4: after Continue to clips it grew over the LOCATIONS title);
+      // only the Director agent's question grows it, over what is below, as before.
+      style={asking ? { minHeight: 194 } : pro ? { height: '100%', minHeight: 194 } : { height: 194 }}>
+      {/* While the Producer works the card shows its making state only (canvas v2 mock), so it stays inside its node. */}
+      {producing ? null : planning ? <AtWork agent="dex" line="The Director agent is planning the shots from the script" /> : <Start kind="video" id={video?.id} fallback={
         <div className="bl-videorow">
           <span className="bl-poster">
             {adUrl ? <video src={adUrl} muted preload="metadata" /> : url ? <img src={url} alt="" /> : null}
@@ -263,14 +306,15 @@ export function VideoCard({ id, onOpen, openButton }: { id?: string; onOpen: () 
       } />}
       {takeRunning ? <AtWork agent="wren" warm line={`The Camera agent is filming ${takeRunning} as one take`} />
         : clipRunning && <AtWork agent="wren" warm line={`The Camera agent is filming clip ${clipRunning.i + 1}`} />}
+      {pro && video && <FilmPro videoId={video.id} />}
     </Card>
   )
 }
 
 /** The card for a node: `id` is its document entity (absent: the main one of its kind). */
-export function NodeCard({ kind, id, onOpen, openButton }: { kind: CardKind; id?: string; onOpen: () => void; openButton?: boolean }) {
+export function NodeCard({ kind, id, onOpen, openButton, width }: { kind: CardKind; id?: string; onOpen: () => void; openButton?: boolean; width?: number }) {
   if (kind === 'script') return <ScriptCard id={id} onOpen={onOpen} openButton={openButton} />
-  if (kind === 'storyboard') return <StoryboardCard id={id} onOpen={onOpen} openButton={openButton} />
+  if (kind === 'storyboard') return <StoryboardCard id={id} onOpen={onOpen} openButton={openButton} width={width} />
   return <VideoCard id={id} onOpen={onOpen} openButton={openButton} />
 }
 

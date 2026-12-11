@@ -73,10 +73,14 @@ export interface AppUi {
   motion?: 'still'
   /** The Booth hidden or shown, per person in this tool (ui/booth/state.ts boothKey; features/script-freeform.clan). */
   booth?: Record<string, 'hidden' | 'shown'>
+  /** "Claude may add pictures" in the send tray (features/pt-link-anything.clan; the owner's manual mode, 2026-12-10):
+   *  false, a job sends only what the person named, linked or said, and offers Claude no other picture (a storyboard's
+   *  other references, a linked Film's frames). Absent: on. */
+  mayAddPictures?: false
 }
 
 /** The UiState fields that are the app's, not the project's. */
-const APP_UI_KEYS = ['configChoice', 'providerChoice', 'me', 'view', 'project', 'motion', 'booth'] as const satisfies readonly (keyof AppUi)[]
+const APP_UI_KEYS = ['configChoice', 'providerChoice', 'me', 'view', 'project', 'motion', 'booth', 'mayAddPictures'] as const satisfies readonly (keyof AppUi)[]
 
 /** Kept per project. */
 export interface ProjectUi {
@@ -99,6 +103,13 @@ export interface ProjectUi {
   declinedAdds?: Record<string, string[]>
   /** "Update what follows" is under way (jobs/follow.ts). */
   following?: FollowRun
+  /** "Make it for me" on a Film (Pro mode; jobs/producer.ts): the Producer's run, from Go to its report. */
+  producer?: ProducerRun
+  /** The last run, closed (Done, Close, Continue to clips): its report and flags stay until a new run starts, and the Film
+   *  card reopens it ("See the last run"). */
+  producerLast?: ProducerRun
+  /** What the Producer made that the person has not touched yet (node and board ids): tagged "Made for you". */
+  madeForYou?: string[]
   /** The person's undo and redo steps (clan-store LocalUndo), kept here so they survive a reload. */
   undo?: SerializedUndo
   /** The Script editor's choices, per script: its view, and which storyboard's shots it shows. */
@@ -170,6 +181,91 @@ export interface FollowRun {
 }
 
 export interface FollowItem { kind: 'frame' | 'clip'; shotId: string }
+
+/** Where a Producer run is (jobs/producer.ts): its stages in order, then done. */
+export type ProducerStage = 'script' | 'plan' | 'cast' | 'replan' | 'views' | 'frames' | 'done'
+
+/**
+ * One picture the Producer makes and checks (jobs/producer.ts): a reference (a person's front or view, a place's wide)
+ * or a shot's frame. Each try's job id is written here before it is sent, so a reload never makes it twice.
+ */
+export interface ProducerItem {
+  /** 'ref:<key>:<variant>' or 'frame:<shotId>'. */
+  id: string
+  kind: 'reference' | 'frame'
+  /** A reference: its name and role, the board it goes on (the frame's element id), the view when it is one. */
+  key?: string
+  variant?: string
+  role?: 'character' | 'location'
+  frameId?: string
+  view?: 'three-quarter' | 'side' | 'back'
+  /** The person or place on the continuity sheet it is of ("Maeve"). */
+  of?: string
+  /** A frame: its shot. */
+  shotId?: string
+  /** What the picture should show: the check's `expect`, and the words it was made with. */
+  expect: string
+  words?: string
+  /** Each try: the job that made it, then its check. A try that failed does not count as made again. */
+  tries: ProducerTry[]
+  /** Passed it by: the person drew this frame themselves, or the picture was taken off the canvas. */
+  skipped?: 'yours' | 'gone'
+  /** A place that shows a landmark an earlier place has (the lighthouse): that place's key. Its wide goes with this
+   *  one's job as a reference, so the landmark matches (live round 4: a white tower, then a grey stone one). */
+  withPlace?: string
+}
+
+/** One try at a picture and Claude's check of it (jobs/check.ts). */
+export interface ProducerTry {
+  job: string
+  /** The words it was made with beyond the item's own (the check's words, on the try made again). */
+  fixWords?: string
+  /** The job failed or was stopped: why. Carry on makes it again. */
+  failed?: string
+  /** The reference is named (@key_variant) on the document. */
+  named?: boolean
+  check?: string
+  verdict?: 'pass' | 'fix' | 'unverifiable'
+  problems?: string[]
+  /** The check's words to make it again with. */
+  checkWords?: string
+}
+
+export interface ProducerRun {
+  id: string
+  /** The Film it makes. */
+  videoId: string
+  startedAt: string
+  stage: ProducerStage
+  /** The panel shows the steps; nothing is made until Go. */
+  reviewing?: boolean
+  /** Stop pressed: it ends after the jobs running now. */
+  cancel?: boolean
+  /** Why it is stopping by itself, said once the jobs running now are done (Claude unavailable: live round 5). */
+  cancelWhy?: string
+  /** Stopped (Stop, or a job the relay refused): what was made stays; Carry on goes on from here. */
+  stopped?: { reason?: string }
+  storyboardId?: string
+  scriptId?: string
+  /** The Script agent's draft, the plan and the plan again: each job id, written before it is sent where it can be. */
+  scriptJob?: string
+  planJob?: string
+  replanJob?: string
+  /** Stage jobs that failed and were said (the run stopped for them once; Carry on starts them again). */
+  noted?: string[]
+  /** What the run made (not the pictures: those are `items`): a script, a storyboard, boards by purpose. */
+  made: { script?: boolean; storyboard?: boolean; boards: Partial<Record<'character' | 'location', { boardId: string; frameId: string; made: boolean }>> }
+  /** The people and places of the continuity sheet a linked picture already covered: by name, the @name used. */
+  reused: { of: string; name: string }[]
+  /** The views were listed (after the plan again), from the people's shots in it. */
+  viewsListed?: boolean
+  /** How many people and places the sheet has that the run makes pictures of. */
+  cast?: { people: number; places: number }
+  /** How many lines the script had when the run kept it: the one count the box says (planning moves a scene's words into
+   *  the shots, so the script's own lines shrink after; live test 2026-12-11 said 9 lines, then 5). */
+  lines?: number
+  items: ProducerItem[]
+}
 
 export function initialAppUi(): AppUi {
   return { configChoice: 'live', providerChoice: 'mock', view: 'home' }

@@ -66,6 +66,9 @@ export type JobPurpose =
   | { for: 'reframe'; setId: Id; key: string }
   /** Nell reads a document once (features/claude-layer.clan item 5): it lands its excerpt on the document. */
   | { for: 'read'; documentId: Id }
+  /** Claude checks a picture the Producer made (features/pt-producer.clan; jobs/check.ts): an op `frame` job that lands
+   *  nothing; the run reads its answer. Its node is the storyboard the picture is for. */
+  | { for: 'picture_check'; storyboardId: Id }
 
 export type Purpose = JobPurpose['for']
 
@@ -113,6 +116,8 @@ export function purposeNode(d: ProductionDocument, p: JobPurpose, jobId: Id): Li
     case 'run':
     case 'remake':
       return { kind: 'video', id: p.videoId }
+    case 'picture_check':
+      return { kind: 'storyboard', id: p.storyboardId }
     case 'read':
       return { kind: 'document', id: p.documentId }
     default:
@@ -147,6 +152,8 @@ export function purposeOf(j: Pick<DocJob, 'purpose' | 'node' | 'inputs'>): JobPu
       return j.node?.kind === 'video' && j.node.id ? { for: 'stitch', videoId: j.node.id } : { for: 'stitch' }
     case 'canvas':
       return { for: kind }
+    case 'picture_check':
+      return j.node?.kind === 'storyboard' ? { for: 'picture_check', storyboardId: j.node.id } : null
     case 'write':
       return j.node.kind === 'script' ? { for: 'write', scriptId: j.node.id } : { for: 'write' }
     case 'size':

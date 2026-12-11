@@ -10,6 +10,7 @@ import type { BriefNode, RouteCopy, RoutePicture } from '../contracts/types'
 import { carriesWords } from './routeNode'
 import { rightsWords, routeNoun, routesAppName } from './routes'
 import { useRoutePicture } from './useRoutePicture'
+import { NodePlate } from './NodePlate'
 
 const chipClass = (r: RoutePicture['rights']) => (!r ? 'q' : r === 'licensed' ? 'l' : '')
 
@@ -54,7 +55,8 @@ export function RouteCard({ node, openUrl, needs = false, compact = false }: { n
   const app = routesAppName(node.source.app_id)
   return (
     <div className="tn-card" data-brief={node.id} data-route={r.id}>
-      <span className="tn-tab" aria-hidden="true">{app.toUpperCase()}</span>
+      {/* Territories nodes from older projects wear Ideation's plate: Territories has none (owner 2026-12-11). */}
+      <NodePlate tool="ideation" />
       {needs && <span className="bn-needs">Needs your call</span>}
       <div className="tn-head"><b>{app} · {r.name} · v{v}</b><span title={`A copy of this ${routeNoun(node.source.app_id)} as it was at this version: it does not change when the ${app} document does`}>frozen copy</span></div>
       <div className="tn-body">

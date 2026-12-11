@@ -1,7 +1,7 @@
 // What a sketch area's links add to "What Dex will send" (ui-behaviour 3.16, item 1): the send tray
 // lists the selection, and, from scopeOf, everything linked into the sketch area. A linked reference
 // whose picture is on the canvas is sent with the sketch (its element joins the Generate); a linked text
-// goes as words (jobs/linkedText.ts) and a document with an excerpt as background (jobs/context.ts), and
+// goes as a note to follow (jobs/context.ts, a Linked note) and a document with an excerpt as background (jobs/context.ts), and
 // they say so (UAT round 1 IMG-5: the tray said a note was "not sent" while it was); the rest says why not.
 // Names typed in the words that match no reference are a row too ("1 name isn't a reference").
 // A linked key is one row naming the views that go ("@samurai · 3 views · character (linked) · sends
@@ -9,7 +9,7 @@
 
 import type { DirectorAddition, LinkEndpoint, ProductionDocument } from '../contracts/types'
 import { withBrief } from '../brief/model'
-import { shotRefSet, type ShotRefFrom } from '../jobs/select'
+import { offeredFrames, shotRefSet, type ShotRefFrom } from '../jobs/select'
 import { byOwnId, cd } from '../canvas/sceneRead'
 import type { ElementLike } from '../canvas/core/canvasAdapter'
 import { refName } from '../model/selectors'
@@ -25,7 +25,7 @@ export interface LinkedRow {
   elIds: string[]
   /** Why it is not sent, when it is not. */
   off?: string
-  /** How it goes when it goes without a canvas element: "goes as words", "goes as background". */
+  /** How it goes when it goes without a canvas element: "goes as a note to follow", "goes as background". */
   goes?: string
 }
 
@@ -38,8 +38,9 @@ export function sketchOf(els: readonly ElementLike[], ids: readonly string[]): s
   return undefined
 }
 
-/** The rows a sketch area's links add, leaving out what the selection already sends. */
-export function linkedRows(doc: ProductionDocument, sketchId: string | undefined, els: readonly ElementLike[], selected: readonly string[]): LinkedRow[] {
+/** The rows a sketch area's links add, leaving out what the selection already sends. `offer`: the tray's "Claude may add
+ *  pictures" (a linked Film's frames go only while it is on). */
+export function linkedRows(doc: ProductionDocument, sketchId: string | undefined, els: readonly ElementLike[], selected: readonly string[], offer = true): LinkedRow[] {
   if (!sketchId) return []
   const chosen = new Set(selected.flatMap((id) => {
     const c = cd(els.find((e) => e.id === id))
@@ -68,7 +69,17 @@ export function linkedRows(doc: ProductionDocument, sketchId: string | undefined
       continue
     }
     if (it.kind === 'text' && it.words?.trim()) {
-      rows.push({ key, item: it, label: `${it.label} · ${it.role} (linked)`, elIds: [], goes: 'goes as words' })
+      rows.push({ key, item: it, label: `${it.label} · ${it.role} (linked)`, elIds: [], goes: 'goes as a note to follow' })
+      continue
+    }
+    // A linked Film (or ad render) offers its chosen frames to Claude, which adds those it has a reason for
+    // (features/pt-link-anything.clan); never the video itself.
+    if (it.kind === 'video' || it.kind === 'render') {
+      const n = offeredFrames(doc, [it]).length
+      const label = `${it.label} · ${it.role} (linked)`
+      if (!n) rows.push({ key, item: it, label, elIds: [], off: 'no chosen frames yet' })
+      else if (!offer) rows.push({ key, item: it, label, elIds: [], off: 'Claude may add pictures is off' })
+      else rows.push({ key, item: it, label, elIds: [], goes: `offers ${n} ${n === 1 ? 'frame' : 'frames'}: Claude adds the ones it needs` })
       continue
     }
     if (it.kind === 'document') {

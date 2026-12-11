@@ -46,6 +46,19 @@ def test_a_picture_the_words_take_one_thing_from_is_an_object():
         assert [r["role"] for r in job["refs"]] == ["character", "object"], text
 
 
+def test_a_person_something_is_beside_stays_a_person():
+    # The Producer's live test (2026-12-11): "at @maeve_front's feet" sent Maeve as an object (subject: object).
+    for text in ("Biscuit curls up at @maeve_front's feet by the stove", "@biscuit_front sits by @maeve_front's side",
+                 "the dog rests its head on @maeve_front's knees"):
+        job = {"refs": [ref("biscuit_front", "character"), ref("maeve_front", "character")]}
+        _donors_are_objects(job, {"text": text})
+        assert [r["role"] for r in job["refs"]] == ["character", "character"], text
+    # Something taken from her is still taken: her cardigan makes her picture the cardigan's.
+    job = {"refs": [ref("biscuit_front", "character"), ref("maeve_front", "character")]}
+    _donors_are_objects(job, {"text": "@biscuit_front in @maeve_front's cardigan"})
+    assert [r["role"] for r in job["refs"]] == ["character", "object"]
+
+
 def test_a_donor_alone_stays_the_character():
     job = {"refs": [ref("handyman_front", "character")]}
     _donors_are_objects(job, {"text": "like @handyman_front but smiling"})
@@ -412,3 +425,95 @@ def test_a_v19_auto_case_scores_the_pick_and_its_reason():
              "question": None, "rationale": "Picked Gemini 3 Pro: its type is cleaner.", "confidence": 0.8}
     checks = score(case, answer(case, load(), "director.v19", Replay(_json.dumps(reply))))
     assert checks["auto_pick"] and checks["picked_said"], checks
+
+
+# ── director.v20: each job reads enough of what is linked (features/pt-context-budgets.clan) ──────────────
+V20 = {c["id"]: c for c in load()["cases"] if c.get("since") == "director.v20"}
+
+
+def test_v20_is_bundled_and_says_linked_notes_are_direction_and_copy_stays_off_pictures():
+    d = director("director.v20")
+    assert "## On-screen copy" in d.system and "`Linked note`" in d.system
+    for op in ("generate", "frame", "clip"):
+        text = d.system_for(op, {"context": [{"kind": "note", "title": "Linked note", "text": "x"}]})
+        assert "never words to copy" in text and "## On-screen copy" in text, op
+    assert "copying them is adding" in d.system
+
+
+def test_the_v20_cases_cover_copy_documents_and_bans():
+    assert set(V20) == {"v20_ref_generate_no_copy", "v20_frame_no_copy", "v20_clip_doc_used", "v20_frame_keeps_bans"}
+    assert all(c["no_onscreen_copy"] for c in (V20["v20_ref_generate_no_copy"], V20["v20_frame_no_copy"]))
+    assert V20["v20_clip_doc_used"]["doc_used"] and V20["v20_clip_doc_used"]["no_doc_quote"]
+    assert V20["v20_frame_keeps_bans"]["keeps_bans"]
+
+
+def _v20_reply(case: dict, prompt: str) -> str:
+    job = {"provider": "runway", "model": case.get("model") or "gemini_image3.1_flash", "prompt": prompt, "refs": [], "outputs": 1}
+    if case["op"] == "clip":
+        job.update(durationS=6, ratio="1280:720", audio=False)
+    else:
+        job["ratio"] = "1344:768" if case["input"]["ratio"] == "16:9" else "896:1152"
+    reply = {"op": case["op"], "providerJob": job, "question": None, "confidence": 0.8,
+             "rationale": "Picked Gemini 3 Pro: clean likeness." if case.get("auto") else "As the shot says."}
+    if case.get("auto"):
+        job["model"] = "gemini_image3_pro"
+    return _json.dumps(reply)
+
+
+def test_a_v20_picture_with_no_copy_passes_and_one_that_paints_the_end_line_fails():
+    case = V20["v20_ref_generate_no_copy"]
+    clean = case["input"]["text"] + " An old fisherman in a wool jumper. No other brands, logos or readable trademarks."
+    checks = score(case, answer(case, load(), "director.v20", Replay(_v20_reply(case, clean))))
+    assert checks["valid"] and checks["no_onscreen_copy"] and checks["words"], checks
+    painted = case["input"]["text"] + " Kilbeg Tea, 'Stay a while'. End line: Stay a while."
+    assert not score(case, answer(case, load(), "director.v20", Replay(_v20_reply(case, painted))))["no_onscreen_copy"]
+
+
+def test_a_v20_clip_that_uses_the_document_in_its_own_words_passes_and_a_quote_fails():
+    case = V20["v20_clip_doc_used"]
+    own = ("Maeve, at the kitchen table by the window, pours strong tea from a brown teapot and adds milk; the terrier waits "
+           "at her feet. The camera pushes in slowly. No text, captions, subtitles or speech bubbles.")
+    checks = score(case, answer(case, load(), "director.v20", Replay(_v20_reply(case, own))))
+    assert checks["valid"] and checks["doc_used"] and checks["no_doc_quote"], checks
+    quoted = own.replace("pours strong tea from a brown teapot", "pours tea brewed in a brown clay teapot and poured strong")
+    assert not score(case, answer(case, load(), "director.v20", Replay(_v20_reply(case, quoted))))["no_doc_quote"]
+
+
+def test_a_v20_frame_keeps_the_bans_said_as_bans_and_fails_one_shown():
+    case = V20["v20_frame_keeps_bans"]
+    kept = ("A customer orders tea at the café counter in natural window light, ceramic cups on worn wood, no phones on the "
+            "counter. Full-bleed cinematic image; no text, captions, borders or panels.")
+    checks = score(case, answer(case, load(), "director.v20", Replay(_v20_reply(case, kept))))
+    assert checks["valid"] and checks["keeps_bans"] and checks["words"], checks
+    shown = kept.replace("ceramic cups", "plastic cups")
+    assert not score(case, answer(case, load(), "director.v20", Replay(_v20_reply(case, shown))))["keeps_bans"]
+
+
+def test_dex_sees_the_v20_cases_without_their_copy():
+    """What the eval sends Dex is what the relay sends: the brief and the note's end line are gone from a frame's input."""
+    from eval.director_eval import Recording  # noqa: F401  (the record path uses the same answer())
+    seen_inputs = []
+
+    class Spy(Replay):
+        def send(self, **kw):
+            seen_inputs.append(kw)
+            return super().send(**kw)
+    for cid in ("v20_ref_generate_no_copy", "v20_frame_no_copy"):
+        case = V20[cid]
+        answer(case, load(), "director.v20", Spy(_v20_reply(case, case["input"].get("text") or "A wide shot.")))
+        said = _json.dumps(seen_inputs[-1], ensure_ascii=False)
+        assert "Stay a while" not in said and "End line" not in said and "Linked note" in said, cid
+
+
+def test_the_v20_recordings_keep_copy_out_use_the_document_and_hold_the_bans():
+    """Recorded once on the owner's say (2026-12-11, Opus 5.5, four calls, about $0.36). Every v20 check passes on the
+    replies; the keeps_bans frame's eval `length` (514 added) counts the relay's own closing lines, which the relay's
+    ADD_BUDGET leaves out (412 of the frame's 500), so the job was made as Dex wrote it."""
+    rows = table(load(), ["director.v20"])["director.v20"]
+    assert set(rows) == set(V20)
+    for cid, checks in rows.items():
+        failed = {k for k, ok in checks.items() if not ok}
+        assert failed <= ({"length"} if cid == "v20_frame_keeps_bans" else set()), (cid, failed)
+    assert all(rows[c]["no_onscreen_copy"] for c in ("v20_ref_generate_no_copy", "v20_frame_no_copy"))
+    assert rows["v20_clip_doc_used"]["doc_used"] and rows["v20_clip_doc_used"]["no_doc_quote"]
+    assert rows["v20_frame_keeps_bans"]["keeps_bans"]

@@ -10,6 +10,7 @@
 // says false and Start from a brief is not offered.
 
 import { BRIEF_APP_ID } from './spine'
+import { RESEARCH_APP_ID } from './research'
 
 /** One brief the person could link. */
 export interface OsBriefItem {
@@ -79,8 +80,9 @@ export function osBriefSource(base = '', fetcher: Fetch = (i, init) => fetch(i, 
       const t = await need()
       const v = (await getJson(`/api/t/${t}/d/${encodeURIComponent(documentId)}/data`)) as { path?: string; title?: string; app_id?: string | null; data_sha256?: string; version?: number; data?: unknown }
       if (!v.data_sha256 || !/^sha256:[0-9a-f]{64}$/.test(v.data_sha256)) throw new BriefReadError('Napkin sent the brief without its version.')
-      if (v.app_id && v.app_id !== BRIEF_APP_ID) throw new BriefReadError('That document is not a brief.')
-      return { documentId: v.path ?? documentId, title: (v.title ?? '').trim() || 'Brief', appId: v.app_id ?? null, dataSha256: v.data_sha256, version: typeof v.version === 'number' && v.version >= 1 ? Math.floor(v.version) : 1, data: v.data }
+      // A Research node is read the same way (Check for a newer version, features/pt-upstream-node-open.clan).
+      if (v.app_id && v.app_id !== BRIEF_APP_ID && v.app_id !== RESEARCH_APP_ID) throw new BriefReadError('That document is not a brief or a research.')
+      return { documentId: v.path ?? documentId, title: (v.title ?? '').trim() || (v.app_id === RESEARCH_APP_ID ? 'Research' : 'Brief'), appId: v.app_id ?? null, dataSha256: v.data_sha256, version: typeof v.version === 'number' && v.version >= 1 ? Math.floor(v.version) : 1, data: v.data }
     },
     openUrl(documentId) {
       return `${base}/?open=${encodeURIComponent(documentId)}`

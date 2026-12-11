@@ -6,7 +6,7 @@
 // under import.meta.env.DEV (main.tsx), as window.__seed; never in a build.
 
 import { newProjectData, newUlidId, ranksBetween } from '../../../clan-store/src'
-import type { Job, Mime, ProductionDocument, Shot } from '../contracts/types'
+import type { BriefNode, Job, Mime, ProductionDocument, Shot } from '../contracts/types'
 import type { Services } from '../app/context'
 import { systemUpdate } from '../doc/store'
 import { applyFrame, applyTake } from '../jobs/handlers'
@@ -14,9 +14,14 @@ import { splitHere } from '../jobs/runView'
 import { selectedFrame } from '../jobs/frames'
 import { putBlob } from '../lib/blobs'
 import { mainScript, mainStoryboard, mainVideo, shotsOf } from '../model/selectors'
-import { seedNodes, type NodeEnv } from '../canvas/nodes/nodes'
+import { elementOfEnd, seedNodes, type NodeEnv } from '../canvas/nodes/nodes'
+import { besideBox } from '../canvas/nodes/make'
+import { CARD_SIZE } from '../canvas/boards/layout'
+import type { LinkEndpoint } from '../contracts/types'
+import type { CardKind } from '../canvas/nodes/cardChrome'
 import { addBrief, newBrief } from '../brief/model'
 import { linkBrief, placeBrief } from '../brief/canvas'
+import { ROUTE_CARD } from '../brief/routeNode'
 import type { Shell } from '../projects/shell'
 import { formatRoute, scriptRoute } from '../app/route'
 
@@ -117,6 +122,16 @@ async function seedTarget(shell: Shell): Promise<void> {
 export function installSeed(shell: Shell) {
   ;(window as unknown as { __seed: unknown }).__seed = {
     frame: (opts?: SeedFrameOpts) => seedFrame(shell, opts),
+    /** Where a new node of `kind` made from `from` goes (canvas/nodes/make.ts besideBox, the flow order) and a new card's
+     *  size: the paired screenshots lay an old document out as this build would make it. */
+    beside: (from: LinkEndpoint, kind: CardKind) => {
+      const env = (window as unknown as { __canvasEnv?: NodeEnv }).__canvasEnv
+      const services = shell.get().session?.services
+      if (!env || !services) throw new Error('open a project on the canvas first')
+      const src = elementOfEnd(env.canvas.elements(), services.doc.get(), from)
+      return src ? besideBox(env.canvas.elements(), src, kind) : null
+    },
+    cardSize: (kind: CardKind) => CARD_SIZE[kind],
     /** A project open on the canvas (a new one unless one is open), for specs that drop pictures there. */
     canvas: async () => {
       await seedTarget(shell)
@@ -133,6 +148,22 @@ export function installSeed(shell: Shell) {
       const el = placeBrief(env, b.id)
       const script = mainScript(services.doc.get())
       if (script) await linkBrief(env, b.id, { kind: 'script', id: script.id }).catch(() => undefined)
+      return { briefId: b.id, elementId: el.id }
+    },
+    /** An Ideation campaign node (a route node), placed on the canvas, for the open-link spec (features/pt-upstream-node-open.clan). */
+    route: async (name = 'Already Started') => {
+      const env = (window as unknown as { __canvasEnv?: NodeEnv }).__canvasEnv
+      const services = shell.get().session?.services
+      if (!env || !services) throw new Error('open a project on the canvas first')
+      const b: BriefNode = {
+        id: newUlidId('brief'), v: 1, field_v: {}, title: 'Linea',
+        source: { document_id: 'doc-seed-board', app_id: 'ie.napkin.ideation', data_sha256: `sha256:${'a'.repeat(64)}` as BriefNode['source']['data_sha256'], taken: 1, version: 1, at: new Date().toISOString(), how: 'link' },
+        spine: {}, route: { id: 't_seed', version: 1, name, thought: 'The weekend starts at Platform 4.' },
+      }
+      await addBrief(services.doc, b)
+      const v = env.canvas.visibleBounds()
+      const el = placeBrief(env, b.id, { x: (v.minX + v.maxX) / 2, y: (v.minY + v.maxY) / 2 }, ROUTE_CARD)
+      env.canvas.select([])
       return { briefId: b.id, elementId: el.id }
     },
     /** The paired screenshots' project (features/production-new-ui.clan; the mock's "Market day"): a title, and

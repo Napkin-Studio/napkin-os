@@ -19,36 +19,23 @@ import { quoted } from '../lib/quotes'
 import { landUpdate, systemUpdate, updateDoc, type DocumentStore } from '../doc/store'
 import { scopeOf, type ScopeItem } from '../model/scope'
 import { projectSpine, spineSummary, BRIEF_APP_ID } from './spine'
+import { isResearch, isResearchNode, newResearchNode, RESEARCH_APP_ID } from './research'
 import type { OsBriefRead } from './os'
 import { jobRoute } from './routes'
+import { OP_READS } from '../contracts/load'
 
 type Doc = ProductionDocument
 
 /** The ops whose director reads the brief: draft, plan, Generate, frame, change a frame, edit a picture, take, change a
- *  clip, cut-down, sizes. The relay keeps the same list (relay/brief.py BRIEF_OPS; a relay test compares them) and cuts
- *  the spine to each op: a Generate reads its don'ts, tone and feeling, an edit inside a picture its don'ts only, and a
- *  view (the same character turned) none (features/pt-dex-context.clan). */
-export const BRIEF_OPS: readonly Op[] = ['write', 'shot_list', 'generate', 'frame', 'frame_edit', 'region_edit', 'clip', 'clip_edit', 'clip_patch', 'cutdown', 'resize']
+ *  clip, cut-down, sizes: every op of common opReads (features/pt-context-budgets.clan), which the relay cuts by too
+ *  (relay/brief.py): a Generate reads its don'ts, mandatories, tone and feeling, an edit inside a picture its don'ts only,
+ *  and a view (the same character turned) none. edit_plan is not an op: the edit planner reads it. */
+export const BRIEF_OPS: readonly Op[] = (Object.keys(OP_READS) as (Op | 'edit_plan')[]).filter((k): k is Op => k !== 'edit_plan')
 
-/** The spine parts each op's director reads, in the relay's priority order (relay/brief.py BUDGET, parts_of; a relay
- *  test compares them): what "What the X agent will send" lists (UAT 2026-11-21: Draw frame listed every part, and
- *  a frame reads only the don'ts, tone, feel, audience and mandatories). */
-const BRIEF_PARTS: Record<string, readonly BriefSpinePart[]> = {
-  write: ['mandatories', 'donts', 'proposition', 'tone', 'feel', 'audience', 'insight', 'format'],
-  shot_list: ['mandatories', 'donts', 'proposition', 'tone', 'feel', 'audience', 'format', 'insight'],
-  generate: ['donts', 'mandatories', 'tone', 'feel'],
-  frame: ['donts', 'tone', 'feel', 'audience', 'mandatories'],
-  frame_edit: ['donts', 'tone', 'feel'],
-  region_edit: ['donts'],
-  clip: ['donts', 'tone', 'feel', 'audience'],
-  clip_edit: ['donts', 'tone'],
-  clip_patch: ['donts', 'tone'],
-  cutdown: ['mandatories', 'donts', 'proposition', 'format', 'tone'],
-  // The edit planner (not an op: a region_edit with input.editPlan; features/claude-layer.clan).
-  edit_plan: ['donts', 'mandatories'],
-  // The size planner reads the whole spine (features/art-director.clan, decision B, 2026-12-06).
-  resize: ['mandatories', 'donts', 'proposition', 'tone', 'feel', 'audience', 'insight', 'format'],
-}
+/** The spine parts each op's director reads, in the relay's priority order (common opReads: its whole parts, then the ones
+ *  that share what is left): what "What the X agent will send" lists (UAT 2026-11-21: Draw frame listed every part, and a
+ *  frame reads only the don'ts, tone, feel, audience and mandatories). One table with the relay, never typed again. */
+const BRIEF_PARTS: Record<string, readonly BriefSpinePart[]> = Object.fromEntries(Object.entries(OP_READS).map(([op, r]) => [op, [...r!.brief.whole, ...r!.brief.share]]))
 
 /** The part of a spine an op's director reads (its parts only; the relay cuts them to its budget). */
 function spineForOp(spine: BriefSpine, op: Op | undefined): BriefSpine {
@@ -62,6 +49,8 @@ const named = (title: string, taken: number) => `“${title}” v${taken}`
 
 /** A new Brief node from a brief as read from the OS (not yet in the document). */
 export function newBrief(read: OsBriefRead, how: 'link' | 'spinoff', now = new Date()): BriefNode {
+  // A research is a Research node, never a brief (features/pt-upstream-node-open.clan).
+  if (read.appId === RESEARCH_APP_ID || isResearch(read.data)) return newResearchNode(read, how, now)
   const { spine, confidential } = projectSpine(read.data)
   return {
     id: newId('brief'), v: 1, field_v: {},
@@ -72,18 +61,24 @@ export function newBrief(read: OsBriefRead, how: 'link' | 'spinoff', now = new D
   }
 }
 
-/** The Brief nodes, oldest first. */
-export const briefsList = (d: Doc): BriefNode[] => Object.values(d.briefs ?? {}).sort((a, b) => (a.id < b.id ? -1 : 1))
+/** Every node from another tool (Brief, Territories, Ideation and Research nodes: the briefs map), oldest first. */
+export const upstreamNodes = (d: Doc): BriefNode[] => Object.values(d.briefs ?? {}).sort((a, b) => (a.id < b.id ? -1 : 1))
 
-/** The Brief node already made from this brief, if one is (linking the same brief twice gives the same node). */
-export const briefFromDocument = (d: Doc, documentId: string): BriefNode | undefined => briefsList(d).find((b) => b.source.document_id === documentId)
+/** The Brief nodes, oldest first: a Research node is not a brief (it has no spine, and never stands in for one). */
+export const briefsList = (d: Doc): BriefNode[] => upstreamNodes(d).filter((b) => !isResearchNode(b))
+
+/** The node already made from this document, if one is (linking the same brief twice gives the same node). */
+export const briefFromDocument = (d: Doc, documentId: string): BriefNode | undefined => upstreamNodes(d).find((b) => b.source.document_id === documentId)
 
 /** Put a Brief node in the document (a system write: the person's undo step is its card on the canvas). One decision. */
 export async function addBrief(store: DocumentStore, brief: BriefNode): Promise<BriefNode> {
   await systemUpdate(store, (d) => {
     d.briefs ??= {}
     d.briefs[brief.id] = brief
-  }, `${brief.source.how === 'spinoff' ? 'spin off' : 'link'} the brief ${named(brief.title, brief.source.version)}`, `from Brief Maker (${brief.source.document_id}): ${spineSummary(brief.spine) || 'no spine parts filled in'}`)
+  }, `${brief.source.how === 'spinoff' ? 'spin off' : 'link'} the ${brief.research ? 'research' : 'brief'} ${named(brief.title, brief.source.version)}`,
+  brief.research
+    ? `from the Research Tool (${brief.source.document_id}): ${brief.research.findings?.length ?? 0} findings kept, ${brief.research.rejected ?? 0} rejected and not copied`
+    : `from Brief Maker (${brief.source.document_id}): ${spineSummary(brief.spine) || 'no spine parts filled in'}`)
   return brief
 }
 
@@ -105,7 +100,7 @@ export interface BriefInScope {
 
 /** The brief in a node's scope, or undefined. */
 export function briefOf(d: Doc, nodeId: Id): BriefInScope | undefined {
-  const it = scopeOf(d, nodeId).find((x) => x.kind === 'brief')
+  const it = scopeOf(d, nodeId).find((x) => x.kind === 'brief' && !x.research)
   const brief = it ? d.briefs?.[it.id] : undefined
   if (!it || !brief) return undefined
   return { brief, via: it.via === 'link' ? 'link' : 'upstream', ...(it.linkId ? { linkId: it.linkId } : {}), ...(it.through ? { through: it.through } : {}), item: it }
@@ -145,7 +140,7 @@ export function sizesBriefOf(d: Doc, videoId: Id): { setId: Id; briefId: Id } | 
     return (m.kind === 'video' && m.id === videoId) || (m.kind === 'render' && d.renders?.[m.id]?.video_id === videoId)
   }).sort((a, b) => (a.id < b.id ? 1 : -1))[0]
   if (!newest) return undefined
-  const l = Object.values(d.links ?? {}).find((x) => x.role === 'brief' && x.from.kind === 'brief' && x.to.kind === 'format_set' && x.to.id === newest.id && d.briefs?.[x.from.id])
+  const l = Object.values(d.links ?? {}).find((x) => x.role === 'brief' && x.from.kind === 'brief' && x.to.kind === 'format_set' && x.to.id === newest.id && d.briefs?.[x.from.id] && !isResearchNode(d.briefs[x.from.id]))
   return l ? { setId: newest.id, briefId: l.from.id } : undefined
 }
 
@@ -349,6 +344,7 @@ export interface BriefNotice {
 
 export function briefNotice(b: BriefNode, now: OsBriefRead): BriefNotice | null {
   if (freshness(b, now) !== 'changed') return null
+  if (b.research) return { briefId: b.id, text: 'Research changed: update?', detail: `The research changed in the Research Tool${now.version === b.source.version ? '.' : ` (now v${now.version}).`}`, changes: [], read: now }
   const changes = spineChanges(b.spine, projectSpine(now.data).spine)
   const words = changes.map((p) => (p === 'donts' ? 'don’ts' : p))
   const what = !words.length
@@ -370,6 +366,21 @@ function briefReach(d: Doc, briefId: Id): LinkEndpoint[] {
   return [...out.values()]
 }
 
+/** Take the newer research (the person's decision): its copy, title and version change, one decision. A research is background
+ *  for the jobs it feeds, so nothing is marked to update. */
+async function takeNewerResearch(store: DocumentStore, before: BriefNode, now: OsBriefRead, at: Date): Promise<BriefNode | undefined> {
+  const fresh = newResearchNode(now, before.source.how, at)
+  await updateDoc(store, (d) => {
+    const b = d.briefs?.[before.id]
+    if (!b) return
+    b.title = fresh.title
+    b.research = fresh.research
+    b.source = { ...b.source, data_sha256: fresh.source.data_sha256, taken: before.source.taken + 1, version: now.version, at: at.toISOString() }
+    delete b.source.kept
+  }, `update_from_research ${named(fresh.title, now.version)}`, 'took the newer research')
+  return store.get().briefs?.[before.id]
+}
+
 /**
  * Take the newer version (the person's decision): the spine, title and version change, one decision
  * (update_from_brief), and what the brief feeds is marked out of date. Nothing is made again by itself.
@@ -377,6 +388,7 @@ function briefReach(d: Doc, briefId: Id): LinkEndpoint[] {
 export async function takeNewer(store: DocumentStore, briefId: Id, now: OsBriefRead, at = new Date()): Promise<BriefNode | undefined> {
   const before = store.get().briefs?.[briefId]
   if (!before || freshness(before, now) === 'same') return before
+  if (before.research) return takeNewerResearch(store, before, now, at)
   const { spine, confidential } = projectSpine(now.data)
   const changes = spineChanges(before.spine, spine)
   const taken = before.source.taken + 1

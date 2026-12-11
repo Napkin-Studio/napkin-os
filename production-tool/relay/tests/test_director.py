@@ -135,7 +135,7 @@ def test_agent_block_logs_the_prompt_version():
     d, _ = make(fixture("generate_runway")["reply"])
     res = run("generate_runway", d)
     block = res.agent_block
-    assert block["promptVersion"] == "director.v19" and block["model"] == "claude-haiku-4-5"
+    assert block["promptVersion"] == "director.v20" and block["model"] == "claude-haiku-4-5"
     assert block["output"] == res.output and block["rationale"] == res.output["rationale"]
     assert isinstance(block["latencyMs"], int)
 
@@ -177,11 +177,12 @@ def test_the_role_lines_are_the_contracts_verbatim():
         assert table["lighting"]["prompt_line"] in d.system_for(op), op
 
 
-def test_only_v17_v18_and_v19_are_bundled():
+def test_only_v17_to_v20_are_bundled():
     """v17 makes a palette accents and keeps @anchor's setting only in its place (pt-canvas-r3); v18 adds the no-faces
-    rule; v19 is the Claude layer (features/claude-layer.clan). v17 and v18 stay, so a rollback is a config change; the
+    rule; v19 is the Claude layer (features/claude-layer.clan); v20 reads linked notes as direction and keeps on-screen copy
+    out of pictures (features/pt-context-budgets.clan). v17 to v19 stay, so a rollback is a config change; the
     older ones went 2026-12-02 (features/pt-cleanup.clan)."""
-    assert sorted(p.name for p in PROMPTS.glob("director.v*.md")) == ["director.v17.md", "director.v18.md", "director.v19.md"]
+    assert sorted(p.name for p in PROMPTS.glob("director.v*.md")) == ["director.v17.md", "director.v18.md", "director.v19.md", "director.v20.md"]
 
 
 def test_the_prompt_puts_the_words_first_says_no_prices_and_has_a_frame_edit_section():
@@ -236,7 +237,7 @@ def test_v2_generate_follows_the_frame_text_and_names_every_ref():
     prompt = job["prompt"]
     assert "@in_1" in prompt and "@maya_texture" in prompt and "sketch provided" not in prompt
     assert "AI agent" in prompt and "material" in prompt and "2D illustration" in prompt
-    assert res.output["question"] is None and res.agent_block["promptVersion"] == "director.v19"
+    assert res.output["question"] is None and res.agent_block["promptVersion"] == "director.v20"
 
 
 # --- failures are loud -------------------------------------------------------
