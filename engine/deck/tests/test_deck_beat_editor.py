@@ -387,3 +387,12 @@ def test_a_credentials_decks_core_slides_are_presented_past_the_target(engine, m
     types = [x["type"] for x in _presented(deck)]
     assert "team" in types and "credentials" in types, types
     assert types.index("credentials") == types.index("team") + 1
+
+
+@pytest.mark.skipif(not spec.RESERVE, reason="the ten-slide target and its reserve are off (DECK_RESERVE=0)")
+def test_beats_past_the_limit_are_said_on_what_needs_you(engine, monkeypatch):
+    """RT1 43: the person's beats took the story past its limit (meta.present.past_limit) and nothing on the page's needs list said so."""
+    deck = _cred_built(engine, monkeypatch, lambda beats: beats + [{"key": None, "title": f"My point {i}"} for i in range(1, 4)])
+    assert deck["meta"]["present"].get("past_limit") == "beats"
+    lines = [x["text"] for x in deck["meta"].get("needs_you") or []]
+    assert any("storyline beats" in t and "take a beat out" in t for t in lines), lines
