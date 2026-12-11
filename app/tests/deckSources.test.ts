@@ -54,8 +54,8 @@ test('the document’s real sources, under the refs the deck engine reads, in th
   const cat = DS.catalog(doc()) as Fx[]
   const refs = cat.map(c => c.ref)
   // the brief's fields as the engine names them (an older key yields to the filled new one), a record's parts too
-  assert.deepEqual(plain(refs.filter(r => r.startsWith('brief:'))), ['brief:audience', 'brief:single_minded_proposition', 'brief:desired_response', 'brief:desired_response.do', 'brief:desired_response.feel'])
-  assert.equal(cat.find(c => c.ref === 'brief:single_minded_proposition')!.text, 'The jar you keep.')
+  assert.deepEqual(plain(refs.filter(r => r.startsWith('brief:'))), ['brief:audience', 'brief:smp', 'brief:desired_response', 'brief:desired_response.do', 'brief:desired_response.feel'])
+  assert.equal(cat.find(c => c.ref === 'brief:smp')!.text, 'The jar you keep.')
   // Research: the fact with its figure, the findings with their checked state; a rejected finding is never offered
   const fact = cat.find(c => c.ref === 'f_AB12')!
   assert.deepEqual(plain([fact.kind, fact.tool, fact.title, fact.text, fact.numbers, fact.state]), ['fact', 'research', 'Refill share', '62% (IE)', ['62'], { label: 'Medium confidence', tone: 'plain' }])
@@ -160,4 +160,25 @@ test('a cited brief field with no words in it is shown as assumed, not as a sour
   assert.match(DS.cardHtml(DS.cardOf(d, 'brief:audience')), /nsrc-chip changed[^>]*>Assumed: nothing given states it/)
   const filled = plain(DS.cardOf(d, 'brief:single_minded_proposition'))
   assert.equal(filled.state, null, 'a field with words is a plain source')
+})
+
+test('UAT G5 (95): the engine’s brief refs (brief:smp, an objective’s kind) resolve to the carried brief, never “Not in this deck any more”', () => {
+  const d = doc()
+  d.upstream.doc_brief.objectives = { attitudinal: 'Seen as current', behavioural: 'Pick up a can' }
+  d.upstream.doc_brief.tone_and_world = 'Local and warm'
+  const cards = plain(DS.cardsFor(d, ['brief:smp', 'brief:tone_world_assets', 'brief:objectives.behavioural', 'brief:audience.primary', 'brief:single_minded_proposition'])) as Fx[]
+  assert.deepEqual(cards.map(c => [c.ref, c.title, c.text, !!c.missing]), [
+    ['brief:smp', 'Single minded proposition', 'The jar you keep.', false],
+    ['brief:tone_world_assets', 'Tone and world', 'Local and warm', false],
+    ['brief:objectives.behavioural', 'Objectives · behavioural', 'Pick up a can', false],
+    ['brief:audience.primary', 'Audience', 'Households who keep things.', false],   // a part of a field written as one text: the field
+    ['brief:single_minded_proposition', 'Single minded proposition', 'The jar you keep.', false],   // the older name, attached before
+  ])
+  assert.equal(plain(DS.cardOf(d, 'brief:nothing_here')).missing, true, 'a field the brief does not hold is still said plainly')
+})
+
+test('UAT G5 (95): a slide’s Built from reads its list items’ refs (the objective slide cites per bullet)', () => {
+  const L = vm.runInNewContext(`${engine}${logicSrc}; DeckLogic`) as Fx
+  const sl = { type: 'objective', blocks: [{ kind: 'bullets', items: [{ text: 'Seen as current', refs: ['brief:objectives.attitudinal', 'req:r1'] }, { text: 'Pick up a can', refs: ['brief:objectives.behavioural'] }, 'plain'] }], claims: [] }
+  assert.deepEqual(plain(L.refsOf(sl)), ['brief:objectives.attitudinal', 'req:r1', 'brief:objectives.behavioural'])
 })

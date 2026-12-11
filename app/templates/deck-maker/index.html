@@ -1056,7 +1056,13 @@ var DeckLogic = (function () {
     function add(list) {
       (list || []).forEach(function (r) { if (!seen[r]) { seen[r] = 1; out.push(r); } });
     }
-    ((slide && slide.blocks) || []).forEach(function (b) { add(b.refs); });
+    // a list's items carry their own refs (the objective slide's bullets cite brief:objectives.<kind> and req:<id> each, the block none):
+    // UAT G5 (95) read 'No source is attached' on an objective slide built word for word from the brief
+    ((slide && slide.blocks) || []).forEach(function (b) {
+      if (!b || typeof b !== 'object') return;
+      add(b.refs);
+      (Array.isArray(b.items) ? b.items : []).forEach(function (it) { if (it && typeof it === 'object' && Array.isArray(it.refs)) add(it.refs); });
+    });
     ((slide && slide.claims) || []).forEach(function (c) { add(c.refs); });
     return out;
   }
@@ -5665,6 +5671,12 @@ var DeckSources = (function () {
   var BRIEF_IDS = ['background', 'objectives', 'audience', 'competitor_context', 'insight', 'single_minded_proposition', 'reasons_to_believe',
     'desired_response', 'tone_and_world', 'budget_and_scope', 'mandatories'];
   var BRIEF_ALIAS = { single_minded_proposition: 'smp', tone_and_world: 'tone_world_assets', budget_and_scope: 'budget_scope' };
+  /**
+   * The field's name in a ref, as the deck engine names it (engine/deck/inputs.py CLAN_FIELDS: brief:smp, brief:tone_world_assets,
+   * brief:budget_scope). UAT G5 (95): the cards were keyed by Brief Maker's longer names, so every proposition slide's brief:smp read
+   * 'Not in this deck any more' though the brief was carried whole.
+   */
+  function briefRefId(id) { return BRIEF_ALIAS[id] || id; }
   var DOC_LINES = 60;   // the lines of one document offered to attach
   var NOT_TEXT = /\.(pdf|docx|doc|pptx|ppt|xlsx|xls|key|pages|numbers|eml|png|jpg|jpeg|webp|gif|bmp)$/i;   // engine/deck/server.py _NOT_TEXT
   function words(k) { var t = str(k).replace(/[_.]+/g, ' ').replace(/\s+/g, ' ').trim(); return t ? t.charAt(0).toUpperCase() + t.slice(1) : ''; }
@@ -5779,9 +5791,9 @@ var DeckSources = (function () {
       if (b) BRIEF_IDS.forEach(function (id) {
         var k = briefKey(b.doc, id), v = k ? val(b.doc[k]) : null;
         if (!k) return;
-        out.push(entry('brief:' + id, 'brief', 'brief', 'The brief', words(id), textOf(v), { doc: b.id, docName: b.name }));
+        out.push(entry('brief:' + briefRefId(id), 'brief', 'brief', 'The brief', words(id), textOf(v), { doc: b.id, docName: b.name }));
         if (isObj(v)) Object.keys(v).forEach(function (sub) {
-          if (/^[a-z][a-z0-9_]*$/.test(sub) && textOf(v[sub])) out.push(entry('brief:' + id + '.' + sub, 'brief', 'brief', 'The brief', words(id) + ' · ' + sub.replace(/_/g, ' '), textOf(v[sub]), { doc: b.id, docName: b.name }));
+          if (/^[a-z][a-z0-9_]*$/.test(sub) && textOf(v[sub])) out.push(entry('brief:' + briefRefId(id) + '.' + sub, 'brief', 'brief', 'The brief', words(id) + ' · ' + sub.replace(/_/g, ' '), textOf(v[sub]), { doc: b.id, docName: b.name }));
         });
       });
       var r = research(x);
@@ -5849,6 +5861,13 @@ var DeckSources = (function () {
     idx = idx || index(data);
     ref = str(ref);
     if (idx[ref]) return idx[ref];
+    // a brief ref under Brief Maker's longer name (attached before the cards took the engine's), or a part of a field the brief wrote as
+    // one text: the field the brief holds, never 'Not in this deck any more' (UAT G5, 95)
+    var bf = /^brief:([a-z_]+)((?:\.[a-z0-9_]+)*)$/.exec(ref);
+    if (bf) {
+      var top = 'brief:' + briefRefId(bf[1]), whole = idx[top + bf[2]] || idx[top];
+      if (whole) { var o2 = {}; Object.keys(whole).forEach(function (k) { o2[k] = whole[k]; }); o2.ref = ref; return o2; }
+    }
     var kind = kindOf(ref), m = /^doc:([^#]+)#/.exec(ref);
     if (m && idx['doc:' + m[1]]) { var w = idx['doc:' + m[1]], o = {}; Object.keys(w).forEach(function (k) { o[k] = w[k]; }); o.ref = ref; return o; }
     var ev = isObj(data) && isObj(data.evidence) && isObj(data.evidence[ref]) ? data.evidence[ref] : null;
