@@ -1420,7 +1420,10 @@ class Server:
         except profiles.ProfileError:
             return None
         from . import lineup   # noqa: PLC0415
-        return profiles.lineup_view(prof, lineup.request_types())
+        dk = ((d.pay or {}).get("deck") or {}) if isinstance(d.pay, dict) else {}
+        have = {str(s.get("type")) for s in (dk.get("slides") or {}).values() if isinstance(s, dict)} | \
+            {str(r.get("type")) for r in dk.get("reserve") or [] if isinstance(r, dict)}   # G3 29: a type with no line-up adds what the deck lacks
+        return profiles.lineup_view(prof, lineup.request_types(), have)
 
     def guess_step(self, d: Doc) -> str | None:
         """The step under way, from which stage files exist, looking only as far as this segment goes: the first stage up to its stop
