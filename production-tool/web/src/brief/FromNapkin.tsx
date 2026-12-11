@@ -11,6 +11,7 @@ import { briefElement, linkBriefLater } from './canvas'
 import { briefFromDocument } from './model'
 import { pageBriefSource, type BriefSource, type OsBriefItem } from './os'
 import { briefChoices, offersStartFromBrief } from './start'
+import { NodePlate } from './NodePlate'
 import './brief.css'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'That brief could not be linked. Try again.')
@@ -82,7 +83,7 @@ export function BriefsFromNapkin({ env, src: given }: { env: NodeEnv | null; src
           const there = briefFromDocument(doc, b.documentId)
           return (
             <div key={b.documentId} className="fn-row">
-              <span className="tab">BRIEF</span>
+              <NodePlate tool="brief" />
               <span className="t"><b>{b.title}</b>{b.client && <small>{b.client.name}</small>}</span>
               {there
                 ? <button type="button" className="sp-btn" onClick={() => show(b)} title="This brief is on the canvas: show it">On the canvas</button>
@@ -93,7 +94,7 @@ export function BriefsFromNapkin({ env, src: given }: { env: NodeEnv | null; src
         })}
       </div>
       {said && <p className="assetd-meta" role="status">{said}{busy && waited >= 3 ? ` Napkin is still sending it (${waited} s).` : ''}</p>}
-      <p className="hint">A linked brief is a frozen copy: it stays as it is until you update it from its Booth. Research comes here in a later version.</p>
+      <p className="hint">A linked brief is a frozen copy: it stays as it is until you update it from its Booth. A research comes to the canvas when you continue in Production from the Research Tool.</p>
     </section>
   )
 }

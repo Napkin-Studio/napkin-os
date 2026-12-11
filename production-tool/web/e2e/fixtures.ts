@@ -19,7 +19,12 @@ type P = [number, number]
 /** The app's dev hooks, as the specs see them. */
 declare global {
   interface Window {
-    __seed: { frame: (o?: object) => Promise<Seeded>; storyboard: () => void; canvas: () => Promise<void> }
+    __seed: {
+      frame: (o?: object) => Promise<Seeded>; storyboard: () => void; canvas: () => Promise<void>
+      /** A node from another tool on the canvas (src/dev/seed.ts): Brief Maker's or the Research Tool's data, or an Ideation campaign. */
+      brief: (data: unknown, title?: string) => Promise<{ briefId: string; elementId: string }>
+      route: (name?: string) => Promise<{ briefId: string; elementId: string }>
+    }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     __pt: any
     __longTasks?: number[]
