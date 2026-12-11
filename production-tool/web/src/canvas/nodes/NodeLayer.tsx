@@ -662,7 +662,7 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
         const state = !source ? '' : e.id === source.id ? 'source' : 'dim'
         return (
           <div key={e.id} className={`bl-cardbox ${selected.has(e.id) ? 'selected' : ''} ${state} ${focus && !docLinks.some((l) => l.from.kind === 'brief' && l.from.id === id && l.to.kind === focus.kind && l.to.id === focus.id) ? 'ctxdim' : ''}`} data-node="brief" data-id={id}
-            style={{ left: p.x, top: p.y, width: e.width, height: e.height, transform: `scale(${view.zoom})` }}>
+            style={{ left: p.x, top: p.y, width: e.width, height: e.height, transform: `scale(${view.zoom})`, ['--nz' as string]: view.zoom } as CSSProperties}>
             <BriefCard doc={live} id={id} openUrl={briefOpenUrl(live, id, upstreamPaths)} compact={e.height < ROUTE_CARD.h - 40} />
           </div>
         )

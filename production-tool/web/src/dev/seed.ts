@@ -6,7 +6,7 @@
 // under import.meta.env.DEV (main.tsx), as window.__seed; never in a build.
 
 import { newProjectData, newUlidId, ranksBetween } from '../../../clan-store/src'
-import type { Job, Mime, ProductionDocument, Shot } from '../contracts/types'
+import type { BriefNode, Job, Mime, ProductionDocument, Shot } from '../contracts/types'
 import type { Services } from '../app/context'
 import { systemUpdate } from '../doc/store'
 import { applyFrame, applyTake } from '../jobs/handlers'
@@ -21,6 +21,7 @@ import type { LinkEndpoint } from '../contracts/types'
 import type { CardKind } from '../canvas/nodes/cardChrome'
 import { addBrief, newBrief } from '../brief/model'
 import { linkBrief, placeBrief } from '../brief/canvas'
+import { ROUTE_CARD } from '../brief/routeNode'
 import type { Shell } from '../projects/shell'
 import { formatRoute, scriptRoute } from '../app/route'
 
@@ -147,6 +148,22 @@ export function installSeed(shell: Shell) {
       const el = placeBrief(env, b.id)
       const script = mainScript(services.doc.get())
       if (script) await linkBrief(env, b.id, { kind: 'script', id: script.id }).catch(() => undefined)
+      return { briefId: b.id, elementId: el.id }
+    },
+    /** An Ideation campaign node (a route node), placed on the canvas, for the open-link spec (features/pt-upstream-node-open.clan). */
+    route: async (name = 'Already Started') => {
+      const env = (window as unknown as { __canvasEnv?: NodeEnv }).__canvasEnv
+      const services = shell.get().session?.services
+      if (!env || !services) throw new Error('open a project on the canvas first')
+      const b: BriefNode = {
+        id: newUlidId('brief'), v: 1, field_v: {}, title: 'Linea',
+        source: { document_id: 'doc-seed-board', app_id: 'ie.napkin.ideation', data_sha256: `sha256:${'a'.repeat(64)}` as BriefNode['source']['data_sha256'], taken: 1, version: 1, at: new Date().toISOString(), how: 'link' },
+        spine: {}, route: { id: 't_seed', version: 1, name, thought: 'The weekend starts at Platform 4.' },
+      }
+      await addBrief(services.doc, b)
+      const v = env.canvas.visibleBounds()
+      const el = placeBrief(env, b.id, { x: (v.minX + v.maxX) / 2, y: (v.minY + v.maxY) / 2 }, ROUTE_CARD)
+      env.canvas.select([])
       return { briefId: b.id, elementId: el.id }
     },
     /** The paired screenshots' project (features/production-new-ui.clan; the mock's "Market day"): a title, and

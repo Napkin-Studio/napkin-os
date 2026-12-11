@@ -9,6 +9,7 @@ import type { NodeEnv } from '../canvas/nodes/nodes'
 import { fitClear } from '../canvas/boards/boards'
 import { bringCarriedBrief } from './start'
 import { bringCarriedRoutes } from './routeNode'
+import { placeMissingNodes } from './canvas'
 
 export function useCarriedBrief(env: NodeEnv | null, clan: Pick<ClanStoreApi, 'spunOffFrom' | 'chain'> | null): void {
   // Once per project's store, whatever number of times the canvas environment is rebuilt.
@@ -19,6 +20,8 @@ export function useCarriedBrief(env: NodeEnv | null, clan: Pick<ClanStoreApi, 's
     clan.spunOffFrom()
       .then(async (from) => ({ made: await bringCarriedBrief(env, from), routes: await bringCarriedRoutes(env, from, from ? await clan.chain().catch(() => []) : []) }))
       .then(({ made, routes }) => {
+        // A node the document holds that this browser's canvas has no card for (saved in another browser): its card back.
+        placeMissingNodes(env)
         if (routes) return // the routes were fitted into view as they came in
         if (!made) return
         // In view clear of the tool rail, at most 100% (re-test 2b: at 1116 px the Brief landed half under the rail).

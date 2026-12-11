@@ -16,6 +16,7 @@ import { Float } from '../Float'
 import { DeepO } from './look'
 import { useLineage } from './frameData'
 import { pageBriefSource } from '../../brief/os'
+import { openInNapkin } from './openInNapkin'
 
 const DECK = 'ie.napkin.deck-maker'
 
@@ -56,7 +57,7 @@ export function FramePortals() {
     source: lineage?.source ?? null,
     linked: lineage?.linked ?? [],
     madeInto: lineage?.madeInto ?? [],
-    onOpen: (path) => window.location.assign(pageBriefSource().openUrl(path)),
+    onOpen: (path) => openInNapkin(pageBriefSource().openUrl(path)),
     targets: deckOn && saving.can ? [{ appId: DECK, name: 'Deck Maker' }] : [],
     onMake: (appId) => { if (appId === DECK) void makeDeck() },
     onLinkList: linkBrief,
