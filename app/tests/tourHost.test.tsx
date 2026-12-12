@@ -168,3 +168,15 @@ test('the pill shows during the Help step only, then the toast', () => {
   const toast = html({ here: 'welcome', state: at([{ t: 'welcome' }, { t: 'next' }, { t: 'next' }, { t: 'next' }, { t: 'next' }]) })
   assert.match(toast, /role="status" class="tour-toast" data-testid="tour-toast">That’s the tour\. Click Help \(bottom right\) anytime to see it again\.</)
 })
+
+// UAT 2026-12-12: a document opened straight away (a link, ?open=, a reload inside it) never passes through the desk,
+// so the shell's `booted` stayed false and no Help pill showed in Brief, Research, Ideation or Deck. Tours mount once the
+// desk or a document is up.
+test('tours mount once a document is open, not only once the desk has opened', async () => {
+  const { readFileSync } = await import('node:fs')
+  const app = readFileSync('src/App.tsx', 'utf8')
+  assert.match(app, /const shellUp = booted \|\| \(screen === 'app' && !!running\)/)
+  assert.match(app, /hasServer && !device && shellUp && <TourHost/)
+  assert.match(app, /const tourMayStart = shellUp && /)
+  assert.doesNotMatch(app, /&& booted && <TourHost/)
+})
