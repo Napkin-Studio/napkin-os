@@ -276,6 +276,13 @@ export interface ProducerRun {
   /** How many lines the script had when the run kept it: the one count the box says (planning moves a scene's words into
    *  the shots, so the script's own lines shrink after; live test 2026-12-11 said 9 lines, then 5). */
   lines?: number
+  /** The film's length the linked line or brief states, when the person set none (final click-through 2026-12-12: "A
+   *  20-second film" made a 15 s one): read when the run opens (jobs/producer.ts readLength), what the box says, and
+   *  written on the script, its storyboard and the Film before the script is drafted (`applied`). `read`: looked for. */
+  length?: { read: boolean; s?: number; from?: 'line' | 'brief'; applied?: boolean }
+  /** What was linked into the Film when Go was pressed (jobs/producer.ts filmInputs): what the report's "Used yours" says,
+   *  never the links as they are later (final click-through 2026-12-12). */
+  used?: { brief?: { id: string; title: string }; scriptId?: string; line?: string; pictures: string[]; brandClan?: string; more: number }
   items: ProducerItem[]
 }
 

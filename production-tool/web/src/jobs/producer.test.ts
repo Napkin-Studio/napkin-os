@@ -19,7 +19,10 @@ import { planFor, startFollow } from './follow'
 import { drawFrame, type FrameDeps } from './frames'
 import { ageOf, lookShot, names } from './looks'
 import { scopeOf } from '../model/scope'
-import { PRODUCER_STEPS } from './producer'
+import { PRODUCER_STEPS, scriptLineCount } from './producer'
+import { plannedWords } from './plan'
+import { linkInput } from '../canvas/nodes/nodes'
+import { setScriptTarget, statedSeconds } from '../script/length'
 import { CanvasController } from '../canvas/controller'
 import { producerCanvasOf } from '../canvas/producerCanvas'
 import type { El } from '../canvas/scene'
@@ -510,6 +513,101 @@ describe('the script', () => {
   })
 })
 
+describe('the film\'s length the line or brief states (final click-through 2026-12-12: "A 20-second film" made 15 s)', () => {
+  async function lineRun(words: string, before?: (store: ReturnType<typeof modelStore>, videoId: string) => Promise<void>) {
+    const store = modelStore()
+    await store.create(MAYA, 'Stay a while')
+    await store.flush()
+    await seedStages(store)
+    const videoId = mainVideo(store.get() as unknown as ProductionDocument)!.id
+    await systemUpdate(store, (d) => {
+      const t = newId('text')
+      d.texts ??= {}
+      d.texts[t] = { id: t, v: 1, field_v: {}, node: 'el_line', words }
+      const l = newId('link')
+      d.links[l] = { id: l, v: 1, field_v: {}, from: { kind: 'text', id: t }, to: { kind: 'video', id: videoId }, role: 'note' }
+    }, 'seed')
+    if (before) await before(store, videoId)
+    await store.flush()
+    let t = 1_000_000
+    const relay = new MockRelay({ renderer: { async render(req) { return [{ blob: new Blob([`${req.op}-${Math.random()}`], { type: 'image/png' }), mime: 'image/png', w: 16, h: 9 }] } }, now: () => t, delayMs: 2000, persistKey: null })
+    const ui = new SnapshotStore<UiState>(initialUi())
+    const runner = new JobRunner(relay, store, ui)
+    const deps: FrameDeps = { relay, doc: store, ui, runner }
+    wireJobs(deps)
+    off = producerCanvas.register(fakeCanvas(store))
+    openProducer(deps, videoId)
+    await flush()
+    const review = ui.get().producer!
+    await goProducer(deps)
+    const planned = () => jobsList(store.get() as unknown as ProductionDocument).some((j) => j.op === 'shot_list')
+    for (let i = 0; i < 60 && !planned() && !ui.get().producer?.stopped; i++) {
+      t += 5000
+      await runner.pollNow()
+      await relay.settled()
+      await runner.pollNow()
+      await flush()
+      await store.flush()
+    }
+    return { store, ui, videoId, review, run: ui.get().producer! }
+  }
+
+  it('reads the length next to a film word, never a moment\'s', () => {
+    expect(statedSeconds('Kilbeg Tea, \'Stay a while\'. A 20-second film. Maeve, in her sixties.')).toBe(20)
+    expect(statedSeconds('a :30 spot for the harbour')).toBe(30)
+    expect(statedSeconds('The film runs 20 seconds.')).toBe(20)
+    expect(statedSeconds('Shot 2 lasts 3 seconds. A 20 s film.')).toBe(20)
+    expect(statedSeconds('Maeve pauses 3 seconds at the window.')).toBeNull()
+    expect(statedSeconds('30 seconds, 16:9', { format: true })).toBe(30)
+  })
+
+  it('a 20-second line sets the script, the storyboard, the Film and the plan to 20 s; the box says it before Go', async () => {
+    const { store, ui, videoId, review, run } = await lineRun('Kilbeg Tea, \'Stay a while\'. A 20-second film. Maeve pours the tea at the window. End line: Stay a while.')
+    expect(review.length).toMatchObject({ read: true, s: 20, from: 'line' })
+    expect(run.stopped).toBeUndefined()
+    const d = store.get() as unknown as ProductionDocument
+    expect(d.scripts[run.scriptId!].target_s).toBe(20)
+    expect(d.storyboards[run.storyboardId!].target_s).toBe(20)
+    expect(d.videos[videoId].target_s).toBe(20)
+    // The draft was asked for 20 s, and so was the plan.
+    const write = jobsList(d).find((j) => j.op === 'write')!
+    expect(JSON.stringify(ui.get().jobs[write.id].request!.input)).toMatch(/"target_s":20/)
+    const plan = jobsList(d).find((j) => j.op === 'shot_list')!
+    expect(ui.get().jobs[plan.id].request!.input.targetS).toBe(20)
+  })
+
+  it('a length the person set stands', async () => {
+    const { store, videoId, review } = await lineRun('A 20-second film. Maeve pours the tea.', async (store, videoId) => {
+      const d = store.get() as unknown as ProductionDocument
+      const script = Object.values(d.scripts)[0]
+      await updateDoc(store, (x) => setScriptTarget(x, script.id, mainStoryboard(x)?.id, 30), 'set the script length to 30 s')
+      expect(store.get().videos[videoId].target_s).toBe(30)
+    })
+    expect(review.length).toEqual({ read: true })
+    expect(store.get().videos[videoId].target_s).toBe(30)
+  })
+})
+
+describe('the box\'s and the cards\' words (final click-through 2026-12-12)', () => {
+  it('a plan of 3 shots and an end card says so, never "4 shots"', () => {
+    expect(plannedWords([{ kind: 'shot' }, { kind: 'shot' }, { kind: 'shot' }, { kind: 'end_card' }])).toBe('3 shots and an end card')
+    expect(plannedWords([{ kind: 'shot' }])).toBe('1 shot')
+  })
+
+  it('a script the run wrote says the lines it kept, on its card and on a storyboard it drives', async () => {
+    const s = await setup()
+    await s.go()
+    await s.settle()
+    const run = s.run()!
+    const d = s.doc.get()
+    const sc = Object.values(d.scripts)[0]
+    // A run that did not write it: its lines now.
+    expect(scriptLineCount(d, run, sc.id)).toBe(scriptText(d, sc.id).split('\n').filter((l) => l.trim()).length)
+    const wrote = { ...run, made: { ...run.made, script: true }, scriptId: sc.id, lines: 8 }
+    expect(scriptLineCount(d, wrote, sc.id)).toBe(8)
+  })
+})
+
 describe('what a reference is made from (live test 2026-12-11)', () => {
   it('carries the look only: no line, no brief, no end line, no props; and says no text', async () => {
     const s = await setup()
@@ -664,8 +762,23 @@ describe('live test round 2 (2026-12-11)', () => {
     const s = await setup()
     await s.go()
     await s.settle()
-    const used = usedYours(filmInputs(s.doc.get(), s.videoId), s.run()!)
+    const used = usedYours(s.doc.get(), s.run()!)
     expect(used).not.toMatch(/@maeve|@tom|@harbour/)
+  })
+
+  it('"Used yours" says what was linked at Go, not what is linked after (final click-through 2026-12-12)', async () => {
+    const s = await setup()
+    await s.go()
+    await s.settle()
+    const before = usedYours(s.doc.get(), s.run()!)
+    expect(s.run()!.used).toBeDefined()
+    // A picture linked into the Film after the run is not what it used.
+    const sha = await putBlob(new Blob(['sorcha'], { type: 'image/png' }))
+    let rid = ''
+    await updateDoc(s.doc, (d) => { rid = addRef(d, 'sorcha', 'front', sha).id })
+    await linkInput(s.doc, s.doc.get(), { kind: 'ref', id: rid }, { kind: 'video', id: s.videoId })
+    expect(filmInputs(s.doc.get(), s.videoId).pictures).toContain('@sorcha_front')
+    expect(usedYours(s.doc.get(), s.run()!)).toBe(before)
   })
 
   it('keeps the last run\'s report after Continue to clips, until a new run starts; the Film reopens it', async () => {

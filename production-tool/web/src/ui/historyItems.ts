@@ -71,9 +71,12 @@ export function aboutItem(entry: ChainLike, item: HistoryItem | undefined): bool
   return item.addresses.some((a) => own.has(a))
 }
 
-/** The Kind of a decision (Decisions, Checks, Asks, Picks: ui-behaviour 3.20). */
-export function entryKind(entry: ChainLike): Kind {
+/** The Kind of a decision (Decisions, Checks, Asks, Picks: ui-behaviour 3.20). With the document, a decision about a
+ *  picture check's job is a Check (final click-through 2026-12-12: "Checks 0" after 16 checks, each "start frame"). */
+export function entryKind(entry: ChainLike, doc?: Pick<ProductionDocument, 'jobs'>): Kind {
   const entities = (entry.targets ?? []).map((a) => entityOf(a)).filter((x): x is string => !!x)
+  const job = doc ? jobOf(entry) : undefined
+  if (job && doc?.jobs?.[job]?.purpose === 'picture_check') return 'check'
   return kindOfDecision(entry.action.split(' ')[0], entities)
 }
 
@@ -189,9 +192,16 @@ export function projectEntries<E extends ChainLike>(entries: E[]): E[] {
 }
 
 /** What every job of this film has cost so far (the confirmed and the estimated), for the drawer's foot. */
-export function spendSoFar(jobs: Record<string, { cost?: { confirmed?: number | null; estimate?: number | null; unknown?: boolean } }>): number {
+/** What the project's jobs cost so far: each as its History row says it (jobCost), the agents' Claude calls included (final
+ *  click-through 2026-12-12: the footer said $3.50 while the ledger held $5.60). */
+export function spendSoFar(jobs: Record<string, { cost?: { confirmed?: number | null; estimate?: number | null; unknown?: boolean; agentUsd?: number } }>): number {
   let sum = 0
-  for (const j of Object.values(jobs)) sum += j.cost?.confirmed ?? j.cost?.estimate ?? 0
+  for (const j of Object.values(jobs)) {
+    const c = j.cost
+    if (!c) continue
+    const agent = c.agentUsd ?? 0
+    sum += c.confirmed != null || agent > 0 ? (c.confirmed ?? 0) + agent : c.unknown ? 0 : c.estimate ?? 0
+  }
   return sum
 }
 

@@ -9,7 +9,7 @@
 import { compileFor, readCut } from '../../rooms/timelineModel'
 import { useContext, useState, type CSSProperties, type ReactNode } from 'react'
 import { useDoc, useJobsTick, useServices, useUi } from '../../app/context'
-import { filmInputs, flaggedFrames, producerBusy } from '../../jobs/producer'
+import { filmInputs, flaggedFrames, producerBusy, scriptLineCount } from '../../jobs/producer'
 import { FilmPro } from './FilmPro'
 import { useProducerOn, useStepControlsOn } from './useProducerOn'
 import { FilmFoot, StoryboardFoot } from './StepFoot'
@@ -128,7 +128,7 @@ export function ScriptCard({ id, onOpen, openButton }: { id?: string; onOpen: ()
   const draft = Object.values(doc.suggestions ?? {}).find((s) => s.state === 'open' && s.mode === 'draft' && s.target.kind === 'scene' && sceneIds.has(s.target.id))
   // A script the Producer wrote says so (mock producer-canvas-v2: "Stay a while · 9 lines, kept from your line").
   const run = ui.producer ?? ui.producerLast
-  const lines = run?.lines ?? (script ? scriptText(doc, script.id).split('\n').filter((l) => l.trim()).length : 0)
+  const lines = script ? scriptLineCount(doc, run, script.id) : 0
   const producerSum = run?.made.script && script && run.scriptId === script.id && lines
     ? { title: chrome.title(script.title, 'Script', project), lines, from: filmInputs(doc, run.videoId).line ? 'line' : 'brief' } : undefined
   return (
@@ -188,7 +188,7 @@ export function StoryboardCard({ id, onOpen, openButton, width }: { id?: string;
   const runHere = ui.producer && producerBusy(ui.producer) && ui.producer.storyboardId === sb?.id ? ui.producer : undefined
   // The step controls (features/pt-step-controls.clan): the storyboard step's foot.
   const steps = useStepControlsOn()
-  const scriptLines = sbScript ? scriptText(doc, sbScript.id).split('\n').filter((l) => l.trim()).length : 0
+  const scriptLines = sbScript ? scriptLineCount(doc, ui.producer ?? ui.producerLast, sbScript.id) : 0
   const waitWord = runHere ? (runHere.stage === 'frames' ? 'Next' : 'After the cast') : undefined
   // Its own name when it has one ("Cut-down · 9:16"); the main one is "Storyboard · 16:9" (mock).
   const own = sb?.title?.trim() && sb.title.trim() !== 'Storyboard' && !/^untitled/i.test(sb.title.trim()) ? sb.title.trim() : undefined

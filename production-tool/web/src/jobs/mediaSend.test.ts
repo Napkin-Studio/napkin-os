@@ -118,6 +118,10 @@ describe('the Make tray and History', () => {
     const framed = sendPlan(d, shotId, VEO, true, { config: c })
     expect(mediaNote({ ...framed, auto: true, label: 'Veo 3.1' })).toEqual({ kind: 'auto', head: 'Auto: WAN 3 for this shot', text: ', not Veo 3.1. WAN 3 takes the motion and the voice themselves; Veo 3.1 would get only words and 3 stills.' })
     expect(mediaTrayRows(auto).every((r) => r.tag === 'goes as itself')).toBe(true)
+    // One file goes as itself, never "themselves" (final click-through 2026-12-12).
+    delete d.links.link_01K7A00000000000000000MA01
+    const motion = sendPlan(d, shotId, VEO, true, { config: c })
+    expect(mediaNote({ ...motion, auto: true, label: 'Veo 3.1' })?.text).toBe(', not Veo 3.1. WAN 3 takes the motion itself; Veo 3.1 would get only words and 3 stills.')
   })
 
   // Final live test 2026-12-12: the tray said "Auto · WAN 3" while the Box tab had no Auto and Make sent the box's Veo 3.1.

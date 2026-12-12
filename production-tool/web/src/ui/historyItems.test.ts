@@ -2,7 +2,8 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { emptyDocument } from '../doc/store'
-import { aboutItem, entryKind, historyItems, jobCost, jobOf, kindOf, plainWords, projectEntries, readable, who, type ChainLike } from './historyItems'
+import type { ProductionDocument } from '../contracts/types'
+import { aboutItem, entryKind, historyItems, jobCost, jobOf, kindOf, plainWords, projectEntries, readable, spendSoFar, who, type ChainLike } from './historyItems'
 import { HistoryList } from './HistoryList'
 import { jobRationale, type DirectorCard, type JobEntry } from '../../../clan-store/src/attribution'
 
@@ -49,7 +50,20 @@ describe('History (contract 3)', () => {
   })
 
   it('gives each decision its Kind from its verb and targets', () => {
-    expect(entries.map(entryKind)).toEqual(['pick', 'check', 'decision', 'decision', 'decision', 'decision'])
+    expect(entries.map((e) => entryKind(e))).toEqual(['pick', 'check', 'decision', 'decision', 'decision', 'decision'])
+  })
+
+  it('a picture check\'s job is a Check, and the spend counts the agents\' calls (final click-through 2026-12-12)', () => {
+    const start: ChainLike = { id: 'd_9', agent: 'human:p_maya001', action: 'start frame', rationale: `picture_check · ${J1}`, timestamp: T(50), targets: [`${DOC}#jobs[${J1}]`] }
+    const jobs = { [J1]: { purpose: 'picture_check', cost: { agentUsd: 0.025, estimate: 0, unknown: false } } } as unknown as ProductionDocument['jobs']
+    expect(entryKind(start, { jobs })).toBe('check')
+    expect(entryKind(start)).toBe('decision')
+    expect(spendSoFar({
+      a: { cost: { confirmed: 0.2, estimate: 0.2, agentUsd: 0.06 } },
+      b: { cost: { estimate: 0, agentUsd: 0.025 } },
+      c: { cost: { estimate: 0.3 } },
+      d: {},
+    })).toBeCloseTo(0.585, 6)
   })
 
   it('narrows to an item by what decisions target and cite, not by words', () => {
