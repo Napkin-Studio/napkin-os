@@ -9,7 +9,7 @@ import type { ProductionDocument } from '../contracts/types'
 import type { ProducerRun } from '../doc/ui'
 import { updateDoc } from '../doc/store'
 import { setDecides } from '../jobs/decides'
-import { filmInputs, goProducer, plainWords, setStopAt, stagesOf, stepCounts, stopProducer, usedWords, type ProducerRow, type StepCounts } from '../jobs/producer'
+import { filmInputs, goProducer, plainWords, runSeconds, setStopAt, stagesOf, stepCounts, stopProducer, usedWords, type ProducerRow, type StepCounts } from '../jobs/producer'
 import { currentFrame, scriptOfStoryboard, scriptText, shotsOf, storyboardOfVideo, takesOf } from '../model/selectors'
 import { useBlobUrl } from './hooks'
 
@@ -87,7 +87,8 @@ export function StepReview({ run, busy, act, err, title }: { run: ProducerRun; b
   const c: StepCounts = stepCounts(doc, run)
   const sbId = run.storyboardId ?? storyboardOfVideo(doc, run.videoId)?.id
   const sb = sbId ? doc.storyboards[sbId] : undefined
-  const targetS = sb?.target_s ?? doc.videos[run.videoId]?.target_s ?? 15
+  // The length the linked line or brief states, when the person set none (final click-through 2026-12-12), else the chain's.
+  const targetS = runSeconds(doc, run)
   const f = filmInputs(doc, run.videoId)
   const yours = f.pictures.slice(0, 2).join(', ')
   const script = sbId ? scriptOfStoryboard(doc, sbId) : undefined

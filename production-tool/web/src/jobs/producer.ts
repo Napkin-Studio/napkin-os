@@ -39,6 +39,7 @@ import { linkedWords, scopeOf } from '../model/scope'
 import { currentFrame, jobsList, keyNamed, mainStoryboard, refNamed, refsList, scriptOfStoryboard, scriptText, shotNumber, shotsOf, storyboardOfVideo, takesOf, videoOfStoryboard } from '../model/selectors'
 import { ModelStore } from '../model/store'
 import { keep } from '../script/skye'
+import { setScriptTarget, statedSeconds } from '../script/length'
 import { assetRef } from './assets'
 import { checkJobInput, checkOf } from './check'
 import { cancelFollow, followJobs, startFollow } from './follow'
@@ -155,6 +156,81 @@ export function filmInputs(d: Doc, videoId: Id): FilmInputs {
     ...(clan ? { brandClan: d.brand_clans?.[clan.id]?.title?.trim() || 'Brand Clan' } : {}),
     more,
   }
+}
+
+// ── the film's length (final click-through 2026-12-12) ──
+
+/** The film's length the linked line or brief states (script/length.ts statedSeconds): the line first, then the brief's
+ *  format, then the rest of its words. Undefined: none stated. */
+export function statedLength(d: Doc, videoId: Id): { s: number; from: 'line' | 'brief' } | undefined {
+  const sb = storyboardOfVideo(d, videoId)
+  const words = [...linkedWords(scopeOf(d, videoId)), ...(sb ? linkedWords(scopeOf(d, sb.id)) : [])].map((t) => t.words).join('\n')
+  const fromLine = statedSeconds(words)
+  if (fromLine) return { s: fromLine, from: 'line' }
+  const spine = (briefOf(d, videoId) ?? (sb ? briefOf(d, sb.id) : undefined))?.brief.spine
+  if (!spine) return undefined
+  const fromBrief = statedSeconds(spine.format, { format: true })
+    ?? statedSeconds([spine.proposition, spine.feel, spine.tone, ...(spine.mandatories ?? [])].filter(Boolean).join('\n'))
+  return fromBrief ? { s: fromBrief, from: 'brief' } : undefined
+}
+
+/** The person set the length on the chain the Film reads (the Script's length picker or an ask: "set the script length to
+ *  N s"), for this script, storyboard or Film: their length stands. */
+export function personSetLength(chain: readonly { action: string; targets?: string[]; actor?: string; agent?: string }[], d: Doc, ids: { scriptId?: Id; storyboardId?: Id; videoId: Id }): boolean {
+  const mine = [ids.scriptId, ids.storyboardId, ids.videoId].filter((x): x is Id => !!x)
+  const current = (ids.scriptId ? d.scripts[ids.scriptId]?.target_s : undefined) ?? (ids.storyboardId ? d.storyboards[ids.storyboardId]?.target_s : undefined) ?? d.videos[ids.videoId]?.target_s
+  return chain.some((e) => {
+    const m = /^set the script length to (\d+) s$/.exec(e.action)
+    if (!m) return false
+    const targets = e.targets ?? []
+    return targets.length ? targets.some((t) => mine.some((id) => t.includes(id))) : Number(m[1]) === current
+  })
+}
+
+/** The ids of the chain a Film's length is on: its script (with words, or the one it drives through), storyboard and itself. */
+function lengthChain(d: Doc, run: Pick<ProducerRun, 'videoId' | 'scriptId' | 'storyboardId'>): { scriptId?: Id; storyboardId?: Id; videoId: Id } {
+  const sb = run.storyboardId ? d.storyboards[run.storyboardId] : storyboardOfVideo(d, run.videoId)
+  const scriptId = run.scriptId ?? scriptWithWords(d, run.videoId) ?? (sb ? scriptOfStoryboard(d, sb.id)?.id : undefined)
+  return { ...(scriptId ? { scriptId } : {}), ...(sb ? { storyboardId: sb.id } : {}), videoId: run.videoId }
+}
+
+/** Look for the length the line or brief states, once per run, and keep it on the run unless the person set one. */
+export async function readLength(deps: Pick<FrameDeps, 'doc' | 'ui'>, runId: string): Promise<void> {
+  const run = deps.ui.get().producer
+  if (!run || run.id !== runId || run.length?.read || (run.step && run.step !== 'film')) return
+  const d = deps.doc.get()
+  const said = statedLength(d, run.videoId)
+  const chain = said && deps.doc instanceof ModelStore ? await deps.doc.chain().catch(() => []) : []
+  const set = !!said && personSetLength(chain, deps.doc.get(), lengthChain(deps.doc.get(), run))
+  deps.ui.update((u) => {
+    if (u.producer?.id !== runId || u.producer.length?.read) return
+    u.producer.length = { read: true, ...(said && !set ? { s: said.s, from: said.from } : {}) }
+  })
+}
+
+/** The stated length on the script, its storyboard and the Film (one value along the chain, script/length.ts), before the
+ *  script is drafted and the plan made. Again after the run made its script, which took the old length. */
+async function applyLength(deps: FrameDeps, run: ProducerRun): Promise<void> {
+  if (!run.length?.read) await readLength(deps, run.id)
+  const now = deps.ui.get().producer
+  const s = now?.length?.s
+  if (!now || !s) return
+  const d = deps.doc.get()
+  const at = lengthChain(d, now)
+  const off = (at.scriptId && d.scripts[at.scriptId]?.target_s !== s) || (at.storyboardId && d.storyboards[at.storyboardId]?.target_s !== s) || d.videos[at.videoId]?.target_s !== s
+  if (!off) return
+  await systemUpdate(deps.doc, (x) => {
+    if (at.scriptId) setScriptTarget(x, at.scriptId, at.storyboardId, s)
+    else if (at.storyboardId) setScriptTarget(x, '', at.storyboardId, s)
+    if (x.videos[at.videoId]) x.videos[at.videoId].target_s = s
+  }, `set the film length to ${s} s, as the ${now.length!.from} says`)
+  note(deps, (r) => { if (r.length) r.length.applied = true })
+}
+
+/** The film's length a run says (the box before Go): the stated one it will use, else the chain's. */
+export function runSeconds(d: Doc, run: Pick<ProducerRun, 'videoId' | 'storyboardId' | 'length'>): number {
+  const sb = run.storyboardId ? d.storyboards[run.storyboardId] : storyboardOfVideo(d, run.videoId)
+  return run.length?.s ?? sb?.target_s ?? d.videos[run.videoId]?.target_s ?? 15
 }
 
 /** Is a run under way (from Go until it stops or is done)? */
@@ -427,6 +503,8 @@ export function openProducer(deps: FrameDeps, videoId: Id, opts: { steps?: boole
   }
   // A new run: the last one's report goes.
   deps.ui.update((u) => { u.producer = run; u.producerLast = undefined })
+  // The length the line or brief states, for the box to say before Go.
+  void readLength(deps, run.id)
   return run
 }
 
@@ -781,6 +859,12 @@ async function storyboardForFilm(deps: FrameDeps, videoId: Id): Promise<{ id: Id
 }
 
 async function scriptStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
+  // The length the line or brief states, on the chain before the script is drafted or the plan made.
+  if (!run.length?.applied) {
+    await applyLength(deps, run)
+    d = liveGet(deps.doc)
+    run = deps.ui.get().producer ?? run
+  }
   const has = scriptWithWords(d, run.videoId)
   if (has && !run.scriptJob) {
     note(deps, (r) => { r.scriptId = has })
@@ -821,6 +905,9 @@ async function scriptStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
   // The run writes it, a script it made or an empty one it found (live round 4: the project's empty script had no tag).
   if (!before.has(scriptId) || !scriptText(deps.doc.get(), scriptId).trim()) madeForYou(deps, scriptId)
   note(deps, (r) => { r.scriptId = scriptId; r.made.script = true })
+  // The script it made took the length it was made with: the stated one goes on it before the draft reads it.
+  const now = deps.ui.get().producer
+  if (now?.length?.s && deps.doc.get().scripts[scriptId]?.target_s !== now.length.s) await applyLength(deps, now)
   // A line linked into the Film is what happens; else the brief decides (scriptFromBrief reads it through a link).
   const store = deps.doc
   if (f.line) {
