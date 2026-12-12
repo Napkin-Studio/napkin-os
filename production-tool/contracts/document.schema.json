@@ -784,6 +784,10 @@
       "type": "object",
       "description": "A ratio-locked sketch area (ui-behaviour 3.7). Its strokes stay on the canvas.",
       "properties": {
+        "claude_decides": {
+          "const": false,
+          "description": "The sketch area's Claude decides switch (features/pt-step-controls.clan): stored only as false (off); absent is on. Off, a Generate from it sends only what the person named, linked or said, plus the existing views of a key the words name; on, Claude may add a picture it is offered. Added 2026-12-11 (additive)."
+        },
         "id": {
           "type": "string",
           "pattern": "^sketch_[0-9A-HJKMNP-TV-Z]{26}$"
@@ -1744,6 +1748,10 @@
       "type": "object",
       "description": "A video: its timeline (the cut, the Edit room), its boxes (runs, the Make room) and its ad renders (features/make-and-edit.clan).",
       "properties": {
+        "claude_decides": {
+          "const": false,
+          "description": "The video step's Claude decides switch (features/pt-step-controls.clan), on the Film: stored only as false (off); absent is on (owner 2026-12-11). On, Make clips makes what each clip needs (a missing reference, view or frame) and Claude picks each clip's model, never one the person picked; off, clips from what is there and linked. Added 2026-12-11 (additive)."
+        },
         "id": {
           "type": "string",
           "pattern": "^video_[0-9A-HJKMNP-TV-Z]{26}$"

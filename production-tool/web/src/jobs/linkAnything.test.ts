@@ -1,7 +1,7 @@
 // Anything visual can feed anything (features/pt-link-anything.clan): what a job carries once a Film, a render, a note or
 // a document is linked. A linked Film offers its shots' chosen frames to Claude as candidates (JobInput.offered), beside everything the
 // person asked for, past 14 (features/pt-claude-picks.clan); a linked ad render goes as its film's frames, never as its mp4; the send tray's
-// "Claude may add pictures" off offers none; a note or a document linked into one shot reaches that shot only.
+// Claude decides off (the node's switch) offers only a named key's own views; a note or a document linked into one shot reaches that shot only.
 
 import { describe, expect, it, vi } from 'vitest'
 import type { Id, Link, ProductionDocument } from '../contracts/types'
@@ -69,13 +69,13 @@ describe('a linked Film offers its shots\' chosen frames', () => {
     ])
     expect(got.refs.some((r) => r.label?.startsWith('Film'))).toBe(false)
     // Switched off: only what the shot asks for.
-    expect((await refsFor(relay, d, d.shots[S15], '', { ui: { mayAddPictures: false } })).offered).toEqual([])
+    expect((await refsFor(relay, d, d.shots[S15], '', { offer: false })).offered.every((r) => r.from.startsWith('view of @'))).toBe(true)
   })
 
   it('past 14 (features/pt-claude-picks.clan: up to 40 offered), and never in place of what the person asked for', async () => {
     const d = withFilm(20)
     link(d, { kind: 'video', id: FILM }, { kind: 'storyboard', id: SB }, 'input')
-    const off = await refsFor(relay, d, d.shots[S15], '', { ui: { mayAddPictures: false } })
+    const off = await refsFor(relay, d, d.shots[S15], '', { offer: false })
     const got = await refsFor(relay, d, d.shots[S15], '')
     expect(got.refs.map((r) => r.id)).toEqual(off.refs.map((r) => r.id))
     const film = got.offered.filter((r) => r.label?.startsWith('Film · Harbour'))
@@ -100,7 +100,8 @@ describe('a node job (a sketch area, a picture, a plan)', () => {
     const got = await promptRefs(relay, d, SKETCH)
     expect(got.refs.length).toBeGreaterThan(0) // the sketch's linked lighting reference
     expect(got.offered.map((r) => r.label)).toEqual(['Film · Harbour · shot 1', 'Film · Harbour · shot 2'])
-    expect((await promptRefs(relay, d, SKETCH, '', { ui: { mayAddPictures: false } })).offered).toEqual([])
+    d.sketches[SKETCH].claude_decides = false
+    expect((await promptRefs(relay, d, SKETCH)).offered).toEqual([])
   })
 
   it('a linked ad render goes as its film\'s frames, never as its mp4', async () => {
@@ -126,9 +127,10 @@ describe('a node job (a sketch area, a picture, a plan)', () => {
     link(d, { kind: 'video', id: FILM }, { kind: 'sketch', id: SKETCH }, 'input')
     const row = (offer: boolean) => linkedRows(d, SKETCH, [], [], offer).find((r) => r.item.kind === 'video')!
     expect(row(true)).toMatchObject({ label: 'Film · Harbour · input (linked)', goes: 'offers 2 frames: Claude adds the ones it needs' })
-    expect(row(false)).toMatchObject({ off: 'Claude may add pictures is off' })
-    expect(mayOffer({})).toBe(true)
-    expect(mayOffer({ mayAddPictures: false })).toBe(false)
+    expect(row(false)).toMatchObject({ off: 'Claude decides is off' })
+    expect(mayOffer(d, { kind: 'node', id: SKETCH }, 'generate')).toBe(true)
+    d.sketches[SKETCH].claude_decides = false
+    expect(mayOffer(d, { kind: 'node', id: SKETCH }, 'generate')).toBe(false)
   })
 })
 

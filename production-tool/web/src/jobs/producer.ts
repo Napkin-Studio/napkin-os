@@ -28,7 +28,7 @@
 // jobs/producerCanvas.ts, so the run can move to the relay later.
 
 import type { Aspect, CheckInput, Config, Id, Job, JobInput, JobInputRef, ProductionDocument, Ratio, Shot, View } from '../contracts/types'
-import type { ProducerItem, ProducerRun, ProducerTry, UiState } from '../doc/ui'
+import type { ProducerItem, ProducerRun, ProducerStep, ProducerTry, UiState } from '../doc/ui'
 import { briefOf } from '../brief/model'
 import { canvasActions } from '../canvas/chrome/actions'
 import { linkInput } from '../canvas/nodes/nodes'
@@ -36,12 +36,12 @@ import { systemUpdate } from '../doc/store'
 import { newId } from '../lib/ulid'
 import { liveGet } from '../model/live'
 import { linkedWords, scopeOf } from '../model/scope'
-import { currentFrame, jobsList, keyNamed, mainStoryboard, refNamed, refsList, scriptOfStoryboard, scriptText, shotNumber, shotsOf, storyboardOfVideo, takesOf } from '../model/selectors'
+import { currentFrame, jobsList, keyNamed, mainStoryboard, refNamed, refsList, scriptOfStoryboard, scriptText, shotNumber, shotsOf, storyboardOfVideo, takesOf, videoOfStoryboard } from '../model/selectors'
 import { ModelStore } from '../model/store'
 import { keep } from '../script/skye'
 import { assetRef } from './assets'
 import { checkJobInput, checkOf } from './check'
-import { startFollow } from './follow'
+import { cancelFollow, followJobs, startFollow } from './follow'
 import { claimsOf, drawFrame, needsFrame, type FrameDeps } from './frames'
 import { ageOf, atNamed, firstName, inShot, names } from './looks'
 import { planOrJoin, runningPlan } from './plan'
@@ -72,6 +72,44 @@ export const VIEWS_FROM_SHOTS = 2
 /** The flag (config flags.producer, off by default; absent is off). */
 export function producerOn(config: Pick<Config, 'flags'>): boolean {
   return config.flags.producer === true
+}
+
+/** A run's box title by its step (features/pt-step-controls.clan; mock sb-go, film-on, make-go). */
+export function stepTitle(run: Pick<ProducerRun, 'step'>): string {
+  return run.step === 'storyboard' ? 'Make the storyboard' : run.step === 'video' ? 'Make the clips' : 'Make it for me'
+}
+
+/** The step controls' flag (config flags.stepControls, off by default; features/pt-step-controls.clan). */
+export function stepControlsOn(config: Pick<Config, 'flags'>): boolean {
+  return config.flags.stepControls === true
+}
+
+// ── the steps (features/pt-step-controls.clan): one run engine, each step a list of its stages ──
+
+type Stage = ProducerRun['stage']
+/** The storyboard step: plan (Claude decides how many), the cast and sets, the plan again, the views, the frames. */
+export const STORYBOARD_STEP: readonly Stage[] = ['plan', 'cast', 'replan', 'views', 'frames']
+/** The video step: what each clip needs (references no linked picture covers, the views, frames where there are none), then
+ *  the clips through Update what follows and the ad. */
+export const VIDEO_STEP: readonly Stage[] = ['cast', 'views', 'frames', 'clips']
+
+/** Make it for me: the steps chained (the script, then the storyboard step, then the video step), each stage once; to the
+ *  film, or to the frames when the person ticks Stop at the frames. Not a second pipeline: the same lists. */
+export function filmStages(stopAt: ProducerRun['stopAt']): Stage[] {
+  const all = ['script', ...STORYBOARD_STEP, ...VIDEO_STEP].filter((s, i, xs) => xs.indexOf(s) === i) as Stage[]
+  return stopAt === 'film' ? all : all.filter((s) => s !== 'clips')
+}
+
+/** A run's stages in order, by its step. */
+export function stagesOf(run: Pick<ProducerRun, 'step' | 'stopAt'>): readonly Stage[] {
+  return run.step === 'storyboard' ? STORYBOARD_STEP : run.step === 'video' ? VIDEO_STEP : filmStages(run.stopAt)
+}
+
+/** The stage after `stage` in a run's list ('done' after the last). */
+export function stageAfter(run: Pick<ProducerRun, 'step' | 'stopAt'>, stage: Stage): Stage {
+  const list = stagesOf(run)
+  const i = list.indexOf(stage)
+  return i < 0 ? 'done' : list[i + 1] ?? 'done'
 }
 
 // ── what the Film has ───────────────────────────────────────────────────────
@@ -134,6 +172,8 @@ export function producerBlocked(d: Doc, ui: Pick<UiState, 'producer' | 'followin
   if (!f.brief && !f.scriptId && !f.line && !shots) return 'Link a brief, a script or a line too: the Producer writes the film from it.'
   const run = ui.producer
   if (run && run.videoId !== videoId && (producerBusy(run) || run.reviewing)) return 'The Producer is making another film. Let it finish or stop it first.'
+  // A step run (features/pt-step-controls.clan) holds the film too: one run at a time.
+  if (run && run.step && run.step !== 'film' && (producerBusy(run) || run.reviewing)) return run.step === 'storyboard' ? 'Claude is making a storyboard. Let it finish or stop it first.' : 'Claude is making the clips. Let it finish or stop it first.'
   if (ui.following) return 'An update is running. Let it finish or stop it first.'
   return null
 }
@@ -259,6 +299,7 @@ export function producerDoing(d: Doc, run: ProducerRun): string {
       const now = frames.find(sent)
       return now ? `drawing frame ${frames.indexOf(now) + 1} of ${frames.length}` : checking ? `checking ${itemWords(d, checking)}` : 'drawing the frames'
     }
+    case 'clips': return 'filming the clips'
     default: return 'done'
   }
 }
@@ -266,7 +307,7 @@ export function producerDoing(d: Doc, run: ProducerRun): string {
 /** One row of the box's step list. */
 export interface ProducerRow { key: string; state: 'done' | 'now' | 'wait' | 'flag'; title: string; sub?: string }
 
-const STAGES = ['script', 'plan', 'cast', 'replan', 'views', 'frames', 'done'] as const
+const STAGES = ['script', 'plan', 'cast', 'replan', 'views', 'frames', 'clips', 'done'] as const
 const past = (run: ProducerRun, s: (typeof STAGES)[number]) => STAGES.indexOf(run.stage) > STAGES.indexOf(s)
 
 /** A script's lines with words. */
@@ -307,14 +348,18 @@ export function producerView(d: Doc, run: ProducerRun, name?: string) {
   const nowFrame = frames.find((f) => itemState(d, f) === 'making')
   // The picture being made now, named in words on the cast step (canvas v2: "Now: Maeve's side view.").
   const nowRef = ['cast', 'views'].includes(run.stage) ? refs.find((r) => { const t = r.tries.at(-1); const j = t && !t.named && d.jobs[t.job]; return !!j && isActive(j.state) }) : undefined
-  const rows: ProducerRow[] = [
+  const has = new Set(stagesOf(run))
+  const stepRun = run.step === 'storyboard' || run.step === 'video'
+  const clipShots = shots.filter((s) => s.kind !== 'end_card')
+  const filmed = clipShots.filter((s) => takesOf(d, s.id).length > 0).length
+  const all: ProducerRow[] = [
     { key: 'script', state: rowState('script'), title: past(run, 'script') ? 'Script written' : 'Writing the script',
       sub: past(run, 'script') ? (run.made.script ? `${plural(lines, 'line')}, kept on the Script node.` : 'Your script, as it is.') : undefined },
     { key: 'plan', state: rowState('plan'), title: past(run, 'plan') ? 'Shots planned' : 'Planning the shots',
       sub: past(run, 'plan') ? `${plural(shots.length, 'shot')} on ${boardWords(name ?? sb?.title)}.` : undefined },
     // The cast and sets: the fronts and wides, the plan again so the shots name them, then the views (people in 2+ shots).
     { key: 'cast', state: past(run, 'views') ? 'done' : ['cast', 'replan', 'views'].includes(run.stage) && !stopped && !run.reviewing ? 'now' : 'wait',
-      title: past(run, 'views') ? 'Cast and sets made' : 'Making the cast and sets',
+      title: past(run, 'views') ? (stepRun ? 'References made' : 'Cast and sets made') : (stepRun ? 'Making the references' : 'Making the cast and sets'),
       sub: run.stage === 'replan' && !stopped ? `${madeRefs} of ${plural(refs.length, 'picture')} made. Now: naming them in each shot.`
         : run.stage === 'cast' || past(run, 'cast')
           ? refs.length ? `${castWords}: ${plural(refs.length, 'picture')}${past(run, 'views') ? ', named and on the boards' : `, ${madeRefs} made`}.${nowRef && !stopped ? ` Now: ${itemWords(d, nowRef)}.` : ''}` : 'Nothing to make: your pictures cover everyone.'
@@ -324,9 +369,14 @@ export function producerView(d: Doc, run: ProducerRun, name?: string) {
     { key: 'check', state: flagged.length && run.stage === 'done' ? 'flag' : run.stage === 'done' ? 'done' : checked.length || ['cast', 'views', 'frames'].includes(run.stage) ? (stopped ? 'wait' : 'now') : 'wait',
       title: 'Checking each picture',
       sub: checked.length || unchecked ? [`${checked.length} checked: ${firstTime} passed`, again ? `${again} made again and passed` : '', flagged.length ? `${flagged.length} flagged` : '', unchecked ? `${unchecked} not checked` : ''].filter(Boolean).join(', ') + '.' : undefined },
+    // The clips (the video step, and Make it for me to the film): through Update what follows, then the ad.
+    { key: 'clips', state: rowState('clips'), title: past(run, 'clips') ? 'Clips filmed' : 'Filming the clips',
+      sub: clipShots.length && (run.stage === 'clips' || past(run, 'clips')) ? `${filmed} of ${clipShots.length} filmed${run.askEachClip ? ', asking you at each clip' : ', Claude picks each clip\'s model'}.` : undefined },
   ]
+  // Each step shows its own stages (features/pt-step-controls.clan); the check runs wherever pictures are made.
+  const rows = all.filter((r) => r.key === 'check' ? has.has('cast') || has.has('frames') : r.key === 'cast' ? has.has('cast') : has.has(r.key as Stage))
   return {
-    rows, shots, sb, refs, frames, drawn, firstTime, again, flagged, unchecked, checked: checked.length, lines,
+    rows, shots, sb, refs, frames, drawn, firstTime, again, flagged, unchecked, checked: checked.length, lines, filmed, clips: clipShots.length,
     total: run.items.filter((i) => !i.skipped).length,
     frameNow: nowFrame ? frames.indexOf(nowFrame) + 1 : undefined,
   }
@@ -344,7 +394,9 @@ export function producerProgress(d: Doc, run: ProducerRun): { share: number; wor
   // Each stage its part of the bar, so it never goes back as the run learns how much there is: the script and the plan a
   // tenth each, the cast and sets four tenths, the frames the rest.
   const part = (n: number, of: number) => (of ? n / of : 0)
+  const clipsShare = run.stage === 'clips' && v.clips ? v.filmed / v.clips : 0
   const share = run.stage === 'done' ? 1
+    : run.stage === 'clips' ? 0.85 + 0.15 * clipsShare
     : run.stage === 'script' ? 0
       : run.stage === 'plan' ? 0.1
         : run.stage === 'frames' ? 0.6 + 0.4 * part(doneOf(v.frames), v.frames.length)
@@ -352,7 +404,8 @@ export function producerProgress(d: Doc, run: ProducerRun): { share: number; wor
             : run.stage === 'replan' ? 0.45
               : 0.5 + 0.1 * part(doneOf(v.refs.filter((i) => !!i.view)), v.refs.filter((i) => !!i.view).length)
   const words = ['cast', 'replan', 'views'].includes(run.stage) && refs ? `Cast and sets: ${madeRefs} of ${plural(refs, 'picture')} made. Frames next.`
-    : run.stage === 'frames' && v.frames.length ? `Frames: ${v.drawn} of ${v.frames.length} drawn. Then it stops before clips.`
+    : run.stage === 'clips' ? `Clips: ${v.filmed} of ${v.clips} filmed. Then the ad is cut.`
+    : run.stage === 'frames' && v.frames.length ? `Frames: ${v.drawn} of ${v.frames.length} drawn. ${stagesOf(run).includes('clips') ? 'Then the clips.' : 'Then it stops before clips.'}`
       : run.stage === 'plan' ? 'Planning the shots from the script.' : run.stage === 'script' ? 'Writing the script from what is linked.' : undefined
   return { share, words }
 }
@@ -360,17 +413,97 @@ export function producerProgress(d: Doc, run: ProducerRun): { share: number; wor
 // ── starting, stopping ──────────────────────────────────────────────────────
 
 /** "Make it for me": the run opens with its steps shown; nothing is made until Go. */
-export function openProducer(deps: FrameDeps, videoId: Id): ProducerRun {
+export function openProducer(deps: FrameDeps, videoId: Id, opts: { steps?: boolean } = {}): ProducerRun {
   // One run per film: pressed again, the run there is (the box shows it).
   const there = deps.ui.get().producer
-  if (there?.videoId === videoId && !there.stopped && there.stage !== 'done') return there
+  if (there?.videoId === videoId && (there.step ?? 'film') === 'film' && !there.stopped && there.stage !== 'done') return there
   const d = deps.doc.get()
   const why = producerBlocked(d, deps.ui.get(), videoId)
   if (why) throw new Error(why)
-  const run: ProducerRun = { id: newId('producer'), videoId, startedAt: new Date().toISOString(), stage: 'script', reviewing: true, made: { boards: {} }, reused: [], items: [] }
+  // With the step controls (features/pt-step-controls.clan), Make it for me is the steps chained, to the film by default.
+  const run: ProducerRun = {
+    id: newId('producer'), videoId, startedAt: new Date().toISOString(), stage: 'script', reviewing: true, made: { boards: {} }, reused: [], items: [],
+    ...(opts.steps ? { step: 'film' as const, stopAt: 'film' as const } : {}),
+  }
   // A new run: the last one's report goes.
   deps.ui.update((u) => { u.producer = run; u.producerLast = undefined })
   return run
+}
+
+/** Why a step run cannot start on its node, or null (features/pt-step-controls.clan). Nothing is checked for price. */
+export function stepBlocked(d: Doc, ui: Pick<UiState, 'producer' | 'following'>, step: ProducerStep, nodeId: Id): string | null {
+  if (step === 'film') return producerBlocked(d, ui, nodeId)
+  const sbId = step === 'storyboard' ? nodeId : storyboardOfVideo(d, nodeId)?.id
+  if (step === 'storyboard' && !d.storyboards[nodeId]) return 'This storyboard is gone.'
+  if (step === 'video' && !d.videos[nodeId]) return 'This film is gone.'
+  const shots = sbId ? shotsOf(d, sbId) : []
+  if (step === 'video' && !shots.length) return 'No shots yet: make the storyboard first.'
+  if (step === 'storyboard' && !shots.length) {
+    const script = sbId ? scriptOfStoryboard(d, sbId) : undefined
+    if (!script || !scriptText(d, script.id).trim()) return 'Write the script first: the storyboard is planned from it.'
+  }
+  const run = ui.producer
+  if (run && (producerBusy(run) || run.reviewing) && !(run.step === step && (step === 'storyboard' ? run.storyboardId === nodeId : run.videoId === nodeId))) {
+    return run.step === 'storyboard' ? 'Claude is making a storyboard. Let it finish or stop it first.' : run.step === 'video' ? 'Claude is making the clips. Let it finish or stop it first.' : 'Make it for me is making this film. Let it finish or stop it first.'
+  }
+  if (ui.following) return 'An update is running on this film. Let it finish or stop it first.'
+  return null
+}
+
+/**
+ * A step's own run (features/pt-step-controls.clan): Make the storyboard (the storyboard step) or Make clips (the video
+ * step) with the step's Claude decides on. The box shows what it will make, with counts and no prices; nothing is made
+ * until Go. The same run, box, checks, names and boards as Make it for me: one run at a time.
+ */
+export function openStep(deps: FrameDeps, step: 'storyboard' | 'video', nodeId: Id): ProducerRun {
+  const there = deps.ui.get().producer
+  if (there && there.step === step && (step === 'storyboard' ? there.storyboardId === nodeId : there.videoId === nodeId) && !there.stopped && there.stage !== 'done') return there
+  const d = deps.doc.get()
+  const why = stepBlocked(d, deps.ui.get(), step, nodeId)
+  if (why) throw new Error(why)
+  const sbId = step === 'storyboard' ? nodeId : storyboardOfVideo(d, nodeId)?.id
+  const videoId = step === 'video' ? nodeId : (sbId ? videoOfStoryboard(d, sbId)?.id : undefined) ?? ''
+  const run: ProducerRun = {
+    id: newId('producer'), videoId, step, startedAt: new Date().toISOString(), stage: stagesOf({ step })[0], reviewing: true,
+    ...(sbId ? { storyboardId: sbId } : {}), made: { boards: {} }, reused: [], items: [],
+  }
+  deps.ui.update((u) => { u.producer = run; u.producerLast = undefined })
+  return run
+}
+
+/** Where Make it for me stops, chosen at Go (owner 2026-12-11: the film, unless Stop at the frames is ticked); and the
+ *  clips stage asking at each clip. */
+export function setStopAt(deps: Pick<FrameDeps, 'ui'>, stopAt: 'frames' | 'film', askEachClip?: boolean) {
+  note(deps as FrameDeps, (r) => {
+    if (!r.reviewing) return
+    r.stopAt = stopAt
+    if (askEachClip !== undefined) r.askEachClip = askEachClip || undefined
+  })
+}
+
+/** What a step will make, counted before Go where it is known (features/pt-step-controls.clan; no prices). A count learned
+ *  only after the plan is undefined: the box says when it fills in. */
+export interface StepCounts { shots?: number; references?: number; views?: number; frames?: number; checks?: number; clips?: number; fromWords?: number }
+
+export function stepCounts(d: Doc, run: ProducerRun): StepCounts {
+  const sbId = run.storyboardId ?? storyboardOfVideo(d, run.videoId)?.id
+  const shots = sbId ? shotsOf(d, sbId) : []
+  const drawn = shots.filter((s) => s.kind !== 'end_card')
+  const undrawn = drawn.filter((s) => needsFrame(s) && !currentFrame(d, s)).length
+  const planned = run.step === 'video' || (shots.length > 0)
+  // The cast and sets the run would make now: from the continuity sheet, for what no linked picture covers.
+  const cast = sbId && planned && d.storyboards[sbId]?.continuity ? castItems(d, { ...run, items: [], reused: [] }, sbId).items : []
+  const fronts = cast.filter((i) => !i.view)
+  const views = sbId && planned ? viewItems(d, { items: cast }, sbId).length : 0
+  const references = planned ? fronts.length + views : undefined
+  const frames = planned ? undrawn : undefined
+  const clips = run.step === 'video' || (run.step === 'film' && run.stopAt === 'film') ? (planned ? drawn.length : undefined) : undefined
+  return {
+    ...(planned ? { shots: drawn.length } : {}),
+    references, ...(planned ? { views } : {}), frames,
+    checks: references !== undefined && frames !== undefined ? references + frames : undefined,
+    ...(clips !== undefined ? { clips } : {}),
+  }
 }
 
 /** "See the last run" on the Film card: the last closed run's box (its report, its flags and Show me) opens again. */
@@ -399,6 +532,11 @@ export async function stopProducer(deps: ProducerDeps): Promise<void> {
   if (run.reviewing) return void deps.ui.update((u) => { u.producer = undefined })
   if (run.stopped || run.stage === 'done') return
   note(deps, (r) => { r.cancel = true })
+  // The clips stage: its update stops after the clip being made now (features/pt-step-controls.clan).
+  if (run.stage === 'clips' && run.followId && deps.ui.get().following?.id === run.followId) {
+    note(deps, (r) => { r.followId = undefined })
+    await cancelFollow(deps)
+  }
   void continueProducer(deps)
 }
 
@@ -555,7 +693,9 @@ async function step(deps: ProducerDeps): Promise<void> {
   const run = deps.ui.get().producer
   if (!run || run.reviewing || run.stopped || run.stage === 'done') return
   const d = liveGet(deps.doc)
-  if (!d.videos[run.videoId]) return stopWith(deps, 'The film is gone.')
+  if (run.step === 'storyboard' ? !run.storyboardId || !d.storyboards[run.storyboardId] : !d.videos[run.videoId]) {
+    return stopWith(deps, run.step === 'storyboard' ? 'The storyboard is gone.' : 'The film is gone.')
+  }
 
   // A picture whose job failed (a refusal, the spend stop) stops the run, once, with its reason.
   for (const it of run.items) {
@@ -599,11 +739,13 @@ async function step(deps: ProducerDeps): Promise<void> {
     case 'replan': return replanStage(deps, run, d)
     case 'views': return viewStage(deps, run, d)
     case 'frames': return frameStage(deps, run, d)
+    case 'clips': return clipsStage(deps, run, d)
   }
 }
 
-const advance = (deps: ProducerDeps, stage: ProducerRun['stage']) => {
-  note(deps, (r) => { r.stage = stage })
+/** The run goes on to the stage after `from` in its own list (features/pt-step-controls.clan: each step its stages). */
+const advance = (deps: ProducerDeps, from: ProducerRun['stage']) => {
+  note(deps, (r) => { r.stage = stageAfter(r, from) })
   again.add(deps.ui)
 }
 
@@ -640,7 +782,7 @@ async function scriptStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
   const has = scriptWithWords(d, run.videoId)
   if (has && !run.scriptJob) {
     note(deps, (r) => { r.scriptId = has })
-    return advance(deps, 'plan')
+    return advance(deps, 'script')
   }
   if (stageJobFailed(deps, d, run.scriptJob, 'scriptJob', 'The script')) return
   if (run.scriptJob) {
@@ -660,7 +802,7 @@ async function scriptStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
     if (words) {
       // The count the box says from now on: the script as it was kept, before planning moves its words into the shots.
       note(deps, (r) => { r.lines = scriptLines(liveGet(deps.doc), run.scriptId!) })
-      return advance(deps, 'plan')
+      return advance(deps, 'script')
     }
     const age = Date.now() - Date.parse(j.updated_at ?? j.created_at)
     if (!mine.length && !(age > DRAFT_LANDS_S * 1000)) return
@@ -706,6 +848,7 @@ export function shortName(d: Doc, run: Pick<ProducerRun, 'videoId' | 'scriptId'>
 
 /** The storyboard (and script) the run made take the film's short name, while they still have a default one. */
 async function nameWhatItMade(deps: FrameDeps, run: ProducerRun) {
+  if (!run.made.storyboard && !run.made.script) return
   const d = deps.doc.get()
   const name = shortName(d, run)
   if (!name) return
@@ -738,7 +881,7 @@ async function planStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
   const shots = shotsOf(d, sbId)
   if (!run.planJob) {
     // Shots already there are the person's plan: used as they are.
-    if (shots.length) return advance(deps, 'cast')
+    if (shots.length) return advance(deps, 'plan')
     const there = runningPlan(d, sbId)
     if (there) return void note(deps, (r) => { r.planJob = there })
     const r = await planOrJoin(deps, { storyboardId: sbId, text: PLAN_WORDS })
@@ -748,7 +891,7 @@ async function planStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
   const j = d.jobs[run.planJob]
   if (!j || isActive(j.state)) return
   if (!shots.length) return // landing
-  advance(deps, 'cast')
+  advance(deps, 'plan')
 }
 
 // ── 3. the cast and sets ──
@@ -1082,7 +1225,8 @@ const editWords = (name: string, fixWords: string) => `Edit @${name}: keep it ex
  * reference with the check's words; any @name the job does not send loses its @.
  */
 async function sendReference(deps: ProducerDeps, run: ProducerRun, it: ProducerItem, jobId: string, fixWords?: string) {
-  const film = { kind: 'video' as const, id: run.videoId }
+  // The Film's scope for its Brand Clan's look; a storyboard step with no Film reads the storyboard's.
+  const film = run.videoId ? { kind: 'video' as const, id: run.videoId } : { kind: 'storyboard' as const, id: run.storyboardId! }
   const d = liveGet(deps.doc)
   const item = deps.ui.get().producer?.items.find((x) => x.id === it.id) ?? it
   const prev = fixWords ? madeFrom(d, item, jobId) : undefined
@@ -1185,7 +1329,7 @@ async function castStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
     if (await tendPictures(deps, run, d, refs, canvas)) return void again.add(deps.ui)
   }
   if (!refs.every((i) => doneItem(liveGet(deps.doc), i))) return
-  advance(deps, 'replan')
+  advance(deps, 'cast')
 }
 
 /**
@@ -1382,7 +1526,7 @@ async function replanStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
   const drawn = shots.some((s) => !!currentFrame(d, s))
   if (stageJobFailed(deps, d, run.replanJob, 'replanJob', 'Planning again')) return
   if (!run.replanJob) {
-    if (drawn || !made.length || !shots.length) return advance(deps, 'views')
+    if (drawn || !made.length || !shots.length) return advance(deps, 'replan')
     // A person by their key (their front leads the views); a place by its picture (a location key needs no front).
     const said = [...new Set(made.map((i) => (i.role === 'location' ? `@${i.key}_${i.variant}` : refNamed(d, `${i.key}_front`)?.asset ? `@${i.key}` : `@${i.key}_${i.variant}`)))]
     const text = `Name the references in each shot that shows them: ${said.join(', ')}. Keep every shot, its words and its camera as they are otherwise. ${PLAN_WORDS}`
@@ -1393,7 +1537,7 @@ async function replanStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
   }
   const j = d.jobs[run.replanJob]
   if (!j || isActive(j.state)) return
-  advance(deps, 'views')
+  advance(deps, 'replan')
 }
 
 // ── 5. the views, for the people in two shots or more of the plan as it is now ──
@@ -1413,7 +1557,7 @@ async function viewStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
     if (await tendPictures(deps, run, d, refs, canvas)) return void again.add(deps.ui)
   }
   if (!refs.every((i) => doneItem(liveGet(deps.doc), i))) return
-  advance(deps, 'frames')
+  advance(deps, 'views')
 }
 
 // ── 5. the frames ──
@@ -1484,7 +1628,7 @@ async function frameStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
   const sbId = run.storyboardId!
   if (!run.items.some((i) => i.kind === 'frame')) {
     const shots = shotsOf(d, sbId).filter((s) => needsFrame(s) && !currentFrame(d, s))
-    if (!shots.length) return advance(deps, 'done')
+    if (!shots.length) return advance(deps, 'frames')
     const items: ProducerItem[] = shots.map((s) => ({ id: `frame:${s.id}`, kind: 'frame', shotId: s.id, expect: '', tries: [] }))
     note(deps, (r) => { r.items = [...r.items, ...items] })
     again.add(deps.ui)
@@ -1493,7 +1637,39 @@ async function frameStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
   const frames = run.items.filter((i) => i.kind === 'frame')
   if (await tendPictures(deps, run, d, frames, (deps.canvas ?? producerCanvas.get)())) return void again.add(deps.ui)
   if (!frames.every((i) => doneItem(liveGet(deps.doc), i))) return
-  advance(deps, 'done')
+  advance(deps, 'frames')
+}
+
+// ── 6. the clips (the video step; features/pt-step-controls.clan) ──
+
+/**
+ * The clips and the ad through Update what follows (jobs/follow.ts, scope unmade): not steered, so Claude picks each
+ * clip's model (Auto: no pick is sent), unless the person ticked Ask me at each clip. The stage ends when the update does.
+ * A clip the relay refuses (the spend stop) stops the run with its reason; what was made stays, and Carry on goes on from
+ * the next clip.
+ */
+async function clipsStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
+  const following = deps.ui.get().following
+  if (!run.followId) {
+    if (following) return stopWith(deps, 'An update is running on this film. Let it finish or stop it, then Carry on.')
+    const why = clipsBlocked(d, run)
+    if (why) return stopWith(deps, why)
+    await startFollow(deps, undefined, { steer: !!run.askEachClip, scope: { kind: 'unmade' }, byProducer: true })
+    const started = deps.ui.get().following
+    if (!started) return advance(deps, 'clips') // nothing to film: every clip is there
+    note(deps, (r) => { r.followId = started.id })
+    return
+  }
+  if (following?.id === run.followId) {
+    // Not steered, a failed clip is the run's stop: the update ends after it, and the reason is said once.
+    const failed = !following.steer && followJobs(deps, run.followId).find((j) => j.state === 'failed' || j.state === 'cancelled')
+    if (failed && !(run.noted ?? []).includes(failed.id)) {
+      note(deps, (r) => { r.noted = [...(r.noted ?? []), failed.id]; r.followId = undefined; r.stopped = { reason: `A clip: ${failedWhy(d, failed.id)}` } })
+      await cancelFollow(deps)
+    }
+    return
+  }
+  advance(deps, 'clips')
 }
 
 // ── checks that landed unheard ──
@@ -1531,7 +1707,16 @@ export function watchProducer(deps: ProducerDeps): () => void {
     sig = next
     void continueProducer(deps)
   })
-  return () => off?.()
+  // The clips stage ends when its update does (features/pt-step-controls.clan): the UI state says so, not the document.
+  let follow = deps.ui.get().following?.id
+  // (A UI store that cannot be listened to, as some tests pass, has no clips stage to end.)
+  const offUi = typeof deps.ui.subscribe !== 'function' ? () => {} : deps.ui.subscribe(() => {
+    const now = deps.ui.get().following?.id
+    if (now === follow) return
+    follow = now
+    if (deps.ui.get().producer?.stage === 'clips') void continueProducer(deps)
+  })
+  return () => { off?.(); offUi() }
 }
 
 /** The steps before Go (the mock's words): what it will do, no counts and no prices. */
@@ -1571,6 +1756,8 @@ export function madeWords(d: Doc, run: ProducerRun): string {
     run.planJob ? plural(v.shots.length, 'shot') : '',
     refs ? `${plural(refs, 'reference picture')}${run.cast ? ` (${plural(run.cast.people, 'character')}, ${plural(run.cast.places, 'place')})` : ''}` : '',
     v.drawn ? plural(v.drawn, 'frame') : '',
+    // The clips a run to the film made (features/pt-step-controls.clan), with the ad when it was cut.
+    stagesOf(run).includes('clips') && v.filmed ? `${plural(v.filmed, 'clip')}${past(run, 'clips') && v.filmed >= v.clips ? ' and the ad' : ''}` : '',
   ].filter(Boolean)
   const s = parts.length ? parts.join(', ') : 'nothing new: your film had everything'
   return s[0].toUpperCase() + s.slice(1)

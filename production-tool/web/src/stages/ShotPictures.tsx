@@ -7,7 +7,8 @@
 
 import { useState } from 'react'
 import { useDoc, useServices, useUi } from '../app/context'
-import { alwaysSend, mayOffer } from '../jobs/candidates'
+import { alwaysSend } from '../jobs/candidates'
+import { decidesOn } from '../jobs/decides'
 import { shotRefRows, type ShotRefRow } from './trayScope'
 
 export function ShotPictures({ shotId }: { shotId: string }) {
@@ -16,7 +17,8 @@ export function ShotPictures({ shotId }: { shotId: string }) {
   const { doc: docStore, ui: uiStore } = useServices()
   const [error, setError] = useState<string | null>(null)
   const declined = ui.declinedAdds?.[shotId] ?? []
-  const on = mayOffer(ui)
+  // The storyboard step's Claude decides (features/pt-step-controls.clan): off, only the named keys' own views are offered.
+  const on = decidesOn(doc, 'storyboard', doc.shots[shotId]?.storyboard_id)
   const rows = shotRefRows(doc, shotId, declined, on)
   if (!rows.length) return null
   const asked = rows.filter((r) => r.kind === 'asked')
@@ -44,7 +46,7 @@ export function ShotPictures({ shotId }: { shotId: string }) {
           <li key={r.key}><b>{r.label}</b><small> · {r.detail}</small></li>
         ))}
       </ul>
-      {!on && <p className="sb-pics-off">Claude may add pictures is off: only these go.</p>}
+      {!on && <p className="sb-pics-off">Claude decides is off on this storyboard: only these go, and the named characters' own views.</p>}
       {offered.length > 0 && (
         <>
           <div className="sb-pics-head">Claude may add, if the shot needs it</div>

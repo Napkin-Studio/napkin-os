@@ -11,7 +11,11 @@ import { useContext, useState, type CSSProperties, type ReactNode } from 'react'
 import { useDoc, useJobsTick, useServices, useUi } from '../../app/context'
 import { filmInputs, flaggedFrames, producerBusy } from '../../jobs/producer'
 import { FilmPro } from './FilmPro'
-import { useProducerOn } from './useProducerOn'
+import { useProducerOn, useStepControlsOn } from './useProducerOn'
+import { FilmFoot, StoryboardFoot } from './StepFoot'
+
+/** The room the step's foot takes under a Storyboard card (features/pt-step-controls.clan). */
+const STEP_FOOT_PX = 78
 import { promptState } from '../../ui/prompt/promptFlow'
 import { discardDraft, keep as keepDraft } from '../../script/skye'
 import { draftLines } from '../../script/skyeBoothModel'
@@ -42,8 +46,10 @@ const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).rep
 /** A node card as the mock draws it (production-new-ui-v2 .node): a head of icon, what it is, "· its name" in small
  *  caps and its facts on the right; the body; its inputs as chips at the foot. No Open in the head: a click
  *  selects it, and the selection bar's Open (or a double-click) opens it (`openButton` puts one in the head). */
-export function Card({ icon, kind, name, meta, extra, inputs, tag, made = false, onOpen, openButton = false, children, style, className = '' }: {
+export function Card({ icon, kind, name, meta, extra, inputs, foot, tag, made = false, onOpen, openButton = false, children, style, className = '' }: {
   icon: CardKind; kind: string; name?: string; meta?: ReactNode; extra?: ReactNode; inputs?: ReactNode
+  /** The step's foot under the inputs (features/pt-step-controls.clan): Claude decides and the step's button. */
+  foot?: ReactNode
   /** An agent's question waits on this node: the amber tag on its edge ("Needs your call"; mock "ask"). */
   tag?: string
   /** The Producer made this node and the person has not touched it yet (features/pt-producer.clan). */
@@ -67,6 +73,7 @@ export function Card({ icon, kind, name, meta, extra, inputs, tag, made = false,
       </div>
       <div className="bl-nb">{children}</div>
       {inputs && <div className="bl-ins">{inputs}</div>}
+      {foot}
     </article>
   )
 }
@@ -179,6 +186,9 @@ export function StoryboardCard({ id, onOpen, openButton, width }: { id?: string;
   const flaggedShots = flaggedFrames(doc, ui.producer ?? ui.producerLast, sb?.id)
   // While the Producer works on this storyboard, a frame not drawn yet says when it comes (canvas v2: "After the cast").
   const runHere = ui.producer && producerBusy(ui.producer) && ui.producer.storyboardId === sb?.id ? ui.producer : undefined
+  // The step controls (features/pt-step-controls.clan): the storyboard step's foot.
+  const steps = useStepControlsOn()
+  const scriptLines = sbScript ? scriptText(doc, sbScript.id).split('\n').filter((l) => l.trim()).length : 0
   const waitWord = runHere ? (runHere.stage === 'frames' ? 'Next' : 'After the cast') : undefined
   // Its own name when it has one ("Cut-down · 9:16"); the main one is "Storyboard · 16:9" (mock).
   const own = sb?.title?.trim() && sb.title.trim() !== 'Storyboard' && !/^untitled/i.test(sb.title.trim()) ? sb.title.trim() : undefined
@@ -187,12 +197,18 @@ export function StoryboardCard({ id, onOpen, openButton, width }: { id?: string;
       meta={drawingIdx >= 0 ? `drawing frame ${drawingIdx + 1} of ${shots.length}` : `${shots.length} shots · ${Math.round(total)} s`}
       extra={behind ? <span className="pt-pill warn">{behind} behind the script</span> : undefined} onOpen={onOpen} openButton={openButton}
       made={!!sb && !!ui.madeForYou?.includes(sb.id)}
-      className={planning || drawingIdx >= 0 ? 'writing' : ''} tag={asking ? 'Needs your call' : undefined} inputs={<InputsStrip nodeId={sb?.id} />} style={{ height: brandAsk ? 226 : 194 }}>
+      className={[planning || drawingIdx >= 0 ? 'writing' : '', steps ? 'steps' : ''].filter(Boolean).join(' ')} tag={asking ? 'Needs your call' : undefined} inputs={<InputsStrip nodeId={sb?.id} />}
+      foot={steps && sb ? <StoryboardFoot sbId={sb.id} /> : undefined}
+      // With the step controls the card grows to hold its foot (mock card-on: the switch and the step's button).
+      style={steps ? { height: '100%', minHeight: (brandAsk ? 226 : 194) + STEP_FOOT_PX } : { height: brandAsk ? 226 : 194 }}>
       {shots.length ? (
         <div className="bl-strip" style={tiles !== STRIP_TILES ? { gridTemplateColumns: `repeat(${tiles}, minmax(0, 1fr))` } : undefined}>
           {shots.slice(0, strip.shown).map((s, i) => <FrameTile key={s.id} shot={s} n={i + 1} drawing={i === drawingIdx} renderVersion={landedRender} flagged={flaggedShots.has(s.id)} waitWord={waitWord} />)}
           {strip.more > 0 && <figure className="bl-frame bl-more" title={`${strip.more} more shots: open the Storyboard to see them all`}><span className="bl-noframe">+{strip.more}</span><figcaption>more</figcaption></figure>}
         </div>
+      ) : steps && scriptLines ? (
+        // The step's foot has the one button (mock card-on): the card says the script is ready, no second Plan shots.
+        <p className="bl-excerpt faint bl-ready">No shots yet · the script is ready ({scriptLines} {scriptLines === 1 ? 'line' : 'lines'}). Length {sb?.target_s ?? 15} s.</p>
       ) : <Start kind="storyboard" id={sb?.id} fallback={<p className="bl-excerpt faint">No shots yet · write the script, then plan shots.</p>} />}
       {asking ? <AtWork agent="dex" warm line="The Director agent has a question: see beside this storyboard" />
         : planning ? <AtWork agent="dex" line={`The Director agent is planning the shots from the ${from}`} />
@@ -283,14 +299,17 @@ export function VideoCard({ id, onOpen, openButton }: { id?: string; onOpen: () 
   const question = asking && (start?.show === 'video-block' || start?.show === 'video-script')
   // Pro mode (features/pt-producer.clan): Make it for me at the card's foot; the card grows to hold it.
   const pro = useProducerOn() && !!video
-  const producing = !!video && ui.producer?.videoId === video.id && producerBusy(ui.producer)
+  // The step controls (features/pt-step-controls.clan): the video step's foot, with Make it for me in it.
+  const steps = useStepControlsOn() && !!video
+  const producing = !!video && ui.producer?.videoId === video.id && (ui.producer.step ?? 'film') === 'film' && producerBusy(ui.producer)
   return (
     <Card icon="video" kind="Film" name={title} meta={fromScript ? 'from Script · no storyboard' : total ? `${total.toFixed(1)} s` : undefined} onOpen={onOpen} openButton={openButton}
       className={[asking ? 'asking' : '', pro ? 'pro' : '', planning || takeRunning || clipRunning || producing ? 'writing' : ''].filter(Boolean).join(' ')}
       tag={question ? 'Needs your call' : undefined} inputs={<InputsStrip nodeId={video?.id} />}
+      foot={steps && video ? <FilmFoot videoId={video.id} pro={pro} /> : undefined}
       // Pro mode keeps the card inside its node (live round 4: after Continue to clips it grew over the LOCATIONS title);
       // only the Director agent's question grows it, over what is below, as before.
-      style={asking ? { minHeight: 194 } : pro ? { height: '100%', minHeight: 194 } : { height: 194 }}>
+      style={asking ? { minHeight: 194 } : pro || steps ? { height: '100%', minHeight: 194 } : { height: 194 }}>
       {/* While the Producer works the card shows its making state only (canvas v2 mock), so it stays inside its node. */}
       {producing ? null : planning ? <AtWork agent="dex" line="The Director agent is planning the shots from the script" /> : <Start kind="video" id={video?.id} fallback={
         <div className="bl-videorow">
@@ -306,7 +325,7 @@ export function VideoCard({ id, onOpen, openButton }: { id?: string; onOpen: () 
       } />}
       {takeRunning ? <AtWork agent="wren" warm line={`The Camera agent is filming ${takeRunning} as one take`} />
         : clipRunning && <AtWork agent="wren" warm line={`The Camera agent is filming clip ${clipRunning.i + 1}`} />}
-      {pro && video && <FilmPro videoId={video.id} />}
+      {pro && video && !steps && <FilmPro videoId={video.id} />}
     </Card>
   )
 }

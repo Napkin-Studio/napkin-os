@@ -28,7 +28,7 @@ import { drawFrame, type FrameDeps } from './frames'
 import { checkFronts, filmTarget, runningPlan } from './plan'
 import { isActive } from './runner'
 import { jobShot } from './select'
-import { candidateInputs, inputFields, jobCandidates, REQUIRED_MAX, type CandidateUi } from './candidates'
+import { candidateInputs, inputFields, jobCandidates, REQUIRED_MAX, type CandidateOpts } from './candidates'
 import { liveGet } from '../model/live'
 
 type Doc = ProductionDocument
@@ -55,7 +55,7 @@ function unknownName(d: Doc, words: string): string | null {
  *  straight into it and what the words name, required (a linked key and a bare @key are their front); then, while the
  *  switch is on (`ui`), the key's other views, what reaches the node through a board or from upstream, and a linked
  *  Film's chosen frames (never a render's mp4), offered for Claude to pick from (features/pt-claude-picks.clan). */
-export async function promptRefs(relay: FrameDeps['relay'], d: Doc, nodeId: Id, words = '', opts: { ui?: CandidateUi } = {}): Promise<{ refs: JobInputRef[]; offered: JobOfferRef[] }> {
+export async function promptRefs(relay: FrameDeps['relay'], d: Doc, nodeId: Id, words = '', opts: CandidateOpts = {}): Promise<{ refs: JobInputRef[]; offered: JobOfferRef[] }> {
   return candidateInputs(relay, d, jobCandidates(d, { kind: 'node', id: nodeId }, 'generate', words, opts))
 }
 

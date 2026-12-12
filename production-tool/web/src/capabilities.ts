@@ -325,7 +325,7 @@ export const PROVIDER_CHOICES: { id: ProviderChoice; label: string }[] = [
 
 const ALL_FLAGS_ON: Flags = {
   video: true, videoRegionEdit: true, feelEdit: true, moreOptions: true, clipPatch: true, connectedVideo: true, artDirectorPlan: true,
-  layers: true, dogfood: false,
+  layers: true, dogfood: false, producer: true, stepControls: true,
 }
 
 function routeAll(provider: Provider, sheets: Sheets): Config['routing'] {

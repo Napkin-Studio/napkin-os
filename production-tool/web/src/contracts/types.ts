@@ -480,6 +480,8 @@ export interface Flags {
   producer?: boolean
   /** Video and audio files as inputs on the canvas (features/pt-media-inputs.clan; default off). */
   mediaInputs?: boolean
+  /** Claude decides on every step: the step runs and the card rows (features/pt-step-controls.clan; default off). */
+  stepControls?: boolean
 }
 
 /** Fix this moment's settings (config.schema clipPatch); every key optional. */
@@ -643,7 +645,11 @@ export interface Board extends EntityBase {
   source?: { document_id: Id }
   library?: LibraryCopy
 }
-export interface Sketch extends EntityBase { aspect: Aspect; ratio?: Ratio; format?: FormatRef; board_id?: Id; drawn_by: PersonRef }
+export interface Sketch extends EntityBase {
+  aspect: Aspect; ratio?: Ratio; format?: FormatRef; board_id?: Id; drawn_by: PersonRef
+  /** The sketch area's Claude decides switch: stored only as false (off); absent is on (features/pt-step-controls.clan). */
+  claude_decides?: false
+}
 export interface Script extends EntityBase { title: string; target_s: number }
 export interface Scene extends EntityBase {
   script_id: Id
@@ -821,6 +827,8 @@ export interface VideoRun {
 export interface Video extends EntityBase {
   title: string
   ratio: Ratio
+  /** The video step's Claude decides switch: stored only as false (off); absent is on (features/pt-step-controls.clan). */
+  claude_decides?: false
   target_s?: number
   /** The project's default quality for this video's clips (absent: standard). */
   quality?: ClipQuality

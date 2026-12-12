@@ -155,7 +155,7 @@ export function shotRefSet(doc: ProductionDocument, shot: Shot, text = '', decli
 }
 
 /** A shot's job pictures (JobInput.refs and JobInput.offered), from jobCandidates: what is asked for, and, while the switch
- *  is on (`ui`'s "Claude may add pictures"), everything else in reach for Claude to pick from. `kept`: the pictures Claude
+ *  is on (the step's Claude decides, jobs/decides.ts), everything else in reach for Claude to pick from. `kept`: the pictures Claude
  *  added to the take being made again (jobs/candidates.ts keptForRemake). */
 export async function refsFor(relay: Relay, doc: ProductionDocument, shot: Shot, text?: string, opts: CandidateOpts = {}): Promise<{ refs: JobInputRef[]; offered: JobOfferRef[] }> {
   return candidateInputs(relay, doc, jobCandidates(doc, { kind: 'shot', shot }, 'frame', text ?? '', opts))

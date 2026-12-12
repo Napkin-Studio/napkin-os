@@ -158,7 +158,7 @@ describe('a motion with claude-picks', () => {
 
   it('with "Claude decides" off the stills are not offered', () => {
     const { d, shot } = withStills()
-    const off = jobCandidates(d, { kind: 'shot', shot }, 'clip', '', { motionStills: true, ui: { mayAddPictures: false } })
+    const off = jobCandidates(d, { kind: 'shot', shot }, 'clip', '', { motionStills: true, offer: false })
     expect(stillsOf(off)).toEqual([])
   })
 })

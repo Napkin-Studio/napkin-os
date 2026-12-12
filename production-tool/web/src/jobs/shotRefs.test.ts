@@ -76,7 +76,9 @@ describe('a shot asks for what its words name, and offers the rest (features/pt-
     expect(got.offered.map((r) => [r.name, r.from])).toEqual([
       ['samurai_three-quarter', 'view of @samurai'], ['samurai_side', 'view of @samurai'], ['samurai_back', 'view of @samurai'], ['hall_wide', 'linked upstream of the storyboard'],
     ])
-    expect((await refsFor(relay as never, d, d.shots[SHOT], '', { ui: { mayAddPictures: false } })).offered).toEqual([])
+    // The storyboard's Claude decides off: only the named key's own views (owner 2026-12-11), nothing linked upstream.
+    d.storyboards[d.shots[SHOT].storyboard_id].claude_decides = false
+    expect((await refsFor(relay as never, d, d.shots[SHOT], '')).offered.map((r) => r.name)).toEqual(['samurai_three-quarter', 'samurai_side', 'samurai_back'])
   })
 })
 
@@ -102,11 +104,13 @@ describe('the send rows show what goes and what Claude may add', () => {
     expect(rows.filter((r) => r.kind === 'offered').map((r) => r.label)).toEqual(['@samurai_three-quarter', '@samurai_side', '@samurai_back', '@hall_wide'])
   })
 
-  it('an unticked candidate shows unticked; the switch off lists none', () => {
+  it('an unticked candidate shows unticked; the switch off lists only the named key\'s own views', () => {
     const d = owners()
     added(d)
     expect(shotRefRows(d, SHOT, ['ref_hall']).at(-1)).toMatchObject({ kind: 'offered', on: false, refIds: ['ref_hall'] })
-    expect(shotRefRows(d, SHOT, [], false).map((r) => r.kind)).toEqual(['asked'])
+    const off = shotRefRows(d, SHOT, [], false)
+    expect(off.filter((r) => r.kind === 'offered').every((r) => r.detail.startsWith('view of @'))).toBe(true)
+    expect(off.some((r) => r.refIds.includes('ref_hall'))).toBe(false)
   })
 })
 

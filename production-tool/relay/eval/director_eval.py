@@ -77,7 +77,8 @@ moments. Checks: exact_count (the drawn shots are shotCount), no_added_shots (wi
 of one of the case's `moments`, word groups), coverage_added (with `coverage`, more drawn shots than the script's
 moments), with length and max_shot. A `refused` case (a count that cannot fit the length) is scored with no recording:
 the director must refuse it before the call (a wire that is never called) in words naming both fixes (refused). The
-others are recorded once on the owner's say (`record director.v20 --model opus --case count_exact_6_at_30 …`).
+others were recorded once on the owner's say (2026-12-11, `record director.v21 --model opus`, four Opus calls through the
+local login backend): every check passes.
 
 Claude picks what each job is sent (features/pt-claude-picks.clan, `since` director.v21): a bare @key is its front,
 and everything else in reach comes in `input.offered` with its card. A case with `picks` scores picks_room,
@@ -483,7 +484,9 @@ def _score_shot_list(case: dict, out: dict) -> dict:
     res["length"] = abs(sum(s.get("duration_s") or 0 for s in shots) - target) <= 0.5
     res["words"] = all(i is not None for i in first)
     res["order"] = res["words"] and first == sorted(first)
-    res["no_headings"] = not any(s.get("scene_heading") for s in shots) and not any(
+    # A script with no scene heading gets none invented; one that has headings keeps them (a shot's scene_heading is right).
+    headed = any(re.match(r"^(INT|EXT|INT/EXT|I/E)[. ]", x.strip(), re.I) for x in (case["input"].get("script") or "").split("\n"))
+    res["no_headings"] = (headed or not any(s.get("scene_heading") for s in shots)) and not any(
         w in t for t in texts for w in case.get("forbid", []))
     if case.get("expect_brief"):
         res.update(_score_brief_plan(case, out, shots, texts))

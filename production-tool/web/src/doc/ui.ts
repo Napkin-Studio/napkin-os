@@ -73,14 +73,10 @@ export interface AppUi {
   motion?: 'still'
   /** The Booth hidden or shown, per person in this tool (ui/booth/state.ts boothKey; features/script-freeform.clan). */
   booth?: Record<string, 'hidden' | 'shown'>
-  /** "Claude may add pictures" in the send tray (features/pt-link-anything.clan; the owner's manual mode, 2026-12-10):
-   *  false, a job sends only what the person named, linked or said, and offers Claude no other picture (a storyboard's
-   *  other references, a linked Film's frames). Absent: on. */
-  mayAddPictures?: false
 }
 
 /** The UiState fields that are the app's, not the project's. */
-const APP_UI_KEYS = ['configChoice', 'providerChoice', 'me', 'view', 'project', 'motion', 'booth', 'mayAddPictures'] as const satisfies readonly (keyof AppUi)[]
+const APP_UI_KEYS = ['configChoice', 'providerChoice', 'me', 'view', 'project', 'motion', 'booth'] as const satisfies readonly (keyof AppUi)[]
 
 /** Kept per project. */
 export interface ProjectUi {
@@ -183,7 +179,10 @@ export interface FollowRun {
 export interface FollowItem { kind: 'frame' | 'clip'; shotId: string }
 
 /** Where a Producer run is (jobs/producer.ts): its stages in order, then done. */
-export type ProducerStage = 'script' | 'plan' | 'cast' | 'replan' | 'views' | 'frames' | 'done'
+export type ProducerStage = 'script' | 'plan' | 'cast' | 'replan' | 'views' | 'frames' | 'clips' | 'done'
+/** Which step a run makes (features/pt-step-controls.clan): the Film's Make it for me (the steps chained), the storyboard
+ *  step (Make the storyboard) or the video step (Make clips). */
+export type ProducerStep = 'film' | 'storyboard' | 'video'
 
 /**
  * One picture the Producer makes and checks (jobs/producer.ts): a reference (a person's front or view, a place's wide)
@@ -237,6 +236,16 @@ export interface ProducerRun {
   videoId: string
   startedAt: string
   stage: ProducerStage
+  /** The step it makes (absent: the Film's Make it for me, as before features/pt-step-controls.clan). A storyboard step on a
+   *  storyboard with no Film has videoId ''. */
+  step?: ProducerStep
+  /** Where Make it for me stops (features/pt-step-controls.clan): 'film' makes the clips and the ad after the frames (the
+   *  default at Go, owner 2026-12-11), 'frames' stops after them. Absent: the frames, as before. */
+  stopAt?: 'frames' | 'film'
+  /** The clips stage waits in the update box for each clip (Ask me at each clip); absent: Claude picks each clip's model. */
+  askEachClip?: boolean
+  /** The update (jobs/follow.ts) the clips stage started, by id: the stage ends when it does. */
+  followId?: string
   /** The panel shows the steps; nothing is made until Go. */
   reviewing?: boolean
   /** Stop pressed: it ends after the jobs running now. */

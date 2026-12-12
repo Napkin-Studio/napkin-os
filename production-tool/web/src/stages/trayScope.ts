@@ -39,8 +39,8 @@ export function sketchOf(els: readonly ElementLike[], ids: readonly string[]): s
   return undefined
 }
 
-/** The rows a sketch area's links add, leaving out what the selection already sends. `offer`: the tray's "Claude may add
- *  pictures" (a linked Film's frames go only while it is on). */
+/** The rows a sketch area's links add, leaving out what the selection already sends. `offer`: the sketch area's Claude
+ *  decides (features/pt-step-controls.clan; a linked Film's frames go only while it is on). */
 export function linkedRows(doc: ProductionDocument, sketchId: string | undefined, els: readonly ElementLike[], selected: readonly string[], offer = true): LinkedRow[] {
   if (!sketchId) return []
   const chosen = new Set(selected.flatMap((id) => {
@@ -79,7 +79,7 @@ export function linkedRows(doc: ProductionDocument, sketchId: string | undefined
       const n = offeredFrames(doc, [it]).length
       const label = `${it.label} · ${it.role} (linked)`
       if (!n) rows.push({ key, item: it, label, elIds: [], off: 'no chosen frames yet' })
-      else if (!offer) rows.push({ key, item: it, label, elIds: [], off: 'Claude may add pictures is off' })
+      else if (!offer) rows.push({ key, item: it, label, elIds: [], off: 'Claude decides is off' })
       else rows.push({ key, item: it, label, elIds: [], goes: `offers ${n} ${n === 1 ? 'frame' : 'frames'}: Claude adds the ones it needs` })
       continue
     }
@@ -159,14 +159,14 @@ function lastAdditions(doc: ProductionDocument, shotId: string): Map<string, str
  * asks for (a bare @maeve is her front, "from its words"; linked to the shot; kept from last time), then every candidate
  * Claude may add, with where it came from and, when Claude added it last time, why. Unticking a candidate keeps it out
  * (ui declinedAdds); "Always send" links a named one into the shot, so it is asked for from then on (candidates.alwaysSend).
- * `on` false (the switch off): no candidates.
+ * `on`: the step's Claude decides (absent: the storyboard's own); off, only a named key's own views are offered.
  */
-export function shotRefRows(doc: ProductionDocument, shotId: string, declined: readonly string[] = [], on = true): ShotRefRow[] {
+export function shotRefRows(doc: ProductionDocument, shotId: string, declined: readonly string[] = [], on?: boolean): ShotRefRow[] {
   const shot = doc.shots[shotId]
   if (!shot) return []
   let c: ReturnType<typeof jobCandidates>
   // Declined candidates are listed too, unticked: the person can tick one back.
-  try { c = jobCandidates(doc, { kind: 'shot', shot }, 'frame', '', { ui: on ? {} : { mayAddPictures: false } }) } catch { return [] }
+  try { c = jobCandidates(doc, { kind: 'shot', shot }, 'frame', '', { ...(on === undefined ? {} : { offer: on }) }) } catch { return [] }
   const added = lastAdditions(doc, shotId)
   const label = (x: Candidate) => (x.name ? `@${x.from === 'from its words' && x.name.endsWith('_front') ? x.name.slice(0, -6) : x.name}` : x.label ?? 'A picture')
   const rows: ShotRefRow[] = c.required.map((x) => ({

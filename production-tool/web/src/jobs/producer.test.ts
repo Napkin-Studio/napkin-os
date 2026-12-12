@@ -27,7 +27,7 @@ import { FakeCanvas } from '../test/fakeCanvas'
 import type { Services } from '../app/context'
 import {
   carryOn, castKeys, closeProducer, continueProducer, continueToClips, filmInputs, frameExpect, goProducer, itemState, itemWords, keyOfName, onlySentNames, openProducer, personWords,
-  castOnly, checkedWords, claudeUnavailable, touchedBySelection, landmarkOf, NO_ONE, placeLook, plainWords, filmedWords, pictureMarks, placeSaid, placeWords, PLAN_WORDS, producerBlocked, producerDoing, producerProgress, producerView, reopenLast, shortName, stopProducer, usedYours, viewItems,
+  castOnly, checkedWords, claudeUnavailable, touchedBySelection, filmStages, openStep, setStopAt, stageAfter, stagesOf, stepBlocked, stepCounts, STORYBOARD_STEP, VIDEO_STEP, landmarkOf, NO_ONE, placeLook, plainWords, filmedWords, pictureMarks, placeSaid, placeWords, PLAN_WORDS, producerBlocked, producerDoing, producerProgress, producerView, reopenLast, shortName, stopProducer, usedYours, viewItems,
 } from './producer'
 import { producerCanvas, type ProducerCanvas } from './producerCanvas'
 import { JobRunner } from './runner'
@@ -1085,3 +1085,113 @@ describe('live round 5 (2026-12-11)', () => {
 })
 
 export type { ProductionDocument }
+
+// ── The same controls on every step (features/pt-step-controls.clan, phase 2): one run engine, each step its stages ──
+
+describe('the steps: one run engine, each step a list of its stages', () => {
+  it('Make it for me is the storyboard step and the video step chained, each stage once; Stop at the frames leaves the clips out', () => {
+    expect(STORYBOARD_STEP).toEqual(['plan', 'cast', 'replan', 'views', 'frames'])
+    expect(VIDEO_STEP).toEqual(['cast', 'views', 'frames', 'clips'])
+    const chained = ['script', ...STORYBOARD_STEP, ...VIDEO_STEP].filter((x, i, xs) => xs.indexOf(x) === i)
+    expect(filmStages('film')).toEqual(chained)
+    expect(filmStages('frames')).toEqual(chained.filter((x) => x !== 'clips'))
+    expect(stagesOf({})).toEqual(filmStages(undefined)) // a run from before the step controls: to the frames
+    expect(stageAfter({ step: 'storyboard' }, 'frames')).toBe('done')
+    expect(stageAfter({ step: 'video' }, 'cast')).toBe('views')
+    expect(stageAfter({ step: 'film', stopAt: 'film' }, 'frames')).toBe('clips')
+    expect(stageAfter({ step: 'film', stopAt: 'frames' }, 'frames')).toBe('done')
+  })
+
+  it('a step says why it cannot start: no script for the storyboard step, no shots for the video step, one run at a time', async () => {
+    const s = await setup()
+    const sb = mainStoryboard(s.doc.get())!.id
+    expect(stepBlocked(s.doc.get(), s.ui.get(), 'video', s.videoId)).toBe('No shots yet: make the storyboard first.')
+    expect(stepBlocked(s.doc.get(), s.ui.get(), 'storyboard', sb)).toBeNull()
+    openStep(s.deps, 'storyboard', sb)
+    expect(s.run()).toMatchObject({ step: 'storyboard', stage: 'plan', reviewing: true, storyboardId: sb, videoId: s.videoId })
+    expect(producerBlocked(s.doc.get(), s.ui.get(), s.videoId)).toBe('Claude is making a storyboard. Let it finish or stop it first.')
+    expect(() => openProducer(s.deps, s.videoId, { steps: true })).toThrow('Claude is making a storyboard')
+    await stopProducer(s.deps)
+    expect(s.run()).toBeUndefined()
+  })
+
+  it('the storyboard step plans (Claude decides how many), makes the cast, draws and checks the frames, then stops: never a clip', async () => {
+    const s = await setup()
+    const sb = mainStoryboard(s.doc.get())!.id
+    openStep(s.deps, 'storyboard', sb)
+    const planInputs: JobRequest['input'][] = []
+    await goProducer(s.deps)
+    await s.settle()
+    expect(s.stages).toEqual(['plan', 'cast', 'replan', 'views', 'frames', 'done'])
+    expect(s.ops()).not.toContain('clip')
+    // Claude decides is on: the plan sends no count and may add coverage (no addShots false).
+    for (const j of jobsList(s.doc.get()).filter((x) => x.op === 'shot_list')) planInputs.push(sent(s, j.id)!.input)
+    expect(planInputs.every((i) => i.shotCount === undefined && i.addShots === undefined)).toBe(true)
+    // The references are on boards, linked into the storyboard.
+    expect(refs(s)).toContain('maeve_front')
+    expect(producerView(s.doc.get(), s.run()!).rows.map((r) => r.key)).toEqual(['plan', 'cast', 'frames', 'check'])
+  })
+
+  it('the video step after it: makes only what is missing (nothing), then every clip on Claude\'s model, then the ad, and stops', async () => {
+    const s = await setup()
+    const sb = mainStoryboard(s.doc.get())!.id
+    openStep(s.deps, 'storyboard', sb)
+    await goProducer(s.deps)
+    await s.settle()
+    closeProducer(s.deps)
+    const madeBefore = refs(s)
+    const frameJobs = jobsList(s.doc.get()).filter((j) => j.op === 'frame').length
+    s.stages.length = 0
+    openStep(s.deps, 'video', s.videoId)
+    expect(stepCounts(s.doc.get(), s.run()!)).toMatchObject({ clips: shotsOf(s.doc.get()).filter((x) => x.kind !== 'end_card').length, references: 0, frames: 0 })
+    await goProducer(s.deps)
+    await s.settle(300)
+    expect(s.stages).toEqual(['cast', 'views', 'frames', 'clips', 'done'])
+    expect(refs(s)).toEqual(madeBefore)
+    expect(jobsList(s.doc.get()).filter((j) => j.op === 'frame').length).toBe(frameJobs)
+    const clips = jobsList(s.doc.get()).filter((j) => j.op === 'clip')
+    expect(clips.length).toBe(shotsOf(s.doc.get()).filter((x) => x.kind !== 'end_card').length)
+    // Claude picks each clip's model: no pick is sent (Auto), and the update was not steered.
+    expect(clips.every((j) => !sent(s, j.id)?.modelChoice)).toBe(true)
+    expect(s.ui.get().following).toBeUndefined()
+  })
+
+  it('Make it for me goes on to the film by default, and stops at the frames when that is ticked', async () => {
+    const a = await setup()
+    openProducer(a.deps, a.videoId, { steps: true })
+    expect(a.run()).toMatchObject({ step: 'film', stopAt: 'film' })
+    setStopAt(a.deps, 'frames')
+    expect(a.run()?.stopAt).toBe('frames')
+    await goProducer(a.deps)
+    await a.settle()
+    expect(a.stages).toEqual(['script', 'plan', 'cast', 'replan', 'views', 'frames', 'done'])
+    expect(a.ops()).not.toContain('clip')
+    const b = await setup()
+    openProducer(b.deps, b.videoId, { steps: true })
+    await goProducer(b.deps)
+    await b.settle(300)
+    expect(b.stages).toEqual(['script', 'plan', 'cast', 'replan', 'views', 'frames', 'clips', 'done'])
+    expect(b.ops()).toContain('clip')
+  })
+
+  it('Ask me at each clip: the clips stage waits in the update box for each clip, and Stop ends it after the clip made now', async () => {
+    const s = await setup()
+    const sb = mainStoryboard(s.doc.get())!.id
+    openStep(s.deps, 'storyboard', sb)
+    await goProducer(s.deps)
+    await s.settle()
+    closeProducer(s.deps)
+    openStep(s.deps, 'video', s.videoId)
+    setStopAt(s.deps, 'film', true)
+    await goProducer(s.deps)
+    for (let i = 0; i < 20 && !s.ui.get().following?.awaiting; i++) await s.land()
+    expect(s.run()?.stage).toBe('clips')
+    expect(s.ui.get().following).toMatchObject({ steer: true })
+    expect(s.ui.get().following?.awaiting?.kind).toBe('clip')
+    await stopProducer(s.deps)
+    await s.settle()
+    expect(s.run()?.stopped).toBeDefined()
+    expect(s.ui.get().following).toBeUndefined()
+    expect(jobsList(s.doc.get()).filter((j) => j.op === 'clip')).toHaveLength(0)
+  })
+})
