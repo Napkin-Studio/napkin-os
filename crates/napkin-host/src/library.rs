@@ -2203,6 +2203,12 @@ pub fn attach_change(
     if let (Some(a), Some(since)) = (&held, since) {
         reply["from"] = serde_json::json!(a.taken.unwrap_or(1));
         reply["to"] = serde_json::json!(out.record.taken);
+        // A kit (Brand Clan, Style Pack) is counted by its own published version everywhere else in
+        // Portals ("v2 · changed since"), so the Update says the same numbers (UAT, 2026-12-12).
+        if out.record.version.is_some() {
+            reply["kit_from"] = serde_json::json!(a.version);
+            reply["kit_version"] = serde_json::json!(out.record.version);
+        }
         reply["version"] = serde_json::json!(source.version().as_str());
         reply["decisions_since"] = serde_json::json!(since.len());
         reply["since"] = serde_json::json!(since);

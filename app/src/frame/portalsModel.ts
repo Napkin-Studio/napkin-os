@@ -49,6 +49,8 @@ export type RowUpdate =
       /** The host kept a copy, so Undo can put it back. */
       undo: boolean
       undoing?: boolean
+      /** Put back; kept as "Undoing…" until the next read answers (updateSteps.settleUndone). */
+      undone?: boolean
       /** Undo refused, in the host's words ("You've worked on it since; Undo is gone"). */
       undoRefused?: string | null
     }

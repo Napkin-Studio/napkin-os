@@ -872,7 +872,10 @@ export interface UpdateFacts {
   title?: string
   /** Already: how many times it was taken (the "vN" it holds). */
   taken?: number
+  /** A linked kit's (Brand Clan, Style Pack) own published version: the one now held. */
   kit_version?: number | null
+  /** A linked kit's version held before this Update: Portals counts a kit by its own versions. */
+  kit_from?: number | null
   from?: number
   to?: number
   decisions_since?: number

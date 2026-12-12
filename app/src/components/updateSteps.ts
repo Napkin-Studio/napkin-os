@@ -13,7 +13,9 @@ export function rowOfReply(reply: UpdateFacts & { decision?: string | null }, at
   if (reply.already) return { state: 'already', version: reply.kit_version ?? reply.taken ?? null }
   return {
     state: 'updated', at,
-    from: reply.from ?? null, to: reply.to ?? null,
+    // A kit says its own versions (v2 → v3), as its row does before and after; anything else its takes.
+    from: reply.kit_version != null ? reply.kit_from ?? null : reply.from ?? null,
+    to: reply.kit_version ?? reply.to ?? null,
     since: reply.since ?? [], decisionsSince: reply.decisions_since ?? reply.since?.length ?? 0,
     last: reply.last ?? null, decision: reply.decision ?? null, undo: !!reply.undo,
   }
@@ -33,13 +35,24 @@ export function updateSteps(set: (key: string, u: RowUpdate | null) => void, get
       set(key, { state: 'updating' })
       call().then(reply => { set(key, rowOfReply(reply)); after() }, e => set(key, { state: 'refused', message: messageOf(e) }))
     },
-    /** Undo: back to idle (the row reads changed again) once put back; the host's words in the row when refused. */
+    /** Undo: "Undoing…" until the host has put it back and the hook has read what is there now
+     *  (`settleUndone`), then idle, so the row reads changed again; the host's words in the row when refused.
+     *  Clearing at once drew the read from before the Undo for a moment ("Locked · no change", UAT 2026-12-12). */
     undo(key: string, call: (decision: string) => Promise<unknown>) {
       const u = get(key)
       if (u?.state !== 'updated' || !u.decision || u.undoing) return
       set(key, { ...u, undoing: true })
-      call(u.decision).then(() => { set(key, null); after() }, e => set(key, { ...u, undoing: false, undoRefused: messageOf(e) }))
+      call(u.decision).then(() => { set(key, { ...u, undoing: true, undone: true }); after() }, e => set(key, { ...u, undoing: false, undoRefused: messageOf(e) }))
     },
   }
 }
 
+
+/** The rows whose Undo is done, dropped once a read that started after it has answered. */
+export function settleUndone(by: Record<string, RowUpdate>): Record<string, RowUpdate> | null {
+  const done = Object.keys(by).filter(k => { const u = by[k]; return u.state === 'updated' && !!u.undone })
+  if (!done.length) return null
+  const next = { ...by }
+  for (const k of done) delete next[k]
+  return next
+}
