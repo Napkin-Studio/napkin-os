@@ -53,7 +53,7 @@ export function readCut(d: ProductionDocument, videoId: Id | undefined): Cut {
     }
     ;(it.track === 'V2' ? v2 : v1).push(c)
   }
-  const card = v.end_card
+  const card = v.end_card ? plainCard(v.end_card) : undefined
   const ctr = transitionOf(card?.transition_in)
   const legal = card && videoId ? cardLegal(d, videoId, card.legal) : card?.legal
   const endCard: CutEndCard | undefined = card ? {
@@ -154,8 +154,22 @@ const END_PREFIX = /^(.*?)\bend[ -]?card\b[^:\u2013\u2014"\u201c]*(?:[:\u2013\u2
 /** A planner's stage directions inside a card shot ("the can centred on clean colour", "appears, the legal line small
  *  beneath"): they say how the card looks, not what it says (UAT 2026-11-24: they became the card's words). */
 const STAGE = /\b(?:appears?|centred|centered|beneath|underneath|clean colou?r|legal line|small print)\b|^(?:the|a)\s+(?:can|pack|bottle|logo|product)\b|\bon the (?:end[ -]?)?card\b/i
-/** A single copy label at the start of a card shot's words: "Super:", "Headline:", "Title:". */
-const ONE_LABEL = /^(?:super|headline|title)\s*:\s*/i
+/** A single copy label at the start of a card shot's words: "Super:", "Headline:", "Title:", and the planner's "On screen:"
+ *  (the director prompt's label for words in a shot; live test 2026-12-12: the card read "On screen: KILBEG TEA"). */
+const ONE_LABEL = /^(?:super|headline|title|on[\s-]?screen(?:\s+text)?|text\s+on\s+screen|caption|title\s+card)\s*:\s*/i
+/** A direction label at the start of a card's words, never set in type: what endCardOf takes off, and the guard on the way to
+ *  the render for a card saved before it did. */
+const CARD_DIRECTION = /^\s*(?:on[\s-]?screen(?:\s+text)?|text\s+on\s+screen|caption|title\s+card|super)\s*[:\u2013\u2014]\s*/i
+/** A card's words without a leading direction label ("On screen: KILBEG TEA" is "KILBEG TEA"). Pure. */
+export const cardWords = (t: string): string => t.replace(CARD_DIRECTION, '')
+/** The card with no direction label in its headline, line or call to action: what the cut and the render read. */
+function plainCard<C extends { headline?: string; line: string; cta?: string }>(c: C): C {
+  const h = c.headline !== undefined ? cardWords(c.headline) : undefined
+  const l = cardWords(c.line)
+  const a = c.cta !== undefined ? cardWords(c.cta) : undefined
+  if (h === c.headline && l === c.line && a === c.cta) return c
+  return { ...c, ...(h !== undefined ? { headline: h } : {}), line: l, ...(a !== undefined ? { cta: a } : {}) }
+}
 /** The words a direction says: the quoted ones, else its sentences less the stage directions. */
 const spoken = (t: string) => quoted(t) ?? sentences(t).filter((x) => !STAGE.test(x)).join(' ')
 const sentences = (t: string) => t.trim().split(/(?<=[.!?])\s+/).filter(Boolean)
@@ -312,6 +326,11 @@ export function labelledCard(action: string): { headline: string; line: string; 
 
 /** The end card a storyboard's end card shot makes (endCardFrom), for the Film's cut or the storyboard's cell. */
 export function endCardOf(d: ProductionDocument, storyboardId: Id | undefined): CutEndCard | undefined {
+  const card = endCardOfShot(d, storyboardId)
+  return card ? plainCard(card) : undefined
+}
+
+function endCardOfShot(d: ProductionDocument, storyboardId: Id | undefined): CutEndCard | undefined {
   const shots = storyboardId ? shotsOf(d, storyboardId) : []
   const shot = shots.find((s) => s.kind === 'end_card')
   if (!shot) return undefined
@@ -422,7 +441,7 @@ export function compileFor(d: ProductionDocument, videoId: Id): Plan {
   // The card's own logo, else the Brand board's (UAT round 4 F23: the card said so, but the render had none), else the linked
   // Brand Clan's (owner 2026-11-24); its colour the Brand Clan's while it is the default (A55).
   const look = v.end_card ? endCardLook(d, videoId, { bg: v.end_card.bg, ...(v.end_card.logo_asset ? { logo: v.end_card.logo_asset } : {}) }) : undefined
-  const card = v.end_card ? { ...v.end_card, ...(legal === undefined ? {} : { legal }), ...(look?.logo ? { logo_asset: look.logo } : {}), bg: look?.bg ?? v.end_card.bg } : undefined
+  const card = v.end_card ? { ...plainCard(v.end_card), ...(legal === undefined ? {} : { legal }), ...(look?.logo ? { logo_asset: look.logo } : {}), bg: look?.bg ?? v.end_card.bg } : undefined
   const plan = compileTimeline({ timeline: v.timeline as Record<string, StoreTimelineItem>, ...(card ? { end_card: card } : {}) }, d.generations, trackSources(d, videoId))
   const clips = plan.clips.map((c) => {
     const g = c.generation_id ? d.generations[c.generation_id] : undefined

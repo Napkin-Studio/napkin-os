@@ -519,6 +519,21 @@ describe('the end card from a planner\'s staged shot (UAT 2026-11-24: "appears, 
     expect(await said('Super: A little nicer. Beneath it: Refill. Not landfill.')).toMatchObject({ headline: 'A little nicer.', line: 'Refill. Not landfill.' })
   })
 
+  it('an "On screen:" direction is never set in type (final click-through 2026-12-12: the card read "On screen: KILBEG TEA")', async () => {
+    const { store, shots, videoId } = await film()
+    const said = async (action: string) => {
+      await systemUpdate(store, (d) => { d.shots[shots[3].id].action = action }, 'sync')
+      return endCardFrom(store.get(), videoId)!
+    }
+    expect(await said('On screen: KILBEG TEA. Stay a while.')).toMatchObject({ headline: 'KILBEG TEA', line: 'Stay a while.' })
+    expect(await said('On-screen text: KILBEG TEA. Stay a while.')).toMatchObject({ headline: 'KILBEG TEA', line: 'Stay a while.' })
+    expect(await said('Text on screen: "KILBEG TEA. Stay a while."')).toMatchObject({ headline: 'KILBEG TEA', line: 'Stay a while.' })
+    // A card saved with the label before (the live run's) reads and renders without it.
+    await systemUpdate(store, (d) => { d.videos[videoId].end_card = { headline: 'On screen: KILBEG TEA', line: 'Stay a while.', bg: '#14161B', s: 1 } }, 'sync')
+    expect(readCut(store.get(), videoId).endCard).toMatchObject({ headline: 'KILBEG TEA', line: 'Stay a while.' })
+    expect(JSON.stringify(compileFor(store.get(), videoId))).not.toMatch(/On screen/)
+  })
+
   it('puts the linked brief\'s quoted legal line in the card\'s legal (not its call to action), only the quoted words', async () => {
     const { store, shots, videoId } = await film()
     await systemUpdate(store, (d) => {
