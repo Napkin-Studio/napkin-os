@@ -33,7 +33,7 @@ import { describeFollow } from '../doc/describe'
 import { autoOffered, choiceToSend, modelChoicesFor, sameOption, type Sheets } from '../capabilities'
 import { updateDoc } from '../doc/store'
 import { newId } from '../lib/ulid'
-import { jobsList, shotsOf } from '../model/selectors'
+import { jobsList, shotsOf, takesOf } from '../model/selectors'
 import { clipSource, makeClip, renderAd, selectedTake } from './clips'
 import { shotFromWords } from './clipMode'
 import { shotsBeingFixed } from './fix'
@@ -96,6 +96,9 @@ export function planFor(d: ProductionDocument, scope: FollowScope, fixing: Reado
   const hasTakes = Object.values(d.generations).some((g) => g.state === 'ready' && shots.some((s) => g.shot_ids.includes(s.id)))
   const ad = adStatus(d)
   const from = (shotId: string | undefined) => Math.max(0, shots.findIndex((s) => s.id === shotId))
+  // A shot is filmed once it has a take, in the cut or not: with the rooms on, a take waits in the Bin until the cut
+  // is assembled, and counting only the cut said "6 clips not made yet" after a clip and offered to film it again.
+  const filmed = (shotId: string) => !!selectedTake(d, shotId) || takesOf(d, shotId).length > 0
   switch (scope.kind) {
     case 'direct': {
       // Takes are never marked out of date (features/make-and-edit.clan); a clip made from an older frame is offered.
@@ -106,12 +109,12 @@ export function planFor(d: ProductionDocument, scope: FollowScope, fixing: Reado
       return {
         // The end card is typeset, never drawn or made into a clip (jobs/frames.ts needsFrame).
         frames: hasFrames ? ids(shots.filter((s) => needsFrame(s) && !drawing.has(s.id) && !selectedFrame(d, s.id))) : [],
-        clips: hasTakes ? ids(shots.filter((s) => needsFrame(s) && !fixing.has(s.id) && !selectedTake(d, s.id))) : [],
+        clips: hasTakes ? ids(shots.filter((s) => needsFrame(s) && !fixing.has(s.id) && !filmed(s.id))) : [],
         ad: false,
       }
     case 'unmade': {
       // `words`: a shot with no frame is filmed from its words (Make clips with Claude decides off; owner 2026-12-12).
-      const clips = ids(shots.filter((s) => needsFrame(s) && !fixing.has(s.id) && !selectedTake(d, s.id) && !!clipSource(d, s.id, !!scope.words || shotFromWords(d, s.id))))
+      const clips = ids(shots.filter((s) => needsFrame(s) && !fixing.has(s.id) && !filmed(s.id) && !!clipSource(d, s.id, !!scope.words || shotFromWords(d, s.id))))
       return { frames: [], clips, ad: clips.length > 0 || !!ad.stale }
     }
     case 'carry': {
@@ -120,7 +123,7 @@ export function planFor(d: ProductionDocument, scope: FollowScope, fixing: Reado
       // date or drawn from an older frame.
       const first = scope.from ? from(scope.from) : shots.findIndex((s) => !drawing.has(s.id) && (!!frameStale(d, s.id) || frameDrift(d, s.id) !== undefined))
       const frames = first >= 0 ? ids(shots.slice(first).filter((s) => !drawing.has(s.id))) : []
-      const clips = hasTakes ? ids(shots.filter((s) => !fixing.has(s.id) && (frames.includes(s.id) || !!clipBehind(d, s.id) || !selectedTake(d, s.id)))) : []
+      const clips = hasTakes ? ids(shots.filter((s) => !fixing.has(s.id) && (frames.includes(s.id) || !!clipBehind(d, s.id) || !filmed(s.id)))) : []
       return { frames, clips, ad: !!ad.ad && (clips.length > 0 || ad.stale) }
     }
     case 'one':
