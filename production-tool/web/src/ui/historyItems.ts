@@ -232,3 +232,15 @@ export function offeredPictures(job: Pick<DocJob, 'director'> | undefined): Offe
     ...(block.model === 'passthrough' ? { rule: true as const } : {}),
   }
 }
+
+/** The video and audio a clip sent as themselves (features/pt-media-inputs.clan, part 2; mock 07d "Sent as itself"): read
+ *  from the director block's providerJob.media, each "run-ref.mp4 · motion · 2.0–7.0 s". Empty when none went as itself. */
+export function sentMedia(doc: Pick<ProductionDocument, 'media'> | undefined, job: Pick<DocJob, 'director'> | undefined): string[] {
+  const media = (job?.director?.output as { providerJob?: { media?: { id?: string; use?: string; seconds?: number; window?: { inS: number; outS: number } }[] } } | undefined)?.providerJob?.media
+  if (!Array.isArray(media)) return []
+  return media.map((m) => {
+    const name = (m.id && doc?.media?.[m.id]?.file_name) || (m.use === 'voice' ? 'a voice' : 'a video')
+    const span = m.window ? `${m.window.inS.toFixed(1)}–${m.window.outS.toFixed(1)} s` : typeof m.seconds === 'number' ? `${m.seconds.toFixed(1)} s` : ''
+    return [name, m.use, span].filter(Boolean).join(' · ')
+  })
+}

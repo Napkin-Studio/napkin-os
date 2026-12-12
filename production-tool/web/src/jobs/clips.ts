@@ -3,6 +3,7 @@
 // is its video's cut item for it (its edl pick: the video its storyboard renders,
 // selectors videoOfShot); the ad is a render of a video (contract 3).
 
+import { clipJobMedia, offersMotionStills } from './mediaSend'
 import type { AssetRef, ClipQuality, Config, Generation, Id, JobInput, JobInputRef, JobOfferRef, ModelChoice, ProductionDocument, Shot, StitchTransition } from '../contracts/types'
 import { clipRefCapacity, DEFAULT_QUALITY, resolveQuality } from '../capabilities'
 import { systemUpdate } from '../doc/store'
@@ -87,7 +88,10 @@ export async function makeClip(
   // What the shot asks for, and what else is in reach for Claude to pick from (jobs/candidates.ts); a remake of the same
   // clip keeps what Claude added to it last time, unless the shot's words or camera changed (features/pt-claude-picks.clan).
   const kept = extra.parentTake?.job_id ? keptForRemake(d, shot.id, extra.parentTake.job_id) : []
-  const own = await refsFor(deps.relay, d, shot, text, { ui: deps.ui.get(), kept })
+  // A motion the clip's model cannot take as itself goes as words and 3 stills, offered (features/pt-media-inputs.clan). On
+  // Auto (no pick) they are offered too: the relay may pick a model that takes the file, and Claude adds a still only with a reason.
+  const motionStills = offersMotionStills(extra.modelChoice, !!(frame || start))
+  const own = await refsFor(deps.relay, d, shot, text, { ui: deps.ui.get(), kept, motionStills })
   const refs = own.refs
   // A shot of an unnamed person ("a flatmate") is offered no character picture, and says the person is someone else (R4-F2).
   const offered = withoutOfferedCast(d, shot, own.offered).offered.filter((o) => o.asset.sha256 !== image?.sha256)
@@ -105,7 +109,10 @@ export async function makeClip(
   // The frame it lands on: only from a frame of its own (a clip from words takes none).
   const end = extra.endShotId && image ? selectedFrame(d, extra.endShotId) : undefined
   const lastFrame = end ? await assetRef(deps.relay, end.asset) : undefined
+  // Motion and voice media (features/pt-media-inputs.clan, part 2): the relay sends each as itself where the model takes it.
+  const media = await clipJobMedia(deps.relay, d, shot.id)
   const input: JobInput = {
+    ...(media.length ? { media } : {}),
     // Every beat, spoken lines too: the relay says them in a clip made with sound and keeps them from Dex and from
     // a silent clip (relay/sound.py, director _without_dialogue; features/pt-film-r1.clan).
     // The shot's Look and Light lines from the continuity sheet (features/claude-layer.clan item 12), as a frame carries them.

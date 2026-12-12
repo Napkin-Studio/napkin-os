@@ -2,7 +2,7 @@
 // question a chip's × asks first when shots use what it brings in. Pure: read from the document as the
 // canvas has it alive (model/live.ts), so a deleted picture is never offered.
 
-import type { Id, LinkEndpoint, ProductionDocument, Sha256 } from '../contracts/types'
+import type { LinkRole, Id, LinkEndpoint, ProductionDocument, Sha256 } from '../contracts/types'
 import { isKeyGroup, keyViews } from '../lib/names'
 import { linkInputCheck } from '../canvas/nodes/nodes'
 import { firstWords, nodeKindOf, type ScopeItem } from '../model/scope'
@@ -23,6 +23,8 @@ export interface LinkChoice {
   linked: boolean
   /** Why it cannot be linked here, when it cannot (and is not linked already). */
   reason?: string
+  /** A media file's use (features/pt-media-inputs.clan): one row per use it may have here. */
+  role?: LinkRole
 }
 
 /** The node a strip belongs to, as a link end. */
@@ -37,10 +39,11 @@ export function linkChoices(d: Doc, nodeId: Id): LinkChoice[] {
   const to = nodeEnd(d, nodeId)
   if (!to) return []
   const into = Object.values(d.links ?? {}).filter((l) => l.to.id === nodeId)
-  const choice = (from: LinkEndpoint, label: string, what: string, asset?: Sha256): LinkChoice => {
-    const linked = into.some((l) => l.from.id === from.id)
-    const check = linked ? null : linkInputCheck(d, from, to)
-    return { from, label, what, ...(asset ? { asset } : {}), linked, ...(check && !check.ok ? { reason: check.reason } : {}) }
+  const choice = (from: LinkEndpoint, label: string, what: string, asset?: Sha256, role?: LinkRole): LinkChoice => {
+    const linked = into.some((l) => l.from.id === from.id && (!role || l.role === role))
+    const check = linked ? null : linkInputCheck(d, from, to, role)
+    const wrong = check?.ok && role && check.role !== role
+    return { from, label, what, ...(asset ? { asset } : {}), linked, ...(role ? { role } : {}), ...(check && !check.ok ? { reason: check.reason } : wrong ? { reason: `Not as ${role} here` } : {}) }
   }
   const out: LinkChoice[] = []
   for (const b of Object.values(d.boards ?? {}).sort((a, z) => (a.rank < z.rank ? -1 : a.rank > z.rank ? 1 : 0))) {
@@ -64,6 +67,14 @@ export function linkChoices(d: Doc, nodeId: Id): LinkChoice[] {
   }
   for (const doc of Object.values(d.documents ?? {}).sort((a, z) => (a.file_name < z.file_name ? -1 : 1))) {
     out.push(choice({ kind: 'document', id: doc.id }, doc.file_name, 'document'))
+  }
+  // Video and audio files (features/pt-media-inputs.clan): one row per use each may have here (a video as input or motion,
+  // an audio file as track or voice); only the uses linkRule allows into this node.
+  for (const m of Object.values(d.media ?? {}).sort((a, z) => (a.file_name < z.file_name ? -1 : 1))) {
+    for (const role of (m.kind === 'video' ? ['motion', 'input'] : ['voice', 'track']) as LinkRole[]) {
+      const c = choice({ kind: 'media', id: m.id }, `${m.file_name} · ${role}`, role, undefined, role)
+      if (!c.reason || c.linked) out.push(c)
+    }
   }
   // A Film feeds the next thing made (its chosen frames go as pictures Claude may add); never itself.
   for (const v of Object.values(d.videos ?? {}).filter((x) => x.id !== nodeId).sort((a, z) => (a.id < z.id ? -1 : 1))) {

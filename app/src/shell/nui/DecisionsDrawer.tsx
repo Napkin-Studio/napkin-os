@@ -67,6 +67,8 @@ export interface Focus {
   /** The open document, with the flag `decisions_story` on: the views read the story
    *  (features/decisions-panel-plain.clan) instead of Graph / By part / By time / Lineage. */
   story?: StorySource
+  /** Open at this decision (Portals' "Open the research at these"): its row is scrolled to and opened. */
+  decision?: string | null
   /** The open document's version: the story is read again when it changes. */
   version?: string
 }
@@ -213,7 +215,7 @@ export function DecisionsDrawer({ title, groups, pending = [], focus, view, onVi
           </div>
 
           {focus?.story
-            ? <StoryViews source={focus.story} noun={focus.noun} version={focus.version} onShow={path => focus.onShow(refOfAddress(path), path)} />
+            ? <StoryViews source={focus.story} noun={focus.noun} version={focus.version} focusRow={focus.decision ?? undefined} onShow={path => focus.onShow(refOfAddress(path), path)} />
             : focus && <Views focus={focus} view={view} onView={onView} busy={busy} act={act} />}
         </div>
       </aside>

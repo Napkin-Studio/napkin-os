@@ -6,6 +6,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { host } from '../host'
 import type { SpinoffTarget, UpstreamView } from '../host'
+import type { RowUpdate } from '../frame/portalsModel'
+import { messageOf, updateSteps } from './updateSteps'
 import { linksRead, madeFromOf, type LinksRead } from './barMenus'
 import { readLinks, readSpinoffTargets, readUpstream } from './sideReads'
 
@@ -46,40 +48,64 @@ export function useSpinoffTargets(docPath: string, enabled = true): SpinoffTarge
   return got?.docPath === docPath ? got.targets : []
 }
 
+/** Row states for one document: dropped when another document opens. `get` reads the latest one
+ *  (a second press before React has drawn the first is still seen). */
+function useRowStates(docPath: string) {
+  const [rows, setRows] = useState<{ docPath: string; by: Record<string, RowUpdate> }>({ docPath, by: {} })
+  const latest = useRef(rows)
+  const set = useCallback((key: string, u: RowUpdate | null) => {
+    const was = latest.current.docPath === docPath ? latest.current.by : {}
+    const by = { ...was }
+    if (u) by[key] = u
+    else delete by[key]
+    latest.current = { docPath, by }
+    setRows(latest.current)
+  }, [docPath])
+  const get = useCallback((key: string) => (latest.current.docPath === docPath ? latest.current.by[key] : undefined), [docPath])
+  return { by: rows.docPath === docPath ? rows.by : {}, set, get }
+}
+
 /**
  * What the open document was made from (`GET /upstream`), and the way to take
  * its newer version (`POST /upstream/update`, Contract 4 §5.5 as reversed for
  * spin-offs on 2026-11-09). `onTaken` runs after the update is written, so the
- * app's fields and the decisions read it again.
+ * app's fields and the decisions read it again. Its progress and result are
+ * `state`, for the Portals row (features/portals-update-feedback.clan): no banner.
  */
-export function useMadeFrom(docPath: string, onTaken: () => void, onError: (message: string) => void, stamp = '', enabled = true) {
+export function useMadeFrom(docPath: string, onTaken: () => void, stamp = '', enabled = true) {
   const [got, setGot] = useState<{ docPath: string; view: UpstreamView | null; tick: number } | null>(null)
   const [tick, setTick] = useState(0)
+  const rows = useRowStates(docPath)
 
   // `stamp` changes when another document changed (the library's versions):
   // the source may have a newer version to offer.
   useEffect(() => readUpstream(host, enabled, view => setGot({ docPath, view, tick })), [docPath, tick, stamp, enabled])
 
   const madeFrom = got?.docPath === docPath ? madeFromOf(got.view) : null
-  const update = useCallback(() => {
-    host.updateFromUpstream()
-      .then(() => { setTick(t => t + 1); onTaken() })
-      .catch((e: unknown) => onError(e instanceof Error ? e.message : String(e)))
-  }, [onTaken, onError])
+  const after = useCallback(() => { setTick(t => t + 1); onTaken() }, [onTaken])
+  const steps = updateSteps(rows.set, rows.get, after)
 
-  return { madeFrom, update, upstream: got?.docPath === docPath ? got.view : null }
+  return {
+    madeFrom,
+    update: () => steps.update('source', () => host.updateFromUpstream()),
+    undo: host.undoUpdate ? () => steps.undo('source', d => host.undoUpdate!(d)) : undefined,
+    state: rows.by.source ?? null,
+    upstream: got?.docPath === docPath ? got.view : null,
+  }
 }
 
 /**
  * Links (os-layer §5.7): the documents the open one could link
  * (`GET /attach-targets`), what is linked and related now (`GET /related`),
  * and linking, updating and unlinking. `onChanged` runs after each write, so
- * the app's fields and the decisions read it again; `onError` gets the host's
- * own words for a refusal (a locked document says why).
+ * the app's fields and the decisions read it again. A refusal comes back to its
+ * row (`updates`, by document id) or, for a link, to `linkRefused`: never a banner.
  */
-export function useLinks(docPath: string, onChanged: () => void, onError: (message: string) => void, stamp = '', enabled = true, targetsStamp = stamp) {
+export function useLinks(docPath: string, onChanged: () => void, stamp = '', enabled = true, targetsStamp = stamp) {
   const [got, setGot] = useState<LinksRead | null>(null)
   const [tick, setTick] = useState(0)
+  const rows = useRowStates(docPath)
+  const [linkRefused, setLinkRefused] = useState<{ docPath: string; message: string } | null>(null)
 
   // `stamp`: a linked document changed, was unlinked or renamed elsewhere.
   // `tick`: a link was written here, or Continue in ▾ is opening (`refresh`).
@@ -95,20 +121,27 @@ export function useLinks(docPath: string, onChanged: () => void, onError: (messa
     }, targetsToo)
   }, [docPath, tick, stamp, enabled, targetsStamp])
 
-  const run = useCallback((write: () => Promise<unknown>, then?: (reply: unknown) => void) => {
-    write()
-      .then(reply => { setTick(t => t + 1); onChanged(); then?.(reply) })
-      .catch((e: unknown) => onError(e instanceof Error ? e.message : String(e)))
-  }, [onChanged, onError])
+  const after = useCallback(() => { setTick(t => t + 1); onChanged() }, [onChanged])
+  const steps = updateSteps(rows.set, rows.get, after)
 
   const mine = got?.docPath === docPath ? got : null
   return {
     targets: mine?.targets ?? [],
     related: mine?.related ?? null,
+    /** Each linked row's Update state, by document id. */
+    updates: rows.by,
+    /** The last link asked for was refused, in the host's words. */
+    linkRefused: linkRefused?.docPath === docPath ? linkRefused.message : null,
     /** Read them again: Continue in ▾ calls it as it opens. */
     refresh: () => setTick(t => t + 1),
-    link: (id: string, then?: () => void) => run(() => host.attach(id), then),
-    update: (id: string) => run(() => host.updateLinked(id)),
-    unlink: (id: string) => run(() => host.detach(id)),
+    link: (id: string, then?: () => void) => {
+      setLinkRefused(null)
+      host.attach(id).then(() => { after(); then?.() }, e => setLinkRefused({ docPath, message: messageOf(e) }))
+    },
+    update: (id: string) => steps.update(id, () => host.updateLinked(id)),
+    undo: host.undoUpdate ? (id: string) => steps.undo(id, d => host.undoUpdate!(d)) : undefined,
+    unlink: (id: string) => {
+      host.detach(id).then(() => { rows.set(id, null); after() }, e => rows.set(id, { state: 'refused', message: messageOf(e) }))
+    },
   }
 }

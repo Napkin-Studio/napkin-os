@@ -1,6 +1,6 @@
 // Linking a media file where it has two uses, and the files a drop could not add (features/pt-media-inputs.clan part 1;
-// mock pt-media-inputs-v1 05, 05b and 09). Part 1 sends every media file as its words and stills; the file itself goes to
-// the models that take it with part 2, and the choices say so plainly.
+// mock pt-media-inputs-v1 05, 05b and 09). Motion and a voice go as themselves to
+// the models that take them and as words to the rest, and the choices say so plainly.
 
 import { useEffect, useState } from 'react'
 import { keepInside, roleWords, targetName } from './mediaWords'

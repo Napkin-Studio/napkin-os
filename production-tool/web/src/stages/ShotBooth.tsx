@@ -32,6 +32,7 @@ import { JobSlot } from '../ui/JobSlot'
 import { sendRows } from '../ui/sendRows'
 import { useProjectName } from '../ui/useDownload'
 import { titleOf } from './shotTitle'
+import { ShotMediaInputs } from './ShotMediaInputs'
 import { ShotPictures } from './ShotPictures'
 import { cameraChips, cap, changeShown, frameChangeOf, recastAsk } from './shotChange'
 
@@ -126,6 +127,8 @@ function ShotBoothBody({ shot, index, storyboardId, store, onClose, onOpen, onSc
           {frames.map((f, i) => <Version key={f.id} f={f} v={i + 1} on={f.id === current?.id} onPick={() => void attempt(() => selectFrame(docStore, shot.id, f.id))} />)}
         </div>
       )}
+
+      <ShotMediaInputs shotId={shot.id} />
 
       <div className="bsec sb-change">
         <h4>Change this frame</h4>

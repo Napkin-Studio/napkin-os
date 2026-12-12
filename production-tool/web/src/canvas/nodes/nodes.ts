@@ -13,6 +13,7 @@
 //   (owner 2026-10-15: one character, auto-grouped): a link from it, or from its group,
 //   is one link from the key. `single` (⌥ while linking) links only that view.
 
+import { defaultWindow } from '../../jobs/mediaSend'
 import { currentRender, keyNamed, mainScript, mainStoryboard, mainVideo, refsList, scenesOf, shotsOf, storyboardOfScript, storyboardOfVideo } from '../../model/selectors'
 import type { Link, LinkEndpoint, LinkRole, ProductionDocument, RefRole, Script, Sha256, Storyboard, Video } from '../../contracts/types'
 import { newId } from '../../lib/ulid'
@@ -245,7 +246,7 @@ export async function linkNodes(canvas: CanvasAdapter, doc: ProductionDocument, 
   const b = endOf(to, doc) as LinkEndOnCanvas
   const named = a.name
   const refId = named ? newId('ref') : undefined
-  const link: Link = { id: newId('link'), v: 1, field_v: {}, from: refId ? { kind: 'ref', id: refId } : a.doc, to: b.doc, role: check.docRole }
+  const link: Link = withWindow(doc, { id: newId('link'), v: 1, field_v: {}, from: refId ? { kind: 'ref', id: refId } : a.doc, to: b.doc, role: check.docRole })
   // A voice link says the file has words that matter (features/pt-media-inputs.clan), in the same step as the link.
   const voice = link.role === 'voice' && link.from.kind === 'media' ? link.from.id : null
   const before = named && refId ? (d: ProductionDocument) => putNamedRef(d, refId, named.asset, named, named.nodeId)
@@ -254,6 +255,15 @@ export async function linkNodes(canvas: CanvasAdapter, doc: ProductionDocument, 
   const element = canvas.link({ fromElId: from.id, toElId: to.id, role: check.docRole, linkId: link.id, ...groupOf(doc, link.from) })
   canvas.transact((els) => canvas.bindArrow([...els, element], element), { undoable: true })
   return { ok: true, link, element }
+}
+
+/** A media file's motion or voice link starts with a window (features/pt-media-inputs.clan, part 2): from the start, as long
+ *  as a model takes (a voice into a shot: the shot's length), never past the file. Set in the Shot Booth's trimmer. */
+export function withWindow(doc: ProductionDocument, link: Link): Link {
+  if (link.from.kind !== 'media' || (link.role !== 'motion' && link.role !== 'voice')) return link
+  const m = doc.media?.[link.from.id]
+  const w = m ? defaultWindow(m, link.role, link.to.kind === 'shot' ? doc.shots[link.to.id]?.duration_s : undefined) : undefined
+  return w && m && w.out_s < m.duration_s - 0.05 ? { ...link, window: w } : link
 }
 
 /** A media file linked as a voice has words that matter: has_speech true unless the person said otherwise. */
@@ -545,7 +555,7 @@ function linkWords(doc: ProductionDocument, link: Link): string {
 export async function linkInput(store: DocumentStore, doc: ProductionDocument, from: LinkEndpoint, to: LinkEndpoint, role?: LinkRole): Promise<{ ok: true; link: Link } | { ok: false; reason: string }> {
   const check = linkInputCheck(doc, from, to, role)
   if (!check.ok) return check
-  const link: Link = { id: newId('link'), v: 1, field_v: {}, from: { kind: from.kind, id: from.id }, to: { kind: to.kind, id: to.id }, role: check.role }
+  const link: Link = withWindow(doc, { id: newId('link'), v: 1, field_v: {}, from: { kind: from.kind, id: from.id }, to: { kind: to.kind, id: to.id }, role: check.role })
   await updateDoc(store, (d) => {
     d.links[link.id] = link
     if (link.role === 'voice' && link.from.kind === 'media') impliedSpeech(d, link.from.id)

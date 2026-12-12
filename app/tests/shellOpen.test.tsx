@@ -210,9 +210,10 @@ test('AppHost holds every side read on the gate and keeps the sign up until the 
   assert.match(host, /const frameReady = !hasPage \|\| pageIn/)
   assert.match(host, /useDecisions\(docPath, frameReady\)/)
   assert.match(host, /useSpinoffTargets\(docPath, frameReady\)/)
-  assert.match(host, /useMadeFrom\(docPath, onUpTaken, onUpError, stamp, frameReady\)/)
-  // features/catalog-push: a targets stamp may follow; the gate is still the fifth argument.
-  assert.match(host, /useLinks\(docPath, onLinked, onLinkError, stamp, frameReady(, `[^`]*`)?\)/)
+  // features/portals-update-feedback.clan: no error callback (refusals go to the Portals row); the gate is the fourth argument.
+  assert.match(host, /useMadeFrom\(docPath, changed, stamp, frameReady\)/)
+  // features/catalog-push: a targets stamp may follow.
+  assert.match(host, /useLinks\(docPath, changed, stamp, frameReady(, `[^`]*`)?\)/)
   assert.match(host, /held=\{!frameReady\}\s*onLoaded=\{onFrameLoaded\}/)
   assert.match(host, /\{!frameReady && <LogoSpinnerVeil label=\{`Opening \$\{barTitle\}…`\} \/>\}/)
 })

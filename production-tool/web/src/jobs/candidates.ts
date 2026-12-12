@@ -22,6 +22,7 @@ import type { Relay } from '../relay'
 import { assetRef } from './assets'
 import { OP_READS } from '../contracts/load'
 import { frameLabel, offeredFrames } from './select'
+import { shotMedia } from './mediaSend'
 import { frameStale, shotChange } from './stale'
 import { nodeDecides, decidesOn, shotStep } from './decides'
 
@@ -85,6 +86,9 @@ export interface CandidateOpts {
   offer?: boolean
   /** The pictures (by sha256) Claude added to the take being made again: they go as required (jobs/candidates keptPicks). */
   kept?: readonly Sha256[]
+  /** A clip whose model cannot take a motion video as itself (features/pt-media-inputs.clan, mock 07b): up to 3 of each
+   *  motion's stills from its window are offered, so it goes as words and 3 stills. Absent or false: none. */
+  motionStills?: boolean
 }
 
 const KEPT = 'kept from last time'
@@ -243,7 +247,27 @@ function shotCandidates(doc: ProductionDocument, shot: Shot, words: string, opts
   if (sb) offerScope(doc, pool, scopeOf(doc, sb), 'storyboard')
   // A Film linked into the shot itself offers its frames too.
   offerScope(doc, pool, scopeOf(doc, shot.id).filter((it) => it.kind === 'video' || it.kind === 'render'), 'shot')
+  // A motion the clip's model cannot take as itself: up to 3 of its stills from its window, each with where it came from.
+  if (opts.motionStills) for (const c of motionStillCandidates(doc, shot.id)) pool.offer(c)
   return { required: pool.required, offered: pool.offered }
+}
+
+/** Up to 3 stills of each motion video reaching a shot, from its window, spread from first to last: offered candidates
+ *  "run-ref.mp4 · 2.8 s · motion" (features/pt-media-inputs.clan; the mock's "words and 3 stills"). */
+export function motionStillCandidates(doc: ProductionDocument, shotId: Id): Candidate[] {
+  const out: Candidate[] = []
+  for (const x of shotMedia(doc, shotId)) {
+    if (x.use !== 'motion') continue
+    const inWindow = (x.media.stills ?? []).filter((st) => st.at_s >= x.window.inS - 0.01 && st.at_s <= x.window.outS + 0.01)
+    const three = inWindow.length <= 3 ? inWindow : [inWindow[0], inWindow[Math.floor((inWindow.length - 1) / 2)], inWindow[inWindow.length - 1]]
+    const ulid = x.media.id.replace(/^media_/, '')
+    three.forEach((st) => {
+      const i = (x.media.stills ?? []).indexOf(st)
+      const from = `${x.media.file_name} · ${st.at_s.toFixed(1)} s · motion`.slice(0, 60)
+      out.push({ id: `still_${ulid.slice(0, 25)}${i}`, asset: st.asset as Sha256, role: 'composition', label: from, from })
+    })
+  }
+  return out
 }
 
 function nodeCandidates(doc: ProductionDocument, id: Id, words: string, offer: boolean, declined: ReadonlySet<string>, limit = OFFER_MAX): JobCandidates {

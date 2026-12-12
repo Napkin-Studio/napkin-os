@@ -252,6 +252,15 @@ bar of its own (`app/src/shell/appBar.ts`, features/app-bar-actions.clan):
   has not moved still works: ⋯ lists it (a menu button's choices under its
   label). A `gate` is the first line of **Portals**' "Make from this …"; `mode`
   and `run` drive the working chip.
+  `{kind: 'portal', id, label, title, action?, done?}` (*added 2026-12-11*,
+  features/portals-update-feedback.clan) is something the app brought in that
+  changed and is no linked document (Deck Maker's agency look): a row in
+  **Portals**' Made from, "<label> changed" with `title` under it, its button
+  `action` ("Update"; pressing it sends `clan:bar-action {id}`), and the button
+  amber ("Portals · <label> changed") until the app sends `done` ("Asked: the
+  next build takes it."), which stands in place of the button. At most 3. An
+  app draws no upstream notice of its own: a changed linked document or source
+  is Portals' to say.
 - `clan:bar?` (shell → app, on every frame load) — send it again.
 - `clan:bar-action {id}` (shell → app) — a button, export or action was
   pressed. The app does what its own button did; the shell runs nothing.

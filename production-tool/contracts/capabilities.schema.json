@@ -609,6 +609,11 @@
           "exclusiveMinimum": 0,
           "description": "Length of the input video (an edit's output is as long as its input)."
         },
+        "refVideoS": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Seconds of reference video a clip sends as itself (features/pt-media-inputs.clan, part 2): billed at the model's per-input-second rate (Seedance 2.5, Hailuo 3, Omni Flash 1.1); free on WAN 3."
+        },
         "fps": {
           "type": "number",
           "exclusiveMinimum": 0
@@ -703,6 +708,37 @@
             "utf16"
           ],
           "description": "How promptMax is counted: UTF-16 code units, as Runway measures."
+        },
+        "media": {
+          "type": "object",
+          "description": "Video and audio the model takes as references on a clip (features/pt-media-inputs.clan, part 2): sent as referenceVideos / referenceAudio, each kind at most `max` items and `totalS` seconds in all, beside a first frame or on a clip from words alone. Absent: the model takes none, and a linked media file goes as its card, words and stills. Held to the OAS fixtures by relay/tests/test_runway_sheet.py.",
+          "properties": {
+            "video": {
+              "type": "object",
+              "properties": {
+                "max": { "type": "integer", "minimum": 1 },
+                "totalS": { "type": "number", "exclusiveMinimum": 0 },
+                "withFrame": { "type": "boolean", "description": "Taken beside a first frame (image_to_video)." },
+                "withoutFrame": { "type": "boolean", "description": "Taken on a clip from words alone (text_to_video)." },
+                "needsWords": { "type": "boolean", "description": "Taken only with a text prompt." }
+              },
+              "required": ["max", "totalS", "withFrame", "withoutFrame"],
+              "additionalProperties": false
+            },
+            "audio": {
+              "type": "object",
+              "properties": {
+                "max": { "type": "integer", "minimum": 1 },
+                "totalS": { "type": "number", "exclusiveMinimum": 0 },
+                "withFrame": { "type": "boolean", "description": "Taken beside a first frame (image_to_video)." },
+                "withoutFrame": { "type": "boolean", "description": "Taken on a clip from words alone (text_to_video)." },
+                "needsWords": { "type": "boolean", "description": "Taken only with a text prompt." }
+              },
+              "required": ["max", "totalS", "withFrame", "withoutFrame"],
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
         },
         "refs": {
           "$ref": "#/properties/refs"

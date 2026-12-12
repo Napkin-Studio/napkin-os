@@ -5162,6 +5162,105 @@ test('a question asked from a fact or finding goes with it as ask_research input
   assert.match(RT, /var pj=doAsk\('_new', VIEW\.sel\);/)
 })
 
+// ── a search that found nothing (features/research-empty-search, UAT 2026-12-11) ──
+
+const NOTHING_FNS = ['askNothingHtml', 'askReadUrls', 'askHHMM', 'askMoney', 'askSearchEst', 'askWords']
+function nothingEnv(all: Record<string, unknown>[], jobs: Record<string, unknown>[] = [], ui: Record<string, unknown> = {}) {
+  return {
+    isObj, arr, esc, slug: (s: string) => s, ASK: { ui, jobs }, asks: () => all, hasHost: () => true, reportLocked: () => false,
+    ASK_SEARCH_EST: 0.05,
+  }
+}
+const READ = ['https://a.example/one', 'https://b.example/two', 'https://c.example/three']
+const EMPTY = {
+  id: 'ask_1', question: 'What were the animated-story results?', lens: 'media_spend', in_section: true, searched: true,
+  found_nothing: true, new_facts: [], web_sources: 3, searched_cost: 0.032, missing: ['Any animated-story ad or its results'],
+  searches: [{ focus: 'q', urls: READ.slice(0, 2), sources: 2, facts: 0 }, { focus: 'q2', urls: READ.slice(2), sources: 1, facts: 0 }],
+  status: 'partial', answered_at: '2026-12-11T10:04:00Z',
+}
+
+test('a search that found nothing says so, what it could not find, and asks where else to look', () => {
+  const f = lift<{ askNothingHtml(a: unknown): string }>(RT, NOTHING_FNS, nothingEnv([EMPTY]))
+  const h = f.askNothingHtml(EMPTY)
+  assert.match(h, /class="rq-none no-print"/)
+  assert.match(h, />Searched, nothing found </)
+  assert.match(h, /<span class="rq-chip">2 SEARCHES · 3 SOURCES · \$0\.03<\/span>/)
+  assert.match(h, /It couldn’t find: Any animated-story ad or its results\./)
+  assert.match(h, /It won’t search this again on its own\. To try again, tell it where else to look\./)
+  assert.match(h, /<label class="rq-nl" for="rqhint-ask_1">Where else should it look\?<\/label>/)
+  assert.match(h, /<input type="text" id="rqhint-ask_1"[^>]*placeholder="A brand, a site or a phrase"/)
+  // about what a search costs: the average of this document's searched questions
+  assert.match(h, /data-act="rq-search-again" data-id="ask_1">Search again with this · about \$0\.03<\/button>/)
+  assert.match(h, /<summary class="pv-btn">See the 3 sources<\/summary>/)
+  for (const u of READ) assert.ok(h.includes(`href="${u}"`), u)
+  // nothing goes to the brief, and there is no Ask the client
+  assert.doesNotMatch(h, /brief|Ask the client/i)
+  // no cost known: no cost in the chip, and the estimate for the button
+  const noCost = { ...EMPTY, searched_cost: undefined }
+  const g = lift<{ askNothingHtml(a: unknown): string }>(RT, NOTHING_FNS, nothingEnv([noCost])).askNothingHtml(noCost)
+  assert.match(g, /<span class="rq-chip">2 SEARCHES · 3 SOURCES<\/span>/)
+  assert.match(g, /Search again with this · about \$0\.05/)
+  // no ad-prefixed class names (ad blockers hide them)
+  assert.doesNotMatch(h + fn(RT, 'askNothingHtml'), /class="ad[-_ ]|class="[^"]* ad[-_]/)
+})
+
+test('the same question asked after an empty search says when it was asked and what it read, at no new search', () => {
+  const at = '2026-12-11T10:04:00Z'
+  const again = { id: 'ask_2', question: 'what were the ANIMATED story results', lens: 'media_spend', in_section: true, searched: false,
+    already_searched: { at, sources: 3, searches: 2 }, missing: ['Any animated-story ad or its results'], status: 'partial' }
+  const f = lift<{ askNothingHtml(a: unknown): string }>(RT, NOTHING_FNS, nothingEnv([EMPTY, again]))
+  const h = f.askNothingHtml(again)
+  const d = new Date(at), hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  assert.match(h, />Already searched, nothing found </)
+  assert.ok(h.includes(`You asked this at ${hhmm}. It read 3 sources and found nothing on Any animated-story ad or its results.`))
+  assert.match(h, /Where else should it look\?/)
+  assert.match(h, /data-act="rq-search-again" data-id="ask_2">Search again with this/)
+  assert.match(h, /See the 3 sources/, 'the pages the earlier search read')
+  assert.doesNotMatch(RT, /This answer is from what is here, at no cost\./)
+  assert.match(fn(RT, 'askHow'), /Not searched again: the same question found nothing before/)
+})
+
+test('Search again sends the same question with again and the pointer, and says it is searching', () => {
+  const sent: { task: string; input: Record<string, unknown> }[] = []
+  const toasts: string[] = []
+  const ASK = { ui: {} as Record<string, unknown>, jobs: [] as Record<string, unknown>[] }
+  const hint = { value: '  the brand’s  YouTube channel ', focus: () => {} }
+  const env = {
+    $: (id: string) => (id === 'rqhint-ask_1' ? hint : null), slug: (s: string) => s, ASK, isObj, arr,
+    D: () => ({ asks: { ask_1: EMPTY } }), toast: (t: string) => toasts.push(t), LENS: { media_spend: {} }, renderAsks: () => {},
+    attachments: () => [], onAskReply: () => {},
+    window: { clan: { apiProxy: (_k: string, p: { task: string; input: Record<string, unknown> }) => { sent.push(p); return new Promise(() => {}) } } },
+  }
+  const f = lift<{ askSearchAgain(id: string): Record<string, unknown> | undefined }>(RT, ['askSearchAgain', 'sendAsk'], env)
+  const j = f.askSearchAgain('ask_1')
+  assert.deepEqual(sent[0], { task: 'ask_research', input: { question: EMPTY.question, lens: 'media_spend', again: true, hint: 'the brand’s YouTube channel' } })
+  assert.equal(j?.againOf, 'ask_1')
+  // one at a time
+  f.askSearchAgain('ask_1')
+  assert.equal(sent.length, 1)
+  // no pointer: nothing is sent
+  ASK.jobs.length = 0; hint.value = '  '
+  assert.equal(f.askSearchAgain('ask_1'), undefined)
+  assert.equal(sent.length, 1)
+  assert.deepEqual(toasts, ['Tell it where else to look first.'])
+  // while it runs: the box and the busy answer both say so
+  const busy = lift<{ askNothingHtml(a: unknown): string }>(RT, NOTHING_FNS, nothingEnv([EMPTY], [{ againOf: 'ask_1' }])).askNothingHtml(EMPTY)
+  assert.match(busy, /Searching again, with your pointer/)
+  assert.doesNotMatch(busy, /rq-search-again|rqhint-/)
+  assert.match(fn(RT, 'askPendingHtml'), /j\.again\?'Searching again, with your pointer':null/)
+  assert.match(RT, /case 'rq-search-again': askSearchAgain\(/)
+})
+
+test('an answer that found nothing shows the box instead of Search more', () => {
+  assert.match(fn(RT, 'askAnswerHtml'), /\(askNothing\(a\)\?askNothingHtml\(a\):askSources\(a\)\)/)
+  assert.match(fn(RT, 'askGapsHtml'), /&&!askNothing\(a\);/)
+  const { askNothing } = lift<{ askNothing(a: unknown): boolean }>(RT, ['askNothing'], { isObj })
+  assert.equal(askNothing(EMPTY), true)
+  assert.equal(askNothing({ ...EMPTY, found_nothing: false }), false)
+  assert.equal(askNothing({ question: 'q', already_searched: { at: 'x', sources: 0, searches: 1 } }), true)
+  assert.equal(askNothing({ ...EMPTY, about: 'f_1' }), false, 'a question about a fact keeps its own panel')
+})
+
 // ── a run the middleware lost (a deploy restarts it; jobs live in its memory) ──
 
 const UNKNOWN_JOB = { ok: false, status: 404, data: null, error: { type: 'unknown_job', message: 'no such job for this document' } }

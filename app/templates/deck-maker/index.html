@@ -6821,10 +6821,20 @@ var DeckSources = (function () {
     var chips = barChips(s, scr), busy = chips.some(function (c) { return c.status === 'building'; });
     var items = [{ kind: 'run', working: busy }, barStatus(s)].concat(busy ? [{ kind: 'mode', mode: 'working', label: chips[0].text }] : [],
       chips.filter(function (c) { return c.status !== 'building'; }).map(function (c) { var t = c.short || c.text; return c.title ? { kind: 'chip', label: t, tone: c.tone, title: c.title } : { kind: 'chip', label: t, tone: c.tone }; }));
+    // features/portals-update-feedback.clan: what changed upstream is said in the OS's Portals only, never on the page. The
+    // agency look is no linked document, so the deck adds its own Portals row ('portal'); Update there asks for it.
+    var an = L.agencyLookNotice(s.raw);
+    if (an && an.canUpdate) items.push({ kind: 'portal', id: 'agency-look', label: 'Agency look', title: 'Your agency\'s look changed since this deck was built. This deck keeps its look until you update.', action: 'Update', done: an.requested ? 'Asked: the next build takes it.' : '' });
     var sig = JSON.stringify(items);
     if (sig === lastBar) return;
     lastBar = sig;
     window.parent.postMessage({ type: 'clan:bar', v: 1, items: items }, '*');
+  }
+
+  /** Portals' Agency look › Update (clan:bar-action 'agency-look'): the next build takes the agency's current look. Its row then says so. */
+  function askAgencyLook() {
+    put(L.agencyUpdatePatch(now()), 'update to current agency look', 'look');
+    return render();
   }
 
   function pick(name, id, cur, title, note) {
@@ -6921,14 +6931,6 @@ var DeckSources = (function () {
       '<button class="btn" id="strengthen"' + (asked ? ' aria-pressed="true"' : '') + '>' + (asked ? 'Asked' : 'Strengthen with research') + '</button></div>';
   }
 
-  /**
-   * The notice that a brief or research this deck was made from has changed since (GET /upstream, on Start and
-   * Review). A deck is a frozen snapshot: it keeps the version it has and never takes the newer one by itself.
-   */
-  function changedNote() {
-    if (!upChanged.length) return '';
-    return '<div class="upnote" role="status" data-up-changed><b>' + esc(upChanged.map(function (c) { return c.title; }).join(', ')) + ' changed since this deck.</b> This deck keeps it as it was; it does not take the newer one on its own.</div>';
-  }
 
   /** Start's "Look" card: the per-deck opt-out of the agency look, and (with the library on) the attached Style Pack and brand kit. */
   // Brand Clan look: the client's Brand Clans (/attach-targets), read once per page and after an Update look.
@@ -7110,19 +7112,6 @@ var DeckSources = (function () {
     var never = 'A look never changes what a slide says.';   // said once: the Brand Clan row may say it already (UAT G5)
     return rows ? rows + (rows.indexOf(never) < 0 ? '<p class="note u-mt">' + never + '</p>' : '') : '';
   }
-  /** The notices about what was brought in (kit or Production changed, the agency look, a source changed since this deck). */
-  function noticesHtml(s) {
-    var out = changedNote() + kitChanged.map(function (n) {
-      return '<div class="upnote" role="status" data-kit-notice="' + esc(n.kind) + '">' + esc(n.text) +
-        (n.canUpdate ? ' <button class="btn sm" data-kit-update="' + esc(n.document_id) + '">Update</button>' : '') + '</div>';
-    }).join('') + prodChanged.map(function (n) {
-      return '<div class="upnote" role="status" data-prod-notice>' + esc(n.text) + ' <button class="btn sm" data-prod-update="' + esc(n.document_id) + '">Update from Production</button></div>';
-    }).join('');
-    var an = L.agencyLookNotice(s.raw);
-    if (an) out += '<div class="upnote" role="status" data-agency-look-notice>' + esc(an.text) +
-      (an.canUpdate && !an.requested ? ' <button class="btn sm" data-agency-update>Update to current look</button>' : (an.requested ? ' <b>Asked: the next build takes it.</b>' : '')) + '</div>';
-    return out;
-  }
   /** The chips the Using row draws, with the Brand Clan this deck wears (null while the host has not said). */
   function chipsOf(s) {
     var brand = null;
@@ -7194,7 +7183,7 @@ var DeckSources = (function () {
     var guard = L.canBuild({ prompt: { text: text } }, s.upstream, docs, s.kept.projection);   // package 60: Build's state and its reason, in words
     var chips = chipsOf(s);
     return '<main class="start simple"><div>' + unback(s) + '<h2 class="isec">What are we pitching?</h2>' +
-      '<p class="lede">Turn what you have into a pitch deck. Every line points to its source.</p>' + noticesHtml(s) +
+      '<p class="lede">Turn what you have into a pitch deck. Every line points to its source.</p>' +
       '<section class="card sec ask" data-ask><label class="lab" for="ptext">What to pitch, or anything to add</label>' +
       '<textarea class="inp ta" id="ptext" data-tour="deck.ask" placeholder="For example: Pitch for Tessaly Health, Calmora Night launch">' + esc(text) + '</textarea>' +
       (docs.length ? '<div class="dlines" data-docs>' + docLines(s, docs) + '</div>' : '') +
@@ -8957,7 +8946,7 @@ var DeckSources = (function () {
     return '<main class="review' + boothOff() + '">' + nav +
       '<section class="stagecol"' + (real ? ' style="--ar:' + sv.ar + '"' : '') + '><div class="u-row rhead"><span class="mono u-small">' + (inAx ? 'Appendix ' : 'Slide ') + String(n).padStart(2, '0') + '</span><span class="pill ' + st.tone + '">' + st.label + '</span><div class="spacer"></div>' +
         moveButton(s, id, 'act') + (inAx ? '' : moveOutButton(s, id)) + '<button class="btn sm" data-act="why">Why this slide</button>' + approve + reviewTools(s) + '</div>' +
-      aboutStrip(s, ds) + (upChanged.length ? '<div class="u-mb">' + changedNote() + '</div>' : '') +
+      aboutStrip(s, ds) +
       stage + notesStrip(sl, id, real) + checksStrip(s, id, sl) + '<div class="pfolds">' + downloadsFold(s) + '</div></section>' +   // package 59: the downloads Present held (package 65: the Evidence line is the Booth's Built from)
       boothAside(sideHtml(sideJob = boothJob('review', s.run, L.runView(s.run, s.deck), L.agentState(s.run))), panel, bm || picPart ? 'What you picked' : 'The whole deck') + '</main>';   // booth-agent: an agent at work on this deck (a build under way), else hidden
   }
@@ -10581,11 +10570,7 @@ var DeckSources = (function () {
       }
       return;
     }
-    if (a.agencyUpdate !== undefined) {
-      put(L.agencyUpdatePatch(now()), 'update to current agency look', 'look');
-      toast('Asked. The next build takes your agency\'s current look; the words stay the same.');
-      return render();
-    }
+    if (a.agencyUpdate !== undefined) return askAgencyLook();
     if (a.prodUpdate) {
       // The person chose to take the Production project as it is now (its finals, its brief): the host's attach update. Slides wait for a build.
       try {
@@ -11022,6 +11007,7 @@ var DeckSources = (function () {
       if (!inShell || e.source !== window.parent || !m) return;
       if (m.type === 'clan:bar?') { lastBar = null; var s = d(); sendBar(s, screenOf(s)); }
       else if (m.type === 'clan:bar-action' && m.id === 'present') presentFull(true);   // package 59: Present is Full screen on Review
+      else if (m.type === 'clan:bar-action' && m.id === 'agency-look') askAgencyLook();   // Portals' Agency look row
       else if (m.type === 'clan:bar-action' && SCREENS.indexOf(m.id) >= 0) { view.screen = m.id; render(); }
       else if (m.type === 'clan:booth' && typeof m.open === 'boolean') { if (boothSet({ t: 'shell', open: m.open })) render(); }   // deck-booth: what this person last had, on every load
     });

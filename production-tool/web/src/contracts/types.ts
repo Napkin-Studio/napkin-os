@@ -354,7 +354,11 @@ export interface OpAlternate {
 }
 
 /** One model in the sheet's catalogue: its checked limits and its published price (read by the relay). */
+/** What a model takes of a linked video or audio file as itself (capabilities model.media; features/pt-media-inputs.clan). */
+export interface MediaTake { max: number; totalS: number; withFrame: boolean; withoutFrame: boolean; needsWords?: boolean }
 export interface ModelSheet {
+  /** Video and audio sent as themselves on a clip (features/pt-media-inputs.clan, part 2). */
+  media?: { video?: MediaTake; audio?: MediaTake }
   /** The company that makes the model and receives what a job sends it; an agency's allow.makers
    *  turns models on or off by it (features/tenant-limits.clan). */
   maker: string
@@ -858,6 +862,8 @@ export interface Review extends EntityBase {
 }
 export interface Link extends EntityBase {
   from: LinkEndpoint; to: LinkEndpoint; role: LinkRole; label?: string
+  /** A media file's link only (features/pt-media-inputs.clan, part 2): the part of the file that goes; absent: all of it. */
+  window?: { in_s: number; out_s: number }
   /** A track link into a Film only (features/pt-media-inputs.clan, part 3): its start under the film (ad time; absent 0) and its one level (absent 0 dB). */
   start_s?: number; gain_db?: number
 }
@@ -1438,6 +1444,8 @@ export interface JobMedia {
   title?: string
   durationS: number
   use?: 'input' | 'motion' | 'track' | 'voice'
+  /** The part of the file that goes (part 2); absent: the whole file. */
+  window?: { inS: number; outS: number }
   hasSpeech?: boolean
   words?: string
 }
