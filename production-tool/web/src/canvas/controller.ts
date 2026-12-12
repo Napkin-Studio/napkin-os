@@ -1097,7 +1097,7 @@ export class CanvasController {
     const row = name.role === 'character' ? 1 + OTHER_VIEWS.length : 1
     next = withFields(this.canvas, next, reserveFields(next, frameId, { x: g.x, y: g.y, w: row * size.w + (row - 1) * 40, h: size.h }))
     next = withFields(this.canvas, next, holdFields(next, frameId))
-    this.setEls(next)
+    this.setEls(next, false)
     this.reveal([gen.id])
   }
 
@@ -1176,7 +1176,7 @@ export class CanvasController {
     }
     if (box.x !== frame.x || box.y !== frame.y || box.w !== frame.width || box.h !== frame.height) fields.set(frameId, { x: box.x, y: box.y, width: box.w, height: box.h })
     const moved = [...fields].some(([id, f]) => { const e = els.find((x) => x.id === id); return !!e && Object.entries(f).some(([k, v]) => (e as unknown as Record<string, unknown>)[k] !== v) })
-    if (moved) this.setEls(withFields(this.canvas, els, fields))
+    if (moved) this.setEls(withFields(this.canvas, els, fields), false)
   }
 
   /** The first board for this purpose (Characters, Locations) and its frame, made beside the others (the document's board
@@ -1192,7 +1192,8 @@ export class CanvasController {
     const at = this.castBoardSpot(purpose, size, near)
     const { board, frame } = newBoard(this.canvas, this.doc(), { title: purpose === 'character' ? 'Characters' : 'Locations', purpose, rect: { x: at.x, y: at.y, ...size } })
     await systemUpdate(this.s.doc, (d) => { d.boards[board.id] = board }, 'add a board')
-    this.canvas.transact((els) => [frame, ...els], { undoable: true })
+    // The Producer's board: its own, never a step of the person's canvas Undo (final live test 2026-12-12).
+    this.canvas.transact((els) => [frame, ...els], { undoable: false })
     return { boardId: board.id, frameId: frame.id, made: true }
   }
 

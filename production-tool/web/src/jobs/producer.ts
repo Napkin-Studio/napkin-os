@@ -32,7 +32,7 @@ import type { ProducerItem, ProducerRun, ProducerStep, ProducerTry, UiState } fr
 import { briefOf } from '../brief/model'
 import { canvasActions } from '../canvas/chrome/actions'
 import { linkInput } from '../canvas/nodes/nodes'
-import { systemUpdate } from '../doc/store'
+import { systemStore, systemUpdate } from '../doc/store'
 import { newId } from '../lib/ulid'
 import { liveGet } from '../model/live'
 import { linkedWords, scopeOf } from '../model/scope'
@@ -663,7 +663,8 @@ export async function continueProducer(deps: ProducerDeps): Promise<void> {
   }
   busy.add(deps.ui)
   try {
-    await step(deps)
+    // The run's writes are its own, never steps of the person's Undo (final live test 2026-12-12).
+    await step({ ...deps, doc: systemStore(deps.doc) })
   } catch (e) {
     // A step that could not even be sent (an upload failed, a name was refused): stop, saying why.
     const msg = e instanceof Error ? e.message : 'The Producer could not go on.'
