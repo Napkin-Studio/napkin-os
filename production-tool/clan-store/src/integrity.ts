@@ -159,6 +159,14 @@ export function integrity(doc: Doc): string[] {
       const map = ENDPOINT_MAP[end.kind]
       if (map && !get(doc, map, end.id)) say(`links[${l.id}]: its ${end.kind} ${end.id} is not in the document`)
     }
+    // A window (features/pt-media-inputs.clan, part 2): only on a media file's link, inside the file, in before out.
+    const w = (l as unknown as { window?: { in_s: number; out_s: number } }).window
+    if (w) {
+      const m = l.from.kind === 'media' ? get(doc, 'media', l.from.id) : undefined
+      if (l.from.kind !== 'media') say(`links[${l.id}]: only a media file's link has a window`)
+      else if (w.out_s <= w.in_s) say(`links[${l.id}]: its window ends before it starts`)
+      else if (m && typeof m.duration_s === 'number' && w.out_s > (m.duration_s as number) + 1e-3) say(`links[${l.id}]: its window runs to ${w.out_s} s, past the file's ${m.duration_s} s`)
+    }
     const pair = `${key(l.from)}>${key(l.to)}>${l.role}`
     perPair.set(pair, (perPair.get(pair) ?? 0) + 1)
     if (found.rule.per_target === 'one') {

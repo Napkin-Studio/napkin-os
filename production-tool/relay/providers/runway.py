@@ -511,11 +511,40 @@ class RunwayProvider:
             body["audio"] = video_audio(job)  # explicit wherever the model has the switch; Veo defaults to sound on
         if job.duration_s is not None:
             body["duration"] = int(job.duration_s)
+        self._with_media(body, job, m, model, text_only)
         if job.negative and m.get("negativePrompt"):
             body["negativePrompt"] = job.negative
         if job.seed is not None and spec.get("seed", sheet.get("seed")):  # Veo and Seedance take one
             body["seed"] = job.seed
         return (endpoint.split(" ", 1)[-1] if text_only else "/v1/image_to_video"), body
+
+    MEDIA_FIELDS = {"video": "referenceVideos", "audio": "referenceAudio"}
+
+    def _with_media(self, body: dict, job: ProviderJob, m: dict, model: str, text_only: bool) -> None:
+        """A clip's motion and voice sent as themselves (features/pt-media-inputs.clan, part 2): referenceVideos and
+        referenceAudio, only where the model's sheet `media` block takes that kind at this endpoint, within its count and
+        seconds (the relay checked them first; this holds the request to the sheet). In place."""
+        block = m.get("media") or {}
+        for kind, field_name in self.MEDIA_FIELDS.items():
+            items = [x for x in job.media or [] if x.get("kind") == kind]
+            if not items:
+                continue
+            b = block.get(kind)
+            label = m.get("label", model)
+            if not b or not (b.get("withoutFrame") if text_only else b.get("withFrame")):
+                raise CapabilityMissing(f"{label} takes no reference {kind} {'from words alone' if text_only else 'beside a frame'}")
+            if len(items) > int(b["max"]) or sum(float(x.get("seconds") or 0) for x in items) > float(b["totalS"]) + 1e-6:
+                raise CapabilityMissing(f"{label} takes at most {b['max']} reference {kind} files, {b['totalS']:g} s in all")
+            # By the job's asset map, as every picture goes (locally the resolver sends the bytes inline: Runway cannot reach
+            # http://localhost, live test 2026-12-11).
+            body[field_name] = [{"type": kind, "uri": self._uri(x)} for x in items]
+
+    def _uri(self, item: dict) -> str:
+        """A sent media item's URI: the job's asset map's (the resolver's), else the URL it came with."""
+        try:
+            return self._assets(item["sha256"]).url
+        except ProviderError:
+            return item["url"]
 
     def _clip_edit(self, job: ProviderJob) -> tuple[str, dict]:
         self._check(job, job.prompt)

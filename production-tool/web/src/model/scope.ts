@@ -272,6 +272,8 @@ function linkItems(d: Doc, l: Link, via: ScopeVia, opts: ScopeOptions, through?:
       // A Video or Audio file (features/pt-media-inputs.clan): "run-ref.mp4 · motion"; a video linked as an input offers its stills.
       const m = d.media?.[e.id]
       if (!m) return []
+      // As an input its stills are offered to Claude (jobs/candidates.ts, with where they came from); every other use goes as
+      // words, or as itself where the clip's model takes it (features/pt-claude-picks.clan: media are words, not pictures).
       const stills = l.role === 'input' ? mediaStills(d, e.id) : []
       return [{ ...base, kind: 'media', id: e.id, mediaKind: m.kind, label: `${m.file_name} · ${l.role}`, ...(stills.length ? { frames: stills } : {}) }]
     }

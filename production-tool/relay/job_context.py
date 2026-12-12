@@ -41,7 +41,9 @@ NOT_OPS = ("edit_plan",)
 # Said once, before the first media item Dex reads (it counts against the media room): what a media item is, so every
 # prompt reads it the same way without a new prompt version.
 MEDIA_LEAD = ("Files the person brought. You cannot hear or watch them: you have only each one's card, length and the "
-              "words the person typed; never invent what an audio file says. ")
+              "words the person typed; never invent what an audio file says. A motion or a voice may also go to the video model "
+              "as itself where that model takes it: the relay sends it, never you, so write the shot as usual and never call it "
+              "missing. ")
 MIN_CUT = 40  # a text is cut at a word only when at least this much room is left
 # The title the web gives a note linked into the node or the shot (web/src/jobs/context.ts): the person's direction, read
 # as background. A note of another title is the caller's own instruction (a Review flag, a size plan) and is left whole.
@@ -70,7 +72,10 @@ def _without_copy(items: list[dict], words: list[str]) -> list[dict]:
 def for_op(op: str, payload: dict, copy: list[str] | None = None) -> dict:
     """The job input as Dex reads it: input.context cut to this op, or left out on an op that reads none. `copy`: the
     brief's on-screen copy lines (brief.copy_in), taken out of the notes and documents too when this op paints.
-    No context: the same dict, untouched."""
+    No context: the same dict (less JobInput.media, which only the relay sends)."""
+    # The media files themselves (JobInput.media) are the relay's to send (media_send.py, after Dex): Dex reads them only as
+    # the context's words (live test 2026-12-11: Dex saw their local URLs and wrote that they could not be sent).
+    payload = {k: v for k, v in payload.items() if k != "media"} if "media" in payload else payload
     items = payload.get("context")
     if not items:
         return payload

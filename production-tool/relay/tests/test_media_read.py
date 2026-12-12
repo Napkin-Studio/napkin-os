@@ -303,3 +303,10 @@ def test_ops_that_read_no_media_drop_it_and_the_lead_is_said_once():
     assert job_context.for_op("view", {"context": [media_item(1)]}) == {}
     two = job_context.for_op("write", {"context": [media_item(1, 200), media_item(2, 200)]})["context"]
     assert [c["text"].startswith(job_context.MEDIA_LEAD) for c in two] == [True, False]
+
+
+def test_dex_never_sees_the_media_files_only_their_words():
+    """Live test 2026-12-11: Dex saw the files' local URLs and wrote that they could not be sent. The files are the relay's."""
+    out = job_context.for_op("clip", {"text": "Go", "media": [{"id": "media_x", "kind": "video"}], "context": [media_item(1, 100)]})
+    assert "media" not in out and out["context"][0]["kind"] == "media"
+    assert job_context.for_op("clip", {"text": "Go", "media": [{"id": "media_x"}]}) == {"text": "Go"}

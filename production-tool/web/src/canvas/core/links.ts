@@ -163,7 +163,7 @@ export const LINK_TABLE: readonly LinkRow[] = [
     roles: ['brand'], limit: 'one-per-target',
   },
   // Video and audio files (features/pt-media-inputs.clan, owner 2026-12-11): read once, linked with a use. The relay sends
-  // the file itself where the model takes it (part 2); everywhere else it goes as its card, the person's words and stills.
+  // the file itself where the model takes it (part 2); everywhere else it goes as its card and the person's words (an input's stills are offered to Claude).
   {
     fromTo: 'Video file → Script, Storyboard, Film, Sketch area or Shot', roleLabel: '`input`', allowed: 'One link per file and target',
     effect: 'Claude reads its card and may add its stills as pictures, with a reason. Every model gets it.',

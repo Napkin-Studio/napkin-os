@@ -3,6 +3,7 @@
 // is its video's cut item for it (its edl pick: the video its storyboard renders,
 // selectors videoOfShot); the ad is a render of a video (contract 3).
 
+import { clipJobMedia } from './mediaSend'
 import type { AssetRef, ClipQuality, Config, Generation, Id, JobInput, JobInputRef, JobOfferRef, ModelChoice, ProductionDocument, Shot, StitchTransition } from '../contracts/types'
 import { clipRefCapacity, DEFAULT_QUALITY, resolveQuality } from '../capabilities'
 import { systemUpdate } from '../doc/store'
@@ -105,7 +106,10 @@ export async function makeClip(
   // The frame it lands on: only from a frame of its own (a clip from words takes none).
   const end = extra.endShotId && image ? selectedFrame(d, extra.endShotId) : undefined
   const lastFrame = end ? await assetRef(deps.relay, end.asset) : undefined
+  // Motion and voice media (features/pt-media-inputs.clan, part 2): the relay sends each as itself where the model takes it.
+  const media = await clipJobMedia(deps.relay, d, shot.id)
   const input: JobInput = {
+    ...(media.length ? { media } : {}),
     // Every beat, spoken lines too: the relay says them in a clip made with sound and keeps them from Dex and from
     // a silent clip (relay/sound.py, director _without_dialogue; features/pt-film-r1.clan).
     // The shot's Look and Light lines from the continuity sheet (features/claude-layer.clan item 12), as a frame carries them.

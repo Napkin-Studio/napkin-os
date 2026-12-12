@@ -14,8 +14,8 @@ export interface SendRow {
   key: string
   label: string
   detail?: string
-  /** How it goes, as a small tag beside it (features/pt-media-inputs.clan): "words" for a media file sent as its card,
-   *  words and stills; "itself" once part 2 sends the file to a model that takes it. */
+  /** How it goes, as a small tag beside it (features/pt-media-inputs.clan): "words" for a media file sent as its card and
+   *  words; "itself" where the clip's model takes the file (part 2). */
   tag?: 'words' | 'itself'
 }
 
@@ -37,7 +37,8 @@ export function sendRows(d: ProductionDocument, nodeId: Id | undefined, what: Se
 /**
  * The media files a job on `nodeId` reads (features/pt-media-inputs.clan part 1), each once: linked into it, or up its chain
  * (a shot reads its storyboard's and its films'). In part 1 every one goes as its words: a video's card, length and stills
- * (as pictures Claude may add, when linked as an input), an audio file's length and the person's words. An op that reads
+ * (as pictures Claude may add), an audio file's length and the person's words; motion and a voice go as themselves on a clip
+ * whose model takes them (part 2). An op that reads
  * no media (its opReads row, jobs/context readsMedia) lists none.
  */
 export function mediaSendRows(d: ProductionDocument, nodeId: Id, op?: Op): SendRow[] {
@@ -51,12 +52,12 @@ export function mediaSendRows(d: ProductionDocument, nodeId: Id, op?: Op): SendR
       seen.add(it.id)
       const m = d.media?.[it.id]
       if (!m) continue
-      const stills = it.role === 'input' ? (it.frames?.length ?? 0) : 0
+      const stills = it.frames?.length ?? 0
       const words = m.words?.text?.trim()
       const detail = it.role === 'track' ? trackSendWords(m) : m.kind === 'video'
-        ? `${it.role} · ${m.card?.text ? 'its card' : 'its name and length'}${stills ? ` and ${stills} stills Claude may add` : ''}; not the video itself yet`
-        : `${it.role} · ${words ? 'your words and its length' : m.has_speech === false ? 'its length: music or sound' : 'its name and length: no words typed'}; not the sound itself yet`
-      rows.push({ key: `media:${m.id}`, label: m.file_name, detail, tag: 'words' })
+        ? `${it.role} · ${it.role === 'motion' ? 'itself where the clip\'s model takes it, else ' : ''}${m.card?.text ? 'its card' : 'its name and length'}${stills ? ` and ${stills} stills Claude may add` : ''}`
+        : `${it.role} · ${it.role === 'voice' ? 'itself where the clip\'s model takes it, else ' : ''}${words ? 'your words and its length' : m.has_speech === false ? 'its length: music or sound' : 'its name and length: no words typed'}`
+      rows.push({ key: `media:${m.id}`, label: m.file_name, detail, ...(it.role === 'motion' || it.role === 'voice' ? {} : { tag: 'words' as const }) })
     }
   }
   return rows
