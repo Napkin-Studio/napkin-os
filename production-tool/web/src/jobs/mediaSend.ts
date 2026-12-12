@@ -1,7 +1,8 @@
 // Video and audio sent as themselves (features/pt-media-inputs.clan, part 2). A Video file linked into a shot (or its
 // storyboard, or a film that renders it) as motion, or an Audio file as a voice, goes to the clip AS ITSELF where the
 // routed model's capability sheet says it takes that kind (model.media: WAN 3 beside a frame; Seedance, Hailuo and Omni
-// only on a clip from words), its window cut once by the relay; everywhere else it goes as its card and its words
+// only on a clip from words), its window cut once by the relay; everywhere else it goes as its card and its words (a motion
+// with up to 3 of its stills offered to Claude, jobs/candidates motionStillCandidates)
 // (jobs/context.ts). The relay checks the same limits before anything is paid; this side says them first, in the Shot
 // Booth's trimmer and on Make.
 
@@ -84,7 +85,7 @@ export function takes(choice: ModelChoice | undefined, kind: MediaKind, hasFrame
   return t && (hasFrame ? t.withFrame : t.withoutFrame) ? t : undefined
 }
 
-/** One media file on one clip: as itself, or as its words (a video's card, a voice's typed line). */
+/** One media file on one clip: as itself, or as its words (a video's card and up to 3 stills offered, a voice's typed line). */
 export interface SendLine { m: ShotMedia; itself: boolean }
 
 export interface SendPlan {
@@ -154,9 +155,13 @@ export async function clipJobMedia(relay: Relay, d: Doc, shotId: Id): Promise<Jo
   return out
 }
 
-/** The tag a line wears in the tray (mock 07, 07b): "goes as itself", "as words", "as your words". */
-export function lineTag(x: SendLine): string {
+/** The tag a line wears in the tray (mock 07, 07b): "goes as itself", "as words + 3 stills", "as your words". */
+export function lineTag(x: SendLine, stills = 0): string {
   if (x.itself) return 'goes as itself'
-  if (x.m.use === 'motion') return 'as words'
+  if (x.m.use === 'motion') return stills ? `as words + ${stills} stills` : 'as words'
   return x.m.media.words?.text?.trim() ? 'as your words' : 'as its name and length'
 }
+
+/** Whether a clip offers its motions' stills (features/pt-media-inputs.clan, mock 07b): unless the picked model takes the
+ *  video as itself on this clip. On Auto (no pick) they are offered: Claude adds a still only with a reason. */
+export const offersMotionStills = (choice: ModelChoice | undefined, hasFrame: boolean): boolean => !takes(choice, 'video', hasFrame)

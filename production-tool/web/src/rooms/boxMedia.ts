@@ -33,11 +33,15 @@ export function mediaTrayRows(m: BoxMedia): TrayRow[] {
   const onTaker = m.auto && !!m.taker
   return m.lines.map((x) => {
     const itself = x.itself || onTaker
-    // Media go as words where the model cannot take them (features/pt-claude-picks.clan): a video's card, a voice's line.
-    const detail = itself ? undefined : x.m.use === 'motion' ? (x.m.media.card?.text ? 'Its card: what it shows, the camera and the pace' : 'Its name and length') : x.m.media.words?.text?.trim() ? `“${x.m.media.words.text.trim()}” as the line` : 'Its name and length: no words typed'
+    // Where the model cannot take it: a motion as its card and up to 3 stills from its window, offered to Claude (jobs/candidates
+    // motionStillCandidates); a voice as the person's typed line.
+    const at = (x.m.media.stills ?? []).filter((s) => s.at_s >= x.m.window.inS - 0.01 && s.at_s <= x.m.window.outS + 0.01)
+    const three = (at.length <= 3 ? at : [at[0], at[Math.floor((at.length - 1) / 2)], at[at.length - 1]]).map((s) => s.at_s.toFixed(1))
+    const stills = x.m.use === 'motion' && !itself ? three.length : 0
+    const detail = itself ? undefined : x.m.use === 'motion' ? (three.length ? `The card, and stills at ${three.slice(0, -1).join(', ')}${three.length > 1 ? ' and ' : ''}${three.at(-1)} s` : 'The card') : x.m.media.words?.text?.trim() ? `“${x.m.media.words.text.trim()}” as the line` : 'Its name and length: no words typed'
     return {
       key: `media:${x.m.media.id}`, label: `${x.m.media.file_name} · ${x.m.use} · ${secs(x.m.window.inS).replace(' s', '')}–${secs(x.m.window.outS)}`,
-      ...(detail ? { detail } : {}), tag: itself ? 'goes as itself' : lineTag({ ...x, itself }), tone: itself ? 'itself' : 'words',
+      ...(detail ? { detail } : {}), tag: itself ? 'goes as itself' : lineTag({ ...x, itself }, stills), tone: itself ? 'itself' : 'words',
     } satisfies TrayRow
   })
 }
@@ -51,9 +55,9 @@ export function mediaNote(m: BoxMedia): { kind: 'auto' | 'picked'; head: string;
   if (m.auto) {
     const names = (m.takers ?? [m.taker]).map((t) => t.label)
     // One model takes them (beside a frame, WAN 3): Auto makes it there. Several (a clip from words): the Director agent picks one of them.
-    if (names.length === 1) return { kind: 'auto', head: `Auto: ${m.taker.label} for this shot`, text: `, not ${shown}. ${m.taker.label} takes ${what} themselves; ${shown} would get only words.` }
+    if (names.length === 1) return { kind: 'auto', head: `Auto: ${m.taker.label} for this shot`, text: `, not ${shown}. ${m.taker.label} takes ${what} themselves; ${shown} would get only words${kinds.includes('motion') ? ' and 3 stills' : ''}.` }
     const or = `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`
-    return { kind: 'auto', head: `Auto: ${or} for this shot`, text: `, not ${shown}: they take ${what} themselves; ${shown} would get only words. The Director agent picks one.` }
+    return { kind: 'auto', head: `Auto: ${or} for this shot`, text: `, not ${shown}: they take ${what} themselves; ${shown} would get only words${kinds.includes('motion') ? ' and 3 stills' : ''}. The Director agent picks one.` }
   }
-  return { kind: 'picked', head: `${shown} can't take the ${kinds.includes('motion') ? 'video' : 'voice'} itself:`, text: ` it goes as words${kinds.length > 1 ? ', and the voice as your typed line' : ''}. ${m.taker.label} takes ${kinds.length > 1 ? 'both' : 'it'}. You picked ${shown}, so it stays.` }
+  return { kind: 'picked', head: `${shown} can't take the ${kinds.includes('motion') ? 'video' : 'voice'} itself:`, text: ` it goes as words${kinds.includes('motion') ? ' and 3 stills' : ''}${kinds.length > 1 ? ', and the voice as your typed line' : ''}. ${m.taker.label} takes ${kinds.length > 1 ? 'both' : 'it'}. You picked ${shown}, so it stays.` }
 }

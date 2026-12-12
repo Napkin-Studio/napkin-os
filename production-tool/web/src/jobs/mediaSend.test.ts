@@ -6,7 +6,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Config, Link, ProductionDocument } from '../contracts/types'
 import { snapshotDoc } from '../test/jobFixtures'
 import { mainStoryboard, shotsOf } from '../model/selectors'
-import { clipJobMedia, defaultWindow, mediaTaker, sendPlan, shotMedia, takes } from './mediaSend'
+import { clipJobMedia, defaultWindow, mediaTaker, offersMotionStills, sendPlan, shotMedia, takes } from './mediaSend'
+import { jobCandidates } from './candidates'
 import { boxMedia, mediaNote, mediaTrayRows } from '../rooms/boxMedia'
 import { withWindow } from '../canvas/nodes/nodes'
 import { sentMedia } from '../ui/historyItems'
@@ -108,13 +109,13 @@ describe('the Make tray and History', () => {
       ['vo-take.mp3 · voice · 3.1–7.0 s', 'as your words'],
       ['run-long.mp4 · motion · 2.0–7.0 s', 'as words'],
     ])
-    expect(mediaNote(picked)).toMatchObject({ kind: 'picked', head: "Veo 3.1 can't take the video itself:", text: ' it goes as words, and the voice as your typed line. Hailuo 3 takes both. You picked Veo 3.1, so it stays.' })
+    expect(mediaNote(picked)).toMatchObject({ kind: 'picked', head: "Veo 3.1 can't take the video itself:", text: ' it goes as words and 3 stills, and the voice as your typed line. Hailuo 3 takes both. You picked Veo 3.1, so it stays.' })
     const auto = boxMedia(d, { shotIds: [shotId], together: false }, VEO, undefined, c)!
     expect(auto.auto).toBe(true)
-    expect(mediaNote(auto)).toEqual({ kind: 'auto', head: 'Auto: Hailuo 3, WAN 3, Seedance 2.5 or Seedance 2.0 Fast for this shot', text: ', not Veo 3.1: they take the motion and the voice themselves; Veo 3.1 would get only words. The Director agent picks one.' })
+    expect(mediaNote(auto)).toEqual({ kind: 'auto', head: 'Auto: Hailuo 3, WAN 3, Seedance 2.5 or Seedance 2.0 Fast for this shot', text: ', not Veo 3.1: they take the motion and the voice themselves; Veo 3.1 would get only words and 3 stills. The Director agent picks one.' })
     // Beside a frame only WAN 3 takes the video: Auto names it alone.
     const framed = sendPlan(d, shotId, VEO, true, { config: c })
-    expect(mediaNote({ ...framed, auto: true, label: 'Veo 3.1' })).toEqual({ kind: 'auto', head: 'Auto: WAN 3 for this shot', text: ', not Veo 3.1. WAN 3 takes the motion and the voice themselves; Veo 3.1 would get only words.' })
+    expect(mediaNote({ ...framed, auto: true, label: 'Veo 3.1' })).toEqual({ kind: 'auto', head: 'Auto: WAN 3 for this shot', text: ', not Veo 3.1. WAN 3 takes the motion and the voice themselves; Veo 3.1 would get only words and 3 stills.' })
     expect(mediaTrayRows(auto).every((r) => r.tag === 'goes as itself')).toBe(true)
   })
 
@@ -124,5 +125,40 @@ describe('the Make tray and History', () => {
     expect(sentMedia(d, job as never)).toEqual(['run-long.mp4 · motion · 2.0–7.0 s'])
     expect(sentMedia(d, { director: { output: {} } } as never)).toEqual([])
     expect(shotsOf(d, mainStoryboard(d)!.id).length).toBeGreaterThan(0)
+  })
+})
+
+describe('a motion with claude-picks', () => {
+  function withStills() {
+    const { d, shotId } = withShot()
+    for (const i of [1, 2, 3, 4, 5, 6]) d.assets[SHA(String(i))] = { sha256: SHA(String(i)), kind: 'image', mime: 'image/png', origin: 'extracted' }
+    d.media![V].stills = [1, 2, 3, 4, 5, 6].map((i) => ({ asset: SHA(String(i)), at_s: i * 2 }))
+    d.links.link_01K7A00000000000000000MV01 = link('link_01K7A00000000000000000MV01', V, { kind: 'shot', id: shotId }, 'motion', { in_s: 2, out_s: 11 })
+    return { d, shot: d.shots[shotId] }
+  }
+  const stillsOf = (c: ReturnType<typeof jobCandidates>) => c.offered.filter((x) => / · motion$/.test(x.from))
+
+  it('on a model that takes video it goes as the file, and no still is offered', async () => {
+    const { d, shot } = withStills()
+    expect(offersMotionStills(WAN, true)).toBe(false)
+    expect(stillsOf(jobCandidates(d, { kind: 'shot', shot }, 'clip', '', { motionStills: offersMotionStills(WAN, true) }))).toEqual([])
+    const { putBlobAs } = await import('../lib/blobs')
+    await putBlobAs(SHA('e'), new Blob(['v'], { type: 'video/mp4' }))
+    const upload = vi.fn(async (b: Blob, mime: string) => ({ sha256: `sha256:${'b'.repeat(64)}`, url: 'https://cdn.test/b', mime, exists: false, bytes: b.size }))
+    expect((await clipJobMedia({ upload } as never, d, shot.id)).map((m) => [m.use, m.window])).toEqual([['motion', { inS: 2, outS: 11 }]])
+  })
+
+  it('on Veo 3.1 it offers 3 stills from its window, each saying where it came from', () => {
+    const { d, shot } = withStills()
+    expect(offersMotionStills(VEO, true)).toBe(true)
+    const stills = stillsOf(jobCandidates(d, { kind: 'shot', shot }, 'clip', '', { motionStills: offersMotionStills(VEO, true) }))
+    expect(stills.map((x) => x.from)).toEqual(['run-long.mp4 · 2.0 s · motion', 'run-long.mp4 · 6.0 s · motion', 'run-long.mp4 · 10.0 s · motion'])
+    expect(stills.every((x) => /^still_[0-9A-HJKMNP-TV-Z]{26}$/.test(x.id) && x.role === 'composition')).toBe(true)
+  })
+
+  it('with "Claude decides" off the stills are not offered', () => {
+    const { d, shot } = withStills()
+    const off = jobCandidates(d, { kind: 'shot', shot }, 'clip', '', { motionStills: true, ui: { mayAddPictures: false } })
+    expect(stillsOf(off)).toEqual([])
   })
 })

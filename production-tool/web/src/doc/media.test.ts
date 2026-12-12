@@ -218,7 +218,7 @@ describe('what a linked media file gives a job', () => {
       { key: 'media:media_01K7A0000000000000000000MV', label: 'run-ref.mp4', detail: 'input · its card and 3 stills Claude may add', tag: 'words' },
     ])
     d.links.link_01K7A00000000000000000MV01.role = 'motion'
-    expect(mediaSendRows(d, SB(d), 'frame')[1]).toEqual({ key: 'media:media_01K7A0000000000000000000MV', label: 'run-ref.mp4', detail: "motion · itself where the clip's model takes it, else its card" })
+    expect(mediaSendRows(d, SB(d), 'frame')[1]).toEqual({ key: 'media:media_01K7A0000000000000000000MV', label: 'run-ref.mp4', detail: "motion · itself where the clip's model takes it, else its card and up to 3 stills Claude may add" })
     expect(mediaSendRows(d, SB(d), 'cutdown')).toEqual([])
   })
 })
