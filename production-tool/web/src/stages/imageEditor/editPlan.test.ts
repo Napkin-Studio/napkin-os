@@ -110,17 +110,18 @@ describe('what every Fill carries (items 6 and 11)', () => {
   it('the @names in the words; an unknown @name is refused before anything is sent', async () => {
     const doc = d()
     const named = Object.values(doc.refs).find((r) => r.asset && r.role === 'character')!
-    const refs = await fillRefs({} as never, doc, `put @${named.key}_${named.variant} on the bench`, { kind: 'picture', nodeId: 'node_x' })
-    expect(refs.map((r) => r.id)).toContain(named.id)
+    const got = await fillRefs({} as never, doc, `put @${named.key}_${named.variant} on the bench`, { kind: 'picture', nodeId: 'node_x' })
+    expect(got.refs.map((r) => r.id)).toContain(named.id)
     await expect(fillRefs({} as never, doc, 'a scarf like @nobody_here', { kind: 'picture', nodeId: 'node_x' })).rejects.toThrow('@nobody_here is not a name')
   })
-  it('a product linked into the edited node goes as optional', async () => {
+  it('a product linked into the edited node is offered, for Claude to add with a reason', async () => {
     const doc = d()
     const product = Object.values(doc.refs).find((r) => r.asset)!
     product.role = 'product'
     doc.links.link_prod = { id: 'link_prod', v: 1, field_v: {}, from: { kind: 'ref', id: product.id }, to: { kind: 'shot', id: 'shot_01K7A000000000000000000015' }, role: 'product' } as never
-    const refs = await fillRefs({} as never, doc, 'a red label', { kind: 'shot', shotId: 'shot_01K7A000000000000000000015' })
-    expect(refs).toContainEqual(expect.objectContaining({ id: product.id, optional: true }))
+    const got = await fillRefs({} as never, doc, 'a red label', { kind: 'shot', shotId: 'shot_01K7A000000000000000000015' })
+    expect(got.offered).toContainEqual(expect.objectContaining({ id: product.id, from: 'linked to the picture' }))
+    expect(got.refs.some((r) => r.id === product.id)).toBe(false)
   })
   it('the Review agent\'s flag and a size\'s plan words go as notes', () => {
     const doc = d()

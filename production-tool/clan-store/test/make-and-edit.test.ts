@@ -287,4 +287,24 @@ describe('compileTimeline', () => {
     expect(plan.clips).toEqual([])
     expect(plan.missing).toEqual([id('item', 9)])
   })
+
+  // features/pt-media-inputs.clan part 3: audio files linked into the Film as tracks, laid under it.
+  it('lays each track under the film from its start at its level, cut to end with the film', () => {
+    const ad = example<Any>('document.ad.json')
+    const video = ad.videos.video_01K7A000000000000000000027
+    const sha = (c: string) => `sha256:${c.repeat(64)}`
+    const plan = compileTimeline(video, ad.generations, [
+      { link_id: 'link_1', media_id: 'media_1', sha256: sha('a'), duration_s: 20.3, start_s: 0.5, gain_db: -6 },
+      { link_id: 'link_2', media_id: 'media_2', sha256: sha('b'), duration_s: 48 },
+      { link_id: 'link_3', media_id: 'media_3', sha256: sha('c'), duration_s: 5, start_s: 14 },
+      { link_id: 'link_4', media_id: 'media_4', sha256: sha('d'), duration_s: 3, start_s: 2, gain_db: -14 },
+    ])
+    expect(plan.lengthS).toBe(14)
+    expect(plan.tracks).toEqual([
+      { link_id: 'link_1', media_id: 'media_1', sha256: sha('a'), startS: 0.5, inS: 0, outS: 13.5, gainDb: -6 },
+      { link_id: 'link_2', media_id: 'media_2', sha256: sha('b'), startS: 0, inS: 0, outS: 14, gainDb: 0 },
+      { link_id: 'link_4', media_id: 'media_4', sha256: sha('d'), startS: 2, inS: 0, outS: 3, gainDb: -14 },
+    ])
+    expect(compileTimeline(video, ad.generations).tracks).toEqual([])
+  })
 })

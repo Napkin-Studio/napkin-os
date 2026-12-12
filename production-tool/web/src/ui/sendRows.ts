@@ -14,8 +14,8 @@ export interface SendRow {
   key: string
   label: string
   detail?: string
-  /** How it goes, as a small tag beside it (features/pt-media-inputs.clan): "words" for a media file sent as its card,
-   *  words and stills; "itself" once part 2 sends the file to a model that takes it. */
+  /** How it goes, as a small tag beside it (features/pt-media-inputs.clan): "words" for a media file sent as its card and
+   *  words; "itself" where the clip's model takes the file (part 2). */
   tag?: 'words' | 'itself'
 }
 
@@ -54,13 +54,21 @@ export function mediaSendRows(d: ProductionDocument, nodeId: Id, op?: Op): SendR
       if (!m) continue
       const stills = it.frames?.length ?? 0
       const words = m.words?.text?.trim()
-      const detail = m.kind === 'video'
+      const detail = it.role === 'track' ? trackSendWords(m) : m.kind === 'video'
         ? `${it.role} · ${it.role === 'motion' ? 'itself where the clip\'s model takes it, else ' : ''}${m.card?.text ? 'its card' : 'its name and length'}${stills ? ` and ${stills} stills Claude may add` : ''}`
         : `${it.role} · ${it.role === 'voice' ? 'itself where the clip\'s model takes it, else ' : ''}${words ? 'your words and its length' : m.has_speech === false ? 'its length: music or sound' : 'its name and length: no words typed'}`
       rows.push({ key: `media:${m.id}`, label: m.file_name, detail, ...(it.role === 'motion' || it.role === 'voice' ? {} : { tag: 'words' as const }) })
     }
   }
   return rows
+}
+
+/** A track's row (features/pt-media-inputs.clan part 3): the film is timed to it, its words go as words, and the sound
+ *  itself plays under the film only in the render (no model hears it). */
+function trackSendWords(m: NonNullable<ProductionDocument['media']>[string]): string {
+  const words = m.words?.text?.trim()
+  const len = `${(Math.round(m.duration_s * 10) / 10).toFixed(1)} s`
+  return `track · the film is timed to its ${len}${words ? '; your words go with it' : m.has_speech === false ? ': music or sound' : '; no words typed'}. Its sound plays under the film when you render the ad`
 }
 
 /** The node `id` names, as a link end. */

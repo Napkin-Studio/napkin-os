@@ -173,8 +173,8 @@ def fit_refs(op: str, payload: dict, sheet: dict | None) -> tuple[dict, list[str
     """The job input with its character refs cut to what `sheet` takes (refs.maxCharacter, refs.maxObject, refs.max),
     and the names it dropped (features/harness-refusals.clan).
 
-    A bare key (`@uberto`) brings its front and up to 3 more views, so two whole characters can be 8
-    character refs where Runway takes 5. Only views the job does not name outright are dropped,
+    Only the required refs are cut here (a view linked into the shot, say, where two characters' views are 8 character
+    refs and Runway takes 5); `offered` is never touched. Only views the job does not name outright are dropped,
     last first: a front stays (a bare key stands for it), and so does any picture named in the shot's
     refs or its words. When that is not enough the input goes as it is and the sheet check refuses it.
     """
@@ -198,13 +198,8 @@ def fit_refs(op: str, payload: dict, sheet: dict | None) -> tuple[dict, list[str
     def over() -> bool:
         return characters() > max_char or len(kept) > max_all or len(kept) - characters() > max_obj
 
-    # An optional ref (offered, not asked for: owner 2026-10-15) goes before any the job asks for.
-    for r in reversed(refs):
-        if not over():
-            break
-        if r.get("optional"):
-            kept.remove(r)
-            dropped.append(r.get("name") or r["id"])
+    # The candidates nobody asked for are not here (JobInput.offered): Dex chooses among them within the room left after
+    # this cut, and the relay holds that room after Dex (picks.py; features/pt-claude-picks.clan).
     for r in reversed(refs):
         if not over():
             break
@@ -231,12 +226,17 @@ def to_wire(op: str, payload: dict) -> dict:
         return payload
     out = copy.deepcopy(payload)
     refs = out.get("refs") or []
-    tags = wire_tags(refs)
+    offered = out.get("offered") or []
+    # The candidates get tags too, after the refs (so a ref keeps the tag it had without them), and Dex names one it
+    # adds by its tag. The words and the shot's refs name only the refs: a candidate is not asked for.
+    tags = wire_tags([*refs, *offered])
     by_name = {}
     for r in refs:
         r["tag"] = tags[r["id"]]
         if r.get("name"):
             by_name[r["name"]] = r["tag"]
+    for r in offered:
+        r["tag"] = tags[r["id"]]
     if out.get("text"):
         out["text"] = _rewrite(out["text"], by_name)
     # A take's shots and their timed lines (features/connected-video.clan) name pictures as one shot does.

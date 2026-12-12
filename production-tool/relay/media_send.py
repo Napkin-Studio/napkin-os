@@ -133,7 +133,7 @@ def ref_video_s(inp: dict, sheet: dict | None, model: str | None) -> float:
 
 def words_note(inp: dict, sheet: dict | None, model: str | None) -> str:
     """What a picked model cannot take goes as words, and History says so: "Veo 3.1 can't take the video itself: it goes as
-    words and stills." Empty when everything wanted goes as itself (or nothing is wanted)."""
+    words." Empty when everything wanted goes as itself (or nothing is wanted)."""
     t = takes(inp, sheet, model)
     missing = [k for k, ok in t.items() if not ok]
     if not missing:
@@ -141,7 +141,7 @@ def words_note(inp: dict, sheet: dict | None, model: str | None) -> str:
     label = label_of(sheet, model)
     parts = []
     if "video" in missing:
-        parts.append(f"{label} can't take the video itself: it goes as words and stills.")
+        parts.append(f"{label} can't take the video itself: it goes as words.")
     if "audio" in missing:
         parts.append(f"{label} can't take the voice itself: it goes as the words typed for it.")
     return " ".join(parts)
@@ -149,7 +149,7 @@ def words_note(inp: dict, sheet: dict | None, model: str | None) -> str:
 
 def switch_reason(inp: dict, sheet: dict | None, chosen: str, instead: str | None) -> str:
     """Why Auto switched to a model that takes the media themselves: "Auto: WAN 3 for this shot, not Veo 3.1. WAN 3 takes
-    the motion and the voice themselves; Veo 3.1 would get only words and stills." Empty when it did not switch."""
+    the motion and the voice themselves; Veo 3.1 would get only words." Empty when it did not switch."""
     if not instead or instead == chosen:
         return ""
     kinds = wanted_kinds(inp)
@@ -159,9 +159,9 @@ def switch_reason(inp: dict, sheet: dict | None, chosen: str, instead: str | Non
     what = " and ".join(f"the {NOUN[k]}" for k in kinds)
     lost = [k for k, ok in takes(inp, sheet, instead).items() if not ok]
     if "video" in lost and "audio" in lost:
-        would = "only words and stills"
+        would = "only words"
     elif "video" in lost:
-        would = "the motion only as words and stills"
+        would = "the motion only as words"
     else:
         would = "the voice only as the words typed for it"
     return f"Auto: {a} for this shot, not {b}. {a} takes {what} themselves; {b} would get {would}."

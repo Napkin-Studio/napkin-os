@@ -50,6 +50,9 @@ export const LINK_RULE = common.$defs.linkRule.const as LinkRule
  *  features/pt-context-budgets.clan). The relay cuts by the same table (relay/brief.py, relay/job_context.py), so the send
  *  tray lists what the relay keeps. */
 export const OP_READS = common.$defs.opReads.const as OpReads
+/** Which exact shot counts fit a length (common shotFit, features/pt-step-controls.clan): each shot 1 to 10 s on average,
+ *  a count 2 to 24. The relay refuses by the same rule before Dex (relay/shotfit.py). */
+export const SHOT_FIT = common.$defs.shotFit.const as { minShotS: number; maxShotS: number; minCount: number; maxCount: number }
 const OP_QUOTA = common.$defs.opQuotaClass.const as Record<Op, QuotaClass>
 
 export function quotaClassOf(op: Op): QuotaClass {

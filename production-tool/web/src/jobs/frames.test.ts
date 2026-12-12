@@ -4,7 +4,7 @@ import { describeWrite } from '../doc/describe'
 import { SnapshotStore, updateDoc } from '../doc/store'
 import { initialUi, type UiState } from '../doc/ui'
 import { putBlob } from '../lib/blobs'
-import { jobsList, shotsOf } from '../model/selectors'
+import { beatsOf, jobsList, shotsOf } from '../model/selectors'
 import { MockRelay, mockShotList, type MockRenderer } from '../relay/mock'
 import { addKey, addRef, addScene, addShots, snapshotDoc } from '../test/jobFixtures'
 import { makeAjv, SCHEMA } from '../test/schemas'
@@ -330,7 +330,13 @@ describe('who a later frame shows (UAT round 2 R2-4, reversed in round 3 R3-F1)'
     // Shots that name nobody: the planned shots lose their refs; shot 2 implies a person, shot 3 is an insert.
     await updateDoc(s.doc, (d) => {
       const shots = shotsOf(d)
-      for (const sh of shots) sh.refs = []
+      // (an @name in a shot's words asks for that picture too since features/pt-claude-picks.clan: said as a pronoun here)
+      for (const sh of shots) {
+        sh.refs = []
+        sh.action = (sh.action ?? '').replace(/@[a-z0-9_-]+/gi, 'she')
+        delete sh.direction
+        for (const b of beatsOf(d, sh.id)) if (d.beats?.[b.id]) d.beats[b.id].text = (b.text ?? '').replace(/@[a-z0-9_-]+/gi, 'she')
+      }
       shots[1].action = 'She opens a yellow umbrella.'
       shots[2].action = 'The kettle glows blue and boils without a sound.'
     })
@@ -360,7 +366,13 @@ describe('who a later frame shows (UAT round 2 R2-4, reversed in round 3 R3-F1)'
     const s = await setup(3)
     await updateDoc(s.doc, (d) => {
       const shots = shotsOf(d)
-      for (const sh of shots) sh.refs = []
+      // (an @name in a shot's words asks for that picture too since features/pt-claude-picks.clan: said as a pronoun here)
+      for (const sh of shots) {
+        sh.refs = []
+        sh.action = (sh.action ?? '').replace(/@[a-z0-9_-]+/gi, 'she')
+        delete sh.direction
+        for (const b of beatsOf(d, sh.id)) if (d.beats?.[b.id]) d.beats[b.id].text = (b.text ?? '').replace(/@[a-z0-9_-]+/gi, 'she')
+      }
       shots[1].action = 'The kettle glows blue and boils without a sound.'
       delete shots[1].direction
       for (const b of Object.values(d.beats)) if (b.shot_id === shots[1].id) delete d.beats[b.id]
@@ -390,58 +402,58 @@ describe('namesPerson (R3-F1)', () => {
   })
 })
 
+// The candidates are JobInput.offered (features/pt-claude-picks.clan): a person shot asks for the one offered
+// character's front; its other pictures stay offered for Claude to pick from.
+const castAsset = (n: string) => ({ sha256: `sha256:${n.repeat(64)}`, url: 'x', mime: 'image/png' })
+const castOffered = [
+  { id: 'ref_a', name: 'maya_front', role: 'character', kind: 'picture', asset: castAsset('a'), from: 'linked into the storyboard' },
+  { id: 'ref_b', name: 'maya_full', role: 'character', kind: 'picture', asset: castAsset('b'), from: 'linked into the storyboard' },
+] as never[]
+const asked = (x: { refs: { name?: string }[] }) => x.refs.map((r) => r.name)
+const offer = (x: { offered: { name?: string }[] }) => x.offered.map((r) => r.name)
+
 describe('castRefs (R3-F1)', () => {
-  it('a person shot promotes the one offered character; an insert leaves it optional', async () => {
+  it('a person shot asks for the one offered character\'s front; an insert leaves it offered', async () => {
     const { castRefs } = await import('./cast')
     const d = snapshotDoc().get()
     addKey(d, 'maya')
-    const asset = (n: string) => ({ sha256: `sha256:${n.repeat(64)}`, url: 'x', mime: 'image/png' })
-    const refs = [
-      { id: 'ref_a', name: 'maya_front', role: 'character', kind: 'picture', asset: asset('a'), optional: true },
-      { id: 'ref_b', name: 'maya_full', role: 'character', kind: 'picture', asset: asset('b'), optional: true },
-    ] as never[]
     const shot = (action: string) => ({ id: 'shot_X', action, refs: [], kind: 'shot', duration_s: 2, camera: { size: 'medium' } }) as never
-    const person = await castRefs({} as never, d, undefined, 2, shot('She whispers to the kettle.'), refs)
-    expect(person.map((r) => [r.name, !!r.optional])).toEqual([['maya_front', false], ['maya_full', false]])
-    const insert = await castRefs({} as never, d, undefined, 2, shot('The kettle glows blue.'), refs)
-    expect(insert.map((r) => !!r.optional)).toEqual([true, true])
+    const person = await castRefs({} as never, d, undefined, 2, shot('She whispers to the kettle.'), [], castOffered)
+    expect([asked(person), offer(person)]).toEqual([['maya_front'], ['maya_full']])
+    const insert = await castRefs({} as never, d, undefined, 2, shot('The kettle glows blue.'), [], castOffered)
+    expect([asked(insert), offer(insert)]).toEqual([[], ['maya_front', 'maya_full']])
   })
 })
 
 describe('castRefs: a character only when the shot names it (UAT round 4, R4-F2)', () => {
-  const asset = (n: string) => ({ sha256: `sha256:${n.repeat(64)}`, url: 'x', mime: 'image/png' })
-  const refs = [
-    { id: 'ref_a', name: 'maya_front', role: 'character', kind: 'picture', asset: asset('a'), optional: true },
-    { id: 'ref_b', name: 'maya_full', role: 'character', kind: 'picture', asset: asset('b'), optional: true },
-  ] as never[]
   const shot = (action: string) => ({ id: 'shot_X', action, refs: [], kind: 'shot', duration_s: 1.5, camera: { size: 'medium' } }) as never
 
-  it('round 4 repro: "a flatmate keeps snoring" sends no Maya and tells Dex the flatmate is someone else', async () => {
+  it('round 4 repro: "a flatmate keeps snoring" offers no Maya and tells Dex the flatmate is someone else', async () => {
     const { castRefs, castShot } = await import('./cast')
     const d = snapshotDoc().get()
     addKey(d, 'maya')
     const flatmate = shot('Behind the thin wall, a flatmate keeps snoring, undisturbed.')
-    const out = await castRefs({} as never, d, undefined, 3, flatmate, refs)
-    expect(out.filter((r) => r.role === 'character')).toEqual([])
-    const js = castShot(d, flatmate, { id: 'shot_X', kind: 'shot', duration_s: 1.5, camera: { size: 'medium' } as never, action: 'x', refs: [] }, refs)
+    const out = await castRefs({} as never, d, undefined, 3, flatmate, [], castOffered)
+    expect([...out.refs, ...out.offered].filter((r) => r.role === 'character')).toEqual([])
+    const js = castShot(d, flatmate, { id: 'shot_X', kind: 'shot', duration_s: 1.5, camera: { size: 'medium' } as never, action: 'x', refs: [] }, castOffered)
     expect(js.direction).toBe('Cast: the flatmate here is someone else, not Maya; draw a different person.')
     expect(js.direction).not.toContain('@')
   })
-  it('a shot that names the character gets all its pictures, required, a person noun beside it or not', async () => {
+  it('a shot that names the character in plain words asks for its front, a person noun beside it or not', async () => {
     const { castRefs } = await import('./cast')
     const d = snapshotDoc().get()
     addKey(d, 'maya')
-    for (const words of ['@maya_front raises her mug to the snoring wall, grinning.', 'Maya whispers to the kettle.', '@maya tiptoes past her flatmate.']) {
-      const out = await castRefs({} as never, d, undefined, 4, shot(words), refs)
-      expect(out.map((r) => [r.name, !!r.optional]), words).toEqual([['maya_front', false], ['maya_full', false]])
+    for (const words of ['Maya whispers to the kettle.', 'Maya tiptoes past her flatmate.']) {
+      const out = await castRefs({} as never, d, undefined, 4, shot(words), [], castOffered)
+      expect([asked(out), offer(out)], words).toEqual([['maya_front'], ['maya_full']])
     }
   })
-  it('a pronoun or a hand carries on with the one offered character; an insert keeps it Dex\'s to leave out', async () => {
+  it('a pronoun or a hand carries on with the one offered character; an insert keeps it Claude\'s to leave out', async () => {
     const { castRefs } = await import('./cast')
     const d = snapshotDoc().get()
     addKey(d, 'maya')
-    expect((await castRefs({} as never, d, undefined, 2, shot('Her finger presses the switch.'), refs)).map((r) => !!r.optional)).toEqual([false, false])
-    expect((await castRefs({} as never, d, undefined, 2, shot('Insert on the kettle: the switch goes down.'), refs)).map((r) => !!r.optional)).toEqual([true, true])
+    expect(asked(await castRefs({} as never, d, undefined, 2, shot('Her finger presses the switch.'), [], castOffered))).toEqual(['maya_front'])
+    expect(asked(await castRefs({} as never, d, undefined, 2, shot('Insert on the kettle: the switch goes down.'), [], castOffered))).toEqual([])
   })
 })
 

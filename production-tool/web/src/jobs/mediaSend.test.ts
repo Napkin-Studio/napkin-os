@@ -108,13 +108,13 @@ describe('the Make tray and History', () => {
       ['vo-take.mp3 · voice · 3.1–7.0 s', 'as your words'],
       ['run-long.mp4 · motion · 2.0–7.0 s', 'as words'],
     ])
-    expect(mediaNote(picked)).toMatchObject({ kind: 'picked', head: "Veo 3.1 can't take the video itself:", text: ' it goes as words and 3 stills, and the voice as your typed line. Hailuo 3 takes both. You picked Veo 3.1, so it stays.' })
+    expect(mediaNote(picked)).toMatchObject({ kind: 'picked', head: "Veo 3.1 can't take the video itself:", text: ' it goes as words, and the voice as your typed line. Hailuo 3 takes both. You picked Veo 3.1, so it stays.' })
     const auto = boxMedia(d, { shotIds: [shotId], together: false }, VEO, undefined, c)!
     expect(auto.auto).toBe(true)
-    expect(mediaNote(auto)).toEqual({ kind: 'auto', head: 'Auto: Hailuo 3, WAN 3, Seedance 2.5 or Seedance 2.0 Fast for this shot', text: ', not Veo 3.1: they take the motion and the voice themselves; Veo 3.1 would get only words and 3 stills. The Director agent picks one.' })
+    expect(mediaNote(auto)).toEqual({ kind: 'auto', head: 'Auto: Hailuo 3, WAN 3, Seedance 2.5 or Seedance 2.0 Fast for this shot', text: ', not Veo 3.1: they take the motion and the voice themselves; Veo 3.1 would get only words. The Director agent picks one.' })
     // Beside a frame only WAN 3 takes the video: Auto names it alone.
     const framed = sendPlan(d, shotId, VEO, true, { config: c })
-    expect(mediaNote({ ...framed, auto: true, label: 'Veo 3.1' })).toEqual({ kind: 'auto', head: 'Auto: WAN 3 for this shot', text: ', not Veo 3.1. WAN 3 takes the motion and the voice themselves; Veo 3.1 would get only words and 3 stills.' })
+    expect(mediaNote({ ...framed, auto: true, label: 'Veo 3.1' })).toEqual({ kind: 'auto', head: 'Auto: WAN 3 for this shot', text: ', not Veo 3.1. WAN 3 takes the motion and the voice themselves; Veo 3.1 would get only words.' })
     expect(mediaTrayRows(auto).every((r) => r.tag === 'goes as itself')).toBe(true)
   })
 

@@ -237,7 +237,7 @@ describe('the scope a start sends', () => {
     await named(store, 'sea', 'wide', 'location')
     const v = mainVideo(doc(store))!
     await refLink(store, maya, { kind: 'video', id: v.id })
-    const refs = await promptRefs(deps.relay, doc(store), v.id, 'by the @sea_wide')
-    expect(refs.map((r) => r.name)).toEqual(['maya_front', 'sea_wide'])
+    const got = await promptRefs(deps.relay, doc(store), v.id, 'by the @sea_wide')
+    expect(got.refs.map((r) => r.name)).toEqual(['maya_front', 'sea_wide'])
   })
 })

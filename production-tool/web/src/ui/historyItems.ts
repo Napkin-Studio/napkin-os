@@ -195,34 +195,42 @@ export function spendSoFar(jobs: Record<string, { cost?: { confirmed?: number | 
   return sum
 }
 
-/** What Claude did with the pictures a job offered it (features/pt-link-anything.clan): those it added, each with its
- *  label (a Film frame's "Film · First Light · shot 2") and why, and how many it left out. */
+/** What Claude did with the pictures a job offered it (features/pt-claude-picks.clan): those it added, each with where it
+ *  came from (a Film frame's "Film · First Light · shot 2", "view of @maeve") and why, and how many it left out (some not
+ *  looked at yet). `rule`: added without Claude, by the relay's fixed rule (the view the camera words ask for). */
 export interface OfferedPictures {
   added: { tag: string; label?: string; why: string }[]
-  /** Pictures offered (optional refs Dex was given). */
+  /** Pictures offered (JobInput.offered). */
   offered: number
   left: number
+  /** Of those left out, how many were not looked at yet (no card in time). */
+  unseen: number
+  rule?: true
 }
 
 /**
- * Read from the job's director block in the document: its input's optional refs (relay director/record.py keeps them with
- * their wire tags) and its output's `added` (director.py _hold_refs keeps only additions with a reason). Undefined when
- * the job offered nothing and added nothing.
+ * Read from the job's director block in the document: its output's `added` (the relay keeps only additions with a reason,
+ * within the model's room) and `left` (written by the relay), and its input's `offered` (relay director/record.py keeps
+ * them with their wire tags) for where each came from. Undefined when the job offered nothing and added nothing.
  */
 export function offeredPictures(job: Pick<DocJob, 'director'> | undefined): OfferedPictures | undefined {
   const block = job?.director
   if (!block) return undefined
-  const given = Array.isArray(block.input?.refs) ? (block.input.refs as { tag?: string; name?: string; label?: string; optional?: boolean }[]) : []
-  const optional = given.filter((r) => r && typeof r === 'object' && r.optional)
+  const given = Array.isArray(block.input?.offered) ? (block.input.offered as { tag?: string; name?: string; label?: string; from?: string }[]) : []
+  const left = (block.output?.left ?? undefined) as { count?: number; uncarded?: unknown[] } | undefined
   const added = (Array.isArray(block.output?.added) ? (block.output.added as { name?: string; why?: string }[]) : [])
     .filter((a) => typeof a?.name === 'string' && typeof a.why === 'string')
     .map((a) => {
-      const r = given.find((g) => g && (g.tag === a.name || g.name === a.name))
-      return { tag: a.name!, ...(r?.label ? { label: r.label } : {}), why: a.why! }
+      const r = given.find((g) => g && typeof g === 'object' && (g.tag === a.name || g.name === a.name))
+      const label = r?.from ?? r?.label
+      return { tag: a.name!, ...(label ? { label } : {}), why: a.why! }
     })
-  if (!optional.length && !added.length) return undefined
-  const offered = Math.max(optional.length, added.length)
-  return { added, offered, left: offered - added.length }
+  const count = typeof left?.count === 'number' ? left.count : 0
+  if (!left && !added.length) return undefined
+  return {
+    added, offered: added.length + count, left: count, unseen: Array.isArray(left?.uncarded) ? left.uncarded.length : 0,
+    ...(block.model === 'passthrough' ? { rule: true as const } : {}),
+  }
 }
 
 /** The video and audio a clip sent as themselves (features/pt-media-inputs.clan, part 2; mock 07d "Sent as itself"): read

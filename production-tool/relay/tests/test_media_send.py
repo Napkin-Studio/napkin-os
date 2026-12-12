@@ -212,7 +212,7 @@ def test_a_picked_model_that_takes_neither_stays_and_history_says_so():
         job = stitch_cuts(h, tok, job)
     pjob = h.providers["runway"].submits[-1]
     assert pjob["model"] == "veo3.1" and "media" not in pjob
-    assert job["director"]["rationale"].startswith("Veo 3.1 can't take the video itself: it goes as words and stills.")
+    assert job["director"]["rationale"].startswith("Veo 3.1 can't take the video itself: it goes as words.")
 
 
 def test_auto_switches_to_a_model_that_takes_the_motion_with_the_reason():
@@ -223,7 +223,7 @@ def test_auto_switches_to_a_model_that_takes_the_motion_with_the_reason():
         job = stitch_cuts(h, tok, job)
     assert job["model"] == "wan3" and job["autoModel"] is True
     assert job["director"]["rationale"].startswith(
-        "Auto: WAN 3 for this shot, not Veo 3.1. WAN 3 takes the motion themselves; Veo 3.1 would get the motion only as words and stills.")
+        "Auto: WAN 3 for this shot, not Veo 3.1. WAN 3 takes the motion themselves; Veo 3.1 would get the motion only as words.")
     assert h.providers["runway"].submits[-1]["media"][0]["kind"] == "video"
 
 

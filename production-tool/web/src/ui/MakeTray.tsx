@@ -10,7 +10,7 @@ export interface TrayRow {
   key: string
   label: string
   detail?: string
-  /** How it goes, as a tag on the right (features/pt-media-inputs.clan): "goes as itself", "as words + 3 stills". */
+  /** How it goes, as a tag on the right (features/pt-media-inputs.clan): "goes as itself", "as words". */
   tag?: string
   tone?: 'itself' | 'words'
 }

@@ -91,7 +91,20 @@
           "s": 0.5
         }
       },
-      "lengthS": 9.8
+      "lengthS": 9.8,
+      "tracks": [
+        {
+          "asset": {
+            "sha256": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "url": "https://hack.napkin.ie/in/sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "mime": "audio/mpeg"
+          },
+          "startS": 0.5,
+          "inS": 0,
+          "outS": 9.3,
+          "gainDb": -6
+        }
+      ]
     }
   }
 }

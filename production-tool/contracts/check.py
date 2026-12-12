@@ -438,6 +438,28 @@ for case in onscreen["notes"]:
         fail("✗ examples/onscreen-lines.json: a note case needs text and paints, paints no longer than text")
 print("✓ examples/onscreen-lines.json")
 
+# Which shot counts fit a length (features/pt-step-controls.clan): the cases the web's countFits and the relay's shotfit
+# share, checked here against the rule as common shotFit states it.
+FIT = COMMON["shotFit"]["const"]
+doc_sb = schemas["document.schema.json"]["$defs"]["storyboard"]["properties"]["shot_count"]
+job_count = schemas["relay-api.schema.json"]["$defs"]["JobInput"]["properties"]["shotCount"]
+if (doc_sb["minimum"], doc_sb["maximum"]) != (FIT["minCount"], FIT["maxCount"]) or job_count["maximum"] != FIT["maxCount"]:
+    fail("✗ common shotFit: minCount and maxCount must be storyboard.shot_count's bounds, and maxCount JobInput.shotCount's maximum")
+for case in json.loads((HERE / "examples" / "shot-fit.json").read_text())["cases"]:
+    n, t = case["count"], case["targetS"]
+    why = "short" if t < n * FIT["minShotS"] else "long" if t > n * FIT["maxShotS"] else None
+    want: dict = {}
+    if why:
+        length = n * (FIT["minShotS"] if why == "short" else FIT["maxShotS"])
+        count = t // FIT["minShotS"] if why == "short" else -(-t // FIT["maxShotS"])
+        if 1 <= length <= 600:
+            want["targetS"] = length
+        if FIT["minCount"] <= count <= FIT["maxCount"]:
+            want["count"] = count
+    if case["fits"] != (why is None) or case.get("why") != why or (case.get("fixes") or {}) != want:
+        fail(f"✗ examples/shot-fit.json: {n} shots in {t} s should be fits {why is None}, why {why}, fixes {want}")
+print("✓ examples/shot-fit.json")
+
 # Every op a sheet claims must be routable, and config must name only known providers. An op a config
 # does not name takes the schema's default routing (features/config-defaults.clan), checked here too.
 sheets = {json.loads(p.read_text())["provider"]: json.loads(p.read_text()) for p in (HERE / "capabilities").glob("*.json")}
@@ -454,10 +476,11 @@ for f in sorted(HERE.glob("examples/config.*.json")):
                 fail(f"✗ {f.relative_to(HERE)}: routes {op} to {p}, whose sheet does not support it")
     if "fallbackOnly" in cfg:  # no longer read (features/runway-fallback.clan)
         fail(f"✗ {f.relative_to(HERE)}: fallbackOnly is no longer read; drop it")
-    # The relay bundles director.v20 (the default, features/pt-context-budgets.clan) and director.v17, v18 and v19 for
-    # a rollback. Absent, the relay runs its newest bundled prompt (relay/director/claude.py PROMPT_VERSION);
-    # rolling back is naming an older one.
-    BUNDLED = ("director.v17", "director.v18", "director.v19", "director.v20")
+    # The relay bundles director.v21 (the default, features/pt-claude-picks.clan: v20 plus the offered pictures) and
+    # director.v17, v18, v19 and v20 for a rollback (v19 and v20 do not read input.offered: pin one only with the relay
+    # before v21). Absent, the relay runs its newest bundled prompt (relay/director/claude.py PROMPT_VERSION); rolling
+    # back is naming an older one.
+    BUNDLED = ("director.v17", "director.v18", "director.v19", "director.v20", "director.v21")
     if "promptVersion" in cfg.get("director", {}) and cfg["director"]["promptVersion"] not in BUNDLED:
         fail(f"✗ {f.relative_to(HERE)}: promptVersion is {cfg['director']['promptVersion']}; the relay bundles {', '.join(BUNDLED)}")
 

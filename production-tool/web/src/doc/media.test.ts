@@ -170,7 +170,7 @@ function withMedia(): ProductionDocument {
 const link = (id: string, from: { kind: 'media'; id: string }, to: Link['to'], role: Link['role']): Link => ({ id, v: 1, field_v: {}, from, to, role })
 
 describe('what a linked media file gives a job', () => {
-  it('a video as input offers its stills to Claude, labelled by time; as motion, up to 3 from its window', () => {
+  it('a video as input offers its stills to Claude, labelled by time; as motion it offers none (it goes as words or as itself)', () => {
     const d = withMedia()
     d.links.link_01K7A00000000000000000MV01 = link('link_01K7A00000000000000000MV01', { kind: 'media', id: 'media_01K7A0000000000000000000MV' }, { kind: 'storyboard', id: SB(d) }, 'input')
     const offers = offeredFrames(d, scopeOf(d, SB(d)))
@@ -179,9 +179,7 @@ describe('what a linked media file gives a job', () => {
     expect(new Set(offers.map((o) => o.frame.id)).size).toBe(3)
     expect(frameLabel(d, offers[1])).toBe('run-ref.mp4 · 2.0 s')
     d.links.link_01K7A00000000000000000MV01.role = 'motion'
-    expect(offeredFrames(d, scopeOf(d, SB(d)))).toHaveLength(3)
-    d.links.link_01K7A00000000000000000MV01.window = { in_s: 1.5, out_s: 3 }
-    expect(offeredFrames(d, scopeOf(d, SB(d))).map((o) => o.frame.atS)).toEqual([2, 3])
+    expect(offeredFrames(d, scopeOf(d, SB(d)))).toHaveLength(0)
   })
 
   it('a shot list reads the video as words (its use, length and card) and the track\'s typed words, in a room of its own', () => {
@@ -210,17 +208,17 @@ describe('what a linked media file gives a job', () => {
     expect(ctx.find((c) => c.kind === 'media')?.text).toContain('No words typed: nothing is known of what it says')
   })
 
-  it('the send rows say an input and a track go as words; motion and a voice as themselves where the model takes them', () => {
+  it('the send rows say an input goes as words, a track times the film and plays under it; motion and a voice go as themselves where the model takes them', () => {
     const d = withMedia()
     d.links.link_01K7A00000000000000000MV01 = link('link_01K7A00000000000000000MV01', { kind: 'media', id: 'media_01K7A0000000000000000000MV' }, { kind: 'storyboard', id: SB(d) }, 'input')
     d.links.link_01K7A00000000000000000MA01 = link('link_01K7A00000000000000000MA01', { kind: 'media', id: 'media_01K7A0000000000000000000MA' }, { kind: 'storyboard', id: SB(d) }, 'track')
     const rows = mediaSendRows(d, SB(d), 'frame')
     expect(rows).toEqual([
-      { key: 'media:media_01K7A0000000000000000000MA', label: 'vo-take.mp3', detail: 'track · your words and its length', tag: 'words' },
+      { key: 'media:media_01K7A0000000000000000000MA', label: 'vo-take.mp3', detail: 'track · the film is timed to its 20.3 s; your words go with it. Its sound plays under the film when you render the ad', tag: 'words' },
       { key: 'media:media_01K7A0000000000000000000MV', label: 'run-ref.mp4', detail: 'input · its card and 3 stills Claude may add', tag: 'words' },
     ])
     d.links.link_01K7A00000000000000000MV01.role = 'motion'
-    expect(mediaSendRows(d, SB(d), 'frame')[1]).toEqual({ key: 'media:media_01K7A0000000000000000000MV', label: 'run-ref.mp4', detail: "motion · itself where the clip's model takes it, else its card and 3 stills Claude may add" })
+    expect(mediaSendRows(d, SB(d), 'frame')[1]).toEqual({ key: 'media:media_01K7A0000000000000000000MV', label: 'run-ref.mp4', detail: "motion · itself where the clip's model takes it, else its card" })
     expect(mediaSendRows(d, SB(d), 'cutdown')).toEqual([])
   })
 })

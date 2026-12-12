@@ -39,7 +39,9 @@ PER_CLICK = "eu.anthropic.claude-opus-5-5"
 SHOT_LIST = "eu.anthropic.claude-opus-5-5"
 # The newest director prompt bundled (tests/test_config_defaults.py keeps it so); director.v17, v18 and v19 stay for a pin
 # (v20: linked notes are direction, never copied; no on-screen copy in a picture or a video; features/pt-context-budgets.clan).
-PROMPT_VERSION = "director.v20"
+# (v21: v20 plus input.offered, the pictures Claude picks from within the room; features/pt-claude-picks.clan. v19 and v20
+# do not read input.offered: pin one only with the relay before v21.)
+PROMPT_VERSION = "director.v21"
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 # Lambda runs 60 s: one model call must leave room for the provider submit. Each call gets the job's own deadline, in
 # one try (Director._port_for; features/claude-layer.clan); this is the floor of a call with room to spare.

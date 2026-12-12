@@ -957,7 +957,7 @@
         "refs": {
           "type": "array",
           "maxItems": 14,
-          "description": "Every image input, in the order chosen, each with its role: the director writes refRoleTable's prompt_line for it. The relay gives each a wire tag (relay/names.py) before the director sees the job.",
+          "description": "The pictures the job was asked to send, at most 14 (what one provider request takes), in the order chosen, each with its role: the director writes refRoleTable's prompt_line for it. Every one is required: the shot's or the person's words name it (a bare @key is its front), it is linked straight into the shot or node, or it is kept from the take being remade; a frame or a clip may not leave one out or swap it for another picture. Candidates nobody asked for go in `offered` (features/pt-claude-picks.clan; refs[].optional went with it). The relay gives each a wire tag (relay/names.py) before the director sees the job.",
           "items": {
             "type": "object",
             "properties": {
@@ -987,10 +987,6 @@
                 "type": "string",
                 "maxLength": 60,
                 "description": "The ref's free label ('Maya's beach outfit')."
-              },
-              "optional": {
-                "const": true,
-                "description": "Offered, not asked for (owner 2026-10-15, features/canvas-nodes.clan): in the node's scope but not named by the shot's words or linked into the shot. The director may send it only as an addition that gives a definite advantage, listed in its output's `added` with why; the relay strips one sent without a reason. Absent: required, the job sends it (a frame or a clip may not leave it out or swap it for another picture)."
               }
             },
             "required": [
@@ -998,6 +994,55 @@
               "role",
               "kind",
               "asset"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "offered": {
+          "type": "array",
+          "maxItems": 40,
+          "description": "Candidates nobody asked for (features/pt-claude-picks.clan, owner 2026-12-11): every other picture in the job's scope (a named key's other views, references on a board linked into the storyboard or up its chain, a linked Film's frames), each with where it came from, up to the per-op limit (40; config director.offerMax lowers it, 0 turns offering off). Never counted against refs' 14. The relay cards each one (cards.py) and Dex reads the card, never the picture; Dex sends one only with a reason, listed in its output's `added`, within the room the routed model has left after the required refs and the reserved pictures (relay/picks.py room). Without Claude the relay adds, for each required character front, the offered view that matches the shot's camera words (relay/picks.py fallback_picks), and nothing else. Absent or empty: nothing is offered (the send tray's switch is off, or nothing else is in scope).",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "common.schema.json#/$defs/id",
+                "description": "The ref id for a named image, else the frame's or the scope item's id."
+              },
+              "name": {
+                "$ref": "common.schema.json#/$defs/refName",
+                "description": "key_variant for a named image; absent for an unnamed picture (the relay numbers those in_1, in_2… after the refs)."
+              },
+              "role": {
+                "$ref": "common.schema.json#/$defs/refRole"
+              },
+              "kind": {
+                "enum": [
+                  "drawing",
+                  "picture",
+                  "generated"
+                ]
+              },
+              "asset": {
+                "$ref": "common.schema.json#/$defs/assetRef"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 60
+              },
+              "from": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "description": "Where it came from, in words the person and Claude read: 'view of @maeve', 'on the linked Locations board', 'Film · First Light · shot 2', 'linked into the storyboard'."
+              }
+            },
+            "required": [
+              "id",
+              "role",
+              "kind",
+              "asset",
+              "from"
             ],
             "additionalProperties": false
           }
@@ -1027,6 +1072,16 @@
           "minimum": 1,
           "maximum": 600,
           "description": "shot_list: total length."
+        },
+        "shotCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 24,
+          "description": "shot_list: exactly this many drawn shots (an end card not counted), from the storyboard's shot_count (features/pt-step-controls.clan). Absent: as many as the script's moments. The relay refuses a count that does not fit targetS (common shotFit) before Dex, with nothing spent, and refuses a plan with any other count."
+        },
+        "addShots": {
+          "type": "boolean",
+          "description": "shot_list: whether the plan may add coverage shots the script does not write (cut-ins, reactions). false (the storyboard's Claude decides is off): only the script's own moments. Absent: true, as before."
         },
         "shot": {
           "$ref": "#/$defs/JobShot",
@@ -3454,7 +3509,7 @@
     },
     "TimelinePlan": {
       "type": "object",
-      "description": "stitch in timeline mode (features/make-and-edit.clan): a video's timeline as one compiled plan (clan-store compileTimeline, the same plan the Edit room's preview plays). clips: V1 in start order, each the window inS..outS of its footage at speed, then its last frame held holdS, placed at startS in ad time (a gap before it is black); fades from and to black; transitionIn the join from the clip before (the overlap comes from that clip's footage after its outS, its last frame held when it has none, so every clip keeps its place). texts: words in a style from fromS to toS, drawn by the relay into transparent PNGs (relay/typeset.py) and laid over the film, with alpha fades. endCard: the person's card, drawn by the relay, s seconds after the last clip (its own transitionIn), then the studio's roll-up card as always. lengthS: the film before the roll-up (the last clip's end plus the end card); stitch renders exactly that. Free and internal, like every stitch. Added 2026-10-20 (additive).",
+      "description": "stitch in timeline mode (features/make-and-edit.clan): a video's timeline as one compiled plan (clan-store compileTimeline, the same plan the Edit room's preview plays). clips: V1 in start order, each the window inS..outS of its footage at speed, then its last frame held holdS, placed at startS in ad time (a gap before it is black); fades from and to black; transitionIn the join from the clip before (the overlap comes from that clip's footage after its outS, its last frame held when it has none, so every clip keeps its place). texts: words in a style from fromS to toS, drawn by the relay into transparent PNGs (relay/typeset.py) and laid over the film, with alpha fades. endCard: the person's card, drawn by the relay, s seconds after the last clip (its own transitionIn), then the studio's roll-up card as always. lengthS: the film before the roll-up (the last clip's end plus the end card); stitch renders exactly that. tracks: audio files mixed under the film at a level each (part 3 of features/pt-media-inputs.clan). Free and internal, like every stitch. Added 2026-10-20 (additive).",
       "properties": {
         "clips": {
           "type": "array",
@@ -3646,6 +3701,45 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 600
+        },
+        "tracks": {
+          "type": "array",
+          "maxItems": 8,
+          "description": "Audio files under the film (features/pt-media-inputs.clan, part 3): each an Audio file linked into the Film as a track, playing inS..outS of its file from startS in ad time at one level gainDb, mixed with the clips' own sound (no ducking yet; audio-mix's layers use the same names). The web cuts each to the film: startS < lengthS and startS + (outS - inS) <= lengthS. Absent or empty: the clips' own sound only, as before. Added 2026-12-11 (additive).",
+          "items": {
+            "type": "object",
+            "properties": {
+              "asset": {
+                "$ref": "common.schema.json#/$defs/assetRef"
+              },
+              "startS": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 600
+              },
+              "inS": {
+                "type": "number",
+                "minimum": 0
+              },
+              "outS": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "gainDb": {
+                "type": "number",
+                "minimum": -40,
+                "maximum": 12
+              }
+            },
+            "required": [
+              "asset",
+              "startS",
+              "inS",
+              "outS",
+              "gainDb"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [

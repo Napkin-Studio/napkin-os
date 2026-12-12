@@ -33,6 +33,7 @@ import { sendRows } from '../ui/sendRows'
 import { useProjectName } from '../ui/useDownload'
 import { titleOf } from './shotTitle'
 import { ShotMediaInputs } from './ShotMediaInputs'
+import { ShotPictures } from './ShotPictures'
 import { cameraChips, cap, changeShown, frameChangeOf, recastAsk } from './shotChange'
 
 const MIN_S = 1
@@ -220,6 +221,8 @@ function ShotBoothBody({ shot, index, storyboardId, store, onClose, onOpen, onSc
           ))}
         {error && <div role="alert" className="framecard-error">{error}</div>}
       </div>
+
+      <div className="bsec sb-pictures"><ShotPictures shotId={shot.id} /></div>
 
       <div className="bsec sb-camera">
         <h4>Camera <span className="r faint">{chips.map((c) => c.label).join(' · ')}</span></h4>

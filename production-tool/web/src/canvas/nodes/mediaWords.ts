@@ -1,5 +1,5 @@
 // The words of a media file's uses (features/pt-media-inputs.clan; mock pt-media-inputs-v1 05, 05b, 03b, 04). Motion and a
-// voice go as themselves to the models whose capability sheet takes them (part 2), as words and stills everywhere else.
+// voice go as themselves to the models whose capability sheet takes them (part 2), as words everywhere else.
 
 import type { CanvasElement } from '../core/canvasAdapter'
 import type { LinkRole } from '../core/links'
@@ -22,7 +22,7 @@ export const ROLE_WORDS: Partial<Record<LinkRole, string>> = { input: 'input', m
 export function roleWords(role: LinkRole, len?: number): { title: string; does: string; note: string } {
   switch (role) {
     case 'input': return { title: 'Input', does: 'Claude reads its card and may use its stills as pictures', note: 'Every model gets it' }
-    case 'motion': return { title: 'Motion', does: 'Move like this: shots copy its camera and pace', note: `Goes as itself to ${list(takers('video'))}; as words + 3 stills to the others` }
+    case 'motion': return { title: 'Motion', does: 'Move like this: shots copy its camera and pace', note: `Goes as itself to ${list(takers('video'))}; as its card to the others` }
     case 'track': return { title: 'Track', does: `Plays under the film; the film is timed to its ${len !== undefined ? `${(Math.round(len * 10) / 10).toFixed(1)} s` : 'length'}`, note: 'Its words go to the script and the shot plan' }
     case 'voice': return { title: 'Voice', does: 'Speak in this voice', note: `Goes as itself to ${list(takers('audio'))}; others get your typed words` }
     default: return { title: role, does: '', note: '' }

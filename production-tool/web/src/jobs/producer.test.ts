@@ -2,7 +2,7 @@
 // relay; a stand-in canvas that records where pictures go.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { rankBetween } from '../../../clan-store/src'
-import type { Board, JobInputRef, JobRequest, ProductionDocument } from '../contracts/types'
+import type { Board, JobRequest, ProductionDocument } from '../contracts/types'
 import { SnapshotDocumentStore, SnapshotStore, systemUpdate, updateDoc } from '../doc/store'
 import { putBlob } from '../lib/blobs'
 import { initialUi, type ProducerItem, type ProducerRun, type UiState } from '../doc/ui'
@@ -27,7 +27,7 @@ import { FakeCanvas } from '../test/fakeCanvas'
 import type { Services } from '../app/context'
 import {
   carryOn, castKeys, closeProducer, continueProducer, continueToClips, filmInputs, frameExpect, goProducer, itemState, itemWords, keyOfName, onlySentNames, openProducer, personWords,
-  castOnly, checkedWords, claudeUnavailable, touchedBySelection, landmarkOf, NO_ONE, placeLook, plainWords, filmedWords, pictureMarks, placeSaid, placeWords, PLAN_WORDS, producerBlocked, producerDoing, producerProgress, producerView, reopenLast, shortName, shotRefFilter, stopProducer, usedYours, viewItems,
+  castOnly, checkedWords, claudeUnavailable, touchedBySelection, landmarkOf, NO_ONE, placeLook, plainWords, filmedWords, pictureMarks, placeSaid, placeWords, PLAN_WORDS, producerBlocked, producerDoing, producerProgress, producerView, reopenLast, shortName, stopProducer, usedYours, viewItems,
 } from './producer'
 import { producerCanvas, type ProducerCanvas } from './producerCanvas'
 import { JobRunner } from './runner'
@@ -750,8 +750,8 @@ describe('live test round 3 (2026-12-11)', () => {
     return { d: d as ProductionDocument, sb, run, shots: shotsOf(d) }
   }
 
-  it('a person is in a shot when it @-names them: no look and no pictures of anyone else, whatever its words say', () => {
-    const { d, sb, run, shots } = cast()
+  it('a person is in a shot when it @-names them: no look of anyone else, whatever its words say', () => {
+    const { d, sb, shots } = cast()
     // "an old kettle" is not Old Sam.
     expect(names(shots[0], 'Old Sam')).toBe(false)
     expect(names(shots[1], 'Old Sam')).toBe(true)
@@ -762,10 +762,8 @@ describe('live test round 3 (2026-12-11)', () => {
     const dir = lookShot(d, sb.id, shots[0], js).direction ?? ''
     expect(dir).toMatch(/Look: Nora/)
     expect(dir).not.toMatch(/Old Sam|his boat/)
-    const keep = shotRefFilter(d, run, shots[0])
-    const ref = (name: string): JobInputRef => ({ id: name, name, role: 'character', kind: 'generated', asset: { sha256: `sha256:${'0'.repeat(64)}`, url: 'u', mime: 'image/png' } })
-    expect(['nora_front', 'nora_side', 'sam_front', 'sam_back', 'pepper_front'].filter((n) => keep(ref(n)))).toEqual(['nora_front', 'nora_side'])
-    expect(['nora_front', 'sam_front', 'pepper_front'].filter((n) => shotRefFilter(d, run, shots[1])(ref(n)))).toEqual(['sam_front', 'pepper_front'])
+    // Which pictures each frame sends is jobCandidates' now (features/pt-claude-picks.clan; candidates.test.ts carries
+    // the Producer's case): a shot of Nora asks for her front only, and nobody else's picture is asked for.
   })
 
   it('views go to who the shots @-name twice or more: Old Sam, named once, gets none', () => {

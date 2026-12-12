@@ -50,6 +50,7 @@ import identity
 import jobtrace
 import library
 import names
+import picks
 import writer as writers
 import connected
 import cutdowns
@@ -74,7 +75,8 @@ import agent_cost
 from blobs import checksum_header
 from contracts import Contracts, api
 from contracts_dir import contracts_dir, pricing
-from director.director import ROOM_S, say_unrecognisable
+from director.director import ROOM_S, DirectorError, say_unrecognisable
+import shotfit
 from director.base import Director, PassthroughDirector, PromptTooOld, fit_duration, new_id
 from ledger import Ledger, LimitReached, SpendStop
 from providers import Registry
@@ -1214,6 +1216,11 @@ class Relay:
             raise ApiError("invalid_input", "A read job says which file to read (input.document or input.media).")
         if op == "read" and req["input"].get("media") and req["input"].get("document"):
             raise ApiError("invalid_input", "A read job reads one file: a document or a media file, not both.")
+        if op == "shot_list" and req["input"].get("shotCount") and req["input"].get("targetS"):
+            # A count that cannot fit the length is refused before anything runs (features/pt-step-controls.clan).
+            misfit = shotfit.refusal(req["input"]["shotCount"], req["input"]["targetS"])
+            if misfit:
+                raise ApiError("invalid_input", misfit[:1].upper() + misfit[1:])
         if op == "delayer":
             self._check_flags(cfg, req)  # off: said before anything else is looked at
             self._check_delayer(cfg, who, req)
@@ -2097,7 +2104,7 @@ class Relay:
                 video = es.get("video") or {}
                 if inp.get("lastFrame") and not video.get("lastFrame"):
                     continue
-                character = any(r.get("role") == "character" and not r.get("optional") for r in inp.get("refs") or [])
+                character = any(r.get("role") == "character" for r in inp.get("refs") or [])
                 if not inp.get("image") and character and not video.get("refsWithoutFrame"):
                     continue
                 if connected.problems(inp, es, es["ops"]["clip"]):
@@ -2190,6 +2197,8 @@ class Relay:
                        **({"still": raw.get("still") or cut["still"]} if raw.get("still") or cut.get("still") else {})}
             if req["op"] == "clip" and job.get("_frames"):  # the stills cut from a take: the clip's first and last frames
                 raw = connected.with_stills(raw, job["_frames"])
+            # The candidates nobody asked for, cut to the op's limit (picks.py; features/pt-claude-picks.clan).
+            raw = picks.prepare(req["op"], raw, self.config().get("director"))
             # Extra views over this provider's ref limits are left out, not refused (names.fit_refs).
             inp, dropped = names.fit_refs(req["op"], raw, sheet)
             if dropped:
@@ -2199,6 +2208,14 @@ class Relay:
             inp, kinds, extra_cards, (seen, labels, unseen_picture) = self._cards_and_pictures(job, inp, claude, sees)
             # The director sees wire tags (names.py); the ledger keeps the participant's names.
             wired = names.to_wire(req["op"], inp)
+            offered_all = list(wired.get("offered") or [])
+            uncarded: list[str] = []
+            if offered_all and not isinstance(director, PassthroughDirector):
+                # Dex reads a candidate's card, never the picture: one not carded in time sits out this job, named in
+                # `left` ("not looked at yet"); the next job has it (cards.py makes it meanwhile).
+                uncarded = [o["tag"] for o in offered_all if not o.get("card")]
+                carded = [o for o in offered_all if o.get("card")]
+                wired = {k: v for k, v in wired.items() if k != "offered"} | ({"offered": carded} if carded else {})
             if refused:
                 wired = {**wired, "refused": refused}
             if wired.get("answer"):  # what was asked, and what the person chose, in words the director reads
@@ -2243,9 +2260,23 @@ class Relay:
         except PromptTooOld as e:  # a config with director.v5 under contract 3: said plainly, never run
             log.error("%s", e)
             raise ApiError("internal", str(e)) from e
+        except (DirectorError, shotfit.CountRefused) as e:
+            if job["op"] != "shot_list":
+                log.exception("director failed")
+                raise ApiError("internal", f"The director failed ({type(e).__name__}).") from e
+            # A plan Dex's checks refused reaches the person as its words, with Try again (features/pt-step-controls.clan),
+            # never "The director failed (DirectorError)".
+            log.warning("job %s: the plan was refused: %s", job.get("jobId"), e)
+            said = str(e).splitlines()[0][:300] if str(e) else "it did not pass the checks"
+            raise ApiError("internal", said if getattr(e, "words", True) else f"Claude's plan could not be used ({said}). Try again.") from e
         except Exception as e:
             log.exception("director failed")
             raise ApiError("internal", f"The director failed ({type(e).__name__}).") from e
+        if offered_all and "providerJob" in out:
+            # What did not go, for History's "left out N" (director output `left`, the relay's own).
+            gone = picks.left(offered_all, out.get("added") or [], uncarded)
+            if gone:
+                out["left"] = gone
         model = out.pop("_model", getattr(director, "model", "unknown"))
         usage = out.pop("_usage", None)
         fallback = out.pop("_fallback", None)  # Dex's answer could not be used, or Claude could not be reached
@@ -2268,6 +2299,11 @@ class Relay:
         used = [{"tag": r["tag"], "sha256": r["asset"]["sha256"], "kind": kinds.get(r["asset"]["sha256"], "other"), "card": r["card"]}
                 for r in wired.get("refs") or [] if r.get("card") and r.get("tag")]
         used += [c for c in extra_cards if c["sha256"] not in {u["sha256"] for u in used}]
+        # The candidates Dex added, with the card it read for each (History: "Claude added @x · why").
+        added_tags = {a.get("name") for a in out.get("added") or []}
+        used += [{"tag": o["tag"], "sha256": o["asset"]["sha256"], "kind": kinds.get(o["asset"]["sha256"], "other"), "card": o["card"]}
+                 for o in offered_all if o.get("tag") in added_tags and o.get("card")
+                 and o["asset"]["sha256"] not in {u["sha256"] for u in used}]
         if used:
             block["cards"] = used
         return out, block
@@ -2278,21 +2314,28 @@ class Relay:
         "What the director saw" describes it (features/claude-layer.clan). A shot list reads its refs' cards too. Never
         fails the job: without a card the director works from names, as before."""
         refs = list(inp.get("refs") or [])
+        offered = list(inp.get("offered") or [])  # the candidates: Dex reads their cards (features/pt-claude-picks.clan)
         current = inp.get("image") if job["op"] == "region_edit" and isinstance(inp.get("image"), dict) else None
-        if self.cards is None or not (refs or current):
+        if self.cards is None or not (refs or current or offered):
             return inp, {}, []
         if hasattr(self.cards, "use_config"):
             self.cards.use_config(self.config().get("director") or {})  # config director.cardModel
         extra = [{"id": "current", "role": "current", "asset": current}] if current else []
         try:
-            got = self.cards.attach(refs + extra, job["jobId"])
+            got = self.cards.attach(refs + extra + offered, job["jobId"])
         except Exception:
             log.exception("job %s: cards failed; the director goes on without them", job["jobId"])
             return inp, {}, []
         kinds = {c["sha256"]: c["kind"] for c in got.cards}
+        n, e = len(refs), len(extra)
         cards = [{"tag": "current", "sha256": r["asset"]["sha256"], "kind": kinds.get(r["asset"]["sha256"], "other"),
-                  "card": r["card"]} for r in got.refs[len(refs):] if r.get("card")]
-        return ({**inp, "refs": got.refs[:len(refs)]} if refs else inp), kinds, cards
+                  "card": r["card"]} for r in got.refs[n:n + e] if r.get("card")]
+        out = dict(inp)
+        if refs:
+            out["refs"] = got.refs[:n]
+        if offered:
+            out["offered"] = got.refs[n + e:]
+        return out, kinds, cards
 
     def _cards_and_pictures(self, job: dict, inp: dict, claude: bool, sees: bool) -> tuple:
         """The refs' cards and the pictures Dex looks at, fetched in parallel (features/claude-layer.clan): (input with
@@ -4240,6 +4283,12 @@ class Relay:
                 return self._fail(job, "invalid_input", "A clip is not one of ours; upload it first.", paid=False, refund=True)
             clips.append({"key": key, **{k: c[k] for k in ("startS", "inS", "outS", "speed", "holdS", "fadeInS", "fadeOutS", "transitionIn")
                                          if c.get(k) is not None}})
+        tracks = []
+        for t in plan.get("tracks") or []:  # audio files under the film (features/pt-media-inputs.clan, part 3)
+            key = self.blobs.key_for_url(t["asset"]["url"])
+            if not key:
+                return self._fail(job, "invalid_input", "A track is not one of ours; upload it first.", paid=False, refund=True)
+            tracks.append({"key": key, **{k: t[k] for k in ("startS", "inS", "outS", "gainDb")}})
         size = timeline_layers.film_size(inp.get("ratio"))
         texts, card = [], None
         try:
@@ -4262,6 +4311,7 @@ class Relay:
         if saved is None:
             return self._reload(job)
         event = {"jobId": job["jobId"], "mode": "timeline", "clips": clips, "texts": texts, **({"endCard": card} if card else {}),
+                 **({"tracks": tracks} if tracks else {}),
                  "lengthS": plan["lengthS"], "outKey": f"ads/{job['jobId']}.mp4", "resultKey": f"ads/{job['jobId']}.json"}
         try:
             self.stitch(event)

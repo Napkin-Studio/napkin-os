@@ -1360,11 +1360,6 @@ export function frameExpect(d: Doc, sbId: Id | undefined, shot: Shot): string {
 }
 
 /**
- * Which of a frame's references the Producer sends: of the pictures it made, only those of the people and place the shot
- * names (their front and views, the place's wide); every other picture as the frame would send it (live test
- * 2026-12-11: every frame went with all ten, because the boards are linked into the storyboard).
- */
-/**
  * Whether a shot shows one of the run's pictures' people or places (its key): what the shot @-names (its refs, its
  * @names), once it names any of the run's pictures; a shot that names none of them (a person wrote it, or there was no
  * plan again) is read from its words, a name's title left out ("Old Tom" is Tom, never "an old kettle").
@@ -1375,23 +1370,6 @@ export function shows(d: Doc, shot: Shot, run: Pick<ProducerRun, 'items'>, key: 
   if ([...keys].some((k) => at.has(k))) return at.has(key)
   const of = run.items.find((i) => i.key === key)?.of ?? key
   return names(shot, of) || names(shot, key)
-}
-
-export function shotRefFilter(d: Doc, run: Pick<ProducerRun, 'items'>, shot: Shot): (r: JobInputRef) => boolean {
-  const mine = new Map<string, { of: string; place: boolean }>()
-  for (const i of run.items) if (i.kind === 'reference' && i.key) mine.set(i.key, { of: i.of ?? i.key, place: i.role === 'location' })
-  const heading = (shot.scene_id ? d.scenes?.[shot.scene_id]?.heading : undefined)?.toLowerCase() ?? ''
-  // Who is in the shot is what it @-names (live test 2026-12-11: Tom's pictures went with a shot of Maeve alone, for "an
-  // old kettle"). Only a shot that names none of the run's pictures (no plan again) is read from its words.
-  const at = atNamed(d, shot)
-  const named = [...mine.keys()].some((k) => at.has(k))
-  const shown = new Set([...mine].filter(([key, { of, place }]) => at.has(key)
-    || (place && heading.includes(of.trim().toLowerCase()))
-    || (!named && (names(shot, of) || names(shot, key)))).map(([key]) => key))
-  return (r) => {
-    const key = r.name?.split('_')[0]
-    return !key || !mine.has(key) || shown.has(key)
-  }
 }
 
 // ── 4. plan again, so the shots name the new pictures ──
@@ -1497,7 +1475,8 @@ async function sendFrame(deps: ProducerDeps, run: ProducerRun, it: ProducerItem,
   const extraRefs: JobInputRef[] = redo ? [{ id: parent.id, role: 'composition', kind: 'generated', asset: await assetRef(deps.relay, parent.asset, d) }] : []
   await drawFrame(deps, i, ours ? 'again' : i === 0 ? 'first' : 'next', {
     storyboardId: run.storyboardId, jobId, loose: i > 0, ...(ours ? { parent } : {}), ...(text ? { text } : {}), ...(extraRefs.length ? { extraRefs } : {}),
-    keepRef: shotRefFilter(d, deps.ui.get().producer ?? run, shots[i]),
+    // Which of the run's pictures go is jobCandidates' and Claude's (features/pt-claude-picks.clan): the shot asks for the
+    // fronts it names, and the views and the boards' other pictures are offered for Claude to pick from.
   })
 }
 
