@@ -12,7 +12,7 @@
 // picture in the Image editor (dblclick.ts).
 
 import { boardInHand } from '../boards/inHand'
-import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { RouterContext, useDoc, useServices, useStoredDoc, useUi, useConfig } from '../../app/context'
 import { producerBusy } from '../../jobs/producer'
 import { scriptRoute } from '../../app/route'
@@ -55,6 +55,7 @@ import { useUpstreamPaths } from '../../brief/openPath'
 import { ROUTE_CARD } from '../../brief/routeNode'
 import { briefOfElement } from '../../brief/canvas'
 import { labelScale, nodeBoost } from './boost'
+import { measureCard, shownCards, type Drawn } from './shown'
 
 type Local = { x: number; y: number }
 const WORD: Record<CardKind, string> = { script: 'script', storyboard: 'storyboard', video: 'video' }
@@ -80,6 +81,18 @@ function LabelWords({ text }: { text: string }) {
 export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: number }) {
   // The engine's host (this layer's parent): where double-clicks land and what positions are local to.
   const root = useRef<HTMLDivElement>(null)
+  // Each card's drawn height (shown.ts): what places things beside or under a card reads it, so nothing lands under a
+  // card's foot. Measured after every render (a handful of cards); taken away with the layer.
+  useLayoutEffect(() => {
+    const out: Drawn[] = []
+    for (const box of Array.from(root.current?.querySelectorAll<HTMLElement>('.bl-cardbox[data-el]') ?? [])) {
+      const card = box.firstElementChild as HTMLElement | null
+      if (!card) continue
+      out.push({ elId: box.dataset.el!, kind: box.dataset.node ?? '', elHeight: box.offsetHeight, height: measureCard(card) })
+    }
+    shownCards.replace(out)
+  })
+  useEffect(() => () => shownCards.clear(), [])
   // The stored document, dead references too: this layer keeps the canvas and the document in step.
   const doc = useStoredDoc()
   // What the layer draws reads the document as the canvas has it alive (model/live.ts).
@@ -674,7 +687,7 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
         const check = checks.get(e.id)
         const state = !source ? '' : e.id === source.id ? 'source' : check?.ok ? 'target' : 'dim'
         return (
-          <div key={e.id} className={`bl-cardbox ${on ? 'selected' : ''} ${state} ${!lit(c) ? 'ctxdim' : ''} ${fresh.has(e.id) ? 'new' : ''}`} data-node={c.kind} data-id={c.id}
+          <div key={e.id} className={`bl-cardbox ${on ? 'selected' : ''} ${state} ${!lit(c) ? 'ctxdim' : ''} ${fresh.has(e.id) ? 'new' : ''}`} data-node={c.kind} data-id={c.id} data-el={e.id}
             style={{ left: p.x, top: p.y, width: e.width, height: e.height, transform: `scale(${view.zoom})` }}>
             <NodeCard kind={c.kind} id={c.id} onOpen={() => open(c.kind, c.id)} width={e.width} />
             {fresh.has(e.id) && <span className="nl-new">New</span>}
@@ -699,7 +712,7 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
         const p = toLocal(e.x + (moving?.ids.has(e.id) ? moving.dx : 0), e.y + (moving?.ids.has(e.id) ? moving.dy : 0))
         const state = !source ? '' : e.id === source.id ? 'source' : 'dim'
         return (
-          <div key={e.id} className={`bl-cardbox ${selected.has(e.id) ? 'selected' : ''} ${state} ${focus && !docLinks.some((l) => l.from.kind === 'brief' && l.from.id === id && l.to.kind === focus.kind && l.to.id === focus.id) ? 'ctxdim' : ''}`} data-node="brief" data-id={id}
+          <div key={e.id} className={`bl-cardbox ${selected.has(e.id) ? 'selected' : ''} ${state} ${focus && !docLinks.some((l) => l.from.kind === 'brief' && l.from.id === id && l.to.kind === focus.kind && l.to.id === focus.id) ? 'ctxdim' : ''}`} data-node="brief" data-id={id} data-el={e.id}
             style={{ left: p.x, top: p.y, width: e.width, height: e.height, transform: `scale(${view.zoom})`, ['--nz' as string]: view.zoom } as CSSProperties}>
             <BriefCard doc={live} id={id} openUrl={briefOpenUrl(live, id, upstreamPaths)} compact={e.height < ROUTE_CARD.h - 40} />
           </div>
@@ -711,7 +724,7 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
         const p = toLocal(e.x + (moving?.ids.has(e.id) ? moving.dx : 0), e.y + (moving?.ids.has(e.id) ? moving.dy : 0))
         const state = !source ? '' : e.id === source.id ? 'source' : 'dim'
         return (
-          <div key={e.id} className={`bl-cardbox ${selected.has(e.id) ? 'selected' : ''} ${state}`} data-node="document" data-id={id}
+          <div key={e.id} className={`bl-cardbox ${selected.has(e.id) ? 'selected' : ''} ${state}`} data-node="document" data-id={id} data-el={e.id}
             style={{ left: p.x, top: p.y, width: e.width, height: e.height, transform: `scale(${view.zoom})` }}>
             <DocumentCard id={id} />
           </div>
@@ -724,7 +737,7 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
         const check = checks.get(e.id)
         const state = !source ? '' : e.id === source.id ? 'source' : check?.ok ? 'target' : 'dim'
         return (
-          <div key={e.id} className={`bl-cardbox mf-box ${selected.has(e.id) ? 'selected' : ''} ${state} ${fresh.has(e.id) ? 'new' : ''}`} data-node="media" data-id={id}
+          <div key={e.id} className={`bl-cardbox mf-box ${selected.has(e.id) ? 'selected' : ''} ${state} ${fresh.has(e.id) ? 'new' : ''}`} data-node="media" data-id={id} data-el={e.id}
             style={{ left: p.x, top: p.y, width: e.width, height: e.height, transform: `scale(${view.zoom})` }}>
             <MediaCard id={id} />
             {fresh.has(e.id) && <span className="nl-new">New</span>}
@@ -739,7 +752,7 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
         const n = live.brand_clans?.[id]
         const tip = n?.source.how === 'default' && !linkedLabel(live, id)
         return (
-          <div key={e.id} className={`bl-cardbox ${selected.has(e.id) ? 'selected' : ''} ${state}`} data-node="brand_clan" data-id={id}
+          <div key={e.id} className={`bl-cardbox ${selected.has(e.id) ? 'selected' : ''} ${state}`} data-node="brand_clan" data-id={id} data-el={e.id}
             style={{ left: p.x, top: p.y, width: e.width, height: e.height, transform: `scale(${view.zoom})` }}>
             <BrandClanCard doc={live} id={id} env={{ canvas, doc: services.doc }} />
             {tip && <div style={{ position: 'absolute', left: 0, top: e.height + 10 }}><BrandClanTip /></div>}

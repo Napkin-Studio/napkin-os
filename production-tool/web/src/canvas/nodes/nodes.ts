@@ -26,6 +26,7 @@ import { adLayout, CARD_SIZE } from '../boards/layout'
 import { boardAt, clearOffset, fitInto, tellFull, withFields } from '../boards/fitting'
 import { isKeyGroup, keyViews, putNamedRef, suggestName, type PictureName } from '../../lib/names'
 import { keyGroupId } from './keyGroups'
+import { newCardHeight } from './shown'
 
 export const CARD_KINDS: readonly CardKind[] = ['script', 'storyboard', 'video']
 
@@ -401,9 +402,10 @@ export function placeNode(canvas: CanvasAdapter, doc: ProductionDocument, kind: 
   }
   const board = boardAt(els, c, (b) => purposeOf(b) === kind) ?? null
   let box: Box = { x: Math.round(c.x - size.w / 2), y: Math.round(c.y - size.h / 2), ...size }
-  // Off a board: the nearest spot clear of everything there (nodes, pictures, boards), never over a board's edge.
+  // Off a board: the nearest spot clear of everything there (nodes, pictures, boards), never over a board's edge; clear
+  // as the card will draw, with its step foot (final live test 2026-12-12: a new Storyboard's foot lay on the old one).
   if (!board) {
-    const { dx, dy } = clearOffset(els, [box])
+    const { dx, dy } = clearOffset(els, [{ ...box, h: newCardHeight(kind, box.h) }])
     box = { ...box, x: Math.round(box.x + dx), y: Math.round(box.y + dy) }
   }
   return { box, board }

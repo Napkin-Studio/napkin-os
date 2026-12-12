@@ -35,6 +35,7 @@ import { boxColumn } from './chrome/boxColumn'
 import { bringIntoView, newBoard } from './boards/boards'
 import { boardForRole, placeOnBoard, roleOfElement } from './boards/arrange'
 import { elementOfEnd } from './nodes/nodes'
+import { shownBox, shownHeight } from './nodes/shown'
 import { applySketchFrame } from '../jobs/handlers'
 import { LOCAL_PERSON } from '../jobs/runner'
 import { purposeOf } from '../model/purpose'
@@ -1208,10 +1209,10 @@ export class CanvasController {
     const other = anchor ? boardForRole(els, doc, purpose === 'character' ? 'location' : 'character') : undefined
     const start = !anchor ? (() => { const p = newBoard(this.canvas, doc, {}); return { x: p.frame.x, y: p.frame.y } })()
       : purpose === 'location' && other ? { x: other.x + other.width + 2 * BOARD_CLEAR, y: other.y }
-        : { x: anchor.x, y: anchor.y + anchor.height + CAST_BOARD_DROP }
+        : { x: anchor.x, y: anchor.y + shownHeight(anchor) + CAST_BOARD_DROP }
     const kind = (e: El) => (e.customData as { kind?: string } | undefined)?.kind
     const avoid = alive(els).filter((e) => e.type !== 'arrow' && e.type !== 'line' && kind(e) !== 'link' && kind(e) !== 'provenance' && (!e.frameId || kind(e) === 'board'))
-      .map((e) => ({ x: e.x, y: e.y, w: e.width, h: e.height }))
+      .map(shownBox)
     return nearestFree({ ...start, ...size }, avoid, { margin: BOARD_CLEAR })
   }
 
