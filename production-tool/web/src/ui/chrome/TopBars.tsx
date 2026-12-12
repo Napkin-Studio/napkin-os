@@ -93,8 +93,14 @@ export function EditorBar({ className = '', back, onBack, toCanvas: canvasCrumb,
         {!tight && afterView}
         <span className="band-grow" />
         {right}
-        {primary && <span className="band-primary">{primary}</span>}
-        {undo && !undoMore && <UndoButtons />}
+        {/* The page's primary and Undo/Redo stay on screen whatever the band holds (final live test 2026-12-12: at 1280
+            Make the storyboard was cut off and the Edit room pushed Undo/Redo off the right edge). */}
+        {(primary || (undo && !undoMore)) && (
+          <span className="band-end">
+            {primary && <span className="band-primary">{primary}</span>}
+            {undo && !undoMore && <UndoButtons />}
+          </span>
+        )}
       </Band>
     </div>
   )

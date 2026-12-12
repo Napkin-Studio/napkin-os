@@ -679,7 +679,9 @@ html[data-theme='dark'] .jc-box.sel { box-shadow: 0 0 0 2px var(--ag-acc, var(--
 }
 @media (max-width: 1279px) { .rooms .rm-soundword { display: none; } }
 /* The Edit room's band keeps Render ad on screen on a laptop (Shrey 2026-11-19: page actions live in the band). */
-@media (max-width: 1439px) { .rooms .rm-wide { display: none; } }
+/* Only the words that show when wide go (.rm-wideword): .rm-wide is the full-width buttons' class, and hiding it hid the
+   Box tab's Make, Close and Remove under 1440 (final live test 2026-12-12: Make at 0x0). */
+@media (max-width: 1439px) { .rooms .rm-wideword { display: none; } }
 @media (max-width: 1279px) { .rooms .rm-tltools { gap: 4px; } }
 .rm-lines { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 4px; font-size: 13px; color: var(--ink); }
 .jc-sound { font-size: 12px; color: var(--ink2); padding: 0 2px; }
@@ -689,11 +691,20 @@ html[data-theme='dark'] .jc-box.sel { box-shadow: 0 0 0 2px var(--ag-acc, var(--
 /* The Edit room's band at 1280-1680 px (UAT 2026-11-21: at 1440 px it clipped Render ad and redo, with the Booth
    open or not): it drops what it drops on a laptop, so its page actions stay on screen. */
 @media (max-width: 1680px) {
-  .rooms[data-room="edit"] .rm-soundword, .rooms[data-room="edit"] .rm-wide,
+  .rooms[data-room="edit"] .rm-soundword, .rooms[data-room="edit"] .rm-wideword,
   .rooms[data-room="edit"] .rm-tltools .sp-btn kbd { display: none; }
   .rooms[data-room="edit"] .rm-tltools { gap: 4px; }
   .rooms[data-room="edit"] .rm-tltools .sp-btn { padding: 0 8px; }
 }
+/* Below 1440 Mute is its icon (its name is its label) and the band's gaps close up, so the timeline's tools, Render ad and
+   Undo/Redo fit beside the length and target (final live test 2026-12-12: "15 s · target 8 s" pushed Undo/Redo off). */
+@media (max-width: 1439px) {
+  .rooms .rm-muteword { display: none; }
+  .rooms .band { gap: 6px; }
+  .rooms .rm-bandview, .rooms .rm-bandtools, .rooms[data-room="edit"] .rm-tltools { gap: 4px; }
+}
+/* Below 1280 Ripple and Snap say on or off by their pressed look only (aria-pressed says it to a screen reader). */
+@media (max-width: 1279px) { .rooms .rm-state { display: none; } }
 
 /* The Rendered view's note with Download the ad beside it (pt-film-r2 F19). */
 .rm-renderbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }

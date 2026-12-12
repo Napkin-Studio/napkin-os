@@ -125,10 +125,10 @@ export function Timeline({ data, cut, t, marks, picked, ripple, onRipple, snap, 
       {tools && createPortal(
         <span className="rm-tltools" data-tour="prod.edit-tools" role="toolbar" aria-label="Timeline tools">
           <button type="button" className="sp-btn" onClick={actions.split} title="Split the clip under the playhead (S)">Split <kbd>S</kbd></button>
-          <button type="button" className={`sp-btn ${ripple ? 'pressed' : ''}`} aria-pressed={ripple} onClick={() => onRipple(!ripple)} title="Trims and deletes close up the cut">Ripple {ripple ? 'on' : 'off'}</button>
-          <button type="button" className={`sp-btn ${snap ? 'pressed' : ''}`} aria-pressed={snap} onClick={() => onSnap(!snap)} title="Snap to edges, the playhead and marks">Snap {snap ? 'on' : 'off'}</button>
+          <button type="button" className={`sp-btn ${ripple ? 'pressed' : ''}`} aria-pressed={ripple} onClick={() => onRipple(!ripple)} title="Trims and deletes close up the cut">Ripple<span className="rm-state"> {ripple ? 'on' : 'off'}</span></button>
+          <button type="button" className={`sp-btn ${snap ? 'pressed' : ''}`} aria-pressed={snap} onClick={() => onSnap(!snap)} title="Snap to edges, the playhead and marks">Snap<span className="rm-state"> {snap ? 'on' : 'off'}</span></button>
           <button type="button" className="sp-btn" onClick={actions.addText} title="Add text at the playhead (T)">+ Text <kbd>T</kbd></button>
-          <button type="button" className="sp-btn" onClick={actions.captions} title="Captions from the shots' spoken lines">Captions<span className="rm-wide"> from the script</span></button>
+          <button type="button" className="sp-btn" onClick={actions.captions} title="Captions from the shots' spoken lines">Captions<span className="rm-wideword"> from the script</span></button>
           <EditKeys />
         </span>, tools)}
       <div className="rm-tlbody">

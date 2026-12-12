@@ -93,6 +93,11 @@
 .band .band-back:focus-visible, .ov-head .band-back:focus-visible { outline: 2px solid var(--ag-act); outline-offset: 1px; }
 /* The page's primary (Plan shots, Make clips, Render ad, Apply as new version), at the band's right. */
 .band-primary { display: inline-flex; align-items: center; gap: 8px; }
+/* The band's right end (the primary, Undo/Redo) is never scrolled off (final live test 2026-12-12): it holds its place at
+   the right edge, over what scrolls under it. The pages also drop their lower-priority words so nothing has to. */
+.band .band-end { display: inline-flex; align-items: center; gap: 10px; position: sticky; right: 0; z-index: 1; background: var(--desk);
+  box-shadow: -14px 0 10px -6px var(--desk); }
+@media (max-width: 1279px) { .band .band-end { gap: 8px; } }
 .band .btn.primary { height: 32px; min-height: 32px; border-radius: 8px; padding: 0 14px; font: 600 13px var(--font-ui);
   background: var(--ag-act); color: var(--ag-act-ink); border: 1px solid var(--ag-act-line, var(--ag-act)); }
 
@@ -135,7 +140,7 @@
 /* ── phone and narrow ───────────────────────────────────────────────────────
    Laptops (1024-1440) keep every word: only the film's name gives way (Shrey 2026-11-19, at 1116). */
 @media (max-width: 1279px) {
-  .band { gap: 8px; padding: 6px 16px; }
+  .band { gap: 6px; padding: 6px 16px; }
 }
 @media (max-width: 1023px) {
   .tb { gap: 8px; padding: 0 12px; }

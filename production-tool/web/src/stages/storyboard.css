@@ -179,7 +179,11 @@ button.sb-handle:disabled { cursor: default; opacity: 0.5; }
 .sb-fit.pt-pill { background: none !important; border: 0 !important; font: 600 10.5px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
 .sb-fit.ok { color: var(--ok); } .sb-fit.warn { color: var(--warn); }
 .sb-reorder { white-space: nowrap; }
-@media (max-width: 1180px) { .sb-reorder { display: none; } }
+/* Below 1440 the hint goes (the handles say it), and below 1280 the crew lines (the tray and the frames say who is at
+   work), the shot count (the sheet and the Shots picker say it) and "Lengths fit the ad" (over or short still shows): the band keeps Claude decides and Make the storyboard on screen on a laptop (final live test 2026-12-12: cut
+   off at 1280). */
+@media (max-width: 1439px) { .sb-reorder { display: none; } }
+@media (max-width: 1279px) { .band .sb-crewline, .band .sb-count, .band .sb-fit.ok { display: none; } }
 .sb-sheet .sb-addtile:hover:not(:disabled) { background: color-mix(in srgb, #E7D5AC 18%, transparent); }
 .sb-sheet .sb-badge { border-radius: 2px; }
 @media (max-width: 1100px) { .sb-sheet .sb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 10px 20px 30px; } .sb-sheet .sb-card:nth-child(3n) { border-right: 1px solid #E2DACB; } .sb-sheet .sb-card:nth-child(2n) { border-right: 0; } .sb-sheet .sh-head { padding: 26px 28px 18px; } .sb-sheet .sheet-note { margin: 12px 28px 0; } }

@@ -308,7 +308,7 @@ export function Storyboard() {
         // The band (mock production-new-ui-v2 sbBand): length, fit, shape and who is at work on the left; how to
         // reorder, undo and + Add shot on the right.
         meta={<>
-          <span className="pt-mono sb-len">{shots.length ? `${shots.length} ${shots.length === 1 ? 'shot' : 'shots'} · ${total.toFixed(1)} s` : 'No shots'} of{' '}
+          <span className="pt-mono sb-len">{shots.length ? <><span className="sb-count">{`${shots.length} ${shots.length === 1 ? 'shot' : 'shots'} · `}</span>{`${total.toFixed(1)} s`}</> : 'No shots'} of{' '}
             <select className="sb-target" aria-label="The ad's length" value={targetS} onChange={(e) => void updateDoc(docStore, (d) => setTarget(d, Number(e.target.value)), `set the storyboard length to ${e.target.value} s`)}>
               {lengthChoices(targetS).map((t) => <option key={t} value={t}>{t}</option>)}
             </select> s</span>
