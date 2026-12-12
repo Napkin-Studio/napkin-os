@@ -76,6 +76,13 @@ export function savePicks(videoId: Id | undefined, models: Record<Id, ModelChoic
   if (videoId) PICKS.set(videoId, models)
 }
 
+/** The picks with none for this box (Auto: the Box tab's first row). */
+export function withoutPick(models: Record<Id, ModelChoice>, box: Pick<Box, 'shotIds'>): Record<Id, ModelChoice> {
+  const out = { ...models }
+  for (const id of box.shotIds) delete out[id]
+  return out
+}
+
 /** The picks with `m` set for this box (on its first shot; its other shots' picks go). */
 export function withPick(models: Record<Id, ModelChoice>, box: Pick<Box, 'shotIds'>, m: ModelChoice): Record<Id, ModelChoice> {
   const out = { ...models }

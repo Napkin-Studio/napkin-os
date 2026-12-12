@@ -8,7 +8,8 @@ import { snapshotDoc } from '../test/jobFixtures'
 import { mainStoryboard, shotsOf } from '../model/selectors'
 import { clipJobMedia, defaultWindow, mediaTaker, offersMotionStills, sendPlan, shotMedia, takes } from './mediaSend'
 import { jobCandidates } from './candidates'
-import { boxMedia, mediaNote, mediaTrayRows } from '../rooms/boxMedia'
+import { autoSend, boxMedia, mediaNote, mediaTrayRows } from '../rooms/boxMedia'
+import { pickedFor, withoutPick, withPick } from '../rooms/joinCut'
 import { withWindow } from '../canvas/nodes/nodes'
 import { sentMedia } from '../ui/historyItems'
 import { CONFIGS } from '../contracts/load'
@@ -117,6 +118,29 @@ describe('the Make tray and History', () => {
     const framed = sendPlan(d, shotId, VEO, true, { config: c })
     expect(mediaNote({ ...framed, auto: true, label: 'Veo 3.1' })).toEqual({ kind: 'auto', head: 'Auto: WAN 3 for this shot', text: ', not Veo 3.1. WAN 3 takes the motion and the voice themselves; Veo 3.1 would get only words and 3 stills.' })
     expect(mediaTrayRows(auto).every((r) => r.tag === 'goes as itself')).toBe(true)
+  })
+
+  // Final live test 2026-12-12: the tray said "Auto · WAN 3" while the Box tab had no Auto and Make sent the box's Veo 3.1.
+  it('a box on Auto sends what the tray says: its one taker by name, or none (the relay picks) when several take it', () => {
+    const { d, shotId } = withShot()
+    d.links.link_01K7A00000000000000000MV01 = link('link_01K7A00000000000000000MV01', V, { kind: 'shot', id: shotId }, 'motion', { in_s: 2, out_s: 7 })
+    const c = config()
+    const framed = sendPlan(d, shotId, VEO, true, { config: c })
+    expect(autoSend({ ...framed, auto: true, label: 'Veo 3.1' })).toEqual({ choice: WAN })
+    // From words, several take it: none named, so the relay's Auto picks one of them.
+    expect(autoSend(boxMedia(d, { shotIds: [shotId], together: false }, VEO, undefined, c))).toEqual({})
+    // A picked model is never changed; no media, nothing to switch.
+    expect(autoSend(boxMedia(d, { shotIds: [shotId], together: false }, VEO, VEO, c))).toBeUndefined()
+    expect(autoSend(undefined)).toBeUndefined()
+  })
+
+  it("the Box tab's Auto takes the box's pick away; a model puts one back", () => {
+    const box = { shotIds: ['s1', 's2'] }
+    const picked = withPick({ other: VEO }, box, WAN)
+    expect(pickedFor(picked, box)).toEqual(WAN)
+    const auto = withoutPick(picked, box)
+    expect(pickedFor(auto, box)).toBeUndefined()
+    expect(auto).toEqual({ other: VEO })
   })
 
   it('History lists what went as itself, by file, use and window', () => {

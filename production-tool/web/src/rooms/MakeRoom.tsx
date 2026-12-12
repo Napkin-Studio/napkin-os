@@ -11,7 +11,7 @@ import { boxMedia, mediaNote, mediaTrayRows, type BoxMedia } from './boxMedia'
 import { takes as takes_ } from '../jobs/mediaSend'
 import { MakeTray, type TrayRow } from '../ui/MakeTray'
 import { useConfig, useDoc, useJobsTick, useServices, useUi } from '../app/context'
-import { clipRefCapacity, controlsFor, modelChoicesFor } from '../capabilities'
+import { autoOffered, clipRefCapacity, controlsFor, modelChoicesFor } from '../capabilities'
 import { CAMERA_ANGLES, CAMERA_MOVEMENTS, type Camera, type CameraMovement, type ModelChoice, type Shot } from '../contracts/types'
 import { updateDoc } from '../doc/store'
 import { selectedFrame } from '../jobs/frames'
@@ -19,7 +19,7 @@ import { separateSelection, setGap, splitBoxAt, takeShotOut } from '../jobs/runV
 import { isRunning, jobAt, shotRefSet } from '../jobs/select'
 import { beatsOf, refName, refsList, shotNumber } from '../model/selectors'
 import { boxModel, boxModelCant, boxModelLimit, boxModelNote, boxModelSwitch, boxSound, entryOf, takeLimits } from './boxModel'
-import { boxHow, boxLimit, boxPictures, boxWords, flipWords, fromWords, guideLine, pickedFor, roomBoxModel, savedPicks, savePicks, stripGaps, withPick, type BoxLimit, type Gap } from './joinCut'
+import { boxHow, boxLimit, boxPictures, boxWords, flipWords, fromWords, guideLine, pickedFor, roomBoxModel, savedPicks, savePicks, stripGaps, withoutPick, withPick, type BoxLimit, type Gap } from './joinCut'
 import { CutIcon, GapButton, GapTip, JoinIcon, LimitPanel, StripShot, TakeStills } from './Strip'
 import { StripPlayer } from './StripPlayer'
 import { Mentions } from './Mentions'
@@ -293,7 +293,8 @@ export function MakeRoom({ data, shots, sel, onSel, change, onChange, onCloseCha
             onOut={() => void reshape(shot.id, 'out')} onSplit={() => void reshape(shot.id, 'split')} busy={making}
             onAddShot={() => void send(async () => { const id = await addShotToBox(docStore, data.videoId, box.shotIds); onSel({ shotId: id }) })} />}
           {tab === 'box' && box && !box.endCard && <BoxTab key={box.key} box={box} data={data} sel={sel} facts={facts.get(box.key)!}
-            onModel={(m) => setModels(withPick(models, box, m))} onMake={() => void make(box)} making={making || box.shotIds.some(busy)}
+            onModel={(m) => setModels(withPick(models, box, m))} picked={pickedFor(models, box)} onAuto={() => setModels(withoutPick(models, box))}
+            onMake={() => void make(box)} making={making || box.shotIds.some(busy)}
             ticked={ticked} onTick={tick} onTake={(g) => pickTake(g, box)}
             onChange={(g) => onChange({ parentId: g.id, ...(sel.shotId && g.shotIds.includes(sel.shotId) ? { shotId: sel.shotId } : {}) })}
             onAddToEdit={(g) => void appendTake(docStore, doc, data, g, box)}
@@ -687,8 +688,8 @@ function RefPicker({ shot, max }: { shot: Shot; max: number }) {
 /** The Box tab (mock join-or-cut-v1): what the box is, One video / Separate videos, what Fin sends (each frame
  *  as Image k → shot n, then the characters' pictures), the models (those that cannot make it greyed with why;
  *  the one it is on marked when it is past its limits), Make, and the box's takes, ticked two for Compare. */
-function BoxTab({ box, data, sel, facts, onModel, onMake, making, ticked, onTick, onTake, onChange, onAddToEdit, onSeparate }: {
-  box: Box; data: RoomData; sel: Selection; facts: BoxFacts; onModel: (m: ModelChoice) => void; onMake: () => void; making: boolean
+function BoxTab({ box, data, sel, facts, onModel, picked, onAuto, onMake, making, ticked, onTick, onTake, onChange, onAddToEdit, onSeparate }: {
+  box: Box; data: RoomData; sel: Selection; facts: BoxFacts; onModel: (m: ModelChoice) => void; picked?: ModelChoice; onAuto: () => void; onMake: () => void; making: boolean
   ticked: string[]; onTick: (id: string) => void; onTake: (g: Gen) => void; onChange: (g: Gen) => void; onAddToEdit: (g: Gen) => void; onSeparate: () => void
 }) {
   const doc = useDoc()
@@ -710,6 +711,10 @@ function BoxTab({ box, data, sel, facts, onModel, onMake, making, ticked, onTick
   // The kinds of media this box sends, for each model's tags (mock 07e): video and voice, green where it takes them itself.
   const mediaKinds = [...new Set((facts.media?.lines ?? []).map((x) => x.m.media.kind))]
   const hasFrameHere = box.shotIds.length === 1 && (!!selectedFrame(doc, box.shotIds[0]) || !!startPicture(doc, box.shotIds[0]))
+  // Auto, as the tray says it (final live test 2026-12-12: the tray said "Auto · WAN 3", the list had no Auto and marked
+  // Veo 3.1): first in the list where media goes and Auto is offered, on until a model is picked.
+  const autoRow = !!facts.media && autoOffered('clip', config)
+  const autoNote = facts.media ? mediaNote(facts.media) : undefined
   return (
     <div className="rm-tab jc-boxtab">
       <div className="rm-tabhead">
@@ -748,6 +753,12 @@ function BoxTab({ box, data, sel, facts, onModel, onMake, making, ticked, onTick
       <fieldset className="rm-field">
         <legend className="rm-label">Model</legend>
         <div className="jc-models" role="radiogroup" aria-label="Model">
+          {autoRow && (
+            <button type="button" role="radio" aria-checked={!picked} className={`jc-mrow ${!picked ? 'on' : ''}`} onClick={onAuto}>
+              <span className="rm-clamp1">Auto</span>
+              <small className="rm-clamp2">{autoNote?.kind === 'auto' ? autoNote.head.replace(/^Auto: /, '') : `${facts.model ? entryOf(facts.model)?.label ?? facts.model.model : 'The default model'} for this shot: it takes the media itself`}</small>
+            </button>
+          )}
           {options.map((o) => {
             const cant = boxModelCant(doc, box, o)
             const lim = cant ? undefined : boxLimit(doc, box, o, config, facts.pics)
@@ -756,7 +767,7 @@ function BoxTab({ box, data, sel, facts, onModel, onMake, making, ticked, onTick
             const pics = clipRefCapacity(o, false, config).max
             const cap = box.together && !cant && t ? `Up to ${t.maxS} s · ${t.maxShots} shots · ${pics} pictures${lim && !lim.hard && lim.leftOut.length ? ' · leaves a frame out' : ''}` : undefined
             const note = why ? undefined : cap ?? boxModelNote(doc, box, o)
-            const on = current?.provider === o.provider && current.model === o.model
+            const on = autoRow ? picked?.provider === o.provider && picked.model === o.model : current?.provider === o.provider && current.model === o.model
             const isDefault = !!fallback && fallback.provider === o.provider && fallback.model === o.model
             return (
               <button key={`${o.provider}:${o.model}`} type="button" role="radio" aria-checked={on} disabled={!!why && !on}

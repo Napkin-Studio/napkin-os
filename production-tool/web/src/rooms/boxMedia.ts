@@ -27,6 +27,17 @@ export function boxMedia(doc: ProductionDocument, b: Pick<Box, 'shotIds' | 'toge
   return { ...plan, auto: !picked && autoOffered('clip', config), ...(model ? { label: modelLabel(model.provider, model.model) ?? model.model } : {}) }
 }
 
+/**
+ * What a box on Auto sends when its media has a taker (the tray says "Auto · WAN 3", final live test 2026-12-12): the one
+ * model that takes it, by name; several, none, so the relay's Auto picks one of them with its reason in History. Undefined
+ * when the box is not on Auto or nothing would switch: it sends the model it shows, as before.
+ */
+export function autoSend(m: BoxMedia | undefined): { choice?: ModelChoice } | undefined {
+  if (!m?.auto || !m.taker) return undefined
+  const takers = m.takers ?? [m.taker]
+  return takers.length === 1 ? { choice: { provider: m.taker.provider, model: m.taker.model } } : {}
+}
+
 /** The tray's rows for the media (mock 07, 07b): file · use · window, and how it goes. */
 export function mediaTrayRows(m: BoxMedia): TrayRow[] {
   // On Auto with a taker, the clip goes on the taker: its lines go as themselves.
