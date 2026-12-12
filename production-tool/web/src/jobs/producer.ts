@@ -1709,7 +1709,8 @@ export function watchProducer(deps: ProducerDeps): () => void {
   })
   // The clips stage ends when its update does (features/pt-step-controls.clan): the UI state says so, not the document.
   let follow = deps.ui.get().following?.id
-  const offUi = deps.ui.subscribe(() => {
+  // (A UI store that cannot be listened to, as some tests pass, has no clips stage to end.)
+  const offUi = typeof deps.ui.subscribe !== 'function' ? () => {} : deps.ui.subscribe(() => {
     const now = deps.ui.get().following?.id
     if (now === follow) return
     follow = now
