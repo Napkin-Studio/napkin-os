@@ -54,7 +54,7 @@ import { briefOpenUrl } from '../../brief/feedWords'
 import { useUpstreamPaths } from '../../brief/openPath'
 import { ROUTE_CARD } from '../../brief/routeNode'
 import { briefOfElement } from '../../brief/canvas'
-import { labelScale, nodeBoost } from './boost'
+import { chipUnlinks, labelScale, nodeBoost } from './boost'
 import { measureCard, shownCards, type Drawn } from './shown'
 
 type Local = { x: number; y: number }
@@ -678,7 +678,7 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
   const lit = (c: NonNullable<ReturnType<typeof cardOf>>) => !focus || (c.kind === focus.kind && c.id === focus.id)
     || docLinks.some((l) => l.to.kind === focus.kind && l.to.id === focus.id && l.from.kind === c.kind && l.from.id === c.id)
   return (
-    <div className={`node-layer ${source ? 'linking' : ''} ${inking ? 'inking' : ''}`} ref={root} style={{ '--boost': String(nodeBoost(view.zoom)) } as CSSProperties}>
+    <div className={`node-layer ${source ? 'linking' : ''} ${inking ? 'inking' : ''} ${chipUnlinks(view.zoom) ? '' : 'far'}`} ref={root} style={{ '--boost': String(nodeBoost(view.zoom)) } as CSSProperties}>
       {nodes.map((e) => {
         const c = cardOf(e)!
         const off = moving?.ids.has(e.id) ? moving : null

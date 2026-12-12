@@ -132,6 +132,10 @@
 .bl-ins .in-chip .in-ref { color: var(--ag-base, var(--ag-act)); }
 :root[data-theme='dark'] .bl-ins .in-chip .in-ref { color: var(--ag-acc, var(--ag-act)); }
 .node-layer .bl-cardbox:not(.selected) .bl-ins .in-add { display: none; }
+/* A chip's × on a card (final live test 2026-12-12): hit only on itself, never over the chip's name, and gone zoomed out
+   (boost.ts chipUnlinks), where the chip is a few px and a double-click meant to open it unlinked the input. */
+.node-layer .bl-ins .in-x::before { width: 18px; height: 18px; }
+.node-layer.far .bl-ins .in-x { display: none; }
 .node-layer .bl-cardbox.selected .bl-card { outline: 0; box-shadow: 0 0 0 2px var(--ag-base, var(--ag-act)), var(--shadow-card); }
 :root[data-theme='dark'] .node-layer .bl-cardbox.selected .bl-card { box-shadow: 0 0 0 2px var(--ag-acc, var(--ag-act)), var(--shadow-card); }
 /* The script's words and the storyboard's frames, at the mock's sizes. */
