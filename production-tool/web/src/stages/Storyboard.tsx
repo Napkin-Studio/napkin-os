@@ -46,6 +46,7 @@ import { jobCtx, LOCAL_PERSON } from '../jobs/runner'
 import { addShot, answerShotAsk, claudeDecides, clipsBehindLine, setClaudeDecides, setRatio, setShotCount, setTarget } from './storyboardEdits'
 import { ShotsPicker } from './ShotsPicker'
 import { StepSwitch } from '../ui/StepSwitch'
+import { carryOn, openStep, producerBusy, producerDoing, stepBlocked, stepControlsOn } from '../jobs/producer'
 import { frameRoute, scriptRoute } from '../app/route'
 import { insertShot } from '../script/edits'
 import { EditorBar } from '../ui/chrome/TopBars'
@@ -264,7 +265,22 @@ export function Storyboard() {
   const over = Math.round((total - targetS) * 10) / 10
   const working = trayGroups(jobsList(doc), (id) => jobCtx(doc, ui, id), (id) => runner.liveInfo(id)).working
   const planOff = countFit?.ok === false ? `Plan shots is off: ${sb?.shot_count} shots don’t fit in ${targetS} s. Pick a fix under Shots.` : undefined
-  const next = !shots.length
+  // The storyboard step with Claude decides on (features/pt-step-controls.clan, flags.stepControls): one button, Make the
+  // storyboard, opens the step's run (the box counts what it will make; nothing until Go). Off: today's buttons.
+  const stepOn = stepControlsOn(config) && decides && !!sb
+  const stepRun = ui.producer?.step === 'storyboard' && ui.producer.storyboardId === sb?.id ? ui.producer : undefined
+  const stepWhy = stepOn && sb && !stepRun ? stepBlocked(doc, ui, 'storyboard', sb.id) : null
+  const stepButton = !stepRun
+    ? <button className="btn primary" disabled={!!stepWhy} title={stepWhy ?? 'Claude decides how many shots, makes the references they need, draws and checks every frame, then stops'}
+        onClick={() => void attempt(async () => { openStep(deps, 'storyboard', sb!.id) })}>Make the storyboard</button>
+    : stepRun.reviewing
+      ? <button className="btn primary busy" disabled aria-busy="true" title="Waiting for you: check what it will make, then Go">Make the storyboard</button>
+      : producerBusy(stepRun)
+        ? <button className="btn primary busy" disabled aria-busy="true" title={`Claude is ${producerDoing(doc, stepRun)}`}>Making the storyboard…</button>
+        : stepRun.stopped
+          ? <button className="btn primary" onClick={() => void attempt(() => carryOn(deps))} title={stepRun.stopped.reason ?? 'Carry on from the next picture'}>Carry on</button>
+          : <button className="btn done" disabled>Stopped after the frames</button>
+  const next = stepOn ? stepButton : !shots.length
     ? <button className={`btn primary${planning ? ' busy' : ''}`} aria-busy={planning || undefined} disabled={planning || !words.trim() || countFit?.ok === false} onClick={() => void attempt(plan)}
         title={!words.trim() ? 'Write the script first' : planOff}>{planning ? 'Planning…' : 'Plan shots'}</button>
     : noFrames
@@ -274,7 +290,9 @@ export function Storyboard() {
         : <button className="btn primary" data-tour="prod.make-clips" disabled={anyFrameRunning} onClick={() => void attempt(lock)} title={anyFrameRunning ? 'A frame is being drawn' : 'Lock the frames and make a clip of each in the Film editor'}>Make clips</button>
   // The next step's "What the X agent will send" (features/production-new-ui.clan): what goes, the brief, no price.
   const named = refsList(doc).length
-  const sending = !shots.length
+  const sending = stepOn
+    ? { who: 'the Director agent', action: 'Make the storyboard', op: 'shot_list' as const, what: [{ key: 'script', label: 'The script’s words', detail: `${words.trim().split(/\s+/).filter(Boolean).length} words` }, { key: 'fit', label: `${targetS} s at ${ratio}`, detail: 'the length and shape to plan to' }, { key: 'count', label: 'Claude decides how many shots', detail: 'makes the references they need, then draws and checks every frame' }], promise: 'Nothing is made until Go: the box counts what it will make first. It stops after the frames.' }
+    : !shots.length
     ? { who: 'the Director agent', action: 'Plan shots', op: 'shot_list' as const, what: [{ key: 'script', label: 'The script’s words', detail: `${words.trim().split(/\s+/).filter(Boolean).length} words` }, { key: 'fit', label: `${targetS} s at ${ratio}`, detail: 'the length and shape to plan to' }, countRow(decides, sb?.shot_count)], ...(decides ? {} : { promise: 'Claude decides is off: it plans only. Nothing is drawn and no picture is made until you press Draw.' }) }
     : noFrames || !allFramed
       ? { who: 'the Camera agent', action: noFrames ? 'Draw frame 1' : 'Draw the rest', op: 'frame' as const, what: [{ key: 'shots', label: noFrames ? 'Shot 1’s words and camera' : 'Each undrawn shot’s words and camera, one at a time' }, { key: 'refs', label: `${named} named ${named === 1 ? 'picture' : 'pictures'}`, detail: noFrames ? 'frame 1 sets the look for the rest' : 'and the frame before each one' }] }
@@ -305,7 +323,7 @@ export function Storyboard() {
         </>}
         right={<>
           {shots.length > 1 && <span className="hint sb-reorder">Drag ⋮⋮ to reorder, or Space and the arrows</span>}
-          {sb && <StepSwitch id="sb-claude-decides" on={decides} busy={planning}
+          {sb && <StepSwitch id="sb-claude-decides" on={decides} busy={planning || (!!stepRun && (!!stepRun.reviewing || producerBusy(stepRun)))}
             onChange={(on) => void attempt(() => updateDoc(docStore, (d) => setClaudeDecides(d, sb.id, on), on ? 'turn Claude decides on' : 'turn Claude decides off'))} />}
           {shots.length > 0 && <button className="sp-btn" data-tour="prod.add-shot" disabled={drawnCount(shots) >= MAX_SHOTS} title={drawnCount(shots) >= MAX_SHOTS ? `A film has at most ${MAX_SHOTS} drawn shots` : undefined} onClick={() => void attempt(() => updateDoc(docStore, (d) => { addShot(d) }, 'add shot'))}>+ Add shot</button>}
         </>}

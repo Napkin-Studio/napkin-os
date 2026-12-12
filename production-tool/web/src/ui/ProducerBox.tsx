@@ -11,8 +11,9 @@ import { canvasActions } from '../canvas/chrome/actions'
 import type { ProducerItem } from '../doc/ui'
 import {
   capFirst, carryOn, filmedWords, checkedWords, clipsBlocked, closeProducer, continueToClips, filmInputs, goProducer, itemWords, madeWords, PRODUCER_STEPS, producerDoing,
-  producerView, shortName, standing, stopProducer, usedWords, usedYours, type ProducerRow,
+  producerView, shortName, standing, stagesOf, stepTitle, stopProducer, usedWords, usedYours, type ProducerRow,
 } from '../jobs/producer'
+import { StepReview, StopLine } from './StepReview'
 import { producerCanvas } from '../jobs/producerCanvas'
 import { currentFrame, shotNumber, storyboardOfVideo } from '../model/selectors'
 import type { ProductionDocument } from '../contracts/types'
@@ -29,22 +30,24 @@ export function ProducerBox() {
   const doc = useDoc()
   const [min, setMin] = useState(false)
   const run = ui.producer
-  const shown = !!run && !!doc.videos[run.videoId] && !min
+  // A storyboard step on a storyboard with no Film is shown while its storyboard is there (features/pt-step-controls.clan).
+  const there = !!run && (run.step === 'storyboard' ? !!run.storyboardId && !!doc.storyboards[run.storyboardId] : !!doc.videos[run.videoId])
+  const shown = there && !min
   // Open, the box keeps its column clear of the work (fit and reveal; canvas v2). Minimised, the pill takes none.
   useEffect(() => {
     boxColumn.set('producer', shown)
     return () => boxColumn.set('producer', false)
   }, [shown])
-  if (!run || !doc.videos[run.videoId]) return null
+  if (!run || !there) return null
   const v = producerView(doc, run)
   const status = run.reviewing ? 'waiting for you' : run.stopped ? 'stopped'
     : run.stage === 'done' ? `done${v.flagged.length ? ` · ${v.flagged.length} to check` : ''}` : `${producerDoing(doc, run)} · making`
   if (min) {
     return (
       <button type="button" className={`updatebox-pill producer-pill ${run.reviewing || run.stage === 'done' ? 'waiting' : ''}`} onClick={() => setMin(false)}
-        aria-label="Open Make it for me" title="Open Make it for me">
+        aria-label={`Open ${stepTitle(run)}`} title={`Open ${stepTitle(run)}`}>
         <AgentFigure agent="dex" state={run.reviewing || run.stopped || run.stage === 'done' ? 'idle' : 'working'} size={22} decorative />
-        <b>Make it for me</b>
+        <b>{stepTitle(run)}</b>
         <span className="faint">{status}</span>
       </button>
     )
@@ -85,12 +88,17 @@ function Box({ onMinimise }: { onMinimise: () => void }) {
   // The film's short name first, before Go too (live test 2026-12-11: the box said the whole project title).
   const title = shortName(doc, run) ?? (sbName && sbName !== 'Storyboard' && run.videoId === mainVideo(doc)?.id ? sbName : chrome.title(film?.title, 'Film', project))
   const making = !run.reviewing && !run.stopped && run.stage !== 'done'
-  const sub = run.reviewing ? title : run.stopped ? 'stopped' : run.stage === 'done' ? 'done'
+  const stepRun = run.step === 'storyboard' || run.step === 'video'
+  const targetS = sb0?.target_s ?? film?.target_s
+  // Before Go a step names what it works on (mock sb-go "Stay a while · 15 s", film-on "4 shots · 15 s").
+  const reviewSub = run.step === 'video' ? `${v.clips} ${v.clips === 1 ? 'shot' : 'shots'}${targetS ? ` · ${targetS} s` : ''}`
+    : run.step === 'storyboard' ? `${sbName && sbName !== 'Storyboard' ? sbName : title}${targetS ? ` · ${targetS} s` : ''}` : title
+  const sub = run.reviewing ? reviewSub : run.stopped ? 'stopped' : run.stage === 'done' ? (stepRun ? 'stopped after the step' : 'done')
     : v.frameNow ? `frame ${v.frameNow} of ${v.frames.length}` : producerDoing(doc, run)
   const head = (
     <div className="row">
       <AgentFigure agent="dex" state={making ? 'working' : 'idle'} size={30} decorative />
-      <b>Make it for me</b>
+      <b>{stepTitle(run)}</b>
       <span className="faint">{sub}</span>
       <span className="spacer" />
       <button type="button" className="btn xs icon ghost" onClick={onMinimise} aria-label="Minimise"
@@ -99,7 +107,9 @@ function Box({ onMinimise }: { onMinimise: () => void }) {
   )
   const err = error && <div role="alert" className="pb-error">{error}</div>
   let body: React.ReactNode
-  if (run.reviewing) {
+  if (run.reviewing && run.step) {
+    body = <StepReview run={run} busy={busy} act={act} err={err} title={title} />
+  } else if (run.reviewing) {
     const f = filmInputs(doc, run.videoId)
     const hasBoard = !!storyboardOfVideo(doc, run.videoId) && !storyboardOfVideo(doc, run.videoId)?.implicit
     const steps = PRODUCER_STEPS.map((s, i) => ({
@@ -118,6 +128,32 @@ function Box({ onMinimise }: { onMinimise: () => void }) {
         <div className="row wrap pb-acts">
           <button type="button" className="btn sm ghost" disabled={busy} onClick={act(() => stopProducer(services))} title="Make nothing">Cancel</button>
           <button type="button" className="btn sm primary" disabled={busy} onClick={act(() => goProducer(services))}>Go</button>
+        </div>
+      </>
+    )
+  } else if (run.stage === 'done' && (stepRun || stagesOf(run).includes('clips'))) {
+    const toFilm = stagesOf(run).includes('clips')
+    const showFrames = () => {
+      if (!run.storyboardId) return
+      const c = producerCanvas.get()
+      if (c) c.focus({ kind: 'storyboard', id: run.storyboardId })
+      else canvasActions.fitTo({ kind: 'storyboard', id: run.storyboardId })
+    }
+    body = (
+      <>
+        <dl className="pb-report">
+          <dt>Made</dt><dd>{madeWords(doc, run)}</dd>
+          <dt>Used yours</dt><dd>{usedYours(filmInputs(doc, run.videoId), run)}</dd>
+          <dt>Checked</dt><dd>{checkedWords(doc, run)}</dd>
+        </dl>
+        {v.flagged.map((it) => <FlagCard key={it.id} doc={doc} it={it} storyboardId={run.storyboardId} />)}
+        <div className="pb-stopline">{toFilm
+          ? <><b>{v.clips && v.filmed >= v.clips ? 'The film is made.' : `${v.filmed} of ${v.clips} clips filmed.`}</b> {v.clips && v.filmed >= v.clips ? 'The ad is cut from the clips: open the Film to watch it.' : 'Make clips on the Film films the rest.'}</>
+          : <><b>Nothing is filmed.</b> When you&rsquo;re happy with the frames, Make clips on the Film is the next step, with its own Claude decides.</>}</div>
+        {err}
+        <div className="row wrap pb-acts">
+          <button type="button" className="btn sm ghost" disabled={busy} onClick={() => closeProducer(services)}>Done</button>
+          {!toFilm && run.storyboardId && <button type="button" className="btn sm" disabled={busy} onClick={showFrames}>Show the frames</button>}
         </div>
       </>
     )
@@ -156,7 +192,7 @@ function Box({ onMinimise }: { onMinimise: () => void }) {
     body = (
       <>
         <ol className="pb-plan">{v.rows.map((r) => <Row key={r.key} r={r} />)}</ol>
-        <div className="pb-stopline">{run.cancel ? 'Stopping after the job running now.' : 'Stops before clips.'}</div>
+        <div className="pb-stopline">{run.cancel ? 'Stopping after the job running now.' : <StopLine run={run} />}</div>
         {err}
         <div className="row wrap pb-acts">
           <button type="button" className="btn sm" disabled={busy || !!run.cancel} onClick={act(() => stopProducer(services))}
@@ -166,7 +202,7 @@ function Box({ onMinimise }: { onMinimise: () => void }) {
     )
   }
   return (
-    <aside className="updatebox producerbox" role="dialog" aria-label="Make it for me" onClick={(e) => e.stopPropagation()}>
+    <aside className="updatebox producerbox" role="dialog" aria-label={stepTitle(run)} onClick={(e) => e.stopPropagation()}>
       {head}
       {body}
     </aside>

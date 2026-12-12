@@ -13,7 +13,9 @@ const stop = (e: React.PointerEvent) => e.stopPropagation()
 const BOX_PX = 410
 
 /** The foot of the Film card, when the flag is on. */
-export function FilmPro({ videoId }: { videoId: string }) {
+/** `steps`: the step controls are on (features/pt-step-controls.clan): Make it for me is the steps chained, to the film by
+ *  default, and a step run (Make the storyboard, Make clips) is not this button's. */
+export function FilmPro({ videoId, steps = false }: { videoId: string; steps?: boolean }) {
   useJobsTick()
   const { config } = useConfig()
   const doc = useDoc()
@@ -22,7 +24,7 @@ export function FilmPro({ videoId }: { videoId: string }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   if (!producerOn(config)) return null
-  const run = ui.producer?.videoId === videoId ? ui.producer : undefined
+  const run = ui.producer?.videoId === videoId && (ui.producer.step ?? 'film') === 'film' ? ui.producer : undefined
   const act = (fn: () => unknown) => async () => {
     setBusy(true)
     setError(null)
@@ -43,7 +45,7 @@ export function FilmPro({ videoId }: { videoId: string }) {
         <span className="film-pro-row">
         <button type="button" className="btn sm primary" disabled={!!why || busy} title={why ?? 'The Producer writes, plans, makes the cast and sets and draws every frame, then stops before clips'}
           onPointerDown={stop} onClick={act(() => {
-            openProducer(services, videoId)
+            openProducer(services, videoId, { steps })
             // The box docks bottom right: the Film moves clear of it (the box's width and its margin).
             producerCanvas.get()?.revealClear({ kind: 'video', id: videoId }, BOX_PX)
           })}>Make it for me {pro}</button>
