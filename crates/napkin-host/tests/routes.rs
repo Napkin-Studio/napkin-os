@@ -538,6 +538,7 @@ mod upstream {
 
     use clan_sdk::{ClanFile, DecisionChain, SpinoffSpec};
     use napkin_host::library::{self, Backref};
+    use napkin_host::store::BlobStore as _;
     use napkin_host::{
         dispatch, Actor, Change, Ctx, DocId, DocStore, HostError, HostRequest, HostResponse,
         HostResult, Library, NoConfig, PartStore, Scope, Session, Version,
@@ -554,6 +555,8 @@ mod upstream {
     #[derive(Default)]
     struct MemStore {
         files: Mutex<HashMap<String, Vec<u8>>>,
+        /// A workspace file store, as napkin-web's: an Update keeps its undo copy here.
+        blobs: napkin_host::blobs::testing::MemBlobs,
     }
 
     impl MemStore {
@@ -580,6 +583,9 @@ mod upstream {
                 .unwrap()
                 .insert(change.doc.to_string(), change.bytes.clone());
             Ok(change.archive_version())
+        }
+        fn blobs(&self) -> Option<&dyn napkin_host::store::BlobStore> {
+            Some(&self.blobs)
         }
     }
 
@@ -1390,10 +1396,11 @@ mod upstream {
             "/patch-data",
             r#"{"patch":{"project_name":"Lúnasa"},"agent":"human"}"#,
         );
-        // Nothing moved yet: refused, plainly.
-        let (status, body) = refused(&brief, "/upstream/update");
-        assert_eq!(status, 409, "{body}");
-        assert!(body.contains("has not changed"), "{body}");
+        // Nothing moved yet: it says so, and is no error (features/portals-update-feedback.clan).
+        let reply = brief.post("/upstream/update", "{}");
+        assert_eq!(reply["already"], true, "{reply}");
+        assert_eq!(reply["taken"], 1, "{reply}");
+        assert!(reply["version"].is_string(), "{reply}");
 
         // The brief verifies one finding itself; the research then rejects
         // both.
@@ -1462,9 +1469,11 @@ mod upstream {
             data["projection"]["findings"]["fi_01JA0F3C"]["status"],
             "verified"
         );
-        // Current again; nothing more to take.
+        // Current again; nothing more to take: a second click says so.
         assert_eq!(brief.get("/upstream")["upstream"][0]["status"], "current");
-        assert_eq!(refused(&brief, "/upstream/update").0, 409);
+        let again = brief.post("/upstream/update", "{}");
+        assert_eq!(again["already"], true, "{again}");
+        assert_eq!(again["taken"], 2, "{again}");
     }
 
     // Owner 2026-11-26 ("Update refreshes the parent"): a document made with
@@ -1478,10 +1487,9 @@ mod upstream {
     fn attach_update_takes_the_direct_parent_of_a_continue_in_document() {
         let (store, research, brief) = setup();
         let body = json!({ "document_id": research.doc }).to_string();
-        // Nothing moved yet: refused as not changed, not as not linked.
-        let (status, msg) = post_err(&brief, "/attach/update", &body);
-        assert_eq!(status, 409, "{msg}");
-        assert!(msg.contains("has not changed"), "{msg}");
+        // Nothing moved yet: current already, not refused as not linked.
+        let reply = brief.post("/attach/update", &body);
+        assert_eq!(reply["already"], true, "{reply}");
 
         resolve(&research, "f_01JA0B9Z9Z");
         assert_eq!(brief.get("/upstream")["upstream"][0]["status"], "changed");
@@ -1539,6 +1547,159 @@ mod upstream {
         let (status, body) = refused(&brief, "/upstream/update");
         assert_eq!(status, 409);
         assert!(body.contains("locked"), "{body}");
+    }
+
+    fn read_q(d: &Doc, path: &str, query: &str) -> Value {
+        let resp = dispatch(
+            d.session.ctx(),
+            &d.session,
+            &NoConfig,
+            HostRequest::new(path, query, Vec::new()),
+        );
+        assert_eq!(
+            resp.status,
+            200,
+            "{path}?{query}: {}",
+            String::from_utf8_lossy(&resp.body)
+        );
+        serde_json::from_slice(&resp.body).unwrap()
+    }
+
+    // features/portals-update-feedback.clan: an Update says what it took (from, to, the source's
+    // decisions since), What changed reads them from the source's story, and Undo puts back what
+    // the document held while nothing was done to it since.
+    #[test]
+    fn an_update_says_what_it_took_and_undo_puts_it_back_until_work_is_done() {
+        let (store, research, brief) = setup();
+        let last = brief
+            .stored(&store)
+            .manifest()
+            .carried()
+            .unwrap()
+            .last_decision
+            .clone()
+            .unwrap();
+        resolve(&research, "f_01JA0B9Z9Z");
+        let newest = chain(&research.stored(&store)).decisions[0]
+            .id
+            .clone()
+            .unwrap();
+
+        let reply = brief.post("/upstream/update", "{}");
+        assert_eq!(reply["from"], 1, "{reply}");
+        assert_eq!(reply["to"], 2, "{reply}");
+        let since: Vec<&str> = reply["since"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        assert_eq!(
+            since.first().copied(),
+            Some(newest.as_str()),
+            "newest first: {reply}"
+        );
+        assert!(!since.contains(&last.as_str()), "{reply}");
+        assert_eq!(reply["decisions_since"], since.len());
+        assert_eq!(reply["undo"], true, "{reply}");
+        let decision = reply["decision"].as_str().unwrap().to_string();
+        assert_eq!(store.blobs.pinned().len(), 1, "the copy is kept, pinned");
+
+        // The source's story since what was taken: only the rows after it, the same from either side.
+        let all = read_q(&research, "/story", "");
+        let after = read_q(&research, "/story", &format!("since={last}"));
+        let rows = after["rows"].as_array().unwrap();
+        assert!(
+            !rows.is_empty() && rows.len() < all["rows"].as_array().unwrap().len(),
+            "{after}"
+        );
+        let via = read_q(
+            &brief,
+            "/upstream/story",
+            &format!("document_id={}&since={last}", research.doc),
+        );
+        assert_eq!(via["rows"], after["rows"]);
+        assert_eq!(post_err(&brief, "/upstream/story", "").0, 400);
+
+        // Undo while nothing was done since: back to the older research, the copy let go.
+        let undone = brief.post(
+            "/upstream/undo",
+            &json!({ "decision": decision }).to_string(),
+        );
+        assert_eq!(undone["undid"], decision.as_str(), "{undone}");
+        assert!(undone.get("blob").is_none(), "{undone}");
+        assert!(store.blobs.pinned().is_empty());
+        assert_eq!(brief.get("/upstream")["upstream"][0]["status"], "changed");
+        let c = chain(&brief.stored(&store));
+        assert!(
+            c.decisions[0].action.starts_with("undo_update_from_"),
+            "{}",
+            c.decisions[0].action
+        );
+        assert!(c
+            .decisions
+            .iter()
+            .all(|d| d.id.as_deref() != Some(decision.as_str())));
+
+        // Updated again, then worked on: Undo is gone, in plain words.
+        let reply = brief.post("/upstream/update", "{}");
+        assert_eq!(
+            reply["from"], 1,
+            "the undone update is not counted: {reply}"
+        );
+        let decision = reply["decision"].as_str().unwrap().to_string();
+        brief.post(
+            "/patch-data",
+            r#"{"patch":{"project_name":"Lúnasa"},"agent":"human"}"#,
+        );
+        let (status, msg) = post_err(
+            &brief,
+            "/upstream/undo",
+            &json!({ "decision": decision }).to_string(),
+        );
+        assert_eq!(status, 409, "{msg}");
+        assert!(msg.contains(library::UNDO_GONE), "{msg}");
+        assert_eq!(post_err(&brief, "/upstream/undo", "{}").0, 400);
+        assert_eq!(
+            post_err(&brief, "/upstream/undo", r#"{"decision":"d_nope"}"#).0,
+            404
+        );
+    }
+
+    #[test]
+    fn a_linked_row_says_how_many_decisions_since_and_its_update_can_be_undone() {
+        let store = Arc::new(MemStore::default());
+        let research = research(&store);
+        install_linking_brief(&*store);
+        let id = library::create_instance(&*store, BRIEF, Some("Spring brief".into())).unwrap();
+        let brief = Doc::open(&store, id);
+        let body = json!({ "document_id": research.doc }).to_string();
+        brief.post("/attach", &body);
+        assert_eq!(brief.get("/related")["upstream"][0]["decisions_since"], 0);
+
+        resolve(&research, "f_01JA0B9Z9Z");
+        let rel = brief.get("/related");
+        let n = rel["upstream"][0]["decisions_since"].as_u64().unwrap();
+        assert!(n >= 1, "{rel}");
+
+        let reply = brief.post("/attach/update", &body);
+        assert_eq!(reply["verb"], "updated", "{reply}");
+        assert_eq!(reply["from"], 1, "{reply}");
+        assert_eq!(reply["to"], 2, "{reply}");
+        assert_eq!(reply["decisions_since"], n, "{reply}");
+        assert_eq!(reply["undo"], true, "{reply}");
+        let again = brief.post("/upstream/update", &body);
+        assert_eq!(again["already"], true, "{again}");
+        assert_eq!(again["taken"], 2, "{again}");
+
+        let decision = reply["decision"].as_str().unwrap();
+        brief.post(
+            "/upstream/undo",
+            &json!({ "decision": decision }).to_string(),
+        );
+        let up = brief.get("/upstream");
+        assert_eq!(up["upstream"][0]["status"], "changed", "{up}");
+        assert_eq!(up["upstream"][0]["taken"], 1, "{up}");
     }
 
     /// Brief Maker as it declares links: research, many at once.
@@ -1801,10 +1962,12 @@ mod upstream {
         assert_eq!(rel["downstream"][0]["title"], "Spring brief");
         assert_eq!(rel["downstream"][0]["noun"], "brief");
 
-        // Not moved yet: an update is refused plainly.
-        let (status, msg) = post_err(&brief, "/attach/update", &body);
-        assert_eq!(status, 409);
-        assert!(msg.contains("has not changed"), "{msg}");
+        // Not moved yet: an update says it is current (200), and writes nothing.
+        let n = chain(&brief.stored(&store)).decisions.len();
+        let reply = brief.post("/attach/update", &body);
+        assert_eq!(reply["already"], true, "{reply}");
+        assert_eq!(reply["taken"], 1, "{reply}");
+        assert_eq!(chain(&brief.stored(&store)).decisions.len(), n);
         // The research moves on: the brief sees it, and takes it.
         resolve(&research, "f_01JA0B9Z9Z");
         assert_eq!(brief.get("/upstream")["upstream"][0]["status"], "changed");

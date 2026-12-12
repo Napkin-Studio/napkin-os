@@ -144,3 +144,34 @@ fn a_page_linking_an_unreachable_stylesheet_prints_in_seconds() {
         t.elapsed()
     );
 }
+
+// features/pdf-a4-fonts: a page that names only a margin (research, the brief's
+// text-only export, UAT 2026-12-11) prints on A4, not Chromium's US Letter; a page
+// that names its own paper keeps it.
+#[test]
+fn a_page_naming_only_a_margin_prints_on_a4() {
+    if !real_render_tests() {
+        return;
+    }
+    let media_box = |html: &str| {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("out.pdf");
+        finish_export(
+            "pdf",
+            &write_temp_html(html).unwrap(),
+            dest.to_str().unwrap(),
+        )
+        .expect("it prints");
+        let text = String::from_utf8_lossy(&std::fs::read(&dest).unwrap()).into_owned();
+        let at = text.find("/MediaBox [").expect("a page size");
+        text[at + 11..at + text[at..].find(']').unwrap()].to_string()
+    };
+    let a4 = media_box(
+        "<!DOCTYPE html><html><head><style>@page{margin:16mm}</style></head><body><p>Research</p></body></html>",
+    );
+    assert!(a4.starts_with("0 0 594.9"), "A4 is 595 x 842 pt, not {a4}");
+    let letter = media_box(
+        "<!DOCTYPE html><html><head><style>@page{size:letter}</style></head><body><p>x</p></body></html>",
+    );
+    assert_eq!(letter, "0 0 612 792", "the page's own size wins");
+}

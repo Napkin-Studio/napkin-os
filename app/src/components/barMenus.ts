@@ -7,9 +7,9 @@
 
 import type { ReactNode } from 'react'
 import type { AttachTarget, RelatedView, SpinoffTarget, UpstreamView } from '../host/types'
-import { actionsOf, exportsOf, gateOf, modeOf, overflowButtons, type BarItem, type BarStatus } from '../shell/appBar'
+import { actionsOf, exportsOf, gateOf, modeOf, overflowButtons, portalRowsOf, type BarItem, type BarStatus } from '../shell/appBar'
 import { ago, clientName } from '../shell/nui/deskData'
-import { LINK_LOCKED, type PortalsInput } from '../frame/portalsModel'
+import { LINK_LOCKED, type PortalsInput, type RowUpdate } from '../frame/portalsModel'
 import { asToolKey, shortTool } from '../frame/tools'
 import type { ToolCardInput } from '../frame/toolCardModel'
 
@@ -87,6 +87,18 @@ export interface DocBar {
   onUpdateLinked?: (documentId: string) => void
   /** Let go of a linked document (`POST /attach/detach`). */
   onUnlink?: (documentId: string) => void
+  /** Each Update's state, said in its Portals row (features/portals-update-feedback.clan): the source's, and each link's by id. */
+  sourceUpdate?: RowUpdate | null
+  linkUpdates?: Record<string, RowUpdate>
+  /** Undo the Update just taken (`POST /upstream/undo`); absent where the host keeps no copies. */
+  onUndoSource?: () => void
+  onUndoLinked?: (documentId: string) => void
+  /** What changed in a source since the decision taken last, worded (the Decisions story's words). */
+  readChanges?: PortalsInput['readChanges']
+  /** Open a document with its Decisions panel at a decision. */
+  onOpenAt?: (path: string, decision: string) => void
+  /** The last link asked for was refused: the host's words, under Link … in Portals. */
+  linkRefused?: string | null
   /** Who is in the document: the people, and an agent while one works. */
   crew?: Crew
   /** The tool's key for its icon and face in the bar (brief, research, deck, prod). */
@@ -162,6 +174,8 @@ export interface LinkedDoc {
   /** A linked kit's (Brand Clan, Style Pack) own version held: what its page says ("built with v2"), so the chip says it too. */
   kitVersion?: number | null
   noun?: string | null
+  /** How many of its decisions are newer than the one this took (`in` only). */
+  decisionsSince?: number | null
 }
 
 /** A document made from the open one (`GET /related`, made_into). */
@@ -187,6 +201,7 @@ export function linksOf(view: RelatedView | null): { linked: LinkedDoc[]; madeIn
       taken: u.taken ?? null,
       kitVersion: u.kit_version ?? null,
       noun: u.noun ?? null,
+      decisionsSince: u.decisions_since ?? null,
     })),
     ...view.downstream.filter(d => d.how === 'linked_in').map(d => ({
       documentId: d.document_id,
@@ -209,6 +224,8 @@ export function linksOf(view: RelatedView | null): { linked: LinkedDoc[]; madeIn
 
 /** The document this one was made from, as Portals says it. */
 export interface MadeFrom {
+  /** Its document id, for What changed. */
+  documentId?: string
   title: string
   /** Where the shell opens it; absent when the store cannot say. */
   path?: string
@@ -227,6 +244,7 @@ export function madeFromOf(view: UpstreamView | null): MadeFrom | null {
   const direct = view?.upstream.find(u => u.direct && u.in_store)
   if (!direct) return null
   return {
+    documentId: direct.document_id,
     title: direct.title || 'what it was made from',
     ...(direct.path ? { path: direct.path } : {}),
     ...(direct.app_id ? { appId: direct.app_id } : {}),
@@ -290,13 +308,21 @@ export function portalsInput(doc: DocBar, openLinkList?: () => void): PortalsInp
     running: !!doc.crew?.working || modeOf(bar)?.mode === 'working',
     gate: gateOf(bar)?.label ?? null,
     source: doc.madeFrom ? { ...doc.madeFrom, appId: doc.madeFrom.appId ?? null } : null,
-    linked: (doc.linked ?? []).map(l => ({ id: l.documentId, title: l.title, path: l.path, appId: l.appId ?? null, noun: l.noun ?? null, dir: l.dir, changed: l.changed, taken: l.taken, kitVersion: l.kitVersion })),
+    linked: (doc.linked ?? []).map(l => ({ id: l.documentId, title: l.title, path: l.path, appId: l.appId ?? null, noun: l.noun ?? null, dir: l.dir, changed: l.changed, taken: l.taken, kitVersion: l.kitVersion, decisionsSince: l.decisionsSince ?? null })),
     madeInto: (doc.madeInto ?? []).map(m => ({ id: m.documentId, title: m.title, path: m.path, appId: m.appId ?? null, noun: m.noun ?? null })),
     targets: doc.targets.map(t => ({ appId: t.app_id, name: t.name, map: t.map ?? null })),
     onOpen: doc.onOpenDocument,
     onUpdateSource: doc.onUpdateFromUpstream,
     onUpdateLinked: doc.onUpdateLinked,
     onUnlink: doc.onUnlink,
+    updates: { source: doc.sourceUpdate ?? null, linked: doc.linkUpdates ?? {} },
+    onUndoSource: doc.onUndoSource,
+    onUndoLinked: doc.onUndoLinked,
+    readChanges: doc.readChanges,
+    onOpenAt: doc.onOpenAt,
+    appRows: portalRowsOf(bar),
+    onAppRow: doc.onBarAction,
+    linkRefused: doc.linkRefused ?? null,
     onMake: doc.onSpinoff,
     ...(targets.length ? { onLinkList: openLinkList, linkNoun: linkNoun(targets), linkLocked: targets.some(t => t.locked) || !doc.onLink || !openLinkList ? LINK_LOCKED : null } : {}),
     onStartFresh: doc.card ? undefined : doc.onStartFresh,

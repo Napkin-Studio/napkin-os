@@ -600,7 +600,8 @@ test('UAT round 4 F26: a Production project changed since the deck offers Update
   assert.deepEqual(plain(L.productionNotices(null)), [])
 })
 
-test('UAT 5-tool run: a Final marked in Production after the deck opened shows Update from Production when the person comes back', async () => {
+// features/portals-update-feedback.clan: what changed upstream is said in the OS's Portals only; the deck still reads it again on coming back.
+test('UAT 5-tool run: a Final marked in Production after the deck opened is read again when the person comes back; Portals says so, not the page', async () => {
   let changed = false
   const asked: string[] = []
   const fetchImpl = (url: string, init?: { method?: string }) => {
@@ -618,8 +619,8 @@ test('UAT 5-tool run: a Final marked in Production after the deck opened shows U
   m.fire('focus', {})
   await new Promise((r) => setTimeout(r, 10))
   assert.equal(asked.filter((a) => a.endsWith('/upstream')).length, 2, 'asked again on coming back')
-  assert.ok(m.app.innerHTML.includes('data-prod-notice'))
-  assert.ok(m.app.innerHTML.includes('Update from Production'))
+  assert.equal(m.app.innerHTML.includes('data-prod-notice'), false)
+  assert.equal(m.app.innerHTML.includes('Update from Production'), false)
 })
 
 test('UAT 5-tool run: an export keeps the letters of its name ("Brúach Switch", not "Br-ach-Switch")', () => {
@@ -801,7 +802,10 @@ test('the agency look notice offers update to current look and never re-dresses 
   assert.equal(L.agencyLookNotice({ ...built, run: { agency_look: { id: 'a', rev: 2 } }, look: { agency_look: { update_requested: 't' } } })?.requested, true)
   assert.equal(L.agencyLookNotice({ run: { agency_look: { id: 'a', rev: 2 } } }), null) // a deck with no stamped look has nothing to update
   assert.deepEqual(plain(L.agencyUpdatePatch('t')), { look: { agency_look: { update_requested: 't', via: 'review' } } })
-  assert.match(html, /data-agency-update/)
+  // Portals carries it (features/portals-update-feedback.clan): the deck's own row through its bar, its Update a bar action.
+  assert.doesNotMatch(html, /data-agency-update|data-agency-look-notice/)
+  assert.match(html, /kind: 'portal', id: 'agency-look', label: 'Agency look'/)
+  assert.match(html, /m\.type === 'clan:bar-action' && m\.id === 'agency-look'\) askAgencyLook\(\)/)
 })
 
 test('a changed Brand Clan says it changes colours, type and logos only', () => {
@@ -839,7 +843,7 @@ test('the agency opt-out writes only look.agency_look, as appearance', () => {
   assert.deepEqual(plain(L.agencyPatch(false, null, 't')), { look: { agency_look: { use: false, via: 'start' } } })
   assert.deepEqual(plain(L.agencyPatch(true, 'human:demo', 't')), { look: { agency_look: { use: true, via: 'start', by: 'human:demo', at: 't' } } })
   assert.match(html, /id="agencyLook"/)
-  assert.match(html, /data-kit-update/)
+  assert.doesNotMatch(html, /data-kit-update|data-kit-notice/, 'a changed kit is a linked document: Portals offers its Update (features/portals-update-feedback.clan)')
 })
 
 test('the researchRequest patch is only { status: asked, at }', () => {
@@ -996,10 +1000,10 @@ test('answering and skipping write at intake.answers and nothing else', () => {
   for (const w of m.writes) assert.deepEqual(Object.keys((w.obj as { intake: { answers: object } }).intake.answers), ['q_a'])
 })
 
-test('the upstream-changed notice shows when the host says so, escaped, and nothing when the call fails', async () => {
+test('a changed source draws no notice on the page (Portals says so), and nothing when the call fails', async () => {
   const ok = mount(intakeData, () => Promise.resolve({ ok: true, json: () => Promise.resolve({ upstream: [{ status: 'changed', title: hostile }] }) }), {}, { timers: true })
   await new Promise(r => setTimeout(r, 10))
-  assert.ok(ok.app.innerHTML.includes('data-up-changed'))
+  assert.equal(ok.app.innerHTML.includes('data-up-changed'), false)
   assert.equal(ok.app.innerHTML.includes('<img'), false)
   const bad = mount(intakeData, () => Promise.reject(new Error('no host')), {}, { timers: true })   // the engine check retries: its timers wait here
   await new Promise(r => setTimeout(r, 10))
@@ -1555,13 +1559,13 @@ test('Review shows the supply cards and the confirm list, escaped, and Verify wr
   assert.equal(m.writes[0].action, 'verify prompt:2')
 })
 
-test('Review shows the brief-changed notice when the host says so, escaped, and writes nothing', async () => {
+test('Review draws no brief-changed notice (Portals says so) and writes nothing', async () => {
   const changed = () => Promise.resolve({ ok: true, json: () => Promise.resolve({ upstream: [{ status: 'changed', direct: true, title: hostile }] }) })
   const m = mount({ ...runData(), upstream: { d1: briefDoc } }, changed)
   await new Promise(r => setTimeout(r, 10))
   assert.ok(needsYou(m).includes('data-supply-fold'), 'this is the Review screen')
-  assert.ok(m.app.innerHTML.includes('data-up-changed'))
-  assert.ok(m.app.innerHTML.includes('changed since this deck'))
+  assert.equal(m.app.innerHTML.includes('data-up-changed'), false)
+  assert.equal(m.app.innerHTML.includes('changed since this deck'), false)
   assert.equal(m.app.innerHTML.includes('<img'), false)
   assert.equal(m.writes.length, 0, 'a changed brief never refreshes the deck by itself')
   const current = mount({ ...runData(), upstream: { d1: briefDoc } }, () => Promise.resolve({ ok: true, json: () => Promise.resolve({ upstream: [{ status: 'current', title: 'B' }] }) }))

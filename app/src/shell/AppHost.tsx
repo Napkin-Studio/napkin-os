@@ -11,6 +11,8 @@ import Toolbar, { DocLine, type Account, type ClientChip, type Crew, type DocBar
 import SaveStatus from '../components/SaveStatus'
 import { useLinks, useMadeFrom, useSpinoffTargets, useWakeTick } from '../components/ContinueIn'
 import { linksOf } from '../components/barMenus'
+import { changesReader } from './whatChanged'
+import { openAt, takeOpenAt } from './openAt'
 import Sidebar from '../components/Sidebar'
 import AppRuntime from './AppRuntime'
 import { FrameGate } from './frameGate'
@@ -281,26 +283,34 @@ export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave
   }, [reload])
 
   // What it was made from, and taking that document's newer version (a
-  // spin-off may, owner 2026-11-09). A refusal is said where the bar is.
-  const [upError, setUpError] = useState<{ docPath: string; message: string } | null>(null)
-  const onUpError = useCallback((message: string) => setUpError({ docPath, message }), [docPath])
-  const onUpTaken = useCallback(() => { setUpError(null); changed() }, [changed])
-  const { madeFrom, update: updateFromUpstream, upstream } = useMadeFrom(docPath, onUpTaken, onUpError, stamp, frameReady)
+  // spin-off may, owner 2026-11-09). Its progress, result and any refusal are
+  // said in its Portals row only (features/portals-update-feedback.clan): no banner.
+  const { madeFrom, update: updateFromUpstream, undo: undoSource, state: sourceUpdate, upstream } = useMadeFrom(docPath, changed, stamp, frameReady)
 
   // Links (os-layer §5.7): link an existing document, take a linked one's
-  // newer version, let go of one. A refusal (a locked document) is said where
-  // the bar is, in the host's words.
-  const [linkError, setLinkError] = useState<{ docPath: string; message: string } | null>(null)
-  const onLinkError = useCallback((message: string) => setLinkError({ docPath, message }), [docPath])
-  const onLinked = useCallback(() => { setLinkError(null); changed() }, [changed])
-  const links = useLinks(docPath, onLinked, onLinkError, stamp, frameReady, `${wake}:${othersTargets}`)
+  // newer version, let go of one. Each refusal comes back to its Portals row.
+  const links = useLinks(docPath, changed, stamp, frameReady, `${wake}:${othersTargets}`)
   const { linked, madeInto } = linksOf(links.related)
+  // A rename or a move to the Trash refused: said under the bar, in the host's words.
+  const [actionError, setActionError] = useState<{ docPath: string; message: string } | null>(null)
+  // Portals' What changed, in the Decisions story's words, and opening a source at a decision.
+  const readChanges = useMemo(() => changesReader(host, storyOn), [storyOn])
+  const onOpenAt = useMemo(() => onOpenDocument ? (path: string, decision: string) => openAt(path, decision, onOpenDocument) : undefined, [onOpenDocument])
+  const [atDecision, setAtDecision] = useState<{ docPath: string; decision: string } | null>(null)
+  useEffect(() => {
+    const decision = takeOpenAt(docPath)
+    if (!decision) return
+    // A one-off ask held outside React (openAt.ts), taken once as this document opens.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setAtDecision({ docPath, decision })
+    setDrawerView('graph')
+    setDecisionsOpen(true)
+  }, [docPath, setDecisionsOpen])
   // What the event filter reads: kept current on every render, read when an event comes.
   const accepts = tool?.attach?.accepts
   useEffect(() => {
     scope.current = { docPath, accepts: accepts ?? [], items: library }
   }, [docPath, accepts, library])
-  const changedLinks = linked.filter(l => l.dir === 'in' && l.changed)
 
   const save = useCallback(async () => {
     if (!review || review.docPath !== docPath || problemOf(review.draft)) return
@@ -447,12 +457,12 @@ export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave
     sidebarOpen,
     onLineage: () => { setDrawerView('lineage'); setDecisionsOpen(true) },
     toolKey,
-    onRename: host.setTitle && !open.is_template ? (t: string) => { void host.setTitle!(t).then(() => refreshApp()).catch(e => setLinkError({ docPath, message: String(e instanceof Error ? e.message : e) })) } : undefined,
+    onRename: host.setTitle && !open.is_template ? (t: string) => { void host.setTitle!(t).then(() => refreshApp()).catch(e => setActionError({ docPath, message: String(e instanceof Error ? e.message : e) })) } : undefined,
     onStartFresh,
     onToolPage,
     card,
     onTrash: open.is_template || !host.trash ? undefined : () => {
-      void host.trash!.move(docPath).then(() => onTrashed?.()).then(() => (client?.onOpen ?? onHome)(), e => setLinkError({ docPath, message: String(e instanceof Error ? e.message : e) }))
+      void host.trash!.move(docPath).then(() => onTrashed?.()).then(() => (client?.onOpen ?? onHome)(), e => setActionError({ docPath, message: String(e instanceof Error ? e.message : e) }))
     },
     onSave,
     onCopyLink: open.is_template ? undefined : onCopyLink,
@@ -474,6 +484,13 @@ export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave
     onUnlink: decisions.view?.lock.locked || open.is_template ? undefined : links.unlink,
     // A locked version keeps what it was made from; the host refuses it too.
     onUpdateFromUpstream: decisions.view?.lock.locked || open.is_template ? undefined : updateFromUpstream,
+    sourceUpdate,
+    linkUpdates: links.updates,
+    onUndoSource: decisions.view?.lock.locked || open.is_template ? undefined : undoSource,
+    onUndoLinked: decisions.view?.lock.locked || open.is_template ? undefined : links.undo,
+    readChanges,
+    onOpenAt,
+    linkRefused: links.linkRefused,
     loading: false,
     saved: saved ? <SaveStatus updatedAt={listedUpdated(library, docPath) ?? open.manifest.updated_at} /> : undefined,
     editMode,
@@ -511,28 +528,13 @@ export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave
         doc={docBar}
       />
       {banner}
-      {upError?.docPath === docPath && (
-        <div className="ch-banner" role="alert">
+      {actionError?.docPath === docPath && (
+        <div className="ch-banner" role="alert" data-testid="action-error">
           <span className="ch-banner-dot" aria-hidden />
-          <span className="ch-banner-text"><strong>Could not update from {madeFrom?.title ?? 'what it was made from'}.</strong>{upError.message}</span>
-          <button type="button" className="ch-link" onClick={() => setUpError(null)}>Dismiss</button>
+          <span className="ch-banner-text"><strong>Could not do that.</strong>{actionError.message}</span>
+          <button type="button" className="ch-link" onClick={() => setActionError(null)}>Dismiss</button>
         </div>
       )}
-      {linkError?.docPath === docPath && (
-        <div className="ch-banner" role="alert" data-testid="link-error">
-          <span className="ch-banner-dot" aria-hidden />
-          <span className="ch-banner-text"><strong>Could not change the link.</strong>{linkError.message}</span>
-          <button type="button" className="ch-link" onClick={() => setLinkError(null)}>Dismiss</button>
-        </div>
-      )}
-      {!decisions.view?.lock.locked && !open.is_template && changedLinks.map(l => (
-        <div key={l.documentId} className="ch-banner ch-banner-note" role="status" data-testid="link-changed">
-          <span className="ch-banner-dot" aria-hidden />
-          <span className="ch-banner-text"><strong>Linked {l.noun ?? ''}{l.noun ? ' ' : ''}{l.title}{l.taken ? ` · v${l.taken}` : ''} · changed.</strong>It changed since this took it. Your own work here stays when you update.</span>
-          <button type="button" className="ch-link" onClick={() => links.update(l.documentId)}>Update</button>
-          <button type="button" className="ch-link" onClick={() => links.unlink(l.documentId)}>Unlink</button>
-        </div>
-      ))}
       {!open.is_template && takesBrandFiles(open.manifest.app?.app_id) && <BrandAsk docPath={docPath} client={open.manifest.client ?? null} />}
       </div>
       <div className={`ch-work ${clientOn ? 'ch-work-review' : ''}`} ref={workRef}>
@@ -606,6 +608,7 @@ export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave
               manifest: open.manifest,
               upstream: upstream?.upstream ?? null,
               story: storyOn ? host : undefined,
+              decision: atDecision?.docPath === docPath ? atDecision.decision : null,
               version: decisions.view?.version,
             }}
             view={drawerView}

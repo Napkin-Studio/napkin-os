@@ -275,8 +275,14 @@ class Researcher:
 
     def __init__(self, doc, base, clan, handler, caps, lenses, markets, cats, pairs=None, reuse_days=30,
                  concurrency=4, seed=None, competitors=None, subject=None, materials=None, question_first=False,
-                 discover=False):
+                 discover=False, skip_urls=()):
         self.doc, self.base, self.clan, self.handler, self.caps = doc, base, clan, handler, caps
+        # pages a person's question already read (searched again with a pointer): the research port cannot
+        # exclude URLs, so they are dropped from what comes back before anything is read or pinned
+        self.skip_urls = set(skip_urls or ())
+        self.skipped_urls = []
+        # what the web searches cost, as the research service reports it (trace.cost_usd); None when none says
+        self.search_costs = []
         # the person's own words: not a source, but what the players' search asks about (UAT round 4, #303)
         self.prompt = next((m.text.strip() for m in materials or [] if getattr(m, "kind", "") == "prompt"
                             and isinstance(getattr(m, "text", None), str) and m.text.strip()), None)
@@ -594,6 +600,14 @@ class Researcher:
             u["gaps"].append(self._gap(lens, market, wanted[0], note=f"research failed: {e}"))
             return [] if mats else None  # the client's material is still read
         u["queries"] = res["trace"]["queries"] or [query]
+        cost = (res.get("trace") or {}).get("cost_usd")
+        if isinstance(cost, (int, float)):
+            self.search_costs.append(float(cost))
+        if self.skip_urls:
+            drop = [x["url"] for x in res["sources"] if x.get("url") in self.skip_urls]
+            if drop:
+                self.skipped_urls += drop
+                res = dict(res, sources=[x for x in res["sources"] if x.get("url") not in self.skip_urls])
         return self._record_sources(res)
 
     def _extract(self, u, lens, market, focus, brand, question, wanted, srcs):
