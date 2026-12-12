@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useDoc, useServices } from './app/context'
+import { useDoc, useServices, useUi } from './app/context'
+import { producerBusy } from './jobs/producer'
 import { dismissed, noticeWords, unlinkedFor, workingFrom } from './model/unlinked'
 import { linkInput } from './canvas/nodes/nodes'
 import type { LinkEndpoint } from './contracts/types'
@@ -20,7 +21,11 @@ export function LinkNotice({ kind, id, style }: { kind: 'script' | 'storyboard' 
   const miss = unlinkedFor(doc, id)
   const names = [...miss.refs.map((r) => `@${r.key}`), ...(miss.brief ? ['The Brief'] : [])]
   const key = `${id}|${names.join(',')}`
-  const busy = workingFrom(doc, id)
+  // A Producer run holding this node (Make it for me, a step's run) is not the person's action: it links its own pictures in
+  // (final click-through 2026-12-12: the notice popped on the Script, Storyboard and Film the run was making).
+  const run = useUi().producer
+  const held = producerBusy(run) && !!run && [run.videoId, run.storyboardId, run.scriptId].includes(id)
+  const busy = workingFrom(doc, id) || held
   // On the canvas it hangs from the selection bar: beside it, lined up with its left edge. On a page it hangs under the action's button.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- measured after every render; it sets state only when the place moved
   useLayoutEffect(() => {
