@@ -280,6 +280,9 @@ export interface ProducerRun {
    *  20-second film" made a 15 s one): read when the run opens (jobs/producer.ts readLength), what the box says, and
    *  written on the script, its storyboard and the Film before the script is drafted (`applied`). `read`: looked for. */
   length?: { read: boolean; s?: number; from?: 'line' | 'brief'; applied?: boolean }
+  /** What was linked into the Film when Go was pressed (jobs/producer.ts filmInputs): what the report's "Used yours" says,
+   *  never the links as they are later (final click-through 2026-12-12). */
+  used?: { brief?: { id: string; title: string }; scriptId?: string; line?: string; pictures: string[]; brandClan?: string; more: number }
   items: ProducerItem[]
 }
 

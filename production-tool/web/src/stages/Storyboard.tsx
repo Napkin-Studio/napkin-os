@@ -331,7 +331,9 @@ export function Storyboard() {
       {/* Why Plan shots is off, under it (mock band-refused .bandwhy): outside the band, which scrolls and would clip it. */}
       {!shots.length && planOff && <div className="sb-why-row"><span className="sb-why" role="note">{planOff}</span></div>}
       {/* Under the band, not floating over the sheet: the floating bar covered a frame's editor button (Tidewell UAT). */}
-      <div className="sb-remake"><RemakeBar dock="inline" /></div>
+      {/* Updates work on the project's main storyboard (jobs/follow.ts): never its counts on another one (final click-through
+          2026-12-12: Storyboard 2 said "6 clips not made yet" of Storyboard 1's shots). */}
+      {(!sb || sb.id === mainSb) && <div className="sb-remake"><RemakeBar dock="inline" /></div>}
       <div className="booth-row">
       <div className="panel sb-body sb-desk">
       <article className="sb-sheet" aria-label="Storyboard" data-tour="prod.storyboard">

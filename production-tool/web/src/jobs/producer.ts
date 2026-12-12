@@ -233,6 +233,14 @@ export function runSeconds(d: Doc, run: Pick<ProducerRun, 'videoId' | 'storyboar
   return run.length?.s ?? sb?.target_s ?? d.videos[run.videoId]?.target_s ?? 15
 }
 
+/** The lines a script says on the canvas: what the Producer kept when its run wrote it (planning moves the scene's words into
+ *  the shots, and scriptText reads every storyboard's shots in the scene), else its lines now. The Script card and a
+ *  storyboard it drives say the same (final click-through 2026-12-12: Storyboard 3 said 12 lines, the Script 8). */
+export function scriptLineCount(d: Doc, run: ProducerRun | undefined, scriptId: Id): number {
+  if (run?.made.script && run.scriptId === scriptId && run.lines) return run.lines
+  return scriptLines(d, scriptId)
+}
+
 /** Is a run under way (from Go until it stops or is done)? */
 export function producerBusy(run: ProducerRun | undefined): boolean {
   return !!run && !run.reviewing && !run.stopped && run.stage !== 'done'
@@ -600,7 +608,9 @@ export async function goProducer(deps: ProducerDeps): Promise<void> {
   const run = deps.ui.get().producer
   if (!run?.reviewing) return
   if (deps.ui.get().following) throw new Error('An update is running. Let it finish or stop it first.')
-  note(deps, (r) => { r.reviewing = false; r.startedAt = new Date().toISOString() })
+  // What it runs from, as it is now: the report says these, whatever is linked later.
+  const used = filmInputs(deps.doc.get(), run.videoId)
+  note(deps, (r) => { r.reviewing = false; r.startedAt = new Date().toISOString(); r.used = used })
   // The run goes on by itself: the press is done once it has started (live test 2026-12-11: Stop stayed off a minute).
   void continueProducer(deps)
 }
@@ -1862,8 +1872,10 @@ export function usedWords(f: FilmInputs): string {
   return `From ${list}.`
 }
 
-/** The report's "Used yours": the brief, the pictures and the Brand Clan the run read, and those it used for the cast. */
-export function usedYours(f: FilmInputs, run: ProducerRun): string {
+/** The report's "Used yours": the brief, the pictures and the Brand Clan the run read when Go was pressed, and those it used
+ *  for the cast. A run from before it kept them reads the links now. */
+export function usedYours(d: Doc, run: ProducerRun): string {
+  const f: FilmInputs = run.used ?? filmInputs(d, run.videoId)
   // Never the run's own pictures: its boards are linked into the storyboard, so the Film's scope holds them too.
   const made = new Set(run.items.flatMap((i) => (i.key ? [i.key] : [])))
   const yours = f.pictures.filter((p) => !made.has(p.slice(1).split('_')[0]))

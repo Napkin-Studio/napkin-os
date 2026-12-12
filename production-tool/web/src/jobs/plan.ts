@@ -393,8 +393,7 @@ export async function landShotList(store: DocumentStore, job: Job, ctx?: Extract
   const d = store.get()
   const sbId = boardToPlan(d, ctx?.storyboardId)?.id
   const plan = planOf(d, job, sbId)
-  const n = plan.shots.length
-  const why = landingWhy(store, job.jobId, `${n} ${n === 1 ? 'shot' : 'shots'} for the storyboard`, cards)
+  const why = landingWhy(store, job.jobId, `${plannedWords(plan.shots.map((r) => ({ kind: r.fields.kind ?? r.existing?.kind })))} for the storyboard`, cards)
   const patches: Patch[] = []
   for (const row of plan.shots.filter((r) => r.existing)) {
     const s = row.existing!
@@ -438,6 +437,14 @@ export async function landShotList(store: DocumentStore, job: Job, ctx?: Extract
   }
   await store.flush() // the store shows what the buses hold now
   return plan
+}
+
+/** A plan's shots in words, the end card apart: the Shots count is of drawn shots (final click-through 2026-12-12: "Planned 4
+ *  shots" for Shots 3), so "3 shots and an end card". Pure. */
+export function plannedWords(shots: readonly { kind?: unknown }[]): string {
+  const n = shots.filter((s) => s.kind !== 'end_card').length
+  const cards = shots.length - n
+  return `${n} ${n === 1 ? 'shot' : 'shots'}${cards ? ' and an end card' : ''}`
 }
 
 /** The storyboard and its film at the length of the script that drives them (a draft write). */

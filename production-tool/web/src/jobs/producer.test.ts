@@ -19,7 +19,9 @@ import { planFor, startFollow } from './follow'
 import { drawFrame, type FrameDeps } from './frames'
 import { ageOf, lookShot, names } from './looks'
 import { scopeOf } from '../model/scope'
-import { PRODUCER_STEPS } from './producer'
+import { PRODUCER_STEPS, scriptLineCount } from './producer'
+import { plannedWords } from './plan'
+import { linkInput } from '../canvas/nodes/nodes'
 import { setScriptTarget, statedSeconds } from '../script/length'
 import { CanvasController } from '../canvas/controller'
 import { producerCanvasOf } from '../canvas/producerCanvas'
@@ -586,6 +588,26 @@ describe('the film\'s length the line or brief states (final click-through 2026-
   })
 })
 
+describe('the box\'s and the cards\' words (final click-through 2026-12-12)', () => {
+  it('a plan of 3 shots and an end card says so, never "4 shots"', () => {
+    expect(plannedWords([{ kind: 'shot' }, { kind: 'shot' }, { kind: 'shot' }, { kind: 'end_card' }])).toBe('3 shots and an end card')
+    expect(plannedWords([{ kind: 'shot' }])).toBe('1 shot')
+  })
+
+  it('a script the run wrote says the lines it kept, on its card and on a storyboard it drives', async () => {
+    const s = await setup()
+    await s.go()
+    await s.settle()
+    const run = s.run()!
+    const d = s.doc.get()
+    const sc = Object.values(d.scripts)[0]
+    // A run that did not write it: its lines now.
+    expect(scriptLineCount(d, run, sc.id)).toBe(scriptText(d, sc.id).split('\n').filter((l) => l.trim()).length)
+    const wrote = { ...run, made: { ...run.made, script: true }, scriptId: sc.id, lines: 8 }
+    expect(scriptLineCount(d, wrote, sc.id)).toBe(8)
+  })
+})
+
 describe('what a reference is made from (live test 2026-12-11)', () => {
   it('carries the look only: no line, no brief, no end line, no props; and says no text', async () => {
     const s = await setup()
@@ -740,8 +762,23 @@ describe('live test round 2 (2026-12-11)', () => {
     const s = await setup()
     await s.go()
     await s.settle()
-    const used = usedYours(filmInputs(s.doc.get(), s.videoId), s.run()!)
+    const used = usedYours(s.doc.get(), s.run()!)
     expect(used).not.toMatch(/@maeve|@tom|@harbour/)
+  })
+
+  it('"Used yours" says what was linked at Go, not what is linked after (final click-through 2026-12-12)', async () => {
+    const s = await setup()
+    await s.go()
+    await s.settle()
+    const before = usedYours(s.doc.get(), s.run()!)
+    expect(s.run()!.used).toBeDefined()
+    // A picture linked into the Film after the run is not what it used.
+    const sha = await putBlob(new Blob(['sorcha'], { type: 'image/png' }))
+    let rid = ''
+    await updateDoc(s.doc, (d) => { rid = addRef(d, 'sorcha', 'front', sha).id })
+    await linkInput(s.doc, s.doc.get(), { kind: 'ref', id: rid }, { kind: 'video', id: s.videoId })
+    expect(filmInputs(s.doc.get(), s.videoId).pictures).toContain('@sorcha_front')
+    expect(usedYours(s.doc.get(), s.run()!)).toBe(before)
   })
 
   it('keeps the last run\'s report after Continue to clips, until a new run starts; the Film reopens it', async () => {

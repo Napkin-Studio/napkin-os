@@ -147,7 +147,7 @@ function Box({ onMinimise }: { onMinimise: () => void }) {
       <>
         <dl className="pb-report">
           <dt>Made</dt><dd>{madeWords(doc, run)}</dd>
-          <dt>Used yours</dt><dd>{usedYours(filmInputs(doc, run.videoId), run)}</dd>
+          <dt>Used yours</dt><dd>{usedYours(doc, run)}</dd>
           <dt>Checked</dt><dd>{checkedWords(doc, run)}</dd>
         </dl>
         {v.flagged.map((it) => <FlagCard key={it.id} doc={doc} it={it} storyboardId={run.storyboardId} />)}
@@ -167,7 +167,7 @@ function Box({ onMinimise }: { onMinimise: () => void }) {
       <>
         <dl className="pb-report">
           <dt>Made</dt><dd>{madeWords(doc, run)}</dd>
-          <dt>Used yours</dt><dd>{usedYours(filmInputs(doc, run.videoId), run)}</dd>
+          <dt>Used yours</dt><dd>{usedYours(doc, run)}</dd>
           <dt>Checked</dt><dd>{checkedWords(doc, run)}</dd>
         </dl>
         {v.flagged.map((it) => <FlagCard key={it.id} doc={doc} it={it} storyboardId={run.storyboardId} />)}
