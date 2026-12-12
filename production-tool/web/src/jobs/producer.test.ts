@@ -15,7 +15,7 @@ import { addKey, addRef, addScene, addShots, planned, snapshotDoc } from '../tes
 import { MAYA, modelStore, seedStages } from '../test/model'
 import { newBrief } from '../brief/model'
 import { checkOfInput, type CheckInput, type PictureCheck } from './check'
-import { startFollow } from './follow'
+import { planFor, startFollow } from './follow'
 import { drawFrame, type FrameDeps } from './frames'
 import { ageOf, lookShot, names } from './looks'
 import { scopeOf } from '../model/scope'
@@ -27,7 +27,7 @@ import { FakeCanvas } from '../test/fakeCanvas'
 import type { Services } from '../app/context'
 import {
   carryOn, castKeys, closeProducer, continueProducer, continueToClips, filmInputs, frameExpect, goProducer, itemState, itemWords, keyOfName, onlySentNames, openProducer, personWords,
-  castOnly, checkedWords, claudeUnavailable, touchedBySelection, filmStages, openStep, setStopAt, stageAfter, stagesOf, stepBlocked, stepCounts, STORYBOARD_STEP, VIDEO_STEP, landmarkOf, NO_ONE, placeLook, plainWords, filmedWords, pictureMarks, placeSaid, placeWords, PLAN_WORDS, producerBlocked, producerDoing, producerProgress, producerView, reopenLast, shortName, stopProducer, usedYours, viewItems,
+  castOnly, checkedWords, claudeUnavailable, touchedBySelection, filmStages, openStep, setStopAt, stageAfter, stagesOf, stepBlocked, stepCounts, STORYBOARD_STEP, VIDEO_STEP, cameraViews, viewShotNeeds, landmarkOf, NO_ONE, placeLook, plainWords, filmedWords, pictureMarks, placeSaid, placeWords, PLAN_WORDS, producerBlocked, producerDoing, producerProgress, producerView, reopenLast, shortName, stopProducer, usedYours, viewItems,
 } from './producer'
 import { producerCanvas, type ProducerCanvas } from './producerCanvas'
 import { JobRunner } from './runner'
@@ -1193,5 +1193,62 @@ describe('the steps: one run engine, each step a list of its stages', () => {
     expect(s.run()?.stopped).toBeDefined()
     expect(s.ui.get().following).toBeUndefined()
     expect(jobsList(s.doc.get()).filter((j) => j.op === 'clip')).toHaveLength(0)
+  })
+})
+
+// ── The owner's answers (2026-12-12, features/pt-step-controls.clan) ──
+
+describe('the video step makes the view a shot\'s camera needs of an existing reference', () => {
+  it('reads the angle a shot asks for from its words', () => {
+    expect(viewShotNeeds({ action: '@tom walks past the window' })).toBe('side')
+    expect(viewShotNeeds({ action: '@maeve, seen from behind, looks out to sea' })).toBe('back')
+    expect(viewShotNeeds({ action: 'A three-quarter shot of @tom smiling' })).toBe('three-quarter')
+    expect(viewShotNeeds({ action: '@tom smiles at the camera' })).toBeUndefined()
+  })
+
+  it('counts it before Go, makes it from the front in the character\'s row, checks it, then films', async () => {
+    const s = await setup()
+    const sb = mainStoryboard(s.doc.get())!.id
+    openStep(s.deps, 'storyboard', sb)
+    await goProducer(s.deps)
+    await s.settle()
+    closeProducer(s.deps)
+    expect(refs(s)).toContain('tom_front')
+    expect(refs(s)).not.toContain('tom_side')
+    // A shot now shows Tom crossing the frame: the camera needs his side view, which nobody made.
+    const shot = shotsOf(s.doc.get()).find((x) => x.kind !== 'end_card')!
+    await updateDoc(s.doc, (d) => { d.shots[shot.id].action = '@tom walks past the window and waves.' }, 'words')
+    expect(cameraViews(s.doc.get(), { items: [] }, sb).map((i) => i.id)).toEqual(['ref:tom:side'])
+    openStep(s.deps, 'video', s.videoId)
+    expect(stepCounts(s.doc.get(), s.run()!).references).toBe(1)
+    await goProducer(s.deps)
+    await s.settle(300)
+    expect(refs(s)).toContain('tom_side')
+    // Placed beside Tom's front (his row), and checked like the run's own.
+    expect(s.placed.some((p) => p.kind === 'views' && p.key === 'tom')).toBe(true)
+    const it = s.run()!.items.find((i) => i.id === 'ref:tom:side')!
+    expect(it.tries.some((t) => !!t.check)).toBe(true)
+  })
+
+  it('the storyboard step makes no such view: only the video step, or Make it for me to the film', async () => {
+    const s = await setup()
+    const sb = mainStoryboard(s.doc.get())!.id
+    openStep(s.deps, 'storyboard', sb)
+    expect(stagesOf(s.run()!)).not.toContain('clips')
+    await stopProducer(s.deps)
+  })
+})
+
+describe('Make clips with Claude decides off films a shot with no frame from its words', () => {
+  it('plans every unmade clip, a shot with no frame only from its words, and sends it so', async () => {
+    const s = await setup()
+    await updateDoc(s.doc, (d) => { addShots(d, [{ kind: 'shot', duration_s: 5, camera: { size: 'medium' }, action: 'Maeve pours the tea.', refs: [] }, { kind: 'shot', duration_s: 5, camera: { size: 'wide' }, action: 'The harbour at dawn.', refs: [] }]) })
+    expect(planFor(s.doc.get(), { kind: 'unmade' }).clips).toEqual([])
+    expect(planFor(s.doc.get(), { kind: 'unmade', words: true }).clips).toHaveLength(2)
+    await startFollow(s.deps, undefined, { scope: { kind: 'unmade', words: true } })
+    expect(s.ui.get().following?.fromWords).toBe(true)
+    await s.land()
+    const clip = jobsList(s.doc.get()).find((j) => j.op === 'clip')!
+    expect(sent(s, clip.id)?.input.image).toBeUndefined()
   })
 })

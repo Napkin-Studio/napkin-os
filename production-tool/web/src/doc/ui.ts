@@ -174,6 +174,9 @@ export interface FollowRun {
   replaced?: string[]
   /** How many items the run started with, for "2 of 5". */
   total?: number
+  /** A shot with no frame is filmed from its words (Make clips with the Film's Claude decides off;
+   *  features/pt-step-controls.clan, owner 2026-12-12). */
+  fromWords?: true
 }
 
 export interface FollowItem { kind: 'frame' | 'clip'; shotId: string }

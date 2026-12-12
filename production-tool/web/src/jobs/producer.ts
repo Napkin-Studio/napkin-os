@@ -494,7 +494,9 @@ export function stepCounts(d: Doc, run: ProducerRun): StepCounts {
   // The cast and sets the run would make now: from the continuity sheet, for what no linked picture covers.
   const cast = sbId && planned && d.storyboards[sbId]?.continuity ? castItems(d, { ...run, items: [], reused: [] }, sbId).items : []
   const fronts = cast.filter((i) => !i.view)
-  const views = sbId && planned ? viewItems(d, { items: cast }, sbId).length : 0
+  const own = sbId && planned ? viewItems(d, { items: cast }, sbId) : []
+  const camera = sbId && planned && stagesOf(run).includes('clips') ? cameraViews(d, { items: [...cast, ...own] }, sbId) : []
+  const views = own.length + camera.length
   const references = planned ? fronts.length + views : undefined
   const frames = planned ? undrawn : undefined
   const clips = run.step === 'video' || (run.step === 'film' && run.stopAt === 'film') ? (planned ? drawn.length : undefined) : undefined
@@ -1126,6 +1128,40 @@ export function viewItems(d: Doc, run: Pick<ProducerRun, 'items'>, sbId: Id): Pr
   return out
 }
 
+/** The view a shot's words ask the camera for, of the people it shows: from behind, in profile (crossing, walking past),
+ *  or three-quarter. None for a shot that says nothing of the angle (its front serves). */
+export function viewShotNeeds(shot: Pick<Shot, 'action' | 'direction'>): Exclude<View, 'front'> | undefined {
+  const w = `${shot.action ?? ''} ${shot.direction ?? ''}`.toLowerCase()
+  if (/\b(from behind|seen from the back|back to (the )?camera|(his|her|their) back to|walks? away|walking away|rear view)\b/.test(w)) return 'back'
+  if (/\b(profile|side view|side-on|from the side|cross(es|ing)? (the )?(frame|room|street|road|screen)|walk(s|ing)? past|run(s|ning)? across|trots? (across|past))\b/.test(w)) return 'side'
+  if (/\bthree[- ]quarter\b/.test(w)) return 'three-quarter'
+  return undefined
+}
+
+/**
+ * The video step (and Make it for me to the film; features/pt-step-controls.clan, owner 2026-12-12): a view a shot's camera
+ * needs of an EXISTING character reference that has none yet (Biscuit's side view for a shot of him crossing the room).
+ * Made from its front, in that character's row, checked like the run's own; never one the run lists already.
+ */
+export function cameraViews(d: Doc, run: Pick<ProducerRun, 'items'>, sbId: Id): ProducerItem[] {
+  const out: ProducerItem[] = []
+  const listed = new Set(run.items.map((i) => i.id))
+  for (const shot of shotsOf(d, sbId).filter((s) => s.kind !== 'end_card')) {
+    const view = viewShotNeeds(shot)
+    if (!view) continue
+    for (const key of atNamed(d, shot)) {
+      const front = refNamed(d, `${key}_front`)
+      if (!front?.asset || front.role !== 'character' || refNamed(d, `${key}_${view}`)?.asset) continue
+      const id = `ref:${key}:${view}`
+      if (listed.has(id)) continue
+      listed.add(id)
+      const of = front.label?.trim() || key
+      out.push({ id, kind: 'reference', key, variant: view, view, role: 'character', of, tries: [], expect: viewExpect(key, view, of) })
+    }
+  }
+  return out
+}
+
 const ASPECT: Record<CastPurpose, { ratio: Ratio; aspect: Aspect }> = {
   character: { ratio: '4:5', aspect: { w: 4, h: 5 } },
   location: { ratio: '16:9', aspect: { w: 16, h: 9 } },
@@ -1545,7 +1581,9 @@ async function replanStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
 async function viewStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
   const sbId = run.storyboardId!
   if (!run.viewsListed) {
-    const views = viewItems(d, run, sbId)
+    const own = viewItems(d, run, sbId)
+    // To the film, the views shots' cameras need of existing references too (owner 2026-12-12).
+    const views = [...own, ...(stagesOf(run).includes('clips') ? cameraViews(d, { items: [...run.items, ...own] }, sbId) : [])]
     note(deps, (r) => { r.items = [...r.items, ...views]; r.viewsListed = true })
     again.add(deps.ui)
     return

@@ -121,7 +121,7 @@ function Plan({ onMinimise }: { onMinimise: () => void }) {
     }),
     ...shots.filter((s) => plan.clips.includes(s.id)).map((s) => ({
       key: `c:${s.id}`, what: `Clip ${shotNumber(doc, s.id)}`, camera: camera(s.id), words: plainWords(doc, s.action ?? ''), model: clipModel, thumb: shotFrameAsset(doc, s),
-      why: plan.frames.includes(s.id) ? 'after its new frame' : selectedTake(doc, s.id) ? 'a new take' : undefined,
+      why: plan.frames.includes(s.id) ? 'after its new frame' : !selectedFrame(doc, s.id) && run.fromWords ? 'from words: no frame' : selectedTake(doc, s.id) ? 'a new take' : undefined,
     })),
   ]
   const clipsOnly = !plan.frames.length && plan.clips.length > 0
@@ -130,6 +130,8 @@ function Plan({ onMinimise }: { onMinimise: () => void }) {
   const steps = stepControlsOn(config) && clipsOnly && !!film && !decidesOn(doc, 'video', film.id)
   const n = rows.length
   const total = shots.filter((s) => plan.clips.includes(s.id)).reduce((a, s) => a + s.duration_s, 0)
+  // Counted before Start (owner 2026-12-12): the shots with no frame, filmed from their words and linked pictures.
+  const fromWords = run.fromWords ? shots.filter((s) => plan.clips.includes(s.id) && !selectedFrame(doc, s.id)).map((s) => shotNumber(doc, s.id)) : []
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true)
     setError(null)
@@ -163,6 +165,7 @@ function Plan({ onMinimise }: { onMinimise: () => void }) {
           <span><b id="ub-decides">Claude decides</b><small>Off: clips from what is there and linked. Nothing else is made.</small></span>
         </div>
       )}
+      {fromWords.length > 0 && <p className="ub-intro ub-words" role="note"><b>{fromWords.length === 1 ? `Shot ${fromWords[0]} has no frame` : `Shots ${fromWords.join(', ')} have no frame`}</b>, so {fromWords.length === 1 ? 'it is' : 'they are'} filmed from {fromWords.length === 1 ? 'its' : 'their'} words and linked pictures.</p>}
       <p className="ub-intro">{clipsOnly ? 'Each shot is filmed from its frame, one after the other.' : 'One at a time, in this order.'} Each starts on the model shown; to change one, choose {clipsOnly ? 'Ask me at each clip' : 'Ask me at each one'}.</p>
       {/* More than three: compact rows, so five fit at 800 px and more scroll in view (live round 4: five were cut off). */}
       <ol className={`ub-plan ${rows.length > 3 ? 'compact' : ''}`}>

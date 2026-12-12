@@ -28,7 +28,7 @@ afterEach(() => {
 
 const flags = (steps: boolean): Config => ({ ...CONFIGS.live, flags: { ...CONFIGS.live.flags, producer: true, stepControls: steps } })
 
-async function mount(opts: { steps?: boolean; shots?: number; seed?: (d: ProductionDocument) => void } = {}) {
+async function mount(opts: { steps?: boolean; shots?: number; seed?: (d: ProductionDocument) => void; sbId?: string } = {}) {
   const doc = snapshotDoc()
   await systemUpdate(doc, (d) => {
     addScene(d, 'Soft gold light over the sea.\nMaeve pours the tea.')
@@ -45,7 +45,7 @@ async function mount(opts: { steps?: boolean; shots?: number; seed?: (d: Product
     root ??= createRoot(el)
     root.render(createElement(ShellContext.Provider, { value: shell as never },
       createElement(ServicesContext.Provider, { value: services },
-        createElement('div', null, createElement(StoryboardCard, { onOpen: () => {} }), createElement(VideoCard, { id: mainVideo(doc.get())!.id, onOpen: () => {} }), createElement(ProducerBox)))))
+        createElement('div', null, createElement(StoryboardCard, { ...(opts.sbId ? { id: opts.sbId } : {}), onOpen: () => {} }), createElement(VideoCard, { id: mainVideo(doc.get())!.id, onOpen: () => {} }), createElement(ProducerBox)))))
   })
   render()
   const cards = () => el.querySelectorAll('.bl-card')
@@ -147,5 +147,14 @@ describe('the step foot on the cards', () => {
     }))
     m.render()
     expect(m.box()).toBeNull()
+  })
+
+  it('a storyboard added with + Node and no script: one set of controls, no canvas prompt Plan shots beside the foot', async () => {
+    const id = 'storyboard_01K7A0000000000000000000ZZ'
+    const m = await mount({ sbId: id, seed: (d) => { d.storyboards[id] = { id, v: 1, field_v: {}, title: 'Storyboard 2', ratio: '16:9', target_s: 15 } } })
+    expect(m.sb().textContent).toContain('link a script into this storyboard')
+    expect([...m.sb().querySelectorAll('button')].filter((b) => /^Plan shots$/.test(b.textContent ?? ''))).toHaveLength(0)
+    expect(button(m.sb(), /^Make the storyboard$/)!.disabled).toBe(true)
+    expect(m.sb().textContent).toContain('Write the script first')
   })
 })
