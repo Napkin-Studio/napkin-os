@@ -61,7 +61,14 @@ ALIASES = {
     "opus-4.6":   {"anthropic": "claude-opus-4-6", "bedrock": "eu.anthropic.claude-opus-4-6-v1"},
     "sonnet-5.5": {"anthropic": "claude-sonnet-5-5", "bedrock": "global.anthropic.claude-sonnet-5-5"},
     "haiku-4.5":  {"anthropic": "claude-haiku-4-5", "bedrock": "global.anthropic.claude-haiku-4-5-20251001-v1:0"},
+    "haiku-5.5":  {"anthropic": "claude-haiku-5-5", "bedrock": "global.anthropic.claude-haiku-5-5"},
+    "fable-5.2":  {"anthropic": "claude-fable-5-2", "bedrock": "global.anthropic.claude-fable-5-2"},
 }
+# Where no routes file says otherwise (it always wins): the detection call is Haiku, about a cent a file (Brand Clan, owner 2026-11-23);
+# the build reads a whole brand book on Opus 5.5 at effort medium (features/claude-layer.clan, owner 2026-12-06).
+BUILTIN_PURPOSES = {"brand_identify": {"model": "haiku-4.5", "schema": "prompt"},
+                    "brand_build_piece": {"model": "opus-5.5", "effort": "medium", "schema": "prompt"},
+                    "brand_build_pictures": {"model": "opus-5.5", "effort": "medium", "schema": "prompt"}}
 # Models that refuse output_config.effort (a 400 on every call if it were sent).
 NO_EFFORT = ("haiku-4-5",)
 
@@ -165,7 +172,8 @@ class Routes:
     def resolve(self, purpose: str, vision: bool = False) -> Route:
         self._maybe_reload()
         doc = self._doc
-        layers = [doc["purposes"].get(purpose, {})] + ([doc["vision"]] if vision else []) + [doc["default"]]
+        # a purpose route, then (for the built-in brand purposes) its built-in route, then vision, then the default
+        layers = [doc["purposes"].get(purpose, {}), BUILTIN_PURPOSES.get(purpose, {})] + ([doc["vision"]] if vision else []) + [doc["default"]]
 
         def pick(f):
             return next((spec[f] for spec in layers if f in spec), None)

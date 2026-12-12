@@ -61,6 +61,8 @@ export interface InstalledApp {
   icon?: string | null
   /** Its card on the OS home (`app.home` in its manifest), when it declares one. */
   home?: AppHome | null
+  /** The apps whose documents it may link (`app.attach.accepts`); absent from an older host, read as none. */
+  attach?: { accepts: string[] } | null
 }
 
 /** An app's card on the OS home, in the app's own words (clan-sdk `AppHome`). */
@@ -136,9 +138,151 @@ export interface ClientRecord {
   created_at: string
   /** When it was archived; absent while it is live. */
   archived_at?: string | null
+  /** The `document_id` of its default Brand Clan (docs/contracts/brand-clan.md section 3). */
+  default_brand_clan?: string | null
 }
 
 export type ClientMaterial = 'pearl' | 'ceramic' | 'stone' | 'graphite'
+
+// ── Brand Clans (docs/contracts/brand-clan.md; `napkin_host::brand_clan`) ────
+
+export type BrandChangeArea =
+  | 'name' | 'note' | 'logo' | 'logo_note' | 'colour' | 'typography' | 'tone' | 'rule'
+  | 'imagery_style' | 'imagery_ban' | 'example' | 'source'
+
+/** One difference between two Brand Bibles. `id` is `<area>:<item id>`, or the bare area for a scalar. */
+export interface BrandChange {
+  id: string
+  area: BrandChangeArea
+  kind: 'added' | 'changed' | 'removed'
+  label: string
+  old: unknown
+  new: unknown
+  text: string
+}
+
+export interface BrandLogo { id: string; label: string; variant: 'light' | 'dark' | 'mark' | 'other'; asset?: string; note?: string }
+export interface BrandColour { id: string; name: string; hex: string; role?: string }
+export interface BrandFace { id: string; family: string; weight?: string; use?: string; role?: 'head' | 'body' | 'other' }
+export interface BrandRule { id: string; text: string; kind?: 'do' | 'dont' }
+export type BrandPictureRights = 'own' | 'licensed' | 'client_supplied' | 'generated' | 'unknown'
+export interface BrandExample { id: string; asset?: string; note?: string; rights?: BrandPictureRights }
+export interface BrandSource { file: string; asset?: string; kind?: string; pages?: number; by?: string; at?: string }
+export interface BrandFrom { kind: 'create' | 'build' | 'upload' | 'edit' | 'restore'; file?: string; version?: number }
+
+/** A Brand Bible: `shared/data.yaml` without `kit`. */
+/** A competitor of the client (Brand Clan phase 2): added by a person, or found by research and taken into a draft by one. */
+export interface BrandCompetitor {
+  id: string
+  name: string
+  note?: string
+  from?: { kind: 'person' | 'research'; document_id?: string; title?: string; fact_ids?: string[] }
+}
+
+export interface BrandBible {
+  name: string
+  note?: string
+  visual?: { logos?: BrandLogo[]; logo_note?: string; colours?: BrandColour[]; typography?: BrandFace[] }
+  voice?: { tone?: string; rules?: BrandRule[] }
+  imagery?: { style?: string; bans?: string[]; examples?: BrandExample[] }
+  source?: BrandSource
+  gaps?: { area: string; note: string }[]
+  competitors?: BrandCompetitor[]
+  previous_work?: unknown[]
+  categories_explored?: unknown[]
+  likes_dislikes?: unknown[]
+  preferences?: Record<string, unknown>
+}
+
+export interface BrandClanData extends BrandBible {
+  kit: {
+    version: number
+    published?: { by?: string; at?: string }
+    changelog?: { version: number; at: string; by: string; from: BrandFrom; summary: string; changes?: BrandChange[] }[]
+  }
+}
+
+export interface BrandDraft {
+  based_on: number
+  from: BrandFrom
+  started_by: string
+  started_at: string
+  edited_by: string[]
+  edited_at: string
+  candidate: BrandBible
+  changes: BrandChange[]
+}
+
+export interface BrandPending {
+  from_version: number
+  at: string
+  by: string
+  from: BrandFrom
+  source: BrandSource | null
+  candidate: BrandBible
+  changes: BrandChange[]
+}
+
+/** One Brand Clan, opened (`get`; any other op that answers a Brand Clan). */
+export interface BrandClanView {
+  document_id: string
+  path: string
+  client: ClientRef | null
+  name: string
+  note: string | null
+  version: number
+  default: boolean
+  readonly: boolean
+  shown: { version: number; state: 'published' | 'draft' | 'pending' }
+  data: BrandClanData
+  draft: BrandDraft | null
+  pending: BrandPending | null
+  used_by: { path: string; title: string; app_id: string | null; held: number | null; behind: boolean }[]
+}
+
+export interface BrandClanSummary {
+  document_id: string
+  path: string
+  name: string
+  note: string | null
+  version: number
+  default: boolean
+  updated_at: string
+  palette: string[]
+  logo: string | null
+  source: { file: string } | null
+  pending: { from_version: number; changes: number; at: string; by: string; file: string | null } | null
+  draft: { based_on: number; changes: number; by: string | null; at: string } | null
+}
+
+/** Work whose frozen Brand Clan is older than the Brand Clan's published version: what the Update chip reads. */
+export interface BrandBehind {
+  path: string
+  title: string
+  app_id: string | null
+  brand_clan: string
+  brand_name: string
+  held: number
+  current: number
+}
+
+export interface BrandClanList { default: string | null; items: BrandClanSummary[]; behind: BrandBehind[] }
+
+export interface BrandHistoryEntry {
+  version: number
+  state: 'published' | 'draft'
+  at: string
+  by: string
+  from: BrandFrom
+  summary: string
+  changes: BrandChange[]
+}
+
+/** The operations of `napkin_host::brand_clan::call`, by the names the contract gives them. */
+export type BrandOp =
+  | 'list' | 'create' | 'default.set' | 'get' | 'history'
+  | 'draft.save' | 'draft.start' | 'draft.discard' | 'publish'
+  | 'proposal.set' | 'proposal.accept' | 'proposal.keep' | 'work.update' | 'asset.put'
 
 /** What a person may change on a client. */
 export interface ClientPatch {
@@ -184,6 +328,26 @@ export interface LibraryItem {
   last_editor?: string
   /** Middleware jobs on it the host has not seen finish: the shell polls each (`settleJob`). */
   jobs?: string[]
+}
+
+/** One deleted document, as the client's Trash lists it (`GET /trash`; production-clan-app.md 8a). The details are what it said when it was deleted, and are null for one deleted before they were kept. */
+export interface TrashItem {
+  path: string
+  title: string | null
+  app_id: string | null
+  client_id: string | null
+  /** Who deleted it: the signed-in person's name. */
+  by: string | null
+  trashed_at: string
+  restorable_until: string
+}
+
+/** The one Trash for every tool: delete is a move, restore is a move back, for 30 days. There is no permanent delete here. */
+export interface TrashApi {
+  /** Deleted documents, newest first; `client` narrows to one client's. */
+  list(client?: string | null): Promise<TrashItem[]>
+  move(path: string): Promise<void>
+  restore(path: string): Promise<void>
 }
 
 export interface LibraryListing {
@@ -351,6 +515,104 @@ export interface SourceCard extends CiteInfo {
   /** Every review, newest first: what the card folds under Record. */
   history?: SourceReview[]
 }
+
+// ── The Decisions panel's story (features/decisions-panel-plain.clan) ───────
+// Structure and facts from the host; the app writes the sentences.
+
+export type StoryWho = { kind: 'person' | 'agent'; id: string; name: string; you?: boolean }
+export interface StoryPartRef { path: string; label: string }
+
+export interface StoryRow {
+  /** The first decision's id: the key for getStoryRow. */
+  id: string
+  at: string
+  until: string
+  who: StoryWho
+  agent: string
+  kind?: string
+  action: string
+  /** start, answer, lock, unlock, used, edit, agree, disagree, attach, detach, spinoff, extract, capture, score,
+   *  review, questions, draft, rewrite, flag, pass, research, build, finding, other. */
+  step: string
+  n: number
+  tally: Record<string, number>
+  written: number
+  parts: StoryPartRef[]
+  /** Agent rows: earlier agent rows that drafted (0 = the first draft). */
+  run: number
+  text?: string
+  prompt?: boolean
+  flags?: string[]
+  used_in?: string
+  repeats?: number
+}
+
+export interface StoryPart {
+  path: string
+  label: string
+  you: number
+  agents: number
+  flags: number
+  last?: StoryWho
+  last_at?: string
+  now?: string
+  confirm?: boolean
+}
+
+export interface StoryCostLine { name: string; calls: number; usd: number }
+export interface StoryCost {
+  total: number
+  calls: number
+  estimated: boolean
+  by_model: StoryCostLine[]
+  by_step: StoryCostLine[]
+  carried: StoryCostLine[]
+}
+
+export interface StoryLinkDoc { document_id: string; title: string; at?: string }
+
+export interface StoryView {
+  document_id: string
+  version: string
+  lock: DecisionsView['lock']
+  todo: AttentionItem[]
+  /** Oldest first. */
+  rows: StoryRow[]
+  parts: StoryPart[]
+  parts_total: number
+  linked: { from: StoryLinkDoc[]; used: StoryLinkDoc[] }
+  /** Only when the document records spend. */
+  cost?: StoryCost
+  unknown?: string[]
+  problem?: string
+}
+
+export interface StoryStep { at: string; step: string; agent: string; who: StoryWho; n: number; parts: string[]; text?: string }
+export interface StoryChange { path: string; label: string; was: string; now: string; why?: string; same?: boolean }
+export interface StoryRowDetail {
+  steps: StoryStep[]
+  changes: StoryChange[]
+  qa: { q?: string; a: string }[]
+  prompt?: { source: 'brief_input' | 'chat' | 'deck'; text: string; at?: string; cut?: boolean }
+}
+
+export interface StoryPartEvent {
+  at: string
+  row: string
+  who: StoryWho
+  agent: string
+  step: string
+  text?: string
+  because?: string[]
+  ask?: string
+  basis?: string
+  certainty?: [string, string]
+  would_change_if?: string
+  together?: string[]
+  confirm?: boolean
+  same?: boolean
+}
+export interface StoryPartDetail { path: string; label: string; now?: StoryPartEvent; events: StoryPartEvent[] }
 
 export interface DecisionsView {
   document_id: string
@@ -589,17 +851,54 @@ export interface AttachTarget {
   many: boolean
   /** The open document is locked, so a link would be refused. */
   locked: boolean
+  /** The version the open document holds of it, when linked; a newer `version` is what Update takes. */
+  held_version?: number | null
+  /** Its client's default Brand Clan: what new work of that client starts on. */
+  default?: boolean
+  /** A Brand Clan's first colours (at most three, #RRGGBB), for a picker; empty for anything else. */
+  swatches?: string[]
   /** Who it is for, as the library names it (the registry's id and name); null when it has no client. */
   client: { id: string; name: string } | null
 }
 
+/**
+ * What an Update adds to its reply (features/portals-update-feedback.clan): `already` when the
+ * source had not moved (nothing written, 200), else the versions as a person counts them (`from`
+ * → `to`: 1 when made or linked, one more per Update), the source's decisions since the one taken
+ * last (`since`, newest first, backrefs left out) and whether Undo can put it back.
+ */
+export interface UpdateFacts {
+  already?: boolean
+  title?: string
+  /** Already: how many times it was taken (the "vN" it holds). */
+  taken?: number
+  kit_version?: number | null
+  from?: number
+  to?: number
+  decisions_since?: number
+  since?: string[]
+  /** The source's decision taken last before this Update: its story after it is what changed. */
+  last?: string | null
+  undo?: boolean
+}
+
+/** `POST /upstream/undo {decision}`: what the document held before that Update, back. */
+export interface UndoReply {
+  ok: true
+  decision: string
+  action: string
+  undid: string
+  document_id?: string | null
+}
+
 /** `POST /attach`, `/attach/update` or `/attach/detach`: what was written. */
-export interface AttachReply {
+export interface AttachReply extends UpdateFacts {
   ok: true
   verb?: 'attached' | 'updated' | 'replaced'
   decision: string | null
   action: string
   document_id: string
+  version?: string
 }
 
 /** One document related to the open one (`GET /related`). */
@@ -611,7 +910,13 @@ export interface RelatedDoc {
   how: 'made_from' | 'linked' | 'made_into' | 'linked_in'
   noun?: string | null
   taken?: number | null
+  /** A linked kit's (Style Pack, Brand Clan) own published version held, its `kit.version`. */
+  kit_version?: number | null
   status?: UpstreamEntry['status'] | null
+  /** Upstream: how many of its decisions are newer than the one this took last (backrefs left out). */
+  decisions_since?: number | null
+  /** Downstream: when it was last written. */
+  updated_at?: string | null
 }
 
 export interface RelatedView {
@@ -621,16 +926,16 @@ export interface RelatedView {
 }
 
 /** `POST /upstream/update`: the parent's newer version, taken (Contract 4 §5.5, §8.1 item 8). */
-export interface UpstreamUpdateReply {
+export interface UpstreamUpdateReply extends UpdateFacts {
   ok: true
-  /** The one decision written: `update_from_<noun>`. */
-  decision: string
-  action: string
+  /** The one decision written: `update_from_<noun>`; absent when it was current already. */
+  decision?: string
+  action?: string
   /** The parent taken from, and the version taken. */
   document_id: string
   version: string
   /** How many of the parent's decisions were new here. */
-  decisions_taken: number
+  decisions_taken?: number
 }
 
 /**
@@ -654,9 +959,54 @@ export interface HostEvents {
   'clan-patch-saved': { id: string; content: string; path: string }
   /** A document's data changed. `path` names it (`OpenResult.path`); act only on your own. */
   'clan-data-changed': { path: string; [key: string]: unknown }
+  /** A Production job finished while the host settled it; its outcome waits in the project's inbox (production.rs). */
+  'napkin-job-settled': { doc: string; job: string; state?: unknown }
+  // The push events below are napkin-web's own (events.rs, features/catalog-push), not `HostEvent`s: a server
+  // that never sends them leaves the shell polling as it always has.
+  /** Documents of the library were written, trashed, restored or purged (debounced 250 ms): their paths. */
+  'clan-library-changed': { seq: number; gen: number; docs: string[] }
+  /** An app was installed or changed: read `/apps` again. */
+  'apps-changed': Record<string, never>
+  /** The client registry changed: read `/clients` again. */
+  'clients-changed': Record<string, never>
+  /** A Brand Clan published a new kit. `client` is its client's id, or null when it has none. Shell only. */
+  'clan-brand-changed': { client: string | null; document_id: string; kit_version: unknown }
+  /** The server could not replay what this tab missed (a new server, too old an id, lag): read everything again. */
+  'resync': Record<string, never>
 }
 
 export type Unlisten = () => void
+
+/** One document's data facts in a desk answer: its files, its board's counts, its lenses, whether its data is blank. */
+export interface DeskData {
+  path: string
+  version: string
+  /** `manifest.file_count`. */
+  fileCount: number
+  /** `boardCount(data)`. */
+  board: { cards: number; themes: number; greenlit: number }
+  /** Each lens once, in first-named order, from `lenses_run` and `lenses_skipped`. */
+  lenses: { run: string[]; skipped: string[] }
+  /** `productionDataBlank(data)`. */
+  dataBlank: boolean
+}
+
+/** A desk answer whose decision chain read: the facts the desk shows (useDeskFacts). */
+export interface DeskFacts extends DeskData {
+  /** The newest decision not superseded (else the newest); `you` is the shell's to work out from `actor`. */
+  editor: { id: string; kind: string; name: string; actor: string | null; at: string } | null
+  /** `needsOf(view)`. */
+  calls: (AttentionItem & { by?: 'person' | 'agent' })[]
+  /** `thinOf(view.attention)`. */
+  thin: { text: string; kind: 'finding' | 'fact' | 'point' }[]
+  upstreamChanged: { title: string | null; path: string | null } | null
+  locked: boolean
+  canLock: boolean
+  decisions: number
+}
+
+/** One path's desk answer: its facts; its data facts only, when its chain does not read (`problem`); or why it could not be read. */
+export type DeskAnswer = DeskFacts | (DeskData & { problem: string }) | { path: string; error: string }
 
 /**
  * Who this page is signed in as: the actor the host records a person's writes
@@ -672,6 +1022,8 @@ export interface Person {
 
 /** A stored document's own routes (`Host.docOps`), on a token of its own. */
 export interface DocOps {
+  /** The document's manifest as it was opened (its file count says whether anything was added beside the data). */
+  manifest?: ManifestInfo
   decisions(): Promise<DecisionsView>
   related(): Promise<RelatedView>
   upstream(): Promise<UpstreamView>
@@ -717,6 +1069,12 @@ export interface Host {
    * person and why — derived by the host, the same for every app.
    */
   getDecisions(): Promise<DecisionsView>
+  /** The Decisions panel's story: rows and parts, oldest first (`/story`). */
+  getStory(): Promise<StoryView>
+  /** One row's steps, before → after, answers and prompt (`/story/row`). */
+  getStoryRow(id: string): Promise<StoryRowDetail>
+  /** One part's history and why it reads as it does (`/story/part`). */
+  getStoryPart(path: string): Promise<StoryPartDetail>
   /** A person accepts an agent's call ("Looks right"): `/acknowledge`. */
   acknowledge(decision: string): Promise<void>
   /**
@@ -739,6 +1097,10 @@ export interface Host {
   attach(documentId: string): Promise<AttachReply>
   /** Take a linked document's newer version (`POST /upstream/update {document_id}`). */
   updateLinked(documentId: string): Promise<AttachReply>
+  /** Put back what the open document held before the Update `decision` (`POST /upstream/undo`); refused once it was worked on since. */
+  undoUpdate?(decision: string): Promise<UndoReply>
+  /** The story of what the open document was made from or links, only after `since` (`GET /upstream/story`); absent where the story is not served. */
+  getSourceStory?(documentId: string, since?: string): Promise<StoryView>
   /** Let go of a linked document (`POST /attach/detach`). */
   detach(documentId: string): Promise<AttachReply>
   /** What it was made from and links, and what was made from it or links it (`GET /related`). */
@@ -826,12 +1188,33 @@ export interface Host {
   settleJob?(path: string, jobId: string): Promise<unknown>
   /** The client registry. */
   readonly clients: ClientsApi
+  /** Delete and restore any document (the library's Trash). Absent on a host with no server-side library. */
+  readonly trash?: TrashApi
+  /**
+   * One Brand Clan operation (docs/contracts/brand-clan.md section 5). `input`
+   * carries the route's own keys (`client_id`, `path`, `name`, `version`) and
+   * the body; `bytes` is a file for `asset.put`. A refusal rejects with the
+   * host's words.
+   */
+  /** The typed Brand Clan operations (`list`, `get`, `publish`…) over `brandClan`. */
+  readonly brandClans: import('./brandClans').BrandApi
+  brandClan<T>(op: BrandOp, input: Record<string, unknown>, bytes?: Uint8Array): Promise<T>
+  /** An address a picture of a Brand Clan can be shown from (`<img src>`). */
+  brandClanAsset(path: string, name: string): Promise<string>
   /**
    * One stored document's own routes, open or not (the desk's Decisions and
    * its Worth a look read and settle calls across documents with it). Absent
    * on a host with one document at a time.
    */
+  /** A document's data as JSON (napkin-web GET /d/{doc}/data): the Brand Clans section reads research found competitors from it. Absent where the host has no such route. */
+  documentData?(path: string): Promise<{ data: unknown; title?: string }>
   docOps?(path: string): Promise<DocOps>
+  /**
+   * What the desk and the tool pages show of many documents, in one read (`GET /desk?paths=…`, os-layer §12.7):
+   * no frame token, no frame opened. Keyed by path; null when the host has no such route (a server older than
+   * the shell), so the caller reads each document as before. Absent on a host with one document at a time.
+   */
+  desk?(paths: readonly string[]): Promise<Record<string, DeskAnswer> | null>
 
   // ── Branching one document into another app ───────────────────────────────
   /**
@@ -869,4 +1252,10 @@ export interface Host {
     event: K,
     handler: (payload: HostEvents[K]) => void,
   ): Promise<Unlisten>
+  /**
+   * Whether the host's event stream is live and pushing (features/catalog-push): `true` once it is open and the
+   * server's `hello` said `{"push": true}`, `false` when it drops or a later hello says otherwise. Told once at once, then on every change. A
+   * host without it (the desktop, the device) never pushes, and the shell polls.
+   */
+  onStream?(cb: (live: boolean) => void): Promise<Unlisten>
 }

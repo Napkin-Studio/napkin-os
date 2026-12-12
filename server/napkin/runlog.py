@@ -54,12 +54,27 @@ import threading
 import time
 from pathlib import Path
 
-# USD per million tokens (input, output). Estimates: check them against the current price list.
-PRICES = {"claude-opus-4-1": (15.0, 75.0), "claude-opus-4-0": (15.0, 75.0), "claude-opus-4-2": (15.0, 75.0),
-          "claude-opus": (5.0, 25.0), "claude-sonnet-5": (2.0, 10.0), "claude-sonnet": (3.0, 15.0),
-          "claude-haiku": (1.0, 5.0)}
-# Prompt-cache input, as a multiple of the model's input price: a read, and a 5-minute write.
-CACHE_READ, CACHE_WRITE = 0.1, 1.25
+
+def _load_prices():
+    """The ONE price table every Napkin tool reads, engine/prices.json; the image copies it to
+    ../engine/prices.json beside the server (server/Dockerfile). Before 19 Nov 2026 this module kept its own table, which priced
+    Opus 5.5 at 5/25 (through a generic ``claude-opus`` key) and every cache read at 0.1x; the cache read is listed per model now.
+    A missing or broken file prices nothing (price() returns None) and says so once: a run is never stopped by it."""
+    path = Path(os.environ.get("NAPKIN_PRICE_TABLE") or Path(__file__).resolve().parents[2] / "engine" / "prices.json")
+    try:
+        t = json.loads(path.read_text())
+        models = t["models"]
+        return ({k: (float(v[0]), float(v[1])) for k, v in models.items()}, {k: float(v[2]) for k, v in models.items()},
+                float(t["cache_write_mult"]), str(t["version"]))
+    except (OSError, ValueError, KeyError, TypeError, IndexError) as e:
+        print(f"napkin.runlog: no price table at {path} ({type(e).__name__}): model calls are logged unpriced", file=sys.stderr)
+        return {}, {}, 1.25, None
+
+
+# USD per million tokens (input, output), and each model's cache-read price; a 5-minute cache write is CACHE_WRITE x the input price.
+PRICES, CACHE_READ_PRICE, CACHE_WRITE, PRICES_VERSION = _load_prices()
+# The cache-read share of the input price for a key with no listed cache-read price (a NAPKIN_PRICES override given as [in, out]).
+CACHE_READ = 0.1
 
 _cfg = {"dir": None, "bodies": False}
 RESULT_CHARS = 4000  # of each search result's text, with bodies on
@@ -102,21 +117,27 @@ def configure(directory: str | None, bodies: bool = False, prices: str | None = 
     _cfg["bodies"] = bool(bodies)
     if prices:
         try:
-            PRICES.update({k: tuple(v) for k, v in json.loads(prices).items()})
-        except (ValueError, TypeError):
-            print("napkin.runlog: NAPKIN_PRICES is not a JSON object of [in, out]; ignored", file=sys.stderr)
+            for k, v in json.loads(prices).items():
+                PRICES[k] = (float(v[0]), float(v[1]))
+                if len(v) > 2:
+                    CACHE_READ_PRICE[k] = float(v[2])
+                else:
+                    CACHE_READ_PRICE.pop(k, None)
+        except (ValueError, TypeError, IndexError, AttributeError):
+            print("napkin.runlog: NAPKIN_PRICES is not a JSON object of [in, out] or [in, out, cache read]; ignored", file=sys.stderr)
 
 
 def price(model: str | None, tin: int, tout: int, cache_read: int = 0, cache_write: int = 0) -> float | None:
     """`tin` counts every input token; `cache_read` and `cache_write` are the part of it the
-    prompt cache served or stored, priced at their own multiples of the input price."""
+    prompt cache served or stored: a read at the model's listed cache-read price, a write at CACHE_WRITE x its input price."""
     m = _model_name(model)
     best = max((k for k in PRICES if m.startswith(k)), key=len, default=None)
     if best is None:
         return None
     pi, po = PRICES[best]
+    pread = CACHE_READ_PRICE.get(best, pi * CACHE_READ)
     fresh = max(0, tin - cache_read - cache_write)
-    return round((fresh + cache_read * CACHE_READ + cache_write * CACHE_WRITE) / 1e6 * pi + tout / 1e6 * po, 6)
+    return round((fresh * pi + cache_read * pread + cache_write * pi * CACHE_WRITE + tout * po) / 1e6, 6)
 
 
 def _model_name(model: str | None) -> str:
@@ -170,6 +191,7 @@ class RunLog:
         self._busy: dict = {}       # token -> (kind, what, t0): what is in flight now
         self._failed: list = []     # [{stage, error_type, error, cause} | {stage, timed_out}]
         self._ended = False
+        self.on_end = None          # called once, when the job ends (the spend report posts its final figure)
         self.last_progress = time.monotonic()  # the last event that was not a heartbeat
 
     @property
@@ -214,7 +236,8 @@ class RunLog:
         return self.totals.setdefault(s, {"model_calls": 0, "attempts": 0, "in_tokens": 0, "out_tokens": 0,
                                           "model_cost": 0.0, "model_s": 0.0, "searches": 0, "search_cost": 0.0,
                                           "search_s": 0.0, "lookups": 0, "jev_calls": 0, "jev_cost": 0.0,
-                                          "layers_calls": 0, "layers_s": 0.0, "decisions": 0, "errors": 0})
+                                          "layers_calls": 0, "layers_s": 0.0, "decisions": 0, "errors": 0,
+                                          "picture_cost": 0.0})
 
     # -- what is in flight ---------------------------------------------------------------
     @contextlib.contextmanager
@@ -305,8 +328,8 @@ class RunLog:
             failed = [dict(f) for f in self._failed]
         allc = {k: round(sum(t.get(k, 0) for t in tots.values()), 4) for k in
                 ("model_calls", "in_tokens", "out_tokens", "model_cost", "searches", "search_cost", "jev_calls",
-                 "jev_cost", "layers_calls", "layers_s", "decisions", "errors")}
-        allc["cost"] = round(allc["model_cost"] + allc["search_cost"] + allc["jev_cost"], 4)
+                 "jev_cost", "layers_calls", "layers_s", "decisions", "errors", "picture_cost")}
+        allc["cost"] = round(allc["model_cost"] + allc["search_cost"] + allc["jev_cost"] + allc["picture_cost"], 4)
         first = failed[0] if failed else None
         self._write("job_end", state=state, secs=round(time.monotonic() - self.t0, 2), summary=summary,
                     error=error, stages_failed=[f["stage"] for f in failed] or None,
@@ -316,6 +339,11 @@ class RunLog:
             if self._fh is not None:
                 self._fh.close()
                 self._fh = None
+        if self.on_end is not None:
+            try:
+                self.on_end()
+            except Exception:  # noqa: BLE001 - the log never stops a job
+                pass
 
     def lost(self, why: str):
         """The middleware is stopping with this job unfinished: its log ends `lost`, saying where it was."""
@@ -366,6 +394,13 @@ class RunLog:
                               "text": str(r.get("text") or "")[:RESULT_CHARS]} for r in results or []]
                     if _cfg["bodies"] and results else None,
                     result_chars=[len(str(r.get("text") or "")) for r in results] if results is not None else None)
+
+    def picture(self, *, usd, what="pictures"):
+        """Pictures paid for in dollars, not tokens (Ideation's Runway frames): `model` cannot price them, so they are
+        added here, to the stage that was running."""
+        with self._lock:
+            self._tot()["picture_cost"] += float(usd or 0.0)
+        self._write("picture", stage=self.stage_name, what=what, cost=round(float(usd or 0.0), 6), cost_src="reported")
 
     def jev(self, *, check, questions, secs, state_chars, cost, error=None):
         with self._lock:

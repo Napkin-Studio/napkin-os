@@ -116,6 +116,44 @@ fn data_and_patch_events_name_their_document() {
     assert_eq!(resp.events[0].payload()["path"], path.as_str());
 }
 
+// After the shell writes the document outside the app (a link, a client's
+// answer), the frame's bridge reads it again from here before it tells the
+// app (features/shell-change-refreshes-page.clan): the document as it now
+// stands, in the shape a middleware reply's `clan` has.
+#[test]
+fn data_is_the_open_document_as_it_now_stands() {
+    let f = fixture();
+    let before = json(&get(&f, "/data"));
+    assert!(before["data"].get("verdict").is_none());
+    for k in ["id", "revision", "version", "data", "edits"] {
+        assert!(before.get(k).is_some(), "/data carries {k}");
+    }
+
+    let resp = post(
+        &f,
+        "/patch-data",
+        r#"{"patch":{"verdict":"yes"},"agent":"human"}"#,
+    );
+    assert_eq!(resp.status, 200);
+    let after = json(&get(&f, "/data"));
+    assert_eq!(
+        after["data"]["verdict"], "yes",
+        "a write is in the next read"
+    );
+    assert_ne!(after["version"], before["version"], "the version moved on");
+    assert_eq!(after["id"], before["id"]);
+    assert_eq!(
+        Some(after),
+        f.session.document_now(),
+        "the shape a middleware reply's clan has"
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let none = Session::new(Arc::new(FsStore::new(dir.path().to_path_buf())));
+    let resp = handle(&none, &NoConfig, HostRequest::new("/data", "", Vec::new()));
+    assert_eq!(resp.status, 409, "no document open");
+}
+
 #[test]
 fn every_reachable_route_answers_with_cors_open() {
     let f = fixture();
@@ -129,6 +167,7 @@ fn every_reachable_route_answers_with_cors_open() {
         "/capabilities",
         "/spinoff-targets",
         "/upstream",
+        "/data",
     ] {
         let resp = get(&f, path);
         assert_eq!(resp.status, 200, "{path}");
@@ -499,6 +538,7 @@ mod upstream {
 
     use clan_sdk::{ClanFile, DecisionChain, SpinoffSpec};
     use napkin_host::library::{self, Backref};
+    use napkin_host::store::BlobStore as _;
     use napkin_host::{
         dispatch, Actor, Change, Ctx, DocId, DocStore, HostError, HostRequest, HostResponse,
         HostResult, Library, NoConfig, PartStore, Scope, Session, Version,
@@ -515,6 +555,8 @@ mod upstream {
     #[derive(Default)]
     struct MemStore {
         files: Mutex<HashMap<String, Vec<u8>>>,
+        /// A workspace file store, as napkin-web's: an Update keeps its undo copy here.
+        blobs: napkin_host::blobs::testing::MemBlobs,
     }
 
     impl MemStore {
@@ -541,6 +583,9 @@ mod upstream {
                 .unwrap()
                 .insert(change.doc.to_string(), change.bytes.clone());
             Ok(change.archive_version())
+        }
+        fn blobs(&self) -> Option<&dyn napkin_host::store::BlobStore> {
+            Some(&self.blobs)
         }
     }
 
@@ -905,11 +950,60 @@ mod upstream {
     }
 
     #[test]
+    fn a_deck_spun_off_a_brief_is_sent_the_brief_whole_beside_the_index() {
+        // UAT round 4 L2: Continue in -> Deck from a brief built from an empty brief, because the middleware only saw the index.
+        let (store, research, brief) = setup();
+        brief.post(
+            "/patch-data",
+            r#"{"patch":{"objectives":"Sell the starter bottle","mandatories":["End line: 'Refill. Not landfill.' (word for word)"]},"agent":"human"}"#,
+        );
+        install(
+            &*store,
+            "Deck Maker",
+            "ie.napkin.deck-maker",
+            Some(carries(BRIEF)),
+        );
+        let deck = spin(&store, &brief, "ie.napkin.deck-maker");
+        let clan = deck.session.clan_context_for_agent();
+        let index = &clan["data"]["upstream"][&brief.doc];
+        assert!(
+            index.get("objectives").is_none(),
+            "the index stays an index: {index}"
+        );
+        let carried = &clan["brief_upstream"];
+        assert_eq!(carried["id"], brief.doc.as_str(), "{clan}");
+        assert_eq!(carried["data"]["objectives"], "Sell the starter bottle");
+        assert_eq!(
+            carried["data"]["mandatories"][0],
+            "End line: 'Refill. Not landfill.' (word for word)"
+        );
+        // 5-tool run 2026-11-26: the brief's research travels with it, whole, under its own
+        // upstream, so a Confidential mark the brief's chain holds on the research is found.
+        let research_copy = &carried["data"]["upstream"][research.doc.as_str()];
+        assert!(
+            research_copy.is_object() && research_copy.get("direct").is_none(),
+            "the research whole, not its index entry: {carried}"
+        );
+        assert!(
+            brief
+                .session
+                .clan_context_for_agent()
+                .get("brief_upstream")
+                .is_none(),
+            "only a Deck is sent its brief whole"
+        );
+    }
+
+    #[test]
     fn the_agent_is_sent_an_index_of_upstream_not_the_frozen_copy() {
         let (_store, research, brief) = setup();
         let clan = brief.session.clan_context_for_agent();
         let index = &clan["data"]["upstream"][&research.doc];
         assert_eq!(index["direct"], true);
+        assert!(
+            clan.get("production_upstream").is_none(),
+            "only a Production project travels whole"
+        );
         let keys: Vec<&str> = index["keys"]
             .as_array()
             .unwrap()
@@ -1039,6 +1133,7 @@ mod upstream {
         install(&*store, "Brief Maker", BRIEF, Some(carries(RESEARCH)));
         let brief = spin(&store, &research, BRIEF);
         assert_eq!(brief.get("/upstream")["upstream"][0]["locked"], true);
+        assert_eq!(brief.get("/upstream")["upstream"][0]["lock_number"], 1);
 
         // The contest was settled and the findings rejected before the hop;
         // the brief's copies arrive rejected, so nothing is left open.
@@ -1107,6 +1202,44 @@ mod upstream {
         resolve(&brief, "f_01JA0B9Z9Z");
         let up = brief.get("/upstream");
         assert_eq!(up["upstream"][0]["contests"][0]["resolved_here"], true);
+    }
+
+    #[test]
+    fn an_ancestor_further_up_tells_its_own_lock() {
+        // Research locked, then Brief, then Ideation (or a deck) from the brief: the research is not
+        // the direct parent, and its lock must still read as locked (acceptance A11, 2026-11-25).
+        let store = Arc::new(MemStore::default());
+        let research = research(&store);
+        resolve(&research, "f_01JA0B3P4Q");
+        reject_findings(&research);
+        research.post("/approve", "{}");
+        install(&*store, "Brief Maker", BRIEF, Some(carries(RESEARCH)));
+        let brief = spin(&store, &research, BRIEF);
+        install(&*store, "Deck", DECK, Some(carries(BRIEF)));
+        let deck = spin(&store, &brief, DECK);
+        let up = deck.get("/upstream");
+        let entries = up["upstream"].as_array().unwrap();
+        assert_eq!(entries[0]["document_id"], brief.doc);
+        assert_eq!(
+            entries[0]["locked"], false,
+            "the brief was not locked: {up}"
+        );
+        assert_eq!(entries[1]["document_id"], research.doc);
+        assert_eq!(entries[1]["direct"], false);
+        assert_eq!(entries[1]["locked"], true, "{up}");
+        assert!(entries[1]["version"].is_string(), "{up}");
+        // `version` is the content hash; the number a person says ("v1") is lock_number
+        assert_eq!(entries[1]["lock_number"], 1, "{up}");
+        assert!(
+            entries[0]["lock_number"].is_null(),
+            "not locked: no number: {up}"
+        );
+
+        // Not locked, it says so (never missing, never guessed).
+        let (_store, _research, brief) = setup();
+        install(&*_store, "Deck", DECK, Some(carries(BRIEF)));
+        let deck = spin(&_store, &brief, DECK);
+        assert_eq!(deck.get("/upstream")["upstream"][1]["locked"], false);
     }
 
     #[test]
@@ -1263,10 +1396,11 @@ mod upstream {
             "/patch-data",
             r#"{"patch":{"project_name":"Lúnasa"},"agent":"human"}"#,
         );
-        // Nothing moved yet: refused, plainly.
-        let (status, body) = refused(&brief, "/upstream/update");
-        assert_eq!(status, 409, "{body}");
-        assert!(body.contains("has not changed"), "{body}");
+        // Nothing moved yet: it says so, and is no error (features/portals-update-feedback.clan).
+        let reply = brief.post("/upstream/update", "{}");
+        assert_eq!(reply["already"], true, "{reply}");
+        assert_eq!(reply["taken"], 1, "{reply}");
+        assert!(reply["version"].is_string(), "{reply}");
 
         // The brief verifies one finding itself; the research then rejects
         // both.
@@ -1335,9 +1469,68 @@ mod upstream {
             data["projection"]["findings"]["fi_01JA0F3C"]["status"],
             "verified"
         );
-        // Current again; nothing more to take.
+        // Current again; nothing more to take: a second click says so.
         assert_eq!(brief.get("/upstream")["upstream"][0]["status"], "current");
-        assert_eq!(refused(&brief, "/upstream/update").0, 409);
+        let again = brief.post("/upstream/update", "{}");
+        assert_eq!(again["already"], true, "{again}");
+        assert_eq!(again["taken"], 2, "{again}");
+    }
+
+    // Owner 2026-11-26 ("Update refreshes the parent"): a document made with
+    // Continue in holds its parent as what it was made from, not as a link.
+    // The tools' Update buttons call `/attach/update` with the parent's id
+    // (Deck Maker's "Update from Production"); it takes the parent's newer
+    // version the same way `/upstream/update` does, instead of `409 not
+    // linked` (5-tool run, 2026-11-26). An id that is neither the parent nor
+    // linked stays refused.
+    #[test]
+    fn attach_update_takes_the_direct_parent_of_a_continue_in_document() {
+        let (store, research, brief) = setup();
+        let body = json!({ "document_id": research.doc }).to_string();
+        // Nothing moved yet: current already, not refused as not linked.
+        let reply = brief.post("/attach/update", &body);
+        assert_eq!(reply["already"], true, "{reply}");
+
+        resolve(&research, "f_01JA0B9Z9Z");
+        assert_eq!(brief.get("/upstream")["upstream"][0]["status"], "changed");
+        let reply = brief.post("/attach/update", &body);
+        assert_eq!(reply["action"], "update_from_campaign_research", "{reply}");
+        assert_eq!(reply["document_id"], research.doc);
+        let up = brief.get("/upstream");
+        assert_eq!(up["upstream"][0]["how"], "made_from", "{up}");
+        assert_eq!(up["upstream"][0]["status"], "current");
+        let data = brief
+            .session
+            .read(|d| Ok(napkin_host::ops::read::data_json(d)))
+            .unwrap();
+        assert_eq!(
+            data["upstream"][&research.doc]["selection"]["contested"][0]["status"],
+            "resolved"
+        );
+        // A parent is not turned into a link: no `linked` backref is written.
+        assert!(
+            reply["backrefs"].as_array().is_none_or(|b| b.is_empty()),
+            "{reply}"
+        );
+        let rel = research.get("/related");
+        assert!(
+            rel["downstream"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|d| d["how"] != "linked_in"),
+            "{rel}"
+        );
+
+        // Neither the parent nor linked: still refused.
+        let other = Doc::open(
+            &store,
+            library::create_instance(&*store, RESEARCH, Some("Other study".into())).unwrap(),
+        );
+        let body = json!({ "document_id": other.doc }).to_string();
+        let (status, msg) = post_err(&brief, "/attach/update", &body);
+        assert_eq!(status, 409, "{msg}");
+        assert!(msg.contains("not linked"), "{msg}");
     }
 
     #[test]
@@ -1354,6 +1547,159 @@ mod upstream {
         let (status, body) = refused(&brief, "/upstream/update");
         assert_eq!(status, 409);
         assert!(body.contains("locked"), "{body}");
+    }
+
+    fn read_q(d: &Doc, path: &str, query: &str) -> Value {
+        let resp = dispatch(
+            d.session.ctx(),
+            &d.session,
+            &NoConfig,
+            HostRequest::new(path, query, Vec::new()),
+        );
+        assert_eq!(
+            resp.status,
+            200,
+            "{path}?{query}: {}",
+            String::from_utf8_lossy(&resp.body)
+        );
+        serde_json::from_slice(&resp.body).unwrap()
+    }
+
+    // features/portals-update-feedback.clan: an Update says what it took (from, to, the source's
+    // decisions since), What changed reads them from the source's story, and Undo puts back what
+    // the document held while nothing was done to it since.
+    #[test]
+    fn an_update_says_what_it_took_and_undo_puts_it_back_until_work_is_done() {
+        let (store, research, brief) = setup();
+        let last = brief
+            .stored(&store)
+            .manifest()
+            .carried()
+            .unwrap()
+            .last_decision
+            .clone()
+            .unwrap();
+        resolve(&research, "f_01JA0B9Z9Z");
+        let newest = chain(&research.stored(&store)).decisions[0]
+            .id
+            .clone()
+            .unwrap();
+
+        let reply = brief.post("/upstream/update", "{}");
+        assert_eq!(reply["from"], 1, "{reply}");
+        assert_eq!(reply["to"], 2, "{reply}");
+        let since: Vec<&str> = reply["since"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
+        assert_eq!(
+            since.first().copied(),
+            Some(newest.as_str()),
+            "newest first: {reply}"
+        );
+        assert!(!since.contains(&last.as_str()), "{reply}");
+        assert_eq!(reply["decisions_since"], since.len());
+        assert_eq!(reply["undo"], true, "{reply}");
+        let decision = reply["decision"].as_str().unwrap().to_string();
+        assert_eq!(store.blobs.pinned().len(), 1, "the copy is kept, pinned");
+
+        // The source's story since what was taken: only the rows after it, the same from either side.
+        let all = read_q(&research, "/story", "");
+        let after = read_q(&research, "/story", &format!("since={last}"));
+        let rows = after["rows"].as_array().unwrap();
+        assert!(
+            !rows.is_empty() && rows.len() < all["rows"].as_array().unwrap().len(),
+            "{after}"
+        );
+        let via = read_q(
+            &brief,
+            "/upstream/story",
+            &format!("document_id={}&since={last}", research.doc),
+        );
+        assert_eq!(via["rows"], after["rows"]);
+        assert_eq!(post_err(&brief, "/upstream/story", "").0, 400);
+
+        // Undo while nothing was done since: back to the older research, the copy let go.
+        let undone = brief.post(
+            "/upstream/undo",
+            &json!({ "decision": decision }).to_string(),
+        );
+        assert_eq!(undone["undid"], decision.as_str(), "{undone}");
+        assert!(undone.get("blob").is_none(), "{undone}");
+        assert!(store.blobs.pinned().is_empty());
+        assert_eq!(brief.get("/upstream")["upstream"][0]["status"], "changed");
+        let c = chain(&brief.stored(&store));
+        assert!(
+            c.decisions[0].action.starts_with("undo_update_from_"),
+            "{}",
+            c.decisions[0].action
+        );
+        assert!(c
+            .decisions
+            .iter()
+            .all(|d| d.id.as_deref() != Some(decision.as_str())));
+
+        // Updated again, then worked on: Undo is gone, in plain words.
+        let reply = brief.post("/upstream/update", "{}");
+        assert_eq!(
+            reply["from"], 1,
+            "the undone update is not counted: {reply}"
+        );
+        let decision = reply["decision"].as_str().unwrap().to_string();
+        brief.post(
+            "/patch-data",
+            r#"{"patch":{"project_name":"Lúnasa"},"agent":"human"}"#,
+        );
+        let (status, msg) = post_err(
+            &brief,
+            "/upstream/undo",
+            &json!({ "decision": decision }).to_string(),
+        );
+        assert_eq!(status, 409, "{msg}");
+        assert!(msg.contains(library::UNDO_GONE), "{msg}");
+        assert_eq!(post_err(&brief, "/upstream/undo", "{}").0, 400);
+        assert_eq!(
+            post_err(&brief, "/upstream/undo", r#"{"decision":"d_nope"}"#).0,
+            404
+        );
+    }
+
+    #[test]
+    fn a_linked_row_says_how_many_decisions_since_and_its_update_can_be_undone() {
+        let store = Arc::new(MemStore::default());
+        let research = research(&store);
+        install_linking_brief(&*store);
+        let id = library::create_instance(&*store, BRIEF, Some("Spring brief".into())).unwrap();
+        let brief = Doc::open(&store, id);
+        let body = json!({ "document_id": research.doc }).to_string();
+        brief.post("/attach", &body);
+        assert_eq!(brief.get("/related")["upstream"][0]["decisions_since"], 0);
+
+        resolve(&research, "f_01JA0B9Z9Z");
+        let rel = brief.get("/related");
+        let n = rel["upstream"][0]["decisions_since"].as_u64().unwrap();
+        assert!(n >= 1, "{rel}");
+
+        let reply = brief.post("/attach/update", &body);
+        assert_eq!(reply["verb"], "updated", "{reply}");
+        assert_eq!(reply["from"], 1, "{reply}");
+        assert_eq!(reply["to"], 2, "{reply}");
+        assert_eq!(reply["decisions_since"], n, "{reply}");
+        assert_eq!(reply["undo"], true, "{reply}");
+        let again = brief.post("/upstream/update", &body);
+        assert_eq!(again["already"], true, "{again}");
+        assert_eq!(again["taken"], 2, "{again}");
+
+        let decision = reply["decision"].as_str().unwrap();
+        brief.post(
+            "/upstream/undo",
+            &json!({ "decision": decision }).to_string(),
+        );
+        let up = brief.get("/upstream");
+        assert_eq!(up["upstream"][0]["status"], "changed", "{up}");
+        assert_eq!(up["upstream"][0]["taken"], 1, "{up}");
     }
 
     /// Brief Maker as it declares links: research, many at once.
@@ -1395,6 +1741,156 @@ mod upstream {
         )
         .unwrap();
         library::install_app(store, tpl).unwrap();
+    }
+
+    /// An app that takes `accepts` by attach (and, with `spinoff`, by spin-off).
+    fn install_accepting(
+        store: &dyn DocStore,
+        name: &str,
+        app_id: &str,
+        spinoff: Option<SpinoffSpec>,
+        accepts: &[&str],
+    ) {
+        let base = ClanFile::from_bytes(
+            clan_sdk::create(clan_sdk::CreateOptions {
+                title: name.into(),
+                brief: "fixture".into(),
+                document_type: None,
+                no_render: false,
+                schema: None,
+            })
+            .unwrap(),
+        )
+        .unwrap();
+        let tpl = clan_sdk::make_template(
+            &base,
+            clan_sdk::AppInfo {
+                home: None,
+                name: name.into(),
+                app_id: app_id.into(),
+                version: "0.6.0".into(),
+                icon: None,
+                entry: "human/index.html".into(),
+                schema: Some("agent/output-schema.json".into()),
+                prompt_templates: vec![],
+                data_seed: None,
+                spinoff,
+                attach: Some(clan_sdk::AttachSpec {
+                    accepts: accepts.iter().map(|a| a.to_string()).collect(),
+                    ..Default::default()
+                }),
+            },
+            clan_sdk::MakeTemplateOptions::default(),
+        )
+        .unwrap();
+        library::install_app(store, tpl).unwrap();
+    }
+
+    // Brand Clan phase 2 (d): an Ideation document's engine is sent the client's Brand Clan it holds,
+    // attached on the document or carried down from the brief by spin-off; none, nothing. (Written for
+    // Territories, removed in features/territories-removal.clan.)
+    #[test]
+    fn an_ideation_document_is_sent_the_brand_clan_it_holds() {
+        const BRAND: &str = "ie.napkin.brand";
+        const IDEATION: &str = "ie.napkin.ideation";
+        let store = Arc::new(MemStore::default());
+        install(&*store, "Brand Clan", BRAND, None);
+        let id = library::create_instance(&*store, BRAND, Some("Original".into())).unwrap();
+        let brand = Doc::open(&store, id);
+        brand.post(
+            "/patch-data",
+            r##"{"patch":{"name":"Original","kit":{"version":2},"visual":{"colours":[{"id":"c1","name":"Red","hex":"#E30613","role":"accent"}]},"imagery":{"style":"warm daylight","bans":["mascots"]}},"agent":"human"}"##,
+        );
+
+        // attached on the Ideation document itself (the client's default, started on)
+        install_accepting(&*store, "Ideation", IDEATION, None, &[BRAND]);
+        let id = library::create_instance(&*store, IDEATION, Some("Board".into())).unwrap();
+        let terr = Doc::open(&store, id);
+        assert!(terr
+            .session
+            .clan_context_for_agent()
+            .get("brand_clan")
+            .is_none());
+        terr.post("/attach", &json!({ "document_id": brand.doc }).to_string());
+        let ctx = terr.session.clan_context_for_agent();
+        let b = &ctx["brand_clan"];
+        assert_eq!(b["document_id"], brand.doc, "{ctx}");
+        assert_eq!(b["version"], 2);
+        assert_eq!(b["data"]["imagery"]["bans"][0], "mascots");
+        // The linked chip says the version held (v2), not how many times it was taken (UAT 5-tool run, 2026-11-26).
+        let rel = terr.get("/related");
+        assert_eq!(rel["upstream"][0]["kit_version"], 2, "{rel}");
+        assert_eq!(rel["upstream"][0]["taken"], 1, "{rel}");
+        assert!(
+            ctx.get("carried_upstream")
+                .map_or(true, |c| c.get(&brand.doc).is_none()),
+            "a kit still stays out of carried_upstream"
+        );
+
+        // carried down from the brief that held it
+        install_accepting(&*store, "Brief Maker", BRIEF, None, &[BRAND]);
+        let id = library::create_instance(&*store, BRIEF, Some("Spring brief".into())).unwrap();
+        let brief = Doc::open(&store, id);
+        brief.post(
+            "/patch-data",
+            r#"{"patch":{"background":"Sales are flat."},"agent":"human"}"#,
+        );
+        brief.post("/attach", &json!({ "document_id": brand.doc }).to_string());
+        install_accepting(
+            &*store,
+            "Ideation",
+            IDEATION,
+            Some(carries(BRIEF)),
+            &[BRAND],
+        );
+        let terr = spin(&store, &brief, IDEATION);
+        assert_eq!(
+            terr.session.clan_context_for_agent()["brand_clan"]["document_id"],
+            brand.doc
+        );
+    }
+
+    // Ideation (docs/contracts/ideation.md): spun off a brief that holds the client's Brand Clan, its engine is sent
+    // that Brand Clan and the brief whole.
+    #[test]
+    fn an_ideation_document_is_sent_the_brand_clan_and_the_brief_it_carries() {
+        const BRAND: &str = "ie.napkin.brand";
+        const IDEATION: &str = "ie.napkin.ideation";
+        let store = Arc::new(MemStore::default());
+        install(&*store, "Brand Clan", BRAND, None);
+        let id = library::create_instance(&*store, BRAND, Some("Original".into())).unwrap();
+        let brand = Doc::open(&store, id);
+        brand.post(
+            "/patch-data",
+            r##"{"patch":{"name":"Original","kit":{"version":2},"imagery":{"style":"warm daylight","bans":["mascots"]}},"agent":"human"}"##,
+        );
+        install_accepting(&*store, "Brief Maker", BRIEF, None, &[BRAND]);
+        let id = library::create_instance(&*store, BRIEF, Some("Spring brief".into())).unwrap();
+        let brief = Doc::open(&store, id);
+        brief.post(
+            "/patch-data",
+            r#"{"patch":{"background":"Sales are flat."},"agent":"human"}"#,
+        );
+        brief.post("/attach", &json!({ "document_id": brand.doc }).to_string());
+        install_accepting(
+            &*store,
+            "Ideation",
+            IDEATION,
+            Some(carries(BRIEF)),
+            &[BRAND],
+        );
+        let board = spin(&store, &brief, IDEATION);
+        let ctx = board.session.clan_context_for_agent();
+        assert_eq!(ctx["brand_clan"]["document_id"], brand.doc, "{ctx}");
+        assert_eq!(ctx["brand_clan"]["data"]["imagery"]["bans"][0], "mascots");
+        assert_eq!(
+            ctx["carried_upstream"][&brief.doc]["background"], "Sales are flat.",
+            "{ctx}"
+        );
+        assert!(
+            ctx["carried_upstream"].get(&brand.doc).is_none(),
+            "a kit stays out of carried_upstream"
+        );
     }
 
     fn post_err(d: &Doc, path: &str, body: &str) -> (u16, String) {
@@ -1466,10 +1962,12 @@ mod upstream {
         assert_eq!(rel["downstream"][0]["title"], "Spring brief");
         assert_eq!(rel["downstream"][0]["noun"], "brief");
 
-        // Not moved yet: an update is refused plainly.
-        let (status, msg) = post_err(&brief, "/attach/update", &body);
-        assert_eq!(status, 409);
-        assert!(msg.contains("has not changed"), "{msg}");
+        // Not moved yet: an update says it is current (200), and writes nothing.
+        let n = chain(&brief.stored(&store)).decisions.len();
+        let reply = brief.post("/attach/update", &body);
+        assert_eq!(reply["already"], true, "{reply}");
+        assert_eq!(reply["taken"], 1, "{reply}");
+        assert_eq!(chain(&brief.stored(&store)).decisions.len(), n);
         // The research moves on: the brief sees it, and takes it.
         resolve(&research, "f_01JA0B9Z9Z");
         assert_eq!(brief.get("/upstream")["upstream"][0]["status"], "changed");
@@ -1561,6 +2059,50 @@ mod upstream {
             "renamed in the registry: {t}"
         );
         assert!(by(&research.doc)["client"].is_null(), "{targets}");
+    }
+
+    // A client's models (features/ideation-fable-consent.clan): read and set from a document of that client, kept on
+    // the client's record with who and when, and sent to the middleware with every request as the host's word.
+    #[test]
+    fn a_clients_fable_setting_is_read_and_set_from_its_document_and_reaches_the_middleware_context(
+    ) {
+        use napkin_host::clients;
+        let store = Arc::new(MemStore::default());
+        install_linking_brief(&*store);
+        let ctx = Ctx::local();
+        let acme = clients::create_client(&*store, &ctx, "Acme", None).unwrap();
+        let id =
+            library::create_instance_for(&*store, BRIEF, Some("Spring brief".into()), Some(&acme))
+                .unwrap();
+        let brief = Doc::open(&store, id);
+
+        let read = brief.get("/client-models");
+        assert_eq!(read["client"]["id"], acme.id.as_str(), "{read}");
+        assert_eq!(
+            read["fable"],
+            json!({ "on": true }),
+            "on until someone turns it off: {read}"
+        );
+        assert_eq!(brief.session.client_models(), json!({ "fable": true }));
+
+        let set = brief.post("/client-models", r#"{"fable":false}"#);
+        assert_eq!(set["fable"]["on"], false, "{set}");
+        assert_eq!(set["fable"]["by"], "human:local");
+        assert!(set["fable"]["at"].as_str().is_some_and(|s| !s.is_empty()));
+        assert!(
+            !clients::get(&*store, &acme.id).unwrap().fable_on(),
+            "kept on the client's record"
+        );
+        assert_eq!(
+            brief.session.client_models(),
+            json!({ "fable": false }),
+            "the middleware reads it"
+        );
+
+        let other = library::create_instance(&*store, BRIEF, Some("No client".into())).unwrap();
+        let none = Doc::open(&store, other).get("/client-models");
+        assert!(none["client"].is_null(), "{none}");
+        assert_eq!(none["fable"]["on"], true);
     }
 
     #[test]
@@ -1709,4 +2251,46 @@ fn a_document_whose_look_alone_changed_is_still_blank() {
     let edit = r#"{"patch":{"insight":"people forget"},"agent":"human","action":"edit field","rationale":""}"#;
     assert_eq!(post(&f, "/patch-data", edit).status, 200);
     assert!(!blank(), "a field is work");
+}
+
+// A dotted append key (`review.edits`) appends to the array inside the object,
+// so two tabs that each send only their new entry keep both (the Deck's edit
+// log: a whole-array write from a stale tab used to drop the other tab's).
+#[test]
+fn patch_data_appends_at_a_dotted_key() {
+    let f = fixture();
+    let path = f.session.current_id().unwrap().as_str().to_string();
+    let data = || -> serde_json::Value {
+        let clan = clan_sdk::ClanFile::from_bytes(std::fs::read(&path).unwrap()).unwrap();
+        let y: serde_yaml::Value =
+            serde_yaml::from_slice(&clan.read_entry("shared/data.yaml").unwrap()).unwrap();
+        serde_json::to_value(y).unwrap()
+    };
+    let write = |id: &str| {
+        let body = format!(
+            r#"{{"patch":{{"review":{{"edits":[{{"id":"{id}"}}],"note":"kept"}}}},"append_keys":["review.edits"],"agent":"human"}}"#
+        );
+        let resp = post(&f, "/patch-data", &body);
+        assert_eq!(resp.status, 200, "{}", String::from_utf8_lossy(&resp.body));
+    };
+    write("ed_a");
+    write("ed_b");
+    // a whole object beside it still merges: review.rewrites is left alone
+    let resp = post(
+        &f,
+        "/patch-data",
+        r#"{"patch":{"review":{"rewrites":[{"id":"rw_1"}]}},"agent":"human"}"#,
+    );
+    assert_eq!(resp.status, 200);
+    write("ed_c");
+    let d = data();
+    let ids: Vec<&str> = d["review"]["edits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["ed_a", "ed_b", "ed_c"]);
+    assert_eq!(d["review"]["rewrites"][0]["id"], "rw_1");
+    assert_eq!(d["review"]["note"], "kept");
 }

@@ -40,9 +40,9 @@ def rubric_criteria() -> list:
 
 
 def _presented(deck) -> list:
-    """Presented slide ids: everything before the Appendix divider (or the trace)."""
-    cut = next((i for i, x in enumerate(deck["order"]) if deck["slides"][x]["type"] in ("appendix", "requirement_trace", "appendix_sources")), len(deck["order"]))
-    return deck["order"][:cut]
+    """Presented slide ids: validate.presented, the one cut every output uses."""
+    from .validate import presented   # noqa: PLC0415
+    return presented(deck)
 
 
 def thinking(deck: dict, F: list) -> dict:

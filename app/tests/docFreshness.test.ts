@@ -16,7 +16,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 import type { LibraryItem } from '../src/host/types.ts'
 import SaveStatus from '../src/components/SaveStatus.tsx'
-import { lastSaved, listedTitle, listedUpdated, othersStamp, savedWords } from '../src/shell/docFreshness.ts'
+import { lastSaved, linksAgain, listedTitle, listedUpdated, othersStamp, savedWords, targetsAgain, type TargetScope } from '../src/shell/docFreshness.ts'
 
 const it = (path: string, updated_at: string, title = path): LibraryItem => ({
   path, app_id: 'ie.napkin.campaign-research', title, updated_at, client: null, run: null,
@@ -63,4 +63,34 @@ test('the saved line is the open document’s own updated_at, never a workspace-
   while (!existsSync(join(dir, 'src', 'components', 'SaveStatus.tsx')) && dirname(dir) !== dir) dir = dirname(dir)
   const src = readFileSync(join(dir, 'src', 'components', 'SaveStatus.tsx'), 'utf8')
   assert.doesNotMatch(src, /host\.on\(|from '\.\.\/host'/)
+})
+
+// features/catalog-push: with push, the side reads follow events. Links and source are read again for any other
+// document's change, as the stamp did; the link targets only for a document of an app it may link.
+const lib = (path: string, app_id: string): LibraryItem => ({ path, app_id, title: path, updated_at: 't', client: null, run: null })
+const items = [lib('r.clan', 'ie.napkin.campaign-research'), lib('b.clan', 'ie.napkin.brief-maker'),
+  lib('bc.clan', 'ie.napkin.brand'), lib('x.clan', 'ie.napkin.ideation')]
+const scope = (over: Partial<TargetScope> = {}): TargetScope => ({ docPath: 'r.clan', accepts: ['ie.napkin.brand'], items, ...over })
+
+test('a Brief made from the open Research in another tab reads its links again, though Research does not link briefs', () => {
+  // The Brief is new to the Research's downstream and in no list the shell holds; the listing already has it.
+  assert.equal(linksAgain(['b.clan'], 'r.clan'), true, '/related and /upstream are read again')
+  assert.equal(targetsAgain(['b.clan'], scope()), false, '/attach-targets is not: a brief is not something it links')
+})
+
+test('links are read again for any other document; never for its own write alone', () => {
+  assert.equal(linksAgain(['r.clan'], 'r.clan'), false, 'its own write is read by its own hooks')
+  assert.equal(linksAgain(['r.clan', 'x.clan'], 'r.clan'), true)
+  assert.equal(linksAgain([], 'r.clan'), false)
+  assert.equal(linksAgain(undefined, 'r.clan'), true, 'an event that names nothing')
+})
+
+test('the link targets are read again for a document of an app it may link, or one the shell cannot place', () => {
+  assert.equal(targetsAgain(['bc.clan'], scope()), true, 'a Brand Clan published')
+  assert.equal(targetsAgain(['x.clan'], scope()), false)
+  assert.equal(targetsAgain(['r.clan'], scope()), false, 'its own write')
+  assert.equal(targetsAgain(['new.clan'], scope()), true, 'a document the listing does not have yet')
+  assert.equal(targetsAgain(['x.clan'], scope({ items: null })), true, 'no listing yet')
+  assert.equal(targetsAgain(undefined, scope()), true)
+  assert.equal(targetsAgain(['bc.clan'], scope({ accepts: [] })), false, 'an app with no attach rules links nothing')
 })

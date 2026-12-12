@@ -20,7 +20,7 @@ path = "src/main.rs"
 napkin-host = { path = "../napkin-host" }
 clan-sdk = { path = "../clan-sdk" }
 axum = { version = "0.8", features = ["macros"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time"] }
 # compression-*: responses gzip/br when the browser accepts them (features/doc-open-speed.clan)
 tower-http = { version = "0.6", features = ["fs", "trace", "cors", "compression-gzip", "compression-br"] }
 serde = { workspace = true }
@@ -40,10 +40,24 @@ argon2 = "0.5"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 # agency logos: the sanitiser keeps svgSanitise.ts's regular expressions (svg_sanitise.rs)
 regex = "1"
+# poison-free locks for the runtime flags and caches (features/phase-0b-gens.clan)
+parking_lot = "0.12"
+# large dynamic bodies are gzipped on the blocking pool, not by the layer on a runtime worker (precompress.rs)
+flate2 = "1"
+# signed frame tokens: HMAC-SHA256 and the key's randomness (tokens.rs; already
+# in the tree through rustls)
+ring = "0.17"
+# the frame cache keeps pages brotli-packed (frame_cache.rs; 9.0 is already in
+# the tree through tower-http's compression-br)
+brotli = "9"
+aws-sigv4 = { version = "1", default-features = false, features = ["sign-http", "http1"] }
+aws-credential-types = { version = "1", default-features = false }
 
 [dev-dependencies]
 tempfile = { workspace = true }
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
-# gunzip bodies in the compression tests
-flate2 = "1"
+# the spin-off tests read the .clan they get (tests/spinoff.rs)
+serde_yaml = { workspace = true }
+# the stub relay in tests/production.rs
+tokio = { version = "1", features = ["net", "time"] }

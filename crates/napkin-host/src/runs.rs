@@ -65,11 +65,49 @@ struct Job {
 #[derive(Default)]
 pub struct RunTracker {
     docs: Mutex<HashMap<DocId, HashMap<String, Job>>>,
+    /// Told the document whose run changed (a job started, moved phase,
+    /// stage or progress, or ended): the web server pushes it to open tabs.
+    observer: std::sync::OnceLock<RunObserver>,
+    /// Moves whenever what the tracker reports could change (a job appears, goes, or changes phase, stage,
+    /// progress or start), never on a poll that only refreshes when a job was heard. A listing cached by it
+    /// is exact (features/phase-0b-gens.clan); the passing of time is [`Self::next_change_at`].
+    gen: std::sync::atomic::AtomicU64,
 }
+
+/// What [`RunTracker::observe`] is given.
+pub type RunObserver = Box<dyn Fn(&DocId) + Send + Sync>;
 
 impl RunTracker {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The tracker's generation (see the field).
+    pub fn gen(&self) -> u64 {
+        self.gen.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn bump(&self) {
+        self.gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// The next moment at which what the tracker reports changes by time alone (a working job goes stale,
+    /// a failure or an unsettled job ages out), if any job is remembered.
+    pub fn next_change_at(&self) -> Option<DateTime<Utc>> {
+        let docs = self.docs.lock().unwrap_or_else(|e| e.into_inner());
+        docs.values()
+            .flat_map(|jobs| jobs.values())
+            .flat_map(|j| {
+                let live = match j.phase {
+                    Phase::Failed => Duration::seconds(FAILED_FOR_SECS),
+                    _ => Duration::seconds(STALE_AFTER_SECS),
+                };
+                let settle = (j.phase != Phase::Failed)
+                    .then(|| j.heard + Duration::seconds(SETTLE_FOR_SECS));
+                [Some(j.heard + live), settle]
+            })
+            .flatten()
+            .min()
     }
 
     /// Note a `napkin.middleware/1` reply for `doc`. A reply with no `job`
@@ -78,63 +116,101 @@ impl RunTracker {
         self.record_at(doc, reply, Utc::now());
     }
 
+    /// Tell `f` every document whose run changes from now on. Set once;
+    /// `false` when an observer was already set.
+    pub fn observe(&self, f: RunObserver) -> bool {
+        self.observer.set(f).is_ok()
+    }
+
+    fn told(&self, doc: &DocId) {
+        if let Some(f) = self.observer.get() {
+            f(doc);
+        }
+    }
+
     pub fn record_at(&self, doc: &DocId, reply: &Value, now: DateTime<Utc>) {
+        if self.record_quietly(doc, reply, now) {
+            self.told(doc);
+        }
+    }
+
+    /// [`Self::record_at`], saying whether what the listing shows changed.
+    fn record_quietly(&self, doc: &DocId, reply: &Value, now: DateTime<Utc>) -> bool {
         let Some(job) = reply.get("job").filter(|j| j.is_object()) else {
-            return;
+            return false;
         };
         let Some(id) = job
             .get("id")
             .and_then(Value::as_str)
             .filter(|s| !s.is_empty())
         else {
-            return;
+            return false;
         };
         let phase = match job.get("state").and_then(Value::as_str) {
             Some("queued" | "running") => Some(Phase::Working),
             Some("needs_input") => Some(Phase::Waiting),
             Some("failed") => Some(Phase::Failed),
-            // Finished: the document shows the result. Drop this job.
-            Some("done") => None,
-            _ => return,
+            // Finished: the document shows the result. Drop this job. A cancelled job is finished too: a person
+            // stopped it and it writes nothing more, so nobody may keep polling it (Territories live test T2,
+            // 2026-11-24: a Stop left the job "working" and the shell's watcher polled it for an hour).
+            Some("done" | "cancelled") => None,
+            _ => return false,
         };
         let mut docs = self.docs.lock().unwrap_or_else(|e| e.into_inner());
         let Some(phase) = phase else {
+            let mut gone = false;
             if let Some(jobs) = docs.get_mut(doc) {
-                jobs.remove(id);
+                if jobs.remove(id).is_some() {
+                    gone = true;
+                    self.bump();
+                }
                 if jobs.is_empty() {
                     docs.remove(doc);
                 }
             }
-            return;
+            return gone;
         };
         let entry = docs.entry(doc.clone()).or_default();
+        let mut changed = false;
         if !entry.contains_key(id) && phase != Phase::Failed {
             // A new job on this document: yesterday's failure is history.
+            let n = entry.len();
             entry.retain(|_, j| j.phase != Phase::Failed);
+            changed |= entry.len() != n;
         }
+        let seen_before = entry
+            .get(id)
+            .map(|b| (b.phase, b.stage.clone(), b.progress, b.since.clone()));
         let progress = job
             .get("progress")
             .and_then(|p| Some((p.get("done")?.as_u64()?, p.get("total")?.as_u64()?)));
         let before = entry.get(id);
-        entry.insert(
-            id.to_string(),
-            Job {
-                phase,
-                stage: job
-                    .get("stage")
-                    .and_then(Value::as_str)
-                    .filter(|s| !s.is_empty())
-                    .map(String::from)
-                    .or_else(|| before.and_then(|b| b.stage.clone())),
-                progress: progress.or_else(|| before.and_then(|b| b.progress)),
-                since: job
-                    .get("started_at")
-                    .and_then(Value::as_str)
-                    .map(String::from)
-                    .or_else(|| before.and_then(|b| b.since.clone())),
-                heard: now,
-            },
-        );
+        let next = Job {
+            phase,
+            stage: job
+                .get("stage")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(String::from)
+                .or_else(|| before.and_then(|b| b.stage.clone())),
+            progress: progress.or_else(|| before.and_then(|b| b.progress)),
+            since: job
+                .get("started_at")
+                .and_then(Value::as_str)
+                .map(String::from)
+                .or_else(|| before.and_then(|b| b.since.clone())),
+            heard: now,
+        };
+        changed |= before.map_or(true, |b| {
+            b.phase != next.phase || b.stage != next.stage || b.progress != next.progress
+        });
+        entry.insert(id.to_string(), next);
+        let now_seen = entry
+            .get(id)
+            .map(|b| (b.phase, b.stage.clone(), b.progress, b.since.clone()));
+        if seen_before != now_seen {
+            self.bump();
+        }
         // Bounded: shed the document heard from least recently.
         while docs.len() > MAX_DOCS {
             let oldest = docs
@@ -146,7 +222,9 @@ impl RunTracker {
                 Some(d) => docs.remove(&d),
                 None => break,
             };
+            self.bump();
         }
+        changed
     }
 
     /// The document's run as of the wall clock, or `None`.
@@ -233,24 +311,46 @@ impl RunTracker {
         ids
     }
 
+    /// The document `id` was last heard on, if the tracker knows the job. A job
+    /// id names one document's job: the settle route refuses it for any other
+    /// (`napkin-web` `api::settle_job`, UAT 2026-12-01).
+    pub fn doc_of(&self, id: &str) -> Option<DocId> {
+        let docs = self.docs.lock().unwrap_or_else(|e| e.into_inner());
+        docs.iter()
+            .find(|(_, jobs)| jobs.contains_key(id))
+            .map(|(d, _)| d.clone())
+    }
+
     /// Forget one job: the middleware no longer knows it (a restart lost
     /// it), so nobody can land it.
     pub fn forget_job(&self, doc: &DocId, id: &str) {
         let mut docs = self.docs.lock().unwrap_or_else(|e| e.into_inner());
+        let mut gone = false;
         if let Some(jobs) = docs.get_mut(doc) {
-            jobs.remove(id);
+            if jobs.remove(id).is_some() {
+                gone = true;
+                self.bump();
+            }
             if jobs.is_empty() {
                 docs.remove(doc);
             }
+        }
+        drop(docs);
+        if gone {
+            self.told(doc);
         }
     }
 
     /// Forget a document (it was deleted). Nothing else needs to.
     pub fn forget(&self, doc: &DocId) {
-        self.docs
+        let removed = self
+            .docs
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remove(doc);
+        if removed.is_some() {
+            self.bump();
+        }
     }
 
     /// How many documents are remembered: what a test reads.
@@ -283,6 +383,54 @@ mod tests {
             job["progress"] = json!({"done": d, "total": n});
         }
         json!({"api": "napkin.middleware/1", "job": job, "change": null})
+    }
+
+    // features/phase-0b-gens.clan: a job_status poll every few seconds must not move the generation, or
+    // the library's 304 path is defeated; a visible change must.
+    #[test]
+    fn the_generation_moves_on_visible_changes_only() {
+        let r = RunTracker::new();
+        let a = doc("a.clan");
+        let g0 = r.gen();
+        r.record_at(&a, &reply("j", "running", Some("drafting"), None), t(0));
+        let g1 = r.gen();
+        assert!(g1 > g0, "a new job is visible");
+        r.record_at(&a, &reply("j", "running", Some("drafting"), None), t(5));
+        assert_eq!(r.gen(), g1, "a poll that changes nothing visible");
+        r.record_at(
+            &a,
+            &reply("j", "running", Some("drafting"), Some((1, 4))),
+            t(10),
+        );
+        let g2 = r.gen();
+        assert!(g2 > g1, "progress is visible");
+        r.record_at(&a, &reply("j", "done", None, None), t(15));
+        let g3 = r.gen();
+        assert!(g3 > g2, "a finished job goes");
+        r.forget_job(&a, "j");
+        assert_eq!(r.gen(), g3, "forgetting nothing changes nothing");
+    }
+
+    #[test]
+    fn the_next_change_is_when_a_working_job_goes_stale() {
+        let r = RunTracker::new();
+        assert_eq!(r.next_change_at(), None);
+        let a = doc("a.clan");
+        r.record_at(&a, &reply("j", "running", None, None), t(0));
+        assert_eq!(r.next_change_at(), Some(t(STALE_AFTER_SECS)));
+    }
+
+    #[test]
+    fn a_job_is_known_on_the_one_document_it_was_heard_on() {
+        let r = RunTracker::new();
+        let (a, b) = (doc("tidewell.clan"), doc("halden.clan"));
+        r.record_at(&b, &reply("job_h", "running", None, None), t(0));
+        r.record_at(&a, &reply("job_t", "failed", None, None), t(0));
+        assert_eq!(r.doc_of("job_h"), Some(b.clone()));
+        assert_eq!(r.doc_of("job_t"), Some(a));
+        assert_eq!(r.doc_of("job_none"), None);
+        r.forget_job(&b, "job_h");
+        assert_eq!(r.doc_of("job_h"), None);
     }
 
     #[test]
@@ -429,6 +577,34 @@ mod tests {
     }
 
     #[test]
+    fn a_cancelled_job_is_finished_it_is_neither_working_nor_unsettled() {
+        let r = RunTracker::new();
+        let d = doc("a.clan");
+        r.record_at(
+            &d,
+            &reply("job_1", "running", Some("run"), Some((0, 5))),
+            t(0),
+        );
+        assert_eq!(r.unsettled_at(&d, t(1)), vec!["job_1"]);
+        r.record_at(
+            &d,
+            &json!({"job": {"id": "job_1", "state": "cancelled"}}),
+            t(2),
+        );
+        assert!(
+            r.unsettled_at(&d, t(3)).is_empty(),
+            "nobody polls a stopped job"
+        );
+        assert!(
+            r.run_at(&d, t(3)).is_none(),
+            "the document is not working any more"
+        );
+        // the retry is a new job, and it alone is live
+        r.record_at(&d, &reply("job_2", "running", Some("run"), None), t(4));
+        assert_eq!(r.unsettled_at(&d, t(5)), vec!["job_2"]);
+    }
+
+    #[test]
     fn a_reply_without_stage_or_progress_keeps_what_was_known() {
         let r = RunTracker::new();
         let d = doc("a.clan");
@@ -463,5 +639,31 @@ mod tests {
         );
         r.forget(&doc(&format!("d{}.clan", MAX_DOCS + 19)));
         assert_eq!(r.len(), MAX_DOCS - 1);
+    }
+
+    #[test]
+    fn the_observer_hears_a_run_change_and_not_a_repeat() {
+        let told = std::sync::Arc::new(Mutex::new(Vec::<String>::new()));
+        let r = RunTracker::new();
+        let t2 = told.clone();
+        assert!(r.observe(Box::new(move |d| t2
+            .lock()
+            .unwrap()
+            .push(d.as_str().to_string()))));
+        let a = doc("a");
+        r.record_at(&a, &reply("j1", "running", Some("search"), None), t(0));
+        r.record_at(&a, &reply("j1", "running", Some("search"), None), t(5)); // the same: quiet
+        r.record_at(
+            &a,
+            &reply("j1", "running", Some("write"), Some((1, 3))),
+            t(9),
+        );
+        r.record_at(&a, &reply("j1", "needs_input", None, None), t(12));
+        r.record_at(&a, &reply("j1", "done", None, None), t(20));
+        r.record_at(&a, &reply("j1", "done", None, None), t(21)); // nothing left to end
+        r.record_at(&a, &reply("j2", "failed", None, None), t(30));
+        r.forget_job(&a, "j2");
+        r.forget_job(&a, "j2");
+        assert_eq!(told.lock().unwrap().len(), 6);
     }
 }

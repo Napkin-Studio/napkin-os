@@ -21,7 +21,7 @@ import time
 
 from ..doc import LENS_TITLES, LENSES, build_materials, ctx_data, ctx_facts, ctx_findings, ctx_sources, decision, \
     field_value, lens_of_key, out_of_use, read_of
-from ..jev import JevError, noul
+from ..jev import JevError, choice, noul
 from ..rules.cite import clean_claim
 from ..rules.figures import ID_IN_TEXT, numbers_in
 from ..util import bad, iso, uid, ulid_like
@@ -30,8 +30,7 @@ from .research import Researcher, validate_research
 
 log = logging.getLogger("napkin.ask")
 
-# jev's "it answers the question" at or above this: no search.
-ANSWERS = 0.6
+# jev's status choice (call 1) says whether to search: anything but answered searches.
 # at most this many web searches for one question
 SEARCHES = 2
 # A person waits on the answer: it is written within ASK_BUDGET_S of the job starting (owner, 2026-11-12:
@@ -40,6 +39,20 @@ SEARCHES = 2
 ASK_BUDGET_S = 150.0
 SEARCH_NEEDS_S = 75.0
 MAX_PINS = 160
+# The search rule (UAT 2026-12-11: an answer that listed what it lacked, jev answered 0.96 but grounded 0.24,
+# ran no search). Besides jev's "not answered", a question searches when its first answer lists something
+# missing or jev's grounded score is under the grounded bar. Both are settings: ask_search_gaps (env
+# NAPKIN_ASK_SEARCH_GAPS, on) and ask_grounded_min (env NAPKIN_ASK_GROUNDED_MIN, 0.5).
+GROUNDED_MIN = 0.5
+# a person's pointer for searching again ("Where else should it look?")
+HINT_CHARS = 300
+# Why something the answer still lacks is missing: only what the run itself shows (owner, 2026-12-03: no claim
+# about where information is or is not available). not_searched comes from the search record; the other two
+# from jev reading what the searches found.
+GAP_CAUSES = ("no_source", "unconfirmed", "not_searched")
+# jev's "the sources say something about it" at or above this: unconfirmed, else no_source
+SPEAKS_TO = 0.5
+EXCERPT_CHARS = 24_000
 
 SYSTEM = """You answer an advertising planner's question about their campaign research, from the pinned
 facts and findings you are given and nothing else. Write one to four plain sentences, each citing the ids
@@ -105,6 +118,36 @@ def check_about(clan: dict, about) -> str | None:
     return about
 
 
+def same_words(question) -> str:
+    """A question as matched against earlier ones: lower case, punctuation and whitespace collapsed."""
+    return re.sub(r"[\W_]+", " ", str(question or "").lower()).strip()
+
+
+def check_again(inp: dict) -> tuple[bool, str | None]:
+    """`again`: search even though the same question searched before and found nothing; `hint`: where else to
+    look, in the person's words (it joins the search's focus)."""
+    again = inp.get("again", False)
+    if not isinstance(again, bool):
+        raise bad("input.again, when given, is true or false")
+    hint = inp.get("hint")
+    if hint is not None and not isinstance(hint, str):
+        raise bad("input.hint, when given, is text: where else to look")
+    hint = re.sub(r"\s+", " ", hint or "").strip()
+    if len(hint) > HINT_CHARS:
+        raise bad(f"input.hint is longer than {HINT_CHARS} characters")
+    return again, hint or None
+
+
+def check_ask_id(clan: dict, ask_id) -> str | None:
+    """`ask_id`, when given, names a question already in the document: asking it again answers it in place."""
+    if ask_id is None:
+        return None
+    asks = ctx_data(clan).get("asks")
+    if not isinstance(ask_id, str) or not isinstance(asks, dict) or not isinstance(asks.get(ask_id), dict):
+        raise bad("input.ask_id, when given, names a question in clan.data.asks")
+    return ask_id
+
+
 def validate(clan: dict, inp: dict) -> tuple[str, str | None, str | None]:
     q = inp.get("question")
     if not isinstance(q, str) or not q.strip():
@@ -120,7 +163,8 @@ def validate(clan: dict, inp: dict) -> tuple[str, str | None, str | None]:
 
 
 class Asker:
-    def __init__(self, doc, base, clan, handler, caps, question, lens, settings, attachments=(), about=None):
+    def __init__(self, doc, base, clan, handler, caps, question, lens, settings, attachments=(), about=None,
+                 aid=None, asked_in=None, again=False, hint=None):
         self.doc, self.base, self.clan, self.handler, self.caps = doc, base, clan, handler, caps
         self.question, self.lens, self.settings = question, lens, settings
         # the fact or finding the question was asked from (checked by validate): first in the evidence
@@ -128,7 +172,62 @@ class Asker:
         self.data = ctx_data(clan)
         # a search reads the documents attached to the campaign too (the host adds their text)
         self.materials, _ = build_materials({"attachments": list(attachments or [])}, self.data)
-        self.aid = ulid_like("ask_", 1, doc, question)
+        self.read = []  # what the searches read: [{title, publisher, url, excerpts}], for the gaps' check
+        # asked again (ask_id), or a question the run found in the prompt: answered in its own record
+        self.aid = aid or ulid_like("ask_", 1, doc, question)
+        prev = (self.data.get("asks") or {}).get(self.aid) if isinstance(self.data.get("asks"), dict) else None
+        # where the question was asked: prompt (the run found it in the person's ask), else a later question
+        self.asked_in = asked_in or (prev.get("asked_in") if isinstance(prev, dict) else None)
+        # searching again (the person asked to, with where else to look): the earlier empty search is no bar
+        self.again, self.hint = bool(again), hint
+        self.search_gaps = bool(getattr(settings, "ask_search_gaps", True))
+        self.grounded_min = float(getattr(settings, "ask_grounded_min", GROUNDED_MIN))
+
+    # -- earlier asks of the same question ---------------------------------------------
+    def same_asks(self):
+        """This document's earlier records of the same question (same words, same lens asked in), newest first."""
+        asks = self.data.get("asks") if isinstance(self.data.get("asks"), dict) else {}
+        words = same_words(self.question)
+        out = []
+        for a in asks.values():
+            if not isinstance(a, dict) or same_words(a.get("question")) != words:
+                continue
+            lens = a["asked_lens"] if "asked_lens" in a else (a.get("lens") if a.get("in_section") else None)
+            if lens == self.lens:
+                out.append(a)
+        return sorted(out, key=lambda a: str(a.get("answered_at") or a.get("asked_at") or ""), reverse=True)
+
+    def empty_before(self):
+        """The newest earlier ask of this question whose searches ran and added no facts:
+        {at, sources, searches}, or None."""
+        for a in self.same_asks():
+            ran = [x for x in a.get("searches") or [] if isinstance(x, dict) and not x.get("skipped")]
+            if ran and not a.get("new_facts"):
+                return {"at": a.get("answered_at") or a.get("asked_at"), "sources": int(a.get("web_sources") or 0),
+                        "searches": len(ran)}
+            if ran:
+                return None  # the newest search on it found something: nothing to hold back
+        return None
+
+    def read_before(self):
+        """The pages earlier searches on this question read (asks[].searches[].urls)."""
+        return list(dict.fromkeys(u for a in self.same_asks() for x in a.get("searches") or []
+                                  if isinstance(x, dict) for u in x.get("urls") or [] if isinstance(u, str)))
+
+    def why_search(self, sentences, missing, j):
+        """The reasons the first answer calls for a search: a subset of not_answered, missing, grounded
+        (with jev), or nothing_said / missing (without it)."""
+        if j is None:
+            return (["nothing_said"] if not sentences else []) + (["missing"] if missing else [])
+        out = ["not_answered"] if j["status"] != "answered" else []
+        if self.search_gaps:
+            out += ["missing"] if missing else []
+            out += ["grounded"] if j["grounded"] < self.grounded_min else []
+        return out
+
+    def focus_for(self, missing=None):
+        base = self.question + (f" Specifically: {'; '.join(missing[:2])}" if missing else "")
+        return base + (f" Look in: {self.hint}" if self.hint else "")
 
     # -- the evidence ------------------------------------------------------------
     def evidence(self, lens, extra=()):
@@ -236,45 +335,130 @@ class Asker:
                       f"{' (published ' + s['published_at'] + ')' if s.get('published_at') else ''}: “{s['quote']}”"
                       for s in fact["sources"] if s.get("quote")]
         state = {"question": self.question, "answer": " ".join(s["text"] for s in sentences), "facts": facts}
-        qs = {"answers": noul("Does the answer answer the question that was asked?",
-                              "It answers the question asked, directly",
-                              "It does not answer it, answers only part of it, or answers a different question"),
+        # jev call 1 (owner, 2026-12-03): which of three the answer is, with a calibrated probability for each
+        qs = {"status": choice("How much of the question does the answer answer?",
+                               {"answered": "It answers the question asked, fully",
+                                "partly": "It answers part of it: some of what was asked is not answered",
+                                "not_answered": "It does not answer it, or answers a different question"}),
               "grounded": noul("Is every statement in the answer supported by the facts listed?",
                                "Every statement rests on the facts listed",
                                "Some statement goes beyond the facts listed")}
         try:
-            return self.caps.jev.ask(state, qs, "ask_research"), None
+            out = self.caps.jev.ask(state, qs, "ask_research")
         except JevError as e:
             return None, str(e)
+        picked, probs = out["status"]
+        return {"status": picked if picked in ("answered", "partly", "not_answered") else "partly",
+                "answers": float(probs.get("answered", 0.0)), "probs": probs, "grounded": out["grounded"]}, None
+
+    def gap_causes(self, missing, searches):
+        """jev call 2, on the final answer only, when it is not answered fully: for each thing still missing,
+        whether the sources the searches read say anything about it. -> ([{text, cause}], why jev was not asked
+        or None, jev's probabilities by item). Nothing about where information exists: only what we read."""
+        ran = [x for x in searches if not x.get("skipped")]
+        if not missing:
+            return [], None, {}
+        if not ran:
+            return [{"text": m, "cause": "not_searched"} for m in missing], None, {}
+        if not any(x.get("sources") for x in ran) or not self.read:
+            return [{"text": m, "cause": "no_source"} for m in missing], None, {}
+        if not self.caps.jev.configured:
+            return [{"text": m, "cause": None} for m in missing], "jev is not configured", {}
+        read, left = [], EXCERPT_CHARS
+        for s in self.read:
+            ex = []
+            for e in s.get("excerpts") or []:
+                if left <= 0:
+                    break
+                ex.append(e[:left])
+                left -= len(ex[-1])
+            read.append({"source": s.get("publisher") or s.get("title") or s.get("url"), "excerpts": ex})
+        state = {"question": self.question, "sources_read": read}
+        qs = {f"m{i}": noul(f"Do these sources say anything about this: {m}?",
+                            "At least one source speaks to it, without stating it fully or clearly enough",
+                            "None of the sources says anything about it") for i, m in enumerate(missing)}
+        try:
+            p = self.caps.jev.ask(state, qs, "ask_gaps")
+        except JevError as e:
+            return [{"text": m, "cause": None} for m in missing], str(e), {}
+        return ([{"text": m, "cause": "unconfirmed" if p[f"m{i}"] >= SPEAKS_TO else "no_source"}
+                 for i, m in enumerate(missing)], None, {m: p[f"m{i}"] for i, m in enumerate(missing)})
 
     # -- the job ---------------------------------------------------------------------
-    def run(self, progress=None):
+    # -- one web search ------------------------------------------------------------------
+    def search_once(self, focus, n, lens, deadline, facts_append=(), skip_urls=()):
+        """The researchers search once with `focus` first, for `lens` in every market. -> what it found:
+        {facts, sources, search (the record's searches entry), decisions, contested, hits}. A search on one
+        question is not the lens's run: its decisions target the ask, never the lens's runs, coverage or gaps."""
+        markets = field_value(self.data, "markets") or []
+        cats = (field_value(self.data, "categories") or [])[:2]
+        here = f"{self.doc}#asks[{self.aid}]"
+        clan_now = dict(self.clan, facts=list(ctx_facts(self.clan)) + list(facts_append))
+        r = Researcher(self.doc, self.base, clan_now, self.handler, self.caps, [lens], markets, cats,
+                       reuse_days=self.settings.reuse_days, concurrency=self.settings.research_concurrency,
+                       seed=f"{self.aid}/{n}", question_first=True, skip_urls=skip_urls)
+        res, rch, hits = r.run(focus=focus, deadline=deadline)
+        read = [{"title": s.get("title"), "publisher": s.get("publisher"), "url": s.get("url"),
+                 "excerpts": list(s.get("excerpts") or [])} for s in r.read_sources]
+        found = rch["facts_append"]
+        urls = [v.get("uri") for v in (res.get("sources") or {}).values() if v.get("uri")]
+        for d in rch["decisions"]:
+            if d.get("action") == "research_run":
+                d["targets"], d["fields_changed"] = [here], ["asks"]
+            elif d.get("action") == "research_merge":
+                d["targets"] = [t for t in d["targets"] if "#selection." not in t] + [here]
+                d["fields_changed"] = ["asks"]
+        search = {"focus": focus[:300], "sources": len(urls), "urls": urls[:8], "facts": len(found)}
+        if r.search_costs:
+            search["cost"] = round(sum(r.search_costs), 4)
+        if r.skipped_urls:  # the port cannot exclude pages: those read before were dropped before pinning
+            search["left_out"] = len(set(r.skipped_urls))
+        return {"facts": found, "sources": rch.get("sources_append") or [],
+                "search": search,
+                "decisions": rch["decisions"],
+                "contested": (rch["data_patch"].get("selection") or {}).get("contested") or [], "hits": hits,
+                "read": read}
+
+    def run(self, progress=None, prefetch=None):
+        """`prefetch`: a search_once that already ran for this question (start_campaign searches early for a
+        question no lens covers); what it found is part of the evidence from the first answer."""
         deadline = time.monotonic() + ASK_BUDGET_S
-        pin_by, fi_by = self.evidence(self.lens)
+        facts_append, sources_append, hits, searches, sel_contested, pre_decisions = [], [], [], [], [], []
+        if prefetch:
+            have = {f.get("id") for f in ctx_facts(self.clan)}
+            facts_append = [f for f in prefetch["facts"] if f["id"] not in have]
+            have_s = set(ctx_sources(self.clan))
+            sources_append = [s for s in prefetch["sources"] if s["id"] not in have_s]
+            searches, sel_contested = [prefetch["search"]], list(prefetch["contested"])
+            pre_decisions, hits = list(prefetch["decisions"]), list(prefetch["hits"])
+            self.read += prefetch.get("read") or []
+        pin_by, fi_by = self.evidence(self.lens, facts_append)
         s1, missing1, lens, topic, dropped1 = self.answer(self.lens, pin_by, fi_by)
         j1, why1 = self.check(s1, pin_by, fi_by)
-        if j1 is not None:
-            search = j1["answers"] < ANSWERS
-        else:
-            search = not s1 or bool(missing1)
+        reasons = self.why_search(s1, missing1, j1)
+        search = bool(reasons)
+        # the same question searched before and found nothing: not again on its own (the person may ask again,
+        # with where else to look)
+        already = self.empty_before() if search and not searches and not self.again else None
+        if already:
+            search = False
+            self.caps.runlog.note("ask_search_held", detail="the same question searched before and found nothing",
+                                  at=already["at"], sources=already["sources"], searches=already["searches"])
         if progress:
             progress(1)
         did_check = uid("d_", self.doc, self.base, "check_answer", self.aid)
-        decisions = [self.check_decision(did_check, s1, missing1, j1, why1, search, lens, dropped1)]
-        facts_append, sources_append, sel_patch, hits, new_ids = [], [], None, [], []
+        decisions = pre_decisions + [self.check_decision(did_check, s1, missing1, j1, why1, search, lens, dropped1,
+                                                         reasons=reasons, already=already)]
+        skip_urls = self.read_before() if search and self.again else []
+        sel_patch, new_ids = None, []
         sentences, missing, j, why, dropped = s1, missing1, j1, why1, dropped1
-        searches = []
         if search:
             # Up to SEARCHES web searches: the question first; then, when the
             # answer is still partial, what it said is missing. The client's
             # documents are not read again here: the research already read
             # them, and what they hold is in the facts the answer starts from.
-            markets = field_value(self.data, "markets") or []
-            cats = (field_value(self.data, "categories") or [])[:2]
-            here = f"{self.doc}#asks[{self.aid}]"
-            sel_contested = []
-            focus = self.question
-            for n in range(SEARCHES):
+            focus = self.focus_for(missing if searches else None)
+            for n in range(len(searches), SEARCHES):
                 left = deadline - time.monotonic()
                 if left < SEARCH_NEEDS_S:
                     # Too little time for a search and an answer after it: answer from what is here.
@@ -283,47 +467,37 @@ class Asker:
                     searches.append({"focus": focus[:300], "sources": 0, "urls": [], "facts": 0,
                                      "skipped": "out of time"})
                     break
-                clan_now = dict(self.clan, facts=list(ctx_facts(self.clan)) + facts_append)
-                r = Researcher(self.doc, self.base, clan_now, self.handler, self.caps, [lens], markets, cats,
-                               reuse_days=self.settings.reuse_days, concurrency=self.settings.research_concurrency,
-                               seed=f"{self.aid}/{n}", question_first=True)
                 # leave time to answer over what it found
-                res, rch, h = r.run(focus=focus, deadline=deadline - 25.0)
-                hits += h
-                found = rch["facts_append"]
-                facts_append += [f for f in found if f["id"] not in {x["id"] for x in facts_append}]
-                sources_append += [s for s in rch.get("sources_append") or [] if s["id"] not in {x["id"] for x in sources_append}]
-                urls = [v.get("uri") for v in (res.get("sources") or {}).values() if v.get("uri")]
-                searches.append({"focus": focus[:300], "sources": len(urls), "urls": urls[:8], "facts": len(found)})
+                got = self.search_once(focus, n, lens, deadline - 25.0, facts_append, skip_urls)
+                self.read += got.get("read") or []
+                hits += got["hits"]
+                facts_append += [f for f in got["facts"] if f["id"] not in {x["id"] for x in facts_append}]
+                sources_append += [s for s in got["sources"] if s["id"] not in {x["id"] for x in sources_append}]
+                searches.append(got["search"])
                 # A search on one question is not the lens's run: the lens's
                 # runs, coverage and gaps stay as they were (what it did not
                 # find is the answer's `missing`). What it found is pinned, and
                 # a value it disagrees on is a contest, as any research's.
-                sel_contested += (rch["data_patch"].get("selection") or {}).get("contested") or []
-                for d in rch["decisions"]:
-                    if d.get("action") == "research_run":
-                        d["targets"], d["fields_changed"] = [here], ["asks"]
-                    elif d.get("action") == "research_merge":
-                        d["targets"] = [t for t in d["targets"] if "#selection." not in t] + [here]
-                        d["fields_changed"] = ["asks"]
-                decisions += rch["decisions"]
+                sel_contested += got["contested"]
+                decisions += got["decisions"]
                 pin_by, fi_by = self.evidence(lens, facts_append)
                 sentences, missing, _, _, dropped = self.answer(lens, pin_by, fi_by)
                 j, why = self.check(sentences, pin_by, fi_by)
-                answered = j["answers"] >= ANSWERS if j is not None else bool(sentences) and not missing
+                answered = j["status"] == "answered" if j is not None else bool(sentences) and not missing
                 if answered or not missing or n + 1 >= SEARCHES:
                     break
-                focus = f"{self.question} Specifically: {'; '.join(missing[:2])}"
-            new_ids = [f["id"] for f in facts_append]
-            search = any(not x.get("skipped") for x in searches)
-            if sel_contested:
-                old = [c for c in (self.data.get("selection") or {}).get("contested") or []
-                       if c.get("id") not in {x["id"] for x in sel_contested}]
-                sel_patch = {"contested": old + list({c["id"]: c for c in sel_contested}.values())}
+                focus = self.focus_for(missing)
+        new_ids = [f["id"] for f in facts_append]
+        search = any(not x.get("skipped") for x in searches)
+        if sel_contested:
+            old = [c for c in (self.data.get("selection") or {}).get("contested") or []
+                   if c.get("id") not in {x["id"] for x in sel_contested}]
+            sel_patch = {"contested": old + list({c["id"]: c for c in sel_contested}.values())}
         if progress:
             progress(2)
         if j is not None:
-            status = "answered" if j["answers"] >= ANSWERS else ("partial" if sentences else "not_found")
+            status = {"answered": "answered", "partly": "partial" if sentences else "not_found",
+                      "not_answered": "not_found"}[j["status"]]
         else:
             status = "answered" if sentences and not missing else ("partial" if sentences else "not_found")
         # asked from a fact or finding: shown under it, in the report only once a person adds it (their write)
@@ -331,7 +505,32 @@ class Asker:
                "lens": lens, "in_section": self.lens is not None,
                "topic": topic, "answer": sentences, "missing": missing, "status": status, "searched": search,
                "new_facts": new_ids, "searches": searches,
-               "web_sources": len({u for x in searches for u in x["urls"]}), "asked_at": iso(), "answered_at": iso()}
+               "web_sources": len({u for x in searches for u in x["urls"]}), "asked_at": iso(), "answered_at": iso(),
+               "asked_lens": self.lens}
+        if search:
+            # searched and added nothing: a gap the page says so about (never written into the brief)
+            rec["found_nothing"] = not new_ids
+            costs = [x["cost"] for x in searches if isinstance(x.get("cost"), (int, float))]
+            if costs:
+                rec["searched_cost"] = round(sum(costs), 4)
+        if already:
+            rec["already_searched"] = already
+        if self.again:
+            rec["again"] = True
+        if self.hint:
+            rec["hint"] = self.hint
+        left_out = sum(int(x.get("left_out") or 0) for x in searches)
+        if left_out:
+            rec["left_out"] = left_out  # pages earlier searches read, dropped from this one's before pinning
+        # jev call 2: why each thing still missing is missing, in what the run itself shows
+        gaps, gaps_why, gaps_p = (self.gap_causes(missing, searches) if status != "answered" else ([], None, {}))
+        if gaps:
+            rec["gaps"] = gaps
+        self._gaps_note = (gaps, gaps_why, gaps_p)
+        if self.asked_in:
+            rec["asked_in"] = self.asked_in
+            if self.asked_in == "prompt":  # the run's own: in the report's Your questions, never under one lens
+                rec["in_report"], rec["in_section"] = True, False
         did = uid("d_", self.doc, self.base, "ask_research", self.aid)
         rec["decision"] = did
         decisions.append(self.answer_decision(did, rec, j, why, dropped, pin_by, fi_by))
@@ -348,7 +547,7 @@ class Asker:
         return result, change, hits
 
     # -- the record ------------------------------------------------------------------------
-    def check_decision(self, did, sentences, missing, j, why, search, lens, dropped):
+    def check_decision(self, did, sentences, missing, j, why, search, lens, dropped, reasons=(), already=None):
         cites = list(dict.fromkeys(c for s in sentences for c in s["cites"]))
         # With no answer yet there is nothing to cite, and a point naming a year or a figure must cite
         # something (UAT round 6: "states a figure and cites nothing" failed the whole ask): it rests on
@@ -356,17 +555,45 @@ class Asker:
         ref = cites or [f"{self.doc}#asks[{self.aid}]"]
         where = LENS_TITLES.get(lens, lens)
         if j is not None:
-            scored = f"jev: answers the question {j['answers']:.2f}, rests on what it cites {j['grounded']:.2f}"
+            scored = (f"jev: {j['status'].replace('_', ' ')} (answers it fully {j['answers']:.2f}), rests on what it "
+                      f"cites {j['grounded']:.2f}")
             because = [rsn.point(scored, ref)]
             basis = f"jev judged whether the answer from the facts already here answers the question ({scored})"
         else:
             because = [rsn.point(f"Not checked by jev: {why}", ref)]
             basis = "without jev, the answer's own list of what is missing decides"
         if missing:
-            because.append(rsn.point(f"What the facts here do not show: {'; '.join(missing)}", ref))
-        rejected = [rsn.rej("answer from the facts already here", "they do not answer it")] if search else \
-            [rsn.rej("search the web", "the facts already here answer it; a search would spend for nothing")]
-        r = rsn.make(f"{'Search' if search else 'No search'} for “{self.question[:100]}” ({where}).", because,
+            because.append(rsn.point(f"The answer lists what the facts here do not show: {'; '.join(missing)}", ref))
+        if j is not None:
+            g = j["grounded"]
+            because.append(rsn.point(
+                f"It rests on what it cites {g:.2f}, {'under' if g < self.grounded_min else 'at or above'} the "
+                f"bar of {self.grounded_min:.2f}" + ("" if self.search_gaps else
+                                                    " (the missing list and this bar are off: jev's status decides)"),
+                ref))
+        said = {"not_answered": "jev says it does not answer the question fully",
+                "missing": "the answer lists something it lacks",
+                "grounded": f"it rests on what it cites less than {self.grounded_min:.2f}",
+                "nothing_said": "nothing could be said from the facts here"}
+        if self.again:
+            because.append(rsn.point("The person asked to search again" +
+                                     (f", looking in: {self.hint}" if self.hint else ""), ref))
+        if already:
+            because.append(rsn.point(
+                f"Asked before at {already['at']}: {already['searches']} search(es) read {already['sources']} "
+                "source(s) and added no facts. It does not search the same question again on its own; the person "
+                "can search again with where else to look", ref))
+            rejected = [rsn.rej("search the web again", "the same search found nothing; it would spend for nothing "
+                                                        "without a new pointer")]
+        elif search:
+            why_now = "; ".join(said[x] for x in reasons) or "the person asked to search again"
+            because.append(rsn.point(f"It searches because {why_now}", ref))
+            rejected = [rsn.rej("answer from the facts already here", why_now)]
+        else:
+            rejected = [rsn.rej("search the web", "the facts already here answer it, list nothing missing and rest on "
+                                                  "what they cite; a search would spend for nothing")]
+        head = "No search (already searched, nothing found)" if already else ("Search" if search else "No search")
+        r = rsn.make(f"{head} for “{self.question[:100]}” ({where}).", because,
                      rsn.certainty("medium" if j is not None else "low", basis),
                      "the person asks for a search, or the question changes", rejected=rejected,
                      attention=f"The cite rule dropped {len(dropped)} sentence(s)." if dropped else None)
@@ -380,10 +607,19 @@ class Asker:
         because = [rsn.point(s["text"], s["cites"]) for s in rec["answer"]] or \
             [rsn.point("Nothing in the facts answers it", rec["new_facts"] or [f"{self.doc}#asks[{self.aid}]"])]
         if j is not None:
-            because.append(rsn.point(f"jev: answers the question {j['answers']:.2f}, rests on what it cites "
-                                     f"{j['grounded']:.2f}", cites))
+            because.append(rsn.point(f"jev: {j['status'].replace('_', ' ')} (answers it fully {j['answers']:.2f}), "
+                                     f"rests on what it cites {j['grounded']:.2f}", cites or [f"{self.doc}#asks[{self.aid}]"]))
         elif rec["answer"]:
             because.append(rsn.point(f"Not checked by jev: {why}", cites))
+        gaps, gaps_why, gaps_p = getattr(self, "_gaps_note", ([], None, {}))
+        if gaps:
+            ref = [f"{self.doc}#asks[{self.aid}]"]
+            said = {"no_source": "no source found", "unconfirmed": "sources found, none confirms it",
+                    "not_searched": "not looked into yet", None: "not checked"}
+            because.append(rsn.point("Still missing: " + "; ".join(
+                f"{g['text']}: {said[g['cause']]}" + (f" (jev {gaps_p[g['text']]:.2f} that a source speaks to it)"
+                                                      if g["text"] in gaps_p else "") for g in gaps)
+                + (f". Not checked by jev: {gaps_why}" if gaps_why else ""), ref))
         rejected = [rsn.rej("state what the facts do not hold",
                             "every sentence cites what it rests on and states no figure it does not hold")]
         if dropped:

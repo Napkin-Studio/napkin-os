@@ -24,6 +24,8 @@ pub mod middleware;
 pub mod office;
 pub mod read;
 pub mod review;
+pub mod story;
+pub mod upgrade;
 
 use serde_json::Value;
 

@@ -1,0 +1,34 @@
+{
+  "contractVersion": "3",
+  "jobId": "job_01K7B00000000000000000RP01",
+  "op": "resize",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "nonce": "n_sizeplan01",
+  "node": { "kind": "format_set", "id": "fset_01K7B00000000000000000FS01" },
+  "parentIds": [],
+  "input": {
+    "image": { "sha256": "sha256:5555555555555555555555555555555555555555555555555555555555555555", "url": "https://cdn.example.org/in/master.png", "mime": "image/png" },
+    "aspect": { "w": 1536, "h": 864 },
+    "delivery": { "width": 1536, "height": 864 },
+    "brief": { "title": "First Light", "spine": { "proposition": "First light, first sip.", "tone": "Warm, quick, a little wry.", "mandatories": ["Show the can"], "donts": ["Don't show alcohol"] } },
+    "context": [
+      { "kind": "brand_rule", "title": "Logo", "text": "Logo: Harbour mark, laid by our engine on every size: plan room for it." },
+      { "kind": "palette", "title": "Harbour · colours", "text": "Accents: Navy #0A1F44, Sand #E8DCC4" },
+      { "kind": "note", "title": "Note", "text": "Keep the morning light; no city skyline." },
+      { "kind": "document", "title": "Media plan", "text": "Six sheets at bus stops near stations." }
+    ],
+    "resize": {
+      "step": "plan",
+      "masterSize": { "w": 1536, "h": 864 },
+      "planner": "fable",
+      "pictures": [
+        { "asset": { "sha256": "sha256:1111111111111111111111111111111111111111111111111111111111111111", "url": "https://cdn.example.org/in/pack.png", "mime": "image/png" }, "role": "product", "label": "The can, front" }
+      ],
+      "sizes": [
+        { "sizeId": "size_01K7B00000000000000000SZ01", "formatId": "uk-96-sheet", "name": "96-sheet", "channel": "ooh",
+          "delivery": { "width": 14400, "height": 3600 }, "safe": { "x": 0.05, "y": 0.08, "w": 0.9, "h": 0.84 },
+          "methods": ["regenerate"], "rule": "regenerate" }
+      ]
+    }
+  }
+}

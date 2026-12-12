@@ -241,6 +241,21 @@ pub async fn dispatch_async(
     dispatch(ctx, session, cfg, req)
 }
 
+/// The answer to an `/api-proxy` call a server ran in halves ([`crate::proxy::proxy_prepare`],
+/// [`crate::proxy::proxy_send`], [`crate::proxy::proxy_finish`]): exactly what [`dispatch_async`] answers.
+#[cfg(feature = "native")]
+pub fn api_proxy_response(
+    session: &Session,
+    result: crate::error::HostResult<(serde_json::Value, Vec<HostEvent>)>,
+) -> HostResponse {
+    let doc = session.current_id();
+    let resp = match result {
+        Ok((v, events)) => HostResponse::json(200, &v).with_events(events),
+        Err(e) => e.into(),
+    };
+    name_document(resp, doc.as_ref())
+}
+
 /// Run a review operation and answer with its reply, fanning out its events.
 fn review(
     session: &Session,
@@ -528,8 +543,55 @@ fn route(ctx: &Ctx, session: &Session, cfg: &dyn HostConfig, req: HostRequest) -
             )
         }),
 
+        // The open document's client's model settings (features/ideation-fable-consent.clan): read them, or, with
+        // `{"fable": bool}` from a person, set them on the client's record (who and when are recorded there). They
+        // cover every document of that client, so they live in the registry, never in this document.
+        "/client-models" => {
+            let body = req.body_json();
+            let Some(client) = session.open_client() else {
+                return HostResponse::json(
+                    200,
+                    &serde_json::json!({ "client": null, "fable": { "on": true } }),
+                );
+            };
+            let rec = match body.get("fable").and_then(|v| v.as_bool()) {
+                None => client,
+                Some(_) if !ctx.actor.is_human() => {
+                    return HostResponse::error(403, "only a person sets a client's models")
+                }
+                Some(on) => {
+                    let patch = crate::clients::ClientPatch {
+                        fable: Some(on),
+                        ..Default::default()
+                    };
+                    match crate::clients::update_client(&**session.store(), ctx, &client.id, patch)
+                    {
+                        Ok(r) => r,
+                        Err(e) => return e.into(),
+                    }
+                }
+            };
+            let fable = match &rec.fable {
+                Some(f) => serde_json::json!({ "on": f.on, "by": f.by, "at": f.at }),
+                None => serde_json::json!({ "on": true }),
+            };
+            HostResponse::json(
+                200,
+                &serde_json::json!({ "client": { "id": rec.id, "name": rec.name }, "fable": fable }),
+            )
+        }
+
         // What changed upstream since this document was spun off — a read,
         // for any actor, locked or not (Contract 4 §8.1, item 6).
+        // The open document as it now stands, in the shape a middleware
+        // reply's `clan` has ({id, revision, version, data, edits}). The
+        // bridge reads it when the shell changed the document outside the
+        // app (a link, a client's answer), so the app's copy is current
+        // before `clan:dataupdated` (features/shell-change-refreshes-page.clan).
+        "/data" => match session.document_now() {
+            Some(clan) => HostResponse::json(200, &clan),
+            None => HostResponse::error(409, "no document is open"),
+        },
         "/upstream" => match session.upstream_as(ctx) {
             Ok(v) => HostResponse::json(200, &v),
             Err(e) => e.into(),
@@ -555,6 +617,36 @@ fn route(ctx: &Ctx, session: &Session, cfg: &dyn HostConfig, req: HostRequest) -
                     if reply["verb"] == "updated" {
                         let source = reply["document_id"].as_str().unwrap_or("").to_string();
                         with_backrefs(session, ctx, reply, &Backref::Linked { source });
+                    }
+                },
+            )
+        }
+
+        // Undo an Update (features/portals-update-feedback.clan): what the document held before
+        // it, back as a new change, while nothing was done since; then the kept copy is let go.
+        "/upstream/undo" => {
+            let decision = req
+                .body_json()
+                .get("decision")
+                .and_then(|x| x.as_str())
+                .unwrap_or("")
+                .to_string();
+            if decision.is_empty() {
+                return HostResponse::error(400, "missing decision");
+            }
+            let store = session.store().clone();
+            review_then(
+                session,
+                ctx,
+                |c, d| crate::library::undo_update(&*store, c, d, &decision),
+                |reply| {
+                    if let (Some(blobs), Some(sha)) = (store.blobs(), reply["blob"].as_str()) {
+                        if let Err(e) = blobs.unpin(sha) {
+                            crate::log::log(&format!("undo: {sha} not unpinned: {e}"));
+                        }
+                    }
+                    if let Some(o) = reply.as_object_mut() {
+                        o.remove("blob");
                     }
                 },
             )
@@ -591,12 +683,25 @@ fn route(ctx: &Ctx, session: &Session, cfg: &dyn HostConfig, req: HostRequest) -
                 session,
                 ctx,
                 |c, d| {
+                    // Owner 2026-11-26, "Update refreshes the parent": a tool's Update on the document it was made
+                    // from (Continue in) takes the parent's newer version, as `/upstream/update` does, not `409 not linked`.
+                    if mode == crate::library::AttachMode::Update
+                        && crate::library::made_from_only(d, &id)
+                    {
+                        return crate::library::update_from_upstream_of(&*store, c, d, Some(&id));
+                    }
+                    if mode == crate::library::AttachMode::Update {
+                        return crate::library::attach_update(&*store, c, d, &id);
+                    }
                     let (change, reply) = crate::library::attach_change(&*store, c, d, &id, mode)?;
                     Ok(crate::ops::Outcome::changed(reply, change))
                 },
                 |reply| {
-                    let source = id.clone();
-                    with_backrefs(session, ctx, reply, &Backref::Linked { source });
+                    // A parent's update is no link: only an attach or a linked update writes a `linked` backref.
+                    if reply.get("verb").is_some() {
+                        let source = id.clone();
+                        with_backrefs(session, ctx, reply, &Backref::Linked { source });
+                    }
                 },
             )
         }
@@ -636,10 +741,62 @@ fn route(ctx: &Ctx, session: &Session, cfg: &dyn HostConfig, req: HostRequest) -
 
         // The decision view the shell's OS layer renders: every decision,
         // newest first, with what needs a person — derived here, not by the app.
-        "/decisions" => match session
-            .read(|d| crate::ops::decisions::decisions_for(d, Some(ctx.actor.as_str())))
-        {
-            Ok(v) => HostResponse::json(200, &serde_json::json!(v)),
+        // The Decisions panel's story (features/decisions-panel-plain.clan):
+        // rows and parts first, each row's and part's detail on request.
+        "/story" => match session.story() {
+            // `?since=<decision id>`: only the rows after it (features/portals-update-feedback.clan).
+            Ok((dv, built)) => HostResponse::json(
+                200,
+                &serde_json::json!(built.for_viewer_since(
+                    &dv,
+                    Some(ctx.actor.as_str()),
+                    query_param(&req.query, "since")
+                        .filter(|s| !s.trim().is_empty())
+                        .as_deref()
+                )),
+            ),
+            Err(e) => e.into(),
+        },
+        // The story of what this was made from or links, for Portals' What changed: a read.
+        "/upstream/story" => {
+            let Some(id) = query_param(&req.query, "document_id").filter(|s| !s.trim().is_empty())
+            else {
+                return HostResponse::error(400, "missing document_id");
+            };
+            let since = query_param(&req.query, "since").filter(|s| !s.trim().is_empty());
+            let store = session.store().clone();
+            match session
+                .read(|d| crate::library::source_story(&*store, ctx, d, &id, since.as_deref()))
+            {
+                Ok(v) => HostResponse::json(200, &v),
+                Err(e) => e.into(),
+            }
+        }
+        "/story/row" => match query_param(&req.query, "id").filter(|r| !r.trim().is_empty()) {
+            None => HostResponse::error(400, "missing id"),
+            Some(id) => match session.story_row(&id, Some(ctx.actor.as_str())) {
+                Ok(Some(d)) => HostResponse::json(200, &serde_json::json!(d)),
+                Ok(None) => HostResponse::error(404, "no such row"),
+                Err(e) => e.into(),
+            },
+        },
+        "/story/part" => match query_param(&req.query, "path").filter(|r| !r.trim().is_empty()) {
+            None => HostResponse::error(400, "missing path"),
+            Some(path) => match session.story() {
+                Ok((dv, built)) => match built.part(&dv, &path, Some(ctx.actor.as_str())) {
+                    Some(d) => HostResponse::json(200, &serde_json::json!(d)),
+                    None => HostResponse::error(404, "no such part"),
+                },
+                Err(e) => e.into(),
+            },
+        },
+
+        "/decisions" => match session.decisions_view() {
+            Ok(v) => {
+                let mut v = (*v).clone();
+                crate::ops::decisions::mark_viewer(&mut v, Some(ctx.actor.as_str()));
+                HostResponse::json(200, &serde_json::json!(v))
+            }
             Err(e) => e.into(),
         },
 
@@ -787,7 +944,13 @@ fn route(ctx: &Ctx, session: &Session, cfg: &dyn HostConfig, req: HostRequest) -
             // genuinely code (e.g. brief-maker's report builder).
             let v = req.body_json();
             let kind = v.get("kind").and_then(|x| x.as_str()).unwrap_or("html");
-            let kind = if kind == "pdf" { "pdf" } else { "html" };
+            // `json` is a data file the app made (Territories' JSON): saved as it is, never printed.
+            let kind = match kind {
+                "pdf" => "pdf",
+                "pptx" => "pptx",
+                "json" => "json",
+                _ => "html",
+            };
             let filename = v
                 .get("filename")
                 .and_then(|x| x.as_str())
@@ -796,10 +959,47 @@ fn route(ctx: &Ctx, session: &Session, cfg: &dyn HostConfig, req: HostRequest) -
             if html.trim().is_empty() {
                 return HostResponse::error(400, "missing html");
             }
+            // A file the app holds as bytes (a deck's PowerPoint): `html` carries
+            // them in base64. The app frame may not download by itself (its
+            // sandbox has no allow-downloads), so the file goes the way the PDF
+            // goes: stashed here, claimed by the shell, saved by the page.
+            // A PDF the app already holds (the deck engine's own, drawn from the
+            // PowerPoint) goes the same way, with `file: true`: it is saved as
+            // it is, never printed again (G3: printing a long web deck in
+            // Chromium ran past its deadline on a small server).
+            let ready_pdf = kind == "pdf" && v.get("file").and_then(|x| x.as_bool()) == Some(true);
+            if kind == "pptx" || ready_pdf {
+                #[cfg(feature = "native")]
+                {
+                    let suffix = if ready_pdf { ".pdf" } else { ".pptx" };
+                    return match crate::export::write_temp_bytes_b64(html, suffix) {
+                        Ok(tmp) => HostResponse::ok_json().with_event(HostEvent::ExportRequest {
+                            kind: kind.to_string(),
+                            filename: filename.to_string(),
+                            tmp_html: tmp,
+                        }),
+                        Err(e) => HostResponse::error(400, &e.message),
+                    };
+                }
+                #[cfg(not(feature = "native"))]
+                {
+                    return HostResponse::json(
+                        200,
+                        &serde_json::json!({
+                            "ok": true, "kind": kind, "filename": filename, "data_b64": html,
+                        }),
+                    );
+                }
+            }
             // Native: stash it and let the shell pick a destination.
             #[cfg(feature = "native")]
             {
-                match write_temp_html(html) {
+                let written = if kind == "json" {
+                    crate::export::write_temp_raw(html, ".json")
+                } else {
+                    write_temp_html(html)
+                };
+                match written {
                     Ok(tmp) => HostResponse::ok_json().with_event(HostEvent::ExportRequest {
                         kind: kind.to_string(),
                         filename: filename.to_string(),

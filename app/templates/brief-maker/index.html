@@ -180,17 +180,6 @@
 .madefrom b{color:var(--ink);font-weight:600}
 .madefrom .linkbtn{padding:2px 0;font-size:13.5px}
 #redraft.armed{border-color:var(--ink);color:var(--ink)}
-  .onbox{position:relative;z-index:2;display:flex;justify-content:center;align-items:flex-end;gap:64px;min-height:200px;padding:0 24px}
-  .onbox .m{position:relative;display:flex;flex-direction:column;align-items:center;border-radius:12px}
-  .onbox .nk-ag{width:67px;height:67px;margin-bottom:-7px}
-  .onbox .first,.onbox .tip{position:absolute;bottom:calc(100% + 8px);z-index:3;width:max-content}
-  .onbox .first{left:-6px;max-width:min(340px,70vw);transition:opacity .15s var(--ease)}
-  .onbox .tip{left:50%;transform:translateX(-50%);max-width:min(260px,62vw);opacity:0;pointer-events:none;transition:opacity .15s var(--ease)}
-  .onbox .tip .say::after{left:calc(50% - 7px)}
-  .onbox .m:last-child .tip{left:auto;right:-6px;transform:none}
-  .onbox .m:last-child .tip .say::after{left:auto;right:22px}
-  .onbox .m:hover .tip,.onbox .m:focus .tip{opacity:1}
-  .onbox:has(.m:not(.lead):hover) .first,.onbox:has(.m:not(.lead):focus) .first{opacity:0}
   /* the box is a card laid on the desk: you write on it */
   .composer{position:relative;display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;background:var(--grain),linear-gradient(180deg,var(--paper),var(--card));border:1px solid var(--line);border-radius:18px;padding:8px 8px 8px 22px;box-shadow:var(--edge-hi),var(--lift);transition:background-color .35s var(--ease),border-color .35s var(--ease),box-shadow .2s var(--ease)}
   .composer:focus-within{border-color:color-mix(in srgb,var(--go) 45%,var(--line));box-shadow:var(--edge-hi),0 0 0 4px color-mix(in srgb,var(--go) 16%,transparent),var(--lift)}
@@ -234,8 +223,6 @@
   .mate .st{display:flex;flex-direction:column;gap:6px;margin-top:10px;font-size:14px;color:var(--muted)}
   .mate .st.ok{color:var(--ok)}
   .mate .st.err{color:var(--create-ink)}
-  .mate .pbar{display:block;height:7px;border-radius:6px;background:var(--tint-2);box-shadow:inset 0 1px 2px rgba(70,50,20,.2);overflow:hidden}
-  .mate .pbar i{display:block;height:100%;background:var(--go);border-radius:6px;transition:width .4s var(--ease)}
   .mate.next{opacity:.75}
   .procActs{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
   .procActs:empty{display:none}
@@ -272,8 +259,6 @@
 
   /* ---------- the brief ---------- */
   #structured{display:none}
-  .docband{padding:22px 24px 22px;display:grid;gap:16px;z-index:1}
-  .dtop{display:flex;align-items:flex-start;gap:12px 18px;flex-wrap:wrap}
   .spacer{flex:1}
   .proj.derived{opacity:.82}
   .dtitle{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;opacity:.6;margin-top:6px}
@@ -284,9 +269,6 @@
   .cli{color:var(--zone-2);font-size:15px;margin-top:6px}
   .cli:empty{display:none}
   /* buttons on the folder: paper tabs laid on the card */
-  .bghost{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;background:var(--grain),linear-gradient(180deg,var(--card),var(--soft));border:1px solid var(--line);color:var(--ink);border-radius:9px;padding:8px 14px;min-height:40px;cursor:pointer;white-space:nowrap;box-shadow:var(--edge-hi),0 1px 1px rgba(70,50,20,.16),0 4px 8px -6px rgba(70,50,20,.4);transition:box-shadow .2s var(--ease),transform .15s var(--ease)}
-  .bghost:hover{box-shadow:var(--edge-hi),var(--lift-sm)}
-  .bghost:active{transform:translateY(1px);box-shadow:inset 0 1px 2px rgba(70,50,20,.2)}
   /* the Brief and Review agents say where the brief stands, from real state */
   .bcrew{display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px 22px}
   .bcrew:empty{display:none}
@@ -295,9 +277,9 @@
   .bcrew .say{flex:1;min-width:0;font-size:14.5px}
   .flag{--ink:var(--create-ink);--plan:var(--create-ink);--plan-eye:var(--create-soft)}
   .linkbtn{font-size:14px;background:none;border:0;padding:8px 0;min-height:40px;color:var(--zone-fg);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-  .ghost,.save-as{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;background:var(--grain),linear-gradient(180deg,var(--card),var(--soft));border:1px solid var(--line);color:var(--text);border-radius:10px;padding:7px 14px;cursor:pointer;white-space:nowrap;box-shadow:var(--edge-hi),0 1px 0 rgba(70,50,20,.14);transition:border-color .2s var(--ease),box-shadow .2s var(--ease),transform .2s var(--ease)}
-  .ghost:hover,.save-as:hover{box-shadow:var(--edge-hi),var(--lift-sm)}
-  .ghost:active,.save-as:active{transform:translateY(1px);box-shadow:inset 0 1px 2px rgba(70,50,20,.2)}
+  .ghost{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;background:var(--grain),linear-gradient(180deg,var(--card),var(--soft));border:1px solid var(--line);color:var(--text);border-radius:10px;padding:7px 14px;cursor:pointer;white-space:nowrap;box-shadow:var(--edge-hi),0 1px 0 rgba(70,50,20,.14);transition:border-color .2s var(--ease),box-shadow .2s var(--ease),transform .2s var(--ease)}
+  .ghost:hover{box-shadow:var(--edge-hi),var(--lift-sm)}
+  .ghost:active{transform:translateY(1px);box-shadow:inset 0 1px 2px rgba(70,50,20,.2)}
   .ghost.big{font-size:15px;padding:11px 20px;min-height:46px}
   /* The sheet: the brief, a page of the pad tucked out from under the
      folder. Lit from the top left, fibres in it, its edges a shade warmer
@@ -307,7 +289,6 @@
     background:var(--grain),radial-gradient(120% 90% at 18% 0%,color-mix(in srgb,var(--paper) 60%,white 40%),transparent 60%),radial-gradient(140% 120% at 50% 40%,transparent 62%,rgba(120,96,56,.07) 100%),linear-gradient(180deg,var(--paper),color-mix(in srgb,var(--paper) 94%,var(--soft-2)));
     box-shadow:0 1px 1px rgba(60,44,20,.08),0 5px 0 -2px var(--soft),0 5px 0 -1px var(--line),0 10px 0 -5px var(--soft-2),0 10px 0 -4px var(--line),0 3px 6px -2px rgba(60,44,20,.10),0 30px 50px -26px rgba(60,44,20,.40);
     transition:background-color .45s var(--ease),border-color .45s var(--ease)}
-  .docband{z-index:1}
   :root[data-color-scheme="dark"] .sheet{background:var(--grain),radial-gradient(120% 90% at 18% 0%,rgba(255,240,215,.05),transparent 60%),linear-gradient(180deg,var(--paper),color-mix(in srgb,var(--paper) 90%,black))}
   @media (prefers-color-scheme:dark){:root:not([data-color-scheme="light"]) .sheet{background:var(--grain),radial-gradient(120% 90% at 18% 0%,rgba(255,240,215,.05),transparent 60%),linear-gradient(180deg,var(--paper),color-mix(in srgb,var(--paper) 90%,black))}}
   #fields .row{border-top-color:color-mix(in srgb,var(--line) 70%,transparent)}
@@ -457,7 +438,6 @@
   .locklist{flex-basis:100%;display:flex;gap:12px;align-items:flex-start;margin-top:10px}
   .locklist .nk-ag{width:25px;height:25px;flex:none}
   .locklist .lb{min-width:0;flex:1;display:grid;gap:8px;font-size:14px}
-  .lkitems{display:flex;flex-wrap:wrap;gap:8px}
   .lkitem{display:inline-flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;min-height:44px;max-width:100%;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--grain),var(--card);color:var(--text);cursor:pointer;font-size:13.5px;line-height:1.3;box-shadow:var(--edge-hi),0 1px 0 rgba(70,50,20,.14);transition:box-shadow .15s var(--ease)}
   .lkitem:hover{box-shadow:var(--edge-hi),var(--lift-sm)}
   .lkitem .k{font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
@@ -468,8 +448,6 @@
   /* A brief started from research: what it carried, and what changed there
      since (the notice on the design tokens, so it reads under a brand's colours) */
   .fromup{width:100%;background:var(--grain),var(--card);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:18px 20px;margin-bottom:26px;display:grid;gap:12px;box-shadow:var(--edge-hi),var(--lift);transition:background-color .35s var(--ease),border-color .35s var(--ease)}
-  .fromup .fu-k{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
-  .fromup .fu-t{font-size:20px;font-weight:700;letter-spacing:-.02em;line-height:1.2}
   .fromup blockquote{margin:0;font-family:var(--fieldFont);font-size:16px;line-height:1.5;border-left:3px solid var(--go);padding-left:12px}
   .fromup .fu-n{font-size:14px;color:var(--muted)}
   .fromup .fu-n b{color:var(--text);font-weight:600}
@@ -480,7 +458,6 @@
   .upnote .m{color:var(--ink2)}
   .upnote details summary{cursor:pointer;min-height:32px;display:flex;align-items:center;font-weight:500}
   .upnote .nk-ag{width:19px;height:19px;flex:none}
-  .footer .save-as{padding:9px 15px}
   .footer .muted{margin-left:4px}
   .status{display:inline-flex;align-items:center;gap:8px}
   .status .nk-ag{width:19px;height:19px}
@@ -499,6 +476,11 @@
   @media (prefers-reduced-motion: reduce){.walker .wk-who,.walker .wk-fig{animation:none}}
   .toast{position:fixed;bottom:calc(22px + var(--clan-bottom,0px));left:50%;transform:translateX(-50%) translateY(20px);background:var(--text);color:var(--bg);padding:10px 18px;border-radius:var(--r-pill);font-size:13px;font-weight:500;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .25s var(--ease),transform .25s var(--ease);z-index:50;max-width:calc(100vw - 32px)}
   .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  .toast.ask{border-radius:14px;max-width:min(640px,calc(100vw - 32px));pointer-events:auto;line-height:1.45}
+  .toast-ask{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .toast-ask .toast-retry{margin-left:0}
+  .toast-ask .toast-retry.first{background:var(--bg);color:var(--text);border-color:var(--bg)}
+  .toast-retry{pointer-events:auto;margin-left:10px;padding:3px 10px;border:1px solid currentColor;border-radius:var(--r-pill);background:transparent;color:inherit;font:inherit;cursor:pointer}
 
   @media (max-width:860px){
     .meet{grid-template-columns:1fr;gap:14px;max-width:560px}
@@ -509,13 +491,10 @@
     .app{padding:12px 16px 90px}
     .hello .h1{font-size:34px}
     .hello .lede{font-size:15.5px}
-    .onbox{gap:40px;min-height:186px;padding:0 8px}
-    .onbox .nk-ag{width:46px;height:46px;margin-bottom:-6px}
     .composer{padding:8px;border-radius:16px}
     .composer textarea{flex-basis:100%;height:78px;min-height:78px;padding:10px 10px 4px;font-size:17px}
     .go{flex:1;padding:14px 16px}
     .chips{padding:0 4px 4px}
-    .docband{padding:18px 16px}
     .sheet{width:calc(100% - 16px);padding:26px 16px 26px}
     .bcrew .pair{flex-basis:100%}
     .tiles{grid-template-columns:1fr 1fr;gap:8px}
@@ -551,24 +530,15 @@
     background:var(--grain),radial-gradient(120% 90% at 18% 0%,color-mix(in srgb,var(--paper) 60%,white 40%),transparent 60%),linear-gradient(180deg,var(--paper),color-mix(in srgb,var(--paper) 94%,var(--soft-2)))!important}
   /* The sheet is A4 wide at every screen size above a phone, so its type does not follow the window. */
   .sheet.a4 .val.spp{font-size:28px}
-  .sheet.a4 .stitle .proj{font-size:38px}
   /* Where the printed page breaks: a guide row before the first part of each new page. */
   .pbreak{grid-column:1 / -1;position:relative;height:30px;margin:6px -64px;pointer-events:none}
   .pbreak::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1.5px dashed color-mix(in srgb,var(--ink3) 55%,transparent)}
   .pbreak span{position:absolute;right:16px;top:50%;transform:translateY(-50%);padding:0 8px;background:var(--paper);font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink3)}
   .sheettab{position:absolute;left:24px;top:-22px;height:22px;padding:4px 12px 0;border:1px solid var(--folder-edge);border-bottom:0;border-radius:4px 4px 0 0;background:var(--folder);color:var(--folder-ink);font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;max-width:60%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
   .sheettab:empty{display:none}
-  .shead{display:flex;align-items:center;gap:14px;padding-bottom:22px;border-bottom:1px solid var(--rule)}
-  .slogos{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
-  .slogos img{height:36px;max-width:120px;object-fit:contain;display:block}
-  .slogos .sep{width:1px;height:28px;background:var(--line)}
-  .slogos .names{font-weight:700;font-size:15.5px;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .sident .ident{color:var(--ink2);font-size:11px}
   .sident .ident svg{width:18px;height:18px}
-  .stitle{padding:22px 0 18px}
   .skick{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink3)}
-  .stitle .proj{display:block;background:none;border:0;box-shadow:none;padding:0;margin-top:6px;font-family:var(--fieldFont);font-weight:600;letter-spacing:-.02em;font-size:clamp(28px,4vw,38px);max-width:none}
-  .stitle .cli{color:var(--ink2)}
   /* the grid */
   .pgrid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:22px;align-items:start;grid-auto-flow:row}
   .pgrid > .sechead{grid-column:1 / -1}
@@ -602,6 +572,10 @@
   /* Confidential (owner, 9 Nov; meaning 13 Nov): a hatch and a tag. Napkin never learns from the part; the client copy shows it. */
   .pgrid > .row.conf{background-image:repeating-linear-gradient(135deg,transparent 0 7px,color-mix(in srgb,var(--ink) 6%,transparent) 7px 8px)}
   .conftag{display:inline-flex;align-items:center;font-family:var(--mono);font-size:9.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;line-height:16px;padding:0 7px;border-radius:var(--r-pill);border:1px solid currentColor;color:var(--ink2);opacity:.85}
+  .sp-asm{margin:8px 0 0;font:400 12.5px/1.45 var(--font-ui);color:var(--nd-muted)}
+  .sp-asm p{margin:0 0 6px}
+  .sp-asm:empty{display:none}
+  .qprio{display:inline-flex;font-family:var(--mono);font-size:9px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;line-height:14px;padding:0 5px;border-radius:var(--r-pill);border:1px solid currentColor;color:var(--ink3);margin-right:4px}
   .sp-acts button.sp-conf[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
   .wtag{position:absolute;right:8px;top:6px;font-family:var(--mono);font-size:10px;color:var(--brief-accent)}
   /* Frame: open (rules between parts) or boxed (each part on its own card) */
@@ -617,9 +591,6 @@
   /* Nothing in the side tab is wider than it: a long chip ("Verified by … · 9 November 2026") wraps. */
   .stab>*{min-width:0}
   .stab .clf-sc-k,.stab .clf-sc-r{white-space:normal;overflow-wrap:anywhere}
-  .tlink{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0;border:0;background:none;color:var(--ink);font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-  .tlink.armed{color:var(--create-ink)}
-  .tsec{display:grid;gap:10px;padding-top:14px;border-top:1px solid var(--rule)}
   .trow{display:flex;align-items:center;gap:10px}
   .pill{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;padding:2px 10px;border-radius:var(--r-pill);background:var(--amber-soft);color:var(--amber-ink)}
   .pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
@@ -663,7 +634,6 @@
   .logo.kit{border-style:dotted}
   .logo.offer{cursor:pointer;color:var(--ink2);font:inherit;font-size:11px}
   .logo.offer:hover,.logo.offer:focus-visible{border-color:var(--ink)}
-  .brandline .bdot{width:10px;height:10px;border-radius:50%;background:var(--brief-accent,var(--sec))}
   @media (max-width:1100px){
     .bdesk{grid-template-columns:minmax(0,1fr)}
     .stab{position:static;max-height:none}
@@ -672,7 +642,6 @@
     /* #sheet only: the printed sheet (and the probe that measures it) stays A4 on a phone. */
     #sheet.a4{padding:28px 18px 32px;min-height:0}
     #sheet.a4 .val.spp{font-size:22px}
-    #sheet.a4 .stitle .proj{font-size:28px}
     .pbreak{margin:6px -18px;grid-row:auto!important}
     /* On a phone the side tab sits under the sheet: the selected part opens over it as a bottom sheet. */
     .selpart:not([hidden]){position:fixed;left:8px;right:8px;bottom:calc(var(--clan-bottom,0px) + 8px);max-height:68vh;overflow:auto;z-index:30;background:var(--card);box-shadow:var(--lift)}
@@ -824,7 +793,7 @@
   .sheet.a4 .pgrid > .row .val > p + p{margin-top:.45em}
   /* Tone: a soft paper tint, or ink with paper words (the mock's .gi.tone-tint and .gi.tone-inverse) */
   .sheet.a4 .pgrid > .row.tone-tint{background-color:color-mix(in srgb,var(--brief-accent) 9%,var(--b-bg))!important;padding-left:16px;padding-right:16px}
-  .sheet.a4 .pgrid > .row.tone-inverse{background-color:var(--b-text)!important;padding-left:18px;padding-right:18px;border-top-color:transparent}
+  .sheet.a4 .pgrid > .row.tone-inverse{background-color:var(--b-text)!important;padding-left:18px;padding-right:18px;border-top-color:transparent;--inv-ink:var(--b-text)}
   .sheet.a4 .pgrid > .row.tone-inverse > *{--b-text:var(--b-bg);--b-muted:color-mix(in srgb,var(--b-bg) 76%,transparent);color:var(--b-bg)}
   .sheet.a4 .pgrid > .row.tone-inverse .lab > span:first-child,.sheet.a4 .pgrid > .row.tone-inverse .conftag{color:var(--b-bg)!important;opacity:.85}
   .sheet.a4 .pgrid > .row.tone-inverse .val li::marker{color:var(--b-bg)}
@@ -900,6 +869,9 @@
   .sheet.a4.frame-boxed .redge{right:-6px;width:12px;z-index:3}
   .sheet.a4.head-tab .pgrid > .row .lab > span:first-child{background:var(--b-text);color:var(--b-bg);padding:6px 12px;font:800 10.5px/1.2 var(--font-ui);letter-spacing:.14em;border-radius:0;position:absolute;top:0;left:0}
   .sheet.a4.head-tab .pgrid > .row{padding-top:40px}
+  /* An inverse part's tab turns over too: paper with ink words, as the grid PDF's .dark .lab. Inside the part
+     --b-text is paper, so the tab takes the ink the part kept (--inv-ink); on --b-text it drew paper on paper. */
+  .sheet.a4.head-tab .pgrid > .row.tone-inverse .lab > span:first-child{background:var(--b-bg);color:var(--inv-ink)!important;opacity:1}
 
   /* ── the side tab (#13.4) ── */
   #structured .stab{position:sticky;top:calc(var(--clan-top,0px) + 12px);display:flex;flex-direction:column;gap:16px;padding:18px;border:1px solid var(--nd-line);border-radius:8px;background:var(--nd-paper);box-shadow:none;color:var(--nd-ink);font:400 15px/1.55 var(--font-ui);max-height:calc(100vh - var(--clan-top,0px) - var(--clan-bottom,0px) - 24px);overflow-y:auto;backdrop-filter:none}
@@ -919,7 +891,7 @@
   /* the state: Brief · chip · version line */
   .b-state{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:12px;border-top:1px solid var(--nd-line)}
   .b-state > b{display:flex;align-items:center;font:700 13.5px var(--font-ui);color:var(--nd-ink)}
-  #structured .b-state .pill,.st-chip{display:inline-flex;align-items:center;margin-left:8px;padding:4px 12px;border-radius:999px;border:0;background:color-mix(in srgb,var(--nd-warn) 16%,transparent);color:var(--nd-warn);font:400 11.5px var(--font-mono);letter-spacing:.12em;text-transform:uppercase;gap:0}
+  #structured .b-state .pill{display:inline-flex;align-items:center;margin-left:8px;padding:4px 12px;border-radius:999px;border:0;background:color-mix(in srgb,var(--nd-warn) 16%,transparent);color:var(--nd-warn);font:400 11.5px var(--font-mono);letter-spacing:.12em;text-transform:uppercase;gap:0}
   :root[data-color-scheme="dark"] #structured .b-state .pill{background:color-mix(in srgb,var(--nd-warn) 22%,transparent)}
   #structured .b-state .pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:7px}
   #structured .b-state .pill.ok{background:var(--nd-ok);color:#fff}
@@ -935,6 +907,11 @@
   #structured .locklist{display:block;margin:0;padding:2px 0 2px 12px;border-left:2px solid var(--nd-warn);font-size:13px;line-height:1.55}
   #structured .locklist > .nk-ag{display:none}
   .b-gate-h{font-weight:600;color:var(--nd-warn);margin-bottom:4px}
+  .lk-acc{display:grid;gap:8px;margin:8px 0 12px}
+  .lk-acc label{display:grid;gap:4px;font-size:12px}
+  .lk-why{width:100%;box-sizing:border-box;min-height:4.6em;resize:vertical;font:inherit;font-size:13px;line-height:1.45;padding:8px 10px;border:1px solid var(--line,#d8d2c6);border-radius:8px;background:var(--bg);color:var(--text)}
+  .lk-left{margin:0;font-size:12.5px;line-height:1.45;color:var(--text)}
+  .b-gate-oq{margin:8px 0 0;font-size:12px}
   .b-gate-l{list-style:none;display:grid;gap:3px;margin:0;padding:0}
   .b-gate-l button{all:unset;cursor:pointer;text-align:left;color:var(--nd-ink-soft);font:400 13px/1.4 var(--font-ui);text-decoration:underline;text-decoration-color:var(--nd-line);text-underline-offset:3px}
   .b-gate-l button:hover{text-decoration-color:currentColor}
@@ -945,7 +922,7 @@
   #structured .reopen .ghost{display:none}
   #structured .reolist{display:grid;gap:6px;margin:0}
   #structured .reolist p{font-size:12.5px;color:var(--nd-muted);line-height:1.45}
-  #structured .reolist .lkitem,.b-lk{display:grid;gap:2px;text-align:left;padding:8px 10px;border:1px solid var(--nd-line);border-radius:6px;background:var(--nd-card);color:var(--nd-ink);cursor:pointer;font:400 13px var(--font-ui)}
+  #structured .reolist .lkitem{display:grid;gap:2px;text-align:left;padding:8px 10px;border:1px solid var(--nd-line);border-radius:6px;background:var(--nd-card);color:var(--nd-ink);cursor:pointer;font:400 13px var(--font-ui)}
   #structured .reolist .lkitem .k{font:600 10px var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--nd-warn)}
   .b-lockacts{display:flex;gap:16px;flex-wrap:wrap}
   /* the brand card */
@@ -953,7 +930,6 @@
   .brand-line b{font-weight:700}
   .brand-line small{display:block;font-size:11.5px;color:var(--nd-muted)}
   .bl-dot{width:12px;height:12px;border-radius:50%;background:var(--brief-accent,#C9462A)}
-  .bl-acts{grid-column:2;display:flex;align-items:center;gap:12px}
   /* made from */
   #structured .madefrom.b-made{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin:0;padding:0 2px;font-size:13px;line-height:1.55;color:var(--nd-muted)}
   .b-made small{flex-basis:100%;font:500 11px var(--font-mono);color:var(--nd-muted)}
@@ -1151,6 +1127,7 @@
   #structured .stab .lock.btn-primary:disabled{opacity:.5;cursor:not-allowed}
   #structured .stab .lock.btn-primary.locked{background:var(--nd-paper);color:var(--nd-ink);border-color:var(--nd-line)}
   .b-lockwhy{font-size:12px;color:var(--nd-muted);text-align:center}
+  .b-lockfirst{justify-self:center;margin-top:6px}
   .b-locked{font:600 13px var(--font-ui);color:var(--nd-ok)}
   #structured .b-lockacts{display:flex;flex-wrap:wrap;gap:6px}
   #structured .b-fold{display:block;padding:0;border:0}
@@ -1320,7 +1297,6 @@
      came with it on a click */
   .paperc .fromup{margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;display:block;color:var(--nd-muted);font-size:13px;line-height:1.55}
   .fromup .fu-body{display:grid;gap:12px;margin-top:12px;padding:14px 16px;border:1px solid var(--nd-line);border-radius:4px;background:var(--nd-card);color:var(--nd-ink);font-size:14px}
-  .fromup .fu-t{font-size:16px}
   /* while the crew work: the same header, compact (the mock's loading step) */
   .ahead.compact{padding:14px 0 12px;align-items:center}
   .ahead.compact .ahead-title{font-size:30px;margin-bottom:0}
@@ -1363,6 +1339,10 @@
   .askq .aq-own{display:flex;gap:6px}
   .askq .aq-own input{flex:1;min-width:0;height:32px;padding:0 10px;border:1px solid var(--nd-line);border-radius:6px;background:var(--nd-paper);color:var(--nd-ink);font:14px var(--font-ui)}
   .askq .aq-note{margin:0;font-size:12.5px;color:var(--nd-muted)}
+.askq .aq-clock{margin:0;font-size:12.5px;color:var(--nd-ink);font-variant-numeric:tabular-nums}
+.scap .procClock{font-size:12.5px;color:var(--nd-muted);font-variant-numeric:tabular-nums}
+.scap .procClock:empty{display:none}
+#genEst{margin-top:8px;text-align:center;color:var(--nd-muted);font-size:12.5px}
   /* intake's few questions before the plan, on the same card (renderAsk) */
   .askq.aq-many{max-height:min(460px,56vh);overflow-y:auto}
   .askq .aq-item{display:grid;gap:4px;padding-top:8px;border-top:1px solid var(--nd-line)}
@@ -1499,26 +1479,28 @@
 
   <!-- PHASE 1 — START: one sheet, one action (the mock's prompt: "Brief prompt: one sheet, one action") -->
   <section class="intake isheet" id="intake">
+    <div class="bcchip-wrap" id="bcChip" hidden data-bc-noun="brief" data-bc-drafted="objectives,audience,single_minded_proposition,background"></div>
     <h2 class="isec" id="introH">What’s the brief?</h2>
     <div class="paperc" id="paperc">
       <div class="fromup" id="fromUp" hidden></div>
       <div class="iarea">
         <div class="plabel"><label for="prompt">Raw notes, client call, or direction</label><span id="wordCount" aria-live="off">0 words</span></div>
-        <textarea id="prompt" class="pta" rows="6" aria-describedby="ledeText" placeholder="Paste what the client said, drop in the call notes, or write what you need…"></textarea>
+        <textarea id="prompt" data-tour="brief.ask" class="pta" rows="6" aria-describedby="ledeText" placeholder="Paste what the client said, drop in the call notes, or write what you need…"></textarea>
         <span class="sr" id="ledeText">Paste the client’s words, or drop in their notes, deck or voice memo.</span>
-        <div class="iex" role="group" aria-labelledby="exLabel"><span id="exLabel">Try an example</span><span id="examples"></span></div>
+        <div class="iex" data-tour="brief.examples" role="group" aria-labelledby="exLabel"><span id="exLabel">Try an example</span><span id="examples"></span></div>
       </div>
       <div class="ifiles" id="filesBox" hidden>
         <div class="plabel"><span>Attached files on the desk</span></div>
         <div class="chips" id="chips"></div>
       </div>
-      <div class="cfoot">
+      <div class="cfoot" data-tour="brief.start">
         <div class="cfoot-l">
           <label class="attach" title="Add the client’s files"><span aria-hidden="true">+</span><span class="sr">Add the client’s files</span><input type="file" class="sr" id="addAny" multiple /></label>
           <span class="cfoot-hint">Drop decks, PDFs, brand books, or voice notes.</span>
         </div>
         <button type="button" class="go" id="genBtn" disabled>Write the brief</button>
       </div>
+      <div class="note" id="genEst">Usually 3 to 6 minutes to write.</div>
       <div class="note" id="intakeStatus" role="status"></div>
       <div class="nomw" id="noMw" hidden></div>
     </div>
@@ -1538,8 +1520,9 @@
             <span class="abadge" id="capAgent" title="You’ll see these agents in every tool, by role. Every part of the brief says which agent wrote it."></span>
             <span class="l1" id="procH"></span>
             <span class="l2 procS" id="procS"></span>
+            <span class="l2 procClock" id="procClock" role="timer" aria-live="off"></span>
           </div>
-          <div class="askq" id="procAsk" role="group" tabindex="-1" hidden></div>
+          <div class="askq" id="procAsk" data-tour="brief.questions" role="group" tabindex="-1" hidden></div>
         </div>
         <div class="rail" id="railR"></div>
       </div>
@@ -1548,7 +1531,7 @@
       <button type="button" class="side-link" id="procBackL">← Back to the ask</button>
       <span class="sp"></span>
       <span class="procActs" id="procActs"></span>
-      <details class="ptiles"><summary id="tilesSum">See each part as it is written</summary><div class="tiles" id="tiles"></div></details>
+      <details class="ptiles"><summary id="tilesSum">Parts written</summary><div class="tiles" id="tiles"></div></details>
     </div>
   </section>
 
@@ -1573,7 +1556,7 @@
         </article>
       </div>
 
-      <aside class="stab" id="stab" aria-label="Booth: the brief’s controls">
+      <aside class="stab" id="stab" data-tour="booth" aria-label="Booth: the brief’s controls">
         <div class="booth-hd"><span class="booth-nm">Booth</span><span class="booth-sp"></span><button type="button" class="booth-hide" data-booth="hide" aria-label="Hide the Booth" aria-expanded="true" aria-controls="stab" aria-keyshortcuts="]">Hide<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg></button></div>
         <div class="side-agent" id="sideAgent" role="status" aria-live="polite" hidden></div>
         <div class="side-stop" id="sideStop" hidden></div>
@@ -1588,10 +1571,11 @@
           <div class="upnote" id="upNote" role="status" hidden></div>
           <div class="locklist" id="lockList" hidden></div>
           <div class="b-lockslot">
-            <button class="lock btn-primary" id="lockBtn" data-act="lock">Lock the brief</button>
+            <button class="lock btn-primary" id="lockBtn" data-tour="lock" data-act="lock">Lock the brief</button>
             <span class="b-lockwhy" id="lockWhy" hidden></span>
+            <button type="button" class="sp-btn b-lockfirst" id="lockFirst" hidden>Go to the first one</button>
             <span class="b-locked" id="lockedBadge" hidden>Locked for handoff</span>
-            <div class="b-lockacts" id="lockActs" hidden>
+            <div class="b-lockacts" id="lockActs" data-tour="brief.after-lock" hidden>
               <button type="button" class="sp-btn b-crbtn" id="crOpen" aria-expanded="false" aria-controls="clientAnswer">Record the client’s answer</button>
               <button type="button" class="sp-btn b-reopen" id="reopenBtn" data-act="reopen" aria-expanded="false" aria-controls="reopenList" title="A part reopens for a change the client asked for; the rest stays locked">Reopen a part…</button>
             </div>
@@ -1601,13 +1585,13 @@
             <section class="b-cr" id="clientAnswer" hidden aria-label="The client’s answer"></section>
           </div>
 
-          <details class="review b-review" id="review" hidden><summary>Review<small id="reviewSum"></small></summary><div id="reviewBody"></div><div class="b-rev-crew"><div class="bcrew" id="crewline" aria-live="polite"></div></div></details>
+          <details class="review b-review" id="review" data-tour="brief.review" hidden><summary>Review<small id="reviewSum"></small></summary><div id="reviewBody"></div><div class="b-rev-crew"><div class="bcrew" id="crewline" aria-live="polite"></div></div></details>
 
           <div class="brand-line" id="brandLine" hidden></div>
           <div class="madefrom b-made" id="madeFrom" hidden></div>
 
           <!-- Set once (owner, 2026-11-11): the brief-wide look and the logos stay low, folded, each with its summary. -->
-          <details class="b-fold look" id="lookFold" aria-label="How the brief looks"><summary>Look<small id="lookSum"></small></summary>
+          <details class="b-fold look" id="lookFold" data-tour="brief.look" aria-label="How the brief looks"><summary>Look<small id="lookSum"></small></summary>
             <div class="b-fold-b">
               <div class="lay-row">
                 <div class="lgrid">
@@ -1626,7 +1610,7 @@
               <button type="button" class="side-link" id="resetLook">Reset look</button>
             </div>
           </details>
-          <details class="b-fold" id="logoFold"><summary>Logos<small id="logoSum"></small></summary>
+          <details class="b-fold" id="logoFold" data-tour="brief.logos"><summary>Logos<small id="logoSum"></small></summary>
             <div class="b-fold-b"><div class="logos" id="logoList"></div></div>
           </details>
           <p class="side-hint" id="sideHint">Click a part to work on it. Double-click to write. Drag ⋮⋮ to move it, its right edge to resize.</p>
@@ -1651,9 +1635,20 @@
   function data(){ return (window.__CLAN__ && window.__CLAN__.data) || {}; }
   function get(p){ return p.split('.').reduce(function(o,k){return (o==null)?undefined:o[k];}, data()); }
   function patch(p,v,opts){ if(window.clan) return window.clan.patchData(p,v,opts||{actor:'human',pinned:false}); }
-  function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+  function esc(s){ return String(s==null?'':s).replace(/[&<>\x22\x27]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
   function arr(v){ return Array.isArray(v)?v:[]; }
-  function assetUrl(n){ return clanScheme+'/assets/'+n; }
+  // An asset's address: each part of its name encoded, so a stored name can never close the attribute it sits in,
+  // and an empty, "." or ".." part is left out (a URL parser reads even "%2E%2E" as ".."), so a name stays in /assets/.
+  function assetUrl(n){ return clanScheme+'/assets/'+String(n==null?'':n).split('/').filter(function(p){ return p&&!/^\.+$/.test(p); }).map(encodeURIComponent).join('/'); }
+  // A link a person can follow: only http, https and mailto. Anything else (javascript:, data:, a bare word) is
+  // printed as words, never as a link (feature brief-lost-drafts, WP01).
+  function safeUrl(u){ u=String(u==null?'':u).trim(); return /^(https?:\/\/|mailto:)[^\s\x22\x27<>]+$/i.test(u)?u:''; }
+  // A picture an export may carry: an inlined image (data:image/…) only. The export is self-contained.
+  function dataImage(u){ u=String(u==null?'':u); return /^data:image\/(png|jpeg|gif|webp|svg\+xml)[;,]/i.test(u)?u:''; }
+  // Every document the Brief exports runs no script of its own. The one script allowed is the OS's legibility
+  // check, which the host splices into every export (crates/napkin-host/src/export.rs LEGIBLE); its hash is
+  // pinned here and checked against that source by app/tests/briefInjection.test.ts.
+  var EXPORT_CSP='<meta http-equiv="Content-Security-Policy" content="script-src \'sha256-/e/o+XOCPvJfI293Jg0uvDAU7NqWxnFDQwVMWu29bvs=\'; object-src \'none\'; base-uri \'none\'; form-action \'none\'">';
   function valToText(v,t){ if(v==null) return ''; return t==='list'?(Array.isArray(v)?v.join('\n'):String(v)):String(v); }
   function short(s,n){ n=n||48; s=String(s||''); return s.length>n?s.slice(0,n)+'…':s; }
   function toast(m){ var t=document.getElementById('toast'); t.textContent=m; t.classList.add('on'); clearTimeout(t._t); t._t=setTimeout(function(){t.classList.remove('on');},2100); }
@@ -1723,6 +1718,10 @@
   // harvest, eval or training). The agency and the client see them in full, in every copy.
   function confList(){ return arr(get('confidential_fields')).filter(function(k){ return typeof k==='string'; }); }
   function isConf(k){ return confList().indexOf(k)!==-1; }
+  // Internal only (owner, 2026-12-04): a part the client copy leaves out entirely. The agency views and exports still show it.
+  // Confidential keeps its own meaning (Napkin does not learn from it; the client still sees it).
+  function internalList(){ return arr(get('internal_fields')).filter(function(k){ return typeof k==='string'&&k!=='client'&&k!=='project_name'; }); }   // the cover's own names are never internal
+  function isInternal(k){ return internalList().indexOf(k)!==-1; }
   var forceIntake=false, handWrite=false, phase='intake';
   // The shell's client review mode, as it last said (clan:clientmode).
   var CLIENT={on:false, answer:null};
@@ -1982,7 +1981,10 @@
     var fix=i>=0?a.slice(i+5).replace(ANSWER_TAIL,'').trim():'';
     var pre=(i>=0?a.slice(0,i):a.replace(ANSWER_TAIL,'')).trim();
     var bs=r?arr(r.because):[], rule=bs.filter(function(b){ return /^The rule: /.test(String(b.point||'')); })[0];
-    var reason=pre?pre.replace(/^[a-z_ ]+:\s*/,''):(bs[0]?String(bs[0].point||''):(d.rationale||''));
+    // "The Review agent suggests a change." says who, not what: the note's own words are the reason, so two notes on
+    // the same parts never read as one card twice (UAT round 4, The barrier).
+    if(/^The Review agent suggests a change\.?$/i.test(pre)) pre='';
+    var reason=pre?pre.replace(/^[a-z_ ]+:\s*/,''):(bs[0]?String(bs[0].point||''):(r&&r.decided?String(r.decided):(d.rationale||'')));
     // an older verdict's reason was cut mid-sentence: say so
     if(pre&&reason&&!/[.!?…)'"’”]$/.test(reason)) reason+='…';
     return {reason:reason, fix:fix, rule:rule?String(rule.point).replace(/^The rule: /,''):''};
@@ -2139,9 +2141,9 @@
       var p=/^psg_/.test(id)?passage(id):null, c=/^cap_/.test(id)?captureItem(id):null, m=/^mat_/.test(id)?M[id]:null;
       if(/^f_/.test(id)&&P[id]){
         var pn=P[id], sid=arr(pn.sources).filter(function(x){ return S[x]; })[0]||arr(pn.sources)[0], src=S[sid], q=(pn.quotes||{})[sid];
-        var web=src&&/^https?:\/\//.test(src.uri||'');
+        var web=src&&/^https?:\/\//i.test(safeUrl(src.uri));
         return '<li><blockquote>'+esc(short(q||String(pn.value),320))+'</blockquote><cite>'+esc(srcLine(src))
-          +(web?' · <a href="'+esc(src.uri)+'" target="_blank" rel="noopener noreferrer">Open it ↗</a>':'')
+          +(web?' · <a href="'+esc(safeUrl(src.uri))+'" target="_blank" rel="noopener noreferrer">Open it ↗</a>':'')
           +(keptPin(pn)?' · kept in this brief only':'')+(wrongPin(id)?' · <b>marked wrong</b>':'')+'</cite></li>';
       }
       if(/^fi_/.test(id)&&F[id]){ var fi=F[id], n=arr(fi.cites).length;
@@ -2222,7 +2224,9 @@
   function exportSourcesList(cit){
     var ns=arr(cit&&cit.notes); if(!ns.length) return '';
     return '<ol>'+ns.map(function(g){
-      var its=g.items.map(function(x){ return (x.text?esc(x.text):'')+(x.uri?(x.text?' — ':'')+'<a href="'+esc(x.uri)+'">'+esc(x.uri)+'</a>':''); }).filter(Boolean);
+      // A link only when safeUrl allows it; any other address prints as words.
+      var its=g.items.map(function(x){ var u=safeUrl(x.uri);
+        return (x.text?esc(x.text):'')+(x.uri?(x.text?' — ':'')+(u?'<a href="'+esc(u)+'">'+esc(u)+'</a>':esc(x.uri)):''); }).filter(Boolean);
       return '<li value="'+g.n+'"><b>'+esc(g.name)+'</b>'+(its.length?': '+its.join('; '):'')+'</li>'; }).join('')+'</ol>';
   }
   function exportSourcesHtml(cit){
@@ -2284,6 +2288,31 @@
     if(Array.isArray(v)) return v.some(gridFlag);
     return typeof v==='string'&&/^\s*to confirm:/i.test(v);
   }
+  // The stored mark remains part of the shared data contract; people read the words and see a tag.
+  function shown(v){ if(Array.isArray(v)) return v.map(shown); return typeof v==='string'?v.replace(/^\s*to confirm:\s*/i,''):v; }
+  function assumed(v){ return gridFlag(v); }
+  function qPrio(v){ var m=/^\s*\[(blocker|important)\]\s*/i.exec(String(v==null?'':v)); return m?m[1].toLowerCase():''; }
+  function qText(v){ return String(v==null?'':v).replace(/^\s*\[(blocker|important)\]\s*/i,''); }
+  function copyVal(key,v,copy){
+    if(key!=='open_questions') return shown(v);
+    return arr(Array.isArray(v)?v:[v]).filter(function(x){return copy!=='client'||! /\s+—\s+Answer:/.test(String(x));})
+      .map(function(x){ var t=shown(qText(x)); return copy==='client'?t.replace(/\s+—\s+Left open:[\s\S]*$/,''):t; });
+  }
+  // An assumed part is shown in the Booth only (owner, 2026-12-04): the page, the sheet, every export and the client copy stay clean.
+  function asmBooth(f){
+    if(f.key==='open_questions'||!hasVal(get(f.key))||!assumed(get(f.key))) return '';
+    return '<p>Assumed by the Brief agent: a proposal from what the client gave it, not something the client has said. Check it with the client.</p>'
+      +'<button type="button" class="sp-btn" data-asm="'+esc(f.key)+'" title="Record that this assumption was confirmed with the client">Confirmed with the client</button>';
+  }
+  function bindAsm(root,f){ var b=root&&root.querySelector('[data-asm]'); if(b) b.addEventListener('click',function(){ confirmAssumption(f); }); }
+  function confirmAssumption(f){
+    if(!window.clan){ toast('Confirming this needs the Napkin host.'); return Promise.resolve(false); }
+    var me=((window.__CLAN__||{}).me||{}).name;
+    return Promise.resolve(patch(f.key,shown(get(f.key)),{actor:'human',pinned:isLocked(f.key),action:'confirm '+f.key+' with the client',rationale:'Confirmed with the client'+(me?' (recorded by '+me+')':'')})).then(function(res){
+      if(!res||res.ok!==true){ toast('Could not confirm this assumption.'); return false; }
+      toast('Confirmed with the client.'); return true;
+    },function(){ toast('Could not confirm this assumption.'); return false; });
+  }
   function gridItems(v){ return (Array.isArray(v)?v:[v]).map(gridText).filter(Boolean); }
   function gridHas(v){ return gridText(v)!==''; }
   function gridWords(v){
@@ -2302,7 +2331,7 @@
     var tab='<div class="lab"><b>'+esc(c.num)+'</b>'+esc(c.label)+(cf?'<span class="cf">Confidential</span>':'')+'</div>', body, missing='<p class="todo">Missing: ask the Brief agent to write this part.</p>';
     if(c.kind==='sources'){
       var l=exportSourcesList({notes:c.notes||arr(ctx.cit&&ctx.cit.notes)});
-      body=l?'<div class="src">'+l+'</div>':(c.done?'<p>All listed on the previous sheet.</p>':'<p>No outside sources were cited. Every claim rests on the client’s brief and on proposals marked to confirm.</p>');
+      body=l?'<div class="src">'+l+'</div>':(c.done?'<p>All listed on the previous sheet.</p>':'<p>No outside sources were cited. Every claim rests on the client’s brief.</p>');
     } else if(c.kind==='list'){
       var its=c.items||gridItems(v);
       body=its.length?'<ul>'+its.map(function(x){ return '<li>'+esc(x)+'</li>'; }).join('')+'</ul>'+(mk?'<p class="mk">'+mk+'</p>':'')
@@ -2316,8 +2345,7 @@
     } else {
       body='<p class="'+(c.kind==='quote'||c.big?(c.big?'job':'big'):'')+'">'+esc(gridText(v))+mk+'</p>';
     }
-    var flag=has&&c.kind!=='sources'&&gridFlag(v);
-    return '<div class="'+cls+'">'+tab+(flag?'<span class="tc">to confirm</span>':'')+'<div class="bd">'+body+'</div></div>';
+    return '<div class="'+cls+'">'+tab+'<div class="bd">'+body+'</div></div>';
   }
   // The client's name without the descriptor a brief often carries ("Ballymaloe Relish, an Irish family relish brand").
   function gridClientName(c){ return String(c||'').split(/[,(]/)[0].trim(); }
@@ -2352,8 +2380,9 @@
     var client=String(e.client||'').trim(), who=String(e.me||'').trim()||'Napkin Studio';
     var initials=gridClientName(client).replace(/[^A-Za-z]/g,'').slice(0,3).toUpperCase()||'NAP';
     var d=e.today||new Date(), yymmdd=String(d.getFullYear()).slice(2)+('0'+(d.getMonth()+1)).slice(-2)+('0'+d.getDate()).slice(-2);
-    return [['Client',client||'[client, to confirm]'],['Project',e.project||'[project, to confirm]'],['Version',e.version||'1'],['Date',e.date],
-      ['Reference',initials+'-'+yymmdd+' (suggested)'],['Prepared by',who],['Agency lead',who],['Client lead','[client lead, to confirm]']];
+    // A row with nothing to say is left out, never filled with a placeholder (Sai, 2026-12-03).
+    return [['Client',client],['Project',e.project],['Version',e.version||'1'],['Date',e.date],
+      ['Reference',(initials?initials+'-':'')+yymmdd],['Prepared by',who],['Agency lead',who]].filter(function(r){ return r[1]; });
   }
   function gridInfo(info){
     return '<div class="info">'+arr(info).map(function(p){
@@ -2379,7 +2408,7 @@
     return out;
   }
   function gridAppendix(ctx){
-    var notes=arr(ctx.cit&&ctx.cit.notes), qs=gridItems(ctx.get('open_questions'));
+    var notes=arr(ctx.cit&&ctx.cit.notes), qs=gridItems(arr(ctx.get('open_questions')).map(qText));
     var sc=gridChunks(notes, function(g){ var t=String(g.name).length; arr(g.items).forEach(function(x){ t+=String(x.text||'').length+String(x.uri||'').length; }); return Math.ceil(t/46)+1; }, 38);
     var qc=gridChunks(qs, function(q){ return Math.ceil(q.length/50)+1; }, 38);
     var n=Math.max(sc.length, qc.length), out=[];
@@ -2414,7 +2443,7 @@
   function gridCss(){
     return "*{box-sizing:border-box;margin:0;padding:0}"
       +"@page{size:A4;margin:0}"
-      +"body{background:#cfcfcf;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;color:#000;-webkit-font-smoothing:antialiased}"
+      +"body{background:#cfcfcf;font-family:'Geist','Helvetica Neue',Helvetica,Arial,sans-serif;color:#000;-webkit-font-smoothing:antialiased}"
       +".sheet{width:210mm;height:297mm;background:#fff;margin:18px auto;padding:10mm 11.5mm 0;position:relative;overflow:hidden;page-break-after:always;break-after:page}"
       +".hd{display:flex;align-items:stretch;background:#000;color:#fff;height:16mm}"
       +".logo{padding:0 4mm;display:flex;align-items:center;gap:3mm;background:#fff;border:2px solid #000;border-right:3px solid #000}.logo img{height:10mm;max-width:34mm;object-fit:contain;display:block}"
@@ -2435,6 +2464,8 @@
       +".job{font-size:23px;line-height:1.18;font-weight:800;letter-spacing:-.022em}"
       +".big{font-size:21px;line-height:1.2;font-weight:800;letter-spacing:-.02em}"
       +".dark{background:#000;color:#fff}.dark .lab{background:#fff;color:#000}.dark .big{font-size:30px;line-height:1.12}"
+      // the insight and the single thought, in the main sheet's serif
+      +".big{font-family:'Newsreader',Georgia,serif;font-weight:600}"
       +".obj{font-size:10px;color:#bbb}"
       +".tight .bd{font-size:10.6px;line-height:1.38}.tight .job{font-size:21px}.tight .big{font-size:19px}.tight .dark .big{font-size:27px}.tight .obj{font-size:9.6px}"
       +".fit1 .bd{font-size:10.8px}.fit2 .bd{font-size:10.4px}.fit3 .bd{font-size:10px}"
@@ -2565,7 +2596,7 @@
       +'<span class="muted">Change any of these parts, or ask the agents to fix them. Someone answers this before the brief is locked.</span>'
       // Or answer it with a reason: one reasoned good verdict on each part it
       // still waits on, as the drawer's override records on one.
-      +fixBtn(d)+(!docLocked()&&OSF()?'<div class="editrow"><button type="button" class="cancel act-override" data-keys="'+esc(openPartsOf(d).map(function(x){ return x.key; }).join(' '))+'">Keep them as they are, and say why</button></div>':'')
+      +fixBtn(d)+(!docLocked()&&OSF()?'<div class="editrow"><button type="button" class="cancel act-override" data-keys="'+esc(openPartsOf(d).map(function(x){ return x.key; }).join(' '))+'">Keep them as they are</button></div>':'')
       +'</div></div>';
   }
   function gotoField(key){
@@ -2591,11 +2622,12 @@
   // verdict the OS drawer's override does (POST /verdict, polarity good).
   // A check across parts is answered on each part it still waits on (`keys`):
   // the same verdict, one part at a time, as the host settles it part by part.
+  var KEEP_REASON='Kept as it is. The review note stays on record.';
   function overrideHere(btn, f, keys){
     var ks=keys&&keys.length?keys:[f.key], many=ks.length>1;
     var row=btn.closest('.editrow')||btn, box=document.createElement('div');
     box.className='ovr'; box.setAttribute('aria-label',many?'Why these parts are right as they are':'Why '+partName(f)+' is right as it is');
-    box.innerHTML='<label><span>'+(many?'Why are they right as they are?':'Why is it right as it is?')+' <span class="muted">(needed)</span></span><textarea class="rat" rows="3" required></textarea></label>'
+    box.innerHTML='<label><span>'+(many?'Why are they right as they are?':'Why is it right as it is?')+' <span class="muted">(optional)</span></span><textarea class="rat" rows="3"></textarea></label>'
       +'<div class="note err" hidden></div><div class="editrow"><button type="button" class="save">'+(many?'Keep them as they are':'Keep it as it is')+'</button><button type="button" class="cancel">Cancel</button></div>';
     row.replaceWith(box);
     var ta=box.querySelector('textarea'), err=box.querySelector('.err'), go=box.querySelector('.save');
@@ -2604,8 +2636,7 @@
     function failed(t){ go.disabled=false; err.textContent=t; err.hidden=false; }
     // An app frame has no allow-forms: a form never submits, so Save acts on its click.
     go.addEventListener('click',function(){
-      var why=ta.value.trim();
-      if(!why){ err.textContent='Say why, in a few words.'; err.hidden=false; ta.focus(); return; }
+      var why=ta.value.trim()||KEEP_REASON;
       go.disabled=true; err.hidden=true;
       var left=ks.slice();
       (function next(){
@@ -2773,25 +2804,10 @@
   }
 
   // ---------- theme (immersive) — pass theme explicitly to avoid async lag ----------
-  function applyThemeLocal(t){
-    t=t||get('theme')||{}; var d=derive(t), r=document.documentElement.style;
-    r.setProperty('--bg',d.bg); r.setProperty('--text',d.text); r.setProperty('--accent',d.accent);
-    r.setProperty('--accent2',d.accent2); r.setProperty('--surface',d.surface);
-    r.setProperty('--border',d.border); r.setProperty('--muted',d.muted); r.setProperty('--btnText',d.btnText);
-    r.setProperty('--fieldFont', t.font||'var(--serif)');
-    if(t.grad && t.bg2){ r.setProperty('--bg2',t.bg2); document.body.classList.add('grad'); }
-    else { document.body.classList.remove('grad'); }
-  }
   function resetThemeLocal(){
     var r=document.documentElement.style;
     ['--bg','--bg2','--text','--accent','--accent2','--surface','--border','--muted','--btnText','--fieldFont'].forEach(function(p){r.removeProperty(p);});
     document.body.classList.remove('grad');
-  }
-  function pushThemeToViewer(t){
-    if(!(window.napkin && window.napkin.setTheme)) return;
-    var d=derive(t||get('theme')||{});
-    // app-only gradient: the viewer chrome gets the primary (solid) ground
-    window.napkin.setTheme({ bg:d.bg, surface:d.surface, border:d.border, muted:d.muted, accent:d.accent, text:d.text });
   }
   function resetViewerTheme(){ if(window.napkin && window.napkin.setTheme){ var d=derive({}); window.napkin.setTheme({bg:d.bg,surface:d.surface,border:d.border,muted:d.muted,accent:d.accent,text:d.text}); } }
 
@@ -2869,7 +2885,7 @@
   // ---------- the tool's header: where you are, and the three steps ----------
   // "CLIENT · PROJECT" over the tool's name; a brief nobody has named yet is a new brief.
   function renderHeadEye(){
-    var pn=String(get('project_name')||'').trim();
+    var pn=shortName(get('project_name'));
     $('headEye').textContent=[clientName(), pn||'New brief'].filter(Boolean).join(' · ');
   }
   // 1 Ask, 2 Agents, 3 Brief: the step you are on is current. Ask goes back from a crew that has
@@ -2957,7 +2973,10 @@
               if(!(res&&res.internal_path)){ failed.push(file.name+' ('+upWhy(res, file)+')'); return; }
               if(!READ_EXT.test(ext)) unread.push(file.name);
               var n=(data().reference_assets||[]).slice();n.push({type:type,name:name,path:res.internal_path,label:file.name,sha256:h,media_type:mediaTypeOf(file.name,file.type)});
-              return patch('reference_assets',n);
+              return Promise.resolve(patch('reference_assets',n)).then(function(){
+                // Tell the shell a file is stored (it asks, once, whether a brand bible is a Brand Clan): contract middleware-api.md, brand section.
+                try{ if(window.parent&&window.parent!==window) window.parent.postMessage({type:'clan:file-added',name:name,label:file.name},'*'); }catch(_){}
+              });
             });
         }); }).catch(function(e){ failed.push(file.name+' ('+(e&&e.message||e)+')'); });
     });},Promise.resolve()).then(function(){
@@ -3006,6 +3025,9 @@
   // A job the middleware no longer knows (404 unknown_job): jobs live in its memory, so a restart
   // (a deploy) ends every run in flight. The run is over; say so and offer it again.
   var INTERRUPTED='This run was interrupted (the service restarted). Run it again.';
+  // A 409 job_state: another run already holds the brief. Never shown as the code; the page attaches to the run.
+  var ALREADY='The agents are already working on this brief.';
+  function conflicting(res){ return !!(res&&res.error&&typeof res.error==='object'&&res.error.type==='job_state'); }
   function interrupted(res){ return !!(res&&res.error&&typeof res.error==='object'&&res.error.type==='unknown_job'); }
   function hostErr(res){
     if(!res) return 'Empty reply from the host.';
@@ -3013,6 +3035,7 @@
       var e=res.error, st=res.status&&res.status!==200?' ('+res.status+')':'';
       if(e&&e.type==='no_middleware'){ MW.configured=false; return NO_MW; }
       if(interrupted(res)) return INTERRUPTED;
+      if(conflicting(res)) return ALREADY;
       return typeof e==='string'?e+st:(e.type?e.type+st+': ':'')+(e.message||JSON.stringify(e));
     }
     if(res.ok===false) return 'The host could not complete the call'+(res.status?' (status '+res.status+')':'')+'. Nothing was applied.';
@@ -3028,6 +3051,7 @@
   }
   function onJobReply(j, res){
     var err=hostErr(res);
+    if(err&&conflicting(res)&&j.task==='draft_brief'&&!j.id&&attachRunning(j)) return;   // a second start: join the run that is writing
     if(err){ j.error=err; j.interrupted=interrupted(res); j.state=j.interrupted?'failed':j.state==='sending'||j.state==='checking'?'unsent':'stalled'; endJob(j); return; }
     var b=mwBody(res);
     j.error=null;
@@ -3036,9 +3060,14 @@
       // an agent asking the person: the job waits (needs_input) with its question (middleware-api, as the Research Tool's)
       j.question=j.state==='needs_input'&&b.job.question&&typeof b.job.question==='object'?b.job.question:null;
       if(b.job.error) j.error=b.job.error.message||b.job.error.type||String(b.job.error);
+      // why a job ended without a draft (WP02): needs_ask, a thin ask nobody could build on
+      j.endReason=typeof b.job.reason==='string'?b.job.reason:null;
       // intake: the questions the job waits on while it is needs_input (middleware-api §10.6)
       j.questions=j.state==='needs_input'&&Array.isArray(b.job.questions)?b.job.questions:null;
       j.questions_id=j.questions?b.job.questions_id:null;
+      // the intake wait's clock: seconds left as the server counts them, and whether "Wait for me" still adds time
+      if(j.questions&&typeof b.job.questions_left_s==='number'){ j.askEnd=Date.now()+b.job.questions_left_s*1000; j.canExtend=b.job.questions_can_extend!==false; }
+      if(typeof b.job.started_at==='string'&&!isNaN(Date.parse(b.job.started_at))) j.t0=Date.parse(b.job.started_at);
     }
     if(b.result&&typeof b.result==='object'){
       if(b.result.summary) j.summary=b.result.summary;
@@ -3068,9 +3097,44 @@
     window.clan.apiProxy('middleware', {task:'answer_question', input:{job_id:j.id, questions_id:j.questions_id, answers:answers}}).then(function(r){
       j.answering=false;
       var err=hostErr(r);
-      if(err){ toast('Not sent: '+err); clearTimeout(j.t); pollJob(j); return; }
+      if(err){ toast(r&&r.error&&r.error.type==='job_state'?'The wait ran out, so the agents went on without your answers.':'Not sent: '+err); clearTimeout(j.t); pollJob(j); return; }
       clearTimeout(j.t); onJobReply(j, r);
     }, function(e){ j.answering=false; j.onUpdate(j); toast('Not sent: the middleware could not be reached ('+(e&&e.message||e)+').'); });
+  }
+  // "Wait for me": more time on the questions, nothing answered (answer_question input.extend).
+  function extendJob(j){
+    if(!j||!j.id||!j.questions_id||j.answering||j.extending) return;
+    j.extending=true; j.onUpdate(j);
+    window.clan.apiProxy('middleware', {task:'answer_question', input:{job_id:j.id, questions_id:j.questions_id, extend:true}}).then(function(r){
+      j.extending=false;
+      if(hostErr(r)){ clearTimeout(j.t); pollJob(j); return; }
+      clearTimeout(j.t); onJobReply(j, r);
+    }, function(e){ j.extending=false; j.onUpdate(j); toast('Not extended: the middleware could not be reached ('+(e&&e.message||e)+').'); });
+  }
+  // A second start while the brief is being written: ask which runs the host has open on this document (the
+  // shell's clan:jobs list), poll them, and join the draft that is live. The page shows the agents screen, never an error.
+  var HOST_JOBS=[];
+  function attachRunning(j){
+    if(!(window.clan&&window.clan.apiProxy)) return false;
+    j.attaching=true; j.state='checking'; j.error=null; j.attachTries=(j.attachTries||0)+1;
+    var ids=HOST_JOBS.filter(function(id){ return id!==j.id; });
+    var done=false;
+    var give=function(){
+      if(done||DRAFT!==j) return; done=true;
+      if(j.attachTries<6){ clearTimeout(j.t); j.t=setTimeout(function(){ if(DRAFT===j&&j.attaching) attachRunning(j); }, 1500); return; }
+      j.attaching=false; j.state='unsent'; j.error='A draft is already being written for this brief. Give it a moment, or open it again from the library.'; endJob(j);
+    };
+    if(!ids.length){ give(); return true; }
+    var left=ids.length;
+    ids.forEach(function(id){
+      window.clan.apiProxy('middleware', {task:'job_status', input:{job_id:id}}).then(function(r){
+        left--;
+        if(!done&&DRAFT===j&&!hostErr(r)){ var b=mwBody(r), st=b.job&&b.job.state;
+          if(b.task==='draft_brief'&&LIVE_JOB[st]){ done=true; SEEN_JOBS[id]=1; j.attaching=false; j.id=id; j.delay=900; onJobReply(j, r); return; } }
+        if(!left) give();
+      }, function(){ left--; if(!left) give(); });
+    });
+    return true;
   }
   // A person stops a job: the reply is the job's own, as a poll's.
   function cancelJob(j){
@@ -3087,6 +3151,7 @@
   var STAGES=['extract','context','draft','judge'];
   // Who works each stage: the context stage is the Strategy agent's, writing from the research.
   var STAGE_K={extract:'extract', context:'synthesis', draft:'drafter', judge:'judge'};
+  function stopped(){ return !!DRAFT&&DRAFT.state==='cancelled'; }   // the person stopped the run: its unwritten parts say so (B12)
   function stateText(f, fs){
     var v=get(f.key);
     switch(fs.state){
@@ -3095,11 +3160,11 @@
       case 'drafting': return fs.by==='synthesis'?STRAT_+' is writing it from the research':WRITER_+' is writing it';
       case 'judging': return REV_+' is checking it';
       case 'revising': return WRITER_+' is rewriting it on '+REV+'’s note';
-      case 'done': return hasVal(v)?(Array.isArray(v)?v.join(' · '):String(v)):'Written';
+      case 'done': return hasVal(v)?(Array.isArray(v)?shown(v).join(' · '):String(shown(v))):'Written';
       case 'proposed': return 'You hold this part: suggested, not changed';
       case 'absent': return 'Nothing in what you sent for this';
       case 'kept': return 'Locked, kept as it is';
-      case 'failed': return REV_+' turned it down twice, so it wasn’t written';
+      case 'failed': return stopped()?'Not written: you stopped the run':REV_+' turned it down twice, so it wasn’t written';
       default: return fs.state||'Waiting';
     }
   }
@@ -3161,8 +3226,6 @@
     if(n) w.push(num(n)+' '+(n===1?'file':'files'));
     return w.length?': '+listWords(w):'';
   }
-  // Four agents: the Strategy agent plans the whole brief (and runs the research it needs) before the Brief agent writes.
-  function meetOf(j){ return ['extract','synthesis','drafter','judge']; }
   // The mock's four steps (RUN_PLANS.brief): who works each, its sphere and the kind of work.
   var PLAN=[
     {st:'extract', who:'extract',   agent:'knowledge', name:'Knowledge', mat:'ONYX',     kind:'read',  l1:'Reading what you sent'},
@@ -3284,7 +3347,7 @@
     $('tiles').innerHTML=FIELDS.map(function(f){ var x=fs[f.key]||{state:isLocked(f.key)?'kept':'waiting', by:null}, s0=x.state;
       var cls=BUSY[s0]?'now':s0==='done'||s0==='kept'||s0==='proposed'?'done':s0==='failed'?'fail':'';
       return '<span class="tile'+(cls?' '+cls:'')+'" data-key="'+esc(f.key)+'" data-state="'+esc(s0)+'" title="'+esc(stateText(f,x))+'">'+esc(f.label)+'</span>'; }).join('');
-    $('tilesSum').textContent='See each part as it is written · '+written+' of '+FIELDS.length;
+    $('tilesSum').textContent='Parts written: '+written+' of '+FIELDS.length;
     // Stop: a person may cancel it at any stage (cancel_job); what the crew already sent stays.
     var acts=$('procActs'), canStop=live&&j.id&&j.state!=='checking';
     acts.innerHTML=j.interrupted&&!live?'<button type="button" class="sp-btn" id="procAgain">Run it again</button>':canStop?(j.stopAsk?'<span class="stopq">Stop the draft? What’s written so far stays.</span><button type="button" class="sp-btn" id="procStopYes"'+(j.stopping?' disabled':'')+'>'+(j.stopping?'Stopping…':'Yes, stop it')+'</button><button type="button" class="sp-btn" id="procStopNo"'+(j.stopping?' disabled':'')+'>Keep going</button>'
@@ -3293,7 +3356,7 @@
     var sno=$('procStopNo'); if(sno) sno.addEventListener('click',function(){ j.stopAsk=false; renderProc(); });
     var syes=$('procStopYes'); if(syes) syes.addEventListener('click',function(){ cancelJob(j); });
     var again=$('procAgain'); if(again) again.addEventListener('click',function(){ if(DRAFT===j) DRAFT=null; draftNow(''); });
-    syncHead(); sendBar();
+    clockLine(j); syncHead(); sendBar();
   }
   // ---------- the agent asks, on the one screen (owner, 2026-11-09) ----------
   // A job that stops to ask (needs_input, with its question) lifts the sphere inside the stage and shows the
@@ -3338,14 +3401,18 @@
   // Intake (feature brief-intake-qa, middleware-api §10.1 input.intake, §10.6 job.questions): a few questions before
   // the plan, in the agent-stage card under the risen sphere, signed by the agent of the stage asking (the Strategy
   // agent, at context). Skip on each skippable question; "Skip, just draft" sends none.
+  // A thin ask (WP02, the owner's D8): the job asks before anything is drafted, on this same card; its first question
+  // cannot be skipped and there is no "Skip, just draft", because nothing would be drafted but guesses.
+  function askNeeds(qs){ return arr(qs).some(function(q){ return q&&q.skippable===false; }); }
   function askHtml(qs, name){
-    var cid=function(q){ return 'ask_'+String(q.id).replace(/[^a-z0-9_-]/gi,''); };
-    return '<span class="aq-k">'+esc(name||'The agent')+' asks</span><span class="aq-q" id="bq-intake">A few quick questions before the plan</span>'
-      +'<p class="aq-note">One line each is plenty. What you skip, '+esc(WRITER)+' proposes and marks for you to confirm.</p>'
+    var cid=function(q){ return 'ask_'+String(q.id).replace(/[^a-z0-9_-]/gi,''); }, needs=askNeeds(qs);
+    return '<span class="aq-k">'+esc(name||'The agent')+' asks</span><span class="aq-q" id="bq-intake">'+(needs?'I need a little more to write a brief':'A few quick questions before the plan')+'</span>'
+      +'<p class="aq-note">'+(needs?'Answer the first question in a line or two; the others help if you know them.':'One line each is plenty. What you skip, '+esc(WRITER)+' proposes and marks for you to confirm.')+'</p>'
+      +'<p class="aq-clock" id="askClock" role="timer" aria-live="off"></p>'
       +qs.map(function(q){ return '<div class="aq-item" data-q="'+esc(q.id)+'"><label class="aq-l" for="'+cid(q)+'">'+esc(q.text)+'</label>'
         +(q.why?'<span class="aq-why">'+esc(q.why)+'</span>':'')+'<textarea id="'+cid(q)+'" rows="2"></textarea>'
         +(q.skippable===false?'':'<button type="button" class="aq-skip" data-skip="'+esc(q.id)+'">Skip this one</button>')+'</div>'; }).join('')
-      +'<div class="aq-acts"><button type="button" class="sp-btn" id="askSkipAll">Skip, just draft</button><button type="button" class="sp-btn aq-send" id="askSend">Send answers</button></div>';
+      +'<div class="aq-acts"><button type="button" class="sp-btn" id="askWait">Wait for me</button>'+(needs?'':'<button type="button" class="sp-btn" id="askSkipAll">Skip, just draft</button>')+'<button type="button" class="sp-btn aq-send" id="askSend">Send answers</button></div>';
   }
   // Drawn once per set, so what is typed survives the next poll. -> true while intake's questions are on the card.
   function renderAsk(j){
@@ -3363,16 +3430,50 @@
           sk.textContent=off?'Skipped. Answer it after all':'Skip this one'; if(!off) ta.focus();
         });
       });
-      box.querySelector('#askSkipAll').addEventListener('click',function(){ answerJob(j, {}); });
+      var skipAll=box.querySelector('#askSkipAll');
+      if(skipAll) skipAll.addEventListener('click',function(){ answerJob(j, {}); });
       box.querySelector('#askSend').addEventListener('click',function(){
-        var out={}; qs.forEach(function(q){ var v=j.skipped[q.id]?'':String(box.querySelector('#ask_'+String(q.id).replace(/[^a-z0-9_-]/gi,'')).value||'').trim(); out[q.id]=v||null; });
+        var out=typedAnswers(j, qs), missing=null;
+        qs.forEach(function(q){ if(!out[q.id]&&q.skippable===false&&!missing) missing=box.querySelector('#'+'ask_'+String(q.id).replace(/[^a-z0-9_-]/gi,'')); });
+        if(missing){ toast('Answer the first question: the brief needs it.'); try{ missing.focus(); }catch(e){} return; }
         answerJob(j, out);
       });
+      box.querySelector('#askWait').addEventListener('click',function(){ extendJob(j); });
+      j.autoSent=false; tickAsk(j);
       box.hidden=false;
       try{ box.focus({preventScroll:true}); }catch(e){}
     }
-    box.querySelectorAll('button').forEach(function(el){ el.disabled=!!j.answering; });
+    box.querySelectorAll('button').forEach(function(el){ el.disabled=!!j.answering||(el.id==='askWait'&&(j.extending||j.canExtend===false)); });
+    tickAsk(j);
     return true;
+  }
+  // What is typed in intake's card, as answer_question wants it ({question id: text, or null}).
+  function typedAnswers(j, qs){
+    var box=$('procAsk'), out={};
+    qs.forEach(function(q){ var ta=box.querySelector('#ask_'+String(q.id).replace(/[^a-z0-9_-]/gi,'')), v=j.skipped&&j.skipped[q.id]||!ta?'':String(ta.value||'').trim(); out[q.id]=v||null; });
+    return out;
+  }
+  function clock(sec){ sec=Math.max(0, Math.round(sec)); return Math.floor(sec/60)+':'+('0'+(sec%60)).slice(-2); }
+  // The clock on the questions. The wait is the server's; a few seconds before it ends whatever is typed is sent,
+  // so a slow answer is used rather than dropped.
+  function tickAsk(j){
+    var el=$('askClock'), qs=j&&j.state==='needs_input'?j.questions:null;
+    if(!el||!qs||!j.askEnd) return;
+    var left=Math.max(0, Math.round((j.askEnd-Date.now())/1000));
+    el.textContent=left>0?'Answer in the next '+clock(left)+', or '+WRITER+' drafts without them and marks the gaps for you to confirm.'
+      :'Time is up. '+WRITER+' is drafting without these answers.';
+    if(left<=4&&!j.answering&&!j.autoSent){
+      var out=typedAnswers(j, qs);
+      if(Object.keys(out).some(function(k){ return out[k]; })){ j.autoSent=true; answerJob(j, out); }
+    }
+  }
+  // Elapsed time on the agents screen, and the usual run length; the intake clock beats on the same second.
+  var CLOCK_ON=false;
+  function startClock(){ if(CLOCK_ON) return; CLOCK_ON=true; setInterval(function(){ var j=DRAFT; if(!j||!draftLive()) return; tickAsk(j); clockLine(j); }, 1000); }
+  function clockLine(j){
+    var el=$('procClock'); if(!el||phase!=='proc') return;
+    var live=draftLive();
+    el.textContent=!live||!j.t0?'':(j.state==='needs_input'?'Waiting for your answers · ':'')+clock((Date.now()-j.t0)/1000)+' so far · usually 3 to 6 minutes';
   }
   // Back to the ask: a stopped run goes back as before; a live one keeps working while you look
   // at the ask (step 2, Agents, brings you back to it).
@@ -3387,6 +3488,8 @@
   // In place (Draft it again on a drafted brief, features/brief-redraft-in-place): the same job and the same
   // polling, but the sheet stays on screen. Each part the run is writing sweeps (markSweep), the agent at work
   // is in the side panel (sideAgent), and the agents ask nothing (intake false: their defaults apply).
+  // The client the desk already names rides with the draft, so intake does not ask who the brief is for.
+  function withClient(input){ var c=clientName(); if(c) input.client=c; return input; }
   function startDraft(prompt, atts, resumeId, inPlace){
     var j=DRAFT={task:'draft_brief', fields:{}, inPlace:!!inPlace, onUpdate:inPlace?draftInPlace:renderProc, onEnd:function(j){
       linkRunEnded(j);
@@ -3395,21 +3498,33 @@
         if(j.state!=='done'&&j.error) toast(j.error);
         render(); draftInPlace(j); return;
       }
+      // A thin ask nobody could build on (WP02): back to the ask with the person's words, saying what it needs.
+      if(j.state==='cancelled'&&j.endReason==='needs_ask'){ needsAskBack(j); return; }
       renderProc();
       if(j.state==='done') setTimeout(function(){ if(DRAFT!==j) return; DRAFT=null; forceIntake=false; setPhase('doc'); render(); window.scrollTo(0,0); }, reduce?200:1100);
     }};
+    j.t0=Date.now(); startClock();
     if(!resumeId) j.sent={words:!!String(prompt||'').trim(), files:arr(atts).length};
     if(inPlace){
       if(resumeId){ j.id=resumeId; j.state='checking'; j.delay=900; pollJob(j); }
-      else runJob(j, {prompt:prompt, attachments:atts, intake:false, redraft:true});
+      else runJob(j, withClient({prompt:prompt, attachments:atts, intake:false, redraft:true}));
       draftInPlace(j); return;
     }
     setPhase('proc'); window.scrollTo(0,0);
     if(resumeId){ j.id=resumeId; j.state='checking'; j.delay=900; renderProc(); pollJob(j); return; }
-    runJob(j, {prompt:prompt, attachments:atts, intake:true});  // the planner is here to answer: ask first (§10.1)
+    runJob(j, withClient({prompt:prompt, attachments:atts, intake:true}));  // the planner is here to answer: ask first (§10.1)
     renderProc();
   }
 
+  var NEEDS_ASK='I need a little more to write a brief: what it is for, and the one thing the work must do.';
+  function needsAskBack(j){
+    if(DRAFT===j) DRAFT=null;
+    forceIntake=true; setPhase('intake'); render();
+    var pr=$('prompt'), said=String(get('brief_input')||'');
+    if(pr&&!pr.value.trim()&&said) pr.value=said;   // the person's words stay where they typed them
+    var st=$('intakeStatus'); if(st){ st.classList.remove('err'); st.textContent=j.error||NEEDS_ASK; }
+    try{ if(pr) pr.focus(); }catch(e){}
+  }
   // What the draft reads: each attached file by its asset name, the sha256 of
   // its bytes, its type and where it lives (middleware-api §10.1). The host
   // adds each one's extracted text, or a picture's bytes.
@@ -3460,7 +3575,8 @@
     upMaterials().forEach(function(m){ if(names.indexOf(m.name)===-1) list.push(m); });
     return Promise.all(list.map(function(a){
       var hash=/^[0-9a-f]{64}$/.test(a.sha256||'')?Promise.resolve(a.sha256):fetch(assetUrl(a.name)).then(function(r){ return r.arrayBuffer(); }).then(sha256Hex);
-      return hash.then(function(h){ return {name:a.name, sha256:h, media_type:mediaTypeOf(a.name, a.media_type), asset:a.path}; });
+      // label: the file's own name ("copperell-brand-notes.txt"); name stays the stored one the host reads it by (A9)
+      return hash.then(function(h){ var o={name:a.name, sha256:h, media_type:mediaTypeOf(a.name, a.media_type), asset:a.path}; if(a.label&&a.label!==a.name) o.label=String(a.label); return o; });
     }));
   }
 
@@ -3468,18 +3584,21 @@
   // brief started from research, the ask that started the research) and the
   // client's files, the ones that came with the research included.
   // `inPlace`: Draft it again on the sheet (startDraft). A first draft from the ask goes to the Agents screen.
+  var STARTING=false;   // set on the click, until the files are read and the run is sent
   function draftNow(prompt, inPlace){
     var typed=!!prompt, ask=prompt||String(get('brief_input')||'').trim()||(isResearchFed()?upPrompt():'');
     if(!window.clan){ $('intakeStatus').textContent='No host bridge — open this inside the studio.'; return; }
     if(draftLive()){ if(!DRAFT.inPlace){ setPhase('proc'); renderProc(); } return; }   // one draft at a time: back to the crew at work, or the sheet it is writing
+    if(STARTING) return;   // the first click is still reading the files: one run per click
     if(noMiddleware()){ renderIntake(); return; }
     if(!ask&&!(data().reference_assets||[]).length&&!upMaterials().length){ $('intakeStatus').textContent='Say what the brief is, or attach the client’s material.'; return; }
     $('intakeStatus').classList.remove('err'); $('intakeStatus').textContent='';
     // The ask is the planner's own words: theirs to write.
     var why=typed||!isResearchFed()?'The ask, in the planner’s words':'The ask that started the research “'+(upTitle()||'it')+'”, in the planner’s words';
     var ready=(ask&&ask!==get('brief_input'))?Promise.resolve(patch('brief_input',ask,{actor:'human',pinned:false,action:'edit brief_input',rationale:why})):Promise.resolve();
-    ready.then(attachmentsFor).then(function(atts){ startDraft(ask, atts, null, !!inPlace&&phase==='doc'); })
-      .catch(function(e){ $('intakeStatus').textContent='Could not read the attachments: '+(e&&e.message||e); $('intakeStatus').classList.add('err'); });
+    STARTING=true; $('genBtn').disabled=true;
+    ready.then(attachmentsFor).then(function(atts){ STARTING=false; genOff(); startDraft(ask, atts, null, !!inPlace&&phase==='doc'); })
+      .catch(function(e){ STARTING=false; genOff(); $('intakeStatus').textContent='Could not read the attachments: '+(e&&e.message||e); $('intakeStatus').classList.add('err'); });
   }
   $('genBtn').addEventListener('click',function(){ draftNow($('prompt').value.trim()); });
 
@@ -3498,6 +3617,8 @@
     return Object.keys(REGEN).some(function(k){ return REGEN[k]&&REGEN[k].id===id; });
   }
   function resumeJobs(ids){
+    HOST_JOBS=arr(ids).filter(function(x){ return typeof x==='string'&&x; });   // what the shell says is open: a second start joins one of these
+    if(DRAFT&&DRAFT.attaching) attachRunning(DRAFT);
     if(!(window.clan&&window.clan.apiProxy)) return;
     arr(ids).forEach(function(id){
       if(typeof id!=='string'||!id||SEEN_JOBS[id]||ownJob(id)) return;
@@ -3515,7 +3636,7 @@
     var b=mwBody(r), st=b.job&&b.job.state;
     if(!LIVE_JOB[st]){ loadChain(); return; }   // it ended: the host applied what the reply carried
     // a redraft on the sheet comes back in place; a first draft (or one asking its questions) to the Agents screen
-    if(b.task==='draft_brief'){ if(!DRAFT) startDraft('', [], id, st!=='needs_input'&&phase==='doc'&&hasContent()); }
+    if(b.task==='draft_brief'){ if(!DRAFT){ var red=b.job&&b.job.redraft; startDraft('', [], id, st!=='needs_input'&&phase==='doc'&&(typeof red==='boolean'?red:hasContent())); } }
     else if(b.task==='fix_parts'){ if(!FIX) fixParts('', id); }
     else if(b.task==='regenerate_field'){ var f=regenFieldOf(b); if(f&&!REGEN[f.key]) regenField(f, '', id); }
   }
@@ -3653,7 +3774,7 @@
       +'<p class="note">'+esc(mats.length
         ?KNOW_+' reads the client’s own words that came with it ('+listWords(mats.map(function(m){ return m.label; }))+') and the ask that started the research. The research’s findings can back the insight and the proposition; they never stand in for what the client said.'
         :'None of the client’s files came with the research, so '+KNOW+' reads the ask that started it. Add the client’s words below if you have them.')+'</p>';
-    if(items.length) h+='<div class="locklist">'+lockListHtml(items, lockWhy(items.length)+'. Settle '+(items.length===1?'it':'them')+' now, or once the brief is drafted.')+'</div>';
+    if(items.length) h+='<div class="locklist">'+lockListHtml(items, false)+'<p class="muted">These items need to be resolved before the brief can be locked.</p></div>';
     var up=upNoteInner(); if(up) h+='<div class="upnote" role="status">'+up+'</div>';
     var open_=FU_OPEN===null?!!(items.length||up):FU_OPEN;
     el.innerHTML='<div id="fuCards"></div><div class="fu-body" id="fuBody"'+(open_?'':' hidden')+'>'
@@ -3690,7 +3811,7 @@
     return '<details class="b-up"><summary><i aria-hidden="true"></i>The research changed<small>'+li.length+'</small></summary>'
       +'<p class="b-up-m">'+esc('This brief keeps the research as it was then; it doesn’t take the newer one on its own.'+ds)+'</p>'
       +(li.length?'<ul>'+li.map(function(x){ return '<li>'+x+'</li>'; }).join('')+'</ul>':'')
-      +(approveLocked()?'':'<p class="b-up-m">To write it from the newer research, use Draft it again in the bar at the top.</p>')+'</details>';
+      +(approveLocked()?'':'<p class="b-up-m">To write it from the newer research, use Draft it again, under ⋯ in the bar at the top.</p>')+'</details>';
   }
   function renderUpNote(el){ if(!el) return; var h=upNoteInner(), was=el.querySelector('details.b-up'), open=!!(was&&was.open); el.hidden=!h; el.innerHTML=h;
     var d=el.querySelector('details.b-up'); if(d&&open) d.open=true;
@@ -3806,11 +3927,18 @@
   // An open question answered in the brief keeps its words and gains the answer, in the
   // same list item: "Q? — Answer: Yes, confirmed" (or "— Left open: why"). No new field.
   var QA_RE=/^([\s\S]*?)\s+—\s+(Answer|Left open):\s*([\s\S]*)$/;
-  function openQs(){ return arr(get('open_questions')).map(function(t,i){ var x=String(t==null?'':t), m=QA_RE.exec(x); return {i:i, raw:x, q:m?m[1]:x, kind:m?(m[2]==='Answer'?'answer':'left'):null, a:m?m[3]:''}; }).filter(function(o){ return o.q.trim(); }); }
+  function openQs(){ return arr(get('open_questions')).map(function(t,i){ var x=String(t==null?'':t), p=qPrio(x), m=QA_RE.exec(qText(x)); return {i:i, raw:x, priority:p, q:m?m[1]:qText(x), kind:m?(m[2]==='Answer'?'answer':'left'):null, a:m?m[3]:''}; }).filter(function(o){ return o.q.trim(); }); }
   function openQsLeft(){ return openQs().filter(function(o){ return !o.kind; }); }
+  // Yes / No only fits a closed question ("Is the budget fixed?"). A what/which/when question, or one that offers
+  // alternatives ("…switch, or is the aim new buyers?"), is answered in words (UAT round 4: Yes/No on "What is the budget…?").
+  function closedQ(q){
+    var s=String(q||'').replace(/^\s*\[[^\]]*\]\s*/,'').split(' — ')[0].trim();
+    if(!/^(is|are|was|were|do|does|did|can|could|will|would|should|shall|has|have|had|may|must|might)\b/i.test(s)) return false;
+    return !/(,\s*or\b|\bor\s+(is|are|do|does|should|would|will|can|has|have)\b|\bwhich\b|\bwhat\b|\bwhen\b|\bwho\b|\bhow\b|\bwhere\b|\bwhy\b)/i.test(s);
+  }
   function answerQ(i, kind, words){
-    var list=arr(get('open_questions')).slice(), cur=String(list[i]==null?'':list[i]), m=QA_RE.exec(cur), q=m?m[1]:cur;
-    list[i]=q+' — '+(kind==='left'?'Left open':'Answer')+': '+String(words).trim();
+    var list=arr(get('open_questions')).slice(), cur=String(list[i]==null?'':list[i]), p=qPrio(cur), m=QA_RE.exec(qText(cur)), q=m?m[1]:qText(cur);
+    list[i]=(p?'['+p+'] ':'')+q+' — '+(kind==='left'?'Left open':'Answer')+': '+String(words).trim();
     return patch('open_questions', list, {actor:'human', pinned:true, action:kind==='left'?'leave an open question, with why':'answer an open question', rationale:(kind==='left'?'Left open: ':'Answered: ')+String(words).trim()});
   }
   function partCallOpen(f){
@@ -3858,7 +3986,9 @@
   // The version and the date the sheet carries: the host's version, the latest change.
   // The version a person would say: one more than the times it was locked (the host's version is a hash).
   function docVersion(){ var n=arr((osView()||{}).decisions).filter(function(b){ return b&&b.decision&&b.decision.kind==='approve'&&arr(b.targets).some(function(t){ return t&&t.here!==false; }); }).length; return 'v'+Math.max(1,n); }
-  function lastWhen(){ var ds=CHAIN.decisions||[], t=ds.length?ds[ds.length-1].timestamp:''; var d=t?new Date(t):null; return d&&!isNaN(d)?d:null; }
+  // The latest write, whatever order the chain comes in (clan://chain is newest first, so its last item was the oldest:
+  // "v1 · edited 48m ago" right after a first draft finished, acceptance run A5).
+  function lastWhen(){ var best=null; arr(CHAIN.decisions).forEach(function(x){ var d=x&&x.timestamp?new Date(x.timestamp):null; if(d&&!isNaN(d)&&(!best||d>best)) best=d; }); return best; }
   function fmtDay(d){ return d?d.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}):''; }
   function agoWords(d){ if(!d) return ''; var m=Math.round((Date.now()-d.getTime())/60000); if(m<1) return 'just now'; if(m<60) return m+'m ago'; var h=Math.round(m/60); if(h<24) return h+'h ago'; var dd=Math.round(h/24); return dd===1?'yesterday':dd+' days ago'; }
   function renderSheetHead(){
@@ -3876,7 +4006,7 @@
     try{ sideAgent(); }catch(e){}
     $('docIdent').innerHTML=IDENT;
     renderMadeFrom();
-    var pn=String(get('project_name')||'').trim(), dt=pn?'':derivedTitle();
+    var pn=shortName(get('project_name')), dt=pn?'':derivedTitle();
     $('hProj').textContent=pn||dt||'Untitled campaign';
     $('hProj').classList.toggle('derived', !pn&&!!dt);
     $('hDerived').hidden=!(!pn&&dt);
@@ -3925,8 +4055,16 @@
     var F=OSF(); if(F&&!keep) F.refresh();
   }
 
-  function fieldStyle(key){ var fs=(get('field_styles')||{})[key]||{}; var s='';
-    if(fs.font) s+='font-family:'+fs.font+';'; if(fs.size) s+='font-size:'+fs.size+';'; if(fs.color) s+='color:'+fs.color+';'; return s; }
+  // A part's own type (field_styles): each value passes an allowlist before it reaches style="…", so a shared
+  // brief holding a hostile value draws the house type instead (WP01). Font: family names or a var(--token);
+  // size: a number with px, pt, rem or em; colour: a hex colour.
+  function fieldStyle(key){ var all=get('field_styles'), fs=all&&typeof all==='object'?all[key]:null; var s='';
+    if(!fs||typeof fs!=='object') return s;
+    var font=String(fs.font==null?'':fs.font).trim(), size=String(fs.size==null?'':fs.size).trim(), color=String(fs.color==null?'':fs.color).trim();
+    if(/^(var\(--[a-z0-9-]{1,40}\)|[a-z0-9 ,\x27-]{1,80})$/i.test(font)) s+='font-family:'+font+';';
+    if(/^\d{1,2}(\.\d)?(px|pt|rem|em)$/.test(size)) s+='font-size:'+size+';';
+    if(/^#[0-9a-f]{3,8}$/i.test(color)) s+='color:'+color+';';
+    return esc(s); }
 
   function fieldRow(f,i){
     var lk=partLook(f.key), kd=kindOf(f, lk.as);
@@ -3935,7 +4073,7 @@
     // collects these in document order and hands them to the shell).
     row.setAttribute('data-clan-part', f.key); row.setAttribute('data-clan-part-label', partLabel(f));
     if(PART_ALIASES[f.key]) row.setAttribute('data-clan-part-aliases', PART_ALIASES[f.key]);
-    var v=get(f.key); var has=hasVal(v);
+    var v=get(f.key); var has=hasVal(v), isQ=f.key==='open_questions', dv=isQ?arr(Array.isArray(v)?v:[v]).map(qText):shown(v);
     var st=fieldStyle(f.key); var sa=st?' style="'+st+'"':'';
     var cls='val'+(kd==='statement'?' spp':'');
     // A written part opens the OS's evidence drawer: a text part is a
@@ -3947,9 +4085,9 @@
     var lineTag=f.type==='list'&&kd!=='prose'&&kd!=='bullets'?'p':'li';
     var reo=reopenedOf(f.key), writable=canWrite(f.key);
     var valHtml = !has ? '<div class="val empty">'+(isMeta(f.key)?'not given':writable?'Nothing here yet. Tap the pencil to write it.':'Nothing here.')+'</div>'
-      : f.type==='list' ? '<div class="'+cls+(opens?' opens':'')+'"'+sa+(opens?' role="button" tabindex="0" title="Select it: the side tab shows what it was built from" aria-label="'+esc(f.label+': select it to see what it was built from')+'"':'')+'>'+(lineTag==='li'?'<ul>':'')+(Array.isArray(v)?v:[v]).map(function(x,j){return '<'+lineTag+'>'+(opens?'<clan-field ref="'+esc(f.key)+'['+j+']" as="item" keep'+(SEL===f.key&&SEL_ITEM===j?' class="sp-on"':'')+'>'+esc(String(x))+'</clan-field>':esc(String(x)))+'</'+lineTag+'>';}).join('')+(lineTag==='li'?'</ul>':'')+'</div>'
-      : kd==='bullets' ? '<div class="'+cls+'"'+sa+'><ul>'+sentencesOf(v).map(function(x){ return '<li>'+esc(x)+'</li>'; }).join('')+'</ul></div>'
-      : '<div class="'+cls+'"'+sa+(isMeta(f.key)?' title="'+esc(String(v))+'"':'')+'>'+(clf?'<clan-field ref="'+esc(f.key)+'" as="block" caption="'+esc(partLabel(f))+'">'+esc(String(v))+'</clan-field>':esc(String(v)))+'</div>';
+      : f.type==='list' ? '<div class="'+cls+(opens?' opens':'')+'"'+sa+(opens?' role="button" tabindex="0" title="Select it: the side tab shows what it was built from" aria-label="'+esc(f.label+': select it to see what it was built from')+'"':'')+'>'+(lineTag==='li'?'<ul>':'')+(Array.isArray(dv)?dv:[dv]).map(function(x,j){var pr=isQ?qPrio(arr(v)[j]):''; return '<'+lineTag+'>'+(pr?'<span class="qprio">'+esc(pr)+'</span> ':'')+(opens?'<clan-field ref="'+esc(f.key)+'['+j+']" as="item" keep'+(SEL===f.key&&SEL_ITEM===j?' class="sp-on"':'')+'>'+esc(String(x))+'</clan-field>':esc(String(x)))+'</'+lineTag+'>';}).join('')+(lineTag==='li'?'</ul>':'')+'</div>'
+      : kd==='bullets' ? '<div class="'+cls+'"'+sa+'><ul>'+sentencesOf(dv).map(function(x){ return '<li>'+esc(x)+'</li>'; }).join('')+'</ul></div>'
+      : '<div class="'+cls+'"'+sa+(isMeta(f.key)?' title="'+esc(String(dv))+'"':'')+'>'+(clf?'<clan-field ref="'+esc(f.key)+'" as="block" keep caption="'+esc(partLabel(f))+'">'+esc(String(dv))+'</clan-field>':esc(String(dv)))+'</div>';
     var locked=isLocked(f.key), conf=isConf(f.key);
     row.classList.toggle('conf', conf);
     // No hover icons on the part (the mock): Edit, Redraft…, Keep as is and Confidential are the
@@ -3958,7 +4096,8 @@
       provHtml(f)+
       (locked?' <span class="lockbadge">'+IC.lock+'locked</span>':'')+
       (reo?' <span class="lockbadge">open for the client’s change</span>':'')+
-      (conf?' <span class="conftag" title="Napkin never learns from this part. The client copy shows it.">Confidential</span>':'')+
+      (conf?' <span class="conftag" title="Confidential: Napkin will not learn from this part or reuse it. The agents can still read it to write this brief. The client copy still shows it.">Confidential</span>':'')+
+      (isInternal(f.key)?' <span class="conftag" title="Internal only: the client copy leaves this part out. The agency views and exports still show it.">Internal only</span>':'')+
       '</div>'+valHtml+
       regenLine(f)+
       '<div class="notes">'+notesHtml(f)+'</div>'+
@@ -4016,7 +4155,7 @@
     if(SEL!==f.key||SEL_ITEM!=null){ SEL=f.key; SEL_ITEM=null; markItem(); document.querySelectorAll('#fields .row.sel').forEach(function(r){ r.classList.remove('sel'); }); }
     row=rowOf(f.key)||row; var val=row&&row.querySelector('.val'); if(!val) return;
     row.classList.add('sel','is-editing');
-    var cur=valToText(get(f.key),f.type), dr=draftGet(f), back=!!(dr&&typeof dr.text==='string'&&dr.text!==cur);
+    var cur=valToText(shown(get(f.key)),f.type), dr=draftGet(f), back=!!(dr&&typeof dr.text==='string'&&dr.text!==cur);
     var ed=document.createElement('div');
     ed.className='ined'+(f.type==='list'?' ined-list':'')+(isLine(f)?' ined-line':'');
     canType(ed);
@@ -4027,7 +4166,7 @@
     ed.textContent=back?dr.text:cur;
     val.classList.remove('empty'); val.classList.add('editing'); val.innerHTML=''; val.appendChild(ed);
     var why=(given&&given.reason)||(reo?reopenReason(reo):'');
-    EDIT={key:f.key, f:f, el:ed, orig:cur, reo:reo, answers:(given&&given.answers)||(reo&&reo.answers)||null,
+    EDIT={key:f.key, f:f, el:ed, orig:cur, marked:assumed(get(f.key)), reo:reo, answers:(given&&given.answers)||(reo&&reo.answers)||null,
       reason:why||(back&&dr.reason)||'', filled:!!why, err:'', saving:false};
     ed.addEventListener('input', function(){ if(EDIT&&EDIT.el===ed) draftPut(f,{text:editText(ed), reason:EDIT.reason}); });
     ed.addEventListener('keydown', editKeys);
@@ -4055,8 +4194,9 @@
   // Done. -> false only when it cannot go yet (a reopened part with no reason): the edit stays open.
   function commitEdit(){
     if(!EDIT) return true; if(EDIT.saving) return true;
-    var E=EDIT, f=E.f, value=editValue(f, editText(E.el)), oldText=valToText(get(f.key),f.type), newText=valToText(value,f.type), why=String(E.reason||'').trim();
+    var E=EDIT, f=E.f, value=editValue(f, editText(E.el)), oldText=valToText(shown(get(f.key)),f.type), newText=valToText(value,f.type), why=String(E.reason||'').trim();
     if(oldText===newText){ draftPut(f,null); endEdit(); return true; }
+    if(E.marked&&hasVal(value)) value=confirmMarked(value);
     if(E.reo&&!why){ E.err='Say why you are changing it.'; renderSelPart(); var rt=$('spRat'); if(rt) rt.focus(); return false; }
     E.saving=true; E.err=''; E.el.contentEditable='false'; renderSelPart();
     var fail=function(m){ E.saving=false; E.err=m; if(EDIT===E){ canType(E.el); renderSelPart(); } };
@@ -4072,7 +4212,7 @@
     var rationale=why||('Changed from "'+short(oldText)+'" to "'+short(newText)+'"');
     Promise.resolve(window.clan.patchData(f.key,value,{actor:'human',pinned:isLocked(f.key),action:'edit '+f.key,rationale:rationale})).then(function(res){
       if(res&&res.ok===false){ fail('That did not save. '+hostErrText(res)); return; }
-      if(f.key==='project_name'&&value) window.clan.setTitle(value);
+      if(f.key==='project_name'&&value&&shortName(value)) window.clan.setTitle(shortName(value));
       done();
     },function(){ fail('That did not go through. Check your connection and try again.'); });
     return true;
@@ -4107,7 +4247,7 @@
   function startRegen(row,f){ if(!f) return; if(EDIT&&!commitEdit()) return; REGEN_OPEN=REGEN_OPEN===f.key?null:f.key; REGEN_NOTE=''; renderSelPart(); var t=$('spRegenNote'); if(t) t.focus(); }
   function regenHtml(f){
     if(REGEN_OPEN!==f.key) return '';
-    return '<div class="sp-regen" id="spRegen"><label for="spRegenNote">Anything for '+esc(WRITER)+'? <span class="muted">optional</span></label>'
+    return '<div class="sp-regen" id="spRegen" data-tour="brief.redraft"><label for="spRegenNote">Anything for '+esc(WRITER)+'? <span class="muted">optional</span></label>'
       +'<div class="sp-presets">'+REGEN_PRESETS.map(function(p){ return '<button type="button" class="sp-btn sp-chip" data-preset="'+esc(p)+'">'+esc(p)+'</button>'; }).join('')+'</div>'
       +'<textarea id="spRegenNote" rows="2" placeholder="e.g. lean into humour">'+esc(REGEN_NOTE)+'</textarea>'
       +'<div class="sp-row"><button type="button" class="sp-btn" data-sp="regen-go">Write it again</button><button type="button" class="side-link" data-sp="regen-x">Cancel</button><span class="muted">Used for this redraft only.</span></div></div>';
@@ -4205,7 +4345,7 @@
     }
     renderSideStop();
     // an agent waiting on the person while the sheet is open: the hidden Booth shows it, then comes in
-    boothAsk(phase==='doc'&&DRAFT&&DRAFT.inPlace&&DRAFT.state==='needs_input'?1:0);
+    boothAsk(boothWaiting());
     if(ROLES&&ROLES.sideSet){ ROLES.sideSet(el, job); return; }
     el.hidden=!job; el.innerHTML=job?'<span><b>'+esc(AGENT_NAME[job.role]||'An agent')+'</b> · '+esc(job.doing)+'</span>':'';
   }
@@ -4226,13 +4366,24 @@
     return '<div class="editrow"><button type="button" class="save act-fix" data-v="'+esc(d.id)+'"'+(FIX||DRAFT?' disabled':'')
       +' title="'+esc(STRAT_)+' looks up what it needs, '+esc(WRITER)+' rewrites the parts, '+esc(REV)+' checks them">Fix this with the agents</button></div>';
   }
+  // The middleware's refusals, in plain words (UAT 2026-11-22: a raw `invalid_input (400): input.verdict is not a bad
+  // verdict still standing...` stood in the booth). A note already answered is not a fault: the page re-reads the
+  // chain, the note goes away, and nothing is shown.
+  function plainFixError(msg){
+    var m=String(msg||'');
+    if(/not a bad verdict still standing|must be the id of a bad verdict/i.test(m)) return {text:'', stale:true};
+    if(/locked/i.test(m)) return {text:'The brief is locked. Reopen a part to have the agents fix it.', stale:false};
+    if(/^\s*invalid_input\b/i.test(m)||/\binput\.\w+/.test(m)) return {text:'The agents could not start that fix. Please try again.', stale:false};
+    return {text:m, stale:false};
+  }
   function fixParts(vid, resumeId){
     if(!window.clan||FIX) return;
     if(noMiddleware()){ setStatus(esc(NO_MW)); return; }
     var j=FIX={task:'fix_parts', verdict:vid, fields:{}, onUpdate:function(){ walk(); },
       onEnd:function(j){
         FIX=null; walk();
-        setStatus(j.error?esc(j.error):j.summary?esc(j.summary):'');
+        var pe=j.error?plainFixError(j.error):null;
+        setStatus(pe?esc(pe.text):j.summary?esc(j.summary):'');
         if(phase==='doc') renderStructured();
       }};
     setStatus(''); walk();
@@ -4261,13 +4412,34 @@
 
   // lock toggle
   function toggleLock(f){ setLock(f.key, !isLocked(f.key)); }
-  // Confidential: a person's call that Napkin never learns from a part (the client still sees it). A locked brief changes only a reopened part.
+  // Confidential (the split mark, 2026-11-29): a person's call that keeps a part out of Napkin's own RAG,
+  // knowledge layers, training, evals and goldens; models (Bedrock, Runway) may still read it, and the client
+  // still sees it. Two writes, one call: confidential_fields (the brief's own list, which the copies show) and a
+  // classify mark through the host carrying the four exclusions (no_rag, no_layers, no_training, no_evals),
+  // which Napkin's sinks read. A locked brief changes only a reopened part.
   function toggleConf(f){
     if(!canWrite(f.key)){ toast('The brief is locked. Reopen a part to change it.'); return; }
     var on=!isConf(f.key), cur=confList(), next=on?cur.concat([f.key]):cur.filter(function(k){ return k!==f.key; });
+    var why=on?'Napkin will not learn from this part or reuse it. The agents can still read it to write this brief.':'No longer confidential.';
     Promise.resolve(patch('confidential_fields', next, {actor:'human', pinned:false, action:(on?'mark ':'unmark ')+f.key+' confidential',
-      rationale:on?'Napkin never learns from this part. The agency and the client still see it.':'No longer confidential.'})).then(function(){
-      toast(on?'“'+headOf(f)+'” is confidential: Napkin never learns from it. The client copy still shows it.':'“'+headOf(f)+'” is no longer confidential.'); });
+      rationale:why})).then(function(){
+      return markConf(f.key, on, why);
+    }).then(function(){
+      toast(on?'“'+headOf(f)+'” is confidential: Napkin will not learn from this part or reuse it. The agents can still read it to write this brief. The client copy still shows it.':'“'+headOf(f)+'” is no longer confidential.'); });
+  }
+  // Internal only (owner, 2026-12-04): one write, the brief's own list. Only the client copy reads it.
+  function toggleInternal(f){
+    if(!canWrite(f.key)){ toast('The brief is locked. Reopen a part to change it.'); return; }
+    var on=!isInternal(f.key), cur=internalList(), next=on?cur.concat([f.key]):cur.filter(function(k){ return k!==f.key; });
+    Promise.resolve(patch('internal_fields', next, {actor:'human', pinned:false, action:(on?'mark ':'unmark ')+f.key+' internal only',
+      rationale:on?'Left out of the client copy.':'Shown in the client copy again.'})).then(function(){
+      toast(on?'“'+headOf(f)+'” is internal only: the client copy leaves it out.':'“'+headOf(f)+'” will show in the client copy again.'); });
+  }
+  // The classify mark beside confidential_fields. Its failure never undoes the list: every sink also reads
+  // confidential_fields as all four exclusions (server/napkin/marks.py).
+  function markConf(key, on, why){
+    var cf=OSF(); if(!cf||typeof cf.classify!=='function') return Promise.resolve(null);
+    return Promise.resolve(cf.classify(key, on, why)).catch(function(){ return null; });
   }
   function setLock(key, on){
     var cur=lockedList(); var has=cur.indexOf(key)!==-1;
@@ -4285,7 +4457,7 @@
     list.forEach(function(a,i){
       var el=document.createElement('div'); el.className='board'+(big?' big':''); var url=assetUrl(a.name), nm=a.label||a.name;
       var media=a.type==='audio'||a.type==='video';
-      var m=a.type==='image'?'<img src="'+url+'" alt=""/>':a.type==='audio'?'<audio controls src="'+url+'"></audio>':a.type==='video'?'<video controls src="'+url+'"></video>':'<div class="doc">'+IC.doc+'</div>';
+      var m=a.type==='image'?'<img src="'+esc(url)+'" alt=""/>':a.type==='audio'?'<audio controls src="'+esc(url)+'"></audio>':a.type==='video'?'<video controls src="'+esc(url)+'"></video>':'<div class="doc">'+IC.doc+'</div>';
       el.tabIndex=0;
       if(!media) el.setAttribute('role','button');
       el.setAttribute('aria-label','Take out '+nm+'?');
@@ -4323,14 +4495,14 @@
     })).then(function(arr){return arr.filter(Boolean);});
   }
   function exportField(f, nums){
-    var v=get(f.key);
+    var raw=get(f.key), v=copyVal(f.key,raw,'agency');
     if(!hasVal(v)) return '';
     var mk=exportMarkHtml(nums);
     var val=f.type==='list'
       ? '<ul>'+(Array.isArray(v)?v:[v]).map(function(x){return '<li>'+esc(String(x))+'</li>';}).join('')+'</ul>'+(mk?'<div class="mk">'+mk+'</div>':'')
       : '<p'+(f.hero?' class="spp"':'')+'>'+esc(String(v))+mk+'</p>';
     var cf=isConf(f.key);   // the plain export is an agency copy: a confidential part says so
-    return '<div class="f'+(cf?' conf':'')+'"><div class="fl">'+esc(f.label)+(cf?' <span class="cf">Confidential</span>':'')+'</div>'+val+'</div>';
+    return '<div class="f'+(cf?' conf':'')+'"><div class="fl">'+esc(f.label)+(cf?' <span class="cf">Confidential</span>':'')+(isInternal(f.key)?' <span class="cf">Internal only</span>':'')+'</div>'+val+'</div>';
   }
   // The decision chain, read now when the page has not read it yet: the export waits for it, and without it
   // prints no sources and says so.
@@ -4379,60 +4551,72 @@
         if(!secs[f.sec]){secs[f.sec]=[];order.push(f.sec);} secs[f.sec].push(h); });
       var body=order.map(function(s){return '<section><h2>'+esc(s)+'</h2>'+secs[s].join('')+'</section>';}).join('')+exportSourcesHtml(cit);
       var boards=images.length?'<section class="boards"><h2>Mood board</h2><div class="grid">'+
-        images.map(function(im){return '<figure><img src="'+im.src+'"/><figcaption>'+esc(im.label)+'</figcaption></figure>';}).join('')+'</div></section>':'';
+        images.filter(function(im){ return dataImage(im.src); }).map(function(im){return '<figure><img src="'+esc(dataImage(im.src))+'"/><figcaption>'+esc(im.label)+'</figcaption></figure>';}).join('')+'</div></section>':'';
       var date=new Date().toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'});
       var css="*{box-sizing:border-box;margin:0;padding:0}"
-        +"@page{margin:20mm}"
-        +"body{font-family:Georgia,'Times New Roman',serif;color:#1a1a1a;background:#fff;line-height:1.6;font-size:12pt;max-width:720px;margin:0 auto;padding:40px 30px}"
-        +".ey{font-family:ui-sans-serif,system-ui,sans-serif;font-size:9pt;letter-spacing:.18em;text-transform:uppercase;color:"+accent+"}"
-        +"h1{font-family:ui-sans-serif,system-ui,sans-serif;font-size:26pt;line-height:1.1;letter-spacing:-.02em;margin:6px 0 2px;color:#111}"
+        +"@page{size:A4;margin:20mm}"
+        +"body{font-family:'Geist','Helvetica Neue',Arial,sans-serif;overflow-wrap:anywhere;color:#1a1a1a;background:#fff;line-height:1.6;font-size:12pt;max-width:720px;margin:0 auto;padding:40px 30px}"
+        +".ey{font-family:'Geist','Helvetica Neue',Arial,sans-serif;font-size:9pt;letter-spacing:.18em;text-transform:uppercase;color:"+accent+"}"
+        +"h1{font-family:'Newsreader',Georgia,serif;font-weight:600;font-size:26pt;line-height:1.1;letter-spacing:-.02em;margin:6px 0 2px;color:#111}"
         +".cli{color:#666;font-size:12pt}"
         +"header{border-bottom:3px solid "+accent+";padding-bottom:14px;margin-bottom:24px}"
         +"section{margin:0 0 22px;page-break-inside:avoid;break-inside:avoid}"
-        +"h2{font-family:ui-sans-serif,system-ui,sans-serif;font-size:10pt;letter-spacing:.12em;text-transform:uppercase;color:"+accent+";border-bottom:1px solid #e2e2e2;padding-bottom:5px;margin-bottom:12px}"
+        +"h2{font-family:'Geist','Helvetica Neue',Arial,sans-serif;font-size:10pt;letter-spacing:.12em;text-transform:uppercase;color:"+accent+";border-bottom:1px solid #e2e2e2;padding-bottom:5px;margin-bottom:12px}"
         +".f{margin:0 0 13px;page-break-inside:avoid;break-inside:avoid}"
-        +".fl{font-family:ui-sans-serif,system-ui,sans-serif;font-size:8.5pt;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8a8a8a;margin-bottom:3px}"
-        +".f p.spp{font-size:16pt;line-height:1.35;color:#111}"
+        +".fl{font-family:'Geist','Helvetica Neue',Arial,sans-serif;font-size:8.5pt;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8a8a8a;margin-bottom:3px}"
+        +".f p.spp{font-family:'Newsreader',Georgia,serif;font-size:16pt;line-height:1.35;color:#111}"
         +".f ul{margin:2px 0 0 20px}.f li{margin:4px 0}"
         +".f.conf{background-image:repeating-linear-gradient(135deg,transparent 0 7px,rgba(0,0,0,.05) 7px 8px);padding:4px 6px}.cf{border:1px solid currentColor;border-radius:9px;padding:0 6px;font-size:7pt;letter-spacing:.1em}"
         +".boards .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}"
         +"figure{page-break-inside:avoid;break-inside:avoid}figure img{width:100%;border-radius:6px;display:block}"
-        +"figcaption{font-family:ui-sans-serif,sans-serif;font-size:8pt;color:#9a9a9a;margin-top:4px}"
-        +".fn{font-family:ui-sans-serif,system-ui,sans-serif;font-size:7.5pt;color:#767676;margin-left:2px}.mk{margin-top:-6px}"
-        +".srcs ol{margin:0 0 0 22px;font-family:ui-sans-serif,system-ui,sans-serif;font-size:9pt;line-height:1.5;color:#333}.srcs li{margin:4px 0}"
-        +".srcs a{color:#1a1a1a;word-break:break-all}"
-        +"footer{margin-top:32px;padding-top:12px;border-top:1px solid #e2e2e2;font-family:ui-sans-serif,sans-serif;font-size:8.5pt;color:#767676;text-align:center}";
+        +"figcaption{font-family:'Geist','Helvetica Neue',Arial,sans-serif;font-size:8pt;color:#9a9a9a;margin-top:4px}"
+        +".fn{font-family:'Geist','Helvetica Neue',Arial,sans-serif;font-size:7.5pt;color:#767676;margin-left:2px}.mk{margin-top:-6px}"
+        +".srcs ol{margin:0 0 0 22px;font-family:'Geist','Helvetica Neue',Arial,sans-serif;font-size:9pt;line-height:1.5;color:#333}.srcs li{margin:4px 0}"
+        +".srcs li,.srcs a,a{overflow-wrap:anywhere;word-break:break-word}.srcs a{color:#1a1a1a}"
+        +"footer{margin-top:32px;padding-top:12px;border-top:1px solid #e2e2e2;font-family:'Geist','Helvetica Neue',Arial,sans-serif;font-size:8.5pt;color:#767676;text-align:center}";
       // NB: keep closing tags escaped (<\/head>, <\/body>) so the host's
       // bridge/style injectors can never mistake these literals for the
       // document's real closing tags.
-      return '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>'+proj+'</title><style>'+css+'</style><\/head><body>'
-        +'<header>'+(logos.length?'<div class="logos" style="display:flex;gap:14px;align-items:center;margin-bottom:14px">'+logos.map(function(l){ return '<img src="'+esc(l.src)+'" alt="'+esc(l.alt)+'" style="height:34px;max-width:140px;object-fit:contain">'; }).join('')+'</div>':'')+'<div class="ey">Creative brief</div><h1>'+proj+'</h1>'+(client?'<div class="cli">'+client+'</div>':'')+'</header>'
+      return '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">'+EXPORT_CSP+'<title>'+proj+'</title><style>'+css+'</style><\/head><body>'
+        +'<header>'+(logos.length?'<div class="logos" style="display:flex;gap:14px;align-items:center;margin-bottom:14px">'+logos.filter(function(l){ return dataImage(l.src); }).map(function(l){ return '<img src="'+esc(dataImage(l.src))+'" alt="'+esc(l.alt)+'" style="height:34px;max-width:140px;object-fit:contain">'; }).join('')+'</div>':'')+'<div class="ey">Creative brief</div><h1>'+proj+'</h1>'+(client?'<div class="cli">'+client+'</div>':'')+'</header>'
         +body+boards
         +'<footer>'+(CHAIN.state==='unavailable'?'Sources could not be read for this export. ':'')+'Generated with Napkin · powered by CLAN · '+esc(date)+'</footer>'
         +'<\/body><\/html>';
     });
   }
-  // Which sheets run past their footer once drawn. Measured in a hidden frame, so the app's own styles stay as they are.
-  // A frame that cannot be measured within `wait` ms reports null, never an empty list: an unchecked sheet is not a fitting one.
+  // Which sheets run past their footer once drawn. Measured in this page, in a closed-off shadow tree that carries the grid's own
+  // styles: an app frame is sandboxed without same-origin, so a frame inside it cannot be read (sheetMeasure says the same).
+  // Reports null when the sheets could not be measured within `wait` ms; measureGrid decides what that means.
   function gridOverflow(doc, wait){
     return new Promise(function(res){
-      var f=document.createElement('iframe'), done=false;
-      f.setAttribute('aria-hidden','true'); f.style.cssText='position:fixed;left:-10000px;top:0;width:900px;height:1200px;border:0;visibility:hidden';
-      function end(bad){ if(done) return; done=true; try{ document.body.removeChild(f); }catch(e){} res(bad); }
-      f.onload=function(){ try{
-        var bad=[];
-        [].forEach.call(f.contentDocument.querySelectorAll('.sheet'),function(sh,i){
-          var rows=sh.querySelectorAll('.row'), ft=sh.querySelector('.foot');
-          var wide=[].some.call(sh.querySelectorAll('.box'),function(b){ return b.scrollWidth>b.clientWidth+1; });
-          if(wide||(rows.length&&ft&&rows[rows.length-1].getBoundingClientRect().bottom>ft.getBoundingClientRect().top)) bad.push(i+1); });
-        end(bad); }catch(e){ end(null); } };
-      f.srcdoc=doc; document.body.appendChild(f);
+      var done=false, box=null;
+      function end(bad){ if(done) return; done=true; try{ if(box) box.remove(); }catch(e){} res(bad); }
+      try{
+        var m=/<body[^>]*>([\s\S]*)<\/body>/.exec(doc), st=/<style>([\s\S]*?)<\/style>/.exec(doc);
+        if(!m||!st||!document.body.attachShadow) return end(null);
+        box=document.createElement('div'); box.setAttribute('aria-hidden','true');
+        box.style.cssText='position:absolute;left:-10000px;top:0;width:900px;visibility:hidden;pointer-events:none';
+        // The grid's `body` rule moves to the wrapper that stands in for the body.
+        var css=st[1].replace(/(^|\x7D)body\x7B/g,function(x,a){ return a+'.gbody\x7B'; });
+        box.attachShadow({mode:'open'}).innerHTML='<style>'+css+'</style><div class="gbody">'+m[1]+'</div>';
+        document.body.appendChild(box);
+        var root=box.shadowRoot;
+        setTimeout(function(){ try{
+          var bad=[];
+          [].forEach.call(root.querySelectorAll('.sheet'),function(sh,i){
+            var rows=sh.querySelectorAll('.row'), ft=sh.querySelector('.foot');
+            var wide=[].some.call(sh.querySelectorAll('.box'),function(b){ return b.scrollWidth>b.clientWidth+1; });
+            if(wide||(rows.length&&ft&&rows[rows.length-1].getBoundingClientRect().bottom>ft.getBoundingClientRect().top)) bad.push(i+1); });
+          end(bad); }catch(e){ end(null); } }, 60);
+      }catch(e){ end(null); return; }
       setTimeout(function(){ end(null); },wait);
     });
   }
-  // Measure once; a slow browser gets one more go with a longer wait. Still null means the sheets could not be checked.
+  // Measure once; a slow browser gets one more go with a longer wait. Still null: the fit could not be checked, and that must not
+  // stop the export (it never arrived at all before). The sheets print as laid out, and GRID_UNCHECKED tells the planner to look.
+  var GRID_UNCHECKED=false;
   function measureGrid(doc){
-    return gridOverflow(doc,4000).then(function(bad){ return bad||gridOverflow(doc,8000); });
+    return gridOverflow(doc,4000).then(function(bad){ return bad||gridOverflow(doc,8000); }).then(function(bad){ GRID_UNCHECKED=bad===null; return bad||[]; });
   }
   // The grid export: the default. The parts that ran over their box are named in LAST_GRID_WARNINGS.
   var LAST_GRID_WARNINGS=[], LAST_GRID_OVERFLOW=[];
@@ -4450,7 +4634,7 @@
       var g=gridBody({get:get, hasVal:hasVal, cit:cit, info:info, project:project, client:client, version:m.version, logos:logos, conf:confList(), tight:tight});
       LAST_GRID_WARNINGS=g.warnings;
       // NB: keep closing tags escaped (<\/head>, <\/body>) so the host's injectors never mistake these literals for the real ones.
-      var doc='<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>'+esc(project)+'</title><style>'+gridCss()+'</style><\/head><body>'
+      var doc='<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">'+EXPORT_CSP+'<title>'+esc(project)+'</title><style>'+gridCss()+'</style><\/head><body>'
         +g.html+(CHAIN.state==='unavailable'?'<p style="text-align:center;font:9px sans-serif;color:#767676;margin:6px">Sources could not be read for this export.</p>':'')+'<\/body><\/html>';
       return measureGrid(doc).then(function(bad){ LAST_GRID_OVERFLOW=bad; return doc; });
     });
@@ -4494,7 +4678,7 @@
   function doExport(kind, style){
     if(EXPORTING){ toast('An export is already running.'); return; }
     EXPORTING=true;
-    return Promise.resolve(exportOnce(kind, style)).catch(function(e){ toast('Export failed: '+e); }).then(function(){ EXPORTING=false; });
+    return Promise.resolve().then(function(){ return exportOnce(kind, style); }).catch(function(e){ toast('Export failed: '+e); }).then(function(){ EXPORTING=false; });
   }
   function exportOnce(kind, style){
     if(!(window.clan&&window.clan.exportDoc)){ toast('Export needs the Napkin host.'); return; }
@@ -4504,17 +4688,43 @@
     var ctx={get:get, hasVal:hasVal}, gaps=gridGaps(ctx);
     if(gridHollow(ctx)){
       toast(gridHeld(ctx)<4?'Not exported: there is hardly anything in this brief yet. Tell '+WRITER+' about the client, the audience and the budget, then export.'
-        :'Not exported: almost everything here is a guess. Tell '+WRITER+' what the client, the research or you know, or choose Plain PDF or Plain HTML.');
+        :'Not exported: almost everything here is a guess. Tell '+WRITER+' what the client, the research or you know, or choose Text-only PDF.');
       return;
     }
     if(!gaps.length) return runExport(kind, style);
     var names=listWords(gaps.map(function(g){ return g.label.toLowerCase(); }));
     if(docLocked()||noMiddleware()){ toast('Still empty and not written here: '+names+'. Fill them in, then export.'); return; }
-    toast(WRITER_+' is writing '+names+' before the export…');
-    return fillParts(gaps.map(function(g){ return g.key; })).then(function(rejected){
-      var left=gridGaps(ctx);
-      if(left.length){ toast('Not exported: '+listWords(left.map(function(g){ return g.label.toLowerCase(); }))+' still needs writing. Ask '+WRITER+' again from its row.'); return; }
-      return runExport(kind, style, false, undefined, rejected);
+    // A download never changes the brief by itself (features/export-asks-before-rewrite): the person chooses.
+    var one=gaps.length===1;
+    return exportAsk(names.charAt(0).toUpperCase()+names.slice(1)+(one?' is':' are')+' empty, so this sheet cannot print yet. '+WRITER_+' can write '+(one?'it':'them')+' first; that changes the brief.',
+      [['write', 'Write '+(one?'it':'them')+', then download'], ['plain', 'Text-only PDF instead'], ['cancel', 'Cancel']]).then(function(c){
+      if(c==='plain') return runExport(kind, 'plain');
+      if(c!=='write'){ toast('Not exported. Nothing in the brief was changed.'); return; }
+      toast(WRITER_+' is writing '+names+' before the export…');
+      return fillParts(gaps.map(function(g){ return g.key; })).then(function(rejected){
+        var left=gridGaps(ctx);
+        if(left.length){ toast('Not exported: '+listWords(left.map(function(g){ return g.label.toLowerCase(); }))+' still needs writing. Ask '+WRITER+' again from its row.'); return; }
+        return runExport(kind, style, false, undefined, rejected);
+      });
+    });
+  }
+  // Ask before an export has the Brief agent change the brief: the question stays in the export toast with one
+  // button per choice until one is pressed. Resolves to the chosen key, or 'cancel' after two minutes unanswered.
+  function exportAsk(words, choices){
+    return new Promise(function(res){
+      var t=document.getElementById('toast');
+      if(!t||!t.appendChild){ toast(words); res('cancel'); return; }
+      var done=false, timer;
+      function pick(k){ if(done) return; done=true; clearTimeout(timer); t.classList.remove('on','ask'); res(k); }
+      clearTimeout(t._t); t.textContent=words; t.classList.add('on','ask');
+      var row=document.createElement('span'); row.className='toast-ask';
+      choices.forEach(function(c, i){
+        var b=document.createElement('button'); b.type='button'; b.className='toast-retry'+(i===0?' first':''); b.textContent=c[1];
+        b.onclick=function(){ pick(c[0]); }; row.appendChild(b);
+      });
+      t.appendChild(row);
+      try{ row.firstChild.focus({preventScroll:true}); }catch(e){}
+      timer=setTimeout(function(){ pick('cancel'); }, 120000);
     });
   }
   // A brief never leaves with a sheet clipped: one that runs past its footer has the Brief agent tighten the longest parts, once
@@ -4525,12 +4735,7 @@
     return buildExportHTML(style, tight).then(function(html){
       // The sheet: a page that could not be measured is not printed.
       if(style!=='plain'&&style!=='grid'&&html==null){
-        toast('Not exported: this browser could not lay the sheet out on its pages. Try again, or use Plain PDF or Plain HTML.');
-        return null;
-      }
-      // Fail closed: sheets that could not be measured are not printed.
-      if(style==='grid'&&LAST_GRID_OVERFLOW===null){
-        toast('Not exported: this browser could not check that every sheet fits. Try again, or use Plain PDF or Plain HTML.');
+        toast('Not exported: this browser could not lay the sheet out on its pages. Try again, or use Text-only PDF.');
         return null;
       }
       if(style==='grid'&&LAST_GRID_OVERFLOW.length){
@@ -4540,19 +4745,47 @@
         if(!long.length) long=gridLongest(2);  // nothing over its limit: the longest parts have no limit, so they go first
         var names=listWords(long.map(function(w){ return w.label.toLowerCase(); }));
         if(!retried&&long.length&&!docLocked()&&!noMiddleware()){
-          toast(WRITER_+' is tightening '+names+' to fit the sheet…');
-          return fillParts(long.map(function(w){ return w.key; }), function(k){ return gridLimit(k)?'Rewrite this part in at most '+gridLimit(k)+' words, keeping what matters most.':'Rewrite this part about a third shorter, keeping what matters most.'; })
-            .then(function(more){ return runExport(kind, style, true, tight, rejected.concat((more||[]).filter(function(l){ return rejected.indexOf(l)===-1; }))); });
+          var many=long.length>1;
+          return exportAsk('Sheet '+LAST_GRID_OVERFLOW[0]+' is too full: '+names+(many?' run':' runs')+' long. '+WRITER_+' can shorten '+(many?'them':'it')+' to fit; that changes the brief.',
+            [['shorten', 'Shorten '+(many?'them':'it')+', then download'], ['plain', 'Text-only PDF instead'], ['cancel', 'Cancel']]).then(function(c){
+            if(c==='plain') return runExport(kind, 'plain');
+            if(c!=='shorten'){ toast('Not exported. Nothing in the brief was changed.'); return null; }
+            toast(WRITER_+' is tightening '+names+' to fit the sheet…');
+            return fillParts(long.map(function(w){ return w.key; }), function(k){ return gridLimit(k)?'Rewrite this part in at most '+gridLimit(k)+' words, keeping what matters most.':'Rewrite this part about a third shorter, keeping what matters most.'; })
+              .then(function(more){ return runExport(kind, style, true, tight, rejected.concat((more||[]).filter(function(l){ return rejected.indexOf(l)===-1; }))); });
+          });
         }
         toast('Not exported: sheet '+LAST_GRID_OVERFLOW[0]+' is too full. Shorten '+(names||'its parts')+' and export again.');
         return null;
       }
       if(style==='grid'&&LAST_GRID_WARNINGS.length) toast('Printed smaller to fit its box: '+LAST_GRID_WARNINGS.map(function(w){ return w.label.toLowerCase(); }).join(', ')+'.');
       var base=(get('project_name')||'brief').replace(/[^\w.-]+/g,'-')+(style==='client'?'-client-copy':style==='grid'?'-grid':'');
-      return window.clan.exportDoc(kind,base,html).then(function(res){
-        if(res&&res.ok===false) toast('Could not start export.');
+      if(style==='grid'&&GRID_UNCHECKED) toast('Exported without the fit check: look over both sheets before you send them.');
+      return exportWithWatchdog(kind,base,html).then(function(res){
+        if(res&&res.ok===false) exportFailed(kind, style, res);
         else if(rejected.length) toast(notApprovedWords(rejected)); });
     }).catch(function(e){ toast('Export failed: '+e); });
+  }
+  // The host answers an export once the file is made. If it never does (the server's PDF renderer hung) or says no, the page
+  // does not wait on "Preparing PDF…": it says so and offers a retry. -> {ok, why} always, within EXPORT_WAIT_MS.
+  var EXPORT_WAIT_MS=75000;
+  function exportWithWatchdog(kind, base, html){
+    return new Promise(function(res){
+      var done=false, t=setTimeout(function(){ finish({ok:false, why:'timeout'}); }, EXPORT_WAIT_MS);
+      function finish(v){ if(done) return; done=true; clearTimeout(t); res(v); }
+      try{ Promise.resolve(window.clan.exportDoc(kind,base,html)).then(function(r){ finish(r&&r.ok===false?{ok:false, why:'refused'}:(r||{ok:true})); }, function(){ finish({ok:false, why:'error'}); }); }
+      catch(e){ finish({ok:false, why:'error'}); }
+    });
+  }
+  // A failed export: plain words, and a Try again that runs the same export. Stays up for 15 seconds; Export in the bar tries again after that.
+  function exportFailed(kind, style, res){
+    var t=document.getElementById('toast'), words=kind==='pdf'?'The PDF did not come through. Try again, or save as a web page (HTML) and print it.'
+      :'The file did not come through. Try again.';
+    if(!t||!t.appendChild){ toast(words); return; }
+    t.textContent=words+' '; t.classList.add('on'); clearTimeout(t._t);
+    var b=document.createElement('button'); b.type='button'; b.textContent='Try again'; b.className='toast-retry';
+    b.onclick=function(){ t.classList.remove('on'); doExport(kind, style); };
+    t.appendChild(b); t._t=setTimeout(function(){ t.classList.remove('on'); },15000);
   }
   // Save · PDF and its other ways to save are the OS bar's (the side tab design): each is an ACTIONS
   // entry, sent in barItems; past the two the bar shows, they sit in the document menu.
@@ -4622,25 +4855,83 @@
   }
   // A part of this brief is settled at the part: the row selects it (the part view, Your call first);
   // anything else (a carried contest, a finding) opens where it came from, in the panel.
+  function openLockRow(x){
+    if(!x) return;
+    var f=x.field||fieldOfAddress(x.address), F=OSF();
+    if(f&&phase==='doc'){ goPart(f.key); return; }
+    if(F&&x.ref) F.open(x.ref, false, F.kindOf&&F.kindOf(x.ref)?'':x.text);
+  }
   function bindLkItems(el){
     el.querySelectorAll('.lkitem').forEach(function(b){ b.addEventListener('click',function(){
-      var k=b.getAttribute('data-key'), f=k?fieldOf(k):fieldOfAddress(b.getAttribute('data-addr')), F=OSF(), ref=b.getAttribute('data-ref');
-      if(f&&phase==='doc'){ goPart(f.key); return; }
-      if(F&&ref) F.open(ref, false, F.kindOf&&F.kindOf(ref)?'':b.getAttribute('data-note'));
+      openLockRow({field:fieldOf(b.getAttribute('data-key')),address:b.getAttribute('data-addr'),ref:b.getAttribute('data-ref'),text:b.getAttribute('data-note')});
     }); });
   }
-  // Why the lock waits, in plain words: "Settle 2 first".
-  function lockWhy(n){ return n>0?'Settle '+n+' first':'Everything listed has to be settled first'; }
+  // Why the lock waits, in plain words: what to do (answer or accept each flagged item, listed above the button).
+  function lockWhy(n){ return n>0?(n===1?'1 review note to accept, then lock.':n+' review notes to accept, then lock.'):'The brief is checking what is flagged. Lock when it is done.'; }
   // NEEDS YOU · n: the one settle-before-lock list. What the host's lock waits on, merged with the open
   // questions nobody has answered; each row names a part and its tag, never the part's words.
-  function needsRows(){
-    var rows=lockItems().slice(), q=docLocked()?0:openQsLeft().length, f=fieldOf('open_questions');
-    if(q&&f) rows.push({code:'open_question', key:f.key, field:f, address:'', ref:'', text:'', tag:q===1?'Open question':q+' open questions'});
-    return rows;
+  // Open questions do not hold the lock (owner decision D3): they are what the planner takes to the client, so they
+  // travel with the brief and are said on their own line (openQsLine), never counted here.
+  function needsRows(){ return lockItems().slice(); }
+  function openQsLine(){
+    var q=docLocked()?0:openQsLeft().length;
+    return q?(q===1?'1 question for the client travels with the brief.':q+' questions for the client travel with the brief.'):'';
   }
-  function lockListHtml(items){
-    var more=items.length>8?items.length-8:0;
-    return '<div class="b-gate-h">Needs you · '+items.length+'</div><ul class="b-gate-l">'+items.slice(0,8).map(function(x){ return '<li>'+lkItemHtml(x)+'</li>'; }).join('')+'</ul>'
+  // The next part still waiting on a person: the first row of the live list that names a part. A settled part is
+  // not in the list, so Next never lands where nothing is left to settle.
+  function nextRow(){ return needsRows().filter(function(x){ return x.field||x.ref; })[0]||null; }
+  var LOCK_REASON='Marked good as-is by the planner. Review note stays on record.';
+  // Accept the review notes, while it runs: {done, total}. The lock list draws its button from it, so every
+  // re-draw (one per write) shows the progress, and a second press starts nothing (UAT 2026-12-10: no
+  // progress for about 90 s, a second run beside the first; features/accept-review-notes).
+  var ACCEPT=null;
+  // One action: one reason, one keep-as-is verdict per flagged part (the path overrideHere uses), then the lock.
+  function acceptAndLock(why){
+    if(ACCEPT) return Promise.resolve(false);
+    var lb=$('lockBtn'), seen={}, targets=[], otherBlockers=false, reason=String(why||'').trim()||LOCK_REASON;
+    // Only a part-level bad verdict can be answered with a good verdict. Contested sources,
+    // unverified findings, and other lock blockers have their own resolution flows.
+    needsRows().forEach(function(x){
+      var t=x.code==='bad_verdict'&&x.field&&x.field.key;
+      if(t){ if(!seen[t]){ seen[t]=1; targets.push(t); } }
+      else otherBlockers=true;
+    });
+    if(!window.clan){ toast('Locking needs the Napkin host.'); return Promise.resolve(false); }
+    if(lb) lb.disabled=true;
+    if(targets.length){ ACCEPT={done:0, total:targets.length}; renderLock(); }
+    function failed(t){ ACCEPT=null; if(lb) lb.disabled=false; toast(t); loadChain(); renderLock(); return false; }
+    function next(){
+      if(!targets.length){
+        var ran=!!ACCEPT; ACCEPT=null;
+        if(otherBlockers){ if(lb) lb.disabled=false; toast('The review notes are accepted. Resolve the other items above before locking.'); loadChain(); if(ran) renderLock(); return false; }
+        if(ran) renderLock();
+        return postApprove(!!approveLocked());
+      }
+      return hostPost('/verdict',{target:targets.shift(), polarity:'good', rationale:reason}).then(function(res){
+        if(!(res&&res.ok!==false&&!res.error)) return failed(hostErrText(res));
+        if(ACCEPT){ ACCEPT.done++; renderLock(); }
+        return next();
+      },function(){ return failed('That did not go through. Check your connection and try again.'); });
+    }
+    return next();
+  }
+  function lockListHtml(items, canAccept){
+    var more=items.length>8?items.length-8:0, seen={}, notes=0, others=0;
+    items.forEach(function(x){ var t=x.code==='bad_verdict'&&x.field&&x.field.key; if(t){ if(!seen[t]){ seen[t]=1; notes++; } } else others++; });
+    var acc='';
+    // Only review notes can be accepted here: with none in the list there is nothing for the button to do.
+    if(canAccept&&notes){
+      var nW=notes===1?'1 review note':notes+' review notes';
+      acc='<div class="lk-acc">'
+        +(others?'<p class="lk-left">'+esc('Accepting '+(notes===1?'it':'them')+' will not lock the brief yet: '+(others===1?'1 other item':others+' other items')+' in this list still '+(others===1?'needs':'need')+' you.')+'</p>':'')
+        +'<label class="muted">Reason, kept on record (you can change it)<textarea class="lk-why" rows="3">'+esc(LOCK_REASON)+'</textarea></label>'
+        +(ACCEPT?'<button type="button" class="lk-accept btn-primary" disabled aria-busy="true">Accepting '+Math.min(ACCEPT.done+1, ACCEPT.total)+' of '+ACCEPT.total+'…</button>'
+          :'<button type="button" class="lk-accept btn-primary">Accept '+nW+(others?'':' and lock')+'</button>')
+        +'</div>';
+    }
+    return '<div class="b-gate-h">Needs you · '+items.length+'</div>'
+      +acc
+      +'<ul class="b-gate-l">'+items.slice(0,8).map(function(x){ return '<li>'+lkItemHtml(x)+'</li>'; }).join('')+'</ul>'
       +(more?'<span class="b-gate-more">and '+more+' more, in Decisions</span>':'');
   }
   function renderLock(){ renderLockBtn(); renderPill(); renderReopen(); renderClientAnswer(); sendBar(); }
@@ -4649,9 +4940,7 @@
   var NEEDS_N=null, READY_NUDGE=false;
   function renderLockBtn(){
     var lb=$('lockBtn'), l=lockState(), A=approveLocked(), L=A||get('locked')===true, re=l?arr(l.reopened):[];
-    // Needs you is the one settle-before-lock list: the host's lock list and the open questions nobody has
-    // answered. Lock waits on all of it, and "Settle n first" counts what Needs you shows (UAT round 9: Lock was on
-    // with an open question left, because only the host's can_lock was read).
+    // Needs you is the host's lock list. Open questions travel with the brief and do not hold Lock (owner decision D3).
     // Until the host's lock list has loaded (the fields snippet reads /decisions after the page), what blocks the
     // lock is unknown: Lock waits (UAT round 11: Needs you showed only the open questions for a few seconds, then
     // three Review agent items arrived).
@@ -4660,22 +4949,29 @@
     lb.classList.toggle('locked', L&&!again);
     // One needs indicator (owner, 9 Nov 2026): the count is Decisions'. The
     // button carries no badge of its own; why it waits is said in words.
-    var why=busy?'The agents are drafting it again. Lock it when they are done.':wait?lockWhy(n):'';
+    var why=busy?'The agents are still writing. Lock when they finish.':wait?lockWhy(n):'';
     if(again){ lb.hidden=false; lb.disabled=wait; lb.textContent='Lock the brief again'; lb.title=why; }
     else if(A){ lb.hidden=true; lb.disabled=false; lb.textContent='Unlock'; lb.title='Unlock the brief to change it. Locking it again makes a new version.'; }   // Unlock: the OS bar
     else if(L){ lb.hidden=false; lb.disabled=false; lb.textContent='Unlock'; lb.title='Unlock this brief'; }   // a brief locked before /approve
     else { lb.hidden=false; lb.disabled=wait; lb.textContent='Lock the brief'; lb.title=why; }
     var w=$('lockWhy'); if(w){ w.hidden=!(why&&!lb.hidden); w.textContent=why; }
+    // Move to the first live item in the lock list; after it is settled, the next render advances this target.
+    var lf=$('lockFirst'), nx=nextRow(); if(lf){ lf.hidden=!(wait&&!busy&&nx&&!lb.hidden); lf.textContent=nx&&nx.field?'Next: '+headOf(nx.field):'Next one';
+      lf.onclick=function(){ openLockRow(nextRow()); }; }
+    boothAsk(boothWaiting());
     var lk=$('lockedBadge'); if(lk){ lk.hidden=!(A&&!again); lk.textContent='Locked for handoff'+(docVersion()?' · '+docVersion():''); }
     renderStateLine();
     var acts=$('lockActs'); if(acts) acts.hidden=!(A&&!again);
     // The last call settled while a part is selected: a one-line nudge under the crumb (Lock is out of view).
     if(NEEDS_N!==null&&NEEDS_N>0&&rows.length===0&&SEL&&!wait) READY_NUDGE=true;
     NEEDS_N=rows.length;
-    var el=$('lockList'), show=(!L||again)&&rows.length>0;
+    var el=$('lockList'), oq=(!L||again)?openQsLine():'', show=(!L||again)&&(rows.length>0||!!oq);
     el.hidden=!show; if(!show){ el.innerHTML=''; return; }
-    el.innerHTML=lockListHtml(rows);
+    var kept=el.querySelector('.lk-why'), keptV=kept?kept.value:null;
+    el.innerHTML=(rows.length?lockListHtml(rows,!busy&&!unknown):'')+(oq?'<p class="b-gate-oq muted">'+esc(oq)+'</p>':'');
     bindLkItems(el);
+    var rw=el.querySelector('.lk-why'); if(rw&&keptV!==null) rw.value=keptV;
+    var ac=el.querySelector('.lk-accept'); if(ac) ac.addEventListener('click',function(){ var r=el.querySelector('.lk-why'); acceptAndLock(r?r.value:''); });
   }
   // "v1.3 · edited 2 days ago", or "v1.3 · locked by Tia Test, today".
   function renderStateLine(){
@@ -4705,13 +5001,19 @@
     if(l&&!l.can_lock){ renderLock(); return; }
     if(!window.clan){ toast('Locking needs the Napkin host.'); return; }
     lb.disabled=true;
-    hostPost('/approve',{rationale:A?'Brief locked again after the client’s change':'Brief locked for handoff'}).then(function(res){
+    postApprove(A);
+  }
+  // The lock itself. It never asks the shell to save a file: the host holds the lock, and a download nobody asked
+  // for (and in a shell with several briefs open, of the wrong one) is not part of locking.
+  function postApprove(again){
+    var lb=$('lockBtn');
+    return hostPost('/approve',{rationale:again?'Brief locked again after the client’s change':'Brief locked for handoff'}).then(function(res){
       var F=OSF(); if(F) F.reload();
-      if(!(res&&res.ok)){ lb.disabled=false; toast(hostErrText(res)); return; }
+      if(!(res&&res.ok)){ if(lb) lb.disabled=false; toast(hostErrText(res)); return false; }
       if(window.napkin&&window.napkin.notify) window.napkin.notify('Brief locked',(get('project_name')||'Brief')+' is ready for handoff.');
-      if(window.clan&&window.clan.requestSave) window.clan.requestSave();
-      toast('Locked & saved as "'+(get('project_name')||'brief')+'.clan"');
-    },function(){ lb.disabled=false; toast('That did not go through. Check your connection and try again.'); });
+      toast('Locked for handoff.');
+      return true;
+    },function(){ if(lb) lb.disabled=false; toast('That did not go through. Check your connection and try again.'); return false; });
   }
 
   // ---------- the title: the working title, where the recent list and the top bar read it ----------
@@ -4720,7 +5022,18 @@
   // (untitled, the app's, the research's it was spun off from, or one set
   // here); a title the person gave it is left alone.
   var TITLE={done:'', last:''};
-  function workingTitle(){ return String(get('project_name')||'').trim()||derivedTitle(); }
+  // A short name: the words before any caveat, so "Proper Crunch (working name; needs a trademark check)" titles
+  // the document "Proper Crunch" (the engine writes the same rule: server/napkin/brief/fields.py short_name).
+  function shortName(v){
+    var s=String(v||'').split(/\s+/).join(' ').trim(), cut=new RegExp('\\s*[(\\[]|\\s+[-\u2013\u2014]\\s+|\\s*[:;]\\s+|,\\s+');
+    s=s.split(cut)[0].trim()||s.split('(').join('').split(')').join('').trim();
+    if(s.length>40){ var c=s.slice(0,40); s=c.indexOf(' ')>=0?c.slice(0,c.lastIndexOf(' ')):c; }
+    var EDGE=' \t"\'\u201c\u201d\u2018\u2019.,;:-';
+    while(s&&EDGE.indexOf(s.charAt(0))>=0) s=s.slice(1);
+    while(s&&EDGE.indexOf(s.charAt(s.length-1))>=0) s=s.slice(0,-1);
+    return s;
+  }
+  function workingTitle(){ return shortName(get('project_name'))||derivedTitle(); }
   function syncTitle(){
     var t=workingTitle(), m=(window.__CLAN__||{}).manifest||{};
     if(!t) return;
@@ -5210,7 +5523,7 @@
   function boothStep(s, ev, w){
     var n={open:s.open, ask:s.ask, later:0};
     if(ev.t==='ask'){ n.ask=Math.max(0, ev.n|0); if(!s.open&&n.ask>s.ask&&boothCanHide(w)) n.later=BOOTH_ASK_MS; return n; }
-    if(ev.t==='shell'){ n.open=ev.open!==false; return n; }
+    if(ev.t==='shell'){ n.open=ev.open!==false; if(!n.open&&s.ask>0&&boothCanHide(w)) n.later=BOOTH_ASK_MS; return n; }   // hidden on load with something waiting: it comes in
     if(ev.t==='show'||ev.t==='pick'||(ev.t==='arrive'&&s.ask>0)){ n.open=true; return n; }
     if(!boothCanHide(w)) return n;
     if(ev.t==='hide') n.open=false;
@@ -5228,7 +5541,7 @@
     if(e){
       var k=BOOTH.ask, ct=$('boothCt'); if(ct) ct.textContent=k?String(k):'';
       e.classList.toggle('has', !!k); e.tabIndex=hid?0:-1; e.setAttribute('aria-expanded', String(!hid));
-      e.setAttribute('aria-label', 'Open the Booth'+(k?', '+k+(k===1?' question':' questions')+' waiting':''));
+      e.setAttribute('aria-label', 'Open the Booth'+(k?', '+k+' waiting for you':''));
     }
     if(instant){ void d.offsetWidth; requestAnimationFrame(function(){ requestAnimationFrame(function(){ d.classList.remove('booth-instant'); if(e) e.classList.remove('booth-instant'); }); }); }
   }
@@ -5252,6 +5565,18 @@
   // (Both may run before this block has: BOOTH is still undefined then, and the shell's word comes after.)
   function boothPick(){ if(BOOTH&&!BOOTH.open) boothSet({t:'pick'}); }
   function boothAsk(n){ if(BOOTH&&(n|0)!==BOOTH.ask) boothSet({t:'ask', n:n}); }
+  // What waits for the person in the Booth: an agent's question, or, on an unlocked brief, the Needs you items
+  // Lock waits on (1 when Lock is ready and nothing is). The Booth is the one place Lock lives, so a Booth the shell
+  // restored hidden shows the count on its edge and comes in (T10, 2026-11-24: hidden after a reload, the brief
+  // could not be locked and stayed a v1 draft). 0 when it is locked, drafting, or the lock is not known yet.
+  function boothWaiting(){
+    if(phase!=='doc') return 0;
+    var q=DRAFT&&DRAFT.inPlace&&DRAFT.state==='needs_input'?1:0;
+    if(q||draftLive()) return q;
+    var l=lockState(), A=approveLocked(), re=l?arr(l.reopened):[];
+    if(!l||(A&&!re.length)||get('locked')===true||!hasContent()) return 0;
+    var n=needsRows().length; return n>0?n:(l.can_lock?1:0);
+  }
   (function(){
     document.addEventListener('click', function(e){
       var t=e.target&&e.target.closest?e.target:null; if(!t) return;
@@ -5299,7 +5624,7 @@
       +'<span class="sp-saved" id="spSaved" hidden>Saved ✓</span>'
       +(calls&&!E?'<button type="button" class="side-link sp-calls" data-sp="back" title="What needs you before the brief can lock">'+calls+(calls===1?' call':' calls')+'</button>':'')+'</div>'
       +(READY_NUDGE&&!E?'<p class="sp-ready">Brief is ready to lock · <button type="button" class="side-link" data-sp="back">← Brief</button></p>':'')
-      +'<div class="sp-chips" id="spChips">'+chipsHtml(f)+'</div>';
+      +'<div class="sp-chips" id="spChips" data-tour="brief.part-chips">'+chipsHtml(f)+'</div><div class="sp-asm" id="spAsm" data-tour="brief.assumption">'+asmBooth(f)+'</div>';
     if(E){
       // Editing: Done where Edit was, Cancel beside it, the keys, and why (needed for a reopened part).
       var need=!!E.reo, why=String(E.reason||'').trim();
@@ -5309,31 +5634,31 @@
         +'<textarea class="sp-rat" id="spRat" rows="'+(need?3:2)+'"'+(need?' required':'')+' placeholder="'+(need?'What the client asked for':'Recorded with the change')+'">'+esc(E.reason)+'</textarea></label>'
         +(need?'<p class="sp-note">The rest of the brief stays as the client saw it.</p>':'')
         +(E.err?'<p class="sp-err" role="alert">'+esc(E.err)+'</p>':'')
-        +'<div class="sp-acts">'+keepBtn(f,A,kept)+confBtn(f,wr,conf)+'</div>';
+        +'<div class="sp-acts">'+keepBtn(f,A,kept)+confBtn(f,wr,conf)+intBtn(f,wr,isInternal(f.key))+'</div>';
     } else if(A&&!reo){
       // Locked: one way in, for a change the client asked for.
-      h+='<div class="sp-acts"><button type="button" class="btn-primary" data-sp="reopen" title="A part reopens for a change the client asked for; the rest stays locked">Reopen this part…</button>'+confBtn(f,wr,conf)+'</div>';
+      h+='<div class="sp-acts"><button type="button" class="btn-primary" data-sp="reopen" title="A part reopens for a change the client asked for; the rest stays locked">Reopen this part…</button>'+confBtn(f,wr,conf)+intBtn(f,wr,isInternal(f.key))+'</div>';
     } else {
-      h+='<div class="sp-acts">'
+      h+='<div class="sp-acts" data-tour="brief.part-actions">'
         +(wr?'<button type="button" class="btn-primary sp-edit" data-sp="edit" title="Write it here, on the sheet (or double-click it, or press Enter)">Edit</button>':'')
         +(!A?'<button type="button" class="sp-btn" data-sp="regen"'+(REGEN[f.key]||FIX||noMiddleware()?' disabled':'')+' aria-expanded="'+(REGEN_OPEN===f.key)+'" title="'+(noMiddleware()?'Writing it again needs the middleware':'Ask '+esc(WRITER)+' to write this again, with a note if you like')+'">Redraft…</button>':'')
-        +keepBtn(f,A,kept)+confBtn(f,wr,conf)
+        +keepBtn(f,A,kept)+confBtn(f,wr,conf)+intBtn(f,wr,isInternal(f.key))
         +'</div>'+regenHtml(f);
     }
     // Place on page: one fixed row, always open (owner, 2026-11-11). No Width: a part is sized by
     // dragging its edge on the sheet (the rows model). Hidden when locked.
-    h+=(!docLocked()?'<div class="sp-l" role="group" aria-label="Place on page">'
+    h+=(!docLocked()?'<div class="sp-l" data-tour="brief.part-layout" role="group" aria-label="Place on page">'
         +'<label class="sp-lf"><span>Show as</span><select aria-label="Show as" data-l="as">'+AS_KINDS.map(function(k){ return '<option value="'+k+'"'+(kd===k?' selected':'')+'>'+AS_WORDS[k]+'</option>'; }).join('')+'</select></label>'
         +'<label class="sp-lf"><span>Tone</span><select aria-label="Tone" data-l="tone">'+TONES.map(function(t){ return '<option value="'+t+'"'+(tone===t?' selected':'')+'>'+TONE_WORDS[t]+'</option>'; }).join('')+'</select></label>'
         +'<span class="sp-mv"><button type="button" class="sp-btn" data-sp="up"'+(can[0]?'':' disabled')+' aria-label="Move up" title="Up a row: out of its row into one of its own, or above the row before">↑</button><button type="button" class="sp-btn" data-sp="down"'+(can[1]?'':' disabled')+' aria-label="Move down" title="Down a row: out of its row into one of its own, or below the row after">↓</button></span></div>':'')
       +((qs.length||notes)?'<div class="needs-box sp-call" data-needs="'+esc(f.key)+'"><div class="nb-h">Your call · '+nOpen+' open</div>'
-        +qs.map(function(o){ return '<div class="nb-q'+(o.kind?' done':'')+'" data-q="'+o.i+'"><span class="nb-t">'+esc(o.q)+'</span>'
+        +qs.map(function(o){ return '<div class="nb-q'+(o.kind?' done':'')+'" data-q="'+o.i+'">'+(o.priority?'<span class="qprio">'+esc(o.priority)+'</span> ':'')+'<span class="nb-t">'+esc(o.q)+'</span>'
           +(o.kind?'<span class="nb-a'+(o.kind==='left'?' left':'')+'">'+esc((o.kind==='left'?'Left open: ':'')+o.a)+'</span>'
-            :(A&&!wr?'':'<span class="nb-act"><button type="button" data-ans="'+o.i+'" data-v="Yes">Yes</button><button type="button" data-ans="'+o.i+'" data-v="No">No</button><button type="button" data-ans="'+o.i+'" data-v="?">Answer…</button><button type="button" class="nb-why" data-why="'+o.i+'">Leave it, say why</button></span>'))
+            :(A&&!wr?'':'<span class="nb-act">'+(closedQ(o.q)?'<button type="button" data-ans="'+o.i+'" data-v="Yes">Yes</button><button type="button" data-ans="'+o.i+'" data-v="No">No</button>':'')+'<button type="button" data-ans="'+o.i+'" data-v="?">Answer…</button><button type="button" class="nb-why" data-why="'+o.i+'">Leave it, say why</button></span>'))
           +'</div>'; }).join('')
         +'<div class="notes">'+notes+'</div></div>':'')
       +'<div class="sp-prov" id="spProv"></div>'
-      +'<button type="button" class="sp-hist side-link" id="spHist" data-sp="hist" hidden>History ›</button>';
+      +'<button type="button" class="sp-hist side-link" id="spHist" data-tour="brief.history" data-sp="hist" hidden>History ›</button>';
     var keepScroll=$('stab')?$('stab').scrollTop:0;
     el.innerHTML=h;
     if($('stab')) $('stab').scrollTop=keepScroll;
@@ -5349,6 +5674,7 @@
       else if(a==='regen-go'){ var g=String(($('spRegenNote')||{}).value||'').trim(); REGEN_OPEN=null; REGEN_NOTE=''; regenField(f,g); }
       else if(a==='keep') toggleLock(f);
       else if(a==='conf') toggleConf(f);
+      else if(a==='intl') toggleInternal(f);
       else if(a==='reopen') reopenPart(f);
       else if(a==='hist') openHist(f);
       else if(a==='up'||a==='down') saveLayout(layoutStep(layoutItems(), f.key, a==='up'?-1:1), 'move '+headOf(f)+' '+a);
@@ -5365,11 +5691,12 @@
       rat.addEventListener('keydown', function(e){ if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); cancelEdit(); } else if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){ e.preventDefault(); commitEdit(); } });
     }
     var n=el.querySelector('.sp-call .notes'); if(n) bindNotes(n, f);
-    bindAnswers(el);
+    bindAnswers(el); bindAsm($('spAsm'), f);
     renderProv();
   }
   function keepBtn(f,A,kept){ return !A?'<button type="button" class="sp-btn sp-keep" data-sp="keep" aria-pressed="'+kept+'" title="'+(kept?'Let the agents change this again':'Keep this part as it is when the brief is drafted again')+'">'+(kept?IC.lock:IC.unlock)+(kept?'Kept as is':'Keep as is')+'</button>':''; }
-  function confBtn(f,wr,conf){ return '<button type="button" class="sp-btn sp-conf" data-sp="conf" aria-pressed="'+conf+'"'+(wr?'':' disabled')+' title="'+(!wr?'The brief is locked. Reopen a part to change it.':conf?'Confidential: Napkin never learns from this part. Click to unmark it.':'Mark confidential: Napkin never learns from this part. The client still sees it.')+'">Confidential</button>'; }
+  function confBtn(f,wr,conf){ return '<button type="button" class="sp-btn sp-conf" data-sp="conf" aria-pressed="'+conf+'"'+(wr?'':' disabled')+' title="'+(!wr?'The brief is locked. Reopen a part to change it.':conf?'Confidential: Napkin will not learn from this part or reuse it. The agents can still read it to write this brief. The client copy still shows it. Click to unmark it.':'Mark confidential: Napkin will not learn from this part or reuse it. The agents can still read it to write this brief. The client copy will still show it.')+'">Confidential</button>'; }
+  function intBtn(f,wr,on){ if(f.key==='client'||f.key==='project_name') return ''; return '<button type="button" class="sp-btn sp-conf" data-sp="intl" aria-pressed="'+on+'"'+(wr?'':' disabled')+' title="'+(!wr?'The brief is locked. Reopen a part to change it.':on?'Internal only: the client copy leaves this part out. Click to show it to the client again.':'Mark internal only: the client copy will leave this part out. The agency views and exports still show it.')+'">Internal only (hidden from the client copy)</button>'; }
   // The state chips, one line: how sure the writing is and how many facts it rests on (from the
   // record), and Kept, Confidential or Open for the client's change only when they are on.
   function chipsHtml(f){
@@ -5378,6 +5705,8 @@
     if(x&&x.facts) out.push('<span class="sp-chip-c q">'+x.facts+(x.facts===1?' fact':' facts')+'</span>');
     if(isLocked(f.key)&&!approveLocked()) out.push('<span class="sp-chip-c on">Kept</span>');
     if(isConf(f.key)) out.push('<span class="sp-chip-c on">Confidential</span>');
+    if(isInternal(f.key)) out.push('<span class="sp-chip-c on">Internal only</span>');
+    if(f.key!=='open_questions'&&hasVal(get(f.key))&&assumed(get(f.key))) out.push('<span class="sp-chip-c warn">Assumption</span>');
     if(approveLocked()&&reopenedOf(f.key)) out.push('<span class="sp-chip-c warn">Open for the client’s change</span>');
     return out.join('');
   }
@@ -5449,10 +5778,11 @@
   function renderProv(){
     var b=$('spProv'), f=SEL?fieldOf(SEL):null, F=OSF(); if(!b||!f||PROV_INSPECT) return;
     var ch=$('spChips'); if(ch) ch.innerHTML=chipsHtml(f);
+    var am=$('spAsm'); if(am){ am.innerHTML=asmBooth(f); bindAsm(am, f); }
     if(!(F&&F.partView)){ b.innerHTML='<p class="muted">Where this came from shows in the Napkin host.</p>'; return; }
     if(CHAIN.state==='idle') loadChain();
     // What the panel shows already (Your call): Why leaves out a Because line that repeats it.
-    var call=$('selPart')&&$('selPart').querySelector('.sp-call'), seen=call?call.textContent:'', sheet=valToText(get(f.key), f.type);
+    var call=$('selPart')&&$('selPart').querySelector('.sp-call'), seen=call?call.textContent:'', sheet=valToText(shown(get(f.key)), f.type);
     var also=alsoOf(f), sig=f.key+'|'+((osView()||{}).version||'')+'|'+(osView()?1:0)+'|'+CHAIN.state+'|'+also.map(function(a){ return a.key; }).join(',')+'|'+JSON.stringify(get(f.key))+'|'+seen.length;
     var hb=$('spHist'), facts=F.partFacts?F.partFacts(f.key):null;
     if(hb){ var n=facts?facts.decisions:0; hb.hidden=!n; hb.textContent='History · '+n+' ›'; }
@@ -5537,6 +5867,7 @@
     draftNow('', true);
   }
   var ACTIONS={
+    export:function(){ doExport('pdf'); },
     pdf:function(){ doExport('pdf'); },
     redraft:redraftClick,
     lock:function(){ lockClick(); },
@@ -5560,18 +5891,22 @@
       // the mock's bar per step: the name alone at the ask; the name and the run's step while the crew work
       var j=DRAFT, at=j?Math.max(0,STAGES.indexOf(j.stage)):0;
       var mode=phase==='intake'?{kind:'mode', mode:'ask'}:{kind:'mode', mode:'working', label:!j?'Working':draftLive()?'Working · Step '+(at+1)+'/'+PLAN.length:j.state==='done'?'Done':'Stopped'};
-      return [mode, {kind:'status', label:'Draft', tone:null, locked:false}];
+      return [mode, {kind:'status', label:'Draft', tone:null, locked:false}, {kind:'run', working:draftLive()}];
     }
     var A=approveLocked(), l=lockState(), re=A&&arr(l&&l.reopened).length>0, L=docLocked();
-    var items=[{kind:'button', id:'pdf', label:'Save · PDF', primary:true, title:'The page as it prints, on A4'}];
-    if(!A) items.push({kind:'button', id:'redraft', label:REDRAFT_ARMED?'Click again to redraft':'Draft it again', disabled:draftLive(), title:'Run every agent again on the same ask. Parts you wrote yourself are kept, with a suggestion beside them.'});
-    if(A&&!re){ items.push({kind:'button', id:'unlock', label:'Unlock', title:'Unlock the brief to change it'}); items.push({kind:'button', id:'reopen', label:'Reopen a part…', title:'A part reopens for a change the client asked for'}); }
-    items.push({kind:'button', id:'client', label:'Client copy · PDF', disabled:!L, title:L?'The locked sheet, every part in it, for the client':'Lock the brief first: the client sees the version you lock'});
-    items.push({kind:'button', id:'html', label:'Save · HTML', title:'The sheet as a standalone web page'});
-    items.push({kind:'button', id:'gridPdf', label:'Grid PDF', title:'The grid template: two sheets of boxes, as before the new page'});
-    items.push({kind:'button', id:'gridHtml', label:'Grid HTML', title:'The grid template as a web page'});
-    items.push({kind:'button', id:'plainPdf', label:'Plain PDF', title:'The plain layout as a PDF, without the grid'});
-    items.push({kind:'button', id:'plainHtml', label:'Plain HTML', title:'The plain layout, without the grid'});
+    // The sheet is on screen: the agents are idle unless Draft it again is running (the bar drops a stale "working" chip).
+    // The OS frame (features/os-bar-portals.clan): the ways to save go into Share ▾ (`export`; Brief PDF is its
+    // Download PDF, the client copy its Send the client copy, the rest its Other formats), the commands into ⋯
+    // (`action`). Reopen a part… is the side tab's own (#reopenBtn, the same handler, shown in the same state), so the
+    // bar no longer repeats it. The exports and their words are features/brief-lost-drafts (WP06): five, no HTML variants.
+    var items=[{kind:'run', working:draftLive()}, {kind:'export', id:'pdf', label:'Brief PDF', primary:true, title:'The page as it prints, on A4'}];
+    // stays: the first press only arms it, so the menu holding it stays open and shows 'Click again to redraft' (A7)
+    if(!A) items.push({kind:'action', id:'redraft', label:REDRAFT_ARMED?'Click again to redraft':'Draft it again', stays:!REDRAFT_ARMED, disabled:draftLive(), title:'Run every agent again on the same ask. Parts you wrote yourself are kept, with a suggestion beside them.'});
+    if(A&&!re) items.push({kind:'action', id:'unlock', label:'Unlock', title:'Unlock the brief to change it'});
+    items.push({kind:'export', id:'client', label:L?'Client copy PDF':'Client copy PDF · lock first', client:true, disabled:!L, title:L?'The locked sheet, every part not marked Internal only, for the client':'Lock the brief first: the client sees the version you lock'});
+    items.push({kind:'export', id:'gridPdf', label:'Two-page grid PDF', title:'The grid template: two sheets of boxes'});
+    items.push({kind:'export', id:'plainPdf', label:'Text-only PDF', title:'The plain layout as a PDF, without the grid'});
+    items.push({kind:'export', id:'html', label:'Web page (HTML)', title:'The sheet as a standalone web page'});
     return items;
   }
   var BAR_LAST=null;
@@ -5588,7 +5923,7 @@
   function toggleReopen(on){ REOPEN_OPEN=on==null?!REOPEN_OPEN:!!on; renderReopen(); if(REOPEN_OPEN){ var b=$('reopenBox'); if(b) b.scrollIntoView({block:'nearest'}); } }
   // The OS bar's client review button, as it reads now: "New client answer"
   // once the client has answered this locked version (AppHost clientAnswered).
-  function clientReviewLabel(){ var c=(osView()||{}).client; return c&&c.answer&&c.answer.current?'New client answer':'Client review'; }
+  function clientReviewLabel(){ var c=(osView()||{}).client; return c&&c.answer&&c.answer.current?'Record another client answer':'Record the client’s answer'; }
   function renderReopen(){
     var box=$('reopenBox'), A=approveLocked(), l=lockState(), re=A&&arr(l&&l.reopened).length>0;
     var btn=$('reopenBtn'), list=$('reopenList'), ps=reopenable();
@@ -5598,7 +5933,7 @@
     list.innerHTML=ps.length
       ? ps.map(function(p,i){ return '<button type="button" class="lkitem" data-n="'+i+'"><span class="k">'+esc(p.state==='rejected'?'The client said no':'The client asked for a change')+'</span><span class="x">'+esc(addrLabel(p))+'</span></button>'; }).join('')
         +'<p>Reopening a part lets you make that change. Lock the brief again when it’s done.</p>'
-      : '<p>A locked brief changes one part at a time, for something the client asked. Record what they said first (Record the client’s answer, below, or '+esc(clientReviewLabel())+' in the OS bar), then reopen the part they mean here.</p>';
+      : '<p>A locked brief changes one part at a time, for something the client asked. Record what they said first (Record the client’s answer, below, or Share › '+esc(clientReviewLabel())+' at the top), then reopen the part they mean here.</p>';
     list.querySelectorAll('[data-n]').forEach(function(b){ b.addEventListener('click', function(){
       var p=ps[+b.getAttribute('data-n')]; b.disabled=true;
       hostPost('/client-review/reopen', {answer:p.decision}).then(function(res){
@@ -5686,7 +6021,7 @@
     var r=l.ref||{}; if(!r.asset) return '';
     if(!r.brand) return assetUrl(r.asset);
     var b=brandAttached(); if(!b||b.id!==r.brand) return '';
-    var lg=kitLogos(b.kit).filter(function(x){ return x.id===r.asset; })[0];
+    var lg=kitLogos(b.kit, b.id).filter(function(x){ return x.id===r.asset; })[0];
     return lg&&lg.asset?assetUrl(lg.asset):'';
   }
   // The Brand Clan attached to this brief, if one is: {id, kit} (feat/brand-clan's shape).
@@ -5696,20 +6031,27 @@
     var ids=Object.keys(u).filter(function(k){ return isBrandKit(u[k]); });
     return ids.length?{ id:ids[0], kit:u[ids[0]] }:null;
   }
-  function brandName(kit){ var n=kit&&kit.brand&&kit.brand.name; n=envVal(n); return typeof n==='string'&&n.trim()?n.trim():'attached'; }
-  // A kit's logos, each with the picture to print: a full-colour variant for light paper first, then any.
-  // -> [{id, name, asset}] with asset relative to this document's assets/.
-  function kitLogos(kit){
-    var m=kit&&kit.visual&&kit.visual.logos; if(!m||typeof m!=='object'||Array.isArray(m)) return [];
-    return Object.keys(m).map(function(id){
-      var lg=m[id]||{}, vs=items(lg.variants).filter(function(v){ return v&&typeof v.asset==='string'&&v.asset; });
-      var rank=function(v){ return (v.colour==='full'?0:2)+(v.on==='light'||v.on==='any'||!v.on?0:1); };
-      var v=vs.slice().sort(function(a,b){ return rank(a)-rank(b); })[0];
-      return {id:id, name:String(lg.name||id), asset:v?String(v.asset).replace(/^[.]?[/]?assets[/]/,''):''};
-    }).filter(function(x){ return x.asset&&/\.(svg|png|jpe?g|webp)$/i.test(x.asset)&&x.asset.indexOf('..')===-1; });
+  // A Brand Clan names its look at the top (name: "Original", app/templates/brand-clan/schema.json); a brand kit names its brand.
+  function brandName(kit){ var n=kit&&(typeof kit.name==='string'&&kit.name.trim()?kit.name:kit.brand&&kit.brand.name); n=envVal(n); return typeof n==='string'&&n.trim()?n.trim():'attached'; }
+  // A Brand Clan's logos, each with the picture to print: its list visual.logos[] of {id, label, variant, asset}
+  // (app/templates/brand-clan/schema.json), the one for light paper first, then any, then the mark, then the one
+  // for dark grounds. Attach copies each file to human/assets/brand/<brand id>/<file> here (napkin-host
+  // library::brand_logo_entry), so -> [{id, name, asset}] with asset relative to this document's assets/.
+  function kitLogos(kit, brandId){
+    var LOGO_RANK={light:0, other:1, mark:2, dark:3}, ls=kit&&kit.visual&&kit.visual.logos, bid=String(brandId||'');
+    if(!Array.isArray(ls)||!bid||/[/\\]|\.\./.test(bid)) return [];
+    return ls.filter(function(l){ return l&&typeof l==='object'&&typeof l.id==='string'&&l.id&&typeof l.asset==='string'&&/^human\/assets\/[^/\\]+\.(svg|png|jpe?g|webp)$/i.test(l.asset)&&l.asset.indexOf('..')===-1; })
+      .map(function(l, i){ return {i:i, r:LOGO_RANK.hasOwnProperty(l.variant)?LOGO_RANK[l.variant]:1, x:{id:l.id, name:String(l.label||l.id), asset:'brand/'+bid+'/'+l.asset.slice('human/assets/'.length)}}; })
+      .sort(function(a,b){ return a.r-b.r||a.i-b.i; }).map(function(o){ return o.x; });
   }
   function slotRank(s){ for(var i=0;i<LOGO_SLOTS.length;i++) if(LOGO_SLOTS[i][0]===s) return i; return LOGO_SLOTS.length; }
-  function sheetLogos(){ return logosOf().map(function(l,i){ return {l:l, i:i}; }).sort(function(a,b){ return slotRank(a.l.slot)-slotRank(b.l.slot)||a.i-b.i; }).map(function(x){ return x.l; }); }
+  // The Brand Clan attached to this brief wears the client's slot by itself: its logo for light paper (kitLogos ranks it first) is the client's
+  // picture until a person puts their own client logo there or takes the client's mark off (UAT golden g32: the header showed LN, not the logo).
+  function kitClientLogo(){
+    var b=brandAttached(); if(!b||logosHidden().indexOf('client')>=0||logosOf().some(function(l){ return l.slot==='client'; })) return null;
+    var lg=kitLogos(b.kit, b.id)[0]; return lg?{slot:'client', ref:{brand:b.id, asset:lg.id}, label:lg.name}:null;
+  }
+  function sheetLogos(){ var k=kitClientLogo(); return logosOf().concat(k?[k]:[]).map(function(l,i){ return {l:l, i:i}; }).sort(function(a,b){ return slotRank(a.l.slot)-slotRank(b.l.slot)||a.i-b.i; }).map(function(x){ return x.l; }); }
   // While no picture shows, the client's and the agency's initials stand in on the sheet, in the paged
   // view and in print. A person can take either off (layout.logosHidden) and bring it back.
   var STAND_INS=['client','agency'];
@@ -5748,7 +6090,7 @@
     sw.querySelectorAll('[data-c]').forEach(function(b){ b.addEventListener('click', function(){ var c=b.getAttribute('data-c'); patch('theme.accent', c||null, {actor:'human', pinned:false, action:'set the brief’s colour'}); }); });
     sw.querySelector('input').addEventListener('change', function(){ patch('theme.accent', this.value, {actor:'human', pinned:false, action:'set the brief’s colour'}); });
     renderLogos(); renderBrandLine();
-    var tab=$('sheetTab'), pn=String(get('project_name')||'').trim()||derivedTitle(); tab.textContent=pn;
+    var tab=$('sheetTab'), pn=shortName(get('project_name'))||derivedTitle(); tab.textContent=pn;
   }
   function renderLogos(){
     var ls=logosOf(), box=$('logoList'), sm=$('logoSum'), on=logosOnSheet();
@@ -5758,7 +6100,10 @@
     // colours), as on the sheet: a click uploads the real one into that slot, × takes the tile off
     // the sheet, and a tile taken off waits below as a quiet way to bring it back.
     var virt=standIns(), gone=standInsApply()?logosHidden().filter(function(k){ return !!tileOf(k); }):[];
-    box.innerHTML=virt.map(function(k){ var t=tileOf(k);
+    var auto=kitClientLogo(), autoSrc=auto?logoSrc(auto):'';
+    box.innerHTML=(autoSrc?'<div class="logo virt kit"><span title="The attached Brand Clan’s logo, on the sheet as the client’s"><img src="'+esc(autoSrc)+'" alt="" /><small>'+esc(short(auto.label,14))+'</small></span>'
+        +'<button type="button" class="x" data-hide="client" aria-label="Take the Brand Clan’s logo off the sheet" title="Take off the sheet">×</button></div>':'')
+      +virt.map(function(k){ var t=tileOf(k);
       return '<div class="logo virt"><label title="Click to put '+esc(t.name)+'’s logo here">'+logoTileHtml(t,'lb-tile')+'<small>'+esc(t.name)+'</small><input type="file" class="sr" data-slot="'+k+'" accept="image/png,image/jpeg,image/svg+xml,image/webp" /></label>'
         +'<button type="button" class="x" data-hide="'+k+'" aria-label="Take '+esc(t.name)+'’s '+(t.icon?'logo':'initials')+' off the sheet" title="Take off the sheet">×</button></div>'; }).join('')
       +ls.map(function(l,i){
@@ -5789,7 +6134,7 @@
   function kitOffers(){
     var b=brandAttached(); if(!b) return [];
     var on={}; logosOf().forEach(function(l){ if(l.ref.brand===b.id) on[l.ref.asset]=1; });
-    return kitLogos(b.kit).filter(function(x){ return !on[x.id]; }).map(function(x){ return {brandId:b.id, brand:brandName(b.kit), id:x.id, name:x.name, asset:x.asset}; });
+    return kitLogos(b.kit, b.id).filter(function(x){ return !on[x.id]; }).map(function(x){ return {brandId:b.id, brand:brandName(b.kit), id:x.id, name:x.name, asset:x.asset}; });
   }
   // The brand line: which Brand Clan the brief carries, and its version. Hidden with none attached.
   function renderBrandLine(){
@@ -5798,7 +6143,7 @@
     if(!b&&!cn){ el.hidden=true; el.innerHTML=''; return; }
     el.hidden=false;
     if(b){
-      var v=b.kit.kit&&b.kit.kit.version, n=kitLogos(b.kit).length;
+      var v=b.kit.kit&&b.kit.kit.version, n=kitLogos(b.kit, b.id).length;
       el.innerHTML='<span class="bl-dot" aria-hidden="true"></span><span><b>'+esc(brandName(b.kit))+'</b><small>Brand applied · Brand Clan'+(v!=null?' v'+esc(v):'')+' · '+(n?num(n)+' '+(n===1?'logo':'logos'):'no logos in its kit')+'</small></span>';
       return;
     }
@@ -5837,28 +6182,71 @@
   // Save · PDF prints the sheet a person sees: the same grid, frame, headings, colour and logos, on A4
   // pages. One builder writes it (sheetDoc); a hidden frame 794px wide (210mm) measures each grid row
   // once; sheetPaginate puts whole rows on pages; the export prints those pages and the screen draws
-  // a page-break guide before the same rows. A row never splits, and a section heading goes with the
-  // row under it. Sources print on appendix pages after the sheet.
+  // a page-break guide before the same rows. A row that fits never splits, and a section heading goes
+  // with the row under it. A row taller than a page carries on onto the next, cut between its parts'
+  // pieces (features/brief-pdf-long-part.clan). Sources print on appendix pages after the sheet.
   var A4={h:1123, top:56, bottom:64};
-  // blocks: [{id, top, bottom, head}] in reading order, measured on one long sheet (px from its top).
-  // -> [[id…]] one list per page. A block that alone is taller than a page gets a page to itself.
+  // blocks: [{id, top, bottom, head, cells?}] in reading order, measured on one long sheet (px from its top);
+  // cells: {key: [[top, bottom]…]}, the pieces of each part in the row (its lines, bullets or sentences).
+  // -> [[entry…]] one list per page; an entry is a block id, or a slice of a row taller than a page,
+  // {id, parts:{key:[from, to]}, cont}: the pieces of each part printed on that page (cont: not its first).
+  // A row taller than a page starts a page and carries on onto the next ones, cut at the lowest piece
+  // boundary that fits; a row without pieces keeps a page to itself, as before.
   function sheetPaginate(blocks, o){
     o=o||A4; var limit=o.h-o.bottom, pages=[], cur=[], shift=0;
+    function split(b){
+      var cells=b.cells||{}, keys=Object.keys(cells).filter(function(k){ return arr(cells[k]).length; });
+      var ends=[], tops=[], last=-1e9;
+      keys.forEach(function(k){ cells[k].forEach(function(p){ ends.push(p[1]); last=Math.max(last, p[1]); }); tops.push(cells[k][0][0]); });
+      if(!ends.length) return;
+      ends.sort(function(a,c){ return a-c; });
+      var lab=Math.min.apply(null, tops)-b.top, pad=Math.max(0, b.bottom-last), at={}, lo=-1e9;
+      keys.forEach(function(k){ at[k]=0; });
+      cur.pop();
+      while(b.bottom-shift>limit){
+        var fit=ends.filter(function(c){ return c>lo&&c<last&&c+pad-shift<=limit; });
+        // One piece taller than a page: it goes on alone (and that page clips it), so the cut always moves on.
+        var c=fit.length?fit[fit.length-1]:ends.filter(function(x){ return x>lo&&x<last; })[0];
+        if(c==null) break;
+        var to={}, parts={};
+        keys.forEach(function(k){ to[k]=cells[k].filter(function(p){ return p[1]<=c; }).length; parts[k]=[at[k], to[k]]; });
+        cur.push({id:b.id, parts:parts, cont:lo>-1e9, head:false});
+        pages.push(cur); cur=[]; at=to; lo=c;
+        // The next page starts with the highest piece left, under the part's label.
+        var start=Math.min.apply(null, keys.filter(function(k){ return at[k]<cells[k].length; }).map(function(k){ return cells[k][at[k]][0]; }));
+        shift=start-(o.top+lab);
+      }
+      var rest={};
+      keys.forEach(function(k){ rest[k]=[at[k], cells[k].length]; });
+      cur.push({id:b.id, parts:rest, cont:lo>-1e9, head:false});
+    }
     arr(blocks).forEach(function(b){
       if(cur.length&&b.bottom-shift>limit){
         // A heading never ends a page: it moves on with the row it heads.
         var carry=[]; while(cur.length&&cur[cur.length-1].head) carry.unshift(cur.pop());
-        if(!cur.length){ cur=carry.concat([b]); return; }   // b alone is taller than a page: it keeps its heading here
-        pages.push(cur); cur=carry.concat([b]); shift=cur[0].top-o.top; return;
+        if(!cur.length) cur=carry.concat([b]);   // b alone is taller than a page: it keeps its heading here
+        else { pages.push(cur); cur=carry.concat([b]); shift=cur[0].top-o.top; }
       }
-      cur.push(b);
+      else cur.push(b);
+      if(b.bottom-shift>limit&&b.cells) split(b);
     });
     if(cur.length) pages.push(cur);
-    return pages.map(function(p){ return p.map(function(b){ return b.id; }); });
+    return pages.map(function(p){ return p.map(function(b){ return b.parts?{id:b.id, parts:b.parts, cont:b.cont}:b.id; }); });
   }
-  // The grid's cells for the rows `rows` (all when null), renumbered from 1 in that order.
+  // Where a part's prose may be cut between pages: its sentences, as [start, end] offsets in the text
+  // (the same breaks as sentencesOf), so a cut keeps the words exactly as written.
+  function proseSpans(t){
+    t=String(t==null?'':t); var out=[], re=/\n+|(?<=[.!?\u2026][\u2019\u201D\u0022\u0027)\]]?)\s+(?=[A-Z0-9\u201C\u2018\u0022\u0027(\u00A3$\u20AC])/g, at=0, m;
+    function add(s, e){ while(s<e&&/\s/.test(t[s])) s++; while(e>s&&/\s/.test(t[e-1])) e--; if(e>s) out.push([s, e]); }
+    while((m=re.exec(t))){ add(at, m.index); at=m.index+m[0].length; if(!m[0].length) re.lastIndex++; }
+    add(at, t.length);
+    return out;
+  }
+  // The grid's cells for the rows `rows` (all when null), renumbered from 1 in that order. slices: {row:
+  // {parts:{key:[from, to]}}} for a row printed in pieces (sheetPaginate): each part prints those pieces,
+  // labelled '(continued)' when it began on an earlier page; a part with none on this page is left out.
   // ctx: {get, fieldOf, conf:[key], styleOf(key), marks:{key:[n]}} — pure.
-  function sheetCells(cells, ctx, rows){
+  function sheetCells(cells, ctx, rows, slices){
     var map={}, n=0, headRow=0, gaps=(ctx.look||{}).frame==='boxed'?boxGaps(cells):[], ends={};
     gaps.forEach(function(g){ ends[g.row]=g.col-1; });
     (rows||cells.map(function(c){ return c.row; })).forEach(function(r){ if(!map[r]) map[r]=++n; });
@@ -5866,15 +6254,28 @@
       var at='grid-column:'+c.col+' / span '+c.w+';grid-row:'+map[c.row], r=' data-r="'+c.row+'"';
       if(c.head){ headRow=c.row; return '<div class="sechead"'+r+' style="'+at+'">'+esc(c.head)+'</div>'; }
       var f=ctx.fieldOf(c.key); if(!f) return '';
-      var v=ctx.get(f.key), has=hasVal(v), conf=arr(ctx.conf).indexOf(f.key)!==-1, mk=exportMarkHtml((ctx.marks||{})[f.key]);
+      if(ctx.copy==='client'&&arr(ctx.internal).indexOf(f.key)!==-1) return '';   // Internal only: never in the client copy
+      var raw=ctx.get(f.key), v=copyVal(f.key,raw,ctx.copy), has=hasVal(v), conf=arr(ctx.conf).indexOf(f.key)!==-1, mk=exportMarkHtml((ctx.marks||{})[f.key]);
+      var intl=ctx.copy!=='client'&&arr(ctx.internal).indexOf(f.key)!==-1;
       var st=ctx.styleOf?ctx.styleOf(f.key):'', sa=st?' style="'+st+'"':'', kd=kindOf(f, c.as);
-      var lines=f.type==='list'&&kd!=='prose'&&kd!=='bullets';
-      var val=!has?'<div class="val empty">'+(isMeta(f.key)?'not given':'Not written yet.')+'</div>'
-        :lines?'<div class="val"'+sa+'>'+(Array.isArray(v)?v:[v]).map(function(x){ return '<p>'+esc(String(x))+'</p>'; }).join('')+mk+'</div>'
-        :f.type==='list'||kd==='bullets'?'<div class="val"'+sa+'><ul>'+sentencesOf(v).map(function(x){ return '<li>'+esc(x)+'</li>'; }).join('')+'</ul>'+mk+'</div>'
-        :'<div class="val'+(kd==='statement'?' spp':'')+'"'+sa+'>'+esc(String(v))+mk+'</div>';
-      return '<div class="row k-'+kd+toneClass(c.tone)+(conf?' conf':'')+(ends[c.row]===c.col+c.w-1?' endfree':'')+(c.row===headRow+1?' afterhead':'')+(c.row===ctx.cells.filter(function(x){ return !x.head; }).reduce(function(m,x){ return Math.min(m,x.row); },1e9)?' r1':'')+'"'+r+' style="'+at+';--w:'+c.w+'">'
-        +'<div class="lab"><span>'+esc(headOf(f))+'</span>'+(conf?' <span class="conftag">Confidential</span>':'')+'</div>'+val+'</div>';
+      var lines=f.type==='list'&&kd!=='prose'&&kd!=='bullets', bul=!lines&&(f.type==='list'||kd==='bullets');
+      var items=lines?(Array.isArray(v)?v:[v]).map(String):bul?sentencesOf(v):null, text=String(v), cut=slices&&slices[c.row], part=cut&&cut.parts[f.key], more=false;
+      if(cut){
+        if(!part){ if(cut.cont) return ''; }   // a part without pieces (empty) prints with the row's first slice only
+        else {
+          if(part[1]<=part[0]) return '';
+          var n=items?items.length:proseSpans(text).length; more=part[0]>0;
+          if(part[1]<n) mk='';   // its footnote marks print where it ends
+          if(items) items=items.slice(part[0], part[1]);
+          else { var sp=proseSpans(text); text=text.slice(sp[part[0]][0], sp[part[1]-1][1]); }
+        }
+      }
+      var val=!has?'<div class="val empty">'+(isMeta(f.key)?'not given':'—')+'</div>'
+        :lines?'<div class="val"'+sa+'>'+items.map(function(x){ return '<p>'+esc(x)+'</p>'; }).join('')+mk+'</div>'
+        :bul?'<div class="val"'+sa+'><ul>'+items.map(function(x){ return '<li>'+esc(x)+'</li>'; }).join('')+'</ul>'+mk+'</div>'
+        :'<div class="val'+(kd==='statement'?' spp':'')+'"'+sa+'>'+esc(text)+mk+'</div>';
+      return '<div class="row k-'+kd+toneClass(c.tone)+(conf?' conf':'')+(ends[c.row]===c.col+c.w-1?' endfree':'')+(c.row===headRow+1?' afterhead':'')+(c.row===ctx.cells.filter(function(x){ return !x.head; }).reduce(function(m,x){ return Math.min(m,x.row); },1e9)?' r1':'')+'"'+r+' style="'+at+';--w:'+c.w+'" data-k="'+esc(f.key)+'">'
+        +'<div class="lab"><span>'+esc(headOf(f)+(more?' (continued)':''))+'</span>'+(conf?' <span class="conftag">Confidential</span>':'')+(intl?' <span class="conftag">Internal only</span>':'')+'</div>'+val+'</div>';
     }).join('')+gaps.filter(function(g){ return map[g.row]; }).map(function(g){
       return '<div class="rowfree" aria-hidden="true" data-r="'+g.row+'" style="grid-column:'+g.col+' / span '+g.w+';grid-row:'+map[g.row]+'"></div>';
     }).join('');
@@ -5894,20 +6295,21 @@
       +'<div class="eyebrow-row"><span class="skick">Creative brief'+(ctx.copy==='client'?' · client copy':'')+'</span><span>'+esc(ctx.meta||'')+'</span></div>'
       +'<h2 class="proj'+(ctx.derived?' derived':'')+'">'+esc(ctx.project||'Untitled campaign')+'</h2></header>';
     var boards=arr(ctx.boards).length?'<div class="pblk" data-b="boards"><div class="sechead">Your pictures</div><div class="boards on">'+ctx.boards.map(function(b){
-      return '<div class="board">'+(b.src?'<img src="'+esc(b.src)+'" alt="" />':'<div class="doc">'+IC.doc+'</div>')+'<div class="nm">'+esc(b.label)+'</div></div>'; }).join('')+'</div></div>':'';
+      return '<div class="board">'+(dataImage(b.src)?'<img src="'+esc(dataImage(b.src))+'" alt="" />':'<div class="doc">'+IC.doc+'</div>')+'<div class="nm">'+esc(b.label)+'</div></div>'; }).join('')+'</div></div>':'';
     var srcs=arr(ctx.sources).filter(function(s){ return arr(s).length; });
     var total=(pages?pages.length:1)+srcs.length;
     function foot(n){ return '<div class="pfoot"><span>'+esc(ctx.foot||'')+'</span><span>'+n+' of '+total+'</span></div>'; }
     var body;
     if(!pages) body='<div class="'+cls+'"'+acc+'>'+head+'<div class="pgrid">'+sheetCells(ctx.cells, ctx, null)+'</div>'+boards+'</div>';
     else body=pages.map(function(pg, i){
-      var rows=pg.filter(function(id){ return id!=='boards'; });
-      return '<div class="'+cls+'"'+acc+'>'+(i?'':head)+(rows.length?'<div class="pgrid">'+sheetCells(ctx.cells, ctx, rows)+'</div>':'')+(pg.indexOf('boards')!==-1?boards:'')+foot(i+1)+'</div>';
+      var rows=[], slices={};
+      pg.forEach(function(e){ if(e==='boards') return; if(e&&typeof e==='object'){ slices[e.id]=e; rows.push(e.id); } else rows.push(e); });
+      return '<div class="'+cls+'"'+acc+'>'+(i?'':head)+(rows.length?'<div class="pgrid">'+sheetCells(ctx.cells, ctx, rows, slices)+'</div>':'')+(pg.indexOf('boards')!==-1?boards:'')+foot(i+1)+'</div>';
     }).join('')+srcs.map(function(s, j){
       return '<div class="'+cls+' appx"'+acc+'><div class="sechead">Sources'+(j?' (continued)':'')+'</div><div class="srcs">'+exportSourcesList({notes:s})+'</div>'+foot(pages.length+j+1)+'</div>';
     }).join('');
     // NB: keep closing tags escaped so the host's injectors never mistake these literals for the real ones.
-    return '<!DOCTYPE html><html lang="en" data-color-scheme="light"><head><meta charset="UTF-8"><title>'+esc(ctx.project||'Creative brief')+'</title>'
+    return '<!DOCTYPE html><html lang="en" data-color-scheme="light"><head><meta charset="UTF-8">'+EXPORT_CSP+'<title>'+esc(ctx.project||'Creative brief')+'</title>'
       +'<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet" />'
       +'<style>'+String(ctx.css||'').replace(/<\/style/gi,'<\\/style')+SHEET_PRINT_CSS+SHEET_DOC_CSS+'<\/style><\/head><body class="'+(pages?'paged':'flow')+'">'+body+'<\/body><\/html>';
   }
@@ -5917,9 +6319,9 @@
     +"body.flow,body.paged{min-height:0}"
     +"@media screen{.paged .sheet.a4.page{margin:18px auto;box-shadow:0 1px 4px rgba(0,0,0,.18)}body.paged{background:#d9d4ca!important}}"
     +"@media print{.sheet.a4.page{margin:0}}";
-  var SHEET_PRINT_CSS=".sheet.a4.page{width:794px;max-width:none;margin:0 auto;height:1123px;min-height:0;overflow:hidden;box-shadow:none;border-radius:0;border:0;position:relative;background:var(--paper);break-after:page;page-break-after:always}"
+  var SHEET_PRINT_CSS=".sheet.a4.page{width:794px;max-width:none;margin:0 auto;height:1122px;min-height:0;overflow:hidden;box-shadow:none;border-radius:0;border:0;position:relative;background:var(--paper)}"
+    +".sheet.a4.page + .sheet.a4.page{break-before:page;page-break-before:always}"
     +".flow .sheet.a4.page{height:auto;overflow:visible}"
-    +".sheet.a4.page:last-child{break-after:auto;page-break-after:auto}"
     +".sheet.a4.page::after{display:none}"
     +".sheet.a4.page .pgrid > .row:hover{background:none;box-shadow:none}"
     +".sheet.a4.page.appx .srcs ol{padding-left:22px;font-size:12px;line-height:1.55;color:var(--ink2)}.sheet.a4.page.appx .srcs li{margin:5px 0}.sheet.a4.page.appx .srcs a{color:var(--ink);word-break:break-all}"
@@ -5955,6 +6357,18 @@
           if(!by[r]){ by[r]={id:r, top:b.top-top, bottom:b.bottom-top, head:el.classList.contains('sechead')}; order.push(r); }
           else { by[r].top=Math.min(by[r].top, b.top-top); by[r].bottom=Math.max(by[r].bottom, b.bottom-top); }
         });
+        // Each part's pieces (lines, bullets, or its prose's sentences): where a row taller than a page may be cut.
+        [].forEach.call(box.querySelectorAll('.pgrid > .row[data-r][data-k]'), function(el){
+          var r=+el.getAttribute('data-r'), k=el.getAttribute('data-k'), val=el.querySelector('.val'); if(!by[r]||!val||val.classList.contains('empty')) return;
+          var items=val.querySelectorAll(':scope > p, :scope > ul > li'), rects=[];
+          if(items.length) [].forEach.call(items, function(it){ rects.push(it.getBoundingClientRect()); });
+          else if(val.firstChild&&val.firstChild.nodeType===3){
+            var tn=val.firstChild;
+            proseSpans(tn.data).forEach(function(sp){ var rg=document.createRange(); rg.setStart(tn, sp[0]); rg.setEnd(tn, sp[1]); rects.push(rg.getBoundingClientRect()); });
+          }
+          if(!rects.length) return;
+          (by[r].cells=by[r].cells||{})[k]=rects.map(function(b){ return [b.top-top, b.bottom-top]; });
+        });
         var blocks=order.sort(function(a,b){ return a-b; }).map(function(r){ return by[r]; });
         var bd=box.querySelector('[data-b="boards"]'); if(bd){ var bb=bd.getBoundingClientRect(); blocks.push({id:'boards', top:bb.top-top, bottom:bb.bottom-top, head:false}); }
         end(blocks); }catch(e){ end(null); } };
@@ -5966,13 +6380,16 @@
   }
   // The context sheetDoc needs, from the brief as it is now. logos/boards are inlined by the caller.
   function sheetCtx(copy, extra){
-    var items=layoutItems(), pn=String(get('project_name')||'').trim(), l=layoutData(), cli=String(get('client')||'').trim();
-    var ctx={css:pageCss(), get:get, fieldOf:fieldOf, styleOf:fieldStyle, conf:copy==='client'?[]:confList(), cells:layoutPack(items), items:items,
-      client:cli, project:pn||derivedTitle()||'Untitled campaign', derived:!pn, ident:IDENT, copy:copy||'agency',
+    var items=layoutItems(), pn=shortName(get('project_name')), ttl=pn||(copy==='client'&&isInternal('objectives.commercial')?'':derivedTitle()), l=layoutData(), cli=String(get('client')||'').trim();
+    var ctx={css:pageCss(), get:get, fieldOf:fieldOf, styleOf:fieldStyle, conf:copy==='client'?[]:confList(), cells:layoutPack(items), items:items, internal:internalList(),
+      client:cli, project:ttl||'Untitled campaign', derived:!pn, ident:IDENT, copy:copy||'agency',
       look:{frame:l.frame, headings:l.headings, cover:l.cover, accent:get('theme.accent')}, marks:{}, sources:[], logos:[], boards:[],
       names:[clientName(), agencyName()].filter(Boolean).join(' · '), meta:[clientName(), docVersion(), fmtDay(lastWhen())].filter(Boolean).join(' · '),
       tiles:standInTiles(),
-      foot:[gridClientName(cli), workingTitle(), 'Creative brief', copy==='client'?'Client copy':'Confidential'].filter(Boolean).join(' / ')};
+      foot:[gridClientName(cli), ttl, 'Creative brief', copy==='client'?'Client copy':'Confidential'].filter(Boolean).join(' / ')};
+    if(copy==='client'){   // a part marked Internal only stays out of the client copy, its words and its citations with it
+      var hid=internalList(); ctx.items=items.filter(function(it){ return hid.indexOf(it.key)===-1; }); ctx.cells=layoutPack(ctx.items);
+    }
     for(var k in extra||{}) ctx[k]=extra[k];
     return ctx;
   }
@@ -5988,7 +6405,8 @@
       sheetMeasure(sheetDoc(ctx, null), 6000).then(function(blocks){
         if(run!==BREAK_RUN||!blocks) return;
         var pages=sheetPaginate(blocks), starts={};
-        pages.forEach(function(pg, i){ if(i&&typeof pg[0]==='number') starts[pg[0]]=i+1; });
+        // A page's guide goes before the row it starts with; a page that carries a row on from the last has none.
+        pages.forEach(function(pg, i){ var e=pg[0], r=e&&typeof e==='object'?(e.cont?null:e.id):e; if(i&&typeof r==='number') starts[r]=i+1; });
         var same=JSON.stringify(starts)===JSON.stringify(SHEET_BREAKS.starts)&&pages.length===SHEET_BREAKS.total;
         SHEET_BREAKS={sig:sig, starts:starts, total:pages.length};
         if(!same&&phase==='doc') renderStructured();
@@ -6062,5 +6480,134 @@
   window.addEventListener('clan:colorscheme', function(){ setTimeout(askGlass, 0); });
 </script>
 <div class="walker" id="walker" role="status" aria-live="polite"></div>
+<!-- BRAND CLAN CHIP (Brand Clan phase 2, mocks c1 and c2; the same block in Brief Maker and Research).
+     Shows the Brand Clan this document holds, picks another (attach replaces), and starts new work on the
+     client's default. A newer published version is the OS's Portals' to offer (Brand Clan changed › Update,
+     features/portals-update-feedback.clan). Reads only /attach-targets; writes only /attach, as a person. -->
+<style>
+  .bcchip-wrap{position:relative;margin:0 0 10px}
+  .bcchip{display:inline-flex;align-items:center;gap:8px;font:600 12.5px/1 var(--font-ui,var(--font-sans,var(--sans,system-ui)));color:var(--text,var(--ink,#1a1a1a));background:var(--paper,var(--bg,#fff));border:1px solid var(--line,var(--border,#d8d3cc));border-radius:999px;padding:6px 12px 6px 10px;cursor:pointer}
+  .bcchip:disabled{cursor:default;opacity:.7}
+  .bcchip .dot{width:7px;height:7px;border-radius:50%;background:#2E9E6B;flex:none}
+  .bcchip .dot.off{background:var(--muted,#9a948c)}
+  .bcchip-menu{position:absolute;z-index:40;top:calc(100% + 6px);left:0;width:250px;background:var(--paper,var(--bg,#fff));color:var(--text,var(--ink,#1a1a1a));border:1px solid var(--line,var(--border,#d8d3cc));border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.18);padding:8px 0;font-family:var(--font-ui,var(--font-sans,var(--sans,system-ui)));text-align:left}
+  .bcchip-menu[hidden]{display:none}
+  .bcchip-menu h4{margin:6px 20px 8px;font-family:inherit;font-size:11.5px;font-weight:400;line-height:1.3;letter-spacing:0;text-transform:none;color:var(--muted,#6f6a63)}
+  .bcchip-menu button.it{display:grid;grid-template-columns:18px 1fr;gap:0 6px;width:100%;text-align:left;background:none;border:0;padding:8px 20px;cursor:pointer;color:inherit}
+  .bcchip-menu button.it:hover,.bcchip-menu button.it:focus-visible{background:color-mix(in srgb,var(--text,#1a1a1a) 6%,transparent)}
+  .bcchip-menu button.it:disabled{cursor:default}
+  .bcchip-menu .ck{color:var(--ag-act,#5865F2);font-weight:700}
+  .bcchip-menu .nm{font-family:inherit;font-size:13px;font-weight:600;line-height:1.3}
+  .bcchip-menu .nm small{font-weight:400;color:var(--muted,#6f6a63)}
+  .bcchip-menu .sub{grid-column:2;font-family:inherit;font-size:11px;font-weight:400;line-height:1.4;color:var(--muted,#6f6a63);margin-top:2px}
+  .bcchip-menu .foot{margin:6px 8px 0;padding:10px 12px 4px;border-top:1px solid var(--line,var(--border,#d8d3cc));font-family:inherit;font-size:11px;font-weight:400;line-height:1.6;letter-spacing:0;text-align:left;color:var(--muted,#6f6a63)}
+  .bcchip-menu .why{margin:4px 20px 6px;font-family:inherit;font-size:11px;font-weight:400;line-height:1.5;color:var(--amber-ink,#7a5200)}
+  .bcchip-say{display:block;font:400 11.5px/1.5 var(--font-ui,var(--font-sans,var(--sans,system-ui)));color:var(--muted,#6f6a63);margin-top:6px}
+  .bcchip-say.err{color:var(--red,#b3261e)}
+</style>
+<script>
+(function(){
+  var NOUN = (document.getElementById('bcChip') || { getAttribute: function(){ return null; } }).getAttribute('data-bc-noun') || 'document';
+  var SCHEME = navigator.userAgent.indexOf('Windows') !== -1 ? 'http://clan.localhost' : 'clan://localhost';
+  var BRAND = 'ie.napkin.brand';
+  var S = { list: [], open: false, busy: false, say: '', err: false, triedDefault: false };
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function day(iso){ var d = new Date(iso); return isNaN(d) ? '' : d.getDate() + ' ' + ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()]; }
+  function mount(){ return document.getElementById('bcChip'); }
+  function held(){ for (var i = 0; i < S.list.length; i++) if (S.list[i].attached) return S.list[i]; return null; }
+  function dflt(){ for (var i = 0; i < S.list.length; i++) if (S.list[i]['default']) return S.list[i]; return null; }
+  function client(){ var h = held() || dflt() || S.list[0]; return h && h.client ? h.client.name : ''; }
+  // A Brand Clan's title carries its client ("Tidewell · Zero"); the chip already says the client, so it shows the name.
+  function nameOf(t){ var c = t && t.client && t.client.name, n = (t && t.title) || ''; return c && n.indexOf(c + ' · ') === 0 ? n.slice(c.length + 3) : n; }
+  function hostErr(r, fallback){ return (r && (r.error && (r.error.message || r.error)) || r && r.message) || fallback; }
+  function post(route, id){
+    return fetch(SCHEME + route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ document_id: id }) })
+      .then(function(r){ return r.json().catch(function(){ return { error: 'the studio answered ' + r.status }; }).then(function(j){ if (!r.ok || (j && j.error)) throw new Error(hostErr(j, 'the studio answered ' + r.status)); return j; }); });
+  }
+  function load(){
+    if (typeof fetch !== 'function') return Promise.resolve();
+    return fetch(SCHEME + '/attach-targets').then(function(r){ return r.ok ? r.json() : []; })
+      .then(function(all){ S.list = (Array.isArray(all) ? all : []).filter(function(t){ return t.app_id === BRAND; }); render(); startOnDefault(); })
+      .catch(function(){ S.list = []; render(); });
+  }
+  // New work starts on the client's default (BUILD-PLAN phase 2, C1): only while the document holds no
+  // Brand Clan and is still at its start (none of the keys the app names in data-bc-drafted holds anything yet), once per page.
+  function startOnDefault(){
+    var m = mount(); if (!m || S.triedDefault || held()) return;
+    var d = dflt(); if (!d || d.locked || !fresh(m)) return;
+    S.triedDefault = true; S.busy = true; S.say = 'Starting on ' + nameOf(d) + ', ' + client() + '’s default…'; S.err = false; render();
+    post('/attach', d.document_id).then(function(){ S.say = 'Started on ' + nameOf(d) + ', ' + client() + '’s default.'; S.err = false; S.busy = false; return load(); })
+      .catch(function(){ S.say = ''; /* a refusal leaves the chip offering it; nothing to say */ })
+      .then(function(){ S.busy = false; render(); });
+  }
+  function empty(v){ return v == null || v === '' || (Array.isArray(v) && !v.length) || (typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length); }
+  function fresh(m){
+    var keys = (m.getAttribute('data-bc-drafted') || '').split(',').filter(Boolean); if (!keys.length) return false;
+    var d = (window.__CLAN__ && window.__CLAN__.data) || {};
+    return keys.every(function(k){ return empty(d[k]); });
+  }
+  function pick(id){
+    var h = held(); if (S.busy || (h && h.document_id === id)) { S.open = false; render(); return; }
+    var t = S.list.filter(function(x){ return x.document_id === id; })[0]; if (!t) return;
+    S.busy = true; S.open = false; S.say = 'Taking ' + nameOf(t) + '…'; S.err = false; render();
+    post('/attach', id).then(function(){ S.say = 'This ' + NOUN + ' now uses ' + nameOf(t) + (t.version ? ' v' + t.version : '') + '.'; })
+      .catch(function(e){ S.say = 'Could not take ' + nameOf(t) + ': ' + (e && e.message || e) + '. Nothing changed.'; S.err = true; })
+      .then(function(){ S.busy = false; return load(); });
+  }
+  function render(){
+    var m = mount(); if (!m) return;
+    if (!S.list.length) { m.hidden = true; m.innerHTML = ''; return; }
+    m.hidden = false;
+    var h = held(), locked = S.list.some(function(t){ return t.locked; });
+    var label = (client() ? client() + ' · ' : '') + (h ? nameOf(h) : 'No Brand Clan');
+    var html = '<button type="button" class="bcchip" data-bc="toggle" aria-haspopup="true" aria-expanded="' + (S.open ? 'true' : 'false') + '"' + (S.busy ? ' disabled' : '') + '>' +
+      '<span class="dot' + (h ? '' : ' off') + '"></span><span>' + esc(label) + '</span><span aria-hidden="true">▾</span></button>';
+    // features/portals-update-feedback.clan: a newer Brand Clan is said in the OS's Portals (Brand Clan changed › Update), not here.
+    html += '<div class="bcchip-menu" role="menu"' + (S.open ? '' : ' hidden') + '><h4>Brand Clan for this ' + esc(NOUN) + '</h4>';
+    if (locked) html += '<p class="why">The ' + esc(NOUN) + ' is locked, so its Brand Clan stays as it is.</p>';
+    S.list.forEach(function(t){
+      var on = h && h.document_id === t.document_id;
+      html += '<button type="button" class="it" role="menuitemradio" aria-checked="' + (on ? 'true' : 'false') + '" data-bc-pick="' + esc(t.document_id) + '"' + (locked ? ' disabled' : '') + '>' +
+        '<span class="ck">' + (on ? '✓' : '') + '</span><span class="nm">' + esc(nameOf(t)) + (t['default'] ? ' <small>· default</small>' : '') + '</span>' +
+        '<span class="sub">' + (t.version ? 'v' + t.version : 'v1') + (t.updated_at ? ' · Updated ' + esc(day(t.updated_at)) + '.' : '') + '</span></button>';
+    });
+    html += '<p class="foot">This ' + esc(NOUN) + ' keeps the version it has. A newer one shows in Portals, with Update.</p></div>';
+    if (S.say) html += '<span class="bcchip-say' + (S.err ? ' err' : '') + '" role="status">' + esc(S.say) + '</span>';
+    m.innerHTML = html;
+  }
+  document.addEventListener('click', function(e){
+    var m = mount(); if (!m) return;
+    var t = e.target.closest ? e.target.closest('[data-bc],[data-bc-pick]') : null;
+    if (t && m.contains(t)) {
+      if (t.getAttribute('data-bc') === 'toggle') { S.open = !S.open; render(); }
+      else if (t.hasAttribute('data-bc-pick')) pick(t.getAttribute('data-bc-pick'));
+      return;
+    }
+    if (S.open && !m.contains(e.target)) { S.open = false; render(); }
+  });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && S.open) { S.open = false; render(); } });
+  window.addEventListener('focus', function(){ if (!S.busy) load(); });
+  // A Brand Clan published while this document is open shows its Update chip without a reload (acceptance A33): the
+  // targets are read again every POLL_MS while the page is shown; the chip redraws only when what the host says changed.
+  var POLL_MS = 20000;
+  function poll(){
+    if (document.hidden || S.busy || S.open || typeof fetch !== 'function') return Promise.resolve(false);
+    return fetch(SCHEME + '/attach-targets').then(function(r){ return r.ok ? r.json() : null; }).catch(function(){ return null; })
+      .then(function(all){
+        if (!Array.isArray(all)) return false;
+        var list = all.filter(function(t){ return t.app_id === BRAND; });
+        if (JSON.stringify(list) === JSON.stringify(S.list)) return false;
+        S.list = list; render(); return true;
+      });
+  }
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) poll(); });
+  if (typeof setInterval === 'function') { var timer = setInterval(poll, POLL_MS); if (timer && timer.unref) timer.unref(); }
+  // The shell says at once when a Brand Clan of this client published (clan:brand-changed, content-free); the poll stays.
+  window.addEventListener('message', function(e){ if (e.source===window.parent && e.data && e.data.type==='clan:brand-changed') poll(); });
+  window.__bcChip = { reload: load, poll: poll, state: S };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', load); else load();
+})();
+</script>
+
 </body>
 </html>

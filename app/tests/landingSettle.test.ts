@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import type { LibraryItem } from '../src/host/types.ts'
-import { GIVE_UP_AFTER, SLOW_AFTER_MS, SLOW_POLL_MS, makeSettler } from '../src/shell/landing/settle.ts'
+import { GIVE_UP_AFTER, OPEN_FRESH_MS, SLOW_AFTER_MS, SLOW_POLL_MS, makeSettler, markOpen, openInOtherTabs, settledRefreshes } from '../src/shell/landing/settle.ts'
 
 const item = (path: string, jobs?: string[]): LibraryItem => ({
   path, app_id: 'ie.napkin.campaign-research', title: path, updated_at: '2026-11-09T06:00:00Z', client: null, run: null,
@@ -50,14 +50,30 @@ test('a host with one document at a time settles nothing', async () => {
   await makeSettler({}).settle([item('a.clan', ['job_1'])])
 })
 
-test('the document open in the shell is left to its own page', async () => {
+test('a tab with a document open polls no job: its page polls its own, and another document\'s is its own page\'s (UAT RT3)', async () => {
   const calls: string[] = []
-  const s = makeSettler({ settleJob: async (path, job) => { calls.push(`${path} ${job}`) } })
+  const s = makeSettler({ settleJob: async (path, job) => { calls.push(`${path} ${job}`) } }, Date.now, () => new Set())
   await s.settle([item('a.clan', ['job_1']), item('b.clan', ['job_2'])], 'a.clan')
-  assert.deepEqual(calls, ['b.clan job_2'])
-  calls.length = 0
+  assert.deepEqual(calls, [], 'the tab on a.clan never polls the tender b.clan another tab is building')
   await s.settle([item('a.clan', ['job_1'])], null)  // back on the desk: nobody else polls it
   assert.deepEqual(calls, ['a.clan job_1'])
+})
+
+test('on the desk, a document open in another tab of this browser is left to that tab\'s page (UAT RT3)', async () => {
+  const mem = new Map<string, string>()
+  const ls = { get length() { return mem.size }, key: (i: number) => [...mem.keys()][i] ?? null, getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => { mem.set(k, v) }, removeItem: (k: string) => { mem.delete(k) }, clear: () => mem.clear() } as Storage
+  markOpen('b.clan', 1000, 'tabB', ls)
+  markOpen('a.clan', 1000, 'tabA', ls)
+  assert.deepEqual([...openInOtherTabs(2000, 'tabA', ls)], ['b.clan'], 'its own tab is not "elsewhere"')
+  const calls: string[] = []
+  const s = makeSettler({ settleJob: async (path, job) => { calls.push(`${path} ${job}`) } }, () => 2000, () => openInOtherTabs(2000, 'tabA', ls))
+  await s.settle([item('b.clan', ['job_2']), item('c.clan', ['job_3'])], null)
+  assert.deepEqual(calls, ['c.clan job_3'])
+  // a tab that closed without saying so goes stale; one that closed the document says so
+  assert.deepEqual([...openInOtherTabs(1000 + OPEN_FRESH_MS + 1, 'tabA', ls)], [])
+  markOpen(null, 3000, 'tabB', ls)
+  assert.deepEqual([...openInOtherTabs(3000, 'tabA', ls)], [])
 })
 
 // features/edit-mode-pushed.clan: a job waiting on a person, or polled for over a minute, is polled
@@ -106,4 +122,14 @@ test('giving up still counts failures, not the backoff', async () => {
   const s = makeSettler({ settleJob: async () => { n += 1; throw new Error('502') } }, () => clock)
   for (let i = 0; i < GIVE_UP_AFTER + 2; i++, clock += 5_000) await s.settle([item('a.clan', ['job_1'])])
   assert.equal(n, GIVE_UP_AFTER)
+})
+
+// features/catalog-push: only Production says a job settled; the event refreshes its items, never a middleware poll.
+test('napkin-job-settled reads the listing again for a Production project, or one the listing does not know', () => {
+  const prod: LibraryItem = { ...item('p.clan'), app_id: 'ie.napkin.production' }
+  const list = [prod, item('a.clan', ['job_1'])]
+  assert.equal(settledRefreshes(list, { doc: 'p.clan', job: 'j' }), true)
+  assert.equal(settledRefreshes(list, { doc: 'new.clan', job: 'j' }), true, 'not listed yet')
+  assert.equal(settledRefreshes(list, { doc: 'a.clan', job: 'job_1' }), false, 'a middleware job is the poll\'s')
+  assert.equal(settledRefreshes(null, { doc: 'p.clan', job: 'j' }), true)
 })

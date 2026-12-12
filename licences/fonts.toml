@@ -1,0 +1,175 @@
+# Every font family we ship or link, one entry per family. The licence gate fails on a
+# font file (woff2, woff, ttf, otf) in the production install of an npm client root, or
+# tracked in the repo, with no entry here, and on a fonts.googleapis.com family= link
+# in tracked .html/.ts/.tsx/.py code whose family is not listed.
+#
+# Fields: name, shipped_by ("package@version" for fonts inside an npm package,
+# "fonts.googleapis.com" for linked fonts, "repo" for tracked files), files (filename
+# globs, for shipped files), licence (confirmed at source_url), source_url, and
+# embedded_licence when the shipped files' own name table does not state `licence`
+# ("none" when it says nothing; the evidence goes in a comment), sha256 to pin a tracked
+# file, and replaced_by for a package's file we never serve (see [overrides]).
+#
+# The gate reads the licence inside every shipped file (name IDs 13, 14 and 0) and fails
+# when it disagrees with the entry, so a family is "confirmed" only when both the upstream
+# source and the exact shipped files agree.
+# A version bump of the shipping package needs these entries re-read and updated.
+# (@excalidraw/excalidraw, its fonts, KaTeX's and the two replacement fonts we served in
+# place of Excalidraw's went with Excalidraw: features/pt-cleanup.clan, 2026-12-02.)
+
+# ---- linked from Google Fonts ----------------------------------------------------
+[[family]]
+name = "Geist"
+shipped_by = "fonts.googleapis.com"
+licence = "OFL-1.1"
+source_url = "https://github.com/vercel/geist-font/blob/main/LICENSE.txt"
+
+[[family]]
+name = "Geist Mono"
+shipped_by = "fonts.googleapis.com"
+licence = "OFL-1.1"
+source_url = "https://github.com/vercel/geist-font/blob/main/LICENSE.txt"
+
+# The new UI's display serif (develop #151: app/index.html, the Brief Maker, design/new-ui/guide).
+[[family]]
+name = "Newsreader"
+shipped_by = "fonts.googleapis.com"
+licence = "OFL-1.1"
+source_url = "https://github.com/productiontype/Newsreader/blob/master/OFL.txt"
+
+# app/public/mock-clan/human/index.html (ships in the app's public/ folder)
+[[family]]
+name = "Inter"
+shipped_by = "fonts.googleapis.com"
+licence = "OFL-1.1"
+source_url = "https://github.com/rsms/inter/blob/master/LICENSE.txt"
+
+[[family]]
+name = "JetBrains Mono"
+shipped_by = "fonts.googleapis.com"
+licence = "OFL-1.1"
+source_url = "https://github.com/JetBrains/JetBrainsMono/blob/master/OFL.txt"
+
+# ---- Deck Maker (engine/deck/fonts, tracked) ------------------------------------
+# Upstream files byte for byte, unmodified (fetched 2026-11-18; engine/deck/fonts/README.md).
+# Variable files feed the web deck; the static faces draw the pptx, PDF and PNGs. The OFL-1.1
+# text travels with each family (OFL.txt beside the files). One entry per file to pin it.
+# Approved by Shrey, 2026-11-22.
+
+[[family]]
+name = "Archivo (Archivo[wdth,wght].ttf)"
+shipped_by = "repo"
+files = ["Archivo[[]wdth,wght].ttf"]
+licence = "OFL-1.1"
+sha256 = "0e094a7d3c7c4c25cf1310c4b30014f1dae9332220b1c2c88f4fa996f0b05053"
+source_url = "https://github.com/google/fonts/tree/7af0d90b4d532ffa4b041937b560c6df4e7b1e95/ofl/archivo"
+
+[[family]]
+name = "Archivo (Archivo-Bold.ttf)"
+shipped_by = "repo"
+files = ["Archivo-Bold.ttf"]
+licence = "OFL-1.1"
+sha256 = "951a0ebab63b1bb0d90a26c27625bda803d570dace3851fa2f1eea65852d8983"
+source_url = "https://github.com/Omnibus-Type/Archivo/tree/211127690e8ff106c36c935f7e5e697114cff103/fonts/ttf"
+
+[[family]]
+name = "Archivo (Archivo-BoldItalic.ttf)"
+shipped_by = "repo"
+files = ["Archivo-BoldItalic.ttf"]
+licence = "OFL-1.1"
+sha256 = "2a6a93a878804257237ce188ab31245fa4b8a0fb1c29a4b34588e8e1ed642b1d"
+source_url = "https://github.com/Omnibus-Type/Archivo/tree/211127690e8ff106c36c935f7e5e697114cff103/fonts/ttf"
+
+[[family]]
+name = "Archivo (Archivo-Italic.ttf)"
+shipped_by = "repo"
+files = ["Archivo-Italic.ttf"]
+licence = "OFL-1.1"
+sha256 = "344ac62b73990a6e7f18d28af41c9e952098faf58dbe46048b02aca7128c0974"
+source_url = "https://github.com/Omnibus-Type/Archivo/tree/211127690e8ff106c36c935f7e5e697114cff103/fonts/ttf"
+
+[[family]]
+name = "Archivo (Archivo-Regular.ttf)"
+shipped_by = "repo"
+files = ["Archivo-Regular.ttf"]
+licence = "OFL-1.1"
+sha256 = "59fbfd8a9bb41301bfe950e7b097fd42d52af224a07761e2c1b2c959a4c9cf9a"
+source_url = "https://github.com/Omnibus-Type/Archivo/tree/211127690e8ff106c36c935f7e5e697114cff103/fonts/ttf"
+
+[[family]]
+name = "Source Sans 3 (SourceSans3[wght].ttf)"
+shipped_by = "repo"
+files = ["SourceSans3[[]wght].ttf"]
+licence = "OFL-1.1"
+sha256 = "042fe2cc0b933e328410d7acbd0aa6a1873dca5aef81875f4bc214b08825c7b9"
+source_url = "https://github.com/google/fonts/tree/7af0d90b4d532ffa4b041937b560c6df4e7b1e95/ofl/sourcesans3"
+
+[[family]]
+name = "Source Sans 3 (SourceSans3-Bold.ttf)"
+shipped_by = "repo"
+files = ["SourceSans3-Bold.ttf"]
+licence = "OFL-1.1"
+sha256 = "9214b9d95e4231c609802815c2646c98174e2102d0d37f88978a7f8e71006e6a"
+source_url = "https://github.com/adobe-fonts/source-sans/releases/tag/3.052R"
+
+[[family]]
+name = "Source Sans 3 (SourceSans3-BoldIt.ttf)"
+shipped_by = "repo"
+files = ["SourceSans3-BoldIt.ttf"]
+licence = "OFL-1.1"
+sha256 = "7978291fc1bf314db887e0366853b33c5cf2e964c7b95cfb9ce403a6ec46a842"
+source_url = "https://github.com/adobe-fonts/source-sans/releases/tag/3.052R"
+
+[[family]]
+name = "Source Sans 3 (SourceSans3-It.ttf)"
+shipped_by = "repo"
+files = ["SourceSans3-It.ttf"]
+licence = "OFL-1.1"
+sha256 = "192afd78f0f54a3c69eaf02d43f4d9a821e9d6110e41d3d25d61a7385cd580e4"
+source_url = "https://github.com/adobe-fonts/source-sans/releases/tag/3.052R"
+
+[[family]]
+name = "Source Sans 3 (SourceSans3-Regular.ttf)"
+shipped_by = "repo"
+files = ["SourceSans3-Regular.ttf"]
+licence = "OFL-1.1"
+sha256 = "4644c81b86ec9caaa76b634889968ed3c4f4f52f054855933acc7c2b21e53b0f"
+source_url = "https://github.com/adobe-fonts/source-sans/releases/tag/3.052R"
+
+# ---- Web image PDF renderer (fonts/, tracked) ------------------------------------
+# The brief's families (Geist, Geist Mono, Newsreader), byte for byte from google/fonts,
+# installed in the web image so the server's PDF renderer prints the brief's look without
+# fetching Google Fonts (features/pdf-renders-offline). OFL.txt travels beside each family.
+# One entry per file to pin it. The browser keeps linking the same families (entries above).
+
+[[family]]
+name = "Geist (Geist[wght].ttf)"
+shipped_by = "repo"
+files = ["Geist[[]wght].ttf"]
+licence = "OFL-1.1"
+sha256 = "73894e0448cae90a92b6c2f8732b7bb9acb7b94c418bff559dad4a18e1de9659"
+source_url = "https://github.com/google/fonts/tree/1179807583d55291a13604e30b6affd988d08bb4/ofl/geist"
+
+[[family]]
+name = "Geist Mono (GeistMono[wght].ttf)"
+shipped_by = "repo"
+files = ["GeistMono[[]wght].ttf"]
+licence = "OFL-1.1"
+sha256 = "d00e590b8eb3a59acc329b2d044fd143ae935090b7da33199ebee27cc7de8196"
+source_url = "https://github.com/google/fonts/tree/1179807583d55291a13604e30b6affd988d08bb4/ofl/geistmono"
+
+[[family]]
+name = "Newsreader (Newsreader[opsz,wght].ttf)"
+shipped_by = "repo"
+files = ["Newsreader[[]opsz,wght].ttf"]
+licence = "OFL-1.1"
+sha256 = "8a08d13f8a6c0d51be379a60af84f945f65369a67e509ee3c3bdcc421254d7c1"
+source_url = "https://github.com/google/fonts/tree/1179807583d55291a13604e30b6affd988d08bb4/ofl/newsreader"
+
+[[family]]
+name = "Newsreader (Newsreader-Italic[opsz,wght].ttf)"
+shipped_by = "repo"
+files = ["Newsreader-Italic[[]opsz,wght].ttf"]
+licence = "OFL-1.1"
+sha256 = "796668611f80b64d5adf182fde3b6f29ed83b4e7cbec7b96937e84ac01364792"
+source_url = "https://github.com/google/fonts/tree/1179807583d55291a13604e30b6affd988d08bb4/ofl/newsreader"

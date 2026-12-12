@@ -136,7 +136,7 @@ one Postgres transaction. This is the single write funnel — the version check
 | `superseded_by` | The decision that replaced this one |
 | `actor`, `handler`, `backend`, `scope` | Copied from `Ctx` — never from the body |
 | `polarity`, `reason_code`, `taxonomy_version`, `reviewer_role` | Verdicts |
-| `licence` | Classify: `{model, export, corpus}` per C2; `export` is always `true` and not read (C4) |
+| `licence` | Classify: `{model, export, corpus, no_rag, no_layers, no_training, no_evals}` per C2; `export` is always `true` and not read (C4) |
 | `rationale` | Required for `resolve`, `verdict` with polarity bad, `lease` force-take, and `approve`. The plain one-line summary older readers show: with `reasoning`, `decided` + its first `because` point, unless the writer supplied one |
 | `reasoning` | Why, in the shape of the foundation spec's decisions (below). Optional in the format — a person's edit has none. Required of the middleware on every `pin`, `contest`, `finding` and `verdict` and every proposal, and on what the document's app declares in the `reasoning` block of its `app/pipeline.yaml` (`kinds`, and `edits`: the data paths an edit must say why it wrote) — the layer applies the declaration and knows no app's fields (`napkin.middleware/1` §3). Never rewritten by compression |
 | `#[serde(flatten)] rest` | Unknown fields survive a read-modify-write |
@@ -144,6 +144,17 @@ one Postgres transaction. This is the single write funnel — the version check
 Existing fields (`agent`, `action`, `timestamp`, `fields_changed`, `pinned`,
 `trace_ref`) stay. Every new field is optional, so every existing file still
 validates. Struct work is W1P-I5.
+
+**`targets` and `cites` on `/patch-data`** (2026-10-13, features/contract-v3).
+An app's attributed write may name what it changed and what it rests on: the
+body's optional `targets[]` (addresses on the open document) and `cites[]`
+(addresses on any document, or decision ids `d_…`) are recorded on the `edit`
+decision as given. Each is checked with the same address reader the layer
+uses everywhere (`normalise_target`); a malformed address, a positional index
+(`shots[0]`), a target on another document, or either field without an
+`agent` is a 400. A body without them writes exactly the decision it always
+did. The kind stays `edit`; an app that needs finer kinds says them in its
+`action` (the Production Tool's verbs, production-tool/contracts/collab.md §8).
 
 **What came first is the chain's order** (owner, 2026-09-30). The chain is
 newest first; a decision nearer the head came after one further down, and no
@@ -219,7 +230,8 @@ reading). There are three players: Napkin, the ad agency and the client. The
 client owns the confidential material and shares it with the agency; the
 agency makes something with it and shares that with the client. The only
 party that must not see it is **Napkin's own systems**. So a part, fact or
-material marked Confidential (a `classify` mark with `corpus: false`, a brief
+material marked Confidential (a `classify` mark with any of the four
+exclusions below, or the older `corpus: false` or `model: false`, a brief
 part in `confidential_fields`, or a source or material whose licence is
 `client-confidential`) **is shown in full to the agency and to the client**:
 in the document, the client copy, the PDF and every other export, and Share.
@@ -228,21 +240,50 @@ category) or to RAG, never harvested into a layer (client-accepted harvest
 included), never used for evals, golden sets or training, and never kept in
 any Napkin-side store that outlives the agency's own documents (run logs
 with bodies included). Confidential is not an export filter: nothing a client
-sees is filtered by it.
+sees is filtered by it. **Models may take it** (Shrey, #369): Bedrock,
+Runway and every other model or picture call the agency's work makes may
+read a Confidential part; Confidential is never a model gate.
+
+**The split mark** (Sai for Shrey, 2026-11-29;
+`features/confidential-means-napkin-never-sees.clan` `design.split_mark`).
+Each Napkin-owned sink reads its own flag, and nothing else:
+
+| Flag | Keeps the part out of | Enforced at |
+|---|---|---|
+| `no_rag` | Napkin's own RAG: the corpus extract, the corpus build | `clan_sdk::extract` corpus profile; `engine/rag/chunking.py` `_read` |
+| `no_layers` | the knowledge layers (brand and category), harvest included | `server/napkin/pipeline/research.py` (`kept_out_of_layers`: material sources, fact appends, measure proposals), `campaign.py` (`roster_kept_out`) |
+| `no_training` | training and fine-tune exports, distilled digests | `engine/scripts/distil_pack.py` (`training_excluded`) |
+| `no_evals` | eval sets and goldens | `engine/rag/golden.py`, `engine/rag/labelset.py` |
+
+A part on a brief's `confidential_fields` carries all four. The readings
+are `clan_sdk::decision::{Licence::stated, Exclusions::resolve}`,
+`server/napkin/marks.py` and `engine/rag/exclusions.py`, held to one table by
+`scripts/check-confidential-policy.py`, which also fails on any reader that
+treats a mark as "do not send to a model".
 
 A `classify` decision records the mark. Its licence keeps the C2 shape
-`{model, export, corpus}`: `corpus: false` is the mark; `model` says whether
-the agency's own agents may read it on this document (a person's call, kept);
+`{model, export, corpus, no_rag, no_layers, no_training, no_evals}`. The four
+exclusions are independent; an absent one excludes nothing. `corpus: false`
+is the older spelling of `no_rag`, kept as an alias. A legacy mark (none of
+the four) with `model: false` reads as all four excluded, with model calls
+allowed; otherwise a legacy `corpus: false` reads as `no_rag` alone. For a
+part and a sink, the newest covering mark that states that sink decides
+(`clan-extract.md` §5.2). `model` is recorded as the person gave it and is
+not read: since 2026-11-29 it no longer says whether agents may read the part.
 `export` is always `true` and is not read (the client copy hides nothing).
+The Confidential control writes `model: true, export: true, corpus: false`
+and all four exclusions `true`; unmarking writes all four `false`.
 
 - On a field backed by a pinned fact, the mark supersedes the **fact's
   licence in the layer**, with the decision behind it. A document-only mark
   would still leak through the layer into the next campaign.
 - On authored text, it is a licence on the field in the document.
-- Enforced at gate G4 (prompt selection, `model: false` only), at every
-  Napkin-side write (layer writes, harvest, the corpus extract
-  (`clan-extract.md` §5), evals and run logs), and at the dossier promotion
-  check (W5-Z2). `compose_export` does not read it.
+- Enforced at every Napkin-side write, each by its own flag (the table
+  above), and at the dossier promotion check (W5-Z2). Not at gate G4: prompt
+  selection reads no mark (*withdrawn 2026-11-29*: G4 filtered `model: false`).
+  `compose_export` does not read it. Run logs and other long-lived stores are
+  outside the split until they feed RAG, layers, training or evals (owner,
+  2026-11-29); their retention is an open question on the feature record.
 
 ### Good and bad (L4)
 
@@ -353,7 +394,7 @@ app:
 
 1. `upstream` defaults to `false`. With `false` nothing in this section
    applies and the hop is the older graft — `map`, or the root fold — so
-   Advertising Studio's `map: brief` is unchanged.
+   an app that declares `map: brief` is unchanged.
 2. With `true`, `map` must be absent (declared or passed as the `/spinoff`
    override); a spin-off with both is refused (`422`): the source's data has
    one place, `upstream.<id>`.
@@ -482,9 +523,11 @@ on append-only rows, and `GET /upstream` (§8) compares them with the parent.
   pins, findings, contests, and findings rejected upstream — from
   `GET /upstream`. *Changed 2026-11-09 (owner, reversing the 2026-09-29
   default for spin-offs):* taking the newer upstream is an explicit action,
-  `POST /upstream/update` (§8.1, item 8), offered in Continue in ▾ under
-  **Made from**. It is refused on a locked document: a locked version keeps
-  what it was made from.
+  `POST /upstream/update` (§8.1, item 8), offered in the bar's Portals (it
+  replaced Continue in ▾, features/os-bar-portals.clan) under **Made from**. It is refused on a locked document: a locked version keeps
+  what it was made from. *Changed 2026-12-11 (owner, features/portals-update-feedback.clan):*
+  a changed source is said **only** in Portals (the amber button and row), never in a banner or in
+  the app's page, and an Update's progress and result are said only in that row.
 - No address is ever remapped: a carried decision on
   `<campaign>#selection.contested[ct_…]` means the same contest in the brief
   and in the deck.
@@ -538,7 +581,7 @@ pub fn spinoff(template: &ClanFile, source: &ClanFile, opts: SpinoffOptions) -> 
 
 `clan_sdk` re-exports `Carried` beside `Lineage`. Adding the two fields breaks
 the struct literals that name every field. `SpinoffSpec` in `library.rs`,
-`tests/routes.rs`, `examples/make_advertising_studio.rs` and `clan-cli` gains
+`tests/routes.rs` and `clan-cli` gains
 `upstream: false` and nothing else, and the hand-written
 `impl Default for SpinoffSpec` gains `upstream: false`. `Lineage` in
 `instantiate.rs` gains `carried: None` for `instantiate()` and the filled
@@ -582,7 +625,8 @@ names and shapes below are that branch's, so it merges onto them.
    `status: current | changed`, compared as for the direct parent (§8.1 item
    6); the shell shows the notice and offers **Update**, which takes the
    newer version (`POST /attach/update`, or `POST /upstream/update
-   {document_id}`). An update replaces the frozen copy and adds only what the
+   {document_id}`). Only Portals says so (*2026-12-11*, features/portals-update-feedback.clan):
+   no banner, no notice in the app. An update replaces the frozen copy and adds only what the
    document does not hold yet. A linked entry in the store also says what the
    link brought in: `holds: {facts, findings}`, how many of the source's
    facts and findings this document holds now (merged by id). Brief Maker
@@ -597,7 +641,10 @@ names and shapes below are that branch's, so it merges onto them.
 5. **Refused**: a context that is not a person (`403`), a locked document
    (`409`, with the reason: a locked version keeps what it holds), another
    workspace's source (`403`), a source app not in `accepts` (`422`),
-   linking what is linked already or updating what has not moved (`409`).
+   linking what is linked already or updating what is not linked (`409`).
+   Updating what has not moved is no refusal (*2026-12-11*): `200 {ok,
+   already: true, document_id, title, version, taken, kit_version}`, nothing
+   written, so a second click or another tab hears "Already up to date".
 6. **Detach** lets go of one source: its frozen copy, its record and the
    seeds still holding the seeded value go; pins, findings and assets already
    merged stay as the document's own.
@@ -607,6 +654,47 @@ names and shapes below are that branch's, so it merges onto them.
    `upstream` with `campaign.name.value → project.name` and
    `campaign.client_org.value → project.client` (owner, 2026-11-09: research
    to production is upstream + lift). Each `by_source` key is accepted.
+
+### 5.8 Production: an app whose documents are library documents
+
+*Replaced 2026-11-23 (features/production-in-library.clan; contract `docs/contracts/production-clan-app.md`
+section 6).* Production (`ie.napkin.production`, packed by `clan-sdk/examples/make_production.rs`, installed
+with the other apps by the Dockerfile) is an ordinary app: its documents are library documents, listed in the
+library like any other (`app_id == "ie.napkin.production"`), opened at `/production/d/<doc>` (`?doc=<doc>` redirects there for one release), and kept by
+the host's store like every document. They are no longer kept in the relay's S3 (`tenants/<t>/projects/`), and
+the relay's `/clan*` and `/projects*` routes answered 410 `gone` for one release and were deleted on 2026-12-02
+(features/pt-cleanup.clan). The old routes
+`POST /api/t/{tenant}/spinoff/production` and `POST /api/t/{tenant}/production/{project}/spinoff` are removed
+(404).
+
+**Into Production.** The generic `POST /api/t/{t}/d/{doc}/spinoff {"app_id":"ie.napkin.production"}` is used
+for a brief, research or Ideation source. Production declares which sources it accepts and sets
+`spinoff.upstream: true`, so the source's whole data and decisions arrive under `data.upstream.<source doc id>`
+(§5.1 to 5.3) and its pictures as links by sha256. The new document's `source_uri` is
+`doc:<source doc id>@<source version>`, the client of the source is the client of the new document, and a
+Production app that is not installed is 422 `app not installed: <app id>`. The generic route no longer refuses
+Production as a target. The first time the tool opens such a document its store adds the project (`contract_version`,
+`project`, empty maps) beside `upstream` in one attributed write ("start the project"); nothing else of the
+manifest, the carried source or the decisions changes, and later saves keep them. The tool makes the Brief
+node from the carried brief (`data.upstream.<lineage.carried.document_id>`, hash `lineage.carried.data_sha256`).
+
+**Out of Production.** Production is a source for the Deck through the same generic route. The canvas
+checkpoint `human/assets/canvas.ybin.zst` is not carried (it is an internal member and the SDK leaves it
+behind); everything else follows §5.2. A document whose own chain names another workspace is refused 403, as
+for any library document.
+
+**`source_uri`.** Every source is `doc:<doc id>@<version>` (the version is the sha256 of the archive bytes the
+host stores, section 8.5). The older `clan-store:<doc id>` and `production:<project id>@<etag>` forms are read
+as before but no longer written; a later write to the document moves `lineage.parent_uri` on to its previous
+revision (the SDK does this for every document), so the parent is found by `lineage.carried.document_id` (§7.4),
+which every write keeps.
+
+**The Deck's carry.** For a Production source the Deck document holds `data.upstream.<production doc id>` (the
+document's data less its own `projection`/`upstream`: the finals, assets and briefs of contract 3), the carried
+brief hoisted beside it under `data.upstream.<brief document id>`, and `lineage.carried` naming the Production
+document. The source app id is `ie.napkin.production`; the Deck declares that it accepts it. The Deck reads the
+document through the host, not the relay; pictures are fetched by sha256 with the assets pass
+(`docs/contracts/production-tool-identity.md`), which is unchanged.
 
 ---
 
@@ -859,8 +947,8 @@ email, attached as a file, or noted from a call.
    nothing in client review — the records, `/decisions`, the extract's
    rendering (§7.5.8) — filters by a `classify` mark. Nothing in client review
    reaches a model or the middleware (*2026-09-30*: the parts are found by the
-   host's own word match, §7.5.2a), so `model: false` has nothing to
-   withhold here.
+   host's own word match, §7.5.2a), and since 2026-11-29 no mark withholds
+   anything from a model anyway (§4 C4).
 7. **The Knowledge agent, shown; the host, recorded.** The shell shows the suggestions as
    the Knowledge agent's (the agent that reads what people send). The chain records the
    process that made them: `actor: process:host`, `handler:
@@ -1282,9 +1370,13 @@ freely, never redefine.
     bad verdict on it overridden (*2026-09-30*). A good verdict on a part the
     data does not hold needs its rationale too (`400`): it says why the part
     may stay empty. Neither holds: `404`, as before.
-  - `/classify {target, model, export, corpus, rationale}` — the mark is
-    recorded; taking it to the fact's licence in the layer (§4) is not built.
-    The view always sends `export: true, corpus: false` (§4 C4).
+  - `/classify {target, model, export, corpus?, no_rag?, no_layers?,
+    no_training?, no_evals?, rationale}` — the mark is recorded with all four
+    exclusions and `corpus` in step with `no_rag`; a body with none of the
+    four reads as the legacy shape (`model: false`: all four). A flag that is
+    not a boolean is `400`. Taking it to the fact's licence in the layer (§4)
+    is not built. The views always send `model: true, export: true,
+    corpus: false` and the four `true` (§4 C4; changed 2026-11-29).
   - `/resolve {contest, chosen, rationale}` — the contest resolved; a chosen
     value not yet pinned is pinned from the copy the research froze beside it,
     and a pin of the same identity it replaces is kept, marked `replaced_by`.
@@ -1326,6 +1418,59 @@ freely, never redefine.
   low certainty, and the §7 lock list. The shell renders it as the OS layer's
   decision blocks. `/open` above names the lock list alone; it is not built,
   and the path is taken today by the launcher's open-a-document route.
+- `/data` (landed 2026-12-10): the open document as it now stands,
+  `{id, revision, version, data, edits}`, the shape a `/api-proxy` reply's
+  `clan` has; `409` when no document is open. When the shell changes the
+  document outside the app (a link, a client's answer, a suggestion settled)
+  it posts `clan:dataupdated` to the frame; the frame's bridge reads `/data`,
+  puts its `data` in `window.__CLAN__.data`, then dispatches
+  `clan:dataupdated` with `detail {source: 'shell', version}`. A failed read
+  leaves the page's copy as it was and still dispatches
+  (features/shell-change-refreshes-page).
+- `/export` to PDF prints offline (2026-12-10, features/pdf-renders-offline):
+  the host drops every outside `<link>` from the page it hands headless
+  Chromium and refuses outside hosts, so a render never waits on a network
+  and nothing of the document leaves the server. The families the apps link
+  from Google Fonts (Geist, Geist Mono, Newsreader) are installed in the web
+  image (`fonts/`, `licences/fonts.toml`), so the PDF keeps the page's look.
+- `/story`, `/story/row?id=`, `/story/part?path=` (features/decisions-panel-plain.clan,
+  2026-12-10): the Decisions panel's story, built from `/decisions`' view once
+  per version and cached with it (`napkin_host::ops::story`). The host sends
+  structure and facts, never sentences; the shell writes the words
+  (`app/src/shell/decisions/story/words.ts`, agent names from roles.js).
+  - `/story?since=<decision id>` (*added 2026-12-11*, features/portals-update-feedback.clan):
+    only the rows every decision of which is newer than `since`; a `since`
+    the chain does not hold keeps every row.
+  - `/story`: `{document_id, version, lock, todo, rows, parts, parts_total,
+    linked {from, used}, cost?, unknown?, problem?}`. `rows` are the
+    document's own decisions, oldest first (the chain's order read backwards,
+    never the stamps), grouped: one agent run while its steps fall within
+    5 minutes and no person acts between; a person's repeated answer or edit
+    on one part within 2 minutes. A row carries `who`, the raw `agent`,
+    `kind` and `action` of its main step, `step` (start, answer, lock, unlock,
+    used, edit, agree, disagree, attach, detach, spinoff, extract, capture,
+    score, review, questions, draft, rewrite, flag, pass, research, build,
+    finding, other), `n`, `tally` by step, `written`, `parts` (`{path,
+    label}`), `run` (earlier drafting agent rows), `text` (a lone decision's
+    words), `prompt`, `flags` (`same_words`), `used_in`, `repeats`. Carried
+    decisions (from the parent's last decision on) are not rows; `linked`
+    names the parent and attached documents and where this one was used.
+    `cost` is present only when the document's own data (not `upstream`)
+    holds leaf `usage` objects with `usd > 0`: `{total, calls, estimated,
+    by_model, by_step, carried}`.
+  - `/story/row`: `{steps, changes, qa, prompt?}` for one row: steps by kind
+    with every part; each rewrite's `was`/`now` against the part's words
+    just before it and the reviewer's note it answered (`same` when
+    unchanged); answers matched to the questions a `propose` listed; the
+    prompt from `brief_input`, a person's `intake.messages[…].text`, or a
+    deck's `inputs.prompt.text`, cut at 20,000 characters. Prompts are never
+    in the cached `/story` body.
+  - `/story/part`: `{path, label, now?, events}`, every event on the part
+    (draft, rewrite, flag, pass, extract, answer) with its words, `because`,
+    `ask`, `basis`, `certainty`, `would_change_if`, `together` and `same`.
+  napkin-web builds the story in the background lane when a document opens
+  or changes, behind the flag `decisions_story` (also told to the shell in
+  `/api/session`).
 - On the server, `/api-proxy` becomes a dispatch into the handler registry. The
   desktop keeps the transport; it does not assemble prompts.
 
@@ -1460,9 +1605,14 @@ body or reply changes meaning.
 8. **`POST /upstream/update`** — take the direct parent's newer version
    (§5.5, *added 2026-11-09*). Body ignored; any actor that may write.
    - `409` when the document has no `lineage.carried` ("not made from another
-     one"), when it is locked (an `approve` not superseded targets it: a
+     one"), or when it is locked (an `approve` not superseded targets it: a
      locked version keeps what it was made from; a new version takes the
-     update), or when `GET /upstream` says the direct parent is `current`.
+     update).
+   - When `GET /upstream` says the direct parent is `current`: `200 {ok,
+     already: true, document_id, title, version, taken}`, nothing written
+     (*changed 2026-12-11*, was `409`; features/portals-update-feedback.clan).
+     `taken` is the version held as a person counts it: 1 when made, one
+     more per Update.
    - `404` when the store does not hold the parent for `Ctx`.
    - Otherwise one write (`clan_sdk::take_upstream`): `data.upstream.<parent>`
      is the parent's data now (less `projection` and `upstream`; the
@@ -1487,10 +1637,34 @@ body or reply changes meaning.
        cites: [<the parent's newest decision id>]
        rationale: Took the newer research "<title>" (<version>): N decision(s) since this was made from it.
        was: { data_sha256: <carried before>, last_decision: <carried before> }
+       undo_blob: sha256:…   # the document's bytes just before, kept for Undo (absent without a BlobStore)
      ```
 
-   - Reply: `{ok, decision, action, document_id, version, decisions_taken,
-     clan}`. No backref (the parent is not changed).
+   - Reply: `{ok, decision, action, document_id, title, version,
+     decisions_taken, from, to, decisions_since, since, last, undo, clan}`.
+     No backref (the parent is not changed). *Added 2026-12-11*
+     (features/portals-update-feedback.clan): `from` → `to` are the versions
+     as a person counts them (`taken` before and after); `since` is the
+     parent's decision ids newer than `last` (the one taken before), newest
+     first, backrefs left out, and `decisions_since` their count; `undo`
+     says a copy was kept. A linked document's update (`/attach/update`) adds
+     the same fields, `from`/`to` being its `taken`, and its marker decision
+     carries `undo_blob`.
+   - *Undo (added 2026-12-11).* Before an Update writes, the host puts the
+     document's current bytes in the store's `BlobStore`, pinned, and names
+     them in the update decision (`undo_blob`). A store without blobs
+     (desktop, browser) keeps none: `undo: false`, and the shell offers no
+     Undo. `POST /upstream/undo {decision}` — a person's (`403` for a
+     process); `409` on a locked document. It puts those bytes back as a new
+     change with one decision `undo_<update action>` (kind `edit`, `cites:
+     [<the update>]`, same targets), **only while nothing was done since**:
+     every decision newer than the update must be one of its own attach
+     seeds, else `409 "You've worked on it since; Undo is gone"` (also when
+     the copy is gone or the update kept none); `404` for a decision the
+     document does not hold. After the write the copy is unpinned
+     (`BlobStore::unpin`). Reply `{ok, decision, action, undid,
+     document_id, clan}`. *Open:* nothing unpins a copy whose Undo was never
+     pressed; a sweep after 24 h is still to do.
    - *Added 2026-11-09:* with `{document_id}` naming a document linked to
      this one (§5.7), it takes that one's newer version instead: the reply
      and refusals of `/attach/update`.
@@ -1508,15 +1682,28 @@ body or reply changes meaning.
      replaced, decision, action, document_id, attached: <record>, seeded,
      kept, carried_decisions, backrefs, clan}`.
    - `POST /attach/update {document_id}` — take its newer version; `verb:
-     updated`, `action: update_from_<noun>`.
+     updated`, `action: update_from_<noun>`. When `document_id` is what the
+     document was made from (Continue in, `how: made_from`) and not linked,
+     it takes the parent's newer version as `POST /upstream/update` does:
+     that route's reply, no `verb`, no `linked` backref (*owner 2026-11-26*,
+     "Update refreshes the parent": a deck made with Continue in from
+     Production answered `409 not linked` to Update from Production).
    - `POST /attach/detach {document_id}` (or `{app_id}` naming the one source
      of that app) — let go. Reply `{ok, decision, action: detach,
      document_id, detached, unseeded, backrefs, clan}`.
    - `GET /related` — `{document_id, upstream: [{document_id, title, app_id,
-     path, how: made_from | linked, version, taken, status}], downstream:
+     path, how: made_from | linked, version, taken, status, decisions_since}], downstream:
      [{document_id, title, app_id, noun, path, how: made_into | linked_in,
      updated_at}]}`, downstream newest first. A read of the store's
-     manifests; the shell's lineage chips draw it.
+     manifests; the bar's Portals lists it (Made from, Made into).
+     `decisions_since` (*2026-12-11*) counts the source's decisions newer
+     than the one taken, backrefs left out (as `GET /upstream` now counts it
+     for the direct parent too).
+   - `GET /upstream/story?document_id=&since=` (*added 2026-12-11*) — the
+     `/story` of a document this one was made from or links, only its rows
+     after decision `since` when given: Portals' **What changed**. `400`
+     without `document_id`; `404` when it is neither what this was made from
+     nor linked, or the store does not hold it. A read.
 
 ### 8.2 Client review routes
 
@@ -1730,6 +1917,52 @@ under `value`). A listener acts only on events whose `path` is its own
 document, and ignores one without a `path`
 (`app/src/shell/decisions/needs.ts isFor`). *Added 2026-11-12.*
 
+#### 8.4.1 Ids, replay and pushed library events (napkin-web, features/catalog-push)
+
+Always on (additive: a shell that ignores ids sees what it saw before):
+
+- **Ids.** Every event of a tenant takes the next number of that tenant's
+  sequence (from 1) and is sent with `id: <boot>.<seq>`. `boot` is a random
+  nonce per server process (`events.rs`; to become Phase 0's `boot`).
+- **Ring and replay.** Only refresh signals are replayable:
+  `clan-library-changed`, `apps-changed`, `clients-changed`,
+  `clan-brand-changed`, `napkin-job-settled`. The last 512 of those are kept
+  per tenant. A stream opened with `Last-Event-ID: <boot>.<n>` (the browser
+  sends it on its own reconnect) is first sent every kept one numbered above
+  `n`, in order. Every other event (`clan-open-document`,
+  `clan-request-save`, `clan-export-request`, `napkin-notify`, …) is a
+  request to a shell that was live when it was raised: it has an id but is
+  never replayed, as before ids existed.
+- **`resync`** (`data: {}`) instead of a replay when the id is another
+  process's or unreadable, ahead of the sequence, or older than a replayable
+  event that has fallen out of the ring; it
+  carries `id: <boot>.<head>`. A receiver that falls more than 512 events
+  behind is sent `resync` with no id and carries on. A shell answers `resync`
+  by reading everything again.
+- **`hello`** (`data: {"push": <bool>}`, `id: <boot>.<head>`): the last
+  event of every stream's opening (after the replay or `resync`). `push` is
+  whether this process pushes library changes now (the `catalog` flag). When
+  the flag flips (`PUT /api/admin/flags` or the 10 s reload of `flags.json`),
+  every open stream of every tenant is sent a fresh `hello` with the new value
+  and no id. A hello is sent to streams only and never kept, so it takes no
+  number and is never replayed. The shell counts a stream as pushing only
+  while the last hello said `push: true`.
+- **Shutdown.** Every stream ends when the process is told to stop (a
+  shutdown hook), so graceful shutdown does not wait on open streams.
+
+From the catalog, only when the `catalog` flag is on (the catalog is what
+produces them, `catalog_store.rs` → `events::PushSink`). Payloads carry paths
+and ids, never content:
+
+| Event | Payload | When |
+|---|---|---|
+| `clan-library-changed` | `{seq, gen, docs[]}` | documents written, trashed, restored, purged or found changed by the directory watch; debounced 250 ms of quiet (1 s at most) per tenant, `docs` merged, sorted, each the store id (`LibraryItem.path`). `seq` is the event's own number, `gen` the tenant catalog's generation |
+| `apps-changed` | `{}` | an app template was installed, changed or removed; sent with the same flush |
+| `clients-changed` | `{}` | the client registry was written; sent with the same flush |
+| `clan-brand-changed` | `{client, document_id, kit_version}` | a Brand Clan's `data.kit.version` moved (not on any other write); sent at once. `client` is the Brand Clan's client id or `null`; `kit_version` a string. The shell passes a content-free `{type:'clan:brand-changed'}` on to the frames concerned |
+
+*Added 2026-12-08.*
+
 ---
 
 ### 8.4 The frame's page: `/document` and `napkin_host::frame`
@@ -1779,6 +2012,166 @@ the Tauri commands `update_preview_html` and `get_human_html`; the wasm
 exports `setPreviewHtml` and `humanHtml`. `POST /api/t/{t}/d/{doc}/preview-html`
 answers `410` with the reason for one release, then goes.
 `GET /api/t/{t}/d/{doc}/human-html` stays (the view as stored, for tools).
+
+**The cached frame page (flag `frame_cache`, off by default).** *Added
+2026-12-09 (features/slim-raw-copy.clan).* With the flag on, the web composes
+the page with a fourth reach, **Relative**: the literal bases become `.`, and
+the fetch shim takes its base from the frame's own address
+(`location.href` without its query and its trailing `/document`). The page then
+holds no token, so one page serves every token for the document.
+`napkin_host::Session::frame_page_keyed` names the page by a `FrameKey` before
+composing anything. `made_from` is the document's version, the library view it
+is shown with (`-` for its own) and the served page's sha256. `options` is the
+model, capture and theme. napkin-web (`crates/napkin-web/src/frame_cache.rs`)
+works out the ETag from the key, the tenant, the document and this build
+(the sha256 of the running executable), not from the page's bytes. A browser
+that holds that tag gets a `304` with nothing composed or read. Otherwise the
+page is kept brotli-packed (quality 3, one slot per tenant, document and
+options, replaced as the version moves, least recently used out past 64 MiB or
+4096 slots, pages over 8 MiB not kept). It is sent as kept, with
+`Content-Encoding: br` and `Vary: accept-encoding`, to a browser that takes
+`br`, and unpacked (gzipped when taken) to one that does not. With a session
+secret set (`NAPKIN_SESSION_SECRET`), the flag also seals new frame tokens:
+`v1.<base64url payload>.<base64url mac>`. The payload is the tenant, person,
+document and expiry (on the hour, 12 to 13 hours on), encrypted with
+ChaCha20-Poly1305 under HMAC-SHA256(secret, "napkin:frame-token:v1"), because
+load-balancer logs record URL paths. The nonce is the first 96 bits of
+HMAC-SHA256 of the payload under HMAC-SHA256(secret,
+"napkin:frame-token:v1:nonce"), and `mac` is that nonce followed by the AEAD
+tag, so the same grant gives the same token within the hour. Any server with
+the secret reads the token, so the page's URL and its tag outlive a restart of
+the same build. Memory tokens still resolve (checked first), and a sealed token
+still reads after the flag goes off. Changing the secret revokes every sealed
+token. Without a secret every token is a memory token, flag or not. The
+desktop and the device keep `Scheme` and `Device`.
+
+### 8.5 Saving a document: `PUT /d/{doc}/save`, the Base check, snapshots
+
+*Added 2026-11-23 (features/production-in-library.clan; normative text and vectors in
+`docs/contracts/production-clan-app.md` sections 1 to 4 and `docs/contracts/examples/production-clan-app/`).*
+
+- **Save.** `PUT /api/t/{t}/d/{doc}/save` takes the whole `.clan` (`Content-Type: application/vnd.clan+zip`,
+  at most 32 MiB) with `If-Match: "V"` (required; 428 without) and `X-Clan-Reason: interval|accept|manual|handoff|export|landing`.
+  200 answers `{"version","saved_at","snapshot"}` and `ETag`; 409 `{"error":{"code":"conflict",...},"latest":"V3"}`
+  leaves the store untouched; 422 when the document is not an instance of `ie.napkin.production` or the archive's
+  document identity (`manifest.document_id`, else `manifest.id`) is not this document's; 413 over 32 MiB; 404 for a
+  missing document or another tenant's. A download of a Production document returns the stored bytes exactly and
+  carries `ETag` and `X-Saved-At`, so `If-Match` is the sha256 of what the tool downloaded.
+- **Version.** `V` is `sha256:<64 hex>` of the archive bytes, the host's own Version (also in `GET .../data`).
+- **Base enforcement (every writer).** `PartStore::apply(Change{doc, bytes, base})`: `Base::At(V)` with a different
+  stored version is `HostError::conflict` (HTTP 409); `Base::Absent` over an existing document is 409. The check and
+  the write are one critical section per document, and a write is a temp file in the same directory, fsync, rename,
+  fsync of the directory (a leftover `*.tmp` is ignored). It is implemented only in
+  `crates/napkin-web/src/store.rs`; `napkin-host` stays wasm32-clean (no `std::fs` outside `native`). Every writer,
+  not only `save`, passes through it.
+- **Snapshots (host-internal, never a route).** `<store root>/<tenant>/snapshots/<doc-slug>/<unix-ms>-<reason>-<hex12>.clan`.
+  Taken for `accept`, `handoff`, `export`; and for `interval`, `manual`, `landing` when the newest is 10 minutes or
+  older. The newest 50 are kept, the newest is never deleted, they are not listed in the library, and each tenant's
+  ring is inside the tenant's directory. **Restore** is a documented copy, never a route: a person with access to the store takes the wanted snapshot file and uploads it as a new document (`POST /api/t/{t}/documents/upload`, the same call the tool's "open a file" uses), or copies it over the document's file in the tenant's directory while the server is stopped. The snapshot ring is read, never overwritten.
+- **Trash.** `DELETE /d/{doc}` moves a document to `<tenant>/trash/` for 30 days and keeps its title, tool, client and who deleted it; `GET /trash[?client=]` lists them (`production-clan-app.md` 8a). Every tool shares this one Trash.
+- **Decision: whole-document save is a stepping stone.** The approved design (owner: Shrey) saves the whole file and
+  check its Version, over per-field patch writes (live collaboration), which cost 30 to 40 agent days. The save
+  uses the host's Version and goes through `PartStore::apply` with `Base::At`, the same funnel a later patch route
+  (`/patch-data` with `base_version`) will use, so live sync replaces the transport, not the check. Until then two
+  people saving one project get a 409 and choose; nothing is merged silently.
+
+### 8.6 The stored form of a library document, and raw-copy saves
+
+*Added 2026-12-09 (features/slim-raw-copy.clan; decisions of 2026-12-08: the
+packed `.clan` stays the truth, downloads and exports stay complete,
+production is never slimmed, clan-sdk produces full files).*
+
+- **The stored form ("slim").** The hosted workspace may store a library document with
+  less in it than the full file. Two flags, both off by default, control this:
+  - `slim_page`: the page (`human/index.html`) goes into the tenant's blob
+    store, and its file row becomes a link (`linked: true`, `sha256` naming the
+    page, CLAN-SPEC section 5).
+  - `slim_summary`: a save leaves `shared/data.yaml`'s `projection` out
+    altogether (no stamp is kept). In hosted documents the summary is
+    computed on read (`view::computed_projection`): from the members the
+    archive holds, exactly as `assemble` would have written it. `built_from`
+    holds each member's sha256 (a member the archive lacks is hashed as the
+    empty member a save writes), and `built_at` is when the members last
+    changed (the newest decision a member names, else the newest
+    `retrieved_at`, `pinned_at` or `at`, else the document's creation time),
+    so it reads the same every time. It is memoised per document and member
+    hashes. Every file that leaves the server carries it.
+- **Who may be slim.** Only an instance of Brief Maker, Research Tool,
+  Ideation or Deck Maker is eligible (`napkin_host::view::SLIM_APPS`). Its
+  page moves out only while it shows its app's view (`manifest.view.source:
+  app`, `view::slim_eligible`); its summary is left out whichever view it
+  shows (`view::summary_eligible`). These never are: a template, a
+  Production document (which keeps storing its summary), the Brand Clan, a
+  feature record, or a page an agent drew.
+- **When a document becomes slim.** On its own next save. There is no bulk
+  slim. The page moves on the store's write path: only
+  `TenantStore::prepare` (napkin-web, before the per-document lock) writes
+  the slim page, through `view::slim_form`, and stores the bytes whole if
+  that fails. The summary is left out where it is written
+  (`ops::assemble`, `view::stores_summary`), and only on a save that writes
+  `shared/data.yaml` anyway. An upload is stored exactly as it came
+  (`TenantStore::apply_as_given`), and downloads byte for byte so until its
+  first save.
+- **One reader.** Only napkin-host undoes the stored form, and the read side
+  is always on, whatever the flags say:
+  - opening reads a linked page from the blob store;
+  - every reader that feeds a view or an agent (`view_data`, the frame's
+    `window.__CLAN__`, `document_now`, the agent's context, `GET
+    /d/{doc}/data`'s `data`) puts a summary left out back
+    (`view::with_summary`);
+  - a download, export or handoff carries the page and the summary again
+    (`view::served_archive`, `view::full_form`; the summary serialised as
+    `assemble` does), so the file opens alone;
+  - `PartStore::apply_stored` returns the bytes actually stored, and the open
+    session adopts them and their version, so its next write's base is the
+    stored one.
+  - `data_sha256` (`GET /d/{doc}/data`, and a link's `carried.data_sha256`)
+    is the hash of the stored `shared/data.yaml`. With the summary left out
+    it moves only when the data does, so a title change or a members save no
+    longer reads as "changed" to a link or to Production's Brief node.
+- **Putting documents back whole.** `POST /api/t/{tenant}/re-embed`
+  (`crates/napkin-web/src/slim_admin.rs`; the Napkin admins only, signed in)
+  writes every slim document back whole, its page embedded and its summary
+  stored again (`view::whole_form`). It answers 409 while either slim flag is
+  on. It is a dry run that only reports unless `dry_run=false`. Each document
+  is its own background job (`Lane::Background`) and its own `Base::At`
+  write. A document saved in the meantime is reported as failed (run again to
+  take it), and an open session may see one `409` and reload.
+- **Blob safety (always on).** A blob put is durable: a temp file named with
+  the process's boot nonce, fsync, rename, fsync of the directory. Putting
+  bytes that are already there checks the file's hash, rewrites it if it is
+  corrupt, and refreshes its age. Durable writes and snapshots name their
+  temp files with the boot nonce too, because tasks of a deploy overlap can
+  share a PID. The sweep keeps every blob linked by a live document, a
+  trashed one or a snapshot, fails closed on any root it cannot read, runs
+  once at a time per tenant, and is a dry run unless asked.
+- **Raw-copy saves (flag `raw_copy`, off by default).**
+  `clan_sdk::container::ClanBuilder::{add_raw, carry}` copy an unchanged member
+  from its source archive still compressed (its local header, data and CRC).
+  They do not inflate and deflate it again. A member the call writes is built
+  as before. The flag is a process-wide switch
+  (`clan_sdk::container::set_raw_copy`), set on every flags reload. With it
+  off, `add_raw` inflates and deflates exactly as `add_entry` does. Debug
+  builds and tests re-inflate and re-hash every raw entry. A golden per call
+  site (`crates/napkin-host/tests/raw_copy_golden.rs`) holds the entries to a
+  full rebuild's. Either way, the file is a complete `.clan`.
+
+The flags live in `<root>/.napkin/flags.json`, read at start and every 10 s
+(features/phase-0b-gens.clan). `tours` (off by default, features/guided-tours.clan)
+is not a storage switch: with it off `/me/tours` answers `404` (section 14). Turn them on one at a time, on UAT first:
+
+1. Deploy with every flag off: the reader release, and the rollback floor.
+2. `frame_cache`. Watch for at most 5 frame 403s a day.
+3. `raw_copy`, for non-Production documents, once the goldens are green.
+4. After 2 days of logs, and with blob safety live for at least a day,
+   `slim_page`.
+5. A day later, `slim_summary`.
+
+To roll back, set a flag to false. Documents already slim stay readable. To
+make them whole, turn both slim flags off, wait for the reload, then run
+`re-embed` with `dry_run=false`.
+
+---
 
 ## 9. Retrieval scope
 
@@ -2013,11 +2406,107 @@ setting (`napkin.circles.flat`) and the `<html data-orbs…>` attributes are gon
 The agents keep their spheres from the one agent engine
 (`app/templates/shared/agent-sphere`, `app/src/shell/agents/AgentSphere.tsx`).
 
+### 12.7 The desk route: `GET /api/t/{tenant}/desk?paths=a,b,c`
+
+What the desk and the tool pages read of many documents, in one call, with no
+frame token minted and no frame opened (features/catalog-push §6). It replaces
+`Host.docOps(path)` (a `/d` open, a token, then `/decisions`, `/upstream` and
+`entry/data`) in `useDeskFacts.ts`, `useDocCounts.ts`, `lenses.ts` and
+`useProductionBlank.ts`. Tenant-gated like every `/api/t/{tenant}` route. Works
+with the `catalog` flag off (each document read once, transiently, never
+through the open-session cache) and on (an unmoved document answered from the
+catalog's version and upstream memo, with no document bytes read).
+
+`paths` is comma-separated store ids; each distinct path is answered once;
+more than 200 is a `400`. The reply is `{"docs": {"<path>": <answer>}}`:
+
+```jsonc
+{
+  "path": "doc-…", "version": "sha256:…",   // the version this answer describes
+  "editor": { "id": "…", "kind": "person|agent", "name": "…",
+              "actor": "human:…" | null, "at": "<timestamp>" } | null,
+  "calls": [ /* AttentionItem & { by?: "person|agent" } */ ],  // needsOf(view)
+  "thin": [ { "text": "…", "kind": "finding|fact|point" } ],  // thinOf(view.attention)
+  "upstreamChanged": { "title": "…" | null, "path": "doc-…" | null } | null,
+  "locked": false,        // lock.locked && no reopened part
+  "canLock": true,        // lock.can_lock
+  "decisions": 3,         // view.decisions.length
+  "fileCount": 10,        // manifest.file_count
+  "board": { "cards": 2, "themes": 1, "greenlit": 0 },     // boardCount(data)
+  "lenses": { "run": ["consumer"], "skipped": ["media"] }, // lensDots' inputs
+  "dataBlank": false      // productionDataBlank(data)
+}
+```
+
+- `editor` is the newest decision not superseded (else the newest). `you` is
+  the shell's to work out (`kind == "person" && actor == whoAmI().actor`, then
+  the name "You"), so the answer is the same for every viewer.
+- `upstreamChanged` is the first direct parent whose status is `changed`;
+  its `title` is `null` when the parent has none, and the shell keeps its
+  own fallback words.
+- `lenses` lists each lens once, in first-named order, from the first
+  `lenses_run` / `lenses_skipped` list in the data; the dots are
+  `run` filled, then `skipped` not in `run` dashed.
+- A Production film is blank when `fileCount <= 10 && dataBlank`
+  (`productionFilmBlank`).
+- When the decision chain does not read, the answer is `{path, version,
+  problem, fileCount, board, lenses, dataBlank}` without the desk facts, as
+  `useDeskFacts` skips a view with a `problem`.
+- A path that cannot be read (gone, another tenant's, not a document path) is
+  `{path, error}`; the shell reads it again when it changes.
+
+*Added 2026-12-08.*
+
 ## 13. People and agencies (napkin-web only)
 
 Who may sign in under `NAPKIN_AUTH=roster`, changed from the shell's People
 page (features/people-admin.clan). Not tenant-addressed: under `/api`, on the
 cookie session. Errors keep the `{ok:false, error:"message"}` shape.
+
+**Password mode with the list kept** (features/uat-password-sign-in.clan). Under
+`NAPKIN_AUTH=local` or `cognito`, setting `NAPKIN_AUTH_ROSTER` keeps the People
+list as the gate: the same store, seeded the same way, and every route below
+(`/admin/*`, `/agency-looks`) exists exactly as under `roster`. Only an
+*active* person on the list may sign in, with their password from the provider;
+a name not active on the list is refused with the wrong-password words ("That
+name and password do not match.") without asking the provider, and a removed
+person's session is `401` at its next request. Without `NAPKIN_AUTH_ROSTER`,
+`local` and `cognito` behave as before: every `/admin/*` route `404`,
+`/agency-looks` `[]`. Terraform sets it with `web_people_list` on the services
+module (UAT; infra/README.md).
+
+*The claim (first sign-in with a blank password).* The first time a password-mode
+server starts with the list kept and there is no marker file
+`<NAPKIN_WEB_DATA>/_people/claims-opened`, every active person except the admins
+(`PEOPLE_ADMINS`, who get a random temporary password from
+`create-users.sh --out`) is marked `claimable`, and the marker is written
+(its content the RFC 3339 time; logged as `claims opened`). The marker is its
+own file, not a field of `people.json`, so an older image rewriting the store
+cannot reset it. This never happens again, never under `roster`, and people
+added later are never marked. A claimable person may sign in once with a blank
+password: when `NAPKIN_CLAIM_SECRET` is set, napkin-web signs in to the provider
+with the temporary password derived from it (`"Napkin-"` + the first 16 hex
+characters of HMAC-SHA256(key = the secret, message = the trimmed, lower-case
+handle) + `"7"`; `infra/scripts/create-users.sh --claim` makes the accounts with
+the same derivation) and answers `{ok:false, step:"new_password", session}`, so
+the person chooses their own. The claim closes at their first completed
+sign-in (`claimable` false, `claimed_at`, `claim_ip`) or when an admin closes it
+(`close-claim` below). A blank password for anyone else, after the claim, or
+with no secret set, is the same `401` and words as a wrong password. A
+protected route's `401` body says whether this server takes claims at all
+(`claims: bool`: password mode, the list kept and the secret set; never per
+name), and the sign-in card shows "First time? Leave the password blank." only
+then. Failed and blank attempts are limited per account-and-IP pair (10 in 15
+minutes) with a looser per-IP ceiling (50 in 15 minutes), the IP being the
+right-most `X-Forwarded-For` entry; a blank attempt that reaches the
+new-password step does not count, and a success clears its pair. Over the
+limit: `429 {ok:false, error:"Too many tries. Wait a few minutes and try again."}`.
+
+*The session cookie's mark.* The cookie's claims carry `pw: bool` (absent reads
+`false`), set when the provider proved a password at issue. In password mode a
+cookie without `pw: true` is no session (`401`), so a roster-era cookie does not
+survive the switch; `roster` accepts both, so switching back keeps people
+signed in. An unknown extra field in the claims still reads.
 
 **Store.** `<NAPKIN_WEB_DATA>/_people/people.json` (`{people, agencies, names}`) on the
 web data volume, replaced whole (tmp + rename) and re-read when its mtime or
@@ -2030,7 +2519,7 @@ starts without the store; after that the file is not read.
 
 **Admins.** `crates/napkin-web/src/people.rs` `PEOPLE_ADMINS` (`engineer@napkin`).
 Every `/admin/*` route is `403` for anyone else (`401` with no session), and `404`
-on a server without the roster. The shell's `PEOPLE_ADMINS`
+on a server without the list (no `NAPKIN_AUTH_ROSTER`, in any mode). The shell's `PEOPLE_ADMINS`
 (`app/src/shell/people/model.ts`) only hides the menu entry.
 
 **Recognising an agency.** An id, a name or an alias, any case: the shell
@@ -2046,41 +2535,110 @@ agency is made on the page: name, other spellings, base, accent and one SVG
 wordmark; the rest of its look is derived in the shell. An agency *in code*
 keeps its look in `palette.ts`; only its display name changes here. Every
 change goes to a draft that only the admin's previews show, until it is
-published. Each agency has a `rev`, bumped by every change to it; `PATCH` and
+published. A basic agency also has four optional *style switches*
+(features/agency-style.clan), the same as `palette.ts` `AgencyColours`, snake
+case on the wire: `pill: "accent" | "base"`, `accent_use: "fill" | "line"`,
+`surface: "warm" | "mono"`, `accent_ink: "#RRGGBB"` (`accentInk`). Absent is
+the default look (accent pill, accent as a fill, warm surfaces, the text on
+the accent chosen automatically), so the default is never kept or sent: an
+agency without them reads and is stored exactly as before. Each agency has a `rev`, bumped by every change to it; `PATCH` and
 `publish` name the rev they read, and a stale one is `409`.
 
 | Route | Does |
 |---|---|
-| `GET /admin/people` | `{people: [Person], agencies: [Agency], admins: [id]}`. `people` includes the removed (`removed_at` set). |
+| `GET /admin/people` | `{people: [Person], agencies: [Agency], admins: [id], passwords: bool}`. `people` includes the removed (`removed_at` set). `passwords` is `true` when the provider uses passwords (`local`, `cognito`): the shell then says a person added needs a temporary password from an admin before they can sign in, and shows the claim column. |
 | `POST /admin/people {name, agency, username?}` | `201` + the Person. `agency` is recognised as above (`400` when nothing matches: add the agency first). `username` defaults to `firstname@agency`; its agency must be the recognised id (`400`). `409` when they can already sign in; a removed person is brought back. |
 | `PATCH /admin/people/{id} {name}` | The Person, renamed (the sign-in name stays). `404`. |
+| `POST /admin/people/{id}/close-claim` | Closes an active person's open claim by hand: `claimable` false, `claimed_at` now, `claim_closed_by` the admin. `200` + the Person; `404` "{id} is not on the list." for an unknown or removed id; `409` "{id} has no open claim." when not claimable. |
 | `DELETE /admin/people/{id}` | The Person with `removed_at`. They cannot sign in, and a session they hold is answered `401` at its next request; their documents and decisions stay. `409` for an admin, `404`. |
+| `POST /admin/people {…, email?, send?}` (features/welcome-invites.clan) | `email` is kept on the Person (`400` for one that does not look like an address). With `send` and an email, on a server with welcomes, the welcome goes out at once and the answer carries `mail: {sent, error?}`. |
+| `PATCH /admin/people/{id} {name?, email?}` | Either or both; an empty `email` clears it. |
+| `POST /admin/people/{id}/welcome` | Gives the account its first-sign-in password (Cognito AdminCreateUser + AdminSetUserPassword, or the local file), reopens the claim and emails the welcome with the guide PDF. `200 {person, mail}`; `502 {person, mail: {sent: false, error}}` when there is no email or it failed (the reason is kept as `mail_error`). `404` on a server that sends no emails. |
+| `POST /admin/people/{id}/reset` | Emails a signed, single-use password link (30 minutes). Answers as `welcome`. |
+| `POST /admin/people/{id}/disable`, `/enable` | `disabled_at` set or cleared. Disabled: no sign-in, no password link, sessions end (`sessions_after`). `409` for an admin or no change. |
+| `POST /admin/people/{id}/sign-out` | `sessions_after` now: every session issued before it is answered `401`. |
+| `GET /admin/people/{id}/activity` | `{activity: [change-log line]}` for the person, newest first, at most 100. |
+| `GET`, `PUT /admin/welcome-guide` | The guide PDF sent with every welcome; `PUT` takes the PDF as the body (`400` not a PDF, `413` over 7 MB). |
+| `GET /admin/usage?month=YYYY-MM` | Spend caps (features/spend-caps.clan): `{month, current, months, default_cap_usd, near, agencies: [{agency, spent_usd, cap_usd?, topup_usd, own_cap, limit_usd?, allowance, exempt, people: [[person, usd]], tasks: [[task, usd]], jobs}], changes}`. `404` when the server keeps no spend record (`NAPKIN_USAGE_KEY` unset). |
+| `PUT /admin/usage/default-cap` | `{cap_usd: number \| null}`: the monthly cap every agency has unless it has its own; `null`, none. |
+| `PUT /admin/usage/{agency}/cap` | `{cap_usd: number \| null}`: the agency's own cap; `null` goes back to the default. Napkin is refused (`400`): it is never capped. |
+| `POST /admin/usage/{agency}/top-up` | `{usd}`: more for this month only. Every cap and top-up change is a line of `<data>/_usage/changes.jsonl`. |
+| `GET /allowance` | Anyone signed in: `{allowance: none \| ok \| near \| reached, ask}` for their agency. Never money. |
+| `POST /internal/usage` | The middleware's spend report, no session; `Authorization: Bearer <NAPKIN_USAGE_KEY>`. `{jobs: [{scope, job, task, usd, started}]}`: `scope` is the `X-Napkin-Scope` the job's submit carried, `usd` the job's running total. A job counts once, at its highest figure, in the month it started; a scope whose signature fails is not counted. |
 | `GET /admin/agencies` | `[Agency]`: every agency in code, then every basic agency (published or not). |
 | `POST /admin/agencies {name, base, accent, aliases?}` | `201` + the Agency, a basic agency as a draft (`published: false`). Its id is the name, lower case, `+`/`&` as "and", letters and digits only, fixed from then on. Unknown keys, a missing field or a colour that is not `#rrggbb` are `400`; `409` when the id, name or an alias is an agency's already. Not on `/agency-looks`, and people cannot be added to it, until published. |
-| `PATCH /admin/agencies/{id}/draft {rev, name?, aliases?, base?, accent?}` | The Agency, with the draft changed. An agency in code takes `name` only (any other field `400`). `400` bad colour, empty name, unknown key or no `rev`; `409` stale `rev` or a name or alias another agency answers to; `404`. A field set back to its published value leaves the draft, and a published agency's empty draft goes. |
+| `PATCH /admin/agencies/{id}/draft {rev, name?, aliases?, base?, accent?, pill?, accent_use?, surface?, accent_ink?}` | The Agency, with the draft changed. A style switch given as `null`, or as its default value, goes back to the default; `accent_ink` is upper-cased like the colours. An agency in code takes `name` only (any other field, a style switch or `null` one included, `400`). `400` bad colour, a style value not one of those above, empty name, unknown key or no `rev`; `409` stale `rev` or a name or alias another agency answers to; `404`. A field set back to its published value leaves the draft, and a published agency's empty draft goes. |
 | `PUT /admin/agencies/{id}/draft/wordmark` | Body: the SVG, `Content-Type: image/svg+xml`. Cleaned by `svg_sanitise.rs` (the port of the shell's `svgSanitise.ts`) and put in the draft. `200 {bytes, kept_bytes, dropped: [element], warnings: [text], svg: "data:image/svg+xml,...", rev}`. `415` another type, not text, or no `<svg>`; `413` over 200 KB as sent, over 48 KB or 2,000 shapes cleaned; `422 {ok:false, error, found: [{what, line}]}` for active content (script, `on*=`, `foreignObject`, an external or `javascript:` href, `<!ENTITY>`, `<!DOCTYPE>`), `found: []` for no viewBox or no shapes; `409` for an agency in code; `404`. |
 | `DELETE /admin/agencies/{id}/draft/wordmark` | The Agency, the draft without a wordmark. `409` for an agency in code or when there is none. |
 | `POST /admin/agencies/{id}/publish {rev}` | The Agency, its draft live (on the log as `agency published`). `409` stale `rev`, no draft, or a name or alias taken meanwhile; `400` no `rev`. |
 | `DELETE /admin/agencies/{id}/draft` | The Agency without its draft; an agency never published goes with it: `{id, removed: true}`. `409` when there is no draft. |
 | `DELETE /admin/agencies/{id}/name` | An agency in code back to the code's name (its published display name and any draft of one go). `409` for a basic agency, or when it already has the code's name. |
-| `GET /admin/agencies/{id}/export` | Copy to code, from the published look: `{palette_ts, svg, agency_logos_files, people_rs}` (the `AGENCY_COLOURS` entry and `AGENCY_ALIASES` lines; the cleaned SVG or `null`; the `agency-logos.mjs` `FILES` line or `null`; the `CODE_AGENCIES` tuple and `CODE_ALIASES` lines). `409` for an agency in code or one not published yet. |
-| `GET /agency-looks` | Public (no session). Published looks only, never a draft: basic agencies `{id, name, base, accent, aliases, logo?, rev}` (`logo` the wordmark as a `data:image/svg+xml,` URI) and agencies in code with a published display name `{id, name, rev}` (`rev` as published). Weak `ETag` of the body, `Cache-Control: private, no-cache`, `304` on `If-None-Match`. The shell registers them (`palette.ts` `registerAgencyLooks`) before the sign-in card or the studio shows. |
+| `GET /admin/agencies/{id}/export` | Copy to code, from the published look: `{palette_ts, svg, agency_logos_files, people_rs}` (the `AGENCY_COLOURS` entry and `AGENCY_ALIASES` lines; the cleaned SVG or `null`; the `agency-logos.mjs` `FILES` line or `null`; the `CODE_AGENCIES` tuple, still four fields, and `CODE_ALIASES` lines). The `AGENCY_COLOURS` entry's first line adds `pill: 'base'`, `accentUse: 'line'`, `surface: 'mono'`, `accentInk: '#RRGGBB'` for each switch not the default, e.g. `name: 'ACNE', base: '#000000', accent: '#86BC25', pill: 'base', accentUse: 'line', surface: 'mono',`. `409` for an agency in code or one not published yet. |
+| `GET /agency-looks` | Public (no session). Published looks only, never a draft: basic agencies `{id, name, base, accent, aliases, logo?, pill?, accent_use?, surface?, accent_ink?, rev}` (`logo` the wordmark as a `data:image/svg+xml,` URI) and agencies in code with a published display name `{id, name, rev}` (`rev` as published). Weak `ETag` of the body, `Cache-Control: private, no-cache`, `304` on `If-None-Match`. The shell registers them (`palette.ts` `registerAgencyLooks`) before the sign-in card or the studio shows. |
 
-`Person` is `{id, name?, agency, admin, added_by, added_at, removed_at?}`
-(`added_by` is `roster` for the seed). `Agency` (admin list), basic: `{id,
+Every Person in these answers carries `status` (`active`, `waiting for first sign-in`, `disabled`, `no email`, `email failed`, `removed`) and never the password link's nonce. `GET /admin/people` also answers `mail` (`email`, `outbox`, `off`) and `guide` (bool). Without an admin session these are `401`/`403` as above.
+
+Signing in (no session): `POST /auth/forgot {name}` (a sign-in name or an email on file) always answers `200 {ok, message}` with the same words and emails the link afterwards when the name is known, active and has an email; each ask counts against the sign-in limiter. `POST /auth/reset/check {token}` answers `{ok, username}` or `410`. `POST /auth/reset {token, password}` sets the password (`400` too weak, or the link expired or used) and answers as a successful sign-in. The `401` from any other route adds `forgot: bool`.
+
+`Person` is `{id, name?, agency, admin, added_by, added_at, removed_at?,
+claimable, claimed_at?, claim_ip?, claim_closed_by?}` (`added_by` is `roster`
+for the seed; `claimable` is always sent, `false` when absent from the store; the
+claim fields as above). `Agency` (admin list), basic: `{id,
 kind: "basic", name, aliases, base, accent, wordmark (data: URI | null),
-published, draft: {name, aliases, base, accent, wordmark} | null, people, rev,
+pill?, accent_use?, surface?, accent_ink?, published, draft: {name, aliases,
+base, accent, wordmark, pill?, accent_use?, surface?, accent_ink?} | null, people, rev,
 added_by, added_at, changed_by, changed_at, published_by, published_at}`, where
 `draft` is the whole look the draft would publish. In code: `{id, kind:
 "code", name, code_name, aliases, draft: {name} | null, people, rev,
 changed_by, changed_at, published_by, published_at}`. `GET /admin/people`'s
 `agencies` are the same rows.
 
+The one-time claim marking is recorded in `_people/claims-opened`, beside
+`people.json` (a `claims_opened_at` in `people.json`, if present, is never relied
+on). Every claim field of a Person is additive with a default, so a store
+written before them reads unchanged.
+
 In `people.json`, a basic agency (`agencies[]`) adds to `{id, name, base,
-accent, aliases}`: `wordmark: {file, bytes} | null`, `published` (absent reads
-`true`), `draft` (sparse: only the fields it changes; `wordmark: null` removes
-it), `rev`, `published_rev`, `changed_by/at`, `published_by/at`. `names` is
+accent, aliases}`: `wordmark: {file, bytes} | null`, the style switches when
+not the default (absent: the default), `published` (absent reads `true`),
+`draft` (sparse: only the fields it changes; `wordmark: null` removes it, and a
+style switch `null` puts it back to the default), `rev`, `published_rev`, `changed_by/at`, `published_by/at`. `names` is
 `{<code id>: {name, draft_name, rev, published_rev, changed_by/at,
 published_by/at}}`. Wordmarks are files under `_people/logos/<id>/wordmark-<sha256-8>.svg`;
 an old one is kept when replaced. Unknown keys are refused on write and
 ignored on read.
+
+## 14. Per-person preferences: tours (napkin-web only)
+
+What each person has seen of the guided tours (features/guided-tours.clan), so
+it follows them across browsers. Under `/api`, on the cookie session, not
+tenant-addressed: the person is the signed-in account, and in anonymous mode
+the tenant cookie's tenant. Every route is `404 {ok:false, error:"Tours are off
+on this server."}` while the runtime flag `tours` is off (section 8.6); with no
+session in accounts mode the identity layer answers `401`. Errors keep the
+`{ok:false, error:"message"}` shape.
+
+| Route | Does |
+|---|---|
+| `GET /me/tours` | Anyone with a session (the anonymous tenant is its own person): `{on:true, existing, seen:{key:'offered'\|'skipped'\|'done'}}`. `404 {ok:false,error}` while the runtime flag `tours` is off. |
+| `POST /me/tours {key, state}` | Records it; a state never goes down (done > skipped > offered). `200` + the same body; `400` bad key or state, a body over 2 KB, or more than 200 keys. Keys: `welcome`, `quick:<tool>`, `pro:<tool>:<chapter>` (`<tool>` one of `brief`, `research`, `ideation`, `deck`, `prod`; `<chapter>` is `[a-z0-9-]{1,40}`). Stored at `<data>/_prefs/<sha256(person)[..32]>.json`, never in `people.json`. `existing` is decided once: on the list before `<data>/_prefs/tours-since` and not claimable. |
+
+**Store.** `<NAPKIN_WEB_DATA>/_prefs/<first 32 hex of sha256(person)>.json` is
+`{v:1, person, existing, created_at, tours:{<key>:{state, at}}}`, replaced whole
+(tmp + rename) under a per-process lock, merging on write. It is outside every
+workspace, and the file name is a hash, never the person. Two web tasks writing
+the same person at the same instant can lose one key (the volume is shared, the
+lock is not); the shell offers a tour at most once per key, so the cost is one
+repeat offer.
+
+**`existing`.** Decided once, when the person's file is first made, and never
+changed after. `<data>/_prefs/tours-since` (RFC 3339, written once the first
+time a route runs with the flag on; logged as `tours since`) is the line between
+old hands and new people:
+
+- Anonymous mode: `false`.
+- Accounts mode with a people list: `true` when the person is on the list with
+  `added_at` before `tours-since` and is not `claimable`; `false` when they were
+  added after it, or are `claimable`; `true` when they are not on the list (an
+  admin, say).
+- Accounts mode without a list: `true` (never ambush).

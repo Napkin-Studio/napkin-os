@@ -54,11 +54,18 @@ data "aws_iam_policy_document" "relay" {
     actions   = ["dynamodb:GetItem"]
     resources = [aws_dynamodb_table.blocked.arn]
   }
+  # Read only: a person enables a tenant with scripts/tenants.py (features/os-sign-in.clan).
+  statement {
+    sid       = "Tenants"
+    actions   = ["dynamodb:GetItem"]
+    resources = [aws_dynamodb_table.tenants.arn]
+  }
   statement {
     sid     = "Objects"
     actions = ["s3:GetObject", "s3:PutObject"]
     # dogfood/: the beta's record (features/production-tool-dogfood.clan)
-    resources = [for p in ["in/*", "out/*", "ads/*", "clan/*", "library/*", "dogfood/*", "cards/*"] : "${aws_s3_bucket.site.arn}/${p}"]
+    # tenants/: each agency's projects and library (features/os-sign-in.clan)
+    resources = [for p in ["in/*", "out/*", "ads/*", "clan/*", "library/*", "dogfood/*", "cards/*", "tenants/*"] : "${aws_s3_bucket.site.arn}/${p}"]
   }
   statement {
     sid       = "Config"
@@ -73,7 +80,7 @@ data "aws_iam_policy_document" "relay" {
     condition {
       test     = "StringLike"
       variable = "s3:prefix"
-      values   = ["in/*", "out/*", "ads/*", "clan/*", "library/*", "dogfood/*", "cards/*"]
+      values   = ["in/*", "out/*", "ads/*", "clan/*", "library/*", "dogfood/*", "cards/*", "tenants/*"]
     }
   }
   statement {
@@ -110,16 +117,23 @@ resource "aws_iam_role_policy" "relay" {
 }
 
 resource "aws_lambda_function" "relay" {
-  function_name                  = "${local.name}-relay"
-  role                           = aws_iam_role.relay.arn
-  runtime                        = "python3.12"
-  architectures                  = ["x86_64"]
-  handler                        = "handler.handler"
-  filename                       = data.archive_file.placeholder.output_path
-  source_code_hash               = data.archive_file.placeholder.output_base64sha256
-  publish                        = true
-  memory_size                    = var.relay_memory_mb
-  timeout                        = 60
+  function_name    = "${local.name}-relay"
+  role             = aws_iam_role.relay.arn
+  runtime          = "python3.12"
+  architectures    = ["x86_64"]
+  handler          = "handler.handler"
+  filename         = data.archive_file.placeholder.output_path
+  source_code_hash = data.archive_file.placeholder.output_base64sha256
+  publish          = true
+  memory_size      = var.relay_memory_mb
+  # 120 s (UAT 2026-12-07, round 2): a one-size Claude plan of a 96-sheet ran past 50 s on a slow Bedrock minute and fell
+  # to the rules inside the old 60 s. The relay takes each request's room from the Lambda's own remaining time
+  # (production-tool/relay/handler.py, service.use_lambda_room), so this number alone sets it. napkin-web waits 125 s for
+  # the relay (crates/napkin-web/src/production.rs TIMEOUT). The Function URL has no 29 s cap; the hackathon site's
+  # CloudFront /api/* origin still reads for 60 s (storage.tf), so a call through it is cut there as before.
+  # The Function URL calls the `live` alias, whose version Terraform leaves alone: the new timeout is live once the next
+  # relay deploy publishes a version and moves `live`.
+  timeout                        = 120
   reserved_concurrent_executions = var.relay_reserved_concurrency
 
   environment {
@@ -130,6 +144,7 @@ resource "aws_lambda_function" "relay" {
       JOBS_TABLE            = aws_dynamodb_table.jobs.name
       QUOTAS_TABLE          = aws_dynamodb_table.quotas.name
       BLOCKED_TABLE         = aws_dynamodb_table.blocked.name
+      TENANTS_TABLE         = aws_dynamodb_table.tenants.name
       STITCH_FUNCTION       = "${aws_lambda_function.stitch.function_name}:live"
       SECRET_ARNS           = jsonencode({ for k, s in aws_secretsmanager_secret.relay : k => s.arn })
       NAPKIN_MODEL_API      = "bedrock" # the director calls Claude on Bedrock with the relay role (IAM), no API key
@@ -151,7 +166,10 @@ resource "aws_lambda_alias" "relay_live" {
   }
 }
 
-# Public: the relay checks its own tokens. CloudFront sends /api/* here.
+# Public: the relay refuses every call without napkin-web's service credential (Authorization: Bearer
+# SERVICE_KEY and a signed X-Napkin-User claim) or the Deck's read-only assets pass (TOKEN_SECRET)
+# (docs/contracts/production-tool-identity.md). Both keys reach the function through SECRET_ARNS.
+# CloudFront sends /api/* here.
 resource "aws_lambda_function_url" "relay" {
   function_name      = aws_lambda_function.relay.function_name
   qualifier          = aws_lambda_alias.relay_live.name
@@ -211,10 +229,13 @@ data "aws_iam_policy_document" "stitch" {
     actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
     resources = ["${aws_cloudwatch_log_group.stitch.arn}:*"]
   }
+  # ads/*: the type layers the relay draws for a render (ads/<job>/endcard.png, text<i>.png) and a
+  # cutdown (ads/cuts/<job>/layer<i>.png), beside the files stitch writes there (UAT 2026-11-18, U4:
+  # every render with an end card or words failed 403 on HeadObject).
   statement {
     sid       = "ReadClips"
     actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.site.arn}/out/*", "${aws_s3_bucket.site.arn}/in/*"]
+    resources = [for p in ["out/*", "in/*", "ads/*"] : "${aws_s3_bucket.site.arn}/${p}"]
   }
   statement {
     sid       = "WriteAds"

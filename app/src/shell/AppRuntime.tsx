@@ -8,8 +8,11 @@ import type { ClientAnswerKind, ClientPartRef, FrameOptions, ManifestInfo } from
 import { partsFrom } from './clientReview/review'
 import { getTheme, onThemeChange } from '../theme'
 import { setExportFrame } from './appExport'
+import { setTourFrame } from '../tour'
+import { noteExportAsked } from '../host/exportEvents'
 import { barFrom, type BarItem } from './appBar'
 import { jobsMessage } from './openJobs'
+import { BRAND_CHANGED, brandChangedFor } from './brandChanged'
 import { editModeMessage } from './editMode'
 import { boothFrom, boothKey, boothMessage, readBooth, writeBooth } from './booth'
 import { agencyIdOf, coloursOf } from './agency/palette'
@@ -48,6 +51,11 @@ interface Props {
   onChrome?: (mode: 'glass' | 'solid', tint: string | null) => void
   /** What the app asks the OS bar to show (`clan:bar`): its whole list, each time. */
   onBar?: (items: BarItem[]) => void
+  /**
+   * The app asks the shell to continue in another app (`clan:continue-in`, `{app_id}`): the host's spin-off of this document, which only the shell
+   * can ask for (an app that hands its work on, then opens the next tool: territories-spinoff-out-deck).
+   */
+  onContinueIn?: (appId: string) => void
   /** What the shell's chrome covers of the frame, in CSS pixels, when it is glass. */
   insets?: { top: number; right: number; bottom: number } | null
   /**
@@ -60,6 +68,13 @@ interface Props {
    * (`clan:booth`, booth.ts), and posted to the page on every load.
    */
   person?: string | null
+  /**
+   * The page has not loaded yet in this open (frameGate.ts): the host hears the
+   * edit mode once it has, so the frame's own request goes first.
+   */
+  held?: boolean
+  /** The page loaded: every real load of the frame (a frame still empty while its page is composed is not one). */
+  onLoaded?: () => void
 }
 
 /**
@@ -75,7 +90,7 @@ export const DOC_LOADED = 'napkin:doc-loaded'
 
 export default function AppRuntime({
   hasHumanView, version, manifest, renderModel, editMode, clientMode, onParts, onPartMark, onEditRequest,
-  onChrome, onBar, insets, jobs, person,
+  onChrome, onBar, onContinueIn, insets, jobs, person, held = false, onLoaded,
 }: Props) {
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const editModeRef = useRef(editMode)
@@ -88,11 +103,23 @@ export default function AppRuntime({
     iframeRef.current?.contentWindow?.postMessage(editModeMessage(editModeRef.current), '*')
   }, [])
 
+  // While the page is still coming in, the host's copy waits (it is one of the
+  // side calls that held the frame up, features/doc-open-speed.clan) and is
+  // sent once the page is in, with whatever edit mode is current then.
+  const heldRef = useRef(held)
+  const hostOwed = useRef(false)
+  useEffect(() => { heldRef.current = held }, [held])
   useEffect(() => {
     editModeRef.current = editMode
-    host.setEditMode(editMode).catch(console.error)
+    if (heldRef.current) hostOwed.current = true
+    else host.setEditMode(editMode).catch(console.error)
     postEditMode()
   }, [editMode, postEditMode])
+  useEffect(() => {
+    if (held || !hostOwed.current) return
+    hostOwed.current = false
+    host.setEditMode(editModeRef.current).catch(console.error)
+  }, [held])
 
   // Legacy views save HTML-fragment patches; the backend echoes a
   // clan-patch-saved event. The edit is already in the DOM — don't reload.
@@ -168,6 +195,18 @@ export default function AppRuntime({
     return () => window.removeEventListener('message', onMessage)
   }, [])
 
+  // Our own frame is about to ask for an export: this tab claims the event that follows, and a second tab on
+  // the same document (same frame name) leaves it alone (UAT RT3: the tender's PowerPoint went to the other tab).
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      const frame = iframeRef.current?.contentWindow
+      if (!frame || e.source !== frame || (e.data as { type?: string })?.type !== 'clan:export-asked') return
+      noteExportAsked()
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [])
+
   // A token the server no longer holds (a deploy restarts napkin-web, which
   // keeps tokens in memory): the frame's fetch shim asks for this document's
   // origin now ("clan:token?", with the one it was refused on), and sends its
@@ -211,8 +250,8 @@ export default function AppRuntime({
   // What the app says about its parts. Its contentWindow is the frame's for
   // the frame's whole life, loads included, so nothing it posts before its
   // load event is missed. Only our own frame is heard.
-  const handlers = useRef({ onParts, onPartMark, onEditRequest, onChrome, onBar })
-  useEffect(() => { handlers.current = { onParts, onPartMark, onEditRequest, onChrome, onBar } })
+  const handlers = useRef({ onParts, onPartMark, onEditRequest, onChrome, onBar, onContinueIn })
+  useEffect(() => { handlers.current = { onParts, onPartMark, onEditRequest, onChrome, onBar, onContinueIn } })
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       const frame = iframeRef.current?.contentWindow
@@ -229,6 +268,10 @@ export default function AppRuntime({
         record(typeof kind === 'string' ? kind : 'click', typeof name === 'string' ? name.slice(0, 120) : 'page', { in: 'app' })
       }
       else if (m?.type === 'clan:bar') handlers.current.onBar?.(barFrom(m))
+      else if (m?.type === 'clan:continue-in') {
+        const appId = (m as { app_id?: unknown }).app_id
+        if (typeof appId === 'string' && /^ie\.napkin\.[a-z0-9-]{1,40}$/.test(appId)) handlers.current.onContinueIn?.(appId)
+      }
       // feedback by pointing at it, inside the page (dogfood/pointer.ts): what was picked, or F
       else if (m?.type === 'clan:feedback-picked' || m?.type === 'clan:feedback-key') {
         const r = iframeRef.current?.getBoundingClientRect()
@@ -241,7 +284,7 @@ export default function AppRuntime({
       }
     }
     window.addEventListener('message', onMessage)
-    return () => { window.removeEventListener('message', onMessage); setFeedbackFrame(null) }
+    return () => { window.removeEventListener('message', onMessage); setFeedbackFrame(null); setTourFrame(null) }
   }, [])
 
   // What the glass chrome covers, sent whenever it changes (and on load).
@@ -261,6 +304,18 @@ export default function AppRuntime({
   }, [])
   // `jobs` is a new array only when its ids changed (AppHost keys it by them).
   useEffect(() => { jobsRef.current = jobs ?? []; postJobs() }, [jobs, postJobs])
+
+  // A Brand Clan of this document's client (or one with no client) published: the page reads its chip again now
+  // (`clan:brand-changed`, content-free; features/catalog-push). Pages of other clients hear nothing.
+  const docClient = manifest.client?.id ?? null
+  const docClientRef = useRef(docClient)
+  useEffect(() => { docClientRef.current = docClient }, [docClient])
+  useEffect(() => {
+    const unlisten = host.on('clan-brand-changed', e => {
+      if (brandChangedFor(e, docClientRef.current)) iframeRef.current?.contentWindow?.postMessage(BRAND_CHANGED, '*')
+    })
+    return () => { void unlisten.then(f => f(), () => {}) }
+  }, [])
 
   // The Booth hidden or shown (features/booth.clan): the page says it when the person changes it, and
   // hears the stored choice on every load. Kept per person and per tool, never in the frame (sandboxed).
@@ -324,6 +379,7 @@ export default function AppRuntime({
       ref={iframeRef}
       {...(host.frameLoad === 'srcdoc' ? { srcDoc } : { src: iframeSrc })}
       className="ch-frame"
+      allow="fullscreen"   // the Deck's Present Full screen needs the frame to be allowed to go full screen (package 46)
       style={{ width: '100%', flex: 1, border: 'none', background: 'var(--paper)' }}
       // A source link opens as a normal tab (owner, 2026-11-11: publisher pages need their cookies and
       // storage, PDFs and decks must download). The frame itself stays sandboxed: no same-origin, no forms.
@@ -342,7 +398,11 @@ export default function AppRuntime({
         iframeRef.current?.contentWindow?.postMessage({ type: 'clan:bar?' }, '*')
         setExportFrame(iframeRef.current?.contentWindow ?? null)
         setFeedbackFrame(iframeRef.current?.contentWindow ?? null)
-        // The page is in: the shell's background reads (the desk's facts) may start (App.tsx).
+        setTourFrame(iframeRef.current)
+        // A frame still empty while its page is composed (srcdoc, on the device) has not loaded the page.
+        if (host.frameLoad === 'srcdoc' && !srcDoc) return
+        // The page is in: the shell's side reads (the bar's menus, the desk's facts) may start (AppHost.tsx, App.tsx).
+        onLoaded?.()
         window.dispatchEvent(new Event(DOC_LOADED))
       }}
     />

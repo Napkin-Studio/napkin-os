@@ -1,7 +1,7 @@
 [project]
 name = "production-tool-stitch"
 version = "0.1.0"
-description = "Production Tool stitch Lambda: clips + end card with ffmpeg"
+description = "Production Tool stitch Lambda: clips to one MP4 with ffmpeg"
 requires-python = ">=3.12,<3.13"
 dependencies = []
 

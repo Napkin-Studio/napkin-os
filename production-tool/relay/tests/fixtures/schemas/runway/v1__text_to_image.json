@@ -1,6 +1,15 @@
 {
+ "added": {
+  "fetched": "2026-12-06",
+  "models": [
+   "gpt_image_2_6_sunburst",
+   "seedream5.5",
+   "nano_banana_2.1"
+  ],
+  "note": "Request branches of the image models added to the sheet by features/art-director.clan (2026-12-06), copied from openapi.json that day (nano_banana_2.1's replaces its 2026-10-13 branch); every other branch is the 2026-10-13 fetch (the weekly runway-sheet-sync check diffs the rest)."
+ },
  "endpoint": "POST /v1/text_to_image",
- "fetched": "2026-10-08",
+ "fetched": "2026-10-13",
  "schema": {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "discriminator": {
@@ -1365,6 +1374,589 @@
     "type": "object"
    },
    {
+    "additionalProperties": false,
+    "properties": {
+     "model": {
+      "const": "bria_fibo_1_5",
+      "type": "string"
+     },
+     "outputFormat": {
+      "description": "The file format of the output image. Defaults to png.",
+      "enum": [
+       "png",
+       "jpeg"
+      ],
+      "type": "string"
+     },
+     "promptText": {
+      "description": "A non-empty text prompt describing what should appear in the output image.",
+      "maxLength": 10000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ratio": {
+      "description": "The resolution of the output image, expressed as `<width>:<height>`. 1MP sizes cost 5 credits per image and 4MP sizes 10.",
+      "enum": [
+       "1024:1024",
+       "768:1152",
+       "1152:768",
+       "768:1024",
+       "1024:768",
+       "768:960",
+       "960:768",
+       "576:1024",
+       "1024:576",
+       "2048:2048",
+       "1536:2304",
+       "2304:1536",
+       "1536:2048",
+       "2048:1536",
+       "1536:1920",
+       "1920:1536",
+       "1152:2048",
+       "2048:1152"
+      ],
+      "type": "string"
+     },
+     "referenceImages": {
+      "description": "Up to 1 image to guide the generation. The prompt describes how the output should build on it.",
+      "items": {
+       "additionalProperties": false,
+       "properties": {
+        "uri": {
+         "anyOf": [
+          {
+           "description": "A HTTPS URL, Runway upload URI, or base64 data URI (e.g. `data:image/png;base64,...`, up to 5MB) containing an encoded image. See [our docs](/assets/inputs#images) on image inputs for more information.",
+           "example": "https://example.com/image.jpg",
+           "maxLength": 2048,
+           "minLength": 13,
+           "pattern": "^https:\\/\\/.*",
+           "type": "string"
+          },
+          {
+           "description": "A Runway upload URI. See https://docs.dev.runwayml.com/assets/uploads for more information.",
+           "example": "runway://<token>",
+           "maxLength": 5000,
+           "minLength": 13,
+           "pattern": "^runway:\\/\\/.*",
+           "type": "string"
+          },
+          {
+           "description": "A data URI containing encoded media, up to 5MB.",
+           "example": "data:image/jpeg;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+           "maxLength": 5242880,
+           "minLength": 13,
+           "pattern": "^data:image\\/.*",
+           "type": "string"
+          }
+         ],
+         "description": "A HTTPS URL, Runway or data URI containing an encoded image. See [our docs](/assets/inputs#images) on image inputs for more information.",
+         "example": "https://example.com/image.jpg"
+        }
+       },
+       "required": [
+        "uri"
+       ],
+       "title": "BriaFibo15ReferenceImage",
+       "type": "object"
+      },
+      "maxItems": 1,
+      "type": "array"
+     },
+     "seed": {
+      "description": "If unspecified, a random number is chosen. Using the same seed with an identical request reproduces the same image.",
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "promptText",
+     "ratio",
+     "model"
+    ],
+    "title": "bria_fibo_1_5",
+    "type": "object"
+   },
+   {
+    "additionalProperties": false,
+    "properties": {
+     "model": {
+      "const": "bria_fibo_edit_1_5",
+      "type": "string"
+     },
+     "outputFormat": {
+      "description": "The file format of the output image. Defaults to png.",
+      "enum": [
+       "png",
+       "jpeg"
+      ],
+      "type": "string"
+     },
+     "promptText": {
+      "description": "An instruction describing how to edit the reference images.",
+      "maxLength": 10000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ratio": {
+      "description": "The resolution of the output image, expressed as `<width>:<height>`. Omit it or use `auto` to keep the framing of the first reference image. Choosing a size requires at least 2 reference images; a single image always keeps its own framing.",
+      "enum": [
+       "1024:1024",
+       "768:1152",
+       "1152:768",
+       "768:1024",
+       "1024:768",
+       "768:960",
+       "960:768",
+       "576:1024",
+       "1024:576",
+       "auto"
+      ],
+      "type": "string"
+     },
+     "referenceImages": {
+      "description": "1 to 4 images to edit. With several, the instruction describes how to combine them.",
+      "items": {
+       "additionalProperties": false,
+       "properties": {
+        "uri": {
+         "anyOf": [
+          {
+           "description": "A HTTPS URL, Runway upload URI, or base64 data URI (e.g. `data:image/png;base64,...`, up to 5MB) containing an encoded image. See [our docs](/assets/inputs#images) on image inputs for more information.",
+           "example": "https://example.com/image.jpg",
+           "maxLength": 2048,
+           "minLength": 13,
+           "pattern": "^https:\\/\\/.*",
+           "type": "string"
+          },
+          {
+           "description": "A Runway upload URI. See https://docs.dev.runwayml.com/assets/uploads for more information.",
+           "example": "runway://<token>",
+           "maxLength": 5000,
+           "minLength": 13,
+           "pattern": "^runway:\\/\\/.*",
+           "type": "string"
+          },
+          {
+           "description": "A data URI containing encoded media, up to 5MB.",
+           "example": "data:image/jpeg;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+           "maxLength": 5242880,
+           "minLength": 13,
+           "pattern": "^data:image\\/.*",
+           "type": "string"
+          }
+         ],
+         "description": "A HTTPS URL, Runway or data URI containing an encoded image. See [our docs](/assets/inputs#images) on image inputs for more information.",
+         "example": "https://example.com/image.jpg"
+        }
+       },
+       "required": [
+        "uri"
+       ],
+       "title": "BriaFiboEdit15ReferenceImage",
+       "type": "object"
+      },
+      "maxItems": 4,
+      "type": "array"
+     },
+     "seed": {
+      "description": "If unspecified, a random number is chosen. Using the same seed with an identical request reproduces the same image.",
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "promptText",
+     "model"
+    ],
+    "title": "bria_fibo_edit_1_5",
+    "type": "object"
+   },
+   {
+    "additionalProperties": false,
+    "properties": {
+     "model": {
+      "const": "ideogram_4_0",
+      "type": "string"
+     },
+     "outputCount": {
+      "description": "The number of images to generate. Increasing this number will affect the number of credits consumed by the generation.",
+      "maximum": 4,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "promptText": {
+      "description": "Describe the image to generate, or how to remix the reference image.",
+      "maxLength": 4000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "quality": {
+      "description": "How much rendering effort the model spends on each image. `low` costs 4 credits per image, `medium` 7 and `high` 11.",
+      "enum": [
+       "low",
+       "medium",
+       "high"
+      ],
+      "type": "string"
+     },
+     "ratio": {
+      "description": "The resolution of the output image, expressed as `<width>:<height>`.",
+      "enum": [
+       "2048:2048",
+       "2560:1440",
+       "1440:2560",
+       "2304:1728",
+       "1728:2304",
+       "2496:1664",
+       "1664:2496",
+       "3072:1280",
+       "1280:3072"
+      ],
+      "type": "string"
+     },
+     "referenceImages": {
+      "description": "An image to remix. The prompt describes how the output should differ from it.",
+      "items": {
+       "additionalProperties": false,
+       "properties": {
+        "uri": {
+         "anyOf": [
+          {
+           "description": "A HTTPS URL, Runway upload URI, or base64 data URI (e.g. `data:image/png;base64,...`, up to 5MB) containing an encoded image. See [our docs](/assets/inputs#images) on image inputs for more information.",
+           "example": "https://example.com/image.jpg",
+           "maxLength": 2048,
+           "minLength": 13,
+           "pattern": "^https:\\/\\/.*",
+           "type": "string"
+          },
+          {
+           "description": "A Runway upload URI. See https://docs.dev.runwayml.com/assets/uploads for more information.",
+           "example": "runway://<token>",
+           "maxLength": 5000,
+           "minLength": 13,
+           "pattern": "^runway:\\/\\/.*",
+           "type": "string"
+          },
+          {
+           "description": "A data URI containing encoded media, up to 5MB.",
+           "example": "data:image/jpeg;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+           "maxLength": 5242880,
+           "minLength": 13,
+           "pattern": "^data:image\\/.*",
+           "type": "string"
+          }
+         ],
+         "description": "A HTTPS URL, Runway or data URI containing an encoded image. See [our docs](/assets/inputs#images) on image inputs for more information.",
+         "example": "https://example.com/image.jpg"
+        }
+       },
+       "required": [
+        "uri"
+       ],
+       "title": "Ideogram40ReferenceImage",
+       "type": "object"
+      },
+      "maxItems": 1,
+      "type": "array"
+     }
+    },
+    "required": [
+     "promptText",
+     "model"
+    ],
+    "title": "ideogram_4_0",
+    "type": "object"
+   },
+   {
+    "additionalProperties": false,
+    "properties": {
+     "maskUri": {
+      "anyOf": [
+       {
+        "description": "A HTTPS URL, Runway upload URI, or base64 data URI (e.g. `data:image/png;base64,...`, up to 5MB) containing an encoded image. See [our docs](/assets/inputs#images) on image inputs for more information.",
+        "example": "https://example.com/image.jpg",
+        "maxLength": 2048,
+        "minLength": 13,
+        "pattern": "^https:\\/\\/.*",
+        "type": "string"
+       },
+       {
+        "description": "A Runway upload URI. See https://docs.dev.runwayml.com/assets/uploads for more information.",
+        "example": "runway://<token>",
+        "maxLength": 5000,
+        "minLength": 13,
+        "pattern": "^runway:\\/\\/.*",
+        "type": "string"
+       },
+       {
+        "description": "A data URI containing encoded media, up to 5MB.",
+        "example": "data:image/jpeg;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+        "maxLength": 5242880,
+        "minLength": 13,
+        "pattern": "^data:image\\/.*",
+        "type": "string"
+       }
+      ],
+      "description": "A black-and-white mask the same size as the first reference image. Black areas are edited and white areas are preserved. Supports up to 3 additional reference images.",
+      "example": "https://example.com/image.jpg"
+     },
+     "model": {
+      "const": "ideogram_4_5",
+      "type": "string"
+     },
+     "outputCount": {
+      "description": "The number of images to generate. Increasing this number will affect the number of credits consumed by the generation.",
+      "maximum": 8,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "preciseEdit": {
+      "description": "When true, edit the first reference image while preserving its composition and dimensions. Requires at least one reference image.",
+      "type": "boolean"
+     },
+     "promptText": {
+      "description": "Describe the image to generate, or the changes to make to the reference images.",
+      "maxLength": 10000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "quality": {
+      "description": "How much rendering effort the model spends on each image. Defaults to `medium` (8 credits per image) when generating from reference images and `high` (25 credits) otherwise, including `preciseEdit`. `low` costs 4 credits and `very_low` 1; `very_low` requires reference images and is not available with `preciseEdit`.",
+      "enum": [
+       "very_low",
+       "low",
+       "medium",
+       "high"
+      ],
+      "type": "string"
+     },
+     "ratio": {
+      "description": "The resolution of the output image, expressed as `<width>:<height>`. Omit it or use `auto` to let the model choose. With reference images, widescreen 1K sizes are `1024:576`, `576:1024`, `1408:704`, `704:1408` instead of `1280:720`, `720:1280`, `1440:720`, `720:1440`. Not available with `maskUri` or `preciseEdit`, which keep the size of the first reference image.",
+      "enum": [
+       "1024:1024",
+       "1280:720",
+       "720:1280",
+       "1152:864",
+       "864:1152",
+       "1248:832",
+       "832:1248",
+       "1120:896",
+       "896:1120",
+       "1440:720",
+       "720:1440",
+       "2048:2048",
+       "2560:1440",
+       "1440:2560",
+       "2304:1728",
+       "1728:2304",
+       "2496:1664",
+       "1664:2496",
+       "2240:1792",
+       "1792:2240",
+       "2880:1440",
+       "1440:2880",
+       "1024:576",
+       "576:1024",
+       "1408:704",
+       "704:1408",
+       "auto"
+      ],
+      "type": "string"
+     },
+     "referenceImages": {
+      "description": "Up to 5 images to guide the generation. With `maskUri` or `preciseEdit`, the first image is the one being edited and the rest are references.",
+      "items": {
+       "additionalProperties": false,
+       "properties": {
+        "uri": {
+         "anyOf": [
+          {
+           "description": "A HTTPS URL, Runway upload URI, or base64 data URI (e.g. `data:image/png;base64,...`, up to 5MB) containing an encoded image. See [our docs](/assets/inputs#images) on image inputs for more information.",
+           "example": "https://example.com/image.jpg",
+           "maxLength": 2048,
+           "minLength": 13,
+           "pattern": "^https:\\/\\/.*",
+           "type": "string"
+          },
+          {
+           "description": "A Runway upload URI. See https://docs.dev.runwayml.com/assets/uploads for more information.",
+           "example": "runway://<token>",
+           "maxLength": 5000,
+           "minLength": 13,
+           "pattern": "^runway:\\/\\/.*",
+           "type": "string"
+          },
+          {
+           "description": "A data URI containing encoded media, up to 5MB.",
+           "example": "data:image/jpeg;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+           "maxLength": 5242880,
+           "minLength": 13,
+           "pattern": "^data:image\\/.*",
+           "type": "string"
+          }
+         ],
+         "description": "A HTTPS URL, Runway or data URI containing an encoded image. See [our docs](/assets/inputs#images) on image inputs for more information.",
+         "example": "https://example.com/image.jpg"
+        }
+       },
+       "required": [
+        "uri"
+       ],
+       "title": "Ideogram45ReferenceImage",
+       "type": "object"
+      },
+      "maxItems": 5,
+      "type": "array"
+     }
+    },
+    "required": [
+     "promptText",
+     "model"
+    ],
+    "title": "ideogram_4_5",
+    "type": "object"
+   },
+   {
+    "additionalProperties": false,
+    "properties": {
+     "model": {
+      "const": "nano_banana_2.1",
+      "type": "string"
+     },
+     "outputCount": {
+      "description": "The number of images to generate. Increasing this number will affect the number of credits consumed by the generation.",
+      "maximum": 4,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "promptText": {
+      "description": "A description of the image you want to generate.",
+      "maxLength": 45000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ratio": {
+      "description": "The resolution of the output image.",
+      "enum": [
+       "1024:1024",
+       "848:1264",
+       "1264:848",
+       "896:1200",
+       "1200:896",
+       "928:1152",
+       "1152:928",
+       "768:1376",
+       "1376:768",
+       "1584:672",
+       "512:2064",
+       "2064:512",
+       "352:2928",
+       "2928:352",
+       "2048:2048",
+       "1696:2528",
+       "2528:1696",
+       "1792:2400",
+       "2400:1792",
+       "1856:2304",
+       "2304:1856",
+       "1536:2752",
+       "2752:1536",
+       "3168:1344",
+       "1024:4128",
+       "4128:1024",
+       "704:5856",
+       "5856:704",
+       "4096:4096",
+       "3392:5056",
+       "5056:3392",
+       "3584:4800",
+       "4800:3584",
+       "3712:4608",
+       "4608:3712",
+       "3072:5504",
+       "5504:3072",
+       "6336:2688",
+       "2048:8256",
+       "8256:2048",
+       "1408:11712",
+       "11712:1408"
+      ],
+      "type": "string"
+     },
+     "referenceImages": {
+      "description": "Up to 14 images to edit, combine, or use as references for the output.",
+      "items": {
+       "additionalProperties": false,
+       "properties": {
+        "tag": {
+         "description": "A tag to identify the reference image. This is used to reference the image in prompt text. Must be 3-16 characters, start with a letter, and use only letters, digits, and underscores.",
+         "maxLength": 16,
+         "minLength": 3,
+         "pattern": "^[a-z][a-z0-9_]+$",
+         "type": "string"
+        },
+        "uri": {
+         "anyOf": [
+          {
+           "description": "A HTTPS URL, Runway upload URI, or base64 data URI (e.g. `data:image/png;base64,...`, up to 5MB) containing an encoded image. See [our docs](/assets/inputs#images) on image inputs for more information.",
+           "example": "https://example.com/image.jpg",
+           "maxLength": 2048,
+           "minLength": 13,
+           "pattern": "^https:\\/\\/.*",
+           "type": "string"
+          },
+          {
+           "description": "A Runway upload URI. See https://docs.dev.runwayml.com/assets/uploads for more information.",
+           "example": "runway://<token>",
+           "maxLength": 5000,
+           "minLength": 13,
+           "pattern": "^runway:\\/\\/.*",
+           "type": "string"
+          },
+          {
+           "description": "A data URI containing encoded media, up to 5MB.",
+           "example": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+           "maxLength": 5242880,
+           "minLength": 13,
+           "pattern": "^data:image\\/.*",
+           "type": "string"
+          }
+         ],
+         "description": "A HTTPS URL, Runway or data URI containing an encoded image. See [our docs](/assets/inputs#images) on image inputs for more information.",
+         "example": "https://example.com/image.jpg"
+        }
+       },
+       "required": [
+        "uri"
+       ],
+       "title": "NanoBanana21ReferenceImage",
+       "type": "object"
+      },
+      "maxItems": 14,
+      "type": "array"
+     },
+     "thinkingLevel": {
+      "description": "How much the model reasons about the prompt before generating. Defaults to medium.",
+      "enum": [
+       "minimal",
+       "medium",
+       "high"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "promptText",
+     "ratio",
+     "model"
+    ],
+    "title": "nano_banana_2.1",
+    "type": "object"
+   },
+   {
     "properties": {
      "model": {
       "const": "gemini_2.5_flash",
@@ -1451,6 +2043,488 @@
     ],
     "title": "gemini_2.5_flash",
     "type": "object"
+   },
+   {
+    "additionalProperties": false,
+    "properties": {
+     "background": {
+      "description": "Background treatment. Defaults to `auto`, which lets the model pick. Use `transparent` for an alpha-channel background, which `jpeg` output does not support.",
+      "enum": [
+       "transparent",
+       "opaque",
+       "auto"
+      ],
+      "type": "string"
+     },
+     "frameCount": {
+      "description": "Number of animation frames. Only supported for GIF output.",
+      "maximum": 16,
+      "minimum": 2,
+      "type": "integer"
+     },
+     "frameDurationMs": {
+      "description": "Duration of each animation frame in milliseconds. Only supported for GIF output.",
+      "maximum": 2000,
+      "minimum": 20,
+      "type": "integer"
+     },
+     "model": {
+      "const": "gpt_image_2_6_sunburst",
+      "type": "string"
+     },
+     "outputCount": {
+      "description": "The number of images to generate (1-10). Increasing this number will affect the number of credits consumed by the generation.",
+      "maximum": 10,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "outputFormat": {
+      "default": "png",
+      "description": "Output format. Defaults to PNG. JPEG and WebP produce smaller files; JPEG cannot have a transparent background. GIF and SVG cannot use reference images; GIF requires ratio auto.",
+      "enum": [
+       "png",
+       "jpeg",
+       "webp",
+       "gif",
+       "svg"
+      ],
+      "type": "string"
+     },
+     "promptText": {
+      "description": "A non-empty string describing the desired image.",
+      "maxLength": 32000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "quality": {
+      "description": "Rendering quality. Higher qualities consume more credits. Defaults to `high`.",
+      "enum": [
+       "low",
+       "medium",
+       "high"
+      ],
+      "type": "string"
+     },
+     "ratio": {
+      "description": "The resolution of the output image, expressed as `<width>:<height>`. Use `auto` to let the model choose.",
+      "enum": [
+       "2048:880",
+       "1920:1088",
+       "1920:1280",
+       "1920:1440",
+       "1920:1536",
+       "1920:1920",
+       "1536:1920",
+       "1440:1920",
+       "1280:1920",
+       "1088:1920",
+       "2912:1248",
+       "2560:1440",
+       "2560:1712",
+       "2560:1920",
+       "2560:2048",
+       "2560:2560",
+       "2048:2560",
+       "1920:2560",
+       "1712:2560",
+       "1440:2560",
+       "3840:1648",
+       "3840:2160",
+       "3504:2336",
+       "3264:2448",
+       "3200:2560",
+       "2880:2880",
+       "2560:3200",
+       "2448:3264",
+       "2336:3504",
+       "2160:3840",
+       "auto"
+      ],
+      "type": "string"
+     },
+     "reasoningEffort": {
+      "description": "How much reasoning to use before rendering. Defaults to `high`.",
+      "enum": [
+       "low",
+       "medium",
+       "high"
+      ],
+      "type": "string"
+     },
+     "referenceImages": {
+      "description": "An array of up to 16 images to be used as references for the generated image output. No two images may share the same tag. Each reference image adds 1 credit per generated image.",
+      "items": {
+       "additionalProperties": false,
+       "properties": {
+        "tag": {
+         "description": "An optional label for the reference image. Tags are not sent to the model and cannot be used to reference images in prompt text. Instead, refer to images by their order in this array (for example, \"the first image\" or \"the second image\"). Must be 3-16 characters, start with a letter, and use only letters, digits, and underscores (no hyphens or other punctuation).",
+         "maxLength": 16,
+         "minLength": 3,
+         "pattern": "^[a-z][a-z0-9_]+$",
+         "type": "string"
+        },
+        "uri": {
+         "anyOf": [
+          {
+           "description": "A HTTPS URL, Runway upload URI, or base64 data URI (e.g. `data:image/png;base64,...`, up to 5MB) containing an encoded image. See [our docs](/assets/inputs#images) on image inputs for more information.",
+           "example": "https://example.com/image.jpg",
+           "maxLength": 2048,
+           "minLength": 13,
+           "pattern": "^https:\\/\\/.*",
+           "type": "string"
+          },
+          {
+           "description": "A Runway upload URI. See https://docs.dev.runwayml.com/assets/uploads for more information.",
+           "example": "runway://<token>",
+           "maxLength": 5000,
+           "minLength": 13,
+           "pattern": "^runway:\\/\\/.*",
+           "type": "string"
+          },
+          {
+           "description": "A data URI containing encoded media, up to 5MB.",
+           "example": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+           "maxLength": 5242880,
+           "minLength": 13,
+           "pattern": "^data:image\\/.*",
+           "type": "string"
+          }
+         ],
+         "description": "A HTTPS URL, Runway or data URI containing an encoded image. See [our docs](/assets/inputs#images) on image inputs for more information.",
+         "example": "https://example.com/image.jpg"
+        }
+       },
+       "required": [
+        "uri"
+       ],
+       "title": "GptImage26sunburstReferenceImage",
+       "type": "object"
+      },
+      "maxItems": 16,
+      "type": "array"
+     }
+    },
+    "required": [
+     "promptText",
+     "ratio",
+     "model"
+    ],
+    "title": "gpt_image_2_6_sunburst",
+    "type": "object"
+   },
+   {
+    "additionalProperties": false,
+    "properties": {
+     "background": {
+      "description": "Whether the image has a transparent or an opaque background. A transparent background needs the png output format. Omit to let the model decide from the prompt.",
+      "enum": [
+       "transparent",
+       "opaque"
+      ],
+      "type": "string"
+     },
+     "model": {
+      "const": "seedream5.5",
+      "type": "string"
+     },
+     "outputCount": {
+      "description": "The number of images to generate. Increasing this number will affect the number of credits consumed by the generation.",
+      "maximum": 4,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "outputFormat": {
+      "description": "The file format of the output image. Defaults to png.",
+      "enum": [
+       "png",
+       "jpeg"
+      ],
+      "type": "string"
+     },
+     "promptText": {
+      "description": "A description of the image you want to generate.",
+      "maxLength": 4000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "ratio": {
+      "description": "The resolution of the output image, expressed as `<width>:<height>`. Use `auto_1k`, `auto_1.5k`, `auto_2k` or `auto_4k` to let the model pick the aspect ratio at a fixed resolution tier. With `auto_4k`, the output takes the 4K aspect ratio nearest to the first reference image, or 1:1 without reference images.",
+      "enum": [
+       "1024:1024",
+       "1152:864",
+       "864:1152",
+       "1424:800",
+       "800:1424",
+       "1248:832",
+       "832:1248",
+       "1568:672",
+       "1536:1536",
+       "1792:1344",
+       "1344:1792",
+       "2048:1152",
+       "1152:2048",
+       "1872:1248",
+       "1248:1872",
+       "2352:1008",
+       "2048:2048",
+       "2368:1776",
+       "1776:2368",
+       "2816:1584",
+       "1584:2816",
+       "2496:1664",
+       "1664:2496",
+       "3136:1344",
+       "2880:2880",
+       "3264:2448",
+       "2448:3264",
+       "3840:2160",
+       "2160:3840",
+       "3504:2336",
+       "2336:3504",
+       "4368:1872",
+       "auto_1k",
+       "auto_1.5k",
+       "auto_2k",
+       "auto_4k"
+      ],
+      "type": "string"
+     },
+     "referenceImages": {
+      "description": "Images to edit or combine. Refer to them in the prompt by upload order (Figure 1, Figure 2, and so on).",
+      "items": {
+       "additionalProperties": false,
+       "properties": {
+        "uri": {
+         "anyOf": [
+          {
+           "description": "A HTTPS URL, Runway upload URI, or base64 data URI (e.g. `data:image/png;base64,...`, up to 5MB) containing an encoded image. See [our docs](/assets/inputs#images) on image inputs for more information.",
+           "example": "https://example.com/image.jpg",
+           "maxLength": 2048,
+           "minLength": 13,
+           "pattern": "^https:\\/\\/.*",
+           "type": "string"
+          },
+          {
+           "description": "A Runway upload URI. See https://docs.dev.runwayml.com/assets/uploads for more information.",
+           "example": "runway://<token>",
+           "maxLength": 5000,
+           "minLength": 13,
+           "pattern": "^runway:\\/\\/.*",
+           "type": "string"
+          },
+          {
+           "description": "A data URI containing encoded media, up to 5MB.",
+           "example": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+           "maxLength": 5242880,
+           "minLength": 13,
+           "pattern": "^data:image\\/.*",
+           "type": "string"
+          }
+         ],
+         "description": "A HTTPS URL, Runway or data URI containing an encoded image. See [our docs](/assets/inputs#images) on image inputs for more information.",
+         "example": "https://example.com/image.jpg"
+        }
+       },
+       "required": [
+        "uri"
+       ],
+       "title": "Seedream55ReferenceImage",
+       "type": "object"
+      },
+      "maxItems": 10,
+      "minItems": 0,
+      "type": "array"
+     }
+    },
+    "required": [
+     "promptText",
+     "ratio",
+     "model"
+    ],
+    "title": "seedream5.5",
+    "type": "object"
+   },
+   {
+    "title": "seedream5_pro_layers",
+    "type": "object",
+    "properties": {
+     "referenceImages": {
+      "minItems": 1,
+      "maxItems": 1,
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "uri": {
+         "description": "A HTTPS URL, Runway or data URI containing an encoded image. See [our docs](/assets/inputs#images) on image inputs for more information.",
+         "example": "https://example.com/image.jpg",
+         "anyOf": [
+          {
+           "description": "A HTTPS URL, Runway upload URI, or base64 data URI (e.g. `data:image/png;base64,...`, up to 5MB) containing an encoded image. See [our docs](/assets/inputs#images) on image inputs for more information.",
+           "example": "https://example.com/image.jpg",
+           "type": "string",
+           "minLength": 13,
+           "maxLength": 2048,
+           "pattern": "^https:\\/\\/.*"
+          },
+          {
+           "description": "A Runway upload URI. See https://docs.dev.runwayml.com/assets/uploads for more information.",
+           "example": "runway://<token>",
+           "type": "string",
+           "minLength": 13,
+           "maxLength": 5000,
+           "pattern": "^runway:\\/\\/.*"
+          },
+          {
+           "description": "A data URI containing encoded media, up to 5MB.",
+           "example": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+           "type": "string",
+           "minLength": 13,
+           "maxLength": 5242880,
+           "pattern": "^data:image\\/.*"
+          }
+         ]
+        }
+       },
+       "required": [
+        "uri"
+       ],
+       "additionalProperties": false
+      },
+      "description": "The image to split into editable layers. Layer ordering and positioning are returned in the completed task’s layers field."
+     },
+     "resolution": {
+      "description": "Output resolution tier. Defaults to auto, which adapts to the input image. The base image and layers preserve their respective aspect ratios.",
+      "type": "string",
+      "enum": [
+       "auto",
+       "1k",
+       "1.5k",
+       "2k"
+      ]
+     },
+     "outputFormat": {
+      "description": "Base image format; defaults to png. Separated layers always use PNG with transparency.",
+      "type": "string",
+      "enum": [
+       "png",
+       "jpeg"
+      ]
+     },
+     "optimizePromptMode": {
+      "description": "Prompt optimization: standard prioritizes quality; fast reduces generation time. Defaults to standard.",
+      "type": "string",
+      "enum": [
+       "standard",
+       "fast"
+      ]
+     },
+     "promptText": {
+      "description": "Optional instructions describing which elements to separate. Omit to split the image automatically.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+     },
+     "model": {
+      "type": "string",
+      "const": "seedream5_pro_layers"
+     }
+    },
+    "required": [
+     "referenceImages",
+     "model"
+    ],
+    "additionalProperties": false
+   },
+   {
+    "title": "seedream5.5_layers",
+    "type": "object",
+    "properties": {
+     "referenceImages": {
+      "minItems": 1,
+      "maxItems": 1,
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "uri": {
+         "description": "A HTTPS URL, Runway or data URI containing an encoded image. See [our docs](/assets/inputs#images) on image inputs for more information.",
+         "example": "https://example.com/image.jpg",
+         "anyOf": [
+          {
+           "description": "A HTTPS URL, Runway upload URI, or base64 data URI (e.g. `data:image/png;base64,...`, up to 5MB) containing an encoded image. See [our docs](/assets/inputs#images) on image inputs for more information.",
+           "example": "https://example.com/image.jpg",
+           "type": "string",
+           "minLength": 13,
+           "maxLength": 2048,
+           "pattern": "^https:\\/\\/.*"
+          },
+          {
+           "description": "A Runway upload URI. See https://docs.dev.runwayml.com/assets/uploads for more information.",
+           "example": "runway://<token>",
+           "type": "string",
+           "minLength": 13,
+           "maxLength": 5000,
+           "pattern": "^runway:\\/\\/.*"
+          },
+          {
+           "description": "A data URI containing encoded media, up to 5MB.",
+           "example": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+           "type": "string",
+           "minLength": 13,
+           "maxLength": 5242880,
+           "pattern": "^data:image\\/.*"
+          }
+         ]
+        }
+       },
+       "required": [
+        "uri"
+       ],
+       "additionalProperties": false
+      },
+      "description": "The image to split into editable layers. Layer ordering and positioning are returned in the completed task’s layers field."
+     },
+     "resolution": {
+      "description": "Output resolution tier. Defaults to auto, which adapts to the input image. The base image and layers preserve their respective aspect ratios.",
+      "type": "string",
+      "enum": [
+       "auto",
+       "1k",
+       "1.5k",
+       "2k"
+      ]
+     },
+     "outputFormat": {
+      "description": "Base image format; defaults to png. Separated layers always use PNG with transparency.",
+      "type": "string",
+      "enum": [
+       "png",
+       "jpeg"
+      ]
+     },
+     "maxImages": {
+      "description": "The most images the task may return, counting the base image. Each returned image is billed separately. Defaults to 30.",
+      "type": "integer",
+      "minimum": 2,
+      "maximum": 100
+     },
+     "promptText": {
+      "description": "Optional instructions describing which elements to separate. Omit to split the image automatically.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+     },
+     "model": {
+      "type": "string",
+      "const": "seedream5.5_layers"
+     }
+    },
+    "required": [
+     "referenceImages",
+     "model"
+    ],
+    "additionalProperties": false
    }
   ]
  },

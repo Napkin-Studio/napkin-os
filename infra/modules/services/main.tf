@@ -16,11 +16,12 @@ terraform {
 data "aws_caller_identity" "me" {}
 
 locals {
-  apps    = toset(["web", "middleware"])
-  https   = var.certificate_arn != ""
-  ns      = "svc.${var.name}"
-  mw_port = 8798                                                      # the middleware refuses 8080 (local development keeps it for napkin-web)
-  mw_url  = "http://middleware.${local.ns}:${local.mw_port}/v1/tasks" # the endpoint, as workspace.yaml names it
+  apps             = toset(concat(["web", "middleware"], var.deck_enabled ? ["deck"] : []))
+  https            = var.certificate_arn != ""
+  ns               = "svc.${var.name}"
+  mw_port          = 8798                                                      # the middleware refuses 8080 (local development keeps it for napkin-web)
+  mw_url           = "http://middleware.${local.ns}:${local.mw_port}/v1/tasks" # the endpoint, as workspace.yaml names it
+  deck_secret_arns = var.deck_images ? var.deck_secrets : {}
 }
 
 # ── images ────────────────────────────────────────────────────────────────────
@@ -97,7 +98,7 @@ resource "aws_iam_role_policy_attachment" "execution" {
 data "aws_iam_policy_document" "execution_secrets" {
   statement {
     actions   = ["secretsmanager:GetSecretValue"]
-    resources = concat([var.session_secret_arn], values(var.middleware_secrets))
+    resources = concat([var.session_secret_arn], values(var.middleware_secrets), values(local.deck_secret_arns), local.production_secret_arns, local.claim_secret_arns, local.usage_secret_arns)
   }
   statement {
     actions   = ["kms:Decrypt"]
@@ -122,6 +123,23 @@ data "aws_iam_policy_document" "web" {
     actions   = ["elasticfilesystem:ClientMount", "elasticfilesystem:ClientWrite"]
     resources = [aws_efs_file_system.web.arn]
   }
+  # Welcome emails (features/welcome-invites.clan): make an account and set its
+  # first-sign-in or chosen password, in this pool only.
+  dynamic "statement" {
+    for_each = var.web_invites ? [1] : []
+    content {
+      actions   = ["cognito-idp:AdminCreateUser", "cognito-idp:AdminSetUserPassword"]
+      resources = [var.cognito_user_pool_arn]
+    }
+  }
+  # ...and send them, as this one identity only.
+  dynamic "statement" {
+    for_each = var.web_invites ? [1] : []
+    content {
+      actions   = ["ses:SendEmail", "ses:SendRawEmail"]
+      resources = [var.web_mail_identity_arn]
+    }
+  }
 }
 
 resource "aws_iam_role_policy" "web" {
@@ -142,6 +160,9 @@ data "aws_iam_policy_document" "middleware" {
     resources = [
       "arn:aws:bedrock:*::foundation-model/anthropic.claude-*",
       "arn:aws:bedrock:*:${data.aws_caller_identity.me.account_id}:inference-profile/*anthropic.claude-*",
+      # A call that names a Bedrock project needs InvokeModel on the project too: Ideation's Fable calls name one
+      # (ideation_fable_project, features/ideation-fable-consent.clan).
+      "arn:aws:bedrock:${var.region}:${data.aws_caller_identity.me.account_id}:project/*",
     ]
   }
   # Research's failover: Nova 2 Lite with web grounding, on its US profile only
@@ -167,6 +188,32 @@ data "aws_iam_policy_document" "middleware" {
         test     = "StringEquals"
         variable = "elasticfilesystem:AccessPointArn"
         values   = [aws_efs_access_point.runlog[0].arn]
+      }
+    }
+  }
+  # The deck engine's run cache: through its own access point only.
+  dynamic "statement" {
+    for_each = var.deck_enabled ? [1] : []
+    content {
+      actions   = ["elasticfilesystem:ClientMount", "elasticfilesystem:ClientWrite"]
+      resources = [aws_efs_file_system.web.arn]
+      condition {
+        test     = "StringEquals"
+        variable = "elasticfilesystem:AccessPointArn"
+        values   = [aws_efs_access_point.deck[0].arn]
+      }
+    }
+  }
+  # The Territories store: through its own access point only.
+  dynamic "statement" {
+    for_each = var.territory_enabled ? [1] : []
+    content {
+      actions   = ["elasticfilesystem:ClientMount", "elasticfilesystem:ClientWrite"]
+      resources = [aws_efs_file_system.web.arn]
+      condition {
+        test     = "StringEquals"
+        variable = "elasticfilesystem:AccessPointArn"
+        values   = [aws_efs_access_point.territory[0].arn]
       }
     }
   }
@@ -274,7 +321,7 @@ resource "aws_security_group" "efs" {
     from_port       = 2049
     to_port         = 2049
     protocol        = "tcp"
-    security_groups = concat([aws_security_group.web.id], var.middleware_runlog ? [aws_security_group.middleware.id] : [])
+    security_groups = concat([aws_security_group.web.id], var.middleware_runlog || var.deck_enabled || var.territory_enabled ? [aws_security_group.middleware.id] : [])
   }
 }
 
@@ -313,6 +360,47 @@ resource "aws_efs_access_point" "runlog" {
   }
   root_directory {
     path = "/napkin-web/_runlog"
+    creation_info {
+      owner_uid   = 10001
+      owner_gid   = 10001
+      permissions = "750"
+    }
+  }
+}
+
+# The deck engine's run cache (NAPKIN_DECK_DATA): the stage files a run resumes from, so a restarted task
+# does not make a person pay for the same stages twice. At the file system's own /deck, outside web's
+# /data, so napkin-web neither serves nor purges it. Same POSIX user as the image's `napkin`.
+resource "aws_efs_access_point" "deck" {
+  count          = var.deck_enabled ? 1 : 0
+  file_system_id = aws_efs_file_system.web.id
+  posix_user {
+    uid = 10001
+    gid = 10001
+  }
+  root_directory {
+    path = "/deck"
+    creation_info {
+      owner_uid   = 10001
+      owner_gid   = 10001
+      permissions = "750"
+    }
+  }
+}
+
+# The Territories store (NAPKIN_TERRITORY_DATA, features/territories-cloud.clan): per document, the spend ledger
+# and caps, the run's stages, look-up notes, the pictures ledger (the guard against paying twice) and held
+# pictures, so a deploy or restart neither loses them nor makes a person pay again. At the file system's own
+# /territory, outside web's /data. Same POSIX user as the middleware image's `napkin`.
+resource "aws_efs_access_point" "territory" {
+  count          = var.territory_enabled ? 1 : 0
+  file_system_id = aws_efs_file_system.web.id
+  posix_user {
+    uid = 10001
+    gid = 10001
+  }
+  root_directory {
+    path = "/territory"
     creation_info {
       owner_uid   = 10001
       owner_gid   = 10001
@@ -399,9 +487,21 @@ locals {
     { name = "NAPKIN_COGNITO_REGION", value = var.region },
     { name = "NAPKIN_COGNITO_CLIENT_ID", value = var.cognito_client_id },
   ]
+  # Passwords with the People list kept as the gate: the same roster file seeds
+  # the list once (features/uat-password-sign-in.clan). Empty unless asked for.
+  web_people_list = var.web_auth == "cognito" && var.web_people_list
+  web_people_env  = local.web_people_list ? [{ name = "NAPKIN_AUTH_ROSTER", value = "/srv/napkin/accounts.tsv" }] : []
+  web_claim       = local.web_people_list # known at plan; claim_secret_arn is required with the list
   web_environment = concat(
     [{ name = "PORT", value = "8080" }],
     local.web_auth_env,
+    local.web_people_env,
+    # welcome emails and password links (features/welcome-invites.clan)
+    var.web_invites ? [
+      { name = "NAPKIN_COGNITO_POOL_ID", value = var.cognito_user_pool_id },
+      { name = "NAPKIN_MAIL_FROM", value = var.web_mail_from },
+      { name = "NAPKIN_STUDIO_URL", value = local.studio_url },
+    ] : [],
     [
       { name = "NAPKIN_PROXY_MIDDLEWARE_URL", value = local.mw_url },
       { name = "NAPKIN_AGENT_CAP", value = "400" }, # task submissions per agency per server start (meter.rs)
@@ -409,6 +509,29 @@ locals {
     local.https ? [{ name = "NAPKIN_WEB_SECURE_COOKIE", value = "1" }] : [],
     # the dogfood record, on the task's EFS under /data/_dogfood
     var.web_dogfood ? [{ name = "NAPKIN_DOGFOOD", value = "1" }] : [],
+    # The Production Tool at /production, proxied to its relay (features/os-sign-in.clan)
+    local.production ? [{ name = "NAPKIN_PRODUCTION_RELAY_URL", value = var.production_relay_url }] : [],
+    # the browser PUTs upload bytes straight to S3 on the relay's presigned links (owner, 2026-11-23)
+    var.production_upload_origin != "" ? [{ name = "NAPKIN_PRODUCTION_UPLOAD_ORIGIN", value = var.production_upload_origin }] : [],
+    var.production_media_base != "" ? [{ name = "NAPKIN_PRODUCTION_MEDIA_BASE", value = var.production_media_base }] : [],
+  )
+  production             = var.production_relay_url != ""
+  production_secret_arns = local.production ? [var.production_relay_secret_arn, var.production_service_key_arn] : []
+  claim_secret_arns      = local.web_claim ? [var.claim_secret_arn] : []
+  usage                  = var.usage_caps # known at plan; usage_key_arn is required with it
+  usage_secret_arns      = local.usage ? [var.usage_key_arn] : []
+  # where napkin-web answers: the welcome links, and the middleware's spend reports
+  studio_url = var.web_studio_url != "" ? var.web_studio_url : "${var.certificate_arn != "" ? "https" : "http"}://${aws_lb.web.dns_name}"
+  web_secrets = concat(
+    [{ name = "NAPKIN_SESSION_SECRET", valueFrom = var.session_secret_arn }],
+    # derives the first-sign-in temporary passwords of people already on the list
+    local.web_claim ? [{ name = "NAPKIN_CLAIM_SECRET", valueFrom = var.claim_secret_arn }] : [],
+    # the key napkin-web signs the Deck's read-only picture pass with (X-Napkin-Identity, aud assets)
+    local.production ? [{ name = "NAPKIN_PRODUCTION_RELAY_SECRET", valueFrom = var.production_relay_secret_arn }] : [],
+    # napkin-web's credential for every other relay call: bearer plus the signed user claim
+    local.production ? [{ name = "NAPKIN_PRODUCTION_SERVICE_KEY", valueFrom = var.production_service_key_arn }] : [],
+    # spend caps: signs who each middleware request is for; checks the middleware's spend reports
+    local.usage ? [{ name = "NAPKIN_USAGE_KEY", valueFrom = var.usage_key_arn }] : [],
   )
 }
 
@@ -438,7 +561,7 @@ resource "aws_ecs_task_definition" "web" {
     portMappings = [{ containerPort = 8080, protocol = "tcp" }]
     mountPoints  = [{ sourceVolume = "data", containerPath = "/data" }]
     environment  = local.web_environment
-    secrets      = [{ name = "NAPKIN_SESSION_SECRET", valueFrom = var.session_secret_arn }]
+    secrets      = local.web_secrets
     logConfiguration = {
       logDriver = "awslogs"
       options = {
@@ -451,22 +574,77 @@ resource "aws_ecs_task_definition" "web" {
 }
 
 locals {
-  runlog_dir = "/runlog"
+  runlog_dir    = "/runlog"
+  territory_dir = "/territory"
+  # The deck engine needs room beside the middleware: 2 vCPU and 4 GB when it runs (the middleware keeps its 1 vCPU / 2 GB share).
+  middleware_cpu     = var.deck_enabled ? 2048 : 1024
+  middleware_memory  = var.deck_enabled ? 4096 : 2048
+  deck_dir           = "/data"
+  deck_port          = 8793
+  middleware_secrets = merge(var.middleware_secrets, local.usage ? { NAPKIN_USAGE_KEY = var.usage_key_arn } : {})
   middleware_environment = merge({
     NAPKIN_HOST         = "0.0.0.0"
     NAPKIN_PORT         = tostring(local.mw_port)
     NAPKIN_MODEL_API    = "bedrock"
     NAPKIN_MODEL_REGION = var.region
-  }, var.middleware_runlog ? { NAPKIN_RUNLOG_DIR = local.runlog_dir } : {}, var.middleware_runlog_bodies ? { NAPKIN_RUNLOG_BODIES = "1" } : {}, var.middleware_env)
-  middleware_mounts = var.middleware_runlog ? [{ sourceVolume = "runlog", containerPath = local.runlog_dir }] : []
+    }, var.middleware_runlog ? { NAPKIN_RUNLOG_DIR = local.runlog_dir } : {},
+    var.middleware_runlog_bodies ? { NAPKIN_RUNLOG_BODIES = "1" } : {},
+    # each job's spend goes back to napkin-web (features/spend-caps.clan)
+    local.usage ? { NAPKIN_USAGE_URL = local.studio_url } : {},
+    # The deck engine is a second container of this task: the containers share one network namespace.
+    var.deck_enabled ? { NAPKIN_DECK_ENGINE_URL = "http://127.0.0.1:${local.deck_port}" } : {},
+    var.territory_enabled ? { NAPKIN_TERRITORY_DATA = local.territory_dir } : {},
+    # Ideation's Fable calls for clients who agreed run in this Bedrock project (aws_review retention); unset, they fall back to Opus.
+    var.ideation_fable_project != "" ? { NAPKIN_IDEATION_FABLE_PROJECT = var.ideation_fable_project } : {},
+  var.middleware_env)
+  middleware_mounts = concat(
+    var.middleware_runlog ? [{ sourceVolume = "runlog", containerPath = local.runlog_dir }] : [],
+    var.territory_enabled ? [{ sourceVolume = "territory", containerPath = local.territory_dir }] : [],
+  )
+
+  # The deck engine (engine/deck/Dockerfile): live (paid, capped), Claude on Bedrock with the task role. deck_render web: the
+  # PowerPoint and web deck without LibreOffice (the PDF is printed by napkin-web from deck.html); auto: the image's LibreOffice
+  # draws the deck, so the rendered-slide QA and the repair loop run. Pictures stay off by default; each one is checked by deck_guard.
+  deck_environment = {
+    NAPKIN_DECK_PORT           = tostring(local.deck_port)
+    NAPKIN_DECK_DATA           = local.deck_dir
+    NAPKIN_DECK_LIVE           = "1"
+    NAPKIN_DECK_MAX_USD        = var.deck_max_usd
+    NAPKIN_MODEL_API           = "bedrock"
+    NAPKIN_MODEL_REGION        = var.region
+    NAPKIN_DECK_RENDER         = var.deck_render
+    NAPKIN_DECK_GUARD          = var.deck_guard
+    NAPKIN_DECK_IMAGES         = var.deck_images ? "1" : "0"
+    NAPKIN_DECK_IMAGES_MAX_USD = var.deck_images_max_usd
+    AWS_DEFAULT_REGION         = var.region
+  }
+  deck_mounts = [{ sourceVolume = "deck", containerPath = local.deck_dir }]
+  deck_container = var.deck_enabled ? [{
+    name         = "deck"
+    image        = "${aws_ecr_repository.app["deck"].repository_url}:bootstrap"
+    essential    = false # a deck engine that dies (or runs out of memory) must not take the middleware down
+    memory       = var.deck_memory
+    portMappings = [{ containerPort = local.deck_port, protocol = "tcp" }]
+    mountPoints  = local.deck_mounts
+    environment  = [for k, v in local.deck_environment : { name = k, value = v }]
+    secrets      = [for k, v in local.deck_secret_arns : { name = k, valueFrom = v }]
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        awslogs-group         = aws_cloudwatch_log_group.app["deck"].name
+        awslogs-region        = var.region
+        awslogs-stream-prefix = "deck"
+      }
+    }
+  }] : []
 }
 
 resource "aws_ecs_task_definition" "middleware" {
   family                   = "${var.name}-middleware"
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
-  cpu                      = 1024
-  memory                   = 2048
+  cpu                      = local.middleware_cpu
+  memory                   = local.middleware_memory
   execution_role_arn       = aws_iam_role.execution.arn
   task_role_arn            = aws_iam_role.middleware.arn
   dynamic "volume" {
@@ -483,14 +661,42 @@ resource "aws_ecs_task_definition" "middleware" {
       }
     }
   }
-  container_definitions = jsonencode([{
+  dynamic "volume" {
+    for_each = var.deck_enabled ? [1] : []
+    content {
+      name = "deck"
+      efs_volume_configuration {
+        file_system_id     = aws_efs_file_system.web.id
+        transit_encryption = "ENABLED"
+        authorization_config {
+          access_point_id = aws_efs_access_point.deck[0].id
+          iam             = "ENABLED"
+        }
+      }
+    }
+  }
+  dynamic "volume" {
+    for_each = var.territory_enabled ? [1] : []
+    content {
+      name = "territory"
+      efs_volume_configuration {
+        file_system_id     = aws_efs_file_system.web.id
+        transit_encryption = "ENABLED"
+        authorization_config {
+          access_point_id = aws_efs_access_point.territory[0].id
+          iam             = "ENABLED"
+        }
+      }
+    }
+  }
+  container_definitions = jsonencode(concat([{
     name         = "middleware"
     image        = "${aws_ecr_repository.app["middleware"].repository_url}:bootstrap"
     essential    = true
     portMappings = [{ containerPort = local.mw_port, protocol = "tcp" }]
     mountPoints  = local.middleware_mounts
     environment  = [for k, v in local.middleware_environment : { name = k, value = v }]
-    secrets      = [for k, v in var.middleware_secrets : { name = k, valueFrom = v }]
+    secrets      = [for k, v in local.middleware_secrets : { name = k, valueFrom = v }]
     logConfiguration = {
       logDriver = "awslogs"
       options = {
@@ -499,7 +705,7 @@ resource "aws_ecs_task_definition" "middleware" {
         awslogs-stream-prefix = "middleware"
       }
     }
-  }])
+  }], local.deck_container))
 }
 
 # ── services ──────────────────────────────────────────────────────────────────

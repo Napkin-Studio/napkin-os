@@ -27,6 +27,22 @@ export function measure(step: string, ms: number, budget?: number, extra: Record
 
 export const stamp = () => new Date().toISOString().slice(5, 16).replace(/[-:T]/g, '')
 
+/**
+ * Fill the password when the sign-in card shows one (a password server), from UAT_MOCK_PASSWORD
+ * (the mocks share one permanent password) or, for engineer@napkin, UAT_ADMIN_PASSWORD.
+ * Never prints a value. A card with a password field and no variable is a setup error.
+ */
+export async function fillPassword(page: Page, who?: string) {
+  const field = page.locator('input[name="password"]')
+  if (!(await field.isVisible())) return false
+  const name = who === 'engineer@napkin' ? 'UAT_ADMIN_PASSWORD' : 'UAT_MOCK_PASSWORD'
+  const secret = who === 'engineer@napkin' ? 'napkin-uat/uat-suite/admin-password' : 'napkin-uat/uat-suite/mock-password'
+  const value = process.env[name]
+  if (!value) throw new Error(`The sign-in card asks for a password, but ${name} is not set. scripts/uat-round reads it from the Secrets Manager secret ${secret}; when running by hand, export it first.`)
+  await field.fill(value)
+  return true
+}
+
 export async function signIn(page: Page, account: Mock) {
   if (!MOCKS.includes(account)) throw new Error(`not a UAT mock account: ${account}`)
   await page.goto('/')
@@ -34,6 +50,7 @@ export async function signIn(page: Page, account: Mock) {
   const box = page.getByPlaceholder('name@agency')
   await expect(box).toBeVisible({ timeout: 20_000 })
   await box.fill(account)
+  await fillPassword(page, account)
   await page.getByRole('button', { name: 'Sign in' }).click()
   // The beta notice is accepted for mock accounts (owner, 2026-11-12).
   const notice = page.getByRole('button', { name: 'I understand' })
@@ -54,8 +71,8 @@ export async function addClient(page: Page, name: string) {
   // The circle's own button (round 4: a text match hit another element and the form never opened).
   const add = page.getByRole('button', { name: /^(Add your first client|New client)\b/ }).first()
   await add.click()
-  await expect(page.getByPlaceholder('e.g. Kerrygold'), 'the add-client form opens').toBeVisible({ timeout: 10_000 })
-  await page.getByPlaceholder('e.g. Kerrygold').fill(name)
+  await expect(page.getByPlaceholder('e.g. Larkfield Dairy'), 'the add-client form opens').toBeVisible({ timeout: 10_000 })
+  await page.getByPlaceholder('e.g. Larkfield Dairy').fill(name)
   await page.getByPlaceholder('e.g. Dairy · Export').fill('Dairy alternatives · FMCG')
   await page.getByRole('button', { name: 'Add client' }).click()
   await expect(page.getByText(name, { exact: true }).first()).toBeVisible()
@@ -67,7 +84,8 @@ export type Tool = keyof typeof TOOLS
 /** The tool's button on a client's dial (opening the dial first). */
 export async function dialButton(page: Page, client: string, tool: Tool) {
   await page.getByRole('button', { name: new RegExp(`^(Open )?${client}\\b`) }).first().click()
-  return page.getByRole('button', { name: new RegExp(`^${TOOLS[tool]} for ${client}`) })
+  // Each quadrant is a button named for its tool and what is in it ("Brief, nothing yet").
+  return page.getByTestId('dial').getByRole('button', { name: new RegExp(`^${tool},`) })
 }
 
 /** Open a tool from the client's dial. */

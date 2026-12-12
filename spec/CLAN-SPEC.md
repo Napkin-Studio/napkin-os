@@ -231,7 +231,32 @@ files:
     role: "spec-agent-guide"
     type: "text/markdown"
     sha256: "sha256:..."
+  - id: "human-asset-brief-pdf"       # a LINK: no entry in the archive
+    path: "human/assets/brief.pdf"
+    role: "human-asset"
+    type: "application/pdf"
+    sha256: "sha256:..."              # REQUIRED on a link: names the bytes
+    linked: true                      # optional, default false
 ```
+
+A file entry with `linked: true` is a *link*: its bytes are not in the archive
+but in a content-addressed store the host keeps (the hosted workspace's blob
+store), under the entry's `sha256`. A link MUST carry a valid `sha256`; there
+is no archive entry at `path`, so the "listed file must exist" and hash checks
+skip it. A spin-off carries a link on as a link. A host that holds no such store
+(desktop, browser) embeds the bytes instead, and anything that leaves a
+workspace (download, export) MUST put the bytes back in so the file opens
+alone. Readers that do not know `linked` see a file entry whose entry is
+absent.
+
+A hosted workspace MAY also keep a document's page (`human/index.html`,
+role `human-view`) as a link in its stored copy: the slim stored form of the
+Napkin Studio OS (`docs/contracts/os-layer.md` section 8.6). The same rules
+hold: the row carries the page's `sha256`, the host reads the page from its
+store to show it, and a download or export embeds it again. A copy whose
+page row is a link is never handed out. An app signature covers a linked
+page by the `sha256` its row names, the hash every read of the page checks
+the bytes against, so a signed document verifies the same whole or slim.
 
 ### Role Enumeration
 
@@ -291,6 +316,19 @@ line_items:
 - No computed or derived values — only canonical facts
 - Values are not duplicated in `agent/state.yaml` or `human/index.html`
 - Agents update this file via the SDK; they do not write it directly
+
+### A stamped projection (stored form)
+
+Some apps keep a `projection` key: a block built from the document's
+members (the facts, findings and sources lists) and named by its
+`built_from`. A hosted workspace MAY store it as its *stamp*,
+`{built_from: …, pins: {}, findings: {}}`, but only when the members named
+in `built_from` build it back exactly. The host builds the stamp out
+before it shows the document's view. As with a linked page, a download,
+export or handoff carries the projection whole
+(`docs/contracts/os-layer.md` section 8.6). A reader that takes
+`shared/data.yaml` straight from the stored copy sees the stamp. A
+stamp whose members no longer build it stays as it is.
 
 ---
 

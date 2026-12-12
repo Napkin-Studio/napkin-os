@@ -1404,3 +1404,665 @@ async fn another_servers_publish_is_seen_within_recheck() {
     assert_eq!(looks(&s).await[0]["id"], "kin");
     assert_eq!(row(&s, &me, "kin").await["published"], true);
 }
+
+async fn patch_draft(s: &Server, c: &str, id: &str, body: Value) -> (StatusCode, Value) {
+    let (st, v, _) = call(
+        s,
+        "PATCH",
+        &format!("/api/admin/agencies/{id}/draft"),
+        Some(c),
+        Some(body),
+    )
+    .await;
+    (st, v)
+}
+
+#[tokio::test]
+async fn style_switches_draft_validate_and_clear_back_to_default() {
+    let s = server();
+    let me = sign_in(&s, "engineer@napkin").await.unwrap();
+    let rev = published_rothco(&s, &me).await;
+    // a published agency without them carries none, on the row and on agency-looks
+    let r = row(&s, &me, "rothco").await;
+    for k in ["pill", "accent_use", "surface", "accent_ink"] {
+        assert!(r.get(k).is_none(), "{k} on {r}");
+    }
+    assert_eq!(
+        looks(&s).await,
+        json!([{"id": "rothco", "name": "Rothco", "base": "#0F6B5C", "accent": "#9FE6D8", "aliases": ["roth"], "rev": rev}])
+    );
+    // bad values are 400, in plain words, and change nothing
+    for body in [
+        json!({"pill": "outline", "rev": rev}),
+        json!({"pill": true, "rev": rev}),
+        json!({"accent_use": "Fill", "rev": rev}),
+        json!({"accent_use": "stroke", "rev": rev}),
+        json!({"surface": "paper", "rev": rev}),
+        json!({"accent_ink": "navy", "rev": rev}),
+        json!({"accent_ink": "#12345", "rev": rev}),
+        json!({"accentInk": "#000047", "rev": rev}),
+    ] {
+        let (st, v) = patch_draft(&s, &me, "rothco", body.clone()).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{body}: {v}");
+        assert!(v["error"].is_string());
+    }
+    assert_eq!(row(&s, &me, "rothco").await["rev"], rev);
+    // each one drafts; the published look is untouched
+    let (st, v) = patch_draft(
+        &s,
+        &me,
+        "rothco",
+        json!({"pill": "base", "accent_use": "line", "surface": "mono", "accent_ink": "#00004a", "rev": rev}),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(
+        (
+            &v["draft"]["pill"],
+            &v["draft"]["accent_use"],
+            &v["draft"]["surface"],
+            &v["draft"]["accent_ink"]
+        ),
+        (
+            &json!("base"),
+            &json!("line"),
+            &json!("mono"),
+            &json!("#00004A")
+        )
+    );
+    assert!(v.get("pill").is_none(), "not published yet: {v}");
+    assert!(looks(&s).await[0].get("pill").is_none());
+    // null clears one back to the default; the default named is the same as null
+    let (st, v) = patch_draft(
+        &s,
+        &me,
+        "rothco",
+        json!({"accent_ink": null, "surface": "warm", "rev": rev + 1}),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert!(v["draft"].get("accent_ink").is_none(), "{v}");
+    assert!(v["draft"].get("surface").is_none(), "{v}");
+    assert_eq!(v["draft"]["pill"], "base");
+    // all back to the default: no change left, the draft tidies away
+    let (st, v) = patch_draft(
+        &s,
+        &me,
+        "rothco",
+        json!({"pill": "accent", "accent_use": null, "rev": rev + 2}),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["draft"], Value::Null);
+    // an agency in code takes none of them
+    for body in [
+        json!({"pill": "base", "rev": 0}),
+        json!({"accent_use": "line", "rev": 0}),
+        json!({"surface": "mono", "rev": 0}),
+        json!({"accent_ink": "#000000", "rev": 0}),
+        json!({"accent_ink": null, "rev": 0}),
+        json!({"name": "Pluto Dublin", "pill": "accent", "rev": 0}),
+    ] {
+        let (st, v) = patch_draft(&s, &me, "pluto", body.clone()).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{body}: {v}");
+    }
+    assert_eq!(row(&s, &me, "pluto").await["draft"], Value::Null);
+}
+
+#[tokio::test]
+async fn style_switches_publish_reach_agency_looks_and_copy_to_code() {
+    let s = server();
+    let me = sign_in(&s, "engineer@napkin").await.unwrap();
+    // ACNE as made from the page
+    let (st, v, _) = call(
+        &s,
+        "POST",
+        "/api/admin/agencies",
+        Some(&me),
+        Some(json!({"name": "Acne Twin", "base": "#000000", "accent": "#86BC25"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{v}");
+    let (st, v) = patch_draft(
+        &s,
+        &me,
+        "acnetwin",
+        json!({"pill": "base", "accent_use": "line", "surface": "mono", "rev": v["rev"]}),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let (st, v, _) = call(
+        &s,
+        "POST",
+        "/api/admin/agencies/acnetwin/publish",
+        Some(&me),
+        Some(json!({"rev": v["rev"]})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(
+        (
+            &v["pill"],
+            &v["accent_use"],
+            &v["surface"],
+            v.get("accent_ink"),
+            &v["draft"]
+        ),
+        (
+            &json!("base"),
+            &json!("line"),
+            &json!("mono"),
+            None,
+            &Value::Null
+        )
+    );
+    let rev = v["rev"].as_u64().unwrap();
+    assert_eq!(
+        looks(&s).await,
+        json!([{"id": "acnetwin", "name": "Acne Twin", "base": "#000000", "accent": "#86BC25",
+                "aliases": [], "rev": rev, "pill": "base", "accent_use": "line", "surface": "mono"}])
+    );
+    let (st, v, _) = call(
+        &s,
+        "GET",
+        "/api/admin/agencies/acnetwin/export",
+        Some(&me),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(
+        v["palette_ts"],
+        "// AGENCY_COLOURS\n  acnetwin: {\n    name: 'Acne Twin', base: '#000000', accent: '#86BC25', pill: 'base', accentUse: 'line', surface: 'mono',\n  },"
+    );
+    assert_eq!(
+        v["people_rs"], "    (\"acnetwin\", \"Acne Twin\", \"#000000\", \"#86BC25\"),",
+        "the Rust mirror stays four fields"
+    );
+    // a draft that changes them reaches neither until published; discard drops it
+    let (st, v) = patch_draft(
+        &s,
+        &me,
+        "acnetwin",
+        json!({"pill": null, "accent_ink": "#FFFFFF", "rev": rev}),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["pill"], "base");
+    assert!(v["draft"].get("pill").is_none());
+    assert_eq!(v["draft"]["accent_ink"], "#FFFFFF");
+    assert_eq!(looks(&s).await[0]["pill"], "base");
+    assert!(looks(&s).await[0].get("accent_ink").is_none());
+    let (st, v, _) = call(
+        &s,
+        "DELETE",
+        "/api/admin/agencies/acnetwin/draft",
+        Some(&me),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(
+        (&v["draft"], &v["pill"], v.get("accent_ink")),
+        (&Value::Null, &json!("base"), None)
+    );
+    // publishing the text on the accent puts it in the export too
+    patch_draft(
+        &s,
+        &me,
+        "acnetwin",
+        json!({"accent_ink": "#000047", "rev": rev + 2}),
+    )
+    .await;
+    let (st, _, _) = call(
+        &s,
+        "POST",
+        "/api/admin/agencies/acnetwin/publish",
+        Some(&me),
+        Some(json!({"rev": rev + 3})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(looks(&s).await[0]["accent_ink"], "#000047");
+    let (_, v, _) = call(
+        &s,
+        "GET",
+        "/api/admin/agencies/acnetwin/export",
+        Some(&me),
+        None,
+    )
+    .await;
+    assert_eq!(
+        v["palette_ts"],
+        "// AGENCY_COLOURS\n  acnetwin: {\n    name: 'Acne Twin', base: '#000000', accent: '#86BC25', pill: 'base', accentUse: 'line', surface: 'mono', accentInk: '#000047',\n  },"
+    );
+}
+
+#[tokio::test]
+async fn an_agency_kept_without_style_switches_is_stored_as_before() {
+    let old = r##"{"people":[{"id":"engineer@napkin","name":"Shrey","agency":"napkin","admin":true,"added_by":"roster","added_at":"2026-11-12T10:00:00Z"}],
+        "agencies":[{"id":"rothco","name":"Rothco","base":"#0F6B5C","accent":"#9FE6D8","aliases":["roth"],"wordmark":null,"published":true,"draft":null,"rev":3,"published_rev":3,"added_by":"engineer@napkin","added_at":"2026-11-12T10:00:00Z"}]}"##;
+    let s = server_with(Some(old));
+    let me = sign_in(&s, "engineer@napkin").await.unwrap();
+    assert_eq!(
+        looks(&s).await,
+        json!([{"id": "rothco", "name": "Rothco", "base": "#0F6B5C", "accent": "#9FE6D8", "aliases": ["roth"], "rev": 3}])
+    );
+    // a change and its publish without style switches write none to the store
+    patch_draft(&s, &me, "rothco", json!({"accent": "#FFFFFF", "rev": 3})).await;
+    call(
+        &s,
+        "POST",
+        "/api/admin/agencies/rothco/publish",
+        Some(&me),
+        Some(json!({"rev": 4})),
+    )
+    .await;
+    let kept: Value =
+        serde_json::from_slice(&std::fs::read(s._dir.path().join("_people/people.json")).unwrap())
+            .unwrap();
+    let a = &kept["agencies"][0];
+    assert_eq!(a["accent"], "#FFFFFF");
+    for k in ["pill", "accent_use", "surface", "accent_ink"] {
+        assert!(a.get(k).is_none(), "{k} kept: {a}");
+    }
+    let (_, v, _) = call(
+        &s,
+        "GET",
+        "/api/admin/agencies/rothco/export",
+        Some(&me),
+        None,
+    )
+    .await;
+    assert_eq!(
+        v["palette_ts"],
+        "// AGENCY_COLOURS\n  rothco: {\n    name: 'Rothco', base: '#0F6B5C', accent: '#FFFFFF',\n  },\n// AGENCY_ALIASES\n  'roth': 'rothco',"
+    );
+}
+
+// ── Passwords with the list kept (features/uat-password-sign-in.clan) ───────
+
+/// Made up for these tests; never a real secret.
+const SECRET: &str = "test-claim-secret-not-real";
+const NO_MATCH: &str = "That name and password do not match.";
+/// The password everyone chooses at their first sign-in here.
+const OWN: &str = "MyOwnPassword9";
+
+/// A password server as `NAPKIN_AUTH=local` runs it: with the people store
+/// kept as the gate (`NAPKIN_AUTH_ROSTER`, seeded from ROSTER and its claims
+/// opened, as main.rs does) when `listed`, and the claim secret when given.
+/// Also returns the accounts file, for adding accounts as an admin would.
+fn password_server(listed: bool, secret: Option<&str>) -> (Server, napkin_web::auth::Local) {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = Arc::new(AppCtx::new(
+        dir.path().to_path_buf(),
+        Arc::new(NoConfig),
+        None,
+        40,
+    ));
+    let users = dir.path().join("accounts.json");
+    let mut local = napkin_web::auth::Local::new(users.clone());
+    if listed {
+        let roster = dir.path().join("accounts.tsv");
+        std::fs::write(&roster, ROSTER).unwrap();
+        let store = dir.path().join("_people");
+        let people = napkin_web::people::People::open(store, &roster).unwrap();
+        people.open_claims().unwrap();
+        let mut gate = napkin_web::auth::Gate::new(Arc::new(people));
+        if let Some(s) = secret {
+            gate = gate.claims(s.as_bytes());
+        }
+        local = local.listed(gate);
+    }
+    let identity = napkin_web::tenant::Identity {
+        mode: napkin_web::tenant::Mode::Accounts {
+            provider: napkin_web::auth::Provider::Local(local),
+            sessions: napkin_web::auth::Sessions::new(&[9u8; 32]).unwrap(),
+        },
+        secure: false,
+    };
+    let app = napkin_web::router_with(ctx, None, Arc::new(identity));
+    (
+        Server { _dir: dir, app },
+        napkin_web::auth::Local::new(users),
+    )
+}
+
+/// A POST from the client address `ip` (as the load balancer forwards it).
+async fn post_from(
+    s: &Server,
+    uri: &str,
+    body: Value,
+    ip: &str,
+) -> (StatusCode, Value, Option<String>) {
+    let req = Request::builder()
+        .method("POST")
+        .uri(uri)
+        .header(header::CONTENT_TYPE, "application/json")
+        .header("x-forwarded-for", ip)
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let resp = s.app.clone().oneshot(req).await.unwrap();
+    let status = resp.status();
+    let cookie = resp
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .find(|v| v.starts_with("napkin_session="))
+        .map(|v| v.split(';').next().unwrap().to_string());
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        cookie,
+    )
+}
+
+async fn password_sign_in(
+    s: &Server,
+    username: &str,
+    password: &str,
+    ip: &str,
+) -> (StatusCode, Value, Option<String>) {
+    let body = json!({ "username": username, "password": password });
+    post_from(s, "/api/auth/sign-in", body, ip).await
+}
+
+/// Through the first sign-in with `temp` (blank for a claim) and choosing
+/// [`OWN`], to a session cookie.
+async fn first_sign_in(s: &Server, username: &str, temp: &str, ip: &str) -> String {
+    let (st, v, _) = password_sign_in(s, username, temp, ip).await;
+    assert_eq!(st, StatusCode::OK, "{username}: {v}");
+    assert_eq!(v["step"], "new_password", "{v}");
+    let body = json!({ "username": username, "session": v["session"], "password": OWN });
+    let (st, v, c) = post_from(s, "/api/auth/new-password", body, ip).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    c.expect("a session cookie")
+}
+
+/// engineer@napkin's account, and their session.
+async fn admin_on(s: &Server, local: &napkin_web::auth::Local) -> String {
+    local
+        .add("engineer@napkin", "Temporary-1234", Some("Shrey"))
+        .unwrap();
+    first_sign_in(s, "engineer@napkin", "Temporary-1234", "direct").await
+}
+
+fn person<'a>(list: &'a Value, id: &str) -> &'a Value {
+    list["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == id)
+        .unwrap_or_else(|| panic!("{id} not in {list}"))
+}
+
+#[tokio::test]
+async fn a_password_server_with_the_list_keeps_the_people_page_and_the_looks() {
+    let (s, local) = password_server(true, None);
+    let me = admin_on(&s, &local).await;
+    let (st, v, _) = call(&s, "GET", "/api/admin/people", Some(&me), None).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["passwords"], true);
+    assert_eq!(v["people"].as_array().unwrap().len(), 5);
+    // everyone on the list when passwords came was flagged, but the admin
+    assert_eq!(person(&v, "ann@napkin")["claimable"], true);
+    assert_eq!(person(&v, "engineer@napkin")["claimable"], false);
+    assert!(person(&v, "engineer@napkin")["claimed_at"].is_null());
+
+    // the looks, as on a roster server
+    published_rothco(&s, &me).await;
+    let v = looks(&s).await;
+    assert_eq!(v[0]["id"], "rothco");
+
+    // a roster server's page says there are no passwords, and flags nobody
+    let roster = server();
+    let them = sign_in(&roster, "engineer@napkin").await.unwrap();
+    let (_, v, _) = call(&roster, "GET", "/api/admin/people", Some(&them), None).await;
+    assert_eq!(v["passwords"], false);
+    assert!(v["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|p| p["claimable"] == false));
+}
+
+#[tokio::test]
+async fn a_password_server_without_the_list_has_no_people_page_and_no_looks() {
+    let (s, local) = password_server(false, None);
+    let me = admin_on(&s, &local).await;
+    let (st, _, _) = call(&s, "GET", "/api/admin/people", Some(&me), None).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    let (st, _, _) = call(
+        &s,
+        "POST",
+        "/api/admin/people/ann@napkin/close-claim",
+        Some(&me),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    assert_eq!(looks(&s).await, json!([]));
+}
+
+#[tokio::test]
+async fn only_a_person_active_on_the_list_signs_in_with_a_password() {
+    let (s, local) = password_server(true, None);
+    let me = admin_on(&s, &local).await;
+    local.add("ann@napkin", "Temporary-5678", None).unwrap();
+    let ann = first_sign_in(&s, "ann@napkin", "Temporary-5678", "direct").await;
+    let (st, who, _) = call(&s, "GET", "/api/session", Some(&ann), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(who["user"]["name"], "Ann Murphy", "the list's name");
+
+    // removed: the session stops, and the right password is refused
+    let gone = "/api/admin/people/ann@napkin";
+    let (st, _, _) = call(&s, "DELETE", gone, Some(&me), None).await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, _, _) = call(&s, "GET", "/api/session", Some(&ann), None).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    let (st, v, c) = password_sign_in(&s, "ann@napkin", OWN, "direct").await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    assert_eq!(v["error"], NO_MATCH);
+    assert!(c.is_none());
+
+    // an account nobody put on the list: the same words, no password step
+    local.add("visitor@napkin", "Temporary-9999", None).unwrap();
+    let (st, v, _) = password_sign_in(&s, "visitor@napkin", "Temporary-9999", "direct").await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    assert_eq!(v, json!({ "ok": false, "error": NO_MATCH }));
+}
+
+#[tokio::test]
+async fn a_flagged_person_claims_their_account_once_with_a_blank_password() {
+    let (s, local) = password_server(true, Some(SECRET));
+    let me = admin_on(&s, &local).await;
+    let temporary = napkin_web::auth::claim_password(SECRET.as_bytes(), "ann@napkin");
+    local.add("ann@napkin", &temporary, None).unwrap();
+
+    let ann = first_sign_in(&s, "ann@napkin", "", "203.0.113.9").await;
+    let (st, who, _) = call(&s, "GET", "/api/session", Some(&ann), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(who["user"]["username"], "ann@napkin");
+
+    // closed, with when and from where
+    let (_, v, _) = call(&s, "GET", "/api/admin/people", Some(&me), None).await;
+    let row = person(&v, "ann@napkin");
+    assert_eq!(row["claimable"], false);
+    assert!(row["claimed_at"].is_string());
+    assert_eq!(row["claim_ip"], "203.0.113.9");
+
+    // once only; their own password from now on
+    let (st, v, _) = password_sign_in(&s, "ann@napkin", "", "203.0.113.9").await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    assert_eq!(v["error"], NO_MATCH);
+    let (st, _, c) = password_sign_in(&s, "ann@napkin", OWN, "direct").await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(c.is_some());
+}
+
+#[tokio::test]
+async fn a_blank_password_claims_nothing_for_anyone_not_flagged() {
+    let (s, local) = password_server(true, Some(SECRET));
+    let me = admin_on(&s, &local).await;
+    let claim = |id: &str| napkin_web::auth::claim_password(SECRET.as_bytes(), id);
+
+    // added after passwords came: never flagged
+    let (st, v, _) = call(
+        &s,
+        "POST",
+        "/api/admin/people",
+        Some(&me),
+        Some(json!({"name": "Shaunagh Kelly", "agency": "napkin"})),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "{v}");
+    assert_eq!(v["claimable"], false);
+    local
+        .add("shaunagh@napkin", &claim("shaunagh@napkin"), None)
+        .unwrap();
+    // not on the list at all
+    local
+        .add("visitor@napkin", &claim("visitor@napkin"), None)
+        .unwrap();
+    for who in ["shaunagh@napkin", "visitor@napkin"] {
+        let (st, v, _) = password_sign_in(&s, who, "", "direct").await;
+        assert_eq!(st, StatusCode::UNAUTHORIZED, "{who}");
+        assert_eq!(v, json!({ "ok": false, "error": NO_MATCH }), "{who}");
+    }
+
+    // flagged, but the server has no claim secret
+    let (s, local) = password_server(true, None);
+    let temp = claim("ann@napkin");
+    local.add("ann@napkin", &temp, None).unwrap();
+    let (st, v, _) = password_sign_in(&s, "ann@napkin", "", "direct").await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    assert_eq!(v["error"], NO_MATCH);
+}
+
+#[tokio::test]
+async fn an_admin_closes_a_claim_by_hand() {
+    let (s, local) = password_server(true, Some(SECRET));
+    let me = admin_on(&s, &local).await;
+    let temporary = napkin_web::auth::claim_password(SECRET.as_bytes(), "sai@napkin");
+    local.add("sai@napkin", &temporary, None).unwrap();
+    let close = "/api/admin/people/sai@napkin/close-claim";
+
+    let (st, v, _) = call(&s, "POST", close, Some(&me), None).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["id"], "sai@napkin");
+    assert_eq!(v["claimable"], false);
+    assert_eq!(v["claim_closed_by"], "engineer@napkin");
+    assert!(v["claimed_at"].is_string());
+    let (st, v, _) = password_sign_in(&s, "sai@napkin", "", "direct").await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    assert_eq!(v["error"], NO_MATCH);
+
+    let (st, v, _) = call(&s, "POST", close, Some(&me), None).await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    assert_eq!(v["error"], "sai@napkin has no open claim.");
+    let (st, v, _) = call(
+        &s,
+        "POST",
+        "/api/admin/people/nobody@napkin/close-claim",
+        Some(&me),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    assert_eq!(v["error"], "nobody@napkin is not on the list.");
+
+    // only an admin
+    local.add("ann@napkin", "Temporary-5678", None).unwrap();
+    let ann = first_sign_in(&s, "ann@napkin", "Temporary-5678", "direct").await;
+    let (st, _, _) = call(
+        &s,
+        "POST",
+        "/api/admin/people/plu@pluto/close-claim",
+        Some(&ann),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn ten_refused_tries_lock_that_account_from_that_address_only() {
+    let (s, local) = password_server(true, None);
+    local.add("ann@napkin", "Temporary-5678", None).unwrap();
+    let (here, there) = ("198.51.100.4", "198.51.100.5");
+    for i in 0..10 {
+        let (st, _, _) = password_sign_in(&s, "ann@napkin", "Wrong-password-1", here).await;
+        assert_eq!(st, StatusCode::UNAUTHORIZED, "try {i}");
+    }
+    let wait = json!({ "ok": false, "error": "Too many tries. Wait a few minutes and try again." });
+    // even the right password, from that address
+    let (st, v, _) = password_sign_in(&s, "ann@napkin", "Temporary-5678", here).await;
+    assert_eq!((st, &v), (StatusCode::TOO_MANY_REQUESTS, &wait));
+    // from another address ann still signs in, and others still can from this one
+    let (st, v, _) = password_sign_in(&s, "ann@napkin", "Temporary-5678", there).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["step"], "new_password");
+    let (st, _, _) = password_sign_in(&s, "plu@pluto", "Anything-123", here).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn starting_a_claim_is_not_a_refused_try() {
+    let (s, local) = password_server(true, Some(SECRET));
+    let temp = napkin_web::auth::claim_password(SECRET.as_bytes(), "ann@napkin");
+    local.add("ann@napkin", &temp, None).unwrap();
+    // more claim starts from one address than the limit allows refusals
+    for i in 0..12 {
+        let (st, v, _) = password_sign_in(&s, "ann@napkin", "", "198.51.100.4").await;
+        assert_eq!(st, StatusCode::OK, "start {i}: {v}");
+        assert_eq!(v["step"], "new_password", "start {i}");
+    }
+}
+
+#[tokio::test]
+async fn the_sign_in_card_is_told_whether_a_blank_password_can_claim() {
+    let asked = |s: Server| async move {
+        let (st, v, _) = call(&s, "GET", "/api/session", None, None).await;
+        assert_eq!(st, StatusCode::UNAUTHORIZED);
+        assert_eq!(v["signin"], true);
+        (v["password"].clone(), v["claims"].clone())
+    };
+    let (s, _) = password_server(true, Some(SECRET));
+    assert_eq!(asked(s).await, (json!(true), json!(true)));
+    let (s, _) = password_server(true, None);
+    assert_eq!(asked(s).await, (json!(true), json!(false)));
+    let (s, _) = password_server(false, Some(SECRET));
+    assert_eq!(asked(s).await, (json!(true), json!(false)));
+    assert_eq!(asked(server()).await, (json!(false), json!(false)));
+}
+
+#[tokio::test]
+async fn a_claim_in_flight_ends_when_the_person_is_removed() {
+    let (s, local) = password_server(true, Some(SECRET));
+    let me = admin_on(&s, &local).await;
+    let temp = napkin_web::auth::claim_password(SECRET.as_bytes(), "ann@napkin");
+    local.add("ann@napkin", &temp, None).unwrap();
+    let (st, v, _) = password_sign_in(&s, "ann@napkin", "", "direct").await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let session = v["session"].clone();
+
+    let gone = "/api/admin/people/ann@napkin";
+    let (st, _, _) = call(&s, "DELETE", gone, Some(&me), None).await;
+    assert_eq!(st, StatusCode::OK);
+    let body = json!({ "username": "ann@napkin", "session": session, "password": OWN });
+    let (st, v, c) = post_from(&s, "/api/auth/new-password", body, "direct").await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    assert_eq!(v["error"], NO_MATCH);
+    assert!(c.is_none());
+}
+
+#[tokio::test]
+async fn closing_a_claim_needs_a_session() {
+    let (s, _) = password_server(true, Some(SECRET));
+    let close = "/api/admin/people/ann@napkin/close-claim";
+    let (st, v, _) = call(&s, "POST", close, None, None).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    assert_eq!(v["signin"], true);
+}

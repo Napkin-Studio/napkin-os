@@ -62,11 +62,34 @@ pub struct ClientRecord {
     /// When it was archived; absent while it is live.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archived_at: Option<String>,
+    /// The `document_id` of the client's default Brand Clan
+    /// (`docs/contracts/brand-clan.md` section 3); new work starts on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_brand_clan: Option<String>,
+    /// Whether this client's Ideation ideas may be written by Claude Fable 5.2, which on Bedrock runs only in a
+    /// project whose prompts AWS may keep for review (features/ideation-fable-consent.clan). Absent: on (owner,
+    /// 2026-12-06). Off: Opus 5.5 writes them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fable: Option<ModelConsent>,
+}
+
+/// A client's model setting as someone last set it.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ModelConsent {
+    pub on: bool,
+    /// The actor who set it (`human:<id>`).
+    pub by: String,
+    pub at: String,
 }
 
 impl ClientRecord {
     pub fn is_archived(&self) -> bool {
         self.archived_at.is_some()
+    }
+
+    /// Whether Fable may write this client's Ideation ideas: on unless someone turned it off.
+    pub fn fable_on(&self) -> bool {
+        self.fable.as_ref().map_or(true, |f| f.on)
     }
 
     /// What goes into a document's manifest.
@@ -84,6 +107,8 @@ pub struct ClientPatch {
     pub name: Option<String>,
     pub initials: Option<String>,
     pub material: Option<String>,
+    /// Ideation's ideas by Claude Fable 5.2 for this client (see [`ClientRecord::fable`]); recorded with who and when.
+    pub fable: Option<bool>,
 }
 
 /// What [`adopt`] did.
@@ -106,7 +131,7 @@ struct Registry {
 /// is a few hundred bytes and written by a person clicking.
 static WRITE: Mutex<()> = Mutex::new(());
 
-fn registry_id(store: &dyn DocStore) -> HostResult<DocId> {
+pub(crate) fn registry_id(store: &dyn DocStore) -> HostResult<DocId> {
     store.home(REGISTRY_TAG)
 }
 
@@ -183,11 +208,7 @@ fn rebuilt(clan: &ClanFile, data: Vec<u8>, _actor: &str) -> HostResult<Vec<u8>> 
     manifest.next_revision();
     manifest.updated_at = chrono::Utc::now().to_rfc3339();
     let mut b = ClanBuilder::new(manifest);
-    for (path, bytes) in clan.read_all_entries()? {
-        if path != "manifest.yaml" && path != DATA {
-            b.add_entry(path, bytes);
-        }
-    }
+    b.carry(clan, |path| path != DATA)?;
     b.add_entry(DATA, data);
     Ok(b.build()?)
 }
@@ -332,6 +353,8 @@ fn new_record(reg: &Registry, ctx: &Ctx, name: &str, material: Option<&str>) -> 
         owner: ctx.actor.as_str().to_string(),
         created_at: chrono::Utc::now().to_rfc3339(),
         archived_at: None,
+        default_brand_clan: None,
+        fable: None,
     }
 }
 
@@ -377,6 +400,13 @@ pub fn update_client(
     }
     if let Some(m) = patch.material {
         c.material = m;
+    }
+    if let Some(on) = patch.fable {
+        c.fable = Some(ModelConsent {
+            on,
+            by: ctx.actor.as_str().to_string(),
+            at: chrono::Utc::now().to_rfc3339(),
+        });
     }
     let out = c.clone();
     write_registry(store, &reg, base, ctx.actor.as_str())?;
@@ -456,7 +486,23 @@ pub fn adopt(store: &dyn DocStore, ctx: &Ctx, names: &[String]) -> HostResult<Ad
         write_registry(store, &reg, base, ctx.actor.as_str())?;
     }
     let mut linked = 0;
-    for doc in store.documents() {
+    // With a catalog, only the documents whose card says they name a chosen
+    // client are read; each is checked again from its bytes below.
+    let docs: Vec<DocId> = match crate::library::ready_catalog(store) {
+        Some(cat) => cat
+            .cards()
+            .into_iter()
+            .filter(|c| c.client.is_none())
+            .filter(|c| {
+                c.legacy_name
+                    .as_ref()
+                    .is_some_and(|l| chosen.iter().any(|ch| name_key(&ch.name) == name_key(l)))
+            })
+            .map(|c| c.id())
+            .collect(),
+        None => store.documents(),
+    };
+    for doc in docs {
         let Ok(bytes) = store.read(&doc) else {
             continue;
         };
@@ -493,29 +539,37 @@ pub fn legacy_names(store: &dyn DocStore) -> HostResult<Vec<(String, usize)>> {
         .map(|c| name_key(&c.name))
         .collect();
     let mut counts: std::collections::BTreeMap<String, (String, usize)> = Default::default();
-    for doc in store.documents() {
-        let Ok(bytes) = store.read(&doc) else {
-            continue;
-        };
-        let Ok(clan) = ClanFile::from_bytes(bytes) else {
-            continue;
-        };
-        if clan.manifest().client.is_some() {
+    let names: Vec<String> = match crate::library::ready_catalog(store) {
+        Some(cat) => cat
+            .cards()
+            .into_iter()
+            .filter(|c| c.client.is_none())
+            .filter_map(|c| c.legacy_name.clone())
+            .collect(),
+        None => store
+            .documents()
+            .into_iter()
+            .filter_map(|doc| {
+                let clan = ClanFile::from_bytes(store.read(&doc).ok()?).ok()?;
+                if clan.manifest().client.is_some() {
+                    return None;
+                }
+                legacy_name(&clan)
+            })
+            .collect(),
+    };
+    for name in names {
+        let key = name_key(&name);
+        if known.contains(&key) {
             continue;
         }
-        if let Some(name) = legacy_name(&clan) {
-            let key = name_key(&name);
-            if known.contains(&key) {
-                continue;
-            }
-            let seen = counts.entry(key).or_insert((name.clone(), 0));
-            // Of several spellings the first in sort order is offered, so the
-            // answer does not depend on the order the store lists documents.
-            if name < seen.0 {
-                seen.0 = name;
-            }
-            seen.1 += 1;
+        let seen = counts.entry(key).or_insert((name.clone(), 0));
+        // Of several spellings the first in sort order is offered, so the
+        // answer does not depend on the order the store lists documents.
+        if name < seen.0 {
+            seen.0 = name;
         }
+        seen.1 += 1;
     }
     let mut out: Vec<(String, usize)> = counts.into_values().collect();
     out.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
@@ -536,4 +590,25 @@ pub fn legacy_offer(store: &dyn DocStore) -> HostResult<Vec<LegacyName>> {
         .into_iter()
         .map(|(name, documents)| LegacyName { name, documents })
         .collect())
+}
+
+/// Set (or clear) the client's default Brand Clan: one write to the registry.
+/// The caller has checked that the document is a Brand Clan of this client.
+pub fn set_default_brand_clan(
+    store: &dyn DocStore,
+    ctx: &Ctx,
+    id: &str,
+    document_id: Option<&str>,
+) -> HostResult<ClientRecord> {
+    let _guard = WRITE.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut reg, base) = read_registry(store)?;
+    let c = reg
+        .clients
+        .iter_mut()
+        .find(|c| c.id == id)
+        .ok_or_else(|| HostError::not_found(format!("no such client: {id}")))?;
+    c.default_brand_clan = document_id.map(String::from);
+    let out = c.clone();
+    write_registry(store, &reg, base, ctx.actor.as_str())?;
+    Ok(out)
 }

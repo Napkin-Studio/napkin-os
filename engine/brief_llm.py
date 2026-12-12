@@ -8,9 +8,10 @@ Everything between a pipeline stage and a model's reply lives here:
   model routes              ROUTES / ROUTE_EFFORT / route_models: each call names its job and
                             the job picks [model, fallback]; a judge never runs on its writer
                             (ADR 0011)
-  transports                _chat_anthropic (API key), _chat_claude_cli (the Claude Code
-                            login, `claude -p`), _chat_openai_compatible (NIM, Groq, Cerebras,
-                            Gemini, OpenAI, Ollama); BRIEF_CLAUDE_TRANSPORT picks api | cli | auto
+  transports                _chat_anthropic (the Messages API: the key, or, locally, the one
+                            local model backend that ANTHROPIC_BASE_URL points at, answered by
+                            `claude -p` on the developer's login: scripts/model-local),
+                            _chat_openai_compatible (NIM, Groq, Cerebras, Gemini, OpenAI, Ollama)
   calls                     _call_link (one link), _json_call (a chain walk that must return
                             JSON: retries, truncation, refusals, accept checks), _chat (text)
   JSON readers              _loads_lenient (whole-object or salvaging)
@@ -220,8 +221,8 @@ class _NoEvidence(RuntimeError):
 
 
 class NoClaudeAvailable(RuntimeError):
-    """The chain is Claude-only and no route to Claude exists (no API key for transport
-    api, no `claude` CLI for transport cli). Raised by run() before any call, so a brief is
+    """The chain is Claude-only and no route to Claude exists (no ANTHROPIC_API_KEY: the real
+    key, or `local` from scripts/model-local's env). Raised by run() before any call, so a brief is
     never quietly written by another model (Sai, 2026-09-25), and at the end of a run in
     which not one Claude call answered, so a heuristic brief is never returned as normal."""
 
@@ -386,11 +387,126 @@ _ANTHROPIC_CLIENTS: dict = {}
 _ANTHROPIC_CLIENTS_LOCK = threading.Lock()
 
 
+def _bedrock_on() -> bool:
+    """NAPKIN_MODEL_API=bedrock: `anthropic:` links go to Claude in Amazon Bedrock with the AWS
+    credentials of the task role (no API key). Unset or `anthropic`: today's behaviour."""
+    return os.environ.get("NAPKIN_MODEL_API", "").strip().lower() == "bedrock"
+
+
+_BEDROCK_ALIASES: "dict | None" = None
+
+
+def _bedrock_aliases() -> dict:
+    """Anthropic model id -> Bedrock inference-profile id, from the table the middleware uses
+    (server/napkin/model_routes.py ALIASES, stdlib only; the deck image copies that file to the
+    same relative place), so a model id is mapped in one place. An id not in it is sent as is."""
+    global _BEDROCK_ALIASES
+    if _BEDROCK_ALIASES is None:
+        import importlib.util
+        from pathlib import Path
+        path = Path(__file__).resolve().parent.parent / "server" / "napkin" / "model_routes.py"
+        spec = importlib.util.spec_from_file_location("_napkin_model_routes", path)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod   # its dataclasses look their module up here
+        spec.loader.exec_module(mod)
+        _BEDROCK_ALIASES = {v["anthropic"]: v["bedrock"] for v in mod.ALIASES.values()}
+    return _BEDROCK_ALIASES
+
+
+def bedrock_model_id(model) -> str:
+    """The Bedrock id for an Anthropic model id (an id with no mapping is returned unchanged)."""
+    return _bedrock_aliases().get(str(model), model)
+
+
+class _BedrockMessages:
+    """messages.create with the model id mapped to its inference profile, so every caller that
+    holds the client (the stages, the Haiku look in prod_picker) names models the one way."""
+
+    def __init__(self, messages):
+        self._m = messages
+
+    def create(self, *a, **kw):
+        if "model" in kw:
+            kw["model"] = bedrock_model_id(kw["model"])
+        return self._m.create(*a, **kw)
+
+    def __getattr__(self, name):
+        return getattr(self._m, name)
+
+
+class _BedrockClient:
+    def __init__(self, client):
+        self._c = client
+        self.messages = _BedrockMessages(client.messages)
+
+    def with_options(self, **kw):
+        """The SDK's per-call copy (timeout, max_retries), still mapping model ids: __getattr__ would hand back a bare client."""
+        return _BedrockClient(self._c.with_options(**kw))
+
+    def __getattr__(self, name):
+        return getattr(self._c, name)
+
+
+_CALL_OPTS_TL = threading.local()   # the SDK options a caller set for this thread's Anthropic calls (call_options)
+
+
+class call_options:
+    """``with call_options(timeout=600, max_retries=0):`` gives this thread's Anthropic calls those SDK options (a per-call copy of the
+    shared client, the pool kept). Only the Deck Maker's stages set it (engine/deck/stages.py: a bounded timeout, and the engine's own
+    retry in _json_call instead of the SDK's, so the worst case is known). Nobody else does: every other caller, the Brief tool among them,
+    keeps the SDK's own defaults, unchanged."""
+
+    def __init__(self, **opts):
+        self.opts = {k: v for k, v in opts.items() if v is not None}
+
+    def __enter__(self):
+        self.prev = getattr(_CALL_OPTS_TL, "opts", None)
+        _CALL_OPTS_TL.opts = self.opts or None
+        return self
+
+    def __exit__(self, *exc):
+        _CALL_OPTS_TL.opts = self.prev
+        return False
+
+
+#: HTTP statuses worth the same call again: request timeout, conflict, rate limit, and every 5xx (529 is Anthropic's 'overloaded').
+_TRANSIENT_STATUS = (408, 409, 429)
+
+
+def _is_transient(e: BaseException) -> bool:
+    """A transport fault that the same call may well survive a moment later: a timeout, a dropped connection, an HTTP 408/409/429 or 5xx.
+    A refusal, a cut-off reply, an auth or a bad-request error is not: the same call would get the same answer."""
+    if isinstance(e, (_Truncated, _Refused, _RateLimited)):
+        return False
+    if isinstance(e, (TimeoutError, ConnectionError)):
+        return True
+    name = type(e).__name__
+    if name in ("APITimeoutError", "APIConnectionError", "ReadTimeout", "ConnectTimeout", "RemoteProtocolError", "InternalServerError",
+                "OverloadedError", "ServiceUnavailableError"):
+        return True
+    status = getattr(e, "status_code", None) or getattr(getattr(e, "response", None), "status_code", None)
+    try:
+        status = int(status) if status is not None else None
+    except (TypeError, ValueError):
+        status = None
+    return status is not None and (status in _TRANSIENT_STATUS or status >= 500)
+
+
 def _anthropic_client():
     """One Anthropic SDK client per (SDK class, API key), reused across calls: a client per
     call rebuilt the HTTP connection pool and TLS session every time (audit BW16). Keyed on
-    the class too, so a test's fake SDK never meets a cached real client."""
+    the class too, so a test's fake SDK never meets a cached real client.
+    With NAPKIN_MODEL_API=bedrock it is an AnthropicBedrock client (region NAPKIN_MODEL_REGION,
+    AWS credentials from the environment) whose calls map model ids to inference profiles."""
     import anthropic
+    if _bedrock_on():
+        region = os.environ.get("NAPKIN_MODEL_REGION", "").strip() or None
+        k = (anthropic.AnthropicBedrock, "bedrock", region)
+        with _ANTHROPIC_CLIENTS_LOCK:
+            if k not in _ANTHROPIC_CLIENTS:
+                kw = {"aws_region": region} if region else {}
+                _ANTHROPIC_CLIENTS[k] = _BedrockClient(anthropic.AnthropicBedrock(**kw))
+            return _ANTHROPIC_CLIENTS[k]
     key = os.environ["ANTHROPIC_API_KEY"]
     k = (anthropic.Anthropic, key)
     with _ANTHROPIC_CLIENTS_LOCK:
@@ -413,11 +529,20 @@ def _chat_anthropic(user, system=None, max_tokens=None, schema=None, model=None)
     client = _anthropic_client()
     _stats_call(f"anthropic:{model or model_for('anthropic')}", len(system or DEFAULT_SYSTEM) + len(user))
     kw = {}
+    opts = getattr(_CALL_OPTS_TL, "opts", None)   # set only by a caller that asked (call_options: the deck stages); else the SDK defaults
+    if opts:
+        wo = getattr(client, "with_options", None)
+        if callable(wo):
+            client = wo(**opts)
+        elif "timeout" in opts:
+            kw["timeout"] = opts["timeout"]
     if schema:
         kw["output_config"] = {"format": {"type": "json_schema", "schema": schema}}
     effort = getattr(_EFFORT_TL, "effort", None)
     if effort and _thinking_headroom(model):          # effort exists only on thinking models
         kw.setdefault("output_config", {})["effort"] = effort
+    if project_headers():
+        kw["extra_headers"] = project_headers()
     # max_tokens was hardcoded at 4000, which ignored every caller's ceiling — a judge
     # call asking for 500 was allocated 4000.
     # `model` is the chain link's model. Before 2026-09-24 this always sent
@@ -558,24 +683,6 @@ def _model_chain(model=None) -> list:
     return live or chain
 
 
-# BRIEF_CLAUDE_TRANSPORT=cli sends every `anthropic:` link through the Claude Code CLI
-# (`claude -p`, the logged-in Claude Code account) instead of the API key — the route
-# serve.py already uses for the mock agent. Chains, model pins, labels and pricing are
-# unchanged, so a run is comparable with an API run; only the transport differs. Parity
-# with the API path: no tools, one turn, no session file, no user/project settings or MCP
-# servers; thinking off for models that do not think by default on the API (Opus 4.6), and
-# the API's default effort for those that do (Opus 5.5 medium, others high); the caller's
-# max_tokens (plus the same thinking headroom) as the output cap.
-CLI_TIMEOUT_S = float(os.environ.get("BRIEF_CLI_TIMEOUT", "240"))
-# A --json-schema call answers through Claude Code's structured-output tool, which takes a
-# turn of its own, and takes another when its first reply does not match the schema. At
-# --max-turns 1 such a call ended "claude CLI failed (exit 1)" with stop_reason tool_use
-# (2026-09-28: 2 of 3 judge rounds lost, a synthesis pushed to its fallback). With no
-# other tools offered (--tools ""), extra turns can only be structured-output attempts.
-CLI_SCHEMA_TURNS = "3"
-_CLI_DEFAULT_EFFORT = {"claude-opus-5-5": "medium"}
-
-
 # ---------------------------------------------------------------------------
 # Model routes (Sai, 2026-09-26; ADR 0011). Each call names its JOB, and the job picks
 # the model: one model everywhere forced one trade-off everywhere (Opus 4.6 invents
@@ -602,6 +709,60 @@ ROUTE_EFFORT = {"hero_judge": "low", "judge": "low", "mechanical": "low", "synth
 GROUNDED_FIELDS = ("reasons_to_believe", "desired_response")
 HERO_FIELDS = ("insight", "smp")
 _EFFORT_TL = threading.local()       # the effort of the call in flight on this thread
+_PINNED_EFFORT_TL = threading.local()  # the effort a caller set for its pinned-model calls (pinned_effort)
+
+
+class pinned_effort:
+    """`with pinned_effort("high"):` gives this thread's pinned-model calls (model= with no route) that
+    effort on a thinking model; routed calls keep ROUTE_EFFORT. The Deck Maker's stages set theirs this
+    way (engine/deck/stages.py). It replaced BRIEF_CLI_EFFORT, which only the removed claude -p transport
+    read (features/model-mock.clan: one local model backend, scripts/model-local)."""
+
+    def __init__(self, effort):
+        """The effort to use, or None for the model's own default."""
+        self.effort = effort
+
+    def __enter__(self):
+        """Set it for this thread, keeping any outer one."""
+        self.prev = getattr(_PINNED_EFFORT_TL, "effort", None)
+        _PINNED_EFFORT_TL.effort = self.effort
+        return self
+
+    def __exit__(self, *exc):
+        """Put the outer one back."""
+        _PINNED_EFFORT_TL.effort = self.prev
+        return False
+
+
+_PROJECT_TL = threading.local()  # the Bedrock project a caller set for this thread's calls (pinned_project)
+#: The header a Bedrock invocation names its project in (bedrock-runtime InvokeModel projectIdentifier).
+BEDROCK_PROJECT_HEADER = "X-Amzn-Bedrock-ProjectIdentifier"
+
+
+class pinned_project:
+    """`with pinned_project("napkin-fable"):` sends this thread's Anthropic-link calls to that Bedrock project (a workload
+    boundary with its own data-retention mode), as the X-Amzn-Bedrock-ProjectIdentifier header. Only on Bedrock
+    (NAPKIN_MODEL_API=bedrock): the Anthropic API and the local model backend have no projects, and are sent nothing.
+    Ideation's idea stages set it for a client whose ideas may use Fable (features/ideation-fable-consent.clan)."""
+
+    def __init__(self, project):
+        """The project id or ARN, or None for the account's default project."""
+        self.project = project
+
+    def __enter__(self):
+        self.prev = getattr(_PROJECT_TL, "project", None)
+        _PROJECT_TL.project = self.project
+        return self
+
+    def __exit__(self, *exc):
+        _PROJECT_TL.project = self.prev
+        return False
+
+
+def project_headers() -> dict:
+    """The project header for the call in flight on this thread: on Bedrock with a project pinned, else none."""
+    p = getattr(_PROJECT_TL, "project", None)
+    return {BEDROCK_PROJECT_HEADER: p} if p and _bedrock_on() else {}
 
 
 def routes_active() -> bool:
@@ -639,176 +800,25 @@ def model_routes() -> dict:
     return {r: route_models(r) for r in ROUTES} if routes_active() else {}
 
 
-# Set once `auto` has switched this process to the CLI (credit/auth failure on the API).
-# The switch expires after CLI_FALLBACK_TTL_S so a server re-checks the API instead of
-# staying on the slower CLI until restart after one auth hiccup (audit critic-G11).
-_CLI_FALLBACK = {"on": False, "since": 0.0}
-_CLI_FALLBACK_LOCK = threading.Lock()
-CLI_FALLBACK_TTL_S = float(os.environ.get("BRIEF_CLI_FALLBACK_TTL", "600"))
-
-
-def _switch_to_cli(reason: str) -> None:
-    """Move every later `anthropic:` call in this process to the CLI (transport `auto`)
-    for CLI_FALLBACK_TTL_S seconds, announcing it once on stderr. Idempotent and
-    thread-safe: parallel calls that fail at the same moment switch once and print once."""
-    import time
-    with _CLI_FALLBACK_LOCK:
-        if _cli_fallback_active():
-            return
-        _CLI_FALLBACK["on"] = True
-        _CLI_FALLBACK["since"] = time.monotonic()
-    print(f"[!] BRIEF_CLAUDE_TRANSPORT=auto: the API key cannot be used ({reason}); "
-          f"this process continues on the Claude Code CLI for {int(CLI_FALLBACK_TTL_S)} s, "
-          f"then re-tries the API.", file=sys.stderr)
-
-
-def _cli_fallback_active() -> bool:
-    """True while an `auto` switch to the CLI is in force (set and younger than the TTL)."""
-    import time
-    if not _CLI_FALLBACK.get("on"):
-        return False
-    if time.monotonic() - float(_CLI_FALLBACK.get("since") or 0.0) > CLI_FALLBACK_TTL_S:
-        _CLI_FALLBACK["on"] = False
-        return False
-    return True
-
-
-def _claude_transport() -> str:
-    """The transport for `anthropic:` links, from BRIEF_CLAUDE_TRANSPORT:
-      api   the API key (the default; unchanged behaviour),
-      cli   the Claude Code CLI (`claude -p`, the logged-in account),
-      auto  the API, switching this process to the CLI on a credit or auth failure, or
-            straight away when no ANTHROPIC_API_KEY is set but `claude` is installed.
-    Anything else reads as 'api', so a typo never silently moves traffic."""
-    t = os.environ.get("BRIEF_CLAUDE_TRANSPORT", "").strip().lower()
-    return t if t in ("api", "cli", "auto") else "api"
-
-
-def _api_account_failure(exc: Exception) -> bool:
-    """True when an API error means the KEY cannot be used (no credit, bad or missing key),
-    as opposed to a transient or request error that the next chain link should handle."""
-    name, msg = exc.__class__.__name__, str(exc)
-    return (name in ("AuthenticationError", "PermissionDeniedError")
-            or (name == "BadRequestError" and "credit balance" in msg.lower())
-            or isinstance(exc, KeyError) and "ANTHROPIC_API_KEY" in msg)
-
-
 def transport_used() -> str:
-    """What `anthropic:` links actually ran on in this process: 'api', 'cli', or
-    'api→cli' once `auto` has switched. Written into run outputs so API and Claude Code
-    runs are never compared as if they were the same thing."""
-    t = _claude_transport()
-    if t == "auto":
-        return "api→cli" if _cli_fallback_active() else "api"
-    return t
-
-
-_CLI_WORKDIR: str | None = None
-
-
-def _cli_workdir() -> str:
-    """The folder every `claude -p` call runs in: an empty temp folder made once per
-    process. Claude Code adds context about the folder it starts in, and from ~ (used until
-    2026-09-29) that included the home folder's auto-memory (MEMORY.md with personal notes),
-    about 110 input tokens on every brief call and text the brief has no business seeing
-    (audit N7, measured through a logging proxy). What remains cannot be switched off without
-    --bare, which needs an API key: a billing line, an Agent SDK identity line, the folder,
-    platform, model name, account email and date, about 375 tokens a call."""
-    global _CLI_WORKDIR
-    if _CLI_WORKDIR is None or not os.path.isdir(_CLI_WORKDIR):
-        import tempfile
-        _CLI_WORKDIR = tempfile.mkdtemp(prefix="napkin-engine-cli-")
-    return _CLI_WORKDIR
-
-
-def _chat_claude_cli(user, system=None, max_tokens=None, schema=None, model=None):
-    """The Anthropic link over the Claude Code CLI: one `claude -p` call, prompt on stdin.
-
-    Returns the reply text (for a `schema` call, the CLI's validated structured output
-    re-serialised as JSON, so _json_call parses it the same way). Raises _RateLimited when
-    the account's usage limit is hit and RuntimeError on any other failure, so the chain
-    advances exactly as it does for an API error. Usage is recorded under the same
-    `anthropic:<model>` label as the API path, with the CLI's own token counts."""
-    import shutil
-    import subprocess
-    model = model or model_for("anthropic")
-    if not shutil.which("claude"):
-        raise RuntimeError("claude CLI not on PATH (BRIEF_CLAUDE_TRANSPORT=cli)")
-    _stats_call(f"anthropic:{model}", len(system or DEFAULT_SYSTEM) + len(user))
-    cmd = ["claude", "-p", "--model", model, "--system-prompt", system or DEFAULT_SYSTEM,
-           "--tools", "", "--max-turns", CLI_SCHEMA_TURNS if schema else "1", "--output-format", "json",
-           "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config"]
-    env = {**os.environ,
-           "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(int(max_tokens or MAXTOK_EXTRACT) + _thinking_headroom(model))}
-    if _thinking_headroom(model):
-        cmd += ["--effort", os.environ.get("BRIEF_CLI_EFFORT") or getattr(_EFFORT_TL, "effort", None)
-                or _CLI_DEFAULT_EFFORT.get(model, "high")]
-    else:
-        env["MAX_THINKING_TOKENS"] = "0"          # the API path does not think on these models
-    if schema:
-        cmd += ["--json-schema", json.dumps(schema)]
-    # The CLI must not inherit an API key: with one set it bills the key (which may have no
-    # credit) instead of the logged-in account this transport exists to use.
-    env.pop("ANTHROPIC_API_KEY", None)
-    try:
-        proc = subprocess.run(cmd, input=user, capture_output=True, text=True,
-                              timeout=CLI_TIMEOUT_S, env=env, cwd=_cli_workdir())
-    except subprocess.TimeoutExpired as e:
-        raise RuntimeError(f"claude CLI timed out after {CLI_TIMEOUT_S:.0f}s") from e
-    try:
-        env_out = json.loads(proc.stdout or "{}")
-    except json.JSONDecodeError:
-        env_out = {}
-    if proc.returncode != 0 or env_out.get("is_error") or env_out.get("subtype") not in (None, "success"):
-        detail = str(env_out.get("result") or proc.stderr or proc.stdout or "")[:300]
-        if re.search(r"usage limit|rate limit|429|overloaded", detail, re.I):
-            raise _RateLimited(f"claude CLI: {detail}")
-        raise RuntimeError(f"claude CLI failed (exit {proc.returncode}): {detail}")
-    so = env_out.get("structured_output")
-    text = json.dumps(so, ensure_ascii=False) if (schema and so is not None) else str(env_out.get("result") or "")
-    u = env_out.get("usage") or {}
-    # Cache reads and writes are recorded apart from the uncached input: they are priced
-    # differently (reads at 0.1x), and folding them into prompt_tokens overstated CLI runs
-    # by ~35-40% (audit BW13/CC9).
-    _stats_usage({"prompt_tokens": int(u.get("input_tokens") or 0),
-                  "completion_tokens": int(u.get("output_tokens") or 0),
-                  "cache_read_tokens": int(u.get("cache_read_input_tokens") or 0),
-                  "cache_creation_tokens": int(u.get("cache_creation_input_tokens") or 0)}, len(text))
-    stop = env_out.get("stop_reason")
-    if stop == "max_tokens" or re.search(r"exceeded .*output token", text[:200], re.I):
-        _stats_bump("truncations")
-        raise _Truncated(f"claude-cli:{model}: reply hit the output cap")
-    if stop == "refusal":
-        _stats_bump("refusals")
-        raise _Refused(f"claude-cli:{model}: the model declined")
-    if not text:
-        print(f"[i] claude-cli:{model} returned no text (stop_reason={stop or '?'}); next link…",
-              file=sys.stderr)
-    return text
+    """Where `anthropic:` links go in this process: 'local' when ANTHROPIC_BASE_URL is a loopback
+    URL (the one local model backend, scripts/model-local, answered by Claude Code on the
+    developer's login), else 'api'. Written into run outputs so local and API runs are never
+    compared as if they were the same thing."""
+    from urllib.parse import urlsplit
+    url = os.environ.get("ANTHROPIC_BASE_URL", "").strip()
+    host = (urlsplit(url).hostname or "") if url else ""
+    return "local" if host in ("localhost", "::1") or host.startswith("127.") else "api"
 
 
 def _call_link(provider: str, model: str, user, system=None, max_tokens=None,
                json_mode=False, schema=None) -> "str | None":
     """Call exactly ONE (provider, model) link. Raises on failure so the chain advances.
-    An `anthropic` link goes over the API or the Claude Code CLI per BRIEF_CLAUDE_TRANSPORT
-    (see _claude_transport and _chat_claude_cli)."""
+    An `anthropic` link goes over the Messages API (_chat_anthropic): the key, or the local
+    model backend when ANTHROPIC_BASE_URL points at it."""
     if provider == "anthropic":
-        kw = dict(system=system, max_tokens=max_tokens, schema=schema if json_mode else None, model=model)
-        t = _claude_transport()
-        if t == "cli" or (t == "auto" and _cli_fallback_active()):
-            return _chat_claude_cli(user, **kw)
-        if t == "auto" and not os.environ.get("ANTHROPIC_API_KEY"):
-            import shutil
-            if shutil.which("claude"):
-                _switch_to_cli("no ANTHROPIC_API_KEY set")
-                return _chat_claude_cli(user, **kw)
-        try:
-            return _chat_anthropic(user, **kw)
-        except Exception as e:
-            if t == "auto" and _api_account_failure(e):
-                _switch_to_cli(f"{e.__class__.__name__}: {str(e)[:120]}")
-                return _chat_claude_cli(user, **kw)
-            raise
+        return _chat_anthropic(user, system=system, max_tokens=max_tokens,
+                               schema=schema if json_mode else None, model=model)
     cfg = PROVIDERS.get(provider)
     if not cfg:
         raise RuntimeError(f"unknown provider '{provider}'")
@@ -866,7 +876,7 @@ def _note_answer(provider: str, m: str):
 
 def _json_call(user, system=None, retries=1, model=None, accept=None, max_tokens=None,
                schema=None, parse=None, whole=False, only_model=False, info=None,
-               route=None, exclude=None):
+               route=None, exclude=None, transient_retries=0, backoff=(), failure=None):
     """Chat call that must return JSON, with provider juggling: each chain link gets up to
     `retries`+1 tries; unparseable output (or one rejected by `accept`) advances to the next
     link. Returns the first usable object, or None if the whole chain is exhausted.
@@ -878,8 +888,17 @@ def _json_call(user, system=None, retries=1, model=None, accept=None, max_tokens
     link: the critic and the eval judges must answer on their own model or not at all.
     `info`, when a dict, receives {"link": "<provider:model>"} of the link that answered.
     A reply cut off at the output cap is retried once with 1.5x the cap on the same link,
-    then the next link; a refusal is logged and counted, then the next link."""
+    then the next link; a refusal is logged and counted, then the next link.
+    `transient_retries` (default 0: off, as every Brief call has it) gives a transport fault
+    (_is_transient: timeout, dropped connection, 408/409/429, 5xx) that many more tries on the
+    SAME link, waiting `backoff[i]` seconds first; it never counts against `retries`. Only the
+    deck stages turn it on. `failure`, when a dict, receives {"kind", "error"} of the last
+    failure (kind: transient, error, truncated, refused, unusable)."""
     _stats_logical()
+
+    def _failed(kind, e=None):
+        if isinstance(failure, dict):
+            failure.update(kind=kind, error=type(e).__name__ if e is not None else "")
     routed = None if (model or only_model) else route_models(route, exclude)
     if only_model and model:
         chain = [(_provider_for_model(model) or "anthropic", model)]
@@ -897,22 +916,24 @@ def _json_call(user, system=None, retries=1, model=None, accept=None, max_tokens
             return None
     else:
         chain = _model_chain(model)
-    _EFFORT_TL.effort = ROUTE_EFFORT.get(route) if routed is not None else None
+    _EFFORT_TL.effort = ROUTE_EFFORT.get(route) if routed is not None else getattr(_PINNED_EFFORT_TL, "effort", None)
     try:
         reader = parse or (functools.partial(_loads_lenient, whole=True) if whole else _loads_lenient)
         for provider, m in chain:
             cap, grew = max_tokens, False
-            attempt = 0
+            attempt, blips = 0, 0
             while attempt <= retries:
                 try:
                     raw = _call_link(provider, m, user, system=system, max_tokens=cap,
                                      json_mode=parse is None, schema=schema)
-                except _RateLimited:
+                except _RateLimited as e:
+                    _failed("transient", e)
                     _cooldown(provider, m)
                     print(f"[i] link {provider}:{m} rate-limited; cooling {int(_COOLDOWN_SECS)}s, next link…",
                           file=sys.stderr)
                     break
                 except _Truncated as e:
+                    _failed("truncated", e)
                     if not grew:
                         cap, grew = int((cap or MAXTOK_EXTRACT) * 1.5), True
                         print(f"[i] {e}; retrying once with {cap} tokens.", file=sys.stderr)
@@ -920,13 +941,27 @@ def _json_call(user, system=None, retries=1, model=None, accept=None, max_tokens
                     print(f"[!] {e} again at {cap} tokens; next link…", file=sys.stderr)
                     break
                 except _Refused as e:
+                    _failed("refused", e)
                     print(f"[!] {e}; next link…", file=sys.stderr)
                     break
                 except Exception as e:
+                    transient = _is_transient(e)
+                    _failed("transient" if transient else "error", e)
+                    if transient and blips < transient_retries:   # opt-in (the deck stages): the same link again, after a pause
+                        wait = float(backoff[min(blips, len(backoff) - 1)]) if backoff else 0.0
+                        blips += 1
+                        _stats_bump("retries")
+                        print(f"[i] link {provider}:{m} failed ({e.__class__.__name__}); same link again in {wait:.0f}s "
+                              f"({blips}/{transient_retries}).", file=sys.stderr)
+                        if wait > 0:
+                            import time as _t
+                            _t.sleep(wait)
+                        continue
                     print(f"[i] link {provider}:{m} failed ({e.__class__.__name__}); next link…",
                           file=sys.stderr)
                     break                            # this link is down — go to the next one
                 if not raw:
+                    _failed("unusable")
                     break
                 raw = re.sub(r"^```(?:json|toon)?|```$", "", raw.strip(), flags=re.MULTILINE).strip()
                 obj = reader(raw)
@@ -935,6 +970,7 @@ def _json_call(user, system=None, retries=1, model=None, accept=None, max_tokens
                     if isinstance(info, dict):
                         info["link"] = f"{provider}:{m}"
                     return obj
+                _failed("unusable")
                 attempt += 1
                 if attempt <= retries:
                     print(f"[i] {provider}:{m} unclean/unusable JSON; retrying once.", file=sys.stderr)
@@ -966,7 +1002,12 @@ def _loads_lenient(raw, whole=False):
     if obj is not None:
         return obj
     if whole:
-        return None
+        # The one complete OUTERMOST value with only prose or a fence around it: Opus at high effort often closes its JSON and then
+        # writes a paragraph after the fence ("**Questions for the client.** ..."), which made every deck stage b reply unusable
+        # (three paid tries and a repair call per stage, 10 times in 6 client runs, 19 Nov 2026). Taking the first bracket's balanced
+        # span keeps the audit F8/G4 rule: a reply cut off part-way never closes that bracket, so it still reads as unusable, and no
+        # inner object is ever salvaged in its place.
+        return _outer_value(raw, _try)
     spans = []
     start = raw.find("{")
     while start != -1:
@@ -992,10 +1033,48 @@ def _loads_lenient(raw, whole=False):
     return None
 
 
+def _outer_value(raw: str, parse=None):
+    """The reply's first top-level JSON object or array, read whole: the span from the first ``{`` or ``[`` to the bracket that closes
+    it (string-aware), when the text before it holds no bracket (prose, a fence) and the span parses. Text after it (a closing fence,
+    a paragraph of notes) is ignored. None when the first bracket never closes (a truncated reply) or the span does not parse."""
+    parse = parse or (lambda s: _loads_or_none(s))
+    m = re.search(r"[{\[]", raw)
+    if not m:
+        return None
+    start = m.start()
+    pairs = {"{": "}", "[": "]"}
+    stack, in_str, esc = [], False, False
+    for i in range(start, len(raw)):
+        ch = raw[i]
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+        elif ch == '"':
+            in_str = True
+        elif ch in pairs:
+            stack.append(pairs[ch])
+        elif ch in "}]":
+            if not stack or ch != stack.pop():
+                return None
+            if not stack:
+                return parse(raw[start:i + 1])
+    return None
+
+
+def _loads_or_none(s: str):
+    """json.loads, or None."""
+    try:
+        return json.loads(s)
+    except json.JSONDecodeError:
+        return None
+
+
 # Names parse_brief re-exports and forwards assignments for (see parse_brief._ForwardingModule).
 MOVED_NAMES = (
-    'CLI_FALLBACK_TTL_S',
-    'CLI_TIMEOUT_S',
     'GROUNDED_FIELDS',
     'HAIKU',
     'HERO_FIELDS',
@@ -1010,9 +1089,6 @@ MOVED_NAMES = (
     'ROUTE_EFFORT',
     'THINKING_HEADROOM',
     '_CHAIN_LOGGED',
-    '_CLI_DEFAULT_EFFORT',
-    '_CLI_FALLBACK',
-    '_CLI_FALLBACK_LOCK',
     '_COOLDOWN_SECS',
     '_DEFAULT_CHAIN',
     '_EFFORT_TL',
@@ -1030,14 +1106,10 @@ MOVED_NAMES = (
     '_THINKING_MODELS',
     '_Truncated',
     '_allow_nonclaude',
-    '_api_account_failure',
     '_call_link',
     '_chat',
     '_chat_anthropic',
-    '_chat_claude_cli',
     '_chat_openai_compatible',
-    '_claude_transport',
-    '_cli_fallback_active',
     '_cooldown',
     '_json_call',
     '_ledger',
@@ -1054,7 +1126,6 @@ MOVED_NAMES = (
     '_stats_scope',
     '_stats_snapshot',
     '_stats_usage',
-    '_switch_to_cli',
     '_thinking_headroom',
     'judge_route',
     'list_models',

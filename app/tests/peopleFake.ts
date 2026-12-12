@@ -12,8 +12,8 @@
 import { AGENCY_ALIASES, AGENCY_COLOURS } from '../src/shell/agency/palette.ts'
 import { activeContent, sanitiseSvg } from '../src/shell/agency/svgSanitise.ts'
 import { PeopleError, type PeopleApi, type PeopleList } from '../src/shell/people/api.ts'
-import type { AgencyAdminRow, BasicRow, CodeRow } from '../src/shell/people/agencies/model.ts'
-import type { PersonRow } from '../src/shell/people/model.ts'
+import type { AgencyAdminRow, BasicDraft, BasicRow, CodeRow, DraftPatch } from '../src/shell/people/agencies/model.ts'
+import type { PersonRow, Spend, SpendAgency } from '../src/shell/people/model.ts'
 
 // The mock's wordmarks: block letters, one rect per run (what a clean export looks like).
 const FONT: Record<string, string[]> = {
@@ -59,6 +59,33 @@ export function cannedFiles(name: string, base: string): { good: { name: string;
 const uri = (svg: string) => 'data:image/svg+xml,' + encodeURIComponent(svg)
 const ME = 'engineer@napkin'
 
+/** The four style fields, as napkin-web takes them on PATCH .../draft (features/agency-style.clan): a value, or null for the default. */
+const STYLE = { pill: ['accent', 'base'], accent_use: ['fill', 'line'], surface: ['warm', 'mono'] } as const
+type StyleKey = 'pill' | 'accent_use' | 'surface' | 'accent_ink'
+const STYLE_KEYS: StyleKey[] = ['pill', 'accent_use', 'surface', 'accent_ink']
+const DEFAULT: Record<StyleKey, string | null> = { pill: 'accent', accent_use: 'fill', surface: 'warm', accent_ink: null }
+
+/** A PATCH body's style, checked (400 on a bad value), applied over a draft; a default or null leaves the field absent. */
+function applyStyle(d: BasicDraft, b: DraftPatch): BasicDraft {
+  const out: BasicDraft = { ...d }
+  for (const k of STYLE_KEYS) {
+    if (!(k in b)) continue
+    const v = (b as Record<string, unknown>)[k]
+    if (v != null && (k === 'accent_ink' ? !(typeof v === 'string' && /^#[0-9A-Fa-f]{6}$/.test(v)) : !(STYLE[k as keyof typeof STYLE] as readonly unknown[]).includes(v)))
+      throw new PeopleError(400, `${k} cannot be ${JSON.stringify(v)}.`)
+    if (v == null || v === DEFAULT[k]) delete out[k]
+    else Object.assign(out, { [k]: k === 'accent_ink' ? (v as string).toUpperCase() : v })
+  }
+  return out
+}
+
+/** The style fields a record carries (only the set ones). */
+function styleOf(r: BasicDraft | BasicRow): Partial<Pick<BasicRow, StyleKey>> {
+  const out: Partial<Pick<BasicRow, StyleKey>> = {}
+  for (const k of STYLE_KEYS) if (r[k] != null) Object.assign(out, { [k]: r[k] })
+  return out
+}
+
 /** The mock's people. */
 export const MOCK_PEOPLE: PersonRow[] = ([
   ['Engineer', 'engineer@napkin', true, '2026-10-05'], ['Ann Murphy', 'ann@napkin', false, '2026-10-05'], ['Niamh Doyle', 'niamh@bg', false, '2026-10-12'],
@@ -88,14 +115,36 @@ export function mockAgencies(): AgencyAdminRow[] {
   return [...code, saltmarsh, kestrellane]
 }
 
+/** The mock's month of AI spend: Napkin spends but is never capped; Pluto is nearly at its own cap; Acme-like Saltmarsh has none. */
+export function mockSpend(): Spend {
+  const row = (agency: string, spent: number, over: Partial<SpendAgency> = {}): SpendAgency => ({
+    agency, spent_usd: spent, cap_usd: 50, topup_usd: 0, own_cap: false, limit_usd: 50, allowance: 'ok', exempt: false, people: [], tasks: [], jobs: 0, ...over,
+  })
+  return {
+    month: '2026-12', current: '2026-12', months: ['2026-12', '2026-11'], default_cap_usd: 50, near: 0.8,
+    agencies: [
+      row('napkin', 12.5, { cap_usd: null, limit_usd: null, allowance: 'none', exempt: true }),
+      row('pluto', 42, { cap_usd: 50, allowance: 'near', people: [['maeve@pluto', 30], ['plu@pluto', 12]], tasks: [['build_deck', 20], ['draft_brief', 12], ['fix_parts', 5], ['run_ideation', 5]], jobs: 6 }),
+      row('saltmarsh', 3.2, { cap_usd: null, limit_usd: null, allowance: 'none' }),
+      row('bg', 60, { cap_usd: 50, topup_usd: 10, limit_usd: 60, allowance: 'reached', own_cap: true }),
+    ],
+    changes: [
+      { at: '2026-12-09T10:00:00Z', by: 'engineer@napkin', agency: 'bg', what: { topup_usd: 10, month: '2026-12' } },
+      { at: '2026-12-01T09:00:00Z', by: 'engineer@napkin', agency: '*', what: { default_cap_usd: 50 } },
+    ],
+  }
+}
+
 /** A call the fake heard: its name and arguments. */
 export interface Heard { call: string; args: unknown[] }
 
 /** The fake server: the mock's data, in memory, answering as napkin-web does. */
-export function fakePeopleApi(start: { people?: PersonRow[]; agencies?: AgencyAdminRow[] } = {}): PeopleApi & { heard: Heard[]; rows: AgencyAdminRow[] } {
+export function fakePeopleApi(start: { people?: PersonRow[]; agencies?: AgencyAdminRow[]; spend?: Spend | null } = {}): PeopleApi & { heard: Heard[]; rows: AgencyAdminRow[] } {
   const people = structuredClone(start.people ?? MOCK_PEOPLE)
   const rows: AgencyAdminRow[] = structuredClone(start.agencies ?? mockAgencies())
   const heard: Heard[] = []
+  // null: a server that keeps no spend record (404)
+  const spend: Spend | null = start.spend === undefined ? mockSpend() : structuredClone(start.spend)
   const now = '2026-11-13T14:40:00'
   const find = (id: string) => {
     const r = rows.find(x => x.id === id)
@@ -104,13 +153,23 @@ export function fakePeopleApi(start: { people?: PersonRow[]; agencies?: AgencyAd
   }
   const fresh = (r: AgencyAdminRow, rev: number) => { if (rev !== r.rev) throw new PeopleError(409, 'Someone changed this agency since you opened it.') }
   const touched = (r: AgencyAdminRow) => { r.rev += 1; r.changed_by = ME; r.changed_at = now; return structuredClone(r) }
-  const draftOf = (r: BasicRow) => r.draft ?? { name: r.name, aliases: [...r.aliases], base: r.base, accent: r.accent, wordmark: r.wordmark }
+  const draftOf = (r: BasicRow): BasicDraft => r.draft ?? { name: r.name, aliases: [...r.aliases], base: r.base, accent: r.accent, wordmark: r.wordmark, ...styleOf(r) }
   const hear = (call: string, ...args: unknown[]) => { heard.push({ call, args }) }
-  const api: PeopleApi = {
+  const api: Omit<PeopleApi, 'usage' | 'setDefaultCap' | 'setAgencyCap' | 'topUp'> = {
     list: async () => { hear('list'); return { people: structuredClone(people), agencies: structuredClone(rows) } satisfies PeopleList },
     add: async b => { hear('add', b); throw new PeopleError(409, 'not in this fake') },
     rename: async (id, name) => { hear('rename', id, name); const p = people.find(x => x.id === id)!; p.name = name; return p },
+    closeClaim: async id => { hear('closeClaim', id); const p = people.find(x => x.id === id && !x.removed_at); if (!p) throw new PeopleError(404, `${id} is not on the list.`); if (!p.claimable) throw new PeopleError(409, `${id} has no open claim.`); p.claimable = false; p.claimed_at = now; p.claim_closed_by = ME; return p },
     remove: async id => { hear('remove', id); const p = people.find(x => x.id === id)!; p.removed_at = now; return p },
+    // features/welcome-invites.clan: as admin.rs answers them
+    setEmail: async (id, email) => { hear('setEmail', id, email); const p = people.find(x => x.id === id)!; if (email) p.email = email.trim().toLowerCase(); else delete p.email; return p },
+    welcome: async id => { hear('welcome', id); const p = people.find(x => x.id === id)!; if (!p.email) return { person: p, mail: { sent: false, error: 'There is no email on file for them. Add one first.' } }; p.welcome_sent_at = now; p.claimable = true; p.status = 'waiting for first sign-in'; return { person: p, mail: { sent: true } } },
+    sendReset: async id => { hear('sendReset', id); const p = people.find(x => x.id === id)!; return p.email ? { person: p, mail: { sent: true } } : { person: p, mail: { sent: false, error: 'There is no email on file for them. Add one first.' } } },
+    disable: async id => { hear('disable', id); const p = people.find(x => x.id === id)!; if (p.admin) throw new PeopleError(409, `${id} manages people and cannot be turned off here.`); p.disabled_at = now; p.status = 'disabled'; return p },
+    enable: async id => { hear('enable', id); const p = people.find(x => x.id === id)!; delete p.disabled_at; p.status = 'active'; return p },
+    signOut: async id => { hear('signOut', id); return people.find(x => x.id === id)! },
+    activity: async id => { hear('activity', id); return { activity: heard.filter(h => h.args[0] === id && h.call !== 'activity').reverse().map(h => ({ at: now, by: ME, what: h.call })) } },
+    putGuide: async pdf => { hear('putGuide', pdf.size); return { bytes: pdf.size } },
     agencies: async () => { hear('agencies'); return structuredClone(rows) },
     createAgency: async b => {
       hear('createAgency', b)
@@ -133,7 +192,7 @@ export function fakePeopleApi(start: { people?: PersonRow[]; agencies?: AgencyAd
         r.draft = b.name === r.name ? null : { name: b.name ?? r.name }
       } else {
         const d = draftOf(r)
-        r.draft = { ...d, ...(b.name != null ? { name: b.name } : {}), ...(b.aliases ? { aliases: b.aliases } : {}), ...(b.base ? { base: b.base } : {}), ...(b.accent ? { accent: b.accent } : {}) }
+        r.draft = applyStyle({ ...d, ...(b.name != null ? { name: b.name } : {}), ...(b.aliases ? { aliases: b.aliases } : {}), ...(b.base ? { base: b.base } : {}), ...(b.accent ? { accent: b.accent } : {}) }, b)
       }
       return touched(r)
     },
@@ -162,7 +221,11 @@ export function fakePeopleApi(start: { people?: PersonRow[]; agencies?: AgencyAd
       fresh(r, rev)
       if (!r.draft) throw new PeopleError(409, 'There is no draft to publish.')
       if (r.kind === 'code') { r.name = r.draft.name; r.draft = null }
-      else { Object.assign(r, { name: r.draft.name, aliases: r.draft.aliases, base: r.draft.base, accent: r.draft.accent, wordmark: r.draft.wordmark, published: true }); r.draft = null }
+      else {
+        for (const k of STYLE_KEYS) delete r[k]
+        Object.assign(r, { name: r.draft.name, aliases: r.draft.aliases, base: r.draft.base, accent: r.draft.accent, wordmark: r.draft.wordmark, ...styleOf(r.draft), published: true })
+        r.draft = null
+      }
       r.published_by = ME
       r.published_at = now
       return touched(r)
@@ -180,10 +243,31 @@ export function fakePeopleApi(start: { people?: PersonRow[]; agencies?: AgencyAd
       if (r.kind === 'code' || !r.published) throw new PeopleError(409, 'Only a published basic agency goes to code.')
       const svg = r.wordmark ? decodeURIComponent(r.wordmark.slice('data:image/svg+xml,'.length)) : null
       const q = (s: string) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
-      let palette = `// AGENCY_COLOURS\n  ${id}: {\n    name: ${q(r.name)}, base: ${q(r.base)}, accent: ${q(r.accent)},` + (svg ? `\n    logo: svgUri(WORDMARK_SVG.${id}),\n    logoOnDark: svgUri(recolourSvg(WORDMARK_SVG.${id}, '#FFFFFF')),` : '') + '\n  },'
+      // the style, only what is not the default, on the entry's first line after accent (as ACNE's entry has it), accentInk last
+      const style = [r.pill && `pill: ${q(r.pill)}`, r.accent_use && `accentUse: ${q(r.accent_use)}`, r.surface && `surface: ${q(r.surface)}`, r.accent_ink && `accentInk: ${q(r.accent_ink)}`].filter(Boolean)
+      let palette = `// AGENCY_COLOURS\n  ${id}: {\n    name: ${q(r.name)}, base: ${q(r.base)}, accent: ${q(r.accent)},` + (style.length ? ` ${style.join(', ')},` : '') + (svg ? `\n    logo: svgUri(WORDMARK_SVG.${id}),\n    logoOnDark: svgUri(recolourSvg(WORDMARK_SVG.${id}, '#FFFFFF')),` : '') + '\n  },'
       if (r.aliases.length) palette += '\n// AGENCY_ALIASES\n' + r.aliases.map(a => `  ${q(a)}: ${q(id)},`).join('\n')
       return { palette_ts: palette, svg, agency_logos_files: svg ? `  ${id}: { logo: '${id}-logo.svg' },` : null, people_rs: `    ("${id}", "${r.name}", "${r.base}", "${r.accent}"),` }
     },
   }
-  return Object.assign(api, { heard, rows })
+  const record = () => { if (!spend) throw new PeopleError(404, 'This server keeps no spend record.'); return spend }
+  const standing = (a: SpendAgency) => {
+    const l = a.exempt ? null : a.own_cap ? (a.cap_usd ?? null) : spend?.default_cap_usd ?? null
+    a.cap_usd = l
+    a.limit_usd = l == null ? null : l + a.topup_usd
+    a.allowance = a.limit_usd == null ? 'none' : a.spent_usd >= a.limit_usd ? 'reached' : a.spent_usd >= a.limit_usd * 0.8 ? 'near' : 'ok'
+  }
+  const agencyRow = (id: string) => {
+    const a = record().agencies.find(x => x.agency === id)
+    if (!a) throw new PeopleError(404, 'No such agency.')
+    if (a.exempt) throw new PeopleError(400, 'Napkin is never capped.')
+    return a
+  }
+  const spendCalls = {
+    usage: async (month?: string) => { hear('usage', month); return { ...structuredClone(record()), month: month ?? record().current } },
+    setDefaultCap: async (cap: number | null) => { hear('setDefaultCap', cap); record().default_cap_usd = cap; record().agencies.forEach(standing); return {} },
+    setAgencyCap: async (id: string, cap: number | null) => { hear('setAgencyCap', id, cap); const a = agencyRow(id); a.own_cap = cap != null; a.cap_usd = cap; standing(a); return {} },
+    topUp: async (id: string, usd: number) => { hear('topUp', id, usd); if (!(usd > 0)) throw new PeopleError(400, 'A top-up is more than $0.'); const a = agencyRow(id); a.topup_usd += usd; standing(a); return {} },
+  }
+  return Object.assign(api, spendCalls, { heard, rows })
 }

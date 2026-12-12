@@ -1,0 +1,158 @@
+{
+ "stage": "a_requirements",
+ "produced_by": "recorded: rebuilt from the UAT run of 2026-11-29 (deck.json and screenshots)",
+ "requirements": [
+  {
+   "id": "R1",
+   "kind": "objective",
+   "ref": "brief:objectives.attitudinal",
+   "text": "Attitudinal: cold brew is seen as an everyday, year-round afternoon option, not a summer-only or Starbucks drink."
+  },
+  {
+   "id": "R2",
+   "kind": "objective",
+   "ref": "brief:objectives.behavioural",
+   "text": "Behavioural: urban workers aged 25-40 try a can at the mid-afternoon slump instead of a second hot coffee or an energy drink."
+  },
+  {
+   "id": "R3",
+   "kind": "objective",
+   "ref": "brief:objectives.commercial",
+   "text": "Commercial: reach 8% trial in Dublin and Cork within the first six months of the spring launch. The base for the 8% (target workers, all adults or shoppers) still needs confirming."
+  },
+  {
+   "id": "R4",
+   "kind": "audience",
+   "ref": "brief:audience",
+   "text": "Office and hybrid workers aged 25-40 in Dublin and Cork who already drink two or more coffees a day and are tired of energy drinks; they hit a slump mid-afternoon and want a lift without the jitters or a queue."
+  },
+  {
+   "id": "R5",
+   "kind": "audience",
+   "ref": "brief:audience",
+   "text": "Not for teens, students or committed energy-drink fans."
+  },
+  {
+   "id": "R6",
+   "kind": "message",
+   "ref": "brief:competitor_context",
+   "text": "Competitor context: rivals are the second hot coffee from cafés (Starbucks is the cold-coffee reference) and energy drinks such as Red Bull and Monster. Category ads lead with deals, new flavours and 'Shop now'; the open space is explaining the drink. Other canned coffee on Irish shelves is to be confirmed."
+  },
+  {
+   "id": "R7",
+   "kind": "message",
+   "ref": "brief:insight",
+   "text": "Insight (to confirm): by mid-afternoon the second hot coffee has become habit rather than a break, and the energy drink feels like a fix, so the can has to make the pause feel earned and unhurried."
+  },
+  {
+   "id": "R8",
+   "kind": "message",
+   "ref": "brief:smp",
+   "text": "Single-minded proposition (to confirm): Lúnasa: the slow-made lift for the afternoon."
+  },
+  {
+   "id": "R9",
+   "kind": "message",
+   "ref": "brief:reasons_to_believe",
+   "text": "Reason to believe: steeped 18 hours in Cork."
+  },
+  {
+   "id": "R10",
+   "kind": "message",
+   "ref": "brief:reasons_to_believe",
+   "text": "Reason to believe: ready in a 250ml can, with no queue and no kettle."
+  },
+  {
+   "id": "R11",
+   "kind": "message",
+   "ref": "brief:reasons_to_believe",
+   "text": "Reason to believe: sampling puts a can in hand, so people judge the taste rather than the price."
+  },
+  {
+   "id": "R12",
+   "kind": "objective",
+   "ref": "brief:desired_response.do",
+   "text": "Desired action (to confirm): try a can at the afternoon slump, at a sampling moment first, then buy one."
+  },
+  {
+   "id": "R13",
+   "kind": "objective",
+   "ref": "brief:desired_response.feel",
+   "text": "Desired feeling (to confirm): rewarded and unhurried, with a small smile at how well it fits the day."
+  },
+  {
+   "id": "R14",
+   "kind": "objective",
+   "ref": "brief:desired_response.think",
+   "text": "Desired thought (to confirm): cold brew isn't just for summer; a can at 3pm makes sense."
+  },
+  {
+   "id": "R15",
+   "kind": "tone",
+   "ref": "brief:tone_world_assets",
+   "text": "Tone and world: warm, unhurried, a little wry, Irish without the clichés."
+  },
+  {
+   "id": "R16",
+   "kind": "mandatory",
+   "ref": "brief:tone_world_assets",
+   "text": "No weather jokes."
+  },
+  {
+   "id": "R17",
+   "kind": "scope",
+   "ref": "brief:budget_scope",
+   "text": "Channels: social video, out-of-home near transport hubs and sampling, launching in spring."
+  },
+  {
+   "id": "R18",
+   "kind": "commercial",
+   "ref": "brief:budget_scope",
+   "text": "Budget about EUR 250k working media. To confirm: whether it includes VAT, and whether production and sampling costs sit inside it or on top."
+  },
+  {
+   "id": "R19",
+   "kind": "timing",
+   "ref": "brief:budget_scope",
+   "text": "Launch in spring, with trial read over six months."
+  },
+  {
+   "id": "R20",
+   "kind": "mandatory",
+   "ref": "brief:mandatories",
+   "text": "Lúnasa logo end card."
+  },
+  {
+   "id": "R21",
+   "kind": "mandatory",
+   "ref": "brief:mandatories",
+   "text": "Include the 'steeped 18 hours' claim."
+  },
+  {
+   "id": "R22",
+   "kind": "mandatory",
+   "ref": "brief:mandatories",
+   "text": "No health claims."
+  },
+  {
+   "id": "R23",
+   "kind": "mandatory",
+   "ref": "brief:mandatories",
+   "text": "No caffeine-content boasts."
+  },
+  {
+   "id": "R24",
+   "kind": "mandatory",
+   "ref": "brief:mandatories",
+   "text": "Sampling: serves of 100ml or less, allergen labelling on samples, nothing offered to children."
+  },
+  {
+   "id": "R25",
+   "kind": "scope",
+   "ref": "prompt:1",
+   "text": "Deliverable: a pitch deck for Lúnasa Cold Brew titled 'The Long Steep'."
+  }
+ ],
+ "scoring": [],
+ "rules": []
+}

@@ -1,5 +1,5 @@
 // Which provenance arrow is under the pointer (features/canvas-arrow-cards.clan).
-// Excalidraw has no per-element hover, so the canvas tracks the pointer and asks
+// The canvas has no per-element hover, so it tracks the pointer and asks
 // this: the nearest provenance arrow whose drawn curve passes within `px` screen
 // pixels. Pure maths over plain element fields, no Excalidraw import.
 
@@ -23,6 +23,26 @@ export function provenanceOf(el: { type: string; customData?: unknown }): Proven
   const c = el.customData as { kind?: string; from?: unknown; to?: unknown } | undefined
   if (el.type !== 'arrow' || !c || c.kind !== 'provenance' || typeof c.from !== 'string' || typeof c.to !== 'string') return undefined
   return { from: c.from, to: c.to }
+}
+
+/**
+ * A quiet arrow: the provenance arrow from a key's front to one of its views. Every view comes from the
+ * front, so drawing them all was a tangle across the board (2026-10-15); they show only while the
+ * front, the view or the arrow is selected (canvas-nodes decision 2026-10-15). `to`: the view's element.
+ */
+export function quietArrow(el: { type: string; customData?: unknown }, to: { customData?: unknown } | undefined): boolean {
+  if (!provenanceOf(el)) return false
+  const c = to?.customData as { kind?: string; op?: string } | undefined
+  return c?.kind === 'gen' && c.op === 'view'
+}
+
+/** Is a provenance arrow shown now: not quiet, or it or an end is selected. `byEl`: elements by element id. */
+export function arrowShown(el: ArrowLike & { startBinding?: { elementId?: string } | null; endBinding?: { elementId?: string } | null },
+  byEl: (id: string) => { customData?: unknown } | undefined, selected: ReadonlySet<string>): boolean {
+  const from = el.startBinding?.elementId
+  const to = el.endBinding?.elementId
+  if (!quietArrow(el, to ? byEl(to) : undefined)) return true
+  return selected.has(el.id) || (!!from && selected.has(from)) || (!!to && selected.has(to))
 }
 
 /**

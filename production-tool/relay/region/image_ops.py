@@ -13,10 +13,12 @@ from typing import Optional
 
 from PIL import Image, ImageChops, ImageDraw, ImageOps
 
+from aspect import centre_crop_box
+
 # A pixel counts as changed when any channel differs by more than this (of 255).
 CHANGE_TOLERANCE = 8
 
-# Defaults for inside_box_ok; tune against the 10 test edits (gate.py).
+# Defaults for inside_box_ok (thresholds untuned).
 DEFAULT_THRESHOLDS = {
     "max_outside_changed_fraction": 0.005,
     "max_outside_mean_abs_diff": 1.0,
@@ -51,10 +53,7 @@ def _fit(img: Image.Image, size: tuple[int, int]) -> Image.Image:
     w, h = size
     sw, sh = img.size
     if sw * h != sh * w:
-        scale = max(w / sw, h / sh)
-        cw, ch = min(sw, round(w / scale)), min(sh, round(h / scale))
-        left, top = (sw - cw) // 2, (sh - ch) // 2
-        img = img.crop((left, top, left + cw, top + ch))
+        img = img.crop(centre_crop_box(sw, sh, w, h))
     return img.resize(size, Image.LANCZOS)
 
 
@@ -131,3 +130,81 @@ def inside_box_ok(metrics: dict, thresholds: Optional[dict] = None) -> bool:
     return (metrics["outside_changed_fraction"] <= t["max_outside_changed_fraction"]
             and metrics["mean_abs_diff"] <= t["max_outside_mean_abs_diff"]
             and metrics["inside_changed_fraction"] >= t["min_inside_changed_fraction"])
+
+
+# ── pictures for Claude (features/claude-layer.clan) ────────────────────────
+# What Dex and the edit planner look at: the picture with the area to change marked. Pure, and never sent to a
+# provider: the provider gets the picture and the mask as they are.
+TINT = (40, 110, 255)
+TINT_ALPHA = 0.35
+OUTLINE_PX = 3
+# One colour per mask, in mask order (1-8), each clear against the next and readable with a white number.
+MASK_COLOURS = [(230, 57, 70), (29, 120, 255), (255, 159, 28), (46, 196, 102),
+                (155, 81, 224), (0, 180, 200), (240, 80, 170), (120, 120, 120)]
+
+
+def _side(img: Image.Image, side: int) -> Image.Image:
+    """The picture with its longer side at most `side` px."""
+    img = img.copy()
+    img.thumbnail((side, side))
+    return img
+
+
+def _mask_on(mask: bytes, size: tuple[int, int]) -> Image.Image:
+    """Our mask (white = change) as an L image of `size`, thresholded at half."""
+    m = Image.open(io.BytesIO(mask)).convert("L")
+    if m.size != size:
+        m = m.resize(size, Image.NEAREST)
+    return m.point(lambda v: 255 if v >= 128 else 0)
+
+
+def _edge(m: Image.Image, width: int) -> Image.Image:
+    """The outline of a mask's white area, `width` px wide, inside its edge."""
+    from PIL import ImageFilter
+
+    k = max(3, 2 * width + 1)
+    return ImageChops.subtract(m, m.filter(ImageFilter.MinFilter(k)))
+
+
+def mask_overlay(picture: bytes, mask: bytes, side: int = 768) -> bytes:
+    """The picture (longer side at most `side`) with the mask's white area tinted blue at 35% and outlined: what
+    Dex sees of a Fill or a Remove. PNG."""
+    img = _side(_load(picture), side)
+    m = _mask_on(mask, img.size)
+    tinted = Image.blend(img, Image.new("RGB", img.size, TINT), TINT_ALPHA)
+    out = Image.composite(tinted, img, m)
+    out.paste(Image.new("RGB", img.size, TINT), mask=_edge(m, OUTLINE_PX))
+    return _png(out)
+
+
+def _font(px: int):
+    from pathlib import Path
+
+    from PIL import ImageFont
+
+    path = Path(__file__).resolve().parent.parent / "fonts" / "Archivo-Bold.ttf"
+    try:
+        return ImageFont.truetype(str(path), px)
+    except OSError:
+        return ImageFont.load_default(size=px)
+
+
+def numbered_outlines(picture: bytes, masks: list[tuple[int, bytes]], side: int = 768) -> bytes:
+    """The picture (longer side at most `side`) with each mask outlined in its own colour and its number in a filled
+    disc at the top-left of the mask's area: what the edit planner sees. A mask with no white area is skipped. PNG."""
+    img = _side(_load(picture), side)
+    draw = ImageDraw.Draw(img)
+    r = max(10, round(min(img.size) * 0.03))
+    font = _font(round(r * 1.2))
+    for n, mask in masks:
+        m = _mask_on(mask, img.size)
+        box = m.getbbox()
+        if box is None:
+            continue
+        colour = MASK_COLOURS[(n - 1) % len(MASK_COLOURS)]
+        img.paste(Image.new("RGB", img.size, colour), mask=_edge(m, OUTLINE_PX))
+        cx = min(max(box[0] + r, r), img.size[0] - r)
+        cy = min(max(box[1] + r, r), img.size[1] - r)
+        draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=colour, outline=(255, 255, 255), width=2)
+        draw.text((cx, cy), str(n), fill=(255, 255, 255), font=font, anchor="mm")
+    return _png(img)
