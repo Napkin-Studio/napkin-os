@@ -209,6 +209,10 @@ export function StoryboardCard({ id, onOpen, openButton, width }: { id?: string;
       ) : steps && scriptLines ? (
         // The step's foot has the one button (mock card-on): the card says the script is ready, no second Plan shots.
         <p className="bl-excerpt faint bl-ready">No shots yet · the script is ready ({scriptLines} {scriptLines === 1 ? 'line' : 'lines'}). Length {sb?.target_s ?? 15} s.</p>
+      ) : steps && sb && (promptState(doc, 'storyboard', sb.id) as { fromScript?: boolean } | null)?.fromScript ? (
+        // One set of controls per node (owner 2026-12-12): no canvas prompt's Plan shots beside the step foot on a
+        // storyboard no script drives (one added with + Node); the foot says what it needs.
+        <p className="bl-excerpt faint bl-ready">No shots yet · link a script into this storyboard to plan from it.</p>
       ) : <Start kind="storyboard" id={sb?.id} fallback={<p className="bl-excerpt faint">No shots yet · write the script, then plan shots.</p>} />}
       {asking ? <AtWork agent="dex" warm line="The Director agent has a question: see beside this storyboard" />
         : planning ? <AtWork agent="dex" line={`The Director agent is planning the shots from the ${from}`} />

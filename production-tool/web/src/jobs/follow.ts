@@ -58,7 +58,7 @@ export type FollowScope =
   | { kind: 'missing' }
   /** Every clip not made yet, then the ad (the Producer's clips stage, features/pt-step-controls.clan): unlike `missing`,
    *  also when no clip is made yet; the frames are the run's own stage before it. */
-  | { kind: 'unmade' }
+  | { kind: 'unmade'; words?: boolean }
   | { kind: 'one' | 'after'; item: FollowItem }
 
 /** Shots whose clip is being made now (a fix, Make clip, a run) or whose frame is being drawn now: not
@@ -110,7 +110,8 @@ export function planFor(d: ProductionDocument, scope: FollowScope, fixing: Reado
         ad: false,
       }
     case 'unmade': {
-      const clips = ids(shots.filter((s) => needsFrame(s) && !fixing.has(s.id) && !selectedTake(d, s.id) && !!clipSource(d, s.id, shotFromWords(d, s.id))))
+      // `words`: a shot with no frame is filmed from its words (Make clips with Claude decides off; owner 2026-12-12).
+      const clips = ids(shots.filter((s) => needsFrame(s) && !fixing.has(s.id) && !selectedTake(d, s.id) && !!clipSource(d, s.id, !!scope.words || shotFromWords(d, s.id))))
       return { frames: [], clips, ad: clips.length > 0 || !!ad.stale }
     }
     case 'carry': {
@@ -225,7 +226,7 @@ export async function startFollow(deps: FrameDeps, config?: Config, opts: { stee
   deps.ui.update((u) => {
     u.following = {
       id: newId('follow'), startedAt: new Date().toISOString(), ad: plan.ad, frameShots: plan.frames, clipShots: plan.clips, framesDone: [], clipsDone: [], adDone: false,
-      total: planSize(plan), ...(opts.steer ? { steer: true } : {}), ...(opts.steer && planSize(plan) > 1 && !opts.byProducer ? { reviewing: true } : {}),
+      total: planSize(plan), ...(opts.steer ? { steer: true } : {}), ...(opts.scope?.kind === 'unmade' && opts.scope.words ? { fromWords: true as const } : {}), ...(opts.steer && planSize(plan) > 1 && !opts.byProducer ? { reviewing: true } : {}),
       ...(Object.keys(models).length ? { models } : {}),
     }
   })
@@ -302,6 +303,7 @@ async function send(deps: FrameDeps, run: FollowRun, item: FollowItem, words?: s
   const made = parentTake?.job_id ? d.jobs[parentTake.job_id] : undefined
   const text = words ?? (made?.op === 'clip' ? made.text : undefined)
   return makeClip(deps, item.shotId, {
+    ...(run.fromWords ? { fromWords: true } : {}),
     ...(parentTake ? { parentTake } : {}), ...(text ? { text } : {}), followRun: run.id, ...(modelChoice ? { modelChoice } : {}),
     ...(run.clipQuality ? { quality: run.clipQuality } : {}),
   })

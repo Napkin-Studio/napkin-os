@@ -187,7 +187,7 @@ export function FilmFoot({ videoId, pro }: { videoId: string; pro: boolean }) {
       return
     }
     // Off: today's press, the update box with every clip not made yet, each from what is there and linked.
-    await startFollow(services, config, { steer: true, scope: { kind: 'unmade' } })
+    await startFollow(services, config, { steer: true, scope: { kind: 'unmade', words: true } })
   }
   return (
     <div className="step-foot film" onPointerDown={stop}>
