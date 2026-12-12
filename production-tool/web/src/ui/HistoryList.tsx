@@ -12,7 +12,7 @@ import { initials } from './chrome/panels'
 
 export function HistoryList({ entries, me, myName, item, kind, doc, tree = false }: { entries: ChainLike[]; me?: string; myName?: string; item?: HistoryItem; kind?: Kind; doc?: ProductionDocument; tree?: boolean }) {
   const words = (t: string) => readable(doc ? plainWords(t, doc) : t)
-  const shown = entries.filter((e) => aboutItem(e, item) && (!kind || entryKind(e) === kind))
+  const shown = entries.filter((e) => aboutItem(e, item) && (!kind || entryKind(e, doc) === kind))
   if (!shown.length) return <div className="history-empty faint">{item || kind ? 'Nothing recorded about this yet.' : 'Nothing decided yet. Every choice you and the crew make lands here.'}</div>
   return (
     <ol className={`history-list ${tree ? 'tree' : ''}`}>
@@ -29,7 +29,7 @@ export function HistoryList({ entries, me, myName, item, kind, doc, tree = false
         // The video and audio the clip sent as themselves (features/pt-media-inputs.clan, part 2).
         const sent = ak === 'crew' && doc && job ? sentMedia(doc, doc.jobs[job]) : []
         return (
-          <li key={`${e.id ?? e.timestamp}-${i}`} className={`history-entry ${ak} ${entryKind(e) === 'ask' ? 'asked' : ''}`} data-kind={ak} data-decision-kind={entryKind(e)}>
+          <li key={`${e.id ?? e.timestamp}-${i}`} className={`history-entry ${ak} ${entryKind(e, doc) === 'ask' ? 'asked' : ''}`} data-kind={ak} data-decision-kind={entryKind(e, doc)}>
             <span className="history-gutter" aria-hidden="true">
               {ak === 'crew' ? <AgentFigure agent={e.agent as CastKey} size={22} decorative /> : <span className="history-who">{w.label === 'You' ? initials(myName ?? me) : initials(w.label)}</span>}
             </span>
@@ -88,7 +88,7 @@ export function HistoryList({ entries, me, myName, item, kind, doc, tree = false
               </div>
             )}
             <div className="history-meta">
-              <span className="history-kind">{entryKind(e)}</span>
+              <span className="history-kind">{entryKind(e, doc)}</span>
               {fields.length > 0 && (
                 <details className="history-fields">
                   <summary>{[...new Set(fields.map((f) => words(f)))].join(' · ')}</summary>
