@@ -336,3 +336,4 @@ html[data-theme='dark'] .wave i.p { background: var(--ag-acc, var(--tool)); }
 .step-done { display: inline-flex; align-items: center; gap: 4px; height: calc(24px * var(--boost, 1)); padding: 0 10px; border-radius: 999px; background: var(--ok-soft); color: var(--ok); font: 600 calc(11px * var(--boost, 1)) var(--font-ui); }
 .step-making { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
 .step-foot .film-pro { gap: 4px; }
+.node-layer .bl-ready { border: 1px dashed var(--line); border-radius: 4px; padding: 14px 10px; text-align: center; margin: 0; }

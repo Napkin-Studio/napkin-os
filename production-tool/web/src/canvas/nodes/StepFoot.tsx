@@ -75,7 +75,7 @@ export function StoryboardFoot({ sbId }: { sbId: string }) {
   const drawn = shots.filter((s) => s.kind !== 'end_card')
   const framed = drawn.filter((s) => !needsFrame(s) || !!currentFrame(doc, s)).length
   const run = ui.producer
-  const here = run && run.storyboardId === sbId ? run : undefined
+  const here = run && (run.storyboardId === sbId || (!run.storyboardId && !!run.videoId && storyboardOfVideo(doc, run.videoId)?.id === sbId)) ? run : undefined
   const mine = here?.step === 'storyboard' ? here : undefined
   // Make it for me holds the storyboard while it runs (mock make-go: "On for the whole run").
   const whole = here && here.step !== 'storyboard' && (producerBusy(here) || here.reviewing) ? here : undefined
@@ -187,7 +187,7 @@ export function FilmFoot({ videoId, pro }: { videoId: string; pro: boolean }) {
       return
     }
     // Off: today's press, the update box with every clip not made yet, each from what is there and linked.
-    await startFollow(services, config, { steer: true, scope: { kind: 'missing' } })
+    await startFollow(services, config, { steer: true, scope: { kind: 'unmade' } })
   }
   return (
     <div className="step-foot film" onPointerDown={stop}>
@@ -199,7 +199,7 @@ export function FilmFoot({ videoId, pro }: { videoId: string; pro: boolean }) {
         </span>
       )}
       {line}
-      {!mine && clipsWhy && shots.length > 0 && <span className="film-pro-why">{clipsWhy}</span>}
+      {!mine && clipsWhy && (shots.length > 0 || !!stepHere) && <span className="film-pro-why">{clipsWhy}</span>}
       {err}
       {pro && !mine && <FilmPro videoId={videoId} steps />}
     </div>

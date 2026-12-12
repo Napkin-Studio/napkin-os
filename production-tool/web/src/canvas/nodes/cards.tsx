@@ -188,6 +188,7 @@ export function StoryboardCard({ id, onOpen, openButton, width }: { id?: string;
   const runHere = ui.producer && producerBusy(ui.producer) && ui.producer.storyboardId === sb?.id ? ui.producer : undefined
   // The step controls (features/pt-step-controls.clan): the storyboard step's foot.
   const steps = useStepControlsOn()
+  const scriptLines = sbScript ? scriptText(doc, sbScript.id).split('\n').filter((l) => l.trim()).length : 0
   const waitWord = runHere ? (runHere.stage === 'frames' ? 'Next' : 'After the cast') : undefined
   // Its own name when it has one ("Cut-down · 9:16"); the main one is "Storyboard · 16:9" (mock).
   const own = sb?.title?.trim() && sb.title.trim() !== 'Storyboard' && !/^untitled/i.test(sb.title.trim()) ? sb.title.trim() : undefined
@@ -205,6 +206,9 @@ export function StoryboardCard({ id, onOpen, openButton, width }: { id?: string;
           {shots.slice(0, strip.shown).map((s, i) => <FrameTile key={s.id} shot={s} n={i + 1} drawing={i === drawingIdx} renderVersion={landedRender} flagged={flaggedShots.has(s.id)} waitWord={waitWord} />)}
           {strip.more > 0 && <figure className="bl-frame bl-more" title={`${strip.more} more shots: open the Storyboard to see them all`}><span className="bl-noframe">+{strip.more}</span><figcaption>more</figcaption></figure>}
         </div>
+      ) : steps && scriptLines ? (
+        // The step's foot has the one button (mock card-on): the card says the script is ready, no second Plan shots.
+        <p className="bl-excerpt faint bl-ready">No shots yet · the script is ready ({scriptLines} {scriptLines === 1 ? 'line' : 'lines'}). Length {sb?.target_s ?? 15} s.</p>
       ) : <Start kind="storyboard" id={sb?.id} fallback={<p className="bl-excerpt faint">No shots yet · write the script, then plan shots.</p>} />}
       {asking ? <AtWork agent="dex" warm line="The Director agent has a question: see beside this storyboard" />
         : planning ? <AtWork agent="dex" line={`The Director agent is planning the shots from the ${from}`} />
