@@ -4,7 +4,7 @@
 
 import { useState } from 'react'
 import { useConfig, useDoc, useJobsTick, useServices, useUi } from '../../app/context'
-import { carryOn, clipsBlocked, continueToClips, openProducer, producerBlocked, producerDoing, producerOn, producerProgress, producerView, reopenLast } from '../../jobs/producer'
+import { carryOn, clipsBlocked, continueToClips, openProducer, producerBlocked, producerDoing, producerOn, producerProgress, producerView, reopenLast, stagesOf } from '../../jobs/producer'
 import { AtWork } from './cards'
 import { producerCanvas } from '../../jobs/producerCanvas'
 
@@ -72,6 +72,16 @@ export function FilmPro({ videoId, steps = false }: { videoId: string; steps?: b
         <button type="button" className="btn sm" disabled={busy} onPointerDown={stop} onClick={act(() => carryOn(services))}>Carry on making it</button>
         <span className="film-pro-why">{run.stopped.reason ? `Stopped: ${run.stopped.reason}` : at}</span>
         {err}
+      </div>
+    )
+  }
+  if (run.stage === 'done' && stagesOf(run).includes('clips')) {
+    // Make it for me to the film (features/pt-step-controls.clan): the clips were its own stage, so no Continue to clips;
+    // Make clips beside it films any left.
+    return (
+      <div className="film-pro">
+        <span className="step-done">✓ {v.filmed} of {v.clips} {v.clips === 1 ? 'clip' : 'clips'} filmed</span>
+        <span className="film-pro-why">{v.filmed >= v.clips ? 'The film is made.' : 'Make clips films the rest.'}</span>
       </div>
     )
   }

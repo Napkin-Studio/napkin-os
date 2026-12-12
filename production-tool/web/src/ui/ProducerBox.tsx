@@ -32,13 +32,17 @@ export function ProducerBox() {
   const run = ui.producer
   // A storyboard step on a storyboard with no Film is shown while its storyboard is there (features/pt-step-controls.clan).
   const there = !!run && (run.step === 'storyboard' ? !!run.storyboardId && !!doc.storyboards[run.storyboardId] : !!doc.videos[run.videoId])
-  const shown = there && !min
+  // The clips stage hands over to Update what follows: while its box is up (a clip waiting for the person, live check
+  // 2026-12-12: the two boxes sat on each other and Make it could not be pressed), this one steps aside; its Stop is the
+  // update box's, and the Film card says how far the run is (features/pt-step-controls.clan).
+  const yielding = !!run && run.stage === 'clips' && !!ui.following && ui.following.id === run.followId && (!!ui.following.steer || !!ui.following.reviewing)
+  const shown = there && !min && !yielding
   // Open, the box keeps its column clear of the work (fit and reveal; canvas v2). Minimised, the pill takes none.
   useEffect(() => {
     boxColumn.set('producer', shown)
     return () => boxColumn.set('producer', false)
   }, [shown])
-  if (!run || !there) return null
+  if (!run || !there || yielding) return null
   const v = producerView(doc, run)
   const status = run.reviewing ? 'waiting for you' : run.stopped ? 'stopped'
     : run.stage === 'done' ? `done${v.flagged.length ? ` · ${v.flagged.length} to check` : ''}` : `${producerDoing(doc, run)} · making`

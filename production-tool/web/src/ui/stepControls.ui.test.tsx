@@ -136,4 +136,16 @@ describe('the step foot on the cards', () => {
     // The storyboard is held for the whole run.
     expect(sw(m.sb()).title).toBe('On for the whole run')
   })
+
+  it('while the clips stage asks at each clip, the run\'s box steps aside for the update box (live check 2026-12-12)', async () => {
+    const m = await mount({ shots: 2 })
+    await act(async () => { button(m.film(), /^Make clips$/)!.click() })
+    expect(m.box()).not.toBeNull()
+    act(() => m.ui.update((u) => {
+      u.producer = { ...u.producer!, reviewing: undefined, stage: 'clips', followId: 'follow_1', askEachClip: true }
+      u.following = { id: 'follow_1', startedAt: '', ad: true, clipShots: [], framesDone: [], clipsDone: [], adDone: false, steer: true }
+    }))
+    m.render()
+    expect(m.box()).toBeNull()
+  })
 })
