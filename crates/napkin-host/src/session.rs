@@ -1027,6 +1027,9 @@ impl Session {
                 for k in ["document_id", "path", "pending"] {
                     result.insert(k.into(), saved.get(k).cloned().unwrap_or(Value::Null));
                 }
+                if saved.get("unchanged").and_then(Value::as_bool) == Some(true) {
+                    result.insert("unchanged".into(), Value::Bool(true));
+                }
             }
             Err(e) => {
                 data["job"]["state"] = Value::from("failed");

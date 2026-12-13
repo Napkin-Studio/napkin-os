@@ -55,7 +55,7 @@ export function BrandCard({ entry, client, flow }: { entry: Entry; client: strin
     )
   }
   if (p.kind === 'done') {
-    const n = p.result.gaps.length
+    const n = p.result.unchanged ? 0 : p.result.gaps.length
     return (
       <div className="bq bq-done" role="status" data-testid="brand-done">
         <span><b>{words.done(p.result)}</b> <span className="bq-sub">{words.doneSub(p.result, client)}{n ? ` ${words.gaps(n)}` : ''}</span></span>

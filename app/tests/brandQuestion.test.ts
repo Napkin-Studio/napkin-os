@@ -269,3 +269,10 @@ test('a build that lands is told to the page once (clan:brand-changed), so its B
   assert.deepEqual(newlyDone([done('a'), working], told), [], 'said once')
   assert.deepEqual(newlyDone([done('a'), done('b')], told), ['b'])
 })
+
+test('an update that brought the very file the Brand Clan was built from says so, and nothing waits', () => {
+  const r = { summary: '', mode: 'update' as const, name: 'Original', pending: false, path: 'p', gaps: ['typography'], unchanged: true }
+  assert.equal(words.done(r), '“Original” already has this brand book.')
+  assert.equal(words.doneSub(r, 'Hollin Grove'), 'It is the file the Brand Clan was built from, so nothing changed.')
+  assert.equal(words.done({ ...r, unchanged: false, pending: true }), 'A new version of “Original” is ready to review.')
+})
