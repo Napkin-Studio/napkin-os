@@ -76,7 +76,7 @@ def prepare(req, caps, settings):
 def run(c: dict, caps):
     m = material.load(c["file"], c["data"]) if c["data"] else material.from_text(c["file"], c["text"], c["images"])
     over_cap(m.page_count, c["confirmed"])
-    build = Build(caps.model, m, c["label"])
+    build = Build(caps.model, m, c["label"], current=(c["clan"] or {}).get("current") if c["mode"] == "update" else None)
     caps.jobs.progress(0, build.units() + 1)
     bundle = build.read(progress=lambda d: caps.jobs.progress(d))
     if caps.jobs.cancelled:
