@@ -1649,7 +1649,10 @@ body or reply changes meaning.
      first, backrefs left out, and `decisions_since` their count; `undo`
      says a copy was kept. A linked document's update (`/attach/update`) adds
      the same fields, `from`/`to` being its `taken`, and its marker decision
-     carries `undo_blob`.
+     carries `undo_blob`. A linked kit (one with `kit.version`: Brand Clan,
+     Style Pack) also gets `kit_from` and `kit_version`, the kit's own version
+     held before and after; Portals says those, as its row does elsewhere
+     (*added 2026-12-12*).
    - *Undo (added 2026-12-11).* Before an Update writes, the host puts the
      document's current bytes in the store's `BlobStore`, pinned, and names
      them in the update decision (`undo_blob`). A store without blobs

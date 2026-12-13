@@ -221,8 +221,8 @@ test('AppHost holds every side read on the gate and keeps the sign up until the 
 test('the hooks read nothing while held', () => {
   const ci = src('src/components/ContinueIn.tsx')
   assert.match(ci, /useEffect\(\(\) => readSpinoffTargets\(host, enabled, [^)]*\)\), \[docPath, enabled\]\)/)
-  assert.match(ci, /readUpstream\(host, enabled,[\s\S]*?\[docPath, tick, stamp, enabled\]\)/)
-  assert.match(ci, /readLinks\(host, enabled,[\s\S]*?\[docPath, tick, stamp, enabled, targetsStamp\]\)/)
+  assert.match(ci, /readUpstream\(host, enabled,[\s\S]*?\[docPath, tick, stamp, enabled, settle\]\)/)
+  assert.match(ci, /readLinks\(host, enabled,[\s\S]*?\[docPath, tick, stamp, enabled, targetsStamp, settle\]\)/)
   const dec = src('src/shell/decisions/useDecisions.ts')
   assert.match(dec, /useEffect\(\(\) => \{ if \(enabled\) reload\(\) \}, \[reload, enabled\]\)/)
   assert.match(dec, /if \(on\.current && isFor\(p, docPath\)\) reload\(\)/)

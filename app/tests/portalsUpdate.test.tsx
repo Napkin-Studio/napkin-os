@@ -15,7 +15,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 import { PortalsPanel } from '../src/frame/Portals.tsx'
 import { agoOf, portalsOf, refusedWords, type PortalsInput, type RowUpdate } from '../src/frame/portalsModel.ts'
-import { rowOfReply, updateSteps } from '../src/components/updateSteps.ts'
+import { rowOfReply, settleUndone, updateSteps } from '../src/components/updateSteps.ts'
 import { barFrom, portalRowsOf } from '../src/shell/appBar.ts'
 import { whatChangedOf } from '../src/shell/whatChanged.ts'
 import { openAt, takeOpenAt } from '../src/shell/openAt.ts'
@@ -125,6 +125,13 @@ test('an app\'s own row through its bar: the agency look, with Update, then what
   assert.equal(asked.label, 'Portals')
 })
 
+test('a linked kit\'s Updated row says the kit\'s own versions; anything else its takes', () => {
+  const kit = rowOfReply({ decision: 'u1', from: 1, to: 2, kit_from: 2, kit_version: 3, since: ['a', 'b'], undo: true }, NOW)
+  assert.equal(kit.state === 'updated' && `${kit.from}→${kit.to}`, '2→3')
+  const doc = rowOfReply({ decision: 'u1', from: 4, to: 5, since: [], undo: true }, NOW)
+  assert.equal(doc.state === 'updated' && `${doc.from}→${doc.to}`, '4→5')
+})
+
 test('the hooks\' steps: Updating…, a second press ignored, then updated, already or refused; Undo back to changed or refused', async () => {
   const by: Record<string, RowUpdate | null> = {}
   let afters = 0
@@ -146,7 +153,12 @@ test('the hooks\' steps: Updating…, a second press ignored, then updated, alre
   by.r1 = rowOfReply({ decision: 'u1', since: [], undo: true })
   steps.undo('r1', () => Promise.resolve({}))
   await new Promise(r => setTimeout(r, 0))
-  assert.equal(by.r1, null, 'put back: the row reads changed again')
+  const putBack = by.r1 as Extract<RowUpdate, { state: 'updated' }>
+  assert.equal(putBack.undoing && putBack.undone, true, 'put back: still "Undoing…" until the next read answers')
+  assert.equal(afters, 2, 'and the reads are asked again')
+  const settled = settleUndone({ r1: putBack, r2: updated() })
+  assert.deepEqual(Object.keys(settled ?? {}), ['r2'], 'then the row reads changed again; another row keeps its state')
+  assert.equal(settleUndone({ r2: updated() }), null, 'nothing undone: nothing to redraw')
 
   steps.update('r2', () => Promise.resolve({ already: true, taken: 3 }))
   await new Promise(r => setTimeout(r, 0))

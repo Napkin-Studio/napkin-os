@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { host } from '../host'
 import type { SpinoffTarget, UpstreamView } from '../host'
 import type { RowUpdate } from '../frame/portalsModel'
-import { messageOf, updateSteps } from './updateSteps'
+import { messageOf, settleUndone, updateSteps } from './updateSteps'
 import { linksRead, madeFromOf, type LinksRead } from './barMenus'
 import { readLinks, readSpinoffTargets, readUpstream } from './sideReads'
 
@@ -62,7 +62,16 @@ function useRowStates(docPath: string) {
     setRows(latest.current)
   }, [docPath])
   const get = useCallback((key: string) => (latest.current.docPath === docPath ? latest.current.by[key] : undefined), [docPath])
-  return { by: rows.docPath === docPath ? rows.by : {}, set, get }
+  /** A read answered: rows whose Undo is done read what is there now (updateSteps.settleUndone). An older
+   *  read in flight was dropped when the Undo asked again, so this one started after it. */
+  const settle = useCallback(() => {
+    if (latest.current.docPath !== docPath) return
+    const by = settleUndone(latest.current.by)
+    if (!by) return
+    latest.current = { docPath, by }
+    setRows(latest.current)
+  }, [docPath])
+  return { by: rows.docPath === docPath ? rows.by : {}, set, get, settle }
 }
 
 /**
@@ -79,7 +88,8 @@ export function useMadeFrom(docPath: string, onTaken: () => void, stamp = '', en
 
   // `stamp` changes when another document changed (the library's versions):
   // the source may have a newer version to offer.
-  useEffect(() => readUpstream(host, enabled, view => setGot({ docPath, view, tick })), [docPath, tick, stamp, enabled])
+  const settle = rows.settle
+  useEffect(() => readUpstream(host, enabled, view => { setGot({ docPath, view, tick }); settle() }), [docPath, tick, stamp, enabled, settle])
 
   const madeFrom = got?.docPath === docPath ? madeFromOf(got.view) : null
   const after = useCallback(() => { setTick(t => t + 1); onTaken() }, [onTaken])
@@ -105,6 +115,7 @@ export function useLinks(docPath: string, onChanged: () => void, stamp = '', ena
   const [got, setGot] = useState<LinksRead | null>(null)
   const [tick, setTick] = useState(0)
   const rows = useRowStates(docPath)
+  const settle = rows.settle
   const [linkRefused, setLinkRefused] = useState<{ docPath: string; message: string } | null>(null)
 
   // `stamp`: a linked document changed, was unlinked or renamed elsewhere.
@@ -118,8 +129,9 @@ export function useLinks(docPath: string, onChanged: () => void, stamp = '', ena
     return readLinks(host, enabled, (targets, related) => {
       if (targetsToo) targetsAt.current = at
       setGot(prev => linksRead(prev, docPath, targets, related))
+      settle()
     }, targetsToo)
-  }, [docPath, tick, stamp, enabled, targetsStamp])
+  }, [docPath, tick, stamp, enabled, targetsStamp, settle])
 
   const after = useCallback(() => { setTick(t => t + 1); onChanged() }, [onChanged])
   const steps = updateSteps(rows.set, rows.get, after)

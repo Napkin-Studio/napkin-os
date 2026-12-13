@@ -1786,6 +1786,40 @@ mod upstream {
         library::install_app(store, tpl).unwrap();
     }
 
+    // An Update of a linked kit says the kit's own versions (v2 to v3), as its Portals row does, not how
+    // many times it was taken (UAT, 2026-12-12: "Updated to v2 · since v1" on a Brand Clan at v3).
+    #[test]
+    fn a_linked_kit_update_says_the_kit_versions() {
+        const BRAND: &str = "ie.napkin.brand";
+        const IDEATION: &str = "ie.napkin.ideation";
+        let store = Arc::new(MemStore::default());
+        install(&*store, "Brand Clan", BRAND, None);
+        let id = library::create_instance(&*store, BRAND, Some("Original".into())).unwrap();
+        let brand = Doc::open(&store, id);
+        brand.post(
+            "/patch-data",
+            r#"{"patch":{"name":"Original","kit":{"version":2}},"agent":"human"}"#,
+        );
+        install_accepting(&*store, "Ideation", IDEATION, None, &[BRAND]);
+        let id = library::create_instance(&*store, IDEATION, Some("Board".into())).unwrap();
+        let board = Doc::open(&store, id);
+        let body = json!({ "document_id": brand.doc }).to_string();
+        board.post("/attach", &body);
+        brand.post(
+            "/patch-data",
+            r#"{"patch":{"kit":{"version":3},"imagery":{"bans":["mascots"]}},"agent":"human"}"#,
+        );
+        let reply = board.post("/upstream/update", &body);
+        assert_eq!(reply["verb"], "updated", "{reply}");
+        assert_eq!(reply["kit_from"], 2, "{reply}");
+        assert_eq!(reply["kit_version"], 3, "{reply}");
+        assert_eq!(reply["from"], 1, "taken still counts takes: {reply}");
+        assert_eq!(reply["to"], 2, "{reply}");
+        let again = board.post("/upstream/update", &body);
+        assert_eq!(again["already"], true, "{again}");
+        assert_eq!(again["kit_version"], 3, "{again}");
+    }
+
     // Brand Clan phase 2 (d): an Ideation document's engine is sent the client's Brand Clan it holds,
     // attached on the document or carried down from the brief by spin-off; none, nothing. (Written for
     // Territories, removed in features/territories-removal.clan.)
