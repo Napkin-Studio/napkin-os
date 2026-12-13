@@ -6147,9 +6147,17 @@
       el.innerHTML='<span class="bl-dot" aria-hidden="true"></span><span><b>'+esc(brandName(b.kit))+'</b><small>Brand applied · Brand Clan'+(v!=null?' v'+esc(v):'')+' · '+(n?num(n)+' '+(n===1?'logo':'logos'):'no logos in its kit')+'</small></span>';
       return;
     }
-    // No Brand Clan here yet (feat/brand-clan is unmerged): the client as the record knows it.
-    el.innerHTML='<span class="bl-dot" aria-hidden="true"></span><span><b>'+esc(cn)+'</b><small>The client on this brief · no Brand Clan yet</small></span>';
+    // None on this brief. Say whether the client has one to apply (the Brand chip's list: /attach-targets), so a Brand Clan
+    // just built from a brand book is not called missing (UAT 2026-12-13, features/brand-build-host-save.clan).
+    var bc=window.__bcChip&&window.__bcChip.state&&Array.isArray(window.__bcChip.state.list)?window.__bcChip.state.list:[];
+    var has=bc.length===1?'Brand Clan “'+esc(bcName(bc[0]))+'” ready · not applied to this brief'
+      :bc.length>1?num(bc.length)+' Brand Clans ready · none applied to this brief':'no Brand Clan yet';
+    el.innerHTML='<span class="bl-dot" aria-hidden="true"></span><span><b>'+esc(cn)+'</b><small>The client on this brief · '+has+'</small></span>';
   }
+  // A Brand Clan's title carries its client ("Tidewell · Zero"): the look's own name.
+  function bcName(t){ var c=t&&t.client&&t.client.name, n=(t&&t.title)||''; return c&&n.indexOf(c+' · ')===0?n.slice(c.length+3):n; }
+  // The Brand chip read the client's Brand Clans again (its poll, or the shell's clan:brand-changed): the line follows.
+  document.addEventListener('bc:list', function(){ renderBrandLine(); });
   // The next slot nobody has: the client's logo first, then the agency's, then a partner's.
   function nextSlot(ls){ var have={}; ls.forEach(function(l){ have[l.slot]=1; }); return have.client?have.agency?'partner':'agency':'client'; }
   function addLogo(file, slot){
@@ -6555,6 +6563,7 @@
       .then(function(){ S.busy = false; return load(); });
   }
   function render(){
+    try { document.dispatchEvent(new Event('bc:list')); } catch (_) { /* an old browser: the line catches up on the next render */ }
     var m = mount(); if (!m) return;
     if (!S.list.length) { m.hidden = true; m.innerHTML = ''; return; }
     m.hidden = false;

@@ -145,6 +145,24 @@ test('Brief Maker tells the shell when it stored a file (clan:file-added, the br
   assert.match(brief, /window\.parent\.postMessage\(\{type:'clan:file-added',name:name,label:file\.name\},'\*'\)/)
 })
 
+test('Research tells the shell when it stored a file too, under the name it stored it as (features/brand-build-host-save.clan)', () => {
+  const at = research.indexOf("window.clan.uploadAsset(an, buf, 'human')")
+  assert.ok(at > 0)
+  const after = research.slice(at, at + 900)
+  assert.match(after, /window\.parent\.postMessage\(\{type:'clan:file-added',name:an,label:f\.name\},'\*'\)/)
+  assert.ok(after.indexOf('clan:file-added') > after.indexOf('was refused'), 'only once the upload was taken')
+})
+
+test('the Booth line names a Brand Clan the client has, not "no Brand Clan yet", and follows the chip (UAT 2026-12-13)', () => {
+  assert.match(brief, /function render\(\)\{\n {4}try \{ document\.dispatchEvent\(new Event\('bc:list'\)\); \}/)
+  assert.match(brief, /document\.addEventListener\('bc:list', function\(\)\{ renderBrandLine\(\); \}\)/)
+  const line = brief.slice(brief.indexOf('function renderBrandLine'), brief.indexOf('function bcName'))
+  assert.match(line, /window\.__bcChip\.state\.list/)
+  assert.match(line, /ready · not applied to this brief/)
+  assert.match(line, /Brand Clans ready · none applied to this brief/)
+  assert.match(line, /'no Brand Clan yet'/, 'said only when the client has none')
+})
+
 for (const [name, html] of [['Brief Maker', brief], ['Research', research]] as const) {
   test(`${name}: a Brand Clan published while the document is open is read without a reload (A33); Portals offers it, not the chip`, async () => {
     const held = T({ attached: true, version: 2, held_version: 2 })
