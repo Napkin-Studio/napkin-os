@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
-  BrandError, BrandFlow, fileFrom, newlyDone, takesBrandFiles, words,
+  BrandError, BrandFlow, currentOf, fileFrom, newlyDone, takesBrandFiles, words,
   type BuildAnswer, type ClanRef, type Identified, type JobView, type Ports, type Question, type Store,
 } from '../src/shell/brand/brandFlow.ts'
 import { unwrap } from '../src/shell/brand/proxyReply.ts'
@@ -275,4 +275,11 @@ test('an update that brought the very file the Brand Clan was built from says so
   assert.equal(words.done(r), '“Original” already has this brand book.')
   assert.equal(words.doneSub(r, 'Hollin Grove'), 'It is the file the Brand Clan was built from, so nothing changed.')
   assert.equal(words.done({ ...r, unchanged: false, pending: true }), 'A new version of “Original” is ready to review.')
+})
+
+test('an update sends the Brand Clan as it stands (without its kit), and nothing when it cannot be read', async () => {
+  const got = await currentOf('p', async () => ({ data: { name: 'Original', kit: { version: 2 }, $schema: 's', voice: { tone: 'Warm' } } }))
+  assert.deepEqual(got, { current: { name: 'Original', voice: { tone: 'Warm' } } })
+  assert.deepEqual(await currentOf('p', async () => { throw new Error('gone') }), {})
+  assert.deepEqual(await currentOf('p', async () => ({})), {})
 })

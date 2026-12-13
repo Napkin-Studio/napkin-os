@@ -275,3 +275,27 @@ def test_a_word_file_the_host_only_read_builds_from_its_text_and_pictures(srv):
 def test_build_with_nothing_to_read_is_a_400(srv):
     r = post(srv, "brand_build", {"attachments": [{"name": "x.pdf"}], "client": CLIENT, "workspace": "ws1", "mode": "new"})
     assert r.status_code == 400
+
+
+def test_an_update_reads_against_the_brand_clans_current_words_and_a_new_build_does_not(srv):
+    current = {"name": "Original", "visual": {"colours": [{"id": "blue", "name": "Tide blue", "hex": "#0A6BA0", "role": "accent"}],
+                                              "logo_note": "Clear space of one T."},
+               "voice": {"tone": "Warm, plain.", "rules": [{"id": "r1", "kind": "do", "text": "Write in short sentences."}]},
+               "imagery": {"bans": ["mascots"]}}
+    done = finish(srv, post(srv, "brand_build", build_input(make_pdf(BIBLE_PAGES), mode="update", brand_clan={**ORIGINAL, "current": current})).json()["job"]["id"])
+    assert done["job"]["state"] == "done", done["job"]
+    pieces = [c[1] for c in srv.model.calls if c[0] == "brand_build_piece"]
+    assert pieces and all(p["current"]["rules"] == [{"text": "Write in short sentences.", "kind": "do"}] for p in pieces)
+    assert pieces[0]["current"]["colours"] == [{"name": "Tide blue", "hex": "#0A6BA0", "role": "accent"}] and pieces[0]["current"]["imagery_bans"] == ["mascots"]
+    before = len(srv.model.calls)
+    finish(srv, post(srv, "brand_build", build_input(make_pdf(BIBLE_PAGES)), doc="brief-2").json()["job"]["id"], doc="brief-2")
+    assert all("current" not in c[1] for c in srv.model.calls[before:] if c[0] == "brand_build_piece")
+
+
+def test_the_current_words_are_cut_to_a_size_and_nothing_is_sent_for_an_empty_brand_clan():
+    from napkin.brand.build import CURRENT_CHARS, current_words
+    import json
+    assert current_words(None) is None and current_words({"name": "x", "visual": {}, "voice": {}}) is None
+    many = {"voice": {"rules": [{"kind": "do", "text": "Rule %d %s" % (i, "x" * 200)} for i in range(200)]}}
+    cut = current_words(many)
+    assert len(json.dumps(cut)) <= CURRENT_CHARS and 0 < len(cut["rules"]) < 200

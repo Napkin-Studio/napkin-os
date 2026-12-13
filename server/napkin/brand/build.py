@@ -32,7 +32,8 @@ Return only what these pages state. Never invent, never fill a gap from what a b
 - tone: one line, in the book's words, on how the brand sounds. rules: each writing rule, kind do (what to do) or dont (what never to do), one sentence each.
 - imagery_style: one line on the style of pictures. imagery_bans: each kind of picture the book bans.
 - logo_note: the clear-space and placement rule for the logo, in one line.
-Copy no more than a short phrase of the book at a time."""
+Copy no more than a short phrase of the book at a time.
+When `current` is given, the brand already has a Brand Clan and `current` holds its words. Where these pages say the same thing as an item in `current`, return that item with exactly the words in `current` (copy them: same name, hex, family, sentence). Write new words only where these pages say something different or something `current` lacks. Never return an item of `current` these pages do not show."""
 PIECE_SCHEMA = {"type": "object", "additionalProperties": False,
                 "required": ["colours", "typography", "tone", "rules", "imagery_style", "imagery_bans", "logo_note"],
                 "properties": {
@@ -90,9 +91,31 @@ def sub_pdf(data: bytes, first: int, last: int) -> bytes | None:
         return None
 
 
+CURRENT_CHARS = 12000
+
+
+def current_words(bible: dict | None) -> dict | None:
+    """The words of the Brand Clan being updated, as the pieces return them, so a re-read copies them where the book says the
+    same (features/brand-build-host-save.clan: a re-read reworded every rule and looked like 15 changes). None when there is none."""
+    if not isinstance(bible, dict):
+        return None
+    v, voice, im = bible.get("visual") or {}, bible.get("voice") or {}, bible.get("imagery") or {}
+    pick = lambda xs, keys: [{k: x.get(k) for k in keys if x.get(k)} for x in (xs or []) if isinstance(x, dict)]
+    out = {"colours": pick(v.get("colours"), ("name", "hex", "role")), "typography": pick(v.get("typography"), ("family", "weight", "use", "role")),
+           "tone": voice.get("tone") or "", "rules": pick(voice.get("rules"), ("text", "kind")), "imagery_style": im.get("style") or "",
+           "imagery_bans": [b for b in (im.get("bans") or []) if isinstance(b, str)], "logo_note": v.get("logo_note") or ""}
+    out = {k: x for k, x in out.items() if x}
+    if not out:
+        return None
+    import json
+    while len(json.dumps(out)) > CURRENT_CHARS and out.get("rules"):
+        out["rules"] = out["rules"][:-1]       # a very long rule list is cut from its end; the rest still anchors the words
+    return out
+
+
 class Build:
-    def __init__(self, model, material, name: str):
-        self.model, self.m, self.name = model, material, name
+    def __init__(self, model, material, name: str, current: dict | None = None):
+        self.model, self.m, self.name, self.current = model, material, name, current_words(current)
 
     def ranges(self) -> list:
         n = min(self.m.page_count, HARD_CAP)
@@ -108,6 +131,8 @@ class Build:
 
     def _piece(self, a: int, b: int) -> dict:
         payload = {"file_name": self.m.name, "pages": f"{a}-{b}" if b > a else str(a), "of": self.m.page_count}
+        if self.current:
+            payload["current"] = self.current
         parts = None
         if self.m.pdf and b <= self.m.pdf_pages:
             doc = sub_pdf(self.m.pdf, a, b)

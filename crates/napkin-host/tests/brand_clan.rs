@@ -1606,6 +1606,11 @@ fn reread(z: &Value) -> Value {
             "The {} logo",
             l["label"].as_str().unwrap().to_lowercase()
         ));
+        // Cut out of a newer PDF: the same artwork in a new file.
+        l["asset"] = json!(format!(
+            "human/assets/0000000000-{}",
+            l["id"].as_str().unwrap()
+        ));
     }
     for (i, x) in c["visual"]["colours"]
         .as_array_mut()

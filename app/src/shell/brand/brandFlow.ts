@@ -302,3 +302,14 @@ export function newlyDone(entries: readonly Entry[], told: Set<string>): string[
   fresh.forEach(id => told.add(id))
   return fresh
 }
+
+/** The published words of the Brand Clan an update reads against (`brand_clan.current`), so the build copies them where the
+ *  book says the same and a re-read is not a list of rewordings (features/brand-build-host-save.clan). Nothing when it cannot be read. */
+export async function currentOf(path: string, read: (p: string) => Promise<{ data?: unknown }>): Promise<{ current?: Record<string, unknown> }> {
+  try {
+    const d = (await read(path)).data
+    if (!d || typeof d !== 'object') return {}
+    const { kit: _kit, $schema: _schema, ...bible } = d as Record<string, unknown>
+    return { current: bible }
+  } catch { return {} }
+}

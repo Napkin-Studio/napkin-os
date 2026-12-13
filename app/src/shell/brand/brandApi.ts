@@ -10,7 +10,7 @@
 
 import { host } from '../../host'
 import { sessionReply } from '../../host/session'
-import { BrandError, type BuildAnswer, type ClanRef, type FileRef, type Identified, type JobView, type Ports } from './brandFlow'
+import { BrandError, currentOf, type BuildAnswer, type ClanRef, type FileRef, type Identified, type JobView, type Ports } from './brandFlow'
 import { unwrap, type Envelope } from './proxyReply'
 
 type Fetch = (url: string, init?: RequestInit) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>
@@ -56,7 +56,7 @@ export const ports: Ports = {
   async build(file, client, a: BuildAnswer) {
     const env = await call('brand_build', {
       ...attachment(file), client: { id: client.id }, workspace: await workspace(), mode: a.mode, confirmed_over_cap: a.confirmed,
-      ...(a.mode === 'new' ? { name: a.name } : { brand_clan: a.clan }),
+      ...(a.mode === 'new' ? { name: a.name } : { brand_clan: { ...a.clan, ...(await currentOf(a.clan.path, p => host.brandClans.get(p))) } }),
     })
     const job = env.job?.id
     if (!job) throw new BrandError('internal', 'The studio did not start the build.')

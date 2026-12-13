@@ -303,12 +303,6 @@ fn strings(v: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The key a list item is recognised by when a brand book is read again: the
-/// same picture (its file is named by its bytes), the same hex, the same
-/// typeface, the same rule's words. A model names an item afresh on every
-/// read ("Mark: leaf in a roundel" one time, "Leaf mark in a roundel" the
-/// next), so matching on its id alone made a re-read look like a change
-/// (UAT 2026-12-13, features/brand-build-host-save.clan).
 /// Text as a reader compares it: no case, no punctuation, single spaces.
 fn norm(t: &str) -> String {
     t.to_lowercase()
@@ -337,6 +331,12 @@ fn loosely_equal(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// The key a list item is recognised by when a brand book is read again: the
+/// same picture (its file is named by its bytes), the same hex, the same
+/// typeface, the same rule's words. A model names an item afresh on every
+/// read ("Mark: leaf in a roundel" one time, "Leaf mark in a roundel" the
+/// next), so matching on its id alone made a re-read look like a change
+/// (UAT 2026-12-13, features/brand-build-host-save.clan).
 fn same_key(area: &str, item: &Value) -> Option<String> {
     let key = match area {
         "logo" | "example" => s(item, "asset").to_string(),
@@ -348,23 +348,27 @@ fn same_key(area: &str, item: &Value) -> Option<String> {
     (!key.trim_matches('|').is_empty()).then_some(key)
 }
 
-/// A build's candidate read against the published bible: an item that is the
-/// same thing as a published one takes its `id`, so the diff sees what really
-/// changed. A picture that is the same file is the published item itself (its
-/// label is only the model's description of it); a colour, typeface or rule
-/// keeps what the candidate says, under the published id, so a new name or
-/// role still shows; any item or text that differs only in case and
-/// punctuation is the published one.
-/// A second way to recognise an item whose key changed: a colour by its name,
-/// so a new hex reads as that colour changed, not one added and one removed.
+/// A second way to recognise an item whose key changed, used only when it is
+/// the one of its kind on both sides: a colour by its name, so a new hex reads
+/// as that colour changed, not one added and one removed; a logo by its variant
+/// (light, dark, mark), since a logo cut out of a newer PDF is a new file of the
+/// same artwork.
 fn alt_key(area: &str, item: &Value) -> Option<String> {
     let key = match area {
         "colour" => norm(s(item, "name")),
+        "logo" => norm(s(item, "variant")),
         _ => String::new(),
     };
-    (!key.is_empty()).then_some(key)
+    (!key.is_empty() && key != "other").then_some(key)
 }
 
+/// A build's candidate read against the published bible: an item that is the
+/// same thing as a published one takes its `id`, so the diff sees what really
+/// changed. A picture that is the same file (or the one logo of its variant)
+/// is the published item itself (its label is only the model's description of
+/// it); a colour, typeface or rule keeps what the candidate says, under the
+/// published id, so a new name or role still shows; any item or text that
+/// differs only in case and punctuation is the published one.
 pub fn reconcile(published: &Value, candidate: &Value) -> Value {
     let mut out = candidate.clone();
     for (area, path, _) in SCALARS {
@@ -382,24 +386,49 @@ pub fn reconcile(published: &Value, candidate: &Value) -> Value {
         let Some(list) = at_mut_existing(&mut out, path) else {
             continue;
         };
+        let count = |xs: &mut dyn Iterator<Item = &Value>, k: &str| {
+            xs.filter(|x| alt_key(area, x).as_deref() == Some(k))
+                .count()
+        };
+        let alt_new: Vec<Option<String>> = list.iter().map(|x| alt_key(area, x)).collect();
         let mut taken: Vec<String> = Vec::new();
         let mut matched = vec![false; list.len()];
-        for pass in [same_key as fn(&str, &Value) -> Option<String>, alt_key] {
-            for (i, item) in list.iter_mut().enumerate() {
+        for second in [false, true] {
+            for i in 0..list.len() {
                 if matched[i] {
                     continue;
                 }
-                let Some(key) = pass(area, item) else {
-                    continue;
+                let key = if second {
+                    match &alt_new[i] {
+                        Some(k)
+                            if count(&mut list.iter(), k) == 1
+                                && count(&mut old.iter().copied(), k) == 1 =>
+                        {
+                            k.clone()
+                        }
+                        _ => continue,
+                    }
+                } else {
+                    match same_key(area, &list[i]) {
+                        Some(k) => k,
+                        None => continue,
+                    }
+                };
+                let pick = |p: &Value| {
+                    if second {
+                        alt_key(area, p)
+                    } else {
+                        same_key(area, p)
+                    }
                 };
                 let Some(prev) = old.iter().find(|p| {
-                    pass(area, p).as_deref() == Some(key.as_str())
-                        && !taken.iter().any(|t| t == id_of(p))
+                    pick(p).as_deref() == Some(key.as_str()) && !taken.iter().any(|t| t == id_of(p))
                 }) else {
                     continue;
                 };
                 matched[i] = true;
                 taken.push(id_of(prev).to_string());
+                let item = &mut list[i];
                 if let Some(o) = item.as_object_mut() {
                     o.insert("id".into(), json!(id_of(prev)));
                 }
