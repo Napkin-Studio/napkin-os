@@ -75,6 +75,21 @@ describe('scopeOf', () => {
     expect(scopeRefs(items).map((i) => i.label)).toContain('@jogger')
   })
 
+  it('@<brand>_logo and @logo name the logo of the Brand Clan in scope, never "no ref yet" (UAT 2026-12-11, #18)', () => {
+    const d = fresh()
+    d.brand_clans = { bc_1: { id: 'bc_1', title: 'LEGRANT', source: { version: 1 }, logo: { sha256: 'a'.repeat(64), w: 400, h: 160 } } } as never
+    const l = link({ kind: 'brand_clan', id: 'bc_1' }, { kind: 'script', id: SCRIPT }, 'brand')
+    d.links[l.id] = l
+    d.shots[S16].action = 'The @legrant_logo on warm white, then @logo again. A @jogger runs past.'
+    const items = scopeOf(d, SB)
+    expect(items.filter((i) => i.kind === 'unknown').map((i) => i.name)).toEqual(['jogger'])
+    expect(items.find((i) => i.kind === 'brand_clan')).toMatchObject({ via: 'upstream', usedBy: [S16] })
+    // A Brand Clan with no logo, or another brand's name, stays unknown.
+    expect(scopeOf({ ...d, shots: { ...d.shots, [S16]: { ...d.shots[S16], action: 'The @acme_logo.' } } }, SB).some((i) => i.name === 'acme_logo' && i.kind === 'unknown')).toBe(true)
+    delete (d.brand_clans as unknown as Record<string, { logo?: unknown }>).bc_1.logo
+    expect(scopeOf(d, SB).some((i) => i.name === 'legrant_logo' && i.kind === 'unknown')).toBe(true)
+  })
+
   it('updates with the links: one added shows, one removed goes', () => {
     const d = fresh()
     const l = link({ kind: 'ref', id: GOLDEN }, { kind: 'script', id: SCRIPT }, 'lighting')

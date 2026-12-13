@@ -6,6 +6,7 @@ import { scopeOf } from './scope'
 import { beatsOf, refNamed, refsList, scriptOfStoryboard, scriptText, shotSubjects, shotsOf, storyboardOfScript, storyboardOfVideo } from './selectors'
 import { isActive } from '../jobs/runner'
 import { castFor } from '../jobs/briefBrand'
+import { keptFromFirst } from '../jobs/cast'
 import { MENTION } from '../lib/names'
 
 export interface Unlinked {
@@ -67,6 +68,10 @@ function reachedKeys(d: ProductionDocument, nodeId: Id): (r: NamedRef) => boolea
   const casts: ((r: NamedRef) => boolean)[] = []
   for (const sb of boards) {
     const shots = shotsOf(d, sb)
+    // The person kept from frame 1 ("Keep a person from this frame"): later frames send them by name (jobs/cast.ts castRefs),
+    // so the Storyboard, its Script and its Film reach them (UAT 2026-12-12, #102: "@orla is not linked…" after keeping her).
+    const kept = keptFromFirst(d, sb)
+    if (kept) keys.add(kept.key)
     for (const s of shots) {
       for (const n of shotSubjects(d, s)) add(n)
       const said = [s.action, s.direction, ...beatsOf(d, s.id).map((b) => b.text)].filter(Boolean).join('\n')

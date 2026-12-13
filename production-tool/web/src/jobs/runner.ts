@@ -321,9 +321,15 @@ export class JobRunner {
     // reload 0.7 s after a Fill lost job_01M7PW4R0B9WS5SRBNSASF7RMA: paid at the relay, never in the document.
     // Everything written so far (this job, and the row or placeholder the caller put in first) lands now.
     await this.durable()
+    // A job sent is a save moment (UAT 2026-12-12, #53: the Storyboard node Plan shots made was lost with the tab closed while
+    // the Director agent planned): the session posts the server copy soon, the node and this job in it.
+    try { this.onSubmitted?.(jobId) } catch (e) { console.warn('could not ask for a save', e) }
     await this.send(request)
     return jobId
   }
+
+  /** Called once a job is written down, before it is sent (projects/session.ts: a save moment). */
+  onSubmitted?: (jobId: string) => void
 
   /** Write the document and the UI state now. A store that refuses never stops the send: the person asked. */
   private async durable() {

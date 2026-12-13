@@ -3,12 +3,13 @@
 // job, the brief included (brief/model.ts briefSendRow: the spine of the Brief node linked into this node or
 // carried down to it), and that nothing goes until the person presses the action.
 
-import type { Id, LinkEndpoint, Op, ProductionDocument } from '../contracts/types'
+import type { Id, LinkEndpoint, Op, ProductionDocument, Shot } from '../contracts/types'
 import { briefSendRow } from '../brief/model'
 import { brandClanOf } from '../brandClan/model'
 import { brandRows, readsMedia } from '../jobs/context'
 import { readers } from '../jobs/linkedText'
 import { scopeOf } from '../model/scope'
+import { lookLines } from '../jobs/looks'
 
 export interface SendRow {
   key: string
@@ -17,6 +18,13 @@ export interface SendRow {
   /** How it goes, as a small tag beside it (features/pt-media-inputs.clan): "words" for a media file sent as its card and
    *  words; "itself" where the clip's model takes the file (part 2). */
   tag?: 'words' | 'itself'
+}
+
+/** The look, place and light lines a frame of `shot` adds to its words (jobs/looks.ts lookLines), as one send row: the
+ *  person sees what goes (UAT 2026-12-12, #85: the list said only "Shot 1's words and camera"). Undefined when none. */
+export function lookSendRow(d: ProductionDocument, storyboardId: Id | undefined, shot: Shot | undefined, label = 'Look, place and light'): SendRow | undefined {
+  const lines = shot ? lookLines(d, storyboardId, shot) : []
+  return lines.length ? { key: 'looks', label, detail: lines.join(' ') } : undefined
 }
 
 /** The rows for an action on `nodeId`: what the action names, then the brief when there is one (the parts `op`'s

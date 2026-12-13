@@ -2,7 +2,7 @@
 // swap rule (Use this take keeps the slot; a shorter take holds its last frame up to 0.5 s, else asks).
 import { describe, expect, it } from 'vitest'
 import {
-  applySwap, clipEnd, clipLen, cutLength, fitToTarget, fitWords, handleShort, mapWindow, moveV1, pack, planSwap, removeClip, setFades, setTransition, split, trimHead, trimTail,
+  applySwap, clipEnd, clipLen, cutLength, fitToTarget, fitWords, newTextTimes, handleShort, mapWindow, moveV1, pack, planSwap, removeClip, setFades, setTransition, split, trimHead, trimTail,
   type Cut, type CutClip,
 } from './cut'
 
@@ -140,14 +140,26 @@ describe('the cut fits its target, the end card included (UAT round 4 F22: a 15 
     const fit = fitToTarget(cut, 15)
     expect(cutLength(fit)).toBe(15)
     expect(fit.endCard).toEqual(card)
-    expect(starts(fit)).toEqual([['a', 0, 3], ['b', 3, 5], ['c', 8, 5.5]])
-    expect(fit.v1[2].outS).toBe(13.5)
+    // Spread over the clips by length (UAT 2026-12-12, #95: all of it off the tail left the last shot about 1 s).
+    expect(starts(fit)).toEqual([['a', 0, 2.7], ['b', 2.7, 4.5], ['c', 7.2, 6.3]])
+    expect(fit.v1[2].outS).toBe(14.3)
   })
-  it('a short last clip gives what it can (at least 1 s stays), then the one before it; later clips move up', () => {
+  it('a clip at its minimum (1.5 s) gives nothing and the others share it; later clips move up', () => {
     const cut: Cut = { v1: [clip('a', 0, 0, 10), clip('b', 10, 0, 1.5), clip('c', 11.5, 0, 2)], v2: [], text: [], endCard: { ...card, durS: 3 } }
     const fit = fitToTarget(cut, 15)
     expect(cutLength(fit)).toBe(15)
-    expect(starts(fit)).toEqual([['a', 0, 10], ['b', 10, 1], ['c', 11, 1]]) // c gives 1 s, b the other 0.5 s, a nothing
+    expect(starts(fit)).toEqual([['a', 0, 8.75], ['b', 8.75, 1.5], ['c', 10.25, 1.75]]) // b gives nothing, c stops at 1.5 s
+  })
+  it('a 52 s cut to 45 s: every shot gives a share, none is cut to about a second (UAT 2026-12-12, #95)', () => {
+    const lens = [6, 7, 8, 6, 7, 8, 6, 2.5]
+    let at = 0
+    const v1 = lens.map((l, i) => { const c = clip(`s${i}`, at, 0, l); at += l; return c })
+    const fit = fitToTarget({ v1, v2: [], text: [], endCard: { ...card, durS: 1.5 } }, 45)
+    expect(cutLength(fit)).toBe(45)
+    const after = fit.v1.map((c) => clipLen(c))
+    expect(Math.min(...after)).toBeGreaterThanOrEqual(1.5)
+    after.forEach((l, i) => expect(l).toBeLessThan(lens[i])) // each one gave some
+    expect(after.at(-1)).toBeGreaterThan(2) // the last, short shot gives only its share
   })
   it('a hold goes before footage', () => {
     const cut: Cut = { v1: [clip('a', 0, 0, 14, { holdS: 1 })], v2: [], text: [], endCard: card }
@@ -158,5 +170,21 @@ describe('the cut fits its target, the end card included (UAT round 4 F22: a 15 
     const cut: Cut = { v1: [clip('a', 0, 0, 13.5)], v2: [], text: [], endCard: card }
     expect(fitToTarget(cut, 15)).toBe(cut)
     expect(fitToTarget({ ...cut, endCard: { ...card, durS: 3 } }, undefined).v1[0].outS).toBe(13.5)
+  })
+})
+
+describe('a new text super stays inside the film (UAT 2026-12-11, #22: a 15 s ad became 20 s)', () => {
+  const card = { headline: 'LEGRANT', line: 'Light, made simple.', bg: '#14161B', durS: 1.5 }
+  const cut: Cut = { v1: [clip('a', 0, 0, 6), clip('b', 6, 0, 7.5)], v2: [], text: [], endCard: card }
+  it('at the playhead, moved back to end where the shots end, so the ad keeps its length', () => {
+    expect(newTextTimes(cut, 2)).toEqual({ startS: 2, durS: 3 })
+    expect(newTextTimes(cut, 12.9)).toEqual({ startS: 10.5, durS: 3 })
+    expect(newTextTimes(cut, 15)).toEqual({ startS: 10.5, durS: 3 }) // the playhead over the end card
+    const placed = newTextTimes(cut, 20)
+    expect(cutLength({ ...cut, text: [{ id: 't', words: 'New text', style: 'super', ...placed, fadeInS: 0.2, fadeOutS: 0.2 }] })).toBe(cutLength(cut))
+  })
+  it('shorter than 3 s in a film that is; as asked in an empty cut', () => {
+    expect(newTextTimes({ ...cut, v1: [clip('a', 0, 0, 2)] }, 1)).toEqual({ startS: 0, durS: 2 })
+    expect(newTextTimes({ v1: [], v2: [], text: [] }, 4)).toEqual({ startS: 4, durS: 3 })
   })
 })

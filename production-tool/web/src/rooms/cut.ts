@@ -114,28 +114,54 @@ export function cutLength(cut: Cut): number {
   return r3(Math.max(0, ...ends))
 }
 
+/** The shortest a clip is trimmed to when the cut is fitted to its length (UAT 2026-12-12, #95: "Fits 45 s" left the last
+ *  shot about 1 s long). A clip already shorter is left as it is. */
+export const FIT_MIN_S = 1.5
+
 /**
  * The cut brought down to its target length, the end card included (UAT round 4 F22: a 15 s film rendered at 16.5 s,
- * the joined clip filling 15 s and the 1.5 s end card added after it). The over-run comes off the tail of the last
- * V1 clips, a hold first, each clip kept at least `minS` long; the clips after a trimmed one move up by what it lost,
- * so gaps the person left stay. V2 and text stay where they are. A cut at or under the target is returned as it is.
+ * the joined clip filling 15 s and the 1.5 s end card added after it). The over-run is spread over the V1 clips in
+ * proportion to their length (UAT 2026-12-12, #95: taken all from the tail, the last shot was cut to about 1 s), each
+ * clip giving its hold first and kept at least `minS` long; what a clip at its minimum cannot give, the others share. The
+ * clips after a trimmed one move up by what it lost, so gaps the person left stay. V2 and text stay where they are. A cut
+ * at or under the target is returned as it is.
  */
-export function fitToTarget(cut: Cut, targetS: number | undefined, minS = 1): Cut {
+export function fitToTarget(cut: Cut, targetS: number | undefined, minS = FIT_MIN_S): Cut {
   if (!targetS || targetS <= 0) return cut
-  let over = r3(cutLength(cut) - targetS)
+  const over = r3(cutLength(cut) - targetS)
   if (over < 0.05) return cut
   const v1 = sortV1(cut.v1).map((c) => ({ ...c }))
+  const len = new Map(v1.map((c) => [c.id, clipLen(c)]))
+  const room = new Map(v1.map((c) => [c.id, Math.max(0, len.get(c.id)! - minS)]))
+  const take = new Map<string, number>()
+  // Shared in proportion to each clip's length; a clip that reaches its minimum drops out and the rest share what is left.
+  let left = over
+  for (let round = 0; round < v1.length && left > 0.0005; round++) {
+    const open = v1.filter((c) => room.get(c.id)! - (take.get(c.id) ?? 0) > 0.0005)
+    if (!open.length) break
+    const total = open.reduce((n, c) => n + len.get(c.id)!, 0)
+    let given = 0
+    for (const c of open) {
+      const t = Math.min(room.get(c.id)! - (take.get(c.id) ?? 0), (left * len.get(c.id)!) / total)
+      take.set(c.id, (take.get(c.id) ?? 0) + t)
+      given += t
+    }
+    left -= given
+  }
+  // In whole milliseconds, the rounding put on the clip with the most room left, so the cut lands on the target exactly.
+  for (const [id, t] of take) take.set(id, Math.round(t * 1000) / 1000)
+  const short = r3(over - left - [...take.values()].reduce((n, t) => n + t, 0))
+  const spare = v1.filter((c) => take.has(c.id)).sort((a, b) => (room.get(b.id)! - take.get(b.id)!) - (room.get(a.id)! - take.get(a.id)!))[0]
+  if (spare && Math.abs(short) > 0) take.set(spare.id, r3(take.get(spare.id)! + short))
   const lost = new Map<string, number>()
-  for (let i = v1.length - 1; i >= 0 && over > 0.0005; i--) {
-    const c = v1[i]
-    const room = r3(clipLen(c) - minS)
-    if (room <= 0) continue
-    const take = Math.min(room, over)
-    const hold = Math.min(c.holdS || 0, take)
+  for (const c of v1) {
+    const want = take.get(c.id) ?? 0
+    if (want <= 0.0005) continue
+    const hold = Math.min(c.holdS || 0, want)
+    const was = clipLen(c)
     c.holdS = r3((c.holdS || 0) - hold)
-    c.outS = r3(c.outS - (take - hold) * (c.speed || 1))
-    lost.set(c.id, take)
-    over = r3(over - take)
+    c.outS = r3(c.outS - (want - hold) * (c.speed || 1))
+    lost.set(c.id, r3(was - clipLen(c)))
   }
   if (!lost.size) return cut
   let shift = 0
@@ -318,6 +344,16 @@ export function setTransition(cut: Cut, id: string, t: Transition | undefined): 
 export function setEndCard(cut: Cut, patch: Partial<CutEndCard>): Cut {
   if (!cut.endCard) return cut
   return { ...cut, endCard: { ...cut.endCard, ...patch } }
+}
+
+/** Where a new text super goes (UAT 2026-12-11, #22: added at the playhead with a fixed 3 s, it ran past the film and the
+ *  end card and made a 15 s ad 20 s): at the playhead, moved back so it ends where the film's shots end (before the end
+ *  card), and shorter when the film is shorter than it. A cut with no clips keeps it as asked. */
+export function newTextTimes(cut: Cut, atS: number, durS = 3): { startS: number; durS: number } {
+  const end = cut.v1.length ? endCardStart(cut) : 0
+  if (end <= 0) return { startS: r3(Math.max(0, atS)), durS }
+  const len = Math.min(durS, end)
+  return { startS: r3(Math.max(0, Math.min(Math.round(atS * 10) / 10, end - len))), durS: r3(len) }
 }
 
 export function addText(cut: Cut, t: CutText): Cut {
