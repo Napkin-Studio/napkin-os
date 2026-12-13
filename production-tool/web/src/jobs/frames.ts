@@ -9,7 +9,7 @@
 // `continueDrawing`, which starts the next shot that has no frame. Nothing here
 // polls; the chain only moves when a frame completes, on a click, or at boot.
 
-import type { Aspect, AssetRef, Frame, JobInput, ModelChoice, ProductionDocument, Shot } from '../contracts/types'
+import type { Aspect, AssetRef, Frame, JobInput, JobInputRef, ModelChoice, ProductionDocument, Shot } from '../contracts/types'
 import { updateDoc, type DocumentStore } from '../doc/store'
 import type { UiState } from '../doc/ui'
 import type { FrameHow, JobPurpose } from '../model/purpose'
@@ -19,7 +19,8 @@ import type { UiStore } from '../projects/uiStore'
 import type { Relay } from '../relay'
 import { assetRef } from './assets'
 import { isActive, type JobRunner } from './runner'
-import { jobShot, mayOfferPictures, refsFor } from './select'
+import { jobShot, refsFor } from './select'
+import { inputFields, keptForRemake, REQUIRED_MAX, type CandidateUi } from './candidates'
 import { castRefs, castShot, keptFromFirst, noOneShot, skipsPrevious } from './cast'
 import { lookShot } from './looks'
 import { liveGet } from '../model/live'
@@ -97,15 +98,21 @@ function frameScript(d: ProductionDocument, storyboardId: string | undefined, in
   return line.length <= FRAME_ANCHOR_MAX ? line : `${line.slice(0, FRAME_ANCHOR_MAX - 1).replace(/\s+\S*$/, '')}…`
 }
 
+/** What a frame request may be told besides its shot: the person's unticked candidates and the switch (`ui`), pictures
+ *  the caller adds (`extra`: the Producer's redo sends the frame it makes again), and the picks Claude made for the take
+ *  being made again (`kept`, jobs/candidates.ts keptForRemake). */
+export interface FrameInputOpts { ui?: CandidateUi; extra?: readonly JobInputRef[]; kept?: readonly string[] }
+
 /** The whole frame request for the shot at `index` of a storyboard (absent: the main one). */
-export async function frameInput(relay: Relay, d: ProductionDocument, index: number, text?: string, strict = true, storyboardId?: string, declined: readonly string[] = [], offer = true): Promise<JobInput> {
+export async function frameInput(relay: Relay, d: ProductionDocument, index: number, text?: string, strict = true, storyboardId?: string, opts: FrameInputOpts = {}): Promise<JobInput> {
   const sb = boardOf(d, storyboardId)
   const shot = shotsOf(d, sb?.id)[index]
   if (!shot) throw new Error('That shot is gone.')
-  // The shot's named and linked refs, required; the storyboard's others, offered (features/canvas-nodes.clan).
-  const own = await refsFor(relay, d, shot, text, { offer, declined })
+  // What the shot asks for, and what else is in reach for Claude to pick from (jobs/candidates.ts; features/pt-claude-picks.clan).
+  const own = await refsFor(relay, d, shot, text, { ui: opts.ui, kept: opts.kept })
   // Who is seen: a character only when the shot's words name or imply a person (jobs/cast.ts; UAT round 3 R3-F1).
-  const refs = await castRefs(relay, d, sb?.id, index, shot, own)
+  const cast = await castRefs(relay, d, sb?.id, index, shot, own.refs, own.offered)
+  const refs = [...cast.refs, ...(opts.extra ?? [])].slice(0, REQUIRED_MAX)
   const script = frameScript(d, sb?.id, index)
   const ratio = sb?.ratio
   // No picture goes twice in one job (R3-F1: frame 5 sent frame 1 as in_1 and as anchor): a ref that is the anchor
@@ -118,11 +125,14 @@ export async function frameInput(relay: Relay, d: ProductionDocument, index: num
   // (UAT round 5, R5-F3: the kettle insert drew Maya from frame 3). @anchor still goes, for the light and the place.
   const before = index > 0 ? shotsOf(d, sb?.id)[index - 1] : undefined
   if (cont.previousFrame && skipsPrevious(d, shot, before)) delete cont.previousFrame
+  // A candidate that goes anyway (a continuity frame, a picture the caller added) is not offered too.
+  const going = new Set([...sent, cont.anchorFrame?.sha256, cont.previousFrame?.sha256])
+  const offered = cast.offered.filter((o) => !going.has(o.asset.sha256))
   return {
     // An unnamed person ("a flatmate") is someone else: the offered character's name in a Cast line (R4-F2). A shot that
     // shows no one says so (R5-F3). The look of each person seen, from the script (UAT round 5, S2-A).
-    shot: noOneShot(d, shot, lookShot(d, sb?.id, shot, castShot(d, shot, jobShot(d, shot), own))),
-    ...(refs.length ? { refs } : {}),
+    shot: noOneShot(d, shot, lookShot(d, sb?.id, shot, castShot(d, shot, jobShot(d, shot), own.offered))),
+    ...inputFields({ refs, offered }),
     ...(ratio ? { ratio } : {}),
     ...(script ? { script } : {}),
     ...(text?.trim() ? { text: text.trim() } : {}),
@@ -131,18 +141,21 @@ export async function frameInput(relay: Relay, d: ProductionDocument, index: num
 }
 
 /** Draw the frame for the shot at `index` (of `opts.storyboardId`, else the main storyboard): a first
- *  version, or a new one of `parent`. */
-export async function drawFrame(deps: FrameDeps, index: number, how: FrameHow, opts: { text?: string; parent?: Frame; followRun?: string; modelChoice?: ModelChoice; storyboardId?: string; clipAfter?: { videoId?: string; modelChoice?: ModelChoice }; loose?: boolean } = {}): Promise<string> {
+ *  version, or a new one of `parent`. A new version of a frame keeps what Claude added to it last time, unless the shot's
+ *  words or camera changed since (features/pt-claude-picks.clan, owner 2026-12-11). */
+export async function drawFrame(deps: FrameDeps, index: number, how: FrameHow, opts: { text?: string; parent?: Frame; followRun?: string; modelChoice?: ModelChoice; storyboardId?: string; clipAfter?: { videoId?: string; modelChoice?: ModelChoice }; loose?: boolean; jobId?: string; extraRefs?: JobInputRef[] } = {}): Promise<string> {
   const d = liveGet(deps.doc)
   const sb = boardOf(d, opts.storyboardId)
   const shot = shotsOf(d, sb?.id)[index]
   if (!shot) throw new Error('That shot is gone.')
   // `loose`: drawn beside others (Draw the rest in parallel), with the frame before only when it is there already.
-  const input = await frameInput(deps.relay, d, index, opts.text, !opts.parent && !opts.loose, sb?.id, deps.ui.get().declinedAdds?.[shot.id], mayOfferPictures(deps.ui.get()))
+  const kept = opts.parent ? keptForRemake(d, shot.id, opts.parent.job_id) : []
+  const input = await frameInput(deps.relay, d, index, opts.text, !opts.parent && !opts.loose, sb?.id, { ui: deps.ui.get(), extra: opts.extraRefs, kept })
   const purpose: JobPurpose = { for: 'frame', shotId: shot.id, how, ...(opts.parent ? { parentFrameId: opts.parent.id } : {}) }
   const parents = opts.parent?.job_id ? [opts.parent.job_id] : []
   const local = { ...(opts.followRun ? { followRun: opts.followRun } : {}), ...(opts.clipAfter ? { clipAfter: opts.clipAfter } : {}) }
-  return deps.runner.submit('frame', input, parents, purpose, undefined, opts.modelChoice, Object.keys(local).length ? { local } : {})
+  // `jobId`: written down by the caller before it is sent (the Producer's run; features/pt-producer.clan).
+  return deps.runner.submit('frame', input, parents, purpose, opts.jobId, opts.modelChoice, Object.keys(local).length ? { local } : {})
 }
 
 /** A picture's own shape (its measured size), for a region edit: the relay asks for the nearest size and
@@ -215,7 +228,9 @@ export const PARALLEL_FRAMES = 2
  *  apart, both completions saw shot 4 open with no job yet, and shot 4 was started, and paid for, twice in the same
  *  ms). A shot is claimed synchronously, before the first await, and let go once its job is in the document. */
 const claimed = new WeakMap<object, Set<string>>()
-const claimsOf = (runner: object): Set<string> => {
+/** The shots claimed for drawing per runner: Draw the rest's and the Producer's (jobs/producer.ts), so neither starts a
+ *  shot the other has picked. */
+export const claimsOf = (runner: object): Set<string> => {
   let set = claimed.get(runner)
   if (!set) claimed.set(runner, (set = new Set()))
   return set

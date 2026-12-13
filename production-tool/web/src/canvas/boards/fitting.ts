@@ -11,6 +11,7 @@ import type { CanvasAdapter, CanvasElement, Pt } from '../core/canvasAdapter'
 import { elementBounds } from '../core/geometry'
 import { boxOf, membersOf } from '../core/sketch'
 import { isSketchArea } from '../core/sketchCopy'
+import { asShown } from '../nodes/shown'
 
 type Fields = Partial<CanvasElement>
 const kindOf = (e: CanvasElement) => (e.customData as { kind?: string } | undefined)?.kind
@@ -19,8 +20,9 @@ const isBoard = (e: CanvasElement) => !e.isDeleted && kindOf(e) === 'board'
 /** Links and arrows follow their ends: they are never on a board's mind. */
 const follows = (e: CanvasElement) => e.type === 'arrow' || e.type === 'line' || kindOf(e) === 'link' || kindOf(e) === 'provenance'
 
+/** Their box as they draw (a card taller than its element with its step foot: nodes/shown.ts). */
 export const rectOf = (els: readonly CanvasElement[]): Rect => {
-  const b = elementBounds(els)
+  const b = elementBounds(els.map(asShown))
   return { x: b.minX, y: b.minY, w: b.w, h: b.h }
 }
 const rectOfFrame = (f: CanvasElement): Rect => ({ x: f.x, y: f.y, w: f.width, h: f.height })
@@ -134,6 +136,17 @@ export function holdFields(els: readonly CanvasElement[], frameId: string): Map<
   const frame = boardFrame(els, frameId)
   if (!frame) return out
   const g = growToHold(rectOfFrame(frame), unitsOn(els, frameId), blockersOf(els, frameId))
+  if (g) out.set(frameId, { x: g.x, y: g.y, width: g.w, height: g.h })
+  return out
+}
+
+/** The board's new box when it must hold `box` too (room kept for what lands there later: the Producer's row of a person's
+ *  front and views), if it can grow; none when it holds it already or cannot grow. */
+export function reserveFields(els: readonly CanvasElement[], frameId: string, box: Rect): Map<string, Fields> {
+  const out = new Map<string, Fields>()
+  const frame = boardFrame(els, frameId)
+  if (!frame) return out
+  const g = growToHold(rectOfFrame(frame), [...unitsOn(els, frameId), box], blockersOf(els, frameId))
   if (g) out.set(frameId, { x: g.x, y: g.y, width: g.w, height: g.h })
   return out
 }

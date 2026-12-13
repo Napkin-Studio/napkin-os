@@ -76,7 +76,7 @@ function plannedWords(d: Doc, storyboardId: Id | undefined): string {
 }
 
 /** Whether a name is said in the shot's words. */
-const says = (shot: Shot, name: string) => new RegExp(`(^|[^a-z0-9_])@?${name}(?![a-z0-9])`, 'i').test(`${shot.action ?? ''} ${shot.direction ?? ''}`)
+const says = (shot: Pick<Shot, 'action' | 'direction'>, name: string) => new RegExp(`(^|[^a-z0-9_])@?${name}(?![a-z0-9])`, 'i').test(`${shot.action ?? ''} ${shot.direction ?? ''}`)
 
 /** The looks of the people this shot shows: each one it names; with none named but a person implied ("He rides…")
  *  and only one person described, that one. A shot that brings in someone else ("a flatmate") gets none. */
@@ -93,15 +93,85 @@ function looksFor(d: Doc, storyboardId: Id | undefined, shot: Shot): { name: str
 export const lookLine = (name: string, look: string) => `Look: ${name}, ${look}${/[.!?…]$/.test(look) ? '' : '.'}`
 
 const escape = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-/** Whether the shot's words name this person: their whole name, their first name, or its @key ("@leo"). */
-const names = (shot: Shot, name: string) => {
-  const first = name.trim().split(/\s+/)[0]
+/** Words before a name that are not its first name ("Old Tom" is Tom: the Producer's live test, 2026-12-11, read "an old
+ *  kettle" as Tom being in the shot). */
+const TITLES = new Set(['the', 'a', 'an', 'old', 'young', 'little', 'big', 'mr', 'mrs', 'ms', 'miss', 'dr', 'sir', 'auntie', 'uncle'])
+/** A name's first name: its first word that is not a title ("Old Tom" → Tom, "Dr. Ana Ruiz" → Ana). */
+export const firstName = (name: string) => name.trim().split(/\s+/).find((w) => !TITLES.has(w.toLowerCase().replace(/[^a-z]/g, ''))) ?? name.trim().split(/\s+/)[0]
+/** Whether the shot's words name this person: their whole name, their first name, or its @key ("@leo"). The fallback for
+ *  a person with no picture (inShot): a person with one is in a shot when the shot @-names them. */
+export const names = (shot: Pick<Shot, 'action' | 'direction'>, name: string) => {
+  const first = firstName(name)
   return [name.trim(), first].some((n) => n.length > 1 && says(shot, escape(n)))
 }
 
-/** A sheet person's line: "Look: Leo, a man in his forties; wears a red beanie; carries a bike lock." Undefined: nothing said. */
+/** The keys a shot @-names: its references (shot.refs, a key or a picture) and any @key or @key_variant in its words. */
+export function atNamed(d: Doc, shot: Pick<Shot, 'action' | 'direction' | 'refs'>): Set<string> {
+  const out = new Set<string>()
+  for (const id of shot.refs ?? []) {
+    const k = d.keys?.[id]?.key ?? d.refs?.[id]?.key
+    if (k) out.add(k)
+  }
+  for (const m of `${shot.action ?? ''} ${shot.direction ?? ''}`.matchAll(/(?<![\w@])@([a-z][a-z0-9]{1,23})(?:_[a-z0-9-]+)?/g)) out.add(m[1])
+  return out
+}
+
+/** The keys that may be this sheet person's pictures: their name's own key words ("Old Tom": tom, oldtom), and the key of
+ *  any picture labelled with their name (the Producer labels its pictures so). */
+function keysFor(d: Doc, name: string): Set<string> {
+  const k = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '')
+  const label = name.trim().toLowerCase()
+  const out = new Set([k(name), k(firstName(name))].filter((x) => x.length > 1))
+  for (const r of Object.values(d.refs ?? {})) if (r.label?.trim().toLowerCase() === label) out.add(r.key)
+  return out
+}
+
+/**
+ * Whether a sheet person is in this shot (features/pt-producer.clan; live test 2026-12-11: Tom's look and pictures went
+ * with a shot of Maeve alone, because its words said "an old kettle"). A person with a picture in the project is in a shot
+ * when the shot @-names them; a shot that @-names nobody, or a person with no picture, falls back to the shot's words.
+ */
+export function inShot(d: Doc, shot: Pick<Shot, 'action' | 'direction' | 'refs'>, name: string): boolean {
+  const keys = keysFor(d, name)
+  const pictured = [...keys].some((k) => Object.values(d.keys ?? {}).some((x) => x.key === k) || Object.values(d.refs ?? {}).some((r) => r.key === k))
+  const at = atNamed(d, shot)
+  if (pictured && at.size) return [...keys].some((k) => at.has(k))
+  return names(shot, name)
+}
+
+const DECADES: Record<string, number> = { teens: 13, twenties: 20, thirties: 30, forties: 40, fifties: 50, sixties: 60, seventies: 70, eighties: 80, nineties: 90 }
+
+/**
+ * A look's age, said so an image model cannot miss it (live round 4: "Maeve: sixties" came back 35 to 45 in every
+ * picture): "in their sixties, 60 to 69 years old". Read from a decade word ("sixties", "60s") or an age ("aged 64", "a
+ * 70-year-old"). Undefined: the look gives no age.
+ */
+export function ageOf(look: string | undefined, name?: string): { words: string; from: number; to: number } | undefined {
+  const t = (look ?? '').toLowerCase()
+  const dec = t.match(/\b(teens|twenties|thirties|forties|fifties|sixties|seventies|eighties|nineties)\b/)?.[1]
+  const tens = t.match(/\b([1-9]0)'?s\b/)?.[1]
+  const exact = t.match(/\b(?:aged?|age)\s+(\d{1,2})\b|\b(\d{1,2})[- ]?(?:years?[- ]old|yo)\b/)
+  if (dec || tens) {
+    const from = dec ? DECADES[dec] : Number(tens)
+    const to = from === 13 ? 19 : from + 9
+    return { words: `in their ${dec ?? `${tens}s`}, ${from} to ${to} years old`, from, to }
+  }
+  const n = exact ? Number(exact[1] ?? exact[2]) : NaN
+  if (Number.isFinite(n) && n > 0) return { words: `about ${n} years old`, from: Math.max(0, n - 4), to: n + 4 }
+  // "Old Tom", "an old fisherman", "elderly": old, with no number, is in their seventies (live round 5: Old Tom looked
+  // about 50). A number in the look wins, above.
+  if (/^\s*old\b/i.test(name ?? '') || /\belderly\b/.test(t) || /\bold (?:man|woman|lady|gentleman|fisherman|sailor|keeper|farmer|person|couple|friend|neighbour)\b/.test(t)) {
+    return { words: 'in their seventies, 70 to 79 years old', from: 70, to: 79 }
+  }
+  return undefined
+}
+
+/** A sheet person's line: "Look: Leo, a man in his forties; wears a red beanie; carries a bike lock." Undefined: nothing said.
+ *  A look with an age carries the age in years too ("sixties (60 to 69 years old)"). */
 function sheetLine(p: NonNullable<Continuity['people']>[number]): string | undefined {
-  const parts = [p.look?.trim(), p.wardrobe?.trim() ? `wears ${p.wardrobe.trim()}` : '', p.props?.trim() ? `carries ${p.props.trim()}` : ''].filter(Boolean)
+  const age = ageOf(p.look, p.name)
+  const look = p.look?.trim() ? `${p.look.trim()}${age ? ` (${age.from} to ${age.to} years old)` : ''}` : age ? `${age.words}` : ''
+  const parts = [look, p.wardrobe?.trim() ? `wears ${p.wardrobe.trim()}` : '', p.props?.trim() ? `carries ${p.props.trim()}` : ''].filter(Boolean)
   return parts.length ? lookLine(p.name.trim(), parts.join('; ')) : undefined
 }
 
@@ -120,7 +190,7 @@ function sheetLines(d: Doc, storyboardId: Id | undefined, shot: Shot): { lines: 
   if (!sheet) return { lines: [], covered, people: 0 }
   const lines: string[] = []
   for (const p of sheet.people ?? []) {
-    if (lines.length >= LOOKS_MAX || !names(shot, p.name)) continue
+    if (lines.length >= LOOKS_MAX || !inShot(d, shot, p.name)) continue
     const line = sheetLine(p)
     if (!line) continue
     lines.push(line)

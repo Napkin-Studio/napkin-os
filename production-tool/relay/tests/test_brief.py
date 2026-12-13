@@ -277,14 +277,12 @@ def test_the_recorded_v13_plans_follow_each_brief_and_differ_as_named():
 
 
 def test_the_web_send_preview_lists_the_parts_each_op_reads():
-    """The web's BRIEF_PARTS (brief/model.ts) is the relay's parts_of, in order (UAT 2026-11-21: Draw frame listed
-    every part of the brief, and a frame reads five)."""
-    import re
-    from pathlib import Path
-    src = (Path(__file__).resolve().parents[2] / "web" / "src" / "brief" / "model.ts").read_text()
-    block = re.search(r"(?:export )?const BRIEF_PARTS[^{]*\{(.*?)\n\}", src, re.S).group(1)
-    web = {m.group(1): re.findall(r"'([a-z]+)'", m.group(2)) for m in re.finditer(r"(\w+): \[([^\]]*)\]", block)}
-    assert web == {op: list(briefs.parts_of(op)) for op in briefs.BUDGET}
+    """The web's BRIEF_PARTS (brief/model.ts) and the relay's parts_of read one table, common opReads (features/
+    pt-context-budgets.clan; UAT 2026-11-21: Draw frame listed every part of the brief, and a frame reads five), so the
+    send tray lists what the relay keeps: each op's whole parts, then its shared ones (test_dex_context checks the web
+    reads it)."""
+    for op, row in briefs.OP_READS.items():
+        assert list(briefs.parts_of(op)) == [*row["brief"]["whole"], *row["brief"]["share"]], op
 
 
 def test_a_territories_route_goes_to_the_director_with_the_spine_but_not_into_a_region_edit():

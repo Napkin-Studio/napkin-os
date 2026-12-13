@@ -486,6 +486,22 @@ describe('Update what follows', () => {
     expect(planFor(s.doc.get(), { kind: 'after', item: { kind: 'clip', shotId: s.shotId(2) } })).toEqual({ frames: [], clips: [s.shotId(2), s.shotId(3)], ad: true })
   })
 
+  it('a take waiting in the Bin (not in the cut yet) is filmed: not made yet, Make clips and carry leave it alone', async () => {
+    const s = await setup(4)
+    await s.makeAll()
+    // The rooms land a take in the Bin only; the cut is assembled in Edit (final live test 2026-12-12:
+    // "6 clips not made yet" after one clip, and Make clips would have filmed it again).
+    await updateDoc(s.doc, (d) => {
+      const v = mainVideo(d)!
+      const item = cutItemFor(d, s.shotId(1), v.id)!
+      delete d.videos[v.id].timeline[item.id]
+    }, 'take out of the cut')
+    expect(cutItemFor(s.doc.get(), s.shotId(1))).toBeUndefined()
+    expect(planMissing(s.doc.get())).toEqual({ frames: [], clips: [], ad: false })
+    expect(planFor(s.doc.get(), { kind: 'unmade' }).clips).toEqual([])
+    expect(planFor(s.doc.get(), { kind: 'carry' }).clips).toEqual([])
+  })
+
   it('a run of what is out of date makes only those items: the frame (a length is for the next take); its clip is offered next', async () => {
     const s = await setup(4)
     await s.makeAll()

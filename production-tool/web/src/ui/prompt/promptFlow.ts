@@ -40,7 +40,9 @@ function running(d: Doc, op: string, node: { kind: string; id: Id }): boolean {
 /** Nothing upstream is linked into the video: no script drives it, no storyboard renders it. */
 function videoBlocked(d: Doc, videoId: Id): boolean {
   if (!d.videos[videoId]) return false
-  return !scopeOf(d, videoId).some((it) => it.via === 'link' && (it.kind === 'script' || it.kind === 'storyboard'))
+  // Something to direct from: a script or a storyboard, a brief, or a text with words linked in (live test 2026-12-11: a
+  // line linked as a note left "Nothing is linked to it yet" asking beside its chip).
+  return !scopeOf(d, videoId).some((it) => it.via === 'link' && (it.kind === 'script' || it.kind === 'storyboard' || it.kind === 'brief' || (it.kind === 'text' && !!it.words?.trim())))
 }
 
 /** Which start a node shows now, or null when it has something already (or is busy making it). */

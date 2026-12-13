@@ -86,6 +86,21 @@ describe('which start an empty node shows', () => {
     expect(promptState(s.get(), 'video', v)).toEqual({ show: 'video-block' })
   })
 
+  it('a video with a line linked in is not "Nothing is linked": the line is something to direct from (live test 2026-12-11)', async () => {
+    const s = await project()
+    const v = await unlinkVideo(s)
+    expect(promptState(s.get(), 'video', v)).toEqual({ show: 'video-block' })
+    await updateDoc(s, (d) => {
+      const t = id('text')
+      d.texts ??= {}
+      d.texts[t] = { id: t, v: 1, field_v: {}, node: 'el_line', words: 'Kilbeg Tea, Stay a while: a lighthouse keeper and her dog.' }
+      const l = id('link')
+      d.links[l] = { id: l, v: 1, field_v: {}, from: { kind: 'text', id: t }, to: { kind: 'video', id: v }, role: 'note' }
+    }, 'link')
+    await s.flush()
+    expect(promptState(s.get(), 'video', v)).not.toEqual({ show: 'video-block' })
+  })
+
   it('a video a script drives and no storyboard renders waits on the Director agent\'s question (3.5)', async () => {
     const s = await project()
     const v = await unlinkVideo(s)

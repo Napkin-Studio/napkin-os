@@ -264,3 +264,20 @@ def test_a_video_output_is_never_touched(h):
     done = h.poll(token, job["jobId"])
     (o,) = done["outputs"]
     assert o["mime"] == "video/mp4" and "w" not in o and "croppedFrom" not in o
+
+
+def test_a_keyframed_clips_auto_tier_ratio_is_taken_not_refused():
+    # Producer live rounds 4 and 5 (2026-12-11): Dex picked WAN 3 for a frame-led clip and wrote the catalogue's
+    # "auto_720p"; the check refused it ("runway clip does not take ratio 'auto_720p'") and the clip went out on the
+    # passthrough. The adapter sizes a keyframed clip itself (providers/runway.py _auto_ratio): the shot's shape goes.
+    sheet = json.loads((contracts_dir() / "capabilities" / "runway.json").read_text())
+    job = {"provider": "runway", "model": "wan3", "prompt": "the light over the sea", "refs": [], "durationS": 3, "ratio": "auto_720p"}
+    Director._check_provider_limits("clip", sheet, job, {"ratio": "16:9"})
+    assert job["ratio"] == "1280:720"
+    job = {"provider": "runway", "model": "wan3", "prompt": "x", "refs": [], "durationS": 3, "ratio": "auto_1080p"}
+    Director._check_provider_limits("clip", sheet, job, {"ratio": "9:16", "aspect": {"w": 1080, "h": 1920}})
+    assert job["ratio"] in {"720:1280", "1080:1920"}
+    # With no shape asked for, the model's own default size.
+    job = {"provider": "runway", "model": "wan3", "prompt": "x", "refs": [], "durationS": 3, "ratio": "auto_480p"}
+    Director._check_provider_limits("clip", sheet, job, {})
+    assert job["ratio"] == "1280:720"

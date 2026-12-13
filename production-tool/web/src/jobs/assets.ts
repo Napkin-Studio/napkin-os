@@ -32,6 +32,13 @@ async function upload(relay: Relay, sha: string, doc?: Pick<ProductionDocument, 
   if (at) return { sha256: sha, url: at, mime: 'video/mp4' }
   const blob = await getBlob(sha)
   if (!blob) throw new RelayError({ code: 'invalid_input', message: 'A picture is missing from this browser. Add it again.', retryable: false })
+  // A video or audio file the person brought (features/pt-media-inputs.clan) goes up as it is, never through the picture fit.
+  if (known && known.origin === 'uploaded' && (known.kind === 'audio' || (known.kind === 'video' && known.mime === 'video/mp4'))) {
+    const res = await relay.upload(blob.type === known.mime ? blob : new Blob([blob], { type: known.mime }), known.mime as InputMime)
+    const ref: AssetRef = { sha256: res.sha256, url: res.url, mime: known.mime }
+    uploaded.set(sha, ref)
+    return ref
+  }
   // Fitted again here: every input passes through, including pictures added before a size rule
   // (2026-10-07: a 361x251 picture made before the fit failed on a provider's 300x300 minimum).
   const sent = await fitForSending(blob)

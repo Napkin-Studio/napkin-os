@@ -165,3 +165,47 @@ export function keyGroupFields(els: readonly CanvasElement[], doc: ProductionDoc
   }
   return out
 }
+
+/** A row label on a Characters or Locations board (mock producer-v1, features/pt-producer.clan): "Tom · in 1 shot" over
+ *  a key that has one picture there. A key with two or more has its group's chip ("Maeve · 4 views") instead. */
+export interface RowLabel {
+  key: string
+  /** "@tom · in 1 shot", "@harbour_wide · in 2 shots". */
+  label: string
+  /** The picture it sits over. */
+  el: CanvasElement
+  /** The picture is on its board's top row: the label sits at its right end, clear of the board's title chip. */
+  end: boolean
+}
+
+const CAST_PURPOSES = new Set(['character', 'location'])
+
+/** How many shots name a key: by its pictures (a shot's refs), its @name, or its label ("Old Tom") in the shot's words. */
+export function shotsNaming(doc: ProductionDocument, key: string, label?: string): number {
+  const refIds = new Set(Object.values(doc.refs ?? {}).filter((r) => r.key === key).map((r) => r.id))
+  const keyId = Object.values(doc.keys ?? {}).find((k) => k.key === key)?.id
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const said = new RegExp(`(^|[^a-z0-9_])@?(${[key, ...(label?.trim() ? [label.trim()] : [])].filter((x) => x.length > 1).map(esc).join('|')})(?![a-z0-9])`, 'i')
+  return Object.values(doc.shots ?? {}).filter((s) => (s.refs ?? []).some((id) => refIds.has(id) || id === keyId) || said.test(`${s.action ?? ''} ${s.direction ?? ''}`)).length
+}
+
+/** The row labels on the canvas's Characters and Locations boards: one per key with a single picture there. */
+export function castRowLabels(els: readonly CanvasElement[], doc: ProductionDocument): RowLabel[] {
+  const live = els.filter((e) => !e.isDeleted)
+  const grouped = new Set(keyGroupsOn(live, doc).map((g) => g.key))
+  const out: RowLabel[] = []
+  for (const r of Object.values(doc.refs ?? {})) {
+    if (grouped.has(r.key) || out.some((x) => x.key === r.key)) continue
+    const el = elementOfRef(live, r)
+    const frame = el?.frameId ? boardFrame(live, el.frameId) : undefined
+    const boardId = (frame?.customData as { id?: string } | undefined)?.id
+    if (!el || !frame || !boardId || !CAST_PURPOSES.has(doc.boards?.[boardId]?.purpose ?? '')) continue
+    const n = shotsNaming(doc, r.key, r.label)
+    // A person by their name, as their group's chip says it ("Tom · in 1 shot"; canvas v2); a place by its picture's name.
+    const name = r.role === 'character' || r.variant === 'front' ? `${r.key.charAt(0).toUpperCase()}${r.key.slice(1)}` : `@${r.key}_${r.variant}`
+    // A place's label is no wider than its wide (mock producer-canvas-v2: "@exterior_wide · 1 shot").
+    const shots = `${n} ${n === 1 ? 'shot' : 'shots'}`
+    out.push({ key: r.key, label: n ? `${name} · ${r.role === 'character' || r.variant === 'front' ? `in ${shots}` : shots}` : name, el, end: el.y - frame.y < 60 })
+  }
+  return out
+}

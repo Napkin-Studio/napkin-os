@@ -401,7 +401,8 @@ export interface CanvasAdapter {
   version(els: readonly CanvasElement[]): number
   bounds(els: readonly CanvasElement[]): Bounds
   /** Bring these elements into view, covering `zoomFactor` of the viewport. */
-  fit(els: readonly CanvasElement[], opts: { zoomFactor: number; animate: boolean }): void
+  /** `clear`: screen px on the left and right the fitted box keeps free (the rail, the docked box). */
+  fit(els: readonly CanvasElement[], opts: { zoomFactor: number; animate: boolean; maxZoom?: number; clear?: { left?: number; right?: number } }): void
   /** Re-measure the container (after it was hidden). */
   refresh(): void
   onScroll(cb: () => void): () => void

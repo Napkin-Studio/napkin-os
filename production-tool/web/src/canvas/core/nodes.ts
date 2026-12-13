@@ -16,6 +16,8 @@ export type NodeKind =
   | 'picture' | 'drawing' | 'generated'
   | 'note' | 'ink_group' | 'group'
   | 'document' | 'format_set' | 'brief' | 'brand_clan'
+  /** A Video file or Audio file node (features/pt-media-inputs.clan): an input only. */
+  | 'media'
 /** Not nodes: the tool's own marks. */
 export type SystemKind = 'pin' | 'provenance'
 /** Linkable, but not an element on the canvas. */
@@ -58,6 +60,8 @@ export const NODE_REGISTRY: readonly NodeEntry[] = [
   entry({ kind: 'sketch', label: 'Sketch area', tag: 'sketch', tagStatus: 'v3', element: 'rectangle', generates: true, opensEditor: false, port: null }),
   entry({ kind: 'ink_group', label: 'Ink group', tag: null, tagStatus: 'unassigned', element: 'group', generates: false, opensEditor: false, port: null }),
   entry({ kind: 'document', label: 'Document', tag: 'document', tagStatus: 'unassigned', element: 'rectangle', generates: false, opensEditor: false, port: null }),
+  // features/pt-media-inputs.clan: a video or audio file the person brought, read once; an input only.
+  entry({ kind: 'media', label: 'Media file', tag: 'media', tagStatus: 'v3', element: 'rectangle', generates: false, opensEditor: false, port: null }),
   // features/brief-node.clan: a Brief Maker brief's spine, read-only; found by its card's tag (own engine).
   entry({ kind: 'brief', label: 'Brief', tag: 'brief', tagStatus: 'v3', element: 'rectangle', generates: false, opensEditor: false, port: null }),
   // A Brand Clan node (Brand Clan phase 2, DESIGN 4a): the client's look, frozen; an input only, like the Brief node.

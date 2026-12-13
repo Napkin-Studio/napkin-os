@@ -6,9 +6,16 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Float } from './Float'
 
-export interface TrayRow { key: string; label: string; detail?: string }
+export interface TrayRow {
+  key: string
+  label: string
+  detail?: string
+  /** How it goes, as a tag on the right (features/pt-media-inputs.clan): "goes as itself", "as words". */
+  tag?: string
+  tone?: 'itself' | 'words'
+}
 
-export function MakeTray({ who = 'The Camera agent', label, busyLabel = 'Makingâ€¦', busy, disabled, className, title, rows, yes = 'Make', onYes }: {
+export function MakeTray({ who = 'The Camera agent', label, busyLabel = 'Makingâ€¦', busy, disabled, className, title, rows, note, yes = 'Make', onYes }: {
   who?: string
   label: ReactNode
   busyLabel?: string
@@ -17,6 +24,8 @@ export function MakeTray({ who = 'The Camera agent', label, busyLabel = 'Makingâ
   className: string
   title?: string
   rows: TrayRow[]
+  /** Said under the rows, before Make (features/pt-media-inputs.clan: Auto's switch, or what a picked model can't take). */
+  note?: ReactNode
   yes?: string
   onYes: () => void
 }) {
@@ -29,7 +38,8 @@ export function MakeTray({ who = 'The Camera agent', label, busyLabel = 'Makingâ
         onClick={() => setOpen(!open)}>{busy ? busyLabel : label}</button>
       <Float anchor={ref} open={open && !busy} onClose={() => setOpen(false)} role="dialog" label={head} side="above" align="start" className="pt-menu send-disc make-tray">
         <div className="lbl">{head}</div>
-        <ul>{rows.map((r) => <li key={r.key}><b>{r.label}</b>{r.detail && <small>{r.detail}</small>}</li>)}</ul>
+        <ul>{rows.map((r) => <li key={r.key} className={r.tag ? 'tagged' : undefined}><b>{r.label}</b>{r.tag && <span className={`send-tag ${r.tone ?? 'words'}`}>{r.tag}</span>}{r.detail && <small>{r.detail}</small>}</li>)}</ul>
+        {note}
         <div className="row make-tray-row">
           <button type="button" className="btn xs ghost" onClick={() => setOpen(false)}>Not now</button>
           <button type="button" className="btn xs primary" autoFocus onClick={() => { setOpen(false); onYes() }}>{yes}</button>

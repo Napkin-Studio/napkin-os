@@ -214,3 +214,67 @@ def test_a_timeline_ad_carries_no_studio_card_in_its_command():
     assert "[card]" not in g and "[acard]" not in g and "[film]null[out]" in g
     assert not any(a.startswith("color=c=") and "2.5" in a for a in cmd)
     assert timeline.film_length(clips, card) == 4
+
+
+# Part 3 of features/pt-media-inputs.clan: an audio file linked into the Film as a track plays under it at one level.
+def tone_file(path: Path, hz: int, seconds: float, ext_args: tuple[str, ...] = ("-c:a", "libmp3lame", "-b:a", "128k")) -> Path:
+    ff("-f", "lavfi", "-i", f"sine=frequency={hz}:sample_rate=48000:duration={seconds}", *ext_args, str(path))
+    return path
+
+
+def test_no_tracks_leaves_the_sound_graph_as_it_was():
+    clips = [{"path": "/tmp/c0.mp4", "startS": 0, "inS": 0, "outS": 3, "audio": True}]
+    before = timeline.build_command("ffmpeg", clips, [], None, (1280, 720), "/tmp/o.mp4")
+    assert timeline.build_command("ffmpeg", clips, [], None, (1280, 720), "/tmp/o.mp4", tracks=[]) == before
+    g = before[before.index("-filter_complex") + 1]
+    assert "amix" not in g and g.endswith("[abody]atrim=duration=3,asetpts=PTS-STARTPTS[aout]")
+
+
+def test_a_track_is_placed_at_its_start_and_level_and_summed_with_the_clips_sound():
+    clips = [{"path": "/tmp/c0.mp4", "startS": 0, "inS": 0, "outS": 4, "audio": True}]
+    tracks = [{"path": "/tmp/vo.mp3", "startS": 0.5, "inS": 1, "outS": 3, "gainDb": -6}]
+    cmd = timeline.build_command("ffmpeg", clips, [], None, (1280, 720), "/tmp/o.mp4", tracks=tracks)
+    assert cmd[cmd.index("/tmp/vo.mp3") - 1] == "-i"
+    g = cmd[cmd.index("-filter_complex") + 1]
+    assert "[1:a]atrim=start=1:end=3,asetpts=PTS-STARTPTS" in g
+    assert "volume=-6dB,adelay=500:all=1,apad,atrim=duration=4" in g
+    assert "[aclips][k0]amix=inputs=2:duration=first:dropout_transition=0:normalize=0" in g
+
+
+@needs_ffmpeg
+def test_a_track_plays_under_the_film_from_its_start_at_its_level(media):
+    tone_file(media / "bed.mp3", 1000, 6)
+    plan = {"clips": [{"key": "blue.mp4", "startS": 0, "inS": 0, "outS": 4}], "lengthS": 4}
+    loud, _ = render(media, {**plan, "tracks": [{"key": "bed.mp3", "startS": 1, "inS": 0, "outS": 2, "gainDb": 0}]})
+    assert loud["ok"] and abs(loud["durationS"] - 4) <= 0.1, loud
+    out = media / "out.mp4"
+    assert loudness(out, 0.1, 0.7) < -60             # silent clip, before the track starts
+    at0 = loudness(out, 1.5, 1.0)
+    assert at0 > -30, at0                             # the tone, from 1 s
+    quiet, _ = render(media, {**plan, "tracks": [{"key": "bed.mp3", "startS": 1, "inS": 0, "outS": 2, "gainDb": -12}]})
+    assert quiet["ok"], quiet
+    at12 = loudness(out, 1.5, 1.0)
+    assert abs((at0 - at12) - 12) <= 1.5, (at0, at12)  # one level for the whole track
+    assert loudness(out, 3.3, 0.6) < -60             # its 2 s window ended at 3 s of ad time
+
+
+@needs_ffmpeg
+def test_the_clips_own_sound_keeps_its_level_under_a_track(media):
+    ff("-f", "lavfi", "-i", "color=c=red:s=320x180:r=24:d=4", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=4",
+       "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(media / "tone.mp4"))
+    tone_file(media / "vo.wav", 1000, 2, ("-c:a", "pcm_s16le"))
+    plan = {"clips": [{"key": "tone.mp4", "startS": 0, "inS": 0, "outS": 4}], "lengthS": 4}
+    render(media, plan)
+    alone = loudness(media / "out.mp4", 0.2, 1.0)
+    res, out = render(media, {**plan, "tracks": [{"key": "vo.wav", "startS": 2, "inS": 0, "outS": 2, "gainDb": -6}]})
+    assert res["ok"], res
+    assert abs(loudness(out, 0.2, 1.0) - alone) <= 1.0  # not turned down by the mix
+    assert loudness(out, 2.3, 1.0) > alone + 0.5        # the track adds to it from 2 s
+
+
+@needs_ffmpeg
+def test_a_track_that_plays_nothing_inside_the_film_is_refused(media):
+    tone_file(media / "bed.mp3", 1000, 2)
+    res, _ = render(media, {"clips": [{"key": "blue.mp4", "startS": 0, "inS": 0, "outS": 2}], "lengthS": 2,
+                            "tracks": [{"key": "bed.mp3", "startS": 2, "inS": 0, "outS": 1, "gainDb": 0}]})
+    assert not res["ok"] and "track 1 plays nothing inside the film" in res["error"]

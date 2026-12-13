@@ -32,6 +32,8 @@ import { JobSlot } from '../ui/JobSlot'
 import { sendRows } from '../ui/sendRows'
 import { useProjectName } from '../ui/useDownload'
 import { titleOf } from './shotTitle'
+import { ShotMediaInputs } from './ShotMediaInputs'
+import { ShotPictures } from './ShotPictures'
 import { cameraChips, cap, changeShown, frameChangeOf, recastAsk } from './shotChange'
 
 const MIN_S = 1
@@ -126,6 +128,8 @@ function ShotBoothBody({ shot, index, storyboardId, store, onClose, onOpen, onSc
         </div>
       )}
 
+      <ShotMediaInputs shotId={shot.id} />
+
       <div className="bsec sb-change">
         <h4>Change this frame</h4>
         {!current ? <p className="sb-modehint">Draw this frame first; then change it here.</p> : (
@@ -143,7 +147,7 @@ function ShotBoothBody({ shot, index, storyboardId, store, onClose, onOpen, onSc
             </div>
             <details className="disc-line">
               <summary>What the Camera agent will send</summary>
-              <ul>{sending.map((r) => <li key={r.key} className={r.key === 'promise' ? 'promise' : undefined}><b>{r.label}</b>{r.detail && <small> · {r.detail}</small>}</li>)}</ul>
+              <ul>{sending.map((r) => <li key={r.key} className={r.key === 'promise' ? 'promise' : undefined}><b>{r.label}</b>{r.tag && <span className={`send-tag ${r.tag}`}>{r.tag === 'itself' ? 'goes as itself' : 'words'}</span>}{r.detail && <small> · {r.detail}</small>}</li>)}</ul>
             </details>
           </>
         )}
@@ -217,6 +221,8 @@ function ShotBoothBody({ shot, index, storyboardId, store, onClose, onOpen, onSc
           ))}
         {error && <div role="alert" className="framecard-error">{error}</div>}
       </div>
+
+      <div className="bsec sb-pictures"><ShotPictures shotId={shot.id} /></div>
 
       <div className="bsec sb-camera">
         <h4>Camera <span className="r faint">{chips.map((c) => c.label).join(' · ')}</span></h4>

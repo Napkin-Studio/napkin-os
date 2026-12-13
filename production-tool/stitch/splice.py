@@ -10,6 +10,12 @@ The relay invokes stitch.py's handler with `mode` set (an event with no mode is 
          Each still: a lossless PNG of the frame at atS (the keyframe; a and b for a first/last model).
          A take that is a picture (the mock's, with no ffmpeg at hand) is read too: every still is the
          picture, the clip is it held for toS - fromS, takeS is 0 and still is true.
+         clip.keepAudio (features/pt-media-inputs.clan, part 2: a video file's window sent as a reference
+         video): the window's audio is kept (AAC), not dropped.
+  cut    {jobId, mode: "cut", key, audio: {fromS, toS, outKey}, resultKey}
+         -> {ok, audio: {sha256, bytes, durationS}}
+         An audio file's (or a video's sound's) window as a 48 kHz WAV, nothing else read (a voice reference,
+         features/pt-media-inputs.clan part 2).
 
   splice {jobId, mode: "splice", parentKey, patchKey, cutFromS, windowFromS, windowToS, crossfadeS,
           seamMin?, outKey, resultKey}
@@ -132,6 +138,8 @@ def cut(event: dict, *, get, put, ffmpeg: str, ffprobe: str, tmp: str) -> dict:
     first/last-frame model)."""
     src = os.path.join(tmp, "take.mp4")
     get(event["key"], src)
+    if event.get("audio"):  # a window of sound alone, as a WAV
+        return _cut_audio(event["audio"], src, put=put, ffmpeg=ffmpeg, ffprobe=ffprobe, tmp=tmp)
     from stitch import still_ext  # beside this file
 
     ext = still_ext(src)
@@ -150,8 +158,9 @@ def cut(event: dict, *, get, put, ffmpeg: str, ffprobe: str, tmp: str) -> dict:
         n = round((to - frm) * p["rate"])
         out = os.path.join(tmp, "cut.mp4")
         # -ss after -i: decoded from the keyframe before and dropped up to frm, so the cut starts on the frame.
+        sound = ["-map", "0:a:0", "-c:a", "aac", "-b:a", "192k", "-t", f"{to - frm:.6f}"] if clip.get("keepAudio") and p["audio"] else ["-an"]
         _run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", src, "-ss", f"{frm:.6f}",
-              "-map", "0:v:0", "-frames:v", str(n), "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", str(CUT_CRF),
+              "-map", "0:v:0", "-frames:v", str(n), *sound, "-c:v", "libx264", "-preset", "veryfast", "-crf", str(CUT_CRF),
               "-pix_fmt", "yuv420p", "-r", _rate(p["rate"]), "-movflags", "+faststart", out])
         sha, size = _sha(out)
         q = probe(ffprobe, out)
@@ -166,6 +175,23 @@ def cut(event: dict, *, get, put, ffmpeg: str, ffprobe: str, tmp: str) -> dict:
         put(s["key"], still, "image/png")
         result["stills"].append({"sha256": sha, "bytes": size})
     return result
+
+
+AUDIO_RATE = 48000
+
+
+def _cut_audio(spec: dict, src: str, *, put, ffmpeg: str, ffprobe: str, tmp: str) -> dict:
+    """[fromS, toS) of the file's first audio stream as a 48 kHz 16-bit WAV (a voice reference)."""
+    frm, to = float(spec["fromS"]), float(spec["toS"])
+    if not 0 <= frm < to:
+        raise SpliceError(f"the cut {frm}-{to} s is empty")
+    out = os.path.join(tmp, "cut.wav")
+    _run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", src, "-ss", f"{frm:.6f}", "-t", f"{to - frm:.6f}",
+          "-map", "0:a:0", "-vn", "-ac", "2", "-ar", str(AUDIO_RATE), "-c:a", "pcm_s16le", out])
+    sha, size = _sha(out)
+    r = _run([ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", out], timeout=60)
+    put(spec["outKey"], out, "audio/wav")
+    return {"ok": True, "audio": {"sha256": sha, "bytes": size, "durationS": round(float(r.stdout.strip() or 0), 3)}}
 
 
 def _cut_picture(event: dict, src: str, *, put, ffmpeg: str, ffprobe: str, tmp: str) -> dict:

@@ -45,7 +45,7 @@
     "added": {
       "type": "array",
       "maxItems": 14,
-      "description": "The references sent beyond those asked for (owner 2026-10-15, features/canvas-nodes.clan): each an input ref marked `optional` that the providerJob sends because it gives a definite advantage, by its wire tag, with why in a few words. The person sees each as 'Added by Dex: @x · why' and can untick it. A required ref is never listed here; an optional ref sent without an entry here is stripped by the relay.",
+      "description": "The references sent beyond those asked for (features/pt-claude-picks.clan, since director.v21): each a candidate from `input.offered` that the providerJob sends because the shot needs it, by its wire tag, with why in a few words, in the order Dex would keep them. The relay enforces the room the routed model has (relay/picks.py) after Dex, dropping the last additions past it. The person sees each in History as 'Claude added @x · why' and can untick it or always send it. A required ref is never listed here; an offered ref sent without an entry here is stripped by the relay. On the passthrough the relay's fixed rule writes these (the view that matches the camera words).",
       "items": {
         "type": "object",
         "properties": {
@@ -55,6 +55,16 @@
         "required": ["name", "why"],
         "additionalProperties": false
       }
+    },
+    "left": {
+      "type": "object",
+      "description": "Written by the relay, never by Dex (features/pt-claude-picks.clan): of `input.offered`, how many the job did not send (`count`), and the wire tags of those not looked at yet (`uncarded`: no card within the cards' budget, so Dex was not offered them this time; the next job has them). History says 'left out N'. Absent when nothing was offered.",
+      "properties": {
+        "count": { "type": "integer", "minimum": 0, "maximum": 40 },
+        "uncarded": { "type": "array", "maxItems": 40, "items": { "type": "string", "maxLength": 16 } }
+      },
+      "required": ["count"],
+      "additionalProperties": false
     },
     "rationale": {
       "type": "string",
@@ -323,6 +333,25 @@
           "$ref": "common.schema.json#/$defs/sha256",
           "description": "clip_edit: the source clip. Added 2026-10-06 (additive)."
         },
+        "media": {
+          "type": "array",
+          "maxItems": 10,
+          "description": "clip (features/pt-media-inputs.clan, part 2): the linked video and audio sent as themselves (referenceVideos, referenceAudio), each its window's cut or the whole file, set by the relay after the director from the model's capability sheet `media` block. What the model does not take goes as words (JobInput.context) and is not here.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "pattern": "^media_[0-9A-HJKMNP-TV-Z]{26}$" },
+              "kind": { "enum": ["video", "audio"] },
+              "use": { "enum": ["input", "motion", "track", "voice"] },
+              "sha256": { "$ref": "common.schema.json#/$defs/sha256" },
+              "url": { "type": "string", "pattern": "^https://" },
+              "seconds": { "type": "number", "exclusiveMinimum": 0 },
+              "window": { "type": "object", "properties": { "inS": { "type": "number", "minimum": 0 }, "outS": { "type": "number", "exclusiveMinimum": 0 } }, "required": ["inS", "outS"], "additionalProperties": false }
+            },
+            "required": ["id", "kind", "use", "sha256", "url", "seconds"],
+            "additionalProperties": false
+          }
+        },
         "keyframes": {
           "type": "array",
           "minItems": 1,
@@ -372,8 +401,8 @@
         },
         "promptVersion": {
           "type": "string",
-          "pattern": "^(director|skye|cutter|size_plan|edit_plan|doc_read|layer_read)\\.v[0-9]+(\\.[0-9]+)?$",
-          "description": "director.vN (Dex's frames and clips), skye.vN (Skye's words) or cutter.vN (Dex's cutdown plans, features/campaign-formats.clan; added 2026-10-16, additive) or size_plan.vN (the size planner, features/art-director.clan; added 2026-12-05, additive) or edit_plan.vN (the multi-mask edit planner) or doc_read.vN (Nell reading a document; both features/claude-layer.clan, added 2026-12-06, additive) or layer_read.vN (Rhea naming a split's layers, features/delayering.clan; added 2026-12-06, additive)."
+          "pattern": "^(director|skye|cutter|size_plan|edit_plan|doc_read|layer_read|picture_check|media_read)\\.v[0-9]+(\\.[0-9]+)?$",
+          "description": "director.vN (Dex's frames and clips), skye.vN (Skye's words) or cutter.vN (Dex's cutdown plans, features/campaign-formats.clan; added 2026-10-16, additive) or size_plan.vN (the size planner, features/art-director.clan; added 2026-12-05, additive) or edit_plan.vN (the multi-mask edit planner) or doc_read.vN (Nell reading a document; both features/claude-layer.clan, added 2026-12-06, additive) or layer_read.vN (Rhea naming a split's layers, features/delayering.clan; added 2026-12-06, additive) or picture_check.vN (Dex checking one picture against what it should show, features/pt-producer.clan; added 2026-12-10, additive) or media_read.vN (Nell's look at a video file's stills, features/pt-media-inputs.clan; added 2026-12-11, additive)."
         },
         "output": {
           "type": "object"
@@ -397,7 +426,17 @@
         },
         "input": {
           "type": "object",
-          "description": "What the director received for this job: its input after the relay's own cuts (the brief and the context per op, wire tags, cards), kept small for the job record (relay/director/record.py): asset urls dropped (the sha256 names the picture), strings cut to 400 characters, lists to 16 items, at most about 8 KB with the biggest fields summarised past that. Absent on the passthrough and on blocks written before 2026-11-21. Added 2026-11-21 (features/pt-canvas-r1.clan, additive)."
+          "description": "What the director received for this job: its input after the relay's own cuts (the brief and the context per op, wire tags, cards), kept small for the job record (relay/director/record.py): asset urls dropped (the sha256 names the picture), strings cut to 400 characters, lists to 16 items, at most about 16 KB with the biggest fields summarised past that, the brief and the context last (16 KB since features/pt-context-budgets.clan). Absent on the passthrough and on blocks written before 2026-11-21. Added 2026-11-21 (features/pt-canvas-r1.clan, additive)."
+        },
+        "fallback": {
+          "type": "object",
+          "description": "The job went to the model on the passthrough (the director's answer could not be used, or Claude could not be reached): reason, in the error's own words; unavailable, true when Claude itself gave no answer (a usage limit, an outage), false when its answer failed a check or ran out of the request's time. Added 2026-12-11 (features/pt-producer.clan, additive).",
+          "properties": {
+            "reason": { "type": "string", "maxLength": 300 },
+            "unavailable": { "type": "boolean" }
+          },
+          "required": ["reason", "unavailable"],
+          "additionalProperties": false
         },
         "cards": {
           "type": "array",

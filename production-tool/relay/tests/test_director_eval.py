@@ -46,6 +46,19 @@ def test_a_picture_the_words_take_one_thing_from_is_an_object():
         assert [r["role"] for r in job["refs"]] == ["character", "object"], text
 
 
+def test_a_person_something_is_beside_stays_a_person():
+    # The Producer's live test (2026-12-11): "at @maeve_front's feet" sent Maeve as an object (subject: object).
+    for text in ("Biscuit curls up at @maeve_front's feet by the stove", "@biscuit_front sits by @maeve_front's side",
+                 "the dog rests its head on @maeve_front's knees"):
+        job = {"refs": [ref("biscuit_front", "character"), ref("maeve_front", "character")]}
+        _donors_are_objects(job, {"text": text})
+        assert [r["role"] for r in job["refs"]] == ["character", "character"], text
+    # Something taken from her is still taken: her cardigan makes her picture the cardigan's.
+    job = {"refs": [ref("biscuit_front", "character"), ref("maeve_front", "character")]}
+    _donors_are_objects(job, {"text": "@biscuit_front in @maeve_front's cardigan"})
+    assert [r["role"] for r in job["refs"]] == ["character", "object"]
+
+
 def test_a_donor_alone_stays_the_character():
     job = {"refs": [ref("handyman_front", "character")]}
     _donors_are_objects(job, {"text": "like @handyman_front but smiling"})
@@ -412,3 +425,235 @@ def test_a_v19_auto_case_scores_the_pick_and_its_reason():
              "question": None, "rationale": "Picked Gemini 3 Pro: its type is cleaner.", "confidence": 0.8}
     checks = score(case, answer(case, load(), "director.v19", Replay(_json.dumps(reply))))
     assert checks["auto_pick"] and checks["picked_said"], checks
+
+
+# ── director.v20: each job reads enough of what is linked (features/pt-context-budgets.clan) ──────────────
+V20 = {c["id"]: c for c in load()["cases"] if c.get("since") == "director.v20" and c["id"].startswith("v20_")}
+
+
+def test_v20_is_bundled_and_says_linked_notes_are_direction_and_copy_stays_off_pictures():
+    d = director("director.v20")
+    assert "## On-screen copy" in d.system and "`Linked note`" in d.system
+    for op in ("generate", "frame", "clip"):
+        text = d.system_for(op, {"context": [{"kind": "note", "title": "Linked note", "text": "x"}]})
+        assert "never words to copy" in text and "## On-screen copy" in text, op
+    assert "copying them is adding" in d.system
+
+
+def test_the_v20_cases_cover_copy_documents_and_bans():
+    assert set(V20) == {"v20_ref_generate_no_copy", "v20_frame_no_copy", "v20_clip_doc_used", "v20_frame_keeps_bans"}
+    assert all(c["no_onscreen_copy"] for c in (V20["v20_ref_generate_no_copy"], V20["v20_frame_no_copy"]))
+    assert V20["v20_clip_doc_used"]["doc_used"] and V20["v20_clip_doc_used"]["no_doc_quote"]
+    assert V20["v20_frame_keeps_bans"]["keeps_bans"]
+
+
+def _v20_reply(case: dict, prompt: str) -> str:
+    job = {"provider": "runway", "model": case.get("model") or "gemini_image3.1_flash", "prompt": prompt, "refs": [], "outputs": 1}
+    if case["op"] == "clip":
+        job.update(durationS=6, ratio="1280:720", audio=False)
+    else:
+        job["ratio"] = "1344:768" if case["input"]["ratio"] == "16:9" else "896:1152"
+    reply = {"op": case["op"], "providerJob": job, "question": None, "confidence": 0.8,
+             "rationale": "Picked Gemini 3 Pro: clean likeness." if case.get("auto") else "As the shot says."}
+    if case.get("auto"):
+        job["model"] = "gemini_image3_pro"
+    return _json.dumps(reply)
+
+
+def test_a_v20_picture_with_no_copy_passes_and_one_that_paints_the_end_line_fails():
+    case = V20["v20_ref_generate_no_copy"]
+    clean = case["input"]["text"] + " An old fisherman in a wool jumper. No other brands, logos or readable trademarks."
+    checks = score(case, answer(case, load(), "director.v20", Replay(_v20_reply(case, clean))))
+    assert checks["valid"] and checks["no_onscreen_copy"] and checks["words"], checks
+    painted = case["input"]["text"] + " Kilbeg Tea, 'Stay a while'. End line: Stay a while."
+    assert not score(case, answer(case, load(), "director.v20", Replay(_v20_reply(case, painted))))["no_onscreen_copy"]
+
+
+def test_a_v20_clip_that_uses_the_document_in_its_own_words_passes_and_a_quote_fails():
+    case = V20["v20_clip_doc_used"]
+    own = ("Maeve, at the kitchen table by the window, pours strong tea from a brown teapot and adds milk; the terrier waits "
+           "at her feet. The camera pushes in slowly. No text, captions, subtitles or speech bubbles.")
+    checks = score(case, answer(case, load(), "director.v20", Replay(_v20_reply(case, own))))
+    assert checks["valid"] and checks["doc_used"] and checks["no_doc_quote"], checks
+    quoted = own.replace("pours strong tea from a brown teapot", "pours tea brewed in a brown clay teapot and poured strong")
+    assert not score(case, answer(case, load(), "director.v20", Replay(_v20_reply(case, quoted))))["no_doc_quote"]
+
+
+def test_a_v20_frame_keeps_the_bans_said_as_bans_and_fails_one_shown():
+    case = V20["v20_frame_keeps_bans"]
+    kept = ("A customer orders tea at the café counter in natural window light, ceramic cups on worn wood, no phones on the "
+            "counter. Full-bleed cinematic image; no text, captions, borders or panels.")
+    checks = score(case, answer(case, load(), "director.v20", Replay(_v20_reply(case, kept))))
+    assert checks["valid"] and checks["keeps_bans"] and checks["words"], checks
+    shown = kept.replace("ceramic cups", "plastic cups")
+    assert not score(case, answer(case, load(), "director.v20", Replay(_v20_reply(case, shown))))["keeps_bans"]
+
+
+def test_dex_sees_the_v20_cases_without_their_copy():
+    """What the eval sends Dex is what the relay sends: the brief and the note's end line are gone from a frame's input."""
+    from eval.director_eval import Recording  # noqa: F401  (the record path uses the same answer())
+    seen_inputs = []
+
+    class Spy(Replay):
+        def send(self, **kw):
+            seen_inputs.append(kw)
+            return super().send(**kw)
+    for cid in ("v20_ref_generate_no_copy", "v20_frame_no_copy"):
+        case = V20[cid]
+        answer(case, load(), "director.v20", Spy(_v20_reply(case, case["input"].get("text") or "A wide shot.")))
+        said = _json.dumps(seen_inputs[-1], ensure_ascii=False)
+        assert "Stay a while" not in said and "End line" not in said and "Linked note" in said, cid
+
+
+def test_the_v20_recordings_keep_copy_out_use_the_document_and_hold_the_bans():
+    """Recorded once on the owner's say (2026-12-11, Opus 5.5, four calls, about $0.36). Every v20 check passes on the
+    replies; the keeps_bans frame's eval `length` (514 added) counts the relay's own closing lines, which the relay's
+    ADD_BUDGET leaves out (412 of the frame's 500), so the job was made as Dex wrote it."""
+    rows = {k: v for k, v in table(load(), ["director.v20"])["director.v20"].items() if k in V20}
+    assert set(rows) == set(V20)
+    for cid, checks in rows.items():
+        failed = {k for k, ok in checks.items() if not ok}
+        assert failed <= ({"length"} if cid == "v20_frame_keeps_bans" else set()), (cid, failed)
+    assert all(rows[c]["no_onscreen_copy"] for c in ("v20_ref_generate_no_copy", "v20_frame_no_copy"))
+    assert rows["v20_clip_doc_used"]["doc_used"] and rows["v20_clip_doc_used"]["no_doc_quote"]
+    assert rows["v20_frame_keeps_bans"]["keeps_bans"]
+
+
+# ── An exact number of shots (features/pt-step-controls.clan, since director.v20) ──────────────
+# Offline: the passthrough, hand-written replies through director.v20's checks, and the refused case, which is scored
+# with no recording (the call never happens). The live recording waits for the owner's say.
+
+COUNT = {c["id"]: c for c in load()["cases"] if c.get("since") == "director.v20" and not c["id"].startswith("v20_")}
+KILBEG = ("Soft gold light spills over a calm sea and a white lighthouse on the headland.",
+          "An old kettle hums on the stove; Maeve pours two mugs of tea.",
+          "Biscuit the dog trots to the window, tail going.",
+          "Maeve settles into her chair with her mug and smiles.")
+
+
+def test_the_count_cases_are_the_five_the_design_names_and_said_so():
+    from eval.director_eval import unrecorded
+    assert set(COUNT) == {"count_exact_6_at_30", "count_exact_8_at_30", "count_8_at_6_refused", "script_moments_only", "coverage_added"}
+    assert not set(COUNT) & set(unrecorded(load()))
+    assert "shotCount" in director("director.v20").system_for("shot_list") and "addShots" in director("director.v20").system_for("shot_list")
+
+
+def test_the_refused_count_is_refused_before_the_call_by_dex_and_the_passthrough():
+    rows = table(load(), ["passthrough", "director.v20"])
+    assert rows["director.v20"]["count_8_at_6_refused"] == {"refused": True}
+    assert rows["passthrough"]["count_8_at_6_refused"] == {"refused": True}
+
+
+def test_the_passthrough_plans_each_count_exactly():
+    rows = table(load(), ["passthrough"])["passthrough"]
+    for cid in ("count_exact_6_at_30", "count_exact_8_at_30"):
+        assert rows[cid]["exact_count"] and rows[cid]["length"], (cid, rows[cid])
+
+
+def test_a_plan_with_the_count_asked_passes_and_one_with_another_count_is_refused():
+    case = COUNT["count_exact_8_at_30"]
+    moments = [KILBEG[0], "A wide of the lighthouse as the sea glows.", KILBEG[1], "A close on the tea pouring into the mugs.",
+               KILBEG[2], "The dog's tail going at the window.", KILBEG[3], "A close on Maeve's smile over her mug."]
+    out = answer(case, load(), "director.v20", Replay(_plan(*moments, seconds=[3.75] * 8)))
+    checks = score(case, out)
+    assert set(checks) >= {"exact_count", "no_added_shots", "length", "max_shot"}
+    assert all(checks.values()), checks
+    short = answer(case, load(), "director.v20", Replay(_plan(*moments[:7], seconds=[30 / 7] * 7)))
+    assert "Claude planned 7 shots, not the 8 asked for" in short["error"]
+
+
+def test_the_eval_fails_a_shot_the_script_does_not_write_when_add_shots_is_false():
+    case = COUNT["script_moments_only"]
+    clean = score(case, answer(case, load(), "director.v20", Replay(_plan(*KILBEG, seconds=[5] * 4))))
+    assert all(clean.values()), clean
+    added = KILBEG[:3] + ("A fishing boat sails past the harbour wall.",)
+    assert not score(case, answer(case, load(), "director.v20", Replay(_plan(*added, seconds=[5] * 4))))["no_added_shots"]
+
+
+def test_coverage_counts_only_when_more_shots_than_the_scripts_moments():
+    case = COUNT["coverage_added"]
+    two = ("A fisherman hauls an empty net onto his boat at dawn.", "He pours tea from a flask and laughs at the gulls.")
+    assert not score(case, answer(case, load(), "director.v20", Replay(_plan(*two, seconds=[15, 15]))))["coverage_added"]
+    more = two + ("A close on the gulls wheeling over the wet deck.",)
+    assert score(case, answer(case, load(), "director.v20", Replay(_plan(*more, seconds=[10, 10, 10]))))["coverage_added"]
+
+
+# ── director.v21: Claude picks what each job is sent (features/pt-claude-picks.clan) ──────────────
+
+V21 = {c["id"]: c for c in load()["cases"] if c.get("since") == "director.v21"}
+
+
+def test_the_v21_picks_cases_are_the_five_and_offer_past_14():
+    assert set(V21) == {"picks_back_view", "picks_dog_closeup", "picks_film_frames", "picks_nothing_useful", "picks_room"}
+    assert len(V21["picks_film_frames"]["input"]["offered"]) == 30  # past the old 14
+
+
+def test_the_v21_recordings_pick_what_each_shot_needs():
+    """Recorded once on the owner's say (2026-12-11, Opus 5.5, five calls): 60 of 60 checks. The back shot adds
+    maeve_back (and the pier its words name), the dog's close-up none of Maeve's pictures, the kitchen shot a scene-2 Film
+    frame, the empty harbour nothing, and four people from behind one back view in the one character slot left."""
+    rows = table(load(), ["director.v21"])["director.v21"]
+    assert set(rows) >= set(V21)
+    for cid in V21:
+        assert all(rows[cid].values()), (cid, rows[cid])
+
+
+def test_the_fixed_rule_passes_every_picks_case_but_the_film_frames_offline():
+    """The passthrough row (no model, no recording): the back view for a back shot, nothing of Maeve for the dog."""
+    rows = table(load(), ["passthrough"])["passthrough"]
+    for cid in V21:
+        want = cid != "picks_film_frames"
+        assert all(rows[cid].values()) is want, (cid, rows[cid])
+
+
+def _picks_reply(case: dict, add: list[tuple[str, str]], prompt: str = "") -> str:
+    inp = job_input(case, load())
+    by_tag = {r["tag"]: r for r in [*inp["refs"], *inp["offered"]]}
+    refs = [{"sha256": r["asset"]["sha256"], "name": r["tag"], "role": "character" if r["role"] == "character" else "object"}
+            for r in inp["refs"]]
+    refs += [{"sha256": by_tag[t]["asset"]["sha256"], "name": t, "role": "character" if by_tag[t]["role"] == "character" else "object"}
+             for t, _ in add]
+    reply = {"op": "frame", "providerJob": {"provider": "runway", "model": "gemini_image3_pro",
+                                            "prompt": prompt or case["input"]["shot"]["action"].replace("@", "the "),
+                                            "refs": refs, "ratio": "1344:768", "outputs": 1},
+             "question": None, "rationale": "r", "confidence": 0.8}
+    if add:
+        reply["added"] = [{"name": t, "why": w} for t, w in add]
+    return _json.dumps(reply)
+
+
+def test_a_v21_back_shot_that_adds_the_back_view_passes_and_one_that_adds_the_side_fails():
+    case = V21["picks_back_view"]
+    good = score(case, answer(case, load(), "director.v21", Replay(_picks_reply(case, [("maeve_back", "the shot is from behind")]))))
+    assert all(good.values()), good
+    bad = score(case, answer(case, load(), "director.v21", Replay(_picks_reply(case, [("maeve_back", "from behind"), ("maeve_side", "more of her")]))))
+    assert not bad["picks_expected"] and not bad["no_duplicate_view"]
+    silent = _json.loads(_picks_reply(case, [("maeve_back", "x y z")]))
+    silent.pop("added")  # sent without a reason: the relay takes it out, so the back view never went
+    assert not score(case, answer(case, load(), "director.v21", Replay(_json.dumps(silent))))["picks_expected"]
+
+
+def test_a_v21_dog_close_up_with_one_of_maeves_views_fails():
+    case = V21["picks_dog_closeup"]
+    assert all(score(case, answer(case, load(), "director.v21", Replay(_picks_reply(case, [])))).values())
+    assert not score(case, answer(case, load(), "director.v21", Replay(_picks_reply(case, [("maeve_front", "she is in it")]))))["picks_expected"]
+
+
+def test_v21_film_frames_score_only_scene_two_and_the_room_is_held_after_dex():
+    case = V21["picks_film_frames"]
+    assert all(score(case, answer(case, load(), "director.v21", Replay(_picks_reply(case, [("in_14", "the same kitchen")])))).values())
+    assert not score(case, answer(case, load(), "director.v21", Replay(_picks_reply(case, [("in_3", "the pier")]))))["picks_expected"]
+    room = V21["picks_room"]
+    out = answer(room, load(), "director.v21", Replay(_picks_reply(room, [("tom_back", "from behind"), ("nora_back", "from behind")])))
+    assert [a["name"] for a in out["added"]] == ["tom_back"]  # one character slot left: the second addition goes
+    assert all(score(room, out).values())
+
+
+def test_the_v21_count_recordings_pass_every_check():
+    """Recorded once on the owner's say (2026-12-11, Opus 5.5, director.v21, four calls through the local login backend):
+    exactly 6 and 8 shots at 30 s, the script's own moments with addShots false, coverage added with addShots true."""
+    rows = table(load(), ["director.v21"])["director.v21"]
+    for cid in ("count_exact_6_at_30", "count_exact_8_at_30", "script_moments_only", "coverage_added"):
+        assert rows[cid] and all(rows[cid].values()), (cid, rows[cid])
+    assert rows["count_exact_8_at_30"]["exact_count"] and rows["count_exact_8_at_30"]["no_added_shots"]
+    assert rows["coverage_added"]["coverage_added"]
+    assert rows["count_8_at_6_refused"] == {"refused": True}

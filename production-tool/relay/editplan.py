@@ -156,9 +156,11 @@ def output_schema() -> dict:
 
 
 def _ref_names(req: dict) -> list[str]:
-    """The job's own refs by name (or label when unnamed), as a step may list them."""
+    """The job's own refs by name (or label when unnamed), as a step may list them, then its candidates (JobInput.offered:
+    a product or logo linked to the picture, features/pt-claude-picks.clan), which a step lists only when it needs one."""
     out = []
-    for r in (req.get("input") or {}).get("refs") or []:
+    inp = req.get("input") or {}
+    for r in [*(inp.get("refs") or []), *(inp.get("offered") or [])]:
         name = r.get("name") or r.get("label")
         if isinstance(name, str) and name and name not in out:
             out.append(name[:60])

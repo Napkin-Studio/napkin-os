@@ -14,13 +14,13 @@
 // Pure where it can be (the tests read it); the editor (ImageEditor.tsx) holds the effects. Kept apart from the
 // editor's other tools so the layer tools that come later (feature delayering) rebase cleanly.
 
-import type { Check, EditPlan, Id, JobContext, JobInputRef, ProductionDocument } from '../../contracts/types'
+import type { Check, EditPlan, Id, JobContext, JobInputRef, JobOfferRef, ProductionDocument } from '../../contracts/types'
 import type { DocumentStore } from '../../doc/types'
 import type { JobLocal } from '../../doc/ui'
 import type { UiStore } from '../../projects/uiStore'
 import type { Relay } from '../../relay'
 import { mentions } from '../../lib/names'
-import { namedInput } from '../../jobs/select'
+import { candidateInputs, jobCandidates, type CandidateUi } from '../../jobs/candidates'
 import { modelLabel } from '../../capabilities'
 import type { EditTarget } from '../../model/purpose'
 import { editId, plural, type Edit, type EditSession, type MaskOp, type PlanStep, type UnsentEdit } from './edits'
@@ -151,23 +151,15 @@ function editedNodes(d: ProductionDocument, target: EditTarget): Id[] {
 }
 
 /**
- * The refs a Fill (or a change, or a plan) sends: each @name in its words (an unknown one is refused before anything is
- * sent, as canvas Generate does), then the product and logo pictures linked into the edited node, offered as optional
- * (Dex adds one only with a reason: director `added`).
+ * The pictures a Fill (or a change, or a plan) sends, from jobs/candidates.ts jobCandidates: each @name in its words,
+ * required (a bare @key is its front; an unknown name is refused before anything is sent, as canvas Generate does), then
+ * that key's other views and the product and logo pictures linked into the edited node, offered (Claude adds one only
+ * with a reason: director `added`; features/pt-claude-picks.clan).
  */
-export async function fillRefs(relay: Relay, d: ProductionDocument, words: string, target: EditTarget): Promise<JobInputRef[]> {
+export async function fillRefs(relay: Relay, d: ProductionDocument, words: string, target: EditTarget, ui?: CandidateUi): Promise<{ refs: JobInputRef[]; offered: JobOfferRef[] }> {
   const said = mentions(d, words)
   if (said.unknown.length) throw new Error(`@${said.unknown[0]} is not a name in this project. Name an image first, or check the spelling.`)
-  const out: JobInputRef[] = []
-  for (const r of said.found) if (r.asset && !out.some((x) => x.id === r.id)) out.push(await namedInput(relay, d, r))
-  const nodes = new Set(editedNodes(d, target))
-  for (const l of Object.values(d.links ?? {})) {
-    if (!nodes.has(l.to.id) || l.from.kind !== 'ref') continue
-    const r = d.refs?.[l.from.id]
-    if (!r?.asset || (r.role !== 'product' && r.role !== 'logo') || out.some((x) => x.id === r.id)) continue
-    out.push({ ...(await namedInput(relay, d, r)), optional: true })
-  }
-  return out.slice(0, 14)
+  return candidateInputs(relay, d, jobCandidates(d, { kind: 'edit', nodes: editedNodes(d, target) }, 'region_edit', words, { ui }))
 }
 
 /**

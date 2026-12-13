@@ -33,7 +33,7 @@ import { describeFollow } from '../doc/describe'
 import { autoOffered, choiceToSend, modelChoicesFor, sameOption, type Sheets } from '../capabilities'
 import { updateDoc } from '../doc/store'
 import { newId } from '../lib/ulid'
-import { jobsList, shotsOf } from '../model/selectors'
+import { jobsList, shotsOf, takesOf } from '../model/selectors'
 import { clipSource, makeClip, renderAd, selectedTake } from './clips'
 import { shotFromWords } from './clipMode'
 import { shotsBeingFixed } from './fix'
@@ -56,6 +56,9 @@ export type FollowScope =
   | { kind: 'direct' }
   | { kind: 'carry'; from?: string }
   | { kind: 'missing' }
+  /** Every clip not made yet, then the ad (the Producer's clips stage, features/pt-step-controls.clan): unlike `missing`,
+   *  also when no clip is made yet; the frames are the run's own stage before it. */
+  | { kind: 'unmade'; words?: boolean }
   | { kind: 'one' | 'after'; item: FollowItem }
 
 /** Shots whose clip is being made now (a fix, Make clip, a run) or whose frame is being drawn now: not
@@ -93,6 +96,9 @@ export function planFor(d: ProductionDocument, scope: FollowScope, fixing: Reado
   const hasTakes = Object.values(d.generations).some((g) => g.state === 'ready' && shots.some((s) => g.shot_ids.includes(s.id)))
   const ad = adStatus(d)
   const from = (shotId: string | undefined) => Math.max(0, shots.findIndex((s) => s.id === shotId))
+  // A shot is filmed once it has a take, in the cut or not: with the rooms on, a take waits in the Bin until the cut
+  // is assembled, and counting only the cut said "6 clips not made yet" after a clip and offered to film it again.
+  const filmed = (shotId: string) => !!selectedTake(d, shotId) || takesOf(d, shotId).length > 0
   switch (scope.kind) {
     case 'direct': {
       // Takes are never marked out of date (features/make-and-edit.clan); a clip made from an older frame is offered.
@@ -103,16 +109,21 @@ export function planFor(d: ProductionDocument, scope: FollowScope, fixing: Reado
       return {
         // The end card is typeset, never drawn or made into a clip (jobs/frames.ts needsFrame).
         frames: hasFrames ? ids(shots.filter((s) => needsFrame(s) && !drawing.has(s.id) && !selectedFrame(d, s.id))) : [],
-        clips: hasTakes ? ids(shots.filter((s) => needsFrame(s) && !fixing.has(s.id) && !selectedTake(d, s.id))) : [],
+        clips: hasTakes ? ids(shots.filter((s) => needsFrame(s) && !fixing.has(s.id) && !filmed(s.id))) : [],
         ad: false,
       }
+    case 'unmade': {
+      // `words`: a shot with no frame is filmed from its words (Make clips with Claude decides off; owner 2026-12-12).
+      const clips = ids(shots.filter((s) => needsFrame(s) && !fixing.has(s.id) && !filmed(s.id) && !!clipSource(d, s.id, !!scope.words || shotFromWords(d, s.id))))
+      return { frames: [], clips, ad: clips.length > 0 || !!ad.stale }
+    }
     case 'carry': {
       // The old chain: once a frame is drawn again every frame after it follows it, then their clips and
       // every clip out of date or missing, then the ad. From the bar: from the first frame that is out of
       // date or drawn from an older frame.
       const first = scope.from ? from(scope.from) : shots.findIndex((s) => !drawing.has(s.id) && (!!frameStale(d, s.id) || frameDrift(d, s.id) !== undefined))
       const frames = first >= 0 ? ids(shots.slice(first).filter((s) => !drawing.has(s.id))) : []
-      const clips = hasTakes ? ids(shots.filter((s) => !fixing.has(s.id) && (frames.includes(s.id) || !!clipBehind(d, s.id) || !selectedTake(d, s.id)))) : []
+      const clips = hasTakes ? ids(shots.filter((s) => !fixing.has(s.id) && (frames.includes(s.id) || !!clipBehind(d, s.id) || !filmed(s.id)))) : []
       return { frames, clips, ad: !!ad.ad && (clips.length > 0 || ad.stale) }
     }
     case 'one':
@@ -147,9 +158,14 @@ const ctxOf = (deps: FrameDeps, id: string): JobCtx | undefined => jobCtx(deps.d
 
 /** The jobs this run started (a retried one counts in place of its first try). */
 function runJobs(deps: FrameDeps, run: FollowRun) {
+  return followJobs(deps, run.id)
+}
+
+/** The jobs an update started, by its id (the Producer's clips stage reads them: features/pt-step-controls.clan). */
+export function followJobs(deps: Pick<FrameDeps, 'doc' | 'ui'>, followId: string) {
   return jobsList(deps.doc.get()).filter((j) => {
-    const c = ctxOf(deps, j.id)
-    return !!c && !c.dismissed && c.followRun === run.id
+    const c = jobCtx(deps.doc.get(), deps.ui.get(), j.id)
+    return !!c && !c.dismissed && c.followRun === followId
   })
 }
 
@@ -200,7 +216,11 @@ function startModels(d: ProductionDocument, config: Config, sheets?: Sheets): No
 /** Start a run of a scope's plan as it stands now (default: what is out of date, one to one). `config`:
  *  the routing this participant sees (the models to start on). `steer`: wait for the update box on each
  *  frame and clip; a plan of more than one item is shown in the box first, until beginFollow. */
-export async function startFollow(deps: FrameDeps, config?: Config, opts: { steer?: boolean; scope?: FollowScope } = {}): Promise<FollowPlan> {
+export async function startFollow(deps: FrameDeps, config?: Config, opts: { steer?: boolean; scope?: FollowScope; byProducer?: boolean } = {}): Promise<FollowPlan> {
+  // One run at a time on a film: the Producer's (features/pt-producer.clan) until its report or a stop. Its own clips stage
+  // starts the update itself (byProducer; features/pt-step-controls.clan).
+  const producer = deps.ui.get().producer
+  if (!opts.byProducer && producer && !producer.reviewing && !producer.stopped && producer.stage !== 'done') throw new Error('The Producer is making this film. Stop it first, or wait for its report.')
   const d = deps.doc.get()
   const busy = shotsInTheMaking(d, (id) => ctxOf(deps, id))
   const plan = planFor(d, opts.scope ?? { kind: 'direct' }, busy.clips, busy.frames)
@@ -209,7 +229,7 @@ export async function startFollow(deps: FrameDeps, config?: Config, opts: { stee
   deps.ui.update((u) => {
     u.following = {
       id: newId('follow'), startedAt: new Date().toISOString(), ad: plan.ad, frameShots: plan.frames, clipShots: plan.clips, framesDone: [], clipsDone: [], adDone: false,
-      total: planSize(plan), ...(opts.steer ? { steer: true } : {}), ...(opts.steer && planSize(plan) > 1 ? { reviewing: true } : {}),
+      total: planSize(plan), ...(opts.steer ? { steer: true } : {}), ...(opts.scope?.kind === 'unmade' && opts.scope.words ? { fromWords: true as const } : {}), ...(opts.steer && planSize(plan) > 1 && !opts.byProducer ? { reviewing: true } : {}),
       ...(Object.keys(models).length ? { models } : {}),
     }
   })
@@ -286,6 +306,7 @@ async function send(deps: FrameDeps, run: FollowRun, item: FollowItem, words?: s
   const made = parentTake?.job_id ? d.jobs[parentTake.job_id] : undefined
   const text = words ?? (made?.op === 'clip' ? made.text : undefined)
   return makeClip(deps, item.shotId, {
+    ...(run.fromWords ? { fromWords: true } : {}),
     ...(parentTake ? { parentTake } : {}), ...(text ? { text } : {}), followRun: run.id, ...(modelChoice ? { modelChoice } : {}),
     ...(run.clipQuality ? { quality: run.clipQuality } : {}),
   })

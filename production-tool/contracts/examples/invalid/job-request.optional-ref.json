@@ -1,0 +1,60 @@
+{
+  "contractVersion": "3",
+  "jobId": "job_01K7B00000000000000000FR06",
+  "op": "frame",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "nonce": "n_frame05aa",
+  "purpose": "frame for shot 3",
+  "node": {
+    "kind": "storyboard",
+    "id": "storyboard_01K7B00000000000000000SB01"
+  },
+  "parentIds": [],
+  "input": {
+    "shot": {
+      "id": "shot_01K7B00000000000000000SH03",
+      "kind": "shot",
+      "duration_s": 3,
+      "camera": {
+        "size": "wide",
+        "angle": "eye_level",
+        "movement": "static"
+      },
+      "action": "From behind, @maeve walks down the pier towards the boats.",
+      "refs": [
+        "maeve"
+      ]
+    },
+    "ratio": "16:9",
+    "refs": [
+      {
+        "id": "ref_01K7B00000000000000000MV01",
+        "name": "maeve_front",
+        "role": "character",
+        "kind": "generated",
+        "asset": {
+          "sha256": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+          "url": "https://studio.napkin.ie/in/sha256:4444444444444444444444444444444444444444444444444444444444444444",
+          "mime": "image/png"
+        }
+      },
+      {
+        "id": "ref_01K7B00000000000000000MV04",
+        "name": "maeve_back",
+        "role": "character",
+        "kind": "generated",
+        "asset": {
+          "sha256": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+          "url": "https://studio.napkin.ie/in/sha256:7777777777777777777777777777777777777777777777777777777777777777",
+          "mime": "image/png"
+        },
+        "optional": true
+      }
+    ],
+    "anchorFrame": {
+      "sha256": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+      "url": "https://studio.napkin.ie/in/sha256:3333333333333333333333333333333333333333333333333333333333333333",
+      "mime": "image/png"
+    }
+  }
+}

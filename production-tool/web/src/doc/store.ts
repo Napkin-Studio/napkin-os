@@ -158,12 +158,43 @@ export function landUpdate(store: DocumentStore, fn: (draft: Doc) => void, why: 
   return store.change(fn, { ...why, undo: why.undo ?? false })
 }
 
+const systems = new WeakMap<DocumentStore, DocumentStore>()
+const raws = new WeakMap<object, DocumentStore>()
+
+/**
+ * The same store, where every write is the app's own (never an undo step): what an automation writes through, so the
+ * person's Undo never takes back its steps (final live test 2026-12-12: after a reload the first Undo took back the
+ * Producer's "name ref" and deleted @maeve_three-quarter on the server). Everything else is the store's own: it is the
+ * same store (instanceof, rawStore), only its writes say undo: false.
+ */
+export function systemStore<S extends DocumentStore>(store: S): S {
+  const raw = rawStore(store)
+  let p = systems.get(raw)
+  if (!p) {
+    p = new Proxy(raw, {
+      get(t, k) {
+        if (k === 'change') return (fn: (draft: Doc) => void, why: WriteWhy) => t.change(fn, { ...why, undo: false })
+        const v = Reflect.get(t, k, t)
+        return typeof v === 'function' ? v.bind(t) : v
+      },
+    })
+    systems.set(raw, p)
+    raws.set(p, raw)
+  }
+  return p as S
+}
+
+/** The store itself, under a systemStore (what keys anything kept per store). */
+export function rawStore<S extends DocumentStore>(store: S): S {
+  return (raws.get(store) ?? store) as S
+}
+
 function write(store: DocumentStore, fn: (draft: Doc) => void, action: string, rationale: string | undefined, system: boolean): Promise<Doc> {
   const before = store.get()
   const draft = structuredClone(before)
   fn(draft)
   if (JSON.stringify(draft) === JSON.stringify(before)) return Promise.resolve(before)
-  if (!system) noteDocStep() // a person's step: Ctrl+Z outside the canvas takes it before an older stroke
+  if (!system && !raws.has(store)) noteDocStep() // a person's step: Ctrl+Z outside the canvas takes it before an older stroke
   const said = describeWrite(action, before, draft)
   // A job asked for cites the named refs it sends, so "why does @maya look like this" finds it.
   const docId = action.startsWith('submit ') ? store.documentId?.() : undefined

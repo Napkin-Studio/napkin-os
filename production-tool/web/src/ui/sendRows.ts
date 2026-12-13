@@ -6,21 +6,70 @@
 import type { Id, LinkEndpoint, Op, ProductionDocument } from '../contracts/types'
 import { briefSendRow } from '../brief/model'
 import { brandClanOf } from '../brandClan/model'
-import { brandRows } from '../jobs/context'
+import { brandRows, readsMedia } from '../jobs/context'
+import { readers } from '../jobs/linkedText'
+import { scopeOf } from '../model/scope'
 
-export interface SendRow { key: string; label: string; detail?: string }
+export interface SendRow {
+  key: string
+  label: string
+  detail?: string
+  /** How it goes, as a small tag beside it (features/pt-media-inputs.clan): "words" for a media file sent as its card and
+   *  words; "itself" where the clip's model takes the file (part 2). */
+  tag?: 'words' | 'itself'
+}
 
 /** The rows for an action on `nodeId`: what the action names, then the brief when there is one (the parts `op`'s
  *  director reads), then the promise. */
 export function sendRows(d: ProductionDocument, nodeId: Id | undefined, what: SendRow[], action: string, op?: Op, promise?: string): SendRow[] {
   const brief = nodeId ? briefSendRow(d, nodeId, op) : undefined
   const clan = nodeId ? brandClanSendRow(d, nodeId, op) : undefined
+  const media = nodeId ? mediaSendRows(d, nodeId, op) : []
   return [
     ...what,
+    ...media,
     ...(brief ? [{ key: brief.key, label: brief.label, detail: brief.detail }] : []),
     ...(clan ? [clan] : []),
     { key: 'promise', label: promise ?? `Nothing goes until you press ${action}.` },
   ]
+}
+
+/**
+ * The media files a job on `nodeId` reads (features/pt-media-inputs.clan part 1), each once: linked into it, or up its chain
+ * (a shot reads its storyboard's and its films'). In part 1 every one goes as its words: a video's card, length and stills
+ * (as pictures Claude may add), an audio file's length and the person's words; motion and a voice go as themselves on a clip
+ * whose model takes them (part 2). An op that reads
+ * no media (its opReads row, jobs/context readsMedia) lists none.
+ */
+export function mediaSendRows(d: ProductionDocument, nodeId: Id, op?: Op): SendRow[] {
+  if (op && !readsMedia(op)) return []
+  const node: LinkEndpoint = d.shots?.[nodeId] ? { kind: 'shot', id: nodeId } : endOf(d, nodeId) ?? { kind: 'group', id: nodeId }
+  const seen = new Set<Id>()
+  const rows: SendRow[] = []
+  for (const n of readers(d, node)) {
+    for (const it of scopeOf(d, n)) {
+      if (it.kind !== 'media' || it.via === 'mention' || seen.has(it.id)) continue
+      seen.add(it.id)
+      const m = d.media?.[it.id]
+      if (!m) continue
+      // An input offers its read's stills; a motion offers up to 3 from its window where the clip's model cannot take it.
+      const stills = it.role === 'motion' ? Math.min(3, m.stills?.length ?? 0) : it.frames?.length ?? 0
+      const words = m.words?.text?.trim()
+      const detail = it.role === 'track' ? trackSendWords(m) : m.kind === 'video'
+        ? `${it.role} · ${it.role === 'motion' ? 'itself where the clip\'s model takes it, else ' : ''}${m.card?.text ? 'its card' : 'its name and length'}${stills ? ` and ${it.role === 'motion' ? 'up to ' : ''}${stills} stills Claude may add` : ''}`
+        : `${it.role} · ${it.role === 'voice' ? 'itself where the clip\'s model takes it, else ' : ''}${words ? 'your words and its length' : m.has_speech === false ? 'its length: music or sound' : 'its name and length: no words typed'}`
+      rows.push({ key: `media:${m.id}`, label: m.file_name, detail, ...(it.role === 'motion' || it.role === 'voice' ? {} : { tag: 'words' as const }) })
+    }
+  }
+  return rows
+}
+
+/** A track's row (features/pt-media-inputs.clan part 3): the film is timed to it, its words go as words, and the sound
+ *  itself plays under the film only in the render (no model hears it). */
+function trackSendWords(m: NonNullable<ProductionDocument['media']>[string]): string {
+  const words = m.words?.text?.trim()
+  const len = `${(Math.round(m.duration_s * 10) / 10).toFixed(1)} s`
+  return `track · the film is timed to its ${len}${words ? '; your words go with it' : m.has_speech === false ? ': music or sound' : '; no words typed'}. Its sound plays under the film when you render the ad`
 }
 
 /** The node `id` names, as a link end. */

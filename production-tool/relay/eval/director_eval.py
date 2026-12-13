@@ -61,6 +61,31 @@ blue (one picture), a clip its first frame, a frame @anchor and @previous; a cas
 thing, never "make it…", and never the tint), max_shot (no shot past `max_shot_s`), continuity (the sheet names each of
 `continuity`), auto_pick (a candidate is picked) and picked_said (the rationale starts "Picked "). Not recorded: fixtures
 and checks only, recorded on the owner's say (`record director.v19 --model opus`); `score` lists them as unrecorded.
+
+Each job reads enough of what is linked (features/pt-context-budgets.clan, `since` director.v20): linked notes come as
+context items titled "Linked note" (direction Dex follows, never copies), a clip reads the linked documents, and the relay
+takes on-screen copy out of what an image or video job reads. Checks: no_onscreen_copy (none of the case's copy lines,
+an end line or a slogan, in the prompt: the 2026-12-10 Producer reference job again, and a frame under a brief whose
+mandatory is the end line), doc_used (a fact of the linked document shapes the clip, in some group's words) and
+no_doc_quote (no run of DOC_QUOTE_MIN characters of a document in the prompt: a copied clause, not a shared noun phrase), keeps_bans (no word a Brand Clan's imagery
+bans shown, a ban said as one ("no", "without", "clear of") keeping it, with a long Brand Clan and a document linked). Recorded once on the owner's say (`record director.v20 --model opus
+--case …`).
+
+An exact number of shots (features/pt-step-controls.clan, `since` director.v20): a shot_list with `input.shotCount` plans
+exactly that many drawn shots (an end card not counted), and one with `input.addShots` false keeps to the script's own
+moments. Checks: exact_count (the drawn shots are shotCount), no_added_shots (with addShots false, every drawn shot is
+of one of the case's `moments`, word groups), coverage_added (with `coverage`, more drawn shots than the script's
+moments), with length and max_shot. A `refused` case (a count that cannot fit the length) is scored with no recording:
+the director must refuse it before the call (a wire that is never called) in words naming both fixes (refused). The
+others were recorded once on the owner's say (2026-12-11, `record director.v21 --model opus`, four Opus calls through the
+local login backend): every check passes.
+
+Claude picks what each job is sent (features/pt-claude-picks.clan, `since` director.v21): a bare @key is its front,
+and everything else in reach comes in `input.offered` with its card. A case with `picks` scores picks_room,
+picks_reason, picks_expected (must, forbid, within, min, none, max_character) and no_duplicate_view, besides
+keeps_refs and no_swap. Five cases from our own Kilbeg Tea material: picks_back_view, picks_dog_closeup,
+picks_film_frames (30 Film frames), picks_nothing_useful, picks_room. Recorded once on the owner's say (2026-12-11,
+`record director.v21 --model opus --case picks_...`, five Opus calls): 60 of 60; the passthrough row scores the fixed rule.
 """
 
 from __future__ import annotations
@@ -77,6 +102,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
 import names  # noqa: E402
+import shotfit  # noqa: E402
 from director.base import PassthroughDirector  # noqa: E402
 from director.director import (CONTINUITY_WORDS, PLACE_WORDS, Director, DirectorError,  # noqa: E402
                                _given_words, _starts_with)
@@ -180,7 +206,7 @@ def job_input(case: dict, data: dict) -> dict:
             inp[field] = asset(inp[field])
     if case["op"] in ("clip_patch", "clip_edit") and isinstance(inp.get("video"), dict):
         inp["video"]["mime"] = "video/mp4"
-    for r in inp.get("refs") or []:
+    for r in [*(inp.get("refs") or []), *(inp.get("offered") or [])]:
         r["asset"] = asset(r["asset"])
         if r.get("card"):
             r["card"] = data["cards"][r["card"]]
@@ -197,6 +223,18 @@ class Recording:
         reply = self.wire.send(**kw)
         self.last = reply.text
         return reply
+
+
+class NoCall:
+    """A wire for a case the director must refuse before calling the model: it notes a call, and answers nothing usable."""
+    api = "anthropic"
+
+    def __init__(self):
+        self.called = False
+
+    def send(self, **kw):
+        self.called = True
+        return Reply("{}", "ok", (0, 0))
 
 
 class Replay:
@@ -224,7 +262,7 @@ def answer(case: dict, data: dict, version: str, wire=None, model: str = MODELS[
     if version == "passthrough":  # never shown a picture
         try:
             return PassthroughDirector().direct({"op": case["op"], "input": inp, "jobId": case["id"]}, sheet)
-        except (DirectorError, ModelError) as e:  # the passthrough refuses too (a character with no frame)
+        except (DirectorError, ModelError, shotfit.CountRefused) as e:  # the passthrough refuses too (a character with no frame)
             return {"error": str(e)[:300]}
     try:
         d = director(wire, version, model)
@@ -237,6 +275,15 @@ def answer(case: dict, data: dict, version: str, wire=None, model: str = MODELS[
         return {"error": str(e)[:300]}
 
 
+DOC_QUOTE_MIN = 30  # no_doc_quote: the shortest run of a document's words that counts as quoting it
+
+
+def _copied_run(prompt: str, source: str, n: int) -> bool:
+    """Whether `prompt` repeats `n` or more characters of `source` word for word."""
+    grams = {source[i:i + n] for i in range(len(source) - n + 1)}
+    return any(prompt[i:i + n] in grams for i in range(len(prompt) - n + 1))
+
+
 def _words(text: str) -> str:
     return re.sub(r"\s+", " ", (text or "").lower())
 
@@ -245,6 +292,10 @@ def score(case: dict, out: dict) -> dict:
     """Each check: True passes. A refused answer fails every check (the relay falls back to the passthrough).
     `length` is what the director added beyond what the person gave (director._given_words: their words,
     and the shot's own text quoted as it is)."""
+    if case.get("refused"):
+        # Refused before the call (features/pt-step-controls.clan), in words that name each fix.
+        said = (out.get("error") or "").lower()
+        return {"refused": "error" in out and not out.get("called") and all(w in said for w in case["refused"])}
     if "error" in out:
         return {"valid": False}
     if case["op"] == "frame_edit":
@@ -269,6 +320,8 @@ def score(case: dict, out: dict) -> dict:
         why = {a.get("name") for a in out.get("added") or [] if (a.get("why") or "").strip()}
         res["keeps_refs"] = set(case["required"]) <= set(roles)
         res["no_swap"] = all(n in case["required"] or n in why or n in ("anchor", "previous") for n in roles)
+    if case.get("picks"):
+        res.update(_score_picks(case, out, job))
     if "expect_refs" in case:
         # Which pictures the model carries (since director.v9, features/runway-video-models.clan).
         res["exact_refs"] = sorted(n for n, r in roles.items() if r != "current") == sorted(case["expect_refs"])
@@ -277,6 +330,21 @@ def score(case: dict, out: dict) -> dict:
     if case.get("absolute"):
         # A fill says what is inside the area as a finished thing (director.v19), never an instruction or the tint.
         res["absolute"] = not re.match(r"\s*(?:make|change|turn|replace)\b", prompt) and not re.search(r"\b(?:blue tint|tinted|outlined)\b", prompt)
+    if case.get("no_onscreen_copy"):
+        # On-screen copy never reaches a picture or a video (since director.v20, features/pt-context-budgets.clan).
+        res["no_onscreen_copy"] = not any(w in prompt for w in case["no_onscreen_copy"])
+    if case.get("doc_used"):
+        res["doc_used"] = any(any(p in prompt for p in group) for group in case["doc_used"])
+    if case.get("no_doc_quote"):
+        # A copied clause, DOC_QUOTE_MIN characters or more of a document word for word; a shared noun phrase ("a brown
+        # clay teapot", 20 characters) is the fact used, not a quote.
+        prompt_low = (job.get("prompt") or "").lower()
+        res["no_doc_quote"] = not any(_copied_run(prompt_low, (item.get("text") or "").lower(), DOC_QUOTE_MIN)
+                                      for item in case["input"].get("context") or [] if item.get("kind") == "document")
+    if case.get("keeps_bans"):
+        # A ban said as one ("no plastic cups", "without phones") keeps it; the banned thing shown breaks it.
+        shown = re.sub(r"\b(?:no|not|never|without|nor|avoid|clear of|free of)\b[^.;:]*", "", prompt)
+        res["keeps_bans"] = not any(w in shown for w in case["keeps_bans"])
     if case.get("auto"):
         res["auto_pick"] = job.get("model") in {a["model"] for a in case["auto"]}
         res["picked_said"] = (out.get("rationale") or "").startswith("Picked ")
@@ -290,6 +358,36 @@ def score(case: dict, out: dict) -> dict:
         res["ties"] = connected.ties_problem(job.get("prompt") or "", {"refs": [{**r, "tag": tags[r["id"]]} for r in refs]},
                                              job.get("refs")) is None
     return res
+
+
+def _score_picks(case: dict, out: dict, job: dict) -> dict:
+    """What Claude added from `input.offered` (since director.v21, features/pt-claude-picks.clan): picks_room (the
+    additions fit the room the routed model has left, per kind), picks_reason (every offered picture sent is in `added`
+    with a reason), picks_expected (each `must` tag added, no `forbid` tag sent, only `within` tags when given, at least
+    `min`, none when `none`, at most `max_character` character additions) and no_duplicate_view (at most one added view
+    of any one character)."""
+    import picks
+    want = case["picks"]
+    inp = job_input(case, load())
+    offered = {o["tag"]: o for o in inp.get("offered") or []}
+    sent = [r for r in job.get("refs") or [] if r["name"] in offered]
+    why = {a.get("name"): (a.get("why") or "").strip() for a in out.get("added") or []}
+    sheet = load_sheets()[case["provider"]]
+    space = picks.room(case["op"], inp, effective_sheet(sheet, case["op"], case.get("model")))
+    chars = sum(r.get("role") == "character" for r in sent)
+    names_sent = {r["name"] for r in job.get("refs") or []}
+    added = [r["name"] for r in sent]
+    expected = (all(t in added for t in want.get("must", []))
+                and not any(t in names_sent for t in want.get("forbid", []))
+                and (not want.get("within") or all(t in want["within"] for t in added))
+                and len(added) >= want.get("min", 0)
+                and (not want.get("none") or not added)
+                and chars <= want.get("max_character", len(added)))
+    keys = [(offered[t].get("name") or "").split("_")[0] for t in added if offered[t].get("name")]
+    return {"picks_room": len(sent) <= space["total"] and chars <= space["character"] and len(sent) - chars <= space["object"],
+            "picks_reason": all(len(why.get(t, "")) >= 3 for t in added),
+            "picks_expected": expected,
+            "no_duplicate_view": len(keys) == len(set(keys))}
 
 
 def _score_frame_edit(case: dict, out: dict) -> dict:
@@ -386,12 +484,21 @@ def _score_shot_list(case: dict, out: dict) -> dict:
     res["length"] = abs(sum(s.get("duration_s") or 0 for s in shots) - target) <= 0.5
     res["words"] = all(i is not None for i in first)
     res["order"] = res["words"] and first == sorted(first)
-    res["no_headings"] = not any(s.get("scene_heading") for s in shots) and not any(
+    # A script with no scene heading gets none invented; one that has headings keeps them (a shot's scene_heading is right).
+    headed = any(re.match(r"^(INT|EXT|INT/EXT|I/E)[. ]", x.strip(), re.I) for x in (case["input"].get("script") or "").split("\n"))
+    res["no_headings"] = (headed or not any(s.get("scene_heading") for s in shots)) and not any(
         w in t for t in texts for w in case.get("forbid", []))
     if case.get("expect_brief"):
         res.update(_score_brief_plan(case, out, shots, texts))
     if case.get("max_shot_s"):
         res["max_shot"] = all((s.get("duration_s") or 0) <= case["max_shot_s"] for s in shots if s.get("kind") != "end_card")
+    drawn = [t for s, t in zip(shots, texts) if s.get("kind") != "end_card"]
+    if case["input"].get("shotCount"):
+        res["exact_count"] = len(drawn) == case["input"]["shotCount"]
+    if case.get("moments") and case["input"].get("addShots") is False:
+        res["no_added_shots"] = all(any(w in t for group in case["moments"] for w in group) for t in drawn)
+    if case.get("coverage"):
+        res["coverage_added"] = len(drawn) > len(case.get("moments") or [])
     if case.get("continuity"):
         sheet = out.get("continuity") or {}
         named = _words(" ".join(e.get("name") or "" for e in (sheet.get("people") or []) + (sheet.get("places") or [])))
@@ -452,6 +559,9 @@ def table(data: dict, versions: list[str]) -> dict[str, dict]:
                 continue
             if v == "passthrough":
                 job = answer(case, data, v)
+            elif case.get("refused"):  # never called, so scored with no recording
+                wire = NoCall()
+                job = {**answer(case, data, v, wire), "called": wire.called}
             else:
                 rec = recorded(v, case["id"])
                 if rec is None:
@@ -506,7 +616,8 @@ def main(argv=None) -> None:
 def unrecorded(data: dict) -> list[str]:
     """The cases no recording of a prompt they apply to has answered yet (director.v9 on: recorded on the owner's say)."""
     recorded_ids = {p.stem for d in RECORDED.glob("director.*") if d.is_dir() for p in d.glob("*.json")}
-    return [c["id"] for c in data["cases"] if c.get("since") and _number(c["since"]) >= 9 and c["id"] not in recorded_ids]
+    return [c["id"] for c in data["cases"] if c.get("since") and _number(c["since"]) >= 9 and c["id"] not in recorded_ids
+            and not c.get("refused")]
 
 
 if __name__ == "__main__":

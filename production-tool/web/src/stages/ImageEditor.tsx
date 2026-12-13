@@ -21,6 +21,7 @@ import type { Frame, Mime } from '../contracts/types'
 import { modelChoicesFor, modelWhere } from '../capabilities'
 import type { JobLocal } from '../doc/ui'
 import { editNotes, fillRefs, maskWords, nextPlanStep, numbered, planLabel, planMasks, planReady, planRows, planTrayItems, stepsOf, type RowState } from './imageEditor/editPlan'
+import { inputFields } from '../jobs/candidates'
 import { assetRef } from '../jobs/assets'
 import { selectFrame } from '../jobs/frames'
 import type { EditTarget } from '../model/purpose'
@@ -560,19 +561,21 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
     // Make N changes: one free plan job with every mask and its words (editPlan.ts); its steps follow as rows.
     if (e.kind === 'plan') {
       const ms = e.maskIds.map((id) => session.edits.find((x): x is MaskEdit => x.id === id && x.kind === 'mask')).filter((m): m is MaskEdit => !!m)
-      const refs = await fillRefs(relay, doc, ms.map((m) => m.words ?? '').join('\n'), target)
+      const pics = inputFields(await fillRefs(relay, doc, ms.map((m) => m.words ?? '').join('\n'), target, ui))
       const masks = []
       for (const { n, mask: m } of numbered(ms)) {
         const { region, mask } = await maskOf(m.ops, input)
         masks.push({ n, mask, region, ...(m.remove ? { remove: true as const } : { text: (m.words ?? '').trim().slice(0, 1000) }) })
       }
-      return runner.submit('region_edit', { image: picture, aspect, ...(refs.length ? { refs } : {}), editPlan: { step: 'plan', masks } }, parents, purpose, e.jobId, undefined, extras)
+      return runner.submit('region_edit', { image: picture, aspect, ...pics, editPlan: { step: 'plan', masks } }, parents, purpose, e.jobId, undefined, extras)
     }
     // A plan's step: the plan's words on the plan's model (sent as the pick), with `planned`, so the relay runs it on the
     // passthrough director; its refs are the plan job's own, by name.
     const step = (e.kind === 'fill' || e.kind === 'whole') && e.plan ? e.plan : undefined
+    // A step may list the plan's candidates too (the product linked to the picture): they go as the step's own refs.
+    const planInput = (ui.jobs[step?.jobId ?? ''] as JobLocal | undefined)?.request?.input
     const stepRefs = step?.refs?.length
-      ? ((ui.jobs[step.jobId] as JobLocal | undefined)?.request?.input.refs ?? []).filter((r) => step.refs!.includes(r.name ?? r.label ?? ''))
+      ? [...(planInput?.refs ?? []), ...(planInput?.offered ?? []).map(({ from: _from, ...r }) => r)].filter((r) => step.refs!.includes(r.name ?? r.label ?? ''))
       : []
     const stepExtra = step ? { planned: { planJobId: step.jobId, step: step.step }, ...(stepRefs.length ? { refs: stepRefs } : {}) } : {}
     const pick = step ? { provider: step.provider as never, model: step.model } : undefined
@@ -582,13 +585,13 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
       // plan's removal goes with the plan's words when it has them.
       const words = e.words.trim()
       const what = e.remove && !(step && words) ? { remove: true as const } : { text: e.words }
-      const refs = step ? [] : e.remove ? [] : await fillRefs(relay, doc, e.words, target)
-      return runner.submit('region_edit', { image: picture, mask, region, aspect, ...what, ...(refs.length ? { refs } : {}), ...stepExtra }, parents, purpose, e.jobId, pick, extras)
+      const pics = step || e.remove ? {} : inputFields(await fillRefs(relay, doc, e.words, target, ui))
+      return runner.submit('region_edit', { image: picture, mask, region, aspect, ...what, ...pics, ...stepExtra }, parents, purpose, e.jobId, pick, extras)
     }
     if (e.kind === 'whole') {
       const frameShot = shotId && doc.shots[shotId] ? plainShot(doc.shots[shotId]) : undefined
-      const refs = step ? [] : await fillRefs(relay, doc, e.words, target)
-      return runner.submit('region_edit', { image: picture, text: e.words, aspect, ...(frameShot ? { shot: frameShot } : {}), ...(refs.length ? { refs } : {}), ...stepExtra }, parents, purpose, e.jobId, pick, extras)
+      const pics = step ? {} : inputFields(await fillRefs(relay, doc, e.words, target, ui))
+      return runner.submit('region_edit', { image: picture, text: e.words, aspect, ...(frameShot ? { shot: frameShot } : {}), ...pics, ...stepExtra }, parents, purpose, e.jobId, pick, extras)
     }
     if (e.kind === 'split') {
       // The picture as the stage shows it (the frame, or the edits so far), by the hash the agency now holds.

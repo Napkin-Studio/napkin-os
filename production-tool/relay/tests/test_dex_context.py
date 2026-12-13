@@ -95,7 +95,8 @@ def test_each_op_reads_its_kinds_in_order_and_a_view_reads_none():
     # Picture ops read the palette before the brand's rules (features/claude-layer.clan); writing ops the rules first.
     assert kinds("frame") == ["palette", "brand_rule", "typography", "document"]
     assert kinds("region_edit") == ["palette", "brand_rule", "typography"]
-    assert kinds("clip") == ["brand_rule", "palette"]
+    # A clip reads the documents too since features/pt-context-budgets.clan (background, never quoted).
+    assert kinds("clip") == ["brand_rule", "palette", "document"]
     assert kinds("clip_patch") == ["brand_rule"]
     assert kinds("shot_list") == ["brand_rule", "document"]
     assert kinds("write") == ["brand_rule", "document"]
@@ -169,26 +170,20 @@ def test_generate_reads_donts_mandatories_tone_and_feel_and_region_edit_only_the
     assert "brief" not in briefs.for_op("view", {"brief": {"title": "B", "spine": SPINE}})
 
 
-def test_the_web_and_the_relay_send_the_brief_on_the_same_ops():
-    src = (WEB / "src" / "brief" / "model.ts").read_text()
-    web = re.search(r"export const BRIEF_OPS: readonly Op\[\] = \[([^\]]*)\]", src).group(1)
-    assert sorted(re.findall(r"'([a-z_]+)'", web)) == sorted(briefs.BRIEF_OPS) == sorted(set(briefs.BUDGET) - set(briefs.NOT_OPS))
-
-
-def test_the_web_sends_context_on_the_ops_the_relay_cuts():
-    src = (WEB / "src" / "jobs" / "context.ts").read_text()
-    web = re.search(r"export const CONTEXT_OPS: readonly Op\[\] = \[([^\]]*)\]", src).group(1)
-    assert sorted(re.findall(r"'([a-z_]+)'", web)) == sorted(set(job_context.BUDGET) - set(job_context.NOT_OPS))
-
-
-def test_the_web_mirrors_each_ops_context_budget_and_kinds():
-    """web/src/jobs/context.ts CONTEXT_BUDGET is job_context.BUDGET, op for op: the characters and the kinds in order
-    (features/art-director.clan, decision B: the planner's budget grew on both sides at once)."""
-    src = (WEB / "src" / "jobs" / "context.ts").read_text()
-    block = re.search(r"export const CONTEXT_BUDGET[^=]*= \{(.*?)\n\}", src, re.S).group(1)
-    web = {op: (int(n), tuple(re.findall(r"'([a-z_]+)'", kinds)))
-           for op, n, kinds in re.findall(r"^\s*([a-z_]+): \[(\d+), \[([^\]]*)\]\]", block, re.M)}
-    assert web == job_context.BUDGET
+def test_the_web_reads_the_same_table_as_the_relay():
+    """One table (common opReads, features/pt-context-budgets.clan): the web's BRIEF_OPS, BRIEF_PARTS, CONTEXT_OPS and
+    CONTEXT_BUDGET are read from it (contracts/load.ts OP_READS), never typed again, so they cannot drift."""
+    model = (WEB / "src" / "brief" / "model.ts").read_text()
+    context = (WEB / "src" / "jobs" / "context.ts").read_text()
+    load = (WEB / "src" / "contracts" / "load.ts").read_text()
+    assert "common.$defs.opReads.const" in load
+    for src, names in ((model, ("BRIEF_OPS", "BRIEF_PARTS")), (context, ("CONTEXT_OPS", "CONTEXT_BUDGET"))):
+        assert "OP_READS" in src
+        for name in names:
+            line = next(x for x in src.splitlines() if re.search(rf"\bconst {name}\b", x))
+            assert "OP_READS" in line and not re.search(r"'(?:write|shot_list|frame|clip|generate)'", line), line
+    assert sorted(briefs.BRIEF_OPS) == sorted(set(briefs.BUDGET) - set(briefs.NOT_OPS))
+    assert sorted(set(job_context.BUDGET) - set(job_context.NOT_OPS)) == sorted(briefs.BRIEF_OPS)
 
 
 # ── the record never keeps the client's words ────────────────────────────────

@@ -141,8 +141,10 @@ describe('what is linked to the set reaches the planner', () => {
     expect(out[1].text).toBe(text.words)
     expect(out[2].text).toBe(document.excerpt)
     expect(out.reduce((n, c) => n + (c.title?.length ?? 0) + c.text.length, 0)).toBeLessThanOrEqual(CONTEXT_BUDGET.resize[0])
-    // A size made (not planned) reads none; another op reads no note and no logo.
+    // A size made (not planned) reads none; an op that reads no linked notes (an edit of a picture) gets no note and no
+    // logo; a frame reads the linked note (features/pt-context-budgets.clan) but never the planner's logo.
     expect(withContext(d, 'resize', node, { resize: { step: 'make', masterSize: { w: 1, h: 1 } } } as JobInput).input.context).toBeUndefined()
-    expect((withContext(d, 'frame', node, {} as JobInput).input.context ?? []).map((c) => c.kind)).not.toContain('note')
+    expect((withContext(d, 'region_edit', node, {} as JobInput).input.context ?? []).map((c) => c.kind)).not.toContain('note')
+    expect((withContext(d, 'frame', node, {} as JobInput).input.context ?? []).map((c) => c.title)).not.toContain('Logo')
   })
 })

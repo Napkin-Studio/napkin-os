@@ -9,7 +9,8 @@ import { makeRuns } from '../jobs/runs'
 import { videoJoin } from '../jobs/runView'
 import { shotRefSet } from '../jobs/select'
 import { shotsOf } from '../model/selectors'
-import { roomBoxModel } from './joinCut'
+import { autoSend, boxMedia } from './boxMedia'
+import { pickedFor, roomBoxModel } from './joinCut'
 import type { Box } from './model'
 import { startPicture } from './newBox'
 
@@ -35,7 +36,9 @@ export async function makeBox(deps: FrameDeps, opts: { videoId: Id; box: Box; co
   // Omni Flash on Veo 3.1 with sound (UAT 2026-11-21, F3), and makeRuns once put a spoken line on Veo 3.1 though the
   // box showed WAN 3 (round 4, R4-F1).
   const shown = roomBoxModel(doc, b, config, opts.models)
-  const choice: ModelChoice | undefined = shown ? { provider: shown.provider, model: shown.model } : undefined
+  // On Auto with media a model takes as itself, the tray says Auto and its taker: that is what goes (boxMedia autoSend).
+  const auto = autoSend(boxMedia(doc, b, shown, pickedFor(opts.models, b), config))
+  const choice: ModelChoice | undefined = auto ? auto.choice : shown ? { provider: shown.provider, model: shown.model } : undefined
   const shotId = b.shotIds[0]
   const shot = doc.shots[shotId]
   const hasFrame = !!selectedFrame(doc, shotId) || !!startPicture(doc, shotId)

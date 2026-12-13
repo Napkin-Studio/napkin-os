@@ -12,6 +12,7 @@
 
 import type { Id, JobInput, NamedRef, ProductionDocument } from '../contracts/types'
 import type { DocumentStore } from '../doc/types'
+import { rawStore } from '../doc/store'
 
 type Doc = ProductionDocument
 
@@ -100,8 +101,10 @@ const lives = new WeakMap<object, SceneLife>()
 
 /** The scene life of a document store (made on first ask). */
 export function lifeOf(store: DocumentStore): SceneLife {
-  let l = lives.get(store)
-  if (!l) lives.set(store, (l = new SceneLife()))
+  // One life per store: a systemStore (doc/store.ts) is the same store.
+  const raw = rawStore(store)
+  let l = lives.get(raw)
+  if (!l) lives.set(raw, (l = new SceneLife()))
   return l
 }
 

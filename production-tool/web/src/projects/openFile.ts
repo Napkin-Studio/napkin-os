@@ -15,6 +15,8 @@ import type { ProductionDocument } from '../contracts/types'
 const MIME: Record<string, string> = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml',
   mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
+  // Audio files brought as inputs (features/pt-media-inputs.clan).
+  mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4',
 }
 
 export interface Unpacked {

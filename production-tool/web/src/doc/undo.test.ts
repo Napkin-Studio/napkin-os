@@ -2,10 +2,11 @@ import { MAX_STEPS } from '../../../clan-store/src'
 import { describe, expect, it } from 'vitest'
 import type { ProductionDocument } from '../contracts/types'
 import { cutItemFor } from '../model/selectors'
-import type { ModelStore } from '../model/store'
 import { addFrame, addShots, addTake, content, id, job, MAYA, modelStore, SHA, T } from '../test/model'
 import { deleteFrom, removeNote, removeShot, removeTake } from './remove'
-import { emptyDocument, landUpdate, SnapshotDocumentStore, systemUpdate, updateDoc } from './store'
+import { emptyDocument, landUpdate, rawStore, SnapshotDocumentStore, systemStore, systemUpdate, updateDoc } from './store'
+import { ModelStore } from '../model/store'
+import { lifeOf } from '../model/live'
 import { redo, stepWords, undo, undoLabels } from './undo'
 
 // Undo anything a person did, any time (ui-behaviour 4.5, collab.md §10): clan-store's LocalUndo behind
@@ -143,5 +144,28 @@ describe('undo and redo on the document', () => {
     expect(stepWords('create shots[shot_01M89E7Z8Q3V4W5X6Y7Z8A9B0C]')).toBe('create shot')
     expect(stepWords('set storyboards title')).toBe('set storyboards title')
     expect(stepWords('move node brief_01M89E7Z8Q3V4W5X6Y7Z8A9B0C')).toBe('move node')
+  })
+})
+
+// Final live test 2026-12-12: after a reload the first Undo took back the Producer's "name ref" (its own step, kept with
+// the person's) and deleted @maeve_three-quarter on the server. An automation writes through systemStore: never a step.
+describe("an automation's writes are not the person's steps", () => {
+  it('a write through systemStore is no undo step; the person\'s step before it stays the one Undo takes', async () => {
+    const { store, s1 } = await setup()
+    await updateDoc(store, (d) => { d.shots[s1.id].action = 'The person wrote this.' }, `set shots[${s1.id}].action`)
+    await store.flush()
+    const before = steps(store).undo.length
+    expect(before).toBeGreaterThan(0)
+    const auto = systemStore(store)
+    expect(auto).toBeInstanceOf(ModelStore)
+    expect(rawStore(auto)).toBe(store)
+    expect(systemStore(auto)).toBe(auto)
+    await updateDoc(auto, (d) => { d.shots[s1.id].duration_s = 4 }, `name refs[ref_x]`)
+    await store.flush()
+    expect(steps(store).undo.length).toBe(before)
+    expect(store.get().shots[s1.id].duration_s).toBe(4)
+    expect(undoLabels(store).undo).toBe(`set shots[${s1.id}].action`)
+    // The scene life is the store's own, under either.
+    expect(lifeOf(auto)).toBe(lifeOf(store))
   })
 })
