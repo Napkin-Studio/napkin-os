@@ -361,7 +361,22 @@ impl Session {
         let events = outcome.events();
         let noop = outcome.is_noop();
         for change in &outcome.changes {
-            self.commit(&mut view, change)?;
+            if let Err(e) = self.commit(&mut view, change) {
+                // Another writer moved the stored document on (a background job, another server): the write is refused
+                // (409) and nothing is lost, but a snapshot left behind would refuse every write after it until the page
+                // was opened again (UAT 2026-12-11, #75: Keep and Cut failed silently). Read the stored document again,
+                // so the page's retry is based on the version stored now.
+                if e.latest.is_some() && change.doc == *open.id() {
+                    drop(view);
+                    if let Err(again) = self.open(open.id().clone()) {
+                        crate::log::log(&format!(
+                            "after a version conflict, the document could not be read again: {}",
+                            again.message
+                        ));
+                    }
+                }
+                return Err(e);
+            }
         }
         Ok(Applied {
             reply: outcome.reply,

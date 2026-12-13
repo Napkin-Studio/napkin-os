@@ -173,6 +173,8 @@ export interface LinkedDoc {
   taken?: number | null
   /** A linked kit's (Brand Clan, Style Pack) own version held: what its page says ("built with v2"), so the chip says it too. */
   kitVersion?: number | null
+  /** Its own lock number (the brief's "v2"), null when it is not locked. */
+  lockNumber?: number | null
   noun?: string | null
   /** How many of its decisions are newer than the one this took (`in` only). */
   decisionsSince?: number | null
@@ -200,6 +202,7 @@ export function linksOf(view: RelatedView | null): { linked: LinkedDoc[]; madeIn
       changed: u.status === 'changed',
       taken: u.taken ?? null,
       kitVersion: u.kit_version ?? null,
+      lockNumber: u.lock_number ?? null,
       noun: u.noun ?? null,
       decisionsSince: u.decisions_since ?? null,
     })),
@@ -308,7 +311,7 @@ export function portalsInput(doc: DocBar, openLinkList?: () => void): PortalsInp
     running: !!doc.crew?.working || modeOf(bar)?.mode === 'working',
     gate: gateOf(bar)?.label ?? null,
     source: doc.madeFrom ? { ...doc.madeFrom, appId: doc.madeFrom.appId ?? null } : null,
-    linked: (doc.linked ?? []).map(l => ({ id: l.documentId, title: l.title, path: l.path, appId: l.appId ?? null, noun: l.noun ?? null, dir: l.dir, changed: l.changed, taken: l.taken, kitVersion: l.kitVersion, decisionsSince: l.decisionsSince ?? null })),
+    linked: (doc.linked ?? []).map(l => ({ id: l.documentId, title: l.title, path: l.path, appId: l.appId ?? null, noun: l.noun ?? null, dir: l.dir, changed: l.changed, taken: l.taken, kitVersion: l.kitVersion, lockNumber: l.lockNumber ?? null, decisionsSince: l.decisionsSince ?? null })),
     madeInto: (doc.madeInto ?? []).map(m => ({ id: m.documentId, title: m.title, path: m.path, appId: m.appId ?? null, noun: m.noun ?? null })),
     targets: doc.targets.map(t => ({ appId: t.app_id, name: t.name, map: t.map ?? null })),
     onOpen: doc.onOpenDocument,

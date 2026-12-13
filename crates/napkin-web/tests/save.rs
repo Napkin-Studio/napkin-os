@@ -313,6 +313,36 @@ async fn s0_6_an_open_session_sees_the_save_and_the_event_goes_out() {
         .expect("no 409 after a whole-document save");
 }
 
+// A session left behind by another writer (a background job's write through another session) is refused once, and
+// its next write lands: the refusal reads the stored document again (UAT 2026-12-11, #75).
+#[tokio::test]
+async fn a_session_behind_another_writer_is_refused_once_then_writes() {
+    let s = server();
+    let me = sign_in(&s, "visionary", "napkin").await;
+    let (doc, _bytes, _v0) = project(&s, &me);
+    let ws = s.ctx.workspace(&me.tenant);
+    let id = DocId::new(doc.clone());
+    let page = ws.open(&id).unwrap().0;
+    let other = napkin_host::Session::with_ctx(ws.store.clone(), me.tenant.ctx());
+    other.open(id.clone()).unwrap();
+    other
+        .set_title_as(ws_ctx(&me), "Written in the background")
+        .unwrap();
+
+    let e = page
+        .set_title_as(ws_ctx(&me), "Kept by a person")
+        .expect_err("the page's snapshot is behind the stored version");
+    assert_eq!(e.status, 409);
+    assert!(e.latest.is_some(), "a version conflict names the winner");
+    assert_eq!(
+        page.current_version(),
+        other.current_version(),
+        "the refusal read the stored document again"
+    );
+    page.set_title_as(ws_ctx(&me), "Kept by a person")
+        .expect("the retry is based on the stored version and lands");
+}
+
 fn ws_ctx(p: &Person) -> &'static napkin_host::Ctx {
     Box::leak(Box::new(p.tenant.ctx()))
 }

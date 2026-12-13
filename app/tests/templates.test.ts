@@ -6217,3 +6217,106 @@ test('the Booth note escapes the part key, and the plain export tags an Internal
   assert.doesNotMatch(fn(BM, 'intBtn'), /undefined/)
   assert.match(fn(BM, 'intBtn'), /f\.key==='client'\|\|f\.key==='project_name'/)
 })
+
+// ── the December UAT runs (features/uat-dec-research-ideation.clan) ──────────
+
+test('the NI chip goes in as Northern Ireland, part of the UK, and GB reads “the UK” (UAT 2026-12-11, #7)', () => {
+  const MK = new Function(`${obj(RT, 'MARKET')} return MARKET;`)() as Record<string, string>
+  assert.equal(MK.GB, 'the UK'); assert.equal(MK.NI, 'Northern Ireland')
+  const P = { lenses: [] as string[], markets: ['IE', 'GB', 'NI'], from: '', to: '' }
+  const f = lift<{ picksText(): string }>(RT, ['picksText'], { picks: () => P, lensName: (k: string) => k })
+  const t = f.picksText()
+  assert.match(t, /Markets: IE, GB, Northern Ireland \(NI, part of the UK: researched as GB\)\./)
+  assert.doesNotMatch(t, /, NI\./, 'never a bare NI, which reads as Nicaragua')
+  // the picks say it on screen too
+  assert.match(fn(RT, 'picksHtml'), /P\.markets\.indexOf\('NI'\)!==-1\?'<p class="rt-pknote" role="status">Northern Ireland is researched as part of the UK \(GB\)\.<\/p>'/)
+  // a title the rule made with the old name is still the rule's, and the new one is too
+  const m = lift<{ isMarketList(s: string): boolean }>(RT, ['isMarketList'], { MARKET: MK })
+  assert.equal(m.isMarketList('Ireland and Great Britain'), true)
+  assert.equal(m.isMarketList('Ireland and the UK'), true)
+  assert.equal(m.isMarketList('Ireland and Northern Ireland'), true)
+  assert.equal(m.isMarketList('Summer push'), false)
+})
+
+type ContestFns = { viewContestHtml(id: string): string; chkAnswers(c: unknown, where: string, inView?: boolean): string }
+function contestEnv(status: 'open' | 'resolved', locked = false) {
+  const ct = { id: 'ct_share', key: 'brand/x:product.share@IE', status, chosen: status === 'resolved' ? 'f_A' : undefined, reason: status === 'resolved' ? 'It’s newer' : undefined,
+    values: [{ fact_id: 'f_A', value: 31, unit: 'percent', sources: ['src_1'], quotes: { src_1: '31% share' } }, { fact_id: 'f_B', value: 27, unit: 'percent', sources: ['src_2'] }] }
+  return {
+    contestById: (id: string) => (id === ct.id ? ct : null), contestWhat: () => 'Market share', crumbHtml: () => '<nav></nav>', chkLocked: () => locked,
+    CHK: { ui: {}, busy: {} }, CHK_WHY: ['It’s newer'], esc, arr, fmtAny: (v: { value: number }) => `${v.value}%`, fromName: (v: { fact_id: string }) => `source of ${v.fact_id}`,
+    srcRecs: () => ({ src_1: { uri: 'https://example.com/a' } }), slug: (s: string) => s.replace(/[^a-z0-9]+/gi, '-'), pins: () => ({ f_A: {}, f_B: {} }),
+    rowFact: (id: string) => `<row ${id}>`, histRow: () => '<hist>', decidedBy: () => 'You',
+  }
+}
+
+test('every “Sources disagree” entry opens the values with a way to choose one, not “not in the document” (UAT 2026-12-12, #45)', () => {
+  const f = lift<ContestFns>(RT, ['viewContestHtml', 'chkAnswers'], contestEnv('open'))
+  const h = f.viewContestHtml('ct_share')
+  assert.match(h, /Market share/); assert.match(h, /Needs you/)
+  assert.match(h, /data-act="chk-pick" data-ref="ct_share" data-fid="f_A" data-where="card"/)
+  assert.match(h, /data-act="chk-pick" data-ref="ct_share" data-fid="f_B" data-where="card"/)
+  assert.match(h, /<row f_A>[\s\S]*<row f_B>/, 'each value opens its fact')
+  assert.doesNotMatch(h, /data-act="chk-why"/, 'no link back to the view it is in')
+  // settled: what the report uses, and no pick
+  const s = lift<ContestFns>(RT, ['viewContestHtml', 'chkAnswers'], contestEnv('resolved')).viewContestHtml('ct_share')
+  assert.match(s, /The report uses 31%: It’s newer \(settled by You\)\./); assert.doesNotMatch(s, /chk-pick/)
+  assert.doesNotMatch(lift<ContestFns>(RT, ['viewContestHtml', 'chkAnswers'], contestEnv('open', true)).viewContestHtml('ct_share'), /chk-pick/, 'locked: nothing is answered')
+  // every entry point lands on it: the Booth's item router knows a contest before the OS's card
+  const item = fn(RT, 'itemHtml')
+  assert.ok(item.indexOf('if(contestById(ref)) return viewContestHtml(ref);') > 0 && item.indexOf('if(contestById(ref))') < item.indexOf('return viewOtherHtml(ref)'))
+  // the pick posts /resolve, and the Booth's view is drawn again with the hidden box
+  assert.match(fn(RT, 'onCheck'), /chkDecide\(ref, '\/resolve', \{contest:ref, chosen:ui\.fid, rationale:why\}/)
+  assert.match(fn(RT, 'renderChecks'), /if\(!on\)\{ bar\.hidden=true; bar\.innerHTML=''; renderPanel\(\); return; \}/)
+})
+
+type Res = { ok?: boolean; error?: unknown; stale?: boolean }
+function decideEnv(replies: { status: number; body: Res }[]) {
+  const calls: string[] = [], events: string[] = []
+  const window = { __CLAN__: { data: { old: true } as Record<string, unknown> }, dispatchEvent: (e: { type: string }) => events.push(e.type) }
+  const fetch = (url: string, init?: { method?: string }) => {
+    calls.push(`${init?.method || 'GET'} ${url}`)
+    if (url.endsWith('/data')) return Promise.resolve({ status: 200, json: () => Promise.resolve({ data: { fresh: true } }) })
+    const r = replies.shift()!
+    return Promise.resolve({ status: r.status, json: () => Promise.resolve(r.body) })
+  }
+  class CustomEvent { type: string; constructor(t: string) { this.type = t } }
+  const env = { fetch, clanScheme: 'clan://localhost', window, CustomEvent, isObj, loadChain: () => {}, reviewed: () => {} }
+  return { calls, events, window, f: lift<{ hostDecide(route: string, body: unknown): Promise<Res> }>(RT, ['freshData', 'hostDecide'], env) }
+}
+
+test('Keep, Cut and Choose refused as saved elsewhere take the stored data and ask once more (UAT 2026-12-11, #75)', async () => {
+  const stale = { status: 409, body: { ok: false, error: 'This project was saved from somewhere else since you opened it.' } }
+  const a = decideEnv([stale, { status: 200, body: { ok: true } }])
+  const res = await a.f.hostDecide('/verify', { finding: 'fi_1' })
+  assert.equal(res.ok, true)
+  assert.deepEqual(a.calls, ['POST clan://localhost/verify', 'GET clan://localhost/data', 'POST clan://localhost/verify'])
+  assert.deepEqual(a.window.__CLAN__.data, { fresh: true }, 'the page took the stored data')
+  assert.ok(a.events.includes('clan:dataupdated'))
+  // refused again: once only, and said in plain words where it was pressed
+  const b = decideEnv([stale, stale])
+  const r2 = await b.f.hostDecide('/verdict', { target: 'findings[fi_1]' })
+  assert.equal(r2.ok, false); assert.equal(b.calls.filter(c => c.startsWith('POST')).length, 2)
+  assert.match(String(r2.error), /changed while it was open and the page has caught up/)
+  // any other refusal is not retried
+  const c = decideEnv([{ status: 422, body: { ok: false, error: 'no' } }])
+  assert.equal((await c.f.hostDecide('/verify', {})).error, 'no'); assert.equal(c.calls.length, 1)
+  // the finding's view in the Booth shows the failure, not only a toast
+  assert.match(fn(RT, 'viewFindingHtml'), /\(fail\?'<p class="pv-note pv-fail" role="alert">'\+esc\(fail\)\+'<\/p>':''\)/)
+})
+
+test('the report band says the report’s headline before a question from the request (UAT 2026-12-12, #96)', () => {
+  const msgs = { m1: { role: 'user', at: '1', text: 'From the brief. - Has your compliance adviser confirmed whether campaign posts count as financial promotions?' } }
+  const env = (name?: string) => ({ intakeMsgs: () => msgs, camp: () => ({ ...(name ? { name: { value: name } } : {}), brand: { value: { name: 'Breadly' } } }), isObj })
+  const f = (name?: string) => lift<{ bandTitle(r: unknown): string }>(RT, ['askedQuestion', 'bandTitle'], env(name))
+  assert.equal(f().bandTitle({ headline: { text: 'Nobody sells the first hour' } }), 'Nobody sells the first hour')
+  assert.equal(f('Summer').bandTitle({ headline: { text: 'Nobody sells the first hour' } }), 'Summer')
+  assert.equal(f().bandTitle({}), 'Has your compliance adviser confirmed whether campaign posts count as financial promotions?', 'no list bullet')
+})
+
+test('the Ask box says when it is full at 1000 characters, instead of cutting silently (UAT 2026-12-11, #80)', () => {
+  const f = lift<{ askField(o: Record<string, unknown>): string }>(RT, ['askField'], { esc })
+  assert.match(f.askField({ id: 'pv-askq', act: 'pv-ask', ph: 'Ask', draft: 'short' }), /<p class="rq-max" role="status" hidden>/)
+  assert.match(f.askField({ id: 'pv-askq', act: 'pv-ask', ph: 'Ask', draft: 'x'.repeat(1000) }), /<p class="rq-max" role="status">1000 characters is the most one question holds/)
+  assert.match(RT, /var rqf=t&&t\.tagName==='TEXTAREA'&&t\.closest&&t\.closest\('\.rq-field'\), rqm=rqf&&rqf\.querySelector\('\.rq-max'\);\n\s*if\(rqm\) rqm\.hidden=t\.value\.length<1000;/)
+})

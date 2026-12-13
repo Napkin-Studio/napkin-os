@@ -36,6 +36,7 @@ export interface RelatedDocLike {
   noun?: string | null
   taken?: number | null
   kit_version?: number | null
+  lock_number?: number | null
   status?: Status | null
 }
 
@@ -66,7 +67,7 @@ export function relatedOf(view: { upstream: RelatedDocLike[]; downstream: Relate
   return {
     linked: [
       ...view.upstream.filter(u => u.how === 'linked').map(u => ({
-        ...base(u, 'a linked document'), dir: 'in' as const, changed: u.status === 'changed', taken: u.taken ?? null, kitVersion: u.kit_version ?? null,
+        ...base(u, 'a linked document'), dir: 'in' as const, changed: u.status === 'changed', taken: u.taken ?? null, kitVersion: u.kit_version ?? null, lockNumber: u.lock_number ?? null,
       })),
       ...view.downstream.filter(d => d.how === 'linked_in').map(d => ({ ...base(d, 'a document'), dir: 'out' as const })),
     ],

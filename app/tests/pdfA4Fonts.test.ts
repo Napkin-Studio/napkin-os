@@ -82,3 +82,19 @@ test('the brief’s text-only PDF names A4, Geist and Newsreader, and wraps long
   assert.match(plain, /\.srcs li,\.srcs a,a\{overflow-wrap:anywhere/)
   assert.doesNotMatch(plain, /Georgia,'Times New Roman'|ui-sans-serif|system-ui/, 'no font the server lacks')
 })
+
+test('the research PDF leaves out Everything recorded, the request thread, gates and jobs: the report travels (UAT 2026-12-11, #40)', () => {
+  const removed: string[] = []
+  const part = (id: string) => ({ id, remove() { removed.push(id) } })
+  const clone = {
+    querySelectorAll: (q: string) => (q === '#records,#start,#gates,#jobs' ? ['records', 'start', 'gates', 'jobs'].map(part) : []),
+    innerHTML: '<section id="report">The report</section>',
+  }
+  const env = {
+    $: (id: string) => id === 'doc' ? { cloneNode: () => clone } : id === 'cr-style' ? { textContent: '' } : null,
+    document: { createElement: () => ({}) }, researchTitle: () => 'Acme research', esc: (s: string) => s,
+  }
+  const out = (new Function(...Object.keys(env), `${fn(CR, 'buildExportHTML')}\nreturn buildExportHTML;`)(...Object.values(env)) as () => string)()
+  assert.deepEqual(removed, ['records', 'start', 'gates', 'jobs'])
+  assert.match(out, /The report/)
+})
