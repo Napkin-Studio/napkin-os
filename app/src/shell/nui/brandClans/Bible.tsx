@@ -211,7 +211,7 @@ export function Bible({ bible, data, mode, changes = [], src, edits }: Props) {
             </div>
             <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: 8 }}>The original file stays as the source of v{sourceVersion(data)}.</p>
           </>
-        ) : <p style={{ fontSize: 12, color: 'var(--muted)' }}>No source file yet. A brand book added in a Brief, Research or Production can build this Brand Clan.</p>}
+        ) : <p style={{ fontSize: 12, color: 'var(--muted)' }}>No source file yet. A brand book added in a Brief or a Research can build this Brand Clan.</p>}
         {bible.gaps && bible.gaps.length > 0 && (
           <p className="bcm-hint">Not found in the book: {bible.gaps.map(g => `${g.area} (${g.note})`).join('; ')}.</p>
         )}

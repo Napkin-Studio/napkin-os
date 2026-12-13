@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
-  BrandError, BrandFlow, fileFrom, takesBrandFiles, words,
+  BrandError, BrandFlow, fileFrom, newlyDone, takesBrandFiles, words,
   type BuildAnswer, type ClanRef, type Identified, type JobView, type Ports, type Question, type Store,
 } from '../src/shell/brand/brandFlow.ts'
 import { unwrap } from '../src/shell/brand/proxyReply.ts'
@@ -258,4 +258,14 @@ test('the host proxy reply is read the way the apps read it: data on success, th
     (e: unknown) => e instanceof BrandError && e.type === 'over_cap' && e.status === 409 && /130 pages/.test(e.message))
   assert.throws(() => unwrap(200, { ok: false, status: 0, error: 'could not reach' }), (e: unknown) => e instanceof BrandError && e.type === 'unreachable')
   assert.throws(() => unwrap(502, 'bad gateway'), (e: unknown) => e instanceof BrandError)
+})
+
+test('a build that lands is told to the page once (clan:brand-changed), so its Booth reads the new Brand Clan', () => {
+  const told = new Set<string>()
+  const done = (id: string) => ({ id, label: id, phase: { kind: 'done', result: { summary: '', mode: 'new', name: 'Original', pending: false, path: 'p', gaps: [] }, answer: { mode: 'new', name: 'Original', confirmed: false } } }) as const
+  const working = { id: 'b', label: 'b', phase: { kind: 'detecting' } } as const
+  assert.deepEqual(newlyDone([working], told), [])
+  assert.deepEqual(newlyDone([done('a'), working], told), ['a'])
+  assert.deepEqual(newlyDone([done('a'), working], told), [], 'said once')
+  assert.deepEqual(newlyDone([done('a'), done('b')], told), ['b'])
 })

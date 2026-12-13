@@ -2,7 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// A file added in Brief Maker, Research or Production: is it a brand bible, and what does the person want done with it?
+// A file added in Brief Maker or Research: is it a brand bible, and what does the person want done with it? (Production opens
+// outside the shell, at /production/d/<id>, so it never asks: features/brand-build-host-save.clan.)
 // (features/brand-clan.clan, lane B; docs/contracts/brand-clan.md section 7, middleware-api.md section 14; mocks a1 and a2.)
 //
 //   fileAdded      -> brand_identify (rules, then one Haiku call: nothing at all when the rules say no)
@@ -16,7 +17,7 @@
 /** A file an app tells the shell it stored in the open document: `clan:file-added`. `name` is the stored asset name, `label` the person's. */
 export interface FileRef { name: string; label: string }
 export const FRAME_TYPE = 'clan:file-added'
-/** The apps whose uploads may be a brand bible: Brief Maker, Research and Production (a file in any other is not asked about). */
+/** The apps whose uploads may be a brand bible. Production is listed for completeness but opens outside the shell, so it never asks. */
 export const BRAND_SOURCE_APPS: readonly string[] = ['ie.napkin.brief-maker', 'ie.napkin.campaign-research', 'ie.napkin.production']
 export const takesBrandFiles = (appId: string | null | undefined): boolean => !!appId && BRAND_SOURCE_APPS.includes(appId)
 
@@ -287,4 +288,11 @@ export function reasonOf(err: unknown): string {
     return err.message || 'It did not work.'
   }
   return 'The studio could not be reached.'
+}
+
+/** The builds that are done and not yet told to the page: their ids, each said once (`told` keeps them). */
+export function newlyDone(entries: readonly Entry[], told: Set<string>): string[] {
+  const fresh = entries.filter(e => e.phase.kind === 'done' && !told.has(e.id)).map(e => e.id)
+  fresh.forEach(id => told.add(id))
+  return fresh
 }

@@ -4230,6 +4230,9 @@ body.fresh .booth-edge{display:none}
           return window.clan.uploadAsset(an, buf, 'human').then(function(res){
             if(!res||res.ok===false||res.error) throw new Error('the upload of '+f.name+' was refused'+(res&&res.error?': '+(res.error.message||res.error):''));
             up.push({id:'mat_'+ulid(), name:f.name, asset:an, sha:'sha256:'+hx, kind:matKind(f), type:mediaType(f)});
+            // Tell the shell a file is stored, as Brief Maker does: it asks, once, whether a brand bible should build a Brand Clan
+            // (middleware-api.md, brand section; features/brand-build-host-save.clan).
+            try{ if(window.parent&&window.parent!==window) window.parent.postMessage({type:'clan:file-added',name:an,label:f.name},'*'); }catch(_){}
           });
         }); });
       });
@@ -7833,6 +7836,7 @@ body.fresh .booth-edge{display:none}
       .then(function(){ S.busy = false; return load(); });
   }
   function render(){
+    try { document.dispatchEvent(new Event('bc:list')); } catch (_) { /* an old browser: the line catches up on the next render */ }
     var m = mount(); if (!m) return;
     if (!S.list.length) { m.hidden = true; m.innerHTML = ''; return; }
     m.hidden = false;

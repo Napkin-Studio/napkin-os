@@ -2090,7 +2090,7 @@ and the same envelope, errors and `409 job_state` (one step of a document at a t
 ## 14. Brand Clan: `brand_identify`, `brand_build`
 
 *Added 2026-11-23* (`features/brand-clan.clan`, lane B; the Brand Clan itself is `docs/contracts/brand-clan.md`, section 7 is what these write against). Two tasks, both per agency
-(the scope's tenant), both on the document the file was added to (`clan` names that Brief, Research or Production document; it is never written). **Confidential**
+(the scope's tenant), both on the document the file was added to (`clan` names that Brief or Research document; it is never written). **Confidential**
 (owner, 2026-11-13): the bible goes to the model and nowhere else. No purpose here (`brand_identify`, `brand_build_piece`, `brand_build_pictures`) is ever logged with a request or
 reply body, whatever `NAPKIN_RUNLOG_BODIES` says; no error message carries what the file said; nothing reaches the shared layers, RAG or evals.
 
@@ -2120,6 +2120,6 @@ reply body, whatever `NAPKIN_RUNLOG_BODIES` says; no error message carries what 
 - **Vector logos.** A logo a PDF draws as paths is rendered with pypdfium2 (`==5.14.0`, licence reviewed in `licences/policy.toml`): on the cover pages and each page whose text speaks of a logo, the regions the drawing occupies (not a page-sized background, not a page of more than 300 paths) are rendered at 2x, cropped to the region, and join the embedded pictures for the model to classify.
 - **Not yet.** CMYK, masked and JPX embedded pictures; a file over 64 MB (the middleware's request cap).
 - **The shell's side** (`app/src/shell/brand/`). An app that stored a file in its document says so to the shell with `window.parent.postMessage({type: 'clan:file-added', name: <stored name>, label: <the person's name>}, '*')`
-  (Brief Maker and Research after `upload-asset`, Production after its own upload). The shell hears only its own frame, and only in Brief Maker, Research and Production. It calls `brand_identify` with that one
+  (Brief Maker after `upload-asset`; Research after `uploadAsset`, when a research starts with files, since 2026-12-13). The shell hears only its own frame, and only in Brief Maker and Research. Production opens outside the shell (`/production/d/<id>`), so a file added there is not asked about. When a build ends done, the shell posts `clan:brand-changed` to the page, which reads the client's Brand Clans again at once. It calls `brand_identify` with that one
   attachment through the document's `/api-proxy` (each `brand_identify` and `brand_build` is a charged call; `job_status` is not), asks the one question when `ask` is true, and starts `brand_build` on the answer. A job
   in flight is kept in the tab's session storage and picked up again after a reload. Detection that fails leaves a small "Build a Brand Clan from this" action and asks nothing.
