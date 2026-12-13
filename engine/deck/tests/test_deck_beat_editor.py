@@ -135,7 +135,8 @@ def test_every_agency_type_builds_the_persons_storyline(pid):
     assert "insight" not in [x["type"] for x in deck["slides"].values()], "a beat taken out has no slide standing in for it"
     assert "My reworded real question" in titles
     mine = next(x for x in shown if x["type"] == "person_beat")
-    assert mine["title"] == "A point of my own" and mine["status"] == "needs_human" and mine["claims"][0]["basis"] == "opinion"
+    assert mine["title"] == "A point of my own" and mine["status"] in ("drafted", "from_source") and mine["claims"][0]["basis"] == "opinion"   # UAT #88
+    assert "[what supports this]" not in json.dumps(mine) and mine["section"] == "Our view"
     assert types.index("audience") < types.index("real_question") < types.index("person_beat"), "the slides follow the person's order"
     assert not any(k in x for x in deck["slides"].values() for k in ("beat", "beat_kept")) and "storyline_order" not in deck["meta"]
     jsonschema.validate(deck, json.loads((Path(spec.__file__).parent / "deck.schema.json").read_text()))
@@ -300,13 +301,21 @@ def test_the_server_applies_the_persons_storyline_on_approval_and_the_deck_follo
     assert titles.index("We talk to 18 to 34 year olds who drink iced coffee all summer") < titles.index("Summer tea has to feel like a choice, not a compromise")
 
 
-def test_an_edit_against_another_storyline_is_refused_before_anything_runs(engine):
+def test_an_edit_against_another_storyline_holds_gate_1_again_before_anything_runs(engine):
+    """UAT 2026-12-11 #27: an approved edit made against another storyline was a 409 storyline_changed, and as the page sends the saved
+    edit with every build, Build and Continue failed for good. Now nothing is applied, gate 1 is held again and the page says why."""
     _run(engine, {})
     g = _settle(engine.base)["run"]["gate"]
-    status, body = _run(engine, {"storyline": {"decision": "approve"}},
-                        storyline_edit={"base": "f" * 64, "beats": [{"key": g["beats"][0]["key"], "title": "x"}]})
-    assert status == 409 and body["error"]["type"] == "storyline_changed" and "changed since you edited it" in body["error"]["message"]
+    stale = {"base": "f" * 64, "beats": [{"key": g["beats"][0]["key"], "title": "x"}]}
+    for _ in range(2):   # Build, then Continue: the same answer, never stuck
+        status, body = _run(engine, {"storyline": {"decision": "approve"}}, storyline_edit=stale)
+        assert status in (200, 202), body
+        v = _settle(engine.base)
+        assert v["state"] == "gate" and v["run"]["gate"]["id"] == "storyline", v
+        assert any("written again" in n and "approve again" in n for n in v["notices"]), v["notices"]
     assert not list(engine.dir.glob("d1/*/stages/c_territories.json"))
+    b = json.loads(next(engine.dir.glob("d1/*/stages/b_storyline.json")).read_text())
+    assert "person" not in b and not list(engine.dir.glob("d1/*/stages/b_storyline.agents.json")), "nothing was applied"
     status, body = _run(engine, {}, storyline_edit={"base": "f" * 64, "beats": []})
     assert status == 400 and "at least one beat" in body["error"]["message"]
 

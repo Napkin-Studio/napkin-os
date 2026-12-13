@@ -1491,6 +1491,23 @@ var DeckLogic = (function () {
     agents.forEach(function (b) { byKey[b.key] = b; });
     var ed = isObj(run.storyline_edit) ? run.storyline_edit : null, beats = agents;
     var stale = !!ed && ed.base !== g.base;
+    if (ed && stale && Array.isArray(ed.beats)) {
+      // UAT 2026-12-11 #66: the storyline was written again (a file attached at gate 1) and the person's edit was dropped without a word.
+      // Their edit is carried onto the new storyline as gate_edit.reapply_storyline does in the engine: their words for each beat they
+      // reworded or added, their order, and the new storyline's words for the rest (a section it no longer has keeps only their words).
+      var seen = Object.create(null), carried = [];
+      ed.beats.filter(isObj).forEach(function (x) {
+        var t = beatWords(x.title), a = x.key == null ? null : byKey[x.key], yours = x.key == null || x.words === 'yours';
+        if (!t || (a && seen[a.key]) || (!a && !yours)) return;
+        if (!a) { carried.push({ key: null, title: t, orig: '', src: '', basis: 'yours', words: 'yours', carries: [] }); return; }
+        seen[a.key] = true;
+        carried.push({ key: a.key, title: yours ? t : a.orig, orig: a.orig, src: a.src, basis: a.basis, words: yours && t !== a.orig ? 'yours' : 'agents', carries: a.carries });
+      });
+      agents.forEach(function (a) {   // what the new storyline adds is kept: the person reads it
+        if (a.key == null ? !carried.some(function (b) { return b.key == null && b.title === a.title; }) : !seen[a.key]) carried.push(a);
+      });
+      if (carried.some(function (b) { return b.words === 'yours'; })) beats = carried;
+    }
     if (ed && !stale && Array.isArray(ed.beats)) {
       var used = Object.create(null), mine = [];
       ed.beats.filter(isObj).forEach(function (x) {
@@ -1506,7 +1523,7 @@ var DeckLogic = (function () {
     }
     // deck-gate-edits: the single-minded proposition (gate.proposition.line), the person's once they wrote it
     var propOrig = isObj(g.proposition) ? beatWords(g.proposition.line) : '', prop = propOrig;
-    if (ed && !stale && typeof ed.proposition === 'string' && beatWords(ed.proposition)) prop = beatWords(ed.proposition);
+    if (ed && typeof ed.proposition === 'string' && beatWords(ed.proposition)) prop = beatWords(ed.proposition);   // carried when stale too (#66)
     return storyOf(g.base, beats, agents, stale, prop, propOrig);
   }
 
@@ -7238,7 +7255,8 @@ var DeckSources = (function () {
     if (!view.story || view.story.base !== sv.base) {
       view.story = { base: sv.base, agents: sv.agents, beats: sv.beats.map(copyBeat), hist: [], editing: null, warn: null, ask: null, drag: null, draft: null,
         prop: sv.prop, propOrig: sv.propOrig, perr: '',
-        status: sv.stale ? ['Your earlier edit was made against another storyline, so it is not shown here. Edit these beats again.', 'bad'] : null };
+        status: sv.stale ? (sv.changed ? ['The storyline was written again after your edit. Your words are carried onto it: check them, then approve.', 'warn']
+          : ['Your earlier edit was made against another storyline, so it is not shown here. Edit these beats again.', 'bad']) : null };
     } else { view.story.agents = sv.agents; view.story.propOrig = sv.propOrig; }
     return view.story;
   }

@@ -85,7 +85,8 @@ def test_every_carried_field_reaches_the_deck_reader():
     slides = _slides(c)
     text = json.dumps(slides, ensure_ascii=False)
     assert all(row["name"] in text for row in c["territories"])
-    assert "Two routes from Ideation, greenlit by Shrey" in text and "One more was not chosen" in text
+    assert "Two routes from Ideation: " in text and "One more was not chosen" in text
+    assert "Routes greenlit by Shrey in Ideation." in text   # in the notes (UAT #111: never on the client's slide)
     # a digit on a slide is a claim the numbers check wants a source for (the live run failed numbers_trace on '2 routes'): counts and ranks are words
     import re
     for sl in slides:
@@ -105,7 +106,7 @@ def test_every_carried_field_reaches_the_slides():
         assert row["name"] in text and row["their_words"][0] in text and row["checked"][0] in text
     terr_slides = [s for s in slides if s["type"] == "territory"]
     assert len(terr_slides) == 2
-    assert "Two routes from Ideation, greenlit by Shrey" in text and "One more was not chosen" in text
+    assert "Two routes from Ideation: " in text and "Routes greenlit by Shrey in Ideation." in text and "One more was not chosen" in text
     assert "mock-up sketches, not finished pictures" in text and "Rights to supply" in text
     assert "Licensed" in text
 
@@ -292,3 +293,17 @@ def test_two_routes_still_hold_gate_2_and_a_deck_with_none_asks_the_model(tmp_pa
     v = _go(s, _approve("storyline"))
     assert v["run"]["stage"] == "territories" and "c" not in asked
     assert server.auto_gates(Path(tmp_path)) == frozenset()                               # no stage c there: nothing is skipped
+
+
+def test_the_recommendation_never_prints_the_judges_ranking_or_who_greenlit_on_the_client_slide():
+    """UAT 2026-12-12 #111: 'We recommend The Toast Waits' printed 'Ranked third by the blind judge; stretch' and 'greenlit by Hello tester' in a
+    table the client saw. A carried route says its own why on the slide; the ranking and who greenlit them go to the presenter's notes."""
+    c = ft.stage_c_from_document(DOC, territories())
+    rec = next(sl for sl in _slides(c) if sl["type"] == "territory_choice")
+    shown = json.dumps([b for b in rec["blocks"] if not b.get("internal")], ensure_ascii=False)
+    assert "blind judge" not in shown and "greenlit" not in shown, shown
+    if not spec.SHOW_WORK:   # the shipped look's table: each carried route's own why
+        table = next(b for b in rec["blocks"] if b["kind"] == "table")
+        whys = {r["name"]: r.get("why") or r["thought"] for r in c["territories"]}
+        assert {row[0]: row[1] for row in table["rows"][1:]} == whys
+    assert "greenlit by Shrey" in rec["notes"] and "blind judge" in rec["notes"]

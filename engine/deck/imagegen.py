@@ -493,12 +493,23 @@ def assemble_prompt(subject: str, composition: str, style_text: str, kind: str =
     return p
 
 
+#: The labelled parts of a Style Pack block (visuals.style.style_block), named in a refusal so the person knows which words to fix.
+_STYLE_PARTS = re.compile(r"(?=\b(?:Look|Palette|Finish|This, not that|Never show):)")
+_STYLE_PART_NAMES = {"Look": "its look", "Palette": "its palette", "Finish": "its finish", "This, not that": "its 'this, not that' words",
+                     "Never show": "its 'never show' words (the banned imagery, the Style Pack's and the Brand Clan's)"}
+
+
 def style_text_for(style, banned: list) -> str:
-    """The Style Pack block, with ``Never show:`` over every banned imagery; linted as a whole. A failure names the pack words to fix."""
+    """The Style Pack block, with ``Never show:`` over every banned imagery; linted as a whole, with its possessives and contractions
+    unapostrophed as the scene lint reads them (UAT 2026-12-12 #108: 'other companies' logos' in a Brand Clan's banned imagery read as a
+    quotation mark and stopped the build). A failure names the part of the pack whose words to fix."""
     block = vstyle.style_block(style, banned)
-    why = lint.lint_text(block, banned=[], allow=banned)
+    why = lint.lint_text(lint.unapostrophe(block), banned=[], allow=banned)
     if why:
-        raise GenError(f"the Style Pack's words cannot go to a picture model: {why}. A person fixes the pack; nothing was sent")
+        part = next((p for p in _STYLE_PARTS.split(block) if p.strip() and lint.lint_text(lint.unapostrophe(p), banned=[], allow=banned)), "")
+        head = part.split(":", 1)[0].strip() if ":" in part else ""
+        where = f" ({_STYLE_PART_NAMES[head]})" if head in _STYLE_PART_NAMES else ""
+        raise GenError(f"the Style Pack's words cannot go to a picture model{where}: {why}. A person fixes the pack; nothing was sent")
     return block
 
 

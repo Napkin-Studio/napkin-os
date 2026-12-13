@@ -1910,7 +1910,8 @@ deck engine (`engine/deck/server.py`) and writes what the engine reports into th
     (a retry with its note; the person's own idea at gate 3, `own {line, idea}`); an entry without an `id` is a record only and is not sent.
 
   The engine applies each edit when its gate is approved, before the next stage, with no model call; `base` is the sha256 of the stage file
-  the edit was made against, and a stale one fails the segment (`409 storyline_changed`, `territories_changed`, `idea_changed`). It acts on
+  the edit was made against, and a stale one fails the segment (`409 territories_changed`, `idea_changed`); a stale storyline edit holds
+  gate 1 again with a notice instead (UAT 2026-12-11 #27). It acts on
   each request once, at the gate the run holds; one for a gate the run has not reached waits, one for a gate it has passed is refused in
   words. A retry and an own idea need a live run: on a replay both are refused in words and change nothing. The engine reports
   `run.human {requests: {<id>: {gate, kind, status: done|refused, message}}}` and `run.mode` (`replay` | `live`), which this task writes.

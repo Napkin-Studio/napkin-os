@@ -183,10 +183,11 @@ the storyline with the approval ("Approve my storyline and continue" once it cha
 is being written. "Ask the agents to rewrite around my edits" (the storyline gate's Edit) queues an edit request with the
 storyline attached, and launches nothing. On approval the engine (`deck/storyline_edit.py`, `Server.apply_storyline`) rewrites
 `b_storyline.json` once, keeping the agents' file as `b_storyline.agents.json`: a reworded section keeps its claims and refs, a
-section taken out has no slide, a beat the person added is a `person_beat` slide titled with their words (one labelled
-placeholder for what supports it; the cap never moves it), and the presented beat slides take the person's order within the
-slots beat slides held, so the investment and the ask stay last. An edit made against another storyline is refused (409
-`storyline_changed`) before anything runs. A replay applies it the same way and says its territories and idea were recorded
+section taken out has no slide, a beat the person added is a `person_beat` slide titled with their words (a statement in
+their words, with the input lines that say the same thing cited under it when there are any; never a placeholder; the cap never
+moves it), and the presented beat slides take the person's order within the slots beat slides held, so the investment and the ask
+stay last. An approved edit made against another storyline (stage b written again since) is not applied: gate 1 is held again
+with a notice before anything runs (UAT 2026-12-11 #27: it was a 409 `storyline_changed` that every later build repeated). A replay applies it the same way and says its territories and idea were recorded
 from the agents' storyline.
 
 Gates 2 and 3 are edited the same way (deck-gate-edits, Sai for Shrey 2026-11-29: "Extend Shrey's editor"). At an editable gate 1 the

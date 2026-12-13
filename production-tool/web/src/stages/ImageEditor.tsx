@@ -59,7 +59,7 @@ import {
 } from './imageEditor/edits'
 import { bounds, rasterize, RETRY_MASK, sendableMask, strongerWords } from './imageEditor/mask'
 import { applyProblem, compose, maskToPng, sendPlan, toPng, untouched, type Pic } from './imageEditor/compose'
-import { applyEditedStep, applyPictureEditedStep, applySizeEditedStep, pickPictureVersionStep, pickSizeVersionStep } from './imageEditor/apply'
+import { applyEditedStep, applyPictureEditedStep, applySizeEditedStep, inheritRights, pickPictureVersionStep, pickSizeVersionStep } from './imageEditor/apply'
 import { sendSize } from '../campaign/make'
 import { SizeOverlay } from '../campaign/SizeOverlay'
 import { subjectOf, type PictureNow } from './imageEditor/subject'
@@ -499,6 +499,7 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
   }
   const registerAsset = (sha: string, blob: Blob, w: number, h: number) => systemUpdate(docStore, (d) => {
     if (!d.assets[sha]) d.assets[sha] = { sha256: sha, kind: 'image', mime: (blob.type || 'image/png') as Mime, bytes: blob.size, w, h, origin: 'edited' }
+    inheritRights(d, sha, framePic?.sha)   // UAT #65: the picture it was made from states its rights
   }, 'image editor picture')
   /** The picture an action starts from: the frame, or the edits so far without text, masks or crop. */
   const inputPic = async (): Promise<Pic> => {

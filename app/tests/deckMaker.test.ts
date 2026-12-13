@@ -4457,7 +4457,32 @@ test('beat editor: the saved storyline is shown when it was made against this st
   assert.equal(L.beatSource(v.beats[2]), 'Your words · evidence kept: research · 9 refs')   // owner: a reworded beat keeps its evidence
   assert.equal(L.beatSource(v.beats[1]), 'Your words · no source yet')
   const stale = L.storyView(storyRun({ storyline_edit: { ...saved, base: 'b'.repeat(64) } }))
-  assert.deepEqual(plain([stale.changed, stale.stale]), [false, true])
+  assert.deepEqual(plain([stale.changed, stale.stale]), [true, true])   // UAT #66: carried onto the new storyline, never dropped
+  const none = L.storyView(storyRun({ storyline_edit: { base: 'b'.repeat(64), beats: [{ key: 'reframe', title: 'Refill wins by being wanted.', words: 'agents' }] } }))
+  assert.deepEqual(plain([none.changed, none.stale]), [false, true])   // nothing of theirs to carry: the new storyline as it is
+})
+
+test('UAT #66: a file attached at the storyline sign-off rewrites the storyline; the person\'s words are carried onto it, with a warning', () => {
+  const old = { base: 'b'.repeat(64), proposition: 'Refill, made to keep.', beats: [
+    { key: 'proposition', title: 'One tablet, one shake, no plastic.', words: 'yours' },
+    { key: 'gone', title: 'A beat the new storyline lacks.', words: 'agents' },
+    { key: 'kept_mine', title: 'My words on a section that is gone.', words: 'yours' },
+    { key: null, title: 'My own point.', words: 'yours' },
+    { key: 'reframe', title: 'Old agents words.', words: 'agents' }] }
+  const v = L.storyView(storyRun({ storyline_edit: old }))
+  assert.equal(v.stale, true)
+  assert.deepEqual(plain(v.beats.map((b: { key: string | null; title: string; words: string }) => [b.key, b.title, b.words])), [
+    ['proposition', 'One tablet, one shake, no plastic.', 'yours'],
+    [null, 'My words on a section that is gone.', 'yours'],
+    [null, 'My own point.', 'yours'],
+    ['reframe', 'Refill wins by being wanted.', 'agents'],   // the new storyline's words where the person kept the agents'
+    ['barrier', 'Doubt holds refill back.', 'agents']])   // what the new storyline adds is shown
+  assert.equal(v.prop, 'Refill, made to keep.')
+  assert.equal(v.changed, true)
+  const saved = L.storyPatch(v, 'You', 't').storyline_edit
+  assert.equal(saved.base, BASE, 'Approve saves the carried edit against the storyline shown')
+  const page = html.slice(html.indexOf('function storyNow('), html.indexOf('function copyBeat('))
+  assert.match(page, /Your words are carried onto it: check them, then approve/)
 })
 
 test('RT1 40: Write the rest fresh is offered only with the build the engine names, and pressing it without one writes nothing', () => {
