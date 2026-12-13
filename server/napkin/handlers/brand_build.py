@@ -1,11 +1,13 @@
 """brand_build@1 — build or update a Brand Clan from an uploaded brand bible, in the background (Brand Clan lane B, middleware-api.md section 14).
 
 A long job. input {file {name, data_b64}, client {id, name}, workspace, mode new | update, name?, brand_clan {document_id, path, name}?,
-confirmed_over_cap?}. A stronger model reads the file in pieces (build.py); the result is written through the host as
-`process:brand_build` (writer.py), never to the document the job runs on (`clan`), which only holds the job:
-  new     `create {name, candidate, source, from {kind build, file}}` with each file named `human/assets/<sha10>-<name>`, then `asset.put` each into the new document;
-  update  `asset.put` each into the existing one, then `proposal.set {candidate, source, from {kind upload, file}}`: a new version waiting for a person.
-Nothing is written unless the build has content; a failure leaves the source with the person and creates nothing. A file over 120
+confirmed_over_cap?}. A stronger model reads the file in pieces (build.py). The job writes nothing: its result carries the write plan
+(`write`), and the host carries it out once when the finished job's reply comes back through it, as `process:brand_build`
+(features/brand-build-host-save.clan; brand-clan.md section 7). So the middleware needs no address or credential for the host:
+  write {mode new | update, client, name, path?, candidate, source, from, files [{name, media, data_b64, path}]}
+  new     the host creates the Brand Clan with the candidate (each file already named `human/assets/<sha10>-<name>`), then puts each file;
+  update  the host puts each file into the existing one, then sets a proposal: a new version waiting for a person.
+Nothing is planned unless the build has content; a failure leaves the source with the person and creates nothing. A file over 120
 pages is refused 409 `over_cap` until the person says yes (`confirmed_over_cap`)."""
 
 import re
@@ -13,7 +15,9 @@ import re
 from ..brand import HARD_CAP, PAGE_CAP, material
 from ..brand.build import Build
 from ..brand.merge import resolve_assets, safe_name
-from ..brand.writer import ACTOR, HostWriteError, asset_path, writer_for
+import base64
+
+from ..brand.writer import ACTOR, asset_path
 from ..jobs import Cancelled
 from ..util import TaskError, bad
 from .brand_identify import clans_of, file_of
@@ -61,18 +65,15 @@ def over_cap(pages: int, confirmed: bool):
 
 def prepare(req, caps, settings):
     c = check(req.inp)
-    writer = writer_for(settings, c["workspace"])
-    if writer is None:
-        raise TaskError(503, "host_unavailable", "no host is configured to write a Brand Clan to (NAPKIN_BRAND_HOST_URL, NAPKIN_BRAND_HOST_TOKEN)")
     if (c["data"] or b"")[:4] == b"%PDF":
         over_cap(material.pdf_pages(c["data"]), c["confirmed"])   # a 409 before any job: the person is asked first
 
     def work():
-        return run(c, caps, writer), None, []
+        return run(c, caps), None, []
     return 2, work   # the real count is known once the file is read (run)
 
 
-def run(c: dict, caps, writer):
+def run(c: dict, caps):
     m = material.load(c["file"], c["data"]) if c["data"] else material.from_text(c["file"], c["text"], c["images"])
     over_cap(m.page_count, c["confirmed"])
     build = Build(caps.model, m, c["label"])
@@ -94,22 +95,15 @@ def run(c: dict, caps, writer):
         src["asset"] = asset_path(sn, c["data"])
         files.append((sn, c["data"], sm, src["asset"]))
     cand = resolve_assets(bundle.candidate, {n: p for n, _, _, p in files})
-    try:
-        def put(into):
-            for n, data, media, want in files:
-                if writer.put_asset(into, n, data, media) != want:
-                    raise HostWriteError(502, "the host named a file differently from the Brand Clan")
-        if c["mode"] == "new":
-            view = writer.create(c["client"], {"name": c["label"], "candidate": cand, "source": src, "from": {"kind": "build", "file": c["file"][:200]}})
-            put(view["path"])
-        else:
-            put(doc)
-            view = writer.proposal_set(doc, {"candidate": cand, "source": src, "from": {"kind": "upload", "file": c["file"][:200]}})
-    except HostWriteError as e:
-        raise TaskError(502, "host_write_failed", f"the Brand Clan could not be saved ({e.status}): {e.message}") from None
+    write = {"mode": c["mode"], "client": c["client"], "name": c["label"], "candidate": cand, "source": src,
+             "from": {"kind": "build" if c["mode"] == "new" else "upload", "file": c["file"][:200]},
+             "files": [{"name": n, "media": media or "application/octet-stream", "data_b64": base64.b64encode(data).decode("ascii"), "path": want}
+                       for n, data, media, want in files]}
+    if doc:
+        write["path"] = doc
     counts = {"logos": len((cand.get("visual") or {}).get("logos") or []), "colours": len((cand.get("visual") or {}).get("colours") or []),
               "typography": len((cand.get("visual") or {}).get("typography") or []), "rules": len((cand.get("voice") or {}).get("rules") or [])}
     word = "Built" if c["mode"] == "new" else "A new version of"
     return {"summary": f"{word} the Brand Clan “{c['label']}”: {counts['colours']} colours, {counts['typography']} typefaces, {counts['logos']} logos, {counts['rules']} rules.",
-            "mode": c["mode"], "document_id": view.get("document_id"), "path": view.get("path"), "name": c["label"],
+            "mode": c["mode"], "name": c["label"], "write": write,
             "pending": c["mode"] == "update", "counts": counts, "gaps": [g["area"] for g in cand.get("gaps") or []], "actor": ACTOR}
