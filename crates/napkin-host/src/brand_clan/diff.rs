@@ -303,6 +303,121 @@ fn strings(v: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The key a list item is recognised by when a brand book is read again: the
+/// same picture (its file is named by its bytes), the same hex, the same
+/// typeface, the same rule's words. A model names an item afresh on every
+/// read ("Mark: leaf in a roundel" one time, "Leaf mark in a roundel" the
+/// next), so matching on its id alone made a re-read look like a change
+/// (UAT 2026-12-13, features/brand-build-host-save.clan).
+/// Text as a reader compares it: no case, no punctuation, single spaces.
+fn norm(t: &str) -> String {
+    t.to_lowercase()
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The same item but for case and punctuation in its words (a re-read writes "Logo never on a busy picture!"
+/// for "Logo never on a busy picture.").
+fn loosely_equal(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::String(x), Value::String(y)) => norm(x) == norm(y),
+        (Value::Object(x), Value::Object(y)) => {
+            x.len() == y.len()
+                && x.iter()
+                    .all(|(k, v)| y.get(k).is_some_and(|w| loosely_equal(v, w)))
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(v, w)| loosely_equal(v, w))
+        }
+        _ => a == b,
+    }
+}
+
+fn same_key(area: &str, item: &Value) -> Option<String> {
+    let key = match area {
+        "logo" | "example" => s(item, "asset").to_string(),
+        "colour" => s(item, "hex").to_lowercase(),
+        "typography" => norm(s(item, "family")),
+        "rule" => format!("{}|{}", s(item, "kind"), norm(s(item, "text"))),
+        _ => String::new(),
+    };
+    (!key.trim_matches('|').is_empty()).then_some(key)
+}
+
+/// A build's candidate read against the published bible: an item that is the
+/// same thing as a published one takes its `id`, so the diff sees what really
+/// changed. A picture that is the same file is the published item itself (its
+/// label is only the model's description of it); a colour, typeface or rule
+/// keeps what the candidate says, under the published id, so a new name or
+/// role still shows; any item or text that differs only in case and
+/// punctuation is the published one.
+/// A second way to recognise an item whose key changed: a colour by its name,
+/// so a new hex reads as that colour changed, not one added and one removed.
+fn alt_key(area: &str, item: &Value) -> Option<String> {
+    let key = match area {
+        "colour" => norm(s(item, "name")),
+        _ => String::new(),
+    };
+    (!key.is_empty()).then_some(key)
+}
+
+pub fn reconcile(published: &Value, candidate: &Value) -> Value {
+    let mut out = candidate.clone();
+    for (area, path, _) in SCALARS {
+        if area == "source" {
+            continue;
+        }
+        if let (Some(old), Some(new)) = (at(published, path), at(&out, path)) {
+            if new != old && loosely_equal(new, old) {
+                *at_mut(&mut out, path) = old.clone();
+            }
+        }
+    }
+    for (area, path) in LISTS {
+        let old = items(published, path);
+        let Some(list) = at_mut_existing(&mut out, path) else {
+            continue;
+        };
+        let mut taken: Vec<String> = Vec::new();
+        let mut matched = vec![false; list.len()];
+        for pass in [same_key as fn(&str, &Value) -> Option<String>, alt_key] {
+            for (i, item) in list.iter_mut().enumerate() {
+                if matched[i] {
+                    continue;
+                }
+                let Some(key) = pass(area, item) else {
+                    continue;
+                };
+                let Some(prev) = old.iter().find(|p| {
+                    pass(area, p).as_deref() == Some(key.as_str())
+                        && !taken.iter().any(|t| t == id_of(p))
+                }) else {
+                    continue;
+                };
+                matched[i] = true;
+                taken.push(id_of(prev).to_string());
+                if let Some(o) = item.as_object_mut() {
+                    o.insert("id".into(), json!(id_of(prev)));
+                }
+                if matches!(area, "logo" | "example") || loosely_equal(item, prev) {
+                    *item = (*prev).clone();
+                }
+            }
+        }
+    }
+    out
+}
+
+fn at_mut_existing<'a>(v: &'a mut Value, path: &[&str]) -> Option<&'a mut Vec<Value>> {
+    path.iter()
+        .try_fold(v, |v, k| v.get_mut(*k))
+        .and_then(Value::as_array_mut)
+}
+
 /// A proposal over the published bible: each section the candidate has
 /// (a non-empty text, a non-empty list) replaces the published one; a section
 /// it leaves out is kept. A build that did not find a section deletes nothing.

@@ -41,7 +41,11 @@ export interface Question {
 export interface Identified { ask: boolean; reason: string | null; question: Question | null; pages: number }
 export interface BuildStarted { job: string }
 export interface JobView { state: 'queued' | 'running' | 'done' | 'failed' | 'cancelled' | 'needs_input'; error: { type: string; message: string } | null; result: BuildResult | null }
-export interface BuildResult { summary: string; mode: 'new' | 'update'; name: string; pending: boolean; path: string | null; gaps: string[] }
+export interface BuildResult {
+  summary: string; mode: 'new' | 'update'; name: string; pending: boolean; path: string | null; gaps: string[]
+  /** An update that brought the very file the Brand Clan was built from: nothing was proposed (the host's answer). */
+  unchanged?: boolean
+}
 
 export class BrandError extends Error {
   type: string
@@ -99,8 +103,10 @@ export const words = {
   workingSub: (a: BuildAnswer) => a.mode === 'update'
     ? 'in the background. Carry on; we will tell you when its changes are ready to review.'
     : 'in the background. Carry on; we will tell you when it is ready.',
-  done: (r: BuildResult) => r.pending ? `A new version of “${r.name}” is ready to review.` : `The Brand Clan “${r.name}” is ready.`,
-  doneSub: (r: BuildResult, client: string) => r.pending
+  done: (r: BuildResult) => r.unchanged ? `“${r.name}” already has this brand book.`
+    : r.pending ? `A new version of “${r.name}” is ready to review.` : `The Brand Clan “${r.name}” is ready.`,
+  doneSub: (r: BuildResult, client: string) => r.unchanged ? 'It is the file the Brand Clan was built from, so nothing changed.'
+    : r.pending
     ? `It waits on ${client}’s page, under Brand Clans, until you take it. Nothing changes before then.`
     : `Find it on ${client}’s page, under Brand Clans.`,
   gaps: (n: number) => `${n} ${n === 1 ? 'section was' : 'sections were'} not in the file and ${n === 1 ? 'is' : 'are'} left empty.`,

@@ -25,7 +25,7 @@ use base64::Engine;
 use clan_sdk::{ClanFile, DecisionChain};
 use serde_json::{json, Value};
 
-use super::{asset_put, client_ref, create, list, load, proposal_set, view, JOB};
+use super::{asset_put, client_ref, create, data_of, list, load, proposal_set, view, JOB};
 use crate::ctx::{Actor, Ctx};
 use crate::error::{HostError, HostResult};
 use crate::store::DocStore;
@@ -125,7 +125,8 @@ fn put_all(store: &dyn DocStore, ctx: &Ctx, path: &str, files: Vec<File>) -> Hos
 /// Brand Clan (the candidate already names its files), then puts each file
 /// into it; an update puts the files into the existing one, then sets a
 /// proposal that waits for a person. Answers `{document_id, path, pending}`,
-/// with `already: true` when this job had written it before.
+/// with `already: true` when this job had written it before, and
+/// `unchanged: true` when an update brought the very file the Brand Clan holds.
 pub fn settle_build(store: &dyn DocStore, job: &str, write: &Value) -> HostResult<Value> {
     let _held = WRITING.lock().unwrap_or_else(|e| e.into_inner());
     let client = str_of(write, "client")?;
@@ -167,6 +168,20 @@ pub fn settle_build(store: &dyn DocStore, job: &str, write: &Value) -> HostResul
                     403,
                     "that Brand Clan belongs to another client; nothing was changed",
                 ));
+            }
+            // The very file it was built from (named by its bytes): nothing to propose, and a version already
+            // waiting is left as it is (UAT 2026-12-13: a re-upload proposed "10 changes" and replaced one).
+            let had = data_of(doc.clan())?;
+            let asset = |v: &Value| {
+                v.pointer("/source/asset")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+            };
+            if asset(write).is_some() && asset(write) == asset(&had) {
+                let now = view(store, path, None)?;
+                return Ok(
+                    json!({ "document_id": now["document_id"], "path": path, "pending": false, "unchanged": true }),
+                );
             }
             put_all(store, &ctx, path, files)?;
             proposal_set(store, &ctx, path, &body(json!({})))?;

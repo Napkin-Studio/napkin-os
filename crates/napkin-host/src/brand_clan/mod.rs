@@ -1111,7 +1111,7 @@ fn proposal_set(store: &dyn DocStore, ctx: &Ctx, path: &str, input: &Value) -> H
             "a proposal comes from a build or an upload",
         ));
     }
-    let cand = candidate_of(input)?;
+    let cand = diff::reconcile(&bible_of(&published), &candidate_of(input)?);
     let at = now();
     let mut merged = merge_proposal(&bible_of(&published), &cand);
     let source = input.get("source").filter(|s| s.is_object());

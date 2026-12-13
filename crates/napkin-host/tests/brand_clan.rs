@@ -1592,3 +1592,116 @@ fn a_done_brand_build_reply_is_saved_by_the_host_and_the_page_gets_where_not_the
     assert_eq!(failed["data"]["job"]["state"], "failed", "{failed}");
     assert_eq!(failed["data"]["job"]["error"]["type"], "host_write_failed");
 }
+
+// ── Reading the same brand book again is not a change (UAT 2026-12-13) ──────
+
+/// The published bible as a build reads it again: every item renamed by the model (new ids, a logo's
+/// label reworded, a rule's punctuation), nothing really different.
+fn reread(z: &Value) -> Value {
+    let mut c = z["data"].clone();
+    c.as_object_mut().unwrap().remove("kit");
+    for l in c["visual"]["logos"].as_array_mut().unwrap() {
+        l["id"] = json!(format!("logo-{}", l["id"].as_str().unwrap()));
+        l["label"] = json!(format!(
+            "The {} logo",
+            l["label"].as_str().unwrap().to_lowercase()
+        ));
+    }
+    for (i, x) in c["visual"]["colours"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .enumerate()
+    {
+        x["id"] = json!(format!("colour-{i}"));
+    }
+    for (i, t) in c["visual"]["typography"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .enumerate()
+    {
+        t["id"] = json!(format!("type-{i}"));
+    }
+    for (i, r) in c["voice"]["rules"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .enumerate()
+    {
+        r["id"] = json!(format!("rule-{i}"));
+        r["text"] = json!(r["text"].as_str().unwrap().to_uppercase().replace('.', "!"));
+    }
+    c
+}
+
+#[test]
+fn a_brand_book_read_again_is_matched_by_what_each_item_is_not_by_its_new_name() {
+    let s = store();
+    let t = client(&s, "Tidewell");
+    let z = zero(&s, &t);
+    let path = z["path"].as_str().unwrap();
+    let same = reread(&z);
+    let r = run(
+        &s,
+        &job(),
+        "proposal.set",
+        json!({"path": path, "candidate": same, "from": {"kind": "upload", "file": "again.pdf"}}),
+    );
+    assert_eq!(
+        status(r),
+        409,
+        "the same items under new names change nothing"
+    );
+    // One real difference among the renamed items is the only change proposed, under the published id.
+    let mut one = reread(&z);
+    one["visual"]["colours"][1]["hex"] = json!("#3FC9A0");
+    let p = ok(
+        &s,
+        &job(),
+        "proposal.set",
+        json!({"path": path, "candidate": one, "from": {"kind": "upload", "file": "zero-2027.pdf"}}),
+    );
+    let ids: Vec<&str> = p["pending"]["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["colour:mint"], "{p}");
+}
+
+#[test]
+fn an_update_with_the_very_file_it_was_built_from_proposes_nothing_and_keeps_what_waits() {
+    use napkin_host::brand_clan::settle_build;
+    let s = store();
+    let t = client(&s, "Hollin Grove");
+    let (mut plan, _) = new_plan(&t);
+    plan["source"]["asset"] = json!("human/assets/8f2ebfa995-Hollin-Grove-brand-book-2026.pdf");
+    let path = settle_build(&s, "job_new", &plan).unwrap()["path"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    // A newer book waits for a person.
+    let mut newer = plan.clone();
+    newer["mode"] = json!("update");
+    newer["path"] = json!(path);
+    newer["files"] = json!([]);
+    newer["source"] = json!({"file": "Hollin-Grove-brand-book-2027.pdf", "kind": "pdf", "asset": "human/assets/1111111111-Hollin-Grove-brand-book-2027.pdf"});
+    newer["candidate"]["voice"]["tone"] = json!("Warmer still.");
+    assert_eq!(
+        settle_build(&s, "job_newer", &newer).unwrap()["pending"],
+        true
+    );
+    let waiting = ok(&s, &me(), "get", json!({"path": path}))["pending"].clone();
+    // Then the first book again: nothing is proposed, and what waits stays.
+    let mut again = newer.clone();
+    again["source"] = plan["source"].clone();
+    let saved = settle_build(&s, "job_again", &again).unwrap();
+    assert_eq!(saved["unchanged"], true, "{saved}");
+    assert_eq!(saved["pending"], false);
+    assert_eq!(
+        ok(&s, &me(), "get", json!({"path": path}))["pending"],
+        waiting
+    );
+}
