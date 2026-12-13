@@ -302,6 +302,11 @@ ASSET_SHA = re.compile(r"^(?:sha256:)?([0-9a-f]{64})$")
 NO_PICTURE = "No such picture."
 SUBMITTING_STALE_S = 120       # a submit that never came back
 STITCH_BAD_CLIP = "bad_clip"   # stitch.py: a clip it could not read (the result names which)
+# The stitch Lambda's limit (its timeout, STITCH_TIMEOUT_S from infra/envs/hackathon/lambda.tf) and the time after it the
+# relay still waits for its result (UAT 2026-12-11, #105/#106): stitch stops ffmpeg before the limit and writes an error,
+# so a render with no result by then was killed, and the relay says so instead of waiting out jobTimeoutS.
+STITCH_TIMEOUT_S = 600
+STITCH_REPORT_S = 60
 FETCH_LEASE_S = 90
 MAX_FETCH_ATTEMPTS = 3
 STATUS_ERRORS = {
@@ -444,15 +449,17 @@ def public(job: dict) -> dict:
 class Relay:
     def __init__(self, *, store, blobs, registry: Registry, director: Director, config,
                  contracts: Contracts | None = None, clock=time.time, stitch=None, cards=None,
-                 who=identity.who, writer=None, cutter=None, planner=None):
+                 who=identity.who, writer=None, cutter=None, planner=None, stitch_timeout_s: int | None = None):
         """config: () -> config.json dict (cached by the caller); read through runtime.with_defaults, so
         every op is routed and every flag set (features/config-defaults.clan).
         stitch: (payload dict) -> None, starts the stitch Lambda asynchronously.
+        stitch_timeout_s: the stitch Lambda's timeout (STITCH_TIMEOUT_S when None): how long a render may run.
         cards: cards.Cards, what each ref picture shows, for the director (None: no model, no cards).
         who: (method, path_and_query, headers, body) -> {"pid", "h", "t", "name"?, "tenant"} or None,
         the identity seam (identity.py).
 """
         self.store, self.blobs, self.registry, self.director = store, blobs, registry, director
+        self.stitch_timeout_s = int(stitch_timeout_s or STITCH_TIMEOUT_S)
         # Skye (write): on the director's model port, or the passthrough without one (writer.py).
         self.writer = writer if writer is not None else writers.make(director)
         # Dex's cutdown plans (cutdowns.py): on the director's model port, or the passthrough without one.
@@ -4310,8 +4317,10 @@ class Relay:
                            _submittedAt=now, _nextCheckAt=now + 3)
         if saved is None:
             return self._reload(job)
+        # The film's size goes with it (UAT 2026-12-11, #61): stitch renders at the shape the words were drawn at, each
+        # clip cropped to fill it. With no ratio stitch keeps the first clip's size, as before.
         event = {"jobId": job["jobId"], "mode": "timeline", "clips": clips, "texts": texts, **({"endCard": card} if card else {}),
-                 **({"tracks": tracks} if tracks else {}),
+                 **({"tracks": tracks} if tracks else {}), **({"size": list(size)} if inp.get("ratio") else {}),
                  "lengthS": plan["lengthS"], "outKey": f"ads/{job['jobId']}.mp4", "resultKey": f"ads/{job['jobId']}.json"}
         try:
             self.stitch(event)
@@ -4507,10 +4516,12 @@ class Relay:
         base = f"ads/cuts/{job['jobId']}" if job["op"] == "cutdown" else f"ads/{job['jobId']}"
         result = self.blobs.get_json(f"{base}.json")
         # A render that failed, timed out or was cancelled made no ad: the day's render comes back (refund).
+        # No result by the stitch Lambda's limit and a little after: it was stopped before it could write one.
         if result is None:
-            if now - job.get("_submittedAt", now) > self._timeout_s(cfg, job):
-                return self._fail(job, "timeout", "Stitching took too long. Try again.", retryable=True, paid=False,
-                                  refund=True)
+            if now - job.get("_submittedAt", now) > self.stitch_timeout_s + STITCH_REPORT_S:
+                minutes = max(1, round(self.stitch_timeout_s / 60))
+                return self._fail(job, "timeout", f"Stitching ran past its {minutes} minutes and was stopped. Try again.",
+                                  retryable=True, paid=False, refund=True)
             return self._with_poll(job)
         if not result.get("ok"):
             if result.get("code") == STITCH_BAD_CLIP:  # a clip it cannot read: render again fails the same way

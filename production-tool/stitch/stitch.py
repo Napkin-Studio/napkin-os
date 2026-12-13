@@ -53,6 +53,11 @@ MAX_TRANSITION_S = 2.0
 MAX_SPEED = 1.33  # fit "speed": the most a window is sped up (or slowed down) to fill its slot
 XFADE = {"dissolve": "fade", "dip": "fadeblack"}  # ffmpeg xfade's name for each transition
 SEAM_PAD = 4  # neighbouring frame pairs each side of a seam: each clip's own baseline
+# ffmpeg's own limit, under the Lambda's (UAT 2026-12-11, #105): a render that runs long is stopped by ffmpeg's timeout
+# and its error written, instead of the Lambda being killed first with no result. With the Lambda context it is the
+# function's remaining time less REPORT_S (the upload and the result); without one (tests, local) FFMPEG_TIMEOUT_S.
+FFMPEG_TIMEOUT_S = 540
+REPORT_S = 30
 
 # Pictures among the clips: the mock makes a still for a clip (2026-10-09).
 STILL_MAGIC = ((b"\x89PNG\r\n\x1a\n", ".png"), (b"\xff\xd8\xff", ".jpg"))
@@ -83,6 +88,21 @@ def even(n: float) -> int:
 def target_size(w: int, h: int, max_side: int = MAX_SIDE) -> tuple[int, int]:
     scale = min(1.0, max_side / max(w, h))
     return even(w * scale), even(h * scale)
+
+
+def ffmpeg_timeout(time_left=None) -> float:
+    """Seconds ffmpeg may run: the function's remaining time (time_left() in ms, the Lambda context's
+    get_remaining_time_in_millis) less REPORT_S, never under 10 s; FFMPEG_TIMEOUT_S with no context."""
+    if time_left is None:
+        return float(FFMPEG_TIMEOUT_S)
+    return max(10.0, time_left() / 1000 - REPORT_S)
+
+
+def too_long(e: subprocess.TimeoutExpired, what: str = "The ad", fix: str = "shorten the cut") -> RuntimeError:
+    """ffmpeg ran past its limit: said in the person's words, ffmpeg's command (temp paths) left out."""
+    minutes = max(1, round(float(e.timeout) / 60))
+    return RuntimeError(f"{what} took longer than {minutes} minutes to render and was stopped. Try again; "
+                        f"if it stops again, {fix}.")
 
 
 def _secs(x: float) -> str:
@@ -292,8 +312,9 @@ def seam_scores(ffmpeg: str, ffprobe: str, path: str, seams: list[dict], tmp: st
     return out
 
 
-def run(event: dict, *, get, put, put_json, ffmpeg: str, ffprobe: str) -> dict:
-    """get(key, dest_path); put(key, src_path, mime); put_json(key, dict).
+def run(event: dict, *, get, put, put_json, ffmpeg: str, ffprobe: str, time_left=None) -> dict:
+    """get(key, dest_path); put(key, src_path, mime); put_json(key, dict); time_left() the function's remaining ms
+    (the Lambda context's), which bounds ffmpeg (ffmpeg_timeout).
     An event with `mode` "cut" or "splice" is Fix this moment's (splice.py, features/clip-moment-edit.clan);
     "cutdown" is a length or a shape of the ad (cutdown.py, features/campaign-formats.clan); "timeline" is
     the ad from a video's timeline (timeline.py, features/make-and-edit.clan); one with no mode is the ad,
@@ -301,11 +322,11 @@ def run(event: dict, *, get, put, put_json, ffmpeg: str, ffprobe: str) -> dict:
     if event.get("mode") == "timeline":  # the ad from the Edit room's compiled plan (timeline.py)
         import timeline  # beside this file, in the Lambda zip too
 
-        return timeline.run(event, get=get, put=put, put_json=put_json, ffmpeg=ffmpeg, ffprobe=ffprobe)
+        return timeline.run(event, get=get, put=put, put_json=put_json, ffmpeg=ffmpeg, ffprobe=ffprobe, time_left=time_left)
     if event.get("mode") == "cutdown":  # a length or a shape of the ad (cutdown.py, features/campaign-formats.clan)
         import cutdown  # beside this file, in the Lambda zip too
 
-        return cutdown.run(event, get=get, put=put, put_json=put_json, ffmpeg=ffmpeg, ffprobe=ffprobe)
+        return cutdown.run(event, get=get, put=put, put_json=put_json, ffmpeg=ffmpeg, ffprobe=ffprobe, time_left=time_left)
     if event.get("mode"):
         import splice  # beside this file, in the Lambda zip too
 
@@ -338,7 +359,10 @@ def run(event: dict, *, get, put, put_json, ffmpeg: str, ffprobe: str) -> dict:
             size = target_size(probes[0]["w"], probes[0]["h"])
             out = os.path.join(tmp, "ad.mp4")
             cmd = build_command(ffmpeg, clips, size, out)
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+            try:
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=ffmpeg_timeout(time_left))
+            except subprocess.TimeoutExpired as e:
+                raise too_long(e) from None
             if r.returncode != 0:  # ffmpeg's own words (temp paths) go to the log, not to the participant
                 print(json.dumps({"kind": "stitch_ffmpeg", "jobId": event.get("jobId"), "stderr": r.stderr.strip()[-2000:]}))
                 raise RuntimeError("The ad could not be rendered. Try again.")
@@ -382,4 +406,5 @@ def handler(event, context):
         put_json=lambda key, data: s3.put_object(Bucket=bucket, Key=key, Body=json.dumps(data).encode(),
                                                  ContentType="application/json"),
         ffmpeg=os.path.join(bin_dir, "ffmpeg"), ffprobe=os.path.join(bin_dir, "ffprobe"),
+        time_left=getattr(context, "get_remaining_time_in_millis", None),
     )

@@ -46,6 +46,13 @@ def test_the_lines_are_said_as_speech_in_the_prompt_only_with_sound():
     assert sound.spoken_lines(take, [0, 3]) == ['[4 s] HER, whispering: “Quietboil. Let them sleep.”']
 
 
+def test_a_voice_over_is_said_by_an_off_screen_narrator_nobody_on_screen_mouths():
+    """UAT 2026-12-11 (#104): a VO said as "A voice over" was lip-synced onto the person on screen."""
+    vo = {"kind": "vo", "at_s": 0.5, "text": "Bread, the way it used to be."}
+    (said,) = sound.spoken_lines({"shot": shot([vo, MOMENT])})
+    assert said == '[0.5 s] An off-screen narrator (no one on screen mouths this): “Bread, the way it used to be.”'
+
+
 def test_the_lines_never_push_the_prompt_past_the_models_limit():
     job = {"prompt": "x" * 990, "audio": False}
     sound.apply(job, {"shot": shot([LINE])}, sheet_for("veo3.1"), prompt_max=1000)

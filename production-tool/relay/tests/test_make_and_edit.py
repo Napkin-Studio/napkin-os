@@ -273,6 +273,38 @@ def test_a_timeline_render_sends_the_plan_and_the_words_drawn_as_pictures():
     assert render(h, plan(a, b), ratio="9:16") and Image.open(io.BytesIO(h.blobs.get(h.stitched[-1]["texts"][0]["key"]))).size == (720, 1280)
 
 
+def test_the_films_size_goes_to_stitch_with_its_ratio():
+    """UAT 2026-12-11 (#61): a 1:1 film came back 16:9 because stitch sized it from the first clip."""
+    h = harness()
+    a, b = footage(h, "a"), footage(h, "b")
+    render(h, plan(a, b), ratio="1:1")
+    assert h.stitched[-1]["size"] == [1280, 1280]
+    render(h, plan(a, b), ratio="9:16")
+    assert h.stitched[-1]["size"] == [720, 1280]
+    req = {**envelope("stitch", new_id("job")), "input": {"timeline": plan(a, b)}}
+    h.call("POST", "/jobs", req, h.token, expect=200)
+    assert "size" not in h.stitched[-1]  # no ratio: stitch keeps the first clip's size, as before
+
+
+def test_a_render_with_no_result_fails_soon_after_the_stitch_functions_limit():
+    """UAT 2026-12-11 (#105/#106): the relay gives up a minute after the stitch Lambda's limit, and says so."""
+    h = harness()
+    job = render(h, plan(footage(h, "a"), footage(h, "b")))
+    assert h.relay.stitch_timeout_s == 600
+    h.clock.tick(600 + 30)
+    assert h.poll(h.token, job["jobId"])["state"] == "submitted"  # stitch may still be writing its result
+    h.clock.tick(31)
+    failed = h.poll(h.token, job["jobId"])
+    assert failed["state"] == "failed" and failed["error"]["code"] == "timeout" and failed["error"]["retryable"]
+    assert failed["error"]["message"] == "Stitching ran past its 10 minutes and was stopped. Try again."
+    h.relay.stitch_timeout_s = 900  # the Lambda at 900 s (infra/envs/hackathon/lambda.tf STITCH_TIMEOUT_S)
+    job = render(h, plan(footage(h, "a"), footage(h, "b")))
+    h.clock.tick(900)
+    assert h.poll(h.token, job["jobId"])["state"] == "submitted"
+    h.clock.tick(61)
+    assert "15 minutes" in h.poll(h.token, job["jobId"])["error"]["message"]
+
+
 @pytest.mark.parametrize("change,why", [
     (lambda p: p["clips"][1].update(startS=1.5), "overlap"),
     (lambda p: p.update(lengthS=9), "not the 9 s"),
