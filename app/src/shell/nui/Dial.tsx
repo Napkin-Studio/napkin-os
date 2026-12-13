@@ -8,6 +8,7 @@
 // yet"), a rim arc for what needs you or runs, and the client's own colour in
 // the hub, which opens the client. 1 to 5 pick a quadrant, Escape closes it.
 
+import { hubFit } from './hubFit'
 import { readableInk } from '../agency/palette'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { LibraryItem } from '../../host'
@@ -130,7 +131,7 @@ export function Dial({ client, items, live, place, onOpenTool, onSoon, onOpenCli
       <button type="button" className="dial-hub" id="dial-hub" data-testid="dial-hub"
         style={{ ['--cl' as string]: client.look.cl, ['--cl-ink' as string]: readableInk(client.look.cl, client.look.ink) }}
         title={`Open ${client.name}`} aria-label={`Open ${client.name}`} onClick={e => { e.stopPropagation(); onOpenClient() }}>
-        <b>{hub.big}</b><small>{hub.small}</small>
+        <b style={hubFit(hub.big)}>{hub.big}</b><small>{hub.small}</small>
       </button>
       <svg className="dial-svg" viewBox="0 0 640 640" aria-hidden="true" focusable="false">
         <defs>{QUADRANTS.map((q, i) => (
@@ -170,3 +171,4 @@ export function Dial({ client, items, live, place, onOpenTool, onSoon, onOpenCli
     </div>
   )
 }
+
