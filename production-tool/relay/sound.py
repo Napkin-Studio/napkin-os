@@ -70,7 +70,9 @@ def spoken_lines(inp: dict, starts: list[float] | None = None) -> list[str]:
             text = (b.get("text") or "").strip().strip('"“”')
             if b.get("kind") not in SPOKEN or not text:
                 continue
-            who = "A voice over" if b["kind"] == "vo" else (b.get("speaker") or "Someone").strip()
+            # A VO is heard, never mouthed (UAT 2026-12-11, #104: Veo lip-synced it onto the person on screen).
+            who = ("An off-screen narrator (no one on screen mouths this)" if b["kind"] == "vo"
+                   else (b.get("speaker") or "Someone").strip())
             how = (b.get("parenthetical") or "").strip().strip("()").strip()
             out.append(f"[{_secs(at0 + float(b.get('at_s') or 0))} s] {who}{', ' + how if how else ''}: “{text}”")
     return out

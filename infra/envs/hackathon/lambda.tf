@@ -146,6 +146,7 @@ resource "aws_lambda_function" "relay" {
       BLOCKED_TABLE         = aws_dynamodb_table.blocked.name
       TENANTS_TABLE         = aws_dynamodb_table.tenants.name
       STITCH_FUNCTION       = "${aws_lambda_function.stitch.function_name}:live"
+      STITCH_TIMEOUT_S      = tostring(aws_lambda_function.stitch.timeout) # how long the relay waits for a render
       SECRET_ARNS           = jsonencode({ for k, s in aws_secretsmanager_secret.relay : k => s.arn })
       NAPKIN_MODEL_API      = "bedrock" # the director calls Claude on Bedrock with the relay role (IAM), no API key
     }
@@ -260,7 +261,10 @@ resource "aws_lambda_function" "stitch" {
   source_code_hash = data.archive_file.placeholder.output_base64sha256
   publish          = true
   memory_size      = 3008
-  timeout          = 600
+  # 900 s, Lambda's most (UAT 2026-12-11, #105/#106: a 45 s cut with 7 captions ran past 600 s and was killed with no
+  # result). stitch stops ffmpeg before the function's remaining time runs out and writes the error, and the relay
+  # waits this long (STITCH_TIMEOUT_S above) plus a minute. Live once the next production-tool deploy moves `live`.
+  timeout = 900
 
   ephemeral_storage {
     size = 2048

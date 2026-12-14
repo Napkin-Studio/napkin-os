@@ -278,3 +278,88 @@ def test_a_track_that_plays_nothing_inside_the_film_is_refused(media):
     res, _ = render(media, {"clips": [{"key": "blue.mp4", "startS": 0, "inS": 0, "outS": 2}], "lengthS": 2,
                             "tracks": [{"key": "bed.mp3", "startS": 2, "inS": 0, "outS": 1, "gainDb": 0}]})
     assert not res["ok"] and "track 1 plays nothing inside the film" in res["error"]
+
+
+# UAT 2026-12-11 (#61): the film's size from the relay; each clip fills it, centre-cropped; texts drawn at it.
+@needs_ffmpeg
+def test_a_square_film_from_wide_clips_is_square_and_filled_edge_to_edge(media):
+    # A 320x180 clip, its left and right quarters red and its middle blue: cut square, only the blue middle is left.
+    ff("-f", "lavfi", "-i", "color=c=red:s=320x180:r=24:d=2", "-vf", "drawbox=x=70:y=0:w=180:h=180:color=blue:t=fill",
+       "-c:v", "libx264", "-pix_fmt", "yuv420p", str(media / "wide.mp4"))
+    res, out = render(media, {"clips": [{"key": "wide.mp4", "startS": 0, "inS": 0, "outS": 2}], "lengthS": 2, "size": [180, 180]})
+    assert res["ok"] and (res["w"], res["h"]) == (180, 180), res
+    assert near(pixel(out, 1.0, (4, 90)), BLUE) and near(pixel(out, 1.0, (175, 90)), BLUE)  # no bars, no red at the edges
+
+
+@needs_ffmpeg
+def test_without_a_size_the_film_keeps_the_first_clips(media):
+    res, _ = render(media, {"clips": [{"key": "red.mp4", "startS": 0, "inS": 0, "outS": 1}], "lengthS": 1})
+    assert res["ok"] and (res["w"], res["h"]) == (320, 180), res
+
+
+def test_film_size_is_the_events_else_the_first_clips_even_and_capped():
+    first = {"w": 1280, "h": 720}
+    assert timeline.film_size({"size": [1280, 1280]}, first) == (1280, 1280)
+    assert timeline.film_size({"size": [2160, 3840]}, first) == (720, 1280)
+    assert timeline.film_size({}, first) == (1280, 720)
+    assert timeline.film_size({"size": [0, 720]}, first) == (1280, 720)
+
+
+def test_clips_fill_the_film_and_texts_are_fitted_never_stretched():
+    clips = [{"path": "/tmp/c0.mp4", "startS": 0, "inS": 0, "outS": 3}]
+    texts = [{"path": "/tmp/t0.png", "fromS": 1, "toS": 2}]
+    cmd = timeline.build_command("ffmpeg", clips, texts, {"path": "/tmp/card.png", "s": 1}, (1280, 1280), "/tmp/o.mp4")
+    g = cmd[cmd.index("-filter_complex") + 1]
+    clip = next(p for p in g.split(";") if p.startswith("[0:v]"))
+    assert "scale=1280:1280:force_original_aspect_ratio=increase,crop=1280:1280" in clip and ",pad=" not in clip
+    card = next(p for p in g.split(";") if p.startswith("[1:v]"))
+    assert "force_original_aspect_ratio=decrease,pad=1280:1280" in card  # the logo is never cut
+    text = next(p for p in g.split(";") if p.startswith("[2:v]"))
+    assert "force_original_aspect_ratio=decrease,pad=1280:1280:(ow-iw)/2:(oh-ih)/2:color=black@0" in text
+
+
+# UAT 2026-12-11 (#105/#106): a caption costs only its own seconds, and a render that runs long writes its error.
+def test_each_text_is_read_only_for_its_own_span_and_moved_to_its_time():
+    clips = [{"path": "/tmp/c0.mp4", "startS": 0, "inS": 0, "outS": 45}]
+    texts = [{"path": f"/tmp/t{j}.png", "fromS": 1 + j * 6, "toS": 5.5 + j * 6, "fadeInS": 0.25, "fadeOutS": 0.5} for j in range(7)]
+    cmd = timeline.build_command("ffmpeg", clips, texts, None, (1280, 720), "/tmp/o.mp4")
+    for j in range(7):
+        i = cmd.index(f"/tmp/t{j}.png")
+        assert cmd[i - 3:i - 1] == ["-t", "4.5"]  # 4.5 s of picture, not the film's 45
+    g = cmd[cmd.index("-filter_complex") + 1]
+    t3 = next(p for p in g.split(";") if p.startswith("[4:v]"))
+    # Its fades in its own time, then shifted to 19 s; YUV all the way, no RGB round trip of the film per caption.
+    assert "format=yuva420p,fade=t=in:st=0:d=0.25:alpha=1,fade=t=out:st=4:d=0.5:alpha=1,setpts=PTS-STARTPTS+19/TB[t3]" in t3
+    assert "overlay=0:0:format=yuv420:eof_action=pass:enable='between(t,19,23.5)'" in g
+    assert "format=auto" not in g
+
+
+def test_ffmpeg_stops_before_the_function_does():
+    assert stitch.ffmpeg_timeout() == stitch.FFMPEG_TIMEOUT_S < 600
+    assert stitch.ffmpeg_timeout(lambda: 880_000) == 880 - stitch.REPORT_S
+    assert stitch.ffmpeg_timeout(lambda: 5_000) == 10.0
+
+
+@needs_ffmpeg
+def test_a_render_that_runs_long_writes_a_clear_error(media, monkeypatch):
+    seen = {}
+
+    def slow(cmd, **kw):
+        if cmd[0] == "ffmpeg" and "-filter_complex" in cmd:
+            seen["timeout"] = kw["timeout"]
+            raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+        return real(cmd, **kw)
+
+    real = subprocess.run
+    monkeypatch.setattr(subprocess, "run", slow)
+    results = {}
+
+    def get(key, dest):
+        shutil.copy(media / key, dest)
+
+    res = stitch.run({"jobId": "job_slow", "mode": "timeline", "outKey": "ad.mp4", "resultKey": "ad.json", **PLAN},
+                     get=get, put=lambda *a: None, put_json=lambda k, d: results.update(d), ffmpeg="ffmpeg", ffprobe="ffprobe",
+                     time_left=lambda: 870_000)
+    assert seen["timeout"] == 870 - stitch.REPORT_S
+    assert res == results and not res["ok"]
+    assert res["error"].startswith("The film took longer than 14 minutes to render and was stopped.") and "/tmp" not in res["error"]
