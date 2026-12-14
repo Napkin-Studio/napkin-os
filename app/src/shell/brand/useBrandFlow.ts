@@ -5,9 +5,10 @@
 // The brand flow of one open document, as a React hook: it listens for `clan:file-added` from the app's own frame (and only that frame),
 // feeds each file to the flow, and gives the entries to draw.
 
-import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { ports } from './brandApi'
-import { BrandFlow, fileFrom, type Entry, type Store } from './brandFlow'
+import { BrandFlow, fileFrom, newlyDone, type Entry, type Store } from './brandFlow'
+import { BRAND_CHANGED } from '../brandChanged'
 
 const session = (): Store | null => { try { return typeof window === 'undefined' ? null : window.sessionStorage } catch { return null } }
 
@@ -29,5 +30,11 @@ export function useBrandFlow(doc: string, client: { id: string; name: string } |
     return () => { window.removeEventListener('message', onMessage); flow.dispose() }
   }, [flow])
   const entries = useSyncExternalStore(flow.subscribe, flow.snapshot, flow.snapshot)
+  // A build that has just landed: the page reads its Brand chip again now (`clan:brand-changed`, content-free), so its
+  // Booth names the new Brand Clan instead of "no Brand Clan yet" (features/brand-build-host-save.clan).
+  const told = useRef(new Set<string>())
+  useEffect(() => {
+    if (newlyDone(entries, told.current).length) appFrame()?.postMessage(BRAND_CHANGED, '*')
+  }, [entries])
   return { entries, flow }
 }

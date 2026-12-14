@@ -17,7 +17,7 @@
 import type { Continuity, Id, JobShot, ProductionDocument, Shot } from '../contracts/types'
 import { linkedWords, scopeOf } from '../model/scope'
 import { scriptOfStoryboard, scriptText } from '../model/selectors'
-import { namesPerson, unnamedPerson } from './cast'
+import { namesPerson, roleWords, unnamedPerson } from './cast'
 
 type Doc = ProductionDocument
 
@@ -175,13 +175,32 @@ function sheetLine(p: NonNullable<Continuity['people']>[number]): string | undef
   return parts.length ? lookLine(p.name.trim(), parts.join('; ')) : undefined
 }
 
-/** The sheet's place for this shot: its scene heading names it ("EXT. HARBOUR - DAWN" and "Harbour"), else its words do. */
+/** The sheet's place for this shot: its scene heading names it ("EXT. HARBOUR - DAWN" and "Harbour"), else its words do, else
+ *  the last word of its name does ("the shop" for "Corner shop"), else the sheet's only place (a film in one place: UAT
+ *  2026-12-12, #85, the shop's look never reached a shot). A place counts when it gives a look or a light. */
 function placeOf(d: Doc, sheet: Continuity, shot: Shot) {
   const heading = (shot.scene_id ? d.scenes?.[shot.scene_id]?.heading : undefined)?.toLowerCase() ?? ''
   const words = `${shot.action ?? ''} ${shot.direction ?? ''}`.toLowerCase()
-  const places = (sheet.places ?? []).filter((p) => p.light?.trim() && p.name.trim().length > 1)
-  return places.find((p) => heading.includes(p.name.trim().toLowerCase())) ?? places.find((p) => new RegExp(`\\b${escape(p.name.trim().toLowerCase())}\\b`).test(words))
+  const places = (sheet.places ?? []).filter((p) => (p.light?.trim() || p.look?.trim()) && p.name.trim().length > 1)
+  const said = (w: string) => new RegExp(`\\b${escape(w)}\\b`).test(words)
+  const head = (p: (typeof places)[number]) => p.name.trim().toLowerCase().split(/\s+/).at(-1) ?? ''
+  return places.find((p) => heading.includes(p.name.trim().toLowerCase()))
+    ?? places.find((p) => said(p.name.trim().toLowerCase()))
+    ?? places.find((p) => head(p).length > 3 && said(head(p)) && places.filter((q) => head(q) === head(p)).length === 1)
+    ?? (places.length === 1 && (sheet.places ?? []).length === 1 ? places[0] : undefined)
 }
+
+/** A sheet person the shot names by their role ("The shopkeeper", #85: the sheet's entry was "Mr Patel, the shopkeeper…"): a
+ *  people word in the shot that this person's name or look has, and no other sheet person has. Only when the shot @-names no one. */
+function byRole(d: Doc, sheet: Continuity, shot: Shot, p: NonNullable<Continuity['people']>[number]): boolean {
+  if (atNamed(d, shot).size) return false
+  const said = new Set(roleWords(`${shot.action ?? ''} ${shot.direction ?? ''}`))
+  if (!said.size) return false
+  const own = (q: typeof p) => roleWords(`${q.name} ${q.look ?? ''}`)
+  return own(p).some((w) => said.has(w) && (sheet.people ?? []).filter((q) => own(q).includes(w)).length === 1)
+}
+
+const stop = (x: string) => `${x}${/[.!?…]$/.test(x) ? '' : '.'}`
 
 /** The lines the continuity sheet gives this shot, and the people it covered (by lower-case name). */
 function sheetLines(d: Doc, storyboardId: Id | undefined, shot: Shot): { lines: string[]; covered: Set<string>; people: number } {
@@ -190,7 +209,7 @@ function sheetLines(d: Doc, storyboardId: Id | undefined, shot: Shot): { lines: 
   if (!sheet) return { lines: [], covered, people: 0 }
   const lines: string[] = []
   for (const p of sheet.people ?? []) {
-    if (lines.length >= LOOKS_MAX || !inShot(d, shot, p.name)) continue
+    if (lines.length >= LOOKS_MAX || !(inShot(d, shot, p.name) || byRole(d, sheet, shot, p))) continue
     const line = sheetLine(p)
     if (!line) continue
     lines.push(line)
@@ -199,16 +218,23 @@ function sheetLines(d: Doc, storyboardId: Id | undefined, shot: Shot): { lines: 
   }
   const people = lines.length
   const place = placeOf(d, sheet, shot)
-  if (place) lines.push(`Light: ${place.light!.trim()}${/[.!?…]$/.test(place.light!.trim()) ? '' : '.'}`)
+  // The place's look as the sheet says it (#85: only its light went, never what the shop looks like).
+  if (place?.look?.trim()) lines.push(`Place: ${place.name.trim()}, ${stop(place.look.trim())}`)
+  if (place?.light?.trim()) lines.push(`Light: ${stop(place.light.trim())}`)
   return { lines, covered, people }
 }
 
-/** The shot as a frame or clip sends it, with a Look line for each person it shows (from the continuity sheet, else the
- *  look the script gives) and the light of its place (from the sheet). */
-export function lookShot(d: Doc, storyboardId: Id | undefined, shot: Shot, js: JobShot): JobShot {
+/** The lines a frame or clip of this shot adds to its direction: a Look line for each person it shows (from the continuity
+ *  sheet, else the look the script gives), and its place's look and light (from the sheet). What the send list shows (#85). */
+export function lookLines(d: Doc, storyboardId: Id | undefined, shot: Shot): string[] {
   const sheet = sheetLines(d, storyboardId, shot)
   const fromScript = looksFor(d, storyboardId, shot).filter((l) => !sheet.covered.has(l.name.toLowerCase())).slice(0, LOOKS_MAX - sheet.people)
-  const lines = [...sheet.lines, ...fromScript.map((l) => lookLine(l.name, l.look))]
+  return [...sheet.lines, ...fromScript.map((l) => lookLine(l.name, l.look))]
+}
+
+/** The shot as a frame or clip sends it, with its lookLines in its direction. */
+export function lookShot(d: Doc, storyboardId: Id | undefined, shot: Shot, js: JobShot): JobShot {
+  const lines = lookLines(d, storyboardId, shot)
   if (!lines.length) return js
   return { ...js, direction: [js.direction, ...lines].filter(Boolean).join('\n').slice(0, 4000) }
 }

@@ -39,3 +39,22 @@ export function soonTimer(save: () => void): ((ms: number) => void) & { cancel: 
     },
   })
 }
+
+/** A hidden page posts at most this often (switching tabs back and forth never makes a post each time). UAT #38, #53. */
+export const HIDDEN_SAVE_GAP_MS = 10_000
+
+/** The save a hidden or closing page makes (UAT 2026-12-12, #38 and #53: a node added seconds before the tab closed, and the
+ *  Storyboard node Plan shots made, were never on the server): `save` runs only when the tab's edit count moved since the
+ *  last one (or since it was made), and not again within `gapMs`. */
+export function hiddenSave(o: { edits: () => number; save: () => Promise<void>; gapMs?: number; now?: () => number }): () => Promise<void> {
+  const now = o.now ?? Date.now
+  let at = -Infinity
+  let seen = o.edits() // nothing changed yet: nothing to post
+  return async () => {
+    const edits = o.edits()
+    if (edits === seen || now() - at < (o.gapMs ?? HIDDEN_SAVE_GAP_MS)) return
+    at = now()
+    seen = edits
+    await o.save()
+  }
+}

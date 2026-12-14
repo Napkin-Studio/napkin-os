@@ -343,7 +343,7 @@ test('madeFromOf reads the direct parent the host holds, and nothing else', () =
       { document_id: 'c', direct: false, in_store: true, title: 'Older', status: 'not_compared' as const },
     ],
   }
-  assert.deepEqual(madeFromOf(view), { title: 'Lúnasa research', changed: true, decisionsSince: 3 })
+  assert.deepEqual(madeFromOf(view), { documentId: 'r', title: 'Lúnasa research', changed: true, decisionsSince: 3 })
   assert.equal(madeFromOf({ ...view, upstream: [{ ...view.upstream[0], in_store: false }] }), null)
   assert.equal(madeFromOf({ ...view, upstream: [{ ...view.upstream[0], path: 'store/r' }] })?.path, 'store/r', 'the chip opens it where the store can say')
 })
@@ -641,6 +641,20 @@ test('UAT 5-tool run: a linked Brand Clan says the version it holds (v2), not ho
   }
   const { linked } = linksOf(view)
   assert.deepEqual(portals(doc({ linked })).madeFrom.map(r => [r.toolName, r.sub]), [['Brand clan', 'Linked in later · v2 · no change'], ['Linked', 'Linked in later · v3 taken · no change']])
+})
+
+test('UAT 2026-12-11 (#39): a linked brief locked at v2 says “locked v2”, not how many times it was taken', () => {
+  const view = {
+    document_id: 'ideation1',
+    upstream: [
+      { document_id: 'b1', title: 'Copperell Refill brief', path: 'store/b1', how: 'linked' as const, status: 'current' as const, taken: 1, lock_number: 2, app_id: 'ie.napkin.brief-maker', noun: 'brief' },
+      { document_id: 'r1', title: 'Oat milk', path: 'store/r1', how: 'linked' as const, status: 'current' as const, taken: 1, lock_number: null },
+    ],
+    downstream: [],
+  }
+  const { linked } = linksOf(view)
+  assert.deepEqual(linked.map(l => l.lockNumber ?? null), [2, null])
+  assert.deepEqual(portals(doc({ linked })).madeFrom.map(r => r.sub), ['Linked in later · locked v2 · no change', 'Linked in later · v1 taken · no change'])
 })
 
 test('the bar: who and where on the left, the document centred, then what you can do on the right (os-bar-portals)', () => {

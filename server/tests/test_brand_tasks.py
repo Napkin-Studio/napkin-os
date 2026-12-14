@@ -1,4 +1,5 @@
-"""brand_identify and brand_build through the middleware, with the model answering from recorded outputs and the host a recording writer.
+"""brand_identify and brand_build through the middleware, with the model answering from recorded outputs.
+The build writes nothing: its result carries the write plan the host carries out (features/brand-build-host-save.clan).
 No model, host or network is called."""
 
 import base64
@@ -9,7 +10,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from brand_fixtures import BIBLE_PAGES, FakeWriter, fake_png, make_pdf, make_zip, recorded
+from brand_fixtures import BIBLE_PAGES, fake_png, make_pdf, make_zip, recorded
 from conftest import Server
 from fakes import FakeModel
 
@@ -26,11 +27,9 @@ def model(piece="piece-1.json", pictures="pictures-logos.json", gate=None):
                                 "brand_build_pictures": lambda p: recorded(pictures)})
 
 
-@pytest.fixture
-def writer(monkeypatch):
-    w = FakeWriter()
-    monkeypatch.setattr("napkin.handlers.brand_build.writer_for", lambda settings, workspace: w)
-    return w
+def planned(done):
+    """The write plan a finished build hands the host, or None when there is none."""
+    return (done.get("result") or {}).get("write")
 
 
 def post(s, task, inp, doc="brief-1"):
@@ -93,66 +92,62 @@ def test_identify_input_errors_are_400s(srv):
     assert post(srv, "brand_identify", {"file": {"name": "a.pdf", "data_b64": "!!"}}).status_code == 400
 
 
-def test_the_first_build_puts_the_files_up_then_creates_Original(srv, writer):
+def test_the_first_build_plans_a_new_Original_with_its_files_named_as_the_host_will(srv):
     r = post(srv, "brand_build", build_input(kit_zip(), file={"name": "Tidewell-kit.zip", "data_b64": b64(kit_zip())})).json()
     assert r["job"]["state"] == "queued" and r["change"] is None
     done = finish(srv, r["job"]["id"])
     assert done["job"]["state"] == "done", done["job"]
-    ops = writer.ops()
-    assert ops[0] == "create" and set(ops[1:]) == {"asset.put"} and len(ops) == 5     # create first; then 2 logos + 1 example + the source go into the new document
-    body = writer.calls[0][2]
-    assert body["name"] == "Original" and body["from"] == {"kind": "build", "file": "Tidewell-kit.zip"}
+    w = planned(done)
+    assert w["mode"] == "new" and w["client"] == "tidewell" and w["name"] == "Original" and "path" not in w
+    assert w["from"] == {"kind": "build", "file": "Tidewell-kit.zip"}
     from napkin.brand.writer import asset_path
-    zipped = kit_zip()
-    assert body["source"] == {"file": "Tidewell-kit.zip", "kind": "other", "pages": len(BIBLE_PAGES), "asset": asset_path("Tidewell-kit.zip", zipped)} or body["source"]["asset"].endswith("-Tidewell-kit.zip")
-    logo = body["candidate"]["visual"]["logos"][0]
-    assert logo["asset"].startswith("human/assets/") and "-logo-" in logo["asset"] and "upload:" not in str(body)
-    puts = [c for c in writer.calls if c[0] == "asset.put"]
-    assert {c[1] for c in puts} == {"agency/tidewell/brand-original.clan"}              # into the document create returned
-    assert all(not c[2].startswith("human/") for c in puts)
+    assert w["source"]["file"] == "Tidewell-kit.zip" and w["source"]["asset"].endswith("-Tidewell-kit.zip")
+    assert len(w["files"]) == 4                                                          # 2 logos + 1 example + the source
+    for f in w["files"]:
+        assert not f["name"].startswith("human/") and f["path"] == asset_path(f["name"], base64.b64decode(f["data_b64"])) and f["media"]
+    paths = {f["path"] for f in w["files"]}
+    logo = w["candidate"]["visual"]["logos"][0]
+    assert logo["asset"] in paths and "-logo-" in logo["asset"] and "upload:" not in str(w["candidate"])
     res = done["result"]
-    assert res["mode"] == "new" and res["pending"] is False and res["document_id"] == "bc-doc-1" and res["actor"] == "process:brand_build"
+    assert res["mode"] == "new" and res["pending"] is False and res["actor"] == "process:brand_build" and "document_id" not in res
     assert "Tidewell" not in res["summary"] or "Original" in res["summary"]
 
 
-def test_an_update_is_a_proposal_never_a_create(srv, writer):
+def test_a_build_needs_no_host_address_or_credential(srv):
+    from napkin import config
+    assert not hasattr(config.Settings(), "brand_host_url") and not hasattr(config.Settings(), "brand_host_token")
+    done = finish(srv, post(srv, "brand_build", build_input(make_pdf(BIBLE_PAGES))).json()["job"]["id"])
+    assert done["job"]["state"] == "done" and planned(done)
+
+
+def test_an_update_plans_a_proposal_on_the_brand_clan_never_a_create(srv):
     r = post(srv, "brand_build", build_input(make_pdf(BIBLE_PAGES), mode="update", brand_clan=ORIGINAL)).json()
     done = finish(srv, r["job"]["id"])
     assert done["job"]["state"] == "done"
-    assert "create" not in writer.ops() and writer.ops()[-1] == "proposal.set"
-    op, doc, body = writer.calls[-1]
-    assert doc == "agency/tidewell/original.clan" and body["from"] == {"kind": "upload", "file": "Tidewell-brand-book-2026.pdf"}
-    assert body["candidate"]["name"] == "Original" and body["source"]["kind"] == "pdf" and body["source"]["pages"] == len(BIBLE_PAGES)
-    assert all(c[1] == "agency/tidewell/original.clan" for c in writer.calls if c[0] == "asset.put")
-    assert writer.ops().index("proposal.set") == len(writer.ops()) - 1                  # an update puts its files first
+    w = planned(done)
+    assert w["mode"] == "update" and w["path"] == "agency/tidewell/original.clan"
+    assert w["from"] == {"kind": "upload", "file": "Tidewell-brand-book-2026.pdf"}
+    assert w["candidate"]["name"] == "Original" and w["source"]["kind"] == "pdf" and w["source"]["pages"] == len(BIBLE_PAGES)
     assert done["result"]["pending"] is True
 
 
-def test_nothing_is_written_unless_the_build_has_content(tmp_path, writer):
+def test_nothing_is_planned_unless_the_build_has_content(tmp_path):
     s = Server(tmp_path, model=model("piece-empty.json", "pictures-none.json"))
     try:
         done = finish(s, post(s, "brand_build", build_input(make_pdf(BIBLE_PAGES))).json()["job"]["id"])
     finally:
         s.stop()
     assert done["job"]["state"] == "failed" and done["job"]["error"]["type"] == "no_content"
-    assert "untouched" in done["job"]["error"]["message"] and writer.calls == []
+    assert "untouched" in done["job"]["error"]["message"] and planned(done) is None
 
 
-def test_a_refused_write_fails_the_job_with_the_hosts_reason(srv, monkeypatch):
-    w = FakeWriter(refuse="create")
-    monkeypatch.setattr("napkin.handlers.brand_build.writer_for", lambda settings, workspace: w)
-    done = finish(srv, post(srv, "brand_build", build_input(make_pdf(BIBLE_PAGES))).json()["job"]["id"])
-    assert done["job"]["state"] == "failed" and done["job"]["error"]["type"] == "host_write_failed"
-    assert "409" in done["job"]["error"]["message"] and "changed while you were editing" in done["job"]["error"]["message"]
-
-
-def test_over_120_pages_asks_before_spending_then_reads_when_told(tmp_path, writer):
+def test_over_120_pages_asks_before_spending_then_reads_when_told(tmp_path):
     s = Server(tmp_path, model=model())
     try:
         big = make_pdf([f"Page {i}" for i in range(1, 122)])
         r = post(s, "brand_build", build_input(big))
         assert r.status_code == 409 and r.json()["error"]["type"] == "over_cap" and "121 pages" in r.json()["error"]["message"]
-        assert s.model.calls == [] and writer.calls == []
+        assert s.model.calls == []
         ok = post(s, "brand_build", build_input(big, confirmed_over_cap=True))
         assert ok.status_code == 200
         assert finish(s, ok.json()["job"]["id"])["job"]["state"] == "done"
@@ -163,65 +158,28 @@ def test_over_120_pages_asks_before_spending_then_reads_when_told(tmp_path, writ
         s.stop()
 
 
-def test_a_host_that_names_a_file_differently_fails_the_job(srv, monkeypatch):
-    w = FakeWriter(rename=True)
-    monkeypatch.setattr("napkin.handlers.brand_build.writer_for", lambda settings, workspace: w)
-    done = finish(srv, post(srv, "brand_build", build_input(make_pdf(BIBLE_PAGES))).json()["job"]["id"])
-    assert done["job"]["state"] == "failed" and "named a file differently" in done["job"]["error"]["message"]
-
-
-def test_the_writer_sends_the_service_credential_to_the_workspace_and_no_cookie():
-    import httpx
-    from napkin.brand.writer import HttpWriter, asset_path
-    seen = []
-
-    def handler(req):
-        seen.append(req)
-        return httpx.Response(200, json={"path": asset_path("a.png", b"abc"), "document_id": "d", "version": 1})
-    w = HttpWriter("http://host.test/", "ws1", "t" * 32, transport=httpx.MockTransport(handler))
-    w.create("tidewell", {"name": "Original"})
-    w.put_asset("agency/doc.clan", "a.png", b"abc", "image/png")
-    w.proposal_set("agency/doc.clan", {"candidate": {}})
-    assert [(r.method, r.url.path) for r in seen] == [("POST", "/api/t/ws1/clients/tidewell/brand-clans"), ("POST", "/api/t/ws1/brand-clans/agency/doc.clan/assets"), ("POST", "/api/t/ws1/brand-clans/agency/doc.clan/proposal")]
-    assert all(r.headers["authorization"] == "Bearer " + "t" * 32 and r.headers["x-napkin-actor"] == "process:brand_build" and "cookie" not in r.headers for r in seen)
-    assert seen[1].url.params["name"] == "a.png"
-
-
 def test_asset_names_follow_the_hosts_rule():
     import hashlib
     from napkin.brand.writer import asset_path
     assert asset_path("logo.png", b"abc") == "human/assets/" + hashlib.sha256(b"abc").hexdigest()[:10] + "-logo.png"
 
 
-def test_a_short_token_is_no_host():
-    from napkin.brand.writer import writer_for
-    from types import SimpleNamespace as S
-    assert writer_for(S(brand_host_url="http://h", brand_host_token="short"), "ws") is None
-    assert writer_for(S(brand_host_url="http://h", brand_host_token="x" * 32), "ws") is not None
-
-
-def test_no_host_configured_is_a_503_before_any_spend(srv, monkeypatch):
-    monkeypatch.setattr("napkin.handlers.brand_build.writer_for", lambda settings, workspace: None)
-    r = post(srv, "brand_build", build_input(make_pdf(BIBLE_PAGES)))
-    assert r.status_code == 503 and r.json()["error"]["type"] == "host_unavailable" and srv.model.calls == []
-
-
 @pytest.mark.parametrize("patch,etype", [
     ({"workspace": "a/b"}, "invalid_input"), ({"mode": "x"}, "invalid_input"), ({"client": {}}, "invalid_input"), ({"mode": "update"}, "invalid_input"),
     ({"name": ""}, "invalid_input"), ({"confirmed_over_cap": "yes"}, "invalid_input"),
 ])
-def test_build_input_errors_are_400s(srv, writer, patch, etype):
+def test_build_input_errors_are_400s(srv, patch, etype):
     r = post(srv, "brand_build", {**build_input(make_pdf(BIBLE_PAGES)), **patch})
     assert r.status_code == 400 and r.json()["error"]["type"] == etype
 
 
-def test_an_unreadable_file_fails_the_job_and_creates_nothing(srv, writer):
+def test_an_unreadable_file_fails_the_job_and_creates_nothing(srv):
     r = post(srv, "brand_build", {"file": {"name": "a.zip", "data_b64": b64(b"PK\x03\x04junk")}, "client": CLIENT, "workspace": "ws1", "mode": "new"})
     done = finish(srv, r.json()["job"]["id"])
-    assert done["job"]["state"] == "failed" and done["job"]["error"]["type"] == "unreadable_file" and writer.calls == []
+    assert done["job"]["state"] == "failed" and done["job"]["error"]["type"] == "unreadable_file" and planned(done) is None
 
 
-def test_one_build_at_a_time_per_document(tmp_path, writer):
+def test_one_build_at_a_time_per_document(tmp_path):
     gate = threading.Event()
     s = Server(tmp_path, model=model(gate=gate))
     try:
@@ -236,7 +194,7 @@ def test_one_build_at_a_time_per_document(tmp_path, writer):
         s.stop()
 
 
-def test_a_cancelled_build_writes_nothing(tmp_path, writer):
+def test_a_cancelled_build_writes_nothing(tmp_path):
     gate = threading.Event()
     s = Server(tmp_path, model=model(gate=gate))
     try:
@@ -244,13 +202,14 @@ def test_a_cancelled_build_writes_nothing(tmp_path, writer):
         post(s, "cancel_job", {"job_id": job})
         gate.set()
         time.sleep(0.3)
-        assert finish(s, job)["job"]["state"] == "cancelled" and writer.calls == []
+        out = finish(s, job)
+        assert out["job"]["state"] == "cancelled" and planned(out) is None
     finally:
         gate.set()
         s.stop()
 
 
-def test_the_bible_never_reaches_a_run_log_body(srv, writer, tmp_path):
+def test_the_bible_never_reaches_a_run_log_body(srv, tmp_path):
     finish(srv, post(srv, "brand_build", build_input(make_pdf(BIBLE_PAGES))).json()["job"]["id"])
     post(srv, "brand_identify", {"file": {"name": "Tidewell-brand-book.pdf", "pages": 48, "text": "\n".join(BIBLE_PAGES)}, "client": CLIENT})
     logs = list((tmp_path / "runs").rglob("*.jsonl"))
@@ -297,22 +256,46 @@ def test_identify_takes_the_attachment_the_host_read_and_names_it_by_the_persons
     assert srv.model.calls[0][1]["file_name"] == "Tidewell-brand-book-2026.pdf"      # the label, not document-173-0.pdf
 
 
-def test_build_takes_the_attachment_the_host_read(srv, writer):
+def test_build_takes_the_attachment_the_host_read(srv):
     done = finish(srv, post(srv, "brand_build", {**spliced(make_pdf(BIBLE_PAGES)), "client": CLIENT, "workspace": "ws1", "mode": "new"}).json()["job"]["id"])
     assert done["job"]["state"] == "done", done["job"]
-    assert writer.calls[0][2]["source"]["file"] == "Tidewell-brand-book-2026.pdf" and writer.calls[0][2]["from"]["file"] == "Tidewell-brand-book-2026.pdf"
+    assert planned(done)["source"]["file"] == "Tidewell-brand-book-2026.pdf" and planned(done)["from"]["file"] == "Tidewell-brand-book-2026.pdf"
 
 
-def test_a_word_file_the_host_only_read_builds_from_its_text_and_pictures(srv, writer):
+def test_a_word_file_the_host_only_read_builds_from_its_text_and_pictures(srv):
     inp = {**spliced(text="\n".join(BIBLE_PAGES), images=[fake_png(seed=1), fake_png(seed=2)], name="document-1-0.docx", label="Tidewell-brand-book.docx"),
            "client": CLIENT, "workspace": "ws1", "mode": "new"}
     done = finish(srv, post(srv, "brand_build", inp).json()["job"]["id"])
     assert done["job"]["state"] == "done", done["job"]
-    body = writer.calls[0][2]
+    body = planned(done)
     assert body["source"] == {"file": "Tidewell-brand-book.docx", "kind": "docx", "pages": 1}     # no asset: the host keeps the file it already holds
     assert body["candidate"]["visual"]["colours"]
 
 
-def test_build_with_nothing_to_read_is_a_400(srv, writer):
+def test_build_with_nothing_to_read_is_a_400(srv):
     r = post(srv, "brand_build", {"attachments": [{"name": "x.pdf"}], "client": CLIENT, "workspace": "ws1", "mode": "new"})
     assert r.status_code == 400
+
+
+def test_an_update_reads_against_the_brand_clans_current_words_and_a_new_build_does_not(srv):
+    current = {"name": "Original", "visual": {"colours": [{"id": "blue", "name": "Tide blue", "hex": "#0A6BA0", "role": "accent"}],
+                                              "logo_note": "Clear space of one T."},
+               "voice": {"tone": "Warm, plain.", "rules": [{"id": "r1", "kind": "do", "text": "Write in short sentences."}]},
+               "imagery": {"bans": ["mascots"]}}
+    done = finish(srv, post(srv, "brand_build", build_input(make_pdf(BIBLE_PAGES), mode="update", brand_clan={**ORIGINAL, "current": current})).json()["job"]["id"])
+    assert done["job"]["state"] == "done", done["job"]
+    pieces = [c[1] for c in srv.model.calls if c[0] == "brand_build_piece"]
+    assert pieces and all(p["current"]["rules"] == [{"text": "Write in short sentences.", "kind": "do"}] for p in pieces)
+    assert pieces[0]["current"]["colours"] == [{"name": "Tide blue", "hex": "#0A6BA0", "role": "accent"}] and pieces[0]["current"]["imagery_bans"] == ["mascots"]
+    before = len(srv.model.calls)
+    finish(srv, post(srv, "brand_build", build_input(make_pdf(BIBLE_PAGES)), doc="brief-2").json()["job"]["id"], doc="brief-2")
+    assert all("current" not in c[1] for c in srv.model.calls[before:] if c[0] == "brand_build_piece")
+
+
+def test_the_current_words_are_cut_to_a_size_and_nothing_is_sent_for_an_empty_brand_clan():
+    from napkin.brand.build import CURRENT_CHARS, current_words
+    import json
+    assert current_words(None) is None and current_words({"name": "x", "visual": {}, "voice": {}}) is None
+    many = {"voice": {"rules": [{"kind": "do", "text": "Rule %d %s" % (i, "x" * 200)} for i in range(200)]}}
+    cut = current_words(many)
+    assert len(json.dumps(cut)) <= CURRENT_CHARS and 0 < len(cut["rules"]) < 200

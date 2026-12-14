@@ -1185,19 +1185,60 @@ def spoken_question(q: str) -> str:
     return _FORM_WORDS.sub("", str(q)).strip()
 
 
-def _person_beats(person: dict) -> list:
-    """The beats a person added to the storyline at gate 1 (deck-beat-editor), one ``person_beat`` slide each: titled with their words
-    verbatim, and one labelled placeholder for what supports it (nothing is invented under their words). The type is in
-    spec.TARGET_KEEPS: the cap never moves it (owner, 2026-11-25)."""
+#: The most input lines an added beat cites, and the shortest and longest line it may cite.
+BEAT_EVIDENCE_MAX, BEAT_LINE_CHARS = 2, (25, 240)
+
+
+def _beat_lines(inp) -> list:
+    """Every input line an added beat may cite, as ``(text, ref)``: the research's findings (not rejected), the person's prompt sentences and
+    the attached documents' sentences (cited by their page when the text marks one)."""
+    out = [(str(f.get("statement") or "").strip(), fid) for fid, f in (getattr(inp, "findings", None) or {}).items() if f.get("status") != "rejected"]
+    out += [(t, f"prompt:{n}") for n, t in enumerate(prompt_sentences(getattr(inp, "prompt_text", "") or ""), 1)]
+    for key, d in (getattr(inp, "docs", None) or {}).items():
+        page = None
+        for part in re.split(r"(\[p\d+\])", str((d or {}).get("text") or "")):
+            m = re.fullmatch(r"\[p(\d+)\]", part)
+            if m:
+                page = m.group(1)
+                continue
+            out += [(t, f"doc:{key}#p{page}" if page else f"doc:{key}") for t in prompt_sentences(part)]
+    return [(" ".join(t.split()), r) for t, r in out if BEAT_LINE_CHARS[0] <= len(t) <= BEAT_LINE_CHARS[1]]
+
+
+def _beat_evidence(title: str, inp) -> list:
+    """The input lines that say what an added beat says, as ``(text, ref)``, best first, at most BEAT_EVIDENCE_MAX: a line shares at least two
+    of the beat's words and at least half of them. Verbatim with its ref, so the numbers and source checks read it like any other line."""
+    want = {w for w in content_words(title) if len(w) > 2}
+    if len(want) < 2 or inp is None:
+        return []
+    key = lambda t: re.sub(r"\W+", " ", t.lower()).strip()   # noqa: E731
+    scored, seen = [], {key(title)}
+    for i, (text, ref) in enumerate(_beat_lines(inp)):
+        hit = len(want & {w for w in content_words(text) if len(w) > 2})
+        if hit >= 2 and hit * 2 >= len(want) and key(text) not in seen:
+            seen.add(key(text))
+            scored.append((-hit, i, text, ref))
+    return [(t, r) for _, _, t, r in sorted(scored)[:BEAT_EVIDENCE_MAX]]
+
+
+def _person_beats(person: dict, inp=None) -> list:
+    """The beats a person added to the storyline at gate 1 (deck-beat-editor), one ``person_beat`` slide each, titled with their words
+    verbatim. UAT 2026-12-11/12 (#88, #69): the slide was a '[what supports this]' placeholder nobody could fill, and it reached the client file.
+    Now the person's words are the slide's point (a statement slide, our view); the input lines that say the same thing (_beat_evidence) go
+    under it, cited, and make it ``from_source``. Nothing is invented under their words. The type is in spec.TARGET_KEEPS: the cap never
+    moves it (owner, 2026-11-25)."""
     out = []
     for x in person.get("beats") or []:
         title = storyline_edit.clean_title((x or {}).get("title"))
         if not title:
             continue
-        sl = _slide("person_beat", title,
-                    [{"kind": "text", "text": _placeholder("what supports this", "the evidence, example or number that shows it", "what supports this point, or say it as our view"), "human": True}],
-                    claims=[{"text": title, "refs": [], "basis": "opinion"}], status="needs_human",
-                    notes="Your words at gate 1 (the storyline). No source yet: add what supports it, or present it as the agency's view.")
+        ev = _beat_evidence(title, inp)
+        items = [{"text": t, "refs": [r], "basis": "sourced"} for t, r in ev]
+        sl = _slide("person_beat", title, [{"kind": "bullets", "items": items}] if items else [],
+                    claims=[{"text": title, "refs": [], "basis": "opinion"}] + [{"text": i["text"], "refs": i["refs"], "basis": "sourced"} for i in items],
+                    status="from_source" if items else "drafted",
+                    notes="Your words at gate 1 (the storyline). " + ("What the inputs say that supports it is under it." if items else
+                                                                         "Nothing in the inputs says it yet, so it is said as the agency's view."))
         out.append({**sl, "beat": str(x.get("id")), "beat_kept": True, "person_words": True})
     return out
 
@@ -1567,11 +1608,21 @@ def _from_territories_block(ft, territories=None) -> list:
     carried = [t["name"] for t in ts if t.get("from_territories")]
     names = carried if len(carried) == n else list(ft.get("names") or [])
     own = [t["name"] for t in ts if t.get("origin") == "human" and not t.get("from_territories")]
-    by = f", greenlit by {ft['greenlit_by']}" if ft.get("greenlit_by") else ""
     left = f" {_n(ft['not_chosen']).capitalize()} more {'was' if ft['not_chosen'] == 1 else 'were'} not chosen." if ft.get("not_chosen") else ""
     mine = f" Our own route{'s' if len(own) != 1 else ''}: {', '.join(own)}." if own else ""
-    return [{"kind": "small", "text": f"{_n(n).capitalize()} route{'s' if n != 1 else ''} from {from_territory.SOURCE_TOOL}{by}: {', '.join(names)}.{left}{mine}", "basis": "meta",
+    # who greenlit them is the team's record, never a client line (UAT 2026-12-12 #111 printed 'greenlit by Hello tester' on the slide):
+    # it goes to the presenter's notes (_greenlit_note)
+    return [{"kind": "small", "text": f"{_n(n).capitalize()} route{'s' if n != 1 else ''} from {from_territory.SOURCE_TOOL}: {', '.join(names)}.{left}{mine}", "basis": "meta",
              **_aside("also")}]   # where the routes came from: the presenter says it, so a lean slide that runs long moves it to the notes
+
+
+def _greenlit_note(sl: dict, ft) -> dict:
+    """The recommendation slide with who greenlit the carried routes in its notes (the presenter's, never the client's slide; UAT #111)."""
+    if isinstance(ft, dict) and ft.get("count") and ft.get("greenlit_by"):
+        sl["notes"] = "\n\n".join(x for x in [str(sl.get("notes") or "").strip(), f"Routes greenlit by {ft['greenlit_by']} in {from_territory.SOURCE_TOOL}."] if x)
+    return sl
+
+
 def brief_gaps(inp, st: dict) -> list:
     """brief gaps (spec.BRIEF_GAPS): what is wrong with or missing from the brief. The brief tool's list when the brief carries one; else
     the intake's (stage a0, the same detection on the prompt and documents); else the rule checks on the prompt and documents (a recorded
@@ -1763,7 +1814,7 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
                              claims=[{"text": gc["takeaway"], "refs": gc.get("takeaway_refs", []), "basis": "sourced"}],
                              status="from_source", visual={"kind": "chart"}), "gap_chart"))
     elif gc and beats_mine and gc.get("person_words") and "gap_chart" in storyline_edit.section_keys(b):   # G1 UAT: a beat the person reworded with no chart to
-        S += [{**x, "beat": "gap_chart", "person_words": True} for x in _person_beats({"beats": [{"id": "gap_chart", "title": gc["title"]}]})]   # draw still has its slide, in their words
+        S += [{**x, "beat": "gap_chart", "person_words": True} for x in _person_beats({"beats": [{"id": "gap_chart", "title": gc["title"]}]}, inp)]   # draw still has its slide, in their words
         # (RT1 113: never the agents' own no-chart beat, which is a note about the deck ('No figures are available, so this slide stays out'), not a slide)
 
     # 6. Barrier + insight
@@ -1826,7 +1877,7 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
         if spec.SHOW_WORK and smp and smp != "To agree.":
             ps["brief_smp"] = smp
         S.append(beat(ps, "proposition"))
-    S += _person_beats(person)   # the beats the person added at gate 1: their words, after the proposition until their order places them
+    S += _person_beats(person, inp)   # the beats the person added at gate 1: their words, after the proposition until their order places them
     S.append(_competition_slide(d, b.get("insight_candidates")))   # the alternatives the client could pick, and the plan to win (a placeholder when the inputs name none)
 
     # 9. Territories
@@ -1843,18 +1894,26 @@ def build(inp, st: dict, *, client: str, project: str, agency: str = "[Agency]",
         rk = c.get("ranking") or {}
         names = {t["id"]: t["name"] for t in c["territories"]}
         named = lambda txt: re.sub(r"\b(" + "|".join(map(re.escape, names)) + r")\b", lambda m: f"'{names[m.group(1)]}'", txt)
-        rows = [["Territory", "Why (or why not)"]] + [[names[tid], named(rk.get("reasons", {}).get(tid, ""))] for tid in rk.get("order", [])]
+        by_id = {t["id"]: t for t in c["territories"]}
+        # a route carried from Ideation says its own why: its ranking reason ('Ranked third by the blind judge; stretch') is the team's record,
+        # in the presenter's notes (UAT 2026-12-12 #111 printed it in the client's table)
+        own_why = lambda tid: (by_id.get(tid) or {}).get("why") or (by_id.get(tid) or {}).get("thought") or ""   # noqa: E731
+        carried = lambda tid: bool((by_id.get(tid) or {}).get("from_territories"))   # noqa: E731
+        rows = [["Territory", "Why (or why not)"]] + [[names[tid], own_why(tid) if carried(tid) else named(rk.get("reasons", {}).get(tid, ""))]
+                                                      for tid in rk.get("order", [])]
+        ranked = "\n".join(f"- {names[tid]}: {rk['reasons'][tid]}" for tid in rk.get("order", []) if carried(tid) and (rk.get("reasons") or {}).get(tid))
         chosen = next((t for t in c["territories"] if t["id"] == c.get("chosen")), c["territories"][0])
         from . import show_work   # noqa: PLC0415
         routes_sl = show_work.routes_slide(c, _slide) if spec.SHOW_WORK else None
         if routes_sl is not None:   # show the work: one slide, every route in one line, the recommendation marked
             routes_sl["blocks"] = routes_sl["blocks"] + _from_territories_block(c.get("from_territories"), c.get("territories"))
-            S.append(routes_sl)
+            S.append(_greenlit_note(routes_sl, c.get("from_territories")))
         else:
-            S.append(_slide("territory_choice", f"We recommend '{chosen['name']}'",
+            S.append(_greenlit_note(_slide("territory_choice", f"We recommend '{chosen['name']}'",
                             [{"kind": "table", "rows": rows}] + _from_territories_block(c.get("from_territories"), c.get("territories")) +
                             [{"kind": "small", "text": f"Chosen by: {c.get('chosen_by', 'to confirm')}. Ranked by: {rk.get('by', 'to confirm')}.", "basis": "meta", "internal": True}],
-                            claims=[{"text": "Recommendation", "refs": [], "basis": "opinion"}], status="drafted"))
+                            claims=[{"text": "Recommendation", "refs": [], "basis": "opinion"}], status="drafted",
+                            notes=("Why each route (the ranking):\n" + ranked) if ranked else ""), c.get("from_territories")))
 
     # 10. Idea
     if d.get("campaign_line"):
@@ -3281,6 +3340,8 @@ _PAST_SIZE = re.compile(r"\b(?:was|were|last (?:year|time)|previous(?:ly)?|used 
 #: What follows a slide count that is about the slides' content, not a limit on the deck ("3 slides of evidence").
 _SLIDES_ABOUT = re.compile(r"\s*(?:of|on|about|for each|each|apiece)\b", re.I)
 _PRESENT_CUE = re.compile(r"\b(?:presentation|presenting|present|pitch|slot|deck|talk|session)\b", re.I)
+#: What before a slide count makes it a place in the deck, not its length ("in the last 3 slides", UAT 2026-12-11 #28).
+_SLIDES_AT = re.compile(r"\b(?:last|first|final|next|opening|closing|other|remaining|previous|top|bottom)\s+$", re.I)
 
 
 def _limits_in(text: str, own_words: bool) -> list:
@@ -3293,7 +3354,7 @@ def _limits_in(text: str, own_words: bool) -> list:
         cue = bool(_LIMIT_CUE.search(sent))
         found = [int(m.group(1)) for m in _N_THEN_LIMIT.finditer(sent)] + [int(m.group(1)) for m in _LIMIT_THEN_N.finditer(sent)]
         if own_words and not _PAST_SIZE.search(sent):   # a past deck's size ("last year it was 40 slides") is not a limit
-            found += [int(m.group(1)) for m in _SLIDES_N.finditer(sent)]
+            found += [int(m.group(1)) for m in _SLIDES_N.finditer(sent) if not _SLIDES_AT.search(sent[:m.start()])]   # "in the last 3 slides" is a place
         elif cue and not own_words and not re.search(r"\bper\b", sent, re.I):   # a count of slides about something else ("3 slides of evidence per case") is not a limit on the deck
             found += [int(m.group(1)) for m in _SLIDES_N.finditer(sent) if not _SLIDES_ABOUT.match(sent[m.end():])]
         if cue and own_words and re.search(r"\bslides?\b|" + _PRESENT_CUE.pattern, sent, re.I):   # pages count only when the sentence is about the deck ("a tender response within 20 pages" is not)

@@ -140,7 +140,7 @@ def build_command(ffmpeg: str, clips: list[dict], size: tuple[int, int],
     return cmd
 
 
-def run(event: dict, *, get, put, put_json, ffmpeg: str, ffprobe: str) -> dict:
+def run(event: dict, *, get, put, put_json, ffmpeg: str, ffprobe: str, time_left=None) -> dict:
     try:
         with tempfile.TemporaryDirectory() as tmp:
             clips = []
@@ -172,7 +172,10 @@ def run(event: dict, *, get, put, put_json, ffmpeg: str, ffprobe: str) -> dict:
             out = os.path.join(tmp, "cut.mp4")
             cmd = build_command(ffmpeg, clips, size, layers,
                                 float(event.get("fadeOutS") or 0), out)
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+            try:
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=st.ffmpeg_timeout(time_left))
+            except subprocess.TimeoutExpired as e:
+                raise st.too_long(e, "The cutdown") from None
             if r.returncode != 0:
                 print(json.dumps({"kind": "cutdown_ffmpeg", "jobId": event.get("jobId"), "stderr": r.stderr.strip()[-2000:]}))
                 raise RuntimeError("The cutdown could not be rendered. Try again.")

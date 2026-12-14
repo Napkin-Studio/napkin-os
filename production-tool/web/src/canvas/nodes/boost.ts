@@ -20,3 +20,12 @@ export function nodeBoost(zoom: number): number {
   const z = zoom > 0 ? zoom : 1
   return Math.min(BOOST_MAX, Math.max(1, NODE_TEXT_MIN / (HEAD_PX * z)))
 }
+
+/** The least zoom a card's input chip shows its × at (final live test 2026-12-12): below it the chip is a few screen px
+ *  and its × most of it, so a double-click meant to open unlinked the input. Zoomed out a chip only shows its input. */
+export const CHIP_UNLINK_ZOOM = 0.7
+
+/** Does a card's input chip offer its × (unlink) at this zoom? */
+export function chipUnlinks(zoom: number): boolean {
+  return zoom >= CHIP_UNLINK_ZOOM
+}

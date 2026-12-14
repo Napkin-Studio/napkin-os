@@ -11,24 +11,34 @@ import type { NodeEnv } from '../canvas/nodes/nodes'
 import type { SpunOffFrom } from '../../../clan-store/src'
 import { bringBrief } from './canvas'
 import { briefFromDocument } from './model'
-import { BriefReadError, type BriefSource, type OsBriefItem, type OsBriefRead } from './os'
+import { BriefReadError, type BriefSource, type NapkinKind, type OsBriefItem, type OsBriefRead } from './os'
 import { BRIEF_APP_ID } from './spine'
 import { isTerritories } from './routes'
 import { parentTitle } from './parentTitle'
 import { isResearch, RESEARCH_APP_ID } from './research'
 
-/** Whether Assets › From Napkin lists briefs: this page can read Napkin's briefs. */
+/** Whether Assets › From Napkin lists anything: this page can read Napkin's library. */
 export async function offersStartFromBrief(src: BriefSource): Promise<boolean> {
   return src.available()
 }
 
-/** The briefs the picker lists, newest first; the words to show when there are none or they cannot be read. */
-export async function briefChoices(src: BriefSource): Promise<{ items: OsBriefItem[]; empty?: string }> {
+/** What each kind is called in the picker's words (features/pt-from-napkin-any.clan). */
+const NONE: Readonly<Record<NapkinKind, { none: string; make: string; unread: string }>> = {
+  brief: { none: 'No briefs', make: 'Write one in Brief Maker, then link it here.', unread: 'Napkin’s briefs could not be read just now.' },
+  research: { none: 'No research', make: 'Make one in the Research Tool, then link it here.', unread: 'Napkin’s research could not be read just now.' },
+  board: { none: 'No Ideation boards', make: 'Make one in Ideation, then link it here.', unread: 'Napkin’s Ideation boards could not be read just now.' },
+}
+
+/** The documents of one kind the picker lists: this client's first when the client is known, each part newest first; the words
+ *  to show when there are none or they cannot be read. */
+export async function briefChoices(src: BriefSource, kind: NapkinKind = 'brief', clientId?: string | null): Promise<{ items: OsBriefItem[]; empty?: string }> {
   try {
-    const items = (await src.list()).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
-    return items.length ? { items } : { items, empty: 'No briefs yet. Write one in Brief Maker, then start from it here.' }
+    const mine = (i: OsBriefItem) => (clientId && i.client?.id === clientId ? 0 : 1)
+    const items = (await src.list(kind)).sort((a, b) => mine(a) - mine(b) || (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0))
+    const w = NONE[kind]
+    return items.length ? { items } : { items, empty: `${w.none}${clientId ? ' for this client' : ''} yet. ${w.make}` }
   } catch (e) {
-    return { items: [], empty: e instanceof BriefReadError ? e.message : 'Napkin’s briefs could not be read just now.' }
+    return { items: [], empty: e instanceof BriefReadError ? e.message : NONE[kind].unread }
   }
 }
 

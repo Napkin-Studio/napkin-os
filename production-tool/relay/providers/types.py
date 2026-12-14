@@ -116,6 +116,9 @@ class ProviderJob:
     draft_task: Optional[str] = None
     # delayer (features/delayering.clan): the split's resolution tier (1k, 1.5k, 2k).
     resolution: Optional[str] = None
+    # clip (features/pt-media-inputs.clan, part 2): the video and audio sent as themselves, [{id, kind, use, sha256,
+    # url, seconds, window?}], set by the relay from the model's sheet `media` block.
+    media: list[dict] = field(default_factory=list)
 
     @classmethod
     def from_director(cls, op: str, job: dict) -> "ProviderJob":
@@ -133,6 +136,7 @@ class ProviderJob:
             duration_s=job.get("durationS"), seed=job.get("seed"), audio=job.get("audio"),
             outputs=job.get("outputs"), strength=job.get("strength"), scale=job.get("scale"),
             quality=job.get("quality"), draft_task=job.get("draftTask"), resolution=job.get("resolution"),
+            media=list(job.get("media") or []),
         )
 
 

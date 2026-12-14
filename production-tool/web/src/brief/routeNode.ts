@@ -9,11 +9,12 @@
 
 import type { ChainEntry, SpunOffFrom } from '../../../clan-store/src'
 import type { BriefNode, Id, RouteCopy, RoutePicture, Sha256 } from '../contracts/types'
-import type { NodeEnv } from '../canvas/nodes/nodes'
+import { elementOfEnd, linkInput, type NodeEnv } from '../canvas/nodes/nodes'
 import { fitClear } from '../canvas/boards/boards'
 import { newId } from '../lib/ulid'
 import { systemUpdate } from '../doc/store'
 import { placeBrief } from './canvas'
+import { briefOf } from './model'
 import { carriedRoutes, isTerritories, picturesLine, routeNoun, routesAppId, routesAppName, type CarriedRoute } from './routes'
 import { projectSpine } from './spine'
 import { parentTitle } from './parentTitle'
@@ -154,4 +155,71 @@ export async function bringCarriedRoutes(env: NodeEnv, from: SpunOffFrom | null,
   const placed = env.canvas.elements().filter((e) => els.includes(e.id))
   if (placed.length) fitClear(env.canvas, placed, { zoomFactor: 0.8 })
   return { made: nodes.length, ids: nodes.map((n) => n.id), els }
+}
+
+/** What linking an Ideation board did (features/pt-from-napkin-any.clan). */
+export interface BoardLinked {
+  /** The route nodes of its greenlit campaigns now on the canvas (made now, or already there). */
+  ids: Id[]
+  /** The Scripts a campaign was linked into, by the route node's id. */
+  linked: Record<Id, Id>
+  /** What to tell the person: no campaign to bring, or campaigns placed but not linked. */
+  note?: string
+}
+
+/**
+ * Link an Ideation board read from Napkin to this film (Assets › From Napkin): its greenlit campaigns as a spin-off carries them
+ * (carriedRoutes: the last send to Production, else greenlit, live), one route node each (newRouteNode, as bringCarriedRoutes
+ * makes them; one already made for that campaign is kept), beside the film's Scripts. A Script takes one brief, so each campaign
+ * goes into its own Script that has none yet, in order; the rest are placed for the person to link. The board's own upstream (its
+ * brief and research) sits beside it, as the host hoists it on a spin-off. A board with no greenlit campaign adds nothing.
+ */
+export async function linkBoardLater(env: NodeEnv, read: { documentId: string; title: string; dataSha256: string; data: unknown }): Promise<BoardLinked> {
+  const data = isRec(read.data) ? read.data : {}
+  const from: SpunOffFrom = { document_id: read.documentId, data_sha256: read.dataSha256, title: read.title, version: 1 }
+  const upstream: Record<string, Record<string, unknown>> = { ...(isRec(data.upstream) ? (data.upstream as Record<string, Record<string, unknown>>) : {}), [read.documentId]: data }
+  const got = carriedRoutes(from, upstream)
+  if (!got || !got.routes.length) return { ids: [], linked: {}, note: 'Greenlight a campaign on the board first.' }
+  const doc = env.doc.get()
+  const fresh = got.routes.filter((r) => !routeNodeFor(doc, read.documentId, r.id))
+    .map((r) => { const n = newRouteNode(from, r, upstream, got.version); return { ...n, source: { ...n.source, how: 'link' as const } } })
+  if (fresh.length) {
+    await systemUpdate(env.doc, (d) => {
+      d.briefs ??= {}
+      for (const n of fresh) d.briefs[n.id] = n
+    }, `link ${fresh.length === 1 ? `the ${routeNoun(got.appId)}` : `${fresh.length} ${routeNoun(got.appId)}s`} from ${routesAppName(got.appId)}`, `${fresh.map((n) => n.route!.name).join(', ')} from “${got.title}” (${read.documentId}): one ${routesAppName(got.appId)} node each, frozen copies carrying the brief and research`)
+  }
+  const after = env.doc.get()
+  const nodes = got.routes.map((r) => routeNodeFor(after, read.documentId, r.id)).filter((n): n is BriefNode => !!n)
+  // The Scripts that have no brief yet, in the order they were made: one campaign each.
+  const open = Object.values(after.scripts ?? {}).sort((a, b) => (a.id < b.id ? -1 : 1)).filter((sc) => !briefOf(after, sc.id))
+  const linked: Record<Id, Id> = {}
+  const els: string[] = []
+  const scriptEl = (id: Id) => elementOfEnd(env.canvas.elements(), after, { kind: 'script', id })
+  const firstScript = Object.keys(after.scripts ?? {}).sort().map(scriptEl).find(Boolean)
+  let spare = 0
+  for (const n of nodes) {
+    const already = Object.values(after.links ?? {}).find((l) => l.role === 'brief' && l.from.id === n.id && l.to.kind === 'script')
+    const target = already ? undefined : open.shift()
+    const own = target ? scriptEl(target.id) : undefined
+    // Left of its Script, top to top; one with no Script of its own below the others, left of the first Script.
+    const beside = own ?? firstScript
+    const at = beside ? { x: beside.x - GAP * 2 - ROUTE_CARD.w / 2, y: beside.y + ROUTE_CARD.h / 2 + (own ? 0 : (spare + 1) * (ROUTE_CARD.h + GAP)) } : undefined
+    els.push(placeBrief(env, n.id, at, ROUTE_CARD).id)
+    if (already) linked[n.id] = already.to.id
+    else if (target && (await linkInput(env.doc, env.doc.get(), { kind: 'brief', id: n.id }, { kind: 'script', id: target.id })).ok) linked[n.id] = target.id
+    else spare++
+  }
+  env.canvas.select([])
+  const shown = [...els, ...Object.values(linked).map((id) => scriptEl(id)?.id)]
+  const inView = env.canvas.elements().filter((e) => shown.includes(e.id))
+  if (inView.length) fitClear(env.canvas, inView, { zoomFactor: 0.8 })
+  const noun = routeNoun(got.appId)
+  const unlinked = nodes.length - Object.keys(linked).length
+  const them = unlinked === 1 ? 'it' : `each ${noun}`
+  const note = !unlinked ? undefined
+    : !Object.keys(after.scripts ?? {}).length ? `Link ${them} into the Script it is for.`
+    : !Object.keys(linked).length ? `Every Script has a brief already: link ${them} where you want it.`
+    : `A Script takes one ${noun}: link the other ${unlinked === 1 ? 'one' : unlinked} into ${unlinked === 1 ? 'a Script of its own' : 'Scripts of their own'}.`
+  return { ids: nodes.map((n) => n.id), linked, ...(note ? { note } : {}) }
 }

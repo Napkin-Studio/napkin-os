@@ -114,3 +114,6 @@
 .st-state.blocked i { background: var(--alert); }
 
 @media (prefers-reduced-motion: reduce) { .st-caret { transition: none; } }
+
+/* Opened at this row from Portals' What changed (features/portals-update-feedback.clan). */
+.st-item.st-focus { box-shadow: inset 3px 0 0 var(--ag-act, #515BFF); }

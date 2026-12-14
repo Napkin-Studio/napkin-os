@@ -203,7 +203,7 @@ test('an empty client says there is none and where one comes from', () => {
   const c = new BrandClansController(fake().api, 'cli_0badcafe')
   const h = html(c, { ...c.snapshot(), list: { default: null, items: [], behind: [] } })
   assert.match(h, /No Brand Clan yet/)
-  assert.match(h, /Add its brand book in a Brief, Research or Production/)
+  assert.match(h, /Add its brand book in a Brief or a Research/)
 })
 
 test('host.brandClans.list reaches napkin-web’s route for the client and returns the list as sent', async () => {

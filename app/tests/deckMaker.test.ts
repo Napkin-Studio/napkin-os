@@ -600,7 +600,8 @@ test('UAT round 4 F26: a Production project changed since the deck offers Update
   assert.deepEqual(plain(L.productionNotices(null)), [])
 })
 
-test('UAT 5-tool run: a Final marked in Production after the deck opened shows Update from Production when the person comes back', async () => {
+// features/portals-update-feedback.clan: what changed upstream is said in the OS's Portals only; the deck still reads it again on coming back.
+test('UAT 5-tool run: a Final marked in Production after the deck opened is read again when the person comes back; Portals says so, not the page', async () => {
   let changed = false
   const asked: string[] = []
   const fetchImpl = (url: string, init?: { method?: string }) => {
@@ -618,8 +619,8 @@ test('UAT 5-tool run: a Final marked in Production after the deck opened shows U
   m.fire('focus', {})
   await new Promise((r) => setTimeout(r, 10))
   assert.equal(asked.filter((a) => a.endsWith('/upstream')).length, 2, 'asked again on coming back')
-  assert.ok(m.app.innerHTML.includes('data-prod-notice'))
-  assert.ok(m.app.innerHTML.includes('Update from Production'))
+  assert.equal(m.app.innerHTML.includes('data-prod-notice'), false)
+  assert.equal(m.app.innerHTML.includes('Update from Production'), false)
 })
 
 test('UAT 5-tool run: an export keeps the letters of its name ("Brúach Switch", not "Br-ach-Switch")', () => {
@@ -801,7 +802,10 @@ test('the agency look notice offers update to current look and never re-dresses 
   assert.equal(L.agencyLookNotice({ ...built, run: { agency_look: { id: 'a', rev: 2 } }, look: { agency_look: { update_requested: 't' } } })?.requested, true)
   assert.equal(L.agencyLookNotice({ run: { agency_look: { id: 'a', rev: 2 } } }), null) // a deck with no stamped look has nothing to update
   assert.deepEqual(plain(L.agencyUpdatePatch('t')), { look: { agency_look: { update_requested: 't', via: 'review' } } })
-  assert.match(html, /data-agency-update/)
+  // Portals carries it (features/portals-update-feedback.clan): the deck's own row through its bar, its Update a bar action.
+  assert.doesNotMatch(html, /data-agency-update|data-agency-look-notice/)
+  assert.match(html, /kind: 'portal', id: 'agency-look', label: 'Agency look'/)
+  assert.match(html, /m\.type === 'clan:bar-action' && m\.id === 'agency-look'\) askAgencyLook\(\)/)
 })
 
 test('a changed Brand Clan says it changes colours, type and logos only', () => {
@@ -839,7 +843,7 @@ test('the agency opt-out writes only look.agency_look, as appearance', () => {
   assert.deepEqual(plain(L.agencyPatch(false, null, 't')), { look: { agency_look: { use: false, via: 'start' } } })
   assert.deepEqual(plain(L.agencyPatch(true, 'human:demo', 't')), { look: { agency_look: { use: true, via: 'start', by: 'human:demo', at: 't' } } })
   assert.match(html, /id="agencyLook"/)
-  assert.match(html, /data-kit-update/)
+  assert.doesNotMatch(html, /data-kit-update|data-kit-notice/, 'a changed kit is a linked document: Portals offers its Update (features/portals-update-feedback.clan)')
 })
 
 test('the researchRequest patch is only { status: asked, at }', () => {
@@ -996,10 +1000,10 @@ test('answering and skipping write at intake.answers and nothing else', () => {
   for (const w of m.writes) assert.deepEqual(Object.keys((w.obj as { intake: { answers: object } }).intake.answers), ['q_a'])
 })
 
-test('the upstream-changed notice shows when the host says so, escaped, and nothing when the call fails', async () => {
+test('a changed source draws no notice on the page (Portals says so), and nothing when the call fails', async () => {
   const ok = mount(intakeData, () => Promise.resolve({ ok: true, json: () => Promise.resolve({ upstream: [{ status: 'changed', title: hostile }] }) }), {}, { timers: true })
   await new Promise(r => setTimeout(r, 10))
-  assert.ok(ok.app.innerHTML.includes('data-up-changed'))
+  assert.equal(ok.app.innerHTML.includes('data-up-changed'), false)
   assert.equal(ok.app.innerHTML.includes('<img'), false)
   const bad = mount(intakeData, () => Promise.reject(new Error('no host')), {}, { timers: true })   // the engine check retries: its timers wait here
   await new Promise(r => setTimeout(r, 10))
@@ -1555,13 +1559,13 @@ test('Review shows the supply cards and the confirm list, escaped, and Verify wr
   assert.equal(m.writes[0].action, 'verify prompt:2')
 })
 
-test('Review shows the brief-changed notice when the host says so, escaped, and writes nothing', async () => {
+test('Review draws no brief-changed notice (Portals says so) and writes nothing', async () => {
   const changed = () => Promise.resolve({ ok: true, json: () => Promise.resolve({ upstream: [{ status: 'changed', direct: true, title: hostile }] }) })
   const m = mount({ ...runData(), upstream: { d1: briefDoc } }, changed)
   await new Promise(r => setTimeout(r, 10))
   assert.ok(needsYou(m).includes('data-supply-fold'), 'this is the Review screen')
-  assert.ok(m.app.innerHTML.includes('data-up-changed'))
-  assert.ok(m.app.innerHTML.includes('changed since this deck'))
+  assert.equal(m.app.innerHTML.includes('data-up-changed'), false)
+  assert.equal(m.app.innerHTML.includes('changed since this deck'), false)
   assert.equal(m.app.innerHTML.includes('<img'), false)
   assert.equal(m.writes.length, 0, 'a changed brief never refreshes the deck by itself')
   const current = mount({ ...runData(), upstream: { d1: briefDoc } }, () => Promise.resolve({ ok: true, json: () => Promise.resolve({ upstream: [{ status: 'current', title: 'B' }] }) }))
@@ -4453,7 +4457,32 @@ test('beat editor: the saved storyline is shown when it was made against this st
   assert.equal(L.beatSource(v.beats[2]), 'Your words · evidence kept: research · 9 refs')   // owner: a reworded beat keeps its evidence
   assert.equal(L.beatSource(v.beats[1]), 'Your words · no source yet')
   const stale = L.storyView(storyRun({ storyline_edit: { ...saved, base: 'b'.repeat(64) } }))
-  assert.deepEqual(plain([stale.changed, stale.stale]), [false, true])
+  assert.deepEqual(plain([stale.changed, stale.stale]), [true, true])   // UAT #66: carried onto the new storyline, never dropped
+  const none = L.storyView(storyRun({ storyline_edit: { base: 'b'.repeat(64), beats: [{ key: 'reframe', title: 'Refill wins by being wanted.', words: 'agents' }] } }))
+  assert.deepEqual(plain([none.changed, none.stale]), [false, true])   // nothing of theirs to carry: the new storyline as it is
+})
+
+test('UAT #66: a file attached at the storyline sign-off rewrites the storyline; the person\'s words are carried onto it, with a warning', () => {
+  const old = { base: 'b'.repeat(64), proposition: 'Refill, made to keep.', beats: [
+    { key: 'proposition', title: 'One tablet, one shake, no plastic.', words: 'yours' },
+    { key: 'gone', title: 'A beat the new storyline lacks.', words: 'agents' },
+    { key: 'kept_mine', title: 'My words on a section that is gone.', words: 'yours' },
+    { key: null, title: 'My own point.', words: 'yours' },
+    { key: 'reframe', title: 'Old agents words.', words: 'agents' }] }
+  const v = L.storyView(storyRun({ storyline_edit: old }))
+  assert.equal(v.stale, true)
+  assert.deepEqual(plain(v.beats.map((b: { key: string | null; title: string; words: string }) => [b.key, b.title, b.words])), [
+    ['proposition', 'One tablet, one shake, no plastic.', 'yours'],
+    [null, 'My words on a section that is gone.', 'yours'],
+    [null, 'My own point.', 'yours'],
+    ['reframe', 'Refill wins by being wanted.', 'agents'],   // the new storyline's words where the person kept the agents'
+    ['barrier', 'Doubt holds refill back.', 'agents']])   // what the new storyline adds is shown
+  assert.equal(v.prop, 'Refill, made to keep.')
+  assert.equal(v.changed, true)
+  const saved = L.storyPatch(v, 'You', 't').storyline_edit
+  assert.equal(saved.base, BASE, 'Approve saves the carried edit against the storyline shown')
+  const page = html.slice(html.indexOf('function storyNow('), html.indexOf('function copyBeat('))
+  assert.match(page, /Your words are carried onto it: check them, then approve/)
 })
 
 test('RT1 40: Write the rest fresh is offered only with the build the engine names, and pressing it without one writes nothing', () => {

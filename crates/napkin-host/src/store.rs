@@ -167,6 +167,12 @@ pub trait BlobStore: Send + Sync {
     /// not hold (a Production project in the relay), so a sweep keeps it.
     fn pin(&self, sha256: &str) -> HostResult<()>;
     fn pinned(&self) -> Vec<String>;
+    /// Let go of a [`BlobStore::pin`], so a sweep may remove the file once
+    /// nothing else names it (an Update's undo copy, after Undo). By default
+    /// nothing: a store whose pins are not its own keeps them.
+    fn unpin(&self, _sha256: &str) -> HostResult<()> {
+        Ok(())
+    }
 }
 
 /// The app library's layout. Names documents; never writes them.

@@ -41,6 +41,14 @@ function keepStack(d: ProductionDocument, frame: Frame, out: Edited) {
   frame.stack_id = stack.id
 }
 
+/** An edited picture takes its source picture's stated rights (UAT 2026-12-11 #65): with none, the Deck read every image-editor
+ *  version as "Rights to supply" and placed none of them. Only a right the source states is copied; one already on the asset stays. */
+export function inheritRights(d: ProductionDocument, sha: string, fromSha: string | undefined) {
+  const a = d.assets[sha]
+  const rights = fromSha ? d.assets[fromSha]?.rights : undefined
+  if (a && a.origin === 'edited' && !a.rights && rights) d.assets[sha] = { ...a, rights }
+}
+
 function applyEdited(d: ProductionDocument, shotId: string, parentId: string, out: Edited): Frame | undefined {
   const shot = d.shots[shotId]
   const parent = d.frames[parentId]
@@ -49,6 +57,7 @@ function applyEdited(d: ProductionDocument, shotId: string, parentId: string, ou
     d.assets[out.sha] = { sha256: out.sha, kind: 'image', mime: 'image/png' as Mime, bytes: out.bytes, w: out.w, h: out.h,
       origin: 'edited' }
   }
+  inheritRights(d, out.sha, parent.asset)
   const frame: Frame = {
     id: newUlidId('frame'),
     v: 1,
@@ -119,6 +128,7 @@ function applyPictureEdited(d: ProductionDocument, pic: CanvasPicture, out: Edit
       origin: 'edited' }
   }
   const parent = keepOriginal(d, pic, now)
+  inheritRights(d, out.sha, parent.asset)
   const versions = pictureVersions(d, pic.nodeId)
   const frame: Frame = {
     id: newUlidId('frame'),
@@ -196,6 +206,7 @@ export function applySizeEdited(d: ProductionDocument, sizeId: string, out: Edit
     d.assets[out.sha] = { sha256: out.sha, kind: 'image', mime: 'image/png' as Mime, bytes: out.bytes, w: out.w, h: out.h, origin: 'edited' }
   }
   const parent = keepSizePlate(d, sizeId)
+  inheritRights(d, out.sha, parent?.asset ?? size.plate)
   const frame: Frame = {
     id: newUlidId('frame'), v: 1, field_v: {}, size_id: sizeId,
     version: Math.max(0, ...sizeVersions(d, sizeId).map((x) => x.version)) + 1,

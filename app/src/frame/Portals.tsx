@@ -6,7 +6,8 @@
 // shell's Pop, or Production's own float) gives it a place to open and a
 // `close`; everything it shows comes from {@link portalsOf}.
 
-import type { Portals as PortalsModel, PortalsMake, PortalsRow } from './portalsModel'
+import { useEffect, useState } from 'react'
+import type { Portals as PortalsModel, PortalsChanges, PortalsMake, PortalsRow, WhatChanged } from './portalsModel'
 import type { ToolKey } from './tools'
 import './frame.css'
 
@@ -21,7 +22,38 @@ export function Ring({ tool, unmade }: { tool: ToolKey | null; unmade?: boolean 
   return <span className={`fr-ring${tool ? ` fr-t-${tool}` : ''}${unmade ? ' fr-ring-new' : ''}`} aria-hidden><ToolChip tool={tool} /></span>
 }
 
+/** What changed, opened inside the row (features/portals-update-feedback.clan): the source's decisions since,
+ *  newest first, in the Decisions story's words; the count alone when the story cannot be read. */
+function Changes({ changes, close }: { changes: PortalsChanges; close: (refocus: boolean) => void }) {
+  const [got, setGot] = useState<WhatChanged | null>(changes.read ? null : { lines: [], more: 0, noFacts: false, countOnly: true })
+  useEffect(() => {
+    let live = true
+    changes.read?.().then(w => { if (live) setGot(w) }, () => { if (live) setGot({ lines: [], more: 0, noFacts: false, countOnly: true }) })
+    return () => { live = false }
+  }, [changes])
+  if (!got) return <div className="fr-chg" data-testid="portals-changes"><p className="fr-quiet">Reading what changed…</p></div>
+  const first = got.lines[0]?.id
+  return (
+    <div className="fr-chg" data-testid="portals-changes">
+      {got.countOnly || !got.lines.length
+        ? <p className="fr-quiet">{changes.count} decision{changes.count === 1 ? '' : 's'} since.</p>
+        : (
+          <ol className="fr-chg-list">
+            {got.lines.map(l => <li key={l.id}><span className="fr-chg-at">{l.at}</span><span>{l.text}</span></li>)}
+          </ol>
+        )}
+      {got.more > 0 && <p className="fr-quiet">{got.more} more: version and link records</p>}
+      {got.noFacts && <p className="fr-quiet">None of these added facts or findings.</p>}
+      {changes.openAt && first && (
+        <button type="button" role="menuitem" className="fr-b" data-testid="portals-open-at"
+          onClick={() => { close(true); changes.openAt!(first) }}>{changes.openLabel}</button>
+      )}
+    </div>
+  )
+}
+
 function Row({ row, close }: { row: PortalsRow; close: (refocus: boolean) => void }) {
+  const [showing, setShowing] = useState(false)
   return (
     <div className={`fr-row${row.tone ? ` fr-row-${row.tone}` : ''}`} data-testid="portals-row" data-key={row.key}>
       <Ring tool={row.tool} />
@@ -32,15 +64,21 @@ function Row({ row, close }: { row: PortalsRow; close: (refocus: boolean) => voi
         : <span className="fr-title">{row.title}</span>}
       <span className="fr-sub">{row.sub}</span>
       {row.note && <p className="fr-note">{row.note}</p>}
-      {row.actions.some(a => a.label !== 'Open' || row.tone) && (
+      {row.refused && <p className="fr-note fr-refused" role="status" data-testid="portals-refused">{row.refused}</p>}
+      {(row.actions.some(a => a.label !== 'Open' || row.tone) || row.changes) && (
         <span className="fr-acts">
           {row.actions.map(a => (
             <button key={a.label} type="button" role="menuitem" className={a.tone === 'update' ? 'fr-b fr-b-update' : 'fr-b'}
-              aria-label={a.said} title={a.hint} data-dogfood={`portals: ${a.label}`}
-              onClick={() => { close(true); a.run() }}>{a.label}</button>
+              aria-label={a.said} title={a.hint} data-dogfood={`portals: ${a.label}`} disabled={a.disabled || undefined}
+              onClick={() => { if (a.disabled) return; if (!a.stays) close(true); a.run() }}>{a.label}</button>
           ))}
+          {row.changes && (
+            <button type="button" role="menuitem" className="fr-b" aria-expanded={showing} data-testid="portals-what-changed"
+              onClick={() => setShowing(v => !v)}>{showing ? 'Hide' : 'What changed'}</button>
+          )}
         </span>
       )}
+      {row.changes && showing && <Changes changes={row.changes} close={close} />}
       </span>
     </div>
   )
@@ -73,6 +111,7 @@ export function PortalsPanel({ portals: p, close, linkTour }: { portals: Portals
               <b>{p.link.label}</b><small>{p.link.hint}</small>
             </button>
           )}
+          {p.link?.refused && <p className="fr-note fr-refused" role="status" data-testid="portals-link-refused">{p.link.refused}</p>}
         </section>
       )}
       {p.madeInto.length > 0 && (

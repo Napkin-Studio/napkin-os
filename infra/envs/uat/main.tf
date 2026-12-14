@@ -281,6 +281,11 @@ module "services" {
   kms_key_arn                    = aws_kms_key.data.arn
   session_secret_arn             = module.identity.session_secret_arn
   cognito_client_id              = module.identity.client_id
+  # A whole vCPU for the studio (features/pdf-a4-fonts.clan, owner 2026-12-11): every PDF
+  # export starts headless Chromium, and on a quarter vCPU a download took 10-22 s.
+  # Fargate needs 2048 MiB or more with 1024 CPU units.
+  web_cpu    = 1024
+  web_memory = 2048
   # Passwords on UAT (features/uat-password-sign-in.clan): user@agency and a
   # password from the user pool, with the People list kept as the gate (seeded
   # once from the image's roster, /srv/napkin/accounts.tsv), so the People page

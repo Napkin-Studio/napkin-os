@@ -149,7 +149,7 @@ def test_a_draft_that_contradicts_a_card_or_breaks_a_ban_fails_never_says():
 
 
 def test_the_v9_cases_are_unrecorded_and_score_skips_them():
-    assert skye_eval.PROMPT_VERSION == "skye.v9"
+    assert skye_eval.PROMPT_VERSION == "skye.v10"  # v10 reads linked notes as context (pt-context-budgets); the v9 cases still apply
     assert not any(skye_eval.RECORDED.glob("pier-cast-draft.*.json"))
 
 

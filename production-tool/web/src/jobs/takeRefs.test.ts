@@ -33,14 +33,14 @@ function box(opts: { frames: boolean; declined?: (shotIds: string[], ids: { side
   return { deps, sent, videoId, front, side }
 }
 
-describe('a take sends the characters the Script brings in', () => {
-  it('a frameless together box (take_refs) sends mira front and side, characters first, as optional', async () => {
+describe('a take sends the characters the Script brings in (features/pt-claude-picks.clan)', () => {
+  it('a frameless together box (take_refs) asks for @mira\'s front and offers her side', async () => {
     const a = box({ frames: false })
     await makeTake(a.deps, a.videoId, 'run_1', { refsMax: 10 })
     const [input] = a.sent
     expect(input.mode).toBe('take_refs')
-    expect(input.refs!.map((r) => r.id)).toEqual([a.front.id, a.side.id])
-    expect(input.refs!.every((r) => r.role === 'character' && r.optional)).toBe(true)
+    expect(input.refs!.map((r) => r.id)).toEqual([a.front.id])
+    expect(input.offered!.map((r) => [r.id, r.from])).toEqual([[a.side.id, 'view of @mira']])
   })
 
   it('a take pinned on a frame still sends the refs the relay resolves @mira against', async () => {
@@ -49,23 +49,23 @@ describe('a take sends the characters the Script brings in', () => {
     const [input] = a.sent
     expect(input.mode).toBe('take')
     expect(input.image).toBeTruthy()
-    expect(input.refs!.map((r) => r.id)).toEqual([a.front.id, a.side.id])
+    expect(input.refs!.map((r) => r.id)).toEqual([a.front.id])
   })
 
-  it('a picture the person unticked on every shot stays out; the cap keeps characters first', async () => {
+  it('a picture the person unticked on every shot is not offered; the cap keeps characters first', async () => {
     const a = box({ frames: false, declined: (ids, { side }) => Object.fromEntries(ids.map((id) => [id, [side]])) })
     await makeTake(a.deps, a.videoId, 'run_1', { refsMax: 10 })
     expect(a.sent[0].refs!.map((r) => r.id)).toEqual([a.front.id])
+    expect(a.sent[0].offered).toBeUndefined()
     const b = box({ frames: false })
     await makeTake(b.deps, b.videoId, 'run_1', { refsMax: 1 })
     expect(b.sent[0].refs!.map((r) => r.id)).toEqual([b.front.id])
   })
 
-  it('a picture shot 1 only offers and shot 2 names goes required (UAT round 3, F5: Dex dropped @maya_full)', async () => {
+  it('a picture shot 1 only offers and shot 2 names is asked for (UAT round 3, F5: Dex dropped @maya_full)', async () => {
     const a = box({ frames: false, actions: ['A dark kitchen, lit only by the fridge.', '@mira_side waves.'], named: true })
     await makeTake(a.deps, a.videoId, 'run_1', { refsMax: 10 })
-    const refs = a.sent[0].refs!
-    expect(refs.find((r) => r.id === a.side.id)?.optional).toBeUndefined()
-    expect(refs.find((r) => r.id === a.front.id)?.optional).toBe(true)
+    expect(a.sent[0].refs!.map((r) => r.id)).toEqual([a.side.id])
+    expect(a.sent[0].offered!.map((r) => r.id)).toEqual([a.front.id])
   })
 })

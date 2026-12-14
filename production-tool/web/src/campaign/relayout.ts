@@ -8,6 +8,7 @@
 
 import guide from '../../../contracts/format-guide.json'
 import type { AssetRef, FormatChannel, FormatSet, LayerBox, LayerStack, Placement, ProductionDocument, RelayoutPlan, Size, StackLayer, WireStack } from '../contracts/types'
+import { drawPlan, type DrawStep } from '../layers/compose'
 import { layersOf } from '../layers/model'
 import type { Moved, StageLayer } from '../layers/LayerStage'
 
@@ -196,6 +197,19 @@ export function doesOnEverySize(l: Pick<StackLayer, 'kind' | 'text' | 'visible'>
     case 'text': return l.text?.as_type ? 'Set as type' : 'Kept as lettering'
     default: return 'Kept exactly, placed by the plan'
   }
+}
+
+// ── a relaid size composed in the browser (SizeCompose.tsx; make.browserPreview) ──────────────────────────────────
+
+/** What the relay's relayout step draws for a size, before its type, as compose.ts steps at `out` pixels: the master's
+ *  layers as the size places them (a layer set as type or ticked off for every size not drawn: relay/relayout.py
+ *  layers_of), on the size's plain colour when it has one (`fill`; else white, the relay's paper). */
+export function sizeComposeSteps(ms: MasterStack, size: Pick<Size, 'delivery' | 'placed'>, out: Sz): { steps: DrawStep[]; fill: string } {
+  const placed = size.placed?.stack_id === ms.stack.id ? size.placed : undefined
+  const layers = ms.layers.map((l) => ({ ...l, visible: l.visible !== false && !l.text?.as_type }))
+  const steps = drawPlan(ms.stack, layers, out, { layers: placed?.layers ?? {}, ...(placed?.background ? { background: placed.background } : {}) }, sizeSpace(size))
+  const fill = placed?.fill && /^#[0-9a-fA-F]{6}$/.test(placed.fill) ? placed.fill : '#FFFFFF'
+  return { steps, fill }
 }
 
 // ── the layer stage on a size (SizeLayers.tsx) ──────────────────────────────────────────────────────────────────

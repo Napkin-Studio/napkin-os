@@ -76,6 +76,13 @@ export function savePicks(videoId: Id | undefined, models: Record<Id, ModelChoic
   if (videoId) PICKS.set(videoId, models)
 }
 
+/** The picks with none for this box (Auto: the Box tab's first row). */
+export function withoutPick(models: Record<Id, ModelChoice>, box: Pick<Box, 'shotIds'>): Record<Id, ModelChoice> {
+  const out = { ...models }
+  for (const id of box.shotIds) delete out[id]
+  return out
+}
+
 /** The picks with `m` set for this box (on its first shot; its other shots' picks go). */
 export function withPick(models: Record<Id, ModelChoice>, box: Pick<Box, 'shotIds'>, m: ModelChoice): Record<Id, ModelChoice> {
   const out = { ...models }
@@ -96,7 +103,9 @@ export function boxPictures(doc: Doc, box: Pick<Box, 'shotIds'>, declined: Recor
     if (!shot) continue
     let set: ReturnType<typeof shotRefSet> = []
     try { set = shotRefSet(doc, shot, '', declined[id] ?? []) } catch { /* a bare @name with no picture: said elsewhere */ }
-    for (const { ref } of set) {
+    // What the box asks for: the candidates ride beside the pictures (JobInput.offered) and never count against them
+    // (features/pt-claude-picks.clan).
+    for (const { ref } of set.filter((x) => x.from !== 'offered')) {
       if (named.some((x) => x.id === ref.id)) continue
       named.push({ kind: ref.role === 'character' ? 'character' : 'other', id: ref.id, sha: ref.asset, label: `@${ref.key} · ${ref.variant}` })
     }

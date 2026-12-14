@@ -18,7 +18,7 @@
 import { crewFor, newUlidId } from '../../../clan-store/src'
 import type {
   Answer, AnswerConflict, AssetRef, CameraMovement, CameraSize, Config, ContractError, CrewId, InputMime, Job, JobAnswer, JobRequest,
-  Continuity, DocumentExcerpt, EditPlan, JobShot, JobState, Key, LibraryEntry, LibraryIndex, LibraryPublish, LogEntry, Me, Output, PlannedShot, Question, Write,
+  Continuity, DocumentExcerpt, EditPlan, MediaRead, JobShot, JobState, Key, LibraryEntry, LibraryIndex, LibraryPublish, LogEntry, Me, Output, PlannedShot, Question, Write,
 } from '../contracts/types'
 import { looksIn } from '../jobs/looks'
 import type { CheckInput, PictureCheck } from '../contracts/types'
@@ -28,6 +28,7 @@ import { quotaClassOf, SPEND_POLICY } from '../contracts/load'
 import { getBlob, putBlob } from '../lib/blobs'
 import { resolveQuality, sizeLabel } from '../capabilities'
 import { hexOf } from '../lib/hash'
+import { countFits, countRefusal } from '../lib/shots'
 import { mockFrameEdit, mockRecasts, recastQuestion } from '../jobs/frameWords'
 import type { DelayerResult, LayerKind, LayerRead } from '../layers/types'
 import { lineCapMin, smallOnSize, type MasterStack } from '../campaign/relayout'
@@ -86,6 +87,8 @@ interface LedgerItem {
     state: JobState; outputs?: Output[]; shots?: PlannedShot[]; writes?: Write[]; error?: ContractError; at: number; handoff?: Job['handoff']; sizePlan?: Job['sizePlan']; resize?: Job['resize']
     /** features/claude-layer.clan: a shot list's continuity sheet, an edit plan, a document's excerpt. */
     continuity?: Continuity; editPlan?: EditPlan; excerpt?: DocumentExcerpt
+    /** features/pt-media-inputs.clan: a media file's read (no stills here: the mock has no ffmpeg). */
+    media?: MediaRead
     /** features/delayering.clan: a split's layers, and after the read step their names. */
     layers?: DelayerResult
     /** features/pt-producer.clan: a picture check's answer. */
@@ -200,11 +203,12 @@ export function planPieces(script: string, existing: ExistingShot[], targetS: nu
  * picks a variant only when the moment needs one). A re-plan (`existing`, the shots the request sent)
  * keeps the shots whose words are still in the script, by id and camera, so the web merges by id; the
  * new words come after them. */
-export function mockShotList(script: string, targetS: number, names: string[] = [], existing: ExistingShot[] = []): PlannedShot[] {
+export function mockShotList(script: string, targetS: number, names: string[] = [], existing: ExistingShot[] = [], count?: number): PlannedShot[] {
   const keys = names.filter((n) => n.endsWith('_front')).map((n) => n.split('_')[0])
   names = [...keys, ...names.filter((n) => !keys.includes(n.split('_')[0]))]
-  const { kept, pieces } = planPieces(script, existing, targetS)
+  let { kept, pieces } = planPieces(script, existing, targetS)
   if (!kept.length && !pieces.length) pieces.push({ text: 'Our hero looks at the camera.' })
+  if (count) ({ kept, pieces } = toCount(kept, pieces, count))
   const n = Math.min(24, kept.length + pieces.length)
   const base = Math.floor(targetS / n)
   const extra = targetS - base * n
@@ -232,6 +236,28 @@ export function mockShotList(script: string, targetS: number, names: string[] = 
       beats,
     }
   })
+}
+
+/** An exact number of shots (features/pt-step-controls.clan), as the relay's passthrough plans it: the shots already
+ *  there first, then the new words, neighbours sharing a shot when there are too many, the last moment from another
+ *  angle when there are too few. */
+function toCount<K, P extends { text: string; heading?: string }>(kept: K[], pieces: P[], count: number): { kept: K[]; pieces: P[] } {
+  kept = kept.slice(0, count)
+  const room = count - kept.length
+  if (room <= 0) return { kept, pieces: [] }
+  if (!pieces.length) pieces = [{ text: 'Our hero looks at the camera.' } as P]
+  if (pieces.length > room) {
+    const size = Math.floor(pieces.length / room), extra = pieces.length % room
+    const out: P[] = []
+    for (let g = 0, at = 0; g < room; g++) {
+      const take = pieces.slice(at, at + size + (g < extra ? 1 : 0))
+      at += take.length
+      out.push({ ...take[0], text: take.map((x) => x.text).join(' ') })
+    }
+    return { kept, pieces: out }
+  }
+  const more = Array.from({ length: room - pieces.length }, (_, i) => ({ ...pieces[i % pieces.length], text: `Another angle: ${pieces[i % pieces.length].text}` }))
+  return { kept, pieces: [...pieces, ...more] }
 }
 
 /** The mock's question: a nudge with two options, the first recommended. Its id is minted here, like the relay's. */
@@ -323,7 +349,12 @@ export class MockRelay implements Relay {
     // Skye switched off, as an older relay or an agency whose text may not go to the model answers.
     if (req.op === 'write' && this.opts.writeOff) throw new RelayError({ code: 'capability_missing', message: "The Script agent isn't available here yet.", retryable: false }, 422)
     // A read needs its file, as the relay's create_job refuses one without (features/claude-layer.clan).
-    if (req.op === 'read' && !req.input.document) throw new RelayError({ code: 'invalid_input', message: 'A read needs the file to read.', retryable: false }, 400)
+    if (req.op === 'read' && !req.input.document && req.input.media?.length !== 1) throw new RelayError({ code: 'invalid_input', message: 'A read needs the file to read.', retryable: false }, 400)
+    if (req.op === 'shot_list' && req.input.shotCount) {
+      // A count that cannot fit the length is refused before anything runs, as the relay does (relay/shotfit.py).
+      const fit = countFits(req.input.shotCount, req.input.targetS ?? 10)
+      if (!fit.ok) throw new RelayError({ code: 'invalid_input', message: countRefusal(fit).replace(/^./, (c) => c.toUpperCase()), retryable: false }, 400)
+    }
     // A split names its picture, a read a finished split (the relay's _check_delayer; features/delayering.clan).
     if (req.op === 'delayer' && !this.ledger.has(req.jobId)) {
       const dl = req.input.delayer
@@ -484,7 +515,11 @@ export class MockRelay implements Relay {
         } else if (req.op === 'shot_list') {
           const names = (req.input.refs ?? []).flatMap((r) => (r.name ? [r.name] : []))
           const continuity = mockContinuity(`${req.input.script ?? ''}\n${req.input.text ?? ''}`)
-          item.done = { state: 'completed', at: this.opts.now(), shots: mockShotList(req.input.script ?? '', req.input.targetS ?? 10, names, req.input.shots ?? []), outputs: [], ...(continuity ? { continuity } : {}) }
+          item.done = { state: 'completed', at: this.opts.now(), shots: mockShotList(req.input.script ?? '', req.input.targetS ?? 10, names, req.input.shots ?? [], req.input.shotCount), outputs: [], ...(continuity ? { continuity } : {}) }
+        } else if (req.op === 'read' && req.input.media?.length) {
+          // Nell reads a media file (features/pt-media-inputs.clan): a canned card for a video, nothing for an audio file.
+          const m = req.input.media[0]
+          item.done = { state: 'completed', at: this.opts.now(), outputs: [], media: { kind: m.kind, durationS: m.durationS, stills: [], ...(m.kind === 'video' ? { card: `Mock card of ${m.fileName}: what happens, the camera, the pace and the look, in a few lines.` } : {}) } }
         } else if (req.op === 'read' && req.input.document) {
           // Nell reads the file: a canned excerpt (the relay's docread; a text file is read in the browser, never here).
           item.done = { state: 'completed', at: this.opts.now(), outputs: [], excerpt: { text: `Mock excerpt of ${req.input.document.fileName}: the product, the audience and the mandatories, in a few lines.`, pages: 3 } }
@@ -638,6 +673,7 @@ export class MockRelay implements Relay {
     if (item.done?.continuity) job.continuity = item.done.continuity
     if (item.done?.editPlan) job.editPlan = item.done.editPlan
     if (item.done?.excerpt) job.excerpt = item.done.excerpt
+    if (item.done?.media) job.media = item.done.media
     if (item.done?.layers) job.layers = item.done.layers
     if (item.done?.writes) job.writes = item.done.writes
     if (item.done?.check) job.check = item.done.check

@@ -77,11 +77,20 @@ export const reasonWords = (codes: readonly string[]) =>
 export const EVIDENCE_TYPES = '.eml,.pdf,message/rfc822,application/pdf'
 export const isEvidenceFile = (name: string) => /\.(eml|pdf)$/i.test(name)
 
-/** "Mary" from "Mary Kelly"; the client, when no name is typed yet. */
+/** Words that say a name is a team, a company or a test account, not a person ("Simulated Rolex UAT client (not Rolex)"). */
+const NOT_A_PERSON = /\b(client|clients|team|agency|marketing|brand|group|board|company|ltd|limited|inc|llc|plc|uat|test|simulated|department|office|studio|the)\b/i
+
+/** "Mary" from "Mary Kelly"; the client, when no name is typed yet. A name that is not a person's (a team, a company,
+ *  a test account: brackets, digits, more than three words, or a word like "client") is said whole: its first word is
+ *  nobody's first name (UAT 2026-12-14: "Simulated accepted the whole brief"). */
 export function firstName(name: string): string {
+  const n = name.trim()
   // A record whose client is only "Client" or "The client" names nobody.
-  if (/^(the )?client$/i.test(name.trim())) return ''
-  return name.trim().split(/\s+/)[0] || ''
+  if (/^(the )?client$/i.test(n)) return ''
+  const words = n.split(/\s+/).filter(Boolean)
+  if (!words.length) return ''
+  if (words.length > 3 || /[()[\]\d@&/]/.test(n) || NOT_A_PERSON.test(n)) return n
+  return words[0]
 }
 const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const whose = (name: string) => (firstName(name) ? `${firstName(name)}’s` : 'the client’s')

@@ -1,6 +1,5 @@
-"""Fixtures for the brand tests: a PDF made in memory, a zip, the recorded model outputs (recorded/brand/*.json: the answers the model
-gives for the Tidewell sample, as the schemas of brand/identify.py and brand/build.py shape them), and a writer that records what
-the job sent the host, shaped by docs/contracts/brand-clan.md section 5. Nothing here calls a model or the network."""
+"""Fixtures for the brand tests: a PDF made in memory, a zip, and the recorded model outputs (recorded/brand/*.json: the answers the model
+gives for the Tidewell sample, as the schemas of brand/identify.py and brand/build.py shape them). Nothing here calls a model or the network."""
 
 import io
 import json
@@ -84,32 +83,3 @@ def make_zip(files: dict) -> bytes:
         for k, v in files.items():
             z.writestr(k, v)
     return b.getvalue()
-
-
-class FakeWriter:
-    """What the job sends the host, recorded; shaped by docs/contracts/brand-clan.md section 5 and 7. `refuse` makes a call fail the way the host does."""
-
-    def __init__(self, refuse=None, rename=False):
-        self.calls, self.refuse, self.rename = [], refuse, rename
-
-    def _go(self, op, *a):
-        from napkin.brand.writer import HostWriteError
-        self.calls.append((op, *a))
-        if self.refuse == op:
-            raise HostWriteError(409, "changed while you were editing")
-
-    def create(self, client, body):
-        self._go("create", client, body)
-        return {"document_id": "bc-doc-1", "path": "agency/tidewell/brand-original.clan", "version": 1, "name": body["name"]}
-
-    def put_asset(self, doc, name, data, media_type):
-        from napkin.brand.writer import asset_path
-        self._go("asset.put", doc, name, media_type, len(data))
-        return asset_path(name, data) + ("x" if self.rename else "")
-
-    def proposal_set(self, doc, body):
-        self._go("proposal.set", doc, body)
-        return {"document_id": "bc-doc-1", "path": doc, "version": 1, "pending": {"from_version": 1}}
-
-    def ops(self):
-        return [c[0] for c in self.calls]

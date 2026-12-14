@@ -23,7 +23,6 @@ import { putBlobAs } from '../lib/blobs'
 import { ensureVideoPosters } from '../lib/videoPoster'
 import { newId, ulid } from '../lib/ulid'
 import { purposeInputs, purposeNode, purposeOf, purposeWords } from '../model/purpose'
-import { withLinkedText } from './linkedText'
 import { flagsOf, recordBriefFlags, withBrief } from '../brief/model'
 import { onePictureOnce } from './onePicture'
 import { withContext, type BrandChoice } from './context'
@@ -253,17 +252,17 @@ export class JobRunner {
     input = onePictureOnce(input)
     if (this.unstarted.delete(jobId)) this.emit()
     const node = extras.node ?? purposeNode(d, purpose, jobId)
-    // The texts linked into the node are its input words (features/canvas-text.clan).
+    // The selection a canvas Generate is made from: its links are read as the node's (features/claude-layer.clan item 1).
     const from = extras.scopeFrom ?? []
     // A picture check sends its check and nothing else (features/pt-producer.clan): the relay reads the cards itself.
     const plain = !!input.check
     const bare = plain || !!extras.lookOnly
-    const linked = bare ? { input, rows: [] } : withLinkedText(d, op, node, input, from)
-    input = linked.input
     // The brief in the node's scope, its spine only (features/brief-node.clan).
     const briefed = bare ? { input, rows: [] } : withBrief(d, op, extras.briefFrom ?? node, input, from)
     input = briefed.input
-    // The project's brand rules and the documents linked in (features/pt-dex-context.clan).
+    // The project's brand rules, the notes and documents linked in (features/pt-dex-context.clan): a linked note goes here
+    // as direction, never onto input.text (features/pt-context-budgets.clan). A look-only job (the Producer's reference
+    // pictures, features/pt-producer.clan) keeps only the look; a picture check sends nothing.
     const contexted = plain ? { input, rows: [] } : lookOf(withContext(d, op, node, input, extras.brand, extras.context, from), !!extras.lookOnly)
     input = contexted.input
     const words = purposeWords(purpose)
@@ -299,7 +298,7 @@ export class JobRunner {
       input_hashes: [...hashes],
       created_at: new Date().toISOString(),
     }
-    const rows = [...purposeInputs(purpose), ...inputRows(input), ...linked.rows, ...briefed.rows, ...contexted.rows].slice(0, 32)
+    const rows = [...purposeInputs(purpose), ...inputRows(input), ...briefed.rows, ...contexted.rows].slice(0, 32)
     if (rows.length) entry.inputs = rows
     if (input.text) entry.text = input.text
     if (input.chips?.length) entry.chips = input.chips
@@ -322,9 +321,15 @@ export class JobRunner {
     // reload 0.7 s after a Fill lost job_01M7PW4R0B9WS5SRBNSASF7RMA: paid at the relay, never in the document.
     // Everything written so far (this job, and the row or placeholder the caller put in first) lands now.
     await this.durable()
+    // A job sent is a save moment (UAT 2026-12-12, #53: the Storyboard node Plan shots made was lost with the tab closed while
+    // the Director agent planned): the session posts the server copy soon, the node and this job in it.
+    try { this.onSubmitted?.(jobId) } catch (e) { console.warn('could not ask for a save', e) }
     await this.send(request)
     return jobId
   }
+
+  /** Called once a job is written down, before it is sent (projects/session.ts: a save moment). */
+  onSubmitted?: (jobId: string) => void
 
   /** Write the document and the UI state now. A store that refuses never stops the send: the person asked. */
   private async durable() {

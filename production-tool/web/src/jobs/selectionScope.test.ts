@@ -9,7 +9,6 @@ import { newBrandClan } from '../brandClan/model'
 import { withBrief } from '../brief/model'
 import { briefTrayRow } from '../stages/trayScope'
 import { brandRows, withContext } from './context'
-import { withLinkedText } from './linkedText'
 
 const ad = loadJson<ProductionDocument>('examples/document.ad.json')
 const briefs = loadJson<ProductionDocument>('examples/document.briefs.json')
@@ -60,14 +59,16 @@ describe('a canvas Generate reads what is linked into the selection (item 1)', (
     expect(brandRows(d, 'generate', JOB, { text: 'x' }, {}, [PIC, PIC2]).some((r) => r.key)).toBe(false)
   })
 
-  it('a note linked to a selected picture reaches input.text, with its row', () => {
+  it('a note linked to a selected picture reaches the context as a linked note, with its row', () => {
     const d = structuredClone(ad)
     d.texts = { text_01K7A0000000000000000000N1: { id: 'text_01K7A0000000000000000000N1', v: 1, field_v: {}, node: 'el_n', words: 'Keep the bench in shot.' } } as never
     const d2 = withLinks(d, link({ kind: 'text', id: 'text_01K7A0000000000000000000N1' }, PIC, 'note'))
-    expect(withLinkedText(d2, 'generate', JOB, { text: 'a park' }).input.text).toBe('a park')
-    const { input, rows } = withLinkedText(d2, 'generate', JOB, { text: 'a park' }, [PIC])
-    expect(input.text).toContain('Keep the bench in shot.')
-    expect(rows).toEqual([expect.objectContaining({ kind: 'text', ref: 'text_01K7A0000000000000000000N1', used_as: 'note' })])
+    const notes = (r: ReturnType<typeof withContext>) => (r.input.context ?? []).filter((c) => c.kind === 'note')
+    expect(notes(withContext(d2, 'generate', JOB, { text: 'a park' }))).toEqual([])
+    const out = withContext(d2, 'generate', JOB, { text: 'a park' }, {}, [], [PIC])
+    expect(out.input.text).toBe('a park') // the person's own words only (features/pt-context-budgets.clan)
+    expect(notes(out)).toEqual([{ kind: 'note', title: 'Linked note', text: 'Keep the bench in shot.' }])
+    expect(out.rows).toContainEqual(expect.objectContaining({ kind: 'text', ref: 'text_01K7A0000000000000000000N1', used_as: 'note' }))
   })
 
   it('a document with an excerpt linked to the selection reaches the context as background', () => {

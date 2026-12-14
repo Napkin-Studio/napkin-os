@@ -12,14 +12,16 @@ import { useConfig, useDoc, useJobsTick, useServices, useUi } from '../app/conte
 import { autoOffered, choiceToSend, modelChoicesFor, startModelName, type ModelPickValue } from '../capabilities'
 import type { ClipQuality, ModelChoice } from '../contracts/types'
 import { cameraLabel } from '../jobs/frameEdit'
-import { plainWords } from '../jobs/producer'
+import { openStep, plainWords, stepControlsOn } from '../jobs/producer'
+import { decidesOn, setDecides } from '../jobs/decides'
+import { updateDoc } from '../doc/store'
 import type { FollowItem } from '../doc/ui'
 import { selectedTake, shotQuality } from '../jobs/clips'
 import { beginFollow, cancelFollow, followState, makeAwaited, planWords, restAsTheyAre } from '../jobs/follow'
 import { selectedFrame } from '../jobs/frames'
 import { frameStale } from '../jobs/stale'
 import { ctxReader, jobCtx } from '../jobs/runner'
-import { shotFrameAsset, shotNumber, shotsOf } from '../model/selectors'
+import { mainVideo, shotFrameAsset, shotNumber, shotsOf } from '../model/selectors'
 import { AgentFigure } from './agents/AgentFigure'
 import { behindLabel } from './behind'
 import { useBlobUrl } from './hooks'
@@ -119,12 +121,17 @@ function Plan({ onMinimise }: { onMinimise: () => void }) {
     }),
     ...shots.filter((s) => plan.clips.includes(s.id)).map((s) => ({
       key: `c:${s.id}`, what: `Clip ${shotNumber(doc, s.id)}`, camera: camera(s.id), words: plainWords(doc, s.action ?? ''), model: clipModel, thumb: shotFrameAsset(doc, s),
-      why: plan.frames.includes(s.id) ? 'after its new frame' : selectedTake(doc, s.id) ? 'a new take' : undefined,
+      why: plan.frames.includes(s.id) ? 'after its new frame' : !selectedFrame(doc, s.id) && run.fromWords ? 'from words: no frame' : selectedTake(doc, s.id) ? 'a new take' : undefined,
     })),
   ]
   const clipsOnly = !plan.frames.length && plan.clips.length > 0
+  // The step controls (features/pt-step-controls.clan): the Film's switch, off here (on, Make clips opens the step's run).
+  const film = mainVideo(doc)
+  const steps = stepControlsOn(config) && clipsOnly && !!film && !decidesOn(doc, 'video', film.id)
   const n = rows.length
   const total = shots.filter((s) => plan.clips.includes(s.id)).reduce((a, s) => a + s.duration_s, 0)
+  // Counted before Start (owner 2026-12-12): the shots with no frame, filmed from their words and linked pictures.
+  const fromWords = run.fromWords ? shots.filter((s) => plan.clips.includes(s.id) && !selectedFrame(doc, s.id)).map((s) => shotNumber(doc, s.id)) : []
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true)
     setError(null)
@@ -145,6 +152,20 @@ function Plan({ onMinimise }: { onMinimise: () => void }) {
         <span className="spacer" />
         <button className="btn xs icon ghost" onClick={onMinimise} aria-label="Minimise" title="Minimise: nothing is made until you start">–</button>
       </div>
+      {steps && film && (
+        // The video step's Claude decides before Start (features/pt-step-controls.clan; mock film-off): on here, this box
+        // closes and the step's own run opens (what each clip needs, then the clips on Claude's model per clip).
+        <div className="pb-switch">
+          <button type="button" role="switch" className="pt-switch" aria-checked="false" aria-labelledby="ub-decides" disabled={busy}
+            title="Turn on: Claude makes what each clip needs and picks each clip's model" onClick={() => act(async () => {
+              await cancelFollow(deps)
+              await updateDoc(docStore, (d) => setDecides(d, 'video', film.id, true), 'turn Claude decides on')
+              openStep(deps, 'video', film.id)
+            })} />
+          <span><b id="ub-decides">Claude decides</b><small>Off: clips from what is there and linked. Nothing else is made.</small></span>
+        </div>
+      )}
+      {fromWords.length > 0 && <p className="ub-intro ub-words" role="note"><b>{fromWords.length === 1 ? `Shot ${fromWords[0]} has no frame` : `Shots ${fromWords.join(', ')} have no frame`}</b>, so {fromWords.length === 1 ? 'it is' : 'they are'} filmed from {fromWords.length === 1 ? 'its' : 'their'} words and linked pictures.</p>}
       <p className="ub-intro">{clipsOnly ? 'Each shot is filmed from its frame, one after the other.' : 'One at a time, in this order.'} Each starts on the model shown; to change one, choose {clipsOnly ? 'Ask me at each clip' : 'Ask me at each one'}.</p>
       {/* More than three: compact rows, so five fit at 800 px and more scroll in view (live round 4: five were cut off). */}
       <ol className={`ub-plan ${rows.length > 3 ? 'compact' : ''}`}>

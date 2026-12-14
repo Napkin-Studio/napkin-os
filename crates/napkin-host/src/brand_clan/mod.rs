@@ -17,6 +17,9 @@
 //! network: wasm32-clean.
 
 mod diff;
+mod settle;
+
+pub use settle::settle_build;
 
 use clan_sdk::{
     hash::sha256_prefixed, AgentOutput, ClanFile, DecisionEntry, PackOptions, MANIFEST_PATH,
@@ -39,6 +42,17 @@ const DATA: &str = "shared/data.yaml";
 const STATE: &str = "app/brand/state.yaml";
 const SCHEMA: &str = "agent/output-schema.json";
 const ASSETS: &str = "human/assets/";
+/// The decision key naming the brand_build job that made a write (`settle`).
+const JOB: &str = "job";
+
+/// The job a build's write names (`input.job`), if any.
+fn job_of(input: &Value) -> Option<String> {
+    input
+        .get(JOB)
+        .and_then(Value::as_str)
+        .filter(|j| !j.is_empty() && j.len() <= 128)
+        .map(str::to_string)
+}
 
 /// What a call answers: JSON, or a file's bytes.
 pub enum Reply {
@@ -177,6 +191,9 @@ struct Write {
     rationale: String,
     pinned: bool,
     fields: Vec<String>,
+    /// The brand_build job that made this write, named on its decision so the
+    /// same job's result is saved once (`settle`, features/brand-build-host-save.clan).
+    job: Option<String>,
 }
 
 /// The change that makes `w` true on `doc`: one `pack` (schema-checked data,
@@ -194,7 +211,7 @@ fn change_for(ctx: &Ctx, doc: &Document, w: Write) -> HostResult<(Change, ClanFi
     if let Some((n, v)) = &w.version {
         extra.push((version_path(*n), to_yaml(v)?));
     }
-    let entry: DecisionEntry = edit::attribute(
+    let mut entry: DecisionEntry = edit::attribute(
         ctx,
         ctx.actor.as_str(),
         w.action,
@@ -202,6 +219,9 @@ fn change_for(ctx: &Ctx, doc: &Document, w: Write) -> HostResult<(Change, ClanFi
         w.pinned,
         Some(w.fields),
     );
+    if let (Some(job), Some(t)) = (w.job, entry.typed.as_mut()) {
+        t.extra.insert(JOB.into(), job.into());
+    }
     let out = AgentOutput {
         mode: "data-update".into(),
         structured: data,
@@ -764,6 +784,7 @@ fn create(store: &dyn DocStore, ctx: &Ctx, client_id: &str, input: &Value) -> Ho
     let doc = Document::from_bytes(made.doc.clone(), made.bytes.clone())?;
     let _ = blank;
     let w = Write {
+        job: job_of(input),
         data: Some(data.clone()),
         state: (Value::Null, Value::Null),
         version: Some((1, data)),
@@ -848,6 +869,7 @@ fn draft_save(store: &dyn DocStore, ctx: &Ctx, path: &str, input: &Value) -> Hos
                 ctx,
                 &doc,
                 Write {
+                    job: None,
                     data: None,
                     state: (Value::Null, pending),
                     version: None,
@@ -892,6 +914,7 @@ fn draft_save(store: &dyn DocStore, ctx: &Ctx, path: &str, input: &Value) -> Hos
         ctx,
         &doc,
         Write {
+            job: None,
             data: None,
             state: (new_draft, pending),
             version: None,
@@ -951,6 +974,7 @@ fn draft_start(store: &dyn DocStore, ctx: &Ctx, path: &str, input: &Value) -> Ho
         ctx,
         &doc,
         Write {
+            job: None,
             data: None,
             state: (d, pending),
             version: None,
@@ -973,6 +997,7 @@ fn draft_discard(store: &dyn DocStore, ctx: &Ctx, path: &str) -> HostResult<Valu
             ctx,
             &doc,
             Write {
+                job: None,
                 data: None,
                 state: (Value::Null, pending),
                 version: None,
@@ -1053,6 +1078,7 @@ fn publish(store: &dyn DocStore, ctx: &Ctx, path: &str, input: &Value) -> HostRe
         ctx,
         &doc,
         Write {
+            job: None,
             data: Some(data.clone()),
             state: (Value::Null, pending),
             version: Some((n, data)),
@@ -1085,7 +1111,7 @@ fn proposal_set(store: &dyn DocStore, ctx: &Ctx, path: &str, input: &Value) -> H
             "a proposal comes from a build or an upload",
         ));
     }
-    let cand = candidate_of(input)?;
+    let cand = diff::reconcile(&bible_of(&published), &candidate_of(input)?);
     let at = now();
     let mut merged = merge_proposal(&bible_of(&published), &cand);
     let source = input.get("source").filter(|s| s.is_object());
@@ -1112,6 +1138,7 @@ fn proposal_set(store: &dyn DocStore, ctx: &Ctx, path: &str, input: &Value) -> H
         ctx,
         &doc,
         Write {
+            job: job_of(input),
             data: None,
             state: (draft, pending),
             version: None,
@@ -1199,6 +1226,7 @@ fn proposal_accept(
         ctx,
         &doc,
         Write {
+            job: None,
             data: Some(data.clone()),
             state: (draft, Value::Null),
             version: Some((n, data)),
@@ -1225,6 +1253,7 @@ fn proposal_keep(store: &dyn DocStore, ctx: &Ctx, path: &str) -> HostResult<Valu
             ctx,
             &doc,
             Write {
+                job: None,
                 data: None,
                 state: (draft, Value::Null),
                 version: None,

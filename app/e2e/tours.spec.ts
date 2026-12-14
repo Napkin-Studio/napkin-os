@@ -69,8 +69,12 @@ test.describe('tours on', () => {
     await expect(label(page)).toHaveText('STEP 3 OF 11')
     await page.getByTestId('tour-next').click()
     await expect(label(page)).toHaveText('STEP 4 OF 11')
-    await expect(page.getByTestId('tour-picture')).toBeVisible()
+    // No still is served here (public/tours/stills is empty): the picture is dropped, never an empty box over the page,
+    // and the bubble waits in the middle of the dimmed page.
     await expect(page.getByTestId('tour-bubble')).toHaveAttribute('data-live', 'false')
+    await expect(page.getByTestId('tour-bubble')).toHaveAttribute('data-side', 'center')
+    await expect(page.getByTestId('tour-picture')).toHaveCount(0)
+    await expect(page.getByTestId('client-circle').first()).toBeVisible()
 
     // Back, with a click on the spotlight meaning Next.
     await page.getByTestId('tour-back').click()
@@ -118,6 +122,25 @@ test.describe('tours on', () => {
       await page.getByTestId('tour-next').click()
     }
     await expect(page.getByTestId('tour-toast')).toHaveText('That’s the tour. Click Help (bottom right) anytime to see it again.')
+  })
+
+  test('a picture shows once it has loaded, with its highlight', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    // A still served for every picture (1x1 PNG; browsers read it whatever the name says).
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64')
+    await page.route('**/tours/stills/*.jpg', r => r.fulfill({ status: 200, contentType: 'image/png', body: png }))
+    await seedClients(page, 2)
+    await page.goto('/#clients')
+    // A new person: the welcome card offers itself.
+    await page.getByTestId('tour-card').getByRole('button', { name: 'Show me around' }).click()
+    await expect(label(page)).toHaveText('STEP 2 OF 11')
+    await page.getByTestId('tour-next').click()
+    await page.getByTestId('tour-next').click()
+    await expect(label(page)).toHaveText('STEP 4 OF 11')
+    await expect(page.getByTestId('tour-picture')).toBeVisible()
+    await expect(page.getByTestId('tour-picture')).not.toHaveAttribute('data-loading', /.*/)
+    await expect(page.getByTestId('tour-spot')).toBeVisible()
+    await expect(page.getByTestId('tour-bubble')).toHaveAttribute('data-live', 'false')
   })
 
   test('a tool: the intro once, live and chapter steps, ✓ Done kept after reload, and no second intro in another browser', async ({ page, browser }) => {
@@ -200,7 +223,8 @@ test.describe('tours on', () => {
     await page.getByTestId('tour-help').click()
     await page.getByTestId('tour-menu-quick').click()
     await expect(label(page)).toHaveText('STEP 1 OF 11') // "Start a brief": its button is on another screen, so a picture
-    await expect(page.getByTestId('tour-picture')).toBeVisible()
+    await expect(page.getByTestId('tour-bubble')).toHaveAttribute('data-live', 'false')
+    await expect(page.getByTestId('tour-picture')).toHaveCount(0) // none served: the page stays, dimmed
     await page.getByTestId('tour-next').click()
     await expect(page.getByTestId('tour-bubble')).toContainText('Write the ask')
     await expect(page.getByTestId('tour-bubble')).toHaveAttribute('data-live', 'true')

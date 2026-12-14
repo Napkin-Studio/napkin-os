@@ -9,7 +9,7 @@
 // answers and prompt (`/story/row`) and a part's history (`/story/part`) are
 // read when opened.
 
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { Host, StoryPartDetail, StoryRow, StoryRowDetail, StoryView } from '../../../host'
 import { LogoSpinner } from '../../../brand/LogoSpinner'
 import {
@@ -31,9 +31,11 @@ interface Props {
   onShow?: (path: string) => void
   /** A story already in hand (tests, a page that read it): shown until the host's answer comes. */
   initial?: StoryView
+  /** A decision to open at (features/portals-update-feedback.clan): the row that holds it is scrolled to and opened. */
+  focusRow?: string
 }
 
-export function StoryViews({ source, noun, version, onShow, initial }: Props) {
+export function StoryViews({ source, noun, version, onShow, initial, focusRow }: Props) {
   const [story, setStory] = useState<StoryView | null>(initial ?? null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
@@ -63,7 +65,7 @@ export function StoryViews({ source, noun, version, onShow, initial }: Props) {
           <button key={k} type="button" role="tab" data-st-tab={k} aria-selected={now === k} onClick={() => setTab(k)}>{label}</button>
         ))}
       </div>
-      {now === 'happened' && <Happened source={source} story={story} noun={noun} onShow={onShow} onParts={() => setTab('parts')} onLinked={() => setTab('linked')} />}
+      {now === 'happened' && <Happened source={source} story={story} noun={noun} focusRow={focusRow} onShow={onShow} onParts={() => setTab('parts')} onLinked={() => setTab('linked')} />}
       {now === 'parts' && <Parts source={source} story={story} noun={noun} />}
       {now === 'linked' && <Linked story={story} noun={noun} />}
       {now === 'cost' && story.cost && <Cost story={story} />}
@@ -71,8 +73,8 @@ export function StoryViews({ source, noun, version, onShow, initial }: Props) {
   )
 }
 
-function Happened({ source, story, noun, onShow, onParts, onLinked }: {
-  source: StorySource; story: StoryView; noun: string; onShow?: (path: string) => void; onParts: () => void; onLinked: () => void
+function Happened({ source, story, noun, focusRow, onShow, onParts, onLinked }: {
+  source: StorySource; story: StoryView; noun: string; focusRow?: string; onShow?: (path: string) => void; onParts: () => void; onLinked: () => void
 }) {
   const [who, setWho] = useState<Who>('all')
   const [newest, setNewest] = useState(false)
@@ -101,7 +103,7 @@ function Happened({ source, story, noun, onShow, onParts, onLinked }: {
           <div className="st-day">{g.day}</div>
           <div className="st-list">
             {g.rows.map(({ r, i }) => (
-              <RowItem key={r.id} source={source} row={r} story={story} index={i} noun={noun} onShow={onShow} onParts={onParts} onLinked={onLinked} />
+              <RowItem key={r.id} source={source} row={r} story={story} index={i} noun={noun} focused={r.id === focusRow} onShow={onShow} onParts={onParts} onLinked={onLinked} />
             ))}
           </div>
         </Fragment>
@@ -110,13 +112,19 @@ function Happened({ source, story, noun, onShow, onParts, onLinked }: {
   )
 }
 
-function RowItem({ source, row, story, index, noun, onShow, onParts, onLinked }: {
-  source: StorySource; row: StoryRow; story: StoryView; index: number; noun: string
+function RowItem({ source, row, story, index, noun, focused, onShow, onParts, onLinked }: {
+  source: StorySource; row: StoryRow; story: StoryView; index: number; noun: string; focused?: boolean
   onShow?: (path: string) => void; onParts: () => void; onLinked: () => void
 }) {
   const [open, setOpen] = useState(false)
   const [detail, setDetail] = useState<StoryRowDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const at = useRef<HTMLDivElement | null>(null)
+  // Opened at this row (Portals' "Open the research at these"): bring it into view, once.
+  useEffect(() => {
+    if (!focused) return
+    at.current?.scrollIntoView?.({ block: 'center' })
+  }, [focused])
   const line = lineOf(row, noun, beforeOf(story.rows, index))
   const changed = changedOf(row, story.parts_total)
   const opens = row.n > 1 || !!row.prompt || row.step === 'answer' || row.step === 'used' || row.parts.length > 0
@@ -127,7 +135,7 @@ function RowItem({ source, row, story, index, noun, onShow, onParts, onLinked }:
   }
   const same = row.flags?.includes('same_words')
   return (
-    <div className={`st-item${open ? ' open' : ''}`} data-kind={row.who.kind} data-testid="story-row">
+    <div ref={at} className={`st-item${open ? ' open' : ''}${focused ? ' st-focus' : ''}`} data-kind={row.who.kind} data-testid="story-row" data-row-id={row.id}>
       <button type="button" className="st-head" aria-expanded={opens ? open : undefined} disabled={!opens} onClick={toggle}>
         <span className="st-when">{hhmm(row.at)}</span>
         <span className={`st-av ${row.who.kind}`} aria-hidden>{line.person ? (line.who === 'You' ? 'You' : line.who.slice(0, 2)) : 'AI'}</span>

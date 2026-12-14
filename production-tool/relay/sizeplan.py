@@ -46,6 +46,14 @@ the background layer alone, on a model of the sheet's) and adds to Claude's flag
 under the guide's least cap height (relayout.small_text), saying so in the words. With Claude off or failing, the rules
 re-lay every size that lists relayout: the stack fitted whole, the background covering (layercompose's rule).
 
+Owner, 2026-12-07 (a 160x600 skyscraper re-laid from a landscape scene: three cut-outs stacked on a new sky, a man cut
+flat across the head floating mid-banner, an arrow pointing out of it): size_plan.v6 adds a creative director's rules
+(a frame-cut layer stays on its edges, the story's direction is kept, one hero on a small or extreme size, a scene
+photograph at an extreme change of shape is redrawn, a layer on new ground stands on it), and the relay enforces the
+first: each layer the master's frame cuts (cut_edges, told to Claude as layers[].cut) is kept on those edges of the size
+(keep_cut_edges), Claude's box or the rule's. The rest rests on the prompt: the layer read (layerread.py) gives kinds and
+names, no reliable sign that a master is a scene photograph, so the relay does not overrule a relayout on its own.
+
 UAT 2026-12-07, round 2 (a 96-sheet's one-size plan timed out at about 50 s): the answer is compact. The layers a size
 takes off are a list of ids (relayout.hide), the plan's words at most 40 words, no rationale asked for, and the models
 are weighed only for a size or a background that is redrawn; each layer carries its own aspect so the boxes need no
@@ -71,7 +79,7 @@ import sizeguide
 
 log = logging.getLogger("relay.sizeplan")
 
-PROMPT_VERSION = "size_plan.v5"  # a code constant like cutter.v2: SizePlanner(port, prompt_version=...) rolls back
+PROMPT_VERSION = "size_plan.v6"  # a code constant like cutter.v2: SizePlanner(port, prompt_version=...) rolls back
 PURPOSE = "size_plan"
 PROMPTS = Path(__file__).parent / "prompts"
 SKILL_VERSION = "size_skill.v1"  # the craft skill the planner applies to every size (features/art-director.clan, 2026-12-06)
@@ -323,15 +331,80 @@ def _fitted(layer_box: dict, x: float, y: float, w: float, h: float) -> dict:
     return {"x": round(x + (w - fw) / 2, 2), "y": round(y + (h - fh) / 2, 2), "w": round(fw, 2), "h": round(fh, 2)}
 
 
+# Frame-cut layers (owner 2026-12-07: a 160x600 re-laid from a landscape showed a man cut flat across the head and the
+# legs floating mid-banner): a pictorial layer whose box touches an edge of the master, within EDGE_TOL of that dimension,
+# was cut by the master's frame there. On every relaid size it stays on the same edges (keep_cut_edges). Lettering and
+# logos are left out: their boxes touch an edge only as padding (the small print's box often reaches the bottom).
+EDGE_TOL = 0.005
+CUT_KINDS = ("product", "person", "object", "graphic", "shadow")
+EDGES = ("top", "bottom", "left", "right")
+CUT_MOVED = 0.02  # Claude's box moved more than this share of the size by the rule: said in the words
+CUT_SAID = "The {name} is cut by the master's frame, so it stays on the {edges} of this size."
+CUT_SAID_MANY = "The layers cut by the master's frame stay on the edges it cut them on."
+
+
+def cut_edges(layer: dict, stack: dict | None) -> list[str]:
+    """The edges of the master's frame that cut a layer (top, bottom, left, right), [] for one inside it or not pictorial."""
+    sw, sh = float((stack or {}).get("w") or 0), float((stack or {}).get("h") or 0)
+    b = layer.get("box") or {}
+    if layer.get("kind") not in CUT_KINDS or sw <= 0 or sh <= 0 or not b.get("w") or not b.get("h"):
+        return []
+    tx, ty = EDGE_TOL * sw, EDGE_TOL * sh
+    touches = {"top": b["y"] <= ty, "bottom": b["y"] + b["h"] >= sh - ty,
+               "left": b["x"] <= tx, "right": b["x"] + b["w"] >= sw - tx}
+    return [e for e in EDGES if touches[e]]
+
+
+def keep_cut_edges(box: dict, cut: list[str], W: float, H: float) -> dict:
+    """A layer's box on a W x H size, kept on the edges the master's frame cut it on: cut on one side of an axis, moved to
+    that edge; cut on both (top and bottom, or left and right), scaled round its middle, its shape kept, until it spans
+    the size between them, then moved to cover them both. The other axis keeps its place. A box may run past the size on
+    a cut side: both composers draw it clipped (layercompose.compose_image, web compose.ts)."""
+    if not cut:
+        return box
+    x, y, w, h = (float(box[k]) for k in "xywh")
+    k = 1.0
+    if "top" in cut and "bottom" in cut:
+        k = max(k, H / h)
+    if "left" in cut and "right" in cut:
+        k = max(k, W / w)
+    if k > 1:
+        cx, cy = x + w / 2, y + h / 2
+        w, h = w * k, h * k
+        x, y = cx - w / 2, cy - h / 2
+    if "top" in cut and "bottom" in cut:
+        y = min(0.0, max(H - h, y))
+    elif "top" in cut:
+        y = 0.0
+    elif "bottom" in cut:
+        y = H - h
+    if "left" in cut and "right" in cut:
+        x = min(0.0, max(W - w, x))
+    elif "left" in cut:
+        x = 0.0
+    elif "right" in cut:
+        x = W - w
+    return {"x": round(x, 2), "y": round(y, 2), "w": round(w, 2), "h": round(h, 2)}
+
+
+def _edges_words(cut: list[str]) -> str:
+    names = [e for e in EDGES if e in cut]
+    return (" and ".join(names) if len(names) <= 2 else ", ".join(names[:-1]) + " and " + names[-1]) + \
+        (" edges" if len(names) > 1 else " edge")
+
+
 def settle_relayout(size: dict, answer: dict | None, stack: dict | None, models: dict[str, list[str]], words: str,
                     ) -> tuple[dict, list[str]]:
     """Claude's relayout of one size made safe (or the rule's, with no answer): each placed layer is one of the stack's,
     never the background, fitted in its box at its own shape and turned into the size's delivery pixels, its middle kept
     on the size; the background's method one the agency can run (extend only where it reaches the shape); the lettering
-    too small here, Claude's and the rule's (relayout.small_text). Returns (relayoutPlan, sentences to add to the words)."""
+    too small here, Claude's and the rule's (relayout.small_text). A layer the master's frame cuts (cut_edges) stays on
+    those edges of the size, Claude's box or the rule's (keep_cut_edges). Returns (relayoutPlan, sentences to add to the
+    words)."""
     W, H = int(size["delivery"]["width"]), int(size["delivery"]["height"])
     by_id = {x["id"]: x for x in relayout.layers_of(stack or {})}
     placed: dict = {}
+    moved: list[tuple[dict, list[str]]] = []  # Claude's boxes the edge rule moved far enough to say
     for lid in ((answer or {}).get("hide") or [])[:25]:
         layer = by_id.get(lid) if isinstance(lid, str) else None
         if layer and layer["kind"] != "background":
@@ -355,7 +428,20 @@ def settle_relayout(size: dict, answer: dict | None, stack: dict | None, models:
         cx = min(max(box["x"] + box["w"] / 2, 0), W)
         cy = min(max(box["y"] + box["h"] / 2, 0), H)
         box["x"], box["y"] = round(cx - box["w"] / 2, 2), round(cy - box["h"] / 2, 2)
+        cut = cut_edges(layer, stack)
+        if cut:
+            kept = keep_cut_edges(box, cut, W, H)
+            if max(abs(kept["x"] - box["x"]) / W, abs(kept["y"] - box["y"]) / H, abs(kept["h"] - box["h"]) / H) > CUT_MOVED:
+                moved.append((layer, cut))
+            box = kept
         placed[layer["id"]] = {"box": box}
+    # A cut layer the size does not place goes by the rule (contain), kept on its edges too.
+    for layer in by_id.values():
+        if layer["id"] in placed or not layer["visible"] or len(placed) >= 24:
+            continue
+        cut = cut_edges(layer, stack)
+        if cut:
+            placed[layer["id"]] = {"box": keep_cut_edges(relayout.rule_box(stack, layer, {"w": W, "h": H}), cut, W, H)}
     bg = (answer or {}).get("background") or {}
     method = bg.get("method") if bg.get("method") in BACKGROUNDS else "cover"
     sw, sh = int((stack or {}).get("w") or 1), int((stack or {}).get("h") or 1)
@@ -383,6 +469,9 @@ def settle_relayout(size: dict, answer: dict | None, stack: dict | None, models:
         small += [x for x in relayout.small_text(stack, {"layers": placed}, {"w": W, "h": H}, cap_min) if x not in small]
     out: dict = {"layers": placed, "background": background}
     said: list[str] = []
+    if moved and "cut by the master" not in (words or "").lower():
+        said.append(CUT_SAID.format(name=moved[0][0]["name"].lower(), edges=_edges_words(moved[0][1]))
+                    if len(moved) == 1 else CUT_SAID_MANY)
     if small:
         out["small"] = small[:24]
         if "too small" not in (words or "").lower():
@@ -858,6 +947,9 @@ def layers_payload(stack: dict) -> list[dict]:
                 "box": {"x": round(b["x"] / w, 3), "y": round(b["y"] / h, 3), "w": round(b["w"] / w, 3), "h": round(b["h"] / h, 3)}}
         if x["kind"] != "background" and b["w"] > 0 and b["h"] > 0:
             item["aspect"] = round(b["w"] / b["h"], 2)  # its width over its height in pixels: a box at this shape fits it
+        cut = cut_edges(x, stack)
+        if cut:
+            item["cut"] = cut  # the master's frame cuts it there: the relay keeps it on those edges of every size (v6)
         if x["kind"] == "text":
             if x.get("words"):
                 item["words"] = str(x["words"])[:LAYER_WORDS_MAX]

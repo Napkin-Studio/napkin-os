@@ -27,6 +27,13 @@ import { dismissedTakes, newerTake, notNow, readCut } from './timelineModel'
 import type { CutClip } from './cut'
 import type { Picked } from './Timeline'
 import { undoJoinedTake } from './editOps'
+import { filmTracks } from './tracks'
+
+/** The Booth's crumb on a picked track (mock 08): "Track 1 · vo-take.mp3". */
+function trackWhere(d: Parameters<typeof filmTracks>[0], videoId: string, linkId: string): string {
+  const t = filmTracks(d, videoId).find((x) => x.linkId === linkId)
+  return t ? `Track ${t.n} \u00b7 ${t.fileName}` : ''
+}
 
 
 /** A take is one of a box's takes: its own box, or a box made apart from it. */
@@ -191,7 +198,7 @@ export function RoomBooth({ slot, ...p }: RoomProps) {
   const clipAt = picked?.kind === 'clip' && cut ? cut.v1.findIndex((c) => c.id === picked.id) : -1
   const clip = clipAt >= 0 ? cut!.v1[clipAt] : undefined
   const editWhere = p.change ? 'Change' : clip ? `Clip ${clipAt + 1}${clip.follows?.shotId ? ` · ${shotTitle(doc.shots[clip.follows.shotId], shotNumber(doc, clip.follows.shotId))}` : ''}`
-    : picked?.kind === 'text' ? 'Text' : picked?.kind === 'card' ? 'End card' : ''
+    : picked?.kind === 'text' ? 'Text' : picked?.kind === 'card' ? 'End card' : picked?.kind === 'track' ? trackWhere(doc, data.videoId, picked.id) : ''
   const earned = edit ? !!editWhere : !!box
   return (
     <Booth state={booth} earned={earned}>

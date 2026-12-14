@@ -31,7 +31,7 @@ Implements `production-tool/contracts/relay-api.schema.json`, contract 3
 - The library is shelved: `GET /library/{shelf}`, `GET|POST /library/{shelf}/{key}[/{ver}]`, at
   `tenants/<tenantId>/library/<shelf>/…`; kinds key, brand_kit and format_pack.
 - The director runs its newest bundled prompt (`director/claude.py` PROMPT_VERSION, the newest `prompts/director.v*.md`)
-  unless config.json pins one (`director.promptVersion`: only director.v17 is bundled besides it, for a rollback; a pin
+  unless config.json pins one (`director.promptVersion`: director.v17 to v19 are bundled besides director.v20, for a rollback; a pin
   to a prompt that is not bundled logs a warning and keeps the default); its role lines are written from
   common.schema.json's `refRoleTable` at load. A prompt older than v6 in config.json fails the job loudly.
 

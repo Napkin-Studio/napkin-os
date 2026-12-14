@@ -55,6 +55,14 @@ def plan_problem(plan: dict) -> str | None:
     for t in plan.get("texts") or []:
         if float(t["toS"]) <= float(t["fromS"]):
             return "A text ends before it starts."
+    # Tracks under the film (features/pt-media-inputs.clan, part 3): audio files, each inside the film.
+    for n, t in enumerate(plan.get("tracks") or [], 1):
+        if not str(t["asset"].get("mime") or "").startswith("audio/"):
+            return f"Track {n} is not an audio file."
+        if float(t["outS"]) <= float(t["inS"]):
+            return f"Track {n} ends before it starts."
+        if float(t["startS"]) >= want - EPS or float(t["startS"]) + float(t["outS"]) - float(t["inS"]) > want + 0.05:
+            return f"Track {n} runs past the end of the film. Reload and render again."
     return None
 
 

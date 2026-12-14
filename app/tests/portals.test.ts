@@ -117,6 +117,8 @@ test('a tool outside the shell (Production) reads Made from and Made into from t
   })
   assert.deepEqual(rel.madeInto, [{ id: 'd1', title: 'Refill deck', path: 'ie-napkin-deck-maker-1', appId: 'ie.napkin.deck-maker', noun: null }])
   assert.deepEqual(rel.linked.map(l => [l.id, l.dir, l.changed ?? null]), [['b1', 'in', true], ['k1', 'out', null]])
+  // The host's lock number travels too (UAT 2026-12-11, #39), so Portals can say "locked v2".
+  assert.equal(relatedOf({ upstream: [{ document_id: 'b1', how: 'linked', status: 'current', taken: 1, lock_number: 2 }], downstream: [] }).linked[0].lockNumber, 2)
   // Portals then lists them as it does in the shell: the source first, every deck made from it below.
   const p = portalsOf(input({ tool: 'prod', source: src, madeInto: rel.madeInto, onOpen: noop }))
   assert.equal(p.madeFrom[0].title, 'Copperell Refill · Ideation')

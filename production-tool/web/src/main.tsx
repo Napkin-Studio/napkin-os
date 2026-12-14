@@ -75,6 +75,8 @@ async function boot() {
       if (leaving) for (const fn of s.project.beforeClose) void fn()
       void (s.doc as { flush?: () => Promise<void> }).flush?.()
       void s.ui.flush()
+      // And the server's copy, when this tab changed it (UAT 2026-12-12, #38 and #53): a closed tab lost a new node.
+      void shell.get().session?.hidden()
     }
     void app.flush()
   }

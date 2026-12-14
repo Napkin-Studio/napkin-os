@@ -4,9 +4,11 @@ linked brief, cut to each op's budget, and the Review flags they may answer with
 JobInput.brief carries a Brief node's spine (common.schema.json briefSpine: insight, proposition,
 audience, tone, feel, mandatories, don'ts, format), never the whole brief. Before a model sees it, the
 relay keeps only the parts each op reads, most important first, within that op's character budget:
-a plan or a draft reads most of it; a frame or a clip reads the tone, the feeling and the don'ts in a
-few hundred characters, so a provider prompt never grows past its own budget (director ADD_BUDGET still
-counts every word Dex adds, the brief's included). A job with no brief is passed on exactly as it came.
+a plan or a draft reads all of it; a frame or a clip reads the don'ts, the tone and the feeling in a
+thousand characters or so (common.schema.json opReads, features/pt-context-budgets.clan), and director
+ADD_BUDGET still counts every word Dex adds, the brief's included, so a provider prompt stays short. An op
+that paints (an image or a video) never reads the brief's on-screen copy (an end line, a legal line, a
+super: onscreen.copy_of), except on the end card's shot. A job with no brief is passed on exactly as it came.
 
 `briefFlags`: when what a job makes (a plan, a frame, a clip, a cut, a size) breaks one of the brief's
 mandatories or don'ts, the model still makes it and names the line. It never blocks or asks. The relay
@@ -15,40 +17,33 @@ keeps only flags that quote a line the job was given.
 
 from __future__ import annotations
 
+import json
 import re
 
-# The ops whose model reads the brief (the web sends it on the same ops: web/src/brief/model.ts BRIEF_OPS).
-# generate and region_edit since features/pt-dex-context.clan: a Generate reads the don'ts, the tone and the feeling
-# in a few words; an edit inside a picture only the don'ts (its look is the picture's). A view (the same character
-# turned) reads none.
-BRIEF_OPS = ("write", "shot_list", "generate", "frame", "frame_edit", "region_edit", "clip", "clip_edit", "clip_patch",
-             "cutdown", "resize")
+from contracts_dir import contracts_dir
+import onscreen
+
+# What each op reads of the brief comes from one table in the contracts (common.schema.json opReads; features/
+# pt-context-budgets.clan, owner 2026-12-11), which the web reads too (web/src/brief/model.ts BRIEF_PARTS), so the send
+# tray lists what the relay keeps. Per op: the characters of spine it reads in all, and its parts in priority order
+# (features/pt-film-r1.clan, UAT 2026-11-21: the Script agent's 900 characters went on the proposition, audience, tone,
+# feel and insight, and the end line, a mandatory, and every don't were dropped). The parts before "|" are kept whole
+# first (a list keeps each line that fits); the rest share what is left, each cut at a word to its share. The budgets are
+# generous since pt-context-budgets: a plan reads the whole spine (it holds up to about 3,100 characters), a frame 1,200.
+# A Generate reads the don'ts, the mandatories, the tone and the feeling; an edit inside a picture only the don'ts (its
+# look is the picture's); a view (the same character turned) none. edit_plan is not an op: the edit planner (a
+# region_edit with input.editPlan; relay editplan.py).
+OP_READS: dict = json.loads((contracts_dir() / "common.schema.json").read_text())["$defs"]["opReads"]["const"]
+BUDGET: dict[str, tuple[int, tuple[str, ...]]] = {
+    op: (row["brief"]["chars"], (*row["brief"]["whole"], *(("|", *row["brief"]["share"]) if row["brief"]["share"] else ())))
+    for op, row in OP_READS.items() if "brief" in row
+}
 # Keys of BUDGET that are not ops (the web's BRIEF_OPS lists ops only).
 NOT_OPS = ("edit_plan",)
-
-# Per op: the characters of spine it reads in all, and its parts in priority order (features/pt-film-r1.clan, UAT
-# 2026-11-21: the Script agent's 900 characters went on the proposition, audience, tone, feel and insight, and the
-# end line, a mandatory, and every don't were dropped). The parts before "|" are kept whole first (a list keeps
-# each line that fits); the rest share what is left, each cut at a word to its share.
-BUDGET: dict[str, tuple[int, tuple[str, ...]]] = {
-    "write": (900, ("mandatories", "donts", "proposition", "|", "tone", "feel", "audience", "insight", "format")),
-    "shot_list": (900, ("mandatories", "donts", "proposition", "|", "tone", "feel", "audience", "format", "insight")),
-    # A Generate reads the mandatories too since features/claude-layer.clan (item 6).
-    "generate": (260, ("donts", "mandatories", "|", "tone", "feel")),
-    "frame": (360, ("donts", "|", "tone", "feel", "audience", "mandatories")),
-    "frame_edit": (240, ("donts", "|", "tone", "feel")),
-    "region_edit": (160, ("donts",)),
-    "clip": (300, ("donts", "|", "tone", "feel", "audience")),
-    "clip_edit": (200, ("donts", "|", "tone")),
-    "clip_patch": (160, ("donts", "|", "tone")),
-    "cutdown": (600, ("mandatories", "donts", "proposition", "|", "format", "tone")),
-    # The edit planner (not an op: a region_edit with input.editPlan; relay editplan.py): the don'ts and the
-    # mandatories, which every change of the plan keeps (features/claude-layer.clan).
-    "edit_plan": (300, ("donts", "mandatories")),
-    # The size planner reads the whole spine (owner 2026-12-06, decision B): the most a spine holds (common.schema.json
-    # briefSpine) fits, once per plan call of two sizes.
-    "resize": (3200, ("mandatories", "donts", "proposition", "|", "tone", "feel", "audience", "insight", "format")),
-}
+# The ops whose model reads the brief (the web sends it on the same ops: web/src/brief/model.ts BRIEF_OPS).
+BRIEF_OPS = tuple(op for op in BUDGET if op not in NOT_OPS)
+# The ops that paint (an image or a video): on-screen copy never reaches them, except on an end card (paints_copy).
+PAINTS = frozenset(op for op, row in OP_READS.items() if row.get("paints"))
 LISTS = ("mandatories", "donts")
 MIN_CUT = 40  # a text part is cut at a word only when at least this much room is left
 FLAG_KINDS = {"mandatory": "mandatories", "dont": "donts"}
@@ -113,16 +108,54 @@ def size(spine: dict) -> int:
     return sum(sum(len(x) for x in v) if isinstance(v, list) else len(v) for v in spine.values())
 
 
+def paints_copy(op: str, payload: dict) -> bool:
+    """Whether this job's on-screen copy is taken out: an op that paints (opReads `paints`), unless the job is the end
+    card's (a shot of kind end_card carries the line)."""
+    shot = payload.get("shot") if isinstance(payload.get("shot"), dict) else {}
+    return op in PAINTS and shot.get("kind") != "end_card"
+
+
+def copy_in(op: str, payload: dict) -> list[str]:
+    """The brief's on-screen copy lines (an end line, a legal line, a super, a line to carry), when this job paints:
+    what job_context also takes out of its notes and documents where they quote it. None otherwise."""
+    spine = ((payload.get("brief") or {}).get("spine")) or {}
+    if not spine or not paints_copy(op, payload):
+        return []
+    return [w for w in (onscreen.copy_of(m) for m in onscreen.whole_mandatories(spine.get("mandatories"))) if w]
+
+
+def without_copy(spine: dict) -> dict:
+    """A spine without its on-screen copy (features/pt-context-budgets.clan): each mandatory that is copy goes, and a
+    text part loses a quoted repeat of one; the don'ts stay as they are (a don't is never copy)."""
+    mandatories = onscreen.whole_mandatories(spine.get("mandatories"))
+    words = [w for w in (onscreen.copy_of(m) for m in mandatories) if w]
+    out: dict = {}
+    for part, v in spine.items():
+        if part == "mandatories":
+            kept = [m for m in mandatories if not onscreen.copy_of(m)]
+            if kept:
+                out[part] = kept
+        elif part == "donts" or not isinstance(v, str) or not words:
+            out[part] = v
+        else:
+            said = onscreen.strip_copy(v, words)[0] if v else v
+            if said:
+                out[part] = said
+    return out
+
+
 def for_op(op: str, payload: dict) -> dict:
-    """The job input as the model reads it: the brief cut to this op, or left out on an op that reads none.
-    No brief: the same dict, untouched (the director's input is byte for byte as before)."""
+    """The job input as the model reads it: the brief cut to this op, or left out on an op that reads none. On an op
+    that paints, the brief's on-screen copy goes first (paints_copy). No brief: the same dict, untouched (the director's
+    input is byte for byte as before)."""
     brief = payload.get("brief")
     if not brief:
         return payload
     rest = {k: v for k, v in payload.items() if k != "brief"}
     if op not in BUDGET:
         return rest
-    cut = spine_for(op, brief.get("spine") or {})
+    spine = brief.get("spine") or {}
+    cut = spine_for(op, without_copy(spine) if paints_copy(op, payload) else spine)
     block: dict = {"title": brief.get("title", "Brief"), "spine": cut}
     # A job on a Territories node reads its route too (words, palette, pictures by hash: links, never bytes).
     route = brief.get("route")

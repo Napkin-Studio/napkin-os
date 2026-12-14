@@ -79,6 +79,15 @@ def composed_from(layers: list[dict]) -> str:
 def compose(steps: list[dict], out_w: int, out_h: int, open_asset: Callable[[str], bytes],
             background: Optional[tuple[int, int, int, int]] = None) -> bytes:
     """The steps drawn into an out_w x out_h PNG (transparent where nothing is, unless `background`)."""
+    out = io.BytesIO()
+    compose_image(steps, out_w, out_h, open_asset, background).save(out, format="PNG")
+    return out.getvalue()
+
+
+def compose_image(steps: list[dict], out_w: int, out_h: int, open_asset: Callable[[str], bytes],
+                  background: Optional[tuple[int, int, int, int]] = None) -> Image.Image:
+    """compose() as an RGBA image, before any PNG is written (relayout.py draws the type on it and saves it once).
+    A box past the output's edge is drawn clipped: what is off the canvas is not drawn (paste clips, as drawImage does)."""
     canvas = Image.new("RGBA", (out_w, out_h), background or (0, 0, 0, 0))
     for s in steps:
         w, h = max(1, round(s["w"])), max(1, round(s["h"]))
@@ -95,6 +104,63 @@ def compose(steps: list[dict], out_w: int, out_h: int, open_asset: Callable[[str
         layer = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
         layer.paste(img, (left, top))  # a plain copy onto clear pixels (a mask would square the alpha)
         canvas = Image.alpha_composite(canvas, layer)
-    out = io.BytesIO()
-    canvas.save(out, format="PNG")
-    return out.getvalue()
+    return canvas
+
+
+class AssetCache:
+    """A warm Lambda's layer bytes (features/delayering.clan; owner 2026-12-07: a relaid size fetched every layer, 6-8
+    PNGs up to 2730x1536, from storage on every job): an in-process LRU of fetched bytes keyed by the asset's sha256,
+    under a cap in bytes. Assets are content-addressed, so a hit is the same bytes the store would give; the caller checks
+    the agency holds the asset before it reads it (service._run_relayout), never the cache. Only bytes are kept: decoding
+    a stack took about 0.2 s of a job, against the fetch's 1-12 s and the PNG writes. Thread-safe (the local server)."""
+
+    def __init__(self, cap_bytes: int):
+        import collections
+        import threading
+        self.cap = int(cap_bytes)
+        self.items: "collections.OrderedDict[str, bytes]" = collections.OrderedDict()
+        self.size = 0
+        self.hits = self.misses = 0
+        self.lock = threading.Lock()
+
+    def get(self, sha: str, load: Callable[[str], bytes]) -> bytes:
+        """The asset's bytes: from the cache, else `load(sha)` (kept when it fits under the cap; a failure is not kept)."""
+        with self.lock:
+            data = self.items.get(sha)
+            if data is not None:
+                self.items.move_to_end(sha)
+                self.hits += 1
+                return data
+            self.misses += 1
+        data = load(sha)
+        self.put(sha, data)
+        return data
+
+    def has(self, sha: str) -> bool:
+        with self.lock:
+            return sha in self.items
+
+    def put(self, sha: str, data: bytes) -> None:
+        if not isinstance(data, (bytes, bytearray)) or len(data) > self.cap:
+            return
+        with self.lock:
+            old = self.items.pop(sha, None)
+            if old is not None:
+                self.size -= len(old)
+            self.items[sha] = bytes(data)
+            self.size += len(data)
+            while self.size > self.cap and self.items:
+                _, gone = self.items.popitem(last=False)
+                self.size -= len(gone)
+
+    def clear(self) -> None:
+        with self.lock:
+            self.items.clear()
+            self.size = 0
+
+
+# The relay Lambda has 1024 MB (infra/envs/hackathon variables.tf relay_memory_mb, not 3008), shared with every other op
+# a warm container runs (a render holds one decoded layer, about 17 MB at 2730x1536, and two canvases of at most 2048 px
+# at a time), so the cache keeps at most 192 MB of PNG bytes: several masters' stacks, one set's sizes always hitting.
+# One cache per Relay (service.py), which a warm Lambda keeps between jobs (handler.py builds it once).
+LAYER_CACHE_MB = 192

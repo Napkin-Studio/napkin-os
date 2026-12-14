@@ -18,7 +18,7 @@ import {
   linkInto, nameMadePicture, pictureFromWords, pictureJob, ROLE_MORE, ROLE_PILLS, scriptFromLine, scriptHasWords, scriptOf, storyboardFromLine,
   suggestName, videoFromWords, videoSeconds, frameFromWords,
 } from '../../jobs/prompt'
-import { planOrJoin } from '../../jobs/plan'
+import { countBlocked, planOrJoin } from '../../jobs/plan'
 import { isActive, LOCAL_PERSON } from '../../jobs/runner'
 import { answerScriptVideo, PLAN_FIRST, scriptVideoAsk, scriptVideoQuestion, shotCount } from '../../jobs/scriptVideo'
 import { nameOf } from '../../lib/names'
@@ -224,6 +224,8 @@ function StoryboardStart({ storyboardId, fromScript, fromBrief = false, place, s
     const sid = fromBrief ? undefined : scriptOf(doc, storyboardId)
     const fronts = sid ? keysWithoutFront(doc, services.doc.get(), scriptText(doc, sid)) : []
     const blocked = fronts.length ? new FrontsMissingError(fronts).message : null
+    // A number of shots that cannot be planned (features/pt-step-controls.clan): Plan shots is off, and says why.
+    const counted = countBlocked(doc, storyboardId)
     const line1 = fromBrief ? undefined : storyboardLine(doc, storyboardId)
     return (
       <section className="pstart-card" aria-label="Plan the shots">
@@ -234,8 +236,9 @@ function StoryboardStart({ storyboardId, fromScript, fromBrief = false, place, s
           submit={(w) => void editStoryboardLine(services.doc, storyboardId, w).catch((e) => setError(message(e)))}
           onBlur={(w) => { void editStoryboardLine(services.doc, storyboardId, w).catch((e) => setError(message(e))) }} busy={busy} />}
         {blocked && !error && <div className="pstart-error" role="alert">{blocked}<FrontButtons text={blocked} /></div>}
+        {counted && !error && <div className="pstart-error" role="note">{counted}</div>}
         <div className="pstart-actions">
-          <button className="btn sm primary" disabled={busy} onClick={() => void attempt(() => planOrJoin(services, { storyboardId }))}>Plan shots</button>
+          <button className="btn sm primary" disabled={busy || !!counted} title={counted} onClick={() => void attempt(() => planOrJoin(services, { storyboardId }))}>Plan shots</button>
         </div>
         {busy && <AtWork agent="dex" line={PROMPT_COPY.storyboard.busy} />}
         {error && <div className="pstart-error" role="alert">{error}<FrontButtons text={error} /></div>}

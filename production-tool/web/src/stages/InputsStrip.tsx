@@ -115,7 +115,7 @@ export function LinkPicker({ nodeId, onDone }: { nodeId: string; onDone: (said?:
     if (!to || c.linked || c.reason || busy) return
     setBusy(true)
     try {
-      const r = await linkInput(store, doc, c.from, to)
+      const r = await linkInput(store, doc, c.from, to, c.role)
       if (r.ok) onDone()
       else setWhy(r.reason)
     } catch (e) {
@@ -131,6 +131,7 @@ export function LinkPicker({ nodeId, onDone }: { nodeId: string; onDone: (said?:
     ['Briefs', shown.filter((c) => c.from.kind === 'brief')],
     ['Texts', shown.filter((c) => c.from.kind === 'text')],
     ['Documents', shown.filter((c) => c.from.kind === 'document')],
+    ['Media files', shown.filter((c) => c.from.kind === 'media')],
     ['Films', shown.filter((c) => c.from.kind === 'video')],
   ]
   return (
@@ -149,7 +150,7 @@ export function LinkPicker({ nodeId, onDone }: { nodeId: string; onDone: (said?:
         {groups.filter(([title, cs]) => !LINKABLE_ONLY.includes(title) || cs.some((c) => c.linked || !c.reason)).map(([title, cs]) => cs.length > 0 && (
           <div key={title} role="group" aria-label={title}>
             <div className="in-pickhead">{title}</div>
-            {cs.map((c) => <ChoiceRow key={`${c.from.kind}:${c.from.id}`} c={c} onPick={() => void pick(c)} />)}
+            {cs.map((c) => <ChoiceRow key={`${c.from.kind}:${c.from.id}:${c.role ?? ''}`} c={c} onPick={() => void pick(c)} />)}
           </div>
         ))}
         {!shown.length && <p className="in-none">{all.length ? 'Nothing matches.' : 'Nothing to link yet.'}</p>}

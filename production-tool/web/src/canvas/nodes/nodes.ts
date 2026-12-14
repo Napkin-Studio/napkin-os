@@ -13,6 +13,7 @@
 //   (owner 2026-10-15: one character, auto-grouped): a link from it, or from its group,
 //   is one link from the key. `single` (⌥ while linking) links only that view.
 
+import { defaultWindow } from '../../jobs/mediaSend'
 import { currentRender, keyNamed, mainScript, mainStoryboard, mainVideo, refsList, scenesOf, shotsOf, storyboardOfScript, storyboardOfVideo } from '../../model/selectors'
 import type { Link, LinkEndpoint, LinkRole, ProductionDocument, RefRole, Script, Sha256, Storyboard, Video } from '../../contracts/types'
 import { newId } from '../../lib/ulid'
@@ -25,6 +26,7 @@ import { adLayout, CARD_SIZE } from '../boards/layout'
 import { boardAt, clearOffset, fitInto, tellFull, withFields } from '../boards/fitting'
 import { isKeyGroup, keyViews, putNamedRef, suggestName, type PictureName } from '../../lib/names'
 import { keyGroupId } from './keyGroups'
+import { newCardHeight } from './shown'
 
 export const CARD_KINDS: readonly CardKind[] = ['script', 'storyboard', 'video']
 
@@ -115,9 +117,15 @@ export function endOf(e: CanvasElement | undefined, doc: ProductionDocument, opt
   const t = tag(e)
   if (t.kind === 'sketch' && t.id) return { el: e, doc: { kind: 'sketch', id: t.id }, core: { kind: 'sketch' } }
   // A Brief node (features/brief-node.clan): its card carries {kind: 'brief', id}; an input only.
-  if (t.kind === 'brief' && t.id) return doc.briefs?.[t.id] ? { el: e, doc: { kind: 'brief', id: t.id }, core: { kind: 'brief' } } : null
+  // A Research node takes its own slot on a target, beside a brief (features/pt-from-napkin-any.clan; canvas/core/links.ts).
+  if (t.kind === 'brief' && t.id) return doc.briefs?.[t.id] ? { el: e, doc: { kind: 'brief', id: t.id }, core: { kind: 'brief', ...(doc.briefs[t.id].research ? { purpose: 'research' } : {}) } } : null
   // A Document node (features/claude-layer.clan item 5): its card carries {kind: 'document', id}; an input only (context).
   if (t.kind === 'document' && t.id) return doc.documents?.[t.id] ? { el: e, doc: { kind: 'document', id: t.id }, core: { kind: 'document' } } : null
+  // A Video file or Audio file node (features/pt-media-inputs.clan): its card carries {kind: 'media', id}; an input only.
+  if (t.kind === 'media' && t.id) {
+    const m = doc.media?.[t.id]
+    return m ? { el: e, doc: { kind: 'media', id: t.id }, core: { kind: 'media', mediaKind: m.kind } } : null
+  }
   // A Brand Clan node (Brand Clan phase 2): its card carries {kind: 'brand_clan', id}; an input only.
   if (t.kind === 'brand_clan' && t.id) return doc.brand_clans?.[t.id] ? { el: e, doc: { kind: 'brand_clan', id: t.id }, core: { kind: 'brand_clan' } } : null
   // A Format set (the Sizes board's node): a target only, for a brief or a master (live test 2026-11-18: a
@@ -190,7 +198,7 @@ const coreRole = (l: Pick<Link, 'from' | 'role'>): CoreRole => (l.from.kind === 
 function linkGraph(els: readonly CanvasElement[], doc: ProductionDocument): LinkGraph {
   // A key's view is an end both as its key and as itself.
   const ends = els.flatMap((e) => [endOf(e, doc), endOf(e, doc, { single: true })]).filter(isEnd)
-  const nodes = [...new Map(ends.map((x) => [x.doc.id, { id: x.doc.id, kind: x.core.kind, ...(x.core.role ? { role: x.core.role } : {}), ...(x.core.purpose ? { purpose: x.core.purpose } : {}) }])).values()]
+  const nodes = [...new Map(ends.map((x) => [x.doc.id, { id: x.doc.id, kind: x.core.kind, ...(x.core.role ? { role: x.core.role } : {}), ...(x.core.purpose ? { purpose: x.core.purpose } : {}), ...(x.core.mediaKind ? { mediaKind: x.core.mediaKind } : {}) }])).values()]
   return { nodes, links: [...Object.values(doc.links ?? {}).map((l) => ({ from: l.from.id, to: l.to.id, role: coreRole(l) })), ...implicitRenders(doc)] }
 }
 
@@ -210,8 +218,9 @@ function implicitRenders(doc: ProductionDocument): { from: string; to: string; r
 
 export type LinkOutcome = { ok: true; link: Link; element: CanvasElement } | { ok: false; reason: string }
 
-/** Can `from` feed `to`, and with which role (the rules' first; a reference's own role in the document)? */
-export function linkCheck(els: readonly CanvasElement[], doc: ProductionDocument, from: CanvasElement, to: CanvasElement, opts: EndOptions = {}): { ok: true; role: CoreRole; docRole: LinkRole } | { ok: false; reason: string } {
+/** Can `from` feed `to`, and with which role (the rules' first, or `opts.role` when the person chose one of the roles it
+ *  may take: a media file's use; a reference's own role in the document)? `roles`: every role it may take here. */
+export function linkCheck(els: readonly CanvasElement[], doc: ProductionDocument, from: CanvasElement, to: CanvasElement, opts: EndOptions & { role?: CoreRole } = {}): { ok: true; role: CoreRole; docRole: LinkRole; roles: CoreRole[] } | { ok: false; reason: string } {
   const a = endOf(from, doc, opts)
   const b = endOf(to, doc)
   if (a && 'refuse' in a) return { ok: false, reason: a.refuse }
@@ -220,10 +229,10 @@ export function linkCheck(els: readonly CanvasElement[], doc: ProductionDocument
   if (a.doc.id === b.doc.id) return { ok: false, reason: 'That would make a loop.' }
   const can = canLink(a.core, b.core)
   if (!can.ok) return can
-  const role = can.roles[0]
+  const role = opts.role && can.roles.includes(opts.role) ? opts.role : can.roles[0]
   const checked = checkLink(linkGraph(els, doc), a.doc.id, b.doc.id, role)
   if (!checked.ok) return checked
-  return { ok: true, role, docRole: (role === 'reference' && a.refRole ? a.refRole : role) as LinkRole }
+  return { ok: true, role, docRole: (role === 'reference' && a.refRole ? a.refRole : role) as LinkRole, roles: can.roles }
 }
 
 /**
@@ -232,18 +241,37 @@ export function linkCheck(els: readonly CanvasElement[], doc: ProductionDocument
  * An unnamed picture is named in the same write (`before`: its key and reference), so the name and the
  * link are one step of the person's, and one undo takes both back (features/pt-link-anything.clan).
  */
-export async function linkNodes(canvas: CanvasAdapter, doc: ProductionDocument, from: CanvasElement, to: CanvasElement, write: (link: Link, before?: (d: ProductionDocument) => void) => Promise<void>, opts: EndOptions = {}): Promise<LinkOutcome> {
+export async function linkNodes(canvas: CanvasAdapter, doc: ProductionDocument, from: CanvasElement, to: CanvasElement, write: (link: Link, before?: (d: ProductionDocument) => void) => Promise<void>, opts: EndOptions & { role?: CoreRole } = {}): Promise<LinkOutcome> {
   const check = linkCheck(canvas.elements(), doc, from, to, opts)
   if (!check.ok) return check
   const a = endOf(from, doc, opts) as LinkEndOnCanvas
   const b = endOf(to, doc) as LinkEndOnCanvas
   const named = a.name
   const refId = named ? newId('ref') : undefined
-  const link: Link = { id: newId('link'), v: 1, field_v: {}, from: refId ? { kind: 'ref', id: refId } : a.doc, to: b.doc, role: check.docRole }
-  await write(link, named && refId ? (d) => putNamedRef(d, refId, named.asset, named, named.nodeId) : undefined)
+  const link: Link = withWindow(doc, { id: newId('link'), v: 1, field_v: {}, from: refId ? { kind: 'ref', id: refId } : a.doc, to: b.doc, role: check.docRole })
+  // A voice link says the file has words that matter (features/pt-media-inputs.clan), in the same step as the link.
+  const voice = link.role === 'voice' && link.from.kind === 'media' ? link.from.id : null
+  const before = named && refId ? (d: ProductionDocument) => putNamedRef(d, refId, named.asset, named, named.nodeId)
+    : voice ? (d: ProductionDocument) => { impliedSpeech(d, voice) } : undefined
+  await write(link, before)
   const element = canvas.link({ fromElId: from.id, toElId: to.id, role: check.docRole, linkId: link.id, ...groupOf(doc, link.from) })
   canvas.transact((els) => canvas.bindArrow([...els, element], element), { undoable: true })
   return { ok: true, link, element }
+}
+
+/** A media file's motion or voice link starts with a window (features/pt-media-inputs.clan, part 2): from the start, as long
+ *  as a model takes (a voice into a shot: the shot's length), never past the file. Set in the Shot Booth's trimmer. */
+export function withWindow(doc: ProductionDocument, link: Link): Link {
+  if (link.from.kind !== 'media' || (link.role !== 'motion' && link.role !== 'voice')) return link
+  const m = doc.media?.[link.from.id]
+  const w = m ? defaultWindow(m, link.role, link.to.kind === 'shot' ? doc.shots[link.to.id]?.duration_s : undefined) : undefined
+  return w && m && w.out_s < m.duration_s - 0.05 ? { ...link, window: w } : link
+}
+
+/** A media file linked as a voice has words that matter: has_speech true unless the person said otherwise. */
+export function impliedSpeech(d: ProductionDocument, mediaId: string): void {
+  const m = d.media?.[mediaId]
+  if (m && m.has_speech === undefined) m.has_speech = true
 }
 
 /** The group a link leaves from on the canvas: a key's views (`key:<key>`), so it attaches at their bounds. */
@@ -375,9 +403,10 @@ export function placeNode(canvas: CanvasAdapter, doc: ProductionDocument, kind: 
   }
   const board = boardAt(els, c, (b) => purposeOf(b) === kind) ?? null
   let box: Box = { x: Math.round(c.x - size.w / 2), y: Math.round(c.y - size.h / 2), ...size }
-  // Off a board: the nearest spot clear of everything there (nodes, pictures, boards), never over a board's edge.
+  // Off a board: the nearest spot clear of everything there (nodes, pictures, boards), never over a board's edge; clear
+  // as the card will draw, with its step foot (final live test 2026-12-12: a new Storyboard's foot lay on the old one).
   if (!board) {
-    const { dx, dy } = clearOffset(els, [box])
+    const { dx, dy } = clearOffset(els, [{ ...box, h: newCardHeight(kind, box.h) }])
     box = { ...box, x: Math.round(box.x + dx), y: Math.round(box.y + dy) }
   }
   return { box, board }
@@ -468,13 +497,17 @@ function docEnd(doc: ProductionDocument, e: LinkEndpoint): { core: CoreEnd; refR
     case 'group': return { core: { kind: 'group' } }
     case 'text': return doc.texts?.[e.id] ? { core: { kind: 'note' } } : null
     case 'document': return doc.documents?.[e.id] ? { core: { kind: 'document' } } : null
+    case 'media': {
+      const m = doc.media?.[e.id]
+      return m ? { core: { kind: 'media', mediaKind: m.kind } } : null
+    }
     case 'script': return doc.scripts?.[e.id] ? { core: { kind: 'script' } } : null
     case 'storyboard': return doc.storyboards?.[e.id] ? { core: { kind: 'storyboard' } } : null
     case 'video': return doc.videos?.[e.id] ? { core: { kind: 'video' } } : null
     case 'sketch': return doc.sketches?.[e.id] ? { core: { kind: 'sketch' } } : null
     case 'shot': return doc.shots?.[e.id] ? { core: { kind: 'shot' } } : null
     case 'format_set': return doc.format_sets?.[e.id] ? { core: { kind: 'format_set' } } : null
-    case 'brief': return doc.briefs?.[e.id] ? { core: { kind: 'brief' } } : null
+    case 'brief': return doc.briefs?.[e.id] ? { core: { kind: 'brief', ...(doc.briefs[e.id].research ? { purpose: 'research' } : {}) } } : null
     case 'brand_clan': return doc.brand_clans?.[e.id] ? { core: { kind: 'brand_clan' } } : null
     default: return null
   }
@@ -483,27 +516,38 @@ function docEnd(doc: ProductionDocument, e: LinkEndpoint): { core: CoreEnd; refR
 /** The link rules' graph of the document alone: every end its links name, and the links. */
 function docLinkGraph(doc: ProductionDocument, extra: readonly LinkEndpoint[] = []): LinkGraph {
   const ends = [...Object.values(doc.links ?? {}).flatMap((l) => [l.from, l.to]), ...extra]
-  const nodes = new Map<string, { id: string; kind: LinkKind; purpose?: string; role?: string }>()
+  const nodes = new Map<string, { id: string; kind: LinkKind; purpose?: string; role?: string; mediaKind?: 'video' | 'audio' }>()
   for (const e of ends) {
     if (nodes.has(e.id)) continue
     const x = docEnd(doc, e)
-    if (x) nodes.set(e.id, { id: e.id, kind: x.core.kind, ...(x.core.purpose ? { purpose: x.core.purpose } : {}), ...(x.core.role ? { role: x.core.role } : {}) })
+    if (x) nodes.set(e.id, { id: e.id, kind: x.core.kind, ...(x.core.purpose ? { purpose: x.core.purpose } : {}), ...(x.core.role ? { role: x.core.role } : {}), ...(x.core.mediaKind ? { mediaKind: x.core.mediaKind } : {}) })
   }
   const links = [...Object.values(doc.links ?? {}).map((l) => ({ from: l.from.id, to: l.to.id, role: coreRole(l) })), ...implicitRenders(doc)]
   return { nodes: [...nodes.values()], links }
 }
 
-/** May `from` be linked into `to` now (3.4), and with which document role? */
-export function linkInputCheck(doc: ProductionDocument, from: LinkEndpoint, to: LinkEndpoint): { ok: true; role: LinkRole } | { ok: false; reason: string } {
+/** May `from` be linked into `to` now (3.4), and with which document role (`role`: the person's choice among those it may
+ *  take, a media file's use)? */
+export function linkInputCheck(doc: ProductionDocument, from: LinkEndpoint, to: LinkEndpoint, chosen?: LinkRole): { ok: true; role: LinkRole; roles: CoreRole[] } | { ok: false; reason: string } {
   const a = docEnd(doc, from)
   const b = docEnd(doc, to)
   if (!a || !b) return { ok: false, reason: 'That is gone.' }
   const can = canLink(a.core, b.core)
   if (!can.ok) return can
-  const role = can.roles[0]
+  const role = chosen && can.roles.includes(chosen as CoreRole) ? (chosen as CoreRole) : can.roles[0]
   const checked = checkLink(docLinkGraph(doc, [from, to]), from.id, to.id, role)
   if (!checked.ok) return checked
-  return { ok: true, role: (role === 'reference' && a.refRole ? a.refRole : role) as LinkRole }
+  return { ok: true, role: (role === 'reference' && a.refRole ? a.refRole : role) as LinkRole, roles: can.roles }
+}
+
+/** A link's History words: a track says what it does (features/pt-media-inputs.clan part 3), every other link its kinds. */
+function linkWords(doc: ProductionDocument, link: Link): string {
+  const m = link.from.kind === 'media' && link.role === 'track' ? doc.media?.[link.from.id] : undefined
+  if (!m) return `link ${link.from.kind} to ${link.to.kind}`
+  const len = `${(Math.round(m.duration_s * 10) / 10).toFixed(1)} s`
+  return link.to.kind === 'video'
+    ? `put \u201c${m.file_name}\u201d under the film as a track: it plays from the start at 0 dB (its ${len}); its start and level are set in the Edit room`
+    : `time the film to \u201c${m.file_name}\u201d: its ${len} and its words go to the script and the shot plan`
 }
 
 /**
@@ -511,10 +555,13 @@ export function linkInputCheck(doc: ProductionDocument, from: LinkEndpoint, to: 
  * undo step. Only the document is written; the canvas draws its arrow on its next reconcile
  * (reconcileLinks draw), as for any link written off the canvas, and takes it away again on undo.
  */
-export async function linkInput(store: DocumentStore, doc: ProductionDocument, from: LinkEndpoint, to: LinkEndpoint): Promise<{ ok: true; link: Link } | { ok: false; reason: string }> {
-  const check = linkInputCheck(doc, from, to)
+export async function linkInput(store: DocumentStore, doc: ProductionDocument, from: LinkEndpoint, to: LinkEndpoint, role?: LinkRole): Promise<{ ok: true; link: Link } | { ok: false; reason: string }> {
+  const check = linkInputCheck(doc, from, to, role)
   if (!check.ok) return check
-  const link: Link = { id: newId('link'), v: 1, field_v: {}, from: { kind: from.kind, id: from.id }, to: { kind: to.kind, id: to.id }, role: check.role }
-  await updateDoc(store, (d) => { d.links[link.id] = link }, `link ${link.from.kind} to ${link.to.kind}`)
+  const link: Link = withWindow(doc, { id: newId('link'), v: 1, field_v: {}, from: { kind: from.kind, id: from.id }, to: { kind: to.kind, id: to.id }, role: check.role })
+  await updateDoc(store, (d) => {
+    d.links[link.id] = link
+    if (link.role === 'voice' && link.from.kind === 'media') impliedSpeech(d, link.from.id)
+  }, linkWords(doc, link))
   return { ok: true, link }
 }

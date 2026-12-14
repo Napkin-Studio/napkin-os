@@ -35,6 +35,7 @@ import { purposeNode, purposeOf, purposeWords } from '../model/purpose'
 import { mockImageSize } from '../relay/mockRender'
 import { CanvasController, nodeSize, undoSpot } from './controller'
 import { FakeCanvas } from '../test/fakeCanvas'
+import { shownCards } from './nodes/shown'
 import type { El } from './scene'
 
 type Rec = Record<string, unknown>
@@ -746,6 +747,20 @@ describe('the Producer places its cast on boards', () => {
     expect(lf.x).toBeLessThan(cf.x + cf.width + 80)
     // Sized for the cast at the reference size: four 104-wide pictures a row, three rows.
     expect(cf.width).toBe(4 * 104 + 3 * 16 + 2 * 16)
+  })
+
+  it('puts the cast boards under the storyboard card as it draws, its step foot too (final live test 2026-12-12)', async () => {
+    const t = setup()
+    const sbId = mainStoryboard(t.doc.get())!.id
+    t.canvas.els = [{ id: 'sbnode', type: 'rectangle', x: 400, y: 100, width: 480, height: 194, isDeleted: false, frameId: null, customData: { kind: 'storyboard', id: sbId } } as unknown as El]
+    // The card draws 300 tall: the foot ("Claude decides", Make the storyboard) under its 194-high element.
+    shownCards.replace([{ elId: 'sbnode', kind: 'storyboard', elHeight: 194, height: 300 }])
+    try {
+      const c = await t.ctrl.boardFor('character', { cols: 4, rows: 1 }, { kind: 'storyboard', id: sbId })
+      const cf = t.canvas.els.find((e) => e.id === c.frameId)!
+      // Its title (above the frame) clear of the foot by the mock's gap.
+      expect(cf.y).toBeGreaterThanOrEqual(100 + 300 + 60)
+    } finally { shownCards.clear() }
   })
 
   it('puts the wides of the places side by side in one row', async () => {

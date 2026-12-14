@@ -93,6 +93,11 @@
 .band .band-back:focus-visible, .ov-head .band-back:focus-visible { outline: 2px solid var(--ag-act); outline-offset: 1px; }
 /* The page's primary (Plan shots, Make clips, Render ad, Apply as new version), at the band's right. */
 .band-primary { display: inline-flex; align-items: center; gap: 8px; }
+/* The band's right end (the primary, Undo/Redo) is never scrolled off (final live test 2026-12-12): it holds its place at
+   the right edge, over what scrolls under it. The pages also drop their lower-priority words so nothing has to. */
+.band .band-end { display: inline-flex; align-items: center; gap: 10px; position: sticky; right: 0; z-index: 1; background: var(--desk);
+  box-shadow: -14px 0 10px -6px var(--desk); }
+@media (max-width: 1279px) { .band .band-end { gap: 8px; } }
 .band .btn.primary { height: 32px; min-height: 32px; border-radius: 8px; padding: 0 14px; font: 600 13px var(--font-ui);
   background: var(--ag-act); color: var(--ag-act-ink); border: 1px solid var(--ag-act-line, var(--ag-act)); }
 
@@ -135,7 +140,7 @@
 /* ── phone and narrow ───────────────────────────────────────────────────────
    Laptops (1024-1440) keep every word: only the film's name gives way (Shrey 2026-11-19, at 1116). */
 @media (max-width: 1279px) {
-  .band { gap: 8px; padding: 6px 16px; }
+  .band { gap: 6px; padding: 6px 16px; }
 }
 @media (max-width: 1023px) {
   .tb { gap: 8px; padding: 0 12px; }
@@ -215,6 +220,9 @@
 .send-disc li small { color: var(--muted); font-size: 12px; }
 .send-disc li.promise { color: var(--muted); border-top: 1px solid var(--line); padding-top: 6px; }
 .send-disc li.promise b { font-weight: 500; }
+/* How a media file goes (features/pt-media-inputs.clan): as its words, or (part 2) as itself. */
+.send-tag { align-self: flex-start; margin: 2px 0 1px; height: 18px; padding: 0 7px; border-radius: 999px; display: inline-flex; align-items: center; font-family: var(--f-mono); font-size: 10.5px; border: 1px solid var(--line); background: var(--soft); color: var(--ink2); }
+.send-tag.itself { border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: color-mix(in srgb, var(--ok) 10%, var(--card)); color: var(--ok); }
 /* A long document or node name never runs the crumb into Continue in. */
 .tba-crumb .here { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
 /* The crumb keeps its words; the film's name gives way first, down to its own minimum (re-test N10: at
@@ -256,6 +264,17 @@
 .access-card p { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--ink-soft); }
 .access-card .btn-rect { align-self: flex-start; margin-top: 4px; text-decoration: none; }
 .make-tray-row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.make-tray li.tagged { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: start; }
+.make-tray li.tagged .send-tag { grid-column: 2; grid-row: 1; margin: 0; }
+.make-tray li.tagged small { grid-column: 1 / -1; }
+/* Auto's switch and a picked model's limits (features/pt-media-inputs.clan; mock 07, 07b). */
+.mt-note { margin: 6px 0 2px; padding: 9px 11px; border-radius: 10px; font-size: 12.5px; line-height: 1.45; color: var(--ink); display: flex; flex-direction: column; gap: 8px; }
+.mt-note.auto { background: var(--tool-soft); display: block; }
+.mt-note.warn { background: color-mix(in srgb, var(--warn) 14%, var(--card)); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); }
+.mt-note .mt-hist { color: var(--tool-ink); font-weight: 600; }
+.mt-note .mt-act { display: flex; gap: 6px; }
+.jc-mrow .mt-take { font-style: normal; font-family: var(--f-mono); font-size: 10px; margin-left: 6px; padding: 0 6px; border-radius: 4px; background: var(--soft-2); color: var(--ink3); }
+.jc-mrow .mt-take.on { background: color-mix(in srgb, var(--ok) 14%, var(--card)); color: var(--ok); }
 
 /* A save that did not land (UAT acceptance A24): Retry beside the name, the reason at the top of its menu. */
 .tba-retry { margin-left: 6px; align-self: center; }

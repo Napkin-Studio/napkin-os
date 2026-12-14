@@ -9,7 +9,7 @@
 
 import type { CustomData, ProductionDocument } from '../contracts/types'
 import { TERMINAL_STATES } from '../contracts/types'
-import { bareRemoval, deleteFrom, removeBrandClan, removeBrief, removeGen, removeNode, removeSketch, removeText, restoreTo, type NodeRemovalKind, type Removal } from '../doc/remove'
+import { bareRemoval, deleteFrom, removeBrandClan, removeBrief, removeGen, removeMedia, removeNode, removeSketch, removeText, restoreTo, type NodeRemovalKind, type Removal } from '../doc/remove'
 import { newId } from '../lib/ulid'
 import type { DocumentStore } from '../doc/types'
 import { systemUpdate } from '../doc/store'
@@ -45,7 +45,7 @@ function sketchId(e: SceneEl): string | undefined {
   return c && typeof c === 'object' && c.kind === 'sketch' && e.type === 'rectangle' ? c.id : undefined
 }
 
-const NODE_KINDS: readonly string[] = ['script', 'storyboard', 'video', 'brief', 'brand_clan']
+const NODE_KINDS: readonly string[] = ['script', 'storyboard', 'video', 'brief', 'brand_clan', 'media']
 
 /** A node element's document entity (canvas-nodes' tag {kind, id}), as 'kind:id'. */
 function nodeKey(e: SceneEl): string | undefined {
@@ -174,7 +174,7 @@ export class CanvasDocSync {
     const before = this.deps.doc.get()
     const lines = new Map(gone.filter((k) => k.startsWith('storyboard:')).map((k) => [k, lineScriptsOf(before, k.slice('storyboard:'.length))]))
     for (const k of gone) {
-      const [kind, id] = k.split(/:(.*)/s) as [NodeRemovalKind | 'brief' | 'brand_clan', string]
+      const [kind, id] = k.split(/:(.*)/s) as [NodeRemovalKind | 'brief' | 'brand_clan' | 'media', string]
       this.queue = this.queue.then(async () => {
         const store = this.deps.doc
         const d = store.get()
@@ -186,6 +186,11 @@ export class CanvasDocSync {
         // A Brand Clan node: its frozen copy goes with its links; undo brings both back. The Brand Clan itself is untouched.
         if (kind === 'brand_clan') {
           if (d.brand_clans?.[id]) this.removals.set(k, await deleteFrom(store, (doc) => removeBrandClan(doc, id), { system: true }))
+          return
+        }
+        // A Video or Audio file node (features/pt-media-inputs.clan): its row goes with its links; undo brings both back.
+        if (kind === 'media') {
+          if (d.media?.[id]) this.removals.set(k, await deleteFrom(store, (doc) => removeMedia(doc, id), { system: true }))
           return
         }
         const map = kind === 'script' ? d.scripts : kind === 'storyboard' ? d.storyboards : d.videos

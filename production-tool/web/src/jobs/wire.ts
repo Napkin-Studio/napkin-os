@@ -10,6 +10,8 @@ import { landFrameEditIn } from './frameEdit'
 import { continueDrawing, type FrameDeps } from './frames'
 import { landFrame, landRead, landRemake, landRender, landRunTake, landTake } from './handlers'
 import { readFailed } from '../doc/documents'
+import { landMediaRead, mediaReadFailed } from '../doc/media'
+import { landingWhy } from './landing'
 import { landEditPlan } from '../stages/imageEditor/editPlan'
 import { landLayers } from '../stages/imageEditor/layerJobs'
 import { landShotList } from './plan'
@@ -107,6 +109,14 @@ export function wireJobs(deps: FrameDeps) {
   runner.onComplete('read', (job, ctx) => {
     if (ctx.for === 'read') void landRead(doc, job, ctx).catch(warn('the read'))
   })
+  // Nell's read of a video or audio file lands its stills and card (features/pt-media-inputs.clan).
+  runner.onComplete('media_read', (job, ctx) => {
+    if (ctx.for !== 'media_read') return
+    const m = doc.get().media?.[ctx.mediaId]
+    const n = job.media?.stills?.length ?? 0
+    const what = m ? (m.kind === 'video' ? `${m.file_name}, ${n} ${n === 1 ? 'still' : 'stills'}${job.media?.card ? ' and a card' : ''}` : `${m.file_name}, ${job.media?.durationS?.toFixed(1) ?? m.duration_s.toFixed(1)} s (no model hears audio)`) : 'a media file'
+    void landMediaRead(doc, deps.relay, job, ctx.mediaId, landingWhy(doc, job.jobId, what, job.director?.cards)).catch(warn('the read'))
+  })
   // The Producer's checks (features/pt-producer.clan): each answer goes on the picture it checked, and the run moves on.
   // The run also moves when any of its jobs changes state, a failure included (watchProducer).
   runner.onComplete('picture_check', (job) => {
@@ -119,8 +129,14 @@ export function wireJobs(deps: FrameDeps) {
   doc.onChange?.((d) => { void planAfterFailedSplits(deps, d).catch(warn("the sizes after the master's split")) })
   doc.onChange?.((d) => {
     for (const j of Object.values(d.jobs ?? {})) {
-      if (j.op !== 'read' || (j.state !== 'failed' && j.state !== 'cancelled') || j.node?.kind !== 'document' || failing.has(j.id)) continue
-      if (d.documents?.[j.node.id]?.read.state !== 'reading') continue
+      if (j.op !== 'read' || (j.state !== 'failed' && j.state !== 'cancelled') || failing.has(j.id)) continue
+      if (j.node?.kind === 'media') {
+        if (d.media?.[j.node.id]?.read.state !== 'reading') continue
+        failing.add(j.id)
+        void mediaReadFailed(doc, j.node.id).catch(warn('the read'))
+        continue
+      }
+      if (j.node?.kind !== 'document' || d.documents?.[j.node.id]?.read.state !== 'reading') continue
       failing.add(j.id)
       void readFailed(doc, j.node.id).catch(warn('the read'))
     }

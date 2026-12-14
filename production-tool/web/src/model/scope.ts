@@ -68,6 +68,9 @@ export interface ScopeItem {
   /** A linked Film's (or ad render's) chosen shot frames, in shot order (features/pt-link-anything.clan): offered to
    *  Claude as pictures it may add, never sent as the video. */
   frames?: FilmFrame[]
+  /** A linked media file's kind (features/pt-media-inputs.clan). A video linked as an input offers its read's stills as
+   *  `frames` (n: the still's place, atS: its time); motion, voice and track go as words until part 2 sends the file. */
+  mediaKind?: 'video' | 'audio'
 }
 
 /** One chosen shot frame of a Film, as a job may offer it. */
@@ -78,6 +81,8 @@ export interface FilmFrame {
   /** The shot's number on its storyboard, 1-based. */
   n: number
   asset: Sha256
+  /** A media file's still: its time in the file (features/pt-media-inputs.clan). */
+  atS?: number
 }
 
 /** A Film's chosen shot frames, in its storyboard's shot order: each shot's current pick, when it has one. */
@@ -89,6 +94,18 @@ export function filmFrames(d: Doc, videoId: Id): FilmFrame[] {
     return f?.asset ? [{ id: f.id, shotId: s.id, n: i + 1, asset: f.asset }] : []
   })
 }
+
+/** A media file's stills as offered frames (features/pt-media-inputs.clan): each with an id of its own (the file's id with
+ *  its place in the last character, as the relay's refs need a distinct id) and its time. */
+export function mediaStills(d: Doc, mediaId: Id): FilmFrame[] {
+  const m = d.media?.[mediaId]
+  if (!m || m.kind !== 'video') return []
+  const ulid = mediaId.replace(/^media_/, '')
+  return (m.stills ?? []).slice(0, 6).map((st, i) => ({ id: `still_${ulid.slice(0, 25)}${i}`, shotId: '', n: i + 1, asset: st.asset, atS: st.at_s }))
+}
+
+/** "12.4 s": a media file's length as its card and chips say it. */
+export const secondsWords = (s: number) => `${(Math.round(s * 10) / 10).toFixed(1)} s`
 
 /** A chip's few words of a text: its first line, cut at a word near 28 characters. */
 export function firstWords(words: string, max = 28): string {
@@ -114,7 +131,7 @@ const titled = (kind: string, title: string | undefined) => (title && title.trim
 const values = <T>(m: Record<string, T> | undefined): T[] => Object.values(m ?? {})
 const MENTION = /(?<![\w@])@([a-z][a-z0-9]{1,23}(?:_[a-z0-9][a-z0-9-]{0,31})?)/g
 const UPSTREAM: LinkRole[] = ['drives', 'renders']
-const ORDER: ScopeKind[] = ['brief', 'brand_clan', 'script', 'storyboard', 'video', 'board', 'group', 'ref', 'key', 'sketch', 'ink', 'frame', 'render', 'shot', 'note', 'text', 'document', 'format_set', 'unknown']
+const ORDER: ScopeKind[] = ['brief', 'brand_clan', 'script', 'storyboard', 'video', 'board', 'group', 'ref', 'key', 'sketch', 'ink', 'frame', 'render', 'shot', 'note', 'text', 'document', 'media', 'format_set', 'unknown']
 const PURPOSE_ROLES: Partial<Record<BoardPurpose, RefRole[]>> = {
   character: ['character'], location: ['location'], product: ['product'],
   reference: ['lighting', 'composition', 'style', 'wardrobe', 'pose', 'prop', 'texture', 'colour', 'layout', 'other'],
@@ -126,7 +143,7 @@ export function nodeKindOf(d: Doc, id: Id): LinkEndpointKind | null {
   const maps: [LinkEndpointKind, Record<string, unknown> | undefined][] = [
     ['script', d.scripts], ['storyboard', d.storyboards], ['video', d.videos], ['sketch', d.sketches], ['format_set', d.format_sets],
     ['shot', d.shots], ['board', d.boards], ['ref', d.refs], ['frame', d.frames], ['render', d.renders], ['document', d.documents],
-    ['brief', d.briefs], ['brand_clan', d.brand_clans],
+    ['brief', d.briefs], ['brand_clan', d.brand_clans], ['media', d.media],
   ]
   for (const [k, m] of maps) if (m?.[id]) return k
   return null
@@ -180,6 +197,21 @@ function resolve(d: Doc, idOrName: { id?: Id; name?: string }): { kind: 'ref' | 
   if (ref) return { kind: 'ref', id: ref.id }
   const key = !name.includes('_') ? values(d.keys).find((k) => k.key === name) : undefined
   return key ? { kind: 'key', id: key.id } : null
+}
+
+/** Whether an @word names a Brand Clan node's logo (it has one): @logo, @brand_logo, or @<name>_logo where <name> is the
+ *  Brand Clan's title or client name, whole or any one of its words, without spaces or marks ("LEGRANT Group": legrant,
+ *  legrantgroup). */
+function namesClanLogo(d: Doc, clanId: Id, word: string): boolean {
+  const clan = d.brand_clans?.[clanId]
+  if (!clan?.logo) return false
+  const w = word.toLowerCase()
+  if (w === 'logo' || w === 'brand_logo') return true
+  const m = /^([a-z0-9]+)_logo$/.exec(w)
+  if (!m) return false
+  const slug = (x: string) => x.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '')
+  const names = [clan.title, clan.client?.name].filter((x): x is string => !!x?.trim())
+  return names.some((n) => slug(n) === m[1] || n.split(/\s+/).some((part) => slug(part).length > 1 && slug(part) === m[1]))
 }
 
 function boardMembers(d: Doc, b: Board): Id[] {
@@ -250,6 +282,15 @@ function linkItems(d: Doc, l: Link, via: ScopeVia, opts: ScopeOptions, through?:
     case 'sketch': {
       const s = d.sketches?.[e.id]
       return [{ ...base, kind: 'sketch', id: e.id, label: `Sketch${s?.ratio ? ` · ${s.ratio}` : ''}`, drawn: true }]
+    }
+    case 'media': {
+      // A Video or Audio file (features/pt-media-inputs.clan): "run-ref.mp4 · motion"; a video linked as an input offers its stills.
+      const m = d.media?.[e.id]
+      if (!m) return []
+      // As an input its stills are offered to Claude (jobs/candidates.ts, with where they came from); every other use goes as
+      // words, or as itself where the clip's model takes it (features/pt-claude-picks.clan: media are words, not pictures).
+      const stills = l.role === 'input' ? mediaStills(d, e.id) : []
+      return [{ ...base, kind: 'media', id: e.id, mediaKind: m.kind, label: `${m.file_name} · ${l.role}`, ...(stills.length ? { frames: stills } : {}) }]
     }
     case 'frame': {
       const f = d.frames?.[e.id]
@@ -387,7 +428,13 @@ export function scopeOf(d: Doc, nodeId: Id, opts: ScopeOptions = {}): ScopeItem[
     if (kk === 'ref') add({ ...refItem(d, d.refs[id], 'mention', d.refs[id].role), usedBy: used })
     else add({ kind: 'key', id, via: 'mention', role: d.keys[id].role, name: d.keys[id].key, label: `@${d.keys[id].key}`, usedBy: used })
   }
-  for (const [w, used] of unknown) add({ kind: 'unknown', id: w, via: 'mention', role: 'other', name: w, label: `@${w}`, usedBy: used })
+  for (const [w, used] of unknown) {
+    // @logo, @<brand>_logo: the logo of a Brand Clan in scope, never "no ref yet" (UAT 2026-12-11, #18: @legrant_logo with the
+    // LEGRANT Brand Clan linked). The Brand Clan's item counts the shots that name it.
+    const clan = items.find((it) => it.kind === 'brand_clan' && namesClanLogo(d, it.id, w))
+    if (clan) { clan.usedBy = [...new Set([...clan.usedBy, ...used])]; continue }
+    add({ kind: 'unknown', id: w, via: 'mention', role: 'other', name: w, label: `@${w}`, usedBy: used })
+  }
   const rank = (it: ScopeItem) => (it.via === 'mention' ? 100 : 0) + (it.via === 'upstream' ? 50 : 0) + ORDER.indexOf(it.kind)
   return items.map((it, i) => ({ it, i })).sort((a, b) => {
     // A board's references stay right after their board.

@@ -1443,3 +1443,270 @@ fn a_deck_spun_off_a_production_project_carries_the_brand_clans_logo() {
         ctx["brand_upstream"]["logos"]
     );
 }
+
+// ── A build saved as its reply settles (features/brand-build-host-save.clan) ──
+//
+// The brand_build job answers with a write plan; whoever polls the finished job brings it through
+// the host, which saves it once, as process:brand_build. No address or credential for the host.
+
+fn plan_file(name: &str, bytes: &[u8]) -> (Value, String) {
+    use base64::Engine;
+    let sha = clan_sdk::hash::sha256_prefixed(bytes);
+    let path = format!(
+        "human/assets/{}-{name}",
+        &sha.trim_start_matches("sha256:")[..10]
+    );
+    let f = json!({"name": name, "media": "image/png", "data_b64": base64::engine::general_purpose::STANDARD.encode(bytes), "path": path});
+    (f, path)
+}
+
+fn new_plan(c: &clients::ClientRecord) -> (Value, String) {
+    let mut bible = vector("data.zero-v2.json");
+    bible.as_object_mut().unwrap().remove("kit");
+    let (f, path) = plan_file("logo.png", b"\x89PNG not really a png, but bytes");
+    (
+        json!({
+            "mode": "new", "client": c.id, "name": "Original", "candidate": bible,
+            "source": {"file": "Hollin-Grove-brand-book-2026.pdf", "kind": "pdf", "pages": 3},
+            "from": {"kind": "build", "file": "Hollin-Grove-brand-book-2026.pdf"},
+            "files": [f],
+        }),
+        path,
+    )
+}
+
+fn clans_of(s: &MemStore, c: &clients::ClientRecord) -> usize {
+    ok(s, &me(), "list", json!({"client_id": c.id}))["items"]
+        .as_array()
+        .unwrap()
+        .len()
+}
+
+#[test]
+fn a_finished_build_is_saved_once_with_its_files_as_napkin() {
+    use napkin_host::brand_clan::settle_build;
+    let s = store();
+    let t = client(&s, "Hollin Grove");
+    let (plan, asset) = new_plan(&t);
+    let saved = settle_build(&s, "job_a", &plan).unwrap();
+    let path = saved["path"].as_str().unwrap().to_string();
+    assert_eq!(saved["pending"], false, "{saved}");
+    assert!(saved.get("already").is_none(), "{saved}");
+    assert_eq!(clans_of(&s, &t), 1);
+    assert!(
+        entry(&s, &path, &asset).is_some(),
+        "the build's picture is in the Brand Clan"
+    );
+    let v = ok(&s, &me(), "get", json!({"path": path}));
+    assert_eq!(v["name"], "Original");
+    assert_eq!(
+        v["data"]["kit"]["changelog"][0]["by"], "process:brand_build",
+        "history reads built by Napkin"
+    );
+    // The same job's reply again (another tab, the job watcher): nothing more is made.
+    let again = settle_build(&s, "job_a", &plan).unwrap();
+    assert_eq!(again["already"], true, "{again}");
+    assert_eq!(again["path"], path.as_str());
+    assert_eq!(clans_of(&s, &t), 1, "one Brand Clan, not two");
+    // Another job is another build.
+    settle_build(&s, "job_b", &new_plan(&t).0).unwrap();
+    assert_eq!(clans_of(&s, &t), 2);
+}
+
+#[test]
+fn a_finished_update_waits_as_a_proposal_once_and_only_on_its_own_client() {
+    use napkin_host::brand_clan::settle_build;
+    let s = store();
+    let t = client(&s, "Tidewell");
+    let z = zero(&s, &t);
+    let path = z["path"].as_str().unwrap();
+    let before = data_bytes(&s, path);
+    let (f, _) = plan_file("mint.png", b"a new mint swatch");
+    let plan = json!({
+        "mode": "update", "client": t.id, "path": path,
+        "candidate": {"voice": {"tone": "Warm and chatty"}},
+        "source": {"file": "Zero-pack-update.pdf", "kind": "pdf"},
+        "from": {"kind": "upload", "file": "Zero-pack-update.pdf"},
+        "files": [f],
+    });
+    let saved = settle_build(&s, "job_u", &plan).unwrap();
+    assert_eq!(saved["pending"], true, "{saved}");
+    assert_eq!(
+        data_bytes(&s, path),
+        before,
+        "nothing published changes before a person takes it"
+    );
+    let v = ok(&s, &me(), "get", json!({"path": path}));
+    assert!(v["pending"].is_object(), "{v}");
+    let again = settle_build(&s, "job_u", &plan).unwrap();
+    assert_eq!(again["already"], true, "{again}");
+    // A plan that names another client's Brand Clan is refused and changes nothing.
+    let other = client(&s, "Someone else");
+    let mut wrong = plan.clone();
+    wrong["client"] = json!(other.id);
+    let refused = settle_build(&s, "job_x", &wrong).expect_err("another client's Brand Clan");
+    assert_eq!(refused.status, 403, "{refused}");
+}
+
+#[test]
+fn a_done_brand_build_reply_is_saved_by_the_host_and_the_page_gets_where_not_the_bytes() {
+    use std::sync::Arc;
+    let s = Arc::new(store());
+    let t = client(&s, "Hollin Grove");
+    let brief = create_instance_for(&*s, BRIEF, Some("Brief".into()), Some(&t)).unwrap();
+    let session = napkin_host::Session::new(s.clone());
+    session.open(brief).unwrap();
+    let (plan, _) = new_plan(&t);
+    let reply = |state: &str, result: Value| {
+        json!({"ok": true, "status": 200, "endpoint": "http://middleware.test/v1/tasks", "error": null,
+               "data": {"api": "napkin.middleware/1", "task": "brand_build", "handler": "brand_build@1.0",
+                        "job": {"id": "job_1", "state": state}, "result": result, "change": null, "trace": {}}})
+    };
+    // Still running: untouched, nothing made.
+    let (running, _) = session.settle_middleware(
+        session.ctx(),
+        reply("running", json!({"summary": "reading"})),
+    );
+    assert_eq!(running["data"]["result"]["summary"], "reading");
+    assert_eq!(clans_of(&s, &t), 0);
+    // Done: saved, and the page is told where, without the plan or its bytes.
+    let done = json!({"summary": "Built the Brand Clan “Original”", "mode": "new", "name": "Original", "write": plan});
+    let (out, _) = session.settle_middleware(session.ctx(), reply("done", done.clone()));
+    let r = &out["data"]["result"];
+    assert!(r.get("write").is_none(), "{out}");
+    assert!(r["path"].as_str().is_some_and(|p| !p.is_empty()), "{out}");
+    assert_eq!(r["pending"], false);
+    assert_eq!(out["data"]["job"]["state"], "done");
+    assert_eq!(clans_of(&s, &t), 1);
+    // A second poll of the same finished job: the same answer, still one Brand Clan.
+    let (twice, _) = session.settle_middleware(session.ctx(), reply("done", done));
+    assert_eq!(twice["data"]["result"]["path"], r["path"]);
+    assert_eq!(clans_of(&s, &t), 1);
+    // A plan the host cannot carry out: the page is told the job failed, with why.
+    let mut bad = new_plan(&t).0;
+    bad["client"] = json!("cli_nobody");
+    let (failed, _) = session.settle_middleware(
+        session.ctx(),
+        reply("done", json!({"summary": "x", "write": bad})),
+    );
+    assert_eq!(failed["data"]["job"]["state"], "failed", "{failed}");
+    assert_eq!(failed["data"]["job"]["error"]["type"], "host_write_failed");
+}
+
+// ── Reading the same brand book again is not a change (UAT 2026-12-13) ──────
+
+/// The published bible as a build reads it again: every item renamed by the model (new ids, a logo's
+/// label reworded, a rule's punctuation), nothing really different.
+fn reread(z: &Value) -> Value {
+    let mut c = z["data"].clone();
+    c.as_object_mut().unwrap().remove("kit");
+    for l in c["visual"]["logos"].as_array_mut().unwrap() {
+        l["id"] = json!(format!("logo-{}", l["id"].as_str().unwrap()));
+        l["label"] = json!(format!(
+            "The {} logo",
+            l["label"].as_str().unwrap().to_lowercase()
+        ));
+        // Cut out of a newer PDF: the same artwork in a new file.
+        l["asset"] = json!(format!(
+            "human/assets/0000000000-{}",
+            l["id"].as_str().unwrap()
+        ));
+    }
+    for (i, x) in c["visual"]["colours"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .enumerate()
+    {
+        x["id"] = json!(format!("colour-{i}"));
+    }
+    for (i, t) in c["visual"]["typography"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .enumerate()
+    {
+        t["id"] = json!(format!("type-{i}"));
+    }
+    for (i, r) in c["voice"]["rules"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .enumerate()
+    {
+        r["id"] = json!(format!("rule-{i}"));
+        r["text"] = json!(r["text"].as_str().unwrap().to_uppercase().replace('.', "!"));
+    }
+    c
+}
+
+#[test]
+fn a_brand_book_read_again_is_matched_by_what_each_item_is_not_by_its_new_name() {
+    let s = store();
+    let t = client(&s, "Tidewell");
+    let z = zero(&s, &t);
+    let path = z["path"].as_str().unwrap();
+    let same = reread(&z);
+    let r = run(
+        &s,
+        &job(),
+        "proposal.set",
+        json!({"path": path, "candidate": same, "from": {"kind": "upload", "file": "again.pdf"}}),
+    );
+    assert_eq!(
+        status(r),
+        409,
+        "the same items under new names change nothing"
+    );
+    // One real difference among the renamed items is the only change proposed, under the published id.
+    let mut one = reread(&z);
+    one["visual"]["colours"][1]["hex"] = json!("#3FC9A0");
+    let p = ok(
+        &s,
+        &job(),
+        "proposal.set",
+        json!({"path": path, "candidate": one, "from": {"kind": "upload", "file": "zero-2027.pdf"}}),
+    );
+    let ids: Vec<&str> = p["pending"]["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["colour:mint"], "{p}");
+}
+
+#[test]
+fn an_update_with_the_very_file_it_was_built_from_proposes_nothing_and_keeps_what_waits() {
+    use napkin_host::brand_clan::settle_build;
+    let s = store();
+    let t = client(&s, "Hollin Grove");
+    let (mut plan, _) = new_plan(&t);
+    plan["source"]["asset"] = json!("human/assets/8f2ebfa995-Hollin-Grove-brand-book-2026.pdf");
+    let path = settle_build(&s, "job_new", &plan).unwrap()["path"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    // A newer book waits for a person.
+    let mut newer = plan.clone();
+    newer["mode"] = json!("update");
+    newer["path"] = json!(path);
+    newer["files"] = json!([]);
+    newer["source"] = json!({"file": "Hollin-Grove-brand-book-2027.pdf", "kind": "pdf", "asset": "human/assets/1111111111-Hollin-Grove-brand-book-2027.pdf"});
+    newer["candidate"]["voice"]["tone"] = json!("Warmer still.");
+    assert_eq!(
+        settle_build(&s, "job_newer", &newer).unwrap()["pending"],
+        true
+    );
+    let waiting = ok(&s, &me(), "get", json!({"path": path}))["pending"].clone();
+    // Then the first book again: nothing is proposed, and what waits stays.
+    let mut again = newer.clone();
+    again["source"] = plan["source"].clone();
+    let saved = settle_build(&s, "job_again", &again).unwrap();
+    assert_eq!(saved["unchanged"], true, "{saved}");
+    assert_eq!(saved["pending"], false);
+    assert_eq!(
+        ok(&s, &me(), "get", json!({"path": path}))["pending"],
+        waiting
+    );
+}

@@ -130,8 +130,23 @@ describe('integrity', () => {
   })
 
   it('linkRuleFor agrees with examples/links.json', () => {
-    const { cases } = example<{ cases: { from: string; to: string; role: string; ok: boolean; board_purpose?: string }[] }>('links.json')
-    for (const c of cases) expect([c.from, c.to, c.role, 'rule' in linkRuleFor(c.from, c.to, c.role, c.board_purpose)]).toEqual([c.from, c.to, c.role, c.ok])
+    const { cases } = example<{ cases: { from: string; to: string; role: string; ok: boolean; board_purpose?: string; media_kind?: string }[] }>('links.json')
+    for (const c of cases) expect([c.from, c.to, c.role, 'rule' in linkRuleFor(c.from, c.to, c.role, c.board_purpose, c.media_kind)]).toEqual([c.from, c.to, c.role, c.ok])
+  })
+
+  // Video and audio files (features/pt-media-inputs.clan): the media example passes; an audio file as motion, a link to a
+  // media file that is not there, and a link into a media file are refused.
+  it('checks media links by the file kind', () => {
+    const d = structuredClone(example<Doc>('document.media.json'))
+    expect(integrity(d)).toEqual([])
+    const links = d.links as Record<string, Entity & { role: string; from: { kind: string; id: string }; to: { kind: string; id: string } }>
+    const track = Object.values(links).find((l) => l.role === 'track')!
+    track.role = 'motion'
+    expect(integrity(d).join(' ')).toMatch(/audio file does not feed a script as motion/)
+    track.role = 'track'
+    track.from.id = 'media_01K7A0000000000000000000ZZ'
+    expect(integrity(d).join(' ')).toMatch(/is not in the document/)
+    expect(linkRuleFor('script', 'media', 'input')).toEqual({ refused: 'Nothing feeds a media file: it is an input only.' })
   })
 })
 

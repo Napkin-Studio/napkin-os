@@ -164,3 +164,15 @@ test('a Production project of the client counts on its dial, whatever made it (U
   assert.match(html, /aria-label="Production, 2 films"[^>]*data-testid="quadrant-prod"/)
   assert.doesNotMatch(html, /aria-label="Production, (nothing yet|coming soon)"/)
 })
+
+test('a long client name is set smaller in the hub so it fits whole (UAT 2026-12-14: "BreachDepu")', async () => {
+  const { hubFit } = await import('../src/shell/nui/hubFit.ts')
+  assert.equal(hubFit('Breadly'), undefined)
+  assert.equal(hubFit('Client Alpha'), undefined)
+  assert.deepEqual(hubFit('BreachDeputy'), { fontSize: '10.8px' })
+  assert.deepEqual(hubFit('Supercalifragilistic'), { fontSize: '10px' })
+  const { readFileSync } = await import('node:fs')
+  const { resolve } = await import('node:path')
+  const css = readFileSync(resolve(process.cwd(), 'src', 'shell', 'nui', 'nui.css'), 'utf8')
+  assert.match(css, /\.dial-hub:where\(\.nui, \.nui \*\) b \{[^}]*overflow-wrap: anywhere/)
+})

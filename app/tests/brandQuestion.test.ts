@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
-  BrandError, BrandFlow, fileFrom, takesBrandFiles, words,
+  BrandError, BrandFlow, currentOf, fileFrom, newlyDone, takesBrandFiles, words,
   type BuildAnswer, type ClanRef, type Identified, type JobView, type Ports, type Question, type Store,
 } from '../src/shell/brand/brandFlow.ts'
 import { unwrap } from '../src/shell/brand/proxyReply.ts'
@@ -258,4 +258,28 @@ test('the host proxy reply is read the way the apps read it: data on success, th
     (e: unknown) => e instanceof BrandError && e.type === 'over_cap' && e.status === 409 && /130 pages/.test(e.message))
   assert.throws(() => unwrap(200, { ok: false, status: 0, error: 'could not reach' }), (e: unknown) => e instanceof BrandError && e.type === 'unreachable')
   assert.throws(() => unwrap(502, 'bad gateway'), (e: unknown) => e instanceof BrandError)
+})
+
+test('a build that lands is told to the page once (clan:brand-changed), so its Booth reads the new Brand Clan', () => {
+  const told = new Set<string>()
+  const done = (id: string) => ({ id, label: id, phase: { kind: 'done', result: { summary: '', mode: 'new', name: 'Original', pending: false, path: 'p', gaps: [] }, answer: { mode: 'new', name: 'Original', confirmed: false } } }) as const
+  const working = { id: 'b', label: 'b', phase: { kind: 'detecting' } } as const
+  assert.deepEqual(newlyDone([working], told), [])
+  assert.deepEqual(newlyDone([done('a'), working], told), ['a'])
+  assert.deepEqual(newlyDone([done('a'), working], told), [], 'said once')
+  assert.deepEqual(newlyDone([done('a'), done('b')], told), ['b'])
+})
+
+test('an update that brought the very file the Brand Clan was built from says so, and nothing waits', () => {
+  const r = { summary: '', mode: 'update' as const, name: 'Original', pending: false, path: 'p', gaps: ['typography'], unchanged: true }
+  assert.equal(words.done(r), '“Original” already has this brand book.')
+  assert.equal(words.doneSub(r, 'Hollin Grove'), 'It is the file the Brand Clan was built from, so nothing changed.')
+  assert.equal(words.done({ ...r, unchanged: false, pending: true }), 'A new version of “Original” is ready to review.')
+})
+
+test('an update sends the Brand Clan as it stands (without its kit), and nothing when it cannot be read', async () => {
+  const got = await currentOf('p', async () => ({ data: { name: 'Original', kit: { version: 2 }, $schema: 's', voice: { tone: 'Warm' } } }))
+  assert.deepEqual(got, { current: { name: 'Original', voice: { tone: 'Warm' } } })
+  assert.deepEqual(await currentOf('p', async () => { throw new Error('gone') }), {})
+  assert.deepEqual(await currentOf('p', async () => ({})), {})
 })
