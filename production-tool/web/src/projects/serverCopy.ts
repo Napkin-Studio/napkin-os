@@ -113,6 +113,9 @@ export class ServerCopy {
   /** The relay's version this tab's document is based on (null: none known). */
   basedOn = (): ServerMark | null => this.base
 
+  /** How many changes this tab has made (document and canvas): a hidden page saves only when it moved (session.ts). */
+  editCount = (): number => this.edits
+
   /** Something changed in this tab's project (its document or its canvas): this browser's copy now has work the
    *  relay lacks, on top of this tab's base. Written at once, so a reload knows (one small local write, coalesced). */
   edited = () => {

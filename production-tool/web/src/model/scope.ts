@@ -199,6 +199,21 @@ function resolve(d: Doc, idOrName: { id?: Id; name?: string }): { kind: 'ref' | 
   return key ? { kind: 'key', id: key.id } : null
 }
 
+/** Whether an @word names a Brand Clan node's logo (it has one): @logo, @brand_logo, or @<name>_logo where <name> is the
+ *  Brand Clan's title or client name, whole or any one of its words, without spaces or marks ("LEGRANT Group": legrant,
+ *  legrantgroup). */
+function namesClanLogo(d: Doc, clanId: Id, word: string): boolean {
+  const clan = d.brand_clans?.[clanId]
+  if (!clan?.logo) return false
+  const w = word.toLowerCase()
+  if (w === 'logo' || w === 'brand_logo') return true
+  const m = /^([a-z0-9]+)_logo$/.exec(w)
+  if (!m) return false
+  const slug = (x: string) => x.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '')
+  const names = [clan.title, clan.client?.name].filter((x): x is string => !!x?.trim())
+  return names.some((n) => slug(n) === m[1] || n.split(/\s+/).some((part) => slug(part).length > 1 && slug(part) === m[1]))
+}
+
 function boardMembers(d: Doc, b: Board): Id[] {
   const refs = values(d.refs)
   const byPrefix = b.name_prefix ? refs.filter((r) => r.key === b.name_prefix) : []
@@ -413,7 +428,13 @@ export function scopeOf(d: Doc, nodeId: Id, opts: ScopeOptions = {}): ScopeItem[
     if (kk === 'ref') add({ ...refItem(d, d.refs[id], 'mention', d.refs[id].role), usedBy: used })
     else add({ kind: 'key', id, via: 'mention', role: d.keys[id].role, name: d.keys[id].key, label: `@${d.keys[id].key}`, usedBy: used })
   }
-  for (const [w, used] of unknown) add({ kind: 'unknown', id: w, via: 'mention', role: 'other', name: w, label: `@${w}`, usedBy: used })
+  for (const [w, used] of unknown) {
+    // @logo, @<brand>_logo: the logo of a Brand Clan in scope, never "no ref yet" (UAT 2026-12-11, #18: @legrant_logo with the
+    // LEGRANT Brand Clan linked). The Brand Clan's item counts the shots that name it.
+    const clan = items.find((it) => it.kind === 'brand_clan' && namesClanLogo(d, it.id, w))
+    if (clan) { clan.usedBy = [...new Set([...clan.usedBy, ...used])]; continue }
+    add({ kind: 'unknown', id: w, via: 'mention', role: 'other', name: w, label: `@${w}`, usedBy: used })
+  }
   const rank = (it: ScopeItem) => (it.via === 'mention' ? 100 : 0) + (it.via === 'upstream' ? 50 : 0) + ORDER.indexOf(it.kind)
   return items.map((it, i) => ({ it, i })).sort((a, b) => {
     // A board's references stay right after their board.

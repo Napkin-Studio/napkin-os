@@ -27,7 +27,7 @@ import { readBase, ServerCopy } from './serverCopy'
 import { canvasKeyFor, clanDbFor, uiKeyFor, type ProjectStorage } from './storage'
 import { UNTITLED, autoName, summarise } from './summary'
 import { ProjectUiStore } from './uiStore'
-import { FINAL_SAVE_MS, finalsKey, soonTimer } from './saveMoments'
+import { FINAL_SAVE_MS, finalsKey, hiddenSave, soonTimer } from './saveMoments'
 
 /** How often the project is sent to the server when it changed. */
 export const MIRROR_EVERY_MS = 60_000
@@ -50,6 +50,8 @@ export const LOCAL_PERSON: Person = { id: 'p_local', handle: 'guest', tenant_id:
 export const LANDING_SAVE_MS = 10_000
 /** Closing a project waits this long, at most, for its last save to the library. */
 export const CLOSE_SAVE_WAIT_MS = 4_000
+/** A job sent is posted this long after it is sent (several in a row make one post: soonTimer). UAT 2026-12-12, #53. */
+export const SUBMIT_SAVE_MS = 3_000
 export const CREATED_SAVE_MS = 1_500
 
 /** The person the app UI's `me` names, as the document records them. */
@@ -86,6 +88,8 @@ export interface ProjectSession {
   initialCanvas: CanvasSnapshot | null
   /** Put what the project is now into the index (Home's card). */
   record(changed?: boolean): Promise<void>
+  /** The page is being hidden or left (main.tsx): post the server copy now when this tab changed it since (UAT #38, #53). */
+  hidden(): Promise<void>
   close(): Promise<void>
 }
 
@@ -170,6 +174,9 @@ export async function openProjectSession(id: string, deps: SessionDeps): Promise
     const mirror = clan.clan
     saveTimer = soonTimer(() => { void mirror.mirrorNow('landing').catch(() => {}) })
     saveSoon = saveTimer
+    // A job sent (UAT 2026-12-12, #53: Plan shots made the Storyboard node, the tab closed while the Director agent planned,
+    // and the node was never on the server): posted in seconds, so the node and the job are there when the plan lands.
+    runner.onSubmitted = () => saveSoon(SUBMIT_SAVE_MS)
   }
   const initialCanvas = (await storage.get<CanvasSnapshot>(canvasKey)) ?? null
 
@@ -216,6 +223,20 @@ export async function openProjectSession(id: string, deps: SessionDeps): Promise
   }
   const services: Services = { project, relay, doc, ui, runner, remoteConfig: deps.remoteConfig, clan, storeNote, serverCopy }
 
+  // The page hidden or left (#38, #53: a node added seconds before the tab closed was never on the server). Only when this tab
+  // changed something since the last such post, and not more often than HIDDEN_SAVE_GAP_MS; the server copy itself sends
+  // nothing when the bytes are the version it is based on (serverCopy.ts).
+  const copy = serverCopy
+  const postHidden = clan && copy ? hiddenSave({
+    edits: () => copy.editCount(),
+    save: async () => {
+      saveTimer?.cancel()
+      await doc.flush().catch(() => {})
+      await clan.clan.mirrorNow('landing').catch(() => {})
+    },
+  }) : null
+  const hidden = async () => { if (postHidden && !closing) await postHidden() }
+
   let closing: Promise<void> | null = null
   const close = () => (closing ??= (async () => {
     for (const fn of [...project.beforeClose]) {
@@ -249,5 +270,5 @@ export async function openProjectSession(id: string, deps: SessionDeps): Promise
     await ui.close()
   })())
 
-  return { id, services, initialCanvas, record, close }
+  return { id, services, initialCanvas, record, hidden, close }
 }

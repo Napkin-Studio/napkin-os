@@ -234,6 +234,15 @@ export function cardCopy(card: CutEndCard, end: string | undefined, legal: strin
   return { ...card, headline: headline || named, line }
 }
 
+/** The colour a storyboard's end card cell shows: the one its film will render (endCardLook: the linked Brand Clan's ground
+ *  while the card keeps the default), so the cell no longer previews dark when the Brand Clan gives a colour (#18). */
+export function storyboardCardBg(d: ProductionDocument, storyboardId: Id | undefined, bg: string): string {
+  const videoId = storyboardId ? Object.keys(d.videos ?? {}).find((v) => storyboardOfVideo(d, v)?.id === storyboardId) : undefined
+  if (videoId) return endCardLook(d, videoId, { bg }).bg
+  const clan = storyboardId ? brandClanOf(d, storyboardId)?.node : undefined
+  return (bg.toUpperCase() === DEFAULT_CARD_BG && clan ? cardGroundOf(clan.bible) : undefined) ?? bg
+}
+
 /** The colour a new end card starts with; while a card keeps it, the linked Brand Clan's ground shows instead (A55). */
 export const DEFAULT_CARD_BG = '#14161B'
 
@@ -330,11 +339,40 @@ export function endCardOf(d: ProductionDocument, storyboardId: Id | undefined): 
   return card ? plainCard(card) : undefined
 }
 
+/** The names the brand goes by for a storyboard: the project's (cardName), its film's (the linked Brand Clan, the Brief), and
+ *  the Brand Clan in its scope. Lower-case plain words. */
+function brandNames(d: ProductionDocument, storyboardId: Id | undefined): string[] {
+  const clan = storyboardId ? brandClanOf(d, storyboardId)?.node : undefined
+  const videoId = storyboardId ? Object.keys(d.videos ?? {}).find((v) => storyboardOfVideo(d, v)?.id === storyboardId) : undefined
+  return [cardName(d), videoId ? cardName(d, videoId) : undefined, clan?.client?.name, clan?.title, d.project.title?.split(' · ')[0]]
+    .map((x) => plainWords(x)).filter((x) => !!x && x !== 'your brand')
+}
+
+/** Whether the words before "end card" name the brand (UAT 2026-12-11/12, #18 and #95: "Warm-white end card" and "Navy end
+ *  card: ..." made the card's headline "Warm-white" and "Navy", the card's colour). A colour, a mood or anything else that is
+ *  not one of the brand's names is a direction, never the headline. */
+function namesBrand(label: string, names: readonly string[]): boolean {
+  const p = plainWords(label)
+  if (!p) return false
+  const has = (whole: string, part: string) => ` ${whole} `.includes(` ${part} `)
+  if (names.some((n) => has(n, p) || has(p, n))) return true
+  // Not one of its names: a brand the project does not name yet ("Quietboil end card") still heads the card, unless a word
+  // of it says how the card looks (a colour, a tone, a style).
+  return !p.split(' ').some((w) => CARD_LOOK_WORDS.has(w))
+}
+/** Words that say how a card looks, never whose it is: colours, tones and styles a planner puts before "end card". */
+const CARD_LOOK_WORDS = new Set(('white black navy blue red green yellow orange purple pink grey gray charcoal cream ivory beige brown gold golden '
+  + 'silver teal turquoise cyan magenta maroon burgundy olive mint coral peach lilac lavender violet indigo amber bronze copper sand stone '
+  + 'slate ink bone ecru khaki tan rust sage sky ocean forest emerald ruby sapphire off warm cool cold dark light pale deep bright soft muted '
+  + 'rich plain clean simple minimal minimalist final closing branded brand static animated solid flat bold full colour color coloured '
+  + 'colored background type typographic text logo graphic matte gloss glossy neutral monochrome mono').split(' '))
+
 function endCardOfShot(d: ProductionDocument, storyboardId: Id | undefined): CutEndCard | undefined {
   const shots = storyboardId ? shotsOf(d, storyboardId) : []
   const shot = shots.find((s) => s.kind === 'end_card')
   if (!shot) return undefined
   const named = cardName(d)
+  const brands = brandNames(d, storyboardId)
   const action = (shot.action ?? '').trim()
   // One label alone ("Super: Still cider. Even on a Tuesday.") is not labelled copy (labelledCard needs two): the label
   // goes and the words are read as words (five-tool run 2026-11-26: the headline read "Super: Still cider").
@@ -353,14 +391,19 @@ function endCardOfShot(d: ProductionDocument, storyboardId: Id | undefined): Cut
     const [head, ...rest] = sentences(said)
     if (rest.length) return card(bare(head), rest.join(' '))
     // The one line a staged card says is its headline ("Flat out good."); a label that names the brand keeps the brand there.
-    return STAGE.test(after) && !label?.[1] ? card(said, '') : card(bare(label?.[1] ?? ''), said)
+    // A label that is not the brand ("Navy end card: ...", #95) is a direction: the words it gives are the headline.
+    const own = label?.[1]?.trim() ?? ''
+    if (own && !namesBrand(own, brands)) return card(said, '')
+    return STAGE.test(after) && !own ? card(said, '') : card(bare(own), said)
   }
   if (words && !END_LABEL.test(words) && !(label && after)) {
     const heard = spoken(words)
     const [head, ...rest] = sentences(heard)
     return heard !== words && !rest.length ? card(heard, '') : card(bare(head ?? ''), rest.join(' '))
   }
-  const brand = bare((label && after ? label[1] : words).replace(END_LABEL, ''))
+  // "Warm-white end card." (#18): words before "end card" that are not the brand leave the card to the film's closing line.
+  const before = bare((label && after ? label[1] : words).replace(END_LABEL, ''))
+  const brand = before && namesBrand(before, brands) ? before : ''
   const closing = closingLine(d, shots.map((s) => s.id))
   if (!closing) return card(brand, '')
   const [first, ...rest] = sentences(closing)

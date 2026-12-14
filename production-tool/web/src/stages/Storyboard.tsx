@@ -14,7 +14,7 @@ import type { Ask, ProductionDocument, Ratio, Shot } from '../contracts/types'
 import { isRunning, jobAt, ratioAspect } from '../jobs/select'
 import { croppedCaption } from '../canvas/core/sketch'
 import { drawFrame, drawTheRest, firstUndrawn, needsFrame } from '../jobs/frames'
-import { storyboardEndCard } from '../rooms/timelineModel'
+import { storyboardCardBg, storyboardEndCard } from '../rooms/timelineModel'
 import { planOrJoin, askedShot } from '../jobs/plan'
 import { checkDurations, countFits, drawnCount, MAX_SHOTS, type ClipRange } from '../lib/shots'
 import { lengthChoices } from '../script/length'
@@ -64,7 +64,7 @@ import { moveOnStoryboard, useShotSort } from './shotDrag'
 import { ShotSort } from './ShotSort'
 import { lastWorkedModel, startFollow } from '../jobs/follow'
 import { SendDisclosure } from '../ui/SendDisclosure'
-import { makeClipsRows, sendRows } from '../ui/sendRows'
+import { lookSendRow, makeClipsRows, sendRows } from '../ui/sendRows'
 import { joinHere, missedGuide, splitHere, videoJoin, videoModel, videoPlan, videoShots, videoUnits, type FrameMark } from '../jobs/runView'
 import { canJoin } from '../jobs/runs'
 import { videoOfStoryboard } from '../model/selectors'
@@ -72,8 +72,9 @@ import { FrontButtons } from './FrontsNeeded'
 import { keepCharacter, keptFromFirst, suggestKey } from '../jobs/cast'
 import { RemakeBar } from '../ui/Follow'
 import { trackTarget } from '../rooms/tracks'
+import { STORYBOARD_RATIOS } from './ratios'
 
-const RATIOS: Ratio[] = ['9:16', '1:1', '16:9']
+const RATIOS = STORYBOARD_RATIOS
 
 /** The plan's send row for the number of shots (features/pt-step-controls.clan). */
 function countRow(decides: boolean, count: number | undefined): { key: string; label: string; detail: string } {
@@ -290,12 +291,14 @@ export function Storyboard() {
         : <button className="btn primary" data-tour="prod.make-clips" disabled={anyFrameRunning} onClick={() => void attempt(lock)} title={anyFrameRunning ? 'A frame is being drawn' : 'Lock the frames and make a clip of each in the Film editor'}>Make clips</button>
   // The next step's "What the X agent will send" (features/production-new-ui.clan): what goes, the brief, no price.
   const named = refsList(doc).length
+  // The look, place and light lines the next frame carries (#85): shown, so the person sees the look goes with the shot.
+  const looks = noFrames || !allFramed ? lookSendRow(doc, sb?.id, shots[noFrames ? 0 : firstUndrawn(doc, sb?.id)], noFrames ? 'Shot 1’s look, place and light' : 'The next shot’s look, place and light') : undefined
   const sending = stepOn
     ? { who: 'the Director agent', action: 'Make the storyboard', op: 'shot_list' as const, what: [{ key: 'script', label: 'The script’s words', detail: `${words.trim().split(/\s+/).filter(Boolean).length} words` }, { key: 'fit', label: `${targetS} s at ${ratio}`, detail: 'the length and shape to plan to' }, { key: 'count', label: 'Claude decides how many shots', detail: 'makes the references they need, then draws and checks every frame' }], promise: 'Nothing is made until Go: the box counts what it will make first. It stops after the frames.' }
     : !shots.length
     ? { who: 'the Director agent', action: 'Plan shots', op: 'shot_list' as const, what: [{ key: 'script', label: 'The script’s words', detail: `${words.trim().split(/\s+/).filter(Boolean).length} words` }, { key: 'fit', label: `${targetS} s at ${ratio}`, detail: 'the length and shape to plan to' }, countRow(decides, sb?.shot_count)], ...(decides ? {} : { promise: 'Claude decides is off: it plans only. Nothing is drawn and no picture is made until you press Draw.' }) }
     : noFrames || !allFramed
-      ? { who: 'the Camera agent', action: noFrames ? 'Draw frame 1' : 'Draw the rest', op: 'frame' as const, what: [{ key: 'shots', label: noFrames ? 'Shot 1’s words and camera' : 'Each undrawn shot’s words and camera, one at a time' }, { key: 'refs', label: `${named} named ${named === 1 ? 'picture' : 'pictures'}`, detail: noFrames ? 'frame 1 sets the look for the rest' : 'and the frame before each one' }] }
+      ? { who: 'the Camera agent', action: noFrames ? 'Draw frame 1' : 'Draw the rest', op: 'frame' as const, what: [{ key: 'shots', label: noFrames ? 'Shot 1’s words and camera' : 'Each undrawn shot’s words and camera, one at a time' }, { key: 'refs', label: `${named} named ${named === 1 ? 'picture' : 'pictures'}`, detail: noFrames ? 'frame 1 sets the look for the rest' : 'and the frame before each one' }, ...(looks ? [looks] : [])] }
       : { who: 'the Camera agent', action: 'Make clips', op: 'clip' as const, ...makeClipsRows(shots.filter(needsFrame).length, shots.filter((s) => !needsFrame(s)).length, named) }
   const primary = <SendDisclosure primary={next} who={sending.who} rows={sendRows(doc, sb?.id, sending.what, sending.action, sending.op, 'promise' in sending ? sending.promise : undefined)} />
 
@@ -644,7 +647,7 @@ function ShotCard({ shot, index, prev, selected, onSelect, onOpen, onDraw, onDel
           // The end card is typeset in the render from its words, so it needs no picture (jobs/frames.ts needsFrame).
           const card = storyboardEndCard(doc, shot.storyboard_id)
           return (
-            <div className="sb-endcard" style={{ background: card?.bg }}>
+            <div className="sb-endcard" style={{ background: card ? storyboardCardBg(doc, shot.storyboard_id, card.bg) : undefined }}>
               <b>{card?.headline}</b>{card?.line && card.line !== card.headline && <span>{card.line}</span>}
               <small>Set in type when the ad renders · <button type="button" className="linkbtn" onClick={onDraw} disabled={!!frameJob && !frameFailed}>draw a picture instead</button></small>
             </div>

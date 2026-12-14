@@ -97,7 +97,7 @@ describe('the Edit room on the real store', () => {
     expect(currentTake(store.get(), shots[0].id)?.id).toBe(together.id)
   })
 
-  it('Assemble first cut over the film\'s length takes the over-run off the last clip, the end card kept whole (UAT round 4 F22)', async () => {
+  it('Assemble first cut over the film\'s length spreads the over-run over the clips, the end card kept whole (UAT round 4 F22, #95)', async () => {
     const { store, shots, videoId } = await film()
     // 6.5 s of clips and a 2 s card against a 7 s target: 1.5 s over.
     await assembleFirstCut(store, { ...data(store, shots, videoId), targetS: 7 })
@@ -105,7 +105,8 @@ describe('the Edit room on the real store', () => {
     const plan = compileFor(store.get(), videoId)
     expect(plan.lengthS).toBe(7)
     expect(plan.endCard).toMatchObject({ startS: 5, s: 2 })
-    expect(plan.clips.map((c) => [c.startS, c.inS, c.outS])).toEqual([[0, 0, 2], [2, 2, 3.5], [3.5, 0, 1.5]])
+    // 2 s, 1.5 s and 3 s clips: the 1.5 s one is at its minimum; the others share the 1.5 s, each kept at least 1.5 s.
+    expect(plan.clips.map((c) => [c.startS, c.inS, c.outS])).toEqual([[0, 0, 1.5], [1.5, 2, 3.5], [3, 0, 2]])
   })
 
   it('trims, fades, a dissolve, a text and the end card are each one undo step, and undo takes them back', async () => {

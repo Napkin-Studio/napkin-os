@@ -183,6 +183,19 @@ describe('sequential storyboard frames', () => {
     expect(shotsOf(s.doc.get()).every((x) => selectedFrame(s.doc.get(), x.id))).toBe(true)
   })
 
+  it('a person kept from frame 1 is not reported as unlinked to the Storyboard or its Film (UAT 2026-12-12, #102)', async () => {
+    const { unlinkedFor } = await import('../model/unlinked')
+    const { mainStoryboard, mainVideo } = await import('../model/selectors')
+    const s = await setup(3)
+    await drawFrame(s.deps, 0, 'first')
+    await s.land()
+    await keepCharacter(s.doc, s.frameOf(0).asset, 'orla')
+    const d = s.doc.get()
+    const sb = mainStoryboard(d)!.id
+    expect(unlinkedFor(d, sb).refs.map((r) => r.key)).not.toContain('orla')
+    expect(unlinkedFor(d, mainVideo(d)!.id).refs.map((r) => r.key)).not.toContain('orla')
+  })
+
   it('two frames landing together start the last shot once (UAT round 5, S2-D: shot 4 was started and paid twice)', async () => {
     const s = await setup(4)
     await drawFrame(s.deps, 0, 'first')
@@ -399,6 +412,24 @@ describe('namesPerson (R3-F1)', () => {
     expect(namesPerson(d, shot('A woman in a dressing gown.'))).toBe(true)
     expect(namesPerson(d, shot('Behind the thin wall, a flatmate keeps snoring, undisturbed.'))).toBe(true)
     expect(namesPerson(d, shot('Her finger presses the switch.'))).toBe(true)
+  })
+
+  it('a role or job is a person, and a shot with a person verb is never told it shows no one (UAT 2026-12-11, #54)', async () => {
+    const { namesPerson, noOneShot, unnamedPerson } = await import('./cast')
+    const d = snapshotDoc().get()
+    const shot = (action: string) => ({ id: 'shot_X', action, refs: [], kind: 'shot', duration_s: 2, camera: { size: 'wide' } }) as never
+    const js = { direction: 'Wide.' } as never
+    for (const words of ['A leader stands with two colleagues at the window.', 'The team gathers round the screen.', 'The manager reads the report.',
+      'The shopkeeper unlocks the door.', 'Staff restock the shelves.', 'The owner counts the till.', 'A customer waits at the counter.']) {
+      expect(namesPerson(d, shot(words)), words).toBe(true)
+      expect((noOneShot(d, shot(words), js) as { direction: string }).direction, words).toBe('Wide.')
+    }
+    // Unsure (no person word, but a person's verb): no no-one line either.
+    expect((noOneShot(d, shot('Smiling, then nods at the screen.'), js) as { direction: string }).direction).toBe('Wide.')
+    // Things are still no one; a role is not "someone else" by itself (it may be the film's own character, #85).
+    expect((noOneShot(d, shot('A laptop sits on the empty desk.'), js) as { direction: string }).direction).toMatch(/draw no people/)
+    expect(namesPerson(d, shot('The speakers hum on the shelf.'))).toBe(false)
+    expect(unnamedPerson(d, shot('The shopkeeper unlocks the door.'))).toBeUndefined()
   })
 })
 

@@ -15,7 +15,7 @@ import { lineFacts } from '../stages/soundFacts'
 import { Float } from '../ui/Float'
 import { useSending } from '../ui/hooks'
 import type { ChangeOpen } from './ChangeDrawer'
-import { captionTimes, clipEnd, clipLen, fitWords, handleShort, MIN_CLIP_S, type CutClip } from './cut'
+import { captionTimes, clipEnd, clipLen, fitWords, handleShort, MIN_CLIP_S, newTextTimes, type CutClip } from './cut'
 import { appendTake, assembleFirstCut, assembleLoses, editCut } from './editOps'
 import { createPortal } from 'react-dom'
 import { Inspector } from './Inspector'
@@ -154,7 +154,8 @@ export function EditRoom({ data, sel, onSel, onChange, onSound, register, ready:
     changeFrom(clip, 'moment', { inS, outS: Math.max(outS, inS + 0.1) })
   }
 
-  const addText = () => run(editCut.addText(docStore, data.videoId, { words: 'New text', style: 'super', startS: Math.round(t * 10) / 10, durS: 3, fadeInS: 0.2, fadeOutS: 0.2 }).then((id) => setPicked({ kind: 'text', id })))
+  // Inside the film, before the end card: never past its end, so a new super never makes the ad longer (#22).
+  const addText = () => run(editCut.addText(docStore, data.videoId, { words: 'New text', style: 'super', ...newTextTimes(cut, t), fadeInS: 0.2, fadeOutS: 0.2 }).then((id) => setPicked({ kind: 'text', id })))
   const captions = () => {
     // The shots' spoken lines, each over its clip in the cut.
     const lines = v1.flatMap((c) => (c.follows?.shotId ? spokenOf(doc, c.follows.shotId).map((x) => ({ c, x })) : []))

@@ -28,14 +28,36 @@ export function keptFromFirst(d: ProductionDocument, storyboardId: Id | undefine
   return refsList(d).find((r) => r.asset === frame.asset && (keyNamed(d, r.key)?.role ?? r.role) === 'character')
 }
 
-/** Words that mean a person is seen (or heard in the shot): a person word, a body part of one, or a pronoun. */
-const PERSON_WORDS = /\b(?:wom[ae]n|m[ae]n|girls?|boys?|guys?|lad(?:y|ies)|gentlem[ae]n|persons?|people|someone|somebody|anyone|everyone|child(?:ren)?|kids?|bab(?:y|ies)|toddlers?|teens?|teenagers?|adults?|friends?|flatmates?|roommates?|housemates?|neighbou?rs?|couple|family|mum|mom|dad|mother|father|sisters?|brothers?|wife|husband|partner|customers?|shoppers?|workers?|chef|cook|driver|crowd|audience|hero(?:ine)?|she|he|her|his|him|hers|they|them|their|hands?|fingers?|faces?|eyes|lips|mouth|arms?|feet|legs)\b/i
+/** People a shot brings in of their own (PERSON_NOUNS: someone else, unless a character is named). */
+const OTHERS = String.raw`wom[ae]n|m[ae]n|girls?|boys?|guys?|lad(?:y|ies)|gentlem[ae]n|persons?|people|someone|somebody|anyone|everyone|child(?:ren)?|kids?|bab(?:y|ies)|toddlers?|teens?|teenagers?|adults?|friends?|flatmates?|roommates?|housemates?|neighbou?rs?|couple|family|mum|mom|dad|mother|father|sisters?|brothers?|wife|husband|partner|customers?|shoppers?|workers?|chef|cook|driver|crowd|audience|strangers?|passers?-?by|colleagues?|guests?`
+/** People by role or job (UAT 2026-12-11, #54: "a leader and two colleagues" was read as no one, and the frames came out as
+ *  an empty desk). A person is seen; but a role may be the film's own character ("The shopkeeper", #85), so these are not
+ *  "someone else" (PERSON_NOUNS) by themselves. Words that also name things (speakers, trainers, servers, models) are left out. */
+const ROLES = String.raw`individuals?|humans?|silhouettes?|youths?|elders?|pensioners?|seniors?|couples|families|parents?|grand(?:ma|pa|mother|father|parent|son|daughter|child(?:ren)?)s?|grann(?:y|ies)|aunts?|aunties?|uncles?|cousins?|sons?|daughters?|siblings?|wives|husbands|partners|mums|moms|dads|mothers|fathers|`
+  + String.raw`leaders?|co-?workers?|team(?:mates?|s)?|managers?|boss(?:es)?|staff(?:ers?)?|employees?|employers?|owners?|founders?|ceos?|executives?|directors?|supervisors?|interns?|assistants?|receptionists?|secretar(?:y|ies)|clerks?|cashiers?|`
+  + String.raw`shopkeepers?|shop ?owners?|shop ?assistants?|retailers?|vendors?|traders?|merchants?|sellers?|salespe(?:rson|ople)|business(?:m[ae]n|wom[ae]n|people|person)|entrepreneurs?|professionals?|consultants?|advis[eo]rs?|analysts?|accountants?|lawyers?|solicitors?|`
+  + String.raw`clients?|buyers?|visitors?|patrons?|diners?|passengers?|commuters?|travell?ers?|tourists?|patients?|students?|pupils?|teachers?|tutors?|`
+  + String.raw`labourers?|builders?|engineers?|technicians?|mechanics?|electricians?|plumbers?|farmers?|fisherm[ae]n|bakers?|butchers?|chefs|cooks|waiters?|waitress(?:es)?|baristas?|bartenders?|drivers|couriers?|postm[ae]n|cyclists?|joggers?|athletes?|`
+  + String.raw`doctors?|nurses?|carers?|caregivers?|officers?|police(?:m[ae]n|wom[ae]n)?|firefighters?|soldiers?|developers?|designers?|artists?|musicians?|singers?|dancers?|actors?|actress(?:es)?|presenters?|narrators?|crowds|audiences|heroes|hero(?:ine)?|villains?`
+/** Words that mean a person is seen (or heard in the shot): a person word, a role, a body part of one, or a pronoun. */
+const PERSON_WORDS = new RegExp(String.raw`\b(?:${OTHERS}|${ROLES}|she|he|her|his|him|hers|they|them|their|hands?|fingers?|faces?|eyes|lips|mouth|arms?|feet|legs)\b`, 'i')
 
 /** Words that bring in a person of their own: "a flatmate", "the neighbour", "a woman". Unless the shot names a character
  *  too, that person is someone else, never the project's character (UAT round 4, R4-F2: "Behind the thin wall, a flatmate
  *  keeps snoring" drew @maya as the flatmate). Pronouns and body parts ("her hand", "she whispers") are not here: they
  *  carry on with whoever the film is about. */
-const PERSON_NOUNS = /\b(?:wom[ae]n|m[ae]n|girls?|boys?|guys?|lad(?:y|ies)|gentlem[ae]n|persons?|people|someone|somebody|anyone|everyone|child(?:ren)?|kids?|bab(?:y|ies)|toddlers?|teens?|teenagers?|adults?|friends?|flatmates?|roommates?|housemates?|neighbou?rs?|couple|family|mum|mom|dad|mother|father|sisters?|brothers?|wife|husband|partner|customers?|shoppers?|workers?|chef|cook|driver|crowd|audience|strangers?|passers?-?by|colleagues?|guests?)\b/i
+const PERSON_NOUNS = new RegExp(String.raw`\b(?:${OTHERS})\b`, 'i')
+
+/** Verbs only a person does in a shot ("smiles", "nods", "types"): with one of them the words are about someone, named or
+ *  not, so a frame is never told it shows no one (#54: when unsure, the no-one line stays off). */
+const PERSON_VERBS = /\b(?:smil(?:es|ing)|laugh(?:s|ing)|grin(?:s|ning)|nod(?:s|ding)|frown(?:s|ing)|wink(?:s|ing)|sigh(?:s|ing)|shrug(?:s|ging)|talk(?:s|ing)|speak(?:s|ing)|chat(?:s|ting)|whisper(?:s|ing)|shout(?:s|ing)|says|saying|tells|asks|answers|replies|explains|listens|greets|hugs|embraces|shakes hands|high-fives|walks|walking|strides|glances|stares|gazes|blinks|typing|types on|leads|presents|pitches|meets|celebrat(?:es|ing))\b/i
+
+/** The people words in a text, by lower case ("shopkeeper", "leader"): what a continuity sheet person can be matched by when a
+ *  shot names them by their role (jobs/looks.ts, #85). Pure. */
+export function roleWords(text: string): string[] {
+  const re = new RegExp(String.raw`\b(?:${OTHERS}|${ROLES})\b`, 'gi')
+  return [...new Set([...text.matchAll(re)].map((m) => m[0].toLowerCase()))]
+}
 
 /** A shot's words, its @mentions as spaces. */
 const plainWords = (shot: Shot) => [shot.action ?? '', shot.direction ?? ''].join(' ')
@@ -117,7 +139,7 @@ function showsPerson(d: ProductionDocument, shot: Shot): boolean {
 
 /** A frame's shot as it goes when it shows no one: the no-one line in its direction (R5-F3). As it is otherwise. */
 export function noOneShot(d: ProductionDocument, shot: Shot, js: JobShot): JobShot {
-  if (namesPerson(d, shot)) return js
+  if (namesPerson(d, shot) || PERSON_VERBS.test(plainWords(shot).replace(/@[a-z0-9_-]+/gi, ' '))) return js
   return { ...js, direction: [js.direction, NO_ONE_LINE].filter(Boolean).join('\n').slice(0, 4000) }
 }
 
