@@ -61,6 +61,20 @@ describe('the layers on a size, on the stage', () => {
     expect(moved[0]).toEqual([{ id: L('0PK'), box: { x: 3100, y: 200, w: 300, h: 600 }, rotation: 0 }])
     expect(picks.at(-1)).toEqual([L('0PK')])
   })
+  it('after a drop the live layers give way once the move is the size\'s placement (the size is then composed in the browser)', () => {
+    const props = { ms, w: 400, h: 100, picked: [], onPick: () => undefined, onMoved: () => undefined }
+    const el = mount(createElement(SizeLayerStage, { ...props, size: size() }))
+    const stage = el.querySelector('.lyr-sizestage') as HTMLDivElement
+    stage.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 100, right: 400, bottom: 100, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect
+    pointer(stage, 'pointerdown', 225, 50)
+    pointer(stage, 'pointermove', 325, 50)
+    pointer(stage, 'pointerup', 325, 50)
+    const live = () => (el.querySelector('canvas.lyr-stage') as HTMLCanvasElement).dataset.live
+    expect(live()).toBe('')
+    const placed = { stack_id: STACK, layers: { [L('0PK')]: { box: { x: 3100, y: 200, w: 300, h: 600 }, by: 'person' as const } } }
+    act(() => root!.render(createElement(SizeLayerStage, { ...props, size: size({ status: 'making', placed }) })))
+    expect(live()).toBeUndefined()
+  })
   it('a press on the background picks nothing and moves nothing', () => {
     const moved: Moved[][] = []
     const el = mount(createElement(SizeLayerStage, { ms, size: size(), w: 400, h: 100, picked: [], onPick: () => undefined, onMoved: (m: Moved[]) => moved.push(m) }))

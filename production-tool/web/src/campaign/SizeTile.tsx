@@ -27,12 +27,18 @@ import { TypeEditor, TypeOverlay } from './TypeEditor'
 import { FilmPic, FilmTools } from './FilmTile'
 import { filmWords } from './film'
 import type { TrayOpen } from './SendTray'
-import { STATUS } from './artDirector'
+import { STATUS, UPDATING } from './artDirector'
+import type { BrowserPreview } from './make'
+import type { MasterStack } from './relayout'
+import { SizeCompose } from './SizeCompose'
 
 /** A job of this browser's runner, or of the document, still under way. */
-export function Tile({ size, set, box, masterUrl, safe, stale, zoom, picked, flagsOpen, adjusting, typing, onPick, onAdjust, onAdjustDone, onLock, onType, onIgnore, deps, by, say, models, onTray, bare = false }: {
+export function Tile({ size, set, box, masterUrl, safe, stale, zoom, picked, flagsOpen, adjusting, typing, onPick, onAdjust, onAdjustDone, onLock, onType, onIgnore, deps, by, say, models, onTray, bare = false, preview = null, ms }: {
   /** The Art Director screen's big picture: no tile bar, caption or flag button (the Booth has them). */
   bare?: boolean
+  /** A relaid size composed in this browser (make.browserPreview), from the master's layers `ms`. */
+  preview?: BrowserPreview | null
+  ms?: MasterStack
   size: Size
   set: FormatSet
   box: TileBox
@@ -65,7 +71,14 @@ export function Tile({ size, set, box, masterUrl, safe, stale, zoom, picked, fla
   const job = size.job_id ? doc.jobs[size.job_id] : undefined
   const live = size.job_id ? runner.liveInfo(size.job_id)?.state ?? job?.state : undefined
   const failed = live === 'failed'
-  const status = failed ? 'failed' : (size.status === 'ready' || size.status === 'look') && stale ? 'stale' : size.status
+  const composed = !!preview && !!ms && size.media === 'image' && !adjusting
+  // The relay's picture landed: the preview stays until it has loaded, never the old picture between them.
+  const [heldFor, setHeldFor] = useState<string | undefined>(undefined)
+  if (composed && heldFor !== (size.asset ?? '')) setHeldFor(size.asset ?? '') // the picture under the preview
+  const held = !composed && heldFor !== undefined && heldFor !== (size.asset ?? '') && !!ms && size.method === 'relayout'
+  const status0 = failed ? 'failed' : (size.status === 'ready' || size.status === 'look') && stale ? 'stale' : size.status
+  // Laid out again from the layers, shown at once: a quiet "Updating", not "Making" over the old picture.
+  const status = status0 === 'making' && (composed || held) ? 'updating' : status0
   const crop = adjusting ?? size.crop
   const checks = Object.entries(size.checks ?? {}).filter(([, c]) => c && (c.result === 'flag' || c.result === 'unverified'))
   const flags = checks.filter(([, c]) => c!.result === 'flag')
@@ -112,8 +125,9 @@ export function Tile({ size, set, box, masterUrl, safe, stale, zoom, picked, fla
         {showMaster && crop
           ? <img className="cb-master" src={masterUrl} alt="" draggable={false} style={{ width: master.w * s, height: master.h * s, left: -crop.x * s, top: -crop.y * s }} />
           : size.media === 'video' && size.asset ? <FilmPic sha={size.asset} picked={picked} label={`${f ? shortName(f.format) : size.format.format_id} · ${size.length_s ?? ''} s`} />
-            : url ? <img className="cb-made" src={url} alt={`${f ? shortName(f.format) : size.format.format_id}`} draggable={false} />
+            : url ? <img className="cb-made" src={url} alt={`${f ? shortName(f.format) : size.format.format_id}`} draggable={false} onLoad={() => setHeldFor(undefined)} onError={() => setHeldFor(undefined)} />
               : <div className="cb-empty">{size.media === 'video' ? (status === 'making' ? 'Cutting…' : 'Film') : 'Not made yet'}</div>}
+        {(composed || held) && ms && <SizeCompose ms={ms} size={size} set={set} w={box.w} h={box.h} typed={!typing} />}
         {(typing || showMaster) && crop && <TypeOverlay size={size} set={set} box={box} />}
         {safe && (fr[0] || fr[1] || fr[2] || fr[3]) ? (
           <div className="cb-safe" aria-hidden="true">
@@ -132,7 +146,7 @@ export function Tile({ size, set, box, masterUrl, safe, stale, zoom, picked, fla
         {/* The status and Try again side by side, never one over the other (UAT 2026-11-18: "Failed" covered it). */}
         <span className="cb-badges">
           {isFinalAsset(doc, sizeFinalAsset(size)) && <FinalBadge small />}
-          <span className={`cb-status ${status ?? 'notmade'}`} title={failure}>{status === 'failed' ? 'Failed' : status ? STATUS[status] : 'Not made'}</span>
+          <span className={`cb-status ${status ?? 'notmade'}`} title={failure}>{status === 'failed' ? 'Failed' : status === 'updating' ? (size.asset ? UPDATING : STATUS.making) : status ? STATUS[status] : 'Not made'}</span>
           {status === 'failed' && !PAID.has(size.method) && (
             // A free size that failed is made again from here (QA 2026-11-17: only Adjust crop → Reset did it).
             <button type="button" className="btn xs" onPointerDown={(e) => e.stopPropagation()} title={failure ? `Make it again. ${failure}` : 'Make it again'}

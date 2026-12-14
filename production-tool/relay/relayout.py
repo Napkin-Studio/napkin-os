@@ -31,6 +31,11 @@ ONE_LINE = 0.72       # a single line's cap height, a share of its box (typeset.
 NO_WORDS = 0.6        # lettering with no words read: its cap height, a share of its box
 CHAR_AREA = 1.12      # one character's area in cap heights squared (0.8 wide x 1.4 apart)
 PAPER = (255, 255, 255, 255)
+# The plate's and the picture's PNGs are written at zlib level 1, not Pillow's 6 (owner 2026-12-07, the relayout's speed):
+# the PNG writes were about 80% of a relayout's own time (three of them; the first, compose's, is gone with compose_image).
+# Measured on a synthetic 2730x1536 stack of seven layers (2026-12-07): a 1080x1350 PNG took 483 ms at level 6 and 71 ms
+# at level 1, for 1.66 MB against 1.40 MB (+19%). Lossless either way.
+PNG_LEVEL = 1
 
 
 def paper(fill: Optional[str]) -> tuple[int, int, int, int]:
@@ -107,21 +112,18 @@ def render(stack: dict, placement: Optional[dict], delivery: dict, out: tuple[in
            type_layers: list[dict] | None = None, fetch: Optional[Callable[[str], bytes]] = None) -> tuple[bytes, bytes, int]:
     """The size as PNGs at `out`: the plate (the stack as the size places it, on its own background) and the same with
     the type layers drawn. Returns (plate, typed, how many type layers were drawn). Deterministic for the same input."""
-    from PIL import Image
-
     size = {"w": int(delivery["width"]), "h": int(delivery["height"])}
     place = {"layers": (placement or {}).get("layers") or {}}
     if (placement or {}).get("background"):
         place["background"] = placement["background"]
     steps = layercompose.draw_steps(stack, layers_of(stack), out[0], out[1], place, size)
-    flat = layercompose.compose(steps, out[0], out[1], open_asset, background=paper((placement or {}).get("fill")))
-    piece = Image.open(io.BytesIO(flat)).convert("RGB")
+    piece = layercompose.compose_image(steps, out[0], out[1], open_asset, background=paper((placement or {}).get("fill"))).convert("RGB")
     plate = io.BytesIO()
-    piece.save(plate, format="PNG", optimize=False)
+    piece.save(plate, format="PNG", optimize=False, compress_level=PNG_LEVEL)
     drawn = 0
     if type_layers:
         import typeset
         drawn = typeset.draw(piece, type_layers, fetch)
     typed = io.BytesIO()
-    piece.save(typed, format="PNG", optimize=False)
+    piece.save(typed, format="PNG", optimize=False, compress_level=PNG_LEVEL)
     return plate.getvalue(), typed.getvalue(), drawn
