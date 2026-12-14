@@ -202,6 +202,14 @@ describe('checkLink: the limits', () => {
     expect(checkLink(g, 'br1', 's', 'context')).toEqual({ ok: false, reason: 'A brief feeds a script as brief.' })
   })
 
+  it('a research takes its own slot beside the brief: one of each per node (features/pt-from-napkin-any.clan)', () => {
+    const g = graph([['br1', 'brief'], ['rs1', 'brief', 'research'], ['rs2', 'brief', 'research'], ['s', 'script']], [['br1', 's', 'brief']])
+    expect(checkLink(g, 'rs1', 's', 'brief')).toEqual({ ok: true })
+    const both = graph([['br1', 'brief'], ['br2', 'brief'], ['rs1', 'brief', 'research'], ['rs2', 'brief', 'research'], ['s', 'script']], [['br1', 's', 'brief'], ['rs1', 's', 'brief']])
+    expect(checkLink(both, 'rs2', 's', 'brief')).toEqual({ ok: false, reason: 'This already has a research.' })
+    expect(checkLink(both, 'br2', 's', 'brief')).toEqual({ ok: false, reason: 'This already has a brief.' })
+  })
+
   it('one input link per board or group, while a node takes many boards', () => {
     const g = graph([['b1', 'board', 'location'], ['b2', 'board', 'character'], ['grp', 'group'], ['s', 'script']], [['b1', 's', 'input'], ['grp', 's', 'input']])
     expect(checkLink(g, 'b1', 's', 'input')).toEqual({ ok: false, reason: 'These are already linked.' })

@@ -117,7 +117,8 @@ export function endOf(e: CanvasElement | undefined, doc: ProductionDocument, opt
   const t = tag(e)
   if (t.kind === 'sketch' && t.id) return { el: e, doc: { kind: 'sketch', id: t.id }, core: { kind: 'sketch' } }
   // A Brief node (features/brief-node.clan): its card carries {kind: 'brief', id}; an input only.
-  if (t.kind === 'brief' && t.id) return doc.briefs?.[t.id] ? { el: e, doc: { kind: 'brief', id: t.id }, core: { kind: 'brief' } } : null
+  // A Research node takes its own slot on a target, beside a brief (features/pt-from-napkin-any.clan; canvas/core/links.ts).
+  if (t.kind === 'brief' && t.id) return doc.briefs?.[t.id] ? { el: e, doc: { kind: 'brief', id: t.id }, core: { kind: 'brief', ...(doc.briefs[t.id].research ? { purpose: 'research' } : {}) } } : null
   // A Document node (features/claude-layer.clan item 5): its card carries {kind: 'document', id}; an input only (context).
   if (t.kind === 'document' && t.id) return doc.documents?.[t.id] ? { el: e, doc: { kind: 'document', id: t.id }, core: { kind: 'document' } } : null
   // A Video file or Audio file node (features/pt-media-inputs.clan): its card carries {kind: 'media', id}; an input only.
@@ -506,7 +507,7 @@ function docEnd(doc: ProductionDocument, e: LinkEndpoint): { core: CoreEnd; refR
     case 'sketch': return doc.sketches?.[e.id] ? { core: { kind: 'sketch' } } : null
     case 'shot': return doc.shots?.[e.id] ? { core: { kind: 'shot' } } : null
     case 'format_set': return doc.format_sets?.[e.id] ? { core: { kind: 'format_set' } } : null
-    case 'brief': return doc.briefs?.[e.id] ? { core: { kind: 'brief' } } : null
+    case 'brief': return doc.briefs?.[e.id] ? { core: { kind: 'brief', ...(doc.briefs[e.id].research ? { purpose: 'research' } : {}) } } : null
     case 'brand_clan': return doc.brand_clans?.[e.id] ? { core: { kind: 'brand_clan' } } : null
     default: return null
   }

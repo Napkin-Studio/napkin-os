@@ -134,7 +134,7 @@ export function CanvasToolbar({ chrome, ratio, onNode, onBrief, onAssets, vertic
   ratio: string
   /** A node the canvas cannot make itself (a picture, a sketch area). */
   onNode: (kind: NewNode) => void
-  /** Opens Assets › From Napkin, where the agency's briefs are (features/brief-node.clan). Absent, no brief row. */
+  /** Opens Assets › From Napkin: the agency's briefs, research and Ideation boards (features/pt-from-napkin-any.clan). Absent, no row. */
   onBrief?: () => void
   /** Opens Assets and characters in the Booth (it left the bar, owner 2026-11-19). Absent, no Assets row. */
   onAssets?: () => void
@@ -231,8 +231,9 @@ export function CanvasToolbar({ chrome, ratio, onNode, onBrief, onAssets, vertic
       {row('board', <>{ICON.board}A board</>, 'B', actions.canBoard, 'New boards need the new canvas (it has boards as frames)', () => canvasActions.board())}
       {onAssets && <div className="pt-menusep" />}
       {onAssets && row('assets', <><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.6" /><path d="M21 16l-5-5-8 8" /></svg>Assets and characters…</>, null, true, '', onAssets)}
-      {/* A brief comes from Brief Maker, never typed here: Assets › From Napkin lists the agency's (features/brief-node.clan). */}
-      {onBrief && row('brief', <><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 7h7l2 2h9v10H3z" /><path d="M7 13h10M7 16h6" /></svg>A brief from Brief Maker…</>, null, actions.canNode, 'Briefs need the new canvas', onBrief)}
+      {/* A brief, research or Ideation board comes from its own tool, never typed here: Assets › From Napkin lists the agency's,
+          one row for all three (features/pt-from-napkin-any.clan; owner 2026-12-14: one button, three options). */}
+      {onBrief && row('napkin', <><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 7h7l2 2h9v10H3z" /><path d="M7 13h10M7 16h6" /></svg>From Napkin…</>, 'a brief, research or board', actions.canNode, 'Linking from Napkin needs the new canvas', onBrief)}
     </>
   )
   const nodeButton = (
