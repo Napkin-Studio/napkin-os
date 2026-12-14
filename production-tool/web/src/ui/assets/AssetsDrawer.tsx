@@ -18,6 +18,7 @@ import { CharacterCard } from './CharacterCard'
 import type { AssetsTab } from '../chrome/panels'
 import type { NodeEnv } from '../../canvas/nodes/nodes'
 import { BriefsFromNapkin } from '../../brief/FromNapkin'
+import { useFrameLibrary } from '../shell/frameData'
 import './assets.css'
 
 type Tab = AssetsTab
@@ -108,10 +109,16 @@ export function AssetsLibrary({ ctrl, env, tab: firstTab, ask = 0, onClose, onPi
           {uploadNote.map((n) => <p key={n} className="hint doc-refused" role="alert">{n}</p>)}
         </>
       )}
-      {tab === 'napkin' && <BriefsFromNapkin env={env ?? null} />}
+      {tab === 'napkin' && <FromNapkinTab env={env ?? null} />}
       <div className="assetd-foot">{ui.me?.team ? `Shared with everyone at ${ui.me.team}` : 'Your library is yours until you sign in with your agency'}</div>
     </div>
   )
+}
+
+/** From Napkin, with the film's client (the library's), so this client's briefs, research and boards come first. */
+function FromNapkinTab({ env }: { env: NodeEnv | null }) {
+  const { client } = useFrameLibrary()
+  return <BriefsFromNapkin env={env} clientId={client?.id ?? null} />
 }
 
 /** One named reference as a tile: its front (or first) picture, @name, what it is and how many views. */

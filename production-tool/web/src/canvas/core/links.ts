@@ -126,7 +126,7 @@ export const LINK_TABLE: readonly LinkRow[] = [
   // area since features/pt-link-anything.clan, below). One brief per node; a Script's brief carries on to the Storyboard and Video it drives
   // (model/scope.ts) unless they have one of their own.
   {
-    fromTo: 'Brief → Script, Storyboard, Video or Format set', roleLabel: '`brief`', allowed: 'One brief per node',
+    fromTo: 'Brief → Script, Storyboard, Video or Format set', roleLabel: '`brief`', allowed: 'One brief per node (and one research beside it)',
     effect: 'The brief\'s spine goes with every job from that node (and from what its Script drives), within each op\'s budget.',
     sources: [{ kind: 'brief' }], targets: [{ kind: 'script' }, { kind: 'storyboard' }, { kind: 'video' }, { kind: 'format_set' }],
     roles: ['brief'], limit: 'one-per-target',
@@ -339,8 +339,12 @@ export function checkLink(
   if (running) return { ok: false, reason: `${running} Link it when that's done.` }
   if (graph.links.some((l) => l.from === fromId && l.to === toId && l.role === role)) return { ok: false, reason: 'These are already linked.' }
   const row = rowsFor(from, to).find((r) => (r.rolesBySource?.[from.kind] ?? r.roles).includes(role))!
-  if (row.limit === 'one-per-target' && graph.links.some((l) => l.to === toId && l.role === role)) {
+  // A Research node is not a brief (model/scope.ts): it takes its own slot, so a node holds one brief and one research
+  // (features/pt-from-napkin-any.clan). Its graph node says so with purpose 'research'.
+  const slot = (id: string) => (role === 'brief' ? graph.nodes.find((n) => n.id === id)?.purpose : undefined)
+  if (row.limit === 'one-per-target' && graph.links.some((l) => l.to === toId && l.role === role && slot(l.from) === slot(fromId))) {
     if (role === 'drives') return { ok: false, reason: `This ${nodeEntry(to.kind).label.toLowerCase()} already has a script.` }
+    if (role === 'brief' && slot(fromId) === 'research') return { ok: false, reason: 'This already has a research.' }
     return { ok: false, reason: LIMIT_REASON[role] ?? `This already has a ${role.replace(/_/g, ' ')} link.` }
   }
   if (row.limit === 'one-per-source' && graph.links.some((l) => l.from === fromId && l.to === toId)) {
