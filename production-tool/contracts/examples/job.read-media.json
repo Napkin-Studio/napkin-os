@@ -1,0 +1,114 @@
+{
+  "contractVersion": "3",
+  "jobId": "job_01K7F00000000000000000RM01",
+  "participantId": "p_a1b2c3",
+  "tenantId": "5b6f3c1e-9d2a-5c4b-8e7f-0a1b2c3d4e5f",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "startedBy": "human:p_a1b2c3",
+  "crew": "ellis",
+  "node": {
+    "kind": "media",
+    "id": "media_01K7B0000000000000000000MV"
+  },
+  "nonce": "n_mediaread01",
+  "purpose": "read",
+  "op": "read",
+  "quotaClass": "text",
+  "state": "completed",
+  "inputHashes": [
+    "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+  ],
+  "outputs": [],
+  "kind": "generated",
+  "cost": {
+    "estimate": 0,
+    "reserved": 0,
+    "agentUsd": 0.011,
+    "currency": "USD",
+    "unknown": false
+  },
+  "createdAt": "2026-12-11T10:12:03Z",
+  "updatedAt": "2026-12-11T10:12:21Z",
+  "director": {
+    "model": "eu.anthropic.claude-sonnet-5-5",
+    "promptVersion": "media_read.v1",
+    "output": {
+      "stills": 6
+    },
+    "rationale": "Six stills across the clip; one runner, one road, a steady side-on track.",
+    "latencyMs": 6100
+  },
+  "media": {
+    "kind": "video",
+    "durationS": 12.4,
+    "stills": [
+      {
+        "asset": {
+          "sha256": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "url": "https://cdn.napkin.test/media/sha256:1111111111111111111111111111111111111111111111111111111111111111.png",
+          "mime": "image/png",
+          "w": 512,
+          "h": 288,
+          "bytes": 182000
+        },
+        "atS": 1.0
+      },
+      {
+        "asset": {
+          "sha256": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+          "url": "https://cdn.napkin.test/media/sha256:2222222222222222222222222222222222222222222222222222222222222222.png",
+          "mime": "image/png",
+          "w": 512,
+          "h": 288,
+          "bytes": 182000
+        },
+        "atS": 3.1
+      },
+      {
+        "asset": {
+          "sha256": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+          "url": "https://cdn.napkin.test/media/sha256:3333333333333333333333333333333333333333333333333333333333333333.png",
+          "mime": "image/png",
+          "w": 512,
+          "h": 288,
+          "bytes": 182000
+        },
+        "atS": 5.2
+      },
+      {
+        "asset": {
+          "sha256": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+          "url": "https://cdn.napkin.test/media/sha256:4444444444444444444444444444444444444444444444444444444444444444.png",
+          "mime": "image/png",
+          "w": 512,
+          "h": 288,
+          "bytes": 182000
+        },
+        "atS": 7.2
+      },
+      {
+        "asset": {
+          "sha256": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+          "url": "https://cdn.napkin.test/media/sha256:5555555555555555555555555555555555555555555555555555555555555555.png",
+          "mime": "image/png",
+          "w": 512,
+          "h": 288,
+          "bytes": 182000
+        },
+        "atS": 9.3
+      },
+      {
+        "asset": {
+          "sha256": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+          "url": "https://cdn.napkin.test/media/sha256:6666666666666666666666666666666666666666666666666666666666666666.png",
+          "mime": "image/png",
+          "w": 512,
+          "h": 288,
+          "bytes": 182000
+        },
+        "atS": 11.4
+      }
+    ],
+    "card": "A runner in a dark top jogs left to right along an empty road at dawn, low sun behind her. Camera tracks her side-on at hip height, steady, then lets her run out of frame. Even pace. Warm orange sky, long shadows, slight film grain. No words on screen. No one is seen speaking."
+  }
+}

@@ -43,7 +43,10 @@ def is_silence(beat: dict) -> bool:
 
 
 def wants_sound(inp: dict) -> bool:
-    """A shot of the clip has a line, a VO or a sound beat with words (a beat asking for silence is none)."""
+    """A shot of the clip has a line, a VO or a sound beat with words (a beat asking for silence is none), or the clip has
+    a voice linked to speak in (features/pt-media-inputs.clan, part 2: the voice goes as itself or as its typed words)."""
+    if any(m.get("kind") == "audio" and m.get("use") == "voice" for m in inp.get("media") or []):
+        return True
     return any(b.get("kind") in SOUND_KINDS and (b.get("text") or "").strip() and not is_silence(b)
                for s in _shots(inp) for b in s.get("beats") or [])
 
@@ -67,7 +70,9 @@ def spoken_lines(inp: dict, starts: list[float] | None = None) -> list[str]:
             text = (b.get("text") or "").strip().strip('"“”')
             if b.get("kind") not in SPOKEN or not text:
                 continue
-            who = "A voice over" if b["kind"] == "vo" else (b.get("speaker") or "Someone").strip()
+            # A VO is heard, never mouthed (UAT 2026-12-11, #104: Veo lip-synced it onto the person on screen).
+            who = ("An off-screen narrator (no one on screen mouths this)" if b["kind"] == "vo"
+                   else (b.get("speaker") or "Someone").strip())
             how = (b.get("parenthetical") or "").strip().strip("()").strip()
             out.append(f"[{_secs(at0 + float(b.get('at_s') or 0))} s] {who}{', ' + how if how else ''}: “{text}”")
     return out

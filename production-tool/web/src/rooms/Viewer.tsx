@@ -3,7 +3,9 @@
 // viewer asks frameAt(plan, t) what shows (the clip, the outgoing clip's footage inside a dissolve or dip, the
 // text, the end card) and draws it onto one canvas. It is always labelled Preview; a render plays labelled
 // Rendered. Nothing here spends anything. It plays the clips' own sound as the render mixes it (soundAt:
-// owner 2026-11-18), unless the person muted it in the band.
+// owner 2026-11-18), and each track under the film from its start at its level (features/pt-media-inputs.clan,
+// part 3: an audio element plays at most full level, so a track above 0 dB is heard at 0 dB here), unless the person
+// muted it in the band.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useDoc } from '../app/context'
@@ -11,6 +13,7 @@ import type { DocAsset } from '../contracts/types'
 import { resolveMediaUrl } from '../lib/media'
 import { blobUrl, cachedBlobUrl } from '../lib/blobs'
 import { frameAt, soundAt, type Plan, type PlanText } from './timelineModel'
+import { gainOf } from './tracks'
 
 /** A file's URL: this browser's copy, else the relay's (by its hash). */
 async function urlOf(doc: { assets: Record<string, { sha256: string; origin: DocAsset['origin'] } | undefined> }, sha: string): Promise<string | undefined> {
@@ -121,6 +124,8 @@ export function Viewer({ plan, t, onTime, ratio, playing, onPlaying, label, mute
   const box = useRef<HTMLDivElement>(null)
   const pool = useRef(new Map<string, HTMLVideoElement | HTMLImageElement>())
   const hidden = useRef<HTMLDivElement>(null)
+  /** One audio element per track under the film, by its link. */
+  const tracks = useRef(new Map<string, HTMLAudioElement>())
   const [size, setSize] = useState({ w: 640, h: 360 })
   const [rw, rh] = ratio.split(':').map(Number)
   const tRef = useRef(t)
@@ -129,6 +134,7 @@ export function Viewer({ plan, t, onTime, ratio, playing, onPlaying, label, mute
   useEffect(() => {
     mutedRef.current = muted
     for (const el of pool.current.values()) if (el instanceof HTMLVideoElement && muted) el.muted = true
+    for (const el of tracks.current.values()) el.muted = muted
   }, [muted])
 
   // The canvas follows its box at the screen's density.
@@ -186,6 +192,20 @@ export function Viewer({ plan, t, onTime, ratio, playing, onPlaying, label, mute
       const el = pool.current.get(id)
       if (el instanceof HTMLVideoElement && !f.layers.some((l) => l.clip.item_id === id)) drive(el, id, x.srcS, x.clip.speed ?? 1, true)
     }
+    // Each track: heard from its start for its window, at its level; paused outside it or while the preview is still.
+    for (const tr of plan.tracks ?? []) {
+      const el = tracks.current.get(tr.link_id)
+      if (!el) continue
+      const into = at - tr.startS
+      const on = running && into >= 0 && into < tr.outS - tr.inS
+      el.volume = gainOf(tr.gainDb)
+      el.muted = mutedRef.current
+      const srcS = tr.inS + Math.max(0, into)
+      if (on) {
+        if (el.paused) void el.play().catch(() => {})
+        if (Math.abs(el.currentTime - srcS) > 0.25) el.currentTime = srcS
+      } else if (!el.paused) el.pause()
+    }
     if (f.wash.alpha > 0) {
       ctx.save()
       ctx.globalAlpha = f.wash.alpha
@@ -228,10 +248,33 @@ export function Viewer({ plan, t, onTime, ratio, playing, onPlaying, label, mute
 
 
 
+  // One audio element per track, made when its file's URL is known.
+  useEffect(() => {
+    let alive = true
+    const want = new Map((plan.tracks ?? []).map((t) => [t.link_id, t.sha256]))
+    for (const [k, el] of tracks.current) if (want.get(k) !== el.dataset.sha) { el.pause(); el.remove(); tracks.current.delete(k) }
+    void (async () => {
+      for (const t of plan.tracks ?? []) {
+        if (tracks.current.has(t.link_id)) continue
+        const url = await urlOf(doc, t.sha256)
+        if (!alive || !url || tracks.current.has(t.link_id)) continue
+        const el = document.createElement('audio')
+        el.preload = 'auto'
+        el.dataset.sha = t.sha256
+        el.src = url
+        hidden.current?.appendChild(el)
+        tracks.current.set(t.link_id, el)
+      }
+    })()
+    return () => { alive = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan, doc.assets])
+
   // The clock: while playing, ad time runs on from where it was; it stops at the end of the film.
   useEffect(() => {
     if (!playing) {
       for (const el of pool.current.values()) if (el instanceof HTMLVideoElement) el.pause()
+      for (const el of tracks.current.values()) el.pause()
       drawRef.current(t, false)
       return
     }

@@ -13,6 +13,8 @@ import { boxName, genTitle, type Gen } from './model'
 import { Poster } from './Poster'
 import { readCut, readyTakes } from './timelineModel'
 import { plural } from '../stages/imageEditor/edits'
+import { Wave } from '../canvas/nodes/mediaCards'
+import type { MediaFile } from '../contracts/types'
 
 type Filter = 'film' | 'takes' | 'renders' | 'images' | 'unused' | 'uploads'
 const FILTERS: { id: Filter; label: string }[] = [
@@ -40,10 +42,13 @@ export function Bin({ data, sel, room, onPick }: { data: RoomData; sel: Selectio
   const shownTakes = filter === 'unused' ? takes.filter((g) => !inCut.has(g.id)) : takes
   const shownImages = (filter === 'film' || filter === 'images') ? images.filter((r) => !query || `${r.key} ${r.variant}`.toLowerCase().includes(query)) : []
   const shownRenders = (filter === 'film' || filter === 'renders') ? renders : []
-  const empty = !(showTakes && shownTakes.length) && !shownImages.length && !shownRenders.length
+  // The video and audio files brought in (features/pt-media-inputs.clan; mock 08's Uploads): name, length and what is known.
+  const uploads = Object.values(doc.media ?? {}).sort((a, b) => (a.id < b.id ? -1 : 1))
+  const shownUploads = filter === 'uploads' ? uploads.filter((m) => !query || m.file_name.toLowerCase().includes(query)) : []
+  const empty = !(showTakes && shownTakes.length) && !shownImages.length && !shownRenders.length && !shownUploads.length
   return (
     <aside className="rm-bin" aria-label="Bin" data-tour="prod.bin">
-      <div className="rm-binhead"><b>Bin</b><span className="rm-faint">{plural(data.gens.filter((g) => g.state !== 'making').length, 'take')}</span></div>
+      <div className="rm-binhead"><b>Bin</b><span className="rm-faint">{plural(data.gens.filter((g) => g.state !== 'making').length, 'take')}{uploads.length ? ` \u00b7 ${plural(uploads.length, 'upload')}` : ''}</span></div>
       <label className="rm-search">
         <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6" cy="6" r="4.3" fill="none" stroke="currentColor" strokeWidth="1.4" /><path d="M9.3 9.3 L12.5 12.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>
         <input aria-label="Search the Bin" placeholder="Search the Bin" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -68,6 +73,7 @@ export function Bin({ data, sel, room, onPick }: { data: RoomData; sel: Selectio
             <div className="rm-tilename rm-clamp2" title={`@${r.key}_${r.variant}`}>@{r.key} · {r.variant}</div>
           </div>
         ))}
+        {shownUploads.map((m) => <UploadRow key={m.id} m={m} />)}
         {empty && <p className="rm-note rm-binempty">{filter === 'renders' ? 'No renders yet. Render ad in the Edit room.' : filter === 'uploads' ? 'No uploads yet.' : filter === 'unused' ? 'Every take is in the cut.' : 'Nothing here yet. Make a box to fill the Bin.'}</p>}
       </div>
       <div className="rm-binfoot">
@@ -116,6 +122,19 @@ function TakeTile({ g, data, picked, inCut, ready, draggable, onPick }: { g: Gen
           <MenuItem icon="⟲" onSelect={() => setMenu('lineage')}>Show lineage</MenuItem>
         )}
       </Float>
+    </div>
+  )
+}
+
+/** A file the person brought, as a Bin row: its poster or waveform, its name, its length and what is known of it. */
+function UploadRow({ m }: { m: MediaFile }) {
+  const len = `${(Math.round(m.duration_s * 10) / 10).toFixed(1)} s`
+  const known = m.kind === 'video' ? (m.read.state === 'read' ? 'read' : m.read.state === 'reading' ? 'reading' : 'not read')
+    : m.words?.text?.trim() ? 'words typed' : m.has_speech === false ? 'music' : 'no words yet'
+  return (
+    <div className="rm-binmedia" role="listitem" title={`${m.file_name} \u00b7 ${len} \u00b7 ${known}`}>
+      <span className="rm-binmthumb">{m.kind === 'video' ? <Poster sha={m.asset} atS={0.5} /> : <Wave levels={m.levels} bars={18} played={0} />}</span>
+      <span className="rm-binmtext"><b className="rm-clamp1">{m.file_name}</b><small className="pt-mono">{`${len} \u00b7 ${known}`}</small></span>
     </div>
   )
 }

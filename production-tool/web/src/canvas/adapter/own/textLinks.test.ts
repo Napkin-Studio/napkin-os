@@ -8,7 +8,8 @@
 import { describe, expect, it } from 'vitest'
 import type { JobInput, Link, ProductionDocument } from '../../../contracts/types'
 import { updateDoc } from '../../../doc/store'
-import { linkedTexts, withLinkedText } from '../../../jobs/linkedText'
+import { linkedTexts } from '../../../jobs/linkedText'
+import { withContext } from '../../../jobs/context'
 import { firstWords, inputChips, scopeOf } from '../../../model/scope'
 import { MAYA, modelStore } from '../../../test/model'
 import { cardOf, elementOfEnd, endOf, linkCheck, linkNodes, seedNodes } from '../../nodes/nodes'
@@ -81,7 +82,7 @@ describe('a text links to nodes (owner, 2026-10-16)', () => {
     expect(endOf(t, doc())).toEqual({ refuse: 'Type something in this text first, then link it.' })
   })
 
-  it('linked into the Script: the chip "Text: <first words>", its words the Script\'s input words, an edit followed', async () => {
+  it('linked into the Script: the chip "Text: <first words>", its words the Script\'s linked note, an edit followed', async () => {
     const { a, s, doc, write, node, save, settle } = await setup()
     const t = await write('A girl at the window, waiting for the tide to turn\nthen she runs', 2000, 0)
     const made = await linkNodes(a, doc(), t, node('script'), save)
@@ -92,14 +93,17 @@ describe('a text links to nodes (owner, 2026-10-16)', () => {
     const scriptId = cardOf(node('script'))!.id
     const chip = inputChips(scopeOf(doc(), scriptId)).find((c) => c.kind === 'text')!
     expect(chip.label).toBe('Text: A girl at the window,…')
-    // What Skye reads when she writes the script: the person's words, then the text's.
+    // What Skye reads when she writes the script: the person's words, and the text as a linked note beside them
+    // (features/pt-context-budgets.clan: a linked note never joins input.text).
     const input: JobInput = { text: 'Make it moody' }
-    const sent = withLinkedText(doc(), 'write', { kind: 'script', id: scriptId }, input)
-    expect(sent.input.text).toBe('Make it moody\nA girl at the window, waiting for the tide to turn\nthen she runs')
-    expect(sent.rows).toEqual([expect.objectContaining({ kind: 'text', used_as: 'note', link_id: link.id })])
-    // Said once: words it already has are not added again; a stitch reads no words.
-    expect(withLinkedText(doc(), 'write', { kind: 'script', id: scriptId }, sent.input).input.text).toBe(sent.input.text)
-    expect(withLinkedText(doc(), 'stitch', { kind: 'script', id: scriptId }, input).input).toBe(input)
+    const sent = withContext(doc(), 'write', { kind: 'script', id: scriptId }, input)
+    expect(sent.input.text).toBe('Make it moody')
+    expect(sent.input.context).toContainEqual({ kind: 'note', title: 'Linked note', text: 'A girl at the window, waiting for the tide to turn\nthen she runs' })
+    expect(sent.rows).toContainEqual(expect.objectContaining({ kind: 'text', used_as: 'note', link_id: link.id }))
+    // Said once: words the person's own already hold are not sent again; a stitch reads no notes.
+    const typed = withContext(doc(), 'write', { kind: 'script', id: scriptId }, { text: 'A girl at the window, waiting for the tide to turn\nthen she runs' })
+    expect((typed.input.context ?? []).filter((c) => c.kind === 'note')).toEqual([])
+    expect(withContext(doc(), 'stitch', { kind: 'script', id: scriptId }, input).input).toBe(input)
     // Edited on the canvas: the node reads the new words.
     a.editText(t.id)
     a.commitText('The tide is out')
@@ -116,8 +120,9 @@ describe('a text links to nodes (owner, 2026-10-16)', () => {
     const sb = cardOf(node('storyboard'))!.id
     const shot = 'shot_01K7A000000000000000000099'
     const d = { ...doc(), shots: { ...doc().shots, [shot]: { id: shot, storyboard_id: sb } } } as unknown as ProductionDocument
-    expect(withLinkedText(d, 'clip', { kind: 'shot', id: shot }, {}).input.text).toBe('Golden hour, always')
-    expect(withLinkedText(d, 'frame', { kind: 'shot', id: shot }, {}).input.text).toBeUndefined()
+    const notes = (op: 'clip' | 'frame') => (withContext(d, op, { kind: 'shot', id: shot }, {}).input.context ?? []).filter((c) => c.kind === 'note').map((c) => c.text)
+    expect(notes('clip')).toEqual(['Golden hour, always'])
+    expect(notes('frame')).toEqual([])
   })
 
   it('deleting the text takes its row and its links; the canvas\'s undo brings them back', async () => {

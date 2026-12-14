@@ -176,10 +176,12 @@ export type View = (typeof VIEWS)[number]
 
 export interface Region { x: number; y: number; w: number; h: number }
 
-export const LINK_ENDPOINT_KINDS = ['board', 'group', 'note', 'ink', 'script', 'storyboard', 'video', 'ref', 'key', 'frame', 'render', 'sketch', 'document', 'format_set', 'shot', 'text', 'brief', 'brand_clan'] as const
+export const LINK_ENDPOINT_KINDS = ['board', 'group', 'note', 'ink', 'script', 'storyboard', 'video', 'ref', 'key', 'frame', 'render', 'sketch', 'document', 'format_set', 'shot', 'text', 'brief', 'brand_clan', 'media'] as const
 export type LinkEndpointKind = (typeof LINK_ENDPOINT_KINDS)[number]
 export interface LinkEndpoint { kind: LinkEndpointKind; id: string }
 export type StructuralLinkRole = 'drives' | 'renders' | 'input' | 'note' | 'context' | 'brand' | 'master' | 'frame' | 'made_from' | 'note_on_shot' | 'brief'
+  /** A media file's uses (features/pt-media-inputs.clan): move like this, speak in this voice, the sound the film is timed to. */
+  | 'motion' | 'voice' | 'track'
 export type LinkRole = StructuralLinkRole | RefRole
 export interface LinkRuleEntry {
   from: LinkEndpointKind[]
@@ -189,6 +191,8 @@ export interface LinkRuleEntry {
   per_source?: 'one'
   system?: boolean
   board_purpose?: BoardPurpose
+  /** The rule holds only for a media file of this kind (features/pt-media-inputs.clan). */
+  media_kind?: MediaKind
 }
 export interface LinkRule { generating: LinkEndpointKind[]; rules: LinkRuleEntry[] }
 
@@ -238,10 +242,10 @@ export interface Cost {
 }
 
 export type Mime =
-  | 'image/png' | 'image/jpeg' | 'image/webp' | 'image/svg+xml' | 'video/mp4' | 'audio/mpeg' | 'audio/wav' | 'application/pdf'
+  | 'image/png' | 'image/jpeg' | 'image/webp' | 'image/svg+xml' | 'video/mp4' | 'audio/mpeg' | 'audio/wav' | 'audio/mp4' | 'application/pdf'
   | 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' | 'font/woff2' | 'font/ttf' | 'font/otf' | 'text/plain' | 'application/zip'
 /** What jobs send: today's pictures and clips. */
-export type InputMime = 'image/png' | 'image/jpeg' | 'image/webp' | 'video/mp4'
+export type InputMime = 'image/png' | 'image/jpeg' | 'image/webp' | 'video/mp4' | 'audio/mpeg' | 'audio/wav' | 'audio/mp4'
 
 export interface AssetRef { sha256: Sha256; url: string; mime: Mime }
 
@@ -350,7 +354,11 @@ export interface OpAlternate {
 }
 
 /** One model in the sheet's catalogue: its checked limits and its published price (read by the relay). */
+/** What a model takes of a linked video or audio file as itself (capabilities model.media; features/pt-media-inputs.clan). */
+export interface MediaTake { max: number; totalS: number; withFrame: boolean; withoutFrame: boolean; needsWords?: boolean }
 export interface ModelSheet {
+  /** Video and audio sent as themselves on a clip (features/pt-media-inputs.clan, part 2). */
+  media?: { video?: MediaTake; audio?: MediaTake }
   /** The company that makes the model and receives what a job sends it; an agency's allow.makers
    *  turns models on or off by it (features/tenant-limits.clan). */
   maker: string
@@ -470,6 +478,10 @@ export interface Flags {
   layers?: boolean
   /** Pro mode: Make it for me on the Film node (features/pt-producer.clan; default off, absent is off). */
   producer?: boolean
+  /** Video and audio files as inputs on the canvas (features/pt-media-inputs.clan; default off). */
+  mediaInputs?: boolean
+  /** Claude decides on every step: the step runs and the card rows (features/pt-step-controls.clan; default off). */
+  stepControls?: boolean
 }
 
 /** Fix this moment's settings (config.schema clipPatch); every key optional. */
@@ -511,6 +523,8 @@ export interface Config {
     efforts?: Partial<Record<EffortStep, Effort>>
     /** The picture cards' model (relay cards.py); absent: Sonnet 5.5. */
     cardModel?: string
+    /** The most candidates a job offers Claude (relay picks.py; features/pt-claude-picks.clan); 0 turns offering off. */
+    offerMax?: number
   }
   quotas: { image: number; video: number; render: number }
   inFlightPerParticipant: number
@@ -631,7 +645,11 @@ export interface Board extends EntityBase {
   source?: { document_id: Id }
   library?: LibraryCopy
 }
-export interface Sketch extends EntityBase { aspect: Aspect; ratio?: Ratio; format?: FormatRef; board_id?: Id; drawn_by: PersonRef }
+export interface Sketch extends EntityBase {
+  aspect: Aspect; ratio?: Ratio; format?: FormatRef; board_id?: Id; drawn_by: PersonRef
+  /** The sketch area's Claude decides switch: stored only as false (off); absent is on (features/pt-step-controls.clan). */
+  claude_decides?: false
+}
 export interface Script extends EntityBase { title: string; target_s: number }
 export interface Scene extends EntityBase {
   script_id: Id
@@ -647,6 +665,10 @@ export interface Storyboard extends EntityBase {
   /** The continuity sheet from the shot list that planned these shots, and that job (features/claude-layer.clan). */
   continuity?: Continuity
   continuity_job?: Id
+  /** The exact number of drawn shots a plan makes, 2 to 24; absent is Auto (features/pt-step-controls.clan). */
+  shot_count?: number
+  /** The storyboard step's Claude decides switch: stored only as false (off); absent is on. */
+  claude_decides?: false
 }
 /** common.schema.json continuity: per person what they look like, wear and carry; per place its look and light. */
 export interface Continuity {
@@ -805,6 +827,8 @@ export interface VideoRun {
 export interface Video extends EntityBase {
   title: string
   ratio: Ratio
+  /** The video step's Claude decides switch: stored only as false (off); absent is on (features/pt-step-controls.clan). */
+  claude_decides?: false
   target_s?: number
   /** The project's default quality for this video's clips (absent: standard). */
   quality?: ClipQuality
@@ -836,7 +860,13 @@ export interface Review extends EntityBase {
   last_writer?: ActorRef
   created_at: string
 }
-export interface Link extends EntityBase { from: LinkEndpoint; to: LinkEndpoint; role: LinkRole; label?: string }
+export interface Link extends EntityBase {
+  from: LinkEndpoint; to: LinkEndpoint; role: LinkRole; label?: string
+  /** A media file's link only (features/pt-media-inputs.clan, part 2): the part of the file that goes; absent: all of it. */
+  window?: { in_s: number; out_s: number }
+  /** A track link into a Film only (features/pt-media-inputs.clan, part 3): its start under the film (ad time; absent 0) and its one level (absent 0 dB). */
+  start_s?: number; gain_db?: number
+}
 /** A solid reference key: one character or object. */
 export interface KeyEntry extends EntityBase { key: Key; role: RefRole; library?: LibraryCopy }
 /** A named reference: key_variant and its role's payload. */
@@ -883,6 +913,29 @@ export interface DocDocument extends EntityBase {
   pages: number
   excerpt?: string
   read: { state: 'unread' | 'reading' | 'read' | 'failed'; pages_read: number }
+}
+/** A Video file or an Audio file node (document.schema media; features/pt-media-inputs.clan). */
+export type MediaKind = 'video' | 'audio'
+export interface MediaFile extends EntityBase {
+  kind: MediaKind
+  title: string
+  file_name: string
+  asset: Sha256
+  /** Its length, measured in the browser as it was added. */
+  duration_s: number
+  /** Whether it has words that matter: the person's answer, or true once linked as a voice. Absent: not said. */
+  has_speech?: boolean
+  /** Asked once whether it has words that matter, and answered (or Later): not asked again. */
+  asked?: boolean
+  /** An audio file's loudness in even steps (0-100), its waveform. */
+  levels?: number[]
+  /** A video's stills from its read, in time order. */
+  stills?: { asset: Sha256; at_s: number }[]
+  /** A video's card from its read (at most 600 characters). */
+  card?: { text: string }
+  /** The words in it that matter, typed by the person. */
+  words?: { text: string }
+  read: { state: 'unread' | 'reading' | 'read' | 'failed' }
 }
 /** A brief's spine (common.schema.json#/$defs/briefSpine; features/brief-node.clan): what every agent reads. */
 export interface BriefSpine {
@@ -1086,7 +1139,7 @@ export interface SpinIn extends EntityBase {
   decided_by?: PersonRef
 }
 export interface JobInputRow {
-  kind: 'ref' | 'sketch' | 'text' | 'note' | 'ink' | 'document' | 'brand' | 'frame' | 'generation' | 'render' | 'board' | 'group' | 'brief'
+  kind: 'ref' | 'sketch' | 'text' | 'note' | 'ink' | 'document' | 'brand' | 'frame' | 'generation' | 'render' | 'board' | 'group' | 'brief' | 'media'
   ref?: Id
   link_id?: Id
   used_as: string
@@ -1164,11 +1217,13 @@ export interface EntityMaps {
   /** Optional: picture layer stacks and their layers (features/delayering.clan); a document made before them has none. */
   layer_stacks?: Record<Id, LayerStack>
   stack_layers?: Record<Id, StackLayer>
+  /** Optional: Video file and Audio file nodes (features/pt-media-inputs.clan); a document made before them has none. */
+  media?: Record<Id, MediaFile>
 }
 export type MapName = keyof EntityMaps
 export const MAP_NAMES: readonly MapName[] = ['boards', 'sketches', 'scripts', 'scenes', 'storyboards', 'shots', 'beats', 'frames', 'videos', 'generations', 'renders', 'reviews',
   'links', 'keys', 'refs', 'documents', 'texts', 'briefs', 'brand_clans', 'finals', 'format_sets', 'sizes', 'checks', 'asks', 'suggestions', 'spin_ins', 'jobs', 'stale', 'exports',
-  'layer_stacks', 'stack_layers']
+  'layer_stacks', 'stack_layers', 'media']
 
 export interface ProductionDocument extends EntityMaps {
   contract_version: ContractVersion
@@ -1191,7 +1246,7 @@ export type CustomData =
   | { kind: 'note'; id: Id }
   | { kind: 'gen'; id: Id; op: GenOp; parentIds: Id[]; state: JobState; asset?: Sha256; view?: View; shape?: string; mock?: boolean }
   | { kind: 'provenance'; from: Id; to: Id }
-  | { kind: 'board' | 'sketch' | 'script' | 'storyboard' | 'video' | 'link' | 'document' | 'format_set' | 'suggestion'; id: Id }
+  | { kind: 'board' | 'sketch' | 'script' | 'storyboard' | 'video' | 'link' | 'document' | 'media' | 'format_set' | 'suggestion'; id: Id }
 
 // ── relay-api.schema.json ───────────────────────────────────────────────────
 
@@ -1237,13 +1292,16 @@ export interface UploadResponse {
 }
 
 /** An image input: a named ref (name = key_variant) or an unnamed canvas node. The relay makes the wire tags. */
-/** A job's input picture. `optional`: offered, not asked for (owner 2026-10-15, features/canvas-nodes.clan):
- *  in the node's scope but not named by the shot's words or linked into the shot, so the director sends it
- *  only as an addition with why (director output `added`). Absent: required. */
-export interface JobInputRef { id: Id; name?: RefName; role: RefRole; label?: string; kind: 'drawing' | 'picture' | 'generated'; asset: AssetRef; optional?: true }
+/** A job's input picture, one it was asked to send (JobInput.refs: every one required). */
+export interface JobInputRef { id: Id; name?: RefName; role: RefRole; label?: string; kind: 'drawing' | 'picture' | 'generated'; asset: AssetRef }
+/** A candidate nobody asked for (JobInput.offered; features/pt-claude-picks.clan): Claude reads its card and adds it only
+ *  with a reason (director output `added`). `from`: where it came from, in words. */
+export interface JobOfferRef extends JobInputRef { from: string }
 
 /** A reference the director sent beyond those asked for (director.schema.json `added`): its wire tag and why. */
 export interface DirectorAddition { name: string; why: string }
+/** What the relay says did not go of the offered pictures (director.schema.json `left`; features/pt-claude-picks.clan). */
+export interface DirectorLeft { count: number; uncarded?: string[] }
 
 export type Strength = 'adhere' | 'flex' | 'reimagine'
 
@@ -1262,7 +1320,19 @@ export interface JobShot {
 
 /** imagery (features/claude-layer.clan): a brand's imagery bans and imagery style, kept apart from its voice so picture
  *  ops read them first. */
-export interface JobContext { kind: 'note' | 'document' | 'brand_rule' | 'imagery' | 'palette' | 'typography'; title?: string; text: string }
+export interface JobContext { kind: 'note' | 'document' | 'brand_rule' | 'imagery' | 'palette' | 'typography' | 'media'; title?: string; text: string }
+/** What one step's agent reads of the words linked to a job (common opReads; features/pt-context-budgets.clan): the brief's
+ *  characters and its parts (whole first, then sharing what is left), the context's characters and its kinds in order, and
+ *  whether it paints (an image or a video: on-screen copy is taken out of what it reads, except on an end card). */
+export interface OpRead {
+  brief: { chars: number; whole: BriefSpinePart[]; share: BriefSpinePart[] }
+  context: { chars: number; kinds: JobContext['kind'][] }
+  paints?: boolean
+  /** The most candidates one job of this op offers Claude (JobInput.offered; features/pt-claude-picks.clan); absent: none. */
+  offers?: number
+}
+/** Keyed by op, plus edit_plan (the edit planner: a region_edit with input.editPlan). */
+export type OpReads = Partial<Record<Op | 'edit_plan', OpRead>>
 
 export interface JobBrief { title: string; spine: BriefSpine; route?: JobRoute }
 /** The route a job on a Territories node reads: words and palette, its pictures by hash with their rights. */
@@ -1274,11 +1344,17 @@ export interface JobInput {
   remove?: true
   chips?: string[]
   refs?: JobInputRef[]
+  /** Candidates nobody asked for, up to 40 (features/pt-claude-picks.clan; jobs/candidates.ts). */
+  offered?: JobOfferRef[]
   view?: View
   /** view: who or what the source shows, from its front's reference (features/pt-canvas-r1.clan). */
   subject?: { role: RefRole; name?: string; label?: string }
   script?: string
   targetS?: number
+  /** shot_list: exactly this many drawn shots, the end card not counted (features/pt-step-controls.clan). */
+  shotCount?: number
+  /** shot_list: false keeps to the script's own moments, no coverage shots; absent is true. */
+  addShots?: boolean
   shot?: JobShot
   shots?: JobShot[]
   previousFrame?: AssetRef
@@ -1331,6 +1407,8 @@ export interface JobInput {
   editPlan?: EditPlanRequest
   /** read: the file Nell reads (application/pdf or text/plain). */
   document?: { asset: AssetRef; fileName: string; title?: string }
+  /** Video and audio files the person brought (features/pt-media-inputs.clan); a read takes exactly one. */
+  media?: JobMedia[]
   /** delayer (features/delayering.clan): split a picture the agency holds, or read a split job's layers. */
   delayer?: DelayerInput
   /** frame, picture check (features/pt-producer.clan; relay picture_check.v1): Claude looks at a picture; nothing is made. */
@@ -1355,6 +1433,29 @@ export interface PictureCheck {
   by: 'claude' | 'none'
   /** by none: the call to Claude failed (a usage limit, an outage, a timeout), in its own words. */
   why?: string
+}
+
+/** relay-api JobInput.media's item (features/pt-media-inputs.clan). */
+export interface JobMedia {
+  id: Id
+  kind: MediaKind
+  asset: AssetRef
+  fileName: string
+  title?: string
+  durationS: number
+  use?: 'input' | 'motion' | 'track' | 'voice'
+  /** The part of the file that goes (part 2); absent: the whole file. */
+  window?: { inS: number; outS: number }
+  hasSpeech?: boolean
+  words?: string
+}
+/** relay-api Job.media: what a read of a media file kept. */
+export interface MediaRead {
+  kind: MediaKind
+  durationS: number
+  stills: { asset: Output; atS: number }[]
+  card?: string
+  cached?: boolean
 }
 
 /** relay-api JobInput.editPlan (features/claude-layer.clan). */
@@ -1556,6 +1657,8 @@ export interface TimelinePlan {
   texts?: { words: string; style: 'caption' | 'title' | 'super'; fromS: number; toS: number; fadeInS?: number; fadeOutS?: number }[]
   endCard?: { headline?: string; line: string; cta?: string; legal?: string; bg: string; logo?: AssetRef; s: number; transitionIn?: TransitionIn }
   lengthS: number
+  /** Audio files under the film (features/pt-media-inputs.clan, part 3): inS..outS of each from startS, at one level. */
+  tracks?: { asset: AssetRef; startS: number; inS: number; outS: number; gainDb: number }[]
 }
 
 export interface ModelChoice {
@@ -1641,6 +1744,8 @@ export interface Job {
   editPlan?: EditPlan
   /** read: what Nell kept of the document. */
   excerpt?: DocumentExcerpt
+  /** read of a media file (features/pt-media-inputs.clan): a video's stills and card, an audio file's length. */
+  media?: MediaRead
   /** delayer: the layers a split landed, and after the read step their names, kinds and words. */
   layers?: DelayerResult
   createdAt: string

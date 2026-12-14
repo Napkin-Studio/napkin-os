@@ -15,7 +15,7 @@ export function SendDisclosure({ primary, who, rows }: { primary: ReactNode; who
       <button ref={ref} type="button" className="disc" aria-label={title} title={title} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>▾</button>
       <Float anchor={ref} open={open} onClose={() => setOpen(false)} role="dialog" label={title} align="end" className="pt-menu send-disc">
         <div className="lbl">{title}</div>
-        <ul>{rows.map((r) => <li key={r.key} className={r.key === 'promise' ? 'promise' : undefined}><b>{r.label}</b>{r.detail && <small>{r.detail}</small>}</li>)}</ul>
+        <ul>{rows.map((r) => <li key={r.key} className={r.key === 'promise' ? 'promise' : undefined}><b>{r.label}</b>{r.tag && <span className={`send-tag ${r.tag}`}>{r.tag === 'itself' ? 'goes as itself' : 'words'}</span>}{r.detail && <small>{r.detail}</small>}</li>)}</ul>
       </Float>
     </span>
   )

@@ -16,6 +16,7 @@ import { CARD_SIZE } from '../boards/layout'
 import type { CanvasElement } from '../core/canvasAdapter'
 import type { CardKind } from './cardChrome'
 import { cardOf, createNode, elementOfEnd, newEntity, placeNode, type NodeEnv } from './nodes'
+import { newCardHeight, shownBox } from './shown'
 
 type Doc = ProductionDocument
 type Box = { x: number; y: number; w: number; h: number }
@@ -40,10 +41,12 @@ export function besideBox(els: readonly CanvasElement[], src: Pick<CanvasElement
   // Every card in the way: the stage nodes, and the Brief card and pictures too (UAT 2026-11-21, F18: after Plan
   // shots the Brief card sat on top of the new Storyboard node).
   const inWay = (e: CanvasElement) => !!cardOf(e) || ['brief', 'brand_clan'].includes((e.customData as { kind?: string } | undefined)?.kind ?? '') || e.type === 'image'
-  const nodes = els.filter((e) => !e.isDeleted && inWay(e)).map((e) => ({ x: e.x, y: e.y, w: e.width, h: e.height }))
+  // As they draw: a card is taller than its element with its step foot (shown.ts), and so is the new one.
+  const nodes = els.filter((e) => !e.isDeleted && inWay(e)).map(shownBox)
+  const tall = newCardHeight(kind, size.h)
   let box: Box = { x: Math.round(left ? src.x - BESIDE_GAP - size.w : src.x + src.width + BESIDE_GAP), y: Math.round(src.y), ...size }
   for (let i = 0; i < 40; i++) {
-    const hit = nodes.find((n) => overlaps(n, box))
+    const hit = nodes.find((n) => overlaps(n, { ...box, h: tall }))
     if (!hit) break
     box = { ...box, y: hit.y + hit.h + 40 }
   }

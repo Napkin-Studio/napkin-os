@@ -11,6 +11,7 @@ import type { CanvasAdapter, CanvasElement, Pt } from '../core/canvasAdapter'
 import { elementBounds } from '../core/geometry'
 import { boxOf, membersOf } from '../core/sketch'
 import { isSketchArea } from '../core/sketchCopy'
+import { asShown } from '../nodes/shown'
 
 type Fields = Partial<CanvasElement>
 const kindOf = (e: CanvasElement) => (e.customData as { kind?: string } | undefined)?.kind
@@ -19,8 +20,9 @@ const isBoard = (e: CanvasElement) => !e.isDeleted && kindOf(e) === 'board'
 /** Links and arrows follow their ends: they are never on a board's mind. */
 const follows = (e: CanvasElement) => e.type === 'arrow' || e.type === 'line' || kindOf(e) === 'link' || kindOf(e) === 'provenance'
 
+/** Their box as they draw (a card taller than its element with its step foot: nodes/shown.ts). */
 export const rectOf = (els: readonly CanvasElement[]): Rect => {
-  const b = elementBounds(els)
+  const b = elementBounds(els.map(asShown))
   return { x: b.minX, y: b.minY, w: b.w, h: b.h }
 }
 const rectOfFrame = (f: CanvasElement): Rect => ({ x: f.x, y: f.y, w: f.width, h: f.height })

@@ -87,7 +87,7 @@ for (const [name, html] of [['Brief Maker', brief], ['Research', research]] as c
     assert.match(mount.innerHTML, /Original <small>· default<\/small>/)
     assert.match(mount.innerHTML, /aria-checked="true" data-bc-pick="bc-zero"/)
     assert.match(mount.innerHTML, /v3 · Updated 12 Nov\./)
-    assert.match(mount.innerHTML, /keeps the version it has\. A newer one shows an Update chip\./)
+    assert.match(mount.innerHTML, /keeps the version it has\. A newer one shows in Portals, with Update\./)
   })
 
   test(`${name}: a Brand Clan titled with its client reads by its own name under the client (the host titles it "Tidewell · Zero")`, async () => {
@@ -100,18 +100,17 @@ for (const [name, html] of [['Brief Maker', brief], ['Research', research]] as c
     assert.match(mount.innerHTML, /<span class="nm">Original <small>· default<\/small><\/span>/)
   })
 
-  test(`${name}: picking another Brand Clan is one attach, as a person; Update appears only for a newer version`, async () => {
+  // features/portals-update-feedback.clan: a newer Brand Clan is the OS's Portals' to offer (Brand Clan changed › Update),
+  // so the page draws no Update of its own.
+  test(`${name}: picking another Brand Clan is one attach, as a person; a newer version is Portals', not the page's`, async () => {
     const list = [T({ document_id: 'bc-orig', title: 'Original', version: 3, default: true }), T({ attached: true, held_version: 1, version: 2 })]
     const { mount, posts, click } = run(html, { targets: [list] })
     await settle()
-    assert.match(mount.innerHTML, /Brand Clan updated <button type="button" data-bc="update">Update<\/button>/)
+    assert.doesNotMatch(mount.innerHTML, /data-bc-upd|Brand Clan updated|data-bc="update"/)
     assert.equal(posts.length, 0, 'nothing is written until a person presses')
-    click({ attr: 'data-bc', value: 'update' })
-    await settle()
-    assert.deepEqual(posts, [{ route: '/attach/update', id: 'bc-zero' }])
     click({ attr: 'data-bc-pick', value: 'bc-orig' })
     await settle()
-    assert.deepEqual(posts[1], { route: '/attach', id: 'bc-orig' })
+    assert.deepEqual(posts, [{ route: '/attach', id: 'bc-orig' }])
   })
 
   test(`${name}: new work starts on the client's default; work already under way is never changed`, async () => {
@@ -129,7 +128,6 @@ for (const [name, html] of [['Brief Maker', brief], ['Research', research]] as c
     const list = [T({ attached: true, held_version: 1, version: 2, locked: true }), T({ document_id: 'bc-orig', title: 'Original', locked: true })]
     const { mount, chip, posts } = run(html, { targets: [list] })
     await settle()
-    assert.match(mount.innerHTML, /data-bc="update" disabled title="The (brief|research) is locked"/)
     chip.state.open = true
     await chip.reload()
     assert.match(mount.innerHTML, /is locked, so its Brand Clan stays as it is/)
@@ -147,16 +145,32 @@ test('Brief Maker tells the shell when it stored a file (clan:file-added, the br
   assert.match(brief, /window\.parent\.postMessage\(\{type:'clan:file-added',name:name,label:file\.name\},'\*'\)/)
 })
 
+test('Research tells the shell when it stored a file too, under the name it stored it as (features/brand-build-host-save.clan)', () => {
+  const at = research.indexOf("window.clan.uploadAsset(an, buf, 'human')")
+  assert.ok(at > 0)
+  const after = research.slice(at, at + 900)
+  assert.match(after, /window\.parent\.postMessage\(\{type:'clan:file-added',name:an,label:f\.name\},'\*'\)/)
+  assert.ok(after.indexOf('clan:file-added') > after.indexOf('was refused'), 'only once the upload was taken')
+})
+
+test('the Booth line names a Brand Clan the client has, not "no Brand Clan yet", and follows the chip (UAT 2026-12-13)', () => {
+  assert.match(brief, /function render\(\)\{\n {4}try \{ document\.dispatchEvent\(new Event\('bc:list'\)\); \}/)
+  assert.match(brief, /document\.addEventListener\('bc:list', function\(\)\{ renderBrandLine\(\); \}\)/)
+  const line = brief.slice(brief.indexOf('function renderBrandLine'), brief.indexOf('function bcName'))
+  assert.match(line, /window\.__bcChip\.state\.list/)
+  assert.match(line, /ready · not applied to this brief/)
+  assert.match(line, /Brand Clans ready · none applied to this brief/)
+  assert.match(line, /'no Brand Clan yet'/, 'said only when the client has none')
+})
+
 for (const [name, html] of [['Brief Maker', brief], ['Research', research]] as const) {
-  test(`${name}: a Brand Clan published while the document is open shows Update without a reload (A33)`, async () => {
+  test(`${name}: a Brand Clan published while the document is open is read without a reload (A33); Portals offers it, not the chip`, async () => {
     const held = T({ attached: true, version: 2, held_version: 2 })
     const { mount, chip } = run(html, { targets: [[held], [held], [{ ...held, version: 3 }]] })
     await settle()
-    assert.doesNotMatch(mount.innerHTML, /data-bc-upd/)
     assert.equal(await chip.poll(), false, 'nothing new: the chip is not redrawn')
-    assert.equal(await chip.poll(), true)
-    assert.match(mount.innerHTML, /Brand Clan updated/)
-    assert.match(mount.innerHTML, /data-bc="update"/)
+    await chip.poll()
+    assert.doesNotMatch(mount.innerHTML, /data-bc-upd|Brand Clan updated|data-bc="update"/)
   })
 }
 
@@ -175,7 +189,7 @@ for (const [name, html] of [['Brief Maker', brief], ['Research', research]] as c
     message({ type: 'clan:brand-changed' })
     await settle()
     assert.equal(reads(), 2)
-    assert.match(mount.innerHTML, /Brand Clan updated/)
+    assert.doesNotMatch(mount.innerHTML, /Brand Clan updated/, 'Portals offers the newer one, not the page')
     assert.match(html, /var POLL_MS = 20000;[\s\S]*setInterval\(poll, POLL_MS\)/)
   })
 }

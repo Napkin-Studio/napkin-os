@@ -107,7 +107,7 @@ export function jobWhat(job: Pick<DocJob, 'op'>, ctx: JobPurpose | undefined, sh
     case 'clip': case 'clip_edit': return 'a clip'
     case 'view': return 'a view'
     case 'region_edit': return 'a change in a box'
-    case 'read': return 'a document' // Nell reads it once (features/claude-layer.clan)
+    case 'read': return ctx?.for === 'media_read' ? 'a media file' : 'a document' // Nell reads it once (features/claude-layer.clan, pt-media-inputs.clan)
     // A film's version (features/campaign-formats.clan): Dex's plan, a cut, or a shot's new edges.
     case 'cutdown': return ctx?.for === 'film_plan' ? 'the cuts' : ctx?.for === 'reframe' ? 'a shot for a new shape' : 'a version of the film'
     default: return 'a picture'

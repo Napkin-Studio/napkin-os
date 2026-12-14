@@ -120,6 +120,10 @@ run "plans_the_hackathon_stack" {
     error_message = "the relay starts the stitch alias"
   }
   assert {
+    condition     = aws_lambda_function.stitch.timeout == 900 && aws_lambda_function.relay.environment[0].variables["STITCH_TIMEOUT_S"] == "900"
+    error_message = "the stitch Lambda may render for 900 s and the relay waits for it that long (UAT 2026-12-11, #105)"
+  }
+  assert {
     condition     = aws_iam_role.deploy.name == "napkin-hackathon-github-deploy"
     error_message = "deploy role for deploy-production-tool.yml"
   }

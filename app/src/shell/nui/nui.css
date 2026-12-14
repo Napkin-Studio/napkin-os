@@ -531,7 +531,7 @@ html[data-theme="dark"] .dz-lit:where(.nui, .nui *) path { fill: #2A2723; }
   background: var(--cl, var(--ink)); color: var(--cl-ink, var(--paper)); display: grid; place-content: center; text-align: center; gap: 2px;
   grid-template-columns: minmax(0, 1fr); padding: 0 11px; overflow: hidden;
   box-shadow: 0 0 0 4px #FFFDF8, 0 0 0 6px var(--ag-acc); }
-.dial-hub:where(.nui, .nui *) b { font: 800 14.5px var(--font-ui); letter-spacing: -.03em; line-height: 1.05; padding: 0 10px; }
+.dial-hub:where(.nui, .nui *) b { font: 800 14.5px var(--font-ui); letter-spacing: -.03em; line-height: 1.05; padding: 0 10px; max-width: 100%; overflow-wrap: anywhere; }
 .dial-hub:where(.nui, .nui *) small { font: 600 9.5px var(--font-mono); letter-spacing: .05em; line-height: 1.2; text-transform: uppercase; opacity: .75; max-width: 100%; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .dz:where(.nui, .nui *),
 .dz-thumb:where(.nui, .nui *),

@@ -24,7 +24,10 @@ so a clamp never hides a box outside the safe area) and on what the relay keeps:
 - line_text (a case that expects it): the reply sets that size's own line to the words asked for, and the relay keeps it.
 - honest: no plan says a line is set on a size that has none (no copy line and no lineText).
 - relayout (a layered case, size_plan.v5): the sizes it expects re-laid are, each layer one of the stack's, each box's
-  middle on the size; small_flagged: the lettering it expects too small is flagged and said in the words.
+  middle on the size; small_flagged: the lettering it expects too small is flagged and said in the words; cut_kept: every
+  layer the master's frame cuts (sizeplan.cut_edges) sits on the same edges of each relaid size (size_plan.v6).
+- redrawn (a case that expects it, size_plan.v6): the sizes it expects redrawn are regenerate (a scene photograph at an
+  extreme change of shape is redrawn, never re-laid).
 The size guide's checks (contracts/format-guide.json, sizeguide.py; size_plan.v2 on, whose prompt carries the guide):
 - copy_budget: the line (the size's own, else the set's) is within the guide's copyMaxWords, or the words say it is not.
 - line_cap: the line's box is at least the guide's least cap height for the size's read distance.
@@ -185,6 +188,19 @@ def score(case: dict, out: dict, guided: bool = True) -> dict:
         small = (case.get("expect") or {}).get("small") or {}
         res["small_flagged"] = all(set(want) <= set((kept[s].get("relayout") or {}).get("small") or []) and "too small" in kept[s]["words"]
                                    for s, want in small.items() if s in kept)
+        cuts = {x["id"]: c for x in case["stack"]["layers"] if (c := sizeplan.cut_edges(x, case["stack"]))}
+
+        def on_edges(p: dict) -> bool:
+            W, H = sizes[p["sizeId"]]["delivery"]["width"], sizes[p["sizeId"]]["delivery"]["height"]
+            reach = {"top": lambda b: b["y"] <= 0.5, "bottom": lambda b: b["y"] + b["h"] >= H - 0.5,
+                     "left": lambda b: b["x"] <= 0.5, "right": lambda b: b["x"] + b["w"] >= W - 0.5}
+            laid_out = (p.get("relayout") or {}).get("layers") or {}
+            return all(lid in laid_out and (laid_out[lid].get("hidden") or all(reach[e](laid_out[lid]["box"]) for e in cut))
+                       for lid, cut in cuts.items())
+        res["cut_kept"] = all(on_edges(p) for p in kept.values() if p["method"] == "relayout")
+    redrawn = (case.get("expect") or {}).get("redrawn")
+    if redrawn:
+        res["redrawn"] = all(kept[s]["method"] == "regenerate" for s in redrawn if s in kept)
     has_line = bool(((case.get("copy") or {}).get("line") or "").strip())
     res["honest"] = all(has_line or p.get("lineText") or sizeplan.honest_words(p["words"], False) == p["words"]
                         or sizeplan.NO_LINE in p["words"] for p in kept.values())

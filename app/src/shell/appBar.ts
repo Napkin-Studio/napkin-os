@@ -50,6 +50,11 @@ export type BarItem =
   | { kind: 'export'; id: string; label: string; title: string; primary: boolean; client: boolean; disabled: boolean }
   /** Something to do to the document, for ⋯, under its group ("Redo"). `stays` keeps ⋯ open for a confirm step. */
   | { kind: 'action'; id: string; label: string; title: string; group: string; disabled: boolean; stays?: boolean }
+  /** Something the app brought in changed (Deck Maker's agency look): a row in Portals' Made from, "<label> changed",
+   *  `title` under it, and `action` its button (pressing it tells the app, as a button does). `done`: what the app
+   *  says once it was pressed ("Asked: the next build takes it."), in place of the button
+   *  (features/portals-update-feedback.clan). */
+  | { kind: 'portal'; id: string; label: string; title: string; action: string; done: string }
 
 export type BarStatus = Extract<BarItem, { kind: 'status' }>
 
@@ -57,7 +62,7 @@ export type BarStatus = Extract<BarItem, { kind: 'status' }>
 export interface BarMenuItem { id: string; label: string; title: string }
 
 /** What one bar takes. The rest of an app's list is dropped, in order. */
-export const BAR_LIMITS = { button: 10, chip: 4, status: 1, gate: 1, mode: 1, export: 8, action: 8, label: 28, gateLabel: 200, id: 64, title: 140, menu: 6 } as const
+export const BAR_LIMITS = { button: 10, chip: 4, status: 1, gate: 1, mode: 1, export: 8, action: 8, portal: 3, label: 28, gateLabel: 200, id: 64, title: 140, menu: 6 } as const
 
 /** The buttons drawn in the bar itself; any more go into More. */
 export const BAR_BUTTONS_SHOWN = 2
@@ -77,12 +82,12 @@ export function barFrom(message: unknown): BarItem[] {
   const m = message as { v?: unknown; items?: unknown } | null
   if (!m || m.v !== 1 || !Array.isArray(m.items)) return []
   const out: BarItem[] = []
-  const count = { button: 0, chip: 0, status: 0, gate: 0, mode: 0, export: 0, action: 0 }
+  const count = { button: 0, chip: 0, status: 0, gate: 0, mode: 0, export: 0, action: 0, portal: 0 }
   const ids = new Set<string>()
   for (const raw of m.items) {
     const it = (raw ?? {}) as Record<string, unknown>
     const kind = it.kind
-    if (kind !== 'button' && kind !== 'chip' && kind !== 'status' && kind !== 'gate' && kind !== 'mode' && kind !== 'run' && kind !== 'export' && kind !== 'action') continue // a kind from the future, or a retired tab
+    if (kind !== 'button' && kind !== 'chip' && kind !== 'status' && kind !== 'gate' && kind !== 'mode' && kind !== 'run' && kind !== 'export' && kind !== 'action' && kind !== 'portal') continue // a kind from the future, or a retired tab
     if (kind === 'run') {
       if (typeof it.working === 'boolean' && !out.some(o => o.kind === 'run')) out.push({ kind, working: it.working })
       continue
@@ -125,6 +130,10 @@ export function barFrom(message: unknown): BarItem[] {
     }
     if (kind === 'action') {
       out.push({ kind, id, label, title, group: text(it.group, BAR_LIMITS.label), disabled: it.disabled === true, ...(it.stays === true ? { stays: true } : {}) })
+      continue
+    }
+    if (kind === 'portal') {
+      out.push({ kind, id, label, title, action: text(it.action, BAR_LIMITS.label), done: text(it.done, BAR_LIMITS.title) })
       continue
     }
     // A button may open a menu of its own (the research's "Redo ▾", "Save · PDF ▾"): its choices take
@@ -173,6 +182,12 @@ export function believePage<R extends { state: string }, C extends { working?: s
     run: run?.state === 'working' ? { ...run, state: 'idle' } : run,
     crew: crew?.working ? { ...crew, working: null, agent: null, progress: null } : crew,
   }
+}
+
+/** The rows the app adds to Portals' Made from (`portal` items), as Portals takes them. */
+export function portalRowsOf(bar: BarItem[]): { id: string; label: string; title: string; action?: string; done?: string }[] {
+  return bar.filter((i): i is Extract<BarItem, { kind: 'portal' }> => i.kind === 'portal')
+    .map(i => ({ id: i.id, label: i.label, title: i.title, ...(i.action ? { action: i.action } : {}), ...(i.done ? { done: i.done } : {}) }))
 }
 
 /** The app's gate line for Continue in, when it sent one. */

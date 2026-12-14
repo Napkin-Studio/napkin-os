@@ -297,5 +297,9 @@ pub mod testing {
         fn pinned(&self) -> Vec<String> {
             self.pins.lock().unwrap().iter().cloned().collect()
         }
+        fn unpin(&self, sha256: &str) -> HostResult<()> {
+            self.pins.lock().unwrap().remove(sha256);
+            Ok(())
+        }
     }
 }

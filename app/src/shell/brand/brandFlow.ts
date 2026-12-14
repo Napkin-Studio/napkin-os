@@ -2,7 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-// A file added in Brief Maker, Research or Production: is it a brand bible, and what does the person want done with it?
+// A file added in Brief Maker or Research: is it a brand bible, and what does the person want done with it? (Production opens
+// outside the shell, at /production/d/<id>, so it never asks: features/brand-build-host-save.clan.)
 // (features/brand-clan.clan, lane B; docs/contracts/brand-clan.md section 7, middleware-api.md section 14; mocks a1 and a2.)
 //
 //   fileAdded      -> brand_identify (rules, then one Haiku call: nothing at all when the rules say no)
@@ -16,7 +17,7 @@
 /** A file an app tells the shell it stored in the open document: `clan:file-added`. `name` is the stored asset name, `label` the person's. */
 export interface FileRef { name: string; label: string }
 export const FRAME_TYPE = 'clan:file-added'
-/** The apps whose uploads may be a brand bible: Brief Maker, Research and Production (a file in any other is not asked about). */
+/** The apps whose uploads may be a brand bible. Production is listed for completeness but opens outside the shell, so it never asks. */
 export const BRAND_SOURCE_APPS: readonly string[] = ['ie.napkin.brief-maker', 'ie.napkin.campaign-research', 'ie.napkin.production']
 export const takesBrandFiles = (appId: string | null | undefined): boolean => !!appId && BRAND_SOURCE_APPS.includes(appId)
 
@@ -40,7 +41,11 @@ export interface Question {
 export interface Identified { ask: boolean; reason: string | null; question: Question | null; pages: number }
 export interface BuildStarted { job: string }
 export interface JobView { state: 'queued' | 'running' | 'done' | 'failed' | 'cancelled' | 'needs_input'; error: { type: string; message: string } | null; result: BuildResult | null }
-export interface BuildResult { summary: string; mode: 'new' | 'update'; name: string; pending: boolean; path: string | null; gaps: string[] }
+export interface BuildResult {
+  summary: string; mode: 'new' | 'update'; name: string; pending: boolean; path: string | null; gaps: string[]
+  /** An update that brought the very file the Brand Clan was built from: nothing was proposed (the host's answer). */
+  unchanged?: boolean
+}
 
 export class BrandError extends Error {
   type: string
@@ -98,8 +103,10 @@ export const words = {
   workingSub: (a: BuildAnswer) => a.mode === 'update'
     ? 'in the background. Carry on; we will tell you when its changes are ready to review.'
     : 'in the background. Carry on; we will tell you when it is ready.',
-  done: (r: BuildResult) => r.pending ? `A new version of “${r.name}” is ready to review.` : `The Brand Clan “${r.name}” is ready.`,
-  doneSub: (r: BuildResult, client: string) => r.pending
+  done: (r: BuildResult) => r.unchanged ? `“${r.name}” already has this brand book.`
+    : r.pending ? `A new version of “${r.name}” is ready to review.` : `The Brand Clan “${r.name}” is ready.`,
+  doneSub: (r: BuildResult, client: string) => r.unchanged ? 'It is the file the Brand Clan was built from, so nothing changed.'
+    : r.pending
     ? `It waits on ${client}’s page, under Brand Clans, until you take it. Nothing changes before then.`
     : `Find it on ${client}’s page, under Brand Clans.`,
   gaps: (n: number) => `${n} ${n === 1 ? 'section was' : 'sections were'} not in the file and ${n === 1 ? 'is' : 'are'} left empty.`,
@@ -287,4 +294,22 @@ export function reasonOf(err: unknown): string {
     return err.message || 'It did not work.'
   }
   return 'The studio could not be reached.'
+}
+
+/** The builds that are done and not yet told to the page: their ids, each said once (`told` keeps them). */
+export function newlyDone(entries: readonly Entry[], told: Set<string>): string[] {
+  const fresh = entries.filter(e => e.phase.kind === 'done' && !told.has(e.id)).map(e => e.id)
+  fresh.forEach(id => told.add(id))
+  return fresh
+}
+
+/** The published words of the Brand Clan an update reads against (`brand_clan.current`), so the build copies them where the
+ *  book says the same and a re-read is not a list of rewordings (features/brand-build-host-save.clan). Nothing when it cannot be read. */
+export async function currentOf(path: string, read: (p: string) => Promise<{ data?: unknown }>): Promise<{ current?: Record<string, unknown> }> {
+  try {
+    const d = (await read(path)).data
+    if (!d || typeof d !== 'object') return {}
+    const { kit: _kit, $schema: _schema, ...bible } = d as Record<string, unknown>
+    return { current: bible }
+  } catch { return {} }
 }

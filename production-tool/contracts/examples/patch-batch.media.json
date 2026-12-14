@@ -1,0 +1,36 @@
+{
+  "patches": [
+    {
+      "op": "create",
+      "entity": "media",
+      "id": "media_01K7B0000000000000000000MV",
+      "value": {
+        "kind": "video",
+        "title": "run-ref",
+        "file_name": "run-ref.mp4",
+        "asset": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "duration_s": 12.4,
+        "read": {
+          "state": "reading"
+        }
+      },
+      "base_version": 0
+    },
+    {
+      "op": "set",
+      "entity": "media",
+      "id": "media_01K7B0000000000000000000MV",
+      "path": "read/state",
+      "value": "read",
+      "base_version": 1
+    }
+  ],
+  "why": {
+    "action": "Nell read run-ref.mp4: 6 stills and a card",
+    "agent": "ellis",
+    "rationale": "A video file the person brought, read once (features/pt-media-inputs.clan).",
+    "cites": [
+      "doc_lumen01#jobs[job_01K7F00000000000000000RM01]"
+    ]
+  }
+}

@@ -281,6 +281,7 @@ def problems(sheet: dict) -> list[str]:
             out.append(f"{name}: pricing.md has no row for it (never treated as free)")
         elif m["pricing"]["source"] != theirs:
             out.append(f"{name}: pricing.source differs from pricing.md's rows {theirs}")
+    out += media_problems(sheet)
     for op, spec in sheet["ops"].items():
         for s in [spec, *spec.get("alternates", [])]:
             if s["model"] not in sheet["models"]:
@@ -289,6 +290,58 @@ def problems(sheet: dict) -> list[str]:
             if s.get("textEndpoint") and branch(s["textEndpoint"], s["model"]) is None:
                 out.append(f"ops.{op}: {s['model']} is not in the {s['textEndpoint']} snapshot's oneOf (textEndpoint)")
     return out + video_problems(sheet)
+
+
+MEDIA_FIELDS = {"video": "referenceVideos", "audio": "referenceAudio"}
+
+
+def _total_s(desc: str) -> float | None:
+    import re
+    m = re.search(r"(?:must not exceed|must be less than|less than)\s+(\d+(?:\.\d+)?)\s+seconds", desc)
+    return float(m.group(1)) if m else None
+
+
+def media_problems(sheet: dict) -> list[str]:
+    """Each clip model's `media` block (features/pt-media-inputs.clan, part 2) is what its image_to_video (withFrame) and
+    text_to_video (withoutFrame) branches take as referenceVideos / referenceAudio: max, total seconds, words."""
+    out = []
+    for name, m in sheet["models"].items():
+        if m.get("endpoint") not in ("POST /v1/image_to_video", "POST /v1/text_to_video"):
+            continue
+        i2v, t2v = branch("POST /v1/image_to_video", name) or {}, branch("POST /v1/text_to_video", name) or {}
+        block = m.get("media") or {}
+        for kind, fld in MEDIA_FIELDS.items():
+            b, a, t = block.get(kind), i2v.get(fld), t2v.get(fld)
+            if not a and not t:
+                if b:
+                    out.append(f"{name}: media.{kind} but neither endpoint takes {fld}")
+                continue
+            if not b:
+                out.append(f"{name}: its schema takes {fld} but the sheet has no media.{kind}")
+                continue
+            src = a or t
+            if b["withFrame"] != bool(a) or b["withoutFrame"] != bool(t):
+                out.append(f"{name}: media.{kind} withFrame/withoutFrame {b['withFrame']}/{b['withoutFrame']} != the schema's {bool(a)}/{bool(t)}")
+            if b["max"] != src.get("maxItems"):
+                out.append(f"{name}: media.{kind}.max {b['max']} != {src.get('maxItems')}")
+            # (Omni Flash 1.1's says no length: the sheet keeps its own limit there, never more than the model makes)
+            said = _total_s(src.get("description", ""))
+            if said is not None and b["totalS"] != said:
+                out.append(f"{name}: media.{kind}.totalS {b['totalS']} != the description's {_total_s(src.get('description', ''))}")
+            if bool(b.get("needsWords")) != ("require a text prompt" in src.get("description", "")):
+                out.append(f"{name}: media.{kind}.needsWords {b.get('needsWords')} disagrees with the description")
+    return out
+
+
+def test_the_media_blocks_match_the_snapshots():
+    sheet = load_sheet("runway")
+    assert media_problems(sheet) == []
+    assert sheet["models"]["wan3"]["media"]["video"] == {"max": 5, "totalS": 15, "withFrame": True, "withoutFrame": True}
+    bad = copy.deepcopy(sheet)
+    bad["models"]["wan3"]["media"]["video"]["totalS"] = 30
+    del bad["models"]["seedance2_5"]["media"]["audio"]
+    said = " ".join(media_problems(bad))
+    assert "wan3: media.video.totalS 30" in said and "seedance2_5: its schema takes referenceAudio" in said
 
 
 def test_the_runway_catalogue_matches_the_snapshots():

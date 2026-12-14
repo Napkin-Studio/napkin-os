@@ -5,7 +5,8 @@
 
 Environment (infra/envs/hackathon/relay.tf):
   BUCKET, PUBLIC_BASE_URL (or PUBLIC_BASE_URL_PARAM, an SSM name), JOBS_TABLE, QUOTAS_TABLE, BLOCKED_TABLE,
-  TENANTS_TABLE, STITCH_FUNCTION, SECRET_ARNS, CONFIG_KEY (default config.json)
+  TENANTS_TABLE, STITCH_FUNCTION, STITCH_TIMEOUT_S (the stitch Lambda's timeout, default 600), SECRET_ARNS,
+  CONFIG_KEY (default config.json)
 
 SECRET_ARNS names SERVICE_KEY too: the key napkin-web's service credential (Authorization: Bearer and
 X-Napkin-User) is signed with, and TOKEN_SECRET, the key of the Deck's read-only assets pass (both
@@ -70,6 +71,7 @@ def _build() -> Relay:
         config=CachedConfig(lambda: json.loads(s3.get_object(Bucket=bucket, Key=config_key)["Body"].read()), contracts),
         contracts=contracts,
         stitch=start_stitch if stitch_fn else None,
+        stitch_timeout_s=int(os.environ.get("STITCH_TIMEOUT_S") or 0) or None,  # the stitch Lambda's timeout (lambda.tf)
     )
 
 

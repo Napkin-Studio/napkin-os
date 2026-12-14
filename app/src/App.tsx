@@ -644,7 +644,10 @@ export default function App() {
   const docTool = toolOfApp(running?.open.manifest.app?.app_id)?.id
   const toolTour = screen === 'app' ? docTool : route.level === 'tool' ? route.tool : undefined
   const tourHere: TourId = (TOOL_TOURS as readonly string[]).includes(toolTour ?? '') ? toolTour as TourId : 'welcome'
-  const tourMayStart = booted && landing.state === 'ready' && !loading && !busy && !pendingLaunch && !peopleOpen && !offlineOpen && !error
+  // The shell is up once the desk has opened, or once a document has (a link, ?open=, a reload inside one): that path
+  // never passes through openHome, so `booted` alone left tours off on every document opened straight away.
+  const shellUp = booted || (screen === 'app' && !!running)
+  const tourMayStart = shellUp && landing.state === 'ready' && !loading && !busy && !pendingLaunch && !peopleOpen && !offlineOpen && !error
     && !(dogfood.on && !dogfood.consented) && !(screen === 'app' && crew?.waiting)
     && (tourHere !== 'welcome' || route.level === 'agency' || route.level === 'clients')
   const tourList: readonly TourId[] = ['welcome', 'brief', 'research', 'ideation', 'deck', ...(production ? ['prod' as const] : [])]
@@ -782,7 +785,7 @@ export default function App() {
       )}
 
       {/* Not before the shell has booted, so the session exists before the tours ask for what this person has seen. */}
-      {hasServer && !device && booted && <TourHost here={tourHere} mayStart={tourMayStart} tours={tourList} onEvent={w => record('tour', w)} />}
+      {hasServer && !device && shellUp && <TourHost here={tourHere} mayStart={tourMayStart} tours={tourList} onEvent={w => record('tour', w)} />}
     </>
   )
 }

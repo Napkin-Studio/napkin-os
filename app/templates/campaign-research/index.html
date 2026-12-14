@@ -751,6 +751,16 @@ body.done:not(.show-run):not(.no-report) #start{display:none}
 .rq-gaps .rq-cause{margin-left:8px;font-style:normal;font-size:12px;color:var(--ink3)}
 .rq-acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
 .rq-gaps .rq-acts{margin-top:8px}
+/* a search that found nothing: it stays a gap; the person can say where else to look (research-empty-search) */
+.rq-none{margin:8px 0 0;padding:10px 12px;border:1px solid var(--line);background:var(--soft);border-radius:8px;font-size:13.5px;display:grid;gap:6px}
+.rq-none .rq-nh{margin:0;font-weight:600;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.rq-none .rq-chip{font:600 10.5px/1.4 var(--mono,monospace);letter-spacing:.07em;color:var(--ink3);background:var(--line-soft);border-radius:999px;padding:2px 8px}
+.rq-none .rq-nt{margin:0;color:var(--ink2)}
+.rq-none .rq-nl{font-size:13px;font-weight:600;color:var(--ink)}
+.rq-none input{min-width:0;padding:9px 12px;border-radius:10px;font-size:14.5px;border:1px solid var(--line);background:var(--paper,#fff);color:var(--ink)}
+.rq-none .rq-acts{margin-top:2px}
+.rq-none .rq-src{flex-basis:100%;margin-top:0}
+.rq-none .rq-src summary{list-style:none}
 .rep #rp-pre .rq-yours{padding:24px clamp(16px,4vw,44px) 8px}
 .rq-own h2{margin:0;font-size:22px;letter-spacing:-.02em}
 .rq-open{justify-self:start;border:1px dashed var(--line);background:transparent;color:var(--ink2);border-radius:999px;padding:8px 14px;min-height:40px;font-size:14px;cursor:pointer}
@@ -1156,20 +1166,20 @@ section.report{margin-top:0}
 #judge .nb-ans{display:grid;gap:8px}
 #judge .nb-foot{display:flex;align-items:center;justify-content:space-between;gap:10px}
 #judge .nb-next{border:0;background:none;padding:0;font:600 12px var(--font-ui);text-decoration:underline;text-underline-offset:3px;color:var(--ink);cursor:pointer}
-:is(#judge,#insp-sel [data-clf-needs]) .rc-why{display:grid;gap:6px}
-:is(#judge,#insp-sel [data-clf-needs]) .rc-why label{font-size:12.5px;line-height:1.4;color:var(--ink-soft)}
-:is(#judge,#insp-sel [data-clf-needs]) .rc-why input{min-width:0;height:32px;padding:0 10px;border:1px solid var(--line-strong);border-radius:6px;background:var(--card);color:var(--ink);font:13px var(--font-ui)}
-:is(#judge,#insp-sel [data-clf-needs]) .rc-why input[aria-invalid="true"]{border-color:var(--alert)}
-:is(#judge,#insp-sel [data-clf-needs]) .rc-err{margin:0;font-size:12px;color:var(--alert)}
-:is(#judge,#insp-sel [data-clf-needs]) .rc-opts{display:grid;gap:8px;margin:0}
-:is(#judge,#insp-sel [data-clf-needs]) .rc-opt > button{display:grid;gap:1px;justify-items:start;text-align:left;width:100%;padding:7px 10px;border:1px solid var(--line-strong);border-radius:6px;background:var(--card);color:var(--ink);font:600 13px var(--font-ui);cursor:pointer}
-:is(#judge,#insp-sel [data-clf-needs]) .rc-opt > button small{font-weight:400;font-size:11.5px;color:var(--muted)}
-:is(#judge,#insp-sel [data-clf-needs]) .rc-opt > button:hover{border-color:var(--ink)}
-:is(#judge,#insp-sel [data-clf-needs]) .rc-src{margin:0 0 0 2px;font-size:12px;color:var(--ink-soft)}
-#insp-sel [data-clf-needs] .nb-act{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-#insp-sel [data-clf-needs] .nb-act button{height:28px;padding:0 12px;border-radius:6px;border:1px solid var(--line-strong);background:var(--card);color:var(--ink);font:600 12px var(--font-ui);cursor:pointer}
-#insp-sel [data-clf-needs] .nb-act button.pri{background:var(--ag-act);color:var(--ag-act-ink);border-color:var(--ag-act)}
-#insp-sel [data-clf-needs] .nb-act button.nb-link{height:auto;padding:0;border:0;background:none}
+:is(#judge,#insp-sel [data-clf-needs],#pv .pv-ct) .rc-why{display:grid;gap:6px}
+:is(#judge,#insp-sel [data-clf-needs],#pv .pv-ct) .rc-why label{font-size:12.5px;line-height:1.4;color:var(--ink-soft)}
+:is(#judge,#insp-sel [data-clf-needs],#pv .pv-ct) .rc-why input{min-width:0;height:32px;padding:0 10px;border:1px solid var(--line-strong);border-radius:6px;background:var(--card);color:var(--ink);font:13px var(--font-ui)}
+:is(#judge,#insp-sel [data-clf-needs],#pv .pv-ct) .rc-why input[aria-invalid="true"]{border-color:var(--alert)}
+:is(#judge,#insp-sel [data-clf-needs],#pv .pv-ct) .rc-err{margin:0;font-size:12px;color:var(--alert)}
+:is(#judge,#insp-sel [data-clf-needs],#pv .pv-ct) .rc-opts{display:grid;gap:8px;margin:0}
+:is(#judge,#insp-sel [data-clf-needs],#pv .pv-ct) .rc-opt > button{display:grid;gap:1px;justify-items:start;text-align:left;width:100%;padding:7px 10px;border:1px solid var(--line-strong);border-radius:6px;background:var(--card);color:var(--ink);font:600 13px var(--font-ui);cursor:pointer}
+:is(#judge,#insp-sel [data-clf-needs],#pv .pv-ct) .rc-opt > button small{font-weight:400;font-size:11.5px;color:var(--muted)}
+:is(#judge,#insp-sel [data-clf-needs],#pv .pv-ct) .rc-opt > button:hover{border-color:var(--ink)}
+:is(#judge,#insp-sel [data-clf-needs],#pv .pv-ct) .rc-src{margin:0 0 0 2px;font-size:12px;color:var(--ink-soft)}
+:is(#insp-sel [data-clf-needs],#pv .pv-ct) .nb-act{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+:is(#insp-sel [data-clf-needs],#pv .pv-ct) .nb-act button{height:28px;padding:0 12px;border-radius:6px;border:1px solid var(--line-strong);background:var(--card);color:var(--ink);font:600 12px var(--font-ui);cursor:pointer}
+:is(#insp-sel [data-clf-needs],#pv .pv-ct) .nb-act button.pri{background:var(--ag-act);color:var(--ag-act-ink);border-color:var(--ag-act)}
+:is(#insp-sel [data-clf-needs],#pv .pv-ct) .nb-act button.nb-link{height:auto;padding:0;border:0;background:none}
 #judge .nb-sub{margin:0;font-size:11.5px;color:var(--muted)}
 #judge .nb-sub b{color:var(--ink-soft)}
 .insp #judge:not(.needs-box){border:1px solid var(--line);background:var(--card);border-radius:6px;color:var(--ink)}
@@ -1199,6 +1209,8 @@ section.report{margin-top:0}
 .rq-field textarea:focus-visible{outline:none}
 .rq-field :focus-visible{outline:2px solid var(--ag-act);outline-offset:2px}
 .rq-foot{display:flex;align-items:center;gap:8px;min-width:0}
+.rq-max{margin:0;font-size:12px;line-height:1.4;color:var(--alert)}
+.rq-max[hidden]{display:none}
 .rq-foot .rq-send{margin-left:auto;flex:none}
 .rq-aboutm{position:relative;min-width:0}
 .rq-aboutm>summary{list-style:none;display:flex;align-items:center;gap:4px;max-width:100%;height:24px;box-sizing:border-box;padding:0 8px;border:1px solid var(--line);border-radius:999px;font:500 11.5px var(--font-ui);color:var(--muted);cursor:pointer;white-space:nowrap}
@@ -1362,6 +1374,7 @@ body.fresh .ws > main{padding:0 24px 80px}
 .rt-picks{display:grid;gap:12px;margin-top:20px}
 .rt-pk{display:grid;grid-template-columns:58px minmax(0,1fr);gap:8px;align-items:center}
 .rt-pl{font:700 10.5px var(--font-mono);letter-spacing:1.3px;text-transform:uppercase;color:var(--muted)}
+.rt-pknote{margin:-4px 0 0;font-size:12.5px;color:var(--ink-soft)}
 .rt-chips{display:flex;flex-wrap:wrap;gap:6px}
 .rt-chip{display:inline-flex;align-items:center;gap:7px;height:27px;padding:0 11px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--muted);font:500 13px var(--font-ui);cursor:pointer}
 .rt-chip i{width:7px;height:7px;border-radius:50%;border:1px solid currentColor}
@@ -1790,6 +1803,7 @@ details.pv-fold>summary:hover{background:var(--soft)}
 .pv-quote{font:italic 400 14.5px/1.45 Georgia,serif;color:var(--ink2);padding:2px 10px 6px 30px;overflow-wrap:anywhere}
 .pv-rec{font:11.5px/1.7 var(--mono);color:var(--ink3);padding:4px 10px 6px 26px;word-break:break-all}
 .pv-note{font-size:13px;color:var(--ink2);line-height:1.5;margin:8px 2px}
+.pv-note.pv-fail{color:var(--alert)}
 .pv-empty{font-size:13px;color:var(--ink3);padding:8px}
 .pv-ask{margin-top:10px}
 .pv-wrong{display:grid;gap:6px;margin:0 0 12px}
@@ -3155,10 +3169,20 @@ body.fresh .booth-edge{display:none}
     }).catch(function(err){ ui.busy=false; ui.err='Not saved: '+plainErr(err); renderSel(); });
   }
 
-  function hostDecide(route, body){
+  // Saved from somewhere else since this page read it (a follow-up answer, Search more, a rewrite in the background):
+  // the host refuses the call with 409 and reads the stored document again. Keep, Cut and Choose failed silently
+  // until the page was reloaded (UAT 2026-12-11, #75): take the stored data and ask once more.
+  function freshData(){
+    return fetch(clanScheme+'/data').then(function(r){ return r.json(); }).then(function(c){
+      if(c&&isObj(c.data)){ window.__CLAN__.data=c.data; window.dispatchEvent(new CustomEvent('clan:dataupdated',{detail:{source:'review'}})); }
+    }).catch(function(){});
+  }
+  function hostDecide(route, body, again){
     return fetch(clanScheme+route, {method:'POST', body:JSON.stringify(body)})
-      .then(function(r){ return r.json().catch(function(){ return {ok:false, error:'status '+r.status}; }); })
+      .then(function(r){ return r.json().catch(function(){ return {ok:false, error:'status '+r.status}; }).then(function(res){ if(r.status===409&&isObj(res)) res.stale=true; return res; }); })
       .then(function(res){
+        if(res&&res.stale&&!res.ok&&!again) return freshData().then(function(){ return hostDecide(route, body, true); });
+        if(res&&res.stale&&!res.ok) res.error='This research changed while it was open and the page has caught up. Check it, then try again.';
         if(res&&res.clan&&res.clan.data){ window.__CLAN__.data=res.clan.data; window.dispatchEvent(new CustomEvent('clan:dataupdated',{detail:{source:'review'}})); }
         loadChain(); if(window.ClanFields) ClanFields.reload();
         if(res&&res.ok) reviewed(route, body, res);
@@ -3672,7 +3696,8 @@ body.fresh .booth-edge{display:none}
   }
 
   // ── working: the six stages as the agents who do them, and the one at work ─
-  var MARKET={IE:'Ireland', GB:'Great Britain', UK:'the UK', US:'the US', FR:'France', DE:'Germany', ES:'Spain', IT:'Italy', NL:'the Netherlands'};
+  // GB is the UK, Northern Ireland with it, as research reads it (server/napkin/rules/markets.py; UAT 2026-12-11, #7).
+  var MARKET={IE:'Ireland', GB:'the UK', UK:'the UK', NI:'Northern Ireland', US:'the US', FR:'France', DE:'Germany', ES:'Spain', IT:'Italy', NL:'the Netherlands'};
   function listJoin(a){ return a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1]; }
   function marketNames(){ return arr(camp().markets&&camp().markets.value).map(function(m){ return MARKET[m]||m; }); }
   function lastNarration(T, stage){
@@ -4068,7 +4093,9 @@ body.fresh .booth-edge{display:none}
   function picksText(){
     var P=picks(), t=[];
     if(P.lenses.length) t.push('Lenses: '+P.lenses.map(function(k){ return lensName(k); }).join(', ')+'.');
-    if(P.markets.length) t.push('Markets: '+P.markets.join(', ')+'.');
+    // NI went in bare and was read as ISO Nicaragua, or folded into GB without a word (UAT 2026-12-11, #7): it is
+    // said in words, as the part of the UK it is.
+    if(P.markets.length) t.push('Markets: '+P.markets.map(function(m){ return m==='NI'?'Northern Ireland (NI, part of the UK: researched as GB)':m; }).join(', ')+'.');
     if(P.from||P.to) t.push('Window: '+(P.from||'…')+'–'+(P.to||'…')+'.');
     return t.length?'\n\n'+t.join(' '):'';
   }
@@ -4080,6 +4107,7 @@ body.fresh .booth-edge{display:none}
         return '<button type="button" class="rt-chip'+(on?' on':'')+'" data-act="pk-lens" data-k="'+esc(L.k)+'" aria-pressed="'+on+'" title="'+esc(L.l)+'" aria-label="'+esc(L.l)+'"'+off+'>'+esc(LENS_SHORT[L.k]||L.l)+'</button>'; }).join('')+'</span></div>'
       +'<div class="rt-pk"><span class="rt-pl">Markets</span><span class="rt-chips">'+mks.map(function(m){ var on=P.markets.indexOf(m)!==-1; return '<button type="button" class="rt-mk'+(on?' on':'')+'" data-act="pk-mk" data-k="'+m+'" aria-pressed="'+on+'" title="'+esc(MARKET[m]||m)+'"'+off+'>'+m+'</button>'; }).join('')
         +(more?'':'<button type="button" class="rt-mk rt-mkmore" data-act="pk-mkmore" aria-label="More markets" title="More markets"'+off+'>+</button>')+'</span></div>'
+      +(P.markets.indexOf('NI')!==-1?'<p class="rt-pknote" role="status">Northern Ireland is researched as part of the UK (GB).</p>':'')
       +'<div class="rt-pk"><span class="rt-pl">Window</span><span class="rt-win"><input type="text" id="pk-from" inputmode="numeric" maxlength="4" placeholder="2024" value="'+esc(P.from)+'" aria-label="From year"'+off+'> – <input type="text" id="pk-to" inputmode="numeric" maxlength="4" placeholder="2026" value="'+esc(P.to)+'" aria-label="To year"'+off+'></span></div>'
       +'</div>';
   }
@@ -4220,6 +4248,9 @@ body.fresh .booth-edge{display:none}
           return window.clan.uploadAsset(an, buf, 'human').then(function(res){
             if(!res||res.ok===false||res.error) throw new Error('the upload of '+f.name+' was refused'+(res&&res.error?': '+(res.error.message||res.error):''));
             up.push({id:'mat_'+ulid(), name:f.name, asset:an, sha:'sha256:'+hx, kind:matKind(f), type:mediaType(f)});
+            // Tell the shell a file is stored, as Brief Maker does: it asks, once, whether a brand bible should build a Brand Clan
+            // (middleware-api.md, brand section; features/brand-build-host-save.clan).
+            try{ if(window.parent&&window.parent!==window) window.parent.postMessage({type:'clan:file-added',name:an,label:f.name},'*'); }catch(_){}
           });
         }); });
       });
@@ -4600,20 +4631,23 @@ body.fresh .booth-edge{display:none}
       +'<p class="rp-meta">'+esc(meta.join(' · '))+'</p>'+(lk?'<span class="rp-lock">Locked</span>':'')+'</header>';
   }
   // What the report is called on its band (gaps R1): the working name, else the
-  // question the person asked (the first sentence of their request that asks
-  // one), else the headline, else the brand. Never a generic "Campaign research".
+  // report's own headline, else the question the person asked (the first sentence
+  // of their request that asks one), else the brand. Never a generic "Campaign
+  // research". The headline comes before the request: a research from a brief
+  // starts with the brief's open questions, and its band read "- Has your
+  // compliance adviser confirmed…?" (UAT 2026-12-12, #96).
   function askedQuestion(){
     var M=intakeMsgs(), ks=Object.keys(M).sort(function(a,b){ var x=M[a]||{}, y=M[b]||{}; return String(x.at||'')<String(y.at||'')?-1:String(x.at||'')>String(y.at||'')?1:a<b?-1:1; });
     for(var i=0;i<ks.length;i++){ var m=M[ks[i]]; if(!isObj(m)||m.role!=='user') continue;
       var t=String(m.text||'').replace(/\s+/g,' ').trim(), q=t.match(/[^.?!]*\?/);
-      if(q&&q[0].trim().length>12) return q[0].trim();
+      if(q&&q[0].trim().length>12) return q[0].trim().replace(/^[-–—•*·]+\s*/,'');
       if(t) return t.length>140?t.slice(0,139).replace(/\s+\S*$/,'')+'…':t; }
     var pr=camp().problem&&camp().problem.value; return typeof pr==='string'?pr.trim():'';
   }
   function bandTitle(r){
     var c=camp(), name=c.name&&c.name.value, brand=c.brand&&c.brand.value&&c.brand.value.name;
     var hl=isObj(r)&&isObj(r.headline)?String(r.headline.text||'').trim():'';
-    return (typeof name==='string'&&name.trim())||askedQuestion()||hl||(brand?'Research · '+brand:'Research');
+    return (typeof name==='string'&&name.trim())||hl||askedQuestion()||(brand?'Research · '+brand:'Research');
   }
   // The band's counts open the Evidence box: sources, every pin (Not used, with
   // the search field), gaps.
@@ -5490,6 +5524,7 @@ body.fresh .booth-edge{display:none}
     if(n) return clipT(mapLines(n)[0], 40);
     if(pins()[ref]) return clipT(fmtAny(pins()[ref])+' · '+pinLabel(pins()[ref]), 40);
     if(fnds()[ref]) return clipT(fnds()[ref].statement, 40);
+    if(contestById(ref)) return clipT(contestWhat(contestById(ref)), 40);
     if(window.ClanFields&&ClanFields.named){ var nm=ClanFields.named(ref); if(nm) return clipT(nm, 40); }
     return ref;
   }
@@ -5885,7 +5920,7 @@ body.fresh .booth-edge{display:none}
   // where it was pressed; a pick between sources asks why the same way.
   // Locked, nothing is answered.
   var CHK_WHY=['It’s newer','The source is more trusted','It fits the market we’re in'];
-  function chkAnswers(c, where){
+  function chkAnswers(c, where, inView){
     if(chkLocked()) return '';
     var ui=CHK.ui[c.ref]||{}, busy=!!CHK.busy[c.ref], off=busy?' disabled':'', ref=esc(c.ref), wid=(where==='card'?'chkwhyc-':'chkwhy-')+slug(c.ref), W=' data-where="'+where+'"';
     var here=ui.where===where, fail=ui.fail&&here?'<p class="rc-err" role="alert">'+esc(ui.fail)+'</p>':'';
@@ -5913,7 +5948,7 @@ body.fresh .booth-edge{display:none}
           var sid=arr(v.sources).filter(function(x){ return /^src_/.test(x); })[0]||'', s=srcRecs()[sid]||{}, q=(v.quotes||{})[sid], web=/^https?:\/\//.test(s.uri||'');
           return '<div class="rc-opt"><button type="button" data-act="chk-pick" data-ref="'+ref+'" data-fid="'+esc(v.fact_id)+'"'+W+off+'><span>'+esc(fmtAny(v))+'</span><small>'+esc(fromName(v))+'</small></button>'
             +(q||web?'<p class="rc-src">'+(q?'<q>'+esc(q)+'</q> ':'')+(web?'<a href="'+esc(s.uri)+'" target="_blank" rel="noopener noreferrer">Open the source ↗</a>':'')+'</p>':'')+'</div>'; }).join('')
-        +'</div><span class="nb-act"><button type="button" class="nb-link" data-act="chk-why" data-ref="'+ref+'">Where did this come from?</button></span>'+fail;
+        +'</div>'+(inView?'':'<span class="nb-act"><button type="button" class="nb-link" data-act="chk-why" data-ref="'+ref+'">Where did this come from?</button></span>')+fail;
     }
     return '<span class="nb-act"><button type="button" class="pri" data-act="chk-open" data-ref="'+ref+'" data-note="'+esc(c.text||'')+'">Show me</button></span>';
   }
@@ -6027,7 +6062,9 @@ body.fresh .booth-edge{display:none}
     if(ae&&ae.id&&(bar.contains(ae)||(ae.closest&&ae.closest('.rc-tags,.rc-rest,[data-clf-needs]')))) keep={id:ae.id, s:ae.selectionStart, e:ae.selectionEnd};
     Array.prototype.forEach.call(root.querySelectorAll('.rc-tags,.rc-rest'),function(n){ n.remove(); });
     var on=document.body.classList.contains('done')&&isObj(D().report)&&!root.hidden;
-    if(!on){ bar.hidden=true; bar.innerHTML=''; return; }
+    // The Booth's views answer checks too (a contest's values, a finding's Keep): they are drawn again with the box,
+    // shown or not.
+    if(!on){ bar.hidden=true; bar.innerHTML=''; renderPanel(); return; }
     var all=checks(), open=all.filter(function(c){ return c.open; }), rest=[], boxes=[];
     // The check in hand: the one last selected while it is open, else the first.
     // Until a person picks one, the first the report shows (CHK.picked).
@@ -6120,7 +6157,7 @@ body.fresh .booth-edge{display:none}
   function onCheck(act, b){
     var ref=b.getAttribute('data-ref')||'', ui=CHK.ui[ref]||(CHK.ui[ref]={}), where=b.getAttribute('data-where')||ui.where||'box';
     function focusWhy(){ var i=$((where==='card'?'chkwhyc-':'chkwhy-')+slug(ref)); if(i) i.focus(); }
-    function focusIn(sel){ var box=where==='card'?document.querySelector('#insp-sel [data-clf-needs]'):$('judge'), el=box&&box.querySelector(sel); if(el) el.focus(); }
+    function focusIn(sel){ var box=where==='card'?(document.querySelector('#pv .pv-ct')||document.querySelector('#insp-sel [data-clf-needs]')):$('judge'), el=box&&box.querySelector(sel); if(el) el.focus(); }
     switch(act){
       case 'chk-yes': chkDecide(ref, '/verify', {finding:ref, rationale:''}, 'Kept: you agreed.', where); break;
       case 'chk-no': CHK.ui[ref]={mode:'no', why:'', where:where}; renderChecks(); focusWhy(); break;
@@ -6208,7 +6245,7 @@ body.fresh .booth-edge{display:none}
     return '<div class="rq-a'+(part?' part':'')+'" id="rq-'+esc(slug(a.id||''))+'" data-q="'+esc(a.question)+'"><p class="rq-q">'+esc(a.question)+'</p>'
       +(part?'<p class="rq-state">'+(a.status==='partial'?'Partly answered':'Not answered')+'</p>':'')
       +s.map(function(x){ return '<p class="rq-s">'+esc(x&&x.text)+askCite(x&&x.cites)+'</p>'; }).join('')
-      +'<p class="rq-how">'+esc(askHow(a, n))+'</p>'+askGapsHtml(a)+askSources(a)+'</div>';
+      +'<p class="rq-how">'+esc(askHow(a, n))+'</p>'+askGapsHtml(a)+(askNothing(a)?askNothingHtml(a):askSources(a))+'</div>';
   }
   // What a partial answer still lacks, each with why, in what the run itself shows (owner, 2026-12-03: never a
   // claim about where information is or is not available), and Search more. gaps[] is the middleware's (jev's
@@ -6217,7 +6254,8 @@ body.fresh .booth-edge{display:none}
   function askGapsHtml(a){
     if(a.status!=='partial'&&a.status!=='not_found') return '';
     var G=arr(a.gaps).length?arr(a.gaps):arr(a.missing).map(function(m){ return {text:m, cause:null}; });
-    var can=hasHost()&&!reportLocked()&&a.id&&!a.about;
+    // a search that found nothing has its own box (askNothingHtml): Search more would only hit the same pages
+    var can=hasHost()&&!reportLocked()&&a.id&&!a.about&&!askNothing(a);
     var acts=can?'<div class="rq-acts no-print"><button type="button" class="pv-btn" data-act="rq-again" data-id="'+esc(a.id)+'">Search more</button>'
       +'</div>':'';
     if(!G.length) return acts;
@@ -6226,7 +6264,7 @@ body.fresh .booth-edge{display:none}
   }
   // Where an answer came from, in words: the research already here, or the web.
   function askHow(a, n){
-    if(!a.searched) return 'From the research already here';
+    if(!a.searched) return isObj(a.already_searched)?'Not searched again: the same question found nothing before':'From the research already here';
     var S=arr(a.searches), k=S.length, w=+a.web_sources||0;
     if(!k) return n?'Looked up: '+n+' new fact'+(n===1?'':'s'):'Looked up: nothing new found';  // an answer from before searches were recorded
     var where='Looked on the web'+(k>1?' ('+k+' searches)':'');
@@ -6240,15 +6278,66 @@ body.fresh .booth-edge{display:none}
       var h=u.replace(/^https?:\/\/(www\.)?/,'').split('/')[0];
       return '<li><a href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">'+esc(h)+'</a> <span>'+esc(u.replace(/^https?:\/\/[^/]+/,'').slice(0,80))+'</span></li>'; }).join('')+'</ul></details>';
   }
+  // ── a search that found nothing (features/research-empty-search, owner 2026-12-11) ──────────
+  // The answer searched and added no facts (found_nothing), or the same question had already searched and found
+  // nothing, so it did not search again (already_searched). It stays a gap: nothing goes into the brief. It
+  // won't search the same question again on its own; the person can point it somewhere else, and that search
+  // leaves out the pages it read before (ask_research input again + hint).
+  var ASK_SEARCH_EST=0.05;  // what one search again costs, before this document has a searched cost to go by
+  function askNothing(a){ return !!(isObj(a)&&!a.about&&(a.found_nothing===true||isObj(a.already_searched))); }
+  function askMoney(c){ c=+c||0; return c<0.005?'under $0.01':'$'+c.toFixed(2); }
+  // About what a search again costs: the average of this document's searched questions, else a small estimate.
+  function askSearchEst(){
+    var c=asks().map(function(a){ return a.searched_cost; }).filter(function(x){ return typeof x==='number'&&x>0; });
+    return c.length?c.reduce(function(t, x){ return t+x; }, 0)/c.length:ASK_SEARCH_EST;
+  }
+  function askWords(q){ return String(q||'').toLowerCase().replace(/[\W_]+/g, ' ').trim(); }
+  // The pages it read: this answer's searches, or (already searched) the earlier asks of the same question's.
+  function askReadUrls(a){
+    var urls=[], from=isObj(a.already_searched)?asks().filter(function(x){ return x!==a&&askWords(x.question)===askWords(a.question)&&!!x.in_section===!!a.in_section&&(!a.in_section||x.lens===a.lens); }):[a];
+    from.forEach(function(x){ arr(x.searches).forEach(function(s){ arr(s&&s.urls).forEach(function(u){ if(/^https?:[/][/]/.test(u)&&urls.indexOf(u)===-1) urls.push(u); }); }); });
+    return urls;
+  }
+  function askHHMM(at){ var t=new Date(at||''); if(isNaN(t)) return 'earlier'; var p=function(n){ return (n<10?'0':'')+n; }; return p(t.getHours())+':'+p(t.getMinutes()); }
+  function askNothingHtml(a){
+    var al=isObj(a.already_searched)?a.already_searched:null, urls=askReadUrls(a), miss=arr(a.missing).filter(Boolean);
+    var k=al?(+al.sources||0):(+a.web_sources||urls.length), n=al?(+al.searches||0):arr(a.searches).filter(function(x){ return x&&!x.skipped; }).length;
+    var what=miss.length?miss.join('; '):a.question, id=slug(a.id||''), ui=ASK.ui['hint:'+a.id]||{};
+    var busy=ASK.jobs.filter(function(j){ return j.againOf===a.id&&!j.error; })[0], can=hasHost()&&!reportLocked()&&a.id;
+    var chip=n+' SEARCH'+(n===1?'':'ES')+' · '+k+' SOURCE'+(k===1?'':'S')+(typeof a.searched_cost==='number'&&!al?' · '+askMoney(a.searched_cost):'');
+    var h='<div class="rq-none no-print" data-ask="'+esc(a.id)+'"><p class="rq-nh">'+(al?'Already searched, nothing found':'Searched, nothing found')
+      +' <span class="rq-chip">'+esc(chip)+'</span></p>';
+    if(al) h+='<p class="rq-nt">You asked this at '+esc(askHHMM(al.at))+'. It read '+k+' source'+(k===1?'':'s')+' and found nothing on '+esc(what)+'.</p>';
+    else h+='<p class="rq-nt">It couldn’t find: '+esc(what)+'.</p><p class="rq-nt">It won’t search this again on its own. To try again, tell it where else to look.</p>';
+    if(busy) h+='<p class="rq-how" role="status">Searching again, with your pointer</p>';
+    else if(can) h+='<label class="rq-nl" for="rqhint-'+esc(id)+'">Where else should it look?</label>'
+      +'<input type="text" id="rqhint-'+esc(id)+'" data-ask="'+esc(a.id)+'" maxlength="300" placeholder="A brand, a site or a phrase" value="'+esc(ui.draft||'')+'">';
+    var acts=(can&&!busy?'<button type="button" class="pv-btn" data-act="rq-search-again" data-id="'+esc(a.id)+'">Search again with this · about '+esc(askMoney(askSearchEst()))+'</button>':'');
+    if(urls.length) acts+='<details class="rq-src"><summary class="pv-btn">See the '+urls.length+' source'+(urls.length===1?'':'s')+'</summary><ul>'+urls.map(function(u){
+      var hst=u.replace(/^https?:[/][/](www\.)?/,'').split('/')[0];
+      return '<li><a href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">'+esc(hst)+'</a> <span>'+esc(u.replace(/^https?:[/][/][^/]+/,'').slice(0,80))+'</span></li>'; }).join('')+'</ul></details>';
+    return h+(acts?'<div class="rq-acts">'+acts+'</div>':'')+'</div>';
+  }
+  // Search again with the person's pointer: the same question, again:true and the hint (sendAsk).
+  function askSearchAgain(id){
+    var a=(isObj(D().asks)?D().asks:{})[id]; if(!isObj(a)) return;
+    if(ASK.jobs.some(function(j){ return j.againOf===id&&!j.error; })) return;
+    var box=$('rqhint-'+slug(id)), ui=ASK.ui['hint:'+id]||{}, hint=String((box&&box.value)||ui.draft||'').replace(/\s+/g, ' ').trim();
+    if(!hint){ toast('Tell it where else to look first.'); if(box) box.focus(); return; }
+    if(!(window.clan&&window.clan.apiProxy)){ toast('Asking runs through the host.'); return; }
+    var j={lens:a.in_section&&LENS[a.lens]?a.lens:null, question:a.question, again:true, hint:hint, againOf:id, ref:null, about:null, state:'sending'};
+    ASK.jobs.push(j); delete ASK.ui['hint:'+id]; renderAsks(); sendAsk(j);
+    return j;
+  }
   // A question brought back by the shell's clan:jobs: its reply does not say what was asked.
   function askedQ(j){ return j.question||'A question asked before this page opened'; }
   // One element for a question being answered or not answered, wherever it was asked (the prompt's in Your
   // questions, a later one at the end of the report): the same words, the same look (owner, 2026-12-03).
   // A question being answered is live: it carries the Research agent's mark, and the one the side panel names
   // is marked most (markNow), so the page says which part is being worked on (owner, 2026-12-03).
-  function askBusyHtml(q, after){
+  function askBusyHtml(q, after, how){
     return '<div class="rq-a busy live no-print" role="status" data-q="'+esc(q)+'"><p class="rq-who">'+esc(TheAgent('research').replace(/^The /,''))+' · working</p><p class="rq-q">'+esc(q)+'</p>'
-      +'<p class="rq-how">Looking into it… the Research agent searches only if what’s here doesn’t answer it.</p>'+(after||'')+'</div>';
+      +'<p class="rq-how">'+esc(how||'Looking into it… the Research agent searches only if what’s here doesn’t answer it.')+'</p>'+(after||'')+'</div>';
   }
   function askEl(q){
     var all=document.querySelectorAll('#report .rq-a[data-q]');
@@ -6276,7 +6365,8 @@ body.fresh .booth-edge{display:none}
   function askPendingHtml(j){
     var i=ASK.jobs.indexOf(j);
     if(j.error) return askNotHtml(askedQ(j), plainErr(j.error), (j.question?'<button type="button" class="pv-btn" data-act="rq-retry" data-i="'+i+'">Ask again</button>':'')+'<button type="button" class="pv-link muted" data-act="rq-drop" data-i="'+i+'">Dismiss</button>');
-    return askBusyHtml(askedQ(j), j.jobId?'<div class="rq-acts"><button type="button" class="pv-btn" data-act="rq-stop" data-i="'+i+'"'+(j.stopping?' disabled':'')+'>'+(j.stopping?'Stopping…':'Stop')+'</button></div>':'');
+    return askBusyHtml(askedQ(j), j.jobId?'<div class="rq-acts"><button type="button" class="pv-btn" data-act="rq-stop" data-i="'+i+'"'+(j.stopping?' disabled':'')+'>'+(j.stopping?'Stopping…':'Stop')+'</button></div>':'',
+      j.again?'Searching again, with your pointer':null);
   }
   // Always open: the place to ask is a box you can type in, not a link to find. One composed field (owner,
   // 2026-11-11): the question, then About as a chip (the shell's menu, the report's plain section names, never a
@@ -6290,6 +6380,8 @@ body.fresh .booth-edge{display:none}
   }
   function askField(o){
     return '<div class="rq-field'+(o.cls?' '+o.cls:'')+'"><textarea id="'+o.id+'"'+(o.k?' data-k="'+esc(o.k)+'"':'')+' rows="2" maxlength="1000" placeholder="'+esc(o.ph)+'"'+(o.label?' aria-label="'+esc(o.label)+'"':'')+'>'+esc(o.draft||'')+'</textarea>'
+      // 1000 characters is all the host takes for one question; past it the box keeps no more, and says so (UAT 2026-12-11, #80).
+      +'<p class="rq-max" role="status"'+(String(o.draft||'').length>=1000?'':' hidden')+'>1000 characters is the most one question holds: the rest was not kept. Ask the rest as another question.</p>'
       +'<div class="rq-foot">'+(o.about||'')+'<button type="button" class="sp-btn rq-send" data-act="'+o.act+'"'+(o.k?' data-k="'+esc(o.k)+'"':'')+'>Ask</button></div></div>';
   }
   // ── Your questions: the ones the prompt asked (asks[id].asked_in 'prompt') ──────────
@@ -6476,6 +6568,7 @@ body.fresh .booth-edge{display:none}
   }
   function sendAsk(j){
     var input={question:j.question}; if(j.lens) input.lens=j.lens; if(j.about) input.about=j.about; if(j.askId) input.ask_id=j.askId;
+    if(j.again){ input.again=true; if(j.hint) input.hint=j.hint; }
     if(attachments().length) input.attachments=attachments();
     j.error=null; j.state='sending';
     window.clan.apiProxy('middleware', {task:'ask_research', input:input}).then(function(res){ onAskReply(j, res); },
@@ -6560,6 +6653,7 @@ body.fresh .booth-edge{display:none}
       case 'rq-cancel': delete ASK.ui[k]; renderAsks(); break;
       case 'rq-send': doAsk(k); break;
       case 'rq-again': askAgain(b.getAttribute('data-id')||''); break;
+      case 'rq-search-again': askSearchAgain(b.getAttribute('data-id')||''); break;
       case 'rq-lens':
         var lu=ASK.ui[k]||(ASK.ui[k]={}), lin=$('rqin-'+slug(k)); if(lin) lu.draft=lin.value;
         lu.lens=b.getAttribute('data-lens')||''; renderAsks();
@@ -6599,7 +6693,8 @@ body.fresh .booth-edge{display:none}
   // "Ireland", "Ireland and Great Britain", "France, Spain and PL": a list
   // this rule could have made — each item a market name or a market code.
   function isMarketList(s){
-    var names={}; Object.keys(MARKET).forEach(function(k){ names[MARKET[k]]=1; });
+    // "Great Britain" was GB's name until December 2026: a title the rule made with it is still ours.
+    var names={'Great Britain':1}; Object.keys(MARKET).forEach(function(k){ names[MARKET[k]]=1; });
     function one(x){ return !!names[x]||/^[A-Z]{2}$/.test(x); }
     var parts=String(s||'').split(', '), last=parts.pop();
     if(!parts.every(one)) return false;
@@ -6631,6 +6726,8 @@ body.fresh .booth-edge{display:none}
   // ── wiring for the intake (delegated: it re-renders) ──────────────────────
   document.addEventListener('input', function(e){
     var t=e.target, id=t&&t.id;
+    var rqf=t&&t.tagName==='TEXTAREA'&&t.closest&&t.closest('.rq-field'), rqm=rqf&&rqf.querySelector('.rq-max');
+    if(rqm) rqm.hidden=t.value.length<1000;
     if(id==='cmp-prompt'){ CHAT.draft=t.value; grow(t); }
     // A question typed about a fact or finding is kept per item: the panel is drawn again whenever
     // the document changes, and a redraw must never lose what is being typed (UAT round 5).
@@ -6641,6 +6738,7 @@ body.fresh .booth-edge{display:none}
     else if(id&&id.indexOf('qtext-')===0) CHAT.qdraft[t.getAttribute('data-q')]=t.value;
     else if(id&&/^chkwhyc?-/.test(id)){ var ui=CHK.ui[t.getAttribute('data-ref')]; if(ui){ ui.why=t.value; if(t.value.trim()) ui.err=false; } }
     else if(id&&id.indexOf('rqin-')===0){ var ak=t.getAttribute('data-k'); (ASK.ui[ak]||(ASK.ui[ak]={})).draft=t.value; }
+    else if(id&&id.indexOf('rqhint-')===0){ var hk='hint:'+t.getAttribute('data-ask'); (ASK.ui[hk]||(ASK.ui[hk]={})).draft=t.value; }
     else if(id&&id.indexOf('pinwhy-')===0){ var pk=t.getAttribute('data-ref'); (PINACT[pk]||(PINACT[pk]={wrong:true})).why=t.value; }
   });
   document.addEventListener('keydown', function(e){
@@ -6693,17 +6791,26 @@ body.fresh .booth-edge{display:none}
     });
     clone.querySelectorAll('.print-only').forEach(function(n){ n.classList.remove('print-only'); });
     clone.querySelectorAll('.ctl,.no-print,button,dialog,select').forEach(function(n){ n.remove(); });
-    // The report, the submitted request and its answers travel; the start
-    // screen, the open question and every control do not.
+    // The report travels; the request thread, the run's gates and jobs, Everything recorded (the ask, every pinned fact,
+    // the findings and selection tables) and every control do not. The client's PDF was 46 pages with them
+    // (UAT 2026-12-11, #40); they stay in the document and on screen.
+    clone.querySelectorAll('#records,#start,#gates,#jobs').forEach(function(n){ n.remove(); });
     clone.querySelectorAll('details').forEach(function(n){ n.setAttribute('open',''); });
     clone.querySelectorAll('[hidden]').forEach(function(n){ n.remove(); });
+    // The Brand Clan notice ('Brand Clan updated') is a control for the screen: on paper
+    // it stood alone on the first page (UAT 2026-12-11). It goes, and its chip with it
+    // once nothing else is left in it.
+    clone.querySelectorAll('[data-bc-upd]').forEach(function(n){
+      var chip=n.closest('.bcchip-wrap'); n.remove();
+      if(chip&&!chip.textContent.trim()) chip.remove();
+    });
     // The app's styles and the OS fields' (charts, chips, quotes): without the
     // second a bar prints as a black block over its own label.
     var css=$('cr-style').textContent+'\n'+(($('clan-fields-css')||{}).textContent||'');
     var title=researchTitle()||'Campaign research';
     return '<!DOCTYPE html><html lang="en" data-theme="light" data-color-scheme="light"><head><meta charset="UTF-8"><title>'+esc(title)+'</title>'
       +'<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">'
-      +'<style>'+css+'<\/style><\/head><body><main id="doc">'+clone.innerHTML+'<\/main><\/body><\/html>';
+      +'<style>@page{size:A4}\n'+css+'<\/style><\/head><body><main id="doc">'+clone.innerHTML+'<\/main><\/body><\/html>';
   }
   function doExport(kind){
     if(!(window.clan&&window.clan.exportDoc)){ window.print(); return; }
@@ -6978,8 +7085,9 @@ body.fresh .booth-edge{display:none}
     var f=fnds()[fid]||{}, s=secOfFinding(fid), P=pins(), st=fState(f), c=checks().filter(function(x){ return x.ref===fid; })[0];
     var h=crumbHtml()+'<div class="pv-state"><span class="k">'+FG()+fnum(fid)+'</span><span style="font-weight:600">'+esc(s?secWords(s):'')+'</span>'+bars(fndLvOf(f))+fMark(fid, true)+(evm().fnd[fid]&&evm().fnd[fid].group!=='feeds'?'<span class="pv-chip">Left out of the summary</span>':'')+'</div>';
     if(st==='need'&&c&&!chkLocked()){
-      var cut=PV.cut[fid], busy=!!CHK.busy[fid];
-      h+='<div class="pv-acts">'+(cut?'<div class="pv-cut" style="padding:0;width:100%">'+callActs(c, 'card')+'</div>':'<span class="lbl">Keep this finding?</span><button type="button" class="pv-btn primary" data-act="pv-keep" data-ref="'+esc(fid)+'"'+(busy?' disabled':'')+'>Keep</button><button type="button" class="pv-btn" data-act="pv-cut" data-ref="'+esc(fid)+'"'+(busy?' disabled':'')+'>Cut</button>')+'</div>';
+      var cut=PV.cut[fid], busy=!!CHK.busy[fid], fail=(CHK.ui[fid]||{}).fail;
+      h+='<div class="pv-acts">'+(cut?'<div class="pv-cut" style="padding:0;width:100%">'+callActs(c, 'card')+'</div>':'<span class="lbl">Keep this finding?</span><button type="button" class="pv-btn primary" data-act="pv-keep" data-ref="'+esc(fid)+'"'+(busy?' disabled':'')+'>Keep</button><button type="button" class="pv-btn" data-act="pv-cut" data-ref="'+esc(fid)+'"'+(busy?' disabled':'')+'>Cut</button>')+'</div>'
+        +(fail?'<p class="pv-note pv-fail" role="alert">'+esc(fail)+'</p>':'');
     } else h+='<div class="pv-acts"><span class="lbl">'+(st==='kept'?'Kept'+(decidedBy('findings['+fid+']', ['verify'])?' by '+esc(decidedBy('findings['+fid+']', ['verify'])):'')+'.':st==='cut'?'Cut'+(decidedBy('findings['+fid+']', ['verdict'])?' by '+esc(decidedBy('findings['+fid+']', ['verdict'])):'')+'.':'Proposed.')+'</span><button type="button" class="pv-link muted" data-act="pv-showmap" data-ref="'+esc(fid)+'">Show on the map</button></div>';
     var cs=arr(f.cites).filter(function(x){ return P[x]; }), pubs={}, miss={};
     cs.forEach(function(p){ pinSrcIds(p).forEach(function(sid){ if(srcRecs()[sid]){ var k=pubKeyOf(sid); if(!pubs[k]) pubs[k]={sid:sid, n:0}; pubs[k].n++; } }); if(noSource(p)){ var k=missKey(p); miss[k]=(miss[k]||0)+1; } });
@@ -7141,6 +7249,20 @@ body.fresh .booth-edge{display:none}
     if(!srcs.length&&!fs.length&&!fi.length) h+='<p class="pv-empty">What this rests on is no longer in the document.</p>';
     return h;
   }
+  // A place where sources disagree, in the Booth (UAT 2026-12-12, #45). Every "Sources disagree" entry, "Choose a value"
+  // and "Resolve…" opened the OS's card, which does not know a contest ("not in the document any more"), and the only
+  // pick was in the hidden Your call box, so nothing could be settled and the report could not be locked. Each value,
+  // with what its source said, and a way to choose one (the Your call box's own answers: POST /resolve).
+  function viewContestHtml(cid){
+    var ct=contestById(cid)||{}, open=ct.status==='open', vs=arr(ct.values), won=vs.filter(function(v){ return !open&&ct.chosen===v.fact_id; })[0];
+    var who=open?'':decidedBy('selection.contested['+cid+']', ['resolve']);
+    var h=crumbHtml()+'<div class="pv-state"><span class="k">⇄</span><span style="font-weight:600">'+esc(contestWhat(ct))+'</span><span class="pv-chip">'+(open?'Needs you':'Settled')+'</span></div>';
+    h+='<p class="pv-note">'+(open?(vs.length>2?'The sources disagree':'Two sources disagree')+'. Choose the value the report uses; the others stay on the record.'
+      :'The report uses '+esc(won?fmtAny(won):'the value chosen')+(ct.reason?': '+esc(ct.reason):'')+(who?' (settled by '+esc(who)+')':'')+'.')+'</p>';
+    if(open&&!chkLocked()) h+='<div class="pv-ct">'+chkAnswers({ref:cid, kind:'contest', open:true}, 'card', true)+'</div>';
+    h+='<div class="pv-sh">The values · '+vs.length+'</div>'+vs.map(function(v){ return pins()[v.fact_id]?rowFact(v.fact_id):'<div class="pv-row"><span class="g">◆</span><span class="nm">'+esc(fmtAny(v))+'</span><span class="sub">'+esc(fromName(v))+'</span></div>'; }).join('');
+    return h+histRow(cid);
+  }
   function viewOtherHtml(ref){ return crumbHtml()+'<div id="insp-card" data-line="'+esc(/^rec:/.test(ref)?ref.slice(4):ref)+'"></div>'; }
   function itemHtml(ref){
     PV.touched=true;
@@ -7156,6 +7278,7 @@ body.fresh .booth-edge{display:none}
     if(pins()[ref]) return viewFactHtml(ref);
     if(srcRecs()[ref]) return viewSourceHtml(ref);
     if(/^src_/.test(ref)) return viewMissHtml('none');
+    if(contestById(ref)) return viewContestHtml(ref);
     return viewOtherHtml(ref);
   }
   // Light what the item rests on and what rests on it, on the page.
@@ -7437,7 +7560,7 @@ body.fresh .booth-edge{display:none}
       case 'ev-open': evOpen(b.getAttribute('data-g'), b.hasAttribute('data-focus')); break;
       case 'ev-more': EV.pages[b.getAttribute('data-k')]=+b.getAttribute('data-n')||40; if(b.closest('#insp-sel')) reSel(); else evBody(); break;
       case 'ev-ask': evAsk(b.getAttribute('data-lens')); break;
-      case 'rq-open': case 'rq-cancel': case 'rq-send': case 'rq-retry': case 'rq-drop': case 'rq-lens': case 'rq-again': onAskAct(act, b); break;
+      case 'rq-open': case 'rq-cancel': case 'rq-send': case 'rq-retry': case 'rq-drop': case 'rq-lens': case 'rq-again': case 'rq-search-again': onAskAct(act, b); break;
       case 'pvq-add': setInReport(b.getAttribute('data-ask'), true); break;
       case 'pvq-out': setInReport(b.getAttribute('data-ask'), false); break;
       case 'pvq-show': showInReport(b.getAttribute('data-ask')); break;
@@ -7686,18 +7809,15 @@ body.fresh .booth-edge{display:none}
 })();
 </script>
 <!-- BRAND CLAN CHIP (Brand Clan phase 2, mocks c1 and c2; the same block in Brief Maker and Research).
-     Shows the Brand Clan this document holds, picks another (attach replaces), offers Update when the
-     Brand Clan published a newer version, and starts new work on the client's default. Reads only
-     /attach-targets; writes only /attach and /attach/update, as a person. -->
+     Shows the Brand Clan this document holds, picks another (attach replaces), and starts new work on the
+     client's default. A newer published version is the OS's Portals' to offer (Brand Clan changed › Update,
+     features/portals-update-feedback.clan). Reads only /attach-targets; writes only /attach, as a person. -->
 <style>
   .bcchip-wrap{position:relative;margin:0 0 10px}
   .bcchip{display:inline-flex;align-items:center;gap:8px;font:600 12.5px/1 var(--font-ui,var(--font-sans,var(--sans,system-ui)));color:var(--text,var(--ink,#1a1a1a));background:var(--paper,var(--bg,#fff));border:1px solid var(--line,var(--border,#d8d3cc));border-radius:999px;padding:6px 12px 6px 10px;cursor:pointer}
   .bcchip:disabled{cursor:default;opacity:.7}
   .bcchip .dot{width:7px;height:7px;border-radius:50%;background:#2E9E6B;flex:none}
   .bcchip .dot.off{background:var(--muted,#9a948c)}
-  .bcchip-upd{display:inline-flex;align-items:center;gap:6px;margin-left:8px;font:500 12px/1 var(--font-ui,var(--font-sans,var(--sans,system-ui)));color:var(--amber-ink,#7a5200);background:var(--amber-soft,#fff2d6);border:1px solid color-mix(in srgb,var(--amber-ink,#7a5200) 30%,transparent);border-radius:999px;padding:5px 6px 5px 10px}
-  .bcchip-upd button{font:600 12px/1 var(--font-ui,var(--font-sans,var(--sans,system-ui)));border:0;border-radius:999px;padding:4px 9px;background:var(--ag-act,#5865F2);color:var(--ag-act-ink,#fff);cursor:pointer}
-  .bcchip-upd button:disabled{opacity:.6;cursor:default}
   .bcchip-menu{position:absolute;z-index:40;top:calc(100% + 6px);left:0;width:250px;background:var(--paper,var(--bg,#fff));color:var(--text,var(--ink,#1a1a1a));border:1px solid var(--line,var(--border,#d8d3cc));border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.18);padding:8px 0;font-family:var(--font-ui,var(--font-sans,var(--sans,system-ui)));text-align:left}
   .bcchip-menu[hidden]{display:none}
   .bcchip-menu h4{margin:6px 20px 8px;font-family:inherit;font-size:11.5px;font-weight:400;line-height:1.3;letter-spacing:0;text-transform:none;color:var(--muted,#6f6a63)}
@@ -7727,7 +7847,6 @@ body.fresh .booth-edge{display:none}
   function client(){ var h = held() || dflt() || S.list[0]; return h && h.client ? h.client.name : ''; }
   // A Brand Clan's title carries its client ("Tidewell · Zero"); the chip already says the client, so it shows the name.
   function nameOf(t){ var c = t && t.client && t.client.name, n = (t && t.title) || ''; return c && n.indexOf(c + ' · ') === 0 ? n.slice(c.length + 3) : n; }
-  function newer(h){ return !!(h && h.version != null && h.held_version != null && h.version > h.held_version); }
   function hostErr(r, fallback){ return (r && (r.error && (r.error.message || r.error)) || r && r.message) || fallback; }
   function post(route, id){
     return fetch(SCHEME + route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ document_id: id }) })
@@ -7763,14 +7882,8 @@ body.fresh .booth-edge{display:none}
       .catch(function(e){ S.say = 'Could not take ' + nameOf(t) + ': ' + (e && e.message || e) + '. Nothing changed.'; S.err = true; })
       .then(function(){ S.busy = false; return load(); });
   }
-  function update(){
-    var h = held(); if (!newer(h) || S.busy) return;
-    S.busy = true; S.say = 'Taking ' + nameOf(h) + ' v' + h.version + '…'; S.err = false; render();
-    post('/attach/update', h.document_id).then(function(){ S.say = 'Updated to ' + nameOf(h) + ' v' + h.version + '.'; })
-      .catch(function(e){ S.say = 'Could not update: ' + (e && e.message || e) + '. This ' + NOUN + ' keeps v' + h.held_version + '.'; S.err = true; })
-      .then(function(){ S.busy = false; return load(); });
-  }
   function render(){
+    try { document.dispatchEvent(new Event('bc:list')); } catch (_) { /* an old browser: the line catches up on the next render */ }
     var m = mount(); if (!m) return;
     if (!S.list.length) { m.hidden = true; m.innerHTML = ''; return; }
     m.hidden = false;
@@ -7778,7 +7891,7 @@ body.fresh .booth-edge{display:none}
     var label = (client() ? client() + ' · ' : '') + (h ? nameOf(h) : 'No Brand Clan');
     var html = '<button type="button" class="bcchip" data-bc="toggle" aria-haspopup="true" aria-expanded="' + (S.open ? 'true' : 'false') + '"' + (S.busy ? ' disabled' : '') + '>' +
       '<span class="dot' + (h ? '' : ' off') + '"></span><span>' + esc(label) + '</span><span aria-hidden="true">▾</span></button>';
-    if (newer(h)) html += '<span class="bcchip-upd" data-bc-upd>Brand Clan updated <button type="button" data-bc="update"' + (S.busy || locked ? ' disabled title="' + (locked ? 'The ' + NOUN + ' is locked' : 'Working') + '"' : '') + '>Update</button></span>';
+    // features/portals-update-feedback.clan: a newer Brand Clan is said in the OS's Portals (Brand Clan changed › Update), not here.
     html += '<div class="bcchip-menu" role="menu"' + (S.open ? '' : ' hidden') + '><h4>Brand Clan for this ' + esc(NOUN) + '</h4>';
     if (locked) html += '<p class="why">The ' + esc(NOUN) + ' is locked, so its Brand Clan stays as it is.</p>';
     S.list.forEach(function(t){
@@ -7787,7 +7900,7 @@ body.fresh .booth-edge{display:none}
         '<span class="ck">' + (on ? '✓' : '') + '</span><span class="nm">' + esc(nameOf(t)) + (t['default'] ? ' <small>· default</small>' : '') + '</span>' +
         '<span class="sub">' + (t.version ? 'v' + t.version : 'v1') + (t.updated_at ? ' · Updated ' + esc(day(t.updated_at)) + '.' : '') + '</span></button>';
     });
-    html += '<p class="foot">This ' + esc(NOUN) + ' keeps the version it has. A newer one shows an Update chip.</p></div>';
+    html += '<p class="foot">This ' + esc(NOUN) + ' keeps the version it has. A newer one shows in Portals, with Update.</p></div>';
     if (S.say) html += '<span class="bcchip-say' + (S.err ? ' err' : '') + '" role="status">' + esc(S.say) + '</span>';
     m.innerHTML = html;
   }
@@ -7796,7 +7909,6 @@ body.fresh .booth-edge{display:none}
     var t = e.target.closest ? e.target.closest('[data-bc],[data-bc-pick]') : null;
     if (t && m.contains(t)) {
       if (t.getAttribute('data-bc') === 'toggle') { S.open = !S.open; render(); }
-      else if (t.getAttribute('data-bc') === 'update') update();
       else if (t.hasAttribute('data-bc-pick')) pick(t.getAttribute('data-bc-pick'));
       return;
     }

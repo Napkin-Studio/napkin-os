@@ -11,7 +11,7 @@ from conftest import CDN, Harness, asset, base_config, job_request
 from director import new_id
 from identity import tenant_id
 from providers.base import CapabilityMissing, ProviderError, Status
-from service import QUEUE_TIMEOUT_S, participant_id
+from service import QUEUE_TIMEOUT_S, STITCH_REPORT_S, participant_id
 
 
 def left(h, job, cls):
@@ -46,7 +46,7 @@ def test_a_failed_render_gives_the_render_back(h):
 
 def test_a_render_that_timed_out_gives_the_render_back(h):
     token, job, _ = start_render(h)
-    h.clock.tick(h.cfg["jobTimeoutS"]["video"] + 1)
+    h.clock.tick(h.relay.stitch_timeout_s + STITCH_REPORT_S + 1)  # past the stitch Lambda's limit (UAT 2026-12-11, #105)
     out = h.poll(token, job["jobId"])
     assert out["state"] == "failed" and out["error"]["code"] == "timeout"
     assert left(h, job, "render") == 3

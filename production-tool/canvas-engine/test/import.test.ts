@@ -70,6 +70,12 @@ describe('convertExcalidraw', () => {
     expect(['script1', 'sb1', 'vid1', 'doc1', 'fmt1', 'sug1', 'brf1'].map((id) => r.get(id)!.props.nodeKind)).toEqual(['script', 'storyboard', 'video', 'document', 'format_set', 'suggestion', 'brief'])
   })
 
+  // features/pt-media-inputs.clan: a Video or Audio file node is a DOM card too, so a click selects it and no box is drawn.
+  it('a media file is a node', () => {
+    const m = convertExcalidraw({ elements: [el({ id: 'med1', type: 'rectangle', strokeColor: 'transparent', customData: { kind: 'media', id: 'media_1' } })] }).records[0]
+    expect([m.kind, m.props.nodeKind]).toEqual(['node', 'media'])
+  })
+
   it('keeps the customData tags exactly', () => {
     for (const e of SCENE.filter((x) => !x.isDeleted)) expect(r.get(e.id)!.customData).toEqual(e.customData ?? null)
   })

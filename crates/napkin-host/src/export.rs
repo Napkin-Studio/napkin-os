@@ -169,7 +169,7 @@ pub fn render_pdf(tmp_html: &str, dest: &str) -> HostResult<()> {
     let page = std::fs::read_to_string(tmp_html)
         .map_err(|e| HostError::internal(format!("cannot read the page to print: {e}")))?;
     let printed = home.path().join("page.html");
-    std::fs::write(&printed, offline_page(&page))
+    std::fs::write(&printed, a4_by_default(&offline_page(&page)))
         .map_err(|e| HostError::internal(format!("no room to render the PDF: {e}")))?;
     let timeout = std::env::var("NAPKIN_PDF_TIMEOUT_SECS")
         .ok()
@@ -292,6 +292,35 @@ pub fn offline_page(html: &str) -> String {
     }
     out.push_str(&html[at..]);
     out
+}
+
+/// The default sheet: A4, stated ahead of the page's own styles.
+const A4_DEFAULT: &str = "<style data-napkin-page>@page{size:A4}</style>";
+
+/// The page with A4 as its default paper. Chromium prints on US Letter unless
+/// the page names a size, and research and the brief's text-only export named
+/// only a margin (UAT, 2026-12-11: both came out Letter). The rule goes in
+/// first, right after `<head …>` (or `<html …>`, or the doctype), so a page
+/// that names its own size still wins: the later `@page` rule takes it.
+pub fn a4_by_default(html: &str) -> String {
+    let lower = html.to_ascii_lowercase();
+    let after_tag = |name: &str| -> Option<usize> {
+        let mut from = 0;
+        while let Some(found) = lower[from..].find(name) {
+            let start = from + found;
+            let next = lower.as_bytes().get(start + name.len()).copied();
+            if matches!(next, Some(b' ' | b'\t' | b'\n' | b'\r' | b'>')) {
+                return lower[start..].find('>').map(|len| start + len + 1);
+            }
+            from = start + name.len();
+        }
+        None
+    };
+    let at = after_tag("<head")
+        .or_else(|| after_tag("<html"))
+        .or_else(|| after_tag("<!doctype"))
+        .unwrap_or(0);
+    format!("{}{A4_DEFAULT}{}", &html[..at], &html[at..])
 }
 
 /// Whether a `<link …>` tag (lower-cased) points outside the page.
@@ -429,6 +458,49 @@ mod tests {
             "<link",
             "an unclosed tag is left alone"
         );
+    }
+
+    // features/pdf-a4-fonts: a page that names no paper prints on A4; one that does keeps its own.
+    #[test]
+    fn a_page_with_no_paper_size_prints_on_a4() {
+        let page = r#"<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><style>@page{margin:16mm}</style></head><body><p>x</p></body></html>"#;
+        let out = a4_by_default(page);
+        let a4 = out.find("@page{size:A4}").expect("A4 is named");
+        assert!(a4 > out.find("<head>").unwrap(), "inside the head: {out}");
+        assert!(
+            a4 < out.find("@page{margin:16mm}").unwrap(),
+            "ahead of the page's own styles"
+        );
+        assert!(
+            out.starts_with("<!DOCTYPE html>"),
+            "the doctype stays first (no quirks mode)"
+        );
+        assert!(out.ends_with("<p>x</p></body></html>"));
+        let bare = a4_by_default("<p>x</p>");
+        assert_eq!(bare, format!("{A4_DEFAULT}<p>x</p>"));
+        let no_head = a4_by_default("<!doctype html><HTML><body>x</body></HTML>");
+        assert_eq!(
+            no_head,
+            format!("<!doctype html><HTML>{A4_DEFAULT}<body>x</body></HTML>")
+        );
+        // `<header>` is not `<head>`
+        let header = a4_by_default("<html><body><header>h</header></body></html>");
+        assert!(
+            header.starts_with(&format!("<html>{A4_DEFAULT}")),
+            "{header}"
+        );
+    }
+
+    #[test]
+    fn a_page_that_names_its_paper_keeps_it() {
+        let page =
+            "<html><head><style>@page{size:letter landscape}</style></head><body>x</body></html>";
+        let out = a4_by_default(page);
+        assert!(
+            out.find("@page{size:A4}").unwrap() < out.find("@page{size:letter landscape}").unwrap(),
+            "the page's own size comes later and wins: {out}"
+        );
+        assert!(out.contains("@page{size:letter landscape}"));
     }
 
     #[test]

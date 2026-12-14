@@ -36,6 +36,18 @@ describe('Apply as new version', () => {
     expect(d.assets[SHA('e')]).toMatchObject({ origin: 'edited', w: 1344, h: 768 })
     expect(staleList(d).some((m) => m.target.kind === 'generation')).toBe(false) // takes are never marked
   })
+  it('takes the rights its source picture states, and never makes rights up (UAT 2026-12-11 #65)', async () => {
+    const w = await world()
+    await systemUpdate(w.s, (d) => { d.assets[SHA('a')] = { ...d.assets[SHA('a')], rights: 'generated' } })
+    await applyEditedStep(w.s, w.shot, w.v1, { sha: SHA('e'), bytes: 10, w: 1344, h: 768, edits: [] })
+    await w.s.flush()
+    expect(w.s.get().assets[SHA('e')]).toMatchObject({ origin: 'edited', rights: 'generated' })
+    const bare = await world()
+    await systemUpdate(bare.s, (d) => { const { rights: _r, ...a } = d.assets[SHA('a')]; d.assets[SHA('a')] = a })
+    await applyEditedStep(bare.s, bare.shot, bare.v1, { sha: SHA('f'), bytes: 10, w: 1344, h: 768, edits: [] })
+    await bare.s.flush()
+    expect(bare.s.get().assets[SHA('f')].rights).toBeUndefined()
+  })
   it('is one undo step', async () => {
     const w = await world()
     await applyEditedStep(w.s, w.shot, w.v1, { sha: SHA('e'), bytes: 10, w: 1344, h: 768, edits: [] })

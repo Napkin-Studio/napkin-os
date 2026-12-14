@@ -1424,11 +1424,19 @@ fn compare(doc: &Document, data: &Value, carried: &clan_sdk::Carried, p: &Docume
     });
     let is_changed = changed.as_object().unwrap().values().any(|v| v == true);
     let parent_chain = chain_of(pc);
+    // A backref (another document saying it used or linked this one) is not news about the parent
+    // itself, so it is not counted (features/portals-update-feedback.clan).
     let decisions_since = carried.last_decision.as_deref().and_then(|last| {
-        parent_chain
+        let at = parent_chain
             .decisions
             .iter()
-            .position(|d| d.id.as_deref() == Some(last))
+            .position(|d| d.id.as_deref() == Some(last))?;
+        Some(
+            parent_chain.decisions[..at]
+                .iter()
+                .filter(|d| d.kind.as_deref() != Some("backref"))
+                .count(),
+        )
     });
     let (pins, findings, contests) = if is_changed {
         (

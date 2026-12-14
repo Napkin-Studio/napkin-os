@@ -42,6 +42,7 @@ import type {
   UpstreamView,
   AttachTarget,
   AttachReply,
+  UndoReply,
   BrandOp,
   RelatedView,
   SourceCard,
@@ -275,6 +276,9 @@ export const wasmHost: Host = {
   attachTargets: () => route<AttachTarget[]>('/attach-targets', '', new Uint8Array()),
   attach: documentId => post<AttachReply>('/attach', { document_id: documentId }),
   updateLinked: documentId => post<AttachReply>('/upstream/update', { document_id: documentId }),
+  undoUpdate: decision => post<UndoReply>('/upstream/undo', { decision }),
+  getSourceStory: (documentId, since) =>
+    wasmJson<StoryView>('/upstream/story', `document_id=${encodeURIComponent(documentId)}${since ? `&since=${encodeURIComponent(since)}` : ''}`),
   detach: documentId => post<AttachReply>('/attach/detach', { document_id: documentId }),
   related: () => route<RelatedView>('/related', '', new Uint8Array()),
   cites: async refs => (await post<{ cites: Record<string, SourceCard> }>('/cite', { refs })).cites,

@@ -361,7 +361,22 @@ impl Session {
         let events = outcome.events();
         let noop = outcome.is_noop();
         for change in &outcome.changes {
-            self.commit(&mut view, change)?;
+            if let Err(e) = self.commit(&mut view, change) {
+                // Another writer moved the stored document on (a background job, another server): the write is refused
+                // (409) and nothing is lost, but a snapshot left behind would refuse every write after it until the page
+                // was opened again (UAT 2026-12-11, #75: Keep and Cut failed silently). Read the stored document again,
+                // so the page's retry is based on the version stored now.
+                if e.latest.is_some() && change.doc == *open.id() {
+                    drop(view);
+                    if let Err(again) = self.open(open.id().clone()) {
+                        crate::log::log(&format!(
+                            "after a version conflict, the document could not be read again: {}",
+                            again.message
+                        ));
+                    }
+                }
+                return Err(e);
+            }
         }
         Ok(Applied {
             reply: outcome.reply,
@@ -950,6 +965,16 @@ impl Session {
                 Vec::new(),
             );
         }
+        // A finished Brand Clan build hands its write plan to the host, which saves it once
+        // (features/brand-build-host-save.clan): before the job is recorded, so a save that
+        // fails is recorded as the failure it is.
+        let data = match self.settle_brand_build(data) {
+            Some(d) => {
+                envelope["data"] = d.clone();
+                d
+            }
+            None => envelope.get("data").cloned().unwrap_or(Value::Null),
+        };
         // Whatever else it carries, the reply says what the job is doing.
         if let (Some(runs), Some(doc)) = (&self.runs, self.current_id()) {
             runs.record(&doc, &data);
@@ -989,6 +1014,48 @@ impl Session {
             }
         }
         (envelope, events)
+    }
+
+    /// A done `brand_build` reply with a write plan (`result.write`): the plan carried out
+    /// ([`crate::brand_clan::settle_build`]) and the reply rewritten for the page: where the
+    /// Brand Clan was saved instead of the plan and its bytes, or a failed job with the
+    /// host's reason. `None` for every other reply, which goes on untouched.
+    fn settle_brand_build(&self, mut data: Value) -> Option<Value> {
+        let done = data.get("task").and_then(Value::as_str) == Some("brand_build")
+            && data.pointer("/job/state").and_then(Value::as_str) == Some("done");
+        let write = data
+            .pointer("/result/write")
+            .filter(|w| w.is_object())?
+            .clone();
+        if !done {
+            return None;
+        }
+        let job = data
+            .pointer("/job/id")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let result = data.get_mut("result").and_then(Value::as_object_mut)?;
+        result.remove("write");
+        match crate::brand_clan::settle_build(self.store().as_ref(), &job, &write) {
+            Ok(saved) => {
+                for k in ["document_id", "path", "pending"] {
+                    result.insert(k.into(), saved.get(k).cloned().unwrap_or(Value::Null));
+                }
+                if saved.get("unchanged").and_then(Value::as_bool) == Some(true) {
+                    result.insert("unchanged".into(), Value::Bool(true));
+                }
+            }
+            Err(e) => {
+                data["job"]["state"] = Value::from("failed");
+                data["job"]["error"] = serde_json::json!({
+                    "type": "host_write_failed",
+                    "message": format!("The Brand Clan could not be saved: {}", e.message),
+                });
+                data["result"] = Value::Null;
+            }
+        }
+        Some(data)
     }
 
     /// The open document as it now stands, in the shape a request's `clan`

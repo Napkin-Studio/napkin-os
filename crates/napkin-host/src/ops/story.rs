@@ -351,6 +351,37 @@ impl Built {
         v
     }
 
+    /// [`Self::for_viewer`], with only the rows after the decision `since` when given (Portals'
+    /// What changed, features/portals-update-feedback.clan): a row is kept when every decision in
+    /// it is newer. A `since` the chain does not hold keeps every row.
+    pub fn for_viewer_since(
+        &self,
+        dv: &DecisionsView,
+        viewer: Option<&str>,
+        since: Option<&str>,
+    ) -> StoryView {
+        let mut v = self.for_viewer(viewer);
+        let at = since.and_then(|s| {
+            dv.decisions
+                .iter()
+                .position(|b| b.decision.id.as_deref() == Some(s))
+        });
+        if let Some(at) = at {
+            let keep: Vec<bool> = self
+                .groups
+                .iter()
+                .map(|g| g.iter().all(|&i| i < at))
+                .collect();
+            v.rows = v
+                .rows
+                .into_iter()
+                .zip(keep)
+                .filter_map(|(r, k)| k.then_some(r))
+                .collect();
+        }
+        v
+    }
+
     /// `/story/row?id=`: a row's steps, before → after, questions and answers and prompt.
     pub fn row(
         &self,

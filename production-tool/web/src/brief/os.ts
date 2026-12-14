@@ -1,7 +1,8 @@
 // Reading Brief Maker briefs from Napkin OS (features/brief-node.clan). The Production Tool runs at
 // /production on the OS's own origin and session, so it reads the shell API directly:
 // - GET /api/session: the tenant;
-// - GET /api/t/{tenant}/library?app=ie.napkin.brief-maker: the agency's briefs (the link picker);
+// - GET /api/t/{tenant}/library?app=<app id>: the agency's briefs, research or Ideation boards (the link picker,
+//   features/pt-from-napkin-any.clan);
 // - GET /api/t/{tenant}/d/{doc}/data: one brief's data, title and the sha256 of its shared/data.yaml
 //   (napkin-web api.rs document_data), the same hash an OS link keeps.
 // Nothing here writes to the OS: Production never writes a brief back (non-goal).
@@ -11,6 +12,11 @@
 
 import { BRIEF_APP_ID } from './spine'
 import { RESEARCH_APP_ID } from './research'
+import { IDEATION_APP_ID } from './routes'
+
+/** What Assets › From Napkin lists (features/pt-from-napkin-any.clan): a brief, a research or an Ideation board. */
+export type NapkinKind = 'brief' | 'research' | 'board'
+export const KIND_APP: Readonly<Record<NapkinKind, string>> = { brief: BRIEF_APP_ID, research: RESEARCH_APP_ID, board: IDEATION_APP_ID }
 
 /** One brief the person could link. */
 export interface OsBriefItem {
@@ -36,7 +42,8 @@ export interface OsBriefRead {
 /** Where briefs come from; tests and the dev server give their own. */
 export interface BriefSource {
   available(): Promise<boolean>
-  list(): Promise<OsBriefItem[]>
+  /** The library's documents of one kind (briefs when not said). */
+  list(kind?: NapkinKind): Promise<OsBriefItem[]>
   read(documentId: string): Promise<OsBriefRead>
   /** Where the shell opens it (Open in Brief Maker). */
   openUrl(documentId: string): string
@@ -69,20 +76,22 @@ export function osBriefSource(base = '', fetcher: Fetch = (i, init) => fetch(i, 
     async available() {
       return (await who()) !== null
     },
-    async list() {
+    async list(kind = 'brief') {
       const t = await need()
-      const v = (await getJson(`/api/t/${t}/library?app=${encodeURIComponent(BRIEF_APP_ID)}`)) as { items?: { path: string; app_id?: string | null; title: string; updated_at: string; client?: { id?: string; name: string } | null }[] }
+      const app = KIND_APP[kind]
+      const v = (await getJson(`/api/t/${t}/library?app=${encodeURIComponent(app)}`)) as { items?: { path: string; app_id?: string | null; title: string; updated_at: string; client?: { id?: string; name: string } | null }[] }
       return (v.items ?? [])
-        .filter((i) => !i.app_id || i.app_id === BRIEF_APP_ID)
+        .filter((i) => !i.app_id || i.app_id === app)
         .map((i) => ({ documentId: i.path, title: i.title, updatedAt: i.updated_at, ...(i.client ? { client: i.client } : {}) }))
     },
     async read(documentId) {
       const t = await need()
       const v = (await getJson(`/api/t/${t}/d/${encodeURIComponent(documentId)}/data`)) as { path?: string; title?: string; app_id?: string | null; data_sha256?: string; version?: number; data?: unknown }
       if (!v.data_sha256 || !/^sha256:[0-9a-f]{64}$/.test(v.data_sha256)) throw new BriefReadError('Napkin sent the brief without its version.')
-      // A Research node is read the same way (Check for a newer version, features/pt-upstream-node-open.clan).
-      if (v.app_id && v.app_id !== BRIEF_APP_ID && v.app_id !== RESEARCH_APP_ID) throw new BriefReadError('That document is not a brief or a research.')
-      return { documentId: v.path ?? documentId, title: (v.title ?? '').trim() || (v.app_id === RESEARCH_APP_ID ? 'Research' : 'Brief'), appId: v.app_id ?? null, dataSha256: v.data_sha256, version: typeof v.version === 'number' && v.version >= 1 ? Math.floor(v.version) : 1, data: v.data }
+      // A Research node is read the same way (Check for a newer version, features/pt-upstream-node-open.clan), and an Ideation
+      // board for its greenlit campaigns (features/pt-from-napkin-any.clan).
+      if (v.app_id && !Object.values(KIND_APP).includes(v.app_id)) throw new BriefReadError('That document is not a brief, a research or an Ideation board.')
+      return { documentId: v.path ?? documentId, title: (v.title ?? '').trim() || (v.app_id === RESEARCH_APP_ID ? 'Research' : v.app_id === IDEATION_APP_ID ? 'Ideation board' : 'Brief'), appId: v.app_id ?? null, dataSha256: v.data_sha256, version: typeof v.version === 'number' && v.version >= 1 ? Math.floor(v.version) : 1, data: v.data }
     },
     openUrl(documentId) {
       return `${base}/?open=${encodeURIComponent(documentId)}`

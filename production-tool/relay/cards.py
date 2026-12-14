@@ -39,7 +39,11 @@ log = logging.getLogger("relay.cards")
 PURPOSE = "character_card"
 KINDS = ("character", "object", "setting", "style", "other")
 BUDGET_S = 6.0
-MAX_PER_JOB = 14          # the ref limit (relay-api JobInput.refs maxItems)
+# The pictures one job carries: its refs (relay-api JobInput.refs maxItems 14) and its candidates (JobInput.offered, up to
+# its op's opReads `offers`, picks.OFFERS: features/pt-claude-picks.clan). A cached card costs nothing; new ones are made NEW_AT_ONCE at a time,
+# and a card not ready within BUDGET_S sits out this job (the candidate is named in the director's `left`).
+MAX_PER_JOB = 14 + 40
+NEW_AT_ONCE = 14
 SIDE_PX = 768
 MAX_LINES = 4
 MAX_LINE = 160
@@ -131,7 +135,7 @@ class Cards:
         self._memo: dict[str, dict] = {}
         self._inflight: dict[str, Future] = {}
         self._lock = threading.Lock()
-        self._pool = ThreadPoolExecutor(max_workers=MAX_PER_JOB, thread_name_prefix="card")
+        self._pool = ThreadPoolExecutor(max_workers=NEW_AT_ONCE, thread_name_prefix="card")
 
     def use_config(self, director: dict | None) -> None:
         """config.json's director block: cardModel, when set; removing it comes back to CARD_MODEL."""

@@ -19,7 +19,7 @@ SLIDE_TYPES = {
     "insight":          {"words": 70,  "section": "Insight", "lean": {"title": 16, "body": 25, "block": 22}},
     "audience":         {"words": 90,  "section": "Insight", "lean": {"title": 14, "body": 25, "block": 20}},
     "proposition":      {"words": 80,  "section": "Proposition", "lean": {"title": 12, "body": 35, "block": 12}},
-    "person_beat":      {"words": 60,  "section": "Proposition"},   # deck-beat-editor: a beat the person added to the storyline at gate 1
+    "person_beat":      {"words": 60,  "section": "Our view"},   # deck-beat-editor: a beat the person added at gate 1 (UAT #69: not 'Proposition')
     "territory":        {"words": 90,  "section": "Territories", "lean": {"title": 8, "body": 30, "block": 20}},
     "territory_choice": {"words": 90,  "section": "Territories"},
     "idea":             {"words": 60,  "section": "The idea", "lean": {"title": 10, "body": 20, "block": 20}},

@@ -5162,6 +5162,105 @@ test('a question asked from a fact or finding goes with it as ask_research input
   assert.match(RT, /var pj=doAsk\('_new', VIEW\.sel\);/)
 })
 
+// ── a search that found nothing (features/research-empty-search, UAT 2026-12-11) ──
+
+const NOTHING_FNS = ['askNothingHtml', 'askReadUrls', 'askHHMM', 'askMoney', 'askSearchEst', 'askWords']
+function nothingEnv(all: Record<string, unknown>[], jobs: Record<string, unknown>[] = [], ui: Record<string, unknown> = {}) {
+  return {
+    isObj, arr, esc, slug: (s: string) => s, ASK: { ui, jobs }, asks: () => all, hasHost: () => true, reportLocked: () => false,
+    ASK_SEARCH_EST: 0.05,
+  }
+}
+const READ = ['https://a.example/one', 'https://b.example/two', 'https://c.example/three']
+const EMPTY = {
+  id: 'ask_1', question: 'What were the animated-story results?', lens: 'media_spend', in_section: true, searched: true,
+  found_nothing: true, new_facts: [], web_sources: 3, searched_cost: 0.032, missing: ['Any animated-story ad or its results'],
+  searches: [{ focus: 'q', urls: READ.slice(0, 2), sources: 2, facts: 0 }, { focus: 'q2', urls: READ.slice(2), sources: 1, facts: 0 }],
+  status: 'partial', answered_at: '2026-12-11T10:04:00Z',
+}
+
+test('a search that found nothing says so, what it could not find, and asks where else to look', () => {
+  const f = lift<{ askNothingHtml(a: unknown): string }>(RT, NOTHING_FNS, nothingEnv([EMPTY]))
+  const h = f.askNothingHtml(EMPTY)
+  assert.match(h, /class="rq-none no-print"/)
+  assert.match(h, />Searched, nothing found </)
+  assert.match(h, /<span class="rq-chip">2 SEARCHES · 3 SOURCES · \$0\.03<\/span>/)
+  assert.match(h, /It couldn’t find: Any animated-story ad or its results\./)
+  assert.match(h, /It won’t search this again on its own\. To try again, tell it where else to look\./)
+  assert.match(h, /<label class="rq-nl" for="rqhint-ask_1">Where else should it look\?<\/label>/)
+  assert.match(h, /<input type="text" id="rqhint-ask_1"[^>]*placeholder="A brand, a site or a phrase"/)
+  // about what a search costs: the average of this document's searched questions
+  assert.match(h, /data-act="rq-search-again" data-id="ask_1">Search again with this · about \$0\.03<\/button>/)
+  assert.match(h, /<summary class="pv-btn">See the 3 sources<\/summary>/)
+  for (const u of READ) assert.ok(h.includes(`href="${u}"`), u)
+  // nothing goes to the brief, and there is no Ask the client
+  assert.doesNotMatch(h, /brief|Ask the client/i)
+  // no cost known: no cost in the chip, and the estimate for the button
+  const noCost = { ...EMPTY, searched_cost: undefined }
+  const g = lift<{ askNothingHtml(a: unknown): string }>(RT, NOTHING_FNS, nothingEnv([noCost])).askNothingHtml(noCost)
+  assert.match(g, /<span class="rq-chip">2 SEARCHES · 3 SOURCES<\/span>/)
+  assert.match(g, /Search again with this · about \$0\.05/)
+  // no ad-prefixed class names (ad blockers hide them)
+  assert.doesNotMatch(h + fn(RT, 'askNothingHtml'), /class="ad[-_ ]|class="[^"]* ad[-_]/)
+})
+
+test('the same question asked after an empty search says when it was asked and what it read, at no new search', () => {
+  const at = '2026-12-11T10:04:00Z'
+  const again = { id: 'ask_2', question: 'what were the ANIMATED story results', lens: 'media_spend', in_section: true, searched: false,
+    already_searched: { at, sources: 3, searches: 2 }, missing: ['Any animated-story ad or its results'], status: 'partial' }
+  const f = lift<{ askNothingHtml(a: unknown): string }>(RT, NOTHING_FNS, nothingEnv([EMPTY, again]))
+  const h = f.askNothingHtml(again)
+  const d = new Date(at), hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  assert.match(h, />Already searched, nothing found </)
+  assert.ok(h.includes(`You asked this at ${hhmm}. It read 3 sources and found nothing on Any animated-story ad or its results.`))
+  assert.match(h, /Where else should it look\?/)
+  assert.match(h, /data-act="rq-search-again" data-id="ask_2">Search again with this/)
+  assert.match(h, /See the 3 sources/, 'the pages the earlier search read')
+  assert.doesNotMatch(RT, /This answer is from what is here, at no cost\./)
+  assert.match(fn(RT, 'askHow'), /Not searched again: the same question found nothing before/)
+})
+
+test('Search again sends the same question with again and the pointer, and says it is searching', () => {
+  const sent: { task: string; input: Record<string, unknown> }[] = []
+  const toasts: string[] = []
+  const ASK = { ui: {} as Record<string, unknown>, jobs: [] as Record<string, unknown>[] }
+  const hint = { value: '  the brand’s  YouTube channel ', focus: () => {} }
+  const env = {
+    $: (id: string) => (id === 'rqhint-ask_1' ? hint : null), slug: (s: string) => s, ASK, isObj, arr,
+    D: () => ({ asks: { ask_1: EMPTY } }), toast: (t: string) => toasts.push(t), LENS: { media_spend: {} }, renderAsks: () => {},
+    attachments: () => [], onAskReply: () => {},
+    window: { clan: { apiProxy: (_k: string, p: { task: string; input: Record<string, unknown> }) => { sent.push(p); return new Promise(() => {}) } } },
+  }
+  const f = lift<{ askSearchAgain(id: string): Record<string, unknown> | undefined }>(RT, ['askSearchAgain', 'sendAsk'], env)
+  const j = f.askSearchAgain('ask_1')
+  assert.deepEqual(sent[0], { task: 'ask_research', input: { question: EMPTY.question, lens: 'media_spend', again: true, hint: 'the brand’s YouTube channel' } })
+  assert.equal(j?.againOf, 'ask_1')
+  // one at a time
+  f.askSearchAgain('ask_1')
+  assert.equal(sent.length, 1)
+  // no pointer: nothing is sent
+  ASK.jobs.length = 0; hint.value = '  '
+  assert.equal(f.askSearchAgain('ask_1'), undefined)
+  assert.equal(sent.length, 1)
+  assert.deepEqual(toasts, ['Tell it where else to look first.'])
+  // while it runs: the box and the busy answer both say so
+  const busy = lift<{ askNothingHtml(a: unknown): string }>(RT, NOTHING_FNS, nothingEnv([EMPTY], [{ againOf: 'ask_1' }])).askNothingHtml(EMPTY)
+  assert.match(busy, /Searching again, with your pointer/)
+  assert.doesNotMatch(busy, /rq-search-again|rqhint-/)
+  assert.match(fn(RT, 'askPendingHtml'), /j\.again\?'Searching again, with your pointer':null/)
+  assert.match(RT, /case 'rq-search-again': askSearchAgain\(/)
+})
+
+test('an answer that found nothing shows the box instead of Search more', () => {
+  assert.match(fn(RT, 'askAnswerHtml'), /\(askNothing\(a\)\?askNothingHtml\(a\):askSources\(a\)\)/)
+  assert.match(fn(RT, 'askGapsHtml'), /&&!askNothing\(a\);/)
+  const { askNothing } = lift<{ askNothing(a: unknown): boolean }>(RT, ['askNothing'], { isObj })
+  assert.equal(askNothing(EMPTY), true)
+  assert.equal(askNothing({ ...EMPTY, found_nothing: false }), false)
+  assert.equal(askNothing({ question: 'q', already_searched: { at: 'x', sources: 0, searches: 1 } }), true)
+  assert.equal(askNothing({ ...EMPTY, about: 'f_1' }), false, 'a question about a fact keeps its own panel')
+})
+
 // ── a run the middleware lost (a deploy restarts it; jobs live in its memory) ──
 
 const UNKNOWN_JOB = { ok: false, status: 404, data: null, error: { type: 'unknown_job', message: 'no such job for this document' } }
@@ -6117,4 +6216,107 @@ test('the Booth note escapes the part key, and the plain export tags an Internal
   assert.match(f.exportField({ key: 'insight', label: 'Insight', type: 'text', sec: 'S' } as FieldDef, []), /Insight <span class="cf">Internal only<\/span>/)
   assert.doesNotMatch(fn(BM, 'intBtn'), /undefined/)
   assert.match(fn(BM, 'intBtn'), /f\.key==='client'\|\|f\.key==='project_name'/)
+})
+
+// ── the December UAT runs (features/uat-dec-research-ideation.clan) ──────────
+
+test('the NI chip goes in as Northern Ireland, part of the UK, and GB reads “the UK” (UAT 2026-12-11, #7)', () => {
+  const MK = new Function(`${obj(RT, 'MARKET')} return MARKET;`)() as Record<string, string>
+  assert.equal(MK.GB, 'the UK'); assert.equal(MK.NI, 'Northern Ireland')
+  const P = { lenses: [] as string[], markets: ['IE', 'GB', 'NI'], from: '', to: '' }
+  const f = lift<{ picksText(): string }>(RT, ['picksText'], { picks: () => P, lensName: (k: string) => k })
+  const t = f.picksText()
+  assert.match(t, /Markets: IE, GB, Northern Ireland \(NI, part of the UK: researched as GB\)\./)
+  assert.doesNotMatch(t, /, NI\./, 'never a bare NI, which reads as Nicaragua')
+  // the picks say it on screen too
+  assert.match(fn(RT, 'picksHtml'), /P\.markets\.indexOf\('NI'\)!==-1\?'<p class="rt-pknote" role="status">Northern Ireland is researched as part of the UK \(GB\)\.<\/p>'/)
+  // a title the rule made with the old name is still the rule's, and the new one is too
+  const m = lift<{ isMarketList(s: string): boolean }>(RT, ['isMarketList'], { MARKET: MK })
+  assert.equal(m.isMarketList('Ireland and Great Britain'), true)
+  assert.equal(m.isMarketList('Ireland and the UK'), true)
+  assert.equal(m.isMarketList('Ireland and Northern Ireland'), true)
+  assert.equal(m.isMarketList('Summer push'), false)
+})
+
+type ContestFns = { viewContestHtml(id: string): string; chkAnswers(c: unknown, where: string, inView?: boolean): string }
+function contestEnv(status: 'open' | 'resolved', locked = false) {
+  const ct = { id: 'ct_share', key: 'brand/x:product.share@IE', status, chosen: status === 'resolved' ? 'f_A' : undefined, reason: status === 'resolved' ? 'It’s newer' : undefined,
+    values: [{ fact_id: 'f_A', value: 31, unit: 'percent', sources: ['src_1'], quotes: { src_1: '31% share' } }, { fact_id: 'f_B', value: 27, unit: 'percent', sources: ['src_2'] }] }
+  return {
+    contestById: (id: string) => (id === ct.id ? ct : null), contestWhat: () => 'Market share', crumbHtml: () => '<nav></nav>', chkLocked: () => locked,
+    CHK: { ui: {}, busy: {} }, CHK_WHY: ['It’s newer'], esc, arr, fmtAny: (v: { value: number }) => `${v.value}%`, fromName: (v: { fact_id: string }) => `source of ${v.fact_id}`,
+    srcRecs: () => ({ src_1: { uri: 'https://example.com/a' } }), slug: (s: string) => s.replace(/[^a-z0-9]+/gi, '-'), pins: () => ({ f_A: {}, f_B: {} }),
+    rowFact: (id: string) => `<row ${id}>`, histRow: () => '<hist>', decidedBy: () => 'You',
+  }
+}
+
+test('every “Sources disagree” entry opens the values with a way to choose one, not “not in the document” (UAT 2026-12-12, #45)', () => {
+  const f = lift<ContestFns>(RT, ['viewContestHtml', 'chkAnswers'], contestEnv('open'))
+  const h = f.viewContestHtml('ct_share')
+  assert.match(h, /Market share/); assert.match(h, /Needs you/)
+  assert.match(h, /data-act="chk-pick" data-ref="ct_share" data-fid="f_A" data-where="card"/)
+  assert.match(h, /data-act="chk-pick" data-ref="ct_share" data-fid="f_B" data-where="card"/)
+  assert.match(h, /<row f_A>[\s\S]*<row f_B>/, 'each value opens its fact')
+  assert.doesNotMatch(h, /data-act="chk-why"/, 'no link back to the view it is in')
+  // settled: what the report uses, and no pick
+  const s = lift<ContestFns>(RT, ['viewContestHtml', 'chkAnswers'], contestEnv('resolved')).viewContestHtml('ct_share')
+  assert.match(s, /The report uses 31%: It’s newer \(settled by You\)\./); assert.doesNotMatch(s, /chk-pick/)
+  assert.doesNotMatch(lift<ContestFns>(RT, ['viewContestHtml', 'chkAnswers'], contestEnv('open', true)).viewContestHtml('ct_share'), /chk-pick/, 'locked: nothing is answered')
+  // every entry point lands on it: the Booth's item router knows a contest before the OS's card
+  const item = fn(RT, 'itemHtml')
+  assert.ok(item.indexOf('if(contestById(ref)) return viewContestHtml(ref);') > 0 && item.indexOf('if(contestById(ref))') < item.indexOf('return viewOtherHtml(ref)'))
+  // the pick posts /resolve, and the Booth's view is drawn again with the hidden box
+  assert.match(fn(RT, 'onCheck'), /chkDecide\(ref, '\/resolve', \{contest:ref, chosen:ui\.fid, rationale:why\}/)
+  assert.match(fn(RT, 'renderChecks'), /if\(!on\)\{ bar\.hidden=true; bar\.innerHTML=''; renderPanel\(\); return; \}/)
+})
+
+type Res = { ok?: boolean; error?: unknown; stale?: boolean }
+function decideEnv(replies: { status: number; body: Res }[]) {
+  const calls: string[] = [], events: string[] = []
+  const window = { __CLAN__: { data: { old: true } as Record<string, unknown> }, dispatchEvent: (e: { type: string }) => events.push(e.type) }
+  const fetch = (url: string, init?: { method?: string }) => {
+    calls.push(`${init?.method || 'GET'} ${url}`)
+    if (url.endsWith('/data')) return Promise.resolve({ status: 200, json: () => Promise.resolve({ data: { fresh: true } }) })
+    const r = replies.shift()!
+    return Promise.resolve({ status: r.status, json: () => Promise.resolve(r.body) })
+  }
+  class CustomEvent { type: string; constructor(t: string) { this.type = t } }
+  const env = { fetch, clanScheme: 'clan://localhost', window, CustomEvent, isObj, loadChain: () => {}, reviewed: () => {} }
+  return { calls, events, window, f: lift<{ hostDecide(route: string, body: unknown): Promise<Res> }>(RT, ['freshData', 'hostDecide'], env) }
+}
+
+test('Keep, Cut and Choose refused as saved elsewhere take the stored data and ask once more (UAT 2026-12-11, #75)', async () => {
+  const stale = { status: 409, body: { ok: false, error: 'This project was saved from somewhere else since you opened it.' } }
+  const a = decideEnv([stale, { status: 200, body: { ok: true } }])
+  const res = await a.f.hostDecide('/verify', { finding: 'fi_1' })
+  assert.equal(res.ok, true)
+  assert.deepEqual(a.calls, ['POST clan://localhost/verify', 'GET clan://localhost/data', 'POST clan://localhost/verify'])
+  assert.deepEqual(a.window.__CLAN__.data, { fresh: true }, 'the page took the stored data')
+  assert.ok(a.events.includes('clan:dataupdated'))
+  // refused again: once only, and said in plain words where it was pressed
+  const b = decideEnv([stale, stale])
+  const r2 = await b.f.hostDecide('/verdict', { target: 'findings[fi_1]' })
+  assert.equal(r2.ok, false); assert.equal(b.calls.filter(c => c.startsWith('POST')).length, 2)
+  assert.match(String(r2.error), /changed while it was open and the page has caught up/)
+  // any other refusal is not retried
+  const c = decideEnv([{ status: 422, body: { ok: false, error: 'no' } }])
+  assert.equal((await c.f.hostDecide('/verify', {})).error, 'no'); assert.equal(c.calls.length, 1)
+  // the finding's view in the Booth shows the failure, not only a toast
+  assert.match(fn(RT, 'viewFindingHtml'), /\(fail\?'<p class="pv-note pv-fail" role="alert">'\+esc\(fail\)\+'<\/p>':''\)/)
+})
+
+test('the report band says the report’s headline before a question from the request (UAT 2026-12-12, #96)', () => {
+  const msgs = { m1: { role: 'user', at: '1', text: 'From the brief. - Has your compliance adviser confirmed whether campaign posts count as financial promotions?' } }
+  const env = (name?: string) => ({ intakeMsgs: () => msgs, camp: () => ({ ...(name ? { name: { value: name } } : {}), brand: { value: { name: 'Breadly' } } }), isObj })
+  const f = (name?: string) => lift<{ bandTitle(r: unknown): string }>(RT, ['askedQuestion', 'bandTitle'], env(name))
+  assert.equal(f().bandTitle({ headline: { text: 'Nobody sells the first hour' } }), 'Nobody sells the first hour')
+  assert.equal(f('Summer').bandTitle({ headline: { text: 'Nobody sells the first hour' } }), 'Summer')
+  assert.equal(f().bandTitle({}), 'Has your compliance adviser confirmed whether campaign posts count as financial promotions?', 'no list bullet')
+})
+
+test('the Ask box says when it is full at 1000 characters, instead of cutting silently (UAT 2026-12-11, #80)', () => {
+  const f = lift<{ askField(o: Record<string, unknown>): string }>(RT, ['askField'], { esc })
+  assert.match(f.askField({ id: 'pv-askq', act: 'pv-ask', ph: 'Ask', draft: 'short' }), /<p class="rq-max" role="status" hidden>/)
+  assert.match(f.askField({ id: 'pv-askq', act: 'pv-ask', ph: 'Ask', draft: 'x'.repeat(1000) }), /<p class="rq-max" role="status">1000 characters is the most one question holds/)
+  assert.match(RT, /var rqf=t&&t\.tagName==='TEXTAREA'&&t\.closest&&t\.closest\('\.rq-field'\), rqm=rqf&&rqf\.querySelector\('\.rq-max'\);\n\s*if\(rqm\) rqm\.hidden=t\.value\.length<1000;/)
 })

@@ -71,9 +71,12 @@ export function aboutItem(entry: ChainLike, item: HistoryItem | undefined): bool
   return item.addresses.some((a) => own.has(a))
 }
 
-/** The Kind of a decision (Decisions, Checks, Asks, Picks: ui-behaviour 3.20). */
-export function entryKind(entry: ChainLike): Kind {
+/** The Kind of a decision (Decisions, Checks, Asks, Picks: ui-behaviour 3.20). With the document, a decision about a
+ *  picture check's job is a Check (final click-through 2026-12-12: "Checks 0" after 16 checks, each "start frame"). */
+export function entryKind(entry: ChainLike, doc?: Pick<ProductionDocument, 'jobs'>): Kind {
   const entities = (entry.targets ?? []).map((a) => entityOf(a)).filter((x): x is string => !!x)
+  const job = doc ? jobOf(entry) : undefined
+  if (job && doc?.jobs?.[job]?.purpose === 'picture_check') return 'check'
   return kindOfDecision(entry.action.split(' ')[0], entities)
 }
 
@@ -189,38 +192,65 @@ export function projectEntries<E extends ChainLike>(entries: E[]): E[] {
 }
 
 /** What every job of this film has cost so far (the confirmed and the estimated), for the drawer's foot. */
-export function spendSoFar(jobs: Record<string, { cost?: { confirmed?: number | null; estimate?: number | null; unknown?: boolean } }>): number {
+/** What the project's jobs cost so far: each as its History row says it (jobCost), the agents' Claude calls included (final
+ *  click-through 2026-12-12: the footer said $3.50 while the ledger held $5.60). */
+export function spendSoFar(jobs: Record<string, { cost?: { confirmed?: number | null; estimate?: number | null; unknown?: boolean; agentUsd?: number } }>): number {
   let sum = 0
-  for (const j of Object.values(jobs)) sum += j.cost?.confirmed ?? j.cost?.estimate ?? 0
+  for (const j of Object.values(jobs)) {
+    const c = j.cost
+    if (!c) continue
+    const agent = c.agentUsd ?? 0
+    sum += c.confirmed != null || agent > 0 ? (c.confirmed ?? 0) + agent : c.unknown ? 0 : c.estimate ?? 0
+  }
   return sum
 }
 
-/** What Claude did with the pictures a job offered it (features/pt-link-anything.clan): those it added, each with its
- *  label (a Film frame's "Film · First Light · shot 2") and why, and how many it left out. */
+/** What Claude did with the pictures a job offered it (features/pt-claude-picks.clan): those it added, each with where it
+ *  came from (a Film frame's "Film · First Light · shot 2", "view of @maeve") and why, and how many it left out (some not
+ *  looked at yet). `rule`: added without Claude, by the relay's fixed rule (the view the camera words ask for). */
 export interface OfferedPictures {
   added: { tag: string; label?: string; why: string }[]
-  /** Pictures offered (optional refs Dex was given). */
+  /** Pictures offered (JobInput.offered). */
   offered: number
   left: number
+  /** Of those left out, how many were not looked at yet (no card in time). */
+  unseen: number
+  rule?: true
 }
 
 /**
- * Read from the job's director block in the document: its input's optional refs (relay director/record.py keeps them with
- * their wire tags) and its output's `added` (director.py _hold_refs keeps only additions with a reason). Undefined when
- * the job offered nothing and added nothing.
+ * Read from the job's director block in the document: its output's `added` (the relay keeps only additions with a reason,
+ * within the model's room) and `left` (written by the relay), and its input's `offered` (relay director/record.py keeps
+ * them with their wire tags) for where each came from. Undefined when the job offered nothing and added nothing.
  */
 export function offeredPictures(job: Pick<DocJob, 'director'> | undefined): OfferedPictures | undefined {
   const block = job?.director
   if (!block) return undefined
-  const given = Array.isArray(block.input?.refs) ? (block.input.refs as { tag?: string; name?: string; label?: string; optional?: boolean }[]) : []
-  const optional = given.filter((r) => r && typeof r === 'object' && r.optional)
+  const given = Array.isArray(block.input?.offered) ? (block.input.offered as { tag?: string; name?: string; label?: string; from?: string }[]) : []
+  const left = (block.output?.left ?? undefined) as { count?: number; uncarded?: unknown[] } | undefined
   const added = (Array.isArray(block.output?.added) ? (block.output.added as { name?: string; why?: string }[]) : [])
     .filter((a) => typeof a?.name === 'string' && typeof a.why === 'string')
     .map((a) => {
-      const r = given.find((g) => g && (g.tag === a.name || g.name === a.name))
-      return { tag: a.name!, ...(r?.label ? { label: r.label } : {}), why: a.why! }
+      const r = given.find((g) => g && typeof g === 'object' && (g.tag === a.name || g.name === a.name))
+      const label = r?.from ?? r?.label
+      return { tag: a.name!, ...(label ? { label } : {}), why: a.why! }
     })
-  if (!optional.length && !added.length) return undefined
-  const offered = Math.max(optional.length, added.length)
-  return { added, offered, left: offered - added.length }
+  const count = typeof left?.count === 'number' ? left.count : 0
+  if (!left && !added.length) return undefined
+  return {
+    added, offered: added.length + count, left: count, unseen: Array.isArray(left?.uncarded) ? left.uncarded.length : 0,
+    ...(block.model === 'passthrough' ? { rule: true as const } : {}),
+  }
+}
+
+/** The video and audio a clip sent as themselves (features/pt-media-inputs.clan, part 2; mock 07d "Sent as itself"): read
+ *  from the director block's providerJob.media, each "run-ref.mp4 · motion · 2.0–7.0 s". Empty when none went as itself. */
+export function sentMedia(doc: Pick<ProductionDocument, 'media'> | undefined, job: Pick<DocJob, 'director'> | undefined): string[] {
+  const media = (job?.director?.output as { providerJob?: { media?: { id?: string; use?: string; seconds?: number; window?: { inS: number; outS: number } }[] } } | undefined)?.providerJob?.media
+  if (!Array.isArray(media)) return []
+  return media.map((m) => {
+    const name = (m.id && doc?.media?.[m.id]?.file_name) || (m.use === 'voice' ? 'a voice' : 'a video')
+    const span = m.window ? `${m.window.inS.toFixed(1)}–${m.window.outS.toFixed(1)} s` : typeof m.seconds === 'number' ? `${m.seconds.toFixed(1)} s` : ''
+    return [name, m.use, span].filter(Boolean).join(' · ')
+  })
 }

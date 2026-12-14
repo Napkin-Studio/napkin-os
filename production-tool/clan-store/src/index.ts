@@ -33,7 +33,7 @@ export {
 // Make and Edit (features/make-and-edit.clan): the one move, and the timeline's arithmetic
 export { migrateToGenerations, needsGenerations, generationIds } from './migrate'
 export {
-  adTimeToSource, compileTimeline, TRANSITION_S,
-  type SourceMoment, type TimelineItem, type TimelineVideo, type EndCard, type PlanClip, type PlanText, type PlanEndCard, type CompiledTimeline,
+  adTimeToSource, compileTimeline, compileTracks, MAX_TRACKS, TRANSITION_S,
+  type TrackSource, type PlanTrack, type SourceMoment, type TimelineItem, type TimelineVideo, type EndCard, type PlanClip, type PlanText, type PlanEndCard, type CompiledTimeline,
 } from './timeline'
 export { sha256Digest, sha256Sync, hexOfBytes } from './sha256'

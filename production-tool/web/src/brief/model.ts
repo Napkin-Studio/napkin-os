@@ -22,34 +22,20 @@ import { projectSpine, spineSummary, BRIEF_APP_ID } from './spine'
 import { isResearch, isResearchNode, newResearchNode, RESEARCH_APP_ID } from './research'
 import type { OsBriefRead } from './os'
 import { jobRoute } from './routes'
+import { OP_READS } from '../contracts/load'
 
 type Doc = ProductionDocument
 
 /** The ops whose director reads the brief: draft, plan, Generate, frame, change a frame, edit a picture, take, change a
- *  clip, cut-down, sizes. The relay keeps the same list (relay/brief.py BRIEF_OPS; a relay test compares them) and cuts
- *  the spine to each op: a Generate reads its don'ts, tone and feeling, an edit inside a picture its don'ts only, and a
- *  view (the same character turned) none (features/pt-dex-context.clan). */
-export const BRIEF_OPS: readonly Op[] = ['write', 'shot_list', 'generate', 'frame', 'frame_edit', 'region_edit', 'clip', 'clip_edit', 'clip_patch', 'cutdown', 'resize']
+ *  clip, cut-down, sizes: every op of common opReads (features/pt-context-budgets.clan), which the relay cuts by too
+ *  (relay/brief.py): a Generate reads its don'ts, mandatories, tone and feeling, an edit inside a picture its don'ts only,
+ *  and a view (the same character turned) none. edit_plan is not an op: the edit planner reads it. */
+export const BRIEF_OPS: readonly Op[] = (Object.keys(OP_READS) as (Op | 'edit_plan')[]).filter((k): k is Op => k !== 'edit_plan')
 
-/** The spine parts each op's director reads, in the relay's priority order (relay/brief.py BUDGET, parts_of; a relay
- *  test compares them): what "What the X agent will send" lists (UAT 2026-11-21: Draw frame listed every part, and
- *  a frame reads only the don'ts, tone, feel, audience and mandatories). */
-const BRIEF_PARTS: Record<string, readonly BriefSpinePart[]> = {
-  write: ['mandatories', 'donts', 'proposition', 'tone', 'feel', 'audience', 'insight', 'format'],
-  shot_list: ['mandatories', 'donts', 'proposition', 'tone', 'feel', 'audience', 'format', 'insight'],
-  generate: ['donts', 'mandatories', 'tone', 'feel'],
-  frame: ['donts', 'tone', 'feel', 'audience', 'mandatories'],
-  frame_edit: ['donts', 'tone', 'feel'],
-  region_edit: ['donts'],
-  clip: ['donts', 'tone', 'feel', 'audience'],
-  clip_edit: ['donts', 'tone'],
-  clip_patch: ['donts', 'tone'],
-  cutdown: ['mandatories', 'donts', 'proposition', 'format', 'tone'],
-  // The edit planner (not an op: a region_edit with input.editPlan; features/claude-layer.clan).
-  edit_plan: ['donts', 'mandatories'],
-  // The size planner reads the whole spine (features/art-director.clan, decision B, 2026-12-06).
-  resize: ['mandatories', 'donts', 'proposition', 'tone', 'feel', 'audience', 'insight', 'format'],
-}
+/** The spine parts each op's director reads, in the relay's priority order (common opReads: its whole parts, then the ones
+ *  that share what is left): what "What the X agent will send" lists (UAT 2026-11-21: Draw frame listed every part, and a
+ *  frame reads only the don'ts, tone, feel, audience and mandatories). One table with the relay, never typed again. */
+const BRIEF_PARTS: Record<string, readonly BriefSpinePart[]> = Object.fromEntries(Object.entries(OP_READS).map(([op, r]) => [op, [...r!.brief.whole, ...r!.brief.share]]))
 
 /** The part of a spine an op's director reads (its parts only; the relay cuts them to its budget). */
 function spineForOp(spine: BriefSpine, op: Op | undefined): BriefSpine {

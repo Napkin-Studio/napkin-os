@@ -127,14 +127,14 @@ function List({ s, c, name, src }: { s: BrandState; c: BrandClansController; nam
           <label>Name of this look<input autoFocus maxLength={60} value={text} placeholder={items.length ? 'Zero, Summer 26…' : 'Original'} onChange={e => setText(e.target.value)} /></label>
           <button type="submit" className="bcm-sm on" disabled={s.busy || !text.trim()}>Make it</button>
           <button type="button" className="bcm-sm" onClick={() => c.stopAdding()}>Cancel</button>
-          <p className="bcm-hint" style={{ flexBasis: '100%' }}>Made empty. A brand book added in a Brief, Research or Production builds it for you.</p>
+          <p className="bcm-hint" style={{ flexBasis: '100%' }}>Made empty. A brand book added in a Brief or a Research builds it for you.</p>
         </form>
       )}
       {s.error && <p className="bcm-err" role="alert">{s.error}</p>}
       {items.length === 0 && !s.loading && !s.adding && (
         <div className="bcm-empty" data-testid="brand-none">
           <b>No Brand Clan yet</b> for {name}. Its logos, colours and voice will live here, and every document for {name} can use them.
-          Add its brand book in a Brief, Research or Production and Napkin will ask to build one, or make one by hand with the +.
+          Add its brand book in a Brief or a Research and Napkin will ask to build one, or make one by hand with the +.
         </div>
       )}
       {items.map(l => (

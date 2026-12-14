@@ -9,9 +9,10 @@ import { snapshotDoc } from '../test/jobFixtures'
 import { updateDoc } from '../doc/store'
 import { mainStoryboard } from '../model/selectors'
 import { changeFeel, makeClip, makeTake } from './clips'
-import { lookShot } from './looks'
+import { lookLines, lookShot } from './looks'
 import { applyShotList, landShotList } from './plan'
 import { jobShot } from './select'
+import { lookSendRow } from '../ui/sendRows'
 
 vi.mock('./assets', () => ({ assetRef: async (_relay: unknown, sha: string) => ({ sha256: sha, url: `https://cdn.test/${sha}`, mime: 'image/png' }) }))
 
@@ -49,6 +50,25 @@ describe('Look and Light lines from the sheet', () => {
     expect(js.direction).toContain('Light: cold dawn light from the left.')
     expect(js.direction).not.toContain('a much younger man')
     expect(js.direction).not.toContain('Ana')
+  })
+
+  it('the place\'s look goes too, and a role in the shot finds its sheet person (UAT 2026-12-12, #85)', () => {
+    const d = doc({
+      people: [{ name: 'Raj Patel', look: 'the shopkeeper, a man in his fifties with a neat grey beard', wardrobe: 'a navy cardigan' }, { name: 'Ana', look: 'a customer in her twenties' }],
+      places: [{ name: 'Corner shop', look: 'a cramped corner shop, shelves to the ceiling, a worn wooden counter', light: 'warm tungsten light' }],
+    })
+    d.shots[SHOT] = { ...d.shots[SHOT], action: 'The shopkeeper counts the till before opening the shop.', scene_id: undefined }
+    const lines = lookLines(d, d.shots[SHOT].storyboard_id, d.shots[SHOT])
+    expect(lines).toContain('Look: Raj Patel, the shopkeeper, a man in his fifties with a neat grey beard (50 to 59 years old); wears a navy cardigan.')
+    expect(lines).toContain('Place: Corner shop, a cramped corner shop, shelves to the ceiling, a worn wooden counter.')
+    expect(lines).toContain('Light: warm tungsten light.')
+    expect(lines.join(' ')).not.toContain('Ana')
+    // What lookShot adds is what lookLines says (the storyboard's send list shows it).
+    const js = lookShot(d, d.shots[SHOT].storyboard_id, d.shots[SHOT], jobShot(d, d.shots[SHOT], false))
+    for (const l of lines) expect(js.direction).toContain(l)
+    // The storyboard's "What the Camera agent will send" lists them.
+    expect(lookSendRow(d, d.shots[SHOT].storyboard_id, d.shots[SHOT])).toMatchObject({ key: 'looks', detail: lines.join(' ') })
+    expect(lookSendRow(d, d.shots[SHOT].storyboard_id, undefined)).toBeUndefined()
   })
 
   it('with no sheet, the script\'s look is the fallback', () => {

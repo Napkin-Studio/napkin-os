@@ -210,9 +210,10 @@ test('AppHost holds every side read on the gate and keeps the sign up until the 
   assert.match(host, /const frameReady = !hasPage \|\| pageIn/)
   assert.match(host, /useDecisions\(docPath, frameReady\)/)
   assert.match(host, /useSpinoffTargets\(docPath, frameReady\)/)
-  assert.match(host, /useMadeFrom\(docPath, onUpTaken, onUpError, stamp, frameReady\)/)
-  // features/catalog-push: a targets stamp may follow; the gate is still the fifth argument.
-  assert.match(host, /useLinks\(docPath, onLinked, onLinkError, stamp, frameReady(, `[^`]*`)?\)/)
+  // features/portals-update-feedback.clan: no error callback (refusals go to the Portals row); the gate is the fourth argument.
+  assert.match(host, /useMadeFrom\(docPath, changed, stamp, frameReady\)/)
+  // features/catalog-push: a targets stamp may follow.
+  assert.match(host, /useLinks\(docPath, changed, stamp, frameReady(, `[^`]*`)?\)/)
   assert.match(host, /held=\{!frameReady\}\s*onLoaded=\{onFrameLoaded\}/)
   assert.match(host, /\{!frameReady && <LogoSpinnerVeil label=\{`Opening \$\{barTitle\}…`\} \/>\}/)
 })
@@ -220,8 +221,8 @@ test('AppHost holds every side read on the gate and keeps the sign up until the 
 test('the hooks read nothing while held', () => {
   const ci = src('src/components/ContinueIn.tsx')
   assert.match(ci, /useEffect\(\(\) => readSpinoffTargets\(host, enabled, [^)]*\)\), \[docPath, enabled\]\)/)
-  assert.match(ci, /readUpstream\(host, enabled,[\s\S]*?\[docPath, tick, stamp, enabled\]\)/)
-  assert.match(ci, /readLinks\(host, enabled,[\s\S]*?\[docPath, tick, stamp, enabled, targetsStamp\]\)/)
+  assert.match(ci, /readUpstream\(host, enabled,[\s\S]*?\[docPath, tick, stamp, enabled, settle\]\)/)
+  assert.match(ci, /readLinks\(host, enabled,[\s\S]*?\[docPath, tick, stamp, enabled, targetsStamp, settle\]\)/)
   const dec = src('src/shell/decisions/useDecisions.ts')
   assert.match(dec, /useEffect\(\(\) => \{ if \(enabled\) reload\(\) \}, \[reload, enabled\]\)/)
   assert.match(dec, /if \(on\.current && isFor\(p, docPath\)\) reload\(\)/)
