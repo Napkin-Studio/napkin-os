@@ -24,8 +24,8 @@ Fable 5.2's review fixes, as applied here:
 * (8) Rights are never assumed upward. A STATED ``assets[sha].rights`` (generated, own or licensed; contract 3 item 25, set by Production
   when a provider made the picture or a person said so) is trusted; ``unknown`` is ``Rights to supply``. With none stated the origin
   decides, and only ever lowers: generated -> generated; drawn -> own; uploaded, extracted, a library ref and an edit of one ->
-  reference_only, ``Rights to supply``; an ``edited`` asset whose frame chain does not reach only generated frames (no chain, or an
-  ``original`` canvas picture at its root) -> reference_only. Mock output (asset origin or frame kind ``mock``) is refused, checked
+  reference_only, ``Rights to supply``; an ``edited`` asset with none stated takes the stated rights of the picture it was edited from (up
+  its frame chain; UAT 2026-12-11 #65), else (no chain, or a source with none stated or unknown) -> reference_only. Mock output (asset origin or frame kind ``mock``) is refused, checked
   first, whatever is stated.
 * (production-spinoff) The same document can arrive carried whole in a Deck document (``data.upstream.<id>``, ``carried()``), not only as
   an export: its ``finals`` (contract 3 item 26) fill slots first (see plan_offer), and its ``briefs`` feed a deck that has no brief.
@@ -239,7 +239,8 @@ STATED_RIGHTS = ("generated", "own", "licensed")
 
 def rights_of(doc: dict, sha: str, by_asset: dict | None = None) -> tuple:
     """``(rights, why)`` of one asset, or ``("mock", why)`` for mock output (refused, checked first, whatever is stated). A stated
-    ``rights`` of generated, own or licensed is trusted (Production sets it: a provider made the picture, or a person said so).
+    ``rights`` of generated, own or licensed is trusted (Production sets it: a provider made the picture, or a person said so). An edited
+    picture with none stated takes the stated rights of the picture it was edited from (_edit_source_rights).
     ``unknown`` or none stated is ``reference_only`` (Rights to supply; owner, 2026-11-22: trust what is stated, ask for the rest);
     the origin is read only to refuse mock output, never to raise the rights."""
     a = (doc.get("assets") or {}).get(sha) or {}
@@ -251,9 +252,35 @@ def rights_of(doc: dict, sha: str, by_asset: dict | None = None) -> tuple:
     stated = a.get("rights")
     if stated in STATED_RIGHTS:
         return stated, {"generated": "made in Production", "own": "stated own in Production", "licensed": "stated licensed in Production"}[stated]
+    if stated is None and origin == "edited":   # UAT 2026-12-11/12 (#65, #89): an image-editor version states none; its source picture's stated rights stand
+        src = _edit_source_rights(doc, sha, by_asset if by_asset is not None else _frames_by_asset(doc))
+        if src:
+            return src, f"an edit of a picture {'made in' if src == 'generated' else 'stated ' + src + ' in'} Production"
     if stated == "unknown":
         return "reference_only", f"{origin or 'a picture'} with its rights not yet stated in Production"
     return "reference_only", f"{origin or 'a picture'} with no rights stated in Production"
+
+
+def _edit_source_rights(doc: dict, sha: str, by_asset: dict) -> str | None:
+    """The rights an edited picture that states none takes from the picture it was edited from: up its frame chain (each frame's parent),
+    the first picture that states rights decides; an edit that states none passes the question on. None when the chain ends without a stated
+    generated, own or licensed (no chain, an upload's ``unknown``, a picture with none stated): it stays Rights to supply. Only a stated right
+    is ever inherited, never one read from an origin (owner, 2026-11-22)."""
+    frames, assets = doc.get("frames") or {}, doc.get("assets") or {}
+    chain = by_asset.get(sha) or []
+    f, seen = (chain[-1] if chain else None), set()
+    while f is not None and f.get("id") not in seen:
+        seen.add(f.get("id"))
+        parent = frames.get(f.get("parent_id")) if f.get("parent_id") else None
+        if parent is None:
+            return None
+        a = assets.get(parent.get("asset")) or {}
+        if a.get("rights") in STATED_RIGHTS:
+            return a["rights"]
+        if a.get("rights") is not None or a.get("origin") != "edited":
+            return None
+        f = parent
+    return None
 
 
 def _edit_of_mock(doc: dict, sha: str, by_asset: dict, seen: set | None = None) -> bool:

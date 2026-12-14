@@ -1222,11 +1222,17 @@ def _answer_sentences(rec: dict) -> list:
             for x in ans or [] if isinstance(x, dict) and str(x.get("text") or "").strip()]
 
 
+#: A research confirm label that is the research's own record of a field it filled ('Brand: LEGRANT', 'Markets: Ireland and the US'): the
+#: agency confirms it in the Research tool. Asked of the client it read 'Can you confirm Brand: LEGRANT?' on the closing slide (UAT 2026-12-11
+#: #29, #67, #90, #111), so it is never a client question.
+_FIELD_RECORD = re.compile(r"^[A-Za-z][A-Za-z _-]{0,30}:\s*\S")
+
+
 def apply_research_notes(inp: "Inputs", doc_id: str, data: dict) -> dict:
     """G3: what a carried Research document says beyond its facts and findings. Each question a person asked about the research whose
     answer is in its report (``asks.<id>``, ``in_report`` and answered or partly answered) becomes a finding the deck can cite
     (``fi_ask_<id>``, kind ``research_answer``, the research document named), its cites kept only where the deck holds them: an id is never
-    invented. The report's "confirm" list and what was not researched join the open questions, each saying it came from the research.
+    invented. The report's "confirm" list (but a 'Field: value' record, _FIELD_RECORD) and what was not researched join the open questions, each saying it came from the research.
     Never replaces a finding or a question already there. Returns ``{answers, questions}`` counts. The middleware sends nothing of it when
     the person unticks Research on Start, so then this is never called."""
     data = without_internal(data or {})
@@ -1251,7 +1257,7 @@ def apply_research_notes(inp: "Inputs", doc_id: str, data: dict) -> dict:
     have = {str(q.get("question") or "").strip().casefold() for q in inp.open_questions if isinstance(q, dict)}
     qs = []
     for c in rep.get("confirm") or []:
-        if isinstance(c, dict) and str(c.get("label") or "").strip():
+        if isinstance(c, dict) and str(c.get("label") or "").strip() and not _FIELD_RECORD.match(str(c["label"]).strip()):   # UAT #29: not 'Brand: X'
             qs.append({"question": f"Can you confirm {str(c['label']).strip().rstrip('.?')}?", "why": f"Research: not yet confirmed. {str(c.get('why') or '').strip()}".strip(),
                        "priority": "normal", "from": "research", "ask": "confirm"})
     for n in rep.get("not_researched") or []:

@@ -1197,7 +1197,8 @@ class Server:
         if req.get("requests") and self.apply_requests(d, req, reopened or held, until):   # deck-gate-edits: a retry or an own idea removed stage files
             present = {p.name for p in d.stages.glob("*.json")}
             until, held = plan_segment(req["kind"], present, req["approvals"], req.get("type_stages"), self.auto(d, req), self.unseen(d, req))
-        self.apply_storyline(d, req, present)
+        if self.apply_storyline(d, req, present):   # UAT #27: an approved edit made against another storyline: gate 1 is held again, never a 409
+            until, held = None, "storyline"
         self.apply_territories(d, req, present)
         self.apply_pick(d, req, present)
         self.apply_idea(d, req, present)
@@ -1719,27 +1720,37 @@ class Server:
                 if src.exists() and not (d.stages / fn).exists():
                     shutil.copyfile(src, d.stages / fn)
 
-    def apply_storyline(self, d: Doc, req: dict, present: set[str]) -> None:
+    #: What the page says when an approved storyline edit was made against another storyline (UAT 2026-12-11 #27).
+    STALE_STORYLINE = ("The storyline was written again (new inputs or documents) after you edited it, so your edit was not applied. "
+                       "Check your beats against this storyline and approve again.")
+
+    def apply_storyline(self, d: Doc, req: dict, present: set[str]) -> bool:
         """The person's storyline (deck-beat-editor) goes into stage b once they approve gate 1, before stage c runs: no model is called,
         in a live run and a replay alike (a replay's territories and idea were recorded from the agents' storyline, and it says so). The
-        agents' file is kept once as b_storyline.agents.json. An edit made against another storyline is refused before anything runs."""
+        agents' file is kept once as b_storyline.agents.json. True when the edit was made against another storyline (stage b was written
+        again since): nothing is applied and gate 1 is held again with a notice. UAT 2026-12-11 #27: that was a 409 storyline_changed, and as
+        the page sends the saved edit with every build, every Build and Continue failed until a new deck was made."""
         edit = req.get("storyline_edit")
         yes = req["approvals"].get("storyline")
         if not edit or not yes or yes.get("decision", "approve") != "approve" or "b_storyline.json" not in present:
-            return
+            return False
         path = d.stages / "b_storyline.json"
         raw = path.read_bytes()
         b = json.loads(raw)
         if storyline_edit.applied(b, edit):
-            return
+            return False
         if "c_territories.json" in present and not b.get("sourced"):   # the run is past gate 1 on the agents' storyline: never rewritten under later stages
             # (deck-simple-plan: a sourced storyline is the exception: its routes and idea were taken from the sources, not from it)
             d.notices.append("Your storyline edit came after the territories were written, so it was not applied. Build again from Start to use it.")
-            return
+            return False
         try:
             new = storyline_edit.apply(b, edit, storyline_edit.sha_bytes(raw))
-        except storyline_edit.StaleEdit as e:
-            raise Refused(409, "storyline_changed", f"The storyline changed since you edited it: {e}") from None
+        except storyline_edit.StaleEdit:
+            if "c_territories.json" in present:   # a sourced storyline already past gate 1: the build goes on, on the storyline it has
+                d.notices.append(self.STALE_STORYLINE.replace(" and approve again", " and build again from Start to use them"))
+                return False
+            d.notices.append(self.STALE_STORYLINE)
+            return True
         except storyline_edit.EditRefused as e:
             raise Refused(400, "bad_request", f"storyline_edit: {e}") from None
         keep = d.stages / "b_storyline.agents.json"
@@ -1748,6 +1759,7 @@ class Server:
         path.write_text(json.dumps(new, indent=1, ensure_ascii=False))
         if req["mode"] != "live":
             d.notices.append("Replay: your storyline shapes the deck's story slides. The recorded territories and idea were written from the agents' storyline.")
+        return False
 
     def apply_requests(self, d: Doc, req: dict, held: str | None, until: str | None) -> bool:
         """The person's asks that need the model (deck-gate-edits: retry, own idea), at the gate the run holds, before the segment is
