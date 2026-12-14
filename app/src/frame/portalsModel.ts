@@ -124,6 +124,8 @@ export interface PortalsLinked {
   taken?: number | null
   /** A kit's own version held (a Brand Clan's "v2"). */
   kitVersion?: number | null
+  /** Its own lock number ("locked v2"), from the host; null when it is not locked or the host cannot say. */
+  lockNumber?: number | null
   /** How many of its decisions are new since; null when the host cannot say. */
   decisionsSince?: number | null
 }
@@ -416,7 +418,8 @@ export function portalsOf(p: PortalsInput): Portals {
   }
   const linked = p.linked ?? []
   for (const l of linked.filter(l => l.dir === 'in')) {
-    const held = l.kitVersion ? ` · v${l.kitVersion}` : l.taken ? ` · v${l.taken} taken` : ''
+    // A brief linked once and locked at v2 read "v1 taken" (UAT 2026-12-11, #39): its own lock number comes first.
+    const held = l.kitVersion ? ` · v${l.kitVersion}` : l.lockNumber ? ` · locked v${l.lockNumber}` : l.taken ? ` · v${l.taken} taken` : ''
     const base = { key: `in:${l.id}`, ...nameOf(l.appId, l.noun || 'linked'), title: l.title, open: open(l.path) }
     const update: PortalsAction | undefined = p.onUpdateLinked
       ? { label: 'Update', said: `Update ${l.title}`, hint: 'Take its newer version; your own work here stays', run: () => p.onUpdateLinked!(l.id), tone: 'update', stays: true }

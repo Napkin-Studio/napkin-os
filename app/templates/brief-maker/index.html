@@ -3688,7 +3688,7 @@
   // is only the tool's own name (a report nobody named); else what the
   // Research Tool titles it by (its brand and markets, else its working
   // name), read from the frozen copy; else its brand's research.
-  var UP_MARKET={IE:'Ireland', GB:'Great Britain', UK:'the UK', US:'the US', FR:'France', DE:'Germany', ES:'Spain', IT:'Italy', NL:'the Netherlands'};
+  var UP_MARKET={IE:'Ireland', GB:'the UK', UK:'the UK', NI:'Northern Ireland', US:'the US', FR:'France', DE:'Germany', ES:'Spain', IT:'Italy', NL:'the Netherlands'};
   function upStoreTitle(){ var e=upEntry(); return String(e&&e.title||'').trim(); }
   function upTitle(){
     var c=upData().campaign||{}, n=envVal(c.name), t=upStoreTitle(), br=envVal(c.brand)||envVal(c.client_org), ms=arr(envVal(c.markets));

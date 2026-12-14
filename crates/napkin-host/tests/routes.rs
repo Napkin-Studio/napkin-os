@@ -1134,6 +1134,8 @@ mod upstream {
         let brief = spin(&store, &research, BRIEF);
         assert_eq!(brief.get("/upstream")["upstream"][0]["locked"], true);
         assert_eq!(brief.get("/upstream")["upstream"][0]["lock_number"], 1);
+        // `/related` carries it too, so Portals says "locked v1", not "v1 taken" (UAT 2026-12-11, #39)
+        assert_eq!(brief.get("/related")["upstream"][0]["lock_number"], 1);
 
         // The contest was settled and the findings rejected before the hop;
         // the brief's copies arrive rejected, so nothing is left open.

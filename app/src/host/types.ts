@@ -915,6 +915,8 @@ export interface RelatedDoc {
   taken?: number | null
   /** A linked kit's (Style Pack, Brand Clan) own published version held, its `kit.version`. */
   kit_version?: number | null
+  /** How many times it has been locked (the "v2" a person says), null when it is not locked. */
+  lock_number?: number | null
   status?: UpstreamEntry['status'] | null
   /** Upstream: how many of its decisions are newer than the one this took last (backrefs left out). */
   decisions_since?: number | null

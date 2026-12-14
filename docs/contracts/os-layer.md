@@ -124,6 +124,10 @@ Change {
 The caller applies it: `FsStore` as a version-checked file write, the server as
 one Postgres transaction. This is the single write funnel — the version check
 (W2-A4) and the seal check (W5-Z1) live here and nowhere else.
+A session whose write the version check refuses (409, the stored document
+moved on under another writer) reads the stored document again before it
+answers (*2026-12-13*), so the caller's retry is based on the version stored
+now; the refused write itself is never replayed.
 
 ### Decision — one primitive for every mark (D5)
 
@@ -1701,7 +1705,10 @@ body or reply changes meaning.
      manifests; the bar's Portals lists it (Made from, Made into).
      `decisions_since` (*2026-12-11*) counts the source's decisions newer
      than the one taken, backrefs left out (as `GET /upstream` now counts it
-     for the direct parent too).
+     for the direct parent too). `lock_number` (*2026-12-13*) is the
+     upstream document's own lock number (its "v2"), `null` when it is not
+     locked, as `GET /upstream` gives it; Portals says "locked v2" for a
+     linked one.
    - `GET /upstream/story?document_id=&since=` (*added 2026-12-11*) — the
      `/story` of a document this one was made from or links, only its rows
      after decision `since` when given: Portals' **What changed**. `400`

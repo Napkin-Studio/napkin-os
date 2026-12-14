@@ -1047,7 +1047,7 @@ body{padding-bottom:0;overflow:hidden}
 
 /* the Booth: one thing at a time, with ← back and Hide (a tab on the edge when hidden) */
 .ib-booth{flex:none;width:340px;min-height:0;overflow:auto;display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--paper);padding-bottom:20px;font-size:14.5px}
-.ib-booth[data-open="no"]{display:none}
+.ib-booth[data-shown="no"]{display:none}
 .ib-hd{flex:none;position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;height:40px;padding:0 8px 0 18px;border-bottom:1px solid var(--line);background:var(--paper)}
 .ib-nm{font:800 10.5px var(--font-ui);letter-spacing:.1em;text-transform:uppercase}
 .ib-hd .sp{flex:1}
@@ -1867,8 +1867,11 @@ var IdeationLogic = (function () {
     var p = isObj(t.world && t.world.palette) ? t.world.palette : {}, g = function (k, d) { return HEX6.test(p[k] || '') ? p[k] : d; };
     return { bg: g('bg', '#F3ECDC'), ink: g('ink', '#141413'), acc: g('acc', '#FFFFFF'), soft: g('soft', '#C9C0AE') };
   }
+  // The lead line the person picked wins over the dials' corner, as it does in the world (feel()): the Greenlight row and
+  // card posters showed the corner's line after a lead was set (UAT 2026-12-11, #11).
   function headline(t) {
     var w = t.world || {}, d = isObj(w.dial) ? w.dial : {}, h = isObj(w.headlines) ? w.headlines : {};
+    if (text(w.lead)) return text(w.lead);
     return text(h[(d.tone < 50 ? 'w' : 's') + (d.energy < 50 ? 'q' : 'l')]) || text(h.wq) || text(h.sq) || t.name;
   }
   function brandOf(data) { var s = text(data && data.title), i = s.indexOf(':'); return (i > 0 ? s.slice(0, i) : s.split(/\s+/)[0] || '').trim(); }
@@ -3131,7 +3134,7 @@ var IdeationLogic = (function () {
     var body = M.pane === 'green' ? greenBooth(data, ui) : M.pane === 'world' ? worldBooth : statusHtml(data, ui) +
       (M.pane === 'card' ? cardPane(data, ui, st, M) : M.pane === 'cards' ? cardsPane(data, ui, st, M) : M.pane === 'source' ? sourcePane(data, ui, st, M) : M.pane === 'theme' ? themePane(data, ui, st, M) : M.pane === 'campaign' ? campaignPane(data, ui, st, M) : boardPane(data, ui, st, M));
     var name = st.at === 'campaigns' ? 'Campaigns' : M.arrange === 'themes' ? 'Board, by theme' : 'Board';
-    return '<aside class="ib-booth" id="ibBooth" data-tour="booth" data-open="' + (open ? 'yes' : 'no') + '" data-pane="' + M.pane + '" aria-label="Booth"><div class="ib-hd"><span class="ib-nm">Booth</span>' +
+    return '<aside class="ib-booth" id="ibBooth" data-tour="booth" data-shown="' + (open ? 'yes' : 'no') + '" data-pane="' + M.pane + '" aria-label="Booth"><div class="ib-hd"><span class="ib-nm">Booth</span>' +
       (back ? '<button type="button" class="ib-back" data-sel="">← ' + esc(name) + '</button>' : '') + '<span class="sp"></span>' +
       '<button type="button" class="ib-hide" data-booth="hide" aria-label="Hide the Booth" aria-expanded="' + open + '" aria-keyshortcuts="]">Hide <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5"></path></svg></button></div>' +
       body + '</aside>' + (open ? '' : '<button type="button" class="ib-edge" data-booth="show" aria-label="Open the Booth"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5"></path></svg><span>Booth</span></button>');

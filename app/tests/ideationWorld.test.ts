@@ -266,6 +266,31 @@ test('the page: a route opens from the gallery as a world, with its own palette,
   for (const tab of ['feel', 'lines', 'why', 'test']) assert.match(L.view(d, { world: 't_started', wtab: tab }), new RegExp(`data-wtab="${tab}" aria-pressed="true"`))
 })
 
+test('the world Booth is not a route: its state attribute never matches the Greenlight step’s [data-open] lookup (UAT 2026-12-11/12, #99, #74, #11)', () => {
+  const d = doc()
+  for (const tab of ['feel', 'lines', 'why', 'test']) {
+    const page = L.view(d, { world: 't_started', wtab: tab })
+    const aside = /<aside class="ib-booth"[^>]*>/.exec(page)?.[0] ?? ''
+    assert.ok(aside, `the Booth is drawn on the ${tab} tab`)
+    assert.doesNotMatch(aside, /data-open=/, 'the Booth itself would swallow every click inside it as “open route yes”')
+    assert.match(aside, /data-shown="yes"/)
+  }
+  assert.match(L.view(d, { world: 't_started', booth: false }), /<aside class="ib-booth"[^>]*data-shown="no"/)
+  assert.match(html, /\.ib-booth\[data-shown="no"\]\{display:none\}/, 'its CSS follows the new name')
+  // the route rows on the gallery still open their world on a click
+  assert.match(L.view(d, {}), /class="pic" role="button" tabindex="0" data-open="t_/)
+})
+
+test('the board’s posters say the lead line the person picked, not the dials’ corner (UAT 2026-12-11, #11)', () => {
+  const d = doc(), t = routeOf(d), line = t.world.lines[1]
+  assert.ok(line && !Object.values(t.world.headlines).includes(line), 'the fixture’s second line is no corner’s line')
+  assert.ok(!text(L.view(d, {})).includes(line), 'before a lead, the gallery shows the corner')
+  const d2 = apply(d, W.act(d, {}, { a: 'lead', id: t.id, line }, ENV)!)
+  const gallery = L.view(d2, {})
+  const row = gallery.slice(gallery.indexOf(`data-gcard="${t.id}"`)); const poster = row.slice(0, row.indexOf('</article>'))
+  assert.ok(text(poster).includes(line), 'the Greenlight row’s poster shows the lead line')
+})
+
 test('rules on the page: the two faces only, no prices, rank only (never tier, score or the blind total), no leaked text', () => {
   const d = doc()
   for (const id of W.order(d).map(t => t.id)) for (const ui of [{ world: id }, { world: id, wview: 'wall' }, { world: id, wtab: 'lines' }, { world: id, wtab: 'why' }, { world: id, wtab: 'test' }]) {
