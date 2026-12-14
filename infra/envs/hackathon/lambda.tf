@@ -98,7 +98,7 @@ data "aws_iam_policy_document" "relay" {
     actions   = ["lambda:InvokeFunction"]
     resources = [aws_lambda_function.stitch.arn, "${aws_lambda_function.stitch.arn}:*"]
   }
-  # The director may call Claude on Bedrock instead of with ANTHROPIC_API_KEY.
+  # The director calls Claude on Bedrock with this role (NAPKIN_MODEL_API = "bedrock"); there is no Anthropic key.
   statement {
     sid     = "ClaudeOnBedrock"
     actions = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]

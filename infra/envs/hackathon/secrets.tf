@@ -11,7 +11,8 @@
 # them at most every 5 minutes on a warm instance, so a put takes effect within 5 minutes.
 
 locals {
-  secret_names = ["RUNWAY_API_KEY", "ANTHROPIC_API_KEY", "TOKEN_SECRET", "SERVICE_KEY"]
+  # No ANTHROPIC_API_KEY: the director calls Claude on Bedrock with the relay role (NAPKIN_MODEL_API, lambda.tf).
+  secret_names = ["RUNWAY_API_KEY", "TOKEN_SECRET", "SERVICE_KEY"]
 }
 
 resource "aws_secretsmanager_secret" "relay" {
