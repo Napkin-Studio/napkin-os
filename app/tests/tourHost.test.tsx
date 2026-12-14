@@ -128,9 +128,18 @@ test('the element is not on screen: the picture with the mock’s highlight scal
   assert.match(small, /data-testid="tour-spot"[^>]*style="left:71px;top:279px;width:585px;height:170px"/)
 })
 
-test('a picture that is not in STILLS is a plain panel naming the screen; a step with no still is just dimmed', () => {
+test('a picture is hidden, with its highlight, until it loads; the dim stays meanwhile', () => {
+  const s = html({ state: at([{ t: 'quick', tour: 'brief' }, { t: 'next' }]), live: null })
+  assert.match(s, /data-pic="loading"/)
+  assert.match(s, /data-testid="tour-picture" data-loading="true"/)
+  assert.doesNotMatch(s, /class="tour-dim" data-clear/)
+})
+
+test('a picture that is not in STILLS covers nothing: the page stays, dimmed, with the bubble in the middle; a step with no still is just dimmed', () => {
   const noStill = html({ state: at([{ t: 'quick', tour: 'brief' }, { t: 'next' }]), live: null, stills: {} })
-  assert.match(noStill, /class="tour-panel" role="img" aria-label="two"/)
+  assert.doesNotMatch(noStill, /tour-picture|tour-panel|tour-spot/)
+  assert.match(noStill, /class="tour-dim"/)
+  assert.match(noStill, /data-side="center"/)
   const none = html({ state: at([{ t: 'quick', tour: 'brief' }, { t: 'next' }, { t: 'next' }]), live: null })
   assert.doesNotMatch(none, /tour-picture/)
   assert.doesNotMatch(none, /tour-spot/)

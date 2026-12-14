@@ -19,8 +19,6 @@ export interface OverlayProps {
   live: Live
   /** The picture for this step, when there is one in STILLS. */
   still?: Still
-  /** The name of the screen, when STILLS has none. */
-  stillKey?: string
   viewport: Size
   onNext: () => void
   onBack: () => void
@@ -38,29 +36,35 @@ export function Spot({ rect, round, pro, onNext }: { rect: Rect; round?: boolean
   )
 }
 
-/** The step's picture at its place on the view, with a plain panel naming the screen when there is none. */
-export function Picture({ still, name, viewport, children }: { still?: Still; name: string; viewport: Size; children?: React.ReactNode }) {
-  const [broken, setBroken] = useState(false)
+/**
+ * The step's picture at its place on the view. It stays hidden until it has loaded; one that fails is dropped by the
+ * Overlay, so a missing picture never covers the page with an empty box.
+ */
+export function Picture({ still, viewport, loading, onLoad, onError }: {
+  still: Still; viewport: Size; loading?: boolean; onLoad?: () => void; onError?: () => void
+}) {
   const box = stillBox(viewport)
-  const alt = still?.alt ?? name
   return (
-    <div className="tour-picture" data-testid="tour-picture" style={{ left: box.x, top: box.y, width: box.w, height: box.h }}>
-      {still && !broken
-        ? <img src={still.src} alt={alt} draggable={false} onError={() => setBroken(true)} />
-        : <div className="tour-panel" role="img" aria-label={alt}><span>{alt}</span></div>}
-      {children}
+    <div className="tour-picture" data-testid="tour-picture" data-loading={loading || undefined}
+      style={{ left: box.x, top: box.y, width: box.w, height: box.h }}>
+      <img src={still.src} alt={still.alt} draggable={false} onLoad={onLoad} onError={onError} />
     </div>
   )
 }
 
-export function Overlay({ view, live, still, stillKey, viewport, onNext, onBack, onSkip }: OverlayProps) {
+export function Overlay({ view, live, still, viewport, onNext, onBack, onSkip }: OverlayProps) {
   const { step } = view
   const rootRef = useRef<HTMLDivElement>(null)
   const bubbleRef = useRef<HTMLDivElement>(null)
   const nextRef = useRef<HTMLButtonElement>(null)
   const [size, setSize] = useState<Size>(DEFAULT_BUBBLE)
   const shown = live === 'pending' ? 'pending' : live === null ? 'picture' : 'live'
-  const hasPicture = shown === 'picture' && !!step.still
+  // The picture: shown once it has loaded, hidden while it loads, and dropped when it fails (or there is none), so the
+  // step is then the dimmed page with the bubble in the middle.
+  const src = shown === 'picture' && step.still ? still?.src : undefined
+  const [pic, setPic] = useState<{ src: string; ok: boolean } | null>(null)
+  const status = !src ? 'none' : pic?.src === src ? (pic.ok ? 'ok' : 'gone') : 'loading'
+  const hasPicture = status === 'ok' || status === 'loading'
   // Where the highlight is, in view pixels.
   const rect: Rect | null = shown === 'live' ? (live as Rect)
     : hasPicture && step.r ? scaleRect(step.r, stillBox(viewport)) : null
@@ -81,10 +85,14 @@ export function Overlay({ view, live, still, stillKey, viewport, onNext, onBack,
     ? placeOnStill(step.r, step.b, bw, viewport, bubble)
     : place(shown === 'live' ? (live as Rect) : null, viewport, bubble)
 
-  const spotOn = rect !== null
+  // While the picture loads its highlight is hidden too, so the dim stays.
+  const spotOn = rect !== null && status !== 'loading'
   return (
-    <div ref={rootRef} className="tour-root" data-tour-root data-testid="tour-overlay">
-      {hasPicture && <Picture still={still} name={stillKey ?? step.title} viewport={viewport} />}
+    <div ref={rootRef} className="tour-root" data-tour-root data-testid="tour-overlay" data-pic={status === 'loading' ? 'loading' : undefined}>
+      {hasPicture && still && src && (
+        <Picture key={src} still={still} viewport={viewport} loading={status === 'loading'}
+          onLoad={() => setPic({ src, ok: true })} onError={() => setPic({ src, ok: false })} />
+      )}
       <div className="tour-dim" data-clear={spotOn || undefined} />
       {rect && <Spot rect={rect} round={step.round} pro={view.pro} onNext={onNext} />}
       <div ref={bubbleRef} role="dialog" aria-modal="true" aria-labelledby="tour-bubble-h" aria-describedby="tour-bubble-p"

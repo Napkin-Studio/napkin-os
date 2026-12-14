@@ -64,7 +64,7 @@ export function TourView({ here, tours, content, stills, on, state, done, live, 
       {state.mode === 'intro' && tour && <IntroCard tour={tour} onQuick={h.onQuick} onPro={h.onPro} onSkip={h.onSkip} />}
       {view && st?.card && <WelcomeCard label={view.label} title={st.title} text={st.text} onNext={h.onNext} onSkip={h.onSkip} />}
       {view && st && !st.card && (
-        <Overlay view={view} live={st.target ? live : null} still={st.still ? stills[st.still] : undefined} stillKey={st.still}
+        <Overlay view={view} live={st.target ? live : null} still={st.still ? stills[st.still] : undefined}
           viewport={viewport} onNext={h.onNext} onBack={h.onBack} onSkip={h.onSkip} />
       )}
       {state.mode === 'end' && tour && <EndCard tour={tour} onPro={h.onPro} onClose={h.onCloseEnd} />}
