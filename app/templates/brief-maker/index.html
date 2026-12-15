@@ -4738,13 +4738,6 @@
         toast('Not exported: this browser could not lay the sheet out on its pages. Try again, or use Text-only PDF.');
         return null;
       }
-      // The page rule holds for every sheet: one that two pages cannot hold is not printed long. The text-only
-      // PDF is the agency's, with Internal only parts in it, so a client copy is never offered it.
-      if(style!=='plain'&&style!=='grid'&&kind==='pdf'&&SHEET_OVER.length){
-        var say='Not exported: this brief is too long for two pages, even in small type. Shorten '+listWords(SHEET_OVER)+(docLocked()?' (unlock the brief first)':'')+', then download again.';
-        if(style==='client'){ toast(say); return null; }
-        return exportAsk(say, [['plain', 'Text-only PDF instead'], ['cancel', 'Cancel']]).then(function(c){ return c==='plain'?runExport(kind, 'plain'):null; });
-      }
       if(style==='grid'&&LAST_GRID_OVERFLOW.length){
         // Too full with no part over its limit: the sheet steps its type down once, before anyone is asked to rewrite.
         if(!tight&&!LAST_GRID_WARNINGS.length) return runExport(kind, style, retried, LAST_GRID_OVERFLOW.slice(), rejected);
@@ -4762,15 +4755,18 @@
               .then(function(more){ return runExport(kind, style, true, tight, rejected.concat((more||[]).filter(function(l){ return rejected.indexOf(l)===-1; }))); });
           });
         }
-        toast('Not exported: sheet '+LAST_GRID_OVERFLOW[0]+' is too full. Shorten '+(names||'its parts')+' and export again.');
-        return null;
+        // A download always arrives (owner, 2026-12-15): a grid too full to print whole gives way to the Brief PDF.
+        return runExport(kind, undefined, false, undefined, rejected).then(function(v){
+          toast('The grid is too full for this brief, so this is the Brief PDF. To use the grid, shorten '+(names||'its parts')+'.'); return v; });
       }
       if(style==='grid'&&LAST_GRID_WARNINGS.length) toast('Printed smaller to fit its box: '+LAST_GRID_WARNINGS.map(function(w){ return w.label.toLowerCase(); }).join(', ')+'.');
       var base=(get('project_name')||'brief').replace(/[^\w.-]+/g,'-')+(style==='client'?'-client-copy':style==='grid'?'-grid':'');
       if(style==='grid'&&GRID_UNCHECKED) toast('Exported without the fit check: look over both sheets before you send them.');
       return exportWithWatchdog(kind,base,html).then(function(res){
         if(res&&res.ok===false) exportFailed(kind, style, res);
-        else if(rejected.length) toast(notApprovedWords(rejected)); });
+        else if(rejected.length) toast(notApprovedWords(rejected));
+        // A long brief is still put out, on the pages it needs, and the person hears which parts make it long (owner, 2026-12-15).
+        else if(kind==='pdf'&&style!=='plain'&&style!=='grid'&&SHEET_OVER.length) toast('Downloaded, but longer than two pages. To bring it down, shorten '+listWords(SHEET_OVER)+'.'); });
     }).catch(function(e){ toast('Export failed: '+e); });
   }
   // The host answers an export once the file is made. If it never does (the server's PDF renderer hung) or says no, the page
@@ -6237,6 +6233,12 @@
       cur.push({id:b.id, parts:rest, cont:lo>-1e9, head:false});
     }
     arr(blocks).forEach(function(b){
+      // o.fill: the row starts in the room left and carries on, when at least one piece of it fits there.
+      if(o.fill&&cur.length&&b.bottom-shift>limit&&b.cells){
+        var feet=[]; Object.keys(b.cells).forEach(function(k){ b.cells[k].forEach(function(p){ feet.push(p[1]); }); });
+        var under=b.bottom-Math.max.apply(null, feet);   // the space split keeps under a slice
+        if(feet.some(function(y){ return y+under-shift<=limit; })){ cur.push(b); split(b); return; }
+      }
       if(cur.length&&b.bottom-shift>limit){
         // A heading never ends a page: it moves on with the row it heads.
         var carry=[]; while(cur.length&&cur[cur.length-1].head) carry.unshift(cur.pop());
@@ -6290,7 +6292,7 @@
         :lines?'<div class="val"'+sa+'>'+items.map(function(x){ return '<p>'+esc(x)+'</p>'; }).join('')+mk+'</div>'
         :bul?'<div class="val"'+sa+'><ul>'+items.map(function(x){ return '<li>'+esc(x)+'</li>'; }).join('')+'</ul>'+mk+'</div>'
         :'<div class="val'+(kd==='statement'?' spp':'')+'"'+sa+'>'+esc(text)+mk+'</div>';
-      return '<div class="row k-'+kd+toneClass(c.tone)+(conf?' conf':'')+(ends[c.row]===c.col+c.w-1?' endfree':'')+(c.row===headRow+1?' afterhead':'')+(c.row===ctx.cells.filter(function(x){ return !x.head; }).reduce(function(m,x){ return Math.min(m,x.row); },1e9)?' r1':'')+'"'+r+' style="'+at+';--w:'+c.w+'" data-k="'+esc(f.key)+'">'
+      return '<div class="row k-'+kd+(kd==='cell'&&c.w<=6?' slim':'')+toneClass(c.tone)+(conf?' conf':'')+(ends[c.row]===c.col+c.w-1?' endfree':'')+(c.row===headRow+1?' afterhead':'')+(c.row===ctx.cells.filter(function(x){ return !x.head; }).reduce(function(m,x){ return Math.min(m,x.row); },1e9)?' r1':'')+'"'+r+' style="'+at+';--w:'+c.w+'" data-k="'+esc(f.key)+'">'
         +'<div class="lab"><span>'+esc(headOf(f)+(more?' (continued)':''))+'</span>'+(conf?' <span class="conftag">Confidential</span>':'')+(intl?' <span class="conftag">Internal only</span>':'')+'</div>'+val+'</div>';
     }).join('')+gaps.filter(function(g){ return map[g.row]; }).map(function(g){
       return '<div class="rowfree" aria-hidden="true" data-r="'+g.row+'" style="grid-column:'+g.col+' / span '+g.w+';grid-row:'+map[g.row]+'"></div>';
@@ -6312,11 +6314,11 @@
     var head='<header class="b-cover"><div class="b-ident"><span class="b-logos">'+tiles.join('<i class="b-x"></i>')+'</span><span class="b-iname">'+esc(ctx.names||ctx.client||'')+'</span><span class="b-ikind">Brief</span></div>'
       +'<div class="eyebrow-row"><span class="skick">Creative brief'+(ctx.copy==='client'?' · client copy':'')+'</span><span>'+esc(ctx.meta||'')+'</span></div>'
       +'<h2 class="proj'+(ctx.derived?' derived':'')+'">'+esc(ctx.project||'Untitled campaign')+'</h2></header>';
-    var boards=arr(ctx.boards).length?'<div class="pblk" data-b="boards"><div class="sechead">Your pictures</div><div class="boards on">'+ctx.boards.map(function(b){
-      return '<div class="board">'+(dataImage(b.src)?'<img src="'+esc(dataImage(b.src))+'" alt="" />':'<div class="doc">'+IC.doc+'</div>')+'<div class="nm">'+esc(b.label)+'</div></div>'; }).join('')+'</div></div>':'';
+    function picsOf(list){ return list.length?'<div class="pblk" data-b="boards"><div class="sechead">Your pictures</div><div class="boards on">'+list.map(function(b){
+      return '<div class="board">'+(dataImage(b.src)?'<img src="'+esc(dataImage(b.src))+'" alt="" />':'<div class="doc">'+IC.doc+'</div>')+'<div class="nm">'+esc(b.label)+'</div></div>'; }).join('')+'</div></div>':''; }
+    var boards=ctx.backs?'':picsOf(arr(ctx.boards));   // with back pages, the pictures print there
     // What prints behind the content pages (sheetBacks): open questions, pictures, sources.
     var backs=ctx.backs||arr(ctx.sources).filter(function(s){ return arr(s).length; }).map(function(s){ return {notes:s}; });
-    var pics=boards; if(ctx.backs) boards='';
     var total=(pages?pages.length:1)+backs.length, listed=false;
     function foot(n){ return '<div class="pfoot"><span>'+esc(ctx.foot||'')+'</span><span>'+n+' of '+total+'</span></div>'; }
     var body;
@@ -6328,7 +6330,7 @@
     }).join('')+backs.map(function(b, j){
       var q=b.q?'<div class="pgrid">'+sheetCells(ctx.backCells, ctx, null, {1:{parts:{open_questions:b.q}, cont:b.q[0]>0}})+'</div>':'', src='';
       if(arr(b.notes).length){ src='<div class="sechead">Sources'+(listed?' (continued)':'')+'</div><div class="srcs">'+exportSourcesList({notes:b.notes})+'</div>'; listed=true; }
-      return '<div class="'+cls+' appx'+bacc+'>'+q+(b.boards?pics:'')+src+foot(pages.length+j+1)+'</div>';
+      return '<div class="'+cls+' appx'+bacc+'>'+q+(b.boards?picsOf(ctx.boards.slice(b.boards[0], b.boards[1])):'')+src+foot(pages.length+j+1)+'</div>';
     }).join('');
     // NB: keep closing tags escaped so the host's injectors never mistake these literals for the real ones.
     return '<!DOCTYPE html><html lang="en" data-color-scheme="light"><head><meta charset="UTF-8">'+EXPORT_CSP+'<title>'+esc(ctx.project||'Creative brief')+'</title>'
@@ -6354,15 +6356,23 @@
     +".sheet.a4.page.fit{padding:var(--pt) var(--ps) var(--pb)}.sheet.a4.page.fit .pfoot{left:var(--ps);right:var(--ps);bottom:20px}"
     +".sheet.a4.page.fit .b-cover{padding-bottom:10px;margin-bottom:4px}"
     +".sheet.a4.page.fit.cover-band .b-cover{margin:calc(-1*var(--pt)) calc(-1*var(--ps)) 8px;padding:22px var(--ps)}"
-    +".sheet.a4.page.fit .pgrid > .row{padding-top:var(--pp);padding-bottom:var(--pp)}"
+    +".sheet.a4.page.fit .pgrid > .row{--px:10px;padding:var(--pp) var(--px)}"
+    +".sheet.a4.page.fit.frame-boxed .pgrid > .row{--px:14px}.sheet.a4.page.fit .pgrid > .row.tone-tint,.sheet.a4.page.fit .pgrid > .row.tone-inverse{--px:16px}"
     +".sheet.a4.page.fit .pgrid > .row .lab{margin-bottom:3px}"
-    +".sheet.a4.page.fit.head-tab .pgrid > .row{padding-top:calc(24px + var(--pp))}"
+    // A tab heading sits in the flow here, so one that wraps pushes its words down and never covers them.
+    +".sheet.a4.page.fit.head-tab .pgrid > .row{padding-top:0}.sheet.a4.page.fit.head-tab .pgrid > .row .lab{margin-bottom:4px;align-items:flex-start}"
+    +".sheet.a4.page.fit.head-tab .pgrid > .row .lab > span:first-child{position:static;display:inline-block;margin-left:calc(-1*var(--px));padding:3px 8px;font-size:9.5px}"
+    +".sheet.a4.page.fit.head-tab .pgrid > .row.k-cell{grid-template-columns:118px minmax(0,1fr);align-items:start}.sheet.a4.page.fit.head-tab .pgrid > .row.k-cell > .val{margin-top:3px}"
+    // A Field too narrow for its name beside its words (sheetCells: slim) puts the name above them.
+    +".sheet.a4.page .pgrid > .row.k-cell.slim{display:block}.sheet.a4.page .pgrid > .row.k-cell.slim .lab{margin-bottom:3px}"
+    +".sheet.a4.page .pgrid > .row .val{overflow-wrap:anywhere}"
     +".sheet.a4.page.fit .pgrid > .row .val{font-size:var(--pf);line-height:1.4;max-width:none;margin-top:0;margin-bottom:0}"
     +".sheet.a4.page.fit .pgrid > .row .val li{margin:1px 0}"
     +".sheet.a4.page.fit .pgrid > .row.k-callout .val{font-size:calc(var(--pf) + 3px);line-height:1.3}"
     +".sheet.a4.page.fit .pgrid > .row.k-statement .val,.sheet.a4.page.fit .val.spp{font-size:var(--ph)!important}"
     // The smallest steps win over a size a person set on a part: two pages come first.
     +".sheet.a4.page.fitx .pgrid > .row:not(.k-statement):not(.k-callout) .val{font-size:var(--pf)!important}"
+    +".sheet.a4.page.fitx .pgrid > .row.k-callout .val{font-size:calc(var(--pf) + 3px)!important}"
     +".sheet.a4.page.fit.appx .srcs ol{font-size:var(--pf);line-height:1.4}.sheet.a4.page.fit.appx .srcs li{margin:2px 0}";
   // The page's own styles, which the printed sheet is drawn with (the probe that measures it is in this page).
   function pageCss(){ return [].map.call(document.querySelectorAll('head style:not(#sheetCss)'), function(s){ return s.textContent; }).join('\n'); }
@@ -6441,9 +6451,9 @@
     {f:12,h:21,p:7,t:36,s:44,b:48}, {f:11.5,h:20,p:6,t:36,s:44,b:48,force:1}, {f:11,h:19,p:5,t:36,s:44,b:48,force:1}];
   var BACK_STEPS=[{f:12,h:20,p:8,t:40,s:48,b:50}, {f:11,h:19,p:7,t:36,s:44,b:48,force:1}, {f:10,h:18,p:5,t:36,s:44,b:48,force:1}, {f:9,h:17,p:4,t:36,s:44,b:48,force:1}];
   function fitVars(s){ return s?'--pf:'+s.f+'px;--ph:'+s.h+'px;--pp:'+s.p+'px;--pt:'+s.t+'px;--ps:'+s.s+'px;--pb:'+s.b+'px':''; }
-  function fitBox(s){ return s?{h:A4.h, top:s.t, bottom:s.b}:A4; }
+  function fitBox(s, fill){ return s?{h:A4.h, top:s.t, bottom:s.b+(fill?14:0), fill:!!fill}:A4; }
   // The same parts in the same order, in less room: a part alone on its row that would sit beside the next
-  // one alone does, and a row's columns go to the parts with the most words. size(key) -> the part's characters,
+  // one alone does, and a row's columns go to the parts with the most words. size(item) -> the part's characters, more for a kind set large,
   // wide(item) -> true for a part that keeps a row to itself. For the print only: the layout on screen stays.
   function sheetPack(items, size, wide){
     var rows=[];
@@ -6453,17 +6463,18 @@
       else rows.push(row);
     });
     rows.forEach(function(row){
-      if(row.length<2) return;
+      if(row.length<2){ row[0].w=GRID_COLS; return; }
       row.forEach(function(p){ p.w=MIN_W; });
       for(var left=GRID_COLS-MIN_W*row.length; left>0; left--){
-        var t=0; row.forEach(function(p, n){ if(size(p.key)/p.w>size(row[t].key)/row[t].w) t=n; });
+        var t=0; row.forEach(function(p, n){ if(size(p)/p.w>size(row[t])/row[t].w) t=n; });
         row[t].w++;
       }
     });
     return fromRows(rows);
   }
   // Fit ctx's cells to the page rule. -> Promise<{pages, over}> with ctx.cells and ctx.fit set to what fits
-  // (over: not even the smallest size holds two pages), or null when the sheet could not be measured.
+  // (over: not even the smallest size holds two pages, so it is the size that takes the fewest pages, at its
+  // largest), or null when the sheet could not be measured.
   function sheetFit(ctx, wait){
     ctx.backCells=[]; ctx.backs=[];
     var main=ctx.items.filter(function(it){
@@ -6471,17 +6482,23 @@
       if(hasVal(copyVal(it.key, ctx.get(it.key), ctx.copy))) ctx.backCells=[withLook({key:it.key, sec:it.sec, col:1, row:1, w:GRID_COLS, h:1, order:0}, it)];
       return false;
     });
-    var size=function(k){ return String([].concat(copyVal(k, ctx.get(k), ctx.copy)||'').join(' ')).length; };
+    var KIND_ROOM={statement:2.5, callout:1.4, cell:1.3};
+    var size=function(it){ var f=ctx.fieldOf(it.key); return String([].concat(copyVal(it.key, ctx.get(it.key), ctx.copy)||'').join(' ')).length*(f&&KIND_ROOM[kindOf(f, it.as)]||1); };
     var wide=function(it){ var f=ctx.fieldOf(it.key), kd=f?kindOf(f, it.as):'cell'; return kd==='cell'||kd==='statement'||kd==='callout'||it.key==='job'; };
     var asIs=layoutPack(main), packed=layoutPack(sheetPack(main, size, wide)), tries=[];
     FIT_STEPS.forEach(function(s){ tries.push({fit:s, cells:asIs}); if(s) tries.push({fit:s, cells:packed}); });
+    // Last, before a third page: a row may carry on over the fold, labelled (continued).
+    FIT_STEPS.slice(-3).forEach(function(s){ tries.push({fit:s, cells:packed, fill:true}); });
+    var best=null;
+    function use(t, pages, over){ ctx.fit=t.fit; ctx.cells=t.cells; return {pages:pages, over:over}; }
     function go(i){
-      ctx.fit=tries[i].fit; ctx.cells=tries[i].cells;
+      var t=tries[i]; use(t);
       return sheetMeasure(sheetDoc(ctx, null), wait).then(function(blocks){
         if(!blocks) return null;
-        var pages=sheetPaginate(blocks, fitBox(ctx.fit));
-        if(pages.length<=sheetPages()) return {pages:pages, over:false};
-        return i+1<tries.length?go(i+1):{pages:pages, over:true};
+        var pages=sheetPaginate(blocks, fitBox(t.fit, t.fill));
+        if(pages.length<=sheetPages()) return use(t, pages, false);
+        if(!best||pages.length<best.pages.length) best={t:t, pages:pages};
+        return i+1<tries.length?go(i+1):use(best.t, best.pages, true);
       });
     }
     return go(0);
@@ -6495,10 +6512,10 @@
   // What prints behind the content pages: one page where it fits at a readable size, else as many as it takes.
   // Sources and questions are never cut to fit: they are the brief's evidence. Sets ctx.backs and ctx.backFit.
   function sheetBacks(ctx, notes, wait){
-    var qs=ctx.backCells.length?sentencesOf(copyVal('open_questions', ctx.get('open_questions'), ctx.copy)):[], pics=arr(ctx.boards).length>0;
+    var PICS=20, qs=ctx.backCells.length?sentencesOf(copyVal('open_questions', ctx.get('open_questions'), ctx.copy)):[], pics=arr(ctx.boards).length;
     ctx.backs=[];
     if(!qs.length&&!pics&&!notes.length) return Promise.resolve(true);
-    ctx.backs=[{q:qs.length?[0, qs.length]:null, boards:pics, notes:notes}];
+    ctx.backs=[{q:qs.length?[0, qs.length]:null, boards:pics?[0, pics]:null, notes:notes}];
     function go(i){
       ctx.backFit=BACK_STEPS[i];
       return sheetMeasure(sheetDoc(ctx, []), wait, backHeight).then(function(h){
@@ -6507,7 +6524,7 @@
         if(i+1<BACK_STEPS.length) return go(i+1);
         ctx.backFit=BACK_STEPS[0]; ctx.backs=[];
         var at=0; gridChunks(qs, function(q){ return Math.ceil(q.length/95)+0.4; }, 44).forEach(function(c){ if(c.length) ctx.backs.push({q:[at, at+=c.length]}); });
-        if(pics) ctx.backs.push({boards:true});
+        for(var n=0; n<pics; n+=PICS) ctx.backs.push({boards:[n, Math.min(pics, n+PICS)]});
         gridChunks(notes, sourceLines, 44).forEach(function(c){ if(c.length) ctx.backs.push({notes:c}); });
         return true;
       });
@@ -6547,7 +6564,7 @@
   // A grid row's place on the screen once the guides are in: each page break takes a row of its own.
   function guideRow(r){ var n=0; for(var k in SHEET_BREAKS.starts) if(+k<=r) n++; return r+n; }
   // The printable sheet: -> Promise<html>. Pictures and logos travel inside it; marks and sources from the chain.
-  // SHEET_OVER: the longest parts of a sheet that two pages could not hold ([] when it fitted); runExport stops on it.
+  // SHEET_OVER: the longest parts of a sheet that two pages could not hold ([] when it fitted); runExport names them.
   var LAST_SHEET_PAGES=null, SHEET_OVER=[];
   function buildSheetExportHTML(copy){
     LAST_SHEET_PAGES=null; SHEET_OVER=[];

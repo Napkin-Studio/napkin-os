@@ -1895,9 +1895,9 @@ assert.doesNotMatch(fn(BM, 'gridOverflow'), /iframe|contentDocument/)
   assert.match(run, /LAST_GRID_OVERFLOW\.length/)
   assert.match(run, /Rewrite this part in at most '\+gridLimit\(k\)\+' words/)
   assert.match(run, /!retried&&long\.length/)
-  assert.match(run, /Not exported: sheet '\+LAST_GRID_OVERFLOW\[0\]\+' is too full\./)
-  // the guard returns before exportDoc is called
-  assert.ok(run.indexOf('Not exported: sheet') < run.indexOf('exportWithWatchdog'))
+  // a grid that still cannot hold the brief is never printed cut: the Brief PDF goes out in its place (owner, 2026-12-15)
+  assert.doesNotMatch(run, /Not exported: sheet/)
+  assert.ok(run.indexOf('return runExport(kind, undefined, false, undefined, rejected)') < run.indexOf('exportWithWatchdog'))
 })
 
 // The real render: every box at its limit, drawn in headless Chrome, and the room left above each footer. Off unless
@@ -2013,6 +2013,7 @@ test('the export tries the tight step once, writes with it, and fails only if th
   const env = {
     exportAsk: (words: string) => { asked.push(words); return Promise.resolve(answer) },
     toast: (m: string) => toasts.push(m), listWords: listJoin, gridLimit: (k: string) => (k === 'job' ? 30 : 0), gridLongest: () => [{ key: 'insight', label: 'The insight', words: 40 }],
+    SHEET_OVER: [],
     LAST_GRID_OVERFLOW: OVER, LAST_GRID_WARNINGS: WARN, docLocked: () => false, noMiddleware: () => false, WRITER_: 'The Brief agent', get: () => 'p',
     buildExportHTML: (_style: string, tight?: number[]) => {
       built.push(tight)
@@ -2032,14 +2033,14 @@ test('the export tries the tight step once, writes with it, and fails only if th
   assert.deepEqual(filled, [], 'no rewrite for a sheet that only needed a step')
   assert.deepEqual(asked, [], 'and nothing to ask')
   assert.ok(!toasts.some(t => /Not exported/.test(t)))
-  // still too full after the step: it goes on to the old retry once, then stops naming the sheet, never looping
+  // still too full after the step: it goes on to the old retry once, then the Brief PDF goes out instead, never looping
   built.length = 0; exported.length = 0; toasts.length = 0; stillOver = true
   await run.runExport('pdf', 'grid')
-  assert.deepEqual(exported, [])
+  assert.equal(exported.length, 1, 'a download always arrives')
   assert.equal(asked.length, 1, 'the person is asked first')
   assert.match(asked[0], /^Sheet 1 is too full: the insight runs long\. The Brief agent can shorten it to fit; that changes the brief\./)
   assert.equal(filled.length, 1, 'the Brief agent tightens the longest parts once')
-  assert.ok(toasts.some(t => /Not exported: sheet 1 is too full\./.test(t)))
+  assert.match(toasts[toasts.length - 1], /^The grid is too full for this brief, so this is the Brief PDF\./)
   assert.ok(built.length <= 6, 'a bounded number of renders')
   // Cancel: nothing is written and nothing goes out, and the person is told so
   built.length = 0; exported.length = 0; toasts.length = 0; filled.length = 0; asked.length = 0; answer = 'cancel'
@@ -2067,6 +2068,7 @@ test('the real overflow decision: a sheet with no part over its limit is redrawn
     const env = {
       arr, esc, EXPORT_CSP: '', GRID_MEDIA_ROW: false, hasVal, toast: (m: string) => toasts.push(m), listWords: listJoin, WRITER_: 'The Brief agent',
       inlineLogos: () => Promise.resolve([]), confList: () => [],
+      SHEET_OVER: [], buildSheetExportHTML: () => Promise.resolve('<sheet/>'),
       LAST_GRID_WARNINGS: [] as unknown[], LAST_GRID_OVERFLOW: [] as number[], docLocked: () => false, noMiddleware: () => false,
       get: (k: string) => vals[k], CHAIN: { state: 'ok' }, chainForExport: () => Promise.resolve(), exportCitations: () => ({ marks: {}, notes: [] }), exportParts: () => [],
       exportWithWatchdog: (_k: string, _b: string, html: string) => { exported.push(html); return Promise.resolve({ ok: true }) }, exportFailed: () => {}, GRID_UNCHECKED: false,
@@ -2094,16 +2096,16 @@ test('the real overflow decision: a sheet with no part over its limit is redrawn
   assert.equal((a.exported[0].match(/class="sheet tight"/g) || []).length, 1, 'and only sheet 1')
   assert.deepEqual(a.filled, [], 'no rewrite for a step')
   assert.ok(!a.toasts.some(t => /Not exported|Printed smaller/.test(t)))
-  // 2. still too full when tight: the Brief agent tightens the longest parts once, and then it refuses, naming the sheet
+  // 2. still too full when tight: the Brief agent tightens the longest parts once, and then the Brief PDF goes out in its place
   const b = setup(AT_LIMIT(g), true)
   await b.f.runExport('pdf', 'grid')
-  assert.equal(b.exported.length, 0, 'nothing goes out')
+  assert.equal(b.exported.length, 1, 'a download always arrives')
   assert.equal(b.renders[0], 'plain'); assert.equal(b.renders[1], 'tight', 'the step is tried before the Brief agent is asked')
   assert.equal(b.filled.length, 1, 'then the Brief agent tightens, once')
   assert.ok(b.filled[0].length > 0 && b.toasts.some(t => /The Brief agent is tightening/.test(t)))
-  assert.ok(b.toasts.some(t => /Not exported: sheet 1 is too full\./.test(t)), 'and it stops naming the sheet')
-  assert.ok(b.toasts.indexOf(b.toasts.find(t => /The Brief agent is tightening/.test(t))!) < b.toasts.findIndex(t => /Not exported/.test(t)))
-  assert.ok(b.renders.length <= 4, `bounded: ${b.renders}`)
+  assert.ok(b.toasts.some(t => /so this is the Brief PDF/.test(t)), 'and the person is told which PDF it is')
+  assert.ok(b.toasts.indexOf(b.toasts.find(t => /The Brief agent is tightening/.test(t))!) < b.toasts.findIndex(t => /so this is the Brief PDF/.test(t)))
+  assert.ok(b.renders.length <= 5, `bounded: ${b.renders}`)
   // 3. a part over its limit is the old path: the Brief agent first, no tight step before it
   const c = setup({ ...AT_LIMIT(g), job: words(60) }, false)
   await c.f.runExport('pdf', 'grid')
@@ -3029,7 +3031,7 @@ test('the screen and the PDF are one sheet: one builder, one measure, guides whe
   const build = fn(BM, 'buildSheetExportHTML')
   assert.match(build, /sheetFit\(ctx, 8000\)/)
   assert.match(build, /sheetDoc\(ctx, LAST_SHEET_PAGES\)/)
-  assert.match(fn(BM, 'sheetFit'), /sheetMeasure\(sheetDoc\(ctx, null\), wait\)[\s\S]*sheetPaginate\(blocks, fitBox\(ctx\.fit\)\)/)
+  assert.match(fn(BM, 'sheetFit'), /sheetMeasure\(sheetDoc\(ctx, null\), wait\)[\s\S]*sheetPaginate\(blocks, fitBox\(t\.fit, t\.fill\)\)/)
   assert.match(fn(BM, 'sheetCtx'), /css:pageCss\(\)/)
   assert.match(fn(BM, 'sheetCtx'), /cells:layoutPack\(items\)/, 'the same grid the screen packs')
   assert.match(fn(BM, 'renderStructured'), /packed=layoutPack\(layoutItems\(\)\)/, 'the screen packs it the same way, the layout’s order and widths')
@@ -3820,7 +3822,7 @@ test('a header row shows its whole text, never truncated (owner, 2026-11-10); th
   // The sheet shows the whole text, so the panel never repeats it (owner, 2026-11-11).
   assert.doesNotMatch(fn(BM, 'renderSelPart'), /sp-full/)
   // Print draws the same ruled rows from the same parts (kindOf), with every word and no Version row.
-  assert.match(fn(BM, 'sheetCells'), /'<div class="row k-'\+kd\+toneClass\(c\.tone\)/)
+  assert.match(fn(BM, 'sheetCells'), /'<div class="row k-'\+kd\+\(kd==='cell'&&c\.w<=6\?' slim':''\)\+toneClass\(c\.tone\)/)
   assert.match(fn(BM, 'sheetCells'), /kd=kindOf\(f, c\.as\)/)
   assert.doesNotMatch(fn(BM, 'sheetCells'), /c\.version/)
   // The client copy prints a confidential header part like any other.
@@ -6222,7 +6224,7 @@ test('the Booth note escapes the part key, and the plain export tags an Internal
 
 // ── two pages (features/brief-pdf-two-pages.clan) ───────────────────────────
 
-type FitCtx = { items: { key: string; sec: string; w: number; r: number }[]; cells: Cell[]; fit: { f: number } | null; backFit?: { f: number }; backs: { q?: [number, number] | null; boards?: boolean; notes?: unknown[] }[]; backCells: Cell[]; boards?: unknown[]; copy: string; get(k: string): unknown; fieldOf(k: string): FieldDef }
+type FitCtx = { items: { key: string; sec: string; w: number; r: number }[]; cells: Cell[]; fit: { f: number } | null; backFit?: { f: number }; backs: { q?: [number, number] | null; boards?: [number, number] | null; notes?: unknown[] }[]; backCells: Cell[]; boards?: unknown[]; copy: string; get(k: string): unknown; fieldOf(k: string): FieldDef }
 type Fitter = { sheetFit(c: FitCtx, w: number): Promise<{ pages: unknown[]; over: boolean } | null>; sheetBacks(c: FitCtx, n: unknown[], w: number): Promise<boolean>; sheetPages(): number }
 // A probe whose pages depend on the type size: `holds` says which sizes fit two pages; `low` how far down the back page reaches.
 function fitter(holds: (f: number) => boolean, low: (f: number) => number = () => 100) {
@@ -6247,8 +6249,8 @@ test('the DEFAULT brief PDF and the client copy hold two content pages: the rule
   const vals = { background: 'Sales fell.', open_questions: ['When?'] }
   const c0 = fitCtx(vals); assert.deepEqual((await fitter(() => true).F.sheetFit(c0, 1))!.pages.length, 2); assert.equal(c0.fit, null)
   const c1 = fitCtx(vals); assert.equal((await fitter(f => f <= 12.5).F.sheetFit(c1, 1))!.over, false); assert.equal(c1.fit!.f, 12.5)
-  // Too long at every size: it says so, at no less than the floor.
-  const c2 = fitCtx(vals); assert.equal((await fitter(() => false).F.sheetFit(c2, 1))!.over, true); assert.equal(c2.fit!.f, 11)
+  // Too long at every size: it still prints, at the largest type that takes the fewest pages (here every size takes three).
+  const c2 = fitCtx(vals), long = await fitter(() => false).F.sheetFit(c2, 1); assert.equal(long!.over, true); assert.equal(long!.pages.length, 3); assert.equal(c2.fit, null)
   // Open questions leave the content pages for the back, once.
   assert.ok(!c1.cells.some(c => c.key === 'open_questions')); assert.deepEqual(c1.backCells.map(c => c.key), ['open_questions'])
 })
@@ -6262,30 +6264,36 @@ test('questions, pictures and sources share one back page where they fit, and ru
   await many.F.sheetFit(d, 1); await many.F.sheetBacks(d, notes, 1)
   const cut = d.backs.filter(b => b.q).map(b => b.q!)
   assert.equal(cut[0][0], 0); assert.equal(cut[cut.length - 1][1], 60); cut.slice(1).forEach((q, i) => assert.equal(q[0], cut[i][1], 'no question is skipped or printed twice'))
-  assert.deepEqual(d.backs.flatMap(b => b.notes || []), notes, 'every source prints'); assert.equal(d.backs.filter(b => b.boards).length, 1)
+  assert.deepEqual(d.backs.flatMap(b => b.notes || []), notes, 'every source prints'); assert.deepEqual(d.backs.filter(b => b.boards).map(b => b.boards), [[0, 1]])
   const none = fitCtx({ background: 'x' }); await many.F.sheetFit(none, 1); await many.F.sheetBacks(none, [], 1); assert.deepEqual(none.backs, [], 'nothing to say: no back page')
 })
 
+test('filling the fold: a row starts in the room left and carries on, only when asked to and when a piece fits', () => {
+  const P = longSheet().sheetPaginate, rows: CellBlock[] = [{ id: 1, top: 56, bottom: 800, head: false }, { id: 2, top: 800, bottom: 1276, head: false, cells: { a: pieces(820, 4, 110) } }]
+  assert.deepEqual(P(rows), [[1], [2]], 'by default a row that fits a page moves whole')
+  const out = P(rows, { h: 1123, top: 56, bottom: 64, fill: true })
+  assert.deepEqual(out, [[1, { id: 2, parts: { a: [0, 2] }, cont: false }], [{ id: 2, parts: { a: [2, 4] }, cont: true }]])
+  const low: CellBlock[] = [{ id: 1, top: 56, bottom: 1040, head: false }, { id: 2, top: 1040, bottom: 1300, head: false, cells: { a: pieces(1060, 2, 110) } }]
+  assert.deepEqual(P(low, { h: 1123, top: 56, bottom: 64, fill: true }), [[1], [2]], 'no room for one piece: the row moves whole')
+})
+
 test('the print pairs parts left alone on a row and gives columns to the longer one; the order and the parts stay', () => {
-  const L = lift<{ sheetPack(i: unknown[], s: (k: string) => number, w: (i: { key: string }) => boolean): { key: string; w: number; r: number }[] }>(BM,
+  const L = lift<{ sheetPack(i: unknown[], s: (i: { key: string }) => number, w: (i: { key: string }) => boolean): { key: string; w: number; r: number }[] }>(BM,
     ['sheetPack', 'layoutRows', 'fromRows', 'fitRow', 'partCopy', 'withLook'], { GRID_COLS: 12, MIN_W: 3, ROW_MAX: 4, AS_KINDS: AS, TONES: ['plain', 'tint', 'inverse'] })
   const items = [{ key: 'job', sec: 'S', w: 12, r: 1 }, { key: 'tone', sec: 'S', w: 6, r: 2 }, { key: 'media', sec: 'S', w: 12, r: 3 }, { key: 'a', sec: 'S', w: 4, r: 4 }, { key: 'b', sec: 'S', w: 4, r: 4 }]
-  const out = L.sheetPack(items, k => (({ a: 600, b: 100 }) as Record<string, number>)[k] || 300, i => i.key === 'job')
+  const out = L.sheetPack(items, i => (({ a: 600, b: 100 }) as Record<string, number>)[i.key] || 300, i => i.key === 'job')
   assert.deepEqual(out.map(i => [i.key, i.r, i.w]), [['job', 1, 12], ['tone', 2, 6], ['media', 2, 6], ['a', 3, 9], ['b', 3, 3]])
   assert.equal(items[1].w, 6, 'the layout on screen is not touched')
 })
 
-test('a brief two pages cannot hold is not printed long; a client copy is never offered the agency\u2019s text-only PDF', async () => {
-  let printed = 0, said = '', asked: string[][] = []
+test('a brief two pages cannot hold is still put out, locked or not, and the person hears which parts are long', async () => {
+  const printed: string[] = []; let said = ''
   const env = { SHEET_OVER: ['mandatories', 'background'], LAST_GRID_OVERFLOW: [], LAST_GRID_WARNINGS: [], GRID_UNCHECKED: false, toast: (m: string) => { said = m }, listWords: (a: string[]) => a.join(' and '),
-    docLocked: () => true, get: () => 'x', buildExportHTML: () => Promise.resolve('<html>'), exportAsk: (w: string, c: string[][]) => { said = w; asked = c; return Promise.resolve('cancel') },
-    exportWithWatchdog: () => { printed++; return Promise.resolve({ ok: true }) }, exportFailed: () => {} }
+    docLocked: () => true, get: () => 'x', buildExportHTML: (s?: string) => Promise.resolve(s || 'sheet'), exportAsk: () => { throw new Error('nothing to ask') },
+    exportWithWatchdog: (_k: string, _b: string, h: string) => { printed.push(h); return Promise.resolve({ ok: true }) }, exportFailed: () => {} }
   const R = lift<{ runExport(k: string, s?: string): Promise<unknown> }>(BM, ['runExport'], env)
-  await R.runExport('pdf', 'client')
-  assert.equal(printed, 0); assert.deepEqual(asked, []); assert.match(said, /too long for two pages.*mandatories and background \(unlock the brief first\)/)
-  await R.runExport('pdf')
-  assert.equal(printed, 0); assert.deepEqual(asked.map(c => c[0]), ['plain', 'cancel'])
-  await R.runExport('html'); assert.equal(printed, 1, 'a web page has no pages to hold')
+  for (const s of [undefined, 'client']) { said = ''; await R.runExport('pdf', s); assert.equal(said, 'Downloaded, but longer than two pages. To bring it down, shorten mandatories and background.') }
+  assert.deepEqual(printed, ['sheet', 'client'], 'the client copy stays the client copy')
 })
 
 // ── the December UAT runs (features/uat-dec-research-ideation.clan) ──────────
