@@ -4738,6 +4738,13 @@
         toast('Not exported: this browser could not lay the sheet out on its pages. Try again, or use Text-only PDF.');
         return null;
       }
+      // The page rule holds for every sheet: one that two pages cannot hold is not printed long. The text-only
+      // PDF is the agency's, with Internal only parts in it, so a client copy is never offered it.
+      if(style!=='plain'&&style!=='grid'&&kind==='pdf'&&SHEET_OVER.length){
+        var say='Not exported: this brief is too long for two pages, even in small type. Shorten '+listWords(SHEET_OVER)+(docLocked()?' (unlock the brief first)':'')+', then download again.';
+        if(style==='client'){ toast(say); return null; }
+        return exportAsk(say, [['plain', 'Text-only PDF instead'], ['cancel', 'Cancel']]).then(function(c){ return c==='plain'?runExport(kind, 'plain'):null; });
+      }
       if(style==='grid'&&LAST_GRID_OVERFLOW.length){
         // Too full with no part over its limit: the sheet steps its type down once, before anyone is asked to rewrite.
         if(!tight&&!LAST_GRID_WARNINGS.length) return runExport(kind, style, retried, LAST_GRID_OVERFLOW.slice(), rejected);
@@ -5899,7 +5906,7 @@
     // Download PDF, the client copy its Send the client copy, the rest its Other formats), the commands into ⋯
     // (`action`). Reopen a part… is the side tab's own (#reopenBtn, the same handler, shown in the same state), so the
     // bar no longer repeats it. The exports and their words are features/brief-lost-drafts (WP06): five, no HTML variants.
-    var items=[{kind:'run', working:draftLive()}, {kind:'export', id:'pdf', label:'Brief PDF', primary:true, title:'The page as it prints, on A4'}];
+    var items=[{kind:'run', working:draftLive()}, {kind:'export', id:'pdf', label:'Brief PDF', primary:true, title:'Two A4 pages, with open questions and sources behind'}];
     // stays: the first press only arms it, so the menu holding it stays open and shows 'Click again to redraft' (A7)
     if(!A) items.push({kind:'action', id:'redraft', label:REDRAFT_ARMED?'Click again to redraft':'Draft it again', stays:!REDRAFT_ARMED, disabled:draftLive(), title:'Run every agent again on the same ask. Parts you wrote yourself are kept, with a suggestion beside them.'});
     if(A&&!re) items.push({kind:'action', id:'unlock', label:'Unlock', title:'Unlock the brief to change it'});
@@ -6192,7 +6199,8 @@
   // once; sheetPaginate puts whole rows on pages; the export prints those pages and the screen draws
   // a page-break guide before the same rows. A row that fits never splits, and a section heading goes
   // with the row under it. A row taller than a page carries on onto the next, cut between its parts'
-  // pieces (features/brief-pdf-long-part.clan). Sources print on appendix pages after the sheet.
+  // pieces (features/brief-pdf-long-part.clan). The sheet is fitted to two pages first (sheetFit); open
+  // questions, pictures and sources print behind them (sheetBacks).
   var A4={h:1123, top:56, bottom:64};
   // blocks: [{id, top, bottom, head, cells?}] in reading order, measured on one long sheet (px from its top);
   // cells: {key: [[top, bottom]…]}, the pieces of each part in the row (its lines, bullets or sentences).
@@ -6295,7 +6303,9 @@
   // page, foot (the footer's words), copy ('agency'|'client').
   function sheetDoc(ctx, pages){
     var lk=ctx.look||{}, cls='sheet a4 page'+(lk.frame==='boxed'?' frame-boxed':'')+(lk.headings==='tab'?' head-tab':'')+(lk.cover==='band'?' cover-band':'');
-    var acc=/^#[0-9a-f]{6}$/i.test(String(lk.accent||''))?' style="--brief-accent:'+lk.accent+'"':'';
+    var hue=/^#[0-9a-f]{6}$/i.test(String(lk.accent||''))?'--brief-accent:'+lk.accent:'';
+    function styled(step){ var st=[hue, fitVars(step)].filter(Boolean).join(';'); return (step?' fit'+(step.force?' fitx':''):'')+'"'+(st?' style="'+st+'"':''); }
+    var acc=styled(ctx.fit), bacc=styled(ctx.backFit);   // each closes the class attribute
     var logos=arr(ctx.logos).filter(function(l){ return l&&/^data:image\/(png|jpeg|svg\+xml|webp)[;,]/.test(String(l.src||'')); });
     // The same cover as the sheet on screen: the logos (or the client's and agency's tiles), the names, the title.
     var tiles=logos.length?logos.map(function(l){ return '<img class="b-logo-img" src="'+esc(l.src)+'" alt="'+esc(l.alt||'Logo')+'" />'; }):arr(ctx.tiles);
@@ -6304,17 +6314,21 @@
       +'<h2 class="proj'+(ctx.derived?' derived':'')+'">'+esc(ctx.project||'Untitled campaign')+'</h2></header>';
     var boards=arr(ctx.boards).length?'<div class="pblk" data-b="boards"><div class="sechead">Your pictures</div><div class="boards on">'+ctx.boards.map(function(b){
       return '<div class="board">'+(dataImage(b.src)?'<img src="'+esc(dataImage(b.src))+'" alt="" />':'<div class="doc">'+IC.doc+'</div>')+'<div class="nm">'+esc(b.label)+'</div></div>'; }).join('')+'</div></div>':'';
-    var srcs=arr(ctx.sources).filter(function(s){ return arr(s).length; });
-    var total=(pages?pages.length:1)+srcs.length;
+    // What prints behind the content pages (sheetBacks): open questions, pictures, sources.
+    var backs=ctx.backs||arr(ctx.sources).filter(function(s){ return arr(s).length; }).map(function(s){ return {notes:s}; });
+    var pics=boards; if(ctx.backs) boards='';
+    var total=(pages?pages.length:1)+backs.length, listed=false;
     function foot(n){ return '<div class="pfoot"><span>'+esc(ctx.foot||'')+'</span><span>'+n+' of '+total+'</span></div>'; }
     var body;
-    if(!pages) body='<div class="'+cls+'"'+acc+'>'+head+'<div class="pgrid">'+sheetCells(ctx.cells, ctx, null)+'</div>'+boards+'</div>';
+    if(!pages) body='<div class="'+cls+acc+'>'+head+'<div class="pgrid">'+sheetCells(ctx.cells, ctx, null)+'</div>'+boards+'</div>';
     else body=pages.map(function(pg, i){
       var rows=[], slices={};
       pg.forEach(function(e){ if(e==='boards') return; if(e&&typeof e==='object'){ slices[e.id]=e; rows.push(e.id); } else rows.push(e); });
-      return '<div class="'+cls+'"'+acc+'>'+(i?'':head)+(rows.length?'<div class="pgrid">'+sheetCells(ctx.cells, ctx, rows, slices)+'</div>':'')+(pg.indexOf('boards')!==-1?boards:'')+foot(i+1)+'</div>';
-    }).join('')+srcs.map(function(s, j){
-      return '<div class="'+cls+' appx"'+acc+'><div class="sechead">Sources'+(j?' (continued)':'')+'</div><div class="srcs">'+exportSourcesList({notes:s})+'</div>'+foot(pages.length+j+1)+'</div>';
+      return '<div class="'+cls+acc+'>'+(i?'':head)+(rows.length?'<div class="pgrid">'+sheetCells(ctx.cells, ctx, rows, slices)+'</div>':'')+(pg.indexOf('boards')!==-1?boards:'')+foot(i+1)+'</div>';
+    }).join('')+backs.map(function(b, j){
+      var q=b.q?'<div class="pgrid">'+sheetCells(ctx.backCells, ctx, null, {1:{parts:{open_questions:b.q}, cont:b.q[0]>0}})+'</div>':'', src='';
+      if(arr(b.notes).length){ src='<div class="sechead">Sources'+(listed?' (continued)':'')+'</div><div class="srcs">'+exportSourcesList({notes:b.notes})+'</div>'; listed=true; }
+      return '<div class="'+cls+' appx'+bacc+'>'+q+(b.boards?pics:'')+src+foot(pages.length+j+1)+'</div>';
     }).join('');
     // NB: keep closing tags escaped so the host's injectors never mistake these literals for the real ones.
     return '<!DOCTYPE html><html lang="en" data-color-scheme="light"><head><meta charset="UTF-8">'+EXPORT_CSP+'<title>'+esc(ctx.project||'Creative brief')+'</title>'
@@ -6335,7 +6349,21 @@
     +".sheet.a4.page.appx .srcs ol{padding-left:22px;font-size:12px;line-height:1.55;color:var(--ink2)}.sheet.a4.page.appx .srcs li{margin:5px 0}.sheet.a4.page.appx .srcs a{color:var(--ink);word-break:break-all}"
     +".sheet.a4.page .fn{font-family:var(--ui);font-size:9px;font-weight:700;color:var(--ink3);margin-left:2px;vertical-align:super}"
     +".pfoot{position:absolute;left:64px;right:64px;bottom:26px;display:flex;justify-content:space-between;gap:12px;font-family:var(--mono);font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink3)}"
-    +".pfoot span:last-child{white-space:nowrap}";
+    +".pfoot span:last-child{white-space:nowrap}"
+    // A sheet fitted to its pages (sheetFit): one step sets the type, the space round each part and the margins.
+    +".sheet.a4.page.fit{padding:var(--pt) var(--ps) var(--pb)}.sheet.a4.page.fit .pfoot{left:var(--ps);right:var(--ps);bottom:20px}"
+    +".sheet.a4.page.fit .b-cover{padding-bottom:10px;margin-bottom:4px}"
+    +".sheet.a4.page.fit.cover-band .b-cover{margin:calc(-1*var(--pt)) calc(-1*var(--ps)) 8px;padding:22px var(--ps)}"
+    +".sheet.a4.page.fit .pgrid > .row{padding-top:var(--pp);padding-bottom:var(--pp)}"
+    +".sheet.a4.page.fit .pgrid > .row .lab{margin-bottom:3px}"
+    +".sheet.a4.page.fit.head-tab .pgrid > .row{padding-top:calc(24px + var(--pp))}"
+    +".sheet.a4.page.fit .pgrid > .row .val{font-size:var(--pf);line-height:1.4;max-width:none;margin-top:0;margin-bottom:0}"
+    +".sheet.a4.page.fit .pgrid > .row .val li{margin:1px 0}"
+    +".sheet.a4.page.fit .pgrid > .row.k-callout .val{font-size:calc(var(--pf) + 3px);line-height:1.3}"
+    +".sheet.a4.page.fit .pgrid > .row.k-statement .val,.sheet.a4.page.fit .val.spp{font-size:var(--ph)!important}"
+    // The smallest steps win over a size a person set on a part: two pages come first.
+    +".sheet.a4.page.fitx .pgrid > .row:not(.k-statement):not(.k-callout) .val{font-size:var(--pf)!important}"
+    +".sheet.a4.page.fit.appx .srcs ol{font-size:var(--pf);line-height:1.4}.sheet.a4.page.fit.appx .srcs li{margin:2px 0}";
   // The page's own styles, which the printed sheet is drawn with (the probe that measures it is in this page).
   function pageCss(){ return [].map.call(document.querySelectorAll('head style:not(#sheetCss)'), function(s){ return s.textContent; }).join('\n'); }
   (function(){ var st=document.createElement('style'); st.id='sheetCss'; st.textContent=SHEET_PRINT_CSS; document.head.appendChild(st); })();
@@ -6344,7 +6372,7 @@
   // Measure one long sheet, A4 wide, off the screen in this page (whose styles it is drawn with; an app
   // frame is sandboxed, so a frame inside it could not be read). -> blocks for sheetPaginate, or null
   // when it could not be measured within `wait` ms: an unmeasured sheet is not printed.
-  function sheetMeasure(doc, wait){
+  function sheetMeasure(doc, wait, read){
     return new Promise(function(res){
       var done=false, box=document.createElement('div');
       function end(v){ if(done) return; done=true; try{ box.remove(); }catch(e){} res(v); }
@@ -6356,6 +6384,7 @@
         document.body.appendChild(box);
       }catch(e){ end(null); return; }
       var go=function(){ try{
+        if(read){ end(read(box)); return; }   // another reading of the same probe (backHeight)
         var sh=box.querySelector('.sheet'), top=sh.getBoundingClientRect().top, by={}, order=[], gd=box.querySelector('.pgrid'), last=gd?gd.getBoundingClientRect().top:top;
         [].forEach.call(box.querySelectorAll('.pgrid > [data-r]'), function(el){
           // A hidden heading (the A4 sheet hides them) has no box: it sits where the last row ended, not at
@@ -6401,6 +6430,91 @@
     for(var k in extra||{}) ctx[k]=extra[k];
     return ctx;
   }
+  // ---------- two pages (features/brief-pdf-two-pages.clan) ----------
+  // The page rule (Sai, 2026-10-29) for the sheet, as gridContentSheets is for the grid: two content pages,
+  // with open questions, pictures and sources behind them, outside the count. All of it is worked out here,
+  // in the person's browser: no model call and no server lays a page out.
+  function sheetPages(){ return 2; }
+  // The sizes a sheet is tried at, largest first. null is the sheet as the screen draws it. f: type, h: the
+  // proposition, p: space above and below a part, t/s/b: the page's margins; force: over a size a person set.
+  var FIT_STEPS=[null, {f:14,h:25,p:12,t:56,s:64,b:64}, {f:13,h:23,p:9,t:40,s:48,b:50}, {f:12.5,h:22,p:8,t:40,s:48,b:50},
+    {f:12,h:21,p:7,t:36,s:44,b:48}, {f:11.5,h:20,p:6,t:36,s:44,b:48,force:1}, {f:11,h:19,p:5,t:36,s:44,b:48,force:1}];
+  var BACK_STEPS=[{f:12,h:20,p:8,t:40,s:48,b:50}, {f:11,h:19,p:7,t:36,s:44,b:48,force:1}, {f:10,h:18,p:5,t:36,s:44,b:48,force:1}, {f:9,h:17,p:4,t:36,s:44,b:48,force:1}];
+  function fitVars(s){ return s?'--pf:'+s.f+'px;--ph:'+s.h+'px;--pp:'+s.p+'px;--pt:'+s.t+'px;--ps:'+s.s+'px;--pb:'+s.b+'px':''; }
+  function fitBox(s){ return s?{h:A4.h, top:s.t, bottom:s.b}:A4; }
+  // The same parts in the same order, in less room: a part alone on its row that would sit beside the next
+  // one alone does, and a row's columns go to the parts with the most words. size(key) -> the part's characters,
+  // wide(item) -> true for a part that keeps a row to itself. For the print only: the layout on screen stays.
+  function sheetPack(items, size, wide){
+    var rows=[];
+    layoutRows(items).forEach(function(row){
+      var last=rows[rows.length-1];
+      if(last&&last.length===1&&row.length===1&&!wide(last[0])&&!wide(row[0])) last.push(row[0]);
+      else rows.push(row);
+    });
+    rows.forEach(function(row){
+      if(row.length<2) return;
+      row.forEach(function(p){ p.w=MIN_W; });
+      for(var left=GRID_COLS-MIN_W*row.length; left>0; left--){
+        var t=0; row.forEach(function(p, n){ if(size(p.key)/p.w>size(row[t].key)/row[t].w) t=n; });
+        row[t].w++;
+      }
+    });
+    return fromRows(rows);
+  }
+  // Fit ctx's cells to the page rule. -> Promise<{pages, over}> with ctx.cells and ctx.fit set to what fits
+  // (over: not even the smallest size holds two pages), or null when the sheet could not be measured.
+  function sheetFit(ctx, wait){
+    ctx.backCells=[]; ctx.backs=[];
+    var main=ctx.items.filter(function(it){
+      if(it.key!=='open_questions') return true;
+      if(hasVal(copyVal(it.key, ctx.get(it.key), ctx.copy))) ctx.backCells=[withLook({key:it.key, sec:it.sec, col:1, row:1, w:GRID_COLS, h:1, order:0}, it)];
+      return false;
+    });
+    var size=function(k){ return String([].concat(copyVal(k, ctx.get(k), ctx.copy)||'').join(' ')).length; };
+    var wide=function(it){ var f=ctx.fieldOf(it.key), kd=f?kindOf(f, it.as):'cell'; return kd==='cell'||kd==='statement'||kd==='callout'||it.key==='job'; };
+    var asIs=layoutPack(main), packed=layoutPack(sheetPack(main, size, wide)), tries=[];
+    FIT_STEPS.forEach(function(s){ tries.push({fit:s, cells:asIs}); if(s) tries.push({fit:s, cells:packed}); });
+    function go(i){
+      ctx.fit=tries[i].fit; ctx.cells=tries[i].cells;
+      return sheetMeasure(sheetDoc(ctx, null), wait).then(function(blocks){
+        if(!blocks) return null;
+        var pages=sheetPaginate(blocks, fitBox(ctx.fit));
+        if(pages.length<=sheetPages()) return {pages:pages, over:false};
+        return i+1<tries.length?go(i+1):{pages:pages, over:true};
+      });
+    }
+    return go(0);
+  }
+  // How far down its page the back page's content reaches, in the probe.
+  function backHeight(box){
+    var sh=box.querySelector('.sheet.appx'), top=sh.getBoundingClientRect().top, low=0;
+    [].forEach.call(sh.children, function(el){ if(!el.classList.contains('pfoot')) low=Math.max(low, el.getBoundingClientRect().bottom-top); });
+    return low;
+  }
+  // What prints behind the content pages: one page where it fits at a readable size, else as many as it takes.
+  // Sources and questions are never cut to fit: they are the brief's evidence. Sets ctx.backs and ctx.backFit.
+  function sheetBacks(ctx, notes, wait){
+    var qs=ctx.backCells.length?sentencesOf(copyVal('open_questions', ctx.get('open_questions'), ctx.copy)):[], pics=arr(ctx.boards).length>0;
+    ctx.backs=[];
+    if(!qs.length&&!pics&&!notes.length) return Promise.resolve(true);
+    ctx.backs=[{q:qs.length?[0, qs.length]:null, boards:pics, notes:notes}];
+    function go(i){
+      ctx.backFit=BACK_STEPS[i];
+      return sheetMeasure(sheetDoc(ctx, []), wait, backHeight).then(function(h){
+        if(h==null) return false;
+        if(h<=A4.h-ctx.backFit.b) return true;
+        if(i+1<BACK_STEPS.length) return go(i+1);
+        ctx.backFit=BACK_STEPS[0]; ctx.backs=[];
+        var at=0; gridChunks(qs, function(q){ return Math.ceil(q.length/95)+0.4; }, 44).forEach(function(c){ if(c.length) ctx.backs.push({q:[at, at+=c.length]}); });
+        if(pics) ctx.backs.push({boards:true});
+        gridChunks(notes, sourceLines, 44).forEach(function(c){ if(c.length) ctx.backs.push({notes:c}); });
+        return true;
+      });
+    }
+    return go(0);
+  }
+  function sourceLines(g){ var t=String(g.name).length; arr(g.items).forEach(function(x){ t+=String(x.text||'').length+String(x.uri||'').length; }); return Math.ceil(t/88)+1; }
   // Where the agency copy's pages break, for the guides on the screen: {sig, starts:{row:page}, total}.
   var SHEET_BREAKS={sig:'', starts:{}, total:1}, BREAK_T=null, BREAK_RUN=0;
   function breakSig(){ return JSON.stringify([layoutItems(), layoutData().frame, layoutData().headings, layoutData().cover, confList(), FIELDS.map(function(f){ return get(f.key); }), get('field_styles'), arr(data().reference_assets).length]); }
@@ -6410,38 +6524,51 @@
     var sig=breakSig(); if(sig===SHEET_BREAKS.sig) return;
     BREAK_T=setTimeout(function(){
       var run=++BREAK_RUN, ctx=sheetCtx('agency', {boards:arr(data().reference_assets).map(function(a){ return {src:'', label:a.label||a.name}; })});
-      sheetMeasure(sheetDoc(ctx, null), 6000).then(function(blocks){
-        if(run!==BREAK_RUN||!blocks) return;
-        var pages=sheetPaginate(blocks), starts={};
-        // A page's guide goes before the row it starts with; a page that carries a row on from the last has none.
-        pages.forEach(function(pg, i){ var e=pg[0], r=e&&typeof e==='object'?(e.cont?null:e.id):e; if(i&&typeof r==='number') starts[r]=i+1; });
+      sheetFit(ctx, 6000).then(function(fit){
+        if(run!==BREAK_RUN||!fit) return;
+        var pages=fit.pages, starts=sheetStarts(pages, ctx.cells, layoutPack(layoutItems()));
         var same=JSON.stringify(starts)===JSON.stringify(SHEET_BREAKS.starts)&&pages.length===SHEET_BREAKS.total;
         SHEET_BREAKS={sig:sig, starts:starts, total:pages.length};
         if(!same&&phase==='doc') renderStructured();
       });
     }, 350);
   }
+  // The screen's rows that start a printed page -> {row: page}. The print may pair parts the screen keeps
+  // apart, so a page is found by its first part. A page that carries a row on from the last has no guide.
+  function sheetStarts(pages, cells, screen){
+    var starts={};
+    pages.forEach(function(pg, i){
+      var e=pg[0], r=e&&typeof e==='object'?(e.cont?null:e.id):e; if(!i||typeof r!=='number') return;
+      var first=cells.filter(function(c){ return c.key&&c.row>=r; })[0], on=first&&screen.filter(function(c){ return c.key===first.key; })[0];
+      if(on&&!starts[on.row]) starts[on.row]=i+1;
+    });
+    return starts;
+  }
   // A grid row's place on the screen once the guides are in: each page break takes a row of its own.
   function guideRow(r){ var n=0; for(var k in SHEET_BREAKS.starts) if(+k<=r) n++; return r+n; }
   // The printable sheet: -> Promise<html>. Pictures and logos travel inside it; marks and sources from the chain.
-  var LAST_SHEET_PAGES=null;
+  // SHEET_OVER: the longest parts of a sheet that two pages could not hold ([] when it fitted); runExport stops on it.
+  var LAST_SHEET_PAGES=null, SHEET_OVER=[];
   function buildSheetExportHTML(copy){
-    var logos=[], boards=[];
+    LAST_SHEET_PAGES=null; SHEET_OVER=[];
     return Promise.all([inlineLogos(), inlineBoards(), chainForExport()]).then(function(got){
-      logos=got[0]; boards=got[1];
-      var ctx=sheetCtx(copy, {logos:logos, boards:boards}), pr=get('projection')||{};
+      var ctx=sheetCtx(copy, {logos:got[0], boards:got[1]}), pr=get('projection')||{};
       var keys=ctx.items.map(function(it){ return it.key; });
       var cit=CHAIN.state==='ok'?exportCitations(exportParts(keys), {pins:pr.pins, findings:pr.findings, sources:pr.sources,
         passages:get('passages'), capture:get('capture'), materials:get('materials')}):{marks:{}, notes:[]};
       ctx.marks=cit.marks;
-      ctx.sources=gridChunks(arr(cit.notes), function(g){ var t=String(g.name).length; arr(g.items).forEach(function(x){ t+=String(x.text||'').length+String(x.uri||'').length; }); return Math.ceil(t/88)+1; }, 44);
-      if(!arr(cit.notes).length) ctx.sources=[];
-      return sheetMeasure(sheetDoc(ctx, null), 8000).then(function(blocks){
-        if(!blocks){ LAST_SHEET_PAGES=null; return null; }
-        LAST_SHEET_PAGES=sheetPaginate(blocks);
-        return sheetDoc(ctx, LAST_SHEET_PAGES);
+      return sheetFit(ctx, 8000).then(function(fit){
+        if(!fit) return null;
+        LAST_SHEET_PAGES=fit.pages;
+        if(fit.over) SHEET_OVER=sheetLongest(ctx, 3);
+        return sheetBacks(ctx, arr(cit.notes), 8000).then(function(ok){ return ok?sheetDoc(ctx, LAST_SHEET_PAGES):null; });
       });
     });
+  }
+  // The n longest parts on the content pages, by name.
+  function sheetLongest(ctx, n){
+    return ctx.cells.filter(function(c){ return c.key; }).map(function(c){ return {label:headOf(ctx.fieldOf(c.key)), words:gridWords(copyVal(c.key, ctx.get(c.key), ctx.copy))}; })
+      .sort(function(a, b){ return b.words-a.words; }).slice(0, n).map(function(x){ return x.label.toLowerCase(); });
   }
   // The brief's pictures as data, for the printed sheet: images inlined, sound, video and documents by name.
   function inlineBoards(){

@@ -2128,7 +2128,7 @@ test('a grid that cannot be measured still exports, with a note; a sheet that ca
   assert.deepEqual(waits, [])
   let printed = 0, said = ''
   const env = {
-    LAST_GRID_OVERFLOW: [], GRID_UNCHECKED: true, LAST_GRID_WARNINGS: [], toast: (m: string) => { said = m },
+    LAST_GRID_OVERFLOW: [], GRID_UNCHECKED: true, LAST_GRID_WARNINGS: [], SHEET_OVER: [], toast: (m: string) => { said = m },
     buildExportHTML: () => Promise.resolve('<html>'), listWords: (a: string[]) => a.join(', '), gridLongest: () => [],
     docLocked: () => false, noMiddleware: () => false, WRITER: 'the Brief agent', WRITER_: 'The Brief agent', fillParts: () => Promise.resolve(), gridLimit: () => 0,
     get: () => 'x', exportWithWatchdog: () => { printed++; return Promise.resolve({ ok: true }) }, exportFailed: () => {},
@@ -3027,9 +3027,9 @@ test('a slice of a row prints its pieces of each part, "(continued)" after the f
 test('the screen and the PDF are one sheet: one builder, one measure, guides where the pages break', () => {
   // Save · PDF builds the sheet from the page's own styles, measures it at A4 width, and prints the pages it measured.
   const build = fn(BM, 'buildSheetExportHTML')
-  assert.match(build, /sheetMeasure\(sheetDoc\(ctx, null\), 8000\)/)
-  assert.match(build, /LAST_SHEET_PAGES=sheetPaginate\(blocks\)/)
-  assert.match(build, /return sheetDoc\(ctx, LAST_SHEET_PAGES\)/)
+  assert.match(build, /sheetFit\(ctx, 8000\)/)
+  assert.match(build, /sheetDoc\(ctx, LAST_SHEET_PAGES\)/)
+  assert.match(fn(BM, 'sheetFit'), /sheetMeasure\(sheetDoc\(ctx, null\), wait\)[\s\S]*sheetPaginate\(blocks, fitBox\(ctx\.fit\)\)/)
   assert.match(fn(BM, 'sheetCtx'), /css:pageCss\(\)/)
   assert.match(fn(BM, 'sheetCtx'), /cells:layoutPack\(items\)/, 'the same grid the screen packs')
   assert.match(fn(BM, 'renderStructured'), /packed=layoutPack\(layoutItems\(\)\)/, 'the screen packs it the same way, the layout’s order and widths')
@@ -3038,7 +3038,7 @@ test('the screen and the PDF are one sheet: one builder, one measure, guides whe
   // A phone's rules shape the screen's sheet only, never the printed one or its probe.
   assert.match(BM, /#sheet \.pgrid > \.row,#sheet \.pgrid > \.sechead\{grid-column:1 \/ -1!important/)
   // The screen measures the agency copy the same way, and draws a guide before each page's first row.
-  assert.match(fn(BM, 'scheduleBreaks'), /sheetMeasure\(sheetDoc\(ctx, null\), 6000\)[\s\S]*sheetPaginate\(blocks\)/)
+  assert.match(fn(BM, 'scheduleBreaks'), /sheetFit\(ctx, 6000\)[\s\S]*sheetStarts\(/)
   assert.match(fn(BM, 'renderStructured'), /class(Name)?='pbreak'/)
   assert.match(fn(BM, 'renderStructured'), /scheduleBreaks\(\)/)
   // No phone/PDF switch (owner removal), and the type on the sheet does not follow the window.
@@ -6188,14 +6188,16 @@ test('the client copy, built end to end, holds nothing of an Internal only part:
     gridClientName: (c: string) => c, inlineLogos: () => Promise.resolve([]), inlineBoards: () => Promise.resolve([]), chainForExport: () => Promise.resolve(),
     exportParts: (keys: string[]) => { askedKeys = keys; return keys },
     exportCitations: (keys: string[]) => ({ marks: {}, notes: keys.map(k => ({ name: k, items: [{ text: 'source of ' + k }] })) }),
-    gridChunks: (n: unknown[]) => [n], sheetMeasure: () => Promise.resolve([]), sheetPaginate: () => [], LAST_SHEET_PAGES: null,
-    sheetDoc: (ctx: { foot: string; cells: Cell[]; sources: unknown }) => ctx.foot + '|' + print.sheetCells(ctx.cells, ctx, null) + '|' + JSON.stringify(ctx.sources),
+    gridChunks: (n: unknown[]) => [n], sheetMeasure: (_d: string, _w: number, read?: unknown) => Promise.resolve(read ? 100 : []), sheetPaginate: () => [], LAST_SHEET_PAGES: null,
+    SHEET_OVER: [], withLook: (to: unknown) => to, sheetPack: (i: unknown) => i, gridWords: () => 0, backHeight: () => 0, sourceLines: () => 1, sentencesOf: (v: unknown) => v, kindOf: () => 'prose',
+    A4: { h: 1123, top: 56, bottom: 64 }, FIT_STEPS: [null], BACK_STEPS: [{ f: 12, b: 50 }],
+    sheetDoc: (ctx: { foot: string; cells: Cell[]; backCells: Cell[]; backs: unknown }) => ctx.foot + '|' + print.sheetCells(ctx.cells, ctx, null) + print.sheetCells(ctx.backCells, ctx, null) + '|' + JSON.stringify(ctx.backs),
     sheetCells: (...a: unknown[]) => (print.sheetCells as (...x: unknown[]) => string)(...a),
     isInternal: (k: string) => (vals.internal_fields as string[]).includes(k), internalList: () => (vals.internal_fields as string[]).filter(k => k !== 'client'),
     confList: () => [], derivedTitle: () => 'Gin campaign', workingTitle: () => 'Gin campaign', copyVal: undefined as unknown,
   }
   const print = sheetCellsOf()
-  const b = lift<{ buildSheetExportHTML(c: string): Promise<string> }>(BM, ['buildSheetExportHTML', 'sheetCtx', 'copyVal', 'shown', 'qText', 'qPrio'], { ...env, copyVal: undefined, hasVal: env.hasVal })
+  const b = lift<{ buildSheetExportHTML(c: string): Promise<string> }>(BM, ['buildSheetExportHTML', 'sheetFit', 'sheetPages', 'fitBox', 'sheetBacks', 'sheetLongest', 'sheetCtx', 'copyVal', 'shown', 'qText', 'qPrio'], { ...env, copyVal: undefined, hasVal: env.hasVal })
   const client = await b.buildSheetExportHTML('client')
   assert.doesNotMatch(client, /Hidden margin worry|source of insight|Gin campaign|Internal only/)
   assert.ok(!askedKeys.includes('insight'))
@@ -6216,6 +6218,74 @@ test('the Booth note escapes the part key, and the plain export tags an Internal
   assert.match(f.exportField({ key: 'insight', label: 'Insight', type: 'text', sec: 'S' } as FieldDef, []), /Insight <span class="cf">Internal only<\/span>/)
   assert.doesNotMatch(fn(BM, 'intBtn'), /undefined/)
   assert.match(fn(BM, 'intBtn'), /f\.key==='client'\|\|f\.key==='project_name'/)
+})
+
+// ── two pages (features/brief-pdf-two-pages.clan) ───────────────────────────
+
+type FitCtx = { items: { key: string; sec: string; w: number; r: number }[]; cells: Cell[]; fit: { f: number } | null; backFit?: { f: number }; backs: { q?: [number, number] | null; boards?: boolean; notes?: unknown[] }[]; backCells: Cell[]; boards?: unknown[]; copy: string; get(k: string): unknown; fieldOf(k: string): FieldDef }
+type Fitter = { sheetFit(c: FitCtx, w: number): Promise<{ pages: unknown[]; over: boolean } | null>; sheetBacks(c: FitCtx, n: unknown[], w: number): Promise<boolean>; sheetPages(): number }
+// A probe whose pages depend on the type size: `holds` says which sizes fit two pages; `low` how far down the back page reaches.
+function fitter(holds: (f: number) => boolean, low: (f: number) => number = () => 100) {
+  const ctxNow: { c?: FitCtx } = {}
+  const consts = new Function(`${BM.slice(BM.indexOf('  var FIT_STEPS='), BM.indexOf('  function fitVars('))} return {FIT_STEPS, BACK_STEPS}`)() as { FIT_STEPS: ({ f: number } | null)[]; BACK_STEPS: { f: number }[] }
+  const env = {
+    arr, A4: { h: 1123, top: 56, bottom: 64 }, GRID_COLS: 12, MIN_W: 3, ...consts, hasVal: (v: unknown) => v != null && v !== '' && !(Array.isArray(v) && !v.length),
+    copyVal: (_k: string, v: unknown) => v, kindOf: () => 'prose', withLook: (to: unknown) => to, sentencesOf: (v: unknown) => v, backHeight: () => 0,
+    layoutPack: (i: { key: string }[]) => i.map((x, n) => ({ ...x, row: n + 1, col: 1 })), sheetPack: (i: unknown) => i,
+    sheetDoc: (c: FitCtx) => { ctxNow.c = c; return '' }, sheetPaginate: (b: number[]) => Array(b[0]).fill([1]),
+    sheetMeasure: (_d: string, _w: number, read?: unknown) => Promise.resolve(read ? low(ctxNow.c!.backFit!.f) : [holds(ctxNow.c!.fit ? ctxNow.c!.fit.f : 15) ? 2 : 3]),
+  }
+  return { F: lift<Fitter>(BM, ['sheetPages', 'fitBox', 'sheetFit', 'sheetBacks', 'sourceLines', 'gridChunks'], env), ...consts }
+}
+const fitCtx = (vals: Record<string, unknown>): FitCtx => ({ items: Object.keys(vals).map((key, n) => ({ key, sec: 'S', w: 12, r: n + 1 })), cells: [], fit: null, backs: [], backCells: [], copy: 'agency', get: k => vals[k], fieldOf: fdef })
+
+test('the DEFAULT brief PDF and the client copy hold two content pages: the rule is on the sheet, not one style', async () => {
+  assert.equal(fitter(() => true).F.sheetPages(), 2)
+  assert.match(fn(BM, 'buildExportHTML'), /:buildSheetExportHTML\(style==='client'\?'client':'agency'\)/, 'no style and client both build the fitted sheet')
+  assert.match(fn(BM, 'buildSheetExportHTML'), /sheetFit\(/)
+  // Roomy: printed as the screen draws it. Fuller: the largest type that holds two pages.
+  const vals = { background: 'Sales fell.', open_questions: ['When?'] }
+  const c0 = fitCtx(vals); assert.deepEqual((await fitter(() => true).F.sheetFit(c0, 1))!.pages.length, 2); assert.equal(c0.fit, null)
+  const c1 = fitCtx(vals); assert.equal((await fitter(f => f <= 12.5).F.sheetFit(c1, 1))!.over, false); assert.equal(c1.fit!.f, 12.5)
+  // Too long at every size: it says so, at no less than the floor.
+  const c2 = fitCtx(vals); assert.equal((await fitter(() => false).F.sheetFit(c2, 1))!.over, true); assert.equal(c2.fit!.f, 11)
+  // Open questions leave the content pages for the back, once.
+  assert.ok(!c1.cells.some(c => c.key === 'open_questions')); assert.deepEqual(c1.backCells.map(c => c.key), ['open_questions'])
+})
+
+test('questions, pictures and sources share one back page where they fit, and run on whole where they do not', async () => {
+  const qs = Array.from({ length: 60 }, (_, i) => `Question ${i + 1}?`), notes = Array.from({ length: 60 }, (_, i) => ({ n: i + 1, name: 'S' + i, items: [] }))
+  const one = fitter(() => true, f => f <= 10 ? 1000 : 2000), c = { ...fitCtx({ open_questions: qs }), boards: [{}] }
+  await one.F.sheetFit(c, 1); await one.F.sheetBacks(c, notes, 1)
+  assert.equal(c.backs.length, 1); assert.equal(c.backFit!.f, 10)
+  const many = fitter(() => true, () => 5000), d = { ...fitCtx({ open_questions: qs }), boards: [{}] }
+  await many.F.sheetFit(d, 1); await many.F.sheetBacks(d, notes, 1)
+  const cut = d.backs.filter(b => b.q).map(b => b.q!)
+  assert.equal(cut[0][0], 0); assert.equal(cut[cut.length - 1][1], 60); cut.slice(1).forEach((q, i) => assert.equal(q[0], cut[i][1], 'no question is skipped or printed twice'))
+  assert.deepEqual(d.backs.flatMap(b => b.notes || []), notes, 'every source prints'); assert.equal(d.backs.filter(b => b.boards).length, 1)
+  const none = fitCtx({ background: 'x' }); await many.F.sheetFit(none, 1); await many.F.sheetBacks(none, [], 1); assert.deepEqual(none.backs, [], 'nothing to say: no back page')
+})
+
+test('the print pairs parts left alone on a row and gives columns to the longer one; the order and the parts stay', () => {
+  const L = lift<{ sheetPack(i: unknown[], s: (k: string) => number, w: (i: { key: string }) => boolean): { key: string; w: number; r: number }[] }>(BM,
+    ['sheetPack', 'layoutRows', 'fromRows', 'fitRow', 'partCopy', 'withLook'], { GRID_COLS: 12, MIN_W: 3, ROW_MAX: 4, AS_KINDS: AS, TONES: ['plain', 'tint', 'inverse'] })
+  const items = [{ key: 'job', sec: 'S', w: 12, r: 1 }, { key: 'tone', sec: 'S', w: 6, r: 2 }, { key: 'media', sec: 'S', w: 12, r: 3 }, { key: 'a', sec: 'S', w: 4, r: 4 }, { key: 'b', sec: 'S', w: 4, r: 4 }]
+  const out = L.sheetPack(items, k => (({ a: 600, b: 100 }) as Record<string, number>)[k] || 300, i => i.key === 'job')
+  assert.deepEqual(out.map(i => [i.key, i.r, i.w]), [['job', 1, 12], ['tone', 2, 6], ['media', 2, 6], ['a', 3, 9], ['b', 3, 3]])
+  assert.equal(items[1].w, 6, 'the layout on screen is not touched')
+})
+
+test('a brief two pages cannot hold is not printed long; a client copy is never offered the agency\u2019s text-only PDF', async () => {
+  let printed = 0, said = '', asked: string[][] = []
+  const env = { SHEET_OVER: ['mandatories', 'background'], LAST_GRID_OVERFLOW: [], LAST_GRID_WARNINGS: [], GRID_UNCHECKED: false, toast: (m: string) => { said = m }, listWords: (a: string[]) => a.join(' and '),
+    docLocked: () => true, get: () => 'x', buildExportHTML: () => Promise.resolve('<html>'), exportAsk: (w: string, c: string[][]) => { said = w; asked = c; return Promise.resolve('cancel') },
+    exportWithWatchdog: () => { printed++; return Promise.resolve({ ok: true }) }, exportFailed: () => {} }
+  const R = lift<{ runExport(k: string, s?: string): Promise<unknown> }>(BM, ['runExport'], env)
+  await R.runExport('pdf', 'client')
+  assert.equal(printed, 0); assert.deepEqual(asked, []); assert.match(said, /too long for two pages.*mandatories and background \(unlock the brief first\)/)
+  await R.runExport('pdf')
+  assert.equal(printed, 0); assert.deepEqual(asked.map(c => c[0]), ['plain', 'cancel'])
+  await R.runExport('html'); assert.equal(printed, 1, 'a web page has no pages to hold')
 })
 
 // ── the December UAT runs (features/uat-dec-research-ideation.clan) ──────────
