@@ -6287,12 +6287,12 @@ test('the print pairs parts left alone on a row and gives columns to the longer 
 })
 
 test('a brief two pages cannot hold is still put out, locked or not, and the person hears which parts are long', async () => {
-  const printed: string[] = []; let said = ''
-  const env = { SHEET_OVER: ['mandatories', 'background'], LAST_GRID_OVERFLOW: [], LAST_GRID_WARNINGS: [], GRID_UNCHECKED: false, toast: (m: string) => { said = m }, listWords: (a: string[]) => a.join(' and '),
+  const printed: string[] = [], told: string[] = []
+  const env = { SHEET_OVER: ['mandatories', 'background'], LAST_GRID_OVERFLOW: [], LAST_GRID_WARNINGS: [], GRID_UNCHECKED: false, toast: (m: string) => told.push(m), listWords: (a: string[]) => a.join(' and '),
     docLocked: () => true, get: () => 'x', buildExportHTML: (s?: string) => Promise.resolve(s || 'sheet'), exportAsk: () => { throw new Error('nothing to ask') },
     exportWithWatchdog: (_k: string, _b: string, h: string) => { printed.push(h); return Promise.resolve({ ok: true }) }, exportFailed: () => {} }
   const R = lift<{ runExport(k: string, s?: string): Promise<unknown> }>(BM, ['runExport'], env)
-  for (const s of [undefined, 'client']) { said = ''; await R.runExport('pdf', s); assert.equal(said, 'Downloaded, but longer than two pages. To bring it down, shorten mandatories and background.') }
+  for (const s of [undefined, 'client']) { await R.runExport('pdf', s); assert.equal(told.pop(), 'Downloaded, but longer than two pages. To bring it down, shorten mandatories and background.') }
   assert.deepEqual(printed, ['sheet', 'client'], 'the client copy stays the client copy')
 })
 
