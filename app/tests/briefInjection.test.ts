@@ -146,7 +146,7 @@ test('every export document carries the CSP and no script of its own', () => {
     assert.doesNotMatch(fn(name), /<script/i, `${name} writes no script`)
   }
   // sheetDoc run for real, with a hostile picture and a hostile source
-  const c = lift(['esc', 'safeUrl', 'dataImage', 'exportSourcesList', 'sheetDoc'], {
+  const c = lift(['esc', 'safeUrl', 'dataImage', 'exportSourcesList', 'fitVars', 'sheetDoc'], {
     IC: { doc: '<svg></svg>' }, SHEET_PRINT_CSS: '', SHEET_DOC_CSS: '',
     sheetCells: () => '<div class="row">x</div>',
   }, ['var EXPORT_CSP=']) as { sheetDoc: (ctx: unknown, pages: unknown) => string }
