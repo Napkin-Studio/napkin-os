@@ -80,6 +80,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:                    # let `import judge_base` resolve next to us
     sys.path.insert(0, str(HERE))
 
+import exclusions  # noqa: E402
 from judge_base import (BackendNotConfigured, BackendUnavailable, Calibration,  # noqa: E402
                         Passage, Query, check_verdicts, sigmoid)
 
@@ -159,7 +160,7 @@ def build_pools(cases: list[dict], search, *, pool: int = POOL, log=None) -> lis
     out, empty = [], 0
     for c in cases:
         accept = set(c.get("accept") or [c["expected_doc_id"]])
-        rows = search(c["query"], pool, {"source": c["source"]})
+        rows = exclusions.keep_for(search(c["query"], pool, {"source": c["source"]}), "evals")   # no_evals never labelled
         if not rows:
             empty += 1
             continue

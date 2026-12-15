@@ -20,12 +20,13 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { accountItems } from '../src/components/barMenus.ts'
 import {
   AGENCY_ALIASES, AGENCY_COLOURS, NAPKIN_COLOURS, agencyNameOf, canonicalAgencyId, coloursOf, markOf, pillOf, registerAgencyLooks,
+  type AgencyColours,
 } from '../src/shell/agency/palette.ts'
 import { signInLookOf } from '../src/shell/agency/signInLook.ts'
 import PeoplePage, { AddSheet } from '../src/shell/people/PeoplePage.tsx'
 import { AgencyEditorView } from '../src/shell/people/agencies/AgencyEditor.tsx'
 import { discard, edit, openNew, openRow, publish, resetName, saveDraft, toggleCopy, upload, type EditorState } from '../src/shell/people/agencies/editor.ts'
-import type { BasicRow } from '../src/shell/people/agencies/model.ts'
+import { registerRows, startInk, type BasicRow } from '../src/shell/people/agencies/model.ts'
 import { MOCK_PEOPLE, cannedFiles, fakePeopleApi, mockAgencies } from './peopleFake.ts'
 import {
   PEOPLE_ADMINS, agencyFieldFromSignInName, agencySlug, isPeopleAdmin, napkinPageCss, newAgencyLook, peopleEntryFor,
@@ -141,6 +142,61 @@ test('the list shows everyone who can sign in, and not the removed', () => {
   // an admin has no Remove on their own row
   const shreyRow = html.slice(html.indexOf('engineer@napkin</small>'), html.indexOf('ann@napkin</small>'))
   assert.doesNotMatch(shreyRow, />Remove</)
+})
+
+const claimPage = (passwords?: boolean) => renderToStaticMarkup(createElement(PeoplePage, {
+  user: 'engineer@napkin', onClose: noop,
+  initial: {
+    ...(passwords === undefined ? {} : { passwords }),
+    agencies: AGENCIES,
+    people: [
+      PEOPLE[0],
+      { ...PEOPLE[1], claimable: true },
+      { ...PEOPLE[2], claimed_at: '2026-12-02T10:00:00Z' },
+    ],
+  },
+}))
+
+test('a password server: the page note, a claim status per person and Close claim for open claims only', () => {
+  const html = claimPage(true)
+  assert.match(html, /People already on the list when passwords were turned on can sign in once with a blank password and choose their own\./)
+  assert.match(html, /data-testid="claim-ann@napkin"[^>]*><br\/>Claim open</)
+  assert.match(html, /data-testid="claim-plu@pluto"[^>]*><br\/>Claimed 2026-12-02</)
+  assert.doesNotMatch(html, /data-testid="claim-engineer@napkin"/)
+  assert.equal((html.match(/>Close claim</g) || []).length, 1)
+  assert.match(html, /aria-label="Close claim for ann@napkin"/)
+})
+
+test('no passwords (or not said): no claim note, no claim column, no Close claim', () => {
+  for (const html of [claimPage(false), claimPage()]) {
+    assert.doesNotMatch(html, /blank password/)
+    assert.doesNotMatch(html, /Claim open|Claimed 20|Close claim/)
+  }
+})
+
+test('Close claim posts to the close-claim route; the add confirmation wording follows the server', async () => {
+  const g = globalThis as Record<string, unknown>
+  const had = g.fetch
+  const seen: { url: string; method: string }[] = []
+  g.fetch = async (url: string, init?: { method?: string }) => {
+    seen.push({ url, method: init?.method ?? 'GET' })
+    return { ok: true, status: 200, json: async () => ({ id: 'ann@napkin', claimable: false }) }
+  }
+  try {
+    const { httpPeopleApi } = await import('../src/shell/people/api.ts')
+    const p = await httpPeopleApi.closeClaim('ann@napkin')
+    assert.equal(p.id, 'ann@napkin')
+    assert.deepEqual(seen, [{ url: '/api/admin/people/ann%40napkin/close-claim', method: 'POST' }])
+  } finally { g.fetch = had }
+  const fake = fakePeopleApi({ people: [{ ...PEOPLE[1], claimable: true }] })
+  const closed = await fake.closeClaim('ann@napkin')
+  assert.equal(closed.claimable, false)
+  assert.ok(closed.claimed_at && closed.claim_closed_by)
+  await assert.rejects(() => fake.closeClaim('ann@napkin'), /has no open claim/)
+  const src = readFileSync(join(repo(), 'app/src/shell/people/PeoplePage.tsx'), 'utf8')
+  assert.match(src, /On the list as <b>\{p\.id\}<\/b>\. They need a temporary password from an admin before they can sign in\./)
+  assert.match(src, /Their welcome email, with the guide, went to <b>\{email\}<\/b>\./)
+  assert.match(src, /can sign in now as <b>\{p\.id\}<\/b>\. Nothing to deploy\./)
 })
 
 test('only engineer@napkin sees the People entry; anyone else is told to ask an admin', () => {
@@ -353,4 +409,220 @@ test('Copy to code: only for a published basic agency, with its four boxes and t
   assert.match(html, /&#x27;salt marsh&#x27;: &#x27;saltmarsh&#x27;,/, 'the other spellings go to code too')
   assert.match(html, />Hide the code</)
   assert.equal((await toggleCopy(api, shown)).copy, null)
+})
+
+// The Style card (features/agency-style.clan; mock people-agencies-v4, states 9-11)
+const segOf = (html: string, name: string) => {
+  const at = html.indexOf(`data-testid="seg-${name}"`)
+  return [...html.slice(at, html.indexOf('</span>', at)).matchAll(/<button type="button"( class="on")? aria-pressed="(true|false)">([^<]+)<\/button>/g)].map(m => [m[3], m[2] === 'true'] as const)
+}
+const onOf = (html: string, name: string) => segOf(html, name).find(([, on]) => on)?.[0]
+const frame = (html: string, theme: 'light' | 'dark') => { const at = html.indexOf(`data-testid="preview-${theme}"`); return html.slice(html.lastIndexOf('<div', at), html.indexOf('BRIEF HEADER', at)) }
+
+test('the Style card: four switches between Colours and Wordmark, defaults are today\'s look', () => {
+  const api = fakePeopleApi()
+  const html = view(openRow(rowOf(api, 'saltmarsh')))
+  assert.ok(html.indexOf('data-testid="colours"') < html.indexOf('data-testid="style-card"') && html.indexOf('data-testid="style-card"') < html.indexOf('data-testid="wordmark-card"'), 'between Colours and Wordmark')
+  assert.deepEqual(segOf(html, 'Pill'), [['Accent fill', true], ['Base with accent outline', false]])
+  assert.deepEqual(segOf(html, 'Accent use'), [['Fill', true], ['Outline only', false]])
+  assert.deepEqual(segOf(html, 'Surfaces'), [['Warm paper', true], ['Plain', false]])
+  assert.deepEqual(segOf(html, 'Text on accent'), [['Automatic', true], ['Choose a colour', false]])
+  assert.match(html, /data-testid="auto-ink"><i style="background:#101114"><\/i>near-black, worked out/)
+  assert.match(html, /These change how the two colours are used, not the colours\./)
+  // today's look, unchanged: the accent pill, warm desk, and the six rows
+  assert.match(frame(html, 'light'), /data-testid="look-pill" style="background:#9AD1E8;color:#101114"/)
+  assert.match(frame(html, 'light'), /--desk:#/)
+  assert.doesNotMatch(frame(html, 'light'), /--ag-pill-line|--ag-act-line|--desk:#F5F5F4/)
+  assert.equal((html.match(/<li class="good"/g) ?? []).length, 6)
+  // an agency in code has no switches
+  assert.doesNotMatch(view(openRow(rowOf(api, 'acne'))), /data-testid="style-card"/)
+})
+
+test('the Style card: an ACNE twin made on the page; each switch goes to the draft, previews and checks follow, publish carries them', async () => {
+  const api = fakePeopleApi()
+  let st = openRow(rowOf(api, 'saltmarsh'))
+  st = edit(st, { base: '#000000', accent: '#86BC25' })
+  st = edit(st, { pill: 'base' })
+  st = edit(st, { accentUse: 'line' })
+  st = edit(st, { surface: 'mono' })
+  st = await saveDraft(api, st, ['base', 'accent', 'pill', 'accentUse', 'surface', 'accentInk'])
+  assert.deepEqual(api.heard.at(-1), { call: 'patchDraft', args: ['saltmarsh', { rev: 4, base: '#000000', accent: '#86BC25', pill: 'base', accent_use: 'line', surface: 'mono', accent_ink: null }] })
+  const d = (rowOf(api, 'saltmarsh') as BasicRow).draft!
+  assert.deepEqual([d.pill, d.accent_use, d.surface, d.accent_ink], ['base', 'line', 'mono', undefined])
+  const html = view(st)
+  assert.equal(onOf(html, 'Pill'), 'Base with accent outline')
+  assert.equal(onOf(html, 'Accent use'), 'Outline only')
+  assert.equal(onOf(html, 'Surfaces'), 'Plain')
+  // the previews: the base pill with the accent rim, plain surfaces, outlined buttons, in both themes
+  for (const theme of ['light', 'dark'] as const) {
+    const f = frame(html, theme)
+    assert.match(f, /data-testid="look-pill" style="background:#000000;color:#FFFFFF;box-shadow:inset 0 0 0 1.5px #86BC25"/, theme)
+    assert.match(f, /--ag-act:#000000/, `${theme}: the buttons are the base`)
+    assert.match(f, /--ag-act-line:#86BC25/, theme)
+    assert.match(f, theme === 'light' ? /--desk:#F5F5F4/ : /--desk:#000000/, `${theme}: plain`)
+  }
+  // Does it read? follows: the buttons named for the base, the needs badge and the outline
+  const checks = html.slice(html.indexOf('data-testid="checks"'))
+  for (const l of ['Text on the pill', 'Text on the base \\(buttons, light\\)', 'Text on the base \\(buttons, dark\\)', 'Text on the accent \\(needs badge\\)', 'Accent outline on the base \\(pill, buttons\\)'])
+    assert.match(checks, new RegExp(`<span>${l}</span>`), l)
+  assert.match(checks, /<span class="sw" style="background:#000000;box-shadow:inset 0 0 0 2px #86BC25"><\/span><span>Accent outline/)
+  assert.match(checks, /all read/)
+  // back to a default clears the field (null on the wire)
+  const back = await saveDraft(api, edit(st, { surface: 'warm' }), ['surface'])
+  assert.deepEqual(api.heard.at(-1)!.args[1], { rev: 5, surface: null })
+  assert.equal((rowOf(api, 'saltmarsh') as BasicRow).draft!.surface, undefined)
+  // publish: the live look carries them, and so does what /agency-looks would serve
+  const live = await publish(api, await saveDraft(api, edit(back, { surface: 'mono' }), ['surface']))
+  const row = rowOf(api, 'saltmarsh') as BasicRow
+  assert.deepEqual([row.pill, row.accent_use, row.surface, row.accent_ink], ['base', 'line', 'mono', undefined])
+  assert.equal(live.look.pill, 'base')
+  registerRows(api.rows)
+  assert.deepEqual(pick(coloursOf('saltmarsh')!), { pill: 'base', accentUse: 'line', surface: 'mono', accentInk: undefined })
+  registerAgencyLooks([])
+  // Copy to code has the style lines
+  const copy = await toggleCopy(api, live)
+  assert.match(copy.copy!.palette_ts, /\n {4}name: 'Saltmarsh', base: '#000000', accent: '#86BC25', pill: 'base', accentUse: 'line', surface: 'mono',\n/)
+  assert.match(view(copy), /pill: &#x27;base&#x27;, accentUse: &#x27;line&#x27;, surface: &#x27;mono&#x27;,/)
+})
+
+test('the Style card: text on the accent set (Marlow Bay, navy on lime) starts from the base and reads', async () => {
+  const api = fakePeopleApi()
+  let st = edit(openNew(), { name: 'Marlow Bay', base: '#0B1F4D', accent: '#A8E04A' })
+  assert.match(view(st), /near-black, worked out/)
+  // "Choose a colour" starts from the base, which reads on the lime
+  assert.equal(startInk(st.look), '#0B1F4D')
+  assert.equal(startInk({ base: '#1F4E3D', accent: '#5A9A78' }), '#101114', 'a base that does not read: the worked-out ink')
+  st = edit(st, { accentInk: startInk(st.look) })
+  const html = view(st)
+  assert.equal(onOf(html, 'Text on accent'), 'Choose a colour')
+  assert.match(html, /aria-label="Text on accent" class="ag-hex" maxLength="7" placeholder="#RRGGBB" value="#0B1F4D"/)
+  assert.doesNotMatch(html, /data-testid="auto-ink"/)
+  assert.match(frame(html, 'light'), /data-testid="look-pill" style="background:#A8E04A;color:#0B1F4D"/)
+  assert.match(frame(html, 'dark'), /--ag-act:#A8E04A;--ag-act-ink:#0B1F4D/, 'the dark buttons: navy on lime')
+  // a new agency: made, its style to the draft, then published
+  const live = await publish(api, st)
+  assert.deepEqual(calls(api), ['createAgency', 'patchDraft', 'publish'])
+  assert.deepEqual(api.heard[1].args, ['marlowbay', { accent_ink: '#0B1F4D', rev: 1 }])
+  assert.equal((rowOf(api, 'marlowbay') as BasicRow).accent_ink, '#0B1F4D')
+  assert.equal(live.look.accentInk, '#0B1F4D')
+  assert.match((await toggleCopy(api, live)).copy!.palette_ts, /accent: '#A8E04A', accentInk: '#0B1F4D',\n/, 'accentInk at the end of the first line')
+  // a default-style new agency sends no style at all
+  const api2 = fakePeopleApi()
+  await publish(api2, edit(openNew(), { name: 'Plain Co', base: '#0B1F4D', accent: '#A8E04A' }))
+  assert.deepEqual(calls(api2), ['createAgency', 'publish'])
+})
+
+test('the fake server refuses a bad style value, and an agency in code takes no style', async () => {
+  const api = fakePeopleApi()
+  await assert.rejects(api.patchDraft('saltmarsh', { rev: 4, pill: 'round' as never }), /pill/)
+  await assert.rejects(api.patchDraft('saltmarsh', { rev: 4, accent_ink: 'navy' }), /accent_ink/)
+  await assert.rejects(api.patchDraft('acne', { rev: 1, pill: 'base' }), /name only/)
+  assert.throws(() => edit(openRow(rowOf(api, 'acne')), { surface: 'warm' }), /name only/)
+})
+
+test('an agency in code lists its style read-only', () => {
+  const api = fakePeopleApi()
+  const html = view(openRow(rowOf(api, 'acne')))
+  const style = html.slice(html.indexOf('>', html.indexOf('data-testid="code-style"')) + 1, html.indexOf('<label>Logos'))
+  const words = style.replace(/<[^>]+>/g, '').split('·').map(s => s.trim())
+  assert.deepEqual(words, ['Pill: base with accent outline', 'Accent: outline only', 'Surfaces: plain', 'Text on accent: automatic'])
+  const pluto = view(openRow(rowOf(api, 'pluto')))
+  assert.match(pluto, /Text on accent: <i style="background:#000047"><\/i><span class="ag-mono">#000047<\/span>/)
+  assert.match(pluto, /Pill: accent fill.*Accent: fill.*Surfaces: warm paper/)
+})
+
+const pick = (c: AgencyColours) => ({ pill: c.pill, accentUse: c.accentUse, surface: c.surface, accentInk: c.accentInk })
+
+// features/welcome-invites.clan
+
+const mailPage = (mail: 'email' | 'outbox' | 'off', people: PersonRow[], guide = false) => renderToStaticMarkup(createElement(PeoplePage, {
+  user: 'engineer@napkin', onClose: noop,
+  initial: { passwords: true, mail, guide, agencies: AGENCIES, people },
+}))
+
+test('a server that emails: a status per person, their email, and the account actions', () => {
+  const html = mailPage('email', [
+    { ...PEOPLE[0], status: 'active', email: 'shrey@napkin.ie' },
+    { ...PEOPLE[1], status: 'waiting for first sign-in', email: 'ann@example.com', claimable: true, welcome_sent_at: '2026-12-10T10:00:00Z' },
+    { ...PEOPLE[2], status: 'no email' },
+  ])
+  assert.match(html, /<th>STATUS<\/th>/)
+  assert.match(html, /data-testid="status-ann@napkin"><span class="pa-status pa-st-wait"[^>]*>Waiting for first sign-in</)
+  assert.match(html, /data-testid="status-plu@pluto"><span class="pa-status pa-st-warn"[^>]*>No email</)
+  assert.match(html, /data-testid="email-ann@napkin"[^>]*>ann@example.com</)
+  assert.match(html, /data-testid="email-plu@pluto"[^>]*>no email</)
+  assert.match(html, /aria-label="Send welcome to ann@napkin"[^>]*>Send welcome again</)
+  assert.match(html, /aria-label="Send password reset to ann@napkin"/)
+  assert.doesNotMatch(html, /Send welcome to plu@pluto/, 'no email, no welcome')
+  assert.match(html, />Add email</)
+  assert.match(html, /aria-label="Disable ann@napkin"/)
+  assert.doesNotMatch(html, /aria-label="Disable engineer@napkin"/, 'the admin cannot be turned off')
+  assert.match(html, /aria-label="Sign out ann@napkin everywhere"/)
+  assert.match(html, /data-testid="people-guide"/)
+  assert.match(html, /Welcome guide: <b>none yet<\/b>/)
+  assert.match(html, />Upload PDF…</)
+  assert.doesNotMatch(html, /people-outbox/)
+})
+
+test('a disabled person shows Enable and no emails; the outbox server says it sends none', () => {
+  const html = mailPage('outbox', [{ ...PEOPLE[1], status: 'disabled', email: 'ann@example.com', disabled_at: '2026-12-10T10:00:00Z' }], true)
+  assert.match(html, /pa-status pa-st-off[^>]*>Disabled</)
+  assert.match(html, /aria-label="Enable ann@napkin"/)
+  assert.doesNotMatch(html, /Send welcome to ann@napkin|Send password reset to ann@napkin/)
+  assert.match(html, /data-testid="people-outbox"/)
+  assert.match(html, /Welcome guide: <b>uploaded<\/b>/)
+  assert.match(html, />Replace PDF…</)
+})
+
+test('a server that sends no email (or a roster) shows none of it', () => {
+  for (const html of [mailPage('off', PEOPLE), page('engineer@napkin')]) {
+    assert.doesNotMatch(html, /STATUS|Send welcome|Send password reset|people-guide|Add email/)
+  }
+  // the add sheet asks for an email only where welcomes go out
+  const withMail = renderToStaticMarkup(createElement(AddSheet, { draft: { ...draft(), email: '' }, setDraft: noop, agencies: AGENCIES, busy: false, mails: true, onCancel: noop, onAdd: noop }))
+  assert.match(withMail, /id="pa-mail"/)
+  assert.match(withMail, /Never a password/)
+  assert.doesNotMatch(sheet({}), /id="pa-mail"/)
+})
+
+test('the status words and the activity lines read plainly', async () => {
+  const { statusLabel, activityText } = await import('../src/shell/people/model.ts')
+  assert.equal(statusLabel('email failed')?.text, 'Email failed')
+  assert.equal(statusLabel(undefined), null)
+  assert.equal(activityText({ at: '2026-12-10T14:02:11Z', by: 'engineer@napkin', what: 'email sent', kind: 'welcome' }), '2026-12-10 14:02 · email sent (welcome) · by engineer@napkin')
+  assert.equal(activityText({ at: '2026-12-10T14:02:11Z', by: 'engineer@napkin', what: 'email changed', to: 'a@b.ie' }), '2026-12-10 14:02 · email changed to a@b.ie · by engineer@napkin')
+})
+
+test('the account actions call their routes', async () => {
+  const g = globalThis as Record<string, unknown>
+  const had = g.fetch
+  const seen: string[] = []
+  g.fetch = async (url: string, init?: { method?: string; body?: unknown; headers?: Record<string, string> }) => {
+    seen.push(`${init?.method ?? 'GET'} ${url}${init?.headers?.['Content-Type'] === 'application/pdf' ? ' pdf' : ''}`)
+    if (url.endsWith('/welcome')) return { ok: false, status: 502, json: async () => ({ person: {}, mail: { sent: false, error: 'nope' } }) }
+    return { ok: true, status: 200, json: async () => ({}) }
+  }
+  try {
+    const { httpPeopleApi: a } = await import('../src/shell/people/api.ts')
+    const w = await a.welcome('ann@napkin')
+    assert.equal(w.mail.sent, false, 'a failed email is an answer, not a throw')
+    await a.sendReset('ann@napkin'); await a.disable('ann@napkin'); await a.enable('ann@napkin')
+    await a.signOut('ann@napkin'); await a.activity('ann@napkin'); await a.setEmail('ann@napkin', 'a@b.ie')
+    await a.putGuide(new Blob(['%PDF-1.7']))
+    assert.deepEqual(seen, [
+      'POST /api/admin/people/ann%40napkin/welcome',
+      'POST /api/admin/people/ann%40napkin/reset',
+      'POST /api/admin/people/ann%40napkin/disable',
+      'POST /api/admin/people/ann%40napkin/enable',
+      'POST /api/admin/people/ann%40napkin/sign-out',
+      'GET /api/admin/people/ann%40napkin/activity',
+      'PATCH /api/admin/people/ann%40napkin',
+      'PUT /api/admin/welcome-guide pdf',
+    ])
+  } finally { g.fetch = had }
+  const fake = fakePeopleApi({ people: [{ ...PEOPLE[1] }] })
+  assert.equal((await fake.welcome('ann@napkin')).mail.sent, false)
+  await fake.setEmail('ann@napkin', ' Ann@Example.com ')
+  assert.equal((await fake.welcome('ann@napkin')).mail.sent, true)
+  assert.equal((await fake.disable('ann@napkin')).status, 'disabled')
 })

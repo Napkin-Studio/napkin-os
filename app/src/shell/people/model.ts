@@ -36,6 +36,56 @@ export interface PersonRow {
   added_by: string
   added_at: string
   removed_at?: string
+  /** A blank-password sign-in is still open for them (password servers). */
+  claimable?: boolean
+  claimed_at?: string
+  /** The admin who closed the claim by hand. */
+  claim_closed_by?: string
+  /** Where the welcome and password links go (features/welcome-invites.clan). */
+  email?: string
+  /** When an admin turned their sign-in off. */
+  disabled_at?: string
+  /** When the last welcome email went out. */
+  welcome_sent_at?: string
+  /** Why the last email to them failed. */
+  mail_error?: string
+  /** The server's word for where they stand. */
+  status?: PersonStatus
+}
+
+/** The status column's values, as napkin-web's PersonRec::status gives them. */
+export type PersonStatus = 'active' | 'waiting for first sign-in' | 'disabled' | 'no email' | 'email failed' | 'removed'
+
+/** How the status column reads, and its colour. */
+export function statusLabel(s: PersonStatus | undefined): { text: string; tone: 'ok' | 'wait' | 'off' | 'warn' } | null {
+  switch (s) {
+    case 'active': return { text: 'Active', tone: 'ok' }
+    case 'waiting for first sign-in': return { text: 'Waiting for first sign-in', tone: 'wait' }
+    case 'disabled': return { text: 'Disabled', tone: 'off' }
+    case 'no email': return { text: 'No email', tone: 'warn' }
+    case 'email failed': return { text: 'Email failed', tone: 'warn' }
+    default: return null
+  }
+}
+
+/** One line of a person's activity (napkin-web's change log). */
+export interface ActivityLine {
+  at: string
+  by: string
+  what: string
+  kind?: string
+  error?: string
+  from?: string | null
+  to?: string | null
+}
+
+/** "2026-12-10 14:02 · email sent (welcome) · by engineer@napkin". */
+export function activityText(a: ActivityLine): string {
+  const when = a.at.replace('T', ' ').slice(0, 16)
+  const what = a.what === 'email sent' || a.what === 'email failed'
+    ? `${a.what}${a.kind ? ` (${a.kind})` : ''}${a.error ? `: ${a.error}` : ''}`
+    : a.what === 'email changed' ? `email changed to ${a.to ?? '(none)'}` : a.what
+  return `${when} · ${what} · by ${a.by}`
 }
 
 /** An agency as the server lists it (agencies/model.ts AgencyAdminRow): in code or basic, with how many people are in it. */
@@ -109,6 +159,13 @@ export function napkinPageCss(selector = `.${PAGE_CLASS}`): string {
   return `${scope(surfaceCss(NAPKIN_COLOURS))}\n${scope(agencyCss(paletteOf(NAPKIN_COLOURS)))}`
 }
 
+/** The claim as the People page says it: "Claim open", "Claimed 2026-12-06", or nothing. */
+export function claimLine(p: PersonRow): string | null {
+  if (p.claimable) return 'Claim open'
+  if (p.claimed_at) return `Claimed ${p.claimed_at.slice(0, 10)}`
+  return null
+}
+
 /** "2026-10-05 · roster", "just now · by engineer@napkin". */
 export function addedLine(p: PersonRow, justNow = false): string {
   if (justNow) return `just now · by ${p.added_by}`
@@ -125,4 +182,125 @@ export function findPeople(people: readonly PersonRow[], q: string, agencies: re
     const ag = agencies.find(a => a.id === p.agency)?.name.toLowerCase() ?? ''
     return (p.name ?? '').toLowerCase().includes(t) || p.id.includes(t) || p.agency.includes(t) || ag.includes(t)
   })
+}
+
+// ── AI spend (features/spend-caps.clan; napkin-web usage.rs) ──────────────────
+
+/** One agency's month, as GET /api/admin/usage gives it. */
+export interface SpendAgency {
+  agency: string
+  spent_usd: number
+  cap_usd?: number | null
+  topup_usd: number
+  /** The agency has a cap of its own (not the default). */
+  own_cap: boolean
+  /** What it may spend this month: its cap plus this month's top-ups; none when uncapped. */
+  limit_usd?: number | null
+  allowance: 'none' | 'ok' | 'near' | 'reached'
+  /** Napkin: never capped. */
+  exempt: boolean
+  people: [string, number][]
+  tasks: [string, number][]
+  jobs: number
+}
+
+/** One change to a cap or a top-up (`agency` "*" is the default cap). */
+export interface SpendChange {
+  at: string
+  by: string
+  agency: string
+  what: { cap_usd?: number | null; default_cap_usd?: number | null; topup_usd?: number; month?: string }
+}
+
+/** The whole answer. */
+export interface Spend {
+  month: string
+  current: string
+  /** Newest first. */
+  months: string[]
+  default_cap_usd: number | null
+  near: number
+  agencies: SpendAgency[]
+  changes: SpendChange[]
+}
+
+/** Dollars with two decimals: "$12.50". */
+export function dollars(n: number): string {
+  return `$${n.toFixed(2)}`
+}
+
+/** An amount typed in a box ("25", "$25", "12.5") as dollars, or null when it is not a number of at least `min`. */
+export function parseDollars(text: string, min = 0): number | null {
+  const t = text.trim().replace(/^\$/, '').replace(/,/g, '')
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null
+  const n = Number(t)
+  return Number.isFinite(n) && n >= min ? n : null
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+
+/** "2026-12" as "December 2026". */
+export function monthLabel(m: string): string {
+  const [y, mo] = m.split('-')
+  const name = MONTHS[Number(mo) - 1]
+  return name ? `${name} ${y}` : m
+}
+
+/** The tool a task belongs to, in words a person knows. */
+export function toolName(task: string): string {
+  switch (task) {
+    case 'build_deck': return 'Deck'
+    case 'run_ideation': return 'Ideation'
+    case 'draft_brief': case 'regenerate_field': case 'fix_parts': return 'Brief'
+    case 'start_campaign': case 'compose_report': case 'answer_question': return 'Research'
+    default: return task
+  }
+}
+
+/** Spend per tool: tasks that share a tool added together, biggest first. */
+export function spendByTool(tasks: readonly [string, number][]): [string, number][] {
+  const by = new Map<string, number>()
+  for (const [t, usd] of tasks) by.set(toolName(t), (by.get(toolName(t)) ?? 0) + usd)
+  return [...by].sort((a, b) => b[1] - a[1])
+}
+
+/** The status word for an agency's row, and its tone. */
+export function spendStatus(a: SpendAgency): { text: string; tone: 'ok' | 'wait' | 'off' | 'warn' } {
+  if (a.exempt) return { text: 'Napkin: never capped', tone: 'off' }
+  switch (a.allowance) {
+    case 'ok': return { text: 'OK', tone: 'ok' }
+    case 'near': return { text: 'Nearly used up', tone: 'wait' }
+    case 'reached': return { text: 'Used up', tone: 'warn' }
+    default: return { text: 'No cap', tone: 'off' }
+  }
+}
+
+/** How much of the limit is spent, as a whole percent (not capped at 100); null with no limit. */
+export function spendPercent(a: SpendAgency): number | null {
+  if (a.exempt || a.limit_usd == null) return null
+  if (a.limit_usd <= 0) return a.spent_usd > 0 || a.allowance === 'reached' ? 100 : 0
+  return Math.round((a.spent_usd / a.limit_usd) * 100)
+}
+
+/** The limit column: "$50.00", "$50.00 + $10.00 top-up", "No limit", "Never capped". */
+export function limitText(a: SpendAgency): string {
+  if (a.exempt) return 'Never capped'
+  if (a.limit_usd == null) return 'No limit'
+  return a.topup_usd > 0 && a.cap_usd != null ? `${dollars(a.cap_usd)} + ${dollars(a.topup_usd)} top-up` : dollars(a.limit_usd)
+}
+
+/** A change as a plain sentence: "Set Acme's own cap to $50.00". `nameOf` gives an agency's shown name. */
+export function changeText(c: SpendChange, nameOf: (agency: string) => string): string {
+  const w = c.what
+  if (c.agency === '*' || w.default_cap_usd !== undefined) {
+    return w.default_cap_usd == null ? 'Removed the cap every agency has' : `Set the cap every agency has to ${dollars(w.default_cap_usd)} a month`
+  }
+  const who = nameOf(c.agency)
+  if (w.topup_usd !== undefined) return `Topped up ${who} by ${dollars(w.topup_usd)}${w.month ? ` for ${monthLabel(w.month)}` : ''}`
+  return w.cap_usd == null ? `${who} goes back to the default cap` : `Set ${who}'s own cap to ${dollars(w.cap_usd)} a month`
+}
+
+/** "2026-12-10 14:02". */
+export function changeWhen(at: string): string {
+  return at.replace('T', ' ').slice(0, 16)
 }

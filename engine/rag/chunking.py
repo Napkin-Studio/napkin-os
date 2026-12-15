@@ -39,6 +39,7 @@ from datetime import date
 from pathlib import Path
 
 import contract
+import exclusions
 import normalise
 
 # ---- knobs ---------------------------------------------------------------
@@ -313,9 +314,13 @@ def _mk(path: Path, meta: dict, *, source: str | None, doc_id: str, strategy: st
 def _read(path: Path) -> tuple[dict, str, str | None, str]:
     """Read a corpus file and classify it: returns (frontmatter, body, source, strategy).
     Undecodable bytes are replaced rather than raised, so one bad file cannot stop a
-    build."""
+    build. A file marked Confidential for RAG (`no_rag`, exclusions.py) is "skip": the
+    build never chunks, embeds or indexes it, and nothing built on it (goldens, digests)
+    sees it."""
     meta, body = parse_frontmatter(path.read_text(encoding="utf-8", errors="replace"))
     source = infer_source(path, meta)
+    if exclusions.excluded(meta, "rag"):
+        return meta, body, source, "skip"
     return meta, body, source, strategy_for(source, meta)
 
 
@@ -452,6 +457,11 @@ def chunk_dandad_groups(paths: list[Path]) -> list[dict]:
                      "disciplines": sorted({e["sector_full"] for e in members if e["sector_full"]})[:20],
                      "stage": "production", "award_tier": None,
                      "tags": sorted({t for e in members for t in (e["meta"].get("tags") or []) if isinstance(t, str)})[:12]}
+        # The parent quotes every member: a member marked Confidential for evals or training marks the group too
+        # (no_rag members never get here: _read skipped them).
+        for sink in ("evals", "training"):
+            if any(exclusions.excluded(e["meta"], sink) for e in members):
+                base_meta[exclusions.FLAGS[sink]] = True
         title = f"D&AD {disc} winners ({year})" if year else f"D&AD {disc} winners"
         header = " · ".join(p for p in [title, "D&AD", disc, f"{len(members)} entries"] if p)
         bullets = "\n".join(f"- {e['title']}: {_first_sentence(e['overview'])}" for e in members)

@@ -14,9 +14,12 @@
 //    composes the frame's page with that base rewritten to the frame's own
 //    token URL (`/s/{token}/document`), so app HTML runs unmodified.
 
-import { isMyExport } from './exportEvents'
+import { ALLOWANCE_EVENT, readAllowance, type Allowance } from '../shell/allowance'
+import { claimMyExport, myTitle } from './exportEvents'
 import { fetchFile } from './fetchFile'
 import { frameQuery } from './frame'
+import { brandApi, type BrandApi } from './brandClans'
+import { sessionReply } from './session'
 import type {
   ClientConfirmReply,
   Adopted,
@@ -27,20 +30,27 @@ import type {
   ClientReopenReply,
   ClientReviewReply,
   DecisionsView,
+  StoryView,
+  StoryRowDetail,
+  StoryPartDetail,
+  DeskAnswer,
   Host,
   HostEvents,
   InstalledApp,
   OpenResult,
   RecentDoc,
   SpinoffTarget,
+  TrashItem,
   Unlisten,
   UploadedAsset,
   UpstreamUpdateReply,
   UpstreamView,
   AttachTarget,
   AttachReply,
+  UndoReply,
   RelatedView,
   SourceCard,
+  BrandOp,
 } from './types'
 
 interface SessionInfo {
@@ -49,6 +59,16 @@ interface SessionInfo {
   quota: { used: number; cap: number }
   /** The signed-in person, on a server with accounts (`name@agency`). */
   user?: { username: string; agency: string; name?: string }
+  /** The Production Tool is served at /production and this person may open it (features/os-sign-in.clan). */
+  production?: boolean
+}
+
+/** Where this person's agency stands on its AI allowance; null when the server cannot say (anonymous, no route, any failure). */
+export async function fetchAllowance(): Promise<Allowance | null> {
+  try {
+    const r = await fetch('/api/allowance', { credentials: 'same-origin' })
+    return r.ok ? readAllowance(await r.json()) : null
+  } catch { return null }
 }
 
 /** The signed-in person, when the server has accounts; null when it is anonymous. */
@@ -65,6 +85,11 @@ export function libraryQuery(filter?: LibraryFilter): string {
   return s ? `?${s}` : ''
 }
 
+/** Whether the OS home offers the Production Tool: a server that serves it, and someone signed in. */
+export async function productionOn(): Promise<boolean> {
+  try { return (await session()).production === true } catch { return false }
+}
+
 /** An opened document, plus what the frame needs to talk to the host. */
 interface OpenView extends OpenResult {
   token: string
@@ -73,16 +98,13 @@ interface OpenView extends OpenResult {
   sandbox_origin: string | null
 }
 
-let sessionOnce: Promise<SessionInfo> | null = null
-
+// Asked once per page and shared with the sign-in and dogfood gates (session.ts). A page that started
+// offline tries again once it is back: an answer that is not a session is not kept.
 function session(): Promise<SessionInfo> {
-  sessionOnce ??= fetch('/api/session', { credentials: 'same-origin' }).then(r => {
-    if (!r.ok) throw new Error(`no session: ${r.status}`)
-    return r.json() as Promise<SessionInfo>
+  return sessionReply().then(r => {
+    if (!r.ok || typeof r.body !== 'object' || r.body === null) throw new Error(`no session: ${r.status}`)
+    return r.body as SessionInfo
   })
-  // A page that started offline must be able to try again once it is back.
-  sessionOnce.catch(() => { sessionOnce = null })
-  return sessionOnce
 }
 
 async function base(): Promise<string> {
@@ -107,7 +129,10 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
     const body = await resp.text()
     let message = body
     try {
-      message = (JSON.parse(body) as { error?: string }).error ?? body
+      const parsed = JSON.parse(body) as { error?: string; cap?: boolean }
+      message = parsed.error ?? body
+      // refused at the agency's AI cap: the server's own words are the message; the notice reads the standing again
+      if (resp.status === 429 && parsed.cap === true && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') window.dispatchEvent(new Event(ALLOWANCE_EVENT))
     } catch { /* not JSON: the body is the message */ }
     throw new Error(message || `${resp.status} ${resp.statusText}`)
   }
@@ -128,6 +153,9 @@ async function text(path: string, init?: RequestInit): Promise<string> {
 function postJson(body: unknown): RequestInit {
   return { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
 }
+
+/** The most paths one desk read names (napkin-web desk.rs MAX_PATHS). */
+export const DESK_MAX = 200
 
 /** What napkin-web says as `code` when the token itself is refused (sandbox.rs `STALE_TOKEN`). */
 export const STALE_TOKEN = 'sandbox_token'
@@ -263,8 +291,38 @@ function saveBlob(blob: Blob, name: string) {
 let streamOnce: Promise<EventSource> | null = null
 
 function events(): Promise<EventSource> {
-  streamOnce ??= base().then(b => new EventSource(`${b}/events`, { withCredentials: true }))
+  streamOnce ??= base().then(b => watchStream(new EventSource(`${b}/events`, { withCredentials: true })))
   return streamOnce
+}
+
+// Whether the stream pushes (features/catalog-push). napkin-web opens every stream with `hello` (id'd
+// `<boot>.<seq>`), and only a server whose push is on says `{"push": true}` in it: the library events come from
+// the catalog, which follows writes only while its flag is on. A server that says hello without `push: true`, or
+// no hello at all (before push), never reads as live, so every consumer keeps polling as it always has. A later
+// hello (the server re-greeting after its flag moved) says it again. A drop clears it until the next hello; the
+// browser's reconnect sends `Last-Event-ID` itself, so the server replays or says `resync`.
+const stream = { open: false, pushes: false, live: false }
+const streamWatchers = new Set<(live: boolean) => void>()
+
+function streamSays() {
+  const live = stream.open && stream.pushes
+  if (live === stream.live) return
+  stream.live = live
+  for (const w of [...streamWatchers]) w(live)
+}
+
+function watchStream(es: EventSource): EventSource {
+  es.addEventListener('open', () => { stream.open = true; streamSays() })
+  es.addEventListener('error', () => { stream.open = false; stream.pushes = false; streamSays() })
+  es.addEventListener('hello', e => {
+    let said: unknown = null
+    try { said = JSON.parse((e as MessageEvent<string>).data) } catch { /* not JSON: says nothing */ }
+    // A hello arrived, so the stream is open (an `open` may not have been heard first).
+    stream.open = true
+    stream.pushes = (said as { push?: unknown } | null)?.push === true
+    streamSays()
+  })
+  return es
 }
 
 /**
@@ -281,6 +339,35 @@ export async function fetchOpenDocument(): Promise<{ manifest: OpenResult['manif
   const { manifest } = await json<OpenView>(`/d/${encodeURIComponent(doc)}`)
   const bytes = await (await request(`/d/${doc}/download`, { cache: 'no-store' })).arrayBuffer()
   return { manifest, bytes }
+}
+
+/** A Brand Clan operation as napkin-web's route (docs/contracts/brand-clan.md section 5). */
+function brandRoute<T>(op: BrandOp, i: Record<string, unknown>, bytes?: Uint8Array): Promise<T> {
+  const e = (k: string) => encodeURIComponent(String(i[k] ?? ''))
+  const doc = () => `/brand-clans/${e('path')}`
+  const client = () => `/clients/${e('client_id')}/brand-clans`
+  // Only what a route carries in its path (client_id, path) leaves the body. `name` goes in the query for asset.put
+  // alone and `version` for get alone (neither sends a body); create's `name` is its body (A29: it was stripped
+  // from every body, so napkin-web's create always answered "a Brand Clan needs a name").
+  const { client_id: _c, path: _p, ...body } = i
+  const send = (method: string, path: string) =>
+    json<T>(path, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  switch (op) {
+    case 'list': return json<T>(client())
+    case 'create': return send('POST', client())
+    case 'default.set': return send('PUT', `/clients/${e('client_id')}/default-brand-clan`)
+    case 'get': return json<T>(`${doc()}${i.version ? `?version=${Number(i.version)}` : ''}`)
+    case 'history': return json<T>(`${doc()}/history`)
+    case 'draft.save': return send('PUT', `${doc()}/draft`)
+    case 'draft.start': return send('POST', `${doc()}/draft/start`)
+    case 'draft.discard': return json<T>(`${doc()}/draft`, { method: 'DELETE' })
+    case 'publish': return send('POST', `${doc()}/publish`)
+    case 'proposal.set': return send('POST', `${doc()}/proposal`)
+    case 'proposal.accept': return send('POST', `${doc()}/proposal/accept`)
+    case 'proposal.keep': return json<T>(`${doc()}/proposal/keep`, { method: 'POST' })
+    case 'work.update': return send('POST', `${doc()}/update-work`)
+    case 'asset.put': return json<T>(`${doc()}/assets?name=${e('name')}`, { method: 'POST', body: bytes as unknown as BodyInit })
+  }
 }
 
 export const httpHost: Host = {
@@ -316,6 +403,21 @@ export const httpHost: Host = {
     if (!resp.ok) throw new Error(`decisions: ${resp.status}`)
     return resp.json() as Promise<DecisionsView>
   },
+  getStory: async () => {
+    const resp = await clanFetch('/story')
+    if (!resp.ok) throw new Error(`story: ${resp.status}`)
+    return resp.json() as Promise<StoryView>
+  },
+  getStoryRow: async id => {
+    const resp = await clanFetch(`/story/row?id=${encodeURIComponent(id)}`)
+    if (!resp.ok) throw new Error(`story row: ${resp.status}`)
+    return resp.json() as Promise<StoryRowDetail>
+  },
+  getStoryPart: async path => {
+    const resp = await clanFetch(`/story/part?path=${encodeURIComponent(path)}`)
+    if (!resp.ok) throw new Error(`story part: ${resp.status}`)
+    return resp.json() as Promise<StoryPartDetail>
+  },
   acknowledge: async decision => {
     const resp = await clanFetch('/acknowledge', { method: 'POST', body: JSON.stringify({ decision }) })
     if (!resp.ok) throw new Error(((await resp.json().catch(() => null)) as { error?: string } | null)?.error ?? `acknowledge: ${resp.status}`)
@@ -328,6 +430,9 @@ export const httpHost: Host = {
   attachTargets: () => clanCall<AttachTarget[]>('/attach-targets'),
   attach: documentId => clanPost<AttachReply>('/attach', { document_id: documentId }),
   updateLinked: documentId => clanPost<AttachReply>('/upstream/update', { document_id: documentId }),
+  undoUpdate: decision => clanPost<UndoReply>('/upstream/undo', { decision }),
+  getSourceStory: (documentId, since) =>
+    clanCall<StoryView>(`/upstream/story?document_id=${encodeURIComponent(documentId)}${since ? `&since=${encodeURIComponent(since)}` : ''}`),
   detach: documentId => clanPost<AttachReply>('/attach/detach', { document_id: documentId }),
   related: () => clanCall<RelatedView>('/related'),
   setTitle: async (title: string) => { await clanPost<unknown>('/set-title', { title }) },
@@ -369,8 +474,23 @@ export const httpHost: Host = {
   listRecent: () => json<RecentDoc[]>('/recent'),
 
   listLibrary: (filter?: LibraryFilter) => json<LibraryListing>(`/library${libraryQuery(filter)}`),
+  documentData: (path: string) => json<{ data: unknown; title?: string }>(`/d/${encodeURIComponent(path)}/data`),
   settleJob: (path: string, jobId: string) =>
     json<unknown>(`/d/${encodeURIComponent(path)}/jobs/${encodeURIComponent(jobId)}/settle`, { method: 'POST' }),
+  // One read per 200 paths (the route's most); a path with a comma cannot be named in the list and is left out.
+  desk: async (paths: readonly string[]) => {
+    const want = [...new Set(paths)].filter(p => !p.includes(','))
+    const docs: Record<string, DeskAnswer> = {}
+    for (let at = 0; at < want.length; at += DESK_MAX) {
+      const q = want.slice(at, at + DESK_MAX).map(encodeURIComponent).join(',')
+      const resp = await fetch(`${await base()}/desk?paths=${q}`, { credentials: 'same-origin' })
+      // A server older than the shell: no desk route, and the shell reads each document as before.
+      if (resp.status === 404 || resp.status === 405) return null
+      if (!resp.ok) throw new Error(`desk: ${resp.status}`)
+      Object.assign(docs, ((await resp.json()) as { docs?: Record<string, DeskAnswer> }).docs ?? {})
+    }
+    return docs
+  },
   docOps: async (path: string) => {
     const view = await json<OpenView>(`/d/${encodeURIComponent(path)}`)
     const origin = `${view.sandbox_origin ?? window.location.origin}/s/${view.token}`
@@ -384,6 +504,7 @@ export const httpHost: Host = {
     }
     const post = (route: string, body: unknown) => call<unknown>(route, { method: 'POST', body: JSON.stringify(body) })
     return {
+      manifest: view.manifest,
       decisions: () => call<DecisionsView>('/decisions'),
       related: () => call<RelatedView>('/related'),
       upstream: () => call<UpstreamView>('/upstream'),
@@ -402,6 +523,15 @@ export const httpHost: Host = {
     restore: id => json<ClientRecord>(`/clients/${encodeURIComponent(id)}/restore`, { method: 'POST' }),
     legacy: () => json<LegacyName[]>('/clients/legacy'),
     adopt: names => json<Adopted>('/clients/adopt', postJson({ names })),
+  },
+
+  get brandClans() { return (this as unknown as { _bc?: BrandApi })._bc ??= brandApi(this) },
+  brandClan: <T,>(op: BrandOp, i: Record<string, unknown>, bytes?: Uint8Array) => brandRoute<T>(op, i, bytes),
+  brandClanAsset: async (path, name) => `${await base()}/brand-clans/${encodeURIComponent(path)}/assets/${encodeURIComponent(name)}`,
+  trash: {
+    list: client => json<TrashItem[]>(`/trash${client ? `?client=${encodeURIComponent(client)}` : ''}`),
+    move: async path => { await json<unknown>(`/d/${encodeURIComponent(path)}`, { method: 'DELETE' }) },
+    restore: async path => { await json<unknown>(`/d/${encodeURIComponent(path)}/restore`, { method: 'POST' }) },
   },
 
   spinoffTargets: () => json<SpinoffTarget[]>(`/d/${requireDoc()}/spinoff-targets`),
@@ -479,7 +609,13 @@ export const httpHost: Host = {
       try {
         const payload = JSON.parse(e.data)
         // an export another tab asked for is not this tab's to claim
-        if (event === 'clan-export-request' && !isMyExport(payload, openFrame)) return
+        if (event === 'clan-export-request' && !claimMyExport(payload, openFrame)) return
+        // a title change names its document: another tab's is not this one's title (UAT G5, M-G5-1)
+        if (event === 'clan-title-changed') {
+          const title = myTitle(payload, openDoc)
+          if (title !== null) handler(title as HostEvents[K])
+          return
+        }
         handler(payload as HostEvents[K])
       } catch {
         console.warn(`malformed ${event} event`, e.data)
@@ -487,5 +623,16 @@ export const httpHost: Host = {
     }
     source.addEventListener(event, listener as EventListener)
     return () => source.removeEventListener(event, listener as EventListener)
+  },
+
+  onStream: async cb => {
+    streamWatchers.add(cb)
+    try {
+      await events()
+    } catch {
+      // no session yet: nothing streams, and the watcher hears when it does
+    }
+    cb(stream.live)
+    return () => { streamWatchers.delete(cb) }
   },
 }

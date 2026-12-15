@@ -24,6 +24,15 @@ FILES = {"a0": "a0_intake.json", "a": "a_requirements.json", "b": "b_storyline.j
          "d": "d_idea.json", "i": "i_investor.json"}
 
 
+@pytest.fixture
+def old_look(monkeypatch):
+    """Pin every deck feature switch OFF for the test: it asserts the pre-19 Nov look (the same as the suite's default flags-off run)."""
+    from deck import less_text
+    for flag in ("LOOK_V3", "RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS", "AUTOPICK"):
+        monkeypatch.setattr(spec, flag, False)
+    monkeypatch.setattr(less_text, "ON", False)
+
+
 def _stages(pid: str) -> dict:
     """The recorded stage outputs in fixtures/types/<pid>/."""
     return {k: json.loads((TYPES / pid / f).read_text()) for k, f in FILES.items() if (TYPES / pid / f).exists()}
@@ -54,9 +63,9 @@ def _presented(deck: dict) -> list:
 
 # ---------------------------------------------------------------- the profile files
 
-def test_the_four_types_load_and_check():
-    """Every deck type has a file that loads and validates; the four known ids come first, in question order."""
-    assert profiles.ids() == list(spec.DECK_TYPES) == ["agency_pitch", "tender_response", "investor_seed", "credentials"]
+def test_the_types_load_and_check():
+    """Every deck type has a file that loads and validates; the known ids come first, in question order (deck-types added creative_work)."""
+    assert profiles.ids() == list(spec.DECK_TYPES) == ["agency_pitch", "tender_response", "investor_seed", "credentials", "creative_work"]
     for p in profiles.all_profiles():
         assert profiles.validate_profile(p) == []
         assert p["kind"] in spec.KINDS and set(p["spine"]) <= set(spec.SLIDE_TYPES) and set(p["stages"]) <= set(profiles.STAGES)
@@ -64,9 +73,9 @@ def test_the_four_types_load_and_check():
 
 
 def test_kinds_select_the_profiles():
-    """--kind agency|investor|tender|credentials map to agency_pitch, investor_seed, tender_response, credentials."""
-    assert {k: profiles.for_kind(k)["id"] for k in ("agency", "investor", "tender", "credentials")} == \
-        {"agency": "agency_pitch", "investor": "investor_seed", "tender": "tender_response", "credentials": "credentials"}
+    """--kind agency|investor|tender|credentials|creative map to agency_pitch, investor_seed, tender_response, credentials, creative_work."""
+    assert {k: profiles.for_kind(k)["id"] for k in ("agency", "investor", "tender", "credentials", "creative")} == \
+        {"agency": "agency_pitch", "investor": "investor_seed", "tender": "tender_response", "credentials": "credentials", "creative": "creative_work"}
     with pytest.raises(profiles.ProfileError):
         profiles.for_kind("pitch")
 
@@ -145,11 +154,13 @@ def test_load_returns_a_copy():
 
 
 def test_guidance_adds_lines_only_and_no_facts():
-    """A type's guidance is plain instruction lines: no digits (no figure), and none for the legacy types, whose prompts stay as they were."""
-    assert profiles.load("agency_pitch")["prompt_guidance"] == {}
+    """A type's guidance is plain instruction lines: no digits (no figure). The agency pitch's (deck-less-text, 2026-11-29) is word caps on
+    stages b and d only: a recorded agency run replays its stage files, so it does not change."""
+    ag = profiles.load("agency_pitch")["prompt_guidance"]
+    assert set(ag) == {"b", "d"} and "twenty words or fewer" in " ".join(ag["d"]) and "sixteen words or fewer" in " ".join(ag["b"])
     inv = profiles.load("investor_seed")["prompt_guidance"]   # roadmap item 11: the investor prompt now carries guidance, on stage i and the fit judge only
     assert set(inv) == {"i", "fit"} and "why_now is required" in " ".join(inv["i"]) and "what_we_know" in " ".join(inv["i"])
-    for pid in ("tender_response", "credentials", "investor_seed"):
+    for pid in ("tender_response", "credentials", "investor_seed", "agency_pitch"):
         lines = [x for ls in profiles.load(pid)["prompt_guidance"].values() for x in ls]
         assert lines and not any(re.search(r"\d", x) for x in lines)
     assert "answer each scored criterion in the buyer's order" in " ".join(profiles.guidance(profiles.load("tender_response"), "b")).lower()
@@ -219,6 +230,7 @@ def test_a_single_weak_hint_is_not_enough_and_a_tie_lowers_confidence():
 
 # ---------------------------------------------------------------- the question card
 
+@pytest.mark.usefixtures("old_look")
 def test_type_question_card_shape():
     """The card is middleware-api 8.3's: id, text, options {id,label,value,origin,source?}, allow_text, address;
     the inferred type is first and 'proposed' with the quoted words as its source; the other three follow;
@@ -227,8 +239,8 @@ def test_type_question_card_shape():
     q = intake.type_question(inf)
     assert q["id"] == "q_deck_type" and q["address"] == "deck.type" and q["allow_text"] is True and q["skippable"] is True
     assert q["text"] == "What kind of deck is this?" and q["default"] == "agency_pitch"
-    assert [o["id"] for o in q["options"]][0] == "tender_response" and len(q["options"]) == 4
-    assert {o["id"] for o in q["options"]} == set(spec.DECK_TYPES)
+    assert [o["id"] for o in q["options"]][0] == "tender_response" and len(q["options"]) == len(profiles.offered()) == 4   # recipes off: creative_work not offered
+    assert {o["id"] for o in q["options"]} == set(spec.DECK_TYPES) - set(spec.RECIPE_ONLY_TYPES)
     first = q["options"][0]
     assert first["origin"] == "proposed" and first["source"] == " / ".join(inf["evidence"])
     assert all(o["origin"] == "asked" and "source" not in o for o in q["options"][1:])
@@ -310,6 +322,7 @@ def test_answer_selects_the_profile_and_flag_wins():
     assert intake.chosen_type(inp, "credentials") == {"type": "credentials", "source": "flag", "note": "--kind credentials"}
 
 
+@pytest.mark.usefixtures("old_look")
 def test_a_skipped_type_question_defaults_to_agency_and_says_so():
     """Skipped, unrecognised or never asked: agency_pitch, with a note that records why."""
     skipped = intake.chosen_type(_inputs("credentials", answers={"q_deck_type": {"skipped": True}}))
@@ -324,6 +337,7 @@ def test_a_skipped_type_question_defaults_to_agency_and_says_so():
 
 # ---------------------------------------------------------------- legacy types build exactly as before
 
+@pytest.mark.usefixtures("old_look")
 def test_agency_pitch_profile_builds_the_golden_deck():
     """The agency_pitch profile changes nothing: the golden brief-only deck, byte for byte, apart from the keys the profile stamps."""
     st = {k: json.loads((BRIEF / f).read_text()) for k, f in (("a", "a_requirements.json"), ("b", "b_storyline.json"), ("c", "c_territories.json"), ("d", "d_idea.json"))}
@@ -338,17 +352,27 @@ def test_agency_pitch_profile_builds_the_golden_deck():
 
 @pytest.mark.parametrize("pid", ["agency_pitch", "investor_seed"])
 def test_legacy_profiles_build_the_same_deck_as_no_profile(pid):
-    """With or without its profile, an agency or investor deck is identical (only built_from.type is added), and both formats."""
+    """With or without its profile, an agency or investor deck is identical (only built_from.type is added), and both formats.
+    Production (type-flows, owner 2026-12-10): the investor profile names core slides (problem, traction, founders, ask) that are
+    presented marked to fill when the inputs say nothing (UAT: an investor deck presented 3 slides); without a profile there are none,
+    so there the typed deck is the plain one plus its core slides."""
+    core = (profiles.load(pid).get("core") or []) if spec.RESERVE and profiles.load(pid)["kind"] == "investor" else []
     for fmt in ("pitch", "full"):
         plain, inp1 = _build(pid, None, fmt=fmt)
         typed, inp2 = _build(pid, fmt=fmt)
         for d in (plain, typed):
             d["meta"].pop("built_at")
         assert typed["meta"]["built_from"].pop("type") == pid
+        if core:
+            shown = {typed["slides"][x]["type"] for x in validate.presented(typed)}
+            assert set(core) <= shown, (core, shown)
+            assert {plain["slides"][x]["type"] for x in validate.presented(plain)} <= shown
+            continue
         assert typed == plain
         assert validate.run(typed, inp2) == validate.run(plain, inp1)
 
 
+@pytest.mark.usefixtures("old_look")
 def test_investor_deck_is_the_recorded_golden():
     """The invented investor fixture builds the recorded golden deck and validation (recorded from the investor build as it stands:
     the original engine is not in version control here, so this pins it from now on)."""
@@ -361,6 +385,7 @@ def test_investor_deck_is_the_recorded_golden():
 
 # ---------------------------------------------------------------- every profile builds
 
+@pytest.mark.usefixtures("old_look")
 @pytest.mark.parametrize("pid", ["agency_pitch", "tender_response", "investor_seed", "credentials"])
 def test_every_profile_builds_a_valid_deck_from_its_fixture(pid):
     """Each type builds a deck from invented stage outputs, offline; the deck passes the gate and records its type."""
@@ -371,6 +396,7 @@ def test_every_profile_builds_a_valid_deck_from_its_fixture(pid):
     assert set(_types(deck)) <= set(spec.SLIDE_TYPES)
 
 
+@pytest.mark.usefixtures("old_look")
 def test_tender_response_is_compliance_first_and_in_the_buyers_order():
     """The response map comes straight after the title, then the objective; slides answering a scored criterion follow the buyer's
     order (team, then insight and strategy, then measurement); routes not chosen sit behind the divider; the weights are the
@@ -384,7 +410,8 @@ def test_tender_response_is_compliance_first_and_in_the_buyers_order():
     assert back[0] == "appendix" and "territory" in back and "territory_choice" in back and "territory" not in pres
     assert deck["meta"]["profile"]["id"] == "tender_response"
     assert deck["meta"]["weights"]["source"] == "brief" and deck["meta"]["weights"]["weights"]["Insight and campaign strategy"] == 40.0
-    assert deck["meta"]["length"] == {"max_slides": 20, "minutes": 30, "source": "the buyer's stated limit"}
+    ln = deck["meta"]["length"]   # deck-pdftender: the stated limit within the type's cap, the stated figure kept
+    assert (ln["max_slides"], ln["stated"], ln["follows_stated"], ln["minutes"], ln["source"]) == (18, 20, True, 30, "the buyer's stated limit")
     sc = next(s for s in deck["slides"].values() if s["type"] == "scoring")
     assert [r[0] for r in sc["blocks"][0]["rows"][1:]] == ["Team and personnel", "Insight and campaign strategy", "Measurement and reporting"]
     assert all("not yet answered" not in r[2] for r in sc["blocks"][0]["rows"][1:])   # every criterion has a home
@@ -419,6 +446,7 @@ def test_tender_routes_asked_are_presented():
     assert _presented(deck).count("territory") == 2
 
 
+@pytest.mark.usefixtures("old_look")
 def test_credentials_deck_is_short_and_team_and_proof_led():
     """Ten to fourteen slides; team and credentials right after the title (the objective, when there is one, is slide 2); questions and the next step close;
     no territories, idea, execution, price or measurement; no c or d stage was needed; 'how we work' is a labelled placeholder."""
@@ -464,6 +492,7 @@ def _unmapped(deck: dict) -> dict:
     return deck
 
 
+@pytest.mark.usefixtures("old_look")
 def test_strict_switches_change_error_and_warning_levels():
     """The same unmapped requirement is an error for a tender and an agency pitch and a warning for a credentials deck;
     a stated slide limit is an error for a tender and a warning for an agency pitch."""
@@ -478,6 +507,7 @@ def test_strict_switches_change_error_and_warning_levels():
     assert "at most 5 (the buyer's stated limit)" in next(f["message"] for f in validate.run(short, inp) if f["check"] == "pitch_length")
 
 
+@pytest.mark.usefixtures("old_look")
 def test_credentials_length_floor_and_ceiling_are_errors():
     """Fewer than ten or more than fourteen presented slides is a pitch_length error for a credentials deck."""
     deck, inp = _build("credentials")
@@ -509,9 +539,12 @@ def test_tender_rule_broken_is_an_error():
 
 def test_stage_prompt_gets_the_types_guidance_before_the_input_rule():
     """With a profile the stage's prompt carries a <type_guidance> block with the profile's lines and still ends with the
-    input rule; with no profile, or a legacy one, it is the file's own text."""
+    input rule; with no profile it is the file's own text. The agency pitch carries its word caps on stage b (deck-less-text, 2026-11-29)."""
     plain = (stages.PROMPTS / "b_storyline.md").read_text()
-    assert stages._sysmsg("b_storyline.md", "b") == plain == stages._sysmsg("b_storyline.md", "b", profiles.load("agency_pitch"))
+    assert stages._sysmsg("b_storyline.md", "b") == plain
+    ag = stages._sysmsg("b_storyline.md", "b", profiles.load("agency_pitch"))
+    assert "<type_guidance>" in ag and "sixteen words or fewer" in ag and ag.index("</type_guidance>") < ag.index("Inputs are the only source:")
+    assert stages._sysmsg("a0_intake.md", "a0", profiles.load("agency_pitch")) == (stages.PROMPTS / "a0_intake.md").read_text()   # only b and d
     t = stages._sysmsg("b_storyline.md", "b", profiles.load("tender_response"))
     assert "<type_guidance>" in t and "buyer's order" in t and "never overrides" in t.replace("never override", "never overrides")
     assert t.index("<type_guidance>") < t.index("Inputs are the only source:") and t.index("</type_guidance>") < t.index("Inputs are the only source:")
@@ -560,16 +593,31 @@ def _cli(monkeypatch, tmp_path, pid, *extra):
     return rep, json.loads((out / "deck.json").read_text()), out
 
 
+@pytest.mark.usefixtures("old_look")
 def test_kind_tender_and_credentials_build_through_the_cli(monkeypatch, tmp_path):
     """--kind tender and --kind credentials pick their profiles; the deck records type, profile and how it was chosen;
     a credentials run asks for no c or d stage file."""
     rep, deck, out = _cli(monkeypatch, tmp_path / "t", "tender_response", "--kind", "tender")
     assert rep["type"]["id"] == "tender_response" and deck["meta"]["profile"] == deck["meta"]["built_from"]["profile"]
     assert deck["meta"]["built_from"]["type"] == "tender_response" and deck["meta"]["built_from"]["profile"]["source"] == "flag"
-    assert rep["validation"]["pass"] and "scoring" in _types(deck)
+    # a scored criterion nobody has answered yet is held back, not faked, and a presented slide still over the lean cap is a
+    # "too long" line: the only errors are criteria_map and the lean checks, and each criterion is a criterion line at the top of
+    # meta.needs_you (owner decision 3); everything else passes
+    by = rep["validation"]["by_check"]
+    errs = {k: v["error"] for k, v in by.items() if v["error"]}
+    assert set(errs) <= {"criteria_map", *validate.LEAN_CHECKS} and "scoring" in _types(deck)
+    assert sum(errs.values()) == rep["validation"]["errors"]
+    needs = deck["meta"]["needs_you"]
+    assert len([x for x in needs if x["kind"] == "criterion"]) == errs.get("criteria_map", 0)
+    assert needs[0]["kind"] == "criterion" or not errs.get("criteria_map")
     rep, deck, out = _cli(monkeypatch, tmp_path / "c", "credentials", "--kind", "credentials")
     assert rep["type"]["id"] == "credentials" and "c" not in rep["stages"] and "d" not in rep["stages"] and rep["stages"]["b"]["source"] == "recorded"
-    assert rep["validation"]["pass"] and 10 <= rep["slides"] and "territory" not in _types(deck)
+    # the fixture's title slide holds 13 words where the lean cap is 12: that is the only error, it is not hidden, and it is a
+    # "too long" line in needs_you (lean rule, decision 10), not a failed run
+    errs = {k: v["error"] for k, v in rep["validation"]["by_check"].items() if v["error"]}
+    assert "territory" not in _types(deck) and 10 <= rep["slides"]
+    assert set(errs) <= set(validate.LEAN_CHECKS) and sum(errs.values()) == rep["validation"]["errors"]
+    assert errs and [x["text"] for x in deck["meta"]["needs_you"] if x["kind"] == "check" and "is too long" in x["text"]]
 
 
 def test_answer_chooses_the_type_and_a_skip_defaults_to_agency(monkeypatch, tmp_path):
@@ -663,3 +711,50 @@ def test_malformed_profiles_give_errors_not_exceptions():
     bad(lambda p: p["spine"].append([1]))
     bad(lambda p: p["length"].__setitem__("max_slides", True))
     bad(lambda p: p["length"].__setitem__("min_slides", True))
+
+
+# ---------------------------------------------------------------- a hard length cap trims instead of failing
+
+def _capped(pid: str, cap: int):
+    """The type's fixture deck built with its own max_slides lowered to ``cap`` (source 'profile', so no stated limit is read)."""
+    prof = copy.deepcopy(profiles.load(pid))
+    prof["length"]["max_slides"] = cap
+    prof["length"]["respect_stated_limit"] = False   # the fixture's buyer text states 20 slides: the profile's own cap is what is tested
+    return _build(pid, prof, inp=_no_sketch(_inputs(pid)))
+
+
+@pytest.mark.usefixtures("old_look")
+def test_a_tender_over_its_own_cap_is_trimmed_behind_the_divider_not_failed():
+    """A tender's length is a hard rule (pitch_length is an error): over its profile max the assembler moves the lowest-priority presented
+    slides behind the Appendix divider, in the built order, and the deck no longer fails pitch_length."""
+    full, _ = _build("tender_response", inp=_no_sketch(_inputs("tender_response")))
+    n = len(_presented(full))
+    assert n > 6
+    deck, inp = _capped("tender_response", n - 2)
+    assert len(_presented(deck)) <= n - 2 < n
+    assert not [f for f in validate.run(deck, inp) if f["check"] == "pitch_length"]
+    assert len(deck["order"]) == len(full["order"])   # nothing dropped: the rest waits behind the divider
+    moved = [t for t in _types(deck)[len(_presented(deck)) + 1:] if t in spec.TRIM_ORDER]
+    assert moved
+    pres = _presented(deck)
+    assert [t for t in _types(full) if t in pres] == pres   # the story keeps its order
+
+
+def test_trim_never_moves_the_only_slide_that_carries_a_mandatory_requirement():
+    """A slide that is the only presented carrier of a buyer-mandatory requirement stays; the story stays over the cap rather than lose it."""
+    S = [{"type": t, "requirements": r, "blocks": []} for t, r in (("title", []), ("process", ["R1"]), ("guardrails", ["R2"]), ("timeline", ["R3"]), ("idea", []))]
+    story, backup = assemble._trim(S, list(S), [], 3, mandatory={"R1", "R2"})
+    assert [x["type"] for x in story] == ["title", "process", "guardrails", "idea"]   # over the limit rather than move a mandatory's only slide
+    assert "timeline" in [x["type"] for x in backup] and "process" not in [x["type"] for x in backup] and "guardrails" not in [x["type"] for x in backup]
+    # a mandatory requirement a second presented slide also carries does not hold a slide back
+    S2 = [{"type": t, "requirements": r, "blocks": []} for t, r in (("title", ["R1"]), ("process", ["R1"]), ("idea", []))]
+    story2, backup2 = assemble._trim(S2, list(S2), [], 2, mandatory={"R1"})
+    assert [x["type"] for x in backup2] == ["process"]
+
+
+def test_trim_never_moves_the_only_slide_that_carries_a_mandated_message():
+    """A slide whose lines are the only presented carrier of a mandated message stays."""
+    S = [{"type": "title", "blocks": []}, {"type": "execution", "blocks": [{"kind": "text", "text": "Every thank you is made here"}]},
+         {"type": "process", "blocks": [{"kind": "bullets", "items": [["a", "b"]]}]}]
+    story, backup = assemble._trim(S, list(S), [], 2, messages=[{"req": "R9", "line": "Every thank you is made here"}])
+    assert [x["type"] for x in backup] == ["process"]

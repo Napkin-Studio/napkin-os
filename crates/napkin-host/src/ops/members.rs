@@ -239,6 +239,7 @@ pub fn register(manifest: &mut Manifest, m: Member) {
         content_type: "application/yaml".into(),
         priority: None,
         sha256: None,
+        linked: false,
     });
 }
 
@@ -384,6 +385,8 @@ mod projects_sources_tests {
         // briefs showed no source for a research fact).
         assert!(schema_has_sources(&schema("brief-maker")));
         assert!(schema_has_sources(&schema("campaign-research")));
+        // UAT G5 (81): a deck's fact view said nothing under The source; its projection now has room for them
+        assert!(schema_has_sources(&schema("deck-maker")));
         assert!(!schema_has_sources(
             &serde_json::json!({"properties": {"projection": {"$ref": "#/nowhere"}}})
         ));

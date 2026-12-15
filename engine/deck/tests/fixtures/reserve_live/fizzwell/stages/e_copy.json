@@ -1,0 +1,84 @@
+{
+ "edits": [
+  {
+   "slide": "What has to change, by how much and by when",
+   "field": "b0.i0",
+   "text": "Young adults take Zero out, tell friends. Sell 3.5 million litres in 12 months from launch on 1 March 2027, 30 percent of the brand, with at least 100,000 new households aged 18 to 34."
+  },
+  {
+   "slide": "What has to change, by how much and by when",
+   "field": "b0.i1",
+   "text": "Young adults see Fizzwell as current, local, not old; Zero tastes close. Over-40s not dropped."
+  },
+  {
+   "slide": "Young adults would back a local drink, but not one that makes them look old.",
+   "field": "b0",
+   "text": "They'd back a local brand, yet won't be seen with gran's drink. So make Fizzwell Zero a knowing joke the group is in on."
+  },
+  {
+   "slide": "Young adults would back a local drink, but not one that makes them look old.",
+   "field": "b1",
+   "text": "Our insight, from the evidence."
+  },
+  {
+   "slide": "Young adults would back a local drink, but not one that makes them look old.",
+   "field": "b2",
+   "text": "Younger people see Fizzwell as their grandparents' drink; under-30 recruitment struggles."
+  },
+  {
+   "slide": "Young adults would back a local drink, but not one that makes them look old.",
+   "field": "b3",
+   "text": "Volume flat four years as zero sugar and energy grew the category."
+  },
+  {
+   "slide": "Young adults would back a local drink, but not one that makes them look old.",
+   "field": "b4",
+   "text": "Success needs a night-out can, then telling friends."
+  },
+  {
+   "slide": "Young adults would back a local drink, but not one that makes them look old.",
+   "field": "b5",
+   "text": "Brief asks for tone self-aware about its age."
+  },
+  {
+   "slide": "Fizzwell Zero is the local can your mates are proud to share.",
+   "field": "b1.i3",
+   "text": "In the main supermarkets and about 2,400 convenience stores, so it's there when the group picks."
+  },
+  {
+   "slide": "The taste you know, now with no sugar.",
+   "field": "b0",
+   "text": "Fizzwell Zero tells the gran's-drink joke first, so holding the can shows you're in."
+  },
+  {
+   "slide": "The taste you know, now with no sugar.",
+   "field": "b1",
+   "text": "The real block is being seen with the can, not taste. The joke removes the embarrassment, so people pick one up. Sampling lets them judge taste. The taste line runs only once taste tests back it, and loyal over-40s who know the original give the verdict."
+  }
+ ],
+ "narrowed": [
+  {
+   "slide": "Young adults would back a local drink, but not one that makes them look old.",
+   "headline": "Fizzwell Zero needs to win young adults with a tone that is self-aware about its age.",
+   "reason": "Removed the claim that young adults would back a local brand and shun a gran's drink; the evidence supports only the audience and the self-aware tone."
+  },
+  {
+   "slide": "Fizzwell Zero is the local can your mates are proud to share.",
+   "headline": "Fizzwell Zero: bottled in Northern Ireland since 1962, with a loyal over-40s following.",
+   "reason": "Removed 'proud to share', which the evidence does not support; kept the 1962 Northern Ireland bottling and over-40s following the brief states."
+  }
+ ],
+ "stage": "e_copy",
+ "produced_by": "live claude-sonnet-5-5",
+ "usage": {
+  "prompt_tokens": 5426,
+  "completion_tokens": 6211,
+  "cache_read_tokens": 0,
+  "cache_creation_tokens": 0,
+  "model": "claude-sonnet-5-5",
+  "secs": 38.1,
+  "calls": 1,
+  "usd": 0.073,
+  "usd_estimated": true
+ }
+}

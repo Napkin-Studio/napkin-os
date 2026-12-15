@@ -33,5 +33,44 @@ output "middleware_mounts" {
 
 # Which secret each middleware variable reads, by name (the tests read it).
 output "middleware_secret_arns" {
-  value = var.middleware_secrets
+  value = local.middleware_secrets
+}
+
+output "web_secrets" {
+  description = "napkin-web's task secrets: name to the Secrets Manager ARN it is read from (never a value)"
+  value       = { for s in local.web_secrets : s.name => s.valueFrom }
+}
+
+output "execution_secret_arns" {
+  description = "The secrets the execution role may read (GetSecretValue) to start the tasks"
+  value       = concat([var.session_secret_arn], values(var.middleware_secrets), values(local.deck_secret_arns), local.production_secret_arns, local.claim_secret_arns, local.usage_secret_arns)
+}
+
+output "deck_container" {
+  description = "The deck engine container of the middleware task, as registered (empty when deck_enabled is off)"
+  value       = local.deck_container
+}
+
+output "deck_environment" {
+  description = "The deck engine's environment, even when the sidecar is disabled (tests read shared-module defaults)"
+  value       = local.deck_environment
+}
+
+output "deck_secret_arns" {
+  description = "The deck container secrets actually enabled by deck_images"
+  value       = local.deck_secret_arns
+}
+
+output "middleware_task" {
+  description = "The middleware task's size and container names (the tests read it)"
+  value = {
+    cpu        = local.middleware_cpu
+    memory     = local.middleware_memory
+    containers = concat(["middleware"], [for c in local.deck_container : c.name])
+  }
+}
+
+output "backup_plan_id" {
+  description = "The AWS Backup plan for web's EFS, or null when backup_enabled is false"
+  value       = one(aws_backup_plan.web[*].id)
 }

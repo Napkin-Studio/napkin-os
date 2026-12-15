@@ -16,7 +16,7 @@ such change, write the section with a point that says so and a question in open_
 non-obvious truth the company has learned from customers, as a verbatim quote or a figure with refs, not a claim without proof. Disclose the scariest number (the one a
 sceptical investor would find first: burn, churn, concentration, a failed test) on a slide before the eighth, in the inputs' own words with its refs, with what you are doing
 about it; never hide it for the risks slide.
-Rules: every title is a full-sentence takeaway of 12 words or fewer; one point per slide. Every number and named fact comes from
+Rules: every title is a full-sentence takeaway of 12 words or fewer; one point per slide. Say each thing once: a slide's title, its statement and each of its points must each say something different (not the same sentence, not one reworded or cut down from another). When the inputs are thin, say less: leave the statement or a point out rather than repeat the title. Every number and named fact comes from
 the inputs and carries its refs: doc:<key>#p<N> for a document page (doc:<key> for a document without pages), brief:<field>, prompt:<n> (the n-th sentence of the person's prompt), answer:<qid>,
 or a research pin id (f_...). A low-confidence research pin says so or stays out. Projections are labelled as modelled or planned;
 no revenue guarantees or promises. The risks slide carries a plain risk statement from the inputs. Quotes are verbatim from the

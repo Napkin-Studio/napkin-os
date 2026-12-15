@@ -246,8 +246,21 @@ export function needsReason(item: LibraryItem): string {
 }
 
 /** What a running or failed document is doing, in words (the run's own label; Failed when it says nothing). */
-export const runWords = (item: LibraryItem): string =>
-  item.run?.label || (item.run?.state === 'failed' ? 'Failed' : 'Running')
+export const runWords = (item: LibraryItem): string => {
+  const label = item.run?.label || (item.run?.state === 'failed' ? 'Failed' : 'Running')
+  return plainStage(label)
+}
+
+const STAGE_WORD: Record<string, string> = { extract: 'Reading', context: 'Planning', draft: 'Writing', judge: 'Checking' }
+
+/** A brief's own stage in agency words: "Working: context (1 of 4)" reads "Working: Planning, step 2 of 4"
+ *  (the run counts steps done, so 1 of 4 is the second step). Any other label is left as it is. */
+export function plainStage(label: string): string {
+  const m = /^Working: (extract|context|draft|judge) \((\d+) of (\d+)\)$/.exec(label)
+  if (!m) return label
+  const total = Number(m[3])
+  return `Working: ${STAGE_WORD[m[1]]}, step ${Math.min(Number(m[2]) + 1, total)} of ${total}`
+}
 
 /**
  * A running job as the bar's chip says it (the mock's "Working · step 1/3"):
@@ -268,14 +281,8 @@ export function jobOf(run: { label?: string | null; progress?: readonly [number,
 /** Which tool a document belongs to, for a strip's second line. */
 export const toolName = (item: LibraryItem): Tool | undefined => toolOfApp(item.app_id)
 
-/** Up to two characters for a circle: the same rule as the host's `initials_of`. */
-export function initialsOf(name: string): string {
-  const words = name.split(/\s+/).filter(Boolean)
-  const chars = (w: string, n: number) => Array.from(w).slice(0, n).join('')
-  if (words.length === 0) return ''
-  if (words.length === 1) return chars(words[0], 2).toUpperCase()
-  return (chars(words[0], 1) + chars(words[1], 1)).toUpperCase()
-}
+/** Up to two characters for a circle: the same rule as the host's `initials_of` (shared with the Production Tool). */
+export { initialsOf } from '../agency/clients'
 
 const titleCase = (s: string): string => s.replace(/(^|[\s._-])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase())
 

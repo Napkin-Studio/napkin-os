@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from pptx import Presentation
 
-from deck import assemble, inputs, profiles, render_pptx as R, run_deck, spec, stages, validate
+from deck import assemble, inputs, less_text, profiles, render_pptx as R, run_deck, spec, stages, validate
 from deck.spec import shown_blocks
 
 HERE = Path(__file__).parent
@@ -23,6 +23,21 @@ CRITERIA = ("Team and personnel", "Insight and campaign strategy", "Measurement 
 
 
 # ---------------------------------------------------------------- helpers
+
+#: These tests describe the per-type slides in the look they were written for: the presented story, an Appendix of backup slides, nothing merged or
+#: moved to a reserve by the later production flags (reserve, show the work, pitch ready, less text, recipes, ...). Each test therefore holds those
+#: flags off; ``test_with_the_production_flags_the_new_types_are_presented_or_held_in_the_reserve`` below covers the production build.
+_PRODUCTION_FLAGS = ("LOOK_V3", "RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS", "AUTOPICK")
+
+
+@pytest.fixture(autouse=True)
+def _the_look_these_tests_were_written_for(request, monkeypatch):
+    if "production_flags" in request.node.name:
+        return
+    for flag in _PRODUCTION_FLAGS:
+        monkeypatch.setattr(spec, flag, False)
+    monkeypatch.setattr(less_text, "ON", False)
+
 
 def _lumen(extras: bool = True):
     """(deck, inputs) for the Lumen Water brief; ``extras`` swaps in the stage d output that also writes risks, competition and a measurement plan."""
@@ -469,7 +484,7 @@ def test_an_uncited_tender_answer_point_cannot_carry_an_invented_figure(tmp_path
 
 def test_a_needs_human_answer_does_not_push_a_real_slide_behind_the_appendix(tmp_path, monkeypatch):
     """An answer that is only a placeholder (no points) leaves the real slides for that criterion in the presented story."""
-    monkeypatch.setattr(assemble, "_trim", lambda S, story, backup, limit: (story, backup))   # the prompt's slide limit is not under test
+    monkeypatch.setattr(assemble, "_trim", lambda S, story, backup, limit, **kw: (story, backup))   # the prompt's slide limit is not under test
     sd = _tender_stages(tmp_path)
     (sd / "d_measurement_and_reporting.json").write_text(json.dumps({"stage": "d_criterion", "criterion": "Measurement and reporting", "points": [], "needs": "x"}))
     inp = inputs.load(None, prompt_text=(TYPES / "tender_response" / "prompt.txt").read_text().strip())
@@ -514,3 +529,18 @@ def test_recorded_criterion_usage_is_summed_and_priced(tmp_path):
     row = rep["stages"]["d_criteria"]
     assert row["source"] == "recorded" and row["prompt_tokens"] == 3000 and row["completion_tokens"] == 1500
     assert run_deck._price_stage(row).get("usd", 0) > 0
+
+
+# ---------------------------------------------------------------- the production build
+
+def test_with_the_production_flags_the_new_types_are_presented_or_held_in_the_reserve():
+    """Nothing is pinned here: under DECK_FLAGS=prod the Lumen deck with a recorded risks list, competition and measurement plan keeps all three,
+    either in the story or in the reserve data (never lost), and none runs over its word budget. With the flags off they are in the story."""
+    deck, _ = _lumen()
+    held = {it["slide"]["type"]: it["slide"] for it in deck.get("reserve") or []}
+    for t in ("risks", "competition", "measurement_plan"):
+        sl = next((s for s in deck["slides"].values() if s["type"] == t), None) or held.get(t)
+        assert sl is not None, f"{t} is neither in the story nor in the reserve"
+        assert validate.words(sl) <= spec.SLIDE_TYPES[t]["words"], t
+    if not spec.RESERVE:
+        assert {"risks", "competition", "measurement_plan"} <= set(_types(deck))

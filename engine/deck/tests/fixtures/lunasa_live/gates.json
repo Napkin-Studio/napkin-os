@@ -1,0 +1,52 @@
+{
+ "storyline": {
+  "approve": true,
+  "edit": null
+ },
+ "territories": {
+  "approve": true,
+  "picked": "t_own_1",
+  "edit": {
+   "territories": [
+    {
+     "id": "t_9fc8d11c",
+     "name": "Someone Sat Up For You",
+     "thought": "Eighteen patient hours were spent in Cork before you arrived, so the slowness is a gift you open in seconds.",
+     "why": "The tension is a quick, portable can against a drink steeped for 18 hours. Here the slowness reads as care done on your behalf. That turns the clash into one warm feeling of being quietly looked after."
+    },
+    {
+     "id": "t_dca1fff2",
+     "name": "Slow Made, Quickly Had",
+     "thought": "The slowness happened in Cork so the pause can happen in a minute: the can carries eighteen unhurried hours into a short break.",
+     "why": "Workers want quick and portable, but the promise is a drink steeped 18 hours. Putting both halves side by side reconciles them and says the proposition in one plain line."
+    },
+    {
+     "id": "t_own_1",
+     "name": "The Night Shift Brew",
+     "own": true,
+     "thought": "While Dublin sleeps, the Cork night shift minds every batch for 18 hours, so your 3pm can is the night shift handing over to you.",
+     "why": "It makes the 18-hour claim human: a real crew working overnight, and a hand-over moment that lands exactly at the afternoon slump."
+    }
+   ],
+   "by": "You",
+   "at": "2026-11-30T00:59:13.742Z"
+  }
+ },
+ "idea": {
+  "approve": true,
+  "retry_note": "Make the third execution a short social film using the Production render, not another pair of stills. Keep the night-shift hand-over.",
+  "edit": {
+   "line": "Lúnasa: the night shift handed you three o'clock.",
+   "idea": "The Cork night shift steeps every batch for 18 hours, then hands it over to you at the afternoon slump.",
+   "by": "You",
+   "at": "2026-11-30T01:07:50.198Z"
+  }
+ },
+ "prompt": {
+  "agency": "",
+  "client": "Lúnasa Cold Brew",
+  "project": "The Long Steep",
+  "text": "A pitch deck for Lúnasa Cold Brew: The Long Steep."
+ },
+ "deck_type": "agency_pitch"
+}

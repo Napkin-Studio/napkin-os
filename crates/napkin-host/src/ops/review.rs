@@ -68,6 +68,10 @@ pub struct Classify {
     pub model: bool,
     pub export: bool,
     pub corpus: bool,
+    pub no_rag: bool,
+    pub no_layers: bool,
+    pub no_training: bool,
+    pub no_evals: bool,
     pub rationale: String,
 }
 
@@ -132,14 +136,49 @@ impl Verdict {
     }
 }
 
+/// An optional flag: absent is `None`; present, it must be true or false.
+fn opt_flag(v: &Value, key: &str) -> HostResult<Option<bool>> {
+    match v.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(x) => x
+            .as_bool()
+            .map(Some)
+            .ok_or_else(|| HostError::bad_request(format!("`{key}` must be true or false"))),
+    }
+}
+
 impl Classify {
+    /// `model` and `export` are required permissions. The four exclusions
+    /// are optional; `corpus: false` is the older spelling of `no_rag`, and
+    /// may be left out. A body in the older shape (none of the four) is read
+    /// as the SDK reads a legacy mark (`Licence::stated`): `model: false` is
+    /// Confidential, all four excluded, with model calls still allowed.
     pub fn parse(raw: &str) -> HostResult<Self> {
         let v = body(raw)?;
+        let model = flag(&v, "model")?;
+        let export = flag(&v, "export")?;
+        let corpus = opt_flag(&v, "corpus")?;
+        let given = Licence {
+            model: Some(model),
+            export: Some(export),
+            corpus,
+            no_rag: opt_flag(&v, "no_rag")?,
+            no_layers: opt_flag(&v, "no_layers")?,
+            no_training: opt_flag(&v, "no_training")?,
+            no_evals: opt_flag(&v, "no_evals")?,
+            ..Default::default()
+        };
+        let e = given.exclusions();
         Ok(Self {
             target: required(&v, "target")?,
-            model: flag(&v, "model")?,
-            export: flag(&v, "export")?,
-            corpus: flag(&v, "corpus")?,
+            model,
+            export,
+            // kept in step with no_rag, so a reader of the older shape agrees
+            corpus: !e.rag,
+            no_rag: e.rag,
+            no_layers: e.layers,
+            no_training: e.training,
+            no_evals: e.evals,
             rationale: required(&v, "rationale")?,
         })
     }
@@ -632,8 +671,10 @@ pub fn verdict(ctx: &Ctx, doc: &Document, input: Verdict) -> HostResult<Outcome>
     commit(doc, data, m, d, "a verdict", &now)
 }
 
-/// A confidentiality mark: whether the target may reach a model, appear in an
-/// export, enter the agency's knowledge.
+/// A confidentiality mark (C2): the four Napkin sinks the target is kept out
+/// of (`no_rag`, `no_layers`, `no_training`, `no_evals`), with `model` and
+/// `export` recorded as given. Every flag is written, so the mark states each
+/// sink and a newer mark fully replaces an older one on the same target.
 pub fn classify(ctx: &Ctx, doc: &Document, input: Classify) -> HostResult<Outcome> {
     let who = person(ctx, "mark something confidential")?;
     not_locked(doc)?;
@@ -654,6 +695,10 @@ pub fn classify(ctx: &Ctx, doc: &Document, input: Classify) -> HostResult<Outcom
         model: Some(input.model),
         export: Some(input.export),
         corpus: Some(input.corpus),
+        no_rag: Some(input.no_rag),
+        no_layers: Some(input.no_layers),
+        no_training: Some(input.no_training),
+        no_evals: Some(input.no_evals),
         ..Default::default()
     });
     commit(
@@ -876,6 +921,19 @@ pub fn verify(ctx: &Ctx, doc: &Document, finding: &str, rationale: &str) -> Host
     let mut m = Members::of(clan)?;
     let i = finding_index(&m.findings, finding)?;
     let mut f = to_json(&m.findings[i]);
+    // Verifying what is already verified is what the person asked for: it holds,
+    // nothing is written, and the reply names the decision that verified it
+    // (UAT round 4, F8: Keep on all findings then Lock said "Not saved").
+    if f.get("status").and_then(Value::as_str) == Some("verified") {
+        let decision = f
+            .pointer("/verification/decision")
+            .cloned()
+            .unwrap_or(Value::Null);
+        return Ok(Outcome::unchanged(serde_json::json!({
+            "ok": true, "decision": decision, "kind": "verify", "unchanged": true,
+            "targets": [address(&doc_id, &format!("findings[{finding}]"))],
+        })));
+    }
     still_proposed(&f, finding)?;
     let cites: Vec<String> = f
         .get("cites")

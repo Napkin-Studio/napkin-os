@@ -31,6 +31,7 @@ from .model_routes import Routes
 from .research import ResearchPort
 from .websearch import web_research
 from .retrieval import RetrievalPort
+from .spend_report import SpendReporter
 from .util import TaskError, bad, iso
 
 log = logging.getLogger("napkin.app")
@@ -41,8 +42,10 @@ class Req:
     """What a handler is given: the document id and version, the request's
     clan (already scoped by the host), the task input and its own handler id."""
 
-    def __init__(self, doc, base, clan, inp, handler):
+    def __init__(self, doc, base, clan, inp, handler, production_assets=None):
         self.doc, self.base, self.clan, self.inp, self.handler = doc, base, clan, inp, handler
+        # napkin-web's server-set {base, pass} for reading the person's Production pictures (build_deck only; a secret: never logged or stored)
+        self.production_assets = production_assets
 
 
 class Middleware:
@@ -92,8 +95,21 @@ class Middleware:
                                  "a service (napkin.layers/1) or, in process, their Postgres databases")
         self.layer_store = layer_store
         self.jobs = JobStore()
+        self.spend = None
+        if settings.usage_url and settings.usage_key:
+            self.spend = SpendReporter(settings.usage_url, settings.usage_key)
+            self.spend.start()
         self.research_sem = threading.Semaphore(max(1, settings.research_concurrency))
         self.model_sem = threading.Semaphore(max(1, settings.model_concurrency))
+
+    def report(self, caps: Capabilities, jid: str, task: str, token: str | None, job=None):
+        """A job that spends has been accepted: with reporting on and a scope on the request, hand it to the spend
+        report. Its run log's end posts the final figure at once; `job` (when it has a state) lets the report see an end
+        the run log does not write (a job cancelled before it began)."""
+        if self.spend is not None and token:
+            caps.spend_token = token
+            self.spend.track(token, jid, task, caps, job)
+            caps.runlog.on_end = lambda: self.spend.finish(jid)
 
     def shutdown(self):
         """The middleware is stopping (a deploy's SIGTERM, a restart): every job still unfinished dies with
@@ -148,8 +164,39 @@ class Middleware:
                              change, job.caps,
                              job.hits if job.state == "done" else [])
 
+    def cancel_deck(self, scope, doc, clan) -> dict:
+        """cancel_deck (middleware-api.md §12): stop this document's Deck build without knowing its job id. Each unfinished build_deck
+        job of the document is cancelled (it asks the engine to stop and goes on reading it until the segment has stopped); with none
+        (the middleware restarted, or the page lost the job) the engine is asked directly. The reply is the job's, as cancel_job's is,
+        or a finished short job carrying the engine's run as it stands. Writes nothing itself."""
+        from .deck import engine as eng
+        running = self.jobs.unfinished(scope, doc, ("build_deck",))
+        for job in running:
+            if job.cancel():
+                log.info("%s %s cancelled (cancel_deck)", job.task, job.id)
+        if running:
+            return self.brief_envelope(running[0], running[0].reply_change(clan))
+        port = eng.port_for(self.settings)
+        if port is None:
+            raise TaskError(503, "engine_unavailable", "no deck engine is configured for this middleware (NAPKIN_DECK_ENGINE_URL)")
+        try:
+            view = port.cancel(doc)
+        except eng.EngineError as e:
+            if e.status == 404:   # no run of this document on the engine: nothing to stop
+                view = None
+            else:
+                raise TaskError(e.status if 400 <= e.status < 500 else 502, e.etype, e.message) from e
+        state = (view or {}).get("state")
+        summary = {"building": "Stopping: the step under way finishes first, then the build stops. What was written is kept.",
+                   None: "Nothing is building on this document."}.get(state, "Nothing is building on this document.")
+        caps = self.caps("cancel_deck@1.0")
+        job = {"id": self.jobs.new_id(), "state": "done", "progress": {"done": 1, "total": 1}, "started_at": iso(), "finished_at": iso(), "error": None}
+        result = {"summary": summary, "engine": {"state": state, "mode": (view or {}).get("mode"), "notices": list((view or {}).get("notices") or [])}}
+        return self.envelope("cancel_deck", "cancel_deck@1.0", job, result, None, caps)
+
     # -- dispatch -----------------------------------------------------------
-    def handle(self, body) -> dict:
+    def handle(self, body, spend_token: str | None = None) -> dict:
+        """`spend_token`: napkin-web's opaque X-Napkin-Scope header, kept with every job that spends (never read)."""
         if not isinstance(body, dict):
             raise bad("the body must be a JSON object")
         if body.get("request_kind") != "middleware":
@@ -172,6 +219,8 @@ class Middleware:
             raise bad("clan.id is required: a change is computed for one document")
         doc = clan["id"]
         scope = self.settings.scope
+        if task == "cancel_deck":
+            return self.cancel_deck(scope, doc, clan)
         if task in ("job_status", "cancel_job"):
             job = self.jobs.get(inp.get("job_id"), scope, doc)
             if task == "cancel_job":
@@ -182,7 +231,7 @@ class Middleware:
                     log.info("%s %s cancelled", job.task, job.id)
             if job.task == "start_campaign":
                 return self.campaign_envelope(job, job.reply_change(clan))
-            if getattr(job, "kind", None) == "brief":
+            if getattr(job, "kind", None) in ("brief", "deck", "territories"):
                 return self.brief_envelope(job, job.reply_change(clan))
             done = job.state == "done"
             return self.envelope(job.task, job.handler, job.view(),
@@ -192,7 +241,7 @@ class Middleware:
         if not isinstance(base, (str, int)) or isinstance(base, bool) or base == "":
             raise bad("clan.version is required: a change records the version it read")
         mod, handler = registry.resolve(task, clan)
-        req = Req(doc, base, clan, inp, handler)
+        req = Req(doc, base, clan, inp, handler, payload.get("production_assets"))
 
         if mod.KIND == "answer":
             job = self.jobs.get(inp.get("job_id"), scope, doc)
@@ -212,6 +261,7 @@ class Middleware:
             caps.bind_job(jid)
             job = mod.start(req, caps, self.settings, jid)
             self.jobs.add(job)
+            self.report(caps, jid, task, spend_token, job)
             job.start()
             return self.campaign_envelope(job, None)
         if mod.KIND == "brief":
@@ -221,12 +271,69 @@ class Middleware:
             job = mod.start(req, caps, self.settings, jid)  # validates: a 400 before a 409
             self.brief_conflict(task, inp, scope, doc)
             self.jobs.add(job)
+            self.report(caps, jid, task, spend_token, job)
             job.start()
             # a long task's first reply is queued, with no change (§2 Jobs): the
             # host polls, and every poll carries what finished since
             first = {**job.view(), "state": "queued", "progress": {"done": 0, "total": len(job.stages)},
                      "stage": job.stages[0], "finished_at": None, "error": None}
             return self.envelope(job.task, job.handler, first, {**job.result(), "summary": "queued"}, None, job.caps)
+        if mod.KIND == "deck":
+            caps = self.caps(handler)
+            jid = self.jobs.new_id()
+            caps.bind_job(jid)
+            job = mod.start(req, caps, self.settings, jid)  # validates: a 400 or 503 before a 409
+            running = self.jobs.unfinished(scope, doc, ("build_deck",))
+            if running:   # error.job_id: the running job, so a page that lost it (a new tab, a reload) attaches with job_status
+                raise TaskError(409, "job_state", "a build_deck job on this document is still running; one segment of a run at a time",
+                                {"job_id": running[0].id})
+            self.jobs.add(job)
+            self.report(caps, jid, task, spend_token, job)
+            job.start()
+            first = {**job.view(), "state": "queued", "progress": {"done": 0, "total": 1}, "stage": "build", "finished_at": None, "error": None}
+            return self.envelope(job.task, job.handler, first, {**job.result(), "summary": "queued"}, None, job.caps)
+        if mod.KIND == "territories":
+            # Ideation (§13a): a step of a board, in this process. A model step is a job thread; a quick move is finished when it replies.
+            caps = self.caps(handler)
+            jid = self.jobs.new_id()
+            caps.bind_job(jid)
+            job = mod.start(req, caps, self.settings, jid)  # validates: a 400 or 503 before a 409
+            running = self.jobs.unfinished(scope, doc, ("run_ideation",))
+            if running and getattr(job, "move", None) is not None:
+                # a person's choice about a world while a step runs: it waits inside that step and is applied to the document the step returns
+                from .doc import ctx_data
+                _, ref = job.move(ctx_data(clan))          # a move the document refuses is refused now, in words, not lost later
+                if ref:
+                    first = {**job.view(), "state": "failed", "finished_at": iso(), "error": {"type": "refused", "message": " ".join(ref)}}
+                    return self.envelope(job.task, job.handler, first, {"summary": "Failed: " + " ".join(ref), "step": job.step}, None, job.caps)
+                if running[0].defer(job.move):
+                    first = {**job.view(), "state": "done", "progress": {"done": 1, "total": 1}, "finished_at": iso(), "error": None}
+                    return self.envelope(job.task, job.handler, first, {"summary": "Saved. It is kept with the step that is running.", "step": job.step}, None, job.caps)
+            elif running:
+                raise TaskError(409, "job_state", f"a {task} step on this document is still running; one step at a time")
+            self.jobs.add(job)
+            self.report(caps, jid, task, spend_token, job)
+            job.start()
+            return self.brief_envelope(job, job.reply_change(clan))
+        if mod.KIND == "deck_sync":
+            # sync_deck (deck-simple-page): a build_deck job of this document still running here is the truth, and its reply is the
+            # answer (the page follows it, as after a 409 job_state); else the engine is read once and its state written back.
+            running = self.jobs.unfinished(scope, doc, ("build_deck",))
+            if running:
+                return self.brief_envelope(running[0], running[0].reply_change(clan))
+            caps = self.caps(handler)
+            jid = self.jobs.new_id()
+            t0 = iso()
+            result, change = mod.run(req, caps, self.settings, jid)
+            job = {"id": jid, "state": "done", "progress": {"done": 1, "total": 1}, "started_at": t0, "finished_at": iso(), "error": None}
+            return self.envelope(task, handler, job, result, change, caps)
+        if mod.KIND in ("deck_file", "territories_file"):   # attach_production: hand the deck engine the person's Production file; no change to the document
+            caps = self.caps(handler)
+            jid = self.jobs.new_id()
+            t0 = iso()
+            result = mod.run(req, self.settings)
+            job = {"id": jid, "state": "done", "progress": {"done": 1, "total": 1}, "started_at": t0, "finished_at": iso(), "error": None}
+            return self.envelope(task, handler, job, result, None, caps)
         if mod.KIND == "short":
             if task == "compose_report" and self.jobs.unfinished_campaign(scope, doc):
                 raise TaskError(409, "job_state", "a start_campaign job on this document is unfinished; one "
@@ -235,10 +342,15 @@ class Middleware:
             jid = self.jobs.new_id()
             caps.bind_job(jid)
             t0 = iso()
-            if task == "compose_report":
-                result, change, hits = mod.run(req, caps, jid)
-            else:
-                result, change, hits = mod.run(req, caps)
+            self.report(caps, jid, task, spend_token)
+            try:
+                if task == "compose_report":
+                    result, change, hits = mod.run(req, caps, jid)
+                else:
+                    result, change, hits = mod.run(req, caps)
+            finally:   # whatever it spent counts, a refusal or a failure too
+                if self.spend is not None and spend_token:
+                    self.spend.finish(jid)
             job = {"id": jid, "state": "done", "progress": {"done": 1, "total": 1}, "started_at": t0,
                    "finished_at": iso(), "error": None}
             if task == "compose_report":
@@ -253,8 +365,11 @@ class Middleware:
             # one at a time per document: two would write the same parts of it over each other
             raise TaskError(409, "job_state", "a reconsider job on this document is still running; send these "
                                               "reviews with the next one")
+        if task == "brand_build" and self.jobs.unfinished(scope, doc, ("brand_build",)):
+            raise TaskError(409, "job_state", "a brand_build job on this document is still running; one file at a time")
         job = LongJob(jid, task, handler, doc, scope, caps, total, work)
         self.jobs.add(job)
+        self.report(caps, jid, task, spend_token, job)
         job.start()
         return self.envelope(task, handler, {**job.view(), "state": "queued", "progress": {"done": 0, "total": total}},
                              {"summary": f"queued: {total} run(s)"}, None, caps)
@@ -281,12 +396,14 @@ def create_app(settings: Settings | None = None, **components) -> FastAPI:
     async def lifespan(_app):
         yield
         mw.shutdown()
+        if mw.spend is not None:
+            mw.spend.stop()
 
     app = FastAPI(title="napkin-middleware", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.mw = mw
 
-    def err(status, etype, message):
-        return JSONResponse({"error": {"type": etype, "message": message}}, status_code=status)
+    def err(status, etype, message, extra=None):
+        return JSONResponse({"error": {**(extra or {}), "type": etype, "message": message}}, status_code=status)
 
     @app.get("/healthz")
     def healthz():
@@ -311,10 +428,10 @@ def create_app(settings: Settings | None = None, **components) -> FastAPI:
         task = (body.get("payload") or {}).get("task", "?") if isinstance(body, dict) else "?"
         try:
             import anyio
-            out = await anyio.to_thread.run_sync(mw.handle, body)
+            out = await anyio.to_thread.run_sync(mw.handle, body, request.headers.get("x-napkin-scope") or None)
         except TaskError as e:
             log.info("%s %s %s", e.status, task, e.etype)
-            return err(e.status, e.etype, e.message)
+            return err(e.status, e.etype, e.message, getattr(e, "extra", None))
         except Exception as e:
             log.error("500 %s %s: %s", task, type(e).__name__, e, exc_info=True)
             return err(500, "internal", "the middleware failed to handle this task")

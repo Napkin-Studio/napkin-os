@@ -369,10 +369,13 @@ class Reconsider:
                 answers.append({"id": aid, "question": a.get("question"), "error": str(e)[:160]})
                 continue
             j, _ = asker.check(sentences, pb, fb)
-            status = ("answered" if j["answers"] >= 0.6 else ("partial" if sentences else "not_found")) if j else \
+            status = ({"answered": "answered", "partly": "partial" if sentences else "not_found",
+                       "not_answered": "not_found"}[j["status"]]) if j else \
                 ("answered" if sentences and not missing else ("partial" if sentences else "not_found"))
             adid = uid("d_", doc, self.base, "reanswer", aid, did)
             asks_patch[aid] = dict(a, answer=sentences, missing=missing, status=status, answered_at=iso(), decision=adid)
+            # why each was missing belonged to the old answer and its searches: the new one lists what is missing only
+            asks_patch[aid]["gaps"] = None
             answers.append({"id": aid, "question": a.get("question"), "status": status})
             ask_decs.append(decision(doc, adid, "edit", handler, "ask_research", "", [f"asks[{aid}]"],
                                      [c for s in sentences for c in s["cites"]], fields_changed=["asks"], reasoning=rsn.make(

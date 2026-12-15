@@ -197,6 +197,37 @@ def test_markets():
     assert markets.from_text("Northern Ireland") == ["GB"]
 
 
+def test_ni_is_northern_ireland_researched_as_gb_unless_nicaragua_is_named():
+    # The Research page's NI chip went in as "Markets: IE, GB, NI." and read as Nicaragua (UAT 2026-12-11, #7).
+    assert markets.normalise("NI") == "GB" and markets.normalise("ni", "Markets: IE, NI.") == "GB"
+    assert markets.normalise("NI", "A launch in Nicaragua and Honduras") == "NI"
+    assert sorted(markets.from_text("Markets: IE, GB, NI.")) == ["GB", "IE"]
+    assert markets.from_text("Markets: NI.") == ["GB"]
+    assert markets.from_text("Coffee in Nicaragua") == ["NI"]
+
+
+def test_extract_says_when_northern_ireland_is_researched_as_gb_and_never_drops_it_silently():
+    from napkin.doc import Material
+    from napkin.pipeline.extract import extract_reasoning, verify
+    text = "Launch the refill in Ireland.\n\nMarkets: IE (Ireland), GB (the UK), Northern Ireland (NI)."
+    mat = Material("mat_p1", text, "prompt", "prompt", "x", False)
+    raw = {"markets": [{"code": "IE", "quote": "IE (Ireland)", "material_id": "mat_p1"},
+                       {"code": "GB", "quote": "GB (the UK)", "material_id": "mat_p1"},
+                       {"code": "NI", "quote": "Northern Ireland (NI)", "material_id": "mat_p1"}]}
+    told: list = []
+    out, notes = verify(raw, [mat], None, told)
+    assert out["markets"]["value"] == ["IE", "GB"]
+    assert notes == [], "nothing was dropped"
+    assert told == ["Northern Ireland is researched as part of the UK (GB)."]
+    # only NI picked: researched as GB, and said
+    told = []
+    out, _ = verify({"markets": [{"code": "NI", "quote": "Northern Ireland (NI)", "material_id": "mat_p1"}]}, [mat], None, told)
+    assert out["markets"]["value"] == ["GB"] and told
+    # what the person is told reaches the decision's attention
+    r, _ = extract_reasoning(None, [mat], [], {}, {"markets": {"value": ["GB"]}}, ["markets"], [], {}, [], told)
+    assert "Northern Ireland is researched as part of the UK (GB)." in (r.get("attention") or "")
+
+
 # -- identify ----------------------------------------------------------------------------
 def b(name, basis="none", comparator=False, quote=None):
     return {"ref": identify.brand_ref(name), "name": name, "basis": basis, "comparator": comparator,

@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://napkin.ie/production-tool/contracts/format-guide.schema.json",
+  "title": "Format guide (format-guide.json)",
+  "description": "What each still size needs to work on its own terms, for the size planner (features/art-director.clan, owner 2026-12-06). Channel defaults (social, ooh, print, display), per-format overrides keyed by a format id of format-packs.json, and composition rules by shape. relay/sizeguide.py resolves one entry per size (channel, then shape, then format) and sends only the entries of the sizes in a plan job. Shares are of the size: lineCapMin of its height, productMin of its height, logoMin of its shorter side, uiClear of each side. Our own words; the sources are listed in relay/prompts/size_skill.v1.md. Added 2026-12-06 (additive).",
+  "type": "object",
+  "properties": {
+    "version": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "channels": {
+      "type": "object",
+      "properties": {
+        "social": { "$ref": "#/$defs/entry" },
+        "ooh": { "$ref": "#/$defs/entry" },
+        "print": { "$ref": "#/$defs/entry" },
+        "display": { "$ref": "#/$defs/entry" }
+      },
+      "required": ["social", "ooh", "print", "display"],
+      "additionalProperties": false
+    },
+    "shapes": {
+      "type": "array",
+      "description": "Composition by shape, the first whose band holds the size's width / height. minRatio inclusive, maxRatio exclusive.",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+          "minRatio": { "type": "number", "exclusiveMinimum": 0 },
+          "maxRatio": { "type": "number", "exclusiveMinimum": 0 },
+          "composition": { "type": "string", "minLength": 1, "maxLength": 400 },
+          "avoid": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 160 }, "maxItems": 6 }
+        },
+        "required": ["id", "minRatio", "maxRatio", "composition"],
+        "additionalProperties": false
+      }
+    },
+    "formats": {
+      "type": "object",
+      "description": "Overrides by format id (format-packs.json); a field left out is the channel's.",
+      "propertyNames": { "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$" },
+      "additionalProperties": { "$ref": "#/$defs/override" }
+    }
+  },
+  "required": ["version", "channels", "shapes", "formats"],
+  "additionalProperties": false,
+  "$defs": {
+    "fields": {
+      "seen": { "type": "string", "minLength": 1, "maxLength": 240, "description": "Where and how it is seen." },
+      "dwellS": { "type": "array", "items": { "type": "number", "minimum": 0 }, "minItems": 2, "maxItems": 2, "description": "Typical seconds of attention, least and most." },
+      "distance": { "type": "string", "minLength": 1, "maxLength": 80, "description": "How far away it is read, in words." },
+      "copyMaxWords": { "type": "integer", "minimum": 1, "maximum": 60, "description": "The most words the line should carry." },
+      "leads": { "enum": ["picture", "line", "both"], "description": "What does the work first." },
+      "lineCapMin": { "type": "number", "minimum": 0, "maximum": 0.5, "description": "The line's least cap height, a share of the size's height, for its read distance." },
+      "productMin": { "type": "number", "minimum": 0, "maximum": 1, "description": "The least share of the size's height the product fills, when there is one." },
+      "logoMin": { "type": "number", "minimum": 0, "maximum": 1, "description": "The logo's least height, a share of the size's shorter side." },
+      "logoCorner": { "enum": ["top-left", "top-right", "bottom-left", "bottom-right", "top", "bottom", "end"], "description": "Where the logo usually sits ('end': the far end of a strip)." },
+      "cta": { "type": "boolean", "description": "Whether a call to action in the picture belongs (display: yes; posters: rarely; social: the platform's own button)." },
+      "uiClear": {
+        "type": "object",
+        "description": "Shares of each side the platform's own buttons and bars cover: nothing that must be read goes there.",
+        "properties": { "top": { "type": "number", "minimum": 0, "maximum": 0.5 }, "bottom": { "type": "number", "minimum": 0, "maximum": 0.5 }, "left": { "type": "number", "minimum": 0, "maximum": 0.5 }, "right": { "type": "number", "minimum": 0, "maximum": 0.5 } },
+        "additionalProperties": false
+      },
+      "composition": { "type": "string", "minLength": 1, "maxLength": 400 },
+      "avoid": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 160 }, "maxItems": 6 }
+    },
+    "entry": {
+      "type": "object",
+      "properties": {
+        "seen": { "$ref": "#/$defs/fields/seen" },
+        "dwellS": { "$ref": "#/$defs/fields/dwellS" },
+        "distance": { "$ref": "#/$defs/fields/distance" },
+        "copyMaxWords": { "$ref": "#/$defs/fields/copyMaxWords" },
+        "leads": { "$ref": "#/$defs/fields/leads" },
+        "lineCapMin": { "$ref": "#/$defs/fields/lineCapMin" },
+        "productMin": { "$ref": "#/$defs/fields/productMin" },
+        "logoMin": { "$ref": "#/$defs/fields/logoMin" },
+        "logoCorner": { "$ref": "#/$defs/fields/logoCorner" },
+        "cta": { "$ref": "#/$defs/fields/cta" },
+        "uiClear": { "$ref": "#/$defs/fields/uiClear" },
+        "composition": { "$ref": "#/$defs/fields/composition" },
+        "avoid": { "$ref": "#/$defs/fields/avoid" }
+      },
+      "required": ["seen", "dwellS", "distance", "copyMaxWords", "leads", "lineCapMin", "productMin", "logoMin", "logoCorner", "cta", "avoid"],
+      "additionalProperties": false
+    },
+    "override": {
+      "type": "object",
+      "properties": {
+        "seen": { "$ref": "#/$defs/fields/seen" },
+        "dwellS": { "$ref": "#/$defs/fields/dwellS" },
+        "distance": { "$ref": "#/$defs/fields/distance" },
+        "copyMaxWords": { "$ref": "#/$defs/fields/copyMaxWords" },
+        "leads": { "$ref": "#/$defs/fields/leads" },
+        "lineCapMin": { "$ref": "#/$defs/fields/lineCapMin" },
+        "productMin": { "$ref": "#/$defs/fields/productMin" },
+        "logoMin": { "$ref": "#/$defs/fields/logoMin" },
+        "logoCorner": { "$ref": "#/$defs/fields/logoCorner" },
+        "cta": { "$ref": "#/$defs/fields/cta" },
+        "uiClear": { "$ref": "#/$defs/fields/uiClear" },
+        "composition": { "$ref": "#/$defs/fields/composition" },
+        "avoid": { "$ref": "#/$defs/fields/avoid" }
+      },
+      "minProperties": 1,
+      "additionalProperties": false
+    }
+  }
+}

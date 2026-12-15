@@ -52,7 +52,8 @@ pub async fn revalidate(request: Request, next: Next) -> Response {
         .and_then(|v| v.to_str().ok())
         .map(str::to_owned);
     let response = next.run(request).await;
-    if response.status() != StatusCode::OK {
+    // A handler that tags its own answer (gen_etag.rs) has compared it already.
+    if response.status() != StatusCode::OK || response.headers().contains_key(header::ETAG) {
         return response;
     }
     let (mut parts, body) = response.into_parts();

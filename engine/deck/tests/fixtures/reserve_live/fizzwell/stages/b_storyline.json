@@ -1,0 +1,225 @@
+{
+ "reframe": {
+  "title": "Fizzwell Zero's real job is making a gran's drink safe to be seen with.",
+  "line": "The block is not taste or roots; it is being seen with gran's drink in front of mates.",
+  "claims": [
+   {
+    "text": "Younger people see Fizzwell as their grandparents' drink, and the brand struggles to recruit under 30s.",
+    "refs": [
+     "brief:background"
+    ],
+    "basis": "brief"
+   },
+   {
+    "text": "The behaviour we need is social: a can on the night out or at Saturday football, then telling friends.",
+    "refs": [
+     "req:r3",
+     "req:r19"
+    ],
+    "basis": "brief"
+   },
+   {
+    "text": "Sampling answers the taste doubt, so the bigger job for the idea is social permission.",
+    "refs": [
+     "req:r36",
+     "req:r7"
+    ],
+    "basis": "opinion"
+   },
+   {
+    "text": "The brand being self-aware about its age is the way in, not something to hide.",
+    "refs": [
+     "req:r22"
+    ],
+    "basis": "proposal"
+   }
+  ]
+ },
+ "gap_chart": {
+  "title": "No research figures exist yet, so the gran's-drink gap is still unmeasured.",
+  "series": [],
+  "takeaway": "The pre-launch tracker wave on 'grandparents' drink' and taste should size this gap before the work runs.",
+  "takeaway_refs": [
+   "req:r40"
+  ]
+ },
+ "barrier": {
+  "title": "Fizzwell never makes the shortlist because young adults file it under gran's drink.",
+  "points": [
+   {
+    "text": "Young adults see Fizzwell as their grandparents' drink.",
+    "refs": [
+     "brief:audience",
+     "brief:background"
+    ],
+    "basis": "brief"
+   },
+   {
+    "text": "So it never crosses their mind when they pick a can for the night out or the football.",
+    "refs": [
+     "req:r7"
+    ],
+    "basis": "brief"
+   },
+   {
+    "text": "They expect zero sugar never to taste the same as the original.",
+    "refs": [
+     "req:r12"
+    ],
+    "basis": "brief"
+   },
+   {
+    "text": "Global zero sugar and energy brands speak with confidence; few have a local story. These claims still need checking.",
+    "refs": [
+     "brief:competitor_context"
+    ],
+    "basis": "brief"
+   }
+  ]
+ },
+ "insight_candidates": [
+  {
+   "id": "c1",
+   "observation": "At the fridge before the match, young adults grab a can without thinking.",
+   "refs": [
+    "req:r7",
+    "brief:audience"
+   ],
+   "tension": "They like local things, yet habit hands the choice to the global brands.",
+   "implication": "So Fizzwell Zero must be in the fridge and the moment, not memory.",
+   "not_in_brief": "The choice is a reflex at the chiller, so being present at the moment beats persuading people beforehand.",
+   "from": "The brief's barrier: Fizzwell never crosses their mind when they pick a can.",
+   "swap_test": "Fails: any challenger drink in any category could say this.",
+   "confidence": "low"
+  },
+  {
+   "id": "c2",
+   "observation": "On a night out, young adults choose drinks their mates will see them holding.",
+   "refs": [
+    "brief:audience",
+    "req:r3",
+    "brief:tone_world_assets"
+   ],
+   "tension": "They'd back a local brand, yet won't be seen with their gran's drink.",
+   "implication": "So make choosing Fizzwell Zero a knowing joke the whole group is in on.",
+   "not_in_brief": "The barrier is embarrassment in front of friends, not taste or awareness; the brand's self-awareness about its age defuses it.",
+   "from": "The brief's audience line (grandparents' drink) and the behavioural objective of telling friends.",
+   "swap_test": "Passes: only a brand with a gran's-drink reputation and local roots can own this.",
+   "confidence": "low"
+  },
+  {
+   "id": "c3",
+   "observation": "People say zero sugar never tastes the same as the original.",
+   "refs": [
+    "req:r12",
+    "req:r36"
+   ],
+   "tension": "They'd happily drop the sugar, yet expect every zero version to disappoint.",
+   "implication": "So let the fans who know the original best vouch for Zero.",
+   "not_in_brief": "The loyal over-40s become the taste proof for Zero, not only a base to keep onside.",
+   "from": "The brief's objection and the reason to believe about the loyal over-40s.",
+   "swap_test": "Partly fails: any zero sugar line extension could say it; the loyal local fans make it Fizzwell's.",
+   "confidence": "low"
+  }
+ ],
+ "insight": {
+  "chosen_candidate_id": "c2",
+  "why": "It goes straight at the gran's-drink barrier and turns the brand's age into a shared joke only Fizzwell can own.",
+  "title": "Young adults would back a local drink, but not one that makes them look old.",
+  "evidence": [
+   {
+    "text": "Younger people see Fizzwell as their grandparents' drink; the brand struggles to recruit under 30s.",
+    "refs": [
+     "brief:background"
+    ]
+   },
+   {
+    "text": "Volume has been flat for four years while zero sugar and energy grew the category.",
+    "refs": [
+     "brief:background"
+    ]
+   },
+   {
+    "text": "Success depends on a social act: a can on the night out, then telling friends.",
+    "refs": [
+     "req:r3"
+    ]
+   },
+   {
+    "text": "The brief asks for a tone that is self-aware about its age.",
+    "refs": [
+     "req:r22"
+    ]
+   }
+  ]
+ },
+ "audience": {
+  "title": "Win 18 to 34s on nights out and Saturdays without losing the over-40s.",
+  "primary": "18 to 34s who go out for the evening or watch Saturday football: new buyers to win.",
+  "two_halves": "Recruit: young adults who see Fizzwell as gran's drink. Keep: loyal over-40s who grew up with it and must not feel dropped.",
+  "also": "Not aimed at under-18s. Northern Ireland and the north of England are likely home ground; priority regions need confirming.",
+  "refs": [
+   "brief:audience",
+   "req:r8",
+   "req:r9",
+   "req:r10"
+  ],
+  "voices": []
+ },
+ "objection": {
+  "text": "Zero sugar never tastes the same.",
+  "answer": "Let them taste it before they judge it: sampling leads, and the taste claim is used only once taste tests back it."
+ },
+ "from_to": {
+  "from": "That's my gran's drink.",
+  "to": "That's the zero sugar lemon and lime I take out.",
+  "refs": [
+   "req:r6"
+  ]
+ },
+ "proposition": {
+  "line": "Fizzwell Zero is the local can your mates are proud to share.",
+  "rtbs": [
+   {
+    "text": "Bottled in Northern Ireland since 1962: a local record no global zero brand can claim.",
+    "refs": [
+     "brief:reasons_to_believe",
+     "req:r15",
+     "brief:competitor_context"
+    ]
+   },
+   {
+    "text": "Tastes close to the original with no sugar. Client claim, to confirm with taste-test evidence before use.",
+    "refs": [
+     "brief:reasons_to_believe",
+     "req:r30"
+    ]
+   },
+   {
+    "text": "Loyal over-40s who know what it should taste like can vouch for it.",
+    "refs": [
+     "req:r16"
+    ]
+   },
+   {
+    "text": "In the main supermarkets and about 2,400 convenience stores, so it is there when the group picks.",
+    "refs": [
+     "brief:background"
+    ]
+   }
+  ]
+ },
+ "stage": "b_storyline",
+ "produced_by": "live claude-opus-5-5",
+ "usage": {
+  "prompt_tokens": 8569,
+  "completion_tokens": 6708,
+  "cache_read_tokens": 0,
+  "cache_creation_tokens": 0,
+  "model": "claude-opus-5-5",
+  "secs": 64.1,
+  "calls": 1,
+  "usd": 0.1684,
+  "usd_estimated": true
+ }
+}

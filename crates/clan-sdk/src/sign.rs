@@ -24,7 +24,7 @@ use ed25519_dalek::{Signature as EdSignature, Signer, SigningKey, Verifier, Veri
 
 use crate::container::{ClanBuilder, ClanFile, MANIFEST_PATH};
 use crate::error::{Error, Result};
-use crate::hash::sha256_hex;
+use crate::hash::{is_valid_prefixed, sha256_hex};
 use crate::manifest::Signature;
 
 const SIG_DOMAIN: &str = "napkin-app-sig-v1";
@@ -51,8 +51,32 @@ fn signed_paths(clan: &ClanFile) -> Vec<String> {
         .collect()
 }
 
+/// The content hash of a signed path: of its bytes when the archive holds
+/// them, otherwise of a link's (spec §5), the `sha256` its registry row names.
+/// A link's bytes live in the host's store, and every read of them checks
+/// them against that hash, so covering the hash covers the bytes that can be
+/// shown: a hosted workspace's slim stored form keeps the page as a link
+/// (os-layer.md §8.6), and the document must still verify as it did whole.
+fn content_hex(clan: &ClanFile, path: &str) -> Result<String> {
+    if clan.has_entry(path) {
+        let bytes = clan
+            .read_entry(path)
+            .map_err(|e| Error::Signing(format!("cannot read signed entry {path}: {e}")))?;
+        return Ok(sha256_hex(&bytes));
+    }
+    clan.manifest()
+        .files
+        .iter()
+        .find(|f| f.path == path && f.linked)
+        .and_then(|f| f.sha256.as_deref())
+        .filter(|sha| is_valid_prefixed(sha))
+        .map(|sha| sha["sha256:".len()..].to_ascii_lowercase())
+        .ok_or_else(|| Error::Signing(format!("signed entry {path} is missing")))
+}
+
 /// Build the canonical message that gets signed/verified: a domain tag, the
 /// app identity, and a content hash per signed path — order fixed by `paths`.
+/// A linked path is hashed as [`content_hex`] says.
 fn signing_message(clan: &ClanFile, paths: &[String]) -> Result<Vec<u8>> {
     let app = clan
         .manifest()
@@ -65,10 +89,7 @@ fn signing_message(clan: &ClanFile, paths: &[String]) -> Result<Vec<u8>> {
     msg.push_str(&format!("app_id:{}\n", app.app_id));
     msg.push_str(&format!("version:{}\n", app.version));
     for p in paths {
-        let bytes = clan
-            .read_entry(p)
-            .map_err(|e| Error::Signing(format!("cannot read signed entry {p}: {e}")))?;
-        msg.push_str(&format!("{p}:{}\n", sha256_hex(&bytes)));
+        msg.push_str(&format!("{p}:{}\n", content_hex(clan, p)?));
     }
     Ok(msg.into_bytes())
 }
@@ -141,7 +162,8 @@ pub fn sign_app(
 
 /// Verify an app's signature against a publisher public key (base64). Returns
 /// `true` only if the file carries a signature that validates over its current
-/// code and identity.
+/// code and identity. A signed entry kept as a link counts by the hash its
+/// row names ([`content_hex`]); the bytes are not fetched.
 pub fn verify_app(clan: &ClanFile, public_key_b64: &str) -> bool {
     let Ok(verifying) = verifying_key_from_b64(public_key_b64) else {
         return false;
@@ -206,6 +228,63 @@ mod tests {
                 .unwrap();
         assert!(verify_app(&signed, &pub_b64), "valid signature must verify");
         assert!(signed.manifest().signature.is_some());
+    }
+
+    /// `clan` with `path` kept as a link naming `sha256`, as a hosted
+    /// workspace stores a slim page.
+    fn linked(clan: &ClanFile, path: &str, sha256: Option<String>) -> ClanFile {
+        let mut manifest = clan.manifest().clone();
+        match manifest.files.iter_mut().find(|f| f.path == path) {
+            Some(f) => {
+                f.sha256 = sha256;
+                f.linked = true;
+            }
+            None => manifest.files.push(crate::FileEntry {
+                id: "human-view".into(),
+                path: path.into(),
+                role: "human-view".into(),
+                content_type: "text/html".into(),
+                priority: None,
+                sha256,
+                linked: true,
+            }),
+        }
+        let mut b = ClanBuilder::new(manifest);
+        for (p, v) in clan.read_all_entries().unwrap() {
+            if p != MANIFEST_PATH && p != path {
+                b.add_entry(p, v);
+            }
+        }
+        ClanFile::from_bytes(b.build().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_signed_page_kept_as_a_link_still_verifies_by_its_hash() {
+        let (priv_b64, pub_b64) = generate_keypair();
+        let signed = ClanFile::from_bytes(sign_app(&template(), &priv_b64, None).unwrap()).unwrap();
+        let page = signed.read_entry("human/index.html").unwrap();
+        let sha = crate::hash::sha256_prefixed(&page);
+
+        let slim = linked(&signed, "human/index.html", Some(sha.clone()));
+        assert!(!slim.has_entry("human/index.html"));
+        assert!(
+            verify_app(&slim, &pub_b64),
+            "the link names the signed page"
+        );
+        let upper = format!("sha256:{}", sha["sha256:".len()..].to_uppercase());
+        assert!(
+            verify_app(&linked(&signed, "human/index.html", Some(upper)), &pub_b64),
+            "hex case does not matter"
+        );
+
+        // A link to any other page, a link naming no hash, a malformed one.
+        let other = crate::hash::sha256_prefixed(b"<p>another page</p>");
+        for bad in [Some(other), None, Some("sha256:abc".into())] {
+            assert!(
+                !verify_app(&linked(&signed, "human/index.html", bad.clone()), &pub_b64),
+                "{bad:?}"
+            );
+        }
     }
 
     #[test]

@@ -242,14 +242,15 @@ def test_without_a_model_the_job_runs_as_before():
     assert job["state"] == "submitted" and "cards" not in job["director"]
 
 
-def test_shot_list_makes_no_cards():
+def test_a_shot_list_reads_its_refs_cards():
+    """Since features/claude-layer.clan (item 12) the plan sees the refs' cards, for the continuity sheet."""
     h = Harness()
     stored(h.blobs, 1)
     wire = CardWire()
     h.relay.cards = maker(h.blobs, wire)
     tok = h.as_person()
     h.post_job(tok, "shot_list", script="A robot waves. It smiles.", targetS=10, refs=[ref(1, "robo_front")])
-    assert not wire.calls
+    assert len(wire.calls) == 1
 
 
 # --- the director's side -------------------------------------------------------

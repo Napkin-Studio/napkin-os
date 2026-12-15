@@ -1,0 +1,99 @@
+/* Picture layers (features/delayering.clan): the shared Layers panel, the layer stage's canvases, one layer in the Booth
+   and the Split pane. Every class starts lyr- (never ad or ad-*: ad blockers hide those, ui/adblockSafe.test.ts). */
+
+/* ── the panel ── */
+.lyr-list { display: flex; flex-direction: column; gap: 1px; margin-top: 2px; }
+.lyr-row { position: relative; display: flex; align-items: center; gap: 8px; padding: 5px 4px 5px 4px; border-radius: 4px; font-size: 13px; }
+.lyr-row.on { background: var(--tool-soft); }
+.lyr-row.off .lyr-thumb, .lyr-row.off .lyr-name { opacity: 0.45; }
+.lyr-row.lyr-dragging { opacity: 0.5; }
+.lyr-row.lyr-dropbefore { box-shadow: inset 0 2px 0 var(--tool); }
+.lyr-row.lyr-dropafter { box-shadow: inset 0 -2px 0 var(--tool); }
+.lyr-pick { position: absolute; inset: 0; border: 0; border-radius: 4px; background: transparent; cursor: pointer; }
+.lyr-pick:hover { background: var(--soft); }
+.lyr-row.on .lyr-pick:hover { background: transparent; }
+.lyr-grip { position: relative; z-index: 1; width: 12px; flex-shrink: 0; color: var(--ink3, var(--ink2)); font-size: 10px; letter-spacing: -2px; cursor: grab; user-select: none; touch-action: none; text-align: center; }
+.lyr-grip:active { cursor: grabbing; }
+.lyr-thumb { position: relative; width: 40px; height: 28px; flex-shrink: 0; border-radius: 4px; overflow: hidden; border: 1px solid var(--line-soft);
+  /* see-through parts as a light checkerboard */
+  background-color: #fff; background-image: linear-gradient(45deg, #e9e9ee 25%, transparent 25%, transparent 75%, #e9e9ee 75%), linear-gradient(45deg, #e9e9ee 25%, transparent 25%, transparent 75%, #e9e9ee 75%);
+  background-size: 8px 8px; background-position: 0 0, 4px 4px; display: grid; place-items: center; pointer-events: none; z-index: 1; }
+.lyr-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.lyr-name { position: relative; z-index: 1; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; pointer-events: none; }
+.lyr-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lyr-row.on .lyr-nm { color: var(--tool-ink); font-weight: 600; }
+.lyr-sub { display: flex; gap: 6px; align-items: center; }
+.lyr-kind { font-size: 10.5px; line-height: 15px; padding: 0 6px; border-radius: 999px; background: var(--soft); color: var(--ink2); }
+.lyr-k-text { background: #F3EEE2; color: #6B5523; }
+.lyr-k-logo { background: #E9EEFB; color: #2A4AA8; }
+.lyr-k-product { background: #E8F3EC; color: #24613A; }
+.lyr-k-person { background: #F7EAEA; color: #8A3A3A; }
+.lyr-guess { font-size: 10.5px; color: var(--ink2); font-style: italic; }
+.lyr-rename { pointer-events: auto; position: relative; z-index: 2; font: inherit; font-size: 13px; padding: 2px 6px; border: 1px solid var(--tool); border-radius: 4px; width: 100%; }
+.lyr-eye, .lyr-lockbtn { position: relative; z-index: 1; width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--ink2); display: grid; place-items: center; cursor: pointer; flex-shrink: 0; }
+.lyr-lockbtn { opacity: 0.35; }
+.lyr-lockbtn.on, .lyr-row:hover .lyr-lockbtn, .lyr-lockbtn:focus-visible { opacity: 1; }
+.lyr-eye:hover, .lyr-lockbtn:hover { background: var(--soft); }
+.lyr-note { font-size: 11px; margin: 6px 4px 0; }
+.lyr-row:has(.lyr-extra) { flex-wrap: wrap; }
+.lyr-extra { position: relative; z-index: 1; flex-basis: 100%; padding-left: 48px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 11.5px; color: var(--ink2); }
+.lyr-multi { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px; margin-bottom: 6px; border-radius: 8px; background: var(--tool-soft); font-size: 12px; }
+.lyr-multi b { margin-right: auto; }
+
+/* ── the stage ── */
+.lyr-stage, .lyr-over { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.lyr-over { z-index: 3; }
+
+/* ── one layer in the Booth ── */
+.lyr-one { display: flex; flex-direction: column; gap: 10px; }
+.lyr-crop { position: relative; height: 140px; border-radius: 8px; overflow: hidden; border: 1px solid var(--line-soft);
+  background-color: #fff; background-image: linear-gradient(45deg, #ececf1 25%, transparent 25%, transparent 75%, #ececf1 75%), linear-gradient(45deg, #ececf1 25%, transparent 25%, transparent 75%, #ececf1 75%);
+  background-size: 12px 12px; background-position: 0 0, 6px 6px; display: grid; place-items: center; }
+.lyr-crop img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.lyr-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink2); }
+.lyr-field input, .lyr-field select, .lyr-field textarea { font: inherit; font-size: 13px; color: var(--ink); }
+.lyr-geom { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.lyr-geom label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--ink2); }
+.lyr-geom input { width: 100%; min-width: 0; font-family: var(--mono, 'Geist Mono', monospace); font-size: 12px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper, #fff); color: var(--ink); }
+.lyr-row2 { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.lyr-row2 .spacer { flex: 1; }
+.lyr-opacity { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--ink2); }
+.lyr-opacity input { flex: 1; }
+.lyr-acts { margin-top: 4px; }
+.lyr-actseg { display: flex; flex-wrap: wrap; }
+.lyr-act { display: flex; flex-direction: column; gap: 8px; padding: 10px; margin-top: 8px; border: 1px solid var(--line-soft); border-radius: 8px; }
+.lyr-words { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; align-items: start; }
+.lyr-words .lyr-crop { height: 72px; }
+.lyr-said { font-size: 12px; color: var(--ink2); }
+.lyr-said b { color: var(--ink); }
+.lyr-variants { display: flex; gap: 6px; flex-wrap: wrap; }
+.lyr-variant { width: 44px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: #fff; overflow: hidden; cursor: pointer; }
+.lyr-variant.on { border-color: var(--tool); box-shadow: 0 0 0 1px var(--tool); }
+.lyr-variant img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.lyr-applyline { font-size: 12px; margin-top: 6px; }
+
+/* ── the Split pane ── */
+.lyr-split { display: flex; flex-direction: column; gap: 8px; }
+.lyr-stepper { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.lyr-stepper button { width: 28px; height: 28px; border: 0; background: transparent; cursor: pointer; color: var(--ink); }
+.lyr-stepper button:disabled { color: var(--ink2); opacity: 0.5; cursor: default; }
+.lyr-stepper output { min-width: 28px; text-align: center; font-family: var(--mono, 'Geist Mono', monospace); font-size: 12px; }
+
+.lyr-count { align-self: center; font-size: 11px; color: var(--ink2); margin-left: 4px; white-space: nowrap; }
+
+/* ── the Art Director (phase 2c): the master's layers, the layers on one size ── */
+.lyr-does { font-size: 11.5px; color: var(--ink2); }
+.lyr-small { font-size: 10.5px; line-height: 15px; padding: 0 6px; border-radius: 999px; background: #FBEBDD; color: #8A4A12; }
+.lyr-split { display: flex; flex-direction: column; gap: 8px; }
+.lyr-split textarea { width: 100%; resize: vertical; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
+.lyr-count input { width: 72px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; }
+.lyr-again { margin: -4px 0 8px; }
+.lyr-typeconfirm { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; padding: 8px 0 4px; }
+.lyr-typeconfirm textarea { width: 100%; resize: vertical; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
+.lyr-cropsm { height: 64px; }
+.lyr-where { margin: 0; font-size: 12px; }
+.lyr-sizestage { position: absolute; inset: 0; z-index: 4; outline: none; cursor: default; touch-action: none; }
+.lyr-sizestage:focus-visible { box-shadow: 0 0 0 2px var(--tool); }
+.lyr-sizeboxes { position: absolute; inset: 0; pointer-events: none; }
+.lyr-sizebox { position: absolute; box-sizing: border-box; border: 1px dashed color-mix(in srgb, var(--tool, #2F64F5) 70%, transparent); }
+.lyr-sizebox.on { border-style: solid; border-color: transparent; }

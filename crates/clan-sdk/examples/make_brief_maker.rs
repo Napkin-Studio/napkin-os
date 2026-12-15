@@ -39,6 +39,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+// inline_canvas_engine is Ideation's alone.
+#[allow(dead_code)]
 #[path = "shared/app_ui.rs"]
 mod app_ui;
 
@@ -127,6 +129,7 @@ fn register(builder: &mut ClanBuilder, id: &str, path: &str, role: &str, bytes: 
             content_type: content_type(path).into(),
             priority: None,
             sha256: None,
+            linked: false,
         });
     }
 }
@@ -246,7 +249,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // 0.6: a brief can start from research, carried whole.
             // 0.7: its card on the OS home (app.home).
             // 0.8: how the brief looks is one rolling entry (x-clan-appearance).
-            version: "0.9.5".into(),
+            version: "0.10.0".into(),
             icon: Some(app_ui::ICON_PATH.into()),
             entry: "human/index.html".into(),
             schema: Some(SCHEMA_PATH.into()),

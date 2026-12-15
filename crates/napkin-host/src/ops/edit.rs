@@ -118,12 +118,7 @@ pub fn snapshot(_ctx: &Ctx, doc: &Document, rendered_html: &str) -> HostResult<O
     log(&format!("snapshot: stripped len={}", clean.len()));
     let clan = doc.clan();
     let mut builder = ClanBuilder::new(clan.manifest().clone());
-    for (path, bytes) in clan.read_all_entries()? {
-        if path == "manifest.yaml" || path == "human/index.html" {
-            continue;
-        }
-        builder.add_entry(path, bytes);
-    }
+    builder.carry(clan, |path| path != "human/index.html")?;
     builder.add_entry("human/index.html", clean.into_bytes());
     Ok(Outcome::changed(Value::Null, doc.change(builder.build()?)?))
 }
@@ -169,6 +164,70 @@ pub struct PatchData {
     /// The body's structured `reasoning`, when it gives one (optional: a
     /// person's edit usually has none). Recorded only with a claim.
     reasoning: Option<Reasoning>,
+    /// Addresses on this document the decision is about (Contract 3 §2.4),
+    /// recorded on the decision as given. Optional; checked against the open
+    /// document in [`patch_data`].
+    targets: Vec<String>,
+    /// What the decision rests on: addresses on any document, or decision
+    /// ids (`d_…`). Optional.
+    cites: Vec<String>,
+}
+
+/// At most this many targets, and this many cites, on one write.
+const MAX_TARGETS: usize = 512;
+const MAX_CITES: usize = 64;
+const MAX_ADDRESS_LEN: usize = 512;
+
+/// An optional array of address strings in the body: absent is empty; any
+/// other shape, a value that is not a string, or more than `max` is a 400.
+fn addresses(json: &Value, key: &str, max: usize) -> HostResult<Vec<String>> {
+    let Some(v) = json.get(key) else {
+        return Ok(Vec::new());
+    };
+    if v.is_null() {
+        return Ok(Vec::new());
+    }
+    let arr = v
+        .as_array()
+        .ok_or_else(|| HostError::bad_request(format!("'{key}' must be an array of strings")))?;
+    if arr.len() > max {
+        return Err(HostError::bad_request(format!(
+            "'{key}' holds {} entries; at most {max}",
+            arr.len()
+        )));
+    }
+    arr.iter()
+        .map(|x| {
+            x.as_str()
+                .filter(|s| !s.is_empty() && s.len() <= MAX_ADDRESS_LEN)
+                .map(String::from)
+                .ok_or_else(|| {
+                    HostError::bad_request(format!(
+                        "'{key}' must hold non-empty strings of at most {MAX_ADDRESS_LEN} characters"
+                    ))
+                })
+        })
+        .collect()
+}
+
+/// A decision id: `d_` and then the id's own characters.
+fn is_decision_id(s: &str) -> bool {
+    s.strip_prefix(clan_sdk::decision::DECISION_ID_PREFIX)
+        .is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| c.is_ascii_alphanumeric()))
+}
+
+/// `<doc-id>#<path>` that `normalise_target` can read, on whatever document it
+/// names, keyed by entity and never by position: `shots[shot_X]`, not `shots[0]`
+/// (an index names whatever sits there now, not the thing the decision was about).
+fn is_address(s: &str) -> bool {
+    let positional = s.split('[').skip(1).any(|seg| {
+        seg.split(']')
+            .next()
+            .is_some_and(|k| k.chars().all(|c| c.is_ascii_digit()))
+    });
+    !positional
+        && s.split_once('#')
+            .is_some_and(|(doc, _)| super::middleware::normalise_target(s, doc).is_some())
 }
 
 impl PatchData {
@@ -223,20 +282,90 @@ impl PatchData {
                 Some(r)
             }
         };
+        let targets = addresses(&json, "targets", MAX_TARGETS)?;
+        if let Some(bad) = targets.iter().find(|t| !is_address(t)) {
+            return Err(HostError::bad_request(format!(
+                "target {bad:?} is not an address (<doc-id>#<entity-keyed path>)"
+            )));
+        }
+        let cites = addresses(&json, "cites", MAX_CITES)?;
+        if let Some(bad) = cites.iter().find(|c| !is_address(c) && !is_decision_id(c)) {
+            return Err(HostError::bad_request(format!(
+                "cite {bad:?} is neither an address nor a decision id"
+            )));
+        }
+        if claim.is_none() && !(targets.is_empty() && cites.is_empty()) {
+            return Err(HostError::bad_request(
+                "targets and cites are recorded on the decision; name an agent",
+            ));
+        }
         Ok(Self {
             patch,
             keys,
             append_keys,
             claim,
             reasoning,
+            targets,
+            cites,
         })
     }
+}
+
+/// The document's `shared/data.yaml` as JSON (an empty object when it has none).
+fn data_of(doc: &Document) -> Value {
+    doc.clan()
+        .read_entry("shared/data.yaml")
+        .ok()
+        .and_then(|b| serde_yaml::from_slice::<serde_yaml::Value>(&b).ok())
+        .and_then(|y| serde_json::to_value(y).ok())
+        .unwrap_or(Value::Object(Default::default()))
+}
+
+/// Resolve the dotted keys of `append_keys` (`review.edits`) against `existing`:
+/// the patch's value at that path becomes the array the document holds there
+/// with the patch's items after it (one item, or each of an array's). Returns
+/// the top-level keys, which the SDK appends itself. A dotted key the patch
+/// does not reach is dropped; one that crosses a non-object is dropped too.
+pub(crate) fn nested_appends(
+    existing: &Value,
+    patch: &mut Value,
+    keys: Vec<String>,
+) -> Vec<String> {
+    let mut top = Vec::new();
+    for key in keys {
+        if !key.contains('.') {
+            top.push(key);
+            continue;
+        }
+        let path: Vec<&str> = key.split('.').collect();
+        if path.iter().any(|seg| seg.is_empty()) {
+            continue;
+        }
+        let Some(slot) = path
+            .iter()
+            .try_fold(&mut *patch, |v, seg| v.as_object_mut()?.get_mut(*seg))
+        else {
+            continue;
+        };
+        let mut have: Vec<Value> = path
+            .iter()
+            .try_fold(existing, |v, seg| v.get(*seg))
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default();
+        match std::mem::take(slot) {
+            Value::Array(items) => have.extend(items),
+            other => have.push(other),
+        }
+        *slot = Value::Array(have);
+    }
+    top
 }
 
 /// `POST /patch-data` — structured write to `shared/data.yaml`, recorded in the
 /// decision chain when the body names an agent (the provenance-native human/AI
 /// co-author write path).
-pub fn patch_data(ctx: &Ctx, doc: &Document, input: PatchData) -> HostResult<Outcome> {
+pub fn patch_data(ctx: &Ctx, doc: &Document, mut input: PatchData) -> HostResult<Outcome> {
     // A document with facts or findings members has a host-owned projection
     // of them in its data (Contract 3 §5). No agent or human patch writes it —
     // it is rebuilt from the members, never edited.
@@ -249,6 +378,14 @@ pub fn patch_data(ctx: &Ctx, doc: &Document, input: PatchData) -> HostResult<Out
     // (Contract 4 §5.2): what it was spun off from, never edited in the child.
     if input.keys.iter().any(|k| k == UPSTREAM_KEY) {
         return Err(upstream_read_only(doc.clan(), upstream_named(&input.patch)));
+    }
+    // A dotted append key (`review.edits`) names an array inside an object.
+    // The SDK appends only at the top level, so the host lays the document's
+    // array there now in front of the patch's items: a write that sends only
+    // its new entry never replaces an entry another tab wrote meanwhile.
+    if input.append_keys.iter().any(|k| k.contains('.')) {
+        let existing = data_of(doc);
+        input.append_keys = nested_appends(&existing, &mut input.patch, input.append_keys);
     }
     // No-op guard: if applying the patch changes nothing, skip entirely — no
     // rewrite, no decision-chain entry. Stops redundant "edits" (e.g. opening
@@ -270,9 +407,22 @@ pub fn patch_data(ctx: &Ctx, doc: &Document, input: PatchData) -> HostResult<Out
         }
     }
 
+    // Targets name what this write changed, so they are on this document.
+    let doc_id = doc.clan().document_id().to_string();
+    if let Some(bad) = input
+        .targets
+        .iter()
+        .find(|t| super::middleware::normalise_target(t, &doc_id).is_none())
+    {
+        return Err(HostError::bad_request(format!(
+            "target {bad:?} is not on this document ({doc_id})"
+        )));
+    }
+
     // Attribution over exactly the patched keys (F15). The name is the app's
     // claim; who actually asked comes from `ctx`.
     let reasoning = input.reasoning;
+    let (targets, cites) = (input.targets, input.cites);
     let decision = input.claim.map(|(agent, action, rationale, pinned)| {
         let rationale = match (&reasoning, rationale.trim().is_empty()) {
             (Some(r), true) => r.summary(),
@@ -288,6 +438,8 @@ pub fn patch_data(ctx: &Ctx, doc: &Document, input: PatchData) -> HostResult<Out
         );
         if let Some(typed) = entry.typed.as_mut() {
             typed.reasoning = reasoning;
+            typed.targets = targets;
+            typed.cites = cites;
         }
         entry
     });
@@ -514,11 +666,7 @@ fn set_looks(bytes: Vec<u8>, edit: impl FnOnce(&mut Vec<(String, String)>)) -> H
     d.extra
         .insert("looks".into(), serde_yaml::Value::Mapping(map));
     let mut b = ClanBuilder::new(clan.manifest().clone());
-    for (path, data) in clan.read_all_entries()? {
-        if path != "manifest.yaml" && path != CHAIN_PATH {
-            b.add_entry(path, data);
-        }
-    }
+    b.carry(&clan, |path| path != CHAIN_PATH)?;
     b.add_entry(CHAIN_PATH, chain.to_yaml()?);
     Ok(b.build()?)
 }
@@ -580,9 +728,14 @@ pub fn parse_asset_name(name: &str) -> HostResult<String> {
 
 /// `POST /upload-asset?name=&agent=` — store a binary asset inside the archive,
 /// with its extracted text cached beside it.
+///
+/// With a workspace file store the bytes go there, once, and the document
+/// holds a link to them (features/spinoff-asset-links); the extracted text
+/// stays in the document.
 pub fn upload_asset(
     ctx: &Ctx,
     doc: &Document,
+    blobs: Option<&dyn crate::store::BlobStore>,
     name: &str,
     claimed: Option<&str>,
     body: Vec<u8>,
@@ -613,6 +766,13 @@ pub fn upload_asset(
             bytes = nb;
         }
     }
+    if let Some(blobs) = blobs {
+        bytes = crate::blobs::link_embedded(
+            blobs,
+            &clan_sdk::ClanFile::from_bytes(bytes)?,
+            Some(&format!("human/assets/{name}")),
+        )?;
+    }
     let reply = serde_json::json!({
         "ok": true,
         "internal_path": format!("human/assets/{name}"),
@@ -627,13 +787,12 @@ pub fn set_title(_ctx: &Ctx, doc: &Document, title: &str) -> HostResult<Outcome>
     let clan = doc.clan();
     let mut manifest = clan.manifest().clone();
     manifest.title = title.to_string();
+    // A rename is a change like any other: `updated_at` moves with it. It did not, and the library's cache
+    // (keyed by updated_at and archive length) kept the old title whenever the renamed archive came out the
+    // same length (features/phase-0b-gens.clan; UAT round 4's rename that the library did not show).
+    manifest.updated_at = chrono::Utc::now().to_rfc3339();
     let mut builder = ClanBuilder::new(manifest);
-    for (p, b) in clan.read_all_entries()? {
-        if p == "manifest.yaml" {
-            continue;
-        }
-        builder.add_entry(p, b);
-    }
+    builder.carry(clan, |_| true)?;
     let change = doc
         .change(builder.build()?)?
         .with_event(HostEvent::TitleChanged(title.to_string()));

@@ -1,0 +1,72 @@
+id: statement_quote
+version: 1
+group: content
+purpose: statement
+description: One statement set large beside an accent bar (a quote under its quotation mark), its support in a column beside it, the evidence lines as captions.
+slot_summary: title, statement, support (0-3), captions
+for_types:
+- insight
+- real_question
+- problem
+- why_now
+- solution
+- audience
+- objective
+- proposition
+- product
+- market
+- what_we_know
+- traction
+- gtm
+- business_model
+- innovation
+- upside
+- guardrails
+- questions
+- criterion_answer
+- measurement
+- competition
+- brief_restated
+when:
+  test: one_statement
+priority: 88
+alternatives:
+- big_statement
+- cards
+roomier: cards
+density: lean
+pick: rule
+family: statement_quote
+renderer: statement_quote
+slots:
+  title:
+    kind: text
+    role: title
+    required: true
+    min_chars: 3
+    max_lines: 3
+  statement:
+    kind: text
+    role: lead
+    from_blocks:
+    - statement
+    - quote
+    - text
+    - callout
+    - bullets
+    dominant: true
+    max_chars: 240
+  support:
+    kind: group
+    role: body
+    from_blocks:
+    - text
+    - kv
+    - callout
+    max_items: 3
+  captions:
+    kind: text
+    role: caption
+    from_blocks:
+    - small
+    max_chars: 400

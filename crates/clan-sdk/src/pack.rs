@@ -185,10 +185,7 @@ impl AgentOutput {
 
     /// Validate the output against the declared JSON Schema.
     pub fn validate_schema(&self, schema_json: &str) -> Result<()> {
-        let schema: Value = serde_json::from_str(schema_json)
-            .map_err(|e| Error::Schema(format!("invalid schema: {e}")))?;
-        let compiled = jsonschema::validator_for(&schema)
-            .map_err(|e| Error::Schema(format!("could not compile schema: {e}")))?;
+        let compiled = compiled_schema(schema_json)?;
 
         let mut payload_to_validate = self.structured.clone();
         if let Some(obj) = payload_to_validate.as_object_mut() {
@@ -206,6 +203,44 @@ impl AgentOutput {
     }
 }
 
+/// How many compiled output schemas [`compiled_schema`] keeps.
+const SCHEMA_CACHE: usize = 64;
+
+type SchemaCache = std::sync::Mutex<Vec<(String, std::sync::Arc<jsonschema::Validator>)>>;
+
+/// `schema_json` compiled, from a cache keyed by the sha256 of its text that
+/// keeps the [`SCHEMA_CACHE`] most recently used (features/slim-raw-copy).
+/// Every write of a document validates against the same few schemas, and
+/// compiling one costs more than the rest of the check.
+pub fn compiled_schema(schema_json: &str) -> Result<std::sync::Arc<jsonschema::Validator>> {
+    static CACHE: std::sync::OnceLock<SchemaCache> = std::sync::OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    let key = crate::hash::sha256_prefixed(schema_json.as_bytes());
+    {
+        let mut kept = cache.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(at) = kept.iter().position(|(k, _)| *k == key) {
+            let hit = kept.remove(at);
+            let validator = hit.1.clone();
+            kept.push(hit);
+            return Ok(validator);
+        }
+    }
+    let schema: Value = serde_json::from_str(schema_json)
+        .map_err(|e| Error::Schema(format!("invalid schema: {e}")))?;
+    let compiled = std::sync::Arc::new(
+        jsonschema::validator_for(&schema)
+            .map_err(|e| Error::Schema(format!("could not compile schema: {e}")))?,
+    );
+    let mut kept = cache.lock().unwrap_or_else(|p| p.into_inner());
+    if !kept.iter().any(|(k, _)| *k == key) {
+        if kept.len() >= SCHEMA_CACHE {
+            kept.remove(0);
+        }
+        kept.push((key, compiled.clone()));
+    }
+    Ok(compiled)
+}
+
 /// Options for the pack operation.
 #[derive(Debug, Default)]
 pub struct PackOptions {
@@ -219,6 +254,13 @@ pub struct PackOptions {
     /// Extra entries to write into the new archive, taking precedence over
     /// entries carried over from the parent.
     pub extra_entries: Vec<(String, Vec<u8>)>,
+    /// Decisions prepended to the chain in the order given (the last ends up
+    /// newest), after the agent's own and before the chain is compressed, so
+    /// a writer that records its own decisions needs no second build.
+    pub extra_decisions: Vec<Decision>,
+    /// File rows registered in the manifest when their path is not registered
+    /// yet (whoever registered it first wins). `build` fills in their sha256.
+    pub register_members: Vec<FileEntry>,
 }
 
 /// Teaching guard (spec §27.2): on a forked branch file only the branch
@@ -329,6 +371,10 @@ pub fn pack(
         }
     }
 
+    for d in opts.extra_decisions {
+        chain.prepend(d);
+    }
+
     compress_chain(&mut chain, &opts.compression, compressor);
     let new_chain_yaml = chain.to_yaml()?;
 
@@ -395,35 +441,31 @@ pub fn pack(
             .retain(|f| !(f.role.starts_with("human-") && f.role != "human-asset"));
     }
 
+    for row in opts.register_members {
+        if new_manifest.file_by_path(&row.path).is_none() {
+            new_manifest.files.push(row);
+        }
+    }
+
     // --- Assemble builder ---
     let mut builder = ClanBuilder::new(new_manifest);
 
-    // Carry over all parent entries unchanged, except ones we're replacing.
-    // Single-pass read: one ZipArchive instantiation for the whole archive.
-    for (path, bytes) in parent.read_all_entries()? {
-        if path == "manifest.yaml" {
-            continue;
+    // Carry over all parent entries unchanged, except ones we're replacing,
+    // in one pass over the parent (still compressed when raw copy is on).
+    let schema_overridden = opts.schema_override.is_some();
+    let full_html = output.mode == "full-html";
+    builder.carry(parent, |path| {
+        if path == "shared/data.yaml" || path == "agent/decision-chain.yaml" {
+            return false;
         }
-        if path == "shared/data.yaml" {
-            continue;
-        }
-        if path == "agent/decision-chain.yaml" {
-            continue;
-        }
-        if opts.schema_override.is_some() && path == "agent/output-schema.json" {
-            continue;
+        if schema_overridden && path == "agent/output-schema.json" {
+            return false;
         }
         // full-html drops the prior view + patches, but carries human/assets/
         // forward (F5 folded the patches into the chain above; F10 keeps assets).
-        if output.mode == "full-html"
-            && path.starts_with("human/")
-            && !path.starts_with("human/assets/")
-        {
-            continue;
-        }
-        // For patch-html, we keep existing human assets and index.html, we'll rewrite index.html below
-        builder.add_entry(path, bytes);
-    }
+        // patch-html keeps index.html here and rewrites it below.
+        !(full_html && path.starts_with("human/") && !path.starts_with("human/assets/"))
+    })?;
 
     if let Some(new_schema) = &opts.schema_override {
         builder.add_entry("agent/output-schema.json", new_schema.clone().into_bytes());
@@ -455,6 +497,7 @@ pub fn pack(
                             content_type: "application/octet-stream".into(),
                             priority: None,
                             sha256: None,
+                            linked: false,
                         });
                     }
                 }
@@ -467,12 +510,25 @@ pub fn pack(
                         content_type: "text/html".into(),
                         priority: Some(1),
                         sha256: None,
+                        linked: false,
                     });
                 }
             }
         }
         "patch-html" => {
             if let Some(h) = output.human {
+                // A page kept as a link (a workspace's stored form) has no
+                // bytes here: patching "" would drop it. The caller embeds it
+                // first.
+                let linked = parent
+                    .manifest()
+                    .file_by_path("human/index.html")
+                    .is_some_and(|f| f.linked);
+                if linked && !parent.has_entry("human/index.html") {
+                    return Err(Error::OutputRejected(
+                        "human/index.html is kept as a link; embed it before a patch-html".into(),
+                    ));
+                }
                 let existing = parent
                     .read_entry_string("human/index.html")
                     .unwrap_or_else(|_| "".to_string());
@@ -959,18 +1015,24 @@ fn strip_on_handlers(html: &str) -> String {
 }
 
 /// Perform an RFC 7396 JSON Merge Patch on `a` using `b`.
+/// RFC 7396: an object patch merges into an object, and into anything else as into `{}`, so a `null`
+/// inside it removes a key and is never stored. (A patch `{review: {production: null}}` on a document
+/// with no `review` stored `review.production: null` and the schema refused the whole write: the Deck's
+/// "Use for pictures" on a fresh deck, 2026-11-25.)
 fn merge_json(a: &mut Value, b: &Value) {
     if let Value::Object(b_map) = b {
-        if let Value::Object(a_map) = a {
-            for (k, v) in b_map {
-                if v.is_null() {
-                    a_map.remove(k);
-                } else {
-                    merge_json(a_map.entry(k.clone()).or_insert(Value::Null), v);
-                }
-            }
-            return;
+        if !a.is_object() {
+            *a = Value::Object(Default::default());
         }
+        let a_map = a.as_object_mut().expect("made an object above");
+        for (k, v) in b_map {
+            if v.is_null() {
+                a_map.remove(k);
+            } else {
+                merge_json(a_map.entry(k.clone()).or_insert(Value::Null), v);
+            }
+        }
+        return;
     }
     *a = b.clone();
 }
@@ -1270,6 +1332,33 @@ pub fn patch_schema(
     pack(parent, output, opts, compressor)
 }
 
+/// Replace the document's output schema at `schema_path` with `schema_json`, recording
+/// `decision`, without re-validating the document's data. For a host moving a document to its
+/// app's newer schema when the newer one only widens the older (`schema_compat::compare` says
+/// `Widens`): every document the old schema accepted, the new one accepts, so there is nothing to
+/// re-check, and a document whose data is still incomplete (its writes were refused under the
+/// old schema, which is why it needs the upgrade) must not be refused the upgrade for it
+/// (2026-11-25: a Territories document stuck on its 80-source cap). Unlike [`patch_schema`] this
+/// does not repack the data; callers must only use it for a widening.
+pub fn replace_schema_widened(
+    parent: &ClanFile,
+    schema_path: &str,
+    schema_json: &str,
+    delta: Option<String>,
+    decision: Option<DecisionEntry>,
+) -> Result<Vec<u8>> {
+    reject_if_forked(parent, "replacing the shared output schema")?;
+    serde_json::from_str::<Value>(schema_json)
+        .map_err(|e| Error::Schema(format!("the schema is not JSON: {e}")))?;
+    repack_with_entry_decision(
+        parent,
+        schema_path,
+        schema_json.as_bytes().to_vec(),
+        delta,
+        decision,
+    )
+}
+
 /// Helper to repack a `.clan` file with a single updated or added entry.
 fn repack_with_entry(
     parent: &ClanFile,
@@ -1331,6 +1420,7 @@ fn repack_with_entry_decision(
             content_type: "application/octet-stream".to_string(), // Builder will override this if it can infer
             priority: None,
             sha256: None,
+            linked: false,
         });
     }
 
@@ -1456,6 +1546,33 @@ mod tests {
     use super::*;
     use crate::manifest::Manifest;
 
+    /// RFC 7396: a nested null in an object patch removes a key, also where the target has no such object yet; it is never stored.
+    #[test]
+    fn a_null_inside_a_patch_for_a_missing_object_is_never_stored() {
+        let mut data = serde_json::json!({"inputs": {"prompt": {"text": "x"}}});
+        merge_json(
+            &mut data,
+            &serde_json::json!({"inputs": {"production": {"name": "p.clan"}}, "review": {"production": null}}),
+        );
+        assert_eq!(
+            data,
+            serde_json::json!({"inputs": {"prompt": {"text": "x"}, "production": {"name": "p.clan"}}, "review": {}})
+        );
+        let mut scalar = serde_json::json!({"review": 3});
+        merge_json(
+            &mut scalar,
+            &serde_json::json!({"review": {"a": null, "b": 1}}),
+        );
+        assert_eq!(scalar, serde_json::json!({"review": {"b": 1}}));
+        let mut arr = serde_json::json!({"a": [1, 2]});
+        merge_json(&mut arr, &serde_json::json!({"a": [3]}));
+        assert_eq!(
+            arr,
+            serde_json::json!({"a": [3]}),
+            "an array still replaces"
+        );
+    }
+
     /// Build a minimal in-memory clan with the given data and schema.
     fn test_clan(data_yaml: &str, schema_json: &str) -> ClanFile {
         fn entry(id: &str, path: &str, role: &str, ct: &str) -> FileEntry {
@@ -1466,6 +1583,7 @@ mod tests {
                 content_type: ct.into(),
                 priority: None,
                 sha256: None,
+                linked: false,
             }
         }
         let manifest = Manifest {
