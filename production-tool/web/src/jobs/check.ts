@@ -16,7 +16,9 @@ export const CHECK_REFS_MAX = 14
 /** At most this many frames go in one storyboard check (relay-api JobInput.check frames maxItems). */
 export const STORYBOARD_FRAMES_MAX = 12
 /** At most this many characters of one frame's `expect` in a storyboard check. */
-export const STORYBOARD_EXPECT_MAX = 1000
+export const STORYBOARD_EXPECT_MAX = 1500
+/** The highest shot number a storyboard check takes (relay-api JobInput.check frames[].n maximum). */
+export const STORYBOARD_N_MAX = 24
 /** At most this many characters of the script a storyboard check reads. */
 export const STORYBOARD_SCRIPT_MAX = 4000
 
@@ -46,7 +48,7 @@ export function checkJobInput(check: CheckInput): JobInput {
 /** A storyboard check's job input (features/pt-storyboard-continuity.clan): the frames in order, at most
  *  STORYBOARD_FRAMES_MAX, and the script. */
 export function storyboardCheckJobInput(check: StoryboardCheckInput): JobInput {
-  const frames = check.frames.slice(0, STORYBOARD_FRAMES_MAX).map((f) => ({ n: f.n, picture: f.picture, expect: f.expect.trim().slice(0, STORYBOARD_EXPECT_MAX) }))
+  const frames = check.frames.filter((f) => Number.isInteger(f.n) && f.n >= 1 && f.n <= STORYBOARD_N_MAX).slice(0, STORYBOARD_FRAMES_MAX).map((f) => ({ n: f.n, picture: f.picture, expect: f.expect.trim().slice(0, STORYBOARD_EXPECT_MAX) }))
   const script = check.script?.trim().slice(0, STORYBOARD_SCRIPT_MAX)
   return { check: { kind: 'storyboard', frames, ...(script ? { script } : {}) } }
 }

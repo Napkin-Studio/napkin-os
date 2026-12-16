@@ -41,7 +41,7 @@ import { ModelStore } from '../model/store'
 import { keep } from '../script/skye'
 import { setScriptTarget, statedSeconds } from '../script/length'
 import { assetRef } from './assets'
-import { checkJobInput, checkOf, STORYBOARD_FRAMES_MAX, storyboardCheckJobInput, storyboardCheckOf } from './check'
+import { checkJobInput, checkOf, STORYBOARD_FRAMES_MAX, STORYBOARD_N_MAX, storyboardCheckJobInput, storyboardCheckOf } from './check'
 import { cancelFollow, followJobs, startFollow } from './follow'
 import { claimsOf, continuesFromIndex, continuityOn, drawFrame, needsFrame, waitsFor, type FrameDeps } from './frames'
 import { ageOf, atNamed, firstName, inShot, names } from './looks'
@@ -1869,7 +1869,7 @@ async function frameStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
  *  with its shot number and what it should show (its staging among it), and the script. Undefined with fewer than two. */
 export async function boardCheckInput(deps: Pick<FrameDeps, 'relay'>, d: Doc, sbId: Id): Promise<JobInput | undefined> {
   const shots = shotsOf(d, sbId)
-  const drawn = shots.map((s, i) => ({ s, n: i + 1, f: needsFrame(s) ? currentFrame(d, s) : undefined })).filter((x) => !!x.f?.asset).slice(0, STORYBOARD_FRAMES_MAX)
+  const drawn = shots.map((s, i) => ({ s, n: i + 1, f: needsFrame(s) ? currentFrame(d, s) : undefined })).filter((x) => !!x.f?.asset && x.n <= STORYBOARD_N_MAX).slice(0, STORYBOARD_FRAMES_MAX)
   if (drawn.length < 2) return undefined
   const frames = await Promise.all(drawn.map(async ({ s, n, f }) => ({ n, picture: await assetRef(deps.relay, f!.asset, d), expect: frameExpect(d, sbId, s, true) })))
   const script = scriptOfStoryboard(d, sbId)
