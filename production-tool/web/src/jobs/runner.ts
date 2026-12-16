@@ -12,7 +12,7 @@
 
 import { crewFor } from '../../../clan-store/src'
 import type {
-  AgentBlock, AnswerConflict, Ask, AskAnswer, ClipQuality, ContractError, CrewId, DocAsset, DocJob, Job, JobAnswer, JobContext, JobInput, JobInputRow, JobRequest, JobState,
+  AgentBlock, AnswerConflict, Ask, Flags, AskAnswer, ClipQuality, ContractError, CrewId, DocAsset, DocJob, Job, JobAnswer, JobContext, JobInput, JobInputRow, JobRequest, JobState,
   LinkEndpoint, LogEntry, Mime, ModelChoice, Op, ProductionDocument, Region, RemakeWith,
 } from '../contracts/types'
 import { CONTRACT_VERSION, TERMINAL_STATES } from '../contracts/types'
@@ -345,6 +345,9 @@ export class JobRunner {
 
   /** How many of this person's jobs the relay runs at once (config inFlightPerParticipant; the session sets it). */
   inFlightLimit: () => number = () => Infinity
+  /** The config's flags as the app reads them now (the session sets it; absent: every flag off). The jobs read a flag
+   *  through it where no config is passed (features/pt-storyboard-continuity.clan, flags.storyboardContinuity). */
+  flags: () => Partial<Flags> = () => ({})
   /** Jobs the relay holds a place for now (queued or running there), by id. */
   private readonly atRelay = new Set<string>()
   /** Requests waiting in this browser for a place, oldest first: never sent past the limit (it was a 429). */

@@ -41,9 +41,9 @@ import { ModelStore } from '../model/store'
 import { keep } from '../script/skye'
 import { setScriptTarget, statedSeconds } from '../script/length'
 import { assetRef } from './assets'
-import { checkJobInput, checkOf } from './check'
+import { checkJobInput, checkOf, STORYBOARD_FRAMES_MAX, STORYBOARD_N_MAX, storyboardCheckJobInput, storyboardCheckOf } from './check'
 import { cancelFollow, followJobs, startFollow } from './follow'
-import { claimsOf, drawFrame, needsFrame, type FrameDeps } from './frames'
+import { claimsOf, continuesFromIndex, continuityOn, drawFrame, needsFrame, waitsFor, type FrameDeps } from './frames'
 import { ageOf, atNamed, firstName, inShot, names } from './looks'
 import { planOrJoin, runningPlan } from './plan'
 import { producerCanvas, REF_SIZE, type CastPurpose, type ProducerCanvas } from './producerCanvas'
@@ -52,6 +52,7 @@ import { isActive } from './runner'
 import { briefInto, ownScript } from './scriptFirst'
 import { scriptOfVideo } from './scriptVideo'
 import { namedInput } from './select'
+import { backgroundPeople } from './cast'
 import { viewInput, viewInputs } from './views'
 
 type Doc = ProductionDocument
@@ -276,7 +277,7 @@ const noteTry = (deps: FrameDeps, itemId: string, job: string, fn: (t: ProducerT
 
 /** Every job the run started (its stage jobs, each picture's tries and checks). */
 export function runJobIds(run: ProducerRun): string[] {
-  const out = [run.scriptJob, run.planJob, run.replanJob].filter((x): x is string => !!x)
+  const out = [run.scriptJob, run.planJob, run.replanJob, run.boardCheck?.job].filter((x): x is string => !!x)
   for (const it of run.items) for (const t of it.tries) out.push(t.job, ...(t.check ? [t.check] : []))
   return out
 }
@@ -285,7 +286,10 @@ export function runJobIds(run: ProducerRun): string[] {
 const fixes = (it: ProducerItem) => it.tries.filter((t) => t.verdict === 'fix').length
 
 /** Is this try the picture made again after a check said fix? */
-export const isRedo = (it: ProducerItem, t: ProducerTry) => it.tries.indexOf(t) > 0 && it.tries.slice(0, it.tries.indexOf(t)).some((x) => x.verdict === 'fix')
+export const isRedo = (it: ProducerItem, t: ProducerTry) => !!t.storyboard || (it.tries.indexOf(t) > 0 && it.tries.slice(0, it.tries.indexOf(t)).some((x) => x.verdict === 'fix'))
+
+/** The storyboard check named this frame and it is not made again for it yet (features/pt-storyboard-continuity.clan). */
+const owesStoryboardRedo = (it: ProducerItem) => !!it.storyboardFix && !it.tries.some((t) => t.storyboard)
 
 /** The try a picture stands on now: the last one that was made (a redo that failed leaves the one before). */
 export const standing = (d: Doc, it: ProducerItem): ProducerTry | undefined =>
@@ -298,6 +302,8 @@ export function itemState(d: Doc, it: ProducerItem): ItemState {
   if (it.skipped) return 'skipped'
   const last = it.tries.at(-1)
   if (!last) return 'todo'
+  // Named by the storyboard check: made again once with its words, whatever its own check said.
+  if (owesStoryboardRedo(it)) return 'redo'
   // A picture made again that failed: the first one stays as it was, flagged for the person (never a third try).
   if (isRedo(it, last) && (last.failed || ['failed', 'cancelled'].includes(d.jobs[last.job]?.state ?? ''))) return 'flagged'
   if (last.failed) return 'failed'
@@ -307,7 +313,8 @@ export function itemState(d: Doc, it: ProducerItem): ItemState {
   if (!last.verdict) return 'checking'
   if (last.verdict === 'pass') return 'passed'
   if (last.verdict === 'unverifiable') return 'unchecked'
-  return fixes(it) >= 2 ? 'flagged' : 'redo'
+  // Made again for the storyboard check and still wrong: flagged for the person (one round only).
+  return fixes(it) >= 2 || last.storyboard ? 'flagged' : 'redo'
 }
 
 const DONE_STATES: readonly ItemState[] = ['passed', 'unchecked', 'flagged', 'skipped']
@@ -415,8 +422,9 @@ export function producerView(d: Doc, run: ProducerRun, name?: string) {
   const frames = run.items.filter((i) => i.kind === 'frame')
   const states = run.items.map((i) => ({ it: i, s: itemState(d, i) }))
   const checked = states.filter(({ it }) => it.tries.some((t) => t.verdict === 'pass' || t.verdict === 'fix'))
-  const firstTime = states.filter(({ it, s }) => s === 'passed' && !it.tries.some((t) => t.verdict === 'fix')).length
-  const again = states.filter(({ it, s }) => s === 'passed' && it.tries.some((t) => t.verdict === 'fix')).length
+  const madeAgain = (it: ProducerItem) => it.tries.some((t) => t.verdict === 'fix' || t.storyboard)
+  const firstTime = states.filter(({ it, s }) => s === 'passed' && !madeAgain(it)).length
+  const again = states.filter(({ it, s }) => s === 'passed' && madeAgain(it)).length
   const flagged = states.filter(({ s }) => s === 'flagged').map(({ it }) => it)
   const unchecked = states.filter(({ s }) => s === 'unchecked').length
   // Made: a picture whose job finished (or was named or landed), whatever the page heard first after a reload.
@@ -571,7 +579,9 @@ export function setStopAt(deps: Pick<FrameDeps, 'ui'>, stopAt: 'frames' | 'film'
  *  only after the plan is undefined: the box says when it fills in. */
 export interface StepCounts { shots?: number; references?: number; views?: number; frames?: number; checks?: number; clips?: number; fromWords?: number }
 
-export function stepCounts(d: Doc, run: ProducerRun): StepCounts {
+/** `follows` (flags.storyboardContinuity): the views are only those the plan will say a shot needs, so none are counted
+ *  before it but the ones the shots' cameras need. */
+export function stepCounts(d: Doc, run: ProducerRun, follows = false): StepCounts {
   const sbId = run.storyboardId ?? storyboardOfVideo(d, run.videoId)?.id
   const shots = sbId ? shotsOf(d, sbId) : []
   const drawn = shots.filter((s) => s.kind !== 'end_card')
@@ -580,7 +590,7 @@ export function stepCounts(d: Doc, run: ProducerRun): StepCounts {
   // The cast and sets the run would make now: from the continuity sheet, for what no linked picture covers.
   const cast = sbId && planned && d.storyboards[sbId]?.continuity ? castItems(d, { ...run, items: [], reused: [] }, sbId).items : []
   const fronts = cast.filter((i) => !i.view)
-  const own = sbId && planned ? viewItems(d, { items: cast }, sbId) : []
+  const own = sbId && planned && !follows ? viewItems(d, { items: cast }, sbId) : []
   const camera = sbId && planned && stagesOf(run).includes('clips') ? cameraViews(d, { items: [...cast, ...own] }, sbId) : []
   const views = own.length + camera.length
   const references = planned ? fronts.length + views : undefined
@@ -690,6 +700,13 @@ const madeForYou = (deps: FrameDeps, ...ids: string[]) => deps.ui.update((u) => 
 /** A check job finished: its verdict goes on the try it checked. */
 export function landCheck(deps: FrameDeps, job: Job): boolean {
   const run = deps.ui.get().producer
+  // The storyboard check (features/pt-storyboard-continuity.clan): its answer goes on the run.
+  if (run?.boardCheck?.job === job.jobId) {
+    const b = storyboardCheckOf(job)
+    if (!b) return false
+    note(deps, (r) => { if (r.boardCheck?.job === job.jobId) Object.assign(r.boardCheck, { verdict: b.verdict, problems: b.problems }) })
+    return true
+  }
   const c = checkOf(job)
   if (!run || !c) return false
   const it = run.items.find((i) => i.tries.some((t) => t.check === job.jobId))
@@ -1226,6 +1243,40 @@ export function viewItems(d: Doc, run: Pick<ProducerRun, 'items'>, sbId: Id): Pr
   return out
 }
 
+/**
+ * The views the plan says the shots need (features/pt-storyboard-continuity.clan): its shots' needs_views ("visitor_back"),
+ * from the plan again when there was one, else the plan, read from the relay once. A view of a person the run made a front
+ * of, or of a character reference there already is, with a front and none of that view; never one the run lists already.
+ * None when the run made no plan, or the relay cannot say.
+ */
+export async function neededViews(deps: Pick<FrameDeps, 'relay'>, d: Doc, run: Pick<ProducerRun, 'items' | 'planJob' | 'replanJob'>): Promise<ProducerItem[]> {
+  const id = run.replanJob ?? run.planJob
+  if (!id) return []
+  const job = await deps.relay.getJob(id).catch(() => undefined)
+  return viewsNamed(d, run, (job?.shots ?? []).flatMap((s) => s.needs_views ?? []))
+}
+
+/** The view items `names` ("visitor_back") ask for (neededViews). Pure. */
+export function viewsNamed(d: Doc, run: Pick<ProducerRun, 'items'>, names: readonly string[]): ProducerItem[] {
+  const out: ProducerItem[] = []
+  const listed = new Set(run.items.map((i) => i.id))
+  for (const name of names) {
+    const cut = name.lastIndexOf('_')
+    const key = name.slice(0, cut).toLowerCase()
+    const view = name.slice(cut + 1).toLowerCase() as (typeof PRODUCER_VIEWS)[number]
+    if (cut <= 0 || !PRODUCER_VIEWS.includes(view)) continue
+    const id = `ref:${key}:${view}`
+    if (listed.has(id) || refNamed(d, `${key}_${view}`)?.asset) continue
+    const mine = run.items.find((i) => i.kind === 'reference' && i.key === key && i.variant === 'front' && i.role === 'character' && !i.skipped)
+    const front = refNamed(d, `${key}_front`)
+    if (!mine && !(front?.asset && front.role === 'character')) continue
+    const of = mine?.of ?? (front?.label?.trim() || key)
+    listed.add(id)
+    out.push({ id, kind: 'reference', key, variant: view, view, role: 'character', of, tries: [], expect: viewExpect(key, view, of) })
+  }
+  return out
+}
+
 /** The view a shot's words ask the camera for, of the people it shows: from behind, in profile (crossing, walking past),
  *  or three-quarter. None for a shot that says nothing of the angle (its front serves). */
 export function viewShotNeeds(shot: Pick<Shot, 'action' | 'direction'>): Exclude<View, 'front'> | undefined {
@@ -1537,9 +1588,11 @@ async function tendPictures(deps: ProducerDeps, run: ProducerRun, d: Doc, items:
     if (making >= PRODUCER_PARALLEL) break
     if (itemState(fresh, it) !== 'redo') continue
     const last = it.tries.at(-1)!
-    const words = last.checkWords || last.problems?.join(' ') || 'Make it again, closer to what was asked.'
+    // The storyboard check's round (features/pt-storyboard-continuity.clan): its words for this frame.
+    const board = it.kind === 'frame' && owesStoryboardRedo(it)
+    const words = board ? it.storyboardFix!.fixWords : last.checkWords || last.problems?.join(' ') || 'Make it again, closer to what was asked.'
     if (it.kind === 'frame') {
-      if (!(await makeFrame(deps, run, it, words))) continue
+      if (!(await makeFrame(deps, run, it, words, board))) continue
     } else {
       if (!canvas) return false
       await makeReference(deps, run, it, canvas, words)
@@ -1596,19 +1649,32 @@ async function checkInputFor(deps: FrameDeps, run: ProducerRun, it: ProducerItem
   const sha = it.kind === 'frame' ? Object.values(d.frames).find((f) => f.job_id === t.job)?.asset : d.jobs[t.job]?.outputs?.[0]
   if (!sha) return undefined
   const picture = await assetRef(deps.relay, sha, d)
-  const before = it.tries.filter((x) => x.verdict === 'fix' && x.job !== t.job).at(-1)
+  const earlier = it.tries.filter((x) => x.verdict === 'fix' && x.job !== t.job).at(-1)
+  // A frame made again for the storyboard check is checked knowing what that check found (features/pt-storyboard-continuity.clan).
+  const previous = t.storyboard && it.storyboardFix ? { problems: [it.storyboardFix.problem || it.storyboardFix.fixWords] } : earlier ? { problems: earlier.problems ?? [] } : undefined
   let refs: JobInputRef[] = []
   let expect = it.expect
+  const follow: Pick<CheckInput, 'before' | 'staging'> = {}
   if (it.kind === 'frame') {
     // The frame is checked against what it was sent: its shot's words with the Look and Light lines, and its references.
     const shot = it.shotId ? d.shots[it.shotId] : undefined
-    if (shot) expect = frameExpect(d, run.storyboardId, shot)
+    const on = continuityOn(deps)
+    if (shot) expect = frameExpect(d, run.storyboardId, shot, on)
     refs = (deps.ui.get().jobs[t.job]?.request?.input.refs ?? []).slice(0, 14)
+    // With flags.storyboardContinuity: against its staging and the frame it follows on from.
+    if (shot && on) {
+      const shots = shotsOf(d, shot.storyboard_id)
+      const i = shots.findIndex((x) => x.id === shot.id)
+      const from = continuesFromIndex(shots, i)
+      const prior = i > 0 ? currentFrame(d, shots[from >= 0 ? from : i - 1]) : undefined
+      if (prior?.asset && prior.asset !== sha) follow.before = await assetRef(deps.relay, prior.asset, d)
+      if (shot.staging?.trim()) follow.staging = shot.staging.trim()
+    }
   } else if (it.view) {
     const front = refNamed(d, `${it.key}_front`)
     if (front?.asset) refs = [await namedInput(deps.relay, d, front)]
   }
-  return { picture, kind: it.kind, expect, ...(refs.length ? { refs } : {}), ...(before ? { previous: { problems: before.problems ?? [] } } : {}) }
+  return { picture, kind: it.kind, expect, ...(refs.length ? { refs } : {}), ...(previous ? { previous } : {}), ...follow }
 }
 
 /**
@@ -1617,13 +1683,21 @@ async function checkInputFor(deps: FrameDeps, run: ProducerRun, it: ProducerItem
  * Maeve's feet failed because "her look says she carries a mug of tea").
  */
 /** Who may be in a frame, and nobody else (live round 4: "lifts her mug to him" drew a man's arm, and the check passed it). */
-export function castOnly(who: readonly string[]): string {
+export function castOnly(who: readonly string[], staging?: string): string {
+  // A staging that puts unnamed people in the place (a match-day crowd; features/pt-storyboard-continuity.clan): they may be
+  // there, in the background; the named people still once each, never doubled.
+  if (staging && backgroundPeople(staging, who)) {
+    if (!who.length) return 'No named character is in the picture. The people the staging puts there are unnamed background people, none of them in focus.'
+    const named = who.length === 1 ? who[0] : `${who.slice(0, -1).join(', ')} and ${who.at(-1)}`
+    return `${named} ${who.length === 1 ? 'is' : 'are'} in the picture, each once: no double or lookalike. Everyone else is an unnamed background person the staging puts there, none of them in focus.`
+  }
   if (!who.length) return 'No people or animals in the picture, not even partly.'
   const list = who.length === 1 ? who[0] : `${who.slice(0, -1).join(', ')} and ${who.at(-1)}`
   return `Only ${list} ${who.length === 1 ? 'is' : 'are'} in the picture. Nobody else, not even partly: no other hand, arm, back or figure, even at the edge.`
 }
 
-export function frameExpect(d: Doc, sbId: Id | undefined, shot: Shot): string {
+/** `follows` (flags.storyboardContinuity): the shot's staging is part of what it should show, and its crowd is allowed. */
+export function frameExpect(d: Doc, sbId: Id | undefined, shot: Shot, follows = false): string {
   const sheet = sbId ? d.storyboards[sbId]?.continuity : undefined
   const seen = (sheet?.people ?? []).filter((p) => inShot(d, shot, p.name))
   const looks = seen.map((p) => {
@@ -1633,7 +1707,9 @@ export function frameExpect(d: Doc, sbId: Id | undefined, shot: Shot): string {
   })
   const heading = (shot.scene_id ? d.scenes?.[shot.scene_id]?.heading : undefined)?.toLowerCase() ?? ''
   const place = (sheet?.places ?? []).find((p) => p.light?.trim() && (heading.includes(p.name.trim().toLowerCase()) || names(shot, p.name)))
-  return [`Shot ${shotNumber(d, shot.id)}.`, shot.action, shot.direction, ...looks, place ? `Light: ${place.light!.trim().replace(/[.\s]+$/, '')}.` : '', castOnly(seen.map((p) => p.name.trim()))]
+  const staging = follows ? shot.staging?.trim() : undefined
+  return [`Shot ${shotNumber(d, shot.id)}.`, shot.action, shot.direction, ...looks, place ? `Light: ${place.light!.trim().replace(/[.\s]+$/, '')}.` : '',
+    staging ? `Staging: ${staging}` : '', castOnly(seen.map((p) => p.name.trim()), staging)]
     .filter((x) => x?.trim()).join('\n').slice(0, 4000)
 }
 
@@ -1679,9 +1755,13 @@ async function replanStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
 async function viewStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
   const sbId = run.storyboardId!
   if (!run.viewsListed) {
-    const own = viewItems(d, run, sbId)
-    // To the film, the views shots' cameras need of existing references too (owner 2026-12-12).
-    const views = [...own, ...(stagesOf(run).includes('clips') ? cameraViews(d, { items: [...run.items, ...own] }, sbId) : [])]
+    // With flags.storyboardContinuity, only the views the plan says a shot needs (features/pt-storyboard-continuity.clan).
+    const follows = continuityOn(deps)
+    const own = follows ? await neededViews(deps, d, run) : viewItems(d, run, sbId)
+    // To the film, the views shots' cameras need of existing references too (owner 2026-12-12). With the flag, the plan
+    // says which views are needed; the shots' words are read for them only when the run made no plan (shots as they are).
+    const fromWords = stagesOf(run).includes('clips') && (!follows || !(run.replanJob ?? run.planJob))
+    const views = [...own, ...(fromWords ? cameraViews(d, { items: [...run.items, ...own] }, sbId) : [])]
     note(deps, (r) => { r.items = [...r.items, ...views]; r.viewsListed = true })
     again.add(deps.ui)
     return
@@ -1700,7 +1780,7 @@ async function viewStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
 
 /** Draw (or draw again) a shot's frame into the storyboard. False when it cannot start now (shot 1 first; a shot the
  *  person or Draw the rest has; the frame before the first one drawn). */
-async function makeFrame(deps: ProducerDeps, run: ProducerRun, it: ProducerItem, fixWords?: string): Promise<boolean> {
+async function makeFrame(deps: ProducerDeps, run: ProducerRun, it: ProducerItem, fixWords?: string, storyboard = false): Promise<boolean> {
   const d = liveGet(deps.doc)
   const sbId = run.storyboardId!
   const shots = shotsOf(d, sbId)
@@ -1724,12 +1804,15 @@ async function makeFrame(deps: ProducerDeps, run: ProducerRun, it: ProducerItem,
     // Shot 1 first: the others are drawn from its frame (and the one before, when it is there).
     const firstShot = shots.find(needsFrame)
     if (firstShot && firstShot.id !== shot.id && !currentFrame(d, firstShot)) return false
+    // A shot that continues from another is drawn after that one's frame lands (flags.storyboardContinuity); the others
+    // still go two at a time.
+    if (continuityOn(deps) && waitsFor(d, shot)) return false
   }
   const jobId = newId('job')
   claims.add(shot.id)
   sendingOf(deps).add(jobId)
   try {
-    noteItem(deps, it.id, (x) => { x.tries.push({ job: jobId, ...(fixWords ? { fixWords } : {}) }) })
+    noteItem(deps, it.id, (x) => { x.tries.push({ job: jobId, ...(fixWords ? { fixWords } : {}), ...(storyboard ? { storyboard: true as const } : {}) }) })
     await sendFrame(deps, run, it, jobId, fixWords)
   } finally {
     claims.delete(shot.id)
@@ -1751,7 +1834,9 @@ async function sendFrame(deps: ProducerDeps, run: ProducerRun, it: ProducerItem,
   const known = new Set(refsList(d).filter((r) => r.asset).map((r) => `${r.key}_${r.variant}`))
   // A first try says who is in it, and nobody else (live round 4: an unnamed man's arm in "lifts her mug to him").
   const who = (d.storyboards[run.storyboardId!]?.continuity?.people ?? []).filter((p) => inShot(d, shots[i], p.name)).map((p) => p.name.trim())
-  const text = fixWords ? onlySentNames(redo ? `Edit the earlier version of this frame (the composition reference): keep it exactly as it is except: ${fixWords}` : fixWords, known).slice(0, 1000) : castOnly(who)
+  // With flags.storyboardContinuity the staging's unnamed background people may be there (a match-day crowd).
+  const staging = continuityOn(deps) ? shots[i].staging?.trim() : undefined
+  const text = fixWords ? onlySentNames(redo ? `Edit the earlier version of this frame (the composition reference): keep it exactly as it is except: ${fixWords}` : fixWords, known).slice(0, 1000) : castOnly(who, staging)
   const extraRefs: JobInputRef[] = redo ? [{ id: parent.id, role: 'composition', kind: 'generated', asset: await assetRef(deps.relay, parent.asset, d) }] : []
   await drawFrame(deps, i, ours ? 'again' : i === 0 ? 'first' : 'next', {
     storyboardId: run.storyboardId, jobId, loose: i > 0, ...(ours ? { parent } : {}), ...(text ? { text } : {}), ...(extraRefs.length ? { extraRefs } : {}),
@@ -1773,7 +1858,85 @@ async function frameStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
   const frames = run.items.filter((i) => i.kind === 'frame')
   if (await tendPictures(deps, run, d, frames, (deps.canvas ?? producerCanvas.get)())) return void again.add(deps.ui)
   if (!frames.every((i) => doneItem(liveGet(deps.doc), i))) return
+  // One storyboard check after the last frame, and one round of redraws (flags.storyboardContinuity).
+  if (continuityOn(deps) && !run.boardCheck?.applied) return boardCheckStep(deps, run, liveGet(deps.doc))
   advance(deps, 'frames')
+}
+
+// ── the storyboard check (features/pt-storyboard-continuity.clan) ──
+
+/** The storyboard check's input: every frame of the run's storyboard in shot order (at most STORYBOARD_FRAMES_MAX), each
+ *  with its shot number and what it should show (its staging among it), and the script. Undefined with fewer than two. */
+export async function boardCheckInput(deps: Pick<FrameDeps, 'relay'>, d: Doc, sbId: Id): Promise<JobInput | undefined> {
+  const shots = shotsOf(d, sbId)
+  const drawn = shots.map((s, i) => ({ s, n: i + 1, f: needsFrame(s) ? currentFrame(d, s) : undefined })).filter((x) => !!x.f?.asset && x.n <= STORYBOARD_N_MAX).slice(0, STORYBOARD_FRAMES_MAX)
+  if (drawn.length < 2) return undefined
+  const frames = await Promise.all(drawn.map(async ({ s, n, f }) => ({ n, picture: await assetRef(deps.relay, f!.asset, d), expect: frameExpect(d, sbId, s, true) })))
+  const script = scriptOfStoryboard(d, sbId)
+  const words = script ? scriptText(d, script.id).trim() : ''
+  return storyboardCheckJobInput({ kind: 'storyboard', frames, ...(words ? { script: words } : {}) })
+}
+
+/** Send the storyboard check (again, under its own id, after a reload that lost it before it was sent). */
+async function sendBoardCheck(deps: ProducerDeps, run: ProducerRun, d: Doc, jobId: string): Promise<boolean> {
+  const input = await boardCheckInput(deps, d, run.storyboardId!)
+  if (!input) return false
+  const parents = run.items.flatMap((i) => { const t = i.kind === 'frame' ? standing(d, i) : undefined; return t ? [t.job] : [] })
+  await deps.runner.submit('frame', input, parents, { for: 'picture_check', storyboardId: run.storyboardId! }, jobId)
+  return true
+}
+
+/**
+ * After the last frame: one check of all the frames in order against the script and their staging. Each frame it names
+ * (one the run drew) is made again once with its words (itemState 'redo'); what is still wrong after is flagged for the
+ * person. A check that could not run, or with nothing to look at, lets the run go on.
+ */
+async function boardCheckStep(deps: ProducerDeps, run: ProducerRun, d: Doc) {
+  const mine = sendingOf(deps)
+  const settle = (fn?: (b: NonNullable<ProducerRun['boardCheck']>) => void) => {
+    note(deps, (r) => { if (r.boardCheck) { fn?.(r.boardCheck); r.boardCheck.applied = true } })
+    again.add(deps.ui)
+  }
+  const bc = run.boardCheck
+  if (!bc) {
+    const jobId = newId('job')
+    note(deps, (r) => { r.boardCheck = { job: jobId } })
+    mine.add(jobId)
+    try {
+      if (!(await sendBoardCheck(deps, run, d, jobId))) settle()
+    } finally {
+      mine.delete(jobId)
+    }
+    return
+  }
+  const j = d.jobs[bc.job]
+  if (!j) {
+    // Written down and never sent (a reload in between): sent now under the same id.
+    if (mine.has(bc.job)) return
+    mine.add(bc.job)
+    try {
+      if (!(await sendBoardCheck(deps, run, d, bc.job))) settle()
+    } finally {
+      mine.delete(bc.job)
+    }
+    return
+  }
+  if (isActive(j.state)) return
+  if (j.state !== 'completed') return settle((b) => { b.verdict = 'unverifiable'; b.problems = [] })
+  if (!bc.verdict) return // its answer lands (landCheck), or is asked for once after a reload (readMissedChecks)
+  const shots = shotsOf(d, run.storyboardId!)
+  const named = new Map<string, { problem: string; fixWords: string }>()
+  for (const p of bc.verdict === 'fix' ? bc.problems ?? [] : []) {
+    const shot = shots[p.n - 1]
+    if (shot && !named.has(shot.id)) named.set(shot.id, { problem: p.problem, fixWords: p.fixWords })
+  }
+  settle()
+  note(deps, (r) => {
+    for (const it of r.items) {
+      const fix = it.kind === 'frame' && it.shotId && !it.skipped && !it.storyboardFix ? named.get(it.shotId) : undefined
+      if (fix) it.storyboardFix = fix
+    }
+  })
 }
 
 // ── 6. the clips (the video step; features/pt-step-controls.clan) ──
@@ -1816,6 +1979,13 @@ const asked = new WeakMap<object, Set<string>>()
 async function readMissedChecks(deps: FrameDeps, run: ProducerRun, d: Doc) {
   const seen = asked.get(deps.ui) ?? new Set<string>()
   asked.set(deps.ui, seen)
+  // The storyboard check (features/pt-storyboard-continuity.clan): no answer read is no fix.
+  const bc = run.boardCheck
+  if (bc && !bc.verdict && !seen.has(bc.job) && d.jobs[bc.job]?.state === 'completed') {
+    seen.add(bc.job)
+    const job = await deps.relay.getJob(bc.job).catch(() => undefined)
+    if (!job || !landCheck(deps, job)) note(deps, (r) => { if (r.boardCheck?.job === bc.job) Object.assign(r.boardCheck, { verdict: 'unverifiable', problems: [] }) })
+  }
   for (const it of run.items) {
     for (const t of it.tries) {
       if (!t.check || t.verdict || seen.has(t.check) || d.jobs[t.check]?.state !== 'completed') continue

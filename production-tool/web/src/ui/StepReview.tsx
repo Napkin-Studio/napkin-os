@@ -9,6 +9,7 @@ import type { ProductionDocument } from '../contracts/types'
 import type { ProducerRun } from '../doc/ui'
 import { updateDoc } from '../doc/store'
 import { setDecides } from '../jobs/decides'
+import { continuityOn } from '../jobs/frames'
 import { filmInputs, goProducer, plainWords, runSeconds, setStopAt, stagesOf, stepCounts, stopProducer, usedWords, type ProducerRow, type StepCounts } from '../jobs/producer'
 import { currentFrame, scriptOfStoryboard, scriptText, shotsOf, storyboardOfVideo, takesOf } from '../model/selectors'
 import { useBlobUrl } from './hooks'
@@ -84,7 +85,7 @@ function ClipRow({ doc, shotId, n, ask }: { doc: ProductionDocument; shotId: str
 export function StepReview({ run, busy, act, err, title }: { run: ProducerRun; busy: boolean; act: (fn: () => unknown) => () => Promise<void>; err: ReactNode; title: string }) {
   const services = useServices()
   const doc = useDoc()
-  const c: StepCounts = stepCounts(doc, run)
+  const c: StepCounts = stepCounts(doc, run, continuityOn(services))
   const sbId = run.storyboardId ?? storyboardOfVideo(doc, run.videoId)?.id
   const sb = sbId ? doc.storyboards[sbId] : undefined
   // The length the linked line or brief states, when the person set none (final click-through 2026-12-12), else the chain's.

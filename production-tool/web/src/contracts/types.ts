@@ -482,6 +482,9 @@ export interface Flags {
   mediaInputs?: boolean
   /** Claude decides on every step: the step runs and the card rows (features/pt-step-controls.clan; default off). */
   stepControls?: boolean
+  /** Storyboard frames that follow on: staging, the storyboard's own frames offered, crowds, the storyboard check
+   *  (features/pt-storyboard-continuity.clan; default off, absent is off). */
+  storyboardContinuity?: boolean
 }
 
 /** Fix this moment's settings (config.schema clipPatch); every key optional. */
@@ -589,6 +592,13 @@ export interface PlannedShot {
   direction?: string
   refs: Subject[]
   beats?: PlannedBeat[]
+  /** With flags.storyboardContinuity (features/pt-storyboard-continuity.clan): who is where, how full the place is, the
+   *  props' state, where the camera stands (at most 500 characters). */
+  staging?: string
+  /** The 1-based number of an earlier shot of this plan that this one continues from; absent: none. */
+  continues_from?: number
+  /** The views this shot needs that no picture has yet, as key_view names ("visitor_back"). */
+  needs_views?: string[]
 }
 
 // ── document.schema.json ────────────────────────────────────────────────────
@@ -694,6 +704,11 @@ export interface Shot extends EntityBase {
   text_problem?: TextProblem
   last_writer?: ActorRef
   direction_condensed?: { text: string; from_hash: Sha256; job_id: Id }
+  /** The shot list's staging (features/pt-storyboard-continuity.clan): who is where, how full the place is, the props'
+   *  state, where the camera stands. At most 600 characters. */
+  staging?: string
+  /** The shot (same storyboard) this one continues from: its frame is drawn first. */
+  continues_from?: Id
 }
 export interface Beat extends EntityBase {
   shot_id: Id
@@ -1316,6 +1331,8 @@ export interface JobShot {
   direction_condensed?: string
   refs: Subject[]
   beats?: PlannedBeat[]
+  /** The shot's staging (features/pt-storyboard-continuity.clan), with flags.storyboardContinuity. */
+  staging?: string
 }
 
 /** imagery (features/claude-layer.clan): a brand's imagery bans and imagery style, kept apart from its voice so picture
@@ -1411,8 +1428,9 @@ export interface JobInput {
   media?: JobMedia[]
   /** delayer (features/delayering.clan): split a picture the agency holds, or read a split job's layers. */
   delayer?: DelayerInput
-  /** frame, picture check (features/pt-producer.clan; relay picture_check.v1): Claude looks at a picture; nothing is made. */
-  check?: CheckInput
+  /** frame, picture check (features/pt-producer.clan; relay picture_check.v1): Claude looks at a picture; nothing is made.
+   *  kind storyboard (features/pt-storyboard-continuity.clan): Claude looks at a storyboard's frames in order. */
+  check?: CheckInput | StoryboardCheckInput
 }
 
 /** relay-api JobInput.check: the picture, what it should show, the references it should match. */
@@ -1424,6 +1442,24 @@ export interface CheckInput {
   refs?: JobInputRef[]
   /** The first check's problems, on the check after a picture was made again. */
   previous?: { problems: string[] }
+  /** A frame: the frame before it, which it should follow on from (features/pt-storyboard-continuity.clan). */
+  before?: AssetRef
+  /** A frame: its shot's staging. */
+  staging?: string
+}
+/** relay-api JobInput.check of kind storyboard (features/pt-storyboard-continuity.clan): every frame in shot order (at most
+ *  12), each with its shot number and what it should show, against the script. */
+export interface StoryboardCheckInput {
+  kind: 'storyboard'
+  frames: { n: number; picture: AssetRef; expect: string }[]
+  script?: string
+}
+/** relay-api Job.check of a storyboard check: the verdict, and each frame to redraw (by shot number), why and with what words. */
+export interface StoryboardCheck {
+  verdict: 'pass' | 'fix' | 'unverifiable'
+  problems: { n: number; problem: string; fixWords: string }[]
+  by?: 'claude' | 'none'
+  why?: string
 }
 /** relay-api Job.check: the verdict. unverifiable: the check could not tell (problems may say why); never a redo. */
 export interface PictureCheck {
@@ -1738,8 +1774,8 @@ export interface Job {
   autoModel?: boolean
   /** shot_list: the continuity sheet the plan came with. */
   continuity?: Continuity
-  /** frame with input.check: Claude's verdict on the picture (features/pt-producer.clan). */
-  check?: PictureCheck
+  /** frame with input.check: Claude's verdict on the picture (features/pt-producer.clan), or on a storyboard's frames. */
+  check?: PictureCheck | StoryboardCheck
   /** region_edit with input.editPlan: the plan. */
   editPlan?: EditPlan
   /** read: what Nell kept of the document. */

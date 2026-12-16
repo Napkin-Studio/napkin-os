@@ -18,7 +18,7 @@
 // written with their words as flat text.
 
 import { EMPTY_PROSE, landPlan, newUlidId, ranksBetween, type Patch, type PlanLanding, type Prose } from '../../../clan-store/src'
-import type { Ask, BeatKind, Camera, DirectorCard, Job, JobInput, PlannedShot, ProductionDocument, Shot, StaleMark } from '../contracts/types'
+import type { Ask, BeatKind, Camera, DirectorCard, Id, Job, JobInput, PlannedShot, ProductionDocument, Shot, StaleMark } from '../contracts/types'
 import { landUpdate } from '../doc/store'
 import type { DocumentStore } from '../doc/types'
 import type { JobCtx } from '../doc/ui'
@@ -158,6 +158,28 @@ interface ShotRow {
   direction?: string
   /** Its words are Dex's to write (a new shot, or one no person wrote last). */
   writeText: boolean
+  /** A plan made with flags.storyboardContinuity: its staging and the shot it continues from (absent: none), written on the
+   *  shot. Undefined for any other plan, which leaves both as they are (features/pt-storyboard-continuity.clan). */
+  follow?: FollowOn
+}
+
+/** A shot's staging and the earlier shot it continues from (features/pt-storyboard-continuity.clan). */
+export interface FollowOn { staging?: string; continues_from?: Id }
+
+/** The most characters of staging a shot keeps (document.schema shot.staging). */
+export const SHOT_STAGING_MAX = 600
+
+/**
+ * A planned shot's staging and continues_from as the document keeps them: continues_from, the 1-based number of an earlier
+ * shot of the same plan, becomes that shot's id; a number that is not of an earlier shot is left out. Only a plan that says
+ * staging (one made with flags.storyboardContinuity) has these: undefined otherwise. Pure.
+ */
+export function followOn(p: Pick<PlannedShot, 'staging' | 'continues_from'>, at: number, ids: readonly Id[]): FollowOn | undefined {
+  if (typeof p.staging !== 'string') return undefined
+  const staging = p.staging.trim().slice(0, SHOT_STAGING_MAX)
+  const n = p.continues_from
+  const from = typeof n === 'number' && Number.isInteger(n) && n >= 1 && n - 1 < at ? ids[n - 1] : undefined
+  return { ...(staging ? { staging } : {}), ...(from ? { continues_from: from } : {}) }
 }
 
 interface BeatRow { id: string; fields: { shot_id: string; rank: string; at_s: number; kind: BeatKind; speaker?: string; parenthetical?: string }; text: string }
@@ -260,14 +282,17 @@ function planOf(d: ProductionDocument, job: Pick<Job, 'shots'>, storyboardId?: s
   const scenes = scenesOf(d, scriptOfStoryboard(d, sb.id)?.id)
   const fresh = planned.filter((p) => !(p.id && byId.has(p.id)))
   const ranks = fresh.length ? ranksBetween(existing.at(-1)?.rank ?? null, null, fresh.length) : []
+  // Each planned shot's id up front, so a later shot's continues_from (a number in the plan) names its shot.
+  const ids = planned.map((p) => (p.id && byId.has(p.id) ? p.id : newUlidId('shot')))
   let k = 0
-  for (const p of planned) {
+  for (const [at, p] of planned.entries()) {
     const was = p.id ? byId.get(p.id) : undefined
     const direction = directionOf(d, p)
+    const follow = followOn(p, at, ids)
     if (was) {
       const writeText = !isPerson(was.last_writer)
       out.stale.push(...replanMarks(d, was, p, writeText && !(sameWords(was.action, p.action) && sameWords(was.direction, direction)), now))
-      out.shots.push({ id: was.id, existing: was, fields: { camera: p.camera, duration_s: p.duration_s }, action: p.action, ...(direction ? { direction } : {}), writeText })
+      out.shots.push({ id: was.id, existing: was, fields: { camera: p.camera, duration_s: p.duration_s }, action: p.action, ...(direction ? { direction } : {}), writeText, ...(follow ? { follow } : {}) })
       if (writeText) {
         out.dropBeats.push(...beatsOf(d, was.id).filter((b) => !isPerson(b.last_writer)).map((b) => b.id))
         out.beats.push(...beatRows(was.id, p))
@@ -275,12 +300,12 @@ function planOf(d: ProductionDocument, job: Pick<Job, 'shots'>, storyboardId?: s
       continue
     }
     const scene = scenes.find((s) => p.scene_heading && s.heading === p.scene_heading) ?? scenes[0]
-    const id = newUlidId('shot')
+    const id = ids[at]
     out.shots.push({
       id,
       fields: {
         storyboard_id: sb.id, rank: ranks[k++], kind: p.kind, duration_s: p.duration_s, camera: p.camera, status: 'planned',
-        ...(scene ? { scene_id: scene.id } : {}),
+        ...(scene ? { scene_id: scene.id } : {}), ...(follow ?? {}),
       },
       action: p.action,
       ...(direction ? { direction } : {}),
@@ -346,6 +371,12 @@ export function applyShotList(d: ProductionDocument, job: Pick<Job, 'shots'> & P
       const s = d.shots[row.id]
       Object.assign(s, row.fields, text)
       if (row.writeText && !row.direction) delete s.direction
+      if (row.follow) {
+        if (row.follow.staging) s.staging = row.follow.staging
+        else delete s.staging
+        if (row.follow.continues_from) s.continues_from = row.follow.continues_from
+        else delete s.continues_from
+      }
       continue
     }
     d.shots[row.id] = { id: row.id, v: 1, field_v: {}, ...(row.fields as Omit<Shot, 'id' | 'v' | 'field_v'>), ...text }
@@ -399,6 +430,10 @@ export async function landShotList(store: DocumentStore, job: Job, ctx?: Extract
     const s = row.existing!
     patches.push(...cameraPatches(s, row.fields.camera as Camera))
     if (s.duration_s !== row.fields.duration_s) patches.push({ op: 'set', entity: 'shots', id: s.id, path: 'duration_s', value: row.fields.duration_s as number, base_version: s.v })
+    // A plan made with flags.storyboardContinuity: the shot's staging and the shot it continues from (absent: none).
+    for (const f of row.follow ? (['staging', 'continues_from'] as const) : []) {
+      if (s[f] !== row.follow![f]) patches.push({ op: 'set', entity: 'shots', id: s.id, path: f, value: row.follow![f] ?? null, base_version: s.v })
+    }
   }
   for (const id of plan.dropBeats) patches.push({ op: 'delete', entity: 'beats', id, base_version: d.beats[id].v })
   for (const id of plan.dropShots) patches.push({ op: 'delete', entity: 'shots', id, base_version: d.shots[id].v })

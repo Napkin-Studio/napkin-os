@@ -17,7 +17,7 @@ import type { DocumentStore } from '../doc/types'
 import { MENTION, NoFrontError, keyViews, needsFront } from '../lib/names'
 import { newId } from '../lib/ulid'
 import { scopeOf, type ScopeItem } from '../model/scope'
-import { beatsOf, refName, refNamed, refsList, shotName, shotSubjects } from '../model/selectors'
+import { beatsOf, currentFrame, refName, refNamed, refsList, shotName, shotsOf, shotSubjects } from '../model/selectors'
 import type { Relay } from '../relay'
 import { assetRef } from './assets'
 import { OP_READS } from '../contracts/load'
@@ -89,6 +89,9 @@ export interface CandidateOpts {
   /** A clip whose model cannot take a motion video as itself (features/pt-media-inputs.clan, mock 07b): up to 3 of each
    *  motion's stills from its window are offered, so it goes as words and 3 stills. Absent or false: none. */
   motionStills?: boolean
+  /** A frame (flags.storyboardContinuity; features/pt-storyboard-continuity.clan): the current frame of every earlier shot
+   *  of the same storyboard is offered, in shot order, "this storyboard, shot 2's frame". Never the shot's own. */
+  earlierFrames?: boolean
 }
 
 const KEPT = 'kept from last time'
@@ -243,6 +246,8 @@ function shotCandidates(doc: ProductionDocument, shot: Shot, words: string, opts
   // the view the camera needs. Off, nothing else is.
   offerViews(pool, views)
   if (!offer) return { required: pool.required, offered: pool.offered }
+  // The storyboard's own frames before this shot, for Claude to pick the ones the shot follows on from.
+  if (opts.earlierFrames) for (const c of earlierFrameCandidates(doc, shot)) pool.offer(c)
   const sb = shot.storyboard_id && doc.storyboards[shot.storyboard_id] ? shot.storyboard_id : undefined
   if (sb) offerScope(doc, pool, scopeOf(doc, sb), 'storyboard')
   // A Film linked into the shot itself offers its frames too.
@@ -250,6 +255,25 @@ function shotCandidates(doc: ProductionDocument, shot: Shot, words: string, opts
   // A motion the clip's model cannot take as itself: up to 3 of its stills from its window, each with where it came from.
   if (opts.motionStills) for (const c of motionStillCandidates(doc, shot.id)) pool.offer(c)
   return { required: pool.required, offered: pool.offered }
+}
+
+/** What an earlier frame of the storyboard is called, to Claude and in History: "this storyboard, shot 2's frame". */
+export const earlierFrameFrom = (n: number) => `this storyboard, shot ${n}'s frame`
+
+/** The current frame of each shot before `shot` on its storyboard, in shot order, as offered candidates (composition):
+ *  never the shot's own frame, never a video (features/pt-storyboard-continuity.clan). */
+export function earlierFrameCandidates(doc: ProductionDocument, shot: Shot): Candidate[] {
+  const shots = shotsOf(doc, shot.storyboard_id)
+  const at = shots.findIndex((s) => s.id === shot.id)
+  const own = currentFrame(doc, shot.id)?.asset
+  const out: Candidate[] = []
+  for (const [i, s] of shots.slice(0, Math.max(0, at)).entries()) {
+    const f = currentFrame(doc, s.id)
+    if (!f?.asset || f.asset === own || (doc.assets?.[f.asset] && doc.assets[f.asset].kind !== 'image')) continue
+    const from = earlierFrameFrom(i + 1)
+    out.push({ id: f.id, asset: f.asset, role: 'composition', label: from, from })
+  }
+  return out
 }
 
 /** Up to 3 stills of each motion video reaching a shot, from its window, spread from first to last: offered candidates

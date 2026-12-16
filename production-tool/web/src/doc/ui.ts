@@ -215,6 +215,9 @@ export interface ProducerItem {
   /** A place that shows a landmark an earlier place has (the lighthouse): that place's key. Its wide goes with this
    *  one's job as a reference, so the landmark matches (live round 4: a white tower, then a grey stone one). */
   withPlace?: string
+  /** A frame the storyboard check named (features/pt-storyboard-continuity.clan): what is wrong, and the words it is made
+   *  again with, once. */
+  storyboardFix?: { problem: string; fixWords: string }
 }
 
 /** One try at a picture and Claude's check of it (jobs/check.ts). */
@@ -231,6 +234,8 @@ export interface ProducerTry {
   problems?: string[]
   /** The check's words to make it again with. */
   checkWords?: string
+  /** Made again for the storyboard check (features/pt-storyboard-continuity.clan): never made again after it. */
+  storyboard?: true
 }
 
 export interface ProducerRun {
@@ -284,6 +289,9 @@ export interface ProducerRun {
    *  never the links as they are later (final click-through 2026-12-12). */
   used?: { brief?: { id: string; title: string }; scriptId?: string; line?: string; pictures: string[]; brandClan?: string; more: number }
   items: ProducerItem[]
+  /** The storyboard check after the last frame (flags.storyboardContinuity; features/pt-storyboard-continuity.clan): its job,
+   *  its answer once it lands, and `applied` once the frames it named are marked to be made again (one round only). */
+  boardCheck?: { job: string; verdict?: 'pass' | 'fix' | 'unverifiable'; problems?: { n: number; problem: string; fixWords: string }[]; applied?: boolean }
 }
 
 export function initialAppUi(): AppUi {
