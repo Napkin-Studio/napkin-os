@@ -78,6 +78,7 @@ from contracts import Contracts, api
 from contracts_dir import contracts_dir, pricing
 from director.director import ROOM_S, DirectorError, say_unrecognisable
 import shotfit
+from staging import without_continuity
 from director.base import Director, PassthroughDirector, PromptTooOld, fit_duration, new_id
 from ledger import Ledger, LimitReached, SpendStop
 from providers import Registry
@@ -1009,6 +1010,10 @@ class Relay:
             off = "Splitting into layers is switched off for now."
         elif op == "read" and inp.get("media") and not flags.get("mediaInputs"):  # features/pt-media-inputs.clan
             off = "Video and audio files are switched off for now."
+        elif op == "frame" and (inp.get("check") or {}).get("kind") == "storyboard" and not flags.get("storyboardContinuity"):
+            off = "Checking a whole storyboard is switched off for now."  # features/pt-storyboard-continuity.clan
+        elif op == "frame_edit" and (inp.get("anchorFrame") or inp.get("previousFrame")) and not flags.get("storyboardContinuity"):
+            off = "A redraw with the storyboard's frames is switched off for now."
         elif op in ("clip", "clip_edit") and not flags["video"]:
             off = "Video is switched off for now."
         elif op == "clip_patch" and not flags["clipPatch"]:
@@ -1256,6 +1261,10 @@ class Relay:
         policy = self._policy(tenant)
         self._check_allowed(cfg, req, policy["allow"])
         self._check_frame(req)
+        if not cfg["flags"].get("storyboardContinuity"):
+            # Storyboard continuity is off (features/pt-storyboard-continuity.clan): a shot's staging and a check's frame
+            # before and staging are dropped, so the job runs exactly as before the flag.
+            req = without_continuity(req)
         if op == "clip" and req["input"].get("media") and not cfg["flags"].get("mediaInputs"):
             # Video and audio files are off (features/pt-media-inputs.clan): nothing goes as itself; their words are in context.
             req = {**req, "input": {k: v for k, v in req["input"].items() if k != "media"}}

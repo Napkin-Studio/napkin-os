@@ -1,0 +1,57 @@
+{
+  "contractVersion": "3",
+  "jobId": "job_01K7F00000000000000000SC03",
+  "participantId": "p_a1b2c3",
+  "tenantId": "5b6f3c1e-9d2a-5c4b-8e7f-0a1b2c3d4e5f",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "startedBy": "human:p_a1b2c3",
+  "crew": "dex",
+  "node": {
+    "kind": "storyboard",
+    "id": "storyboard_01K7B00000000000000000SB01"
+  },
+  "nonce": "n_continuity03",
+  "purpose": "check storyboard",
+  "op": "frame",
+  "quotaClass": "image",
+  "state": "completed",
+  "inputHashes": [
+    "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+    "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+    "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+    "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  ],
+  "outputs": [],
+  "kind": "generated",
+  "cost": {
+    "estimate": 0,
+    "reserved": 0,
+    "agentUsd": 0.019,
+    "currency": "USD",
+    "unknown": false
+  },
+  "createdAt": "2026-12-10T10:12:03Z",
+  "updatedAt": "2026-12-10T10:12:15Z",
+  "director": {
+    "model": "eu.anthropic.claude-opus-5-5",
+    "promptVersion": "picture_check.v2",
+    "output": {
+      "verdict": "fix",
+      "by": "claude",
+      "problems": 1
+    },
+    "rationale": "Frame 3 is in another room.",
+    "latencyMs": 14200
+  },
+  "check": {
+    "verdict": "fix",
+    "problems": [
+      {
+        "n": 3,
+        "problem": "Frame 3 shows a dining room with a carpet and tablecloths, not the pub of frames 1 and 2; the bar and the TV are gone.",
+        "fixWords": "@tom sits at the bar of the same pub as shot 2: dark wood bar, brass rail, the TV above it showing the match; his wet coat on the stool to his left; drinkers along the bar."
+      }
+    ],
+    "by": "claude"
+  }
+}

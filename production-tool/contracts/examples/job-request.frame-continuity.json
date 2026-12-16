@@ -1,0 +1,92 @@
+{
+  "contractVersion": "3",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "node": {
+    "kind": "storyboard",
+    "id": "storyboard_01K7B00000000000000000SB01"
+  },
+  "jobId": "job_01K7F00000000000000000SC01",
+  "op": "frame",
+  "nonce": "n_continuity01",
+  "purpose": "frame for shot 3",
+  "parentIds": [],
+  "input": {
+    "shot": {
+      "id": "shot_01K7B00000000000000000SH03",
+      "kind": "shot",
+      "duration_s": 3,
+      "camera": {
+        "size": "medium",
+        "angle": "eye_level",
+        "movement": "static"
+      },
+      "action": "@tom hangs his wet coat on the stool and sits at the bar.",
+      "refs": [
+        "tom"
+      ],
+      "staging": "Tom at the bar, centre, on the third stool; his coat on the stool to his left. The bar half full: unnamed drinkers along it and at the tables behind. The TV above the bar shows the match. Camera behind the bar, at the bartender's height, facing Tom."
+    },
+    "ratio": "16:9",
+    "refs": [
+      {
+        "id": "ref_01K7B00000000000000000TM01",
+        "name": "tom_front",
+        "role": "character",
+        "kind": "generated",
+        "asset": {
+          "sha256": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "url": "https://cdn.napkin.test/out/sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "mime": "image/png"
+        }
+      }
+    ],
+    "anchorFrame": {
+      "sha256": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "url": "https://cdn.napkin.test/out/sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "mime": "image/png"
+    },
+    "previousFrame": {
+      "sha256": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+      "url": "https://cdn.napkin.test/out/sha256:3333333333333333333333333333333333333333333333333333333333333333",
+      "mime": "image/png"
+    },
+    "offered": [
+      {
+        "id": "frame_01K7B00000000000000000FM01",
+        "role": "composition",
+        "kind": "generated",
+        "label": "Shot 1 frame",
+        "asset": {
+          "sha256": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+          "url": "https://cdn.napkin.test/out/sha256:2222222222222222222222222222222222222222222222222222222222222222",
+          "mime": "image/png"
+        },
+        "from": "this storyboard, shot 1's frame"
+      },
+      {
+        "id": "frame_01K7B00000000000000000FM02",
+        "role": "composition",
+        "kind": "generated",
+        "label": "Shot 2 frame",
+        "asset": {
+          "sha256": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+          "url": "https://cdn.napkin.test/out/sha256:3333333333333333333333333333333333333333333333333333333333333333",
+          "mime": "image/png"
+        },
+        "from": "this storyboard, shot 2's frame"
+      },
+      {
+        "id": "ref_01K7B00000000000000000TM02",
+        "name": "tom_side",
+        "role": "character",
+        "kind": "generated",
+        "asset": {
+          "sha256": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+          "url": "https://cdn.napkin.test/out/sha256:4444444444444444444444444444444444444444444444444444444444444444",
+          "mime": "image/png"
+        },
+        "from": "view of @tom"
+      }
+    ]
+  }
+}

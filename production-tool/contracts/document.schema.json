@@ -1088,6 +1088,16 @@
             "job_id"
           ],
           "additionalProperties": false
+        },
+        "staging": {
+          "type": "string",
+          "maxLength": 600,
+          "description": "Who is where in this shot, how full the place is with unnamed background people, the props' state (the coat on the stool, what the TV shows) and where the camera stands (features/pt-storyboard-continuity.clan, config flags.storyboardContinuity). Written by the shot list (director.v22's `staging`), then by patches; frames, picture checks and later clips read it. Absent: none was planned. Added 2026-12-16 (additive)."
+        },
+        "continues_from": {
+          "type": "string",
+          "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$",
+          "description": "The earlier shot of the same storyboard this one follows on from (the shot list's `continues_from`, a number, written as that shot's id): its frame is drawn after that shot's and is offered that frame. A reader ignores an id that is no longer in the storyboard. Added 2026-12-16 (additive; features/pt-storyboard-continuity.clan)."
         }
       },
       "required": [

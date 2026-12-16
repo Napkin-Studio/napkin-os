@@ -525,7 +525,9 @@
         "length": 4102,
         "limit": 4000,
         "message": "The direction is over 4,000 characters; Dex keeps the last version that fitted."
-      }
+      },
+      "staging": "Maya at the waterline, centre, laughing to someone off frame right; the beach empty behind her. Camera close, handheld, at her eye level.",
+      "continues_from": "shot_01K7A000000000000000000015"
     },
     "shot_01K7A000000000000000000018": {
       "id": "shot_01K7A000000000000000000018",
