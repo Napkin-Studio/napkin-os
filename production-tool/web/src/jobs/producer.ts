@@ -579,9 +579,7 @@ export function setStopAt(deps: Pick<FrameDeps, 'ui'>, stopAt: 'frames' | 'film'
  *  only after the plan is undefined: the box says when it fills in. */
 export interface StepCounts { shots?: number; references?: number; views?: number; frames?: number; checks?: number; clips?: number; fromWords?: number }
 
-/** `follows` (flags.storyboardContinuity): the views are only those the plan will say a shot needs, so none are counted
- *  before it but the ones the shots' cameras need. */
-export function stepCounts(d: Doc, run: ProducerRun, follows = false): StepCounts {
+export function stepCounts(d: Doc, run: ProducerRun): StepCounts {
   const sbId = run.storyboardId ?? storyboardOfVideo(d, run.videoId)?.id
   const shots = sbId ? shotsOf(d, sbId) : []
   const drawn = shots.filter((s) => s.kind !== 'end_card')
@@ -590,7 +588,7 @@ export function stepCounts(d: Doc, run: ProducerRun, follows = false): StepCount
   // The cast and sets the run would make now: from the continuity sheet, for what no linked picture covers.
   const cast = sbId && planned && d.storyboards[sbId]?.continuity ? castItems(d, { ...run, items: [], reused: [] }, sbId).items : []
   const fronts = cast.filter((i) => !i.view)
-  const own = sbId && planned && !follows ? viewItems(d, { items: cast }, sbId) : []
+  const own = sbId && planned ? viewItems(d, { items: cast }, sbId) : []
   const camera = sbId && planned && stagesOf(run).includes('clips') ? cameraViews(d, { items: [...cast, ...own] }, sbId) : []
   const views = own.length + camera.length
   const references = planned ? fronts.length + views : undefined
@@ -1755,9 +1753,11 @@ async function replanStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
 async function viewStage(deps: ProducerDeps, run: ProducerRun, d: Doc) {
   const sbId = run.storyboardId!
   if (!run.viewsListed) {
-    // With flags.storyboardContinuity, only the views the plan says a shot needs (features/pt-storyboard-continuity.clan).
+    // People in two shots or more get their views, with or without flags.storyboardContinuity (owner 2026-12-16: "make the
+    // views anyways, that was one of our first features"). With the flag, a view the plan says a shot needs is made too.
     const follows = continuityOn(deps)
-    const own = follows ? await neededViews(deps, d, run) : viewItems(d, run, sbId)
+    const base = viewItems(d, run, sbId)
+    const own = follows ? [...base, ...(await neededViews(deps, d, { ...run, items: [...run.items, ...base] }))] : base
     // To the film, the views shots' cameras need of existing references too (owner 2026-12-12). With the flag, the plan
     // says which views are needed; the shots' words are read for them only when the run made no plan (shots as they are).
     const fromWords = stagesOf(run).includes('clips') && (!follows || !(run.replanJob ?? run.planJob))

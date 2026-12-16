@@ -1377,12 +1377,12 @@ describe('Make clips with Claude decides off films a shot with no frame from its
 // ── storyboard frames that follow on (features/pt-storyboard-continuity.clan; flags.storyboardContinuity) ──
 
 /** The plan as the director with the flag says it: staging for each shot, shot 3 continuing from shot 2, and the plan
- *  again saying shot 1 needs Maeve's back view. */
+ *  again saying shot 1 needs Maeve's back view and Tom's (Tom is in one shot, so only the plan gives him one). */
 const staged: MockOptions['shotList'] = (shots, req) => shots.map((p, i) => ({
   ...p,
   staging: i === 1 ? 'Maeve at the window, the harbour behind her; the quay is busy with fishermen.' : `Shot ${i + 1}: Maeve and Tom as the words say.`,
   ...(i === 2 ? { continues_from: 2 } : {}),
-  ...(i === 0 && /Name the references/.test(req.input.text ?? '') ? { needs_views: ['maeve_back'] } : {}),
+  ...(i === 0 && /Name the references/.test(req.input.text ?? '') ? { needs_views: ['maeve_back', 'tom_back'] } : {}),
 }))
 
 describe('castOnly and frameExpect with staging', () => {
@@ -1413,14 +1413,14 @@ describe('castOnly and frameExpect with staging', () => {
 })
 
 describe('Make it for me with the storyboard following on', () => {
-  it('makes only the views the plan names, draws a continuing shot after its shot, checks each frame against its staging and the frame before, then the storyboard', async () => {
+  it('makes the views as before plus the ones the plan names, draws a continuing shot after its shot, checks each frame against its staging and the frame before, then the storyboard', async () => {
     const s = await setup({ continuity: true, shotList: staged })
     await s.go()
     await s.settle()
     expect(s.run()!.stage).toBe('done')
     const d = s.doc.get()
     // Only Maeve's back view: no three-quarter or side made up front.
-    expect(refs(s)).toEqual(['harbour_wide', 'maeve_back', 'maeve_front', 'tom_front'])
+    expect(refs(s)).toEqual(['harbour_wide', 'maeve_back', 'maeve_front', 'maeve_side', 'maeve_three-quarter', 'tom_back', 'tom_front'])
     const sb = s.run()!.storyboardId!
     const shots = shotsOf(d, sb)
     expect(shots[2].continues_from).toBe(shots[1].id)
@@ -1508,15 +1508,14 @@ describe('the views the plan names (flags.storyboardContinuity)', () => {
     expect(out[0]).toMatchObject({ kind: 'reference', key: 'maeve', variant: 'back', view: 'back', role: 'character', tries: [] })
   })
 
-  it('before Go, a step counts no views of its own with the flag: the plan says which are needed', async () => {
+  it('before Go, a step counts the views as before, with the flag too (owner 2026-12-16: make the views anyways)', async () => {
     const s = await setup()
     const sb = mainStoryboard(s.doc.get())!.id
     await planOrJoin(s.deps, { storyboardId: sb })
     for (let i = 0; i < 3 && !shotsOf(s.doc.get(), sb).length; i++) await s.land()
     expect(shotsOf(s.doc.get(), sb).length).toBeGreaterThan(0)
     const run = openStep(s.deps, 'storyboard', sb)
-    // Maeve is in two shots: three views counted as before; none with the flag.
+    // Maeve is in two shots: her three views are counted.
     expect(stepCounts(s.doc.get(), run).views).toBe(3)
-    expect(stepCounts(s.doc.get(), run, true).views).toBe(0)
   })
 })
