@@ -189,3 +189,51 @@ describe('Always send', () => {
     expect(jobCandidates(now, shotOf(now), 'frame').required.find((x) => x.name === 'maeve_back')?.from).toBe('linked to the shot')
   })
 })
+
+// features/pt-storyboard-continuity.clan (flags.storyboardContinuity, passed as earlierFrames): a frame is offered the
+// storyboard's own earlier frames, in shot order, labelled, never its own.
+describe('the storyboard\'s own frames', () => {
+  const SHOT3 = 'shot_01K7A000000000000000000017'
+  const frameOf = (d: ProductionDocument, id: string) => d.frames[d.shots[id].pick!.current]
+
+  it('offers every earlier shot\'s current frame in shot order, labelled, never the shot\'s own', () => {
+    const d = kilbeg()
+    const c = jobCandidates(d, shotOf(d, SHOT3), 'frame', '', { earlierFrames: true })
+    const frames = c.offered.filter((x) => x.role === 'composition')
+    expect(frames.map((x) => [x.id, x.asset, x.from, x.label])).toEqual([
+      [frameOf(d, SHOT).id, frameOf(d, SHOT).asset, 'this storyboard, shot 1\'s frame', 'this storyboard, shot 1\'s frame'],
+      [frameOf(d, SHOT2).id, frameOf(d, SHOT2).asset, 'this storyboard, shot 2\'s frame', 'this storyboard, shot 2\'s frame'],
+    ])
+    // Shot 2 is offered shot 1's frame only: never its own, never a later one.
+    const two = jobCandidates(d, shotOf(d, SHOT2), 'frame', '', { earlierFrames: true }).offered.filter((x) => x.role === 'composition')
+    expect(two.map((x) => x.from)).toEqual(['this storyboard, shot 1\'s frame'])
+    expect(two.some((x) => x.asset === frameOf(d, SHOT2).asset)).toBe(false)
+    // Shot 1 has nothing before it.
+    expect(jobCandidates(d, shotOf(d), 'frame', '', { earlierFrames: true }).offered.some((x) => x.from.startsWith('this storyboard'))).toBe(false)
+  })
+
+  it('they go as offered pictures, each with where it came from, within OFFER_MAX', async () => {
+    const d = kilbeg()
+    const c = jobCandidates(d, shotOf(d, SHOT3), 'frame', '', { earlierFrames: true })
+    expect(c.offered.length).toBeLessThanOrEqual(OFFER_MAX)
+    const wire = await candidateInputs({} as never, d, c)
+    expect(wire.offered.filter((o) => o.role === 'composition').map((o) => [o.from, o.label])).toEqual([
+      ['this storyboard, shot 1\'s frame', 'this storyboard, shot 1\'s frame'],
+      ['this storyboard, shot 2\'s frame', 'this storyboard, shot 2\'s frame'],
+    ])
+    expect(wire.refs.some((r) => r.role === 'composition')).toBe(false)
+  })
+
+  it('with Claude decides off, none are offered (the frame before goes instead)', () => {
+    const d = kilbeg()
+    d.storyboards[SB].claude_decides = false
+    expect(jobCandidates(d, shotOf(d, SHOT3), 'frame', '', { earlierFrames: true }).offered.some((x) => x.role === 'composition')).toBe(false)
+  })
+
+  it('flag off: what a frame is offered is as it was', () => {
+    const d = kilbeg()
+    const off = jobCandidates(d, shotOf(d, SHOT3), 'frame')
+    expect(off.offered.some((x) => x.from.startsWith('this storyboard'))).toBe(false)
+    expect(jobCandidates(d, shotOf(d, SHOT3), 'frame', '', { earlierFrames: false })).toEqual(off)
+  })
+})

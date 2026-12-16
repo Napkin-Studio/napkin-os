@@ -59,6 +59,28 @@ export function roleWords(text: string): string[] {
   return [...new Set([...text.matchAll(re)].map((m) => m[0].toLowerCase()))]
 }
 
+/** Crowd words a staging uses for unnamed people in the background (features/pt-storyboard-continuity.clan). */
+const CROWD = /\b(?:fans|punters|regulars|drinkers|supporters|spectators|onlookers|revell?ers|bystanders|crowd(?:ed|s)?|packed|full of)\b/i
+
+/** Whether a shot's staging brings people into the picture (features/pt-storyboard-continuity.clan): a person word, a
+ *  role, a crowd, or a character's name ("Maya stands at the bar", "@maya at the bar"). */
+export function stagingShowsPeople(d: ProductionDocument, staging: string): boolean {
+  const plain = staging.replace(/@([a-z0-9]+)(?:_[a-z0-9-]+)?/gi, ' $1 ')
+  if (PERSON_WORDS.test(plain) || CROWD.test(plain)) return true
+  return keysList(d).some((k) => k.role === 'character' && new RegExp(`\\b${k.key.replace(/[^a-z0-9]/gi, '')}\\b`, 'i').test(plain))
+}
+
+/** Whether a staging puts unnamed people in the picture besides the named ones (`named`, as the sheet names them): a
+ *  crowd, a person word or a role once their names are taken out ("the bar fills with fans", "a barman behind the bar").
+ *  Pronouns and body parts are not: they carry on with the named. Pure (features/pt-storyboard-continuity.clan). */
+export function backgroundPeople(staging: string, named: readonly string[]): boolean {
+  let plain = staging.replace(/@[a-z0-9_-]+/gi, ' ')
+  for (const n of named) {
+    for (const w of n.split(/\s+/).filter((x) => x.length > 1)) plain = plain.replace(new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'gi'), ' ')
+  }
+  return new RegExp(String.raw`\b(?:${OTHERS}|${ROLES})\b`, 'i').test(plain) || CROWD.test(plain)
+}
+
 /** A shot's words, its @mentions as spaces. */
 const plainWords = (shot: Shot) => [shot.action ?? '', shot.direction ?? ''].join(' ')
 
@@ -72,8 +94,10 @@ export function namesPerson(d: ProductionDocument, shot: Shot): boolean {
 }
 
 /** The character keys a shot names: its refs, an @mention of the key or one of its views, a spoken line's speaker who
- *  is that character, or the key's name in plain words ("Maya whispers"). */
-export function namedCharacters(d: ProductionDocument, shot: Shot): Set<string> {
+ *  is that character, or the key's name in plain words ("Maya whispers"). `numbered` (flags.storyboardContinuity;
+ *  features/pt-storyboard-continuity.clan): a key's name in plain words does not name it when the shot @-names a key
+ *  numbered from it: a second attempt's @man2 is the man, and "a man" there is never the first attempt's @man. */
+export function namedCharacters(d: ProductionDocument, shot: Shot, numbered = false): Set<string> {
   const out = new Set<string>()
   const keyOf = (name: string) => name.toLowerCase().split('_')[0]
   const isCharacter = (name: string) => (keyNamed(d, keyOf(name))?.role ?? refsList(d).find((r) => nameOf(r) === name.toLowerCase())?.role) === 'character'
@@ -84,7 +108,8 @@ export function namedCharacters(d: ProductionDocument, shot: Shot): Set<string> 
     if (k.role !== 'character') continue
     const word = k.key.replace(/[^a-z0-9]/gi, '')
     const re = new RegExp(`\\b${word}\\b`, 'i')
-    if (re.test(plain) || beatsOf(d, shot.id).some((b) => !!b.speaker && re.test(b.speaker))) out.add(k.key.toLowerCase())
+    const sibling = numbered && [...out].some((x) => new RegExp(`^${word.toLowerCase()}\\d+$`).test(x))
+    if ((!sibling && re.test(plain)) || beatsOf(d, shot.id).some((b) => !!b.speaker && re.test(b.speaker))) out.add(k.key.toLowerCase())
   }
   return out
 }
@@ -137,9 +162,11 @@ function showsPerson(d: ProductionDocument, shot: Shot): boolean {
   return namedCharacters(d, shot).size > 0 || PERSON_WORDS.test(plainWords(shot).replace(/@[a-z0-9_-]+/gi, ' '))
 }
 
-/** A frame's shot as it goes when it shows no one: the no-one line in its direction (R5-F3). As it is otherwise. */
-export function noOneShot(d: ProductionDocument, shot: Shot, js: JobShot): JobShot {
+/** A frame's shot as it goes when it shows no one: the no-one line in its direction (R5-F3). As it is otherwise. `staging`
+ *  (flags.storyboardContinuity): a staging that brings people in ("the bar is packed with fans") is someone seen. */
+export function noOneShot(d: ProductionDocument, shot: Shot, js: JobShot, staging?: string): JobShot {
   if (namesPerson(d, shot) || PERSON_VERBS.test(plainWords(shot).replace(/@[a-z0-9_-]+/gi, ' '))) return js
+  if (staging && stagingShowsPeople(d, staging)) return js
   return { ...js, direction: [js.direction, NO_ONE_LINE].filter(Boolean).join('\n').slice(0, 4000) }
 }
 
@@ -152,7 +179,7 @@ export function noOneShot(d: ProductionDocument, shot: Shot, js: JobShot): JobSh
  * for a later frame, the person kept from frame 1. A shot with no person keeps its pictures as they are (offered pictures
  * stay Claude's to leave out). Never frame 1 as an unnamed person.
  */
-export async function castRefs(relay: Relay, d: ProductionDocument, storyboardId: Id | undefined, index: number, shot: Shot, refs: readonly JobInputRef[], offered: readonly JobOfferRef[]): Promise<{ refs: JobInputRef[]; offered: JobOfferRef[] }> {
+export async function castRefs(relay: Relay, d: ProductionDocument, storyboardId: Id | undefined, index: number, shot: Shot, refs: readonly JobInputRef[], offered: readonly JobOfferRef[], follows = false): Promise<{ refs: JobInputRef[]; offered: JobOfferRef[] }> {
   const chars = offered.filter((r) => r.role === 'character')
   const keyOf = (r: JobInputRef) => (r.name ?? '').split('_')[0].toLowerCase()
   const asIs = { refs: [...refs], offered: [...offered] }
@@ -161,7 +188,7 @@ export async function castRefs(relay: Relay, d: ProductionDocument, storyboardId
     const fronts = [...keys].map((k) => chars.find((r) => keyOf(r) === k && (r.name ?? '').endsWith('_front')) ?? chars.find((r) => keyOf(r) === k)).filter((r): r is JobOfferRef => !!r)
     return { refs: [...refs, ...fronts.map(({ from: _f, ...r }) => r)], offered: offered.filter((r) => !fronts.includes(r)) }
   }
-  const named = namedCharacters(d, shot)
+  const named = namedCharacters(d, shot, follows)
   const namedOffered = new Set(chars.map(keyOf).filter((k) => named.has(k) && !refs.some((r) => keyOf(r) === k && r.role === 'character')))
   if (namedOffered.size) return ask(namedOffered)
   if (named.size && refs.some((r) => r.role === 'character')) return asIs

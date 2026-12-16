@@ -27,7 +27,7 @@ import { currentFrame, currentTake, framesOf, shotName, shotNumber, shotsOf } fr
 import type { JobPurpose } from '../model/purpose'
 import { assetRef } from './assets'
 import { croppedTo, landingWhy } from './handlers'
-import { ownAspect, type FrameDeps } from './frames'
+import { continuity, continuityOn, ownAspect, STAGING_MAX, type FrameDeps } from './frames'
 import { jobShot, refsFor } from './select'
 import { inputFields } from './candidates'
 import { editShot } from './stale'
@@ -197,26 +197,38 @@ export function castFrameFor(d: ProductionDocument, shotId: string): Frame | und
 
 /** The frame_edit request for shot `shotId`: its picked frame (with its own shape), the shot as a job sends
  *  it, the refs it names, the words, and a box or mask when one was marked. No anchor or previous frame:
- *  the old framing must not come back. A redraw takes a redrawn neighbour's frame as its cast (castFrameFor). */
+ *  the old framing must not come back. A redraw takes a redrawn neighbour's frame as its cast (castFrameFor).
+ *  `continuity` (flags.storyboardContinuity; features/pt-storyboard-continuity.clan): a redraw is offered the storyboard's
+ *  earlier frames like any frame, and carries @anchor, the frame before and the shot's staging. */
 export async function frameEditInput(relay: FrameDeps['relay'], d: ProductionDocument, shotId: string, text: string,
-  marked: { region?: Region; mask?: string; mode?: FrameEditMode } = {}): Promise<JobInput> {
+  marked: { region?: Region; mask?: string; mode?: FrameEditMode; continuity?: boolean } = {}): Promise<JobInput> {
   const shot = d.shots[shotId]
   if (!shot) throw new Error('That shot is gone.')
   const frame = currentFrame(d, shotId)
   if (!frame) throw new Error('This shot has no frame to change yet.')
   const words = text.trim()
   if (!words) throw new Error('Say what to change.')
-  const pics = inputFields(await refsFor(relay, d, shot, words))
+  const follows = marked.mode === 'redraw' && !!marked.continuity
+  const found = await refsFor(relay, d, shot, words, follows ? { earlierFrames: true } : {})
   const aspect = ownAspect(d, frame.asset)
   const cast = marked.mode === 'redraw' ? castFrameFor(d, shotId) : undefined
+  // A redraw that follows on: @anchor and the frame before (never the frame being redrawn), and none of them offered too.
+  const shots = shotsOf(d, shot.storyboard_id)
+  const cont = follows ? await continuity(relay, d, shots.findIndex((x) => x.id === shotId), false, shot.storyboard_id, true) : {}
+  if (cont.anchorFrame?.sha256 === frame.asset) delete cont.anchorFrame
+  if (cont.previousFrame?.sha256 === frame.asset) delete cont.previousFrame
+  const going = new Set([frame.asset, cont.anchorFrame?.sha256, cont.previousFrame?.sha256])
+  const pics = inputFields({ refs: found.refs, offered: found.offered.filter((o) => !going.has(o.asset.sha256)) })
+  const staging = follows ? shot.staging?.trim().slice(0, STAGING_MAX) : undefined
   return {
     text: words.slice(0, 1000),
     ...(marked.mode === 'redraw' ? { mode: 'redraw' as const } : {}),
     ...(cast && cast.asset !== frame.asset ? { castFrame: await assetRef(relay, cast.asset, d) } : {}),
     image: await assetRef(relay, frame.asset, d),
     ...(aspect ? { aspect } : {}),
-    shot: jobShot(d, shot),
+    shot: staging ? { ...jobShot(d, shot), staging } : jobShot(d, shot),
     ...pics,
+    ...cont,
     ...(marked.region ? { region: { ...marked.region } } : {}),
     ...(marked.mask ? { mask: await assetRef(relay, marked.mask, d) } : {}),
   }
@@ -226,7 +238,7 @@ export async function frameEditInput(relay: FrameDeps['relay'], d: ProductionDoc
 export async function changeFrame(deps: FrameDeps, shotId: string, text: string,
   opts: { region?: Region; mask?: string; redoOf?: string; mode?: FrameEditMode } = {}): Promise<string> {
   const d = liveGet(deps.doc)
-  const input = await frameEditInput(deps.relay, d, shotId, text, opts)
+  const input = await frameEditInput(deps.relay, d, shotId, text, { ...opts, ...(continuityOn(deps) ? { continuity: true } : {}) })
   const frame = currentFrame(d, shotId)
   const purpose: JobPurpose = { for: 'frame_edit', shotId, ...(frame ? { parentFrameId: frame.id } : {}), ...(opts.mode === 'redraw' ? { mode: 'redraw' as const } : {}) }
   return deps.runner.submit('frame_edit', input, opts.redoOf ? [opts.redoOf] : [], purpose)
