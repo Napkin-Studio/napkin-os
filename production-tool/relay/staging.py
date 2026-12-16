@@ -13,6 +13,15 @@ model call:
 from __future__ import annotations
 
 PLAN_FIELDS = ("staging", "continues_from", "needs_views")
+# What Dex is told each continuity frame is (Relay._pictures_for; the director eval sends the same words).
+ANCHOR_SEEN = "@anchor, shot 1's frame"
+PREVIOUS_SEEN = "@previous, the frame before"
+BOTH_SEEN = "@anchor and @previous, shot 1's frame and the frame before"
+# Under the flag (director.v22): @anchor is light and colour only, and the frame before is Dex's to send.
+ANCHOR_SEEN_V22 = "@anchor, shot 1's frame: its light and colour only"
+PREVIOUS_SEEN_V22 = "@previous, the frame before: send it only when this shot follows on from it"
+BOTH_SEEN_V22 = "@anchor and @previous, shot 1's frame and the frame before: its light and colour only"
+SEEN_PX = 512
 
 
 def _without_staging(shot):
@@ -36,6 +45,21 @@ def without_continuity(req: dict) -> dict:
         out = dict(out or inp)
         out["check"] = {k: v for k, v in chk.items() if k not in ("before", "staging")}
     return req if out is None else {**req, "input": out}
+
+
+def frames_seen(inp: dict, continuity: bool) -> list[tuple[str, int, str]]:
+    """The continuity frames Dex looks at on a frame (and, under the flag, a redraw): [(url, px, what it is)], @anchor then
+    @previous, once when they are the same picture."""
+    anchor, previous = inp.get("anchorFrame") or {}, inp.get("previousFrame") or {}
+    a_said, p_said, both = (ANCHOR_SEEN_V22, PREVIOUS_SEEN_V22, BOTH_SEEN_V22) if continuity else (ANCHOR_SEEN, PREVIOUS_SEEN, BOTH_SEEN)
+    items: list[tuple[str, int, str]] = []
+    if anchor.get("url"):
+        items.append((anchor["url"], SEEN_PX, a_said))
+    if previous.get("url") and previous.get("sha256") != anchor.get("sha256"):
+        items.append((previous["url"], SEEN_PX, p_said))
+    elif previous.get("url") and items:
+        items[-1] = (anchor["url"], SEEN_PX, both)
+    return items
 
 
 def _key(subject: str) -> str:

@@ -16,8 +16,11 @@ def test_every_recorded_reply_scores_full_marks():
     assert versions, "no picture_check recordings"
     t = ev.table(data, versions)
     newest = max(versions, key=lambda v: int(v.rsplit("v", 1)[1]))
-    assert newest == picturecheck.PROMPT_VERSION
+    # The newest is the one flags.storyboardContinuity runs (features/pt-storyboard-continuity.clan); it replays every case,
+    # v1's kept, and v1 every case from before it.
+    assert newest == picturecheck.CONTINUITY_PROMPT_VERSION
     assert set(t[newest]) == {c["id"] for c in data["cases"]}
+    assert set(t[picturecheck.PROMPT_VERSION]) == {c["id"] for c in data["cases"] if not c.get("since")}
     for v in versions:
         for cid, checks in t[v].items():
             assert all(checks.values()), (v, cid, checks)
@@ -26,11 +29,13 @@ def test_every_recorded_reply_scores_full_marks():
 def test_the_cases_cover_each_verdict_and_both_kinds_on_our_own_drawn_pictures():
     cases = ev.load()["cases"]
     assert {c["want"]["verdict"] for c in cases} == {"pass", "fix", "unverifiable"}
-    assert {c["kind"] for c in cases} == {"reference", "frame"}
-    assert any(c.get("previous") for c in cases)
+    assert {c["kind"] for c in cases} == {"reference", "frame", "storyboard"}
+    assert any(c.get("previous") for c in cases) and any(c.get("before") and c.get("staging") for c in cases)
     sources = (ev.FRAMES / "SOURCES.md").read_text()
     for c in cases:
-        for name in [c["picture"], *(r["picture"] for r in c.get("refs") or [])]:
+        pics = [c.get("picture"), c.get("before"), *(f["picture"] for f in c.get("frames") or []),
+                *(r["picture"] for r in c.get("refs") or [])]
+        for name in [p for p in pics if p]:
             assert (ev.FRAMES / name).exists() and f"`{name}`" in sources, name
 
 
@@ -52,7 +57,30 @@ def test_a_bad_reply_fails_what_it_breaks():
     assert ev.score(clean, ev.answer(clean, picturecheck.PROMPT_VERSION, ev.Replay("not json"))) == {"valid": False}
 
 
+def test_the_continuity_cases_are_the_ones_the_design_names():
+    """features/pt-storyboard-continuity.clan's test plan: the wrong room, a person behind the bar, the crowd missing."""
+    cases = {c["id"]: c for c in ev.load()["cases"] if c.get("since") == "picture_check.v2"}
+    assert {"frame_cont_wrong_room", "frame_cont_crowd_missing", "frame_cont_crowd_ok", "sb_behind_bar", "sb_wrong_room",
+            "sb_one_film"} == set(cases)
+    assert cases["sb_behind_bar"]["want"]["frames"] == [3] and cases["sb_wrong_room"]["want"]["frames"] == [3]
+
+
+def test_a_bad_storyboard_reply_fails_what_it_breaks():
+    cases = {c["id"]: c for c in ev.load()["cases"]}
+    behind = cases["sb_behind_bar"]
+    wrong = {"verdict": "fix", "rationale": "x", "problems": [
+        {"n": 2, "problem": "The light could be warmer and more cinematic.", "fixWords": "No, wrong light."}]}
+    checks = ev.score(behind, ev.answer(behind, picturecheck.CONTINUITY_PROMPT_VERSION, ev.Replay(json.dumps(wrong))))
+    assert checks["valid"] and checks["verdict"]
+    for k in ("names_frames", "names_it", "fix_words", "keeps_names", "no_taste"):
+        assert checks[k] is False, k
+    film = cases["sb_one_film"]
+    nags = {"verdict": "pass", "problems": [{"n": 3, "problem": "The pint is a bit small.", "fixWords": "A bigger pint."}]}
+    assert ev.score(film, ev.answer(film, picturecheck.CONTINUITY_PROMPT_VERSION, ev.Replay(json.dumps(nags))))["clean_pass"] is False
+
+
 def test_the_hand_written_recordings_say_so():
-    for p in (ev.RECORDED / picturecheck.PROMPT_VERSION).glob("*.json"):
+    for p in [*(ev.RECORDED / picturecheck.PROMPT_VERSION).glob("*.json"),
+              *(ev.RECORDED / picturecheck.CONTINUITY_PROMPT_VERSION).glob("*.json")]:
         rec = json.loads(p.read_text())
         assert ev.hand_written(rec) or rec["model"].startswith("eu.anthropic."), p.name

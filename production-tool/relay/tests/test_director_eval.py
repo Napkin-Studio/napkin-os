@@ -657,3 +657,45 @@ def test_the_v21_count_recordings_pass_every_check():
     assert rows["count_exact_8_at_30"]["exact_count"] and rows["count_exact_8_at_30"]["no_added_shots"]
     assert rows["coverage_added"]["coverage_added"]
     assert rows["count_8_at_6_refused"] == {"refused": True}
+
+
+# ── director.v22: storyboard frames that follow on (features/pt-storyboard-continuity.clan) ───────────
+
+from eval.director_eval import RECORDED, seen  # noqa: E402
+
+V22 = {c["id"]: c for c in load()["cases"] if c.get("since") == "director.v22"}
+
+
+def test_the_v22_cases_follow_on_and_skip_the_frame_before_for_an_insert():
+    assert set(V22) == {"cont_follows_on", "cont_insert_after_person"}
+    assert V22["cont_follows_on"]["previous"] is True and V22["cont_insert_after_person"]["previous"] is False
+
+
+def test_the_v22_recordings_send_the_frame_before_only_when_the_story_carries_on():
+    """Hand-written replies (no paid call) under director.v22's checks: the shot at the same bar sends @previous with why;
+    the pint insert after a shot with Tom leaves it out; both send @anchor for the light and colour only."""
+    rows = table(load(), ["director.v22"])["director.v22"]
+    for cid in V22:
+        assert rows[cid] and all(rows[cid].values()), (cid, rows[cid])
+
+
+def test_without_claude_the_frame_before_always_goes():
+    rows = table(load(), ["passthrough"])["passthrough"]
+    assert rows["cont_follows_on"]["previous"] is True and rows["cont_insert_after_person"]["previous"] is False
+
+
+def test_a_v22_insert_that_sends_the_frame_before_fails_the_eval():
+    case = V22["cont_insert_after_person"]
+    rec = _json.loads((RECORDED / "director.v22" / "cont_follows_on.json").read_text())
+    good = _json.loads(_json.loads((RECORDED / "director.v22" / "cont_insert_after_person.json").read_text())["reply"])
+    inp = job_input(case, load())
+    good["providerJob"]["refs"].append({"sha256": inp["previousFrame"]["sha256"], "name": "previous", "role": "object"})
+    good["added"] = [{"name": "previous", "why": "the frame before"}]
+    assert not score(case, answer(case, load(), "director.v22", Replay(_json.dumps(good))))["previous"]
+    assert rec["version"] == "director.v22"
+
+
+def test_dex_sees_the_v22_frames_as_the_relay_labels_them():
+    _, labels = seen(V22["cont_follows_on"], load(), "director.v22")
+    assert [p["is"] for p in labels] == ["@anchor, shot 1's frame: its light and colour only",
+                                        "@previous, the frame before: send it only when this shot follows on from it"]

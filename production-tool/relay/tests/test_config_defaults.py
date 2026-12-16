@@ -10,7 +10,7 @@ import re
 from conftest import Harness, asset
 from contracts import Contracts
 from contracts_dir import contracts_dir
-from director.claude import PER_CLICK, PROMPT_VERSION, PROMPTS, SHOT_LIST, make as make_director
+from director.claude import CONTINUITY_PROMPT_VERSION, PER_CLICK, PROMPT_VERSION, PROMPTS, SHOT_LIST, make as make_director
 from runtime import DEFAULT_FLAGS, OPS, with_defaults
 
 EXAMPLES = contracts_dir() / "examples"
@@ -114,4 +114,5 @@ def test_the_default_prompt_is_the_newest_bundled():
         major, minor = re.fullmatch(r"director\.v(\d+)(?:\.(\d+))?", path.stem).groups()
         return int(major), int(minor or 0)
     newest = max(PROMPTS.glob("director.v*.md"), key=number)
-    assert PROMPT_VERSION == newest.stem
+    # The newest is the one flags.storyboardContinuity turns on (features/pt-storyboard-continuity.clan); off, v21 runs.
+    assert CONTINUITY_PROMPT_VERSION == newest.stem and PROMPT_VERSION == "director.v21"

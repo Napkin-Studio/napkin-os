@@ -1,0 +1,5 @@
+{
+ "version": "picture_check.v2",
+ "model": "hand-written 2026-12-16 from the case (no model call: the live recording is part of the feature's live test, features/pt-storyboard-continuity.clan; run `record picture_check.v2` on the owner's say)",
+ "reply": "{\"verdict\": \"pass\", \"problems\": [], \"fixWords\": \"\", \"rationale\": \"Tom once, on model, at the bar; the drinkers are the crowd the staging asks for; the same pub as the frame before.\"}"
+}

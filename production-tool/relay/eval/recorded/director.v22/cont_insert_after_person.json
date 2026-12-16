@@ -1,0 +1,5 @@
+{
+ "version": "director.v22",
+ "model": "hand-written 2026-12-16 from the case (no model call: the live recording is part of the feature's live test, features/pt-storyboard-continuity.clan; run `record director.v22 --model opus --case cont_...` on the owner's say)",
+ "reply": "{\"op\": \"frame\", \"providerJob\": {\"provider\": \"runway\", \"model\": \"gemini_image3_pro\", \"prompt\": \"No people in this shot: no person, figure, silhouette, hand or body anywhere in the frame. An insert at bar height: An amber pint is set down on the bar top, the coat on the stool behind it, soft and out of focus. @anchor gives the light and colour only: not its place, its framing or its people. No other brands, logos or readable trademarks. Full-bleed cinematic image; no text, captions, borders or panels.\", \"refs\": [{\"sha256\": \"sha256:11a29b96a9107430bb7e5029e4be6a8d27b2dce3ba978f764da61d6129ee962c\", \"name\": \"anchor\", \"role\": \"object\"}], \"ratio\": \"1344:768\", \"outputs\": 1}, \"question\": null, \"rationale\": \"Left out @previous: it shows Tom, and this insert shows no one; the coat is said in words.\", \"confidence\": 0.8}"
+}

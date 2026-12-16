@@ -42,6 +42,10 @@ SHOT_LIST = "eu.anthropic.claude-opus-5-5"
 # (v21: v20 plus input.offered, the pictures Claude picks from within the room; features/pt-claude-picks.clan. v19 and v20
 # do not read input.offered: pin one only with the relay before v21.)
 PROMPT_VERSION = "director.v21"
+# With config flags.storyboardContinuity on and no prompt pinned (features/pt-storyboard-continuity.clan): v21 plus the
+# shot list's staging, the frame before and the storyboard's own frames as Claude's to send, @anchor for light and colour
+# only, crowds, and redraws offered the same. Off, PROMPT_VERSION runs as before.
+CONTINUITY_PROMPT_VERSION = "director.v22"
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 # Lambda runs 60 s: one model call must leave room for the provider submit. Each call gets the job's own deadline, in
 # one try (Director._port_for; features/claude-layer.clan); this is the floor of a call with room to spare.
@@ -74,14 +78,16 @@ class ClaudeDirector:
         # What it was built with: what runs when config.json names nothing, and again once a pin goes.
         self.defaults = (director.per_click_model, director.shot_list_model, director.prompt_version)
 
-    def use_config(self, cfg: dict) -> None:
+    def use_config(self, cfg: dict, *, continuity: bool = False) -> None:
+        """config.json's director block; `continuity`: config flags.storyboardContinuity, which makes director.v22 the
+        default prompt (a pinned promptVersion still wins)."""
         d = self.director
         per_click, shot_list, default_version = self.defaults
         d.per_click_model = cfg.get("perClickModel") or per_click
         d.shot_list_model = cfg.get("shotListModel") or shot_list
         # How hard each step thinks (config director.efforts; absent: medium for every step).
         d.efforts = {k: v for k, v in (cfg.get("efforts") or {}).items() if v in EFFORTS}
-        version = cfg.get("promptVersion") or default_version
+        version = cfg.get("promptVersion") or (CONTINUITY_PROMPT_VERSION if continuity else default_version)
         require_prompt(version)  # an older prompt under contract 3 is refused, loudly
         if version != d.prompt_version:
             path = PROMPTS / f"{version}.md"
