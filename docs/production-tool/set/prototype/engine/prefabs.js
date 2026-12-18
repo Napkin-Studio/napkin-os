@@ -194,8 +194,9 @@ export function lineArray(P, o) { const n = o.boxes || 8; for (let k = 0; k < n;
 export function fencePanel(P, len, art, wh = 0.75) {
   const top = Math.max(1.1, wh + 0.25)
   P.member([-len / 2, 0, 0], [-len / 2, top, 0], 0.03); P.member([-len / 2, top, 0], [len / 2, top, 0], 0.025)
+  // with art or without (a build with no atlas), the panel is the wrap's own size: the checks see what the render shows
   if (art) P.plane(len - 0.05, wh, 0, top - 0.1 - wh / 2, 0.02, 'surface', 0xffffff, art)
-  else P.box(len, 0.75, 0.02, 0, 0.6, 0, 'matte', 0xb7bcc2)
+  else P.box(len, wh, 0.02, 0, top - 0.1 - wh / 2, 0, 'matte', 0xb7bcc2)
 }
 export function table(P) { P.box(2, 0.08, 0.8, 0, 0.75, 0, 'deck', 0x8a6a4a); for (const s of [-1, 1]) P.box(2, 0.06, 0.3, 0, 0.45, s * 0.6, 'deck', 0x8a6a4a) }
 export function tree(P, h, tint) { P.prim('cyl', 0.25, h * 0.45, 0.25, 0, h * 0.22, 0, 'matte', 0x5b4632); P.prim('ico', h * 0.36, h * 0.4, h * 0.36, 0, h * 0.68, 0, 'flat', tint) }

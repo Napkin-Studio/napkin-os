@@ -12,10 +12,18 @@ const safe = (s, n = 80) => promptText(s, n)
 export function buildPrompt(C, plan, { maxChars = 2000, style = 'photoreal, golden hour, handheld drone' } = {}) {
   const kinds = new Map(); for (const r of C.items.values()) if (r.foots?.length) { const k = r.kind.replace(/_/g, ' '); kinds.set(k, (kinds.get(k) || 0) + 1) }
   const signs = []; const seen = new Set()
-  for (const r of C.items.values()) {
-    const art = r.it?.art; if (!art || r.group === true) continue
-    for (const slot of Object.keys(art).sort()) { const t = art[slot]?.text; if (typeof t !== 'string') continue; const v = safe(t, 80); if (v && !seen.has(v)) { seen.add(v); signs.push(v) } }
+  // every printed text of every built item, wherever its kind keeps it: art slots (a stall's fascia, a stage's led),
+  // a single sign (a banner row's art), a list of signs (a pole row's banners), a fence wrap, sub-lines. A row's own
+  // record is skipped: its pieces carry their names. Keys are walked in sorted order, so the list is the same
+  // whatever order the plan wrote them in.
+  const add = (t) => { if (typeof t !== 'string') return; const v = safe(t, 80); if (v && !seen.has(v)) { seen.add(v); signs.push(v) } }
+  const walk = (v, d = 0) => {
+    if (!v || typeof v !== 'object' || d > 4) return
+    if (Array.isArray(v)) { for (const x of v) walk(x, d + 1); return }
+    add(v.text); add(v.sub)
+    for (const k of Object.keys(v).sort()) if (v[k] && typeof v[k] === 'object') walk(v[k], d + 1)
   }
+  for (const r of C.items.values()) { if (r.group === true || !r.it) continue; walk(r.it.art); walk(r.it.wrap) }
   const w = Math.round(C.site.w), d = Math.round(C.site.d)
   const head = `${C.site.use === 'stand' ? 'An exhibition stand' : 'An outdoor event site'}, ${w} × ${d} m, seen in one continuous camera move. Style: ${safe(style, 120)}. ` +
     `Structures: ${[...kinds].map(([k, n]) => `${n} ${k}${n > 1 ? 's' : ''}`).join(', ') || 'none'}. About ${C.spots.length.toLocaleString('en')} people.`

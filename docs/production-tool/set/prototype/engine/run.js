@@ -1,6 +1,6 @@
 // The test page's driver: compile a plan, build it, render cameras, report. window.runPlan(plan, opts).
 import * as THREE from 'three'
-import { Atlas } from './signs.js'
+import { Atlas, artSeq, overridesSince, clearOverrides } from './signs.js'
 import { compile, compileAsync, applyProposal, applyProposalAsync, occlusion, yieldToMain, gondolaCam, gondolaPeriod } from './plan.js'
 import { createScene } from './scene.js'
 import * as G from './geom.js'
@@ -35,16 +35,16 @@ window.runPlan = async (plan, opts = {}) => {
 }
 async function runPlan0(plan, { mode = 'full', images = {}, crowdOpts = {} } = {}) {
   const my = ++gen, stale = () => my !== gen, dropped = () => ({ name: typeof plan?.name === 'string' ? cleanText(plan.name, 80) : null, superseded: true, issues: [] })
-  const t0 = performance.now(), ph = globalThis.__phases; ph?.push(['start', t0])
+  const t0 = performance.now(), ph = globalThis.__phases, seq0 = artSeq(); ph?.push(['start', t0])
   images = await shrinkImages(images && typeof images === 'object' ? images : {}); ph?.push(['shrunk', performance.now()])
   if (stale()) return dropped()
-  let atlas = new Atlas(), C = await compileAsync(plan, { atlas, mode, images, stale }), passes = 1
+  let atlas = new Atlas(undefined, undefined, { limitMB: mode === 'full' ? BUDGET.texMB : Infinity }), C = await compileAsync(plan, { atlas, mode, images, stale }), passes = 1
   if (!C) return dropped()
   if (mode === 'full') {
     // close-ups: a surface a camera sees bigger than its cell gets more pixels (up to what its file has)
     const boost = closeUps(C, 1)
     let scale = 1
-    if (Object.keys(boost).length || atlas.stats().mb > BUDGET.texMB) { atlas = new Atlas(undefined, undefined, { boost }); C = await compileAsync(plan, { atlas, mode, images, stale }); passes++; if (!C) return dropped() }
+    if (Object.keys(boost).length || atlas.stats().mb > BUDGET.texMB) { atlas = new Atlas(undefined, undefined, { boost, limitMB: BUDGET.texMB }); C = await compileAsync(plan, { atlas, mode, images, stale }); passes++; if (!C) return dropped() }
     // the texture budget: if the art doesn't fit in 256 MB, every surface is drawn smaller until it does (each pass
     // aims at 90 % of the budget from what the last one measured), and that's said. If even the smallest surfaces
     // (4 % resolution) don't fit, that is said too, as an error: the numbers in the message are what was built.
@@ -52,8 +52,10 @@ async function runPlan0(plan, { mode = 'full', images = {}, crowdOpts = {} } = {
       const was = atlas.stats().mb
       for (let k = 0; k < 8 && atlas.stats().mb > BUDGET.texMB && scale > 0.04; k++) {
         scale = Math.max(0.04, scale * Math.min(0.9, Math.sqrt((BUDGET.texMB * 0.9) / atlas.stats().mb)))
-        atlas = new Atlas(undefined, undefined, { boost, scale }); C = await compileAsync(plan, { atlas, mode, images, stale }); passes++; if (!C) return dropped()
+        atlas = new Atlas(undefined, undefined, { boost, scale, limitMB: BUDGET.texMB }); C = await compileAsync(plan, { atlas, mode, images, stale }); passes++; if (!C) return dropped()
       }
+      // it still doesn't fit: the last pass only measured its overflow, so it is drawn for real
+      if (atlas.virtual) { atlas = new Atlas(undefined, undefined, { boost, scale }); C = await compileAsync(plan, { atlas, mode, images, stale }); passes++; if (!C) return dropped() }
       const now = atlas.stats().mb, fits = now <= BUDGET.texMB
       C.issues.push(fits
         ? { check: 'budget_texture', id: 'set', level: 'warn', msg: `The art needs ${was} MB of textures (budget ${BUDGET.texMB} MB): every surface was drawn at ${Math.round(scale * 100)} % resolution to fit (${now} MB)`, fix: 'Fewer distinct artworks, or smaller surfaces', scale: +scale.toFixed(3), mb: now }
@@ -68,6 +70,8 @@ async function runPlan0(plan, { mode = 'full', images = {}, crowdOpts = {} } = {
   if (!L) return dropped()
   const buildMs = performance.now() - t0; ph?.push(['loaded', performance.now()])
   last = { C, L, atlas, plan, t0 }
+  // art swapped in while this build ran went into the atlas that was on screen: put it into this one too
+  for (const [id, src] of overridesSince(seq0)) { const r = atlas.replace(id, src, { record: false }); if (r?.pending) await r.done }
   const budgets = await budgetAll(C, stale); if (!budgets) return dropped()
   for (const b of budgets) C.issues.push(b)
   for (const i of C.issues) { i.msg = cleanText(i.msg); if (i.fix) i.fix = cleanText(i.fix); i.id = cleanText(String(i.id), 80) }
@@ -142,6 +146,6 @@ window.shoot = (name, t = 10, hype = 0.6) => {
 const rb = document.createElement('canvas'); rb.width = W; rb.height = H; const rbx = rb.getContext('2d', { willReadFrequently: true })
 window.pixels = () => { rbx.clearRect(0, 0, W, H); rbx.drawImage(canvas, 0, 0); return rbx.getImageData(0, 0, W, H).data }
 window.hashPixels = () => { const d = window.pixels(); let h = 2166136261; for (let i = 0; i < d.length; i += 7) { h ^= d[i]; h = Math.imul(h, 16777619) } return (h >>> 0).toString(16) }
-window.SET = { get last() { return last }, S, THREE, G, compile, applyProposal, applyProposalAsync, occlusion, buildPrompt, resolveCam, longTasks, W, H }
+window.SET = { get last() { return last }, S, THREE, G, compile, applyProposal, applyProposalAsync, occlusion, buildPrompt, resolveCam, longTasks, W, H, clearArtSwaps: clearOverrides }
 window.labels = (name) => { const c = last.C.cams.find((x) => x.name === name); const out = {}; for (const r of last.C.items.values()) if (r.pos && r.h && !r.group) out[r.id] = S.project(r.pos.x, r.h + 1, r.pos.z, c); return out }
 window.ready = true

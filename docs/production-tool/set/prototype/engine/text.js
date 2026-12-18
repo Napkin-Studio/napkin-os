@@ -19,20 +19,37 @@
 const CTRL = /[\u0000-\u001F\u007F-\u009F]/g
 const SPACES = /[\p{Zs}\p{Zl}\p{Zp}\u0085]/gu
 const KEEP_ZWJ = /(\p{Extended_Pictographic}[\u{1F3FB}-\u{1F3FF}\uFE0F]?)\u200D(?=\p{Extended_Pictographic})/gu
-const KEEP_VS16 = /(\p{Extended_Pictographic})\uFE0F/gu
+const KEEP_VS16 = /(\p{Extended_Pictographic}|[0-9#*](?=\uFE0F\u20E3))\uFE0F/gu   // after an emoji, or in a keycap (1️⃣)
+// a joiner or non-joiner between two letters shapes the word (Persian می‌خواهم, Indic conjuncts): it stays
+const KEEP_JOINERS = /([\p{L}\p{M}])([\u200C\u200D])(?=[\p{L}\p{M}])/gu
+// a subdivision flag (England, Scotland, Wales): the black flag, tag letters, and the cancel tag
+const TAG_FLAG = /\u{1F3F4}[\u{E0020}-\u{E007E}]{1,8}\u{E007F}/gu
 const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/gu
 const MARKS = /(\P{M})(\p{M}{4,})/gu
 
 export function clean(s) {
   let t = String(s ?? '')
   t = t.replace(/[\n\r\t\u000B\u000C]/g, ' ').replace(CTRL, '').replace(SPACES, ' ')
-  t = t.replace(KEEP_ZWJ, '$1\u0001').replace(KEEP_VS16, '$1\u0002').replace(INVISIBLE, '').replace(/\u0001/g, '\u200D').replace(/\u0002/g, '\uFE0F')
+  // what to keep is set aside first (as private placeholders), then every invisible character goes, then it's put back
+  const flags = []
+  t = t.replace(/[\u0001-\u0004]/g, '').replace(TAG_FLAG, (m) => { flags.push(m); return '\u0004' })
+  t = t.replace(KEEP_ZWJ, '$1\u0001').replace(KEEP_VS16, '$1\u0002').replace(KEEP_JOINERS, (_, a, j) => a + (j === '\u200C' ? '\u0003' : '\u0001'))
+  t = t.replace(INVISIBLE, '').replace(/\u0001/g, '\u200D').replace(/\u0002/g, '\uFE0F').replace(/\u0003/g, '\u200C')
+  let fi = 0; t = t.replace(/\u0004/g, () => flags[fi++] || '')
   t = t.replace(MARKS, (_, base, m) => base + [...m].slice(0, 3).join(''))
   return t.replace(/ +/g, ' ').trim()
 }
 
-/** Cut at a code-point boundary (never half an emoji). */
-function cut(t, n) { const a = [...t]; return a.length > n ? a.slice(0, n).join('') : t }
+/** Cut to at most n code points, at a grapheme boundary: never half an emoji (a family, a flag, a keycap), never a
+ *  letter without its marks. */
+const GSEG = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null
+function cut(t, n) {
+  if ([...t].length <= n) return t
+  if (!GSEG) return [...t].slice(0, n).join('')
+  let out = '', len = 0
+  for (const { segment } of GSEG.segment(t)) { const k = [...segment].length; if (len + k > n) break; out += segment; len += k }
+  return out
+}
 /** For an issue's words: cleaned, and no longer than max characters. */
 export function cleanText(s, max = 600) {
   const t = clean(s)
@@ -49,9 +66,11 @@ export function quote(s, max = 80) {
   if ([...t].length > max) t = cut(t, max - 1) + '…'
   return '"' + t + '"'
 }
-/** The words of a sign for the video model: letters, marks, digits, emoji and plain punctuation; the rest is a space. */
-const PROMPT_OK = /[\p{L}\p{M}\p{N}\p{Extended_Pictographic}\u200D\uFE0F\u{1F3FB}-\u{1F3FF} .,!?&+\-/%#@:;'()€$£¥]/u
+/** The words of a sign for the video model: letters, marks, digits, punctuation and symbols of every script (。！،؟
+ *  – … ° × ₹ ฿), emoji with their parts (flags, keycaps, skin tones, joiners); after quote marks became ', brackets
+ *  ( ), and \\ /. Nothing left can end the JSON string or look like a bracket of the list. The rest is a space. */
+const PROMPT_OK = /[\p{L}\p{M}\p{N}\p{P}\p{S}\p{Extended_Pictographic}\p{Emoji_Component}\u200C\u200D ]/u
 export function promptText(s, max = 80) {
-  const t = [...clean(s).replace(QUOTE_LIKE, "'").replace(OPEN, '(').replace(CLOSE, ')')].map((ch) => (PROMPT_OK.test(ch) ? ch : ' ')).join('').replace(/ +/g, ' ').trim()
+  const t = [...clean(s).replace(QUOTE_LIKE, "'").replace(OPEN, '(').replace(CLOSE, ')').replace(/\\/g, '/')].map((ch) => (PROMPT_OK.test(ch) ? ch : ' ')).join('').replace(/ +/g, ' ').trim()
   return cut(t, max)
 }

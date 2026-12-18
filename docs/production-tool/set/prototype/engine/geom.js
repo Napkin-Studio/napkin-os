@@ -75,8 +75,15 @@ export function fencePanels(points, loop, panel = 2.5) {
   }
   return out
 }
-/** A gap { at, width } takes out every panel whose centre is within width / 2 of at. */
-export const inGap = (gaps, x, z) => gaps.some((g) => Math.hypot(x - g.at[0], z - g.at[1]) < g.width / 2)
+/** A gap { at, width } takes out every panel that comes within width / 2 of at. */
+export const inGap = (gaps, x, z, q) => gaps.some((g) => gapDist(g.at, x, z, q) < g.width / 2)
+/** How far a gap's centre is from a panel: from its nearest point when the panel (centre, len, ux, uz) is given, so a
+ *  panel that reaches into the gap is taken out even when its centre is outside. */
+function gapDist([gx, gz], x, z, q) {
+  if (!q || !(q.len > 0) || !Number.isFinite(q.ux)) return Math.hypot(x - gx, z - gz)
+  const t = Math.max(-q.len / 2, Math.min(q.len / 2, (gx - x) * q.ux + (gz - z) * q.uz))
+  return Math.hypot(x + q.ux * t - gx, z + q.uz * t - gz)
+}
 /** Where two segments meet (or null), with the parameter along each. */
 export function segHit(a, b, c, d) {
   const rx = b[0] - a[0], rz = b[1] - a[1], sx = d[0] - c[0], sz = d[1] - c[1], den = rx * sz - rz * sx

@@ -44,7 +44,8 @@ export function createScene(canvas, W, H) {
     // ground
     const g = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(site1.w, site1.d) * 6, Math.max(site1.w, site1.d) * 6), new THREE.MeshStandardMaterial({ color: mode === 'full' ? 0x5f7f45 : 0xc9cdb8, roughness: 1 }))
     g.rotation.x = -Math.PI / 2; g.receiveShadow = true; w.add(g)
-    w.add(pathMesh(compiled.paths, mode))
+    yield
+    w.add(yield* pathMeshSteps(compiled.paths, mode))
     yield
     const S = yield* buildSteps(compiled.parts, M, { override: mode === 'full' ? null : (p) => (p.prim === 'plane' ? null : p.mat === 'flat' ? 'flat' : 'matte') })
     w.add(S.group)
@@ -85,6 +86,40 @@ export function createScene(canvas, W, H) {
   const withGpu = (fn) => { const run = gpuLock.then(fn, fn); gpuLock = run.then(() => {}, () => {}); return run }
   const within = (p, ms) => Promise.race([p, new Promise((res) => setTimeout(res, ms))])
   const BAND = 256
+  /** One redrawn cell of an uploaded page, sent in bands of rows (with its padding), each after the GPU took the last;
+   *  then the page's mip levels are made again. Runs under the GPU lock, after any build's own uploads. */
+  const cellJobs = new Set()   // cell uploads not finished: a shot taken meanwhile sends their pages whole instead
+  function flushArt() { for (const j of cellJobs) { j.off = true; j.tx.needsUpdate = true } cellJobs.clear() }
+  function uploadCell(tx, cv, cell) {
+    const job = { tx, off: false }; cellJobs.add(job)
+    return withGpu(async () => {
+      if (job.off) return; try { await cellBands(tx, cv, cell, job) } finally { cellJobs.delete(job) }
+    })
+  }
+  async function cellBands(tx, cv, cell, job) {
+    {
+      const gl = renderer.getContext(), glTex = renderer.properties.get(tx).__webglTexture; if (!glTex || tx.image !== cv) { tx.needsUpdate = true; return }
+      const H = cv.height, x0 = Math.max(0, cell.x - cell.pad), y0 = Math.max(0, cell.y - cell.pad)
+      const x1 = Math.min(cv.width, cell.x + cell.w + cell.pad), y1 = Math.min(H, cell.y + cell.h + cell.pad), W = x1 - x0
+      try {
+        let fence = null
+        for (let y = y0; y < y1; y += BAND) {
+          const h = Math.min(BAND, y1 - y)
+          const bm = await createImageBitmap(cv, x0, y, W, h, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+          if (fence) { for (let k = 0; k < 200 && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED; k++) await tick(); gl.deleteSync(fence); fence = null }
+          if (job.off || !renderer.properties.get(tx).__webglTexture) { bm.close?.(); return }   // a shot sent it whole, or the set was freed
+          renderer.state.bindTexture(gl.TEXTURE_2D, glTex)
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE)
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, H - y - h, W, h, gl.RGBA, gl.UNSIGNED_BYTE, bm); bm.close?.()
+          fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); await tick()
+        }
+        if (fence) gl.deleteSync(fence)
+        if (job.off || !renderer.properties.get(tx).__webglTexture) return
+        renderer.state.bindTexture(gl.TEXTURE_2D, glTex); if (tx.generateMipmaps) gl.generateMipmap(gl.TEXTURE_2D)
+        renderer.properties.get(tx.source).__version = tx.source.version
+      } catch { tx.needsUpdate = true }   // anything odd: the whole page at the next frame
+    }
+  }
   async function uploadBands(tx, cv, stale) {
     if (typeof createImageBitmap !== 'function' || !renderer.capabilities.isWebGL2) return false
     const gl = renderer.getContext(), W = cv.width, H = cv.height
@@ -93,16 +128,20 @@ export function createScene(canvas, W, H) {
       tx.image = { width: W, height: H }; tx.flipY = false; tx.source.dataReady = false; tx.needsUpdate = true
       renderer.initTexture(tx)
       const glTex = renderer.properties.get(tx).__webglTexture; if (!glTex) return false
+      let fence = null
       for (let y = 0; y < H; y += BAND) {
         const h = Math.min(BAND, H - y)
         const bm = await createImageBitmap(cv, 0, y, W, h, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
         await tick(); if (stale()) { bm.close?.(); return false }
+        // the GPU must have taken the last band before the next goes in: a full command buffer makes the main thread
+        // wait (a 64 ms task on a busy machine); the fence is polled between tasks, so the wait is spread out
+        if (fence) { for (let k = 0; k < 200 && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED; k++) { await tick(); if (stale()) { gl.deleteSync(fence); bm.close?.(); return false } } gl.deleteSync(fence); fence = null }
         renderer.state.bindTexture(gl.TEXTURE_2D, glTex)
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE)
         // canvas row y is texture row H - y - h (the page is shown the right way up, as flipY would)
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, H - y - h, W, h, gl.RGBA, gl.UNSIGNED_BYTE, bm); bm.close?.()
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, H - y - h, W, h, gl.RGBA, gl.UNSIGNED_BYTE, bm); bm.close?.(); fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush()
       }
-      await tick(); if (stale()) return false
+      await tick(); if (fence) gl.deleteSync(fence); if (stale()) return false
       renderer.state.bindTexture(gl.TEXTURE_2D, glTex)
       if (tx.generateMipmaps) gl.generateMipmap(gl.TEXTURE_2D)
       tx.source.dataReady = true
@@ -135,6 +174,7 @@ export function createScene(canvas, W, H) {
         if (!(await uploadBands(tx, cv, stale))) { if (stale()) { freeSet(B.group); return null }; tx.image = cv; tx.flipY = true; tx.source.dataReady = true; tx.needsUpdate = true; renderer.initTexture(tx) }
         mark('page')
       }
+      if (atlas) atlas.onLive = (p, cell) => { const tx = atlas.pages[p]; uploadCell(tx, atlas.canvases[p], cell) }
       await tick()
       if (stale()) { freeSet(B.group); return null }
       // the new set's shaders, compiled with the scene's lights, before anyone can see it
@@ -162,7 +202,7 @@ export function createScene(canvas, W, H) {
         if (!o.frustumCulled || fr.intersectsObject(o)) { calls++; tris += n }
         if (o.castShadow && (!o.frustumCulled || sfr.intersectsObject(o))) { calls++; tris += n }
       })
-      if (crowd) { crowd.update(10, 0.6, cam); const st = crowd.stats(); calls += st.drawCalls + st.shadowDrawCalls; tris += st.triangles + st.shadowTriangles }
+      if (crowd) { crowd.update(10, 0.6, cam, { fresh: true }); const st = crowd.stats(); calls += st.drawCalls + st.shadowDrawCalls; tris += st.triangles + st.shadowTriangles }
       if (c.measureOnly) { out.push({ name: c.name, calls, tris }); continue }
       if (calls > B.calls) out.push({ check: 'budget_calls', id: c.name, level: 'warn', calls, msg: `Camera ${quote(c.name)} will need about ${calls} draw calls (budget ${B.calls})`, fix: 'Fewer kinds of thing in view, or fewer art pages' })
       if (tris > B.tris) out.push({ check: 'budget_tris', id: c.name, level: 'warn', tris: Math.round(tris), msg: `Camera ${quote(c.name)} will draw about ${(tris / 1e6).toFixed(2)} M triangles (budget ${B.tris / 1e6} M)`, fix: 'Fewer detailed structures in view (wheels, rides), or move the camera' })
@@ -170,24 +210,36 @@ export function createScene(canvas, W, H) {
     return out
   }
 
-  function pathMesh(paths, mode) {
+  /** The path ribbon, a step at a time (a GPS track has thousands of points). Each segment is its own quad (so a
+   *  tight bend can't fold the ribbon inside out); each joint that turns gets a wedge on both sides, as many slices as
+   *  the turn needs (a 1° turn is one sliver, not a 20-slice disc); the ends are round. Every face looks up. */
+  function* pathMeshSteps(paths, mode) {
     const pos = [], col = [], idx = []; const c = new THREE.Color()
-    let layer = 0
+    let layer = 0, work = 0
     for (const p of paths.values()) {
       c.set(p.it.aisle ? 0xc7b48f : mode === 'full' ? 0xb8a88a : 0xc9a46a); const y = 0.02 + (layer++ % 4) * 0.004
-      // each segment is its own quad (so a tight bend can't fold the ribbon inside out); a disc fills each joint that turns
       const S = p.S, hw = p.width / 2
-      const quad = (a, b) => { const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz); if (L < 1e-6) return; const nx = -dz / L * hw, nz = dx / L * hw, i = pos.length / 3
-        pos.push(a.x + nx, y, a.z + nz, a.x - nx, y, a.z - nz, b.x + nx, y, b.z + nz, b.x - nx, y, b.z - nz); for (let k = 0; k < 4; k++) col.push(c.r, c.g, c.b)
-        idx.push(i, i + 2, i + 1, i + 1, i + 2, i + 3) }
-      for (let i = 0; i < S.length - 1; i++) quad(S[i], S[i + 1])
-      const disc = (s) => { const b0 = pos.length / 3; pos.push(s.x, y, s.z); col.push(c.r, c.g, c.b); for (let a = 0; a <= 20; a++) { const t = a / 20 * Math.PI * 2; pos.push(s.x + Math.cos(t) * hw, y, s.z + Math.sin(t) * hw); col.push(c.r, c.g, c.b); if (a) idx.push(b0, b0 + a + 1, b0 + a) } }
-      for (let i = 1; i < S.length - 1; i++) { const a = S[i - 1], b = S[i], d = S[i + 1]; const t1 = Math.atan2(b.z - a.z, b.x - a.x), t2 = Math.atan2(d.z - b.z, d.x - b.x); let dt = Math.abs(t2 - t1); if (dt > Math.PI) dt = 2 * Math.PI - dt; if (dt > 0.01) disc(b) }
-      disc(S[0]); disc(S[S.length - 1])
+      const vert = (x, z) => { pos.push(x, y, z); col.push(c.r, c.g, c.b); return pos.length / 3 - 1 }
+      const tri = (a, b, d) => { const ux = pos[b * 3] - pos[a * 3], uz = pos[b * 3 + 2] - pos[a * 3 + 2], vx = pos[d * 3] - pos[a * 3], vz = pos[d * 3 + 2] - pos[a * 3 + 2]; if (uz * vx - ux * vz < 0) idx.push(a, d, b); else idx.push(a, b, d) }
+      for (let i = 0; i < S.length - 1; i++) {
+        const a = S[i], b = S[i + 1], dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz); if (L < 1e-6) continue
+        const nx = -dz / L * hw, nz = dx / L * hw
+        const v0 = vert(a.x + nx, a.z + nz), v1 = vert(a.x - nx, a.z - nz), v2 = vert(b.x + nx, b.z + nz), v3 = vert(b.x - nx, b.z - nz)
+        tri(v0, v2, v1); tri(v1, v2, v3)
+        if ((++work & 1023) === 0) yield
+      }
+      // a fan of slices around s from angle a0 to a1 (radians, the short way)
+      const fan = (s, a0, a1) => { let d = a1 - a0; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; const n = Math.max(1, Math.ceil(Math.abs(d) / 0.3)), o = vert(s.x, s.z); let prev = vert(s.x + Math.cos(a0) * hw, s.z + Math.sin(a0) * hw); for (let k = 1; k <= n; k++) { const t = a0 + d * k / n, v = vert(s.x + Math.cos(t) * hw, s.z + Math.sin(t) * hw); tri(o, prev, v); prev = v } }
+      for (let i = 1; i < S.length - 1; i++) {
+        const a = S[i - 1], b = S[i], d = S[i + 1]; const t1 = Math.atan2(b.z - a.z, b.x - a.x), t2 = Math.atan2(d.z - b.z, d.x - b.x); let dt = Math.abs(t2 - t1); if (dt > Math.PI) dt = 2 * Math.PI - dt
+        if (dt > 0.01) { fan(b, t1 + Math.PI / 2, t2 + Math.PI / 2); fan(b, t1 - Math.PI / 2, t2 - Math.PI / 2) }
+        if ((++work & 1023) === 0) yield
+      }
+      if (S.length > 1) { const a = S[0], b = S[1], t = Math.atan2(b.z - a.z, b.x - a.x); fan(a, t + Math.PI / 2, t + Math.PI); fan(a, t + Math.PI, t + 1.5 * Math.PI); const e = S[S.length - 1], f = S[S.length - 2], u = Math.atan2(e.z - f.z, e.x - f.x); fan(e, u - Math.PI / 2, u); fan(e, u, u + Math.PI / 2) }
     }
-    // every triangle faces up
-    for (let i = 0; i < idx.length; i += 3) { const [a, b, d] = [idx[i], idx[i + 1], idx[i + 2]]; const ux = pos[b * 3] - pos[a * 3], uz = pos[b * 3 + 2] - pos[a * 3 + 2], vx = pos[d * 3] - pos[a * 3], vz = pos[d * 3 + 2] - pos[a * 3 + 2]; if (uz * vx - ux * vz < 0) { idx[i + 1] = d; idx[i + 2] = b } }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx); geo.computeVertexNormals()
+    yield
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+    const nrm = new Float32Array(pos.length); for (let i = 1; i < nrm.length; i += 3) nrm[i] = 1; geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); geo.setIndex(idx)
     const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.receiveShadow = true; return m
   }
   function zoneMesh(compiled) {
@@ -212,11 +264,12 @@ export function createScene(canvas, W, H) {
     persp.lookAt(new THREE.Vector3(...c.look)); return persp
   }
   function render(c, t = 10, hype = 0) {
+    flushArt()
     const cam = setCamera(c); const fogKeep = scene.fog; if (view === 'plan') scene.fog = null
     // fog is measured from the site, not the camera: a camera far outside still sees the site, small
     const away = Math.hypot(cam.position.x, cam.position.z), base = fogBase; if (scene.fog && base) { scene.fog.near = Math.max(base[0], away - Math.max(site.w, site.d)); scene.fog.far = Math.max(base[1], away + Math.max(site.w, site.d) * 2) }
     const sh = fitShadow(cam)
-    const t0 = performance.now(); crowd?.update(t, hype, cam); const crowdMs = performance.now() - t0
+    const t0 = performance.now(); crowd?.update(t, hype, cam, { fresh: true }); const crowdMs = performance.now() - t0
     // a camera with its own aspect (9:16 for Reels) is drawn pillarboxed: exactly its frame, centred, black around it
     const asp = view === 'plan' ? W / H : (c.aspect || W / H), vw = Math.min(W, H * asp), vh = vw / asp
     renderer.info.reset()

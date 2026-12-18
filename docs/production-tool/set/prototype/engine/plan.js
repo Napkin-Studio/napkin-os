@@ -6,24 +6,26 @@ import * as G from './geom.js'
 import { Matrix4 as THREE_M4 } from 'three'
 import { Parts, PartError, poseMove, motionPeriod } from './batch.js'
 import * as K from './prefabs.js'
-import { prepare, pinOf } from './validate.js'
+import { prepare, pinOf, SCHEMAS } from './validate.js'
 import { cleanText, quote } from './text.js'
 /** Plan text in a message: always quoted (an id, a name, a field), so it can't read as part of the sentence. */
 const Q = (s) => quote(s), QL = (L, n = 3) => L.slice(0, n).map(Q).join(', ') + (L.length > n ? ` and ${L.length - n} more` : '')
 
 const DIR = { south: 0, north: Math.PI, east: Math.PI / 2, west: -Math.PI / 2 }
+/** A count the kind's schema lets be 0 (a wheel with no gondolas, a zone with nobody in it) is not a size. */
+const zeroOk = (kind, k) => { const f = SCHEMAS[kind]?.[k]; return !!(f?.count && (f.lo ?? 0) === 0) }
 const SIZE_KEYS = ['w', 'd', 'h', 'span', 'r', 'n', 'rows', 'cols', 'width', 'storeys', 'gondolas', 'a', 'thick', 'hub_h', 'arm', 'pivot_h', 'per_m2', 'count', 'every', 'panel']
 const LEVEL = {
   invalid_size: 'error', invalid_number: 'error', invalid_field: 'error', invalid_site: 'error', build_failed: 'error', too_many: 'error', relation_conflict: 'error', proposal_refused: 'error', unknown_kind: 'error', dup_id: 'error', unknown_ref: 'error', relation_cycle: 'error', invalid_camera: 'error', pinned_moved: 'error', stale_proposal: 'error',
   overlap: 'warn', out_of_site: 'warn', blocked_path: 'warn', path_narrowed: 'info', entrance_blocked: 'warn', fire_lane: 'warn', crowd_density: 'warn', motion_envelope: 'warn', low_clearance: 'warn',
   camera_inside: 'warn', camera_occluded: 'warn', near_clip: 'warn', camera_path_collides: 'warn', rule_unsatisfiable: 'warn',
-  artwork_cut: 'warn', text_overflow: 'warn', font_missing: 'warn', artwork_distorted: 'warn', artwork_lowres: 'warn', artwork_empty: 'warn', sign_empty: 'warn',
+  artwork_cut: 'warn', text_overflow: 'warn', font_missing: 'warn', artwork_distorted: 'warn', artwork_lowres: 'warn', artwork_empty: 'warn', artwork_unreadable: 'error', sign_empty: 'warn',
   artwork_small: 'info', slot_skipped: 'info', text_hyphenated: 'info', budget_calls: 'warn', budget_tris: 'warn', budget_texture: 'warn', artwork_soft: 'warn', font_fallback: 'warn', crowd_hidden: 'warn',
 }
 const RULE_KINDS = ['path', 'crowd_zone', 'queue', 'walk', 'seated', 'table_rule', 'tree_scatter']
 const GEN_KINDS = ['stall_grid', 'shop_row', 'stall_row', 'row', 'pole_row', 'fence', 'banner_row', 'bunting']
 export const KNOWN_KINDS = new Set([...Object.keys(K.STRUCTURES), ...RULE_KINDS, ...GEN_KINDS])
-const FIRE_LANE = 4, STAND_AISLE = 1.2, LANE_RUN = 6, CAM_CLEAR = 1.6, SWEEP_MARGIN = 0.5, BUNTING_CLEAR = 4, MAX_PIECES = 20000, MAX_PARTS = 400000, ITEM_PARTS = 100000, GEN_PARTS = 250000
+const FIRE_LANE = 4, STAND_AISLE = 1.2, LANE_RUN = 6, CAM_CLEAR = 1.6, SWEEP_MARGIN = 0.5, BUNTING_CLEAR = 4, MAX_PIECES = 20000, MAX_PARTS = 400000, MAX_PARTS_PINNED = 520000, ITEM_PARTS = 100000, GEN_PARTS = 250000
 const REL_DIRS = ['east_of', 'west_of', 'north_of', 'south_of']
 
 /** Compile a plan. Synchronous; for a big plan in the page use compileAsync, which gives the main thread back
@@ -57,7 +59,7 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
   const seen = new Map(), all = [], raws = new Map()
   const valid = (it) => {
     const who = it.id || it.kind
-    for (const k of SIZE_KEYS) if (k in it && !(Number.isFinite(it[k]) && it[k] > 0)) { issue('invalid_size', who, `${Q(who)}: ${k} = ${it[k]} must be a number above 0`, { fix: 'Give it a real size' }); return false }
+    for (const k of SIZE_KEYS) if (k in it && !(Number.isFinite(it[k]) && (it[k] > 0 || (it[k] === 0 && zeroOk(it.kind, k))))) { issue('invalid_size', who, `${Q(who)}: ${k} = ${it[k]} must be a number above 0${zeroOk(it.kind, k) ? ' (or 0)' : ''}`, { fix: 'Give it a real size' }); return false }
     for (const k of ['stall', 'size']) if (it[k] && !it[k].every((v) => Number.isFinite(v) && v > 0)) { issue('invalid_size', who, `${Q(who)}: ${k} must be positive numbers`); return false }
     if (it.at && !(it.at.length === 2 && it.at.every(Number.isFinite))) { issue('invalid_size', who, `${Q(who)}: its position is not a number`); return false }
     if ('yaw' in it && !Number.isFinite(it.yaw)) { issue('invalid_size', who, `${Q(who)}: its rotation is not a number`); return false }
@@ -185,11 +187,15 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
   while (pending.length) { const i = pending.findIndex((it) => hostIds(it).every((h) => !inDef.has(h) || done.has(h))); const [it] = pending.splice(i < 0 ? 0 : i, 1); deferred.push(it); done.add(it.id) }
   // explicit structures first, then generators (rows and grids fill around what's already placed), then relations
   const explicit = order.filter((x) => !inDef.has(x.id) && K.STRUCTURES[x.kind]), gens = order.filter((x) => !inDef.has(x.id) && !K.STRUCTURES[x.kind])
+  // Pinned items, and everything they are placed from, are never left out by the part cap (up to a hard ceiling):
+  // a cap that drops the items built last could otherwise drop a pin because something else grew
+  const pinKeep = new Set(), byIdAll = new Map(all.filter((x) => typeof x.id === 'string').map((x) => [x.id, x]))
+  { const st = all.filter((x) => pinOf(x) && typeof x.id === 'string').map((x) => x.id); while (st.length) { const id = st.pop(); if (pinKeep.has(id)) continue; pinKeep.add(id); const x = byIdAll.get(id); if (x) for (const r of REFS(x)) if (!pinKeep.has(r)) st.push(r) } }
   for (const it of [...explicit, ...gens, ...deferred]) {
     yield
     globalThis.__cstage = 'item ' + it.id
     if (!it.id) { do it.id = `${it.kind}_${++auto}`; while (byId.has(it.id) || items.has(it.id)); byId.set(it.id, it) }
-    if (P.list.length > MAX_PARTS) { issue('too_many', it.id, `${Q(it.id)} is left out: the set already has ${P.list.length.toLocaleString('en')} parts (most is ${MAX_PARTS.toLocaleString('en')})`, { fix: 'Fewer or simpler items' }); continue }
+    if (P.list.length > (pinKeep.has(it.id) ? MAX_PARTS_PINNED : MAX_PARTS)) { issue('too_many', it.id, `${Q(it.id)} is left out: the set already has ${P.list.length.toLocaleString('en')} parts (most is ${MAX_PARTS.toLocaleString('en')})`, { fix: 'Fewer or simpler items' }); continue }
     const missing = hostIds(it).find((h) => !byId.has(h)); if (missing) { issue('unknown_ref', it.id, `${Q(it.id)} is placed relative to ${Q(missing)}, which is not in the plan`); continue }
     for (const h of hostIds(it)) allow(it.id, h)
     if (K.STRUCTURES[it.kind]) {
@@ -256,7 +262,7 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
     const from = it.from ?? 0, to = it.to != null ? (it.to < 0 ? L + it.to : Math.min(it.to, L)) : L, avail = to - from
     const sides = it.side === 'left' ? [1] : it.side === 'right' ? [-1] : [1, -1]
     const gap = it.gap ?? (it.n ? 0 : 1.5)
-    let n = it.n || Math.floor((avail + gap) / (w + gap)) * sides.length
+    let n = it.n ?? Math.floor((avail + gap) / (w + gap)) * sides.length
     if (tooMany(it, n, `${piece}s`)) return
     let per = Math.ceil(n / sides.length)
     const need = per * w + (per - 1) * gap
@@ -282,7 +288,7 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
       placeStructure({ kind: piece, id, w, d, h: it.h, storeys: it.storeys, flags: it.flags, color: it.colors ? it.colors[k % it.colors.length] : undefined, awning: it.awnings ? it.awnings[k % it.awnings.length] : undefined, art: it.sign ? { fascia: { ...it.sign, text: name } } : undefined }, x, z, yaw, { group: it.id, along: p.id, slotS: from + step * (i + 0.5) })
       mine.push(foot); placed++; k++
     }
-    items.set(it.id, { id: it.id, kind: it.kind, group: true, it, placed, skipped, wanted: it.n || n })
+    items.set(it.id, { id: it.id, kind: it.kind, group: true, it, placed, skipped, wanted: it.n ?? n })
   }
   /** n pieces on a straight line from → to, facing one way (a row of stalls, a shop terrace). */
   function* lineRow(it) {
@@ -327,7 +333,7 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
     for (let i = 0; i < layout.length; i++) {
       if ((i & 63) === 0) yield
       const q = layout[i]
-      if (G.inGap(gaps, q.x, q.z)) continue
+      if (G.inGap(gaps, q.x, q.z, q)) continue
       let art = wrapText
       if (wrapImgs && atlas && !boxes) { const a = wrapImgs[n % wrapImgs.length]; art = a && imageArt(a, q.len - 0.05, wrapH, `${it.id}.wrap${n}`) }
       P.push(q.x, 0, q.z, q.yaw); if (boxes) P.box(q.len, 1.1, 0.06, 0, 0.55, 0, 'matte', 0xb7bcc2); else K.fencePanel(P, q.len, art, wrapH); P.pop(); n++
@@ -335,8 +341,11 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
     }
     items.set(it.id, { id: it.id, kind: 'fence', it, panels: n, line: panels, gaps })
   }
-  /** A fence's gaps, each as { at, width }: a gate's gap ({ item }) is the gate's opening plus a metre each side. */
-  function fenceGaps(it) { return (it.gaps || []).map((g) => g.item ? (() => { const r = items.get(g.item); return r?.opening ? { at: [r.opening.x, r.opening.z], width: r.opening.width + 2 } : null })() : g).filter(Boolean) }
+  /** A fence's gaps, each as { at, width }: a gate's gap ({ item }) is centred on its opening and reaches past the
+   *  whole structure (an arch's legs stand outside its opening) by 0.3 m, and at least a metre past the opening. */
+  function fenceGaps(it) { return (it.gaps || []).map((g) => g.item ? (() => { const r = items.get(g.item); if (!r?.opening) return null
+    const o = r.opening, ext = Math.max(0, ...(r.foots || []).flatMap((f) => G.corners(f).map(([cx, cz]) => Math.hypot(cx - o.x, cz - o.z))))
+    return { at: [o.x, o.z], width: Math.max(o.width + 2, 2 * (ext + 0.3)) } })() : g).filter(Boolean) }
   /** Banners hung along fences, every so many metres. */
   function* bannerRow(it) {
     const cell = !boxes && atlas && it.art ? (it.art.image ? imageArt(it.art, it.w || 3, it.h || 1.2, `${it.id}.art`) : atlas.text(`${it.id}.art`, it.w || 3, it.h || 1.2, it.art)) : null
@@ -425,10 +434,10 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
   const putTree = (x, z, h, r) => { P.push(x, 0, z, R() * 6); K.tree(P, h, [0x46612f, 0x52703a, 0x3d5628][Math.floor(R() * 3)]); P.pop(); grid.add({ cx: x, cz: z, hw: 0.5, hd: 0.5, yaw: 0 }, 'tree'); treeList.push({ x, z, r: r ?? h * 0.36, h, cy: h * 0.68, id: P.sid }) }
   for (const it of all.filter((x) => x.kind === 'tree_scatter')) {
     yield
-    P.sid = it.id || 'trees'; if (tooMany(it, it.points ? it.points.length : it.n || 100, 'trees')) continue
+    P.sid = it.id || 'trees'; if (tooMany(it, it.points ? it.points.length : it.n ?? 100, 'trees')) continue
     if (it.points) { for (const [x, z] of it.points) { const cy = it.crown_y ?? 4.2; putTree(x, z, cy / 0.68, it.crown_r) } continue }
     let placed = 0, tries = 0
-    while (placed < (it.n || 100) && tries++ < (it.n || 100) * 30) {
+    while (placed < (it.n ?? 100) && tries++ < (it.n ?? 100) * 30) {
       if ((tries & 1023) === 0) yield
       let x, z
       if (it.ring) { const [cx, cz, r0, r1] = it.ring, a = R() * G.TAU, r = r0 + R() * (r1 - r0); x = cx + Math.cos(a) * r; z = cz + Math.sin(a) * r * (it.squash || 1) }
@@ -482,11 +491,11 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
     return got
   }
   const queueAt = (recs, total, lenRange) => {
-    let got = 0; const nC = recs.reduce((a, r) => a + r.counters.length, 0), per = total ? Math.ceil(total / Math.max(1, nC)) : null
+    let got = 0; const nC = recs.reduce((a, r) => a + r.counters.length, 0), per = total != null ? Math.ceil(total / Math.max(1, nC)) : null   // n: 0 is nobody, not 'pick a length'
     for (const r of recs) for (const c of r.counters) {
       const L = per ?? (Math.round(lenRange[0] + R() * (lenRange[1] - lenRange[0])) || 5)
       // a snake: lanes of 10, 1 m apart, so a long queue doesn't run off across the site
-      for (let i = 0; i < L && (!total || got < total); i++) {
+      for (let i = 0; i < L && (total == null || got < total); i++) {
         const lane = Math.floor(i / 10), j = lane % 2 ? 9 - (i % 10) : i % 10, fx = Math.sin(c.yaw), fz = Math.cos(c.yaw)
         const x = c.x + fx * (0.8 + j * 0.75) + fz * lane * 1.0 + (R() - 0.5) * 0.15, z = c.z + fz * (0.8 + j * 0.75) - fx * lane * 1.0
         if (!free(x, z)) break; spot(x, z, c.yaw + Math.PI, 'queue'); got++
@@ -606,15 +615,26 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
       for (let i = 0; i < pts.length - 1; i++) for (const j of near(pts[i], pts[i + 1])) {
         const h = G.segHit(pts[i], pts[i + 1], [S[j].x, S[j].z], [S[j + 1].x, S[j + 1].z]); if (!h || xs.some((x) => Math.hypot(x.x - h.x, x.z - h.z) < 0.5)) continue
         const fx = pts[i + 1][0] - pts[i][0], fz2 = pts[i + 1][1] - pts[i][1], L = Math.hypot(fx, fz2) || 1, sin = Math.abs((fx * S[j].tz - fz2 * S[j].tx) / L)
-        xs.push({ x: h.x, z: h.z, reach: Math.min(hw / Math.max(sin, 0.05), 200) })
+        xs.push({ x: h.x, z: h.z, j, reach: Math.min(hw / Math.max(sin, 0.05), 200) })
       }
       const nearX = (x, q) => Math.hypot(q.x - x.x, q.z - x.z) < x.reach + q.len
-      const blockedAt = xs.filter((x) => layout.some((q) => nearX(x, q) && !G.inGap(gaps, q.x, q.z) && blocks(q)))
+      // A crossing is "across" only if, around it, the fence reaches both edges of the path (it parts the two sides):
+      // a divider laid nearly along the middle crosses the centre line too, but leaves a lane each side of it, and
+      // is judged as running along the path (below), not as a wall across it.
+      // (offsets measured from the line of the path where it is crossed)
+      const spans = (x) => {
+        const a = S[x.j], b = S[x.j + 1], L = Math.hypot(b.x - a.x, b.z - a.z) || 1, tx = (b.x - a.x) / L, tz = (b.z - a.z) / L
+        let lo = Infinity, hi = -Infinity
+        for (const q of layout) { if (!nearX(x, q) || G.inGap(gaps, q.x, q.z, q)) continue; for (const [px, pz] of ends(q)) { const o = tx * (pz - x.z) - tz * (px - x.x); lo = Math.min(lo, o); hi = Math.max(hi, o) } }
+        return lo <= -(hw - 0.3) && hi >= hw - 0.3
+      }
+      for (let i = xs.length - 1; i >= 0; i--) if (!spans(xs[i])) xs.splice(i, 1)
+      const blockedAt = xs.filter((x) => layout.some((q) => nearX(x, q) && !G.inGap(gaps, q.x, q.z, q) && blocks(q)))
       if (blockedAt.length) {
         // the gap that clears each crossing: grown until no panel near it is left in the path
         const fixes = blockedAt.map((x) => {
           const at = [+x.x.toFixed(1), +x.z.toFixed(1)]; let w = Math.ceil(2 * x.reach + 1)
-          while (w < 2 * x.reach + 400 && layout.some((q) => nearX(x, q) && !G.inGap([...gaps, { at, width: w }], q.x, q.z) && blocks(q))) w += 0.5
+          while (w < 2 * x.reach + 400 && layout.some((q) => nearX(x, q) && !G.inGap([...gaps, { at, width: w }], q.x, q.z, q) && blocks(q))) w += 0.5
           return { at, width: w }
         })
         const x0 = blockedAt[0]
@@ -622,7 +642,7 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
       }
       // panels inside the path away from any crossing: the fence runs along inside it
       let along = 0, closest = Infinity
-      for (const q of layout) { if (G.inGap(gaps, q.x, q.z) || xs.some((x) => nearX(x, q))) continue; const [a, b] = ends(q), d = distTo(a, b); if (d < hw - 0.25) { along += q.len; closest = Math.min(closest, d) } }
+      for (const q of layout) { if (G.inGap(gaps, q.x, q.z, q) || xs.some((x) => nearX(x, q))) continue; const [a, b] = ends(q), d = distTo(a, b); if (d < hw - 0.25) { along += q.len; closest = Math.min(closest, d) } }
       if (along > 0) {
         const left = hw + closest, need = Math.min(FIRE_LANE, p.width)
         issue('path_narrowed', fz.id, `Fence ${Q(fz.id)} runs along inside path ${Q(p.id)} for ${along.toFixed(0)} m: ${left.toFixed(1)} m of its ${p.width} m is left clear beside it`, { ids: [fz.id, p.id], path: p.id, clear: +left.toFixed(1), level: left < need ? 'warn' : 'info', fix: `Move ${Q(fz.id)} ${(hw - closest).toFixed(1)} m out to the path's edge, or mark the path narrower` })
@@ -658,7 +678,6 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
   const onStand = site.use === 'stand', LANE = onStand ? STAND_AISLE : FIRE_LANE
   const laneNeed = onStand ? `an aisle on a stand needs ${STAND_AISLE} m (site.use is ${Q(site.use)})` : `an emergency lane needs ${FIRE_LANE} m`
   const laneRuns = new Map(); let nLane = 0
-  const facing = (a, b) => { const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, L = Math.hypot(dx, dz) || 1; return (Math.sin(a.pos.yaw) * dx + Math.cos(a.pos.yaw) * dz) / L > 0.5 && -(Math.sin(b.pos.yaw) * dx + Math.cos(b.pos.yaw) * dz) / L > 0.5 }
   // 2D ray against a footprint: the distance along (dx, dz) to where it enters f, or Infinity
   const ray2 = (ox, oz, dx, dz, f) => {
     const [lx, lz] = G.toLocal(f, ox, oz), [vx, vz] = G.rot(dx, dz, -f.yaw); let t0 = 0, t1 = Infinity
@@ -669,6 +688,9 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
     return t0
   }
   const EDGES = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+  // Units with a front (where people stand): the gap behind two of them back to back is a service gap, not a lane
+  const FRONTED = new Set(['stall', 'shop', 'stage', 'toilet_block'])
+  const backOf = (r, dx, dz) => FRONTED.has(r.kind) && Math.sin(r.pos.yaw) * dx + Math.cos(r.pos.yaw) * dz < -0.7
   // (the step yields by work done, rays × candidates, not by units: one big unit with many neighbours is many rays)
   let laneWork = 0
   for (const a of structs) { if (a.info?.small || a.info?.over) continue
@@ -690,25 +712,44 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
           for (const c of cand) { const t = ray2(px, pz, wx, wz, c.f); if (t < best) { best = t; who = c.b } }
           if (!(best > 0.3 && best < LANE)) continue
           const b = who, ua = unitOf(a), ub = unitOf(b); if (ok(a.id, b.id) || ok(ua, ub)) continue
-          if (ua === ub && !facing(a, b)) continue   // two pieces of one row: a lane only if they face each other across it
-          const [u1, u2] = ua < ub ? [ua, ub] : [ub, ua], key = `${u1}|${u2}|${bin}`
-          if (!laneRuns.has(key)) laneRuns.set(key, { u1, u2, list: [] })
-          laneRuns.get(key).list.push({ at: (px + wx * best / 2) * tx + (pz + wz * best / 2) * tz, gap: best })
+          // Every gap between two units is measured the same way, the pieces of one row included: the same layout
+          // gets the same answer however the plan wrote it (six shops one by one, or a shop_row of six). The one
+          // exception, also whatever the form: two fronted units back to back (the ray leaves a's back, reaches b's)
+          if (backOf(a, wx, wz) && backOf(b, -wx, -wz)) continue
+          // a lane is a line (its direction, and its centre's offset across it), whoever stands either side: six
+          // stalls in a row facing six across a street make one 30 m lane, and the same units written one by one or
+          // as rows make the same lanes
+          const mx = px + wx * best / 2, mz = pz + wz * best / 2
+          let L = laneRuns.get(bin); if (!L) laneRuns.set(bin, L = [])
+          L.push({ off: mx * Math.cos(ang) + mz * Math.sin(ang), at: mx * tx + mz * tz, gap: best, a, b, ua, ub })
         }
       }
     }
   }
   const worstLane = new Map()
-  for (const { u1, u2, list } of laneRuns.values()) {
+  for (const all of laneRuns.values()) {
     yield
-    list.sort((p, q) => p.at - q.at); let cur = null
-    const done = (c) => { if (c && c.hi - c.lo + 0.5 >= LANE_RUN) { const k = u1 + '|' + u2; if (!(worstLane.get(k)?.gap <= c.gap)) worstLane.set(k, { u1, u2, gap: c.gap, run: c.hi - c.lo + 0.5 }) } }
-    for (const l of list) { if (cur && l.at - cur.hi < LANE) { cur.hi = Math.max(cur.hi, l.at); cur.gap = Math.min(cur.gap, l.gap) } else { done(cur); cur = { lo: l.at, hi: l.at, gap: l.gap } } }
-    done(cur)
+    // samples on one line: offsets within 0.5 m of the last (sorted), then runs along it with breaks under a lane's width
+    all.sort((p, q) => p.off - q.off); const lines = []; let ln = null
+    for (const l of all) { if (ln && l.off - ln.last <= 0.5) { ln.list.push(l); ln.last = l.off } else lines.push(ln = { list: [l], last: l.off }) }
+    for (const { list } of lines) {
+      list.sort((p, q) => p.at - q.at); let cur = null
+      // one issue per run, naming the pair of pieces where it is narrowest; one per pair of pieces, the worst
+      const done = (c) => { if (c && c.hi - c.lo + 0.5 >= LANE_RUN) { const w = c.worst, pair = w.a.id < w.b.id ? [w.a.id, w.b.id] : [w.b.id, w.a.id], k = pair[0] + '|' + pair[1]; if (!(worstLane.get(k)?.gap <= c.gap)) worstLane.set(k, { u1: w.ua < w.ub ? w.ua : w.ub, u2: w.ua < w.ub ? w.ub : w.ua, gap: c.gap, run: c.hi - c.lo + 0.5, pair }) } }
+      for (const l of list) { if (cur && l.at - cur.hi < LANE) { cur.hi = Math.max(cur.hi, l.at); if (l.gap < cur.gap) { cur.gap = l.gap; cur.worst = l } } else { done(cur); cur = { lo: l.at, hi: l.at, gap: l.gap, worst: l } } }
+      done(cur)
+    }
   }
-  for (const { u1, u2, gap, run } of worstLane.values()) {
+  // more than 50 narrow lanes (a big grid): one issue that lists them, narrowest first, so the list stays readable
+  if (worstLane.size > 50) {
+    const L = [...worstLane.values()].sort((p, q) => p.gap - q.gap || (p.pair[0] + p.pair[1] < q.pair[0] + q.pair[1] ? -1 : 1)), w = L[0], ids = [...new Set(L.flatMap((l) => [l.u1, l.u2]))]
+    issue('fire_lane', w.u1, `${L.length.toLocaleString('en')} lanes are too narrow (on ${ids.length.toLocaleString('en')} units): the narrowest, between ${Q(w.pair[0])} and ${Q(w.pair[1])}, is ${w.gap.toFixed(2)} m wide for ${w.run.toFixed(0)} m; ${laneNeed}`,
+      { ids: ids.slice(0, 200), count: L.length, gap: +w.gap.toFixed(2), need: LANE, fix: 'Space the units out (a wider pitch or aisle), or group them into blocks with full-width lanes between' })
+    worstLane.clear()
+  }
+  for (const { u1, u2, gap, run, pair } of worstLane.values()) {
     const m = u1 === u2 ? null : mover(u2, u1)
-    if (u1 === u2) issue('fire_lane', u1, `The lane between the two sides of ${Q(u1)} is ${gap.toFixed(2)} m wide for ${run.toFixed(0)} m; ${laneNeed}`, { ids: [u1], gap: +gap.toFixed(2), need: LANE, fix: pinnedUnit(u1) ? `${Q(u1)} is pinned: unpin it to widen the lane` : `Move one side of ${Q(u1)} ${(LANE - gap).toFixed(1)} m out (a bigger setback or a wider path)` })
+    if (u1 === u2) issue('fire_lane', u1, `The lane between ${pair[0] !== u1 && pair[1] !== u1 ? `${Q(pair[0])} and ${Q(pair[1])}, two pieces of ${Q(u1)},` : `the two sides of ${Q(u1)}`} is ${gap.toFixed(2)} m wide for ${run.toFixed(0)} m; ${laneNeed}`, { ids: [u1], gap: +gap.toFixed(2), need: LANE, fix: pinnedUnit(u1) ? `${Q(u1)} is pinned: unpin it to widen the lane` : `Move one side of ${Q(u1)} ${(LANE - gap).toFixed(1)} m out (a bigger setback or a wider path)` })
     else issue('fire_lane', u1, `The lane between ${Q(u1)} and ${Q(u2)} is ${gap.toFixed(2)} m wide for ${run.toFixed(0)} m; ${laneNeed}`, { ids: [u1, u2], gap: +gap.toFixed(2), need: LANE, fix: m ? `Move ${Q(m)} ${(LANE - gap).toFixed(1)} m` : `Both are pinned: unpin one to widen the lane` })
   }
   yield; globalThis.__cstage = 'checks: entrances'
@@ -739,8 +780,66 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
       movers.push({ mv, ps, piv, reach: reach * Math.max(1, Math.hypot(e[0], e[1], e[2])), r: { id: owner, group: rec?.group, foots: [] } })
     }
   }
-  const boxOf = (W, r) => { const m = W.elements, hx = 0.5 * (Math.abs(m[0]) + Math.abs(m[4]) + Math.abs(m[8])), hy = 0.5 * (Math.abs(m[1]) + Math.abs(m[5]) + Math.abs(m[9])), hz = 0.5 * (Math.abs(m[2]) + Math.abs(m[6]) + Math.abs(m[10])); return { cx: m[12], cz: m[14], hw: hx, hd: hz, yaw: 0, y0: m[13] - hy, y1: m[13] + hy, r } }
+  // (a plane, a sign's face, is flat: its matrix's third axis is a unit scale, not a thickness)
+  const boxOf = (W, r, flat = false) => { const m = W.elements, f = flat ? 0 : 1, hx = 0.5 * (Math.abs(m[0]) + Math.abs(m[4]) + f * Math.abs(m[8])), hy = 0.5 * (Math.abs(m[1]) + Math.abs(m[5]) + f * Math.abs(m[9])), hz = 0.5 * (Math.abs(m[2]) + Math.abs(m[6]) + f * Math.abs(m[10])); return { cx: m[12], cz: m[14], hw: hx, hd: hz, yaw: 0, y0: m[13] - hy, y1: m[13] + hy, r } }
   const Wm = P.top.clone()
+  // The built world, for the camera checks: every part that doesn't move, as a box, unless it lies wholly inside a
+  // solid of its own structure (that solid already stands for it). So what sticks out of a structure's solids (an
+  // arch's top truss, a stage's speaker stacks, a tent's ridge) counts, and so do fences, wraps, poles, bunting,
+  // banners and tables. One index serves both the shot checks (what blocks a view) and the move checks.
+  // Kept as numbers (packed arrays), not one object per part: a plan of 100,000 parts made that many boxes and as
+  // many string keys every build, and the garbage cost a 50-70 ms collection now and then at the start of the next
+  // build. A box object is made only when a check reads that part (partBox).
+  const PC = 16, cellKey = (x, z) => (x + 32768) * 65536 + (z + 32768)
+  const PBx = [], PBz = [], PBw = [], PBd = [], PB0 = [], PB1 = [], PBo = [], owners = [], PG = new Map(), PBlo = [Infinity, Infinity], PBhi = [-Infinity, -Infinity]
+  const needWorld = cams.some((c) => !c.plan) || (plan.camera_paths || []).length
+  if (needWorld) {
+    const ownerIx = new Map(); let k = 0
+    // (only a structure's solids are in the solid list; another record's solids, a fence's, stand for nothing here)
+    const structSet = new Set(structs), grown = new Map()
+    const inOwn = (cx, cz, hw, hd, y0, y1, rec) => {
+      if (!structSet.has(rec) || !rec.solids?.length) return false
+      let G2 = grown.get(rec); if (!G2) grown.set(rec, G2 = rec.solids.map((sd) => ({ ...sd, hw: sd.hw + 0.01, hd: sd.hd + 0.01 })))
+      for (const sd of G2) if (y0 >= sd.y0 - 0.01 && y1 <= sd.y1 + 0.01 && G.inBox(sd, cx - hw, cz - hd) && G.inBox(sd, cx + hw, cz - hd) && G.inBox(sd, cx + hw, cz + hd) && G.inBox(sd, cx - hw, cz + hd)) return true
+      return false
+    }
+    for (const p of P.list) {
+      if ((++k & 4095) === 0) yield
+      if (p.move != null) continue
+      const sid = String(p.sid ?? '')
+      let oi = ownerIx.get(sid)
+      if (oi === undefined) {
+        const root = sid.split('/')[0], rec = items.get(sid) || items.get(root) || null
+        // (its owner record, so the shot check names it and skips the structure a camera stands inside, as for solids)
+        oi = owners.length; owners.push({ rec, r: rec || { id: root || 'a part', foots: [] } }); ownerIx.set(sid, oi)
+      }
+      const rec = owners[oi].rec, e = p.m.elements, flat = p.prim === 'plane'
+      // A slender part on a slant (a truss leg, an A-frame, a guy rope) is cut into short pieces along its length,
+      // each boxed on its own: one box round a 12 m diagonal leg would fill the whole triangle under it
+      const l0 = Math.hypot(e[0], e[1], e[2]), l1 = Math.hypot(e[4], e[5], e[6]), l2 = Math.hypot(e[8], e[9], e[10])
+      let i = 0, L = l0; if (l1 > L) { i = 1; L = l1 } if (l2 > L) { i = 2; L = l2 }
+      const thick = Math.max(i === 0 ? 0 : l0, i === 1 ? 0 : l1, i === 2 ? 0 : l2, 0.02)
+      const slant = L > 0 ? Math.max(Math.abs(e[4 * i]), Math.abs(e[4 * i + 1]), Math.abs(e[4 * i + 2])) / L : 1
+      const n = L > 4 * thick && L > 1 && slant < 0.98 ? Math.min(24, Math.ceil(L / Math.max(4 * thick, 0.5))) : 1
+      // (a plane, a sign's face, is flat: its third axis is a unit scale, not a thickness)
+      const f0 = i === 0 ? 1 / n : 1, f1 = i === 1 ? 1 / n : 1, f2 = flat ? 0 : i === 2 ? 1 / n : 1
+      const hx = 0.5 * (Math.abs(e[0]) * f0 + Math.abs(e[4]) * f1 + Math.abs(e[8]) * f2), hy = 0.5 * (Math.abs(e[1]) * f0 + Math.abs(e[5]) * f1 + Math.abs(e[9]) * f2), hz = 0.5 * (Math.abs(e[2]) * f0 + Math.abs(e[6]) * f1 + Math.abs(e[10]) * f2)
+      for (let q = 0; q < n; q++) {
+        const t = n === 1 ? 0 : (q + 0.5) / n - 0.5, cx = e[12] + e[4 * i] * t, cy = e[13] + e[4 * i + 1] * t, cz = e[14] + e[4 * i + 2] * t
+        let y0 = cy - hy, y1 = cy + hy
+        if (inOwn(cx, cz, hx, hz, y0, y1, rec)) continue
+        const hw = Math.max(hx, 0.03), hd = Math.max(hz, 0.03); if (y1 - y0 < 0.06) { y0 -= 0.03; y1 += 0.03 }
+        const idx = PBx.length; PBx.push(cx); PBz.push(cz); PBw.push(hw); PBd.push(hd); PB0.push(y0); PB1.push(y1); PBo.push(oi)
+        PBlo[0] = Math.min(PBlo[0], cx - hw); PBlo[1] = Math.min(PBlo[1], cz - hd); PBhi[0] = Math.max(PBhi[0], cx + hw); PBhi[1] = Math.max(PBhi[1], cz + hd)
+        for (let x = Math.floor((cx - hw) / PC), x1 = Math.floor((cx + hw) / PC); x <= x1; x++) for (let z = Math.floor((cz - hd) / PC), z1 = Math.floor((cz + hd) / PC); z <= z1; z++) { const key = cellKey(x, z); let Lc = PG.get(key); if (!Lc) PG.set(key, Lc = []); Lc.push(idx) }
+      }
+    }
+  }
+  const PBobj = []
+  /** Part k as a box: { cx, cz, hw, hd, yaw, y0, y1, r (its owner), rec, part }. */
+  const partBox = (k) => PBobj[k] || (PBobj[k] = { cx: PBx[k], cz: PBz[k], hw: PBw[k], hd: PBd[k], yaw: 0, y0: PB0[k], y1: PB1[k], r: owners[PBo[k]].r, rec: owners[PBo[k]].rec, part: true })
+  /** The part boxes within d (in x, z) of a point. */
+  const partsNear = (x, z, d) => { const out = new Set(); for (let i = Math.floor((x - d) / PC); i <= Math.floor((x + d) / PC); i++) for (let j = Math.floor((z - d) / PC); j <= Math.floor((z + d) / PC); j++) for (const b of PG.get(cellKey(i, j)) || []) out.add(b); return [...out].map(partBox) }
   for (const c of cams) {
     if (c.plan || c.attached) continue
     yield; globalThis.__cstage = 'camera ' + c.name
@@ -749,7 +848,8 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
     if (y < 0) { issue('camera_inside', c.name, `Camera ${Q(c.name)} is under the ground (y ${y})`, { fix: 'Raise it' }); continue }
     const inside = insideOf(x, y, z)
     if (inside) { issue('camera_inside', c.name, `Camera ${Q(c.name)} is inside ${Q(inside.r.id)}`, { ids: [c.name, inside.r.id], fix: 'Move it out' }); continue }
-    const occ = occlusion(c, solids, treeList)
+    const lookD = Math.hypot(c.look[0] - x, c.look[1] - y, c.look[2] - z), withinC = Math.max(1, Math.min(12, lookD * 0.5))
+    const occ = occlusion(c, [...solids, ...partsNear(x, z, withinC + 1)], treeList)
     if (y < 0.3 || occ.nearest < 0.3) issue('near_clip', c.name, y < 0.3 ? `Camera ${Q(c.name)} is at ground level (y ${y}): the ground clips` : `Camera ${Q(c.name)} is ${occ.nearest.toFixed(2)} m from ${Q(occ.nearestBy)}: it will clip`, { fix: 'Move it back' })
     if (occ.frac > 0.3) issue('camera_occluded', c.name, `${Math.round(occ.frac * 100)} % of camera ${Q(c.name)}'s view is blocked within ${occ.within} m (${QL(occ.by, 2)})${c.aspect ? '' : ', judged on a 16:9 frame because the camera names no aspect'}`, { ids: [c.name, ...occ.by], fix: c.aspect ? 'Move the camera or the obstruction' : 'Move the camera or the obstruction, or give the camera its aspect (9/16 for Reels)' })
     if (movers.length && occ.frac <= 0.3) {
@@ -760,7 +860,7 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
         const NS = Math.min(480, Math.max(24, Math.ceil(TT / (minP / 12)))), dt = TT / NS, fr = []; const who = new Set()
         for (let k = 0; k < NS; k++) {
           yield
-          const posed = []; for (const g of near) for (const p of g.ps) { const b = boxOf(poseMove(g.mv, p.m, k * dt, Wm), g.r); if (Math.hypot(b.cx - x, b.cz - z) - Math.hypot(b.hw, b.hd) < within) posed.push(b) }
+          const posed = []; for (const g of near) for (const p of g.ps) { const b = boxOf(poseMove(g.mv, p.m, k * dt, Wm), g.r, p.prim === 'plane'); if (Math.hypot(b.cx - x, b.cz - z) - Math.hypot(b.hw, b.hd) < within) posed.push(b) }
           const o = occlusion(c, posed, [], { within }); fr.push(o.frac); if (o.frac > 0.3) o.by.forEach((b) => who.add(b))
         }
         const hit = fr.map((f) => f > 0.3), n = hit.filter(Boolean).length
@@ -779,23 +879,16 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
   const moves = plan.camera_paths || [], riders = cams.filter((c) => c.attached)
   if (moves.length || riders.length) {
     const OB = [...solids, ...sweeps.flatMap((r) => r.foots.map((f) => ({ ...f, y0: 0, y1: r.y0 + r.h, r, sweep: true })))]
-    let k = 0
-    for (const p of P.list) {
-      if ((++k & 4095) === 0) yield
-      if (p.move != null) continue
-      const sid = String(p.sid ?? ''), rec = items.get(sid) || items.get(sid.split('/')[0])
-      if (rec?.solids) continue
-      const bx = boxOf(p.m, { id: rec?.group && rec.group !== true ? rec.group : rec?.id || sid.split('/')[0] || 'a part' })
-      bx.hw = Math.max(bx.hw, 0.03); bx.hd = Math.max(bx.hd, 0.03); if (bx.y1 - bx.y0 < 0.06) { bx.y0 -= 0.03; bx.y1 += 0.03 }
-      OB.push(bx)
-    }
     for (const tr of treeList) OB.push({ cx: tr.x, cz: tr.z, hw: tr.r, hd: tr.r, yaw: 0, y0: tr.cy - tr.r, y1: tr.cy + tr.r, r: { id: tr.id || 'trees' } })
-    const SC = 16, SG = new Map(); let lo = [Infinity, Infinity], hi = [-Infinity, -Infinity]
+    // (the built parts come from the shared part index, PG, whose cells are the same 16 m: index OB.length + k is
+    // part k, read through ob())
+    const SC = PC, SG = new Map(), nOB = OB.length, ob = (j) => (j < nOB ? OB[j] : partBox(j - nOB)); let lo = [...PBlo], hi = [...PBhi]
     for (let i = 0; i < OB.length; i++) {
       if ((i & 4095) === 0) yield
       const fb = G.footBounds(OB[i]); lo = [Math.min(lo[0], fb[0]), Math.min(lo[1], fb[1])]; hi = [Math.max(hi[0], fb[2]), Math.max(hi[1], fb[3])]
-      for (let x = Math.floor(fb[0] / SC); x <= Math.floor(fb[2] / SC); x++) for (let z = Math.floor(fb[1] / SC); z <= Math.floor(fb[3] / SC); z++) { const key = x + ',' + z; let L = SG.get(key); if (!L) SG.set(key, L = []); L.push(i) }
+      for (let x = Math.floor(fb[0] / SC); x <= Math.floor(fb[2] / SC); x++) for (let z = Math.floor(fb[1] / SC); z <= Math.floor(fb[3] / SC); z++) { const key = cellKey(x, z); let L = SG.get(key); if (!L) SG.set(key, L = []); L.push(i) }
     }
+    const inCell = (x, z, out) => { for (const j of SG.get(cellKey(x, z)) || []) out.add(j); for (const k of PG.get(cellKey(x, z)) || []) out.add(nOB + k); return out }
     // the cells a straight piece of a move crosses (clipped to where there is anything: a key 50 km out costs nothing)
     const cellsOn = (a, b) => {
       const out = new Set(); let t0 = 0, t1 = 1; const d = [b[0] - a[0], b[2] - a[2]]
@@ -807,7 +900,7 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
       let x = Math.floor(ax / SC), z = Math.floor(az / SC); const x1 = Math.floor(bx / SC), z1 = Math.floor(bz / SC), dx = bx - ax, dz = bz - az
       const sx = Math.sign(dx), sz = Math.sign(dz), tdx = dx ? SC / Math.abs(dx) : Infinity, tdz = dz ? SC / Math.abs(dz) : Infinity
       let tmx = dx ? (sx > 0 ? (x + 1) * SC - ax : ax - x * SC) / Math.abs(dx) : Infinity, tmz = dz ? (sz > 0 ? (z + 1) * SC - az : az - z * SC) / Math.abs(dz) : Infinity
-      const add = () => { for (const j of SG.get(x + ',' + z) || []) out.add(j) }
+      const add = () => inCell(x, z, out)
       add(); let guard = 0
       while ((x !== x1 || z !== z1) && guard++ < 100000) { if (tmx < tmz) { tmx += tdx; x += sx } else { tmz += tdz; z += sz } add() }
       return out
@@ -820,7 +913,7 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
       for (let i = 0; i < keys.length - 1; i++) {
         if ((i & 7) === 0) yield
         const a = keys[i].pos, b = keys[i + 1].pos, d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], ta = keys[i].t, dt = keys[i + 1].t - ta
-        for (const j of cellsOn(a, b)) { const o = OB[j], u = rayBox(a, d, o); if (u <= 1) { const t = ta + dt * u, id = o.r.id; if (!hit.has(id) || t < hit.get(id).t) hit.set(id, { t, sweep: o.sweep }) } }
+        for (const j of cellsOn(a, b)) { const o = ob(j), u = rayBox(a, d, o); if (u <= 1) { const t = ta + dt * u, id = o.r.id; if (!hit.has(id) || t < hit.get(id).t) hit.set(id, { t, sweep: o.sweep }) } }
         low = Math.min(low, a[1], b[1])
         if (ground == null && (a[1] < 0.3 || b[1] < 0.3)) ground = a[1] < 0.3 ? ta : ta + dt * (a[1] - 0.3) / (a[1] - b[1])
       }
@@ -833,16 +926,31 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
       const rec = items.get(c.hostId), T = gondolaPeriod(rec.it); let low = Infinity, lowT = 0, inside = null
       for (let k2 = 0; k2 < 72; k2++) {
         const t = T * k2 / 72, rc = gondolaCam(c, t, rec), [x, y, z] = rc.pos; if (y < low) { low = y; lowT = t }
-        if (!inside) for (const j of SG.get(Math.floor(x / SC) + ',' + Math.floor(z / SC)) || []) { const o = OB[j]; if (o.r.id !== rec.id && y >= o.y0 && y < o.y1 && G.inBox(o, x, z)) { inside = { id: o.r.id, t }; break } }
+        if (!inside) for (const j of inCell(Math.floor(x / SC), Math.floor(z / SC), new Set())) { const o = ob(j); if (o.r.id !== rec.id && y >= o.y0 && y < o.y1 && G.inBox(o, x, z)) { inside = { id: o.r.id, t }; break } }
       }
       if (low < 0.3) issue('camera_inside', c.name, `Camera ${Q(c.name)}, riding ${Q(c.attach)}, ${low < 0 ? `goes ${(-low).toFixed(1)} m under the ground` : 'touches the ground'} at t = ${lowT.toFixed(1)} s of each ${T.toFixed(0)} s turn`, { ids: [c.name, c.hostId], t: +lowT.toFixed(2), fix: 'Bring the camera closer to its gondola (its pos is relative to the gondola)' })
       if (inside) issue('camera_inside', c.name, `Camera ${Q(c.name)}, riding ${Q(c.attach)}, passes inside ${Q(inside.id)} at t = ${inside.t.toFixed(1)} s of each ${T.toFixed(0)} s turn`, { ids: [c.name, inside.id], t: +inside.t.toFixed(2), fix: 'Move the camera, or what it passes through' })
     }
   }
   })()
-  if (atlas) for (const a of atlas.issues) if (!issues.some((i) => i.id === a.id && i.check === a.check)) issue(a.check, a.id, a.msg, { fix: a.fix, ...(a.extra || {}) })
-
-  for (const i of issues) { i.msg = cleanText(i.msg); if (i.fix) i.fix = cleanText(i.fix); i.id = cleanText(String(i.id), 80); if (i.ids) i.ids = i.ids.map((x) => cleanText(String(x), 80)) }
+  // the art's issues: once per (check, surface), by set lookup (5000 signs × 5000 issues was a 200 ms loop); the same
+  // finding on many signs (one missing font across a pole row) is said once, naming how many and which
+  yield; globalThis.__cstage = 'checks: art issues'
+  if (atlas) {
+    const have = new Set(issues.map((i) => i.check + '|' + i.id)), groups = new Map(); let k = 0
+    for (const a of atlas.issues) {
+      if ((++k & 1023) === 0) yield
+      const key = a.check + '|' + a.id; if (have.has(key)) continue; have.add(key)
+      const g = a.check + '|' + a.msg; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(a)
+    }
+    for (const list of groups.values()) {
+      const a = list[0], lvl = a.level || a.extra?.level
+      if (list.length <= 50) { for (const b2 of list) issue(b2.check, b2.id, b2.msg, { fix: b2.fix, ...(b2.extra || {}), ...(lvl ? { level: lvl } : {}) }); continue }
+      const ids = list.map((b2) => b2.id)
+      issue(a.check, a.id, `${a.msg} (on ${ids.length.toLocaleString('en')} surfaces: ${QL(ids, 3)})`, { fix: a.fix, ...(a.extra || {}), ids: ids.slice(0, 200), count: ids.length, ...(lvl ? { level: lvl } : {}) })
+    }
+  }
+  for (let k = 0; k < issues.length; k++) { if ((k & 1023) === 1023) yield; const i = issues[k]; i.msg = cleanText(i.msg); if (i.fix) i.fix = cleanText(i.fix); i.id = cleanText(String(i.id), 80); if (i.ids) i.ids = i.ids.map((x) => cleanText(String(x), 80)) }
   return { parts: P, items, paths, spots, issues, cams, site, trees: treeList, solids: solids0, plan, ms: performance.now() - T0 }
 }
 
@@ -867,7 +975,7 @@ export function occlusion(c, solids, trees, opts = {}) {
   const look = Math.hypot(lx - px, ly - py, lz - pz), within = opts.within ?? Math.max(1, Math.min(12, look * 0.5)), fov = (c.fov || 45) * Math.PI / 180, asp = c.aspect || 16 / 9
   // skip what the camera stands in: a solid around it, or the structure it's shooting from inside (an open tent's roof)
   const reach = (s) => G.distToBox(s, px, pz) < within
-  const host = new Set(solids.filter((s) => reach(s) && s.r.foots.some((f) => G.inBox(f, px, pz)) && py < (s.r.y0 || 0) + (s.r.h || 0)).map((s) => s.r))
+  const host = new Set(solids.filter((s) => reach(s) && s.r.foots?.some((f) => G.inBox(f, px, pz)) && py < (s.r.y0 || 0) + (s.r.h || 0)).map((s) => s.r))
   const live = solids.filter((s) => reach(s) && !(py >= s.y0 && py < s.y1 && G.inBox(s, px, pz)) && !host.has(s.r))
   trees = trees.filter((tr) => Math.hypot(tr.x - px, tr.z - pz) - tr.r < within)
   let hit = 0, tot = 0, nearest = Infinity, nearestBy = null; const by = new Set()
@@ -934,7 +1042,8 @@ function pinView(plan) {
     return x
   })
   const V = prepare({ ...plan, items: named }).plan
-  V.items = V.items.map((y) => { const z = { ...y }; for (const k of LOOK_FIELDS) delete z[k]; return z })
+  // (only a pinned item's own look is dropped: an unpinned item's look can still reach a pin, through the part cap)
+  V.items = V.items.map((y) => { if (!pinOf(y)) return y; const z = { ...y }; for (const k of LOOK_FIELDS) delete z[k]; return z })
   return V
 }
 /** What every pinned item is, as built, from one full build without art: for `pinned: true` (and any pinned item
@@ -958,7 +1067,7 @@ function* pinPrintsSteps(plan) {
     const m = p.move != null ? W.copy(C.parts.moves.get(p.move).pivot).multiply(p.m) : p.m
     L.push(hashPart(sid, m.elements))
   }
-  const out = new Map(), f = (v) => (+(v || 0)).toFixed(3)
+  const out = new Map(), f = (v) => (+(v || 0)).toFixed(3); out.parts = C.parts.list.length
   for (const [id, { how }] of pins) {
     yield
     const recs = [...C.items.values()].filter((r) => (r.id === id || r.group === id) && r.pos).sort((a, b) => (a.id < b.id ? -1 : 1))
@@ -980,7 +1089,7 @@ const nameOfPin = (id) => (/^unnamed\[\d+\]$/.test(id) ? `an unnamed pinned ${id
 
 /** The whole proposal check as steps (applyProposal runs them in one go; applyProposalAsync a slice at a time, so
  *  the page is never blocked for more than a few milliseconds however big the plan). */
-const MAX_GEOM_CHANGES = 200
+const MAX_PROPOSAL_BUILDS = 160   // builds one proposal check may use (each ≈ one compile of the plan)
 function* proposalSteps(plan, patch) {
   const refuse = (msg, check = 'stale_proposal') => ({ plan, stale: check === 'stale_proposal', applied: 0, issues: [{ check, id: 'proposal', msg, level: 'error' }] })
   if (!plan || typeof plan !== 'object' || Array.isArray(plan)) return refuse('There is no plan to apply the proposal to: nothing was applied', 'proposal_refused')
@@ -1056,7 +1165,10 @@ function* proposalSteps(plan, patch) {
   }
   const before = yield* pinPrintsSteps(plan)
   let keep = changes
-  const lookOnly = (c) => c.kind === 'set' && Object.keys(c.ch).every((k) => LOOK_FIELDS.has(k))
+  // (a look change on an unpinned item is light only while the plan is well under the part cap: near it, flags or
+  //  awnings could push a pin out, so it is built and tested like any other change)
+  const nearCap = (before.parts || 0) > 0.85 * MAX_PARTS
+  const lookOnly = (c) => c.kind === 'set' && Object.keys(c.ch).every((k) => LOOK_FIELDS.has(k)) && (!nearCap || !!pinOf(byId0.get(c.id)))
   const heavy = changes.filter((c) => !lookOnly(c))
   const moves = function* (list) { return movedPins(before, yield* pinPrintsSteps(applyAll(list))) }
   // (looks can't move a pin, so a test of the whole proposal is a test of its heavy changes: with only one, its
@@ -1064,19 +1176,34 @@ function* proposalSteps(plan, patch) {
   const all = before.size && heavy.length ? yield* moves(changes) : []
   if (all.length) {
     const looks = changes.filter(lookOnly), name = (c) => Q(c.id || c.item?.id), verb = (c) => (c.kind === 'add' ? 'Adding' : c.kind === 'remove' ? 'Removing' : 'Changing')
-    if (heavy.length > MAX_GEOM_CHANGES) {
-      for (const c of heavy) err('pinned_moved', c.id || c.item?.id, `${verb(c)} ${name(c)} was not applied: the proposal makes ${heavy.length} changes to where or how big things are (most is ${MAX_GEOM_CHANGES} at once when pins are affected)`)
-      keep = looks
-    } else {
-      const bad = new Set()
-      for (const c of heavy) { const w = heavy.length === 1 ? all : yield* moves([c]); if (w.length) { bad.add(c); err('pinned_moved', c.id || c.item?.id, `${verb(c)} ${name(c)} would move, change or remove pinned ${w.map(nameOfPin).join(', ')}: refused`) } }
-      keep = [...looks, ...heavy.filter((c) => !bad.has(c))]
-      if (bad.size < heavy.length && (yield* moves(keep)).length) {
-        const kept = [...looks]
-        for (const c of heavy.filter((x) => !bad.has(x))) { const w = yield* moves([...kept, c]); if (w.length) err('pinned_moved', c.id || c.item?.id, `${verb(c)} ${name(c)}, together with the changes before it, would move pinned ${w.map(nameOfPin).join(', ')}: refused`); else kept.push(c) }
-        keep = kept
-      }
+    // 1. the changes that move a pin on their own, found by halving (a group that moves nothing is cleared whole):
+    //    one bad change among n costs about 2·log2(n) builds, so a big proposal is never refused whole for one bad change
+    let builds = 0
+    const test = function* (list) { builds++; return yield* moves(list) }
+    const bad = new Set()
+    const find = function* (list, w0) {
+      if (!list.length) return
+      const w = w0 ?? (yield* test(list)); if (!w.length) return
+      if (list.length === 1) { bad.add(list[0]); err('pinned_moved', list[0].id || list[0].item?.id, `${verb(list[0])} ${name(list[0])} would move, change or remove pinned ${w.map(nameOfPin).join(', ')}: refused`); return }
+      if (builds > MAX_PROPOSAL_BUILDS) return
+      const m = list.length >> 1; yield* find(list.slice(0, m)); yield* find(list.slice(m))
     }
+    yield* find(heavy, all)
+    // 2. what's left moves nothing alone but may together: keep the longest run, in order, that moves nothing; refuse
+    //    the change that breaks it; go on from there (each step a binary search: about log2(n) builds)
+    let kept = [...looks], rest = heavy.filter((c) => !bad.has(c))
+    while (rest.length && builds <= MAX_PROPOSAL_BUILDS) {
+      if (!(yield* test([...kept, ...rest])).length) { kept.push(...rest); rest = []; break }
+      let lo = 0, hi = rest.length - 1   // the longest clean prefix is lo..hi long (the whole of rest is not clean)
+      while (lo < hi && builds <= MAX_PROPOSAL_BUILDS) { const mid = (lo + hi + 1) >> 1; if ((yield* test([...kept, ...rest.slice(0, mid)])).length) hi = mid - 1; else lo = mid }
+      const c = rest[lo], w = yield* test([...kept, ...rest.slice(0, lo + 1)])
+      kept.push(...rest.slice(0, lo))
+      err('pinned_moved', c.id || c.item?.id, `${verb(c)} ${name(c)}, together with the changes before it, would move pinned ${(w.length ? w : ['a pin']).map(nameOfPin).join(', ')}: refused`)
+      rest = rest.slice(lo + 1)
+    }
+    // past the build limit (a proposal of thousands of interacting changes): what wasn't cleared is refused, and said
+    for (const c of rest) err('pinned_moved', c.id || c.item?.id, `${verb(c)} ${name(c)} was not applied: the proposal is too big to check against the pins in one go (${heavy.length} changes to where or how big things are); send it in parts`)
+    keep = kept
   }
   const next = applyAll(keep)
   return { plan: next, issues: issues.map((i) => ({ ...i, id: cleanText(String(i.id), 80), msg: cleanText(i.msg) })), applied: keep.length }

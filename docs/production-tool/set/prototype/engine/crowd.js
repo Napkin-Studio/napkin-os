@@ -399,8 +399,9 @@ export function* createCrowdSteps(spots, opts = {}) {
   // Cost in triangles of one person at a level, shadow stand-in included.
   const cost = lv => levels[lv].tris + levels[lv].shadowTris
 
-  function pickLevel(c) {
-    const H = o.hysteresis, d = c.dist, prev = c.level
+  function pickLevel(c, fresh) {
+    // fresh (a still shot): no memory of the last frame, so a shot is the same whatever was shot before it
+    const H = fresh ? 0 : o.hysteresis, d = c.dist, prev = c.level
     let lv = d < o.near ? 0 : d < o.mid ? 1 : 2
     // Hysteresis: stay at the previous level until we're H metres past the boundary.
     if (prev === 0 && lv === 1 && d < o.near + H) lv = 0
@@ -454,7 +455,7 @@ export function* createCrowdSteps(spots, opts = {}) {
     }
   }
 
-  function update(t, hype, camera) {
+  function update(t, hype, camera, { fresh = false } = {}) {
     const t0 = performance.now()
     uniforms.uTime.value = t
     uniforms.uHype.value = hype
@@ -475,7 +476,7 @@ export function* createCrowdSteps(spots, opts = {}) {
       c.box.clampPoint(camPos, nearest)
       c.dist = nearest.distanceTo(camPos)
       const ground = Math.hypot(nearest.x - camPos.x, nearest.z - camPos.z)
-      c.want = (ground <= o.far && frustum.intersectsBox(c.box)) ? pickLevel(c) : -1
+      c.want = (ground <= o.far && frustum.intersectsBox(c.box)) ? pickLevel(c, fresh) : -1
       if (c.want >= 0) order.push(i)
     }
     order.sort((a, b) => chunks[a].dist - chunks[b].dist)
