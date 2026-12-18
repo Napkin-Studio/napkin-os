@@ -371,6 +371,10 @@ run "uat_answers_at_its_own_name" {
     condition     = output.studio_url == "https://uat.napkin.ie"
     error_message = "the address output is UAT's own name"
   }
+  assert {
+    condition     = one(module.services.http_redirect_host) == "uat.napkin.ie"
+    error_message = "the old HTTP link redirects to https://uat.napkin.ie, not to the load balancer's own name"
+  }
 }
 
 run "a_certificate_without_its_name_is_refused" {
@@ -379,4 +383,12 @@ run "a_certificate_without_its_name_is_refused" {
     certificate_arn = "arn:aws:acm:eu-west-1:111111111111:certificate/uat"
   }
   expect_failures = [output.studio_url]
+}
+
+run "uat_without_its_name_keeps_plain_http" {
+  command = plan
+  assert {
+    condition     = length(module.services.http_redirect_host) == 0
+    error_message = "with no certificate, port 80 forwards as before"
+  }
 }

@@ -74,3 +74,8 @@ output "backup_plan_id" {
   description = "The AWS Backup plan for web's EFS, or null when backup_enabled is false"
   value       = one(aws_backup_plan.web[*].id)
 }
+
+output "http_redirect_host" {
+  description = "Where plain HTTP redirects to when the studio has a certificate; empty list when port 80 forwards"
+  value       = [for a in aws_lb_listener.http.default_action : a.redirect[0].host if a.type == "redirect"]
+}

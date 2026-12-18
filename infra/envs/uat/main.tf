@@ -325,6 +325,7 @@ module "services" {
   github_repository_ids    = var.github_repository_ids
   certificate_arn          = var.certificate_arn
   web_studio_url           = var.studio_url
+  https_redirect_host      = trimprefix(var.studio_url, "https://")
   middleware_count         = var.middleware_count
   # The Deck Maker engine as a second container of the middleware task (features/deck-cloud.clan).
   # Its paid Runway picture step is enabled on UAT only; the shared module defaults it off.
