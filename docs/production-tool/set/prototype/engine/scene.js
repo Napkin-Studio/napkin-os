@@ -1,0 +1,112 @@
+// The Set's renderer: build a compiled plan into a scene, keep the sun's shadow fitted to what the camera sees,
+// switch between Orbit (perspective, fog) and Plan (orthographic, no fog, flat), and report what a frame costs.
+import * as THREE from 'three'
+import { build, makeMaterials } from './batch.js'
+
+export function createScene(canvas, W, H) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true })
+  renderer.setSize(W, H, false); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace
+  renderer.info.autoReset = false   // reset by hand before each frame, so the shadow pass is counted too
+  const scene = new THREE.Scene(), sky = new THREE.Color(0xe9b88a)
+  scene.background = sky
+  const persp = new THREE.PerspectiveCamera(40, W / H, 0.3, 4000)
+  const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2000)
+  scene.add(new THREE.HemisphereLight(0xffe3c4, 0x3a4a2a, 0.9))
+  const sun = new THREE.DirectionalLight(0xffc48a, 2.6); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03
+  scene.add(sun, sun.target)
+  const SUN_DIR = new THREE.Vector3(-120, 140, 90).normalize()
+  let world = null, crowd = null, view = 'orbit', site = { w: 300, d: 220 }, fogBase = null
+
+  /** Fit the one shadow map to the ground the camera is looking at: tight (cm texels) up close, wide from the air. */
+  function fitShadow(cam) {
+    const dir = new THREE.Vector3(); cam.getWorldDirection(dir)
+    let c = cam.position.clone()
+    if (dir.y < -0.05) c.add(dir.clone().multiplyScalar(-cam.position.y / dir.y)); else c.add(dir.clone().setY(0).normalize().multiplyScalar(40))
+    const d = cam.position.distanceTo(c), half = THREE.MathUtils.clamp(d * 0.8, 22, Math.max(site.w, site.d) * 0.6)
+    if (cam.isOrthographicCamera) { c.set(cam.position.x, 0, cam.position.z) }
+    // snap to texels so shadows don't crawl as the camera moves
+    const texel = (2 * half) / 4096; c.x = Math.round(c.x / texel) * texel; c.z = Math.round(c.z / texel) * texel
+    sun.target.position.copy(c); sun.position.copy(c).addScaledVector(SUN_DIR, 400)
+    Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 1, far: 900 }); sun.shadow.camera.updateProjectionMatrix()
+    return { half, texelCm: texel * 100 }
+  }
+
+  /** Put a compiled plan in the scene. paths become one merged ribbon mesh; parts batch by kind. */
+  function load(compiled, atlas, { mode = 'full', images = {}, crowdFactory, crowdOpts = {} } = {}) {
+    if (world) { scene.remove(world); world.traverse((o) => { o.geometry?.dispose?.() }) }
+    site = compiled.site; world = new THREE.Group()
+    const M = makeMaterials(atlas, images)
+    const fogFar = Math.max(400, Math.max(site.w, site.d) * 2.6); persp.far = Math.max(4000, Math.max(site.w, site.d) * 3); persp.updateProjectionMatrix(); scene.fog = new THREE.Fog(sky, fogFar * 0.35, fogFar); fogBase = [fogFar * 0.35, fogFar]
+    // ground
+    const g = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(site.w, site.d) * 6, Math.max(site.w, site.d) * 6), new THREE.MeshStandardMaterial({ color: mode === 'full' ? 0x5f7f45 : 0xc9cdb8, roughness: 1 }))
+    g.rotation.x = -Math.PI / 2; g.receiveShadow = true; world.add(g)
+    world.add(pathMesh(compiled.paths, mode))
+    const S = build(compiled.parts, M, { override: mode === 'full' ? null : (p) => (p.prim === 'plane' ? null : p.mat === 'flat' ? 'flat' : 'matte') })
+    world.add(S.group)
+    if (mode !== 'full') world.add(zoneMesh(compiled))
+    crowd = null
+    if (mode === 'full' && compiled.spots.length && crowdFactory) { crowd = crowdFactory(compiled.spots, { seed: 7, ...crowdOpts }); world.add(crowd.group) }
+    scene.add(world)
+    return { batches: S.batches.length, update: S.update }
+  }
+
+  function pathMesh(paths, mode) {
+    const pos = [], col = [], idx = []; const c = new THREE.Color()
+    let layer = 0
+    for (const p of paths.values()) {
+      c.set(p.it.aisle ? 0xc7b48f : mode === 'full' ? 0xb8a88a : 0xc9a46a); const y = 0.02 + (layer++ % 4) * 0.004
+      // each segment is its own quad (so a tight bend can't fold the ribbon inside out); a disc fills each joint that turns
+      const S = p.S, hw = p.width / 2
+      const quad = (a, b) => { const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz); if (L < 1e-6) return; const nx = -dz / L * hw, nz = dx / L * hw, i = pos.length / 3
+        pos.push(a.x + nx, y, a.z + nz, a.x - nx, y, a.z - nz, b.x + nx, y, b.z + nz, b.x - nx, y, b.z - nz); for (let k = 0; k < 4; k++) col.push(c.r, c.g, c.b)
+        idx.push(i, i + 2, i + 1, i + 1, i + 2, i + 3) }
+      for (let i = 0; i < S.length - 1; i++) quad(S[i], S[i + 1])
+      const disc = (s) => { const b0 = pos.length / 3; pos.push(s.x, y, s.z); col.push(c.r, c.g, c.b); for (let a = 0; a <= 20; a++) { const t = a / 20 * Math.PI * 2; pos.push(s.x + Math.cos(t) * hw, y, s.z + Math.sin(t) * hw); col.push(c.r, c.g, c.b); if (a) idx.push(b0, b0 + a + 1, b0 + a) } }
+      for (let i = 1; i < S.length - 1; i++) { const a = S[i - 1], b = S[i], d = S[i + 1]; const t1 = Math.atan2(b.z - a.z, b.x - a.x), t2 = Math.atan2(d.z - b.z, d.x - b.x); let dt = Math.abs(t2 - t1); if (dt > Math.PI) dt = 2 * Math.PI - dt; if (dt > 0.01) disc(b) }
+      disc(S[0]); disc(S[S.length - 1])
+    }
+    // every triangle faces up
+    for (let i = 0; i < idx.length; i += 3) { const [a, b, d] = [idx[i], idx[i + 1], idx[i + 2]]; const ux = pos[b * 3] - pos[a * 3], uz = pos[b * 3 + 2] - pos[a * 3 + 2], vx = pos[d * 3] - pos[a * 3], vz = pos[d * 3 + 2] - pos[a * 3 + 2]; if (uz * vx - ux * vz < 0) { idx[i + 1] = d; idx[i + 2] = b } }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(idx); geo.computeVertexNormals()
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); m.receiveShadow = true; return m
+  }
+  function zoneMesh(compiled) {
+    const grp = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: 0x7f9bd1, transparent: true, opacity: 0.35, depthWrite: false })
+    for (const r of compiled.items.values()) if (r.kind === 'crowd_zone') {
+      const z = r.it.zone, poly = z.poly || [[-z.w / 2, -z.d / 2], [z.w / 2, -z.d / 2], [z.w / 2, z.d / 2], [-z.w / 2, z.d / 2]].map(([x, zz]) => { const c = Math.cos(z.yaw || 0), s = Math.sin(z.yaw || 0); return [z.at[0] + x * c + zz * s, z.at[1] - x * s + zz * c] })
+      const sh = new THREE.Shape(poly.map(([x, zz]) => new THREE.Vector2(x, -zz))); const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), mat); m.rotation.x = -Math.PI / 2; m.position.y = 0.06; grp.add(m)
+    }
+    return grp
+  }
+
+  /** Orbit / eye cameras: pos, look, fov. Plan: straight down, orthographic, no fog. */
+  function setCamera(c) {
+    if (c.plan) {
+      view = 'plan'; const asp = W / H, half = c.half || Math.max(site.d / 2, site.w / 2 / asp) * 1.04   // fit the whole site, letterboxed
+      Object.assign(ortho, { left: -half * asp, right: half * asp, top: half, bottom: -half }); ortho.far = Math.max(2000, Math.max(site.w, site.d) * 2); ortho.position.set(c.at?.[0] ?? 0, 500, c.at?.[1] ?? 0); ortho.up.set(0, 0, -1); ortho.lookAt(c.at?.[0] ?? 0, 0, c.at?.[1] ?? 0); ortho.updateProjectionMatrix()
+      return ortho
+    }
+    view = 'orbit'; const away = Math.hypot(c.pos[0], c.pos[2]); persp.far = Math.max(4000, away + Math.max(site.w, site.d) * 3); persp.position.set(...c.pos); persp.fov = c.fov || 45; persp.updateProjectionMatrix()
+    // straight up or down: lookAt's up vector is parallel to the view, so pick another (no NaN in the matrix)
+    const d = new THREE.Vector3(...c.look).sub(persp.position).normalize(); persp.up.set(...(Math.abs(d.y) > 0.999 ? [0, 0, -1] : [0, 1, 0]))
+    persp.lookAt(new THREE.Vector3(...c.look)); return persp
+  }
+  function render(c, t = 10, hype = 0) {
+    const cam = setCamera(c); const fogKeep = scene.fog; if (view === 'plan') scene.fog = null
+    // fog is measured from the site, not the camera: a camera far outside still sees the site, small
+    const away = Math.hypot(cam.position.x, cam.position.z), base = fogBase; if (scene.fog && base) { scene.fog.near = Math.max(base[0], away - Math.max(site.w, site.d)); scene.fog.far = Math.max(base[1], away + Math.max(site.w, site.d) * 2) }
+    const sh = fitShadow(cam)
+    const t0 = performance.now(); crowd?.update(t, hype, cam); const crowdMs = performance.now() - t0
+    renderer.info.reset(); renderer.render(scene, cam); scene.fog = fogKeep
+    return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, crowdMs: +crowdMs.toFixed(2), shadowTexelCm: +sh.texelCm.toFixed(1), crowd: crowd?.stats?.() }
+  }
+  /** Where a world point lands on screen (for labels). */
+  function project(x, y, z, c) { const cam = setCamera(c); const v = new THREE.Vector3(x, y, z).project(cam); return [Math.round((v.x + 1) / 2 * W), Math.round((1 - v.y) / 2 * H), v.z < 1] }
+  function census() {
+    let meshes = 0, instances = 0; const mats = new Set(), texs = new Set()
+    scene.traverse((o) => { if (!o.isMesh) return; meshes++; if (o.isInstancedMesh) instances += o.count; (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { mats.add(m.uuid); if (m.map) texs.add(m.map.uuid) }) })
+    return { meshes, instances, materials: mats.size, textures: texs.size, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null }
+  }
+  return { renderer, scene, load, render, project, census, setCamera, get world() { return world }, get crowd() { return crowd } }
+}

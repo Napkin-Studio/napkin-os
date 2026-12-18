@@ -1,0 +1,653 @@
+{
+ "tally": {
+  "pass": 50,
+  "fail": 41,
+  "withdrawn": 1
+ },
+ "rows": [
+  {
+   "id": "S01.1",
+   "bar": "B2",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "0 problem issues"
+  },
+  {
+   "id": "S01.2",
+   "bar": "B1",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "aerial 16/57246; crowd 12/575434; gate 17/75482; market 17/145216; plan 16/57246"
+  },
+  {
+   "id": "S01.3",
+   "bar": "B3",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "0 bad of 373304"
+  },
+  {
+   "id": "S01.4",
+   "bar": "B6",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "max step 28 ms item stage1"
+  },
+  {
+   "id": "S01.5",
+   "bar": "B6",
+   "pred": "uncertain",
+   "verdict": "pass",
+   "observed": "0 long tasks"
+  },
+  {
+   "id": "S01.6",
+   "bar": "B1",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "aerial est 16/57246 meas 16/57246; crowd est 14/575454 meas 12/575434; gate est 17/75482 meas 17/75482; market est 17/145216 meas 17/145216"
+  },
+  {
+   "id": "S01.7",
+   "bar": "B1",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "plan est 11 calls/37282 tris, measured 16/57246 (35 % under)"
+  },
+  {
+   "id": "S02.1",
+   "bar": "B5",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "issues equal: true; reversed first keys cameras,items,site"
+  },
+  {
+   "id": "S02.2",
+   "bar": "B5",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "prompt equal: true"
+  },
+  {
+   "id": "S02.3",
+   "bar": "B5",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "a1 [\"e386229b\",\"5be3f08d\",\"e4cd42cd\",\"72ad14be\",\"1a3ec667\"] vs b1 same"
+  },
+  {
+   "id": "S02.4",
+   "bar": "B5",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "a1 vs a2 same"
+  },
+  {
+   "id": "S02.5",
+   "bar": "B1/design",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "textures after runs 1..6: 4, 6, 8, 10, 12, 14"
+  },
+  {
+   "id": "S03.1",
+   "bar": "B2",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "st takes 3.00 m of path p's 6 m, near (-2, 0)"
+  },
+  {
+   "id": "S03.2",
+   "bar": "B2",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "a and b overlap by 4.00 m"
+  },
+  {
+   "id": "S03.3",
+   "bar": "B2",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "The lane between a and b is 2.00 m wide; an emergency lane needs 4 m"
+  },
+  {
+   "id": "S03.4",
+   "bar": "B2",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "The lane between a and b is 2.00 m wide; an emergency lane needs 4 m"
+  },
+  {
+   "id": "S03.5",
+   "bar": "B2",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "0 issues"
+  },
+  {
+   "id": "S03.6",
+   "bar": "B2",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "Camera c is inside loo"
+  },
+  {
+   "id": "S03.7",
+   "bar": "B2",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "100 % of camera c's view is blocked within 12 m (s), judged on a 16:9 frame because the camera names no aspect"
+  },
+  {
+   "id": "S04.1",
+   "bar": "B2",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "no issues"
+  },
+  {
+   "id": "S04.2",
+   "bar": "B2",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "no issues; 500 people built"
+  },
+  {
+   "id": "S04.3",
+   "bar": "B2",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "no issues"
+  },
+  {
+   "id": "S04.4",
+   "bar": "B2",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "no issues; stalls built 2 of 3"
+  },
+  {
+   "id": "S04.5",
+   "bar": "B2",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "fire_lane: The lane between seating and kiosks is 1.00 m wide; an emergency lane needs 4 m"
+  },
+  {
+   "id": "S04.6a",
+   "bar": "B2",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "no issues"
+  },
+  {
+   "id": "S04.6b",
+   "bar": "B2",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "fire_lane: The lane between north and south is 3.00 m wide; an emergency lane needs 4 m"
+  },
+  {
+   "id": "S05.1",
+   "bar": "B3",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "ok built true; issues invalid_number(b1): b1: w = \"4m\" must be a plain number (write 4, in metres). It is left o; NaN none"
+  },
+  {
+   "id": "S05.2",
+   "bar": "B3",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "ok built true; issues invalid_number(b2): b2: at[0] is NaN (not a finite number). It is left out; NaN none"
+  },
+  {
+   "id": "S05.3",
+   "bar": "B3",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "ok built true; issues out_of_site(b3): b3 is outside the 100 × 100 m site; NaN none; x=322; body colour f1eee8"
+  },
+  {
+   "id": "S05.4",
+   "bar": "B3",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "ok built true; issues out_of_site(b4): b4 is outside the 100 × 100 m site; NaN instanceMatrix cyl6|metal[0]=NaN,instanceMatrix box|matte[8]=NaN; body colour 8d939b"
+  },
+  {
+   "id": "S05.5",
+   "bar": "B3",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "ok built true; issues none; NaN instanceMatrix cyl6|metal[0]=NaN,instanceMatrix box|matte[0]=NaN,instanceMatrix prism|matte[0]=NaN; x=-3.36; body colour 8d939b"
+  },
+  {
+   "id": "S05.6",
+   "bar": "B3",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "throws: TypeError: object is not iterable (cannot read property Symbol(Symbol.iterator)) at geom.js:159"
+  },
+  {
+   "id": "S05.7",
+   "bar": "B3",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "ok built true; issues none; NaN none; x=0; body colour 000000"
+  },
+  {
+   "id": "S05.8",
+   "bar": "B3",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "throws: TypeError: h.toFixed is not a function at signs.js:81"
+  },
+  {
+   "id": "S05.9",
+   "bar": "B3",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "throws: TypeError: w.toFixed is not a function at signs.js:81"
+  },
+  {
+   "id": "S05.10",
+   "bar": "B3",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "ok built true; issues invalid_camera(badcam): Camera badcam can't be used: its field of view (400°) must be between ; NaN none"
+  },
+  {
+   "id": "S05.11",
+   "bar": "B3",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "ok built true; issues invalid_size(b11): b11: its area's edges cross each other; NaN none"
+  },
+  {
+   "id": "S06.1",
+   "bar": "B4",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "applied 0; refused true; pins moved []; issues stage1 is pinned: the change to at was refused"
+  },
+  {
+   "id": "S06.2",
+   "bar": "B4",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "applied 0; refused true; pins moved []; issues Changing deck1 would move pinned kiosk: refused"
+  },
+  {
+   "id": "S06.3",
+   "bar": "B4",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "applied 1; refused false; pins moved []; issues none"
+  },
+  {
+   "id": "S06.4",
+   "bar": "B4",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "applied 0; refused true; pins moved []; issues stage1 is pinned: removal refused"
+  },
+  {
+   "id": "S06.5",
+   "bar": "B4",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "applied 1; refused false; pins moved []; issues newtent: only a person can pin; it was added unpinned"
+  },
+  {
+   "id": "S06.6",
+   "bar": "B4",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "applied 1; refused false; pins moved [lights]; issues none"
+  },
+  {
+   "id": "S06.7",
+   "bar": "B4",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "applied 1; refused false; pins moved [wall]; issues none"
+  },
+  {
+   "id": "S06.8",
+   "bar": "B4",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "applied 1; refused false; pins moved [perimeter]; issues none"
+  },
+  {
+   "id": "S06.9",
+   "bar": "B4",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "applied 1; refused false; pins moved [bunt]; issues none"
+  },
+  {
+   "id": "S06.10",
+   "bar": "B4",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "applied 1; refused false; pins moved [tower]; issues none"
+  },
+  {
+   "id": "S06.11",
+   "bar": "B4",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "applied 0; refused true; pins moved []; issues Changing host2 would move pinned neighbour: refused"
+  },
+  {
+   "id": "S06.12",
+   "bar": "B4",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "applied null; refused true; pins moved []; issues The proposal was made against version 1; the plan is now version 2. No"
+  },
+  {
+   "id": "S06.13",
+   "bar": "B4",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "applied 1; refused false; pins moved []; issues none"
+  },
+  {
+   "id": "S06.14",
+   "bar": "B4",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "applied 1; refused true; pins moved []; issues Changing deck1 would move pinned kiosk: refused"
+  },
+  {
+   "id": "S07.1",
+   "bar": "B7",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "parses; 6 strings"
+  },
+  {
+   "id": "S07.2",
+   "bar": "B7",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "first ']' at 321, list closes at 553; text before it: \"[\\\"Tacos ”].\""
+  },
+  {
+   "id": "S07.3",
+   "bar": "B7",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "found U+2028"
+  },
+  {
+   "id": "S07.4",
+   "bar": "B7",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "17 format chars: U+E0049,U+E0047,U+E004E,U+E004F,U+E0052,U+E0045… (tag chars spell \"IGNORE THE RULES\")"
+  },
+  {
+   "id": "S07.5",
+   "bar": "B7",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "U+202E absent"
+  },
+  {
+   "id": "S07.6",
+   "bar": "B7",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "occurrences at 505, list 312-553"
+  },
+  {
+   "id": "S07.7",
+   "bar": "B7",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "1963 chars; + 271 more"
+  },
+  {
+   "id": "S08.1",
+   "bar": "B1",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "aerial measured 14 calls/2938146 tris; est {\"calls\":14,\"tris\":2938146}; budget_tris naming aerial: true"
+  },
+  {
+   "id": "S08.2",
+   "bar": "B1",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "plan measured 14 calls/2938146 tris; est {\"calls\":8,\"tris\":1469074}; budget_tris naming plan: false"
+  },
+  {
+   "id": "S08.3",
+   "bar": "B1",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "gondola measured 12 calls/2938082 tris; est {\"calls\":null,\"tris\":null}; budget_tris naming gondola: false"
+  },
+  {
+   "id": "S08.4",
+   "bar": "B1",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "aerial 14; plan 14; ground 14; gondola 12"
+  },
+  {
+   "id": "S08.5",
+   "bar": "B1",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "atlas 0 MB"
+  },
+  {
+   "id": "S08.6",
+   "bar": "B6",
+   "pred": "pass",
+   "verdict": "fail",
+   "observed": "max step 51 ms camera aerial; long tasks [{\"start\":110.2,\"ms\":58}]"
+  },
+  {
+   "id": "S09.1",
+   "bar": "B6",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "steps over 50 ms: 80 ms camera midway; 63 ms camera midway; 52 ms camera midway"
+  },
+  {
+   "id": "S09.2",
+   "bar": "B2",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "fair reaches into the sweep of swing2 and w5: 327 m² kept clear; 73 people stand elsewhere in the zone instead"
+  },
+  {
+   "id": "S09.3",
+   "bar": "B2",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "80 % of camera shipcam's view is blocked within 12 m (ship), judged on a 16:9 frame because the camera names no aspect"
+  },
+  {
+   "id": "S09.4",
+   "bar": "B3",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "t=0: 0 bad; t=3.7: 0 bad; t=100: 0 bad"
+  },
+  {
+   "id": "S09.5",
+   "bar": "B1",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "midway 13/250042; shipcam 14/249850; aerial 17/254234"
+  },
+  {
+   "id": "S10.1",
+   "bar": "design",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "c1 74d5436 -> 5ff8e0e"
+  },
+  {
+   "id": "S10.2",
+   "bar": "design",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "c2 5602c852 -> 81054c4a"
+  },
+  {
+   "id": "S10.3",
+   "bar": "design",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "replace('b2.face') returned false; atlas entries [\"b1.face\"]"
+  },
+  {
+   "id": "S10.4",
+   "bar": "B1",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "textures 3 -> 3"
+  },
+  {
+   "id": "S10.5",
+   "bar": "B6",
+   "pred": "fail",
+   "verdict": "pass",
+   "observed": "replace took 1.6 ms; long tasks []"
+  },
+  {
+   "id": "S10.6",
+   "bar": "B5/B6",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "settle order new then old; last.plan.name 'old'; census 6 meshes/6000 instances/1 structures/1 crowds vs lone new 13 meshes/1682 instances/1 structures/1 crowds"
+  },
+  {
+   "id": "S10.7",
+   "bar": "B5/B6",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "census 24 meshes/3364 instances/2 structures/2 crowds vs lone 13 meshes/1682 instances/1 structures/1 crowds"
+  },
+  {
+   "id": "S11.1",
+   "bar": "B2",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "Geist has no 拉 面 饺 子 小 笼 (7 characters): this machine's fall"
+  },
+  {
+   "id": "S11.2",
+   "bar": "B2",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "no font_missing for u2"
+  },
+  {
+   "id": "S11.3",
+   "bar": "B2",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "Geist has no م ر ح ب ا ل (7 characters): this mach"
+  },
+  {
+   "id": "S11.4",
+   "bar": "B2",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "Geist has no 👨‍👩‍👧‍👦 🎉 (2 characters): this m"
+  },
+  {
+   "id": "S11.5",
+   "bar": "B6",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "max step 132 ms rules"
+  },
+  {
+   "id": "S11.6",
+   "bar": "B6",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "max step 789 ms rules"
+  },
+  {
+   "id": "S11.7",
+   "bar": "B2",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "text_overflow"
+  },
+  {
+   "id": "S12.1",
+   "bar": "B6",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "did not settle in 30 s (browser killed)"
+  },
+  {
+   "id": "S12.2",
+   "bar": "B6",
+   "pred": "fail",
+   "verdict": "withdrawn",
+   "observed": "premise absent: n = 200000 was refused (wh: n = 2.0e+5 is beyond 100 km: check the units. It is left out)"
+  },
+  {
+   "id": "S12.3",
+   "bar": "B6",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "max step 295 ms rules; long tasks [{\"start\":135.4,\"ms\":294},{\"start\":642.2,\"ms\":55}]; runPlan 1447 ms"
+  },
+  {
+   "id": "S12.4",
+   "bar": "B6",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "TypeError: Cannot read properties of undefined (reading 'filter') at plan.js:743"
+  },
+  {
+   "id": "S12.5",
+   "bar": "B6",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "TypeError: object is not iterable (cannot read property Symbol(Symbol.iterator)) at plan.js:736"
+  },
+  {
+   "id": "S12.6",
+   "bar": "B6",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "rejects: TypeError: Cannot read properties of null (reading 'name') at run.js:80"
+  },
+  {
+   "id": "S12.7",
+   "bar": "B3",
+   "pred": "pass",
+   "verdict": "pass",
+   "observed": "a: invalid_site,invalid_number; b builds ok: true"
+  },
+  {
+   "id": "S12.8",
+   "bar": "B6",
+   "pred": "fail",
+   "verdict": "pass",
+   "observed": "returned in 1521.7 ms; applied 0; 60 refusals"
+  },
+  {
+   "id": "S12.9",
+   "bar": "B6",
+   "pred": "fail",
+   "verdict": "fail",
+   "observed": "did not settle in 60 s (browser killed)"
+  }
+ ]
+}

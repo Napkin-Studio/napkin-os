@@ -1,0 +1,34 @@
+{
+ "S02.4": {
+  "status": "disputed",
+  "reason": "measurement artifact: mem[0] was read after shots, mem[1..2] after builds with no render; renderer.info.memory counts only uploaded geometry (8 -> 0). Supplementary memFair (shots after every build): 8/2/8 over 4 builds, stable."
+ },
+ "S12.4": {
+  "status": "disputed",
+  "reason": "same artifact: the single-build reading had no shot (0 geometries), the race reading had one. Supplementary memFair: single 4/3/5 = race 4/3/5 = race again 4/3/5; scene census 4 meshes."
+ },
+ "S11.6": {
+  "status": "withdrawn",
+  "reason": "premise wrong: a stall_grid prints its names only when it has `sign` (plan.js:252), so my plan had one sign and could never say '+ N more'. Supplementary promptMany with sign: 1978 chars, '+ 236 more', rules first, 'Again:' last: passes."
+ },
+ "S09.16": {
+  "status": "disputed",
+  "reason": "engine follows the contract (CONTRACT-c6.md:92 groups only identical messages; each message names its surface, so none are identical). Filed as a contract finding, not a fail."
+ },
+ "S15.8": {
+  "status": "withdrawn",
+  "reason": "premise wrong: the shot from inside the fence plane (shots/S15-infence.png) shows an open view (the wrap is edge-on), so saying nothing is correct."
+ },
+ "S15.4": {
+  "status": "superseded",
+  "reason": "[cycle-7 adjudication by the engine author] The precondition was that tent openings are not cut in the built geometry. Cycle 7 builds them (prefabs.js tent: four walls, the opening left open). With the opening built, 7.8 % of the frame differs from the same shot with no tent, so the precondition no longer holds. Evidence: r5fix/prof/tentcam.cjs."
+ },
+ "S15.5": {
+  "status": "superseded",
+  "reason": "[cycle-7 adjudication by the engine author] The row's premise (the view is the tent wall, because the opening is not built) no longer holds, so its expectation is moot: a camera looking out through the built opening has a clear view, and saying nothing is correct. What the row was after is tested directly in r5fix/prof/tentcam.cjs. A camera inside the tent facing its back wall or its east wall now gets camera_occluded naming \"tn\" (80 % and 82 %). It used to get nothing, because the host structure was skipped. The fix removed that host skip in occlusion()."
+ },
+ "S11.8": {
+  "status": "contract-corrected",
+  "reason": "[cycle-7 adjudication by the engine author] An issue's id and ids fields are the plan's own keys, carried as JSON strings so the interface can select the item. They are data, not message text. Quoting them would break that lookup (no item is called '\"x\"'). The contract sentence (C6 line 17) is about plan text inside msg and the prompt. CONTRACT-c7 makes that explicit, and adds that no consumer may put id or ids into text or the prompt unquoted. prompt.js reads no issues (grep shows no use)."
+ }
+}

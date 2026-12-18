@@ -1,0 +1,4 @@
+# Geist and Geist Mono are napkin-os fonts/ files; copy them in to view pages (README, "Run the prototype")
+prototype/fonts/
+docs/mockups/fonts/
+node_modules/

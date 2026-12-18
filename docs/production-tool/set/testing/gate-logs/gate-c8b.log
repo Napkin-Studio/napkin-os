@@ -1,0 +1,24 @@
+fuzz:     {"done":1000,"secs":775,"by":{"long":7}}
+fuzz big: {"done":150,"secs":167,"by":{"long":3}}
+round7:   {"pass":85,"withdrawn":4}
+round6:   {"pass":110,"fail":0,"disputed":3,"withdrawn":2,"not run":0,"contract-corrected":1,"superseded":1}
+round5:   pass 107 fail 0 disputed 4
+round4:   {"PASS":106,"DISPUTED":5,"WITHDRAWN":1}
+round3:   92 rows {"pass":91,"withdrawn":1}
+round2:   pass 81
+E1.1       fail     58 % of camera "reel"'s view is blocked within 12 m ("wallL", "wallR"), judged on a 16:9 frame because the camera names no aspect
+E4.7       fail     {"base1":[],"shuf1":[],"shuf2":[],"shuf3":[]}
+E7.6       fail     longest main-thread task 0 ms (runPlan wall 187 ms, compile 61 ms, build 177 ms)
+E12.4      fail     red hull share t=0: 7.0 %, t=2: 9.1 %; camera_occluded on ride_cam (no t input): silent
+round1:
+S1 megafest-40k {"pass":18,"not run":1}
+S2 ribbon-2km {"pass":17,"not run":1,"disputed":1}
+S3 logo-wall-400 {"pass":18,"not run":2,"disputed":2}
+S4 babel-signs {"pass":15,"not run":2,"disputed":2}
+S5 overlap-truth {"pass":28,"not run":2,"disputed":1}
+S6 pretzel-path {"pass":18,"not run":1}
+S7 rides-in-motion {"pass":16,"not run":4}
+S8 camera-hell {"pass":29,"not run":1}
+S9 impossible-brief {"pass":18,"not run":3}
+S10 booth-and-garbage {"pass":31,"not run":2}
+GATE-DONE

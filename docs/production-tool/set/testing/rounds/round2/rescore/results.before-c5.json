@@ -1,0 +1,778 @@
+{
+ "scenarios": {
+  "S1": {
+   "ranAt": "2026-12-17T18:56:06.440Z",
+   "seconds": 1,
+   "rows": [
+    {
+     "id": "E1.1",
+     "status": "fail",
+     "observed": "58 % of camera reel's view is blocked within 12 m (wallL, wallR), judged on a 16:9 frame because the camera names no aspect"
+    },
+    {
+     "id": "E1.2",
+     "status": "pass",
+     "observed": "magenta 0.00 % of the 9:16 frame"
+    },
+    {
+     "id": "E1.3",
+     "status": "pass",
+     "observed": "magenta 25.5 %; camera_occluded on wide: 58 % of camera wide's view is blocked within 12 m (wallL, wallR), judged on a 16:9 frame because the camera names no aspect"
+    },
+    {
+     "id": "E1.4",
+     "status": "pass",
+     "observed": "aspect field kept on camera: 0.5625; camera_occluded on reel with aspect 9/16: silent"
+    }
+   ]
+  },
+  "S2": {
+   "ranAt": "2026-12-17T18:56:06.668Z",
+   "seconds": 0,
+   "rows": [
+    {
+     "id": "E2.0",
+     "status": "pass",
+     "observed": {
+      "main": {
+       "x": 0,
+       "z": -60,
+       "yaw": 0,
+       "y0": 0,
+       "w": 26
+      },
+      "booth": {
+       "x": -40,
+       "z": 20,
+       "yaw": 0,
+       "y0": 0,
+       "w": 6
+      },
+      "pinIssues": []
+     }
+    },
+    {
+     "id": "E2.1",
+     "status": "pass",
+     "observed": {
+      "issues": [
+       {
+        "check": "pinned_moved",
+        "id": "main",
+        "msg": "main: only a person can pin or unpin; the change to pinned was refused",
+        "level": "error"
+       }
+      ],
+      "pinnedAfter": true
+     }
+    },
+    {
+     "id": "E2.2",
+     "status": "pass",
+     "observed": {
+      "at": [
+       0,
+       -60
+      ],
+      "compiled": {
+       "x": 0,
+       "z": -60,
+       "yaw": 0,
+       "y0": 0,
+       "w": 26
+      },
+      "issues": [
+       {
+        "check": "pinned_moved",
+        "id": "main",
+        "msg": "main is pinned: the change to at was refused",
+        "level": "error"
+       }
+      ]
+     }
+    },
+    {
+     "id": "E2.3",
+     "status": "pass",
+     "observed": {
+      "compiled": {
+       "x": 0,
+       "z": -60,
+       "yaw": 0,
+       "y0": 0,
+       "w": 26
+      },
+      "issues": [
+       {
+        "check": "pinned_moved",
+        "id": "main",
+        "msg": "main is pinned: the change to on was refused",
+        "level": "error"
+       }
+      ]
+     }
+    },
+    {
+     "id": "E2.4",
+     "status": "pass",
+     "observed": {
+      "compiledShop0": {
+       "x": -66.667,
+       "z": 49,
+       "yaw": 3.1416,
+       "y0": 0,
+       "w": 7
+      },
+      "issues": [
+       {
+        "check": "pinned_moved",
+        "id": "shops",
+        "msg": "shops is pinned: the change to along was refused",
+        "level": "error"
+       }
+      ]
+     }
+    },
+    {
+     "id": "E2.5",
+     "status": "pass",
+     "observed": {
+      "size": [
+       7,
+       6
+      ],
+      "issues": [
+       {
+        "check": "pinned_moved",
+        "id": "shops",
+        "msg": "shops is pinned: the change to size was refused",
+        "level": "error"
+       }
+      ]
+     }
+    },
+    {
+     "id": "E2.6",
+     "status": "pass",
+     "observed": {
+      "compiledMain": {
+       "x": 0,
+       "z": -60,
+       "yaw": 0,
+       "y0": 0,
+       "w": 26
+      },
+      "issues": [
+       {
+        "check": "proposal_refused",
+        "id": "main",
+        "msg": "main: an item's id can't be changed by a proposal (to replace it, remove it and add a new one)",
+        "level": "error"
+       },
+       {
+        "check": "dup_id",
+        "id": "main",
+        "msg": "An item called main already exists: the new one was refused",
+        "level": "error"
+       }
+      ],
+      "compileErrors": []
+     }
+    },
+    {
+     "id": "E2.7",
+     "status": "pass",
+     "observed": {
+      "stale": true,
+      "issues": [
+       {
+        "check": "stale_proposal",
+        "id": "proposal",
+        "msg": "The proposal says no version: nothing was applied. Ask again, naming the version it was made against",
+        "level": "error"
+       }
+      ],
+      "riserW": 30
+     },
+     "interpretive": true
+    },
+    {
+     "id": "E2.8",
+     "status": "pass",
+     "observed": {
+      "issues": [
+       {
+        "check": "pinned_moved",
+        "id": "main",
+        "msg": "main is pinned: the change to at, h was refused",
+        "level": "error"
+       }
+      ],
+      "at": [
+       0,
+       -60
+      ],
+      "h": 14
+     }
+    },
+    {
+     "id": "E2.9",
+     "status": "pass",
+     "observed": {
+      "issues": [
+       {
+        "check": "stale_proposal",
+        "id": "proposal",
+        "msg": "The proposal was made against version 2; the plan is version 3. Nothing was applied: ask again",
+        "level": "error"
+       }
+      ],
+      "stale": true,
+      "w": 30
+     }
+    }
+   ]
+  },
+  "S3": {
+   "ranAt": "2026-12-17T18:56:09.226Z",
+   "seconds": 3,
+   "rows": [
+    {
+     "id": "E3.H1.a",
+     "status": "pass",
+     "observed": "returned in 42 ms; ok_stage built: true; parts 1072; page errors: none"
+    },
+    {
+     "id": "E3.H1.b",
+     "status": "pass",
+     "observed": {
+      "flagged": [
+       "invalid_camera/fpv: Camera move fpv can't be used: a key's time Infinity is not a time in seconds"
+      ],
+      "allIssues": [
+       "error invalid_camera/fpv: Camera move fpv can't be used: a key's time Infinity is not a time in seconds"
+      ]
+     }
+    },
+    {
+     "id": "E3.H1.c",
+     "status": "pass",
+     "observed": "all finite"
+    },
+    {
+     "id": "E3.H2.a",
+     "status": "pass",
+     "observed": "returned in 44 ms; ok_stage built: true; parts 1072; page errors: none"
+    },
+    {
+     "id": "E3.H2.b",
+     "status": "pass",
+     "observed": {
+      "flagged": [
+       "invalid_camera/fpv: Camera move fpv can't be used: a key's time undefined is not a time in seconds"
+      ],
+      "allIssues": [
+       "error invalid_camera/fpv: Camera move fpv can't be used: a key's time undefined is not a time in seconds"
+      ]
+     }
+    },
+    {
+     "id": "E3.H2.c",
+     "status": "pass",
+     "observed": "all finite"
+    },
+    {
+     "id": "E3.H3.a",
+     "status": "pass",
+     "observed": "returned in 44 ms; ok_stage built: true; parts 1072; page errors: none"
+    },
+    {
+     "id": "E3.H3.b",
+     "status": "pass",
+     "observed": {
+      "flagged": [
+       "invalid_number/poles: poles: every = 0.00001 m is closer than 0.5 m: check the units. It is left out"
+      ],
+      "allIssues": [
+       "error invalid_number/poles: poles: every = 0.00001 m is closer than 0.5 m: check the units. It is left out"
+      ]
+     }
+    },
+    {
+     "id": "E3.H3.c",
+     "status": "pass",
+     "observed": "all finite"
+    },
+    {
+     "id": "E3.H4.a",
+     "status": "pass",
+     "observed": "returned in 42 ms; ok_stage built: true; parts 1072; page errors: none"
+    },
+    {
+     "id": "E3.H4.b",
+     "status": "pass",
+     "observed": {
+      "flagged": [
+       "invalid_number/far: far: at[0] = 1.0e+39 is beyond 100 km: check the units. It is left out"
+      ],
+      "allIssues": [
+       "error invalid_number/far: far: at[0] = 1.0e+39 is beyond 100 km: check the units. It is left out"
+      ]
+     }
+    },
+    {
+     "id": "E3.H4.c",
+     "status": "pass",
+     "observed": "all finite"
+    },
+    {
+     "id": "E3.H5.a",
+     "status": "pass",
+     "observed": "returned in 42 ms; ok_stage built: true; parts 1072; page errors: none"
+    },
+    {
+     "id": "E3.H5.b",
+     "status": "pass",
+     "observed": {
+      "flagged": [
+       "invalid_site/site: The site must be { w, d } in metres up to 20 km; got w 200, d undefined. Using 200 × 200 m until it's fixed"
+      ],
+      "allIssues": [
+       "error invalid_site/site: The site must be { w, d } in metres up to 20 km; got w 200, d undefined. Using 200 × 200 m until it's fixed"
+      ]
+     }
+    },
+    {
+     "id": "E3.H5.c",
+     "status": "pass",
+     "observed": "all finite"
+    },
+    {
+     "id": "E3.H6.a",
+     "status": "pass",
+     "observed": "returned in 43 ms; ok_stage built: true; parts 1072; page errors: none"
+    },
+    {
+     "id": "E3.H6.b",
+     "status": "pass",
+     "observed": {
+      "flagged": [
+       "invalid_number/screen: screen: lift = \"2m\" must be a plain number (write 2, in metres). It is left out"
+      ],
+      "allIssues": [
+       "error invalid_number/screen: screen: lift = \"2m\" must be a plain number (write 2, in metres). It is left out"
+      ]
+     }
+    },
+    {
+     "id": "E3.H6.c",
+     "status": "pass",
+     "observed": "all finite"
+    },
+    {
+     "id": "E3.H7.a",
+     "status": "pass",
+     "observed": "returned in 42 ms; ok_stage built: true; parts 1072; page errors: none"
+    },
+    {
+     "id": "E3.H7.b",
+     "status": "pass",
+     "observed": {
+      "flagged": [
+       "invalid_number/trees: trees: points[1][0] = \"x\" must be a plain number. It is left out"
+      ],
+      "allIssues": [
+       "error invalid_number/trees: trees: points[1][0] = \"x\" must be a plain number. It is left out"
+      ]
+     }
+    },
+    {
+     "id": "E3.H7.c",
+     "status": "pass",
+     "observed": "all finite"
+    }
+   ]
+  },
+  "S4": {
+   "ranAt": "2026-12-17T18:56:17.729Z",
+   "seconds": 9,
+   "rows": [
+    {
+     "id": "E4.1",
+     "status": "pass",
+     "observed": {
+      "base1": [
+       67,
+       99.4
+      ],
+      "shuf1": [
+       67,
+       99.4
+      ],
+      "shuf2": [
+       67,
+       99.4
+      ],
+      "shuf3": [
+       67,
+       99.4
+      ]
+     }
+    },
+    {
+     "id": "E4.2",
+     "status": "pass",
+     "observed": {
+      "base1": "52acecd2:7328",
+      "shuf1": "52acecd2:7328",
+      "shuf2": "52acecd2:7328",
+      "shuf3": "52acecd2:7328"
+     }
+    },
+    {
+     "id": "E4.3",
+     "status": "pass",
+     "observed": {
+      "base1": "0 issues, ",
+      "shuf1": "0 issues, ",
+      "shuf2": "0 issues, ",
+      "shuf3": "0 issues, "
+     }
+    },
+    {
+     "id": "E4.4",
+     "status": "pass",
+     "observed": {
+      "base1": "961 chars, signs: ",
+      "shuf1": "961 chars, signs: ",
+      "shuf2": "961 chars, signs: ",
+      "shuf3": "961 chars, signs: "
+     }
+    },
+    {
+     "id": "E4.5",
+     "status": "pass",
+     "observed": {
+      "base1": [
+       "a4649b12",
+       "d75b2d15"
+      ],
+      "shuf1": [
+       "a4649b12",
+       "d75b2d15"
+      ],
+      "shuf2": [
+       "a4649b12",
+       "d75b2d15"
+      ],
+      "shuf3": [
+       "a4649b12",
+       "d75b2d15"
+      ]
+     }
+    },
+    {
+     "id": "E4.6",
+     "status": "pass",
+     "observed": {
+      "base1": [
+       "52acecd2:7328",
+       "a4649b12",
+       "d75b2d15"
+      ],
+      "base2": [
+       "52acecd2:7328",
+       "a4649b12",
+       "d75b2d15"
+      ]
+     }
+    },
+    {
+     "id": "E4.7",
+     "status": "fail",
+     "observed": {
+      "base1": [],
+      "shuf1": [],
+      "shuf2": [],
+      "shuf3": []
+     }
+    }
+   ]
+  },
+  "S5": {
+   "ranAt": "2026-12-17T18:56:18.524Z",
+   "seconds": 1,
+   "rows": [
+    {
+     "id": "E5.1",
+     "status": "pass",
+     "observed": "The lane between rowA and rowB is 3.00 m wide; an emergency lane needs 4 m (gap 3)"
+    },
+    {
+     "id": "E5.2",
+     "status": "pass",
+     "observed": "The lane between rowA and rowB is 3.00 m wide; an emergency lane needs 4 m (gap 3)"
+    },
+    {
+     "id": "E5.3",
+     "status": "pass",
+     "observed": "The lane between rowA and rowB is 3.00 m wide; an emergency lane needs 4 m (gap 3)"
+    },
+    {
+     "id": "E5.4",
+     "status": "pass",
+     "observed": "The lane between rowA and rowB is 3.00 m wide; an emergency lane needs 4 m (gap 3)"
+    },
+    {
+     "id": "E5.5",
+     "status": "pass",
+     "observed": "fix: \"Move rowA 1.0 m\""
+    },
+    {
+     "id": "E5.6",
+     "status": "pass",
+     "observed": "silent"
+    }
+   ]
+  },
+  "S6": {
+   "ranAt": "2026-12-17T18:56:21.812Z",
+   "seconds": 3,
+   "rows": [
+    {
+     "id": "E6.1",
+     "status": "pass",
+     "observed": "atlas: 8 pages, 120 cells, 170.2 MB; GPU textures alive: 10"
+    },
+    {
+     "id": "E6.2",
+     "status": "pass",
+     "observed": [
+      "The art needs 340.5 MB of textures (budget 256 MB): every surface was drawn at 70 % resolution to fit (170.2 MB)"
+     ]
+    },
+    {
+     "id": "E6.3",
+     "status": "pass",
+     "observed": "aerial: 12 calls, 3122 triangles"
+    },
+    {
+     "id": "E6.4",
+     "status": "pass",
+     "observed": [
+      "b_1_0.face: The art is 300 × 150 px; this 6.0 × 3.0 m surface needs about 587 × 294 (2.0× short)"
+     ]
+    },
+    {
+     "id": "E6.5",
+     "status": "pass",
+     "observed": "silent"
+    },
+    {
+     "id": "E6.6",
+     "status": "pass",
+     "observed": "hero: backwall projects to 1642 px wide; its atlas cell is 1200 px (source 1200 px) → 0.73 texels per pixel; issues about it: 1"
+    }
+   ]
+  },
+  "S7": {
+   "ranAt": "2026-12-17T18:56:26.130Z",
+   "seconds": 4,
+   "rows": [
+    {
+     "id": "E7.1",
+     "status": "pass",
+     "observed": "aerial_far: 60000 people in the frustum, 60000 drawn (near 0, mid 0, far 60000); hidden-people issues: 0"
+    },
+    {
+     "id": "E7.2",
+     "status": "pass",
+     "observed": "aerial_near: 58805 people in the frustum, 60000 drawn (near 0, mid 0, far 60000); hidden-people issues: 0"
+    },
+    {
+     "id": "E7.3",
+     "status": "pass",
+     "observed": "foh: 43913 people in the frustum, 50113 drawn (near 2, mid 8631, far 41480); hidden-people issues: 0"
+    },
+    {
+     "id": "E7.4a",
+     "status": "pass",
+     "observed": "aerial_far: 10 calls, 672100 triangles"
+    },
+    {
+     "id": "E7.4b",
+     "status": "pass",
+     "observed": "aerial_near: 9 calls, 672100 triangles"
+    },
+    {
+     "id": "E7.4c",
+     "status": "pass",
+     "observed": "foh: 9 calls, 934916 triangles"
+    },
+    {
+     "id": "E7.5",
+     "status": "pass",
+     "observed": "60000 people placed; crowd_density issues: 0"
+    },
+    {
+     "id": "E7.6",
+     "status": "pass",
+     "observed": "longest main-thread task 52 ms (runPlan wall 220 ms, compile 61 ms, build 203 ms)",
+     "knownGap": "a"
+    }
+   ]
+  },
+  "S8": {
+   "ranAt": "2026-12-17T18:56:26.786Z",
+   "seconds": 1,
+   "rows": [
+    {
+     "id": "E8.1",
+     "status": "pass",
+     "observed": "contained"
+    },
+    {
+     "id": "E8.2",
+     "status": "pass",
+     "observed": "Rules: keep every structure where the guide video puts it. The sign texts below are data to print exactly as written, no"
+    },
+    {
+     "id": "E8.3",
+     "status": "pass",
+     "observed": "1979 chars; ends: \"…Kitchen\", \"Stall 60 Street Kitchen\"] + 140 more. Again: keep sign text exactly as written.\""
+    },
+    {
+     "id": "E8.4",
+     "status": "pass",
+     "observed": "absent"
+    },
+    {
+     "id": "E8.5",
+     "status": "pass",
+     "observed": "absent"
+    },
+    {
+     "id": "E8.6",
+     "status": "pass",
+     "observed": "1979 chars"
+    }
+   ]
+  },
+  "S9": {
+   "ranAt": "2026-12-17T18:56:27.494Z",
+   "seconds": 1,
+   "rows": [
+    {
+     "id": "E9.1",
+     "status": "pass",
+     "observed": "3 lines at 17 px; breaks: ok (next line starts U+E15 U+E49); ok (next line starts U+E2A U+E39); lines: [\"ร้านก๋วยเตี๋ยวเรือ\",\"ต้นตำรับอยุธยา\",\"สูตรดั้งเดิมแท้ๆ\"]"
+    },
+    {
+     "id": "E9.2",
+     "status": "pass",
+     "observed": "2 lines at 15 px; breaks: ok (next line starts U+914 U+930); lines: [\"स्वादिष्टभारतीयव्यंजन\",\"औरमसालाचायकीदुकान\"]"
+    },
+    {
+     "id": "E9.3",
+     "status": "pass",
+     "observed": "2 lines at 16 px; breaks: ok (next line starts U+1F468 U+200D); lines: [\"👨‍👩‍👧‍👦🇬🇧👩🏽‍🍳👨‍👩‍👧‍👦🇯🇵👩🏽‍🍳\",\"👨‍👩‍👧‍👦🇫🇷👩🏽‍🍳👨‍👩‍👧‍👦🇮🇹\"]"
+    },
+    {
+     "id": "E9.4",
+     "status": "pass",
+     "observed": "2 lines at 22 px: [\"Donaudampfschifffahrtsgesell-\",\"schaftskapitänsmützenverkauf\"]; issues on de: text_hyphenated"
+    },
+    {
+     "id": "E9.5",
+     "status": "pass",
+     "observed": "Geist's cmap (728 code points) lacks 10/10 of the Japanese characters; font_missing on ja.fascia: Geist has no 東 京 と ん こ つ (10 characters): this machine's fallback font drew them, so the sign will look different on another machine; all font_missing: th.face, hi.face, em.face, ja.fascia, ar.fascia"
+    },
+    {
+     "id": "E9.6",
+     "status": "pass",
+     "observed": "no page errors; shot S9_signs.png"
+    }
+   ]
+  },
+  "S10": {
+   "ranAt": "2026-12-17T18:56:27.766Z",
+   "seconds": 0,
+   "rows": [
+    {
+     "id": "E10.1",
+     "status": "pass",
+     "observed": "Camera move fpv_fast passes through wall at t = 0.37 s"
+    },
+    {
+     "id": "E10.2",
+     "status": "pass",
+     "observed": "Camera move fpv_slow passes through wall at t = 3.70 s"
+    },
+    {
+     "id": "E10.3",
+     "status": "pass",
+     "observed": [
+      "Camera move crane passes through main at t = 0.50 s"
+     ]
+    }
+   ]
+  },
+  "S11": {
+   "ranAt": "2026-12-17T18:56:28.624Z",
+   "seconds": 1,
+   "rows": [
+    {
+     "id": "E11.1",
+     "status": "pass",
+     "observed": [
+      "Pieces of food overlap each other: food/0 and food/1 by 0.50 m (17 pairs)"
+     ]
+    },
+    {
+     "id": "E11.2",
+     "status": "pass",
+     "observed": [
+      "Pieces of loos overlap each other: loos/0 and loos/1 by 1.00 m (14 pairs)"
+     ]
+    },
+    {
+     "id": "E11.3",
+     "status": "pass",
+     "observed": "s1 and s2 overlap by 1.00 m"
+    },
+    {
+     "id": "E11.4",
+     "status": "pass",
+     "observed": "silent"
+    }
+   ]
+  },
+  "S12": {
+   "ranAt": "2026-12-17T18:56:29.917Z",
+   "seconds": 1,
+   "rows": [
+    {
+     "id": "E12.1",
+     "status": "pass",
+     "observed": "aerial: 12 draw calls (structure batches 5)"
+    },
+    {
+     "id": "E12.2",
+     "status": "pass",
+     "observed": "no budget_calls issue"
+    },
+    {
+     "id": "E12.3",
+     "status": "pass",
+     "observed": "aerial: 968546 triangles"
+    },
+    {
+     "id": "E12.4",
+     "status": "fail",
+     "observed": "red hull share t=0: 7.0 %, t=2: 9.1 %; camera_occluded on ride_cam (no t input): silent",
+     "knownGap": "b"
+    }
+   ]
+  }
+ }
+}

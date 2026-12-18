@@ -1,0 +1,191 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<title>crowd test</title>
+<style>body{margin:0;background:#000}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js"}}</script>
+</head><body><canvas id="gl" width="1280" height="720"></canvas>
+<script type="module">
+// Test bed for engine/crowd.js. Query: ?n=12000 (or 40000) &shadows=1
+// Exposes window.shoot(cam, {t, hype, levels}) and window.timing() for crowdtest.cjs.
+import * as THREE from 'three'
+import { createCrowd } from './crowd.js'
+import { crowd as oldCrowd } from '../kit.js'
+
+const q = new URLSearchParams(location.search)
+const N = +(q.get('n') || 12000)
+const SHADOWS = q.get('shadows') !== '0'
+const W = 1280, H = 720
+
+// ── renderer, lights, ground, a stage ──
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gl'), antialias: true, preserveDrawingBuffer: true })
+renderer.setSize(W, H, false)
+renderer.shadowMap.enabled = SHADOWS
+renderer.shadowMap.type = THREE.PCFSoftShadowMap
+const scene = new THREE.Scene()
+scene.background = new THREE.Color(0xa9c3d9)
+scene.add(new THREE.HemisphereLight(0xdfe8f2, 0x5a5348, 1.1))
+const sun = new THREE.DirectionalLight(0xffe2c0, 2.4)
+sun.position.set(-120, 140, 90); sun.castShadow = SHADOWS
+sun.shadow.mapSize.set(4096, 4096)
+Object.assign(sun.shadow.camera, { left: -170, right: 170, top: 130, bottom: -130, far: 500 })
+scene.add(sun)
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 500), new THREE.MeshStandardMaterial({ color: 0x6f7d5a, roughness: 1 }))
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground)
+const stage = new THREE.Mesh(new THREE.BoxGeometry(30, 1.6, 12), new THREE.MeshStandardMaterial({ color: 0x2b2e35 }))
+stage.position.set(0, 0.8, -86); stage.castShadow = stage.receiveShadow = true; scene.add(stage)
+const wall = new THREE.Mesh(new THREE.BoxGeometry(30, 12, 0.6), new THREE.MeshStandardMaterial({ color: 0x15171b }))
+wall.position.set(0, 7.6, -92); wall.castShadow = true; scene.add(wall)
+// a site boundary, 300 x 220
+const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(300, 0.01, 220)), new THREE.LineBasicMaterial({ color: 0xffffff }))
+edge.position.y = 0.05; scene.add(edge)
+
+// ── the people ──
+function makeSpots(n, seed = 11) {
+  let s = seed
+  const R = () => { s = (s * 16807) % 2147483647; return s / 2147483647 }
+  const spots = []
+  const faceTo = (x, z, tx, tz) => Math.atan2(tx - x, tz - z)
+  const big = n > 20000
+  // 1. dense block of 7000 facing the stage at (0, -80): 70 x 48 m, fans at the front
+  {
+    const cols = 120, rows = 7000 / cols
+    for (let i = 0; i < 7000; i++) {
+      const c = i % cols, r = Math.floor(i / cols)
+      const x = -35 + (c + 0.5) * (70 / cols) + (R() - 0.5) * 0.35
+      const z = -68 + (r + 0.5) * (48 / rows) + (R() - 0.5) * 0.35
+      spots.push({ x, z, face: faceTo(x, z, 0, -80), kind: z < -52 ? 'fan' : 'stand', appear: R() * 3 })
+    }
+  }
+  // 2. queues: lines of 25 behind 8 bars at x = 60..130, z = 30
+  {
+    const total = big ? 1200 : 400, lines = 8, per = Math.ceil(total / lines)
+    for (let l = 0, k = 0; l < lines; l++) {
+      const bx = 60 + l * 10
+      for (let i = 0; i < per && k < total; i++, k++) {
+        const lane = Math.floor(i / 25), along = i % 25
+        // lanes of 25 side by side, 0.7 m apart, everyone facing the bar (-z)
+        spots.push({ x: bx + lane * 1.3 + (R() - 0.5) * 0.15, z: 30 + along * 0.7, face: Math.PI, kind: 'queue', appear: 0 })
+      }
+    }
+  }
+  // 3. a walking stream along the street at z = 58..66, both ways
+  {
+    const total = big ? 4000 : 1200
+    for (let i = 0; i < total; i++) {
+      const dir = R() < 0.5 ? 1 : -1, len = 80 + R() * 180
+      const x = dir > 0 ? -140 + R() * (280 - len) : 140 - R() * (280 - len)
+      spots.push({ x, z: 58 + R() * 8, face: 0, kind: 'walk', dx: dir, dz: 0, len, appear: 0 })
+    }
+  }
+  // 4. a seated area west of the stage, rows facing it
+  {
+    const total = big ? 3000 : 1000, perRow = 50
+    for (let i = 0; i < total; i++) {
+      const c = i % perRow, r = Math.floor(i / perRow)
+      const x = -140 + c * 0.9, z = -95 + r * 1.0
+      spots.push({ x, z, face: faceTo(x, z, 0, -80), kind: 'seated', appear: 0 })
+    }
+  }
+  // 5. everyone else stands in small groups across the 300 x 220 m site
+  while (spots.length < n) {
+    const gx = -145 + R() * 290, gz = -105 + R() * 210
+    if (gz < -15 && gz > -100 && Math.abs(gx) < 45) continue // keep out of the main block and stage
+    if (gz > 54 && gz < 70) continue // keep the street clear
+    const g = 2 + Math.floor(R() * 7), face = R() * Math.PI * 2
+    for (let i = 0; i < g && spots.length < n; i++) {
+      spots.push({ x: gx + (R() - 0.5) * 2.4, z: gz + (R() - 0.5) * 2.4, face: face + (R() - 0.5) * 1.5, kind: 'stand', appear: R() * 3 })
+    }
+  }
+  return spots
+}
+
+const tb = performance.now()
+const spots = makeSpots(N)
+const crowd = createCrowd(spots, { seed: 7, chunk: 20, near: 35, mid: 110, far: 400, shadows: SHADOWS })
+const buildMs = performance.now() - tb
+scene.add(crowd.group)
+
+// ── cameras ──
+const CAMS = {
+  aerial: { pos: [-210, 150, 230], look: [0, 0, -5] },
+  eye: { pos: [0, 1.7, -30], look: [0, 8, -80] },
+  street: { pos: [-70, 1.7, 62], look: [40, 3, 62] },
+  top: { pos: [0, 420, 1], look: [0, 0, 0] },
+  close: { pos: [3, 2, -40], look: [0, 1, -48] },
+  // extra checks: the seated area, a queue, and a raised view across the near/mid boundary
+  seated: { pos: [-112, 3.5, -66], look: [-122, 0.5, -84] },
+  queue: { pos: [70, 2.5, 52], look: [92, 1, 38] },
+  boundary: { pos: [40, 9, 0], look: [0, 0, -45] },
+}
+const camera = new THREE.PerspectiveCamera(50, W / H, 0.1, 2000)
+function place(name) {
+  const c = CAMS[name]
+  camera.position.set(...c.pos); camera.lookAt(...c.look); camera.updateMatrixWorld()
+}
+
+// Render one camera and return the crowd's stats and the renderer's own counts.
+let lastCam = 'top'
+window.shoot = (name, { t = 10, hype = 1, levels = false } = {}) => {
+  // update() cost on arriving at this camera from the previous one (a full repack), 20 times
+  let sum = 0, max = 0
+  for (let k = 0; k < 20; k++) {
+    place(lastCam); crowd.update(t, hype, camera)
+    place(name); crowd.update(t, hype, camera)
+    const ms = crowd.stats().updateMs; sum += ms; max = Math.max(max, ms)
+  }
+  lastCam = name
+  crowd.showLevels(levels)
+  crowd.update(t, hype, camera)
+  const st = crowd.stats()
+  st.arriveMs = { mean: sum / 20, max }
+  // scene without the crowd, to know what the crowd itself adds
+  // renderer.info by default resets after the shadow pass, so it counts the main pass only.
+  // We read it that way, and once more with a manual reset to include the shadow pass.
+  const measure = () => {
+    renderer.render(scene, camera)
+    const main = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }
+    renderer.info.autoReset = false; renderer.info.reset()
+    renderer.render(scene, camera)
+    const withShadow = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }
+    renderer.info.autoReset = true
+    return { main, withShadow }
+  }
+  crowd.group.visible = false
+  const base = measure()
+  crowd.group.visible = true
+  const all = measure()
+  const diff = k => ({ calls: all[k].calls - base[k].calls, triangles: all[k].triangles - base[k].triangles })
+  return { cam: name, n: N, crowd: st, scene: all, crowdMain: diff('main'), crowdWithShadow: diff('withShadow') }
+}
+
+// CPU cost of update() in three regimes.
+window.timing = () => {
+  const out = {}
+  // a) camera still: only uniforms change
+  place('eye'); crowd.update(10, 1, camera)
+  let sum = 0, max = 0
+  for (let i = 0; i < 300; i++) { crowd.update(10 + i / 60, 1, camera); const ms = crowd.stats().updateMs; sum += ms; max = Math.max(max, ms) }
+  out.still = { mean: sum / 300, max }
+  // b) camera orbiting the site at walking height: chunks change level and visibility often
+  sum = 0; max = 0; let repacks = 0
+  for (let i = 0; i < 300; i++) {
+    const a = i / 300 * Math.PI * 2
+    camera.position.set(Math.cos(a) * 60, 1.7, Math.sin(a) * 60 - 20); camera.lookAt(0, 2, -20); camera.updateMatrixWorld()
+    crowd.update(10 + i / 60, 1, camera); const st = crowd.stats(); sum += st.updateMs; max = Math.max(max, st.updateMs); if (st.repacked) repacks++
+  }
+  out.orbit = { mean: sum / 300, max, framesWithRepack: repacks }
+  // c) worst case: every level repacked (jump between two far-apart cameras)
+  sum = 0; max = 0
+  for (let i = 0; i < 40; i++) { place(i % 2 ? 'top' : 'eye'); crowd.update(10, 1, camera); const ms = crowd.stats().updateMs; sum += ms; max = Math.max(max, ms) }
+  out.jump = { mean: sum / 40, max }
+  // the old kit.js crowd for comparison (CPU matrices for every person)
+  const old = oldCrowd(spots.map(s => [s.x, s.z, 0]))
+  old.update(10, 1)
+  sum = 0
+  for (let i = 0; i < 5; i++) { const t0 = performance.now(); old.update(10 + i / 60, 1); sum += performance.now() - t0 }
+  out.oldKitUpdate = sum / 5
+  return out
+}
+
+window.buildMs = buildMs
+window.ready = true
+</script></body></html>

@@ -1,0 +1,10 @@
+const { chromium } = require('playwright'); const fs = require('fs')
+;(async () => {
+  const { adapt } = await import('./adapter.mjs'); const doc = JSON.parse(fs.readFileSync('scenarios.json', 'utf8'))
+  const sc = doc.scenarios.find((s) => s.id === process.argv[2]); const { plan, images } = adapt(sc)
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
+  const page = await b.newPage({ viewport: { width: 1600, height: 900 } }); page.on('pageerror', (e) => console.log('ERR', e.message))
+  await page.goto('http://127.0.0.1:8765/engine/run.html'); await page.waitForFunction(() => window.ready === true)
+  const out = await page.evaluate(async ([plan, images, code]) => { const K = await import('../rt/checks.mjs'); K.makeImages(images); window.runPlan(plan, { images: window.__images }); return eval(code) }, [plan, images, process.argv[3]])
+  console.log(JSON.stringify(out, null, 1).slice(0, 4000)); await b.close()
+})()

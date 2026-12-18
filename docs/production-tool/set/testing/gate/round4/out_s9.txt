@@ -1,0 +1,7 @@
+19:46:22 run S9
+19:46:23 S9 zigzag {"done":true,"v":{"err":"RangeError: Maximum call stack size exceeded\n    at Module.samplePath (http://127.0.0.1:8765/engine/geom.js:41:74)\n    at compileSteps (http://127.0.0.1:8765/engine/plan.js:93:55)\n    at compileSteps.next (<anonymous>)\n    at compileAsync (http://127.0.0.1:8765/engine/pl
+19:48:23 S9 tableZone {"done":false,"timeout":true,"errors":[],"wallMs":120156}
+19:48:23 S9 deepTop {"done":true,"v":{"err":"RangeError: Maximum call stack size exceeded\n    at Array.map (<anonymous>)\n    at canon (http://127.0.0.1:8765/engine/validate.js:26:34)\n    at Array.map (<anonymous>)\n    at canon (http://127.0.0.1:8765/engine/validate.js:26:34)\n    at Array.map (<anonymous>)\n    at 
+19:48:25 S9 nonObjects {"done":true,"v":[{"err":null,"ms":22,"maxTask":0,"issues":[{"check":"invalid_site","id":"site","level":"error","msg":"The plan must be an object with a site and items; got null"}],"nIssues":1},{"err":null,"ms":14,"maxTask":0,"issues":[{"check":"invalid_site","id":"site","level":"error","msg":"The p
+19:48:26 S9 deepTiles {"done":true,"v":{"err":"RangeError: Maximum call stack size exceeded\n    at Array.map (<anonymous>)\n    at canon (http://127.0.0.1:8765/engine/validate.js:26:34)\n    at canon (http://127.0.0.1:8765/engine/validate.js:27:125)\n    at Array.map (<anonymous>)\n    at canon (http://127.0.0.1:8765/en
+19:48:26 done S9 124 s 

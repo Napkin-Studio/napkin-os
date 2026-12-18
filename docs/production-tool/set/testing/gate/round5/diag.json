@@ -1,0 +1,582 @@
+{
+ "gps": [
+  {
+   "ms": 177,
+   "phases": [
+    [
+     "start",
+     0
+    ],
+    [
+     "shrunk",
+     0
+    ],
+    [
+     "compiled",
+     78
+    ],
+    [
+     "loaded",
+     171
+    ]
+   ],
+   "lt": [],
+   "prof": [
+    [
+     26,
+     "glyphs"
+    ],
+    [
+     8,
+     "checks: cameras"
+    ]
+   ],
+   "failed": false
+  },
+  {
+   "ms": 128,
+   "phases": [
+    [
+     "start",
+     0
+    ],
+    [
+     "shrunk",
+     0
+    ],
+    [
+     "compiled",
+     71
+    ],
+    [
+     "loaded",
+     124
+    ]
+   ],
+   "lt": [],
+   "prof": [
+    [
+     17,
+     "glyphs"
+    ],
+    [
+     11,
+     "checks: cameras"
+    ]
+   ],
+   "failed": false
+  },
+  {
+   "ms": 79,
+   "phases": [
+    [
+     "start",
+     0
+    ],
+    [
+     "shrunk",
+     0
+    ],
+    [
+     "compiled",
+     52
+    ],
+    [
+     "loaded",
+     77
+    ]
+   ],
+   "lt": [],
+   "prof": [
+    [
+     14,
+     "glyphs"
+    ],
+    [
+     9,
+     "checks: cameras"
+    ]
+   ],
+   "failed": false
+  }
+ ],
+ "tex": {
+  "ms": 3121,
+  "phases": [
+   [
+    "start",
+    0
+   ],
+   [
+    "shrunk",
+    0
+   ],
+   [
+    "compiled",
+    2679
+   ],
+   [
+    "loaded",
+    3116
+   ]
+  ],
+  "lt": [],
+  "prof": [
+   [
+    10,
+    "item mkt"
+   ],
+   [
+    11,
+    "item mkt"
+   ],
+   [
+    8,
+    "item mkt"
+   ],
+   [
+    10,
+    "item mkt"
+   ],
+   [
+    10,
+    "item mkt"
+   ],
+   [
+    9,
+    "checks: fire lanes"
+   ],
+   [
+    10,
+    "checks: fire lanes"
+   ],
+   [
+    11,
+    "item mkt"
+   ],
+   [
+    14,
+    "item mkt"
+   ],
+   [
+    16,
+    "item mkt"
+   ],
+   [
+    12,
+    "item mkt"
+   ],
+   [
+    10,
+    "item mkt"
+   ],
+   [
+    11,
+    "item mkt"
+   ],
+   [
+    11,
+    "item mkt"
+   ],
+   [
+    10,
+    "item mkt"
+   ],
+   [
+    17,
+    "item mkt"
+   ],
+   [
+    9,
+    "item mkt"
+   ],
+   [
+    14,
+    "item mkt"
+   ],
+   [
+    8,
+    "item mkt"
+   ],
+   [
+    8,
+    "item mkt"
+   ],
+   [
+    9,
+    "item mkt"
+   ]
+  ],
+  "failed": false
+ },
+ "poles": {
+  "ms": 3242,
+  "phases": [
+   [
+    "start",
+    0
+   ],
+   [
+    "shrunk",
+    0
+   ],
+   [
+    "compiled",
+    2628
+   ],
+   [
+    "loaded",
+    3240
+   ]
+  ],
+  "lt": [],
+  "prof": [
+   [
+    19,
+    "glyphs"
+   ],
+   [
+    11,
+    "glyphs"
+   ],
+   [
+    12,
+    "item poles"
+   ],
+   [
+    9,
+    "item poles"
+   ],
+   [
+    8,
+    "item poles"
+   ],
+   [
+    16,
+    "item poles"
+   ],
+   [
+    9,
+    "item poles"
+   ],
+   [
+    8,
+    "item poles"
+   ],
+   [
+    9,
+    "item poles"
+   ],
+   [
+    19,
+    "glyphs"
+   ],
+   [
+    11,
+    "item poles"
+   ],
+   [
+    9,
+    "item poles"
+   ],
+   [
+    9,
+    "item poles"
+   ],
+   [
+    9,
+    "item poles"
+   ],
+   [
+    10,
+    "item poles"
+   ],
+   [
+    10,
+    "item poles"
+   ],
+   [
+    9,
+    "item poles"
+   ],
+   [
+    9,
+    "item poles"
+   ],
+   [
+    10,
+    "item poles"
+   ],
+   [
+    8,
+    "item poles"
+   ],
+   [
+    11,
+    "item poles"
+   ],
+   [
+    13,
+    "glyphs"
+   ],
+   [
+    14,
+    "item poles"
+   ],
+   [
+    11,
+    "item poles"
+   ]
+  ],
+  "failed": false
+ },
+ "mem15": [
+  {
+   "geometries": 16,
+   "textures": 6,
+   "programs": 22
+  },
+  {
+   "geometries": 16,
+   "textures": 6,
+   "programs": 22
+  },
+  {
+   "geometries": 16,
+   "textures": 6,
+   "programs": 22
+  },
+  {
+   "geometries": 16,
+   "textures": 6,
+   "programs": 22
+  },
+  {
+   "geometries": 16,
+   "textures": 6,
+   "programs": 22
+  },
+  {
+   "geometries": 16,
+   "textures": 6,
+   "programs": 22
+  }
+ ],
+ "replace": {
+  "one": [
+   {
+    "ms": 125,
+    "maxLT": 0,
+    "lt": []
+   },
+   {
+    "ms": 121,
+    "maxLT": 0,
+    "lt": []
+   },
+   {
+    "ms": 119,
+    "maxLT": 0,
+    "lt": []
+   }
+  ],
+  "spaced": {
+   "ms": 1174,
+   "maxLT": 0,
+   "lt": [],
+   "r": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    false
+   ]
+  },
+  "sameTask10": {
+   "ms": 1109,
+   "maxLT": 393,
+   "lt": [
+    {
+     "at": 0,
+     "ms": 393
+    }
+   ],
+   "r": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    false
+   ]
+  }
+ },
+ "fp8": {
+  "opening": {
+   "x": 0,
+   "z": 0,
+   "width": 8.8,
+   "yaw": 0
+  },
+  "foots": [
+   {
+    "cx": -5,
+    "cz": 0,
+    "hw": 0.6,
+    "hd": 0.6,
+    "yaw": 0
+   },
+   {
+    "cx": 5,
+    "cz": 0,
+    "hw": 0.6,
+    "hd": 0.6,
+    "yaw": 0
+   }
+  ],
+  "gaps": [
+   {
+    "at": [
+     0,
+     0
+    ],
+    "width": 11.864102272262977
+   }
+  ],
+  "overlap": []
+ },
+ "wheel": [],
+ "zero": {
+  "with_zero": {
+   "failed": false,
+   "px": {
+    "b_tiny": [
+     51,
+     101,
+     253
+    ],
+    "b_clear": [
+     17,
+     17,
+     17
+    ],
+    "b_word": [
+     17,
+     17,
+     17
+    ],
+    "b_zero": [
+     17,
+     17,
+     17
+    ],
+    "b_tall": [
+     34,
+     170,
+     34
+    ],
+    "b_wide": [
+     170,
+     34,
+     34
+    ],
+    "b_ok": [
+     255,
+     254,
+     254
+    ]
+   },
+   "errors": [
+    "artwork_unreadable(b_zero.face)"
+   ]
+  },
+  "without_zero": {
+   "failed": false,
+   "px": {
+    "b_tiny": [
+     51,
+     101,
+     253
+    ],
+    "b_clear": [
+     17,
+     17,
+     17
+    ],
+    "b_word": [
+     17,
+     17,
+     17
+    ],
+    "b_tall": [
+     34,
+     170,
+     34
+    ],
+    "b_wide": [
+     170,
+     34,
+     34
+    ],
+    "b_ok": [
+     255,
+     254,
+     254
+    ]
+   },
+   "errors": []
+  },
+  "zero_last": {
+   "failed": false,
+   "px": {
+    "b_tiny": [
+     51,
+     101,
+     253
+    ],
+    "b_clear": [
+     17,
+     17,
+     17
+    ],
+    "b_word": [
+     17,
+     17,
+     17
+    ],
+    "b_tall": [
+     34,
+     170,
+     34
+    ],
+    "b_wide": [
+     170,
+     34,
+     34
+    ],
+    "b_ok": [
+     255,
+     254,
+     254
+    ],
+    "b_zero": [
+     98,
+     101,
+     32
+    ]
+   },
+   "errors": [
+    "artwork_unreadable(b_zero.face)"
+   ]
+  }
+ }
+}

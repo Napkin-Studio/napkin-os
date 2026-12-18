@@ -1,0 +1,37 @@
+fuzz:     {"done":1000,"secs":794,"by":{"long":9}}
+fuzz big: {"done":150,"secs":168,"by":{"long":2}}
+round5:   pass 3 fail 1 disputed 4
+7.1   B6/B3     FAIL     Error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8765/engine/run.html?w=1600&h=900
+round4:   
+R9.1    B6 F  FAIL      {"done":false,"wallMs":36}
+R9.2    B6 F  FAIL      {"done":false,"wallMs":34}
+R9.3    B6 F  FAIL      {"done":false}
+round3:   Node.js v22.23.5
+round2:   pass 0
+S1.harness fail     harness error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8765/engine/run.html?w=1080&h=1920
+S2.harness fail     harness error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8765/engine/run.html?w=1600&h=900
+E3.H1.a    fail     harness error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8765/engine/run.html?w=1600&h=900
+E3.H1.b    fail     no result (error)
+E3.H2.a    fail     harness error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8765/engine/run.html?w=1600&h=900
+E3.H2.b    fail     no result (error)
+E3.H3.a    fail     harness error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8765/engine/run.html?w=1600&h=900
+E3.H3.b    fail     no result (error)
+E3.H4.a    fail     harness error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8765/engine/run.html?w=1600&h=900
+E3.H4.b    fail     no result (error)
+E3.H5.a    fail     harness error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8765/engine/run.html?w=1600&h=900
+E3.H5.b    fail     no result (error)
+E3.H6.a    fail     harness error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8765/engine/run.html?w=1600&h=900
+E3.H6.b    fail     no result (error)
+E3.H7.a    fail     harness error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8765/engine/run.html?w=1600&h=900
+E3.H7.b    fail     no result (error)
+S4.harness fail     harness error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8765/engine/run.html?w=1600&h=900
+S5.harness fail     harness error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8765/engine/run.html?w=1600&h=900
+S6.harness fail     harness error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8765/engine/run.html?w=1600&h=900
+S7.harness fail     harness error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8765/engine/run.html?w=1600&h=900
+S8.harness fail     harness error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8765/engine/run.html?w=1600&h=900
+S9.harness fail     harness error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8765/engine/run.html?w=1600&h=900
+S10.harness fail     harness error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8765/engine/run.html?w=1600&h=900
+S11.harness fail     harness error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8765/engine/run.html?w=1600&h=900
+S12.harness fail     harness error: page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:8765/engine/run.html?w=1600&h=900
+round1:
+GATE-DONE

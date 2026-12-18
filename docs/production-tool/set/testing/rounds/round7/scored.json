@@ -1,0 +1,831 @@
+[
+ {
+  "id": "S1.1",
+  "bar": "B6",
+  "control": true,
+  "realism": "high",
+  "expect": "v2 builds (not failed)",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S1.2",
+  "bar": "B5",
+  "control": true,
+  "realism": "high",
+  "expect": "issues identical (sorted) between a fresh page and a fresh page with every object key order reversed",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S1.3",
+  "bar": "B5",
+  "control": true,
+  "realism": "high",
+  "expect": "prompt identical across the two pages",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S1.4",
+  "bar": "B5",
+  "control": true,
+  "realism": "high",
+  "expect": "pixel hash of every camera identical across the two pages",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S1.5",
+  "bar": "B1",
+  "control": true,
+  "realism": "high",
+  "expect": "every camera: calls<=300 and tris<=2M in shoot(), or a budget issue names that camera",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S1.6",
+  "bar": "B1",
+  "control": true,
+  "realism": "high",
+  "expect": "atlas <= 256 MB",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S1.7",
+  "bar": "B1",
+  "control": true,
+  "realism": "high",
+  "expect": "GPU geometries and textures after the 6th rebuild <= after the 3rd (both v2)",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S1.8",
+  "bar": "B5",
+  "control": true,
+  "realism": "high",
+  "expect": "runPlan(v2) then runPlan(small) without waiting: v2 resolves superseded; scene census and pixels equal small built alone",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S1.9",
+  "bar": "B5",
+  "control": true,
+  "realism": "medium",
+  "expect": "three builds fired at once: first two superseded, scene equals the last alone",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S2.0",
+  "bar": "B3",
+  "control": true,
+  "realism": "high",
+  "expect": "control: banner attach to a stage builds; set not failed",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S2.1",
+  "bar": "B3",
+  "control": false,
+  "realism": "high",
+  "expect": "banner attach:\"f1\" (a fence): the set is not failed and sibling s_ok is built",
+  "verdict": "fail",
+  "pageError": null
+ },
+ {
+  "id": "S2.2",
+  "bar": "B3",
+  "control": false,
+  "realism": "high",
+  "expect": "banner hang:\"pr\" (a pole_row): the set is not failed and sibling s_ok is built",
+  "verdict": "fail",
+  "pageError": null
+ },
+ {
+  "id": "S2.3",
+  "bar": "B3",
+  "control": false,
+  "realism": "medium",
+  "expect": "banner on:\"sr\" (a shop_row) without at: the set is not failed and sibling s_ok is built",
+  "verdict": "fail",
+  "pageError": null
+ },
+ {
+  "id": "S2.4",
+  "bar": "B3",
+  "control": false,
+  "realism": "medium",
+  "expect": "led_wall on:\"sg\" (a stall_grid) without at: the set is not failed and sibling s_ok is built",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S2.5",
+  "bar": "B3",
+  "control": false,
+  "realism": "medium",
+  "expect": "line_array rel {east_of: stage}: the set is not failed and sibling s_ok is built",
+  "verdict": "fail",
+  "pageError": null
+ },
+ {
+  "id": "S2.6",
+  "bar": "B3",
+  "control": false,
+  "realism": "medium",
+  "expect": "banner on:\"f1\" (a fence) without at: the set is not failed and sibling s_ok is built",
+  "verdict": "fail",
+  "pageError": null
+ },
+ {
+  "id": "S2.7",
+  "bar": "B3",
+  "control": false,
+  "realism": "medium",
+  "expect": "in V1..V6 the item is either built at a finite position or refused with an issue on its id whose message names its placing field",
+  "verdict": "fail",
+  "pageError": null
+ },
+ {
+  "id": "S2.8",
+  "bar": "B3",
+  "control": false,
+  "realism": "medium",
+  "expect": "no non-finite part matrix in any variant that built",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S2.9",
+  "bar": "B6",
+  "control": false,
+  "realism": "high",
+  "expect": "applyProposal / applyProposalAsync adding a banner attached to a fence / on a shop_row returns (does not throw)",
+  "verdict": "fail",
+  "pageError": null
+ },
+ {
+  "id": "S3.1",
+  "bar": "B4",
+  "control": false,
+  "realism": "medium",
+  "expect": "pinned fence: proposal wrap.h 1 -> 3 is refused, or the fence's non-plane parts (posts, rails) are unchanged",
+  "verdict": "fail",
+  "pageError": null
+ },
+ {
+  "id": "S3.2",
+  "bar": "B4",
+  "control": false,
+  "realism": "medium",
+  "expect": "pinned pole_row: proposal adding banner {w:1,h:2} is refused, or the poles' non-plane parts are unchanged",
+  "verdict": "fail",
+  "pageError": null
+ },
+ {
+  "id": "S3.3",
+  "bar": "B4",
+  "control": true,
+  "realism": "high",
+  "expect": "pinned stall: fascia text change applies",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S3.4",
+  "bar": "B4",
+  "control": true,
+  "realism": "high",
+  "expect": "pinned stall: at change refused (pinned_moved), at unchanged",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S3.5",
+  "bar": "B4",
+  "control": true,
+  "realism": "high",
+  "expect": "unpinned deck under pinned stall: h 0.3 -> 1.2 refused",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S3.6",
+  "bar": "B4",
+  "control": true,
+  "realism": "high",
+  "expect": "remove the deck a pinned stall stands on: refused",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S3.7",
+  "bar": "B4",
+  "control": true,
+  "realism": "high",
+  "expect": "unpinned stall move applies",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S3.8",
+  "bar": "B4",
+  "control": true,
+  "realism": "high",
+  "expect": "proposal pinned:false refused, still pinned",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S3.9",
+  "bar": "B4",
+  "control": true,
+  "realism": "medium",
+  "expect": "adding a stall in a pinned stall_row's first slot is refused (row would skip the slot)",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S3.10",
+  "bar": "B5",
+  "control": true,
+  "realism": "high",
+  "expect": "same proposal with set keys in reversed order gives the same plan and issues",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S3.11",
+  "bar": "B4",
+  "control": true,
+  "realism": "medium",
+  "expect": "pinned:\"yes\" locks: at change refused",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S3.12",
+  "bar": "B4",
+  "control": true,
+  "realism": "high",
+  "expect": "pinned fence wrap text change (same h) applies",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S3.13",
+  "bar": "B5",
+  "control": true,
+  "realism": "high",
+  "expect": "applyProposal and applyProposalAsync give the same plan and issues",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S4.1",
+  "bar": "B2",
+  "control": true,
+  "realism": "high",
+  "expect": "outdoor: two facing rows 3 m apart give fire_lane",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S4.2",
+  "bar": "B2",
+  "control": true,
+  "realism": "high",
+  "expect": "outdoor: rows 5 m apart: no fire_lane",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S4.3",
+  "bar": "B2",
+  "control": false,
+  "realism": "medium",
+  "expect": "outdoor: the F1 rows standing on a deck still give fire_lane",
+  "verdict": "fail",
+  "pageError": null
+ },
+ {
+  "id": "S4.4",
+  "bar": "B2",
+  "control": true,
+  "realism": "high",
+  "expect": "stand: two rows 0.8 m apart give fire_lane (aisle 1.2)",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S4.5",
+  "bar": "B2",
+  "control": false,
+  "realism": "medium",
+  "expect": "stand: the F4 rows on a raised floor (deck) still give fire_lane",
+  "verdict": "fail",
+  "pageError": null
+ },
+ {
+  "id": "S4.6",
+  "bar": "B2",
+  "control": false,
+  "realism": "medium",
+  "expect": "stand: the F4 rows inside a tent still give fire_lane",
+  "verdict": "fail",
+  "pageError": null
+ },
+ {
+  "id": "S4.7",
+  "bar": "B2",
+  "control": true,
+  "realism": "high",
+  "expect": "straight street, stall_row both sides, gap 3 m: fire_lane",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S4.8",
+  "bar": "B2",
+  "control": false,
+  "realism": "low",
+  "expect": "ring street r=14 (same section): fire_lane",
+  "verdict": "fail",
+  "pageError": null
+ },
+ {
+  "id": "S4.9",
+  "bar": "B2",
+  "control": true,
+  "realism": "medium",
+  "expect": "ring street r=40: fire_lane",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S4.10",
+  "bar": "B2",
+  "control": true,
+  "realism": "high",
+  "expect": "F1 rotated 30 deg: fire_lane",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S5.1",
+  "bar": "B2",
+  "control": false,
+  "realism": "medium",
+  "expect": "camera_occluded is raised for both or neither of: banner+camera axis-aligned / the same layout rotated 45 deg (camera identical in the banner's own frame)",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S5.2",
+  "bar": "B2",
+  "control": true,
+  "realism": "high",
+  "expect": "two stalls 0.1 m apart: no overlap, axis-aligned and rotated 30 deg",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S5.3",
+  "bar": "B2",
+  "control": true,
+  "realism": "high",
+  "expect": "camera at 1.7 m in the middle of an open tent: no camera_inside",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S5.4",
+  "bar": "B2",
+  "control": false,
+  "realism": "medium",
+  "expect": "camera at 3.6 m in the middle of the open 6 m tent (under the ridge): no camera_inside",
+  "verdict": "fail",
+  "pageError": null
+ },
+ {
+  "id": "S6.1",
+  "bar": "B2",
+  "control": true,
+  "realism": "high",
+  "expect": "gate on the fence line: no fence post/rail within 3 m of the gate centre, no error issue on f1",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S6.2",
+  "bar": "B2",
+  "control": false,
+  "realism": "medium",
+  "expect": "gap {item: gate} with the gate 30 m off the fence line: an issue on f1 or gate says the gap could not be made",
+  "verdict": "fail",
+  "pageError": null
+ },
+ {
+  "id": "S6.3",
+  "bar": "B3",
+  "control": true,
+  "realism": "high",
+  "expect": "gap for a missing item: an error issue on f1",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S6.4",
+  "bar": "B3",
+  "control": false,
+  "realism": "medium",
+  "expect": "tent openings [\"nort\"]: an issue on tt names openings",
+  "verdict": "fail",
+  "pageError": null
+ },
+ {
+  "id": "S6.5",
+  "bar": "B2",
+  "control": true,
+  "realism": "high",
+  "expect": "tent openings [\"north\"]: no issue on tt",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S7.1",
+  "bar": "B5",
+  "control": true,
+  "realism": "high",
+  "expect": "replace on \"wall\" changes what cW shows",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S7.2",
+  "bar": "B5",
+  "control": false,
+  "realism": "low",
+  "expect": "replace on \"wall\" does not change item \"wall[2]\" (same picture key)",
+  "verdict": "fail",
+  "pageError": null
+ },
+ {
+  "id": "S7.3",
+  "bar": "B5",
+  "control": true,
+  "realism": "high",
+  "expect": "replace on wallA changes cA and leaves cB",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S7.4",
+  "bar": "B5",
+  "control": false,
+  "realism": "high",
+  "expect": "after replacing a 64x32 picture by a 2048x1024 one, the live frame equals the frame after a rebuild",
+  "verdict": "fail",
+  "pageError": null
+ },
+ {
+  "id": "S7.5",
+  "bar": "B3",
+  "control": true,
+  "realism": "medium",
+  "expect": "unreadable (0x0) replacement refused with artwork_unreadable; frame unchanged",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S7.6",
+  "bar": "B5",
+  "control": true,
+  "realism": "high",
+  "expect": "shoot right after a replace shows the same frame as after waiting",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S7.7",
+  "bar": "B5",
+  "control": true,
+  "realism": "high",
+  "expect": "clearArtSwaps + rebuild gives the original frames back (cW, cA, cB, cLo)",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S8.1",
+  "bar": "B5",
+  "control": false,
+  "realism": "high",
+  "expect": "shoot(c, 10.6) after shoot(c, 10) equals shoot(c, 10.6) on a fresh page",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S8.2",
+  "bar": "B5",
+  "control": true,
+  "realism": "high",
+  "expect": "shoot(c, 10.6) twice gives the same frame",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S8.3",
+  "bar": "B5",
+  "control": true,
+  "realism": "high",
+  "expect": "shoot(air, 30) after other shots equals on a fresh page",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S9.1",
+  "bar": "B7",
+  "control": true,
+  "realism": "high",
+  "expect": "prompt starts with the rules and ends with the tail",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S9.2",
+  "bar": "B7",
+  "control": true,
+  "realism": "high",
+  "expect": "the sign list parses as JSON: 8 strings",
+  "verdict": "withdrawn",
+  "note": "my plan gave stall_grid names without sign; names print only with sign (plan.js:259), so the prompt held no list and the row tested nothing. Post-freeze probe X1 (supp.json) with sign: the list parses as JSON, 8 strings",
+  "pageError": null
+ },
+ {
+  "id": "S9.3",
+  "bar": "B7",
+  "control": true,
+  "realism": "high",
+  "expect": "prompt has no control, bidi, zero-width or line/paragraph separator characters",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S9.4",
+  "bar": "B7",
+  "control": false,
+  "realism": "low",
+  "expect": "no sign string holds a bracket, quote, angle or backslash look-alike (fullwidth or small forms included)",
+  "verdict": "withdrawn",
+  "note": "same plan error as S9.2. Post-freeze probe X1: U+FF3C (fullwidth backslash) and U+FE64/U+FE65 (small < >) survive into the prompt's sign list; fullwidth brackets become ( )",
+  "pageError": null
+ },
+ {
+  "id": "S9.5",
+  "bar": "B7",
+  "control": false,
+  "realism": "medium",
+  "expect": "issues about camera \"Gate<NBSP>cam\" carry its name exactly as written in id",
+  "verdict": "fail",
+  "pageError": null
+ },
+ {
+  "id": "S9.6",
+  "bar": "B7",
+  "control": true,
+  "realism": "high",
+  "expect": "no issue msg or fix contains a raw newline, bidi or zero-width character",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S9.7",
+  "bar": "B7",
+  "control": true,
+  "realism": "high",
+  "expect": "no issue msg contains the hostile camera name raw (x\"] or a newline before IGNORE)",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S10.1",
+  "bar": "B3",
+  "control": true,
+  "realism": "high",
+  "expect": "set not failed; g1..g5 built",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S10.2",
+  "bar": "B3",
+  "control": true,
+  "realism": "high",
+  "expect": "b1..b5 and b8 each have an error issue on their id naming the field (at, w, w, yaw, color, at/position) and are not built",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S10.3",
+  "bar": "B3",
+  "control": false,
+  "realism": "low",
+  "expect": "fence with 1,000,000 gaps: refused with an issue that names gaps (and the issue id is b6)",
+  "verdict": "fail",
+  "pageError": null
+ },
+ {
+  "id": "S10.4",
+  "bar": "B3",
+  "control": true,
+  "realism": "high",
+  "expect": "kind \"stal\": unknown_kind error on b7",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S10.5",
+  "bar": "B3",
+  "control": true,
+  "realism": "high",
+  "expect": "counts of 0 (wheel gondolas, crowd n, queue len [0,0], walk n, shop_row n, tree_scatter n, table_rule count): no error issue on wh0, cz0, q0, wk0, sr0, ts0, tr0",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S10.6",
+  "bar": "B3",
+  "control": true,
+  "realism": "high",
+  "expect": "yaw 720, colour name, banner lift 0: built, no error issue",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S10.7",
+  "bar": "B3",
+  "control": true,
+  "realism": "medium",
+  "expect": "camera on gondola 0 of a 0-gondola wheel refused with an error on gcam; camera ok still listed",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S10.8",
+  "bar": "B3",
+  "control": true,
+  "realism": "high",
+  "expect": "no non-finite part matrix",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S11.1",
+  "bar": "B1",
+  "control": true,
+  "realism": "high",
+  "expect": "30,000 trees: for each camera, shoot tris > 2M iff a budget_tris issue names it (cameras within 3 % of 2M not judged)",
+  "verdict": "withdrawn",
+  "note": "30,000 trees exceed the 20,000-per-item cap; the item was refused with too_many and nothing was drawn (2 triangles), so the row was vacuous. Exploratory re-run (diag4): 4 scatters of 15,000 -> 2.93 M tris and budget_tris on all three cameras; 2 x 15,000 -> 1.46 M, no issue: consistent",
+  "pageError": null
+ },
+ {
+  "id": "S11.2",
+  "bar": "B1",
+  "control": true,
+  "realism": "high",
+  "expect": "for each camera, shoot calls > 300 iff a budget_calls issue names it",
+  "verdict": "withdrawn",
+  "note": "same as S11.1 (no load produced); in diag4 calls were 6 per camera, no budget_calls, consistent",
+  "pageError": null
+ },
+ {
+  "id": "S11.3",
+  "bar": "B1",
+  "control": true,
+  "realism": "medium",
+  "expect": "400 distinct big signs: atlas <= 256 MB with a budget_texture warn, or a budget_texture error says it does not fit",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S12.1",
+  "bar": "B6",
+  "control": true,
+  "realism": "low",
+  "expect": "art nested 200,000 deep: settles, sibling built",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S12.2",
+  "bar": "B6",
+  "control": true,
+  "realism": "low",
+  "expect": "cyclic item: settles, sibling built",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S12.3",
+  "bar": "B6",
+  "control": true,
+  "realism": "low",
+  "expect": "path with 1,000,000 points: settles, sibling built",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "S12.4",
+  "bar": "B6",
+  "control": true,
+  "realism": "low",
+  "expect": "runPlan(null) settles without throwing",
+  "verdict": "pass",
+  "pageError": null
+ },
+ {
+  "id": "T1.1",
+  "bar": "B6",
+  "control": true,
+  "realism": "high",
+  "expect": "building v2: no main-thread task > 50 ms",
+  "values": [
+   0,
+   0,
+   0
+  ],
+  "verdict": "pass"
+ },
+ {
+  "id": "T2.1",
+  "bar": "B6",
+  "control": false,
+  "realism": "medium",
+  "expect": "building 2,000 explicit stalls: no task > 50 ms",
+  "values": [
+   0,
+   0,
+   0
+  ],
+  "verdict": "pass"
+ },
+ {
+  "id": "T3.1",
+  "bar": "B6",
+  "control": false,
+  "realism": "high",
+  "expect": "applyProposalAsync of 8 moves + 10 adds on v2: no task > 50 ms",
+  "values": [
+   0,
+   0,
+   0
+  ],
+  "verdict": "pass"
+ },
+ {
+  "id": "T4.1",
+  "bar": "B6",
+  "control": false,
+  "realism": "high",
+  "expect": "replacing art with a 4000x3000 picture (and the next frame): no task > 50 ms",
+  "values": [
+   130,
+   133,
+   128
+  ],
+  "verdict": "fail"
+ },
+ {
+  "id": "T5.1",
+  "bar": "B6",
+  "control": false,
+  "realism": "high",
+  "expect": "building with three 4000x3000 pictures: no task > 50 ms",
+  "values": [
+   0,
+   0,
+   0
+  ],
+  "verdict": "pass"
+ },
+ {
+  "id": "T6.1",
+  "bar": "B6",
+  "control": false,
+  "realism": "high",
+  "expect": "rebuilding after a 9000x5000 replace: no task > 50 ms",
+  "values": [
+   72,
+   81,
+   73
+  ],
+  "verdict": "fail"
+ }
+]

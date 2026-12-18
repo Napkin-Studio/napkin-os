@@ -1,0 +1,24 @@
+06:19:48 T1 repeat 1 maxLT 0 
+06:19:49 T1 repeat 2 maxLT 0 
+06:19:50 T1 repeat 3 maxLT 0 
+06:19:53 T2 repeat 1 maxLT 0 
+06:19:55 T2 repeat 2 maxLT 0 
+06:19:58 T2 repeat 3 maxLT 0 
+06:19:59 T3 repeat 1 maxLT 0 
+06:20:00 T3 repeat 2 maxLT 0 
+06:20:02 T3 repeat 3 maxLT 0 
+06:20:03 T4 repeat 1 maxLT 130 
+06:20:04 T4 repeat 2 maxLT 133 
+06:20:05 T4 repeat 3 maxLT 128 
+06:20:06 T5 repeat 1 maxLT 0 
+06:20:07 T5 repeat 2 maxLT 0 
+06:20:08 T5 repeat 3 maxLT 0 
+06:20:10 T6 repeat 1 maxLT 72 
+06:20:11 T6 repeat 2 maxLT 81 
+06:20:12 T6 repeat 3 maxLT 73 
+06:20:14 trace T1 long RunTasks 0 
+06:20:17 trace T2 long RunTasks 0 
+06:20:18 trace T3 long RunTasks 0 
+06:20:20 trace T4 long RunTasks 4 50,139,274,269
+06:20:21 trace T5 long RunTasks 1 136
+06:20:22 trace T6 long RunTasks 2 167,82

@@ -1,0 +1,28 @@
+fuzz:     {"done":1000,"secs":748,"by":{"long":2}}
+fuzz big: {"done":150,"secs":169,"by":{"long":3}}
+round7:   {"pass":85,"withdrawn":4}
+round6:   {"pass":108,"fail":2,"disputed":3,"withdrawn":2,"not run":0,"contract-corrected":1,"superseded":1}
+S07.1   B4   fail      {"moved":["terrace"]}
+S07.4   B4   fail      {"S1":[-8.333,40],"S2":[-8.333,45],"issues":[]}
+round5:   pass 107 fail 0 disputed 4
+round4:   {"PASS":105,"DISPUTED":5,"FAIL":1,"WITHDRAWN":1}
+R5.19   B6 F  FAIL      applyProposal on v2: 53 ms in one task (longest task 53 ms)
+round3:   92 rows {"pass":91,"withdrawn":1}
+round2:   pass 81
+E1.1       fail     58 % of camera "reel"'s view is blocked within 12 m ("wallL", "wallR"), judged on a 16:9 frame because the camera names no aspect
+E4.7       fail     {"base1":[],"shuf1":[],"shuf2":[],"shuf3":[]}
+E7.6       fail     longest main-thread task 0 ms (runPlan wall 210 ms, compile 68 ms, build 200 ms)
+E12.4      fail     red hull share t=0: 7.0 %, t=2: 9.1 %; camera_occluded on ride_cam (no t input): silent
+round1:
+S1 megafest-40k {"pass":18,"not run":1}
+S2 ribbon-2km {"pass":17,"not run":1,"disputed":1}
+S3 logo-wall-400 {"pass":18,"not run":2,"disputed":2}
+S4 babel-signs {"pass":15,"not run":2,"disputed":2}
+S5 overlap-truth {"pass":27,"not run":2,"disputed":1,"fail":1}
+S6 pretzel-path {"pass":18,"not run":1}
+S7 rides-in-motion {"pass":16,"not run":4}
+S8 camera-hell {"pass":29,"not run":1}
+S9 impossible-brief {"pass":18,"not run":3}
+S10 booth-and-garbage {"pass":31,"not run":2}
+   FAIL · precision = 1 and recall = 1 — precision 0.47, recall 1.00; extra: fire_lane row_a, fire_lane row_a, fire_lane row_a, fire_lane row_a, fire_lane row_a, fire_lane row_a, fire_lane row_a, fire_lane row_a
+GATE-DONE

@@ -1,0 +1,7 @@
+16:23:24 start S12
+16:23:54 S12.1 {"timedOut":true,"limitMs":30000,"wallMs":30004,"pageErrors":[]}
+16:23:55 S12.2 {"err":null,"ms":24.6,"compileProf":[],"loadProf":[["step",1],["step",0],["step",0],["shaders",20]],"phases":[["start",0.1],["shrunk",0.2],["compiled",3.2],["loaded",24.4]],"longTasks":[],"lastName":"
+16:23:56 S12.3 {"err":null,"ms":1447,"compileProf":[[9,"rules"],[22,"rules"],[13,"rules"],[12,"rules"],[9,"rules"],[10,"rules"],[10,"rules"],[10,"rules"],[9,"rules"],[9,"rules"],[10,"rules"],[10,"rules"],[295,"rules
+16:24:00 S12.8 {"ok":true,"ms":1521.7,"issues":[{"check":"pinned_moved","id":"d0","msg":"Changing d0 would move pinned k0: refused","level":"error"},{"check":"pinned_moved","id":"d1","msg":"Changing d1 would move pi
+16:25:00 S12.9 {"timedOut":true,"limitMs":60000,"wallMs":60018,"pageErrors":[]}
+16:25:00 done S12 96 s

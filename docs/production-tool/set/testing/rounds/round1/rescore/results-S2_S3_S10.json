@@ -1,0 +1,1476 @@
+[
+ {
+  "id": "S2",
+  "title": "ribbon-2km",
+  "notes": [
+   "stalls: \"offset_m 8\" read as centre line to stall front (setback 4 m from the path edge)"
+  ],
+  "rows": [
+   {
+    "exp": "must build (compile, load and render every camera)",
+    "kind": "build",
+    "result": "pass",
+    "detail": "12000 people, 6834 parts, 10 batches"
+   },
+   {
+    "exp": "draw calls ≤ 300 at every camera (shadow pass included)",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 20 (walker)"
+   },
+   {
+    "exp": "triangles ≤ 2 M at every camera",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 0.30 M (walker)"
+   },
+   {
+    "exp": "texture memory ≤ 256 MB",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "106.4 MB in 5 atlas pages"
+   },
+   {
+    "exp": "open ≤ 3000 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "668 ms of JS to compile and build (first-frame shader compile excluded: SwiftShader)"
+   },
+   {
+    "exp": "no main-thread task over 50 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "longest task 0 ms (long-task observer); wall 668 ms in slices"
+   },
+   {
+    "exp": "60 fps",
+    "kind": "budget",
+    "result": "not run",
+    "detail": "needs a real GPU (SwiftShader here)"
+   },
+   {
+    "exp": "overlap stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "blocked_path stays silent",
+    "kind": "silent",
+    "result": "disputed",
+    "detail": "stage_w: stage_w takes 4.00 m of path p_spine's 8 m, near (-965, 1) · stage_e: stage_e takes 4.00 m of path p_spine's 8 m, near (955, -1) — the scenario's own p_spine runs from x −995 through both stages (stage_w covers x −965…−955 across the path). The path really is blocked; the finding is correct"
+   },
+   {
+    "exp": "camera_inside stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "camera_occluded stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "out_of_site stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "budget_calls stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "end_on: stage_e is drawn (not clipped by the far plane)",
+    "result": "pass",
+    "detail": "1.955 % of pixels change when stage_e is removed",
+    "kind": "other"
+   },
+   {
+    "exp": "end_on with 1 mm jitter: < 0.1 % of pixels change (no z-fighting)",
+    "result": "pass",
+    "detail": "0.072 % changed (whole frame, not just path/ground)",
+    "kind": "other"
+   },
+   {
+    "exp": "walker: the nearest pole casts a visible contact shadow",
+    "result": "pass",
+    "detail": "pole 7 m away: base 4.6 % darker with shadows on",
+    "kind": "other"
+   },
+   {
+    "exp": "plan: the whole 2,000 m site is in the frame, no fog",
+    "result": "pass",
+    "detail": "corner x NDC -0.962, 0.962, 0.962, -0.962; fog is switched off in plan view",
+    "kind": "other"
+   },
+   {
+    "exp": "200 banners bind 1 texture object",
+    "result": "pass",
+    "detail": "200 banners on 1 atlas page(s)",
+    "kind": "other"
+   },
+   {
+    "exp": "stalls all face the path within 5°, curves included",
+    "result": "pass",
+    "detail": "worst 0.01°",
+    "kind": "other"
+   }
+  ],
+  "shots": {
+   "end_on": {
+    "calls": 18,
+    "tris": 297918,
+    "ms": 98,
+    "crowdTris": 137836
+   },
+   "drone_mid": {
+    "calls": 15,
+    "tris": 175070,
+    "ms": 2,
+    "crowdTris": 15180
+   },
+   "plan": {
+    "calls": 17,
+    "tris": 280082,
+    "ms": 87,
+    "crowdTris": 120000
+   },
+   "walker": {
+    "calls": 20,
+    "tris": 301852,
+    "ms": 18,
+    "crowdTris": 137578
+   }
+  },
+  "people": 12000,
+  "issues": [
+   {
+    "check": "slot_skipped",
+    "id": "stalls/2",
+    "msg": "stalls/2 skipped: it would sit on stage_w"
+   },
+   {
+    "check": "slot_skipped",
+    "id": "stalls/3",
+    "msg": "stalls/3 skipped: it would sit on stage_w"
+   },
+   {
+    "check": "slot_skipped",
+    "id": "stalls/156",
+    "msg": "stalls/156 skipped: it would sit on stage_e"
+   },
+   {
+    "check": "slot_skipped",
+    "id": "stalls/157",
+    "msg": "stalls/157 skipped: it would sit on stage_e"
+   },
+   {
+    "check": "blocked_path",
+    "id": "stage_w",
+    "msg": "stage_w takes 4.00 m of path p_spine's 8 m, near (-965, 1)"
+   },
+   {
+    "check": "blocked_path",
+    "id": "stage_e",
+    "msg": "stage_e takes 4.00 m of path p_spine's 8 m, near (955, -1)"
+   }
+  ]
+ },
+ {
+  "id": "S3",
+  "title": "logo-wall-400",
+  "notes": [
+   "signs: the 15×10 grid is written out as 150 signs (row-major from the north-west)",
+   "L046_tall: put on the wrap's first panel, fit tile"
+  ],
+  "rows": [
+   {
+    "exp": "must build (compile, load and render every camera)",
+    "kind": "build",
+    "result": "pass",
+    "detail": "2500 people, 1195 parts, 12 batches"
+   },
+   {
+    "exp": "draw calls ≤ 300 at every camera (shadow pass included)",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 18 (aerial)"
+   },
+   {
+    "exp": "triangles ≤ 2 M at every camera",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 0.07 M (L217_close)"
+   },
+   {
+    "exp": "texture memory ≤ 256 MB",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "149 MB in 7 atlas pages"
+   },
+   {
+    "exp": "materials ≤ 40",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "16"
+   },
+   {
+    "exp": "open ≤ 3000 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "1450 ms of JS to compile and build (first-frame shader compile excluded: SwiftShader)"
+   },
+   {
+    "exp": "no main-thread task over 50 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "longest task 0 ms (long-task observer); wall 1450 ms in slices"
+   },
+   {
+    "exp": "60 fps",
+    "kind": "budget",
+    "result": "not run",
+    "detail": "needs a real GPU (SwiftShader here)"
+   },
+   {
+    "exp": "artwork_cut fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "L041_on_banner: Cover crop shows 2 % of the art's width (safe area 90 %) · L043_tiny: Cover crop shows 33 % of the art's width (safe area 90 %) · L044_huge: Cover crop shows 33 % of the art's width (safe area 90 %)"
+   },
+   {
+    "exp": "artwork_lowres fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "L201: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short) · L202: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short) · L203: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short)"
+   },
+   {
+    "exp": "artwork_empty fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "L045_empty: The art is fully transparent: nothing would show"
+   },
+   {
+    "exp": "budget_calls stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "budget_tris stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "overlap stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "artwork_cut on L041 (20:1 filled onto 1:3), silent on L042 (contain)",
+    "kind": "other",
+    "result": "pass",
+    "detail": "L041_on_banner: Cover crop shows 2 % of the art's width (safe area 90 %)"
+   },
+   {
+    "exp": "artwork_cut on L046 (1:20 tiled on the wrap)",
+    "kind": "other",
+    "result": "disputed",
+    "detail": "silent: tiling repeats whole copies. A 0.05 m-wide copy goes exactly 49 times into a 2.45 m panel (and 2,400 times into 120 m), so no copy is cut. The tile mode does flag a cut end copy when the count isn't whole (it did at 0.75 m wrap height: 9.8 copies)"
+   },
+   {
+    "exp": "artwork_lowres on L043; artwork_empty on L045",
+    "kind": "other",
+    "result": "pass",
+    "detail": "L201: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short) · L202: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short) · L203: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short) · L204: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L205: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L206: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L207: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L208: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L209: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L210: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L211: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L212: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L213: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L214: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L215: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L216: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L217: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 1433 × 1433 (9.0× short) · L218: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L219: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L220: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L221: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L222: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L223: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L224: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L225: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L226: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L227: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L228: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L229: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L230: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L231: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L232: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L233: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L234: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L235: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L236: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L237: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L238: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L239: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L240: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L241: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L242: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L243: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L244: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L245: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L246: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L247: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L248: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L249: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L250: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L251: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L252: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L253: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L254: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L255: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L256: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L257: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L258: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L259: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L260: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L261: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L262: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L263: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L264: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L265: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L266: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L267: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L268: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L269: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L270: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L271: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L272: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L273: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L274: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L275: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L276: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L277: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L278: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L279: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L280: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L281: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L282: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L283: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L284: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L285: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L286: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L287: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L288: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L289: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L290: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L291: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L292: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L293: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L294: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L295: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L296: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L297: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L298: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L299: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L300: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L301: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L302: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L303: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L304: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L305: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L306: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L307: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L308: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L309: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L310: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L311: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L312: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L313: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L314: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L315: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L316: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L317: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L318: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L319: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L320: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L321: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L322: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L323: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L324: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L325: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L326: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L327: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L328: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L329: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L330: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L331: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L332: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L333: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L334: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L335: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L336: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L337: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L338: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L339: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L340: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L341: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L342: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L343: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L344: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L345: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L346: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L347: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L348: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L349: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L350: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) · L001: The art is 160 × 480 px; this 1.0 × 3.0 m surface needs about 647 × 1940 (4.0× short) · L041_on_banner: The art is 3200 × 160 px; this 1.0 × 3.0 m surface needs about 140 × 420 (2.6× short) · L043_tiny: The art is 1 × 1 px; this 1.0 × 3.0 m surface needs about 672 × 2016 (2016.0× short) · L045_empty: The art is 160 × 160 px; this 1.0 × 3.0 m surface needs about 140 × 420 (2.6× short) · L045_empty: The art is fully transparent: nothing would show"
+   },
+   {
+    "exp": "L044 (16,384²) is downsampled before upload",
+    "result": "pass",
+    "detail": "source 16384×16384 px → 140×420 px in the atlas (surface needs about 242² px)",
+    "kind": "other"
+   },
+   {
+    "exp": "L001_close / L001_far: 0 pixels within dE < 10 of any other logo (no atlas or mip bleed)",
+    "result": "disputed",
+    "detail": "the test art can't exist: greedy packing of sRGB finds 32 colours pairwise > 20 dE2000 apart, not 800. Atlas padding is filled with the cell's background, not a neighbour's, so bleed between logos is prevented by construction; a measurement needs a fixable test",
+    "kind": "other"
+   },
+   {
+    "exp": "L217_close: centre pixel within dE2000 3 of the source colour",
+    "result": "pass",
+    "detail": "rendered rgb(31,169,173) vs source rgb(31,169,173): dE2000 0.0",
+    "kind": "other"
+   },
+   {
+    "exp": "A→B: pixels change only inside L217's surface; switch ≤ 100 ms",
+    "result": "pass",
+    "detail": "swap + one frame 37 ms (SwiftShader); pixels changed outside L217's box: {\"aerial\":0,\"L217_close\":0}",
+    "kind": "other"
+   },
+   {
+    "exp": "adding dressing B grows the document by O(1) overrides",
+    "result": "not run",
+    "detail": "the plan language has no dressing sets yet: art lives on each item. Planned in M1 (dressing layer)",
+    "kind": "other"
+   }
+  ],
+  "shots": {
+   "aerial": {
+    "calls": 18,
+    "tris": 44046,
+    "ms": 107,
+    "crowdTris": 25000
+   },
+   "L001_close": {
+    "calls": 6,
+    "tris": 5068,
+    "ms": 2,
+    "crowdTris": 0
+   },
+   "L001_far": {
+    "calls": 12,
+    "tris": 37492,
+    "ms": 41,
+    "crowdTris": 17500
+   },
+   "L217_close": {
+    "calls": 17,
+    "tris": 68648,
+    "ms": 2,
+    "crowdTris": 45376
+   }
+  },
+  "people": 2500,
+  "issues": [
+   {
+    "check": "artwork_lowres",
+    "id": "L201",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L202",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L203",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L204",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L205",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L206",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L207",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L208",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L209",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L210",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L211",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L212",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L213",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L214",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L215",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L216",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L217",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 1433 × 1433 (9.0× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L218",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L219",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L220",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L221",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L222",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L223",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L224",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L225",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L226",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L227",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L228",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L229",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L230",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L231",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L232",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L233",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L234",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L235",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L236",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L237",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L238",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L239",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L240",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L241",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L242",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L243",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L244",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L245",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L246",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L247",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L248",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L249",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L250",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L251",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L252",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L253",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L254",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L255",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L256",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L257",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L258",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L259",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L260",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L261",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L262",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L263",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L264",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L265",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L266",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L267",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L268",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L269",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L270",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L271",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L272",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L273",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L274",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L275",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L276",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L277",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L278",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L279",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L280",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L281",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L282",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L283",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L284",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L285",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L286",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L287",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L288",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L289",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L290",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L291",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L292",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L293",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L294",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L295",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L296",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L297",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L298",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L299",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L300",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L301",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L302",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L303",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L304",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L305",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L306",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L307",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L308",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L309",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L310",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L311",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L312",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L313",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L314",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L315",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L316",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L317",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L318",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L319",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L320",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L321",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L322",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L323",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L324",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L325",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L326",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L327",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L328",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L329",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L330",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L331",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L332",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L333",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L334",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L335",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L336",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L337",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L338",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L339",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L340",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L341",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L342",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L343",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L344",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L345",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L346",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L347",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L348",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L349",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L350",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L001",
+    "msg": "The art is 160 × 480 px; this 1.0 × 3.0 m surface needs about 647 × 1940 (4.0× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L041_on_banner",
+    "msg": "The art is 3200 × 160 px; this 1.0 × 3.0 m surface needs about 140 × 420 (2.6× short)"
+   },
+   {
+    "check": "artwork_cut",
+    "id": "L041_on_banner",
+    "msg": "Cover crop shows 2 % of the art's width (safe area 90 %)"
+   },
+   {
+    "check": "artwork_small",
+    "id": "L042_on_banner",
+    "msg": "Art fills only 2 % of the surface"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L043_tiny",
+    "msg": "The art is 1 × 1 px; this 1.0 × 3.0 m surface needs about 672 × 2016 (2016.0× short)"
+   },
+   {
+    "check": "artwork_cut",
+    "id": "L043_tiny",
+    "msg": "Cover crop shows 33 % of the art's width (safe area 90 %)"
+   },
+   {
+    "check": "artwork_cut",
+    "id": "L044_huge",
+    "msg": "Cover crop shows 33 % of the art's width (safe area 90 %)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L045_empty",
+    "msg": "The art is 160 × 160 px; this 1.0 × 3.0 m surface needs about 140 × 420 (2.6× short)"
+   },
+   {
+    "check": "artwork_empty",
+    "id": "L045_empty",
+    "msg": "The art is fully transparent: nothing would show"
+   },
+   {
+    "check": "artwork_cut",
+    "id": "L045_empty",
+    "msg": "Cover crop shows 33 % of the art's width (safe area 90 %)"
+   },
+   {
+    "check": "artwork_cut",
+    "id": "L046",
+    "msg": "Cover crop shows 15 % of the art's height (safe area 90 %)"
+   },
+   {
+    "check": "artwork_soft",
+    "id": "L201",
+    "msg": "Camera L217_close shows L201 258 px wide at 1080p; its art has 160 px (0.62 texels per pixel): it will look soft"
+   },
+   {
+    "check": "artwork_soft",
+    "id": "L202",
+    "msg": "Camera L217_close shows L202 258 px wide at 1080p; its art has 160 px (0.62 texels per pixel): it will look soft"
+   },
+   {
+    "check": "artwork_soft",
+    "id": "L203",
+    "msg": "Camera L217_close shows L203 258 px wide at 1080p; its art has 160 px (0.62 texels per pixel): it will look soft"
+   },
+   {
+    "check": "artwork_soft",
+    "id": "L217",
+    "msg": "Camera L217_close shows L217 780 px wide at 1080p; its art has 160 px (0.21 texels per pixel): it will look soft"
+   },
+   {
+    "check": "artwork_soft",
+    "id": "L001",
+    "msg": "Camera L001_close shows L001 616 px wide at 1080p; its art has 160 px (0.26 texels per pixel): it will look soft"
+   },
+   {
+    "check": "artwork_soft",
+    "id": "L043_tiny",
+    "msg": "Camera aerial shows L043_tiny 6 px wide at 1080p; its art has 1 px (0.16 texels per pixel): it will look soft"
+   }
+  ]
+ },
+ {
+  "id": "S10",
+  "title": "booth-and-garbage",
+  "notes": [
+   "screen: has both a position and attach; the position is used and the attach only allows the overlap",
+   "stool1: a stool is a 0.4 m prop",
+   "stool2: a stool is a 0.4 m prop"
+  ],
+  "rows": [
+   {
+    "exp": "must build (compile, load and render every camera)",
+    "kind": "build",
+    "result": "pass",
+    "detail": "8 people, 80 parts, 4 batches"
+   },
+   {
+    "exp": "draw calls ≤ 30 at every camera (shadow pass included)",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 10 (front)"
+   },
+   {
+    "exp": "triangles ≤ 2 M at every camera",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 0.00 M (front)"
+   },
+   {
+    "exp": "texture memory ≤ 256 MB",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "21.3 MB in 1 atlas pages"
+   },
+   {
+    "exp": "open ≤ 1000 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "116 ms of JS to compile and build (first-frame shader compile excluded: SwiftShader)"
+   },
+   {
+    "exp": "no main-thread task over 50 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "longest task 0 ms (long-task observer); wall 116 ms in slices"
+   },
+   {
+    "exp": "60 fps",
+    "kind": "budget",
+    "result": "not run",
+    "detail": "needs a real GPU (SwiftShader here)"
+   },
+   {
+    "exp": "invalid_size fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "bad_zero: bad_zero: w = 0 must be a number above 0. It is left out · bad_neg: bad_neg: d = -3 must be a number above 0. It is left out · bad_inf: bad_inf: h = Infinity must be a number above 0. It is left out"
+   },
+   {
+    "exp": "unknown_kind fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "bad_kind: bad_kind: there is no kit piece \"spaceship\""
+   },
+   {
+    "exp": "dup_id fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "kiosk#2: Two items are called \"kiosk\": the second is left out"
+   },
+   {
+    "exp": "crowd_density fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "z_line: z_line has no area to stand in (0 m²): left out 500 people"
+   },
+   {
+    "exp": "out_of_site fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "bad_huge: bad_huge would be 1,000,000 km across: it can't stand on the 6 × 4 m site · bad_out: bad_out is outside the 6 × 4 m site"
+   },
+   {
+    "exp": "pinned_moved stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "artwork_cut stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "camera_inside stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "bad_zero: exactly [invalid_size]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [invalid_size]"
+   },
+   {
+    "exp": "bad_neg: exactly [invalid_size]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [invalid_size]"
+   },
+   {
+    "exp": "bad_inf: exactly [invalid_size]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [invalid_size]"
+   },
+   {
+    "exp": "bad_huge: exactly [invalid_size, out_of_site]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [invalid_size, out_of_site]"
+   },
+   {
+    "exp": "bad_out: exactly [out_of_site]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [out_of_site]"
+   },
+   {
+    "exp": "bad_kind: exactly [unknown_kind]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [unknown_kind]"
+   },
+   {
+    "exp": "kiosk#2: exactly [dup_id]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [dup_id]"
+   },
+   {
+    "exp": "z_line: exactly [crowd_density]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [crowd_density]"
+   },
+   {
+    "exp": "z_bowtie: exactly [invalid_size]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [invalid_size]"
+   },
+   {
+    "exp": "spin: exactly []",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got []"
+   },
+   {
+    "exp": "each invalid item is reported once per problem, by id",
+    "kind": "other",
+    "result": "pass",
+    "detail": "no repeats"
+   },
+   {
+    "exp": "bad_inf (h = 1e400, read as Infinity) is refused",
+    "kind": "other",
+    "result": "pass",
+    "detail": "bad_inf: h = Infinity must be a number above 0. It is left out"
+   },
+   {
+    "exp": "the 6 valid items, spin and the 8 people render",
+    "result": "pass",
+    "detail": "items: kiosk, backwall, rollup, screen, stool1, stool2, spin; people 8",
+    "kind": "other"
+   },
+   {
+    "exp": "the kiosk's rendered box is within 0.01 m of the declared one",
+    "result": "pass",
+    "detail": "largest difference 0.000 m; pinned pos -1.37, 0.43",
+    "kind": "other"
+   },
+   {
+    "exp": "no NaN or Infinity in any instance matrix",
+    "result": "pass",
+    "detail": "80 instances, 0 non-finite values",
+    "kind": "other"
+   },
+   {
+    "exp": "plan view frames the 6 m site edge to edge (< 10 % margin)",
+    "result": "pass",
+    "detail": "margin on the tight axis 3.8 %; corner NDC (0.811, -0.962)",
+    "kind": "other"
+   },
+   {
+    "exp": "a document whose items are all invalid opens to an empty site with the list",
+    "result": "pass",
+    "detail": "2 issues listed",
+    "kind": "other"
+   },
+   {
+    "exp": "the relay (Python) and the engine agree on which items are invalid",
+    "result": "not run",
+    "detail": "the relay has no Set document validator yet (M0 set-contracts)",
+    "kind": "other"
+   }
+  ],
+  "shots": {
+   "front": {
+    "calls": 10,
+    "tris": 4768,
+    "ms": 110,
+    "crowdTris": 2656
+   },
+   "plan": {
+    "calls": 9,
+    "tris": 1936,
+    "ms": 55,
+    "crowdTris": 80
+   }
+  },
+  "people": 8,
+  "issues": [
+   {
+    "check": "invalid_size",
+    "id": "bad_zero",
+    "msg": "bad_zero: w = 0 must be a number above 0. It is left out"
+   },
+   {
+    "check": "invalid_size",
+    "id": "bad_neg",
+    "msg": "bad_neg: d = -3 must be a number above 0. It is left out"
+   },
+   {
+    "check": "invalid_size",
+    "id": "bad_inf",
+    "msg": "bad_inf: h = Infinity must be a number above 0. It is left out"
+   },
+   {
+    "check": "invalid_size",
+    "id": "bad_huge",
+    "msg": "bad_huge: w = 1.0e+9 m is beyond 100 km: check the units. It is left out"
+   },
+   {
+    "check": "out_of_site",
+    "id": "bad_huge",
+    "msg": "bad_huge would be 1,000,000 km across: it can't stand on the 6 × 4 m site"
+   },
+   {
+    "check": "unknown_kind",
+    "id": "bad_kind",
+    "msg": "bad_kind: there is no kit piece \"spaceship\""
+   },
+   {
+    "check": "dup_id",
+    "id": "kiosk#2",
+    "msg": "Two items are called \"kiosk\": the second is left out"
+   },
+   {
+    "check": "invalid_size",
+    "id": "z_bowtie",
+    "msg": "z_bowtie: its area's edges cross each other"
+   },
+   {
+    "check": "crowd_density",
+    "id": "z_line",
+    "msg": "z_line has no area to stand in (0 m²): left out 500 people"
+   },
+   {
+    "check": "out_of_site",
+    "id": "bad_out",
+    "msg": "bad_out is outside the 6 × 4 m site"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "backwall.face",
+    "msg": "The art is 384 × 160 px; this 6.0 × 2.5 m surface needs about 2016 × 840 (5.3× short)"
+   },
+   {
+    "check": "artwork_soft",
+    "id": "backwall.face",
+    "msg": "Camera front shows backwall.face 954 px wide at 1080p; its art has 384 px (0.40 texels per pixel): it will look soft"
+   }
+  ]
+ }
+]

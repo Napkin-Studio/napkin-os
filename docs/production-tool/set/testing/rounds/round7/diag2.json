@@ -1,0 +1,26 @@
+[
+ {
+  "firstShoot": 78,
+  "secondShoot": 0,
+  "replace4000ThenShoot": 81,
+  "v2FirstShootMain": 0,
+  "v2SecondShootMain": 0,
+  "v2FirstShootFood": 0
+ },
+ {
+  "firstShoot": 66,
+  "secondShoot": 0,
+  "replace4000ThenShoot": 80,
+  "v2FirstShootMain": 69,
+  "v2SecondShootMain": 0,
+  "v2FirstShootFood": 0
+ },
+ {
+  "firstShoot": 69,
+  "secondShoot": 0,
+  "replace4000ThenShoot": 80,
+  "v2FirstShootMain": 0,
+  "v2SecondShootMain": 0,
+  "v2FirstShootFood": 0
+ }
+]

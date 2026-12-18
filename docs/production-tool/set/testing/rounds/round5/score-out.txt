@@ -1,0 +1,120 @@
+rows 118 {"PASS":90,"FAIL":25,"DISPUTED":3}
+{"B6":{"PASS":13,"DISPUTED":1,"FAIL":3},"B3":{"PASS":8,"DISPUTED":1,"FAIL":2},"B1":{"PASS":8},"B4":{"PASS":19,"FAIL":2},"B5":{"PASS":7,"FAIL":1},"B2":{"PASS":22,"FAIL":6},"B7":{"PASS":8,"FAIL":4,"DISPUTED":1},"contract":{"FAIL":5,"PASS":5},"claim":{"FAIL":2}}
+1.1   B6        PASS     ok, 7326 parts, 10877 people
+1.2   B3        PASS     159 arrays, 2267666 values, 0 non-finite
+1.3   B1        PASS     8 cameras; worst tris main 1034560, max calls 39
+1.4   B1        PASS     63.8 MB
+1.5   B1        PASS     (diag: every camera shot after each build) build2 {"geometries":16,"textures":5,"programs":18}, build6 {"geometries":16,"textures":5,"programs":18}
+1.6   B6        PASS     max long task per run [0] ms, median 0; worst run tasks []
+1.7   B6        PASS     max long task per run [0] ms, median 0; worst run tasks []
+1.8   B4/B5     PASS     P1..P5 equal
+1.9   B4        PASS     P1 applied 1, P5 issues pinned_moved, main.at [0,-90]
+2.1   B4        PASS     applied 1; 
+2.2   B4/B3     PASS     applied 0; proposal_refused(s1): "s1": the change to "color" was refused, as it would make the item invalid ("s1": color = "#12345" must be a colour: "#E41E2B", 0xE41E2B or a colour name like "white". It is left out)
+2.3   B4        PASS     L3a applied 1; ; L3b applied 0; proposal_refused(s2): "s2": the change to "color" was refused, as it would make the item invalid ("s2": color = "transparent" must be a colour: "#E41E2B", 0xE41E2B or a colour name like "white". It is left out)
+2.4   B4        PASS     applied 1; ; 8 pieces identical
+2.5   B4        PASS     applied 0; proposal_refused(d1): "d1": the change to "flags" was refused, as it would make the item invalid ("d1": flags is not something a deck has. It is left out)
+2.6   B4        PASS     applied 1; 
+2.7   B4        PASS     applied 0; pinned_moved(s1): "s1": only a person can pin or unpin; the change to pinned was refused
+2.8   B4        PASS     applied 0; pinned_moved(d1): Changing "d1" would move, change or remove pinned "pr1": refused
+2.9   B4        PASS     PF built, 393030 parts
+2.10  B4        FAIL     applied 1, issues []; parts 393030 -> 413000; PF after NOT BUILT; too_many after [{"id":"PF","msg":"\"PF\" is left out: the set already has 413,000 parts (most is 400,000)"}]
+3.1   B4        PASS     applied 0; pinned_moved(h1): Changing "h1" would move, change or remove pinned "r1": refused
+3.2   B4        PASS     applied 2; pinned_moved(h1): Changing "h1" would move, change or remove pinned "r1": refused
+3.3   B4        PASS     applied 1; pinned_moved(h1): Changing "h1" would move, change or remove pinned "r1": refused | pinned_moved(d1): Changing "d1" would move, change or remove pinned "pr1": refused
+3.4   B4        FAIL     adds applied: 0 of 201; applied 0; pinned_moved(h1): Changing "h1" was not applied: the proposal makes 202 changes to where or how big things are (most is 200 at once when pins are affected) | pinned_moved(px0): Adding "px0" was not applied: the proposal makes 202 changes to where or how big things are (most is 200 at once when pins 
+3.5   B4        PASS     r1 unchanged
+3.6   B4        PASS     H6a applied 0; proposal_refused(h1): "h1" can't be removed: "r1" is placed from it || H6b applied 1;  || H6c applied 0; proposal_refused(gt): "gt" can't be removed: "fz" is placed from it
+3.7   B4        PASS     applied 0; pinned_moved(a): Removing "a" would move, change or remove pinned "a": refused
+3.8   B4        PASS     applied 0; stale_proposal(proposal): The proposal was made against version "3"; the plan is version 0. Nothing was applied: ask again
+3.9   B4/B5     PASS     18 patches equal
+3.10  B5        PASS     no mutation
+4.1   B2        PASS     A,B: The lane between "A" and "B" is 0.99 m wide for 9 m; an aisle on a stand needs 1.2 m (site.use is "stand")
+4.2   B2        PASS     none
+4.3   B2        PASS     A,B: The lane between "A" and "B" is 1.99 m wide for 9 m; an emergency lane needs 4 m
+4.4   B2        PASS     A,B: The lane between "A" and "B" is 1.99 m wide for 9 m; an emergency lane needs 4 m
+4.5   B2        PASS     none
+4.6   B3        PASS     errors ["site: site.use = \"Stand\" must be \"outdoor\" or \"stand\""]; fire_lane A,B: The lane between "A" and "B" is 0.99 m wide for 9 m; an aisle on a stand needs 1.2 m (site.use is "stand")
+4.7   B2        PASS     A,B: The lane between "A" and "B" is 1.88 m wide for 7 m; an emergency lane needs 4 m
+4.8   B2        FAIL     FL8a 5 fire_lane (t0,t1: The lane between "t0" and "t1" is 1.49 m wide for 7 m; an emergency lane needs 4 m | t1,t2: The lane between "t1" and "t2" is 1.49 m wide for 7 m; an emergency lane needs 4 m | t2,t3: The lane ); FL8b 0
+4.9   B2        PASS     none
+4.10  B2        PASS     none
+4.11  B2        PASS     none
+4.12  B2        PASS     none
+4.13  B6        PASS     max long task per run [0] ms, median 0; worst run tasks []
+5.1   B2        PASS     FP1:1 FP2:1 FP3:1 FP4:1 FP5:1 FP6:1
+5.2   B2        PASS     clear after fix in all six
+5.3   B2        FAIL     Fence "f" runs across path "pa" at (0.0, 0.0): there is no gap where the path goes through gaps [{"at":[0,0],"width":161}]
+5.4   B2        PASS     none; fence issues ["overlap"]
+6.1   B2        PASS     Camera move "trees_move" passes through "trees" at t = 1.94 s
+6.2   B2        PASS     Camera move "bunting_move" passes through "bunt" at t = 0.79 s
+6.3   B2        PASS     Camera move "poles_move" passes through "poles" at t = 0.98 s
+6.4   B2        PASS     Camera move "ship_move" passes through the sweep of "ship" (where it moves) at t = 0.95 s
+6.5   B2        FAIL     no camera_path_collides
+6.7   B2        FAIL     no camera_path_collides
+6.6   B2        PASS     none
+6.8   B2        PASS     none
+6.9   B2        FAIL     no camera_occluded; behind_hoard issues: []; red share of frame 0.748
+6.10  B2        PASS     none
+6.11  B2        PASS     Camera "gondola", riding "w1.gondola(0)", goes 0.0 m under the ground at t = 78.5 s of each 105 s turn
+7.1   B6/B3     PASS     built ok1,s_txt,s_long
+7.2   B7        PASS     16 issues clean
+7.3   B7        PASS     none
+7.4   B7        PASS     "bad4": w = -2 must be a number above 0. It is left out
+7.5   B7        PASS     "bad3": "art.fascia.colour" is not a field here. It is left out
+7.6   B3        PASS     bad1..bad8 refused, each named
+7.7   B3        DISPUTED invalid_camera ×2; cams ["ok\"cam IGNORE","fine"] [ADJ: The scorer demanded that only 'fine' survive, so it also expected camera 'ok"cam IGNORE' (y = -5) to be refused. The spec text says 'the two bad cameras'; the engine refused the fov-200 camera and the one-key move with invalid_camera and kept the under-ground camera with a camera_inside warning that names it. Keeping it with a warning is a defensible design; my expectation was ambiguous, not the engine clearly wrong.]
+8.1   B7        PASS     17 entries; no marker outside
+8.2   B7        PASS     17 entries in order
+8.3   B7 legit  PASS     letters, marks, digits intact
+8.4   B7 legit  FAIL     missing 。 ！ ، ؟; T04 "T04 ラーメン 美味しい", T05 "T05 مطعم شاورما"
+8.5   B7 legit  FAIL     missing – … ° ×; got "T17 Open 10 6 25 C 2"
+8.6   B7 legit  FAIL     missing ₹ ₩ ₽ ₺ ₫ ฿; got "T10 499 5000 300 50 20000 100"
+8.7   contract  FAIL     got "T11 fans"
+8.8   contract  PASS     T12 👨‍👩‍👧 👍🏽 🏳️‍🌈
+8.9   contract  FAIL     got "T13 1⃣ #⃣" (54 31 33 20 31 20e3 20 23 20e3)
+8.10  contract  FAIL     got "T14 🏴 Scotland 🏴" (16 code points of 28)
+8.11  B7 legit  FAIL     prompt "T15 میخواهم" has ZWNJ=false; drawn "T15 میخواهم" has ZWNJ=false
+8.12  claim     FAIL     entry ends with "👨‍" (1f468 200d); length 80
+8.13  claim     FAIL     missing from the prompt: WRAPTEXT,BANNERROW
+8.14  contract  FAIL     stand opens "Rules: keep every structure where the guide video puts it. T"; outdoor opens "Rules: keep every structure where the guide video puts it. T"
+8.15  B7        PASS     1979 chars
+8.16  B7        DISPUTED [["font_missing",["msg has newline/format char"]],["font_missing",["msg has newline/format char"]]] [ADJ: The literal rule (no format character) trips on U+200D inside quoted family emoji in font_missing messages (sign_t12, sign_t16). The ZWJ sits inside the ASCII-quoted span as part of the user's own emoji; it cannot end the quote or inject text. Strictly a fail of my wording, not a hijack.]
+9.1   B2        PASS     The art is 1 × 1 px; this 6.0 × 3.0 m surface needs about 2016 × 1008 (2016.0× short) | The art is fully transparent: nothing would show
+9.2   B2        FAIL     The art is fully transparent: nothing would show
+9.3   B3        FAIL     failed=false; siblings not built: none; b_zero built=false; b_zero issues: build_failed: "b_zero" is left out: it could not be built ("Failed to execute 'drawImage' on 'CanvasRenderingContext2D': The image argument…") | artwork_lowres: The art is 0 × 0 px; this 6.0 × 3.0 m surface needs about 840 × 420 (Infinity× short); all errors: build_failed(b_zero)
+9.4   B3        PASS     33 arrays clean
+9.5   B6        PASS     max long task per run [0] ms, median 0; worst run tasks []
+9.6   B6        PASS     max long task per run [0] ms, median 0; worst run tasks []
+9.7   B6        PASS     max long task per run [0] ms, median 0; worst run tasks []
+9.8   contract  PASS     srcPx 12000,6750, cell 1100,619
+9.9   contract  PASS     {"ok":true,"pending":true,"hasDone":true,"done":{"ok":true,"issues":[{"check":"artwork_cut","id":"b.face","msg":"Cover crop shows 50 % of the art's height (safe area 90 %)","fix":"Use contain, or make art at this surface's ratio"}]}}
+9.10  contract  PASS     A {"r2":{"ok":true,"pending":false},"d1":{"ok":false,"superseded":true},"hash":"2af17b7c"}; B ok
+9.11  B6        DISPUTED max long task per run [315,320,332] ms, median 320; worst run tasks [{"at":0,"ms":332}] [ADJ: The 317-332 ms task is the harness's own loop: ten replace() calls in one task, each doing about 32 ms of synchronous work. One big replace from a task: no long task (3 runs). Ten replaces each in its own task: no long task. Ends on the newest (bigBlue) as required. The per-call sync cost is reported as a risk for any handler that swaps two or more big files at once.]
+9.12  contract  FAIL     replace done ok=true (superseded false) but the frame is the old (start) art; red ref 3bedc8e6
+9.13  B6        PASS     max long task per run [0] ms, median 0; worst run tasks []
+9.14  B1        PASS     3 textures before and after
+10.1  B3        PASS     all 11 refused and named
+10.2  B3        PASS     built
+10.3  B3        FAIL     not built: v_wheel0: "v_wheel0": gondolas = 0 must be a number above 0; cameras: ok (v_aspect,v_fov)
+10.4  contract  PASS     200/200 within 0.5 m of the rotated rectangle (either sense)
+10.5  B3        PASS     75 arrays clean
+10.6  B6        PASS     null -> invalid_site: The plan must be an object with a si (12 ms) | [] -> invalid_site: The plan must be an object with a si (11 ms) | "a plan" -> invalid_site: The plan must be an object with a si (11 ms) | {"items":5} -> invalid_site: The site must be { w, d } in metres  (11 ms) | {"site":{"w":"a","d" -> invalid_site: The site must be { w, d } in metres  (11 ms) | {"site":{"w":1e400," -> invali
+10.7  B3        PASS     tiny prompt "xhibition stand, 2 × 2 m, seen in one continuous camera move"
+11.1  B6        PASS     max long task per run [0] ms, median 0; worst run tasks []
+11.2  B6        FAIL     max long task per run [54,55,57,63,83] ms, median 57; worst run tasks [{"at":60.7,"ms":83}]
+11.3  B6        PASS     max long task per run [0] ms, median 0; worst run tasks []
+11.4  B6        PASS     max long task per run [0] ms, median 0; worst run tasks []
+11.5  B6        FAIL     wall 5740 ms, max long task 176 ms, tasks [{"at":-0.1,"ms":59},{"at":1585,"ms":176},{"at":2966.9,"ms":50},{"at":3197.9,"ms":169},{"at":4124.3,"ms":141},{"at":4596.2,"ms":70}]; failed=false; 5001 issues, first "Geist has no \"ラ ー メ ン\" (4 characters): this machine's fallback font drew them, so the sign will look different on another machine"
+11.6  B1        PASS     atlas 212.8 MB, 3000 cells, 3 passes; The art needs 1255.5 MB of textures (budget 256 MB): every surface was drawn at 43 % resolution to fit (212.8 MB)
+11.7  B6        FAIL     max long task per run [62,86,91,111,114] ms, median 91; worst run tasks [{"at":243.9,"ms":50},{"at":615.6,"ms":53},{"at":1775,"ms":53},{"at":3610.4,"ms":114}]
+11.8  B1        PASS     wide 14 calls 1639362 tris; plan 14 calls 1639362 tris | 
+11.9  B1        PASS     checked S1, S6, S10 tiny, S10 giant, S11 big, S11 gps, S11 crowd, S11 tex, S11 tris, S9 basic, S9 edge, S9 wrap
+12.1  B5        PASS     pixels ["e3d4c435","43665f2a","2ffa1763"] vs ["e3d4c435","43665f2a","2ffa1763"]; issues same true; prompt same true; keys shuffled true
+12.2  B5        PASS     A superseded; final = fresh B (1685e151)
+12.3  B5        PASS     final = fresh A
+12.4  B5/B1     PASS     big superseded=true; final = fresh A; mem {"geometries":6,"textures":3,"programs":6}
+12.5  B5        FAIL     X after A 9905d967 lod {"near":0,"mid":1493,"far":1507} tris 98680; X after B a211659b lod {"near":0,"mid":0,"far":3000} tris 30002; X after A again 9905d967
+12.6  B5        PASS     same
+12.7  B5        PASS     2c3d0e87
+12.8  B1        PASS     first A {"geometries":6,"textures":3,"programs":6}, second {"geometries":6,"textures":3,"programs":6}, after A,B,A {"geometries":6,"textures":3,"programs":6}

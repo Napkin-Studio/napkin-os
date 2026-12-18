@@ -1,0 +1,274 @@
+{
+ "memFair": [
+  {
+   "heavy": [
+    {
+     "geometries": 8,
+     "textures": 2,
+     "programs": 8
+    },
+    {
+     "geometries": 8,
+     "textures": 2,
+     "programs": 8
+    },
+    {
+     "geometries": 8,
+     "textures": 2,
+     "programs": 8
+    },
+    {
+     "geometries": 8,
+     "textures": 2,
+     "programs": 8
+    }
+   ],
+   "single": {
+    "geometries": 4,
+    "textures": 3,
+    "programs": 5
+   },
+   "single2": {
+    "geometries": 4,
+    "textures": 3,
+    "programs": 5
+   },
+   "race": {
+    "geometries": 4,
+    "textures": 3,
+    "programs": 5
+   },
+   "race2": {
+    "geometries": 4,
+    "textures": 3,
+    "programs": 5
+   },
+   "census": {
+    "meshes": 4,
+    "instances": 3,
+    "materials": 4,
+    "textures": 1,
+    "heapMB": 49
+   }
+  }
+ ],
+ "promptMany": [
+  {
+   "len": 1978,
+   "more": "236",
+   "head": "Rules: keep every structure where the guide video puts it. T",
+   "tail": "r 63\"] + 236 more. Again: keep sign text exactly as written."
+  }
+ ],
+ "tooBig": [
+  {
+   "items": [
+    "before"
+   ],
+   "site": {
+    "w": 200,
+    "d": 200,
+    "use": "outdoor"
+   },
+   "issues": [
+    [
+     "invalid_site",
+     "site",
+     "error",
+     "The site must be { w, d } in metres up to 20 km; got w undefined, d undefined. Using 200 × 200 m until it's fixed"
+    ],
+    [
+     "invalid_field",
+     "site",
+     "warn",
+     "The site has a field \"tooBig\" that nothing reads: it is ignored"
+    ],
+    [
+     "invalid_number",
+     "huge",
+     "error",
+     "\"huge\": note = \"(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,…\" must be text. It is left out"
+    ],
+    [
+     "unknown_kind",
+     "undefined",
+     "error",
+     "An item: there is no kit piece \"undefined\""
+    ]
+   ]
+  }
+ ],
+ "badBlob": [
+  {
+   "failed": true,
+   "issues": [
+    [
+     "build_failed",
+     "The set could not be built: \"The source image could not be decoded.\""
+    ]
+   ]
+  }
+ ],
+ "wrapCold": [
+  {
+   "cold": {
+    "lt": [
+     {
+      "start": 28,
+      "ms": 128
+     }
+    ],
+    "prof": [
+     [
+      119,
+      "rules"
+     ]
+    ]
+   },
+   "warm": {
+    "lt": [],
+    "prof": [
+     [
+      31,
+      "rules"
+     ]
+    ]
+   }
+  },
+  {
+   "cold": {
+    "lt": [
+     {
+      "start": 32,
+      "ms": 140
+     }
+    ],
+    "prof": [
+     [
+      133,
+      "rules"
+     ]
+    ]
+   },
+   "warm": {
+    "lt": [],
+    "prof": [
+     [
+      30,
+      "rules"
+     ]
+    ]
+   }
+  },
+  {
+   "cold": {
+    "lt": [
+     {
+      "start": 28,
+      "ms": 121
+     }
+    ],
+    "prof": [
+     [
+      112,
+      "rules"
+     ]
+    ]
+   },
+   "warm": {
+    "lt": [],
+    "prof": [
+     [
+      27,
+      "rules"
+     ]
+    ]
+   }
+  },
+  {
+   "cold": {
+    "lt": [
+     {
+      "start": 33,
+      "ms": 131
+     }
+    ],
+    "prof": [
+     [
+      122,
+      "rules"
+     ]
+    ]
+   },
+   "warm": {
+    "lt": [],
+    "prof": [
+     [
+      32,
+      "rules"
+     ]
+    ]
+   }
+  },
+  {
+   "cold": {
+    "lt": [
+     {
+      "start": 43,
+      "ms": 148
+     }
+    ],
+    "prof": [
+     [
+      138,
+      "rules"
+     ]
+    ]
+   },
+   "warm": {
+    "lt": [],
+    "prof": [
+     [
+      35,
+      "rules"
+     ]
+    ]
+   }
+  }
+ ],
+ "wrapCold_trace": [
+  {
+   "ts": 14848066486,
+   "ms": 130,
+   "tid": 11882,
+   "inside": []
+  },
+  {
+   "ts": 14848196751,
+   "ms": 129,
+   "tid": 11882,
+   "inside": [
+    [
+     "TimerBase::run",
+     128,
+     ""
+    ],
+    [
+     "TimerFire",
+     128,
+     ""
+    ],
+    [
+     "AsyncTask Run",
+     128,
+     ""
+    ],
+    [
+     "RunMicrotasks",
+     128,
+     ""
+    ]
+   ]
+  }
+ ]
+}

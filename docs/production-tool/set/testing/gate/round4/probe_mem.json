@@ -1,0 +1,124 @@
+{
+ "R6_5r": {
+  "m0": {
+   "geometries": 10,
+   "textures": 3,
+   "programs": 10
+  },
+  "trail": [
+   {
+    "geometries": 10,
+    "textures": 3,
+    "programs": 10
+   },
+   {
+    "geometries": 10,
+    "textures": 3,
+    "programs": 10
+   },
+   {
+    "geometries": 10,
+    "textures": 3,
+    "programs": 10
+   },
+   {
+    "geometries": 10,
+    "textures": 3,
+    "programs": 10
+   },
+   {
+    "geometries": 10,
+    "textures": 3,
+    "programs": 10
+   },
+   {
+    "geometries": 10,
+    "textures": 3,
+    "programs": 10
+   },
+   {
+    "geometries": 10,
+    "textures": 3,
+    "programs": 10
+   },
+   {
+    "geometries": 10,
+    "textures": 3,
+    "programs": 10
+   },
+   {
+    "geometries": 10,
+    "textures": 3,
+    "programs": 10
+   },
+   {
+    "geometries": 10,
+    "textures": 3,
+    "programs": 10
+   }
+  ]
+ },
+ "R6_6r": {
+  "m0": {
+   "geometries": 10,
+   "textures": 3,
+   "programs": 10
+  },
+  "m1": {
+   "geometries": 10,
+   "textures": 3,
+   "programs": 10
+  }
+ },
+ "R6_7r": {
+  "m0": {
+   "geometries": 10,
+   "textures": 3,
+   "programs": 10
+  },
+  "m1": {
+   "geometries": 10,
+   "textures": 3,
+   "programs": 10
+  },
+  "thrown": null
+ },
+ "R6_4r": [
+  {
+   "bSuperseded": false,
+   "last": "B",
+   "lastCams": [
+    "c"
+   ],
+   "cSettledAfter3s": false,
+   "worldIsB": 65,
+   "pageErrors": [
+    "TypeError: Cannot read properties of undefined (reading 'isReady')"
+   ]
+  },
+  {
+   "bSuperseded": false,
+   "last": "B",
+   "lastCams": [
+    "c"
+   ],
+   "cSettledAfter3s": false,
+   "worldIsB": 65,
+   "pageErrors": [
+    "TypeError: Cannot read properties of undefined (reading 'isReady')"
+   ]
+  },
+  {
+   "bSuperseded": false,
+   "last": "B",
+   "lastCams": [
+    "c"
+   ],
+   "cSettledAfter3s": false,
+   "worldIsB": 65,
+   "pageErrors": [
+    "TypeError: Cannot read properties of undefined (reading 'isReady')"
+   ]
+  }
+ ]
+}

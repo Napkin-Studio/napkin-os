@@ -1,0 +1,7 @@
+{
+ "S02.4": {"status": "disputed", "reason": "measurement artifact: mem[0] was read after shots, mem[1..2] after builds with no render; renderer.info.memory counts only uploaded geometry (8 -> 0). Supplementary memFair (shots after every build): 8/2/8 over 4 builds, stable."},
+ "S12.4": {"status": "disputed", "reason": "same artifact: the single-build reading had no shot (0 geometries), the race reading had one. Supplementary memFair: single 4/3/5 = race 4/3/5 = race again 4/3/5; scene census 4 meshes."},
+ "S11.6": {"status": "withdrawn", "reason": "premise wrong: a stall_grid prints its names only when it has `sign` (plan.js:252), so my plan had one sign and could never say '+ N more'. Supplementary promptMany with sign: 1978 chars, '+ 236 more', rules first, 'Again:' last: passes."},
+ "S09.16": {"status": "disputed", "reason": "engine follows the contract (CONTRACT-c6.md:92 groups only identical messages; each message names its surface, so none are identical). Filed as a contract finding, not a fail."},
+ "S15.8": {"status": "withdrawn", "reason": "premise wrong: the shot from inside the fence plane (shots/S15-infence.png) shows an open view (the wrap is edge-on), so saying nothing is correct."}
+}

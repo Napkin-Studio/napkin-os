@@ -1,0 +1,61 @@
+{
+ "pathCrash": {
+  "1": "THROWS Cannot read properties of undefined (reading 't')",
+  "2": "THROWS Cannot read properties of undefined (reading 't')",
+  "3": "ok",
+  "4": "ok",
+  "5": "ok",
+  "6": "ok",
+  "7": "ok",
+  "8": "ok",
+  "9": "ok",
+  "10": "THROWS Cannot read properties of undefined (reading 't')",
+  "12": "THROWS Cannot read properties of undefined (reading 't')",
+  "15": "THROWS Cannot read properties of undefined (reading 't')",
+  "20": "THROWS Cannot read properties of undefined (reading 't')",
+  "30": "THROWS Cannot read properties of undefined (reading 't')"
+ },
+ "s10each": {
+  "fpv_fast": "THROWS Cannot read properties of undefined (reading 't')",
+  "fpv_slow": "THROWS Cannot read properties of undefined (reading 't')",
+  "crane": "THROWS Cannot read properties of undefined (reading 't')",
+  "fpv_fast_b": []
+ },
+ "siblingWithPath": "THROWS: Cannot read properties of undefined (reading 't')",
+ "farCoord": {
+  "1000000": "returned in 4 ms",
+  "1000000000": "returned in 6 ms",
+  "1000000000000": "returned in 5 ms",
+  "1000000000000000": "returned in 6 ms",
+  "10000000000000000": "returned in 3 ms",
+  "100000000000000000": "HANG (>8 s)"
+ },
+ "promptDiff": [
+  {
+   "variant": "shuf1",
+   "firstDiffAt": 854,
+   "base": "s it; keep sign text exactly as written.",
+   "other": "s it; keep sign text exactly as written."
+  },
+  {
+   "variant": "shuf2",
+   "firstDiffAt": 691,
+   "base": "\"Kebab\", \"Donuts\", \"Salads\", \"Coffee\", \"Coca-Cola\", \"SUMMER SOUND\", \"ZERO\", \"ZERO SUGAR\", \"WELCOME TO SUMMER SOUND\". Kee",
+   "other": "\"Kebab\", \"Donuts\", \"Salads\", \"Coffee\", \"SUMMER SOUND\", \"Coca-Cola\", \"ZERO SUGAR\", \"ZERO\", \"WELCOME TO SUMMER SOUND\". Kee"
+  }
+ ],
+ "artOrder": [
+  "\"AAA\", \"BBB\"",
+  "\"BBB\", \"AAA\""
+ ],
+ "relOrder": [
+  [
+   7,
+   0
+  ],
+  [
+   40,
+   47
+  ]
+ ]
+}

@@ -1,0 +1,182 @@
+[
+ {
+  "id": "S4",
+  "title": "babel-signs",
+  "notes": [
+   "stalls: \"offset_m 5\" read as centre line to stall front (setback 2 m from the path edge)"
+  ],
+  "rows": [
+   {
+    "exp": "must build (compile, load and render every camera)",
+    "kind": "build",
+    "result": "pass",
+    "detail": "368 people, 126 parts, 2 batches"
+   },
+   {
+    "exp": "draw calls ≤ 300 at every camera (shadow pass included)",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 8 (row)"
+   },
+   {
+    "exp": "triangles ≤ 2 M at every camera",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 0.07 M (row)"
+   },
+   {
+    "exp": "texture memory ≤ 256 MB",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "21.3 MB in 1 atlas pages"
+   },
+   {
+    "exp": "open ≤ 3000 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "233 ms of JS to compile and build (first-frame shader compile excluded: SwiftShader)"
+   },
+   {
+    "exp": "no main-thread task over 50 ms",
+    "kind": "budget",
+    "result": "fail",
+    "detail": "longest task 53 ms (long-task observer); wall 233 ms in slices"
+   },
+   {
+    "exp": "60 fps",
+    "kind": "budget",
+    "result": "not run",
+    "detail": "needs a real GPU (SwiftShader here)"
+   },
+   {
+    "exp": "text_overflow fires",
+    "kind": "fire",
+    "result": "disputed",
+    "detail": "silent: the only long name fits on 2 lines at 19.7 px, above the 18 px minimum (see below)"
+   },
+   {
+    "exp": "sign_empty fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "stalls/5.fascia: The sign has no text: nothing is drawn on it · stalls/6.fascia: The sign has no text: nothing is drawn on it"
+   },
+   {
+    "exp": "overlap stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "blocked_path stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "CJK and emoji draw, or font_missing names that stall (never silent tofu)",
+    "result": "pass",
+    "detail": "every glyph drew",
+    "kind": "other"
+   },
+   {
+    "exp": "the long name shrinks to ≥ min_px, wraps to 2 lines, then fires text_overflow",
+    "result": "disputed",
+    "detail": "it fits: 2 lines at 19.7 px (≥ 18), so nothing to fire",
+    "kind": "other"
+   },
+   {
+    "exp": "an empty or whitespace name fires sign_empty, with no blank panel",
+    "result": "pass",
+    "detail": "2 of 2 flagged; 0 blank panels drawn",
+    "kind": "other"
+   },
+   {
+    "exp": "U+202E and newline: sign readable, Runway prompt has no C0/C1 or bidi controls",
+    "result": "pass",
+    "detail": "prompt 793 chars, controls: none; sign text controls: none",
+    "kind": "other"
+   },
+   {
+    "exp": "<script> is drawn as text and escaped in the prompt",
+    "result": "pass",
+    "detail": "sign draws <script>: true; prompt carries \", \\\"adoc\\\", \\\"(script)alert(1)(/script)\\\",\"; the Booth UI renders through React (escaped) — not tested here",
+    "kind": "other"
+   },
+   {
+    "exp": "prompt ≤ 2,000 characters",
+    "result": "pass",
+    "detail": "793",
+    "kind": "other"
+   },
+   {
+    "exp": "32 signs add ≤ 2 materials",
+    "result": "pass",
+    "detail": "1 sign material(s)",
+    "kind": "other"
+   },
+   {
+    "exp": "advance widths within ±5 % of a HarfBuzz reference (Arabic joined, RTL)",
+    "result": "not run",
+    "detail": "needs a HarfBuzz reference in the harness; Canvas 2D shapes Arabic itself",
+    "kind": "other"
+   }
+  ],
+  "shots": {
+   "row": {
+    "calls": 8,
+    "tris": 72446,
+    "ms": 147,
+    "crowdTris": 64768
+   },
+   "arabic_close": {
+    "calls": 7,
+    "tris": 2922,
+    "ms": 4,
+    "crowdTris": 332
+   }
+  },
+  "people": 368,
+  "issues": [
+   {
+    "check": "invalid_size",
+    "id": "names",
+    "msg": "\"names\" has no position"
+   },
+   {
+    "check": "rule_unsatisfiable",
+    "id": "z_q",
+    "msg": "\"z_q\": placed 368 of 400 people (left out 32: no free ground at the counters)"
+   },
+   {
+    "check": "font_missing",
+    "id": "stalls/0.fascia",
+    "msg": "Geist has no \"م ش ر و ب ا\" (11 characters): this machine's fallback font drew them, so the sign will look different on another machine"
+   },
+   {
+    "check": "font_missing",
+    "id": "stalls/1.fascia",
+    "msg": "Geist has no \"ラ ー メ ン 横 丁\" (11 characters): this machine's fallback font drew them, so the sign will look different on another machine"
+   },
+   {
+    "check": "font_missing",
+    "id": "stalls/2.fascia",
+    "msg": "Geist has no \"🍔 🍟 🥤\" (3 characters): this machine's fallback font drew them, so the sign will look different on another machine"
+   },
+   {
+    "check": "font_missing",
+    "id": "stalls/3.fascia",
+    "msg": "Geist has no \"ز ي ر و\" (4 characters): this machine's fallback font drew them, so the sign will look different on another machine"
+   },
+   {
+    "check": "sign_empty",
+    "id": "stalls/5.fascia",
+    "msg": "The sign has no text: nothing is drawn on it"
+   },
+   {
+    "check": "sign_empty",
+    "id": "stalls/6.fascia",
+    "msg": "The sign has no text: nothing is drawn on it"
+   }
+  ]
+ }
+]

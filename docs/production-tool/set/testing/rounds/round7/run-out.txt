@@ -1,0 +1,23 @@
+06:18:12 run S1
+06:18:22 done S1 3651,5237,1455 
+06:18:22 run S2
+06:18:23 done S2 311 
+06:18:23 run S3
+06:18:23 done S3 261 
+06:18:23 run S4
+06:18:23 done S4 196 page 0: page.evaluate: ReferenceError: site is not defined
+    at rowsPlan (eval at evaluate (:311:30), <anonymous>:15:37)
+    at eval (eval at evaluate (:311:30), <anonymous>:18:11)
+    at eval (eval at evaluate (:311:30), <anonymous>:36:5)
+    at eval (<anonymous>)
+    at UtilityScript.evaluate (<
+06:18:23 run S7
+06:18:28 done S7 4959 
+06:18:28 run S8
+06:18:33 done S8 2371,1902 
+06:18:33 run S10
+06:18:33 done S10 697 
+06:18:33 run S11
+06:18:36 done S11 762,1700 
+06:18:36 run S12
+06:18:36 done S12 394 

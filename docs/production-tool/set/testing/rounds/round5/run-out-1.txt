@@ -1,0 +1,15 @@
+01:55:21 start S1
+01:55:27 done S1 6356 ms
+01:55:27 start S2
+01:55:27 S2 pins done; parts flood…
+01:55:30 done S2 3086 ms
+01:55:30 start S6
+01:55:32 done S6 1691 ms
+01:55:32 start S7
+01:55:32 done S7 308 ms
+01:55:32 start S8
+01:55:33 done S8 821 ms
+01:55:33 start S10
+01:55:34 done S10 864 ms
+01:55:34 start S12
+01:55:42 done S12 8452 ms

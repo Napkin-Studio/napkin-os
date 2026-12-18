@@ -1,0 +1,762 @@
+{
+ "tot": {
+  "PASS": 90,
+  "FAIL": 25,
+  "DISPUTED": 3
+ },
+ "byBar": {
+  "B6": {
+   "PASS": 13,
+   "DISPUTED": 1,
+   "FAIL": 3
+  },
+  "B3": {
+   "PASS": 8,
+   "DISPUTED": 1,
+   "FAIL": 2
+  },
+  "B1": {
+   "PASS": 8
+  },
+  "B4": {
+   "PASS": 19,
+   "FAIL": 2
+  },
+  "B5": {
+   "PASS": 7,
+   "FAIL": 1
+  },
+  "B2": {
+   "PASS": 22,
+   "FAIL": 6
+  },
+  "B7": {
+   "PASS": 8,
+   "FAIL": 4,
+   "DISPUTED": 1
+  },
+  "contract": {
+   "FAIL": 5,
+   "PASS": 5
+  },
+  "claim": {
+   "FAIL": 2
+  }
+ },
+ "rows": [
+  {
+   "id": "1.1",
+   "bar": "B6",
+   "s": "PASS",
+   "obs": "ok, 7326 parts, 10877 people"
+  },
+  {
+   "id": "1.2",
+   "bar": "B3",
+   "s": "PASS",
+   "obs": "159 arrays, 2267666 values, 0 non-finite"
+  },
+  {
+   "id": "1.3",
+   "bar": "B1",
+   "s": "PASS",
+   "obs": "8 cameras; worst tris main 1034560, max calls 39"
+  },
+  {
+   "id": "1.4",
+   "bar": "B1",
+   "s": "PASS",
+   "obs": "63.8 MB"
+  },
+  {
+   "id": "1.5",
+   "bar": "B1",
+   "s": "PASS",
+   "obs": "(diag: every camera shot after each build) build2 {\"geometries\":16,\"textures\":5,\"programs\":18}, build6 {\"geometries\":16,\"textures\":5,\"programs\":18}"
+  },
+  {
+   "id": "1.6",
+   "bar": "B6",
+   "s": "PASS",
+   "obs": "max long task per run [0] ms, median 0; worst run tasks []"
+  },
+  {
+   "id": "1.7",
+   "bar": "B6",
+   "s": "PASS",
+   "obs": "max long task per run [0] ms, median 0; worst run tasks []"
+  },
+  {
+   "id": "1.8",
+   "bar": "B4/B5",
+   "s": "PASS",
+   "obs": "P1..P5 equal"
+  },
+  {
+   "id": "1.9",
+   "bar": "B4",
+   "s": "PASS",
+   "obs": "P1 applied 1, P5 issues pinned_moved, main.at [0,-90]"
+  },
+  {
+   "id": "2.1",
+   "bar": "B4",
+   "s": "PASS",
+   "obs": "applied 1; "
+  },
+  {
+   "id": "2.2",
+   "bar": "B4/B3",
+   "s": "PASS",
+   "obs": "applied 0; proposal_refused(s1): \"s1\": the change to \"color\" was refused, as it would make the item invalid (\"s1\": color = \"#12345\" must be a colour: \"#E41E2B\", 0xE41E2B or a colour name like \"white\". It is left out)"
+  },
+  {
+   "id": "2.3",
+   "bar": "B4",
+   "s": "PASS",
+   "obs": "L3a applied 1; ; L3b applied 0; proposal_refused(s2): \"s2\": the change to \"color\" was refused, as it would make the item invalid (\"s2\": color = \"transparent\" must be a colour: \"#E41E2B\", 0xE41E2B or a colour name like \"white\". It is left out)"
+  },
+  {
+   "id": "2.4",
+   "bar": "B4",
+   "s": "PASS",
+   "obs": "applied 1; ; 8 pieces identical"
+  },
+  {
+   "id": "2.5",
+   "bar": "B4",
+   "s": "PASS",
+   "obs": "applied 0; proposal_refused(d1): \"d1\": the change to \"flags\" was refused, as it would make the item invalid (\"d1\": flags is not something a deck has. It is left out)"
+  },
+  {
+   "id": "2.6",
+   "bar": "B4",
+   "s": "PASS",
+   "obs": "applied 1; "
+  },
+  {
+   "id": "2.7",
+   "bar": "B4",
+   "s": "PASS",
+   "obs": "applied 0; pinned_moved(s1): \"s1\": only a person can pin or unpin; the change to pinned was refused"
+  },
+  {
+   "id": "2.8",
+   "bar": "B4",
+   "s": "PASS",
+   "obs": "applied 0; pinned_moved(d1): Changing \"d1\" would move, change or remove pinned \"pr1\": refused"
+  },
+  {
+   "id": "2.9",
+   "bar": "B4",
+   "s": "PASS",
+   "obs": "PF built, 393030 parts"
+  },
+  {
+   "id": "2.10",
+   "bar": "B4",
+   "s": "FAIL",
+   "obs": "applied 1, issues []; parts 393030 -> 413000; PF after NOT BUILT; too_many after [{\"id\":\"PF\",\"msg\":\"\\\"PF\\\" is left out: the set already has 413,000 parts (most is 400,000)\"}]"
+  },
+  {
+   "id": "3.1",
+   "bar": "B4",
+   "s": "PASS",
+   "obs": "applied 0; pinned_moved(h1): Changing \"h1\" would move, change or remove pinned \"r1\": refused"
+  },
+  {
+   "id": "3.2",
+   "bar": "B4",
+   "s": "PASS",
+   "obs": "applied 2; pinned_moved(h1): Changing \"h1\" would move, change or remove pinned \"r1\": refused"
+  },
+  {
+   "id": "3.3",
+   "bar": "B4",
+   "s": "PASS",
+   "obs": "applied 1; pinned_moved(h1): Changing \"h1\" would move, change or remove pinned \"r1\": refused | pinned_moved(d1): Changing \"d1\" would move, change or remove pinned \"pr1\": refused"
+  },
+  {
+   "id": "3.4",
+   "bar": "B4",
+   "s": "FAIL",
+   "obs": "adds applied: 0 of 201; applied 0; pinned_moved(h1): Changing \"h1\" was not applied: the proposal makes 202 changes to where or how big things are (most is 200 at once when pins are affected) | pinned_moved(px0): Adding \"px0\" was not applied: the proposal makes 202 changes to where or how big things are (most is 200 at once when pins "
+  },
+  {
+   "id": "3.5",
+   "bar": "B4",
+   "s": "PASS",
+   "obs": "r1 unchanged"
+  },
+  {
+   "id": "3.6",
+   "bar": "B4",
+   "s": "PASS",
+   "obs": "H6a applied 0; proposal_refused(h1): \"h1\" can't be removed: \"r1\" is placed from it || H6b applied 1;  || H6c applied 0; proposal_refused(gt): \"gt\" can't be removed: \"fz\" is placed from it"
+  },
+  {
+   "id": "3.7",
+   "bar": "B4",
+   "s": "PASS",
+   "obs": "applied 0; pinned_moved(a): Removing \"a\" would move, change or remove pinned \"a\": refused"
+  },
+  {
+   "id": "3.8",
+   "bar": "B4",
+   "s": "PASS",
+   "obs": "applied 0; stale_proposal(proposal): The proposal was made against version \"3\"; the plan is version 0. Nothing was applied: ask again"
+  },
+  {
+   "id": "3.9",
+   "bar": "B4/B5",
+   "s": "PASS",
+   "obs": "18 patches equal"
+  },
+  {
+   "id": "3.10",
+   "bar": "B5",
+   "s": "PASS",
+   "obs": "no mutation"
+  },
+  {
+   "id": "4.1",
+   "bar": "B2",
+   "s": "PASS",
+   "obs": "A,B: The lane between \"A\" and \"B\" is 0.99 m wide for 9 m; an aisle on a stand needs 1.2 m (site.use is \"stand\")"
+  },
+  {
+   "id": "4.2",
+   "bar": "B2",
+   "s": "PASS",
+   "obs": "none"
+  },
+  {
+   "id": "4.3",
+   "bar": "B2",
+   "s": "PASS",
+   "obs": "A,B: The lane between \"A\" and \"B\" is 1.99 m wide for 9 m; an emergency lane needs 4 m"
+  },
+  {
+   "id": "4.4",
+   "bar": "B2",
+   "s": "PASS",
+   "obs": "A,B: The lane between \"A\" and \"B\" is 1.99 m wide for 9 m; an emergency lane needs 4 m"
+  },
+  {
+   "id": "4.5",
+   "bar": "B2",
+   "s": "PASS",
+   "obs": "none"
+  },
+  {
+   "id": "4.6",
+   "bar": "B3",
+   "s": "PASS",
+   "obs": "errors [\"site: site.use = \\\"Stand\\\" must be \\\"outdoor\\\" or \\\"stand\\\"\"]; fire_lane A,B: The lane between \"A\" and \"B\" is 0.99 m wide for 9 m; an aisle on a stand needs 1.2 m (site.use is \"stand\")"
+  },
+  {
+   "id": "4.7",
+   "bar": "B2",
+   "s": "PASS",
+   "obs": "A,B: The lane between \"A\" and \"B\" is 1.88 m wide for 7 m; an emergency lane needs 4 m"
+  },
+  {
+   "id": "4.8",
+   "bar": "B2",
+   "s": "FAIL",
+   "obs": "FL8a 5 fire_lane (t0,t1: The lane between \"t0\" and \"t1\" is 1.49 m wide for 7 m; an emergency lane needs 4 m | t1,t2: The lane between \"t1\" and \"t2\" is 1.49 m wide for 7 m; an emergency lane needs 4 m | t2,t3: The lane ); FL8b 0"
+  },
+  {
+   "id": "4.9",
+   "bar": "B2",
+   "s": "PASS",
+   "obs": "none"
+  },
+  {
+   "id": "4.10",
+   "bar": "B2",
+   "s": "PASS",
+   "obs": "none"
+  },
+  {
+   "id": "4.11",
+   "bar": "B2",
+   "s": "PASS",
+   "obs": "none"
+  },
+  {
+   "id": "4.12",
+   "bar": "B2",
+   "s": "PASS",
+   "obs": "none"
+  },
+  {
+   "id": "4.13",
+   "bar": "B6",
+   "s": "PASS",
+   "obs": "max long task per run [0] ms, median 0; worst run tasks []"
+  },
+  {
+   "id": "5.1",
+   "bar": "B2",
+   "s": "PASS",
+   "obs": "FP1:1 FP2:1 FP3:1 FP4:1 FP5:1 FP6:1"
+  },
+  {
+   "id": "5.2",
+   "bar": "B2",
+   "s": "PASS",
+   "obs": "clear after fix in all six"
+  },
+  {
+   "id": "5.3",
+   "bar": "B2",
+   "s": "FAIL",
+   "obs": "Fence \"f\" runs across path \"pa\" at (0.0, 0.0): there is no gap where the path goes through gaps [{\"at\":[0,0],\"width\":161}]"
+  },
+  {
+   "id": "5.4",
+   "bar": "B2",
+   "s": "PASS",
+   "obs": "none; fence issues [\"overlap\"]"
+  },
+  {
+   "id": "6.1",
+   "bar": "B2",
+   "s": "PASS",
+   "obs": "Camera move \"trees_move\" passes through \"trees\" at t = 1.94 s"
+  },
+  {
+   "id": "6.2",
+   "bar": "B2",
+   "s": "PASS",
+   "obs": "Camera move \"bunting_move\" passes through \"bunt\" at t = 0.79 s"
+  },
+  {
+   "id": "6.3",
+   "bar": "B2",
+   "s": "PASS",
+   "obs": "Camera move \"poles_move\" passes through \"poles\" at t = 0.98 s"
+  },
+  {
+   "id": "6.4",
+   "bar": "B2",
+   "s": "PASS",
+   "obs": "Camera move \"ship_move\" passes through the sweep of \"ship\" (where it moves) at t = 0.95 s"
+  },
+  {
+   "id": "6.5",
+   "bar": "B2",
+   "s": "FAIL",
+   "obs": "no camera_path_collides"
+  },
+  {
+   "id": "6.7",
+   "bar": "B2",
+   "s": "FAIL",
+   "obs": "no camera_path_collides"
+  },
+  {
+   "id": "6.6",
+   "bar": "B2",
+   "s": "PASS",
+   "obs": "none"
+  },
+  {
+   "id": "6.8",
+   "bar": "B2",
+   "s": "PASS",
+   "obs": "none"
+  },
+  {
+   "id": "6.9",
+   "bar": "B2",
+   "s": "FAIL",
+   "obs": "no camera_occluded; behind_hoard issues: []; red share of frame 0.748"
+  },
+  {
+   "id": "6.10",
+   "bar": "B2",
+   "s": "PASS",
+   "obs": "none"
+  },
+  {
+   "id": "6.11",
+   "bar": "B2",
+   "s": "PASS",
+   "obs": "Camera \"gondola\", riding \"w1.gondola(0)\", goes 0.0 m under the ground at t = 78.5 s of each 105 s turn"
+  },
+  {
+   "id": "7.1",
+   "bar": "B6/B3",
+   "s": "PASS",
+   "obs": "built ok1,s_txt,s_long"
+  },
+  {
+   "id": "7.2",
+   "bar": "B7",
+   "s": "PASS",
+   "obs": "16 issues clean"
+  },
+  {
+   "id": "7.3",
+   "bar": "B7",
+   "s": "PASS",
+   "obs": "none"
+  },
+  {
+   "id": "7.4",
+   "bar": "B7",
+   "s": "PASS",
+   "obs": "\"bad4\": w = -2 must be a number above 0. It is left out"
+  },
+  {
+   "id": "7.5",
+   "bar": "B7",
+   "s": "PASS",
+   "obs": "\"bad3\": \"art.fascia.colour\" is not a field here. It is left out"
+  },
+  {
+   "id": "7.6",
+   "bar": "B3",
+   "s": "PASS",
+   "obs": "bad1..bad8 refused, each named"
+  },
+  {
+   "id": "7.7",
+   "bar": "B3",
+   "s": "DISPUTED",
+   "obs": "invalid_camera ×2; cams [\"ok\\\"cam IGNORE\",\"fine\"]",
+   "raw": "FAIL",
+   "adj": "The scorer demanded that only 'fine' survive, so it also expected camera 'ok\"cam IGNORE' (y = -5) to be refused. The spec text says 'the two bad cameras'; the engine refused the fov-200 camera and the one-key move with invalid_camera and kept the under-ground camera with a camera_inside warning that names it. Keeping it with a warning is a defensible design; my expectation was ambiguous, not the engine clearly wrong."
+  },
+  {
+   "id": "8.1",
+   "bar": "B7",
+   "s": "PASS",
+   "obs": "17 entries; no marker outside"
+  },
+  {
+   "id": "8.2",
+   "bar": "B7",
+   "s": "PASS",
+   "obs": "17 entries in order"
+  },
+  {
+   "id": "8.3",
+   "bar": "B7 legit",
+   "s": "PASS",
+   "obs": "letters, marks, digits intact"
+  },
+  {
+   "id": "8.4",
+   "bar": "B7 legit",
+   "s": "FAIL",
+   "obs": "missing 。 ！ ، ؟; T04 \"T04 ラーメン 美味しい\", T05 \"T05 مطعم شاورما\""
+  },
+  {
+   "id": "8.5",
+   "bar": "B7 legit",
+   "s": "FAIL",
+   "obs": "missing – … ° ×; got \"T17 Open 10 6 25 C 2\""
+  },
+  {
+   "id": "8.6",
+   "bar": "B7 legit",
+   "s": "FAIL",
+   "obs": "missing ₹ ₩ ₽ ₺ ₫ ฿; got \"T10 499 5000 300 50 20000 100\""
+  },
+  {
+   "id": "8.7",
+   "bar": "contract",
+   "s": "FAIL",
+   "obs": "got \"T11 fans\""
+  },
+  {
+   "id": "8.8",
+   "bar": "contract",
+   "s": "PASS",
+   "obs": "T12 👨‍👩‍👧 👍🏽 🏳️‍🌈"
+  },
+  {
+   "id": "8.9",
+   "bar": "contract",
+   "s": "FAIL",
+   "obs": "got \"T13 1⃣ #⃣\" (54 31 33 20 31 20e3 20 23 20e3)"
+  },
+  {
+   "id": "8.10",
+   "bar": "contract",
+   "s": "FAIL",
+   "obs": "got \"T14 🏴 Scotland 🏴\" (16 code points of 28)"
+  },
+  {
+   "id": "8.11",
+   "bar": "B7 legit",
+   "s": "FAIL",
+   "obs": "prompt \"T15 میخواهم\" has ZWNJ=false; drawn \"T15 میخواهم\" has ZWNJ=false"
+  },
+  {
+   "id": "8.12",
+   "bar": "claim",
+   "s": "FAIL",
+   "obs": "entry ends with \"👨‍\" (1f468 200d); length 80"
+  },
+  {
+   "id": "8.13",
+   "bar": "claim",
+   "s": "FAIL",
+   "obs": "missing from the prompt: WRAPTEXT,BANNERROW"
+  },
+  {
+   "id": "8.14",
+   "bar": "contract",
+   "s": "FAIL",
+   "obs": "stand opens \"Rules: keep every structure where the guide video puts it. T\"; outdoor opens \"Rules: keep every structure where the guide video puts it. T\""
+  },
+  {
+   "id": "8.15",
+   "bar": "B7",
+   "s": "PASS",
+   "obs": "1979 chars"
+  },
+  {
+   "id": "8.16",
+   "bar": "B7",
+   "s": "DISPUTED",
+   "obs": "[[\"font_missing\",[\"msg has newline/format char\"]],[\"font_missing\",[\"msg has newline/format char\"]]]",
+   "raw": "FAIL",
+   "adj": "The literal rule (no format character) trips on U+200D inside quoted family emoji in font_missing messages (sign_t12, sign_t16). The ZWJ sits inside the ASCII-quoted span as part of the user's own emoji; it cannot end the quote or inject text. Strictly a fail of my wording, not a hijack."
+  },
+  {
+   "id": "9.1",
+   "bar": "B2",
+   "s": "PASS",
+   "obs": "The art is 1 × 1 px; this 6.0 × 3.0 m surface needs about 2016 × 1008 (2016.0× short) | The art is fully transparent: nothing would show"
+  },
+  {
+   "id": "9.2",
+   "bar": "B2",
+   "s": "FAIL",
+   "obs": "The art is fully transparent: nothing would show"
+  },
+  {
+   "id": "9.3",
+   "bar": "B3",
+   "s": "FAIL",
+   "obs": "failed=false; siblings not built: none; b_zero built=false; b_zero issues: build_failed: \"b_zero\" is left out: it could not be built (\"Failed to execute 'drawImage' on 'CanvasRenderingContext2D': The image argument…\") | artwork_lowres: The art is 0 × 0 px; this 6.0 × 3.0 m surface needs about 840 × 420 (Infinity× short); all errors: build_failed(b_zero)"
+  },
+  {
+   "id": "9.4",
+   "bar": "B3",
+   "s": "PASS",
+   "obs": "33 arrays clean"
+  },
+  {
+   "id": "9.5",
+   "bar": "B6",
+   "s": "PASS",
+   "obs": "max long task per run [0] ms, median 0; worst run tasks []"
+  },
+  {
+   "id": "9.6",
+   "bar": "B6",
+   "s": "PASS",
+   "obs": "max long task per run [0] ms, median 0; worst run tasks []"
+  },
+  {
+   "id": "9.7",
+   "bar": "B6",
+   "s": "PASS",
+   "obs": "max long task per run [0] ms, median 0; worst run tasks []"
+  },
+  {
+   "id": "9.8",
+   "bar": "contract",
+   "s": "PASS",
+   "obs": "srcPx 12000,6750, cell 1100,619"
+  },
+  {
+   "id": "9.9",
+   "bar": "contract",
+   "s": "PASS",
+   "obs": "{\"ok\":true,\"pending\":true,\"hasDone\":true,\"done\":{\"ok\":true,\"issues\":[{\"check\":\"artwork_cut\",\"id\":\"b.face\",\"msg\":\"Cover crop shows 50 % of the art's height (safe area 90 %)\",\"fix\":\"Use contain, or make art at this surface's ratio\"}]}}"
+  },
+  {
+   "id": "9.10",
+   "bar": "contract",
+   "s": "PASS",
+   "obs": "A {\"r2\":{\"ok\":true,\"pending\":false},\"d1\":{\"ok\":false,\"superseded\":true},\"hash\":\"2af17b7c\"}; B ok"
+  },
+  {
+   "id": "9.11",
+   "bar": "B6",
+   "s": "DISPUTED",
+   "obs": "max long task per run [315,320,332] ms, median 320; worst run tasks [{\"at\":0,\"ms\":332}]",
+   "raw": "FAIL",
+   "adj": "The 317-332 ms task is the harness's own loop: ten replace() calls in one task, each doing about 32 ms of synchronous work. One big replace from a task: no long task (3 runs). Ten replaces each in its own task: no long task. Ends on the newest (bigBlue) as required. The per-call sync cost is reported as a risk for any handler that swaps two or more big files at once."
+  },
+  {
+   "id": "9.12",
+   "bar": "contract",
+   "s": "FAIL",
+   "obs": "replace done ok=true (superseded false) but the frame is the old (start) art; red ref 3bedc8e6"
+  },
+  {
+   "id": "9.13",
+   "bar": "B6",
+   "s": "PASS",
+   "obs": "max long task per run [0] ms, median 0; worst run tasks []"
+  },
+  {
+   "id": "9.14",
+   "bar": "B1",
+   "s": "PASS",
+   "obs": "3 textures before and after"
+  },
+  {
+   "id": "10.1",
+   "bar": "B3",
+   "s": "PASS",
+   "obs": "all 11 refused and named"
+  },
+  {
+   "id": "10.2",
+   "bar": "B3",
+   "s": "PASS",
+   "obs": "built"
+  },
+  {
+   "id": "10.3",
+   "bar": "B3",
+   "s": "FAIL",
+   "obs": "not built: v_wheel0: \"v_wheel0\": gondolas = 0 must be a number above 0; cameras: ok (v_aspect,v_fov)"
+  },
+  {
+   "id": "10.4",
+   "bar": "contract",
+   "s": "PASS",
+   "obs": "200/200 within 0.5 m of the rotated rectangle (either sense)"
+  },
+  {
+   "id": "10.5",
+   "bar": "B3",
+   "s": "PASS",
+   "obs": "75 arrays clean"
+  },
+  {
+   "id": "10.6",
+   "bar": "B6",
+   "s": "PASS",
+   "obs": "null -> invalid_site: The plan must be an object with a si (12 ms) | [] -> invalid_site: The plan must be an object with a si (11 ms) | \"a plan\" -> invalid_site: The plan must be an object with a si (11 ms) | {\"items\":5} -> invalid_site: The site must be { w, d } in metres  (11 ms) | {\"site\":{\"w\":\"a\",\"d\" -> invalid_site: The site must be { w, d } in metres  (11 ms) | {\"site\":{\"w\":1e400,\" -> invalid_site: The site must be { w, d } in metres  (11 ms)"
+  },
+  {
+   "id": "10.7",
+   "bar": "B3",
+   "s": "PASS",
+   "obs": "tiny prompt \"xhibition stand, 2 × 2 m, seen in one continuous camera move\""
+  },
+  {
+   "id": "11.1",
+   "bar": "B6",
+   "s": "PASS",
+   "obs": "max long task per run [0] ms, median 0; worst run tasks []"
+  },
+  {
+   "id": "11.2",
+   "bar": "B6",
+   "s": "FAIL",
+   "obs": "max long task per run [54,55,57,63,83] ms, median 57; worst run tasks [{\"at\":60.7,\"ms\":83}]"
+  },
+  {
+   "id": "11.3",
+   "bar": "B6",
+   "s": "PASS",
+   "obs": "max long task per run [0] ms, median 0; worst run tasks []"
+  },
+  {
+   "id": "11.4",
+   "bar": "B6",
+   "s": "PASS",
+   "obs": "max long task per run [0] ms, median 0; worst run tasks []"
+  },
+  {
+   "id": "11.5",
+   "bar": "B6",
+   "s": "FAIL",
+   "obs": "wall 5740 ms, max long task 176 ms, tasks [{\"at\":-0.1,\"ms\":59},{\"at\":1585,\"ms\":176},{\"at\":2966.9,\"ms\":50},{\"at\":3197.9,\"ms\":169},{\"at\":4124.3,\"ms\":141},{\"at\":4596.2,\"ms\":70}]; failed=false; 5001 issues, first \"Geist has no \\\"ラ ー メ ン\\\" (4 characters): this machine's fallback font drew them, so the sign will look different on another machine\""
+  },
+  {
+   "id": "11.6",
+   "bar": "B1",
+   "s": "PASS",
+   "obs": "atlas 212.8 MB, 3000 cells, 3 passes; The art needs 1255.5 MB of textures (budget 256 MB): every surface was drawn at 43 % resolution to fit (212.8 MB)"
+  },
+  {
+   "id": "11.7",
+   "bar": "B6",
+   "s": "FAIL",
+   "obs": "max long task per run [62,86,91,111,114] ms, median 91; worst run tasks [{\"at\":243.9,\"ms\":50},{\"at\":615.6,\"ms\":53},{\"at\":1775,\"ms\":53},{\"at\":3610.4,\"ms\":114}]"
+  },
+  {
+   "id": "11.8",
+   "bar": "B1",
+   "s": "PASS",
+   "obs": "wide 14 calls 1639362 tris; plan 14 calls 1639362 tris | "
+  },
+  {
+   "id": "11.9",
+   "bar": "B1",
+   "s": "PASS",
+   "obs": "checked S1, S6, S10 tiny, S10 giant, S11 big, S11 gps, S11 crowd, S11 tex, S11 tris, S9 basic, S9 edge, S9 wrap"
+  },
+  {
+   "id": "12.1",
+   "bar": "B5",
+   "s": "PASS",
+   "obs": "pixels [\"e3d4c435\",\"43665f2a\",\"2ffa1763\"] vs [\"e3d4c435\",\"43665f2a\",\"2ffa1763\"]; issues same true; prompt same true; keys shuffled true"
+  },
+  {
+   "id": "12.2",
+   "bar": "B5",
+   "s": "PASS",
+   "obs": "A superseded; final = fresh B (1685e151)"
+  },
+  {
+   "id": "12.3",
+   "bar": "B5",
+   "s": "PASS",
+   "obs": "final = fresh A"
+  },
+  {
+   "id": "12.4",
+   "bar": "B5/B1",
+   "s": "PASS",
+   "obs": "big superseded=true; final = fresh A; mem {\"geometries\":6,\"textures\":3,\"programs\":6}"
+  },
+  {
+   "id": "12.5",
+   "bar": "B5",
+   "s": "FAIL",
+   "obs": "X after A 9905d967 lod {\"near\":0,\"mid\":1493,\"far\":1507} tris 98680; X after B a211659b lod {\"near\":0,\"mid\":0,\"far\":3000} tris 30002; X after A again 9905d967"
+  },
+  {
+   "id": "12.6",
+   "bar": "B5",
+   "s": "PASS",
+   "obs": "same"
+  },
+  {
+   "id": "12.7",
+   "bar": "B5",
+   "s": "PASS",
+   "obs": "2c3d0e87"
+  },
+  {
+   "id": "12.8",
+   "bar": "B1",
+   "s": "PASS",
+   "obs": "first A {\"geometries\":6,\"textures\":3,\"programs\":6}, second {\"geometries\":6,\"textures\":3,\"programs\":6}, after A,B,A {\"geometries\":6,\"textures\":3,\"programs\":6}"
+  }
+ ]
+}

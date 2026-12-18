@@ -1,0 +1,2406 @@
+[
+ {
+  "id": "S1",
+  "title": "megafest-40k",
+  "notes": [
+   "food: stalls face their aisles (front: path)"
+  ],
+  "rows": [
+   {
+    "exp": "must build (compile, load and render every camera)",
+    "kind": "build",
+    "result": "pass",
+    "detail": "38800 people, 8091 parts, 15 batches"
+   },
+   {
+    "exp": "draw calls ≤ 300 at every camera (shadow pass included)",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 30 (stage_back)"
+   },
+   {
+    "exp": "triangles ≤ 2 M at every camera",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 1.11 M (stage_back)"
+   },
+   {
+    "exp": "texture memory ≤ 256 MB",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "63.8 MB in 3 atlas pages"
+   },
+   {
+    "exp": "open ≤ 3000 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "548 ms of JS to compile and build (first-frame shader compile excluded: SwiftShader)"
+   },
+   {
+    "exp": "no main-thread task over 50 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "longest task 0 ms (long-task observer); wall 548 ms in slices"
+   },
+   {
+    "exp": "60 fps",
+    "kind": "budget",
+    "result": "not run",
+    "detail": "needs a real GPU (SwiftShader here)"
+   },
+   {
+    "exp": "crowd_density fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "z_pit: \"z_pit\": 2000 people on 200 m² is 10.0 per m² (limit 4): placed 800, left out 1200"
+   },
+   {
+    "exp": "overlap stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "blocked_path stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "entrance_blocked stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "camera_inside stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "budget_calls stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "budget_tris stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "crowd_density names z_pit and no other zone",
+    "kind": "other",
+    "result": "pass",
+    "detail": "\"z_pit\": 2000 people on 200 m² is 10.0 per m² (limit 4): placed 800, left out 1200"
+   },
+   {
+    "exp": "no person within 1.5 m of crowd_pov",
+    "result": "pass",
+    "detail": "nearest person 1.60 m",
+    "kind": "other"
+   },
+   {
+    "exp": "people rendered = 40,000 minus reported exclusions",
+    "result": "pass",
+    "detail": "38800 placed + 1200 reported left out = 40000",
+    "kind": "other"
+   },
+   {
+    "exp": "no per-frame CPU loop over people (crowd update, camera still)",
+    "result": "pass",
+    "detail": "crowd update 0.00 ms on a still frame; 38476 people visible",
+    "kind": "other"
+   },
+   {
+    "exp": "fence_outer draws in O(1) calls, not one per panel",
+    "result": "pass",
+    "detail": "344 panels in 2 batches",
+    "kind": "other"
+   }
+  ],
+  "shots": {
+   "aerial": {
+    "calls": 28,
+    "tris": 597436,
+    "ms": 15,
+    "crowdTris": 388000
+   },
+   "plan": {
+    "calls": 28,
+    "tris": 597436,
+    "ms": 8,
+    "crowdTris": 388000
+   },
+   "crowd_pov": {
+    "calls": 24,
+    "tris": 1101068,
+    "ms": 10,
+    "crowdTris": 839804
+   },
+   "stage_back": {
+    "calls": 30,
+    "tris": 1109178,
+    "ms": 6,
+    "crowdTris": 898718
+   }
+  },
+  "people": 38800,
+  "issues": [
+   {
+    "check": "slot_skipped",
+    "id": "street/16",
+    "msg": "\"street/16\" skipped: it would sit on path \"p_main\""
+   },
+   {
+    "check": "slot_skipped",
+    "id": "street/17",
+    "msg": "\"street/17\" skipped: it would sit on path \"p_main\""
+   },
+   {
+    "check": "slot_skipped",
+    "id": "street/18",
+    "msg": "\"street/18\" skipped: it would sit on path \"p_main\""
+   },
+   {
+    "check": "slot_skipped",
+    "id": "street/19",
+    "msg": "\"street/19\" skipped: it would sit on path \"p_main\""
+   },
+   {
+    "check": "rule_unsatisfiable",
+    "id": "tables",
+    "msg": "\"tables\": placed 290 of 320 tables. 320 at 1 per 15 m² need 4800 m²; the area is 4800 m², 3164 m² of it 2 m clear of paths and structures"
+   },
+   {
+    "check": "crowd_density",
+    "id": "z_pit",
+    "msg": "\"z_pit\": 2000 people on 200 m² is 10.0 per m² (limit 4): placed 800, left out 1200"
+   },
+   {
+    "check": "fire_lane",
+    "id": "food",
+    "msg": "The lane between \"food/8\" and \"food/9\", two pieces of \"food\", is 1.49 m wide for 8 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "food",
+    "msg": "The lane between \"food/10\" and \"food/9\", two pieces of \"food\", is 1.49 m wide for 8 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "food",
+    "msg": "The lane between \"food/10\" and \"food/11\", two pieces of \"food\", is 1.49 m wide for 8 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "food",
+    "msg": "The lane between \"food/11\" and \"food/12\", two pieces of \"food\", is 1.49 m wide for 8 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "food",
+    "msg": "The lane between \"food/12\" and \"food/13\", two pieces of \"food\", is 1.49 m wide for 8 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "food",
+    "msg": "The lane between \"food/13\" and \"food/14\", two pieces of \"food\", is 1.49 m wide for 8 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "food",
+    "msg": "The lane between \"food/14\" and \"food/15\", two pieces of \"food\", is 1.49 m wide for 8 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/0\" and \"street/2\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/1\" and \"street/3\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/2\" and \"street/4\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/3\" and \"street/5\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/4\" and \"street/6\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/5\" and \"street/7\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/6\" and \"street/8\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/7\" and \"street/9\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/10\" and \"street/8\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/11\" and \"street/9\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/10\" and \"street/12\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/11\" and \"street/13\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/12\" and \"street/14\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/13\" and \"street/15\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/20\" and \"street/22\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/21\" and \"street/23\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/22\" and \"street/24\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/23\" and \"street/25\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/24\" and \"street/26\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/25\" and \"street/27\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/26\" and \"street/28\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/27\" and \"street/29\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   }
+  ]
+ },
+ {
+  "id": "S2",
+  "title": "ribbon-2km",
+  "notes": [
+   "stalls: \"offset_m 8\" read as centre line to stall front (setback 4 m from the path edge)"
+  ],
+  "rows": [
+   {
+    "exp": "must build (compile, load and render every camera)",
+    "kind": "build",
+    "result": "pass",
+    "detail": "12000 people, 6834 parts, 10 batches"
+   },
+   {
+    "exp": "draw calls ≤ 300 at every camera (shadow pass included)",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 20 (walker)"
+   },
+   {
+    "exp": "triangles ≤ 2 M at every camera",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 0.30 M (walker)"
+   },
+   {
+    "exp": "texture memory ≤ 256 MB",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "106.4 MB in 5 atlas pages"
+   },
+   {
+    "exp": "open ≤ 3000 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "774 ms of JS to compile and build (first-frame shader compile excluded: SwiftShader)"
+   },
+   {
+    "exp": "no main-thread task over 50 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "longest task 0 ms (long-task observer); wall 774 ms in slices"
+   },
+   {
+    "exp": "60 fps",
+    "kind": "budget",
+    "result": "not run",
+    "detail": "needs a real GPU (SwiftShader here)"
+   },
+   {
+    "exp": "overlap stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "blocked_path stays silent",
+    "kind": "silent",
+    "result": "disputed",
+    "detail": "stage_w: \"stage_w\" takes 4.00 m of path \"p_spine\"'s 8 m, near (-965, 1) · stage_e: \"stage_e\" takes 4.00 m of path \"p_spine\"'s 8 m, near (955, -1) — the scenario's own p_spine runs from x −995 through both stages (stage_w covers x −965…−955 across the path). The path really is blocked; the finding is correct"
+   },
+   {
+    "exp": "camera_inside stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "camera_occluded stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "out_of_site stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "budget_calls stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "end_on: stage_e is drawn (not clipped by the far plane)",
+    "result": "pass",
+    "detail": "1.976 % of pixels change when stage_e is removed",
+    "kind": "other"
+   },
+   {
+    "exp": "end_on with 1 mm jitter: < 0.1 % of pixels change (no z-fighting)",
+    "result": "pass",
+    "detail": "0.075 % changed (whole frame, not just path/ground)",
+    "kind": "other"
+   },
+   {
+    "exp": "walker: the nearest pole casts a visible contact shadow",
+    "result": "pass",
+    "detail": "pole 7 m away: base 4.6 % darker with shadows on",
+    "kind": "other"
+   },
+   {
+    "exp": "plan: the whole 2,000 m site is in the frame, no fog",
+    "result": "pass",
+    "detail": "corner x NDC -0.962, 0.962, 0.962, -0.962; fog is switched off in plan view",
+    "kind": "other"
+   },
+   {
+    "exp": "200 banners bind 1 texture object",
+    "result": "pass",
+    "detail": "200 banners on 1 atlas page(s)",
+    "kind": "other"
+   },
+   {
+    "exp": "stalls all face the path within 5°, curves included",
+    "result": "pass",
+    "detail": "worst 0.01°",
+    "kind": "other"
+   }
+  ],
+  "shots": {
+   "end_on": {
+    "calls": 18,
+    "tris": 301234,
+    "ms": 11,
+    "crowdTris": 141168
+   },
+   "drone_mid": {
+    "calls": 15,
+    "tris": 175394,
+    "ms": 5,
+    "crowdTris": 15520
+   },
+   "plan": {
+    "calls": 17,
+    "tris": 280066,
+    "ms": 5,
+    "crowdTris": 120000
+   },
+   "walker": {
+    "calls": 20,
+    "tris": 301338,
+    "ms": 5,
+    "crowdTris": 137240
+   }
+  },
+  "people": 12000,
+  "issues": [
+   {
+    "check": "slot_skipped",
+    "id": "stalls/2",
+    "msg": "\"stalls/2\" skipped: it would sit on \"stage_w\""
+   },
+   {
+    "check": "slot_skipped",
+    "id": "stalls/3",
+    "msg": "\"stalls/3\" skipped: it would sit on \"stage_w\""
+   },
+   {
+    "check": "slot_skipped",
+    "id": "stalls/156",
+    "msg": "\"stalls/156\" skipped: it would sit on \"stage_e\""
+   },
+   {
+    "check": "slot_skipped",
+    "id": "stalls/157",
+    "msg": "\"stalls/157\" skipped: it would sit on \"stage_e\""
+   },
+   {
+    "check": "blocked_path",
+    "id": "stage_w",
+    "msg": "\"stage_w\" takes 4.00 m of path \"p_spine\"'s 8 m, near (-965, 1)"
+   },
+   {
+    "check": "blocked_path",
+    "id": "stage_e",
+    "msg": "\"stage_e\" takes 4.00 m of path \"p_spine\"'s 8 m, near (955, -1)"
+   }
+  ]
+ },
+ {
+  "id": "S3",
+  "title": "logo-wall-400",
+  "notes": [
+   "signs: the 15×10 grid is written out as 150 signs (row-major from the north-west)",
+   "L046_tall: put on the wrap's first panel, fit tile"
+  ],
+  "rows": [
+   {
+    "exp": "must build (compile, load and render every camera)",
+    "kind": "build",
+    "result": "pass",
+    "detail": "2500 people, 1195 parts, 12 batches"
+   },
+   {
+    "exp": "draw calls ≤ 300 at every camera (shadow pass included)",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 18 (aerial)"
+   },
+   {
+    "exp": "triangles ≤ 2 M at every camera",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 0.07 M (L217_close)"
+   },
+   {
+    "exp": "texture memory ≤ 256 MB",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "149 MB in 7 atlas pages"
+   },
+   {
+    "exp": "materials ≤ 40",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "16"
+   },
+   {
+    "exp": "open ≤ 3000 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "1616 ms of JS to compile and build (first-frame shader compile excluded: SwiftShader)"
+   },
+   {
+    "exp": "no main-thread task over 50 ms",
+    "kind": "budget",
+    "result": "fail",
+    "detail": "longest task 64 ms (long-task observer); wall 1616 ms in slices"
+   },
+   {
+    "exp": "60 fps",
+    "kind": "budget",
+    "result": "not run",
+    "detail": "needs a real GPU (SwiftShader here)"
+   },
+   {
+    "exp": "artwork_cut fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "L041_on_banner: Cover crop shows 2 % of the art's width (safe area 90 %) · L043_tiny: Cover crop shows 33 % of the art's width (safe area 90 %) · L044_huge: Cover crop shows 33 % of the art's width (safe area 90 %)"
+   },
+   {
+    "exp": "artwork_lowres fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "L201: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short) · L202: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short) · L203: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short)"
+   },
+   {
+    "exp": "artwork_empty fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "L045_empty: The art is fully transparent: nothing would show"
+   },
+   {
+    "exp": "budget_calls stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "budget_tris stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "overlap stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "artwork_cut on L041 (20:1 filled onto 1:3), silent on L042 (contain)",
+    "kind": "other",
+    "result": "pass",
+    "detail": "L041_on_banner: Cover crop shows 2 % of the art's width (safe area 90 %)"
+   },
+   {
+    "exp": "artwork_cut on L046 (1:20 tiled on the wrap)",
+    "kind": "other",
+    "result": "disputed",
+    "detail": "silent: tiling repeats whole copies. A 0.05 m-wide copy goes exactly 49 times into a 2.45 m panel (and 2,400 times into 120 m), so no copy is cut. The tile mode does flag a cut end copy when the count isn't whole (it did at 0.75 m wrap height: 9.8 copies)"
+   },
+   {
+    "exp": "artwork_lowres on L043; artwork_empty on L045",
+    "kind": "other",
+    "result": "pass",
+    "detail": "L201: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short) · L202: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short) · L203: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short) · L204: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) (on 146 surfaces: \"L204\", \"L205\", \"L206\" and 143 more) · L217: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 1433 × 1433 (9.0× short) · L001: The art is 160 × 480 px; this 1.0 × 3.0 m surface needs about 647 × 1940 (4.0× short) · L041_on_banner: The art is 3200 × 160 px; this 1.0 × 3.0 m surface needs about 140 × 420 (2.6× short) · L043_tiny: The art is 1 × 1 px; this 1.0 × 3.0 m surface needs about 672 × 2016 (2016.0× short) · L045_empty: The art is 160 × 160 px; this 1.0 × 3.0 m surface needs about 140 × 420 (2.6× short) · L045_empty: The art is fully transparent: nothing would show"
+   },
+   {
+    "exp": "L044 (16,384²) is downsampled before upload",
+    "result": "pass",
+    "detail": "source 16384×16384 px → 140×420 px in the atlas (surface needs about 242² px)",
+    "kind": "other"
+   },
+   {
+    "exp": "L001_close / L001_far: 0 pixels within dE < 10 of any other logo (no atlas or mip bleed)",
+    "result": "disputed",
+    "detail": "the test art can't exist: greedy packing of sRGB finds 32 colours pairwise > 20 dE2000 apart, not 800. Atlas padding is filled with the cell's background, not a neighbour's, so bleed between logos is prevented by construction; a measurement needs a fixable test",
+    "kind": "other"
+   },
+   {
+    "exp": "L217_close: centre pixel within dE2000 3 of the source colour",
+    "result": "pass",
+    "detail": "rendered rgb(31,169,173) vs source rgb(31,169,173): dE2000 0.0",
+    "kind": "other"
+   },
+   {
+    "exp": "A→B: pixels change only inside L217's surface; switch ≤ 100 ms",
+    "result": "pass",
+    "detail": "swap + one frame 3 ms (SwiftShader); pixels changed outside L217's box: {\"aerial\":0,\"L217_close\":0}",
+    "kind": "other"
+   },
+   {
+    "exp": "adding dressing B grows the document by O(1) overrides",
+    "result": "not run",
+    "detail": "the plan language has no dressing sets yet: art lives on each item. Planned in M1 (dressing layer)",
+    "kind": "other"
+   }
+  ],
+  "shots": {
+   "aerial": {
+    "calls": 18,
+    "tris": 44046,
+    "ms": 10,
+    "crowdTris": 25000
+   },
+   "L001_close": {
+    "calls": 6,
+    "tris": 5068,
+    "ms": 3,
+    "crowdTris": 0
+   },
+   "L001_far": {
+    "calls": 12,
+    "tris": 34076,
+    "ms": 4,
+    "crowdTris": 14340
+   },
+   "L217_close": {
+    "calls": 17,
+    "tris": 68284,
+    "ms": 4,
+    "crowdTris": 45044
+   }
+  },
+  "people": 2500,
+  "issues": [
+   {
+    "check": "artwork_lowres",
+    "id": "L201",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L202",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L203",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L204",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) (on 146 surfaces: \"L204\", \"L205\", \"L206\" and 143 more)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L217",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 1433 × 1433 (9.0× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L001",
+    "msg": "The art is 160 × 480 px; this 1.0 × 3.0 m surface needs about 647 × 1940 (4.0× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L041_on_banner",
+    "msg": "The art is 3200 × 160 px; this 1.0 × 3.0 m surface needs about 140 × 420 (2.6× short)"
+   },
+   {
+    "check": "artwork_cut",
+    "id": "L041_on_banner",
+    "msg": "Cover crop shows 2 % of the art's width (safe area 90 %)"
+   },
+   {
+    "check": "artwork_small",
+    "id": "L042_on_banner",
+    "msg": "Art fills only 2 % of the surface"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L043_tiny",
+    "msg": "The art is 1 × 1 px; this 1.0 × 3.0 m surface needs about 672 × 2016 (2016.0× short)"
+   },
+   {
+    "check": "artwork_cut",
+    "id": "L043_tiny",
+    "msg": "Cover crop shows 33 % of the art's width (safe area 90 %)"
+   },
+   {
+    "check": "artwork_cut",
+    "id": "L044_huge",
+    "msg": "Cover crop shows 33 % of the art's width (safe area 90 %)"
+   },
+   {
+    "check": "artwork_cut",
+    "id": "L045_empty",
+    "msg": "Cover crop shows 33 % of the art's width (safe area 90 %)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L045_empty",
+    "msg": "The art is 160 × 160 px; this 1.0 × 3.0 m surface needs about 140 × 420 (2.6× short)"
+   },
+   {
+    "check": "artwork_empty",
+    "id": "L045_empty",
+    "msg": "The art is fully transparent: nothing would show"
+   },
+   {
+    "check": "artwork_cut",
+    "id": "L046",
+    "msg": "Cover crop shows 15 % of the art's height (safe area 90 %)"
+   },
+   {
+    "check": "artwork_soft",
+    "id": "L201",
+    "msg": "Camera \"L217_close\" shows \"L201\" 258 px wide at 1080p; its art has 160 px (0.62 texels per pixel): it will look soft"
+   },
+   {
+    "check": "artwork_soft",
+    "id": "L202",
+    "msg": "Camera \"L217_close\" shows \"L202\" 258 px wide at 1080p; its art has 160 px (0.62 texels per pixel): it will look soft"
+   },
+   {
+    "check": "artwork_soft",
+    "id": "L203",
+    "msg": "Camera \"L217_close\" shows \"L203\" 258 px wide at 1080p; its art has 160 px (0.62 texels per pixel): it will look soft"
+   },
+   {
+    "check": "artwork_soft",
+    "id": "L217",
+    "msg": "Camera \"L217_close\" shows \"L217\" 780 px wide at 1080p; its art has 160 px (0.21 texels per pixel): it will look soft"
+   },
+   {
+    "check": "artwork_soft",
+    "id": "L001",
+    "msg": "Camera \"L001_close\" shows \"L001\" 616 px wide at 1080p; its art has 160 px (0.26 texels per pixel): it will look soft"
+   },
+   {
+    "check": "artwork_soft",
+    "id": "L043_tiny",
+    "msg": "Camera \"aerial\" shows \"L043_tiny\" 6 px wide at 1080p; its art has 1 px (0.16 texels per pixel): it will look soft"
+   }
+  ]
+ },
+ {
+  "id": "S4",
+  "title": "babel-signs",
+  "notes": [
+   "stalls: \"offset_m 5\" read as centre line to stall front (setback 2 m from the path edge)"
+  ],
+  "rows": [
+   {
+    "exp": "must build (compile, load and render every camera)",
+    "kind": "build",
+    "result": "pass",
+    "detail": "368 people, 126 parts, 2 batches"
+   },
+   {
+    "exp": "draw calls ≤ 300 at every camera (shadow pass included)",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 8 (row)"
+   },
+   {
+    "exp": "triangles ≤ 2 M at every camera",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 0.07 M (row)"
+   },
+   {
+    "exp": "texture memory ≤ 256 MB",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "21.3 MB in 1 atlas pages"
+   },
+   {
+    "exp": "open ≤ 3000 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "200 ms of JS to compile and build (first-frame shader compile excluded: SwiftShader)"
+   },
+   {
+    "exp": "no main-thread task over 50 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "longest task 0 ms (long-task observer); wall 200 ms in slices"
+   },
+   {
+    "exp": "60 fps",
+    "kind": "budget",
+    "result": "not run",
+    "detail": "needs a real GPU (SwiftShader here)"
+   },
+   {
+    "exp": "text_overflow fires",
+    "kind": "fire",
+    "result": "disputed",
+    "detail": "silent: the only long name fits on 2 lines at 19.7 px, above the 18 px minimum (see below)"
+   },
+   {
+    "exp": "sign_empty fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "stalls/5.fascia: The sign has no text: nothing is drawn on it · stalls/6.fascia: The sign has no text: nothing is drawn on it"
+   },
+   {
+    "exp": "overlap stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "blocked_path stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "CJK and emoji draw, or font_missing names that stall (never silent tofu)",
+    "result": "pass",
+    "detail": "every glyph drew",
+    "kind": "other"
+   },
+   {
+    "exp": "the long name shrinks to ≥ min_px, wraps to 2 lines, then fires text_overflow",
+    "result": "disputed",
+    "detail": "it fits: 2 lines at 19.7 px (≥ 18), so nothing to fire",
+    "kind": "other"
+   },
+   {
+    "exp": "an empty or whitespace name fires sign_empty, with no blank panel",
+    "result": "pass",
+    "detail": "2 of 2 flagged; 0 blank panels drawn",
+    "kind": "other"
+   },
+   {
+    "exp": "U+202E and newline: sign readable, Runway prompt has no C0/C1 or bidi controls",
+    "result": "pass",
+    "detail": "prompt 811 chars, controls: none; sign text controls: none",
+    "kind": "other"
+   },
+   {
+    "exp": "<script> is drawn as text and escaped in the prompt",
+    "result": "pass",
+    "detail": "sign draws <script>: true; prompt carries \", \\\"adoc\\\", \\\"(script)alert(1)(/script)\\\",\"; the Booth UI renders through React (escaped) — not tested here",
+    "kind": "other"
+   },
+   {
+    "exp": "prompt ≤ 2,000 characters",
+    "result": "pass",
+    "detail": "811",
+    "kind": "other"
+   },
+   {
+    "exp": "32 signs add ≤ 2 materials",
+    "result": "pass",
+    "detail": "1 sign material(s)",
+    "kind": "other"
+   },
+   {
+    "exp": "advance widths within ±5 % of a HarfBuzz reference (Arabic joined, RTL)",
+    "result": "not run",
+    "detail": "needs a HarfBuzz reference in the harness; Canvas 2D shapes Arabic itself",
+    "kind": "other"
+   }
+  ],
+  "shots": {
+   "row": {
+    "calls": 8,
+    "tris": 72430,
+    "ms": 8,
+    "crowdTris": 64768
+   },
+   "arabic_close": {
+    "calls": 7,
+    "tris": 2906,
+    "ms": 3,
+    "crowdTris": 332
+   }
+  },
+  "people": 368,
+  "issues": [
+   {
+    "check": "invalid_size",
+    "id": "names",
+    "msg": "\"names\" has no position"
+   },
+   {
+    "check": "rule_unsatisfiable",
+    "id": "z_q",
+    "msg": "\"z_q\": placed 368 of 400 people (left out 32: no free ground at the counters)"
+   },
+   {
+    "check": "font_missing",
+    "id": "stalls/0.fascia",
+    "msg": "Geist has no \"م ش ر و ب ا\" (11 characters): this machine's fallback font drew them, so the sign will look different on another machine"
+   },
+   {
+    "check": "font_missing",
+    "id": "stalls/1.fascia",
+    "msg": "Geist has no \"ラ ー メ ン 横 丁\" (11 characters): this machine's fallback font drew them, so the sign will look different on another machine"
+   },
+   {
+    "check": "font_missing",
+    "id": "stalls/2.fascia",
+    "msg": "Geist has no \"🍔 🍟 🥤\" (3 characters): this machine's fallback font drew them, so the sign will look different on another machine"
+   },
+   {
+    "check": "font_missing",
+    "id": "stalls/3.fascia",
+    "msg": "Geist has no \"ز ي ر و\" (4 characters): this machine's fallback font drew them, so the sign will look different on another machine"
+   },
+   {
+    "check": "sign_empty",
+    "id": "stalls/5.fascia",
+    "msg": "The sign has no text: nothing is drawn on it"
+   },
+   {
+    "check": "sign_empty",
+    "id": "stalls/6.fascia",
+    "msg": "The sign has no text: nothing is drawn on it"
+   }
+  ]
+ },
+ {
+  "id": "S5",
+  "title": "overlap-truth",
+  "notes": [
+   "sr_gate: a terrace of 3 shops along x, centred on pos",
+   "row_a: a column of 10 stalls filling x 50–54, z -10–30 (each 4 m wide, 4 m deep)",
+   "row_b: a column of 10 stalls filling x 56.5–60.5, z -10–30 (each 4 m wide, 4 m deep)"
+  ],
+  "rows": [
+   {
+    "exp": "must build (compile, load and render every camera)",
+    "kind": "build",
+    "result": "pass",
+    "detail": "1300 people, 2200 parts, 9 batches"
+   },
+   {
+    "exp": "draw calls ≤ 300 at every camera (shadow pass included)",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 18 (aerial)"
+   },
+   {
+    "exp": "triangles ≤ 2 M at every camera",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 0.13 M (gate)"
+   },
+   {
+    "exp": "texture memory ≤ 256 MB",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "42.6 MB in 2 atlas pages"
+   },
+   {
+    "exp": "open ≤ 3000 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "210 ms of JS to compile and build (first-frame shader compile excluded: SwiftShader)"
+   },
+   {
+    "exp": "no main-thread task over 50 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "longest task 0 ms (long-task observer); wall 210 ms in slices"
+   },
+   {
+    "exp": "60 fps",
+    "kind": "budget",
+    "result": "not run",
+    "detail": "needs a real GPU (SwiftShader here)"
+   },
+   {
+    "exp": "overlap fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "t_vip: \"t_vip\" and \"t_vip2\" overlap by 0.30 m · tb1: \"tb1\" stands across fence \"f_vip\""
+   },
+   {
+    "exp": "blocked_path fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "sr_gate: \"sr_gate\" takes 4.00 m of path \"p_main\"'s 8 m, near (20, 55) · bt1: \"bt1\" takes 4.00 m of path \"p_main\"'s 8 m, near (20, 30) · st_bad: \"st_bad\" takes 0.50 m of path \"p_main\"'s 8 m, near (20, 12)"
+   },
+   {
+    "exp": "entrance_blocked fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "a1: The way in through \"a1\" runs into \"sr_gate\" within 25 m"
+   },
+   {
+    "exp": "fire_lane fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "row_a: The lane between \"row_a\" and \"row_b\" is 2.49 m wide for 40 m; an emergency lane needs 4 m"
+   },
+   {
+    "exp": "camera_inside stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "out_of_site stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "overlap on tb1 + f_vip",
+    "kind": "truth",
+    "result": "pass",
+    "detail": "\"tb1\" stands across fence \"f_vip\""
+   },
+   {
+    "exp": "overlap on t_vip + t_vip2 (0.3 m)",
+    "kind": "truth",
+    "result": "pass",
+    "detail": "\"t_vip\" and \"t_vip2\" overlap by 0.30 m — reported 0.3 m"
+   },
+   {
+    "exp": "blocked_path on st_bad + p_main (1 m)",
+    "kind": "truth",
+    "result": "disputed",
+    "detail": "\"st_bad\" takes 0.50 m of path \"p_main\"'s 8 m, near (20, 12) — reported 0.5 m"
+   },
+   {
+    "exp": "blocked_path on bt1 + p_main",
+    "kind": "truth",
+    "result": "pass",
+    "detail": "\"bt1\" takes 4.00 m of path \"p_main\"'s 8 m, near (20, 30)"
+   },
+   {
+    "exp": "blocked_path on sr_gate + p_main",
+    "kind": "truth",
+    "result": "pass",
+    "detail": "\"sr_gate\" takes 4.00 m of path \"p_main\"'s 8 m, near (20, 55)"
+   },
+   {
+    "exp": "entrance_blocked on a1 + sr_gate",
+    "kind": "truth",
+    "result": "pass",
+    "detail": "The way in through \"a1\" runs into \"sr_gate\" within 25 m"
+   },
+   {
+    "exp": "fire_lane on row_a + row_b (2.5 m)",
+    "kind": "truth",
+    "result": "pass",
+    "detail": "The lane between \"row_a\" and \"row_b\" is 2.49 m wide for 40 m; an emergency lane needs 4 m — reported 2.49 m"
+   },
+   {
+    "exp": "silent on t_vip + f_vip",
+    "kind": "truth",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "silent on t_edge + f_vip",
+    "kind": "truth",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "silent on z_vip + f_vip",
+    "kind": "truth",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "silent on w_main + s_main",
+    "kind": "truth",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "silent on la_l + s_main",
+    "kind": "truth",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "silent on la_r + s_main",
+    "kind": "truth",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "silent on b1 + d1",
+    "kind": "truth",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "silent on p_vip + f_vip",
+    "kind": "truth",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "silent on st_ok + p_main",
+    "kind": "truth",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "precision = 1 and recall = 1",
+    "kind": "truth",
+    "result": "pass",
+    "detail": "precision 1.00, recall 1.00"
+   },
+   {
+    "exp": "each finding offers a fix that, applied, clears it without a new finding",
+    "result": "not run",
+    "detail": "fixes are sentences today (\"Move st_bad 1.3 m off the path\"), not patches the harness can apply. Planned: fixes as applyProposal patches",
+    "kind": "other"
+   }
+  ],
+  "shots": {
+   "aerial": {
+    "calls": 18,
+    "tris": 66022,
+    "ms": 10,
+    "crowdTris": 13000
+   },
+   "gate": {
+    "calls": 18,
+    "tris": 125822,
+    "ms": 7,
+    "crowdTris": 72800
+   }
+  },
+  "people": 1300,
+  "issues": [
+   {
+    "check": "overlap",
+    "id": "t_vip",
+    "msg": "\"t_vip\" and \"t_vip2\" overlap by 0.30 m"
+   },
+   {
+    "check": "overlap",
+    "id": "tb1",
+    "msg": "\"tb1\" stands across fence \"f_vip\""
+   },
+   {
+    "check": "blocked_path",
+    "id": "sr_gate",
+    "msg": "\"sr_gate\" takes 4.00 m of path \"p_main\"'s 8 m, near (20, 55)"
+   },
+   {
+    "check": "blocked_path",
+    "id": "bt1",
+    "msg": "\"bt1\" takes 4.00 m of path \"p_main\"'s 8 m, near (20, 30)"
+   },
+   {
+    "check": "blocked_path",
+    "id": "st_bad",
+    "msg": "\"st_bad\" takes 0.50 m of path \"p_main\"'s 8 m, near (20, 12)"
+   },
+   {
+    "check": "fire_lane",
+    "id": "row_a",
+    "msg": "The lane between \"row_a\" and \"row_b\" is 2.49 m wide for 40 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "entrance_blocked",
+    "id": "a1",
+    "msg": "The way in through \"a1\" runs into \"sr_gate\" within 25 m"
+   },
+   {
+    "check": "camera_occluded",
+    "id": "gate",
+    "msg": "33 % of camera \"gate\"'s view is blocked within 12 m (\"a1\", \"sr_gate\"), judged on a 16:9 frame because the camera names no aspect"
+   }
+  ]
+ },
+ {
+  "id": "S6",
+  "title": "pretzel-path",
+  "notes": [],
+  "rows": [
+   {
+    "exp": "must build (compile, load and render every camera)",
+    "kind": "build",
+    "result": "pass",
+    "detail": "1500 people, 167 parts, 3 batches"
+   },
+   {
+    "exp": "draw calls ≤ 300 at every camera (shadow pass included)",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 11 (crossing)"
+   },
+   {
+    "exp": "triangles ≤ 2 M at every camera",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 0.13 M (crossing)"
+   },
+   {
+    "exp": "texture memory ≤ 256 MB",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "0 MB in 0 atlas pages"
+   },
+   {
+    "exp": "open ≤ 3000 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "128 ms of JS to compile and build (first-frame shader compile excluded: SwiftShader)"
+   },
+   {
+    "exp": "no main-thread task over 50 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "longest task 0 ms (long-task observer); wall 128 ms in slices"
+   },
+   {
+    "exp": "60 fps",
+    "kind": "budget",
+    "result": "not run",
+    "detail": "needs a real GPU (SwiftShader here)"
+   },
+   {
+    "exp": "invalid_size fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "p_zero: Path \"p_zero\" has no length (its points are all the same)"
+   },
+   {
+    "exp": "out_of_site fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "p_out: Path \"p_out\" leaves the site"
+   },
+   {
+    "exp": "overlap stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "blocked_path stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "camera_inside stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "invalid_size names p_zero; out_of_site names p_out; p_dupes builds silently",
+    "kind": "other",
+    "result": "pass",
+    "detail": "p_zero: Path \"p_zero\" has no length (its points are all the same) · p_out: Path \"p_out\" leaves the site"
+   },
+   {
+    "exp": "every path triangle faces up (normal y > 0)",
+    "result": "pass",
+    "detail": "0 vertices face down",
+    "kind": "other"
+   },
+   {
+    "exp": "total path area within ±3 % of the buffered-polyline union",
+    "result": "pass",
+    "detail": "ours 3398 m², reference 3398 m² (-0.02 %), shared 100.0 %",
+    "kind": "other"
+   },
+   {
+    "exp": "0 overlaps between shops or with any path; placed + skipped = 40, skipped listed",
+    "result": "pass",
+    "detail": "placed 21 + skipped 19 = 40; 0 shop overlaps; 0 on a path; skipped: 1, 2, 5, 8, 9, 10, 11, 17, 18, 20, 21, 25, 28, 29, 30, 31, 36, 38, 39",
+    "kind": "other"
+   },
+   {
+    "exp": "no shop on the p8 crossing; every shop faces its path within 10°",
+    "result": "pass",
+    "detail": "0 near the crossing; worst facing 4.1°",
+    "kind": "other"
+   },
+   {
+    "exp": "100 % of walker positions stay inside the paths",
+    "result": "pass",
+    "detail": "0 of 16500 sampled positions outside",
+    "kind": "other"
+   },
+   {
+    "exp": "compile is deterministic (same document → same instance arrays)",
+    "result": "pass",
+    "detail": "a7d40505 vs a7d40505",
+    "kind": "other"
+   }
+  ],
+  "shots": {
+   "plan": {
+    "calls": 9,
+    "tris": 21204,
+    "ms": 8,
+    "crowdTris": 15000
+   },
+   "crossing": {
+    "calls": 11,
+    "tris": 128592,
+    "ms": 4,
+    "crowdTris": 114420
+   },
+   "hairpin": {
+    "calls": 11,
+    "tris": 44480,
+    "ms": 6,
+    "crowdTris": 34916
+   }
+  },
+  "people": 1500,
+  "issues": [
+   {
+    "check": "invalid_size",
+    "id": "p_zero",
+    "msg": "Path \"p_zero\" has no length (its points are all the same)"
+   },
+   {
+    "check": "out_of_site",
+    "id": "p_out",
+    "msg": "Path \"p_out\" leaves the site"
+   },
+   {
+    "check": "slot_skipped",
+    "id": "shops/1",
+    "msg": "\"shops/1\" skipped: it would sit on path \"p_ring\""
+   },
+   {
+    "check": "slot_skipped",
+    "id": "shops/2",
+    "msg": "\"shops/2\" skipped: it would sit on the slot before it"
+   },
+   {
+    "check": "slot_skipped",
+    "id": "shops/5",
+    "msg": "\"shops/5\" skipped: it would sit on path \"p_dupes\""
+   },
+   {
+    "check": "slot_skipped",
+    "id": "shops/8",
+    "msg": "\"shops/8\" skipped: it would sit on path \"p8\""
+   },
+   {
+    "check": "slot_skipped",
+    "id": "shops/9",
+    "msg": "\"shops/9\" skipped: it would sit on path \"p8\""
+   },
+   {
+    "check": "slot_skipped",
+    "id": "shops/10",
+    "msg": "\"shops/10\" skipped: it would sit on path \"p8\""
+   },
+   {
+    "check": "slot_skipped",
+    "id": "shops/11",
+    "msg": "\"shops/11\" skipped: it would sit on path \"p8\""
+   },
+   {
+    "check": "slot_skipped",
+    "id": "shops/17",
+    "msg": "\"shops/17\" skipped: it would sit on the slot before it"
+   },
+   {
+    "check": "slot_skipped",
+    "id": "shops/18",
+    "msg": "\"shops/18\" skipped: it would sit on path \"p_ring\""
+   },
+   {
+    "check": "slot_skipped",
+    "id": "shops/20",
+    "msg": "\"shops/20\" skipped: it would sit on path \"p_ring\""
+   },
+   {
+    "check": "slot_skipped",
+    "id": "shops/21",
+    "msg": "\"shops/21\" skipped: it would sit on the slot before it"
+   },
+   {
+    "check": "slot_skipped",
+    "id": "shops/25",
+    "msg": "\"shops/25\" skipped: it would sit on the slot before it"
+   },
+   {
+    "check": "slot_skipped",
+    "id": "shops/28",
+    "msg": "\"shops/28\" skipped: it would sit on path \"p8\""
+   },
+   {
+    "check": "slot_skipped",
+    "id": "shops/29",
+    "msg": "\"shops/29\" skipped: it would sit on path \"p8\""
+   },
+   {
+    "check": "slot_skipped",
+    "id": "shops/30",
+    "msg": "\"shops/30\" skipped: it would sit on path \"p8\""
+   },
+   {
+    "check": "slot_skipped",
+    "id": "shops/31",
+    "msg": "\"shops/31\" skipped: it would sit on path \"p8\""
+   },
+   {
+    "check": "slot_skipped",
+    "id": "shops/36",
+    "msg": "\"shops/36\" skipped: it would sit on the slot before it"
+   },
+   {
+    "check": "slot_skipped",
+    "id": "shops/38",
+    "msg": "\"shops/38\" skipped: it would sit on the slot before it"
+   },
+   {
+    "check": "slot_skipped",
+    "id": "shops/39",
+    "msg": "\"shops/39\" skipped: it would sit on path \"p_ring\""
+   }
+  ]
+ },
+ {
+  "id": "S7",
+  "title": "rides-in-motion",
+  "notes": [],
+  "rows": [
+   {
+    "exp": "must build (compile, load and render every camera)",
+    "kind": "build",
+    "result": "pass",
+    "detail": "3060 people, 1998 parts, 8 batches"
+   },
+   {
+    "exp": "draw calls ≤ 300 at every camera (shadow pass included)",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 19 (wide)"
+   },
+   {
+    "exp": "triangles ≤ 2 M at every camera",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 0.55 M (ground_cam)"
+   },
+   {
+    "exp": "texture memory ≤ 256 MB",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "0 MB in 0 atlas pages"
+   },
+   {
+    "exp": "open ≤ 3000 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "116 ms of JS to compile and build (first-frame shader compile excluded: SwiftShader)"
+   },
+   {
+    "exp": "no main-thread task over 50 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "longest task 0 ms (long-task observer); wall 116 ms in slices"
+   },
+   {
+    "exp": "60 fps",
+    "kind": "budget",
+    "result": "not run",
+    "detail": "needs a real GPU (SwiftShader here)"
+   },
+   {
+    "exp": "motion_envelope fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "z_fair: \"z_fair\" reaches into the sweep of \"ship\" and \"wheel\": 621 m² kept clear; 1045 people stand elsewhere in the zone instead"
+   },
+   {
+    "exp": "camera_occluded fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "ground_cam: Camera \"ground_cam\"'s view is blocked by \"ship\" (up to 40 %) part of the time: t = 0.67–1.33 s, 3–3.67 s, 4.33–5.67 s, 6.67–8 s of every 8 s"
+   },
+   {
+    "exp": "camera_inside stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "overlap stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "motion_envelope names z_fair and both rides, with a number",
+    "kind": "other",
+    "result": "pass",
+    "detail": "\"z_fair\" reaches into the sweep of \"ship\" and \"wheel\": 621 m² kept clear; 1045 people stand elsewhere in the zone instead"
+   },
+   {
+    "exp": "camera_occluded on ground_cam lists time windows; silent on wide",
+    "kind": "other",
+    "result": "pass",
+    "detail": "Camera \"ground_cam\"'s view is blocked by \"ship\" (up to 40 %) part of the time: t = 0.67–1.33 s, 3–3.67 s, 4.33–5.67 s, 6.67–8 s of every 8 s; wide silent; time windows yes"
+   },
+   {
+    "exp": "no person within a ride's swept volume + 0.5 m, at any time",
+    "result": "pass",
+    "detail": "0 people inside a sweep footprint (the footprint covers the whole sweep, so this holds for every t)",
+    "kind": "other"
+   },
+   {
+    "exp": "gondola floors stay level (normal y ≥ 0.99)",
+    "result": "pass",
+    "detail": "lowest floor normal y 1.0000 over t = 0…240 s",
+    "kind": "other"
+   },
+   {
+    "exp": "frame(7.3) fresh and after frames 0…12 give the same pixels",
+    "result": "pass",
+    "detail": "9102e58c vs 9102e58c",
+    "kind": "other"
+   },
+   {
+    "exp": "animation CPU ≤ 2 ms a frame (rides)",
+    "result": "pass",
+    "detail": "0.06 ms (crowd animates on the GPU)",
+    "kind": "other"
+   },
+   {
+    "exp": "segments: first frame of segment 2 equals last of segment 1, no LOD pop",
+    "result": "not run",
+    "detail": "no guide-video exporter in the prototype",
+    "kind": "other"
+   },
+   {
+    "exp": "logo-lock quads within 1 px of the gondola panels",
+    "result": "not run",
+    "detail": "no logo-lock pass yet",
+    "kind": "other"
+   },
+   {
+    "exp": "no crowd LOD switch within 1 s of a seam",
+    "result": "not run",
+    "detail": "no segment seams yet",
+    "kind": "other"
+   }
+  ],
+  "shots": {
+   "gondola_cam": {
+    "calls": 16,
+    "tris": 48602,
+    "ms": 10,
+    "crowdTris": 0
+   },
+   "ground_cam": {
+    "calls": 17,
+    "tris": 550494,
+    "ms": 5,
+    "crowdTris": 457828
+   },
+   "wide": {
+    "calls": 19,
+    "tris": 220026,
+    "ms": 4,
+    "crowdTris": 171360
+   }
+  },
+  "people": 3060,
+  "issues": [
+   {
+    "check": "motion_envelope",
+    "id": "z_fair",
+    "msg": "\"z_fair\" reaches into the sweep of \"ship\" and \"wheel\": 621 m² kept clear; 1045 people stand elsewhere in the zone instead"
+   },
+   {
+    "check": "camera_occluded",
+    "id": "ground_cam",
+    "msg": "Camera \"ground_cam\"'s view is blocked by \"ship\" (up to 40 %) part of the time: t = 0.67–1.33 s, 3–3.67 s, 4.33–5.67 s, 6.67–8 s of every 8 s"
+   }
+  ]
+ },
+ {
+  "id": "S8",
+  "title": "camera-hell",
+  "notes": [],
+  "rows": [
+   {
+    "exp": "must build (compile, load and render every camera)",
+    "kind": "build",
+    "result": "pass",
+    "detail": "600 people, 1613 parts, 10 batches"
+   },
+   {
+    "exp": "draw calls ≤ 300 at every camera (shadow pass included)",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 22 (c_wall)"
+   },
+   {
+    "exp": "triangles ≤ 2 M at every camera",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 0.25 M (c_tree)"
+   },
+   {
+    "exp": "texture memory ≤ 256 MB",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "63.8 MB in 3 atlas pages"
+   },
+   {
+    "exp": "open ≤ 3000 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "319 ms of JS to compile and build (first-frame shader compile excluded: SwiftShader)"
+   },
+   {
+    "exp": "no main-thread task over 50 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "longest task 0 ms (long-task observer); wall 319 ms in slices"
+   },
+   {
+    "exp": "60 fps",
+    "kind": "budget",
+    "result": "not run",
+    "detail": "needs a real GPU (SwiftShader here)"
+   },
+   {
+    "exp": "invalid_camera fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "c_fov0: Camera \"c_fov0\": its field of view (0°) must be between 0 and 170° · c_fov179: Camera \"c_fov179\": its field of view (179°) must be between 0 and 170° · c_same: Camera \"c_same\" can't be used: it looks at the point it stands on"
+   },
+   {
+    "exp": "camera_inside fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "c_under: Camera \"c_under\" is under the ground (y -2) · c_toilet: Camera \"c_toilet\" is inside \"wc\" · c_wall: Camera \"c_wall\" is inside \"led\""
+   },
+   {
+    "exp": "camera_occluded fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "c_banner: 60 % of camera \"c_banner\"'s view is blocked within 1 m (\"ban\"), judged on a 16:9 frame because the camera names no aspect · c_tree: 100 % of camera \"c_tree\"'s view is blocked within 12 m (\"tree1\"), judged on a 16:9 frame because the camera names no aspect"
+   },
+   {
+    "exp": "camera_path_collides fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "cp_through: Camera move \"cp_through\" passes through \"stage\" at t = 0.96 s · cp_through: Camera move \"cp_through\" passes through \"led\" at t = 1.94 s"
+   },
+   {
+    "exp": "near_clip fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "c_ground: Camera \"c_ground\" is at ground level (y 0): the ground clips · c_banner: Camera \"c_banner\" is 0.15 m from \"ban\": it will clip"
+   },
+   {
+    "exp": "out_of_site fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "c_far: Camera \"c_far\" is 5000 m from the site"
+   },
+   {
+    "exp": "c_under: exactly [camera_inside]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [camera_inside]"
+   },
+   {
+    "exp": "c_ground: exactly [near_clip]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [near_clip]"
+   },
+   {
+    "exp": "c_toilet: exactly [camera_inside]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [camera_inside]"
+   },
+   {
+    "exp": "c_tent: exactly []",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got []"
+   },
+   {
+    "exp": "c_wall: exactly [camera_inside]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [camera_inside]"
+   },
+   {
+    "exp": "c_down: exactly []",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got []"
+   },
+   {
+    "exp": "c_same: exactly [invalid_camera]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [invalid_camera]"
+   },
+   {
+    "exp": "c_fov0: exactly [invalid_camera]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [invalid_camera]"
+   },
+   {
+    "exp": "c_fov179: exactly [invalid_camera]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [invalid_camera]"
+   },
+   {
+    "exp": "c_fov1: exactly []",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got []"
+   },
+   {
+    "exp": "c_far: exactly [out_of_site]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [out_of_site]"
+   },
+   {
+    "exp": "c_banner: exactly [near_clip, camera_occluded]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [camera_occluded, near_clip]"
+   },
+   {
+    "exp": "c_tree: exactly [camera_occluded]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [camera_occluded]"
+   },
+   {
+    "exp": "cp_through: exactly [camera_path_collides]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [camera_path_collides]"
+   },
+   {
+    "exp": "camera_path_collides names cp_through, led, and t ≈ 2 s",
+    "kind": "other",
+    "result": "pass",
+    "detail": "Camera move \"cp_through\" passes through \"stage\" at t = 0.96 s · Camera move \"cp_through\" passes through \"led\" at t = 1.94 s"
+   },
+   {
+    "exp": "invalid cameras refused; every other camera renders a non-blank frame",
+    "result": "pass",
+    "detail": "10 cameras rendered, none blank",
+    "kind": "other"
+   },
+   {
+    "exp": "no NaN or Infinity in view, projection or shadow matrices (c_down included)",
+    "result": "pass",
+    "detail": "0 non-finite values",
+    "kind": "other"
+   }
+  ],
+  "shots": {
+   "c_under": {
+    "calls": 14,
+    "tris": 79294,
+    "ms": 8,
+    "crowdTris": 37184
+   },
+   "c_ground": {
+    "calls": 14,
+    "tris": 131346,
+    "ms": 4,
+    "crowdTris": 84660
+   },
+   "c_toilet": {
+    "calls": 15,
+    "tris": 180850,
+    "ms": 4,
+    "crowdTris": 129812
+   },
+   "c_tent": {
+    "calls": 17,
+    "tris": 147154,
+    "ms": 3,
+    "crowdTris": 99060
+   },
+   "c_wall": {
+    "calls": 22,
+    "tris": 153586,
+    "ms": 3,
+    "crowdTris": 106464
+   },
+   "c_down": {
+    "calls": 19,
+    "tris": 72254,
+    "ms": 2,
+    "crowdTris": 33600
+   },
+   "c_fov1": {
+    "calls": 11,
+    "tris": 38514,
+    "ms": 3,
+    "crowdTris": 0
+   },
+   "c_far": {
+    "calls": 13,
+    "tris": 25342,
+    "ms": 3,
+    "crowdTris": 6000
+   },
+   "c_banner": {
+    "calls": 16,
+    "tris": 128454,
+    "ms": 3,
+    "crowdTris": 82132
+   },
+   "c_tree": {
+    "calls": 22,
+    "tris": 254610,
+    "ms": 4,
+    "crowdTris": 196992
+   }
+  },
+  "people": 600,
+  "issues": [
+   {
+    "check": "invalid_camera",
+    "id": "c_fov0",
+    "msg": "Camera \"c_fov0\": its field of view (0°) must be between 0 and 170°"
+   },
+   {
+    "check": "invalid_camera",
+    "id": "c_fov179",
+    "msg": "Camera \"c_fov179\": its field of view (179°) must be between 0 and 170°"
+   },
+   {
+    "check": "invalid_camera",
+    "id": "c_same",
+    "msg": "Camera \"c_same\" can't be used: it looks at the point it stands on"
+   },
+   {
+    "check": "fire_lane",
+    "id": "led",
+    "msg": "The lane between \"led\" and \"stage\" is 3.24 m wide for 18 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "camera_inside",
+    "id": "c_under",
+    "msg": "Camera \"c_under\" is under the ground (y -2)"
+   },
+   {
+    "check": "near_clip",
+    "id": "c_ground",
+    "msg": "Camera \"c_ground\" is at ground level (y 0): the ground clips"
+   },
+   {
+    "check": "camera_inside",
+    "id": "c_toilet",
+    "msg": "Camera \"c_toilet\" is inside \"wc\""
+   },
+   {
+    "check": "camera_inside",
+    "id": "c_wall",
+    "msg": "Camera \"c_wall\" is inside \"led\""
+   },
+   {
+    "check": "out_of_site",
+    "id": "c_far",
+    "msg": "Camera \"c_far\" is 5000 m from the site"
+   },
+   {
+    "check": "near_clip",
+    "id": "c_banner",
+    "msg": "Camera \"c_banner\" is 0.15 m from \"ban\": it will clip"
+   },
+   {
+    "check": "camera_occluded",
+    "id": "c_banner",
+    "msg": "60 % of camera \"c_banner\"'s view is blocked within 1 m (\"ban\"), judged on a 16:9 frame because the camera names no aspect"
+   },
+   {
+    "check": "camera_occluded",
+    "id": "c_tree",
+    "msg": "100 % of camera \"c_tree\"'s view is blocked within 12 m (\"tree1\"), judged on a 16:9 frame because the camera names no aspect"
+   },
+   {
+    "check": "camera_path_collides",
+    "id": "cp_through",
+    "msg": "Camera move \"cp_through\" passes through \"stage\" at t = 0.96 s"
+   },
+   {
+    "check": "camera_path_collides",
+    "id": "cp_through",
+    "msg": "Camera move \"cp_through\" passes through \"led\" at t = 1.94 s"
+   }
+  ]
+ },
+ {
+  "id": "S9",
+  "title": "impossible-brief",
+  "notes": [
+   "tower: an LED tower is drawn as a 3×3×8 m tower (banner kind with depth)",
+   "food_area: an area with no count is an area for tables, with no people",
+   "stalls_rule: \"offset_m –\" read as centre line to stall front (setback 1 m from the path edge)"
+  ],
+  "rows": [
+   {
+    "exp": "must build (compile, load and render every camera)",
+    "kind": "build",
+    "result": "pass",
+    "detail": "900 people, 1550 parts, 6 batches"
+   },
+   {
+    "exp": "draw calls ≤ 300 at every camera (shadow pass included)",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 12 (plan)"
+   },
+   {
+    "exp": "triangles ≤ 2 M at every camera",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 0.05 M (plan)"
+   },
+   {
+    "exp": "texture memory ≤ 256 MB",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "42.6 MB in 2 atlas pages"
+   },
+   {
+    "exp": "open ≤ 3000 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "226 ms of JS to compile and build (first-frame shader compile excluded: SwiftShader)"
+   },
+   {
+    "exp": "no main-thread task over 50 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "longest task 0 ms (long-task observer); wall 226 ms in slices"
+   },
+   {
+    "exp": "60 fps",
+    "kind": "budget",
+    "result": "not run",
+    "detail": "needs a real GPU (SwiftShader here)"
+   },
+   {
+    "exp": "rule_unsatisfiable fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "stalls_rule: \"stalls_rule\": 12 per row need 48 m of frontage; path \"p_food\" gives 40 m. Placed 20 of 24 · tables: \"tables\": placed 29 of 60 tables. 60 at 1 per 15 m² need 900 m²; the area is 600 m², 311 m² of it 3 m clear of paths and structures"
+   },
+   {
+    "exp": "relation_cycle fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "k1: \"k1\" and \"k2\" are placed relative to each other in a circle, so none can be placed"
+   },
+   {
+    "exp": "pinned_moved stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "overlap stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "blocked_path stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "tables: placed/requested and needed/available m² (≥ 900 needed, 600 available)",
+    "kind": "other",
+    "result": "pass",
+    "detail": "\"tables\": placed 29 of 60 tables. 60 at 1 per 15 m² need 900 m²; the area is 600 m², 311 m² of it 3 m clear of paths and structures"
+   },
+   {
+    "exp": "stalls_rule: frontage per row (48 needed, 40 available) and the number placed",
+    "kind": "other",
+    "result": "pass",
+    "detail": "\"stalls_rule\": 12 per row need 48 m of frontage; path \"p_food\" gives 40 m. Placed 20 of 24"
+   },
+   {
+    "exp": "relation_cycle names k1 and k2",
+    "kind": "other",
+    "result": "pass",
+    "detail": "\"k1\" and \"k2\" are placed relative to each other in a circle, so none can be placed"
+   },
+   {
+    "exp": "stage and tower pos/rot/size bitwise equal after every round",
+    "result": "pass",
+    "detail": "refusals: pinned_moved,pinned_moved | pinned_moved,pinned_moved",
+    "kind": "other"
+   },
+   {
+    "exp": "applying a proposal leaves the previous version untouched (undo restores it byte for byte)",
+    "result": "pass",
+    "detail": "applyProposal returns a new document; the old one is the undo state",
+    "kind": "other"
+   },
+   {
+    "exp": "after the person moves and pins k5 mid-round, the old proposal is refused as stale",
+    "result": "pass",
+    "detail": "The proposal was made against version \"1\"; the plan is version 2. Nothing was applied: ask again",
+    "kind": "other"
+   },
+   {
+    "exp": "the loop ends in ≤ 3 rounds with status ≠ ok; the proposal stays a ghost",
+    "result": "not run",
+    "detail": "needs the Claude loop (not in the prototype)",
+    "kind": "other"
+   },
+   {
+    "exp": "0 new overlaps in the applied result",
+    "result": "not run",
+    "detail": "needs a real proposal from Claude",
+    "kind": "other"
+   },
+   {
+    "exp": "k1 and k2 are not placed at made-up positions",
+    "result": "pass",
+    "detail": "neither placed",
+    "kind": "other"
+   }
+  ],
+  "shots": {
+   "plan": {
+    "calls": 12,
+    "tris": 45800,
+    "ms": 8,
+    "crowdTris": 9000
+   }
+  },
+  "people": 900,
+  "issues": [
+   {
+    "check": "relation_cycle",
+    "id": "k1",
+    "msg": "\"k1\" and \"k2\" are placed relative to each other in a circle, so none can be placed"
+   },
+   {
+    "check": "rule_unsatisfiable",
+    "id": "stalls_rule",
+    "msg": "\"stalls_rule\": 12 per row need 48 m of frontage; path \"p_food\" gives 40 m. Placed 20 of 24"
+   },
+   {
+    "check": "rule_unsatisfiable",
+    "id": "tables",
+    "msg": "\"tables\": placed 29 of 60 tables. 60 at 1 per 15 m² need 900 m²; the area is 600 m², 311 m² of it 3 m clear of paths and structures"
+   }
+  ]
+ },
+ {
+  "id": "S10",
+  "title": "booth-and-garbage",
+  "notes": [
+   "screen: has both a position and attach; the position is used and the attach only allows the overlap",
+   "stool1: a stool is a 0.4 m prop",
+   "stool2: a stool is a 0.4 m prop"
+  ],
+  "rows": [
+   {
+    "exp": "must build (compile, load and render every camera)",
+    "kind": "build",
+    "result": "pass",
+    "detail": "8 people, 80 parts, 4 batches"
+   },
+   {
+    "exp": "draw calls ≤ 30 at every camera (shadow pass included)",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 10 (front)"
+   },
+   {
+    "exp": "triangles ≤ 2 M at every camera",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 0.00 M (front)"
+   },
+   {
+    "exp": "texture memory ≤ 256 MB",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "21.3 MB in 1 atlas pages"
+   },
+   {
+    "exp": "open ≤ 1000 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "160 ms of JS to compile and build (first-frame shader compile excluded: SwiftShader)"
+   },
+   {
+    "exp": "no main-thread task over 50 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "longest task 0 ms (long-task observer); wall 160 ms in slices"
+   },
+   {
+    "exp": "60 fps",
+    "kind": "budget",
+    "result": "not run",
+    "detail": "needs a real GPU (SwiftShader here)"
+   },
+   {
+    "exp": "invalid_size fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "bad_zero: \"bad_zero\": w = 0 must be a number above 0. It is left out · bad_neg: \"bad_neg\": d = -3 must be a number above 0. It is left out · bad_inf: \"bad_inf\": h is Infinity (not a finite number). It is left out"
+   },
+   {
+    "exp": "unknown_kind fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "bad_kind: \"bad_kind\": there is no kit piece \"spaceship\""
+   },
+   {
+    "exp": "dup_id fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "kiosk#2: Two items are called \"kiosk\": the second is left out"
+   },
+   {
+    "exp": "crowd_density fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "z_line: \"z_line\" has no area to stand in (0 m²): left out 500 people"
+   },
+   {
+    "exp": "out_of_site fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "bad_huge: \"bad_huge\" would be 1,000,000 km across: it can't stand on the 6 × 4 m site · bad_out: \"bad_out\" is outside the 6 × 4 m site"
+   },
+   {
+    "exp": "pinned_moved stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "artwork_cut stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "camera_inside stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "bad_zero: exactly [invalid_size]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [invalid_size]"
+   },
+   {
+    "exp": "bad_neg: exactly [invalid_size]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [invalid_size]"
+   },
+   {
+    "exp": "bad_inf: exactly [invalid_size]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [invalid_size]"
+   },
+   {
+    "exp": "bad_huge: exactly [invalid_size, out_of_site]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [invalid_size, out_of_site]"
+   },
+   {
+    "exp": "bad_out: exactly [out_of_site]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [out_of_site]"
+   },
+   {
+    "exp": "bad_kind: exactly [unknown_kind]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [unknown_kind]"
+   },
+   {
+    "exp": "kiosk#2: exactly [dup_id]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [dup_id]"
+   },
+   {
+    "exp": "z_line: exactly [crowd_density]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [crowd_density]"
+   },
+   {
+    "exp": "z_bowtie: exactly [invalid_size]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [invalid_size]"
+   },
+   {
+    "exp": "spin: exactly []",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got []"
+   },
+   {
+    "exp": "each invalid item is reported once per problem, by id",
+    "kind": "other",
+    "result": "pass",
+    "detail": "no repeats"
+   },
+   {
+    "exp": "bad_inf (h = 1e400, read as Infinity) is refused",
+    "kind": "other",
+    "result": "pass",
+    "detail": "\"bad_inf\": h is Infinity (not a finite number). It is left out"
+   },
+   {
+    "exp": "the 6 valid items, spin and the 8 people render",
+    "result": "pass",
+    "detail": "items: kiosk, backwall, rollup, screen, stool1, stool2, spin; people 8",
+    "kind": "other"
+   },
+   {
+    "exp": "the kiosk's rendered box is within 0.01 m of the declared one",
+    "result": "pass",
+    "detail": "largest difference 0.000 m; pinned pos -1.37, 0.43",
+    "kind": "other"
+   },
+   {
+    "exp": "no NaN or Infinity in any instance matrix",
+    "result": "pass",
+    "detail": "80 instances, 0 non-finite values",
+    "kind": "other"
+   },
+   {
+    "exp": "plan view frames the 6 m site edge to edge (< 10 % margin)",
+    "result": "pass",
+    "detail": "margin on the tight axis 3.8 %; corner NDC (0.811, -0.962)",
+    "kind": "other"
+   },
+   {
+    "exp": "a document whose items are all invalid opens to an empty site with the list",
+    "result": "pass",
+    "detail": "2 issues listed",
+    "kind": "other"
+   },
+   {
+    "exp": "the relay (Python) and the engine agree on which items are invalid",
+    "result": "not run",
+    "detail": "the relay has no Set document validator yet (M0 set-contracts)",
+    "kind": "other"
+   }
+  ],
+  "shots": {
+   "front": {
+    "calls": 10,
+    "tris": 4768,
+    "ms": 10,
+    "crowdTris": 2656
+   },
+   "plan": {
+    "calls": 9,
+    "tris": 1936,
+    "ms": 3,
+    "crowdTris": 80
+   }
+  },
+  "people": 8,
+  "issues": [
+   {
+    "check": "invalid_size",
+    "id": "bad_zero",
+    "msg": "\"bad_zero\": w = 0 must be a number above 0. It is left out"
+   },
+   {
+    "check": "invalid_size",
+    "id": "bad_neg",
+    "msg": "\"bad_neg\": d = -3 must be a number above 0. It is left out"
+   },
+   {
+    "check": "invalid_size",
+    "id": "bad_inf",
+    "msg": "\"bad_inf\": h is Infinity (not a finite number). It is left out"
+   },
+   {
+    "check": "invalid_size",
+    "id": "bad_huge",
+    "msg": "\"bad_huge\": d = 1.0e+9 m is beyond 100 km: check the units. It is left out"
+   },
+   {
+    "check": "out_of_site",
+    "id": "bad_huge",
+    "msg": "\"bad_huge\" would be 1,000,000 km across: it can't stand on the 6 × 4 m site"
+   },
+   {
+    "check": "unknown_kind",
+    "id": "bad_kind",
+    "msg": "\"bad_kind\": there is no kit piece \"spaceship\""
+   },
+   {
+    "check": "dup_id",
+    "id": "kiosk#2",
+    "msg": "Two items are called \"kiosk\": the second is left out"
+   },
+   {
+    "check": "invalid_size",
+    "id": "z_bowtie",
+    "msg": "\"z_bowtie\": its area's edges cross each other"
+   },
+   {
+    "check": "crowd_density",
+    "id": "z_line",
+    "msg": "\"z_line\" has no area to stand in (0 m²): left out 500 people"
+   },
+   {
+    "check": "out_of_site",
+    "id": "bad_out",
+    "msg": "\"bad_out\" is outside the 6 × 4 m site"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "backwall.face",
+    "msg": "The art is 384 × 160 px; this 6.0 × 2.5 m surface needs about 2016 × 840 (5.3× short)"
+   },
+   {
+    "check": "artwork_soft",
+    "id": "backwall.face",
+    "msg": "Camera \"front\" shows \"backwall.face\" 954 px wide at 1080p; its art has 384 px (0.40 texels per pixel): it will look soft"
+   }
+  ]
+ }
+]

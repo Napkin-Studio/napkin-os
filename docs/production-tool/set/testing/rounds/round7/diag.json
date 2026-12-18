@@ -1,0 +1,38 @@
+[
+ {
+  "shootOnlyBefore": 0,
+  "replace4000": 0,
+  "shootAfter4000": 0,
+  "replace2000": 0,
+  "rebuildNoSwap": 0,
+  "hugePending": true,
+  "hugeReplaceMax": 0,
+  "hugeDone": 0,
+  "rebuildAfterHuge": 81,
+  "rebuildAfterHuge2": 0
+ },
+ {
+  "shootOnlyBefore": 0,
+  "replace4000": 0,
+  "shootAfter4000": 0,
+  "replace2000": 0,
+  "rebuildNoSwap": 0,
+  "hugePending": true,
+  "hugeReplaceMax": 0,
+  "hugeDone": 0,
+  "rebuildAfterHuge": 90,
+  "rebuildAfterHuge2": 0
+ },
+ {
+  "shootOnlyBefore": 0,
+  "replace4000": 0,
+  "shootAfter4000": 0,
+  "replace2000": 0,
+  "rebuildNoSwap": 0,
+  "hugePending": true,
+  "hugeReplaceMax": 0,
+  "hugeDone": 0,
+  "rebuildAfterHuge": 91,
+  "rebuildAfterHuge2": 0
+ }
+]

@@ -1,0 +1,324 @@
+[
+ {
+  "id": "S8",
+  "title": "camera-hell",
+  "notes": [],
+  "rows": [
+   {
+    "exp": "must build (compile, load and render every camera)",
+    "kind": "build",
+    "result": "pass",
+    "detail": "600 people, 1613 parts, 10 batches"
+   },
+   {
+    "exp": "draw calls ≤ 300 at every camera (shadow pass included)",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 22 (c_wall)"
+   },
+   {
+    "exp": "triangles ≤ 2 M at every camera",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 0.25 M (c_tree)"
+   },
+   {
+    "exp": "texture memory ≤ 256 MB",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "63.8 MB in 3 atlas pages"
+   },
+   {
+    "exp": "open ≤ 3000 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "254 ms of JS to compile and build (first-frame shader compile excluded: SwiftShader)"
+   },
+   {
+    "exp": "no main-thread task over 50 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "longest task 0 ms (long-task observer); wall 254 ms in slices"
+   },
+   {
+    "exp": "60 fps",
+    "kind": "budget",
+    "result": "not run",
+    "detail": "needs a real GPU (SwiftShader here)"
+   },
+   {
+    "exp": "invalid_camera fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "c_fov0: Camera \"c_fov0\": its field of view (0°) must be between 0 and 170° · c_fov179: Camera \"c_fov179\": its field of view (179°) must be between 0 and 170° · c_same: Camera \"c_same\" can't be used: it looks at the point it stands on"
+   },
+   {
+    "exp": "camera_inside fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "c_under: Camera \"c_under\" is under the ground (y -2) · c_toilet: Camera \"c_toilet\" is inside \"wc\" · c_wall: Camera \"c_wall\" is inside \"led\""
+   },
+   {
+    "exp": "camera_occluded fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "c_banner: 60 % of camera \"c_banner\"'s view is blocked within 1 m (\"ban\"), judged on a 16:9 frame because the camera names no aspect · c_tree: 100 % of camera \"c_tree\"'s view is blocked within 12 m (\"tree1\"), judged on a 16:9 frame because the camera names no aspect"
+   },
+   {
+    "exp": "camera_path_collides fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "cp_through: Camera move \"cp_through\" passes through \"stage\" at t = 0.96 s · cp_through: Camera move \"cp_through\" passes through \"led\" at t = 1.94 s"
+   },
+   {
+    "exp": "near_clip fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "c_ground: Camera \"c_ground\" is at ground level (y 0): the ground clips · c_banner: Camera \"c_banner\" is 0.15 m from \"ban\": it will clip"
+   },
+   {
+    "exp": "out_of_site fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "c_far: Camera \"c_far\" is 5000 m from the site"
+   },
+   {
+    "exp": "c_under: exactly [camera_inside]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [camera_inside]"
+   },
+   {
+    "exp": "c_ground: exactly [near_clip]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [near_clip]"
+   },
+   {
+    "exp": "c_toilet: exactly [camera_inside]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [camera_inside]"
+   },
+   {
+    "exp": "c_tent: exactly []",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got []"
+   },
+   {
+    "exp": "c_wall: exactly [camera_inside]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [camera_inside]"
+   },
+   {
+    "exp": "c_down: exactly []",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got []"
+   },
+   {
+    "exp": "c_same: exactly [invalid_camera]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [invalid_camera]"
+   },
+   {
+    "exp": "c_fov0: exactly [invalid_camera]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [invalid_camera]"
+   },
+   {
+    "exp": "c_fov179: exactly [invalid_camera]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [invalid_camera]"
+   },
+   {
+    "exp": "c_fov1: exactly []",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got []"
+   },
+   {
+    "exp": "c_far: exactly [out_of_site]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [out_of_site]"
+   },
+   {
+    "exp": "c_banner: exactly [near_clip, camera_occluded]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [camera_occluded, near_clip]"
+   },
+   {
+    "exp": "c_tree: exactly [camera_occluded]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [camera_occluded]"
+   },
+   {
+    "exp": "cp_through: exactly [camera_path_collides]",
+    "kind": "exact",
+    "result": "pass",
+    "detail": "got [camera_path_collides]"
+   },
+   {
+    "exp": "camera_path_collides names cp_through, led, and t ≈ 2 s",
+    "kind": "other",
+    "result": "pass",
+    "detail": "Camera move \"cp_through\" passes through \"stage\" at t = 0.96 s · Camera move \"cp_through\" passes through \"led\" at t = 1.94 s"
+   },
+   {
+    "exp": "invalid cameras refused; every other camera renders a non-blank frame",
+    "result": "pass",
+    "detail": "10 cameras rendered, none blank",
+    "kind": "other"
+   },
+   {
+    "exp": "no NaN or Infinity in view, projection or shadow matrices (c_down included)",
+    "result": "pass",
+    "detail": "0 non-finite values",
+    "kind": "other"
+   }
+  ],
+  "shots": {
+   "c_under": {
+    "calls": 14,
+    "tris": 79294,
+    "ms": 142,
+    "crowdTris": 37184
+   },
+   "c_ground": {
+    "calls": 14,
+    "tris": 131346,
+    "ms": 3,
+    "crowdTris": 84660
+   },
+   "c_toilet": {
+    "calls": 15,
+    "tris": 180850,
+    "ms": 5,
+    "crowdTris": 129812
+   },
+   "c_tent": {
+    "calls": 17,
+    "tris": 147154,
+    "ms": 8,
+    "crowdTris": 99060
+   },
+   "c_wall": {
+    "calls": 22,
+    "tris": 153586,
+    "ms": 3,
+    "crowdTris": 106464
+   },
+   "c_down": {
+    "calls": 19,
+    "tris": 72254,
+    "ms": 3,
+    "crowdTris": 33600
+   },
+   "c_fov1": {
+    "calls": 11,
+    "tris": 38514,
+    "ms": 2,
+    "crowdTris": 0
+   },
+   "c_far": {
+    "calls": 13,
+    "tris": 25342,
+    "ms": 5,
+    "crowdTris": 6000
+   },
+   "c_banner": {
+    "calls": 16,
+    "tris": 128454,
+    "ms": 2,
+    "crowdTris": 82132
+   },
+   "c_tree": {
+    "calls": 22,
+    "tris": 254610,
+    "ms": 3,
+    "crowdTris": 196992
+   }
+  },
+  "people": 600,
+  "issues": [
+   {
+    "check": "invalid_camera",
+    "id": "c_fov0",
+    "msg": "Camera \"c_fov0\": its field of view (0°) must be between 0 and 170°"
+   },
+   {
+    "check": "invalid_camera",
+    "id": "c_fov179",
+    "msg": "Camera \"c_fov179\": its field of view (179°) must be between 0 and 170°"
+   },
+   {
+    "check": "invalid_camera",
+    "id": "c_same",
+    "msg": "Camera \"c_same\" can't be used: it looks at the point it stands on"
+   },
+   {
+    "check": "fire_lane",
+    "id": "led",
+    "msg": "The lane between \"led\" and \"stage\" is 3.24 m wide for 18 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "camera_inside",
+    "id": "c_under",
+    "msg": "Camera \"c_under\" is under the ground (y -2)"
+   },
+   {
+    "check": "near_clip",
+    "id": "c_ground",
+    "msg": "Camera \"c_ground\" is at ground level (y 0): the ground clips"
+   },
+   {
+    "check": "camera_inside",
+    "id": "c_toilet",
+    "msg": "Camera \"c_toilet\" is inside \"wc\""
+   },
+   {
+    "check": "camera_inside",
+    "id": "c_wall",
+    "msg": "Camera \"c_wall\" is inside \"led\""
+   },
+   {
+    "check": "out_of_site",
+    "id": "c_far",
+    "msg": "Camera \"c_far\" is 5000 m from the site"
+   },
+   {
+    "check": "near_clip",
+    "id": "c_banner",
+    "msg": "Camera \"c_banner\" is 0.15 m from \"ban\": it will clip"
+   },
+   {
+    "check": "camera_occluded",
+    "id": "c_banner",
+    "msg": "60 % of camera \"c_banner\"'s view is blocked within 1 m (\"ban\"), judged on a 16:9 frame because the camera names no aspect"
+   },
+   {
+    "check": "camera_occluded",
+    "id": "c_tree",
+    "msg": "100 % of camera \"c_tree\"'s view is blocked within 12 m (\"tree1\"), judged on a 16:9 frame because the camera names no aspect"
+   },
+   {
+    "check": "camera_path_collides",
+    "id": "cp_through",
+    "msg": "Camera move \"cp_through\" passes through \"stage\" at t = 0.96 s"
+   },
+   {
+    "check": "camera_path_collides",
+    "id": "cp_through",
+    "msg": "Camera move \"cp_through\" passes through \"led\" at t = 1.94 s"
+   }
+  ]
+ }
+]

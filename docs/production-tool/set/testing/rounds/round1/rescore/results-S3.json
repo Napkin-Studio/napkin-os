@@ -1,0 +1,283 @@
+[
+ {
+  "id": "S3",
+  "title": "logo-wall-400",
+  "notes": [
+   "signs: the 15×10 grid is written out as 150 signs (row-major from the north-west)",
+   "L046_tall: put on the wrap's first panel, fit tile"
+  ],
+  "rows": [
+   {
+    "exp": "must build (compile, load and render every camera)",
+    "kind": "build",
+    "result": "pass",
+    "detail": "2500 people, 1195 parts, 12 batches"
+   },
+   {
+    "exp": "draw calls ≤ 300 at every camera (shadow pass included)",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 18 (aerial)"
+   },
+   {
+    "exp": "triangles ≤ 2 M at every camera",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 0.07 M (L217_close)"
+   },
+   {
+    "exp": "texture memory ≤ 256 MB",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "149 MB in 7 atlas pages"
+   },
+   {
+    "exp": "materials ≤ 40",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "16"
+   },
+   {
+    "exp": "open ≤ 3000 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "1581 ms of JS to compile and build (first-frame shader compile excluded: SwiftShader)"
+   },
+   {
+    "exp": "no main-thread task over 50 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "longest task 0 ms (long-task observer); wall 1581 ms in slices"
+   },
+   {
+    "exp": "60 fps",
+    "kind": "budget",
+    "result": "not run",
+    "detail": "needs a real GPU (SwiftShader here)"
+   },
+   {
+    "exp": "artwork_cut fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "L041_on_banner: Cover crop shows 2 % of the art's width (safe area 90 %) · L043_tiny: Cover crop shows 33 % of the art's width (safe area 90 %) · L044_huge: Cover crop shows 33 % of the art's width (safe area 90 %)"
+   },
+   {
+    "exp": "artwork_lowres fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "L201: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short) · L202: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short) · L203: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short)"
+   },
+   {
+    "exp": "artwork_empty fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "L045_empty: The art is fully transparent: nothing would show"
+   },
+   {
+    "exp": "budget_calls stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "budget_tris stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "overlap stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "artwork_cut on L041 (20:1 filled onto 1:3), silent on L042 (contain)",
+    "kind": "other",
+    "result": "pass",
+    "detail": "L041_on_banner: Cover crop shows 2 % of the art's width (safe area 90 %)"
+   },
+   {
+    "exp": "artwork_cut on L046 (1:20 tiled on the wrap)",
+    "kind": "other",
+    "result": "disputed",
+    "detail": "silent: tiling repeats whole copies. A 0.05 m-wide copy goes exactly 49 times into a 2.45 m panel (and 2,400 times into 120 m), so no copy is cut. The tile mode does flag a cut end copy when the count isn't whole (it did at 0.75 m wrap height: 9.8 copies)"
+   },
+   {
+    "exp": "artwork_lowres on L043; artwork_empty on L045",
+    "kind": "other",
+    "result": "pass",
+    "detail": "L201: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short) · L202: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short) · L203: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short) · L204: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) (on 146 surfaces: \"L204\", \"L205\", \"L206\" and 143 more) · L217: The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 1433 × 1433 (9.0× short) · L001: The art is 160 × 480 px; this 1.0 × 3.0 m surface needs about 647 × 1940 (4.0× short) · L041_on_banner: The art is 3200 × 160 px; this 1.0 × 3.0 m surface needs about 140 × 420 (2.6× short) · L043_tiny: The art is 1 × 1 px; this 1.0 × 3.0 m surface needs about 672 × 2016 (2016.0× short) · L045_empty: The art is 160 × 160 px; this 1.0 × 3.0 m surface needs about 140 × 420 (2.6× short) · L045_empty: The art is fully transparent: nothing would show"
+   },
+   {
+    "exp": "L044 (16,384²) is downsampled before upload",
+    "result": "pass",
+    "detail": "source 16384×16384 px → 140×420 px in the atlas (surface needs about 242² px)",
+    "kind": "other"
+   },
+   {
+    "exp": "L001_close / L001_far: 0 pixels within dE < 10 of any other logo (no atlas or mip bleed)",
+    "result": "disputed",
+    "detail": "the test art can't exist: greedy packing of sRGB finds 32 colours pairwise > 20 dE2000 apart, not 800. Atlas padding is filled with the cell's background, not a neighbour's, so bleed between logos is prevented by construction; a measurement needs a fixable test",
+    "kind": "other"
+   },
+   {
+    "exp": "L217_close: centre pixel within dE2000 3 of the source colour",
+    "result": "pass",
+    "detail": "rendered rgb(31,169,173) vs source rgb(31,169,173): dE2000 0.0",
+    "kind": "other"
+   },
+   {
+    "exp": "A→B: pixels change only inside L217's surface; switch ≤ 100 ms",
+    "result": "pass",
+    "detail": "swap + one frame 4 ms (SwiftShader); pixels changed outside L217's box: {\"aerial\":0,\"L217_close\":0}",
+    "kind": "other"
+   },
+   {
+    "exp": "adding dressing B grows the document by O(1) overrides",
+    "result": "not run",
+    "detail": "the plan language has no dressing sets yet: art lives on each item. Planned in M1 (dressing layer)",
+    "kind": "other"
+   }
+  ],
+  "shots": {
+   "aerial": {
+    "calls": 18,
+    "tris": 44046,
+    "ms": 12,
+    "crowdTris": 25000
+   },
+   "L001_close": {
+    "calls": 6,
+    "tris": 5068,
+    "ms": 3,
+    "crowdTris": 0
+   },
+   "L001_far": {
+    "calls": 12,
+    "tris": 34076,
+    "ms": 5,
+    "crowdTris": 14340
+   },
+   "L217_close": {
+    "calls": 17,
+    "tris": 68284,
+    "ms": 4,
+    "crowdTris": 45044
+   }
+  },
+  "people": 2500,
+  "issues": [
+   {
+    "check": "artwork_lowres",
+    "id": "L201",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L202",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L203",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 474 × 474 (3.0× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L204",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 280 × 280 (1.8× short) (on 146 surfaces: \"L204\", \"L205\", \"L206\" and 143 more)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L217",
+    "msg": "The art is 160 × 160 px; this 2.0 × 2.0 m surface needs about 1433 × 1433 (9.0× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L001",
+    "msg": "The art is 160 × 480 px; this 1.0 × 3.0 m surface needs about 647 × 1940 (4.0× short)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L041_on_banner",
+    "msg": "The art is 3200 × 160 px; this 1.0 × 3.0 m surface needs about 140 × 420 (2.6× short)"
+   },
+   {
+    "check": "artwork_cut",
+    "id": "L041_on_banner",
+    "msg": "Cover crop shows 2 % of the art's width (safe area 90 %)"
+   },
+   {
+    "check": "artwork_small",
+    "id": "L042_on_banner",
+    "msg": "Art fills only 2 % of the surface"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L043_tiny",
+    "msg": "The art is 1 × 1 px; this 1.0 × 3.0 m surface needs about 672 × 2016 (2016.0× short)"
+   },
+   {
+    "check": "artwork_cut",
+    "id": "L043_tiny",
+    "msg": "Cover crop shows 33 % of the art's width (safe area 90 %)"
+   },
+   {
+    "check": "artwork_cut",
+    "id": "L044_huge",
+    "msg": "Cover crop shows 33 % of the art's width (safe area 90 %)"
+   },
+   {
+    "check": "artwork_cut",
+    "id": "L045_empty",
+    "msg": "Cover crop shows 33 % of the art's width (safe area 90 %)"
+   },
+   {
+    "check": "artwork_lowres",
+    "id": "L045_empty",
+    "msg": "The art is 160 × 160 px; this 1.0 × 3.0 m surface needs about 140 × 420 (2.6× short)"
+   },
+   {
+    "check": "artwork_empty",
+    "id": "L045_empty",
+    "msg": "The art is fully transparent: nothing would show"
+   },
+   {
+    "check": "artwork_cut",
+    "id": "L046",
+    "msg": "Cover crop shows 15 % of the art's height (safe area 90 %)"
+   },
+   {
+    "check": "artwork_soft",
+    "id": "L201",
+    "msg": "Camera \"L217_close\" shows \"L201\" 258 px wide at 1080p; its art has 160 px (0.62 texels per pixel): it will look soft"
+   },
+   {
+    "check": "artwork_soft",
+    "id": "L202",
+    "msg": "Camera \"L217_close\" shows \"L202\" 258 px wide at 1080p; its art has 160 px (0.62 texels per pixel): it will look soft"
+   },
+   {
+    "check": "artwork_soft",
+    "id": "L203",
+    "msg": "Camera \"L217_close\" shows \"L203\" 258 px wide at 1080p; its art has 160 px (0.62 texels per pixel): it will look soft"
+   },
+   {
+    "check": "artwork_soft",
+    "id": "L217",
+    "msg": "Camera \"L217_close\" shows \"L217\" 780 px wide at 1080p; its art has 160 px (0.21 texels per pixel): it will look soft"
+   },
+   {
+    "check": "artwork_soft",
+    "id": "L001",
+    "msg": "Camera \"L001_close\" shows \"L001\" 616 px wide at 1080p; its art has 160 px (0.26 texels per pixel): it will look soft"
+   },
+   {
+    "check": "artwork_soft",
+    "id": "L043_tiny",
+    "msg": "Camera \"aerial\" shows \"L043_tiny\" 6 px wide at 1080p; its art has 1 px (0.16 texels per pixel): it will look soft"
+   }
+  ]
+ }
+]

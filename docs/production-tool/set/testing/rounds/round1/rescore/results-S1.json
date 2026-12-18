@@ -1,0 +1,329 @@
+[
+ {
+  "id": "S1",
+  "title": "megafest-40k",
+  "notes": [
+   "food: stalls face their aisles (front: path)"
+  ],
+  "rows": [
+   {
+    "exp": "must build (compile, load and render every camera)",
+    "kind": "build",
+    "result": "pass",
+    "detail": "38800 people, 8091 parts, 15 batches"
+   },
+   {
+    "exp": "draw calls ≤ 300 at every camera (shadow pass included)",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 30 (stage_back)"
+   },
+   {
+    "exp": "triangles ≤ 2 M at every camera",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "worst 1.11 M (stage_back)"
+   },
+   {
+    "exp": "texture memory ≤ 256 MB",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "63.8 MB in 3 atlas pages"
+   },
+   {
+    "exp": "open ≤ 3000 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "622 ms of JS to compile and build (first-frame shader compile excluded: SwiftShader)"
+   },
+   {
+    "exp": "no main-thread task over 50 ms",
+    "kind": "budget",
+    "result": "pass",
+    "detail": "longest task 0 ms (long-task observer); wall 622 ms in slices"
+   },
+   {
+    "exp": "60 fps",
+    "kind": "budget",
+    "result": "not run",
+    "detail": "needs a real GPU (SwiftShader here)"
+   },
+   {
+    "exp": "crowd_density fires",
+    "kind": "fire",
+    "result": "pass",
+    "detail": "z_pit: \"z_pit\": 2000 people on 200 m² is 10.0 per m² (limit 4): placed 800, left out 1200"
+   },
+   {
+    "exp": "overlap stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "blocked_path stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "entrance_blocked stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "camera_inside stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "budget_calls stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "budget_tris stays silent",
+    "kind": "silent",
+    "result": "pass",
+    "detail": "silent"
+   },
+   {
+    "exp": "crowd_density names z_pit and no other zone",
+    "kind": "other",
+    "result": "pass",
+    "detail": "\"z_pit\": 2000 people on 200 m² is 10.0 per m² (limit 4): placed 800, left out 1200"
+   },
+   {
+    "exp": "no person within 1.5 m of crowd_pov",
+    "result": "pass",
+    "detail": "nearest person 1.60 m",
+    "kind": "other"
+   },
+   {
+    "exp": "people rendered = 40,000 minus reported exclusions",
+    "result": "pass",
+    "detail": "38800 placed + 1200 reported left out = 40000",
+    "kind": "other"
+   },
+   {
+    "exp": "no per-frame CPU loop over people (crowd update, camera still)",
+    "result": "pass",
+    "detail": "crowd update 0.10 ms on a still frame; 38476 people visible",
+    "kind": "other"
+   },
+   {
+    "exp": "fence_outer draws in O(1) calls, not one per panel",
+    "result": "pass",
+    "detail": "344 panels in 2 batches",
+    "kind": "other"
+   }
+  ],
+  "shots": {
+   "aerial": {
+    "calls": 28,
+    "tris": 597436,
+    "ms": 16,
+    "crowdTris": 388000
+   },
+   "plan": {
+    "calls": 28,
+    "tris": 597436,
+    "ms": 8,
+    "crowdTris": 388000
+   },
+   "crowd_pov": {
+    "calls": 24,
+    "tris": 1101068,
+    "ms": 9,
+    "crowdTris": 839804
+   },
+   "stage_back": {
+    "calls": 30,
+    "tris": 1109178,
+    "ms": 7,
+    "crowdTris": 898718
+   }
+  },
+  "people": 38800,
+  "issues": [
+   {
+    "check": "slot_skipped",
+    "id": "street/16",
+    "msg": "\"street/16\" skipped: it would sit on path \"p_main\""
+   },
+   {
+    "check": "slot_skipped",
+    "id": "street/17",
+    "msg": "\"street/17\" skipped: it would sit on path \"p_main\""
+   },
+   {
+    "check": "slot_skipped",
+    "id": "street/18",
+    "msg": "\"street/18\" skipped: it would sit on path \"p_main\""
+   },
+   {
+    "check": "slot_skipped",
+    "id": "street/19",
+    "msg": "\"street/19\" skipped: it would sit on path \"p_main\""
+   },
+   {
+    "check": "rule_unsatisfiable",
+    "id": "tables",
+    "msg": "\"tables\": placed 290 of 320 tables. 320 at 1 per 15 m² need 4800 m²; the area is 4800 m², 3164 m² of it 2 m clear of paths and structures"
+   },
+   {
+    "check": "crowd_density",
+    "id": "z_pit",
+    "msg": "\"z_pit\": 2000 people on 200 m² is 10.0 per m² (limit 4): placed 800, left out 1200"
+   },
+   {
+    "check": "fire_lane",
+    "id": "food",
+    "msg": "The lane between \"food/8\" and \"food/9\", two pieces of \"food\", is 1.49 m wide for 8 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "food",
+    "msg": "The lane between \"food/10\" and \"food/9\", two pieces of \"food\", is 1.49 m wide for 8 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "food",
+    "msg": "The lane between \"food/10\" and \"food/11\", two pieces of \"food\", is 1.49 m wide for 8 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "food",
+    "msg": "The lane between \"food/11\" and \"food/12\", two pieces of \"food\", is 1.49 m wide for 8 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "food",
+    "msg": "The lane between \"food/12\" and \"food/13\", two pieces of \"food\", is 1.49 m wide for 8 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "food",
+    "msg": "The lane between \"food/13\" and \"food/14\", two pieces of \"food\", is 1.49 m wide for 8 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "food",
+    "msg": "The lane between \"food/14\" and \"food/15\", two pieces of \"food\", is 1.49 m wide for 8 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/0\" and \"street/2\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/1\" and \"street/3\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/2\" and \"street/4\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/3\" and \"street/5\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/4\" and \"street/6\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/5\" and \"street/7\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/6\" and \"street/8\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/7\" and \"street/9\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/10\" and \"street/8\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/11\" and \"street/9\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/10\" and \"street/12\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/11\" and \"street/13\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/12\" and \"street/14\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/13\" and \"street/15\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/20\" and \"street/22\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/21\" and \"street/23\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/22\" and \"street/24\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/23\" and \"street/25\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/24\" and \"street/26\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/25\" and \"street/27\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/26\" and \"street/28\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   },
+   {
+    "check": "fire_lane",
+    "id": "street",
+    "msg": "The lane between \"street/27\" and \"street/29\", two pieces of \"street\", is 1.66 m wide for 7 m; an emergency lane needs 4 m"
+   }
+  ]
+ }
+]

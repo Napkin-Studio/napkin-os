@@ -1,0 +1,5 @@
+const { chromium } = require('playwright'); const S3 = require('../../r4fix/r3/scenarios.cjs')
+;(async () => { const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
+  const p = await b.newPage(); p.on('pageerror', (e) => console.log('PAGEERR', e.message)); await p.goto('http://127.0.0.1:8765/engine/run.html?w=800&h=600'); await p.waitForFunction(() => window.ready === true, null, { timeout: 120000 })
+  const r = await p.evaluate((ps) => { const C = SET.compile(JSON.parse(ps)); return C.issues.filter((i) => /camera/.test(i.check)).map((i) => `${i.check} ${i.id} win=${!!i.windows}: ${i.msg.slice(0, 160)}`) }, JSON.stringify(S3.S09))
+  console.log(r.join('\n')); await b.close() })()
