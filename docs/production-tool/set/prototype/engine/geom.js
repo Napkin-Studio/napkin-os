@@ -34,11 +34,16 @@ export function overlapDepth(a, b) {
 export const contains = (b, a, slack = 0.01) => corners(a).every(([x, z]) => inBox(b, x, z, slack))
 
 // ── paths ──
-/** Sample a path's centre line: straight segments, or a Catmull-Rom curve through the points when curve is set. */
+/** Sample a path's centre line: straight segments, or a Catmull-Rom curve through the points when curve is set.
+ *  At most MAX_SAMPLES samples: a long path is sampled more coarsely (a 150 km line is 20,000 samples, not 150,000),
+ *  and nothing is spread onto the stack, so no length can overflow it. */
+export const MAX_SAMPLES = 20000
 export function samplePath(points, { curve = false, loop = false, step = 1 } = {}) {
   const P = loop ? [...points, points[0]] : points
+  let total = 0; for (let i = 0; i < P.length - 1; i++) total += Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1])
+  step = Math.max(step, total / MAX_SAMPLES, 1e-6)
   const raw = []
-  if (!curve || P.length < 3) for (let i = 0; i < P.length - 1; i++) raw.push(...lerpSeg(P[i], P[i + 1], step, i === P.length - 2))
+  if (!curve || P.length < 3) for (let i = 0; i < P.length - 1; i++) lerpSeg(raw, P[i], P[i + 1], step, i === P.length - 2)
   else {
     const get = (i) => loop ? P[(i + P.length - 1) % (P.length - 1)] : P[Math.max(0, Math.min(P.length - 1, i))]
     for (let i = 0; i < P.length - 1; i++) {
@@ -56,10 +61,34 @@ export function samplePath(points, { curve = false, loop = false, step = 1 } = {
   }
   return out
 }
-function lerpSeg(a, b, step, last) {
-  const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step)); const r = []
-  for (let k = 0; k < n + (last ? 1 : 0); k++) { const t = k / n; r.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]) }
-  return r
+function lerpSeg(out, a, b, step, last) {
+  const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step))
+  for (let k = 0; k < n + (last ? 1 : 0); k++) { const t = k / n; out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]) }
+}
+/** Where a fence's panels go: points (closed if loop), one panel per ~panel metres of each side. The fence builder
+ *  and the checks both use this, so a check can work out exactly which panels a gap removes. */
+export function fencePanels(points, loop, panel = 2.5) {
+  const pts = loop ? [...points, points[0]] : points, out = []
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az), k = Math.max(1, Math.round(L / panel)), yaw = Math.atan2(bx - ax, bz - az) - Math.PI / 2
+    for (let j = 0; j < k; j++) { const t = (j + 0.5) / k; out.push({ x: ax + (bx - ax) * t, z: az + (bz - az) * t, len: L / k, yaw, seg: i, ux: (bx - ax) / (L || 1), uz: (bz - az) / (L || 1) }) }
+  }
+  return out
+}
+/** A gap { at, width } takes out every panel whose centre is within width / 2 of at. */
+export const inGap = (gaps, x, z) => gaps.some((g) => Math.hypot(x - g.at[0], z - g.at[1]) < g.width / 2)
+/** Where two segments meet (or null), with the parameter along each. */
+export function segHit(a, b, c, d) {
+  const rx = b[0] - a[0], rz = b[1] - a[1], sx = d[0] - c[0], sz = d[1] - c[1], den = rx * sz - rz * sx
+  if (Math.abs(den) < 1e-12) return null
+  const t = ((c[0] - a[0]) * sz - (c[1] - a[1]) * sx) / den, u = ((c[0] - a[0]) * rz - (c[1] - a[1]) * rx) / den
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? { x: a[0] + rx * t, z: a[1] + rz * t, t, u } : null
+}
+/** Distance between segments ab and cd (0 if they cross). */
+export function segDist(a, b, c, d) {
+  if (segHit(a, b, c, d)) return 0
+  const pd = (p, q, r) => { const vx = r[0] - q[0], vz = r[1] - q[1], L2 = vx * vx + vz * vz || 1, t = Math.max(0, Math.min(1, ((p[0] - q[0]) * vx + (p[1] - q[1]) * vz) / L2)); return Math.hypot(p[0] - q[0] - vx * t, p[1] - q[1] - vz * t) }
+  return Math.min(pd(a, c, d), pd(b, c, d), pd(c, a, b), pd(d, a, b))
 }
 function cr(p0, p1, p2, p3, t) {
   const t2 = t * t, t3 = t2 * t
@@ -98,10 +127,10 @@ export function inPoly(poly, x, z) {
 }
 export const polyArea = (poly) => Math.abs(poly.reduce((a, [x, z], i) => { const [x2, z2] = poly[(i + 1) % poly.length]; return a + x * z2 - x2 * z }, 0)) / 2
 export const polyBounds = (poly) => poly.reduce((b, [x, z]) => [Math.min(b[0], x), Math.min(b[1], z), Math.max(b[2], x), Math.max(b[3], z)], [Infinity, Infinity, -Infinity, -Infinity])
-/** A zone given as a rect {at:[x,z], w, d, yaw} or a polygon {poly:[[x,z]…]}: as a polygon. */
+/** A zone given as a rect {at:[x,z], w, d, yaw (degrees, like every yaw in a plan)} or a polygon {poly:[[x,z]…]}. */
 export function zonePoly(z) {
   if (z.poly) return z.poly
-  return corners({ cx: z.at[0], cz: z.at[1], hw: z.w / 2, hd: z.d / 2, yaw: z.yaw || 0 })
+  return corners({ cx: z.at[0], cz: z.at[1], hw: z.w / 2, hd: z.d / 2, yaw: (z.yaw || 0) * Math.PI / 180 })
 }
 
 /** A spatial hash of footprints for fast "is this point free" questions. */

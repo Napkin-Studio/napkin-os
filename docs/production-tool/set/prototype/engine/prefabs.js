@@ -130,7 +130,8 @@ export function stall(P, o, art) {
 }
 
 export function shop(P, o, art) {
-  const { w = 7, d = 6, storeys = 2, color = 0xd9d4cb, awning = C.red } = o, fh = 3.2
+  // h, when given, is the whole height: each storey is h / storeys (2.4–8 m a floor)
+  const { w = 7, d = 6, storeys = 2, color = 0xd9d4cb, awning = C.red } = o, fh = o.h ? Math.min(8, Math.max(2.4, o.h / storeys)) : 3.2
   P.box(w, fh, d, 0, fh / 2, 0, 'matte', color)
   P.box(w * 0.8, fh * 0.55, 0.06, 0, fh * 0.42, d / 2 + 0.03, 'metal', C.glass)
   for (let k = 1; k < storeys; k++) { P.box(w, fh - 0.2, d - 2, 0, fh * k + (fh - 0.2) / 2, -1, 'matte', color); P.box(w, 1, 0.08, 0, fh * k + 0.5, d / 2 - 0.1, 'metal', 0x8d939b) }

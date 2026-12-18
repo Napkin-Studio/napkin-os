@@ -4,7 +4,8 @@
 // (glyph_missing) instead of drawing boxes. Images are fitted cover / contain / stretch, and a crop that cuts the
 // art's safe area is flagged.
 import * as THREE from 'three'
-import { clean } from './text.js'
+import { clean, quote } from './text.js'
+import { tooBig, shrinkOne } from './images.js'  // (no cache here: a canvas can be redrawn between replaces)
 export { clean }
 
 const PAGE = 2048, PAD = 16, MAX_GRAPHEMES = 500   // a sign shows at most 500 characters (a full menu board); the rest is left off and said   // padding filled with the cell's own background: protects mip levels 0–4 from a neighbour's colour
@@ -29,13 +30,16 @@ export class Atlas {
   }
   /** Find room for a w × h cell (pixels, padding added). */
   _alloc(w, h) {
-    w = Math.min(PAGE - 2 * PAD, Math.ceil(w)); h = Math.min(PAGE - 2 * PAD, Math.ceil(h)); const W = w + 2 * PAD, H = h + 2 * PAD
+    w = Math.min(PAGE - 2 * PAD, Math.ceil(w)); h = Math.min(PAGE - 2 * PAD, Math.ceil(h))
+    // the padding (filled with the cell's own background) protects mip levels from a neighbour's colour; a small
+    // cell is blurred by its own mips first, so it needs less (a 30 × 12 px label with 16 px of padding is 85 % padding)
+    const pad = Math.max(2, Math.min(PAD, Math.round(Math.min(w, h) / 6))), W = w + 2 * pad, H = h + 2 * pad
     if (!this.pages.length) this._page()
     for (let p = 0; p < this.pages.length; p++) {
       const rows = this.rows[p]
-      for (const r of rows) if (r.h >= H && r.h <= H * 1.35 && r.x + W <= PAGE) { const at = { p, x: r.x + PAD, y: r.y + PAD, w, h }; r.x += W; return at }
+      for (const r of rows) if (r.h >= H && r.h <= H * 1.35 && r.x + W <= PAGE) { const at = { p, x: r.x + pad, y: r.y + pad, w, h, pad }; r.x += W; return at }
       const y = rows.length ? rows[rows.length - 1].y + rows[rows.length - 1].h : 0
-      if (y + H <= PAGE) { rows.push({ y, h: H, x: W }); return { p, x: PAD, y: y + PAD, w, h } }
+      if (y + H <= PAGE) { rows.push({ y, h: H, x: W }); return { p, x: pad, y: y + pad, w, h, pad } }
     }
     this._page(); return this._alloc(w, h)
   }
@@ -116,24 +120,24 @@ export class Atlas {
     const ppm = this._ppm(id, w, h), W = w * ppm, H = h * ppm
     const cell = this._alloc(W, H); const c = this.canvases[cell.p].getContext('2d')
     // fill the cell and its padding (so mip levels don't bleed a neighbour's colour)
-    c.fillStyle = bg; c.fillRect(cell.x - PAD, cell.y - PAD, cell.w + 2 * PAD, cell.h + 2 * PAD)
+    c.fillStyle = bg; c.fillRect(cell.x - cell.pad, cell.y - cell.pad, cell.w + 2 * cell.pad, cell.h + 2 * cell.pad)
     // font_missing: characters the set's own font lacks. Worse if nothing here draws them (boxes); otherwise this
     // machine's fallback drew them, so the sign will look different on another machine.
     const chars = [...new Set(splitGraphemes(text + sub))]
     this.probeGlyphs(chars)
     const none = chars.filter((ch) => !this.hasGlyph(ch)), lack = chars.filter((ch) => !none.includes(ch) && !this.inSetFont(ch))
     if (none.length || lack.length) this.issues.push({ check: 'font_missing', id, chars: [...none, ...lack],
-      msg: `${this.font} has no ${[...none, ...lack].slice(0, 6).join(' ')} (${none.length + lack.length} characters): ` + (none.length ? `${none.length} draw as boxes here` + (lack.length ? `, ${lack.length} were drawn by this machine's fallback font` : '') : `this machine's fallback font drew them, so the sign will look different on another machine`),
+      msg: `${this.font} has no ${quote([...none, ...lack].slice(0, 6).join(' '), 40)} (${none.length + lack.length} characters): ` + (none.length ? `${none.length} draw as boxes here` + (lack.length ? `, ${lack.length} were drawn by this machine's fallback font` : '') : `this machine's fallback font drew them, so the sign will look different on another machine`),
       fix: 'Add a font for this script to the set', extra: none.length ? { level: 'error' } : undefined })
     const rtl = RTL.test(text); c.direction = rtl ? 'rtl' : 'ltr'
     const cw = cell.w / copies, portrait = cell.h > cw * 1.2
     const fit = fitText(c, text, `700 %spx ${this.font}`, cw * 0.88, cell.h * (sub ? 0.62 : 0.86), portrait, min_px, lang)
-    if (fit.hyphen) this.issues.push({ check: 'text_hyphenated', id, msg: `"${text.slice(0, 40)}" is one long word: it was split across lines with a hyphen`, fix: 'Check the break, or give it a space' })
-    if (fit.cut) this.issues.push({ check: 'text_overflow', id, msg: `"${text.slice(0, 40)}" can't fit ${w.toFixed(1)} × ${h.toFixed(1)} m even at ${Math.round(fit.size)} px on two lines`, size: fit.size, fix: 'Shorten the text or make the surface bigger' })
+    if (fit.hyphen) this.issues.push({ check: 'text_hyphenated', id, msg: `${quote(text, 40)} is one long word: it was split across lines with a hyphen`, fix: 'Check the break, or give it a space' })
+    if (fit.cut) this.issues.push({ check: 'text_overflow', id, msg: `${quote(text, 40)} can't fit ${w.toFixed(1)} × ${h.toFixed(1)} m even at ${Math.round(fit.size)} px on two lines`, size: fit.size, fix: 'Shorten the text or make the surface bigger' })
     c.fillStyle = fg; c.textAlign = align; c.textBaseline = 'middle'
     const top = cell.y + cell.h * (sub ? 0.36 : 0.5) - (fit.lines.length - 1) * fit.size * 0.55
     const f2 = sub && fitText(c, sub, `600 %spx ${this.mono}`, cw * 0.88, cell.h * 0.2, false)
-    if (f2?.cut) this.issues.push({ check: 'text_overflow', id, msg: `Sub-line "${sub.slice(0, 30)}" is cut`, fix: 'Shorten it' })
+    if (f2?.cut) this.issues.push({ check: 'text_overflow', id, msg: `Sub-line ${quote(sub, 30)} is cut`, fix: 'Shorten it' })
     for (let k = 0; k < copies; k++) {
       const cx = cell.x + cw * (k + 0.5)
       c.font = `700 ${fit.size}px ${this.font}`
@@ -173,7 +177,7 @@ export class Atlas {
   }
   _draw(cell, src, w, h, fit, safe, bg, who) {
     const c = this.canvases[cell.p].getContext('2d'), ia = src.width / src.height, sa = w / h
-    c.fillStyle = bg; c.fillRect(cell.x - PAD, cell.y - PAD, cell.w + 2 * PAD, cell.h + 2 * PAD)
+    c.fillStyle = bg; c.fillRect(cell.x - cell.pad, cell.y - cell.pad, cell.w + 2 * cell.pad, cell.h + 2 * cell.pad)
     c.imageSmoothingQuality = 'high'
     if (fit === 'stretch') {
       c.drawImage(src, cell.x, cell.y, cell.w, cell.h)
@@ -195,13 +199,23 @@ export class Atlas {
     }
   }
   /** Swap one surface's art in place (a dressing change): redraw its cell and re-upload that page only. */
+  //  A file too big to draw in one go (over 4096 px on a side) is shrunk first, a band at a time with the page free
+  //  between bands: then the answer is { ok, pending: true, done } and `done` resolves with the issues once the
+  //  new art is on the surface. The newest replace of a surface wins: an older one still shrinking is dropped.
   replace(id, src) {
     const e = this.byId.get(id); if (!e || !e.w) return false
-    // the same checks as a first link: a new file can be smaller, empty, or a different shape
-    const before = this.issues.length
-    this._checks(id, src, e.w, e.h, e.fit, e.r.want || e.r.px)
-    this._draw(e.cell, src, e.w, e.h, e.fit, e.safe, e.bg, id); this._live(e.cell.p); e.r.srcPx = dims(src)
-    return { ok: true, issues: this.issues.slice(before) }
+    const ticket = (e.ticket = (e.ticket || 0) + 1)
+    const put = (img) => {
+      // the same checks as a first link: a new file can be smaller, empty, or a different shape
+      const before = this.issues.length
+      this._checks(id, img, e.w, e.h, e.fit, e.r.want || e.r.px)
+      this._draw(e.cell, img, e.w, e.h, e.fit, e.safe, e.bg, id); this._live(e.cell.p); e.r.srcPx = dims(img)
+      return { ok: true, issues: this.issues.slice(before) }
+    }
+    if (!tooBig(src)) return put(src)
+    const done = shrinkOne(src).then((img) => { return ticket === e.ticket ? put(img) : { ok: false, superseded: true, issues: [] } },
+      (err) => ({ ok: false, issues: [{ check: 'artwork_unreadable', id, msg: `The new art for ${quote(id)} could not be read: it was not applied`, level: 'error' }] }))
+    return { ok: true, pending: true, issues: [], done }
   }
   /** A page drawn on after it went up as a bitmap: point it back at its canvas and upload again. */
   _live(p) { const t = this.pages[p]; if (t.image !== this.canvases[p]) { t.image?.close?.(); t.image = this.canvases[p]; t.flipY = true } t.needsUpdate = true }

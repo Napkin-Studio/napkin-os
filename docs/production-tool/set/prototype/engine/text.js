@@ -1,26 +1,57 @@
-// Text that came from people, briefs and files (sign names, ids, camera names) is drawn and quoted, never obeyed.
-// One cleaner for every place it shows up: on a sign, in an issue's message, in the words sent to the video model.
-//   - control characters go; line and paragraph separators (U+2028, U+2029, U+0085) and newlines become spaces;
-//   - invisible format characters go: zero-width spaces and joiners, bidi marks and overrides, soft hyphens, and the
-//     tag characters (U+E0000–E007F) that can spell out a hidden instruction. The one kept is the zero-width joiner
-//     between two emoji (a family is one emoji, not three);
+// Text that came from people, briefs and files (sign names, ids, camera names, field names) is drawn and quoted,
+// never obeyed. One cleaner for every place it shows up: on a sign, in an issue's message, in the words sent to the
+// video model.
+//   clean(s):
+//   - control characters go; line and paragraph separators and newlines become spaces; every other kind of space
+//     (no-break, ideographic, em…) becomes a plain space;
+//   - every invisible character goes: format characters (zero-width spaces and joiners, bidi marks and overrides,
+//     soft hyphens, tag characters) and everything else Unicode says is invisible by default (variation selectors,
+//     Hangul fillers…), and blank-looking ones that aren't on either list (the braille blank). Kept: a joiner
+//     between two emoji (a family is one emoji) and the emoji-style selector right after an emoji;
+//   - a letter carries at most 3 combining marks (enough for Vietnamese or Thai; a 50-mark tower is noise);
 //   - runs of space collapse.
+//   quote(s): plan text inside an issue's words: cleaned, cut, and put between " " with every quote-like character
+//   inside turned into ' and every bracket into ( ), so the text can't end the quote or look like part of the
+//   sentence around it. Every piece of plan text in a message goes through it.
+//   promptText(s): for the video model, a stricter form: only letters, marks, digits, emoji, spaces and a short list
+//   of ordinary punctuation survive; anything else becomes a space.
 
 const CTRL = /[\u0000-\u001F\u007F-\u009F]/g
-const SEP = /[\u2028\u2029]/g
-// a joiner stays only between pictographs (an emoji's own skin tone or variation selector may sit before it)
-const ZWJ_KEEP = /(\p{Extended_Pictographic}[\u{1F3FB}-\u{1F3FF}\uFE0F]?)\u200D(?=\p{Extended_Pictographic})/gu
-const FORMAT = /\p{Cf}/gu
+const SPACES = /[\p{Zs}\p{Zl}\p{Zp}\u0085]/gu
+const KEEP_ZWJ = /(\p{Extended_Pictographic}[\u{1F3FB}-\u{1F3FF}\uFE0F]?)\u200D(?=\p{Extended_Pictographic})/gu
+const KEEP_VS16 = /(\p{Extended_Pictographic})\uFE0F/gu
+const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/gu
+const MARKS = /(\P{M})(\p{M}{4,})/gu
 
 export function clean(s) {
   let t = String(s ?? '')
-  t = t.replace(/[\n\r\t\u000B\u000C\u0085]/g, ' ').replace(SEP, ' ').replace(CTRL, '')
-  t = t.replace(ZWJ_KEEP, '$1\u0001').replace(FORMAT, '').replace(/\u0001/g, '\u200D')
+  t = t.replace(/[\n\r\t\u000B\u000C]/g, ' ').replace(CTRL, '').replace(SPACES, ' ')
+  t = t.replace(KEEP_ZWJ, '$1\u0001').replace(KEEP_VS16, '$1\u0002').replace(INVISIBLE, '').replace(/\u0001/g, '\u200D').replace(/\u0002/g, '\uFE0F')
+  t = t.replace(MARKS, (_, base, m) => base + [...m].slice(0, 3).join(''))
   return t.replace(/ +/g, ' ').trim()
 }
 
+/** Cut at a code-point boundary (never half an emoji). */
+function cut(t, n) { const a = [...t]; return a.length > n ? a.slice(0, n).join('') : t }
 /** For an issue's words: cleaned, and no longer than max characters. */
 export function cleanText(s, max = 600) {
   const t = clean(s)
-  return t.length > max ? t.slice(0, max - 1) + '…' : t
+  return [...t].length > max ? cut(t, max - 1) + '…' : t
+}
+
+// anything that reads as a quote mark, in any script
+const QUOTE_LIKE = /[\p{Pi}\p{Pf}"'`´\u02B9-\u02BD\u02C8\u02CA\u02CB\u02DD\u02EE\u05F3\u05F4\u2018-\u201F\u2032-\u2037\u2039\u203A\u275B-\u2760\u2E42\u3003\u301D-\u301F\uFF02\uFF07\u{1F676}-\u{1F678}]/gu
+const OPEN = /[\p{Ps}<\uFF1C\u00AB]/gu, CLOSE = /[\p{Pe}>\uFF1E\u00BB]/gu
+/** Plan text in a sentence: "text", with nothing inside that can close the quote (every quote-like mark inside is ').
+ *  Plain ASCII double quotes: the delimiter every reader and every program recognises. */
+export function quote(s, max = 80) {
+  let t = clean(s).replace(QUOTE_LIKE, "'").replace(OPEN, '(').replace(CLOSE, ')').replace(/\\/g, '/')
+  if ([...t].length > max) t = cut(t, max - 1) + '…'
+  return '"' + t + '"'
+}
+/** The words of a sign for the video model: letters, marks, digits, emoji and plain punctuation; the rest is a space. */
+const PROMPT_OK = /[\p{L}\p{M}\p{N}\p{Extended_Pictographic}\u200D\uFE0F\u{1F3FB}-\u{1F3FF} .,!?&+\-/%#@:;'()€$£¥]/u
+export function promptText(s, max = 80) {
+  const t = [...clean(s).replace(QUOTE_LIKE, "'").replace(OPEN, '(').replace(CLOSE, ')')].map((ch) => (PROMPT_OK.test(ch) ? ch : ' ')).join('').replace(/ +/g, ' ').trim()
+  return cut(t, max)
 }

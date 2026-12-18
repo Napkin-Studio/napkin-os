@@ -2,6 +2,8 @@
 // switch between Orbit (perspective, fog) and Plan (orthographic, no fog, flat), and report what a frame costs.
 import * as THREE from 'three'
 import { build, buildSteps, makeMaterials } from './batch.js'
+import { zonePoly } from './geom.js'
+import { quote } from './text.js'
 
 export function createScene(canvas, W, H) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true })
@@ -9,7 +11,7 @@ export function createScene(canvas, W, H) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.info.autoReset = false   // reset by hand before each frame, so the shadow pass is counted too
   const scene = new THREE.Scene(), sky = new THREE.Color(0xe9b88a)
-  scene.background = sky
+  scene.background = sky; scene.fog = new THREE.Fog(sky, 140, 400)   // always some fog, so shaders compiled before the first swap are the ones it draws with
   const persp = new THREE.PerspectiveCamera(40, W / H, 0.3, 4000)
   const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2000)
   scene.add(new THREE.HemisphereLight(0xffe3c4, 0x3a4a2a, 0.9))
@@ -74,7 +76,42 @@ export function createScene(canvas, W, H) {
   /** load() in steps, then the GPU uploads one texture page per slice (each 2048² page is its own short task) and
    *  the shaders compile ahead of the first frame, so opening a big set never blocks the page for long.
    *  stale(): true once a newer build has started; this one then stops at its next step, frees what it made and
-   *  returns null. */
+   *  returns null.
+   *  The GPU part (uploads, shader compile, the swap) runs for one build at a time (gpuLock), and the new set's
+   *  shaders are compiled BEFORE it is swapped in, on the new set alone: so a newer build can never free materials
+   *  an older build is still compiling, and an overtaken build always settles (null), never hangs. A shader compile
+   *  that doesn't finish in 10 s is left to the first frame. */
+  let gpuLock = Promise.resolve()
+  const withGpu = (fn) => { const run = gpuLock.then(fn, fn); gpuLock = run.then(() => {}, () => {}); return run }
+  const within = (p, ms) => Promise.race([p, new Promise((res) => setTimeout(res, ms))])
+  const BAND = 256
+  async function uploadBands(tx, cv, stale) {
+    if (typeof createImageBitmap !== 'function' || !renderer.capabilities.isWebGL2) return false
+    const gl = renderer.getContext(), W = cv.width, H = cv.height
+    try {
+      // allocate only: the texture's image says the size; no pixels are sent
+      tx.image = { width: W, height: H }; tx.flipY = false; tx.source.dataReady = false; tx.needsUpdate = true
+      renderer.initTexture(tx)
+      const glTex = renderer.properties.get(tx).__webglTexture; if (!glTex) return false
+      for (let y = 0; y < H; y += BAND) {
+        const h = Math.min(BAND, H - y)
+        const bm = await createImageBitmap(cv, 0, y, W, h, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+        await tick(); if (stale()) { bm.close?.(); return false }
+        renderer.state.bindTexture(gl.TEXTURE_2D, glTex)
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE)
+        // canvas row y is texture row H - y - h (the page is shown the right way up, as flipY would)
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, H - y - h, W, h, gl.RGBA, gl.UNSIGNED_BYTE, bm); bm.close?.()
+      }
+      await tick(); if (stale()) return false
+      renderer.state.bindTexture(gl.TEXTURE_2D, glTex)
+      if (tx.generateMipmaps) gl.generateMipmap(gl.TEXTURE_2D)
+      tx.source.dataReady = true
+      // later redraws of this page (a replaced artwork) upload the canvas as usual
+      tx.image = cv; tx.flipY = true; tx.__bandUploaded = true
+      renderer.properties.get(tx.source).__version = tx.source.version   // the pixels sent are the canvas as it is now
+      return true
+    } catch (e) { return false }
+  }
   async function loadAsync(compiled, atlas, opts = {}) {
     const stale = opts.stale || (() => false)
     const prof = globalThis.__loadProf; let t = performance.now(); const mark = (k) => { if (prof) { const n = performance.now(); prof.push([k, Math.round(n - t)]); t = n } }
@@ -84,22 +121,29 @@ export function createScene(canvas, W, H) {
       await tick(); t = performance.now()
       if (stale()) { it.return?.(); return null }
     }
-    // each page goes up as an ImageBitmap decoded off the main thread (a canvas upload converts 16 M pixels on it: ~50 ms)
-    for (let i = 0; i < (atlas?.pages.length || 0); i++) {
+    return withGpu(async () => {
+      if (stale()) { freeSet(B.group); return null }
+      // Each page goes up a band of rows at a time, one task per band: three allocates the page's storage with no
+      // data (source.dataReady = false), then each band is cut from the canvas off the main thread (an ImageBitmap)
+      // and copied in with texSubImage2D, and the mip levels are made at the end. One upload of a whole 2048² page
+      // makes the main thread wait for the GPU process (30-60 ms on a busy machine), and a canvas upload converts
+      // 4 M pixels on it.
+      for (let i = 0; i < (atlas?.pages.length || 0); i++) {
+        await tick()
+        if (stale()) { freeSet(B.group); return null }
+        const tx = atlas.pages[i], cv = atlas.canvases[i]
+        if (!(await uploadBands(tx, cv, stale))) { if (stale()) { freeSet(B.group); return null }; tx.image = cv; tx.flipY = true; tx.source.dataReady = true; tx.needsUpdate = true; renderer.initTexture(tx) }
+        mark('page')
+      }
       await tick()
       if (stale()) { freeSet(B.group); return null }
-      const tx = atlas.pages[i], cv = atlas.canvases[i]
-      if (typeof createImageBitmap === 'function') {
-        try { tx.image = await createImageBitmap(cv, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); tx.flipY = false; tx.needsUpdate = true } catch { tx.image = cv; tx.flipY = true }
-      }
-      await tick(); t = performance.now(); renderer.initTexture(tx); mark('page')
-    }
-    await tick()
-    if (stale()) { freeSet(B.group); return null }
-    const L = swapIn(B); t = performance.now()
-    try { await renderer.compileAsync(scene, persp) } catch { /* older three: compiled at the first frame */ }
-    mark('shaders')
-    return L
+      // the new set's shaders, compiled with the scene's lights, before anyone can see it
+      t = performance.now()
+      try { await within(renderer.compileAsync(B.group, persp, scene), 10000) } catch { /* left to the first frame */ }
+      mark('shaders')
+      if (stale()) { freeSet(B.group); return null }
+      return swapIn(B)
+    })
   }
   async function budgetAsync(cams, B, stale = () => false) { const out = []; for (const c of cams) { await tick(); if (stale()) return null; out.push(...budget([c], B)) } return out }
   function budget(cams, B) {
@@ -120,8 +164,8 @@ export function createScene(canvas, W, H) {
       })
       if (crowd) { crowd.update(10, 0.6, cam); const st = crowd.stats(); calls += st.drawCalls + st.shadowDrawCalls; tris += st.triangles + st.shadowTriangles }
       if (c.measureOnly) { out.push({ name: c.name, calls, tris }); continue }
-      if (calls > B.calls) out.push({ check: 'budget_calls', id: c.name, level: 'warn', calls, msg: `Camera ${c.name} will need about ${calls} draw calls (budget ${B.calls})`, fix: 'Fewer kinds of thing in view, or fewer art pages' })
-      if (tris > B.tris) out.push({ check: 'budget_tris', id: c.name, level: 'warn', tris: Math.round(tris), msg: `Camera ${c.name} will draw about ${(tris / 1e6).toFixed(2)} M triangles (budget ${B.tris / 1e6} M)`, fix: 'Fewer detailed structures in view (wheels, rides), or move the camera' })
+      if (calls > B.calls) out.push({ check: 'budget_calls', id: c.name, level: 'warn', calls, msg: `Camera ${quote(c.name)} will need about ${calls} draw calls (budget ${B.calls})`, fix: 'Fewer kinds of thing in view, or fewer art pages' })
+      if (tris > B.tris) out.push({ check: 'budget_tris', id: c.name, level: 'warn', tris: Math.round(tris), msg: `Camera ${quote(c.name)} will draw about ${(tris / 1e6).toFixed(2)} M triangles (budget ${B.tris / 1e6} M)`, fix: 'Fewer detailed structures in view (wheels, rides), or move the camera' })
     }
     return out
   }
@@ -149,7 +193,7 @@ export function createScene(canvas, W, H) {
   function zoneMesh(compiled) {
     const grp = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: 0x7f9bd1, transparent: true, opacity: 0.35, depthWrite: false })
     for (const r of compiled.items.values()) if (r.kind === 'crowd_zone') {
-      const z = r.it.zone, poly = z.poly || [[-z.w / 2, -z.d / 2], [z.w / 2, -z.d / 2], [z.w / 2, z.d / 2], [-z.w / 2, z.d / 2]].map(([x, zz]) => { const c = Math.cos(z.yaw || 0), s = Math.sin(z.yaw || 0); return [z.at[0] + x * c + zz * s, z.at[1] - x * s + zz * c] })
+      const poly = zonePoly(r.it.zone)
       const sh = new THREE.Shape(poly.map(([x, zz]) => new THREE.Vector2(x, -zz))); const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), mat); m.rotation.x = -Math.PI / 2; m.position.y = 0.06; grp.add(m)
     }
     return grp
