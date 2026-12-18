@@ -16,7 +16,7 @@ export function createScene(canvas, W, H) {
   const sun = new THREE.DirectionalLight(0xffc48a, 2.6); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03
   scene.add(sun, sun.target)
   const SUN_DIR = new THREE.Vector3(-120, 140, 90).normalize()
-  let world = null, crowd = null, view = 'orbit', site = { w: 300, d: 220 }, fogBase = null
+  let world = null, crowd = null, view = 'orbit', site = { w: 300, d: 220 }, fogBase = null, atlasNow = null
 
   /** Fit the one shadow map to the ground the camera is looking at: tight (cm texels) up close, wide from the air. */
   function fitShadow(cam) {
@@ -32,55 +32,82 @@ export function createScene(canvas, W, H) {
     return { half, texelCm: texel * 100 }
   }
 
-  /** Put a compiled plan in the scene. paths become one merged ribbon mesh; parts batch by kind. */
-  // load in steps; loadAsync yields between them (each is its own short task), load() runs them straight through
+  /** Put a compiled plan in the scene. paths become one merged ribbon mesh; parts batch by kind.
+   *  The new set is built on the side, off the scene, and swapped in at the end in one step: the old set (its
+   *  geometry, materials, atlas pages and crowd textures) is freed then. Two builds can't mix, and a build that is
+   *  overtaken by a newer one is dropped (its own pieces freed) without ever touching the scene. */
   function* loadSteps(compiled, atlas, { mode = 'full', images = {}, crowdFactory, crowdOpts = {} } = {}) {
-    if (world) { scene.remove(world); world.traverse((o) => { o.geometry?.dispose?.() }) }
-    site = compiled.site; world = new THREE.Group()
+    const site1 = compiled.site, w = new THREE.Group(); w.userData.atlas = atlas
     const M = makeMaterials(atlas, images)
-    const fogFar = Math.max(400, Math.max(site.w, site.d) * 2.6); persp.far = Math.max(4000, Math.max(site.w, site.d) * 3); persp.updateProjectionMatrix(); scene.fog = new THREE.Fog(sky, fogFar * 0.35, fogFar); fogBase = [fogFar * 0.35, fogFar]
     // ground
-    const g = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(site.w, site.d) * 6, Math.max(site.w, site.d) * 6), new THREE.MeshStandardMaterial({ color: mode === 'full' ? 0x5f7f45 : 0xc9cdb8, roughness: 1 }))
-    g.rotation.x = -Math.PI / 2; g.receiveShadow = true; world.add(g)
-    world.add(pathMesh(compiled.paths, mode))
+    const g = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(site1.w, site1.d) * 6, Math.max(site1.w, site1.d) * 6), new THREE.MeshStandardMaterial({ color: mode === 'full' ? 0x5f7f45 : 0xc9cdb8, roughness: 1 }))
+    g.rotation.x = -Math.PI / 2; g.receiveShadow = true; w.add(g)
+    w.add(pathMesh(compiled.paths, mode))
     yield
     const S = yield* buildSteps(compiled.parts, M, { override: mode === 'full' ? null : (p) => (p.prim === 'plane' ? null : p.mat === 'flat' ? 'flat' : 'matte') })
-    world.add(S.group)
-    if (mode !== 'full') world.add(zoneMesh(compiled))
+    w.add(S.group)
+    if (mode !== 'full') w.add(zoneMesh(compiled))
     yield
-    crowd = null
-    if (mode === 'full' && compiled.spots.length && crowdFactory) { const co = { seed: 7, ...crowdOpts }; crowd = crowdFactory.steps ? yield* crowdFactory.steps(compiled.spots, co) : crowdFactory(compiled.spots, co); world.add(crowd.group) }
-    scene.add(world)
-    return { batches: S.batches.length, update: S.update }
+    let c = null
+    if (mode === 'full' && compiled.spots.length && crowdFactory) { const co = { seed: 7, ...crowdOpts }; c = crowdFactory.steps ? yield* crowdFactory.steps(compiled.spots, co) : crowdFactory(compiled.spots, co); w.add(c.group) }
+    w.userData.unused = Object.values(M)   // materials no mesh took still hold their maps
+    return { group: w, crowd: c, site: site1, batches: S.batches.length, update: S.update }
   }
-  function load(...a) { const it = loadSteps(...a); for (;;) { const r = it.next(); if (r.done) return r.value } }
+  /** Free everything a built set holds on the GPU. */
+  function freeSet(w) {
+    if (!w) return
+    const mats = new Set(w.userData.unused || [])
+    w.traverse((o) => { o.geometry?.dispose?.(); for (const m of [].concat(o.material || [], o.customDepthMaterial || [], o.customDistanceMaterial || [])) mats.add(m); if (o.isInstancedMesh) o.dispose?.() })
+    for (const m of mats) { for (const v of Object.values(m)) if (v?.isTexture) v.dispose(); m.dispose() }
+    w.userData.atlas?.dispose?.()
+  }
+  /** Swap a built set in (synchronous: nothing can run between taking the old one out and putting the new one in). */
+  function swapIn(B) {
+    if (world) { scene.remove(world); freeSet(world) }
+    world = B.group; crowd = B.crowd; site = B.site; atlasNow = world.userData.atlas
+    const fogFar = Math.max(400, Math.max(site.w, site.d) * 2.6); persp.far = Math.max(4000, Math.max(site.w, site.d) * 3); persp.updateProjectionMatrix(); scene.fog = new THREE.Fog(sky, fogFar * 0.35, fogFar); fogBase = [fogFar * 0.35, fogFar]
+    scene.add(world)
+    return { batches: B.batches, update: B.update }
+  }
+  function load(...a) { const it = loadSteps(...a); for (;;) { const r = it.next(); if (r.done) return swapIn(r.value) } }
   const tick = () => new Promise((res) => { const ch = new MessageChannel(); ch.port1.onmessage = () => res(); ch.port2.postMessage(0) })
   /** load() in steps, then the GPU uploads one texture page per slice (each 2048² page is its own short task) and
-   *  the shaders compile ahead of the first frame, so opening a big set never blocks the page for long. */
-  async function loadAsync(compiled, atlas, opts) {
+   *  the shaders compile ahead of the first frame, so opening a big set never blocks the page for long.
+   *  stale(): true once a newer build has started; this one then stops at its next step, frees what it made and
+   *  returns null. */
+  async function loadAsync(compiled, atlas, opts = {}) {
+    const stale = opts.stale || (() => false)
     const prof = globalThis.__loadProf; let t = performance.now(); const mark = (k) => { if (prof) { const n = performance.now(); prof.push([k, Math.round(n - t)]); t = n } }
-    const it = loadSteps(compiled, atlas, opts); let L
-    for (;;) { const r = it.next(); mark('step'); if (r.done) { L = r.value; break } await tick(); t = performance.now() }
+    const it = loadSteps(compiled, atlas, opts); let B
+    for (;;) {
+      const r = it.next(); mark('step'); if (r.done) { B = r.value; break }
+      await tick(); t = performance.now()
+      if (stale()) { it.return?.(); return null }
+    }
     // each page goes up as an ImageBitmap decoded off the main thread (a canvas upload converts 16 M pixels on it: ~50 ms)
     for (let i = 0; i < (atlas?.pages.length || 0); i++) {
       await tick()
+      if (stale()) { freeSet(B.group); return null }
       const tx = atlas.pages[i], cv = atlas.canvases[i]
       if (typeof createImageBitmap === 'function') {
         try { tx.image = await createImageBitmap(cv, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); tx.flipY = false; tx.needsUpdate = true } catch { tx.image = cv; tx.flipY = true }
       }
       await tick(); t = performance.now(); renderer.initTexture(tx); mark('page')
     }
-    await tick(); t = performance.now()
+    await tick()
+    if (stale()) { freeSet(B.group); return null }
+    const L = swapIn(B); t = performance.now()
     try { await renderer.compileAsync(scene, persp) } catch { /* older three: compiled at the first frame */ }
     mark('shaders')
     return L
   }
-  async function budgetAsync(cams, B) { const out = []; for (const c of cams) { await tick(); out.push(...budget([c], B)) } return out }
+  async function budgetAsync(cams, B, stale = () => false) { const out = []; for (const c of cams) { await tick(); if (stale()) return null; out.push(...budget([c], B)) } return out }
   function budget(cams, B) {
+    if (!world) return []
     const out = [], fr = new THREE.Frustum(), m = new THREE.Matrix4(), crowdSet = new Set(); crowd?.group.traverse((o) => crowdSet.add(o))
     const triOf = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3
     for (const c of cams) {
-      if (c.attach) continue
+      if (!c.plan && !(c.pos && c.look)) continue   // an attached camera is budgeted where it rides (run.js resolves it)
       const cam = setCamera(c); cam.updateMatrixWorld(); fr.setFromProjectionMatrix(m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse))
       fitShadow(cam); const sc = sun.shadow.camera; sc.updateMatrixWorld(); sun.updateMatrixWorld(); sc.matrixWorldInverse.copy(sc.matrixWorld).invert()
       const sfr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(sc.projectionMatrix, sc.matrixWorldInverse))
@@ -89,9 +116,10 @@ export function createScene(canvas, W, H) {
         if (!o.isMesh || !o.visible || crowdSet.has(o)) return
         const n = triOf(o.geometry) * (o.isInstancedMesh ? o.count : 1)
         if (!o.frustumCulled || fr.intersectsObject(o)) { calls++; tris += n }
-        if (o.castShadow && view !== 'plan' && (!o.frustumCulled || sfr.intersectsObject(o))) { calls++; tris += n }
+        if (o.castShadow && (!o.frustumCulled || sfr.intersectsObject(o))) { calls++; tris += n }
       })
       if (crowd) { crowd.update(10, 0.6, cam); const st = crowd.stats(); calls += st.drawCalls + st.shadowDrawCalls; tris += st.triangles + st.shadowTriangles }
+      if (c.measureOnly) { out.push({ name: c.name, calls, tris }); continue }
       if (calls > B.calls) out.push({ check: 'budget_calls', id: c.name, level: 'warn', calls, msg: `Camera ${c.name} will need about ${calls} draw calls (budget ${B.calls})`, fix: 'Fewer kinds of thing in view, or fewer art pages' })
       if (tris > B.tris) out.push({ check: 'budget_tris', id: c.name, level: 'warn', tris: Math.round(tris), msg: `Camera ${c.name} will draw about ${(tris / 1e6).toFixed(2)} M triangles (budget ${B.tris / 1e6} M)`, fix: 'Fewer detailed structures in view (wheels, rides), or move the camera' })
     }
@@ -160,5 +188,5 @@ export function createScene(canvas, W, H) {
     scene.traverse((o) => { if (!o.isMesh) return; meshes++; if (o.isInstancedMesh) instances += o.count; (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { mats.add(m.uuid); if (m.map) texs.add(m.map.uuid) }) })
     return { meshes, instances, materials: mats.size, textures: texs.size, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null }
   }
-  return { renderer, scene, load, loadAsync, budget, budgetAsync, render, project, census, setCamera, get world() { return world }, get crowd() { return crowd } }
+  return { renderer, scene, load, loadAsync, freeSet, budget, budgetAsync, render, project, census, setCamera, get world() { return world }, get crowd() { return crowd } }
 }

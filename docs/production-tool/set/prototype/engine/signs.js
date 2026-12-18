@@ -4,8 +4,10 @@
 // (glyph_missing) instead of drawing boxes. Images are fitted cover / contain / stretch, and a crop that cuts the
 // art's safe area is flagged.
 import * as THREE from 'three'
+import { clean } from './text.js'
+export { clean }
 
-const PAGE = 2048, PAD = 16   // padding filled with the cell's own background: protects mip levels 0–4 from a neighbour's colour
+const PAGE = 2048, PAD = 16, MAX_GRAPHEMES = 500   // a sign shows at most 500 characters (a full menu board); the rest is left off and said   // padding filled with the cell's own background: protects mip levels 0–4 from a neighbour's colour
 const RTL = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/
 
 /** A source's own size in pixels (a big file shrunk before building remembers what it was). */
@@ -44,16 +46,46 @@ export class Atlas {
    *  2,016 px a side. */
   _ppm(id, w, h) { const b = this.boost[id] || 1; return Math.min(Atlas.ppm(w, h) * b, (PAGE - 2 * PAD) / Math.max(w, h)) * this.scale }
 
+  /** Probe many characters at once: 64 to a canvas, one readback each (one readback per character costs ~0.3 ms;
+   *  400 of them block the page). What the set's own font has is known from its table and never drawn. */
+  probeGlyphs(chars) {
+    const todo = [...new Set(chars.flatMap((ch) => [...ch].filter((cp) => !/[\u200d\ufe0e\ufe0f\p{M}]/u.test(cp))))].filter((cp) => !this.glyphCache.has(cp) && !/\s/.test(cp) && !Atlas.cmaps[this.font]?.has(cp.codePointAt(0)))
+    if (!todo.length) return
+    // each character in a 64 px cell (wide glyphs can't reach the next one); the top-left 48 px is compared with
+    // what an unassigned code point draws (the missing-glyph box)
+    const N = 8, S = 64, cv = this._batch ||= Object.assign(document.createElement('canvas'), { width: N * S, height: N * S }), c = cv.getContext('2d', { willReadFrequently: true })
+    const tofu = this._tofuSig()
+    for (let k = 0; k < todo.length; k += N * N) {
+      const chunk = todo.slice(k, k + N * N)
+      c.clearRect(0, 0, N * S, N * S); c.font = `32px ${this.font}, sans-serif`; c.fillStyle = '#000'
+      chunk.forEach((ch, i) => c.fillText(ch, (i % N) * S + 4, Math.floor(i / N) * S + 36))
+      const d = c.getImageData(0, 0, N * S, N * S).data
+      chunk.forEach((ch, i) => {
+        const x0 = (i % N) * S, y0 = Math.floor(i / N) * S; let same = true
+        for (let y = 0; y < 48 && same; y++) { const o = ((y0 + y) * N * S + x0) * 4; for (let x = 3; x < 48 * 4; x += 4) if (d[o + x] !== tofu[y * 48 * 4 + x]) { same = false; break } }
+        this.glyphCache.set(ch, !same)
+      })
+    }
+  }
+  /** Before the build: the glyph check for every character the plan's signs use, 48 characters a step (drawing a
+   *  character no font has seen yet costs ~0.15 ms: a 400-character CJK menu board is 60 ms in one go). */
+  *warmGlyphs(texts) {
+    const chars = new Set(); for (const t of texts) for (const g of splitGraphemes(clean(String(t).slice(0, MAX_GRAPHEMES * 8)))) chars.add(g)
+    const L = [...chars]; for (let i = 0; i < L.length; i += 48) { this.probeGlyphs(L.slice(i, i + 48)); yield }
+  }
+  _tofuSig() {
+    if (this._tofu) return this._tofu
+    const c = this._probe.getContext('2d', { willReadFrequently: true }); c.clearRect(0, 0, 48, 48); c.font = `32px ${this.font}, sans-serif`; c.fillStyle = '#000'; c.fillText('\u0378', 4, 36)
+    return (this._tofu = c.getImageData(0, 0, 48, 48).data)
+  }
   /** Does the font stack draw this character (and not a missing-glyph box)? */
   hasGlyph(ch) {
     if (this.glyphCache.has(ch)) return this.glyphCache.get(ch)
     const cps = [...ch].filter((cp) => !/[\u200d\ufe0e\ufe0f\p{M}]/u.test(cp))
     if (cps.length > 1) { const ok = cps.every((cp) => this.hasGlyph(cp)); this.glyphCache.set(ch, ok); return ok }
-    const c = this._probe.getContext('2d', { willReadFrequently: true })
-    const sig = (s) => { c.clearRect(0, 0, 48, 48); c.font = `32px ${this.font}, sans-serif`; c.fillStyle = '#000'; c.fillText(s, 4, 36); return c.getImageData(0, 0, 48, 48).data.join('') }
-    this._tofu ||= sig('\u0378')   // an unassigned code point: what "missing" looks like here
-    const ok = /\s/.test(ch) || sig(ch) !== this._tofu
-    this.glyphCache.set(ch, ok); return ok
+    if (cps.length === 1 && Atlas.cmaps[this.font]?.has(cps[0].codePointAt(0))) { this.glyphCache.set(ch, true); return true }
+    if (cps.length === 1 && !/\s/.test(ch)) { this.probeGlyphs([ch]); if (this.glyphCache.has(cps[0])) { const ok = this.glyphCache.get(cps[0]); this.glyphCache.set(ch, ok); return ok } }
+    this.glyphCache.set(ch, true); return true   // a space, or only marks and joiners
   }
   /** Does the set's own font draw it? Drawn with two different fallbacks behind it: if the pixels differ, the set's
    *  font doesn't have the glyph and this machine's fallback drew it (another machine would draw it differently). */
@@ -76,7 +108,9 @@ export class Atlas {
   /** A text sign: { text, sub, bg, fg } on a w × h metre surface. Returns { page, rect } and notes issues under id. */
   text(id, w, h, { text = '', sub = '', bg = '#E41E2B', fg = '#ffffff', align = 'center', min_px, blank_ok, copies = 1, lang } = {}) {
     copies = Math.max(1, Math.min(8, Math.round(copies) || 1))   // a wrapped label (a can) repeats its text round the surface
-    text = clean(text); sub = clean(sub)
+    text = clean(String(text).slice(0, MAX_GRAPHEMES * 8)); sub = clean(String(sub).slice(0, 400))
+    const gs0 = graphemes(text)
+    if (gs0.length > MAX_GRAPHEMES) { this.issues.push({ check: 'text_overflow', id, msg: `The sign's text is ${gs0.length > 4000 ? 'more than 4,000' : gs0.length.toLocaleString('en')} characters; a sign shows at most ${MAX_GRAPHEMES}: the rest is left off`, fix: 'Shorten the text, or split it over more signs' }); text = gs0.slice(0, MAX_GRAPHEMES).join('') }
     if (!text.trim()) { if (!blank_ok) { this.issues.push({ check: 'sign_empty', id, msg: 'The sign has no text: nothing is drawn on it', fix: 'Give it a name, or remove the sign' }); return null } }
     const key = JSON.stringify([w.toFixed(2), h.toFixed(2), text, sub, bg, fg, min_px, copies, align, lang, this.boost[id] || 1]); if (this.cache.has(key)) return this.cache.get(key)
     const ppm = this._ppm(id, w, h), W = w * ppm, H = h * ppm
@@ -86,6 +120,7 @@ export class Atlas {
     // font_missing: characters the set's own font lacks. Worse if nothing here draws them (boxes); otherwise this
     // machine's fallback drew them, so the sign will look different on another machine.
     const chars = [...new Set(splitGraphemes(text + sub))]
+    this.probeGlyphs(chars)
     const none = chars.filter((ch) => !this.hasGlyph(ch)), lack = chars.filter((ch) => !none.includes(ch) && !this.inSetFont(ch))
     if (none.length || lack.length) this.issues.push({ check: 'font_missing', id, chars: [...none, ...lack],
       msg: `${this.font} has no ${[...none, ...lack].slice(0, 6).join(' ')} (${none.length + lack.length} characters): ` + (none.length ? `${none.length} draw as boxes here` + (lack.length ? `, ${lack.length} were drawn by this machine's fallback font` : '') : `this machine's fallback font drew them, so the sign will look different on another machine`),
@@ -113,7 +148,10 @@ export class Atlas {
    *  the art's width and height that must stay visible (logos: 0.9). */
   image(id, src, w, h, { fit = 'cover', safe = 0.9, bg = '#111111', key, owner } = {}) {
     const who = owner || id
-    const ck = key && JSON.stringify([key, w.toFixed(2), h.toFixed(2), fit, this.boost[who] || 1]); if (ck && this.cache.has(ck)) return this.cache.get(ck)
+    // the same picture on the same item's surfaces (a fence's panels, a row's banners) shares one cell; two items
+    // never share, so replacing one item's art never changes another's
+    const item = String(who).split(/[.[/]/)[0]
+    const ck = key && JSON.stringify([item, key, w.toFixed(2), h.toFixed(2), fit, this.boost[who] || 1]); if (ck && this.cache.has(ck)) { const r = this.cache.get(ck); const e = this.byId.get(r.id); if (e) { this.byId.set(who, e); this.byId.set(id, e) } return r }
     // the art is drawn into the cell at the surface's pixels per metre: a huge source is scaled down here, so
     // what reaches the GPU is what the surface needs, never the source's size. And never more than the source has:
     // blowing a small file up costs memory and adds nothing.
@@ -167,6 +205,8 @@ export class Atlas {
   }
   /** A page drawn on after it went up as a bitmap: point it back at its canvas and upload again. */
   _live(p) { const t = this.pages[p]; if (t.image !== this.canvases[p]) { t.image?.close?.(); t.image = this.canvases[p]; t.flipY = true } t.needsUpdate = true }
+  /** Free the GPU textures and bitmaps of this atlas (when its set is replaced). */
+  dispose() { for (const t of this.pages) { t.image?.close?.(); t.dispose() } }
   stats() { return { pages: this.pages.length, cells: this.cells, mb: +(this.pages.length * PAGE * PAGE * 4 * 1.33 / 1048576).toFixed(1), uploadPx: this.uploadPx } }
 }
 
@@ -189,7 +229,9 @@ function fitText(c, text, fontT, maxW, maxH, tall, minAsk, lang) {
   }
   if (one >= minPx) return { size: one, lines: [text], cut: false }
   // cannot fit at a legible size: cut it (at a character boundary)
-  const gs = graphemes(text); let k = gs.length; while (k > 1 && width(gs.slice(0, k).join('') + '…', minPx) > maxW) k--
+  const gs = graphemes(text); let lo = 1, hi = gs.length
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (width(gs.slice(0, m).join('') + '…', minPx) <= maxW) lo = m; else hi = m - 1 }
+  const k = lo
   return { size: minPx, lines: [gs.slice(0, k).join('') + '…'], cut: true }
 }
 const WORDS = new Map(); const wordSeg = (lang) => { const k = lang || ''; if (!WORDS.has(k)) WORDS.set(k, typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(lang || undefined, { granularity: 'word' }) : null); return WORDS.get(k) }
@@ -228,9 +270,6 @@ function splitLines(tokens, n, w, split = true) {
 const GSEG = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter() : null
 const graphemes = (s) => GSEG ? [...GSEG.segment(s)].map((x) => x.segment) : [...s]
 
-/** Sign text is drawn as text, never interpreted: control characters and bidi overrides are removed (a U+202E
- *  would flip the sign), newlines become spaces (the fitter wraps), and runs of space collapse. */
-export function clean(s) { return String(s ?? '').replace(/[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '').replace(/\n/g, ' ').replace(/ +/g, ' ').trim() }
 const SEG = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter() : null
 /** Characters as people see them (an emoji, a letter with its accents), for the font check. */
 function splitGraphemes(s) { return SEG ? [...SEG.segment(s)].map((x) => x.segment).filter((g) => !/^\p{M}+$/u.test(g)) : [...s] }

@@ -13,7 +13,7 @@ export function truss(P, a, b, s = 0.5) {
   const t = d.clone().normalize(), ref = Math.abs(t.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)
   const u = new THREE.Vector3().crossVectors(t, ref).normalize(), v = new THREE.Vector3().crossVectors(t, u).normalize()
   const off = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([i, j]) => u.clone().multiplyScalar(i * s / 2).add(v.clone().multiplyScalar(j * s / 2)))
-  const rc = s * 0.07, rl = s * 0.035, n = Math.max(1, Math.round(L / s))
+  s = s > 0.05 ? s : 0.05; const rc = s * 0.07, rl = s * 0.035, n = Math.max(1, Math.min(20000, Math.round(L / s)))
   for (const o of off) P.member(A.clone().add(o).toArray(), B.clone().add(o).toArray(), rc)
   for (let k = 0; k < n; k++) for (let f = 0; f < 4; f++) {
     const o1 = off[f], o2 = off[(f + 1) % 4], z0 = (k / n) * L, z1 = ((k + 1) / n) * L
@@ -35,6 +35,17 @@ export function trussCurve(P, pts, s = 0.5, normal = [0, 0, 1], closed = false) 
     const a = nodes[i], b = nodes[(i + 1) % n]
     for (let f = 0; f < 4; f++) { P.member(a[f].toArray(), b[f].toArray(), rc); P.member((i % 2 ? a[f] : a[(f + 1) % 4]).toArray(), (i % 2 ? b[(f + 1) % 4] : b[f]).toArray(), rl) }
   }
+}
+
+/** What a slanted truss leg blocks, as a few short boxes along it (a leg is open lattice: a slab across the
+ *  whole frame would block a camera that sees straight through it). */
+function legSolids(a, b, thick = 0.45, n = 4) {
+  const out = []
+  for (let i = 0; i < n; i++) {
+    const p = (t) => a.map((v, k) => v + (b[k] - v) * t), p0 = p(i / n), p1 = p((i + 1) / n)
+    out.push({ x: (p0[0] + p1[0]) / 2, z: (p0[2] + p1[2]) / 2, hw: Math.abs(p1[0] - p0[0]) / 2 + thick / 2, hd: Math.abs(p1[2] - p0[2]) / 2 + thick / 2, y0: Math.min(p0[1], p1[1]), y1: Math.max(p0[1], p1[1]) })
+  }
+  return out
 }
 
 // ── structures ──
@@ -100,7 +111,10 @@ export function wheel(P, o) {
   P.beginMove(P.sid + ':cars', { type: 'orbit', speed: spin, cy: 0 })
   for (let i = 0; i < gondolas; i++) { const a = 2 * Math.PI * i / gondolas; P.box(1.7, 1.5, 1.7, 0, Math.sin(a) * (r - 1.2), Math.cos(a) * (r - 1.2), 'matte', i % 2 ? C.red : C.white) }
   P.endMove(); P.pop()
-  return { foots: [{ x: 0, z: 0, hw: 3, hd: r + 1.5 }], h: cy + r + 1, moving: true, sweep: true, counters: [{ x: 3.5, z: 0, face: Math.PI / 2 }] }
+  // what stands still (and blocks a camera whatever the time): the two A-frames of legs and the hub. The ring and the
+  // gondolas move: they are checked over time, where they are at each moment. The footprint is the whole sweep.
+  const legs = []; for (const z of [-1, 1]) for (const x of [-1, 1]) legs.push(...legSolids([x * 2.2, 0, z * r * 0.42], [x * 0.6, cy, 0]))
+  return { foots: [{ x: 0, z: 0, hw: 3, hd: r + 1.5 }], h: cy + r + 1, moving: true, sweep: true, counters: [{ x: 3.5, z: 0, face: Math.PI / 2 }], solids: [...legs, { x: 0, z: 0, hw: 2.6, hd: 0.6, y0: cy - 0.6, y1: cy + 0.6 }] }
 }
 
 export function stall(P, o, art) {
@@ -147,7 +161,9 @@ export function ride(P, o) {
   P.endMove(); P.pop()
   // the footprint covers the whole sweep, so crowds keep out of it at every moment
   const reach = Math.sin(swing_deg * Math.PI / 180) * (arm + hull[1]) + hull[0] / 2
-  return { foots: [{ x: 0, z: 0, hw: Math.max(reach, pivot_h * 0.45), hd: hull[2] / 2 + 1.2 }], h: pivot_h + 1, moving: true, sweep: true }
+  // the A-frames' legs stand still; the arm and hull are checked over time
+  const frames = []; for (const z of [-1, 1]) for (const x of [-1, 1]) frames.push(...legSolids([x * pivot_h * 0.45, 0, z * (hull[2] / 2 + 1)], [0, pivot_h, z * (hull[2] / 2 + 1)]))
+  return { foots: [{ x: 0, z: 0, hw: Math.max(reach, pivot_h * 0.45), hd: hull[2] / 2 + 1.2 }], h: pivot_h + 1, moving: true, sweep: true, solids: frames }
 }
 
 export function tent(P, o) {

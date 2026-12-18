@@ -24,7 +24,10 @@ export const PRIMS = {
 
 /** The part collector. Prefabs call box(), member(), plane()… in their own frame; push() places a frame. */
 export class Parts {
-  constructor() { this.list = []; this.stack = [new THREE.Matrix4()]; this.sid = null; this.move = null; this.moves = new Map() }
+  constructor() { this.list = []; this.stack = [new THREE.Matrix4()]; this.sid = null; this.move = null; this.moves = new Map(); this.limit = Infinity; this.base = 0 }
+  /** Where things stand, to undo one item that failed: its parts, frames and moving groups are taken back out. */
+  mark() { return { n: this.list.length, depth: this.stack.length, moves: new Set(this.moves.keys()), sid: this.sid } }
+  undo(k) { this.list.length = k.n; this.stack.length = k.depth; for (const id of [...this.moves.keys()]) if (!k.moves.has(id)) this.moves.delete(id); this.move = null; this.sid = k.sid; this.limit = Infinity }
   get top() { return this.stack[this.stack.length - 1] }
   push(x = 0, y = 0, z = 0, yaw = 0, s = 1) { const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(Y, yaw), new THREE.Vector3(s, s, s)); this.stack.push(this.top.clone().multiply(m)) }
   pushM(m) { this.stack.push(this.top.clone().multiply(m)) }
@@ -32,7 +35,14 @@ export class Parts {
   /** Parts emitted until endMove() belong to a moving group: { type:'spin', axis, speed } or { type:'orbit', … }. */
   beginMove(id, motion) { this.moves.set(id, { id, motion, pivot: this.top.clone() }); this.move = id; this.stack.push(new THREE.Matrix4()) }
   endMove() { this.move = null; this.stack.pop() }
-  add(prim, mat, color, local, extra) { this.list.push({ prim, mat, color, m: this.top.clone().multiply(local), sid: this.sid, move: this.move, ...extra }) }
+  /** Every part is checked as it's made: a matrix with a NaN or an endless number never reaches the GPU, and one
+   *  item can't run away with millions of parts (limit is set per item by the compiler). Either throws PartError. */
+  add(prim, mat, color, local, extra) {
+    const m = this.top.clone().multiply(local), e = m.elements
+    for (let i = 0; i < 16; i++) if (!Number.isFinite(e[i])) throw new PartError('bad', `a ${prim} came out with a position or size that is not a number`)
+    if (this.list.length >= this.limit) throw new PartError('many', `it makes more than ${(this.limit - this.base).toLocaleString('en')} parts`)
+    this.list.push({ prim, mat, color, m, sid: this.sid, move: this.move, ...extra })
+  }
   /** An axis-aligned box: size (w, h, d), its centre at (x, y, z) in the current frame, turned by yaw. */
   box(w, h, d, x, y, z, mat = 'matte', color = 0xcccccc, yaw = 0, pitch = 0) {
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'))
@@ -49,6 +59,7 @@ export class Parts {
   /** A flat surface facing local +z: size w × h, its centre at (x, y, z). art = { page, rect } from the sign atlas or an image key. */
   plane(w, h, x, y, z, mat, color, art, yaw = 0) { this.add('plane', mat, color ?? 0xffffff, new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromAxisAngle(Y, yaw), V(w, h, 1)), { art }) }
 }
+export class PartError extends Error { constructor(kind, msg) { super(msg); this.kind = kind } }
 const Y = new THREE.Vector3(0, 1, 0)
 const V = (x, y, z) => new THREE.Vector3(x, y, z)
 
@@ -96,7 +107,7 @@ const _R = new THREE.Matrix4(), _off = new THREE.Vector3(), _q = new THREE.Quate
 const AXIS = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) }
 export function poseMove(move, local, t, out = new THREE.Matrix4()) {
   const mo = move.motion
-  if (mo.type === 'swing') return out.copy(move.pivot).multiply(_R.makeRotationAxis(AXIS[mo.axis || 'z'], mo.amp * Math.sin(2 * Math.PI * t / mo.period))).multiply(local)
+  if (mo.type === 'swing') return out.copy(move.pivot).multiply(_R.makeRotationAxis(AXIS[mo.axis || 'z'], mo.period > 0 ? mo.amp * Math.sin(2 * Math.PI * t / mo.period) : 0)).multiply(local)
   if (mo.type === 'spin') return out.copy(move.pivot).multiply(_R.makeRotationAxis(AXIS[mo.axis || 'y'], t * mo.speed)).multiply(local)
   if (mo.type === 'orbit') {
     // each gondola rides a point on the circle and stays upright
@@ -106,7 +117,7 @@ export function poseMove(move, local, t, out = new THREE.Matrix4()) {
   return out.copy(move.pivot).multiply(local)
 }
 /** How long one motion takes to repeat, in seconds. */
-export const motionPeriod = (mo) => mo.type === 'swing' ? mo.period : Math.abs(2 * Math.PI / (mo.speed || 1e-9))
+export const motionPeriod = (mo) => mo.type === 'swing' ? (mo.period > 0 ? mo.period : Infinity) : Math.abs(2 * Math.PI / (mo.speed || 1e-9))
 
 /** build() in steps: yields every ~2 k parts, so a big set never blocks the page for long. */
 export function build(parts, M, opts) { const g = buildSteps(parts, M, opts); for (;;) { const r = g.next(); if (r.done) return r.value } }

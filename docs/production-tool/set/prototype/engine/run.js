@@ -5,6 +5,7 @@ import { compile, compileAsync, applyProposal, occlusion, yieldToMain } from './
 import { createScene } from './scene.js'
 import * as G from './geom.js'
 import { buildPrompt } from './prompt.js'
+import { cleanText } from './text.js'
 
 let crowdFactory = null
 try { const m = await import('./crowd.js'); crowdFactory = m.createCrowd; crowdFactory.steps = m.createCrowdSteps } catch (e) { console.warn('crowd.js not ready', e.message) }
@@ -53,31 +54,61 @@ async function shrinkImages(images) {
   }
   return out
 }
+/** One build at a time is the one that counts: each runPlan takes a number, and a build whose number is no longer
+ *  the newest stops at its next step (it never touches the scene, and frees what it made). It resolves with
+ *  { superseded: true }. So two quick edits can't leave the older one on screen, or both. */
+let gen = 0
 window.runPlan = async (plan, { mode = 'full', images = {}, crowdOpts = {} } = {}) => {
+  const my = ++gen, stale = () => my !== gen, dropped = () => ({ name: typeof plan?.name === 'string' ? cleanText(plan.name, 80) : null, superseded: true, issues: [] })
   const t0 = performance.now(), ph = globalThis.__phases; ph?.push(['start', t0])
-  images = await shrinkImages(images); ph?.push(['shrunk', performance.now()])
-  let atlas = new Atlas(), C = await compileAsync(plan, { atlas, mode, images }), passes = 1
+  images = await shrinkImages(images && typeof images === 'object' ? images : {}); ph?.push(['shrunk', performance.now()])
+  if (stale()) return dropped()
+  let atlas = new Atlas(), C = await compileAsync(plan, { atlas, mode, images, stale }), passes = 1
+  if (!C) return dropped()
   if (mode === 'full') {
     // close-ups: a surface a camera sees bigger than its cell gets more pixels (up to what its file has)
     const boost = closeUps(C, 1)
     let scale = 1
-    if (Object.keys(boost).length || atlas.stats().mb > BUDGET.texMB) { atlas = new Atlas(undefined, undefined, { boost }); C = await compileAsync(plan, { atlas, mode, images }); passes++ }
+    if (Object.keys(boost).length || atlas.stats().mb > BUDGET.texMB) { atlas = new Atlas(undefined, undefined, { boost }); C = await compileAsync(plan, { atlas, mode, images, stale }); passes++; if (!C) return dropped() }
     // the texture budget: if the art doesn't fit in 256 MB, every surface is drawn a little smaller, and that's said
     if (atlas.stats().mb > BUDGET.texMB) {
       const was = atlas.stats().mb; scale = Math.sqrt((BUDGET.texMB * 0.9) / was)
-      for (let k = 0; k < 3 && atlas.stats().mb > BUDGET.texMB; k++) { atlas = new Atlas(undefined, undefined, { boost, scale }); C = await compileAsync(plan, { atlas, mode, images }); passes++; if (atlas.stats().mb > BUDGET.texMB) scale *= 0.85 }
+      for (let k = 0; k < 3 && atlas.stats().mb > BUDGET.texMB; k++) { atlas = new Atlas(undefined, undefined, { boost, scale }); C = await compileAsync(plan, { atlas, mode, images, stale }); passes++; if (!C) return dropped(); if (atlas.stats().mb > BUDGET.texMB) scale *= 0.85 }
       C.issues.push({ check: 'budget_texture', id: 'set', level: 'warn', msg: `The art needs ${was} MB of textures (budget ${BUDGET.texMB} MB): every surface was drawn at ${Math.round(scale * 100)} % resolution to fit (${atlas.stats().mb} MB)`, fix: 'Fewer distinct artworks, or smaller surfaces', scale: +scale.toFixed(3) })
     }
     for (const s of softSurfaces(C)) C.issues.push(s)
   }
   const tc = performance.now(); ph?.push(['compiled', tc])
   await yieldToMain()
-  const L = await S.loadAsync(C, atlas, { mode, images, crowdFactory, crowdOpts })
+  if (stale()) return dropped()
+  const L = await S.loadAsync(C, atlas, { mode, images, crowdFactory, crowdOpts, stale })
+  if (!L) return dropped()
   const buildMs = performance.now() - t0; ph?.push(['loaded', performance.now()])
   last = { C, L, atlas, plan, t0 }
-  for (const b of await S.budgetAsync(C.cams, BUDGET)) C.issues.push(b)
+  const budgets = await budgetAll(C, stale); if (!budgets) return dropped()
+  for (const b of budgets) C.issues.push(b)
+  for (const i of C.issues) { i.msg = cleanText(i.msg); if (i.fix) i.fix = cleanText(i.fix); i.id = cleanText(String(i.id), 80) }
   const counts = {}; for (const r of C.items.values()) counts[r.kind] = (counts[r.kind] || 0) + 1
-  return { name: plan.name, buildMs: Math.round(buildMs), compileMs: Math.round(tc - t0), passes, people: C.spots.length, parts: C.parts.list.length, batches: L.batches, atlas: atlas.stats(), census: S.census(), counts, issues: C.issues, cams: C.cams.map((c) => c.name) }
+  return { name: typeof plan?.name === 'string' ? cleanText(plan.name, 80) : null, buildMs: Math.round(buildMs), compileMs: Math.round(tc - t0), passes, people: C.spots.length, parts: C.parts.list.length, batches: L.batches, atlas: atlas.stats(), census: S.census(), counts, issues: C.issues, cams: C.cams.map((c) => c.name) }
+}
+/** Every camera's cost, from where it will be: an attached camera (a gondola's) at eight moments of one turn,
+ *  and the worst of them is what's said. */
+async function budgetAll(C, stale) {
+  const fixed = C.cams.filter((c) => !c.attached && !c.attach), out = await S.budgetAsync(fixed, BUDGET, stale); if (!out) return null
+  for (const c of C.cams.filter((x) => x.attached || x.attach)) {
+    const m = /^(.+)\.gondola\[(\d+)\]$/.exec(c.attach), r = m && C.items.get(m[1]); if (!r) continue
+    const it = r.it, spin = it.spin ?? (it.turn_s_per_rev ? 2 * Math.PI / it.turn_s_per_rev : 0.06), T = Math.abs(2 * Math.PI / (spin || 0.06))
+    let worst = null
+    for (let k = 0; k < 8; k++) {
+      const rc = resolveCam(c, T * k / 8, C); if (!rc) break
+      const meas = await S.budgetAsync([{ ...rc, attach: undefined, measureOnly: true }], BUDGET, stale); if (!meas) return null
+      const v = meas[0]; if (v && (!worst || v.tris > worst.tris || v.calls > worst.calls)) worst = { ...v, t: T * k / 8 }
+    }
+    if (!worst) continue
+    if (worst.calls > BUDGET.calls) out.push({ check: 'budget_calls', id: c.name, level: 'warn', calls: worst.calls, msg: `Camera ${c.name} (riding ${c.attach}) will need about ${worst.calls} draw calls at worst (budget ${BUDGET.calls})`, fix: 'Fewer kinds of thing in view, or fewer art pages' })
+    if (worst.tris > BUDGET.tris) out.push({ check: 'budget_tris', id: c.name, level: 'warn', tris: Math.round(worst.tris), msg: `Camera ${c.name} (riding ${c.attach}) will draw about ${(worst.tris / 1e6).toFixed(2)} M triangles at worst (budget ${BUDGET.tris / 1e6} M)`, fix: 'Fewer detailed structures in view (wheels, rides, trees), or another camera' })
+  }
+  return out
 }
 /** Every textured surface, and how many screen pixels wide each eye camera shows it at the reference height. */
 function surfaceViews(C) {
@@ -111,17 +142,17 @@ function softSurfaces(C) {
     fix: v.srcW && v.srcW < v.screenW ? `Link a file at least ${Math.ceil(v.screenW)} px wide (this one is ${v.srcW} px)` : 'The texture budget limits it: move the camera back, or fewer artworks' }))
 }
 /** A camera at time t: attached cameras ride their host (wheel.gondola[i]). */
-function resolveCam(c, t) {
+function resolveCam(c, t, C = last?.C) {
   if (!c.attach) return c
-  const m = /^(\w+)\.gondola\[(\d+)\]$/.exec(c.attach); const r = m && last.C.items.get(m[1]); if (!r) return null
+  const m = /^(.+)\.gondola\[(\d+)\]$/.exec(c.attach); const r = m && C?.items.get(m[1]); if (!r) return null
   const it = r.it, R0 = (it.r ?? 14) - 1.2, cy = it.hub_h ?? (it.r ?? 14) + 2.5, n = it.gondolas ?? 12, spin = it.spin ?? (it.turn_s_per_rev ? 2 * Math.PI / it.turn_s_per_rev : 0.06)
   const a = 2 * Math.PI * (+m[2]) / n + t * spin, ly = cy + Math.sin(a) * R0, lz = Math.cos(a) * R0
   const toW = (px, py, pz) => { const [ox, oz] = G.rot(px, lz + pz, r.pos.yaw); return [r.pos.x + ox, ly + py, r.pos.z + oz] }
   return { ...c, pos: toW(...c.pos), look: toW(...c.look) }
 }
 window.shoot = (name, t = 10, hype = 0.6) => {
-  const c0 = last.C.cams.find((c) => c.name === name); if (!c0) return null
-  const c = resolveCam(c0, t); last.L.update(t); const t1 = performance.now(); const r = S.render(c, t, hype); r.frameMs = +(performance.now() - t1).toFixed(1)
+  const c0 = last?.C.cams.find((c) => c.name === name); if (!c0) return null
+  const c = resolveCam(c0, t); if (!c) return null; last.L.update(t); const t1 = performance.now(); const r = S.render(c, t, hype); r.frameMs = +(performance.now() - t1).toFixed(1)
   r.issues = []
   if (r.crowd?.hidden) r.issues.push({ check: 'crowd_hidden', id: name, level: 'warn', msg: `Camera ${name}: ${r.crowd.hidden.toLocaleString('en')} of ${r.crowd.inView.toLocaleString('en')} people in view are not drawn (crowd triangle budget)`, hidden: r.crowd.hidden })
   return r
