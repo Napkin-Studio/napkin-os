@@ -22,8 +22,9 @@ const KEEP_ZWJ = /(\p{Extended_Pictographic}[\u{1F3FB}-\u{1F3FF}\uFE0F]?)\u200D(
 const KEEP_VS16 = /(\p{Extended_Pictographic}|[0-9#*](?=\uFE0F\u20E3))\uFE0F/gu   // after an emoji, or in a keycap (1️⃣)
 // a joiner or non-joiner between two letters shapes the word (Persian می‌خواهم, Indic conjuncts): it stays
 const KEEP_JOINERS = /([\p{L}\p{M}])([\u200C\u200D])(?=[\p{L}\p{M}])/gu
-// a subdivision flag (England, Scotland, Wales): the black flag, tag letters, and the cancel tag
-const TAG_FLAG = /\u{1F3F4}[\u{E0020}-\u{E007E}]{1,8}\u{E007F}/gu
+// a subdivision flag: only the three Unicode recommends (England gbeng, Scotland gbsct, Wales gbwls). Any other run
+// of tag characters is invisible ASCII (it can spell words no one sees) and is dropped with the other invisibles
+const TAG_FLAG = /\u{1F3F4}\u{E0067}\u{E0062}(?:\u{E0065}\u{E006E}\u{E0067}|\u{E0073}\u{E0063}\u{E0074}|\u{E0077}\u{E006C}\u{E0073})\u{E007F}/gu
 const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/gu
 const MARKS = /(\P{M})(\p{M}{4,})/gu
 

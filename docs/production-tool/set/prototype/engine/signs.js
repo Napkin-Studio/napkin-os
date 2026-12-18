@@ -5,21 +5,25 @@
 // art's safe area is flagged.
 import * as THREE from 'three'
 import { clean, quote } from './text.js'
-import { tooBig, shrinkOne } from './images.js'  // (no cache here: a canvas can be redrawn between replaces)
+import { tooBig, shrinkOne, unreadable, srcSize } from './images.js'  // (no cache here: a canvas can be redrawn between replaces)
 export { clean }
 
 const PAGE = 2048, PAD = 16, MAX_GRAPHEMES = 500   // a sign shows at most 500 characters (a full menu board); the rest is left off and said   // padding filled with the cell's own background: protects mip levels 0–4 from a neighbour's colour
 const RTL = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/
 
 /** A source's own size in pixels (a big file shrunk before building remembers what it was). */
-const dims = (src) => src.__srcPx || [src.width, src.height]
+const dims = (src) => src.__srcPx || srcSize(src)
 
-/** Art swapped in by replace() is kept here, by surface, with the image key it replaced: every later build uses it
- *  for that surface (so a rebuild can't bring the old art back), until the plan links other art there. seq orders the
- *  swaps, so a build that was running when one happened can apply it afterwards. */
+/** Art swapped in by replace() is kept here by what the person replaced: a picture (its image key) on an item. Every
+ *  surface of that item showing that picture shows the new art, on screen at once and in every later build, whether
+ *  or not it shared the replaced surface's cell (so a rebuild shows what was on screen, and a cache of the old picture
+ *  can't bring it back), until the plan links other art there. A surface with no image key is a picture of its own.
+ *  { src, id: the surface replaced, seq }: seq orders the swaps (the newest wins), so a build that was running when
+ *  one happened can apply it afterwards. */
 const OVERRIDES = new Map(); let SEQ = 0
+const swapKey = (who, key) => JSON.stringify(key != null ? [String(who).split(/[.[/]/)[0], key] : ['', String(who)])
 export const artSeq = () => SEQ
-export const overridesSince = (seq) => [...OVERRIDES].filter(([, o]) => o.seq > seq).map(([id, o]) => [id, o.src])
+export const overridesSince = (seq) => [...OVERRIDES.values()].filter((o) => o.seq > seq).sort((a, b) => a.seq - b.seq).map((o) => [o.id, o.src])
 export function clearOverrides() { OVERRIDES.clear() }
 
 export class Atlas {
@@ -168,12 +172,12 @@ export class Atlas {
   /** An image (canvas or loaded image) on a w × h metre surface. fit: cover | contain | stretch. safe: the share of
    *  the art's width and height that must stay visible (logos: 0.9). */
   image(id, src, w, h, { fit = 'cover', safe = 0.9, bg = '#111111', key, owner } = {}) {
-    const who = owner || id
-    const ov = OVERRIDES.get(who) || OVERRIDES.get(id); if (ov && ov.key === (key ?? null)) { src = ov.src; key = undefined }
+    const who = owner || id, sk = swapKey(who, key)
+    const ov = OVERRIDES.get(sk); if (ov) src = ov.src
     // the same picture on the same item's surfaces (a fence's panels, a row's banners) shares one cell; two items
     // never share, so replacing one item's art never changes another's
     const item = String(who).split(/[.[/]/)[0]
-    const ck = key && JSON.stringify([item, key, w.toFixed(2), h.toFixed(2), fit, this.boost[who] || 1]); if (ck && this.cache.has(ck)) { const r = this.cache.get(ck); const e = this.byId.get(r.id); if (e) { this.byId.set(who, e); this.byId.set(id, e) } return r }
+    const ck = key && JSON.stringify([item, key, w.toFixed(2), h.toFixed(2), fit, this.boost[who] || 1, ...(ov ? [ov.seq] : [])]); if (ck && this.cache.has(ck)) { const r = this.cache.get(ck); const e = this.byId.get(r.id); if (e) { this.byId.set(who, e); this.byId.set(id, e) } return r }
     // the art is drawn into the cell at the surface's pixels per metre: a huge source is scaled down here, so
     // what reaches the GPU is what the surface needs, never the source's size. And never more than the source has:
     // blowing a small file up costs memory and adds nothing.
@@ -185,14 +189,14 @@ export class Atlas {
       c.fillStyle = bg; c.fillRect(cell.x - cell.pad, cell.y - cell.pad, cell.w + 2 * cell.pad, cell.h + 2 * cell.pad)
       this.issues.push({ check: 'artwork_unreadable', id: who, msg: `The art${key ? ' ' + quote(key, 40) : ''} for ${quote(who, 60)} can't be drawn: ${bad}. The surface shows its background colour`, fix: 'Link a picture file that opens', level: 'error' })
       this.pages[cell.p].needsUpdate = true; this.cells++
-      const r = { ...this._rect(cell), srcPx: [0, 0], id: who, want: want.map(Math.round) }; this.byId.set(who, { cell, r, w, h, fit, safe, bg }); this.byId.set(id, this.byId.get(who)); return r
+      const r = { ...this._rect(cell), srcPx: [0, 0], id: who, want: want.map(Math.round) }; this.byId.set(who, { cell, r, w, h, fit, safe, bg, key: key ?? null, sk }); this.byId.set(id, this.byId.get(who)); return r
     }
     const up = this._upscale(src, want[0], want[1], fit)
     const cell = this._alloc(up > 1 ? want[0] / up : want[0], up > 1 ? want[1] / up : want[1])
     this._checks(who, src, w, h, fit, want)
     this._draw(cell, src, w, h, fit, safe, bg, who)
     this.pages[cell.p].needsUpdate = true; this.cells++; this.uploadPx += cell.w * cell.h
-    const r = { ...this._rect(cell), srcPx: dims(src), id: who, want: want.map(Math.round) }; if (ck) this.cache.set(ck, r); this.byId.set(who, { cell, r, w, h, fit, safe, bg, key: ov ? ov.key : key ?? null }); this.byId.set(id, this.byId.get(who)); return r
+    const r = { ...this._rect(cell), srcPx: dims(src), id: who, want: want.map(Math.round) }; if (ck) this.cache.set(ck, r); this.byId.set(who, { cell, r, w, h, fit, safe, bg, key: key ?? null, sk }); this.byId.set(id, this.byId.get(who)); return r
   }
   /** How much the source would be blown up to fill want-px with this fit (1 = not at all). */
   _upscale(src, ww, wh, fit) { const [sw, sh] = dims(src), sx = ww / sw, sy = wh / sh; return Math.max(1, fit === 'contain' ? Math.min(sx, sy) : fit === 'stretch' ? Math.max(sx, sy) : fit === 'tile' ? sy : Math.max(sx, sy)) }
@@ -213,7 +217,7 @@ export class Atlas {
     } finally { c.restore() }
   }
   _draw0(c, cell, src, w, h, fit, safe, bg, who) {
-    const ia = src.width / src.height, sa = w / h
+    const [sw, sh] = srcSize(src), ia = sw / sh, sa = w / h
     c.fillStyle = bg; c.fillRect(cell.x - cell.pad, cell.y - cell.pad, cell.w + 2 * cell.pad, cell.h + 2 * cell.pad)
     c.imageSmoothingQuality = 'high'
     if (fit === 'stretch') {
@@ -225,12 +229,12 @@ export class Atlas {
       c.save(); c.beginPath(); c.rect(cell.x, cell.y, cell.w, cell.h); c.clip(); for (let x = 0; x < cell.w; x += tw) c.drawImage(src, cell.x + x, cell.y, tw, cell.h); c.restore()
       if (part > 0.02 && part < 0.98) this.issues.push({ check: 'artwork_cut', id: who, msg: `Tiled ${n.toFixed(2)} times: the last copy is cut at ${Math.round(part * 100)} %`, fix: 'Tile a whole number of times (size the surface or the art)' })
     } else if (fit === 'contain') {
-      const s = Math.min(cell.w / src.width, cell.h / src.height); const dw = src.width * s, dh = src.height * s
+      const s = Math.min(cell.w / sw, cell.h / sh); const dw = sw * s, dh = sh * s
       c.drawImage(src, cell.x + (cell.w - dw) / 2, cell.y + (cell.h - dh) / 2, dw, dh)
       if ((dw * dh) / (cell.w * cell.h) < 0.35) this.issues.push({ check: 'artwork_small', id: who, msg: `Art fills only ${Math.round(100 * dw * dh / cell.w / cell.h)} % of the surface`, fix: 'Make art at this surface\'s ratio (Make for this…)' })
     } else {
       const vis = ia > sa ? sa / ia : ia / sa
-      const s = Math.max(cell.w / src.width, cell.h / src.height); const dw = src.width * s, dh = src.height * s
+      const s = Math.max(cell.w / sw, cell.h / sh); const dw = sw * s, dh = sh * s
       c.save(); c.beginPath(); c.rect(cell.x, cell.y, cell.w, cell.h); c.clip(); c.drawImage(src, cell.x + (cell.w - dw) / 2, cell.y + (cell.h - dh) / 2, dw, dh); c.restore()
       if (vis < safe) this.issues.push({ check: 'artwork_cut', id: who, msg: `Cover crop shows ${Math.round(vis * 100)} % of the art's ${ia > sa ? 'width' : 'height'} (safe area ${Math.round(safe * 100)} %)`, fix: 'Use contain, or make art at this surface\'s ratio' })
     }
@@ -238,22 +242,29 @@ export class Atlas {
   /** Swap one surface's art in place (a dressing change): redraw its cell and re-upload that page only. */
   //  A file too big to draw in one go (over 4096 px on a side) is shrunk first, a band at a time with the page free
   //  between bands: then the answer is { ok, pending: true, done } and `done` resolves with the issues once the
-  //  new art is on the surface. The newest replace of a surface wins: an older one still shrinking is dropped.
+  //  new art is on the surface. The newest replace of a picture wins: an older one still shrinking is dropped.
+  //  What is replaced is the picture: every surface of the item showing it (every cell it is in) gets the new art,
+  //  as every later build will (see OVERRIDES). Art that can't be drawn is refused and changes nothing.
   replace(id, src, { record = true } = {}) {
     const e = this.byId.get(id); if (!e || !e.w) return false
-    if (record && !unreadable(src)) { const o = { src, key: e.key ?? null, seq: ++SEQ }; OVERRIDES.set(e.r.id, o); if (id !== e.r.id) OVERRIDES.set(id, o) }
-    const ticket = (e.ticket = (e.ticket || 0) + 1)
     const bad = unreadable(src)
     if (bad) return { ok: false, issues: [{ check: 'artwork_unreadable', id, msg: `The new art for ${quote(id, 60)} can't be drawn: ${bad}. The old art stays`, level: 'error' }] }
+    const sk = e.sk ?? swapKey(e.r.id, e.key)
+    if (record) OVERRIDES.set(sk, { src, id, seq: ++SEQ })
+    const tickets = (this.tickets ||= new Map()), ticket = (tickets.get(sk) || 0) + 1; tickets.set(sk, ticket)
+    const cells = new Set([e]); for (const x of this.byId.values()) if (x.w && x.sk === sk) cells.add(x)
     const put = (img) => {
       // the same checks as a first link: a new file can be smaller, empty, or a different shape
       const before = this.issues.length
-      this._checks(id, img, e.w, e.h, e.fit, e.r.want || e.r.px)
-      this._draw(e.cell, img, e.w, e.h, e.fit, e.safe, e.bg, id); this._live(e.cell.p, e.cell); e.r.srcPx = dims(img)
+      for (const x of cells) {
+        const xid = x === e ? id : x.r.id
+        this._checks(xid, img, x.w, x.h, x.fit, x.r.want || x.r.px)
+        this._draw(x.cell, img, x.w, x.h, x.fit, x.safe, x.bg, xid); this._live(x.cell.p, x.cell); x.r.srcPx = dims(img)
+      }
       return { ok: true, issues: this.issues.slice(before) }
     }
     if (!tooBig(src)) return put(src)
-    const done = shrinkOne(src).then((img) => { return ticket === e.ticket ? put(img) : { ok: false, superseded: true, issues: [] } },
+    const done = shrinkOne(src).then((img) => { return ticket === tickets.get(sk) ? put(img) : { ok: false, superseded: true, issues: [] } },
       (err) => ({ ok: false, issues: [{ check: 'artwork_unreadable', id, msg: `The new art for ${quote(id)} could not be read: it was not applied`, level: 'error' }] }))
     return { ok: true, pending: true, issues: [], done }
   }
@@ -334,17 +345,8 @@ function splitGraphemes(s) { return SEG ? [...SEG.segment(s)].map((x) => x.segme
  *  a 32 px sample missed a 40 px bar on a 2048 px canvas). */
 function isEmpty(src) {
   try {
-    const [sw, sh] = [src.width, src.height], k = Math.min(1, 256 / Math.max(sw, sh)), W = Math.max(1, Math.round(sw * k)), H = Math.max(1, Math.round(sh * k))
+    const [sw, sh] = srcSize(src), k = Math.min(1, 256 / Math.max(sw, sh)), W = Math.max(1, Math.round(sw * k)), H = Math.max(1, Math.round(sh * k))
     const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'low'; g.drawImage(src, 0, 0, W, H)
     const d = g.getImageData(0, 0, W, H).data; for (let i = 3; i < d.length; i += 4) if (d[i]) return false; return true
   } catch { return false }
-}
-/** Why a source can't be drawn at all (null if it can): no size, an image that hasn't loaded or failed, a closed
- *  bitmap. Said up front, so it never reaches drawImage (which throws, mid-draw). */
-function unreadable(src) {
-  if (!src || typeof src !== 'object') return 'there is no picture'
-  if (typeof HTMLImageElement !== 'undefined' && src instanceof HTMLImageElement && (!src.complete || !src.naturalWidth)) return 'the picture has not loaded or is broken'
-  const w = src.width, h = src.height
-  if (!(Number.isFinite(w) && Number.isFinite(h)) || w < 1 || h < 1) return `it is ${Number.isFinite(w) ? w : '?'} × ${Number.isFinite(h) ? h : '?'} px`
-  return null
 }

@@ -6,8 +6,23 @@ const yieldToMain = () => new Promise((res) => { if (typeof MessageChannel !== '
  *  time with the page free between strips (scaling a 16 k² image in one go blocks it for a second).
  *  The shrunk copy remembers its source size, so the resolution checks still judge the real file. */
 export const MAX_SRC = 4096, shrunk = new WeakMap()
+/** A source's pixel size: an <img> by its file (naturalWidth), never by its width/height attributes. */
+export const srcSize = (src) => typeof HTMLImageElement !== 'undefined' && src instanceof HTMLImageElement ? [src.naturalWidth, src.naturalHeight] : [src?.width, src?.height]
+/** Why a source can't be drawn at all (null if it can): no picture, an image that hasn't loaded or is broken, a
+ *  file that isn't a picture, or a size of 0 or not a number. Checked before any shrinking or drawing. */
+export function unreadable(src) {
+  if (!src || typeof src !== 'object') return 'there is no picture'
+  if (src.__unreadable) return src.__unreadable
+  if (typeof HTMLImageElement !== 'undefined' && src instanceof HTMLImageElement && (!src.complete || !src.naturalWidth)) return 'the picture has not loaded or is broken'
+  const [w, h] = srcSize(src)
+  if (!(Number.isFinite(w) && Number.isFinite(h)) || w < 1 || h < 1) return `it is ${Number.isFinite(w) ? w : '?'} × ${Number.isFinite(h) ? h : '?'} px`
+  return null
+}
+/** What stands in for a map entry that can't be read (a file that isn't a picture): every surface using it reports
+ *  artwork_unreadable; an entry no surface uses costs nothing. */
+const unreadableEntry = (why) => Object.freeze({ width: 0, height: 0, __unreadable: why })
 export async function shrinkOne(src) {
-  const w = src.width, h = src.height, s = MAX_SRC / Math.max(w, h), W = Math.max(1, Math.round(w * s)), H = Math.max(1, Math.round(h * s))
+  const [w, h] = srcSize(src), s = MAX_SRC / Math.max(w, h), W = Math.max(1, Math.round(w * s)), H = Math.max(1, Math.round(h * s))
   // First choice: the browser scales a band of rows at a time (createImageBitmap with a crop and a resize: about
   // 5 ms each, with the page free between bands). One createImageBitmap of the whole image, or a drawImage from a
   // huge canvas, works on the main thread for 90-170 ms at 12000 × 6750.
@@ -32,23 +47,29 @@ export async function shrinkOne(src) {
 }
 export async function shrinkImages(images) {
   const out = {}
-  for (let [k, src] of Object.entries(images || {})) {
-    // a file (Blob) is decoded off the main thread, already shrunk if it's big; an <img> is decoded before use
-    if (typeof Blob !== 'undefined' && src instanceof Blob) {
-      const blob = src; if (shrunk.has(blob)) { out[k] = shrunk.get(blob); continue }
-      src = await createImageBitmap(blob)   // decoded off the main thread; shrunk below in strips if it's big
-      if (!(src.width > MAX_SRC || src.height > MAX_SRC)) { shrunk.set(blob, src); out[k] = src; continue }
-      const small = await shrinkOne(src); src.close?.(); shrunk.set(blob, small); out[k] = small; continue
-    }
-    if (typeof HTMLImageElement !== 'undefined' && src instanceof HTMLImageElement && src.decode) { try { await src.decode() } catch {} }
-    const w = src?.width, h = src?.height
-    if (!(w > MAX_SRC || h > MAX_SRC)) { out[k] = src; continue }
-    if (!shrunk.has(src)) shrunk.set(src, await shrinkOne(src))
-    out[k] = shrunk.get(src)
+  for (const [k, src] of Object.entries(images || {})) {
+    // one entry that can't be read is that entry's problem alone: the surfaces using it say so, the build goes on
+    try { out[k] = await shrinkEntry(src) } catch { out[k] = unreadableEntry('it could not be read as a picture') }
   }
   return out
 }
+async function shrinkEntry(src) {
+  // a file (Blob) is decoded off the main thread, already shrunk if it's big; an <img> is decoded before use
+  if (typeof Blob !== 'undefined' && src instanceof Blob) {
+    const blob = src; if (shrunk.has(blob)) return shrunk.get(blob)
+    let bm
+    try { bm = await createImageBitmap(blob) }   // decoded off the main thread; shrunk below in strips if it's big
+    catch { const bad = unreadableEntry('the file is not a picture this browser can open'); shrunk.set(blob, bad); return bad }
+    if (unreadable(bm) || !tooBig(bm)) { shrunk.set(blob, bm); return bm }
+    const small = await shrinkOne(bm); bm.close?.(); shrunk.set(blob, small); return small
+  }
+  if (typeof HTMLImageElement !== 'undefined' && src instanceof HTMLImageElement && src.decode) { try { await src.decode() } catch {} }
+  // unreadable (broken, not loaded, a side of 0 or not a number): passed on as it is, never shrunk; the surface says so
+  if (unreadable(src) || !tooBig(src)) return src
+  if (!shrunk.has(src)) shrunk.set(src, await shrinkOne(src))
+  return shrunk.get(src)
+}
 /** Too big to draw in one go (drawing it would block the page): more than MAX_SRC on a side. */
-export const tooBig = (src) => !!src && (src.width > MAX_SRC || src.height > MAX_SRC)
+export const tooBig = (src) => { if (!src) return false; const [w, h] = srcSize(src); return w > MAX_SRC || h > MAX_SRC }
 /** The shrunk copy, if it was made already (sync), else null. */
 export const shrunkOf = (src) => shrunk.get(src) || null

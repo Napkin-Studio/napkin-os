@@ -45,7 +45,7 @@ export async function compileAsync(plan, opts = {}, sliceMs = 8) {
 export const yieldToMain = () => new Promise((res) => { if (typeof MessageChannel !== 'undefined') { const ch = new MessageChannel(); ch.port1.onmessage = () => res(); ch.port2.postMessage(0) } else setTimeout(res, 0) })
 
 export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed = 7, rules = true, checks = true } = {}) {
-  const T0 = performance.now(), R = G.rng(seed), P = new Parts(), issues = [], items = new Map(), paths = new Map(), spots = []
+  const T0 = performance.now(), P = new Parts(), issues = [], items = new Map(), paths = new Map(), spots = []
   const issue = (check, id, msg, extra = {}) => issues.push({ check, id, msg, level: LEVEL[check] || 'warn', ...extra })
   // the gate: bad values refuse their own item; keys in a fixed order (same document → same scene)
   const V = prepare(plan0), plan = V.plan; for (const i of V.issues) issues.push(i)
@@ -144,13 +144,13 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
   }
   function placeStructure0(it, x, z, yaw, extra) {
     const fn = K.STRUCTURES[it.kind]; const id = it.id, y0 = extra.y0 ?? 0
-    const dry = new Parts(); dry.sid = id; dry.limit = ITEM_PARTS; const info0 = fn(dry, it, null)
+    const dry = new Parts(); dry.sid = id; dry.limit = ITEM_PARTS; const info0 = fn(dry, it, null, { yaw })
     const artFor = {}; for (const [slot, wh] of Object.entries(info0.surfaces || {})) if (wh) artFor[slot] = art(it, slot, wh[0], wh[1], id)
     if (it.art?.face?.tiles && atlas) { const n = it.art.face.tiles.length, [w, h] = info0.surfaces.face; artFor.tiles = it.art.face.tiles.map((a, i) => a && imageArt(a, w / n * 0.96, h * 0.9, `${id}.tile${i}`)) }
     P.sid = id; P.base = P.list.length; P.limit = Math.min(P.limit, P.list.length + ITEM_PARTS); P.push(x, y0, z, yaw)
     let info
     if (boxes) { info = info0; for (const f of info.foots) P.box(f.hw * 2, info.over ? 0.6 : info.h, f.hd * 2, f.x, (info.over ? 0.6 : info.h) / 2, f.z, 'matte', it.tint ?? 0xd8d0c2) }
-    else info = fn(P, it, artFor)
+    else info = fn(P, it, artFor, { yaw })
     P.pop(); P.limit = lim0Of(P); P.base = 0
     const rec = { id, kind: it.kind, it, pos: { x, z, yaw, y: y0 }, h: info.h, y0, foots: info.foots.map((f) => worldFoot(f, x, z, yaw)), info, pinned: !!pinOf(it), ...extra }
     rec.solids = (info.solids || info.foots.map((f) => ({ ...f, y0: 0, y1: info.h }))).map((s) => ({ ...worldFoot(s, x, z, yaw), y0: y0 + s.y0, y1: y0 + s.y1 }))
@@ -181,10 +181,17 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
   for (const it of all) if (it.id) visit(it, [])
   let auto = 0
   const order = all.filter((it) => !RULE_KINDS.includes(it.kind) && !cyc.has(it.id))
-  const deferred0 = order.filter((it) => hostIds(it).length && !it.at)
-  // deferred items in dependency order: a host is always placed before what is placed from it
+  // what an item needs built before it: its hosts, and for a fence the items its gaps are cut for (a gate placed
+  // east_of something is built late; the fence that opens for it waits for it)
+  const gapIds = (it) => it.kind === 'fence' && Array.isArray(it.gaps) ? it.gaps.map((g) => g?.item).filter((v) => typeof v === 'string') : []
+  const depIds = (it) => [...hostIds(it), ...gapIds(it)]
+  const isDeferred0 = (it) => hostIds(it).length && !it.at
+  const late = new Set(order.filter(isDeferred0).map((x) => x.id))
+  for (let grew = true; grew;) { grew = false; for (const it of order) if (!late.has(it.id) && gapIds(it).some((g) => late.has(g))) { late.add(it.id); grew = true } }
+  const deferred0 = order.filter((it) => late.has(it.id))
+  // deferred items in dependency order: a host (or a gate) is always placed before what is placed from (or opens for) it
   const deferred = [], done = new Set(); const pending = [...deferred0]; const inDef = new Set(deferred0.map((x) => x.id))
-  while (pending.length) { const i = pending.findIndex((it) => hostIds(it).every((h) => !inDef.has(h) || done.has(h))); const [it] = pending.splice(i < 0 ? 0 : i, 1); deferred.push(it); done.add(it.id) }
+  while (pending.length) { const i = pending.findIndex((it) => depIds(it).every((h) => !inDef.has(h) || done.has(h))); const [it] = pending.splice(i < 0 ? 0 : i, 1); deferred.push(it); done.add(it.id) }
   // explicit structures first, then generators (rows and grids fill around what's already placed), then relations
   const explicit = order.filter((x) => !inDef.has(x.id) && K.STRUCTURES[x.kind]), gens = order.filter((x) => !inDef.has(x.id) && !K.STRUCTURES[x.kind])
   // Pinned items, and everything they are placed from, are never left out by the part cap (up to a hard ceiling):
@@ -331,7 +338,9 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
     const layout = G.fencePanels(it.points, it.loop, panel)
     if (tooMany(it, layout.length, 'fence panels')) return
     for (let i = 0; i < layout.length; i++) {
-      if ((i & 63) === 0) yield
+      // (a step yields by work: every 64 plain panels, but after every panel that draws a picture, since a first
+      // draw of a big picture is milliseconds on its own)
+      if ((i & 63) === 0 || wrapImgs) yield
       const q = layout[i]
       if (G.inGap(gaps, q.x, q.z, q)) continue
       let art = wrapText
@@ -343,7 +352,9 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
   }
   /** A fence's gaps, each as { at, width }: a gate's gap ({ item }) is centred on its opening and reaches past the
    *  whole structure (an arch's legs stand outside its opening) by 0.3 m, and at least a metre past the opening. */
-  function fenceGaps(it) { return (it.gaps || []).map((g) => g.item ? (() => { const r = items.get(g.item); if (!r?.opening) return null
+  function fenceGaps(it) { return (it.gaps || []).map((g) => g.item ? (() => { const r = items.get(g.item)
+    if (!r) { issue('unknown_ref', it.id, `${Q(it.id)}: the gap for ${Q(g.item)} is not made: ${byId.has(g.item) ? 'it was left out' : 'it is not in the plan'}`, { ids: [it.id, g.item], fix: 'Fix that item, or give the gap as { at, width }' }); return null }
+    if (!r.opening) { issue('invalid_field', it.id, `${Q(it.id)}: the gap for ${Q(g.item)} is not made: a ${r.kind ?? 'thing'} has no opening to line up with (gates and arches do)`, { ids: [it.id, g.item], level: 'warn', fix: 'Give the gap as { at, width }' }); return null }
     const o = r.opening, ext = Math.max(0, ...(r.foots || []).flatMap((f) => G.corners(f).map(([cx, cz]) => Math.hypot(cx - o.x, cz - o.z))))
     return { at: [o.x, o.z], width: Math.max(o.width + 2, 2 * (ext + 0.3)) } })() : g).filter(Boolean) }
   /** Banners hung along fences, every so many metres. */
@@ -429,11 +440,18 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
 
   // ── 4. rules: trees, tables, crowds ──
   const treeList = []
+  // every rule item draws from its own random stream (seeded by the document seed, its kind and its id), so changing
+  // one scatter's or crowd's count can't move the trees or people of another (a pinned one above all)
+  let R = G.rng(seed)
+  const streamOf = (it) => { R = G.rng((seed ^ parseInt(fnv(`${it.kind}:${it.id ?? ''}`), 16)) >>> 0); return R }
   globalThis.__cstage = 'rules'
   if (rules) yield* (function* () {
-  const putTree = (x, z, h, r) => { P.push(x, 0, z, R() * 6); K.tree(P, h, [0x46612f, 0x52703a, 0x3d5628][Math.floor(R() * 3)]); P.pop(); grid.add({ cx: x, cz: z, hw: 0.5, hd: 0.5, yaw: 0 }, 'tree'); treeList.push({ x, z, r: r ?? h * 0.36, h, cy: h * 0.68, id: P.sid }) }
+  // a scatter keeps clear of structures, paths, cameras and its own trees, not of another scatter's: so each is
+  // placed on its own, whatever the others ask for (the trees join the shared grid once every scatter is placed)
+  let own = null; const treeFoots = []
+  const putTree = (x, z, h, r) => { P.push(x, 0, z, R() * 6); K.tree(P, h, [0x46612f, 0x52703a, 0x3d5628][Math.floor(R() * 3)]); P.pop(); const f = { cx: x, cz: z, hw: 0.5, hd: 0.5, yaw: 0 }; own.add(f, 'tree'); treeFoots.push(f); treeList.push({ x, z, r: r ?? h * 0.36, h, cy: h * 0.68, id: P.sid }) }
   for (const it of all.filter((x) => x.kind === 'tree_scatter')) {
-    yield
+    yield; streamOf(it); own = new G.FootGrid(8)
     P.sid = it.id || 'trees'; if (tooMany(it, it.points ? it.points.length : it.n ?? 100, 'trees')) continue
     if (it.points) { for (const [x, z] of it.points) { const cy = it.crown_y ?? 4.2; putTree(x, z, cy / 0.68, it.crown_r) } continue }
     let placed = 0, tries = 0
@@ -443,10 +461,11 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
       if (it.ring) { const [cx, cz, r0, r1] = it.ring, a = R() * G.TAU, r = r0 + R() * (r1 - r0); x = cx + Math.cos(a) * r; z = cz + Math.sin(a) * r * (it.squash || 1) }
       else if (it.band) { x = (R() - 0.5) * site.w; z = (R() - 0.5) * site.d; const e = Math.min(site.w / 2 - Math.abs(x), site.d / 2 - Math.abs(z)); if (e < it.band[0] || e > it.band[1]) continue }
       else { const b = G.polyBounds(G.zonePoly(it.zone)); x = b[0] + R() * (b[2] - b[0]); z = b[1] + R() * (b[3] - b[1]); if (!G.inPoly(G.zonePoly(it.zone), x, z)) continue }
-      if (grid.hit(x, z, it.keep_clear ?? 3) || onPath(x, z, 2) || inCamCone(x, z, 14)) continue
+      if (grid.hit(x, z, it.keep_clear ?? 3) || own.hit(x, z, it.keep_clear ?? 3) || onPath(x, z, 2) || inCamCone(x, z, 14)) continue
       putTree(x, z, 5 + R() * 3); placed++
     }
   }
+  for (const f of treeFoots) grid.add(f, 'tree')
   const tablePlaces = []
   for (const it of all.filter((x) => x.kind === 'table_rule')) {
     const poly = G.zonePoly(it.zone), area = G.polyArea(poly), per = it.per_m2 || 15
@@ -493,7 +512,7 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
   const queueAt = (recs, total, lenRange) => {
     let got = 0; const nC = recs.reduce((a, r) => a + r.counters.length, 0), per = total != null ? Math.ceil(total / Math.max(1, nC)) : null   // n: 0 is nobody, not 'pick a length'
     for (const r of recs) for (const c of r.counters) {
-      const L = per ?? (Math.round(lenRange[0] + R() * (lenRange[1] - lenRange[0])) || 5)
+      const L = per ?? Math.round(lenRange[0] + R() * (lenRange[1] - lenRange[0]))   // len [0, 0] is no one
       // a snake: lanes of 10, 1 m apart, so a long queue doesn't run off across the site
       for (let i = 0; i < L && (total == null || got < total); i++) {
         const lane = Math.floor(i / 10), j = lane % 2 ? 9 - (i % 10) : i % 10, fx = Math.sin(c.yaw), fz = Math.cos(c.yaw)
@@ -504,7 +523,7 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
     return got
   }
   for (const it of all) {
-    yield; globalThis.__cstage = 'rules: ' + (it.id || it.kind)
+    yield; globalThis.__cstage = 'rules: ' + (it.id || it.kind); streamOf(it)
     if (it.kind === 'crowd_zone') {
       const poly = G.zonePoly(it.zone), b = G.polyBounds(poly), dens = it.density_max ?? 4, face = it.face ? (Array.isArray(it.face) ? it.face : centreOf(it.face)) : null
       const n = it.n ?? 0; let got = 0
@@ -629,7 +648,21 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
         return lo <= -(hw - 0.3) && hi >= hw - 0.3
       }
       for (let i = xs.length - 1; i >= 0; i--) if (!spans(xs[i])) xs.splice(i, 1)
-      const blockedAt = xs.filter((x) => layout.some((q) => nearX(x, q) && !G.inGap(gaps, q.x, q.z, q) && blocks(q)))
+      // what is left open at each crossing: the panels in the path there, as spans across its width (offsets from
+      // its centre line), and the widest clear stretch between them. None at all: blocked. Some, but less than
+      // the path: narrowed there (a gap that is too small is a narrowing, not "no gap").
+      const openAt = (x) => {
+        const a = S[x.j], b = S[x.j + 1], L = Math.hypot(b.x - a.x, b.z - a.z) || 1, tx = (b.x - a.x) / L, tz = (b.z - a.z) / L, iv = []
+        for (const q of layout) { if (!nearX(x, q) || G.inGap(gaps, q.x, q.z, q) || !blocks(q)) continue; const os = ends(q).map(([px, pz]) => tx * (pz - x.z) - tz * (px - x.x)); iv.push([Math.max(-hw, Math.min(...os) - (fit.thick || 0.1) / 2), Math.min(hw, Math.max(...os) + (fit.thick || 0.1) / 2)]) }
+        if (!iv.length) return hw * 2
+        iv.sort((u, v) => u[0] - v[0]); let open = 0, at = -hw
+        for (const [lo, hi] of iv) { open = Math.max(open, lo - at); at = Math.max(at, hi) }
+        return Math.max(open, hw - at)
+      }
+      const MIN_OPEN = 0.9   // narrower than a person: no way through
+      const opens = new Map(xs.map((x) => [x, openAt(x)]))
+      const blockedAt = xs.filter((x) => opens.get(x) < MIN_OPEN)
+      const narrowAt = xs.filter((x) => opens.get(x) >= MIN_OPEN && opens.get(x) < p.width - 0.5)
       if (blockedAt.length) {
         // the gap that clears each crossing: grown until no panel near it is left in the path
         const fixes = blockedAt.map((x) => {
@@ -639,6 +672,10 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
         })
         const x0 = blockedAt[0]
         issue('blocked_path', fz.id, `Fence ${Q(fz.id)} runs across path ${Q(p.id)} at (${x0.x.toFixed(1)}, ${x0.z.toFixed(1)})${blockedAt.length > 1 ? ` and ${blockedAt.length - 1} more place${blockedAt.length > 2 ? 's' : ''}` : ''}: there is no gap where the path goes through`, { ids: [fz.id, p.id], path: p.id, at: fixes[0].at, gaps: fixes, fix: `Give ${Q(fz.id)} ${fixes.length > 1 ? 'gaps' : 'a gap'} there (gaps: [${fixes.map((g) => `{ at: [${g.at[0]}, ${g.at[1]}], width: ${g.width} }`).join(', ')}]), or move the path` })
+      }
+      if (narrowAt.length) {
+        const x0 = narrowAt[0], left = Math.min(...narrowAt.map((x) => opens.get(x))), need = Math.min(FIRE_LANE, p.width)
+        issue('path_narrowed', fz.id, `Fence ${Q(fz.id)} crosses path ${Q(p.id)} at (${x0.x.toFixed(1)}, ${x0.z.toFixed(1)})${narrowAt.length > 1 ? ` and ${narrowAt.length - 1} more place${narrowAt.length > 2 ? 's' : ''}` : ''} through a gap that leaves ${left.toFixed(1)} m of its ${p.width} m clear`, { ids: [fz.id, p.id], path: p.id, at: [+x0.x.toFixed(1), +x0.z.toFixed(1)], clear: +left.toFixed(1), level: left < need ? 'warn' : 'info', fix: `Widen the gap in ${Q(fz.id)} to at least ${Math.ceil(2 * x0.reach + 1)} m` })
       }
       // panels inside the path away from any crossing: the fence runs along inside it
       let along = 0, closest = Infinity
@@ -677,7 +714,7 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
   yield; globalThis.__cstage = 'checks: fire lanes'
   const onStand = site.use === 'stand', LANE = onStand ? STAND_AISLE : FIRE_LANE
   const laneNeed = onStand ? `an aisle on a stand needs ${STAND_AISLE} m (site.use is ${Q(site.use)})` : `an emergency lane needs ${FIRE_LANE} m`
-  const laneRuns = new Map(); let nLane = 0
+  const LX = [], LZ = [], LA = [], LG = [], LP = []; let nLane = 0
   // 2D ray against a footprint: the distance along (dx, dz) to where it enters f, or Infinity
   const ray2 = (ox, oz, dx, dz, f) => {
     const [lx, lz] = G.toLocal(f, ox, oz), [vx, vz] = G.rot(dx, dz, -f.yaw); let t0 = 0, t1 = Infinity
@@ -703,7 +740,7 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
         const [wx, wz] = G.rot(nx, nz, fa.yaw), half = nx ? fa.hd : fa.hw, n = Math.max(2, Math.ceil(2 * half / 0.5))
         // canonical lane direction (a line has two normals: fold to one) and its tangent
         let ang = Math.atan2(wz, wx); if (ang < 0) ang += Math.PI; if (ang >= Math.PI) ang -= Math.PI
-        const bin = Math.round(ang / (Math.PI / 36)) % 36, tx = -Math.sin(ang), tz = Math.cos(ang)
+        const tx = -Math.sin(ang), tz = Math.cos(ang)
         for (let k = 0; k <= n; k++) {
           const along = -half + 2 * half * k / n, [ox, oz] = G.rot(nx ? nx * fa.hw : along, nz ? nz * fa.hd : along, fa.yaw)
           const px = fa.cx + ox + wx * 0.01, pz = fa.cz + oz + wz * 0.01
@@ -720,25 +757,45 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
           // stalls in a row facing six across a street make one 30 m lane, and the same units written one by one or
           // as rows make the same lanes
           const mx = px + wx * best / 2, mz = pz + wz * best / 2
-          let L = laneRuns.get(bin); if (!L) laneRuns.set(bin, L = [])
-          L.push({ off: mx * Math.cos(ang) + mz * Math.sin(ang), at: mx * tx + mz * tz, gap: best, a, b, ua, ub })
+          LX.push(mx); LZ.push(mz); LA.push(ang); LG.push(best); LP.push(a, b)
         }
       }
     }
   }
-  const worstLane = new Map()
-  for (const all of laneRuns.values()) {
-    yield
-    // samples on one line: offsets within 0.5 m of the last (sorted), then runs along it with breaks under a lane's width
-    all.sort((p, q) => p.off - q.off); const lines = []; let ln = null
-    for (const l of all) { if (ln && l.off - ln.last <= 0.5) { ln.list.push(l); ln.last = l.off } else lines.push(ln = { list: [l], last: l.off }) }
-    for (const { list } of lines) {
-      list.sort((p, q) => p.at - q.at); let cur = null
-      // one issue per run, naming the pair of pieces where it is narrowest; one per pair of pieces, the worst
-      const done = (c) => { if (c && c.hi - c.lo + 0.5 >= LANE_RUN) { const w = c.worst, pair = w.a.id < w.b.id ? [w.a.id, w.b.id] : [w.b.id, w.a.id], k = pair[0] + '|' + pair[1]; if (!(worstLane.get(k)?.gap <= c.gap)) worstLane.set(k, { u1: w.ua < w.ub ? w.ua : w.ub, u2: w.ua < w.ub ? w.ub : w.ua, gap: c.gap, run: c.hi - c.lo + 0.5, pair }) } }
-      for (const l of list) { if (cur && l.at - cur.hi < LANE) { cur.hi = Math.max(cur.hi, l.at); if (l.gap < cur.gap) { cur.gap = l.gap; cur.worst = l } } else { done(cur); cur = { lo: l.at, hi: l.at, gap: l.gap, worst: l } } }
-      done(cur)
+  // Samples join into one lane when they are neighbours on it: their directions within 20°, each within 0.5 m of
+  // the other's line, and less than a lane's width apart along it. Chained, that follows a straight line (as a grid's
+  // aisle) and a curve alike (a street bent round a circle: each stall faces its own way, but its neighbour's lane
+  // runs on from its own), so the same street is measured the same whatever its shape. A run is as long as the
+  // farthest two of its samples are apart.
+  const worstLane = new Map(), nS = LX.length, par = new Int32Array(nS), SC2 = Math.max(LANE, 1)
+  for (let i = 0; i < nS; i++) par[i] = i
+  const find = (i) => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i] } return i }
+  const laneKey = (x, z) => (x + 32768) * 65536 + (z + 32768), LH = new Map(); for (let i = 0; i < nS; i++) { const k = laneKey(Math.floor(LX[i] / SC2), Math.floor(LZ[i] / SC2)); let c = LH.get(k); if (!c) LH.set(k, c = []); c.push(i) }
+  const DA = 20 * Math.PI / 180
+  for (let i = 0; i < nS; i++) {
+    const cx = Math.floor(LX[i] / SC2), cz = Math.floor(LZ[i] / SC2), ti = [-Math.sin(LA[i]), Math.cos(LA[i])]
+    for (let gx = cx - 1; gx <= cx + 1; gx++) for (let gz = cz - 1; gz <= cz + 1; gz++) for (const j of LH.get(laneKey(gx, gz)) || []) {
+      if (j <= i) continue
+      if ((laneWork += 1) > 20000) { laneWork = 0; yield }
+      let da = Math.abs(LA[i] - LA[j]); if (da > Math.PI / 2) da = Math.PI - da; if (da > DA) continue
+      const dx = LX[j] - LX[i], dz = LZ[j] - LZ[i], tj = [-Math.sin(LA[j]), Math.cos(LA[j])]
+      if (Math.abs(dx * ti[1] - dz * ti[0]) > 0.5 || Math.abs(dx * tj[1] - dz * tj[0]) > 0.5) continue
+      if (Math.abs(dx * ti[0] + dz * ti[1]) >= LANE) continue
+      const ri = find(i), rj = find(j); if (ri !== rj) par[Math.max(ri, rj)] = Math.min(ri, rj)
     }
+  }
+  const comps = new Map(); for (let i = 0; i < nS; i++) { const r = find(i); let c = comps.get(r); if (!c) comps.set(r, c = []); c.push(i) }
+  yield
+  for (const list of comps.values()) {
+    if ((laneWork += list.length) > 20000) { laneWork = 0; yield }
+    const far = (k) => { let best = k, d = -1; for (const j of list) { const e = (LX[j] - LX[k]) ** 2 + (LZ[j] - LZ[k]) ** 2; if (e > d) { d = e; best = j } } return [best, Math.sqrt(d)] }
+    const [e1] = far(list[0]), [, len] = far(e1), run = len + 0.5
+    if (run < LANE_RUN) continue
+    let w = list[0]; for (const j of list) if (LG[j] < LG[w]) w = j
+    const a = LP[2 * w], b = LP[2 * w + 1], ua = unitOf(a), ub = unitOf(b), gap = LG[w]
+    // one issue per run, naming the pair of pieces where it is narrowest; one per pair of pieces, the worst
+    const pair = a.id < b.id ? [a.id, b.id] : [b.id, a.id], k = pair[0] + '|' + pair[1]
+    if (!(worstLane.get(k)?.gap <= gap)) worstLane.set(k, { u1: ua < ub ? ua : ub, u2: ua < ub ? ub : ua, gap, run, pair })
   }
   // more than 50 narrow lanes (a big grid): one issue that lists them, narrowest first, so the list stays readable
   if (worstLane.size > 50) {
@@ -973,10 +1030,12 @@ export function occlusion(c, solids, trees, opts = {}) {
   const upRef = Math.abs(fwd[1]) > 0.999 ? [0, 0, -1] : [0, 1, 0]
   const right = norm(cross(fwd, upRef)), up = cross(right, fwd)
   const look = Math.hypot(lx - px, ly - py, lz - pz), within = opts.within ?? Math.max(1, Math.min(12, look * 0.5)), fov = (c.fov || 45) * Math.PI / 180, asp = c.aspect || 16 / 9
-  // skip what the camera stands in: a solid around it, or the structure it's shooting from inside (an open tent's roof)
+  // skip only what surrounds the camera rather than stands between it and the view: any box right over or under
+  // the spot it stands on (the box it is in, the floor or deck under it, the roof or canopy over it: the inside of
+  // where it stands). What stands beside it is judged like anything else, the structure it shoots from included: a
+  // tent's walls and a wheel's legs a step away block a view as surely as another structure's
   const reach = (s) => G.distToBox(s, px, pz) < within
-  const host = new Set(solids.filter((s) => reach(s) && s.r.foots?.some((f) => G.inBox(f, px, pz)) && py < (s.r.y0 || 0) + (s.r.h || 0)).map((s) => s.r))
-  const live = solids.filter((s) => reach(s) && !(py >= s.y0 && py < s.y1 && G.inBox(s, px, pz)) && !host.has(s.r))
+  const live = solids.filter((s) => reach(s) && !G.inBox(s, px, pz))
   trees = trees.filter((tr) => Math.hypot(tr.x - px, tr.z - pz) - tr.r < within)
   let hit = 0, tot = 0, nearest = Infinity, nearestBy = null; const by = new Set()
   for (let i = 0; i < 9; i++) for (let j = 0; j < 5; j++) {
@@ -1021,7 +1080,9 @@ function raySphere(o, d, c, r) {
  *     its bunting hangs over, something new in a slot it fills) is found and refused.
  *   - Removing something another item is placed from is refused (it would orphan it).
  *  Everything else applies; each refusal is an issue. The input plan is never modified (undo = keep it). */
-const LOOK_FIELDS = new Set(['art', 'sign', 'names', 'color', 'colors', 'tint', 'flags', 'awnings', 'label', 'note', 'title', 'mood'])
+// what a pin leaves free: how a thing looks, never where it is or how big. A fence's wrap, a shop's awning, a pole
+// row's banner and flag are its dressing (a change that would still move a built part is caught by the build check)
+const LOOK_FIELDS = new Set(['art', 'sign', 'names', 'color', 'colors', 'tint', 'flags', 'awning', 'awnings', 'wrap', 'banner', 'flag', 'label', 'note', 'title', 'mood'])
 const PLACE_FIELDS = ['at', 'on', 'attach', 'hang', 'rel', 'along', 'from', 'to', 'points', 'zone', 'side', 'setback', 'offset', 'lift', 'x_off', 'gap', 'from_row', 'shape', 'loop', 'curve', 'inside', 'center', 'gaps']
 const PIN_FIELDS = { pos: PLACE_FIELDS, at: PLACE_FIELDS, rot: ['yaw', 'face'], rot_deg: ['yaw', 'face'], yaw: ['yaw', 'face'],
   size: ['w', 'd', 'h', 'span', 'r', 'size', 'stall', 'n', 'rows', 'cols', 'pitch', 'aisle', 'back', 'storeys', 'width', 'panel', 'every', 'deck', 'hull', 'arm', 'pivot_h', 'thick'] }

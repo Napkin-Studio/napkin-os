@@ -27,19 +27,32 @@ const C = LIMITS.coord
  *  is copied (it becomes TOO_DEEP, which every schema refuses), and a document of more than 4 M values stops there
  *  (TOO_BIG): no input can overflow the stack or hold the page. */
 export const TOO_DEEP = Object.freeze({ tooDeep: true }), TOO_BIG = Object.freeze({ tooBig: true })
-const MAX_DEPTH = 40, MAX_NODES = 4e6
+const MAX_DEPTH = 40, MAX_NODES = 4e6, MAX_TOTAL = 2 * MAX_NODES
+// the plan's lists whose entries are each counted on their own: an item of 4 M values is refused alone, and the site,
+// the cameras and the items after it are read as they are (the whole read still stops at MAX_TOTAL)
+const OWN_BUDGET = new Set(['items', 'cameras', 'camera_paths'])
 export function canon(v0) {
-  let nodes = 0
+  let nodes = 0, total = 0
   const put = (o, k, v) => Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true })
+  const top = v0 !== null && typeof v0 === 'object' && !Array.isArray(v0) && [Object.prototype, null].includes(Object.getPrototypeOf(v0))
   const go = (v, d) => {
-    if (++nodes > MAX_NODES) return TOO_BIG
+    if (++nodes > MAX_NODES || ++total > MAX_TOTAL) return TOO_BIG
     if (v === null || typeof v !== 'object') return v
     if (d > MAX_DEPTH) return TOO_DEEP
     if (Array.isArray(v)) { const a = new Array(v.length); for (let i = 0; i < v.length; i++) a[i] = go(v[i], d + 1); return a }
     const proto = Object.getPrototypeOf(v); if (proto !== Object.prototype && proto !== null) return v   // a canvas, an image: as it is
     const o = {}; for (const k of Object.keys(v).sort()) put(o, k, go(v[k], d + 1)); return o
   }
-  return go(v0, 0)
+  if (!top) return go(v0, 0)
+  // the document: the site and small fields first, then each list entry with a budget of its own
+  const o = {}, keys = Object.keys(v0).sort((a, b) => (OWN_BUDGET.has(a) - OWN_BUDGET.has(b)) || (a < b ? -1 : a > b ? 1 : 0))
+  for (const k of keys) {
+    const v = v0[k]; nodes = 0
+    if (OWN_BUDGET.has(k) && Array.isArray(v)) { total++; const a = new Array(v.length); for (let i = 0; i < v.length; i++) { nodes = 1; a[i] = go(v[i], 2) } put(o, k, a) }
+    else put(o, k, go(v, 1))
+  }
+  // (key order of the copy is the sorted order, as before)
+  const out = {}; for (const k of Object.keys(o).sort()) put(out, k, o[k]); return out
 }
 const own = (o, k) => o != null && Object.prototype.hasOwnProperty.call(o, k)
 

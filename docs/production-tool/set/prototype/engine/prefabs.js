@@ -91,8 +91,15 @@ export function arch(P, o, art) {
   trussCurve(P, pts, s, [0, 0, 1])
   const bw = Math.min(span * 0.72, 16), bh = Math.max(1.2, span * 0.08)
   if (art?.banner) P.plane(bw, bh, 0, h - s - bh / 2 - 0.3, s / 2 + 0.05, 'surface', 0xffffff, art.banner)
+  // What it blocks: the two straight legs, then the curved truss as one short box per segment (a truss beam is
+  // solid to a camera that tries to fly through it; the opening under the curve stays clear)
+  const solids = [-half, half].map((x) => ({ x, z: 0, hw: s, hd: s, y0: 0, y1: hs }))
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [pts[i], pts[i + 1]]
+    solids.push({ x: (a[0] + b[0]) / 2, z: 0, hw: Math.abs(b[0] - a[0]) / 2 + s / 2, hd: s / 2 + 0.05, y0: Math.min(a[1], b[1]) - s / 2, y1: Math.max(a[1], b[1]) + s / 2 })
+  }
   return {
-    foots: [{ x: -half, z: 0, hw: s, hd: s }, { x: half, z: 0, hw: s, hd: s }], h, over: true,
+    foots: [{ x: -half, z: 0, hw: s, hd: s }, { x: half, z: 0, hw: s, hd: s }], h, over: true, solids,
     opening: { x: 0, z: 0, width: span - 2 * s }, surfaces: { banner: [bw, bh] },
   }
 }
@@ -167,9 +174,29 @@ export function ride(P, o) {
   return { foots: [{ x: 0, z: 0, hw: Math.max(reach, pivot_h * 0.45), hd: hull[2] / 2 + 1.2 }], h: pivot_h + 1, moving: true, sweep: true, solids: frames }
 }
 
-export function tent(P, o) {
-  const { w = 12, d = 8, h = 5, color = C.white } = o, wh = h * 0.55
-  P.box(w, wh, d, 0, wh / 2, 0, 'cloth', color); P.prim('prism', w, h - wh, d, 0, wh + (h - wh) / 2, 0, 'cloth', color, 0)
+// a tent's sides in its own frame: front +z, back -z; left and right as seen facing out of the front
+const TENT_SIDE = { front: 0, back: Math.PI, left: Math.PI / 2, right: -Math.PI / 2 }
+const COMPASS = { south: 0, north: Math.PI, east: Math.PI / 2, west: -Math.PI / 2 }
+export function tent(P, o, art, ctx = {}) {
+  const { w = 12, d = 8, h = 5, color = C.white } = o, wh = h * 0.55, t = 0.06
+  // which wall each opening is in (a compass side is turned into the tent's own frame by how it stands), and where
+  const yaw = ctx.yaw || 0, wallOf = (name) => { const a = TENT_SIDE[name] ?? (COMPASS[name] != null ? COMPASS[name] - yaw : null); if (a == null) return null; const k = Math.round(((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) / (Math.PI / 2)) % 4; return ['front', 'left', 'back', 'right'][k] }
+  const cuts = { front: [], back: [], left: [], right: [] }
+  for (const op of o.openings || []) {
+    const side = wallOf(typeof op === 'string' ? op : op.face ?? op.side); if (!side) continue
+    const L = side === 'front' || side === 'back' ? w : d
+    let a, b; if (typeof op === 'object' && op.from != null && op.to != null) { const f = (v) => (Math.min(1, Math.max(0, v)) - 0.5) * L; a = f(Math.min(op.from, op.to)); b = f(Math.max(op.from, op.to)) } /* from / to: fractions along the wall, end to end */ else { const ow = typeof op === 'object' && op.w ? op.w : L * 0.6, c = typeof op === 'object' && op.at != null ? op.at : 0; a = c - ow / 2; b = c + ow / 2 }
+    cuts[side].push([Math.max(-L / 2, a), Math.min(L / 2, b)])
+  }
+  // the four walls, each left open where it is cut, then the roof
+  for (const side of ['front', 'back', 'left', 'right']) {
+    const along = side === 'front' || side === 'back', L = along ? w : d, sgn = side === 'front' || side === 'left' ? 1 : -1
+    const iv = cuts[side].filter(([a, b]) => b > a).sort((p, q) => p[0] - q[0]); let at = -L / 2
+    const wall = (a, b) => { if (b - a < 0.01) return; const m = (a + b) / 2; along ? P.box(b - a, wh, t, m, wh / 2, sgn * (d / 2 - t / 2), 'cloth', color) : P.box(t, wh, b - a, sgn * (w / 2 - t / 2), wh / 2, m, 'cloth', color) }
+    for (const [a, b] of iv) { wall(at, a); at = Math.max(at, b) }
+    wall(at, L / 2)
+  }
+  P.prim('prism', w, h - wh, d, 0, wh + (h - wh) / 2, 0, 'cloth', color, 0)
   return { foots: [{ x: 0, z: 0, hw: w / 2, hd: d / 2 }], h, solids: o.openings?.length ? [{ x: 0, z: 0, hw: w / 2, hd: d / 2, y0: wh, y1: h }] : undefined }
 }
 
