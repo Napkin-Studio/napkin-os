@@ -6,7 +6,7 @@ import * as G from './geom.js'
 import { Matrix4 as THREE_M4 } from 'three'
 import { Parts, PartError, poseMove, motionPeriod } from './batch.js'
 import * as K from './prefabs.js'
-import { prepare, pinOf, SCHEMAS } from './validate.js'
+import { prepare, prepareSteps, prepareInternal, pinOf, SCHEMAS, RESERVED_ID } from './validate.js'
 import { cleanText, quote } from './text.js'
 /** Plan text in a message: always quoted (an id, a name, a field), so it can't read as part of the sentence. */
 const Q = (s) => quote(s), QL = (L, n = 3) => L.slice(0, n).map(Q).join(', ') + (L.length > n ? ` and ${L.length - n} more` : '')
@@ -45,10 +45,10 @@ export async function compileAsync(plan, opts = {}, sliceMs = 8) {
 export const yieldToMain = () => new Promise((res) => { if (typeof MessageChannel !== 'undefined') { const ch = new MessageChannel(); ch.port1.onmessage = () => res(); ch.port2.postMessage(0) } else setTimeout(res, 0) })
 
 export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed = 7, rules = true, checks = true } = {}) {
-  const T0 = performance.now(), P = new Parts(), issues = [], items = new Map(), paths = new Map(), spots = []
+  const T0 = performance.now(), P = new Parts(), issues = [], items = new Map(), paths = new Map(), spots = [], spotsOf = new Map()
   const issue = (check, id, msg, extra = {}) => issues.push({ check, id, msg, level: LEVEL[check] || 'warn', ...extra })
   // the gate: bad values refuse their own item; keys in a fixed order (same document → same scene)
-  const V = prepare(plan0), plan = V.plan; for (const i of V.issues) issues.push(i)
+  const V = yield* prepareSteps(plan0, { internal: OWN_COPIES.has(plan0) }), plan = V.plan; for (const i of V.issues) issues.push(i)
   const tooMany = (it, n, what) => { if (n <= MAX_PIECES) return false; issue('too_many', it.id, `${Q(it.id)}: ${n.toLocaleString('en')} ${what} is more than ${MAX_PIECES.toLocaleString('en')} in one item: it is left out`, { fix: 'Check the spacing or the count' }); return true }
   const site = plan.site, siteBox = { cx: 0, cz: 0, hw: site.w / 2, hd: site.d / 2, yaw: 0 }, siteMax = Math.max(site.w, site.d)
   const grid = new G.FootGrid(8), fenceGrid = new G.FootGrid(8)
@@ -81,8 +81,8 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
   }
   const byId = new Map(all.filter((x) => x.id).map((x) => [x.id, x]))
   // every reference an item makes is to an item in the plan: the ones placement uses are said where they're used
-  // (on, attach, hang, rel, along); the rest (a crowd's face, a queue's stall, gaps for a gate, inside…) are said here
-  const PLACED_BY = /^(on|attach|hang|rel\.|along)/
+  // (on, attach, hang, rel, along, a fence's gaps); the rest (a crowd's face, a queue's stall, inside…) are said here
+  const PLACED_BY = /^(on|attach|hang|rel\.|along|gaps)/
   for (const it of all) for (const [field, val] of V.refs?.get(raws.get(it)) || []) {
     if (PLACED_BY.test(field)) continue
     const root = String(val).split('.')[0]
@@ -187,13 +187,18 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
   const depIds = (it) => [...hostIds(it), ...gapIds(it)]
   const isDeferred0 = (it) => hostIds(it).length && !it.at
   const late = new Set(order.filter(isDeferred0).map((x) => x.id))
-  for (let grew = true; grew;) { grew = false; for (const it of order) if (!late.has(it.id) && gapIds(it).some((g) => late.has(g))) { late.add(it.id); grew = true } }
+  for (let grew = true; grew;) { grew = false; for (const it of order) if (!late.has(it.id) && depIds(it).some((g) => late.has(g))) { late.add(it.id); grew = true } }
   const deferred0 = order.filter((it) => late.has(it.id))
   // deferred items in dependency order: a host (or a gate) is always placed before what is placed from (or opens for) it
   const deferred = [], done = new Set(); const pending = [...deferred0]; const inDef = new Set(deferred0.map((x) => x.id))
   while (pending.length) { const i = pending.findIndex((it) => depIds(it).every((h) => !inDef.has(h) || done.has(h))); const [it] = pending.splice(i < 0 ? 0 : i, 1); deferred.push(it); done.add(it.id) }
   // explicit structures first, then generators (rows and grids fill around what's already placed), then relations
-  const explicit = order.filter((x) => !inDef.has(x.id) && K.STRUCTURES[x.kind]), gens = order.filter((x) => !inDef.has(x.id) && !K.STRUCTURES[x.kind])
+  // (explicit structures in plan order, except that a host always comes before what is placed on, at or from it:
+  //  an item with its own at, on a deck listed after it, is placed once the deck is)
+  const explicit0 = order.filter((x) => !inDef.has(x.id) && K.STRUCTURES[x.kind]), inEx = new Set(explicit0.map((x) => x.id)), exDone = new Set(), explicit = []
+  { const exById = new Map(explicit0.map((x) => [x.id, x])), put = (x, seen) => { if (exDone.has(x.id) || seen.has(x.id)) return; seen.add(x.id); for (const h of depIds(x)) if (inEx.has(h)) put(exById.get(h), seen); exDone.add(x.id); explicit.push(x) }
+    for (const x of explicit0) put(x, new Set()) }
+  const gens = order.filter((x) => !inDef.has(x.id) && !K.STRUCTURES[x.kind])
   // Pinned items, and everything they are placed from, are never left out by the part cap (up to a hard ceiling):
   // a cap that drops the items built last could otherwise drop a pin because something else grew
   const pinKeep = new Set(), byIdAll = new Map(all.filter((x) => typeof x.id === 'string').map((x) => [x.id, x]))
@@ -296,7 +301,7 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
       issue('rule_unsatisfiable', it.id, `${Q(it.id)}: ${per} per row need ${need.toFixed(0)} m of frontage; path ${Q(p.id)} gives ${avail.toFixed(0)} m. Placed ${fit * sides.length} of ${n}`, { need_m: need, have_m: avail, placed: fit * sides.length, wanted: n, fix: `Fewer per row (${fit}), a third row, or a longer path` })
       per = fit; n = fit * sides.length
     }
-    const step = avail / per; let k = 0, placed = 0; const skipped = []; const mine = []
+    const step = avail / per; let k = 0, placed = 0; const skipped = [], skipWhy = []; const mine = []
     const names = it.names || []
     for (let i = 0; i < per; i++) for (const side of sides) { yield
       if (k >= n) break
@@ -308,11 +313,17 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
       const onPath = [...paths.values()].find((pp) => G.distToPolyline(pp.pts, x, z) < pp.width / 2 + Math.hypot(w, d) / 2 && pp.S.some((s) => G.distToBox(foot, s.x, s.z) < pp.width / 2 - 0.05))
       const onSlot = mine.find((f) => G.overlapDepth(f, foot) > 0.05)
       const onThing = grid.near(x, z, Math.hypot(w, d) / 2).find((e) => G.overlapDepth(e.f, foot) > 0.05)
-      if (it.avoid_paths !== false && (onPath || onSlot || onThing)) { skipped.push(id); issue('slot_skipped', id, `${Q(id)} skipped: it would sit on ${onPath ? `path ${Q(onPath.id)}` : onSlot ? 'the slot before it' : Q(onThing.tag)}`); k++; continue }
+      if (it.avoid_paths !== false && (onPath || onSlot || onThing)) { skipped.push(id); skipWhy.push([id, onPath ? `path ${Q(onPath.id)}` : onSlot ? 'the slot before it' : Q(onThing.tag)]); k++; continue }
       const name = names.length ? names[k % names.length] : `${piece === 'shop' ? 'Pop-up' : 'Stall'} ${String(k + 1).padStart(2, '0')}`
       placeStructure({ kind: piece, id, w, d, h: it.h, storeys: it.storeys, flags: it.flags, color: it.colors ? it.colors[k % it.colors.length] : undefined, awning: it.awnings ? it.awnings[k % it.awnings.length] : undefined, art: it.sign ? { fascia: { ...it.sign, text: name } } : undefined }, x, z, yaw, { group: it.id, along: p.id, slotS: from + step * (i + 0.5) })
       mine.push(foot); placed++; k++
     }
+    // skipped slots: one issue each, or, past 20 (a long row across busy ground), one for the row that counts them
+    if (skipWhy.length > 20) {
+      const by = new Map(); for (const [, w] of skipWhy) by.set(w, (by.get(w) || 0) + 1)
+      const top = [...by].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([w, n]) => `${n.toLocaleString('en')} on ${w}`).join(', ')
+      issue('slot_skipped', it.id, `${Q(it.id)}: ${skipWhy.length.toLocaleString('en')} slots skipped (${top}${by.size > 5 ? ', …' : ''})`, { ids: skipWhy.slice(0, 200).map(([i]) => i), count: skipWhy.length })
+    } else for (const [id, w] of skipWhy) issue('slot_skipped', id, `${Q(id)} skipped: it would sit on ${w}`)
     items.set(it.id, { id: it.id, kind: it.kind, group: true, it, placed, skipped, wanted: it.n ?? n })
   }
   /** n pieces on a straight line from → to, facing one way (a row of stalls, a shop terrace). */
@@ -549,6 +560,8 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
   }
   for (const it of all) {
     yield; globalThis.__cstage = 'rules: ' + (it.id || it.kind); streamOf(it)
+    const s0 = spots.length
+    try {
     if (it.kind === 'crowd_zone') {
       const poly = G.zonePoly(it.zone), b = G.polyBounds(poly), dens = it.density_max ?? 4, face = it.face ? (Array.isArray(it.face) ? it.face : centreOf(it.face)) : null
       const n = it.n ?? 0; let got = 0
@@ -577,6 +590,7 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
       const key = `walk:${it.id || it.along}`; const wr = items.get(key) || items.set(key, { id: it.id || key, kind: 'walk', placed: 0, wanted: 0 }).get(key); wr.placed += got; wr.wanted += it.n
     }
     if (it.kind === 'seated') for (const t of tablePlaces) for (let s = 0; s < t.seats; s++) { const side = s % 2 ? 1 : -1; spot(t.x + (Math.floor(s / 2) - 0.5) * 0.9, t.z + side * 0.62, side > 0 ? Math.PI : 0, 'seated') }
+    } finally { if (it.id && spots.length > s0) spotsOf.set(it.id, [s0, spots.length]) }
   }
   })()
 
@@ -1044,7 +1058,7 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
     }
   }
   for (let k = 0; k < issues.length; k++) { if ((k & 1023) === 1023) yield; const i = issues[k]; i.msg = cleanText(i.msg); if (i.fix) i.fix = cleanText(i.fix); i.id = String(i.id); if (i.ids) i.ids = i.ids.map((x) => String(x)) }   // ids are data: exactly as written
-  return { parts: P, items, paths, spots, issues, cams, site, trees: treeList, solids: solids0, plan, ms: performance.now() - T0 }
+  return { parts: P, items, paths, spots, spotsOf, issues, cams, site, trees: treeList, solids: solids0, plan, ms: performance.now() - T0 }
 }
 
 /** A camera riding a wheel's gondola, at time t: pos and look are relative to the gondola (wheel.gondola[i]). The
@@ -1135,13 +1149,16 @@ function pinView(plan) {
   let u = 0
   const named = (Array.isArray(plan?.items) ? plan.items : []).map((x) => {
     if (!x || typeof x !== 'object' || Array.isArray(x)) return x
+    if (typeof x.id === 'string' && RESERVED_ID.test(x.id)) return null   // (refused in the real build too: it can't pose as an unnamed pin here)
     if (typeof x.id !== 'string' || !x.id) { const k = u++; if (pinOf(x)) return { ...x, id: UNNAMED(k) } }
     return x
   })
   // (a pinned item keeps its look here: a look change that moves or removes one of its built parts, a wrap that
   // raises the posts, a banner that takes the lamps off, is seen and refused; one that only adds dressing is not)
-  return prepare({ ...plan, items: named }).plan
+  const V = prepareInternal({ ...plan, items: named }).plan; OWN_COPIES.add(V); return V
 }
+// the engine's own copies of a plan (with unnamed pins named), which may use the reserved ids
+const OWN_COPIES = new WeakSet()
 /** What every pinned item is, as built, from one full build without art: for `pinned: true` (and any pinned item
  *  whose kind has no placed record: a path, an area, a generator) every part it makes (its matrix to the millimetre),
  *  the line of a path, the outline of an area and how many it placed; for a list of locks, those parts of its
@@ -1171,6 +1188,8 @@ function* pinPrintsSteps(plan) {
       const L = parts.get(id).sort((x, y) => x - y), rec = C.items.get(id), extra = []
       const path = C.paths.get(id); if (path) extra.push('path ' + path.width + ' ' + path.S.map((q) => `${f(q.x)},${f(q.z)}`).join(';'))
       const zone = rec?.it?.zone; if (zone) extra.push('zone ' + G.zonePoly(zone).map(([x, z]) => `${f(x)},${f(z)}`).join(';') + ` placed ${rec.placed ?? ''}`)
+      // a crowd's people: where each stands and which way it faces, not its mood (a stall added inside a pinned crowd moves them)
+      const sr = C.spotsOf?.get(id); if (sr) { const q = []; for (let i = sr[0]; i < sr[1]; i++) { const p = C.spots[i]; q.push(`${f(p.x)},${f(p.z)},${f(p.face)}`) } extra.push('people ' + fnv(q.join(';'))) }
       out.set(id, { parts: L, extra: fnv(extra.join('|')), absent: !L.length && !extra.length && !C.items.has(id) })
       continue
     }
@@ -1242,6 +1261,7 @@ function* proposalSteps(plan, patch) {
     if (!a0 || typeof a0 !== 'object' || Array.isArray(a0)) { err('proposal_refused', 'add', 'An added item must be an object'); continue }
     let a; try { a = structuredClone(a0) } catch { err('proposal_refused', 'add', 'An added item must be plain data'); continue }
     if (typeof a.id !== 'string' || !a.id || byId0.has(a.id) || newIds.has(a.id)) { err('dup_id', typeof a.id === 'string' && a.id ? a.id : 'add', typeof a.id === 'string' && a.id ? `An item called ${Q(a.id)} already exists: the new one was refused` : 'An added item needs an id'); continue }
+    if (RESERVED_ID.test(a.id)) { err('proposal_refused', a.id, `${Q(a.id)} is a name the engine keeps for unnamed pinned items: the new item was refused; give it another id`); continue }
     if ('pinned' in a) { err('pinned_moved', a.id, `${Q(a.id)}: only a person can pin; it was added unpinned`); delete a.pinned }
     newIds.add(a.id); changes.push({ kind: 'add', item: a })
   }

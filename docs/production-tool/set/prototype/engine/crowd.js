@@ -392,7 +392,7 @@ export function* createCrowdSteps(spots, opts = {}) {
   const ringCam = new THREE.Vector3(Infinity, 0, 0), ringDir = new THREE.Vector3()
   const RING_MOVE = 1, RING_TURN = Math.cos(THREE.MathUtils.degToRad(10))
   const CONE_MARGIN = THREE.MathUtils.degToRad(25) // > RING_TURN, so turning never opens a gap
-  let ringRadius = 0, ringWalkers = false, ringTime = -Infinity
+  let ringRadius = 0, ringWalkers = false, ringTime = -Infinity, packKey = ''
   const dirty = [false, false, false] // levels whose instance buffer must be repacked
   const last = { drawCalls: 0, triangles: 0, shadowDrawCalls: 0, shadowTriangles: 0, visiblePeople: 0, chunks: 0, chunksTotal: chunks.length, lodCounts: { near: 0, mid: 0, far: 0 }, nearRadius: 0, updateMs: 0, repacked: 0 }
 
@@ -503,12 +503,21 @@ export function* createCrowdSteps(spots, opts = {}) {
     }
 
     // c. Choose the ring again if anything changed or the camera moved or turned enough.
+    // (a fresh shot from a camera other than the one the levels were last packed for repacks every level and chooses
+    //  the ring anew: a level left as it was would keep the order the last camera sorted its people in, and people at
+    //  equal depth would draw differently. The same camera again, a still frame, repacks nothing.)
+    let forced = false
+    if (fresh) {
+      const e = m4.elements; let key = ''; for (let k = 0; k < 16; k++) key += Math.round(e[k] * 1e6) + ','
+      if (ringWalkers) key += t
+      if (key !== packKey) { packKey = key; forced = true; dirty[0] = dirty[1] = dirty[2] = true }
+    }
     const moved = camPos.distanceTo(ringCam) > RING_MOVE || camDir.dot(ringDir) < RING_TURN
     const walked = ringWalkers && Math.abs(t - ringTime) > 1
     if (moved || walked || dirty[0] || dirty[1] || dirty[2]) {
       selectRing(camera, o.triBudget - tris, t)
       ringCam.copy(camPos); ringDir.copy(camDir); ringTime = t
-      dirty[0] = dirty[1] = true
+      dirty[0] = dirty[1] = true; if (forced) dirty[2] = true
     }
 
     // d. Repack dirty levels, nearest chunks first (front-to-back helps the depth test).

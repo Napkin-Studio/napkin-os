@@ -60,7 +60,7 @@ export function cleanText(s, max = 600) {
 // anything that reads as a quote mark, in any script
 const QUOTE_LIKE = /[\p{Pi}\p{Pf}"'`´\u02B9-\u02BD\u02C8\u02CA\u02CB\u02DD\u02EE\u05F3\u05F4\u2018-\u201F\u2032-\u2037\u2039\u203A\u275B-\u2760\u2E42\u3003\u301D-\u301F\uFF02\uFF07\u{1F676}-\u{1F678}]/gu
 // (with the small and fullwidth forms of < > and of the backslash, which read as the same marks)
-const OPEN = /[\p{Ps}<\uFF1C\uFE64\u00AB]/gu, CLOSE = /[\p{Pe}>\uFF1E\uFE65\u00BB]/gu, BACKSLASH = /[\\\uFF3C\uFE68\u2216\u29F5\u29F9]/g
+const OPEN = /[\p{Ps}<\uFF1C\uFE64\u00AB]/gu, CLOSE = /[\p{Pe}>\uFF1E\uFE65\u00BB]/gu, BACKSLASH = /[\\\uFF3C\uFE68\u2216\u29F5\u29F9\u2572\u244A\u29F7\u29F8\u20E5\u{1F67D}]/gu
 /** Plan text in a sentence: "text", with nothing inside that can close the quote (every quote-like mark inside is ').
  *  Plain ASCII double quotes: the delimiter every reader and every program recognises. */
 export function quote(s, max = 80) {

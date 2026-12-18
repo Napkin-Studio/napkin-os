@@ -27,19 +27,22 @@ const C = LIMITS.coord
  *  is copied (it becomes TOO_DEEP, which every schema refuses), and a document of more than 4 M values stops there
  *  (TOO_BIG): no input can overflow the stack or hold the page. */
 export const TOO_DEEP = Object.freeze({ tooDeep: true }), TOO_BIG = Object.freeze({ tooBig: true })
-const MAX_DEPTH = 40, MAX_NODES = 4e6, MAX_TOTAL = 2 * MAX_NODES
+// (a list longer than any field allows is refused unread; an entry may hold up to a million values, the whole plan
+//  eight million, and the reader pauses between entries, so a huge input never holds the page)
+const MAX_DEPTH = 40, MAX_NODES = 1e6, MAX_TOTAL = 8e6, MAX_LIST = 200000
 // the plan's lists whose entries are each counted on their own: an item of 4 M values is refused alone, and the site,
 // the cameras and the items after it are read as they are (the whole read still stops at MAX_TOTAL)
 const OWN_BUDGET = new Set(['items', 'cameras', 'camera_paths'])
-export function canon(v0) {
-  let nodes = 0, total = 0
+export function canon(v0) { const g = canonSteps(v0); let r; while (!(r = g.next()).done); return r.value }
+export function* canonSteps(v0) {
+  let nodes = 0, total = 0, since = 0
   const put = (o, k, v) => Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true })
   const top = v0 !== null && typeof v0 === 'object' && !Array.isArray(v0) && [Object.prototype, null].includes(Object.getPrototypeOf(v0))
   const go = (v, d) => {
     if (++nodes > MAX_NODES || ++total > MAX_TOTAL) return TOO_BIG
     if (v === null || typeof v !== 'object') return v
     if (d > MAX_DEPTH) return TOO_DEEP
-    if (Array.isArray(v)) { const a = new Array(v.length); for (let i = 0; i < v.length; i++) a[i] = go(v[i], d + 1); return a }
+    if (Array.isArray(v)) { if (v.length > MAX_LIST) return TOO_BIG; const a = new Array(v.length); for (let i = 0; i < v.length; i++) a[i] = go(v[i], d + 1); return a }
     const proto = Object.getPrototypeOf(v); if (proto !== Object.prototype && proto !== null) return v   // a canvas, an image: as it is
     // plain values (an id, a kind, a number) are read before lists and objects, so when the budget runs out it is
     // on the big field, and the entry's id and kind are still read to name it
@@ -52,7 +55,7 @@ export function canon(v0) {
   const o = {}, keys = Object.keys(v0).sort((a, b) => (OWN_BUDGET.has(a) - OWN_BUDGET.has(b)) || (a < b ? -1 : a > b ? 1 : 0))
   for (const k of keys) {
     const v = v0[k]; nodes = 0
-    if (OWN_BUDGET.has(k) && Array.isArray(v)) { total++; const a = new Array(v.length); for (let i = 0; i < v.length; i++) { nodes = 1; a[i] = go(v[i], 2) } put(o, k, a) }
+    if (OWN_BUDGET.has(k) && Array.isArray(v)) { total++; const a = new Array(v.length); for (let i = 0; i < v.length; i++) { const t0 = total; nodes = 1; a[i] = go(v[i], 2); if ((since += total - t0) > 150000) { since = 0; yield } } put(o, k, a) }
     else put(o, k, go(v, 1))
   }
   // (key order of the copy is the sorted order, as before)
@@ -115,7 +118,8 @@ const face = () => anyOf('south, north, east, west, "path", { toward: [x, z] or 
 const relS = obj({ east_of: ref(), west_of: ref(), north_of: ref(), south_of: ref(), gap_m: num({ lo: 0, hi: 1000, unit: 'm' }) })
 
 // every item may say these
-const META = { id: str(80), kind: str(40), pinned: { t: 'pin' }, note: str(2000), label: str(200), title: str(200), owner: str(200) }
+// (name, label, title, note, owner: a person's words about the item, for the outliner; nothing builds from them)
+const META = { id: str(80), kind: str(40), pinned: { t: 'pin' }, name: str(200), note: str(2000), label: str(200), title: str(200), owner: str(200) }
 // a structure is placed by at (or on, attach, hang, rel) and turned by yaw or face
 const PLACE = { at: pair(), yaw: angle(), face: face(), on: ref(), attach: ref(), hang: ref(), rel: relS, x_off: coord(), inside: ref(), overlap_ok: bool(), on_path_ok: bool(), tint: color(), closed: bool(), boarding: pair(), entrance: bool(), inward: num({ lo: -1, hi: 1 }) }
 const truss = () => num({ lo: 0.2, hi: 2, unit: 'm' })   // a truss section: a real one is 0.3–0.6 m
@@ -126,7 +130,7 @@ const S = {
   stall: { w: size(), d: size(), h: size(), color: color(), flags: bool(), art: artOf('fascia') },
   shop: { w: size(), d: size(), h: size(), storeys: count(8, 1), color: color(), awning: color(), flags: bool(), art: artOf('fascia') },
   toilet_block: { n: count(500, 1), w: size(), d: size(), h: size() },
-  tent: { w: size(), d: size(), h: size(), color: color(), openings: list(anyOf('a side name (south, north, east, west, front, back, left or right) or { face, from, to }', en('south', 'north', 'east', 'west', 'front', 'back', 'left', 'right'), obj({ face: en('south', 'north', 'east', 'west', 'front', 'back', 'left', 'right'), side: en('south', 'north', 'east', 'west', 'front', 'back', 'left', 'right'), from: num({ lo: -1000, hi: 1000 }), to: num({ lo: -1000, hi: 1000 }), w: size(), at: coord() })), 16) },
+  tent: { w: size(), d: size(), h: size(), color: color(), openings: list(anyOf('a side name (south, north, east, west, front, back, left or right) or { face, from, to }', en('south', 'north', 'east', 'west', 'front', 'back', 'left', 'right'), obj({ face: en('south', 'north', 'east', 'west', 'front', 'back', 'left', 'right'), side: en('south', 'north', 'east', 'west', 'front', 'back', 'left', 'right'), from: num({ lo: -1000, hi: 1000 }), to: num({ lo: -1000, hi: 1000 }), w: size(), at: coord() }, { need: (o) => o.face != null || o.side != null ? null : 'needs face (which wall it is in)' })), 16) },
   led_wall: { w: size(), h: size(), lift: num({ lo: 0, hi: 200, unit: 'm' }), thick: size(5), art: artOf('face') },
   banner: { w: size(), h: size(), lift: num({ lo: 0, hi: 200, unit: 'm' }), d: size(), art: artOf('face') },
   deck: { w: size(), d: size(), h: size(20) },
@@ -306,10 +310,18 @@ const MOVE = obj({ name: str(80), keys: { t: 'keys' }, note: str(2000), camera: 
 const TOP = new Set(['name', 'version', 'site', 'items', 'cameras', 'camera_paths', 'title', 'note', 'style'])
 
 /** Check and tidy a whole plan. Returns { plan, issues } — plan is a canonical copy with bad items removed. */
-export function prepare(raw) {
+// ids of the form unnamed[k] are the engine's own names for unnamed pinned items while pins are checked: a plan or
+// a proposal can't use one, so nothing can pose as such a pin. (the engine's own copy is
+// prepared with internal: true, which lets them through.)
+export const RESERVED_ID = /^unnamed\[\d+\]$/
+const drain = (g) => { let r; while (!(r = g.next()).done); return r.value }
+export function prepareInternal(raw) { return drain(prepareSteps(raw, { internal: true })) }
+export function prepare(raw) { return drain(prepareSteps(raw)) }
+/** prepare a step at a time (compile runs it so: no task holds the page however big the plan) */
+export function* prepareSteps(raw, { internal = false } = {}) {
   const issues = []; const err = (check, id, msg, fix) => issues.push({ check, id, msg, level: 'error', ...(fix ? { fix } : {}) })
   const isObj = raw && typeof raw === 'object' && !Array.isArray(raw)
-  const plan = canon(isObj ? raw : {})
+  const plan = yield* canonSteps(isObj ? raw : {})
   if (!isObj) err('invalid_site', 'site', `The plan must be an object with a site and items; got ${fmt(raw)}`, 'Send a plan')
   for (const k of Object.keys(plan)) if (!TOP.has(k)) issues.push({ check: 'invalid_field', id: k, level: 'warn', msg: `The plan has a field ${P(k)} that nothing reads${didYouMean(k, [...TOP])}: it is ignored` })
   if (plan.version != null && !(Number.isInteger(plan.version) && plan.version >= 0)) { err('invalid_number', 'version', `version = ${fmt(plan.version)} must be a whole number`); delete plan.version }
@@ -326,12 +338,14 @@ export function prepare(raw) {
   plan.site.use = ['outdoor', 'stand'].includes(s.use) ? s.use : Math.max(plan.site.w, plan.site.d) <= 30 ? 'stand' : 'outdoor'
   for (const k of Object.keys(s)) if (!['w', 'd', 'use'].includes(k)) issues.push({ check: 'invalid_field', id: 'site', level: 'warn', msg: `The site has a field ${P(k)} that nothing reads: it is ignored` })
   // items
-  const items = [], refsOf = new Map()
+  const items = [], refsOf = new Map(); let nItem = 0
   if (plan.items != null && !Array.isArray(plan.items)) err('invalid_number', 'items', 'items must be a list')
   for (const it of Array.isArray(plan.items) ? plan.items : []) {
     if (!it || typeof it !== 'object' || Array.isArray(it)) { err('invalid_number', 'item', `An item must be an object; got ${fmt(it)}`); continue }
     if (it.id != null && typeof it.id !== 'string') { err('invalid_number', 'item', `id ${fmt(it.id)} must be text`); continue }
+    if ((++nItem & 63) === 0) yield
     const r = checkItem(it), id = it.id || String(it.kind).slice(0, 40)
+    if (!internal && typeof it.id === 'string' && RESERVED_ID.test(it.id)) { err('invalid_field', id, `${quote(id)}: this id is kept for the engine (it names unnamed pinned items while pins are checked). It is left out`, 'Choose another id'); continue }
     if (r.problem) {
       const p = r.problem
       err(p.check, id, `${quote(id)}: ${p.msg}. It is left out`, p.check === 'invalid_field' ? 'Remove or rename that field' : 'Fix that field')
