@@ -41,7 +41,11 @@ export function canon(v0) {
     if (d > MAX_DEPTH) return TOO_DEEP
     if (Array.isArray(v)) { const a = new Array(v.length); for (let i = 0; i < v.length; i++) a[i] = go(v[i], d + 1); return a }
     const proto = Object.getPrototypeOf(v); if (proto !== Object.prototype && proto !== null) return v   // a canvas, an image: as it is
-    const o = {}; for (const k of Object.keys(v).sort()) put(o, k, go(v[k], d + 1)); return o
+    // plain values (an id, a kind, a number) are read before lists and objects, so when the budget runs out it is
+    // on the big field, and the entry's id and kind are still read to name it
+    const ks = Object.keys(v).sort(), small = ks.filter((k) => v[k] === null || typeof v[k] !== 'object'), rest = ks.filter((k) => v[k] !== null && typeof v[k] === 'object')
+    const t = {}; for (const k of small) t[k] = go(v[k], d + 1); for (const k of rest) t[k] = go(v[k], d + 1)
+    const o = {}; for (const k of ks) put(o, k, t[k]); return o
   }
   if (!top) return go(v0, 0)
   // the document: the site and small fields first, then each list entry with a budget of its own
@@ -122,7 +126,7 @@ const S = {
   stall: { w: size(), d: size(), h: size(), color: color(), flags: bool(), art: artOf('fascia') },
   shop: { w: size(), d: size(), h: size(), storeys: count(8, 1), color: color(), awning: color(), flags: bool(), art: artOf('fascia') },
   toilet_block: { n: count(500, 1), w: size(), d: size(), h: size() },
-  tent: { w: size(), d: size(), h: size(), color: color(), openings: list(anyOf('a side name or { face, from, to }', str(40), obj({ face: en('south', 'north', 'east', 'west', 'front', 'back', 'left', 'right'), side: str(20), from: num({ lo: -1000, hi: 1000 }), to: num({ lo: -1000, hi: 1000 }), w: size(), at: coord() })), 16) },
+  tent: { w: size(), d: size(), h: size(), color: color(), openings: list(anyOf('a side name (south, north, east, west, front, back, left or right) or { face, from, to }', en('south', 'north', 'east', 'west', 'front', 'back', 'left', 'right'), obj({ face: en('south', 'north', 'east', 'west', 'front', 'back', 'left', 'right'), side: en('south', 'north', 'east', 'west', 'front', 'back', 'left', 'right'), from: num({ lo: -1000, hi: 1000 }), to: num({ lo: -1000, hi: 1000 }), w: size(), at: coord() })), 16) },
   led_wall: { w: size(), h: size(), lift: num({ lo: 0, hi: 200, unit: 'm' }), thick: size(5), art: artOf('face') },
   banner: { w: size(), h: size(), lift: num({ lo: 0, hi: 200, unit: 'm' }), d: size(), art: artOf('face') },
   deck: { w: size(), d: size(), h: size(20) },

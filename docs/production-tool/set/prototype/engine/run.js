@@ -74,7 +74,7 @@ async function runPlan0(plan, { mode = 'full', images = {}, crowdOpts = {} } = {
   for (const [id, src] of overridesSince(seq0)) { const r = atlas.replace(id, src, { record: false }); if (r?.pending) await r.done }
   const budgets = await budgetAll(C, stale); if (!budgets) return dropped()
   for (const b of budgets) C.issues.push(b)
-  for (const i of C.issues) { i.msg = cleanText(i.msg); if (i.fix) i.fix = cleanText(i.fix); i.id = cleanText(String(i.id), 80) }
+  for (const i of C.issues) { i.msg = cleanText(i.msg); if (i.fix) i.fix = cleanText(i.fix); i.id = String(i.id) }   // (ids are data, kept exactly as written: only the text is cleaned)
   const counts = {}; for (const r of C.items.values()) counts[r.kind] = (counts[r.kind] || 0) + 1
   return { name: typeof plan?.name === 'string' ? cleanText(plan.name, 80) : null, buildMs: Math.round(buildMs), compileMs: Math.round(tc - t0), passes, people: C.spots.length, parts: C.parts.list.length, batches: L.batches, atlas: atlas.stats(), census: S.census(), counts, issues: C.issues, cams: C.cams.map((c) => c.name) }
 }

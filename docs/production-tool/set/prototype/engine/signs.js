@@ -18,12 +18,20 @@ const dims = (src) => src.__srcPx || srcSize(src)
  *  surface of that item showing that picture shows the new art, on screen at once and in every later build, whether
  *  or not it shared the replaced surface's cell (so a rebuild shows what was on screen, and a cache of the old picture
  *  can't bring it back), until the plan links other art there. A surface with no image key is a picture of its own.
- *  { src, id: the surface replaced, seq }: seq orders the swaps (the newest wins), so a build that was running when
- *  one happened can apply it afterwards. */
+ *  { src, small, ready, id: the surface replaced, seq }: seq orders the swaps (the newest wins), so a build that was
+ *  running when one happened can apply it afterwards. A file too big to draw in one go is kept with its shrunk copy
+ *  (small, made once by the replace; ready resolves when it is there): builds draw the copy, as the live swap did. */
 const OVERRIDES = new Map(); let SEQ = 0
-const swapKey = (who, key) => JSON.stringify(key != null ? [String(who).split(/[.[/]/)[0], key] : ['', String(who)])
+/** The item a surface belongs to. Surface ids are made in plan.js: `${item}.${slot}`, `${item}.tile${i}`,
+ *  `${item}.wrap${n}`, `${item}.art`, `${item}/${k}.${slot}` (a row's k-th piece: the row is the item) and
+ *  `${item}[${i}]` (a pole row's i-th banner). An item id never has '.', '/' or '#' but may have '[' and ']'
+ *  (validate.js ID), so the item is everything before the first '.' or '/', and only a banner's own `[i]` (the one
+ *  suffix with neither) is taken off the end: "wall[2].face" is item "wall[2]", never "wall". */
+export const itemOf = (sid) => { const s = String(sid), k = s.search(/[./]/); return k >= 0 ? s.slice(0, k) : s.replace(/\[\d+\]$/, '') }
+/** A swap's key: the item (exactly) and the picture key; a surface with no picture key is keyed by its own id. */
+const swapKey = (item, sid, key) => JSON.stringify(key != null ? [String(item), key] : ['', String(sid)])
 export const artSeq = () => SEQ
-export const overridesSince = (seq) => [...OVERRIDES.values()].filter((o) => o.seq > seq).sort((a, b) => a.seq - b.seq).map((o) => [o.id, o.src])
+export const overridesSince = (seq) => [...OVERRIDES.values()].filter((o) => o.seq > seq).sort((a, b) => a.seq - b.seq).map((o) => [o.id, o.small || o.src])
 export function clearOverrides() { OVERRIDES.clear() }
 
 export class Atlas {
@@ -171,32 +179,48 @@ export class Atlas {
 
   /** An image (canvas or loaded image) on a w × h metre surface. fit: cover | contain | stretch. safe: the share of
    *  the art's width and height that must stay visible (logos: 0.9). */
-  image(id, src, w, h, { fit = 'cover', safe = 0.9, bg = '#111111', key, owner } = {}) {
-    const who = owner || id, sk = swapKey(who, key)
-    const ov = OVERRIDES.get(sk); if (ov) src = ov.src
+  image(id, src, w, h, { fit = 'cover', safe = 0.9, bg = '#111111', key, owner, item } = {}) {
+    // who: the name the surface answers to (issues, replace). The swap key and the shared cell are per item, the
+    // item exactly as written (given, or read from the surface id): replacing one item's art never changes another's
+    const who = owner || id, it = item != null ? String(item) : itemOf(id), sk = swapKey(it, id, key)
+    // A swapped picture is drawn into the cell the plan's own file gets, exactly as the live swap drew it (a live
+    // swap can't move or grow a cell: the surfaces' texture rectangles are fixed when the set is built). So every
+    // cell, the page layout and so every frame are the same live and after a rebuild. A file too big to draw in one
+    // go is drawn from its shrunk copy; if the copy isn't made yet, the plan's file is drawn now and the copy is
+    // swapped in when it is ready.
+    const ov = OVERRIDES.get(sk); let art = src
+    if (ov) {
+      if (ov.small) art = ov.small
+      else if (!tooBig(ov.src)) art = ov.src
+      else ov.ready?.then(() => { if (ov.small && OVERRIDES.get(sk) === ov && !this.disposed) this.replace(id, ov.small, { record: false }) })
+    }
     // the same picture on the same item's surfaces (a fence's panels, a row's banners) shares one cell; two items
     // never share, so replacing one item's art never changes another's
-    const item = String(who).split(/[.[/]/)[0]
-    const ck = key && JSON.stringify([item, key, w.toFixed(2), h.toFixed(2), fit, this.boost[who] || 1, ...(ov ? [ov.seq] : [])]); if (ck && this.cache.has(ck)) { const r = this.cache.get(ck); const e = this.byId.get(r.id); if (e) { this.byId.set(who, e); this.byId.set(id, e) } return r }
+    const ck = key && JSON.stringify([it, key, w.toFixed(2), h.toFixed(2), fit, this.boost[who] || 1, ...(art !== src ? [ov.seq] : [])]); if (ck && this.cache.has(ck)) { const r = this.cache.get(ck); const e = this.byId.get(r.id); if (e) { this.byId.set(who, e); this.byId.set(id, e) } return r }
     // the art is drawn into the cell at the surface's pixels per metre: a huge source is scaled down here, so
-    // what reaches the GPU is what the surface needs, never the source's size. And never more than the source has:
-    // blowing a small file up costs memory and adds nothing.
-    const ppm = this._ppm(who, w, h), want = [w * ppm, h * ppm]
-    const bad = unreadable(src)
+    // what reaches the GPU is what the surface needs, never the source's size. And never more than the plan's file
+    // has: blowing a small file up costs memory and adds nothing.
+    const ppm = this._ppm(who, w, h), want = [w * ppm, h * ppm], size = this._cellSize(src, want, fit)
+    const bad = unreadable(art)
     if (bad) {
       // no picture: the surface shows its background, and the issue names the surface and the file
-      const cell = this._alloc(Math.min(want[0], 64), Math.min(want[1], 64)), c = this.canvases[cell.p].getContext('2d')
+      const cell = this._alloc(size[0], size[1]), c = this.canvases[cell.p].getContext('2d')
       c.fillStyle = bg; c.fillRect(cell.x - cell.pad, cell.y - cell.pad, cell.w + 2 * cell.pad, cell.h + 2 * cell.pad)
       this.issues.push({ check: 'artwork_unreadable', id: who, msg: `The art${key ? ' ' + quote(key, 40) : ''} for ${quote(who, 60)} can't be drawn: ${bad}. The surface shows its background colour`, fix: 'Link a picture file that opens', level: 'error' })
       this.pages[cell.p].needsUpdate = true; this.cells++
-      const r = { ...this._rect(cell), srcPx: [0, 0], id: who, want: want.map(Math.round) }; this.byId.set(who, { cell, r, w, h, fit, safe, bg, key: key ?? null, sk }); this.byId.set(id, this.byId.get(who)); return r
+      const r = { ...this._rect(cell), srcPx: [0, 0], id: who, want: want.map(Math.round) }; this.byId.set(who, { cell, r, w, h, fit, safe, bg, key: key ?? null, sk, want }); this.byId.set(id, this.byId.get(who)); return r
     }
-    const up = this._upscale(src, want[0], want[1], fit)
-    const cell = this._alloc(up > 1 ? want[0] / up : want[0], up > 1 ? want[1] / up : want[1])
-    this._checks(who, src, w, h, fit, want)
-    this._draw(cell, src, w, h, fit, safe, bg, who)
+    const cell = this._alloc(size[0], size[1])
+    this._checks(who, art, w, h, fit, want)
+    this._draw(cell, art, w, h, fit, safe, bg, who)
     this.pages[cell.p].needsUpdate = true; this.cells++; this.uploadPx += cell.w * cell.h
-    const r = { ...this._rect(cell), srcPx: dims(src), id: who, want: want.map(Math.round) }; if (ck) this.cache.set(ck, r); this.byId.set(who, { cell, r, w, h, fit, safe, bg, key: key ?? null, sk }); this.byId.set(id, this.byId.get(who)); return r
+    const r = { ...this._rect(cell), srcPx: dims(art), id: who, want: want.map(Math.round) }; if (ck) this.cache.set(ck, r); this.byId.set(who, { cell, r, w, h, fit, safe, bg, key: key ?? null, sk, want }); this.byId.set(id, this.byId.get(who)); return r
+  }
+  /** The cell a surface gets for the plan's file: what the surface wants, but never blown up past the file (a file
+   *  that can't be read gets a small cell of its background). A swap draws into this same cell. */
+  _cellSize(src, want, fit) {
+    if (unreadable(src)) return [Math.min(want[0], 64), Math.min(want[1], 64)]
+    const up = this._upscale(src, want[0], want[1], fit); return up > 1 ? [want[0] / up, want[1] / up] : want
   }
   /** How much the source would be blown up to fill want-px with this fit (1 = not at all). */
   _upscale(src, ww, wh, fit) { const [sw, sh] = dims(src), sx = ww / sw, sy = wh / sh; return Math.max(1, fit === 'contain' ? Math.min(sx, sy) : fit === 'stretch' ? Math.max(sx, sy) : fit === 'tile' ? sy : Math.max(sx, sy)) }
@@ -218,6 +242,7 @@ export class Atlas {
   }
   _draw0(c, cell, src, w, h, fit, safe, bg, who) {
     const [sw, sh] = srcSize(src), ia = sw / sh, sa = w / h
+    c.clearRect(cell.x - cell.pad, cell.y - cell.pad, cell.w + 2 * cell.pad, cell.h + 2 * cell.pad)   // a redrawn cell starts clean, as in a new page
     c.fillStyle = bg; c.fillRect(cell.x - cell.pad, cell.y - cell.pad, cell.w + 2 * cell.pad, cell.h + 2 * cell.pad)
     c.imageSmoothingQuality = 'high'
     if (fit === 'stretch') {
@@ -249,22 +274,27 @@ export class Atlas {
     const e = this.byId.get(id); if (!e || !e.w) return false
     const bad = unreadable(src)
     if (bad) return { ok: false, issues: [{ check: 'artwork_unreadable', id, msg: `The new art for ${quote(id, 60)} can't be drawn: ${bad}. The old art stays`, level: 'error' }] }
-    const sk = e.sk ?? swapKey(e.r.id, e.key)
-    if (record) OVERRIDES.set(sk, { src, id, seq: ++SEQ })
+    const sk = e.sk ?? swapKey(itemOf(e.r.id), e.r.id, e.key)
+    let ov = null; if (record) OVERRIDES.set(sk, ov = { src, small: null, ready: null, id, seq: ++SEQ })
     const tickets = (this.tickets ||= new Map()), ticket = (tickets.get(sk) || 0) + 1; tickets.set(sk, ticket)
     const cells = new Set([e]); for (const x of this.byId.values()) if (x.w && x.sk === sk) cells.add(x)
     const put = (img) => {
-      // the same checks as a first link: a new file can be smaller, empty, or a different shape
+      // the same checks as a first link: a new file can be smaller, empty, or a different shape. The art goes into
+      // the cells the plan's file got (a rebuild draws it into the same cells: see image())
       const before = this.issues.length
       for (const x of cells) {
         const xid = x === e ? id : x.r.id
-        this._checks(xid, img, x.w, x.h, x.fit, x.r.want || x.r.px)
+        this._checks(xid, img, x.w, x.h, x.fit, x.want || x.r.want || x.r.px)
         this._draw(x.cell, img, x.w, x.h, x.fit, x.safe, x.bg, xid); this._live(x.cell.p, x.cell); x.r.srcPx = dims(img)
       }
       return { ok: true, issues: this.issues.slice(before) }
     }
     if (!tooBig(src)) return put(src)
-    const done = shrinkOne(src).then((img) => { return ticket === tickets.get(sk) ? put(img) : { ok: false, superseded: true, issues: [] } },
+    // the shrunk copy is what the surface shows, and what every later build draws (never the file itself: drawing
+    // a 9000 px file in one go blocks the page)
+    const shrink = shrinkOne(src)
+    if (ov) ov.ready = shrink.then((img) => { ov.small = img }, () => { if (OVERRIDES.get(sk) === ov) OVERRIDES.delete(sk) })
+    const done = shrink.then((img) => { return ticket === tickets.get(sk) ? put(img) : { ok: false, superseded: true, issues: [] } },
       (err) => ({ ok: false, issues: [{ check: 'artwork_unreadable', id, msg: `The new art for ${quote(id)} could not be read: it was not applied`, level: 'error' }] }))
     return { ok: true, pending: true, issues: [], done }
   }
@@ -273,7 +303,7 @@ export class Atlas {
    *  is uploaded whole at the next frame. */
   _live(p, cell) { const t = this.pages[p]; if (cell && t.__bandUploaded && this.onLive) { this.onLive(p, cell); return } if (t.image !== this.canvases[p]) { t.image?.close?.(); t.image = this.canvases[p]; t.flipY = true } t.needsUpdate = true }
   /** Free the GPU textures and bitmaps of this atlas (when its set is replaced). */
-  dispose() { for (const t of this.pages) { t.image?.close?.(); t.dispose() } }
+  dispose() { this.disposed = true; for (const t of this.pages) { t.image?.close?.(); t.dispose() } }
   stats() { return { pages: this.pages.length, cells: this.cells, mb: +(this.pages.length * PAGE * PAGE * 4 * 1.33 / 1048576).toFixed(1), uploadPx: this.uploadPx } }
 }
 

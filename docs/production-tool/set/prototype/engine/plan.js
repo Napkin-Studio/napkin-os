@@ -205,19 +205,37 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
     if (P.list.length > (pinKeep.has(it.id) ? MAX_PARTS_PINNED : MAX_PARTS)) { issue('too_many', it.id, `${Q(it.id)} is left out: the set already has ${P.list.length.toLocaleString('en')} parts (most is ${MAX_PARTS.toLocaleString('en')})`, { fix: 'Fewer or simpler items' }); continue }
     const missing = hostIds(it).find((h) => !byId.has(h)); if (missing) { issue('unknown_ref', it.id, `${Q(it.id)} is placed relative to ${Q(missing)}, which is not in the plan`); continue }
     for (const h of hostIds(it)) allow(it.id, h)
+    // a host must be a structure that stands somewhere (a stage, deck, tent, wall…). A fence, row or grid is many
+    // pieces with no one place: it can't carry, hold or place another item. Said, and only this item is left out.
     if (K.STRUCTURES[it.kind]) {
+      const fields = [['on', it.on], ['attach', it.attach], ['hang', it.hang], ...(it.rel ? REL_DIRS.map((d) => [`rel.${d}`, it.rel[d]]) : [])].filter(([, v]) => typeof v === 'string')
+      const bad = fields.map(([f, v]) => [f, v, items.get(v.split('.')[0])]).find(([, , r]) => !r || !r.pos || !r.info || !r.foots?.length)
+      if (bad) {
+        const [f, v, r] = bad, k = byId.get(v.split('.')[0])?.kind
+        issue('unknown_ref', it.id, r || !k || K.STRUCTURES[k] ? `${Q(it.id)}: ${f} names ${Q(v)}, which was left out, so ${Q(it.id)} can't be placed` : `${Q(it.id)}: ${f} names ${Q(v)}, a ${k}: a ${k} is many pieces with no one place, so it can't ${f === 'on' ? 'carry' : f === 'hang' ? 'hold up' : f === 'attach' ? 'hold' : 'place'} another item`, { ids: [it.id, v.split('.')[0]], field: f, fix: f.startsWith('rel') ? 'Place it with at, or relative to a structure' : 'Give it its own at, or put it on a structure' })
+        continue
+      }
+    }
+    if (K.STRUCTURES[it.kind]) {
+      const k0 = P.mark(), had0 = new Set(items.keys())
+      try {
       let at = it.at, yaw = null, y0 = 0
       if (it.on) { const hr = items.get(hostId(it)); if (hr) { y0 = hr.y0 + hr.h; if (!at) { at = [hr.pos.x, hr.pos.z]; yaw = hr.pos.yaw } } }
       else if (!at && (it.attach || it.hang)) { const a = anchorOf(it.attach || it.hang); if (a) { const [ox, oz] = G.rot(it.x_off || 0, 0, a.yaw); at = [a.x + ox, a.z + oz]; yaw = a.yaw; if (it.hang) y0 = a.y; else if (it.kind === 'led_wall' && it.lift == null) it.lift = a.host.info.anchors?.front?.y ?? 0 } }
       else if (!at && it.rel) {
         // each direction sets one axis (east/west → x, north/south → z); an axis no direction sets comes from the first host
-        const gap = it.rel.gap_m ?? 2, dry = K.STRUCTURES[it.kind](new Parts(), it, null).foots[0]; let x = null, z = null, first = null
+        const gap = it.rel.gap_m ?? 2, dry = K.STRUCTURES[it.kind](new Parts(), it, null).foots?.[0] ?? { hw: 0, hd: 0 }; let x = null, z = null, first = null
         for (const dir of REL_DIRS) { const ref = it.rel[dir]; if (typeof ref !== 'string') continue; const t = items.get(ref.split('.')[0]); if (!t?.foots?.length) continue; first ||= t; const tb = t.foots.map(G.footBounds).reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])])
           if (dir === 'east_of') x = tb[2] + gap + dry.hw; if (dir === 'west_of') x = tb[0] - gap - dry.hw; if (dir === 'south_of') z = tb[3] + gap + dry.hd; if (dir === 'north_of') z = tb[1] - gap - dry.hd }
         if (first) at = [x ?? first.pos.x, z ?? first.pos.z]
       }
       if (!at) { issue('invalid_size', it.id, `${Q(it.id)} has no position`, { fix: 'Place it' }); continue }
       placeStructure(it, at[0], at[1], yaw ?? resolveYaw(it, at[0], at[1]), { y0 })
+      } catch (e) {
+        // whatever goes wrong placing one structure leaves out that structure alone
+        P.undo(k0); for (const key of [...items.keys()]) if (!had0.has(key)) items.delete(key)
+        issue('build_failed', it.id, `${Q(it.id)} is left out: it could not be placed (${Q(String(e?.message ?? e), 120)})`, { fix: 'Check how it is placed' })
+      }
     } else {
       const k = P.mark(), had = new Set(items.keys()); genLimit = P.list.length + GEN_PARTS; P.limit = genLimit; P.base = P.list.length
       try {
@@ -356,6 +374,10 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
     if (!r) { issue('unknown_ref', it.id, `${Q(it.id)}: the gap for ${Q(g.item)} is not made: ${byId.has(g.item) ? 'it was left out' : 'it is not in the plan'}`, { ids: [it.id, g.item], fix: 'Fix that item, or give the gap as { at, width }' }); return null }
     if (!r.opening) { issue('invalid_field', it.id, `${Q(it.id)}: the gap for ${Q(g.item)} is not made: a ${r.kind ?? 'thing'} has no opening to line up with (gates and arches do)`, { ids: [it.id, g.item], level: 'warn', fix: 'Give the gap as { at, width }' }); return null }
     const o = r.opening, ext = Math.max(0, ...(r.foots || []).flatMap((f) => G.corners(f).map(([cx, cz]) => Math.hypot(cx - o.x, cz - o.z))))
+    // the gate must stand on the fence's line: a gap cut where the fence isn't would be a gap in nothing
+    const pts = Array.isArray(it.points) ? it.points : [], segs = pts.length < 2 ? [] : pts.slice(1).map((b, i) => [pts[i], b]).concat(it.loop && pts.length > 2 ? [[pts[pts.length - 1], pts[0]]] : [])
+    const off = Math.min(Infinity, ...segs.map(([a, b]) => { const ax = a[0], az = a[1], dx = b[0] - ax, dz = b[1] - az, L2 = dx * dx + dz * dz || 1, u = Math.max(0, Math.min(1, ((o.x - ax) * dx + (o.z - az) * dz) / L2)); return Math.hypot(o.x - ax - u * dx, o.z - az - u * dz) }))
+    if (off > Math.max(1, o.width / 2)) { issue('invalid_field', it.id, `${Q(it.id)}: the gap for ${Q(g.item)} is not made: ${Q(g.item)} stands ${off.toFixed(1)} m off the fence's line`, { ids: [it.id, g.item], field: 'gaps', level: 'warn', fix: `Move ${Q(g.item)} onto the fence's line, or give the gap as { at, width }` }); return null }
     return { at: [o.x, o.z], width: Math.max(o.width + 2, 2 * (ext + 0.3)) } })() : g).filter(Boolean) }
   /** Banners hung along fences, every so many metres. */
   function* bannerRow(it) {
@@ -464,6 +486,9 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
       if (grid.hit(x, z, it.keep_clear ?? 3) || own.hit(x, z, it.keep_clear ?? 3) || onPath(x, z, 2) || inCamCone(x, z, 14)) continue
       putTree(x, z, 5 + R() * 3); placed++
     }
+    // (a scatter that runs out of room says so: it isn't silently smaller than asked)
+    const want = it.n ?? 100
+    if (placed < want) issue('rule_unsatisfiable', it.id || 'trees', `${Q(it.id || 'trees')}: ${placed.toLocaleString('en')} of ${want.toLocaleString('en')} trees placed; there was no room left for the rest (each keeps ${it.keep_clear ?? 3} m clear of things, paths and cameras' views)`, { placed, want, level: placed < want * 0.9 ? 'warn' : 'info', fix: 'Ask for fewer, give them a bigger area, or a smaller keep_clear' })
   }
   for (const f of treeFoots) grid.add(f, 'tree')
   const tablePlaces = []
@@ -716,8 +741,13 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
   const laneNeed = onStand ? `an aisle on a stand needs ${STAND_AISLE} m (site.use is ${Q(site.use)})` : `an emergency lane needs ${FIRE_LANE} m`
   const LX = [], LZ = [], LA = [], LG = [], LP = []; let nLane = 0
   // 2D ray against a footprint: the distance along (dx, dz) to where it enters f, or Infinity
+  // (a ray that starts inside a footprint returns -1: if that is what the unit stands on or in, a deck, a raised
+  // floor, a tent, or its own on / inside host, it is not a side of a lane and is passed over, so rows on a deck or
+  // in a tent are measured against each other as on the ground; anything else touching or overlapping it closes
+  // the lane there, as before)
   const ray2 = (ox, oz, dx, dz, f) => {
     const [lx, lz] = G.toLocal(f, ox, oz), [vx, vz] = G.rot(dx, dz, -f.yaw); let t0 = 0, t1 = Infinity
+    if (Math.abs(lx) < f.hw && Math.abs(lz) < f.hd) return -1
     for (const [p, v, h] of [[lx, vx, f.hw], [lz, vz, f.hd]]) {
       if (Math.abs(v) < 1e-9) { if (p < -h || p > h) return Infinity; continue }
       let u0 = (-h - p) / v, u1 = (h - p) / v; if (u0 > u1) [u0, u1] = [u1, u0]; t0 = Math.max(t0, u0); t1 = Math.min(t1, u1); if (t0 > t1) return Infinity
@@ -725,6 +755,9 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
     return t0
   }
   const EDGES = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+  const FLOORS = new Set(['deck', 'tent'])
+  const hostsOf = (r) => { const it = r.it || {}, u = items.get(unitOf(r))?.it || {}; return [it.on, it.inside, u.on, u.inside] }
+  const floorOf = (a, b) => FLOORS.has(b.kind) || hostsOf(a).includes(b.id)
   // Units with a front (where people stand): the gap behind two of them back to back is a service gap, not a lane
   const FRONTED = new Set(['stall', 'shop', 'stage', 'toilet_block'])
   const backOf = (r, dx, dz) => FRONTED.has(r.kind) && Math.sin(r.pos.yaw) * dx + Math.cos(r.pos.yaw) * dz < -0.7
@@ -746,7 +779,7 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
           const px = fa.cx + ox + wx * 0.01, pz = fa.cz + oz + wz * 0.01
           if ((laneWork += cand.length + 4) > 6000) { laneWork = 0; yield }
           let best = Infinity, who = null
-          for (const c of cand) { const t = ray2(px, pz, wx, wz, c.f); if (t < best) { best = t; who = c.b } }
+          for (const c of cand) { let t = ray2(px, pz, wx, wz, c.f); if (t < 0) { if (floorOf(a, c.b)) continue; t = 0 } if (t < best) { best = t; who = c.b } }
           if (!(best > 0.3 && best < LANE)) continue
           const b = who, ua = unitOf(a), ub = unitOf(b); if (ok(a.id, b.id) || ok(ua, ub)) continue
           // Every gap between two units is measured the same way, the pieces of one row included: the same layout
@@ -762,8 +795,8 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
       }
     }
   }
-  // Samples join into one lane when they are neighbours on it: their directions within 20°, each within 0.5 m of
-  // the other's line, and less than a lane's width apart along it. Chained, that follows a straight line (as a grid's
+  // Samples join into one lane when they are neighbours on it: their directions within 40°, within 0.5 m of the
+  // line square to their mean direction, and less than a lane's width apart along it. Chained, that follows a straight line (as a grid's
   // aisle) and a curve alike (a street bent round a circle: each stall faces its own way, but its neighbour's lane
   // runs on from its own), so the same street is measured the same whatever its shape. A run is as long as the
   // farthest two of its samples are apart.
@@ -771,16 +804,19 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
   for (let i = 0; i < nS; i++) par[i] = i
   const find = (i) => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i] } return i }
   const laneKey = (x, z) => (x + 32768) * 65536 + (z + 32768), LH = new Map(); for (let i = 0; i < nS; i++) { const k = laneKey(Math.floor(LX[i] / SC2), Math.floor(LZ[i] / SC2)); let c = LH.get(k); if (!c) LH.set(k, c = []); c.push(i) }
-  const DA = 20 * Math.PI / 180
+  const DA = 40 * Math.PI / 180, DX = 0.5   // (40°: a street round a 14 m circle turns about 27° from stall to stall)
   for (let i = 0; i < nS; i++) {
-    const cx = Math.floor(LX[i] / SC2), cz = Math.floor(LZ[i] / SC2), ti = [-Math.sin(LA[i]), Math.cos(LA[i])]
+    const cx = Math.floor(LX[i] / SC2), cz = Math.floor(LZ[i] / SC2)
     for (let gx = cx - 1; gx <= cx + 1; gx++) for (let gz = cz - 1; gz <= cz + 1; gz++) for (const j of LH.get(laneKey(gx, gz)) || []) {
       if (j <= i) continue
       if ((laneWork += 1) > 20000) { laneWork = 0; yield }
       let da = Math.abs(LA[i] - LA[j]); if (da > Math.PI / 2) da = Math.PI - da; if (da > DA) continue
-      const dx = LX[j] - LX[i], dz = LZ[j] - LZ[i], tj = [-Math.sin(LA[j]), Math.cos(LA[j])]
-      if (Math.abs(dx * ti[1] - dz * ti[0]) > 0.5 || Math.abs(dx * tj[1] - dz * tj[0]) > 0.5) continue
-      if (Math.abs(dx * ti[0] + dz * ti[1]) >= LANE) continue
+      // measured across their mean direction: on a curve the chord between two neighbours is square to the mean of
+      // their two directions, so a street bent round a tight circle chains as a straight one does
+      let am = LA[j]; if (am - LA[i] > Math.PI / 2) am -= Math.PI; else if (LA[i] - am > Math.PI / 2) am += Math.PI; am = (am + LA[i]) / 2
+      const dx = LX[j] - LX[i], dz = LZ[j] - LZ[i], tm = [-Math.sin(am), Math.cos(am)]
+      if (Math.abs(dx * tm[1] - dz * tm[0]) > DX) continue
+      if (Math.abs(dx * tm[0] + dz * tm[1]) >= LANE) continue
       const ri = find(i), rj = find(j); if (ri !== rj) par[Math.max(ri, rj)] = Math.min(ri, rj)
     }
   }
@@ -1007,7 +1043,7 @@ export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed =
       issue(a.check, a.id, `${a.msg} (on ${ids.length.toLocaleString('en')} surfaces: ${QL(ids, 3)})`, { fix: a.fix, ...(a.extra || {}), ids: ids.slice(0, 200), count: ids.length, ...(lvl ? { level: lvl } : {}) })
     }
   }
-  for (let k = 0; k < issues.length; k++) { if ((k & 1023) === 1023) yield; const i = issues[k]; i.msg = cleanText(i.msg); if (i.fix) i.fix = cleanText(i.fix); i.id = cleanText(String(i.id), 80); if (i.ids) i.ids = i.ids.map((x) => cleanText(String(x), 80)) }
+  for (let k = 0; k < issues.length; k++) { if ((k & 1023) === 1023) yield; const i = issues[k]; i.msg = cleanText(i.msg); if (i.fix) i.fix = cleanText(i.fix); i.id = String(i.id); if (i.ids) i.ids = i.ids.map((x) => String(x)) }   // ids are data: exactly as written
   return { parts: P, items, paths, spots, issues, cams, site, trees: treeList, solids: solids0, plan, ms: performance.now() - T0 }
 }
 
@@ -1102,10 +1138,9 @@ function pinView(plan) {
     if (typeof x.id !== 'string' || !x.id) { const k = u++; if (pinOf(x)) return { ...x, id: UNNAMED(k) } }
     return x
   })
-  const V = prepare({ ...plan, items: named }).plan
-  // (only a pinned item's own look is dropped: an unpinned item's look can still reach a pin, through the part cap)
-  V.items = V.items.map((y) => { if (!pinOf(y)) return y; const z = { ...y }; for (const k of LOOK_FIELDS) delete z[k]; return z })
-  return V
+  // (a pinned item keeps its look here: a look change that moves or removes one of its built parts, a wrap that
+  // raises the posts, a banner that takes the lamps off, is seen and refused; one that only adds dressing is not)
+  return prepare({ ...plan, items: named }).plan
 }
 /** What every pinned item is, as built, from one full build without art: for `pinned: true` (and any pinned item
  *  whose kind has no placed record: a path, an area, a generator) every part it makes (its matrix to the millimetre),
@@ -1136,7 +1171,7 @@ function* pinPrintsSteps(plan) {
       const L = parts.get(id).sort((x, y) => x - y), rec = C.items.get(id), extra = []
       const path = C.paths.get(id); if (path) extra.push('path ' + path.width + ' ' + path.S.map((q) => `${f(q.x)},${f(q.z)}`).join(';'))
       const zone = rec?.it?.zone; if (zone) extra.push('zone ' + G.zonePoly(zone).map(([x, z]) => `${f(x)},${f(z)}`).join(';') + ` placed ${rec.placed ?? ''}`)
-      out.set(id, L.length || extra.length ? `${L.length} parts ${fnv(L.join(';'))} ${fnv(extra.join('|'))}` : C.items.has(id) ? 'no parts' : 'absent')
+      out.set(id, { parts: L, extra: fnv(extra.join('|')), absent: !L.length && !extra.length && !C.items.has(id) })
       continue
     }
     const what = how.map((k2) => ({ at: 'pos', rot_deg: 'rot', yaw: 'rot' }[k2] || k2))
@@ -1145,7 +1180,20 @@ function* pinPrintsSteps(plan) {
   return out
 }
 export function pinPrints(plan) { const g = pinPrintsSteps(plan); let r; while (!(r = g.next()).done); return r.value }
-const movedPins = (A, B) => [...A.keys()].filter((id) => A.get(id) !== B.get(id))
+// A pin moved if its placement changed (a list of locks), or, for a whole pin, if any part it had is gone or moved
+// (parts compared by id and matrix to the millimetre), or its line, area or count changed. Parts it gains (flags, a
+// banner face) are its look and are allowed.
+const keptAll = (a, b) => { let j = 0; for (const h of a) { while (j < b.length && b[j] < h) j++; if (j >= b.length || b[j] !== h) return false; j++ } return true }
+// Only a pin whose own look the proposal changes may gain parts; any other pin must come out exactly as it was
+// (two moves that free a pinned row's slot add a shop to it: that is a change to the pin, and refused).
+const samePrint = (a, b) => a.absent === b.absent && a.extra === b.extra && a.parts.length === b.parts.length && a.parts.every((h, i) => h === b.parts[i])
+const movedPins = (A, B, dressed = new Set()) => [...A.keys()].filter((id) => {
+  const a = A.get(id), b = B.get(id)
+  if (typeof a === 'string' || typeof b === 'string' || !a || !b) return a !== b
+  if (!dressed.has(id)) return !samePrint(a, b)
+  if (a.absent) return false
+  return b.absent || a.extra !== b.extra || !keptAll(a.parts, b.parts)
+})
 const nameOfPin = (id) => (/^unnamed\[\d+\]$/.test(id) ? `an unnamed pinned ${id.replace(/\D/g, '') === '0' ? 'item' : 'item'}` : Q(id))
 
 /** The whole proposal check as steps (applyProposal runs them in one go; applyProposalAsync a slice at a time, so
@@ -1166,7 +1214,7 @@ function* proposalSteps(plan, patch) {
   const byId0 = new Map(items0.filter((x) => x && typeof x.id === 'string').map((x) => [x.id, x]))
   const locked = (it) => { const p = pinOf(it); return p === true ? null : Array.isArray(p) ? new Set(p.flatMap((k) => PIN_FIELDS[k] || [k])) : new Set() }
   // 1. the static rules, change by change
-  const changes = []
+  let changes = []
   for (const [id, ch0] of Object.entries(patch.set || {})) {
     const it = byId0.get(id); if (!it) { err('unknown_ref', id, `No item ${Q(id)}`); continue }
     if (!ch0 || typeof ch0 !== 'object' || Array.isArray(ch0)) { err('proposal_refused', id, `${Q(id)}: a change must be { field: value }`); continue }
@@ -1229,9 +1277,16 @@ function* proposalSteps(plan, patch) {
   // (a look change on an unpinned item is light only while the plan is well under the part cap: near it, flags or
   //  awnings could push a pin out, so it is built and tested like any other change)
   const nearCap = (before.parts || 0) > 0.85 * MAX_PARTS
-  const lookOnly = (c) => c.kind === 'set' && Object.keys(c.ch).every((k) => LOOK_FIELDS.has(k)) && (!nearCap || !!pinOf(byId0.get(c.id)))
-  const heavy = changes.filter((c) => !lookOnly(c))
-  const moves = function* (list) { return movedPins(before, yield* pinPrintsSteps(applyAll(list))) }
+  // (a look change on a pinned item is built and tested too: a wrap that raises a fence's posts, a banner that takes a
+  //  pole_row's lamps, moves or removes its parts, and is refused; flags and art it only adds are allowed)
+  //  It is tested last, on its own, once the other changes are settled: it touches only its own item, so the other
+  //  changes are checked as before, and a proposal costs one build more, not a bisection more.
+  const isLook = (c) => c.kind === 'set' && Object.keys(c.ch).every((k) => LOOK_FIELDS.has(k))
+  const pinLooks = changes.filter((c) => isLook(c) && pinOf(byId0.get(c.id)))
+  const lookOnly = (c) => isLook(c) && !nearCap && !pinOf(byId0.get(c.id))
+  const heavy = changes.filter((c) => !lookOnly(c) && !pinLooks.includes(c))
+  changes = changes.filter((c) => !pinLooks.includes(c)); keep = changes
+  const moves = function* (list) { return movedPins(before, yield* pinPrintsSteps(applyAll(list)), new Set(list.filter((c) => c.kind === 'set' && pinOf(byId0.get(c.id)) && Object.keys(c.ch).some((k) => LOOK_FIELDS.has(k))).map((c) => c.id))) }
   // (looks can't move a pin, so a test of the whole proposal is a test of its heavy changes: with only one, its
   //  culprit is known without another build; and once every heavy change is refused, nothing is left to test)
   const all = before.size && heavy.length ? yield* moves(changes) : []
@@ -1266,8 +1321,18 @@ function* proposalSteps(plan, patch) {
     for (const c of rest) err('pinned_moved', c.id || c.item?.id, `${verb(c)} ${name(c)} was not applied: the proposal is too big to check against the pins in one go (${heavy.length} changes to where or how big things are); send it in parts`)
     keep = kept
   }
+  // 3. the look changes of pinned items, on what was kept: each may dress its own item (add flags, a banner, art) but
+  //    not move or remove a part of it. Tested together; if that moves something, one at a time.
+  if (pinLooks.length) {
+    if (!before.size || !(yield* moves([...keep, ...pinLooks])).length) keep = [...keep, ...pinLooks]
+    else for (const c of pinLooks) {
+      const w = yield* moves([...keep, c])
+      if (w.length) err('pinned_moved', c.id, `Changing ${Q(c.id)}'s ${QL(Object.keys(c.ch), 6)} would move or remove parts of pinned ${w.map(nameOfPin).join(', ')}: refused (a look change may add to a pinned item, not move it)`)
+      else keep = [...keep, c]
+    }
+  }
   const next = applyAll(keep)
-  return { plan: next, issues: issues.map((i) => ({ ...i, id: cleanText(String(i.id), 80), msg: cleanText(i.msg) })), applied: keep.length }
+  return { plan: next, issues: issues.map((i) => ({ ...i, id: String(i.id), msg: cleanText(i.msg) })), applied: keep.length }
 }
 /** Apply Claude's proposal (see the rules above), in one go. For tools and tests; the page uses applyProposalAsync. */
 export function applyProposal(plan, patch) { const g = proposalSteps(plan, patch); let r; while (!(r = g.next()).done); return r.value }

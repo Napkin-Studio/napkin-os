@@ -59,7 +59,7 @@ export function createScene(canvas, W, H) {
   /** Free everything a built set holds on the GPU. */
   function freeSet(w) {
     if (!w) return
-    const mats = new Set(w.userData.unused || [])
+    const mats = new Set([...(w.userData.unused || []), ...(w.userData.warm || [])])
     w.traverse((o) => { o.geometry?.dispose?.(); for (const m of [].concat(o.material || [], o.customDepthMaterial || [], o.customDistanceMaterial || [])) mats.add(m); if (o.isInstancedMesh) o.dispose?.() })
     for (const m of mats) { for (const v of Object.values(m)) if (v?.isTexture) v.dispose(); m.dispose() }
     w.userData.atlas?.dispose?.()
@@ -88,10 +88,39 @@ export function createScene(canvas, W, H) {
   const BAND = 256
   /** One redrawn cell of an uploaded page, sent in bands of rows (with its padding), each after the GPU took the last;
    *  then the page's mip levels are made again. Runs under the GPU lock, after any build's own uploads. */
-  const cellJobs = new Set()   // cell uploads not finished: a shot taken meanwhile sends their pages whole instead
-  function flushArt() { for (const j of cellJobs) { j.off = true; j.tx.needsUpdate = true } cellJobs.clear() }
+  const cellJobs = new Set()   // cell uploads not finished: a shot taken meanwhile sends just those cells first
+  /** Before a frame: the redrawn cells whose band upload hasn't finished are sent now, each as one block of its own
+   *  rows (read from the page canvas, a few ms for a big cell), then the page's mip levels are made again. Never the
+   *  whole 2048² page (a whole page re-sent in one frame blocks the page for 50+ ms). A page that can't take a cell
+   *  (not uploaded yet, or anything odd) is uploaded whole, as before. */
+  function flushArt() {
+    if (!cellJobs.size) return
+    const gl = renderer.getContext(), mips = new Set()
+    for (const j of cellJobs) { j.off = true; if (cellNow(gl, j)) mips.add(j.tx); else j.tx.needsUpdate = true }
+    cellJobs.clear()
+    for (const tx of mips) {
+      const glTex = renderer.properties.get(tx).__webglTexture; if (!glTex) continue
+      renderer.state.bindTexture(gl.TEXTURE_2D, glTex); if (tx.generateMipmaps) gl.generateMipmap(gl.TEXTURE_2D)
+      renderer.properties.get(tx.source).__version = tx.source.version
+    }
+  }
+  function cellNow(gl, { tx, cv, cell }) {
+    const glTex = renderer.properties.get(tx).__webglTexture; if (!glTex || tx.image !== cv || !renderer.capabilities.isWebGL2) return false
+    try {
+      const H = cv.height, x0 = Math.max(0, cell.x - cell.pad), y0 = Math.max(0, cell.y - cell.pad)
+      const x1 = Math.min(cv.width, cell.x + cell.w + cell.pad), y1 = Math.min(H, cell.y + cell.h + cell.pad), W = x1 - x0, h = y1 - y0
+      const d = cv.getContext('2d').getImageData(x0, y0, W, h).data, row = W * 4, out = new Uint8Array(d.length)
+      // canvas row y is texture row H - 1 - y (the page is shown the right way up, as flipY would)
+      for (let y = 0; y < h; y++) out.set(d.subarray(y * row, (y + 1) * row), (h - 1 - y) * row)
+      renderer.state.bindTexture(gl.TEXTURE_2D, glTex)
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE)
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0)
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, H - y1, W, h, gl.RGBA, gl.UNSIGNED_BYTE, out)
+      return true
+    } catch { return false }
+  }
   function uploadCell(tx, cv, cell) {
-    const job = { tx, off: false }; cellJobs.add(job)
+    const job = { tx, cv, cell, off: false }; cellJobs.add(job)
     return withGpu(async () => {
       if (job.off) return; try { await cellBands(tx, cv, cell, job) } finally { cellJobs.delete(job) }
     })
@@ -177,13 +206,68 @@ export function createScene(canvas, W, H) {
       if (atlas) atlas.onLive = (p, cell) => { const tx = atlas.pages[p]; uploadCell(tx, atlas.canvases[p], cell) }
       await tick()
       if (stale()) { freeSet(B.group); return null }
-      // the new set's shaders, compiled with the scene's lights, before anyone can see it
+      // the new set's programs, compiled with the scene's lights, before anyone can see it (see warmPrograms)
       t = performance.now()
-      try { await within(renderer.compileAsync(B.group, persp, scene), 10000) } catch { /* left to the first frame */ }
+      let ok = true; try { ok = await warmPrograms(B.group, compiled, stale) } catch { /* left to the first frame */ }
+      if (!ok) { freeSet(B.group); return null }
       mark('shaders')
       if (stale()) { freeSet(B.group); return null }
       return swapIn(B)
     })
+  }
+  /** Every program the set's first frame would use, made and linked before it, so the frame makes none: the set's
+   *  own materials, the shadow pass's depth programs (one link is 60-100 ms with a software GPU, and the shadow pass
+   *  is drawn first in a frame), and, when the plan has a plan view, every material without fog. Each is made as the
+   *  frame would make it (three keys programs by their parameters, so the frame finds them). A program is linked by
+   *  the driver in the background, but its first use (its link log and uniforms) waits for that, and a software GPU
+   *  says "linked" before it is: so the programs are made one at a time, each used at once, a task each (~5-10 ms),
+   *  never a set's worth in one frame. The depth materials made here are kept with the set (they hold their
+   *  programs until the frame takes them) and freed with it. Returns false if a newer build started. */
+  const SHADOW_SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide }
+  let warmRT = null
+  async function warmPrograms(group, compiled, stale) {
+    const todo = []   // [object, material, how]
+    group.traverse((o) => { if (o.isMesh || o.isPoints || o.isLine || o.isSprite) for (const m of [].concat(o.material || [])) if (m) todo.push([o, m, 'main']) })
+    if (renderer.shadowMap.enabled && renderer.shadowMap.type !== THREE.VSMShadowMap) {
+      // what WebGLShadowMap.getDepthMaterial does for each caster (a directional light: depth, not distance), for
+      // every mesh that casts or may later (a crowd level is hidden until it has people)
+      const seen = new Map(), keep = group.userData.warm ||= []
+      group.traverse((o) => {
+        if (!o.isMesh || !o.castShadow) return
+        for (const m of [].concat(o.material || [])) {
+          if (!m || !m.visible) continue
+          let d = o.customDepthMaterial
+          if (!d) {
+            const sig = [o.isInstancedMesh, !!o.instanceColor, o.isSkinnedMesh, !!o.morphTargetInfluences, Object.keys(o.geometry.attributes).sort().join(), Object.keys(o.geometry.morphAttributes || {}).join(), m.side, m.shadowSide, m.map?.uuid, m.alphaMap?.uuid, m.alphaTest, m.alphaToCoverage, m.displacementMap?.uuid, m.wireframe, m.clipShadows].join('|')
+            if (seen.has(sig)) continue
+            d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); seen.set(sig, d); keep.push(d)
+          }
+          d.visible = m.visible; d.wireframe = m.wireframe; d.side = m.shadowSide !== null && m.shadowSide !== undefined ? m.shadowSide : SHADOW_SIDE[m.side]
+          d.alphaMap = m.alphaMap; d.alphaTest = m.alphaToCoverage === true ? 0.5 : m.alphaTest; d.map = m.map
+          d.clipShadows = m.clipShadows; d.clippingPlanes = m.clippingPlanes; d.clipIntersection = m.clipIntersection
+          d.displacementMap = m.displacementMap; d.displacementScale = m.displacementScale; d.displacementBias = m.displacementBias
+          d.wireframeLinewidth = m.wireframeLinewidth; d.linewidth = m.linewidth
+          todo.push([o, d, 'depth'])
+        }
+      })
+    }
+    // a plan view is drawn without fog: its programs too
+    if (compiled?.cams?.some((c) => c.plan)) for (const [o, m, how] of todo.slice()) if (how === 'main') todo.push([o, m, 'nofog'])
+    const used = new Set(); let n = 0
+    for (const [o, m, how] of todo) {
+      const px = Object.create(o); px.material = m   // the object as it is, drawn with this material
+      const one = { traverse: (f) => f(px), traverseVisible() {} }
+      const was = renderer.getRenderTarget(), fog = scene.fog
+      // the shadow pass draws into a render target (no tone mapping, linear output) with no scene (no fog), and the
+      // scene's lights: so its programs are made that way
+      if (how === 'depth') { warmRT ||= new THREE.WebGLRenderTarget(1, 1); renderer.setRenderTarget(warmRT) }
+      if (how !== 'main') scene.fog = null
+      try { renderer.compile(one, how === 'depth' ? sun.shadow.camera : how === 'nofog' ? ortho : persp, scene) } finally { scene.fog = fog; renderer.setRenderTarget(was) }
+      let fresh = false
+      for (const pr of renderer.properties.get(m).programs?.values() || []) if (!used.has(pr)) { used.add(pr); fresh = true; pr.getUniforms() }
+      if (fresh || (++n & 31) === 0) { await tick(); if (stale()) return false }
+    }
+    return true
   }
   async function budgetAsync(cams, B, stale = () => false) { const out = []; for (const c of cams) { await tick(); if (stale()) return null; out.push(...budget([c], B)) } return out }
   function budget(cams, B) {

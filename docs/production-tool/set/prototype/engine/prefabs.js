@@ -197,7 +197,15 @@ export function tent(P, o, art, ctx = {}) {
     wall(at, L / 2)
   }
   P.prim('prism', w, h - wh, d, 0, wh + (h - wh) / 2, 0, 'cloth', color, 0)
-  return { foots: [{ x: 0, z: 0, hw: w / 2, hd: d / 2 }], h, solids: o.openings?.length ? [{ x: 0, z: 0, hw: w / 2, hd: d / 2, y0: wh, y1: h }] : undefined }
+  // an open tent is seen into: its roof is two sloped sheets (a stair of thin boxes, each slope's band at its height),
+  // not a block, so a camera standing under the ridge is in the air inside, and one outside sees the roof through
+  // an opening
+  let solids
+  if (o.openings?.length) {
+    solids = []; const N = 6, dh = (h - wh) / N, at = (y) => (w / 2) * (1 - (y - wh) / (h - wh))
+    for (let k = 0; k < N; k++) { const y0 = wh + k * dh, y1 = y0 + dh, a = at(y1), b = at(y0) + t; for (const s of [-1, 1]) solids.push({ x: s * (a + b) / 2, z: 0, hw: (b - a) / 2, hd: d / 2, y0, y1: y1 + t }) }
+  }
+  return { foots: [{ x: 0, z: 0, hw: w / 2, hd: d / 2 }], h, solids }
 }
 
 export function ledWall(P, o, art) {

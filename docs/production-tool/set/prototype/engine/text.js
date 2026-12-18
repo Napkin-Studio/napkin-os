@@ -59,11 +59,12 @@ export function cleanText(s, max = 600) {
 
 // anything that reads as a quote mark, in any script
 const QUOTE_LIKE = /[\p{Pi}\p{Pf}"'`´\u02B9-\u02BD\u02C8\u02CA\u02CB\u02DD\u02EE\u05F3\u05F4\u2018-\u201F\u2032-\u2037\u2039\u203A\u275B-\u2760\u2E42\u3003\u301D-\u301F\uFF02\uFF07\u{1F676}-\u{1F678}]/gu
-const OPEN = /[\p{Ps}<\uFF1C\u00AB]/gu, CLOSE = /[\p{Pe}>\uFF1E\u00BB]/gu
+// (with the small and fullwidth forms of < > and of the backslash, which read as the same marks)
+const OPEN = /[\p{Ps}<\uFF1C\uFE64\u00AB]/gu, CLOSE = /[\p{Pe}>\uFF1E\uFE65\u00BB]/gu, BACKSLASH = /[\\\uFF3C\uFE68\u2216\u29F5\u29F9]/g
 /** Plan text in a sentence: "text", with nothing inside that can close the quote (every quote-like mark inside is ').
  *  Plain ASCII double quotes: the delimiter every reader and every program recognises. */
 export function quote(s, max = 80) {
-  let t = clean(s).replace(QUOTE_LIKE, "'").replace(OPEN, '(').replace(CLOSE, ')').replace(/\\/g, '/')
+  let t = clean(s).replace(QUOTE_LIKE, "'").replace(OPEN, '(').replace(CLOSE, ')').replace(BACKSLASH, '/')
   if ([...t].length > max) t = cut(t, max - 1) + '…'
   return '"' + t + '"'
 }
@@ -72,6 +73,6 @@ export function quote(s, max = 80) {
  *  ( ), and \\ /. Nothing left can end the JSON string or look like a bracket of the list. The rest is a space. */
 const PROMPT_OK = /[\p{L}\p{M}\p{N}\p{P}\p{S}\p{Extended_Pictographic}\p{Emoji_Component}\u200C\u200D ]/u
 export function promptText(s, max = 80) {
-  const t = [...clean(s).replace(QUOTE_LIKE, "'").replace(OPEN, '(').replace(CLOSE, ')').replace(/\\/g, '/')].map((ch) => (PROMPT_OK.test(ch) ? ch : ' ')).join('').replace(/ +/g, ' ').trim()
+  const t = [...clean(s).replace(QUOTE_LIKE, "'").replace(OPEN, '(').replace(CLOSE, ')').replace(BACKSLASH, '/')].map((ch) => (PROMPT_OK.test(ch) ? ch : ' ')).join('').replace(/ +/g, ' ').trim()
   return cut(t, max)
 }
