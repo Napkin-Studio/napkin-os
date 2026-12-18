@@ -8,9 +8,16 @@ import * as THREE from 'three'
 const PAGE = 2048, PAD = 16   // padding filled with the cell's own background: protects mip levels 0–4 from a neighbour's colour
 const RTL = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/
 
+/** A source's own size in pixels (a big file shrunk before building remembers what it was). */
+const dims = (src) => src.__srcPx || [src.width, src.height]
+
 export class Atlas {
-  constructor(font = 'Geist', mono = 'Geist Mono') {
-    this.font = font; this.mono = mono; this.pages = []; this.canvases = []; this.rows = []; this.cells = 0; this.issues = []; this.cache = new Map()
+  /** scale: pixels-per-metre multiplier for every surface (the texture budget lowers it); boost: id → extra
+   *  multiplier for a surface a camera sees up close (a hero shot). */
+  static cmaps = {}   // font family → Set of code points, filled by loadCmap()
+  static async loadCmap(family, url) { const { cmapOf } = await import('./cmap.js'); Atlas.cmaps[family] = cmapOf(await (await fetch(url)).arrayBuffer()) }
+  constructor(font = 'Geist', mono = 'Geist Mono', { scale = 1, boost = {} } = {}) {
+    this.scale = scale; this.boost = boost; this.font = font; this.mono = mono; this.pages = []; this.canvases = []; this.rows = []; this.cells = 0; this.issues = []; this.cache = new Map()
     this.glyphCache = new Map(); this.byId = new Map(); this.uploadPx = 0; this._probe = document.createElement('canvas'); this._probe.width = 48; this._probe.height = 48
   }
   _page() {
@@ -33,6 +40,9 @@ export class Atlas {
   _rect(c) { return { page: c.p, rect: [c.x / PAGE, 1 - (c.y + c.h) / PAGE, c.w / PAGE, c.h / PAGE], px: [c.w, c.h] } }
   /** Pixels per metre for a surface: sharp on small signs, capped on big ones. */
   static ppm(w, h) { return Math.min(140, 1100 / Math.max(w, h)) }
+  /** This surface's pixels per metre: the base, times its close-up boost, times the budget scale; a cell is at most
+   *  2,016 px a side. */
+  _ppm(id, w, h) { const b = this.boost[id] || 1; return Math.min(Atlas.ppm(w, h) * b, (PAGE - 2 * PAD) / Math.max(w, h)) * this.scale }
 
   /** Does the font stack draw this character (and not a missing-glyph box)? */
   hasGlyph(ch) {
@@ -45,22 +55,45 @@ export class Atlas {
     const ok = /\s/.test(ch) || sig(ch) !== this._tofu
     this.glyphCache.set(ch, ok); return ok
   }
+  /** Does the set's own font draw it? Drawn with two different fallbacks behind it: if the pixels differ, the set's
+   *  font doesn't have the glyph and this machine's fallback drew it (another machine would draw it differently). */
+  inSetFont(ch) {
+    const k = 'set:' + ch; if (this.glyphCache.has(k)) return this.glyphCache.get(k)
+    const cps = [...ch].filter((cp) => !/[\u200d\ufe0e\ufe0f\p{M}\u{1F3FB}-\u{1F3FF}]/u.test(cp))
+    let ok
+    if (cps.length > 1) ok = cps.every((cp) => this.inSetFont(cp))
+    else if (/\s/.test(ch) || !cps.length) ok = true
+    else if (Atlas.cmaps[this.font]) ok = Atlas.cmaps[this.font].has(cps[0].codePointAt(0))   // the font's own table: exact
+    else {
+      // no table loaded: draw it with two different fallbacks behind the font; if the pixels differ, a fallback drew it
+      const c = this._probe.getContext('2d', { willReadFrequently: true })
+      const sig = (fb) => { c.clearRect(0, 0, 48, 48); c.font = `32px ${this.font}, ${fb}`; c.fillStyle = '#000'; c.fillText(ch, 4, 36); return c.getImageData(0, 0, 48, 48).data.join('') }
+      ok = sig('serif') === sig('monospace')
+    }
+    this.glyphCache.set(k, ok); return ok
+  }
 
   /** A text sign: { text, sub, bg, fg } on a w × h metre surface. Returns { page, rect } and notes issues under id. */
-  text(id, w, h, { text = '', sub = '', bg = '#E41E2B', fg = '#ffffff', align = 'center', min_px, blank_ok, copies = 1 } = {}) {
+  text(id, w, h, { text = '', sub = '', bg = '#E41E2B', fg = '#ffffff', align = 'center', min_px, blank_ok, copies = 1, lang } = {}) {
     copies = Math.max(1, Math.min(8, Math.round(copies) || 1))   // a wrapped label (a can) repeats its text round the surface
     text = clean(text); sub = clean(sub)
     if (!text.trim()) { if (!blank_ok) { this.issues.push({ check: 'sign_empty', id, msg: 'The sign has no text: nothing is drawn on it', fix: 'Give it a name, or remove the sign' }); return null } }
-    const key = JSON.stringify([w.toFixed(2), h.toFixed(2), text, sub, bg, fg, min_px, copies]); if (this.cache.has(key)) return this.cache.get(key)
-    const ppm = Atlas.ppm(w, h), W = w * ppm, H = h * ppm
+    const key = JSON.stringify([w.toFixed(2), h.toFixed(2), text, sub, bg, fg, min_px, copies, align, lang, this.boost[id] || 1]); if (this.cache.has(key)) return this.cache.get(key)
+    const ppm = this._ppm(id, w, h), W = w * ppm, H = h * ppm
     const cell = this._alloc(W, H); const c = this.canvases[cell.p].getContext('2d')
     // fill the cell and its padding (so mip levels don't bleed a neighbour's colour)
     c.fillStyle = bg; c.fillRect(cell.x - PAD, cell.y - PAD, cell.w + 2 * PAD, cell.h + 2 * PAD)
-    const missing = [...new Set(splitGraphemes(text + sub))].filter((ch) => !this.hasGlyph(ch))
-    if (missing.length) this.issues.push({ check: 'font_missing', id, msg: `No font here draws ${missing.slice(0, 6).join(' ')} (${missing.length} characters): add a font that covers them`, chars: missing })
+    // font_missing: characters the set's own font lacks. Worse if nothing here draws them (boxes); otherwise this
+    // machine's fallback drew them, so the sign will look different on another machine.
+    const chars = [...new Set(splitGraphemes(text + sub))]
+    const none = chars.filter((ch) => !this.hasGlyph(ch)), lack = chars.filter((ch) => !none.includes(ch) && !this.inSetFont(ch))
+    if (none.length || lack.length) this.issues.push({ check: 'font_missing', id, chars: [...none, ...lack],
+      msg: `${this.font} has no ${[...none, ...lack].slice(0, 6).join(' ')} (${none.length + lack.length} characters): ` + (none.length ? `${none.length} draw as boxes here` + (lack.length ? `, ${lack.length} were drawn by this machine's fallback font` : '') : `this machine's fallback font drew them, so the sign will look different on another machine`),
+      fix: 'Add a font for this script to the set', extra: none.length ? { level: 'error' } : undefined })
     const rtl = RTL.test(text); c.direction = rtl ? 'rtl' : 'ltr'
     const cw = cell.w / copies, portrait = cell.h > cw * 1.2
-    const fit = fitText(c, text, `700 %spx ${this.font}`, cw * 0.88, cell.h * (sub ? 0.62 : 0.86), portrait, min_px)
+    const fit = fitText(c, text, `700 %spx ${this.font}`, cw * 0.88, cell.h * (sub ? 0.62 : 0.86), portrait, min_px, lang)
+    if (fit.hyphen) this.issues.push({ check: 'text_hyphenated', id, msg: `"${text.slice(0, 40)}" is one long word: it was split across lines with a hyphen`, fix: 'Check the break, or give it a space' })
     if (fit.cut) this.issues.push({ check: 'text_overflow', id, msg: `"${text.slice(0, 40)}" can't fit ${w.toFixed(1)} × ${h.toFixed(1)} m even at ${Math.round(fit.size)} px on two lines`, size: fit.size, fix: 'Shorten the text or make the surface bigger' })
     c.fillStyle = fg; c.textAlign = align; c.textBaseline = 'middle'
     const top = cell.y + cell.h * (sub ? 0.36 : 0.5) - (fit.lines.length - 1) * fit.size * 0.55
@@ -73,22 +106,32 @@ export class Atlas {
       if (f2) { c.font = `600 ${f2.size}px ${this.mono}`; c.fillText(f2.lines[0], cx, cell.y + cell.h * 0.8) }
     }
     this.pages[cell.p].needsUpdate = true; this.cells++
-    const r = { ...this._rect(cell), fit, text, ppm }; this.cache.set(key, r); this.byId.set(id, { cell, r }); return r
+    const r = { ...this._rect(cell), fit, text, ppm, id }; this.cache.set(key, r); this.byId.set(id, { cell, r }); return r
   }
 
   /** An image (canvas or loaded image) on a w × h metre surface. fit: cover | contain | stretch. safe: the share of
    *  the art's width and height that must stay visible (logos: 0.9). */
   image(id, src, w, h, { fit = 'cover', safe = 0.9, bg = '#111111', key, owner } = {}) {
     const who = owner || id
-    const ck = key && JSON.stringify([key, w.toFixed(2), h.toFixed(2), fit]); if (ck && this.cache.has(ck)) return this.cache.get(ck)
-    const ppm = Atlas.ppm(w, h), cell = this._alloc(w * ppm, h * ppm)
+    const ck = key && JSON.stringify([key, w.toFixed(2), h.toFixed(2), fit, this.boost[who] || 1]); if (ck && this.cache.has(ck)) return this.cache.get(ck)
     // the art is drawn into the cell at the surface's pixels per metre: a huge source is scaled down here, so
-    // what reaches the GPU is what the surface needs, never the source's size
-    if (src.width * 4 < cell.w && src.height * 4 < cell.h) this.issues.push({ check: 'artwork_lowres', id: who, msg: `The art is ${src.width} × ${src.height} px; this ${w.toFixed(1)} × ${h.toFixed(1)} m surface needs about ${cell.w} × ${cell.h}`, fix: 'Link a bigger file' })
-    if (isEmpty(src)) this.issues.push({ check: 'artwork_empty', id: who, msg: 'The art is fully transparent: nothing would show', fix: 'Link the right file' })
+    // what reaches the GPU is what the surface needs, never the source's size. And never more than the source has:
+    // blowing a small file up costs memory and adds nothing.
+    const ppm = this._ppm(who, w, h), want = [w * ppm, h * ppm]
+    const up = this._upscale(src, want[0], want[1], fit)
+    const cell = this._alloc(up > 1 ? want[0] / up : want[0], up > 1 ? want[1] / up : want[1])
+    this._checks(who, src, w, h, fit, want)
     this._draw(cell, src, w, h, fit, safe, bg, who)
     this.pages[cell.p].needsUpdate = true; this.cells++; this.uploadPx += cell.w * cell.h
-    const r = { ...this._rect(cell), srcPx: [src.width, src.height] }; if (ck) this.cache.set(ck, r); this.byId.set(who, { cell, r, w, h, fit, safe, bg }); this.byId.set(id, this.byId.get(who)); return r
+    const r = { ...this._rect(cell), srcPx: dims(src), id: who, want: want.map(Math.round) }; if (ck) this.cache.set(ck, r); this.byId.set(who, { cell, r, w, h, fit, safe, bg }); this.byId.set(id, this.byId.get(who)); return r
+  }
+  /** How much the source would be blown up to fill want-px with this fit (1 = not at all). */
+  _upscale(src, ww, wh, fit) { const [sw, sh] = dims(src), sx = ww / sw, sy = wh / sh; return Math.max(1, fit === 'contain' ? Math.min(sx, sy) : fit === 'stretch' ? Math.max(sx, sy) : fit === 'tile' ? sy : Math.max(sx, sy)) }
+  /** The art checks that depend on the file: too small for the surface (blown up more than 1.5 times), or empty. */
+  _checks(who, src, w, h, fit, want) {
+    const up = this._upscale(src, want[0], want[1], fit)
+    if (up > 1.5) this.issues.push({ check: 'artwork_lowres', id: who, msg: `The art is ${dims(src).join(' × ')} px; this ${w.toFixed(1)} × ${h.toFixed(1)} m surface needs about ${Math.round(want[0])} × ${Math.round(want[1])} (${up.toFixed(1)}× short)`, fix: 'Link a bigger file', extra: { short: +up.toFixed(2) } })
+    if (isEmpty(src)) this.issues.push({ check: 'artwork_empty', id: who, msg: 'The art is fully transparent: nothing would show', fix: 'Link the right file' })
   }
   _draw(cell, src, w, h, fit, safe, bg, who) {
     const c = this.canvases[cell.p].getContext('2d'), ia = src.width / src.height, sa = w / h
@@ -115,39 +158,75 @@ export class Atlas {
   }
   /** Swap one surface's art in place (a dressing change): redraw its cell and re-upload that page only. */
   replace(id, src) {
-    const e = this.byId.get(id); if (!e) return false
-    this._draw(e.cell, src, e.w, e.h, e.fit, e.safe, e.bg, id); this.pages[e.cell.p].needsUpdate = true; return true
+    const e = this.byId.get(id); if (!e || !e.w) return false
+    // the same checks as a first link: a new file can be smaller, empty, or a different shape
+    const before = this.issues.length
+    this._checks(id, src, e.w, e.h, e.fit, e.r.want || e.r.px)
+    this._draw(e.cell, src, e.w, e.h, e.fit, e.safe, e.bg, id); this._live(e.cell.p); e.r.srcPx = dims(src)
+    return { ok: true, issues: this.issues.slice(before) }
   }
+  /** A page drawn on after it went up as a bitmap: point it back at its canvas and upload again. */
+  _live(p) { const t = this.pages[p]; if (t.image !== this.canvases[p]) { t.image?.close?.(); t.image = this.canvases[p]; t.flipY = true } t.needsUpdate = true }
   stats() { return { pages: this.pages.length, cells: this.cells, mb: +(this.pages.length * PAGE * PAGE * 4 * 1.33 / 1048576).toFixed(1), uploadPx: this.uploadPx } }
 }
 
-/** Fit text into maxW × maxH: shrink, then wrap to two lines (three on tall surfaces), else cut with an ellipsis. */
-function fitText(c, text, fontT, maxW, maxH, tall, minAsk) {
+/** Fit text into maxW × maxH: shrink, then wrap to two lines (three on tall surfaces), else cut with an ellipsis.
+ *  Lines break only where a reader would: between words (Thai and other scripts without spaces get their words from
+ *  the browser's dictionary), never inside a character (an emoji with its skin tone, a letter with its marks). A
+ *  single word too long for a line is split between characters; in Latin, Greek and Cyrillic it gets a hyphen. */
+function fitText(c, text, fontT, maxW, maxH, tall, minAsk, lang) {
   const minPx = minAsk ?? Math.max(10, Math.min(maxH * 0.16, maxW * 0.11))
   const width = (s, px) => { c.font = fontT.replace('%s', px); return c.measureText(s).width }
   const one = Math.min(maxH * 0.62, maxW / (width(text, 100) / 100))
-  if (one >= Math.max(minPx, maxH * 0.3) || !text.includes(' ') && [...text].length < 3) return { size: Math.max(one, 1), lines: [text], cut: false }
-  for (const n of tall ? [2, 3] : [2]) {
-    const lines = splitLines(text, n, (s) => width(s, 100))
-    const size = Math.min(maxH / (n * 1.15), Math.min(...lines.map((l) => maxW / (width(l, 100) / 100))))
-    if (size >= minPx) return { size, lines, cut: false }
+  const tokens = breakTokens(text, lang)
+  if (one >= Math.max(minPx, maxH * 0.3) || tokens.length < 2 && graphemes(text).length < 3) return { size: Math.max(one, 1), lines: [text], cut: false }
+  // whole words first; only if no wrap of whole words fits is a word split
+  for (const split of [false, true]) for (const n of tall ? [2, 3] : [2]) {
+    const { lines, hyphen } = splitLines(tokens, n, (s) => width(s, 100), split)
+    if (lines.length < 2) continue
+    const size = Math.min(maxH / (lines.length * 1.15), Math.min(...lines.map((l) => maxW / (width(l, 100) / 100))))
+    if (size >= minPx) return { size, lines, cut: false, hyphen }
   }
   if (one >= minPx) return { size: one, lines: [text], cut: false }
-  // cannot fit at a legible size: cut it
-  let s = text; while (s.length > 1 && width(s + '…', minPx) > maxW) s = s.slice(0, -1)
-  return { size: minPx, lines: [s + '…'], cut: true }
+  // cannot fit at a legible size: cut it (at a character boundary)
+  const gs = graphemes(text); let k = gs.length; while (k > 1 && width(gs.slice(0, k).join('') + '…', minPx) > maxW) k--
+  return { size: minPx, lines: [gs.slice(0, k).join('') + '…'], cut: true }
 }
-/** Split into n lines of similar width: at spaces when there are any, else between characters (CJK). */
-function splitLines(text, n, w) {
-  const words = text.includes(' ') ? text.split(' ') : [...text]; const join = text.includes(' ') ? ' ' : ''
-  const total = w(text), lines = []; let cur = []
-  for (const wd of words) {
-    cur.push(wd)
-    if (lines.length < n - 1 && w(cur.join(join)) >= total / n) { lines.push(cur.join(join)); cur = [] }
+const WORDS = new Map(); const wordSeg = (lang) => { const k = lang || ''; if (!WORDS.has(k)) WORDS.set(k, typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(lang || undefined, { granularity: 'word' }) : null); return WORDS.get(k) }
+const HYPHEN_SCRIPT = /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]/u
+/** The pieces a line may break between: { s, word } — words with their trailing spaces. Within a word, nothing. */
+function breakTokens(text, lang) {
+  const seg = wordSeg(lang); if (!seg) return text.split(/(?<= )/).map((s) => ({ s }))
+  const out = []
+  for (const x of seg.segment(text)) { if (/^\s+$/.test(x.segment) && out.length) out[out.length - 1].s += x.segment; else out.push({ s: x.segment }) }
+  return out
+}
+/** Split tokens into n lines of similar width. A token wider than a line's share is split between characters. */
+function splitLines(tokens, n, w, split = true) {
+  const total = w(tokens.map((t) => t.s).join('')), share = total / n
+  const toks = []; let hyphen = false
+  for (const t of tokens) {
+    if (!split || w(t.s) <= share * 1.15 || graphemes(t.s).length < 4) { toks.push(t); continue }
+    // one long word: cut it into pieces of about a line each, between characters
+    const gs = graphemes(t.s); let cur = ''
+    for (const g of gs) { if (cur && w(cur + g) > share) { toks.push({ s: cur, cont: true }); cur = '' } cur += g }
+    if (cur) toks.push({ s: cur })
   }
-  if (cur.length) lines.push(cur.join(join))
-  return lines
+  const lines = []; let cur = []
+  for (let i = 0; i < toks.length; i++) {
+    cur.push(toks[i])
+    if (lines.length < n - 1 && w(cur.map((t) => t.s).join('')) >= share * 0.92 && i < toks.length - 1) {
+      let ln = cur.map((t) => t.s).join('').trimEnd()
+      const last = cur[cur.length - 1]
+      if (last.cont) { const tail = [...ln].pop(), head = [...toks[i + 1].s][0]; if (HYPHEN_SCRIPT.test(tail) && HYPHEN_SCRIPT.test(head)) { ln += '-'; hyphen = true } }
+      lines.push(ln); cur = []
+    }
+  }
+  if (cur.length) lines.push(cur.map((t) => t.s).join('').trimEnd())
+  return { lines, hyphen }
 }
+const GSEG = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter() : null
+const graphemes = (s) => GSEG ? [...GSEG.segment(s)].map((x) => x.segment) : [...s]
 
 /** Sign text is drawn as text, never interpreted: control characters and bidi overrides are removed (a U+202E
  *  would flip the sign), newlines become spaces (the fitter wraps), and runs of space collapse. */

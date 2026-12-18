@@ -39,11 +39,12 @@ export class Parts {
     this.add('box', mat, color, new THREE.Matrix4().compose(V(x, y, z), q, V(Math.max(w, 1e-3), Math.max(h, 1e-3), Math.max(d, 1e-3))))
   }
   prim(prim, sx, sy, sz, x, y, z, mat, color, yaw = 0) { this.add(prim, mat, color, new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromAxisAngle(Y, yaw), V(sx, sy, sz))) }
-  /** A round member (tube) from a to b, radius r. */
+  /** A round member (tube) from a to b, radius r. Thin members (lattice, spokes, rails) are open 6-sided tubes:
+   *  12 triangles, not 32; their ends meet joints, so caps never show. A funfair is ~40 k of them. */
   member(a, b, r, mat = 'metal', color = 0x8d939b) {
     const A = V(...a), B = V(...b), d = B.clone().sub(A), L = d.length(); if (L < 1e-4) return
     const q = new THREE.Quaternion().setFromUnitVectors(Y, d.normalize())
-    this.add('cyl', mat, color, new THREE.Matrix4().compose(A.clone().add(B).multiplyScalar(0.5), q, V(r, L, r)))
+    this.add(r < 0.15 ? 'cyl6' : 'cyl', mat, color, new THREE.Matrix4().compose(A.clone().add(B).multiplyScalar(0.5), q, V(r, L, r)))
   }
   /** A flat surface facing local +z: size w × h, its centre at (x, y, z). art = { page, rect } from the sign atlas or an image key. */
   plane(w, h, x, y, z, mat, color, art, yaw = 0) { this.add('plane', mat, color ?? 0xffffff, new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromAxisAngle(Y, yaw), V(w, h, 1)), { art }) }
@@ -85,57 +86,69 @@ function withUvRect(mat) {
   return mat
 }
 
-/** Batch the parts into instanced meshes. Returns { group, moving, batches, update(t) }. */
-export function build(parts, M, { shadows = true, override } = {}) {
+/** Batch the parts into instanced meshes. Returns { group, moving, batches, update(t) }.
+ *  Moving parts batch by (primitive, material) like everything else, across every ride: sixty swing ships are
+ *  one mesh per part type, not sixty. Each instance keeps its ride's pivot, its motion and its own local matrix;
+ *  update(t) poses them on the CPU (a few thousand matrices a frame). */
+/** Where a moving part is at time t: its group's pivot × the motion at t × the part's own place. Shared by the
+ *  renderer and the checks, so what's checked over time is exactly what's drawn. */
+const _R = new THREE.Matrix4(), _off = new THREE.Vector3(), _q = new THREE.Quaternion(), _sc = new THREE.Vector3(), _P2 = new THREE.Vector3()
+const AXIS = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) }
+export function poseMove(move, local, t, out = new THREE.Matrix4()) {
+  const mo = move.motion
+  if (mo.type === 'swing') return out.copy(move.pivot).multiply(_R.makeRotationAxis(AXIS[mo.axis || 'z'], mo.amp * Math.sin(2 * Math.PI * t / mo.period))).multiply(local)
+  if (mo.type === 'spin') return out.copy(move.pivot).multiply(_R.makeRotationAxis(AXIS[mo.axis || 'y'], t * mo.speed)).multiply(local)
+  if (mo.type === 'orbit') {
+    // each gondola rides a point on the circle and stays upright
+    local.decompose(_off, _q, _sc); const r = Math.hypot(_off.y - mo.cy, _off.z), ang = Math.atan2(_off.y - mo.cy, _off.z) + t * mo.speed
+    return out.copy(move.pivot).multiply(_R.compose(_P2.set(_off.x, mo.cy + Math.sin(ang) * r, Math.cos(ang) * r), _q, _sc))
+  }
+  return out.copy(move.pivot).multiply(local)
+}
+/** How long one motion takes to repeat, in seconds. */
+export const motionPeriod = (mo) => mo.type === 'swing' ? mo.period : Math.abs(2 * Math.PI / (mo.speed || 1e-9))
+
+/** build() in steps: yields every ~2 k parts, so a big set never blocks the page for long. */
+export function build(parts, M, opts) { const g = buildSteps(parts, M, opts); for (;;) { const r = g.next(); if (r.done) return r.value } }
+export function* buildSteps(parts, M, { shadows = true, override } = {}) {
   const geos = {}; const geo = (k) => geos[k] ||= PRIMS[k]()
   const root = new THREE.Group(); root.name = 'structures'
   const buckets = new Map()
+  let n = 0
   for (const p of parts.list) {
+    if ((++n & 4095) === 0) yield
     const mat = override ? override(p) : (p.art?.page != null ? `${p.mat}:${p.art.page}` : p.art?.image ? `${p.mat === 'glow' ? 'glowimage' : 'image'}:${p.art.image}` : p.mat)
     if (mat === null) continue
-    const key = `${p.move ?? ''}|${p.prim}|${mat}`
-    if (!buckets.has(key)) buckets.set(key, { move: p.move, prim: p.prim, mat, items: [] })
+    const key = `${p.move != null ? 'M' : ''}|${p.prim}|${mat}`
+    if (!buckets.has(key)) buckets.set(key, { moving: p.move != null, prim: p.prim, mat, items: [] })
     buckets.get(key).items.push(p)
   }
-  const moving = new Map(); const batches = []
+  const batches = [], movingMeshes = []
   const col = new THREE.Color()
   for (const b of buckets.values()) {
     let g = geo(b.prim)
     const rect = b.items[0].art?.rect
-    if (rect) { g = g.clone(); g.setAttribute('uvRect', new THREE.InstancedBufferAttribute(new Float32Array(b.items.flatMap((p) => p.art.rect)), 4)) }
+    if (rect) { g = g.clone(); g.setAttribute('uvRect', new THREE.InstancedBufferAttribute(new Float32Array(b.items.flatMap((p) => p.art?.rect || [0, 0, 1, 1])), 4)) }
     const material = M[b.mat] ?? M.matte
     const mesh = new THREE.InstancedMesh(g, material, b.items.length)
-    b.items.forEach((p, i) => { mesh.setMatrixAt(i, p.m); mesh.setColorAt(i, col.setHex(p.color ?? 0xffffff)) })
+    for (let i = 0; i < b.items.length; i++) { const p = b.items[i]; mesh.setMatrixAt(i, b.moving ? parts.moves.get(p.move).pivot.clone().multiply(p.m) : p.m); mesh.setColorAt(i, col.setHex(p.color ?? 0xffffff)); if ((++n & 2047) === 0) yield }
     mesh.computeBoundingSphere(); mesh.computeBoundingBox?.()
     const lit = !String(b.mat).startsWith('glow') && b.prim !== 'disc' && b.mat !== 'path' && b.mat !== 'ground'
     mesh.castShadow = shadows && lit && b.prim !== 'plane'; mesh.receiveShadow = lit
     mesh.userData = { key: b.prim + '|' + b.mat, count: b.items.length }
-    batches.push(mesh)
-    if (b.move) {
-      if (!moving.has(b.move)) { const info = parts.moves.get(b.move); const grp = new THREE.Group(); grp.matrixAutoUpdate = false; grp.matrix.copy(info.pivot); grp.userData.motion = info.motion; moving.set(b.move, grp); root.add(grp) }
-      moving.get(b.move).add(mesh)
-    } else root.add(mesh)
+    if (b.moving) {
+      mesh.frustumCulled = false   // its instances move: the static bounding sphere would be wrong
+      mesh.userData.inst = b.items.map((p) => ({ local: p.m, move: parts.moves.get(p.move) }))
+      movingMeshes.push(mesh)
+    }
+    batches.push(mesh); root.add(mesh)
   }
-  const spin = new THREE.Matrix4(), axis = { x: new THREE.Vector3(1, 0, 0), y: Y, z: new THREE.Vector3(0, 0, 1) }
+  const W = new THREE.Matrix4()
   function update(t) {
-    for (const grp of moving.values()) {
-      const mo = grp.userData.motion; const info = [...parts.moves.values()].find((x) => x.motion === mo)
-      if (mo.type === 'swing') { grp.matrix.copy(info.pivot).multiply(spin.makeRotationAxis(axis[mo.axis || 'z'], mo.amp * Math.sin(2 * Math.PI * t / mo.period))) }
-      if (mo.type === 'spin') { grp.matrix.copy(info.pivot).multiply(spin.makeRotationAxis(axis[mo.axis || 'y'], t * mo.speed)) }
-      if (mo.type === 'orbit') {
-        // each instance rides a point on a circle and stays upright (gondolas)
-        const a = t * mo.speed; grp.matrix.copy(info.pivot)
-        for (const mesh of grp.children) {
-          const base = mesh.userData.base ||= Array.from({ length: mesh.count }, (_, i) => { const m = new THREE.Matrix4(); mesh.getMatrixAt(i, m); return m })
-          const tmp = new THREE.Matrix4(), off = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3()
-          base.forEach((m0, i) => {
-            m0.decompose(off, q, s); const r = Math.hypot(off.y - mo.cy, off.z); const ang = Math.atan2(off.y - mo.cy, off.z) + a
-            tmp.compose(new THREE.Vector3(off.x, mo.cy + Math.sin(ang) * r, Math.cos(ang) * r), q, s); mesh.setMatrixAt(i, tmp)
-          })
-          mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere()
-        }
-      }
+    for (const mesh of movingMeshes) {
+      mesh.userData.inst.forEach(({ local, move }, i) => mesh.setMatrixAt(i, poseMove(move, local, t, W)))
+      mesh.instanceMatrix.needsUpdate = true
     }
   }
-  return { group: root, moving, batches, update }
+  return { group: root, moving: movingMeshes, batches, update }
 }

@@ -1,7 +1,7 @@
 // The Set's renderer: build a compiled plan into a scene, keep the sun's shadow fitted to what the camera sees,
 // switch between Orbit (perspective, fog) and Plan (orthographic, no fog, flat), and report what a frame costs.
 import * as THREE from 'three'
-import { build, makeMaterials } from './batch.js'
+import { build, buildSteps, makeMaterials } from './batch.js'
 
 export function createScene(canvas, W, H) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true })
@@ -33,7 +33,8 @@ export function createScene(canvas, W, H) {
   }
 
   /** Put a compiled plan in the scene. paths become one merged ribbon mesh; parts batch by kind. */
-  function load(compiled, atlas, { mode = 'full', images = {}, crowdFactory, crowdOpts = {} } = {}) {
+  // load in steps; loadAsync yields between them (each is its own short task), load() runs them straight through
+  function* loadSteps(compiled, atlas, { mode = 'full', images = {}, crowdFactory, crowdOpts = {} } = {}) {
     if (world) { scene.remove(world); world.traverse((o) => { o.geometry?.dispose?.() }) }
     site = compiled.site; world = new THREE.Group()
     const M = makeMaterials(atlas, images)
@@ -42,13 +43,59 @@ export function createScene(canvas, W, H) {
     const g = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(site.w, site.d) * 6, Math.max(site.w, site.d) * 6), new THREE.MeshStandardMaterial({ color: mode === 'full' ? 0x5f7f45 : 0xc9cdb8, roughness: 1 }))
     g.rotation.x = -Math.PI / 2; g.receiveShadow = true; world.add(g)
     world.add(pathMesh(compiled.paths, mode))
-    const S = build(compiled.parts, M, { override: mode === 'full' ? null : (p) => (p.prim === 'plane' ? null : p.mat === 'flat' ? 'flat' : 'matte') })
+    yield
+    const S = yield* buildSteps(compiled.parts, M, { override: mode === 'full' ? null : (p) => (p.prim === 'plane' ? null : p.mat === 'flat' ? 'flat' : 'matte') })
     world.add(S.group)
     if (mode !== 'full') world.add(zoneMesh(compiled))
+    yield
     crowd = null
-    if (mode === 'full' && compiled.spots.length && crowdFactory) { crowd = crowdFactory(compiled.spots, { seed: 7, ...crowdOpts }); world.add(crowd.group) }
+    if (mode === 'full' && compiled.spots.length && crowdFactory) { const co = { seed: 7, ...crowdOpts }; crowd = crowdFactory.steps ? yield* crowdFactory.steps(compiled.spots, co) : crowdFactory(compiled.spots, co); world.add(crowd.group) }
     scene.add(world)
     return { batches: S.batches.length, update: S.update }
+  }
+  function load(...a) { const it = loadSteps(...a); for (;;) { const r = it.next(); if (r.done) return r.value } }
+  const tick = () => new Promise((res) => { const ch = new MessageChannel(); ch.port1.onmessage = () => res(); ch.port2.postMessage(0) })
+  /** load() in steps, then the GPU uploads one texture page per slice (each 2048² page is its own short task) and
+   *  the shaders compile ahead of the first frame, so opening a big set never blocks the page for long. */
+  async function loadAsync(compiled, atlas, opts) {
+    const prof = globalThis.__loadProf; let t = performance.now(); const mark = (k) => { if (prof) { const n = performance.now(); prof.push([k, Math.round(n - t)]); t = n } }
+    const it = loadSteps(compiled, atlas, opts); let L
+    for (;;) { const r = it.next(); mark('step'); if (r.done) { L = r.value; break } await tick(); t = performance.now() }
+    // each page goes up as an ImageBitmap decoded off the main thread (a canvas upload converts 16 M pixels on it: ~50 ms)
+    for (let i = 0; i < (atlas?.pages.length || 0); i++) {
+      await tick()
+      const tx = atlas.pages[i], cv = atlas.canvases[i]
+      if (typeof createImageBitmap === 'function') {
+        try { tx.image = await createImageBitmap(cv, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); tx.flipY = false; tx.needsUpdate = true } catch { tx.image = cv; tx.flipY = true }
+      }
+      await tick(); t = performance.now(); renderer.initTexture(tx); mark('page')
+    }
+    await tick(); t = performance.now()
+    try { await renderer.compileAsync(scene, persp) } catch { /* older three: compiled at the first frame */ }
+    mark('shaders')
+    return L
+  }
+  async function budgetAsync(cams, B) { const out = []; for (const c of cams) { await tick(); out.push(...budget([c], B)) } return out }
+  function budget(cams, B) {
+    const out = [], fr = new THREE.Frustum(), m = new THREE.Matrix4(), crowdSet = new Set(); crowd?.group.traverse((o) => crowdSet.add(o))
+    const triOf = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3
+    for (const c of cams) {
+      if (c.attach) continue
+      const cam = setCamera(c); cam.updateMatrixWorld(); fr.setFromProjectionMatrix(m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse))
+      fitShadow(cam); const sc = sun.shadow.camera; sc.updateMatrixWorld(); sun.updateMatrixWorld(); sc.matrixWorldInverse.copy(sc.matrixWorld).invert()
+      const sfr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(sc.projectionMatrix, sc.matrixWorldInverse))
+      let calls = 0, tris = 0
+      world.traverse((o) => {
+        if (!o.isMesh || !o.visible || crowdSet.has(o)) return
+        const n = triOf(o.geometry) * (o.isInstancedMesh ? o.count : 1)
+        if (!o.frustumCulled || fr.intersectsObject(o)) { calls++; tris += n }
+        if (o.castShadow && view !== 'plan' && (!o.frustumCulled || sfr.intersectsObject(o))) { calls++; tris += n }
+      })
+      if (crowd) { crowd.update(10, 0.6, cam); const st = crowd.stats(); calls += st.drawCalls + st.shadowDrawCalls; tris += st.triangles + st.shadowTriangles }
+      if (calls > B.calls) out.push({ check: 'budget_calls', id: c.name, level: 'warn', calls, msg: `Camera ${c.name} will need about ${calls} draw calls (budget ${B.calls})`, fix: 'Fewer kinds of thing in view, or fewer art pages' })
+      if (tris > B.tris) out.push({ check: 'budget_tris', id: c.name, level: 'warn', tris: Math.round(tris), msg: `Camera ${c.name} will draw about ${(tris / 1e6).toFixed(2)} M triangles (budget ${B.tris / 1e6} M)`, fix: 'Fewer detailed structures in view (wheels, rides), or move the camera' })
+    }
+    return out
   }
 
   function pathMesh(paths, mode) {
@@ -87,7 +134,7 @@ export function createScene(canvas, W, H) {
       Object.assign(ortho, { left: -half * asp, right: half * asp, top: half, bottom: -half }); ortho.far = Math.max(2000, Math.max(site.w, site.d) * 2); ortho.position.set(c.at?.[0] ?? 0, 500, c.at?.[1] ?? 0); ortho.up.set(0, 0, -1); ortho.lookAt(c.at?.[0] ?? 0, 0, c.at?.[1] ?? 0); ortho.updateProjectionMatrix()
       return ortho
     }
-    view = 'orbit'; const away = Math.hypot(c.pos[0], c.pos[2]); persp.far = Math.max(4000, away + Math.max(site.w, site.d) * 3); persp.position.set(...c.pos); persp.fov = c.fov || 45; persp.updateProjectionMatrix()
+    view = 'orbit'; const away = Math.hypot(c.pos[0], c.pos[2]); persp.far = Math.max(4000, away + Math.max(site.w, site.d) * 3); persp.position.set(...c.pos); persp.fov = c.fov || 45; persp.aspect = c.aspect || W / H; persp.updateProjectionMatrix()
     // straight up or down: lookAt's up vector is parallel to the view, so pick another (no NaN in the matrix)
     const d = new THREE.Vector3(...c.look).sub(persp.position).normalize(); persp.up.set(...(Math.abs(d.y) > 0.999 ? [0, 0, -1] : [0, 1, 0]))
     persp.lookAt(new THREE.Vector3(...c.look)); return persp
@@ -98,7 +145,12 @@ export function createScene(canvas, W, H) {
     const away = Math.hypot(cam.position.x, cam.position.z), base = fogBase; if (scene.fog && base) { scene.fog.near = Math.max(base[0], away - Math.max(site.w, site.d)); scene.fog.far = Math.max(base[1], away + Math.max(site.w, site.d) * 2) }
     const sh = fitShadow(cam)
     const t0 = performance.now(); crowd?.update(t, hype, cam); const crowdMs = performance.now() - t0
-    renderer.info.reset(); renderer.render(scene, cam); scene.fog = fogKeep
+    // a camera with its own aspect (9:16 for Reels) is drawn pillarboxed: exactly its frame, centred, black around it
+    const asp = view === 'plan' ? W / H : (c.aspect || W / H), vw = Math.min(W, H * asp), vh = vw / asp
+    renderer.info.reset()
+    if (Math.abs(asp - W / H) > 1e-3) { renderer.setScissorTest(false); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.setViewport((W - vw) / 2, (H - vh) / 2, vw, vh); renderer.setScissor((W - vw) / 2, (H - vh) / 2, vw, vh); renderer.setScissorTest(true) }
+    renderer.render(scene, cam); scene.fog = fogKeep
+    renderer.setScissorTest(false); renderer.setViewport(0, 0, W, H)
     return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, crowdMs: +crowdMs.toFixed(2), shadowTexelCm: +sh.texelCm.toFixed(1), crowd: crowd?.stats?.() }
   }
   /** Where a world point lands on screen (for labels). */
@@ -108,5 +160,5 @@ export function createScene(canvas, W, H) {
     scene.traverse((o) => { if (!o.isMesh) return; meshes++; if (o.isInstancedMesh) instances += o.count; (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { mats.add(m.uuid); if (m.map) texs.add(m.map.uuid) }) })
     return { meshes, instances, materials: mats.size, textures: texs.size, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null }
   }
-  return { renderer, scene, load, render, project, census, setCamera, get world() { return world }, get crowd() { return crowd } }
+  return { renderer, scene, load, loadAsync, budget, budgetAsync, render, project, census, setCamera, get world() { return world }, get crowd() { return crowd } }
 }

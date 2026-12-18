@@ -3,26 +3,46 @@
 // Output: parts (for batch.js), crowd spots (for crowd.js), paths, footprints, and issues — each issue is
 // { check, id, ids?, msg, fix?, level: 'error' | 'warn' | 'info' }.
 import * as G from './geom.js'
-import { Parts } from './batch.js'
+import { Parts, poseMove, motionPeriod } from './batch.js'
 import * as K from './prefabs.js'
+import { prepare } from './validate.js'
 
 const DIR = { south: 0, north: Math.PI, east: Math.PI / 2, west: -Math.PI / 2 }
 const SIZE_KEYS = ['w', 'd', 'h', 'span', 'r', 'n', 'rows', 'cols', 'width', 'storeys', 'gondolas', 'a', 'thick', 'hub_h', 'arm', 'pivot_h', 'per_m2', 'count', 'every', 'panel']
 const LEVEL = {
-  invalid_size: 'error', unknown_kind: 'error', dup_id: 'error', unknown_ref: 'error', relation_cycle: 'error', invalid_camera: 'error', pinned_moved: 'error', stale_proposal: 'error',
+  invalid_size: 'error', invalid_number: 'error', invalid_site: 'error', too_many: 'error', relation_conflict: 'error', proposal_refused: 'error', unknown_kind: 'error', dup_id: 'error', unknown_ref: 'error', relation_cycle: 'error', invalid_camera: 'error', pinned_moved: 'error', stale_proposal: 'error',
   overlap: 'warn', out_of_site: 'warn', blocked_path: 'warn', entrance_blocked: 'warn', fire_lane: 'warn', crowd_density: 'warn', motion_envelope: 'warn', low_clearance: 'warn',
   camera_inside: 'warn', camera_occluded: 'warn', near_clip: 'warn', camera_path_collides: 'warn', rule_unsatisfiable: 'warn',
   artwork_cut: 'warn', text_overflow: 'warn', font_missing: 'warn', artwork_distorted: 'warn', artwork_lowres: 'warn', artwork_empty: 'warn', sign_empty: 'warn',
-  artwork_small: 'info', slot_skipped: 'info', budget_calls: 'warn', budget_tris: 'warn',
+  artwork_small: 'info', slot_skipped: 'info', text_hyphenated: 'info', budget_calls: 'warn', budget_tris: 'warn', budget_texture: 'warn', artwork_soft: 'warn', font_fallback: 'warn', crowd_hidden: 'warn',
 }
 const RULE_KINDS = ['path', 'crowd_zone', 'queue', 'walk', 'seated', 'table_rule', 'tree_scatter']
 const GEN_KINDS = ['stall_grid', 'shop_row', 'stall_row', 'row', 'pole_row', 'fence', 'banner_row', 'bunting']
 export const KNOWN_KINDS = new Set([...Object.keys(K.STRUCTURES), ...RULE_KINDS, ...GEN_KINDS])
-const FIRE_LANE = 4, LANE_RUN = 6, CAM_CLEAR = 1.6, SWEEP_MARGIN = 0.5, BUNTING_CLEAR = 4
+const FIRE_LANE = 4, LANE_RUN = 6, CAM_CLEAR = 1.6, SWEEP_MARGIN = 0.5, BUNTING_CLEAR = 4, MAX_PIECES = 20000, MAX_PARTS = 400000
+const REL_DIRS = ['east_of', 'west_of', 'north_of', 'south_of']
 
-export function compile(plan, { atlas, mode = 'full', images = {}, seed = 7 } = {}) {
+/** Compile a plan. Synchronous; for a big plan in the page use compileAsync, which gives the main thread back
+ *  every few milliseconds (no task over 50 ms). Both run the same steps (compileSteps). */
+export function compile(plan, opts) { const g = compileSteps(plan, opts); let r; while (!(r = g.next()).done); return r.value }
+export async function compileAsync(plan, opts, sliceMs = 8) {
+  const g = compileSteps(plan, opts); let r, t = performance.now()
+  const prof = globalThis.__compileProf
+  for (;;) {
+    const a = prof ? performance.now() : 0; r = g.next(); if (prof) { const ms = performance.now() - a; if (ms > 8) prof.push([Math.round(ms), globalThis.__cstage]) }
+    if (r.done) break
+    if (performance.now() - t > sliceMs) { await yieldToMain(); t = performance.now() }
+  }
+  return r.value
+}
+export const yieldToMain = () => new Promise((res) => { if (typeof MessageChannel !== 'undefined') { const ch = new MessageChannel(); ch.port1.onmessage = () => res(); ch.port2.postMessage(0) } else setTimeout(res, 0) })
+
+export function* compileSteps(plan0, { atlas, mode = 'full', images = {}, seed = 7, rules = true, checks = true } = {}) {
   const T0 = performance.now(), R = G.rng(seed), P = new Parts(), issues = [], items = new Map(), paths = new Map(), spots = []
   const issue = (check, id, msg, extra = {}) => issues.push({ check, id, msg, level: LEVEL[check] || 'warn', ...extra })
+  // the gate: bad values refuse their own item; keys in a fixed order (same document → same scene)
+  const V = prepare(plan0), plan = V.plan; for (const i of V.issues) issues.push(i)
+  const tooMany = (it, n, what) => { if (n <= MAX_PIECES) return false; issue('too_many', it.id, `${it.id}: ${n.toLocaleString('en')} ${what} is more than ${MAX_PIECES.toLocaleString('en')} in one item: it is left out`, { fix: 'Check the spacing or the count' }); return true }
   const site = plan.site, siteBox = { cx: 0, cz: 0, hw: site.w / 2, hd: site.d / 2, yaw: 0 }, siteMax = Math.max(site.w, site.d)
   const grid = new G.FootGrid(8)
   const boxes = mode !== 'full'
@@ -118,54 +138,69 @@ export function compile(plan, { atlas, mode = 'full', images = {}, seed = 7 } = 
   }
 
   // ── 2. structures and generators. Relations (on, attach, hang, east_of…) are placed after their hosts. ──
-  const relOf = (it) => it.on || it.attach || it.hang || (it.rel && Object.values(it.rel).find((v) => typeof v === 'string'))
-  const hostId = (it) => relOf(it) && String(relOf(it)).split('.')[0]
-  // relation cycles: k1 east_of k2, k2 east_of k1 → neither can be placed
-  const cyc = new Set()
-  for (const it of all) {
-    const path = []; let cur = it
-    while (cur && hostId(cur) && !path.includes(cur.id)) { path.push(cur.id); cur = byId.get(hostId(cur)) }
-    if (cur && path.includes(cur.id)) { const loop = path.slice(path.indexOf(cur.id)); if (!loop.some((x) => cyc.has(x))) { loop.forEach((x) => cyc.add(x)); issue('relation_cycle', loop[0], `${loop.join(' and ')} are placed relative to each other in a circle, so none can be placed`, { ids: loop, fix: `Give ${loop[0]} a position` }) } }
+  // every host an item is placed from: on / attach / hang, and every direction in rel (east_of a, north_of b)
+  const hostIds = (it) => [it.on, it.attach, it.hang, ...(it.rel ? REL_DIRS.map((d) => it.rel[d]) : [])].filter((v) => typeof v === 'string').map((v) => v.split('.')[0])
+  const hostId = (it) => hostIds(it)[0]
+  // relation cycles: k1 east_of k2, k2 east_of k1 → none of them can be placed
+  const cyc = new Set(), state = new Map()
+  const visit = (it, stack) => {
+    if (state.get(it.id) === 2) return; if (state.get(it.id) === 1) { const loop = stack.slice(stack.indexOf(it.id)); if (!loop.some((x) => cyc.has(x))) { loop.forEach((x) => cyc.add(x)); issue('relation_cycle', loop[0], `${loop.join(' and ')} are placed relative to each other in a circle, so none can be placed`, { ids: loop, fix: `Give ${loop[0]} a position` }) } return }
+    state.set(it.id, 1); for (const h of hostIds(it)) { const t = byId.get(h); if (t) visit(t, [...stack, it.id]) } state.set(it.id, 2)
   }
+  for (const it of all) if (it.id) visit(it, [])
   let auto = 0
   const order = all.filter((it) => !RULE_KINDS.includes(it.kind) && !cyc.has(it.id))
-  const deferred = order.filter((it) => hostId(it) && !it.at)
+  const deferred0 = order.filter((it) => hostIds(it).length && !it.at)
+  // deferred items in dependency order: a host is always placed before what is placed from it
+  const deferred = [], done = new Set(); const pending = [...deferred0]; const inDef = new Set(deferred0.map((x) => x.id))
+  while (pending.length) { const i = pending.findIndex((it) => hostIds(it).every((h) => !inDef.has(h) || done.has(h))); const [it] = pending.splice(i < 0 ? 0 : i, 1); deferred.push(it); done.add(it.id) }
   // explicit structures first, then generators (rows and grids fill around what's already placed), then relations
-  const explicit = order.filter((x) => !deferred.includes(x) && K.STRUCTURES[x.kind]), gens = order.filter((x) => !deferred.includes(x) && !K.STRUCTURES[x.kind])
+  const explicit = order.filter((x) => !inDef.has(x.id) && K.STRUCTURES[x.kind]), gens = order.filter((x) => !inDef.has(x.id) && !K.STRUCTURES[x.kind])
   for (const it of [...explicit, ...gens, ...deferred]) {
+    yield
+    globalThis.__cstage = 'item ' + it.id
     it.id ||= `${it.kind}_${++auto}`
-    const host = hostId(it); if (host) { if (!byId.has(host)) { issue('unknown_ref', it.id, `${it.id} is placed relative to "${host}", which is not in the plan`); continue } allow(it.id, host) }
+    if (P.list.length > MAX_PARTS) { issue('too_many', it.id, `${it.id} is left out: the set already has ${P.list.length.toLocaleString('en')} parts (most is ${MAX_PARTS.toLocaleString('en')})`, { fix: 'Fewer or simpler items' }); continue }
+    const missing = hostIds(it).find((h) => !byId.has(h)); if (missing) { issue('unknown_ref', it.id, `${it.id} is placed relative to "${missing}", which is not in the plan`); continue }
+    for (const h of hostIds(it)) allow(it.id, h)
     if (K.STRUCTURES[it.kind]) {
       let at = it.at, yaw = null, y0 = 0
       if (it.on) { const hr = items.get(hostId(it)); if (hr) { y0 = hr.y0 + hr.h; if (!at) { at = [hr.pos.x, hr.pos.z]; yaw = hr.pos.yaw } } }
       else if (!at && (it.attach || it.hang)) { const a = anchorOf(it.attach || it.hang); if (a) { const [ox, oz] = G.rot(it.x_off || 0, 0, a.yaw); at = [a.x + ox, a.z + oz]; yaw = a.yaw; if (it.hang) y0 = a.y; else if (it.kind === 'led_wall' && it.lift == null) it.lift = a.host.info.anchors?.front?.y ?? 0 } }
-      else if (!at && it.rel) { const [dir, ref] = Object.entries(it.rel).find(([, v]) => typeof v === 'string'); const t = items.get(ref); if (t) { const gap = it.rel.gap_m ?? 2, dry = K.STRUCTURES[it.kind](new Parts(), it, null).foots[0]; const tb = G.footBounds(t.foots[0]); at = { east_of: [tb[2] + gap + dry.hw, t.pos.z], west_of: [tb[0] - gap - dry.hw, t.pos.z], south_of: [t.pos.x, tb[3] + gap + dry.hd], north_of: [t.pos.x, tb[1] - gap - dry.hd] }[dir] } }
+      else if (!at && it.rel) {
+        // each direction sets one axis (east/west → x, north/south → z); an axis no direction sets comes from the first host
+        const gap = it.rel.gap_m ?? 2, dry = K.STRUCTURES[it.kind](new Parts(), it, null).foots[0]; let x = null, z = null, first = null
+        for (const dir of REL_DIRS) { const ref = it.rel[dir]; if (typeof ref !== 'string') continue; const t = items.get(ref.split('.')[0]); if (!t?.foots?.length) continue; first ||= t; const tb = t.foots.map(G.footBounds).reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])])
+          if (dir === 'east_of') x = tb[2] + gap + dry.hw; if (dir === 'west_of') x = tb[0] - gap - dry.hw; if (dir === 'south_of') z = tb[3] + gap + dry.hd; if (dir === 'north_of') z = tb[1] - gap - dry.hd }
+        if (first) at = [x ?? first.pos.x, z ?? first.pos.z]
+      }
       if (!at) { issue('invalid_size', it.id, `${it.id} has no position`, { fix: 'Place it' }); continue }
       placeStructure(it, at[0], at[1], yaw ?? resolveYaw(it, at[0], at[1]), { y0 })
-    } else if (it.kind === 'stall_grid') stallGrid(it)
-    else if (it.kind === 'shop_row') alongRow(it, 'shop')
-    else if (it.kind === 'stall_row') alongRow(it, 'stall')
-    else if (it.kind === 'row') lineRow(it)
-    else if (it.kind === 'pole_row') poleRow(it)
-    else if (it.kind === 'fence') fence(it)
-    else if (it.kind === 'banner_row') bannerRow(it)
-    else if (it.kind === 'bunting') bunting(it)
+    } else if (it.kind === 'stall_grid') yield* stallGrid(it)
+    else if (it.kind === 'shop_row') yield* alongRow(it, 'shop')
+    else if (it.kind === 'stall_row') yield* alongRow(it, 'stall')
+    else if (it.kind === 'row') yield* lineRow(it)
+    else if (it.kind === 'pole_row') yield* poleRow(it)
+    else if (it.kind === 'fence') yield* fence(it)
+    else if (it.kind === 'banner_row') yield* bannerRow(it)
+    else if (it.kind === 'bunting') yield* bunting(it)
   }
 
-  function stallGrid(it) {
+  function* stallGrid(it) {
     const [sw, sd] = it.stall || [4, 3], cols = it.cols || 6, rows = it.rows || 2, pitch = it.pitch || sw + 1.5, aisle = it.aisle || 6, back = it.back ?? 1
+    if (tooMany(it, rows * cols, 'stalls')) return
     const yaw0 = resolveYaw(it, it.at[0], it.at[1]); const names = it.names || []
     const zs = []; let z = 0
     for (let r = 0; r < rows; r++) { zs.push(z); z += r % 2 === 0 ? sd + aisle : sd + back }
     const off = (zs[zs.length - 1]) / 2; let k = 0
-    for (let r = 0; r < rows; r++) {
+    for (let r = 0; r < rows; r++) { yield
       const lz = zs[r] - off
       if (r % 2 === 0 && r + 1 < rows) {
         const az = lz + sd / 2 + aisle / 2, L = cols * pitch / 2 + 2
         const pts = [[-L, az], [L, az]].map(([x, zz]) => { const [ox, oz] = G.rot(x, zz, yaw0); return [it.at[0] + ox, it.at[1] + oz] })
         const pid = `${it.id}:aisle${r / 2}`; paths.set(pid, { id: pid, width: aisle, S: G.samplePath(pts), pts, it: { id: pid, kind: 'path', aisle: true, group: it.id } })
       }
-      for (let c = 0; c < cols; c++, k++) {
+      for (let c = 0; c < cols; c++, k++) { yield
         const lx = (c - (cols - 1) / 2) * pitch; const [ox, oz] = G.rot(lx, lz, yaw0); const x = it.at[0] + ox, zz = it.at[1] + oz
         const ap = paths.get(`${it.id}:aisle${Math.floor(r / 2)}`)
         const yaw = ap ? (() => { const n = G.nearestOnPath(ap.S, x, zz); return G.yawToward(n.x - x, n.z - zz) })() : yaw0 + (r % 2 ? Math.PI : 0)
@@ -177,13 +212,14 @@ export function compile(plan, { atlas, mode = 'full', images = {}, seed = 7 } = 
   }
   /** Shops or stalls along a path. Checks frontage first; skips slots that would sit on any path (its own
    *  included, where it loops or crosses itself) or on an earlier slot, and says how many it placed. */
-  function alongRow(it, piece) {
+  function* alongRow(it, piece) {
     const p = pathOf(it.along, it.id); if (!p) return
     const [w, d] = it.size || (piece === 'shop' ? [7, 6] : [4, 3]), L = p.S[p.S.length - 1].s
     const from = it.from ?? 0, to = it.to != null ? (it.to < 0 ? L + it.to : Math.min(it.to, L)) : L, avail = to - from
     const sides = it.side === 'left' ? [1] : it.side === 'right' ? [-1] : [1, -1]
     const gap = it.gap ?? (it.n ? 0 : 1.5)
     let n = it.n || Math.floor((avail + gap) / (w + gap)) * sides.length
+    if (tooMany(it, n, `${piece}s`)) return
     let per = Math.ceil(n / sides.length)
     const need = per * w + (per - 1) * gap
     if (need > avail + 0.01) {
@@ -193,7 +229,7 @@ export function compile(plan, { atlas, mode = 'full', images = {}, seed = 7 } = 
     }
     const step = avail / per; let k = 0, placed = 0; const skipped = []; const mine = []
     const names = it.names || []
-    for (let i = 0; i < per; i++) for (const side of sides) {
+    for (let i = 0; i < per; i++) for (const side of sides) { yield
       if (k >= n) break
       const id = `${it.id}/${k}`
       const q = G.atLength(p.S, from + step * (i + 0.5)); const nx = -q.tz * side, nz = q.tx * side
@@ -211,18 +247,21 @@ export function compile(plan, { atlas, mode = 'full', images = {}, seed = 7 } = 
     items.set(it.id, { id: it.id, kind: it.kind, group: true, it, placed, skipped, wanted: it.n || n })
   }
   /** n pieces on a straight line from → to, facing one way (a row of stalls, a shop terrace). */
-  function lineRow(it) {
+  function* lineRow(it) {
+    if (!Array.isArray(it.from) || !Array.isArray(it.to)) { issue('invalid_number', it.id, `${it.id}: a row needs from: [x, z] and to: [x, z]`); return }
     const [ax, az] = it.from, [bx, bz] = it.to, n = it.n || 2, [w, d] = it.size || [4, 3], yaw = resolveYaw(it, (ax + bx) / 2, (az + bz) / 2)
+    if (tooMany(it, n, 'pieces')) return
     for (let k = 0; k < n; k++) { const t = (k + 0.5) / n; placeStructure({ kind: it.piece || 'stall', id: `${it.id}/${k}`, w, d, h: it.h, storeys: it.storeys }, ax + (bx - ax) * t, az + (bz - az) * t, yaw, { group: it.id }) }
     items.set(it.id, { id: it.id, kind: 'row', group: true, it })
   }
-  function poleRow(it) {
+  function* poleRow(it) {
     const guide = it.along ? pathOf(it.along, it.id) : it.points ? { width: 0, S: G.samplePath(it.points), pts: it.points } : null; if (!guide) return
     const L = guide.S[guide.S.length - 1].s; P.sid = it.id
+    if (tooMany(it, it.n || Math.floor(L / (it.every || 10)), 'poles')) return
     const ss = it.n ? Array.from({ length: it.n }, (_, i) => it.n === 1 ? L / 2 : L * i / (it.n - 1)) : Array.from({ length: Math.floor(L / (it.every || 10)) }, (_, i) => (it.every || 10) * (i + 0.5))
     const c = G.polyBounds(guide.pts), mid = [(c[0] + c[2]) / 2, (c[1] + c[3]) / 2]
     let i = 0; const list = []
-    for (const s of ss) for (const side0 of it.side === 'both' ? [1, -1] : [1]) {
+    for (const s of ss) for (const side0 of it.side === 'both' ? [1, -1] : [1]) { yield
       const q = G.atLength(guide.S, s), o = guide.width / 2 + (it.offset ?? (it.points ? 0 : 1))
       let side = side0; if (it.side === 'outer') { const nx = -q.tz, nz = q.tx; side = (nx * (q.x - mid[0]) + nz * (q.z - mid[1])) > 0 ? 1 : -1 }
       const x = q.x - q.tz * side * o, z = q.z + q.tx * side * o
@@ -239,14 +278,16 @@ export function compile(plan, { atlas, mode = 'full', images = {}, seed = 7 } = 
     }
     items.set(it.id, { id: it.id, kind: 'pole_row', it, poles: list })
   }
-  function fence(it) {
+  function* fence(it) {
     P.sid = it.id || 'fence'; const pts = it.loop ? [...it.points, it.points[0]] : it.points, panel = it.panel || 2.5, thick = it.thick || 0.1
     const gaps = (it.gaps || []).map((g) => g.item ? (() => { const r = items.get(g.item); return r?.opening ? { at: [r.opening.x, r.opening.z], width: r.opening.width + 2 } : null })() : g).filter(Boolean)
     const wrapImgs = it.wrap?.images, wrapH = it.wrap?.h || 0.75, wrapText = !boxes && atlas && it.wrap && !wrapImgs ? atlas.text(`${it.id}.wrap`, panel - 0.05, wrapH, it.wrap) : null
     let n = 0; const panels = []
-    for (let i = 0; i < pts.length - 1; i++) {
+    if (!Array.isArray(pts) || pts.length < 2) { issue('invalid_number', it.id, `${it.id}: a fence needs two or more points`); return }
+    if (tooMany(it, pts.slice(1).reduce((a, q, i) => a + Math.round(Math.hypot(q[0] - pts[i][0], q[1] - pts[i][1]) / panel), 0), 'fence panels')) return
+    for (let i = 0; i < pts.length - 1; i++) { yield
       const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az), k = Math.max(1, Math.round(L / panel)), yaw = Math.atan2(bx - ax, bz - az) - Math.PI / 2
-      for (let j = 0; j < k; j++) {
+      for (let j = 0; j < k; j++) { yield
         const t = (j + 0.5) / k, x = ax + (bx - ax) * t, z = az + (bz - az) * t
         if (gaps.some((g) => Math.hypot(x - g.at[0], z - g.at[1]) < g.width / 2)) continue
         let art = wrapText
@@ -258,12 +299,14 @@ export function compile(plan, { atlas, mode = 'full', images = {}, seed = 7 } = 
     items.set(it.id, { id: it.id, kind: 'fence', it, panels: n, line: panels })
   }
   /** Banners hung along fences, every so many metres. */
-  function bannerRow(it) {
+  function* bannerRow(it) {
     const cell = !boxes && atlas && it.art ? (it.art.image ? imageArt(it.art, it.w || 3, it.h || 1.2, `${it.id}.art`) : atlas.text(`${it.id}.art`, it.w || 3, it.h || 1.2, it.art)) : null
     P.sid = it.id; let n = 0
-    for (const fid of [].concat(it.along)) {
+    for (const fid of [].concat(it.along)) { yield
       const f = byId.get(fid); if (!f) { issue('unknown_ref', it.id, `${it.id} hangs on "${fid}", which is not in the plan`); continue }
+      if (!Array.isArray(f.points) || f.points.length < 2) continue
       const S = G.samplePath(f.loop ? [...f.points, f.points[0]] : f.points), L = S[S.length - 1].s
+      if (tooMany(it, Math.floor(L / (it.every || 20)), 'banners')) return
       for (let s = (it.every || 20) / 2; s < L; s += it.every || 20) { const q = G.atLength(S, s); P.push(q.x, 0, q.z, Math.atan2(q.tx, q.tz) - Math.PI / 2); P.plane(it.w || 3, it.h || 1.2, 0, 0.6 + (it.h || 1.2) / 2, 0.06, 'surface', 0xffffff, cell); P.pop(); n++ }
     }
     items.set(it.id, { id: it.id, kind: 'banner_row', it, banners: n })
@@ -271,12 +314,13 @@ export function compile(plan, { atlas, mode = 'full', images = {}, seed = 7 } = 
   /** Bunting: strings of little flags across a path, from the shops on one side to the other, every so many
    *  metres. Each string hangs from the fronts of the two shops it joins (or from posts) and sags in the middle;
    *  the lowest point has to clear the path by 4 m, or it's flagged. */
-  function bunting(it) {
+  function* bunting(it) {
     const p = pathOf(it.along, it.id); if (!p) return; P.sid = it.id
     const L = p.S[p.S.length - 1].s, every = it.every || 8, top = it.h || 5.5, sag = it.sag ?? 0.6, cols = it.colors || [0xE41E2B, 0xffffff, 0xE41E2B, 0x1d1f24]
+    if (tooMany(it, Math.floor(L / every), 'bunting strings')) return
     const row = it.from_row ? [...items.values()].filter((r) => r.group === it.from_row && r.along === p.id) : []
     let strings = 0, low = Infinity
-    for (let s = (it.from ?? 0) + every / 2; s < (it.to ?? L); s += every) {
+    for (let s = (it.from ?? 0) + every / 2; s < (it.to ?? L); s += every) { yield
       const q = G.atLength(p.S, s), nx = -q.tz, nz = q.tx
       // ends: the nearest shop front on each side within 3 m along, else a post at the path edge
       const end = (side) => {
@@ -317,12 +361,16 @@ export function compile(plan, { atlas, mode = 'full', images = {}, seed = 7 } = 
 
   // ── 4. rules: trees, tables, crowds ──
   const treeList = []
+  globalThis.__cstage = 'rules'
+  if (rules) yield* (function* () {
   const putTree = (x, z, h, r) => { P.push(x, 0, z, R() * 6); K.tree(P, h, [0x46612f, 0x52703a, 0x3d5628][Math.floor(R() * 3)]); P.pop(); grid.add({ cx: x, cz: z, hw: 0.5, hd: 0.5, yaw: 0 }, 'tree'); treeList.push({ x, z, r: r ?? h * 0.36, h, cy: h * 0.68 }) }
   for (const it of all.filter((x) => x.kind === 'tree_scatter')) {
-    P.sid = it.id || 'trees'
+    yield
+    P.sid = it.id || 'trees'; if (tooMany(it, it.points ? it.points.length : it.n || 100, 'trees')) continue
     if (it.points) { for (const [x, z] of it.points) { const cy = it.crown_y ?? 4.2; putTree(x, z, cy / 0.68, it.crown_r) } continue }
     let placed = 0, tries = 0
     while (placed < (it.n || 100) && tries++ < (it.n || 100) * 30) {
+      if ((tries & 1023) === 0) yield
       let x, z
       if (it.ring) { const [cx, cz, r0, r1] = it.ring, a = R() * G.TAU, r = r0 + R() * (r1 - r0); x = cx + Math.cos(a) * r; z = cz + Math.sin(a) * r * (it.squash || 1) }
       else if (it.band) { x = (R() - 0.5) * site.w; z = (R() - 0.5) * site.d; const e = Math.min(site.w / 2 - Math.abs(x), site.d / 2 - Math.abs(z)); if (e < it.band[0] || e > it.band[1]) continue }
@@ -351,7 +399,7 @@ export function compile(plan, { atlas, mode = 'full', images = {}, seed = 7 } = 
   }
   const spot = (x, z, face, kind, extra) => spots.push({ x, z, face, kind, appear: 0, ...extra })
   const free = (x, z) => !grid.hit(x, z, 0.35) && !inCamCone(x, z) && !inSweep(x, z)
-  const fillZone = (it, poly, n, dens, face, mood) => {
+  const fillZone = function* (it, poly, n, dens, face, mood) {
     const b = G.polyBounds(poly); let freeN = 0, sweepN = 0; const S = 600; const hitBy = new Set()
     for (let i = 0; i < S; i++) { const x = b[0] + R() * (b[2] - b[0]), z = b[1] + R() * (b[3] - b[1]); if (!G.inPoly(poly, x, z)) continue; const sw = inSweep(x, z); if (sw) { sweepN++; hitBy.add(sw.id) } else if (free(x, z) && !(it.keep_paths_clear && onPath(x, z))) freeN++ }
     const boxA = (b[2] - b[0]) * (b[3] - b[1]), freeA = freeN / S * boxA
@@ -361,6 +409,7 @@ export function compile(plan, { atlas, mode = 'full', images = {}, seed = 7 } = 
     if (n > cap) issue('crowd_density', it.id, freeA < 1 ? `${it.id} has no area to stand in (${Math.round(freeA)} m²): left out ${n} people` : `${it.id}: ${n} people on ${Math.round(freeA)} m² is ${(n / freeA).toFixed(1)} per m² (limit ${dens}): placed ${cap}, left out ${n - cap}`, { placed: cap, wanted: n, left_out: n - cap, fix: 'A bigger zone, or fewer people' })
     n = Math.min(n, cap); let got = 0, tries = 0
     while (got < n && tries++ < n * 30) {
+      if ((tries & 1023) === 0) yield
       const x = b[0] + R() * (b[2] - b[0]), z = b[1] + R() * (b[3] - b[1])
       if (!G.inPoly(poly, x, z) || !free(x, z) || (it.keep_paths_clear && onPath(x, z))) continue
       spot(x, z, face ? G.yawToward(face[0] - x, face[1] - z) + (R() - 0.5) * 0.5 : R() * G.TAU, mood || 'stand'); got++
@@ -381,12 +430,13 @@ export function compile(plan, { atlas, mode = 'full', images = {}, seed = 7 } = 
     return got
   }
   for (const it of all) {
+    yield; globalThis.__cstage = 'rules: ' + (it.id || it.kind)
     if (it.kind === 'crowd_zone') {
       const poly = G.zonePoly(it.zone), b = G.polyBounds(poly), dens = it.density_max ?? 4, face = it.face ? (Array.isArray(it.face) ? it.face : centreOf(it.face)) : null
       const n = it.n ?? 0; let got = 0
       if (it.queue) got += queueAt([...items.values()].filter((r) => r.counters?.some((c) => c.x > b[0] - 5 && c.x < b[2] + 5 && c.z > b[1] - 5 && c.z < b[3] + 5)), Math.round(n * 0.25))
       if (it.seated) for (const t of tablePlaces) { if (!G.inPoly(poly, t.x, t.z)) continue; for (let s = 0; s < t.seats && got < n; s++) { const side = s % 2 ? 1 : -1; spot(t.x + (Math.floor(s / 2) - 0.5) * 0.9, t.z + side * 0.62, side > 0 ? Math.PI : 0, 'seated'); got++ } }
-      got += fillZone(it, poly, Math.max(0, n - got), dens, face, it.mood)
+      got += yield* fillZone(it, poly, Math.max(0, n - got), dens, face, it.mood)
       items.set(it.id, { id: it.id, kind: 'crowd_zone', it, placed: got, wanted: n })
     }
     if (it.kind === 'queue') {
@@ -396,6 +446,7 @@ export function compile(plan, { atlas, mode = 'full', images = {}, seed = 7 } = 
     if (it.kind === 'walk') {
       const p = pathOf(it.along, it.id || 'walk'); if (!p) continue; const L = p.S[p.S.length - 1].s; let got = 0, tries = 0
       while (got < it.n && tries++ < it.n * 10) {
+        if ((tries & 127) === 0) yield
         const q = G.atLength(p.S, R() * L), o = (R() - 0.5) * p.width * 0.7, x = q.x - q.tz * o, z = q.z + q.tx * o; if (!free(x, z)) continue
         const dir = R() < 0.5 ? 1 : -1, dx = q.tx * dir, dz = q.tz * dir
         // walkers go straight, so on a bend the walk is cut short before it would leave the path
@@ -409,10 +460,15 @@ export function compile(plan, { atlas, mode = 'full', images = {}, seed = 7 } = 
     }
     if (it.kind === 'seated') for (const t of tablePlaces) for (let s = 0; s < t.seats; s++) { const side = s % 2 ? 1 : -1; spot(t.x + (Math.floor(s / 2) - 0.5) * 0.9, t.z + side * 0.62, side > 0 ? Math.PI : 0, 'seated') }
   }
+  })()
 
   for (const r of items.values()) if (['walk', 'queue'].includes(r.kind) && r.wanted && r.placed < r.wanted) issue('rule_unsatisfiable', r.id, `${r.id}: placed ${r.placed} of ${r.wanted} people (left out ${r.wanted - r.placed}: no free ground ${r.kind === 'walk' ? 'on the path' : 'at the counters'})`, { placed: r.placed, wanted: r.wanted, left_out: r.wanted - r.placed })
 
   // ── 5. checks ──
+  yield
+  const solids0 = []
+  globalThis.__cstage = 'checks'
+  if (checks) yield* (function* () {
   const structs = [...items.values()].filter((r) => r.foots?.length)
   const fences = [...items.values()].filter((r) => r.kind === 'fence')
   const unitOf = (r) => r.group || r.id
@@ -421,25 +477,44 @@ export function compile(plan, { atlas, mode = 'full', images = {}, seed = 7 } = 
   // (a gate stands on the boundary by definition: it's out of site only if its centre is)
   for (const r of structs) if (r.it.entrance ? !G.inBox(siteBox, r.pos.x, r.pos.z, 0.05) : r.foots.some((f) => !G.corners(f).every(([x, z]) => G.inBox(siteBox, x, z, 0.05)))) issue('out_of_site', r.id, `${r.id} is outside the ${site.w} × ${site.d} m site`, { fix: 'Move it in' })
   // overlaps between structures (relations, declared hosts and overlap_ok are fine). One finding per pair of units.
-  const pairs = new Map()
-  for (let i = 0; i < structs.length; i++) for (let j = i + 1; j < structs.length; j++) {
-    const a = structs[i], b = structs[j], ua = unitOf(a), ub = unitOf(b); if (ua === ub) continue
-    if (a.it.overlap_ok || b.it.overlap_ok || a.it.inside === b.id || b.it.inside === a.id || ok(a.id, b.id) || ok(ua, ub)) continue
-    for (const fa of a.foots) for (const fb of b.foots) {
-      const dep = G.overlapDepth(fa, fb), k = ua < ub ? ua + '|' + ub : ub + '|' + ua
-      if (dep > 0.05 && !(pairs.get(k)?.depth >= dep)) pairs.set(k, { a: ua, b: ub, depth: dep, pin: a.pinned ? ub : ua })
+  // candidates come from the footprint grid (not every pair), so a 2,000-stall plan stays fast. Two pieces of one
+  // generated group (a grid whose pitch is narrower than its stalls) overlap too, and are reported on the group.
+  const pinnedUnit = (u) => !!(byId.get(u)?.pinned || items.get(u)?.pinned)
+  const pairs = new Map(), inGroup = new Map(); let nPair = 0
+  yield; globalThis.__cstage = 'checks: overlaps'
+  for (const a of structs) for (const fa of a.foots) {
+    if ((++nPair & 255) === 0) yield
+    for (const e of grid.near(fa.cx, fa.cz, Math.hypot(fa.hw, fa.hd) + 30)) {
+      const b = items.get(e.tag); if (!b?.foots || b === a || a.id > b.id) continue
+      const ua = unitOf(a), ub = unitOf(b), fb = e.f
+      if (a.it.overlap_ok || b.it.overlap_ok || a.it.inside === b.id || b.it.inside === a.id || ok(a.id, b.id) || ok(ua, ub)) continue
+      const dep = G.overlapDepth(fa, fb); if (!(dep > 0.05)) continue
+      if (ua === ub) { if (!(inGroup.get(ua)?.depth >= dep)) inGroup.set(ua, { a: a.id, b: b.id, depth: dep, n: (inGroup.get(ua)?.n || 0) + 1 }); else inGroup.get(ua).n++; continue }
+      const k = ua < ub ? ua + '|' + ub : ub + '|' + ua
+      if (!(pairs.get(k)?.depth >= dep)) pairs.set(k, { a: ua < ub ? ua : ub, b: ua < ub ? ub : ua, depth: dep })
     }
   }
-  for (const v of pairs.values()) issue('overlap', v.a, `${v.a} and ${v.b} overlap by ${v.depth.toFixed(2)} m`, { ids: [v.a, v.b], depth: +v.depth.toFixed(2), fix: `Move ${v.pin} ${Math.ceil((v.depth + 0.3) * 10) / 10} m` })
+  const mover = (a, b) => pinnedUnit(a) && pinnedUnit(b) ? null : pinnedUnit(a) ? b : a
+  for (const v of pairs.values()) { const m = mover(v.a, v.b); issue('overlap', v.a, `${v.a} and ${v.b} overlap by ${v.depth.toFixed(2)} m`, { ids: [v.a, v.b], depth: +v.depth.toFixed(2), fix: m ? `Move ${m} ${Math.ceil((v.depth + 0.3) * 10) / 10} m` : `Both are pinned: unpin one to move it` }) }
+  for (const [u, v] of inGroup) issue('overlap', u, `Pieces of ${u} overlap each other: ${v.a} and ${v.b} by ${v.depth.toFixed(2)} m${v.n > 1 ? ` (${v.n} pairs)` : ''}`, { ids: [u, v.a, v.b], depth: +v.depth.toFixed(2), pairs: v.n, fix: `Space ${u}'s pieces at least ${Math.ceil((v.depth + 0.3) * 10) / 10} m further apart, or make them smaller` })
+  yield; globalThis.__cstage = 'checks: fences'
   // structures across a fence line (a gate gap is the way through)
-  for (const fz of fences) for (const r of structs) {
-    if (ok(r.id, fz.id) || ok(unitOf(r), fz.id)) continue
-    if (fz.line.some((pf) => r.foots.some((f) => G.overlapDepth(pf, f) > 0.02))) issue('overlap', r.id, `${unitOf(r)} stands across fence ${fz.id}`, { ids: [unitOf(r), fz.id], fix: `Move ${unitOf(r)} to one side of the fence` })
+  // each fence piece asks the footprint grid what stands near it (not every structure against every fence)
+  for (const fz of fences) {
+    yield
+    const across = new Set()
+    for (const pf of fz.line) for (const e of grid.near(pf.cx, pf.cz, Math.hypot(pf.hw, pf.hd) + 30)) {
+      const r = items.get(e.tag); if (!r?.foots || r === fz || across.has(r) || ok(r.id, fz.id) || ok(unitOf(r), fz.id)) continue
+      if (G.overlapDepth(pf, e.f) > 0.02) across.add(r)
+    }
+    for (const r of structs) if (across.has(r)) issue('overlap', r.id, `${unitOf(r)} stands across fence ${fz.id}`, { ids: [unitOf(r), fz.id], fix: `Move ${unitOf(r)} to one side of the fence` })
   }
   // declared containment must really contain
   for (const r of structs) { const h = r.it.inside || r.it.on; if (h) { const host = items.get(h); if (host?.foots && !r.foots.every((f) => host.foots.some((hf) => G.contains(hf, f)))) issue('overlap', r.id, `${r.id} is meant to be ${r.it.on ? 'on' : 'inside'} ${h} but sticks out`, { ids: [r.id, h] }) } }
+  yield; globalThis.__cstage = 'checks: paths'
   // paths blocked by structures (arches stand over paths: only their legs count; a grid's own aisles are its own)
   for (const p of paths.values()) {
+    yield
     const hits = new Map()
     for (const s of p.S) for (const e of grid.near(s.x, s.z, p.width / 2)) {
       const tag = e.tag, r = items.get(tag); if (!r?.foots || (p.it.group && r.group === p.it.group)) continue
@@ -453,16 +528,26 @@ export function compile(plan, { atlas, mode = 'full', images = {}, seed = 7 } = 
     }
   }
   // fire lanes: two separate things side by side, with a gap people would use that's narrower than 4 m
-  const units = new Map()
-  for (const r of structs) { if (r.info?.small || r.info?.over) continue; const u = unitOf(r); if (!units.has(u)) units.set(u, { id: u, b: [Infinity, Infinity, -Infinity, -Infinity], square: true }); const U = units.get(u); for (const f of r.foots) { const fb = G.footBounds(f); U.b = [Math.min(U.b[0], fb[0]), Math.min(U.b[1], fb[1]), Math.max(U.b[2], fb[2]), Math.max(U.b[3], fb[3])] } if (Math.abs(Math.sin(2 * r.pos.yaw)) > 0.02) U.square = false }
+  // Each unit (a group, or one structure) is measured in its own frame: the frame of its first piece, folded to a
+  // quarter turn. Two units whose frames agree are compared in that frame, so a street turned 30° is checked like
+  // one on the grid. A unit whose pieces don't share a frame is left out (its lanes aren't straight).
+  yield; globalThis.__cstage = 'checks: fire lanes'
+  const units = new Map(), Q = Math.PI / 2, fold = (y) => ((y % Q) + Q) % Q
+  for (const r of structs) { if (r.info?.small || r.info?.over) continue; const u = unitOf(r); if (!units.has(u)) units.set(u, { id: u, frame: fold(r.pos.yaw), pts: [], square: true }); const U = units.get(u); const df = Math.abs(fold(r.pos.yaw) - U.frame); if (Math.min(df, Q - df) > 0.02) U.square = false; for (const f of r.foots) U.pts.push(...G.corners(f)) }
   const UL = [...units.values()].filter((u) => u.square)
-  for (let i = 0; i < UL.length; i++) for (let j = i + 1; j < UL.length; j++) {
-    const a = UL[i].b, b = UL[j].b; if (ok(UL[i].id, UL[j].id)) continue
+  const boundsIn = (U, yaw) => { const c = Math.cos(yaw), s = Math.sin(yaw); let b = [Infinity, Infinity, -Infinity, -Infinity]; for (const [x, z] of U.pts) { const lx = x * c - z * s, lz = x * s + z * c; b = [Math.min(b[0], lx), Math.min(b[1], lz), Math.max(b[2], lx), Math.max(b[3], lz)] } return b }
+  for (let i = 0; i < UL.length; i++) { if ((i & 15) === 0) yield; for (let j = i + 1; j < UL.length; j++) {
+    const A = UL[i], B = UL[j]; if (ok(A.id, B.id)) continue
+    const df = Math.abs(A.frame - B.frame); if (Math.min(df, Q - df) > 0.02) continue
+    const a = boundsIn(A, A.frame), b = boundsIn(B, A.frame)
     const gx = Math.max(a[0] - b[2], b[0] - a[2]), gz = Math.max(a[1] - b[3], b[1] - a[3])
     const runZ = Math.min(a[3], b[3]) - Math.max(a[1], b[1]), runX = Math.min(a[2], b[2]) - Math.max(a[0], b[0])
     const lane = gx > 0.3 && gx < FIRE_LANE && runZ >= LANE_RUN ? gx : gz > 0.3 && gz < FIRE_LANE && runX >= LANE_RUN ? gz : null
-    if (lane != null) issue('fire_lane', UL[i].id, `The lane between ${UL[i].id} and ${UL[j].id} is ${lane.toFixed(2)} m wide; an emergency lane needs ${FIRE_LANE} m`, { ids: [UL[i].id, UL[j].id], gap: +lane.toFixed(2), fix: `Move ${UL[j].id} ${(FIRE_LANE - lane).toFixed(1)} m` })
-  }
+    if (lane == null) continue
+    const m = mover(B.id, A.id)
+    issue('fire_lane', A.id, `The lane between ${A.id} and ${B.id} is ${lane.toFixed(2)} m wide; an emergency lane needs ${FIRE_LANE} m`, { ids: [A.id, B.id], gap: +lane.toFixed(2), fix: m ? `Move ${m} ${(FIRE_LANE - lane).toFixed(1)} m` : `Both are pinned: unpin one to widen the lane` })
+  } }
+  yield; globalThis.__cstage = 'checks: entrances'
   // entrances: the way in must be clear for 25 m and must meet a path
   for (const r of structs) if (r.it.entrance && r.opening) {
     const o = r.opening, inward = r.it.inward ?? -1, dx = Math.sin(o.yaw) * inward, dz = Math.cos(o.yaw) * inward
@@ -472,11 +557,29 @@ export function compile(plan, { atlas, mode = 'full', images = {}, seed = 7 } = 
     const near = [...paths.values()].some((p) => G.nearestOnPath(p.S, o.x + dx * 4, o.z + dz * 4).d < p.width / 2 + 2)
     if (!near) issue('entrance_blocked', r.id, `No path starts at ${r.id}`, { ids: [r.id], fix: 'Start a path at the gate' })
   }
+  yield; globalThis.__cstage = 'checks: cameras'
   // cameras: on the site, not under the ground or inside something, not touching a surface, not staring into something close
-  const solids = structs.flatMap((r) => r.solids.map((s) => ({ ...s, r })))
+  const solids = structs.flatMap((r) => r.solids.map((s) => ({ ...s, r }))); solids0.push(...solids)
   const insideOf = (x, y, z) => solids.find((s) => y >= s.y0 && y < s.y1 && G.inBox(s, x, z))
+  // moving parts (rides, wheels) are checked over time: each group's parts are posed at moments through its cycle
+  // and the rays meet them where they are then, so a swing that crosses the shot part of the time says when
+  const movers = []
+  if (P.moves.size) {
+    const byMove = new Map(); for (const p of P.list) if (p.move != null) { if (!byMove.has(p.move)) byMove.set(p.move, []); byMove.get(p.move).push(p) }
+    for (const [mid, mv] of P.moves) {
+      const ps = byMove.get(mid); if (!ps?.length) continue
+      const e = mv.pivot.elements, piv = [e[12], e[13], e[14]]
+      // reach: how far any part gets from the pivot (its centre plus half its diagonal), for a cheap distance cull
+      let reach = 0; for (const p of ps) { const m = p.m.elements; reach = Math.max(reach, Math.hypot(m[12], m[13], m[14]) + 0.5 * Math.hypot(Math.hypot(m[0], m[1], m[2]), Math.hypot(m[4], m[5], m[6]), Math.hypot(m[8], m[9], m[10]))) }
+      const owner = ps[0].sid, rec = items.get(owner) || items.get(String(owner).split('/')[0])
+      movers.push({ mv, ps, piv, reach: reach * Math.max(1, Math.hypot(e[0], e[1], e[2])), r: { id: owner, group: rec?.group, foots: [] } })
+    }
+  }
+  const boxOf = (W, r) => { const m = W.elements, hx = 0.5 * (Math.abs(m[0]) + Math.abs(m[4]) + Math.abs(m[8])), hy = 0.5 * (Math.abs(m[1]) + Math.abs(m[5]) + Math.abs(m[9])), hz = 0.5 * (Math.abs(m[2]) + Math.abs(m[6]) + Math.abs(m[10])); return { cx: m[12], cz: m[14], hw: hx, hd: hz, yaw: 0, y0: m[13] - hy, y1: m[13] + hy, r } }
+  const Wm = P.top.clone()
   for (const c of cams) {
     if (c.plan || c.attached) continue
+    yield; globalThis.__cstage = 'camera ' + c.name
     const [x, y, z] = c.pos
     if (Math.hypot(x, z) > 3 * siteMax) { issue('out_of_site', c.name, `Camera ${c.name} is ${Math.round(Math.hypot(x, z))} m from the site`, { fix: 'Bring it closer' }); continue }
     if (y < 0) { issue('camera_inside', c.name, `Camera ${c.name} is under the ground (y ${y})`, { fix: 'Raise it' }); continue }
@@ -484,30 +587,59 @@ export function compile(plan, { atlas, mode = 'full', images = {}, seed = 7 } = 
     if (inside) { issue('camera_inside', c.name, `Camera ${c.name} is inside ${inside.r.id}`, { ids: [c.name, inside.r.id], fix: 'Move it out' }); continue }
     const occ = occlusion(c, solids, treeList)
     if (y < 0.3 || occ.nearest < 0.3) issue('near_clip', c.name, y < 0.3 ? `Camera ${c.name} is at ground level (y ${y}): the ground clips` : `Camera ${c.name} is ${occ.nearest.toFixed(2)} m from ${occ.nearestBy}: it will clip`, { fix: 'Move it back' })
-    if (occ.frac > 0.3) issue('camera_occluded', c.name, `${Math.round(occ.frac * 100)} % of camera ${c.name}'s view is blocked within ${occ.within} m (${occ.by.slice(0, 2).join(', ')})`, { ids: [c.name, ...occ.by], fix: 'Move the camera or the obstruction' })
-  }
-  // camera paths: sample the move and report the first time it passes through something
-  for (const cp of plan.camera_paths || []) {
-    const keys = cp.keys || []; if (keys.length < 2) continue; const hit = new Map()
-    for (let t = keys[0].t; t <= keys[keys.length - 1].t + 1e-9; t += 0.05) {
-      const k = keys.findIndex((q, i) => keys[i + 1] && t >= q.t && t <= keys[i + 1].t); const a = keys[k], b = keys[k + 1], u = (t - a.t) / ((b.t - a.t) || 1)
-      const p = a.pos.map((v, i) => v + (b.pos[i] - v) * u); const s = insideOf(p[0], p[1], p[2]); if (s && !hit.has(s.r.id)) hit.set(s.r.id, t)
+    if (occ.frac > 0.3) issue('camera_occluded', c.name, `${Math.round(occ.frac * 100)} % of camera ${c.name}'s view is blocked within ${occ.within} m (${occ.by.slice(0, 2).join(', ')})${c.aspect ? '' : ', judged on a 16:9 frame because the camera names no aspect'}`, { ids: [c.name, ...occ.by], fix: c.aspect ? 'Move the camera or the obstruction' : 'Move the camera or the obstruction, or give the camera its aspect (9/16 for Reels)' })
+    if (movers.length && occ.frac <= 0.3) {
+      const look = Math.hypot(c.look[0] - x, c.look[1] - y, c.look[2] - z), within = Math.max(1, look * 0.5)
+      const near = movers.filter((g) => Math.hypot(g.piv[0] - x, g.piv[1] - y, g.piv[2] - z) - g.reach < within)
+      if (near.length) {
+        const TT = Math.min(240, Math.max(...near.map((g) => motionPeriod(g.mv.motion)))), minP = Math.min(...near.map((g) => motionPeriod(g.mv.motion)))
+        const NS = Math.min(480, Math.max(24, Math.ceil(TT / (minP / 12)))), dt = TT / NS, fr = []; const who = new Set()
+        for (let k = 0; k < NS; k++) {
+          if ((k & 7) === 0) yield
+          const posed = []; for (const g of near) for (const p of g.ps) posed.push(boxOf(poseMove(g.mv, p.m, k * dt, Wm), g.r))
+          const o = occlusion(c, posed, [], { within }); fr.push(o.frac); if (o.frac > 0.3) o.by.forEach((b) => who.add(b))
+        }
+        const hit = fr.map((f) => f > 0.3), n = hit.filter(Boolean).length
+        if (n) {
+          const wins = []; for (let k = 0; k < NS; k++) if (hit[k]) { if (wins.length && wins[wins.length - 1][1] === +(k * dt).toFixed(2)) wins[wins.length - 1][1] = +((k + 1) * dt).toFixed(2); else wins.push([+(k * dt).toFixed(2), +((k + 1) * dt).toFixed(2)]) }
+          const worst = Math.round(Math.max(...fr) * 100), whoL = [...who].slice(0, 2).join(', ')
+          issue('camera_occluded', c.name, n === NS ? `${worst} % of camera ${c.name}'s view is blocked by ${whoL} as it moves, the whole time` : `Camera ${c.name}'s view is blocked by ${whoL} (up to ${worst} %) part of the time: t = ${wins.slice(0, 4).map(([a2, b2]) => `${a2}–${b2} s`).join(', ')}${wins.length > 4 ? ` and ${wins.length - 4} more` : ''} of every ${+TT.toFixed(1)} s`, { ids: [c.name, ...who], windows: wins, period: +TT.toFixed(2), share: +(n / NS).toFixed(2), fix: 'Move the camera, or time the shot outside those moments' })
+        }
+      }
     }
-    for (const [id, t] of hit) issue('camera_path_collides', cp.name, `Camera move ${cp.name} passes through ${id} at t = ${t.toFixed(1)} s`, { ids: [cp.name, id], t: +t.toFixed(2), fix: 'Raise or reroute the move' })
   }
-  if (atlas) for (const a of atlas.issues) if (!issues.some((i) => i.id === a.id && i.check === a.check)) issue(a.check, a.id, a.msg, { fix: a.fix })
+  yield; globalThis.__cstage = 'checks: camera paths'
+  // camera paths (validated: finite, rising times, ≤ 600 s): the move is cut into short straight pieces and each
+  // piece is swept against the solids, so a fast move can't step over a thin wall between two samples
+  const SG = new Map(), SC = 16
+  solids.forEach((s, i) => { const b = G.footBounds(s); for (let x = Math.floor(b[0] / SC); x <= Math.floor(b[2] / SC); x++) for (let z = Math.floor(b[1] / SC); z <= Math.floor(b[3] / SC); z++) { const k = x + ',' + z; if (!SG.has(k)) SG.set(k, []); SG.get(k).push(i) } })
+  for (const cp of plan.camera_paths || []) {
+    const keys = cp.keys, T0k = keys[0].t, T = keys[keys.length - 1].t - T0k, N = Math.min(12000, Math.max(1, Math.ceil(T / 0.05))), hit = new Map()
+    const posAt = (t) => { let k = 0; while (k < keys.length - 2 && t > keys[k + 1].t) k++; const a = keys[k], b = keys[k + 1], u = Math.min(1, Math.max(0, (t - a.t) / ((b.t - a.t) || 1))); return a.pos.map((v, i) => v + (b.pos[i] - v) * u) }
+    let prev = posAt(T0k)
+    for (let i = 1; i <= N; i++) {
+      if ((i & 511) === 0) yield
+      const t = T0k + T * i / N, p = posAt(t), d = [p[0] - prev[0], p[1] - prev[1], p[2] - prev[2]]
+      const cand = new Set(); for (let x = Math.floor(Math.min(prev[0], p[0]) / SC); x <= Math.floor(Math.max(prev[0], p[0]) / SC); x++) for (let z = Math.floor(Math.min(prev[2], p[2]) / SC); z <= Math.floor(Math.max(prev[2], p[2]) / SC); z++) for (const j of SG.get(x + ',' + z) || []) cand.add(j)
+      for (const j of cand) { const s = solids[j]; if (hit.has(s.r.id)) continue; const u = rayBox(prev, d, s); if (u <= 1) hit.set(s.r.id, T0k + T * (i - 1 + u) / N) }
+      prev = p
+    }
+    for (const [id, t] of hit) issue('camera_path_collides', cp.name, `Camera move ${cp.name} passes through ${id} at t = ${t.toFixed(2)} s`, { ids: [cp.name, id], t: +t.toFixed(2), fix: 'Raise or reroute the move' })
+  }
+  })()
+  if (atlas) for (const a of atlas.issues) if (!issues.some((i) => i.id === a.id && i.check === a.check)) issue(a.check, a.id, a.msg, { fix: a.fix, ...(a.extra || {}) })
 
-  return { parts: P, items, paths, spots, issues, cams, site, trees: treeList, solids, ms: performance.now() - T0 }
+  return { parts: P, items, paths, spots, issues, cams, site, trees: treeList, solids: solids0, plan, ms: performance.now() - T0 }
 }
 
 /** A cheap occlusion test: a 9 × 5 fan of rays from the camera against solids and tree crowns. A ray is blocked
  *  when it hits something within 12 m (or half the way to the target). Also returns the nearest surface straight
  *  ahead (for near_clip). A solid the camera stands in (an open tent) is skipped. */
-export function occlusion(c, solids, trees) {
+export function occlusion(c, solids, trees, opts = {}) {
   const [px, py, pz] = c.pos, [lx, ly, lz] = c.look, fwd = norm([lx - px, ly - py, lz - pz])
   const upRef = Math.abs(fwd[1]) > 0.999 ? [0, 0, -1] : [0, 1, 0]
   const right = norm(cross(fwd, upRef)), up = cross(right, fwd)
-  const look = Math.hypot(lx - px, ly - py, lz - pz), within = Math.max(1, Math.min(12, look * 0.5)), fov = (c.fov || 45) * Math.PI / 180, asp = 16 / 9
+  const look = Math.hypot(lx - px, ly - py, lz - pz), within = opts.within ?? Math.max(1, Math.min(12, look * 0.5)), fov = (c.fov || 45) * Math.PI / 180, asp = c.aspect || 16 / 9
   // skip what the camera stands in: a solid around it, or the structure it's shooting from inside (an open tent's roof)
   const host = new Set(solids.filter((s) => s.r.foots.some((f) => G.inBox(f, px, pz)) && py < s.r.y0 + s.r.h).map((s) => s.r))
   const live = solids.filter((s) => !(py >= s.y0 && py < s.y1 && G.inBox(s, px, pz)) && !host.has(s.r))
@@ -540,21 +672,86 @@ function raySphere(o, d, c, r) {
 }
 
 /** Apply Claude's proposal to a plan: { base_version, set: { id: {…changes} }, add: [items], remove: [ids] }.
- *  A proposal made against an older version is stale and is refused whole. Pinned fields are never changed; an
- *  attempt is refused and reported, and the rest still applies. The input plan is never modified (undo = keep it). */
-const PIN_FIELDS = { pos: ['at'], at: ['at'], rot_deg: ['yaw', 'face'], yaw: ['yaw', 'face'], size: ['w', 'd', 'h', 'span', 'r'] }
-export function applyProposal(plan, patch) {
-  if (patch.base_version != null && plan.version != null && patch.base_version !== plan.version) return { plan, stale: true, issues: [{ check: 'stale_proposal', id: 'proposal', msg: `The proposal was made against version ${patch.base_version}; the plan is now version ${plan.version}. Nothing was applied: ask again`, level: 'error' }] }
-  const issues = [], next = structuredClone(plan), byId = new Map(next.items.filter((x) => x.id).map((x) => [x.id, x]))
-  const locked = (it) => it.pinned === true ? ['at', 'yaw', 'face', 'w', 'd', 'h', 'span', 'r'] : Array.isArray(it.pinned) ? it.pinned.flatMap((p) => PIN_FIELDS[p] || [p]) : []
-  for (const [id, ch0] of Object.entries(patch.set || {})) {
-    const ch = { ...ch0 }, it = byId.get(id); if (!it) { issues.push({ check: 'unknown_ref', id, msg: `No item ${id}`, level: 'error' }); continue }
-    const bad = Object.keys(ch).filter((k) => locked(it).includes(k))
-    if (bad.length) { issues.push({ check: 'pinned_moved', id, msg: `${id} is pinned: the change to ${bad.join(', ')} was refused`, level: 'error' }); for (const k of bad) delete ch[k] }
-    Object.assign(it, ch)
+ *  The rules (a pin is a person's; Claude never undoes it):
+ *   - A proposal must name the version it was made against; an older or missing version is refused whole.
+ *   - `pinned` and `id` are never changed by a proposal (only a person pins, unpins or renames), and an added item
+ *     can't reuse an id or arrive pinned.
+ *   - A pinned item's fields are refused: `pinned: true` locks everything but its look (art, sign, colours);
+ *     `pinned: ['pos', 'size', 'rot']` locks those fields and everything that places them (on, rel, along…).
+ *   - Then the result is compiled and every pinned item's real placement is compared with before. A change that
+ *     moves a pinned item indirectly (moving the riser it stands on, the path its row follows) is found and refused.
+ *   - Removing something another item is placed from is refused (it would orphan it).
+ *  Everything else applies; each refusal is an issue. The input plan is never modified (undo = keep it). */
+const LOOK_FIELDS = new Set(['art', 'sign', 'names', 'color', 'colors', 'tint', 'flags', 'awnings', 'label', 'note', 'title', 'mood'])
+const PLACE_FIELDS = ['at', 'on', 'attach', 'hang', 'rel', 'along', 'from', 'to', 'points', 'zone', 'side', 'setback', 'offset', 'lift', 'x_off', 'gap', 'from_row', 'shape', 'loop', 'curve', 'inside']
+const PIN_FIELDS = { pos: PLACE_FIELDS, at: PLACE_FIELDS, rot: ['yaw', 'face'], rot_deg: ['yaw', 'face'], yaw: ['yaw', 'face'],
+  size: ['w', 'd', 'h', 'span', 'r', 'size', 'stall', 'n', 'rows', 'cols', 'pitch', 'aisle', 'back', 'storeys', 'width', 'panel', 'every'] }
+const REFS = (it) => [it.on, it.attach, it.hang, it.along, it.from_row, it.for, it.inside, it.face?.toward, it.face?.path, ...(it.rel ? Object.values(it.rel) : []), ...[].concat(it.along || []), ...(it.gaps || []).map((g) => g.item)].filter((v) => typeof v === 'string').map((v) => v.split('.')[0])
+
+/** Where every pinned item (and each piece of a pinned group) really ends up. */
+function pinPrints(plan) {
+  const pins = new Map((plan.items || []).filter((x) => x?.id && x.pinned).map((x) => [x.id, x.pinned]))
+  if (!pins.size) return new Map()
+  const C = compile(plan, { mode: 'block', rules: false, checks: false }), out = new Map()
+  for (const [id, how] of pins) {
+    const recs = [...C.items.values()].filter((r) => (r.id === id || r.group === id) && r.pos).sort((a, b) => (a.id < b.id ? -1 : 1))
+    const what = how === true ? ['pos', 'rot', 'size'] : [].concat(how).map((k) => ({ at: 'pos', rot_deg: 'rot', yaw: 'rot' }[k] || k))
+    const f = (v) => (+v).toFixed(3)
+    out.set(id, recs.length ? recs.map((r) => [what.includes('pos') ? `${f(r.pos.x)},${f(r.pos.z)},${f(r.y0 || 0)}` : '', what.includes('rot') ? f(r.pos.yaw) : '', what.includes('size') ? r.foots.map((q) => `${f(q.hw)}x${f(q.hd)}`).join('+') + `h${f(r.h)}` : ''].join('|')).join(';') : 'absent')
   }
-  for (const id of patch.remove || []) { const it = byId.get(id); if (it?.pinned) issues.push({ check: 'pinned_moved', id, msg: `${id} is pinned: removal refused`, level: 'error' }); else next.items = next.items.filter((x) => x.id !== id) }
-  next.items.push(...structuredClone(patch.add || []))
-  next.version = (plan.version ?? 0) + 1
-  return { plan: next, issues }
+  return out
+}
+const movedPins = (A, B) => [...A.keys()].filter((id) => A.get(id) !== B.get(id))
+
+export function applyProposal(plan, patch) {
+  const refuse = (msg) => ({ plan, stale: true, issues: [{ check: 'stale_proposal', id: 'proposal', msg, level: 'error' }] })
+  if (patch?.base_version == null) return refuse('The proposal says no version: nothing was applied. Ask again, naming the version it was made against')
+  if (plan.version != null && patch.base_version !== plan.version) return refuse(`The proposal was made against version ${patch.base_version}; the plan is now version ${plan.version}. Nothing was applied: ask again`)
+  const issues = [], err = (check, id, msg) => issues.push({ check, id, msg, level: 'error' })
+  const byId0 = new Map((plan.items || []).filter((x) => x?.id).map((x) => [x.id, x]))
+  const locked = (it) => it.pinned === true ? null : Array.isArray(it.pinned) ? new Set(it.pinned.flatMap((p) => PIN_FIELDS[p] || [p])) : new Set()
+  // 1. the static rules, change by change
+  const changes = []
+  for (const [id, ch0] of Object.entries(patch.set || {})) {
+    const it = byId0.get(id); if (!it) { err('unknown_ref', id, `No item ${id}`); continue }
+    const ch = { ...ch0 }
+    if ('id' in ch) { err('proposal_refused', id, `${id}: an item's id can't be changed by a proposal (to replace it, remove it and add a new one)`); delete ch.id }
+    if ('pinned' in ch) { err('pinned_moved', id, `${id}: only a person can pin or unpin; the change to pinned was refused`); delete ch.pinned }
+    const L = locked(it), bad = Object.keys(ch).filter((k) => L === null ? !LOOK_FIELDS.has(k) : L.has(k))
+    if (bad.length) { err('pinned_moved', id, `${id} is pinned: the change to ${bad.join(', ')} was refused`); for (const k of bad) delete ch[k] }
+    if (Object.keys(ch).length) changes.push({ kind: 'set', id, ch })
+  }
+  const removing = new Set()
+  for (const id of patch.remove || []) {
+    const it = byId0.get(id); if (!it) { err('unknown_ref', id, `No item ${id}`); continue }
+    if (it.pinned) { err('pinned_moved', id, `${id} is pinned: removal refused`); continue }
+    removing.add(id)
+  }
+  for (const id of removing) {
+    const users = (plan.items || []).filter((x) => x.id !== id && !removing.has(x.id) && REFS(x).includes(id)).map((x) => x.id)
+    if (users.length) { err('proposal_refused', id, `${id} can't be removed: ${users.slice(0, 3).join(', ')} ${users.length > 1 ? 'are' : 'is'} placed from it`); continue }
+    changes.push({ kind: 'remove', id })
+  }
+  const newIds = new Set()
+  for (const a0 of patch.add || []) {
+    const a = structuredClone(a0); if (!a || typeof a !== 'object') continue
+    if (!a.id || byId0.has(a.id) || newIds.has(a.id)) { err('dup_id', a.id || 'add', a.id ? `An item called ${a.id} already exists: the new one was refused` : 'An added item needs an id'); continue }
+    if ('pinned' in a) { err('pinned_moved', a.id, `${a.id}: only a person can pin; it was added unpinned`); delete a.pinned }
+    newIds.add(a.id); changes.push({ kind: 'add', item: a })
+  }
+  const applyAll = (list) => {
+    const next = structuredClone(plan), byId = new Map(next.items.filter((x) => x?.id).map((x) => [x.id, x]))
+    for (const c of list) { if (c.kind === 'set') Object.assign(byId.get(c.id), structuredClone(c.ch)); if (c.kind === 'remove') next.items = next.items.filter((x) => x.id !== c.id); if (c.kind === 'add') next.items.push(structuredClone(c.item)) }
+    next.version = (plan.version ?? 0) + 1; return next
+  }
+  // 2. the result is compiled: a change that moves a pinned item at all (directly or through what it stands on) is refused
+  const before = pinPrints(plan)
+  let keep = changes, next = applyAll(keep)
+  if (before.size && movedPins(before, pinPrints(next)).length) {
+    const culprits = keep.length > 64 ? keep : keep.filter((c) => movedPins(before, pinPrints(applyAll([c]))).length)
+    for (const c of culprits) { const who = movedPins(before, pinPrints(applyAll([c]))); err('pinned_moved', c.id || c.item?.id, `${c.kind === 'add' ? 'Adding' : c.kind === 'remove' ? 'Removing' : 'Changing'} ${c.id || c.item?.id} would move pinned ${who.join(', ') || 'items'}: refused`) }
+    keep = keep.filter((c) => !culprits.includes(c)); next = applyAll(keep)
+    if (movedPins(before, pinPrints(next)).length) { err('pinned_moved', 'proposal', 'Together, the changes would move a pinned item: none of them was applied'); keep = []; next = applyAll([]) }
+  }
+  return { plan: next, issues, applied: keep.length }
 }

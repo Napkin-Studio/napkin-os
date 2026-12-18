@@ -259,14 +259,17 @@ function crowdDepthMaterial(uniforms) {
  *   metres and face that way. `appear` (seconds) is when the person scales in.
  * @param {object} opts  { seed, palette, chunk: 20, near: 35, mid: 110, far: 400, shadows: true,
  *   triBudget: 900000, hysteresis: 3 }. `near` and `mid` are the level switch distances (3D, to the
- *   chunk's box). `far` is the hide distance, measured along the ground so an overhead camera still
- *   sees everyone. `triBudget` caps the crowd's triangles, shadow pass included. Near is chosen per
+ *   chunk's box). `far` is an optional hide distance along the ground; by default nobody is hidden by
+ *   distance (a far drone shot of a 60,000 crowd shows 60,000 people at 10 triangles each): only the
+ *   triangle budget hides people, and stats().hidden says how many. `triBudget` caps the crowd's triangles, shadow pass included. Near is chosen per
  *   person inside chunks closer than `near`, within the largest radius that fits the budget; if the
  *   rest is still over, the farthest mid chunks drop to far, then the farthest chunks are hidden.
  * @returns {{group: THREE.Group, update: (t:number, hype:number, camera:THREE.Camera)=>void, count:number, stats: ()=>object}}
  */
-export function createCrowd(spots, opts = {}) {
-  const o = { seed: 7, palette: DEFAULT_PALETTE, chunk: 20, near: 35, mid: 110, far: 400, shadows: true, triBudget: 900000, hysteresis: 3, ...opts }
+/** createCrowd in steps: yields every 8 k people while packing, so a 60 k crowd never blocks the page for long. */
+export function createCrowd(spots, opts = {}) { const g = createCrowdSteps(spots, opts); for (;;) { const r = g.next(); if (r.done) return r.value } }
+export function* createCrowdSteps(spots, opts = {}) {
+  const o = { seed: 7, palette: DEFAULT_PALETTE, chunk: 20, near: 35, mid: 110, far: Infinity, shadows: true, triBudget: 900000, hysteresis: 3, ...opts }
   const r = rng(o.seed)
   const N = spots.length
 
@@ -274,12 +277,14 @@ export function createCrowd(spots, opts = {}) {
   // A walker belongs to the chunk at the middle of its path.
   const keyOf = (x, z) => Math.floor(x / o.chunk) + ',' + Math.floor(z / o.chunk)
   const buckets = new Map()
-  spots.forEach((s, i) => {
+  for (let i = 0; i < N; i++) {
+    const s = spots[i]
     const len = s.kind === 'walk' ? (s.len || 0) : 0
     const k = keyOf(s.x + (s.dx || 0) * len / 2, s.z + (s.dz || 0) * len / 2)
     if (!buckets.has(k)) buckets.set(k, [])
     buckets.get(k).push(i)
-  })
+    if ((i & 16383) === 16383) yield
+  }
 
   const src = new Float32Array(N * STRIDE)
   const colour = new THREE.Color()
@@ -314,6 +319,7 @@ export function createCrowd(spots, opts = {}) {
         box.expandByPoint(new THREE.Vector3(ex + 0.6, PERSON_TOP, ez + 0.6))
       }
       at++
+      if ((at & 8191) === 0) yield
     }
     // Pad the box by 2 m sideways so people just outside the view still cast shadows into it.
     if (o.shadows) { box.min.x -= 2; box.min.z -= 2; box.max.x += 2; box.max.z += 2 }
@@ -481,10 +487,13 @@ export function createCrowd(spots, opts = {}) {
       const c = chunks[order[j]]
       if (c.want === 1) { tris -= c.count * (cost(1) - cost(2)); c.want = 2 }
     }
+    let hidden = 0, inView = 0
+    for (const i of order) inView += chunks[i].count
     for (let j = order.length - 1; j >= 0 && tris > o.triBudget; j--) {
       const c = chunks[order[j]]
-      tris -= c.count * cost(Math.max(1, c.want)); c.want = -1
+      tris -= c.count * cost(Math.max(1, c.want)); c.want = -1; hidden += c.count
     }
+    last.hidden = hidden; last.inView = inView
 
     // Which levels changed membership?
     dirty.fill(false)
