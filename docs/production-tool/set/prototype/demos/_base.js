@@ -42,7 +42,7 @@ function wordmark(ctx, x, y, size, color = '#fff') {
   ctx.save(); ctx.translate(x, y); ctx.transform(1, 0, -0.18, 1, 0, 0)
   ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
   ctx.font = `800 ${size}px Geist`; ctx.letterSpacing = `${-size * 0.045}px`
-  ctx.fillText('Coca-Cola', 0, 0); ctx.restore()
+  ctx.fillText('BRAND', 0, 0); ctx.restore()
 }
 function bubbles(ctx, w, h, seed, t = 0, n = 40) {
   const r = K.rng(seed)

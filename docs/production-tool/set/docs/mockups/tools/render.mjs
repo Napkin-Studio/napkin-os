@@ -8,7 +8,7 @@ p.on('console', (m) => { if (m.type() === 'error') console.log('console', m.text
 await p.addInitScript((m) => { window.__mode = m }, process.env.MODE || 'full'); await p.goto(url); await p.waitForFunction(() => window.ready === true, null, { timeout: 120000 })
 const res = await p.evaluate(async () => {
   const { v2 } = await import('./plans.js')
-  const plan = JSON.parse(JSON.stringify(v2, (k, v) => typeof v === 'string' ? v.replace(/Coca-Cola|COCA-COLA/g, 'BRAND').replace(/with BRAND/g, 'BRAND').replace(/SUMMER SOUND/g, 'FESTIVAL').replace(/ZERO SUGAR|ZERO/g, 'BRAND') : v))
+  const plan = JSON.parse(JSON.stringify(v2, (k, v) => typeof v === 'string' ? v.replace(/BRAND|BRAND/g, 'BRAND').replace(/with BRAND/g, 'BRAND').replace(/SUMMER SOUND/g, 'FESTIVAL').replace(/ZERO SUGAR|ZERO/g, 'BRAND') : v))
   plan.cameras.push({ name: 'three', pos: [150, 110, 190], look: [0, 0, -10], fov: 38 })
   plan.cameras.push({ name: 'drone', pos: [0, 60, 150], look: [0, 0, -40], fov: 50 })
   const r = await window.runPlan(plan, { mode: window.__mode })

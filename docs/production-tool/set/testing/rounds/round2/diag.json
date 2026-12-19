@@ -40,8 +40,8 @@
   {
    "variant": "shuf2",
    "firstDiffAt": 691,
-   "base": "\"Kebab\", \"Donuts\", \"Salads\", \"Coffee\", \"Coca-Cola\", \"SUMMER SOUND\", \"ZERO\", \"ZERO SUGAR\", \"WELCOME TO SUMMER SOUND\". Kee",
-   "other": "\"Kebab\", \"Donuts\", \"Salads\", \"Coffee\", \"SUMMER SOUND\", \"Coca-Cola\", \"ZERO SUGAR\", \"ZERO\", \"WELCOME TO SUMMER SOUND\". Kee"
+   "base": "\"Kebab\", \"Donuts\", \"Salads\", \"Coffee\", \"BRAND\", \"SUMMER SOUND\", \"ZERO\", \"ZERO SUGAR\", \"WELCOME TO SUMMER SOUND\". Kee",
+   "other": "\"Kebab\", \"Donuts\", \"Salads\", \"Coffee\", \"SUMMER SOUND\", \"BRAND\", \"ZERO SUGAR\", \"ZERO\", \"WELCOME TO SUMMER SOUND\". Kee"
   }
  ],
  "artOrder": [

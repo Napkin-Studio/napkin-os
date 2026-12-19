@@ -4,7 +4,7 @@ const RED = '#E41E2B'
 const STALLS = ['Tacos', 'Burgers', 'Noodles', 'Pizza', 'Falafel', 'Bao', 'Fries', 'Curry', 'Waffles', 'Ice cream', 'Gyros', 'Sushi', 'Hot dogs', 'Dumplings', 'Arepas', 'Ramen', 'BBQ', 'Crêpes', 'Poke', 'Churros', 'Kebab', 'Donuts', 'Salads', 'Coffee']
 const SHOPS = ['Vinyl', 'Merch', 'Sunnies', 'Hats', 'Glitter', 'Tees', 'Records', 'Posters', 'Bands', 'Badges', 'Totes', 'Prints', 'Phone charge', 'Lockers', 'Info', 'First aid', 'Water', 'Ponchos', 'Snacks', 'Lost & found']
 const SITE_EDGE = [[-150, -110], [150, -110], [150, 110], [-150, 110]]
-const stageArt = { led: { text: 'Coca-Cola', sub: 'SUMMER SOUND · MAIN STAGE', bg: RED }, tower: { text: 'SUMMER SOUND', sub: 'COCA-COLA', bg: RED } }
+const stageArt = { led: { text: 'BRAND', sub: 'SUMMER SOUND · MAIN STAGE', bg: RED }, tower: { text: 'SUMMER SOUND', sub: 'BRAND', bg: RED } }
 
 export const v2 = {
   name: 'Festival v2 (plan language)',
@@ -21,13 +21,13 @@ export const v2 = {
     { id: 'bar', kind: 'tent', at: [55, 82], w: 18, d: 10, h: 6, face: { path: 'main_path' } },
     { id: 'toilets', kind: 'toilet_block', at: [-118, 94], n: 10, face: 'north' },
     { id: 'shops', kind: 'shop_row', along: 'street', from: 12, to: -4, n: 20, size: [7, 6], storeys: 2, setback: 1.5, flags: true, names: SHOPS, sign: { sub: 'SUMMER SOUND', bg: RED }, colors: [0xd9d4cb, 0xc9c2b6, 0xe4ddd0, 0xbfc5cc] },
-    { id: 'food', kind: 'stall_grid', at: [92, -24], rows: 4, cols: 6, stall: [4, 3], pitch: 6, aisle: 7, flags: true, names: STALLS, sign: { sub: 'with Coca-Cola', bg: RED } },
+    { id: 'food', kind: 'stall_grid', at: [92, -24], rows: 4, cols: 6, stall: [4, 3], pitch: 6, aisle: 7, flags: true, names: STALLS, sign: { sub: 'with BRAND', bg: RED } },
     { id: 'fence', kind: 'fence', points: SITE_EDGE, loop: true, gaps: [{ item: 'gate' }], wrap: { text: 'SUMMER SOUND', bg: RED } },
     { id: 'lights_main', kind: 'pole_row', along: 'main_path', every: 12, offset: 1.5, side: 'both', flag: { w: 1.3, h: 0.8, colors: [0xE41E2B, 0xffffff] } },
     { id: 'bunting_street', kind: 'bunting', along: 'street', from_row: 'shops', every: 7, h: 6, sag: 0.7 },
     { id: 'bunting_food0', kind: 'bunting', along: 'food:aisle0', every: 6, h: 4.9, sag: 0.4 },
     { id: 'bunting_food1', kind: 'bunting', along: 'food:aisle1', every: 6, h: 4.9, sag: 0.4 },
-    { id: 'can', kind: 'giant_can', at: [24, 94], r: 1.8, h: 7, face: { toward: [9, 79] }, art: { label: { text: 'Coca-Cola', sub: 'SUMMER SOUND', bg: RED } } },
+    { id: 'can', kind: 'giant_can', at: [24, 94], r: 1.8, h: 7, face: { toward: [9, 79] }, art: { label: { text: 'BRAND', sub: 'SUMMER SOUND', bg: RED } } },
     { id: 'lights_street', kind: 'pole_row', along: 'street', every: 14, offset: 0.6, side: 'both' },
     { id: 'tables', kind: 'table_rule', zone: { at: [92, 2], w: 40, d: 12 }, per_m2: 15, max: 40, keep_clear: 1.5, seats: 4 },
     { id: 'trees_out', kind: 'tree_scatter', n: 170, ring: [0, 0, 175, 270], squash: 0.75 },
@@ -67,7 +67,7 @@ export const v1 = {
     { id: 'second', kind: 'stage', at: [-105, 10], w: 15.6, d: 9, h: 8.4, yaw: 90, art: { led: { text: 'ZERO', sub: 'SECOND STAGE', bg: '#111111' } } },
     { id: 'gate', kind: 'arch', at: [0, 108], span: 18, h: 9, face: 'south', entrance: true, art: { banner: { text: 'WELCOME TO SUMMER SOUND', bg: RED } } },
     { id: 'wheel', kind: 'wheel', at: [110, 70], r: 14 },
-    { id: 'food', kind: 'stall_grid', at: [85, -5], rows: 4, cols: 6, stall: [4, 3], pitch: 9, aisle: 8, names: STALLS, sign: { sub: 'with Coca-Cola', bg: RED } },
+    { id: 'food', kind: 'stall_grid', at: [85, -5], rows: 4, cols: 6, stall: [4, 3], pitch: 9, aisle: 8, names: STALLS, sign: { sub: 'with BRAND', bg: RED } },
     ...v1shops,
     { id: 'toilets', kind: 'toilet_block', at: [-121, 88], n: 10 },
     { id: 'fence', kind: 'fence', points: [[-150, -110], [150, -110], [150, 110], [12, 110]], gaps: [], wrap: { text: 'SUMMER SOUND', bg: RED } },

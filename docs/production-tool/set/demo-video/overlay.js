@@ -11,8 +11,8 @@
   // Catapult's look on the tool, as the shell would apply it, and the project's name.
   const pill = [...document.querySelectorAll('*')].find((e) => e.childElementCount === 0 && e.textContent.trim() === 'Napkin Studio' && e.getBoundingClientRect().y < 60)
   if (pill) pill.innerHTML = '<img src="' + CAT + 'catapult.svg" style="height:12px;vertical-align:-1px">'
-  const crumb = [...document.querySelectorAll('*')].find((e) => e.childElementCount === 0 && e.getBoundingClientRect().y < 60 && /^(Untitled project|Coca-Cola Summer Sound)/.test(e.textContent.trim()))
-  if (crumb) crumb.textContent = 'Coca-Cola Summer Sound'
+  const crumb = [...document.querySelectorAll('*')].find((e) => e.childElementCount === 0 && e.getBoundingClientRect().y < 60 && /^(Untitled project|BRAND Summer Sound)/.test(e.textContent.trim()))
+  if (crumb) crumb.textContent = 'BRAND Summer Sound'
   const av = [...document.querySelectorAll('*')].find((e) => e.childElementCount === 0 && e.textContent.trim() === 'GU')
   if (av) av.textContent = 'SS'
   const dev = [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Dev:'))

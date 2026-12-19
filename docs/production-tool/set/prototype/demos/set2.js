@@ -42,7 +42,7 @@ function wordmark(ctx, x, y, size, color = '#fff') {
   ctx.save(); ctx.translate(x, y); ctx.transform(1, 0, -0.18, 1, 0, 0)
   ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
   ctx.font = `800 ${size}px Geist`; ctx.letterSpacing = `${-size * 0.045}px`
-  ctx.fillText('Coca-Cola', 0, 0); ctx.restore()
+  ctx.fillText('BRAND', 0, 0); ctx.restore()
 }
 function bubbles(ctx, w, h, seed, t = 0, n = 40) {
   const r = K.rng(seed)
@@ -229,7 +229,7 @@ function wideArt(ctx, w, h, pal) {
 function genLED(ctx, w, h, pal, t) { // the new artwork made for the LED wall: wide, animated
   bgGrad(ctx, w, h, pal); bubbles(ctx, w, h, 17, t * 0.6, 60)
   ctx.textBaseline = 'middle'
-  ctx.save(); ctx.translate(w * 0.3, h * 0.42); ctx.transform(1, 0, -0.18, 1, 0, 0); ctx.fillStyle = pal.ink; ctx.textAlign = 'center'; ctx.font = `800 ${h * 0.2}px Geist`; ctx.letterSpacing = `${-h * 0.009}px`; ctx.fillText('Coca-Cola', 0, 0); ctx.restore()
+  ctx.save(); ctx.translate(w * 0.3, h * 0.42); ctx.transform(1, 0, -0.18, 1, 0, 0); ctx.fillStyle = pal.ink; ctx.textAlign = 'center'; ctx.font = `800 ${h * 0.2}px Geist`; ctx.letterSpacing = `${-h * 0.009}px`; ctx.fillText('BRAND', 0, 0); ctx.restore()
   ctx.textAlign = 'left'; ctx.letterSpacing = `${-h * 0.006}px`; ctx.font = `800 ${h * 0.16}px Geist`
   ctx.fillStyle = pal.ink; ctx.fillText('SUMMER', w * 0.56, h * 0.33); ctx.fillStyle = pal.tag ? pal.acc : pal.ink; ctx.fillText('SOUND', w * 0.56, h * 0.5)
   ctx.letterSpacing = `${h * 0.008}px`; ctx.fillStyle = pal.ink; ctx.font = `600 ${h * 0.045}px "Geist Mono"`; ctx.fillText(pal.tag ? 'ZERO · LIVE ON THE MAIN FIELD' : 'LIVE ON THE MAIN FIELD', w * 0.565, h * 0.64)
@@ -644,7 +644,7 @@ let mode = null
 function enter(m) {
   if (m === mode) return
   mode = m
-  if (m === 'title') cardLayout(`<div class="vign"></div><div class="vign2"></div><div class="ct1"><div class="k"><img src="${catUri}"> <span>PRESENTS</span></div><h1>Coca-Cola<br>Summer Sound</h1><p>Main stage previz on the real site plan · built in Napkin Studio's Set node</p><div class="hair"></div></div>`)
+  if (m === 'title') cardLayout(`<div class="vign"></div><div class="vign2"></div><div class="ct1"><div class="k"><img src="${catUri}"> <span>PRESENTS</span></div><h1>BRAND<br>Summer Sound</h1><p>Main stage previz on the real site plan · built in Napkin Studio's Set node</p><div class="hair"></div></div>`)
   if (m === 'end') cardLayout(`<div class="vign"></div><div class="ct2"><div><h1>Set</h1><h2>Link the map, the textures, the artwork. Move anything. Dress it for the client.</h2><div class="lk"><img src="${catUri}"> <span>×</span> <span>NAPKIN STUDIO</span></div></div></div>`)
 }
 const TITLE_KEYS = [{ t: 0, p: V(-20, 3.4, 24), g: V(-2, 9, -28), f: 40 }, { t: 6, p: V(-11, 4.2, 8), g: V(0, 9.5, -28), f: 40 }]

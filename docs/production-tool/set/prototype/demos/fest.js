@@ -77,7 +77,7 @@ SID = 'main'
 {
   const { x, z } = SPEC.main
   const d = K.stageDeck(); add(d.group, x, 0, z); const r = K.roofSystem(); add(r.group, x, 0, z)
-  const led = K.ledWall(sign('Coca-Cola', 'SUMMER SOUND · MAIN STAGE', 1024, 512)); add(led.group, x, 7.2, z - 6.4)
+  const led = K.ledWall(sign('BRAND', 'SUMMER SOUND · MAIN STAGE', 1024, 512)); add(led.group, x, 7.2, z - 6.4)
   for (const s of [-1, 1]) { const a = K.lineArray(); add(a.group, x + s * 11.6, 13.6, z + 7.2); const tw = K.bannerTower(sign('SUMMER', 'SOUND', 384, 896)); add(tw.group, x + s * 19, 0, z + 4, -s * 0.12) }
   count('stages')
 }
@@ -129,7 +129,7 @@ const stallFronts = []
     g.add(at(K.box(4, 2.6, 3), 0, 1.3, 0))
     const roof = K.box(4.6, 0.25, 3.8, roofM); roof.position.set(0, 2.9, 0.3); roof.rotation.x = -0.12; g.add(roof)
     const counter = K.box(4, 1.05, 0.5, K.M.dark); counter.position.set(0, 0.52, 1.75); g.add(counter)
-    const p = K.panel(3.6, 0.7, sign(STALLS[i % STALLS.length], 'with Coca-Cola', 512, 100)); p.position.set(0, 2.35, 1.52); g.add(p)
+    const p = K.panel(3.6, 0.7, sign(STALLS[i % STALLS.length], 'with BRAND', 512, 100)); p.position.set(0, 2.35, 1.52); g.add(p)
     const face = r % 2 ? Math.PI : 0
     add(g, x + (c - (cols - 1) / 2) * pitch[0], 0, z + (r - (rows - 1) / 2) * pitch[1] + (r % 2 ? -1.2 : 1.2), face)
     stallFronts.push({ x: g.position.x, z: g.position.z + (face ? -3.2 : 3.2), face })

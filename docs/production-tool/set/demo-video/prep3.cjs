@@ -7,12 +7,12 @@ const { chromium } = require('playwright');
   await p.getByText('Untitled project').click(); await p.waitForTimeout(500);
   const ae = await p.evaluate(() => document.activeElement && (document.activeElement.tagName + ' ' + (document.activeElement.value||'')));
   console.log('active after title click:', ae);
-  if (ae && ae.startsWith('INPUT')) { await p.keyboard.press('Control+a'); await p.keyboard.type('Coca-Cola Summer Sound'); await p.keyboard.press('Enter'); }
+  if (ae && ae.startsWith('INPUT')) { await p.keyboard.press('Control+a'); await p.keyboard.type('BRAND Summer Sound'); await p.keyboard.press('Enter'); }
   else { await p.keyboard.press('Escape'); }
   await p.waitForTimeout(500);
   // a line in the script
   await p.getByPlaceholder('Paste a script, or write the idea in a line.').click();
-  await p.keyboard.type('Coca-Cola Summer Sound: a 30 s film that reveals the main stage, golden hour to night.');
+  await p.keyboard.type('BRAND Summer Sound: a 30 s film that reveals the main stage, golden hour to night.');
   await p.keyboard.press('Enter');
   await p.waitForTimeout(6000);
   await p.mouse.click(1000, 200); await p.waitForTimeout(500);

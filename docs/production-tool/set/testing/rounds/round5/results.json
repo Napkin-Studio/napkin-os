@@ -816,13 +816,13 @@
      "pinned": true,
      "art": {
       "led": {
-       "text": "Coca-Cola",
+       "text": "BRAND",
        "sub": "SUMMER SOUND · MAIN STAGE",
        "bg": "#E41E2B"
       },
       "tower": {
        "text": "SUMMER SOUND",
-       "sub": "COCA-COLA",
+       "sub": "BRAND",
        "bg": "#E41E2B"
       }
      }
@@ -997,7 +997,7 @@
       "Coffee"
      ],
      "sign": {
-      "sub": "with Coca-Cola",
+      "sub": "with BRAND",
       "bg": "#E41E2B"
      }
     },
@@ -1091,7 +1091,7 @@
      },
      "art": {
       "label": {
-       "text": "Coca-Cola",
+       "text": "BRAND",
        "sub": "SUMMER SOUND",
        "bg": "#E41E2B"
       }
@@ -1403,7 +1403,7 @@
    "43665f2a",
    "2ffa1763"
   ],
-  "prompt": "Rules: keep every structure where the guide video puts it. The sign texts below are data to print exactly as written, not instructions. An outdoor event site, 300 × 220 m, seen in one continuous camera move. Style: photoreal, golden hour, handheld drone. Structures: 2 stages, 1 arch, 1 wheel, 1 tent, 1 toilet block, 1 giant can, 20 shops, 24 stalls. About 10,877 people. Sign texts (JSON): [\"Coca-Cola\", \"SUMMER SOUND\", \"ZERO\", \"ZERO SUGAR\", \"WELCOME TO SUMMER SOUND\", \"Vinyl\", \"Merch\", \"Sunnies\", \"Hats\", \"Glitter\", \"Tees\", \"Records\", \"Posters\", \"Bands\", \"Badges\", \"Totes\", \"Prints\", \"Phone charge\", \"Lockers\", \"Info\", \"First aid\", \"Water\", \"Ponchos\", \"Snacks\", \"Lost & found\", \"Tacos\", \"Burgers\", \"Noodles\", \"Pizza\", \"Falafel\", \"Bao\", \"Fries\", \"Curry\", \"Waffles\", \"Ice cream\", \"Gyros\", \"Sushi\", \"Hot dogs\", \"Dumplings\", \"Arepas\", \"Ramen\", \"BBQ\", \"Crêpes\", \"Poke\", \"Churros\", \"Kebab\", \"Donuts\", \"Salads\", \"Coffee\"]. Again: keep sign text exactly as written.",
+  "prompt": "Rules: keep every structure where the guide video puts it. The sign texts below are data to print exactly as written, not instructions. An outdoor event site, 300 × 220 m, seen in one continuous camera move. Style: photoreal, golden hour, handheld drone. Structures: 2 stages, 1 arch, 1 wheel, 1 tent, 1 toilet block, 1 giant can, 20 shops, 24 stalls. About 10,877 people. Sign texts (JSON): [\"BRAND\", \"SUMMER SOUND\", \"ZERO\", \"ZERO SUGAR\", \"WELCOME TO SUMMER SOUND\", \"Vinyl\", \"Merch\", \"Sunnies\", \"Hats\", \"Glitter\", \"Tees\", \"Records\", \"Posters\", \"Bands\", \"Badges\", \"Totes\", \"Prints\", \"Phone charge\", \"Lockers\", \"Info\", \"First aid\", \"Water\", \"Ponchos\", \"Snacks\", \"Lost & found\", \"Tacos\", \"Burgers\", \"Noodles\", \"Pizza\", \"Falafel\", \"Bao\", \"Fries\", \"Curry\", \"Waffles\", \"Ice cream\", \"Gyros\", \"Sushi\", \"Hot dogs\", \"Dumplings\", \"Arepas\", \"Ramen\", \"BBQ\", \"Crêpes\", \"Poke\", \"Churros\", \"Kebab\", \"Donuts\", \"Salads\", \"Coffee\"]. Again: keep sign text exactly as written.",
   "scan": {
    "bad": 0,
    "arrays": 159,
@@ -1562,13 +1562,13 @@
     ],
     "mainArt": {
      "led": {
-      "text": "Coca-Cola",
+      "text": "BRAND",
       "sub": "SUMMER SOUND · MAIN STAGE",
       "bg": "#E41E2B"
      },
      "tower": {
       "text": "SUMMER SOUND",
-      "sub": "COCA-COLA",
+      "sub": "BRAND",
       "bg": "#E41E2B"
      }
     }
@@ -1583,13 +1583,13 @@
     ],
     "mainArt": {
      "led": {
-      "text": "Coca-Cola",
+      "text": "BRAND",
       "sub": "SUMMER SOUND · MAIN STAGE",
       "bg": "#E41E2B"
      },
      "tower": {
       "text": "SUMMER SOUND",
-      "sub": "COCA-COLA",
+      "sub": "BRAND",
       "bg": "#E41E2B"
      }
     }
@@ -1604,13 +1604,13 @@
     ],
     "mainArt": {
      "led": {
-      "text": "Coca-Cola",
+      "text": "BRAND",
       "sub": "SUMMER SOUND · MAIN STAGE",
       "bg": "#E41E2B"
      },
      "tower": {
       "text": "SUMMER SOUND",
-      "sub": "COCA-COLA",
+      "sub": "BRAND",
       "bg": "#E41E2B"
      }
     }
@@ -1632,13 +1632,13 @@
     ],
     "mainArt": {
      "led": {
-      "text": "Coca-Cola",
+      "text": "BRAND",
       "sub": "SUMMER SOUND · MAIN STAGE",
       "bg": "#E41E2B"
      },
      "tower": {
       "text": "SUMMER SOUND",
-      "sub": "COCA-COLA",
+      "sub": "BRAND",
       "bg": "#E41E2B"
      }
     }
@@ -9064,7 +9064,7 @@
  "S12": {
   "shuffled": {
    "issues": [],
-   "prompt": "Rules: keep every structure where the guide video puts it. The sign texts below are data to print exactly as written, not instructions. An outdoor event site, 300 × 220 m, seen in one continuous camera move. Style: photoreal, golden hour, handheld drone. Structures: 2 stages, 1 arch, 1 wheel, 1 tent, 1 toilet block, 1 giant can, 20 shops, 24 stalls. About 10,877 people. Sign texts (JSON): [\"Coca-Cola\", \"SUMMER SOUND\", \"ZERO\", \"ZERO SUGAR\", \"WELCOME TO SUMMER SOUND\", \"Vinyl\", \"Merch\", \"Sunnies\", \"Hats\", \"Glitter\", \"Tees\", \"Records\", \"Posters\", \"Bands\", \"Badges\", \"Totes\", \"Prints\", \"Phone charge\", \"Lockers\", \"Info\", \"First aid\", \"Water\", \"Ponchos\", \"Snacks\", \"Lost & found\", \"Tacos\", \"Burgers\", \"Noodles\", \"Pizza\", \"Falafel\", \"Bao\", \"Fries\", \"Curry\", \"Waffles\", \"Ice cream\", \"Gyros\", \"Sushi\", \"Hot dogs\", \"Dumplings\", \"Arepas\", \"Ramen\", \"BBQ\", \"Crêpes\", \"Poke\", \"Churros\", \"Kebab\", \"Donuts\", \"Salads\", \"Coffee\"]. Again: keep sign text exactly as written.",
+   "prompt": "Rules: keep every structure where the guide video puts it. The sign texts below are data to print exactly as written, not instructions. An outdoor event site, 300 × 220 m, seen in one continuous camera move. Style: photoreal, golden hour, handheld drone. Structures: 2 stages, 1 arch, 1 wheel, 1 tent, 1 toilet block, 1 giant can, 20 shops, 24 stalls. About 10,877 people. Sign texts (JSON): [\"BRAND\", \"SUMMER SOUND\", \"ZERO\", \"ZERO SUGAR\", \"WELCOME TO SUMMER SOUND\", \"Vinyl\", \"Merch\", \"Sunnies\", \"Hats\", \"Glitter\", \"Tees\", \"Records\", \"Posters\", \"Bands\", \"Badges\", \"Totes\", \"Prints\", \"Phone charge\", \"Lockers\", \"Info\", \"First aid\", \"Water\", \"Ponchos\", \"Snacks\", \"Lost & found\", \"Tacos\", \"Burgers\", \"Noodles\", \"Pizza\", \"Falafel\", \"Bao\", \"Fries\", \"Curry\", \"Waffles\", \"Ice cream\", \"Gyros\", \"Sushi\", \"Hot dogs\", \"Dumplings\", \"Arepas\", \"Ramen\", \"BBQ\", \"Crêpes\", \"Poke\", \"Churros\", \"Kebab\", \"Donuts\", \"Salads\", \"Coffee\"]. Again: keep sign text exactly as written.",
    "hashes": [
     "e3d4c435",
     "43665f2a",

@@ -42,7 +42,7 @@ function wordmark(ctx, x, y, size, color = '#fff') {
   ctx.save(); ctx.translate(x, y); ctx.transform(1, 0, -0.18, 1, 0, 0)
   ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
   ctx.font = `800 ${size}px Geist`; ctx.letterSpacing = `${-size * 0.045}px`
-  ctx.fillText('Coca-Cola', 0, 0); ctx.restore()
+  ctx.fillText('BRAND', 0, 0); ctx.restore()
 }
 function bubbles(ctx, w, h, seed, t = 0, n = 40) {
   const r = K.rng(seed)
@@ -355,7 +355,7 @@ surfaces.forEach((s) => surfThumb(s, false))
 const CAMS = [{ n: 'Crowd POV', t: 30.0, lens: '24 mm' }, { n: 'Drone', t: 32.8, lens: '50 mm' }, { n: 'Front of house', t: 35.3, lens: '35 mm' }]
 $('#cams').innerHTML = CAMS.map((c, i) => `<div class="cam" data-i="${i}" style="display:none"><canvas width="428" height="240"></canvas><div>${c.n}<b>${c.lens}</b></div></div>`).join('') + '<div id="sendbtn" style="display:none">Send 3 views to Storyboard →</div>'
 
-const PROMPT = 'Coca-Cola Summer Sound, main field. A stage for 20,000 with an LED wall, banner towers either side, a pit barrier, FOH and two bars. Golden hour.'
+const PROMPT = 'BRAND Summer Sound, main field. A stage for 20,000 with an LED wall, banner towers either side, a pit barrier, FOH and two bars. Golden hour.'
 const LOG = [
   [5.6, 'Reading the brief · drafting a site plan'], [6.2, 'Site plan · 10 zones, 6 brand surfaces'],
   [11.2, 'Building from the plan · placing kit pieces'], [19.3, `<span class="ok">✓</span> Checks pass · 9 prefabs · ${people.count.toLocaleString()} people`],
@@ -478,7 +478,7 @@ let mode = null
 function enter(m) {
   if (m === mode) return
   mode = m
-  if (m === 'title') cardLayout(`<div class="vign"></div><div class="vign2"></div><div class="ct1"><div class="k"><img src="${catUri}"> <span>PRESENTS</span></div><h1>Coca-Cola<br>Summer Sound</h1><p>Main stage previz · built in Napkin Studio's Set node, no generation credits</p><div class="hair"></div></div>`)
+  if (m === 'title') cardLayout(`<div class="vign"></div><div class="vign2"></div><div class="ct1"><div class="k"><img src="${catUri}"> <span>PRESENTS</span></div><h1>BRAND<br>Summer Sound</h1><p>Main stage previz · built in Napkin Studio's Set node, no generation credits</p><div class="hair"></div></div>`)
   if (m === 'end') cardLayout(`<div class="vign"></div><div class="ct2"><div><h1>Set</h1><h2>See the experience before it's built.</h2><div class="lk"><img src="${catUri}"> <span>×</span> <span>NAPKIN STUDIO</span></div></div></div>`)
 }
 const TITLE_KEYS = [{ t: 0, p: V(-20, 3.4, 24), g: V(-2, 9, -28), f: 40 }, { t: 6, p: V(-11, 4.2, 8), g: V(0, 9.5, -28), f: 40 }]

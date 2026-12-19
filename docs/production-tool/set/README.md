@@ -103,9 +103,9 @@ node fuzz.cjs 1 150 --big                          # 150 large plans
 
 ## Brand names
 
-The demo scenes and some test plans name an agency (Catapult) and a drinks brand (Coca-Cola), because the pitch
-scenario used them. That art is a local mock for an internal pitch, not their material, and must not be published
-as theirs. The mockup renders use generic "BRAND" art.
+The demo scenes name an agency (Catapult), because the pitch scenario used it. The drinks brand the pitch used is
+written as "BRAND" everywhere in the repository, and the mockup renders use generic "BRAND" art. That art is a local
+mock for an internal pitch, not anyone's material, and must not be published as theirs.
 
 ## Licences
 

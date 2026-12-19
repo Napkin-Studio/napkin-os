@@ -23,7 +23,7 @@ const ease = (k) => k * k * (3 - 2 * k)
   const built = await p.evaluate(async (clips) => {
     const { v2 } = await import('./plans.js')
     // generic art: no real brand names in test footage
-    const plan = JSON.parse(JSON.stringify(v2).replace(/with Coca-Cola/g, 'BRAND').replace(/Coca-Cola|COCA-COLA/g, 'BRAND').replace(/SUMMER SOUND/g, 'FESTIVAL'))
+    const plan = JSON.parse(JSON.stringify(v2).replace(/with BRAND/g, 'BRAND').replace(/BRAND|BRAND/g, 'BRAND').replace(/SUMMER SOUND/g, 'FESTIVAL'))
     plan.cameras = clips.map((c) => ({ name: c.name, pos: c.a.pos, look: c.a.look, fov: c.fov }))
     const r = await window.runPlan(plan, {})
     return { ok: !!window.SET.last, issues: (r?.issues || []).length }
