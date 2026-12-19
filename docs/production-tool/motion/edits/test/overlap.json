@@ -1,0 +1,1 @@
+{"compose":1,"size":[960,540],"fps":30,"main":[{"card":"../test/ov-r.card.json"},{"transition":"fade","dur":1.5},{"card":"../test/ov-g.card.json"},{"transition":"fade","dur":1.5},{"card":"../test/ov-b.card.json"}]}

@@ -46,7 +46,7 @@ export function drawFrame(g, spec, R, t, opts = {}) {
       case 'ellipse': ellipse(g, L, ox, oy, bw, bh, S, s); break
       case 'gradient': gradient(g, L, ox, oy, bw, bh); break
       case 'image': image(g, L, R, ox, oy, bw, bh); break
-      case 'text': drawn.push(text(g, opts.mask ? { ...L, plate: null, color: [255, 255, 255, 1] } : L, R, s, ox, oy, t, S, opts.noGlyphs === L.id)); break
+      case 'text': drawn.push(text(g, opts.mask ? { ...L, plate: L.plate && { ...L.plate, color: [0, 0, 0, 0] }, color: [255, 255, 255, 1] } : L, R, s, ox, oy, t, S, opts.noGlyphs === L.id)); break
     }
     g.restore()
   }
@@ -122,5 +122,7 @@ function text(g, L, R, s, ox, oy, t, S, noGlyphs = false) {
   const m = g.getTransform()
   const corners = [[ox, oy], [ox + T.w + 2 * pad, oy], [ox, oy + T.h + 2 * pad], [ox + T.w + 2 * pad, oy + T.h + 2 * pad]].map(([x, y]) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f])
   const xs = corners.map((c) => c[0]), ys = corners.map((c) => c[1])
-  return { id: L.id, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], opacity: s.opacity }
+  // the size it is drawn at: the layout size through the transform (scale, scaleY, a parent's scale), the smaller axis
+  const px = T.px * Math.min(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d)) / (g.__dpr || 1)
+  return { id: L.id, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], opacity: s.opacity, px }
 }

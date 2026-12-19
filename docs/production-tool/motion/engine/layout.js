@@ -50,7 +50,9 @@ export function layoutText(g, L, W, H, short) {
   const want = L.size * short, maxW = L.w * W, maxH = L.h * H
   const floor = Math.min(want, L.minSize ? L.minSize * short : Math.max(want * 0.5, short * 0.02))
   const toks = tokens(L.text)
-  const fits = (px, split) => { const r = wrap(g, L, toks, px, maxW, split); return r && r.lines.length <= L.maxLines && r.lines.length * px * L.lineHeight <= maxH + 0.5 ? r : null }
+  // fits: few enough lines, short enough, and every line as drawn no wider than the box (a single glyph wider than the
+  // box, such as a W in a narrow box, cannot be split and must not pass)
+  const fits = (px, split) => { const r = wrap(g, L, toks, px, maxW, split); return r && r.lines.length <= L.maxLines && r.lines.length * px * L.lineHeight <= maxH + 0.5 && r.lines.every((l) => g.measureText(l).width <= maxW + 0.5) ? r : null }
   let px = want, r = fits(px, false) || fits(px, true), shrunk = false, cut = false
   if (!r) {
     shrunk = true

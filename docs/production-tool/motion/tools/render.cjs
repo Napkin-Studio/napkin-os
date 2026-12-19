@@ -26,7 +26,8 @@ async function browser() { if (!shared) shared = await chromium.launch({ args: A
 async function closeAll() { if (shared) { await shared.close(); shared = null } }
 
 async function render(spec, out, opts = {}) {
-  const pages = opts.pages || 4, t0 = Date.now()
+  // at most one page per core, less one for node and the encoder: more only makes every frame wait for a core
+  const cores = require('os').cpus().length, pages = Math.max(1, Math.min(opts.pages || 4, cores - 1)), t0 = Date.now()
   // the validator runs here first: a spec too big or too deep never reaches the page (copying it there could
   // overflow the stack), and the page is sent text, not a live object
   const { prepare } = await import('../engine/spec.js')
@@ -50,19 +51,25 @@ async function render(spec, out, opts = {}) {
     if (!info.ok) return report
     const pc = await ps[0].evaluate(() => window.MOTION.pixelChecks()); report.issues.push(...pc.issues)
     const save = (u, f) => { fs.writeFileSync(f, Buffer.from(u.split(',')[1], 'base64')); return f }
-    report.texts = pc.texts.map((x, k) => ({ ...x, under: x.under ? save(x.under, `${out}.under${k}.png`) : null, mask: x.mask ? save(x.mask, `${out}.mask${k}.png`) : null }))
+    // a transparent card's text samples, for compose to measure over the real footage: the drawn region and its glyphs
+    report.texts = pc.texts.map((x, k) => ({ ...x, full: save(x.full, `${out}.t${k}.full.png`), mask: save(x.mask, `${out}.t${k}.mask.png`) }))
+    const cover = info.cover ? [Math.ceil(info.cover[0] * info.fps - 1e-6), Math.floor(info.cover[1] * info.fps + 1e-6)] : null
     const N = info.frames, stats = new Array(N), ms = new Array(N)
     // frames dealt round-robin to the pages; each frame is drawn alone (no state carries between frames)
     await Promise.all(ps.map(async (p, k) => {
       for (let f = k; f < N; f += pages) {
-        const r = await p.evaluate((i) => { const r = window.MOTION.frame(i); return { ms: r.ms, png: window.MOTION.png(), st: window.MOTION.stats() } }, f)
+        const inCover = !!cover && f >= cover[0] && f <= cover[1]
+        const r = await p.evaluate(([i, c]) => { const r = window.MOTION.frame(i); return { ms: r.ms, png: window.MOTION.png(), st: window.MOTION.stats({ cover: c }) } }, [f, inCover])
         const buf = Buffer.from(r.png.split(',')[1], 'base64')
         fs.writeFileSync(path.join(frameDir, `f${String(f).padStart(5, '0')}.png`), buf)
         stats[f] = r.st; ms[f] = r.ms; report.hashes[f] = crypto.createHash('sha1').update(buf).digest('hex').slice(0, 16)
       }
     }))
-    report.frames = N; report.ms = { mean: +(ms.reduce((a, b) => a + b, 0) / N).toFixed(1), max: Math.max(...ms) }
-    report.issues.push(...frameChecksNode(stats, info))
+    report.frames = N; report.pages = pages; report.ms = { mean: +(ms.reduce((a, b) => a + b, 0) / N).toFixed(1), max: Math.max(...ms) }
+    report.issues.push(...(await frameChecksNode(stats, info)))
+    // one issue per check and layer: the drawn-size check and the layout's can both speak; keep the more severe
+    const best = new Map(); for (const i of report.issues) { const k = `${i.check}|${i.id}`, o = best.get(k); if (!o || (o.level !== 'error' && i.level === 'error')) best.set(k, i) }
+    report.issues = [...best.values()]
     // encode
     const alpha = info.transparent && !/\.mp4$/.test(out)
     const enc = alpha ? ['-c:v', 'prores_ks', '-profile:v', '4444', '-pix_fmt', 'yuva444p10le', '-vendor', 'apl0'] : ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '16', '-preset', 'medium']
@@ -91,14 +98,19 @@ function flashesNode(frames, fps) {
     }
     return worst
   }
-function frameChecksNode(stats, info) {
-  const out = [], fps = info.fps
-  const fl = flashesNode(stats.map((s) => s.lum), fps)
-  if (fl.count > 3) out.push({ check: 'flashes', id: 'card', level: 'error', msg: `${fl.count} flashes in one second from ${fl.at.toFixed(2)} s (${fl.region ? 'a quarter of the frame' : 'the whole frame'}): more than 3 a second can trigger seizures (WCAG 2.3.1)`, fix: 'Slow the flashing to at most 3 a second, or make it smaller or less bright' })
+async function frameChecksNode(stats, info) {
+  const out = [], fps = info.fps, { flashCheck } = await import('../engine/checks.js')
+  const fl = flashCheck(stats.map((s) => s.cells), fps)
+  if (fl.count > 3) out.push({ check: 'flashes', id: 'card', level: 'error', msg: `${fl.kind === 'red' ? 'Saturated red flashes' : 'Flashes'}: ${fl.count} in one second from ${fl.at.toFixed(2)} s, over ${Math.round(fl.area * 100)} % of a field of view: more than 3 a second can trigger seizures (WCAG 2.3.1)`, fix: 'Slow the flashing to at most 3 a second, or make it smaller or less bright' })
   if (info.cover) {
-    const [a, b] = info.cover; let gap = null
-    for (let f = Math.ceil(a * fps); f <= Math.floor(b * fps) && f < stats.length; f++) if (stats[f].cover < 0.995) { gap = { t: f / fps, c: stats[f].cover }; break }
-    if (gap) out.push({ check: 'stinger_gap', id: 'card', level: 'error', msg: `The transition should hide the whole frame from ${a} to ${b} s, but at ${gap.t.toFixed(2)} s only ${(gap.c * 100).toFixed(1)} % is covered: the cut would show`, fix: 'Make the covering shapes bigger or longer, or narrow the cover window' })
+    // the cover window must hold at least one frame, and every pixel of each of its frames must be covered
+    const [a, b] = info.cover, f0 = Math.ceil(a * fps - 1e-6), f1 = Math.min(stats.length - 1, Math.floor(b * fps + 1e-6))
+    if (f1 < f0) out.push({ check: 'stinger_gap', id: 'card', level: 'error', msg: `The cover window ${a}–${b} s holds no frame at ${fps} fps: nothing is certain to hide the cut`, fix: `Make the window at least ${(1 / fps).toFixed(3)} s long` })
+    else {
+      let gap = null
+      for (let f = f0; f <= f1; f++) if (stats[f].uncovered > stats[f].pixels * 0.00002) { gap = { t: f / fps, c: 1 - stats[f].uncovered / stats[f].pixels, n: stats[f].uncovered }; break }
+      if (gap) out.push({ check: 'stinger_gap', id: 'card', level: 'error', msg: `The transition should hide the whole frame from ${a} to ${b} s, but at ${gap.t.toFixed(2)} s ${gap.n} pixels show through (${(gap.c * 100).toFixed(2)} % covered): the cut would show`, fix: 'Make the covering shapes bigger or longer, or narrow the cover window' })
+    }
   }
   if (stats.every((s) => s.any < 0.0005) && info.transparent) out.push({ check: 'blank', id: 'card', level: 'warn', msg: 'Every frame is empty', fix: 'Check the layers are on screen and inside the card\'s time' })
   return out

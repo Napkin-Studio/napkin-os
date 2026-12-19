@@ -20,12 +20,15 @@ export function seedParticles(L) {
   for (let i = 0; i < L.count; i++) {
     const birth = L.burst ? L.start + R() * Math.min(0.12, span * 0.1) : L.start + R() * Math.max(0, span - Math.min(L.life, span) * 0.5)
     const dir = (L.direction + (R() - 0.5) * L.spread) * Math.PI / 180
-    const sp = k.v * L.speed * (0.45 + R() * 0.9)
-    out.push({
+    // vary (0–1) spreads speed, drag and size between particles: a burst fills its cone instead of leaving as one
+    // even ring, because pieces that start fast or catch more air stop at different distances
+    const v = L.vary, sp = k.v * L.speed * (1 - 0.85 * v + R() * 1.7 * v)
+    const drag = k.drag * (1 - 0.7 * v + R() * 1.4 * v)
+    out.push({ drag,
       birth, life: L.life * (0.6 + R() * 0.6),
       x: L.area[0] + R() * L.area[2], y: L.area[1] + R() * L.area[3],
       vx: Math.cos(dir) * sp, vy: Math.sin(dir) * sp,
-      size: L.size * k.s * (0.55 + R() * 0.9), color: L.colors[Math.floor(R() * L.colors.length)],
+      size: L.size * k.s * (1 - 0.7 * v + R() * 1.4 * v), color: L.colors[Math.floor(R() * L.colors.length)],
       spin: (R() - 0.5) * 2 * k.spin, phase: R() * Math.PI * 2, flip: 4 + R() * 8, sway: 0.01 + R() * 0.03, aspect: 0.4 + R() * 0.5,
     })
   }
@@ -38,7 +41,7 @@ export function drawParticles(g, L, P, t, W, H, S, opacity) {
   for (const p of P) {
     const a = t - p.birth; if (a < 0 || a > p.life) continue
     // velocity decays with drag d: distance v(1 - e^-da)/d; gravity accumulates on top
-    const dk = (1 - Math.exp(-k.drag * a)) / k.drag
+    const dk = (1 - Math.exp(-p.drag * a)) / p.drag
     let x = p.x * W + p.vx * S * dk, y = p.y * H + p.vy * S * dk + 0.5 * G * S * a * a
     if (L.kind === 'snow' || L.kind === 'confetti') x += Math.sin(p.phase + a * 2.2) * p.sway * S
     const fadeIn = Math.min(1, a / 0.08), fadeOut = Math.min(1, (p.life - a) / Math.min(0.6, p.life * 0.35))

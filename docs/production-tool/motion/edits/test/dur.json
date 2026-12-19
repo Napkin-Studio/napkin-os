@@ -1,0 +1,1 @@
+{"compose":1,"size":[960,540],"fps":30,"main":[{"card":"../test/dur.card.json","dur":1.5},{"transition":"cut"},{"clip":"../../footage/gate.mp4","dur":1}],"overlays":[{"card":"../test/dur.card.json","at":2.4,"dur":0.05},{"card":"../test/dur.card.json","at":2.4,"dur":"x"}]}

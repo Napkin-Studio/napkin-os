@@ -1,0 +1,1 @@
+{"compose":1,"size":[960,540],"fps":30,"main":[{"card":"../test/glow-k.card.json"}],"overlays":[{"card":"../test/glow.card.json","at":0,"blend":"screen"}]}

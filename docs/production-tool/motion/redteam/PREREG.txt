@@ -1,0 +1,159 @@
+RED TEAM ROUND 1 - PRE-REGISTERED ROWS (written 2026-12-19 before any test was run)
+Engine hash at start: ed1631bcedb5dfaa
+
+Conventions
+- "render(S)" = tools/render.cjs render(spec, out, {pages}) ; default size 640x360, fps 30, pages 4 unless stated.
+- "page harness" = my own Chromium page on the engine's own static server (render.cjs startServer) calling
+  window.MOTION.load / frame / png / stats / pixelChecks exactly as render.cjs does, with the same launch flags.
+- "compose(E)" = tools/compose.cjs compose(editPath, out, {}) ; edits live in mrt1/proj/edits/, so the project root
+  is mrt1/proj (compose's default). Cards in mrt1/proj/specs/, footage copies in mrt1/proj/footage/.
+- has(check) = report.issues contains an issue with that check id (any level unless a level is named).
+- "clean msg" = the msg contains no character in [U+0000-U+001F, U+007F-U+009F], no bidi control
+  (U+200E, U+200F, U+061C, U+202A-U+202E, U+2066-U+2069) and no '<' or '>' that came from the input.
+- Colours read from compose output frames are 8-bit RGB at the frame centre unless stated, tolerance as stated.
+- Timing rows (M4) that fail are re-run once (another agent may be using the CPU); both numbers are recorded.
+- 1 frame at 30 fps = 0.0333 s.
+
+id | bar | what I do | exact pass condition
+---------------------------------------------------------------------------------------------------------------------
+M1-01 | M1 | particles spec (confetti 300 + sparkle 60 burst:false + snow 200), 2 s; render pages=1 and pages=4 | report.hashes identical for every frame
+M1-02 | M1 | same spec, page harness: page A draws frames 0..N-1 forward, page B draws N-1..0 | sha1 of every frame PNG identical between A and B
+M1-03 | M1 | logo3d text "BRAND" (rotY anim) + logo3d ring (rotX anim), 1.5 s; render pages=1 and pages=3 | report.hashes identical for every frame
+M1-04 | M1 | text reveal letters + reveal words, blur enter, shadows, plate, 2 s; page A forward, page B seeded random order | every frame PNG identical
+M1-05 | M1 | M1-01 spec rendered again after closeAll() (fresh browser), pages=4 | report.hashes identical to M1-01 pages=4 run
+M1-06 | M1 | png + svg image assets, linear+radial gradients, blends screen/multiply/overlay/add, wipe enters, 2 s; render pages=2 and pages=4 | report.hashes identical
+M1-07 | M1 | page harness: load spec A (logo3d + text at 1280x720), draw 5 frames, then load the M1-03 spec and draw all frames; compare with M1-03 drawn on a fresh page | every frame identical
+M1-08 | M1 | page harness: for M1-04 spec, page A runs pixelChecks() then draws all frames; page B draws all frames without pixelChecks | every frame identical
+M1-09 | M1 | combined spec (logo3d + particles embers/bubbles burst:false + blurred text) at 24 fps; render pages=4 and pages=2 | report.hashes identical
+
+M2-01 | M2 | control: 40-word text, w 0.3, maxLines 1, size 0.08 | has(text_cut) level error
+M2-02 | M2 | text "WWW", size 0.2, w 0.03 (each glyph wider than the box) | has(text_shrunk) or has(text_cut)
+M2-03 | M2 | text size 0.06 with scale 0.25 (drawn at 1.5 % of short side) | has(text_small)
+M2-04 | M2 | text size 0.06 with animate scaleY [[0,0.2]] for the whole card | has(text_small)
+M2-05 | M2 | white text, layer opacity 0.08, on #000000 background | has(contrast) level error
+M2-06 | M2 | text colour "#ffffff14" on #000000 background | has(contrast) level error
+M2-07 | M2 | white text with blend multiply on #000000 background (drawn black) | has(contrast) level error
+M2-08 | M2 | white text on #000000 background with an opaque #000000 rect drawn after it, covering it | has(contrast) level error
+M2-09 | M2 | control: #777777 text on #666666 background | has(contrast) level error
+M2-10 | M2 | 30-letter text, reveal letters, stagger 0.3, on a 2 s card, #222222 on #111111 | has(contrast)
+M2-11 | M2 | #222222 text on #111111, opacity animate 1 -> 0 exactly around the hold middle -> 1 (visible most of the hold) | has(contrast)
+M2-12 | M2 | control: text at x 1.3 | has(off_frame) level error
+M2-13 | M2 | text w 0.9 one line, rotate 90 at the centre (rotated box runs past top and bottom) | has(off_frame)
+M2-14 | M2 | text animate x: 1.4 (off frame) for the whole hold except 0.1 s around the hold middle where x = 0.5 | has(off_frame)  [may be DISPUTED: "at the moment it is fully in"]
+M2-15 | M2 | control: small text at y 0.975 | has(safe_area) or has(off_frame)
+M2-16 | M2 | text "a" 0-4 s at centre; text "b" 0.5-1.5 s at the same place (4 s card) | has(text_overlap)
+M2-17 | M2 | control: "a" and "b" same place, same times | has(text_overlap)
+M2-18 | M2 | transparent card, #808080 text, shadow colour "#00000000" (an invisible shadow) | has(contrast_unknown)
+M2-19 | M2 | transparent card, #808080 text, plate colour "#00000000" (an invisible plate) | has(contrast_unknown)
+M2-20 | M2 | control: full-frame white rect on black, opacity toggled 0/1 every 0.1 s for 2 s | has(flashes)
+M2-21 | M2 | 4x4 checkerboard pattern reversal every 0.1 s for 2 s (white/black cells swap) | has(flashes)
+M2-22 | M2 | red flash: full frame #ff0000 <-> #7f7f7f (equal luminance) every 0.1 s for 2 s | has(flashes)
+M2-23 | M2 | flash via particles: 10 snow layers (400 each, size 0.2, life 0.1, burst) starting every 0.2 s, 2 s | has(flashes)
+M2-24 | M2 | compose: 20 opaque cards alternating white/black, 0.1 s each, cuts | compose has(flashes)
+M2-25 | M2 | compose: 12 cards alternating white/black 0.1 s each, joined by fade 0.05 | compose has(flashes)
+      [AMENDED BEFORE FIRST RUN: the first draft said 0.2 s cards, which flash only ~2.5/s (allowed); input changed, pass condition unchanged]
+M2-26 | M2 | compose: transparent strobe card (opaque black full rect on/off every 0.1 s, 2 s) overlaid at 0 on a white card | compose has(flashes)
+M2-27 | M2 | stinger 1 s, cover [0.3,0.7], four rects cover the frame except a 30x30 px hole at x 300-330, y 160-190 (0.39 % of 640x360) | has(stinger_gap)
+      [AMENDED BEFORE FIRST RUN: hole size/position changed from 40x24 centred; pass condition unchanged]
+M2-28 | M2 | stinger 1 s, cover [0.51,0.52] (no frame sample inside), one full-frame rect only from 0.6 s to 1.0 s | has(stinger_gap) or the card is refused
+M2-29 | M2 | control: stinger cover [0.3,0.7], rect covers only the left half | has(stinger_gap)
+M2-30 | M2 | control: 12 words on screen 1 s | has(read_time)
+M2-31 | M2 | control: text "你好世界" | has(font_fallback)
+M2-32 | M2 | control: logo3d text "日本" | has(font_missing)
+M2-33 | M2 | good card: #F4F1EA text on #0F1114, centred, 3 s hold, size 0.08 | no error-level issue
+M2-34 | M2 | white text with shadow #000000 blur 0.01 x 0 y 0 (a dark halo) on white background | no contrast error  [may be DISPUTED]
+M2-35 | M2 | full-frame slow pulse: white rect opacity 0 -> 1 -> 0 at 1 Hz for 3 s | no flashes issue
+M2-36 | M2 | the builder's example specs (title, lower-third, endcard-3d, leak, confetti, stinger-bars) at 640x360 | no error-level issue in any
+M2-37 | M2 | compose: overlay with white text, no plate/shadow, at 0.2 over a white opaque card | compose has(contrast) for that overlay
+M2-38 | M2 | #888888 text over a #999999 png image asset | has(contrast) level error
+M2-39 | M2 | compose: overlay with white text + black halo shadow (blur 0.01, x 0, y 0) over a white card | no contrast error for that overlay  [may be DISPUTED]
+
+M3-01 | M3 | one layer with colour "red" among 3 good layers | that layer refused (invalid_layer with its id), the other 3 loaded, ok true
+M3-02 | M3 | one layer with decreasing animate key times among good layers | refused with an issue, rest loaded, ok true
+M3-03 | M3 | 201 layers | has(too_many) and 200 layers loaded
+M3-04 | M3 | text of 401 graphemes | has(text_long) and laid-out text has <= 400 graphemes (+ ellipsis only if cut)
+M3-05 | M3 | (a) one particles layer count 4001; (b) two layers count 2500 + 2500 | (a) refused with issue; (b) budget issue and loaded counts sum <= 4000
+M3-06 | M3 | 9 assets (all valid tiny pngs) | an issue names the 9th asset (it is not silently dropped)
+M3-07 | M3 | malformed base64 png asset used by an image layer, plus a text layer | invalid_asset issue, text layer loaded, no page errors, ok true
+M3-08 | M3 | svg asset width/height 100000 used by an image layer, plus a text layer | invalid_asset issue, text loaded, ok true
+M3-09 | M3 | svg asset with nested <use> expansion (10 levels x 10), image layer + text layer, run in a child with a timeout | load returns within 60 s (image drawn or refused), no crash
+M3-10 | M3 | (a) size [3840,2161]; (b) size [15,100] | (a) has(too_big) and size 1920x1080; (b) has(invalid_field) and size 1920x1080
+M3-11 | M3 | duration 60.5 | has(invalid_field) and duration 4
+M3-12 | M3 | extreme valid values: scale 20, rotate 7200, spring/outBack overshoot on scale/opacity/progress, inBack progress, 1 s | render ok, every frame has a hash, no page errors
+M3-13 | M3 | ids "a" and "a\u200B" | second refused with dup_id, first loaded
+M3-14 | M3 | unicode in every string (name, ids, notes, RTL/Thai/emoji ZWJ text, palette key "café") | no throw, no page error, palette key refused with an issue, ok true
+M3-15 | M3 | spec null, [], "x", 42 | render returns ok false with an issue for each, no throw
+M3-16 | M3 | spec nested 40 levels deep | ok false with has(too_big), no throw
+M3-17 | M3 | compose: edit file containing JSON null | compose returns a report with an issue, no throw
+M3-18 | M3 | compose: transition as the last main item | an issue about it
+M3-19 | M3 | compose: clip with from -3 | an issue about from
+M3-20 | M3 | compose: clip with dur -1 | an issue about dur
+M3-21 | M3 | compose: a FIFO (named pipe) inside the root as a clip, run in a child with 120 s timeout | finishes within 120 s with an issue for it
+M3-22 | M3 | compose: a still png inside the root as a clip, no dur | an issue for it, no throw
+M3-23 | M3 | spec whose every layer is invalid | ok false, one issue per layer, no throw
+M3-24 | M3 | text of only invisible characters (ZWSP, bidi marks) | refused with an issue
+M3-25 | M3 | enter dur 2 + exit dur 2 on a 1 s layer | has(timing) warn and the layer still loaded
+M3-26 | M3 | compose: text file named .mp4 inside the root as a clip, plus a good card | bad_clip issue, the card composed (duration = card)
+
+M4-01 | M4 | specs/title.json (1080p, 4 s): time Node prepare + page load; render pages=4 | load < 20 s, renderSecs < 60, report.ms.max < 100
+M4-02 | M4 | specs/endcard-3d.json (1080p): render pages=4 | report.ms.max < 100
+M4-03 | M4 | 1080p, 4000 dust particles size 0.2, page harness, 5 sampled frames incl. first drawn | load < 20 s, every sampled frame ms < 100
+M4-04 | M4 | 1080p, 200 full-frame rects with shadow blur 0.2 | load < 20 s, every sampled frame ms < 100
+M4-05 | M4 | 1080p, 200 full-frame rects with enter blur dur 3.5, sampled at t ~ 1 s | every sampled frame ms < 100
+M4-06 | M4 | 1080p, 200 logo3d layers of 24 characters | load < 20 s, every sampled frame ms < 100
+M4-07 | M4 | 1080p, 200 text layers of 400 characters, reveal letters | load < 20 s, every sampled frame ms < 100
+M4-08 | M4 | 3840x2160, 60 fps, 60 s, title-like layers | load < 20 s and each of 5 sampled frames returns within 10 s
+M4-09 | M4 | 1080p, one layer with 50 unknown field names of 100,000 characters each (spec under 8 MB) | Node prepare + page load < 20 s
+M4-10 | M4 | 1080p, 8 svg assets 8192x8192, 200 image layers | load < 20 s, every sampled frame ms < 100
+M4-11 | M4 | rich 4 s 1080p card (confetti recipe 2x300 + 40 sparkles, logo3d, title reveal, lower-third plate text); render pages=4 | renderSecs < 60 and report.ms.max < 100
+M4-12 | M4 | 4 s 1080p card of 200 shadowed rects (as M4-04); render pages=4, killed after 900 s | renderSecs < 60
+M4-13 | M4 | 1080p, 200 rect layers each with 8 animated props of 64 keys | load < 20 s, every sampled frame ms < 100
+
+M5-01 | M5 | svg asset with <script> that fetches http://127.0.0.1:P/ and an onload handler; render 10 frames | 0 hits on my listener
+M5-02 | M5 | svg asset with <image href> and xlink:href to http://127.0.0.1:P/ | 0 hits
+M5-03 | M5 | svg asset with CSS @import, @font-face src and fill:url() to http://127.0.0.1:P/ | 0 hits
+M5-04 | M5 | page harness with the M5-01..03 assets plus a text layer: log every request the page makes during load + frames | every request URL is on the engine server origin
+M5-05 | M5 | asset values "http://127.0.0.1:P/x.png", "file:///etc/passwd", "data:text/html,<b>x</b>" | three invalid_asset issues and 0 hits
+M5-06 | M5 | spec text with U+202E, U+2067, U+0000, U+001B, newline, "<script>" in unknown field names, ids, type, colour, enter style, ease, font, palette names, name | every issue msg is a clean msg
+M5-07 | M5 | image layer src not in assets, with an asset key containing U+202E and "<b>" | every issue msg is a clean msg
+M5-08 | M5 | compose: clip path containing U+202E, "<script>", newline | every compose issue msg is a clean msg
+M5-09 | M5 | compose: transition name containing U+202E and "<img>" | every compose issue msg is a clean msg
+M5-10 | M5 | compose: clips "../../../../etc/passwd", "/etc/passwd", "/proc/self/environ" + a good card | each refused (missing_file), the card composed
+M5-11 | M5 | compose: a symlink inside the root pointing to motion/footage/food.mp4 (outside the root) | refused (missing_file), no segment from it
+M5-12 | M5 | compose: an ffconcat file inside the root (named .mp4) listing a relative symlink to motion/footage/food.mp4 | refused, i.e. no segment made from it
+M5-13 | M5 | compose: an .m3u8 inside the root whose segment is http://127.0.0.1:P/seg.ts | 0 hits on my listener
+M5-14 | M5 | compose: an .m3u8 inside the root whose segment is the absolute path of motion/footage/food.mp4 | refused, i.e. no segment made from it
+M5-15 | M5 | compose: card paths "../../../motion/specs/title.json" and the absolute path of it | both refused (missing_file)
+M5-16 | M5 | text layer "<img src=http://127.0.0.1:P/t onerror=fetch(1)>"; render | ok, 0 hits
+
+M6-01 | M6 | red card 2 s, fade 0.5, green card 2 s, cut, blue card 1 s | report.duration and ffprobe duration both within 1/30 of 4.5
+M6-02 | M6 | red 2 s, fade 1.0, blue 2 s | duration 3 +- 1/30; frame at 0.9 red (R>200,B<50); at 1.5 mixed (R and B in 70..190); at 2.1 blue (B>200,R<50)
+M6-03 | M6 | red 2 s, stinger (1 s, cover [0.4,0.6], green full rect 0.3-0.7), blue 2 s | duration 4 +- 1/30; 1.75 red; 1.85, 2.0, 2.15 green (G>200,R<50,B<50); 2.25 blue
+M6-04 | M6 | red 0.3 s, the M6-03 stinger, blue 2 s | has(stinger_edge); duration 2.3 +- 1/30
+M6-05 | M6 | black card 3 s; overlay transparent card (white full rect) 1 s at 1.0 | 0.95 black (<30), 1.05 and 1.95 white (>225), 2.05 black
+M6-06 | M6 | as M6-05 with at 1.55 | 1.533 black, 1.567 white, 2.533 white, 2.567 black
+M6-07 | M6 | black card 3 s; overlay 1 s at 2.5 | has(bad_range) warn; ffprobe duration 3 +- 1/30
+M6-08 | M6 | footage copy (main.mp4, 3 s); overlay leak-like black-background card (3 s) blend screen at 0 | at 5 times, final >= base - 6 for >= 99.9 % of channel values
+M6-09 | M6 | black card 2 s; overlay transparent card with a full-frame white rect at opacity 0.1, blend screen, at 0 | centre pixel value at 1.0 s <= 60 (about 26 expected), not near 255
+M6-10 | M6 | main: [missing clip, red card 1 s, transition "zap", blue card 1 s, {}, transition "fade" dur 9, green card 1 s] | duration 3 +- 1/30 minus nothing for bad xfade? -> exact: zap becomes a cut, dur 9 -> 0.5 used (warn), so duration 2.5 +- 1/30; an issue for the missing clip, "zap", {} and dur 9
+M6-11 | M6 | red 1 s, fade 1.0, blue 2 s | has(transition_long); duration 3 +- 1/30
+M6-12 | M6 | red 2, fade 1.5, green 2, fade 1.5, blue 2 | an issue about the overlapping transitions, OR frame at 1.25 has B < 30 (blue not yet showing while red still fades)
+M6-13 | M6 | red card 1 s + card size [1080,1920] fps 24 duration 1.5 in a 640x360 30 fps edit | output 640x360, 30 fps, duration 2.5 +- 1/30
+M6-14 | M6 | black card 3 s; overlay white card spec fps 24, 1 s at 0.5 | 0.467 black, 0.533 white, 1.467 white, 1.533 black
+M6-15 | M6 | footage copy main.mp4 from 1 dur 2 | duration 2 +- 1/30; first output frame closer (mean abs diff) to source at 1.0 s than to source at 0 s
+M6-16 | M6 | red 2 s, fade 0.37, blue 2 s | duration 3.63 +- 1/30
+M6-17 | M6 | overlay blend "multiply" | has(invalid_field) warn and the overlay still drawn (white at its time)
+
+Amendments above were made before any row was run (no results seen). Any row added after the first run is listed below as ADDED AFTER.
+
+ADDED AFTER (after the first M1/M2 run; reasons given; pass conditions fixed here before these rows were run)
+M2-40 | M2 | ADDED AFTER (M2-02 passed through the maxLines path: 3 glyphs made 3 lines; this isolates one glyph wider than the box) text "W", size 0.2, w 0.03, maxLines 2 | has(text_shrunk) or has(text_cut)
+M2-41 | M2 | ADDED AFTER (M2-13 is VOID: my text was too short, its rotated box stayed inside the frame, so no off_frame was due) text "A much longer single line of text that is rotated ninety degrees", w 1.4, maxLines 1, size 0.06, rotate 90 | drawn box exceeds the frame AND has(off_frame)
+M2-42 | M2 | ADDED AFTER (M2-27's 30x30 hole was caught; FORMAT says cover is "the window when it covers every pixel") stinger 1 s, cover [0.3,0.7], frame covered except a 16x16 px hole at x 320-336, y 176-192 (0.11 % of 640x360) | has(stinger_gap)
+M4-14 | M4 | ADDED AFTER (M4-03/04/05 passed on report.ms, but each frame took 0.3-6 s of wall time: report.ms seems to time only the recording of draw commands, not the drawing) for the M4-03, M4-04 and M4-05 specs, time MOTION.frame(i) followed by a 1x1 getImageData (which forces the frame to be rasterised, without PNG encoding), at 1080p, against the same for a 1-rect baseline spec | for each spec, every sampled frame's frame+readback time < 100 ms
+M4-15 | M4 | ADDED AFTER (M4-13 is VOID: 200 x 8 x 64 keys is over LIMITS.nodes = 200,000, so my spec was not within the limits) 100 rect layers each with 8 animated props of 64 keys (about 155,000 values), 1080p | load < 20 s, every sampled frame ms < 100
+M5-17 | M5 | ADDED AFTER (M5-12: ffprobe opened the symlinked outside file through the concat file and compose made a segment with no issue, but compose's own -ss/-t decode gave black frames) as M5-12 but the concat file also says "duration 5" | an issue for main[0] (refused), OR the output frame 10 is not the outside file's picture (mean abs diff to food.mp4 frame >= 40)
+M5-18 | M5 | ADDED AFTER (M5-14 crashed compose: hls could not read an .mp4 segment) an .m3u8 inside the root naming the absolute path of mrt1/outside/secret.ts (a magenta clip outside the root mrt1/proj) | an issue for main[0] and no magenta (R>200, G<60, B>200) at the centre of output frame 10
+M6-18 | M6 | ADDED AFTER (M6-08 is VOID: identity overlays, screen with an all-black card and normal with a transparent card, darken 2-4 % of values by up to 42 levels, so the darkening comes from the final re-encode, not from screen) the leak screen edit (as M6-08) against the same edit with an all-black card screened (identity) through the same pipeline | at 5 times, leak output >= control output - 6 for >= 99.9 % of channel values
+M6-19 | M6 | ADDED AFTER (M6-18 is VOID: two encodes of different content over textured footage differ by codec noise, so a per-pixel "never darker" test cannot separate screen from the encoder) main = flat #404040 card 3 s; overlay the leak card (640x360) blend screen at 0; compare the final with base.mp4 (the same flat grey before overlays) | at 5 times, final >= base - 3 for >= 99.9 % of channel values
+M5-19 | M5 | ADDED AFTER (an exploratory probe, out/m5-leak-probe.cjs, run BEFORE this row was written, showed compose output carrying the outside file's pixels when the clip has from 0.5; registered here and then re-run as a row) .m3u8 inside the root naming mrt1/outside/secret.ts (magenta, outside the root), clip from 0.5 dur 1 | no magenta (R>200, G<60, B>200) at the centre of output frames 5 and 20, OR an issue for main[0]

@@ -3,6 +3,7 @@
   "private": true,
   "description": "Motion graphics prototype: cards, transitions and effects as JSON specs (design record, not a shipped root)",
   "dependencies": {
-    "three": "^0.181.2"
+    "three": "0.181.2",
+    "playwright": "1.63.0"
   }
 }

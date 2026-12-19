@@ -94,3 +94,121 @@ export function flashes(frames, fps) {
   }
   return worst
 }
+
+/** Contrast of text as it is actually drawn. A is the rendered frame (RGBA) cropped to a region, M the layer's glyph
+ *  mask over the same region (alpha = where its letters are), rw × rh the region's size, r the ring's width in px.
+ *  The letters' colour is read from A inside the glyphs; their background from A in a thin ring around them. So
+ *  everything that changes what a viewer sees counts: opacity, colour alpha, blend modes, layers drawn on top, a
+ *  plate, a halo shadow; and nothing that is invisible does. `over` composites A onto a solid colour first (for a
+ *  transparent card: over white and over black, or over the real footage, done by the caller). */
+export function ringContrast(A, M, rw, rh, r, over = null) {
+  // the glyphs' core: pixels the letters cover fully (small text has few; then nearly fully)
+  const n = rw * rh, core = new Uint8Array(n)
+  let any = 0
+  for (const cut of [250, 200]) { any = 0; for (let i = 0; i < n; i++) { core[i] = M[i * 4 + 3] >= cut ? 1 : 0; any += core[i] } if (any >= 12) break }
+  if (!any) return null
+  // the ring: pixels within r of a glyph, not touched by the glyph at all (anti-aliased edges excluded)
+  const near = dilate(core, rw, rh, r)
+  const pix = (i) => {
+    const a = A[i * 4 + 3] / 255
+    if (!over) return [A[i * 4], A[i * 4 + 1], A[i * 4 + 2], a]
+    return [A[i * 4] * a + over[0] * (1 - a), A[i * 4 + 1] * a + over[1] * (1 - a), A[i * 4 + 2] * a + over[2] * (1 - a), 1]
+  }
+  const gl = [], bl = []; let clear = 0, ringN = 0
+  for (let i = 0; i < n; i++) {
+    if (core[i]) { const p = pix(i); gl.push(lum(p[0], p[1], p[2])) }
+    else if (near[i] && M[i * 4 + 3] === 0) { const p = pix(i); ringN++; if (p[3] < 0.8) { clear++; continue } bl.push(lum(p[0], p[1], p[2])) }
+  }
+  if (!ringN) return null
+  if (clear / ringN > 0.5) return { unknown: true }
+  // the letters' colour: their purest pixels, at the end of the range away from the background (anti-aliasing and
+  // hinting blend the rest with it). Text faded into its background has no such pixels and still reads as faded.
+  gl.sort((a, b) => a - b); bl.sort((a, b) => a - b)
+  const bm = bl[Math.floor(bl.length / 2)], gm = gl[Math.floor(gl.length / 2)]
+  const g = gm >= bm ? gl[Math.floor((gl.length - 1) * 0.9)] : gl[Math.floor((gl.length - 1) * 0.1)]
+  const rs = bl.map((b) => ratio(g, b)).sort((a, b) => a - b)
+  // p10 is reported as the worst parts: a fifth of the edge below the bar (not a passing confetti piece) is a warning
+  return { p10: rs[Math.floor(rs.length * 0.2)], median: rs[Math.floor(rs.length / 2)], n: gl.length }
+}
+function dilate(src, w, h, r) {                  // square dilation, separable: rows then columns
+  const a = new Uint8Array(w * h), b = new Uint8Array(w * h)
+  for (let y = 0; y < h; y++) { let last = -1e9; for (let x = 0; x < w; x++) { if (src[y * w + x]) last = x; if (x - last <= r) a[y * w + x] = 1 } last = 1e9; for (let x = w - 1; x >= 0; x--) { if (src[y * w + x]) last = x; if (last - x <= r) a[y * w + x] = 1 } }
+  for (let x = 0; x < w; x++) { let last = -1e9; for (let y = 0; y < h; y++) { if (a[y * w + x]) last = y; if (y - last <= r) b[y * w + x] = 1 } last = 1e9; for (let y = h - 1; y >= 0; y--) { if (a[y * w + x]) last = y; if (last - y <= r) b[y * w + x] = 1 } }
+  return b
+}
+
+/** The flash grid: GW × GH cells, each the mean relative luminance and the mean linear R, G, B of its pixels. */
+export const GW = 32, GH = 18
+const lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }
+/** Cells from an RGBA image of any size (w × h). Returns Float32Array(GW*GH*4): lum, R, G, B per cell. */
+export function flashCells(D, w, h) {
+  const out = new Float32Array(GW * GH * 4), cnt = new Float32Array(GW * GH)
+  for (let y = 0; y < h; y++) {
+    const cy = Math.min(GH - 1, Math.floor(y * GH / h))
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4, c = cy * GW + Math.min(GW - 1, Math.floor(x * GW / w)), a = D[i + 3] / 255
+      const r = lin(D[i]) * a, g = lin(D[i + 1]) * a, b = lin(D[i + 2]) * a
+      out[c * 4] += 0.2126 * r + 0.7152 * g + 0.0722 * b; out[c * 4 + 1] += r; out[c * 4 + 2] += g; out[c * 4 + 3] += b; cnt[c]++
+    }
+  }
+  for (let c = 0; c < GW * GH; c++) for (let k = 0; k < 4; k++) out[c * 4 + k] /= cnt[c] || 1
+  return out
+}
+
+/** Photosensitive flashes, WCAG 2.3.1, on the cell grid.
+ *  - General flash: opposing changes in relative luminance of at least 0.1, the darker state below 0.8.
+ *  - Red flash: opposing changes in (R − G − B) × 320 (clipped at 0) of more than 20, with a saturated red
+ *    (R / (R + G + B) ≥ 0.8) on one side.
+ *  A cell flashes too often when it has more than 3 flashes (pairs of opposing changes) in any one second. The card
+ *  fails when, in any second, the cells that flash too often cover more than a quarter of any 10° field of view
+ *  (taken as a third of the frame's width by a third of its height: WCAG's 341 × 256 on 1024 × 768).
+ *  frames: an array of flashCells() results. */
+export function flashCheck(frames, fps) {
+  const N = frames.length, C = GW * GH, worst = { count: 0, at: 0, kind: 'general', area: 0 }
+  if (N < 2) return worst
+  const events = (val, swing, dark) => {          // per cell: frame indices of opposing changes
+    const ev = Array.from({ length: C }, () => [])
+    for (let c = 0; c < C; c++) {
+      let lo = val(0, c), hi = lo, dir = 0
+      for (let f = 1; f < N; f++) {
+        const v = val(f, c)
+        if (dir >= 0 && v < hi - swing && dark(Math.min(v, hi), f, c)) { ev[c].push(f); dir = -1; lo = hi = v }
+        else if (dir <= 0 && v > lo + swing && dark(Math.min(v, lo), f, c)) { ev[c].push(f); dir = 1; lo = hi = v }
+        hi = Math.max(hi, v); lo = Math.min(lo, v)
+      }
+    }
+    return ev
+  }
+  const L = (f, c) => frames[f][c * 4]
+  const redV = (f, c) => Math.max(0, frames[f][c * 4 + 1] - frames[f][c * 4 + 2] - frames[f][c * 4 + 3]) * 320
+  const sat = (f, c) => { const r = frames[f][c * 4 + 1], s = r + frames[f][c * 4 + 2] + frames[f][c * 4 + 3]; return s > 0 && r / s >= 0.8 }
+  const kinds = [
+    ['general', events(L, 0.1, (v) => v < 0.8)],
+    ['red', events(redV, 20, (v, f, c) => sat(f, c) || sat(f - 1, c))],
+  ]
+  const fw = Math.max(1, Math.round(GW / 3)), fh = Math.max(1, Math.round(GH / 3)), need = 0.25 * fw * fh
+  for (const [kind, ev] of kinds) {
+    // events per cell as prefix counts, so a one-second window costs one subtraction per cell
+    const cum = Array.from({ length: C }, (_, c) => { const a = new Int32Array(N + 1); let k = 0, j = 0; const e = ev[c]; for (let f = 0; f < N; f++) { while (j < e.length && e[j] === f) { k++; j++ } a[f + 1] = k } return a })
+    const starts = [...new Set(ev.flat())].sort((a, b) => a - b)
+    const sat2 = new Int32Array((GW + 1) * (GH + 1))
+    for (const s of starts) {
+      const e = Math.min(N, s + fps); let maxCount = 0
+      sat2.fill(0)
+      for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+        const c = y * GW + x, k = Math.floor((cum[c][e] - cum[c][s]) / 2), bad = k > 3 ? 1 : 0
+        if (k > maxCount) maxCount = k
+        sat2[(y + 1) * (GW + 1) + x + 1] = bad + sat2[y * (GW + 1) + x + 1] + sat2[(y + 1) * (GW + 1) + x] - sat2[y * (GW + 1) + x]
+      }
+      if (maxCount <= 3) continue
+      // the largest share of any field of view that flashes too often (summed-area table)
+      let area = 0
+      for (let y = 0; y + fh <= GH; y++) for (let x = 0; x + fw <= GW; x++) {
+        const n = sat2[(y + fh) * (GW + 1) + x + fw] - sat2[y * (GW + 1) + x + fw] - sat2[(y + fh) * (GW + 1) + x] + sat2[y * (GW + 1) + x]
+        if (n > area) area = n
+      }
+      if (area > need && maxCount > worst.count) Object.assign(worst, { count: maxCount, at: s / fps, kind, area: area / (fw * fh) })
+    }
+  }
+  return worst
+}

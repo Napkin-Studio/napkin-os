@@ -5,11 +5,32 @@ import { TTFLoader } from 'three/addons/loaders/TTFLoader.js'
 import { Font } from 'three/addons/loaders/FontLoader.js'
 import { TextGeometry } from 'three/addons/geometries/TextGeometry.js'
 
-const FONT_FILES = { Geist: '../fonts/Geist.ttf', 'Geist Mono': '../fonts/GeistMono.ttf' }
+// Static, overlap-free instances of the fonts, one per weight (tools/instances.py). The variable fonts draw some
+// letters as one contour that crosses itself (Geist's H), which three.js cannot triangulate.
+const FAMILY_FILE = { Geist: 'Geist', 'Geist Mono': 'GeistMono' }
 const fonts = new Map()
-async function fontFor(name) {
-  if (!fonts.has(name)) fonts.set(name, new Promise((res, rej) => new TTFLoader().load(new URL(FONT_FILES[name], import.meta.url).href, (j) => res(new Font(j)), undefined, rej)))
-  return fonts.get(name)
+async function fontFor(name, weight) {
+  const key = `${name}|${weight}`
+  if (!fonts.has(key)) fonts.set(key, new Promise((res, rej) => new TTFLoader().load(new URL(`../fonts/3d/${FAMILY_FILE[name]}-${weight}.ttf`, import.meta.url).href, (j) => res(new Font(j)), undefined, rej)))
+  return fonts.get(key)
+}
+
+/** Letters whose filled area after triangulation differs from their outline's area: they would render wrong. */
+function badGlyphs(font, text) {
+  const bad = []
+  for (const ch of new Set(Array.from(text))) {
+    if (!ch.trim()) continue
+    let want = 0, got = 0
+    for (const sh of font.generateShapes(ch, 1)) {
+      const { shape, holes } = sh.extractPoints(6)
+      want += Math.abs(THREE.ShapeUtils.area(shape)) - holes.reduce((a, h) => a + Math.abs(THREE.ShapeUtils.area(h)), 0)
+      const tris = THREE.ShapeUtils.triangulateShape(shape, holes)   // drops duplicate end points in place
+      const all = shape.concat(...holes)
+      for (const [i, j, k] of tris) { const A = all[i], B = all[j], C = all[k]; got += Math.abs((B.x - A.x) * (C.y - A.y) - (C.x - A.x) * (B.y - A.y)) / 2 }
+    }
+    if (want > 0 && Math.abs(got - want) / want > 0.01) bad.push(ch)
+  }
+  return bad
 }
 
 let R = null
@@ -36,9 +57,10 @@ function shapeGeometry(shape, depth, bevel) {
 
 /** Build the mesh of a logo3d layer (once, at load). Its height is 1 unit; the camera frames it by L.size. */
 export async function buildLogo(L) {
-  let geo
+  let geo, badChars = []
   if (L.text) {
-    const font = await fontFor(L.font)
+    const font = await fontFor(L.font, L.weight)
+    badChars = badGlyphs(font, L.text)
     geo = new TextGeometry(L.text, { font, size: 1, depth: Math.max(0.01, L.depth), curveSegments: 10, bevelEnabled: L.bevel, bevelThickness: 0.03, bevelSize: 0.02, bevelSegments: 4 })
     geo.computeBoundingBox(); const bb = geo.boundingBox, h = bb.max.y - bb.min.y || 1
     geo.center(); geo.scale(1 / h, 1 / h, 1 / h)
@@ -54,7 +76,7 @@ export async function buildLogo(L) {
   // a soft environment for the metal to reflect, made in code (no image files)
   scene.add(mesh)
   const bb = geo.boundingBox
-  return { scene, mesh, camera: new THREE.PerspectiveCamera(30, 1, 0.05, 100), width: bb.max.x - bb.min.x, height: bb.max.y - bb.min.y, dispose() { geo.dispose(); mat.dispose() } }
+  return { badChars, scene, mesh, camera: new THREE.PerspectiveCamera(30, 1, 0.05, 100), width: bb.max.x - bb.min.x, height: bb.max.y - bb.min.y, dispose() { geo.dispose(); mat.dispose() } }
 }
 
 /** Draw a built logo at state s onto 2D context g. The logo's height on screen is L.size × short side × s.scale. */
@@ -71,4 +93,11 @@ export function drawLogo(g, L, B, s, W, H, S) {
   B.mesh.scale.setScalar(1)
   r.gl.render(B.scene, cam)
   g.save(); g.globalAlpha *= s.opacity; g.drawImage(r.canvas, 0, 0, W, H); g.restore()
+}
+
+/** Compile a logo's shaders and upload its geometry before the first frame (otherwise frame 1 pays for both). */
+export function warmLogo(B, W, H) {
+  const r = renderer(W, H)
+  r.gl.compile(B.scene, B.camera)
+  r.gl.render(B.scene, B.camera)
 }

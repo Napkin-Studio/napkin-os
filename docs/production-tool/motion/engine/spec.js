@@ -7,6 +7,7 @@
 // corner radius are fractions of the frame's short side, so a card reads the same at 16:9, 9:16 and 1:1.
 // Times are seconds from the start of the card.
 import { clean, quote } from './text.js'
+import { budget } from './budget.js'
 import { EASES, MOVES } from './timeline.js'
 
 export const LIMITS = {
@@ -51,14 +52,15 @@ const TYPES = {
   ellipse: ['w', 'h', 'color', 'stroke'],
   line: ['from', 'to', 'width', 'color', 'cap'],
   image: ['src', 'w', 'h', 'fit'],
-  logo3d: ['text', 'shape', 'font', 'size', 'depth', 'color', 'metalness', 'roughness', 'light', 'bevel'],
-  particles: ['kind', 'count', 'colors', 'seed', 'area', 'burst', 'speed', 'gravity', 'spread', 'size', 'life', 'direction'],
+  logo3d: ['text', 'shape', 'font', 'weight', 'size', 'depth', 'color', 'metalness', 'roughness', 'light', 'bevel'],
+  particles: ['kind', 'vary', 'count', 'colors', 'seed', 'area', 'burst', 'speed', 'gravity', 'spread', 'size', 'life', 'direction'],
   gradient: ['kind', 'stops', 'w', 'h', 'angle'],
 }
 const PROPS = { x: [-2, 3], y: [-2, 3], scale: [0, 20], scaleX: [0, 20], scaleY: [0, 20], rotate: [-7200, 7200], opacity: [0, 1], progress: [0, 1], rotX: [-7200, 7200], rotY: [-7200, 7200] }
 const TOP = ['motion', 'name', 'size', 'fps', 'duration', 'background', 'palette', 'layers', 'cover', 'assets', 'note', 'safe']
 
 function near(word, list) {           // the closest allowed name, for "did you mean"
+  if (typeof word !== 'string' || word.length > 40) return null      // no name is that long: no suggestion (and no cost)
   const d = (a, b) => { const m = a.length, n = b.length, r = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)]); for (let j = 1; j <= n; j++) r[0][j] = j; for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) r[i][j] = Math.min(r[i - 1][j] + 1, r[i][j - 1] + 1, r[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return r[m][n] }
   const SYN = { colour: 'color', fontSize: 'size', font_size: 'size', fontWeight: 'weight', duration: 'end', delay: 'start', content: 'text', label: 'text', width: 'w', height: 'h', position: 'x', alpha: 'opacity', rotation: 'rotate', in: 'enter', out: 'exit', animation: 'enter', keyframes: 'animate' }
   if (SYN[word] && list.includes(SYN[word])) return SYN[word]
@@ -116,9 +118,13 @@ export function prepare(raw) {
   spec.assets = {}
   if (S.assets !== undefined) {
     if (!S.assets || typeof S.assets !== 'object' || Array.isArray(S.assets)) err('invalid_field', 'spec', 'assets must be { name: "data:image/png;base64,…" }', 'Fix assets')
-    else for (const [k, v] of Object.entries(S.assets).slice(0, LIMITS.assets)) {
-      if (typeof v !== 'string' || !/^data:image\/(png|jpeg|webp|svg\+xml)(;base64)?,/.test(v)) { err('invalid_asset', k, `Asset ${quote(k, 30)} must be a data: URL of a png, jpeg, webp or svg image (nothing is fetched)`, 'Embed the image'); continue }
-      if (v.length > LIMITS.assetBytes * 1.37) { err('invalid_asset', k, `Asset ${quote(k, 30)} is over 4 MB: it is left out`, 'Use a smaller image'); continue }
+    else {
+      const all = Object.keys(S.assets)
+      if (all.length > LIMITS.assets) err('too_many', 'spec', `${all.length} assets: only the first ${LIMITS.assets} are kept; ${all.slice(LIMITS.assets, LIMITS.assets + 4).map((k) => quote(k, 30)).join(', ')}${all.length > LIMITS.assets + 4 ? '…' : ''} are dropped, and layers that use them are left out`, `Use at most ${LIMITS.assets} assets`)
+    }
+    if (S.assets && typeof S.assets === 'object' && !Array.isArray(S.assets)) for (const [k, v] of Object.entries(S.assets).slice(0, LIMITS.assets)) {
+      if (typeof v !== 'string' || !/^data:image\/(png|jpeg|webp|svg\+xml)(;base64)?,/.test(v)) { err('invalid_asset', clean(k).slice(0, 30), `Asset ${quote(k, 30)} must be a data: URL of a png, jpeg, webp or svg image (nothing is fetched)`, 'Embed the image'); continue }
+      if (v.length > LIMITS.assetBytes * 1.37) { err('invalid_asset', clean(k).slice(0, 30), `Asset ${quote(k, 30)} is over 4 MB: it is left out`, 'Use a smaller image'); continue }
       spec.assets[k] = v
     }
   }
@@ -134,7 +140,8 @@ export function prepare(raw) {
     ids.add(L.id); layers.push(L)
   })
   spec.layers = layers
-  return { spec, issues, ok: layers.length > 0 }
+  budget(spec, issues)
+  return { spec, issues, ok: spec.layers.length > 0 }
 }
 
 function layer(raw, k, spec, palette, ids, err) {
@@ -237,28 +244,29 @@ const TYPES_PARSE = {
     }
   },
   rect(L, raw, get, color, fail, spec) {
-    Object.assign(L, { w: get('w', num(0, 4), 0.2), h: get('h', num(0, 4), 0.1), color: color('color', [255, 255, 255, 1]), radius: get('radius', num(0, 0.5), 0) })
+    // a shape given only a stroke is an outline: its fill defaults to none, not white
+    Object.assign(L, { w: get('w', num(0, 4), 0.2), h: get('h', num(0, 4), 0.1), color: color('color', raw.stroke !== undefined && raw.gradient === undefined ? [0, 0, 0, 0] : [255, 255, 255, 1]), radius: get('radius', num(0, 0.5), 0) })
     L.stroke = strokeOf(raw.stroke, spec, fail); L.gradient = raw.gradient === undefined ? null : stopsOf(raw.gradient, spec, fail)
   },
   ellipse(L, raw, get, color, fail, spec) {
-    Object.assign(L, { w: get('w', num(0, 4), 0.2), h: get('h', num(0, 4), 0.2), color: color('color', [255, 255, 255, 1]) })
+    Object.assign(L, { w: get('w', num(0, 4), 0.2), h: get('h', num(0, 4), 0.2), color: color('color', raw.stroke !== undefined ? [0, 0, 0, 0] : [255, 255, 255, 1]) })
     L.stroke = strokeOf(raw.stroke, spec, fail)
   },
   line(L, raw, get, color, fail) {
     Object.assign(L, { from: get('from', point(), [0.2, 0.5]), to: get('to', point(), [0.8, 0.5]), width: get('width', num(0.0005, 0.2), 0.004), color: color('color', [255, 255, 255, 1]), cap: get('cap', oneOf(['round', 'butt', 'square']), 'round') })
   },
   image(L, raw, get, color, fail, spec) {
-    if (typeof raw.src !== 'string' || !spec.assets[raw.src]) return fail(`src ${quote(String(raw.src), 30)} is not one of the spec's assets (${Object.keys(spec.assets).join(', ') || 'none'})`)
+    if (typeof raw.src !== 'string' || !spec.assets[raw.src]) return fail(`src ${quote(String(raw.src), 30)} is not one of the spec's assets (${Object.keys(spec.assets).slice(0, 8).map((k) => quote(k, 30)).join(', ') || 'none'})`)
     Object.assign(L, { src: raw.src, w: get('w', num(0.001, 4), 0.2), h: get('h', num(0, 4), 0), fit: get('fit', oneOf(['contain', 'cover', 'stretch']), 'contain') })
   },
   logo3d(L, raw, get, color, fail) {
     if (raw.text === undefined && raw.shape === undefined) return fail('a logo3d needs text (extruded letters) or a shape (disc, ring, box, star)')
     if (raw.text !== undefined) { if (typeof raw.text !== 'string' || !clean(raw.text)) return fail('text must be the letters to extrude'); L.text = [...clean(raw.text)].slice(0, 24).join('') }
     else L.text = null
-    Object.assign(L, { shape: get('shape', oneOf(SHAPES3D), 'disc'), font: get('font', oneOf(FONTS), 'Geist'), size: get('size', num(0.02, 1), 0.3), depth: get('depth', num(0, 1), 0.25), color: color('color', [228, 30, 43, 1]), metalness: get('metalness', num(0, 1), 0.3), roughness: get('roughness', num(0, 1), 0.35), light: get('light', oneOf(['studio', 'soft', 'rim']), 'studio'), bevel: get('bevel', bool(), true) })
+    Object.assign(L, { shape: get('shape', oneOf(SHAPES3D), 'disc'), font: get('font', oneOf(FONTS), 'Geist'), weight: Math.round(get('weight', num(100, 900), 700) / 100) * 100, size: get('size', num(0.02, 1), 0.3), depth: get('depth', num(0, 1), 0.25), color: color('color', [228, 30, 43, 1]), metalness: get('metalness', num(0, 1), 0.3), roughness: get('roughness', num(0, 1), 0.35), light: get('light', oneOf(['studio', 'soft', 'rim']), 'studio'), bevel: get('bevel', bool(), true) })
   },
   particles(L, raw, get, color, fail, spec) {
-    Object.assign(L, { kind: get('kind', oneOf(PARTICLE_KINDS), 'confetti'), count: get('count', int(1, LIMITS.particles), 200), seed: get('seed', int(0, 2 ** 31), 1), burst: get('burst', bool(), true), speed: get('speed', num(0, 5), 1), gravity: get('gravity', num(-5, 5), 1), spread: get('spread', num(0, 360), 70), size: get('size', num(0.001, 0.2), 0.012), life: get('life', num(0.1, 60), 3), direction: get('direction', num(-360, 360), -90) })
+    Object.assign(L, { kind: get('kind', oneOf(PARTICLE_KINDS), 'confetti'), count: get('count', int(1, LIMITS.particles), 200), seed: get('seed', int(0, 2 ** 31), 1), burst: get('burst', bool(), true), speed: get('speed', num(0, 5), 1), vary: get('vary', num(0, 1), 0.6), gravity: get('gravity', num(-5, 5), 1), spread: get('spread', num(0, 360), 70), size: get('size', num(0.001, 0.2), 0.012), life: get('life', num(0.1, 60), 3), direction: get('direction', num(-360, 360), -90) })
     L.colors = [[255, 255, 255, 1]]
     if (raw.colors !== undefined) {
       if (!Array.isArray(raw.colors) || !raw.colors.length || raw.colors.length > 12) return fail('colors must be a list of 1–12 colours')

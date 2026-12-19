@@ -3,3 +3,5 @@ fonts/
 footage/
 out/
 package-lock.json
+.venv/
+__pycache__/

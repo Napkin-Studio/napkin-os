@@ -45,6 +45,17 @@ const small = (layers, extra = {}) => ({ motion: 1, size: [640, 360], fps: 24, d
     const r = await render(s, path.join(OUT, `check-${check}.mov`), { pages: 2 })
     rec('check fires', check, r.issues.some((i) => i.check === check), JSON.stringify(r.issues.map((i) => i.check)))
   }
+  // ---- 2b. and stays quiet when the problem is not in the drawn result ----------------------------------------------
+  const quiet = [
+    ['text_overlap', 'boxes meet, letters apart', small([T({ id: 'a', text: 'OVERLAPPING', rotate: 35 }), T({ id: 'b', text: 'ok', size: 0.03, x: 0.61, y: 0.35 })])],
+    ['contrast', 'plated text: the mask sits on the letters', small([T({ id: 'p', text: 'Maya Okafor', color: '#FFFFFF', size: 0.05, plate: { color: '#0F1114E6', pad: 0.03 } })])],
+    ['logo_glyph', 'every Latin letter at 700', small([{ type: 'logo3d', text: 'NORTHWIND HX™>', size: 0.12 }])],
+    ['logo_glyph', 'every Latin letter at 100', small([{ type: 'logo3d', text: 'ABCDEFGHIJKLMNOPQRSTUVWX', size: 0.05, weight: 100 }])],
+  ]
+  for (const [check, name, s] of quiet) {
+    const r = await render(s, path.join(OUT, `quiet-${check}-${name.replace(/\W+/g, '-')}.mov`), { pages: 2 })
+    rec('check quiet', `${check}: ${name}`, !r.issues.some((i) => i.check === check), JSON.stringify(r.issues.map((i) => i.check)))
+  }
   // ---- 3. the good cards raise no errors -------------------------------------------------------------------------
   for (const f of fs.readdirSync(path.join(ROOT, 'specs')).filter((f) => f.endsWith('.json'))) {
     const r = await render(spec(f), path.join(OUT, `good-${f}.mov`), { pages: 4 })

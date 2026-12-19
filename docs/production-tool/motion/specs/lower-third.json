@@ -45,12 +45,12 @@
    "color": "#0F1114E6",
    "start": 0.12,
    "enter": {
-    "style": "wipe-left",
+    "style": "wipe-right",
     "dur": 0.45,
     "ease": "snap"
    },
    "exit": {
-    "style": "wipe-right",
+    "style": "wipe-left",
     "dur": 0.35,
     "ease": "inCubic"
    }
@@ -67,7 +67,7 @@
    "size": 0.042,
    "weight": 700,
    "color": "paper",
-   "start": 0.35,
+   "start": 0.35, "end": 3.6,
    "enter": {
     "style": "slide-right",
     "dur": 0.5,
@@ -92,7 +92,7 @@
    "font": "Geist Mono",
    "tracking": 0.1,
    "color": "accentLight",
-   "start": 0.5,
+   "start": 0.5, "end": 3.6,
    "enter": {
     "style": "slide-right",
     "dur": 0.5,

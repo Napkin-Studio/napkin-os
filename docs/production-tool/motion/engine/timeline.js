@@ -50,8 +50,9 @@ export const MOVES = {
   'slide-down': (k, d = 0.08) => ({ opacity: Math.min(1, k * 2), dy: -(1 - k) * d }),
   scale: (k) => ({ opacity: k, scale: 0.85 + 0.15 * k }),
   pop: (k) => ({ opacity: Math.min(1, k * 3), scale: k }),
-  'wipe-left': (k) => ({ clip: { side: 'left', k } }),
-  'wipe-right': (k) => ({ clip: { side: 'right', k } }),
+  // directions name the way the edge moves, as slide-* and ffmpeg's wipeleft do: wipe-left reveals from the right edge
+  'wipe-left': (k) => ({ clip: { side: 'right', k } }),
+  'wipe-right': (k) => ({ clip: { side: 'left', k } }),
   'wipe-up': (k) => ({ clip: { side: 'up', k } }),
   'wipe-down': (k) => ({ clip: { side: 'down', k } }),
   draw: (k) => ({ progress: k }),

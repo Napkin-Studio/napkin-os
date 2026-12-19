@@ -12,7 +12,8 @@ left out on its own and the rest still renders.
 
 - **Positions** `x`, `y`: fractions of the frame. `0, 0` is the top left, `1, 1` the bottom right, `0.5, 0.5` the
   centre. Values from -2 to 3 are allowed (off screen, for things that slide in).
-- **Box sizes** `w`, `h`: fractions of the frame's width and height.
+- **Box sizes** `w`, `h`: fractions of the frame's width and height. So a circle at 16:9 needs `w = h × 9/16`
+  (`w: 0.225, h: 0.4`), and at 9:16 `h = w × 9/16`; a square box likewise.
 - **Type size** `size`, corner `radius`, line `width`, shadow `blur`, plate `pad`: fractions of the frame's
   **short side**, so a card reads the same at 16:9, 9:16 and 1:1. `size: 0.06` is 65 px at 1080p.
 - **Times**: seconds from the start of the card. `animate` keys use card time too, not layer time.
@@ -56,8 +57,11 @@ Every layer has:
 
 **Enter and exit styles:** `fade`, `rise`, `drop`, `slide-left`, `slide-right`, `slide-up`, `slide-down`, `scale`,
 `pop`, `wipe-left`, `wipe-right`, `wipe-up`, `wipe-down`, `draw` (lines and outlines draw on), `blur`, `none`.
+A direction always names the way things move: `slide-left` enters from the right and moves left; `wipe-left`
+reveals from the right edge, the edge moving left (as the edit's `wipeleft`); `wipe-up` reveals from the bottom.
 `dur` defaults to 0.5 s; `dist` is how far a rise or slide travels (fraction of the frame). An exit plays at the
-end of the layer, the reverse way. If enter and exit are longer than the layer, both are shortened (a warning).
+end of the layer, the reverse way (a `slide-left` exit moves back to the right; use `animate` keys to carry on
+the same way). If enter and exit are longer than the layer, both are shortened (a warning).
 
 **Animatable properties:** `x`, `y`, `scale`, `scaleX`, `scaleY`, `rotate`, `opacity`, `progress` (how much of a
 bar, line or ring is drawn, 0–1), and for `logo3d` `rotX`, `rotY` (turns in depth, degrees). Key times must
@@ -92,9 +96,11 @@ balanced to even lengths.
 
 ### Shapes
 
-- `rect`: `w`, `h`, `color`, `radius`, `stroke` `{ color, width }`, `gradient` `[[0, "#…"], [1, "#…"]]` (left to
+- `rect`: `w`, `h`, `color` (fill; white, or none when only a `stroke` is given), `radius`, `stroke`
+  `{ color, width }` (an outline, `width` a fraction of the short side), `gradient` `[[0, "#…"], [1, "#…"]]` (left to
   right). With `progress` below 1 it is drawn that share of its width from its left edge (a growing bar).
-- `ellipse`: `w`, `h`, `color`, `stroke`. With `progress`, an outline draws on as a ring.
+- `ellipse`: `w`, `h`, `color` (white, or none when only a `stroke` is given), `stroke`. With `progress`, an
+  outline draws on as a ring.
 - `line`: `from` `[x, y]`, `to` `[x, y]`, `width`, `color`, `cap`. With `progress` (or enter `draw`) it draws on.
 - `gradient`: `kind` `radial` or `linear`, `w`, `h`, `angle`, `stops` `[[offset, colour], …]` (2–16, offsets
   0–1, not decreasing). A light leak is a radial gradient that drifts.
@@ -105,13 +111,22 @@ balanced to even lengths.
 `kind`: `confetti` (paper that turns and flips), `sparkle` (four-point twinkles), `dust`, `snow`, `bubbles`,
 `embers`. `count` (up to 4,000 in the whole card), `colors` (1–12), `seed` (the same seed gives the same
 particles), `area` `[x, y, w, h]` where they start, `burst` (all at once at `start`, or spread over the layer's
-time), `direction` (degrees; -90 is up), `spread` (degrees), `speed`, `gravity`, `size`, `life` (seconds).
+time), `direction` (degrees; -90 is up), `spread` (degrees), `speed`, `gravity`, `size`, `life` (seconds),
+`vary`.
+- `burst` is `true` or `false` (default `true`).
+- `speed` and `gravity` are multipliers on the kind's own (1 = the kind's natural motion; a confetti piece at `speed` 1
+  travels about 0.45 of the short side in its first second, before gravity). `size` is a piece's size, a fraction of the short side
+  (default 0.012). `life` is how long a piece lives; each piece lives 0.6–1.2 × `life` and fades in its last third.
+- `vary` (0–1, default 0.6) spreads speed, drag and size between pieces, so a burst fills its cone; 0 sends every
+  piece at the same speed (an even ring).
 
 ### logo3d
 
 Extruded 3D letters cut from the font file (`text`, up to 24 characters), or a `shape` (`disc`, `ring`, `box`,
-`star`). `size` is its height (fraction of the short side), `depth`, `color`, `metalness`, `roughness`, `light`
-(`studio`, `soft`, `rim`), `bevel`. Turn it with `animate.rotY` / `rotX` / `rotate`.
+`star`). `font` (`Geist`, `Geist Mono`) and `weight` (100–900, default 700, in steps of 100). `size` is its height
+(fraction of the short side), `depth` (0–1, of its height, default 0.25), `color`, `metalness` and `roughness`
+(0–1), `light` (`studio`, `soft`, `rim`), `bevel` (`true` or `false`, default `true`). Turn it with `animate.rotY` /
+`rotX` / `rotate`. If a letter would not extrude cleanly the card is refused with `logo_glyph`.
 
 ## Transparent cards, overlays and stingers
 
@@ -140,12 +155,14 @@ brightens.
   ] }
 ```
 
-- `main` is a row of `clip` and `card` items. Between two of them, a `transition`: `cut`, a stinger, or one of
+- `main` is a row of `clip` and `card` items. A `card` item (main or overlay) may have `dur` to set the card's
+  length: layers that end with the card still play their exit, so a 5 s lower third fits a 3.9 s gap. Between two of them, a `transition`: `cut`, a stinger, or one of
   `fade`, `fadeblack`, `fadewhite`, `dissolve`, `wipeleft`, `wiperight`, `wipeup`, `wipedown`, `slideleft`,
   `slideright`, `slideup`, `slidedown`, `smoothleft`, `smoothright`, `circleopen`, `circleclose`, `radial`,
   `zoomin`, `pixelize`, `hblur`, `diagtl`, `diagbr`, `squeezeh`, `squeezev`, `coverleft`, `coverright`,
   `revealleft`, `revealright`, with `dur` (seconds). A transition overlaps the two items by its `dur`, so the edit
-  gets that much shorter; a cut or a stinger doesn't.
+  gets that much shorter; a cut or a stinger doesn't. `fade` is a cross-fade (mix); `dissolve` is a grainy
+  pixel-by-pixel dissolve; `fadeblack` / `fadewhite` dip through black / white.
 - `overlays` are cards laid over the finished row at `at` seconds (edit time).
 - Cards take the edit's size and frame rate. Paths are relative to the edit file and must stay inside the project.
 
@@ -158,12 +175,13 @@ brightens.
 | `text_small` | warn / error | under 2.2 % of the short side (24 px at 1080p): hard to read on a phone |
 | `read_time` | warn | not on screen long enough to read (about 0.4 s + 0.3 s a word) |
 | `safe_area` / `off_frame` | warn / error | outside the safe margins / off the frame, at the moment it is fully in |
-| `text_overlap` | warn | two text layers on top of each other |
-| `contrast` | error / warn | text against what is drawn behind it: 4.5:1 for small text, 3:1 for large |
+| `text_overlap` | warn | the letters of two text layers touch (boxes alone overlapping are fine) |
+| `contrast` | error / warn | text against what is drawn behind it: 4.5:1 for small text, 3:1 for large (set at 4.5 % of the short side or more: 49 px at 1080p) |
 | `contrast_unknown` | warn | an overlay's text over unknown footage, with no plate or shadow (the edit checks it against the real shot) |
 | `flashes` | error | more than 3 flashes a second (seizure risk, WCAG 2.3.1), in a card or across an edit's cuts |
 | `stinger_gap` | error | a stinger doesn't cover the whole frame in its cover window |
 | `font_fallback` / `font_missing` | warn / error | the font hasn't those characters |
+| `logo_glyph` | error | a 3D logo's letter would not extrude cleanly |
 | `off_palette` | warn | a colour outside the palette |
 | `invalid_*`, `unknown_field`, `timing`, `budget` | error / warn | the spec itself: a field, a value, a limit |
 

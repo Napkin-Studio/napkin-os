@@ -108,5 +108,22 @@ let inRange = true; for (let t = 1; t < 3; t += 0.01) { const o = stateAt(P, t).
 // prepare is pure: the same input gives the same output
 const S1 = JSON.stringify(prepare(base([T(), { type: 'particles', seed: 3 }])))
 ok(S1 === JSON.stringify(prepare(base([T(), { type: 'particles', seed: 3 }]))), 'prepare is deterministic')
+// round 1 of the authoring test: outlines unfilled, logo weight, particle variety, wipe directions
+{
+  const L = (o) => prepare(base([o])).spec.layers[0]
+  ok(L({ type: 'ellipse', stroke: { color: '#ffffff', width: 0.01 } }).color[3] === 0, 'stroke-only ellipse has no fill')
+  ok(L({ type: 'rect', stroke: { color: '#ffffff', width: 0.01 } }).color[3] === 0, 'stroke-only rect has no fill')
+  ok(L({ type: 'rect', stroke: { color: '#ffffff', width: 0.01 }, color: '#112233' }).color[2] === 0x33, 'stroke with color keeps the fill')
+  ok(L({ type: 'rect' }).color.join() === '255,255,255,1', 'plain rect is white')
+  ok(L({ type: 'logo3d', text: 'AB' }).weight === 700, 'logo3d weight defaults to 700')
+  ok(L({ type: 'logo3d', text: 'AB', weight: 449 }).weight === 400, 'logo3d weight rounds to 100s')
+  ok(prepare(base([{ type: 'logo3d', text: 'AB', weight: 950 }])).spec.layers.length === 0, 'logo3d weight out of range is refused')
+  ok(L({ type: 'particles' }).vary === 0.6 && L({ type: 'particles', vary: 0 }).vary === 0, 'particles vary')
+}
+{
+  const { MOVES } = await import('../engine/timeline.js')
+  ok(MOVES['wipe-left'](0.5).clip.side === 'right' && MOVES['wipe-right'](0.5).clip.side === 'left', 'wipe-left reveals from the right (edge moves left)')
+  ok(MOVES['slide-left'](0).dx > 0, 'slide-left starts on the right')
+}
 console.log(JSON.stringify({ unit: { pass, fail } }))
 process.exit(fail ? 1 : 0)
