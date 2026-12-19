@@ -1,0 +1,1818 @@
+{
+ "v1": {
+  "plan": {
+   "name": "Festival v1 (first test, replayed)",
+   "site": {
+    "w": 300,
+    "d": 220
+   },
+   "items": [
+    {
+     "id": "p_main",
+     "kind": "path",
+     "points": [
+      [
+       0,
+       110
+      ],
+      [
+       0,
+       10
+      ]
+     ],
+     "width": 12
+    },
+    {
+     "id": "p_street",
+     "kind": "path",
+     "points": [
+      [
+       -105,
+       62
+      ],
+      [
+       85,
+       62
+      ]
+     ],
+     "width": 10
+    },
+    {
+     "id": "p_food",
+     "kind": "path",
+     "points": [
+      [
+       50,
+       -5
+      ],
+      [
+       120,
+       -5
+      ]
+     ],
+     "width": 8
+    },
+    {
+     "id": "p_cross",
+     "kind": "path",
+     "points": [
+      [
+       -15,
+       20
+      ],
+      [
+       95,
+       20
+      ]
+     ],
+     "width": 8
+    },
+    {
+     "id": "main",
+     "kind": "stage",
+     "at": [
+      0,
+      -80
+     ],
+     "w": 26,
+     "d": 15,
+     "h": 14,
+     "face": "south",
+     "art": {
+      "led": {
+       "text": "Coca-Cola",
+       "sub": "SUMMER SOUND · MAIN STAGE",
+       "bg": "#E41E2B"
+      },
+      "tower": {
+       "text": "SUMMER SOUND",
+       "sub": "COCA-COLA",
+       "bg": "#E41E2B"
+      }
+     }
+    },
+    {
+     "id": "second",
+     "kind": "stage",
+     "at": [
+      -105,
+      10
+     ],
+     "w": 15.6,
+     "d": 9,
+     "h": 8.4,
+     "yaw": 90,
+     "art": {
+      "led": {
+       "text": "ZERO",
+       "sub": "SECOND STAGE",
+       "bg": "#111111"
+      }
+     }
+    },
+    {
+     "id": "gate",
+     "kind": "arch",
+     "at": [
+      0,
+      108
+     ],
+     "span": 18,
+     "h": 9,
+     "face": "south",
+     "entrance": true,
+     "art": {
+      "banner": {
+       "text": "WELCOME TO SUMMER SOUND",
+       "bg": "#E41E2B"
+      }
+     }
+    },
+    {
+     "id": "wheel",
+     "kind": "wheel",
+     "at": [
+      110,
+      70
+     ],
+     "r": 14
+    },
+    {
+     "id": "food",
+     "kind": "stall_grid",
+     "at": [
+      85,
+      -5
+     ],
+     "rows": 4,
+     "cols": 6,
+     "stall": [
+      4,
+      3
+     ],
+     "pitch": 9,
+     "aisle": 8,
+     "names": [
+      "Tacos",
+      "Burgers",
+      "Noodles",
+      "Pizza",
+      "Falafel",
+      "Bao",
+      "Fries",
+      "Curry",
+      "Waffles",
+      "Ice cream",
+      "Gyros",
+      "Sushi",
+      "Hot dogs",
+      "Dumplings",
+      "Arepas",
+      "Ramen",
+      "BBQ",
+      "Crêpes",
+      "Poke",
+      "Churros",
+      "Kebab",
+      "Donuts",
+      "Salads",
+      "Coffee"
+     ],
+     "sign": {
+      "sub": "with Coca-Cola",
+      "bg": "#E41E2B"
+     }
+    },
+    {
+     "id": "shop0",
+     "kind": "shop",
+     "at": [
+      -48.25,
+      52
+     ],
+     "face": {
+      "toward": [
+       -48.25,
+       62
+      ]
+     },
+     "w": 7,
+     "d": 6,
+     "storeys": 2,
+     "art": {
+      "fascia": {
+       "text": "POP-UP 01",
+       "sub": "SUMMER SOUND",
+       "bg": "#E41E2B"
+      }
+     }
+    },
+    {
+     "id": "shop1",
+     "kind": "shop",
+     "at": [
+      -48.25,
+      72
+     ],
+     "face": {
+      "toward": [
+       -48.25,
+       62
+      ]
+     },
+     "w": 7,
+     "d": 6,
+     "storeys": 2,
+     "art": {
+      "fascia": {
+       "text": "POP-UP 02",
+       "sub": "SUMMER SOUND",
+       "bg": "#E41E2B"
+      }
+     }
+    },
+    {
+     "id": "shop2",
+     "kind": "shop",
+     "at": [
+      -39.75,
+      52
+     ],
+     "face": {
+      "toward": [
+       -39.75,
+       62
+      ]
+     },
+     "w": 7,
+     "d": 6,
+     "storeys": 2,
+     "art": {
+      "fascia": {
+       "text": "POP-UP 03",
+       "sub": "SUMMER SOUND",
+       "bg": "#E41E2B"
+      }
+     }
+    },
+    {
+     "id": "shop3",
+     "kind": "shop",
+     "at": [
+      -39.75,
+      72
+     ],
+     "face": {
+      "toward": [
+       -39.75,
+       62
+      ]
+     },
+     "w": 7,
+     "d": 6,
+     "storeys": 2,
+     "art": {
+      "fascia": {
+       "text": "POP-UP 04",
+       "sub": "SUMMER SOUND",
+       "bg": "#E41E2B"
+      }
+     }
+    },
+    {
+     "id": "shop4",
+     "kind": "shop",
+     "at": [
+      -31.25,
+      52
+     ],
+     "face": {
+      "toward": [
+       -31.25,
+       62
+      ]
+     },
+     "w": 7,
+     "d": 6,
+     "storeys": 2,
+     "art": {
+      "fascia": {
+       "text": "POP-UP 05",
+       "sub": "SUMMER SOUND",
+       "bg": "#E41E2B"
+      }
+     }
+    },
+    {
+     "id": "shop5",
+     "kind": "shop",
+     "at": [
+      -31.25,
+      72
+     ],
+     "face": {
+      "toward": [
+       -31.25,
+       62
+      ]
+     },
+     "w": 7,
+     "d": 6,
+     "storeys": 2,
+     "art": {
+      "fascia": {
+       "text": "POP-UP 06",
+       "sub": "SUMMER SOUND",
+       "bg": "#E41E2B"
+      }
+     }
+    },
+    {
+     "id": "shop6",
+     "kind": "shop",
+     "at": [
+      -22.75,
+      52
+     ],
+     "face": {
+      "toward": [
+       -22.75,
+       62
+      ]
+     },
+     "w": 7,
+     "d": 6,
+     "storeys": 2,
+     "art": {
+      "fascia": {
+       "text": "POP-UP 07",
+       "sub": "SUMMER SOUND",
+       "bg": "#E41E2B"
+      }
+     }
+    },
+    {
+     "id": "shop7",
+     "kind": "shop",
+     "at": [
+      -22.75,
+      72
+     ],
+     "face": {
+      "toward": [
+       -22.75,
+       62
+      ]
+     },
+     "w": 7,
+     "d": 6,
+     "storeys": 2,
+     "art": {
+      "fascia": {
+       "text": "POP-UP 08",
+       "sub": "SUMMER SOUND",
+       "bg": "#E41E2B"
+      }
+     }
+    },
+    {
+     "id": "shop8",
+     "kind": "shop",
+     "at": [
+      -14.25,
+      52
+     ],
+     "face": {
+      "toward": [
+       -14.25,
+       62
+      ]
+     },
+     "w": 7,
+     "d": 6,
+     "storeys": 2,
+     "art": {
+      "fascia": {
+       "text": "POP-UP 09",
+       "sub": "SUMMER SOUND",
+       "bg": "#E41E2B"
+      }
+     }
+    },
+    {
+     "id": "shop9",
+     "kind": "shop",
+     "at": [
+      -14.25,
+      72
+     ],
+     "face": {
+      "toward": [
+       -14.25,
+       62
+      ]
+     },
+     "w": 7,
+     "d": 6,
+     "storeys": 2,
+     "art": {
+      "fascia": {
+       "text": "POP-UP 10",
+       "sub": "SUMMER SOUND",
+       "bg": "#E41E2B"
+      }
+     }
+    },
+    {
+     "id": "shop10",
+     "kind": "shop",
+     "at": [
+      -5.75,
+      52
+     ],
+     "face": {
+      "toward": [
+       -5.75,
+       62
+      ]
+     },
+     "w": 7,
+     "d": 6,
+     "storeys": 2,
+     "art": {
+      "fascia": {
+       "text": "POP-UP 11",
+       "sub": "SUMMER SOUND",
+       "bg": "#E41E2B"
+      }
+     }
+    },
+    {
+     "id": "shop11",
+     "kind": "shop",
+     "at": [
+      -5.75,
+      72
+     ],
+     "face": {
+      "toward": [
+       -5.75,
+       62
+      ]
+     },
+     "w": 7,
+     "d": 6,
+     "storeys": 2,
+     "art": {
+      "fascia": {
+       "text": "POP-UP 12",
+       "sub": "SUMMER SOUND",
+       "bg": "#E41E2B"
+      }
+     }
+    },
+    {
+     "id": "shop12",
+     "kind": "shop",
+     "at": [
+      2.75,
+      52
+     ],
+     "face": {
+      "toward": [
+       2.75,
+       62
+      ]
+     },
+     "w": 7,
+     "d": 6,
+     "storeys": 2,
+     "art": {
+      "fascia": {
+       "text": "POP-UP 13",
+       "sub": "SUMMER SOUND",
+       "bg": "#E41E2B"
+      }
+     }
+    },
+    {
+     "id": "shop13",
+     "kind": "shop",
+     "at": [
+      2.75,
+      72
+     ],
+     "face": {
+      "toward": [
+       2.75,
+       62
+      ]
+     },
+     "w": 7,
+     "d": 6,
+     "storeys": 2,
+     "art": {
+      "fascia": {
+       "text": "POP-UP 14",
+       "sub": "SUMMER SOUND",
+       "bg": "#E41E2B"
+      }
+     }
+    },
+    {
+     "id": "shop14",
+     "kind": "shop",
+     "at": [
+      11.25,
+      52
+     ],
+     "face": {
+      "toward": [
+       11.25,
+       62
+      ]
+     },
+     "w": 7,
+     "d": 6,
+     "storeys": 2,
+     "art": {
+      "fascia": {
+       "text": "POP-UP 15",
+       "sub": "SUMMER SOUND",
+       "bg": "#E41E2B"
+      }
+     }
+    },
+    {
+     "id": "shop15",
+     "kind": "shop",
+     "at": [
+      11.25,
+      72
+     ],
+     "face": {
+      "toward": [
+       11.25,
+       62
+      ]
+     },
+     "w": 7,
+     "d": 6,
+     "storeys": 2,
+     "art": {
+      "fascia": {
+       "text": "POP-UP 16",
+       "sub": "SUMMER SOUND",
+       "bg": "#E41E2B"
+      }
+     }
+    },
+    {
+     "id": "shop16",
+     "kind": "shop",
+     "at": [
+      19.75,
+      52
+     ],
+     "face": {
+      "toward": [
+       19.75,
+       62
+      ]
+     },
+     "w": 7,
+     "d": 6,
+     "storeys": 2,
+     "art": {
+      "fascia": {
+       "text": "POP-UP 17",
+       "sub": "SUMMER SOUND",
+       "bg": "#E41E2B"
+      }
+     }
+    },
+    {
+     "id": "shop17",
+     "kind": "shop",
+     "at": [
+      19.75,
+      72
+     ],
+     "face": {
+      "toward": [
+       19.75,
+       62
+      ]
+     },
+     "w": 7,
+     "d": 6,
+     "storeys": 2,
+     "art": {
+      "fascia": {
+       "text": "POP-UP 18",
+       "sub": "SUMMER SOUND",
+       "bg": "#E41E2B"
+      }
+     }
+    },
+    {
+     "id": "shop18",
+     "kind": "shop",
+     "at": [
+      28.25,
+      52
+     ],
+     "face": {
+      "toward": [
+       28.25,
+       62
+      ]
+     },
+     "w": 7,
+     "d": 6,
+     "storeys": 2,
+     "art": {
+      "fascia": {
+       "text": "POP-UP 19",
+       "sub": "SUMMER SOUND",
+       "bg": "#E41E2B"
+      }
+     }
+    },
+    {
+     "id": "shop19",
+     "kind": "shop",
+     "at": [
+      28.25,
+      72
+     ],
+     "face": {
+      "toward": [
+       28.25,
+       62
+      ]
+     },
+     "w": 7,
+     "d": 6,
+     "storeys": 2,
+     "art": {
+      "fascia": {
+       "text": "POP-UP 20",
+       "sub": "SUMMER SOUND",
+       "bg": "#E41E2B"
+      }
+     }
+    },
+    {
+     "id": "toilets",
+     "kind": "toilet_block",
+     "at": [
+      -121,
+      88
+     ],
+     "n": 10
+    },
+    {
+     "id": "fence",
+     "kind": "fence",
+     "points": [
+      [
+       -150,
+       -110
+      ],
+      [
+       150,
+       -110
+      ],
+      [
+       150,
+       110
+      ],
+      [
+       12,
+       110
+      ]
+     ],
+     "gaps": [],
+     "wrap": {
+      "text": "SUMMER SOUND",
+      "bg": "#E41E2B"
+     }
+    },
+    {
+     "id": "fence2",
+     "kind": "fence",
+     "points": [
+      [
+       -12,
+       110
+      ],
+      [
+       -150,
+       110
+      ],
+      [
+       -150,
+       -110
+      ]
+     ],
+     "wrap": {
+      "text": "SUMMER SOUND",
+      "bg": "#E41E2B"
+     }
+    },
+    {
+     "id": "tables",
+     "kind": "table_rule",
+     "zone": {
+      "at": [
+       85,
+       32
+      ],
+      "w": 60,
+      "d": 18
+     },
+     "per_m2": 13.5,
+     "max": 80
+    },
+    {
+     "id": "trees",
+     "kind": "tree_scatter",
+     "n": 200,
+     "ring": [
+      0,
+      0,
+      170,
+      260
+     ],
+     "squash": 0.75
+    },
+    {
+     "id": "crowd_main",
+     "kind": "crowd_zone",
+     "zone": {
+      "at": [
+       0,
+       -46
+      ],
+      "w": 70,
+      "d": 50
+     },
+     "n": 7000,
+     "face": "main",
+     "mood": "fan"
+    },
+    {
+     "id": "crowd_second",
+     "kind": "crowd_zone",
+     "zone": {
+      "at": [
+       -80,
+       10
+      ],
+      "w": 30,
+      "d": 40
+     },
+     "n": 2000,
+     "face": "second"
+    },
+    {
+     "id": "queues",
+     "kind": "queue",
+     "for": "food",
+     "len": [
+      3,
+      10
+     ]
+    },
+    {
+     "id": "crowd_street",
+     "kind": "crowd_zone",
+     "zone": {
+      "at": [
+       -10,
+       62
+      ],
+      "w": 170,
+      "d": 8
+     },
+     "n": 1500
+    }
+   ],
+   "cameras": [
+    {
+     "name": "aerial",
+     "pos": [
+      -210,
+      150,
+      230
+     ],
+     "look": [
+      0,
+      0,
+      -5
+     ],
+     "fov": 34
+    },
+    {
+     "name": "food",
+     "pos": [
+      62,
+      2.2,
+      30
+     ],
+     "look": [
+      95,
+      2,
+      -10
+     ],
+     "fov": 55
+    },
+    {
+     "name": "street",
+     "pos": [
+      -70,
+      1.7,
+      62
+     ],
+     "look": [
+      40,
+      3,
+      62
+     ],
+     "fov": 50
+    },
+    {
+     "name": "gate",
+     "pos": [
+      0,
+      1.7,
+      140
+     ],
+     "look": [
+      0,
+      6,
+      60
+     ],
+     "fov": 48
+    },
+    {
+     "name": "main",
+     "pos": [
+      -20,
+      6,
+      10
+     ],
+     "look": [
+      0,
+      8,
+      -80
+     ],
+     "fov": 42
+    },
+    {
+     "name": "plan",
+     "plan": true
+    }
+   ]
+  },
+  "digest": {
+   "parts": 6053,
+   "partsHash": "3959cbe8",
+   "artParts": 455,
+   "spots": 10659,
+   "spotsHash": "67d48e6b",
+   "items": [
+    "main",
+    "second",
+    "gate",
+    "wheel",
+    "shop0",
+    "shop1",
+    "shop2",
+    "shop3",
+    "shop4",
+    "shop5",
+    "shop6",
+    "shop7",
+    "shop8",
+    "shop9",
+    "shop10",
+    "shop11",
+    "shop12",
+    "shop13",
+    "shop14",
+    "shop15",
+    "shop16",
+    "shop17",
+    "shop18",
+    "shop19",
+    "toilets",
+    "food/0",
+    "food/1",
+    "food/2",
+    "food/3",
+    "food/4",
+    "food/5",
+    "food/6",
+    "food/7",
+    "food/8",
+    "food/9",
+    "food/10",
+    "food/11",
+    "food/12",
+    "food/13",
+    "food/14",
+    "food/15",
+    "food/16",
+    "food/17",
+    "food/18",
+    "food/19",
+    "food/20",
+    "food/21",
+    "food/22",
+    "food/23",
+    "food",
+    "fence",
+    "fence2",
+    "tables",
+    "crowd_main",
+    "crowd_second",
+    "queue:queues",
+    "crowd_street"
+   ],
+   "paths": [
+    "p_main",
+    "p_street",
+    "p_food",
+    "p_cross",
+    "food:aisle0",
+    "food:aisle1"
+   ],
+   "cams": [
+    "aerial",
+    "food",
+    "street",
+    "gate",
+    "main",
+    "plan"
+   ],
+   "issues": [
+    "blocked_path | shop11 | warn | \"shop11\" takes 3.75 m of path \"p_main\"'s 12 m, near (0, 75) | Move \"shop11\" 4.0 m off the path, or move the path | shop11,p_main",
+    "blocked_path | shop13 | warn | \"shop13\" takes 6.00 m of path \"p_main\"'s 12 m, near (0, 74) | Move \"shop13\" 6.3 m off the path, or move the path | shop13,p_main",
+    "blocked_path | shop10 | warn | \"shop10\" takes 3.75 m of path \"p_main\"'s 12 m, near (0, 55) | Move \"shop10\" 4.0 m off the path, or move the path | shop10,p_main",
+    "blocked_path | shop12 | warn | \"shop12\" takes 6.00 m of path \"p_main\"'s 12 m, near (0, 55) | Move \"shop12\" 6.3 m off the path, or move the path | shop12,p_main",
+    "blocked_path | food | warn | 12 of \"food\" take 3.50 m of path \"p_food\"'s 8 m, near (61, -5) | Move \"food\" 3.8 m off the path, or move the path | food,p_food",
+    "fire_lane | shop0 | warn | The lane between \"shop0\" and \"shop2\" is 1.49 m wide for 7 m; an emergency lane needs 4 m | Move \"shop2\" 2.5 m | shop0,shop2",
+    "fire_lane | shop1 | warn | The lane between \"shop1\" and \"shop3\" is 1.49 m wide for 6 m; an emergency lane needs 4 m | Move \"shop3\" 2.5 m | shop1,shop3",
+    "fire_lane | shop2 | warn | The lane between \"shop2\" and \"shop4\" is 1.49 m wide for 7 m; an emergency lane needs 4 m | Move \"shop4\" 2.5 m | shop2,shop4",
+    "fire_lane | shop3 | warn | The lane between \"shop3\" and \"shop5\" is 1.49 m wide for 6 m; an emergency lane needs 4 m | Move \"shop5\" 2.5 m | shop3,shop5",
+    "fire_lane | shop4 | warn | The lane between \"shop4\" and \"shop6\" is 1.49 m wide for 7 m; an emergency lane needs 4 m | Move \"shop6\" 2.5 m | shop4,shop6",
+    "fire_lane | shop5 | warn | The lane between \"shop5\" and \"shop7\" is 1.49 m wide for 6 m; an emergency lane needs 4 m | Move \"shop7\" 2.5 m | shop5,shop7",
+    "fire_lane | shop6 | warn | The lane between \"shop6\" and \"shop8\" is 1.49 m wide for 7 m; an emergency lane needs 4 m | Move \"shop8\" 2.5 m | shop6,shop8",
+    "fire_lane | shop7 | warn | The lane between \"shop7\" and \"shop9\" is 1.49 m wide for 6 m; an emergency lane needs 4 m | Move \"shop9\" 2.5 m | shop7,shop9",
+    "fire_lane | shop10 | warn | The lane between \"shop10\" and \"shop8\" is 1.49 m wide for 7 m; an emergency lane needs 4 m | Move \"shop8\" 2.5 m | shop10,shop8",
+    "fire_lane | shop11 | warn | The lane between \"shop11\" and \"shop9\" is 1.49 m wide for 6 m; an emergency lane needs 4 m | Move \"shop9\" 2.5 m | shop11,shop9",
+    "fire_lane | shop10 | warn | The lane between \"shop10\" and \"shop12\" is 1.49 m wide for 7 m; an emergency lane needs 4 m | Move \"shop12\" 2.5 m | shop10,shop12",
+    "fire_lane | shop11 | warn | The lane between \"shop11\" and \"shop13\" is 1.49 m wide for 6 m; an emergency lane needs 4 m | Move \"shop13\" 2.5 m | shop11,shop13",
+    "fire_lane | shop12 | warn | The lane between \"shop12\" and \"shop14\" is 1.49 m wide for 7 m; an emergency lane needs 4 m | Move \"shop14\" 2.5 m | shop12,shop14",
+    "fire_lane | shop13 | warn | The lane between \"shop13\" and \"shop15\" is 1.49 m wide for 6 m; an emergency lane needs 4 m | Move \"shop15\" 2.5 m | shop13,shop15",
+    "fire_lane | shop14 | warn | The lane between \"shop14\" and \"shop16\" is 1.49 m wide for 7 m; an emergency lane needs 4 m | Move \"shop16\" 2.5 m | shop14,shop16",
+    "fire_lane | shop15 | warn | The lane between \"shop15\" and \"shop17\" is 1.49 m wide for 6 m; an emergency lane needs 4 m | Move \"shop17\" 2.5 m | shop15,shop17",
+    "fire_lane | shop16 | warn | The lane between \"shop16\" and \"shop18\" is 1.49 m wide for 7 m; an emergency lane needs 4 m | Move \"shop18\" 2.5 m | shop16,shop18",
+    "fire_lane | shop17 | warn | The lane between \"shop17\" and \"shop19\" is 1.49 m wide for 6 m; an emergency lane needs 4 m | Move \"shop19\" 2.5 m | shop17,shop19"
+   ],
+   "trees": 200,
+   "solids": 92
+  },
+  "art": [
+   "text main.led 14.5600 7.0000",
+   "text main.tower 3.3600 11.4000",
+   "text second.led 8.7360 4.2000",
+   "text gate.banner 12.9600 1.4400",
+   "text shop0.fascia 6.3000 0.8500",
+   "text shop1.fascia 6.3000 0.8500",
+   "text shop2.fascia 6.3000 0.8500",
+   "text shop3.fascia 6.3000 0.8500",
+   "text shop4.fascia 6.3000 0.8500",
+   "text shop5.fascia 6.3000 0.8500",
+   "text shop6.fascia 6.3000 0.8500",
+   "text shop7.fascia 6.3000 0.8500",
+   "text shop8.fascia 6.3000 0.8500",
+   "text shop9.fascia 6.3000 0.8500",
+   "text shop10.fascia 6.3000 0.8500",
+   "text shop11.fascia 6.3000 0.8500",
+   "text shop12.fascia 6.3000 0.8500",
+   "text shop13.fascia 6.3000 0.8500",
+   "text shop14.fascia 6.3000 0.8500",
+   "text shop15.fascia 6.3000 0.8500",
+   "text shop16.fascia 6.3000 0.8500",
+   "text shop17.fascia 6.3000 0.8500",
+   "text shop18.fascia 6.3000 0.8500",
+   "text shop19.fascia 6.3000 0.8500",
+   "text food/0.fascia 3.6000 0.6125",
+   "text food/1.fascia 3.6000 0.6125",
+   "text food/2.fascia 3.6000 0.6125",
+   "text food/3.fascia 3.6000 0.6125",
+   "text food/4.fascia 3.6000 0.6125",
+   "text food/5.fascia 3.6000 0.6125",
+   "text food/6.fascia 3.6000 0.6125",
+   "text food/7.fascia 3.6000 0.6125",
+   "text food/8.fascia 3.6000 0.6125",
+   "text food/9.fascia 3.6000 0.6125",
+   "text food/10.fascia 3.6000 0.6125",
+   "text food/11.fascia 3.6000 0.6125",
+   "text food/12.fascia 3.6000 0.6125",
+   "text food/13.fascia 3.6000 0.6125",
+   "text food/14.fascia 3.6000 0.6125",
+   "text food/15.fascia 3.6000 0.6125",
+   "text food/16.fascia 3.6000 0.6125",
+   "text food/17.fascia 3.6000 0.6125",
+   "text food/18.fascia 3.6000 0.6125",
+   "text food/19.fascia 3.6000 0.6125",
+   "text food/20.fascia 3.6000 0.6125",
+   "text food/21.fascia 3.6000 0.6125",
+   "text food/22.fascia 3.6000 0.6125",
+   "text food/23.fascia 3.6000 0.6125",
+   "text fence.wrap 2.4500 0.7500",
+   "text fence2.wrap 2.4500 0.7500"
+  ]
+ },
+ "v2": {
+  "plan": {
+   "name": "Festival v2 (plan language)",
+   "site": {
+    "w": 300,
+    "d": 220
+   },
+   "items": [
+    {
+     "id": "main_path",
+     "kind": "path",
+     "points": [
+      [
+       0,
+       110
+      ],
+      [
+       0,
+       70
+      ],
+      [
+       0,
+       30
+      ],
+      [
+       0,
+       -12
+      ]
+     ],
+     "width": 12
+    },
+    {
+     "id": "street",
+     "kind": "path",
+     "points": [
+      [
+       -6,
+       70
+      ],
+      [
+       -50,
+       62
+      ],
+      [
+       -95,
+       50
+      ],
+      [
+       -128,
+       28
+      ]
+     ],
+     "width": 10,
+     "curve": true
+    },
+    {
+     "id": "food_path",
+     "kind": "path",
+     "points": [
+      [
+       6,
+       40
+      ],
+      [
+       50,
+       32
+      ],
+      [
+       95,
+       18
+      ],
+      [
+       128,
+       10
+      ]
+     ],
+     "width": 8,
+     "curve": true
+    },
+    {
+     "id": "west_path",
+     "kind": "path",
+     "points": [
+      [
+       -6,
+       12
+      ],
+      [
+       -45,
+       8
+      ],
+      [
+       -70,
+       6
+      ]
+     ],
+     "width": 8,
+     "curve": true
+    },
+    {
+     "id": "main",
+     "kind": "stage",
+     "at": [
+      0,
+      -90
+     ],
+     "w": 26,
+     "d": 15,
+     "h": 14,
+     "face": "south",
+     "pinned": true,
+     "art": {
+      "led": {
+       "text": "Coca-Cola",
+       "sub": "SUMMER SOUND · MAIN STAGE",
+       "bg": "#E41E2B"
+      },
+      "tower": {
+       "text": "SUMMER SOUND",
+       "sub": "COCA-COLA",
+       "bg": "#E41E2B"
+      }
+     }
+    },
+    {
+     "id": "second",
+     "kind": "stage",
+     "at": [
+      -120,
+      -22
+     ],
+     "w": 16,
+     "d": 10,
+     "h": 9,
+     "face": {
+      "toward": [
+       -80,
+       -10
+      ]
+     },
+     "art": {
+      "led": {
+       "text": "ZERO",
+       "sub": "SECOND STAGE",
+       "bg": "#111111"
+      },
+      "tower": {
+       "text": "ZERO SUGAR",
+       "bg": "#111111"
+      }
+     }
+    },
+    {
+     "id": "gate",
+     "kind": "arch",
+     "at": [
+      0,
+      106
+     ],
+     "span": 18,
+     "h": 9,
+     "face": "south",
+     "entrance": true,
+     "art": {
+      "banner": {
+       "text": "WELCOME TO SUMMER SOUND",
+       "bg": "#E41E2B"
+      }
+     }
+    },
+    {
+     "id": "wheel",
+     "kind": "wheel",
+     "at": [
+      122,
+      74
+     ],
+     "r": 14,
+     "gondolas": 12
+    },
+    {
+     "id": "bar",
+     "kind": "tent",
+     "at": [
+      55,
+      82
+     ],
+     "w": 18,
+     "d": 10,
+     "h": 6,
+     "face": {
+      "path": "main_path"
+     }
+    },
+    {
+     "id": "toilets",
+     "kind": "toilet_block",
+     "at": [
+      -118,
+      94
+     ],
+     "n": 10,
+     "face": "north"
+    },
+    {
+     "id": "shops",
+     "kind": "shop_row",
+     "along": "street",
+     "from": 12,
+     "to": -4,
+     "n": 20,
+     "size": [
+      7,
+      6
+     ],
+     "storeys": 2,
+     "setback": 1.5,
+     "flags": true,
+     "names": [
+      "Vinyl",
+      "Merch",
+      "Sunnies",
+      "Hats",
+      "Glitter",
+      "Tees",
+      "Records",
+      "Posters",
+      "Bands",
+      "Badges",
+      "Totes",
+      "Prints",
+      "Phone charge",
+      "Lockers",
+      "Info",
+      "First aid",
+      "Water",
+      "Ponchos",
+      "Snacks",
+      "Lost & found"
+     ],
+     "sign": {
+      "sub": "SUMMER SOUND",
+      "bg": "#E41E2B"
+     },
+     "colors": [
+      14275787,
+      13222582,
+      14998992,
+      12568012
+     ]
+    },
+    {
+     "id": "food",
+     "kind": "stall_grid",
+     "at": [
+      92,
+      -24
+     ],
+     "rows": 4,
+     "cols": 6,
+     "stall": [
+      4,
+      3
+     ],
+     "pitch": 6,
+     "aisle": 7,
+     "flags": true,
+     "names": [
+      "Tacos",
+      "Burgers",
+      "Noodles",
+      "Pizza",
+      "Falafel",
+      "Bao",
+      "Fries",
+      "Curry",
+      "Waffles",
+      "Ice cream",
+      "Gyros",
+      "Sushi",
+      "Hot dogs",
+      "Dumplings",
+      "Arepas",
+      "Ramen",
+      "BBQ",
+      "Crêpes",
+      "Poke",
+      "Churros",
+      "Kebab",
+      "Donuts",
+      "Salads",
+      "Coffee"
+     ],
+     "sign": {
+      "sub": "with Coca-Cola",
+      "bg": "#E41E2B"
+     }
+    },
+    {
+     "id": "fence",
+     "kind": "fence",
+     "points": [
+      [
+       -150,
+       -110
+      ],
+      [
+       150,
+       -110
+      ],
+      [
+       150,
+       110
+      ],
+      [
+       -150,
+       110
+      ]
+     ],
+     "loop": true,
+     "gaps": [
+      {
+       "item": "gate"
+      }
+     ],
+     "wrap": {
+      "text": "SUMMER SOUND",
+      "bg": "#E41E2B"
+     }
+    },
+    {
+     "id": "lights_main",
+     "kind": "pole_row",
+     "along": "main_path",
+     "every": 12,
+     "offset": 1.5,
+     "side": "both",
+     "flag": {
+      "w": 1.3,
+      "h": 0.8,
+      "colors": [
+       14949931,
+       16777215
+      ]
+     }
+    },
+    {
+     "id": "bunting_street",
+     "kind": "bunting",
+     "along": "street",
+     "from_row": "shops",
+     "every": 7,
+     "h": 6,
+     "sag": 0.7
+    },
+    {
+     "id": "bunting_food0",
+     "kind": "bunting",
+     "along": "food:aisle0",
+     "every": 6,
+     "h": 4.9,
+     "sag": 0.4
+    },
+    {
+     "id": "bunting_food1",
+     "kind": "bunting",
+     "along": "food:aisle1",
+     "every": 6,
+     "h": 4.9,
+     "sag": 0.4
+    },
+    {
+     "id": "can",
+     "kind": "giant_can",
+     "at": [
+      24,
+      94
+     ],
+     "r": 1.8,
+     "h": 7,
+     "face": {
+      "toward": [
+       9,
+       79
+      ]
+     },
+     "art": {
+      "label": {
+       "text": "Coca-Cola",
+       "sub": "SUMMER SOUND",
+       "bg": "#E41E2B"
+      }
+     }
+    },
+    {
+     "id": "lights_street",
+     "kind": "pole_row",
+     "along": "street",
+     "every": 14,
+     "offset": 0.6,
+     "side": "both"
+    },
+    {
+     "id": "tables",
+     "kind": "table_rule",
+     "zone": {
+      "at": [
+       92,
+       2
+      ],
+      "w": 40,
+      "d": 12
+     },
+     "per_m2": 15,
+     "max": 40,
+     "keep_clear": 1.5,
+     "seats": 4
+    },
+    {
+     "id": "trees_out",
+     "kind": "tree_scatter",
+     "n": 170,
+     "ring": [
+      0,
+      0,
+      175,
+      270
+     ],
+     "squash": 0.75
+    },
+    {
+     "id": "trees_in",
+     "kind": "tree_scatter",
+     "n": 30,
+     "zone": {
+      "poly": [
+       [
+        -145,
+        60
+       ],
+       [
+        -60,
+        100
+       ],
+       [
+        -145,
+        105
+       ]
+      ]
+     }
+    },
+    {
+     "id": "crowd_main",
+     "kind": "crowd_zone",
+     "zone": {
+      "at": [
+       0,
+       -50
+      ],
+      "w": 80,
+      "d": 54
+     },
+     "n": 7000,
+     "face": "main",
+     "mood": "fan"
+    },
+    {
+     "id": "crowd_second",
+     "kind": "crowd_zone",
+     "zone": {
+      "at": [
+       -86,
+       -16
+      ],
+      "w": 34,
+      "d": 30
+     },
+     "n": 2000,
+     "face": "second",
+     "mood": "fan"
+    },
+    {
+     "id": "queues",
+     "kind": "queue",
+     "for": "food",
+     "len": [
+      3,
+      9
+     ]
+    },
+    {
+     "id": "diners",
+     "kind": "seated"
+    },
+    {
+     "id": "walk_main",
+     "kind": "walk",
+     "along": "main_path",
+     "n": 600
+    },
+    {
+     "id": "walk_street",
+     "kind": "walk",
+     "along": "street",
+     "n": 700
+    },
+    {
+     "id": "walk_food",
+     "kind": "walk",
+     "along": "food_path",
+     "n": 300
+    }
+   ],
+   "cameras": [
+    {
+     "name": "aerial",
+     "pos": [
+      -210,
+      150,
+      230
+     ],
+     "look": [
+      0,
+      0,
+      -5
+     ],
+     "fov": 34
+    },
+    {
+     "name": "gate",
+     "pos": [
+      0,
+      1.7,
+      135
+     ],
+     "look": [
+      0,
+      5,
+      60
+     ],
+     "fov": 48
+    },
+    {
+     "name": "street",
+     "pos": [
+      -34,
+      1.7,
+      66
+     ],
+     "look": [
+      -110,
+      3,
+      40
+     ],
+     "fov": 50
+    },
+    {
+     "name": "food",
+     "pos": [
+      70,
+      2.2,
+      14
+     ],
+     "look": [
+      95,
+      1.5,
+      -20
+     ],
+     "fov": 52
+    },
+    {
+     "name": "main",
+     "pos": [
+      -18,
+      4,
+      -12
+     ],
+     "look": [
+      0,
+      8,
+      -90
+     ],
+     "fov": 44
+    },
+    {
+     "name": "wheel",
+     "pos": [
+      86,
+      10,
+      104
+     ],
+     "look": [
+      122,
+      14,
+      74
+     ],
+     "fov": 46
+    },
+    {
+     "name": "can",
+     "pos": [
+      9,
+      2.2,
+      79
+     ],
+     "look": [
+      24,
+      4.2,
+      94
+     ],
+     "fov": 50
+    },
+    {
+     "name": "plan",
+     "plan": true
+    }
+   ]
+  },
+  "digest": {
+   "parts": 7323,
+   "partsHash": "f46966f8",
+   "artParts": 460,
+   "spots": 10863,
+   "spotsHash": "bae52dc3",
+   "items": [
+    "main",
+    "second",
+    "gate",
+    "wheel",
+    "bar",
+    "toilets",
+    "can",
+    "shops/0",
+    "shops/1",
+    "shops/2",
+    "shops/3",
+    "shops/4",
+    "shops/5",
+    "shops/6",
+    "shops/7",
+    "shops/8",
+    "shops/9",
+    "shops/10",
+    "shops/11",
+    "shops/12",
+    "shops/13",
+    "shops/14",
+    "shops/15",
+    "shops/16",
+    "shops/17",
+    "shops/18",
+    "shops/19",
+    "shops",
+    "food/0",
+    "food/1",
+    "food/2",
+    "food/3",
+    "food/4",
+    "food/5",
+    "food/6",
+    "food/7",
+    "food/8",
+    "food/9",
+    "food/10",
+    "food/11",
+    "food/12",
+    "food/13",
+    "food/14",
+    "food/15",
+    "food/16",
+    "food/17",
+    "food/18",
+    "food/19",
+    "food/20",
+    "food/21",
+    "food/22",
+    "food/23",
+    "food",
+    "fence",
+    "lights_main",
+    "bunting_street",
+    "bunting_food0",
+    "bunting_food1",
+    "lights_street",
+    "tables",
+    "crowd_main",
+    "crowd_second",
+    "queue:queues",
+    "walk:walk_main",
+    "walk:walk_street",
+    "walk:walk_food"
+   ],
+   "paths": [
+    "main_path",
+    "street",
+    "food_path",
+    "west_path",
+    "food:aisle0",
+    "food:aisle1"
+   ],
+   "cams": [
+    "aerial",
+    "gate",
+    "street",
+    "food",
+    "main",
+    "wheel",
+    "can",
+    "plan"
+   ],
+   "issues": [
+    "fire_lane | shops | warn | The lane between \"shops/10\" and \"shops/12\", two pieces of \"shops\", is 3.39 m wide for 7 m; an emergency lane needs 4 m | Move one side of \"shops\" 0.6 m out (a bigger setback or a wider path) | shops",
+    "fire_lane | shops | warn | The lane between \"shops/12\" and \"shops/14\", two pieces of \"shops\", is 2.60 m wide for 7 m; an emergency lane needs 4 m | Move one side of \"shops\" 1.4 m out (a bigger setback or a wider path) | shops",
+    "fire_lane | shops | warn | The lane between \"shops/14\" and \"shops/16\", two pieces of \"shops\", is 3.30 m wide for 7 m; an emergency lane needs 4 m | Move one side of \"shops\" 0.7 m out (a bigger setback or a wider path) | shops",
+    "fire_lane | food | warn | The lane between \"food/6\" and \"food/7\", two pieces of \"food\", is 1.99 m wide for 8 m; an emergency lane needs 4 m | Move one side of \"food\" 2.0 m out (a bigger setback or a wider path) | food",
+    "fire_lane | food | warn | The lane between \"food/7\" and \"food/8\", two pieces of \"food\", is 1.99 m wide for 8 m; an emergency lane needs 4 m | Move one side of \"food\" 2.0 m out (a bigger setback or a wider path) | food",
+    "fire_lane | food | warn | The lane between \"food/8\" and \"food/9\", two pieces of \"food\", is 1.99 m wide for 8 m; an emergency lane needs 4 m | Move one side of \"food\" 2.0 m out (a bigger setback or a wider path) | food",
+    "fire_lane | food | warn | The lane between \"food/10\" and \"food/9\", two pieces of \"food\", is 1.99 m wide for 8 m; an emergency lane needs 4 m | Move one side of \"food\" 2.0 m out (a bigger setback or a wider path) | food",
+    "fire_lane | food | warn | The lane between \"food/10\" and \"food/11\", two pieces of \"food\", is 1.99 m wide for 8 m; an emergency lane needs 4 m | Move one side of \"food\" 2.0 m out (a bigger setback or a wider path) | food"
+   ],
+   "trees": 200,
+   "solids": 94
+  },
+  "art": [
+   "text main.led 14.5600 7.0000",
+   "text main.tower 3.3600 11.4000",
+   "text second.led 8.9600 4.5000",
+   "text second.tower 1.8600 6.9000",
+   "text gate.banner 12.9600 1.4400",
+   "text can.label 11.3097 6.3000",
+   "text shops/0.fascia 6.3000 0.8500",
+   "text shops/1.fascia 6.3000 0.8500",
+   "text shops/2.fascia 6.3000 0.8500",
+   "text shops/3.fascia 6.3000 0.8500",
+   "text shops/4.fascia 6.3000 0.8500",
+   "text shops/5.fascia 6.3000 0.8500",
+   "text shops/6.fascia 6.3000 0.8500",
+   "text shops/7.fascia 6.3000 0.8500",
+   "text shops/8.fascia 6.3000 0.8500",
+   "text shops/9.fascia 6.3000 0.8500",
+   "text shops/10.fascia 6.3000 0.8500",
+   "text shops/11.fascia 6.3000 0.8500",
+   "text shops/12.fascia 6.3000 0.8500",
+   "text shops/13.fascia 6.3000 0.8500",
+   "text shops/14.fascia 6.3000 0.8500",
+   "text shops/15.fascia 6.3000 0.8500",
+   "text shops/16.fascia 6.3000 0.8500",
+   "text shops/17.fascia 6.3000 0.8500",
+   "text shops/18.fascia 6.3000 0.8500",
+   "text shops/19.fascia 6.3000 0.8500",
+   "text food/0.fascia 3.6000 0.6125",
+   "text food/1.fascia 3.6000 0.6125",
+   "text food/2.fascia 3.6000 0.6125",
+   "text food/3.fascia 3.6000 0.6125",
+   "text food/4.fascia 3.6000 0.6125",
+   "text food/5.fascia 3.6000 0.6125",
+   "text food/6.fascia 3.6000 0.6125",
+   "text food/7.fascia 3.6000 0.6125",
+   "text food/8.fascia 3.6000 0.6125",
+   "text food/9.fascia 3.6000 0.6125",
+   "text food/10.fascia 3.6000 0.6125",
+   "text food/11.fascia 3.6000 0.6125",
+   "text food/12.fascia 3.6000 0.6125",
+   "text food/13.fascia 3.6000 0.6125",
+   "text food/14.fascia 3.6000 0.6125",
+   "text food/15.fascia 3.6000 0.6125",
+   "text food/16.fascia 3.6000 0.6125",
+   "text food/17.fascia 3.6000 0.6125",
+   "text food/18.fascia 3.6000 0.6125",
+   "text food/19.fascia 3.6000 0.6125",
+   "text food/20.fascia 3.6000 0.6125",
+   "text food/21.fascia 3.6000 0.6125",
+   "text food/22.fascia 3.6000 0.6125",
+   "text food/23.fascia 3.6000 0.6125",
+   "text fence.wrap 2.4500 0.7500"
+  ]
+ }
+}
