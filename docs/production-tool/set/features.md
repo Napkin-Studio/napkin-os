@@ -3,7 +3,7 @@
 One record per feature of the Set tool, in napkin-os's feature system: `features/<slug>.clan`
 (schema `features/feature.schema.json`). Read one with `scripts/feature show <slug>`.
 
-**No design here is approved.** Every record has `status: exploring` and an empty `design.approved_by`. The
+**Approved 2026-12-19:** the owner approved the critical path (set-contracts, set-engine, set-node, set-plan-relay, set-agent, set-views; `status: designed`) and took the recommended answer to every PLAN §9 decision (O1-O15). The other records stay `exploring`. The
 owner, Shreyansh Soni, approves each design before any code is written for it (`CLAUDE.md`, workflow step 3).
 
 ## The records
