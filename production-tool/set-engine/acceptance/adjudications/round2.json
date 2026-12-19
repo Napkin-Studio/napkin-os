@@ -1,0 +1,6 @@
+{
+ "E1.1": { "status": "disputed", "why": "RESCORE.md (cycle 3): reel names no aspect and is identical to wide, so E1.1 (silent on reel) and E1.3 (fires on wide) cannot both hold. The engine judges a 16:9 frame and says so; E1.4 (aspect given, silent) and E1.2 (the 9:16 render) pass." },
+ "E4.7": { "status": "adjudicated", "why": "RESCORE.md (cycle 3): pass on the row's own words (\"or both are honoured\"). The harness only looks for an issue; both relations are honoured, checked by geometry (bar's east edge x 60, merch's west edge x 63; gate's north edge z 105.4, merch's south edge z 102.4: both gaps 3 m)." },
+ "E7.6": { "status": "adjudicated", "why": "RESCORE.md (cycle 3): known gap a, closed. The row confirms the gap if a build task exceeds 50 ms; its own instrument reads 0 ms, the fault the red team found. Measured from a page task (lt.cjs), no task over 50 ms. Long tasks are the B6 timing rows' job." },
+ "E12.4": { "status": "withdrawn", "why": "Withdrawn by the round-2 red team: its camera framed too little of the swing. The gap it targeted (occlusion with no time input) is closed and held by round 1's S7 rows." }
+}

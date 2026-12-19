@@ -1,0 +1,5 @@
+Pre-registration, red team 4
+timestamp: 2026-12-17T19:19:41Z
+e3618ac5d47585d7c5a40ec1c8cacc41db60c7de3bf1762fbfa001306dbdd5be  spec.md
+92883d19713150489c459225dc9c668a96479f6d20cf0c3161b191d36af04fcb  scenarios.cjs
+Nothing has been run against the engine before this line.

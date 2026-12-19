@@ -20,3 +20,5 @@ production-tool/*/node_modules/
 production-tool/*/dist/
 production-tool/*/.venv/
 production-tool/relay/.local-data/
+# The Set engine's browser acceptance suite and its reports: test-only, never bundled.
+production-tool/set-engine/acceptance/

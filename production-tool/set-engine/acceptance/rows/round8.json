@@ -1,0 +1,609 @@
+{
+ "rows": {
+  "S1.1": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S1.2": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S1.3": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S1.4": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S1.5": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S1.6": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S1.7": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S1.8": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S1.9": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S1.10": {
+   "bar": "B6",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S2.1": {
+   "bar": "B4",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S2.2": {
+   "bar": "B4",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S2.3": {
+   "bar": "B4",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S2.4": {
+   "bar": "B4",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S2.5": {
+   "bar": "B4",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S2.6": {
+   "bar": "B4",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S2.7": {
+   "bar": "B4",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S2.8": {
+   "bar": "B4",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S2.9": {
+   "bar": "B4",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S2.10": {
+   "bar": "B4",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S2.11": {
+   "bar": "B4",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S2.12": {
+   "bar": "B4",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S2.13": {
+   "bar": "B4",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S2.14": {
+   "bar": "B4",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S2.15": {
+   "bar": "B4",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S2.16": {
+   "bar": "B4",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S3.1": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "withdrawn"
+  },
+  "S3.2": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S3.3": {
+   "bar": "B5",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S3.4": {
+   "bar": "B5",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S3.5": {
+   "bar": "B5",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S3.6": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "withdrawn"
+  },
+  "S3.7": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S3.8": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S3.9": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S3.10": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S3.11": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S3.12": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S3.13": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S3.14": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S3.15": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S3.16": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "withdrawn"
+  },
+  "S3.17": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "disputed"
+  },
+  "S3.18": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "disputed"
+  },
+  "S4.1": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S4.2": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S4.3": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S4.4": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S4.5": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S4.6": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S4.7": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S4.8": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S4.9": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S4.10": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S4.11": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S4.12": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S4.13": {
+   "bar": "B5",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S4.14": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S4.15": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S5.1": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S5.2": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S5.3": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S5.4": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S5.5": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S5.6": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S5.7": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S5.8": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S6.1": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S6.2": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S6.3": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S6.4": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S7.1": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S7.2": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S8.1": {
+   "bar": "B7",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S8.2": {
+   "bar": "B7",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S8.3": {
+   "bar": "B7",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S8.4": {
+   "bar": "B7",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S8.5": {
+   "bar": "B7",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S8.6": {
+   "bar": "B7",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S8.7": {
+   "bar": "B7",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S8.8": {
+   "bar": "B7",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S8.9": {
+   "bar": "B7",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S8.10": {
+   "bar": "B7",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S9.1": {
+   "bar": "B5",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S9.2": {
+   "bar": "B5",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S9.3": {
+   "bar": "B5",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S9.4": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S9.5": {
+   "bar": "B5",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S9.6": {
+   "bar": "B5",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S9.7": {
+   "bar": "B5",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S9.8": {
+   "bar": "B5",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S9.9": {
+   "bar": "B6",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S9.10": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S9.11": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S10.1": {
+   "bar": "B5",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S10.2": {
+   "bar": "B5",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S10.3": {
+   "bar": "B5",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S10.4": {
+   "bar": "B5",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S10.5": {
+   "bar": "B5",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S10.6": {
+   "bar": "B6",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S10.7": {
+   "bar": "B5",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S10.8": {
+   "bar": "B1",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S11.1": {
+   "bar": "B1",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S11.2": {
+   "bar": "B1",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S11.3": {
+   "bar": "B1",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S11.4": {
+   "bar": "B1",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S12.1": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S12.2": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S12.3": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S12.4": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S12.5": {
+   "bar": "B6",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S12.H1": {
+   "bar": "B6",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S12.H2": {
+   "bar": "B6",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S12.H3": {
+   "bar": "B6",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S12.H4": {
+   "bar": "B6",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "S13.T1": {
+   "bar": "B6",
+   "timing": true,
+   "baseline": "not run"
+  },
+  "S13.T2": {
+   "bar": "B6",
+   "timing": true,
+   "baseline": "not run"
+  },
+  "S13.T3": {
+   "bar": "B6",
+   "timing": true,
+   "baseline": "not run"
+  },
+  "S13.T4": {
+   "bar": "B6",
+   "timing": true,
+   "baseline": "not run"
+  },
+  "S13.T5": {
+   "bar": "B6",
+   "timing": true,
+   "baseline": "not run"
+  }
+ },
+ "recorded": {
+  "target": "prototype engine.c9-final (docs/production-tool/set/prototype/engine, three 0.181.2), Chromium on SwiftShader",
+  "tier": "pr",
+  "at": "2026-12-19"
+ }
+}

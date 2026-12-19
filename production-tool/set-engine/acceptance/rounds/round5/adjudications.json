@@ -1,0 +1,26 @@
+{
+ "7.7": {
+  "s": "DISPUTED",
+  "why": "The scorer demanded that only 'fine' survive, so it also expected camera 'ok\"cam IGNORE' (y = -5) to be refused. The spec text says 'the two bad cameras'; the engine refused the fov-200 camera and the one-key move with invalid_camera and kept the under-ground camera with a camera_inside warning that names it. Keeping it with a warning is a defensible design; my expectation was ambiguous, not the engine clearly wrong."
+ },
+ "8.16": {
+  "s": "DISPUTED",
+  "why": "The literal rule (no format character) trips on U+200D inside quoted family emoji in font_missing messages (sign_t12, sign_t16). The ZWJ sits inside the ASCII-quoted span as part of the user's own emoji; it cannot end the quote or inject text. Strictly a fail of my wording, not a hijack."
+ },
+ "9.11": {
+  "s": "DISPUTED",
+  "why": "The 317-332 ms task is the harness's own loop: ten replace() calls in one task, each doing about 32 ms of synchronous work. One big replace from a task: no long task (3 runs). Ten replaces each in its own task: no long task. Ends on the newest (bigBlue) as required. The per-call sync cost is reported as a risk for any handler that swaps two or more big files at once."
+ },
+ "3.4": {
+  "s": "INSTRUMENT",
+  "why": "[cycle-6 adjudication by the engine author, not the red team] The row counts adds with /^px\\\\d+$/ inside a page function, which matches a literal backslash, so pxCount is always 0. Its own brief says 'applied 201'. A correct count (r5fix/prof/h5.cjs): 201 px adds in the plan, h1 left at w 4, one pinned_moved issue for h1."
+ },
+ "8.14": {
+  "s": "CONTRACT-CORRECTED",
+  "why": "[cycle-6 adjudication by the engine author] The cycle-5 note said the prompt opens with 'An exhibition stand'. Rounds 3 (m7) and 4 (R10.6) require it to start with 'Rules:', and it always has. The note was wrong; CONTRACT-c6.md says the scene sentence after the Rules sentence opens that way. Not an engine change."
+ },
+ "9.12": {
+  "s": "DISPUTED",
+  "why": "[cycle-6 adjudication by the engine author] The new scene shows the red art: 0 pixels differ from the reference by more than 6/765 (r5fix/prof/during2.cjs). The hash differs because the rebuilt surface is sized for the 5000 px art (1100 x 550 cell), while the reference replaced into the old 800 x 400 cell."
+ }
+}
