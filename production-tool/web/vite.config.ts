@@ -29,7 +29,8 @@ export default defineConfig({
   // The store Worker (src/store/worker.ts, features/engine-store.clan) is a module Worker: it imports napkin-wasm and zstd by URL.
   worker: { format: 'es' },
   server: {
-    fs: { allow: ['..', APP_SRC, fileURLToPath(new URL('../../app/templates/shared', import.meta.url))] },
+    // ../../fonts: the Set's pinned Geist and Geist Mono files (src/set/views/fonts.ts).
+    fs: { allow: ['..', APP_SRC, fileURLToPath(new URL('../../app/templates/shared', import.meta.url)), fileURLToPath(new URL('../../fonts', import.meta.url))] },
   },
   // Dev server only: crawl the canvas engine and the store Worker from the start. They load by dynamic
   // import (src/canvas/adapter/index.ts), so without this Vite found their packages (yjs, @tldraw/store,

@@ -27,6 +27,7 @@
 .setcard-pic { position: relative; flex: 1; min-height: 0; border-radius: 10px; overflow: hidden; background: var(--paper-2, var(--soft)); }
 .setcard-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .setcard-tag { position: absolute; left: 8px; top: 8px; font-size: 10.5px; padding: 2px 6px; border-radius: 6px; background: var(--card); color: var(--ink); }
+.setcard-sending { position: absolute; left: 8px; bottom: 8px; font-size: 10.5px; padding: 2px 6px; border-radius: 6px; background: var(--ink); color: var(--paper); }
 .setcard-foot { display: flex; align-items: center; gap: 6px; font-size: 12px; min-width: 0; white-space: nowrap; }
 .setcard-ws { flex: none; padding: 2px 8px; border-radius: 999px; background: var(--tool-soft); color: var(--tool-ink); font-weight: 500; }
 .setcard-pill { flex: none; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink); }
@@ -233,3 +234,10 @@ textarea.si-text { height: auto; padding: 6px 8px; resize: vertical; }
 .set-failbox p { margin: 0; }
 .set-failmsg { padding: 8px 10px; border-radius: 8px; background: var(--soft, var(--paper-2)); color: var(--danger); font-size: 12.5px; word-break: break-word; }
 .set-failacts { display: flex; gap: 6px; }
+/* Orbit: the selection's outline and the drag handle (features/set-node.clan, Orbit) */
+.sv-sel { fill: none; stroke: var(--ag-act); stroke-width: 1.5; stroke-linejoin: round; }
+.sv-handle { fill: none; stroke: var(--ag-act); stroke-width: 2; stroke-dasharray: 5 4; opacity: 0.85; }
+.sv-handle.rotate { stroke-dasharray: none; }
+.sv-knob { fill: var(--card); stroke: var(--ag-act); stroke-width: 1.5; }
+.sv-band { fill: color-mix(in srgb, var(--ag-act) 10%, transparent); stroke: var(--ag-act); stroke-width: 1; stroke-dasharray: 4 3; }
+.sv-sel.drop { stroke-dasharray: 5 3; }

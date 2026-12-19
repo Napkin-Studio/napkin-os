@@ -4,7 +4,7 @@
 // Every person's action is one LocalUndo step written as field patches to sets[id].items/<id>/<field>; a person's edit
 // pins what it changed (auto-pin, owner O7; their own setting turns it off). Look and Shots come with later features.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useDoc, useServices, useUi } from '../app/context'
 import { useCanvasPage } from '../ui/chrome/canvasPage'
@@ -35,6 +35,7 @@ import { Ghosts } from './agent/Ghosts'
 import { useSetAgent } from './agent/useSetAgent'
 import { briefOf } from '../brief/model'
 import { SetViewport, type Tool } from './SetViewport'
+import { useShots } from './views/useShots'
 import './set.css'
 
 const TOOLS: readonly { id: Tool; label: string; key: string; alias: string; icon: string }[] = [
@@ -47,6 +48,8 @@ const TOOLS: readonly { id: Tool; label: string; key: string; alias: string; ico
 const OVERLAY = '.float, [role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"], [data-escape-holds]'
 /** A menu, popover or dialog open outside the room (ui/chrome/escapeBack.ts overlayOpen, less the room's own parts). */
 const overlayOutside = (room: Element | null) => [...document.querySelectorAll(OVERLAY)].some((x) => x !== room && !room?.contains(x))
+
+const noStats = () => () => {}
 
 /** "Pinned where you put it" says itself once per page (ui-spec §5). */
 let pinToastSaid = false
@@ -97,6 +100,8 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
     setToast({ text, undo })
     setTimeout(() => setToast((t) => (t?.text === text ? null : t)), 5000)
   }, [])
+  // The Shots workspace (features/set-views.clan): its list, inspector, look-through, band menu and keys.
+  const shotsUi = useShots({ set, built, view, workspace, viewSize: () => ({ w: view_w(), h: view_h() }), toShots: () => pick('shots'), say })
   const pinnedNow = useCallback((ids: readonly string[], part: 'at' | 'yaw' | 'size') => {
     if (!autoPin || pinToastSaid) return
     if (ids.every((id) => pinParts(set.items[id]?.pinned).has(part))) return
@@ -135,9 +140,9 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
     const all = ids.every((id) => isPinned(set.items[id]))
     void setPinned(store, set.id, ids, !all)
   }
-  const placeKind = async (kind: string) => {
+  const placeKind = async (kind: string, where?: Vec2) => {
     if (!engine) return
-    const c = view ? view.ground(view_w() / 2, view_h() / 2) : null
+    const c = where ?? (view ? view.ground(view_w() / 2, view_h() / 2) : null)
     const at: Vec2 = c ? [Math.round(c[0] * 2) / 2, Math.round(c[1] * 2) / 2] : [0, 0]
     const id = await addItem(store, set.id, engine.defaults(kind, at))
     if (id) { setSelected([id]); setLeft('items') }
@@ -169,7 +174,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
   }
 
   const pick = (w: Workspace) => {
-    if (w !== 'layout') return
+    if (w !== 'layout' && w !== 'shots') return
     setWorkspace(w)
     setSheet.setWorkspace(set.id, w)
   }
@@ -180,6 +185,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
       if (e.defaultPrevented) return
       const t = e.target as HTMLElement | null
       const inField = !!t?.closest?.('input, textarea, select, [contenteditable="true"]')
+      if (shotsUi.onKey(e, inField)) return
       if (e.key === 'Escape') {
         if (issue) { setIssue(null); return }
         // A menu or popover open over the room takes it (Floats are portalled outside the room); the room's own
@@ -203,6 +209,8 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
         case 'w': case 'W': case 'g': case 'G': setTool('move'); break
         case 'e': case 'E': setTool('rotate'); break
         case 'r': case 'R': case 's': case 'S': setTool('size'); break
+        case 'o': case 'O': if (view?.modes.includes('orbit')) setMode('orbit'); break
+        case 't': case 'T': setMode('plan'); break
         case 'p': case 'P': if (selected.length) togglePin(selected); break
         case 'f': case 'F': if (selected.length) frame(selected); break
         case 'Home': frame(null); break
@@ -221,6 +229,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
           else booth.setOpen(!booth.open)
           break
         case '1': pick('layout'); break
+        case '3': pick('shots'); break
         default: return
       }
     }
@@ -231,8 +240,9 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
   const counts = checkCounts(built?.issues ?? [])
   const cameras = Object.entries(set.cameras ?? {}).map(([id, c]) => ({ id, name: (c.name as string | undefined) ?? id }))
   const refs = linkedRefs(doc, set.id)
-  const state = useMemo(() => ({ mode, selected, hover: null, hidden, issue, lane: laneOf(set.site), dark, boxes: true }), [mode, selected, hidden, issue, set.site, dark])
-  const stats = view?.stats()
+  const state = useMemo(() => ({ mode, selected, hover: null, hidden, issue, lane: laneOf(set.site), dark, boxes: mode !== 'orbit' }), [mode, selected, hidden, issue, set.site, dark])
+  // Orbit's chip reads the renderer's own numbers after each frame (the plan view has none)
+  const stats = useSyncExternalStore(view?.subscribeStats ?? noStats, () => (view?.subscribeStats ? view.stats() : null))
   const sel1 = selected.length === 1 ? set.items[selected[0]!] : undefined
   const announce = sel1 ? `${itemName(selected[0]!, sel1)}, ${sel1.kind.replace(/_/g, ' ')}${built?.items.get(selected[0]!)?.facts ? `, ${built.items.get(selected[0]!)!.facts} metres` : ''}${isPinned(sel1) ? ', pinned' : ''}`
     : selected.length ? `${selected.length} items selected` : ''
@@ -244,7 +254,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
         <span className="band-sep" aria-hidden="true" />
         <div className="sr-ws" role="tablist" aria-label="Workspaces">
           {WORKSPACES.map((w) => {
-            const ready = w.id === 'layout'
+            const ready = w.id === 'layout' || w.id === 'shots'
             return (
               <button key={w.id} type="button" role="tab" aria-selected={workspace === w.id} aria-disabled={ready ? undefined : 'true'}
                 className={`sr-wsbtn ${workspace === w.id ? 'on' : ''}`} data-tip={ready ? `${w.label} (${w.key})` : `${w.label} is not available yet`}
@@ -265,6 +275,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
         <button type="button" className="sr-checks" aria-label={`${counts.errors} errors, ${counts.warnings} warnings: open the checks`} onClick={() => setDock({ open: true, tab: 'checks' })}>
           <span className="sr-err">✕ {counts.errors}</span><span className="sr-warn">▲ {counts.warnings}</span>
         </button>
+        {shotsUi.menu}
         <UndoButtons />
         {agent.run?.phase === 'review'
           ? <button type="button" className="btn primary sr-ask" onClick={() => { booth.setOpen(true); root.current?.querySelector('[data-set-agent]')?.scrollIntoView({ block: 'nearest' }) }}>Review proposal ({agent.run.rows?.length ?? 0})</button>
@@ -273,7 +284,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
 
       <div className="booth-row setroom-row">
         <aside className={`sl ${leftOpen ? '' : 'rail'}`} aria-label="Items, kit and refs">
-          {leftOpen ? (
+          {leftOpen && workspace === 'shots' ? <div className="sl-body">{shotsUi.panel}</div> : leftOpen ? (
             <>
               <div className="sl-tabs" role="tablist">
                 {([['items', 'Items'], ['kit', 'Kit'], ['refs', 'Refs']] as const).map(([id, label]) => (
@@ -301,11 +312,11 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
           <div className="sr-view">
             {engine ? (
               <SetViewport engine={engine} set={set} built={built} state={state} tool={tool} frameReq={frameReq} onView={setView}
-                actions={{ select: (ids, how) => select(ids, how), place, turn, resize }} />
+                actions={{ select: (ids, how) => select(ids, how), place, turn, resize, drop: (kind, at) => void placeKind(kind, at) }} />
             ) : <div className="sv sv-loading" role="status">Loading the set…</div>}
             <div className="sv-chrome">
               {/* The budget is the 3D scene's (ui-spec §2.6): the plan view draws in 2D and has none. */}
-              {view?.modes.includes('orbit') && (
+              {mode === 'orbit' && view?.subscribeStats && (
                 <span className="sv-budget pt-mono" title="Frame rate and the scene's draw calls, triangles and texture memory">
                   <i className={`sv-dot ${stats && stats.calls > 255 ? 'warn' : 'ok'}`} />{stats ? `${stats.fps} fps · ${stats.calls}/300 calls · ${(stats.tris / 1e6).toFixed(1)} M tris · ${stats.mb} MB` : '…'}
                 </span>
@@ -323,7 +334,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
             <div className="sv-snap pt-mono" title="Hold Ctrl to place freely">Snap · grid 0.5 m · 15°</div>
             {toast && (
               <div className="sv-toast" role="status">
-                <PinGlyph /> {toast.text}{toast.undo && <button type="button" className="linklike" onClick={() => { toast.undo!(); setToast(null) }}>Unpin</button>}
+                {toast.undo && <PinGlyph />} {toast.text}{toast.undo && <button type="button" className="linklike" onClick={() => { toast.undo!(); setToast(null) }}>Unpin</button>}
               </div>
             )}
             {built && !Object.keys(set.items).length && agent.run?.phase !== 'running' && agent.run?.phase !== 'review' && (
@@ -337,7 +348,8 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
                 </div>
               </div>
             )}
-            <div className="sv-hints" aria-hidden="true">Drag to move · Wheel zoom · Right-drag pan · <kbd>F</kbd> frame · <kbd>W</kbd> move · <kbd>E</kbd> turn · <kbd>R</kbd> size · <kbd>P</kbd> pin</div>
+            <div className="sv-hints" aria-hidden="true">{mode === 'orbit' ? 'Drag the ground or middle-drag to turn · ' : ''}Drag to move · Wheel zoom · Right-drag pan · <kbd>F</kbd> frame · <kbd>W</kbd> move · <kbd>E</kbd> turn · <kbd>R</kbd> size · <kbd>P</kbd> pin</div>
+            {shotsUi.overlay}
             <div className="sr-live sr-only" role="status" aria-live="polite">{announce}{built ? ` · ${counts.errors} errors, ${counts.warnings} warnings` : ''}</div>
           </div>
           <ChecksDock open={dock.open} tab={dock.tab} issues={built?.issues ?? []} selected={selected} cameras={cameras} shown={issue}
@@ -350,7 +362,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
           footer={<AskBox agent={agent} set={set} selected={selected} issues={built?.issues ?? []} onDeselect={(id) => setSelected((s) => s.filter((x) => x !== id))} />}>
           {/* The Set agent's card first: a proposal that arrives is in sight (ui-spec §6.2). */}
           <SetAgentCards agent={agent} set={set} onFrame={(ids) => { setSelected(ids); frame(ids) }} />
-          {engine && <Inspector set={set} ids={selected} built={built} schemaOf={(k) => engine.schemaOf(k)} actions={inspector} />}
+          {shotsUi.inspector ?? (engine && <Inspector set={set} ids={selected} built={built} schemaOf={(k) => engine.schemaOf(k)} actions={inspector} />)}
           <AutoPinSetting on={autoPin} participantId={ui.me?.participantId} />
         </Booth>
       </div>

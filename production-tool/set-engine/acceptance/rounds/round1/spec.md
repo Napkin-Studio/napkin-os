@@ -98,7 +98,7 @@ calls and bytes by wrapping the WebGL context (`draw*`, `tex*Image*`,
   - Arabic, which joins letters and runs right to left;
   - Japanese;
   - emoji only;
-  - mixed-direction "Coca-Cola زيرو";
+  - mixed-direction "BRAND زيرو";
   - an 86-character English name;
   - empty;
   - whitespace;

@@ -1,6 +1,7 @@
 // The room's left panel (ui-spec §3): Items (the outliner), Kit (the asset browser) and Refs (the pictures linked to
 // this set on the canvas). Rows are 32 px on a fine pointer and 44 px on a coarse one (owner O8).
 
+import { KIT_TYPE, kitDrag } from './kitDrag'
 import { useMemo, useState } from 'react'
 import type { ProductionDocument } from '../contracts/types'
 import { useBlobUrl } from '../ui/hooks'
@@ -130,7 +131,10 @@ export function Kit({ engine, onPlace }: { engine: SetEngine; onPlace(kind: stri
               const d = engine.defaults(k.kind, [0, 0])
               const dims = typeof d.w === 'number' && typeof d.d === 'number' ? `${d.w}×${d.d}${typeof d.h === 'number' ? `×${d.h}` : ''} m` : typeof d.r === 'number' ? `r ${d.r} m` : typeof d.span === 'number' ? `span ${d.span} m` : ''
               return (
-                <button key={k.kind} type="button" className="sl-tile" onClick={() => onPlace(k.kind)} title={`Place a ${k.label.toLowerCase()} in the middle of the view`}>
+                <button key={k.kind} type="button" className="sl-tile" onClick={() => onPlace(k.kind)} title={`Place a ${k.label.toLowerCase()} in the middle of the view, or drag it where it goes`}
+                  draggable data-kit={k.kind}
+                  onDragStart={(e) => { kitDrag.kind = k.kind; e.dataTransfer.setData(KIT_TYPE, k.kind); e.dataTransfer.effectAllowed = 'copy' }}
+                  onDragEnd={() => { kitDrag.kind = null }}>
                   <b>{k.label}</b><span className="pt-mono faint">{dims}</span>
                 </button>
               )

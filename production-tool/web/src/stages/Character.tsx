@@ -57,6 +57,9 @@ import { useCarriedBrief } from '../brief/useCarriedBrief'
 import { useDefaultBrandClan } from '../brandClan/canvas'
 import { addSet } from '../set/canvas'
 import { setOn } from '../set/flag'
+import { setOfElement } from '../set/card'
+import { setSheet } from '../set/sheet'
+import { sendFromNode } from '../set/views/send'
 import { BriefBooth } from '../brief/BriefBooth'
 import { briefOfElement } from '../brief/canvas'
 import { Booth } from '../ui/booth/Booth'
@@ -384,7 +387,9 @@ export function Character({ initial, active, onPictureEditor }: {
     const key = kind.kind === 'group' ? keyOfGroupId(kind.group) : null
     const kg = key ? keyGroupsOn(els, doc).find((g) => g.key === key) : undefined
     const group = kind.kind === 'group' ? { ink: kind.ink, ...(kg ? { key: { label: groupLabel(kg), stacked: kg.stacked } } : {}) } : null
-    if (!cards.length && !links && !group) return null
+    // A Set node alone (features/set-views.clan): Open and Send views to Storyboard.
+    const setId = all.length === 1 ? setOfElement(all[0]) : null
+    if (!cards.length && !links && !group && !setId) return null
     const units = kind.kind === 'several' ? kind.count : kind.kind === 'none' ? 0 : 1
     // What cannot run on this selection now, with why (3.9: greyed with the reason).
     const d = doc
@@ -400,8 +405,9 @@ export function Character({ initial, active, onPictureEditor }: {
     }
     if (!canvasActions.canMake()) off['make-video'] = 'Make film needs the canvas'
     if (!controls.generate) off.generate = 'Generate is turned off here'
+    if (setId && !Object.keys(d.sets?.[setId]?.cameras ?? {}).length) off['send-views'] = 'Open it and save a shot first (C)'
     const pictures = resizableIn(all).count
-    return { info: { cards, links, group, units, locked: all.every((e) => (e as El & { locked?: boolean }).locked), off, ...(pictures ? { pictures } : {}) }, els: all }
+    return { info: { cards, links, group, units, locked: all.every((e) => (e as El & { locked?: boolean }).locked), off, ...(pictures ? { pictures } : {}), ...(setId ? { set: true } : {}) }, els: all }
   }, [ownEdit, vs, els, doc, controls.generate])
   const zoom = vs?.view.zoom ?? 1
 
@@ -849,7 +855,15 @@ export function Character({ initial, active, onPictureEditor }: {
             }
             return (
               <SelectionBar info={ownSel.info} anchor={{ x: top.x, top: top.y - (ownSel.info.group?.ink ? 30 : 0), bottom: toView({ x: b.minX, y: b.maxY }).y, ...(ownSel.info.cards.length ? { left: toView({ x: b.minX, y: b.minY }).x } : {}) }} actions={{
-                open: () => { const c = ownSel.els.map(cardOf).find(Boolean); if (c) open(c.kind, c.id) },
+                open: () => {
+                  const sid = setOfElement(ownSel.els[0])
+                  if (ownSel.info.set && sid) { setSheet.openRoom(sid); return }
+                  const c = ownSel.els.map(cardOf).find(Boolean); if (c) open(c.kind, c.id)
+                },
+                sendViews: () => {
+                  const sid = setOfElement(ownSel.els[0])
+                  if (sid) void sendFromNode({ doc: docStore, relay: services.relay }, sid, () => { setSheet.setWorkspace(sid, 'shots'); setSheet.openRoom(sid) })
+                },
                 makeVideo: () => onMakeVideo(ownSel.els),
                 // The storyboard's film opens on its Make room; with no film yet, Make film makes one and opens it.
                 makeClips: () => {

@@ -2,7 +2,7 @@
 // switch between Orbit (perspective, fog) and Plan (orthographic, no fog, flat), and report what a frame costs.
 // Ported from the prototype's scene.js (globalThis.__loadProf is now opts.prof).
 import * as THREE from 'three'
-import { buildSteps, makeMaterials } from './batch'
+import { buildSteps, makeMaterials, poseBatches } from './batch'
 import type { Built } from './batch'
 import { zonePoly } from '../plan/geom'
 import { quote } from '../text/clean'
@@ -66,6 +66,7 @@ export function createScene(canvas: HTMLCanvasElement | OffscreenCanvas, W: numb
     let c = null
     if (mode === 'full' && compiled.spots.length && crowdFactory) { const co = { seed: 7, ...crowdOpts }; c = crowdFactory.steps ? yield* crowdFactory.steps(compiled.spots, co) : crowdFactory(compiled.spots, co); w.add(c.group) }
     w.userData.unused = Object.values(M)   // materials no mesh took still hold their maps
+    w.userData.batches = S.batches   // for pose(): a preview moves their instances
     return { group: w, crowd: c, site: site1, batches: S.batches.length, update: S.update }
   }
   /** Free everything a built set holds on the GPU. */
@@ -380,7 +381,12 @@ export function createScene(canvas: HTMLCanvasElement | OffscreenCanvas, W: numb
     scene.traverse((o: Json) => { if (!o.isMesh) return; meshes++; if (o.isInstancedMesh) instances += o.count; (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: Json) => { mats.add(m.uuid); if (m.map) texs.add(m.map.uuid) }) })
     return { meshes, instances, materials: mats.size, textures: texs.size, heapMB: (performance as Json).memory ? Math.round((performance as Json).memory.usedJSHeapSize / 1048576) : null }
   }
-  return { renderer, scene, load, loadAsync, freeSet, budget, budgetAsync, render, project, census, setCamera, get world() { return world }, get crowd() { return crowd } }
+  /** Draw at a new size (CSS-free: the canvas's own pixels). The cameras' aspect follows. */
+  function resize(w: number, h: number) { W = Math.max(1, Math.round(w)); H = Math.max(1, Math.round(h)); renderer.setSize(W, H, false); persp.aspect = W / H; persp.updateProjectionMatrix() }
+  /** A preview of the set on screen, no rebuild: parts by sid moved by a world matrix, or hidden (null); null puts
+   *  every part back (render/batch.ts poseBatches). */
+  function pose(by: ReadonlyMap<string, THREE.Matrix4 | null> | null) { return poseBatches(world?.userData.batches ?? [], by) }
+  return { renderer, scene, load, loadAsync, freeSet, budget, budgetAsync, render, project, census, setCamera, resize, pose, get size() { return { W, H } }, get world() { return world }, get crowd() { return crowd } }
 }
 
 export type Scene = ReturnType<typeof createScene>

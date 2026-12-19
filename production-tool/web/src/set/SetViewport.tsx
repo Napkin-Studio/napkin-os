@@ -3,10 +3,16 @@
 // the Select and Move tools drag items on the ground (snapped to 0.5 m, Ctrl/Cmd holds the snap off, Shift locks the
 // axis), Rotate turns the first selected item in 15° steps, Size drags its width and depth. Release writes ONE step
 // (with its auto-pin). Wheel zooms to the cursor; right or middle drag pans (and a left drag on the empty ground).
+// A drag on nothing with the Select tool (or Shift) draws a box: what it holds is selected (Shift adds).
+// Orbit (3D): the same tools and the same writes; a left drag on the empty ground turns the camera around the site,
+// the selection is outlined in the overlay, and the selected item's handle (a ring on the ground) takes a drag.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Built, BuiltItem, SetEngine, SetIssue, SetView, ViewMode, ViewState } from './engine'
 import { dragOffset, gapWords, laneOf, moveWords, nearestGaps, snap, snapAngle } from './measure'
+import { KIT_TYPE, kitDrag } from './kitDrag'
+import { handleOf } from './orbitMath'
+import { corners } from './planView'
 import { fmt, isPinned, itemName, toPlan, type SetEntity, type SetItem, type Vec2 } from './model'
 
 export type Tool = 'select' | 'move' | 'rotate' | 'size'
@@ -17,16 +23,22 @@ export interface ViewportActions {
   place(per: Record<string, Partial<SetItem>>): void
   turn(id: string, yaw: number): void
   resize(id: string, fields: Record<string, number>): void
+  /** A Kit tile dropped on the ground: a new item of that kind there. */
+  drop?(kind: string, at: Vec2): void
 }
 
 interface Drag {
-  kind: 'move' | 'rotate' | 'size' | 'pan'
+  kind: 'move' | 'rotate' | 'size' | 'pan' | 'orbit' | 'box'
   x0: number
   y0: number
   g0: Vec2 | null
   ids: string[]
   started: boolean
   button: number
+  /** A press on nothing: a click (no drag) clears the selection; a drag only moves the camera. */
+  clear?: boolean
+  /** A box select adds to the selection (Shift). */
+  add?: boolean
 }
 
 const LABEL_MAX = 60
@@ -48,14 +60,20 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
   const [size, setSize] = useState({ w: 800, h: 500 })
   const [ghost, setGhost] = useState<Map<string, Partial<SetItem>> | null>(null)
   const [tag, setTag] = useState<{ x: number; y: number; text: string } | null>(null)
+  const [dropping, setDropping] = useState<{ kind: string; at: Vec2 } | null>(null)
+  const [band, setBand] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
   const drag = useRef<Drag | null>(null)
   const plan = useMemo(() => toPlan(set), [set])
   const lane = laneOf(set.site)
 
-  // One view per mount (per-instance engine state: the card's preview has its own).
-  const view = useMemo(() => (canvasEl ? engine.view(canvasEl) : null), [engine, canvasEl])
+  // One view per mount (per-instance engine state: the card's preview has its own). The canvas is keyed by the mode:
+  // a 2D canvas never becomes a WebGL one, so Plan and Orbit each get their own canvas and view.
+  const mode = state.mode
+  // (Until the new canvas mounts, the old one still carries the old mode: no view is made on it.)
+  const view = useMemo(() => (canvasEl && canvasEl.dataset.mode === mode ? engine.view(canvasEl, mode) : null), [engine, canvasEl, mode])
   useEffect(() => {
     onView(view)
+    if (import.meta.env.DEV) (window as unknown as { __setView?: SetView | null }).__setView = view   // the e2e's handle on the view
     return () => { view?.dispose(); onView(null) }
     // onView is the room's setter; the view lives as long as the engine and the canvas.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -79,7 +97,8 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
   useEffect(() => {
     if (!view || !built || framed.current === view) return
     framed.current = view
-    view.frame(null, set.site, built)
+    // a new view (opening, or Plan ⇄ Orbit) frames the selection, else the whole site
+    view.frame(state.selected.length ? state.selected : null, set.site, built)
     onReady?.()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, built])
@@ -106,11 +125,13 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
     const p = local(e)
     const g = v.ground(p.x, p.y)
     ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
-    if (e.button === 1 || e.button === 2) { drag.current = { kind: 'pan', x0: p.x, y0: p.y, g0: g, ids: [], started: false, button: e.button }; return }
+    // right drag pans; middle drag pans the plan and turns Orbit around the site
+    if (e.button === 1 || e.button === 2) { drag.current = { kind: e.button === 1 && mode === 'orbit' ? 'orbit' : 'pan', x0: p.x, y0: p.y, g0: g, ids: [], started: false, button: e.button }; return }
     const hit = v.pick(p.x, p.y)
     if (!hit) {
-      if (!e.shiftKey) actions.select([], 'only')
-      drag.current = { kind: 'pan', x0: p.x, y0: p.y, g0: g, ids: [], started: false, button: 0 }
+      // on nothing: the Select tool (or Shift) draws a box to select; the others move the camera
+      const box = tool === 'select' || e.shiftKey
+      drag.current = { kind: box ? 'box' : mode === 'orbit' ? 'orbit' : 'pan', x0: p.x, y0: p.y, g0: g, ids: [], started: false, button: 0, clear: !e.shiftKey, add: e.shiftKey }
       return
     }
     const multi = e.shiftKey || e.metaKey || e.ctrlKey
@@ -130,6 +151,8 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
     if (!d.started && Math.hypot(p.x - d.x0, p.y - d.y0) < 4) return
     d.started = true
     if (d.kind === 'pan') { v.pan(p.x - d.x0, p.y - d.y0); d.x0 = p.x; d.y0 = p.y; return }
+    if (d.kind === 'orbit') { v.orbit(p.x - d.x0, p.y - d.y0); d.x0 = p.x; d.y0 = p.y; return }
+    if (d.kind === 'box') { setBand({ x0: d.x0, y0: d.y0, x1: p.x, y1: p.y }); return }
     const g = v.ground(p.x, p.y)
     if (!g || !d.g0) return
     const items = d.ids.map((id) => ({ id, it: set.items[id] })).filter((x): x is { id: string; it: SetItem } => !!x.it)
@@ -174,6 +197,21 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
     const g = ghost
     setGhost(null)
     setTag(null)
+    if (d && !d.started && d.clear) actions.select([], 'only')
+    if (d?.kind === 'box') {
+      setBand(null)
+      if (d.started && built && view) {
+        const p = local(e), x0 = Math.min(d.x0, p.x), x1 = Math.max(d.x0, p.x), y0 = Math.min(d.y0, p.y), y1 = Math.max(d.y0, p.y)
+        // an item is in the box when its middle is (plan and Orbit alike: where it is drawn)
+        const inBox = [...built.items.values()].filter((b) => {
+          if (state.hidden.has(b.id)) return false
+          const c = centreOf(b), s = c && view.screen(c[0], c[1], b.h / 2)
+          return !!s && s.x >= x0 && s.x <= x1 && s.y >= y0 && s.y <= y1
+        }).map((b) => b.id)
+        actions.select(d.add ? [...new Set([...state.selected, ...inBox])] : inBox, 'only')
+      }
+      return
+    }
     if (!d?.started || !g?.size) return
     if (d.kind === 'move') {
       // Items with a place move by `at`; a path, fence or zone by its points or area: all in one step.
@@ -192,6 +230,29 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
     if (!v) return
     const p = local(e)
     v.zoom(Math.exp(-e.deltaY * 0.0015), p.x, p.y)
+  }
+
+  // A Kit tile dragged in: where it would land is outlined; the drop places it (snapped to 0.5 m).
+  const dropPoint = (e: React.DragEvent): Vec2 | null => {
+    const g = view?.ground(local(e).x, local(e).y)
+    return g ? [snap(g[0], 0.5), snap(g[1], 0.5)] : null
+  }
+  const onDragOver = (e: React.DragEvent) => {
+    if (!actions.drop || !e.dataTransfer.types.includes(KIT_TYPE)) return
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'copy'
+    const at = dropPoint(e)
+    const kind = kitDrag.kind
+    setDropping(kind && at ? { kind, at } : null)
+  }
+  const onDrop = (e: React.DragEvent) => {
+    const kind = e.dataTransfer.getData(KIT_TYPE) || kitDrag.kind
+    setDropping(null)
+    if (!actions.drop || !kind) return
+    e.preventDefault()
+    e.stopPropagation()
+    const at = dropPoint(e)
+    if (at) actions.drop(kind, at)
   }
 
   const onDoubleClick = (e: React.MouseEvent) => {
@@ -215,7 +276,7 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
       const g = ghost?.get(b.id)
       const at = (g?.at as Vec2 | undefined) ?? centreOf(b)
       if (!at) continue
-      const s = v.screen(at[0], at[1])
+      const s = v.screen(at[0], at[1], b.h + 0.6)
       if (!s || s.x < -40 || s.y < -20 || s.x > size.w + 40 || s.y > size.h + 20) continue
       out.push({ id: b.id, x: s.x, y: s.y, name: itemName(b.id, it), facts: b.facts, pinned: isPinned(it), on: state.selected.includes(b.id), b })
     }
@@ -251,14 +312,59 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
   }, [ghost, built, v, set, engine, lane, camera])
 
   const issueMark = state.issue && built && v ? markOf(state.issue, built, v) : null
+  const dropShape = useMemo(() => {
+    if (!dropping || !v) return ''
+    const b = engine.outline({ ...engine.defaults(dropping.kind, dropping.at), id: '+' } as SetItem & { id: string })
+    return b.foots.map((f) => (mode === 'orbit' ? boxPath(v, corners(f), Math.max(0.2, b.h)) : linePath(v, [...corners(f), corners(f)[0]!], 0))).join('')
+      + (b.line ? linePath(v, b.line, 0.1) : '') + (b.poly ? linePath(v, [...b.poly, b.poly[0]!], 0.1) : '')
+    // camera: the view moved
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dropping, v, engine, mode, camera])
+
+  // Orbit: the selection outlined (where a drag would put it), and the one selected item's handle for the tool.
+  const marks = useMemo(() => {
+    if (mode !== 'orbit' || !v || !built) return null
+    const shape = (id: string) => {
+      const b = built.items.get(id), it = set.items[id], g = ghost?.get(id)
+      return b && it && g ? { ...b, ...engine.outline({ ...it, ...g, id } as SetItem & { id: string }), h: b.h } : b
+    }
+    let boxes = ''
+    for (const id of state.selected) {
+      const b = shape(id)
+      if (!b || state.hidden.has(id)) continue
+      for (const f of b.foots.slice(0, 80)) boxes += boxPath(v, corners(f), Math.max(0.2, b.h))
+      if (b.line) boxes += linePath(v, b.line, 0.1)
+      if (b.poly) boxes += linePath(v, [...b.poly, b.poly[0]!], 0.1)
+    }
+    let handle = '', knobs: { x: number; y: number }[] = []
+    const one = state.selected.length === 1 ? shape(state.selected[0]!) : undefined
+    const hd = tool !== 'select' ? handleOf(one) : null
+    if (hd && one) {
+      const ring: Vec2[] = Array.from({ length: 49 }, (_, i) => [hd.c[0] + hd.r * Math.cos((i / 48) * Math.PI * 2), hd.c[1] + hd.r * Math.sin((i / 48) * Math.PI * 2)])
+      handle = linePath(v, ring, 0.05)
+      const at = (a: number) => v.screen(hd.c[0] + hd.r * Math.sin(a), hd.c[1] + hd.r * Math.cos(a), 0.05)
+      const yaw = ((Number(set.items[one.id]?.yaw) || 0) * Math.PI) / 180
+      const pts = tool === 'move' ? [0, 1, 2, 3].map((k) => at((k * Math.PI) / 2)) : tool === 'rotate' ? [at(yaw)] : one.foots.length === 1 ? corners(one.foots[0]!).map(([x, z]) => v.screen(x, z, 0.05)) : []
+      knobs = pts.filter((q): q is { x: number; y: number } => !!q)
+    }
+    return { boxes, handle, knobs }
+    // camera: the view moved (its version), draw again
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, v, built, set, state.selected, state.hidden, ghost, tool, engine, camera, size])
 
   return (
-    <div ref={wrap} className="sv" data-tool={tool}>
-      <canvas ref={setCanvasEl} className="sv-canvas" role="application" aria-label={`The set "${set.name}", seen from above. Select items in the Items panel; move them with the arrow keys.`} tabIndex={0}
+    <div ref={wrap} className="sv" data-tool={tool} onDragOver={onDragOver} onDragLeave={() => setDropping(null)} onDrop={onDrop}>
+      <canvas key={mode} ref={setCanvasEl} className="sv-canvas" role="application" tabIndex={0} data-mode={mode}
+        aria-label={`The set "${set.name}", ${mode === 'orbit' ? 'in 3D: drag the ground to turn around it' : 'seen from above'}. Select items in the Items panel; move them with the arrow keys.`}
         style={{ width: size.w, height: size.h }}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
         onWheel={onWheel} onDoubleClick={onDoubleClick} onContextMenu={(e) => e.preventDefault()} data-set-viewport="" />
       <svg className="sv-over" width={size.w} height={size.h} aria-hidden="true">
+        {dropShape && <path d={dropShape} className="sv-sel drop" data-set-drop="" />}
+        {band && <rect x={Math.min(band.x0, band.x1)} y={Math.min(band.y0, band.y1)} width={Math.abs(band.x1 - band.x0)} height={Math.abs(band.y1 - band.y0)} className="sv-band" data-set-band="" />}
+        {marks?.handle && <path d={marks.handle} className={`sv-handle ${tool}`} data-set-handle={tool} />}
+        {marks?.knobs.map((k, i) => <rect key={i} x={k.x - 4} y={k.y - 4} width={8} height={8} rx={tool === 'rotate' ? 4 : 1} className="sv-knob" />)}
+        {marks?.boxes && <path d={marks.boxes} className="sv-sel" data-set-outline="" />}
         {issueMark && <circle cx={issueMark.x} cy={issueMark.y} r={issueMark.r} className={`sv-mark ${state.issue!.level}`} />}
         {gaps.map((g) => (
           <g key={g.to} className={`sv-gap ${g.short && g.m > 0 ? 'short' : ''}`}>
@@ -290,6 +396,25 @@ function centreOf(b: BuiltItem): Vec2 | null {
   if (b.poly?.length) return [b.poly.reduce((s, p) => s + p[0], 0) / b.poly.length, b.poly.reduce((s, p) => s + p[1], 0) / b.poly.length]
   if (b.line?.length) return b.line[Math.floor(b.line.length / 2)]!
   return null
+}
+
+/** A footprint as a box from the ground to height h, as SVG path data in the view (edges behind the camera dropped). */
+function boxPath(v: SetView, cs: Vec2[], h: number): string {
+  const lo = cs.map(([x, z]) => v.screen(x, z, 0)), hi = cs.map(([x, z]) => v.screen(x, z, h))
+  if ([...lo, ...hi].some((p) => !p)) return ''
+  const P = (p: { x: number; y: number } | null) => `${p!.x.toFixed(1)} ${p!.y.toFixed(1)}`
+  return `M${lo.map(P).join('L')}Z M${hi.map(P).join('L')}Z ${lo.map((p, i) => `M${P(p)}L${P(hi[i]!)}`).join(' ')} `
+}
+/** A line on the ground (at height y) as SVG path data; a point behind the camera breaks it. */
+function linePath(v: SetView, pts: readonly Vec2[], y: number): string {
+  let d = '', pen = false
+  for (const [x, z] of pts) {
+    const p = v.screen(x, z, y)
+    if (!p) { pen = false; continue }
+    d += `${pen ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`
+    pen = true
+  }
+  return d ? d + ' ' : ''
 }
 
 function markOf(issue: SetIssue, built: Built, v: SetView): { x: number; y: number; r: number } | null {
