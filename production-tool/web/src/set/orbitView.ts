@@ -11,6 +11,7 @@ import { SetView as EngineView } from '../../../set-engine/src/view/SetView'
 import type { Built, PlanIn, SetView, ViewMode, ViewState, ViewStats } from './engine'
 import { camOf, frameBox, ghostMatrix, groundAt, handleOf, newRig, orbitBy, panBy, screenOf, zoomAt, type Cam, type Rig, type V3 } from './orbitMath'
 import { corners, inPoly, segDist } from './planView'
+import { setFonts } from './views/fonts'
 import type { SetItem, SetSite, Vec2 } from './model'
 
 export class OrbitView implements SetView {
@@ -131,7 +132,10 @@ export class OrbitView implements SetView {
     // newer one); until it lands, the last one stays on screen
     if (built !== this.asked) {
       this.asked = built
-      void this.sv.run(this.toEngine(plan), { mode: state.boxes ? 'boxes' : 'full' }).then((r) => {
+      // the text art is drawn in the repo's Geist (set/views/fonts.ts): its fonts load before the first build
+      const doc = this.toEngine(plan), mode = state.boxes ? 'boxes' : 'full'
+      void setFonts().then(() => (this.dead ? null : this.sv.run(doc, { mode }))).then((r) => {
+        if (!r) return
         if (this.dead || r.superseded || r.failed) return
         this.shown = { built, plan }
         this.canvas.dataset.builds = String(++this.builds)   // for the e2e: a build landed

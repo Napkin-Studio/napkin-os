@@ -320,7 +320,15 @@ function linkItems(d: Doc, l: Link, via: ScopeVia, opts: ScopeOptions, through?:
     case 'set': {
       // A Set node (features/set-node.clan): "Set · Summer Sound". Its stills go as layout pictures (set-views).
       const x = d.sets?.[e.id]
-      return x ? [{ ...base, kind: 'set', id: e.id, label: titled('Set', x.name) }] : []
+      if (!x) return []
+      // Into a storyboard its views come too, in shot order, each a layout picture (features/set-views.clan); a shot
+      // gets its one view through that still's own layout link.
+      const views = l.to.kind === 'shot' ? [] : Object.entries(x.views ?? {})
+        .filter(([cam]) => x.cameras?.[cam])
+        .sort(([a], [b]) => { const ra = x.cameras?.[a]?.rank ?? '', rb = x.cameras?.[b]?.rank ?? ''; return ra < rb ? -1 : ra > rb ? 1 : a < b ? -1 : 1 })
+        .map(([, v]) => d.refs?.[v.ref]).filter((r): r is NamedRef => !!r)
+      const head: ScopeItem = { ...base, kind: 'set', id: e.id, label: titled('Set', x.name), ...(views.length ? { count: views.length } : {}) }
+      return [head, ...views.map((r) => refItem(d, r, via === 'link' ? 'board' : via, 'layout', l.id, e.id))]
     }
     case 'text': {
       // A text on the canvas (features/canvas-text.clan): its words are the node's input words.

@@ -110,6 +110,9 @@ COPY app/src/frame/ ../app/src/frame/
 COPY app/src/tour/ ../app/src/tour/
 COPY app/src/components/medallionMotion.ts app/src/components/medallionLook.ts ../app/src/components/
 COPY app/templates/shared/agent-sphere/ ../app/templates/shared/agent-sphere/
+# The Set's text art draws in the repo's pinned Geist and Geist Mono (web/src/set/views/fonts.ts; licences/fonts.toml).
+COPY fonts/Geist/ ../fonts/Geist/
+COPY fonts/GeistMono/ ../fonts/GeistMono/
 COPY --from=device /out/wasm/ ./clan-store/src/wasm/
 WORKDIR /src/production-tool/web
 RUN VITE_RELAY_URL=/production/api VITE_BASE=/production/ npm run build:web \

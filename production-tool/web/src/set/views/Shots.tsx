@@ -1,0 +1,366 @@
+// The Shots workspace (features/set-views.clan; ui-spec §8.1, §8.2, §8.4): the shot list on the left (one camera per
+// shot, in the order the views go out), + Shot from this view (C), the shot's inspector in the Booth (lens in mm on a
+// 36 mm filmback, height in words and metres, aspect, note), Look through (Numpad 0 or a double-click: the viewport
+// becomes the camera, masked to its aspect with thirds and title-safe guides; dragging moves the camera; Esc steps
+// out), and Send views to Storyboard on the band's ⋯. The room mounts it through useShots (a few lines in SetRoom).
+//
+// Camera controls in v1 (set-views decision): Plan (the room's) and the look-through moves (turn, orbit about what it
+// looks at, move sideways and up, move forward). Fly, Walk and shot templates come later (set-clip writes moves).
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useDoc } from '../../app/context'
+import { Float } from '../../ui/Float'
+import { useBlobUrl } from '../../ui/hooks'
+import { fmt, type SetEntity } from '../model'
+import { artImages, planKey, studioPlan } from './plan'
+import { defaultStoryboard, loadStudio } from './send'
+import {
+  ASPECTS, aspectId, dolly, fovOf, heightWords, LENSES, lensWords, mmOf, orbit, shotFacts, truck, turn, type CamPose, type Shot, type Vec3,
+} from './shots'
+import { shotTargets, storyboardTargets, type SendTarget } from './views'
+import './views.css'
+
+
+// ── the band's ⋯ ─────────────────────────────────────────────────────────────────────────────────────────────
+
+export function BandMenu({ set, busy, onSend }: { set: SetEntity; busy: boolean; onSend(target: SendTarget, where: string): void }) {
+  const doc = useDoc()
+  const btn = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  const boards = storyboardTargets(doc, set.id)
+  const none = !Object.keys(set.cameras ?? {}).length
+  return (
+    <>
+      <button ref={btn} type="button" className="sr-more" aria-label="More" aria-haspopup="menu" aria-expanded={open} data-tip="More" onClick={() => setOpen(!open)}>⋯</button>
+      <Float anchor={btn} open={open} onClose={() => setOpen(false)} align="end" label="More" className="pt-menu vw-menu">
+        <div className="vw-mhead pt-mono faint">Send views to Storyboard</div>
+        {boards.length ? boards.map((b) => (
+          <button key={b.id} type="button" role="menuitem" className="pt-menurow" disabled={busy || none} title={none ? 'Save a shot first (C)' : undefined}
+            onClick={() => { setOpen(false); onSend({ kind: 'storyboard', id: b.id }, `to “${b.title}”`) }}>
+            Send views to Storyboard · {b.title}{b.linked && <span className="pt-mono faint"> linked</span>}
+          </button>
+        )) : <button type="button" role="menuitem" className="pt-menurow" disabled>No storyboard in this project yet</button>}
+      </Float>
+    </>
+  )
+}
+
+// ── the shot list (left panel) ───────────────────────────────────────────────────────────────────────────────
+
+export function ShotList({ set, shots, picked, issuesOf, sendingWords, onPick, onLook, onAdd, onMove, onDelete, onSend }: {
+  set: SetEntity
+  shots: Shot[]
+  picked: string | null
+  issuesOf(id: string): { level: string }[]
+  sendingWords: string | null
+  onPick(id: string): void
+  onLook(id: string): void
+  onAdd(): void
+  onMove(id: string, by: -1 | 1): void
+  onDelete(id: string): void
+  onSend(target: SendTarget | null, ids: string[], where: string): void
+}) {
+  return (
+    <div className="vw-list" data-shots={set.id}>
+      <div className="vw-add">
+        <button type="button" className="btn sm primary" onClick={onAdd} data-tip="Save the viewport as a camera (C)">+ Shot from this view <kbd>C</kbd></button>
+        <button type="button" className="btn sm" aria-disabled="true" data-tip="Shot templates (Drone rise, Orbit, Walk the path) write camera moves: they come with the timeline">+ From a template</button>
+      </div>
+      {sendingWords && <p className="vw-sending pt-mono" role="status">{sendingWords}</p>}
+      {shots.length ? (
+        <ol className="vw-rows" aria-label="Shots">
+          {shots.map((s, i) => <ShotRow key={s.id} set={set} shot={s} n={i + 1} last={i === shots.length - 1} on={s.id === picked} issues={issuesOf(s.id)}
+            onPick={() => onPick(s.id)} onLook={() => onLook(s.id)} onMove={(by) => onMove(s.id, by)} onDelete={() => onDelete(s.id)}
+            onSend={(t, where) => onSend(t, [s.id], where)} />)}
+        </ol>
+      ) : (
+        <p className="sl-empty faint">No shots yet. Frame the set in the viewport and press <kbd>C</kbd>: each shot is one camera, and its view goes to the Storyboard.</p>
+      )}
+    </div>
+  )
+}
+
+function ShotRow({ set, shot, n, last, on, issues, onPick, onLook, onMove, onDelete, onSend }: {
+  set: SetEntity; shot: Shot; n: number; last: boolean; on: boolean; issues: { level: string }[]
+  onPick(): void; onLook(): void; onMove(by: -1 | 1): void; onDelete(): void; onSend(target: SendTarget, where: string): void
+}) {
+  const doc = useDoc()
+  const asset = shot.view ? doc.refs?.[shot.view.ref]?.asset : undefined
+  const url = useBlobUrl(asset)
+  const more = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState<'menu' | 'shots' | null>(null)
+  const level = issues.some((i) => i.level === 'error') ? 'error' : issues.some((i) => i.level === 'warn') ? 'warn' : null
+  const sb = defaultStoryboard(doc, set.id)
+  const boards = storyboardTargets(doc, set.id)
+  const sbTitle = boards.find((b) => b.id === sb)?.title
+  const targets = open === 'shots' ? shotTargets(doc, set.id) : []
+  return (
+    <li className={`vw-row ${on ? 'on' : ''}`} data-shot={shot.id} aria-current={on || undefined} onClick={onPick} onDoubleClick={onLook}>
+      <span className="vw-thumb" aria-hidden="true">{url ? <img src={url} alt="" draggable={false} /> : <i className="pt-mono">{n}</i>}</span>
+      <span className="vw-text">
+        <b className="vw-name">{shot.name}</b>
+        <span className="vw-facts pt-mono">{shotFacts(shot).split(' · ').map((f, i) => <span key={i}>{f}</span>)}</span>
+      </span>
+      {level && <i className={`sl-dot ${level}`} aria-label={level === 'error' ? 'This camera has an error' : 'This camera has a warning'} />}
+      <button ref={more} type="button" className="sl-col" aria-label={`${shot.name}: more`} aria-haspopup="menu" aria-expanded={!!open} onClick={(e) => { e.stopPropagation(); setOpen(open ? null : 'menu') }}>⋯</button>
+      <Float anchor={more} open={!!open} onClose={() => setOpen(null)} align="end" label={`${shot.name}: more`} className="pt-menu vw-menu">
+        {open === 'shots' ? (
+          <>
+            <div className="vw-mhead pt-mono faint">Send this view to a shot (its layout)</div>
+            {targets.length ? targets.map((t) => (
+              <button key={t.id} type="button" role="menuitem" className="pt-menurow" onClick={() => { setOpen(null); onSend({ kind: 'shot', id: t.id }, `to ${t.label}`) }}>{t.label}{t.linked && <span className="pt-mono faint"> linked</span>}</button>
+            )) : <button type="button" role="menuitem" className="pt-menurow" disabled>No shots on a storyboard yet</button>}
+          </>
+        ) : (
+          <>
+            <button type="button" role="menuitem" className="pt-menurow" onClick={() => { setOpen(null); onLook() }}>Look through</button>
+            <button type="button" role="menuitem" className="pt-menurow" disabled={!sb} title={sb ? undefined : 'Pick a storyboard from ⋯ in the band'}
+              onClick={() => { setOpen(null); if (sb) onSend({ kind: 'storyboard', id: sb }, `to “${sbTitle}”`) }}>Send this view to Storyboard{sbTitle ? ` · ${sbTitle}` : ''}</button>
+            <button type="button" role="menuitem" className="pt-menurow" onClick={(e) => { e.stopPropagation(); setOpen('shots') }}>Send this view to a shot…</button>
+            <button type="button" role="menuitem" className="pt-menurow" disabled={n === 1} onClick={() => { setOpen(null); onMove(-1) }}>Move earlier</button>
+            <button type="button" role="menuitem" className="pt-menurow" disabled={last} onClick={() => { setOpen(null); onMove(1) }}>Move later</button>
+            <button type="button" role="menuitem" className="pt-menurow danger" onClick={() => { setOpen(null); onDelete() }}>Delete shot</button>
+          </>
+        )}
+      </Float>
+    </li>
+  )
+}
+
+// ── the shot's inspector (Booth) ─────────────────────────────────────────────────────────────────────────────
+
+function NumberField({ label, value, unit, step, min, max, onCommit }: { label: string; value: number; unit: string; step: number; min: number; max: number; onCommit(v: number): void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const shown = String(Math.round(value * 100) / 100)
+  const commit = (t: string) => {
+    const v = Number(t.replace(',', '.'))
+    if (t.trim() === '' || !Number.isFinite(v)) return
+    const c = Math.max(min, Math.min(max, v))
+    if (Math.abs(c - value) > 1e-9) onCommit(c)
+  }
+  return (
+    <label className="si-num">
+      <span className="sr-only">{label}</span>
+      <input type="text" inputMode="decimal" value={draft ?? shown} onFocus={() => setDraft(shown)} onChange={(e) => setDraft(e.target.value)}
+        onBlur={(e) => { setDraft(null); commit(e.target.value) }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); const v = Math.max(min, Math.min(max, value + (e.key === 'ArrowUp' ? step : -step))); setDraft(null); onCommit(Math.round(v * 100) / 100) }
+        }} />
+      <i className="si-unit">{unit}</i>
+    </label>
+  )
+}
+
+export function ShotInspector({ set, shot, issues, looking, onLook, onChange }: {
+  set: SetEntity; shot: Shot; issues: { level: string; msg: string }[]; looking: boolean
+  onLook(): void
+  onChange(fields: Record<string, unknown>, words: string): void
+}) {
+  const c = shot.cam
+  const [naming, setNaming] = useState(false)
+  const q = `"${shot.name}"`
+  const eye = shot.kind === 'eye'
+  const fov = typeof c.fov === 'number' ? c.fov : 45
+  const mm = Math.round(mmOf(fov, shot.aspect))
+  const y = c.pos?.[1] ?? 0
+  return (
+    <section className="si vw-insp" aria-label={`Shot ${shot.name}`} data-shot-inspector={shot.id}>
+      <div className="si-crumb pt-mono faint">{set.name} › Shots</div>
+      <div className="si-head">
+        <div className="si-title">
+          {naming ? (
+            <input className="sl-rename si-nameinput" autoFocus defaultValue={shot.name} aria-label="Shot name" maxLength={80}
+              onBlur={(e) => { setNaming(false); const t = e.target.value.trim(); if (t && t !== shot.name) onChange({ name: t }, `rename shot ${q}`) }}
+              onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setNaming(false) }} />
+          ) : <button type="button" className="si-name" title="Rename" onClick={() => setNaming(true)}>{shot.name}</button>}
+          <span className="si-facts pt-mono">{shotFacts(shot)}</span>
+        </div>
+        <button type="button" className={`btn sm ${looking ? 'primary' : ''}`} aria-pressed={looking} onClick={onLook}>{looking ? 'Step out' : 'Look through'}</button>
+      </div>
+      {eye && (
+        <div className="si-gbody">
+          <div className="si-row">
+            <span className="si-label">Lens</span>
+            <div className="si-ctl vw-lens">
+              <div className="si-seg" role="radiogroup" aria-label="Lens presets">
+                {LENSES.map((l) => <button key={l} type="button" role="radio" aria-checked={mm === l} className={mm === l ? 'on' : ''} onClick={() => onChange({ fov: fovOf(l, shot.aspect) }, `lens ${l} mm on shot ${q}`)}>{l}</button>)}
+              </div>
+              <NumberField label="Lens in mm" value={mm} unit="mm" step={1} min={8} max={300} onCommit={(v) => onChange({ fov: fovOf(v, shot.aspect) }, `lens ${fmt(v)} mm on shot ${q}`)} />
+            </div>
+          </div>
+          <div className="si-row">
+            <span className="si-label">Height</span>
+            <div className="si-ctl">
+              <NumberField label="Height in metres" value={y} unit="m" step={0.5} min={0.3} max={2000}
+                onCommit={(v) => { if (c.pos && c.look) onChange({ pos: [c.pos[0], v, c.pos[2]], look: [c.look[0], c.look[1] + (v - y), c.look[2]] }, `raise shot ${q} to ${fmt(v)} m`) }} />
+            </div>
+            <span className="si-hint faint">{heightWords(y)} · presets: <button type="button" className="linklike" onClick={() => c.pos && c.look && onChange({ pos: [c.pos[0], 1.7, c.pos[2]], look: [c.look[0], c.look[1] + (1.7 - y), c.look[2]] }, `eye level for shot ${q}`)}>eye level 1.7 m</button> · <button type="button" className="linklike" onClick={() => c.pos && c.look && onChange({ pos: [c.pos[0], 60, c.pos[2]], look: [c.look[0], c.look[1] + (60 - y), c.look[2]] }, `drone height for shot ${q}`)}>drone 60 m</button></span>
+          </div>
+          <div className="si-row">
+            <span className="si-label">Aspect</span>
+            <div className="si-seg" role="radiogroup" aria-label="Aspect">
+              {ASPECTS.map((a) => {
+                const now = aspectId(shot.aspect) === a.id
+                // the lens stays the same mm at the new shape (its vertical field changes)
+                return <button key={a.id} type="button" role="radio" aria-checked={now} className={now ? 'on' : ''}
+                  onClick={() => !now && onChange({ aspect: a.id, fov: fovOf(mmOf(fov, shot.aspect), a.w / a.h) }, `aspect ${a.id} on shot ${q}`)}>{a.id}</button>
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+      {shot.kind === 'plan' && <p className="si-facts">A top view of the whole site, square.</p>}
+      {shot.kind === 'ride' && <p className="si-facts">Rides {String(c.attach)}: its view is taken where the gondola is at {10} s.</p>}
+      <div className="si-row wide">
+        <span className="si-label">Note</span>
+        <textarea className="vw-note" defaultValue={typeof c.note === 'string' ? c.note : ''} maxLength={2000} rows={2} aria-label="Note"
+          onBlur={(e) => { const t = e.target.value.trim(); if (t !== (c.note ?? '')) onChange({ note: t || undefined }, `note on shot ${q}`) }} />
+      </div>
+      {issues.length > 0 && (
+        <ul className="vw-issues">
+          {issues.map((i, k) => <li key={k} className={i.level}>{i.msg}</li>)}
+        </ul>
+      )}
+      <p className="si-facts faint">{shot.view ? `Last view sent ${new Date(shot.view.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : 'No view sent yet.'} · lens {lensWords(fov, shot.aspect)} on a 36 mm filmback.</p>
+    </section>
+  )
+}
+
+// ── look through ──────────────────────────────────────────────────────────────────────────────────────────────
+
+export function LookThrough({ set, doc, shot, onExit, onMoved }: {
+  set: SetEntity; doc: ReturnType<typeof useDoc>; shot: Shot; onExit(): void; onMoved(pose: CamPose): void
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null)
+  const [state, setState] = useState<'building' | 'ready' | 'failed'>('building')
+  const [why, setWhy] = useState<string | null>(null)
+  const studio = useRef<import('./studio').Studio | null>(null)
+  const live = useRef<CamPose | null>(null)
+  const drawing = useRef<{ busy: boolean; again: boolean }>({ busy: false, again: false })
+  const aspect = shot.aspect
+  const stored = useMemo((): CamPose | null => (shot.cam.pos && shot.cam.look ? { pos: shot.cam.pos as Vec3, look: shot.cam.look as Vec3 } : null), [shot.cam.pos, shot.cam.look])
+
+  // the frame: the largest box of the shot's aspect inside the viewport, less a margin
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const fit = () => {
+      const W = el.clientWidth - 48, H = el.clientHeight - 88
+      if (W <= 0 || H <= 0) return
+      const w = Math.min(W, H * aspect)
+      setSize({ w: Math.round(w), h: Math.round(w / aspect) })
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [aspect])
+
+  const draw = useCallback(async () => {
+    const s = studio.current, c = canvas.current
+    if (!s || !c) return
+    if (drawing.current.busy) { drawing.current.again = true; return }
+    drawing.current.busy = true
+    try {
+      const pose = live.current ?? stored
+      await s.preview({ ...shot.cam, ...(pose ?? {}) }, aspect, c)
+    } finally {
+      drawing.current.busy = false
+      if (drawing.current.again) { drawing.current.again = false; void draw() }
+    }
+  }, [shot.cam, stored, aspect])
+
+  // the studio, built for this set's plan (the same one a send uses)
+  const plan = useMemo(() => studioPlan(set), [set])
+  useEffect(() => {
+    let alive = true
+    let held = false
+    let release: (() => void) | null = null
+    void (async () => {
+      const m = await loadStudio()
+      if (!alive) return
+      studio.current = m.holdStudio(); held = true; release = m.releaseStudio
+      const { images, shas } = await artImages(doc, plan)
+      const r = await studio.current.prepare(plan, images, planKey(plan, shas))
+      if (!alive) return
+      if (!r.ok) { setState('failed'); setWhy(r.why ?? null); return }
+      setState('ready')
+    })()
+    return () => { alive = false; if (held) { studio.current = null; release?.() } }
+    // doc is read once per plan: a picture swapped in shows on the next plan change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan])
+
+  useEffect(() => { if (state === 'ready' && size) void draw() }, [state, size, draw])
+
+  // moves: drag turns; Alt-drag orbits what it looks at; right- or Shift-drag moves sideways and up; the wheel moves
+  // forward. The camera is written once, when a move ends (one undo step).
+  const drag = useRef<{ x: number; y: number; from: CamPose; how: 'turn' | 'orbit' | 'truck' } | null>(null)
+  const wheelEnd = useRef<number | null>(null)
+  const perPx = (from: CamPose) => {
+    const d = Math.hypot(from.look[0] - from.pos[0], from.look[1] - from.pos[1], from.look[2] - from.pos[2])
+    return Math.max(0.02, d / Math.max(200, size?.w ?? 800))
+  }
+  const onDown = (e: React.PointerEvent) => {
+    if (!stored || shot.kind !== 'eye' || state !== 'ready') return
+    e.preventDefault()
+    ;(e.target as Element).setPointerCapture?.(e.pointerId)
+    drag.current = { x: e.clientX, y: e.clientY, from: live.current ?? stored, how: e.button === 2 || e.shiftKey ? 'truck' : e.altKey ? 'orbit' : 'turn' }
+  }
+  const onMove = (e: React.PointerEvent) => {
+    const g = drag.current
+    if (!g) return
+    const dx = e.clientX - g.x, dy = e.clientY - g.y
+    live.current = g.how === 'turn' ? turn(g.from, dx * 0.004, -dy * 0.004)
+      : g.how === 'orbit' ? orbit(g.from, -dx * 0.006, dy * 0.006)
+        : truck(g.from, -dx * perPx(g.from), dy * perPx(g.from))
+    void draw()
+  }
+  const onUp = () => {
+    const g = drag.current
+    drag.current = null
+    if (g && live.current) onMoved(live.current)
+  }
+  const onWheel = (e: React.WheelEvent) => {
+    if (!stored || shot.kind !== 'eye' || state !== 'ready') return
+    const from = live.current ?? stored
+    const step = -Math.sign(e.deltaY) * Math.max(0.5, perPx(from) * 40)
+    live.current = dolly(from, step)
+    void draw()
+    if (wheelEnd.current) window.clearTimeout(wheelEnd.current)
+    wheelEnd.current = window.setTimeout(() => { if (live.current) onMoved(live.current) }, 350)
+  }
+  // a stored camera that changed (undo, the inspector) wins over the move in hand
+  useEffect(() => { live.current = null; if (state === 'ready') void draw() }, [shot.cam.pos, shot.cam.look, shot.cam.fov, state, draw])
+
+  const guides = size && (
+    <svg className="vw-guides" width={size.w} height={size.h} aria-hidden="true">
+      {[1, 2].map((k) => <line key={`v${k}`} x1={(size.w * k) / 3} x2={(size.w * k) / 3} y1={0} y2={size.h} />)}
+      {[1, 2].map((k) => <line key={`h${k}`} y1={(size.h * k) / 3} y2={(size.h * k) / 3} x1={0} x2={size.w} />)}
+      <rect className="safe" x={size.w * 0.05} y={size.h * 0.05} width={size.w * 0.9} height={size.h * 0.9} />
+    </svg>
+  )
+  return (
+    <div ref={box} className="vw-look" role="region" aria-label={`Looking through ${shot.name}`} data-look-through={shot.id} onContextMenu={(e) => e.preventDefault()}>
+      <div className="vw-lookhead">
+        <b>Looking through {shot.name}</b>
+        <span className="pt-mono faint">{shotFacts(shot)}</span>
+        <span className="pt-grow" />
+        <button type="button" className="btn sm" onClick={onExit}>Step out <kbd>Esc</kbd></button>
+      </div>
+      {size && (
+        <div className="vw-frame" style={{ width: size.w, height: size.h }}>
+          <canvas ref={canvas} width={Math.min(1600, Math.round(size.w * (window.devicePixelRatio || 1)))} height={Math.min(1600, Math.round(size.h * (window.devicePixelRatio || 1)))}
+            style={{ width: size.w, height: size.h }} className="vw-canvas" data-look-canvas
+            onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onWheel={onWheel} />
+          {guides}
+          {state !== 'ready' && <div className="vw-lookwait" role="status">{state === 'building' ? 'Building the set…' : why ?? 'The set could not be built.'}</div>}
+        </div>
+      )}
+      <div className="vw-hints" aria-hidden="true">{shot.kind === 'eye' ? <>Drag to turn · <kbd>Alt</kbd>-drag to orbit · Right- or <kbd>Shift</kbd>-drag to move · Wheel to go forward · <kbd>Esc</kbd> to step out</> : 'This camera moves with its own rules: change it in the plan.'}</div>
+    </div>
+  )
+}

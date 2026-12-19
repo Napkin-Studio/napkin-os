@@ -29,6 +29,7 @@ import {
 } from './model'
 import { WORKSPACES, setSheet, type Workspace } from './sheet'
 import { SetViewport, type Tool } from './SetViewport'
+import { useShots } from './views/useShots'
 import './set.css'
 
 const TOOLS: readonly { id: Tool; label: string; key: string; alias: string; icon: string }[] = [
@@ -89,6 +90,8 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
     setToast({ text, undo })
     setTimeout(() => setToast((t) => (t?.text === text ? null : t)), 5000)
   }, [])
+  // The Shots workspace (features/set-views.clan): its list, inspector, look-through, band menu and keys.
+  const shotsUi = useShots({ set, built, view, workspace, viewSize: () => ({ w: view_w(), h: view_h() }), toShots: () => pick('shots'), say })
   const pinnedNow = useCallback((ids: readonly string[], part: 'at' | 'yaw' | 'size') => {
     if (!autoPin || pinToastSaid) return
     if (ids.every((id) => pinParts(set.items[id]?.pinned).has(part))) return
@@ -161,7 +164,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
   }
 
   const pick = (w: Workspace) => {
-    if (w !== 'layout') return
+    if (w !== 'layout' && w !== 'shots') return
     setWorkspace(w)
     setSheet.setWorkspace(set.id, w)
   }
@@ -172,6 +175,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
       if (e.defaultPrevented) return
       const t = e.target as HTMLElement | null
       const inField = !!t?.closest?.('input, textarea, select, [contenteditable="true"]')
+      if (shotsUi.onKey(e, inField)) return
       if (e.key === 'Escape') {
         if (issue) { setIssue(null); return }
         // A menu or popover open over the room takes it (Floats are portalled outside the room); the room's own
@@ -215,6 +219,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
           else booth.setOpen(!booth.open)
           break
         case '1': pick('layout'); break
+        case '3': pick('shots'); break
         default: return
       }
     }
@@ -238,7 +243,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
         <span className="band-sep" aria-hidden="true" />
         <div className="sr-ws" role="tablist" aria-label="Workspaces">
           {WORKSPACES.map((w) => {
-            const ready = w.id === 'layout'
+            const ready = w.id === 'layout' || w.id === 'shots'
             return (
               <button key={w.id} type="button" role="tab" aria-selected={workspace === w.id} aria-disabled={ready ? undefined : 'true'}
                 className={`sr-wsbtn ${workspace === w.id ? 'on' : ''}`} data-tip={ready ? `${w.label} (${w.key})` : `${w.label} is not available yet`}
@@ -259,13 +264,14 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
         <button type="button" className="sr-checks" aria-label={`${counts.errors} errors, ${counts.warnings} warnings: open the checks`} onClick={() => setDock({ open: true, tab: 'checks' })}>
           <span className="sr-err">✕ {counts.errors}</span><span className="sr-warn">▲ {counts.warnings}</span>
         </button>
+        {shotsUi.menu}
         <UndoButtons />
         <button type="button" className="btn primary sr-ask" aria-disabled="true" data-tip="Asking Claude in the Set is not on yet">Ask Claude</button>
       </header>
 
       <div className="booth-row setroom-row">
         <aside className={`sl ${leftOpen ? '' : 'rail'}`} aria-label="Items, kit and refs">
-          {leftOpen ? (
+          {leftOpen && workspace === 'shots' ? <div className="sl-body">{shotsUi.panel}</div> : leftOpen ? (
             <>
               <div className="sl-tabs" role="tablist">
                 {([['items', 'Items'], ['kit', 'Kit'], ['refs', 'Refs']] as const).map(([id, label]) => (
@@ -314,7 +320,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
             <div className="sv-snap pt-mono" title="Hold Ctrl to place freely">Snap · grid 0.5 m · 15°</div>
             {toast && (
               <div className="sv-toast" role="status">
-                <PinGlyph /> {toast.text}{toast.undo && <button type="button" className="linklike" onClick={() => { toast.undo!(); setToast(null) }}>Unpin</button>}
+                {toast.undo && <PinGlyph />} {toast.text}{toast.undo && <button type="button" className="linklike" onClick={() => { toast.undo!(); setToast(null) }}>Unpin</button>}
               </div>
             )}
             {built && !Object.keys(set.items).length && (
@@ -325,6 +331,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
               </div>
             )}
             <div className="sv-hints" aria-hidden="true">{mode === 'orbit' ? 'Drag the ground to turn · ' : ''}Drag to move · Wheel zoom · Right-drag pan · <kbd>F</kbd> frame · <kbd>W</kbd> move · <kbd>E</kbd> turn · <kbd>R</kbd> size · <kbd>P</kbd> pin</div>
+            {shotsUi.overlay}
             <div className="sr-live sr-only" role="status" aria-live="polite">{announce}{built ? ` · ${counts.errors} errors, ${counts.warnings} warnings` : ''}</div>
           </div>
           <ChecksDock open={dock.open} tab={dock.tab} issues={built?.issues ?? []} selected={selected} cameras={cameras} shown={issue}
@@ -333,7 +340,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
         </main>
 
         <Booth state={booth} earned>
-          {engine && <Inspector set={set} ids={selected} built={built} schemaOf={(k) => engine.schemaOf(k)} actions={inspector} />}
+          {shotsUi.inspector ?? (engine && <Inspector set={set} ids={selected} built={built} schemaOf={(k) => engine.schemaOf(k)} actions={inspector} />)}
           <AutoPinSetting on={autoPin} participantId={ui.me?.participantId} />
         </Booth>
       </div>
