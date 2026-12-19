@@ -233,3 +233,8 @@ textarea.si-text { height: auto; padding: 6px 8px; resize: vertical; }
 .set-failbox p { margin: 0; }
 .set-failmsg { padding: 8px 10px; border-radius: 8px; background: var(--soft, var(--paper-2)); color: var(--danger); font-size: 12.5px; word-break: break-word; }
 .set-failacts { display: flex; gap: 6px; }
+/* Orbit: the selection's outline and the drag handle (features/set-node.clan, Orbit) */
+.sv-sel { fill: none; stroke: var(--ag-act); stroke-width: 1.5; stroke-linejoin: round; }
+.sv-handle { fill: none; stroke: var(--ag-act); stroke-width: 2; stroke-dasharray: 5 4; opacity: 0.85; }
+.sv-handle.rotate { stroke-dasharray: none; }
+.sv-knob { fill: var(--card); stroke: var(--ag-act); stroke-width: 1.5; }

@@ -125,6 +125,8 @@ export interface SetView {
   stats(): ViewStats
   /** The view as a picture (the card's preview), or null when it cannot. */
   snapshot(w: number, h: number): Promise<Blob | null>
+  /** The camera the view shows, in the set's camera terms (world metres, fov in degrees), when it is a 3D one. */
+  camera?(): { pos: [number, number, number]; look: [number, number, number]; fov: number } | null
   dispose(): void
 }
 
@@ -143,8 +145,9 @@ export interface SetEngine {
   compile(plan: PlanIn): Promise<Built>
   /** Which of a patch's changes pass (pins, look-only, too big): the changes the room may write. */
   accept(plan: PlanIn, patch: Proposal): Promise<{ accepted: Proposal; refused: { id: string; why: string }[] }>
-  /** A view on a canvas element. */
-  view(canvas: HTMLCanvasElement): SetView
+  /** A view on a canvas element: the plan (2D, the default) or Orbit (3D, WebGL; a page that cannot draw in 3D gets
+   *  the plan, and its modes say so). One canvas is one mode: a 2D canvas never becomes a WebGL one. */
+  view(canvas: HTMLCanvasElement, mode?: ViewMode): SetView
 }
 
 let loading: Promise<SetEngine> | null = null

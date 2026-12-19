@@ -28,6 +28,12 @@ describe('three and the Set engine stay out of the main bundle', () => {
     expect(heavy.map((f) => f.path)).toEqual(['set/engineSet.ts'])
   })
 
+  it('the 3D view (set/orbitView.ts, the engine’s SetView) is reached only through set/engineSet.ts', () => {
+    const view = all.filter((f) => f.imports.some((i) => /set-engine\/src\/(view|render)/.test(i))).map((f) => f.path)
+    expect(view.filter((p) => !p.startsWith('set/views/'))).toEqual(['set/orbitView.ts'])
+    expect(all.filter((f) => f.imports.some((i) => /\/orbitView$/.test(i))).map((f) => f.path)).toEqual(['set/engineSet.ts'])
+  })
+
   it('nothing imports set/engineSet.ts statically; the room is a lazy chunk', () => {
     expect(all.filter((f) => f.imports.some((i) => /\/engineSet$/.test(i))).map((f) => f.path)).toEqual([])
     expect(readFileSync(join(SRC, 'set/engine.ts'), 'utf8')).toMatch(/import\('\.\/engineSet'\)/)

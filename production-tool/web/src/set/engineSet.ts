@@ -8,6 +8,8 @@ import { applyProposalAsync } from '../../../set-engine/src/plan/proposal'
 import { SCHEMAS } from '../../../set-engine/src/plan/schema'
 import type { Built, BuiltItem, Foot, PlanIn, SetEngine, SetIssue } from './engine'
 import { buildItem, defaultItem, KIT, PlanView } from './planView'
+import { OrbitView } from './orbitView'
+import type { ViewMode } from './engine'
 import type { Proposal, SetItem, Vec2 } from './model'
 
 type Rec = { id: string; kind?: string; group?: string; foots?: Foot[]; h?: number; placed?: number; wanted?: number; poles?: { x: number; z: number }[]; line?: Foot[] }
@@ -118,5 +120,23 @@ export const setEngine: SetEngine = {
       refused,
     }
   },
-  view: (canvas) => new PlanView(canvas),
+  view(canvas, mode = 'plan') {
+    const modes: readonly ViewMode[] = can3d() ? ['plan', 'orbit'] : ['plan']
+    if (mode === 'orbit' && modes.includes('orbit')) {
+      try { return new OrbitView(canvas, (plan) => docForm(plan)) } catch (e) { console.error('the 3D view could not start', e); return new PlanView(canvas, ['plan']) }
+    }
+    return new PlanView(canvas, modes)
+  },
+}
+
+let webgl: boolean | null = null
+/** Whether this page can draw the set in 3D (WebGL 2, which the engine's renderer needs), asked once. */
+function can3d(): boolean {
+  if (webgl !== null) return webgl
+  try {
+    const gl = typeof document !== 'undefined' ? document.createElement('canvas').getContext('webgl2') : null
+    webgl = !!gl
+    gl?.getExtension('WEBGL_lose_context')?.loseContext()   // the probe gives its context back at once
+  } catch { webgl = false }
+  return webgl
 }

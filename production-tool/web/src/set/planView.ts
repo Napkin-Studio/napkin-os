@@ -133,7 +133,7 @@ function cssVar(el: Element, name: string, fallback: string): string {
 }
 
 export class PlanView implements SetView {
-  readonly modes: readonly ViewMode[] = ['plan']
+  readonly modes: readonly ViewMode[]
   private cx = 0
   private cz = 0
   private scale = 2 // px per metre
@@ -145,7 +145,8 @@ export class PlanView implements SetView {
   private readonly canvas: HTMLCanvasElement
   private v = 0
   private readonly subs = new Set<() => void>()
-  constructor(canvas: HTMLCanvasElement) { this.canvas = canvas }
+  /** modes: what the room may offer (Orbit too when the engine can draw in 3D on this page). */
+  constructor(canvas: HTMLCanvasElement, modes: readonly ViewMode[] = ['plan']) { this.canvas = canvas; this.modes = modes }
 
   subscribe = (fn: () => void) => { this.subs.add(fn); return () => { this.subs.delete(fn) } }
   version = () => this.v
@@ -351,13 +352,13 @@ export class PlanView implements SetView {
   }
 }
 
-function segDist(a: Vec2, b: Vec2, p: Vec2): number {
+export function segDist(a: Vec2, b: Vec2, p: Vec2): number {
   const dx = b[0] - a[0], dz = b[1] - a[1]
   const L = dx * dx + dz * dz
   const t = L ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L)) : 0
   return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dz))
 }
-function inPoly(poly: readonly Vec2[], x: number, z: number): boolean {
+export function inPoly(poly: readonly Vec2[], x: number, z: number): boolean {
   let inside = false
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const [xi, zi] = poly[i]!, [xj, zj] = poly[j]!

@@ -195,6 +195,8 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
         case 'w': case 'W': case 'g': case 'G': setTool('move'); break
         case 'e': case 'E': setTool('rotate'); break
         case 'r': case 'R': case 's': case 'S': setTool('size'); break
+        case 'o': case 'O': if (view?.modes.includes('orbit')) setMode('orbit'); break
+        case 't': case 'T': setMode('plan'); break
         case 'p': case 'P': if (selected.length) togglePin(selected); break
         case 'f': case 'F': if (selected.length) frame(selected); break
         case 'Home': frame(null); break
@@ -322,7 +324,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
                 <button type="button" className="btn sm primary" onClick={() => { setLeft('kit'); setLeftOpen(true) }}>Open the Kit</button>
               </div>
             )}
-            <div className="sv-hints" aria-hidden="true">Drag to move · Wheel zoom · Right-drag pan · <kbd>F</kbd> frame · <kbd>W</kbd> move · <kbd>E</kbd> turn · <kbd>R</kbd> size · <kbd>P</kbd> pin</div>
+            <div className="sv-hints" aria-hidden="true">{mode === 'orbit' ? 'Drag the ground to turn · ' : ''}Drag to move · Wheel zoom · Right-drag pan · <kbd>F</kbd> frame · <kbd>W</kbd> move · <kbd>E</kbd> turn · <kbd>R</kbd> size · <kbd>P</kbd> pin</div>
             <div className="sr-live sr-only" role="status" aria-live="polite">{announce}{built ? ` · ${counts.errors} errors, ${counts.warnings} warnings` : ''}</div>
           </div>
           <ChecksDock open={dock.open} tab={dock.tab} issues={built?.issues ?? []} selected={selected} cameras={cameras} shown={issue}
