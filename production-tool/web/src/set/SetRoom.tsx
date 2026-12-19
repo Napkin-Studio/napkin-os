@@ -297,7 +297,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
                 {([['plan', 'Plan', 'T'], ['orbit', 'Orbit', 'O']] as const).map(([m, label, key]) => {
                   const can = !view || view.modes.includes(m)
                   return <button key={m} type="button" role="radio" aria-checked={mode === m} aria-disabled={can ? undefined : 'true'} className={mode === m ? 'on' : ''}
-                    data-tip={can ? `${label} (${key})` : `${label}: the 3D view comes with the Set engine`} onClick={() => can && setMode(m)}>{label}</button>
+                    data-tip={can ? `${label} (${key})` : `${label}: the 3D view is not on yet`} onClick={() => can && setMode(m)}>{label}</button>
                 })}
               </div>
             </div>

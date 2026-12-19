@@ -127,10 +127,10 @@ export function itemName(id: string, it: Pick<SetItem, 'label' | 'name'> | undef
 }
 
 /** The plan the engine compiles (the prototype's form: items as a list with their ids, in rank order). */
-export function toPlan(set: SetEntity): { name: string; site: SetSite; items: (SetItem & { id: string })[]; cameras: (Record<string, unknown> & { name: string })[] } {
+export function toPlan(set: SetEntity): { name: string; site: SetSite; items: (SetItem & { id: string })[]; cameras: (Record<string, unknown> & { id: string; name: string })[] } {
   const cameras = Object.entries(set.cameras ?? {})
     .sort((a, b) => ((a[1].rank ?? a[0]) < (b[1].rank ?? b[0]) ? -1 : 1))
-    .map(([id, c]) => ({ ...c, name: (c.name as string | undefined) ?? id }))
+    .map(([id, c]) => ({ ...c, id, name: (c.name as string | undefined) ?? id }))
   return { name: set.name, site: set.site, items: itemsInOrder(set), cameras }
 }
 

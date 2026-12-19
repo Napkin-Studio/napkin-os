@@ -1,15 +1,13 @@
-// The stand-in engine (features/set-node.clan): the SetEngine API without three, so the room, the card and their tests
-// run before production-tool/set-engine lands. It works out footprints, a few checks (out_of_site, overlap with its
-// fix_patch, fire_lane on a grid's aisle, crowd_density) and draws the plan view on a 2D canvas. Its numbers follow
-// the prototype (plan.js) closely enough for the interface; the engine package replaces all of it.
+// The room's plan view and the fast outline of one item (features/set-node.clan): the kit the Kit shows, a kind's
+// defaults, what one item covers on the ground (for a drag's ghost before the engine has built it), and the top-down
+// plan drawn on a 2D canvas from what the engine built. No three: the 3D view (Orbit, Fly, Walk) is set-views'.
 
-import type { Built, BuiltItem, Foot, ItemGroup, PlanIn, SetEngine, SetIssue, SetView, ViewMode, ViewState, ViewStats } from './engine'
-import { SCHEMAS } from '../../../set-engine/src/plan/schema'
-import { fmt, itemName, pinParts, type Proposal, type SetItem, type SetSite, type Vec2 } from './model'
+import type { Built, BuiltItem, Foot, ItemGroup, PlanIn, SetView, ViewMode, ViewState, ViewStats } from './engine'
+import { fmt, type NewItem, type SetItem, type SetSite, type Vec2 } from './model'
 
 // ── the kind table: plan/schema.ts, the single source (PLAN D5) ─────────────────────────────────────────────
 
-const KIT: readonly { kind: string; catalog: string; label: string }[] = [
+export const KIT: readonly { kind: string; catalog: string; label: string }[] = [
   { kind: 'stage', catalog: 'Stages & screens', label: 'Stage' },
   { kind: 'arch', catalog: 'Stages & screens', label: 'Arch' },
   { kind: 'led_wall', catalog: 'Stages & screens', label: 'LED wall' },
@@ -33,7 +31,20 @@ const DEFAULT: Record<string, [number, number, number]> = {
   led_wall: [8, 0.5, 5], deck: [6, 6, 1], prop: [2, 2, 2], giant_can: [4, 4, 8], wheel: [28, 6, 30],
 }
 
-const GROUP_OF = (kind: string): ItemGroup =>
+/** A new item of a kind with its defaults, at a place (the Kit's tiles). */
+export function defaultItem(kind: string, at: Vec2): NewItem {
+  const [w, d, h] = DEFAULT[kind] ?? [4, 4, 3]
+  if (kind === 'path') return { kind, points: [[at[0] - 20, at[1]], [at[0] + 20, at[1]]], width: 6 }
+  if (kind === 'fence') return { kind, points: [[at[0] - 20, at[1]], [at[0] + 20, at[1]]] }
+  if (kind === 'crowd_zone') return { kind, zone: { at, w: 30, d: 20 }, n: 600 }
+  if (kind === 'stall_grid') return { kind, at, stall: [3, 3], cols: 6, rows: 2, pitch: 4, aisle: 4 }
+  if (kind === 'wheel') return { kind, at, r: 14, gondolas: 12 }
+  if (kind === 'arch') return { kind, at, span: w, h }
+  if (kind === 'giant_can') return { kind, at, r: 2, h }
+  return { kind, at, w, d, h }
+}
+
+export const GROUP_OF = (kind: string): ItemGroup =>
   kind === 'stall_grid' || kind.endsWith('_row') || kind === 'row' ? 'rows'
     : kind === 'path' || kind === 'fence' ? 'paths'
       : kind === 'crowd_zone' || kind === 'queue' || kind === 'walk' || kind === 'seated' ? 'people'
@@ -112,79 +123,6 @@ export function buildItem(it: SetItem & { id: string }): BuiltItem {
   return { ...base, foots: [foot], h, facts }
 }
 
-// ── checks ─────────────────────────────────────────────────────────────────────────────────────────────────
-
-const Q = (id: string) => `"${id}"`
-
-/** How far two footprints overlap, and the axis that separates them best (axis-aligned bounds: enough for the stub). */
-function overlapOf(a: Foot, b: Foot): { depth: number; dx: number; dz: number } | null {
-  const A = bounds(corners(a)), B = bounds(corners(b))
-  const ox = Math.min(A[2]!, B[2]!) - Math.max(A[0]!, B[0]!)
-  const oz = Math.min(A[3]!, B[3]!) - Math.max(A[1]!, B[1]!)
-  if (ox <= 0.01 || oz <= 0.01) return null
-  return ox < oz ? { depth: ox, dx: b.cx >= a.cx ? 1 : -1, dz: 0 } : { depth: oz, dx: 0, dz: b.cz >= a.cz ? 1 : -1 }
-}
-
-const r1 = (v: number) => Math.round(v * 10) / 10
-const dirWord = (dx: number, dz: number) => (dx > 0 ? 'east' : dx < 0 ? 'west' : dz > 0 ? 'south' : 'north')
-
-function checks(plan: PlanIn, built: Map<string, BuiltItem>): SetIssue[] {
-  const out: SetIssue[] = []
-  const { w, d } = plan.site
-  const inSite = ([x, z]: Vec2, m = 0.05) => Math.abs(x) <= w / 2 + m && Math.abs(z) <= d / 2 + m
-  const byId = new Map(plan.items.map((it) => [it.id, it]))
-  for (const b of built.values()) {
-    if (b.foots.length && b.foots.some((f) => !corners(f).every((p) => inSite(p)))) {
-      const it = byId.get(b.id)!
-      const fix: Proposal | undefined = it.at && !pinParts(it.pinned).has('at') ? (() => {
-        const B = bounds(b.foots.flatMap(corners))
-        const mx = Math.max(0, B[2]! - (w / 2 - 0.5)) - Math.max(0, (-w / 2 + 0.5) - B[0]!)
-        const mz = Math.max(0, B[3]! - (d / 2 - 0.5)) - Math.max(0, (-d / 2 + 0.5) - B[1]!)
-        return { set: { [b.id]: { at: [r1(it.at![0] - mx), r1(it.at![1] - mz)] } } }
-      })() : undefined
-      out.push({ check: 'out_of_site', id: b.id, level: 'warn', msg: `${Q(b.id)} is outside the ${fmt(w)} × ${fmt(d)} m site`, fix: 'Move it in', ...(fix ? { fix_patch: fix, fix_words: `Bring ${Q(b.id)} inside` } : {}) })
-    }
-    if (b.line && b.line.some((p) => !inSite(p))) out.push({ check: 'out_of_site', id: b.id, level: 'warn', msg: `${b.kind === 'path' ? 'Path' : 'Fence'} ${Q(b.id)} leaves the site`, fix: 'Bring its points inside' })
-    if (b.kind === 'crowd_zone' && b.density !== undefined && b.density > n(byId.get(b.id)?.density_max, 4)) {
-      out.push({ check: 'crowd_density', id: b.id, level: 'warn', msg: `${Q(b.id)} puts ${(b.people ?? 0).toLocaleString('en')} people on ${fmt(b.area ?? 0, 0)} m²: ${b.density.toFixed(1)} /m²`, fix: 'Give the crowd more room, or fewer people' })
-    }
-    if (b.kind === 'stall_grid') {
-      const it = byId.get(b.id)!
-      const aisle = n(it.aisle, 4)
-      if (aisle < 4 && n(it.rows, 2) > 1) {
-        out.push({
-          check: 'fire_lane', id: b.id, level: 'warn', field: 'aisle',
-          msg: `The aisle of ${Q(b.id)} is ${aisle.toFixed(2)} m wide; an emergency lane needs 4 m`, fix: 'Space the rows out (a wider aisle)',
-          ...(pinParts(it.pinned).has('size') ? {} : { fix_patch: { set: { [b.id]: { aisle: 4 } } }, fix_words: `Aisle ${fmt(aisle)} → 4 m` }),
-        })
-      }
-    }
-  }
-  // overlaps between structures (not paths, zones or a grid's own pieces)
-  const solids = [...built.values()].filter((b) => b.foots.length && (b.group === 'structures' || b.group === 'rows' || b.group === 'dressing'))
-  for (let i = 0; i < solids.length; i++) {
-    for (let j = i + 1; j < solids.length; j++) {
-      const a = solids[i]!, c = solids[j]!
-      let hit: { depth: number; dx: number; dz: number } | null = null
-      for (const fa of a.foots) { for (const fc of c.foots) { const o = overlapOf(fa, fc); if (o && (!hit || o.depth > hit.depth)) hit = o } }
-      if (!hit) continue
-      const ia = byId.get(a.id)!, ic = byId.get(c.id)!
-      if (ia.overlap_ok || ic.overlap_ok) continue
-      // the mover: the unpinned one, the later one when both are free (plan.js mover)
-      const mover = !pinParts(ic.pinned).has('at') ? ic : !pinParts(ia.pinned).has('at') ? ia : null
-      const step = r1(hit.depth + 0.1)
-      const sign = mover === ic ? 1 : -1
-      const fix: Proposal | undefined = mover?.at ? { set: { [mover.id]: { at: [r1(mover.at[0] + sign * hit.dx * step), r1(mover.at[1] + sign * hit.dz * step)] } } } : undefined
-      out.push({
-        check: 'overlap', id: a.id, ids: [a.id, c.id], level: 'warn', msg: `${Q(a.id)} and ${Q(c.id)} overlap by ${hit.depth.toFixed(2)} m`,
-        fix: mover ? `Move ${Q(mover.id)} ${Math.ceil((hit.depth + 0.3) * 10) / 10} m` : 'Both are pinned: unpin one to move it',
-        ...(fix ? { fix_patch: fix, fix_words: `Move ${Q(mover!.id)} ${fmt(step)} m ${dirWord(sign * hit.dx, sign * hit.dz)}` } : {}),
-      })
-    }
-  }
-  return out
-}
-
 // ── the plan view on a 2D canvas ────────────────────────────────────────────────────────────────────────────
 
 const GROUP_FILL: Record<ItemGroup, string> = { structures: '#8a7a66', rows: '#b39b7a', paths: '#c79a5b', people: '#9a8f86', dressing: '#7f8f6a' }
@@ -194,7 +132,7 @@ function cssVar(el: Element, name: string, fallback: string): string {
   return v || fallback
 }
 
-class PlanView implements SetView {
+export class PlanView implements SetView {
   readonly modes: readonly ViewMode[] = ['plan']
   private cx = 0
   private cz = 0
@@ -426,58 +364,4 @@ function inPoly(poly: readonly Vec2[], x: number, z: number): boolean {
     if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside
   }
   return inside
-}
-
-// ── the engine ─────────────────────────────────────────────────────────────────────────────────────────────
-
-export const stubEngine: SetEngine = {
-  name: 'stub',
-  kinds: () => KIT,
-  schemaOf: (kind) => SCHEMAS[kind] ?? null,
-  defaults(kind, at) {
-    const [w, d, h] = DEFAULT[kind] ?? [4, 4, 3]
-    if (kind === 'path') return { kind, points: [[at[0] - 20, at[1]], [at[0] + 20, at[1]]], width: 6 }
-    if (kind === 'fence') return { kind, points: [[at[0] - 20, at[1]], [at[0] + 20, at[1]]] }
-    if (kind === 'crowd_zone') return { kind, zone: { at, w: 30, d: 20 }, n: 600 }
-    if (kind === 'stall_grid') return { kind, at, stall: [3, 3], cols: 6, rows: 2, pitch: 4, aisle: 4 }
-    if (kind === 'wheel') return { kind, at, r: 14, gondolas: 12 }
-    if (kind === 'arch') return { kind, at, span: w, h }
-    if (kind === 'giant_can') return { kind, at, r: 2, h }
-    return { kind, at, w, d, h }
-  },
-  outline: (item) => buildItem(item),
-  async compile(plan) {
-    const t0 = typeof performance !== 'undefined' ? performance.now() : 0
-    const items = new Map<string, BuiltItem>()
-    for (const it of plan.items) items.set(it.id, buildItem(it))
-    const issues = checks(plan, items)
-    const people = [...items.values()].reduce((s, b) => s + (b.people ?? 0), 0)
-    return { items, issues, people, ms: (typeof performance !== 'undefined' ? performance.now() : 0) - t0 }
-  },
-  async accept(plan, patch) {
-    const byId = new Map(plan.items.map((it) => [it.id, it]))
-    const refused: { id: string; why: string }[] = []
-    const set: Record<string, Record<string, unknown>> = {}
-    for (const [id, fields] of Object.entries(patch.set ?? {})) {
-      const it = byId.get(id)
-      if (!it) { refused.push({ id, why: `${Q(id)} is not in the set` }); continue }
-      const pins = pinParts(it.pinned)
-      const keep: Record<string, unknown> = {}
-      for (const [k, v] of Object.entries(fields)) {
-        if (k === 'pinned' || k === 'id' || k === 'kind' || k === 'rank') { refused.push({ id, why: `${k} is not Claude's to change` }); continue }
-        const part = k === 'at' ? 'at' : k === 'yaw' || k === 'face' ? 'yaw' : ['w', 'd', 'h', 'r', 'span', 'size', 'stall', 'cols', 'rows', 'pitch', 'aisle'].includes(k) ? 'size' : null
-        if (part && pins.has(part)) { refused.push({ id, why: `${Q(itemName(id, it))} is pinned` }); continue }
-        keep[k] = v
-      }
-      if (Object.keys(keep).length) set[id] = keep
-    }
-    const remove = (patch.remove ?? []).filter((id) => {
-      const it = byId.get(id)
-      if (it && pinParts(it.pinned).size) { refused.push({ id, why: `${Q(itemName(id, it))} is pinned` }); return false }
-      return !!it
-    })
-    const add = (patch.add ?? []).filter((a) => !byId.has(a.id))
-    return { accepted: { ...(Object.keys(set).length ? { set } : {}), ...(add.length ? { add } : {}), ...(remove.length ? { remove } : {}) }, refused }
-  },
-  view: (canvas) => new PlanView(canvas),
 }

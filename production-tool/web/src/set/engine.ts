@@ -75,7 +75,7 @@ export interface PlanIn {
   name: string
   site: SetSite
   items: (SetItem & { id: string })[]
-  cameras: (Record<string, unknown> & { name: string })[]
+  cameras: (Record<string, unknown> & { id: string; name: string })[]
 }
 
 /** The view modes this room offers (Fly and Walk are set-views'; decision recorded in features/set-node.clan). */
@@ -129,7 +129,7 @@ export interface SetView {
 }
 
 export interface SetEngine {
-  /** 'stub' until the engine package lands (the room shows "3D view loads with the engine"). */
+  /** Which engine answers ('set-engine'). */
   readonly name: string
   /** Every kind, in the kit's order, with its catalog (ui-spec §3.2). */
   kinds(): readonly { kind: string; catalog: string; label: string }[]
@@ -151,6 +151,6 @@ let loading: Promise<SetEngine> | null = null
 
 /** The engine, loaded once by dynamic import (its own chunk). */
 export function loadSetEngine(): Promise<SetEngine> {
-  loading ??= import('./engineStub').then((m) => m.stubEngine)
+  loading ??= import('./engineSet').then((m) => m.setEngine)
   return loading
 }
