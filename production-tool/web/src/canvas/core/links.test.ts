@@ -90,12 +90,12 @@ describe('canLink: every row of 3.4', () => {
     else expect(got).toEqual({ ok: true, roles: want })
   })
 
-  it('the table is 3.4 as written, plus the owner’s Script → Video, Brief, Brand Clan, Brand board → Note, Brief → Sketch, Note → Shot, Film, media file and Set rows: twenty-six rows, three refusals', () => {
+  it('the table is 3.4 as written, plus the owner’s Script → Video, Brief, Brand Clan, Brand board → Note, Brief → Sketch, Note → Shot, Film, media file and Set rows: twenty-seven rows, three refusals', () => {
     expect(LINK_TABLE.map((r) => r.fromTo)).toEqual([
       'Script → Storyboard', 'Storyboard → Video', 'Script → Video', 'Reference → any generating node, or a Shot', 'Board or group → any generating node',
       'Note, ink group or Document → any generating node', 'Brand board → any generating node', 'Brand board → Note', 'Frame, key visual or Video → Format set',
       'Image, frame or generated picture → Shot', 'Sketch area → Frame', 'Ink group → Shot', 'Brief → Script, Storyboard, Video or Format set',
-      'Brief → Sketch area', 'Note or Document → Shot', 'Film → Script, Storyboard, Film or Sketch area', 'Brand Clan → any generating node or Note',
+      'Brief → Sketch area', 'Brief → Set', 'Note or Document → Shot', 'Film → Script, Storyboard, Film or Sketch area', 'Brand Clan → any generating node or Note',
       'Video file → Script, Storyboard, Film, Sketch area or Shot', 'Video file → Storyboard, Film or Shot', 'Audio file → Script or Storyboard', 'Audio file → Film', 'Audio file → Film or Shot',
       'Reference → Set', 'Brand Clan → Set', 'Set → Storyboard', 'Set → Shot',
     ])
@@ -103,6 +103,15 @@ describe('canLink: every row of 3.4', () => {
       'Anything → Reference, Product, Document, Media file, Brief, Brand Clan or Brand board', 'Film → anything but a Script, Storyboard, Film, Sketch area or Format set', 'A link that would form a loop',
     ])
     expect(LINK_TABLE.find((r) => r.fromTo === 'Sketch area → Frame')!.allowed).toBe('Created by the system only')
+  })
+
+  it('a Set is a generating node (features/set-agent.clan): a brief, a note, a document, a board and a brand board feed it', () => {
+    expect(canLink('brief', 'set')).toEqual({ ok: true, roles: ['brief'] })
+    expect(canLink('note', 'set')).toEqual({ ok: true, roles: ['note'] })
+    expect(canLink('document', 'set')).toEqual({ ok: true, roles: ['context'] })
+    expect(canLink('group', 'set')).toEqual({ ok: true, roles: ['input'] })
+    expect(canLink({ kind: 'board', purpose: 'brand' }, 'set')).toEqual({ ok: true, roles: ['brand'] })
+    expect(canLink('set', 'set').ok).toBe(false)
   })
 
   it('a Brand board links into a note as its brand, and nothing else does (UAT round 3 R2-5)', () => {

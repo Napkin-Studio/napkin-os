@@ -69,8 +69,10 @@ export const NODE_REGISTRY: readonly NodeEntry[] = [
   // A Brand Clan node (Brand Clan phase 2, DESIGN 4a): the client's look, frozen; an input only, like the Brief node.
   entry({ kind: 'brand_clan', label: 'Brand Clan', tag: 'brand_clan', tagStatus: 'v3', element: 'rectangle', generates: false, opensEditor: false, port: null }),
   // features/set-contracts.clan: a Set (sets[id]); pictures and a brand feed it, it feeds the storyboards and shots it was
-  // made for. Not a generating node: its own rows say what feeds it. Read in the scene once set-views puts it there.
-  entry({ kind: 'set', label: 'Set', tag: 'set', tagStatus: 'v3', element: 'rectangle', generates: false, opensEditor: true, port: null }),
+  // made for. A generating node since features/set-agent.clan (PLAN §3.2): it sends set_plan jobs, so what feeds any
+  // generating node (a note, a document, a board, a brand board) feeds it, and a Brief does. Read in the scene once
+  // set-views puts it there.
+  entry({ kind: 'set', label: 'Set', tag: 'set', tagStatus: 'v3', element: 'rectangle', generates: true, opensEditor: true, port: null }),
   entry({ kind: 'format_set', label: 'Format set', tag: 'format_set', tagStatus: 'unassigned', element: 'rectangle', generates: true, opensEditor: true, port: null }),
   // A brand board is a board with purpose 'brand'.
   entry({ kind: 'board', label: 'Board', tag: 'board', tagStatus: 'v3', element: 'frame', generates: false, opensEditor: false, port: null }),

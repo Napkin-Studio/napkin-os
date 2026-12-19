@@ -32,8 +32,8 @@ describe('the registry', () => {
     for (const k of ['document', 'format_set', 'ink_group'] as const) expect(nodeEntry(k).tagStatus).toBe('unassigned')
   })
 
-  it('the generating kinds are exactly script, storyboard, video, sketch and format set', () => {
-    expect([...GENERATING_KINDS].sort()).toEqual(['format_set', 'script', 'sketch', 'storyboard', 'video'])
+  it('the generating kinds are exactly script, storyboard, video, sketch, format set and set (features/set-agent.clan)', () => {
+    expect([...GENERATING_KINDS].sort()).toEqual(['format_set', 'script', 'set', 'sketch', 'storyboard', 'video'])
   })
 
   it('a shot is a link endpoint, not on the canvas', () => {
