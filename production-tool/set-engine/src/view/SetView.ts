@@ -44,10 +44,15 @@ async function stepped<T>(g: Generator<void, T, void>, stale: () => boolean, sli
   }
 }
 
+/** What a camera sees at a pixel (SetView.pick): the nearest item's solid along the ray (a piece of a row or grid
+ *  answers with the row's id), how far, where it was hit, and the ground point under the pixel (null above the
+ *  horizon). */
+export interface Pick { id: string | null; t: number; at: [number, number, number] | null; ground: [number, number] | null }
+
 export class SetView {
   readonly S: Scene
-  readonly W: number
-  readonly H: number
+  W: number
+  H: number
   /** The art swapped in by a person (replaceArt), kept across rebuilds. */
   readonly swaps = new ArtSwaps()
   last: Last | null = null
@@ -186,12 +191,59 @@ export class SetView {
     for (const r of last.C.items.values()) if (r.pos && r.h && !r.group) out[r.id] = this.S.project(r.pos.x, r.h + 1, r.pos.z, c)
     return out
   }
+  /** Draw at a new size (the canvas's own pixels): the scene's renderer and cameras follow, and pixels() reads it. */
+  resize(W: number, H: number): void { this.S.resize(W, H); this.W = this.S.size.W; this.H = this.S.size.H; this.rb = null }
+  /** A preview of the last build with no rebuild: each plan item in `by` (its own parts and, for a row or grid, its
+   *  pieces') drawn with that world matrix applied first (a Matrix4, or its 16 numbers column-major), or hidden
+   *  (null); null puts the set back. Returns how many parts it posed. */
+  pose(by: ReadonlyMap<string, THREE.Matrix4 | ArrayLike<number> | null> | null): number {
+    const C = this.last?.C; if (!C || !by?.size) return this.S.pose(null)
+    const sids = new Map<string, THREE.Matrix4 | null>()
+    for (const [id, m] of by) sids.set(id, m == null ? null : m instanceof THREE.Matrix4 ? m : new THREE.Matrix4().fromArray(m))
+    for (const r of C.items.values()) if (typeof r.group === 'string' && sids.has(r.group) && !sids.has(r.id)) sids.set(r.id, sids.get(r.group)!)
+    return this.S.pose(sids)
+  }
+  /** What camera c sees at a pixel of the canvas (px, py in its own pixels): every solid of the last build (each
+   *  structure's boxes, each tree) is tested along the ray, nearest first; ids in skip are passed through (hidden). */
+  pick(px: number, py: number, c: Json, skip?: ReadonlySet<string>): Pick {
+    const C = this.last?.C, cam: Json = this.S.setCamera(c)
+    cam.updateMatrixWorld()
+    const o = new THREE.Vector3((px / this.W) * 2 - 1, 1 - (py / this.H) * 2, -1).unproject(cam)
+    const d = new THREE.Vector3((px / this.W) * 2 - 1, 1 - (py / this.H) * 2, 1).unproject(cam).sub(o).normalize()
+    const ground: [number, number] | null = d.y < -1e-6 ? [o.x - (o.y / d.y) * d.x, o.z - (o.y / d.y) * d.z] : null
+    let best: Pick = { id: null, t: Infinity, at: null, ground }
+    if (!C) return best
+    const test = (id: string, b: Json) => {
+      const t = rayBox(o, d, b); if (t !== null && t < best.t) best = { id, t, at: [o.x + d.x * t, o.y + d.y * t, o.z + d.z * t], ground }
+    }
+    for (const r of C.items.values() as Iterable<Json>) {
+      const id = typeof r.group === 'string' ? r.group : r.id; if (skip?.has(id) || !r.solids) continue
+      for (const b of r.solids) test(id, b)
+    }
+    for (const tr of C.trees as Json[]) if (!skip?.has(tr.id)) test(tr.id, { cx: tr.x, cz: tr.z, hw: tr.r, hd: tr.r, yaw: 0, y0: 0, y1: tr.h ?? tr.r * 2.8 })
+    return best
+  }
   /** Swap a surface's art on the last build (the atlas's replace: the swap is kept for later builds). */
   replaceArt(surfaceId: string, src: Src): Json { return this.last ? this.last.atlas.replace(surfaceId, src) : false }
   /** Forget every art swap (a new project). */
   clearArtSwaps(): void { this.swaps.clear() }
   /** Free the scene's set and the renderer. */
   dispose(): void { this.gen++; const w = this.S.world; if (w) { this.S.scene.remove(w); this.S.freeSet(w) } this.S.renderer.dispose(); this.last = null }
+}
+
+/** Where a ray (origin o, unit direction d) first meets a solid (a turned box on the ground: centre cx, cz, half
+ *  sizes hw, hd, turn yaw as geom.ts's rot, from y0 to y1), or null. Slabs in the box's own frame. */
+function rayBox(o: THREE.Vector3, d: THREE.Vector3, b: Json): number | null {
+  const c = Math.cos(-b.yaw || 0), s = Math.sin(-b.yaw || 0)
+  const lx = (o.x - b.cx) * c + (o.z - b.cz) * s, lz = -(o.x - b.cx) * s + (o.z - b.cz) * c
+  const dx = d.x * c + d.z * s, dz = -d.x * s + d.z * c
+  let t0 = 0, t1 = Infinity
+  for (const [p, v, lo, hi] of [[lx, dx, -b.hw, b.hw], [o.y, d.y, b.y0 ?? 0, b.y1 ?? 1], [lz, dz, -b.hd, b.hd]] as const) {
+    if (Math.abs(v) < 1e-9) { if (p < lo || p > hi) return null; continue }
+    let a = (lo - p) / v, e = (hi - p) / v; if (a > e) [a, e] = [e, a]
+    t0 = Math.max(t0, a); t1 = Math.min(t1, e); if (t0 > t1) return null
+  }
+  return t0
 }
 
 /** Every textured surface, and how many screen pixels wide each eye camera shows it at the reference height. */
