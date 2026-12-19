@@ -5,6 +5,7 @@ import type { Json } from '../types'
 import { compileSteps, yieldToMain } from './compile'
 import { MAX_PARTS, RULE_KINDS } from './constants'
 import * as G from './geom'
+import { mapToList } from './form'
 import { fnv, OWN_COPIES, REFS } from './refs'
 import { LOOK_FIELDS as LOOK_LIST, PIN_FIELDS as PIN_TABLE } from './schema'
 import { pinOf, prepare, prepareInternal, RESERVED_ID } from './validate'
@@ -239,12 +240,70 @@ function* proposalSteps(plan: Json, patch: Json): Generator<void, Json, void> {
     }
   }
   const next = applyAll(keep)
-  return { plan: next, issues: issues.map((i) => ({ ...i, id: String(i.id), msg: cleanText(i.msg) })), applied: keep.length }
+  return { plan: next, issues: issues.map((i) => ({ ...i, id: String(i.id), msg: cleanText(i.msg) })), applied: keep.length, kept: keep }
 }
 /** Apply Claude's proposal (see the rules above), in one go. For tools and tests; the page uses applyProposalAsync. */
-export function applyProposal(plan: Json, patch: Json) { const g = proposalSteps(plan, patch); let r; while (!(r = g.next()).done); return r.value }
+export function applyProposal(plan: Json, patch: Json): Proposed { const g = anyFormSteps(plan, patch); let r; while (!(r = g.next()).done); return r.value }
 /** The same, a slice at a time (no task over sliceMs + one step). */
-export async function applyProposalAsync(plan: Json, patch: Json, sliceMs = 8) {
-  const g = proposalSteps(plan, patch); let r, t = performance.now()
+export async function applyProposalAsync(plan: Json, patch: Json, sliceMs = 8): Promise<Proposed> {
+  const g = anyFormSteps(plan, patch); let r, t = performance.now()
   for (;;) { r = g.next(); if (r.done) return r.value; if (performance.now() - t > sliceMs) { await yieldToMain(); t = performance.now() } }
+}
+
+// ── the document's form (contracts/set-plan.schema.json) ──
+// A plan whose items are a map keyed by id is checked as its build list (plan/form.ts), by the same steps; the changes
+// kept are then made to the document itself: a set writes its fields, a remove deletes the key, an add gets a key
+// and a rank after the last item. `why` (owner, O6) builds nothing; it is passed on for the changes kept. The result
+// also says the kept changes as one patch (`changes`), which is what the web writes and undoes.
+export interface Proposed {
+  plan: Json
+  issues: Json[]
+  applied: number
+  stale?: boolean
+  /** The changes kept, as a patch: { set, add, remove, why }. */
+  changes: { set: Record<string, Json>; add: Json[]; remove: string[]; why: Record<string, string> }
+}
+const isMap = (v: Json): boolean => !!v && typeof v === 'object' && !Array.isArray(v)
+/** A rank after `last` (byte order), for the k-th item added. */
+export function rankAfter(last: string | null, k: number): string {
+  const tail = 'V' + k.toString(36).padStart(4, '0'), base = last ?? 'a'
+  return base.length + tail.length <= 64 ? base + tail : base.slice(0, 64 - tail.length - 1) + String.fromCharCode(Math.min(122, base.charCodeAt(64 - tail.length - 1) + 1)) + tail
+}
+function* anyFormSteps(plan: Json, patch0: Json): Generator<void, Proposed, void> {
+  const doc = isMap(plan) && isMap(plan.items), errs: Json[] = []
+  let patch = patch0
+  if (doc && isMap(patch0)) {
+    // a proposal can't change an item's order (rank): only a person moves items in the outliner
+    patch = { ...patch0 }
+    if (isMap(patch0.set)) patch.set = Object.fromEntries(Object.entries<Json>(patch0.set).map(([id, ch]) => {
+      if (!isMap(ch) || !('rank' in ch)) return [id, ch]
+      errs.push({ check: 'proposal_refused', id, msg: cleanText(`${Q(id)}: an item's order can't be changed by a proposal; the change to rank was refused`), level: 'error' })
+      const { rank: _rank, ...rest } = ch; return [id, rest]
+    }))
+    if (Array.isArray(patch0.add)) patch.add = patch0.add.map((a: Json) => (isMap(a) && 'rank' in a ? (({ rank: _rank, ...rest }) => rest)(a) : a))
+  }
+  const list = doc ? { ...plan, items: mapToList(plan.items, 'items', []) } : plan
+  const r = yield* proposalSteps(list, patch)
+  const kept: Json[] = r.kept ?? []
+  const why0 = isMap(patch0?.why) ? patch0.why : {}
+  const changes: Proposed['changes'] = { set: {}, add: [], remove: [], why: {} }
+  for (const c of kept) {
+    const id = c.kind === 'add' ? c.item.id : c.id
+    if (c.kind === 'set') changes.set[id] = { ...(changes.set[id] || {}), ...structuredClone(c.ch) }
+    if (c.kind === 'remove') changes.remove.push(id)
+    if (c.kind === 'add') changes.add.push(structuredClone(c.item))
+    if (typeof why0[id] === 'string') changes.why[id] = why0[id]
+  }
+  const issues = [...errs, ...r.issues]
+  if (!doc || !r.kept) return { plan: doc && !r.kept ? plan : r.plan, issues, applied: r.applied, ...(r.stale != null ? { stale: r.stale } : {}), changes }
+  const next = structuredClone(plan)
+  const ranks = Object.values<Json>(next.items).map((x) => (isMap(x) && typeof x.rank === 'string' ? x.rank : null)).filter((x): x is string => !!x).sort()
+  const last = ranks.length ? ranks[ranks.length - 1] : null; let k = 0
+  for (const c of kept) {
+    if (c.kind === 'set') Object.assign(next.items[c.id], structuredClone(c.ch))
+    if (c.kind === 'remove') delete next.items[c.id]
+    if (c.kind === 'add') { const { id, ...rest } = structuredClone(c.item); const rank = rankAfter(last, k++); next.items[id] = { rank, ...rest } }
+  }
+  next.version = (plan.version ?? 0) + 1
+  return { plan: next, issues, applied: r.applied, changes }
 }
