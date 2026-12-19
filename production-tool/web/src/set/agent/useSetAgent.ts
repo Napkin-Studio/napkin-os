@@ -67,14 +67,24 @@ export function useSetAgent(set: SetEntity, engine: SetEngine | null, built: Bui
     if (!now) return
     agentRun(set.id)?.controller?.abort()
     const controller = new AbortController()
-    const plan = planOf(now)
     updateAgent(set.id, () => ({ phase: 'running', ask: a, baseV: now.v, rounds: [], controller, at: Date.now() }))
     const deps = loopDeps(engine, (input, signal) => askSetAgent(runner, doc, set.id, input, signal))
     const checks = builtRef.current?.issues
-    void runRounds({ plan, words: a.words, scope: a.scope, issues: a.issues, ...(checks ? { checks } : {}), ...(a.steps ? { steps: a.steps } : {}) }, deps, {
-      signal: controller.signal,
-      onRound: (rounds) => updateAgent(set.id, (r) => (r?.controller === controller ? { ...r, rounds } : r)),
-    }).then((result) => {
+    // The person's last edit is in the document at once, but its version lands only when the document's writes drain
+    // (model/store.ts, a 250 ms debounce). Asked inside that window, the proposal was based on the old version and
+    // came back stale, Apply disabled. Drain first, then plan on the set and the version it has.
+    void doc.flush().catch(() => {}).then(() => {
+      const settled = setOf(doc.get(), set.id) ?? now
+      if (agentRun(set.id)?.controller !== controller) return null
+      updateAgent(set.id, (r) => (r?.controller === controller ? { ...r, baseV: settled.v } : r))
+      const plan = planOf(settled)
+      return runRounds({ plan, words: a.words, scope: a.scope, issues: a.issues, ...(checks ? { checks } : {}), ...(a.steps ? { steps: a.steps } : {}) }, deps, {
+        signal: controller.signal,
+        onRound: (rounds) => updateAgent(set.id, (r) => (r?.controller === controller ? { ...r, rounds } : r)),
+      }).then((result) => ({ result, plan }))
+    }).then((done) => {
+      if (!done) return
+      const { result, plan } = done
       updateAgent(set.id, (r) => {
         if (r?.controller !== controller) return r
         const n = changeCount(result.proposal)
