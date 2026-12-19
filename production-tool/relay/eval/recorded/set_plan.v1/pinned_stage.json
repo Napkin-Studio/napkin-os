@@ -1,5 +1,5 @@
 {
  "version": "set_plan.v1",
  "model": "hand-written (no model call): from the contracts' example festival, 2026-12-19",
- "reply": "{\"proposal\": {\"set\": {\"main\": {\"art\": {\"led\": {\"text\": \"Summer Sound\", \"sub\": \"SUMMER SOUND \\u00b7 MAIN STAGE\", \"bg\": \"#E41E2B\"}, \"tower\": {\"text\": \"SUMMER SOUND\", \"sub\": \"COCA-COLA\", \"bg\": \"#E41E2B\"}}}}, \"why\": {\"main\": \"Summer Sound on the LED wall, as asked.\"}}, \"words\": \"The main stage is pinned, so it stays where it is and keeps its size; unpin it if it should move east or widen. Its LED wall now says Summer Sound.\"}"
+ "reply": "{\"proposal\": {\"set\": {\"main\": {\"art\": {\"led\": {\"text\": \"Summer Sound\", \"sub\": \"SUMMER SOUND \\u00b7 MAIN STAGE\", \"bg\": \"#E41E2B\"}, \"tower\": {\"text\": \"SUMMER SOUND\", \"sub\": \"BRAND\", \"bg\": \"#E41E2B\"}}}}, \"why\": {\"main\": \"Summer Sound on the LED wall, as asked.\"}}, \"words\": \"The main stage is pinned, so it stays where it is and keeps its size; unpin it if it should move east or widen. Its LED wall now says Summer Sound.\"}"
 }
