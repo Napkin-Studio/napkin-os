@@ -8,7 +8,8 @@ import type { Json } from '../../src/types'
 import festival from '../golden/festival.json'
 import docV1 from '../fixtures/festival-v1.json'
 import docV2 from '../fixtures/festival-v2.json'
-import corpus from '../golden/corpus.json'
+import corpusX64 from '../golden/corpus.json'
+import corpusArm64 from '../golden/corpus.arm64.json'
 import * as GEN from '../fuzz/gen.js'
 import { digest, hashOf, issueLine, shortDigest } from './digest'
 import { artCalls } from './protoAtlas'
@@ -44,7 +45,12 @@ describe('the document form builds what the build list builds', () => {
   }
 })
 
-describe('fuzz corpus, as the prototype built it', () => {
+// The prototype's float maths differs in the last bit between x86-64 and arm64 (V8's libm), and a few seeds
+// branch on it, so each CPU has its own corpus, recorded from the prototype on that CPU (record.test.ts). The
+// port is held to the prototype on the same machine, as strictly as ever. Plans and seeds are the same in both.
+const corpus = process.arch === 'arm64' ? corpusArm64 : corpusX64
+
+describe(`fuzz corpus, as the prototype built it (${process.arch === 'arm64' ? 'arm64' : 'x86-64'})`, () => {
   for (const row of (corpus as Json).cases as Json[]) {
     test(`seed ${row.seed}${row.big ? ' (big)' : ''}`, () => {
       const p = GEN.make(row.seed, { big: row.big })

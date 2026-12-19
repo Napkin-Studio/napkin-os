@@ -36,7 +36,7 @@ export function adapt(sc) {
         if (it.wrap?.art_range) { const panel = it.panel_m || 2.5; f.wrap = { h: it.wrap.h, images: range(it.wrap.art_range).map((n) => ({ ...logo(n, { aspect: (panel - 0.05) / (it.wrap.h || 0.75) }), owner: n })) }; refs.wrap = it.id }
         items.push(f); break
       }
-      case 'stage': items.push({ ...o, art: { led: { text: 'Coca-Cola', sub: 'SUMMER SOUND', bg: RED }, tower: { text: 'SUMMER SOUND', bg: RED } } }); break
+      case 'stage': items.push({ ...o, art: { led: { text: 'BRAND', sub: 'SUMMER SOUND', bg: RED }, tower: { text: 'SUMMER SOUND', bg: RED } } }); break
       case 'arch': items.push({ ...o, entrance: o.entrance ?? true, art: it.sign ? { banner: { text: it.sign, bg: RED } } : undefined }); break
       case 'led_wall': {
         if (it.subkind === 'led_tower') { items.push({ ...o, kind: 'banner', d: it.d, lift: 0 }); notes.push(`${it.id}: an LED tower is drawn as a ${it.w}×${it.d}×${it.h} m tower (banner kind with depth)`); break }
@@ -62,11 +62,11 @@ export function adapt(sc) {
       }
       case 'stall_grid': {
         const [sw, sd, sh] = it.stall || [4, 3, 2.8]
-        if (it.center) { items.push({ id: it.id, kind: 'stall_grid', at: [it.center[0], it.center[2]], cols: it.cols, rows: it.rows, stall: [sw, sd], h: sh, names: [], sign: { sub: 'with Coca-Cola', bg: RED } }); notes.push(`${it.id}: stalls face their aisles (front: path)`); break }
+        if (it.center) { items.push({ id: it.id, kind: 'stall_grid', at: [it.center[0], it.center[2]], cols: it.cols, rows: it.rows, stall: [sw, sd], h: sh, names: [], sign: { sub: 'with BRAND', bg: RED } }); notes.push(`${it.id}: stalls face their aisles (front: path)`); break }
         if (it.along) {
           const offset = (it.offset_m ?? (pathW(it.along) / 2 + 1)) - pathW(it.along) / 2
           const st = it.sign_template, names = (sc.items.find((x) => x.kind === 'sign' && x.for === it.id) || {}).names
-          items.push({ id: it.id, kind: 'stall_row', along: it.along, n: it.n, size: [sw, sd], h: sh, setback: offset, gap: it.every_m ? Math.max(0, it.every_m - sw) : undefined, names: names || [], sign: st ? { sub: st.strip, bg: RED, min_px: st.min_px } : { sub: 'with Coca-Cola', bg: RED } })
+          items.push({ id: it.id, kind: 'stall_row', along: it.along, n: it.n, size: [sw, sd], h: sh, setback: offset, gap: it.every_m ? Math.max(0, it.every_m - sw) : undefined, names: names || [], sign: st ? { sub: st.strip, bg: RED, min_px: st.min_px } : { sub: 'with BRAND', bg: RED } })
           notes.push(`${it.id}: "offset_m ${it.offset_m ?? '–'}" read as centre line to stall front (setback ${offset} m from the path edge)`); break
         }
         if (it.x && it.z) { // a single line of stalls filling a rectangle

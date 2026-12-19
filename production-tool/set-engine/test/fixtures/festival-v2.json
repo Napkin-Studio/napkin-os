@@ -111,13 +111,13 @@
       "pinned": true,
       "art": {
         "led": {
-          "text": "Coca-Cola",
+          "text": "BRAND",
           "sub": "SUMMER SOUND · MAIN STAGE",
           "bg": "#E41E2B"
         },
         "tower": {
           "text": "SUMMER SOUND",
-          "sub": "COCA-COLA",
+          "sub": "BRAND",
           "bg": "#E41E2B"
         }
       }
@@ -292,7 +292,7 @@
         "Coffee"
       ],
       "sign": {
-        "sub": "with Coca-Cola",
+        "sub": "with BRAND",
         "bg": "#E41E2B"
       }
     },
@@ -386,7 +386,7 @@
       },
       "art": {
         "label": {
-          "text": "Coca-Cola",
+          "text": "BRAND",
           "sub": "SUMMER SOUND",
           "bg": "#E41E2B"
         }

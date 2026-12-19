@@ -156,12 +156,12 @@
       "site": { "w": 80, "d": 40 },
       "items": [
         { "id": "p_food", "kind": "path", "points": [[-38, 0], [38, 0]], "w": 6 },
-        { "id": "stalls", "kind": "stall_grid", "along": "p_food", "n": 32, "sides": "both", "every_m": 4.5, "offset_m": 5, "stall": [4, 3, 2.8], "front": "path", "sign_template": { "panel": [3.6, 0.7], "px_per_m": 140, "strip": "with Coca-Cola", "min_px": 18 } },
+        { "id": "stalls", "kind": "stall_grid", "along": "p_food", "n": 32, "sides": "both", "every_m": 4.5, "offset_m": 5, "stall": [4, 3, 2.8], "front": "path", "sign_template": { "panel": [3.6, 0.7], "px_per_m": 140, "strip": "with BRAND", "min_px": 18 } },
         { "id": "names", "kind": "sign", "for": "stalls", "names": [
           "مشروبات كوكا كولا الباردة",
           "ラーメン横丁・特製醤油",
           "🍔🍟🥤",
-          "Coca-Cola زيرو",
+          "BRAND زيرو",
           "The Extraordinarily Long Artisanal Wood-Fired Neapolitan Pizza Company of Old Town Ltd",
           "",
           "   ",
