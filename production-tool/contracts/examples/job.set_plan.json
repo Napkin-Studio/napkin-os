@@ -1,0 +1,86 @@
+{
+  "contractVersion": "3",
+  "jobId": "job_01K7S00000000000000000SP01",
+  "participantId": "p_a1b2c3",
+  "tenantId": "5b6f3c1e-9d2a-5c4b-8e7f-0a1b2c3d4e5f",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "startedBy": "human:p_a1b2c3",
+  "crew": "set",
+  "node": {
+    "kind": "set",
+    "id": "set_01K7S00000000000000000ST01"
+  },
+  "nonce": "n_setplan01",
+  "purpose": "set_plan",
+  "op": "set_plan",
+  "quotaClass": "text",
+  "state": "completed",
+  "inputHashes": [
+    "sha256:a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+  ],
+  "outputs": [],
+  "kind": "generated",
+  "cost": {
+    "estimate": 0,
+    "reserved": 0,
+    "agentUsd": 0.021,
+    "currency": "USD",
+    "unknown": false
+  },
+  "createdAt": "2026-12-06T10:12:03Z",
+  "updatedAt": "2026-12-06T10:12:21Z",
+  "director": {
+    "model": "eu.anthropic.claude-opus-5-5",
+    "promptVersion": "set_plan.v1",
+    "output": {
+      "changes": 4
+    },
+    "rationale": "Widened the food court's lanes, moved the bar east, added a link path and took out the tables.",
+    "latencyMs": 18400
+  },
+  "setPlan": {
+    "proposal": {
+      "base_version": 4,
+      "set": {
+        "food": {
+          "pitch": 8,
+          "aisle": 4
+        },
+        "bar": {
+          "at": [
+            60,
+            82
+          ]
+        }
+      },
+      "add": [
+        {
+          "id": "food_link",
+          "kind": "path",
+          "points": [
+            [
+              6,
+              40
+            ],
+            [
+              60,
+              10
+            ]
+          ],
+          "width": 6
+        }
+      ],
+      "remove": [
+        "tables"
+      ],
+      "why": {
+        "food": "The food court's lanes were 3 m; 4 m clears the fire-lane check.",
+        "bar": "5 m east, out of the main path's flow.",
+        "food_link": "A short path from the main path to the food court.",
+        "tables": "The tables crowded the food court's lanes."
+      }
+    },
+    "words": "I widened the food court's lanes to 4 m, moved the bar 5 m east out of the main path, added a short path to the food court and took out the tables that crowded it.",
+    "by": "claude"
+  }
+}
