@@ -3,7 +3,8 @@
 //   SET_PROTOTYPE=/path/to/prototype/engine npx vitest run test/oracle/record.test.ts
 // It writes test/golden/festival.json (the two festival plans, every issue in full) and test/golden/corpus.json
 // (fuzz seeds: plans from test/fuzz/gen.js, each compiled, and some with a random proposal applied). Both hold the
-// prompt.js prompt for what was built.
+// prompt.js prompt for what was built. On arm64 the corpus goes to test/golden/corpus.arm64.json instead: a few seeds
+// build differently there (the float maths differs in the last bit), so each CPU keeps the prototype's own record.
 import { writeFileSync } from 'node:fs'
 import { describe, test } from 'vitest'
 import type { Json } from '../../src/types'
@@ -33,6 +34,7 @@ describe.skipIf(!DIR)('record the prototype goldens', () => {
       }
       cases.push(row)
     }
-    writeFileSync(new URL('../golden/corpus.json', import.meta.url), JSON.stringify({ corpus: CORPUS, cases }) + '\n')
+    const file = process.arch === 'arm64' ? 'corpus.arm64.json' : 'corpus.json'   // one corpus per CPU: oracle.test.ts
+    writeFileSync(new URL(`../golden/${file}`, import.meta.url), JSON.stringify({ corpus: CORPUS, cases }) + '\n')
   }, 1_800_000)
 })
