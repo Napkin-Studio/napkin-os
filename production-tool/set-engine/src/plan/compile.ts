@@ -11,7 +11,7 @@
 //     the build's state from one context object.
 import { ArtRequests } from '../art/requests'
 import type { ArtRequest } from '../art/requests'
-import { resolveArt } from '../art/resolve'
+import { resolveArtSteps } from '../art/resolve'
 import type { Atlas } from '../art/atlas'
 import * as K from '../kit'
 import { Parts, PartError } from '../kit/parts'
@@ -361,7 +361,7 @@ export function* compileSteps(plan0: Json, { atlas = null, art: wantArt = false,
   // the art: drawn now into the atlas given (the prototype's way), or left to art/resolve.ts as requests
   if (atlas && arts) {
     yield; stage('checks: art issues')
-    for (const a of resolveArt(arts.list, atlas, images, issues)) issues.push(a)
+    for (const a of yield* resolveArtSteps(arts.list, atlas, images, issues)) issues.push(a)
   }
   for (let k = 0; k < issues.length; k++) { if ((k & 1023) === 1023) yield; const i = issues[k]; i.msg = cleanText(i.msg); if (i.fix) i.fix = cleanText(i.fix); i.id = String(i.id); if (i.ids) i.ids = i.ids.map((x) => String(x)) }   // ids are data: exactly as written
   return { parts: P, items, paths, spots, spotsOf, issues, cams, site, trees: treeList, solids: solids0, plan, ms: performance.now() - T0, art: arts?.list ?? [], form: V.form }
