@@ -6,7 +6,7 @@
 import common from '../../contracts/common.schema.json'
 import { isValidRank } from './rank'
 import { windowProblem } from './time'
-import { LAYER_MAPS, MAP_NAMES, MEDIA_MAPS, type Doc, type Entity } from './types'
+import { LAYER_MAPS, MAP_NAMES, MEDIA_MAPS, SET_MAPS, type Doc, type Entity } from './types'
 
 interface Endpoint { kind: string; id: string }
 interface Rule {
@@ -30,7 +30,7 @@ export const MAX_PROSE_BYTES = 64 * 1024
 /** The map each document-entity endpoint kind lives in. group, note and ink are canvas things; a text is in texts (README item 20). */
 export const ENDPOINT_MAP: Record<string, string | null> = {
   board: 'boards', script: 'scripts', storyboard: 'storyboards', video: 'videos', ref: 'refs', key: 'keys', frame: 'frames', render: 'renders',
-  sketch: 'sketches', document: 'documents', format_set: 'format_sets', shot: 'shots', text: 'texts', brief: 'briefs', brand_clan: 'brand_clans', media: 'media', group: null, note: null, ink: null,
+  sketch: 'sketches', document: 'documents', format_set: 'format_sets', shot: 'shots', text: 'texts', brief: 'briefs', brand_clan: 'brand_clans', media: 'media', set: 'sets', group: null, note: null, ink: null,
 }
 
 /** The first rule that allows a link from `from` to `to` as `role`, or why none does (in the canvas's words). */
@@ -102,9 +102,9 @@ export function integrity(doc: Doc): string[] {
   const say = (s: string) => p.push(s)
 
   // Keys are ids; no key holds '.', '[', ']' or '#'; ranks are valid; prose fits. The layer maps (features/delayering.clan)
-  // and the media map (features/pt-media-inputs.clan) are optional and not made with a new document, so they are not among
-  // MAP_NAMES.
-  for (const map of [...MAP_NAMES, ...LAYER_MAPS, ...MEDIA_MAPS]) {
+  // and the media and set maps (features/pt-media-inputs.clan, set-contracts.clan) are optional and not made with a new
+  // document, so they are not among MAP_NAMES.
+  for (const map of [...MAP_NAMES, ...LAYER_MAPS, ...MEDIA_MAPS, ...SET_MAPS]) {
     for (const [k, e] of entities(doc, map)) {
       if (/[.[\]#]/.test(k)) say(`${map}: the key ${JSON.stringify(k)} holds '.', '[', ']' or '#'`)
       if (e.id !== k) say(`${map}[${k}]: its id is ${JSON.stringify(e.id)}, not its key`)
@@ -224,6 +224,24 @@ export function integrity(doc: Doc): string[] {
     if (why) say(`reviews[${id}]: ${why}`)
   }
 
+  // A set's references resolve (features/set-contracts.clan; check.py set_rules says the same): every ref_ an item
+  // names is in refs, every camera rides an item of the set, and every view is a camera's and its still is in refs.
+  for (const [sid, st] of entities(doc, 'sets')) {
+    const items = (st.items ?? {}) as Record<string, unknown>
+    for (const [iid, item] of Object.entries(items)) {
+      for (const v of strings(item)) if (REF_ID.test(v) && !get(doc, 'refs', v)) say(`sets[${sid}].items[${iid}]: its picture ${v} is not in refs`)
+    }
+    const cameras = (st.cameras ?? {}) as Record<string, { attach?: unknown }>
+    for (const [cid, cam] of Object.entries(cameras)) {
+      const on = typeof cam?.attach === 'string' ? cam.attach.split('.')[0] : undefined
+      if (on !== undefined && !(on in items)) say(`sets[${sid}].cameras[${cid}]: it rides ${String(cam.attach)}, and no item of the set is ${on}`)
+    }
+    for (const [cid, view] of Object.entries((st.views ?? {}) as Record<string, { ref?: unknown }>)) {
+      if (!(cid in cameras)) say(`sets[${sid}].views[${cid}]: no camera of the set is ${cid}`)
+      if (!get(doc, 'refs', view?.ref)) say(`sets[${sid}].views[${cid}]: its still ${String(view?.ref)} is not in refs`)
+    }
+  }
+
   // Sizes belong to a set.
   for (const [id, s] of entities(doc, 'sizes')) if (!get(doc, 'format_sets', s.set_id)) say(`sizes[${id}]: its format set ${String(s.set_id)} is not in the document (an orphan size)`)
 
@@ -255,4 +273,13 @@ export function integrity(doc: Doc): string[] {
     }
   }
   return p
+}
+
+const REF_ID = /^ref_[0-9A-HJKMNP-TV-Z]{26}$/
+
+/** Every string inside a value, however deep (a set item's pictures sit in its art slots and tiles). */
+function* strings(v: unknown): Generator<string> {
+  if (typeof v === 'string') yield v
+  else if (Array.isArray(v)) for (const x of v) yield* strings(x)
+  else if (v && typeof v === 'object') for (const x of Object.values(v)) yield* strings(x)
 }

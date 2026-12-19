@@ -476,6 +476,11 @@ jobs:
           npm run lint
           npm test
           npm run bench
+      # The Set plan's JSON Schema and kit are generated from set-engine/src/plan/schema.ts (PLAN D5;
+      # features/set-contracts.clan): type-checked and run with the canvas engine's TypeScript, and the
+      # committed files must match what it generates.
+      - name: Set plan schema — generated from schema.ts, no diff
+        run: node production-tool/set-engine/scripts/schema.mjs --check
       - name: Web — lint, test, build
         if: hashFiles('production-tool/web/package.json') != ''
         working-directory: production-tool/web

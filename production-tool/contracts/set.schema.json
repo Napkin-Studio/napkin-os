@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://napkin.ie/production-tool/contracts/set.schema.json",
+  "title": "Production Tool: Sets (a 3D set blocked out with the Set agent)",
+  "description": "The document map `sets` (features/set-contracts.clan; PLAN D4, integration-plan §4): one entity per Set node, holding its plan as the engine reads it, made to fit contract 3. Items, cameras and camera moves are maps keyed by id and ordered by rank, so each item and each field is its own patch leaf (items/<id>/at), conflicts are per field and an undo step is per action; a Claude proposal is one PatchBus batch and one undo step. The plan's own shapes (an item of each kind, a camera, a move, the site) are set-plan.schema.json's, generated from set-engine/src/plan/schema.ts. Written only through PatchBus; never in Yjs. Added 2026-12-19 (additive; contract 3).",
+  "type": "object",
+  "properties": {
+    "sets": {
+      "type": "object",
+      "description": "The document map (document.schema.json properties.sets refers here).",
+      "propertyNames": { "$ref": "#/$defs/setId" },
+      "additionalProperties": { "$ref": "#/$defs/set" },
+      "maxProperties": 64
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "setId": { "type": "string", "pattern": "^set_[0-9A-HJKMNP-TV-Z]{26}$" },
+    "field_v": {
+      "type": "object",
+      "description": "As document.schema.json $defs.field_v, with room for a set's leaves: every item's fields (items/<id>/<field>), cameras and views. A set whose base_version is older than its leaf's field_v is a conflict.",
+      "propertyNames": { "pattern": "^[a-z_0-9]+(/[A-Za-z_0-9]+)*$", "maxLength": 128 },
+      "additionalProperties": { "type": "integer", "minimum": 1 },
+      "maxProperties": 16384
+    },
+    "set": {
+      "type": "object",
+      "description": "A Set: its name, the engine's form numbers, the site, its items, cameras and moves, the stills its cameras made, and the last Claude proposal applied. Its v is the version a proposal names as base_version. Integrity (clan-store integrity.ts, check.py): every ref_ an item names exists, every camera's attach names an item, and every view's ref exists.",
+      "properties": {
+        "id": { "$ref": "#/$defs/setId" },
+        "v": { "type": "integer", "minimum": 1 },
+        "field_v": { "$ref": "#/$defs/field_v" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "engine": {
+          "type": "object",
+          "description": "The engine's form numbers when it last wrote the set (set-kit.json forms): set-engine moves an older form once, when the document opens (plan/migrate.ts).",
+          "properties": {
+            "plan_form": { "type": "integer", "minimum": 1 },
+            "kit": { "type": "integer", "minimum": 1 }
+          },
+          "required": ["plan_form", "kit"],
+          "additionalProperties": false
+        },
+        "site": { "$ref": "set-plan.schema.json#/$defs/site" },
+        "items": {
+          "type": "object",
+          "description": "The items, keyed by id and ordered by rank (set-plan.schema.json $defs.item). An item's art names its pictures by ref (image: ref_…).",
+          "propertyNames": { "$ref": "set-plan.schema.json#/$defs/itemId" },
+          "additionalProperties": { "$ref": "set-plan.schema.json#/$defs/item" },
+          "maxProperties": 1000
+        },
+        "cameras": {
+          "type": "object",
+          "description": "The cameras, keyed by id and ordered by rank.",
+          "propertyNames": { "$ref": "set-plan.schema.json#/$defs/itemId" },
+          "additionalProperties": { "$ref": "set-plan.schema.json#/$defs/cameraEntry" },
+          "maxProperties": 100
+        },
+        "camera_paths": {
+          "type": "object",
+          "description": "The camera moves, keyed by id and ordered by rank.",
+          "propertyNames": { "$ref": "set-plan.schema.json#/$defs/itemId" },
+          "additionalProperties": { "$ref": "set-plan.schema.json#/$defs/moveEntry" },
+          "maxProperties": 100
+        },
+        "views": {
+          "type": "object",
+          "description": "The stills a camera made that became refs (role layout), keyed by the camera's id: what a set sends to the storyboard or shot it was made for.",
+          "propertyNames": { "$ref": "set-plan.schema.json#/$defs/itemId" },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "ref": { "type": "string", "pattern": "^ref_[0-9A-HJKMNP-TV-Z]{26}$" },
+              "at": { "type": "string", "format": "date-time", "description": "When the still was made." }
+            },
+            "required": ["ref", "at"],
+            "additionalProperties": false
+          },
+          "maxProperties": 100
+        },
+        "made_by": {
+          "type": "object",
+          "description": "The last Claude proposal applied to the set: the set_plan job it came from.",
+          "properties": { "job": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" } },
+          "required": ["job"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["id", "v", "field_v", "name", "engine", "site", "items"],
+      "additionalProperties": false
+    }
+  }
+}
