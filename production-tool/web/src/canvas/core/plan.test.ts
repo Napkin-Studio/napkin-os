@@ -139,6 +139,12 @@ describe('planSelection is planGraph’s projection, and equals today’s', () =
     expect(planSelection(els, ['r']).strokes).toEqual(['r'])
     expect(planGraph({ elements: els, selectedIds: ['r'] }).nodes).toEqual({ unknown: ['r'] })
   })
+
+  it('a Set card is not a stroke: a job made from a selection with it leaves it out (features/set-node.clan)', () => {
+    const els: PlainEl[] = [{ id: 's', type: 'rectangle', customData: { kind: 'set', id: 'set_1' } }]
+    expect(planSelection(els, ['s']).strokes).toEqual([])
+    expect(planGraph({ elements: els, selectedIds: ['s'] }).nodes).toEqual({})
+  })
 })
 
 describe('planGraph', () => {

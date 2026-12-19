@@ -104,7 +104,16 @@ test('festival v2 in the room: move with the keys pins it; one undo puts back th
   await expect.poll(async () => (await setOf(page, setId))!.items.bar!.at).toEqual(was.at)
   expect((await setOf(page, setId))!.items.bar!.pinned ?? false).toBeFalsy()
 
-  // Esc steps out: first the selection, then the room; a double-click on the card opens it again.
+  // The panel's way to the same move (ui-spec §13b): the inspector's Place X, also pinned.
+  const x = room.getByRole('textbox', { name: 'Place X' })
+  await x.fill(String(was.at![0] + 2))
+  await x.press('Enter')
+  await expect.poll(async () => (await setOf(page, setId))!.items.bar!.at).toEqual([was.at![0] + 2, was.at![1]])
+  expect((await setOf(page, setId))!.items.bar!.pinned).toEqual(['at'])
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await setOf(page, setId))!.items.bar!.at).toEqual(was.at)
+
+    // Esc steps out: first the selection, then the room; a double-click on the card opens it again.
   await page.keyboard.press('Escape')
   await expect(room).toBeVisible()
   await page.keyboard.press('Escape')
