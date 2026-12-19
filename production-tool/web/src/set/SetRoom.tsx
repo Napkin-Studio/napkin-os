@@ -267,7 +267,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
         </button>
         <UndoButtons />
         {agent.run?.phase === 'review'
-          ? <button type="button" className="btn primary sr-ask" onClick={() => booth.setOpen(true)}>Review proposal ({agent.run.rows?.length ?? 0})</button>
+          ? <button type="button" className="btn primary sr-ask" onClick={() => { booth.setOpen(true); root.current?.querySelector('[data-set-agent]')?.scrollIntoView({ block: 'nearest' }) }}>Review proposal ({agent.run.rows?.length ?? 0})</button>
           : <button type="button" className="btn primary sr-ask" data-tip="Ask Claude (/)" onClick={() => { booth.setOpen(true); focusAsk() }}>Ask Claude</button>}
       </header>
 
@@ -348,8 +348,9 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
 
         <Booth state={booth} earned count={agent.run?.phase === 'review' ? 1 : 0}
           footer={<AskBox agent={agent} set={set} selected={selected} issues={built?.issues ?? []} onDeselect={(id) => setSelected((s) => s.filter((x) => x !== id))} />}>
-          {engine && <Inspector set={set} ids={selected} built={built} schemaOf={(k) => engine.schemaOf(k)} actions={inspector} />}
+          {/* The Set agent's card first: a proposal that arrives is in sight (ui-spec §6.2). */}
           <SetAgentCards agent={agent} set={set} onFrame={(ids) => { setSelected(ids); frame(ids) }} />
+          {engine && <Inspector set={set} ids={selected} built={built} schemaOf={(k) => engine.schemaOf(k)} actions={inspector} />}
           <AutoPinSetting on={autoPin} participantId={ui.me?.participantId} />
         </Booth>
       </div>

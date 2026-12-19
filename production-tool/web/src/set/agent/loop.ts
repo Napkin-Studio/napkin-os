@@ -197,11 +197,11 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
   return result()
 }
 
-const STEP_WORDS: Record<RoundLog['step'], string> = { site: 'paths and fences', units: 'structures and rows', people: 'people and dressing', change: 'changes' }
+const STEP_WORDS: Record<RoundLog['step'], string> = { site: 'paths and fences', units: 'structures and rows', people: 'people and dressing', change: '' }
 
 /** "Round 1 · paths and fences · 6 changes · 2 errors", "Round 2 · changes · 1 change · fixed 6 · no errors". */
 export function roundWords(r: RoundLog): string {
-  const parts = [`Round ${r.round}`, STEP_WORDS[r.step]]
+  const parts = [`Round ${r.round}`, ...(r.step === 'change' ? [] : [STEP_WORDS[r.step]])]
   parts.push(r.changes ? `${r.changes} ${r.changes === 1 ? 'change' : 'changes'}` : 'no change')
   if (r.round > 1 && r.errorsBefore > r.errors) parts.push(`fixed ${r.errorsBefore - r.errors}`)
   parts.push(r.errors ? `${r.errors} ${r.errors === 1 ? 'error' : 'errors'}` : 'no errors')

@@ -201,8 +201,8 @@ export function installSeed(shell: Shell) {
       services.ui.update((u) => { u.stage = 'character' }, 'e2e seed')
     },
     /** A Set node (features/set-node.clan; flags.set on): festival v2 from the contracts' examples, or an empty set,
-     *  placed on the canvas; `open` opens its room. Needs the canvas open on our own engine. */
-    set: async (o: { empty?: boolean; open?: boolean; name?: string } = {}) => {
+     *  placed on the canvas; `open` opens its room; `briefId` links that Brief into it. Needs the canvas open on our own engine. */
+    set: async (o: { empty?: boolean; open?: boolean; name?: string; briefId?: string } = {}) => {
       const env = (window as unknown as { __canvasEnv?: NodeEnv }).__canvasEnv
       const services = shell.get().session?.services
       if (!env || !services) throw new Error('open a project on the canvas first')
@@ -214,6 +214,8 @@ export function installSeed(shell: Shell) {
       await addSetEntity(services.doc, set)
       await (services.doc as { flush?: () => Promise<void> }).flush?.()
       const el = placeSet(env, set.id)
+      // A Brief linked into the set (features/set-agent.clan): Start from the brief lays it out.
+      if (o.briefId) { const r = await linkBrief(env, o.briefId, { kind: 'set', id: set.id }); if (!r.ok) throw new Error(r.reason) }
       if (o.open) setSheet.openRoom(set.id)
       return { setId: set.id, elementId: el.id }
     },

@@ -111,7 +111,7 @@ export function Outliner({ set, built, selected, hidden, actions }: {
             </div>
           )
         })}
-        {!items.length && <p className="sl-empty faint">Nothing here yet. Place pieces from the Kit, or ask Claude once it is on in the Set.</p>}
+        {!items.length && <p className="sl-empty faint">Nothing here yet. Place pieces from the Kit, or ask Claude in the Booth (/).</p>}
       </div>
     </div>
   )

@@ -288,7 +288,7 @@ function groups(list: readonly SetIssue[]): [string, number, SetIssue['level']][
 /** "fixes 6 lanes · adds 1 overlap warning"; "changes no checks". */
 export function deltaWords(d: { fixed: readonly SetIssue[]; added: readonly SetIssue[] }): string {
   const fixes = groups(d.fixed).map(([c, n]) => `${fmt(n, 0)} ${noun(c, n)}`)
-  const adds = groups(d.added).map(([c, n, l]) => `${fmt(n, 0)} ${noun(c, n)} ${l === 'error' ? (n === 1 ? 'error' : 'errors') : n === 1 ? 'warning' : 'warnings'}`)
+  const adds = groups(d.added).map(([c, n, l]) => `${fmt(n, 0)} ${NOUNS[c]?.[0] ?? c.replace(/_/g, ' ')} ${l === 'error' ? (n === 1 ? 'error' : 'errors') : n === 1 ? 'warning' : 'warnings'}`)
   const out = [fixes.length ? `fixes ${fixes.join(', ')}` : '', adds.length ? `adds ${adds.join(', ')}` : ''].filter(Boolean)
   return out.length ? out.join('  ·  ') : 'changes no checks'
 }

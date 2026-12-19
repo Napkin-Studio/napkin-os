@@ -94,7 +94,7 @@ describe('the checks if applied', () => {
     const d = checkDelta(before, after)
     expect(d.fixed.map((x) => x.id)).toEqual(['a', 'x'])
     expect(d.added.map((x) => x.id)).toEqual(['cam1'])
-    expect(deltaWords(d)).toBe('fixes 1 lane, 1 overlap  ·  adds 1 camera occluded check warning')
+    expect(deltaWords(d)).toBe('fixes 1 lane, 1 overlap  ·  adds 1 camera occluded warning')
     expect(deltaWords({ fixed: [], added: [] })).toBe('changes no checks')
   })
 })
