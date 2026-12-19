@@ -3,7 +3,7 @@
 // shots out. Drawn over its element like the Art Director card: the canvas below selects and moves it, the card takes
 // the pointer only on its buttons. The plan view loads the engine by dynamic import, with its own view instance.
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { ProductionDocument } from '../contracts/types'
 import { useBlobUrl } from '../ui/hooks'
 import { checkCounts } from './checks'
@@ -11,17 +11,16 @@ import { loadSetEngine, type Built } from './engine'
 import { isPinned, peopleWords, siteWords, toPlan, type SetEntity } from './model'
 import { linkedRefs } from './refs'
 import type { Workspace } from './sheet'
+import { activeShot } from './views/active'
+import { progressWords, sending } from './views/send'
+import { activeView } from './views/views'
 
 const WS_WORD: Record<Workspace, string> = { layout: 'Layout', look: 'Look', shots: 'Shots' }
 
-/** The picture of the active view: the newest view still that became a ref (cameras' `views`), if any. */
-function viewRef(doc: ProductionDocument, set: SetEntity): { asset?: string; name: string } | null {
-  const views = Object.entries(set.views ?? {})
-  for (const [cam, v] of views.reverse()) {
-    const r = doc.refs?.[v.ref]
-    if (r?.asset) return { asset: r.asset, name: (set.cameras?.[cam]?.name as string | undefined) ?? cam }
-  }
-  return null
+/** The picture of the active view: the active shot's last view, else the newest (set-views: views/views.ts activeView). */
+function useViewRef(doc: ProductionDocument, set: SetEntity): { asset?: string; name: string } | null {
+  const active = useSyncExternalStore(activeShot.subscribe, () => activeShot.of(set.id))
+  return activeView(doc, set, active)
 }
 
 /** The plan view as a picture, drawn by the engine on its own offscreen canvas (never shared with an open room). */
@@ -62,7 +61,8 @@ export function SetCard({ doc, set, workspace, selected, onOpen }: {
   selected: boolean
   onOpen(): void
 }) {
-  const view = viewRef(doc, set)
+  const view = useViewRef(doc, set)
+  const progress = useSyncExternalStore(sending.subscribe, () => sending.of(set.id))
   const viewUrl = useBlobUrl(view?.asset)
   const { url: planUrl, built } = usePlanPicture(set, 328, 184)
   const counts = checkCounts(built?.issues ?? [])
@@ -80,6 +80,7 @@ export function SetCard({ doc, set, workspace, selected, onOpen }: {
       <div className="setcard-pic">
         {viewUrl ? <img src={viewUrl} alt="" draggable={false} /> : planUrl ? <img src={planUrl} alt="" draggable={false} /> : <span className="setcard-blank" />}
         <span className="setcard-tag pt-mono">{view ? `view · ${view.name}` : 'plan'}</span>
+        {progress && <span className="setcard-sending pt-mono" role="status">{progressWords(progress)}</span>}
       </div>
       <footer className="setcard-foot">
         <span className="setcard-ws">{WS_WORD[workspace]}</span>

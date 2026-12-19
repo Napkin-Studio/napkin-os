@@ -27,11 +27,14 @@ export interface SelInfo {
   pictures?: number
   /** Actions that cannot run on this selection now, with why ("Write the script first"). */
   off?: Partial<Record<ActionId, string>>
+  /** A Set node alone (features/set-views.clan): Open, Send views to Storyboard. */
+  set?: boolean
 }
 
 export type ActionId =
   | 'open' | 'make-video' | 'plan-shots' | 'make-clips' | 'render-ad' | 'make-sizes'
   | 'generate' | 'convert' | 'group' | 'ungroup' | 'move-to-board' | 'delete' | 'stack' | 'spread' | 'resize'
+  | 'send-views'
 
 export interface BarAction {
   id: ActionId
@@ -80,6 +83,8 @@ export function barFor(s: SelInfo): BarAction[] {
       ? [act('generate', 'Generate', { primary: true }), act('convert', 'Convert to text'), ...(s.pictures ? [act('resize', 'Resize…')] : []), act('ungroup', 'Ungroup'), act('move-to-board', 'Move to board'), DELETE]
       : [act('ungroup', 'Ungroup'), act('move-to-board', 'Move to board'), DELETE]
   }
+  // A Set node alone (features/set-views.clan; ui-spec §8.4): its views go to the Storyboard from here too.
+  if (s.set && s.units === 1 && !s.links && !s.cards.length) return [act('open', 'Open'), act('send-views', 'Send views to Storyboard'), DELETE]
   const only = s.cards.length === s.units && !s.links
   if (only && s.units === 2 && s.cards.includes('script') && s.cards.includes('storyboard')) {
     return [act('make-video', 'Make film', { primary: true }), act('plan-shots', 'Plan shots'), act('group', 'Group')]
