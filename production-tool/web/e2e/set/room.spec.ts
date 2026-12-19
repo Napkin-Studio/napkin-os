@@ -25,6 +25,28 @@ async function canvasWithSets(page: Page) {
   await page.evaluate(() => window.__pt.ui.update((u: { configChoice: string }) => { u.configChoice = 'allon' }, 'e2e'))
 }
 
+async function drop(page: Page, x: number, y: number) {
+  await page.evaluate(async ({ x, y }) => {
+    const dt = new DataTransfer()
+    const o = new OffscreenCanvas(800, 450)
+    const g = o.getContext('2d')!
+    g.fillStyle = '#d9c8a8'; g.fillRect(0, 0, 800, 450)
+    g.fillStyle = '#1f7a58'; g.fillRect(320, 120, 160, 90)
+    dt.items.add(new File([await o.convertToBlob({ type: 'image/png' })], 'site-map.png', { type: 'image/png' }))
+    const t = document.elementFromPoint(x, y)!
+    t.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: dt }))
+    t.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: dt }))
+  }, { x, y })
+}
+
+/** An element's centre on the page. */
+const centreOf = (page: Page, kind: string) => page.evaluate((k) => {
+  const e = window.__canvas.elements().find((x: { isDeleted?: boolean; customData?: { kind?: string } }) => !x.isDeleted && x.customData?.kind === k)
+  const p = window.__canvas.sceneToViewport({ x: e.x + e.width / 2, y: e.y + e.height / 2 }, window.__canvas.view())
+  const host = document.querySelector('[data-own-canvas]')!.getBoundingClientRect()
+  return [host.x + p.x, host.y + p.y] as [number, number]
+}, kind)
+
 async function shots(page: Page, name: string) {
   const dir = process.env.SHOTS
   if (!dir) return
@@ -38,6 +60,27 @@ test('+ Node › Set puts a Set card on the canvas', async ({ page }) => {
   await page.getByRole('menuitem', { name: /^Set/ }).click()
   await expect.poll(() => setCards(page)).toBe(1)
   await expect(page.locator('.setcard-box')).toHaveCount(1)
+})
+
+test('a picture linked into a Set: the card counts it and the room’s Refs list it', async ({ page }) => {
+  await canvasWithSets(page)
+  await page.evaluate(() => window.__seed.set({ empty: true }))
+  await drop(page, 250, 450)
+  await expect.poll(() => page.evaluate(() => window.__canvas.elements().filter((e: { isDeleted?: boolean; customData?: { kind?: string } }) => !e.isDeleted && e.customData?.kind === 'pic').length)).toBe(1)
+  // Link (L): the picture, then the Set card.
+  await page.keyboard.press('l')
+  await page.mouse.click(...await centreOf(page, 'pic'))
+  await page.mouse.click(...await centreOf(page, 'set'))
+  await expect.poll(() => page.evaluate(() => Object.values(window.__pt.doc.get().links).filter((l) => (l as { to: { kind: string } }).to.kind === 'set').length)).toBe(1)
+  await expect(page.locator('.setcard-io')).toHaveText(/1 ref in/)
+  await shots(page, 'set-card-linked')
+  await page.locator('.setcard-open').click()
+  const room = page.locator('[data-set-room]')
+  await room.getByRole('tab', { name: 'Refs' }).click()
+  await expect(room.locator('[data-ref]')).toHaveCount(1)
+  // An empty set says what to do first.
+  await room.getByRole('tab', { name: 'Items' }).click()
+  await expect(room.getByRole('button', { name: 'Open the Kit' })).toBeVisible()
 })
 
 test('festival v2 in the room: move with the keys pins it; one undo puts back the place and the pin', async ({ page }) => {
