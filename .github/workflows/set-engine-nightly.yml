@@ -1,0 +1,58 @@
+name: Set engine nightly
+
+# The Set engine's full acceptance run (features/set-engine.clan; PLAN D10, §6): the eight frozen red-team rounds
+# with their timing jobs, and the gate's fuzz (1,000 plans and 150 big ones). On a fixed machine its timing rows
+# (B6: no main-thread task over 50 ms) are hard gates, which they cannot be on shared runners (PR CI reports them).
+#
+# Manual until the owner names the fixed machine (an open question on the feature). Then: give that machine a
+# self-hosted runner label, put it in `runs-on` below, set the input's default to true and uncomment the schedule.
+# On GitHub's shared runners keep `timing_gates` false: the timing rows are measured and reported, not gated.
+on:
+  workflow_dispatch:
+    inputs:
+      timing_gates:
+        description: "Gate the timing rows (B6). Only on the fixed machine."
+        type: boolean
+        default: false
+  # schedule:
+  #   - cron: "23 2 * * *"
+
+concurrency:
+  group: set-engine-nightly
+  cancel-in-progress: false
+
+jobs:
+  full:
+    name: Set engine — full acceptance (rounds with timing, fuzz 1,000 + 150 big)
+    runs-on: ubuntu-latest   # the fixed machine's self-hosted label, once named
+    timeout-minutes: 150
+    defaults:
+      run:
+        working-directory: production-tool/set-engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: production-tool/set-engine/package-lock.json
+      - name: Install
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      # One suite at a time, as the gate ran them (gate9.sh), so the timing rows are not disturbed.
+      - name: Full acceptance run
+        env:
+          SET_BENCH_TIMING: ${{ inputs.timing_gates && '1' || '0' }}
+        run: node acceptance/run.mjs --tier full --jobs 1 --out acceptance/out
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: set-engine-nightly
+          path: |
+            production-tool/set-engine/acceptance/out/report.json
+            production-tool/set-engine/acceptance/out/summary.md
+            production-tool/set-engine/acceptance/out/*/*.log
+            production-tool/set-engine/acceptance/out/*/fail*/
+          retention-days: 30
