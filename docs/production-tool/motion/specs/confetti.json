@@ -1,0 +1,6 @@
+{ "motion": 1, "name": "Confetti burst", "size": [1920, 1080], "fps": 30, "duration": 4,
+  "layers": [
+    { "id": "left", "type": "particles", "kind": "confetti", "count": 260, "seed": 7, "area": [0.0, 1.0, 0.08, 0.02], "direction": -60, "spread": 40, "speed": 2.4, "gravity": 1.0, "size": 0.011, "life": 3.8, "colors": ["#E41E2B", "#F4F1EA", "#FFC83D", "#2BB3A3"] },
+    { "id": "right", "type": "particles", "kind": "confetti", "count": 260, "seed": 11, "area": [0.92, 1.0, 0.08, 0.02], "direction": -120, "spread": 40, "speed": 2.4, "gravity": 1.0, "size": 0.011, "life": 3.8, "colors": ["#E41E2B", "#F4F1EA", "#FFC83D", "#2BB3A3"] },
+    { "id": "twinkle", "type": "particles", "kind": "sparkle", "count": 40, "seed": 3, "burst": false, "area": [0.1, 0.1, 0.8, 0.6], "size": 0.012, "life": 1.2, "colors": ["#FFF6D8"] }
+  ] }

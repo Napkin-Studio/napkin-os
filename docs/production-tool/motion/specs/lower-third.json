@@ -1,0 +1,107 @@
+{
+ "motion": 1,
+ "name": "Lower third",
+ "size": [
+  1920,
+  1080
+ ],
+ "fps": 30,
+ "duration": 4,
+ "palette": {
+  "ink": "#0F1114",
+  "paper": "#F4F1EA",
+  "accent": "#E41E2B",
+  "accentLight": "#FF8A8F"
+ },
+ "layers": [
+  {
+   "id": "tab",
+   "type": "rect",
+   "anchor": "left",
+   "x": 0.06,
+   "y": 0.8,
+   "w": 0.008,
+   "h": 0.105,
+   "color": "accent",
+   "enter": {
+    "style": "wipe-up",
+    "dur": 0.35,
+    "ease": "snap"
+   },
+   "exit": {
+    "style": "wipe-down",
+    "dur": 0.3,
+    "ease": "snap"
+   }
+  },
+  {
+   "id": "plate",
+   "type": "rect",
+   "anchor": "left",
+   "x": 0.068,
+   "y": 0.8,
+   "w": 0.3,
+   "h": 0.105,
+   "color": "#0F1114E6",
+   "start": 0.12,
+   "enter": {
+    "style": "wipe-left",
+    "dur": 0.45,
+    "ease": "snap"
+   },
+   "exit": {
+    "style": "wipe-right",
+    "dur": 0.35,
+    "ease": "inCubic"
+   }
+  },
+  {
+   "id": "name",
+   "type": "text",
+   "text": "Maya Okafor",
+   "anchor": "left",
+   "align": "left",
+   "x": 0.085,
+   "y": 0.783,
+   "w": 0.27,
+   "size": 0.042,
+   "weight": 700,
+   "color": "paper",
+   "start": 0.35,
+   "enter": {
+    "style": "slide-right",
+    "dur": 0.5,
+    "dist": 0.02
+   },
+   "exit": {
+    "style": "fade",
+    "dur": 0.25
+   }
+  },
+  {
+   "id": "role",
+   "type": "text",
+   "text": "HEAD OF PROGRAMMING",
+   "anchor": "left",
+   "align": "left",
+   "x": 0.085,
+   "y": 0.827,
+   "w": 0.27,
+   "size": 0.022,
+   "weight": 500,
+   "font": "Geist Mono",
+   "tracking": 0.1,
+   "color": "accentLight",
+   "start": 0.5,
+   "enter": {
+    "style": "slide-right",
+    "dur": 0.5,
+    "dist": 0.02
+   },
+   "exit": {
+    "style": "fade",
+    "dur": 0.25
+   }
+  }
+ ]
+}

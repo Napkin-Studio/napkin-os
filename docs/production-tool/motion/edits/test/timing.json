@@ -1,0 +1,1 @@
+{"compose":1,"size":[960,540],"fps":30,"main":[{"clip":"../../footage/gate.mp4","dur":3},{"transition":"wipeleft","dur":0.5},{"clip":"../../footage/main.mp4","dur":2},{"transition":"cut"},{"clip":"../../footage/food.mp4","from":1,"dur":2.5},{"transition":"circleopen","dur":1},{"clip":"../../footage/aerial.mp4","dur":2}]}

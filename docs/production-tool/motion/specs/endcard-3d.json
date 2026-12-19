@@ -1,0 +1,9 @@
+{ "motion": 1, "name": "3D logo end card", "size": [1920, 1080], "fps": 30, "duration": 5, "background": "#0F1114",
+  "palette": { "paper": "#F4F1EA", "accent": "#E41E2B", "muted": "#8A8F98" },
+  "layers": [
+    { "id": "floor", "type": "gradient", "kind": "radial", "x": 0.5, "y": 0.5, "w": 1.2, "h": 1.0, "stops": [[0, "#2A1416"], [1, "#0F1114"]] },
+    { "id": "logo", "type": "logo3d", "text": "BRAND", "size": 0.2, "depth": 0.3, "color": "accent", "metalness": 0.35, "roughness": 0.3, "light": "rim", "y": 0.44,
+      "animate": { "rotY": [[0, -110], [1.8, 0, "outCubic"], [5, 12, "linear"]], "scale": [[0, 0.6], [1.4, 1, "outBack"]], "opacity": [[0, 0], [0.4, 1]] } },
+    { "id": "tag", "type": "text", "text": "Taste the summer", "size": 0.045, "weight": 600, "color": "paper", "y": 0.68, "start": 1.6, "reveal": "letters", "stagger": 0.03, "enter": { "style": "fade", "dur": 0.4 } },
+    { "id": "url", "type": "text", "text": "brand.example", "font": "Geist Mono", "size": 0.024, "weight": 500, "color": "muted", "y": 0.76, "start": 2.4, "enter": { "style": "rise", "dur": 0.5 } }
+  ] }

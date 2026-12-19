@@ -1,0 +1,12 @@
+{
+  "motion": 1, "name": "Opening title", "size": [1920, 1080], "fps": 30, "duration": 4,
+  "background": "ink",
+  "palette": { "ink": "#0F1114", "paper": "#F4F1EA", "accent": "#E41E2B", "muted": "#8A8F98" },
+  "layers": [
+    { "id": "glow", "type": "gradient", "kind": "radial", "x": 0.5, "y": 0.55, "w": 1.1, "h": 1.1, "stops": [[0, "#E41E2B33"], [1, "#E41E2B00"]], "enter": { "style": "fade", "dur": 1.2 } },
+    { "id": "bar", "type": "rect", "x": 0.5, "y": 0.36, "w": 0.06, "h": 0.008, "color": "accent", "enter": { "style": "wipe-left", "dur": 0.6, "delay": 0.2, "ease": "snap" }, "exit": { "style": "fade", "dur": 0.3 } },
+    { "id": "title", "type": "text", "text": "Summer Sound Festival", "weight": 800, "size": 0.12, "color": "paper", "w": 0.8, "maxLines": 2, "tracking": -0.03, "y": 0.5, "reveal": "words", "stagger": 0.12, "enter": { "style": "rise", "dur": 0.7, "delay": 0.3, "ease": "studio" }, "exit": { "style": "fade", "dur": 0.35 } },
+    { "id": "rule", "type": "line", "from": [0.38, 0.655], "to": [0.62, 0.655], "width": 0.002, "color": "muted", "start": 0.9, "enter": { "style": "draw", "dur": 0.8 }, "exit": { "style": "fade", "dur": 0.3 } },
+    { "id": "date", "type": "text", "text": "12–14 JUNE · RIVERSIDE PARK", "font": "Geist Mono", "weight": 500, "size": 0.028, "color": "muted", "tracking": 0.12, "y": 0.70, "start": 1.1, "enter": { "style": "fade", "dur": 0.6 }, "exit": { "style": "fade", "dur": 0.3 } }
+  ]
+}

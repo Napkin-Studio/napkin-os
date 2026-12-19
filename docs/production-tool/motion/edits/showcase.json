@@ -1,0 +1,19 @@
+{ "compose": 1, "size": [1920, 1080], "fps": 30,
+  "main": [
+    { "card": "../specs/title.json" },
+    { "transition": "fadeblack", "dur": 0.6 },
+    { "clip": "../footage/aerial.mp4", "dur": 5 },
+    { "transition": { "stinger": "../specs/stinger-bars.json" } },
+    { "clip": "../footage/main.mp4", "dur": 5 },
+    { "transition": "wipeleft", "dur": 0.6 },
+    { "clip": "../footage/food.mp4", "dur": 5 },
+    { "transition": "slideup", "dur": 0.5 },
+    { "clip": "../footage/gate.mp4", "dur": 4.5 },
+    { "transition": "dissolve", "dur": 0.8 },
+    { "card": "../specs/endcard-3d.json" }
+  ],
+  "overlays": [
+    { "card": "../specs/leak.json", "at": 3.6, "blend": "screen" },
+    { "card": "../specs/lower-third.json", "at": 8.7 },
+    { "card": "../specs/confetti.json", "at": 13.2 }
+  ] }
