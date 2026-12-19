@@ -96,16 +96,16 @@ test('Orbit: pick, move with a preview, one undo; turn; the camera', async ({ pa
   await page.keyboard.press('Control+z')
   await expect.poll(async () => (await itemOf(page, setId, 'bar'))!.yaw ?? 0).toBe(was.yaw ?? 0)
 
-  // The camera: a drag on the sky turns around the site, the wheel zooms, F frames the selection.
+  // The camera: a middle drag turns around the site (a left drag on empty ground does too), the wheel zooms.
   const box = (await page.locator('canvas[data-mode="orbit"]').boundingBox())!
   const first = await outlineCentre(page)
   await page.mouse.move(box.x + box.width / 2, box.y + 12)
-  await page.mouse.down()
+  await page.mouse.down({ button: 'middle' })
   await page.mouse.move(box.x + box.width / 2 + 160, box.y + 20, { steps: 6 })
-  await page.mouse.up()
+  await page.mouse.up({ button: 'middle' })
   const turned = await outlineCentre(page)
   expect(Math.hypot(turned[0] - first[0], turned[1] - first[1])).toBeGreaterThan(10)
-  await expect(room.locator('[data-item="bar"][aria-selected="true"]')).toHaveCount(1)   // a drag on nothing keeps the selection
+  await expect(room.locator('[data-item="bar"][aria-selected="true"]')).toHaveCount(1)   // turning the camera keeps the selection
   // the wheel zooms toward the pointer
   const w0 = (await page.locator('[data-set-outline]').boundingBox())!.width
   await page.mouse.move(...turned)
@@ -115,4 +115,46 @@ test('Orbit: pick, move with a preview, one undo; turn; the camera', async ({ pa
   // Back to the plan: the plan view takes over the same set.
   await room.getByRole('radio', { name: 'Plan' }).click()
   await expect(page.locator('canvas[data-set-viewport][data-mode="plan"]')).toBeVisible()
+})
+
+test('Plan: a box selects what it holds; a Kit tile dragged onto the ground is placed there', async ({ page }) => {
+  await page.goto('/')
+  await page.waitForFunction(() => !!window.__seed, null, { timeout: 30_000 })
+  await page.evaluate(() => window.__seed.canvas())
+  await page.evaluate(() => window.__pt.ui.update((u: { configChoice: string }) => { u.configChoice = 'allon' }, 'e2e'))
+  const { setId } = await page.evaluate(() => window.__seed.set({ open: true }))
+  const room = page.locator('[data-set-room]')
+  await expect(room.locator('[data-item="bar"]')).toBeVisible({ timeout: 20_000 })
+  const view = page.locator('canvas[data-set-viewport][data-mode="plan"]')
+  const box = (await view.boundingBox())!
+
+  // Select tool (Q): a box over the whole view selects every item in it; Esc clears.
+  await page.keyboard.press('q')
+  await page.mouse.move(box.x + 4, box.y + 4)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 })
+  await expect(page.locator('[data-set-band]')).toHaveCount(1)
+  await page.mouse.move(box.x + box.width - 4, box.y + box.height - 4, { steps: 4 })
+  await page.mouse.up()
+  await expect(page.locator('[data-set-band]')).toHaveCount(0)
+  await expect.poll(() => room.locator('[data-item][aria-selected="true"]').count()).toBeGreaterThan(10)
+  await shots(page, 'set-plan-boxed')
+  await page.keyboard.press('Escape')
+  await expect(room.locator('[data-item][aria-selected="true"]')).toHaveCount(0)
+
+  // Drag a stage from the Kit to a point on the plan: one new item where it was dropped (snapped to 0.5 m).
+  const count = await page.evaluate((s) => Object.keys((window.__pt.doc.get() as unknown as { sets: Record<string, { items: object }> }).sets[s]!.items).length, setId)
+  await room.getByRole('tab', { name: 'Kit' }).click()
+  await room.locator('[data-kit="stage"]').dragTo(view, { targetPosition: { x: 60, y: 60 } })
+  await expect.poll(() => page.evaluate((s) => Object.keys((window.__pt.doc.get() as unknown as { sets: Record<string, { items: object }> }).sets[s]!.items).length, setId)).toBe(count + 1)
+  const added = await page.evaluate((s) => {
+    const items = (window.__pt.doc.get() as unknown as { sets: Record<string, { items: Record<string, { kind: string; at?: [number, number] }> }> }).sets[s]!.items
+    return Object.values(items).filter((i) => i.kind === 'stage').map((i) => i.at!)
+  }, setId)
+  // the new stage is far up and left of the site's middle (where the view's corner is), on the 0.5 m grid
+  const corner = added.find((a) => a[0] < -60 && a[1] < -40)
+  expect(corner).toBeTruthy()
+  expect(corner!.every((v) => Number.isInteger(v * 2))).toBe(true)
+  await page.keyboard.press('Control+z')
+  await expect.poll(() => page.evaluate((s) => Object.keys((window.__pt.doc.get() as unknown as { sets: Record<string, { items: object }> }).sets[s]!.items).length, setId)).toBe(count)
 })

@@ -130,9 +130,9 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
     const all = ids.every((id) => isPinned(set.items[id]))
     void setPinned(store, set.id, ids, !all)
   }
-  const placeKind = async (kind: string) => {
+  const placeKind = async (kind: string, where?: Vec2) => {
     if (!engine) return
-    const c = view ? view.ground(view_w() / 2, view_h() / 2) : null
+    const c = where ?? (view ? view.ground(view_w() / 2, view_h() / 2) : null)
     const at: Vec2 = c ? [Math.round(c[0] * 2) / 2, Math.round(c[1] * 2) / 2] : [0, 0]
     const id = await addItem(store, set.id, engine.defaults(kind, at))
     if (id) { setSelected([id]); setLeft('items') }
@@ -299,7 +299,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
           <div className="sr-view">
             {engine ? (
               <SetViewport engine={engine} set={set} built={built} state={state} tool={tool} frameReq={frameReq} onView={setView}
-                actions={{ select: (ids, how) => select(ids, how), place, turn, resize }} />
+                actions={{ select: (ids, how) => select(ids, how), place, turn, resize, drop: (kind, at) => void placeKind(kind, at) }} />
             ) : <div className="sv sv-loading" role="status">Loading the set…</div>}
             <div className="sv-chrome">
               {/* The budget is the 3D scene's (ui-spec §2.6): the plan view draws in 2D and has none. */}
@@ -330,7 +330,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
                 <button type="button" className="btn sm primary" onClick={() => { setLeft('kit'); setLeftOpen(true) }}>Open the Kit</button>
               </div>
             )}
-            <div className="sv-hints" aria-hidden="true">{mode === 'orbit' ? 'Drag the ground to turn · ' : ''}Drag to move · Wheel zoom · Right-drag pan · <kbd>F</kbd> frame · <kbd>W</kbd> move · <kbd>E</kbd> turn · <kbd>R</kbd> size · <kbd>P</kbd> pin</div>
+            <div className="sv-hints" aria-hidden="true">{mode === 'orbit' ? 'Drag the ground or middle-drag to turn · ' : ''}Drag to move · Wheel zoom · Right-drag pan · <kbd>F</kbd> frame · <kbd>W</kbd> move · <kbd>E</kbd> turn · <kbd>R</kbd> size · <kbd>P</kbd> pin</div>
             {shotsUi.overlay}
             <div className="sr-live sr-only" role="status" aria-live="polite">{announce}{built ? ` · ${counts.errors} errors, ${counts.warnings} warnings` : ''}</div>
           </div>

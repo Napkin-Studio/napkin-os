@@ -239,3 +239,5 @@ textarea.si-text { height: auto; padding: 6px 8px; resize: vertical; }
 .sv-handle { fill: none; stroke: var(--ag-act); stroke-width: 2; stroke-dasharray: 5 4; opacity: 0.85; }
 .sv-handle.rotate { stroke-dasharray: none; }
 .sv-knob { fill: var(--card); stroke: var(--ag-act); stroke-width: 1.5; }
+.sv-band { fill: color-mix(in srgb, var(--ag-act) 10%, transparent); stroke: var(--ag-act); stroke-width: 1; stroke-dasharray: 4 3; }
+.sv-sel.drop { stroke-dasharray: 5 3; }
