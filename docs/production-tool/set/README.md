@@ -6,10 +6,11 @@ crowds and cameras. A person moves and pins what matters. The engine checks the 
 that would move a pinned item. Brand art goes onto named surfaces. Saved cameras make stills for the Storyboard,
 and camera moves make guide clips that Runway restyles into a video.
 
-**Status: design for approval.** Nothing here is production code. The engine in `prototype/` is a three.js
-proof of concept that went through eight independent red-team rounds and nine fix cycles. The plan and the
-feature records (`features/set-*.clan`, `features/media-licence-tier.clan`) are `exploring`: they wait on the
-owner's approval (CLAUDE.md, workflow step 3). No feature has been built.
+**Status (2026-12-19): building.** The owner approved the critical path (set-contracts, set-engine, set-node,
+set-plan-relay, set-agent, set-views) and answered O1-O15. Each record is built on its own `feat/<slug>` branch,
+and `feat/set-agent` carries them all for UAT. No PR until the owner has tried it on UAT. Start with
+[`HANDOFF.md`](HANDOFF.md): what we set out to build, the decisions, the branches, the tests and what comes next.
+The prototype in `prototype/` is the reference the port is held to.
 
 ![Feature overview](docs/set-features-overview.png)
 
@@ -17,6 +18,7 @@ owner's approval (CLAUDE.md, workflow step 3). No feature has been built.
 
 | Read | For |
 |---|---|
+| [`HANDOFF.md`](HANDOFF.md) | Where the build stands: branches, tests, UAT, what waits on the owner, next steps |
 | [`PLAN.md`](PLAN.md) | The final plan: ten decisions, build order, acceptance bars, test status, risks, owner questions |
 | [`docs/engine-section.md`](docs/engine-section.md) | Appendix A: what the test cycles proved and the architecture that survived |
 | [`docs/integration-plan.md`](docs/integration-plan.md) | Appendix B: every napkin-os file the node touches, data shape, relay, CI, licences, rework risks |
