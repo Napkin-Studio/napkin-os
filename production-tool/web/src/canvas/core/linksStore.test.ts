@@ -27,6 +27,7 @@ const ENDS: { end: LinkEnd; doc: string[]; purpose?: string }[] = [
   { end: { kind: 'picture', role: 'product' }, doc: ['ref', 'key'] },
   { end: { kind: 'drawing' }, doc: ['ref'] },
   { end: { kind: 'generated' }, doc: ['frame'] },
+  { end: { kind: 'set' }, doc: ['set'] },
 ]
 
 /** A link's role as the document writes it: a reference's own role for the rules' `reference`. */

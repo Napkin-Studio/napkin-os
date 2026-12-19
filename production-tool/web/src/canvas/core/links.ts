@@ -14,6 +14,8 @@ export type LinkRole =
   | 'master' | 'frame' | 'layout' | 'made_from' | 'note_on_shot' | 'brief'
   /** A media file's uses (features/pt-media-inputs.clan). */
   | 'motion' | 'voice' | 'track'
+  /** A Set's link into the storyboard or shot it was made for (features/set-contracts.clan). */
+  | 'made_for'
 
 /** One end of a link: a kind, a board's purpose ('brand'), or a reference's role ('product', 'key_visual'). */
 export interface LinkEnd {
@@ -194,6 +196,28 @@ export const LINK_TABLE: readonly LinkRow[] = [
     effect: 'Speak in this voice.',
     sources: [{ kind: 'media', mediaKind: 'audio' }], targets: [{ kind: 'video' }, { kind: 'shot' }],
     roles: ['voice'], limit: 'one-per-target',
+  },
+  // A Set (features/set-contracts.clan, contracts item 44): pictures in any role (a site map, artwork for its surfaces, …)
+  // and one Brand Clan feed it; it feeds the storyboards and shots it was made for, its views going as layout pictures.
+  {
+    fromTo: 'Reference → Set', roleLabel: 'its role (`site_map`, `artwork`, `location`, …)', allowed: 'Many',
+    effect: 'The Set agent lays the set out from a site map and puts artwork on its surfaces as it is.',
+    sources: [{ kind: 'picture' }], targets: [{ kind: 'set' }], roles: ['reference'], limit: 'many',
+  },
+  {
+    fromTo: 'Brand Clan → Set', roleLabel: '`brand`', allowed: 'One Brand Clan per set',
+    effect: 'Its colours and rules go with the Set agent\'s jobs.',
+    sources: [{ kind: 'brand_clan' }], targets: [{ kind: 'set' }], roles: ['brand'], limit: 'one-per-target',
+  },
+  {
+    fromTo: 'Set → Storyboard', roleLabel: '`made_for`', allowed: 'One link per set and storyboard',
+    effect: 'Its camera views go to the storyboard\'s frame jobs as layout pictures.',
+    sources: [{ kind: 'set' }], targets: [{ kind: 'storyboard' }], roles: ['made_for'], limit: 'one-per-source',
+  },
+  {
+    fromTo: 'Set → Shot', roleLabel: '`made_for`', allowed: 'One set per shot',
+    effect: 'Its view for that shot goes to the shot\'s frame job as a layout picture.',
+    sources: [{ kind: 'set' }], targets: [{ kind: 'shot' }], roles: ['made_for'], limit: 'one-per-target',
   },
 ]
 
