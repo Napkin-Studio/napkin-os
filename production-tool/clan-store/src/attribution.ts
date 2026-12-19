@@ -48,12 +48,13 @@ export interface SeenCard {
 }
 
 export const TERMINAL = new Set(['completed', 'failed', 'cancelled'])
-export const CREW = ['dex', 'skye', 'wren', 'rhea', 'edie', 'ellis', 'jude'] as const
+export const CREW = ['dex', 'skye', 'wren', 'rhea', 'edie', 'ellis', 'jude', 'set'] as const
 
 /** The collab.md verb a job's landing records, by op. */
 export function opVerb(op: string): string {
   switch (op) {
-    case 'shot_list': return 'plan'
+    // The Set agent plans a set's layout (features/set-contracts.clan).
+    case 'shot_list': case 'set_plan': return 'plan'
     case 'write': return 'write'
     // Rhea splits a picture into layers (features/delayering.clan): a retouch, like a cut-out.
     case 'cutout': case 'upscale': case 'region_edit': case 'delayer': return 'retouch'
@@ -72,6 +73,8 @@ export function crewFor(op: string): (typeof CREW)[number] {
     case 'cutout': case 'upscale': case 'region_edit': case 'delayer': return 'rhea'
     case 'clip_patch': case 'stitch': case 'cutdown': return 'edie'
     case 'read': return 'ellis'
+    // The Set agent, a new cast member (features/set-contracts.clan, owner O5).
+    case 'set_plan': return 'set'
     default: return 'wren'
   }
 }

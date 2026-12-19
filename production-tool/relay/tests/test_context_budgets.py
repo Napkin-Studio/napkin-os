@@ -45,9 +45,9 @@ def _sent(wire) -> dict:
 
 def test_the_budgets_come_from_common_op_reads():
     want_brief = {"write": 3200, "shot_list": 3200, "cutdown": 1600, "generate": 800, "frame": 1200, "clip": 1000,
-                  "frame_edit": 600, "clip_edit": 500, "region_edit": 400, "clip_patch": 400, "resize": 3200, "edit_plan": 300}
+                  "frame_edit": 600, "clip_edit": 500, "region_edit": 400, "clip_patch": 400, "resize": 3200, "edit_plan": 300, "set_plan": 1600}
     want_context = {"write": 4000, "shot_list": 4000, "generate": 2400, "frame": 2400, "clip": 1600, "frame_edit": 1200,
-                    "region_edit": 1200, "cutdown": 1200, "clip_edit": 800, "clip_patch": 400, "resize": 2400, "edit_plan": 1600}
+                    "region_edit": 1200, "cutdown": 1200, "clip_edit": 800, "clip_patch": 400, "resize": 2400, "edit_plan": 1600, "set_plan": 2400}
     assert {op: b[0] for op, b in briefs.BUDGET.items()} == want_brief
     assert {op: c[0] for op, c in job_context.BUDGET.items()} == want_context
     assert briefs.PAINTS == {*PAINT, "edit_plan"}

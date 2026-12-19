@@ -1,0 +1,16 @@
+{
+  "contractVersion": "3",
+  "jobId": "job_01K7S00000000000000000SP01",
+  "op": "set_plan",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "nonce": "n_setplan01",
+  "purpose": "set_plan",
+  "node": {
+    "kind": "set",
+    "id": "set_01K7S00000000000000000ST01"
+  },
+  "parentIds": [],
+  "input": {
+    "text": "hi"
+  }
+}

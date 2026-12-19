@@ -409,6 +409,60 @@
       "to": "media",
       "role": "input",
       "ok": false
+    },
+    {
+      "from": "ref",
+      "to": "set",
+      "role": "site_map",
+      "ok": true
+    },
+    {
+      "from": "ref",
+      "to": "set",
+      "role": "artwork",
+      "ok": true
+    },
+    {
+      "from": "ref",
+      "to": "storyboard",
+      "role": "artwork",
+      "ok": true
+    },
+    {
+      "from": "key",
+      "to": "set",
+      "role": "character",
+      "ok": true
+    },
+    {
+      "from": "brand_clan",
+      "to": "set",
+      "role": "brand",
+      "ok": true
+    },
+    {
+      "from": "set",
+      "to": "storyboard",
+      "role": "made_for",
+      "ok": true
+    },
+    {
+      "from": "set",
+      "to": "shot",
+      "role": "made_for",
+      "ok": true
+    },
+    {
+      "from": "set",
+      "to": "video",
+      "role": "made_for",
+      "ok": false
+    },
+    {
+      "from": "script",
+      "to": "set",
+      "role": "drives",
+      "ok": false
     }
   ]
 }
