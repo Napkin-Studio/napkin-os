@@ -110,7 +110,8 @@ export function planGraph(selection: { elements: readonly ElementLike[]; selecte
     const e = live.get(id)
     if (!e) continue
     const kind = classify(e)
-    if (kind === 'provenance' || kind === 'pin') continue
+    // A Set card (features/set-node.clan) is no drawing: its stills reach a job as refs, never its card as strokes.
+    if (kind === 'provenance' || kind === 'pin' || kind === 'set') continue
     if (kind === 'sketch') {
       addSketch(e)
       continue

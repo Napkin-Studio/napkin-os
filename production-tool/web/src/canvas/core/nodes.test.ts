@@ -101,6 +101,11 @@ describe('classify', () => {
     expect(classify({ id: 'c', type: 'rectangle', customData: { kind: 'script', id: 'x' } })).toBe('unknown')
   })
 
+  it('reads a Set card (features/set-node.clan): a rectangle tagged set; any other element with the tag is unknown', () => {
+    expect(classify({ id: 's', type: 'rectangle', customData: { kind: 'set', id: 'set_1' } })).toBe('set')
+    expect(classify({ id: 't', type: 'image', customData: { kind: 'set', id: 'set_1' } })).toBe('unknown')
+  })
+
   it('the known divergence: a rectangle with an unknown or v3 tag is unknown here, a stroke to planSelection, not a drawing to isUserDrawing', () => {
     // planSelection's side is pinned in plan.test.ts; this is classify's and isUserDrawing's.
     for (const kind of ['mystery', 'board']) {

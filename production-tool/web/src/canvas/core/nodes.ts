@@ -101,15 +101,16 @@ export const GENERATING_KINDS: readonly NodeKind[] = NODE_REGISTRY.filter((e) =>
  * note (loose text); an untagged stroke or shape is a 'stroke' (the person's
  * own marks, not yet a node). Groups are found by groupOf, not here.
  */
-export type Classified = 'picture' | 'drawing' | 'generated' | 'note' | 'sketch' | SystemKind | 'stroke' | 'unknown'
+export type Classified = 'picture' | 'drawing' | 'generated' | 'note' | 'sketch' | 'set' | SystemKind | 'stroke' | 'unknown'
 
 function tagOf(el: ElementLike): string | undefined {
   const c = el.customData as { kind?: unknown } | undefined
   return c && typeof c === 'object' && 'kind' in c && typeof c.kind === 'string' ? c.kind : undefined
 }
 
-/** The v3 tags this build reads: the sketch area (features/frame-aspect.clan). The others wait for canvas-nodes. */
-const LIVE_V3_TAGS: readonly string[] = ['sketch']
+/** The v3 tags this build reads: the sketch area (features/frame-aspect.clan) and the Set card (features/set-node.clan;
+ *  only flags.set makes one, and only SetLayer draws it). The others wait for canvas-nodes. */
+const LIVE_V3_TAGS: readonly string[] = ['sketch', 'set']
 const LIVE_TAGS = new Map(NODE_REGISTRY.filter((e) => e.tag && (e.tagStatus === 'v2' || LIVE_V3_TAGS.includes(e.tag))).map((e) => [e.tag!, e.kind]))
 
 export function classify(el: ElementLike): Classified {
@@ -122,6 +123,8 @@ export function classify(el: ElementLike): Classified {
     if (kind === 'note' && el.type !== 'text') return 'unknown'
     // A sketch area is a rectangle (adapter sketchArea).
     if (kind === 'sketch' && el.type !== 'rectangle') return 'unknown'
+    // A Set card is a rectangle (set/canvas.ts placeSet). It is no picture input: a selection plan passes it by.
+    if (kind === 'set' && el.type !== 'rectangle') return 'unknown'
     return kind as Classified
   }
   if (el.type === 'text') return 'note'
