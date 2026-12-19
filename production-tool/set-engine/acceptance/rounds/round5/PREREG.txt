@@ -1,0 +1,6 @@
+redteam5 pre-registration
+timestamp_utc: 2026-12-18T01:51:35Z
+fa6ebda34afe7c8f4f183dc5fcd66565fb37281eb6a6a4ce00856d6e9fc08689  spec.md
+e9e42bf76cd9e6d0c751d20d17d7227f30733969f31b2d0fec5658655a2ad5cc  scenarios.cjs
+engine_hash_at_start: da496fce1b6ca3c26ecfdeb660b33a95b0527c84f38d167ce889b8ae3a5a777f
+Nothing had been run against the engine when these hashes were taken.

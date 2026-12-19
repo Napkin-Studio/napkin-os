@@ -12,6 +12,7 @@ import corpus from '../golden/corpus.json'
 import * as GEN from '../fuzz/gen.js'
 import { digest, hashOf, issueLine, shortDigest } from './digest'
 import { artCalls } from './protoAtlas'
+import { buildPrompt } from '../../src/export/prompt'
 
 describe('festival plans, as the prototype built them', () => {
   for (const k of ['v1', 'v2'] as const) {
@@ -24,6 +25,7 @@ describe('festival plans, as the prototype built them', () => {
       expect(d.cams).toEqual(g.digest.cams)
       expect(artCalls(C)).toEqual(g.art)
       expect(d).toEqual(g.digest)
+      expect([buildPrompt(C, g.plan), buildPrompt(C, g.plan, { maxChars: 600, style: 'night, neon' })]).toEqual(g.prompts)
     })
   }
 })
@@ -50,6 +52,7 @@ describe('fuzz corpus, as the prototype built it', () => {
       const C = compile(structuredClone(p), { art: true })
       expect(shortDigest(C)).toEqual(row.digest)
       expect(hashOf(artCalls(C))).toBe(row.artHash)
+      expect(hashOf(buildPrompt(C, p, { maxChars: 900 }))).toBe(row.promptHash)
       if (row.proposal) {
         const r = applyProposal(structuredClone(p), GEN.proposal(p, row.seed))
         expect({ applied: r.applied, issues: r.issues.map(issueLine), planHash: hashOf(r.plan) }).toEqual(row.proposal)

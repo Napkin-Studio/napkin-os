@@ -40,8 +40,8 @@ export interface TextSpec {
 }
 export interface ImageOpts { fit?: string; safe?: number; key?: string; owner?: string; bg?: string; item?: string }
 export type ArtRequest =
-  | { n: number; kind: 'text'; id: string; w: number; h: number; spec: TextSpec; draws: boolean }
-  | { n: number; kind: 'image'; id: string; w: number; h: number; key: string; opts: ImageOpts; draws: true }
+  | { n: number; kind: 'text'; id: string; w: number; h: number; spec: TextSpec; draws: boolean; ref: ArtRef | null }
+  | { n: number; kind: 'image'; id: string; w: number; h: number; key: string; opts: ImageOpts; draws: true; ref: ArtRef }
 
 const GSEG = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter() : null
 export const graphemes = (s: string): string[] => GSEG ? [...GSEG.segment(s)].map((x) => x.segment) : [...s]
@@ -59,14 +59,14 @@ export class ArtRequests {
   list: ArtRequest[] = []
   /** A text sign: its handle, or null when the sign draws nothing (the request is still made, so the atlas says so). */
   text(id: string, w: number, h: number, spec: TextSpec): ArtRef | null {
-    const n = this.list.length, draws = textDraws(spec)
-    this.list.push({ n, kind: 'text', id, w, h, spec, draws })
-    return draws ? { req: n } : null
+    const n = this.list.length, draws = textDraws(spec), ref = draws ? { req: n } : null
+    this.list.push({ n, kind: 'text', id, w, h, spec, draws, ref })
+    return ref
   }
   /** A picture (its key in the images map) on a w × h metre surface. */
   image(id: string, key: string, w: number, h: number, opts: ImageOpts): ArtRef {
-    const n = this.list.length
-    this.list.push({ n, kind: 'image', id, w, h, key, opts, draws: true })
-    return { req: n }
+    const n = this.list.length, ref = { req: n }
+    this.list.push({ n, kind: 'image', id, w, h, key, opts, draws: true, ref })
+    return ref
   }
 }

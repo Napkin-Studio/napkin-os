@@ -11,7 +11,7 @@
 //     the build's state from one context object.
 import { ArtRequests } from '../art/requests'
 import type { ArtRequest } from '../art/requests'
-import { resolveArt } from '../art/resolve'
+import { resolveArtSteps } from '../art/resolve'
 import type { Atlas } from '../art/atlas'
 import * as K from '../kit'
 import { Parts, PartError } from '../kit/parts'
@@ -52,6 +52,9 @@ export interface CompileOptions {
   checks?: boolean
   /** Told the stage the build is in (for profiling). */
   trace?: (stage: string) => void
+  /** compileAsync only: every compile step over 8 ms is pushed here as [ms, stage] (the prototype's
+   *  globalThis.__compileProf, which the acceptance rounds read through the harness). */
+  prof?: [number, string | undefined][] | null
   /** compileAsync: true once a newer build has started; the compile then stops at its next slice and returns null. */
   stale?: () => boolean
 }
@@ -78,9 +81,10 @@ export interface Compiled {
 export function compile(plan: Json, opts?: CompileOptions): Compiled { const g = compileSteps(plan, opts); let r; while (!(r = g.next()).done); return r.value }
 /** opts.stale(): true once a newer build has started; the compile then stops at its next slice and returns null. */
 export async function compileAsync(plan: Json, opts: CompileOptions = {}, sliceMs = 8): Promise<Compiled | null> {
-  const g = compileSteps(plan, opts); let r, t = performance.now()
+  const prof = opts.prof; let stageNow: string | undefined
+  const g = compileSteps(plan, prof ? { ...opts, trace: (s) => { stageNow = s; opts.trace?.(s) } } : opts); let r, t = performance.now()
   for (;;) {
-    r = g.next()
+    const a = prof ? performance.now() : 0; r = g.next(); if (prof) { const ms = performance.now() - a; if (ms > 8) prof.push([Math.round(ms), stageNow]) }
     if (r.done) break
     if (performance.now() - t > sliceMs) { await yieldToMain(); t = performance.now(); if (opts.stale?.()) { g.return(null as unknown as Compiled); return null } }
   }
@@ -361,7 +365,7 @@ export function* compileSteps(plan0: Json, { atlas = null, art: wantArt = false,
   // the art: drawn now into the atlas given (the prototype's way), or left to art/resolve.ts as requests
   if (atlas && arts) {
     yield; stage('checks: art issues')
-    for (const a of resolveArt(arts.list, atlas, images, issues)) issues.push(a)
+    for (const a of yield* resolveArtSteps(arts.list, atlas, images, issues)) issues.push(a)
   }
   for (let k = 0; k < issues.length; k++) { if ((k & 1023) === 1023) yield; const i = issues[k]; i.msg = cleanText(i.msg); if (i.fix) i.fix = cleanText(i.fix); i.id = String(i.id); if (i.ids) i.ids = i.ids.map((x) => String(x)) }   // ids are data: exactly as written
   return { parts: P, items, paths, spots, spotsOf, issues, cams, site, trees: treeList, solids: solids0, plan, ms: performance.now() - T0, art: arts?.list ?? [], form: V.form }
