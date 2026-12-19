@@ -101,6 +101,43 @@ test('B5: the same document and camera give the same pixels, whatever was shot b
   expect(r.tall).toEqual([900, 1600])
 })
 
+test("the atlas draws its text in the repo's Geist and Geist Mono, not the fallback", async ({ page }) => {
+  // no Google Fonts (blocked, offline): the page's link would otherwise supply a Geist of its own
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, (route) => route.abort())
+  await canvasWithSets(page)
+  const { setId } = await page.evaluate(() => window.__seed.set())
+  const r = await page.evaluate(async (sid) => {
+    const studio = await import('/src/set/views/studio.ts' as string)
+    const plan = await import('/src/set/views/plan.ts' as string)
+    const fonts = await import('/src/set/views/fonts.ts' as string)
+    const a = new studio.Studio()
+    const built = await a.prepare(plan.studioPlan(window.__pt.doc.get().sets[sid]), {}, 'k')
+    // the atlas the stills were drawn from, and what its text measures there
+    const atlas = (a as unknown as { view: { last: { atlas: { canvases: Array<HTMLCanvasElement | OffscreenCanvas>; byId: Map<string, { r: { text: string } }> } } } }).view.last.atlas
+    const c = atlas.canvases[0]!.getContext('2d') as CanvasRenderingContext2D
+    const sample = [...atlas.byId.values()].map((v) => v.r.text).find((t) => t && t.length > 3) ?? 'MAIN STAGE'
+    const width = (font: string) => { c.font = font; return c.measureText(sample).width }
+    // the repo's files under names nothing else uses: what Geist must measure
+    const ref = [new FontFace('GeistRef', `url("${fonts.GEIST_URL}")`, { weight: '100 900' }), new FontFace('GeistMonoRef', `url("${fonts.GEIST_MONO_URL}")`, { weight: '100 900' })]
+    for (const f of ref) document.fonts.add(await f.load())
+    const out = {
+      ok: built.ok, sample, signs: atlas.byId.size,
+      geist: width('700 100px Geist'), geistRef: width('700 100px GeistRef'),
+      mono: width('600 100px "Geist Mono"'), monoRef: width('600 100px GeistMonoRef'),
+      sans: width('700 100px sans-serif'), serif: width('700 100px serif'), monoFallback: width('600 100px monospace'),
+    }
+    a.dispose()
+    return out
+  }, setId)
+  expect(r.ok).toBe(true)
+  expect(r.signs).toBeGreaterThan(0)
+  expect(r.geist).toBe(r.geistRef)
+  expect(r.mono).toBe(r.monoRef)
+  expect(r.geist).not.toBe(r.sans)
+  expect(r.geist).not.toBe(r.serif)
+  expect(r.mono).not.toBe(r.monoFallback)
+})
+
 test('Shots: save a camera (C), send the views, find them linked on the storyboard', async ({ page }) => {
   await canvasWithSets(page)
   await addStoryboard(page)

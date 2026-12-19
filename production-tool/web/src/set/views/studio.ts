@@ -9,6 +9,7 @@
 // every use goes through one queue, so a look-through preview and a send never draw over each other.
 
 import { SetView } from '../../../../set-engine/src/view/SetView'
+import { GEIST_URL, setFonts } from './fonts'
 import { STILL_LONG, stillSize } from './shots'
 
 /** The moment a still is taken: the engine's shot defaults (SetView.shoot), fixed so a still never depends on a clock. */
@@ -54,8 +55,12 @@ export class Studio {
   prepare(plan: unknown, images: Record<string, Blob>, key: string): Promise<Prepared> {
     return this.serial(async () => {
       if (this.disposed) return { ok: false, why: 'The studio was closed.', issues: 0 }
+      // The atlas draws its text in whatever is loaded when it runs: wait for the Set's fonts. Built without them (the
+      // file failed), the key says so, and the next prepare that has them builds again.
+      const fonts = await setFonts()
+      key = fonts ? key : `${key}#fallback`
       if (key === this.key && this.view.last) return { ok: true, issues: 0 }
-      await fontsReady()
+      if (fonts) await cmapOnce()
       const r = await this.view.run(plan as never, { images })
       if (r.failed) { this.key = null; return { ok: false, why: r.issues[0]?.msg ?? 'The set could not be built.', issues: r.issues.length } }
       if (r.superseded) return { ok: false, why: 'A newer build took over.', issues: 0 }
@@ -132,8 +137,11 @@ export class Studio {
 }
 
 /** The set's art draws in Geist when the page has it (best effort: without it the canvas's fallback font draws). */
-async function fontsReady() {
-  try { await Promise.all([document.fonts?.load('700 40px Geist'), document.fonts?.load('600 20px "Geist Mono"')]) } catch { /* no font API */ }
+/** Geist's character table, so the atlas's font_missing check reads the font itself, not the pixels (as the harness). */
+let cmap: Promise<void> | null = null
+function cmapOnce(): Promise<void> {
+  cmap ??= SetView.loadCmap('Geist', GEIST_URL).catch(() => { cmap = null })
+  return cmap
 }
 
 let one: Studio | null = null
