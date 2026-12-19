@@ -372,7 +372,7 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
     const kind = (e.customData as { kind?: string } | undefined)?.kind
     const m = mediaOfElement(e)
     if (m) return `${services.doc.get().media?.[m]?.kind ?? 'media'} file`
-    return c ? WORD[c.kind] : briefOfElement(e) ? 'brief' : kind === 'format_set' ? 'sizes' : kind === 'board' ? 'board' : e.type === 'image' ? 'picture' : e.type === 'text' ? 'text' : 'sketch area'
+    return c ? WORD[c.kind] : briefOfElement(e) ? 'brief' : kind === 'format_set' ? 'sizes' : kind === 'set' ? 'set' : kind === 'board' ? 'board' : e.type === 'image' ? 'picture' : e.type === 'text' ? 'text' : 'sketch area'
   }
 
   const selectedAtPress = useRef<readonly string[]>([])
