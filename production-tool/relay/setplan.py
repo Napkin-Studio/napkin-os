@@ -500,15 +500,6 @@ def route(inp: dict, director: dict | None, defaults: tuple[str, str, str] | Non
     return {"model": d.get("setPlanModel") or model, "effort": effort}
 
 
-# The brief and context budgets: the contract's own row for set_plan when it has one, else the shot list's (a planning
-# step that reads the same parts).
-READS_FALLBACK = "shot_list"
-
-
-def _reads_op(table) -> str:
-    return PURPOSE if PURPOSE in table else READS_FALLBACK
-
-
 def payload(req: dict, fetch=None) -> tuple[dict, list[dict]]:
     """What Claude reads for one call, and the pictures attached (the marked views first, then the linked pictures)."""
     inp = req["input"]
@@ -538,10 +529,10 @@ def payload(req: dict, fetch=None) -> tuple[dict, list[dict]]:
         out["views"] = views
     if refs:
         out["pictures"] = refs
-    briefed = briefs.for_op(_reads_op(briefs.BUDGET), {"brief": inp.get("brief")} if inp.get("brief") else {})
+    briefed = briefs.for_op(PURPOSE, {"brief": inp.get("brief")} if inp.get("brief") else {})
     if briefed.get("brief"):
         out["brief"] = briefed["brief"]
-    ctx = job_context.for_op(_reads_op(job_context.BUDGET), {"context": inp.get("context")} if inp.get("context") else {})
+    ctx = job_context.for_op(PURPOSE, {"context": inp.get("context")} if inp.get("context") else {})
     if ctx.get("context"):
         out["context"] = ctx["context"]
     return out, images

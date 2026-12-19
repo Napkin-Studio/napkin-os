@@ -379,13 +379,13 @@ def test_set_plan_is_an_internal_op_on_the_text_quota():
     assert "set_plan" in service.INTERNAL_OPS and "set_plan" in service.BUILT_OPS
     assert "set_plan" not in service.NO_DIRECTOR_OPS
     assert service.QUOTA_CLASS["set_plan"] == "text"
-    assert service.crew_for("set_plan") == service.SET_CREW
+    assert service.crew_for("set_plan") == "set"
 
 
 def test_with_no_model_the_relay_answers_the_example_proposal_by_the_rules():
     h, tok = harness()
     job = post(h, tok, set_request())
-    assert job["state"] == "completed" and job["quotaClass"] == "text" and job["crew"] == service.SET_CREW
+    assert job["state"] == "completed" and job["quotaClass"] == "text" and job["crew"] == "set"
     assert job["setPlan"]["by"] == "rules" and job["setPlan"]["proposal"]["set"] == PROPOSAL["set"]
     assert job["setPlan"]["proposal"]["base_version"] == 3
     assert job["cost"]["reserved"] == 0 and not job["cost"].get("agentUsd")
@@ -411,7 +411,7 @@ def test_a_set_plan_without_its_input_is_refused():
     h, tok = harness()
     body = set_request()
     body["input"]["setPlan"]["step"] = "change"
-    body["input"]["setPlan"]["words"] = ""
+    body["input"]["setPlan"].pop("words", None)
     out = post(h, tok, body, expect=400)
     assert out["error"]["code"] == "invalid_input" and "Say what to change" in out["error"]["message"]
 

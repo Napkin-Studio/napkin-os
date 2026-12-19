@@ -266,17 +266,13 @@ def free_request(req: dict) -> bool:
 free_resize = free_request  # the name the size steps knew it by
 
 
-# The Set agent signs its proposals (owner O5, 2026-12-19): crewId "set" once the contract has it, else the default crew.
-SET_CREW = "set" if "set" in _COMMON["crewId"]["enum"] else "wren"
-
-
 def crew_for(op: str, inp: dict | None = None) -> str:
     """Who works an op (ui-behaviour 5.1; clan-store's attribution.crewFor). A picture check is Dex's."""
     if op == "frame" and (inp or {}).get("check"):
         return "dex"
     return {"shot_list": "dex", "frame_edit": "dex", "write": "skye", "cutout": "rhea", "upscale": "rhea",
             "region_edit": "rhea", "clip_patch": "edie", "stitch": "edie", "cutdown": "edie", "read": "ellis",
-            "delayer": "rhea", "set_plan": SET_CREW}.get(op, "wren")
+            "delayer": "rhea", "set_plan": "set"}.get(op, "wren")
 
 
 def auto_eligible(op: str, inp: dict) -> bool:
