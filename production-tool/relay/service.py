@@ -56,6 +56,7 @@ import connected
 import cutdowns
 import delayer
 import docread
+import setplan
 import mediaread
 import media_send
 from cards import CARD_MODEL
@@ -135,6 +136,7 @@ BUDGET_USED = "The generation budget is used up."
 CLAUDE_OFF_PLAN = "Dex plans shots with Claude, which your agency has turned off."
 CLAUDE_OFF_WRITE = "Skye writes with Claude, which your agency has turned off."
 CLAUDE_OFF_READ = "Nell reads files with Claude, which your agency has turned off."
+CLAUDE_OFF_SET = "The Set agent plans with Claude, which your agency has turned off."
 # Auto (features/claude-layer.clan): the ops where Dex may pick the model, and what History says when the month's limit left
 # room for the routed model only.
 AUTO_OPS = ("generate", "frame", "region_edit", "clip")
@@ -145,8 +147,9 @@ CONTRACT = _COMMON["contractVersion"]["const"]  # "3"
 STALE_BUILD = "This build reads contract 3; reload the page."
 # Each op's daily quota class (common opQuotaClass).
 QUOTA_CLASS = dict(_COMMON["opQuotaClass"]["const"])
-# No provider: the director, the stitch Lambda, Skye (writer.py) or Nell reading a document (docread.py).
-INTERNAL_OPS = {"shot_list", "stitch", "write", "read"}
+# No provider: the director, the stitch Lambda, Skye (writer.py), Nell reading a document (docread.py) or the Set agent
+# proposing changes to a set (setplan.py; features/set-plan-relay.clan).
+INTERNAL_OPS = {"shot_list", "stitch", "write", "read", "set_plan"}
 # The start of the request a job is being worked in (features/claude-layer.clan): every POST /jobs runs in one Lambda, so
 # each Claude step gets what is left of the request's room (REQUEST_ROOM, else director.ROOM_S). None: no request clock.
 REQUEST_T0: contextvars.ContextVar[float | None] = contextvars.ContextVar("relay_request_t0", default=None)
@@ -211,7 +214,7 @@ def words_for_remove(inp: dict) -> dict:
 
 
 BUILT_OPS = {"generate", "view", "shot_list", "frame", "region_edit", "frame_edit", "clip", "clip_edit", "clip_patch",
-             "stitch", "write", "upscale", "resize", "cutdown", "read", "delayer"}
+             "stitch", "write", "upscale", "resize", "cutdown", "read", "delayer", "set_plan"}
 # cutout (Remove background) is not built: the editor no longer offers it (owner, 2026-10-16). The op stays
 # in the contract for the cut-out jobs older documents hold.
 # Ops whose request shows Dex the pictures it is about (features/claude-layer.clan; a frame_edit and a clip_patch fetch their
@@ -269,7 +272,7 @@ def crew_for(op: str, inp: dict | None = None) -> str:
         return "dex"
     return {"shot_list": "dex", "frame_edit": "dex", "write": "skye", "cutout": "rhea", "upscale": "rhea",
             "region_edit": "rhea", "clip_patch": "edie", "stitch": "edie", "cutdown": "edie", "read": "ellis",
-            "delayer": "rhea"}.get(op, "wren")
+            "delayer": "rhea", "set_plan": "set"}.get(op, "wren")
 
 
 def auto_eligible(op: str, inp: dict) -> bool:
@@ -450,7 +453,8 @@ def public(job: dict) -> dict:
 class Relay:
     def __init__(self, *, store, blobs, registry: Registry, director: Director, config,
                  contracts: Contracts | None = None, clock=time.time, stitch=None, cards=None,
-                 who=identity.who, writer=None, cutter=None, planner=None, stitch_timeout_s: int | None = None):
+                 who=identity.who, writer=None, cutter=None, planner=None, set_planner=None,
+                 stitch_timeout_s: int | None = None):
         """config: () -> config.json dict (cached by the caller); read through runtime.with_defaults, so
         every op is routed and every flag set (features/config-defaults.clan).
         stitch: (payload dict) -> None, starts the stitch Lambda asynchronously.
@@ -467,6 +471,8 @@ class Relay:
         self.cutter = cutter if cutter is not None else cutdowns.make(director)
         # The size planner (sizeplan.py; features/art-director.clan): the same port, or the rules without one.
         self.planner = planner if planner is not None else sizeplan.make(director)
+        # The Set agent (setplan.py; features/set-plan-relay.clan): the same port, or the example festival without one.
+        self.set_planner = set_planner if set_planner is not None else setplan.make(director)
         # The layer bytes a relayout reads, kept while the Lambda is warm (layercompose.AssetCache; owner 2026-12-07).
         self.layer_bytes = layercompose.AssetCache(layercompose.LAYER_CACHE_MB * 1024 * 1024)
         self.config = lambda: with_defaults(config())
@@ -981,6 +987,9 @@ class Relay:
             # A media file is read with Claude off too: an audio file is heard by no model, and a video keeps its
             # stills with no card (features/pt-media-inputs.clan).
             raise ApiError("not_allowed", CLAUDE_OFF_READ)
+        if op == "set_plan" and not allow["claude"]:
+            # A set is planned only by Claude: with Claude off nothing is sent and nothing is spent.
+            raise ApiError("not_allowed", CLAUDE_OFF_SET)
         if op in INTERNAL_OPS or free_resize(req):  # a crop or a layout runs on our server, on no model
             return
         if pick and not self._model_on(pick["provider"], pick["model"], allow):
@@ -1009,6 +1018,8 @@ class Relay:
             off = "Splitting into layers is switched off for now."
         elif op == "read" and inp.get("media") and not flags.get("mediaInputs"):  # features/pt-media-inputs.clan
             off = "Video and audio files are switched off for now."
+        elif op == "set_plan" and not flags.get("set"):  # features/set-plan-relay.clan: off until the owner turns it on
+            off = "Sets are switched off for now."
         elif op in ("clip", "clip_edit") and not flags["video"]:
             off = "Video is switched off for now."
         elif op == "clip_patch" and not flags["clipPatch"]:
@@ -1226,6 +1237,10 @@ class Relay:
             raise ApiError("invalid_input", "A read job says which file to read (input.document or input.media).")
         if op == "read" and req["input"].get("media") and req["input"].get("document"):
             raise ApiError("invalid_input", "A read job reads one file: a document or a media file, not both.")
+        if op == "set_plan":
+            why = setplan.check_input(req["input"])
+            if why:
+                raise ApiError("invalid_input", why)
         if op == "shot_list" and req["input"].get("shotCount") and req["input"].get("targetS"):
             # A count that cannot fit the length is refused before anything runs (features/pt-step-controls.clan).
             misfit = shotfit.refusal(req["input"]["shotCount"], req["input"]["targetS"])
@@ -1700,6 +1715,8 @@ class Relay:
             return self._run_write(job)
         if op == "read":
             return self._run_read(job)
+        if op == "set_plan":
+            return self._run_set_plan(job, cfg)
         if job.get("_free") and op == "region_edit" and job["_req"]["input"].get("editPlan"):
             return self._run_edit_plan(job, cfg)
         if job.get("_free") and op == "frame" and job["_req"]["input"].get("check"):
@@ -2741,6 +2758,68 @@ class Relay:
         block = {"model": model, "promptVersion": version, "output": {"pages": excerpt.get("pages", 0)},
                  "rationale": (out.get("rationale") or "")[:2000], "latencyMs": latency}
         return self._finish(saved, "completed", excerpt=excerpt, director=block, outputs=[], kind="generated", paid=False)
+
+    # ── the Set agent proposes changes to a set (features/set-plan-relay.clan) ──
+    SET_TIMED_OUT = ("The Set agent ran out of time on this step. Ask again, or ask for less at once (one area, or fewer "
+                     "changes).")
+
+    def _run_set_plan(self, job: dict, cfg: dict) -> dict:
+        """op set_plan: one step of one round (setplan.py; Set PLAN D6). Claude, on the director's port, proposes changes
+        to the set the browser sent; the relay settles them to what the set can take (shape only, never a compile: the
+        browser applies, builds and checks) and answers Job.setPlan {proposal, words, by}. One call inside what is left of
+        the request's room; model and effort from config director (setPlanModel, efforts.set_plan / set_fix). No
+        provider, no spend on a maker: Claude's cost is booked on the job, per round (each round is its own job).
+        With no model here, the example festival (PassthroughPlanner), by "rules". Claude off and flags.set off are
+        refused at admission (_check_allowed, _check_flags)."""
+        saved = self._save(job, state="submitting", _queue="r")
+        if saved is None:
+            return self._reload(job)
+        planner = self.set_planner
+        director_cfg = cfg.get("director") or {}
+        if hasattr(planner, "use_config"):
+            planner.use_config(director_cfg)
+        req = {**saved["_req"], "jobId": saved["jobId"]}
+        step = (req["input"].get("setPlan") or {}).get("step")
+        start = self.clock()
+        try:
+            out = dict(call_with(planner.plan, req, self._fetch_ours, room_s=self._room()))
+        except Exception as e:
+            self._agent_spend(saved, getattr(e, "usage", None), getattr(e, "model", None) or getattr(planner, "model", None))
+            kind = getattr(e, "kind", None)
+            jobtrace.trace("director", saved["jobId"], op="set_plan", step=step, model=getattr(e, "model", None),
+                           error=kind or type(e).__name__, latencyMs=int((self.clock() - start) * 1000),
+                           usage=getattr(e, "usage", None))
+            if isinstance(e, TimeoutError) or kind in ("timeout", "truncated"):
+                return self._fail(saved, "timeout", self.SET_TIMED_OUT, retryable=True, paid=False, refund=True)
+            if kind == "refusal":
+                return self._fail(saved, "invalid_input", "The Set agent could not plan this. Change the ask and try again.",
+                                  paid=False, refund=True)
+            if kind == "invalid_output":
+                return self._fail(saved, "internal", "The Set agent's answer could not be read. Ask again.",
+                                  retryable=True, paid=False, refund=True)
+            log.exception("set plan of %s failed", saved["jobId"])
+            return self._fail(saved, "internal", f"The Set agent could not answer ({type(e).__name__}). Ask again.",
+                              retryable=True, paid=False, refund=True)
+        latency = out.pop("_latencyMs", int((self.clock() - start) * 1000))
+        usage = out.pop("_usage", None)
+        model = out.pop("_model", None) or getattr(planner, "model", "unknown")
+        effort = out.pop("_effort", None)
+        self._agent_spend(saved, usage, model)  # this round's cost, on this round's job (owner O12)
+        jobtrace.trace("director", saved["jobId"], op="set_plan", step=step, model=model, effort=effort,
+                       promptVersion=getattr(planner, "prompt_version", None), latencyMs=latency, usage=usage,
+                       dropped=len(out.get("dropped") or []))
+        plan = {"proposal": out["proposal"], "words": out.get("words") or "", "by": getattr(planner, "by", "rules")}
+        errors = self.contracts.errors("relay-api.schema.json#/$defs/Job/properties/setPlan", plan)
+        if errors:
+            return self._fail(saved, "internal", f"The set proposal did not match its schema: {errors[0]}", paid=False,
+                              refund=True)
+        p = plan["proposal"]
+        block = {"model": model, "promptVersion": getattr(planner, "prompt_version", setplan.PROMPT_VERSION),
+                 "output": {"step": step, "by": plan["by"], "set": len(p["set"]), "add": len(p["add"]),
+                            "remove": len(p["remove"]), "dropped": len(out.get("dropped") or []),
+                            **({"effort": effort} if effort else {})},
+                 "rationale": plan["words"][:2000], "latencyMs": latency}
+        return self._finish(saved, "completed", setPlan=plan, director=block, outputs=[], kind="generated", paid=False)
 
     # ── Nell reads a video or audio file (features/pt-media-inputs.clan) ──────
     @staticmethod

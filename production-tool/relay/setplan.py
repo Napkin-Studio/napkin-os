@@ -1,0 +1,686 @@
+"""The Set agent's planner (features/set-plan-relay.clan; Set PLAN D6, integration-plan §5): op `set_plan`. Claude
+proposes changes to a 3D set, one step of one round per job, and the relay answers a settled proposal.
+
+The interface (service.Relay._run_set_plan calls it):
+
+    planner.plan(req, fetch=None, *, room_s=None)
+        -> {"proposal": {base_version, set, add, remove, why?}, "words": str, "dropped": [str],
+            "_model": str, "_effort": str | None, "_usage": dict | None, "_latencyMs": int}
+
+`req["input"]["setPlan"]` is {step, base_version, plan, issues?, words?, views?, refs?} (relay-api JobInput.setPlan).
+A whole site from a brief is laid out in three steps, each its own job and its own call, so each fits the relay
+Lambda's room (integration-plan §9 risk 7; UAT 2026-12-07, when one size plan call ran past it): `site` (the paths and
+the fences), `units` (the structures and the generators that place them), `people` (crowds, queues, seating, trees and
+the dressing: flags, banners, signs). `change` is a person's ask or a fix of an existing set. The browser applies each
+proposal with the engine (applyProposalAsync), compiles, checks and renders, and sends the next round with the issues,
+at most 3 rounds a step (set-agent). A round that carries issues is a fix round.
+
+The relay checks shape only and never compiles (PLAN D6): one compiler (set-engine, TypeScript) and one place for pin
+safety. settle() clamps Claude's answer to what the set can take, from the generated contracts (set-plan.schema.json
+and set-kit.json, PLAN D5, so the relay and the engine cannot drift): a change to a field the item's kind does not have
+or to a value its schema refuses, an id outside the item-id pattern, an unknown kind, a kind the step does not add, a
+change to a pinned item's placement (pinned true leaves only its look; a list of locks leaves the rest) and the removal
+of a pinned item are dropped, and said in the words. The engine refuses the same again in the browser (B4).
+
+Claude sees the whole kit in its system prompt (set_plan.v1 then the kit, generated from set-kit.json, so the prompt is
+the same on every call and cached), and the set, the step, the issues, the person's words, the marked views and the
+linked pictures in its input. The answer is {proposal, words}; the relay sets base_version itself (the version the
+browser sent). One try within the request's room: the port's own timeout is what is left of it, and the port's second
+attempt (an answer that does not match the schema) gets only what is left after the first.
+
+Model and effort per step (owner O12, 2026-12-19): Opus 5.5 at medium for a layout, lower (low) for a fix round, unless
+config.json's director block names others (setPlanModel; efforts.set_plan, efforts.set_fix). What each call spent is
+booked per round on the job (agent_cost.py through Relay._agent_spend).
+
+`PassthroughPlanner` (no model: the local relay, the offline e2e) answers from the contracts' example festival
+(examples/set-plan.festival-v2.json and set-proposal.festival-v2.json): a layout step adds the festival's items of that
+step's kinds, a change answers the example proposal when the set has its items. With Claude off for the agency or
+flags.set off, the relay refuses the job before it is queued (not_allowed, flag_off), so nothing is spent.
+
+Schema mode: the proposal's maps (set: {id: {field: value}}) are open objects, which no structured-output grammar
+takes (every object must close with additionalProperties false), so this purpose's schema always goes in the prompt
+(call_port: the port's routes say schema "prompt" for set_plan, whatever the routes file says; director/model_routes.py
+is a copy of the middleware's and stays as it is) and the answer is validated against output_schema(), then settled.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import re
+import time
+from functools import lru_cache
+from pathlib import Path
+
+import brief as briefs
+import job_context
+import pictures as linked_pictures
+from contracts_dir import contracts_dir
+
+PROMPT_VERSION = "set_plan.v1"
+PURPOSE = "set_plan"
+PROMPTS = Path(__file__).parent / "prompts"
+_COMMENT = re.compile(r"\A\s*<!--.*?-->\s*", re.S)
+
+STEPS = ("site", "units", "people", "change")
+LAYOUT_STEPS = ("site", "units", "people")
+# What each layout step may add (a change may add any kind). Every kind of the kit is in exactly one layout step
+# (tests/test_set_plan.py checks it against set-kit.json).
+STEP_KINDS = {
+    "site": ("path", "fence"),
+    "units": ("stage", "arch", "wheel", "stall", "shop", "toilet_block", "tent", "led_wall", "deck", "prop", "ride",
+              "line_array", "giant_can", "stall_grid", "shop_row", "stall_row", "row"),
+    "people": ("crowd_zone", "queue", "walk", "seated", "table_rule", "tree_scatter", "bunting", "banner_row",
+               "pole_row", "banner", "sign"),
+}
+STEP_WORDS = {"site": "the paths and the fences", "units": "the structures and the rows that place them",
+              "people": "the crowds, queues, seating, trees and dressing", "change": "the change asked for"}
+
+# The model and effort (owner O12, 2026-12-19): Opus 5.5 at medium for a layout, low for a fix round, unless config.json's
+# director block names others (setPlanModel; efforts.set_plan and efforts.set_fix).
+PLAN_MODEL = "eu.anthropic.claude-opus-5-5"
+LAYOUT_EFFORT = "medium"
+FIX_EFFORT = "low"
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+# Opus 5.5 always thinks, and its thinking counts against this. A step of a festival is a few dozen items (the example's
+# whole site is 29 items, 4.2 KB): about 1,500 tokens of answer after the thinking. 6000 stops a runaway answer before it
+# outruns the room (at roughly 80 tokens a second, 6000 is about 75 s: past the room, so it is a cap, not a target).
+MAX_TOKENS = 6000
+ROOM_S = 52.0         # the room with no request room given (the local server, the tests): the 60 s Lambda's
+SETTLE_S = 3.0        # kept back from the room for the relay to settle, book and save
+MIN_CALL_S = 5.0
+# What one call may carry and answer (inputs capped like sizeplan's PICTURES_MAX, integration-plan §5).
+ISSUES_MAX = 40       # the last compile's issues, errors first
+PICTURES_MAX = 4      # linked pictures (refs) by role
+PICTURE_PX = 512
+VIEWS_MAX = 4         # marked views of the set (ids drawn on them), uploaded first
+VIEW_PX = 768
+PICTURES_BUDGET_S = 6.0
+ASK_MAX = 2000        # the person's words as read
+PLAN_CHARS_MAX = 300_000  # the set as sent (1,000 items at most: set-plan.schema.json items maxProperties)
+ADD_MAX = 60          # items one answer may add (a step of a festival is a few dozen)
+SET_MAX = 60
+REMOVE_MAX = 60
+ANSWER_MAX = 2000     # what the model may write as its words; the relay keeps WORDS_MAX
+WORDS_MAX = 1200
+NOTE_NAMES = 3        # dropped changes named in the words, then "and N more"
+REFUSED = "The Set agent could not answer"
+
+
+# ── the contracts ────────────────────────────────────────────────────────────
+@lru_cache(maxsize=1)
+def plan_schema() -> dict:
+    """contracts/set-plan.schema.json (generated from set-engine/src/plan/schema.ts)."""
+    return json.loads((contracts_dir() / "set-plan.schema.json").read_text())
+
+
+@lru_cache(maxsize=1)
+def kit() -> dict:
+    """contracts/set-kit.json (generated with it): kinds, fields, pins, limits."""
+    return json.loads((contracts_dir() / "set-kit.json").read_text())
+
+
+def defs() -> dict:
+    return plan_schema()["$defs"]
+
+
+def kinds() -> tuple[str, ...]:
+    return tuple(defs()["kind"]["enum"])
+
+
+@lru_cache(maxsize=1)
+def change_fields() -> frozenset[str]:
+    """The fields any change may name ($defs.change), less those no proposal changes (kit proposal.notSettable)."""
+    names = set(defs()["change"]["propertyNames"]["enum"])
+    return frozenset(names - set(kit()["proposal"]["notSettable"]))
+
+
+@lru_cache(maxsize=1)
+def _patterns() -> tuple[re.Pattern, re.Pattern]:
+    ids = kit()["ids"]
+    return re.compile(defs()["itemId"]["pattern"]), re.compile(ids["reserved"])
+
+
+def good_id(value) -> bool:
+    """An item id the set can key (the patch path's characters), never one the engine keeps for unnamed pins."""
+    item, reserved = _patterns()
+    return isinstance(value, str) and bool(item.fullmatch(value)) and not reserved.fullmatch(value)
+
+
+def _kind_def(kind: str) -> dict:
+    return defs().get(f"kind.{kind}") or {}
+
+
+@lru_cache(maxsize=64)
+def kind_fields(kind: str) -> frozenset[str]:
+    """The fields an item of `kind` has: its own, and those of the shared blocks it takes (meta, place)."""
+    d = _kind_def(kind)
+    names = set((d.get("properties") or {}).keys())
+    for part in d.get("allOf") or []:
+        ref = part.get("$ref", "")
+        if ref.startswith("#/$defs/"):
+            names |= set((defs().get(ref.rsplit("/", 1)[1]) or {}).get("properties", {}).keys())
+    return frozenset(names)
+
+
+@lru_cache(maxsize=1024)
+def _field_validator(kind: str, field: str):
+    from jsonschema import Draft202012Validator
+    d = _kind_def(kind)
+    sub = (d.get("properties") or {}).get(field)
+    if sub is None:
+        for part in d.get("allOf") or []:
+            ref = part.get("$ref", "")
+            if ref.startswith("#/$defs/"):
+                sub = ((defs().get(ref.rsplit("/", 1)[1]) or {}).get("properties") or {}).get(field)
+                if sub is not None:
+                    break
+    if sub is None:
+        return None
+    return Draft202012Validator({**sub, "$defs": defs()})
+
+
+@lru_cache(maxsize=4)
+def _def_validator(name: str):
+    from jsonschema import Draft202012Validator
+    return Draft202012Validator({"$ref": f"#/$defs/{name}", "$defs": defs()})
+
+
+def value_ok(kind: str, field: str, value) -> bool:
+    """`value` is one the schema takes for `field` of an item of `kind`."""
+    v = _field_validator(kind, field)
+    return v is not None and v.is_valid(value)
+
+
+def item_errors(item: dict) -> list[str]:
+    """Why an added item is not one the set can take ($defs.newItem), at most three reasons."""
+    out = []
+    for e in sorted(_def_validator("newItem").iter_errors(item), key=lambda e: list(e.absolute_path))[:3]:
+        where = "/".join(map(str, e.absolute_path)) or "item"
+        out.append(f"{where}: {e.message[:160]}")
+    return out
+
+
+def proposal_errors(proposal: dict) -> list[str]:
+    return [f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:200]}"
+            for e in list(_def_validator("proposal").iter_errors(proposal))[:5]]
+
+
+def look_fields() -> frozenset[str]:
+    return frozenset(kit()["pins"]["look_fields"])
+
+
+def locked(item: dict) -> frozenset[str] | None:
+    """The fields a person's pin locks on `item`: None for pinned true (everything but its look), a set for a list of
+    locks (each part and every field that places it: kit pins.fields), empty when it is not pinned. A pin that is
+    neither true nor a list is read as true, as the engine reads it (kit canon.unclearPinIsTrue)."""
+    pin = item.get("pinned")
+    if pin is None or pin is False:
+        return frozenset()
+    if isinstance(pin, list):
+        table = kit()["pins"]["fields"]
+        return frozenset(f for p in pin for f in (table.get(p) or [p]))
+    return None
+
+
+def is_pinned(item: dict) -> bool:
+    return locked(item) != frozenset()
+
+
+# ── what the model answers ───────────────────────────────────────────────────
+def output_schema() -> dict:
+    """What Claude answers: {proposal: {set, add, remove, why}, words}. The kinds come from set-plan.schema.json; every
+    change and item is then checked against that schema's own definitions in settle() (one bad item is dropped, not the
+    whole answer). base_version is the relay's to set."""
+    whys = kit()["proposal"]["whyChars"]
+    return {
+        "type": "object",
+        "properties": {
+            "proposal": {
+                "type": "object",
+                "properties": {
+                    "set": {"type": "object", "maxProperties": SET_MAX * 2,
+                            "additionalProperties": {"type": "object"}},
+                    "add": {"type": "array", "maxItems": ADD_MAX * 2, "items": {
+                        "type": "object",
+                        "properties": {"id": {"type": "string", "maxLength": 200}, "kind": {"enum": list(kinds())}},
+                        "required": ["id", "kind"]}},
+                    "remove": {"type": "array", "maxItems": REMOVE_MAX * 2, "items": {"type": "string", "maxLength": 200}},
+                    "why": {"type": "object", "additionalProperties": {"type": "string", "maxLength": whys * 2}},
+                },
+                "additionalProperties": False,
+            },
+            "words": {"type": "string", "maxLength": ANSWER_MAX},
+        },
+        "required": ["proposal", "words"],
+        "additionalProperties": False,
+    }
+
+
+def kit_text() -> str:
+    """The kit as Claude reads it, one line a kind, from set-kit.json: its group, its fields with their units and
+    ranges, what it needs and its art slots. The same text on every call (it rides in the cached system prompt)."""
+    k = kit()
+    shapes = k.get("shapes") or {}
+
+    def field(name: str, f: dict) -> str:
+        if "use" in f:
+            return f"{name} <{f['use']}>"
+        t = f.get("t")
+        if t == "num":
+            lo, hi = f.get("lo"), f.get("hi")
+            lo = lo if lo is not None and lo > -1000 else None      # a coordinate's or a yaw's huge bounds say nothing
+            hi = hi if hi is not None and hi < 100000 else None
+            rng = f"{_n(lo)}..{_n(hi)}" if lo is not None and hi is not None else (f">={_n(lo)}" if lo is not None else
+                                                                                  f"<={_n(hi)}" if hi is not None else "")
+            unit = {"m": " m", "degrees": " deg"}.get(f.get("unit"), "")
+            return f"{name} {'int' if f.get('int') else 'num'}{(' ' + rng) if rng else ''}{unit}"
+        if t == "enum":
+            return f"{name} {'|'.join(map(str, f.get('vals') or []))}"
+        if t == "tuple":
+            parts = f.get("ts") or []
+            unit = " m" if parts and all(p.get("unit") == "m" for p in parts) else ""
+            return f"{name} [{', '.join('num' for _ in parts)}]{unit}"
+        if t == "list":
+            return f"{name} list"
+        if t == "any":
+            return f"{name} ({f.get('what', 'see the kit')})"
+        return f"{name} {t}"
+
+    lines = ["Shared fields (every kind that takes them):",
+             "  meta: " + "; ".join(field(n, f) for n, f in sorted(k["common"]["meta"].items())),
+             "  place: " + "; ".join(field(n, f) for n, f in sorted(k["common"]["place"].items())),
+             "Kinds:"]
+    for name in sorted(k["kinds"]):
+        v = k["kinds"][name]
+        own = "; ".join(field(n, f) for n, f in sorted((v.get("fields") or {}).items()))
+        needs = "; ".join(x.get("msg", "") for x in v.get("needs") or [] if x.get("msg"))
+        slots = ", ".join(v.get("slots") or [])
+        lines.append(f"- {name} ({v.get('group', '')}; takes {'+'.join(v.get('takes') or []) or 'its own fields only'}): "
+                     f"{own or 'no fields of its own'}"
+                     + (f". Needs: {needs}" if needs else "") + (f". Art slots: {slots}" if slots else ""))
+    lines.append("Shapes:")
+    for name in sorted(shapes):
+        s = shapes[name]
+        fs = s.get("fields") or {}
+        lines.append(f"- <{name}>: " + ("; ".join(field(n, f) for n, f in sorted(fs.items())) if fs else s.get("what", json.dumps(s)[:200])))
+    pins = k["pins"]
+    lines.append(f"Pins: pinned true locks everything but the look ({', '.join(pins['look_fields'])}); a list locks its "
+                 f"parts ({', '.join(pins['parts'])}) and every field that places them.")
+    return "\n".join(lines)
+
+
+def _n(x) -> str:
+    return str(int(x)) if isinstance(x, (int, float)) and float(x).is_integer() else str(x)
+
+
+# ── settling an answer ───────────────────────────────────────────────────────
+def _q(x) -> str:
+    return '"' + str(x)[:40] + '"'
+
+
+def settle(answer: dict | None, inp: dict) -> tuple[dict, list[str]]:
+    """Claude's answer made safe for the set it was made against: (proposal, what was dropped, in words). Never raises.
+
+    Kept: changes to items the set has, to fields their kind has, with values their schema takes, never to a pinned
+    item's placement (pinned true: its look only; a list of locks: the rest); removals of unpinned items the set has;
+    added items with a good, new id, a kind the step adds and every field valid ($defs.newItem), never pinned and never
+    ranked (the web ranks them after the last item); a `why` per kept id, cut to the kit's whyChars. base_version is the
+    one the browser sent. An id both set and removed is removed."""
+    step = inp.get("step")
+    plan = inp.get("plan") if isinstance(inp.get("plan"), dict) else {}
+    items = plan.get("items") if isinstance(plan.get("items"), dict) else {}
+    prop = (answer or {}).get("proposal") if isinstance((answer or {}).get("proposal"), dict) else {}
+    limits = kit()["proposal"]
+    dropped: list[str] = []
+    fields_ok = change_fields()
+
+    removing: list[str] = []
+    for rid in prop.get("remove") or []:
+        if len(removing) >= min(REMOVE_MAX, limits["maxRemove"]):
+            dropped.append("removals past the most one answer may make")
+            break
+        if not good_id(rid):
+            dropped.append(f"the removal of {_q(rid)}: not an item id")
+        elif rid not in items:
+            dropped.append(f"the removal of {_q(rid)}: the set has no such item")
+        elif is_pinned(items[rid]):
+            dropped.append(f"the removal of {_q(rid)}: it is pinned")
+        elif rid not in removing:
+            removing.append(rid)
+
+    sets: dict[str, dict] = {}
+    for sid, ch in (prop.get("set") or {}).items():
+        if len(sets) >= min(SET_MAX, limits["maxSet"]):
+            dropped.append("changes past the most one answer may make")
+            break
+        if not good_id(sid):
+            dropped.append(f"the change to {_q(sid)}: not an item id")
+            continue
+        it = items.get(sid)
+        if not isinstance(it, dict):
+            dropped.append(f"the change to {_q(sid)}: the set has no such item")
+            continue
+        if sid in removing or not isinstance(ch, dict):
+            continue
+        lock = locked(it)
+        keep, pinned_off, bad = {}, [], []
+        for f, v in ch.items():
+            if f not in fields_ok or f not in kind_fields(it.get("kind", "")):
+                bad.append(f)
+            elif (lock is None and f not in look_fields()) or (lock and f in lock):
+                pinned_off.append(f)
+            elif not value_ok(it["kind"], f, v):
+                bad.append(f)
+            else:
+                keep[f] = copy.deepcopy(v)
+        if pinned_off:
+            dropped.append(f"{_q(sid)} is pinned: the change to {', '.join(pinned_off[:6])}")
+        if bad:
+            dropped.append(f"{_q(sid)}: {', '.join(str(b)[:40] for b in bad[:6])} (not a field a {it.get('kind', 'item')} "
+                           "takes, or a value it can't take)")
+        if keep:
+            sets[sid] = keep
+
+    adds: list[dict] = []
+    new_ids: set[str] = set()
+    allowed = set(STEP_KINDS.get(step) or kinds())
+    for a in prop.get("add") or []:
+        if len(adds) >= min(ADD_MAX, limits["maxAdd"]):
+            dropped.append("items past the most one answer may add")
+            break
+        if not isinstance(a, dict):
+            continue
+        aid, kind = a.get("id"), a.get("kind")
+        if not good_id(aid):
+            dropped.append(f"the new item {_q(aid)}: not an item id (letters, digits and _, at most 64)")
+            continue
+        if aid in items or aid in new_ids:
+            dropped.append(f"the new item {_q(aid)}: an item with that id already exists")
+            continue
+        if kind not in kinds():
+            dropped.append(f"the new item {_q(aid)}: {_q(kind)} is not a kind of the kit")
+            continue
+        if kind not in allowed:
+            dropped.append(f"the new {kind} {_q(aid)}: this step adds {STEP_WORDS.get(step, 'other things')}")
+            continue
+        item = {k: copy.deepcopy(v) for k, v in a.items() if k not in ("pinned", "rank")}
+        errors = item_errors(item)
+        if errors:
+            dropped.append(f"the new {kind} {_q(aid)}: {errors[0]}")
+            continue
+        new_ids.add(aid)
+        adds.append(item)
+
+    kept_ids = set(sets) | set(removing) | new_ids
+    whys = {}
+    for wid, text in (prop.get("why") or {}).items():
+        if wid in kept_ids and isinstance(text, str) and text.strip():
+            whys[wid] = _cut(" ".join(text.split()), limits["whyChars"])
+    proposal = {"base_version": int(inp.get("base_version") or 0), "set": sets, "add": adds, "remove": removing}
+    if whys:
+        proposal["why"] = whys
+    return proposal, dropped
+
+
+def _cut(text: str, n: int) -> str:
+    if len(text) <= n:
+        return text
+    head = text[:n - 1]
+    at = head.rfind(" ")
+    return (head[:at] if at > n * 0.6 else head).rstrip(" ,;:.") + "…"
+
+
+def fit_words(text: str, limit: int = WORDS_MAX) -> str:
+    """`text` on one line, at most `limit` characters, cut after its last whole sentence that fits (else at a word)."""
+    text = " ".join(str(text or "").split())
+    if len(text) <= limit:
+        return text
+    head = text[:limit + 1]
+    ends = [m.end() for m in re.finditer(r"[.!?](?=\s|$)", head) if m.end() <= limit]
+    if ends and ends[-1] >= limit // 3:
+        return head[:ends[-1]]
+    return _cut(text, limit)
+
+
+def words_with(words: str, dropped: list[str]) -> str:
+    """The proposal's words, with what settle() left out said after them (the first NOTE_NAMES, then a count)."""
+    if not dropped:
+        return fit_words(words)
+    named = "; ".join(dropped[:NOTE_NAMES]) + (f"; and {len(dropped) - NOTE_NAMES} more" if len(dropped) > NOTE_NAMES else "")
+    note = f"Left out: {named}."
+    note = _cut(note, WORDS_MAX // 2)
+    return f"{fit_words(words, WORDS_MAX - len(note) - 1)} {note}".strip()
+
+
+# ── the input ────────────────────────────────────────────────────────────────
+def check_input(inp: dict) -> str | None:
+    """Why a set_plan job can't run, in the person's words, or None. Shape only (the request schema checks the rest)."""
+    sp = inp.get("setPlan")
+    if not isinstance(sp, dict):
+        return "A set_plan job says what to plan (input.setPlan)."
+    if sp.get("step") not in STEPS:
+        return f"A set_plan step is one of {', '.join(STEPS)}."
+    if not isinstance(sp.get("base_version"), int) or isinstance(sp.get("base_version"), bool) or sp["base_version"] < 0:
+        return "A set_plan job names the set's version (base_version)."
+    plan = sp.get("plan")
+    if not isinstance(plan, dict) or not isinstance(plan.get("items", {}), dict):
+        return "A set_plan job sends the set it plans (plan, with its items by id)."
+    if len(json.dumps(plan, separators=(",", ":"))) > PLAN_CHARS_MAX:
+        return "This set is too big to send to the Set agent in one go. Ask about part of it."
+    if sp["step"] == "change" and not (sp.get("words") or "").strip() and not sp.get("issues"):
+        return "Say what to change, or send the checks to fix."
+    return None
+
+
+def issues_for(issues) -> list[dict]:
+    """The last compile's issues as Claude reads them: errors first, then warnings, then notes, at most ISSUES_MAX."""
+    order = {"error": 0, "warn": 1, "info": 2}
+    rows = [x for x in issues or [] if isinstance(x, dict)]
+    rows.sort(key=lambda x: order.get(x.get("level"), 3))
+    keep = ("check", "id", "ids", "level", "msg", "fix", "fix_patch", "field", "gap", "need", "depth", "count")
+    return [{k: x[k] for k in keep if k in x} for x in rows[:ISSUES_MAX]]
+
+
+def fixing(inp: dict) -> bool:
+    """A fix round: the browser sent the last compile's issues back."""
+    return bool(inp.get("issues"))
+
+
+def route(inp: dict, director: dict | None, defaults: tuple[str, str, str] | None = None) -> dict:
+    """The model and effort for this call (owner O12): config director.setPlanModel, else Opus 5.5; config
+    director.efforts.set_plan for a layout or a change (else medium), efforts.set_fix for a fix round (else low)."""
+    d = director or {}
+    model, layout, fix = defaults or (PLAN_MODEL, LAYOUT_EFFORT, FIX_EFFORT)
+    efforts = d.get("efforts") or {}
+    if fixing(inp):
+        effort = efforts.get("set_fix") if efforts.get("set_fix") in EFFORTS else fix
+    else:
+        effort = efforts.get("set_plan") if efforts.get("set_plan") in EFFORTS else layout
+    return {"model": d.get("setPlanModel") or model, "effort": effort}
+
+
+def payload(req: dict, fetch=None) -> tuple[dict, list[dict]]:
+    """What Claude reads for one call, and the pictures attached (the marked views first, then the linked pictures)."""
+    inp = req["input"]
+    sp = inp["setPlan"]
+    plan = sp.get("plan") or {}
+    images: list[dict] = []
+    views = linked_pictures.labelled([{**v, "role": "view"} if isinstance(v, dict) and "asset" in v else
+                                      {"asset": v, "role": "view"} for v in (sp.get("views") or [])],
+                                     fetch, VIEWS_MAX, VIEW_PX, images, budget_s=PICTURES_BUDGET_S)
+    refs = linked_pictures.labelled(sp.get("refs") or [], fetch, PICTURES_MAX, PICTURE_PX, images,
+                                    budget_s=PICTURES_BUDGET_S)
+    step = sp["step"]
+    out: dict = {
+        "step": step,
+        "stepAdds": list(STEP_KINDS.get(step) or kinds()),
+        "set": {k: plan[k] for k in ("name", "title", "note", "style", "site", "items") if k in plan},
+        "limits": {"add": ADD_MAX, "set": SET_MAX, "remove": REMOVE_MAX, "why": kit()["proposal"]["whyChars"],
+                   "words": WORDS_MAX},
+    }
+    if sp.get("round"):
+        out["round"] = sp["round"]
+    if (sp.get("words") or "").strip():
+        out["ask"] = str(sp["words"])[:ASK_MAX]
+    if sp.get("issues"):
+        out["issues"] = issues_for(sp["issues"])
+    if views:
+        out["views"] = views
+    if refs:
+        out["pictures"] = refs
+    briefed = briefs.for_op(PURPOSE, {"brief": inp.get("brief")} if inp.get("brief") else {})
+    if briefed.get("brief"):
+        out["brief"] = briefed["brief"]
+    ctx = job_context.for_op(PURPOSE, {"context": inp.get("context")} if inp.get("context") else {})
+    if ctx.get("context"):
+        out["context"] = ctx["context"]
+    return out, images
+
+
+def system_prompt(prompt_dir: Path = PROMPTS, prompt_version: str = PROMPT_VERSION) -> str:
+    """The prompt file (without its source header), then the kit (kit_text): the same on every call."""
+    body = _COMMENT.sub("", (prompt_dir / f"{prompt_version}.md").read_text()).rstrip()
+    return f"{body}\n\n## The kit (set-kit.json)\n\n{kit_text()}\n"
+
+
+# ── the planners ─────────────────────────────────────────────────────────────
+EXAMPLE_PLAN = "set-plan.festival-v2.json"
+EXAMPLE_PROPOSAL = "set-proposal.festival-v2.json"
+
+
+@lru_cache(maxsize=4)
+def example(name: str) -> dict:
+    return json.loads((contracts_dir() / "examples" / name).read_text())
+
+
+class PassthroughPlanner:
+    """No model: the contracts' example festival (the local relay, the offline e2e). A layout step adds the festival's
+    items of that step's kinds the set does not have yet; a change answers the example proposal when the set has every
+    item it names, else nothing."""
+
+    model = "passthrough"
+    prompt_version = PROMPT_VERSION
+    by = "rules"
+
+    def plan(self, req: dict, fetch=None, *, room_s: float | None = None, director: dict | None = None) -> dict:
+        sp = req["input"]["setPlan"]
+        step = sp["step"]
+        items = (sp.get("plan") or {}).get("items") or {}
+        if step in LAYOUT_STEPS:
+            festival = example(EXAMPLE_PLAN)["items"]
+            add = [{"id": k, **{f: v for f, v in it.items() if f not in ("rank", "pinned")}}
+                   for k, it in festival.items() if it.get("kind") in STEP_KINDS[step] and k not in items]
+            answer = {"proposal": {"add": add}, "words": f"No model here: {STEP_WORDS[step]} of the example festival."}
+        else:
+            ex = example(EXAMPLE_PROPOSAL)
+            named = set(ex.get("set") or {}) | set(ex.get("remove") or [])
+            if named <= set(items):
+                answer = {"proposal": {k: v for k, v in ex.items() if k != "base_version"},
+                          "words": "No model here: the example festival's proposal."}
+            else:
+                answer = {"proposal": {}, "words": "No model here: nothing proposed for this set."}
+        proposal, dropped = settle(answer, sp)
+        return {"proposal": proposal, "words": words_with(answer["words"], dropped), "dropped": dropped,
+                "_model": self.model, "_effort": None, "_usage": None, "_latencyMs": 0}
+
+
+class SetPlanner:
+    """Claude on the director's model port: one call a step of a round, inside what is left of the request's room."""
+
+    prompt_version = PROMPT_VERSION
+    by = "claude"
+
+    def __init__(self, port, prompt_dir: Path = PROMPTS, prompt_version: str = PROMPT_VERSION, model: str | None = None,
+                 effort: str | None = None, fix_effort: str | None = None, max_tokens: int = MAX_TOKENS,
+                 clock=time.monotonic):
+        self.port = port
+        self.prompt_version = prompt_version
+        self.defaults = (model or PLAN_MODEL, effort or LAYOUT_EFFORT, fix_effort or FIX_EFFORT)
+        self.director: dict = {}
+        self.max_tokens = max_tokens
+        self.clock = clock
+        self.system = system_prompt(prompt_dir, prompt_version)
+        self.schema = output_schema()
+
+    @property
+    def model(self) -> str:
+        return self.director.get("setPlanModel") or self.defaults[0]
+
+    def use_config(self, director: dict | None) -> None:
+        """config.json's director block (setPlanModel, efforts.set_plan, efforts.set_fix); absent, the defaults."""
+        self.director = dict(director or {})
+
+    def plan(self, req: dict, fetch=None, *, room_s: float | None = None, director: dict | None = None) -> dict:
+        """One call. A failure is raised with what it spent (e.usage) and its model (e.model)."""
+        from director.model import Usage
+
+        started = self.clock()
+        deadline = started + (ROOM_S if room_s is None else float(room_s))
+        sp = req["input"]["setPlan"]
+        if director is not None:
+            self.use_config(director)
+        used = route(sp, self.director, self.defaults)
+        body, images = payload(req, fetch)
+        usage = Usage()
+        t0 = self.clock()
+        port = call_port(self.port, deadline - SETTLE_S, self.clock)
+        try:
+            answer = port.call(PURPOSE, self.system, body, self.schema, usage=usage,
+                               attribution=req.get("jobId", PURPOSE), images=images or None, vision=bool(images),
+                               model=used["model"], max_tokens=self.max_tokens, effort=used["effort"])
+        except Exception as e:
+            e.usage = {"input_tokens": getattr(usage, "input_tokens", 0), "output_tokens": getattr(usage, "output_tokens", 0)}
+            e.model = used["model"]
+            raise
+        proposal, dropped = settle(answer, sp)
+        return {"proposal": proposal, "words": words_with(answer.get("words") or "", dropped), "dropped": dropped,
+                "_model": used["model"], "_effort": used["effort"],
+                "_usage": {"input_tokens": getattr(usage, "input_tokens", 0), "output_tokens": getattr(usage, "output_tokens", 0)},
+                "_latencyMs": round((self.clock() - t0) * 1000)}
+
+
+class _PromptSchema:
+    """A port's routes, with the schema in the prompt for set_plan (open maps: no grammar takes them)."""
+
+    def __init__(self, routes):
+        self.routes = routes
+
+    def resolve(self, purpose: str, vision: bool = False):
+        import dataclasses
+        route = self.routes.resolve(purpose, vision=vision)
+        return dataclasses.replace(route, schema="prompt") if purpose == PURPOSE else route
+
+    def __getattr__(self, name):
+        return getattr(self.routes, name)
+
+
+def call_port(port, deadline: float, clock=time.monotonic):
+    """The model port for one call that must end by `deadline` (on `clock`): each attempt's timeout is what is left
+    (never under MIN_CALL_S), the SDK makes no retries of its own (a retry would run past the room), and the schema goes
+    in the prompt (_PromptSchema). A port with no timeout of its own (a test double) is used as it is."""
+    from director.model import AnthropicWire
+
+    if not isinstance(getattr(port, "timeout", None), (int, float)):
+        return port
+    out = copy.copy(port)
+    if getattr(port, "routes", None) is not None:
+        out.routes = _PromptSchema(port.routes)
+    left = type(f"Deadline{type(port).__name__}", (type(port),),
+                {"timeout": property(lambda self: max(MIN_CALL_S, deadline - clock()), lambda self, v: None)})
+    out.__class__ = left
+    out.__dict__.pop("timeout", None)
+    wire = getattr(port, "wire", None)
+    client = getattr(wire, "client", None)
+    if isinstance(wire, AnthropicWire) and client is not None and hasattr(client, "with_options"):
+        one = copy.copy(wire)
+        one.client = client.with_options(max_retries=0)
+        out.wire = one
+    return out
+
+
+def make(director) -> PassthroughPlanner | SetPlanner:
+    """The planner on the director's model port, or the passthrough when the relay has no model."""
+    inner = getattr(director, "director", director)
+    port = getattr(inner, "port", None)
+    return PassthroughPlanner() if port is None else SetPlanner(port)

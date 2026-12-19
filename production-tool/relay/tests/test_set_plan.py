@@ -1,0 +1,442 @@
+"""The Set agent's planner (features/set-plan-relay.clan): op set_plan, offline. settle() keeps what the set can take
+and drops the rest (pins, unknown kinds and fields, bad values and ids), the passthrough answers from the contracts'
+example festival, the planner makes one call per step on the right model and effort inside the request's room, and the
+relay admits, refuses and answers set_plan jobs. No model is called."""
+
+from __future__ import annotations
+
+import copy
+import json
+
+import pytest
+
+import service
+import setplan
+from conftest import Harness, base_config, envelope
+from director import new_id
+from director.model import ModelError, ModelPort, Reply
+from director.model_routes import Routes
+
+FESTIVAL = setplan.example(setplan.EXAMPLE_PLAN)
+PROPOSAL = setplan.example(setplan.EXAMPLE_PROPOSAL)
+
+
+def inp(step: str = "change", plan: dict | None = None, **more) -> dict:
+    return {"step": step, "base_version": 3, "plan": copy.deepcopy(plan if plan is not None else FESTIVAL), **more}
+
+
+def settle(proposal: dict, step: str = "change", plan: dict | None = None):
+    return setplan.settle({"proposal": proposal, "words": "w"}, inp(step, plan))
+
+
+# ── the contracts it reads ──────────────────────────────────────────────────
+def test_every_kind_of_the_kit_is_added_by_exactly_one_layout_step():
+    steps = [k for s in setplan.LAYOUT_STEPS for k in setplan.STEP_KINDS[s]]
+    assert sorted(steps) == sorted(setplan.kinds()) == sorted(setplan.kit()["kinds"])
+    assert len(steps) == len(set(steps))
+
+
+def test_the_output_schema_takes_its_kinds_from_the_generated_schema_and_reads_the_example():
+    schema = setplan.output_schema()
+    add = schema["properties"]["proposal"]["properties"]["add"]["items"]
+    assert add["properties"]["kind"]["enum"] == list(setplan.plan_schema()["$defs"]["kind"]["enum"])
+    from jsonschema import Draft202012Validator
+    answer = {"proposal": {k: v for k, v in PROPOSAL.items() if k != "base_version"}, "words": "Two rows of stalls."}
+    assert not list(Draft202012Validator(schema).iter_errors(answer))
+
+
+def test_the_prompt_is_the_file_then_the_kit_and_the_same_every_call():
+    a, b = setplan.system_prompt(), setplan.system_prompt()
+    assert a == b and "set_plan.v1" in a and "## The kit" in a
+    assert "<!--" not in a  # the source header stays in the file
+    for kind in setplan.kinds():
+        assert f"- {kind} (" in a
+    assert "pinned true locks everything but the look" in a
+
+
+def test_the_set_plan_schema_goes_in_the_prompt_and_other_purposes_keep_their_route():
+    port = ModelPort(Wire(), "claude-opus-5-5", timeout=120.0, routes=Routes("anthropic", "claude-opus-5-5"))
+    one = setplan.call_port(port, 100.0, lambda: 0.0)
+    assert one.routes.resolve(setplan.PURPOSE).schema == "prompt" and one.routes.resolve("director").schema == "auto"
+    assert port.routes.resolve(setplan.PURPOSE).schema == "auto"  # the shared port is not changed
+
+
+# ── settle ──────────────────────────────────────────────────────────────────
+def test_the_example_proposal_is_kept_whole_on_the_example_festival():
+    proposal, dropped = settle({k: v for k, v in PROPOSAL.items() if k != "base_version"})
+    assert dropped == []
+    assert proposal["set"] == PROPOSAL["set"] and proposal["add"] == PROPOSAL["add"] and proposal["remove"] == PROPOSAL["remove"]
+    assert proposal["why"] == PROPOSAL["why"]
+    assert proposal["base_version"] == 3  # the version the browser sent, never Claude's
+    assert setplan.proposal_errors(proposal) == []
+
+
+def test_a_pinned_item_keeps_its_place_and_size_but_its_look_may_change():
+    assert FESTIVAL["items"]["main"].get("pinned") is True
+    proposal, dropped = settle({"set": {"main": {"at": [10, -90], "w": 30, "art": {"led": {"text": "Headliner"}}}},
+                                "remove": ["main"], "why": {"main": "Bigger."}})
+    assert proposal["set"] == {"main": {"art": {"led": {"text": "Headliner"}}}}
+    assert proposal["remove"] == []
+    assert any('"main" is pinned: the change to at, w' in d for d in dropped)
+    assert any("the removal of \"main\": it is pinned" in d for d in dropped)
+    assert proposal["why"] == {"main": "Bigger."}
+
+
+def test_a_list_of_locks_locks_those_parts_and_what_places_them():
+    plan = copy.deepcopy(FESTIVAL)
+    plan["items"]["bar"]["pinned"] = ["pos"]
+    proposal, dropped = settle({"set": {"bar": {"at": [60, 82], "w": 14, "color": "#112233"}}}, plan=plan)
+    assert proposal["set"] == {"bar": {"w": 14, "color": "#112233"}}
+    assert dropped == ['"bar" is pinned: the change to at']
+    plan["items"]["bar"]["pinned"] = ["size"]
+    proposal, _ = settle({"set": {"bar": {"at": [60, 82], "w": 14}}}, plan=plan)
+    assert proposal["set"] == {"bar": {"at": [60, 82]}}
+    # removing an item with any pin changes where it is: refused
+    proposal, dropped = settle({"remove": ["bar"]}, plan=plan)
+    assert proposal["remove"] == [] and dropped
+
+
+def test_no_proposal_changes_id_kind_rank_or_pinned():
+    proposal, dropped = settle({"set": {"bar": {"kind": "stage", "id": "pub", "rank": "a9", "pinned": True, "w": 12}}})
+    assert proposal["set"] == {"bar": {"w": 12}}
+    assert len(dropped) == 1 and "kind" in dropped[0] and "pinned" in dropped[0]
+
+
+def test_unknown_fields_bad_values_unknown_items_and_bad_ids_are_dropped():
+    proposal, dropped = settle({"set": {"bar": {"wings": 3, "w": -4, "h": 5},
+                                        "nobody": {"w": 3},
+                                        "bad id!": {"w": 3},
+                                        "unnamed[0]": {"w": 3}},
+                                "remove": ["ghost", "a/b"]})
+    assert proposal["set"] == {"bar": {"h": 5}}
+    assert proposal["remove"] == []
+    text = " | ".join(dropped)
+    assert "wings" in text and "w" in text and '"nobody": the set has no such item' in text
+    assert '"bad id!": not an item id' in text and '"unnamed[0]": not an item id' in text
+    assert '"ghost": the set has no such item' in text and '"a/b": not an item id' in text
+
+
+def test_added_items_need_a_good_new_id_a_known_kind_the_step_adds_and_valid_fields():
+    proposal, dropped = settle({"add": [
+        {"id": "food_link", "kind": "path", "points": [[6, 40], [60, 10]], "width": 6},
+        {"id": "food_link", "kind": "path", "points": [[0, 0], [1, 1]], "width": 6},   # twice
+        {"id": "bar", "kind": "path", "points": [[0, 0], [1, 1]], "width": 6},         # the set has it
+        {"id": "east gate", "kind": "path", "points": [[0, 0], [1, 1]]},               # bad id
+        {"id": "ufo", "kind": "spaceship"},                                           # not a kind
+        {"id": "grid2", "kind": "stall_grid", "rows": 2, "cols": 3},                    # needs at
+        {"id": "stall9", "kind": "stall", "at": [0, 0]},                                # not this step's
+        {"id": "pinned_path", "kind": "fence", "points": [[0, 0], [10, 0]], "pinned": True, "rank": "zz"},
+    ], "why": {"food_link": "  A short path.  ", "ufo": "no", "stall9": "no"}}, step="site")
+    assert [a["id"] for a in proposal["add"]] == ["food_link", "pinned_path"]
+    assert "pinned" not in proposal["add"][1] and "rank" not in proposal["add"][1]  # added unpinned, ranked by the web
+    assert proposal["why"] == {"food_link": "A short path."}
+    text = " | ".join(dropped)
+    for frag in ('"food_link": an item with that id already exists', '"bar": an item with that id already exists',
+                 '"east gate": not an item id', '"spaceship" is not a kind of the kit', 'stall_grid "grid2"',
+                 'the new stall "stall9": this step adds the paths and the fences'):
+        assert frag in text, (frag, text)
+
+
+def test_a_change_step_adds_any_kind_and_an_id_set_and_removed_is_removed():
+    proposal, dropped = settle({"add": [{"id": "stall9", "kind": "stall", "at": [0, 0]}],
+                                "set": {"tables": {"per_m2": 0.2}}, "remove": ["tables"]})
+    assert [a["id"] for a in proposal["add"]] == ["stall9"] and proposal["remove"] == ["tables"] and proposal["set"] == {}
+    assert dropped == []
+
+
+def test_whys_are_cut_to_the_kits_length():
+    n = setplan.kit()["proposal"]["whyChars"]
+    proposal, _ = settle({"set": {"bar": {"w": 12}}, "why": {"bar": "word " * 200}})
+    assert len(proposal["why"]["bar"]) <= n and proposal["why"]["bar"].endswith("…")
+    assert setplan.proposal_errors(proposal) == []
+
+
+def test_an_answer_with_nothing_usable_is_an_empty_proposal():
+    for answer in (None, {}, {"proposal": "x"}, {"proposal": {"set": [], "add": {}, "remove": "bar"}}):
+        proposal, _ = setplan.settle(answer, inp())
+        assert proposal == {"base_version": 3, "set": {}, "add": [], "remove": []} or proposal["remove"] == []
+        assert setplan.proposal_errors(proposal) == []
+
+
+def test_answers_past_the_caps_are_cut_and_said(monkeypatch):
+    monkeypatch.setattr(setplan, "ADD_MAX", 2)
+    adds = [{"id": f"p{i}", "kind": "path", "points": [[0, i], [10, i]], "width": 4} for i in range(5)]
+    proposal, dropped = settle({"add": adds}, step="site")
+    assert len(proposal["add"]) == 2 and "items past the most one answer may add" in dropped
+
+
+def test_the_words_say_what_was_left_out_within_the_limit():
+    dropped = [f'"x{i}": not an item id' for i in range(5)]
+    words = setplan.words_with("Two rows of stalls facing the food path. " * 60, dropped)
+    assert len(words) <= setplan.WORDS_MAX
+    assert words.endswith('Left out: "x0": not an item id; "x1": not an item id; "x2": not an item id; and 2 more.')
+    assert setplan.words_with("Done.", []) == "Done."
+
+
+# ── the input ───────────────────────────────────────────────────────────────
+@pytest.mark.parametrize("sp,why", [
+    (None, "input.setPlan"),
+    ({"step": "all", "base_version": 0, "plan": {}}, "one of site, units, people, change"),
+    ({"step": "site", "base_version": -1, "plan": {}}, "base_version"),
+    ({"step": "site", "base_version": True, "plan": {}}, "base_version"),
+    ({"step": "site", "base_version": 0, "plan": {"items": []}}, "items by id"),
+    ({"step": "change", "base_version": 0, "plan": {"items": {}}}, "Say what to change"),
+])
+def test_an_input_that_cannot_run_is_said_plainly(sp, why):
+    assert why in setplan.check_input({"setPlan": sp} if sp is not None else {})
+
+
+def test_a_good_input_passes_and_a_huge_set_is_refused(monkeypatch):
+    assert setplan.check_input({"setPlan": inp("site")}) is None
+    assert setplan.check_input({"setPlan": inp("change", issues=[{"check": "overlap"}])}) is None
+    monkeypatch.setattr(setplan, "PLAN_CHARS_MAX", 100)
+    assert "too big" in setplan.check_input({"setPlan": inp("site")})
+
+
+def test_issues_go_errors_first_and_capped():
+    issues = [{"check": "crowd_hidden", "level": "info", "msg": "i"}] * 30 + \
+             [{"check": "overlap", "level": "error", "msg": "e", "id": "bar", "extra": "x"}] * 30
+    out = setplan.issues_for(issues)
+    assert len(out) == setplan.ISSUES_MAX and out[0] == {"check": "overlap", "id": "bar", "level": "error", "msg": "e"}
+
+
+# ── model and effort per step (owner O12) ───────────────────────────────────
+def test_a_layout_runs_on_opus_at_medium_and_a_fix_round_lower():
+    assert setplan.route(inp("units"), {}) == {"model": "eu.anthropic.claude-opus-5-5", "effort": "medium"}
+    assert setplan.route(inp("units", issues=[{"check": "overlap"}]), {}) == {"model": "eu.anthropic.claude-opus-5-5", "effort": "low"}
+    d = {"setPlanModel": "eu.anthropic.claude-sonnet-5-5", "efforts": {"set_plan": "high", "set_fix": "medium"}}
+    assert setplan.route(inp("site"), d) == {"model": "eu.anthropic.claude-sonnet-5-5", "effort": "high"}
+    assert setplan.route(inp("change", issues=[{}]), d)["effort"] == "medium"
+    assert setplan.route(inp("site"), {"efforts": {"set_plan": "loud"}})["effort"] == "medium"
+
+
+# ── the passthrough ─────────────────────────────────────────────────────────
+def test_the_passthrough_builds_the_example_festival_in_three_steps():
+    plan = {"site": FESTIVAL["site"], "items": {}}
+    for step in setplan.LAYOUT_STEPS:
+        req = {"input": {"setPlan": {"step": step, "base_version": 0, "plan": plan}}}
+        out = setplan.PassthroughPlanner().plan(req)
+        assert out["dropped"] == [] and out["proposal"]["set"] == {} and out["proposal"]["remove"] == []
+        assert {a["kind"] for a in out["proposal"]["add"]} <= set(setplan.STEP_KINDS[step])
+        assert out["words"].startswith("No model here:") and out["_model"] == "passthrough"
+        plan = {**plan, "items": {**plan["items"], **{a["id"]: {k: v for k, v in a.items() if k != "id"}
+                                                      for a in out["proposal"]["add"]}}}
+    assert set(plan["items"]) == set(FESTIVAL["items"])
+
+
+def test_the_passthrough_answers_the_example_proposal_on_the_festival_and_nothing_elsewhere():
+    out = setplan.PassthroughPlanner().plan({"input": {"setPlan": inp("change", words="make room")}})
+    assert out["proposal"]["set"] == PROPOSAL["set"] and out["proposal"]["base_version"] == 3
+    out = setplan.PassthroughPlanner().plan({"input": {"setPlan": inp("change", {"site": FESTIVAL["site"], "items": {}}, words="x")}})
+    assert out["proposal"] == {"base_version": 3, "set": {}, "add": [], "remove": []}
+    assert setplan.PassthroughPlanner.by == "rules"
+
+
+# ── the planner on a model port ─────────────────────────────────────────────
+class Port:
+    """A model port double: keeps each call and answers what it was given (or raises)."""
+
+    def __init__(self, answer=None, error=None, usage=(12000, 1500)):
+        self.answer, self.error, self.usage, self.calls = answer, error, usage, []
+        self.model = "port-default"
+
+    def call(self, purpose, system, payload, schema, *, usage, **kw):
+        self.calls.append({"purpose": purpose, "system": system, "payload": payload, "schema": schema, **kw})
+        usage.add(*self.usage, kw.get("model"))
+        if self.error:
+            raise self.error
+        return self.answer
+
+
+ANSWER = {"proposal": {"set": {"food": {"pitch": 8, "aisle": 4}, "main": {"at": [5, -90]}},
+                       "add": [{"id": "food_link", "kind": "path", "points": [[6, 40], [60, 10]], "width": 6}],
+                       "why": {"food": "4 m lanes clear the fire check."}},
+          "words": "Wider lanes in the food court and a short path to it."}
+
+
+def req(step="change", **more) -> dict:
+    return {"jobId": "job_1", "input": {"setPlan": inp(step, words="make room", **more)}}
+
+
+def test_the_planner_makes_one_call_on_the_steps_model_and_effort_and_settles_it():
+    port = Port(ANSWER)
+    planner = setplan.SetPlanner(port)
+    out = planner.plan(req())
+    (call,) = port.calls
+    assert call["purpose"] == "set_plan" and call["model"] == "eu.anthropic.claude-opus-5-5" and call["effort"] == "medium"
+    assert call["max_tokens"] == setplan.MAX_TOKENS and call["schema"] == setplan.output_schema()
+    assert call["system"] == setplan.system_prompt()
+    body = call["payload"]
+    assert body["step"] == "change" and body["ask"] == "make room" and body["set"]["items"]["main"]["pinned"] is True
+    assert "issues" not in body and call["images"] is None
+    assert out["proposal"]["set"] == {"food": {"pitch": 8, "aisle": 4}}  # the pinned stage stays put
+    assert out["dropped"] == ['"main" is pinned: the change to at']
+    assert out["words"].startswith("Wider lanes") and "Left out" in out["words"]
+    assert out["_usage"] == {"input_tokens": 12000, "output_tokens": 1500} and out["_effort"] == "medium"
+
+
+def test_a_fix_round_runs_lower_and_carries_its_issues_and_the_config_picks_the_model():
+    port = Port(ANSWER)
+    planner = setplan.SetPlanner(port)
+    planner.use_config({"setPlanModel": "eu.anthropic.claude-sonnet-5-5"})
+    planner.plan(req(issues=[{"check": "fire_lane", "id": "food", "level": "error", "msg": "3 m"}]))
+    call = port.calls[0]
+    assert call["effort"] == "low" and call["model"] == "eu.anthropic.claude-sonnet-5-5"
+    assert call["payload"]["issues"] == [{"check": "fire_lane", "id": "food", "level": "error", "msg": "3 m"}]
+    planner.use_config({})
+    assert planner.model == "eu.anthropic.claude-opus-5-5"
+
+
+def test_a_layout_step_says_what_it_may_add():
+    port = Port({"proposal": {}, "words": "Paths."})
+    setplan.SetPlanner(port).plan({"jobId": "j", "input": {"setPlan": inp("site", {"site": {"w": 100, "d": 80}, "items": {}})}})
+    body = port.calls[0]["payload"]
+    assert body["stepAdds"] == ["path", "fence"] and body["set"] == {"site": {"w": 100, "d": 80}, "items": {}}
+
+
+def test_a_failed_call_carries_what_it_spent_and_its_model():
+    port = Port(error=ModelError("set_plan: timed out", "timeout"))
+    with pytest.raises(ModelError) as e:
+        setplan.SetPlanner(port).plan(req())
+    assert e.value.usage == {"input_tokens": 12000, "output_tokens": 1500}
+    assert e.value.model == "eu.anthropic.claude-opus-5-5"
+
+
+class Wire:
+    """A wire that answers fixed texts and keeps each send."""
+    api = "anthropic"
+
+    def __init__(self, *texts):
+        self.texts, self.sent = list(texts), []
+
+    def send(self, **kw):
+        self.sent.append(kw)
+        return Reply(self.texts.pop(0), "ok", (1000, 200))
+
+
+def test_on_the_real_port_the_schema_goes_in_the_prompt_and_the_timeout_is_what_is_left():
+    wire = Wire(json.dumps(ANSWER))
+    t = [100.0]
+    port = ModelPort(wire, "claude-opus-5-5", timeout=120.0)
+    planner = setplan.SetPlanner(port, clock=lambda: t[0])
+    out = planner.plan(req(), room_s=40.0)
+    (sent,) = wire.sent
+    assert sent["schema_mode"] == "prompt" and sent["effort"] == "medium" and sent["model"] == "eu.anthropic.claude-opus-5-5"
+    assert sent["timeout"] == 40.0 - setplan.SETTLE_S
+    assert out["proposal"]["set"] == {"food": {"pitch": 8, "aisle": 4}}
+
+
+def test_an_answer_that_does_not_match_is_asked_once_more_with_only_the_time_left():
+    t = [0.0]
+
+    class SlowWire(Wire):
+        def send(self, **kw):
+            t[0] += 20.0
+            return super().send(**kw)
+
+    wire = SlowWire(json.dumps({"words": "no proposal"}), json.dumps(ANSWER))
+    planner = setplan.SetPlanner(ModelPort(wire, "claude-opus-5-5", timeout=120.0), clock=lambda: t[0])
+    planner.plan(req(), room_s=52.0)
+    assert [s["timeout"] for s in wire.sent] == [49.0, 29.0]
+
+
+def test_the_deadline_never_gives_a_call_less_than_the_least():
+    port = ModelPort(Wire(), "claude-opus-5-5", timeout=120.0)
+    late = setplan.call_port(port, 10.0, lambda: 50.0)
+    assert late.timeout == setplan.MIN_CALL_S and port.timeout == 120.0 and isinstance(late, ModelPort)
+
+
+def test_make_finds_the_port_or_falls_back_to_the_passthrough():
+    from director import PassthroughDirector
+    assert isinstance(setplan.make(PassthroughDirector()), setplan.PassthroughPlanner)
+
+    class D:
+        port = Port()
+    assert isinstance(setplan.make(D()), setplan.SetPlanner)
+
+
+# ── the relay ───────────────────────────────────────────────────────────────
+def harness(planner=None, **flags) -> tuple[Harness, str]:
+    cfg = base_config()
+    cfg["flags"] = {**cfg.get("flags", {}), "set": True, **flags}
+    h = Harness(cfg)
+    if planner is not None:
+        h.relay.set_planner = planner
+    return h, h.as_person()
+
+
+def set_request(step="change", **sp) -> dict:
+    body = {**envelope("set_plan", new_id("job")), "input": {"setPlan": {**inp(step, words="make room"), **sp}}}
+    body["node"] = {"kind": "set", "id": new_id("set")}
+    return body
+
+
+def post(h, tok, body, expect=200) -> dict:
+    return h.call("POST", "/jobs", body, tok, expect=expect)[1]
+
+
+def test_set_plan_is_an_internal_op_on_the_text_quota():
+    assert "set_plan" in service.INTERNAL_OPS and "set_plan" in service.BUILT_OPS
+    assert "set_plan" not in service.NO_DIRECTOR_OPS
+    assert service.QUOTA_CLASS["set_plan"] == "text"
+    assert service.crew_for("set_plan") == "set"
+
+
+def test_with_no_model_the_relay_answers_the_example_proposal_by_the_rules():
+    h, tok = harness()
+    job = post(h, tok, set_request())
+    assert job["state"] == "completed" and job["quotaClass"] == "text" and job["crew"] == "set"
+    assert job["setPlan"]["by"] == "rules" and job["setPlan"]["proposal"]["set"] == PROPOSAL["set"]
+    assert job["setPlan"]["proposal"]["base_version"] == 3
+    assert job["cost"]["reserved"] == 0 and not job["cost"].get("agentUsd")
+    assert job["director"]["promptVersion"] == "set_plan.v1" and job["director"]["output"]["by"] == "rules"
+
+
+def test_flag_off_refuses_before_anything_runs():
+    h, tok = harness(set=False)
+    out = post(h, tok, set_request(), expect=403)
+    assert out["error"]["code"] == "flag_off" and "Sets are switched off" in out["error"]["message"]
+
+
+def test_claude_off_refuses_a_set_plan_and_spends_nothing():
+    port = Port(ANSWER)
+    h, tok = harness(setplan.SetPlanner(port))
+    h.limits("blue", allow={"claude": False, "makers": ["runway"]})
+    out = post(h, tok, set_request(), expect=403)
+    assert out["error"]["code"] == "not_allowed" and "Set agent plans with Claude" in out["error"]["message"]
+    assert port.calls == []
+
+
+def test_a_set_plan_without_its_input_is_refused():
+    h, tok = harness()
+    body = set_request()
+    body["input"]["setPlan"]["step"] = "change"
+    body["input"]["setPlan"].pop("words", None)
+    out = post(h, tok, body, expect=400)
+    assert out["error"]["code"] == "invalid_input" and "Say what to change" in out["error"]["message"]
+
+
+def test_claude_plans_and_its_cost_is_booked_on_the_round():
+    port = Port(ANSWER)
+    h, tok = harness(setplan.SetPlanner(port))
+    job = post(h, tok, set_request())
+    assert job["state"] == "completed" and job["setPlan"]["by"] == "claude"
+    assert job["setPlan"]["proposal"]["set"] == {"food": {"pitch": 8, "aisle": 4}}
+    assert "Left out" in job["setPlan"]["words"]
+    assert job["cost"]["agentUsd"] == pytest.approx((12000 * 4 + 1500 * 20) / 1e6)
+    assert job["director"]["output"]["dropped"] == 1 and job["director"]["output"]["effort"] == "medium"
+
+
+def test_a_call_out_of_time_fails_plainly_and_keeps_what_it_spent():
+    port = Port(error=ModelError("set_plan: timed out", "timeout"))
+    h, tok = harness(setplan.SetPlanner(port))
+    job = post(h, tok, set_request())
+    assert job["state"] == "failed" and job["error"]["code"] == "timeout" and job["error"]["retryable"]
+    assert "ran out of time" in job["error"]["message"] and job["cost"]["agentUsd"] > 0
+
+
+def test_an_unreadable_answer_fails_retryably():
+    port = Port(error=ModelError("set_plan: not JSON", "invalid_output"))
+    h, tok = harness(setplan.SetPlanner(port))
+    job = post(h, tok, set_request())
+    assert job["state"] == "failed" and job["error"]["code"] == "internal" and job["error"]["retryable"]

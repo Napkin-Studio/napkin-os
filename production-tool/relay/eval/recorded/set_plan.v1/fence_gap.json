@@ -1,0 +1,5 @@
+{
+ "version": "set_plan.v1",
+ "model": "hand-written (no model call): from the contracts' example festival, 2026-12-19",
+ "reply": "{\"proposal\": {\"set\": {\"fence\": {\"gaps\": [{\"at\": [0, 110], \"width\": 12}]}}, \"why\": {\"fence\": \"A gap where the main path meets the fence.\"}}, \"words\": \"A 12 m gap in the fence where the main path comes in, so the entrance is open.\"}"
+}

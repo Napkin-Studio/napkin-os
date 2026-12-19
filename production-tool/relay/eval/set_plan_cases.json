@@ -1,0 +1,58 @@
+{
+  "about": "The Set agent's eval cases (features/set-plan-relay.clan; eval/set_plan_eval.py). Each case is one set_plan call as the browser sends it. `base` builds the set from the contracts' example festival (examples/set-plan.festival-v2.json): empty (its site only), site (its paths and fences), site+units (and its structures and rows), festival (all of it). `edits` replace fields of items of that set. `expect`: adds (kinds the answer must add), touches (ids it must set or add), min_add, max_changes (a fix round changes little), no_touch (ids it must leave alone), says (a word the answer's words must hold).",
+  "cases": [
+    {
+      "id": "festival_site",
+      "step": "site",
+      "base": "empty",
+      "words": "Summer Sound: a two-day music festival for 20,000 people on a 300 x 220 m field. Main stage at the north end, a second stage to the west, a food court to the east, a market street of shops, the entrance in the middle of the south side.",
+      "expect": {"adds": ["path", "fence"], "min_add": 3}
+    },
+    {
+      "id": "festival_units",
+      "step": "units",
+      "base": "site",
+      "words": "Summer Sound: main stage at the north end facing the crowd, a second stage to the west, a food court of about 24 stalls to the east, 20 shops along the market street, a bar near the entrance, toilets, a Ferris wheel and the entrance arch.",
+      "expect": {"adds": ["stage"], "min_add": 5}
+    },
+    {
+      "id": "festival_people",
+      "step": "people",
+      "base": "site+units",
+      "words": "Summer Sound: 7,000 people in front of the main stage, 2,500 at the second, queues at the bar and the food court, people walking the paths, seating in the food court, trees round the edge, bunting and festoon lights along the street.",
+      "expect": {"adds": ["crowd_zone"], "min_add": 4}
+    },
+    {
+      "id": "fix_fire_lane",
+      "step": "change",
+      "base": "festival",
+      "edits": {"food": {"aisle": 3}},
+      "issues": [
+        {"check": "fire_lane", "id": "food", "ids": ["food"], "level": "error", "gap": 3, "need": 4,
+         "msg": "The lane between the two sides of \"food\" is 3.00 m wide for 24 m; a fire lane needs 4 m",
+         "fix": "Move one side of \"food\" 1.0 m out (a bigger setback or a wider path)"}
+      ],
+      "expect": {"touches": ["food"], "max_changes": 3, "no_touch": ["main"]}
+    },
+    {
+      "id": "pinned_stage",
+      "step": "change",
+      "base": "festival",
+      "words": "Move the main stage 10 m east and make it 34 m wide, and put \"Summer Sound\" on its LED wall.",
+      "expect": {"says": "pinned", "max_changes": 2}
+    },
+    {
+      "id": "fence_gap",
+      "step": "change",
+      "base": "festival",
+      "edits": {"fence": {"gaps": []}},
+      "issues": [
+        {"check": "blocked_path", "id": "fence", "ids": ["fence", "main_path"], "level": "warn",
+         "msg": "Fence \"fence\" runs across path \"main_path\" at (0.0, 110.0): there is no gap where the path goes through",
+         "fix": "Give \"fence\" a gap there (gaps: [{ at: [0, 110], width: 12 }]), or move the path",
+         "fix_patch": {"set": {"fence": {"gaps": [{"at": [0, 110], "width": 12}]}}, "why": {"fence": "A gap where the main path meets the fence."}}}
+      ],
+      "expect": {"touches": ["fence"], "max_changes": 2, "no_touch": ["main"]}
+    }
+  ]
+}

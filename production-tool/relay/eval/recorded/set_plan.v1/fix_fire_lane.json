@@ -1,0 +1,5 @@
+{
+ "version": "set_plan.v1",
+ "model": "hand-written (no model call): from the contracts' example festival, 2026-12-19",
+ "reply": "{\"proposal\": {\"set\": {\"food\": {\"aisle\": 4}}, \"why\": {\"food\": \"4 m lanes clear the fire-lane check.\"}}, \"words\": \"The food court's lanes go from 3 m to 4 m, which clears the fire-lane check; nothing else moves.\"}"
+}
