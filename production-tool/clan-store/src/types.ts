@@ -20,6 +20,9 @@ export const LAYER_MAPS = ['layer_stacks', 'stack_layers'] as const
 /** Video file and Audio file nodes (features/pt-media-inputs.clan): optional like the layer maps, so a new document is made
  *  without it and a build from before it still opens the documents that hold none. */
 export const MEDIA_MAPS = ['media'] as const
+/** Set nodes (features/set-contracts.clan): optional like the media map, so a new document is made without it and a
+ *  build from before it still opens the documents that hold none. */
+export const SET_MAPS = ['sets'] as const
 
 export interface Project {
   id: string

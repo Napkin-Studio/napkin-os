@@ -78,6 +78,8 @@ export const MAKER_OF: Readonly<Record<DocJob['op'], CastKey>> = {
   region_edit: 'rhea', cutout: 'rhea', upscale: 'rhea', delayer: 'rhea', // Rhea splits a picture into layers (features/delayering.clan)
   clip_edit: 'edie', clip_patch: 'edie', stitch: 'edie',
   read: 'ellis', // Nell reads a document (features/claude-layer.clan)
+  // The Set agent (crew 'set', features/set-contracts.clan) has no figure yet: Dex stands in until set-agent gives it one.
+  set_plan: 'dex',
 }
 
 /** The loader's department for a job (ui-behaviour 6.3): it follows the work, not the agent. */
@@ -85,7 +87,7 @@ export type Work = 'create' | 'plan' | 'learn' | 'produce'
 export function workOf(op: DocJob['op'] | undefined, state?: JobState): Work {
   if (state === 'validating' || state === 'uncertain') return 'learn'
   switch (op) {
-    case 'shot_list': case 'frame_edit': case 'write': return 'plan'
+    case 'shot_list': case 'frame_edit': case 'write': case 'set_plan': return 'plan'
     case 'stitch': case 'clip_edit': case 'clip_patch': case 'resize': case 'cutdown': return 'produce'
     default: return 'create'
   }

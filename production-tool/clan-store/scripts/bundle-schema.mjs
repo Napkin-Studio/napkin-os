@@ -1,6 +1,7 @@
 // Bundle production-tool/contracts/document.schema.json into one
 // self-contained schema: every `common.schema.json#/$defs/X`,
-// `director.schema.json#/$defs/X` and `layer-stack.schema.json#/$defs/X` becomes a local `#/$defs/<file>.X`
+// `director.schema.json#/$defs/X`, `layer-stack.schema.json#/$defs/X`, `set.schema.json#/…` and
+// `set-plan.schema.json#/$defs/X` (features/set-contracts.clan) becomes a local `#/$defs/<file>.X`
 // (a pointer outside $defs, `layer-stack.schema.json#/properties/layer_stacks`, becomes
 // `#/$defs/layer-stack.properties.layer_stacks`).
 //
@@ -19,7 +20,8 @@ const read = name => JSON.parse(readFileSync(join(contracts, name), 'utf8'))
 export function bundle() {
   const doc = read('document.schema.json')
   const files = { 'common.schema.json': read('common.schema.json'), 'director.schema.json': read('director.schema.json'),
-    'layer-stack.schema.json': read('layer-stack.schema.json') }
+    'layer-stack.schema.json': read('layer-stack.schema.json'), 'set.schema.json': read('set.schema.json'),
+    'set-plan.schema.json': read('set-plan.schema.json') }
   const defs = { ...doc.$defs }
   const pulled = new Set()
 
