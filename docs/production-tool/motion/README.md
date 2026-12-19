@@ -9,8 +9,9 @@ Motion lets Claude add graphics to a video without spending Runway credits. It c
 Claude writes JSON data, never code: a **spec** for each card and an **edit** for the cut.
 [`FORMAT.md`](FORMAT.md) is the whole contract and the only thing an author needs.
 
-This is a **prototype and a design record**, not a shipped part of the Production Tool. No feature record is
-approved for it, and nothing in `app/`, `production-tool/` or `server/` uses it. It sits beside the Set
+This is a **prototype and a design record**, not a shipped part of the Production Tool. Nothing in `app/`,
+`production-tool/` or `server/` uses it yet. The plan to make it a real node is six feature records,
+`features/motion-*.clan`, indexed in [`features.md`](features.md). All are `exploring`: no design is approved. It sits beside the Set
 prototype (`../set`), whose engine rendered the test footage.
 
 ## What is here
