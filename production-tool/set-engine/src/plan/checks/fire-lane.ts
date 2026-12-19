@@ -4,6 +4,7 @@ import type { Json } from '../../types'
 import type { Ctx } from '../context'
 import * as G from '../geom'
 import { Q } from '../words'
+import { laneGrowFix, laneMoveFix } from './fixes'
 import { FIRE_LANE, STAND_AISLE, LANE_RUN } from '../constants'
 
 export function* fireLanes(ctx: Ctx): Generator<void, void, void> {
@@ -109,7 +110,7 @@ export function* fireLanes(ctx: Ctx): Generator<void, void, void> {
     const a = LP[2 * w], b = LP[2 * w + 1], ua = unitOf(a), ub = unitOf(b), gap = LG[w]
     // one issue per run, naming the pair of pieces where it is narrowest; one per pair of pieces, the worst
     const pair = a.id < b.id ? [a.id, b.id] : [b.id, a.id], k = pair[0] + '|' + pair[1]
-    if (!(worstLane.get(k)?.gap <= gap)) worstLane.set(k, { u1: ua < ub ? ua : ub, u2: ua < ub ? ub : ua, gap, run, pair })
+    if (!(worstLane.get(k)?.gap <= gap)) worstLane.set(k, { u1: ua < ub ? ua : ub, u2: ua < ub ? ub : ua, gap, run, pair , ang: LA[w], pa: a, pb: b })
   }
   // more than 50 narrow lanes (a big grid): one issue that lists them, narrowest first, so the list stays readable
   if (worstLane.size > 50) {
@@ -118,9 +119,11 @@ export function* fireLanes(ctx: Ctx): Generator<void, void, void> {
       { ids: ids.slice(0, 200), count: L.length, gap: +w.gap.toFixed(2), need: LANE, fix: 'Space the units out (a wider pitch or aisle), or group them into blocks with full-width lanes between' })
     worstLane.clear()
   }
-  for (const { u1, u2, gap, run, pair } of worstLane.values()) {
+  for (const { u1, u2, gap, run, pair, ang, pa, pb } of worstLane.values()) {
     const m = u1 === u2 ? null : mover(u2, u1)
-    if (u1 === u2) issue('fire_lane', u1, `The lane between ${pair[0] !== u1 && pair[1] !== u1 ? `${Q(pair[0])} and ${Q(pair[1])}, two pieces of ${Q(u1)},` : `the two sides of ${Q(u1)}`} is ${gap.toFixed(2)} m wide for ${run.toFixed(0)} m; ${laneNeed}`, { ids: [u1], gap: +gap.toFixed(2), need: LANE, fix: pinnedUnit(u1) ? `${Q(u1)} is pinned: unpin it to widen the lane` : `Move one side of ${Q(u1)} ${(LANE - gap).toFixed(1)} m out (a bigger setback or a wider path)` })
-    else issue('fire_lane', u1, `The lane between ${Q(u1)} and ${Q(u2)} is ${gap.toFixed(2)} m wide for ${run.toFixed(0)} m; ${laneNeed}`, { ids: [u1, u2], gap: +gap.toFixed(2), need: LANE, fix: m ? `Move ${Q(m)} ${(LANE - gap).toFixed(1)} m` : `Both are pinned: unpin one to widen the lane` })
+    const fp = u1 === u2 ? laneGrowFix(ctx, u1, pa, pb, LANE, gap) : m ? laneMoveFix(ctx, m, unitOf(pa) === m ? pa : pb, unitOf(pa) === m ? pb : pa, ang, LANE, gap) : undefined
+    const fpx = fp ? { fix_patch: fp } : {}
+    if (u1 === u2) issue('fire_lane', u1, `The lane between ${pair[0] !== u1 && pair[1] !== u1 ? `${Q(pair[0])} and ${Q(pair[1])}, two pieces of ${Q(u1)},` : `the two sides of ${Q(u1)}`} is ${gap.toFixed(2)} m wide for ${run.toFixed(0)} m; ${laneNeed}`, { ids: [u1], gap: +gap.toFixed(2), need: LANE, ...fpx, fix: pinnedUnit(u1) ? `${Q(u1)} is pinned: unpin it to widen the lane` : `Move one side of ${Q(u1)} ${(LANE - gap).toFixed(1)} m out (a bigger setback or a wider path)` })
+    else issue('fire_lane', u1, `The lane between ${Q(u1)} and ${Q(u2)} is ${gap.toFixed(2)} m wide for ${run.toFixed(0)} m; ${laneNeed}`, { ids: [u1, u2], gap: +gap.toFixed(2), need: LANE, ...fpx, fix: m ? `Move ${Q(m)} ${(LANE - gap).toFixed(1)} m` : `Both are pinned: unpin one to widen the lane` })
   }
 }

@@ -3,6 +3,7 @@
 import type { Json } from '../../types'
 import type { Ctx } from '../context'
 import * as G from '../geom'
+import { insideFix } from './fixes'
 import { Q } from '../words'
 
 // eslint-disable-next-line require-yield -- a check like the others
@@ -10,7 +11,7 @@ export function* siteChecks(ctx: Ctx): Generator<void, void, void> {
   const { issue, items, site, siteBox, structs } = ctx
   // inside the site
   // (a gate stands on the boundary by definition: it's out of site only if its centre is)
-  for (const r of structs) if (r.it.entrance ? !G.inBox(siteBox, r.pos.x, r.pos.z, 0.05) : r.foots.some((f: Json) => !G.corners(f).every(([x, z]) => G.inBox(siteBox, x, z, 0.05)))) issue('out_of_site', r.id, `${Q(r.id)} is outside the ${site.w} × ${site.d} m site`, { fix: 'Move it in' })
+  for (const r of structs) if (r.it.entrance ? !G.inBox(siteBox, r.pos.x, r.pos.z, 0.05) : r.foots.some((f: Json) => !G.corners(f).every(([x, z]) => G.inBox(siteBox, x, z, 0.05)))) { const fp = insideFix(ctx, r); issue('out_of_site', r.id, `${Q(r.id)} is outside the ${site.w} × ${site.d} m site`, { fix: 'Move it in', ...(fp ? { fix_patch: fp } : {}) }) }
   // areas (crowds, tables) are on the site: one wholly or partly off it is said (its people are kept on the site)
   for (const r of items.values()) if ((r.kind === 'crowd_zone' || r.kind === 'table_rule') && r.it?.zone) {
     const poly = G.zonePoly(r.it.zone), out = poly.map(([x, z]) => Math.hypot(Math.max(0, Math.abs(x) - site.w / 2), Math.max(0, Math.abs(z) - site.d / 2)))

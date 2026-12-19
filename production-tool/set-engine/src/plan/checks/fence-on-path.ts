@@ -3,6 +3,7 @@
 import type { Json } from '../../types'
 import type { Ctx } from '../context'
 import * as G from '../geom'
+import { gapFix } from './fixes'
 import { Q } from '../words'
 import { FIRE_LANE } from '../constants'
 
@@ -66,7 +67,8 @@ export function* fencesOnPath(ctx: Ctx, p: Json): Generator<void, void, void> {
         return { at, width: w }
       })
       const x0 = blockedAt[0]
-      issue('blocked_path', fz.id, `Fence ${Q(fz.id)} runs across path ${Q(p.id)} at (${x0.x.toFixed(1)}, ${x0.z.toFixed(1)})${blockedAt.length > 1 ? ` and ${blockedAt.length - 1} more place${blockedAt.length > 2 ? 's' : ''}` : ''}: there is no gap where the path goes through`, { ids: [fz.id, p.id], path: p.id, at: fixes[0].at, gaps: fixes, fix: `Give ${Q(fz.id)} ${fixes.length > 1 ? 'gaps' : 'a gap'} there (gaps: [${fixes.map((g) => `{ at: [${g.at[0]}, ${g.at[1]}], width: ${g.width} }`).join(', ')}]), or move the path` })
+      const fp = gapFix(ctx, fz.id, fixes, p.id)
+        issue('blocked_path', fz.id, `Fence ${Q(fz.id)} runs across path ${Q(p.id)} at (${x0.x.toFixed(1)}, ${x0.z.toFixed(1)})${blockedAt.length > 1 ? ` and ${blockedAt.length - 1} more place${blockedAt.length > 2 ? 's' : ''}` : ''}: there is no gap where the path goes through`, { ids: [fz.id, p.id], path: p.id, at: fixes[0].at, gaps: fixes, ...(fp ? { fix_patch: fp } : {}), fix: `Give ${Q(fz.id)} ${fixes.length > 1 ? 'gaps' : 'a gap'} there (gaps: [${fixes.map((g) => `{ at: [${g.at[0]}, ${g.at[1]}], width: ${g.width} }`).join(', ')}]), or move the path` })
     }
     if (narrowAt.length) {
       const x0 = narrowAt[0], left = Math.min(...narrowAt.map((x) => opens.get(x)!)), need = Math.min(FIRE_LANE, p.width)

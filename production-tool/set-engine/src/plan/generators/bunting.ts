@@ -4,6 +4,7 @@ import type { Ctx } from '../context'
 import * as G from '../geom'
 import * as K from '../../kit'
 import { Q } from '../words'
+import { raiseFix } from '../checks/fixes'
 import { BUNTING_CLEAR } from '../constants'
 
 /** Bunting: strings of little flags across a path, from the shops on one side to the other, every so many
@@ -29,6 +30,6 @@ export function* bunting(ctx: Ctx, it: Json): Generator<void, void, void> {
     if (!boxes) K.buntingString(P, [a.x, a.y, a.z], [b.x, b.y, b.z], sag, cols, it.flag || 0.35)
     low = Math.min(low, Math.min(a.y, b.y) - sag - (it.flag || 0.35)); strings++
   }
-  if (low < BUNTING_CLEAR) issue('low_clearance', it.id, `${Q(it.id)} hangs down to ${low.toFixed(1)} m over path ${Q(p.id)}; ${BUNTING_CLEAR} m is needed for vehicles`, { ids: [it.id, p.id], fix: 'Raise it, or less sag' })
+  if (low < BUNTING_CLEAR) { const fp = raiseFix(ctx, it.id, top, low, BUNTING_CLEAR); issue('low_clearance', it.id, `${Q(it.id)} hangs down to ${low.toFixed(1)} m over path ${Q(p.id)}; ${BUNTING_CLEAR} m is needed for vehicles`, { ids: [it.id, p.id], fix: 'Raise it, or less sag', ...(fp ? { fix_patch: fp } : {}) }) }
   items.set(it.id, { id: it.id, kind: 'bunting', it, strings })
 }
