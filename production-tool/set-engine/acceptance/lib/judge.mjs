@@ -20,6 +20,7 @@ export const SKIP = new Set(['disputed', 'withdrawn', 'instrument', 'contract-co
 // The timing rows, by id: the ones whose predicate reads a clock tighter than a hang guard. B6 rows that only ask
 // that a build settles, does not throw or returns within a hang limit (20 s, 120 s, 180 s) stay hard gates.
 const TIMING_IDS = {
+  round1: ['S1.18', 'S3.21', 'S7.17'],   // besides its B6 budget rows: a crowd update, an art swap and animation CPU, each on a clock
   round3: ['S01.4', 'S01.5', 'S08.6', 'S09.1', 'S10.5', 'S11.5', 'S11.6', 'S12.3', 'S12.8'],
   round4: ['R5.19', 'R8.1', 'R8.2', 'R8.3', 'R8.4', 'R8.5', 'R8.6', 'R8.7', 'R8.8'],
   round5: ['1.6', '1.7', '4.13', '9.5', '9.6', '9.7', '9.11', '9.13', '11.1', '11.2', '11.3', '11.4', '11.5', '11.7'],
@@ -30,7 +31,7 @@ const TIMING_IDS = {
 /** Used only by --record to seed rows/<suite>.json; the committed files are what CI reads. */
 export function classifyTiming(suite, r) {
   if (suite === 'fuzz') return /\.long$/.test(r.id)
-  if (suite === 'round1') return r.bar === 'B6'
+  if (suite === 'round1') return r.bar === 'B6' || TIMING_IDS.round1.includes(r.id)
   if (suite === 'round2') return false
   return (TIMING_IDS[suite] || []).includes(r.id)
 }

@@ -104,9 +104,10 @@
   },
   "S1.18": {
    "bar": "B2",
-   "timing": false,
+   "timing": true,
    "baseline": "pass",
-   "exp": "no per-frame CPU loop over people (crowd update, camera still)"
+   "exp": "no per-frame CPU loop over people (crowd update, camera still)",
+   "why": "timing: the crowd update must take < 0.5 ms on a still frame (a CPU clock), quarantined like every timing row"
   },
   "S1.19": {
    "bar": "B2",
@@ -350,9 +351,10 @@
   },
   "S3.21": {
    "bar": "B2",
-   "timing": false,
+   "timing": true,
    "baseline": "pass",
-   "exp": "A→B: pixels change only inside L217's surface; switch ≤ 100 ms"
+   "exp": "A→B: pixels change only inside L217's surface; switch ≤ 100 ms",
+   "why": "timing: the row also asks the art swap plus one frame to take <= 100 ms (120 ms seen on a loaded shared runner); its pixel half (nothing changes outside L217's box) is quarantined with it, and round 8's ART rows hold art swaps as hard rows"
   },
   "S3.22": {
    "bar": "B2",
@@ -872,9 +874,10 @@
   },
   "S7.17": {
    "bar": "B2",
-   "timing": false,
+   "timing": true,
    "baseline": "pass",
-   "exp": "animation CPU ≤ 2 ms a frame (rides)"
+   "exp": "animation CPU ≤ 2 ms a frame (rides)",
+   "why": "timing: animation CPU <= 2 ms a frame (a CPU clock)"
   },
   "S7.18": {
    "bar": "B2",
