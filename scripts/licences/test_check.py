@@ -464,6 +464,11 @@ def test_the_name_table_is_read_from_every_font_format(kind):
     ({13: "Microsoft supplied font. You may use this font ... Any other use is prohibited. The following license, "
           "based on the SIL Open Font license (https://scripts.sil.org/OFL), applies", 14: "https://scripts.sil.org/OFL"},
      "unknown: Microsoft supplied font."),
+    # Kenney's KenPixel as three@0.181.2 ships it: the name says CC, the URL says which one.
+    ({0: "Copyright Kenney 2011", 13: "Creative Commons Attribution Share Alike",
+      14: "http://creativecommons.org/licenses/by-sa/3.0/"}, "CC-BY-SA-3.0"),
+    ({13: "Creative Commons Zero", 14: "https://creativecommons.org/publicdomain/zero/1.0/"}, "CC0-1.0"),
+    ({13: "Creative Commons Attribution Share Alike"}, "unknown: Creative Commons Attribution Share Alike"),
 ])
 def test_embedded_licence_classification(names, want):
     got = check.embedded_licence(names)
