@@ -2,7 +2,7 @@
 // element, positioned and scaled with the view, and the room of the one that is open (set/sheet.ts). Double-click a
 // card, its Open, or Enter on a selected one opens the room. Behind flags.set (default off): off, nothing draws.
 
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useEffect, useRef, useSyncExternalStore } from 'react'
 import { useConfig, useDoc, useServices } from '../app/context'
 import type { CanvasAdapter } from '../canvas/core/canvasAdapter'
 import { setOfElement } from './card'
@@ -10,9 +10,11 @@ import { setOn } from './flag'
 import { setOf, setsOf } from './model'
 import { SetBoundary } from './SetBoundary'
 import { SetCard } from './SetCard'
-import { SetRoom } from './SetRoom'
 import { setSheet } from './sheet'
 import './set.css'
+
+// The room is its own chunk: the canvas loads without it until a set opens.
+const SetRoom = lazy(() => import('./SetRoom').then((m) => ({ default: m.SetRoom })))
 
 export function SetLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: number }) {
   const doc = useDoc()
@@ -80,7 +82,9 @@ export function SetLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: number
       })}
       {openSet && (
         <SetBoundary key={`b-${openSet.id}`} report={(e) => services.relay.log(e)} onBack={() => setSheet.close()}>
-          <SetRoom key={openSet.id} set={openSet} onClose={() => setSheet.close()} />
+          <Suspense fallback={<div className="ov setroom" role="dialog" aria-label={`${openSet.name}: opening`} aria-busy="true" />}>
+            <SetRoom key={openSet.id} set={openSet} onClose={() => setSheet.close()} />
+          </Suspense>
         </SetBoundary>
       )}
     </div>

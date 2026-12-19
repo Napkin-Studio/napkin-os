@@ -128,7 +128,7 @@ const ICON: Record<string, ReactNode> = {
 
 export type NewNode = 'script' | 'storyboard' | 'video' | 'picture' | 'sketch'
 
-export function CanvasToolbar({ chrome, ratio, onNode, onBrief, onAssets, vertical = false }: {
+export function CanvasToolbar({ chrome, ratio, onNode, onBrief, onAssets, onSet, vertical = false }: {
   chrome: CanvasChrome | null
   /** The storyboard's ratio: the sketch area's shape (ui-behaviour 3.7). */
   ratio: string
@@ -138,6 +138,8 @@ export function CanvasToolbar({ chrome, ratio, onNode, onBrief, onAssets, vertic
   onBrief?: () => void
   /** Opens Assets and characters in the Booth (it left the bar, owner 2026-11-19). Absent, no Assets row. */
   onAssets?: () => void
+  /** Adds a Set node (features/set-node.clan). Absent (flags.set off), no Set row. */
+  onSet?: () => void
   /** iPad (mock TabletCanvas): a column on the left, each tool with its name, 44px targets, undo and redo in it. */
   vertical?: boolean
 }) {
@@ -225,6 +227,14 @@ export function CanvasToolbar({ chrome, ratio, onNode, onBrief, onAssets, vertic
           <NodeIcon kind={k} size={16} />{NAME[k]}<span className="hint">{actions.canNode ? 'new' : 'open'}</span>
         </button>
       ))}
+      {/* A Set (features/set-node.clan, flags.set): the event built in 3D from a kit (mock 0-canvas). */}
+      {onSet && (
+        <button type="button" role="menuitem" className="pt-menurow" data-set-new="" aria-disabled={actions.canNode ? undefined : 'true'}
+          data-tip={actions.canNode ? 'Build the event in 3D from a kit, then shoot it' : 'Sets need the new canvas'}
+          onClick={() => { if (!actions.canNode) return; setMenu(false); onSet() }}>
+          <NodeIcon kind="set" size={16} />Set<span className="hint">new</span>
+        </button>
+      )}
       <div className="pt-menusep" />
       {row('picture', <>{ICON.image}A picture</>, null, has('image'), 'Pictures are not on this canvas yet', () => onNode('picture'))}
       {row('sketch', <>{sketchIcon}A sketch area</>, ratio, has('sketch'), 'Sketch areas are not on this canvas yet', () => onNode('sketch'))}

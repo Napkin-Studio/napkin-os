@@ -55,6 +55,8 @@ import type { ProducerItem } from '../doc/ui'
 import { scriptToWrite } from './scriptToWrite'
 import { useCarriedBrief } from '../brief/useCarriedBrief'
 import { useDefaultBrandClan } from '../brandClan/canvas'
+import { addSet } from '../set/canvas'
+import { setOn } from '../set/flag'
 import { BriefBooth } from '../brief/BriefBooth'
 import { briefOfElement } from '../brief/canvas'
 import { Booth } from '../ui/booth/Booth'
@@ -983,7 +985,8 @@ export function Character({ initial, active, onPictureEditor }: {
         {/* Boards are frames on the canvas (⌥1…⌥9 jump, ⌥0 fits); on touch, with no ⌥, the Boards pill opens the jump sheet. */}
         {narrow && <BoardRail rows={rows} current={board} onPick={pickBoard} narrow />}
         <CanvasToolbar chrome={chrome} ratio={ratio} onNode={onNode} onBrief={() => { canvas?.select([]); panels.openAssets('napkin') }}
-          onAssets={() => { canvas?.select([]); if (!panels.assets) panels.toggle('assets') }} vertical={narrow} />
+          onAssets={() => { canvas?.select([]); if (!panels.assets) panels.toggle('assets') }} vertical={narrow}
+          onSet={setOn(config) && canvas ? () => { void addSet({ canvas, doc: docStore }) } : undefined} />
         <ZoomPill chrome={chrome} touch={narrow} />
         <LinksToggle chrome={chrome} />
       </div>

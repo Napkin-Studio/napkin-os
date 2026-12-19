@@ -20,7 +20,7 @@ export function BackButton({ label, onClick, short = false }: { label: string; o
   )
 }
 
-export type NodeKind = 'script' | 'storyboard' | 'video' | 'frame' | 'sound'
+export type NodeKind = 'script' | 'storyboard' | 'video' | 'frame' | 'sound' | 'set'
 
 /** The node marks of the mocks: a coral page (script), four blue frames (storyboard), a play box (video), a picture (frame). */
 export function NodeIcon({ kind, size = 20 }: { kind: NodeKind; size?: number }) {
@@ -32,6 +32,8 @@ export function NodeIcon({ kind, size = 20 }: { kind: NodeKind; size?: number })
     video: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 9h18M7 5l2 4M12 5l2 4M17 5l2 4" /></>,
     frame: <><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.6" /><path d="M21 16l-5-5-8 8" /></>,
     sound: <><path d="M4 10v4h4l5 4V6L8 10z" /><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" /></>,
+    // A Set (features/set-node.clan): a site in plan, a stage block at the top, the crowd's zone in front of it.
+    set: <><path d="M3 7l9-4 9 4v10l-9 4-9-4z" /><path d="M8 7.5h8v3H8z" /><path d="M7 14l5 2.5 5-2.5" /></>,
   }
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
