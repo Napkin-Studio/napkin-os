@@ -73,10 +73,12 @@ export interface AppUi {
   motion?: 'still'
   /** The Booth hidden or shown, per person in this tool (ui/booth/state.ts boothKey; features/script-freeform.clan). */
   booth?: Record<string, 'hidden' | 'shown'>
+  /** The Set room's auto-pin turned off, per person in this tool (features/set-node.clan, owner O7: on by default). */
+  setAutoPin?: Record<string, 'off'>
 }
 
 /** The UiState fields that are the app's, not the project's. */
-const APP_UI_KEYS = ['configChoice', 'providerChoice', 'me', 'view', 'project', 'motion', 'booth'] as const satisfies readonly (keyof AppUi)[]
+const APP_UI_KEYS = ['configChoice', 'providerChoice', 'me', 'view', 'project', 'motion', 'booth', 'setAutoPin'] as const satisfies readonly (keyof AppUi)[]
 
 /** Kept per project. */
 export interface ProjectUi {

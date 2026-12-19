@@ -1,0 +1,351 @@
+// The Set room (features/set-node.clan; ui-spec §1.2-§5, §10, §13): the full-screen editor opened from a set's card,
+// an overlay over the canvas through set/sheet.ts (no route, no StageName). Layout workspace: the outliner, kit and
+// refs on the left, the viewport with its dock of checks below, the Booth on the right with the Inspector at its top.
+// Every person's action is one LocalUndo step written as field patches to sets[id].items/<id>/<field>; a person's edit
+// pins what it changed (auto-pin, owner O7; their own setting turns it off). Look and Shots come with later features.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useDoc, useServices, useUi } from '../app/context'
+import { useCanvasPage } from '../ui/chrome/canvasPage'
+import { escapeStep, leaveText } from '../ui/chrome/escapeBack'
+import { BandBack } from '../ui/shell/ShellBar'
+import { UndoButtons } from '../ui/UndoButtons'
+import { Booth } from '../ui/booth/Booth'
+import { useBooth } from '../ui/booth/useBooth'
+import { boothKey } from '../ui/booth/state'
+import { useColorScheme } from '../ui/hooks'
+import { ChecksDock } from './ChecksDock'
+import { checkCounts } from './checks'
+import type { Built, SetIssue, SetView, ViewMode } from './engine'
+import { autoPinOn, useSetEngine } from './useSetEngine'
+import { Inspector, PinGlyph, type InspectorActions } from './Inspector'
+import { Kit, Outliner, Refs, type LeftTab } from './LeftPanel'
+import { linkedRefs } from './refs'
+import { laneOf } from './measure'
+import {
+  addItem, changeSet, deleteItems, duplicateItems, isPinned, itemName, itemsInOrder, pinParts, placeItems, renameItem, setFields, setPinned,
+  toPlan, turnItem, writeAccepted, type SetEntity, type SetItem, type Vec2,
+} from './model'
+import { WORKSPACES, setSheet, type Workspace } from './sheet'
+import { SetViewport, type Tool } from './SetViewport'
+import './set.css'
+
+const TOOLS: readonly { id: Tool; label: string; key: string; alias: string; icon: string }[] = [
+  { id: 'select', label: 'Select', key: 'Q', alias: '', icon: 'M5 3l14 8-6 2-2 6z' },
+  { id: 'move', label: 'Move', key: 'W', alias: 'G', icon: 'M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3' },
+  { id: 'rotate', label: 'Turn', key: 'E', alias: '', icon: 'M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4' },
+  { id: 'size', label: 'Size', key: 'R', alias: 'S', icon: 'M4 20l16-16M4 20v-6M4 20h6M20 4v6M20 4h-6' },
+]
+
+/** "Pinned where you put it" says itself once per page (ui-spec §5). */
+let pinToastSaid = false
+
+export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
+  const services = useServices()
+  const ui = useUi()
+  const doc = useDoc()
+  const engine = useSetEngine()
+  const dark = useColorScheme() === 'dark'
+  const booth = useBooth('room')
+  const root = useRef<HTMLDivElement>(null)
+  const [workspace, setWorkspace] = useState<Workspace>(() => setSheet.workspace(set.id))
+  const [picked, setSelected] = useState<string[]>([])
+  const [tool, setTool] = useState<Tool>('move')
+  const [left, setLeft] = useState<LeftTab>('items')
+  const [leftOpen, setLeftOpen] = useState(true)
+  const [dock, setDock] = useState<{ open: boolean; tab: 'checks' | 'cameras' }>({ open: true, tab: 'checks' })
+  const [issue, setIssue] = useState<SetIssue | null>(null)
+  const [hidden, setHidden] = useState<Set<string>>(new Set())
+  const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null)
+  const [built, setBuilt] = useState<Built | null>(null)
+  const [view, setView] = useState<SetView | null>(null)
+  const [frameReq, setFrameReq] = useState<{ n: number; ids: string[] | null }>({ n: 0, ids: null })
+  const [mode, setMode] = useState<ViewMode>('plan')
+  const autoPin = autoPinOn(ui.setAutoPin, ui.me?.participantId)
+  const opts = useMemo(() => ({ autoPin }), [autoPin])
+  const store = services.doc
+
+  // The top bar reads "› Canvas › Set" while this is open; Canvas closes it.
+  useCanvasPage('Set', onClose)
+
+  // Compile on every change of the plan (the engine yields; the room never holds meshes).
+  const plan = useMemo(() => toPlan(set), [set])
+  useEffect(() => {
+    if (!engine) return
+    let alive = true
+    engine.compile(plan).then((b) => alive && setBuilt(b)).catch((e) => console.error('the set could not be built', e))
+    return () => { alive = false }
+  }, [engine, plan])
+
+  // Selection follows the plan: an item taken out (undo, someone else) leaves it.
+  const selected = useMemo(() => picked.filter((id) => set.items[id]), [picked, set.items])
+
+  const say = useCallback((text: string, undo?: () => void) => {
+    setToast({ text, undo })
+    setTimeout(() => setToast((t) => (t?.text === text ? null : t)), 5000)
+  }, [])
+  const pinnedNow = useCallback((ids: readonly string[], part: 'at' | 'yaw' | 'size') => {
+    if (!autoPin || pinToastSaid) return
+    if (ids.every((id) => pinParts(set.items[id]?.pinned).has(part))) return
+    pinToastSaid = true
+    say('Pinned where you put it. Claude won’t move it.', () => void setPinned(store, set.id, ids, false))
+  }, [autoPin, say, set.items, set.id, store])
+
+  const select = useCallback((ids: string[], how: 'only' | 'toggle' | 'range') => {
+    setIssue(null)
+    if (how === 'only') { setSelected(ids); return }
+    if (how === 'toggle') { setSelected((s) => (s.includes(ids[0]!) ? s.filter((x) => x !== ids[0]) : [...s, ids[0]!])); return }
+    // range: from the last selected to this one, in the outliner's order
+    const order = itemsInOrder(set).map((x) => x.id)
+    setSelected((s) => {
+      const a = order.indexOf(s.at(-1) ?? ids[0]!), b = order.indexOf(ids[0]!)
+      return [...new Set([...s, ...order.slice(Math.min(a, b), Math.max(a, b) + 1)])]
+    })
+  }, [set])
+
+  const frame = useCallback((ids: string[] | null) => setFrameReq((f) => ({ n: f.n + 1, ids })), [])
+
+  // ── writes: each is one undo step ──────────────────────────────────────────────────────────────────
+  const place = (per: Record<string, Partial<SetItem>>) => { pinnedNow(Object.keys(per), 'at'); void placeItems(store, set.id, per, opts) }
+  const turn = (id: string, yaw: number) => { pinnedNow([id], 'yaw'); void turnItem(store, set.id, id, yaw, opts) }
+  const resize = (id: string, fields: Record<string, unknown>) => { pinnedNow([id], 'size'); void setFields(store, set.id, [id], fields, opts) }
+  const nudge = (dx: number, dz: number) => {
+    const per: Record<string, Partial<SetItem>> = {}
+    for (const id of selected) {
+      const it = set.items[id]
+      if (it?.at) per[id] = { at: [it.at[0] + dx, it.at[1] + dz] }
+      else if (it?.points) per[id] = { points: it.points.map(([x, z]) => [x + dx, z + dz] as Vec2) }
+    }
+    if (Object.keys(per).length) place(per)
+  }
+  const togglePin = (ids: readonly string[]) => {
+    const all = ids.every((id) => isPinned(set.items[id]))
+    void setPinned(store, set.id, ids, !all)
+  }
+  const placeKind = async (kind: string) => {
+    if (!engine) return
+    const c = view ? view.ground(view_w() / 2, view_h() / 2) : null
+    const at: Vec2 = c ? [Math.round(c[0] * 2) / 2, Math.round(c[1] * 2) / 2] : [0, 0]
+    const id = await addItem(store, set.id, engine.defaults(kind, at))
+    if (id) { setSelected([id]); setLeft('items') }
+  }
+  const view_w = () => root.current?.querySelector('.sv')?.clientWidth ?? 800
+  const view_h = () => root.current?.querySelector('.sv')?.clientHeight ?? 500
+
+  const fix = async (i: SetIssue) => {
+    if (!engine || !i.fix_patch) return
+    const { accepted, refused } = await engine.accept(plan, i.fix_patch)
+    const ok = await writeAccepted(store, set.id, accepted, `fix "${i.id}": ${i.fix_words ?? i.check.replace(/_/g, ' ')}`)
+    say(ok ? `Fixed: ${i.fix_words ?? i.msg}` : refused[0]?.why ?? 'Nothing to change: the set moved on since this check.')
+  }
+  const showIssue = (i: SetIssue) => {
+    const ids = [...new Set([i.id, ...(i.ids ?? [])])].filter((id) => set.items[id])
+    setSelected(ids)
+    setIssue(i)
+    if (ids.length) frame(ids)
+  }
+
+  const inspector: InspectorActions = {
+    setFields: (fields) => { const parts = Object.keys(fields); if (parts.some((p) => ['at', 'points', 'zone'].includes(p))) pinnedNow(selected, 'at'); void setFields(store, set.id, selected, fields, opts) },
+    setPinned: (p) => void setPinned(store, set.id, selected, p),
+    rename: (label) => { if (selected[0]) void renameItem(store, set.id, selected[0], label) },
+    setName: (name) => { const t = name.trim().slice(0, 200); if (t) void changeSet(store, set.id, (s) => { s.name = t }, `rename the set "${t}"`) },
+    setSite: (site) => void changeSet(store, set.id, (s) => { s.site = { ...s.site, ...site } }, 'change the site'),
+    showIssue,
+    deselect: () => setSelected([]),
+  }
+
+  const pick = (w: Workspace) => {
+    if (w !== 'layout') return
+    setWorkspace(w)
+    setSheet.setWorkspace(set.id, w)
+  }
+
+  // ── keys (ui-spec §13.1); ignored while a text field has focus ─────────────────────────────────────
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return
+      const t = e.target as HTMLElement | null
+      const inField = !!t?.closest?.('input, textarea, select, [contenteditable="true"]')
+      if (e.key === 'Escape') {
+        if (issue) { setIssue(null); return }
+        const s = escapeStep(e.target, document, root.current)
+        if (s === 'text') { leaveText(e.target); return }
+        if (s !== 'back') return
+        if (selected.length) { setSelected([]); return }
+        onClose()
+        return
+      }
+      if (inField) return
+      const mod = e.metaKey || e.ctrlKey
+      const k = e.key
+      if (mod && (k === 'd' || k === 'D')) { e.preventDefault(); void duplicateItems(store, set.id, selected).then((ids) => ids.length && setSelected(ids)); return }
+      if (mod && (k === 'f' || k === 'F')) { e.preventDefault(); setLeft('items'); setLeftOpen(true); setTimeout(() => (root.current?.querySelector('[data-set-find]') as HTMLInputElement | null)?.focus()); return }
+      if (mod || e.altKey && k !== 'h' && k !== 'H') return
+      const inView = !!t?.closest?.('[data-set-viewport]')
+      const step = e.shiftKey ? 5 : 0.5
+      switch (k) {
+        case 'q': case 'Q': setTool('select'); break
+        case 'w': case 'W': case 'g': case 'G': setTool('move'); break
+        case 'e': case 'E': setTool('rotate'); break
+        case 'r': case 'R': case 's': case 'S': setTool('size'); break
+        case 'p': case 'P': if (selected.length) togglePin(selected); break
+        case 'f': case 'F': if (selected.length) frame(selected); break
+        case 'Home': frame(null); break
+        case 'Delete': case 'Backspace': if (selected.length) { e.preventDefault(); void deleteItems(store, set.id, selected) } break
+        case 'h': case 'H':
+          if (e.altKey) setHidden(new Set())
+          else if (selected.length) setHidden((h) => new Set([...h, ...selected]))
+          break
+        case 'ArrowLeft': if (selected.length) { e.preventDefault(); nudge(-step, 0) } break
+        case 'ArrowRight': if (selected.length) { e.preventDefault(); nudge(step, 0) } break
+        case 'ArrowUp': if (selected.length) { e.preventDefault(); nudge(0, -step) } break
+        case 'ArrowDown': if (selected.length) { e.preventDefault(); nudge(0, step) } break
+        case '[': case ']':
+          if (inView && selected.length === 1 && set.items[selected[0]!]?.at) { e.preventDefault(); turn(selected[0]!, (Number(set.items[selected[0]!]!.yaw) || 0) + (k === ']' ? 15 : -15)) }
+          else if (k === '[') setLeftOpen((o) => !o)
+          else booth.setOpen(!booth.open)
+          break
+        case '1': pick('layout'); break
+        default: return
+      }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  })
+
+  const counts = checkCounts(built?.issues ?? [])
+  const cameras = Object.entries(set.cameras ?? {}).map(([id, c]) => ({ id, name: (c.name as string | undefined) ?? id }))
+  const refs = linkedRefs(doc, set.id)
+  const state = useMemo(() => ({ mode, selected, hover: null, hidden, issue, lane: laneOf(set.site), dark, boxes: true }), [mode, selected, hidden, issue, set.site, dark])
+  const stats = view?.stats()
+  const sel1 = selected.length === 1 ? set.items[selected[0]!] : undefined
+  const announce = sel1 ? `${itemName(selected[0]!, sel1)}, ${sel1.kind.replace(/_/g, ' ')}${built?.items.get(selected[0]!)?.facts ? `, ${built.items.get(selected[0]!)!.facts} metres` : ''}${isPinned(sel1) ? ', pinned' : ''}`
+    : selected.length ? `${selected.length} items selected` : ''
+
+  return createPortal(
+    <div ref={root} className="ov setroom" role="dialog" aria-label={`Set: ${set.name}`} onPointerDown={(e) => e.stopPropagation()} data-set-room={set.id}>
+      <header className="ov-head setroom-band">
+        <BandBack label="Canvas" onClick={onClose} />
+        <span className="band-sep" aria-hidden="true" />
+        <div className="sr-ws" role="tablist" aria-label="Workspaces">
+          {WORKSPACES.map((w) => {
+            const ready = w.id === 'layout'
+            return (
+              <button key={w.id} type="button" role="tab" aria-selected={workspace === w.id} aria-disabled={ready ? undefined : 'true'}
+                className={`sr-wsbtn ${workspace === w.id ? 'on' : ''}`} data-tip={ready ? `${w.label} (${w.key})` : `${w.label} is not available yet`}
+                onClick={() => pick(w.id)}>{w.label}<kbd>{w.key}</kbd></button>
+            )
+          })}
+        </div>
+        <span className="band-sep" aria-hidden="true" />
+        <div className="sr-tools" role="toolbar" aria-label="Tools">
+          {TOOLS.map((t) => (
+            <button key={t.id} type="button" className={`sr-tool ${tool === t.id ? 'on' : ''}`} aria-pressed={tool === t.id} aria-label={`${t.label} (${t.key})`} data-tip={`${t.label} (${t.key})`} onClick={() => setTool(t.id)}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={t.icon} /></svg>
+              <kbd>{t.key}</kbd>
+            </button>
+          ))}
+        </div>
+        <span className="pt-grow" />
+        <button type="button" className="sr-checks" aria-label={`${counts.errors} errors, ${counts.warnings} warnings: open the checks`} onClick={() => setDock({ open: true, tab: 'checks' })}>
+          <span className="sr-err">✕ {counts.errors}</span><span className="sr-warn">▲ {counts.warnings}</span>
+        </button>
+        <UndoButtons />
+        <button type="button" className="btn primary sr-ask" aria-disabled="true" data-tip="Asking Claude in the Set is not on yet">Ask Claude</button>
+      </header>
+
+      <div className="booth-row setroom-row">
+        <aside className={`sl ${leftOpen ? '' : 'rail'}`} aria-label="Items, kit and refs">
+          {leftOpen ? (
+            <>
+              <div className="sl-tabs" role="tablist">
+                {([['items', 'Items'], ['kit', 'Kit'], ['refs', 'Refs']] as const).map(([id, label]) => (
+                  <button key={id} type="button" role="tab" aria-selected={left === id} className={left === id ? 'on' : ''} onClick={() => setLeft(id)}>
+                    {label}{id === 'refs' && refs.length > 0 && <span className="pt-mono faint"> {refs.length}</span>}
+                  </button>
+                ))}
+                <span className="pt-grow" />
+                <button type="button" className="sl-hide" aria-label="Hide the panel ([)" title="Hide the panel ([)" onClick={() => setLeftOpen(false)}>‹</button>
+              </div>
+              <div className="sl-body">
+                {left === 'items' && <Outliner set={set} built={built} selected={selected} hidden={hidden}
+                  actions={{
+                    select, frame, togglePin: (id) => togglePin([id]), rename: (id, label) => void renameItem(store, set.id, id, label),
+                    toggleHide: (id) => setHidden((h) => { const n = new Set(h); if (n.has(id)) n.delete(id); else n.add(id); return n }),
+                  }} />}
+                {left === 'kit' && engine && <Kit engine={engine} onPlace={(k) => void placeKind(k)} />}
+                {left === 'refs' && <Refs doc={doc} setId={set.id} />}
+              </div>
+            </>
+          ) : <button type="button" className="sl-show" aria-label="Show the panel ([)" title="Show the panel ([)" onClick={() => setLeftOpen(true)}>›</button>}
+        </aside>
+
+        <main className="sr-main">
+          <div className="sr-view">
+            {engine ? (
+              <SetViewport engine={engine} set={set} built={built} state={state} tool={tool} frameReq={frameReq} onView={setView}
+                actions={{ select: (ids, how) => select(ids, how), place, turn, resize }} />
+            ) : <div className="sv sv-loading" role="status">Loading the set…</div>}
+            <div className="sv-chrome">
+              <span className="sv-budget pt-mono" title="Frame rate and the scene's draw calls, triangles and texture memory">
+                <i className={`sv-dot ${stats && stats.calls > 255 ? 'warn' : 'ok'}`} />{stats ? `${stats.fps} fps · ${stats.calls}/300 calls · ${(stats.tris / 1e6).toFixed(1)} M tris · ${stats.mb} MB` : '…'}
+              </span>
+              <span className="pt-grow" />
+              <div className="sv-modes" role="radiogroup" aria-label="View">
+                {([['plan', 'Plan', 'T'], ['orbit', 'Orbit', 'O']] as const).map(([m, label, key]) => {
+                  const can = !view || view.modes.includes(m)
+                  return <button key={m} type="button" role="radio" aria-checked={mode === m} aria-disabled={can ? undefined : 'true'} className={mode === m ? 'on' : ''}
+                    data-tip={can ? `${label} (${key})` : `${label}: the 3D view comes with the Set engine`} onClick={() => can && setMode(m)}>{label}</button>
+                })}
+              </div>
+            </div>
+            <div className="sv-snap pt-mono" title="Hold Ctrl to place freely">Snap · grid 0.5 m · 15°</div>
+            {toast && (
+              <div className="sv-toast" role="status">
+                <PinGlyph /> {toast.text}{toast.undo && <button type="button" className="linklike" onClick={() => { toast.undo!(); setToast(null) }}>Unpin</button>}
+              </div>
+            )}
+            {built && !Object.keys(set.items).length && (
+              <div className="sv-empty pt-panel">
+                <b>An empty site, {set.site.w} × {set.site.d} m</b>
+                <p>Place stages, stalls, paths and crowds from the Kit. Claude will block it out from a brief once it is on in the Set.</p>
+                <button type="button" className="btn sm primary" onClick={() => { setLeft('kit'); setLeftOpen(true) }}>Open the Kit</button>
+              </div>
+            )}
+            <div className="sv-hints" aria-hidden="true">Drag to move · Wheel zoom · Right-drag pan · <kbd>F</kbd> frame · <kbd>W</kbd> move · <kbd>E</kbd> turn · <kbd>R</kbd> size · <kbd>P</kbd> pin</div>
+            <div className="sr-live sr-only" role="status" aria-live="polite">{announce}{built ? ` · ${counts.errors} errors, ${counts.warnings} warnings` : ''}</div>
+          </div>
+          <ChecksDock open={dock.open} tab={dock.tab} issues={built?.issues ?? []} selected={selected} cameras={cameras} shown={issue}
+            onTab={(tab) => setDock({ open: true, tab })} onToggle={() => setDock((d) => ({ ...d, open: !d.open }))}
+            onShow={showIssue} onFix={(i) => void fix(i)} />
+        </main>
+
+        <Booth state={booth} earned>
+          {engine && <Inspector set={set} ids={selected} built={built} schemaOf={(k) => engine.schemaOf(k)} actions={inspector} />}
+          <AutoPinSetting on={autoPin} participantId={ui.me?.participantId} />
+        </Booth>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+/** The person's auto-pin setting (owner O7: on by default, per person). */
+function AutoPinSetting({ on, participantId }: { on: boolean; participantId?: string }) {
+  const { ui } = useServices()
+  return (
+    <label className="si-autopin">
+      <button type="button" role="switch" aria-checked={on} className={`si-switch ${on ? 'on' : ''}`} aria-label="Pin what I move"
+        onClick={() => ui.update((u) => {
+          const k = boothKey(participantId)
+          const next = { ...u.setAutoPin }
+          if (on) next[k] = 'off'
+          else delete next[k]
+          u.setAutoPin = next
+        })}><i /></button>
+      <span>Pin what I move, so Claude won’t move it</span>
+    </label>
+  )
+}

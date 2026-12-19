@@ -1,0 +1,293 @@
+// The viewport (ui-spec §2): the engine's view on a canvas, and one SVG layer over it for labels, the drag's
+// measurements and the snap line (overlays are one layer, never DOM per label; ui-spec §13b). Direct manipulation:
+// the Select and Move tools drag items on the ground (snapped to 0.5 m, Ctrl/Cmd holds the snap off, Shift locks the
+// axis), Rotate turns the first selected item in 15° steps, Size drags its width and depth. Release writes ONE step
+// (with its auto-pin). Wheel zooms to the cursor; right or middle drag pans (and a left drag on the empty ground).
+
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import type { Built, BuiltItem, SetEngine, SetIssue, SetView, ViewMode, ViewState } from './engine'
+import { dragOffset, gapWords, laneOf, moveWords, nearestGaps, snap, snapAngle } from './measure'
+import { fmt, isPinned, itemName, toPlan, type SetEntity, type SetItem, type Vec2 } from './model'
+
+export type Tool = 'select' | 'move' | 'rotate' | 'size'
+
+export interface ViewportActions {
+  select(ids: string[], how: 'only' | 'toggle'): void
+  /** Write a drag's result for each item (at, points or zone): one step, with the `at` auto-pin. */
+  place(per: Record<string, Partial<SetItem>>): void
+  turn(id: string, yaw: number): void
+  resize(id: string, fields: Record<string, number>): void
+}
+
+interface Drag {
+  kind: 'move' | 'rotate' | 'size' | 'pan'
+  x0: number
+  y0: number
+  g0: Vec2 | null
+  ids: string[]
+  started: boolean
+  button: number
+}
+
+const LABEL_MAX = 60
+
+export function SetViewport({ engine, set, built, state, tool, frameReq, onView, actions, onReady }: {
+  engine: SetEngine
+  set: SetEntity
+  built: Built | null
+  state: Omit<ViewState, 'ghost'>
+  tool: Tool
+  /** Bump to frame: the ids, or null for the whole site. */
+  frameReq: { n: number; ids: string[] | null }
+  onView(v: SetView | null): void
+  actions: ViewportActions
+  onReady?(): void
+}) {
+  const wrap = useRef<HTMLDivElement>(null)
+  const [canvasEl, setCanvasEl] = useState<HTMLCanvasElement | null>(null)
+  const [size, setSize] = useState({ w: 800, h: 500 })
+  const [ghost, setGhost] = useState<Map<string, Partial<SetItem>> | null>(null)
+  const [tag, setTag] = useState<{ x: number; y: number; text: string } | null>(null)
+  const drag = useRef<Drag | null>(null)
+  const plan = useMemo(() => toPlan(set), [set])
+  const lane = laneOf(set.site)
+
+  // One view per mount (per-instance engine state: the card's preview has its own).
+  const view = useMemo(() => (canvasEl ? engine.view(canvasEl) : null), [engine, canvasEl])
+  useEffect(() => {
+    onView(view)
+    return () => { view?.dispose(); onView(null) }
+    // onView is the room's setter; the view lives as long as the engine and the canvas.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view])
+  const noop = useCallback(() => () => {}, [])
+  const camera = useSyncExternalStore(view?.subscribe ?? noop, () => view?.version() ?? 0)
+
+  useLayoutEffect(() => {
+    const el = wrap.current
+    if (!el) return
+    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight })
+    measure()
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
+    ro?.observe(el)
+    return () => ro?.disconnect()
+  }, [])
+  useLayoutEffect(() => { view?.resize(size.w, size.h) }, [view, size.w, size.h])
+
+  // Frame on open (the whole site) and on request (F, Home, Show, a double-click).
+  const framed = useRef<SetView | null>(null)
+  useEffect(() => {
+    if (!view || !built || framed.current === view) return
+    framed.current = view
+    view.frame(null, set.site, built)
+    onReady?.()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, built])
+  useEffect(() => {
+    if (!view || !built || !frameReq.n) return
+    view.frame(frameReq.ids, set.site, built)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frameReq.n])
+
+  // Rendering is on demand: when the plan, the build or the room's state changes.
+  useEffect(() => {
+    if (!built || !view) return
+    view.draw(plan, built, { ...state, ghost })
+  }, [view, plan, built, state, ghost])
+
+  const local = (e: { clientX: number; clientY: number }) => {
+    const r = canvasEl!.getBoundingClientRect()
+    return { x: e.clientX - r.left, y: e.clientY - r.top }
+  }
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    const v = view
+    if (!v || !built) return
+    const p = local(e)
+    const g = v.ground(p.x, p.y)
+    ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
+    if (e.button === 1 || e.button === 2) { drag.current = { kind: 'pan', x0: p.x, y0: p.y, g0: g, ids: [], started: false, button: e.button }; return }
+    const hit = v.pick(p.x, p.y)
+    if (!hit) {
+      if (!e.shiftKey) actions.select([], 'only')
+      drag.current = { kind: 'pan', x0: p.x, y0: p.y, g0: g, ids: [], started: false, button: 0 }
+      return
+    }
+    const multi = e.shiftKey || e.metaKey || e.ctrlKey
+    let ids = state.selected.includes(hit) ? [...state.selected] : [hit]
+    if (multi) { actions.select([hit], 'toggle'); ids = state.selected.includes(hit) ? state.selected.filter((x) => x !== hit) : [...state.selected, hit] }
+    else if (!state.selected.includes(hit)) actions.select([hit], 'only')
+    const kind = tool === 'rotate' ? 'rotate' : tool === 'size' ? 'size' : 'move'
+    drag.current = { kind, x0: p.x, y0: p.y, g0: g, ids: kind === 'move' ? ids : [hit], started: false, button: 0 }
+  }
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    const v = view
+    const d = drag.current
+    if (!v || !built) return
+    const p = local(e)
+    if (!d) return
+    if (!d.started && Math.hypot(p.x - d.x0, p.y - d.y0) < 4) return
+    d.started = true
+    if (d.kind === 'pan') { v.pan(p.x - d.x0, p.y - d.y0); d.x0 = p.x; d.y0 = p.y; return }
+    const g = v.ground(p.x, p.y)
+    if (!g || !d.g0) return
+    const items = d.ids.map((id) => ({ id, it: set.items[id] })).filter((x): x is { id: string; it: SetItem } => !!x.it)
+    if (d.kind === 'move') {
+      const [dx, dz] = dragOffset(g[0] - d.g0[0], g[1] - d.g0[1], { snap: !(e.ctrlKey || e.metaKey), lock: e.shiftKey })
+      const m = new Map<string, Partial<SetItem>>()
+      for (const { id, it } of items) {
+        if (it.at) m.set(id, { at: [it.at[0] + dx, it.at[1] + dz] })
+        else if (it.points) m.set(id, { points: it.points.map(([x, z]) => [x + dx, z + dz] as Vec2) })
+        else if ((it.zone as { at?: Vec2 } | undefined)?.at) { const z = it.zone as { at: Vec2 }; m.set(id, { zone: { ...z, at: [z.at[0] + dx, z.at[1] + dz] } }) }
+      }
+      setGhost(m)
+      setTag({ x: p.x + 14, y: p.y + 14, text: moveWords(dx, dz) })
+      return
+    }
+    const { id, it } = items[0] ?? {}
+    if (!id || !it?.at) return
+    if (d.kind === 'rotate') {
+      const deg = (Math.atan2(g[0] - it.at[0], g[1] - it.at[1]) * 180) / Math.PI
+      const yaw = snapAngle(deg, e.shiftKey)
+      setGhost(new Map([[id, { yaw }]]))
+      setTag({ x: p.x + 14, y: p.y + 14, text: `Turn ${yaw}°` })
+      return
+    }
+    // size: the footprint's half sizes follow the pointer in the item's own frame
+    const yaw = (n(it.yaw, 0) * Math.PI) / 180
+    const dx = g[0] - it.at[0], dz = g[1] - it.at[1]
+    const lx = dx * Math.cos(yaw) - dz * Math.sin(yaw), lz = dx * Math.sin(yaw) + dz * Math.cos(yaw)
+    const step = e.ctrlKey || e.metaKey ? 0.1 : 0.5
+    const fields: Record<string, number> = it.r !== undefined
+      ? { r: Math.max(0.5, snap(Math.hypot(dx, dz), step)) }
+      : it.span !== undefined ? { span: Math.max(1, snap(2 * Math.abs(lx), step)) }
+        : { w: Math.max(0.5, snap(2 * Math.abs(lx), step)), d: Math.max(0.5, snap(2 * Math.abs(lz), step)) }
+    setGhost(new Map([[id, fields]]))
+    setTag({ x: p.x + 14, y: p.y + 14, text: Object.entries(fields).map(([k, val]) => `${k} ${fmt(val)} m`).join(' · ') })
+  }
+
+  const onPointerUp = (e: React.PointerEvent) => {
+    const d = drag.current
+    drag.current = null
+    ;(e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId)
+    const g = ghost
+    setGhost(null)
+    setTag(null)
+    if (!d?.started || !g?.size) return
+    if (d.kind === 'move') {
+      // Items with a place move by `at`; a path, fence or zone by its points or area: all in one step.
+      actions.place(Object.fromEntries(g))
+    } else if (d.kind === 'rotate') {
+      const [id, x] = [...g][0]!
+      if (typeof x.yaw === 'number') actions.turn(id, x.yaw)
+    } else if (d.kind === 'size') {
+      const [id, x] = [...g][0]!
+      actions.resize(id, x as Record<string, number>)
+    }
+  }
+
+  const onWheel = (e: React.WheelEvent) => {
+    const v = view
+    if (!v) return
+    const p = local(e)
+    v.zoom(Math.exp(-e.deltaY * 0.0015), p.x, p.y)
+  }
+
+  const onDoubleClick = (e: React.MouseEvent) => {
+    const v = view
+    if (!v || !built) return
+    const p = local(e)
+    const hit = v.pick(p.x, p.y)
+    if (hit) v.frame([hit], set.site, built)
+  }
+
+  // The overlay: labels (culled), the drag's live measurements, the shown issue's mark.
+  const v = view
+  const labels = useMemo(() => {
+    if (!v || !built) return []
+    const out: { id: string; x: number; y: number; name: string; facts: string; pinned: boolean; on: boolean; b: BuiltItem }[] = []
+    for (const b of built.items.values()) {
+      if (state.hidden.has(b.id) || b.group === 'paths') continue
+      const it = set.items[b.id]
+      const g = ghost?.get(b.id)
+      const at = (g?.at as Vec2 | undefined) ?? centreOf(b)
+      if (!at) continue
+      const s = v.screen(at[0], at[1])
+      if (!s || s.x < -40 || s.y < -20 || s.x > size.w + 40 || s.y > size.h + 20) continue
+      out.push({ id: b.id, x: s.x, y: s.y, name: itemName(b.id, it), facts: b.facts, pinned: isPinned(it), on: state.selected.includes(b.id), b })
+    }
+    // the selected first, then the biggest
+    return out.sort((a, c) => Number(c.on) - Number(a.on) || area(c.b) - area(a.b)).slice(0, LABEL_MAX)
+    // camera: the view moved (its version), read again
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [v, built, set, state.hidden, state.selected, ghost, size, camera])
+
+  const gaps = useMemo(() => {
+    if (!ghost || !built || !v) return []
+    const mine: BuiltItem[] = []
+    for (const [id, g] of ghost) {
+      const it = set.items[id]
+      if (it && (g.at || g.w || g.d || g.yaw !== undefined)) mine.push(engine.outline({ ...it, ...g, id } as SetItem & { id: string }))
+    }
+    const others = [...built.items.values()].filter((b) => !ghost.has(b.id) && (b.group === 'structures' || b.group === 'rows' || b.group === 'dressing'))
+    return nearestGaps(mine.flatMap((m) => m.foots), others, lane).map((gp) => {
+      const a = v.screen(gp.a[0], gp.a[1]), b = v.screen(gp.b[0], gp.b[1])
+      return a && b ? { ...gp, sa: a, sb: b } : null
+    }).filter((x): x is NonNullable<typeof x> => !!x)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ghost, built, v, set, engine, lane, camera])
+
+  const issueMark = state.issue && built && v ? markOf(state.issue, built, v) : null
+
+  return (
+    <div ref={wrap} className="sv" data-tool={tool}>
+      <canvas ref={setCanvasEl} className="sv-canvas" role="application" aria-label={`The set "${set.name}", seen from above. Select items in the Items panel; move them with the arrow keys.`} tabIndex={0}
+        style={{ width: size.w, height: size.h }}
+        onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
+        onWheel={onWheel} onDoubleClick={onDoubleClick} onContextMenu={(e) => e.preventDefault()} data-set-viewport="" />
+      <svg className="sv-over" width={size.w} height={size.h} aria-hidden="true">
+        {issueMark && <circle cx={issueMark.x} cy={issueMark.y} r={issueMark.r} className={`sv-mark ${state.issue!.level}`} />}
+        {gaps.map((g) => (
+          <g key={g.to} className={`sv-gap ${g.short && g.m > 0 ? 'short' : ''}`}>
+            <line x1={g.sa.x} y1={g.sa.y} x2={g.sb.x} y2={g.sb.y} />
+            <text x={(g.sa.x + g.sb.x) / 2} y={(g.sa.y + g.sb.y) / 2 - 6}>{gapWords(g, lane)}</text>
+          </g>
+        ))}
+      </svg>
+      <div className="sv-labels" aria-hidden="true">
+        {labels.map((l) => (
+          <span key={l.id} className={`sv-label ${l.on ? 'on' : ''}`} style={{ transform: `translate(${Math.round(l.x)}px, ${Math.round(l.y)}px) translate(-50%, -50%)` }}>
+            <b>{l.name}</b>{l.facts && <i className="pt-mono">{l.facts}</i>}{l.pinned && <svg width="10" height="10" viewBox="0 0 12 12"><path d="M4 1h4l-.6 3.4L9.5 6.5h-3V11L6 11.5 5.5 11V6.5h-3l2.1-2.1z" fill="currentColor" /></svg>}
+          </span>
+        ))}
+      </div>
+      {tag && <span className="sv-tag pt-mono" style={{ left: tag.x, top: tag.y }}>{tag.text}</span>}
+    </div>
+  )
+}
+
+const n = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d)
+const area = (b: BuiltItem) => b.foots.reduce((s, f) => s + f.hw * f.hd, 0) + (b.area ?? 0) / 4
+
+function centreOf(b: BuiltItem): Vec2 | null {
+  if (b.foots.length) {
+    const xs = b.foots.map((f) => f.cx), zs = b.foots.map((f) => f.cz)
+    return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2]
+  }
+  if (b.poly?.length) return [b.poly.reduce((s, p) => s + p[0], 0) / b.poly.length, b.poly.reduce((s, p) => s + p[1], 0) / b.poly.length]
+  if (b.line?.length) return b.line[Math.floor(b.line.length / 2)]!
+  return null
+}
+
+function markOf(issue: SetIssue, built: Built, v: SetView): { x: number; y: number; r: number } | null {
+  const pts = [issue.id, ...(issue.ids ?? [])].map((id) => built.items.get(id)).filter((b): b is BuiltItem => !!b).map(centreOf).filter((p): p is Vec2 => !!p)
+  if (!pts.length) return null
+  const c: Vec2 = [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length]
+  const s = v.screen(c[0], c[1])
+  if (!s) return null
+  const far = Math.max(18, ...pts.map((p) => { const q = v.screen(p[0], p[1]); return q ? Math.hypot(q.x - s.x, q.y - s.y) + 24 : 0 }))
+  return { x: s.x, y: s.y, r: far }
+}
+
+export type { ViewMode }

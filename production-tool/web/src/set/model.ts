@@ -1,0 +1,398 @@
+// The Set node's document side (features/set-node.clan): a set in `sets[id]`, its items keyed by id and ordered by
+// rank, and every person's change to it as ONE document write (one LocalUndo step, doc/undo.ts), so a move and the
+// auto-pin it brings are one step (ui-spec §2.2, §5, §13.2). The writes are field patches to
+// sets[id].items/<item>/<field> through the document store (PatchBus), never a whole-plan write (PLAN D4).
+//
+// Pins (validate.js pinOf; owner O7): `pinned` is false, true, or a list of parts. A person's move pins `at`, a turn
+// pins `yaw`, a resize pins `size`, on by default, with a per-person setting to turn it off. Only a person pins.
+
+import { rankBetween } from '../../../clan-store/src/rank'
+import type { ProductionDocument } from '../contracts/types'
+import { systemUpdate, updateDoc } from '../doc/store'
+import type { DocumentStore } from '../doc/types'
+import { newId } from '../lib/ulid'
+
+type Doc = ProductionDocument
+
+export type Vec2 = [number, number]
+/** The parts of an item a pin can hold (validate.js PIN_PARTS). The room shows three: Place (at), Turn (yaw), Size. */
+export type PinPart = 'pos' | 'at' | 'rot' | 'rot_deg' | 'yaw' | 'size'
+export type Pinned = boolean | PinPart[]
+
+/** One item of a set's plan (set-plan.schema.json: one shape per kind). The room reads the fields it draws and leaves
+ *  the rest to the engine and the generated inspector. */
+export interface SetItem {
+  rank: string
+  kind: string
+  at?: Vec2
+  w?: number
+  d?: number
+  h?: number
+  yaw?: number
+  r?: number
+  span?: number
+  points?: Vec2[]
+  width?: number
+  pinned?: Pinned
+  label?: string
+  name?: string
+  owner?: string
+  [field: string]: unknown
+}
+
+/** An item not in a set yet (no rank). */
+export type NewItem = Partial<SetItem> & { kind: string }
+
+export interface SetSite { w: number; d: number; use?: 'outdoor' | 'stand' }
+
+export interface SetEntity {
+  id: string
+  v: number
+  field_v: Record<string, number>
+  name: string
+  engine: { plan_form: number; kit: number }
+  site: SetSite
+  items: Record<string, SetItem>
+  cameras?: Record<string, Record<string, unknown> & { rank?: string; name?: string }>
+  camera_paths?: Record<string, Record<string, unknown> & { rank?: string; name?: string }>
+  views?: Record<string, { ref: string; at?: string }>
+  made_by?: { job: string }
+}
+
+/** The parts the room offers, in the pin control's order (ui-spec §5). */
+export const PIN_CONTROL: readonly { part: 'at' | 'yaw' | 'size'; label: string }[] = [
+  { part: 'at', label: 'Place' },
+  { part: 'yaw', label: 'Turn' },
+  { part: 'size', label: 'Size' },
+]
+
+/** Which pin part a field's change takes (a placement or size field pins; a look field never does). */
+export function pinPartOf(field: string): 'at' | 'yaw' | 'size' | null {
+  if (field === 'at' || field === 'points' || field === 'zone' || field === 'from' || field === 'to') return 'at'
+  if (field === 'yaw' || field === 'face') return 'yaw'
+  if (['w', 'd', 'h', 'r', 'span', 'width', 'size', 'cols', 'rows', 'pitch', 'aisle'].includes(field)) return 'size'
+  return null
+}
+
+/** The parts an item's pin holds now, in the room's three. */
+export function pinParts(p: Pinned | undefined): Set<'at' | 'yaw' | 'size'> {
+  if (p === true) return new Set(['at', 'yaw', 'size'])
+  if (!p) return new Set()
+  const out = new Set<'at' | 'yaw' | 'size'>()
+  for (const x of p) {
+    if (x === 'at' || x === 'pos') out.add('at')
+    else if (x === 'yaw' || x === 'rot' || x === 'rot_deg') out.add('yaw')
+    else if (x === 'size') out.add('size')
+  }
+  return out
+}
+
+/** A pin from the room's parts: none is false, all three is true (ui-spec §5), else the list in a stable order. */
+export function pinOf(parts: Iterable<'at' | 'yaw' | 'size'>): Pinned {
+  const s = new Set(parts)
+  if (s.size === 0) return false
+  if (s.size === 3) return true
+  return PIN_CONTROL.map((c) => c.part).filter((p) => s.has(p))
+}
+
+/** The pin after a person changed `part` (auto-pin): the part joins what was pinned. */
+export function withPin(p: Pinned | undefined, part: 'at' | 'yaw' | 'size'): Pinned {
+  const s = pinParts(p)
+  s.add(part)
+  return pinOf(s)
+}
+
+export const isPinned = (it: Pick<SetItem, 'pinned'> | undefined): boolean => !!it && pinParts(it.pinned).size > 0
+
+// ── reading ─────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The project's sets (the optional `sets` map, README item 33). */
+export function setsOf(d: Doc): Record<string, SetEntity> {
+  return ((d as unknown as { sets?: Record<string, SetEntity> }).sets ?? {})
+}
+
+export const setOf = (d: Doc, id: string): SetEntity | undefined => setsOf(d)[id]
+
+/** A set's items in plan order (rank, then id), each with its id. */
+export function itemsInOrder(set: Pick<SetEntity, 'items'>): (SetItem & { id: string })[] {
+  return Object.entries(set.items ?? {})
+    .map(([id, it]) => ({ ...it, id }))
+    .sort((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : a.id < b.id ? -1 : 1))
+}
+
+/** What the person reads for an item: its label, else its name, else its id with the underscores as spaces. */
+export function itemName(id: string, it: Pick<SetItem, 'label' | 'name'> | undefined): string {
+  const s = (it?.label ?? it?.name ?? '').trim()
+  return s || id.replace(/_/g, ' ')
+}
+
+/** The plan the engine compiles (the prototype's form: items as a list with their ids, in rank order). */
+export function toPlan(set: SetEntity): { name: string; site: SetSite; items: (SetItem & { id: string })[]; cameras: (Record<string, unknown> & { name: string })[] } {
+  const cameras = Object.entries(set.cameras ?? {})
+    .sort((a, b) => ((a[1].rank ?? a[0]) < (b[1].rank ?? b[0]) ? -1 : 1))
+    .map(([id, c]) => ({ ...c, name: (c.name as string | undefined) ?? id }))
+  return { name: set.name, site: set.site, items: itemsInOrder(set), cameras }
+}
+
+/** The set's size in words, metres only (owner O9): "300 × 220 m". */
+export const siteWords = (site: SetSite): string => `${fmt(site.w)} × ${fmt(site.d)} m`
+
+/** A number for the screen: whole when whole, else one decimal; thousands with a comma. */
+export function fmt(n: number, digits = 1): string {
+  const r = Math.round(n * 10 ** digits) / 10 ** digits
+  return r.toLocaleString('en', { maximumFractionDigits: digits })
+}
+
+/** People in words for the card: 950, 10.9k. */
+export function peopleWords(n: number): string {
+  if (n < 1000) return `${Math.round(n)} people`
+  return `${(Math.round(n / 100) / 10).toLocaleString('en', { maximumFractionDigits: 1 })}k people`
+}
+
+/** The planning figures for crowd density (owner O10), shown with the wording below, never as a safety verdict. */
+export const DENSITY_MARKS = [{ at: 2, label: '2 /m² planning figure' }, { at: 4, label: '4 /m² unstable' }] as const
+export const SAFETY_WORDS = 'For the picture, not a safety assessment.'
+
+// ── writing ─────────────────────────────────────────────────────────────────────────────────────────────
+
+/** A new, empty set: a 120 × 80 m outdoor site and no items (ui-spec §12.2: the empty room offers the next steps). */
+export function newSet(name = 'Set'): SetEntity {
+  return { id: newId('set'), v: 1, field_v: {}, name, engine: { plan_form: 1, kit: 1 }, site: { w: 120, d: 80, use: 'outdoor' }, items: {} }
+}
+
+/** Put a new set in the document (a system write: the person's undo step is its card on the canvas). */
+export async function addSetEntity(store: DocumentStore, set: SetEntity): Promise<SetEntity> {
+  await systemUpdate(store, (d) => {
+    const x = d as unknown as { sets?: Record<string, SetEntity> }
+    x.sets ??= {}
+    x.sets[set.id] = set
+  }, `add a set sets[${set.id}]`)
+  return set
+}
+
+export interface WriteOpts {
+  /** Auto-pin on (owner O7: on by default; the person's own setting turns it off). */
+  autoPin: boolean
+}
+
+type ItemFn = (it: SetItem, id: string) => void
+
+/** One person's change to items of one set: one write, one undo step, named for the button ("Undo: move \"Bar\""). */
+async function changeItems(store: DocumentStore, setId: string, ids: readonly string[], fn: ItemFn, words: string): Promise<boolean> {
+  const set = setOf(store.get(), setId)
+  if (!set || !ids.some((id) => set.items[id])) return false
+  await updateDoc(store, (d) => {
+    const s = setsOf(d)[setId]
+    if (!s) return
+    for (const id of ids) {
+      const it = s.items[id]
+      if (it) fn(it, id)
+    }
+  }, words)
+  return true
+}
+
+const quoted = (set: SetEntity, ids: readonly string[]) =>
+  ids.length === 1 ? `"${itemName(ids[0]!, set.items[ids[0]!])}"` : `${ids.length} items`
+
+const round = (n: number, step = 0.01) => Math.round(n / step) * step
+const r2 = (n: number) => Math.round(n * 100) / 100
+
+/** Move items to new places (a drag, a nudge, typed x and z): `at` and, with auto-pin, the `at` pin. One step. */
+export function moveItems(store: DocumentStore, setId: string, moves: Record<string, Vec2>, opts: WriteOpts): Promise<boolean> {
+  const ids = Object.keys(moves)
+  const set = setOf(store.get(), setId)
+  if (!set) return Promise.resolve(false)
+  return changeItems(store, setId, ids, (it, id) => {
+    const at = moves[id]!
+    it.at = [r2(round(at[0])), r2(round(at[1]))]
+    if (opts.autoPin) it.pinned = withPin(it.pinned, 'at')
+  }, `move ${quoted(set, ids)}`)
+}
+
+/** A drag's result per item (at, points or zone; ui-spec §2.2): one step, the `at` pin under auto-pin. */
+export function placeItems(store: DocumentStore, setId: string, per: Record<string, Partial<SetItem>>, opts: WriteOpts): Promise<boolean> {
+  const ids = Object.keys(per)
+  const set = setOf(store.get(), setId)
+  if (!set) return Promise.resolve(false)
+  const r2v = (p: Vec2): Vec2 => [r2(p[0]), r2(p[1])]
+  return changeItems(store, setId, ids, (it, id) => {
+    const x = per[id]!
+    if (x.at) it.at = r2v(x.at)
+    if (x.points) it.points = x.points.map(r2v)
+    if (x.zone && typeof x.zone === 'object') {
+      const z = structuredClone(x.zone) as { at?: Vec2 }
+      if (z.at) z.at = r2v(z.at)
+      it.zone = z
+    }
+    if (opts.autoPin) it.pinned = withPin(it.pinned, 'at')
+  }, `move ${quoted(set, ids)}`)
+}
+
+/** Turn an item (yaw, degrees, kept to 0..360). One step, with the `yaw` pin under auto-pin. */
+export function turnItem(store: DocumentStore, setId: string, id: string, yaw: number, opts: WriteOpts): Promise<boolean> {
+  const set = setOf(store.get(), setId)
+  if (!set) return Promise.resolve(false)
+  const deg = r2(((yaw % 360) + 360) % 360)
+  return changeItems(store, setId, [id], (it) => {
+    it.yaw = deg
+    if (opts.autoPin) it.pinned = withPin(it.pinned, 'yaw')
+  }, `turn ${quoted(set, [id])}`)
+}
+
+/** Change fields of items (the inspector, a resize handle, a typed value): one step; a placement or size field pins
+ *  its part under auto-pin. `undefined` takes a field out. */
+export function setFields(store: DocumentStore, setId: string, ids: readonly string[], fields: Record<string, unknown>, opts: WriteOpts, words?: string): Promise<boolean> {
+  const set = setOf(store.get(), setId)
+  if (!set) return Promise.resolve(false)
+  const names = Object.keys(fields)
+  const parts = new Set(names.map(pinPartOf).filter((p): p is 'at' | 'yaw' | 'size' => !!p))
+  return changeItems(store, setId, ids, (it) => {
+    for (const [k, v] of Object.entries(fields)) {
+      if (v === undefined) delete it[k]
+      else it[k] = structuredClone(v)
+    }
+    if (opts.autoPin) for (const p of parts) it.pinned = withPin(it.pinned, p)
+  }, words ?? `change ${names.join(', ')} of ${quoted(set, ids)}`)
+}
+
+/** The person's pin (the pin control, P). Only a person pins; Claude's changes to `pinned` are refused upstream. */
+export function setPinned(store: DocumentStore, setId: string, ids: readonly string[], pinned: Pinned): Promise<boolean> {
+  const set = setOf(store.get(), setId)
+  if (!set) return Promise.resolve(false)
+  return changeItems(store, setId, ids, (it) => {
+    if (pinned === false) delete it.pinned
+    else it.pinned = Array.isArray(pinned) ? [...pinned] : pinned
+  }, `${pinned === false ? 'unpin' : 'pin'} ${quoted(set, ids)}`)
+}
+
+/** Rename an item: writes `label`, never the id (ids stay stable for Claude and links; ui-spec §3.1). */
+export function renameItem(store: DocumentStore, setId: string, id: string, label: string): Promise<boolean> {
+  const set = setOf(store.get(), setId)
+  if (!set) return Promise.resolve(false)
+  const text = label.trim().slice(0, 200)
+  return changeItems(store, setId, [id], (it) => {
+    if (text) it.label = text
+    else delete it.label
+  }, `rename ${quoted(set, [id])}`)
+}
+
+/** Take items out of the set. One step. */
+export async function deleteItems(store: DocumentStore, setId: string, ids: readonly string[]): Promise<boolean> {
+  const set = setOf(store.get(), setId)
+  const there = ids.filter((id) => set?.items[id])
+  if (!set || !there.length) return false
+  await updateDoc(store, (d) => {
+    const s = setsOf(d)[setId]
+    for (const id of there) delete s?.items[id]
+  }, `delete ${quoted(set, there)}`)
+  return true
+}
+
+/** An id for a new item of `kind`: the kind and the next free number (fits ITEM_ID: letters, digits, _). */
+export function freeItemId(set: Pick<SetEntity, 'items'>, kind: string): string {
+  const base = kind.replace(/[^A-Za-z0-9_]/g, '_').slice(0, 56) || 'item'
+  for (let n = 1; ; n++) {
+    const id = `${base}_${n}`
+    if (!set.items[id]) return id
+  }
+}
+
+/** Add an item (the Kit, Duplicate): at the end of the plan's order, written as a person's step. */
+export async function addItem(store: DocumentStore, setId: string, item: NewItem, opts: { id?: string; words?: string } = {}): Promise<string | null> {
+  const set = setOf(store.get(), setId)
+  if (!set) return null
+  const id = opts.id && !set.items[opts.id] ? opts.id : freeItemId(set, item.kind)
+  const last = itemsInOrder(set).at(-1)?.rank ?? null
+  const rank = rankBetween(last, null)
+  await updateDoc(store, (d) => {
+    const s = setsOf(d)[setId]
+    if (s) s.items[id] = { ...structuredClone(item), rank } as SetItem
+  }, opts.words ?? `add ${item.kind.replace(/_/g, ' ')} "${itemName(id, item)}"`)
+  return id
+}
+
+/** Duplicate items beside themselves (Ctrl+D): 4 m east, unpinned, Claude's mark gone. One step. */
+export async function duplicateItems(store: DocumentStore, setId: string, ids: readonly string[]): Promise<string[]> {
+  const set = setOf(store.get(), setId)
+  if (!set) return []
+  const made: string[] = []
+  const shadow = { items: { ...set.items } }
+  let last = itemsInOrder(set).at(-1)?.rank ?? null
+  const add: Record<string, SetItem> = {}
+  for (const id of ids) {
+    const it = set.items[id]
+    if (!it) continue
+    const nid = freeItemId(shadow, it.kind)
+    const copy: SetItem = structuredClone(it)
+    delete copy.pinned
+    delete copy.owner
+    if (copy.at) copy.at = [r2(copy.at[0] + 4), copy.at[1]]
+    if (copy.points) copy.points = copy.points.map(([x, z]) => [r2(x + 4), z] as Vec2)
+    last = rankBetween(last, null)
+    copy.rank = last
+    shadow.items[nid] = copy
+    add[nid] = copy
+    made.push(nid)
+  }
+  if (!made.length) return []
+  await updateDoc(store, (d) => {
+    const s = setsOf(d)[setId]
+    if (s) Object.assign(s.items, add)
+  }, `duplicate ${quoted(set, ids)}`)
+  return made
+}
+
+/** Change the set's own fields (name, site) as the person's step. */
+export async function changeSet(store: DocumentStore, setId: string, fn: (s: SetEntity) => void, words: string): Promise<boolean> {
+  if (!setOf(store.get(), setId)) return false
+  await updateDoc(store, (d) => {
+    const s = setsOf(d)[setId]
+    if (s) fn(s)
+  }, words)
+  return true
+}
+
+/** A proposal-shaped patch (set-plan.schema.json PROPOSAL; an issue's fix_patch, owner O6): `set` changes fields,
+ *  `add` adds whole items, `remove` takes items out. */
+export interface Proposal {
+  base_version?: number
+  set?: Record<string, Record<string, unknown>>
+  add?: (Partial<SetItem> & { id: string; kind: string })[]
+  remove?: string[]
+  /** Claude's reason per item, one map {itemId: text} (owner O6). */
+  why?: Record<string, string>
+}
+
+/** Write the changes the engine accepted from a proposal (pins already respected by it) as ONE step: the Fix button
+ *  and, later, a reviewed proposal (set-agent) both land here, so there is one path that could touch a pin. */
+export async function writeAccepted(store: DocumentStore, setId: string, accepted: Proposal, words: string): Promise<boolean> {
+  const set = setOf(store.get(), setId)
+  if (!set) return false
+  const sets = Object.entries(accepted.set ?? {}).filter(([id]) => set.items[id])
+  const removes = (accepted.remove ?? []).filter((id) => set.items[id])
+  const adds = accepted.add ?? []
+  if (!sets.length && !removes.length && !adds.length) return false
+  let last = itemsInOrder(set).at(-1)?.rank ?? null
+  const ranks = adds.map(() => (last = rankBetween(last, null)))
+  await updateDoc(store, (d) => {
+    const s = setsOf(d)[setId]
+    if (!s) return
+    for (const [id, fields] of sets) {
+      const it = s.items[id]
+      if (!it) continue
+      for (const [k, v] of Object.entries(fields)) {
+        if (k === 'pinned' || k === 'rank' || k === 'kind') continue
+        if (v === null || v === undefined) delete it[k]
+        else it[k] = structuredClone(v)
+      }
+    }
+    for (const id of removes) delete s.items[id]
+    adds.forEach((a, i) => {
+      if (s.items[a.id]) return
+      const { id, ...rest } = a
+      s.items[id] = { ...structuredClone(rest), rank: ranks[i]! } as SetItem
+    })
+  }, words)
+  return true
+}
