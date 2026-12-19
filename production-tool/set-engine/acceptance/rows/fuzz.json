@@ -1,0 +1,69 @@
+{
+ "rows": {
+  "plans.settle": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "plans.nan": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "plans.quote": {
+   "bar": "B7",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "plans.prompt": {
+   "bar": "B7",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "plans.long": {
+   "bar": "B6",
+   "timing": true,
+   "baseline": "fail"
+  },
+  "plans.budget": {
+   "bar": "B1",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "plans.determ": {
+   "bar": "B5",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "plans.local": {
+   "bar": "B3",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "plans.pins": {
+   "bar": "B4",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "plans.newest": {
+   "bar": "B5",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "plans.probe": {
+   "bar": "B2",
+   "timing": false,
+   "baseline": "pass"
+  },
+  "plans.harness": {
+   "bar": "harness",
+   "timing": false,
+   "baseline": "pass"
+  }
+ },
+ "recorded": {
+  "target": "prototype engine.c9-final (docs/production-tool/set/prototype/engine, three 0.181.2), Chromium on SwiftShader",
+  "tier": "pr",
+  "at": "2026-12-19"
+ }
+}
