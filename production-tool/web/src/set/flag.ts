@@ -3,4 +3,4 @@
 import type { Config } from '../contracts/types'
 
 export const setOn = (config: Pick<Config, 'flags'> | null | undefined): boolean =>
-  (config?.flags as { set?: boolean } | undefined)?.set === true
+  config?.flags?.set === true

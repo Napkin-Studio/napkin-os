@@ -7,7 +7,7 @@
 // pins `yaw`, a resize pins `size`, on by default, with a per-person setting to turn it off. Only a person pins.
 
 import { rankBetween } from '../../../clan-store/src/rank'
-import type { ProductionDocument } from '../contracts/types'
+import type { ProductionDocument, SetCamera, SetMove, SetSite } from '../contracts/types'
 import { systemUpdate, updateDoc } from '../doc/store'
 import type { DocumentStore } from '../doc/types'
 import { newId } from '../lib/ulid'
@@ -43,7 +43,7 @@ export interface SetItem {
 /** An item not in a set yet (no rank). */
 export type NewItem = Partial<SetItem> & { kind: string }
 
-export interface SetSite { w: number; d: number; use?: 'outdoor' | 'stand' }
+export type { SetSite }
 
 export interface SetEntity {
   id: string
@@ -53,9 +53,9 @@ export interface SetEntity {
   engine: { plan_form: number; kit: number }
   site: SetSite
   items: Record<string, SetItem>
-  cameras?: Record<string, Record<string, unknown> & { rank?: string; name?: string }>
-  camera_paths?: Record<string, Record<string, unknown> & { rank?: string; name?: string }>
-  views?: Record<string, { ref: string; at?: string }>
+  cameras?: Record<string, SetCamera>
+  camera_paths?: Record<string, SetMove>
+  views?: Record<string, { ref: string; at: string }>
   made_by?: { job: string }
 }
 
@@ -108,7 +108,8 @@ export const isPinned = (it: Pick<SetItem, 'pinned'> | undefined): boolean => !!
 
 /** The project's sets (the optional `sets` map, README item 33). */
 export function setsOf(d: Doc): Record<string, SetEntity> {
-  return ((d as unknown as { sets?: Record<string, SetEntity> }).sets ?? {})
+  // The room's own reading of an item's fields (contracts' SetItem leaves them unknown: the kind's schema says them).
+  return (d.sets ?? {}) as unknown as Record<string, SetEntity>
 }
 
 export const setOf = (d: Doc, id: string): SetEntity | undefined => setsOf(d)[id]
@@ -163,9 +164,8 @@ export function newSet(name = 'Set'): SetEntity {
 /** Put a new set in the document (a system write: the person's undo step is its card on the canvas). */
 export async function addSetEntity(store: DocumentStore, set: SetEntity): Promise<SetEntity> {
   await systemUpdate(store, (d) => {
-    const x = d as unknown as { sets?: Record<string, SetEntity> }
-    x.sets ??= {}
-    x.sets[set.id] = set
+    d.sets ??= {}
+    d.sets[set.id] = set
   }, `add a set sets[${set.id}]`)
   return set
 }

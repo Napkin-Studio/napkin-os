@@ -131,7 +131,7 @@ const titled = (kind: string, title: string | undefined) => (title && title.trim
 const values = <T>(m: Record<string, T> | undefined): T[] => Object.values(m ?? {})
 const MENTION = /(?<![\w@])@([a-z][a-z0-9]{1,23}(?:_[a-z0-9][a-z0-9-]{0,31})?)/g
 const UPSTREAM: LinkRole[] = ['drives', 'renders']
-const ORDER: ScopeKind[] = ['brief', 'brand_clan', 'script', 'storyboard', 'video', 'board', 'group', 'ref', 'key', 'sketch', 'ink', 'frame', 'render', 'shot', 'note', 'text', 'document', 'media', 'format_set', 'unknown']
+const ORDER: ScopeKind[] = ['brief', 'brand_clan', 'script', 'storyboard', 'video', 'board', 'group', 'ref', 'key', 'sketch', 'ink', 'frame', 'render', 'shot', 'note', 'text', 'document', 'media', 'format_set', 'set', 'unknown']
 const PURPOSE_ROLES: Partial<Record<BoardPurpose, RefRole[]>> = {
   character: ['character'], location: ['location'], product: ['product'],
   reference: ['lighting', 'composition', 'style', 'wardrobe', 'pose', 'prop', 'texture', 'colour', 'layout', 'other'],
@@ -143,7 +143,7 @@ export function nodeKindOf(d: Doc, id: Id): LinkEndpointKind | null {
   const maps: [LinkEndpointKind, Record<string, unknown> | undefined][] = [
     ['script', d.scripts], ['storyboard', d.storyboards], ['video', d.videos], ['sketch', d.sketches], ['format_set', d.format_sets],
     ['shot', d.shots], ['board', d.boards], ['ref', d.refs], ['frame', d.frames], ['render', d.renders], ['document', d.documents],
-    ['brief', d.briefs], ['brand_clan', d.brand_clans], ['media', d.media],
+    ['brief', d.briefs], ['brand_clan', d.brand_clans], ['media', d.media], ['set', d.sets],
   ]
   for (const [k, m] of maps) if (m?.[id]) return k
   return null
@@ -316,6 +316,11 @@ function linkItems(d: Doc, l: Link, via: ScopeVia, opts: ScopeOptions, through?:
       // A Brand Clan node (Brand Clan phase 2): "Brand Clan · Zero · v2".
       const b = d.brand_clans?.[e.id]
       return b ? [{ ...base, kind: 'brand_clan', id: e.id, label: `Brand Clan · ${b.title} · v${b.source.version}` }] : []
+    }
+    case 'set': {
+      // A Set node (features/set-node.clan): "Set · Summer Sound". Its stills go as layout pictures (set-views).
+      const x = d.sets?.[e.id]
+      return x ? [{ ...base, kind: 'set', id: e.id, label: titled('Set', x.name) }] : []
     }
     case 'text': {
       // A text on the canvas (features/canvas-text.clan): its words are the node's input words.

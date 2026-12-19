@@ -209,6 +209,8 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
     const out: { id: string; x: number; y: number; name: string; facts: string; pinned: boolean; on: boolean; b: BuiltItem }[] = []
     for (const b of built.items.values()) {
       if (state.hidden.has(b.id) || b.group === 'paths') continue
+      // Dressing (trees, lights, bunting) is named only when selected: its labels would bury the structures'.
+      if (b.group === 'dressing' && !state.selected.includes(b.id)) continue
       const it = set.items[b.id]
       const g = ghost?.get(b.id)
       const at = (g?.at as Vec2 | undefined) ?? centreOf(b)
@@ -217,8 +219,18 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
       if (!s || s.x < -40 || s.y < -20 || s.x > size.w + 40 || s.y > size.h + 20) continue
       out.push({ id: b.id, x: s.x, y: s.y, name: itemName(b.id, it), facts: b.facts, pinned: isPinned(it), on: state.selected.includes(b.id), b })
     }
-    // the selected first, then the biggest
-    return out.sort((a, c) => Number(c.on) - Number(a.on) || area(c.b) - area(a.b)).slice(0, LABEL_MAX)
+    // The selected first, then the biggest; a label that would cover one already placed is left out (the outliner
+    // still names it). A label's box is estimated from its text: no DOM reads.
+    const placed: { x: number; y: number; w: number }[] = []
+    const kept = []
+    for (const l of out.sort((a, c) => Number(c.on) - Number(a.on) || area(c.b) - area(a.b))) {
+      const w = (l.name.length + l.facts.length) * 6.6 + 24
+      if (!l.on && placed.some((p) => Math.abs(p.x - l.x) < (p.w + w) / 2 && Math.abs(p.y - l.y) < 22)) continue
+      placed.push({ x: l.x, y: l.y, w })
+      kept.push(l)
+      if (kept.length >= LABEL_MAX) break
+    }
+    return kept
     // camera: the view moved (its version), read again
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [v, built, set, state.hidden, state.selected, ghost, size, camera])

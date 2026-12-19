@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useDoc, useServices, useUi } from '../app/context'
 import { useCanvasPage } from '../ui/chrome/canvasPage'
-import { escapeStep, leaveText } from '../ui/chrome/escapeBack'
+import { leaveText, textOf } from '../ui/chrome/escapeBack'
 import { BandBack } from '../ui/shell/ShellBar'
 import { UndoButtons } from '../ui/UndoButtons'
 import { Booth } from '../ui/booth/Booth'
@@ -37,6 +37,10 @@ const TOOLS: readonly { id: Tool; label: string; key: string; alias: string; ico
   { id: 'rotate', label: 'Turn', key: 'E', alias: '', icon: 'M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4' },
   { id: 'size', label: 'Size', key: 'R', alias: 'S', icon: 'M4 20l16-16M4 20v-6M4 20h6M20 4v6M20 4h-6' },
 ]
+
+const OVERLAY = '.float, [role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"], [data-escape-holds]'
+/** A menu, popover or dialog open outside the room (ui/chrome/escapeBack.ts overlayOpen, less the room's own parts). */
+const overlayOutside = (room: Element | null) => [...document.querySelectorAll(OVERLAY)].some((x) => x !== room && !room?.contains(x))
 
 /** "Pinned where you put it" says itself once per page (ui-spec §5). */
 let pinToastSaid = false
@@ -170,9 +174,10 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
       const inField = !!t?.closest?.('input, textarea, select, [contenteditable="true"]')
       if (e.key === 'Escape') {
         if (issue) { setIssue(null); return }
-        const s = escapeStep(e.target, document, root.current)
-        if (s === 'text') { leaveText(e.target); return }
-        if (s !== 'back') return
+        // A menu or popover open over the room takes it (Floats are portalled outside the room); the room's own
+        // lists (the checks dock is a listbox) do not hold it.
+        if (overlayOutside(root.current)) return
+        if (textOf(e.target)) { leaveText(e.target); return }
         if (selected.length) { setSelected([]); return }
         onClose()
         return
@@ -289,9 +294,12 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
                 actions={{ select: (ids, how) => select(ids, how), place, turn, resize }} />
             ) : <div className="sv sv-loading" role="status">Loading the set…</div>}
             <div className="sv-chrome">
-              <span className="sv-budget pt-mono" title="Frame rate and the scene's draw calls, triangles and texture memory">
-                <i className={`sv-dot ${stats && stats.calls > 255 ? 'warn' : 'ok'}`} />{stats ? `${stats.fps} fps · ${stats.calls}/300 calls · ${(stats.tris / 1e6).toFixed(1)} M tris · ${stats.mb} MB` : '…'}
-              </span>
+              {/* The budget is the 3D scene's (ui-spec §2.6): the plan view draws in 2D and has none. */}
+              {view?.modes.includes('orbit') && (
+                <span className="sv-budget pt-mono" title="Frame rate and the scene's draw calls, triangles and texture memory">
+                  <i className={`sv-dot ${stats && stats.calls > 255 ? 'warn' : 'ok'}`} />{stats ? `${stats.fps} fps · ${stats.calls}/300 calls · ${(stats.tris / 1e6).toFixed(1)} M tris · ${stats.mb} MB` : '…'}
+                </span>
+              )}
               <span className="pt-grow" />
               <div className="sv-modes" role="radiogroup" aria-label="View">
                 {([['plan', 'Plan', 'T'], ['orbit', 'Orbit', 'O']] as const).map(([m, label, key]) => {

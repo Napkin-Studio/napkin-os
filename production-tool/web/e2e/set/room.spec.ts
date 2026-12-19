@@ -55,15 +55,21 @@ test('festival v2 in the room: move with the keys pins it; one undo puts back th
   await expect.poll(async () => (await setOf(page, setId))!.items.bar!.at).toEqual([was.at![0] + 0.5, was.at![1]])
   expect((await setOf(page, setId))!.items.bar!.pinned).toEqual(['at'])
   await expect(room.getByText('Pinned where you put it. Claude won’t move it.')).toBeVisible()
+  await shots(page, 'set-room-moved')
 
   await page.keyboard.press('Control+z')
   await expect.poll(async () => (await setOf(page, setId))!.items.bar!.at).toEqual(was.at)
   expect((await setOf(page, setId))!.items.bar!.pinned ?? false).toBeFalsy()
 
-  // Esc closes the room; a double-click on the card opens it again.
+  // Esc steps out: first the selection, then the room; a double-click on the card opens it again.
+  await page.keyboard.press('Escape')
+  await expect(room).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(room).toHaveCount(0)
-  await page.locator('.setcard-box').dblclick()
+  await shots(page, 'set-card')
+  // The card draws over its canvas element and lets the pointer through to it (like the Art Director's).
+  const box = (await page.locator('.setcard-box').boundingBox())!
+  await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2)
   await expect(page.locator('[data-set-room]')).toBeVisible()
 })
 

@@ -365,7 +365,8 @@ export function Character({ initial, active, onPictureEditor }: {
     if (undo && offerGone(undo, new Set(els.map((e) => e.id)))) offerUndo(null)
   }, [els, undo, offerUndo])
   // A Brand Clan node is an input: no Generate bar on it (Brand Clan phase 2).
-  const selected = useMemo(() => els.filter((e) => vs?.selected.includes(e.id) && !cardOf(e) && !isBoard(e) && (e.customData as { kind?: string } | undefined)?.kind !== 'brand_clan'), [els, vs])
+  // A Brand Clan card and a Set card (features/set-node.clan: Open is on the card) have no Generate bar.
+  const selected = useMemo(() => els.filter((e) => vs?.selected.includes(e.id) && !cardOf(e) && !isBoard(e) && !['brand_clan', 'set'].includes((e.customData as { kind?: string } | undefined)?.kind ?? '')), [els, vs])
   // Resize… from the node bar is for the selection it opened on: another selection closes it.
   const selKey = vs?.selected.join(',') ?? ''
   const resizing = resizeOn && resizeOn.key === selKey ? resizeOn.els : null

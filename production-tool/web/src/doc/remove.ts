@@ -20,7 +20,7 @@ import type { DocumentStore } from './types'
 
 type Doc = ProductionDocument
 type Entity = { id: string } & Record<string, unknown>
-export type RemovalKind = 'gen' | 'shot' | 'frame' | 'generation' | 'note' | 'ref' | 'sketch' | 'scene' | 'beat' | 'text' | 'brief' | 'brand_clan' | 'media' | NodeRemovalKind
+export type RemovalKind = 'gen' | 'shot' | 'frame' | 'generation' | 'note' | 'ref' | 'sketch' | 'scene' | 'beat' | 'text' | 'brief' | 'brand_clan' | 'media' | 'set' | NodeRemovalKind
 /** The document's nodes on the canvas (features/canvas-edit-tools.clan). */
 export type NodeRemovalKind = 'script' | 'storyboard' | 'video'
 
@@ -348,6 +348,17 @@ export function removeBrandClan(d: Doc, id: string): Removal {
   if (!d.brand_clans?.[id]) return r
   takeOut(d, r, 'brand_clans', id)
   for (const x of Object.values(d.links)) if ((x.from.kind === 'brand_clan' && x.from.id === id) || (x.to.kind === 'brand_clan' && x.to.id === id)) takeOut(d, r, 'links', x.id)
+  r.ids = [id]
+  return r
+}
+
+/** A Set node left the canvas (features/set-node.clan): its sets[id] goes, with its links. The stills its cameras made
+ *  stay: they are refs of their own (doc/gc.ts keeps refs rooted), and a storyboard that used one keeps it. */
+export function removeSet(d: Doc, id: string): Removal {
+  const r = blank('set', id, `set ${id}`)
+  if (!d.sets?.[id]) return r
+  takeOut(d, r, 'sets', id)
+  for (const x of Object.values(d.links)) if ((x.from.kind === 'set' && x.from.id === id) || (x.to.kind === 'set' && x.to.id === id)) takeOut(d, r, 'links', x.id)
   r.ids = [id]
   return r
 }
