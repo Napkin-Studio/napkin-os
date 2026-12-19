@@ -1,4 +1,4 @@
-// The engine's contract decisions (docs/production-tool/set/docs/contracts/CONTRACT-c9.md, cycles 5-9), one named
+// The engine's contract decisions (production-tool/set-engine/CONTRACT-c9.md, cycles 5-9), one named
 // test each where Node can hold it. The browser-only ones (shots, uploads, long tasks, art swaps live) are the
 // acceptance rounds' rows.
 import { describe, expect, test } from 'vitest'
