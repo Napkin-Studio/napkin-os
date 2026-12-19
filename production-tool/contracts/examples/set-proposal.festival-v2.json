@@ -1,0 +1,41 @@
+{
+  "base_version": 0,
+  "set": {
+    "food": {
+      "pitch": 8,
+      "aisle": 4
+    },
+    "bar": {
+      "at": [
+        60,
+        82
+      ]
+    }
+  },
+  "add": [
+    {
+      "id": "food_link",
+      "kind": "path",
+      "points": [
+        [
+          6,
+          40
+        ],
+        [
+          60,
+          10
+        ]
+      ],
+      "width": 6
+    }
+  ],
+  "remove": [
+    "tables"
+  ],
+  "why": {
+    "food": "The food court's lanes were 3 m; 4 m clears the fire-lane check.",
+    "bar": "5 m east, out of the main path's flow.",
+    "food_link": "A short path from the main path to the food court.",
+    "tables": "The tables crowded the food court's lanes."
+  }
+}

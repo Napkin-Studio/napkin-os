@@ -291,6 +291,8 @@ suite_production-tool() {
   # The CLAN store's tests run against the real `clan` CLI; the canvas engine's are features/canvas-engine.clan's.
   ( cd production-tool/clan-store && npm run -s lint && npm test ) >"$d/clan-store.log" 2>&1 & pids[clan-store]=$!
   ( cd production-tool/canvas-engine && npm run -s lint && npm test -- --testTimeout=20000 ) >"$d/canvas-engine.log" 2>&1 & pids[canvas-engine]=$!
+  # The Set plan's schema and kit match set-engine/src/plan/schema.ts (features/set-contracts.clan); runs on canvas-engine's TypeScript.
+  node production-tool/set-engine/scripts/schema.mjs --check >"$d/set-schema.log" 2>&1 & pids[set-schema]=$!
   if [[ -f production-tool/web/package.json ]]; then
     # 20 s per test here, not vitest's 5 s: the hook runs beside builds and agents, and a test that only ran
     # slow on a loaded machine is not a failure (owner, 2026-11-19). CI keeps the default.

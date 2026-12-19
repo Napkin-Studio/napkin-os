@@ -276,6 +276,10 @@ CASES = [
     ("examples/delayer-result.*.json", "layer-stack.schema.json", "#/$defs/delayerResult", None),
     ("examples/patch-batch.*.json", "patch.schema.json", "#/$defs/PatchBatch", None),
     ("examples/patch-result.*.json", "patch.schema.json", "#/$defs/PatchResult", None),
+    # The Set plan (generated from set-engine/src/plan/schema.ts; features/set-contracts.clan)
+    ("examples/set-plan.*.json", "set-plan.schema.json", "", None),
+    ("examples/set-proposal.*.json", "set-plan.schema.json", "#/$defs/proposal", None),
+    ("examples/set-issue.*.json", "set-plan.schema.json", "#/$defs/issue", None),
     ("format-packs.json", "format-packs.schema.json", "", None),
     ("format-guide.json", "format-guide.schema.json", "", None),
     ("image-model-guide.json", "image-model-guide.schema.json", "", None),
@@ -295,6 +299,8 @@ INVALID_TARGETS = {
     "layer-stack": ("layer-stack.schema.json", "", layer_stack_rules),
     "layer-placement": ("layer-stack.schema.json", "#/$defs/placement", None),
     "delayer-input": ("layer-stack.schema.json", "#/$defs/delayerInput", None),
+    "set-plan": ("set-plan.schema.json", "", None),
+    "set-proposal": ("set-plan.schema.json", "#/$defs/proposal", None),
 }
 
 failures = 0
