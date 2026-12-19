@@ -86,6 +86,7 @@ function endOf(d: ProductionDocument, id: Id): LinkEndpoint | undefined {
   if (d.storyboards?.[id]) return { kind: 'storyboard', id }
   if (d.videos?.[id]) return { kind: 'video', id }
   if (d.format_sets?.[id]) return { kind: 'format_set', id }
+  if (d.sets?.[id]) return { kind: 'set', id }
   return undefined
 }
 
@@ -122,4 +123,19 @@ export function makeClipsRows(frames: number, endCards: number, named: number): 
     ],
     promise: 'Make clips opens the Film room. Nothing goes until you press Make on a box there.',
   }
+}
+
+/** What the Set agent will send for an ask (features/set-agent.clan): the set as it is (its pins included: what is pinned
+ *  never moves), its checks, the scope, and how many rounds may go; then the brief linked to the set and its Brand Clan,
+ *  as for any job; then that nothing goes until Ask. */
+export function setPlanRows(d: ProductionDocument, setId: Id, o: { items: number; checks: number; scope: readonly string[]; layout: boolean }): SendRow[] {
+  const n = (k: number, one: string, many: string) => `${k.toLocaleString('en')} ${k === 1 ? one : many}`
+  const what: SendRow[] = [
+    o.items ? { key: 'set', label: `The set: ${n(o.items, 'item', 'items')}`, detail: 'its site, items and cameras, and what is pinned (Claude never moves it)' }
+      : { key: 'set', label: 'The empty site', detail: 'its size; Claude lays it out in three steps: paths, then units, then people' },
+    ...(o.checks ? [{ key: 'checks', label: n(o.checks, 'check', 'checks'), detail: 'errors first, at most 40 a round' }] : []),
+    ...(o.scope.length ? [{ key: 'scope', label: `About ${o.scope.slice(0, 3).map((x) => `"${x}"`).join(', ')}${o.scope.length > 3 ? ` and ${o.scope.length - 3} more` : ''}` }] : []),
+    { key: 'rounds', label: o.layout ? 'Up to 3 rounds a step' : 'Up to 3 rounds', detail: 'each round sends the set as the last one left it, with its checks; Stop ends it' },
+  ]
+  return sendRows(d, setId, what, 'Ask', 'set_plan', 'Nothing goes until you press Ask. Nothing changes in the set until you apply the proposal.')
 }

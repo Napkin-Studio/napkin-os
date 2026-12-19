@@ -28,6 +28,12 @@ import {
   toPlan, turnItem, writeAccepted, type SetEntity, type SetItem, type Vec2,
 } from './model'
 import { WORKSPACES, setSheet, type Workspace } from './sheet'
+import { SetAgentCards } from './agent/AgentCards'
+import { AskBox } from './agent/AskBox'
+import { focusAsk } from './agent/store'
+import { Ghosts } from './agent/Ghosts'
+import { useSetAgent } from './agent/useSetAgent'
+import { briefOf } from '../brief/model'
 import { SetViewport, type Tool } from './SetViewport'
 import './set.css'
 
@@ -69,6 +75,8 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
   const autoPin = autoPinOn(ui.setAutoPin, ui.me?.participantId)
   const opts = useMemo(() => ({ autoPin }), [autoPin])
   const store = services.doc
+  // The Set agent (features/set-agent.clan): its rounds, its proposal card, its ghosts.
+  const agent = useSetAgent(set, engine, built)
 
   // The top bar reads "› Canvas › Set" while this is open; Canvas closes it.
   useCanvasPage('Set', onClose)
@@ -258,7 +266,9 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
           <span className="sr-err">✕ {counts.errors}</span><span className="sr-warn">▲ {counts.warnings}</span>
         </button>
         <UndoButtons />
-        <button type="button" className="btn primary sr-ask" aria-disabled="true" data-tip="Asking Claude in the Set is not on yet">Ask Claude</button>
+        {agent.run?.phase === 'review'
+          ? <button type="button" className="btn primary sr-ask" onClick={() => booth.setOpen(true)}>Review proposal ({agent.run.rows?.length ?? 0})</button>
+          : <button type="button" className="btn primary sr-ask" data-tip="Ask Claude (/)" onClick={() => { booth.setOpen(true); focusAsk() }}>Ask Claude</button>}
       </header>
 
       <div className="booth-row setroom-row">
@@ -309,17 +319,22 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
                 })}
               </div>
             </div>
+            {agent.run?.phase === 'review' && <Ghosts view={view} rows={agent.run.rows ?? []} ticked={agent.run.ticked ?? new Set()} preview={agent.preview?.built ?? null} built={built} hover={agent.hover} />}
             <div className="sv-snap pt-mono" title="Hold Ctrl to place freely">Snap · grid 0.5 m · 15°</div>
             {toast && (
               <div className="sv-toast" role="status">
                 <PinGlyph /> {toast.text}{toast.undo && <button type="button" className="linklike" onClick={() => { toast.undo!(); setToast(null) }}>Unpin</button>}
               </div>
             )}
-            {built && !Object.keys(set.items).length && (
+            {built && !Object.keys(set.items).length && agent.run?.phase !== 'running' && agent.run?.phase !== 'review' && (
               <div className="sv-empty pt-panel">
                 <b>An empty site, {set.site.w} × {set.site.d} m</b>
-                <p>Place stages, stalls, paths and crowds from the Kit. Claude will block it out from a brief once it is on in the Set.</p>
-                <button type="button" className="btn sm primary" onClick={() => { setLeft('kit'); setLeftOpen(true) }}>Open the Kit</button>
+                <p>Claude can block it out from a brief or your words, or place stages, stalls, paths and crowds from the Kit.</p>
+                <div className="sv-empty-acts">
+                  {briefOf(doc, set.id) && <button type="button" className="btn sm primary" onClick={() => agent.ask({ words: 'Lay the set out from the brief.', scope: [] })}>Start from the brief</button>}
+                  <button type="button" className={`btn sm ${briefOf(doc, set.id) ? '' : 'primary'}`} onClick={() => { booth.setOpen(true); focusAsk() }}>Describe it</button>
+                  <button type="button" className="btn sm" onClick={() => { setLeft('kit'); setLeftOpen(true) }}>Open the Kit</button>
+                </div>
               </div>
             )}
             <div className="sv-hints" aria-hidden="true">Drag to move · Wheel zoom · Right-drag pan · <kbd>F</kbd> frame · <kbd>W</kbd> move · <kbd>E</kbd> turn · <kbd>R</kbd> size · <kbd>P</kbd> pin</div>
@@ -327,11 +342,14 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
           </div>
           <ChecksDock open={dock.open} tab={dock.tab} issues={built?.issues ?? []} selected={selected} cameras={cameras} shown={issue}
             onTab={(tab) => setDock({ open: true, tab })} onToggle={() => setDock((d) => ({ ...d, open: !d.open }))}
-            onShow={showIssue} onFix={(i) => void fix(i)} />
+            onShow={showIssue} onFix={(i) => void fix(i)}
+            onAsk={(i) => { booth.setOpen(true); agent.ask({ words: `Fix this without moving anything pinned: ${i.msg}`, scope: [...new Set([i.id, ...(i.ids ?? [])])].filter((id) => set.items[id]), issues: [i] }) }} />
         </main>
 
-        <Booth state={booth} earned>
+        <Booth state={booth} earned count={agent.run?.phase === 'review' ? 1 : 0}
+          footer={<AskBox agent={agent} set={set} selected={selected} issues={built?.issues ?? []} onDeselect={(id) => setSelected((s) => s.filter((x) => x !== id))} />}>
           {engine && <Inspector set={set} ids={selected} built={built} schemaOf={(k) => engine.schemaOf(k)} actions={inspector} />}
+          <SetAgentCards agent={agent} set={set} onFrame={(ids) => { setSelected(ids); frame(ids) }} />
           <AutoPinSetting on={autoPin} participantId={ui.me?.participantId} />
         </Booth>
       </div>

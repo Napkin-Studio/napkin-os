@@ -1,0 +1,145 @@
+// The room's door to the Set agent (features/set-agent.clan): ask (words, the selection as scope, checks to fix), Stop,
+// tick, preview, Apply, Discard, Ask again, Unpin and ask again. The rounds run through set/agent/loop.ts on a copy; the
+// preview of the ticked changes runs the engine's pin-checked path on a copy (debounced 250 ms; the engine slices its
+// work so no task runs long); Apply writes the ticked changes through the same path as ONE document write, one undo
+// step labelled with the change count (model.writeAccepted, the one path that could touch a pin).
+
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useServices } from '../../app/context'
+import { undo, undoLabels } from '../../doc/undo'
+import type { Built, SetEngine, SetIssue } from '../engine'
+import { setOf, setPinned, writeAccepted, type Proposal, type SetEntity } from '../model'
+import { applyPatch, changeCount, checkDelta, pick, planIn, planOf, rowsOf, tick as tickRows, type DocPlan } from './diff'
+import { askSetAgent } from './jobs'
+import { runRounds, type LoopDeps } from './loop'
+import { agentRun, subscribeAgent, updateAgent, type AgentAsk, type AgentRun } from './store'
+
+/** How long the ticks settle before the preview is built again (ui-spec §6.2). */
+export const PREVIEW_MS = 250
+
+export interface Preview {
+  /** The set as built with the ticked changes (the ghosts are drawn from it). */
+  built: Built
+  delta: { fixed: SetIssue[]; added: SetIssue[] }
+  /** The ticks and the proposal it was built for (an older one shows until the new one is built). */
+  ticked: ReadonlySet<string>
+  proposal: Proposal
+}
+
+export interface SetAgent {
+  run: AgentRun | undefined
+  preview: Preview | null
+  /** The set moved on since Claude proposed this (ui-spec §6.2 Stale): Apply is off and Ask again is offered. */
+  stale: boolean
+  hover: string | null
+  setHover(id: string | null): void
+  ask(a: AgentAsk): void
+  stop(): void
+  tick(id: string, on: boolean): void
+  apply(): Promise<void>
+  discard(): void
+  dismiss(): void
+  askAgain(): void
+  unpinAndAsk(id: string): Promise<void>
+  undoApplied(): Promise<void>
+}
+
+/** The engine's two calls the rounds need, on a plan copy. */
+export function loopDeps(engine: SetEngine, send: LoopDeps['send']): LoopDeps {
+  return {
+    send,
+    accept: (plan: DocPlan, patch) => engine.accept(planIn(plan), patch),
+    compile: async (plan: DocPlan) => (await engine.compile(planIn(plan))).issues,
+  }
+}
+
+export function useSetAgent(set: SetEntity, engine: SetEngine | null, built: Built | null): SetAgent {
+  const { runner, doc } = useServices()
+  const run = useSyncExternalStore(useCallback((fn) => subscribeAgent(set.id, fn), [set.id]), () => agentRun(set.id))
+  const [preview, setPreview] = useState<Preview | null>(null)
+  const [hover, setHover] = useState<string | null>(null)
+  const builtRef = useRef(built)
+  useEffect(() => { builtRef.current = built }, [built])
+
+  const ask = useCallback((a: AgentAsk) => {
+    if (!engine) return
+    const now = setOf(doc.get(), set.id)
+    if (!now) return
+    agentRun(set.id)?.controller?.abort()
+    const controller = new AbortController()
+    const plan = planOf(now)
+    updateAgent(set.id, () => ({ phase: 'running', ask: a, baseV: now.v, rounds: [], controller, at: Date.now() }))
+    const deps = loopDeps(engine, (input, signal) => askSetAgent(runner, doc, set.id, input, signal))
+    const checks = builtRef.current?.issues
+    void runRounds({ plan, words: a.words, scope: a.scope, issues: a.issues, ...(checks ? { checks } : {}), ...(a.steps ? { steps: a.steps } : {}) }, deps, {
+      signal: controller.signal,
+      onRound: (rounds) => updateAgent(set.id, (r) => (r?.controller === controller ? { ...r, rounds } : r)),
+    }).then((result) => {
+      updateAgent(set.id, (r) => {
+        if (r?.controller !== controller) return r
+        const n = changeCount(result.proposal)
+        if (!n && !result.refused.length) {
+          return { ...r, phase: 'failed', controller: undefined, result, error: result.error ?? (result.stop === 'stopped' ? 'Stopped: nothing was proposed.' : result.words || 'Claude proposed no change.') }
+        }
+        const rows = rowsOf(result.proposal, plan)
+        return { ...r, phase: 'review', controller: undefined, result, rows, ticked: new Set(rows.map((x) => x.id)), ...(result.error ? { error: result.error } : {}) }
+      })
+    })
+  }, [engine, doc, runner, set.id])
+
+  const stop = useCallback(() => agentRun(set.id)?.controller?.abort(), [set.id])
+
+  const tick = useCallback((id: string, on: boolean) => {
+    updateAgent(set.id, (r) => (r?.phase === 'review' && r.rows && r.ticked ? { ...r, ticked: tickRows(r.rows, r.ticked, id, on) } : r))
+  }, [set.id])
+
+  // The preview of the ticked changes, on a copy of the set as it is now (debounced; the engine yields as it goes).
+  const ticked = run?.phase === 'review' ? run.ticked : undefined
+  const proposal = run?.phase === 'review' ? run.result?.proposal : undefined
+  useEffect(() => {
+    if (!engine || !proposal || !ticked) return
+    let alive = true
+    const t = setTimeout(async () => {
+      const now = setOf(doc.get(), set.id)
+      if (!now) return
+      const plan = planOf(now)
+      const { accepted } = await engine.accept(planIn(plan), pick(proposal, ticked))
+      if (!alive) return
+      const after = await engine.compile(planIn(applyPatch(plan, accepted)))
+      if (!alive) return
+      setPreview({ built: after, delta: checkDelta(builtRef.current?.issues ?? [], after.issues), ticked, proposal })
+    }, PREVIEW_MS)
+    return () => { alive = false; clearTimeout(t) }
+  }, [engine, proposal, ticked, doc, set.id])
+
+  const apply = useCallback(async () => {
+    const r = agentRun(set.id)
+    const now = setOf(doc.get(), set.id)
+    if (!engine || !now || r?.phase !== 'review' || !r.result || !r.ticked || now.v !== r.baseV) return
+    // Through the engine's pin check once more, on the set as it is: a pin never moves, by any route.
+    const { accepted, refused } = await engine.accept(planIn(planOf(now)), pick(r.result.proposal, r.ticked))
+    const n = changeCount(accepted)
+    const label = `Apply Claude's proposal (${n} ${n === 1 ? 'change' : 'changes'})`
+    const ok = n > 0 && await writeAccepted(doc, set.id, accepted, label)
+    updateAgent(set.id, (x) => (x === r ? { ...x, phase: 'applied', applied: { n: ok ? n : 0, of: r.rows?.length ?? 0, label, refused } } : x))
+  }, [engine, doc, set.id])
+
+  const discard = useCallback(() => updateAgent(set.id, (r) => (r?.phase === 'review' ? { ...r, phase: 'discarded' } : r)), [set.id])
+  const dismiss = useCallback(() => updateAgent(set.id, (r) => (r && r.phase !== 'running' ? undefined : r)), [set.id])
+  const askAgain = useCallback(() => { const r = agentRun(set.id); if (r) ask(r.ask) }, [ask, set.id])
+  const unpinAndAsk = useCallback(async (id: string) => {
+    const r = agentRun(set.id)
+    if (!r) return
+    await setPinned(doc, set.id, [id], false)
+    ask(r.ask)
+  }, [ask, doc, set.id])
+  const undoApplied = useCallback(async () => {
+    const r = agentRun(set.id)
+    if (r?.phase !== 'applied' || undoLabels(doc).undo !== r.applied?.label) return
+    await undo(doc)
+    updateAgent(set.id, () => undefined)
+  }, [doc, set.id])
+
+  const stale = run?.phase === 'review' && set.v !== run.baseV
+  return { run, preview: ticked && preview?.proposal === proposal ? preview : null, stale, hover, setHover, ask, stop, tick, apply, discard, dismiss, askAgain, unpinAndAsk, undoApplied }
+}

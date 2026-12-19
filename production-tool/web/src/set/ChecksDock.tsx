@@ -1,6 +1,6 @@
 // The bottom dock (ui-spec §10): the newest build's checks, grouped, each with Show (select, frame and draw it on the
 // set) and, when the engine has a fix patch (owner O6), Fix (applied through the same pin-checked path a proposal
-// takes, one undo step). Ask Claude waits for set-agent. Cameras list the set's cameras (their views are set-views').
+// takes, one undo step), and Ask Claude, which sends the check as the scope of a new round (features/set-agent.clan). Cameras list the set's cameras (their views are set-views').
 
 import { useState } from 'react'
 import type { SetIssue } from './engine'
@@ -11,7 +11,7 @@ const ICON = { error: '✕', warn: '▲', info: '●' } as const
 
 type Filter = 'all' | 'errors' | 'safety' | 'selection'
 
-export function ChecksDock({ open, tab, issues, selected, cameras, onTab, onToggle, onShow, onFix, shown }: {
+export function ChecksDock({ open, tab, issues, selected, cameras, onTab, onToggle, onShow, onFix, onAsk, shown }: {
   open: boolean
   tab: 'checks' | 'cameras'
   issues: readonly SetIssue[]
@@ -21,6 +21,8 @@ export function ChecksDock({ open, tab, issues, selected, cameras, onTab, onTogg
   onToggle(): void
   onShow(i: SetIssue): void
   onFix(i: SetIssue): void
+  /** Ask Claude to fix this check (set-agent): absent, no button. */
+  onAsk?(i: SetIssue): void
   shown: SetIssue | null
 }) {
   const [filter, setFilter] = useState<Filter>('all')
@@ -71,6 +73,7 @@ export function ChecksDock({ open, tab, issues, selected, cameras, onTab, onTogg
               <span className="sd-acts">
                 <button type="button" className="btn sm" onClick={() => { setCursor(k); onShow(i) }}>Show</button>
                 {i.fix_patch && <button type="button" className="btn sm primary" onClick={() => onFix(i)}>{i.fix_words ? `Fix: ${i.fix_words}` : 'Fix'}</button>}
+                {onAsk && i.level !== 'info' && <button type="button" className="btn sm" onClick={() => onAsk(i)}>Ask Claude</button>}
               </span>
             </div>
           ))}

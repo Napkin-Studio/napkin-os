@@ -8,7 +8,7 @@ import type { CrewId, DocJob, ErrorCode, JobState, ModelChoice } from '../../con
 import type { JobPurpose } from '../../doc/ui'
 import { fellBack } from '../modelChoice'
 
-export type CastKey = 'dex' | 'skye' | 'wren' | 'rhea' | 'edie' | 'ellis' | 'jude'
+export type CastKey = 'dex' | 'skye' | 'wren' | 'rhea' | 'edie' | 'ellis' | 'jude' | 'set'
 export type AgentState = 'idle' | 'working' | 'needs-you'
 
 export type ShapeName = 'star' | 'crescent' | 'stack' | 'triangle' | 'column' | 'card' | 'diamond' | 'dome' | 'hex'
@@ -31,6 +31,8 @@ export const CAST: Readonly<Record<CastKey, CastMember>> = {
   rhea: { given: 'Retouch agent', job: 'retouches', role: 'Cut-outs, fills and upscales.', look: { shape: 'dome', emblem: 'dots', tone: 'mint' }, phase: 0.497 },
   edie: { given: 'Edit agent', job: 'edits', role: 'Splices moments and renders the ad.', look: { shape: 'stack', emblem: 'bars', tone: 'iris' }, phase: 0.347 },
   jude: { given: 'Review agent', job: 'judges', role: 'Judges each result as it lands, and says when one needs you.', look: { shape: 'card', emblem: 'tick', tone: 'ink' } },
+  // The Set agent (crew 'set', owner O5; features/set-agent.clan): blocks out a set and fixes its checks, never moving a pin.
+  set: { given: 'Set agent', job: 'plans sets', role: 'Blocks out a set and fixes its checks, never moving what you pinned.', look: { shape: 'diamond', emblem: 'target', tone: 'mint' } },
 }
 
 /** The whole crew in the crew sheet's order (5.1): five who make the ad, then the two house agents. */
@@ -78,8 +80,8 @@ export const MAKER_OF: Readonly<Record<DocJob['op'], CastKey>> = {
   region_edit: 'rhea', cutout: 'rhea', upscale: 'rhea', delayer: 'rhea', // Rhea splits a picture into layers (features/delayering.clan)
   clip_edit: 'edie', clip_patch: 'edie', stitch: 'edie',
   read: 'ellis', // Nell reads a document (features/claude-layer.clan)
-  // The Set agent (crew 'set', features/set-contracts.clan) has no figure yet: Dex stands in until set-agent gives it one.
-  set_plan: 'dex',
+  // The Set agent (crew 'set', owner O5): its own figure (features/set-agent.clan).
+  set_plan: 'set',
 }
 
 /** The loader's department for a job (ui-behaviour 6.3): it follows the work, not the agent. */
@@ -109,6 +111,7 @@ export function jobWhat(job: Pick<DocJob, 'op'>, ctx: JobPurpose | undefined, sh
     case 'clip': case 'clip_edit': return 'a clip'
     case 'view': return 'a view'
     case 'region_edit': return 'a change in a box'
+    case 'set_plan': return 'the set' // the Set agent's round (features/set-agent.clan)
     case 'read': return ctx?.for === 'media_read' ? 'a media file' : 'a document' // Nell reads it once (features/claude-layer.clan, pt-media-inputs.clan)
     // A film's version (features/campaign-formats.clan): Dex's plan, a cut, or a shot's new edges.
     case 'cutdown': return ctx?.for === 'film_plan' ? 'the cuts' : ctx?.for === 'reframe' ? 'a shot for a new shape' : 'a version of the film'
@@ -116,7 +119,7 @@ export function jobWhat(job: Pick<DocJob, 'op'>, ctx: JobPurpose | undefined, sh
   }
 }
 
-const VERB: Partial<Record<DocJob['op'], string>> = { write: 'writing', shot_list: 'planning', generate: 'drawing', view: 'drawing', frame: 'drawing', stitch: 'putting together', clip: 'making', clip_edit: 'changing', cutdown: 'cutting', read: 'reading' }
+const VERB: Partial<Record<DocJob['op'], string>> = { set_plan: 'planning', write: 'writing', shot_list: 'planning', generate: 'drawing', view: 'drawing', frame: 'drawing', stitch: 'putting together', clip: 'making', clip_edit: 'changing', cutdown: 'cutting', read: 'reading' }
 
 /**
  * Who is shown for a job, and the line under them: Dex for planning, the job's crew member
@@ -150,5 +153,5 @@ const capital = (s: string) => s.slice(0, 1).toUpperCase() + s.slice(1)
 
 /** Each crew key's role in the shared agent engine (features/production-new-ui.clan): keys stay as stored. */
 export const ROLE_OF: Readonly<Record<CastKey, string>> = {
-  dex: 'director', skye: 'script', wren: 'camera', rhea: 'retouch', edie: 'edit', jude: 'review', ellis: 'knowledge',
+  dex: 'director', skye: 'script', wren: 'camera', rhea: 'retouch', edie: 'edit', jude: 'review', ellis: 'knowledge', set: 'set',
 }
