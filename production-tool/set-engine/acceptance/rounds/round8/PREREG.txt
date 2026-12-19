@@ -1,0 +1,3 @@
+d0bc3797f21104bc8c88aa60d747ebd0a26b52690d0a73cceb396267ff4c9435  spec.md
+84ee0f678e4fa8743328be3733e674eaefbec2b03cf4f166f98f425553b33a6d  scenarios.cjs
+frozen 2026-12-18T09:08:09Z (before any run against the engine)
