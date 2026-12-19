@@ -123,6 +123,10 @@ export interface SetView {
   /** What the room may offer: Orbit needs the 3D engine. */
   readonly modes: readonly ViewMode[]
   stats(): ViewStats
+  /** A 3D view's frame cost changes after each frame: subscribe to read stats() again (a store). */
+  subscribeStats?(fn: () => void): () => void
+  /** Look from a camera of the set's (a 3D view). */
+  look?(c: { pos: [number, number, number]; look: [number, number, number]; fov: number }): void
   /** The view as a picture (the card's preview), or null when it cannot. */
   snapshot(w: number, h: number): Promise<Blob | null>
   /** The camera the view shows, in the set's camera terms (world metres, fov in degrees), when it is a 3D one. */

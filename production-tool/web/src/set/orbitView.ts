@@ -12,6 +12,10 @@ import type { Built, PlanIn, SetView, ViewMode, ViewState, ViewStats } from './e
 import { camOf, frameBox, ghostMatrix, groundAt, handleOf, newRig, orbitBy, panBy, screenOf, zoomAt, type Cam, type Rig, type V3 } from './orbitMath'
 import { corners, inPoly, segDist } from './planView'
 import { setFonts } from './views/fonts'
+
+/** The moment the room shows: the stills' (set/views/studio.ts T, HYPE; kept here so the room never loads the studio). */
+const T = 10
+const HYPE = 0.6
 import type { SetItem, SetSite, Vec2 } from './model'
 
 export class OrbitView implements SetView {
@@ -32,7 +36,8 @@ export class OrbitView implements SetView {
   private v = 0
   private subs = new Set<() => void>()
   private frames: number[] = []
-  private cost = { calls: 0, tris: 0 }
+  private cost: ViewStats = { fps: 0, calls: 0, tris: 0, mb: 0 }
+  private statSubs = new Set<() => void>()
   private dead = false
   private builds = 0
   private drawn = 0
@@ -108,11 +113,16 @@ export class OrbitView implements SetView {
   pan(dx: number, dy: number) { this.rig = panBy(this.rig, dx, dy, this.h); this.moved() }
   zoom(f: number, px: number, py: number) { this.rig = zoomAt(this.rig, f, this.ground(px, py), this.far()); this.moved() }
 
-  stats(): ViewStats {
-    const now = performance.now()
-    this.frames = this.frames.filter((t) => now - t < 1000)
-    const mb = (this.sv.last?.atlas.stats() as { mb?: number } | undefined)?.mb ?? 0
-    return { fps: Math.min(60, this.frames.length || 60), calls: this.cost.calls, tris: this.cost.tris, mb: Math.round(mb) }
+  /** What the last frame cost (the renderer's own info, read after each render) and the atlas's memory: the same
+   *  object until the next frame, so the room can read it as an external store (subscribeStats). */
+  stats(): ViewStats { return this.cost }
+  subscribeStats = (fn: () => void) => { this.statSubs.add(fn); return () => { this.statSubs.delete(fn) } }
+
+  /** Look from a camera of the set's (pos, look, fov): the rig takes its target, distance and angles. */
+  look(c: Cam) {
+    const dx = c.pos[0] - c.look[0], dy = c.pos[1] - c.look[1], dz = c.pos[2] - c.look[2], dist = Math.hypot(dx, dy, dz)
+    this.rig = { target: [...c.look] as V3, dist, az: Math.atan2(dx, dz), el: Math.asin(Math.max(-1, Math.min(1, dy / (dist || 1)))), fov: c.fov || 45 }
+    this.moved()
   }
 
   async snapshot(): Promise<Blob | null> { return null }
@@ -121,6 +131,7 @@ export class OrbitView implements SetView {
     this.dead = true
     cancelAnimationFrame(this.raf)
     this.subs.clear()
+    this.statSubs.clear()
     this.sv.dispose()
     this.sv.S.renderer.forceContextLoss()
   }
@@ -138,6 +149,7 @@ export class OrbitView implements SetView {
         if (!r) return
         if (this.dead || r.superseded || r.failed) return
         this.shown = { built, plan }
+        this.sv.last?.L.update?.(T)   // moving parts (a wheel's) posed at the shots' moment
         this.canvas.dataset.builds = String(++this.builds)   // for the e2e: a build landed
         this.pose()
         this.invalidate()
@@ -166,10 +178,15 @@ export class OrbitView implements SetView {
     this.raf = requestAnimationFrame(() => {
       this.raf = 0
       if (this.dead || !this.sv.last) return
-      const r = this.sv.S.render(this.camera(), 10, 0) as { calls: number; tris: number }
-      this.cost = { calls: r.calls, tris: r.tris }
-      this.frames.push(performance.now())
-      this.canvas.dataset.frames = String(++this.drawn)
+      // the set at the shots' moment, the crowd at their hype (set/views/studio.ts T and HYPE): what a still shows
+      const r = this.sv.S.render(this.camera(), T, HYPE) as { calls: number; tris: number }
+      const now = performance.now()
+      this.frames = [...this.frames.filter((t) => now - t < 1000), now]
+      const mb = (this.sv.last.atlas.stats() as { mb?: number } | undefined)?.mb ?? 0
+      this.cost = { fps: Math.min(60, this.frames.length), calls: r.calls, tris: r.tris, mb: Math.round(mb) }
+      for (const f of this.statSubs) f()
+      const d = this.canvas.dataset
+      d.frames = String(++this.drawn); d.calls = String(r.calls); d.tris = String(r.tris)   // for the e2e
     })
   }
 }

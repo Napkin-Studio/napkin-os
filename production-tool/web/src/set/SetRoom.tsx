@@ -4,7 +4,7 @@
 // Every person's action is one LocalUndo step written as field patches to sets[id].items/<id>/<field>; a person's edit
 // pins what it changed (auto-pin, owner O7; their own setting turns it off). Look and Shots come with later features.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useDoc, useServices, useUi } from '../app/context'
 import { useCanvasPage } from '../ui/chrome/canvasPage'
@@ -42,6 +42,8 @@ const TOOLS: readonly { id: Tool; label: string; key: string; alias: string; ico
 const OVERLAY = '.float, [role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"], [data-escape-holds]'
 /** A menu, popover or dialog open outside the room (ui/chrome/escapeBack.ts overlayOpen, less the room's own parts). */
 const overlayOutside = (room: Element | null) => [...document.querySelectorAll(OVERLAY)].some((x) => x !== room && !room?.contains(x))
+
+const noStats = () => () => {}
 
 /** "Pinned where you put it" says itself once per page (ui-spec §5). */
 let pinToastSaid = false
@@ -230,8 +232,9 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
   const counts = checkCounts(built?.issues ?? [])
   const cameras = Object.entries(set.cameras ?? {}).map(([id, c]) => ({ id, name: (c.name as string | undefined) ?? id }))
   const refs = linkedRefs(doc, set.id)
-  const state = useMemo(() => ({ mode, selected, hover: null, hidden, issue, lane: laneOf(set.site), dark, boxes: true }), [mode, selected, hidden, issue, set.site, dark])
-  const stats = view?.stats()
+  const state = useMemo(() => ({ mode, selected, hover: null, hidden, issue, lane: laneOf(set.site), dark, boxes: mode !== 'orbit' }), [mode, selected, hidden, issue, set.site, dark])
+  // Orbit's chip reads the renderer's own numbers after each frame (the plan view has none)
+  const stats = useSyncExternalStore(view?.subscribeStats ?? noStats, () => (view?.subscribeStats ? view.stats() : null))
   const sel1 = selected.length === 1 ? set.items[selected[0]!] : undefined
   const announce = sel1 ? `${itemName(selected[0]!, sel1)}, ${sel1.kind.replace(/_/g, ' ')}${built?.items.get(selected[0]!)?.facts ? `, ${built.items.get(selected[0]!)!.facts} metres` : ''}${isPinned(sel1) ? ', pinned' : ''}`
     : selected.length ? `${selected.length} items selected` : ''
@@ -303,7 +306,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
             ) : <div className="sv sv-loading" role="status">Loading the set…</div>}
             <div className="sv-chrome">
               {/* The budget is the 3D scene's (ui-spec §2.6): the plan view draws in 2D and has none. */}
-              {view?.modes.includes('orbit') && (
+              {mode === 'orbit' && view?.subscribeStats && (
                 <span className="sv-budget pt-mono" title="Frame rate and the scene's draw calls, triangles and texture memory">
                   <i className={`sv-dot ${stats && stats.calls > 255 ? 'warn' : 'ok'}`} />{stats ? `${stats.fps} fps · ${stats.calls}/300 calls · ${(stats.tris / 1e6).toFixed(1)} M tris · ${stats.mb} MB` : '…'}
                 </span>

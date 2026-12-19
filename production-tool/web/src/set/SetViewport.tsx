@@ -73,6 +73,7 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
   const view = useMemo(() => (canvasEl && canvasEl.dataset.mode === mode ? engine.view(canvasEl, mode) : null), [engine, canvasEl, mode])
   useEffect(() => {
     onView(view)
+    if (import.meta.env.DEV) (window as unknown as { __setView?: SetView | null }).__setView = view   // the e2e's handle on the view
     return () => { view?.dispose(); onView(null) }
     // onView is the room's setter; the view lives as long as the engine and the canvas.
     // eslint-disable-next-line react-hooks/exhaustive-deps

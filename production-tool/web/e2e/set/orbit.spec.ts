@@ -158,3 +158,42 @@ test('Plan: a box selects what it holds; a Kit tile dragged onto the ground is p
   await page.keyboard.press('Control+z')
   await expect.poll(() => page.evaluate((s) => Object.keys((window.__pt.doc.get() as unknown as { sets: Record<string, { items: object }> }).sets[s]!.items).length, setId)).toBe(count)
 })
+
+// The room's Orbit shows what the engine's own harness shows (the finished set: ground, stages, art, crowd), not the
+// Layout boxes. From one camera at the same canvas size, the harness (set-engine/harness, festival v2, mode full,
+// t 10, hype 0.6) draws 35 calls and 280,564 triangles on SwiftShader; the room must be within a quarter of that.
+// To measure again: render festival v2 through harness/serve.mjs with this camera at 796 × 592 (SET.S.render).
+const SAME_CAM = { pos: [-140, 90, 170], look: [0, 0, 0], fov: 45 }
+const HARNESS = { calls: 35, tris: 280_564 }
+
+test('Orbit draws the finished set as the engine’s harness does: same camera, same cost, ground and crowd', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const { view } = await orbitRoom(page)
+  const size = await view.evaluate((c: HTMLCanvasElement) => [c.clientWidth, c.clientHeight])
+  const n = Number(await view.getAttribute('data-frames'))
+  await page.evaluate((cam) => (window as unknown as { __setView: { look(c: unknown): void } }).__setView.look(cam), SAME_CAM)
+  await expect.poll(async () => Number(await view.getAttribute('data-frames'))).toBeGreaterThan(n)
+  const calls = Number(await view.getAttribute('data-calls')), tris = Number(await view.getAttribute('data-tris'))
+  test.info().annotations.push({ type: 'orbit', description: `${size.join('×')}: ${calls} calls, ${tris} tris (harness 796×592: ${HARNESS.calls}, ${HARNESS.tris})` })
+  expect(Math.abs(tris - HARNESS.tris) / HARNESS.tris).toBeLessThan(0.25)
+  expect(Math.abs(calls - HARNESS.calls) / HARNESS.calls).toBeLessThan(0.25)
+  // the chip reads the renderer after each frame
+  await expect(page.locator('.sv-budget')).toContainText(`${calls}/300 calls`)
+  // pixels: green ground, and a crowd and signs in strong colours (the Layout boxes are tan and grey)
+  const px = await view.evaluate((c: HTMLCanvasElement) => {
+    const o = document.createElement('canvas'); o.width = c.width; o.height = c.height
+    const g = o.getContext('2d')!; g.drawImage(c, 0, 0)
+    const d = g.getImageData(0, 0, o.width, o.height).data
+    // green: the ground; bright: saturated pixels that are not green (the crowd's clothes, the red signs and LED art)
+    let green = 0, bright = 0, n = 0
+    for (let i = 0; i < d.length; i += 4 * 3) {
+      const r = d[i]!, gg = d[i + 1]!, b = d[i + 2]!; n++
+      if (gg > r && gg > b && gg - b > 20) green++
+      else if (Math.max(r, gg, b) - Math.min(r, gg, b) > 90) bright++
+    }
+    return { green: green / n, bright: bright / n }
+  })
+  await shots(page, 'orbit-after')
+  expect(px.green).toBeGreaterThan(0.2)
+  expect(px.bright).toBeGreaterThan(0.02)
+})
