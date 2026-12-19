@@ -97,6 +97,48 @@ def document_rules(doc: dict, layers: bool = True) -> list[str]:
         if isinstance(ask, dict) and ask.get("question", {}).get("id") != qid:
             problems.append(f"asks[{qid}]: its question's id is not its key")
     problems += timeline_rules(doc)
+    problems += set_rules(doc)
+    return problems
+
+
+REF_ID = re.compile(r"^ref_[0-9A-HJKMNP-TV-Z]{26}$")
+
+
+def set_rules(doc: dict) -> list[str]:
+    """A set's references resolve (features/set-contracts.clan; clan-store integrity.ts says the same): every ref_ an
+    item names is in refs, every camera's attach names an item of the set, and every view is a camera's and its ref
+    exists."""
+    problems = []
+    refs = doc.get("refs") or {}
+
+    def strings(v):
+        if isinstance(v, str):
+            yield v
+        elif isinstance(v, list):
+            for x in v:
+                yield from strings(x)
+        elif isinstance(v, dict):
+            for x in v.values():
+                yield from strings(x)
+
+    for sid, s in (doc.get("sets") or {}).items():
+        if not isinstance(s, dict):
+            continue
+        items = s.get("items") or {}
+        for iid, item in items.items():
+            for v in strings(item):
+                if REF_ID.match(v) and v not in refs:
+                    problems.append(f"sets[{sid}].items[{iid}]: its picture {v} is not in refs")
+        cameras = s.get("cameras") or {}
+        for cid, cam in cameras.items():
+            attach = cam.get("attach") if isinstance(cam, dict) else None
+            if isinstance(attach, str) and attach.split(".")[0] not in items:
+                problems.append(f"sets[{sid}].cameras[{cid}]: it rides {attach}, and no item of the set is {attach.split('.')[0]}")
+        for cid, view in (s.get("views") or {}).items():
+            if cid not in cameras:
+                problems.append(f"sets[{sid}].views[{cid}]: no camera of the set is {cid}")
+            if isinstance(view, dict) and view.get("ref") not in refs:
+                problems.append(f"sets[{sid}].views[{cid}]: its still {view.get('ref')} is not in refs")
     return problems
 
 

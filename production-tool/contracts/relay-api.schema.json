@@ -755,6 +755,14 @@
           }
         },
         {
+          "if": { "properties": { "op": { "const": "set_plan" } }, "required": ["op"] },
+          "then": { "properties": { "input": { "required": ["setPlan"] } } }
+        },
+        {
+          "if": { "properties": { "input": { "required": ["setPlan"] } }, "required": ["input"] },
+          "then": { "properties": { "op": { "const": "set_plan" } } }
+        },
+        {
           "if": {
             "properties": {
               "op": {
@@ -1984,6 +1992,34 @@
           ],
           "additionalProperties": false
         },
+        "setPlan": {
+          "type": "object",
+          "description": "set_plan (features/set-contracts.clan): what the Set agent is asked. step: site, units or people (the three layout steps of a whole site, each its own proposal, so one call fits the Lambda) or change (a person's ask, or a fix round on the engine's issues). plan: the set as it is (set-plan.schema.json), base_version its v. issues: the last build's findings, capped. views: stills from the set's cameras, uploaded first. refs: the pictures linked into the set, by role. The relay validates shapes only and never builds the set; the browser applies the proposal, builds and checks. Added 2026-12-19 (additive).",
+          "properties": {
+            "step": { "enum": ["site", "units", "people", "change"] },
+            "base_version": { "type": "integer", "minimum": 0 },
+            "plan": { "$ref": "set-plan.schema.json" },
+            "issues": { "type": "array", "maxItems": 40, "items": { "$ref": "set-plan.schema.json#/$defs/issue" } },
+            "words": { "type": "string", "minLength": 1, "maxLength": 2000 },
+            "views": { "type": "array", "maxItems": 4, "items": { "$ref": "common.schema.json#/$defs/assetRef" } },
+            "refs": {
+              "type": "array",
+              "maxItems": 4,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "role": { "$ref": "common.schema.json#/$defs/refRole" },
+                  "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+                  "asset": { "$ref": "common.schema.json#/$defs/assetRef" }
+                },
+                "required": ["role", "asset"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["step", "base_version", "plan"],
+          "additionalProperties": false
+        },
         "delayer": {
           "$ref": "layer-stack.schema.json#/$defs/delayerInput",
           "description": "delayer (features/delayering.clan): split (the paid Runway call on a picture this agency holds, by its hash) or read (the free Claude step that names a split job's layers). Added 2026-12-06 (additive)."
@@ -2740,6 +2776,17 @@
             "problems",
             "by"
           ],
+          "additionalProperties": false
+        },
+        "setPlan": {
+          "type": "object",
+          "description": "set_plan (features/set-contracts.clan): the Set agent's proposal (set-plan.schema.json $defs.proposal: one atomic batch, a why per item), its words to the person, and who made it: claude, or rules when Claude was off or its answer failed a check (then there may be no proposal, and words say why). Added 2026-12-19 (additive).",
+          "properties": {
+            "proposal": { "$ref": "set-plan.schema.json#/$defs/proposal" },
+            "words": { "type": "string", "maxLength": 1200 },
+            "by": { "enum": ["claude", "rules"] }
+          },
+          "required": ["words", "by"],
           "additionalProperties": false
         },
         "layers": {
