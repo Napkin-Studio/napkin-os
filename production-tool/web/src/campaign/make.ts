@@ -29,6 +29,7 @@ import { PAD } from './board'
 import { cardSize } from './card'
 import { masterLink } from './artDirector'
 import { cropBox, previewSize } from './crop'
+import { printSpecOf } from './delivery'
 import { channelOf, formatById, PACKS_VERSION, shortName, type PlanRow } from './formats'
 import { currentMasterAsset, type MasterInfo } from './master'
 import { aspectOf, PAID, rowFracs, type MethodChoice } from './rules'
@@ -600,6 +601,13 @@ export function applySize(d: ProductionDocument, job: Job, sizeId: string, plate
   if (job.op === 'upscale') {
     if (size.full?.job_id !== job.jobId) return undefined
     size.full = { ...size.full, asset: out.sha256 }
+    const p = job.print
+    if (p) {
+      size.full.print = {
+        master: p.master.sha256, pdf: p.pdf.sha256, spec: p.spec, scale: p.scale, dpi: p.dpi, bleed_mm: p.bleedMm,
+        colour: p.colour, profile: p.profile, trim_px: { ...p.trimPx }, bleed_px: { ...p.bleedPx }, file_px: { ...p.filePx },
+      }
+    } else delete size.full.print
     return size
   }
   if (size.job_id !== job.jobId) return undefined
@@ -651,6 +659,30 @@ async function keepPlate(relay: CampaignDeps['relay'] | undefined, job: Job): Pr
   return a
 }
 
+/** The print package of an upscale for delivery (job.print: the PNG master and the CMYK PDF, both with the bleed), kept
+ *  in this browser so Export at full size zips them (features/print-ready-48-sheet.clan). */
+async function keepPrint(relay: CampaignDeps['relay'] | undefined, job: Job): Promise<DocAsset[]> {
+  const p = job.print
+  if (!p) return []
+  const kept: DocAsset[] = []
+  for (const [o, kind] of [[p.master, 'image'], [p.pdf, 'document']] as const) {
+    if (relay) {
+      try {
+        await putBlobAs(o.sha256, await relay.fetchOutput(o))
+      } catch (e) {
+        console.warn('the print file did not download', e)
+      }
+    }
+    const a: DocAsset = { sha256: o.sha256, kind, mime: o.mime as DocAsset['mime'], origin: job.kind === 'mock' ? 'mock' : 'generated', job_id: job.jobId }
+    if (job.kind !== 'mock') a.rights = 'generated'
+    if (o.w) a.w = o.w
+    if (o.h) a.h = o.h
+    if (o.bytes) a.bytes = o.bytes
+    kept.push(a)
+  }
+  return kept
+}
+
 export async function landSize(store: DocumentStore, job: Job, ctx: Extract<JobCtx, { for: 'size' }>, relay?: CampaignDeps['relay'], send?: SendDeps) {
   const d = store.get()
   const s = d.sizes[ctx.sizeId]
@@ -678,7 +710,11 @@ export async function landSize(store: DocumentStore, job: Job, ctx: Extract<JobC
   const look = plate && PAID.has(s.method) && d.format_sets[s.set_id]?.master.asset
     ? await lookOf(await getBlob(d.format_sets[s.set_id].master.asset!), await getBlob(plate.sha256)).catch(() => undefined)
     : undefined
-  const landed = await landUpdate(store, (x) => { applySize(x, job, ctx.sizeId, plate, look) }, landingWhy(store, job.jobId, what))
+  const printed = job.op === 'upscale' ? await keepPrint(relay, job) : []
+  const landed = await landUpdate(store, (x) => {
+    for (const a of printed) if (!x.assets[a.sha256]) x.assets[a.sha256] = a
+    applySize(x, job, ctx.sizeId, plate, look)
+  }, landingWhy(store, job.jobId, what))
   void ensureVideoPosters(store)
   return landed
 }
@@ -974,6 +1010,8 @@ export async function upscaleForDelivery(deps: CampaignDeps, sizeId: string, sca
     aspect: { w: d.assets[size.plate]?.w ?? p.width, h: d.assets[size.plate]?.h ?? p.height },
     delivery: size.delivery, ...(layers.length ? { layers } : {}),
   }
+  const print = printSpecOf(size)
+  if (print) input.print = print
   const jobId = newUlidId('job')
   const from = size.asset
   await systemUpdate(deps.doc, (x) => {

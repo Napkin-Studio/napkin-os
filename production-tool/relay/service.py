@@ -3138,13 +3138,17 @@ class Relay:
 
     def _keep_png(self, job: dict, png: bytes, w: int, h: int) -> dict:
         """A PNG the relay made, kept under out/<sha> for the job's agency; its assetRef."""
-        sha = "sha256:" + hashlib.sha256(png).hexdigest()
+        return {**self._keep_file(job, png, "image/png"), "w": w, "h": h}
+
+    def _keep_file(self, job: dict, data: bytes, mime: str) -> dict:
+        """A file the relay made (a PNG, a print PDF), kept under out/<sha> for the job's agency; its output."""
+        sha = "sha256:" + hashlib.sha256(data).hexdigest()
         key = f"out/{sha}"
         if not self.blobs.exists(key):
-            self.blobs.put(key, png, "image/png")
+            self.blobs.put(key, data, mime)
         if job.get("_tenant"):
             self.store.hold(job["_tenant"], sha)
-        return {"sha256": sha, "url": self.blobs.public_url(key), "mime": "image/png", "bytes": len(png), "w": w, "h": h}
+        return {"sha256": sha, "url": self.blobs.public_url(key), "mime": mime, "bytes": len(data)}
 
     # ── Make all sizes' paid methods (features/campaign-formats.clan, phase 4) ──
     @staticmethod
@@ -3579,6 +3583,8 @@ class Relay:
         goes must be 300 to 8000 px. input.aspect is the plate's own size."""
         import formats
         a, d, scale = inp.get("aspect") or {}, inp.get("delivery"), inp.get("scale") or 2
+        if inp.get("print") and not d:
+            raise ApiError("invalid_input", "A print file is made only with Export at full size (input.delivery).")
         if not d:
             return
         if not a.get("w") or not a.get("h"):
@@ -3615,7 +3621,9 @@ class Relay:
         d = inp["delivery"]
         try:
             data = self.blobs.fetch(raw["url"])
-            png, drawn = formats.deliver(data, (d["width"], d["height"]), inp.get("layers"), self.blobs.fetch)
+            png, drawn, package = formats.deliver(data, (d["width"], d["height"]), inp.get("layers"), self.blobs.fetch,
+                                                  inp.get("print"),
+                                                  title=f'{(inp.get("print") or {}).get("spec") or "Export at full size"} ({job["jobId"]})')
         except Exception as e:
             log.exception("delivering %s failed", job["jobId"])
             return self._fail(job, "internal", f"The size was upscaled but could not be finished ({type(e).__name__}).",
@@ -3624,7 +3632,13 @@ class Relay:
         if raw.get("w") and raw.get("h"):
             out["croppedFrom"] = {"w": raw["w"], "h": raw["h"]}
         kind = "mock" if job["provider"] == "mock" else "generated"
-        return self._finish(job, "completed", outputs=[out], kind=kind, confirmed=cost_usd)
+        extra = {}
+        if package:  # the print package (features/print-ready-48-sheet.clan): kept beside the size's own picture
+            info = package["info"]
+            fp = info["filePx"]
+            extra["print"] = {**info, "master": self._keep_png(job, package["master"], fp["width"], fp["height"]),
+                              "pdf": self._keep_file(job, package["pdf"], "application/pdf")}
+        return self._finish(job, "completed", outputs=[out], kind=kind, confirmed=cost_usd, **extra)
 
     # ── asks (needs_input, ui-behaviour 3.17, 5.2) ──────────────────────────
     def _ask(self, job: dict, question: dict, block: dict) -> dict:

@@ -1230,6 +1230,10 @@
         "safeArea": {
           "$ref": "common.schema.json#/$defs/safeArea"
         },
+        "print": {
+          "$ref": "#/$defs/PrintSpec",
+          "description": "upscale with delivery only (Export at full size, features/print-ready-48-sheet.clan): the format's print spec from format-packs.json (its print block and bleed_mm). The relay then makes the print package beside the size's picture (Job.print). Absent: no package, as before."
+        },
         "brief": {
           "type": "object",
           "description": "The brief in the node's scope (features/brief-node.clan): its own linked Brief node, else the one its Script (or the Storyboard that drives it) has linked. Its spine only, never the whole brief. Sent on the director-backed ops (write, shot_list, generate, frame, frame_edit, region_edit, clip, clip_edit, clip_patch, cutdown, resize; generate since features/pt-dex-context.clan, reading the project's only brief when its canvas node has none); the director writes it in a brief block cut to that op's budget (relay/brief.py: a Generate its don'ts, tone and feeling, a region_edit its don'ts only, a view none), and reports a cut or size that breaks a mandatory or a don't in briefFlags (it never blocks or asks). Absent: no brief, and the director's input is exactly as before. The relay never records it in the run log.",
@@ -2043,6 +2047,19 @@
       },
       "additionalProperties": false
     },
+    "PrintSpec": {
+      "type": "object",
+      "description": "How a format is printed (features/print-ready-48-sheet.clan): spec names the media owner's specification; scale is the artwork's scale (10 for 1/10); dpi the artwork's resolution (delivery_px is the trim at this dpi); bleedMm the bleed on each side of the artwork as supplied, in mm; colour the printing condition the PDF is converted to.",
+      "properties": {
+        "spec": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "scale": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "dpi": { "type": "integer", "minimum": 72, "maximum": 1200 },
+        "bleedMm": { "type": "number", "minimum": 0, "maximum": 50 },
+        "colour": { "enum": ["cmyk-fogra39"] }
+      },
+      "required": ["spec", "scale", "dpi", "bleedMm", "colour"],
+      "additionalProperties": false
+    },
     "Job": {
       "type": "object",
       "description": "Response of POST /jobs and GET /jobs/{jobId}, and the DynamoDB ledger item (pk = jobId). Poll GET no faster than nextPollS.",
@@ -2422,6 +2439,35 @@
             "crop",
             "previewPx"
           ],
+          "additionalProperties": false
+        },
+        "print": {
+          "type": "object",
+          "description": "upscale with input.print only (features/print-ready-48-sheet.clan): the print package made beside the size's picture (outputs[0], the trim PNG). master: the PNG with the bleed (sRGB, the dpi in pHYs); pdf: the CMYK PDF converted for colour, its MediaBox and BleedBox the bled artwork and its TrimBox the trim, the profile as its output intent. trimPx is the delivery size; bleedPx what was added on each side (the artwork's edge mirrored); filePx both files' size. Added 2026-12-20 (additive).",
+          "properties": {
+            "spec": { "type": "string" },
+            "scale": { "type": "integer", "minimum": 1 },
+            "dpi": { "type": "integer", "minimum": 1 },
+            "bleedMm": { "type": "number", "minimum": 0 },
+            "colour": { "type": "string" },
+            "profile": { "type": "string" },
+            "trimPx": { "$ref": "common.schema.json#/$defs/deliveryPx" },
+            "bleedPx": {
+              "type": "object",
+              "properties": {
+                "left": { "type": "integer", "minimum": 0 },
+                "top": { "type": "integer", "minimum": 0 },
+                "right": { "type": "integer", "minimum": 0 },
+                "bottom": { "type": "integer", "minimum": 0 }
+              },
+              "required": ["left", "top", "right", "bottom"],
+              "additionalProperties": false
+            },
+            "filePx": { "$ref": "common.schema.json#/$defs/deliveryPx" },
+            "master": { "$ref": "common.schema.json#/$defs/output" },
+            "pdf": { "$ref": "common.schema.json#/$defs/output" }
+          },
+          "required": ["spec", "scale", "dpi", "bleedMm", "colour", "profile", "trimPx", "bleedPx", "filePx", "master", "pdf"],
           "additionalProperties": false
         },
         "cuts": {

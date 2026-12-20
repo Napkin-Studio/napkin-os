@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw
 import formats
 import typeset
 from conftest import CDN, Harness, asset, base_config
+from identity import tenant_id
 from contracts_dir import contracts_dir
 
 CASES = json.loads((contracts_dir() / "examples" / "crop-cases.json").read_text())["cases"]
@@ -330,7 +331,59 @@ def test_an_upscale_for_delivery_lands_at_the_exact_size_with_the_type_drawn_aga
     assert small["error"]["code"] == "invalid_input" and len(h.providers["runway"].submits) == 1
 
 
+PRINT_48 = {"spec": "Global UK/IE 48-sheet: 1/10-scale artwork 609.6 x 304.8 mm, 3 mm bleed, 300 dpi, CMYK PDF FOGRA39",
+            "scale": 10, "dpi": 300, "bleedMm": 3, "colour": "cmyk-fogra39"}
+
+
+def test_a_48_sheet_upscale_lands_with_its_print_package_at_the_packs_size():
+    """The pack's own vector (audit D6): the 48-sheet's preview 2048 x 1024 goes to Magnific at 1778 x 889, comes back
+    7112 x 3556, and lands at 7200 x 3600 (the 1/10-scale artwork at 300 dpi). With the format's print spec the relay
+    also makes the print package (features/print-ready-48-sheet.clan): a PNG master and a CMYK PDF, 3 mm of bleed at
+    1/10 scale on each side, 7271 x 3671."""
+    h = paid_harness()
+    token = h.as_person()
+    plate = stored(h, 11, png(2048, 1024))
+    _, job = h.post_job(token, op="upscale", expect=200, image=plate, scale=4, aspect={"w": 2048, "h": 1024},
+                        delivery={"width": 7200, "height": 3600}, layers=LAYERS, print=PRINT_48)
+    went = Image.open(io.BytesIO(h.blobs.fetch(f"{CDN}/ads/scratch/{job['jobId']}/plate.png")))
+    assert went.size == (1778, 889)
+    done = finish_job(h, token, job, png(7112, 3556))
+    assert done["state"] == "completed"
+    out = done["outputs"][0]
+    assert (out["w"], out["h"]) == (7200, 3600) and out["croppedFrom"] == {"w": 7112, "h": 3556}
+    # The size's own picture: the trim, now with the sRGB profile and the dpi.
+    trim = Image.open(io.BytesIO(h.blobs.fetch(out["url"])))
+    assert trim.size == (7200, 3600) and trim.info.get("icc_profile") and round(trim.info["dpi"][0]) == 300
+    p = done["print"]
+    assert p["trimPx"] == {"width": 7200, "height": 3600} and p["filePx"] == {"width": 7271, "height": 3671}
+    assert p["bleedPx"] == {"left": 35, "top": 35, "right": 36, "bottom": 36} and p["dpi"] == 300 and p["scale"] == 10
+    assert p["spec"] == PRINT_48["spec"] and p["colour"] == "cmyk-fogra39" and "FOGRA39" in p["profile"]
+    master = Image.open(io.BytesIO(h.blobs.fetch(p["master"]["url"])))
+    assert master.size == (7271, 3671) and master.mode == "RGB" and round(master.info["dpi"][0]) == 300
+    assert master.info["icc_profile"] == trim.info["icc_profile"]
+    # The picture inside the trim is the trim, untouched.
+    assert master.crop((35, 35, 35 + 7200, 35 + 3600)).tobytes() == trim.convert("RGB").tobytes()
+    pdf = h.blobs.fetch(p["pdf"]["url"])
+    assert p["pdf"]["mime"] == "application/pdf" and pdf.startswith(b"%PDF-1.3")
+    # 72/300 pt a pixel: the page is the bled artwork, the TrimBox 35 px in from the left and top, 36 from the others.
+    assert b"/MediaBox [0 0 1745.04 881.04]" in pdf and b"/TrimBox [8.4 8.64 1736.4 872.64]" in pdf
+    # The agency holds all three files.
+    for o in (out, p["master"], p["pdf"]):
+        assert h.store.holds(tenant_id("blue"), o["sha256"])
+
+
+def test_a_print_spec_without_a_delivery_is_refused_before_spend():
+    h = paid_harness()
+    token = h.as_person()
+    _, out = h.post_job(token, op="upscale", expect=400, image=stored(h, 12, png(2048, 1024)), scale=4,
+                        aspect={"w": 2048, "h": 1024}, print=PRINT_48)
+    assert out["error"]["code"] == "invalid_input" and not h.providers["runway"].submits
+
+
 def test_the_delivery_scale_is_x4_else_x8_under_magnifics_limits():
+    # The 48-sheet as the pack has it (audit D6): 7200 x 3600, the plate at 1778 x 889, Magnific's 7112 x 3556.
+    assert formats.delivery_scale((2048, 1024), (7200, 3600)) == 4
+    assert formats.delivery_input((2048, 1024), (7200, 3600), 4) == (1778, 889)
     assert formats.delivery_scale((2048, 1024), (6096, 3048)) == 4
     assert formats.delivery_input((2048, 1024), (6096, 3048), 4) == (1524, 762)
     assert formats.delivery_scale((1024, 1024), (5000, 5000)) == 8   # x4 gives 4096: short of it

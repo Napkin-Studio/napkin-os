@@ -1,0 +1,10 @@
+{
+  "file": "FOGRA39L_coated.icc",
+  "what": "FOGRA39L coated CMYK output profile (ISO 12647-2:2004, offset on coated paper), the output intent of the print PDF Export at full size makes for formats with a print spec (features/print-ready-48-sheet.clan).",
+  "origin": "colord (https://github.com/hughsie/colord, data/profiles), built by colord from FOGRA's FOGRA39L characterisation data; copied unmodified from the Ubuntu package colord-data 1.4.7-1build2 (/usr/share/color/icc/colord/FOGRA39L_coated.icc).",
+  "licence": "CC0-1.0",
+  "licence_evidence": "Debian copyright of colord, 'Files: data/profiles/* ... License: CC0-1.0'; the profile's own copyright tag reads 'This profile is free of known copyright restrictions'.",
+  "description_tag": "FOGRA39L Coated",
+  "sha256": "3ff7ca2a650ad47a8d2a929eb23ef162ccf979d013ade56e441c1f55156a261f",
+  "read": "2026-12-20"
+}
