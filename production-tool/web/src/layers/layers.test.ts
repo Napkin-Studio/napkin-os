@@ -98,7 +98,7 @@ describe('a split as entities', () => {
     const head = layers.find((l) => l.name === 'Headline and subhead')
     expect(head?.text).toEqual({ words: 'Oat milk that tastes of oats.\nGrown and milled in Cork.', read_by: 'model', confirmed: false, as_type: false })
   })
-  it('takes the read step\'s names, kinds and words where Claude ran', () => {
+  it('takes the read step\'s names, kinds and words where the Producer ran', () => {
     const read = ingestSplit({ ...RESULT, read: [{ z: 1, name: 'Oat milk carton', kind: 'product' }, { z: 5, name: 'Legal line', kind: 'text', words: 'Kestrel Oat Ltd.' }], read_by: 'claude' }, { of: { kind: 'picture', id: 'node_01JF8Z6Q00000000000000000N' }, newId: ids })
     const ls = layersOf(read, Object.keys(read.layer_stacks)[0])
     expect(ls[1].name).toBe('Oat milk carton')

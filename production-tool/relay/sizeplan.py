@@ -803,7 +803,7 @@ class SizePlanner:
         if route["planner"] != "fable" or left < FALLBACK_MIN_S:
             note = (f"{PLANNER_WORDS['fable']} could not answer ({type(first).__name__}), so this size is made by the house "
                     "rules." if route["planner"] == "fable" else
-                    f"Claude could not plan this size in time ({type(first).__name__}), so it is made by the house rules.")
+                    f"The Producer could not plan this size in time ({type(first).__name__}), so it is made by the house rules.")
             return {"error": first, "spend": spend, "note": note}
         used = planner_route("opus", director)
         log.warning("size plan %s: Fable failed (%s); planning on Opus", req.get("jobId"), type(first).__name__)
@@ -853,7 +853,7 @@ class SizePlanner:
                 pool.shutdown(wait=False)  # a call past the deadline is left to its own timeout, never waited on
         late = TimeoutError("no answer before the deadline")
         results = [r if r is not None else {"error": late, "spend": [],
-                                            "note": "Claude could not plan this size in time (TimeoutError), so it is made "
+                                            "note": "The Producer could not plan this size in time (TimeoutError), so it is made "
                                                     "by the house rules."} for r in results]
         spend = [x for r in results for x in r["spend"]]
         if all("error" in r for r in results):

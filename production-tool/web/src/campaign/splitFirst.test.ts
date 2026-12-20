@@ -102,10 +102,10 @@ describe('Make splits the master first, then plans the sizes with its layers', (
 })
 
 describe('the Make button says what Make is doing', () => {
-  it('splitting, then Claude planning N sizes (or the house rules), never just "Starting…" while it waits', () => {
+  it('splitting, then the Producer planning N sizes (or the house rules), never just "Starting…" while it waits', () => {
     expect(stageWords(null)).toBe('Starting…')
     expect(stageWords({ kind: 'splitting' })).toBe('Splitting the master into layers…')
-    expect(stageWords({ kind: 'planning', sizes: 6, by: 'claude' })).toBe('Claude is planning 6 sizes…')
+    expect(stageWords({ kind: 'planning', sizes: 6, by: 'claude' })).toBe('The Producer is planning 6 sizes…')
     expect(stageWords({ kind: 'planning', sizes: 1, by: 'rules' })).toBe('Planning 1 size by the house rules…')
   })
 })

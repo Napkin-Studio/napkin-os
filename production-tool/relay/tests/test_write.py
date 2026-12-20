@@ -96,7 +96,7 @@ def test_an_agency_that_turned_claude_off_is_refused_before_quota(h):
     h.relay._tenants.pop(tid, None)
     _, out = post_write(h, token, expect=403)
     assert out["error"]["code"] == "not_allowed"
-    assert out["error"]["message"] == "Skye writes with Claude, which your agency has turned off."
+    assert out["error"]["message"] == "Skye can't write: your agency has turned the Producer off."
 
 
 def test_a_write_without_its_input_is_invalid(h):

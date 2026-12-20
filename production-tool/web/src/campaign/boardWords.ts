@@ -38,5 +38,5 @@ export function stageWords(stage: MakeStage | null): string {
   if (!stage) return 'Starting…'
   if (stage.kind === 'splitting') return 'Splitting the master into layers…'
   const n = `${stage.sizes} ${stage.sizes === 1 ? 'size' : 'sizes'}`
-  return stage.by === 'claude' ? `Claude is planning ${n}…` : `Planning ${n} by the house rules…`
+  return stage.by === 'claude' ? `The Producer is planning ${n}…` : `Planning ${n} by the house rules…`
 }

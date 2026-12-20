@@ -191,7 +191,7 @@ export function mediaLine(d: Pick<ProductionDocument, 'media' | 'jobs'>, id: Id)
     return { text: `Words typed · ${n} ${n === 1 ? 'word' : 'words'}`, tone: 'ok' }
   }
   if (m.has_speech === false) return { text: 'No words · music or sound', tone: 'ok' }
-  return { text: "No words yet · Claude can't hear it", tone: 'warn' }
+  return { text: "No words yet · The Producer can't hear it", tone: 'warn' }
 }
 
 export const wordCount = (t: string) => t.trim().split(/\s+/).filter(Boolean).length

@@ -76,7 +76,7 @@ def test_one_size_that_fails_gets_the_rules_and_says_why_and_the_others_keep_cla
     out = sizeplan.SizePlanner(port).plan(REQ, None, MODELS)
     one, two = out["sizes"]
     assert one["words"].startswith("Cropped round the can; the line across the top.") and one["boxes"]["line"]
-    assert two["method"] == "regenerate" and "Claude could not plan this size in time (TimeoutError)" in two["words"]
+    assert two["method"] == "regenerate" and "The Producer could not plan this size in time (TimeoutError)" in two["words"]
     assert "house rules" in two["words"]
     assert "could not plan this size in time" in out["_planner"]["note"]
 

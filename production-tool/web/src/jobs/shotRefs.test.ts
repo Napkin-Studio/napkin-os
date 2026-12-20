@@ -82,7 +82,7 @@ describe('a shot asks for what its words name, and offers the rest (features/pt-
   })
 })
 
-describe('the send rows show what goes and what Claude may add', () => {
+describe('the send rows show what goes and what the Producer may add', () => {
   const added = (d: ProductionDocument) => {
     d.jobs.job_frame = {
       id: 'job_frame', v: 1, field_v: {}, op: 'frame', crew: 'wren', state: 'completed', node: { kind: 'shot', id: SHOT },
@@ -95,7 +95,7 @@ describe('the send rows show what goes and what Claude may add', () => {
     } as unknown as Job as never
   }
 
-  it('the front from its words, then each candidate with where it came from, and why Claude added one last time', () => {
+  it('the front from its words, then each candidate with where it came from, and why the Producer added one last time', () => {
     const d = owners()
     added(d)
     const rows = shotRefRows(d, SHOT)

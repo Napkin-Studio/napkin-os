@@ -403,7 +403,7 @@ def test_claude_off_refuses_a_set_plan_and_spends_nothing():
     h, tok = harness(setplan.SetPlanner(port))
     h.limits("blue", allow={"claude": False, "makers": ["runway"]})
     out = post(h, tok, set_request(), expect=403)
-    assert out["error"]["code"] == "not_allowed" and "Set agent plans with Claude" in out["error"]["message"]
+    assert out["error"]["code"] == "not_allowed" and "Set agent can't plan" in out["error"]["message"]
     assert port.calls == []
 
 

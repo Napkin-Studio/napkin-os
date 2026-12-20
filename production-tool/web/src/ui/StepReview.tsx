@@ -53,13 +53,13 @@ function BoxSwitch({ run, busy }: { run: ProducerRun; busy: boolean }) {
     : 'How many shots, and any references they need. Turn off to set the number and use only what is linked.'
   const off = async () => {
     await stopProducer(services)
-    if (id) await updateDoc(services.doc, (d) => setDecides(d, kind, id, false), 'turn Claude decides off')
+    if (id) await updateDoc(services.doc, (d) => setDecides(d, kind, id, false), 'turn Producer decides off')
   }
   return (
     <div className="pb-switch">
       <button type="button" role="switch" className="pt-switch" aria-checked="true" aria-labelledby="pb-switch-label" disabled={busy}
         title="Turn off: the box closes, and the button makes only what you ask for" onClick={() => void off()} />
-      <span><b id="pb-switch-label">Claude decides</b><small>{words}</small></span>
+      <span><b id="pb-switch-label">Producer decides</b><small>{words}</small></span>
     </div>
   )
 }
@@ -75,7 +75,7 @@ function ClipRow({ doc, shotId, n, ask }: { doc: ProductionDocument; shotId: str
       <span>
         <b>Clip {n}</b> <span className="pt-mono">{shot.camera?.size?.replace(/_/g, ' ')} · {shot.duration_s} s</span>
         <span className="pb-clipw">{plainWords(doc, shot.action ?? '')}</span>
-        <span className="pb-clipm">{filmed ? 'Filmed: kept' : ask ? 'You pick the model at this clip' : <><b>Claude picks</b> the model</>}{!url && !filmed ? ' · its frame is drawn first' : ''}</span>
+        <span className="pb-clipm">{filmed ? 'Filmed: kept' : ask ? 'You pick the model at this clip' : <><b>The Producer picks</b> the model</>}{!url && !filmed ? ' · its frame is drawn first' : ''}</span>
       </span>
     </li>
   )
@@ -121,15 +121,15 @@ export function StepReview({ run, busy, act, err, title }: { run: ProducerRun; b
       <>
         <BoxSwitch run={run} busy={busy} />
         <div className="pb-tiles">
-          <Tile n={has ? c.shots : undefined} word="Claude" label={has ? 'shots' : `shots, for ${targetS} s`} />
+          <Tile n={has ? c.shots : undefined} word="Producer" label={has ? 'shots' : `shots, for ${targetS} s`} />
           <Tile n={c.references} word="After the plan" label="references to make" later />
           <Tile n={has ? c.frames : undefined} word="1 a shot" label="frames" />
           <Tile n={c.checks} word="1 a picture" label="checks, free" />
         </div>
         <ol className="pb-plan">
-          <StepRow r={{ key: 'plan', state: 'wait', title: 'Plan the shots', sub: has ? 'The shots there are used as they are.' : `From the script's ${plural(lines, 'line')}. Claude decides how many.` }} />
+          <StepRow r={{ key: 'plan', state: 'wait', title: 'Plan the shots', sub: has ? 'The shots there are used as they are.' : `From the script's ${plural(lines, 'line')}. The Producer decides how many.` }} />
           <StepRow r={{ key: 'cast', state: 'wait', title: 'Make the references it needs', sub: `For each person and place no linked picture covers.${yours ? ` Uses yours: ${yours}.` : ''}` }} />
-          <StepRow r={{ key: 'frames', state: 'wait', title: 'Draw every frame', sub: 'Each checked by Claude; one redo, then flagged for you.' }} />
+          <StepRow r={{ key: 'frames', state: 'wait', title: 'Draw every frame', sub: 'Each checked by the Producer; one redo, then flagged for you.' }} />
         </ol>
         <div className="pb-stopline"><b>Stops after the frames.</b> Counts fill in as soon as the shots are planned. Clips are the Film&rsquo;s step.</div>
         {err}
@@ -142,14 +142,14 @@ export function StepReview({ run, busy, act, err, title }: { run: ProducerRun; b
   return (
     <>
       <div className="pb-tiles">
-        <Tile word="Claude" label={`shots, for ${targetS} s`} />
+        <Tile word="Producer" label={`shots, for ${targetS} s`} />
         <Tile word="After the plan" label="references" later />
         <Tile word="1 a shot" label="frames" />
         {toFilm && <Tile word="1 a shot" label="clips" later />}
       </div>
       <ol className="pb-plan">
-        <StepRow r={{ key: 'sb', state: 'wait', title: 'The storyboard', sub: `${f.scriptId ? 'Plan the shots' : 'Write the script, plan the shots'}, make the references, draw and check every frame. Claude decides.` }} />
-        {toFilm && <StepRow r={{ key: 'film', state: 'wait', title: 'The clips and the film', sub: 'Make what each clip needs, film every shot on the model Claude picks, then cut the ad.' }} />}
+        <StepRow r={{ key: 'sb', state: 'wait', title: 'The storyboard', sub: `${f.scriptId ? 'Plan the shots' : 'Write the script, plan the shots'}, make the references, draw and check every frame. The Producer decides.` }} />
+        {toFilm && <StepRow r={{ key: 'film', state: 'wait', title: 'The clips and the film', sub: 'Make what each clip needs, film every shot on the model the Producer picks, then cut the ad.' }} />}
       </ol>
       <div className="pb-where" role="group" aria-label="Where it stops">
         <div className="lbl">Where it stops</div>

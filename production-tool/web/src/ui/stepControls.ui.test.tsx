@@ -61,7 +61,7 @@ describe('the step foot on the cards', () => {
     expect(m.el.querySelector('.step-foot')).toBeNull()
   })
 
-  it('Storyboard, Claude decides on (the default): one button, Make the storyboard, and the Shots picker says Claude', async () => {
+  it('Storyboard, Producer decides on (the default): one button, Make the storyboard, and the Shots picker says the Producer', async () => {
     const m = await mount()
     expect(sw(m.sb()).getAttribute('aria-checked')).toBe('true')
     expect(m.sb().textContent).toContain('How many shots, and the references it needs')
@@ -77,7 +77,7 @@ describe('the step foot on the cards', () => {
     const box = m.box()!
     expect(box.textContent).toContain('Make the storyboard')
     expect(box.querySelector('button[role="switch"]')!.getAttribute('aria-checked')).toBe('true')
-    expect([...box.querySelectorAll('.pb-tile b')].map((b) => b.textContent)).toEqual(['Claude', 'After the plan', '1 a shot', '1 a picture'])
+    expect([...box.querySelectorAll('.pb-tile b')].map((b) => b.textContent)).toEqual(['Producer', 'After the plan', '1 a shot', '1 a picture'])
     expect(box.textContent).not.toMatch(/\$|cost|price/i)
     expect(box.textContent).toContain('Stops after the frames.')
     expect(button(box, /^Go$/)!.disabled).toBe(false)
@@ -111,14 +111,14 @@ describe('the step foot on the cards', () => {
     expect(plan.title).toBe('8 shots in 6 s is under a second each: make it 8 s, or 6 shots.')
   })
 
-  it('Film, Claude decides on: Make clips opens the clips box (each clip, Claude picks the model, Ask me at each clip unticked)', async () => {
+  it('Film, Producer decides on: Make clips opens the clips box (each clip, the Producer picks the model, Ask me at each clip unticked)', async () => {
     const m = await mount({ shots: 3 })
     expect(m.film().textContent).toContain('Makes what each clip needs')
     await act(async () => { button(m.film(), /^Make clips$/)!.click() })
     const box = m.box()!
     expect(box.textContent).toContain('Make the clips')
     expect(box.querySelectorAll('.pb-clip')).toHaveLength(3)
-    expect(box.textContent).toContain('Claude picks the model')
+    expect(box.textContent).toContain('The Producer picks the model')
     expect(box.querySelector<HTMLInputElement>('.pb-ask input')!.checked).toBe(false)
     expect(box.textContent).toContain('Then the ad is cut from the clips.')
   })

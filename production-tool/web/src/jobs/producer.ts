@@ -257,7 +257,7 @@ export function producerBlocked(d: Doc, ui: Pick<UiState, 'producer' | 'followin
   const run = ui.producer
   if (run && run.videoId !== videoId && (producerBusy(run) || run.reviewing)) return 'The Producer is making another film. Let it finish or stop it first.'
   // A step run (features/pt-step-controls.clan) holds the film too: one run at a time.
-  if (run && run.step && run.step !== 'film' && (producerBusy(run) || run.reviewing)) return run.step === 'storyboard' ? 'Claude is making a storyboard. Let it finish or stop it first.' : 'Claude is making the clips. Let it finish or stop it first.'
+  if (run && run.step && run.step !== 'film' && (producerBusy(run) || run.reviewing)) return run.step === 'storyboard' ? 'The Producer is making a storyboard. Let it finish or stop it first.' : 'The Producer is making the clips. Let it finish or stop it first.'
   if (ui.following) return 'An update is running. Let it finish or stop it first.'
   return null
 }
@@ -455,7 +455,7 @@ export function producerView(d: Doc, run: ProducerRun, name?: string) {
       sub: checked.length || unchecked ? [`${checked.length} checked: ${firstTime} passed`, again ? `${again} made again and passed` : '', flagged.length ? `${flagged.length} flagged` : '', unchecked ? `${unchecked} not checked` : ''].filter(Boolean).join(', ') + '.' : undefined },
     // The clips (the video step, and Make it for me to the film): through Update what follows, then the ad.
     { key: 'clips', state: rowState('clips'), title: past(run, 'clips') ? 'Clips filmed' : 'Filming the clips',
-      sub: clipShots.length && (run.stage === 'clips' || past(run, 'clips')) ? `${filmed} of ${clipShots.length} filmed${run.askEachClip ? ', asking you at each clip' : ', Claude picks each clip\'s model'}.` : undefined },
+      sub: clipShots.length && (run.stage === 'clips' || past(run, 'clips')) ? `${filmed} of ${clipShots.length} filmed${run.askEachClip ? ', asking you at each clip' : ', the Producer picks each clip\'s model'}.` : undefined },
   ]
   // Each step shows its own stages (features/pt-step-controls.clan); the check runs wherever pictures are made.
   const rows = all.filter((r) => r.key === 'check' ? has.has('cast') || has.has('frames') : r.key === 'cast' ? has.has('cast') : has.has(r.key as Stage))
@@ -530,7 +530,7 @@ export function stepBlocked(d: Doc, ui: Pick<UiState, 'producer' | 'following'>,
   }
   const run = ui.producer
   if (run && (producerBusy(run) || run.reviewing) && !(run.step === step && (step === 'storyboard' ? run.storyboardId === nodeId : run.videoId === nodeId))) {
-    return run.step === 'storyboard' ? 'Claude is making a storyboard. Let it finish or stop it first.' : run.step === 'video' ? 'Claude is making the clips. Let it finish or stop it first.' : 'Make it for me is making this film. Let it finish or stop it first.'
+    return run.step === 'storyboard' ? 'The Producer is making a storyboard. Let it finish or stop it first.' : run.step === 'video' ? 'The Producer is making the clips. Let it finish or stop it first.' : 'Make it for me is making this film. Let it finish or stop it first.'
   }
   if (ui.following) return 'An update is running on this film. Let it finish or stop it first.'
   return null
@@ -732,7 +732,7 @@ export function claudeUnavailable(why: string): string {
     when = `it resets at ${String(h).padStart(2, '0')}:${m[2] ?? '00'}`
   }
   const said = when || why.replace(/\s+/g, ' ').trim().slice(0, 80)
-  return `Claude isn't available right now (${said}). What's made stays; Carry on when it's back.`
+  return `The Producer isn't available right now (${said}). What's made stays; Carry on when it's back.`
 }
 
 /** Claude was unavailable for one of the run's jobs (`job`): stop after the jobs in flight, once per job. */
@@ -1861,7 +1861,7 @@ export const PRODUCER_STEPS: readonly { title: string; sub: string }[] = [
   { title: 'Plan the shots', sub: 'On a new storyboard linked to this Film.' },
   { title: 'Make the cast and sets', sub: 'A picture for each character and place the shots need. Once the shots name them, characters in 2 or more shots also get ¾, side and back.' },
   { title: 'Draw every frame', sub: 'Each with only the characters and places named in that shot.' },
-  { title: 'Check every picture', sub: 'Claude looks at each one. A wrong one is made again once, then flagged for you.' },
+  { title: 'Check every picture', sub: 'The Producer looks at each one. A wrong one is made again once, then flagged for you.' },
 ]
 
 /** "From your Brief, @maeve and the Kilbeg Brand Clan." */

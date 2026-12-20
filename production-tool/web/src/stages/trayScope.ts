@@ -79,8 +79,8 @@ export function linkedRows(doc: ProductionDocument, sketchId: string | undefined
       const n = offeredFrames(doc, [it]).length
       const label = `${it.label} · ${it.role} (linked)`
       if (!n) rows.push({ key, item: it, label, elIds: [], off: 'no chosen frames yet' })
-      else if (!offer) rows.push({ key, item: it, label, elIds: [], off: 'Claude decides is off' })
-      else rows.push({ key, item: it, label, elIds: [], goes: `offers ${n} ${n === 1 ? 'frame' : 'frames'}: Claude adds the ones it needs` })
+      else if (!offer) rows.push({ key, item: it, label, elIds: [], off: 'Producer decides is off' })
+      else rows.push({ key, item: it, label, elIds: [], goes: `offers ${n} ${n === 1 ? 'frame' : 'frames'}: The Producer adds the ones it needs` })
       continue
     }
     if (it.kind === 'document') {

@@ -53,13 +53,13 @@ export function HistoryList({ entries, me, myName, item, kind, doc, tree = false
               </div>
             )}
             {offer && (
-              <div className="history-saw history-added" aria-label="Pictures Claude could add">
+              <div className="history-saw history-added" aria-label="Pictures the Producer could add">
                 <div className="history-added-head">{offerHead(offer)}</div>
                 {offer.added.length > 0 && (
                   <ul>
                     {offer.added.map((a) => (
                       <li key={a.tag}>
-                        {offer.rule ? 'Added' : 'Claude added'} <span className="history-saw-tag">@{a.tag}</span> · {a.why}{a.label && <> <span className="faint">({a.label})</span></>}
+                        {offer.rule ? 'Added' : 'The Producer added'} <span className="history-saw-tag">@{a.tag}</span> · {a.why}{a.label && <> <span className="faint">({a.label})</span></>}
                       </li>
                     ))}
                   </ul>
@@ -107,8 +107,8 @@ export function HistoryList({ entries, me, myName, item, kind, doc, tree = false
 /** "Claude added 1 of 10 offered pictures · left out 9 (2 not looked at yet)", or, without Claude, the fixed rule's. */
 function offerHead(o: OfferedPictures): string {
   const pics = `${o.offered} offered ${o.offered === 1 ? 'picture' : 'pictures'}`
-  const who = o.rule ? 'Without Claude, the view the camera asks for went' : 'Claude added'
-  const head = o.added.length ? (o.rule ? `${who}: ${o.added.length} of ${pics}` : `${who} ${o.added.length} of ${pics}`) : `${o.rule ? 'Without Claude, none' : 'Claude added none'} of ${pics}`
+  const who = o.rule ? 'Without the Producer, the view the camera asks for went' : 'The Producer added'
+  const head = o.added.length ? (o.rule ? `${who}: ${o.added.length} of ${pics}` : `${who} ${o.added.length} of ${pics}`) : `${o.rule ? 'Without the Producer, none' : 'The Producer added none'} of ${pics}`
   const left = o.left > 0 ? ` · left out ${o.left}${o.unseen ? ` (${o.unseen} not looked at yet)` : ''}` : ''
   return head + left
 }
