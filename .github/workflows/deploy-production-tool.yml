@@ -108,6 +108,11 @@ jobs:
           cp production-tool/contracts/image-model-guide.json "$build/pkg/contracts/"
           # one card per video model, for Dex (features/claude-layer.clan)
           cp production-tool/contracts/video-model-guide.json "$build/pkg/contracts/"
+          # the Set kit Claude's system prompt is built from, and the example festival the planner falls back to
+          # (features/set-plan-relay.clan); tests/test_deploy_package.py fails when a runtime read is not copied here
+          cp production-tool/contracts/set-kit.json "$build/pkg/contracts/"
+          mkdir -p "$build/pkg/contracts/examples"
+          cp production-tool/contracts/examples/set-plan.festival-v2.json production-tool/contracts/examples/set-proposal.festival-v2.json "$build/pkg/contracts/examples/"
           (cd "$build/pkg" && zip -qr9 "$build/relay.zip" .)
           ls -lh "$build/relay.zip"
           prev=$(aws lambda get-alias --function-name "$RELAY_FN" --name live --query FunctionVersion --output text)
