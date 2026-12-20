@@ -558,7 +558,7 @@ def test_a_plan_with_the_count_asked_passes_and_one_with_another_count_is_refuse
     assert set(checks) >= {"exact_count", "no_added_shots", "length", "max_shot"}
     assert all(checks.values()), checks
     short = answer(case, load(), "director.v20", Replay(_plan(*moments[:7], seconds=[30 / 7] * 7)))
-    assert "Claude planned 7 shots, not the 8 asked for" in short["error"]
+    assert "The Producer planned 7 shots, not the 8 asked for" in short["error"]
 
 
 def test_the_eval_fails_a_shot_the_script_does_not_write_when_add_shots_is_false():

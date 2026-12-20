@@ -132,9 +132,9 @@ SPEND_POLICY = json.loads((contracts_dir() / "spend-policy.json").read_text())
 # The plain lines for the agency's limits. No amount and no price: the UI shows none (owner, 2026-10-13).
 LIMIT_REACHED = "Your agency's monthly limit is reached, so nothing new can be made this month."
 BUDGET_USED = "The generation budget is used up."
-CLAUDE_OFF_PLAN = "Dex plans shots with Claude, which your agency has turned off."
-CLAUDE_OFF_WRITE = "Skye writes with Claude, which your agency has turned off."
-CLAUDE_OFF_READ = "Nell reads files with Claude, which your agency has turned off."
+CLAUDE_OFF_PLAN = "Dex can't plan shots: your agency has turned the Producer off."
+CLAUDE_OFF_WRITE = "Skye can't write: your agency has turned the Producer off."
+CLAUDE_OFF_READ = "Nell can't read files: your agency has turned the Producer off."
 # Auto (features/claude-layer.clan): the ops where Dex may pick the model, and what History says when the month's limit left
 # room for the routed model only.
 AUTO_OPS = ("generate", "frame", "region_edit", "clip")
@@ -2161,7 +2161,7 @@ class Relay:
         if not getattr(self.director, "sees_images", False):
             return None, None
         if not self._policy(job.get("_tenant"))["allow"]["claude"]:
-            return None, "your agency keeps its pictures from Claude"
+            return None, "your agency keeps its pictures from the Producer"
         url = url or ((job["_req"].get("input") or {}).get("image") or {}).get("url") or ""
         if self.blobs.key_for_url(url) is None:
             return None, "the frame is not one of ours"
@@ -2278,7 +2278,7 @@ class Relay:
             # never "The director failed (DirectorError)".
             log.warning("job %s: the plan was refused: %s", job.get("jobId"), e)
             said = str(e).splitlines()[0][:300] if str(e) else "it did not pass the checks"
-            raise ApiError("internal", said if getattr(e, "words", True) else f"Claude's plan could not be used ({said}). Try again.") from e
+            raise ApiError("internal", said if getattr(e, "words", True) else f"The Producer's plan could not be used ({said}). Try again.") from e
         except Exception as e:
             log.exception("director failed")
             raise ApiError("internal", f"The director failed ({type(e).__name__}).") from e
@@ -2951,7 +2951,7 @@ class Relay:
             return self._reload(job)
         start = self.clock()
         allow = self._policy(saved.get("_tenant"))["allow"]
-        checker = picturecheck.make(self.director) if allow["claude"] else picturecheck.NoChecker("Claude is off for this agency")
+        checker = picturecheck.make(self.director) if allow["claude"] else picturecheck.NoChecker("the Producer is off for this agency")
         self._use_director_config(self.director)
         req = {**saved["_req"], "jobId": saved["jobId"]}
         chk = dict(req["input"]["check"])
@@ -3034,7 +3034,7 @@ class Relay:
             return self.blobs.fetch(url)
         note = None
         if notes and isinstance(planner, sizeplan.PassthroughPlanner):
-            note = ("Your words were not used: planning with Claude is off for your agency." if not claude
+            note = ("Your words were not used: the Producer is off for your agency." if not claude
                     else "Your words were not used: the size planner is switched off.")
         said = {"asked": route["planner"]}
         try:

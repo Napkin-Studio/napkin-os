@@ -22,7 +22,7 @@ export const ROLE_WORDS: Partial<Record<LinkRole, string>> = { input: 'input', m
 /** What each use does, in the person's words (mock 05, 05b). `len`: an audio file's length, for its track. */
 export function roleWords(role: LinkRole, len?: number): { title: string; does: string; note: string } {
   switch (role) {
-    case 'input': return { title: 'Input', does: 'Claude reads its card and may use its stills as pictures', note: 'Every model gets it' }
+    case 'input': return { title: 'Input', does: 'The Producer reads its card and may use its stills as pictures', note: 'Every model gets it' }
     case 'motion': return { title: 'Motion', does: 'Move like this: shots copy its camera and pace', note: `Goes as itself to ${list(takers('video'))}; as words + 3 stills to the others` }
     case 'track': return { title: 'Track', does: `Plays under the film; the film is timed to its ${len !== undefined ? `${(Math.round(len * 10) / 10).toFixed(1)} s` : 'length'}`, note: 'Its words go to the script and the shot plan' }
     case 'voice': return { title: 'Voice', does: 'Speak in this voice', note: `Goes as itself to ${list(takers('audio'))}; others get your typed words` }

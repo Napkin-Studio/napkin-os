@@ -64,7 +64,7 @@ export function mediaSendRows(d: ProductionDocument, nodeId: Id, op?: Op): SendR
       const stills = it.role === 'motion' ? Math.min(3, m.stills?.length ?? 0) : it.frames?.length ?? 0
       const words = m.words?.text?.trim()
       const detail = it.role === 'track' ? trackSendWords(m) : m.kind === 'video'
-        ? `${it.role} · ${it.role === 'motion' ? 'itself where the clip\'s model takes it, else ' : ''}${m.card?.text ? 'its card' : 'its name and length'}${stills ? ` and ${it.role === 'motion' ? 'up to ' : ''}${stills} stills Claude may add` : ''}`
+        ? `${it.role} · ${it.role === 'motion' ? 'itself where the clip\'s model takes it, else ' : ''}${m.card?.text ? 'its card' : 'its name and length'}${stills ? ` and ${it.role === 'motion' ? 'up to ' : ''}${stills} stills the Producer may add` : ''}`
         : `${it.role} · ${it.role === 'voice' ? 'itself where the clip\'s model takes it, else ' : ''}${words ? 'your words and its length' : m.has_speech === false ? 'its length: music or sound' : 'its name and length: no words typed'}`
       rows.push({ key: `media:${m.id}`, label: m.file_name, detail, ...(it.role === 'motion' || it.role === 'voice' ? {} : { tag: 'words' as const }) })
     }

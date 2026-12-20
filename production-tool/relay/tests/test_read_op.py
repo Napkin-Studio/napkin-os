@@ -64,7 +64,7 @@ def test_claude_off_refuses_a_read():
     h, tok, doc = harness()
     h.limits("blue", allow={"claude": False, "makers": ["runway"]})
     out = post(h, tok, doc, expect=403)
-    assert out["error"]["code"] == "not_allowed" and "Nell reads files with Claude" in out["error"]["message"]
+    assert out["error"]["code"] == "not_allowed" and "Nell can't read files" in out["error"]["message"]
 
 
 def test_a_read_needs_its_file():

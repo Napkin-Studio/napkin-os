@@ -38,9 +38,9 @@ function mount(props: Partial<Parameters<typeof ShotsPicker>[0]> = {}) {
 }
 
 describe('the Shots picker', () => {
-  it('with Claude decides on, shows "Shots · Claude", off, with the reason', () => {
+  it('with Producer decides on, shows "Shots · Producer", off, with the reason', () => {
     const { button } = mount({ decides: true, count: 6 })
-    expect(button().textContent).toBe('Shots Claude')
+    expect(button().textContent).toBe('Shots Producer')
     expect(button().disabled).toBe(true)
     expect(button().title).toBe(CLAUDE_COUNTS)
   })
@@ -115,7 +115,7 @@ describe('the Shots picker', () => {
   })
 })
 
-describe('the Claude decides switch', () => {
+describe('the Producer decides switch', () => {
   function sw(on: boolean, busy = false) {
     const onChange = vi.fn()
     const el = document.createElement('div')
@@ -127,8 +127,8 @@ describe('the Claude decides switch', () => {
   it('on and off say what they do, and a click flips it', () => {
     const on = sw(true)
     expect(on.button.getAttribute('aria-checked')).toBe('true')
-    expect(on.el.textContent).toBe('Claude decides')
-    expect(on.button.title).toMatch(/^On: Claude decides how many shots/)
+    expect(on.el.textContent).toBe('Producer decides')
+    expect(on.button.title).toMatch(/^On: The Producer decides how many shots/)
     act(() => { on.button.click() })
     expect(on.onChange).toHaveBeenCalledWith(false)
     act(() => root?.unmount()); document.body.innerHTML = ''

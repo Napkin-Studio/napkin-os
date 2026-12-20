@@ -105,7 +105,7 @@ describe('the Data sharing sheet', () => {
     expect(rows.find((r) => r.id === 'google')!.where).toBe('Where it is processed is not yet confirmed')
   })
 
-  it('says when Claude is off and how to change anything', () => {
+  it('says when the Producer is off and how to change anything', () => {
     const rows = sharingRows({ claude: false, makers: ['runway', 'google'] })
     expect(rows.find((r) => r.id === 'anthropic')).toMatchObject({ on: false })
     expect(ASK_NAPKIN).toContain('ask Napkin')

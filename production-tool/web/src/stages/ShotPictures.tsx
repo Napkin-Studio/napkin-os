@@ -40,23 +40,23 @@ export function ShotPictures({ shotId }: { shotId: string }) {
   const may = offered.filter((r) => r.on).length
   return (
     <details className="disc-line sb-pics" data-shot-pictures={shotId}>
-      <summary>Pictures it sends · {asked.length} asked{on ? `, ${may} Claude may add` : ''}</summary>
+      <summary>Pictures it sends · {asked.length} asked{on ? `, ${may} the Producer may add` : ''}</summary>
       <ul>
         {asked.map((r) => (
           <li key={r.key}><b>{r.label}</b><small> · {r.detail}</small></li>
         ))}
       </ul>
-      {!on && <p className="sb-pics-off">Claude decides is off on this storyboard: only these go, and the named characters' own views.</p>}
+      {!on && <p className="sb-pics-off">Producer decides is off on this storyboard: only these go, and the named characters' own views.</p>}
       {offered.length > 0 && (
         <>
-          <div className="sb-pics-head">Claude may add, if the shot needs it</div>
+          <div className="sb-pics-head">The Producer may add, if the shot needs it</div>
           <ul className="sb-pics-offer">
             {offered.map((r) => (
               <li key={r.key} className={r.on ? undefined : 'off'}>
                 <label className="sb-pics-row">
                   <input type="checkbox" checked={r.on} onChange={() => tick(r)} aria-label={`${r.on ? 'Keep out' : 'Offer'} ${r.label}`} />
                   <span><b>{r.label}</b><small> · {r.detail}</small>
-                    {r.added && <small className="sb-pics-why"> · Claude added it last time: {r.added}</small>}</span>
+                    {r.added && <small className="sb-pics-why"> · The Producer added it last time: {r.added}</small>}</span>
                 </label>
                 {r.canAlways && r.on && (
                   <button type="button" className="btn xs ghost" title="Link it into the shot, so every frame and clip of it sends this picture" onClick={() => always(r)}>Always send</button>

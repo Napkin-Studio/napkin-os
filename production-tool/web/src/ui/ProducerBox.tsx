@@ -153,7 +153,7 @@ function Box({ onMinimise }: { onMinimise: () => void }) {
         {v.flagged.map((it) => <FlagCard key={it.id} doc={doc} it={it} storyboardId={run.storyboardId} />)}
         <div className="pb-stopline">{toFilm
           ? <><b>{v.clips && v.filmed >= v.clips ? 'The film is made.' : `${v.filmed} of ${v.clips} clips filmed.`}</b> {v.clips && v.filmed >= v.clips ? 'The ad is cut from the clips: open the Film to watch it.' : 'Make clips on the Film films the rest.'}</>
-          : <><b>Nothing is filmed.</b> When you&rsquo;re happy with the frames, Make clips on the Film is the next step, with its own Claude decides.</>}</div>
+          : <><b>Nothing is filmed.</b> When you&rsquo;re happy with the frames, Make clips on the Film is the next step, with its own Producer decides.</>}</div>
         {err}
         <div className="row wrap pb-acts">
           <button type="button" className="btn sm ghost" disabled={busy} onClick={() => closeProducer(services)}>Done</button>

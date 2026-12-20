@@ -28,10 +28,10 @@ const BOX_PX = 410
 function CardSwitch({ on, held, words, onChange }: { on: boolean; held?: string; words: string; onChange: (on: boolean) => void }) {
   return (
     <span className="step-row">
-      <button type="button" role="switch" className="pt-switch" aria-checked={on} aria-label="Claude decides" disabled={!!held}
-        title={held ?? (on ? 'Turn off: the button makes only what you ask for' : 'Turn on: Claude decides what the step needs')}
+      <button type="button" role="switch" className="pt-switch" aria-checked={on} aria-label="Producer decides" disabled={!!held}
+        title={held ?? (on ? 'Turn off: the button makes only what you ask for' : 'Turn on: the Producer decides what the step needs')}
         onPointerDown={stop} onClick={() => onChange(!on)} />
-      <span className="step-words"><b>Claude decides</b><small>{held ?? words}</small></span>
+      <span className="step-words"><b>Producer decides</b><small>{held ?? words}</small></span>
     </span>
   )
 }
@@ -80,7 +80,7 @@ export function StoryboardFoot({ sbId }: { sbId: string }) {
   // Make it for me holds the storyboard while it runs (mock make-go: "On for the whole run").
   const whole = here && here.step !== 'storyboard' && (producerBusy(here) || here.reviewing) ? here : undefined
   const held = whole ? 'On for the whole run' : mine && (mine.reviewing || producerBusy(mine)) ? 'Held while the step runs' : undefined
-  const flip = (next: boolean) => void updateDoc(services.doc, (d) => setDecides(d, 'storyboard', sbId, next), next ? 'turn Claude decides on' : 'turn Claude decides off')
+  const flip = (next: boolean) => void updateDoc(services.doc, (d) => setDecides(d, 'storyboard', sbId, next), next ? 'turn Producer decides on' : 'turn Producer decides off')
   const picker = (
     <ShotsPicker count={sb.shot_count} targetS={sb.target_s ?? 15} clip={{}} decides={on} busy={!!held}
       onPick={(n) => void updateDoc(services.doc, (d) => setShotCount(d, sbId, n), n === null ? 'set the shots to Auto' : `set the shots to ${n}`)}
@@ -95,7 +95,7 @@ export function StoryboardFoot({ sbId }: { sbId: string }) {
     const p = producerProgress(doc, mine)
     action = <RunLine
       waiting={mine.reviewing ? 'Waiting for you: check what it will make, then Go' : undefined}
-      doing={mine.cancel ? 'Stopping after the picture being made now' : `Claude is ${producerDoing(doc, mine)}`} share={p.share} words={p.words}
+      doing={mine.cancel ? 'Stopping after the picture being made now' : `The Producer is ${producerDoing(doc, mine)}`} share={p.share} words={p.words}
       stopped={mine.stopped ? <><button type="button" className="btn sm" disabled={busy} onPointerDown={stop} onClick={act(() => carryOn(services))}>Carry on</button>
         <span className="film-pro-why">{mine.stopped.reason ? `Stopped: ${mine.stopped.reason}` : `Stopped. ${v.drawn} of ${v.frames.length} frames made; they stay.`}</span></> : undefined}
       done={mine.stage === 'done' ? <><span className="step-done">✓ {v.drawn || framed} {(v.drawn || framed) === 1 ? 'frame' : 'frames'} drawn</span><span className="film-pro-why">Stopped after the frames. Clips are the Film&rsquo;s step.</span></> : undefined} />
@@ -103,7 +103,7 @@ export function StoryboardFoot({ sbId }: { sbId: string }) {
     const why = stepBlocked(doc, ui, 'storyboard', sbId)
     action = (
       <span className="step-act">
-        <button type="button" className="btn sm primary" disabled={!!why || busy} title={why ?? 'Claude decides how many shots, makes the references they need, draws and checks every frame, then stops'}
+        <button type="button" className="btn sm primary" disabled={!!why || busy} title={why ?? 'The Producer decides how many shots, makes the references they need, draws and checks every frame, then stops'}
           onPointerDown={stop} onClick={act(() => {
             openStep(services, 'storyboard', sbId)
             producerCanvas.get()?.revealClear({ kind: 'storyboard', id: sbId }, BOX_PX)
@@ -156,7 +156,7 @@ export function FilmFoot({ videoId, pro }: { videoId: string; pro: boolean }) {
   const whole = here && (here.step ?? 'film') === 'film' && (producerBusy(here) || here.reviewing) ? here : undefined
   const stepHere = here?.step === 'storyboard' && (producerBusy(here) || here.reviewing) ? here : undefined
   const held = whole ? 'On for the whole run' : mine && (mine.reviewing || producerBusy(mine)) ? 'Held while the step runs' : undefined
-  const flip = (next: boolean) => void updateDoc(services.doc, (d) => setDecides(d, 'video', videoId, next), next ? 'turn Claude decides on' : 'turn Claude decides off')
+  const flip = (next: boolean) => void updateDoc(services.doc, (d) => setDecides(d, 'video', videoId, next), next ? 'turn Producer decides on' : 'turn Producer decides off')
   const err = error && <span className="film-pro-why" role="alert">{error}</span>
   let line: ReactNode = null
   let clipsWhy: string | null = null
@@ -164,11 +164,11 @@ export function FilmFoot({ videoId, pro }: { videoId: string; pro: boolean }) {
     const v = producerView(doc, mine)
     const p = producerProgress(doc, mine)
     line = <RunLine waiting={mine.reviewing ? 'Waiting for you: check the counts, then Go' : undefined}
-      doing={mine.cancel ? 'Stopping after the clip being made now' : `Claude is ${producerDoing(doc, mine)}`} share={p.share} words={p.words}
+      doing={mine.cancel ? 'Stopping after the clip being made now' : `The Producer is ${producerDoing(doc, mine)}`} share={p.share} words={p.words}
       stopped={mine.stopped ? <><button type="button" className="btn sm" disabled={busy} onPointerDown={stop} onClick={act(() => carryOn(services))}>Carry on</button>
         <span className="film-pro-why">{mine.stopped.reason ? `Stopped: ${mine.stopped.reason}` : `Stopped. ${v.filmed} of ${v.clips} clips made; they stay.`}</span></> : undefined}
       done={mine.stage === 'done' ? <span className="step-done">✓ {v.filmed} {v.filmed === 1 ? 'clip' : 'clips'} made{v.filmed >= v.clips ? ' · ad cut' : ''}</span> : undefined} />
-    clipsWhy = 'Claude is making the clips.'
+    clipsWhy = 'The Producer is making the clips.'
   } else if (stepHere) {
     clipsWhy = 'Waits for the storyboard step’s frames.'
   } else if (whole) {
@@ -194,7 +194,7 @@ export function FilmFoot({ videoId, pro }: { videoId: string; pro: boolean }) {
       <CardSwitch on={on} held={held} words={on ? 'Makes what each clip needs' : 'Off: only what is there and linked'} onChange={flip} />
       {!mine && (
         <span className="step-act-row">
-          <button type="button" className={`btn sm ${whole ? '' : 'primary'}`} disabled={!!clipsWhy || busy} title={clipsWhy ?? (on ? 'Claude makes what each clip needs, picks each clip’s model, then the clips and the ad' : 'The clips from what is there and linked')}
+          <button type="button" className={`btn sm ${whole ? '' : 'primary'}`} disabled={!!clipsWhy || busy} title={clipsWhy ?? (on ? 'The Producer makes what each clip needs, picks each clip’s model, then the clips and the ad' : 'The clips from what is there and linked')}
             onPointerDown={stop} onClick={act(makeClips)}>{shots.length && filmed >= shots.length ? 'Make clips again' : 'Make clips'}</button>
         </span>
       )}

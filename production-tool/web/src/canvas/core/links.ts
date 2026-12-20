@@ -150,7 +150,7 @@ export const LINK_TABLE: readonly LinkRow[] = [
   // with its card; Claude attaches only those it gives a reason for (model/scope.ts filmFrames, jobs/select.ts).
   {
     fromTo: 'Film → Script, Storyboard, Film or Sketch area', roleLabel: '`input`', allowed: 'One link per Film',
-    effect: 'Its shots\' chosen frames are offered to Claude as pictures; Claude adds the ones it has a reason for.',
+    effect: 'Its shots\' chosen frames are offered to the Producer as pictures; the Producer adds the ones it has a reason for.',
     sources: [{ kind: 'video' }], targets: [{ kind: 'script' }, { kind: 'storyboard' }, { kind: 'video' }, { kind: 'sketch' }],
     roles: ['input'], limit: 'one-per-source',
   },
@@ -166,7 +166,7 @@ export const LINK_TABLE: readonly LinkRow[] = [
   // the file itself where the model takes it (part 2); everywhere else it goes as its card and the person's words (an input's stills are offered to Claude).
   {
     fromTo: 'Video file → Script, Storyboard, Film, Sketch area or Shot', roleLabel: '`input`', allowed: 'One link per file and target',
-    effect: 'Claude reads its card and may add its stills as pictures, with a reason. Every model gets it.',
+    effect: 'The Producer reads its card and may add its stills as pictures, with a reason. Every model gets it.',
     sources: [{ kind: 'media', mediaKind: 'video' }], targets: [{ kind: 'script' }, { kind: 'storyboard' }, { kind: 'video' }, { kind: 'sketch' }, { kind: 'shot' }],
     roles: ['input'], limit: 'one-per-source',
   },

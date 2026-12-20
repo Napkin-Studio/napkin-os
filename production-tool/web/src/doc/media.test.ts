@@ -126,7 +126,7 @@ describe('adding an audio file', () => {
     expect(m).toMatchObject({ kind: 'audio', duration_s: 20.3, levels: [0, 0, 40, 60, 0, 0, 0, 55, 70, 0] })
     expect(valid(m)).toBe(true)
     expect((submit.mock.calls[0][1] as JobInput).media![0]).toMatchObject({ kind: 'audio', durationS: 20.3 })
-    expect(mediaLine(doc.get(), id)).toEqual({ text: "No words yet · Claude can't hear it", tone: 'warn' })
+    expect(mediaLine(doc.get(), id)).toEqual({ text: "No words yet · The Producer can't hear it", tone: 'warn' })
     expect(asksForWords(m)).toBe(true)
   })
 
@@ -170,7 +170,7 @@ function withMedia(): ProductionDocument {
 const link = (id: string, from: { kind: 'media'; id: string }, to: Link['to'], role: Link['role']): Link => ({ id, v: 1, field_v: {}, from, to, role })
 
 describe('what a linked media file gives a job', () => {
-  it('a video as input offers its stills to Claude, labelled by time; as motion it offers none (it goes as words or as itself)', () => {
+  it('a video as input offers its stills to the Producer, labelled by time; as motion it offers none (it goes as words or as itself)', () => {
     const d = withMedia()
     d.links.link_01K7A00000000000000000MV01 = link('link_01K7A00000000000000000MV01', { kind: 'media', id: 'media_01K7A0000000000000000000MV' }, { kind: 'storyboard', id: SB(d) }, 'input')
     const offers = offeredFrames(d, scopeOf(d, SB(d)))
@@ -215,10 +215,10 @@ describe('what a linked media file gives a job', () => {
     const rows = mediaSendRows(d, SB(d), 'frame')
     expect(rows).toEqual([
       { key: 'media:media_01K7A0000000000000000000MA', label: 'vo-take.mp3', detail: 'track · the film is timed to its 20.3 s; your words go with it. Its sound plays under the film when you render the ad', tag: 'words' },
-      { key: 'media:media_01K7A0000000000000000000MV', label: 'run-ref.mp4', detail: 'input · its card and 3 stills Claude may add', tag: 'words' },
+      { key: 'media:media_01K7A0000000000000000000MV', label: 'run-ref.mp4', detail: 'input · its card and 3 stills the Producer may add', tag: 'words' },
     ])
     d.links.link_01K7A00000000000000000MV01.role = 'motion'
-    expect(mediaSendRows(d, SB(d), 'frame')[1]).toEqual({ key: 'media:media_01K7A0000000000000000000MV', label: 'run-ref.mp4', detail: "motion · itself where the clip's model takes it, else its card and up to 3 stills Claude may add" })
+    expect(mediaSendRows(d, SB(d), 'frame')[1]).toEqual({ key: 'media:media_01K7A0000000000000000000MV', label: 'run-ref.mp4', detail: "motion · itself where the clip's model takes it, else its card and up to 3 stills the Producer may add" })
     expect(mediaSendRows(d, SB(d), 'cutdown')).toEqual([])
   })
 })

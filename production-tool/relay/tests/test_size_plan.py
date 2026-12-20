@@ -218,7 +218,7 @@ def test_a_failed_plan_falls_back_to_the_rules_said_so_and_keeps_what_claude_spe
     token = h.as_person()
     _, job = h.post_job(token, op="resize", expect=200, **plan_input(h, [a_size(1), a_size(2, rule="regenerate")]))
     assert job["state"] == "completed" and job["director"]["model"] == "passthrough"
-    assert job["director"]["rationale"].startswith("Claude could not plan this size in time (TimeoutError)")
+    assert job["director"]["rationale"].startswith("The Producer could not plan this size in time (TimeoutError)")
     assert [p["method"] for p in job["sizePlan"]["sizes"]] == ["crop", "regenerate"]
     # Never to the rules silently: each size says why.
     assert all("could not plan this size in time" in p["words"] for p in job["sizePlan"]["sizes"])

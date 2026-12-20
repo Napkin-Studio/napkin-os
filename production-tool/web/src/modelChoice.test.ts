@@ -39,7 +39,7 @@ describe('the regenerate menu', () => {
     expect(choiceToSend('clip', both, { provider: 'runway', model: 'veo3.1' })).toEqual({ provider: 'runway', model: 'veo3.1' })
   })
 
-  it('offers Auto on the Auto ops with two models or more, Claude on and the flag not off; a take never goes Auto', () => {
+  it('offers Auto on the Auto ops with two models or more, the Producer on and the flag not off; a take never goes Auto', () => {
     expect(autoOffered('frame', live)).toBe(true)
     expect(autoOffered('clip', live)).toBe(true)
     expect(autoOffered('view', live)).toBe(false)

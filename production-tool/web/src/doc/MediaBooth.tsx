@@ -134,10 +134,10 @@ function VideoBody({ m }: { m: MediaFile }) {
         {m.read.state === 'failed' && <p className="bc-note">{job?.error?.message ?? 'Nell could not read it.'} Its name and length still go with every job.</p>}
         {stills.length > 0 && <div className="mb-stills">{stills.map((s) => <Still key={s.asset} sha={s.asset} at={s.at_s} />)}</div>}
         {m.card?.text && <div className="bc-text">{m.card.text}</div>}
-        {m.read.state === 'read' && !m.card?.text && <p className="bc-note">Claude is off for this agency: the stills go, with no card.</p>}
+        {m.read.state === 'read' && !m.card?.text && <p className="bc-note">The Producer is off for this agency: the stills go, with no card.</p>}
         <dl className="mb-facts">
           <dt>Length</dt><dd>{secs(m.duration_s)}{a?.w && a?.h ? <small> · {a.w}×{a.h}</small> : null}{a?.bytes ? <small> · {(a.bytes / 1024 / 1024).toFixed(1)} MB</small> : null}</dd>
-          <dt>Sound</dt><dd>Claude can't hear it<small> · its card is from the pictures only</small></dd>
+          <dt>Sound</dt><dd>The Producer can't hear it<small> · its card is from the pictures only</small></dd>
           <dt>Words</dt><dd>{m.words?.text ? `“${m.words.text}”` : 'None typed'}</dd>
         </dl>
         <ReadAgain m={m} />
@@ -195,7 +195,7 @@ function AudioBody({ m }: { m: MediaFile }) {
         <div className="bc ask mb-ask" role="group" aria-label="The Knowledge agent asks">
           <div className="bc-hd"><AgentFigure agent="ellis" size={20} state="needs-you" decorative /><span className="bc-who">Knowledge agent · asks</span><span className="bc-t">now</span></div>
           <div className="bc-q">Are there words in it that matter?</div>
-          <p className="bc-note">Type them and they go with every job this file feeds: the line for a voice, what a track says for the script and the shot plan. Without them Claude gets only the name and the length.</p>
+          <p className="bc-note">Type them and they go with every job this file feeds: the line for a voice, what a track says for the script and the shot plan. Without them the Producer gets only the name and the length.</p>
           <div className="bc-act">
             <button type="button" className="btn sm dark" onClick={() => setTyping(true)}>Type the words</button>
             <button type="button" className="btn sm" disabled={!!answering} aria-busy={answering === 'none'} onClick={() => answer('none')}>{answering === 'none' ? 'Saving…' : 'No words: music or sound'}</button>
@@ -207,7 +207,7 @@ function AudioBody({ m }: { m: MediaFile }) {
       {saved && !typing && <span className="mb-done" role="status">{saved}</span>}
       <div className="bc mb-knows">
         <div className="bc-hd"><AgentFigure agent="ellis" size={20} decorative /><span className="bc-who">Knowledge agent · what it knows</span></div>
-        <p className="bc-note">Claude can't hear audio and nothing transcribes it, so {words ? 'it knows your words and this:' : 'without your words it knows only this:'}</p>
+        <p className="bc-note">The Producer can't hear audio and nothing transcribes it, so {words ? 'it knows your words and this:' : 'without your words it knows only this:'}</p>
         <dl className="mb-facts">
           <dt>Name</dt><dd>{m.file_name}</dd>
           <dt>Length</dt><dd>{secs(m.duration_s)}{span ? <small> · sound from {span.fromS.toFixed(1)} s to {span.toS.toFixed(1)} s{span.pauses ? `, ${span.pauses === 1 ? 'one pause' : span.pauses === 2 ? 'two pauses' : `${span.pauses} pauses`}` : ''}</small> : null}</dd>

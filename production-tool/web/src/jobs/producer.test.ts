@@ -1142,17 +1142,17 @@ describe('live round 4 (2026-12-11)', () => {
 // Live round 5 (2026-12-11): Claude hit a usage limit and the run carried on quietly; the Script lost its tag; Old Tom
 // looked about 50.
 describe('live round 5 (2026-12-11)', () => {
-  it('says when Claude is back, on a 24-hour clock', () => {
-    expect(claudeUnavailable("You've hit your 5-hour limit · resets 1:10pm")).toBe("Claude isn't available right now (it resets at 13:10). What's made stays; Carry on when it's back.")
-    expect(claudeUnavailable('the call took too long')).toBe("Claude isn't available right now (the call took too long). What's made stays; Carry on when it's back.")
+  it('says when the Producer is back, on a 24-hour clock', () => {
+    expect(claudeUnavailable("You've hit your 5-hour limit · resets 1:10pm")).toBe("The Producer isn't available right now (it resets at 13:10). What's made stays; Carry on when it's back.")
+    expect(claudeUnavailable('the call took too long')).toBe("The Producer isn't available right now (the call took too long). What's made stays; Carry on when it's back.")
   })
 
-  it('a check Claude could not run stops the run after what is in flight, says why, and never says "checked"', async () => {
+  it('a check the Producer could not run stops the run after what is in flight, says why, and never says "checked"', async () => {
     const s = await setup({ check: () => ({ verdict: 'unverifiable', problems: [], by: 'none', why: "You've hit your 5-hour limit · resets 1:10pm" }) })
     await s.go()
     await s.settle()
     const run = s.run()!
-    expect(run.stopped?.reason).toBe("Claude isn't available right now (it resets at 13:10). What's made stays; Carry on when it's back.")
+    expect(run.stopped?.reason).toBe("The Producer isn't available right now (it resets at 13:10). What's made stays; Carry on when it's back.")
     expect(run.stage).not.toBe('done')
     expect(checkedWords(s.doc.get(), run)).toMatch(/not checked$/)
     expect(checkedWords(s.doc.get(), run)).not.toMatch(/could not be checked/)
@@ -1163,7 +1163,7 @@ describe('live round 5 (2026-12-11)', () => {
     expect(s.run()!.noted).toEqual(expect.arrayContaining(stoppedFor))
   })
 
-  it('a picture the relay made without Claude (it was unavailable) stops the run, once', async () => {
+  it('a picture the relay made without the Producer (it was unavailable) stops the run, once', async () => {
     const s = await setup()
     await s.go()
     for (let i = 0; i < 30 && !s.run()!.items.some((it) => it.kind === 'reference' && it.tries.some((t) => s.doc.get().jobs[t.job]?.state === 'completed')); i++) await s.land()
@@ -1173,7 +1173,7 @@ describe('live round 5 (2026-12-11)', () => {
     })
     await continueProducer(s.deps)
     await s.settle()
-    expect(s.run()!.stopped?.reason).toMatch(/^Claude isn't available right now \(it resets at 13:10\)/)
+    expect(s.run()!.stopped?.reason).toMatch(/^The Producer isn't available right now \(it resets at 13:10\)/)
   })
 
   it('only a selection the person makes takes a tag off, never the run\'s own while it works', () => {
@@ -1222,13 +1222,13 @@ describe('the steps: one run engine, each step a list of its stages', () => {
     expect(stepBlocked(s.doc.get(), s.ui.get(), 'storyboard', sb)).toBeNull()
     openStep(s.deps, 'storyboard', sb)
     expect(s.run()).toMatchObject({ step: 'storyboard', stage: 'plan', reviewing: true, storyboardId: sb, videoId: s.videoId })
-    expect(producerBlocked(s.doc.get(), s.ui.get(), s.videoId)).toBe('Claude is making a storyboard. Let it finish or stop it first.')
-    expect(() => openProducer(s.deps, s.videoId, { steps: true })).toThrow('Claude is making a storyboard')
+    expect(producerBlocked(s.doc.get(), s.ui.get(), s.videoId)).toBe('The Producer is making a storyboard. Let it finish or stop it first.')
+    expect(() => openProducer(s.deps, s.videoId, { steps: true })).toThrow('The Producer is making a storyboard')
     await stopProducer(s.deps)
     expect(s.run()).toBeUndefined()
   })
 
-  it('the storyboard step plans (Claude decides how many), makes the cast, draws and checks the frames, then stops: never a clip', async () => {
+  it('the storyboard step plans (the Producer decides how many), makes the cast, draws and checks the frames, then stops: never a clip', async () => {
     const s = await setup()
     const sb = mainStoryboard(s.doc.get())!.id
     openStep(s.deps, 'storyboard', sb)
@@ -1245,7 +1245,7 @@ describe('the steps: one run engine, each step a list of its stages', () => {
     expect(producerView(s.doc.get(), s.run()!).rows.map((r) => r.key)).toEqual(['plan', 'cast', 'frames', 'check'])
   })
 
-  it('the video step after it: makes only what is missing (nothing), then every clip on Claude\'s model, then the ad, and stops', async () => {
+  it('the video step after it: makes only what is missing (nothing), then every clip on the Producer\'s model, then the ad, and stops', async () => {
     const s = await setup()
     const sb = mainStoryboard(s.doc.get())!.id
     openStep(s.deps, 'storyboard', sb)
@@ -1352,7 +1352,7 @@ describe('the video step makes the view a shot\'s camera needs of an existing re
   })
 })
 
-describe('Make clips with Claude decides off films a shot with no frame from its words', () => {
+describe('Make clips with Producer decides off films a shot with no frame from its words', () => {
   it('plans every unmade clip, a shot with no frame only from its words, and sends it so', async () => {
     const s = await setup()
     await updateDoc(s.doc, (d) => { addShots(d, [{ kind: 'shot', duration_s: 5, camera: { size: 'medium' }, action: 'Maeve pours the tea.', refs: [] }, { kind: 'shot', duration_s: 5, camera: { size: 'wide' }, action: 'The harbour at dawn.', refs: [] }]) })

@@ -216,7 +216,7 @@ describe('typed fixtures', () => {
     expect(check(`${SCHEMA('relay-api')}#/$defs/Job`, TYPED_JOB)).toEqual([])
   })
 
-  it('carry the Claude layer fields and validate (features/claude-layer.clan)', () => {
+  it('carry the Producer layer fields and validate (features/claude-layer.clan)', () => {
     expect(check(SCHEMA('document'), TYPED_LAYER_DOC)).toEqual([])
     for (const r of [TYPED_PLAN_REQUEST, TYPED_STEP_REQUEST, TYPED_READ_REQUEST, TYPED_AUTO_REQUEST]) {
       expect(check(`${SCHEMA('relay-api')}#/$defs/JobRequest`, r)).toEqual([])

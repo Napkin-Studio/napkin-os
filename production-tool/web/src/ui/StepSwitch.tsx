@@ -8,14 +8,14 @@ import { useDoc, useServices } from '../app/context'
 import { updateDoc } from '../doc/store'
 import { decidesOn, setDecides, type StepNode } from '../jobs/decides'
 
-export const CLAUDE_DECIDES = 'Claude decides'
+export const CLAUDE_DECIDES = 'Producer decides'
 
 export function StepSwitch({ on, onChange, busy = false, id }: { on: boolean; onChange: (on: boolean) => void; busy?: boolean; id: string }) {
   const why = busy
     ? 'Sending: change it for the next press'
     : on
-      ? 'On: Claude decides how many shots and may add the coverage the film needs. Turn off to set the number and keep to the script’s own moments.'
-      : 'Off: only what you set and link. Turn on to let Claude decide how many shots.'
+      ? 'On: The Producer decides how many shots and may add the coverage the film needs. Turn off to set the number and keep to the script’s own moments.'
+      : 'Off: only what you set and link. Turn on to let the Producer decide how many shots.'
   return (
     <span className="step-switch">
       <button type="button" role="switch" className="pt-switch" aria-checked={on} aria-labelledby={id} disabled={busy} title={why}
@@ -35,7 +35,7 @@ export function TrayStepSwitch({ kind, id, busy = false }: { kind: StepNode; id:
   const doc = useDoc()
   const { doc: store } = useServices()
   const on = decidesOn(doc, kind, id)
-  const why = busy ? 'Sending: change it for the next one' : on ? 'Turn off to send only what you named, linked or said' : 'Turn on to let Claude add a picture it has a reason for'
+  const why = busy ? 'Sending: change it for the next one' : on ? 'Turn off to send only what you named, linked or said' : 'Turn on to let the Producer add a picture it has a reason for'
   return (
     <div className="tray-switch">
       <span className="tray-switch-words">
@@ -43,7 +43,7 @@ export function TrayStepSwitch({ kind, id, busy = false }: { kind: StepNode; id:
         <small>{on ? 'It adds a linked picture only with a reason, shown in History.' : 'Off: only what you named, linked or said goes.'}</small>
       </span>
       <button type="button" role="switch" className="pt-switch" aria-checked={on} aria-labelledby={`tray-decides-${id}`} disabled={busy} title={why}
-        onClick={() => void updateDoc(store, (d) => setDecides(d, kind, id, !on), on ? 'turn Claude decides off' : 'turn Claude decides on')} />
+        onClick={() => void updateDoc(store, (d) => setDecides(d, kind, id, !on), on ? 'turn Producer decides off' : 'turn Producer decides on')} />
     </div>
   )
 }
