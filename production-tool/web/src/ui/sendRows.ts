@@ -131,8 +131,8 @@ export function makeClipsRows(frames: number, endCards: number, named: number): 
 export function setPlanRows(d: ProductionDocument, setId: Id, o: { items: number; checks: number; scope: readonly string[]; layout: boolean }): SendRow[] {
   const n = (k: number, one: string, many: string) => `${k.toLocaleString('en')} ${k === 1 ? one : many}`
   const what: SendRow[] = [
-    o.items ? { key: 'set', label: `The set: ${n(o.items, 'item', 'items')}`, detail: 'its site, items and cameras, and what is pinned (Claude never moves it)' }
-      : { key: 'set', label: 'The empty site', detail: 'its size; Claude lays it out in three steps: paths, then units, then people' },
+    o.items ? { key: 'set', label: `The set: ${n(o.items, 'item', 'items')}`, detail: 'its site, items and cameras, and what is pinned (the Producer never moves it)' }
+      : { key: 'set', label: 'The empty site', detail: 'its size; the Producer lays it out in three steps: paths, then units, then people' },
     ...(o.checks ? [{ key: 'checks', label: n(o.checks, 'check', 'checks'), detail: 'errors first, at most 40 a round' }] : []),
     ...(o.scope.length ? [{ key: 'scope', label: `About ${o.scope.slice(0, 3).map((x) => `"${x}"`).join(', ')}${o.scope.length > 3 ? ` and ${o.scope.length - 3} more` : ''}` }] : []),
     { key: 'rounds', label: o.layout ? 'Up to 3 rounds a step' : 'Up to 3 rounds', detail: 'each round sends the set as the last one left it, with its checks; Stop ends it' },

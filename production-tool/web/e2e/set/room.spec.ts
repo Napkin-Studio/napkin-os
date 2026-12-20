@@ -174,6 +174,14 @@ test('the view fills the room between the left panel and the Booth, open or hidd
     await expect.poll(gap, { message: `Booth hidden at ${width}` }).toBe(0)
     await shots(page, `set-room-fill-hidden-${width}`)
   }
+  // One Booth tab on the edge: a hidden Booth on the page under the room (a stage's, fixed to the window like the
+  // room's) does not show through (UAT 2026-12-20: two BOOTH tabs).
+  await page.evaluate(() => {
+    const b = document.createElement('button'); b.className = 'booth-edge on'; b.dataset.e2ePageBooth = ''
+    document.body.appendChild(b)
+  })
+  const tabs = await page.evaluate(() => [...document.querySelectorAll('.booth-edge')].filter((e) => getComputedStyle(e).visibility === 'visible').length)
+  expect(tabs, 'Booth tabs on the window edge').toBe(1)
   // The checks line, closed on an empty site (all clear), sits whole above the frame's bottom line, not under it.
   const line = room.getByRole('button', { name: /^Checks: all clear/ })
   await expect(line).toBeVisible()
