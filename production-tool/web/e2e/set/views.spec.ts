@@ -228,6 +228,31 @@ test('look through a shot: dragging moves the camera, one step; Esc steps out', 
   await expect.poll(async () => (await docOf(page)).sets![setId]!.cameras!.gate!.look).toEqual(was.look)
 })
 
+test('look through a shot: a document change mid-drag keeps the move', async ({ page }) => {
+  // UAT push 2026-12-20: under load a re-render landed mid-drag, the effect that lets a stored camera win dropped the
+  // move in hand, and nothing was written. Any document update re-renders the room, so rename the set mid-drag.
+  await canvasWithSets(page)
+  const { setId } = await page.evaluate(() => window.__seed.set({ open: true }))
+  const room = page.locator('[data-set-room]')
+  await expect(room.locator('[data-item="bar"]')).toBeVisible({ timeout: 30_000 })
+  await page.keyboard.press('3')
+  await room.locator('[data-shot="gate"]').dblclick()
+  const look = room.locator('[data-look-through="gate"]')
+  await expect(look.locator('.vw-lookwait')).toHaveCount(0, { timeout: 120_000 })
+  const was = (await docOf(page)).sets![setId]!.cameras!.gate!
+  const c = (await look.locator('[data-look-canvas]').boundingBox())!
+  await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(c.x + c.width / 2 + 120, c.y + c.height / 2, { steps: 4 })
+  await page.evaluate(async (id) => {
+    await window.__pt.doc.change((x: Record<string, Record<string, { name?: string }>>) => { x.sets[id]!.name = 'Renamed mid-drag' },
+      { action: 'e2e', quiet: true, undo: false })
+  }, setId)
+  await expect.poll(async () => (await docOf(page)).sets![setId]!.name).toBe('Renamed mid-drag')
+  await page.mouse.up()
+  await expect.poll(async () => (await docOf(page)).sets![setId]!.cameras!.gate!.look).not.toEqual(was.look)
+})
+
 test('the node’s selection bar sends the views to the project’s storyboard', async ({ page }) => {
   await canvasWithSets(page)
   await addStoryboard(page)
