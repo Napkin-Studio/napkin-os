@@ -1,6 +1,12 @@
 redteam5 pre-registration
 timestamp_utc: 2026-12-18T01:51:35Z
 fa6ebda34afe7c8f4f183dc5fcd66565fb37281eb6a6a4ce00856d6e9fc08689  spec.md
-e9e42bf76cd9e6d0c751d20d17d7227f30733969f31b2d0fec5658655a2ad5cc  scenarios.cjs
+e647417382cbaaec398cd6a791a5ac48223a08d6358c547a9469378afe5217ee  scenarios.cjs
 engine_hash_at_start: da496fce1b6ca3c26ecfdeb660b33a95b0527c84f38d167ce889b8ae3a5a777f
 Nothing had been run against the engine when these hashes were taken.
+
+Re-registered 2026-12-20 (owner's OK, Shrey): scenarios.cjs as frozen hashed to
+e9e42bf76cd9e6d0c751d20d17d7227f30733969f31b2d0fec5658655a2ad5cc. Commit e5c4e6a70 wrote the pitch's drinks
+brand as BRAND in two sign strings of bigFestival() (a stall grid's sign sub and the giant can's label), and
+nothing else: putting the brand back in those two strings reproduces that hash exactly. No scenario, check or
+threshold changed.
