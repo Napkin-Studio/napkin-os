@@ -1,5 +1,11 @@
 {
  "version": "set_plan.v1",
- "model": "hand-written (no model call): from the contracts' example festival, 2026-12-19",
- "reply": "{\"proposal\": {\"set\": {\"fence\": {\"gaps\": [{\"at\": [0, 110], \"width\": 12}]}}, \"why\": {\"fence\": \"A gap where the main path meets the fence.\"}}, \"words\": \"A 12 m gap in the fence where the main path comes in, so the entrance is open.\"}"
+ "model": "eu.anthropic.claude-opus-5-5",
+ "effort": "low",
+ "reply": "{\"proposal\":{\"set\":{\"fence\":{\"gaps\":[{\"at\":[0,110],\"width\":12}]}},\"why\":{\"fence\":\"A 12 m gap where the main path meets the fence, so the entrance under the gate is open.\"}},\"words\":\"This opens a 12 m gap in the perimeter fence where the main path enters at the south edge, under the welcome arch. Nothing else changes. If you want separate exit or service gates elsewhere on the fence, tell me where.\"}",
+ "secs": 2.26,
+ "usage": {
+  "input_tokens": 8057,
+  "output_tokens": 158
+ }
 }
