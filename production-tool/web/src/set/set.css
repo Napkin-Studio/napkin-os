@@ -102,7 +102,9 @@
 .sl-refname { font: 11px var(--font-mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* viewport and dock */
-.sr-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+/* The view takes the room left over between the left panel and the Booth (.booth-row grows only its first child,
+   here the left panel, whose width is fixed). */
+.sr-main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .sr-view { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .sv { position: absolute; inset: 0; }
 .sv-loading { display: grid; place-items: center; color: var(--muted); }

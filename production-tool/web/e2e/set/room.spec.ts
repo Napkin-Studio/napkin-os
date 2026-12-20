@@ -147,3 +147,50 @@ test('the room in dark, and with reduced motion', async ({ page }) => {
   const animating = await room.evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length)
   expect(animating).toBe(0)
 })
+
+test('the view fills the room between the left panel and the Booth, open or hidden, at laptop and desktop widths', async ({ page }) => {
+  await canvasWithSets(page)
+  // An empty set: nothing in the view to push it wide (the owner's 2026-12-20 screenshot: the room stopped at ~985 px).
+  await page.evaluate(() => window.__seed.set({ open: true, empty: true }))
+  const room = page.locator('[data-set-room]')
+  await expect(room.getByText(/^An empty site/)).toBeVisible({ timeout: 20_000 })
+  // Empty room to the right of the work: the room's right edge less the right edge of the last thing in its row
+  // (the Booth's column, else the view).
+  const gap = () => page.evaluate(() => {
+    const r = document.querySelector('[data-set-room]')!
+    const main = r.querySelector('.sr-main')!.getBoundingClientRect()
+    const booth = r.querySelector('.booth-col')?.getBoundingClientRect()
+    const right = booth && booth.width > 1 ? booth.right : main.right
+    return Math.round(r.getBoundingClientRect().right - right)
+  })
+  for (const width of [1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect.poll(gap, { message: `Booth open at ${width}` }).toBe(0)
+    await shots(page, `set-room-fill-${width}`)
+  }
+  await room.locator('.booth').getByRole('button', { name: /^Hide/ }).click()
+  for (const width of [1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect.poll(gap, { message: `Booth hidden at ${width}` }).toBe(0)
+    await shots(page, `set-room-fill-hidden-${width}`)
+  }
+})
+
+test('the Set card moves on the canvas when dragged by its middle, like the other nodes', async ({ page }) => {
+  await canvasWithSets(page)
+  await page.evaluate(() => window.__seed.set())
+  const el = () => page.evaluate(() => window.__canvas.elements().find((e: { isDeleted?: boolean; customData?: { kind?: string } }) => !e.isDeleted && e.customData?.kind === 'set'))
+  const was = await el()
+  const [x, y] = await centreOf(page, 'set')
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 60, y + 40, { steps: 8 })
+  await page.mouse.move(x + 120, y + 80, { steps: 8 })
+  await page.mouse.up()
+  await expect.poll(async () => { const e = await el(); return [Math.round(e.x - was.x), Math.round(e.y - was.y)] }).not.toEqual([0, 0])
+  // A click in its middle selects it: the node's actions bar comes up.
+  await page.mouse.click(1, 1)
+  const [cx, cy] = await centreOf(page, 'set')
+  await page.mouse.click(cx, cy)
+  await expect(page.getByRole('toolbar', { name: 'Node actions' })).toBeVisible()
+})
