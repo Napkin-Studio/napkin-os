@@ -325,7 +325,7 @@ export function Storyboard() {
           {working.slice(0, 2).map((r) => <CrewLine key={r.job.id} row={r} />)}
         </>}
         right={<>
-          {shots.length > 1 && <span className="hint sb-reorder">Drag ⋮⋮ to reorder, or Space and the arrows</span>}
+          {shots.length > 1 && <span className="hint sb-reorder">Drag ⋮⋮ or Space to reorder</span>}
           {sb && <StepSwitch id="sb-claude-decides" on={decides} busy={planning || (!!stepRun && (!!stepRun.reviewing || producerBusy(stepRun)))}
             onChange={(on) => void attempt(() => updateDoc(docStore, (d) => setClaudeDecides(d, sb.id, on), on ? 'turn Producer decides on' : 'turn Producer decides off'))} />}
           {shots.length > 0 && <button className="sp-btn" data-tour="prod.add-shot" disabled={drawnCount(shots) >= MAX_SHOTS} title={drawnCount(shots) >= MAX_SHOTS ? `A film has at most ${MAX_SHOTS} drawn shots` : undefined} onClick={() => void attempt(() => updateDoc(docStore, (d) => { addShot(d) }, 'add shot'))}>+ Add shot</button>}
