@@ -24,7 +24,7 @@ test.use({
 test.setTimeout(240_000)
 
 type Doc = {
-  sets?: Record<string, { cameras?: Record<string, { pos?: number[]; look?: number[]; name?: string }>; views?: Record<string, { ref: string; at: string }> }>
+  sets?: Record<string, { name?: string; cameras?: Record<string, { pos?: number[]; look?: number[]; name?: string }>; views?: Record<string, { ref: string; at: string }> }>
   refs: Record<string, { key: string; variant: string; role: string; asset?: string }>
   links: Record<string, { from: { kind: string; id: string }; to: { kind: string; id: string }; role: string }>
   assets: Record<string, { w?: number; h?: number; origin?: string }>
