@@ -211,7 +211,9 @@ test('look through a shot: dragging moves the camera, one step; Esc steps out', 
   await room.locator('[data-shot="gate"]').dblclick()
   const look = room.locator('[data-look-through="gate"]')
   await expect(look).toBeVisible()
-  await expect(look.locator('.vw-lookwait')).toHaveCount(0, { timeout: 120_000 })
+  // Ready, not just "no wait message": the message only shows once the frame has a size, so under load its absence
+  // came before the studio was built and the drag was (rightly) ignored.
+  await expect(look).toHaveAttribute('data-state', 'ready', { timeout: 120_000 })
   await shots(page, 'set-look-through')
   const was = (await docOf(page)).sets![setId]!.cameras!.gate!
   const c = (await look.locator('[data-look-canvas]').boundingBox())!
@@ -238,7 +240,9 @@ test('look through a shot: a document change mid-drag keeps the move', async ({ 
   await page.keyboard.press('3')
   await room.locator('[data-shot="gate"]').dblclick()
   const look = room.locator('[data-look-through="gate"]')
-  await expect(look.locator('.vw-lookwait')).toHaveCount(0, { timeout: 120_000 })
+  // Ready, not just "no wait message": the message only shows once the frame has a size, so under load its absence
+  // came before the studio was built and the drag was (rightly) ignored.
+  await expect(look).toHaveAttribute('data-state', 'ready', { timeout: 120_000 })
   const was = (await docOf(page)).sets![setId]!.cameras!.gate!
   const c = (await look.locator('[data-look-canvas]').boundingBox())!
   await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2)
@@ -250,7 +254,9 @@ test('look through a shot: a document change mid-drag keeps the move', async ({ 
   }, setId)
   await expect.poll(async () => (await docOf(page)).sets![setId]!.name).toBe('Renamed mid-drag')
   await page.mouse.up()
-  await expect.poll(async () => (await docOf(page)).sets![setId]!.cameras!.gate!.look).not.toEqual(was.look)
+  // On a miss, say what the room was doing: still looking through, ready, and the set as the document has it.
+  const said = async () => JSON.stringify({ open: await look.count(), state: await look.getAttribute('data-state').catch(() => null), name: (await docOf(page)).sets![setId]!.name })
+  await expect.poll(async () => (await docOf(page)).sets![setId]!.cameras!.gate!.look, { message: `camera unchanged after the drag; ${await said()}` }).not.toEqual(was.look)
 })
 
 test('the node’s selection bar sends the views to the project’s storyboard', async ({ page }) => {

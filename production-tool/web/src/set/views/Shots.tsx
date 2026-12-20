@@ -347,7 +347,7 @@ export function LookThrough({ set, doc, shot, onExit, onMoved }: {
     </svg>
   )
   return (
-    <div ref={box} className="vw-look" role="region" aria-label={`Looking through ${shot.name}`} data-look-through={shot.id} onContextMenu={(e) => e.preventDefault()}>
+    <div ref={box} className="vw-look" role="region" aria-label={`Looking through ${shot.name}`} data-look-through={shot.id} data-state={size ? state : 'sizing'} onContextMenu={(e) => e.preventDefault()}>
       <div className="vw-lookhead">
         <b>Looking through {shot.name}</b>
         <span className="pt-mono faint">{shotFacts(shot)}</span>
