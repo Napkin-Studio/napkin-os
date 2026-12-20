@@ -54,7 +54,7 @@ export function AskBox({ agent, set, selected, issues, onDeselect }: {
           <button type="button" className="btn sm" onClick={() => setWaiting(null)}>Keep it</button>
         </div>
       )}
-      <BoothBox placeholder="Tell Claude what to change…" button="Ask" busy={running}
+      <BoothBox placeholder="Tell the Producer what to change…" button="Ask" busy={running}
         scope={scope.length ? (
           <span className="sa-scopes">
             {scope.slice(0, 3).map((id) => <ScopeChip key={id} label={itemName(id, set.items[id])} on onClear={() => onDeselect(id)} clearLabel={`Leave out “${itemName(id, set.items[id])}”`} />)}

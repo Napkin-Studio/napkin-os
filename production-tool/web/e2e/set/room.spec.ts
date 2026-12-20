@@ -97,7 +97,7 @@ test('festival v2 in the room: move with the keys pins it; one undo puts back th
   await page.keyboard.press('ArrowRight')
   await expect.poll(async () => (await setOf(page, setId))!.items.bar!.at).toEqual([was.at![0] + 0.5, was.at![1]])
   expect((await setOf(page, setId))!.items.bar!.pinned).toEqual(['at'])
-  await expect(room.getByText('Pinned where you put it. Claude won’t move it.')).toBeVisible()
+  await expect(room.getByText('Pinned where you put it. The Producer won’t move it.')).toBeVisible()
   await shots(page, 'set-room-moved')
 
   await page.keyboard.press('Control+z')
@@ -174,6 +174,14 @@ test('the view fills the room between the left panel and the Booth, open or hidd
     await expect.poll(gap, { message: `Booth hidden at ${width}` }).toBe(0)
     await shots(page, `set-room-fill-hidden-${width}`)
   }
+  // The checks line, closed on an empty site (all clear), sits whole above the frame's bottom line, not under it.
+  const line = room.getByRole('button', { name: /^Checks: all clear/ })
+  await expect(line).toBeVisible()
+  const [lineBottom, frameTop] = await page.evaluate(() => [
+    document.querySelector('.sd-line')!.getBoundingClientRect().bottom,
+    document.querySelector('.fr-line')?.getBoundingClientRect().top ?? innerHeight,
+  ])
+  expect(lineBottom, 'the checks line ends above the frame line').toBeLessThanOrEqual(frameTop)
 })
 
 test('the Set card moves on the canvas when dragged by its middle, like the other nodes', async ({ page }) => {

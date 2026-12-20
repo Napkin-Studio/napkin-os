@@ -64,9 +64,14 @@ export function Outliner({ set, built, selected, hidden, actions }: {
   const people = built?.people ?? 0
   return (
     <div className="sl-items">
-      <input className="sl-search" type="search" placeholder="Find in the set" aria-label="Find in the set" value={q} onChange={(e) => setQ(e.target.value)} data-set-find="" />
-      <div className="sl-chips" role="group" aria-label="Show">
-        {FILTERS.map((f) => <button key={f.id} type="button" className={`sl-chip ${filter === f.id ? 'on' : ''}`} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label}</button>)}
+      {/* Find and one Show menu (one button, many options; the owner's cleaner room, 2026-12-20). */}
+      <div className="sl-findrow">
+        <input className="sl-search" type="search" placeholder="Find in the set" aria-label="Find in the set" value={q} onChange={(e) => setQ(e.target.value)} data-set-find="" />
+        <label className={`sl-filter ${filter !== 'all' ? 'on' : ''}`}><span className="sr-only">Show</span>
+          <select value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
+            {FILTERS.map((f) => <option key={f.id} value={f.id}>{f.id === 'all' ? 'Filter' : f.label}</option>)}
+          </select>
+        </label>
       </div>
       <div className="sl-tree" role="tree" aria-label="Items" aria-multiselectable="true">
         <div className="sl-ghead static"><span>Site</span><span className="pt-mono">{siteWords(set.site)}</span></div>
@@ -99,10 +104,10 @@ export function Outliner({ set, built, selected, hidden, actions }: {
                       <input className="sl-rename" aria-label="Name" defaultValue={itemName(it.id, it)} autoFocus onClick={(e) => e.stopPropagation()}
                         onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setRenaming(null) }}
                         onBlur={(e) => { setRenaming(null); actions.rename(it.id, e.target.value) }} />
-                    ) : <span className="sl-name">{itemName(it.id, it)}{it.owner === 'claude' && <span className="si-cbadge" title="Made by Claude">C</span>}</span>}
+                    ) : <span className="sl-name">{itemName(it.id, it)}{it.owner === 'claude' && <span className="si-cbadge" title="Made by the Producer">P</span>}</span>}
                     <span className="sl-facts pt-mono">{built?.items.get(it.id)?.facts}</span>
                     {ck ? <span className={`sl-dot ${ck.level}`} title={`${ck.n} ${ck.n === 1 ? 'check' : 'checks'}`} aria-label={`${ck.n} ${ck.n === 1 ? 'check' : 'checks'}`} /> : <span className="sl-dot none" />}
-                    <button type="button" className={`sl-col ${pinned ? 'set' : ''}`} aria-pressed={pinned} aria-label={pinned ? `Unpin ${itemName(it.id, it)}` : `Pin ${itemName(it.id, it)}`} title={pinned ? 'Pinned: Claude won’t move it' : 'Pin'}
+                    <button type="button" className={`sl-col ${pinned ? 'set' : ''}`} aria-pressed={pinned} aria-label={pinned ? `Unpin ${itemName(it.id, it)}` : `Pin ${itemName(it.id, it)}`} title={pinned ? 'Pinned: The Producer won’t move it' : 'Pin'}
                       onClick={(e) => { e.stopPropagation(); actions.togglePin(it.id) }}><PinGlyph /></button>
                     <button type="button" className={`sl-col ${off ? 'set' : ''}`} aria-pressed={off} aria-label={off ? `Show ${itemName(it.id, it)}` : `Hide ${itemName(it.id, it)} in the view`} title="Hide in the view (only for you)"
                       onClick={(e) => { e.stopPropagation(); actions.toggleHide(it.id) }}><EyeGlyph off={off} /></button>
@@ -112,7 +117,7 @@ export function Outliner({ set, built, selected, hidden, actions }: {
             </div>
           )
         })}
-        {!items.length && <p className="sl-empty faint">Nothing here yet. Place pieces from the Kit, or ask Claude in the Booth (/).</p>}
+        {!items.length && <p className="sl-empty faint">Nothing here yet. Place pieces from the Kit, or ask the Producer in the Booth (/).</p>}
       </div>
     </div>
   )

@@ -1,27 +1,25 @@
-// The bottom dock (ui-spec §10): the newest build's checks, grouped, each with Show (select, frame and draw it on the
-// set) and, when the engine has a fix patch (owner O6), Fix (applied through the same pin-checked path a proposal
-// takes, one undo step), and Ask Claude, which sends the check as the scope of a new round (features/set-agent.clan). Cameras list the set's cameras (their views are set-views').
+// The checks line under the view (ui-spec §10; the owner's cleaner room, 2026-12-20): one line that says what needs a
+// look and opens into the newest build's checks, each with Show (select, frame and draw it on the set), Fix when the
+// engine has a fix patch (owner O6; the same pin-checked path a proposal takes, one undo step), and Ask the Producer,
+// which sends the check as the scope of a new round (features/set-agent.clan). Cameras live in the Shots workspace.
 
 import { useState } from 'react'
 import type { SetIssue } from './engine'
-import { groupOfCheck } from './checks'
+import { checksLine, groupOfCheck } from './checks'
 import { fmt } from './model'
 
 const ICON = { error: '✕', warn: '▲', info: '●' } as const
 
 type Filter = 'all' | 'errors' | 'safety' | 'selection'
 
-export function ChecksDock({ open, tab, issues, selected, cameras, onTab, onToggle, onShow, onFix, onAsk, shown }: {
+export function ChecksDock({ open, issues, selected, onToggle, onShow, onFix, onAsk, shown }: {
   open: boolean
-  tab: 'checks' | 'cameras'
   issues: readonly SetIssue[]
   selected: readonly string[]
-  cameras: readonly { id: string; name: string }[]
-  onTab(t: 'checks' | 'cameras'): void
   onToggle(): void
   onShow(i: SetIssue): void
   onFix(i: SetIssue): void
-  /** Ask Claude to fix this check (set-agent): absent, no button. */
+  /** Ask the Producer to fix this check (set-agent): absent, no button. */
   onAsk?(i: SetIssue): void
   shown: SetIssue | null
 }) {
@@ -33,28 +31,24 @@ export function ChecksDock({ open, tab, issues, selected, cameras, onTab, onTogg
     if (filter === 'selection') return selected.includes(i.id) || !!i.ids?.some((x) => selected.includes(x))
     return i.level !== 'info'
   })
+  const said = checksLine(issues)
   return (
-    <section className={`sd ${open ? 'open' : ''}`} aria-label="Checks and cameras">
+    <section className={`sd ${open ? 'open' : ''}`} aria-label="Checks">
       <div className="sd-head">
-        <div className="sd-tabs" role="tablist">
-          <button type="button" role="tab" aria-selected={open && tab === 'checks'} className={open && tab === 'checks' ? 'on' : ''} onClick={() => (open && tab === 'checks' ? onToggle() : onTab('checks'))}>
-            Checks <span className="pt-mono faint">{issues.filter((i) => i.level !== 'info').length}</span>
-          </button>
-          <button type="button" role="tab" aria-selected={open && tab === 'cameras'} className={open && tab === 'cameras' ? 'on' : ''} onClick={() => (open && tab === 'cameras' ? onToggle() : onTab('cameras'))}>
-            Cameras <span className="pt-mono faint">{cameras.length}</span>
-          </button>
-        </div>
+        <button type="button" className="sd-line" aria-expanded={open} aria-label={`Checks: ${said.words}. ${open ? 'Close' : 'Open'} the list`} onClick={onToggle}>
+          <b>Checks</b><span className={`sd-said ${said.level}`}>{said.words}</span>
+        </button>
         <span className="pt-grow" />
-        {open && tab === 'checks' && (
-          <div className="sd-filters" role="group" aria-label="Show">
-            {([['all', 'All'], ['errors', 'Errors'], ['safety', 'Safety'], ['selection', 'On the selection']] as const).map(([id, label]) => (
-              <button key={id} type="button" className={`sl-chip ${filter === id ? 'on' : ''}`} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>
-            ))}
-          </div>
+        {open && issues.length > 0 && (
+          <label className="sd-filter"><span className="sr-only">Show</span>
+            <select value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
+              <option value="all">All</option><option value="errors">Errors</option><option value="safety">Safety</option><option value="selection">On the selection</option>
+            </select>
+          </label>
         )}
-        <button type="button" className="sd-toggle" aria-expanded={open} aria-label={open ? 'Close the dock' : 'Open the dock'} onClick={onToggle}>{open ? '▾' : '▴'}</button>
+        <button type="button" className="sd-toggle" aria-hidden="true" tabIndex={-1} onClick={onToggle}>{open ? '▾' : '▴'}</button>
       </div>
-      {open && tab === 'checks' && (
+      {open && (
         <div className="sd-body" role="listbox" aria-label="Checks" tabIndex={0}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') { e.preventDefault(); setCursor((c) => Math.min(list.length - 1, c + 1)) }
@@ -73,16 +67,10 @@ export function ChecksDock({ open, tab, issues, selected, cameras, onTab, onTogg
               <span className="sd-acts">
                 <button type="button" className="btn sm" onClick={() => { setCursor(k); onShow(i) }}>Show</button>
                 {i.fix_patch && <button type="button" className="btn sm primary" onClick={() => onFix(i)}>{i.fix_words ? `Fix: ${i.fix_words}` : 'Fix'}</button>}
-                {onAsk && i.level !== 'info' && <button type="button" className="btn sm" onClick={() => onAsk(i)}>Ask Claude</button>}
+                {onAsk && i.level !== 'info' && <button type="button" className="btn sm" onClick={() => onAsk(i)}>Ask the Producer</button>}
               </span>
             </div>
           ))}
-        </div>
-      )}
-      {open && tab === 'cameras' && (
-        <div className="sd-body">
-          {cameras.length ? cameras.map((c) => <div key={c.id} className="sd-row cam"><span className="sd-item">{c.name}</span></div>)
-            : <p className="sd-empty faint">No cameras yet. Cameras and shots come with the Shots workspace.</p>}
         </div>
       )}
     </section>

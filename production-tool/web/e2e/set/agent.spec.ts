@@ -69,7 +69,7 @@ test('from a brief: the rounds lay out the site, and Apply writes the ticked cha
   const items = (await setOf(page, setId))!.items
   expect(items.street).toBeUndefined()
   expect(Object.values(items).some((it) => it.pinned)).toBe(false)
-  await expect.poll(() => undoLabel(page)).toBe(`Apply Claude's proposal (${left} changes)`)
+  await expect.poll(() => undoLabel(page)).toBe(`Apply the Producer's proposal (${left} changes)`)
   await expect(room.getByText(`Applied ${left} of ${n} · by you`)).toBeVisible()
   await shots(page, 'set-agent-applied')
 
@@ -95,7 +95,7 @@ test('a pinned item never moves: the refusal shows as the engine says it, and th
 
   // `/` puts the cursor in the Ask box.
   await page.keyboard.press('/')
-  await expect(room.getByRole('textbox', { name: 'Tell Claude what to change…' })).toBeFocused()
+  await expect(room.getByRole('textbox', { name: 'Tell the Producer what to change…' })).toBeFocused()
   await page.keyboard.type('Widen the food aisles and give the bar room.')
   await page.keyboard.press('Enter')
   const card = room.locator('[data-set-agent="proposal"]')
@@ -116,11 +116,11 @@ test('a pinned item never moves: the refusal shows as the engine says it, and th
   await expect.poll(async () => (await setOf(page, setId))!.items.food!.pitch).toBe(pitch)
 })
 
-test('a check offers Ask Claude; a proposal the set moved past cannot be applied and offers Ask again', async ({ page }) => {
+test('a check offers Ask the Producer; a proposal the set moved past cannot be applied and offers Ask again', async ({ page }) => {
   await canvasWithSets(page)
   const { setId } = await page.evaluate(() => window.__seed.set({ open: true }))
   const room = page.locator('[data-set-room]')
-  const ask = room.locator('.sd-row').getByRole('button', { name: 'Ask Claude' }).first()
+  const ask = room.locator('.sd-row').getByRole('button', { name: 'Ask the Producer' }).first()
   await expect(ask).toBeVisible({ timeout: 20_000 })
   await ask.click()
   const card = room.locator('[data-set-agent="proposal"]')
@@ -131,7 +131,7 @@ test('a check offers Ask Claude; a proposal the set moved past cannot be applied
   await page.locator('[data-set-viewport]').focus()
   await page.keyboard.press('ArrowLeft')
   await expect.poll(async () => (await setOf(page, setId))!.v).toBeGreaterThan(v)
-  await expect(card.getByText(/The set changed since Claude proposed this/)).toBeVisible()
+  await expect(card.getByText(/The set changed since the Producer proposed this/)).toBeVisible()
   await expect(card.getByRole('button', { name: /^Apply / })).toBeDisabled()
   await expect(card.getByRole('button', { name: /^Ask again on v\d+$/ })).toBeVisible()
   await shots(page, 'set-agent-stale')

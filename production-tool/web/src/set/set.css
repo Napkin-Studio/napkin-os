@@ -52,9 +52,10 @@
 .sr-tool { min-width: var(--set-ctl); height: var(--set-ctl); padding: 0 6px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--ink); display: flex; align-items: center; cursor: pointer; }
 .sr-tool kbd { margin-left: 3px; }
 .sr-tool.on { border-color: var(--tool); background: var(--tool-soft); color: var(--tool-ink); }
-.sr-checks { height: var(--set-ctl); padding: 0 12px; display: flex; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 999px; background: var(--card); font: 500 12px var(--font-mono); cursor: pointer; color: var(--ink); }
-.sr-err { color: var(--alert); }
-.sr-warn { color: var(--warn); }
+.sr-checks { height: var(--set-ctl); padding: 0 14px; display: flex; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 999px; background: var(--card); font: 500 12.5px var(--font-ui); color: var(--muted); cursor: pointer; }
+.sr-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok, #2f855a); }
+.sr-checks.warn { color: var(--warn); } .sr-checks.warn .sr-dot { background: var(--warn); }
+.sr-checks.error { color: var(--alert); } .sr-checks.error .sr-dot { background: var(--alert); }
 .sr-ask[aria-disabled='true'] { opacity: .55; cursor: default; }
 .setroom-row { min-height: 0; }
 .setroom-row .booth-col { align-self: stretch; }
@@ -69,7 +70,11 @@
 .sl-hide, .sl-show { width: var(--set-ctl); height: var(--set-ctl); border: 0; background: none; color: var(--muted); cursor: pointer; border-radius: 8px; font-size: 16px; }
 .sl-body { flex: 1; min-height: 0; overflow: auto; padding: 0 10px 12px; }
 .sl-search, .si-search { width: 100%; box-sizing: border-box; height: var(--set-ctl); padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); font: inherit; margin: 4px 0 8px; }
-.sl-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.sl-findrow { display: flex; gap: 6px; align-items: center; margin: 4px 0 8px; }
+.sl-findrow .sl-search { flex: 1; min-width: 0; margin: 0; }
+.sl-filter { flex: 0 0 auto; }
+.sl-filter select, .sd-filter select { height: 34px; padding: 0 8px; max-width: 112px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
+.sl-filter.on select { color: var(--ink); border-color: var(--ink); }
 .sl-chip { min-height: 26px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--ink); font: inherit; font-size: 12px; cursor: pointer; }
 .sl-chip.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 @media (pointer: coarse) { .sl-chip { min-height: 44px; } }
@@ -134,17 +139,21 @@
 .sv-modes button { min-height: var(--set-ctl); padding: 0 12px; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; }
 .sv-modes button.on { background: var(--ag-act); color: var(--ag-act-ink); }
 .sv-modes button[aria-disabled='true'] { color: var(--muted); cursor: default; }
-.sv-snap { position: absolute; right: 12px; top: calc(12px + var(--set-ctl) + 8px); padding: 4px 10px; border-radius: 999px; background: var(--card); font-size: 11px; box-shadow: var(--shadow-pill); }
+.sv-corner { position: absolute; left: 14px; bottom: 12px; display: flex; gap: 10px; align-items: center; }
+.sv-snap { font-size: 11px; color: var(--muted); }
+.sv-keys { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--muted); font: 600 12px var(--font-ui); cursor: pointer; }
 .sv-toast { position: absolute; left: 50%; top: 56px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 10px; background: var(--ink); color: var(--paper); font-size: 13px; }
 .sv-toast .linklike { color: color-mix(in srgb, var(--ag-act) 60%, var(--paper)); }
-.sv-empty { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 360px; padding: 18px 20px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.sv-empty { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 340px; padding: 0; display: flex; flex-direction: column; gap: 8px; align-items: center; text-align: center; background: none !important; border: 0 !important; box-shadow: none !important; }
 .sv-empty p { margin: 0; color: var(--muted); line-height: 1.5; }
-.sv-hints { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); padding: 5px 12px; border-radius: 999px; background: var(--card); color: var(--muted); font-size: 11.5px; white-space: nowrap; box-shadow: var(--shadow-pill); pointer-events: none; }
+.sv-hints { position: absolute; left: 14px; bottom: 50px; padding: 10px 14px; border-radius: 12px; background: var(--card); color: var(--muted); font-size: 12px; display: flex; flex-direction: column; gap: 4px; box-shadow: var(--shadow-pill); }
 @media (prefers-reduced-motion: no-preference) { .sv-hints { transition: opacity var(--dur, .2s); } }
 
 .sd { flex: 0 0 auto; border-top: 1px solid var(--line); background: var(--paper); display: flex; flex-direction: column; }
 .sd.open { height: 196px; }
-.sd-head { display: flex; align-items: center; gap: 8px; padding: 4px 10px; min-height: 36px; }
+.sd-line { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 6px; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.sd-said { color: var(--muted); } .sd-said.warn { color: var(--warn); } .sd-said.error { color: var(--alert); }
+.sd-head { display: flex; align-items: center; gap: 8px; padding: 0 10px; min-height: 40px; }
 .sd-tabs { display: flex; gap: 4px; }
 .sd-tabs button { min-height: 28px; padding: 0 12px; border: 1px solid transparent; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-weight: 500; cursor: pointer; }
 .sd-tabs button.on { border-color: var(--line); background: var(--card); color: var(--ink); }
@@ -243,3 +252,7 @@ textarea.si-text { height: auto; padding: 6px 8px; resize: vertical; }
 .sv-knob { fill: var(--card); stroke: var(--ag-act); stroke-width: 1.5; }
 .sv-band { fill: color-mix(in srgb, var(--ag-act) 10%, transparent); stroke: var(--ag-act); stroke-width: 1; stroke-dasharray: 4 3; }
 .sv-sel.drop { stroke-dasharray: 5 3; }
+
+/* The room stops above the frame's 28px line, as the Script editor does (frameLine.css .se): the closed checks line
+   sat under it (UAT 2026-12-20). */
+.ov.setroom { bottom: 28px; }

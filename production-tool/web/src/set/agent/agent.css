@@ -46,4 +46,4 @@
 .sa-ghost.dim { opacity: .3; }
 .sa-ghost.on { stroke-width: 2.5; }
 @media (prefers-reduced-motion: no-preference) { .sa-ghost { transition: opacity .15s; } }
-.sv-empty-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.sv-empty-acts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }

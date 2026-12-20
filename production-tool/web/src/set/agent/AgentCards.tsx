@@ -45,7 +45,7 @@ export function SetAgentCards({ agent, set, onFrame }: { agent: SetAgent; set: S
       </>
     )
   }
-  if (r.phase === 'discarded') return <DoneCard agent="set" text={`Discarded Claude's proposal (${changeCount(r.result?.proposal ?? {})} changes)`} onDismiss={agent.dismiss} />
+  if (r.phase === 'discarded') return <DoneCard agent="set" text={`Discarded the Producer's proposal (${changeCount(r.result?.proposal ?? {})} changes)`} onDismiss={agent.dismiss} />
   if (r.phase === 'failed') {
     return (
       <article className="bc sa-card" data-set-agent="failed">
@@ -78,7 +78,7 @@ function ProposalCard({ agent, set, onFrame }: { agent: SetAgent; set: SetEntity
       {result.words && <p className="sa-quote">“{result.words}”</p>}
       {agent.stale && (
         <div className="sa-stale" role="alert">
-          The set changed since Claude proposed this (v{r.baseV} → now v{set.v}).
+          The set changed since the Producer proposed this (v{r.baseV} → now v{set.v}).
           <button type="button" className="btn sm dark" onClick={agent.askAgain}>Ask again on v{set.v}</button>
         </div>
       )}

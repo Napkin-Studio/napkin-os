@@ -89,7 +89,7 @@ export function useSetAgent(set: SetEntity, engine: SetEngine | null, built: Bui
         if (r?.controller !== controller) return r
         const n = changeCount(result.proposal)
         if (!n && !result.refused.length) {
-          return { ...r, phase: 'failed', controller: undefined, result, error: result.error ?? (result.stop === 'stopped' ? 'Stopped: nothing was proposed.' : result.words || 'Claude proposed no change.') }
+          return { ...r, phase: 'failed', controller: undefined, result, error: result.error ?? (result.stop === 'stopped' ? 'Stopped: nothing was proposed.' : result.words || 'The Producer proposed no change.') }
         }
         const rows = rowsOf(result.proposal, plan)
         return { ...r, phase: 'review', controller: undefined, result, rows, ticked: new Set(rows.map((x) => x.id)), ...(result.error ? { error: result.error } : {}) }
@@ -129,7 +129,7 @@ export function useSetAgent(set: SetEntity, engine: SetEngine | null, built: Bui
     // Through the engine's pin check once more, on the set as it is: a pin never moves, by any route.
     const { accepted, refused } = await engine.accept(planIn(planOf(now)), pick(r.result.proposal, r.ticked))
     const n = changeCount(accepted)
-    const label = `Apply Claude's proposal (${n} ${n === 1 ? 'change' : 'changes'})`
+    const label = `Apply the Producer's proposal (${n} ${n === 1 ? 'change' : 'changes'})`
     const ok = n > 0 && await writeAccepted(doc, set.id, accepted, label)
     updateAgent(set.id, (x) => (x === r ? { ...x, phase: 'applied', applied: { n: ok ? n : 0, of: r.rows?.length ?? 0, label, refused } } : x))
   }, [engine, doc, set.id])

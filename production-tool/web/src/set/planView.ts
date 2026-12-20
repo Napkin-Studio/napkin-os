@@ -245,7 +245,9 @@ export class PlanView implements SetView {
     const el = this.canvas
     const ink = cssVar(el, '--ink', '#141413'), act = cssVar(el, '--ag-act', '#3b5bfd'), alert = cssVar(el, '--alert', '#c8362b')
     const warn = cssVar(el, '--warn', '#b7791f'), muted = cssVar(el, '--muted', '#6b6a66'), ok = cssVar(el, '--ok', '#2f855a')
-    const ground = state.dark ? '#2b2a26' : '#e9dcc4', grass = state.dark ? '#24261f' : '#dfe2cf'
+    // Dark takes the app's own navy (the owner's cleaner room, 2026-12-20: the olive and brown clashed with it): the
+    // ground around the site is the desk, the site a step lighter, like a card on it.
+    const ground = state.dark ? cssVar(el, '--card', '#2a2b3e') : '#e9dcc4', grass = state.dark ? cssVar(el, '--desk', '#1c1d2e') : '#dfe2cf'
     const dpr = this.canvas.width / this.w
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.clearRect(0, 0, this.w, this.h)

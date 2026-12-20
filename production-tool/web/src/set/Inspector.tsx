@@ -214,12 +214,12 @@ function PinControl({ items, onPin }: { items: readonly SetItem[]; onPin(p: bool
   const words = mixed ? 'Mixed' : !on ? 'Pin' : parts.size === 3 ? 'Pinned' : `Pinned · ${PIN_CONTROL.filter((c) => parts.has(c.part)).map((c) => c.label).join(', ')}`
   return (
     <span className="si-pin">
-      <button type="button" className={`btn xs ${on ? 'on pinned' : ''}`} aria-pressed={on} title="Pin (P): Claude won't move it" onClick={() => onPin(on ? false : true)}>
+      <button type="button" className={`btn xs ${on ? 'on pinned' : ''}`} aria-pressed={on} title="Pin (P): The Producer won't move it" onClick={() => onPin(on ? false : true)}>
         <PinGlyph /> {words}
       </button>
       <button ref={ref} type="button" className="btn xs si-pinmore" aria-label="Which parts are pinned" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>▾</button>
       <Float anchor={ref} open={open} onClose={() => setOpen(false)} role="dialog" label="Pinned parts" align="end" className="pt-menu si-pinparts">
-        <p className="faint">A pin holds the place, not the look. Claude may still change the look.</p>
+        <p className="faint">A pin holds the place, not the look. The Producer may still change the look.</p>
         {PIN_CONTROL.map((c) => (
           <label key={c.part} className="si-check">
             <input type="checkbox" checked={parts.has(c.part)} onChange={(e) => {
@@ -307,7 +307,7 @@ export function Inspector({ set, ids, built, schemaOf, actions }: {
         <div className="si-title">
           {one ? <RenameTitle key={one} name={title} onRename={actions.rename} /> : <b>{title}</b>}
           <span className="faint">{kind ? kind.replace(/_/g, ' ') : 'mixed kinds'}</span>
-          {claude && <span className="si-cbadge" title="Made by Claude, until a person edits it">C</span>}
+          {claude && <span className="si-cbadge" title="Made by the Producer, until a person edits it">P</span>}
         </div>
         <PinControl items={items} onPin={actions.setPinned} />
       </div>
@@ -321,7 +321,7 @@ export function Inspector({ set, ids, built, schemaOf, actions }: {
         if (!these.length && !crowd) return null
         return (
           <Group key={`${kind}:${g.group}:${q ? 'q' : ''}`} kind={kind} group={g.group} label={g.label}>
-            {g.group === 'look' && <p className="faint si-note">Claude may change the look, even when pinned.</p>}
+            {g.group === 'look' && <p className="faint si-note">The Producer may change the look, even when pinned.</p>}
             {crowd && b && <DensityBar b={b} />}
             {these.map((r) => {
               const iss = fieldIssue(r.name)
@@ -392,8 +392,9 @@ function SetSummary({ set, built, actions }: { set: SetEntity; built: Built | nu
       <section className="si-group">
         <div className="si-ghead static">In the set</div>
         <table className="si-counts"><tbody>
-          {counts.map((c) => <tr key={c.group}><td>{c.label}</td><td className="pt-mono">{c.n}</td></tr>)}
-          <tr><td>People</td><td className="pt-mono">{(built?.people ?? 0).toLocaleString('en')}</td></tr>
+          {/* People once: its row says the head count and how many crowds hold it (UAT 2026-12-20 listed it twice). */}
+          {counts.map((c) => <tr key={c.group}><td>{c.label}</td><td className="pt-mono">{c.group === 'people'
+            ? `${(built?.people ?? 0).toLocaleString('en')}${c.n ? ` in ${c.n} ${c.n === 1 ? 'crowd' : 'crowds'}` : ''}` : c.n}</td></tr>)}
         </tbody></table>
         <p className="faint si-safety">Crowd numbers and lanes are {SAFETY_WORDS.charAt(0).toLowerCase() + SAFETY_WORDS.slice(1)}</p>
       </section>
