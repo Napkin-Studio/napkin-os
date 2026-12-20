@@ -308,6 +308,24 @@
     },
     {
       "type": "object",
+      "title": "set: a Set node (features/set-contracts.clan)",
+      "properties": {
+        "kind": {
+          "const": "set"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^set_[0-9A-HJKMNP-TV-Z]{26}$"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
       "title": "format_set: a Format set node",
       "properties": {
         "kind": {

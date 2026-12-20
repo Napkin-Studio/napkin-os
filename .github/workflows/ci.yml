@@ -459,6 +459,7 @@ jobs:
             production-tool/web/package-lock.json
             production-tool/clan-store/package-lock.json
             production-tool/canvas-engine/package-lock.json
+            production-tool/set-engine/package-lock.json
       - name: CLAN store — build napkin-wasm, lint, test
         working-directory: production-tool/clan-store
         run: |
@@ -476,6 +477,39 @@ jobs:
           npm run lint
           npm test
           npm run bench
+      # The Set plan's JSON Schema and kit are generated from set-engine/src/plan/schema.ts (PLAN D5;
+      # features/set-contracts.clan): type-checked and run with the canvas engine's TypeScript, and the
+      # committed files must match what it generates.
+      - name: Set plan schema — generated from schema.ts, no diff
+        run: node production-tool/set-engine/scripts/schema.mjs --check
+      # The Set engine (features/set-engine.clan): lint, unit tests, the seeded fuzz and the bench in Node, then
+      # the browser acceptance suite (PLAN D10, §6; acceptance/README.md): the eight frozen red-team rounds and
+      # the invariant fuzzer in headless Chromium on SwiftShader against the dev harness page. Bars B1-B5 and B7,
+      # and B6's settle and hang rows, gate; timing rows (a task over 50 ms) are measured and reported here and
+      # gate only nightly on a fixed machine (set-engine-nightly.yml). The report is kept on failure.
+      - name: Set engine — lint, test, bench, browser
+        if: hashFiles('production-tool/set-engine/package.json') != ''
+        working-directory: production-tool/set-engine
+        run: |
+          npm ci
+          npm run lint
+          npm test
+          npm run fuzz
+          npm run bench
+          npx playwright install --with-deps chromium
+          node --test acceptance/frozen.test.mjs
+          node acceptance/run.mjs --jobs 2 --out acceptance/out
+      - name: Set engine — keep the acceptance report
+        if: failure() && hashFiles('production-tool/set-engine/acceptance/out/report.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: set-engine-acceptance
+          path: |
+            production-tool/set-engine/acceptance/out/report.json
+            production-tool/set-engine/acceptance/out/summary.md
+            production-tool/set-engine/acceptance/out/*/*.log
+            production-tool/set-engine/acceptance/out/*/fail*/
+          retention-days: 14
       - name: Web — lint, test, build
         if: hashFiles('production-tool/web/package.json') != ''
         working-directory: production-tool/web
@@ -493,7 +527,8 @@ jobs:
 
   # napkin-web's image, built (never pushed) when what it bundles changes:
   # the Dockerfile, .dockerignore, and the Production Tool's web app, CLAN
-  # store and contracts (features/os-sign-in.clan). Nothing else builds the
+  # store and contracts, and the canvas and Set engines it imports
+  # (features/os-sign-in.clan, features/set-engine.clan). Nothing else builds the
   # image before a merge into main deploys it. The job always reports, so the
   # required check is green when nothing it builds has changed.
   image:
@@ -512,7 +547,7 @@ jobs:
             echo "build=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           if git diff --name-only "$(git merge-base "$BASE" HEAD)" HEAD |
-             grep -qE '^(Dockerfile|\.dockerignore|production-tool/(web|clan-store|contracts|canvas-engine)/)'; then
+             grep -qE '^(Dockerfile|\.dockerignore|production-tool/(web|clan-store|contracts|canvas-engine|set-engine)/)'; then
             echo "build=true" >> "$GITHUB_OUTPUT"
           else
             echo "build=false" >> "$GITHUB_OUTPUT"
@@ -644,6 +679,7 @@ jobs:
             production-tool/web/package-lock.json
             production-tool/clan-store/package-lock.json
             production-tool/canvas-engine/package-lock.json
+            production-tool/set-engine/package-lock.json
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
       - name: Cache cargo registry

@@ -35,9 +35,10 @@ export default defineConfig({
   // import (src/canvas/adapter/index.ts), so without this Vite found their packages (yjs, @tldraw/store,
   // rbush…) only when a canvas first opened, re-bundled, and reloaded the page under the person or a
   // test (the canvas-picture e2e failed on "Execution context was destroyed" once the own engine became
-  // the default). Builds are unaffected.
+  // the default). Builds are unaffected. The Set engine (../set-engine, features/set-engine.clan) loads the same
+  // way when a set card or room mounts: its entry is crawled too, so three is pre-bundled from the start.
   optimizeDeps: {
-    entries: ['index.html', 'src/canvas/adapter/own/engine.ts', 'src/store/worker.ts'],
+    entries: ['index.html', 'src/canvas/adapter/own/engine.ts', 'src/store/worker.ts', '../set-engine/src/index.ts'],
   },
   test: {
     environment: 'node',

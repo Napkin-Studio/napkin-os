@@ -151,8 +151,8 @@
       "description": "moment: something that happens at a time in the shot. line: spoken on screen (speaker, parenthetical, tied to a moment or not). vo, music, sound: the audio rows. camera: a change of camera inside the shot."
     },
     "crewId": {
-      "enum": ["dex", "skye", "wren", "rhea", "edie", "ellis", "jude"],
-      "description": "The crew (ui-behaviour 5.1): Dex directs, Skye scripts, Fin films, Rhea retouches, Edie edits; Nell notes and Jude judges are the house agents. Stable ids: the names on screen may change, these do not (wren is Fin, ellis is Nell)."
+      "enum": ["dex", "skye", "wren", "rhea", "edie", "ellis", "jude", "set"],
+      "description": "The crew (ui-behaviour 5.1): Dex directs, Skye scripts, Fin films, Rhea retouches, Edie edits; Nell notes and Jude judges are the house agents. Stable ids: the names on screen may change, these do not (wren is Fin, ellis is Nell). set: the Set agent, who blocks out a set with a person and answers its set_plan jobs (features/set-contracts.clan, owner O5: a new cast member; added 2026-12-19, additive)."
     },
     "tenantId": {
       "type": "string",
@@ -290,8 +290,8 @@
       "description": "Jude's per-format checks (features/campaign-formats.clan); they never block. subject_safe: every protected box inside the safe area. logo_safe: the logo inside the safe area. clear_space: the logo's clear space is free of type. type_size: type at least the format's minimum size. ooh_words: an out-of-home line is 7 words or fewer. line_present: the brand line is on the size. end_card: a film ends on its end card. sound_off: social video carries supers or captions. brand_first_3s: social video shows the brand in its first 3 s. logo_present: the Brand board has a logo and it is drawn on the size (added 2026-11-03, additive). look_match: the size's colour and tone are close to the master's (added 2026-11-03, additive). A check's result is pass, flag, or unverified (Jude cannot measure it, e.g. what must stay in a regenerated picture)."
     },
     "refRole": {
-      "enum": ["character", "location", "lighting", "composition", "product", "style", "wardrobe", "pose", "prop", "texture", "colour", "layout", "logo", "palette", "typography", "brand_rule", "document", "other"],
-      "description": "What a reference is for (ui-behaviour 3.6). An open set in meaning: a ref may add its own label. What Dex takes from each role is refRoleTable."
+      "enum": ["character", "location", "lighting", "composition", "product", "style", "wardrobe", "pose", "prop", "texture", "colour", "layout", "logo", "palette", "typography", "brand_rule", "document", "other", "site_map", "artwork"],
+      "description": "What a reference is for (ui-behaviour 3.6). site_map and artwork (features/set-contracts.clan; added 2026-12-19, additive) are a Set's: a plan of the site to lay it out from, and a picture to put on one of its surfaces. An open set in meaning: a ref may add its own label. What Dex takes from each role is refRoleTable."
     },
     "refRoleTable": {
       "description": "One line per role, shown in the role picker (ui_line) and written into the director's prompt (prompt_line) verbatim, so the UI and the prompt never differ. views: whether the role gets a front and turnaround views. payload: what a ref of this role holds (image: an asset; swatches; font; rule; document). picker: main (one of the ten pills) or more.",
@@ -313,7 +313,9 @@
         "typography": { "ui_line": "The Director agent sets type in this font", "prompt_line": "typography: set any type in this font and weight", "views": false, "payload": "font", "picker": "more" },
         "brand_rule": { "ui_line": "The Director agent follows the rule; the Review agent checks it", "prompt_line": "brand rule: follow this rule", "views": false, "payload": "rule", "picker": "more" },
         "document": { "ui_line": "The Director agent reads it as background only", "prompt_line": "background document: use it as context only, never as text on screen", "views": false, "payload": "document", "picker": "more" },
-        "other": { "ui_line": "The Director agent uses it as you describe in the label", "prompt_line": "reference: use as the label says", "views": false, "payload": "image", "picker": "main" }
+        "other": { "ui_line": "The Director agent uses it as you describe in the label", "prompt_line": "reference: use as the label says", "views": false, "payload": "image", "picker": "main" },
+        "site_map": { "ui_line": "The Set agent lays the set out from it: where things stand", "prompt_line": "site map: lay the set out from this plan of the site; follow where things stand, not how they look", "views": false, "payload": "image", "picker": "more" },
+        "artwork": { "ui_line": "The Set agent puts it on a surface of the set as it is", "prompt_line": "artwork: put this picture on a surface of the set as it is; never redraw or restyle it", "views": false, "payload": "image", "picker": "more" }
       }
     },
     "view": { "enum": ["front", "three-quarter", "side", "back"], "description": "op view: the turnaround view to make from the source image, and the variant the result is named by." },
@@ -390,12 +392,13 @@
         "clip_patch": { "brief": { "chars": 400, "whole": ["donts"], "share": ["tone"] }, "context": { "chars": 400, "kinds": ["imagery", "brand_rule"] }, "paints": true },
         "cutdown": { "brief": { "chars": 1600, "whole": ["mandatories", "donts", "proposition"], "share": ["format", "tone"] }, "context": { "chars": 1200, "kinds": ["brand_rule", "imagery"] } },
         "edit_plan": { "brief": { "chars": 300, "whole": ["donts", "mandatories"], "share": [] }, "context": { "chars": 1600, "kinds": ["note", "imagery", "palette", "brand_rule", "typography", "document"] }, "paints": true },
+        "set_plan": { "brief": { "chars": 1600, "whole": ["mandatories", "donts"], "share": ["tone", "feel", "audience", "format"] }, "context": { "chars": 2400, "kinds": ["note", "brand_rule", "imagery", "document"] } },
         "resize": { "brief": { "chars": 3200, "whole": ["mandatories", "donts", "proposition"], "share": ["tone", "feel", "audience", "insight", "format"] }, "context": { "chars": 2400, "kinds": ["imagery", "brand_rule", "palette", "typography", "note", "document"] } }
       }
     },
     "linkEndpointKind": {
-      "enum": ["board", "group", "note", "ink", "script", "storyboard", "video", "ref", "key", "frame", "render", "sketch", "document", "format_set", "shot", "text", "brief", "brand_clan", "media"],
-      "description": "What a link joins. group, note and ink are canvas things: their id is a sceneId. Every other kind is a document entity: its id is the entity's id. key (2026-10-15, owner): a solid key (keys[id]), the whole character or thing; every named ref with that key, each of its views, is in a node's scope through the one link. text (2026-10-16, owner): a text written on the canvas (texts[id], which holds its words and its canvas element); linked into a node, its words are that node's input words. brief (2026-11-17, owner; features/brief-node.clan): a Brief node (briefs[id]), a frozen, read-only copy of a Brief Maker brief's spine; linked into a node, the spine goes with every job from it. media (features/pt-media-inputs.clan): a Video file or Audio file node (media[id]), a file the person brought; an input only."
+      "enum": ["board", "group", "note", "ink", "script", "storyboard", "video", "ref", "key", "frame", "render", "sketch", "document", "format_set", "shot", "text", "brief", "brand_clan", "media", "set"],
+      "description": "What a link joins. group, note and ink are canvas things: their id is a sceneId. Every other kind is a document entity: its id is the entity's id. key (2026-10-15, owner): a solid key (keys[id]), the whole character or thing; every named ref with that key, each of its views, is in a node's scope through the one link. text (2026-10-16, owner): a text written on the canvas (texts[id], which holds its words and its canvas element); linked into a node, its words are that node's input words. brief (2026-11-17, owner; features/brief-node.clan): a Brief node (briefs[id]), a frozen, read-only copy of a Brief Maker brief's spine; linked into a node, the spine goes with every job from it. media (features/pt-media-inputs.clan): a Video file or Audio file node (media[id]), a file the person brought; an input only. set (features/set-contracts.clan): a Set node (sets[id]), a 3D set blocked out with the Set agent; pictures and a brand feed it, and it feeds a storyboard or a shot."
     },
     "linkEndpoint": {
       "type": "object",
@@ -411,13 +414,13 @@
     },
     "linkRole": {
       "anyOf": [
-        { "enum": ["drives", "renders", "input", "note", "context", "brand", "master", "frame", "made_from", "note_on_shot", "brief", "motion", "voice", "track"] },
+        { "enum": ["drives", "renders", "input", "note", "context", "brand", "master", "frame", "made_from", "note_on_shot", "brief", "motion", "voice", "track", "made_for"] },
         { "$ref": "#/$defs/refRole" }
       ],
-      "description": "A link's label (ui-behaviour 3.4). A reference's link carries its role (character, lighting, …); 'layout' is both a ref role and a shot's layout guide. motion, voice and track are a media file's uses (features/pt-media-inputs.clan): a video to move like, a voice to speak in, a sound the film is timed to."
+      "description": "A link's label (ui-behaviour 3.4). A reference's link carries its role (character, lighting, …); 'layout' is both a ref role and a shot's layout guide. motion, voice and track are a media file's uses (features/pt-media-inputs.clan): a video to move like, a voice to speak in, a sound the film is timed to. made_for (features/set-contracts.clan): a set feeds the storyboard or shot it was made for; its views go to that node's jobs as layout pictures."
     },
     "linkRule": {
-      "description": "Every link that may exist (ui-behaviour 3.4), the one table the canvas's canLink(), clan-store's integrity check and check.py read. A link is allowed when a rule has its from kind, its to kind and its role; the first such rule decides its limits. per_target one: at most one link of that role into one target. per_source one: at most one link from one source into one target. system: made only by the tool. generating: the nodes that send work to an agent. A Brand board may feed a text (a note on the canvas), and a Brand Clan may feed any generating node or a text note: jobs from the node, or from a node that reads the note, use that brand. A Brief may feed a sketch area too, and a note, a text or a document may feed one shot (its frame and clip jobs read it; no other shot does). A video (a Film) may feed a script, a storyboard, a video or a sketch area as an input: its shots' chosen frames go to those jobs as pictures Claude may add (features/pt-link-anything.clan). Refused besides: a link into a ref, a document, a brief, a Brand Clan or a brand board; a link out of a video into anything else, except as a format set's master; a link that makes a loop (a Film into the storyboard that renders it). A media file (features/pt-media-inputs.clan; media_kind: a rule for one kind of file only) feeds as itself or as its words: a Video file feeds a script, a storyboard, a film, a sketch area or a shot as an input (Claude reads its card and may add its stills), and a storyboard, a film or a shot as motion (move like this); an Audio file feeds a script or a storyboard as its track (the film is timed to it), and a film as one of its tracks (each plays under the film at its own start and level; the film is timed to the first), and a film or a shot as a voice (speak in this voice). Nothing links into a media file.",
+      "description": "Every link that may exist (ui-behaviour 3.4), the one table the canvas's canLink(), clan-store's integrity check and check.py read. A link is allowed when a rule has its from kind, its to kind and its role; the first such rule decides its limits. per_target one: at most one link of that role into one target. per_source one: at most one link from one source into one target. system: made only by the tool. generating: the nodes that send work to an agent. A Brand board may feed a text (a note on the canvas), and a Brand Clan may feed any generating node or a text note: jobs from the node, or from a node that reads the note, use that brand. A Brief may feed a sketch area too, and a note, a text or a document may feed one shot (its frame and clip jobs read it; no other shot does). A video (a Film) may feed a script, a storyboard, a video or a sketch area as an input: its shots' chosen frames go to those jobs as pictures Claude may add (features/pt-link-anything.clan). Refused besides: a link into a ref, a document, a brief, a Brand Clan or a brand board; a link out of a video into anything else, except as a format set's master; a link that makes a loop (a Film into the storyboard that renders it). A media file (features/pt-media-inputs.clan; media_kind: a rule for one kind of file only) feeds as itself or as its words: a Video file feeds a script, a storyboard, a film, a sketch area or a shot as an input (Claude reads its card and may add its stills), and a storyboard, a film or a shot as motion (move like this); an Audio file feeds a script or a storyboard as its track (the film is timed to it), and a film as one of its tracks (each plays under the film at its own start and level; the film is timed to the first), and a film or a shot as a voice (speak in this voice). Nothing links into a media file. A Set (features/set-contracts.clan) takes pictures in any reference role (a site map, artwork for its surfaces, and every other role, as a generating node does: the canvas draws a picture's link by the picture, not its role), a key (one link per key, as into a generating node) and one Brand Clan, and feeds the storyboards and shots it was made for (made_for, one set per shot).",
       "const": {
         "generating": ["script", "storyboard", "video", "sketch", "format_set"],
         "rules": [
@@ -425,7 +428,7 @@
           { "from": ["storyboard"], "to": ["video"], "roles": ["renders"], "per_target": "one" },
           { "from": ["script"], "to": ["video"], "roles": ["drives"], "per_target": "one" },
           { "from": ["ref", "frame"], "to": ["shot"], "roles": ["frame", "layout"], "per_target": "one" },
-          { "from": ["ref"], "to": ["script", "storyboard", "video", "sketch", "format_set", "shot"], "roles": ["character", "location", "lighting", "composition", "product", "style", "wardrobe", "pose", "prop", "texture", "colour", "layout", "logo", "palette", "typography", "brand_rule", "document", "other"], "per_target": "many" },
+          { "from": ["ref"], "to": ["script", "storyboard", "video", "sketch", "format_set", "shot"], "roles": ["character", "location", "lighting", "composition", "product", "style", "wardrobe", "pose", "prop", "texture", "colour", "layout", "logo", "palette", "typography", "brand_rule", "document", "other", "site_map", "artwork"], "per_target": "many" },
           { "from": ["key"], "to": ["script", "storyboard", "video", "sketch", "format_set", "shot"], "roles": ["character", "location", "lighting", "composition", "product", "style", "wardrobe", "pose", "prop", "texture", "colour", "layout", "logo", "palette", "typography", "brand_rule", "document", "other"], "per_target": "many", "per_source": "one" },
           { "from": ["board", "group"], "to": ["script", "storyboard", "video", "sketch", "format_set"], "roles": ["input"], "per_target": "many", "per_source": "one" },
           { "from": ["note", "ink", "document", "text"], "to": ["script", "storyboard", "video", "sketch", "format_set"], "roles": ["note", "context"], "per_target": "many", "per_source": "one" },
@@ -443,7 +446,12 @@
           { "from": ["media"], "to": ["storyboard", "video", "shot"], "roles": ["motion"], "per_target": "one", "per_source": "one", "media_kind": "video" },
           { "from": ["media"], "to": ["script", "storyboard"], "roles": ["track"], "per_target": "one", "per_source": "one", "media_kind": "audio" },
           { "from": ["media"], "to": ["video"], "roles": ["track"], "per_target": "many", "per_source": "one", "media_kind": "audio" },
-          { "from": ["media"], "to": ["video", "shot"], "roles": ["voice"], "per_target": "one", "per_source": "one", "media_kind": "audio" }
+          { "from": ["media"], "to": ["video", "shot"], "roles": ["voice"], "per_target": "one", "per_source": "one", "media_kind": "audio" },
+          { "from": ["ref"], "to": ["set"], "roles": ["character", "location", "lighting", "composition", "product", "style", "wardrobe", "pose", "prop", "texture", "colour", "layout", "logo", "palette", "typography", "brand_rule", "document", "other", "site_map", "artwork"], "per_target": "many" },
+          { "from": ["key"], "to": ["set"], "roles": ["character", "location", "lighting", "composition", "product", "style", "wardrobe", "pose", "prop", "texture", "colour", "layout", "logo", "palette", "typography", "brand_rule", "document", "other"], "per_target": "many", "per_source": "one" },
+          { "from": ["brand_clan"], "to": ["set"], "roles": ["brand"], "per_target": "one" },
+          { "from": ["set"], "to": ["storyboard"], "roles": ["made_for"], "per_target": "many", "per_source": "one" },
+          { "from": ["set"], "to": ["shot"], "roles": ["made_for"], "per_target": "one", "per_source": "one" }
         ]
       }
     },
@@ -518,8 +526,8 @@
     "provider": { "enum": ["mock", "runway"], "description": "A provider the relay can route to." },
     "madeBy": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{1,31}$", "description": "The provider that made an output, as recorded at the time. Free, not the routing enum." },
     "op": {
-      "enum": ["generate", "view", "shot_list", "frame", "region_edit", "clip", "clip_edit", "stitch", "frame_edit", "clip_patch", "cutout", "write", "resize", "cutdown", "upscale", "read", "delayer"],
-      "description": "generate: a new image from 1-14 inputs. view: a turnaround view. shot_list: Dex plans shots from a script (no provider). frame: a storyboard frame. region_edit: edit inside a region of a still. clip: frame to video. clip_edit: change a clip. stitch: render the ad. frame_edit: change this frame. clip_patch: fix a moment's window and splice it. cutout: Rhea's cut-out. write: Skye drafts or rewrites. resize: Make all sizes on a still. cutdown: a video cut-down. upscale: Rhea upscales. read: Nell reads a document (a PDF or plain-text file) once and keeps its excerpt (features/claude-layer.clan), or a media file (input.media, features/pt-media-inputs.clan): a video's stills and card, an audio file's length. delayer: Rhea splits a flat picture into layers (input.delayer step split, paid, on Seedream layers) and names them (step read, free; features/delayering.clan). Ops with no builder yet answer 422 capability_missing."
+      "enum": ["generate", "view", "shot_list", "frame", "region_edit", "clip", "clip_edit", "stitch", "frame_edit", "clip_patch", "cutout", "write", "resize", "cutdown", "upscale", "read", "delayer", "set_plan"],
+      "description": "generate: a new image from 1-14 inputs. view: a turnaround view. shot_list: Dex plans shots from a script (no provider). frame: a storyboard frame. region_edit: edit inside a region of a still. clip: frame to video. clip_edit: change a clip. stitch: render the ad. frame_edit: change this frame. clip_patch: fix a moment's window and splice it. cutout: Rhea's cut-out. write: Skye drafts or rewrites. resize: Make all sizes on a still. cutdown: a video cut-down. upscale: Rhea upscales. read: Nell reads a document (a PDF or plain-text file) once and keeps its excerpt (features/claude-layer.clan), or a media file (input.media, features/pt-media-inputs.clan): a video's stills and card, an audio file's length. delayer: Rhea splits a flat picture into layers (input.delayer step split, paid, on Seedream layers) and names them (step read, free; features/delayering.clan). set_plan: the Set agent proposes a set's layout or a change to it (input.setPlan; no provider, quota text; features/set-contracts.clan). Ops with no builder yet answer 422 capability_missing."
     },
     "continuity": {
       "type": "object",
@@ -567,7 +575,7 @@
         "generate": "image", "view": "image", "frame": "image", "region_edit": "image", "frame_edit": "image", "cutout": "image", "resize": "image", "upscale": "image", "delayer": "image",
         "clip": "video", "clip_edit": "video", "clip_patch": "video", "cutdown": "video",
         "stitch": "render",
-        "shot_list": "text", "write": "text", "read": "text"
+        "shot_list": "text", "write": "text", "read": "text", "set_plan": "text"
       }
     },
     "jobState": {

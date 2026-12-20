@@ -123,6 +123,9 @@ else
       production-tool/canvas-engine/*)
         # napkin-web's image bundles the canvas engine (Dockerfile, production stage); the Ideation page inlines a slice of it
         want[production-tool]=1; want[image]=1; want[frontend]=1 ;;
+      production-tool/set-engine/*)
+        # napkin-web's image bundles the Set engine web imports (Dockerfile, production stage; features/set-engine.clan)
+        want[production-tool]=1; want[image]=1 ;;
       production-tool/web/*|production-tool/clan-store/*|production-tool/contracts/*)
         # napkin-web's image bundles the tool's web app and the canvas engine it imports (Dockerfile, production stage)
         want[production-tool]=1; want[image]=1 ;;
@@ -283,6 +286,7 @@ suite_production-tool() {
   local install='{ [[ -d node_modules && node_modules/.package-lock.json -nt package-lock.json ]] || npm ci --no-audit --no-fund; }'
   ( cd production-tool/clan-store && eval "$install" && npm run -s build ) &&
   ( cd production-tool/canvas-engine && eval "$install" ) &&
+  { [[ ! -f production-tool/set-engine/package.json ]] || ( cd production-tool/set-engine && eval "$install" ); } &&
   { [[ ! -f production-tool/web/package.json ]] || ( cd production-tool/web && eval "$install" ); } || return 1
   declare -A pids=()
   ( cd production-tool/relay && uv run -q --python 3.12 pytest -q ) >"$d/relay.log" 2>&1 & pids[relay]=$!
@@ -291,6 +295,12 @@ suite_production-tool() {
   # The CLAN store's tests run against the real `clan` CLI; the canvas engine's are features/canvas-engine.clan's.
   ( cd production-tool/clan-store && npm run -s lint && npm test ) >"$d/clan-store.log" 2>&1 & pids[clan-store]=$!
   ( cd production-tool/canvas-engine && npm run -s lint && npm test -- --testTimeout=20000 ) >"$d/canvas-engine.log" 2>&1 & pids[canvas-engine]=$!
+  # The Set plan's schema and kit match set-engine/src/plan/schema.ts (features/set-contracts.clan); runs on canvas-engine's TypeScript.
+  node production-tool/set-engine/scripts/schema.mjs --check >"$d/set-schema.log" 2>&1 & pids[set-schema]=$!
+  # The Set engine (features/set-engine.clan): lint, unit tests, the seeded fuzz and the bench's counts, in Node.
+  if [[ -f production-tool/set-engine/package.json ]]; then
+    ( cd production-tool/set-engine && npm run -s lint && npm test -- --testTimeout=20000 && npm run -s fuzz && npm run -s bench ) >"$d/set-engine.log" 2>&1 & pids[set-engine]=$!
+  fi
   if [[ -f production-tool/web/package.json ]]; then
     # 20 s per test here, not vitest's 5 s: the hook runs beside builds and agents, and a test that only ran
     # slow on a loaded machine is not a failure (owner, 2026-11-19). CI keeps the default.
@@ -316,6 +326,12 @@ suite_production-tool() {
     # The image editor's perf spec runs in CI only (owner, 2026-11-19): under load it failed pushes that
     # were fine, one in three. CI's job runs `npm run e2e` without E2E_SKIP_PERF.
     ( cd production-tool/web && E2E_SKIP_PERF=1 npm run -s e2e ) || return 1
+  fi
+  # The Set engine's browser acceptance suite (production-tool/set-engine/acceptance/README.md), alone after the
+  # rest: the eight frozen red-team rounds and the fuzzer on SwiftShader. Timing rows are quarantined here as in
+  # CI (reported, never failing the check); SET_ACCEPTANCE_JOBS sets how many suites run at once (default 2).
+  if [[ -f production-tool/set-engine/package.json ]]; then
+    ( cd production-tool/set-engine && node --test acceptance/frozen.test.mjs >"$d/set-frozen.log" 2>&1 && node acceptance/run.mjs --jobs "${SET_ACCEPTANCE_JOBS:-2}" --out "$d/set-acceptance" ) || return 1
   fi
   # Quarantined perf budget (web vite.config.ts): reported, never failing the check.
   if [[ -f production-tool/web/package.json ]] && ! ( cd production-tool/web && npm run -s test:perf >"$d/perf.log" 2>&1 ); then

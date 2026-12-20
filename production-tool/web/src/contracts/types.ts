@@ -96,7 +96,8 @@ export interface FrameEditOutput {
 export const BEAT_KINDS = ['moment', 'line', 'vo', 'music', 'sound', 'camera'] as const
 export type BeatKind = (typeof BEAT_KINDS)[number]
 
-export const CREW = ['dex', 'skye', 'wren', 'rhea', 'edie', 'ellis', 'jude'] as const
+/** set: the Set agent (features/set-contracts.clan, owner O5: a new cast member). */
+export const CREW = ['dex', 'skye', 'wren', 'rhea', 'edie', 'ellis', 'jude', 'set'] as const
 export type CrewId = (typeof CREW)[number]
 export type TenantId = string
 /** human:<personId> */
@@ -160,7 +161,9 @@ export interface TypeLayer {
   toS?: number
 }
 
-export const REF_ROLES = ['character', 'location', 'lighting', 'composition', 'product', 'style', 'wardrobe', 'pose', 'prop', 'texture', 'colour', 'layout', 'logo', 'palette', 'typography', 'brand_rule', 'document', 'other'] as const
+export const REF_ROLES = ['character', 'location', 'lighting', 'composition', 'product', 'style', 'wardrobe', 'pose', 'prop', 'texture', 'colour', 'layout', 'logo', 'palette', 'typography', 'brand_rule', 'document', 'other',
+  /** A Set's (features/set-contracts.clan): a plan of the site, a picture for a surface. */
+  'site_map', 'artwork'] as const
 export type RefRole = (typeof REF_ROLES)[number]
 export interface RefRoleLine {
   ui_line: string
@@ -176,12 +179,14 @@ export type View = (typeof VIEWS)[number]
 
 export interface Region { x: number; y: number; w: number; h: number }
 
-export const LINK_ENDPOINT_KINDS = ['board', 'group', 'note', 'ink', 'script', 'storyboard', 'video', 'ref', 'key', 'frame', 'render', 'sketch', 'document', 'format_set', 'shot', 'text', 'brief', 'brand_clan', 'media'] as const
+export const LINK_ENDPOINT_KINDS = ['board', 'group', 'note', 'ink', 'script', 'storyboard', 'video', 'ref', 'key', 'frame', 'render', 'sketch', 'document', 'format_set', 'shot', 'text', 'brief', 'brand_clan', 'media', 'set'] as const
 export type LinkEndpointKind = (typeof LINK_ENDPOINT_KINDS)[number]
 export interface LinkEndpoint { kind: LinkEndpointKind; id: string }
 export type StructuralLinkRole = 'drives' | 'renders' | 'input' | 'note' | 'context' | 'brand' | 'master' | 'frame' | 'made_from' | 'note_on_shot' | 'brief'
   /** A media file's uses (features/pt-media-inputs.clan): move like this, speak in this voice, the sound the film is timed to. */
   | 'motion' | 'voice' | 'track'
+  /** A set feeds the storyboard or shot it was made for (features/set-contracts.clan). */
+  | 'made_for'
 export type LinkRole = StructuralLinkRole | RefRole
 export interface LinkRuleEntry {
   from: LinkEndpointKind[]
@@ -223,7 +228,7 @@ export type Provider = (typeof PROVIDERS)[number]
 /** madeBy: the provider that made an output, as recorded then. Free text, not Provider. */
 export type MadeBy = string
 
-export const OPS = ['generate', 'view', 'shot_list', 'frame', 'region_edit', 'clip', 'clip_edit', 'stitch', 'frame_edit', 'clip_patch', 'cutout', 'write', 'resize', 'cutdown', 'upscale', 'read', 'delayer'] as const
+export const OPS = ['generate', 'view', 'shot_list', 'frame', 'region_edit', 'clip', 'clip_edit', 'stitch', 'frame_edit', 'clip_patch', 'cutout', 'write', 'resize', 'cutdown', 'upscale', 'read', 'delayer', 'set_plan'] as const
 export type Op = (typeof OPS)[number]
 
 export type QuotaClass = 'image' | 'video' | 'render' | 'text'
@@ -482,6 +487,8 @@ export interface Flags {
   mediaInputs?: boolean
   /** Claude decides on every step: the step runs and the card rows (features/pt-step-controls.clan; default off). */
   stepControls?: boolean
+  /** The Set node and its room, op set_plan (features/set-contracts.clan; default off; off, set_plan answers flag_off). */
+  set?: boolean
 }
 
 /** Fix this moment's settings (config.schema clipPatch); every key optional. */
@@ -497,7 +504,9 @@ export interface ClipPatchSettings {
 /** How hard a Claude step thinks (config.schema director.efforts; features/claude-layer.clan). */
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 export type EffortStep = 'generate' | 'view' | 'frame' | 'frame_edit' | 'region_edit' | 'clip' | 'clip_edit' | 'clip_patch' | 'shot_list' | 'write' | 'cutdown' | 'edit_plan' | 'read'
-  | 'delayer' | 'layer_read'
+  | 'delayer' | 'layer_read' | 'picture_check'
+  /** The Set agent (features/set-contracts.clan): layout and change rounds (absent: medium), fix rounds (absent: low). */
+  | 'set_plan' | 'set_fix'
 
 /** config.json as uploaded: routing, director and flags optional (config.schema.json). */
 export type ConfigFile = Omit<Config, 'routing' | 'flags' | 'allow'> & {
@@ -523,6 +532,8 @@ export interface Config {
     efforts?: Partial<Record<EffortStep, Effort>>
     /** The picture cards' model (relay cards.py); absent: Sonnet 5.5. */
     cardModel?: string
+    /** The Set agent's model for set_plan (features/set-contracts.clan); absent: the relay's own. */
+    setPlanModel?: string
     /** The most candidates a job offers Claude (relay picks.py; features/pt-claude-picks.clan); 0 turns offering off. */
     offerMax?: number
   }
@@ -1219,11 +1230,13 @@ export interface EntityMaps {
   stack_layers?: Record<Id, StackLayer>
   /** Optional: Video file and Audio file nodes (features/pt-media-inputs.clan); a document made before them has none. */
   media?: Record<Id, MediaFile>
+  /** Optional: Sets (features/set-contracts.clan); a document made before them has none. */
+  sets?: Record<Id, SetEntity>
 }
 export type MapName = keyof EntityMaps
 export const MAP_NAMES: readonly MapName[] = ['boards', 'sketches', 'scripts', 'scenes', 'storyboards', 'shots', 'beats', 'frames', 'videos', 'generations', 'renders', 'reviews',
   'links', 'keys', 'refs', 'documents', 'texts', 'briefs', 'brand_clans', 'finals', 'format_sets', 'sizes', 'checks', 'asks', 'suggestions', 'spin_ins', 'jobs', 'stale', 'exports',
-  'layer_stacks', 'stack_layers', 'media']
+  'layer_stacks', 'stack_layers', 'media', 'sets']
 
 export interface ProductionDocument extends EntityMaps {
   contract_version: ContractVersion
@@ -1246,7 +1259,60 @@ export type CustomData =
   | { kind: 'note'; id: Id }
   | { kind: 'gen'; id: Id; op: GenOp; parentIds: Id[]; state: JobState; asset?: Sha256; view?: View; shape?: string; mock?: boolean }
   | { kind: 'provenance'; from: Id; to: Id }
-  | { kind: 'board' | 'sketch' | 'script' | 'storyboard' | 'video' | 'link' | 'document' | 'media' | 'format_set' | 'suggestion'; id: Id }
+  | { kind: 'board' | 'sketch' | 'script' | 'storyboard' | 'video' | 'link' | 'document' | 'media' | 'format_set' | 'suggestion' | 'set'; id: Id }
+
+// ── set.schema.json, set-plan.schema.json (features/set-contracts.clan) ─────
+// The plan's own shapes are generated from production-tool/set-engine/src/plan/schema.ts into
+// contracts/set-plan.schema.json; here they are typed only as far as the web reads them.
+
+/** An item of a set: its key is its id, rank orders it; its fields are its kind's (set-kit.json). */
+export interface SetItem { kind: string; rank: string; name?: string; pinned?: boolean | string[]; [field: string]: unknown }
+export interface SetCamera { rank: string; name?: string; pos?: [number, number, number]; look?: [number, number, number]; fov?: number; plan?: boolean; attach?: string; [field: string]: unknown }
+export interface SetMove { rank: string; name?: string; keys: { t: number; pos: [number, number, number]; look?: [number, number, number]; fov?: number }[]; [field: string]: unknown }
+export interface SetSite { w: number; d: number; use?: 'outdoor' | 'stand' }
+/** The plan the engine reads and set_plan sends (set-plan.schema.json). */
+export interface SetPlan {
+  name?: string; version?: number; title?: string; note?: string; style?: string
+  site: SetSite
+  items: Record<string, SetItem>
+  cameras?: Record<string, SetCamera>
+  camera_paths?: Record<string, SetMove>
+}
+/** A Set (set.schema.json $defs.set): its v is the version a proposal names. */
+export interface SetEntity extends EntityBase {
+  name: string
+  engine: { plan_form: number; kit: number }
+  site: SetSite
+  items: Record<string, SetItem>
+  cameras?: Record<string, SetCamera>
+  camera_paths?: Record<string, SetMove>
+  /** The stills a camera made that became refs, keyed by the camera's id. */
+  views?: Record<string, { ref: Id; at: string }>
+  made_by?: { job: Id }
+}
+/** What a proposal or a fix changes (set-plan.schema.json $defs.patch): a why per item. */
+export interface SetPatch {
+  set?: Record<string, Record<string, unknown>>
+  add?: (Omit<SetItem, 'rank'> & { id: string })[]
+  remove?: string[]
+  why?: Record<string, string>
+}
+export interface SetProposal extends SetPatch { base_version: number }
+export type SetIssueLevel = 'error' | 'warn' | 'info'
+/** One of the engine's findings (set-plan.schema.json $defs.issue). id and ids are data, never prompt text. */
+export interface SetIssue { check: string; id: string; msg: string; level: SetIssueLevel; ids?: string[]; fix?: string; fix_patch?: SetPatch; field?: string; count?: number; [detail: string]: unknown }
+/** relay-api JobInput.setPlan. */
+export interface SetPlanInput {
+  step: 'site' | 'units' | 'people' | 'change'
+  base_version: number
+  plan: SetPlan
+  issues?: SetIssue[]
+  words?: string
+  views?: AssetRef[]
+  refs?: { role: RefRole; name?: string; asset: AssetRef }[]
+}
+/** relay-api Job.setPlan: by rules when Claude was off or its answer failed a check (then maybe no proposal). */
+export interface SetPlanResult { proposal?: SetProposal; words: string; by: 'claude' | 'rules' }
 
 // ── relay-api.schema.json ───────────────────────────────────────────────────
 
@@ -1413,6 +1479,8 @@ export interface JobInput {
   delayer?: DelayerInput
   /** frame, picture check (features/pt-producer.clan; relay picture_check.v1): Claude looks at a picture; nothing is made. */
   check?: CheckInput
+  /** set_plan (features/set-contracts.clan): what the Set agent is asked. */
+  setPlan?: SetPlanInput
 }
 
 /** relay-api JobInput.check: the picture, what it should show, the references it should match. */
@@ -1748,6 +1816,8 @@ export interface Job {
   media?: MediaRead
   /** delayer: the layers a split landed, and after the read step their names, kinds and words. */
   layers?: DelayerResult
+  /** set_plan (features/set-contracts.clan): the Set agent's proposal and words. */
+  setPlan?: SetPlanResult
   createdAt: string
   updatedAt: string
 }
