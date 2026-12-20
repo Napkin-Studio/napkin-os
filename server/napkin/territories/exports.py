@@ -427,10 +427,20 @@ def _foot(data: dict) -> str:
     return f'<div class="foot">{BRAND_LINE} · powered by CLAN' + (f" · {esc(d)}" if d else "") + "</div>"
 
 
+def board_title(data: dict) -> str:
+    """What the files call the board (features/campaign-name-exports.clan): its own title when it is a name, else the brief's or the research's
+    it was made from (the engine's rule, territory.carried.board_title), else "Territories". The seed's "Ideation" headed every board."""
+    try:
+        from territory import carried
+    except ImportError:            # the engine is not on the path: the board's own title, as before
+        return clean(data.get("title")) or "Territories"
+    return clean(carried.board_title(data)) or "Territories"
+
+
 def board_html(data: dict, client: bool = False, reader=None) -> str:
     """The territory board: every greenlit route, two to a page, in the judge's order."""
     routes = greenlit_routes(data)
-    title = clean(data.get("title")) or "Territories"
+    title = board_title(data)
     d = run_date(data)
     sub = f"{len(routes)} greenlit route{'' if len(routes) == 1 else 's'}" + (f" · {d}" if d else "")
     secs = []
@@ -451,7 +461,7 @@ def route_html(data: dict, tid: str, client: bool = False, reader=None) -> str:
     if t is None:
         raise KeyError(tid)
     w = _obj(t.get("world"))
-    title = clean(data.get("title")) or "Territories"
+    title = board_title(data)
     by, d = clean(greenlit_of(data, tid).get("by")), run_date(data)
     thought = clip(clean(t.get("thought")), LIMITS["thought"])
     why = clip(clean(t.get("why")), LIMITS["why"])
@@ -480,7 +490,7 @@ def routes_json(data: dict) -> dict:
     The judge's /35 score (``blind``) is left out: a rank is what people are shown, and it is in ``rank``."""
     routes = [{k: v for k, v in t.items() if k != "blind"} for t in greenlit_routes(data)]
     ids = {t["id"] for t in routes}
-    return {"title": clean(data.get("title")) or "Territories", "date": run_date(data), "routes": routes,
+    return {"title": board_title(data), "date": run_date(data), "routes": routes,
             "greenlit": [g for g in _arr(data.get("greenlit")) if _obj(g).get("territory_id") in ids]}
 
 

@@ -4212,7 +4212,7 @@
     var rationale=why||('Changed from "'+short(oldText)+'" to "'+short(newText)+'"');
     Promise.resolve(window.clan.patchData(f.key,value,{actor:'human',pinned:isLocked(f.key),action:'edit '+f.key,rationale:rationale})).then(function(res){
       if(res&&res.ok===false){ fail('That did not save. '+hostErrText(res)); return; }
-      if(f.key==='project_name'&&value&&shortName(value)) window.clan.setTitle(shortName(value));
+      if(f.key==='project_name') retitleFor(oldText, value);
       done();
     },function(){ fail('That did not go through. Check your connection and try again.'); });
     return true;
@@ -4760,7 +4760,7 @@
           toast('The grid is too full for this brief, so this is the Brief PDF. To use the grid, shorten '+(names||'its parts')+'.'); return v; });
       }
       if(style==='grid'&&LAST_GRID_WARNINGS.length) toast('Printed smaller to fit its box: '+LAST_GRID_WARNINGS.map(function(w){ return w.label.toLowerCase(); }).join(', ')+'.');
-      var base=(get('project_name')||'brief').replace(/[^\w.-]+/g,'-')+(style==='client'?'-client-copy':style==='grid'?'-grid':'');
+      var base=briefFileName().replace(/[^\w.-]+/g,'-')+(style==='client'?'-client-copy':style==='grid'?'-grid':'');
       if(style==='grid'&&GRID_UNCHECKED) toast('Exported without the fit check: look over both sheets before you send them.');
       return exportWithWatchdog(kind,base,html).then(function(res){
         if(res&&res.ok===false) exportFailed(kind, style, res);
@@ -5042,12 +5042,40 @@
     if(!t) return;
     document.title=t+' · Brief';
     if(TITLE.done===t||m.title===t||!(window.clan&&window.clan.setTitle)) return;
-    var cur=String(m.title||'').trim(), fed=isResearchFed(), ut=fed?upTitle():'', st=fed?upStoreTitle():'';
-    // "<source> · Brief" is the shell's first name for a spin-off, not a person's.
-    var ours=!cur||/^(untitled.*|new .*|brief( maker)?.*|creative brief.*|x)$/i.test(cur)||/ · Brief$/.test(cur)||cur===TITLE.last||cur===derivedTitle()||(!!ut&&cur===ut)||(!!st&&cur===st);
-    if(!ours) return;
+    if(!briefTitleOurs(m.title)) return;
     TITLE.done=t;
     window.clan.setTitle(t).then(function(res){ if(res&&res.ok!==false){ m.title=t; TITLE.last=t; } else TITLE.done=''; }, function(){ TITLE.done=''; });
+  }
+  // Whether the document's title is one nobody chose: untitled, the app's, the research's it was spun off from, one set
+  // here, or `was` (the short name of the project name before an edit, which titled it).
+  function briefTitleOurs(title, was){
+    var cur=String(title||'').trim(), fed=isResearchFed(), ut=fed?upTitle():'', st=fed?upStoreTitle():'';
+    // "<source> · Brief" is the shell's first name for a spin-off, not a person's.
+    return !cur||/^(untitled.*|new .*|brief( maker)?.*|creative brief.*|x)$/i.test(cur)||/ · Brief$/.test(cur)||cur===TITLE.last||cur===derivedTitle()||(!!ut&&cur===ut)||(!!st&&cur===st)||(!!was&&cur===was);
+  }
+  // A project name edited from the tab moves the title with it, unless the person gave the document a title of their
+  // own in the OS (features/campaign-name-exports.clan: an edit here renamed a document the person had renamed).
+  function retitleFor(oldName, value){
+    var t=shortName(value), m=(window.__CLAN__||{}).manifest||{};
+    if(!t||m.title===t||!(window.clan&&window.clan.setTitle)||!briefTitleOurs(m.title, shortName(oldName))) return;
+    TITLE.done=t;
+    Promise.resolve(window.clan.setTitle(t)).then(function(res){ if(!res||res.ok!==false){ m.title=t; TITLE.last=t; } else TITLE.done=''; }, function(){ TITLE.done=''; });
+  }
+  // What a download is called (features/campaign-name-exports.clan): the project name, else the working title, else
+  // the document's own title without the shell's " · Brief", else the client; "brief" only when nothing names it.
+  function briefFileName(){
+    return nameForFiles([get('project_name')], '')||nameForFiles([derivedTitle(), ((window.__CLAN__||{}).manifest||{}).title, clientName()], 'brief');
+  }
+  // The first of `names` that names something: not empty, not a tool's word for a document nobody has named, and
+  // without the kind the shell adds to a spin-off's title ("Glenmore 12 relaunch · Research"). The same rule in
+  // each tool (Brief Maker, Research, Ideation, Deck Maker) until one resolver serves them all.
+  function nameForFiles(names, fallback){
+    for(var i=0;i<names.length;i++){
+      var v=names[i]; if(v&&typeof v==='object') v=v.value;
+      var n=(typeof v==='string'?v:'').replace(/\s+/g,' ').trim().replace(/^to confirm:\s*/i,'').replace(/\s+·\s+(Research|Brief|Ideation|Deck|Production)$/,'').trim();
+      if(n&&!/^(untitled\b.*|new (brief|question|board|deck|document)|brief( maker)?|research( tool)?|campaign research|ideation|territories|deck( maker)?|production)$/i.test(n)) return n;
+    }
+    return fallback;
   }
 
   // ---------- the OS's decision panel and client review ----------

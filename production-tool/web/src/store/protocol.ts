@@ -17,7 +17,7 @@ import type { Doc, MirrorReason, Person, SaveWhere } from '../../../clan-store/s
 export const PROTOCOL = 1
 
 export type StoreMethod =
-  | 'init' | 'load' | 'open' | 'create' | 'setPerson' | 'patch' | 'setTitle' | 'record' | 'exportClan' | 'spunOffFrom' | 'chain' | 'flush'
+  | 'init' | 'load' | 'open' | 'create' | 'setPerson' | 'patch' | 'setTitle' | 'record' | 'exportClan' | 'spunOffFrom' | 'title' | 'chain' | 'flush'
   | 'startMirror' | 'stopMirror' | 'mirrorNow' | 'writeAsset' | 'readAsset' | 'dispose' | 'sceneOpen'
 
 export interface InitArgs {
