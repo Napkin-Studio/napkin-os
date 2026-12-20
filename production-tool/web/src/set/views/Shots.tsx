@@ -333,8 +333,11 @@ export function LookThrough({ set, doc, shot, onExit, onMoved }: {
     if (wheelEnd.current) window.clearTimeout(wheelEnd.current)
     wheelEnd.current = window.setTimeout(() => { if (live.current) onMoved(live.current) }, 350)
   }
-  // a stored camera that changed (undo, the inspector) wins over the move in hand
-  useEffect(() => { live.current = null; if (state === 'ready') void draw() }, [shot.cam.pos, shot.cam.look, shot.cam.fov, state, draw])
+  // a stored camera that changed (undo, the inspector) wins over the move in hand. Keyed on its values: a re-render
+  // that only gives `draw` or the camera arrays a new identity (any document update) must not drop a move mid-drag.
+  const camKey = JSON.stringify([shot.cam.pos, shot.cam.look, shot.cam.fov])
+  useEffect(() => { live.current = null }, [camKey])
+  useEffect(() => { if (state === 'ready') void draw() }, [camKey, state, draw])
 
   const guides = size && (
     <svg className="vw-guides" width={size.w} height={size.h} aria-hidden="true">
