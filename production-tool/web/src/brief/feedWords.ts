@@ -19,6 +19,7 @@ export function feedLabel(kind: LinkEndpoint['kind']): { title: string; sub: str
     case 'storyboard': return { title: 'Storyboard', sub: 'Linked straight: replaces the script’s brief here' }
     case 'video': return { title: 'Film', sub: 'Linked straight: replaces the script’s brief here' }
     case 'format_set': return { title: 'Art Director', sub: 'Linked straight: its sizes read this brief' }
+    case 'set': return { title: 'Set', sub: 'Linked straight: its Producer reads this brief with every ask' }
     default: return { title: kind, sub: 'Linked' }
   }
 }

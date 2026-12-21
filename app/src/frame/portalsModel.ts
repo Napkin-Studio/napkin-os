@@ -36,9 +36,11 @@ export type RowUpdate =
       state: 'updated'
       /** When it was taken (ms since the epoch). */
       at: number
-      /** The versions as a person counts them: 1 when made or linked, one more per Update. */
+      /** A kit's own versions, or (`takes`) this document's takes of the source: 1 when made or linked, one more per Update. */
       from?: number | null
       to?: number | null
+      /** `from` and `to` count takes, not the source's own version: the row never says them as "v2" (UAT 2026-12-21 R23). */
+      takes?: boolean
       /** The source's decisions since the one taken last, newest first. */
       since: string[]
       decisionsSince: number
@@ -54,7 +56,7 @@ export type RowUpdate =
       /** Undo refused, in the host's words ("You've worked on it since; Undo is gone"). */
       undoRefused?: string | null
     }
-  | { state: 'already'; version?: number | null }
+  | { state: 'already'; version?: number | null; takes?: boolean }
   | { state: 'refused'; message: string }
 
 /** One line of What changed: the source's decision in the Decisions story's words. */
@@ -332,20 +334,23 @@ function updateRow(
     }
   }
   if (u.state === 'already') {
-    const v = u.version ?? ctx.held
+    const v = u.takes ? null : u.version ?? ctx.held
     return { ...base, sub: `Already up to date${v ? ` · v${v}` : ''}`, actions: ctx.openActs }
   }
   if (u.state === 'refused') {
     const next = ctx.held ? ctx.held + 1 : null
     return { ...base, tone: 'changed', sub: 'Changed since', refused: refusedWords(u.message, next), actions: [...ctx.openActs, ...(ctx.update ? [ctx.update] : [])] }
   }
-  const to = u.to ?? null
-  const from = u.from ?? null
+  // Takes are not versions (R23): the source's own version (a brief's lock number, "v1") is what every other place says.
+  const to = u.takes ? null : u.to ?? null
+  const from = u.takes ? null : u.from ?? null
   return {
     ...base,
     tone: 'updated',
     sub: `Updated${to ? ` to v${to}` : ''} · ${agoOf(u.at, ctx.now)}`,
-    note: `${decisionsWord(u.decisionsSince)} since${from ? ` v${from}` : ' the last one'}. The agents use it from their next run.`,
+    note: u.takes
+      ? `${decisionsWord(u.decisionsSince)} taken in since ${u.from && u.from > 1 ? 'the last update' : `this was made from it`}. The agents use it from their next run.`
+      : `${decisionsWord(u.decisionsSince)} since${from ? ` v${from}` : ' the last one'}. The agents use it from their next run.`,
     refused: u.undoRefused ?? undefined,
     changes: ctx.changes,
     actions: [
@@ -418,8 +423,10 @@ export function portalsOf(p: PortalsInput): Portals {
   }
   const linked = p.linked ?? []
   for (const l of linked.filter(l => l.dir === 'in')) {
-    // A brief linked once and locked at v2 read "v1 taken" (UAT 2026-12-11, #39): its own lock number comes first.
-    const held = l.kitVersion ? ` · v${l.kitVersion}` : l.lockNumber ? ` · locked v${l.lockNumber}` : l.taken ? ` · v${l.taken} taken` : ''
+    // A brief linked once and locked at v2 read "v1 taken" (UAT 2026-12-11, #39): its own lock number comes first. Takes are
+    // never said as a version (UAT 2026-12-21 R23): "updated once", not "v2 taken".
+    const ups = (l.taken ?? 1) - 1
+    const held = l.kitVersion ? ` · v${l.kitVersion}` : l.lockNumber ? ` · locked v${l.lockNumber}` : ups > 0 ? ` · updated ${ups === 1 ? 'once' : `${ups} times`}` : ''
     const base = { key: `in:${l.id}`, ...nameOf(l.appId, l.noun || 'linked'), title: l.title, open: open(l.path) }
     const update: PortalsAction | undefined = p.onUpdateLinked
       ? { label: 'Update', said: `Update ${l.title}`, hint: 'Take its newer version; your own work here stays', run: () => p.onUpdateLinked!(l.id), tone: 'update', stays: true }
@@ -427,7 +434,8 @@ export function portalsOf(p: PortalsInput): Portals {
     const u = p.updates?.linked?.[l.id]
     const lNoun = l.noun || docNoun(toolOfAppId(l.appId)).one
     const busy = updateRow(base, u, {
-      held: l.taken ?? null,
+      // The version a refusal offers: a kit's own; a take count is no version (R23).
+      held: l.kitVersion ?? null,
       openActs: openAction(l.title, l.path),
       update,
       undo: p.onUndoLinked ? () => p.onUndoLinked!(l.id) : undefined,

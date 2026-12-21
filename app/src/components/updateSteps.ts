@@ -10,10 +10,13 @@ import type { RowUpdate } from '../frame/portalsModel'
 
 /** What an Update's reply makes of its row (features/portals-update-feedback.clan). */
 export function rowOfReply(reply: UpdateFacts & { decision?: string | null }, at = Date.now()): RowUpdate {
-  if (reply.already) return { state: 'already', version: reply.kit_version ?? reply.taken ?? null }
+  // A kit says its own versions (v2 → v3), as its row does before and after. Anything else counts this document's takes
+  // of it (1 when made, one more per Update): never the source's own version, so the row does not say it as "v2"
+  // (UAT 2026-12-21 R23: Portals said "Updated to v2" while the brief itself and every copy of it said v1).
+  const takes = reply.kit_version == null
+  if (reply.already) return { state: 'already', version: reply.kit_version ?? reply.taken ?? null, takes }
   return {
-    state: 'updated', at,
-    // A kit says its own versions (v2 → v3), as its row does before and after; anything else its takes.
+    state: 'updated', at, takes,
     from: reply.kit_version != null ? reply.kit_from ?? null : reply.from ?? null,
     to: reply.kit_version ?? reply.to ?? null,
     since: reply.since ?? [], decisionsSince: reply.decisions_since ?? reply.since?.length ?? 0,

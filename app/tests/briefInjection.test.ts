@@ -129,6 +129,26 @@ test('an asset named to break out of its attribute is encoded', () => {
   assert.match(fn('renderBoards'), /'<img src="'\+esc\(url\)\+'"/)
 })
 
+test('a picture can be named and given a role, and its caption is escaped wherever it shows (UAT 2026-12-21 R15)', () => {
+  const { picName } = lift(['picName']) as { picName: (a: unknown) => string }
+  assert.equal(picName({ name: 'a1.png', label: 'cat-004.png', caption: 'Bamboo slat wall' }), 'Bamboo slat wall')
+  assert.equal(picName({ name: 'a1.png', label: 'cat-004.png' }), 'cat-004.png')
+  assert.equal(picName({ name: 'a1.png' }), 'a1.png')
+  assert.equal(picName(null), '')
+  const r = fn('renderBoards')
+  // The card asks what it is and what it is for, and keeps both with the picture; taking it out still asks first.
+  assert.match(r, /class="caption"/)
+  assert.match(r, /class="prole"/)
+  assert.match(r, /cur\.caption=c/)
+  assert.match(r, /cur\.role=r/)
+  assert.match(r, /Yes, take it out/)
+  // Every caption and role is escaped: in the alt, the input's value, the role chip and the name.
+  assert.match(r, /alt="'\+esc\(a\.caption\|\|''\)\+'"/)
+  assert.match(r, /value="'\+esc\(a\.caption\|\|''\)\+'"/)
+  assert.match(r, /'<b class="role">'\+esc\(a\.role\)/)
+  assert.doesNotMatch(r, /\+a\.(caption|role)\+/)
+})
+
 test('an exported picture is an inlined image or nothing', () => {
   const c = lift(['dataImage']) as { dataImage: (u: unknown) => string }
   assert.equal(c.dataImage('data:image/png;base64,AAAA'), 'data:image/png;base64,AAAA')

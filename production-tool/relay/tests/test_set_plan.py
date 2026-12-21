@@ -657,3 +657,49 @@ def test_an_unreadable_answer_fails_retryably():
     h, tok = harness(setplan.SetPlanner(port))
     job = post(h, tok, set_request())
     assert job["state"] == "failed" and job["error"]["code"] == "internal" and job["error"]["retryable"]
+
+
+# ── UAT 2026-12-21 (Mastercard at Cannes): what of the brief a set reads ────────────────────────────────────────────
+
+MANDATORIES = [f"Mandatory {i}: the structure is designed, built and dismantled by the agency, certified for heat and to "
+               f"French public-venue rules, with C-level guest handling and a footprint planning assumption to confirm "
+               f"with the client before build; service levels as agreed, line {i}." for i in range(14)]
+BUILD_BRIEF = {"title": "Cannes cool room", "spine": {
+    "proposition": "The coolest room on the Croisette.", "insight": "I" * 400, "audience": "A" * 400, "tone": "T" * 300,
+    "feel": "F" * 200, "format": "One week, one structure",
+    "mandatories": MANDATORIES, "donts": ["Don't build a brand space with a meeting room bolted on.", "No neon."],
+    "scope": "Design, build and dismantle one cooled structure on the beach; guest operations for 40 a day.",
+    "open_questions": ["Footprint of the beach plot: ask Mastercard.", "Capacity at peak?", "AC power on site, and how much?"],
+    "pictures": ["texture: bamboo slat wall", "arrival: shaded entrance with a queue"]}}
+
+
+def test_every_mandatory_goes_whole_with_the_open_questions_scope_and_named_pictures():
+    """R25: the spine kept 6 of 16 mandatories, each cut at 120 characters; R13: the scope and the open questions never
+    reached the Producer; R15: the brief's pictures went as file names, if at all."""
+    assert all(len(m) > 200 for m in MANDATORIES)
+    port = Port(ANSWER)
+    r = req()
+    r["input"]["brief"] = copy.deepcopy(BUILD_BRIEF)
+    out = setplan.SetPlanner(port).plan(r)
+    spine = port.calls[0]["payload"]["brief"]["spine"]
+    assert spine["mandatories"] == MANDATORIES and spine["donts"] == BUILD_BRIEF["spine"]["donts"]
+    for part in ("open_questions", "scope", "pictures", "proposition", "insight", "audience", "tone", "feel", "format"):
+        assert spine[part] == BUILD_BRIEF["spine"][part], part
+    assert list(spine)[:5] == ["mandatories", "donts", "proposition", "open_questions", "scope"]
+    assert {"open_questions", "scope", "pictures"} <= set(out["_received"]["read"]["briefParts"])
+
+
+def test_a_brief_with_every_mandatory_whole_is_a_valid_set_plan_job():
+    h, tok = harness(setplan.SetPlanner(Port(ANSWER)))
+    body = set_request()
+    body["input"]["brief"] = copy.deepcopy(BUILD_BRIEF)
+    post(h, tok, body)
+    bad = set_request()
+    bad["input"]["brief"] = {**copy.deepcopy(BUILD_BRIEF), "spine": {**BUILD_BRIEF["spine"], "open_questions": ["x" * 301]}}
+    post(h, tok, bad, expect=400)
+
+
+def test_the_prompt_says_open_questions_are_assumptions_to_flag_never_facts():
+    text = setplan.system_prompt()
+    assert "open_questions" in text and "never facts" in text and "assumption the person must confirm" in text
+    assert "every line whole" in text and "`scope`" in text and "`pictures`" in text

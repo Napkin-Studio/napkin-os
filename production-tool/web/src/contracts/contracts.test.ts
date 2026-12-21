@@ -114,7 +114,12 @@ describe('the tables in common.schema.json', () => {
       for (const p of [...r!.brief.whole, ...r!.brief.share]) expect(spine).toContain(p)
       for (const k of r!.context.kinds) expect(kinds).toContain(k)
     }
-    expect(OP_READS.shot_list!.brief.chars).toBe(3200)
+    expect(OP_READS.shot_list!.brief.chars).toBe(18000) // every mandatory whole (UAT 2026-12-21 R25)
+    // The brief's scope, open questions and named pictures go to the set planner only (R13, R15).
+    for (const [op, r] of Object.entries(OP_READS)) {
+      const parts: string[] = [...r!.brief.whole, ...r!.brief.share]
+      expect(['scope', 'open_questions', 'pictures'].some((p) => parts.includes(p))).toBe(op === 'set_plan')
+    }
     expect(Object.entries(OP_READS).filter(([, r]) => r!.paints).map(([op]) => op).sort()).toEqual(
       ['clip', 'clip_edit', 'clip_patch', 'edit_plan', 'frame', 'frame_edit', 'generate', 'region_edit'])
     expect(OP_READS.view).toBeUndefined()

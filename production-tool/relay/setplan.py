@@ -27,9 +27,10 @@ of a pinned item are dropped, and said in the words. The engine refuses the same
 
 Claude sees the whole kit in its system prompt (set_plan.v1 then the kit, generated from set-kit.json, so the prompt is
 the same on every call and cached), and the set (its site, items and cameras), the step, the issues, the person's words,
-the marked views, the linked pictures (each with its role and name), the brief's spine (opReads.set_plan: mandatories,
-don'ts and proposition whole, then insight, audience, feel, tone and format) and the context (notes, brand rules, the
-brand's palette, imagery and documents) in its input. The answer is {proposal, words}; the relay sets base_version
+the marked views, the linked pictures (each with its role and name), the brief's spine (opReads.set_plan: every
+mandatory and don't whole, the proposition, open questions and scope, then insight, audience, feel, tone, format and the
+brief's named pictures as words) and the context (notes, brand rules, the brand's palette, imagery and documents) in its
+input. The answer is {proposal, words}; the relay sets base_version
 itself (the version the browser sent). One try within the request's room: the port's own timeout is what is left of it,
 and the port's second attempt (an answer that does not match the schema) gets only what is left after the first.
 

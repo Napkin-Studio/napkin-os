@@ -79,7 +79,8 @@ test('already: a calm row, no Update, the version held', () => {
 test('refused: the host\'s words in the row, a locked document says how to take it; never a banner', () => {
   const linked = { id: 'r1', title: 'Lúnasa research', path: 'docs/r1.clan', appId: 'ie.napkin.campaign-research', dir: 'in' as const, changed: true, taken: 2 }
   const p = portalsOf(input({ source: null, linked: [linked], onUpdateLinked: noop, updates: { linked: { r1: { state: 'refused', message: '"Board" was locked by Sam at 12:00; a locked version keeps what it holds.' } } } }))
-  assert.equal(p.madeFrom[0].refused, 'Locked. Unlock it from ⋯ to take v3.')
+  // Its takes (2) are not the brief's version (UAT 2026-12-21 R23): no "v3" offered.
+  assert.equal(p.madeFrom[0].refused, 'Locked. Unlock it from ⋯ to take the newer version.')
   assert.equal(refusedWords('Error: the network went away'), 'the network went away')
   const html = renderToStaticMarkup(createElement(PortalsPanel, { portals: p, close: noop }))
   assert.match(html, /data-testid="portals-refused"/)
@@ -162,7 +163,7 @@ test('the hooks\' steps: Updating…, a second press ignored, then updated, alre
 
   steps.update('r2', () => Promise.resolve({ already: true, taken: 3 }))
   await new Promise(r => setTimeout(r, 0))
-  assert.deepEqual(by.r2, { state: 'already', version: 3 })
+  assert.deepEqual(by.r2, { state: 'already', version: 3, takes: true })
   steps.update('r3', () => Promise.reject(new Error('that document is not linked; link it first')))
   await new Promise(r => setTimeout(r, 0))
   assert.deepEqual(by.r3, { state: 'refused', message: 'that document is not linked; link it first' })
@@ -211,4 +212,23 @@ test('the shell draws no banner for a changed link, a refused link or a refused 
   for (const gone of ['link-changed', 'link-error', 'Could not change the link', 'Could not update from', 'changedLinks']) {
     assert.ok(!host.includes(gone), `AppHost still has ${gone}`)
   }
+})
+
+test('a brief taken again is "Updated", never "Updated to v2": takes are not the brief\'s version (UAT 2026-12-21 R23)', () => {
+  // The host counts this board's takes of the brief (from 1 to 2); the brief itself is still at its lock v1.
+  const u = rowOfReply({ ok: true, from: 1, to: 2, decisions_since: 4, since: ['a', 'b', 'c', 'd'], undo: true, decision: 'u1' } as never, NOW - 2000)
+  assert.equal(u.state === 'updated' && u.takes, true)
+  const row = portalsOf(input({ source: { ...research, changed: false }, updates: { source: u } })).madeFrom[0]
+  assert.equal(row.sub, 'Updated · just now')
+  assert.equal(row.note, '4 decisions taken in since this was made from it. The agents use it from their next run.')
+  const again = portalsOf(input({ source: { ...research, changed: false }, updates: { source: rowOfReply({ ok: true, from: 2, to: 3, decisions_since: 1, since: ['e'] } as never, NOW - 2000) } })).madeFrom[0]
+  assert.equal(again.note, '1 decision taken in since the last update. The agents use it from their next run.')
+  assert.equal(portalsOf(input({ source: { ...research, changed: false }, updates: { source: rowOfReply({ ok: true, already: true, taken: 2 } as never) } })).madeFrom[0].sub, 'Already up to date')
+  // A kit still says its own versions.
+  const kit = rowOfReply({ ok: true, kit_version: 3, kit_from: 2, decisions_since: 1, since: ['k'] } as never, NOW - 2000)
+  assert.equal(portalsOf(input({ source: { ...research, changed: false }, updates: { source: kit } })).madeFrom[0].sub, 'Updated to v3 · just now')
+  // A linked brief taken twice, not locked: "updated once", never "v2 taken".
+  const linked = { id: 'b1', title: 'Cannes brief', path: 'docs/b1.clan', appId: 'ie.napkin.brief-maker', dir: 'in' as const, changed: false, taken: 2 }
+  assert.match(portalsOf(input({ source: null, linked: [linked] })).madeFrom[0].sub, /^Linked in later · updated once · no change$/)
+  assert.match(portalsOf(input({ source: null, linked: [{ ...linked, lockNumber: 1 }] })).madeFrom[0].sub, /locked v1/)
 })
