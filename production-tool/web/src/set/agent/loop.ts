@@ -1,15 +1,15 @@
 // The Set agent's rounds, in the browser (features/set-agent.clan; ui-spec §6.1; integration-plan §5): propose, apply
 // to a copy, compile, check, and send the next round with what the checks found. A new site is laid out in steps
 // (site and paths, then units, then people and dressing), each its own call so each fits the relay's time; an ask or a
-// fix is one `change` step. Each step stops at a copy with no errors, when a round changes nothing, or after
-// MAX_ROUNDS rounds (a fourth is never sent). Stop is always there: it ends the run between calls and cancels the call
+// fix is one `change` step. Each step stops at a copy with nothing to fix (no errors and no placement failures:
+// mustFix), when a round changes nothing, or after MAX_ROUNDS rounds (a fourth is never sent). Stop is always there: it ends the run between calls and cancels the call
 // in flight. Nothing here writes the document: the rounds work on a copy, and the result is one proposal against the
 // set as it was (planDiff), which the person reviews in the Booth and applies as one undo step.
 
 import type { SetPlanInput, SetPlanResult } from '../../contracts/types'
 import type { SetIssue } from '../engine'
 import type { Proposal } from '../model'
-import { applyPatch, changeCount, planDiff, type DocPlan } from './diff'
+import { applyPatch, changeCount, checkDelta, deltaWords, planDiff, type DocPlan } from './diff'
 
 export type Step = SetPlanInput['step']
 
@@ -37,6 +37,9 @@ export interface RoundLog {
   warnings: number
   /** Errors before this round, for "fixed 6". */
   errorsBefore: number
+  /** Placement failures after this round and before it (placementFailed: "placed 0 of 3"): fixed like errors. */
+  unplaced?: number
+  unplacedBefore?: number
 }
 
 export interface LoopDeps {
@@ -91,13 +94,32 @@ export function stepsFor(plan: Pick<DocPlan, 'items'>): Step[] {
 
 const errorsOf = (l: readonly SetIssue[]) => l.filter((i) => i.level === 'error').length
 const warningsOf = (l: readonly SetIssue[]) => l.filter((i) => i.level === 'warn').length
+const unplacedOf = (l: readonly SetIssue[]) => l.filter(placementFailed).length
 
-/** The checks a round sends: the asked-about first, then errors, then warnings; never info; at most MAX_ISSUES. */
+/** A warning that is as much a must-fix as an error (UAT 2026-12-21 R29; relay setplan.placement_failed): a crowd,
+ *  table, queue or walk rule that placed under half of what it asked for ("placed 0 of 3 tables", "has no area to
+ *  stand in (0 m²): left out 20 people", "placed 0 of 10 people … no free ground at the counters"), or an item meant to
+ *  be inside or on another that sticks out of it. Each round reported "no errors" while the set showed nobody there. */
+export function placementFailed(i: SetIssue): boolean {
+  if (i.level === 'info' || i.level === 'error') return false
+  const x = i as SetIssue & { placed?: unknown; wanted?: unknown; want?: unknown }
+  if (i.check === 'crowd_density' || i.check === 'rule_unsatisfiable') {
+    const wanted = x.wanted ?? x.want
+    return typeof wanted === 'number' && typeof x.placed === 'number' && wanted > 0 && x.placed * 2 < wanted
+  }
+  return i.check === 'overlap' && /is meant to be (?:inside|on) .* but sticks out/.test(i.msg)
+}
+
+/** What a round must still fix: the errors and the placement failures. */
+export const mustFix = (l: readonly SetIssue[]): number => errorsOf(l) + unplacedOf(l)
+
+/** The checks a round sends: the asked-about first, then errors, then placement failures, then warnings; never info;
+ *  at most MAX_ISSUES. */
 export function issuesToSend(all: readonly SetIssue[], first: readonly SetIssue[] = []): SetIssue[] {
-  const rank = { error: 0, warn: 1, info: 2 } as const
+  const rank = (i: SetIssue) => (i.level === 'error' ? 0 : placementFailed(i) ? 1 : i.level === 'warn' ? 2 : 3)
   const seen = new Set<string>()
   const out: SetIssue[] = []
-  for (const i of [...first, ...[...all].filter((x) => x.level !== 'info').sort((a, b) => rank[a.level] - rank[b.level])]) {
+  for (const i of [...first, ...[...all].filter((x) => x.level !== 'info').sort((a, b) => rank(a) - rank(b))]) {
     const k = `${i.check}|${i.id}`
     if (seen.has(k)) continue
     seen.add(k)
@@ -110,9 +132,37 @@ export function issuesToSend(all: readonly SetIssue[], first: readonly SetIssue[
 }
 
 /** The words of a fix round: what was asked, and that the checks left are to be fixed without moving a pin. */
-export function fixWords(words: string | undefined, round: number, errors: number): string {
-  const ask = `Round ${round}: fix the ${errors} ${errors === 1 ? 'error' : 'errors'} the checks found, without moving anything pinned.`
+export function fixWords(words: string | undefined, round: number, errors: number, unplaced = 0): string {
+  const parts = [errors ? `the ${errors} ${errors === 1 ? 'error' : 'errors'}` : '', unplaced ? `the ${unplaced} ${unplaced === 1 ? 'crowd, table or item' : 'crowds, tables or items'} that could not be placed (must_fix)` : '']
+  const what = parts.filter(Boolean).join(' and ') || 'what the checks found'
+  const ask = unplaced
+    ? `Round ${round}: fix ${what}, without moving anything pinned. Put people and tables on free ground: beside structures, not over them (a tent's inside is free).`
+    : `Round ${round}: fix ${what} the checks found, without moving anything pinned.`
   return words?.trim() ? `${words.trim()}\n\n${ask}` : ask
+}
+
+/** A sentence of the Producer's words that says checks are cleared or none are left ("It also clears both warnings",
+ *  "no warnings remain"). */
+const CLAIM = [
+  /\b(?:clear(?:s|ed|ing)?|fix(?:es|ed|ing)?|resolv(?:e|es|ed|ing)|remov(?:e|es|ed|ing)|get(?:s)? rid of|gets? past|pass(?:es|ed)?)\b[^.!?]*\b(?:warnings?|errors?|checks?|issues?)\b/i,
+  /\b(?:no|zero|without any)\s+(?:more\s+|remaining\s+|new\s+)?(?:warnings?|errors?|issues?|problems?)\b/i,
+  /\b(?:all|every|both)\b[^.!?]*\bchecks?\b[^.!?]*\bpass/i,
+]
+
+/** The Producer's words, made to agree with the checks the engine computed (UAT 2026-12-21 R28: the words said "It also
+ *  clears both warnings" while the card's own check line said applying adds 7). The Producer never sees the checks of
+ *  what it proposes, so when the proposal applied whole adds checks, a sentence that claims checks are cleared is taken
+ *  out and the engine's own count is said instead. `before`: the set's checks when asked; `after`: the last round's. */
+export function checkedWords(words: string, before: readonly SetIssue[], after: readonly SetIssue[]): string {
+  const text = words.trim()
+  if (!text) return text
+  const delta = checkDelta(before, after)
+  if (!delta.added.length) return text
+  const sentences = text.split(/(?<=[.!?])\s+/)
+  const kept = sentences.filter((x) => !CLAIM.some((re) => re.test(x)))
+  if (kept.length === sentences.length) return text
+  const fact = `Checked by the engine: applied whole, it ${deltaWords(delta).replace(/ {2}· {2}/g, '; ')}.`
+  return [...kept.map((x) => x.trim()), fact].join(' ').trim()
 }
 
 class StoppedError extends Error { constructor() { super('Stopped') } }
@@ -135,7 +185,8 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
   let stop: StopReason = 'rounds'
   let error: string | undefined
   const check = () => { if (signal.aborted) throw new StoppedError() }
-  const result = (): LoopResult => ({ proposal: planDiff(start, copy, why), plan: copy, issues, refused, rounds, words, stop, ...(error ? { error } : {}) })
+  let before: SetIssue[] | undefined
+  const result = (): LoopResult => ({ proposal: planDiff(start, copy, why), plan: copy, issues, refused, rounds, words: checkedWords(words, before ?? issues, issues), stop, ...(error ? { error } : {}) })
 
   try {
     for (const step of steps) {
@@ -143,9 +194,10 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
       for (let round = 1; round <= max; round++) {
         check()
         if (!checked) { issues = await deps.compile(copy); checked = true; check() }
-        const errors = errorsOf(issues)
-        // A fix round goes only while errors are left (and a layout step's first round always goes).
-        if (round > 1 && !errors) { stepStop = 'clean'; break }
+        before ??= [...issues]
+        const errors = errorsOf(issues), unplaced = unplacedOf(issues)
+        // A fix round goes only while errors or placement failures are left (and a layout step's first round always goes).
+        if (round > 1 && !errors && !unplaced) { stepStop = 'clean'; break }
         const sending = issuesToSend(issues, round === 1 ? ask.issues : [])
         const scoped = scope.length ? `\n\nAbout: ${scope.map((id) => `"${id}"`).join(', ')}.` : ''
         const input: SetPlanInput = {
@@ -153,7 +205,7 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
           base_version: copy.version,
           plan: { name: copy.name, version: copy.version, site: copy.site, items: copy.items, ...(copy.cameras ? { cameras: copy.cameras } : {}) },
           ...(sending.length ? { issues: sending as unknown as NonNullable<SetPlanInput['issues']> } : {}),
-          words: (round === 1 ? (ask.words?.trim() ?? '') : fixWords(ask.words, round, errors)) + (round === 1 ? scoped : ''),
+          words: (round === 1 ? (ask.words?.trim() ?? '') : fixWords(ask.words, round, errors, unplaced)) + (round === 1 ? scoped : ''),
           ...(round === 1 && ask.refs?.length ? { refs: ask.refs.slice(0, MAX_REFS) } : {}),
         }
         if (!input.words) delete input.words
@@ -163,7 +215,7 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
         // The contract's proposal, read as the room's patch shape (model.Proposal: an added item names its kind).
         const proposal = answer.proposal as (Proposal & { base_version: number }) | undefined
         if (!proposal || !changeCount(proposal)) {
-          rounds.push({ step, round, words: answer.words, by: answer.by, changes: 0, refused: [], errors, warnings: warningsOf(issues), errorsBefore: errors })
+          rounds.push({ step, round, words: answer.words, by: answer.by, changes: 0, refused: [], errors, warnings: warningsOf(issues), errorsBefore: errors, unplaced, unplacedBefore: unplaced })
           opts.onRound?.([...rounds])
           stepStop = 'nothing'
           break
@@ -172,7 +224,7 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
         if (proposal.base_version !== copy.version) {
           const r = { id: 'proposal', why: `The proposal was made against version ${proposal.base_version}; the set is version ${copy.version}. Nothing was applied: ask again` }
           refused.push(r)
-          rounds.push({ step, round, words: answer.words, by: answer.by, changes: 0, refused: [r], errors, warnings: warningsOf(issues), errorsBefore: errors })
+          rounds.push({ step, round, words: answer.words, by: answer.by, changes: 0, refused: [r], errors, warnings: warningsOf(issues), errorsBefore: errors, unplaced, unplacedBefore: unplaced })
           opts.onRound?.([...rounds])
           stepStop = 'nothing'
           break
@@ -187,15 +239,15 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
           issues = await deps.compile(copy)
           check()
         }
-        rounds.push({ step, round, words: answer.words, by: answer.by, changes: kept, refused: no, errors: errorsOf(issues), warnings: warningsOf(issues), errorsBefore: errors })
+        rounds.push({ step, round, words: answer.words, by: answer.by, changes: kept, refused: no, errors: errorsOf(issues), warnings: warningsOf(issues), errorsBefore: errors, unplaced: unplacedOf(issues), unplacedBefore: unplaced })
         opts.onRound?.([...rounds])
         if (!kept) { stepStop = 'nothing'; break }
-        // A step's own round goes once; its fix rounds follow only while errors are left.
-        if (!errorsOf(issues)) { stepStop = 'clean'; break }
+        // A step's own round goes once; its fix rounds follow only while errors or placement failures are left.
+        if (!mustFix(issues)) { stepStop = 'clean'; break }
       }
       stop = stepStop
     }
-    if (!errorsOf(issues)) stop = 'clean'
+    if (!mustFix(issues)) stop = 'clean'
   } catch (e) {
     if (e instanceof StoppedError || signal.aborted) stop = 'stopped'
     else { stop = 'failed'; error = e instanceof Error ? e.message : String(e) }
@@ -205,11 +257,14 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
 
 const STEP_WORDS: Record<RoundLog['step'], string> = { site: 'paths and fences', units: 'structures and rows', people: 'people and dressing', change: '' }
 
-/** "Round 1 · paths and fences · 6 changes · 2 errors", "Round 2 · changes · 1 change · fixed 6 · no errors". */
+/** "Round 1 · paths and fences · 6 changes · 2 errors", "Round 2 · changes · 1 change · fixed 6 · no errors",
+ *  "Round 1 · people and dressing · 12 changes · no errors · 3 not placed". */
 export function roundWords(r: RoundLog): string {
   const parts = [`Round ${r.round}`, ...(r.step === 'change' ? [] : [STEP_WORDS[r.step]])]
   parts.push(r.changes ? `${r.changes} ${r.changes === 1 ? 'change' : 'changes'}` : 'no change')
-  if (r.round > 1 && r.errorsBefore > r.errors) parts.push(`fixed ${r.errorsBefore - r.errors}`)
+  const was = r.errorsBefore + (r.unplacedBefore ?? 0), now = r.errors + (r.unplaced ?? 0)
+  if (r.round > 1 && was > now) parts.push(`fixed ${was - now}`)
   parts.push(r.errors ? `${r.errors} ${r.errors === 1 ? 'error' : 'errors'}` : 'no errors')
+  if (r.unplaced) parts.push(`${r.unplaced} not placed`)
   return parts.join(' · ')
 }

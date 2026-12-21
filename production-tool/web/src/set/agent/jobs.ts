@@ -7,7 +7,7 @@ import type { AssetRef, Job, ProductionDocument, SetPlanInput, SetPlanResult } f
 import type { DocumentStore } from '../../doc/types'
 import type { JobRunner } from '../../jobs/runner'
 import { newId } from '../../lib/ulid'
-import { refsToSend } from '../refs'
+import { refsToSend, type RefPicks } from '../refs'
 
 type Waiter = { resolve: (r: SetPlanResult) => void; reject: (e: Error) => void }
 const waiting = new Map<string, Waiter>()
@@ -51,9 +51,9 @@ export function askSetAgent(runner: RunnerLike, doc: DocumentStore, setId: strin
 /** The pictures linked into the set (its Refs tab: pictures linked on the canvas, and its Brand Clan's logo) as the Set
  *  agent's refs (relay-api setPlan.refs): uploaded once each (jobs/assets.ts assetRef), with its role and its name, so the
  *  Producer can take the look from them and say which it used. One that cannot be uploaded (its bytes are not in this
- *  browser) is left out; the rest go. */
-export async function setPlanRefs(d: ProductionDocument, setId: string, upload: (sha: string) => Promise<AssetRef>): Promise<NonNullable<SetPlanInput['refs']>> {
-  const { send } = refsToSend(d, setId)
+ *  browser) is left out; the rest go. `picks`: the person's ticks in the send list (refPicks.ts). */
+export async function setPlanRefs(d: ProductionDocument, setId: string, upload: (sha: string) => Promise<AssetRef>, picks?: RefPicks): Promise<NonNullable<SetPlanInput['refs']>> {
+  const { send } = refsToSend(d, setId, picks)
   const out = await Promise.all(send.map(async (r) => {
     try { return { role: r.role, name: r.name, asset: await upload(r.sha) } } catch { return undefined }
   }))

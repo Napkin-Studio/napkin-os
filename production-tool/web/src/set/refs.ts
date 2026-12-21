@@ -1,7 +1,6 @@
 // The pictures linked into a set on the canvas (ui-spec §3.3): refs by their role, and a Brand Clan.
 
 import type { ProductionDocument, RefRole } from '../contracts/types'
-import { REF_ROLES } from '../contracts/types'
 
 type LinkLike = { from: { kind: string; id: string }; to: { kind: string; id: string }; role: string }
 
@@ -21,37 +20,74 @@ export function linkedRefs(doc: ProductionDocument, setId: string): { id: string
   return out
 }
 
-/** The most pictures one set_plan call carries (relay-api setPlan.refs maxItems; relay setplan.PICTURES_MAX). */
+/** The most pictures one set_plan call carries (relay-api setPlan.refs maxItems; relay setplan.PICTURES_MAX): each is a
+ *  picture the model reads (about 350 tokens at 512 px) and the relay fetches inside its 6 s picture budget. */
 export const SET_REFS_MAX = 4
 /** A ref's name as the relay reads it (relay-api setPlan.refs name maxLength). */
 const NAME_MAX = 80
+
+/** The roles a picture means something by on a set (relay setplan.PICTURE_USE): any other role (character, pose,
+ *  wardrobe, other…: a picture named with the default role) goes as `style`, a look reference for the part of the set
+ *  its name says (UAT 2026-12-21 R26: five set references went as "character"). */
+const SET_ROLES: ReadonlySet<string> = new Set(['site_map', 'layout', 'location', 'style', 'texture', 'colour', 'palette', 'artwork', 'logo', 'prop', 'product'])
+export const setRole = (role: string): RefRole => (SET_ROLES.has(role) ? role as RefRole : 'style')
 
 export interface SetRefToSend {
   /** The ref's id, or the Brand Clan's for its logo. */
   id: string
   sha: string
   role: RefRole
-  /** What the Producer calls it in its words: the ref's label or name, then its ref id (an art slot's image names it). */
+  /** What the Producer calls it in its words: the ref's label or name, whole; an artwork's ref id after it (an art
+   *  slot's image names it). */
   name: string
 }
 
-/** The linked pictures the Producer is sent, in the order it reads them: a site map first (the ground to lay out on), then
- *  the other pictures in the order they were linked (textures, colours, styles, artwork), then the Brand Clan's logo; only
- *  those with a picture, at most SET_REFS_MAX. `total` counts every linked picture there is, for "4 of 6". */
-export function refsToSend(doc: ProductionDocument, setId: string): { send: SetRefToSend[]; total: number } {
-  const rank = (role: string) => (role === 'site_map' ? 0 : role === 'brand' ? 2 : 1)
-  const all = linkedRefs(doc, setId).filter((r): r is typeof r & { asset: string } => !!r.asset)
-    .map((r, i) => ({ r, i })).sort((a, b) => rank(a.r.role) - rank(b.r.role) || a.i - b.i).map(({ r }) => r)
-  const send = all.slice(0, SET_REFS_MAX).map((r): SetRefToSend => {
-    if (r.role === 'brand') return { id: r.id, sha: r.asset, role: 'logo', name: cut(`${r.name} logo (Brand Clan)`, NAME_MAX) }
-    const shown = r.label ?? r.name
-    const tail = ` (${r.id})`
-    const role = (REF_ROLES as readonly string[]).includes(r.role) ? r.role as RefRole : 'other'
-    return { id: r.id, sha: r.asset, role, name: `${cut(shown, NAME_MAX - tail.length)}${tail}` }
-  })
-  return { send, total: all.length }
+/** The person's ticks and unticks in the send list (refPicks.ts keeps them per set). */
+export interface RefPicks { on: readonly string[]; off: readonly string[] }
+
+/** The ids that go, from every linked picture in reading order and the picks: ticked first, then the rest, never an
+ *  unticked one, at most SET_REFS_MAX (returned in reading order). */
+export function goingIds(all: readonly string[], picks: RefPicks | undefined): Set<string> {
+  if (!picks) return new Set(all.slice(0, SET_REFS_MAX))
+  const ticked = all.filter((id) => picks.on.includes(id) && !picks.off.includes(id))
+  const rest = all.filter((id) => !picks.on.includes(id) && !picks.off.includes(id))
+  return new Set([...ticked, ...rest].slice(0, SET_REFS_MAX))
 }
 
+/** A linked picture as the send list shows it: whether it goes, and why not. */
+export interface SetRefChoice {
+  id: string
+  /** Its name as the person knows it (the label, else key_variant; the Brand Clan's logo). */
+  name: string
+  on: boolean
+}
+
+/** The linked pictures in the order the Producer reads them: a site map first (the ground to lay out on), then the
+ *  other pictures in the order they were linked, then the Brand Clan's logo; only those with a picture. */
+function linkedPictures(doc: ProductionDocument, setId: string) {
+  const rank = (role: string) => (role === 'site_map' ? 0 : role === 'brand' ? 2 : 1)
+  return linkedRefs(doc, setId).filter((r): r is typeof r & { asset: string } => !!r.asset)
+    .map((r, i) => ({ r, i })).sort((a, b) => rank(a.r.role) - rank(b.r.role) || a.i - b.i).map(({ r }) => r)
+}
+
+/** The linked pictures the Producer is sent, at most SET_REFS_MAX, and every linked picture with whether it goes.
+ *  `picks` (the person's ticks in the send list, refPicks.ts): ticked first, never an unticked one; absent, the first
+ *  SET_REFS_MAX go (UAT 2026-12-21 R27: the fifth was left out and could not be swapped in). `total` counts every
+ *  linked picture there is, for "4 of 6". */
+export function refsToSend(doc: ProductionDocument, setId: string, picks?: RefPicks): { send: SetRefToSend[]; total: number; choices: SetRefChoice[] } {
+  const all = linkedPictures(doc, setId)
+  const going = goingIds(all.map((r) => r.id), picks)
+  const send = all.filter((r) => going.has(r.id)).map((r): SetRefToSend => {
+    if (r.role === 'brand') return { id: r.id, sha: r.asset, role: 'logo', name: cut(`${r.name} logo (Brand Clan)`, NAME_MAX) }
+    const role = setRole(r.role)
+    const shown = r.label ?? r.name
+    // only an artwork's id is any use to the Producer (an art slot's image takes it); others go by their whole name
+    const tail = role === 'artwork' ? ` (${r.id})` : ''
+    return { id: r.id, sha: r.asset, role, name: `${cut(shown, NAME_MAX - tail.length)}${tail}` }
+  })
+  const choices = all.map((r): SetRefChoice => ({ id: r.id, name: r.role === 'brand' ? `${r.name} logo` : r.label ?? r.name, on: going.has(r.id) }))
+  return { send, total: all.length, choices }
+}
 const cut = (s: string, n: number) => {
   const t = s.replace(/\s+/g, ' ').trim()
   return t.length <= n ? t : `${t.slice(0, n - 1).trimEnd()}…`
