@@ -158,7 +158,7 @@ def validate(clan: dict, inp: dict) -> tuple[str, str | None, str | None]:
     if lens is not None and lens not in LENSES:
         raise bad(f"input.lens, when given, is one of {LENSES}")
     about = check_about(clan, inp.get("about"))
-    validate_research(clan, {"lenses": [lens or LENSES[0]]})  # markets and categories, as research needs
+    validate_research(clan, {"lenses": [lens or LENSES[0]]})  # markets, as research needs (a category is optional)
     return q.strip(), lens, about
 
 

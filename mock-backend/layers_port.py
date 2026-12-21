@@ -101,6 +101,14 @@ ROSTER_KEYS = ("roster.categories.primary", "roster.categories.secondary")
 # ------------------------------------------------------------------ small pieces (server/napkin/util.py)
 
 
+def _match_words(text: str) -> str:
+    """Text as the category matcher compares it: lower case, words split on anything but letters, digits,
+    "." and "+", and a "." kept only inside a word ("0.0", "finance.cards_payments"): a sentence's full stop
+    is not part of its last word (UAT 2026-12-21: "Not consumer payments." never matched "payments")."""
+    s = re.sub(r"[^a-z0-9.+]+", " ", text.lower())
+    return re.sub(r"(?<![a-z0-9])\.+|\.+(?![a-z0-9])", " ", s)
+
+
 def _digest(*parts) -> bytes:
     h = hashlib.sha256()
     for p in parts:
@@ -305,12 +313,12 @@ class LayersApp:
     def find(self, text: str) -> list[str]:
         """LocalLayers.find: leaf codes, names and aliases as whole words first;
         else every leaf of a matching vertical."""
-        t = " " + re.sub(r"[^a-z0-9.+]+", " ", (text or "").lower()) + " "
+        t = " " + _match_words(text or "") + " "
         if not t.strip():
             return []
 
         def hit(word: str) -> bool:
-            w = re.sub(r"[^a-z0-9.+]+", " ", word.lower()).strip()
+            w = _match_words(word).strip()
             return bool(w) and f" {w} " in t
 
         leaves = self.leaves()

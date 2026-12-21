@@ -236,9 +236,10 @@ def validate_research(clan: dict, inp: dict):
                                                            for m in markets):
         raise bad("markets must be ISO 3166-1 alpha-2 codes (the UK is GB)")
     markets = list(dict.fromkeys(markets))
+    # No category settled: research still runs, about the brand and its comparators, without the category
+    # benchmarks, as start_campaign's research stage does (UAT 2026-12-21: a follow-up question was refused).
     cats = field_value(data, "categories")
-    if not cats or not isinstance(cats, list):
-        raise bad("campaign.categories is absent: research cannot run (gate research)")
+    cats = [c for c in cats if isinstance(c, str)] if isinstance(cats, list) else []
     return lenses, markets, cats[:2]
 
 

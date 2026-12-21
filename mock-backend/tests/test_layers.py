@@ -77,6 +77,11 @@ class InProcess(unittest.TestCase):
         self.assertEqual(find("Ev hybrid"), ["automotive.ev_charging", "automotive.hybrid"])
         self.assertEqual(find("cider"), ["alcohol.cider"])
         self.assertEqual(find("zzz"), [])
+        # a full stop or a comma ends a word; a "." inside one stays (UAT 2026-12-21: "payments." never matched)
+        self.assertEqual(find("Not consumer payments."), ["finance.cards_payments"])
+        self.assertEqual(find("Cider, mostly."), ["alcohol.cider"])
+        self.assertIn("alcohol.low_no", find("A 0.0 stout."))
+        self.assertEqual(find("..."), [])
 
     def test_append_is_append_only_with_supersession_and_contest(self):
         src = self.source("https://www.cso.ie/x")

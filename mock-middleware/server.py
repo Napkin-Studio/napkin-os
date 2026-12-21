@@ -954,9 +954,7 @@ def run_research(doc, base, clan, inp, handler, pairs=None):
         raise bad("markets must be ISO 3166-1 alpha-2 codes (the UK is GB)")
     markets = list(dict.fromkeys(markets))
     cats = field_value(data, "categories")
-    if not cats or not isinstance(cats, list):
-        raise bad("campaign.categories is absent: research cannot run (gate research)")
-    cats = cats[:2]
+    cats = [c for c in cats if isinstance(c, str)][:2] if isinstance(cats, list) else []  # none: no category runs
     subject = field_value(data, "brand")
     subject_ref = subject.get("ref") if isinstance(subject, dict) else None
     comps = [c for c in (field_value(data, "competitor_set") or []) if isinstance(c, dict) and c.get("ref")]
@@ -979,9 +977,9 @@ def run_research(doc, base, clan, inp, handler, pairs=None):
                 if who == "category":
                     targets = [("category/" + c, "category", c) for c in cats]
                 elif who == "subject":
-                    targets = [(subject_ref, "brand", cats[0])] if subject_ref else []
+                    targets = [(subject_ref, "brand", cats[0] if cats else None)] if subject_ref else []
                 else:
-                    targets = [(c["ref"], "category", cats[0]) for c in comps]
+                    targets = [(c["ref"], "category", cats[0] if cats else None) for c in comps]
                 for entity, layer, cat in targets:
                     srcs = make_sources(lens, entity, key, market, method)
                     ident = (entity, key, market if per_market else None)

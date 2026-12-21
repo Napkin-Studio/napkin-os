@@ -130,6 +130,26 @@ def test_a_sentence_naming_a_vertical_is_not_offered_the_whole_vertical(store):
     assert words[:40] in said
 
 
+def test_a_full_stop_or_a_comma_is_not_part_of_the_word_it_ends(layers):
+    # UAT 2026-12-21: "...at an industry festival. Not consumer payments." matched neither word: the matcher kept
+    # the full stop. A "." inside a word still counts ("0.0", a leaf code).
+    assert layers.find("Not consumer payments.") == ["finance.cards_payments"]
+    assert layers.find("Cider, mostly.") == ["alcohol.cider"]
+    assert layers.find("(cider)") == ["alcohol.cider"]
+    assert "alcohol.low_no" in layers.find("A 0.0 stout.")
+    assert layers.find("It is finance.cards_payments.") == ["finance.cards_payments"]
+    assert layers.find("...") == []
+
+
+def test_the_matcher_is_the_same_in_the_middleware_and_the_test_backing():
+    from napkin.layers import pg
+    import layers_backing
+    for text in ("Not consumer payments.", "A 0.0 stout.", "finance.cards_payments.", ".net, c++!", "..."):
+        assert pg._match_words(text) == layers_backing._match_words(text), text
+    assert pg._match_words("payments.").split() == ["payments"]
+    assert pg._match_words("0.0 finance.cards_payments.").split() == ["0.0", "finance.cards", "payments"]
+
+
 def test_the_tree_has_leaves_for_b2b_payments_marketing_services_and_commerce_media(layers):
     assert layers.find("merchant services") == ["finance.merchant_b2b_payments"]
     assert layers.find("adtech") == ["media.marketing_adtech"]
